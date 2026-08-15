@@ -1,6 +1,7 @@
 import tailwindcss from "@tailwindcss/vite";
+import babel from "@rolldown/plugin-babel";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
-import viteReact from "@vitejs/plugin-react";
+import react, { reactCompilerPreset } from "@vitejs/plugin-react";
 import { fumadocsMdx } from "fumadocs-mdx/vite";
 import { defineConfig } from "vite";
 import { nitro } from 'nitro/vite';
@@ -31,7 +32,9 @@ export default defineConfig({
 			// never finds. Named here so it becomes a file like every page does.
 			pages: [{ path: "/api/search" }],
 		}),
-		viteReact(),
+        nitro(),
+		react(),
+		babel({ presets: [reactCompilerPreset()] }),
 		tailwindcss(),
 	],
 });
