@@ -1,0 +1,111 @@
+# @packall/web
+
+## 0.1.0
+
+### Minor Changes
+
+- 2e01023: The `/run` page is now a browser terminal running the real `packall` command.
+
+  `just-bash` supplies bash parsing, expansions, pipelines, redirects, and common
+  commands over a virtual filesystem, with `packall` registered as an ordinary
+  command. Non-dry runs create deterministic registry-shaped artifacts; the page
+  tracks them and offers per-artifact or bulk download and deletion, while attached
+  files land in the home directory.
+
+  The shell keeps its working directory across commands, exposes only browser-safe
+  commands, and gives useful answers for common requests such as `sudo`, `man`,
+  `curl`, `vim`, `logout`, and `sl`. Its terminal screen is recessed in both themes.
+
+  The CLI's prompts run in the terminal rather than a dialog. Interactive layout,
+  platform, and overwrite prompts receive the line editor's keystrokes and return
+  them afterwards; `--interactive` therefore works in the browser, and layout uses
+  the resolved archive counts. Ctrl-C at a prompt takes the same safe default as a
+  non-interactive run.
+
+- 746c7c9: The page has a light theme, and the runner is in it.
+
+  A terminal is monospaced and high-contrast because of what it does; it is not
+  necessarily dark, and the page ships a theme toggle, so both had to work. The
+  palette is now two sets of values behind one set of roles — surface, raised,
+  line, ink, dim, accent — declared through `@theme inline` so the utilities emit
+  `var(…)` and resolve under `.dark` rather than being baked at build time.
+
+  Not an inversion. Lightness runs the other way but so does chroma on the accent:
+  a mint bright enough to read on near-black is invisible on near-white, so each
+  theme gets the green that carries at its own contrast. Measured against the
+  surface — ink 14.9, dim 5.3, accent 4.9, danger 5.9 in light; all AA or better,
+  and the border was darkened past its mirrored value so its 1.54 matches the dark
+  theme's 1.53 rather than looking fainter. `wterm` follows the same tokens, and
+  its red is overridden because the default is VS Code's, chosen against a dark
+  editor and reading as decoration on paper.
+
+  **The landing page was painted in tokens that no longer exist** — `text-accent`,
+  `text-ink-dim`, `border-line`. `text-accent` resolved to shadcn's _hover fill_,
+  which is one step off the surface in either theme, so every flag name on that
+  page was near-invisible in dark too. Light mode is what made it obvious.
+
+  The runner no longer opens with `react@18.2.0` in the spec list. A prefilled
+  command makes the page a demo of itself: the first thing anybody does is run
+  somebody else's command, and the control that matters most is the one they never
+  touched. Run waits until there is something to bundle — a package, or a
+  `--file` — and says so; copy is never blocked, because an incomplete command is
+  still worth taking somewhere else to finish.
+
+### Patch Changes
+
+- 746c7c9: The artifact panel scrolls and filters once a run is longer than the screen.
+
+  `per-spec` against a `package.json` writes one archive per dependency, so the
+  panel was twenty-eight rows tall and pushed the terminal off the page. It now
+  shows seven and scrolls, and gains a filter box at the same moment — the point
+  where the list stops fitting is the point where finding one row in it becomes a
+  task, and below that a search box over five visible things is furniture.
+
+  Seven rows is measured rather than declared: one row is asked how tall it is and
+  multiplied, because row height moves with the font, the browser's zoom and the
+  width, and a constant that fits today shows six and a half rows the moment
+  somebody presses Ctrl-+.
+
+  `download all` and `clear` act on what is _shown_. Filtering to three of
+  twenty-eight and then clearing all twenty-eight would be a button doing
+  something other than what the screen says — and for `clear` that means deleting
+  twenty-five files nobody asked about.
+
+  Paths are shown as a shell shows them, with `~` for the home directory. Not only
+  shorter: the panel filters on the path as displayed, and against the real one
+  `use`, `home` and `user` each match every artifact under home — a filter that
+  appears not to work, on text that is not on the screen. A path outside home is
+  still shown in full, because that is the case where the prefix is the point.
+
+- ac43dd3: The terminal's filesystem holds 2 GB, and says so in words when it runs out.
+
+  `just-bash` defaults to 1 GiB and a real `--file package.json` run reaches it:
+  `per-spec` writes one archive per root, so thirty dependencies means thirty
+  archives, each holding its own closure. The closure itself is downloaded once
+  and hard-linked — the in-memory filesystem shares the bytes — but the archives
+  are new bytes and there is one per root.
+
+  Doubled rather than removed. A ceiling produces an error naming the way out; no
+  ceiling produces a tab whose allocator gives out, which is a page that vanishes
+  having written nothing. This is the largest run that can still fail in words.
+
+  And the words changed. What arrived was
+  `ENOSPC: in-memory filesystem byte limit exceeded (1073741824 bytes)`, which is
+  true and unusable — it names an implementation the page mentions nowhere else,
+  and does not say that the same command with `--layout single` would have fitted.
+  It now says that, and names running it locally as the other way out, because for
+  a large enough manifest no flag makes it fit in a browser.
+
+- Updated dependencies [746c7c9]
+- Updated dependencies [ac43dd3]
+- Updated dependencies [ac43dd3]
+- Updated dependencies [ac43dd3]
+- Updated dependencies [ac43dd3]
+- Updated dependencies [77098bd]
+- Updated dependencies [ac43dd3]
+- Updated dependencies [ac43dd3]
+- Updated dependencies [ac43dd3]
+- Updated dependencies [ac43dd3]
+  - @packall/core@0.2.0
+  - @packall/cli@0.2.0
+  - @packall/registry-npm@0.2.0

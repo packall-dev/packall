@@ -1,0 +1,17 @@
+import { createRouter } from "@tanstack/react-router";
+
+import { stringifySearch } from "./lib/search";
+import { routeTree } from "./routeTree.gen";
+
+export function getRouter() {
+	return createRouter({
+		routeTree,
+		scrollRestoration: true,
+		// Reading is the router's own: its parser already collects a repeated key
+		// into a list, and what it guesses about types is undone by the schema at
+		// the route. Writing is replaced, because a share link is a command and
+		// has to read like one — `URLSearchParams.set` cannot repeat a key, and
+		// escapes the punctuation a package spec is made of. See `lib/search.ts`.
+		stringifySearch,
+	});
+}

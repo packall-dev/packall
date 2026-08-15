@@ -1,0 +1,195 @@
+# Decisions
+
+What was settled, and what the alternative was. A decision is here because the code alone
+does not explain it: the shape that got built is visible, the three that did not are not.
+
+For what the tool must do, see [requirements.md](requirements.md). For the bugs that cost a
+day to find, see [traps.md](traps.md). For how the documentation is organised, see
+[documentation.md](documentation.md).
+
+## The table
+
+Several of these were revised while building, and the revision is the interesting half —
+it is recorded as _"X, revised from Y"_ rather than as X alone.
+
+| #   | Decision                      | Outcome                                                                                                                                                                                                                                                                                                      |
+| --- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1   | Docs framework                | **Fumadocs on TanStack Start** — one app, docs and runner together                                                                                                                                                                                                                                           |
+| 2   | Browser execution             | **Full** — real resolution, download, verification and archives, client-side; artifacts are downloadable                                                                                                                                                                                                     |
+| 3   | Flag metadata                 | **Declarative descriptors in `@packall/cli`**, revised from `core` — which has no business knowing about `--no-optional`. The CLI builds Effect `Flag`s from them; the web app builds controls and the reference page renders from the same data                                                             |
+| 4   | Interactive prompts           | **Carried, in the terminal**, revised twice from "not supported". `Prompt.Environment` is `FileSystem \| Path \| Terminal` — no `process`, no raw mode — so the gap was routing rather than capability: a prompt takes the keyboard from the line editor for its duration, as a foreground process does      |
+| 5   | Browser-only code             | **Lives in the web app, and is _only layers_.** The web app runs `@packall/cli` itself rather than reassembling the engine                                                                                                                                                                                   |
+| 6   | Hashing                       | **`effect/Crypto`**, revised from a `Hasher` service of our own — Effect already ships that service. See below                                                                                                                                                                                               |
+| 7   | Multi-artifact downloads      | **A `download <path>` command, plus a per-artifact panel.** The shell has files, so getting one out is a command like any other, and the panel runs that same command rather than saving files a second way. No zip, and no folder picker — `--out` already makes directories                                |
+| 8   | `--registry` / `--npmrc`      | **Composable, and attempted.** An uploaded `.npmrc` is parsed client-side so private registries can be reached where they permit it. No credential _fields_ — the file is the only input                                                                                                                     |
+| 9   | Runner route                  | `/run`, with query-parameter share links through TanStack Router's own typed search params. Only `--registry` is withheld; the file flags and `--out` travel with a caveat                                                                                                                                   |
+| 10  | API reference                 | **`fumadocs-typescript` for type tables in authored prose.** `@effect/docgen` was evaluated and not adopted — see below                                                                                                                                                                                      |
+| 11  | Terminal UI                   | **`wterm` driven by the CLI's own `ProgressRenderer`**, with a structured artifact panel beside it. shadcn/ui for everything else                                                                                                                                                                            |
+| 12  | `just-bash`                   | **Yes, and it is the runner**, revised from "no". It supplies the shell and the filesystem `packall` reads and writes. Its own `BashShell` is _not_ used — see [traps.md](traps.md). Roughly 1.2 MB, in a chunk only `/run` loads and only once a session boots                                              |
+| 13  | TanStack Markdown / Highlight | No / defer                                                                                                                                                                                                                                                                                                   |
+| 14  | Client state                  | **TanStack Store**, arrived at transitively. See below                                                                                                                                                                                                                                                       |
+| 15  | `--layout-threshold`          | **Passing it switches; omitting it asks.** Given a number, the run moves to `--layout single` at that many archives (or 2× duplication) without a prompt, and works under `--yes`, `--json` and pipes. Omitted, it asks at 20. `0` does neither                                                              |
+| 16  | Form library                  | **TanStack Form v1** — it infers from `defaultValues`, which is derived from the descriptors by a mapped type. Formisch infers from a Valibot schema we would have to maintain in parallel                                                                                                                   |
+| 17  | Theme                         | **Both, and the terminal is in both.** One set of roles, two sets of values, resolved at use through `@theme inline`. Not an inversion: the accent's chroma moves with its lightness, because one green cannot carry on both papers. The terminal gets a recessed screen so it is not the page with a border |
+| 18  | Shell confinement             | **None, and none is needed.** The filesystem is a `Map` in the tab; there is no host, no network from the shell, no `js-exec`, no subprocesses. Confining to `/home/user` would break `--out /tmp/x` and the staging root in exchange for nothing the browser was not already enforcing                      |
+| 19  | Bash command table            | **An allow-list, not the default eighty.** Out: what cannot work in a browser (`gzip`, `gunzip`, `zcat`, all on `node:zlib`), what nests a shell in a shell (`bash`, `sh`), and what blocks the single queue that draws the prompt (`sleep`, `timeout`)                                                      |
+| 20  | `per-spec` archive names      | **The spec, minus the one character a file name cannot hold.** `@types/react@19.2.18` → `@types-react@19.2.18.tgz`. See below                                                                                                                                                                                |
+
+## The `Archiver` service
+
+The archive step was the one place in `core` that bypassed the `FileSystem` service, and
+that is why it needed a seam rather than a shim.
+
+Everywhere else in `core`, I/O goes through `effect/FileSystem` — which is precisely why an
+in-memory filesystem carries the rest of the pipeline. `createArchive` did not: it handed a
+`cwd` and a list of entry paths to node-tar's `create()`, and node-tar opened those paths
+with node's own `fs`. So the staging tree could live happily in an in-memory `FileSystem`
+and the archiver would still go looking for it on a real disk.
+
+That was the actual problem — the abstraction had a hole at exactly this point, and the hole
+was invisible until something other than Node provided the filesystem. The static
+`import { create } from "tar"` was the lesser issue, though it also meant a browser bundle
+pulled node-tar into its module graph whether or not it was called.
+
+`Archiver` is tagged like `Registry` and `Progress` and carries the original signature
+unchanged. The node layer is the original implementation verbatim — node-tar,
+`portable: true` for byte-identical output, the `./` guard against tar's `@`-splice
+convention. The browser layer is `modern-tar`, reading entries through the injected
+`FileSystem` and emitting bytes rather than writing a path. The `ArchiveStarted` /
+`ArchiveCompleted` progress events live inside the implementations so both report
+identically.
+
+| Alternative                                                            | Why not                                                                                                                                                                                  |
+| ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Content-based signature — pass entry _bytes_, never touch a filesystem | Purer, and it closes the hole properly. But Node would then buffer every tarball in memory instead of streaming from disk, which is a real regression on large bundles                   |
+| Alias `tar` to a browser shim in Vite                                  | The shim has to reimplement tar regardless, so the work is identical — but it lives in build configuration rather than in code, is untestable, and is invisible to anyone reading `core` |
+| A browser-specific emit path in the web app                            | Duplicates the layout logic — per-spec, single, dir — which is the one duplication this project does not permit                                                                          |
+| Do nothing                                                             | The runner resolves but produces nothing downloadable, which contradicts decision 2                                                                                                      |
+
+PAX support was a hard requirement of the browser implementation because of the >100-byte
+name field, and the scoped-package test in `packages/core/test/bundle.test.ts` runs against
+it for the reason recorded in [traps.md](traps.md).
+
+## Hashing: `effect/Crypto` rather than a service of our own
+
+Decision 6 was withdrawn because Effect already ships the service it proposed to invent.
+`effect/Crypto`'s `DigestAlgorithm` is `"SHA-1" | "SHA-256" | "SHA-384" | "SHA-512"` —
+**exactly** `integrity.ts`'s supported set, and exactly what WebCrypto implements. The fit is
+not approximate.
+
+Node needs no wiring: `NodeServices.layer`, which `bin.ts` already provides, includes
+`NodeCrypto.layer`. The browser layer is about eight lines over `globalThis.crypto.subtle`,
+via `Crypto.make` — Effect core ships no web layer, and `make` exists precisely for this.
+
+The cost is the ripple: `digest` returns an `Effect`, so `digestOf` and `hexDigestOf` are
+effectful and `verify` carries `Crypto` in its requirements, which reaches `download.ts`.
+That is the shape of a built-in rather than of an abstraction we invented, which is the
+whole argument. Base64 and hex encoding stay ours, since `digest` returns raw bytes.
+
+## `summary.ts` and the `Tty` service
+
+`summary.ts` statically imported `isAbsolute`, `relative`, `resolve` and `sep` from
+`node:path`. The `Path` service carries all four, so the import could go — but the cost was
+never in `summary.ts`. `relativeToCwd` is called from twenty-odd sites, nearly all of them
+inside _pure string builders_ that assemble error text in `input/lockfile.ts` and
+`input/specs.ts`. Making it require `Path` as an `Effect` would have dragged all of those
+into `Effect`, which is wrong: they format messages.
+
+|       | Approach                                               | Cost                                                                                                                                    |
+| ----- | ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
+| A     | Add a `path` parameter to `relativeToCwd`              | Every one of the ~20 callers gains an argument, and each has to obtain the service                                                      |
+| **B** | **Pass `Tty`, which already carries `path` and `cwd`** | The same ~20 edits, but each caller threads _one_ value it mostly already has — and `process.cwd()` disappears in the same change       |
+| C     | Leave `node:path` alone                                | No work, and `summary.ts` stays Node-only — which matters a great deal once the browser runs the CLI rather than importing pieces of it |
+
+**B.** With the browser running the whole CLI, `summary.ts` is not an optional nicety:
+`toText` and `toJson` produce the run's output, so if they cannot run in a browser, neither
+can the runner. `cli.test.ts` asserts on `relativeToCwd`, `toText`, `toJson` and
+`equivalentCommand` directly, which is what made the edit mechanical.
+
+`Tty` itself exists because `Stdio` has `args`, `stdout`, `stderr` and `stdin` but no
+`isTTY` and no `columns` — the two values that decide whether the renderer draws a live line
+and how wide. Its `stdout`/`stderr` are also `Sink`s, a heavy interface for a renderer that
+repaints one line ten times a second. One service absorbs all twelve `process.*` sites:
+Node's layer reads `process`, the browser's writes to the terminal, reports the real column
+count, and treats `exit` as a failed run.
+
+`toText` and `toJson` stay in `@packall/cli`. The earlier worry — that the web app importing
+the CLI drags in `effect/unstable/cli` — dissolves once the browser is _running_ the CLI:
+pulling in the argument parser is the point, not a cost.
+
+**This is safe on Windows because of which `Path` layer the CLI provides.** `effect/Path`'s
+own exported `layer` is posix-only, and swapping to that would quietly break `C:\…` handling.
+`NodeServices.layer` provides `NodePath.layer`, which delegates to the platform's `node:path`
+and is therefore win32-aware; `NodePath` also exports `layerPosix` and `layerWin32` if either
+is ever wanted explicitly. In the browser, posix is correct anyway — the paths are virtual.
+
+## `.npmrc` discovery is a host property; the npm protocol is not
+
+The same split, applied one layer down. `run.ts` calls the `.npmrc` loader unconditionally,
+so with the browser running the real CLI that line executes in a browser, where `process`
+does not exist. Four Node dependencies were involved rather than the one originally
+expected — `homedir`, `process.env` and `process.cwd()` in `load.ts`, and `parse.ts`
+defaulting its `env` parameter to `process.env`.
+
+- `loadNpmrc` moved behind **`@packall/registry-npm/node`**, keeping the `homedir` and
+  `process` defaults, which are correct there.
+- The CLI gained an **`Npmrc` service**. Node's layer runs npm's search; the browser's parses
+  the file it was handed. A browser genuinely cannot discover an `.npmrc`, so a layer saying
+  "there is nothing to find, here is your file" is truer than one faking an empty environment.
+- `parseNpmrc`'s `env` is now **required**. A default reads as harmless and then silently
+  expands every `${NPM_TOKEN}` to nothing — an `Authorization` header built from an empty
+  string, and a 401 explaining none of it.
+
+Effect has no home-directory concept anywhere: `FileSystem` does not model one and `Path` is
+pure path manipulation, so this was ours to own either way.
+
+## `per-spec` archive names keep the scope
+
+`@types/react@19.2.18` becomes `@types-react@19.2.18.tgz`. The scope's `@` **stays**, which
+makes a scoped-against-unscoped collision impossible by construction rather than merely
+checked — an unscoped npm name may not begin with one. The version joins with `@` because
+`foo-bar-1.0.0` is ambiguous by eye.
+
+This is a deliberate divergence from `npm pack`, which flattens and therefore has the
+collision. It does not rule out _every_ collision, and the residue is handled by refusing
+rather than by naming — see [traps.md](traps.md).
+
+## Client state: settled by not needing one
+
+The choice was constrained to **Effect Atom** or **TanStack Store**, and TanStack Form v1 is
+built on `@tanstack/react-store`, so that arrived transitively and nothing has yet wanted a
+store of its own.
+
+The reasoning that pointed at Effect Atom — that the runner's state _is_ a running Effect —
+turned out not to bite. The fiber lives inside `CommandTerminal` for the duration of one run,
+and what the rest of the page holds is a values record and an argv array. If interruption,
+concurrent runs or run history arrive, revisit it then.
+
+## `@effect/docgen` was evaluated and not adopted
+
+This revises the second half of decision 10. It requires `@since` on every public export and
+there are none; it peer-depends on `typescript@^5` and this repo is on 7; and its markdown is
+the Effect website's layout. What it is genuinely better at — type-checking `@example` blocks
+— has nothing to check yet, since the repo has exactly one `@example`.
+
+The sequence, if it is ever wanted: `@since` across the public API first, then examples, then
+docgen in CI. That is a change to `packages/*` rather than to the site.
+
+## Two smaller ones worth stating
+
+**Errors are plain classes with a literal `_tag`, not `Data.TaggedError`.** They work with
+`catchTag`/`catchTags` identically and do not depend on a helper that may move while Effect
+v4 is in beta.
+
+**Timeouts race against `Effect.sleep` rather than using `Effect.timeout`,** whose failure
+representation has varied between versions. The race keeps the error channel exactly ours, so
+a timeout surfaces as `RegistryUnreachableError` naming the host. It must be `raceFirst` —
+see [traps.md](traps.md) for what plain `race` did.
+
+Retry was a third of these and is no longer. It was hand-written on the theory that
+`Schedule` had been overhauled in v4 and that the "retry this / give up now" distinction
+needed hand control. Only the first half was true, and it was a reason to _verify_ the API
+rather than to avoid it: `Effect.retry` takes a `while` predicate for exactly that
+distinction, so `packages/registry-npm/src/retry.ts` is `Effect.retry` over a `Schedule`.
+Interruption, the `Random` service and the retry metadata the CLI reports now come from
+Effect rather than being re-implemented.

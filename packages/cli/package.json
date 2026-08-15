@@ -1,0 +1,62 @@
+{
+	"name": "@packall/cli",
+	"version": "0.2.0",
+	"description": "Bundle npm packages and their full dependency closure into tarballs you can import into a registry behind a restricted network.",
+	"keywords": [
+		"airgap",
+		"artifactory",
+		"bundle",
+		"mirror",
+		"nexus",
+		"npm",
+		"offline",
+		"registry",
+		"verdaccio"
+	],
+	"license": "MIT",
+	"bin": {
+		"npmb": "./dist/bin.js",
+		"packall": "./dist/bin.js"
+	},
+	"files": [
+		"dist",
+		"src"
+	],
+	"type": "module",
+	"main": "./dist/index.js",
+	"module": "./dist/index.js",
+	"exports": {
+		".": {
+			"types": "./dist/index.d.ts",
+			"default": "./dist/index.js"
+		},
+		"./node": {
+			"types": "./dist/node/index.d.ts",
+			"default": "./dist/node/index.js"
+		},
+		"./package.json": "./package.json"
+	},
+	"publishConfig": {
+		"exports": {
+			".": "./dist/index.js",
+			"./node": "./dist/node/index.js",
+			"./bin": "./dist/bin.js",
+			"./package.json": "./package.json"
+		},
+		"access": "public"
+	},
+	"scripts": {
+		"build": "tsdown && tsc -p tsconfig.build.json",
+		"check": "tsc -p tsconfig.json",
+		"test": "vitest run"
+	},
+	"dependencies": {
+		"@effect/platform-node": "4.0.0-beta.103",
+		"@packall/core": "workspace:*",
+		"@packall/registry-npm": "workspace:*",
+		"effect": "4.0.0-beta.103"
+	},
+	"engines": {
+		"node": ">=20.11.0"
+	}
+}

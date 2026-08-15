@@ -1,0 +1,14 @@
+{
+	// Declaration emit only. tsdown/rolldown produces the JavaScript; `tsc`
+	// produces the .d.ts, because rolldown-plugin-dts drives the TypeScript 5
+	// compiler API, which TypeScript 7 no longer ships.
+	"extends": "../../tsconfig.base.json",
+	"compilerOptions": {
+		"rootDir": "src",
+		"outDir": "dist",
+		"declaration": true,
+		"declarationMap": true,
+		"emitDeclarationOnly": true
+	},
+	"include": ["src/**/*.ts"]
+}

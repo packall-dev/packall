@@ -1,0 +1,75 @@
+---
+title: Options
+description: Every flag, grouped the way --help groups them.
+---
+
+```
+packall [flags] <spec...>
+```
+
+Everything below is also available as `packall --help`, and as controls in the
+[browser runner](/run) — all three are read from the same declaration, so they cannot
+describe different tools.
+
+## Specs
+
+A spec is a package name with an optional selector, exactly as `npm install` takes it:
+
+| Spec              | Resolves to                     |
+| ----------------- | ------------------------------- |
+| `lodash`          | the latest published version    |
+| `react@19.2.8`    | that exact version              |
+| `@babel/core@^7`  | the best match for the range    |
+| `typescript@next` | whatever the dist-tag points at |
+
+Quote anything with a `^` or a leading `@`. PowerShell reads a bare `@` as an operator,
+so `packall @babel/core` is a parse error there.
+
+Specs can come from a file instead — see [Bundle from a file](/docs/guides/from-a-file).
+
+## Input
+
+Where the list of packages comes from.
+
+<Flags group="input" />
+
+## Output
+
+Where bundles are written and what shape they take. `--layout` is the one most runs
+care about; see [Output layouts](/docs/guides/layouts).
+
+<Flags group="output" />
+
+## Selection
+
+Which versions and which platforms end up in the closure. The defaults are chosen so
+the bundle installs on a machine that is not yours — see
+[Versions and platforms](/docs/guides/versions-and-platforms) for why.
+
+<Flags group="selection" />
+
+## Registry
+
+Where packages are fetched from, and how patiently. See
+[Private registries](/docs/guides/private-registries).
+
+<Flags group="registry" />
+
+## Other
+
+<Flags group="other" />
+
+## Global flags
+
+| Flag                                  |                                  |
+| ------------------------------------- | -------------------------------- |
+| `--help`, `-h`                        | Show help and exit `0`.          |
+| `--version`, `-v`                     | Show the version and exit `0`.   |
+| `--completions <bash\|zsh\|fish\|sh>` | Print a shell completion script. |
+| `--log-level <level>`                 | Minimum log level.               |
+
+## Exit codes
+
+`0` on success, including a dry run that wrote nothing. `1` on any failure — a bad flag,
+an unreachable registry, a package that does not exist, an integrity mismatch, or a
+refused overwrite.

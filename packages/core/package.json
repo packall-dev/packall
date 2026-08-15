@@ -1,0 +1,51 @@
+{
+	"name": "@packall/core",
+	"version": "0.2.0",
+	"description": "Registry-agnostic engine for bundling npm packages and their full dependency closure for offline import.",
+	"license": "MIT",
+	"files": [
+		"dist",
+		"src"
+	],
+	"type": "module",
+	"sideEffects": false,
+	"main": "./dist/index.js",
+	"module": "./dist/index.js",
+	"exports": {
+		".": {
+			"types": "./dist/index.d.ts",
+			"default": "./dist/index.js"
+		},
+		"./node": {
+			"types": "./dist/node/index.d.ts",
+			"default": "./dist/node/index.js"
+		},
+		"./package.json": "./package.json"
+	},
+	"publishConfig": {
+		"exports": {
+			".": "./dist/index.js",
+			"./node": "./dist/node/index.js",
+			"./package.json": "./package.json"
+		},
+		"access": "public"
+	},
+	"scripts": {
+		"build": "tsdown && tsc -p tsconfig.build.json",
+		"check": "tsc -p tsconfig.json",
+		"test": "vitest run"
+	},
+	"dependencies": {
+		"semver": "^7.7.2",
+		"tar": "^7.5.1",
+		"yaml": "^2.8.1"
+	},
+	"devDependencies": {
+		"@effect/platform-node": "4.0.0-beta.103",
+		"@types/semver": "^7.7.1",
+		"effect": "4.0.0-beta.103"
+	},
+	"peerDependencies": {
+		"effect": "4.0.0-beta.103"
+	}
+}

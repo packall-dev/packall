@@ -1,0 +1,19 @@
+{
+	"$schema": "https://turbo.build/schema.json",
+	"extends": ["//"],
+	"tasks": {
+		"docs:gen": {
+			"dependsOn": ["^build"],
+			"inputs": ["scripts/**", "package.json"],
+			"outputs": ["content/docs/api/*/**"]
+		},
+		"dev": {
+			"dependsOn": ["^build", "docs:gen"]
+		},
+		"build": {
+			"dependsOn": ["^build", "docs:gen"],
+			"inputs": ["$TURBO_EXTENDS$", "content/**", "@types/**", "components.json"],
+			"outputs": ["$TURBO_EXTENDS$", ".output/**", ".nitro/**"]
+		}
+	}
+}

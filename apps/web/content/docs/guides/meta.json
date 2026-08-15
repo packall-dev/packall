@@ -1,0 +1,11 @@
+{
+	"title": "Guides",
+	"pages": [
+		"from-a-file",
+		"versions-and-platforms",
+		"layouts",
+		"importing",
+		"private-registries",
+		"ci"
+	]
+}

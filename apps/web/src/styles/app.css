@@ -1,0 +1,242 @@
+@import "tailwindcss";
+@import "fumadocs-ui/css/neutral.css";
+@import "fumadocs-ui/css/preset.css";
+
+@import "@wterm/dom/css";
+
+/* Keyframes and the `data-*` variants the shadcn components are written against. */
+@import "shadcn/tailwind.css";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+/*
+ * A terminal is monospaced and high-contrast because of what it does. It is not
+ * necessarily *dark*: plenty of people have worked in a light one for thirty
+ * years, and the page has a theme toggle, so the identity has to survive both.
+ *
+ * These are the roles, not the colours — the values are set per theme below, so
+ * every surface built on them follows the toggle without knowing about it.
+ */
+@theme {
+	--font-mono:
+		"Berkeley Mono", "JetBrains Mono", "SF Mono", ui-monospace, "Cascadia Code", monospace;
+}
+
+@theme inline {
+	--color-terminal-surface: var(--terminal-surface);
+	--color-terminal-line: var(--terminal-line);
+	--color-terminal-ink: var(--terminal-ink);
+	--color-terminal-dim: var(--terminal-dim);
+	--color-terminal-accent: var(--terminal-accent);
+
+	/* One step away from the surface — the hover and secondary fills below. */
+	--color-terminal-raised: var(--terminal-raised);
+
+	/*
+	 * The screen inside the frame. `.wterm` reads `--terminal-screen` directly
+	 * because it is setting the emulator's own variables, but the landing page's
+	 * recorded transcripts want it as a utility — and a Tailwind colour that is
+	 * not declared here fails *silently*, so a `bg-terminal-screen` without this
+	 * line is a block that quietly inherits the page behind it.
+	 */
+	--color-terminal-screen: var(--terminal-screen);
+
+	/*
+	 * `inline` is what makes the toggle work. Without it Tailwind copies the
+	 * value into the utility at build time, so `bg-terminal-surface` would be
+	 * one fixed colour in both themes; with it the utility emits
+	 * `var(--terminal-surface)` and resolves at use, which is where `.dark`
+	 * gets to have an opinion.
+	 */
+}
+
+/*
+ * shadcn's tokens, pointed at the palette above.
+ *
+ * The components are vendored unmodified, so the only lever over how they look
+ * is what their tokens resolve to. Mapping them here means a `Button` arrives
+ * already wearing the terminal's colours instead of shadcn's stock neutral, and
+ * a future `pnpm dlx shadcn add` does not have to be re-themed by hand.
+ *
+ * Declared once, against the roles above rather than against colours, so this
+ * block says nothing about light or dark and does not have to be written twice.
+ * There is no global `body`/`*` reset here: these colours belong to the
+ * components that opt into them, not to the docs pages fumadocs owns.
+ */
+@theme inline {
+	--color-background: var(--background);
+	--color-foreground: var(--foreground);
+	--color-card: var(--card);
+	--color-card-foreground: var(--card-foreground);
+	--color-popover: var(--popover);
+	--color-popover-foreground: var(--popover-foreground);
+	--color-primary: var(--primary);
+	--color-primary-foreground: var(--primary-foreground);
+	--color-secondary: var(--secondary);
+	--color-secondary-foreground: var(--secondary-foreground);
+	--color-muted: var(--muted);
+	--color-muted-foreground: var(--muted-foreground);
+	--color-accent: var(--accent);
+	--color-accent-foreground: var(--accent-foreground);
+	--color-destructive: var(--destructive);
+	--color-border: var(--border);
+	--color-input: var(--input);
+	--color-ring: var(--ring);
+
+	--radius-sm: calc(var(--radius) * 0.6);
+	--radius-md: calc(var(--radius) * 0.8);
+	--radius-lg: var(--radius);
+	--radius-xl: calc(var(--radius) * 1.4);
+}
+
+/*
+ * LOCAL CHANGE — a global override rather than a vendored-file edit, which is
+ * the distinction that matters: `shadcn add` can silently revert a component
+ * and cannot touch this, so the two kinds of divergence fail differently.
+ *
+ * Tailwind's preflight sets `cursor: default` on buttons, and shadcn's button
+ * does not put it back. Every button on this page is a pointer target, so the
+ * rule belongs here once rather than in a variant each component has to
+ * remember. `:not(:disabled)` is load-bearing: a disabled control must keep
+ * the default cursor, or it advertises an action it will not perform.
+ */
+@layer base {
+	button:not(:disabled),
+	[role="button"]:not(:disabled) {
+		cursor: pointer;
+	}
+}
+
+:root {
+	--background: var(--color-terminal-surface);
+	--foreground: var(--color-terminal-ink);
+
+	--card: var(--color-terminal-surface);
+	--card-foreground: var(--color-terminal-ink);
+	--popover: var(--color-terminal-surface);
+	--popover-foreground: var(--color-terminal-ink);
+
+	/* The brand accent. `--accent` below is shadcn's hover fill, not this. */
+	--primary: var(--color-terminal-accent);
+	--primary-foreground: var(--terminal-on-accent);
+
+	--secondary: var(--color-terminal-raised);
+	--secondary-foreground: var(--color-terminal-ink);
+	--muted: var(--color-terminal-raised);
+	--muted-foreground: var(--color-terminal-dim);
+	--accent: var(--color-terminal-raised);
+	--accent-foreground: var(--color-terminal-ink);
+
+	--destructive: var(--terminal-danger);
+
+	--border: var(--color-terminal-line);
+	--input: var(--color-terminal-line);
+	--ring: var(--color-terminal-accent);
+
+	/* Sharp, to match the `rounded` the runner already draws everywhere. */
+	--radius: 0.25rem;
+}
+
+/*
+ * The two palettes, which are the only place a colour is written down.
+ *
+ * Not an inversion of each other. Lightness runs the other way, but so does
+ * *chroma on the accent*: the same green cannot do both jobs, because a mint
+ * bright enough to read on near-black is barely visible on near-white. Each
+ * theme gets the green that carries at its own contrast, and `--terminal-dim`
+ * is likewise a real step off the ink rather than the dark one's value reused.
+ *
+ * The hue is 260 throughout — a blue-grey rather than a neutral — so the light
+ * theme is paper and not a bare `#fff`, which under a monospaced grid is the
+ * difference between a terminal and a text file.
+ */
+:root {
+	--terminal-surface: oklch(0.985 0.003 260);
+	--terminal-raised: oklch(0.955 0.006 260);
+	/*
+	 * Darker than it looks like it should be. A border's job is the same in
+	 * both themes — to separate one panel from the next — and matching the
+	 * *lightness* rather than the contrast leaves the light theme's rules
+	 * visibly fainter than the dark theme's. Measured: 1.53 against the surface
+	 * in dark, so this is set to land there rather than at the 1.37 that
+	 * mirroring 0.32 would have given.
+	 */
+	--terminal-line: oklch(0.845 0.012 260);
+	--terminal-ink: oklch(0.26 0.015 260);
+	--terminal-dim: oklch(0.52 0.018 260);
+	--terminal-accent: oklch(0.52 0.14 155);
+	--terminal-danger: oklch(0.52 0.2 25);
+
+	/* What sits *on* the accent when it is a fill rather than text. */
+	--terminal-on-accent: oklch(0.99 0.003 260);
+
+	/* The screen inside the frame — see `.wterm`. */
+	--terminal-screen: oklch(0.925 0.008 260);
+}
+
+.dark {
+	--terminal-surface: oklch(0.16 0.01 260);
+	--terminal-raised: oklch(0.24 0.012 260);
+	--terminal-line: oklch(0.32 0.015 260);
+	--terminal-ink: oklch(0.93 0.01 260);
+	--terminal-dim: oklch(0.68 0.015 260);
+	--terminal-accent: oklch(0.78 0.16 155);
+	--terminal-danger: oklch(0.68 0.19 25);
+
+	--terminal-on-accent: oklch(0.16 0.01 260);
+
+	--terminal-screen: oklch(0.13 0.008 260);
+}
+
+/*
+ * The terminal's palette, pointed at the page's.
+ *
+ * `wterm` ships VS Code's colours as CSS variables on `.wterm`, which is a
+ * reasonable default and belongs to a different piece of software. Overriding
+ * them here is the whole of the theming, and it means the one colour the shell
+ * actually emits — the green in `user@guest` — is the same green as the
+ * heading above it rather than a second, nearly-identical one.
+ *
+ * The surface, ink and font are pointed at the same tokens for the same
+ * reason: a terminal that does not match the page it is embedded in reads as
+ * an iframe of somewhere else.
+ */
+.wterm {
+	--term-fg: var(--color-terminal-ink);
+	--term-bg: var(--terminal-screen);
+	--term-cursor: var(--color-terminal-accent);
+
+	/*
+	 * The screen is its own surface, and it has to be.
+	 *
+	 * Pointed at `--terminal-surface` it was within a shade of the page behind
+	 * it in both themes — measured at `oklch(0.16)` on a `rgb(18,18,18)` page in
+	 * dark, and 0.985 on 0.965 in light. A terminal that blends into the
+	 * document it sits in reads as a code block, and the one thing this page has
+	 * to communicate is that it is not one.
+	 *
+	 * Recessed in both, which is what a screen set into a case looks like: below
+	 * the page in dark, and below the paper in light rather than above it, so
+	 * the frame reads the same way in each.
+	 */
+	background-color: var(--terminal-screen);
+
+	/* Normal and bright are the same green: `1;32` is bold, not a second hue. */
+	--term-color-2: var(--color-terminal-accent);
+	--term-color-10: var(--color-terminal-accent);
+
+	/* Dim, which is what the prompt's path and the runner's notes are drawn in. */
+	--term-color-8: var(--color-terminal-dim);
+
+	/*
+	 * Red, which the shell uses for a failed command. wterm's default is VS
+	 * Code's, chosen against a dark editor — on a light terminal it is a pale
+	 * orange that reads as decoration rather than as a failure.
+	 */
+	--term-color-1: var(--terminal-danger);
+	--term-color-9: var(--terminal-danger);
+
+	--term-font-family: var(--font-mono);
+	--term-line-height: 1.35;
+}

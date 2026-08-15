@@ -1,0 +1,7 @@
+.output/
+.nitro/
+.tanstack/
+
+#? Docs API reference
+/content/docs/api/*
+!/content/docs/api/index.mdx

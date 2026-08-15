@@ -1,0 +1,47 @@
+{
+	"name": "@packall/registry-npm",
+	"version": "0.2.0",
+	"description": "npm-protocol registry backend for @packall/core — works with npmjs, Artifactory, Nexus, Verdaccio and GitHub Packages.",
+	"license": "MIT",
+	"files": [
+		"dist",
+		"src"
+	],
+	"type": "module",
+	"sideEffects": false,
+	"main": "./dist/index.js",
+	"module": "./dist/index.js",
+	"exports": {
+		".": {
+			"types": "./dist/index.d.ts",
+			"default": "./dist/index.js"
+		},
+		"./node": {
+			"types": "./dist/node/index.d.ts",
+			"default": "./dist/node/index.js"
+		},
+		"./package.json": "./package.json"
+	},
+	"publishConfig": {
+		"exports": {
+			".": "./dist/index.js",
+			"./node": "./dist/node/index.js",
+			"./package.json": "./package.json"
+		},
+		"access": "public"
+	},
+	"scripts": {
+		"build": "tsdown && tsc -p tsconfig.build.json",
+		"check": "tsc -p tsconfig.json",
+		"test": "vitest run"
+	},
+	"dependencies": {
+		"@packall/core": "workspace:*"
+	},
+	"devDependencies": {
+		"effect": "4.0.0-beta.103"
+	},
+	"peerDependencies": {
+		"effect": "4.0.0-beta.103"
+	}
+}

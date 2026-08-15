@@ -1,0 +1,748 @@
+import { join, resolve } from "node:path";
+
+import { NodePath } from "@effect/platform-node";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import { describe, expect, it } from "vitest";
+
+import type { BundleContext, BundleResult, Resolution, ResolvedPackage } from "@packall/core";
+import { importerPath, lockfileCandidates, parseLockfilePolicy } from "../src/input/lockfile.js";
+import { parsePlatforms } from "../src/input/platforms.js";
+import { specsWithLockfileError } from "../src/input/specs.js";
+import { decideLayout } from "../src/prompts/layout.js";
+import { parseForce } from "../src/prompts/overwrite.js";
+import { availablePlatforms } from "../src/prompts/platforms.js";
+import * as Summary from "../src/summary.js";
+import type { Tty } from "../src/tty.js";
+
+const runEffect = <A, E>(effect: Effect.Effect<A, E>): Promise<A> => Effect.runPromise(effect);
+
+/** A `--layout-threshold` of `n`, as `decideLayout` receives it. */
+const given = (n: number) => ({ threshold: Option.some(n) });
+
+/** Node's own path implementation, as a value rather than a layer. */
+const nodePath = Effect.runSync(
+	Effect.provide(
+		Effect.gen(function* () {
+			return yield* Path.Path;
+		}),
+		NodePath.layer,
+	),
+);
+
+/**
+ * A host for the formatting helpers.
+ *
+ * The real `Path` implementation, because these assertions are about separator
+ * handling and drive letters — a posix stub would pass on Windows while the
+ * shipped binary did something else. Writes are collected so a test can assert
+ * on them instead of them escaping to the real stderr.
+ */
+const testTty = (
+	cwd: string = process.cwd(),
+): Tty.Service & {
+	readonly written: Array<string>;
+} => {
+	const written: Array<string> = [];
+	return {
+		isInteractive: false,
+		canPrompt: false,
+		columns: 80,
+		write: (text) => void written.push(text),
+		writeOut: (text) => void written.push(text),
+		exit: () => {},
+		cwd,
+		path: nodePath,
+		written,
+	};
+};
+
+/** A resolved package carrying only the platform fields under test. */
+const resolvedPackage = (
+	name: string,
+	os?: Array<string>,
+	cpu?: Array<string>,
+): ResolvedPackage => ({
+	name,
+	version: "1.0.0",
+	manifest: { name, version: "1.0.0", os, cpu, dist: { tarball: `https://registry/${name}` } },
+	reasons: [],
+});
+
+const resolutionOf = (packages: ReadonlyArray<ResolvedPackage>): Resolution => ({
+	roots: [],
+	packages,
+	warnings: [],
+});
+
+/** The candidate paths a policy would consider, rendered POSIX-style. */
+const candidatePathsAt = (
+	policy: Parameters<typeof lockfileCandidates>[0],
+	directory = "/repo/packages/core",
+): ReadonlyArray<string> =>
+	lockfileCandidates(policy, directory, nodePath).map(
+		(candidate) => `${candidate.path.replaceAll("\\", "/")} @${candidate.importer}`,
+	);
+
+/** The first echoed `packall …` line in an error message. */
+const firstCommandIn = (message: string): string | undefined =>
+	message.split("\n").find((line) => line.includes("packall"));
+
+describe("decideLayout", () => {
+	const base = {
+		explicitLayout: false,
+		yes: false,
+		json: false,
+		dryRun: false,
+		interactive: true,
+		threshold: Option.none<number>(),
+		perSpecArchives: 40,
+		perSpecEntries: 900,
+		uniquePackages: 300,
+	};
+
+	const decide = (overrides: Partial<typeof base> = {}) =>
+		decideLayout({ ...base, ...overrides })._tag;
+
+	describe("without --layout-threshold, it asks", () => {
+		it("asks when the run would write a lot of separate archives", () => {
+			expect(decide()).toBe("Ask");
+		});
+
+		// Every one of these is a way of saying "do not block".
+		it.each([
+			["the user passed --layout", { explicitLayout: true }],
+			["the user passed --yes", { yes: true }],
+			["output is JSON", { json: true }],
+			["it is a dry run", { dryRun: true }],
+			["nothing is listening", { interactive: false }],
+		])("stays silent when %s", (_label, overrides) => {
+			expect(decide(overrides)).toBe("Keep");
+		});
+
+		it("stays quiet below the archive threshold when duplication is mild", () => {
+			expect(decide({ perSpecArchives: 8, perSpecEntries: 376, uniquePackages: 289 })).toBe(
+				"Keep",
+			);
+		});
+
+		// Regression: the rule keyed off total entries, so a handful of ordinary
+		// packages dragging in hundreds of transitive deps tripped it at 1.3x —
+		// which is what a dependency tree looks like, not a reason to change layout.
+		it("ignores entry count inflated by transitive dependencies", () => {
+			expect(decide({ perSpecArchives: 3, perSpecEntries: 900, uniquePackages: 800 })).toBe(
+				"Keep",
+			);
+		});
+
+		it("asks on heavy duplication even with few archives", () => {
+			expect(decide({ perSpecArchives: 4, perSpecEntries: 600, uniquePackages: 200 })).toBe(
+				"Ask",
+			);
+		});
+
+		// With no duplication there is nothing to offer, so asking would be noise.
+		it("stays quiet when single layout would save nothing", () => {
+			expect(decide({ perSpecArchives: 5, perSpecEntries: 300, uniquePackages: 300 })).toBe(
+				"Keep",
+			);
+		});
+	});
+
+	// Passing the flag is answering the question in advance, so the run acts on
+	// it rather than asking it again.
+	describe("with --layout-threshold, it switches", () => {
+		it("switches to single above the given number of archives", () => {
+			expect(decideLayout({ ...base, ...given(10) })).toMatchObject({
+				_tag: "Switch",
+				layout: "single",
+			});
+		});
+
+		// Below the count *and* with mild duplication — the base fixture has 3x
+		// duplication, which trips the other trigger on its own.
+		it("leaves the layout alone when neither trigger fires", () => {
+			expect(
+				decide({
+					...given(100),
+					perSpecArchives: 8,
+					perSpecEntries: 376,
+					uniquePackages: 289,
+				}),
+			).toBe("Keep");
+		});
+
+		// The point of stating a threshold is that it works where a prompt
+		// cannot — in CI, behind a pipe, under --yes.
+		it.each([
+			["--yes", { yes: true }],
+			["--json", { json: true }],
+			["a dry run", { dryRun: true }],
+			["nothing listening", { interactive: false }],
+		])("still switches under %s", (_label, overrides) => {
+			expect(decide({ ...given(10), ...overrides })).toBe("Switch");
+		});
+
+		it("switches on duplication as well as on count", () => {
+			expect(
+				decide({
+					...given(100),
+					perSpecArchives: 4,
+					perSpecEntries: 600,
+					uniquePackages: 200,
+				}),
+			).toBe("Switch");
+		});
+
+		// Zero is the way to decline both behaviours.
+		it("neither asks nor switches at 0", () => {
+			expect(decide({ ...given(0) })).toBe("Keep");
+		});
+
+		// An explicit --layout is the most direct statement there is.
+		it("never overrides an explicit --layout", () => {
+			expect(decide({ ...given(1), explicitLayout: true })).toBe("Keep");
+		});
+	});
+});
+
+describe("parsePlatforms", () => {
+	const linuxAndDarwin = {
+		_tag: "Targets",
+		targets: [
+			{ os: "linux", cpu: "x64" },
+			{ os: "darwin", cpu: "arm64" },
+		],
+	};
+
+	it("defaults to every platform", async () => {
+		expect(await runEffect(parsePlatforms([]))).toEqual({ _tag: "All" });
+		expect(await runEffect(parsePlatforms(["  "]))).toEqual({ _tag: "All" });
+	});
+
+	it("parses a comma-separated list", async () => {
+		expect(await runEffect(parsePlatforms(["linux-x64, darwin-arm64"]))).toEqual(
+			linuxAndDarwin,
+		);
+	});
+
+	// PowerShell reads an unquoted `a,b` as an array literal and space-joins it
+	// on the way to a native command, so the obvious `--platform win32,linux`
+	// arrives as one argument reading "win32 linux".
+	it("accepts whitespace as a separator, as PowerShell delivers it", async () => {
+		expect(await runEffect(parsePlatforms(["linux-x64 darwin-arm64"]))).toEqual(linuxAndDarwin);
+	});
+
+	it("accepts the flag repeated", async () => {
+		expect(await runEffect(parsePlatforms(["linux-x64", "darwin-arm64"]))).toEqual(
+			linuxAndDarwin,
+		);
+	});
+
+	it("names every bad value at once", async () => {
+		await expect(
+			runEffect(parsePlatforms(["linux-x64,nonsense,also-bad-here-too"])),
+		).rejects.toThrow(/nonsense/);
+	});
+});
+
+/* -------------------------------------------------------------------------- */
+
+const options: BundleContext = {
+	scope: { optional: true, peer: true, platforms: { _tag: "All" } },
+	allVersions: false,
+	includePrerelease: false,
+	concurrency: 10,
+	layout: "per-spec",
+	outDir: "./out",
+	dryRun: false,
+	verifyIntegrity: true,
+	force: false,
+	toolVersion: "1.0.0",
+};
+
+const result = (overrides: Partial<BundleResult> = {}): BundleResult => ({
+	resolution: {
+		roots: [
+			{
+				spec: {
+					name: "react",
+					selector: { _tag: "Exact", version: "18.2.0" },
+					raw: "react@18.2.0",
+				},
+				versions: ["18.2.0"],
+				closures: new Map([["18.2.0", ["react@18.2.0", "loose-envify@1.4.0"]]]),
+				closure: ["react@18.2.0", "loose-envify@1.4.0"],
+			},
+		],
+		packages: [
+			{
+				name: "react",
+				version: "18.2.0",
+				manifest: {
+					name: "react",
+					version: "18.2.0",
+					dist: { tarball: "https://r/react.tgz", integrity: "sha512-abc" },
+				},
+				reasons: [{ _tag: "Root", spec: "react@18.2.0" }],
+			},
+		],
+		warnings: [],
+	},
+	artifacts: [
+		{ kind: "archive", path: "./out/react-18.2.0.tgz", bytes: 2_500_000, packageCount: 2 },
+	],
+	downloadedBytes: 2_400_000,
+	unverified: [],
+	dryRun: false,
+	...overrides,
+});
+
+describe("Summary.toText", () => {
+	it("reports counts, sizes and where the output went", () => {
+		const text = Summary.toText({
+			tty: testTty(),
+			result: result(),
+			options,
+			elapsedMs: 12_000,
+			warnings: [],
+			quiet: false,
+		});
+		expect(text).toContain("Done in 12s");
+		expect(text).toContain("1 package");
+		expect(text).toContain("2.4 MB downloaded");
+		expect(text).toContain("react-18.2.0.tgz");
+		expect(text).toContain("./out");
+	});
+
+	it("says plainly that a dry run downloaded nothing", () => {
+		const text = Summary.toText({
+			tty: testTty(),
+			result: result({ dryRun: true, artifacts: [] }),
+			options,
+			elapsedMs: 500,
+			warnings: [],
+			quiet: false,
+		});
+		expect(text).toContain("Dry run — nothing downloaded");
+		expect(text).toContain("react → 18.2.0");
+		expect(text).toContain("Re-run without --dry-run");
+	});
+
+	it("deduplicates warnings and collapses a long tail", () => {
+		const warnings = Array.from({ length: 20 }, (_, i) => `warning ${i}`);
+		const text = Summary.toText({
+			tty: testTty(),
+			result: result(),
+			options,
+			elapsedMs: 1000,
+			warnings: [...warnings, ...warnings],
+			quiet: false,
+		});
+		expect(text).toContain("warning 0");
+		expect(text).toContain("12 more warning(s)");
+	});
+
+	it("says which lockfile pinned the run", () => {
+		const text = Summary.toText({
+			tty: testTty(),
+			result: result(),
+			options,
+			elapsedMs: 1000,
+			warnings: [],
+			quiet: false,
+			pinnedBy: { path: "./pnpm-lock.yaml", format: "pnpm", lockfileVersion: "9.0" },
+		});
+		expect(text).toContain("pinned by ./pnpm-lock.yaml (pnpm, lockfileVersion 9.0)");
+	});
+
+	it("says nothing about lockfiles when none was involved", () => {
+		const text = Summary.toText({
+			tty: testTty(),
+			result: result(),
+			options,
+			elapsedMs: 1000,
+			warnings: [],
+			quiet: false,
+		});
+		expect(text).not.toContain("pinned by");
+	});
+
+	it("flags packages that could not be verified", () => {
+		const text = Summary.toText({
+			tty: testTty(),
+			result: result({ unverified: ["old-pkg@0.1.0"] }),
+			options,
+			elapsedMs: 1000,
+			warnings: [],
+			quiet: false,
+		});
+		expect(text).toContain("no checksum to verify against");
+	});
+});
+
+describe("Summary.equivalentCommand", () => {
+	const echo = {
+		specs: [],
+		file: "./package.json",
+		layout: "per-spec",
+		outDir: ".",
+		platforms: "all",
+		optional: true,
+		peer: true,
+		allVersions: false,
+		includePrerelease: false,
+		verify: true,
+	} as const;
+
+	// `detect` reproduces whatever sits beside the package.json *there*, which is
+	// not necessarily what pinned this run. The path is the reproducible answer.
+	it("echoes the lockfile as a path, never as detect", () => {
+		expect(
+			Summary.equivalentCommand({ ...echo, lockfile: "./pnpm-lock.yaml" }, testTty()),
+		).toBe("packall --file ./package.json --lockfile ./pnpm-lock.yaml");
+	});
+
+	// A run that declined the lockfile has to keep declining it, or the
+	// reproduction silently picks it back up.
+	it("echoes --lockfile off when detection ran and pinned nothing", () => {
+		expect(Summary.equivalentCommand({ ...echo, skipLockfile: true }, testTty())).toBe(
+			"packall --file ./package.json --lockfile off",
+		);
+	});
+
+	it("leaves the flag off when --file was the lockfile itself", () => {
+		expect(Summary.equivalentCommand({ ...echo, file: "./pnpm-lock.yaml" }, testTty())).toBe(
+			"packall --file ./pnpm-lock.yaml",
+		);
+	});
+});
+
+describe("Summary.toJson", () => {
+	it("emits a stable, parseable shape", () => {
+		const parsed = JSON.parse(Summary.toJson(result(), options, 12_000));
+		expect(parsed.ok).toBe(true);
+		expect(parsed.layout).toBe("per-spec");
+		expect(parsed.totals).toEqual({
+			packages: 1,
+			downloadedBytes: 2_400_000,
+			artifacts: 1,
+			artifactBytes: 2_500_000,
+		});
+		expect(parsed.roots[0]).toEqual({
+			name: "react",
+			raw: "react@18.2.0",
+			versions: ["18.2.0"],
+			closureSize: 2,
+		});
+		expect(parsed.packages[0].integrity).toBe("sha512-abc");
+	});
+});
+
+describe("Summary.formatError", () => {
+	it("turns a tag into a readable prefix and keeps the message", () => {
+		class RegistryUnreachableError extends Error {
+			readonly _tag = "RegistryUnreachableError";
+		}
+		expect(Summary.formatError(new RegistryUnreachableError("cannot reach host"))).toBe(
+			"Registry unreachable: cannot reach host",
+		);
+	});
+
+	// Regression: this printed "Output: Output error at /out: ...".
+	it("does not restate a prefix the message already opens with", () => {
+		class OutputError extends Error {
+			readonly _tag = "OutputError";
+		}
+		expect(
+			Summary.formatError(new OutputError("Output error at /out: directory not empty")),
+		).toBe("Output error at /out: directory not empty");
+	});
+
+	it("handles a plain error", () => {
+		expect(Summary.formatError(new Error("boom"))).toBe("Error: boom");
+	});
+
+	it("handles a thrown non-error", () => {
+		expect(Summary.formatError("just a string")).toBe("Error: just a string");
+	});
+});
+
+describe("availablePlatforms", () => {
+	it("expands each os across each cpu the package declares", () => {
+		expect(
+			availablePlatforms(
+				resolutionOf([resolvedPackage("bin", ["linux", "win32"], ["x64", "arm64"])]),
+			),
+		).toEqual(["linux-arm64", "linux-x64", "win32-arm64", "win32-x64"]);
+	});
+
+	it("ignores packages that declare no platform at all", () => {
+		expect(availablePlatforms(resolutionOf([resolvedPackage("plain")]))).toEqual([]);
+	});
+
+	// A package saying "not win32" says nothing about what exists to choose from.
+	it("skips negations and wildcards", () => {
+		expect(
+			availablePlatforms(
+				resolutionOf([resolvedPackage("x", ["!win32", "linux"], ["any", "x64"])]),
+			),
+		).toEqual(["linux-x64"]);
+	});
+
+	it("falls back to the bare os when no cpu is declared", () => {
+		expect(availablePlatforms(resolutionOf([resolvedPackage("x", ["darwin"])]))).toEqual([
+			"darwin",
+		]);
+	});
+});
+
+describe("Summary.relativeToCwd", () => {
+	// Built from the real cwd rather than string literals, so the test is
+	// correct on both path separators without escaping anything.
+	const cwd = process.cwd();
+
+	it("shortens a path inside the working directory", () => {
+		expect(Summary.relativeToCwd(join(cwd, "temp"), testTty(cwd))).toBe("./temp");
+	});
+
+	it("normalises separators so the line pastes into any shell", () => {
+		expect(Summary.relativeToCwd(join(cwd, "out", "bundles"), testTty(cwd))).toBe(
+			"./out/bundles",
+		);
+	});
+
+	it("renders the working directory itself as .", () => {
+		expect(Summary.relativeToCwd(cwd, testTty(cwd))).toBe(".");
+	});
+
+	// A ../../.. chain is longer than what it replaces and depends on where you
+	// happen to run it, so an absolute path is the better answer.
+	it("leaves a path outside the working directory absolute", () => {
+		const outside = resolve(cwd, "..", "elsewhere", "out");
+		expect(Summary.relativeToCwd(outside, testTty(cwd))).toBe(outside);
+	});
+
+	it("passes a relative path through untouched", () => {
+		expect(Summary.relativeToCwd("./temp", testTty(cwd))).toBe("./temp");
+	});
+});
+
+describe("parseForce", () => {
+	const none = Option.none<boolean>();
+
+	it("defaults to prompting when nothing is given", () => {
+		expect(parseForce(none, [])).toEqual({ global: "prompt", specs: [] });
+	});
+
+	it("reads --force as replace everything", () => {
+		expect(parseForce(Option.some(true), []).global).toBe("all");
+	});
+
+	it("reads --no-force as refuse", () => {
+		expect(parseForce(Option.some(false), []).global).toBe("none");
+	});
+
+	// The distinction Flag.optional exists to preserve: without it, absent and
+	// --no-force would both be false, turning the safe default into a refusal.
+	it("does not treat absent as --no-force", () => {
+		expect(parseForce(none, []).global).not.toBe(parseForce(Option.some(false), []).global);
+	});
+
+	it("splits named specs on commas or whitespace", () => {
+		expect(parseForce(none, ["tsdown, esbuild@0.21.5"]).specs).toEqual([
+			"tsdown",
+			"esbuild@0.21.5",
+		]);
+	});
+
+	// No value is reserved, so packages genuinely called prompt/true/false --
+	// all three exist on npm -- can be named.
+	it.each(["prompt", "true", "false"])("treats %s as a package name", (name) => {
+		expect(parseForce(none, [name]).specs).toEqual([name]);
+	});
+
+	// The two compose rather than one overriding the other.
+	it("keeps --no-force alongside named specs", () => {
+		expect(parseForce(Option.some(false), ["tsdown"])).toEqual({
+			global: "none",
+			specs: ["tsdown"],
+		});
+	});
+});
+
+describe("parseLockfilePolicy", () => {
+	it("defaults the bare word to detection", () => {
+		expect(parseLockfilePolicy("detect")).toEqual({ _tag: "Detect" });
+	});
+
+	it.each(["off", "false", "none"])("reads %s as never looking", (value) => {
+		expect(parseLockfilePolicy(value)).toEqual({ _tag: "Off" });
+	});
+
+	it.each(["npm", "pnpm", "bun"])("reads %s as requiring that manager's file", (value) => {
+		expect(parseLockfilePolicy(value)).toEqual({ _tag: "Manager", format: value });
+	});
+
+	it("is case- and whitespace-insensitive about its keywords", () => {
+		expect(parseLockfilePolicy("  PNPM ")).toEqual({ _tag: "Manager", format: "pnpm" });
+	});
+
+	// Anything unrecognised is a path, so a lockfile kept somewhere unusual needs
+	// no extra flag.
+	it("treats anything else as a path, preserving its case", () => {
+		expect(parseLockfilePolicy("./ci/Locked.json")).toEqual({
+			_tag: "Path",
+			path: "./ci/Locked.json",
+		});
+	});
+});
+
+describe("specsWithLockfileError", () => {
+	const config = { specs: ["ms@2.1.3"], out: "." };
+
+	// `--lockfile off` governs detection, so it un-pins a file that was *found*
+	// and does nothing to one named with --file. Offering it in the wrong case
+	// sends you round the same error a second time.
+	it("leads with --lockfile off when the lockfile was detected", () => {
+		const message = specsWithLockfileError(
+			config,
+			"./pnpm-lock.yaml",
+			"./package.json",
+			testTty(),
+		).message;
+		const first = firstCommandIn(message);
+		expect(first).toContain("--file ./package.json --lockfile off ms@2.1.3");
+	});
+
+	it("leads with a separate run when the lockfile was named outright", () => {
+		const message = specsWithLockfileError(
+			config,
+			"./pnpm-lock.yaml",
+			"./pnpm-lock.yaml",
+			testTty(),
+		).message;
+		const first = firstCommandIn(message);
+		expect(first).toContain("packall ms@2.1.3");
+		expect(first).not.toContain("--lockfile off");
+	});
+
+	it("carries --out through to the separate run", () => {
+		const message = specsWithLockfileError(
+			{ specs: ["ms@2.1.3"], out: "./temp" },
+			"./pnpm-lock.yaml",
+			"./pnpm-lock.yaml",
+			testTty(),
+		).message;
+		expect(message).toContain("packall --out ./temp ms@2.1.3");
+	});
+
+	// The full list is in both commands already; repeating a dozen specs in the
+	// sentence would push it off the terminal.
+	it("counts the specs rather than listing them once there are several", () => {
+		const message = specsWithLockfileError(
+			{ specs: ["a", "b", "c"], out: "." },
+			"./pnpm-lock.yaml",
+			"./package.json",
+			testTty(),
+		).message;
+		expect(message).toContain("resolving those 3 specs");
+	});
+
+	it("quotes specs that a shell would otherwise mangle", () => {
+		const message = specsWithLockfileError(
+			{ specs: ["@babel/core@^7"], out: "." },
+			"./pnpm-lock.yaml",
+			"./package.json",
+			testTty(),
+		).message;
+		expect(message).toContain('"@babel/core@^7"');
+	});
+
+	it("lines the commands up under each other", () => {
+		const commands = specsWithLockfileError(
+			config,
+			"./pnpm-lock.yaml",
+			"./package.json",
+			testTty(),
+		)
+			.message.split("\n")
+			.filter((line) => line.includes("packall"))
+			.map((line) => line.indexOf("packall"));
+		expect(new Set(commands).size).toBe(1);
+	});
+});
+
+describe("importerPath", () => {
+	const cwd = process.cwd();
+
+	it("is . when the lockfile is a sibling", () => {
+		expect(importerPath(cwd, cwd, nodePath)).toBe(".");
+	});
+
+	// The lockfile formats spell workspace keys POSIX-style whatever wrote them.
+	it("normalises separators for a nested workspace member", () => {
+		expect(importerPath(cwd, join(cwd, "packages", "core"), nodePath)).toBe("packages/core");
+	});
+});
+
+describe("lockfileCandidates", () => {
+	// Without this a monorepo package.json never finds anything: the lockfile
+	// that pins it lives at the repository root.
+	it("walks up the tree, nearest level first", () => {
+		const found = candidatePathsAt({ _tag: "Manager", format: "pnpm" });
+		expect(found.slice(0, 3)).toEqual([
+			"/repo/packages/core/pnpm-lock.yaml @.",
+			"/repo/packages/pnpm-lock.yaml @core",
+			"/repo/pnpm-lock.yaml @packages/core",
+		]);
+	});
+
+	// The importer is what stops a root lockfile bundling every sibling's
+	// dependencies along with the one that was asked for.
+	it("records how to get back down to the package that went looking", () => {
+		const root = lockfileCandidates(
+			{ _tag: "Manager", format: "bun" },
+			"/repo/packages/core",
+			nodePath,
+		).find((candidate) => candidate.path.replace(/\\/g, "/") === "/repo/bun.lock");
+		expect(root?.importer).toBe("packages/core");
+	});
+
+	it("considers every supported name at each level", () => {
+		expect(candidatePathsAt({ _tag: "Detect" }, "/repo").slice(0, 4)).toEqual([
+			"/repo/package-lock.json @.",
+			"/repo/npm-shrinkwrap.json @.",
+			"/repo/pnpm-lock.yaml @.",
+			"/repo/bun.lock @.",
+		]);
+	});
+
+	it("considers only that manager's names when one is named", () => {
+		expect(candidatePathsAt({ _tag: "Manager", format: "npm" }, "/repo").slice(0, 2)).toEqual([
+			"/repo/package-lock.json @.",
+			"/repo/npm-shrinkwrap.json @.",
+		]);
+	});
+
+	it("stops at the filesystem root rather than walking forever", () => {
+		const found = lockfileCandidates(
+			{ _tag: "Manager", format: "bun" },
+			"/repo/packages/core",
+			nodePath,
+		);
+		expect(found.length).toBeLessThanOrEqual(12);
+		expect(found.at(-1)?.path.replace(/\\/g, "/")).toMatch(/^\/(bun\.lock)?$|bun\.lock$/);
+	});
+
+	it("looks at nothing when switched off", () => {
+		expect(candidatePathsAt({ _tag: "Off" })).toEqual([]);
+	});
+
+	it("uses an explicit path as given, scoped to the package that asked", () => {
+		expect(candidatePathsAt({ _tag: "Path", path: "/repo/pnpm-lock.yaml" })).toEqual([
+			"/repo/pnpm-lock.yaml @packages/core",
+		]);
+	});
+});

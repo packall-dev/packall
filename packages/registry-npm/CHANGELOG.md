@@ -1,0 +1,133 @@
+# @packall/registry-npm
+
+## 0.2.0
+
+### Minor Changes
+
+- ac43dd3: Turn every remaining platform dependency into a service, so the same command runs in a browser.
+
+  💥Breaking
+
+  Nothing in the engine or the CLI reaches for `node:` or `process` any more.
+  Each place that did is now a service with a Node implementation behind a `/node` entry point, and the browser supplies its own — which is the whole difference between running `packall` in a terminal and running the identical command in a page.
+
+  **New entry points.** `@packall/core/node` exports `layerArchiver`;
+  `@packall/registry-npm/node` exports `loadNpmrc`; `@packall/cli/node` exports
+  `layerTty`, `layerTransport` and `layerNpmrc`. Importing the main entry of any of the
+  three now pulls in `effect/*`, `semver` and `yaml` and nothing else.
+
+  **Hashing moved to `effect/Crypto`.** The four digests it offers — SHA-1, SHA-256,
+  SHA-384, SHA-512 — are exactly the four npm publishes integrity strings for, so nothing
+  is given up. `digestOf`, `hexDigestOf` and `verifyIntegrity` are now `Effect`s requiring
+  `Crypto`, because WebCrypto is asynchronous and `node:crypto`'s synchronous API was the
+  only thing making them look otherwise. `IntegrityHash.algorithm` narrows from `string` to
+  the new `IntegrityAlgorithm`. `Buffer` and `timingSafeEqual` are gone; the comparison is
+  constant-time in plain JavaScript and base64/hex encoding comes from `effect/Encoding`.
+
+  **Archiving is a service.** `Archiver` joins `Registry` and `Progress`, and
+  `createArchive` requires it. This closes a real hole rather than adding indirection:
+  everywhere else the engine reaches the disk through `effect/FileSystem`, but `node-tar`
+  opened the paths it was given with Node's own `fs`, so the abstraction was being bypassed
+  at exactly one point — invisible until something other than Node supplied the filesystem.
+  `bundle`, `bundleLocked`, `bundleResolved` and `downloadAll` gain `Archiver` and `Crypto`
+  in their requirements.
+
+  **`.npmrc` discovery is a service.** Finding a machine's configuration needs a home
+  directory, a working directory and an environment; the npm protocol needs none of them.
+  `loadNpmrc` therefore moved to `@packall/registry-npm/node`, and the CLI gained an
+  `Npmrc` service so a host can answer the question its own way. `parseNpmrc` stays on the
+  main entry point and is what a browser uses on a file it was handed — but its `env`
+  parameter is now **required**, because a default that quietly read `process.env` would,
+  somewhere without a `process`, expand every `${NPM_TOKEN}` to nothing and build an
+  `Authorization` header out of an empty string.
+
+  **The terminal and the transport are services too.** `Tty` carries what the CLI used to
+  read from `process` — whether stderr is a terminal, how wide it is, where to write, and
+  the working directory paths are rendered against. `Transport` supplies the HTTP client,
+  as a factory rather than a layer because the connect-phase deadline cannot be built until
+  `--timeout` is parsed. It also declares `canProbeRoot`: preflight `GET`s the registry
+  root, and `registry.npmjs.org/` answers without CORS headers while every path beneath it
+  allows them, so a browser skips a probe that would fail for reasons unrelated to
+  reachability.
+
+  `summary.ts` and `input/lockfile.ts` moved onto the `Path` service, so `relativeToCwd`,
+  `equivalentCommand` and `toText` take the host as a value, and `importerPath` and
+  `lockfileCandidates` take a `Path`.
+
+- ac43dd3: Carry registry credentials as `Redacted`, and stop building auth headers out of malformed base64.
+
+  💥Breaking
+
+  `Credentials` now holds `Redacted<string>` rather than `string`, and
+  `authorizationHeader` returns `Redacted<string> | undefined`. There is exactly one place
+  a credential becomes a plain string — the moment it is set as a header — and from there
+  Effect's own `Headers` redaction covers it, since `authorization` is in its default
+  redacted-name list. An accidental `console.log`, a serialized error, or a crash
+  reporter's breadcrumb prints `<redacted>` instead of somebody's registry token.
+
+  `_password` decoding moved from `Buffer` to `effect/Encoding`, which also fixes a quiet
+  failure: a `_password` that is not valid base64 used to decode to mojibake and produce an
+  `Authorization` header built from garbage, which a registry rejects with a 401 that
+  points nowhere near the actual problem. Such a key is now skipped, so a broader
+  credential further along the path can still match.
+
+### Patch Changes
+
+- 77098bd: Each package now ships its own `README.md`.
+
+  All three published packages previously went to npm with no readme at all, so their
+  package pages showed nothing but the description line — the one place a reader looks
+  before deciding whether to install. Each file is written to that package's own audience
+  rather than being a copy of the repo readme: `core` opens on the `Registry` service seam
+  an embedder has to implement, `registry-npm` on what it provides and what it expects from
+  the network, and `cli` on the command a person actually types.
+
+  No API changed. This is what the tarballs carry.
+
+- Updated dependencies [746c7c9]
+- Updated dependencies [ac43dd3]
+- Updated dependencies [77098bd]
+- Updated dependencies [ac43dd3]
+  - @packall/core@0.2.0
+
+## 0.1.0
+
+### Minor Changes
+
+- Restructure the npm registry backend to the repo's codebase-structure and
+  typescript-conventions standards.
+
+  💥Breaking
+
+  The namespace re-exports (`Npmrc`, …) are gone; `index.ts` now exposes a
+  curated list of named exports. `NpmrcLoader.load` is now `loadNpmrc`, and the
+  Node-only loader lives behind `@packall/registry-npm/node`.
+
+- Rename registry timing options to `…Ms` and rebuild retry and input
+  validation on Effect's `Schedule` and `Schema`.
+
+  💥Breaking
+
+  `NpmRegistryOptions.requestTimeoutMillis` and `preflightTimeoutMillis` are now
+  `requestTimeoutMs` and `preflightTimeoutMs`; `RetryPolicy.baseDelayMillis` and
+  `maxDelayMillis` are now `baseDelayMs` and `maxDelayMs`. `delayFor` is gone;
+  `scheduleFor(policy)` returns the composable backoff schedule instead.
+
+  Retry behavior is unchanged: capped exponential backoff with full jitter is
+  used only for transient network failures, HTTP 5xx, and HTTP 429. Missing
+  packages, authentication failures, and integrity mismatches are not retried.
+  Registry responses and npm configuration use the shared tolerant Effect
+  Schema decoding rules.
+
+### Patch Changes
+
+- Updated dependencies: `@packall/core@0.1.0`.
+
+## 0.0.1
+
+### Patch Changes
+
+- Initial release of the npm-protocol registry backend for npmjs, Artifactory,
+  Nexus, Verdaccio, and GitHub Packages, including `.npmrc` discovery, scoped
+  registries, credentials, bounded requests, preflight checks, and transient-only
+  retries.

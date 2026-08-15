@@ -1,0 +1,183 @@
+/**
+ * The bridge between the engine's filesystem and the terminal's.
+ *
+ * Two things are worth guarding and neither is obvious from the types.
+ *
+ * **Relative paths.** `--out` defaults to `.`, and a `Flag.directory` default
+ * short-circuits the primitive, so it is never resolved — `bundleResolved`
+ * writes `ms-2.1.3.tgz` with no directory at all. On Node that lands in the
+ * process's working directory; `IFileSystem` has no working directory, so
+ * without resolving here the archive goes somewhere `ls` cannot see, `download`
+ * cannot find, and the summary reports a path that does not exist. It looks
+ * like a successful run that produced nothing.
+ *
+ * **Which writes are artifacts.** Everything a bundle run writes passes through
+ * twice — once into a staging tree, once into the finished archive — and only
+ * the second is something to offer somebody. The staging directories are the
+ * ones this layer handed out, so the distinction is exact rather than a guess
+ * from the shape of a path.
+ */
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import type * as Scope from "effect/Scope";
+import { InMemoryFs } from "just-bash/browser";
+import { describe, expect, it } from "vitest";
+
+import { layerFileSystem } from "../src/lib/browser/file-system";
+
+const HOME = "/home/user";
+
+type Harness = {
+	readonly backing: InMemoryFs;
+	readonly written: Array<string>;
+	readonly run: <A>(
+		use: (
+			fileSystem: FileSystem.FileSystem,
+		) => Effect.Effect<A, unknown, FileSystem.FileSystem | Scope.Scope>,
+	) => Promise<A>;
+};
+
+const harness = (cwd = HOME): Harness => {
+	const backing = new InMemoryFs();
+	const written: Array<string> = [];
+
+	return {
+		backing,
+		written,
+		run: (use) =>
+			Effect.runPromise(
+				Effect.gen(function* () {
+					const fileSystem = yield* FileSystem.FileSystem;
+					return yield* use(fileSystem);
+				}).pipe(
+					Effect.provide(
+						layerFileSystem(backing, { cwd, onWrite: (path) => written.push(path) }),
+					),
+					Effect.scoped,
+					Effect.orDie,
+				),
+			),
+	};
+};
+
+describe("relative paths", () => {
+	it("resolve against the shell's working directory, not the filesystem root", async () => {
+		const { backing, run } = harness();
+
+		await run((fileSystem) => fileSystem.writeFileString("ms-2.1.3.tgz", "tarball"));
+
+		expect(await backing.exists(`${HOME}/ms-2.1.3.tgz`)).toBe(true);
+		expect(await backing.readdir(HOME)).toEqual(["ms-2.1.3.tgz"]);
+	});
+
+	it("resolve the `.` that `--out` defaults to", async () => {
+		const { backing, run } = harness();
+
+		await run((fileSystem) => fileSystem.writeFileString("./bundle.tgz", "tarball"));
+
+		expect(await backing.exists(`${HOME}/bundle.tgz`)).toBe(true);
+	});
+
+	it("follow `cd`, because the directory is read per run", async () => {
+		const { backing, run } = harness("/tmp/elsewhere");
+
+		await run((fileSystem) =>
+			Effect.gen(function* () {
+				yield* fileSystem.makeDirectory("/tmp/elsewhere", { recursive: true });
+				yield* fileSystem.writeFileString("bundle.tgz", "tarball");
+			}),
+		);
+
+		expect(await backing.exists("/tmp/elsewhere/bundle.tgz")).toBe(true);
+	});
+
+	it("leave an absolute path alone", async () => {
+		const { backing, run } = harness();
+
+		await run((fileSystem) =>
+			Effect.gen(function* () {
+				yield* fileSystem.makeDirectory("/elsewhere", { recursive: true });
+				yield* fileSystem.writeFileString("/elsewhere/bundle.tgz", "tarball");
+			}),
+		);
+
+		expect(await backing.exists("/elsewhere/bundle.tgz")).toBe(true);
+	});
+});
+
+describe("what is reported as an artifact", () => {
+	it("is the resolved path, which is the one a download can use", async () => {
+		const { written, run } = harness();
+
+		await run((fileSystem) => fileSystem.writeFileString("bundle.tgz", "tarball"));
+
+		expect(written).toEqual([`${HOME}/bundle.tgz`]);
+	});
+
+	it("covers copies and links, which is how a `--layout dir` run emits", async () => {
+		const { written, run } = harness();
+
+		await run((fileSystem) =>
+			Effect.gen(function* () {
+				yield* fileSystem.writeFileString("source.tgz", "tarball");
+				yield* fileSystem.copyFile("source.tgz", "copy.tgz");
+			}),
+		);
+
+		expect(written).toEqual([`${HOME}/source.tgz`, `${HOME}/copy.tgz`]);
+	});
+
+	it("excludes anything written into a staging tree", async () => {
+		const { written, run } = harness();
+
+		await run((fileSystem) =>
+			Effect.gen(function* () {
+				const staging = yield* fileSystem.makeTempDirectoryScoped({ prefix: "packall-" });
+				yield* fileSystem.writeFileString(`${staging}/ms/package.tgz`, "staged");
+				yield* fileSystem.writeFileString("bundle.tgz", "tarball");
+			}),
+		);
+
+		expect(written).toEqual([`${HOME}/bundle.tgz`]);
+	});
+
+	it("removes the staging tree when the scope closes", async () => {
+		const { backing, run } = harness();
+
+		const staging = await run((fileSystem) =>
+			fileSystem.makeTempDirectoryScoped({ prefix: "packall-" }),
+		);
+
+		expect(await backing.exists(staging)).toBe(false);
+	});
+});
+
+/**
+ * Running out of room, which is the one filesystem error a page has that a
+ * workstation does not.
+ */
+describe("the ceiling", () => {
+	it("reports a full filesystem in terms of what to do about it", async () => {
+		const backing = new InMemoryFs(undefined, { maxTotalBytes: 16 });
+
+		const failure = await Effect.runPromise(
+			Effect.gen(function* () {
+				const fileSystem = yield* FileSystem.FileSystem;
+				return yield* fileSystem.writeFileString("bundle.tgz", "x".repeat(64));
+			}).pipe(
+				Effect.provide(layerFileSystem(backing, { cwd: HOME })),
+				Effect.scoped,
+				Effect.flip,
+			),
+		);
+
+		const message = String(failure);
+
+		// The filesystem says `ENOSPC: in-memory filesystem byte limit exceeded
+		// (16 bytes)`, which names an implementation this page mentions nowhere
+		// else and does not say that one more flag would have fitted.
+		expect(message).not.toContain("ENOSPC");
+		expect(message).toContain("--layout single");
+		expect(message).toContain("run the same command on your machine");
+	});
+});

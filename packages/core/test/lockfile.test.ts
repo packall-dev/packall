@@ -1,0 +1,647 @@
+/**
+ * Lockfile parsing tests.
+ *
+ * The fixtures are deliberately shaped like real files rather than minimal
+ * ones — nested duplicates, aliases, workspace links, peer suffixes — because
+ * every one of those is a case where reading the file naively produces a
+ * plausible-looking graph that pins the wrong versions.
+ */
+import { describe, expect, it } from "vitest";
+
+import { LockfileError } from "../src/errors.js";
+import { detectLockfile } from "../src/lockfile/detect.js";
+import { stripJsonc } from "../src/lockfile/json.js";
+import { parseLockfile } from "../src/lockfile/parse.js";
+import { parsePnpmKey } from "../src/lockfile/pnpm.js";
+import type { LockedTree } from "../src/lockfile/types.js";
+
+/** `name@version -> [dep@version, ...]`, which is the whole point of the parse. */
+const graph = (tree: LockedTree): Record<string, Array<string>> => {
+	const out: Record<string, Array<string>> = {};
+	for (const [key, pkg] of tree.packages) {
+		out[key] = pkg.dependencies.map((edge) => `${edge.name}@${edge.version}`).toSorted();
+	}
+	return out;
+};
+
+const roots = (tree: LockedTree): Array<string> =>
+	tree.roots.map((root) => `${root.kind}:${root.name}@${root.version}`).toSorted();
+
+/* -------------------------------------------------------------------------- */
+/* npm                                                                        */
+/* -------------------------------------------------------------------------- */
+
+// Two copies of `shared`: hoisted at 1.0.0, and nested under alpha at 1.5.0.
+// This is the case that makes the walk-up necessary — alpha's `^1.0.0` matches
+// both, and only the nesting says which one npm actually installed.
+const npmLock = JSON.stringify({
+	name: "app",
+	lockfileVersion: 3,
+	packages: {
+		"": {
+			name: "app",
+			dependencies: { alpha: "^1.0.0", shared: "^1.0.0" },
+			devDependencies: { tool: "^2.0.0" },
+		},
+		"node_modules/alpha": {
+			version: "1.2.3",
+			resolved: "https://registry.npmjs.org/alpha/-/alpha-1.2.3.tgz",
+			integrity: "sha512-aaa",
+			dependencies: { shared: "^1.0.0" },
+		},
+		"node_modules/alpha/node_modules/shared": {
+			version: "1.5.0",
+			resolved: "https://registry.npmjs.org/shared/-/shared-1.5.0.tgz",
+			integrity: "sha512-bbb",
+		},
+		"node_modules/shared": {
+			version: "1.0.0",
+			resolved: "https://registry.npmjs.org/shared/-/shared-1.0.0.tgz",
+			integrity: "sha512-ccc",
+		},
+		"node_modules/tool": {
+			version: "2.0.0",
+			resolved: "https://registry.npmjs.org/tool/-/tool-2.0.0.tgz",
+			integrity: "sha512-ddd",
+			dev: true,
+		},
+	},
+});
+
+describe("parseLockfile — npm", () => {
+	const tree = parseLockfile("package-lock.json", npmLock);
+
+	it("is detected from its content", () => {
+		expect(detectLockfile(npmLock)).toEqual({ _tag: "Supported", format: "npm" });
+	});
+
+	it("pins every version the file records", () => {
+		expect([...tree.packages.keys()].toSorted()).toEqual([
+			"alpha@1.2.3",
+			"shared@1.0.0",
+			"shared@1.5.0",
+			"tool@2.0.0",
+		]);
+	});
+
+	// The headline correctness property: a range on an edge resolves through the
+	// directory nesting, not through semver.
+	it("resolves an edge to the nested copy, not the hoisted one", () => {
+		expect(graph(tree)["alpha@1.2.3"]).toEqual(["shared@1.5.0"]);
+	});
+
+	it("marks devDependencies so --prod can drop them", () => {
+		expect(roots(tree)).toEqual(["dev:tool@2.0.0", "prod:alpha@1.2.3", "prod:shared@1.0.0"]);
+	});
+
+	it("reports the lockfile version it read", () => {
+		expect(tree.lockfileVersion).toBe("3");
+	});
+
+	it("resolves an npm: alias to the real package name", () => {
+		const aliased = parseLockfile(
+			"package-lock.json",
+			JSON.stringify({
+				lockfileVersion: 3,
+				packages: {
+					"": { dependencies: { lodash4: "npm:lodash@^4" } },
+					"node_modules/lodash4": {
+						name: "lodash",
+						version: "4.17.21",
+						resolved: "https://registry.npmjs.org/lodash/-/lodash-4.17.21.tgz",
+					},
+				},
+			}),
+		);
+		expect([...aliased.packages.keys()]).toEqual(["lodash@4.17.21"]);
+		expect(roots(aliased)).toEqual(["prod:lodash@4.17.21"]);
+	});
+
+	it("skips workspace links and git dependencies with a reason", () => {
+		const mixed = parseLockfile(
+			"package-lock.json",
+			JSON.stringify({
+				lockfileVersion: 3,
+				packages: {
+					"": {
+						dependencies: {
+							ok: "^1.0.0",
+							sibling: "workspace:*",
+							forked: "git+ssh://x/y",
+						},
+					},
+					"node_modules/ok": { version: "1.0.0", resolved: "https://r/ok.tgz" },
+					"node_modules/sibling": { resolved: "packages/sibling", link: true },
+					"node_modules/forked": {
+						version: "2.0.0",
+						resolved: "git+ssh://git@github.com/x/y.git",
+					},
+				},
+			}),
+		);
+		expect([...mixed.packages.keys()]).toEqual(["ok@1.0.0"]);
+		expect(mixed.warnings.join("\n")).toContain("workspace link");
+		expect(mixed.warnings.join("\n")).toContain("not a registry tarball");
+		// Skipped on purpose is not the same as missing.
+		expect(mixed.incomplete).toEqual([]);
+	});
+
+	// npm 6 is still what a lot of locked-down environments have pinned.
+	it("reads a v1 lockfile's nested tree", () => {
+		const v1 = parseLockfile(
+			"package-lock.json",
+			JSON.stringify({
+				lockfileVersion: 1,
+				dependencies: {
+					alpha: {
+						version: "1.2.3",
+						resolved: "https://r/alpha.tgz",
+						requires: { shared: "^1.0.0" },
+						dependencies: {
+							shared: { version: "1.5.0", resolved: "https://r/shared-1.5.0.tgz" },
+						},
+					},
+					shared: { version: "1.0.0", resolved: "https://r/shared-1.0.0.tgz" },
+				},
+			}),
+		);
+		expect(graph(v1)["alpha@1.2.3"]).toEqual(["shared@1.5.0"]);
+	});
+
+	it("records a required edge that resolves to nothing as incomplete", () => {
+		const partial = parseLockfile(
+			"package-lock.json",
+			JSON.stringify({
+				lockfileVersion: 3,
+				packages: {
+					"": { dependencies: { alpha: "^1.0.0" } },
+					"node_modules/alpha": {
+						version: "1.0.0",
+						resolved: "https://r/alpha.tgz",
+						dependencies: { vanished: "^1.0.0" },
+					},
+				},
+			}),
+		);
+		expect(partial.incomplete).toEqual(["vanished (required by alpha@1.0.0)"]);
+	});
+});
+
+/* -------------------------------------------------------------------------- */
+/* pnpm                                                                       */
+/* -------------------------------------------------------------------------- */
+
+const pnpmLock = `lockfileVersion: '9.0'
+
+settings:
+  autoInstallPeers: true
+
+importers:
+
+  .:
+    dependencies:
+      alpha:
+        specifier: ^1.0.0
+        version: 1.2.3
+      react-dom:
+        specifier: ^18.0.0
+        version: 18.3.1(react@18.3.1)
+    devDependencies:
+      tool:
+        specifier: ^2.0.0
+        version: 2.0.0
+
+packages:
+
+  alpha@1.2.3:
+    resolution: {integrity: sha512-aaa}
+
+  react@18.3.1:
+    resolution: {integrity: sha512-bbb}
+
+  react-dom@18.3.1:
+    resolution: {integrity: sha512-ccc}
+    peerDependencies:
+      react: ^18.3.1
+
+  shared@1.5.0:
+    resolution: {integrity: sha512-ddd}
+
+  tool@2.0.0:
+    resolution: {integrity: sha512-eee}
+
+snapshots:
+
+  alpha@1.2.3:
+    dependencies:
+      shared: 1.5.0
+
+  react@18.3.1: {}
+
+  react-dom@18.3.1(react@18.3.1):
+    dependencies:
+      react: 18.3.1
+
+  shared@1.5.0: {}
+
+  tool@2.0.0: {}
+`;
+
+describe("parseLockfile — pnpm", () => {
+	const tree = parseLockfile("pnpm-lock.yaml", pnpmLock);
+
+	it("is detected from its content", () => {
+		expect(detectLockfile(pnpmLock)).toEqual({ _tag: "Supported", format: "pnpm" });
+	});
+
+	it("pins every version in the snapshots", () => {
+		expect([...tree.packages.keys()].toSorted()).toEqual([
+			"alpha@1.2.3",
+			"react-dom@18.3.1",
+			"react@18.3.1",
+			"shared@1.5.0",
+			"tool@2.0.0",
+		]);
+	});
+
+	it("follows snapshot edges to exact versions", () => {
+		expect(graph(tree)["alpha@1.2.3"]).toEqual(["shared@1.5.0"]);
+	});
+
+	// The same published tarball regardless of which peers it was resolved
+	// against, so the suffix must not end up in the version.
+	it("strips the peer-resolution suffix from keys and references", () => {
+		expect(graph(tree)["react-dom@18.3.1"]).toEqual(["react@18.3.1"]);
+		expect(roots(tree)).toContain("prod:react-dom@18.3.1");
+	});
+
+	it("marks devDependencies", () => {
+		expect(roots(tree)).toContain("dev:tool@2.0.0");
+	});
+
+	it("reads the v6 layout, where edges live in packages", () => {
+		const v6 = parseLockfile(
+			"pnpm-lock.yaml",
+			`lockfileVersion: '6.0'
+
+dependencies:
+  alpha:
+    specifier: ^1.0.0
+    version: 1.2.3
+
+packages:
+
+  /alpha@1.2.3:
+    resolution: {integrity: sha512-aaa}
+    dependencies:
+      shared: 1.5.0
+
+  /shared@1.5.0:
+    resolution: {integrity: sha512-bbb}
+`,
+		);
+		expect(graph(v6)["alpha@1.2.3"]).toEqual(["shared@1.5.0"]);
+		expect(roots(v6)).toEqual(["prod:alpha@1.2.3"]);
+	});
+
+	it("skips entries that are not registry packages", () => {
+		const linked = parseLockfile(
+			"pnpm-lock.yaml",
+			`lockfileVersion: '9.0'
+
+importers:
+  .:
+    dependencies:
+      ok:
+        specifier: ^1.0.0
+        version: 1.0.0
+
+packages:
+
+  ok@1.0.0:
+    resolution: {integrity: sha512-aaa}
+
+snapshots:
+
+  ok@1.0.0: {}
+
+  sibling@file:../sibling: {}
+`,
+		);
+		expect([...linked.packages.keys()]).toEqual(["ok@1.0.0"]);
+		expect(linked.warnings.join("\n")).toContain("local file path");
+	});
+
+	it("rejects YAML it cannot parse", () => {
+		expect(() =>
+			parseLockfile("pnpm-lock.yaml", "lockfileVersion: '9.0'\n\tbad: [", "pnpm"),
+		).toThrow(LockfileError);
+	});
+});
+
+describe("parsePnpmKey", () => {
+	it.each([
+		["@babel/core@7.0.0", "@babel/core", "7.0.0"],
+		["/@babel/core@7.0.0", "@babel/core", "7.0.0"],
+		["/@babel/core/7.0.0", "@babel/core", "7.0.0"],
+		["/react/18.3.1", "react", "18.3.1"],
+		["react-dom@18.3.1(react@18.3.1)", "react-dom", "18.3.1"],
+	])("reads %s", (key, name, version) => {
+		expect(parsePnpmKey(key)).toEqual({ name, version });
+	});
+
+	it("returns null for a key that pins no version", () => {
+		expect(parsePnpmKey("sibling@file:../sibling")).toBeNull();
+	});
+});
+
+/* -------------------------------------------------------------------------- */
+/* bun                                                                        */
+/* -------------------------------------------------------------------------- */
+
+// Written with the comment and trailing commas bun actually emits, which plain
+// JSON.parse rejects.
+const bunLock = `{
+  "lockfileVersion": 1,
+  "workspaces": {
+    "": {
+      "name": "app",
+      "dependencies": {
+        "alpha": "^1.0.0",
+        "shared": "^1.0.0",
+      },
+      "devDependencies": {
+        "tool": "^2.0.0",
+      },
+    },
+  },
+  // Resolved packages follow.
+  "packages": {
+    "alpha": ["alpha@1.2.3", "", { "dependencies": { "shared": "^1.0.0" } }, "sha512-aaa"],
+    "alpha/shared": ["shared@1.5.0", "", {}, "sha512-bbb"],
+    "shared": ["shared@1.0.0", "", {}, "sha512-ccc"],
+    "tool": ["tool@2.0.0", "", {}, "sha512-ddd"],
+  }
+}
+`;
+
+describe("parseLockfile — bun", () => {
+	const tree = parseLockfile("bun.lock", bunLock);
+
+	it("is detected from its content, comments and all", () => {
+		expect(detectLockfile(bunLock)).toEqual({ _tag: "Supported", format: "bun" });
+	});
+
+	it("pins every version", () => {
+		expect([...tree.packages.keys()].toSorted()).toEqual([
+			"alpha@1.2.3",
+			"shared@1.0.0",
+			"shared@1.5.0",
+			"tool@2.0.0",
+		]);
+	});
+
+	it("resolves an edge to the nested copy", () => {
+		expect(graph(tree)["alpha@1.2.3"]).toEqual(["shared@1.5.0"]);
+	});
+
+	it("marks devDependencies", () => {
+		expect(roots(tree)).toEqual(["dev:tool@2.0.0", "prod:alpha@1.2.3", "prod:shared@1.0.0"]);
+	});
+
+	// A scoped name contains the same `/` the nesting uses, so the parent of
+	// `@scope/pkg` must not be read as `@scope`.
+	it("does not mistake a scope for a nesting level", () => {
+		const scoped = parseLockfile(
+			"bun.lock",
+			JSON.stringify({
+				lockfileVersion: 1,
+				workspaces: { "": { dependencies: { "@scope/pkg": "^1.0.0" } } },
+				packages: {
+					"@scope/pkg": [
+						"@scope/pkg@1.0.0",
+						"",
+						{ dependencies: { shared: "^1.0.0" } },
+						"sha512-a",
+					],
+					shared: ["shared@1.0.0", "", {}, "sha512-b"],
+				},
+			}),
+		);
+		expect(graph(scoped)["@scope/pkg@1.0.0"]).toEqual(["shared@1.0.0"]);
+	});
+
+	it("skips workspace members and git dependencies", () => {
+		const mixed = parseLockfile(
+			"bun.lock",
+			JSON.stringify({
+				lockfileVersion: 1,
+				workspaces: { "": { dependencies: { ok: "^1.0.0" } } },
+				packages: {
+					ok: ["ok@1.0.0", "", {}, "sha512-a"],
+					sibling: ["sibling@workspace:packages/sibling"],
+				},
+			}),
+		);
+		expect([...mixed.packages.keys()]).toEqual(["ok@1.0.0"]);
+		expect(mixed.warnings.join("\n")).toContain("workspace protocol");
+	});
+
+	// bun wrote a binary lockfile by default until 1.2, and the fix is one
+	// command, so it is worth naming rather than failing as unparseable.
+	it("names a binary bun.lockb instead of failing obscurely", () => {
+		expect(detectLockfile("bun-lockfile-format-v0 binary junk")).toMatchObject({
+			_tag: "Unsupported",
+			hint: expect.stringContaining("--save-text-lockfile"),
+		});
+	});
+});
+
+/* -------------------------------------------------------------------------- */
+/* Workspace scoping                                                          */
+/* -------------------------------------------------------------------------- */
+
+// A monorepo's lockfile pins every member. Asked about one of them, it has to
+// answer for that member alone — bundling the union would quietly drag in a
+// sibling's dependencies, which is the failure mode that makes walking up to
+// the root lockfile dangerous rather than helpful.
+describe("parseLockfile — one workspace member", () => {
+	const npmWorkspace = JSON.stringify({
+		lockfileVersion: 3,
+		packages: {
+			"": { name: "monorepo", devDependencies: { linter: "^1.0.0" } },
+			"packages/core": { name: "core", dependencies: { alpha: "^1.0.0" } },
+			"packages/web": { name: "web", dependencies: { beta: "^1.0.0" } },
+			"node_modules/alpha": { version: "1.2.3", resolved: "https://r/a.tgz" },
+			"node_modules/beta": { version: "2.0.0", resolved: "https://r/b.tgz" },
+			"node_modules/linter": { version: "1.0.0", resolved: "https://r/l.tgz", dev: true },
+			"node_modules/core": { resolved: "packages/core", link: true },
+			"node_modules/web": { resolved: "packages/web", link: true },
+		},
+	});
+
+	it("takes only that member's dependencies (npm)", () => {
+		const tree = parseLockfile("package-lock.json", npmWorkspace, "npm", {
+			importer: "packages/core",
+		});
+		expect(roots(tree)).toEqual(["prod:alpha@1.2.3"]);
+		expect(tree.importer).toBe("packages/core");
+	});
+
+	it("takes every member when none is named (npm)", () => {
+		const tree = parseLockfile("package-lock.json", npmWorkspace);
+		expect(roots(tree)).toEqual(["dev:linter@1.0.0", "prod:alpha@1.2.3", "prod:beta@2.0.0"]);
+	});
+
+	it("names the members it does have when asked for one it does not", () => {
+		expect(() =>
+			parseLockfile("package-lock.json", npmWorkspace, "npm", {
+				importer: "packages/mobile",
+			}),
+		).toThrow(/does not cover packages\/mobile[\s\S]*packages\/web/);
+	});
+
+	const pnpmWorkspace = `lockfileVersion: '9.0'
+
+importers:
+
+  .:
+    devDependencies:
+      linter:
+        specifier: ^1.0.0
+        version: 1.0.0
+
+  packages/core:
+    dependencies:
+      alpha:
+        specifier: ^1.0.0
+        version: 1.2.3
+
+  packages/web:
+    dependencies:
+      beta:
+        specifier: ^1.0.0
+        version: 2.0.0
+
+packages:
+
+  alpha@1.2.3:
+    resolution: {integrity: sha512-a}
+
+  beta@2.0.0:
+    resolution: {integrity: sha512-b}
+
+  linter@1.0.0:
+    resolution: {integrity: sha512-c}
+
+snapshots:
+
+  alpha@1.2.3: {}
+
+  beta@2.0.0: {}
+
+  linter@1.0.0: {}
+`;
+
+	it("takes only that member's dependencies (pnpm)", () => {
+		const tree = parseLockfile("pnpm-lock.yaml", pnpmWorkspace, "pnpm", {
+			importer: "packages/core",
+		});
+		expect(roots(tree)).toEqual(["prod:alpha@1.2.3"]);
+	});
+
+	it("takes every importer when none is named (pnpm)", () => {
+		expect(roots(parseLockfile("pnpm-lock.yaml", pnpmWorkspace))).toEqual([
+			"dev:linter@1.0.0",
+			"prod:alpha@1.2.3",
+			"prod:beta@2.0.0",
+		]);
+	});
+
+	it("reads the repository root as the . importer", () => {
+		const tree = parseLockfile("pnpm-lock.yaml", pnpmWorkspace, "pnpm", { importer: "." });
+		expect(roots(tree)).toEqual(["dev:linter@1.0.0"]);
+	});
+
+	const bunWorkspace = JSON.stringify({
+		lockfileVersion: 1,
+		workspaces: {
+			"": { name: "monorepo", devDependencies: { linter: "^1.0.0" } },
+			"packages/core": { name: "core", dependencies: { alpha: "^1.0.0" } },
+			"packages/web": { name: "web", dependencies: { beta: "^1.0.0" } },
+		},
+		packages: {
+			alpha: ["alpha@1.2.3", "", {}, "sha512-a"],
+			beta: ["beta@2.0.0", "", {}, "sha512-b"],
+			linter: ["linter@1.0.0", "", {}, "sha512-c"],
+		},
+	});
+
+	it("takes only that member's dependencies (bun)", () => {
+		const tree = parseLockfile("bun.lock", bunWorkspace, "bun", { importer: "packages/core" });
+		expect(roots(tree)).toEqual(["prod:alpha@1.2.3"]);
+	});
+
+	it("takes every workspace when none is named (bun)", () => {
+		expect(roots(parseLockfile("bun.lock", bunWorkspace))).toEqual([
+			"dev:linter@1.0.0",
+			"prod:alpha@1.2.3",
+			"prod:beta@2.0.0",
+		]);
+	});
+});
+
+/* -------------------------------------------------------------------------- */
+/* Detection and JSONC                                                        */
+/* -------------------------------------------------------------------------- */
+
+describe("detectLockfile", () => {
+	it("does not mistake a package.json for a lockfile", () => {
+		expect(
+			detectLockfile(JSON.stringify({ name: "app", dependencies: { react: "^18" } })),
+		).toEqual({ _tag: "NotALockfile" });
+	});
+
+	// A package.json may carry a workspaces field of its own; only bun's is a
+	// map keyed by the empty string.
+	it("does not mistake a workspace root package.json for a bun lockfile", () => {
+		expect(
+			detectLockfile(JSON.stringify({ name: "root", workspaces: ["packages/*"] })),
+		).toEqual({ _tag: "NotALockfile" });
+	});
+
+	it("does not mistake a spec list for a lockfile", () => {
+		expect(detectLockfile("react@18.2.0\nlodash\n")).toEqual({ _tag: "NotALockfile" });
+	});
+
+	it("names yarn rather than leaving it to fail as a spec list", () => {
+		const detected = detectLockfile('# yarn lockfile v1\n\n\nreact@^18:\n  version "18.3.1"\n');
+		expect(detected).toMatchObject({
+			_tag: "Unsupported",
+			label: expect.stringContaining("yarn"),
+		});
+	});
+});
+
+describe("stripJsonc", () => {
+	it("removes line and block comments", () => {
+		expect(JSON.parse(stripJsonc('{ /* a */ "x": 1 // b\n }'))).toEqual({ x: 1 });
+	});
+
+	it("removes trailing commas in objects and arrays", () => {
+		expect(JSON.parse(stripJsonc('{ "x": [1, 2, ], }'))).toEqual({ x: [1, 2] });
+	});
+
+	// Every lockfile is full of tarball URLs, and every one of them contains `//`.
+	it("leaves a // inside a string alone", () => {
+		expect(JSON.parse(stripJsonc('{ "url": "https://r/x.tgz" }'))).toEqual({
+			url: "https://r/x.tgz",
+		});
+	});
+
+	it("is not fooled by an escaped quote", () => {
+		expect(JSON.parse(stripJsonc('{ "x": "a\\"// not a comment" }'))).toEqual({
+			x: 'a"// not a comment',
+		});
+	});
+});

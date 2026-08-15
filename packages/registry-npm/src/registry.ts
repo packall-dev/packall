@@ -1,0 +1,360 @@
+/**
+ * The npm-protocol `Registry` implementation.
+ *
+ * "npm-protocol" rather than "npmjs.com": Artifactory, Nexus, Verdaccio,
+ * GitHub Packages and registry.npmjs.org all serve the same two endpoints —
+ * `GET /<package>` for metadata and `GET <dist.tarball>` for bytes. Speaking
+ * that protocol is what makes the tool registry-agnostic in practice rather
+ * than in principle.
+ *
+ * Everything here is written so that a broken network fails *fast and loudly*:
+ * every request races a timeout, retries are limited to genuinely transient
+ * failures, and a preflight check runs once before any real work.
+ */
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Redacted from "effect/Redacted";
+import * as HttpClient from "effect/unstable/http/HttpClient";
+import type * as HttpClientResponse from "effect/unstable/http/HttpClientResponse";
+
+import type { BundlerError, PackageManifest, Packument } from "@packall/core";
+import {
+	AuthenticationError,
+	packagePath,
+	PackageNotFoundError,
+	Registry,
+	RegistryResponseError,
+	RegistryUnreachableError,
+} from "@packall/core";
+import { authorizationHeader, credentialsFor } from "./npmrc/credentials.js";
+import { emptyNpmrc } from "./npmrc/parse.js";
+import { defaultRegistry, normalizeRegistry, registryForPackage } from "./npmrc/registry.js";
+import type { NpmrcConfig } from "./npmrc/types.js";
+import { parsePackument } from "./packument.js";
+import type { RetryPolicy } from "./retry.js";
+import { defaultRetryPolicy, retrying } from "./retry.js";
+import { DEFAULT_REQUEST_TIMEOUT, preflightTimeoutFor, withTimeout } from "./timeouts.js";
+
+/** Configuration for the npm registry backend. */
+export type NpmRegistryOptions = {
+	/** Explicit registry URL. Overrides anything in `.npmrc`. */
+	readonly registry?: string | undefined;
+	/** Parsed `.npmrc` contents, used for per-scope registries and credentials. */
+	readonly npmrc?: NpmrcConfig | undefined;
+	/**
+	 * Ceiling on a single request.
+	 *
+	 * This is the fix for hanging forever: without it, a request through a dead
+	 * proxy sits on an open socket indefinitely.
+	 */
+	readonly requestTimeoutMs?: number | undefined;
+	/** Shorter ceiling on the preflight check, so a dead network is reported quickly. */
+	readonly preflightTimeoutMs?: number | undefined;
+	readonly retry?: RetryPolicy | undefined;
+	/** Extra headers sent on every request, e.g. a proxy's required header. */
+	readonly headers?: Readonly<Record<string, string>> | undefined;
+	/**
+	 * Rewrite tarball URLs to the configured registry host.
+	 *
+	 * Off by default — the URL the registry hands back is normally correct. Turn
+	 * it on when a proxy returns upstream URLs it will not itself serve, which
+	 * some Artifactory remote-repository configurations do.
+	 */
+	readonly rewriteTarballHost?: boolean | undefined;
+	/** Skip the preflight check. Only useful in tests. */
+	readonly skipPreflight?: boolean | undefined;
+};
+
+/** npm's abbreviated packument — far smaller, and includes os/cpu/libc. */
+const PACKUMENT_ACCEPT = "application/vnd.npm.install-v1+json; q=1.0, application/json; q=0.8, */*";
+
+const TARBALL_ACCEPT = "application/octet-stream, */*";
+
+/** `@scope/name` -> `@scope%2fname`, which is how the registry addresses it. */
+export const encodePackageName = (name: string): string =>
+	name.startsWith("@") ? name.replace("/", "%2f") : encodeURIComponent(name);
+
+/** Which failures are worth another attempt. */
+export const isTransient = (error: BundlerError): boolean => {
+	switch (error._tag) {
+		case "RegistryUnreachableError":
+			// Connection-level problems: the next attempt may well succeed.
+			return true;
+		case "RegistryResponseError":
+			// 5xx and 429 are the server telling us to come back. Everything else is
+			// a considered answer we should not argue with.
+			return error.status === undefined || error.status >= 500 || error.status === 429;
+		default:
+			// 404s, auth failures and integrity mismatches are permanent. Retrying
+			// them only makes a clear error slow to appear.
+			return false;
+	}
+};
+
+/**
+ * Works out where to fetch a tarball from.
+ *
+ * Two modes, and the rule is total — there are no special cases:
+ *
+ * - **off (default):** use the URL the registry gave us, verbatim. It is
+ *   normally right, and it is the only thing that knows about non-standard
+ *   file names.
+ * - **on:** derive the URL from the configured registry and the package's own
+ *   identity, ignoring what the registry returned. This is what
+ *   `--rewrite-tarball-host` means, and it is the whole reason the flag exists.
+ *
+ * An earlier version short-circuited when the returned URL shared an *origin*
+ * with the registry, on the theory that it was "already pointing at us". That
+ * was backwards: same host with a different path — Artifactory handing back
+ * `/npm-remote-cache/…` when you configured `/npm-remote/` — is precisely the
+ * case somebody turns this flag on to fix, and it was the one case the
+ * short-circuit silently skipped.
+ *
+ * Rewriting is idempotent: a URL that is already canonical maps to itself.
+ */
+export const tarballUrl = (
+	manifest: PackageManifest,
+	registry: string,
+	rewriteHost: boolean,
+): string =>
+	rewriteHost
+		? `${normalizeRegistry(registry)}${packagePath(manifest.name, manifest.version)}`
+		: manifest.dist.tarball;
+
+/** Builds the registry service. */
+export const make = (
+	options: NpmRegistryOptions = {},
+): Effect.Effect<Registry.Service, never, HttpClient.HttpClient> =>
+	Effect.gen(function* () {
+		const client = yield* HttpClient.HttpClient;
+		const npmrc = options.npmrc ?? emptyNpmrc;
+		const requestTimeout = options.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT;
+		const preflightTimeout = preflightTimeoutFor(options, requestTimeout);
+		const retryPolicy = options.retry ?? defaultRetryPolicy;
+
+		const baseRegistry =
+			options.registry !== undefined
+				? normalizeRegistry(options.registry)
+				: defaultRegistry(npmrc);
+
+		const registryFor = (packageName: string): string =>
+			options.registry !== undefined
+				? baseRegistry
+				: registryForPackage(npmrc, packageName, baseRegistry);
+
+		/** Headers for a request against a given registry, including auth. */
+		const headersFor = (registry: string, accept: string): Record<string, string> => {
+			const headers: Record<string, string> = {
+				accept,
+				"user-agent": "packall (+https://www.npmjs.com/package/@packall/cli)",
+				...options.headers,
+			};
+			// The single point where a credential becomes a plain string. From
+			// here Effect's `Headers` redaction covers it — `authorization` is in
+			// its default redacted-name list — so it does not resurface in logs,
+			// traces or a serialized request.
+			const authorization = authorizationHeader(credentialsFor(npmrc, registry));
+			if (authorization !== undefined) {
+				headers["authorization"] = Redacted.value(authorization);
+			}
+			return headers;
+		};
+
+		/**
+		 * One HTTP GET, timed out and mapped into our error vocabulary.
+		 *
+		 * Both the return type and the `flatMap` callback are annotated
+		 * deliberately. The callback has four branches failing with four different
+		 * error classes; left to infer, TypeScript produces a *union of Effect
+		 * types* rather than one Effect with a union in its error channel, then
+		 * tries to unify against the first member and reports a mismatch. Naming
+		 * `BundlerError` up front collapses the branches into one type.
+		 */
+		const get = (
+			url: string,
+			registry: string,
+			accept: string,
+			context: { readonly packageName?: string | undefined },
+		): Effect.Effect<HttpClientResponse.HttpClientResponse, BundlerError> =>
+			withTimeout(
+				client.get(url, { headers: headersFor(registry, accept) }).pipe(
+					Effect.mapError(
+						(cause): BundlerError =>
+							new RegistryUnreachableError(registry, describeTransport(cause), {
+								cause,
+							}),
+					),
+					Effect.flatMap(
+						(
+							response,
+						): Effect.Effect<HttpClientResponse.HttpClientResponse, BundlerError> => {
+							const status = response.status;
+
+							if (status === 404 || status === 405) {
+								return context.packageName !== undefined
+									? Effect.fail(
+											new PackageNotFoundError(context.packageName, registry),
+										)
+									: Effect.fail(
+											new RegistryResponseError(url, `HTTP ${status}`, {
+												status,
+											}),
+										);
+							}
+							if (status === 401 || status === 403) {
+								return Effect.fail(
+									new AuthenticationError(registry, status, context.packageName),
+								);
+							}
+							if (status < 200 || status >= 300) {
+								return Effect.fail(
+									new RegistryResponseError(url, `HTTP ${status}`, { status }),
+								);
+							}
+							return Effect.succeed(response);
+						},
+					),
+				),
+				requestTimeout,
+				() =>
+					new RegistryUnreachableError(
+						registry,
+						`request timed out after ${requestTimeout}ms`,
+						{
+							timeoutMs: requestTimeout,
+						},
+					),
+			);
+
+		/**
+		 * Packument cache.
+		 *
+		 * The dependency walk asks for the same handful of ubiquitous packages
+		 * over and over; without this, `tslib` would be fetched once per dependent.
+		 */
+		const cache = new Map<string, Packument>();
+
+		const packument = (packageName: string): Effect.Effect<Packument, BundlerError> =>
+			Effect.gen(function* () {
+				const cached = cache.get(packageName);
+				if (cached !== undefined) return cached;
+
+				const registry = registryFor(packageName);
+				const url = `${registry}${encodePackageName(packageName)}`;
+
+				const result = yield* retrying(
+					Effect.gen(function* () {
+						const response = yield* get(url, registry, PACKUMENT_ACCEPT, {
+							packageName,
+						});
+
+						const body = yield* response.json.pipe(
+							Effect.mapError(
+								(cause): BundlerError =>
+									new RegistryResponseError(url, "response was not valid JSON", {
+										cause,
+									}),
+							),
+						);
+
+						const parsed = parsePackument(packageName, body);
+						if (parsed === null) {
+							return yield* Effect.fail(
+								new RegistryResponseError(url, "response is not a valid packument"),
+							);
+						}
+						return parsed;
+					}),
+					{ policy: retryPolicy, isTransient },
+				);
+
+				cache.set(packageName, result);
+				return result;
+			});
+
+		const download = (manifest: PackageManifest): Effect.Effect<Uint8Array, BundlerError> =>
+			Effect.gen(function* () {
+				const registry = registryFor(manifest.name);
+				const url = tarballUrl(manifest, registry, options.rewriteTarballHost === true);
+
+				return yield* retrying(
+					Effect.gen(function* () {
+						const response = yield* get(url, registry, TARBALL_ACCEPT, {
+							packageName: manifest.name,
+						});
+						const buffer = yield* response.arrayBuffer.pipe(
+							Effect.mapError(
+								(cause): BundlerError =>
+									new RegistryResponseError(
+										url,
+										"could not read the response body",
+										{ cause },
+									),
+							),
+						);
+						return new Uint8Array(buffer);
+					}),
+					{ policy: retryPolicy, isTransient },
+				);
+			});
+
+		/**
+		 * Liveness check.
+		 *
+		 * A single cheap request with a bounded timeout, run before anything else.
+		 * Its only job is to turn "no network" into a ten-second error naming the
+		 * host instead of an unbounded wait.
+		 */
+		const preflight: Effect.Effect<void, BundlerError> =
+			options.skipPreflight === true
+				? Effect.void
+				: withTimeout(
+						client.get(baseRegistry, { headers: headersFor(baseRegistry, "*/*") }).pipe(
+							Effect.mapError(
+								(cause): BundlerError =>
+									new RegistryUnreachableError(
+										baseRegistry,
+										describeTransport(cause),
+										{ cause },
+									),
+							),
+							Effect.flatMap((response) =>
+								// Any HTTP answer proves the host is reachable. A 404 on the
+								// registry root is normal for several registries, and an auth
+								// failure is a configuration problem we would rather report
+								// against the first real request, with the package name.
+								response.status >= 500
+									? Effect.fail(
+											new RegistryUnreachableError(
+												baseRegistry,
+												`registry returned HTTP ${response.status}`,
+											),
+										)
+									: Effect.void,
+							),
+						),
+						preflightTimeout,
+						() =>
+							new RegistryUnreachableError(
+								baseRegistry,
+								`no response within ${preflightTimeout}ms`,
+								{ timeoutMs: preflightTimeout },
+							),
+					);
+
+		return { kind: "npm", registryFor, preflight, packument, download };
+	});
+
+/**
+ * Provides `Registry` backed by the npm protocol.
+ *
+ * Requires an `HttpClient`; the CLI supplies the Undici-backed Node one.
+ */
+export const layer = (
+	options: NpmRegistryOptions = {},
+): Layer.Layer<Registry, never, HttpClient.HttpClient> => Layer.effect(Registry)(make(options));
+
+const describeTransport = (cause: unknown): string => {
+	if (cause instanceof Error && cause.message.length > 0) return cause.message;
+	return "connection failed";
+};

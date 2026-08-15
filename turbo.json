@@ -1,0 +1,41 @@
+{
+	"$schema": "https://turbo.build/schema.json",
+	"ui": "stream",
+	"tasks": {
+		"dev": {
+			"cache": false,
+			"persistent": true,
+			"dependsOn": ["^build"]
+		},
+		"build": {
+			"dependsOn": ["^build"],
+			"inputs": [
+				"src/**",
+				"vite.config.ts",
+				"tsdown.config.ts",
+				"tsconfig.json",
+				"tsconfig.build.json",
+				"package.json"
+			],
+			"outputs": ["dist/**"]
+		},
+		"check": {
+			"dependsOn": ["^build"],
+			"inputs": [
+				"src/**",
+				"test/**",
+				"tsconfig.json",
+				"tsconfig.build.json",
+				"tsdown.config.ts",
+				"vite.config.ts",
+				"vitest.config.ts"
+			],
+			"outputs": []
+		},
+		"test": {
+			"dependsOn": ["^build"],
+			"inputs": ["src/**", "test/**", "vitest.config.ts"],
+			"outputs": []
+		}
+	}
+}

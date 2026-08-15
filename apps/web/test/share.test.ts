@@ -1,0 +1,184 @@
+/**
+ * A command, as a link, and back.
+ *
+ * Two things here are worth a test rather than a look. The **allow-list** is
+ * one: `--registry` not travelling is a decision that would be undone silently
+ * by a refactor, in both directions — written into a link, or read back out of
+ * a hand-edited one. The **round trip** is the other, and it is the whole
+ * promise the feature makes: whoever opens the link sees the command that was
+ * copied, not one that resembles it.
+ */
+import { defaultParseSearch } from "@tanstack/react-router";
+import { describe, expect, it } from "vitest";
+
+import type { CommandState, FlagValues } from "../src/features/runner/command";
+import { defaultValues, toDisplay } from "../src/features/runner/command";
+import { fromSearch, toSearch, toSearchString, validateSearch } from "../src/features/runner/share";
+import { toSearchValues } from "../src/lib/search";
+
+const stateOf = (specs: ReadonlyArray<string>, values: Partial<FlagValues> = {}): CommandState => ({
+	specs,
+	values: { ...defaultValues, ...values },
+});
+
+/** A link, all the way back through the parser a browser will hand it to. */
+const restore = (state: CommandState) =>
+	fromSearch(toSearchValues(defaultParseSearch(toSearchString(state))));
+
+describe("toSearch", () => {
+	it("is empty for a command nobody has composed yet", () => {
+		expect(toSearch(stateOf([]))).toEqual({});
+	});
+
+	it("carries only what differs from the default", () => {
+		// `--verify` is on by default and `--peer` is too: setting them to what
+		// they already are says nothing, and a link saying nothing loudly is
+		// exactly what hides the one parameter that matters.
+		expect(toSearch(stateOf(["react"], { verify: true, peer: true, dryRun: true }))).toEqual({
+			spec: ["react"],
+			"dry-run": "",
+		});
+	});
+
+	it("writes a default-on flag as its negation, the way the command does", () => {
+		expect(toSearch(stateOf([], { optional: false }))).toEqual({ "no-optional": "" });
+	});
+
+	it("writes the three positions of --force as absent, present and negated", () => {
+		expect(toSearch(stateOf([]))["force"]).toBeUndefined();
+		expect(toSearch(stateOf([], { force: true }))).toEqual({ force: "" });
+		expect(toSearch(stateOf([], { force: false }))).toEqual({ "no-force": "" });
+	});
+
+	it("joins a repeatable flag the way the flag itself accepts", () => {
+		expect(toSearch(stateOf([], { platform: ["win32", "linux"] }))).toEqual({
+			platform: "win32,linux",
+		});
+	});
+
+	it("withholds --registry, and nothing else", () => {
+		const state = stateOf(["react"], {
+			registry: "https://registry.internal.example/",
+			npmrc: ".npmrc",
+			file: "package.json",
+			out: "./bundles",
+		});
+
+		expect(toSearch(state)).toEqual({
+			spec: ["react"],
+			npmrc: ".npmrc",
+			file: "package.json",
+			out: "./bundles",
+		});
+	});
+
+	it("reads like the command it composes", () => {
+		expect(toSearchString(stateOf(["react@18.2.0", "lodash"], { layout: "single" }))).toBe(
+			"?spec=react@18.2.0&spec=lodash&layout=single",
+		);
+	});
+});
+
+describe("fromSearch", () => {
+	it("restores every kind of flag from a link written by hand", () => {
+		const state = fromSearch({
+			spec: ["react@18.2.0", "lodash"],
+			layout: "single",
+			"all-versions": "",
+			"no-optional": "",
+			platform: "win32,linux",
+			timeout: "30000",
+			out: "./bundles",
+		});
+
+		expect(state.specs).toEqual(["react@18.2.0", "lodash"]);
+		expect(state.values.layout).toBe("single");
+		expect(state.values.allVersions).toBe(true);
+		expect(state.values.optional).toBe(false);
+		expect(state.values.platform).toEqual(["win32", "linux"]);
+		expect(state.values.timeout).toBe(30_000);
+		expect(state.values.out).toBe("./bundles");
+	});
+
+	it("leaves everything the link did not mention at its default", () => {
+		expect(fromSearch({ "dry-run": "" }).values).toEqual({ ...defaultValues, dryRun: true });
+	});
+
+	it("reads a boolean in the spellings a URL invites, and nothing else", () => {
+		expect(fromSearch({ "dry-run": "" }).values.dryRun).toBe(true);
+		expect(fromSearch({ "dry-run": "true" }).values.dryRun).toBe(true);
+		expect(fromSearch({ "dry-run": "false" }).values.dryRun).toBe(false);
+		expect(fromSearch({ "no-dry-run": "" }).values.dryRun).toBe(false);
+		expect(fromSearch({ "dry-run": "yes" }).values.dryRun).toBe(false);
+	});
+
+	it("does not read a withheld flag back in", () => {
+		expect(fromSearch({ registry: "https://internal/" }).values.registry).toBeUndefined();
+	});
+
+	it("takes the last of a repeated flag, as a command line does", () => {
+		expect(fromSearch({ layout: ["single", "dir"] }).values.layout).toBe("dir");
+	});
+});
+
+describe("a parameter is checked against the flag it names", () => {
+	it("refuses a choice the flag does not offer", () => {
+		expect(fromSearch({ layout: "sideways" }).values.layout).toBeUndefined();
+	});
+
+	it("refuses a number that is not one, or is not whole", () => {
+		expect(fromSearch({ timeout: "soon" }).values.timeout).toBe(defaultValues.timeout);
+		expect(fromSearch({ timeout: "1.5" }).values.timeout).toBe(defaultValues.timeout);
+		expect(fromSearch({ timeout: "30000" }).values.timeout).toBe(30_000);
+	});
+
+	it("costs the parameter rather than the command", () => {
+		// A hand-edited link is a hand-mistypeable one.
+		const state = fromSearch({ layout: "sideways", "dry-run": "" });
+
+		expect(state.values.layout).toBeUndefined();
+		expect(state.values.dryRun).toBe(true);
+	});
+});
+
+describe("validateSearch", () => {
+	it("keeps what the flags accept and drops the rest", () => {
+		expect(
+			validateSearch({
+				spec: ["react"],
+				layout: "single",
+				nonsense: "1",
+				registry: "https://internal/",
+				timeout: "1.5",
+			}),
+		).toEqual({ spec: ["react"], layout: "single" });
+	});
+
+	it("corrects the address bar rather than leaving it lying", () => {
+		// `verify` is on by default, so saying so says nothing; qss hands the
+		// route a boolean and a number, and neither is what a URL carries.
+		expect(validateSearch({ verify: true, timeout: 30_000 })).toEqual({ timeout: "30000" });
+	});
+});
+
+describe("a link, opened", () => {
+	it("restores the command that was copied", () => {
+		const state = stateOf(["react@18.2.0", "@babel/core@^7"], {
+			layout: "single",
+			platform: ["win32", "linux"],
+			optional: false,
+			force: false,
+			timeout: 30_000,
+			out: "./bundles",
+			file: "package.json",
+			maxVersions: 3,
+			allVersions: true,
+		});
+
+		expect(toDisplay(restore(state))).toBe(toDisplay(state));
+	});
+
+	it("restores a command carrying nothing at all", () => {
+		expect(restore(stateOf([]))).toEqual(stateOf([]));
+	});
+});

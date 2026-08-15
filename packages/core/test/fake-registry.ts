@@ -1,0 +1,205 @@
+/**
+ * An in-memory `Registry` for tests.
+ *
+ * The point of putting the registry behind a service was to make this possible:
+ * every part of the engine — range resolution, the dependency walk, platform
+ * filtering, integrity checking, archiving — can be exercised end to end with
+ * no network, no fixtures on disk, and no flakiness.
+ *
+ * It also models the failure modes that matter: 404s, unreachable hosts, and
+ * hosts that fail a few times before succeeding.
+ */
+import { createHash } from "node:crypto";
+
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+
+import type { BundlerError } from "../src/errors.js";
+import { PackageNotFoundError, RegistryUnreachableError } from "../src/errors.js";
+import type { PackageManifest, Packument } from "../src/registry.js";
+import { Registry } from "../src/registry.js";
+
+/** Shorthand for declaring a package version in a test. */
+export type VersionSpec = {
+	readonly dependencies?: Record<string, string>;
+	readonly optionalDependencies?: Record<string, string>;
+	readonly peerDependencies?: Record<string, string>;
+	readonly peerDependenciesMeta?: Record<string, { optional?: boolean }>;
+	readonly os?: ReadonlyArray<string>;
+	readonly cpu?: ReadonlyArray<string>;
+	readonly libc?: ReadonlyArray<string>;
+	readonly deprecated?: string;
+	/** Tarball payload. Defaults to a deterministic string derived from name@version. */
+	readonly content?: string;
+	/** Publish with a deliberately wrong integrity string, to test verification. */
+	readonly corruptIntegrity?: boolean;
+	/** Publish with no checksum at all. */
+	readonly noIntegrity?: boolean;
+};
+
+/** A whole fake registry: package name -> version -> spec. */
+export type Catalog = Record<string, Record<string, VersionSpec>>;
+
+export type FakeRegistryOptions = {
+	/** Explicit dist-tags. Defaults to `latest` = highest version by string sort. */
+	readonly distTags?: Record<string, Record<string, string>>;
+	/** Package names that should behave as if the host were unreachable. */
+	readonly unreachable?: ReadonlyArray<string>;
+	/**
+	 * Package names that fail `n` times before succeeding, for exercising retry.
+	 * The counter is shared across the whole registry instance.
+	 */
+	readonly failTimes?: Record<string, number>;
+	readonly registryUrl?: string;
+	/** Make `preflight` fail, as it would with no network. */
+	readonly preflightFails?: boolean;
+	/**
+	 * Delay every download, so a test can interrupt a run that is genuinely
+	 * in flight rather than one that has already finished.
+	 */
+	readonly downloadDelayMs?: number;
+};
+
+/** Records what the registry was asked for, so tests can assert on caching. */
+export type CallLog = {
+	readonly packuments: Array<string>;
+	readonly downloads: Array<string>;
+};
+
+export const tarballContent = (name: string, version: string): string =>
+	`fake-tarball:${name}@${version}`;
+
+const integrityFor = (content: string): string =>
+	`sha512-${createHash("sha512").update(content).digest("base64")}`;
+
+/** Builds the service plus its call log. */
+export const makeFakeRegistry = (
+	catalog: Catalog,
+	options: FakeRegistryOptions = {},
+): { readonly service: Registry.Service; readonly log: CallLog } => {
+	const registryUrl = options.registryUrl ?? "https://fake.registry.test/";
+	const log: CallLog = { packuments: [], downloads: [] };
+	const remainingFailures = new Map<string, number>(Object.entries(options.failTimes ?? {}));
+
+	const buildPackument = (name: string): Packument | null => {
+		const versions = catalog[name];
+		if (versions === undefined) return null;
+
+		const manifests: Record<string, PackageManifest> = {};
+		for (const [version, spec] of Object.entries(versions)) {
+			const content = spec.content ?? tarballContent(name, version);
+			manifests[version] = {
+				name,
+				version,
+				dependencies: spec.dependencies,
+				optionalDependencies: spec.optionalDependencies,
+				peerDependencies: spec.peerDependencies,
+				peerDependenciesMeta: spec.peerDependenciesMeta,
+				os: spec.os,
+				cpu: spec.cpu,
+				libc: spec.libc,
+				deprecated: spec.deprecated,
+				dist: {
+					tarball: `${registryUrl}${name}/-/${bare(name)}-${version}.tgz`,
+					integrity:
+						spec.noIntegrity === true
+							? undefined
+							: spec.corruptIntegrity === true
+								? integrityFor(`${content}-tampered`)
+								: integrityFor(content),
+				},
+			};
+		}
+
+		const explicit = options.distTags?.[name];
+		const distTags = explicit ?? { latest: highest(Object.keys(versions)) };
+
+		return { name, distTags, versions: manifests };
+	};
+
+	const service: Registry.Service = {
+		kind: "fake",
+		registryFor: () => registryUrl,
+
+		preflight:
+			options.preflightFails === true
+				? Effect.fail(
+						new RegistryUnreachableError(registryUrl, "no response within 10000ms", {
+							timeoutMs: 10_000,
+						}),
+					)
+				: Effect.void,
+
+		packument: (name: string): Effect.Effect<Packument, BundlerError> =>
+			// The branches below fail with two different error classes, so the
+			// callback's return type has to be named or it infers as a union of
+			// Effect types rather than one Effect with a union error channel.
+			Effect.suspend((): Effect.Effect<Packument, BundlerError> => {
+				log.packuments.push(name);
+
+				if (options.unreachable?.includes(name)) {
+					return Effect.fail(
+						new RegistryUnreachableError(registryUrl, "connection refused"),
+					);
+				}
+
+				const failures = remainingFailures.get(name) ?? 0;
+				if (failures > 0) {
+					remainingFailures.set(name, failures - 1);
+					return Effect.fail(
+						new RegistryUnreachableError(registryUrl, "connection reset"),
+					);
+				}
+
+				const packument = buildPackument(name);
+				return packument === null
+					? Effect.fail(new PackageNotFoundError(name, registryUrl))
+					: Effect.succeed(packument);
+			}),
+
+		download: (manifest: PackageManifest): Effect.Effect<Uint8Array, BundlerError> =>
+			Effect.suspend(() => {
+				const key = `${manifest.name}@${manifest.version}`;
+				log.downloads.push(key);
+				const spec = catalog[manifest.name]?.[manifest.version];
+				const content = spec?.content ?? tarballContent(manifest.name, manifest.version);
+				const bytes = Effect.succeed(new TextEncoder().encode(content));
+				return options.downloadDelayMs === undefined
+					? bytes
+					: Effect.flatMap(
+							Effect.sleep(Duration.millis(options.downloadDelayMs)),
+							() => bytes,
+						);
+			}),
+	};
+
+	return { service, log };
+};
+
+/** Layer form, for `Effect.provide`. */
+export const layerFakeRegistry = (
+	catalog: Catalog,
+	options: FakeRegistryOptions = {},
+): Layer.Layer<Registry> => Layer.succeed(Registry)(makeFakeRegistry(catalog, options).service);
+
+const bare = (name: string): string =>
+	name.startsWith("@") ? name.slice(name.indexOf("/") + 1) : name;
+
+/** Naive "highest version" for default dist-tags — good enough for fixtures. */
+const highest = (versions: ReadonlyArray<string>): string => {
+	const sorted = versions.toSorted((a, b) => compareNumeric(a, b));
+	return sorted[sorted.length - 1] ?? "0.0.0";
+};
+
+const compareNumeric = (a: string, b: string): number => {
+	const pa = a.split(/[.-]/).map((n) => Number.parseInt(n, 10));
+	const pb = b.split(/[.-]/).map((n) => Number.parseInt(n, 10));
+	for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+		const x = pa[i] ?? 0;
+		const y = pb[i] ?? 0;
+		if (Number.isNaN(x) || Number.isNaN(y)) return a.localeCompare(b);
+		if (x !== y) return x - y;
+	}
+	return 0;
+};

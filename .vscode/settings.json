@@ -1,0 +1,9 @@
+{
+	"typescript.experimental.useTsgo": true,
+	"typescript.tsdk": "node_modules/typescript/lib",
+	"editor.defaultFormatter": "oxc.oxc-vscode",
+	"editor.codeActionsOnSave": {
+		"source.fixAll.oxc": "always"
+	},
+	"cSpell.words": ["fumadocs", "packall"]
+}

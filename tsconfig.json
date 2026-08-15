@@ -1,0 +1,18 @@
+{
+	// Editor / whole-repo config. `paths` points at source so cross-package
+	// navigation and type-checking work without building first.
+	//
+	// Deliberately NOT used by the build: each package builds through its own
+	// tsconfig.build.json, which has no `paths`, so `@packall/*` stays an
+	// external import in the emitted output instead of being inlined.
+	"extends": "./tsconfig.base.json",
+	"compilerOptions": {
+		"noEmit": true,
+		"paths": {
+			"@packall/core": ["./packages/core/src/index.ts"],
+			"@packall/registry-npm": ["./packages/registry-npm/src/index.ts"],
+			"@packall/cli": ["./packages/cli/src/index.ts"]
+		}
+	},
+	"include": ["packages/*/src/**/*.ts", "packages/*/test/**/*.ts", "*.ts"]
+}

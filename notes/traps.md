@@ -1,0 +1,482 @@
+# Traps
+
+Bugs that were expensive to find and would be expensive to find again. Each one is here
+because the symptom pointed somewhere other than the cause — that is the filter, not
+severity.
+
+Most have a one-line echo at the call site they belong to. This is where the full account
+lives, so the comment beside the code can stay short.
+
+For what the tool must do, see [requirements.md](requirements.md); for what was settled and
+why, see [decisions.md](decisions.md).
+
+---
+
+## The engine
+
+### Flattening a scope produced the same silent bug twice
+
+**Once inside the archive, once in the archive's own name.** Both times the result was a
+bundle short a package, reported as complete.
+
+_In the archive._ In a tar file list a leading `@` means "splice in the entries of that
+archive" — a GNU convention `node-tar` implements by stripping the `@` and looking for what
+remains. Every scoped package is a top-level entry starting with `@`, so this landed in one
+of two ways:
+
+- `@oxc-project` became `oxc-project`, which exists nowhere, and the run died with an
+  `ENOENT` naming a path absent from the staging tree — impossible to diagnose from the
+  message.
+- `@esbuild` became `esbuild`, which _does_ exist: the unscoped package of the same name
+  sitting right beside it. **No error at all**, and every scoped tarball missing from an
+  archive that reported success. `esbuild@0.21.5` bundled to 36 KB instead of 8.3 MB — the
+  manifest listed three packages, the tarball held one.
+
+The second is the dangerous one. It produces a bundle that passes every check the tool makes
+and then fails to install behind the firewall, which is the one place it cannot be re-run.
+And since native bindings ship as scoped packages, it hit precisely what this tool exists to
+bundle. Entries are now `./`-prefixed, which the convention does not apply to, with
+`onWriteEntry` stripping the prefix back off so recorded names stay exactly the registry
+paths the manifest lists.
+
+_In the name._ `@a/b` became `a-b`, so `@something/somewhat` and `something-somewhat` at one
+version were both `something-somewhat-1.0.0.tgz` — two different packages, one path. The
+second landed on the first, and the run reported two artifacts for the one file that
+survived. The `@` now stays in the archive name, which rules the collision out by
+construction; it does not rule out _every_ collision, because `@a/b-c` and `@a-b/c` still
+meet, so the run also refuses before downloading, naming both specs.
+
+**When touching archive naming, assume a collision exists until a test says otherwise.**
+Nothing in the suite packed a scoped package when the first of these shipped.
+
+### A root is a _spec_, not a package, and `per-spec` counts roots
+
+`react`, `react@latest` and `react@19.2.8` are three roots and one package. Each got its own
+archive — the same bytes under the same name written over itself — so the run reported three
+artifacts and three times the size for one file. It reached further than the summary: the
+duplication ratio that decides whether to _ask_ about the layout counted them too, so the
+tool offered to deduplicate a bundle whose duplication it had invented.
+
+Roots are now deduplicated by name and resolved version, at the roots only; the packages
+inside an archive were already deduplicated by resolution.
+
+**This and the collision above pull opposite ways and are a pair:** dedupe what resolves to
+the same package, refuse what merely spells the same file. Keying the first on the archive
+_name_ would have quietly merged the second.
+
+### `tarballUrl` had a same-host short-circuit that skipped the case the flag exists for
+
+With `--rewrite-tarball-host` on, it returned the registry's URL unchanged if that URL shared
+an _origin_ with the configured registry. But same host with a different path — Artifactory
+handing back `/npm-remote-cache/…` when you configured `/npm-remote/` — is exactly what
+somebody turns the flag on to fix, and it was the one case the check silently skipped.
+
+The test that should have caught it was self-contradictory: titled "leaves a URL alone when
+it already points at the registry" while asserting a rewritten URL. It could never pass, and
+it never said anything useful either way.
+
+The rule is now total, with no special cases. **Rewriting off** uses the registry's URL
+verbatim; **rewriting on** derives the URL from the configured registry and the package's own
+identity, ignoring what the registry returned. Rewriting is idempotent, so an already-
+canonical URL maps to itself, and a malformed one cannot break anything because it is never
+read.
+
+### The progress renderer threw away the first frame of every phase
+
+`lastFrameAt` started at `0`, so the throttle check `now - lastFrameAt < frameIntervalMs`
+suppressed the first draw whenever the clock read below the interval. In production this was
+masked — `Date.now()` is enormous next to `0`, so the very first draw got through — but the
+state was never reset between phases, so a phase starting within one frame interval of the
+previous frame silently lost its opening frame. Under an injected test clock it failed
+outright, which is how it surfaced.
+
+Now `Number.NEGATIVE_INFINITY`, and reset on every `PhaseStarted`.
+
+### `formatError` stuttered
+
+The prefix is derived from the error's `_tag`, and `OutputError`'s message already opens by
+naming itself: `Output: Output error at /path: …`. It now skips a prefix the message already
+leads with.
+
+---
+
+## Networking and timeouts
+
+### `Effect.race` waits out a losing failure, which made every error take the full timeout
+
+`withTimeout` raced the request against `Effect.sleep`. But `race` settles on the first
+_success_: when a fiber fails, it waits for the other one. So a failing request did not
+report until the timeout sleep finished, and a mistyped package name — a plain 404, detected
+in milliseconds — took the better part of a minute to surface, against a documented claim of
+"fails in milliseconds instead of twelve seconds".
+
+`Effect.raceFirst` settles on the first fiber to complete either way and interrupts the
+loser. That 404 now reports in about as long as process startup takes.
+
+### An unreachable host kept the process alive after it had already reported
+
+The one that matters most, because it is the original complaint about the tool this replaces.
+**Interrupting an Effect does not close a socket still mid-handshake**, and undici's default
+connect timeout is 10s. Against a blackholed host the run printed "registry unreachable" on
+schedule and then _sat there_, the pending socket keeping Node's event loop alive —
+indistinguishable from a hang.
+
+The dispatcher now gets an explicit connect timeout. It is bounded by the _preflight_ ceiling
+rather than by `--timeout`, because sizing connect off a generous request timeout is actively
+harmful: the first attempt at this tied connect to `--timeout` and made the **default** case
+worse than undici's own behaviour, because an unanswered SYN then held the loop open for the
+full default.
+
+### The request timeout has only ever bounded silence, not transfer
+
+Worth stating because the opposite was written down once and believed. `withTimeout` wraps
+`get`, which ends at the response _head_; `response.json` and `response.arrayBuffer` are read
+after it returns, outside the ceiling. A large tarball over a slow link was never at risk from
+it.
+
+### One ceiling, not two
+
+Connect, preflight and each request share one number. A separate, shorter preflight ceiling
+was worth having only while the request ceiling was generously sized; once `--timeout` came
+down, the second number bought a couple of seconds and cost a number that a progress line had
+to count towards while `--help` documented a different one. The `min` against the caller's
+value is what keeps a tightened `--timeout` tightening everything, and a raised one from
+turning a missing network into a long wait.
+
+The default case is slightly slower than the two-ceiling version and no longer silent while
+it waits: the progress line animates and counts `checking the registry  3s / 10s`, which is
+the half of "it looks like it hangs" that a shorter timeout was never going to fix.
+
+### The npm registry root sends no CORS headers
+
+`registry.npmjs.org/` answers 200 and sends no `access-control-allow-origin`, while every path
+beneath it sends `*`. Preflight `GET`s the root, so it is the one request a browser cannot
+make. `/-/ping` is closed too, so there is no drop-in probe — hence `Transport.canProbeRoot`,
+which `run.ts` passes through as `skipPreflight`.
+
+### Effect's `HttpClient` propagates trace context by default
+
+`traceparent` and `b3` are not CORS-safelisted, so their presence turns every plain `GET` into
+a **preflighted** one — and npm does not answer the `OPTIONS`. The symptom is a bare "Failed
+to fetch" pointing nowhere near the cause, and the same request without those two headers
+succeeds, which makes it look like a transport fault rather than a tracer one. Fixed with
+`HttpClient.TracerPropagationEnabled` set to false in the browser layer.
+
+---
+
+## The browser shell
+
+### `@wterm/just-bash`'s `BashShell` runs every line twice
+
+To track the working directory it execs the line, then execs it again with output discarded
+so it can read `pwd`. For `ls` that is invisible; for `packall` it would resolve, download and
+write every artifact twice.
+
+**It re-execs because `Bash.exec` does not keep the working directory.** It runs against a
+_copy_ of its state and never writes back, so `cd` is invisible to the next call and
+`getCwd()` answers with wherever the shell started. Believing the opposite cost a terminal
+where `cd` silently did nothing: no error, no change, `pwd` still at `/home/user`.
+
+The new directory _is_ returned, as `PWD` in the result's environment, because it is an
+ordinary variable. So the session keeps `cwd` itself and reads it back from there — one
+variable rather than a second run of the command. A line that _bails_ needs `PWD` passed in as
+well, or a syntax error teleports the shell home.
+
+### A command that is registered but cannot run is worse than one that is absent
+
+`just-bash` offers `gzip`, `gunzip` and `zcat` by default and implements them on `node:zlib`,
+so in a browser they throw when reached — which reads as a broken page rather than as a
+missing feature. The shell registers an allow-list instead; see `BASH_COMMANDS`.
+
+### `effect/Path`'s posix `resolve` is not browser-safe
+
+It guards for `process.cwd` and then assigns the still-`undefined` result and reads `.length`
+off it, so any relative path throws in a browser. The browser layer supplies the shell's `cwd`
+instead, which is the truth anyway: there is no working directory in a page.
+
+### `Flag.file` stats as well as checking existence
+
+An in-memory filesystem implementing only `exists` reports the file missing, for the wrong
+reason.
+
+### tar entries are top-level _names_, not files
+
+`topLevelEntries` hands over the contents of the staging directory and `node-tar` walks the
+directories among them. The browser writer has to walk them itself; the symptom of not doing
+so is `EISDIR` from the first scoped package.
+
+### `run()` swallowed failures
+
+The CLI reports its own errors, but a failure _before_ the handler — a bad flag, a missing
+`--file` — is the framework failing, and `catchCause(() => void)` discarded it. The symptom
+was a run that produced no output whatsoever, which is the least debuggable failure there is.
+
+### `ProgressRenderer`'s default ticker was Node-only
+
+A genuine bug in the CLI rather than in the browser wiring. `setInterval(...).unref()` throws
+in a browser _after_ the interval is registered, so the repaint timer outlived the exception
+that killed the run: a spinner animating forever over a dead command, with the elapsed clock
+sailing past its own ceiling. Fixed at the source with a capability check, since that module
+is documented as platform-neutral and the one Node-ism in it was hiding in a default.
+
+### `--help` prints through `Console`, not `Stdio`
+
+`Stdio` carries the _arguments_; the help renderer calls `Console.log`, which in a browser
+goes to devtools where nobody watching the page will see it. The browser provides a `Console`
+with `log` and `error` redirected.
+
+---
+
+## The CLI's own output
+
+### `--help` is printed and then _re-thrown_
+
+`Command.runWith` renders the help through `Console.log` and fails with the same `ShowHelp`
+value so the caller can choose an exit code. Pretty-printing that cause as well puts a
+**second** copy of the help on screen. `CliError.isCliError` is the test; `ShowHelp` exits 0,
+anything else exits 1.
+
+### `Console.log` and `Console.error` are different streams
+
+The help document goes to `log`, the `ERROR` block after a bad flag to `error`. Sending both
+to the screen hides the complaint; sending both to stdout puts it inside `> help.txt`.
+
+### A prompt that goes wrong looks exactly like a prompt that was declined
+
+`Prompt.run` maps _every_ failure to `QuitError`, and both `chooseLayout` and
+`resolveOverwrites` answer that with `orElseSucceed` — deliberately, because Ctrl-C at a
+question should not take the run down. The consequence is that a `Terminal` layer that fails,
+or a queue nothing ever feeds, produces a run that quietly takes the default and says nothing
+at all. There is no error to read, which is why the key names are tested against bytes rather
+than eyeballed.
+
+### `UserInput.input` must be absent for a key that is not a character
+
+Prompts that take text append it verbatim, so a named key carrying its own bytes types them
+into the answer — `\u001b[A` in a filename is what that looks like. `readline` is laxer here;
+the table is not.
+
+### A prompt abandoned with Ctrl-C leaves its last frame on the screen
+
+The next line of output continues on the same row. That is Effect's own behaviour — the
+loop's `ensuring` shows the cursor and clears nothing — so it happens at a workstation too,
+and correcting it in the browser would make the page differ from the CLI.
+
+---
+
+## The terminal
+
+### The progress line stair-steps if `columns` is wrong, and the scrollbar makes it wrong
+
+The renderer pads its line to exactly `columns - 1`, so being even one too high wraps every
+frame — and `\r\u001b[2K` clears one row, leaving the wrapped remainder behind, so each tick
+adds a row instead of replacing one. Two separate causes:
+
+- a cached column count. Read the terminal's width at the moment the command starts rather
+  than caching an `onResize`.
+- **the scrollbar appearing mid-run.** It is 17px, which at this font is _exactly two
+  columns_ — precisely the headroom the line has. So the moment enough output arrived for it
+  to appear, the screen narrowed under a line still being drawn at the old width.
+  `scrollbar-gutter: stable` reserves the space up front.
+
+Making the terminal wider does not help either one: the line always fills `columns - 1`, so a
+wider screen has exactly the same headroom.
+
+### One rounding error caused two different visible bugs, and both looked like `wterm` being broken
+
+`wterm` follows its own output by pinning to `floor(maxScroll / rowHeight) * rowHeight`, and
+`maxScroll` reduces to `contentHeight - visibleHeight` — so when the visible area is not a
+whole number of rows, that pin lands `maxScroll % rowHeight` above the bottom. With `wterm`'s
+own 12px padding and 17px rows the remainder was **7px**, which produced:
+
+- **the screen shaking on every keystroke** — a keystroke is a write, a write re-pins, and
+  each re-pin moved the view by those 7px; and
+- **following stopping after the first burst** — it asks `maxScroll - scrollTop < 5` to
+  decide whether it is still at the bottom, and had just left a 7px gap itself. Three
+  identical bursts left gaps of 7px, 1367px, 1367px, and it never recovered.
+
+Setting the padding so the visible area is a whole number of rows takes the remainder to zero
+and both disappear. Computed from a measured row rather than hard-coded, because the row
+height moves with the browser zoom.
+
+**Everything else about `wterm`'s scrolling is right**, including leaving you alone when you
+have scrolled up. An earlier `MutationObserver` that corrected the scroll position was deleted
+once the remainder was gone — correcting the sub-row snap was itself the shake for one
+revision.
+
+### `@wterm/dom/css` is required, not decorative
+
+wterm renders each cell as a `span`; its stylesheet is what makes those spans a monospaced
+grid with preserved whitespace. Without it the terminal inherits the page font, every run of
+spaces collapses, _and_ the column count it derives by measuring a probe row is wrong — so
+aligned help output arrives ragged and wrapped in the wrong places. Three symptoms, one
+missing import. Its palette is CSS variables on `.wterm`, which is also how the theme reaches
+it.
+
+### A bare `\n` stair-steps in a terminal
+
+It moves the cursor down and leaves the column where it was. The CLI writes Unix line endings
+because it writes to a stream a TTY driver fixes up on its behalf; in a browser nothing does,
+so the writer pairs them with a carriage return.
+
+### `\u001b[2J` is the wrong reset
+
+It wipes the visible screen and leaves the scrollback, so the previous run stays one scroll
+away and the terminal quietly accumulates every command anybody pressed. `RIS` (`\u001bc`)
+starts over — while scrollback _within_ a run stays scrollable, which is the point of having a
+real terminal.
+
+### `autoResize` needs a bounded element
+
+Left to grow with its content it derives a row count from the output it has already printed,
+then grows again — a terminal 2,570px tall on a 512px screen.
+
+### `wterm` already gets click-to-focus right, and an `onClick` breaks it
+
+It focuses only when the selection is collapsed, which is what keeps a drag across the output
+selectable; focusing unconditionally ends the drag and clears it, so copying an error out of
+the terminal silently stops working. Ctrl-C with a selection is passed through to the browser
+for the same reason.
+
+---
+
+## The page
+
+### A Tailwind colour that does not exist fails silently; one that exists but is wrong fails worse
+
+The landing page was written against `text-ink-dim` and `border-line`, which are not tokens
+here — those simply do nothing, and the text inherits. But `text-accent` _is_ a token:
+shadcn's **hover fill**, one step off the surface by definition. So every flag name on that
+page was drawn a shade away from the background it sat on, in both themes, for as long as the
+page had existed.
+
+Nobody saw it in dark, because near-black on black looks like a gap; light mode is what made
+it obvious. **Prefer the `terminal-*` roles this repo declares, and treat a bare `text-accent`
+as a bug.** A colour used in `@theme inline` must be declared there — one existing only as a
+raw variable for `.wterm` fails the same silent way.
+
+### `form.reset(values)` needs `keepDefaultValues`, or clearing silently half-works
+
+The specs emptied and not one flag moved. Passing values to `reset` also rewrites the form's
+defaults; `useForm` then calls `form.update(options)` on the very next render with the options
+object the component passes, which still names the values the link opened with, and `update`'s
+whole job is to notice changed defaults on an untouched form — so it put all 28 back.
+
+### A tooltip on something measured must not remount the thing it measured
+
+The command line ellipsises, and the tooltip carrying the full text exists only while it is
+actually cut short. Swapping the _trigger_ in and out on that flag — the obvious way to write
+it — cannot work: it remounts the element, the observer fires on the node that just left the
+DOM at zero width, and the answer flips straight back to "not clipped". Only the tooltip's
+**content** is conditional.
+
+### A disabled button cannot say why it is disabled
+
+`disabled:pointer-events-none` is in shadcn's button and is correct there, but it takes the
+cursor and the tooltip with it — so the control that most needs to explain itself is the one
+that cannot. Run is wrapped in a `span` that carries the tooltip trigger, which still receives
+hover while the button inside it does not. If a tooltip on a disabled control stops appearing,
+this wrapper is what went missing.
+
+### Three things about a router owning the URL, all of which read as bugs elsewhere
+
+- A changed search is a navigation and a navigation is an arrival, so the page scrolled to the
+  top every time a control moved. `resetScroll: false`.
+- The router's search _writer_ cannot spell this URL: one value per key, so `spec` cannot
+  repeat, and it escapes the four characters a package spec is made of. Its _parser_ is kept,
+  because repeated keys already arrive as a list.
+- What that parser adds is a guess at the type from the spelling, which the search schema
+  undoes. The flags are the authority on what their own parameters mean.
+
+### `crawlLinks` renders a fragment and a query as pages of their own
+
+For `/run` — where the query _is_ the command — that meant whichever was crawled last got
+written into the static HTML, and a visitor arriving with no query was served somebody else's
+command until hydration corrected it. The prerender `filter` drops both.
+
+### The page could be scrolled sideways, which was nobody's intention
+
+`main` is `mx-auto max-w-5xl` in a column flex body, and a flex item with an `auto` cross-axis
+margin does not stretch — so it sized itself to its content, and a long enough command widened
+the document. `w-full` is load-bearing.
+
+### The artifact filter matches the path as _displayed_
+
+Paths are shown as a shell shows them, `~` for home, and that is not cosmetic: against the
+real path, `use`, `home` and `user` each match every artifact under home — a filter that
+appears broken, on text that is not on the screen.
+
+---
+
+## Toolchain
+
+### `rolldown-plugin-dts` cannot run under TypeScript 7
+
+tsdown generates `.d.ts` through that plugin, which imports the `typescript` package and
+drives the TypeScript 5 compiler API. TypeScript 7's main entry point exports only
+`{ version, versionMajorMinor }` — the entire legacy JS API is gone, replaced by a new
+surface under `typescript/unstable/*`. The plugin reads `ts.sys.useCaseSensitiveFileNames` off
+`undefined` and throws in `buildStart`.
+
+Not a config problem and not fixable by flags. Declaration emit is `tsc` itself: `dts: false`
+in every `tsdown.config.ts`, a `tsconfig.build.json` per package emitting declarations only,
+and `build` as `tsdown && tsc -p tsconfig.build.json`. `composite` and project `references`
+were dropped because they conflict with `noEmit`, and turbo's `dependsOn: ["^build"]` already
+sequences the packages. Revisit `dts: false` once the plugin supports TypeScript 7.
+
+### Relative imports use `.js` specifiers, not `.ts`
+
+They were written `./errors.ts`, matching Effect v4's own source style. That requires
+`allowImportingTsExtensions` _and_ `rewriteRelativeImportExtensions` for declaration emit to
+produce resolvable output. `./errors.js` is the plain NodeNext convention: it needs no flags,
+`tsc` emits `.d.ts` that resolves as-is, and rolldown and Vite both map `.js` → `.ts`
+natively.
+
+### A type error in a test file is invisible to the test run
+
+vitest strips types rather than checking them, so `pnpm check` can be failing while
+`pnpm test` passes. Run both.
+
+### A multi-branch `flatMap` callback infers as a union of `Effect` types
+
+A response handler that fails with `PackageNotFoundError`, `AuthenticationError` or
+`RegistryResponseError` depending on status, and succeeds otherwise, infers as
+`Effect<never, PackageNotFoundError> | Effect<never, AuthenticationError> | …` — a union of
+_Effect types_ rather than one Effect with a union in its error channel. TypeScript then
+unifies against the first member and reports a mismatch far from the cause; an `unknown`
+turning up in an otherwise well-typed `Effect` is the same inference collapsing downstream.
+
+**A multi-branch callback that fails with more than one error class needs its return type
+named.** Annotating it collapses the branches.
+
+### A nested `.oxlintrc.json` replaces the root config for its subtree
+
+It does not merge. A config dropped in a directory to suppress one rule silently switched off
+`no-console`, `no-explicit-any` and every other root rule for that whole directory — caught
+only by probing with a deliberate violation. **Always `extends` the root, and always probe
+afterwards.**
+
+And `extends` carries `rules` but **not `plugins`**: a config that extends the root must
+restate the root's plugin list, or it falls back to oxlint's defaults and silently loses
+whatever the root added. The two lists have to be kept equal by hand, so check whenever a
+plugin is added.
+
+`oxlint-disable-next-line` does not suppress `react-hooks/exhaustive-deps`; a block
+`/* oxlint-disable … */` … `/* oxlint-enable … */` does. If you use one, verify it re-enables
+by breaking something after it on purpose.
+
+### `pnpm fmt` sorts imports, and a module doc comment can ride along
+
+A doc comment sitting directly above an import that is not the first one after sorting gets
+**carried down with it**, landing in the middle of the import block. Put the doc at the top
+followed by a blank line, then run `pnpm fmt` and look at the result.
+
+---
+
+## Open
+
+**Intermittent `Z_STREAM_ERROR`** from node-tar under a parallel `turbo run check test`,
+roughly one run in three, as an unhandled rejection outside the tests. Every test passes; the
+noise is the problem. Recorded in full under [requirements.md](requirements.md)'s _Known
+gaps_, including what has already been ruled out — start from what is different about the
+parallel run rather than from the `tar.create` call.

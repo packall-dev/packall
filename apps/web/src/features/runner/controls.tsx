@@ -1,0 +1,409 @@
+/**
+ * One control per flag, chosen by what the flag means.
+ *
+ * A boolean that is on by default is a switch whose off position emits
+ * `--no-x`; a choice of three is a segmented control, because the point is to
+ * see all three at once; a repeatable flag is chips, because its values are
+ * independent and a comma-separated string is a parsing problem the user should
+ * not have to think about.
+ *
+ * The mapping is driven by the descriptor's `type`, so a new flag gets a
+ * sensible control without anything here changing.
+ *
+ * The controls themselves are the vendored shadcn primitives in `@/ui`. What
+ * this file owns is the *choice* of control and the translation between a
+ * `FlagValue` and whatever shape the primitive wants — not focus management,
+ * roving tabindex or the pressed-state ARIA, which are Base UI's.
+ */
+
+import type { ReactNode } from "react";
+
+import type { FlagDescriptor } from "@packall/cli";
+import { Badge } from "@/ui/components/badge";
+import { Button } from "@/ui/components/button";
+import { Input } from "@/ui/components/input";
+import { Switch } from "@/ui/components/switch";
+import { ToggleGroup, ToggleGroupItem } from "@/ui/components/toggle-group";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui/components/tooltip";
+import type { FlagValue } from "./command";
+import { caveatByName } from "./share";
+
+type ValueProps = {
+	value: FlagValue;
+	isDisabled: boolean;
+	onChange: (value: FlagValue) => void;
+};
+
+type ControlProps = ValueProps & {
+	descriptor: FlagDescriptor;
+};
+
+export function FlagControl(props: ControlProps) {
+	const { descriptor, value, isDisabled, onChange } = props;
+
+	switch (descriptor.type._tag) {
+		case "Boolean":
+			return (
+				<BooleanControl
+					descriptor={descriptor}
+					value={value}
+					isDisabled={isDisabled}
+					onChange={onChange}
+				/>
+			);
+		case "Choice":
+			return (
+				<Segmented
+					options={[
+						{ label: "default", value: undefined },
+						...descriptor.type.choices.map((choice) => ({
+							label: choice,
+							value: choice,
+						})),
+					]}
+					value={value}
+					isDisabled={isDisabled}
+					onChange={onChange}
+				/>
+			);
+		case "TextList":
+			return <ChipsControl value={value} isDisabled={isDisabled} onChange={onChange} />;
+		case "Integer":
+			return <NumberControl value={value} isDisabled={isDisabled} onChange={onChange} />;
+		default:
+			return (
+				<TextControl
+					placeholder={descriptor.metavar}
+					value={value}
+					isDisabled={isDisabled}
+					onChange={onChange}
+				/>
+			);
+	}
+}
+
+/**
+ * A switch — plus a third position for the flag where absence means something.
+ *
+ * `--force` is the only one: absent means "ask me per file", which is not the
+ * same as `--no-force` meaning "refuse". Collapsing that into a two-state
+ * switch would quietly pick one of them on the user's behalf.
+ */
+function BooleanControl(props: ControlProps) {
+	const { descriptor, value, isDisabled, onChange } = props;
+
+	const isTriState = descriptor.type._tag === "Boolean" && descriptor.type.default === undefined;
+
+	if (isTriState) {
+		return (
+			<Segmented
+				options={[
+					{ label: "ask", value: undefined },
+					{ label: "always", value: true },
+					{ label: "never", value: false },
+				]}
+				value={value}
+				isDisabled={isDisabled}
+				onChange={onChange}
+			/>
+		);
+	}
+
+	// Named for the flag, not for the state. Base UI wires the switch to the
+	// text beside it, which would have it announce as "off — off".
+	return (
+		<label className={"inline-flex cursor-pointer items-center gap-2 text-sm"}>
+			<Switch
+				aria-label={`--${descriptor.name}`}
+				checked={value === true}
+				disabled={isDisabled}
+				onCheckedChange={onChange}
+			/>
+			<span className={"text-terminal-dim"}>{value === true ? "on" : "off"}</span>
+		</label>
+	);
+}
+
+type SegmentedProps = {
+	options: ReadonlyArray<{ label: string; value: FlagValue }>;
+	value: FlagValue;
+	isDisabled: boolean;
+	onChange: (value: FlagValue) => void;
+};
+
+/**
+ * A row of segments where exactly one is pressed.
+ *
+ * Keyed by label rather than by the flag value, because `ToggleGroup` values
+ * have to be strings and a flag's can be `undefined`, `true` or `false` — and
+ * `undefined` is a real, selectable answer here ("default", "ask"), not an
+ * empty one. The labels are unique within each group, so they round-trip.
+ */
+function Segmented(props: SegmentedProps) {
+	const { options, value, isDisabled, onChange } = props;
+
+	const selected = options.find((option) => option.value === value);
+
+	function handleValueChange(labels: ReadonlyArray<string>) {
+		// Base UI lets the pressed item be un-pressed back to nothing. A
+		// segmented control always has an answer, so a click on the current
+		// segment is a no-op rather than a fourth, blank state.
+		const [label] = labels;
+		if (label === undefined) return;
+
+		const option = options.find((item) => item.label === label);
+		if (option !== undefined) onChange(option.value);
+	}
+
+	return (
+		<ToggleGroup
+			disabled={isDisabled}
+			spacing={0}
+			value={selected === undefined ? [] : [selected.label]}
+			variant={"outline"}
+			onValueChange={handleValueChange}
+		>
+			{options.map((option) => (
+				<ToggleGroupItem key={option.label} size={"sm"} value={option.label}>
+					{option.label}
+				</ToggleGroupItem>
+			))}
+		</ToggleGroup>
+	);
+}
+
+function NumberControl(props: ValueProps) {
+	const { value, isDisabled, onChange } = props;
+
+	return (
+		<Input
+			className={"w-40"}
+			disabled={isDisabled}
+			type={"number"}
+			value={typeof value === "number" ? value : ""}
+			onChange={(event) =>
+				onChange(event.target.value === "" ? undefined : Number(event.target.value))
+			}
+		/>
+	);
+}
+
+type TextProps = ValueProps & {
+	placeholder?: string | undefined;
+};
+
+function TextControl(props: TextProps) {
+	const { placeholder, value, isDisabled, onChange } = props;
+
+	return (
+		<Input
+			className={"w-72"}
+			disabled={isDisabled}
+			placeholder={placeholder ?? ""}
+			type={"text"}
+			value={typeof value === "string" ? value : ""}
+			onChange={(event) =>
+				onChange(event.target.value === "" ? undefined : event.target.value)
+			}
+		/>
+	);
+}
+
+/**
+ * Independent values, entered one at a time.
+ *
+ * `--platform` and `--force-spec` are both repeatable, and both are lists of
+ * things rather than one string with separators inside it. Typing `win32,linux`
+ * into a text box is how somebody discovers that PowerShell rewrites it.
+ */
+function ChipsControl(props: ValueProps) {
+	const { value, isDisabled, onChange } = props;
+
+	const items: ReadonlyArray<string> = Array.isArray(value) ? value : [];
+
+	return (
+		<div className={"flex flex-wrap items-center gap-1"}>
+			{items.map((item, index) => (
+				<Chip
+					key={item}
+					isDisabled={isDisabled}
+					label={item}
+					onRemove={() => onChange(items.filter((_, at) => at !== index))}
+				/>
+			))}
+			<Input
+				className={"w-28"}
+				disabled={isDisabled}
+				placeholder={"add…"}
+				type={"text"}
+				onKeyDown={(event) => {
+					if (event.key !== "Enter") return;
+					event.preventDefault();
+
+					const entry = event.currentTarget.value.trim();
+					if (entry.length === 0 || items.includes(entry)) return;
+
+					onChange([...items, entry]);
+					event.currentTarget.value = "";
+				}}
+			/>
+		</div>
+	);
+}
+
+type ChipProps = {
+	label: string;
+	isDisabled?: boolean | undefined;
+	onRemove: () => void;
+};
+
+/**
+ * One entered value, with the way to take it back out.
+ *
+ * Exported because the package specs on the builder are the same thing a size
+ * larger, and two hand-rolled copies of a chip is how they drift apart.
+ */
+export function Chip(props: ChipProps) {
+	const { label, isDisabled = false, onRemove } = props;
+
+	return (
+		<Badge className={"gap-1 bg-terminal-accent/15 text-terminal-accent"} variant={"secondary"}>
+			{label}
+			<Button
+				aria-label={`remove ${label}`}
+				className={
+					"size-3.5 p-0 text-terminal-dim hover:bg-transparent hover:text-terminal-ink"
+				}
+				disabled={isDisabled}
+				size={"icon-xs"}
+				variant={"ghost"}
+				onClick={onRemove}
+			>
+				×
+			</Button>
+		</Badge>
+	);
+}
+
+type RowProps = {
+	descriptor: FlagDescriptor;
+	isDisabled: boolean;
+	children: ReactNode;
+};
+
+/**
+ * A labelled row.
+ *
+ * The description lives behind the icon rather than under the flag name. It is
+ * the same text `--help` prints, so repeating it inline costs a line of vertical
+ * space per flag — twenty-eight of them — to say something the user can already
+ * read in the terminal on the same page.
+ */
+export function ControlRow(props: RowProps) {
+	const { descriptor, isDisabled, children } = props;
+
+	return (
+		<div
+			className={
+				"grid gap-2 border-b border-terminal-line/40 py-2.5 sm:grid-cols-[15rem_1fr]"
+			}
+		>
+			<div className={`flex items-center gap-1.5 ${isDisabled ? "opacity-40" : ""}`}>
+				<code className={"text-sm text-terminal-accent"}>
+					{`--${descriptor.name}`}
+					{descriptor.alias === undefined ? null : (
+						<span className={"text-terminal-dim"}>{`, -${descriptor.alias}`}</span>
+					)}
+				</code>
+				<HintIcon
+					glyph={"i"}
+					label={describe(descriptor)}
+					tone={
+						"border-terminal-line text-terminal-dim " +
+						"hover:border-terminal-accent hover:text-terminal-accent"
+					}
+				/>
+				{/*
+				 * A caveat gets its own marker rather than another paragraph
+				 * inside the description, so that the flags which behave
+				 * differently here are *visible* while scanning the list —
+				 * which is the question somebody has — instead of being a
+				 * difference you could only find by opening all twenty-eight
+				 * tooltips. The sentences live in `share.ts`, because they are
+				 * facts about sharing and the copy-link action says the same
+				 * ones about the flags that are actually set.
+				 */}
+				{caveatByName.get(descriptor.name) === undefined ? null : (
+					<HintIcon
+						glyph={"!"}
+						label={caveatByName.get(descriptor.name) ?? ""}
+						// Two ambers, because one cannot be read on both papers:
+						// 400 disappears into a white background and 600 goes
+						// muddy on a near-black one.
+						tone={
+							"border-amber-600/40 text-amber-600 hover:border-amber-600 " +
+							"dark:border-amber-400/40 dark:text-amber-400 dark:hover:border-amber-400"
+						}
+					/>
+				)}
+			</div>
+			<div className={"flex items-center"}>{children}</div>
+		</div>
+	);
+}
+
+/** The description, plus what the flag's own text cannot know. */
+const describe = (descriptor: FlagDescriptor): string => {
+	const lines = [descriptor.description];
+
+	const dependency = descriptor.dependsOn;
+	if (dependency !== undefined) {
+		// `true` is how a boolean dependency is written in the descriptor, but
+		// "--all-versions true" is not how anybody types it.
+		lines.push(
+			dependency.value === undefined || dependency.value === true
+				? `Only applies with --${dependency.flag}`
+				: `Only applies with --${dependency.flag} ${String(dependency.value)}`,
+		);
+	}
+
+	return lines.join("\n\n");
+};
+
+type HintProps = {
+	/** The single character in the circle: `i` for the description, `!` for a caveat. */
+	glyph: string;
+	label: string;
+	/** Colours, which are the whole difference between the two markers. */
+	tone: string;
+};
+
+/**
+ * A hint, one hover or focus away.
+ *
+ * This was a native `title` for a while, on the reasoning that it is the one
+ * tooltip needing no JavaScript that works everywhere. The first half is true;
+ * the second is not. `title` is shown on keyboard focus in no engine but IE,
+ * and on touch in none at all — so on a phone, or for anyone navigating by
+ * `Tab`, twenty-eight flag descriptions were simply unreachable. Base UI's
+ * tooltip opens on `focus-visible` and on touch, and that is why it is here.
+ */
+function HintIcon(props: HintProps) {
+	const { glyph, label, tone } = props;
+
+	return (
+		<Tooltip>
+			<TooltipTrigger
+				aria-label={label}
+				className={
+					"inline-flex size-4 shrink-0 cursor-help items-center justify-center " +
+					`rounded-full border text-[10px] leading-none ${tone}`
+				}
+			>
+				{glyph}
+			</TooltipTrigger>
+			{/* `describe` joins its paragraphs with blank lines; keep them. */}
+			<TooltipContent className={"max-w-xs whitespace-pre-line"}>{label}</TooltipContent>
+		</Tooltip>
+	);
+}

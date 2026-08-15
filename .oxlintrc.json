@@ -1,0 +1,82 @@
+{
+	"$schema": "https://raw.githubusercontent.com/oxc-project/oxc/main/npm/oxlint/configuration_schema.json",
+	// `react` and `oxc` are oxlint defaults, and naming any plugin replaces the
+	// default set — so listing the others silently switched them off, taking
+	// `exhaustive-deps`, `no-array-index-key` and `jsx-curly-brace-presence`
+	// with it across an app that is entirely React, and `no-accumulating-spread`
+	// with it everywhere.
+	//
+	// `vitest` catches the assertions that pass without asserting much:
+	// `toThrow()` with no message matches any error of any kind, and an
+	// `expect` inside a `catch` never runs if the call it guards stops
+	// throwing.
+	"plugins": ["typescript", "unicorn", "import", "promise", "react", "jsx-a11y", "oxc", "vitest"],
+	"categories": {
+		"correctness": "error",
+		"suspicious": "warn",
+		"perf": "warn"
+	},
+	"env": {
+		"es2024": true,
+		"node": true
+	},
+	"rules": {
+		"no-console": "error",
+		"eqeqeq": ["error", "always"],
+		"typescript/no-explicit-any": "error",
+		"typescript/consistent-type-imports": ["error", { "fixStyle": "separate-type-imports" }],
+		"typescript/consistent-type-definitions": ["warn", "type"],
+		"typescript/no-non-null-assertion": "error",
+		"typescript/prefer-literal-enum-member": "error",
+		"unicorn/prefer-node-protocol": "error",
+		"import/no-cycle": "error",
+		"import/no-default-export": "error",
+		// `_splat` is TanStack Router's name for a catch-all segment, `_tag` and
+		// `_op` are Effect's. All three are other people's vocabulary.
+		"no-underscore-dangle": ["warn", { "allow": ["_tag", "_op", "_splat"] }],
+		"promise/valid-params": "off",
+
+		// The automatic JSX runtime, so `React` does not need to be in scope.
+		"react/react-in-jsx-scope": "off",
+		// `prop={"value"}` at every call site, because every non-string value
+		// needs the braces anyway. Not the usual `never`, which would strip them.
+		"react/jsx-curly-brace-presence": ["error", { "props": "always" }],
+		"react/no-array-index-key": "error"
+	},
+	"overrides": [
+		{
+			// Build and test tooling owns the shape of its own config files, and
+			// every one of them requires a default export.
+			"files": ["**/*.config.ts", "**/*.config.mts", "**/*.config.mjs"],
+			"rules": {
+				"import/no-default-export": "off"
+			}
+		},
+		{
+			// A generator reporting what it wrote is the whole of its output.
+			"files": ["**/scripts/**"],
+			"rules": {
+				"no-console": "off"
+			}
+		},
+		{
+			"files": ["**/test/**", "**/*.test.ts"],
+			"rules": {
+				"typescript/no-explicit-any": "off",
+				"no-console": "off"
+			}
+		}
+	],
+	"ignorePatterns": [
+		"dist/**",
+		"node_modules/**",
+		"coverage/**",
+		".turbo/**",
+		"_/**",
+		"temp/**",
+		".agents/**",
+		// Scratch checkouts the agent harness creates — a second copy of the
+		// whole repo, linted again for no gain.
+		".claude/worktrees/**"
+	]
+}

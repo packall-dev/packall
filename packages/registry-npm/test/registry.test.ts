@@ -1,0 +1,228 @@
+import { describe, expect, it } from "vitest";
+
+import {
+	AuthenticationError,
+	IntegrityError,
+	PackageNotFoundError,
+	RegistryResponseError,
+	RegistryUnreachableError,
+} from "@packall/core";
+import { parsePackument } from "../src/packument.js";
+import { encodePackageName, isTransient, tarballUrl } from "../src/registry.js";
+import { connectTimeoutFor, preflightTimeoutFor } from "../src/timeouts.js";
+import { defined } from "./defined.js";
+
+describe("encodePackageName", () => {
+	// The registry addresses scoped packages with an encoded slash.
+	it("encodes the slash in a scoped name", () => {
+		expect(encodePackageName("@babel/core")).toBe("@babel%2fcore");
+	});
+
+	it("leaves an unscoped name alone", () => {
+		expect(encodePackageName("lodash")).toBe("lodash");
+	});
+});
+
+describe("connectTimeoutFor", () => {
+	// Regression: this used to be wired straight to `--timeout`. A blackholed
+	// host then held the socket — and Node's event loop — open for the whole
+	// request ceiling, seconds *after* the run had already reported the registry
+	// unreachable, which is indistinguishable from the hang being fixed here.
+	it("caps a generous request timeout at the network ceiling", () => {
+		expect(connectTimeoutFor(30_000)).toBe(10_000);
+	});
+
+	it("tightens when the caller asks for a shorter request timeout", () => {
+		expect(connectTimeoutFor(1_000)).toBe(1_000);
+	});
+});
+
+describe("preflightTimeoutFor", () => {
+	// Raising `--timeout` for a slow link must not turn a missing network into a
+	// long wait: the ceiling on waiting for a network that may not be there is
+	// its own thing.
+	it("caps a generous request timeout at the network ceiling", () => {
+		expect(preflightTimeoutFor({}, 30_000)).toBe(10_000);
+	});
+
+	// One deadline, not a family of them. The whole run — preflight, connect and
+	// a request — is bounded by the number in `--help`, so the progress line can
+	// count towards it and mean it.
+	it("matches the default request timeout exactly", () => {
+		expect(preflightTimeoutFor({}, 10_000)).toBe(10_000);
+	});
+
+	// Regression: `--timeout 3000` used to still report "no response within
+	// 8000ms", because the flag reached the request timeout but never the
+	// preflight. The flag exists precisely to bound how long a dead registry
+	// can stall the run, and preflight is the first thing it has to bound.
+	it("never exceeds a request timeout tighter than the default", () => {
+		expect(preflightTimeoutFor({}, 3_000)).toBe(3_000);
+	});
+
+	it("honours an explicit preflight timeout over both", () => {
+		expect(preflightTimeoutFor({ preflightTimeoutMs: 500 }, 30_000)).toBe(500);
+	});
+});
+
+describe("isTransient", () => {
+	// Getting this wrong in either direction is costly: retrying a 404 makes a
+	// typo take twelve seconds to report, and not retrying a 503 fails a run
+	// that would have succeeded.
+	it("retries connection-level failures", () => {
+		expect(isTransient(new RegistryUnreachableError("https://r/", "reset"))).toBe(true);
+	});
+
+	it("retries 5xx and 429", () => {
+		expect(isTransient(new RegistryResponseError("u", "boom", { status: 503 }))).toBe(true);
+		expect(isTransient(new RegistryResponseError("u", "slow down", { status: 429 }))).toBe(
+			true,
+		);
+	});
+
+	it("does not retry a considered 4xx answer", () => {
+		expect(isTransient(new RegistryResponseError("u", "bad", { status: 400 }))).toBe(false);
+		expect(isTransient(new PackageNotFoundError("nope", "https://r/"))).toBe(false);
+		expect(isTransient(new AuthenticationError("https://r/", 401))).toBe(false);
+	});
+
+	it("does not retry an integrity failure", () => {
+		expect(isTransient(new IntegrityError("p", "1.0.0", "a", "b"))).toBe(false);
+	});
+});
+
+describe("parsePackument", () => {
+	const raw = {
+		name: "demo",
+		"dist-tags": { latest: "1.1.0", next: "2.0.0-beta.1" },
+		versions: {
+			"1.0.0": {
+				name: "demo",
+				version: "1.0.0",
+				dependencies: { lodash: "^4" },
+				optionalDependencies: { fsevents: "^2" },
+				peerDependencies: { react: "^18" },
+				peerDependenciesMeta: { react: { optional: true } },
+				os: ["darwin"],
+				cpu: ["arm64"],
+				deprecated: "old",
+				dist: {
+					tarball: "https://r/demo/-/demo-1.0.0.tgz",
+					integrity: "sha512-abc",
+					shasum: "def",
+				},
+			},
+			"1.1.0": {
+				name: "demo",
+				version: "1.1.0",
+				dist: { tarball: "https://r/demo/-/demo-1.1.0.tgz" },
+			},
+		},
+	};
+
+	it("maps the registry document onto our model", () => {
+		const packument = defined(parsePackument("demo", raw));
+		expect(packument.name).toBe("demo");
+		expect(packument.distTags).toEqual({ latest: "1.1.0", next: "2.0.0-beta.1" });
+		expect(Object.keys(packument.versions)).toEqual(["1.0.0", "1.1.0"]);
+
+		const v1 = defined(packument.versions["1.0.0"]);
+		expect(v1.dependencies).toEqual({ lodash: "^4" });
+		expect(v1.optionalDependencies).toEqual({ fsevents: "^2" });
+		expect(v1.peerDependenciesMeta).toEqual({ react: { optional: true } });
+		expect(v1.os).toEqual(["darwin"]);
+		expect(v1.deprecated).toBe("old");
+		expect(v1.dist.integrity).toBe("sha512-abc");
+	});
+
+	// Registries differ in which optional fields they emit; rejecting unfamiliar
+	// metadata would make the tool useless against the private registries it
+	// exists to serve.
+	it("tolerates missing optional fields", () => {
+		const packument = defined(parsePackument("demo", raw));
+		const v11 = defined(packument.versions["1.1.0"]);
+		expect(v11.dependencies).toBeUndefined();
+		expect(v11.dist.integrity).toBeUndefined();
+	});
+
+	it("defaults dist-tags to empty rather than failing", () => {
+		const packument = defined(
+			parsePackument("demo", { versions: { "1.0.0": raw.versions["1.0.0"] } }),
+		);
+		expect(packument.distTags).toEqual({});
+	});
+
+	// A version with no tarball URL cannot be downloaded, so it is not a usable
+	// choice however well-formed the rest of it is.
+	it("drops versions with no tarball", () => {
+		const packument = defined(
+			parsePackument("demo", { versions: { "1.0.0": { version: "1.0.0", dist: {} } } }),
+		);
+		expect(Object.keys(packument.versions)).toEqual([]);
+	});
+
+	it.each([null, "string", 42, {}, { versions: null }])("rejects %s", (body) => {
+		expect(parsePackument("demo", body)).toBeNull();
+	});
+});
+
+describe("tarballUrl", () => {
+	const manifest = {
+		name: "demo",
+		version: "1.0.0",
+		dist: { tarball: "https://upstream.example/demo/-/demo-1.0.0.tgz" },
+	};
+
+	it("uses the registry's own URL when rewriting is off", () => {
+		expect(tarballUrl(manifest, "https://proxy.corp/api/npm/repo/", false)).toBe(
+			"https://upstream.example/demo/-/demo-1.0.0.tgz",
+		);
+	});
+
+	// Some Artifactory remote-repository setups return upstream URLs they will
+	// not themselves serve.
+	it("rewrites to the configured registry when asked", () => {
+		expect(tarballUrl(manifest, "https://proxy.corp/api/npm/repo/", true)).toBe(
+			"https://proxy.corp/api/npm/repo/demo/-/demo-1.0.0.tgz",
+		);
+	});
+
+	// The case the flag exists for, and the one an origin-only check used to
+	// skip: same host, wrong path.
+	it("rewrites a same-host URL that points at the wrong path", () => {
+		const wrongPath = {
+			...manifest,
+			dist: { tarball: "https://proxy.corp/other-repo/demo-1.0.0.tgz" },
+		};
+		expect(tarballUrl(wrongPath, "https://proxy.corp/api/npm/repo/", true)).toBe(
+			"https://proxy.corp/api/npm/repo/demo/-/demo-1.0.0.tgz",
+		);
+	});
+
+	it("is idempotent — an already-canonical URL maps to itself", () => {
+		const canonical = "https://proxy.corp/api/npm/repo/demo/-/demo-1.0.0.tgz";
+		const already = { ...manifest, dist: { tarball: canonical } };
+		expect(tarballUrl(already, "https://proxy.corp/api/npm/repo/", true)).toBe(canonical);
+	});
+
+	it("builds scoped paths the way a registry serves them", () => {
+		const scoped = {
+			name: "@babel/core",
+			version: "7.24.0",
+			dist: { tarball: "https://upstream.example/@babel/core/-/core-7.24.0.tgz" },
+		};
+		expect(tarballUrl(scoped, "https://proxy.corp/npm/", true)).toBe(
+			"https://proxy.corp/npm/@babel/core/-/core-7.24.0.tgz",
+		);
+	});
+
+	// With rewriting on, the returned URL is never read, so garbage in it cannot
+	// break anything. With rewriting off there is nothing else to fall back to.
+	it("does not depend on the returned URL being well-formed", () => {
+		const broken = { ...manifest, dist: { tarball: "not a url" } };
+		expect(tarballUrl(broken, "https://proxy.corp/", true)).toBe(
+			"https://proxy.corp/demo/-/demo-1.0.0.tgz",
+		);
+		expect(tarballUrl(broken, "https://proxy.corp/", false)).toBe("not a url");
+	});
+});

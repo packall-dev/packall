@@ -1,0 +1,520 @@
+# Requirements
+
+The canonical statement of what `packall` must do and what properties it must hold. Covers
+the CLI and the website, which are two adapters over one engine.
+
+Where a requirement was previously stated in a code comment, the comment now carries the
+_reason this code is shaped that way_ and the requirement itself lives here — see
+[De-duplication](#de-duplication-from-the-source) for what moved and what deliberately did
+not.
+
+**Status marks.** ✅ implemented and tested · ⚠️ implemented, with a documented limit ·
+○ decided, not built.
+
+---
+
+## Origin
+
+`packall` is a rebuild of [`arti-bundle`](https://www.npmjs.com/package/arti-bundle),
+motivated by seven specific defects. They are recorded because most of the functional
+requirements below exist to answer one of them, and because "why is this not just
+`npm pack`" is the first question anyone asks.
+
+| #   | Defect in `arti-bundle`                               | Answered by |
+| --- | ----------------------------------------------------- | ----------- |
+| 1   | Cannot bundle multiple packages simultaneously        | FR-1        |
+| 2   | Cannot bundle a range of versions                     | FR-2        |
+| 3   | No progress status                                    | FR-3        |
+| 4   | Hangs indefinitely with no network                    | FR-4, NFR-4 |
+| 5   | Bundles in the current directory; no cleanup on crash | FR-5        |
+| 6   | Cannot be pointed at a `package.json`                 | FR-6        |
+| 7   | Registry-agnosticism undocumented and unclear         | FR-8, NFR-1 |
+
+**The audience is the constraint behind all of them.** The user is bundling software for a
+network that does not trust the internet — an air gap, a firewall, or a review process —
+and is usually one of the few people who can carry anything across. A bundle that is
+silently incomplete is the worst possible failure, because it is discovered at the far end
+by somebody who cannot go back and fetch the missing package.
+
+---
+
+## Functional requirements — the engine and CLI
+
+### Input
+
+**FR-1 — Multiple specs in one run.** ✅
+Any number of package specs bundle together with a single deduplicated dependency closure.
+Specs are `lodash`, `react@18.2.0`, `@babel/core@^7`, `typescript@next`.
+
+**FR-2 — Range expansion.** ✅
+`--all-versions` expands a semver range to every published matching version, each as its own
+importable root. `--max-versions N` keeps the N newest. `--include-prerelease` lets
+prereleases satisfy ranges.
+
+**FR-6 — `--file` accepts three shapes, detected by content.** ✅
+A `package.json` (bundles its dependencies; `--prod` skips devDependencies), a lockfile, or
+a newline-delimited spec list with `#` and `//` comments. Detection is by content rather
+than extension, so `--file deps.json` and `--file my-packages` both do the obvious thing. A
+lockfile is checked for first, because `package-lock.json` and `package.json` are both JSON
+objects and only the content distinguishes them.
+
+**FR-7 — Lockfiles pin the whole graph.** ✅
+`package-lock.json` (v1–v3), `npm-shrinkwrap.json`, `pnpm-lock.yaml` (v5, v6, v9) and
+`bun.lock` bundle the exact versions they pin. `--lockfile` takes `detect` (default), `off`,
+`npm`, `pnpm`, `bun`, or a path.
+
+Pinning applies to **every edge, not only the roots**. A transitive edge re-resolved against
+the registry would grow a version CI never installed — lock `tslib` at 2.6.0, let something
+depending on `tslib@^2` be re-resolved, and the bundle gains a second copy at 2.8.1. So the
+lockfile is treated as the graph, not as a set of hints.
+
+In a monorepo the search walks up to the repository root and then scopes to the workspace
+member that went looking. Gaps fail the run and name every affected package.
+`bun.lockb` and `yarn.lock` are recognised and named in the error rather than failing as
+unparseable input.
+
+**FR-20 — Unfetchable dependency edges are classified, reported and skipped.** ✅
+Aliases, git URLs, tarball URLs, `file:` links and `workspace:` protocols cannot come from a
+registry. Each is classified and named rather than crashing the run or silently producing a
+bundle that will not install.
+
+### Resolution and selection
+
+**FR-13 — Every platform by default.** ✅
+Packages with native code publish their binary as a set of sibling packages, one per
+platform, listed in `optionalDependencies`; npm installs only the matching one. A bundle
+built on a Mac with non-matching optionals skipped installs fine on that Mac and **fails on
+the Linux CI box inside the firewall** — which is the only place it matters. So the default
+is every platform and narrowing is opt-in, via `--platform win32,linux` or
+`--platform linux-x64`. An OS on its own means every architecture for that OS.
+
+`--platform` accepts commas, spaces, and repetition interchangeably. Whitespace counts as a
+separator because PowerShell turns an unquoted `win32,linux` into the single argument
+`"win32 linux"`.
+
+**FR-21 — Roots that resolve to one package are deduplicated.** ✅
+`react`, `react@latest` and `react@19.2.8` are three roots and one package. Deduplicated by
+name and resolved version at the roots only; packages inside an archive are already
+deduplicated by resolution. Keyed by name and version rather than by archive file name — see
+FR-22, which pulls the opposite way.
+
+### Output
+
+**FR-11 — Three output layouts.** ✅
+`per-spec` (default) writes one archive per distinct root; `single` writes one deduplicated
+archive; `dir` writes an unpacked tree. `--archive-name` names the `single` archive.
+
+**FR-12 — Registry layout, so importing needs no path rewriting.** ✅
+Entries inside a bundle sit at `lodash/-/lodash-4.17.21.tgz` and
+`@babel/core/-/core-7.24.0.tgz` — the path structure in every `dist.tarball` URL npm
+publishes. That is what makes one tree import into Artifactory, Nexus and Verdaccio without
+translation. A scoped package's file name drops the scope.
+
+**FR-22 — Per-spec archive names keep the scope, and collisions refuse.** ✅
+`@types/react@19.2.18` → `@types-react@19.2.18.tgz`. The scope's `@` **stays**, which makes
+the scoped-against-unscoped collision impossible by construction: an unscoped npm name may
+not begin with `@`. Flattened, `@something/somewhat` and `something-somewhat` are one file
+name at one version — two packages, one path, the second landing on the first, and the run
+reporting two artifacts for the one file that survived.
+
+The version joins with `@` rather than `-` because `foo-bar-1.0.0` is ambiguous by eye. A
+deliberate divergence from `npm pack`, which flattens and therefore has the collision.
+
+It does not rule out _every_ collision — `@a/b-c` and `@a-b/c` still meet — so the run
+**refuses before downloading anything**, names both specs and the file they want, and points
+at `--layout single`. The check runs under `--force` too: that is permission to replace what
+was already in the directory, not to let one run overwrite itself.
+
+**FR-5 — Nothing is written outside the output directory.** ✅
+Every intermediate file lives in a scoped temp directory, so the scope closing — on success,
+on failure, or on Ctrl-C — takes the whole staging tree with it. The working directory is
+never touched.
+
+**FR-15 — Overwrite policy.** ✅
+`--force` replaces, `--no-force` refuses, and omitting it asks once per colliding file —
+because the answer genuinely differs per file when refreshing one package in a directory
+holding a dozen. "Always" switches the rest of the run. `--force-spec` names specs to
+replace regardless.
+
+With nothing to ask _with_ — `--yes`, `--json`, or no TTY — this **falls back to refusing
+rather than overwriting**. Silently replacing a bundle somebody is about to carry through an
+airlock is not a good default for a machine.
+
+`--out` defaults to the current directory and guards the files a run would overwrite, not
+whether the directory is occupied, so an output directory can accumulate bundles.
+
+**FR-10 — Every bundle carries a manifest.** ✅
+`bundle-manifest.json` is the audit trail. Before anything is imported into a corporate
+registry somebody is usually required to answer "what exactly is in here and where did it
+come from" — the manifest answers that without unpacking a single tarball.
+
+### Integrity and the network
+
+**FR-9 — Every tarball is checksum-verified before it is written.** ✅
+A bundle is a supply-chain artifact imported wholesale into a corporate registry, so "the
+bytes I got are the bytes the registry promised" is the one property worth being strict
+about. A failed check **discards the download** rather than warning and carrying on.
+SHA-1, SHA-256, SHA-384 and SHA-512 — exactly what npm publishes. `--no-verify` opts out.
+
+**FR-4 — Nothing waits longer than `--timeout`.** ✅
+One number, defaulting to 10000 ms, bounds every wait: the connect phase, the preflight
+check, and each request. A preflight check runs once before any real work, so a dead
+registry is reported in seconds rather than discovered mid-download.
+
+The request ceiling bounds how long the registry may stay **silent**, not how long a
+download may take — the response body is read outside it — so a large tarball over a slow
+link is unaffected.
+
+**FR-19 — Retries are limited to genuinely transient failures.** ✅
+Capped exponential backoff with full jitter, `--retries` deep. A 404 on a package name is a
+permanent answer; retrying it three times only makes a typo take twelve seconds to report.
+404s, authentication failures and integrity mismatches are never retried.
+
+**FR-8 — Registry-agnostic.** ✅
+See NFR-1. `--registry` overrides; `--rewrite-tarball-host` fetches tarballs from it rather
+than from the URL the packument returned.
+
+**FR-14 — `.npmrc` discovery, per-scope registries and auth.** ✅
+`./.npmrc`, then `$NPM_CONFIG_USERCONFIG`, then `~/.npmrc` — npm's own precedence order,
+which is why pointing this tool at a corporate registry usually needs no configuration at
+all: the machine already has it. Per-scope registries mean one run can pull `@acme/*` from
+an internal Artifactory repo and everything else from a public mirror. Bearer and basic auth
+via npm's nerf-dart prefix matching.
+
+Missing files are not an error. A developer with no `.npmrc` anywhere gets the public
+registry and a working tool, not a stack trace.
+
+### Reporting and interaction
+
+**FR-3 — Progress reporting in two modes.** ✅
+Chosen from whether stderr is a TTY: **interactive** is one line redrawn in place with a
+spinner, bar, counts, byte totals, elapsed clock and ETA; **plain** is one line per
+milestone, no control characters, safe to pipe into a CI log.
+
+The interactive line is redrawn **on a timer as well as on events**, because the waits worth
+reassuring somebody about are exactly the ones that emit no events — the preflight check
+against a dead registry produces nothing at all for ten seconds. A still line is
+indistinguishable from a hung process.
+
+**FR-16 — The tool asks when the answer is not knowable in advance.** ✅
+Three questions, each asked only when it would matter:
+
+- **Layout**, above `--layout-threshold` archives or at 2× duplication. Not gated behind
+  `--interactive`. Passing `--layout-threshold N` switches at N without asking; omitting it
+  asks at 20; `0` does neither.
+- **Platforms**, under `--interactive`, from what the resolution actually contains — you
+  cannot know that `tsdown` ships eight platform bindings until something has resolved it.
+- **Overwrites**, per FR-15.
+
+Never prompt when the user was explicit, when nothing is listening, or when the saving would
+be negligible. Ctrl-C at a question **declines it and lets the run carry on** rather than
+killing the run.
+
+**FR-17 — `--dry-run` resolves and reports without downloading.** ✅
+Prints the equivalent non-interactive command, so an exploratory run can be kept.
+
+**FR-18 — `--json` emits a machine-readable summary on stdout.** ✅
+
+---
+
+## Functional requirements — the website
+
+**FR-W1 — One app, docs and runner together.** ✅
+Fumadocs on TanStack Start. Eleven authored pages and the generated API reference; 21 pages
+prerender to static HTML.
+
+**FR-W2 — `/run` executes the real CLI, not a reimplementation.** ✅
+The browser composes an argv array and hands it to `Command.runWith` — the same entry point
+`bin.js` uses, minus the part that reads argv from a process. Same parser, same validation,
+same errors, same handler, same renderer, same summary. See NFR-3.
+
+**FR-W3 — Full client-side bundling with downloadable artifacts.** ✅
+Real resolution, download, verification and archives. Not a simulation: npm's registry sends
+`access-control-allow-origin: *` on packuments and tarballs.
+
+**FR-W4 — `/run` is a shell, not a form with a log panel.** ✅
+`just-bash` supplies a real bash — parser, expansions, pipelines, redirects, `ls`, `cat`,
+`echo`, `mkdir` — over a virtual filesystem, and `packall` is registered as an ordinary
+command. So `packall --help | head -20` and `packall ms@2.1.3 --out ./b && ls b` work, and
+none of them is a case the page handles.
+
+The command table is an **allow-list**. Out: what cannot work in a browser (`gzip`,
+`gunzip`, `zcat`, implemented on `node:zlib`), what nests a shell in a shell (`bash`, `sh`),
+and what blocks the single queue that draws the prompt (`sleep`, `timeout`). A command that
+is registered but cannot run is worse than one that is absent.
+
+**FR-W5 — The URL is the command.** ✅
+Query parameters mirror the flag names —
+`/run?spec=react@18.2.0&spec=lodash&layout=single&platform=win32,linux` — so a refresh keeps
+the command and sharing is copying the address bar. Diffable and hand-editable.
+
+A parameter is validated against the flag it names, so one bad parameter costs that
+parameter rather than the command. `--registry` is the only flag withheld: a corporate
+registry host is environment-specific data that should not leave the network it belongs to.
+Flags naming files travel with a caveat — the path travels, the file does not — because
+dropping them silently produces a link that runs a _different command_ than the one shared.
+
+**FR-W6 — Attached files are read in the page.** ✅
+`package.json`, lockfiles, spec lists and `.npmrc` are parsed client-side. See NFR-5.
+
+**FR-W7 — Controls are generated from the CLI's own descriptors.** ✅
+All 28 flags. Controls are chosen by meaning rather than by type: a default-on boolean is a
+switch whose off position emits `--no-x`; `--force` is three-valued because absent means
+"ask", which is not `--no-force`; repeatable flags are chips. Dependencies disable rather
+than hide.
+
+**FR-W8 — The CLI's prompts are answered at the terminal.** ✅
+`Prompt.Environment` is `FileSystem | Path | Terminal` — no `process`, no raw mode — so the
+gap was routing rather than capability. A prompt takes the keyboard from the line editor for
+its duration, as a foreground process does in a shell.
+
+**FR-W9 — Artifacts are tracked by provenance and pruned by existence.** ✅
+The filesystem layer records what a _run_ wrote, staging excluded by construction, and the
+list is re-checked after every command — so `rm bundle.tgz` typed by hand updates the panel
+exactly as the trash button does, because the button runs that same `rm`. Past seven rows
+the panel scrolls and gains a filter; bulk actions act on what is **shown**.
+
+**FR-W10 — Search is static.** ✅
+The index is a build-time JSON file queried in the browser. A site whose premise is that
+nothing needs a server should not have a dead search box on a static host.
+
+**FR-W11 — The API reference is generated from each package's barrel.** ✅
+What a barrel re-exports is the public API; everything else is an implementation detail no
+matter how reachable. Generated by turbo's `docs:gen`, gitignored rather than committed.
+
+**FR-W12 — The landing page carries recorded output, not a live terminal.** ✅
+Transcripts are real, captured against the real registry. A live terminal on `/` would cost
+1.2 MB on the page most likely to be somebody's first, and a working shell is the only thing
+anybody looks at once one is on screen — which would leave the argument unread and duplicate
+`/run`.
+
+**FR-W13 — Light and dark, and the terminal is in both.** ✅
+One set of roles, two sets of values, resolved at use. Not an inversion: a mint bright
+enough to read on near-black is invisible on near-white, so each theme gets the green that
+carries at its own contrast.
+
+---
+
+## Non-functional requirements
+
+**NFR-1 — Registry-agnosticism by construction, not by flag.** ✅
+`Registry` is a service with three operations — `preflight`, `packument`, `download` — and
+it is the **only** place in the engine that knows a registry exists. Everything downstream is
+written against it. Supporting a registry that does not speak the npm protocol means
+implementing that interface and nothing else.
+
+**NFR-2 — Main entry points must stay browser-safe.** ✅
+Importing `@packall/core`, `@packall/registry-npm` or `@packall/cli` must pull in no `node:`
+module and no `process`. Platform code lives behind a `/node` subpath. The engine reaches the
+outside world only through services — `Registry`, `Progress`, `Archiver`, `FileSystem`,
+`Path`, `Crypto`, `Tty`, `Transport`, `Npmrc` — so the platform lives at the edges.
+
+Enforced rather than remembered: `apps/web`'s tsconfig sets `types: ["vite/client"]`, so
+reaching for `process` there is a compile error, and the built client bundle contains zero
+`node:` builtins.
+
+**NFR-3 — One implementation, so nothing can drift.** ✅
+Three facts are declared once and read everywhere:
+
+| Fact             | Source of truth                   | Read by                                     |
+| ---------------- | --------------------------------- | ------------------------------------------- |
+| The flag surface | `packages/cli/src/descriptors.ts` | the parser, the runner's controls, the docs |
+| The public API   | each package's barrel             | the API reference generator                 |
+| The tool itself  | `@packall/cli`                    | the terminal and the browser alike          |
+
+The third is the strongest form: the browser does not reuse pieces of the CLI, it _runs_ it.
+
+**NFR-4 — A broken network fails fast and loudly.** ✅
+Every request races a timeout, a preflight check runs before any real work, and the process
+exits when the run says it is done — the connect phase is bounded, because interrupting an
+Effect does not close a socket still mid-handshake and a pending socket keeps Node's event
+loop alive. There is one number to explain, and every wait is bounded by it.
+
+**NFR-5 — Files attached in the browser never leave the tab.** ✅
+A permanent architectural constraint, not a policy statement:
+
+- No file content, filename, or file-derived package name may reach an analytics or
+  error-reporting endpoint — including breadcrumbs and stack-trace context, which is where
+  this normally leaks.
+- No persistence layer may cache uploads, resolutions or credentials. Nothing goes to local
+  storage, session storage, IndexedDB or any cache.
+- Share links are built from an **allow-list** of flags, so a new flag is unshareable until
+  deliberately made otherwise.
+- Credentials are carried as `Redacted`, so an accidental log, a thrown error or a
+  serialized state object prints `<redacted>`. They are redacted from terminal output, the
+  echoed command and the summary, and wiped when the run ends.
+- Telemetry is an allow-list. A package name is logged only if **this run resolved it from
+  `registry.npmjs.org`** — "does this name exist publicly" is the wrong test, because a
+  private package can share a name with a public one and that is the shape of a
+  dependency-confusion attack. Roots only, typed only; file-sourced runs contribute a count
+  and nothing else.
+
+The allow-lists are the point: the guarantee holds by construction as flags and events are
+added, rather than depending on somebody remembering the rule.
+
+**NFR-6 — Every error is actionable without a stack trace.** ✅
+The primary consumer is somebody staring at a terminal on a locked-down network trying to
+work out why a download did not happen. An error names the way out where one exists — the
+browser's memory ceiling names `--layout single` and running locally; a CORS-blocked
+corporate registry must say _blocked by the registry's browser policy_ rather than "registry
+unreachable", which would send somebody debugging a proxy in the wrong direction.
+
+**NFR-7 — Everything is testable without a network, a terminal or a clock.** ✅
+The `Registry` seam lets the entire engine be exercised against an in-memory registry with
+no network and no fixtures on disk. The renderer takes `write`, `now` and its ticker as
+options, so every frame it would draw is assertable. Formatting is pure functions, so the
+exact bytes the CLI prints are assertable. Parsing never touches the network, so `--dry-run`
+and argument validation stay instant.
+
+The lockfile tests are meaningful for a related reason: the fake registry publishes versions
+_newer_ than the fixtures pin, so a resolver that quietly preferred them fails the test
+rather than passing unnoticed.
+
+**Reading the coverage number.** `pnpm coverage` is the source of truth — it reports lines
+across `packages/*/src` and `apps/web/src`. What is worth writing down is not the figure,
+which moves with every commit, but the three things that make it mean something other than
+what it looks like:
+
+- **`.tsx` is excluded deliberately.** Pure logic is tested in a node environment and
+  browser-dependent code is kept to components, so counting `.tsx` would measure code there
+  is no harness for — against a number that could then never improve. Vendored `ui/**` is
+  excluded for the same reason.
+- **`registry-npm` is the lowest in the repo, and that is the package's shape rather than
+  neglect.** What is uncovered is `registry.ts` and the Node-only `.npmrc`, transport and tty
+  layers — the parts that need a layer-provision harness. Its pure logic (retry, timeouts,
+  npmrc parsing) is covered.
+- **The gap between the headline number and `core`'s** is almost entirely the untested
+  surfaces listed under _Known gaps_. Closing it is a harness-building exercise rather than a
+  test-writing one, which is why writing more unit tests has never moved it much.
+
+**NFR-8 — Stream discipline.** ✅
+Everything human-readable goes to **stderr**, leaving stdout clean for `--json`. The help
+document goes to `Console.log`, the `ERROR` block after a bad flag to `Console.error` —
+sending both to one stream either hides the complaint or puts it inside `> help.txt`.
+`exit` sets an exit code rather than killing the process, so pending writes still flush.
+
+**NFR-9 — Each package is downloaded exactly once.** ✅
+No matter how many bundles it ends up in. Per-spec archives are assembled by hard-linking
+out of one shared download tree, so `per-spec` costs extra disk in the _output_, not extra
+network.
+
+**NFR-10 — Tolerant decoding at every untrusted boundary.** ✅
+Registry responses, lockfiles and hand-edited `package.json` files all arrive as untyped
+JSON, and the rule at every one is the same: drop what cannot be understood, keep the rest.
+A bundler that rejects a packument because one published version carries an unfamiliar field
+is useless against exactly the private registries it exists to serve. Where tolerance stops
+is also declared: a manifest with no tarball URL is not a manifest.
+
+**NFR-11 — Archives are byte-reproducible.** ✅
+Entries sorted; uid, gid, mtime and mode fixed. The same input packs to the same bytes.
+
+**NFR-12 — Windows is a first-class target.** ⚠️
+`NodeServices.layer` provides win32-aware path handling, so `C:\…` survives; the browser
+gets posix, which is correct for virtual paths. `--platform` accepts PowerShell's mangling
+of `win32,linux`.
+
+_Known gap:_ signal **delivery** on Windows is untested. The cleanup itself is tested on all
+three paths including interruption mid-download; what is untested is the OS half.
+
+**NFR-13 — The browser's memory ceiling must fail legibly.** ✅
+2 GB, chosen here rather than inherited. A cap is what makes a failure legible — past it the
+tab's allocator gives out instead, which is a page that vanishes having written nothing.
+Measured against this site's own manifest: 28 specs, 806 packages, 396 MB downloaded;
+`single` peaks around 791 MB, `per-spec` around 1.17 GB.
+
+**NFR-14 — The terminal renders to the DOM.** ✅
+So text selection, copy/paste, browser find and accessibility work natively. That was the
+whole objection to canvas-rendered emulators.
+
+**NFR-15 — Bundle-size budgets.** ⚠️
+`just-bash` is 1.2 MB, in a chunk only `/run` loads and only when a session boots — `/`'s
+graph is 15 chunks and does not include it. The terminal is 56.5 KB, route-split.
+
+**The shell's size is accepted, not outstanding.** It was carried as an open question for a
+while, and the answer is a judgement about the shell rather than about routing: the argument
+for `/run` is that `packall --help | head -20` and `packall ms@2.1.3 --out ./b && ls b` work
+without the page handling either as a case (FR-W4), and nothing smaller delivers that. It is
+already deferred to session boot and route-split, so there is no lever left short of giving
+up the real bash. Reopen only if FR-W4 is reopened.
+
+_Open — the search index._ It is the largest asset after the shell chunk, and the generated
+`/docs/api/*` pages are roughly **two-thirds of the indexed text** — they outweigh all eleven
+authored pages put together, which is the whole reason this is open rather than closed. It is
+fetched on first search rather than on load and parses in single-digit milliseconds, so the
+cost falls on whoever searches, not on page load. The lever is excluding or truncating the
+generated reference in the indexer, which trades searching the API surface for most of the
+index's size — worth pulling only if the index ever moves onto the load path.
+
+To re-measure rather than trust the above: build, then take the size of
+`dist/client/api/search` and the share of `docs.docs` entries whose `url` starts with
+`/docs/api`. Measure against `vite build` and **not** `vite dev`, which recomputes the index
+per request at several seconds cold and looks like a catastrophically slow static index when
+it is nothing of the kind.
+
+**NFR-16 — The codebase follows its own documented standards.** ✅
+`codebase-structure`, `typescript-conventions`, `react-conventions` and `documentation`, in
+`.agents/skills/`. No `enum` keyword, no type casts beyond `as const`, no non-null
+assertions, `kebab-case` files, barrels only at unit roots.
+
+---
+
+## Known gaps
+
+Carried here so the requirements above are not read as a claim of completeness.
+
+| Gap                                                                     | Bears on |
+| ----------------------------------------------------------------------- | -------- |
+| Signal delivery on Windows is untested                                  | NFR-12   |
+| Intermittent `Z_STREAM_ERROR` from node-tar under parallel turbo tasks  | NFR-7    |
+| Search index size — 962 KB, 64 % generated pages                        | NFR-15   |
+| `run.ts`, the prompt modules and the Node layers are not unit-tested    | NFR-7    |
+| Effect v4 is a beta; the API surface is restricted to stable primitives | —        |
+
+**The `Z_STREAM_ERROR`, in the detail somebody will want next time.** It surfaces roughly one
+run in three of a parallel `turbo run check test`, as an **unhandled rejection outside the
+tests** — every test passes, and the noise is the whole problem. It did not reproduce under
+300 rounds of `tar.create` with the event loop saturated, which is the obvious hypothesis
+(zlib streams contending under load) and is now ruled out as the sole cause. It stays open
+because an intermittent failure nobody can trigger is worse to "fix" speculatively than to
+leave named: a change that makes it stop appearing for a week is indistinguishable from one
+that does nothing. Anybody picking this up should start from what is _different_ about the
+parallel run rather than from the tar call.
+
+---
+
+## De-duplication from the source
+
+The `documentation` skill puts project-level requirements in one canonical place and keeps
+them out of the implementation. Applying that here needs a line, because most of this
+codebase's comments are **not** requirements and must not be touched.
+
+**The line.** A comment stays if it explains why _this code_ is shaped as it is — a
+contract, a trap, a non-obvious behaviour, a rejected alternative. A comment moves if it
+states what the _product_ must do, and a reader of the surrounding code would be no worse
+off without it.
+
+By that test the codebase is already close to right, and the honest de-dupe list is short.
+Nine sites, mostly condensations rather than deletions:
+
+| Site                            | What moves                                                                                                     | What stays                                                                                  |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `core/src/options.ts`           | The "unflagged command installs offline" rule — **stated twice in the codebase**, here and in `descriptors.ts` | One statement, in `descriptors.ts`, where the flags are declared                            |
+| `cli/src/descriptors.ts`        | —                                                                                                              | Keeps the rule; gains a pointer to FR-13                                                    |
+| `core/src/platform.ts`          | The esbuild/sharp failure-mode narrative (FR-13)                                                               | That the default is "every platform" and narrowing is opt-in, plus the `os`/`cpu` mechanics |
+| `core/src/bundle.ts`            | "Both of them fixes for how the original tool behaved" (FR-5, NFR-9)                                           | The scoped-temp-dir and hard-linking mechanisms, which are why the code reads as it does    |
+| `core/src/integrity.ts`         | The supply-chain strictness argument (FR-9)                                                                    | Why `effect/Crypto` over `node:crypto`, and why parsing stays local                         |
+| `core/src/layout.ts`            | Why registry layout imports without translation (FR-12)                                                        | The path shapes and the scope-dropping rule                                                 |
+| `core/src/manifest.ts`          | The audit-trail rationale (FR-10)                                                                              | —                                                                                           |
+| `registry-npm/src/timeouts.ts`  | "One number to explain" (NFR-4)                                                                                | That the values must agree with each other                                                  |
+| `registry-npm/src/node/load.ts` | "Missing files are not an error" (FR-14)                                                                       | The precedence order and why discovery is Node-only                                         |
+
+Each condensed comment gains a one-line reference — `See notes/requirements.md § FR-13` —
+rather than being deleted outright. A reader in the file still learns that a requirement
+governs the code; they just do not read it twice.
+
+**Explicitly not touched.** `archive.ts`'s explanation of the tar `@`-splice hazard,
+`locked-resolve.ts` on why a lockfile is a graph rather than hints, `resolve.ts` on
+wave-based BFS, `tty.ts` on why `path` and `cwd` travel together, `renderer.ts` on the
+timer, `schemas/lenient.ts` on where tolerance stops, and every trap comment in
+`apps/web/src`. These are the reason the next person does not reintroduce a bug, and they
+belong exactly where they are.

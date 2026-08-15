@@ -1,0 +1,19 @@
+node_modules/
+dist/
+coverage/
+.turbo/
+*.tsbuildinfo
+
+# Bundler output
+out/
+*.tgz
+!test/**/fixtures/**/*.tgz
+
+# Editors / OS
+.DS_Store
+.idea/
+
+# Local env
+.env
+.env.local
+.npmrc.local

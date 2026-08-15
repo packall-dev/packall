@@ -1,0 +1,179 @@
+/**
+ * The command a set of control values describes.
+ *
+ * The inverse of the parser, derived from the same descriptors — so a control
+ * cannot offer a flag the CLI does not have, spell one differently, or drift
+ * when a default changes.
+ *
+ * The types are static despite nothing here being hand-written: `descriptors`
+ * is declared `as const`, so each flag's `_tag`, `default` and `choices` are
+ * literal types, and `FlagValues` below is a mapped type over them. `layout` is
+ * `"per-spec" | "single" | "dir" | undefined`, not `string`.
+ */
+import type { FlagDescriptor } from "@packall/cli";
+import { descriptors, quoteArgument } from "@packall/cli";
+
+type Descriptors = typeof descriptors;
+
+/**
+ * What a control holds, derived from the flag's declared shape.
+ */
+type ControlValueOf<T> = T extends { readonly _tag: "Boolean"; readonly default: infer D }
+	? D extends boolean
+		? boolean
+		: boolean | undefined
+	: T extends { readonly _tag: "Integer"; readonly default: infer D }
+		? D extends number
+			? number
+			: number | undefined
+		: T extends { readonly _tag: "Text"; readonly default: infer D }
+			? D extends string
+				? string
+				: string | undefined
+			: T extends { readonly _tag: "TextList" }
+				? ReadonlyArray<string>
+				: T extends { readonly _tag: "Choice"; readonly choices: infer C }
+					? (C extends ReadonlyArray<infer U> ? U : never) | undefined
+					: T extends { readonly _tag: "Directory" }
+						? string
+						: T extends { readonly _tag: "File" }
+							? string | undefined
+							: never;
+
+/**
+ * Anything a control can hold.
+ *
+ * The union of every `ControlValueOf` branch. Controls are written once and reused
+ * across flags of different shapes, so they speak in this union while the form
+ * itself stays precisely typed per field.
+ */
+export type FlagValue = string | number | boolean | ReadonlyArray<string> | undefined;
+
+/** Every control's value, keyed the way `descriptors` is. */
+export type FlagValues = { [K in keyof Descriptors]: ControlValueOf<Descriptors[K]["type"]> };
+
+export type FlagKey = keyof FlagValues;
+
+/** Everything the builder composes into a command. */
+export type CommandState = {
+	/** Packages typed into the spec input. */
+	readonly specs: ReadonlyArray<string>;
+	readonly values: FlagValues;
+};
+
+/**
+ * `Object.entries` widens keys to `string` even on a typed record, and
+ * `Object.fromEntries` cannot narrow them back again — the same standard
+ * library gap from either side, and the only place in this file a cast is
+ * unavoidable. The types are right; the signatures are not. Both directions are
+ * contained in this pair so nothing downstream has to repeat either.
+ */
+const entriesOf = <V>(record: Readonly<Record<FlagKey, V>>): ReadonlyArray<[FlagKey, V]> =>
+	Object.entries(record) as ReadonlyArray<[FlagKey, V]>;
+
+const fromEntriesOf = (entries: ReadonlyArray<readonly [FlagKey, unknown]>): FlagValues =>
+	Object.fromEntries(entries) as FlagValues;
+
+/**
+ * Every flag, paired with the key its value is held under.
+ *
+ * Exported because the controls, the command and the share link all walk the
+ * same list, and three hand-written `Object.entries` are three chances for one
+ * of them to widen the key back to `string`.
+ */
+export const flagEntries = entriesOf<FlagDescriptor>(descriptors);
+
+const defaultOf = (descriptor: FlagDescriptor): unknown => {
+	if (descriptor.type._tag === "TextList") return [];
+	if (descriptor.type._tag === "Choice" || descriptor.type._tag === "File") return undefined;
+	return descriptor.type.default;
+};
+
+/**
+ * What every control starts at.
+ *
+ * Built from the descriptors rather than written out, so it cannot disagree
+ * with what the parser would have produced for an empty command line.
+ */
+export const defaultValues: FlagValues = fromEntriesOf(
+	flagEntries.map(([key, descriptor]) => [key, defaultOf(descriptor)] as const),
+);
+
+/**
+ * The arguments a shell would hand the parser.
+ *
+ * Unquoted: nothing here passes through a shell, since `Command.runWith` takes
+ * the array directly. Quoting is a display concern — see `toDisplay`.
+ */
+export const toArgv = (state: CommandState): ReadonlyArray<string> => {
+	const argv: Array<string> = state.specs.filter((spec) => spec.length > 0);
+
+	for (const [key, descriptor] of flagEntries) {
+		argv.push(...argsFor(descriptor, state.values[key]));
+	}
+
+	return argv;
+};
+
+/**
+ * Only values that differ from their default are emitted.
+ *
+ * Not brevity for its own sake: a line carrying thirty flags at their defaults
+ * hides the two that were actually chosen, and the reason to show the command
+ * at all is that somebody can read it.
+ */
+const argsFor = (descriptor: FlagDescriptor, value: unknown): ReadonlyArray<string> => {
+	const flag = `--${descriptor.name}`;
+	const negated = `--no-${descriptor.name}`;
+
+	if (descriptor.type._tag === "TextList") {
+		if (!Array.isArray(value)) return [];
+		// Repeated rather than comma-joined. The flag accepts both, and one
+		// occurrence per value is the form that survives every shell intact —
+		// PowerShell in particular rewrites an unquoted `a,b`.
+		return value.flatMap((item: string) => (item.length === 0 ? [] : [flag, item]));
+	}
+
+	if (value === undefined || value === "") return [];
+	if (value === defaultOf(descriptor)) return [];
+
+	if (typeof value === "boolean") return value ? [flag] : [negated];
+
+	return [flag, String(value)];
+};
+
+/** The command as somebody would type it, quoted for a real shell. */
+export const toDisplay = (state: CommandState): string => displayArgv(toArgv(state));
+
+/**
+ * The same, for arguments that did not come from the controls.
+ *
+ * The terminal echoes commands the page asked for, and they have to read
+ * identically to the block above it — the two being the same command is the
+ * point of showing both.
+ */
+export const displayArgv = (argv: ReadonlyArray<string>): string =>
+	["packall", ...argv.map(quoteArgument)].join(" ");
+
+/**
+ * Whether a flag has anything to say right now.
+ *
+ * `--max-versions` means nothing without `--all-versions`, and a control that
+ * silently does nothing is worse than one that is visibly switched off.
+ */
+export const isEnabled = (descriptor: FlagDescriptor, values: FlagValues): boolean => {
+	const dependency = descriptor.dependsOn;
+	if (dependency === undefined) return true;
+
+	const controller = flagEntries.find(([, other]) => other.name === dependency.flag);
+	if (controller === undefined) return true;
+
+	const current = values[controller[0]];
+	return dependency.value === undefined ? isPresent(current) : current === dependency.value;
+};
+
+const isPresent = (value: unknown): boolean => {
+	if (value === undefined || value === "") return false;
+	if (Array.isArray(value)) return value.length > 0;
+	return value !== false;
+};

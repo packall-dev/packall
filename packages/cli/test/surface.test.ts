@@ -1,0 +1,191 @@
+/**
+ * What the command surface actually is.
+ *
+ * Every other test in this package exercises a helper. Nothing exercised the
+ * flags themselves — so a renamed flag, a dropped alias or a flipped default
+ * would pass `check` and `test` and be discovered by somebody running the wrong
+ * command against a corporate registry.
+ *
+ * These assertions go through the real parser rather than inspecting the `Flag`
+ * values, because what matters is not how a flag is declared but what
+ * `packall --foo` produces. That also makes the file a safety net for changing
+ * *how* the flags are declared, which is exactly what it is here for.
+ */
+import { NodeServices } from "@effect/platform-node";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import { Command } from "effect/unstable/cli";
+import { describe, expect, it } from "vitest";
+
+import { flags, specsArgument } from "../src/flags.js";
+
+type Parsed = Record<string, unknown>;
+
+/** Runs the real parser over `argv` and returns what the handler would receive. */
+const parse = (argv: ReadonlyArray<string>): Promise<Parsed> =>
+	Effect.gen(function* () {
+		let captured: Parsed | undefined;
+
+		const command = Command.make(
+			"packall",
+			{ specs: specsArgument, ...flags },
+			(parsed: Parsed) =>
+				Effect.sync(() => {
+					captured = parsed;
+				}),
+		);
+
+		yield* Command.runWith(command, { version: "test" })(argv);
+
+		if (captured === undefined) throw new Error("the handler never ran");
+		return captured;
+	}).pipe(Effect.provide(NodeServices.layer), Effect.runPromise);
+
+/** A flag's value after parsing `argv`, with `Option` unwrapped for readability. */
+const valueOf = async (argv: ReadonlyArray<string>, key: string): Promise<unknown> => {
+	const parsed = await parse(argv);
+	const value = parsed[key];
+	return Option.isOption(value) ? Option.getOrUndefined(value) : value;
+};
+
+describe("command surface — defaults", () => {
+	// Every default is load-bearing: each one is the difference between a bundle
+	// that installs offline on a machine that is not this one and a bundle that
+	// does not. They are asserted individually so a change names itself.
+	it.each([
+		["prod", false],
+		["lockfile", "detect"],
+		["out", "."],
+		["allVersions", false],
+		["includePrerelease", false],
+		["optional", true],
+		["peer", true],
+		["rewriteTarballHost", false],
+		["timeout", 10_000],
+		["retries", 3],
+		["concurrency", 10],
+		["dryRun", false],
+		["verify", true],
+		["printAbsolutePath", false],
+		["json", false],
+		["quiet", false],
+		["interactive", false],
+		["yes", false],
+	])("%s defaults to %s", async (key, expected) => {
+		expect(await valueOf(["ms"], key)).toBe(expected);
+	});
+
+	/**
+	 * `withDefault` short-circuits the primitive, so the default `.` reaches the
+	 * handler unresolved while a value that was actually typed is resolved to an
+	 * absolute path first.
+	 *
+	 * That asymmetry is load-bearing rather than incidental: `relativeToCwd`
+	 * passes a relative path straight through, so the default renders as `.` and
+	 * `--out ./temp` renders back to `./temp`. Both echo the way they were typed,
+	 * by two different routes.
+	 */
+	it("resolves --out only when it is given", async () => {
+		expect(await valueOf(["ms"], "out")).toBe(".");
+		expect(await valueOf(["ms", "--out", "."], "out")).toBe(process.cwd());
+	});
+
+	it.each([
+		["layout", undefined],
+		["layoutThreshold", undefined],
+		["archiveName", undefined],
+		["maxVersions", undefined],
+		["registry", undefined],
+		["force", undefined],
+	])("%s is absent unless given", async (key, expected) => {
+		expect(await valueOf(["ms"], key)).toBe(expected);
+	});
+
+	it.each([["platform"], ["forceSpec"]])("%s collects into an empty list", async (key) => {
+		expect(await valueOf(["ms"], key)).toEqual([]);
+	});
+});
+
+describe("command surface — aliases", () => {
+	// Short forms are muscle memory; losing one silently is a bad day for
+	// somebody's shell history.
+	it.each([
+		["-f", "file", "package.json"],
+		["-o", "out", undefined],
+		["-r", "registry", "https://example.com/"],
+		["-c", "concurrency", "4"],
+	])("%s is short for --%s", async (alias, key, argument) => {
+		const argv = argument === undefined ? ["ms", alias, "."] : ["ms", alias, argument];
+		const parsed = await parse(argv);
+		expect(parsed[key]).toBeDefined();
+	});
+
+	it.each([
+		["-q", "quiet"],
+		["-i", "interactive"],
+		["-y", "yes"],
+	])("%s is short for --%s", async (alias, key) => {
+		expect(await valueOf(["ms", alias], key)).toBe(true);
+	});
+});
+
+describe("command surface — negation", () => {
+	// The three defaults that are on, and therefore the three that need a way off.
+	it.each([
+		["--no-optional", "optional"],
+		["--no-peer", "peer"],
+		["--no-verify", "verify"],
+	])("%s turns off --%s", async (negated, key) => {
+		expect(await valueOf(["ms", negated], key)).toBe(false);
+	});
+
+	// `--force` is deliberately three-valued: absent means "ask per file", which
+	// is not the same as `--no-force` meaning "refuse".
+	it("distinguishes --force, --no-force and neither", async () => {
+		expect(await valueOf(["ms"], "force")).toBe(undefined);
+		expect(await valueOf(["ms", "--force"], "force")).toBe(true);
+		expect(await valueOf(["ms", "--no-force"], "force")).toBe(false);
+	});
+});
+
+describe("command surface — values", () => {
+	it("takes variadic specs", async () => {
+		expect((await parse(["react@18.2.0", "lodash"])).specs).toEqual(["react@18.2.0", "lodash"]);
+	});
+
+	it.each(["per-spec", "single", "dir"])("accepts each layout", async (layout) => {
+		expect(await valueOf(["ms", "--layout", layout], "layout")).toBe(layout);
+	});
+
+	it("rejects a layout that is not one of the three", async () => {
+		// Effect's CLI answers an unusable value by printing the help document,
+		// so that — rather than a validation message — is what surfaces.
+		await expect(parse(["ms", "--layout", "nonsense"])).rejects.toThrow("Help requested");
+	});
+
+	// The flag name and the parsed key differ wherever a flag is kebab-cased,
+	// so both are given rather than one being derived from the other.
+	it.each([
+		["--timeout", "timeout", "500", 500],
+		["--max-versions", "maxVersions", "3", 3],
+		["--retries", "retries", "7", 7],
+		["--concurrency", "concurrency", "2", 2],
+		["--layout-threshold", "layoutThreshold", "0", 0],
+	])("parses %s as a number", async (flag, key, given, expected) => {
+		expect(await valueOf(["ms", flag, given], key)).toBe(expected);
+	});
+
+	// Repeatable, and each occurrence may itself list several targets — see the
+	// note in `flags.ts` about how PowerShell delivers `--platform win32,linux`.
+	it("collects repeated --platform occurrences", async () => {
+		expect(
+			await valueOf(["ms", "--platform", "win32", "--platform", "linux"], "platform"),
+		).toEqual(["win32", "linux"]);
+	});
+
+	it("collects repeated --force-spec occurrences", async () => {
+		expect(
+			await valueOf(["ms", "--force-spec", "tsdown", "--force-spec", "esbuild"], "forceSpec"),
+		).toEqual(["tsdown", "esbuild"]);
+	});
+});

@@ -1,0 +1,503 @@
+/**
+ * Generates the API reference pages from the packages' public exports.
+ *
+ * The source of truth is each package's barrel: what it re-exports is the
+ * public API, and everything else is an implementation detail no matter how
+ * reachable it is. Signatures and documentation come from the type checker, so
+ * a renamed parameter or a reworded TSDoc comment reaches the site by running
+ * this rather than by somebody remembering.
+ *
+ * It writes no `meta.json`. Fumadocs names a folder from its `index.mdx` and
+ * makes that page the folder's own link, so a package folder with its subpaths
+ * beside the index produces the navigation without being told.
+ */
+import * as fs from "node:fs/promises";
+import * as path from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { API, NodeBuilderFlags, SignatureKind, SymbolFlags } from "typescript/unstable/sync";
+
+const webRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const repoRoot = path.resolve(webRoot, "../..");
+const outDir = path.join(webRoot, "content/docs/api");
+
+/**
+ * The published packages, each with its subpath exports beneath it.
+ *
+ * A package is a folder and its main entry point is that folder's index, so
+ * `@packall/core/node` sits under `@packall/core` in the navigation the way it
+ * sits under it in `package.json` — rather than beside it, which is what a flat
+ * page per entry point produced and read as six unrelated packages.
+ */
+const packages = [
+	{
+		slug: "core",
+		specifier: "@packall/core",
+		description:
+			"The registry-agnostic engine: resolution, download, verification and packaging.",
+		project: "packages/core/tsconfig.json",
+		entry: "packages/core/src/index.ts",
+		subpaths: [
+			{
+				slug: "node",
+				specifier: "@packall/core/node",
+				description: "The engine's Node layers.",
+				entry: "packages/core/src/node/index.ts",
+			},
+		],
+	},
+	{
+		slug: "registry-npm",
+		specifier: "@packall/registry-npm",
+		description: "The npm-protocol backend, plus .npmrc parsing, credentials and retries.",
+		project: "packages/registry-npm/tsconfig.json",
+		entry: "packages/registry-npm/src/index.ts",
+		subpaths: [
+			{
+				slug: "node",
+				specifier: "@packall/registry-npm/node",
+				description:
+					"`.npmrc` discovery, which is the one part of the npm protocol that is not portable.",
+				entry: "packages/registry-npm/src/node/index.ts",
+			},
+		],
+	},
+	{
+		slug: "cli",
+		specifier: "@packall/cli",
+		description: "The command itself — the parser, the surface as data, and the reporting.",
+		project: "packages/cli/tsconfig.json",
+		entry: "packages/cli/src/index.ts",
+		subpaths: [
+			{
+				slug: "node",
+				specifier: "@packall/cli/node",
+				description:
+					"The Node layers the command needs to reach a terminal, a socket and an .npmrc.",
+				entry: "packages/cli/src/node/index.ts",
+			},
+		],
+	},
+];
+
+/** How entries are grouped on a page, and the order the groups appear in. */
+const sections = [
+	{ kind: "class", heading: "Services and classes" },
+	{ kind: "function", heading: "Functions" },
+	{ kind: "constant", heading: "Constants" },
+	{ kind: "type", heading: "Types" },
+	{ kind: "error", heading: "Errors" },
+];
+
+const typeFlags =
+	SymbolFlags.TypeAlias | SymbolFlags.Interface | SymbolFlags.Class | SymbolFlags.Enum;
+
+const printFlags = NodeBuilderFlags.NoTruncation | NodeBuilderFlags.InTypeAlias;
+
+/** YAML, for strings that start with the one character it reserves. */
+function quote(text) {
+	return JSON.stringify(text);
+}
+
+const api = new API({ cwd: repoRoot });
+
+try {
+	// Each package's folder is rebuilt rather than written over, so a subpath
+	// that stops existing stops having a page — an orphan here is a documented
+	// export that is not exported any more, which is worse than a missing one.
+	// `index.mdx` beside them is authored and is not ours to remove.
+	await Promise.all(
+		packages.map((pkg) => fs.rm(path.join(outDir, pkg.slug), { recursive: true, force: true })),
+	);
+	await fs.mkdir(outDir, { recursive: true });
+
+	// Collected in sequence because every package shares one type-checker
+	// session, then written together because the files do not.
+	const pages = [];
+
+	for (const pkg of packages) {
+		const dir = path.join(outDir, pkg.slug);
+
+		pages.push({
+			file: path.join(dir, "index.mdx"),
+			content: renderPage(pkg, pkg.specifier, collect(pkg.project, pkg.entry)),
+		});
+
+		for (const subpath of pkg.subpaths) {
+			pages.push({
+				file: path.join(dir, `${subpath.slug}.mdx`),
+				// Titled by the subpath alone — the folder it sits in is the
+				// package, so `@packall/core/node` under `@packall/core` would
+				// say the same thing twice. The import line on the page carries
+				// the full specifier for anybody who arrived by link.
+				content: renderPage(
+					{ title: subpath.slug, description: subpath.description },
+					subpath.specifier,
+					collect(pkg.project, subpath.entry),
+				),
+			});
+		}
+	}
+
+	await Promise.all(
+		pages.map(async ({ file, content }) => {
+			await fs.mkdir(path.dirname(file), { recursive: true });
+			await fs.writeFile(file, content, "utf8");
+		}),
+	);
+
+	console.log(`api-reference: wrote ${pages.length} files to content/docs/api`);
+} finally {
+	api.close();
+}
+
+/** Everything one entry point exports, as the page needs it. */
+function collect(projectPath, entry) {
+	const configFile = path.resolve(repoRoot, projectPath);
+	const snapshot = api.updateSnapshot({ openProjects: [configFile] });
+	const project = snapshot.getProject(configFile);
+	if (project === undefined) throw new Error(`no project for ${projectPath}`);
+
+	const { checker, program } = project;
+	const sourceFile = program.getSourceFile(path.resolve(repoRoot, entry));
+	if (sourceFile === undefined) throw new Error(`no source file for ${entry}`);
+
+	const moduleSymbol = checker.getSymbolAtLocation(sourceFile);
+	if (moduleSymbol === undefined) throw new Error(`not a module: ${entry}`);
+
+	return checker
+		.getExportsOfModule(moduleSymbol)
+		.map((exported) => describe(checker, exported))
+		.toSorted((left, right) => left.name.localeCompare(right.name));
+}
+
+/** One exported name, resolved through the barrel's `export { … }` alias. */
+function describe(checker, exported) {
+	const symbol =
+		(exported.flags & SymbolFlags.Alias) === 0 ? exported : checker.getAliasedSymbol(exported);
+
+	const isType = (symbol.flags & typeFlags) !== 0;
+	const isValue = (symbol.flags & SymbolFlags.Value) !== 0;
+	const isClass = (symbol.flags & SymbolFlags.Class) !== 0;
+
+	const declared = isType ? stringifyDeclared(checker, symbol) : undefined;
+	const value = isValue && !isClass ? stringifyValue(checker, symbol) : undefined;
+
+	return {
+		name: exported.name,
+		kind: kindOf(checker, symbol),
+		documentation: checker.getDocumentationCommentOfSymbol(symbol),
+		tags: checker.getJsDocTagsOfSymbol(symbol),
+		signature: isClass
+			? classSignature(checker, symbol)
+			: signatureOf(exported.name, symbol, declared, value),
+		members: isClass ? nestedTypes(checker, symbol) : [],
+	};
+}
+
+/**
+ * A class as its callers meet it: how it is constructed, and what an instance
+ * carries. The bare `class Name` a type printer produces says nothing, and for
+ * the error classes — which are most of them — the fields are the whole point.
+ */
+function classSignature(checker, symbol) {
+	const header = `class ${symbol.name}`;
+
+	let construct = [];
+	let properties = [];
+
+	try {
+		const staticType = checker.getTypeOfSymbol(symbol);
+		construct = checker
+			.getSignaturesOfType(staticType, SignatureKind.Construct)
+			.filter((signature) => !isTagConstructor(checker, signature))
+			.map((signature) => `  new ${signatureText(checker, signature)}`);
+	} catch {
+		construct = [];
+	}
+
+	try {
+		properties = checker
+			.getPropertiesOfType(checker.getDeclaredTypeOfSymbol(symbol))
+			.filter((property) => isPublicMember(property.name))
+			.map((property) => `  readonly ${property.name}: ${propertyType(checker, property)}`);
+	} catch {
+		properties = [];
+	}
+
+	const body = [...construct, ...properties];
+	return body.length === 0 ? header : [`${header} {`, ...body, "}"].join("\n");
+}
+
+/**
+ * A service tag is never constructed. Effect gives its key classes a `never`
+ * parameter to make that a type error, which is worth exactly nothing to
+ * somebody reading what the service offers.
+ */
+function isTagConstructor(checker, signature) {
+	const parameters = signature.getParameters();
+	return parameters.length === 1 && propertyType(checker, parameters[0]) === "never";
+}
+
+/** Effect's own machinery is on every class here and belongs to none of them. */
+function isPublicMember(name) {
+	return !name.startsWith("~") && !name.startsWith("__@") && name !== "prototype";
+}
+
+function propertyType(checker, property) {
+	try {
+		return checker.typeToString(checker.getTypeOfSymbol(property), undefined, printFlags);
+	} catch {
+		return "unknown";
+	}
+}
+
+function signatureText(checker, signature) {
+	try {
+		const parameters = signature
+			.getParameters()
+			.map((parameter) => `${parameter.name}: ${propertyType(checker, parameter)}`);
+		const returns = checker.typeToString(
+			checker.getReturnTypeOfSignature(signature),
+			undefined,
+			printFlags,
+		);
+
+		return `(${parameters.join(", ")}): ${returns}`;
+	} catch {
+		return "(…)";
+	}
+}
+
+/**
+ * Errors are separated from the rest by name.
+ *
+ * A heuristic, but not a loose one: every failure in these packages is a tagged
+ * class whose name ends in `Error`, and a reader looking for what a call can
+ * fail with should not have to read past twenty services to find them.
+ */
+function kindOf(checker, symbol) {
+	if ((symbol.flags & SymbolFlags.Class) !== 0) {
+		return symbol.name.endsWith("Error") ? "error" : "class";
+	}
+	if ((symbol.flags & typeFlags) !== 0 && (symbol.flags & SymbolFlags.Value) === 0) return "type";
+	return isCallable(checker, symbol) ? "function" : "constant";
+}
+
+function isCallable(checker, symbol) {
+	try {
+		const type = checker.getTypeOfSymbol(symbol);
+		return checker.getSignaturesOfType(type, SignatureKind.Call).length > 0;
+	} catch {
+		return false;
+	}
+}
+
+function stringifyDeclared(checker, symbol) {
+	try {
+		return checker.typeToString(checker.getDeclaredTypeOfSymbol(symbol), undefined, printFlags);
+	} catch {
+		return undefined;
+	}
+}
+
+function stringifyValue(checker, symbol) {
+	try {
+		return checker.typeToString(checker.getTypeOfSymbol(symbol), undefined, printFlags);
+	} catch {
+		return undefined;
+	}
+}
+
+/**
+ * The declaration as a reader would write it. A name carrying both a type and a
+ * value — which is how every enum-like constant here is declared — gets both
+ * lines, because the two are genuinely different things under one name.
+ */
+function signatureOf(name, symbol, declared, value) {
+	const lines = [];
+
+	if (declared !== undefined && declared !== name && declared !== "any") {
+		lines.push(`type ${name} = ${declared}`);
+	}
+	if ((symbol.flags & SymbolFlags.Class) !== 0) lines.push(`class ${name}`);
+	if (value !== undefined && value !== "any") lines.push(`const ${name}: ${value}`);
+
+	return lines.join("\n\n");
+}
+
+/**
+ * The types a service class carries alongside it.
+ *
+ * `Registry.Service` and `Progress.Service` reach the public API through
+ * declaration merging rather than through the barrel, so walking the exports
+ * would miss the one part of a service anybody implements.
+ */
+function nestedTypes(checker, symbol) {
+	const members = [];
+
+	for (const [key, member] of symbol.getExports()) {
+		const memberName = String(key);
+		if (memberName === "prototype") continue;
+		if ((member.flags & typeFlags) === 0) continue;
+
+		members.push({
+			name: `${symbol.name}.${memberName}`,
+			documentation: checker.getDocumentationCommentOfSymbol(member),
+			signature: `type ${symbol.name}.${memberName} = ${stringifyDeclared(checker, member) ?? "unknown"}`,
+		});
+	}
+
+	return members;
+}
+
+function renderPage(page, specifier, entries) {
+	const parts = [
+		"---",
+		// Quoted because a package title starts with `@`, which YAML reserves.
+		`title: ${quote(page.title ?? specifier)}`,
+		`description: ${quote(page.description)}`,
+		"---",
+		"",
+		"{/* Generated by scripts/api-reference.mjs. Edit the source's TSDoc, not this file. */}",
+		"",
+		"```ts",
+		`import { … } from "${specifier}";`,
+		"```",
+		"",
+	];
+
+	for (const section of sections) {
+		const matching = entries.filter((entry) => entry.kind === section.kind);
+		if (matching.length === 0) continue;
+
+		parts.push(`## ${section.heading}`, "");
+		for (const entry of matching) parts.push(renderEntry(entry));
+	}
+
+	return `${parts.join("\n").trimEnd()}\n`;
+}
+
+function renderEntry(entry) {
+	const parts = [`### ${entry.name}`, ""];
+
+	const documentation = entry.documentation.trim();
+	if (documentation.length > 0) parts.push(escape(documentation), "");
+
+	if (entry.signature.length > 0) parts.push("```ts", wrap(entry.signature), "```", "");
+
+	for (const tag of entry.tags) parts.push(...renderTag(tag));
+
+	for (const member of entry.members) {
+		parts.push(`#### ${member.name}`, "");
+
+		const memberDocumentation = member.documentation.trim();
+		if (memberDocumentation.length > 0) parts.push(escape(memberDocumentation), "");
+
+		parts.push("```ts", wrap(member.signature), "```", "");
+	}
+
+	return parts.join("\n");
+}
+
+/** The tags worth surfacing; the rest are notes to whoever maintains the source. */
+function renderTag(tag) {
+	const text = tagText(tag).trim();
+
+	if (tag.name === "example") {
+		return text.startsWith("```") ? [text, ""] : ["```ts", text, "```", ""];
+	}
+	if (tag.name === "deprecated") {
+		return [`<Callout type="warn">Deprecated. ${escape(text)}</Callout>`, ""];
+	}
+	if (tag.name === "since" || tag.name === "see") {
+		return [`**${tag.name === "since" ? "Since" : "See"}** ${escape(text)}`, ""];
+	}
+
+	return [];
+}
+
+/**
+ * Breaks a long signature across lines.
+ *
+ * The type printer emits one line however wide the type is, and an intersection
+ * of three option objects is well past the width of a code block — so the
+ * reference would be accurate and unreadable at the same time. Only the
+ * separators between members are broken, at their real nesting depth, so the
+ * text is unchanged apart from whitespace.
+ */
+function wrap(signature) {
+	return signature
+		.split("\n")
+		.map((line) => (line.length <= 96 ? line : breakLine(line)))
+		.join("\n");
+}
+
+function breakLine(line) {
+	const indent = line.slice(0, line.length - line.trimStart().length);
+	let depth = 0;
+	let out = "";
+	let inString;
+
+	for (let index = 0; index < line.length; index += 1) {
+		const character = line[index];
+
+		if (inString !== undefined) {
+			out += character;
+			if (character === inString) inString = undefined;
+			continue;
+		}
+		if (character === '"' || character === "'") {
+			inString = character;
+			out += character;
+			continue;
+		}
+
+		if (character === "{") {
+			depth += 1;
+			out += `{\n${indent}${"  ".repeat(depth)}`;
+			continue;
+		}
+		if (character === "}") {
+			depth = Math.max(0, depth - 1);
+			out += `\n${indent}${"  ".repeat(depth)}}`;
+			continue;
+		}
+		if (character === ";" && depth > 0) {
+			out += `;\n${indent}${"  ".repeat(depth)}`;
+			continue;
+		}
+
+		out += character;
+	}
+
+	// The printer puts a space after `{` and before `}`; with a break in their
+	// place those become a blank line and a trailing one.
+	return out
+		.split("\n")
+		.map((part) => part.trimEnd())
+		.filter((part, index, parts) => part.length > 0 || index === parts.length - 1)
+		.join("\n")
+		.trimEnd();
+}
+
+function tagText(tag) {
+	if (typeof tag.text === "string") return tag.text;
+	if (Array.isArray(tag.text)) return tag.text.map((part) => part.text ?? "").join("");
+	return "";
+}
+
+/**
+ * Makes prose safe for MDX without disturbing what it says.
+ *
+ * TSDoc here is written for a TypeScript reader, so it is full of `<` and `{` —
+ * `Effect<A, E, R>`, `{ layer, events }` — and both open a JSX expression in
+ * MDX. Escaping happens only outside inline code, because a backslash inside a
+ * code span is a backslash rather than an escape.
+ */
+function escape(text) {
+	return text
+		.split(/(`[^`]*`)/)
+		.map((part, index) => (index % 2 === 1 ? part : part.replace(/[<>{}]/g, "\\$&")))
+		.join("");
+}

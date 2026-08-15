@@ -1,0 +1,62 @@
+---
+title: Private registries
+description: Read from Artifactory, Nexus or a scoped internal registry, with .npmrc credentials.
+---
+
+## Point it somewhere else
+
+```bash
+packall react@19.2.8 --registry https://artifactory.corp/api/npm/npm-remote/
+```
+
+Without `--registry`, the registry comes from your `.npmrc` — read the way npm reads it:
+`./.npmrc`, then `$NPM_CONFIG_USERCONFIG`, then `~/.npmrc`.
+
+## Credentials
+
+Per-scope registries, `_authToken`, `_auth` and `username`/`_password` are all
+supported, with `${VAR}` expansion:
+
+```ini title=".npmrc"
+registry=https://artifactory.corp/api/npm/npm-remote/
+@acme:registry=https://artifactory.corp/api/npm/npm-local/
+//artifactory.corp/api/npm/:_authToken=${NPM_TOKEN}
+```
+
+`--npmrc <path>` reads a specific file instead of searching.
+
+Credentials never appear in output. The `Authorization` header is redacted in anything
+the run prints, including the reproducible command at the end.
+
+## When tarball URLs point at the wrong host
+
+Some proxy configurations return upstream tarball URLs they will not themselves serve —
+Artifactory handing back `/npm-remote-cache/…` when you configured `/npm-remote/` is the
+common case. `--rewrite-tarball-host` fetches tarballs from `--registry` instead of the
+URL the registry returned.
+
+```bash
+packall react@19.2.8 --registry https://artifactory.corp/api/npm/npm-remote/ --rewrite-tarball-host
+```
+
+## Timeouts and retries
+
+`--timeout` is the ceiling on every network **wait** — connecting, the preflight check,
+and each request. It bounds how long a registry may stay silent, not how long a download
+may take, so raising it helps a slow registry and not a slow link.
+
+```bash
+packall --file package.json --timeout 30000 --retries 5
+```
+
+Retries apply to transient failures only: 5xx, 429 and dropped connections. A 404, an
+auth failure or an integrity mismatch is a considered answer and is not retried.
+
+`--concurrency` sets how many requests run at once (default 10). Lower it if a registry
+is rate-limiting you.
+
+<Callout type="warn">
+	In the [browser runner](/run), a private registry only works if it sends CORS headers. Most
+	corporate Artifactory and Nexus instances do not, and a browser cannot bypass that. Run the
+	command on a machine inside the network instead — the runner hands you the exact line.
+</Callout>

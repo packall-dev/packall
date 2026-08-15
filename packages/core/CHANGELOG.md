@@ -1,0 +1,174 @@
+# @packall/core
+
+## 0.2.0
+
+### Minor Changes
+
+- 746c7c9: A `per-spec` archive is now named after the spec that asked for it.
+
+  ```
+  @types/react@19.2.18  →  @types-react@19.2.18.tgz
+  lodash@4.17.21        →  lodash@4.17.21.tgz
+  ```
+
+  Previously `@types-react-19.2.18.tgz` and, before that, `types-react-…`. Two
+  changes, and the first one was a correctness bug.
+
+  **The scope's `@` is kept.** Flattened — which is what `npm pack` produces —
+  `@something/somewhat` and `something-somewhat` were the same file name at the
+  same version. Two different packages, one path: the second landed on the first,
+  and the run reported two artifacts for the one file that survived. A bundle
+  short a package, called complete, discovered at the far end of an air gap by
+  somebody who cannot go and fetch the missing one. An unscoped npm name may not
+  begin with `@`, so keeping it rules that out by construction rather than by
+  remembering to check.
+
+  **The version is joined with `@` rather than `-`.** `foo-bar-1.0.0` is ambiguous
+  by eye — package `foo` at `bar-1.0.0`, or `foo-bar` at `1.0.0`? npm's own
+  notation has no such problem, because a package name may not contain `@` beyond
+  its scope. So the file name is the thing you would have typed to ask for it.
+
+  **This renames every per-spec archive**, so anything downstream matching those
+  file names needs updating. Entries _inside_ a bundle are untouched: they stay in
+  npm registry layout, `lodash/-/lodash-4.17.21.tgz`, because that is what makes a
+  bundle importable.
+
+  Keeping the `@` rules out the collision that matters, not every collision:
+  `@a/b-c` and `@a-b/c` still meet at `@a-b-c@1.0.0.tgz`. That pair is
+  pathological rather than plausible, but it would be silent, so the run refuses
+  before downloading anything, names both specs and the file they want, and points
+  at `--layout single`. The check runs under `--force` too: that is permission to
+  replace what was already in the directory, not to let one run overwrite itself.
+
+- ac43dd3: Turn every remaining platform dependency into a service, so the same command runs in a browser.
+
+  💥Breaking
+
+  Nothing in the engine or the CLI reaches for `node:` or `process` any more.
+  Each place that did is now a service with a Node implementation behind a `/node` entry point, and the browser supplies its own — which is the whole difference between running `packall` in a terminal and running the identical command in a page.
+
+  **New entry points.** `@packall/core/node` exports `layerArchiver`;
+  `@packall/registry-npm/node` exports `loadNpmrc`; `@packall/cli/node` exports
+  `layerTty`, `layerTransport` and `layerNpmrc`. Importing the main entry of any of the
+  three now pulls in `effect/*`, `semver` and `yaml` and nothing else.
+
+  **Hashing moved to `effect/Crypto`.** The four digests it offers — SHA-1, SHA-256,
+  SHA-384, SHA-512 — are exactly the four npm publishes integrity strings for, so nothing
+  is given up. `digestOf`, `hexDigestOf` and `verifyIntegrity` are now `Effect`s requiring
+  `Crypto`, because WebCrypto is asynchronous and `node:crypto`'s synchronous API was the
+  only thing making them look otherwise. `IntegrityHash.algorithm` narrows from `string` to
+  the new `IntegrityAlgorithm`. `Buffer` and `timingSafeEqual` are gone; the comparison is
+  constant-time in plain JavaScript and base64/hex encoding comes from `effect/Encoding`.
+
+  **Archiving is a service.** `Archiver` joins `Registry` and `Progress`, and
+  `createArchive` requires it. This closes a real hole rather than adding indirection:
+  everywhere else the engine reaches the disk through `effect/FileSystem`, but `node-tar`
+  opened the paths it was given with Node's own `fs`, so the abstraction was being bypassed
+  at exactly one point — invisible until something other than Node supplied the filesystem.
+  `bundle`, `bundleLocked`, `bundleResolved` and `downloadAll` gain `Archiver` and `Crypto`
+  in their requirements.
+
+  **`.npmrc` discovery is a service.** Finding a machine's configuration needs a home
+  directory, a working directory and an environment; the npm protocol needs none of them.
+  `loadNpmrc` therefore moved to `@packall/registry-npm/node`, and the CLI gained an
+  `Npmrc` service so a host can answer the question its own way. `parseNpmrc` stays on the
+  main entry point and is what a browser uses on a file it was handed — but its `env`
+  parameter is now **required**, because a default that quietly read `process.env` would,
+  somewhere without a `process`, expand every `${NPM_TOKEN}` to nothing and build an
+  `Authorization` header out of an empty string.
+
+  **The terminal and the transport are services too.** `Tty` carries what the CLI used to
+  read from `process` — whether stderr is a terminal, how wide it is, where to write, and
+  the working directory paths are rendered against. `Transport` supplies the HTTP client,
+  as a factory rather than a layer because the connect-phase deadline cannot be built until
+  `--timeout` is parsed. It also declares `canProbeRoot`: preflight `GET`s the registry
+  root, and `registry.npmjs.org/` answers without CORS headers while every path beneath it
+  allows them, so a browser skips a probe that would fail for reasons unrelated to
+  reachability.
+
+  `summary.ts` and `input/lockfile.ts` moved onto the `Path` service, so `relativeToCwd`,
+  `equivalentCommand` and `toText` take the host as a value, and `importerPath` and
+  `lockfileCandidates` take a `Path`.
+
+### Patch Changes
+
+- ac43dd3: `per-spec` writes one archive per distinct root version, not one per spec.
+
+  `react`, `react@latest` and `react@19.2.8` are three ways of asking for the same
+  thing, and after resolution they are indistinguishable — but each was a root,
+  and each root got an archive. Since the file is named for the resolved package
+  and version, they were the same bytes under the same name, written over each
+  other: `ls` showed one file while the run reported three artifacts and three
+  times the size.
+
+  It also reached further than the summary. The duplication ratio that decides
+  whether to ask about the layout is `entries ÷ distinct packages`, so two specs
+  for one package read as 2× duplication — the tool offering to deduplicate a
+  bundle whose duplication it had invented itself.
+
+  Deduplicated by package name and resolved version, at the roots only; the
+  packages inside an archive were already deduplicated by resolution. Keyed by
+  name and version rather than by the archive's file name, because a scoped name
+  is flattened to make one — `@foo/bar` and `foo-bar` can spell the same file, and
+  those are two different packages that should collide loudly rather than be
+  merged.
+
+- 77098bd: Each package now ships its own `README.md`.
+
+  All three published packages previously went to npm with no readme at all, so their
+  package pages showed nothing but the description line — the one place a reader looks
+  before deciding whether to install. Each file is written to that package's own audience
+  rather than being a copy of the repo readme: `core` opens on the `Registry` service seam
+  an embedder has to implement, `registry-npm` on what it provides and what it expects from
+  the network, and `cli` on the command a person actually types.
+
+  No API changed. This is what the tarballs carry.
+
+## 0.1.0
+
+### Minor Changes
+
+- Restructure the core package to the repo's codebase-structure and
+  typescript-conventions standards.
+
+  💥Breaking
+
+  The namespace re-exports (`Bundle`, `Lockfile`, …) are gone; `index.ts` now
+  exposes a curated list of named exports. `Layout.packagePath` is now
+  `packagePath`, `LayoutKind` is now `Layout`, and `lockfileNames` is now
+  `formatByLockfileName`, with `lockfileNamesFor(format)` for the reverse lookup.
+
+  `RegistryService` is now `Registry.Service` and `ProgressService` is now
+  `Progress.Service`. Source files are `kebab-case`, string-union constants are
+  object enums, every `interface` is a `type`, and the stricter unchecked-index,
+  unused-local, and unused-parameter checks are enabled.
+
+- Rename core timeout options and rebuild input validation on Effect's `Schema`.
+
+  💥Breaking
+
+  `RegistryUnreachableError.timeoutMillis` is now `timeoutMs`. The package now
+  exports `StringRecordSchema`, `StringArraySchema`, the optional flag-record
+  variants, and `tolerant` for registry backends and other decode boundaries.
+  Registry responses, package.json files, and lockfiles use the same tolerant
+  Effect Schema decoding rules.
+
+- Bundle the exact versions a lockfile pins, instead of re-resolving ranges.
+
+  `package-lock.json` (v1–v3), `npm-shrinkwrap.json`, `pnpm-lock.yaml` (v5, v6,
+  v9), and `bun.lock` are detected from content. A package.json uses the nearest
+  lockfile by default, and pinning applies to the complete dependency graph.
+  Missing pins and unavailable pinned versions fail explicitly; registry-ineligible
+  `workspace:`, `file:`, and git entries are reported and skipped.
+
+### Patch Changes
+
+- Updated dependencies: none.
+
+## 0.0.1
+
+### Patch Changes
+
+- Initial release of the registry-agnostic bundling engine: dependency resolution,
+  closure walking, platform filtering, integrity verification, lockfile parsing,
+  manifest generation, and per-spec, single, and directory output layouts.

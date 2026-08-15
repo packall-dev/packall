@@ -1,0 +1,138 @@
+---
+title: Troubleshooting
+description: What the common failures mean and what to do about them.
+---
+
+Errors are named after what went wrong and carry the detail with them. This page covers
+the ones that need more than the message.
+
+## Cannot reach registry
+
+```
+Registry unreachable: Cannot reach registry https://registry.npmjs.org/: no response within 10000ms.
+  Check your network connection, VPN, and the proxy settings in your .npmrc.
+```
+
+The run checks the registry before doing anything, so this appears in the first seconds
+rather than after a long silence. Nothing waits longer than `--timeout`.
+
+If the registry is genuinely slow rather than unreachable, raise the ceiling:
+
+```bash
+packall --file package.json --timeout 30000
+```
+
+Behind a corporate proxy, the settings come from your `.npmrc` — `packall` reads it the
+way npm does. If `npm install` works and this does not, check that you are not relying
+on an environment variable npm reads and this does not.
+
+## Registry rejected the request
+
+```
+Authentication: Registry https://artifactory.corp/api/npm/ rejected the request with HTTP 401.
+  Add credentials to your .npmrc, e.g.
+    //artifactory.corp/api/npm/:_authToken=${NPM_TOKEN}
+```
+
+The suggested line is the one to add. Two things catch people out:
+
+- **`${NPM_TOKEN}` expands from your environment.** If the variable is not set, it
+  expands to an empty string and you get a 401 explaining none of that.
+- **The key is scoped to a host and path.** A token registered against
+  `//artifactory.corp/:_authToken` does not apply to `//artifactory.corp/api/npm/`.
+
+## No published version satisfies…
+
+```
+No matching versions: No published version of react satisfies "^19.9".
+  Most recent published versions: 19.2.6, 19.2.7, 19.2.8
+```
+
+The range matched nothing. If you expected a prerelease to match, they are excluded
+unless you ask:
+
+```bash
+packall react@^19 --include-prerelease
+```
+
+## Integrity check failed
+
+```
+Integrity: Integrity check failed for lodash@4.17.21.
+  expected: sha512-…
+  actual:   sha512-…
+  The download was discarded. This is either corruption in transit or a tampered artifact.
+```
+
+The run stops. This is the check working — do not reach for `--no-verify` to get past
+it. A proxy that rewrites or re-compresses tarballs is the usual innocent explanation;
+the other one is the reason integrity checking exists.
+
+## The lockfile does not cover this
+
+```
+Lockfile incomplete: ./pnpm-lock.yaml is incomplete — these dependencies are not pinned:
+    tslib
+    @types/node
+  Run pnpm install to refresh it.
+  Or pass --lockfile off to resolve version ranges fresh instead.
+```
+
+A pinned run is pinned all the way down, so a gap is a failure rather than a silent
+fallback to range resolution — that mismatch is exactly what the lockfile was there to
+prevent. Either refresh the lockfile, or resolve fresh:
+
+```bash
+packall --file package.json --lockfile off
+```
+
+## Output file already exists
+
+```
+Output error at ./bundles/react@19.2.8.tgz: file exists
+```
+
+Without `--force`, an existing file is a question rather than an overwrite. In CI, decide
+up front:
+
+```bash
+packall --file package.json --force --yes --out ./bundles
+```
+
+## Two packages want the same archive name
+
+```
+Output: Output error at ./bundles: two packages want the same archive name —
+@a/b-c@1.0.0 and @a-b/c@1.0.0 would both be @a-b-c@1.0.0.tgz. The `/` in a scope
+becomes a `-` to make a file name, so `@a/b-c` and `@a-b/c` meet. Use --layout
+single, or bundle them into separate --out directories.
+```
+
+The run refuses **before downloading** and names both specs rather than letting one land
+on the other. `--layout single` writes one archive and has no per-spec names to collide.
+
+## It runs out of memory in the browser
+
+```
+ENOSPC: in-memory filesystem byte limit exceeded
+```
+
+The [browser runner](/run) holds everything in the tab. `--layout single` packs each
+package once instead of once per spec, which is usually enough:
+
+```bash
+packall --file package.json --layout single
+```
+
+For a manifest large enough that no layout makes it fit, run the command on your own
+machine. There is no such ceiling there.
+
+## A package is missing from the bundle
+
+Check `bundle-manifest.json` — `reasons` says which edge pulled each package in, and a
+package that is not listed was never resolved. The usual causes:
+
+- `--no-optional` or `--platform` narrowed the native binaries.
+- `--no-peer` dropped a peer dependency npm would auto-install.
+- The dependency is a `workspace:`, `file:` or git entry, which cannot come from a
+  registry. Those are reported as warnings and skipped.

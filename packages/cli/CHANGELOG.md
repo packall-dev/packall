@@ -1,0 +1,206 @@
+# @packall/cli
+
+## 0.2.0
+
+### Minor Changes
+
+- ac43dd3: Expose the command surface as data, so anything that presents the CLI reads the same declaration the parser is built from.
+
+  `descriptors` describes every flag — name, alias, metavar, description, group, type,
+  default, and the flag it depends on — and `flags.ts` builds Effect's `Flag` values from
+  it. Also exported: `flagDescriptors` (the same thing as a list), `FlagGroup`,
+  `specsDescriptor`, and `flags` / `specsArgument` themselves.
+
+  The point is that a form composing a command, or a page documenting one, needs the
+  surface without needing a parser. A second hand-maintained copy of thirty flag names,
+  aliases and defaults is a drift bug with a delay on it — the kind discovered by somebody
+  running a command that no longer exists.
+
+  Data rather than reflection because defaults cannot be recovered any other way: a
+  `Flag`'s name, aliases, description and metavar are all readable from Effect's
+  `Param.Single`, but `withDefault` composes to `map(optional(self), …)` and the value ends
+  up captured in a closure. Defaults are the most consequential thing on this surface, so
+  they are stated.
+
+  Because the descriptors are declared `as const`, a consumer can derive precisely-typed
+  values from them — `layout` is `"per-spec" | "single" | "dir" | undefined`, not `string`.
+
+  Accompanied by `test/surface.test.ts`, which drives the real parser over argv and asserts
+  every default, alias, negation and repeatable flag. There was previously no test of the
+  command surface at all, so a renamed flag or a flipped default would have passed `check`
+  and `test` and been found by whoever ran the wrong command against a corporate registry.
+
+- ac43dd3: `--layout-threshold` now switches the layout instead of asking sooner.
+
+  💥Breaking
+
+  Passing the flag used to move the point at which the run _asked_ about layout. It now
+  answers the question instead: given a number, the run switches to `--layout single` above
+  that many archives, or at 2× duplication, and says so. Omit it and the behaviour is
+  unchanged — you are asked, at 20.
+
+  That makes the flag useful where the prompt never could be. Because switching needs
+  nobody to be watching, an explicit threshold is honoured under `--yes`, under `--json`,
+  behind a pipe and in CI — all the places the question was previously skipped entirely,
+  leaving a run to write two hundred separate tarballs without comment.
+
+  |                        |                                                                   |
+  | ---------------------- | ----------------------------------------------------------------- |
+  | Omitted                | Asks at 20, when something is listening                           |
+  | `--layout-threshold N` | Switches to `single` above N archives or 2× duplication, silently |
+  | `--layout-threshold 0` | Neither asks nor switches                                         |
+
+  An explicit `--layout` still outranks all of it.
+
+  The flag is now optional rather than defaulting to `20`, since absence and the number 20
+  had to mean different things. `shouldPromptForLayout` is replaced by `decideLayout`,
+  which returns `Keep`, `Ask` or `Switch` — a boolean could no longer carry the answer.
+
+- ac43dd3: Turn every remaining platform dependency into a service, so the same command runs in a browser.
+
+  💥Breaking
+
+  Nothing in the engine or the CLI reaches for `node:` or `process` any more.
+  Each place that did is now a service with a Node implementation behind a `/node` entry point, and the browser supplies its own — which is the whole difference between running `packall` in a terminal and running the identical command in a page.
+
+  **New entry points.** `@packall/core/node` exports `layerArchiver`;
+  `@packall/registry-npm/node` exports `loadNpmrc`; `@packall/cli/node` exports
+  `layerTty`, `layerTransport` and `layerNpmrc`. Importing the main entry of any of the
+  three now pulls in `effect/*`, `semver` and `yaml` and nothing else.
+
+  **Hashing moved to `effect/Crypto`.** The four digests it offers — SHA-1, SHA-256,
+  SHA-384, SHA-512 — are exactly the four npm publishes integrity strings for, so nothing
+  is given up. `digestOf`, `hexDigestOf` and `verifyIntegrity` are now `Effect`s requiring
+  `Crypto`, because WebCrypto is asynchronous and `node:crypto`'s synchronous API was the
+  only thing making them look otherwise. `IntegrityHash.algorithm` narrows from `string` to
+  the new `IntegrityAlgorithm`. `Buffer` and `timingSafeEqual` are gone; the comparison is
+  constant-time in plain JavaScript and base64/hex encoding comes from `effect/Encoding`.
+
+  **Archiving is a service.** `Archiver` joins `Registry` and `Progress`, and
+  `createArchive` requires it. This closes a real hole rather than adding indirection:
+  everywhere else the engine reaches the disk through `effect/FileSystem`, but `node-tar`
+  opened the paths it was given with Node's own `fs`, so the abstraction was being bypassed
+  at exactly one point — invisible until something other than Node supplied the filesystem.
+  `bundle`, `bundleLocked`, `bundleResolved` and `downloadAll` gain `Archiver` and `Crypto`
+  in their requirements.
+
+  **`.npmrc` discovery is a service.** Finding a machine's configuration needs a home
+  directory, a working directory and an environment; the npm protocol needs none of them.
+  `loadNpmrc` therefore moved to `@packall/registry-npm/node`, and the CLI gained an
+  `Npmrc` service so a host can answer the question its own way. `parseNpmrc` stays on the
+  main entry point and is what a browser uses on a file it was handed — but its `env`
+  parameter is now **required**, because a default that quietly read `process.env` would,
+  somewhere without a `process`, expand every `${NPM_TOKEN}` to nothing and build an
+  `Authorization` header out of an empty string.
+
+  **The terminal and the transport are services too.** `Tty` carries what the CLI used to
+  read from `process` — whether stderr is a terminal, how wide it is, where to write, and
+  the working directory paths are rendered against. `Transport` supplies the HTTP client,
+  as a factory rather than a layer because the connect-phase deadline cannot be built until
+  `--timeout` is parsed. It also declares `canProbeRoot`: preflight `GET`s the registry
+  root, and `registry.npmjs.org/` answers without CORS headers while every path beneath it
+  allows them, so a browser skips a probe that would fail for reasons unrelated to
+  reachability.
+
+  `summary.ts` and `input/lockfile.ts` moved onto the `Path` service, so `relativeToCwd`,
+  `equivalentCommand` and `toText` take the host as a value, and `importerPath` and
+  `lockfileCandidates` take a `Path`.
+
+- ac43dd3: Separate "can repaint a line" from "can read one" in the `Tty` service.
+
+  `interactive` was derived from `process.stderr.isTTY` and then used for both the
+  progress renderer and every prompt. Those are properties of different streams,
+  and conflating them is a bug on any host where they differ:
+
+  - `packall … < /dev/null` has a repaintable stderr and no stdin, and would still
+    try to ask which `--layout` to use on a large bundle.
+  - Before browser prompt routing, a browser terminal repainted perfectly but
+    could not be read through this service because the page's line editor owned
+    the keystrokes.
+
+  `Tty` gains `canPrompt`, which the Node layer takes from `process.stdin.isTTY`.
+  The renderer keeps using `isInteractive`; `collectInput`, `choosePlatforms`,
+  `chooseLayout` and `resolveOverwrites` now use `canPrompt`. A host that cannot
+  ask falls back to exactly what a pipe gets today — keep the layout, refuse the
+  overwrite and say so — instead of failing on end-of-input.
+
+  The layout prompt is the one that made this matter, because it is deliberately
+  not gated behind `--interactive`, so an ordinary `packall -f package.json`
+  reaches it.
+
+### Patch Changes
+
+- ac43dd3: `--help` now opens with a `DESCRIPTION` section saying what the tool is for,
+  rather than going straight from the command name to `USAGE`. The sentence is the
+  same one the package description and the README's opening line use.
+- 77098bd: Each package now ships its own `README.md`.
+
+  All three published packages previously went to npm with no readme at all, so their
+  package pages showed nothing but the description line — the one place a reader looks
+  before deciding whether to install. Each file is written to that package's own audience
+  rather than being a copy of the repo readme: `core` opens on the `Registry` service seam
+  an embedder has to implement, `registry-npm` on what it provides and what it expects from
+  the network, and `cli` on the command a person actually types.
+
+  No API changed. This is what the tarballs carry.
+
+- ac43dd3: Stop the progress renderer throwing where `setInterval` returns a number.
+
+  `ProgressRenderer` is documented as a plain state machine with its clock and timer
+  injected, and it is — except that its _default_ ticker called `.unref()` on the handle
+  `setInterval` returned. That is Node's, and it matters there: an animation must never be
+  the reason a finished process is still running.
+
+  Anywhere else, `setInterval` returns a number, and `.unref()` on a number throws — after
+  the interval has already been registered. So the repaint timer outlived the exception
+  that killed the run: a spinner turning indefinitely over a dead command, with the elapsed
+  clock sailing past the deadline it was counting towards. The fix is a capability check,
+  which keeps the Node behaviour exactly as it was.
+
+- Updated dependencies [746c7c9]
+- Updated dependencies [ac43dd3]
+- Updated dependencies [77098bd]
+- Updated dependencies [ac43dd3]
+- Updated dependencies [ac43dd3]
+  - @packall/core@0.2.0
+  - @packall/registry-npm@0.2.0
+
+## 0.1.0
+
+### Minor Changes
+
+- Restructure the CLI to the repo's codebase-structure and
+  typescript-conventions standards.
+
+  💥Breaking
+
+  The namespace re-exports (`Npmrc`, …) are gone; `index.ts` now exposes a
+  curated list of named exports. `Progress.emit` and `Progress.layerSilent` are
+  now `emitProgress` and `layerSilentProgress`, and `NpmrcLoader.load` is now
+  `loadNpmrc`. `RendererOptions` and `Ticker` are now
+  `ProgressRenderer.Options` and `ProgressRenderer.Ticker`.
+
+- Rename CLI timing options to `…Ms` and rebuild retry and input validation on
+  Effect's `Schedule` and `Schema`.
+
+  💥Breaking
+
+  `ProgressRenderer.Options.frameIntervalMillis`, `tickIntervalMillis`, and
+  `preflightTimeoutMillis` are now `frameIntervalMs`, `tickIntervalMs`, and
+  `preflightTimeoutMs`. `format.duration` omits empty trailing units, so whole
+  minutes and hours render as `1m` and `1h`.
+
+### Patch Changes
+
+- Updated dependencies:
+  - @packall/core@0.1.0
+  - @packall/registry-npm@0.1.0
+
+## 0.0.1
+
+### Patch Changes
+
+- Initial release of the `packall`/`npmb` command. It bundles multiple package
+  specs and their dependency closures, supports package.json, lockfile, and
+  spec-list input, reports live progress, verifies integrity, and writes
+  per-spec, single, or directory outputs with interactive and CI-friendly modes.
