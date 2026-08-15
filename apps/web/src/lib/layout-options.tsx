@@ -1,4 +1,5 @@
 /** Chrome shared by every Fumadocs layout. */
+import { appConfig } from "@/configs/app.config";
 import type { BaseLayoutProps } from "fumadocs-ui/layouts/shared";
 
 export function baseOptions(): BaseLayoutProps {
@@ -13,6 +14,6 @@ export function baseOptions(): BaseLayoutProps {
 			{ text: "Docs", url: "/docs", active: "nested-url" },
 			{ text: "Run it", url: "/run", active: "url" },
 		],
-		githubUrl: "https://github.com/levyyeh/packall",
+		githubUrl: appConfig.source.url,
 	};
 }
