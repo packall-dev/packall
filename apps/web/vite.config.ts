@@ -3,6 +3,7 @@ import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import viteReact from "@vitejs/plugin-react";
 import { fumadocsMdx } from "fumadocs-mdx/vite";
 import { defineConfig } from "vite";
+import { nitro } from 'nitro/vite';
 
 export default defineConfig({
 	// Vite 8 resolves `paths` from tsconfig.json natively, so `@/…` is declared
