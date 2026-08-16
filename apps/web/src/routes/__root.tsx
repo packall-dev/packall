@@ -3,6 +3,7 @@ import { RootProvider } from "fumadocs-ui/provider/tanstack";
 
 import type { PropsWithChildren } from "react";
 
+import { iconLinks } from "@/configs/icons.config";
 import { TooltipProvider } from "@/ui/components/tooltip";
 
 import appCss from "@/styles/app.css?url";
@@ -19,7 +20,7 @@ export const Route = createRootRoute({
 					"Bundle npm packages and their complete dependency closure into tarballs you can carry across an air gap.",
 			},
 		],
-		links: [{ rel: "stylesheet", href: appCss }],
+		links: [{ rel: "stylesheet", href: appCss }, ...iconLinks],
 	}),
 	component: RootComponent,
 });

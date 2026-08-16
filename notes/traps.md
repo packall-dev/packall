@@ -471,6 +471,30 @@ A doc comment sitting directly above an import that is not the first one after s
 **carried down with it**, landing in the middle of the import block. Put the doc at the top
 followed by a blank line, then run `pnpm fmt` and look at the result.
 
+### `vite build` resolves the config twice, and the second time `command` is `"serve"`
+
+`defineConfig(({ command }) => …)` is not a reliable way to ask whether this is a build. A
+`pnpm build` in `apps/web` calls the factory **twice in the same process** — once with
+`command: "build"`, then again with `command: "serve"` for the prerender pass. Both carry
+`mode: "production"`.
+
+It surfaced as a production build shipping a development-tinted favicon: env.style's own Vite
+default is `command === "serve" ? "development" : "production"`, so the second resolution
+built a plugin that believed it was serving and wrote `public/__envstyle/icon.png` in blue.
+The `<head>` was right and the file beside it was wrong, which is why it read as an env.style
+bug rather than a Vite one.
+
+**Use `mode`, not `command`, for anything that means "which environment is this".** It is
+`development` for `vite dev` and `production` for both passes of a build, which is the
+distinction actually wanted. `vite.config.ts` is the worked example.
+
+Two things nearby that are not this bug and should not be mistaken for it. `vite preview`
+also resolves with `command: "serve"` — it is a local check, and nothing depends on telling
+it apart. And once `VERCEL_ENV` is set, nitro switches to the Vercel preset and writes
+`.vercel/output/static/` instead of `.output/public/` — so a local run of
+`VERCEL_ENV=preview pnpm exec vite build`, which is the only honest way to test the preview
+path, leaves its output somewhere else entirely.
+
 ---
 
 ## Open
