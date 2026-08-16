@@ -1,5 +1,22 @@
 # @packall/registry-npm
 
+## 0.3.1
+
+### Patch Changes
+
+- 87ed51b: Follow HTTP redirects, so GitLab and GitHub Packages work.
+
+  Both serve tarballs held in object storage as a 302, and neither Effect's `HttpClient` nor
+  undici follows one unless asked — so a package hosted on either failed with
+  `Unexpected response … HTTP 302`. The public npm registry serves tarballs directly, which is
+  why it was unaffected.
+
+  The credential is dropped when a redirect crosses origins, and kept when it stays on the same
+  host. That is not incidental: forwarding it would send a registry token to a third party, and
+  a pre-signed storage URL rejects a request carrying a second authentication mechanism.
+
+  - @packall/core@0.3.1
+
 ## 0.3.0
 
 ### Minor Changes

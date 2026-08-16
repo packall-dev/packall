@@ -1,5 +1,13 @@
 # @packall/cli
 
+## 0.3.1
+
+### Patch Changes
+
+- Updated dependencies [87ed51b]
+  - @packall/registry-npm@0.3.1
+  - @packall/core@0.3.1
+
 ## 0.3.0
 
 ### Minor Changes
