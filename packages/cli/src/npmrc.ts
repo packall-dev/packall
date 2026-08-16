@@ -16,13 +16,29 @@ import type * as Effect from "effect/Effect";
 import type * as FileSystem from "effect/FileSystem";
 import type * as Path from "effect/Path";
 
-import type { NpmrcConfig } from "@packall/registry-npm";
+import type { NpmrcConfig, TlsSettings } from "@packall/registry-npm";
 
 /** A resolved `.npmrc`, and where its values came from. */
 export type LoadedNpmrc = {
 	readonly config: NpmrcConfig;
 	/** Sources that were read, in precedence order, for reporting. */
 	readonly sources: ReadonlyArray<string>;
+	/**
+	 * TLS trust, with `cafile` already read.
+	 *
+	 * Resolved by the host rather than by the transport because it is *file*
+	 * work, and which files exist is precisely what separates a workstation from
+	 * a tab. What the transport receives is plain data it can hand to a socket.
+	 */
+	readonly tls: TlsSettings;
+	/**
+	 * Configuration that was understood but could not be honoured.
+	 *
+	 * Reported rather than thrown: a `cafile` that will not open should not end a
+	 * run the system store might complete, but it must not pass in silence
+	 * either — the certificate error it leads to names nothing that would help.
+	 */
+	readonly warnings: ReadonlyArray<string>;
 };
 
 export declare namespace Npmrc {

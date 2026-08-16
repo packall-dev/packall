@@ -24,7 +24,11 @@ export {
 export type { RetryPolicy } from "./retry.js";
 export { defaultRetryPolicy, noRetry, retrying, scheduleFor } from "./retry.js";
 
+export { describeTransport, transportHint } from "./transport-failure.js";
+
 export type { Credentials, NpmrcConfig } from "./npmrc/types.js";
+export type { TlsConfig, TlsSettings } from "./npmrc/tls.js";
+export { strictTls, tlsConfigFor } from "./npmrc/tls.js";
 export { emptyNpmrc, mergeNpmrc, parseNpmrc } from "./npmrc/parse.js";
 export { defaultRegistry, normalizeRegistry, registryForPackage } from "./npmrc/registry.js";
 export {

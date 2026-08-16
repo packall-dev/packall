@@ -1,5 +1,6 @@
 /** Chrome shared by every Fumadocs layout. */
 import type { BaseLayoutProps } from "fumadocs-ui/layouts/shared";
+
 import { appConfig } from "@/configs/app.config";
 import { Logo } from "@/design/logo";
 

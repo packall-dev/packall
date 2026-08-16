@@ -11,8 +11,8 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 
 import { useMemo } from "react";
 
-import { Builder, fromSearch, toSearch, validateSearch } from "@/features/runner";
 import { appConfig } from "@/configs/app.config";
+import { Builder, fromSearch, toSearch, validateSearch } from "@/features/runner";
 
 export const Route = createFileRoute("/run")({
 	component: Run,

@@ -1,5 +1,39 @@
 # @packall/cli
 
+## 0.3.0
+
+### Minor Changes
+
+- f633a71: Honour the TLS settings in `.npmrc`, and report connection failures as the thing that
+  actually failed.
+
+  `strict-ssl`, `cafile` and `ca`/`ca[]` were parsed and then ignored, so a registry behind
+  an internal CA — the usual arrangement on a corporate network — failed the handshake with
+  `Cannot reach registry …: Transport error …` while `npm install` against the same host
+  worked. They now reach the connection: `Transport.layerFor` takes `{ requestTimeoutMs, tls }`
+  rather than a bare timeout, and the `Npmrc` service resolves `cafile` from disk so the
+  transport receives plain data. Certificates are added to the system trust store rather than
+  replacing it. An unreadable `cafile` is reported as a warning rather than ending the run.
+
+  Connection failures now name their innermost cause — `UNABLE_TO_GET_ISSUER_CERT_LOCALLY`,
+  `ECONNREFUSED`, `ENOTFOUND` — instead of the wrapper's own `Transport error (GET …)`, and a
+  rejected certificate gets advice about `cafile` in place of the general network/VPN/proxy
+  line, which is wrong for that case.
+
+  `RegistryUnreachableError` accepts an optional `hint`. `Transport.Service.layerFor` changes
+  shape, which affects anything supplying its own transport layer.
+
+  Documents the registry precedence order, which was previously stated incompletely and left
+  out the highest entry: `npm_config_registry` in the environment outranks `--npmrc`, and both
+  `npm run` and `pnpm run` export it. No behaviour change — the `--registry` and `--npmrc` help
+  text now says so.
+
+### Patch Changes
+
+- Updated dependencies [f633a71]
+  - @packall/registry-npm@0.3.0
+  - @packall/core@0.3.0
+
 ## 0.2.0
 
 ### Minor Changes

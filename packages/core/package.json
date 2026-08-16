@@ -1,6 +1,6 @@
 {
 	"name": "@packall/core",
-	"version": "0.2.0",
+	"version": "0.3.0",
 	"description": "Registry-agnostic engine for bundling npm packages and their full dependency closure for offline import.",
 	"license": "MIT",
 	"files": [

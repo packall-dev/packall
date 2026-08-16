@@ -183,7 +183,17 @@ registry=https://artifactory.corp/api/npm/npm-remote/
 //artifactory.corp/api/npm/:_authToken=${NPM_TOKEN}
 ```
 
-Override with `--registry <url>` or `--npmrc <path>`.
+**TLS comes from the same file:** `strict-ssl`, `cafile` and `ca`/`ca[]` are honoured, which is what an internal CA usually needs. Prefer pointing `cafile` at your CA bundle over `strict-ssl=false` — the second one turns verification off for the whole run.
+
+```ini
+cafile=/etc/ssl/certs/corp-root-ca.pem
+```
+
+`NODE_EXTRA_CA_CERTS` works too, since Node loads it into the trust store before anything here runs.
+
+Override with `--registry <url>` or `--npmrc <path>`. The registry is settled highest-first from `--registry`, then `npm_config_registry` in the environment, then `--npmrc`, `$NPM_CONFIG_USERCONFIG`, `./.npmrc` and `~/.npmrc`.
+
+**Watch the environment when running from a package script.** `npm run` and `pnpm run` export `npm_config_registry`, which outranks `--npmrc` — so a script-invoked run can quietly use your package manager's registry and report `not found on https://registry.npmjs.org/` with a `.npmrc` that looks right. That is npm's own precedence (environment beats config files); `--registry` outranks it.
 
 ## All options
 

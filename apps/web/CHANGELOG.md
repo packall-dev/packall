@@ -1,5 +1,14 @@
 # @packall/web
 
+## 0.1.2
+
+### Patch Changes
+
+- Updated dependencies [f633a71]
+  - @packall/registry-npm@0.3.0
+  - @packall/core@0.3.0
+  - @packall/cli@0.3.0
+
 ## 0.1.1
 
 ### Patch Changes

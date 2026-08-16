@@ -16,15 +16,52 @@ Registry unreachable: Cannot reach registry https://registry.npmjs.org/: no resp
 The run checks the registry before doing anything, so this appears in the first seconds
 rather than after a long silence. Nothing waits longer than `--timeout`.
 
+The detail after the colon is the failure as the socket reported it — `ENOTFOUND` is DNS,
+`ECONNREFUSED` is a host that answered and said no, a timeout is silence. Treat it as the
+thing to search for.
+
 If the registry is genuinely slow rather than unreachable, raise the ceiling:
 
 ```bash
 packall --file package.json --timeout 30000
 ```
 
-Behind a corporate proxy, the settings come from your `.npmrc` — `packall` reads it the
-way npm does. If `npm install` works and this does not, check that you are not relying
-on an environment variable npm reads and this does not.
+### …because the certificate was not trusted
+
+```
+Registry unreachable: Cannot reach registry https://artifactory.corp/api/npm/npm/: UNABLE_TO_GET_ISSUER_CERT_LOCALLY: unable to get local issuer certificate.
+  The registry's certificate was not trusted by this machine's store — which is
+  usual for an internal CA. Point cafile in your .npmrc at your CA bundle, or set
+  NODE_EXTRA_CA_CERTS. strict-ssl=false turns verification off entirely.
+```
+
+Nothing is wrong with your network here, and checking the VPN will not show otherwise.
+Any code naming a certificate — `UNABLE_TO_GET_ISSUER_CERT_LOCALLY`,
+`SELF_SIGNED_CERT_IN_CHAIN`, `DEPTH_ZERO_SELF_SIGNED_CERT` — means the chain the registry
+presented does not lead back to a CA this machine trusts. See
+[Private registries](/docs/guides/private-registries#certificates).
+
+### …and the host named is not the one you configured
+
+```
+Registry unreachable: Cannot reach registry https://registry.npmjs.org/: …
+```
+
+If the URL in the message is not the one in your `.npmrc`, something outranked the file.
+Almost always that is `npm_config_registry`, which `npm run` and `pnpm run` export into
+every script they start — so `packall` called from a `package.json` script uses your
+package manager's registry, even with `--npmrc` pointing somewhere else. The same cause
+produces `Package "x" was not found on https://registry.npmjs.org/` when the network can
+reach npm.
+
+`--registry` outranks everything, including the environment. The full order is in
+[Private registries](/docs/guides/private-registries#which-registry-actually-gets-used).
+
+### …because a proxy stands in the way
+
+Proxy configuration is the one part of `.npmrc` that is **not** read: `proxy` and
+`https-proxy` are ignored, and so are `HTTP_PROXY` and `HTTPS_PROXY` in the environment.
+If reaching your registry requires a proxy, `npm install` will succeed where this fails.
 
 ## Registry rejected the request
 

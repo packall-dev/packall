@@ -34,6 +34,7 @@ import { parsePackument } from "./packument.js";
 import type { RetryPolicy } from "./retry.js";
 import { defaultRetryPolicy, retrying } from "./retry.js";
 import { DEFAULT_REQUEST_TIMEOUT, preflightTimeoutFor, withTimeout } from "./timeouts.js";
+import { describeTransport, transportHint } from "./transport-failure.js";
 
 /** Configuration for the npm registry backend. */
 export type NpmRegistryOptions = {
@@ -178,12 +179,7 @@ export const make = (
 		): Effect.Effect<HttpClientResponse.HttpClientResponse, BundlerError> =>
 			withTimeout(
 				client.get(url, { headers: headersFor(registry, accept) }).pipe(
-					Effect.mapError(
-						(cause): BundlerError =>
-							new RegistryUnreachableError(registry, describeTransport(cause), {
-								cause,
-							}),
-					),
+					Effect.mapError((cause): BundlerError => unreachable(registry, cause)),
 					Effect.flatMap(
 						(
 							response,
@@ -310,13 +306,8 @@ export const make = (
 				? Effect.void
 				: withTimeout(
 						client.get(baseRegistry, { headers: headersFor(baseRegistry, "*/*") }).pipe(
-							Effect.mapError(
-								(cause): BundlerError =>
-									new RegistryUnreachableError(
-										baseRegistry,
-										describeTransport(cause),
-										{ cause },
-									),
+							Effect.mapError((cause): BundlerError =>
+								unreachable(baseRegistry, cause),
 							),
 							Effect.flatMap((response) =>
 								// Any HTTP answer proves the host is reachable. A 404 on the
@@ -354,7 +345,16 @@ export const layer = (
 	options: NpmRegistryOptions = {},
 ): Layer.Layer<Registry, never, HttpClient.HttpClient> => Layer.effect(Registry)(make(options));
 
-const describeTransport = (cause: unknown): string => {
-	if (cause instanceof Error && cause.message.length > 0) return cause.message;
-	return "connection failed";
+/**
+ * A connection-level failure, reported as the thing that actually failed.
+ *
+ * The detail is worked out once and then used twice — the hint is chosen *from*
+ * the description, so the two cannot disagree about which failure this was.
+ */
+const unreachable = (registry: string, cause: unknown): RegistryUnreachableError => {
+	const detail = describeTransport(cause);
+	return new RegistryUnreachableError(registry, detail, {
+		cause,
+		hint: transportHint(detail),
+	});
 };

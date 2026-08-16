@@ -26,6 +26,24 @@ entrypoint load project and user configuration in npm’s precedence order. Cred
 support bearer tokens, pre-encoded basic auth, and `username`/`_password`; secrets stay
 redacted until the authorization header is built.
 
+## TLS trust
+
+`strict-ssl`, `cafile` and `ca`/`ca[]` are read from the same configuration. They are not
+applied here: TLS belongs to whatever opens the socket, so `tlsConfigFor` reports what was
+configured and the host applies it to its own HTTP client. `resolveTls`, in the `/node`
+entrypoint, is the same thing with `cafile` read from disk.
+
+```ts
+import { resolveTls } from "@packall/registry-npm/node";
+
+const { settings, warnings } = yield * resolveTls(npmrc);
+// settings: { rejectUnauthorized: boolean, ca: ReadonlyArray<string> }
+```
+
+An unreadable `cafile` is reported in `warnings` rather than failing — the system store may
+still be enough, and a certificate error that names no file is worse than a warning that
+does.
+
 ## Backend behavior
 
 The backend speaks the two npm registry endpoints needed by the engine: package metadata

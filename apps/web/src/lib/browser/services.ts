@@ -20,7 +20,7 @@ import * as ChildProcess from "effect/unstable/process/ChildProcessSpawner";
 
 import { Npmrc, Transport } from "@packall/cli";
 import { Archiver } from "@packall/core";
-import { emptyNpmrc, parseNpmrc } from "@packall/registry-npm";
+import { emptyNpmrc, parseNpmrc, strictTls } from "@packall/registry-npm";
 import type { Writer } from "./console.js";
 
 /**
@@ -41,9 +41,12 @@ import type { Writer } from "./console.js";
  * It costs nothing here — there is no collector on the other end of a browser
  * tab to correlate spans with.
  *
- * `requestTimeoutMs` is accepted and ignored. On Node it bounds the *connect*
- * phase through the dispatcher; `fetch` exposes no such knob, only
- * whole-request abort, which the registry backend already applies.
+ * The options are accepted and ignored, both of them, and for the same reason:
+ * they configure a connection, and `fetch` does not let a page near one. On Node
+ * `requestTimeoutMs` bounds the *connect* phase through the dispatcher, and
+ * `tls` decides what the socket trusts; here there is only whole-request abort,
+ * which the registry backend already applies, and the browser's own trust store,
+ * which is not ours to argue with.
  */
 export const layerTransport: Layer.Layer<Transport> = Layer.succeed(Transport)({
 	layerFor: () =>
@@ -74,12 +77,22 @@ export const layerTransport: Layer.Layer<Transport> = Layer.succeed(Transport)({
 export const layerNpmrc: Layer.Layer<Npmrc> = Layer.succeed(Npmrc)({
 	load: (explicitPath) =>
 		Effect.gen(function* () {
-			if (explicitPath === undefined) return { config: emptyNpmrc, sources: [] };
+			if (explicitPath === undefined)
+				return { config: emptyNpmrc, sources: [], tls: strictTls, warnings: [] };
 
 			const fileSystem = yield* FileSystem.FileSystem;
 			const content = yield* Effect.orDie(fileSystem.readFileString(explicitPath));
 
-			return { config: parseNpmrc(content, {}), sources: [explicitPath] };
+			// `strict-ssl`, `ca` and `cafile` are read on a workstation and settle
+			// what the socket trusts. A tab has no socket to settle, so reporting
+			// them as resolved would be a claim about a connection this runner does
+			// not make — `layerTransport` above says the same thing from its end.
+			return {
+				config: parseNpmrc(content, {}),
+				sources: [explicitPath],
+				tls: strictTls,
+				warnings: [],
+			};
 		}),
 });
 

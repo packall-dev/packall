@@ -29,6 +29,11 @@ first, so you are never running stale output, and it runs the built binary from 
 pnpm cli --dry-run esbuild@0.21.5
 ```
 
+**Except when the registry is what you are testing.** `pnpm run` exports
+`npm_config_registry`, which outranks `--npmrc` — so `pnpm cli` silently uses npmjs no matter
+what `.npmrc` says. Run `node ./packages/cli/dist/bin.js …` for those. See
+[traps.md](notes/traps.md).
+
 ## Layout
 
 | Package                 | Owns                                                                                                     |
