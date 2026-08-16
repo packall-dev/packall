@@ -28,6 +28,7 @@ import { Boxes, Cpu, FileCode2, Lock, ShieldCheck, Terminal } from "lucide-react
 
 import type { PropsWithChildren, ReactNode } from "react";
 
+import { Logo } from "@/design/logo";
 import { runs, Transcript } from "@/features/landing";
 import { baseOptions } from "@/lib/layout-options";
 
@@ -395,7 +396,7 @@ function Footer() {
 						"flex flex-wrap items-center justify-between gap-4 text-sm text-terminal-dim"
 					}
 				>
-					<span className={"font-mono"}>packall</span>
+					<Logo />
 					<div className={"flex flex-wrap gap-6"}>
 						<Link
 							className={"hover:text-terminal-ink"}

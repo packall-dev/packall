@@ -12,6 +12,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo } from "react";
 
 import { Builder, fromSearch, toSearch, validateSearch } from "@/features/runner";
+import { appConfig } from "@/configs/app.config";
 
 export const Route = createFileRoute("/run")({
 	component: Run,
@@ -47,7 +48,7 @@ function Run() {
 				 * shell's filesystem.
 				 */}
 				<Link className={"text-terminal-accent hover:underline"} to={"/"}>
-					packall
+					{appConfig.name}
 				</Link>{" "}
 				— in your browser
 			</h1>

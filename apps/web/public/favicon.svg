@@ -1,0 +1,34 @@
+<!--
+	The site icon: a crate, in the terminal's green, on the terminal's screen.
+
+	Three things about it are constraints rather than taste.
+
+	The seams are drawn in the *tile's* colour rather than as gaps, because
+	env.style tints every non-transparent pixel and `excludeColors` in
+	`vite.config.ts` names this exact hex — so the faces take the environment's
+	colour while the crate stays a crate rather than flattening into a hexagon.
+
+	They also overshoot each vertex by 3, so they cut through the outline instead
+	of stopping inside it and leaving a green bridge across the seam at 16px.
+
+	And `width`/`height` are 256 against a 64 viewBox because sharp rasterises an
+	SVG at its declared size before resizing to 64, so declaring 64 would hand the
+	tinting a source with no detail left to lose.
+-->
+<svg width="256" height="256" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
+	<rect width="64" height="64" rx="14" fill="#0f1218" />
+	<path
+		d="M32 8 52.78 20 52.78 44 32 56 11.22 44 11.22 20Z"
+		fill="#4fd589"
+		stroke="#4fd589"
+		stroke-width="3"
+		stroke-linejoin="round"
+	/>
+	<path
+		d="M32 32 8.62 18.5M32 32 55.38 18.5M32 32v27"
+		fill="none"
+		stroke="#0f1218"
+		stroke-width="4"
+		stroke-linejoin="round"
+	/>
+</svg>

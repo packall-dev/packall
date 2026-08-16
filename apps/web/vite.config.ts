@@ -1,40 +1,87 @@
-import tailwindcss from "@tailwindcss/vite";
 import babel from "@rolldown/plugin-babel";
+import tailwindcss from "@tailwindcss/vite";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import react, { reactCompilerPreset } from "@vitejs/plugin-react";
+import { envStyle } from "env.style/vite";
 import { fumadocsMdx } from "fumadocs-mdx/vite";
-import { defineConfig } from "vite";
-import { nitro } from 'nitro/vite';
+import { nitro } from "nitro/vite";
+import { defineConfig, loadEnv } from "vite";
 
-export default defineConfig({
-	// Vite 8 resolves `paths` from tsconfig.json natively, so `@/…` is declared
-	// once there rather than kept in step across two config files.
-	resolve: {
-		tsconfigPaths: true,
-	},
-	plugins: [
-		fumadocsMdx(),
-		tanstackStart({
-			// Static output, because the docs are documents. Automatic discovery
-			// skips routes with path parameters, which is what the docs catch-all
-			// is — so `crawlLinks` follows the navigation to find them instead.
-			prerender: {
-				enabled: true,
-				crawlLinks: true,
-				// A fragment or a query names a place on a page, not a page. The
-				// crawler reads each as one to render, and for `/run` — where the
-				// query *is* the command — rendering them wrote whichever came
-				// last into the static HTML, so a visitor arriving with no query
-				// was served somebody else's command until hydration corrected it.
-				filter: (page) => !page.path.includes("?") && !page.path.includes("#"),
-			},
-			// The search index, which nothing links to and the crawler therefore
-			// never finds. Named here so it becomes a file like every page does.
-			pages: [{ path: "/api/search" }],
-		}),
-        nitro(),
-		react(),
-		babel({ presets: [reactCompilerPreset()] }),
-		tailwindcss(),
-	],
+/**
+ * Where env.style writes the tinted favicon. Not exported by the package, so it
+ * is restated here; it is also the URL its dev middleware answers on.
+ */
+const tintedIconHref = "/__envstyle/icon.png";
+
+/** The tile in `public/favicon.svg`, which the tint has to leave alone. */
+const iconTileColor = "#0f1218";
+
+export default defineConfig(({ mode }) => {
+	// `loadEnv` rather than `process.env`, because this file is type-checked
+	// without the Node globals — see `types` in tsconfig.json. The empty prefix is
+	// what makes it return the unprefixed Vercel variables; nothing read here
+	// reaches the client except the one `define` below. `"."` is the env-file
+	// directory, and getting it wrong would only cost `.env` support: the
+	// variables that decide a deployment come from the process either way.
+	const env = loadEnv(mode, ".", "");
+
+	// env.style's own precedence, with `mode` where its Vite default reads
+	// `command`. Decided here rather than left to the plugin because the answer is
+	// needed twice, and handed back to it as `environment` — the one input that
+	// outranks its detection — so there is one decision instead of two lists to
+	// keep in step. **`command` is the wrong signal**: a `vite build` resolves this
+	// config a second time with `command: "serve"` for the prerender, which tinted
+	// a production build. See notes/traps.md.
+	const environment = env.ENV_STYLES_ENV ?? env.VERCEL_TARGET_ENV ?? env.VERCEL_ENV ?? mode;
+
+	const tinted = environment !== "production";
+
+	return {
+		// Vite 8 resolves `paths` from tsconfig.json natively, so `@/…` is declared
+		// once there rather than kept in step across two config files.
+		resolve: {
+			tsconfigPaths: true,
+		},
+		// env.style tints the favicon for every environment that is not production
+		// and then rewrites the `<link rel="icon">` in `index.html` to point at it.
+		// There is no `index.html` here — the head is React, in `routes/__root.tsx`
+		// — so that rewrite never runs and the link has to be chosen on this side.
+		// `configs/icons.config.ts` is what reads this.
+		define: {
+			"import.meta.env.VITE_TINTED_ICON_HREF": JSON.stringify(tinted ? tintedIconHref : ""),
+		},
+		plugins: [
+			fumadocsMdx(),
+			tanstackStart({
+				// Static output, because the docs are documents. Automatic discovery
+				// skips routes with path parameters, which is what the docs catch-all
+				// is — so `crawlLinks` follows the navigation to find them instead.
+				prerender: {
+					enabled: true,
+					crawlLinks: true,
+					// A fragment or a query names a place on a page, not a page. The
+					// crawler reads each as one to render, and for `/run` — where the
+					// query *is* the command — rendering them wrote whichever came
+					// last into the static HTML, so a visitor arriving with no query
+					// was served somebody else's command until hydration corrected it.
+					filter: (page) => !page.path.includes("?") && !page.path.includes("#"),
+				},
+				// The search index, which nothing links to and the crawler therefore
+				// never finds. Named here so it becomes a file like every page does.
+				pages: [{ path: "/api/search" }],
+			}),
+			nitro(),
+			react(),
+			babel({ presets: [reactCompilerPreset()] }),
+			tailwindcss(),
+			envStyle({
+				environment,
+				// Without this the tint lands on the tile as well as the crate, and
+				// a favicon that is one flat rounded square of colour has stopped
+				// being the same mark. Excluding the tile leaves the seams dark too,
+				// since they are drawn in the same hex — see `public/favicon.svg`.
+				excludeColors: [iconTileColor],
+			}),
+		],
+	};
 });

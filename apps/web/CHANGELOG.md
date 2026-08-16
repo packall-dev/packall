@@ -1,5 +1,28 @@
 # @packall/web
 
+## 0.1.1
+
+### Patch Changes
+
+- The site has a mark, and outside production its icon is tinted for the environment
+  it came from.
+
+  The mark is a crate in the terminal's own green. It is drawn twice, because the
+  two jobs are different: `public/favicon.svg` fills the faces on a dark tile so it
+  survives 16px in a tab strip, and `design/logo.tsx` strokes it at lucide's weight
+  so it sits beside the site's other icons in the nav and the landing footer, in
+  whichever theme is on. `favicon.ico` and `apple-touch-icon.png` are beside the SVG
+  for the browsers that cannot read one.
+
+  env.style tints the icon per environment — blue in development, amber on a Vercel
+  preview, untouched in production — so the tab strip says which deployment a page
+  came from.
+
+  The environment is decided in `vite.config.ts` rather than by env.style's plugin,
+  because the plugin communicates its answer by rewriting `index.html` and there is
+  no `index.html` here: the head is React, in `routes/__root.tsx`. It is handed back
+  to the plugin as `environment` so there is one decision rather than two.
+
 ## 0.1.0
 
 ### Minor Changes
