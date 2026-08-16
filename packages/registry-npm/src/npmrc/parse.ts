@@ -39,7 +39,16 @@ export const parseNpmrc = (
 		const key = line.slice(0, eq).trim();
 		if (key.length === 0) continue;
 
-		entries.set(key, expandEnv(unquote(line.slice(eq + 1).trim()), env));
+		const value = expandEnv(unquote(line.slice(eq + 1).trim()), env);
+
+		// npm's array keys — `ca[]` is the one that matters here — may appear more
+		// than once, and each line is another entry rather than a correction of
+		// the previous one. Accumulating keeps the flat map shape while holding on
+		// to all of them; last-wins would drop a CA, and a half-built chain fails
+		// the handshake with a message about a *certificate*, pointing nowhere
+		// near the line that caused it.
+		const previous = key.endsWith("[]") ? entries.get(key) : undefined;
+		entries.set(key, previous === undefined ? value : `${previous}\n${value}`);
 	}
 
 	return { entries };

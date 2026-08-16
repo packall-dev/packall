@@ -68,6 +68,15 @@ export const run = (config: Config) => {
 
 		const loaded = yield* npmrc.load(Option.getOrUndefined(config.npmrc));
 
+		// Printed here rather than collected for the summary, and the difference
+		// matters: these are configuration problems known *before* any work starts,
+		// and the run they affect most is the one that dies at the preflight two
+		// seconds from now — which never reaches a summary. Nothing is drawing yet,
+		// so this cannot interleave with the progress line.
+		for (const warning of loaded.warnings) {
+			tty.write(`  warning: ${warning}\n`);
+		}
+
 		const options: BundleContext = {
 			scope: { optional: config.optional, peer: config.peer, platforms },
 			allVersions: config.allVersions,
@@ -97,7 +106,11 @@ export const run = (config: Config) => {
 				},
 				rewriteTarballHost: config.rewriteTarballHost,
 				skipPreflight: !transport.canProbeRoot,
-			}).pipe(Layer.provide(transport.layerFor(config.timeout))),
+			}).pipe(
+				Layer.provide(
+					transport.layerFor({ requestTimeoutMs: config.timeout, tls: loaded.tls }),
+				),
+			),
 			layerCallbackProgress((event) => renderer.handle(event)),
 		);
 

@@ -15,17 +15,34 @@ import * as Context from "effect/Context";
 import type * as Layer from "effect/Layer";
 import type * as HttpClient from "effect/unstable/http/HttpClient";
 
+import type { TlsSettings } from "@packall/registry-npm";
+
 export declare namespace Transport {
+	/**
+	 * Everything that has to be settled before a transport can exist.
+	 *
+	 * Both members are here for the same reason: they are properties of the
+	 * *connection*, not of a request, so neither can be applied after the fact by
+	 * a caller holding a client. `tls` in particular is the whole reason this
+	 * takes an object — `strict-ssl` and `cafile` in an `.npmrc` are worth
+	 * nothing unless they reach the thing that opens the socket.
+	 */
+	export type Options = {
+		readonly requestTimeoutMs: number;
+		readonly tls: TlsSettings;
+	};
+
 	/** The HTTP backend. */
 	export type Service = {
 		/**
-		 * A client whose waits are bounded by `requestTimeoutMs`.
+		 * A client whose waits are bounded by `requestTimeoutMs`, trusting what
+		 * `tls` says to trust.
 		 *
 		 * Implementations are expected to bound the *connect* phase too where the
 		 * platform allows it. `fetch` does not, so a browser bounds whole requests
 		 * and nothing finer; Node can and must — see `./node/transport.ts`.
 		 */
-		readonly layerFor: (requestTimeoutMs: number) => Layer.Layer<HttpClient.HttpClient>;
+		readonly layerFor: (options: Options) => Layer.Layer<HttpClient.HttpClient>;
 		/**
 		 * Whether a bare `GET` of the registry root works as a reachability probe.
 		 *

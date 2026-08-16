@@ -154,6 +154,45 @@ beneath it sends `*`. Preflight `GET`s the root, so it is the one request a brow
 make. `/-/ping` is closed too, so there is no drop-in probe — hence `Transport.canProbeRoot`,
 which `run.ts` passes through as `skipPreflight`.
 
+### `npm_config_registry` outranks `--npmrc`, and package managers export it
+
+Found while verifying the tool against a GitLab-shaped registry. The run was invoked through
+`pnpm cli`, and reported `Package "@acme/thing" was not found on https://registry.npmjs.org/`
+— against an `.npmrc` naming a different registry, passed explicitly on the command line.
+
+`npm run` and `pnpm run` **export `npm_config_registry`** into the scripts they start, and
+`load.ts` unshifts the environment to the front of the precedence chain. So a run from inside
+a package script takes the package manager's registry and ignores the file it was pointed at.
+Running the binary directly worked immediately.
+
+Not a bug — it is npm's own ordering, where the environment beats every config file and
+`--npmrc` names a file. It is here because the symptom is the same one a broken network
+produces, and the `.npmrc` under suspicion is correct, so the investigation starts in the
+wrong place. `--registry` outranks the environment and settles it.
+
+Worth remembering when reproducing _any_ registry problem: `pnpm cli` is not a faithful
+stand-in for the installed binary, on exactly the axis registry problems live on.
+
+### "Transport error" was the wrapper's message, and the reason was two `cause` links down
+
+Reported from an airgapped network: a registry `npm install` could reach failed here with
+`Cannot reach registry …: Transport error …`, followed by advice to check the network, the
+VPN and the proxy — all three of which were fine.
+
+Two faults, and the second is why the first was expensive. `describeTransport` took
+`cause.message`, which on Effect's `HttpClientError` is the formatted
+`Transport error (GET https://…)`. Every fact worth having —
+`UNABLE_TO_GET_ISSUER_CERT_LOCALLY` — was further down the chain, and the outermost message
+is the one thing in it that says nothing. It now walks to the innermost cause (following
+`AggregateError`, since a host with several addresses fails once per address) and reports
+its `code` and message.
+
+The fault underneath: **`strict-ssl` was parsed and ignored.** It sat in the `.npmrc` map
+with the registry URL that was being honoured two lines away. `RegistryUnreachableError`
+took a fixed closing line of advice, so the one failure where "check your VPN" is actively
+misleading got exactly that; the backend now chooses the hint from the description, so the
+two cannot disagree about which failure this was.
+
 ### Effect's `HttpClient` propagates trace context by default
 
 `traceparent` and `b3` are not CORS-safelisted, so their presence turns every plain `GET` into

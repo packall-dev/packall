@@ -20,13 +20,26 @@ import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 
 import { emptyNpmrc, mergeNpmrc, parseNpmrc } from "../npmrc/parse.js";
+import type { TlsSettings } from "../npmrc/tls.js";
 import type { NpmrcConfig } from "../npmrc/types.js";
+import { resolveTls } from "./tls.js";
 
 /** Where a config value came from, for `--verbose` reporting. */
 export type LoadedNpmrc = {
 	readonly config: NpmrcConfig;
 	/** Files that existed and were read, in precedence order. */
 	readonly sources: ReadonlyArray<string>;
+	/**
+	 * TLS trust, resolved.
+	 *
+	 * Settled here rather than at the transport because `cafile` is a path in
+	 * this file, and this is the layer that already has a filesystem. What comes
+	 * out is plain data, which is what lets the transport stay a pure function of
+	 * its options.
+	 */
+	readonly tls: TlsSettings;
+	/** Configuration that was understood but could not be honoured. */
+	readonly warnings: ReadonlyArray<string>;
 };
 
 /**
@@ -34,10 +47,25 @@ export type LoadedNpmrc = {
  *
  * Precedence, highest first:
  *
- * 1. an explicit `--npmrc <path>`
- * 2. `$NPM_CONFIG_USERCONFIG`
- * 3. `./.npmrc` in the current directory
- * 4. `~/.npmrc`
+ * 1. `$NPM_CONFIG_REGISTRY` / `$npm_config_registry` — **the registry only**
+ * 2. an explicit `--npmrc <path>`
+ * 3. `$NPM_CONFIG_USERCONFIG`
+ * 4. `./.npmrc` in the current directory
+ * 5. `~/.npmrc`
+ *
+ * The environment sitting above the explicit path surprises people, and it is
+ * npm's own ordering — env beats every config file, and `--npmrc` names a file.
+ * It bites because `npm run` and `pnpm run` **export** `npm_config_registry`, so
+ * a run from inside a package script quietly takes the package manager's
+ * registry rather than the one in the file it was pointed at. The symptom is a
+ * 404 against `registry.npmjs.org` with a `.npmrc` that reads perfectly.
+ *
+ * It reaches the default registry only. Credentials come from the files
+ * regardless, and a `@scope:registry` in a file still wins for its own scope,
+ * because the scope lookup happens before the default is consulted.
+ *
+ * `--registry` outranks all of it, which is the escape hatch when something in
+ * the environment is deciding this and you would rather it did not.
  *
  * npm also consults a global (prefix-level) config; it is omitted deliberately
  * because it almost never carries registry credentials and locating it
@@ -82,10 +110,10 @@ export const load = (options?: {
 			sources.unshift("(environment) NPM_CONFIG_REGISTRY");
 		}
 
-		return {
-			config: configs.length === 0 ? emptyNpmrc : mergeNpmrc(...configs),
-			sources,
-		};
+		const config = configs.length === 0 ? emptyNpmrc : mergeNpmrc(...configs);
+		const tls = yield* resolveTls(config);
+
+		return { config, sources, tls: tls.settings, warnings: tls.warnings };
 	});
 
 /** Reads a file, returning `null` when it is absent or unreadable. */

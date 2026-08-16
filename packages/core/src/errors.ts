@@ -143,7 +143,8 @@ export class LockfileOutOfDateError extends BundlerErrorBase {
 
 /**
  * The registry could not be reached at all — DNS failure, refused connection,
- * proxy blackhole, or a preflight that timed out.
+ * a certificate the machine does not trust, proxy blackhole, or a preflight
+ * that timed out.
  *
  * This is the error that fixes "hangs forever with no network": we surface it
  * quickly and say which host we could not reach.
@@ -152,20 +153,29 @@ export class RegistryUnreachableError extends BundlerErrorBase {
 	readonly _tag = "RegistryUnreachableError" as const;
 	readonly registry: string;
 	readonly timeoutMs: number | undefined;
+	/**
+	 * `hint` replaces the closing line of advice.
+	 *
+	 * The default suits the common case and is wrong for at least one: a
+	 * rejected certificate is not a network problem, and telling somebody to
+	 * check their VPN sends them to look at the one thing that is working. The
+	 * backend knows which failure it saw, so it is the backend that gets to say.
+	 */
 	constructor(
 		registry: string,
 		detail: string,
-		options?: { cause?: unknown; timeoutMs?: number },
+		options?: { cause?: unknown; timeoutMs?: number; hint?: string | undefined },
 	) {
 		super(
-			`Cannot reach registry ${registry}: ${detail}.\n` +
-				`  Check your network connection, VPN, and the proxy settings in your .npmrc.`,
+			`Cannot reach registry ${registry}: ${detail}.\n  ${options?.hint ?? NETWORK_HINT}`,
 			options,
 		);
 		this.registry = registry;
 		this.timeoutMs = options?.timeoutMs;
 	}
 }
+
+const NETWORK_HINT = "Check your network connection, VPN, and the proxy settings in your .npmrc.";
 
 /** The registry answered, but has never heard of this package. */
 export class PackageNotFoundError extends BundlerErrorBase {

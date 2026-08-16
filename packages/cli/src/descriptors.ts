@@ -202,14 +202,21 @@ export const descriptors = {
 		name: "registry",
 		alias: "r",
 		metavar: "URL",
-		description: "Registry to fetch from. Defaults to your .npmrc",
+		description:
+			"Registry to fetch from. Outranks every other source, including npm_config_registry (default: your .npmrc)",
 		group: FlagGroup.Registry,
 		type: { _tag: "Text", default: undefined },
 	},
+	// The second sentence is not pedantry: `npm run packall` exports
+	// `npm_config_registry`, so a run from inside a package script silently uses
+	// the package manager's registry rather than the file named right here. That
+	// surfaces as "not found on registry.npmjs.org" with a correct-looking
+	// .npmrc, and it is worth a line of `--help` to save the investigation.
 	npmrc: {
 		name: "npmrc",
 		metavar: "PATH",
-		description: "Explicit .npmrc to read registries and credentials from",
+		description:
+			"Explicit .npmrc to read registries and credentials from. npm_config_registry in the environment still outranks its registry= line",
 		group: FlagGroup.Registry,
 		type: { _tag: "File", mustExist: true },
 	},

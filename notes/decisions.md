@@ -143,6 +143,37 @@ defaulting its `env` parameter to `process.env`.
 Effect has no home-directory concept anywhere: `FileSystem` does not model one and `Path` is
 pure path manipulation, so this was ours to own either way.
 
+## TLS trust reaches the dispatcher, and the host resolves it
+
+`.npmrc` was parsed into a flat map from the beginning, but only three kinds of key were
+ever _consumed_: `registry`, `<scope>:registry`, and the credential keys. `strict-ssl`,
+`cafile` and `ca` were read into the map and then ignored — so a registry behind an internal
+CA failed a handshake that `npm install` completed, and said `Transport error`.
+
+The reason it was ignored rather than merely unimplemented is structural: TLS is a property
+of the **dispatcher**, not of a request. undici decides what to trust when the agent is
+constructed, and `Transport.layerFor` took a single number. Nothing that knew about the
+`.npmrc` could reach the thing that opened the socket.
+
+- `layerFor` now takes **`Transport.Options`** — `requestTimeoutMs` and `tls` — for the one
+  reason both members share: neither can be applied by a caller holding a client.
+- The CAs are **resolved by the `Npmrc` service**, not by the transport. `cafile` is a path,
+  reading it is filesystem work, and which files exist is exactly what separates a
+  workstation from a tab. The transport receives plain data and stays a pure function of its
+  options, with no `FileSystem` in its requirements.
+- The browser's layer ignores both members and says so. `fetch` exposes neither knob, and a
+  page reporting `strict-ssl` as honoured would be claiming something about a connection it
+  does not make.
+
+The alternative — a `--ca` / `--insecure` pair of flags — was not taken. The configuration
+already exists on these machines, in the file npm reads; a flag would be a second place to
+say it and a second thing to get wrong. An unreadable `cafile` **warns rather than fails**,
+because the system store may complete the run anyway, and the failure it otherwise produces
+names a certificate rather than the path that was mistyped.
+
+Client certificates (`certfile`/`keyfile`) are deliberately out. That is mutual TLS, a
+different feature with a different failure, and nothing has asked.
+
 ## `per-spec` archive names keep the scope
 
 `@types/react@19.2.18` becomes `@types-react@19.2.18.tgz`. The scope's `@` **stays**, which

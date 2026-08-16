@@ -61,6 +61,21 @@ describe("parseNpmrc", () => {
 			"abc=def==",
 		);
 	});
+
+	// npm's array keys accumulate: each `ca[]` line is another certificate, not a
+	// correction of the one above it. Last-wins would silently drop an
+	// intermediate CA and fail the handshake somewhere far from the cause.
+	it("accumulates repeated array keys", () => {
+		expect(parseNpmrc("ca[]=first\nca[]=second", {}).entries.get("ca[]")).toBe("first\nsecond");
+	});
+
+	// Only for the `[]` form. A plain key repeated is somebody correcting
+	// themselves, and npm reads the last one.
+	it("still lets a repeated plain key win", () => {
+		expect(
+			parseNpmrc("registry=https://a/\nregistry=https://b/", {}).entries.get("registry"),
+		).toBe("https://b/");
+	});
 });
 
 describe("mergeNpmrc", () => {
