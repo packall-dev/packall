@@ -127,7 +127,19 @@ export const make = (
 	options: NpmRegistryOptions = {},
 ): Effect.Effect<Registry.Service, never, HttpClient.HttpClient> =>
 	Effect.gen(function* () {
-		const client = yield* HttpClient.HttpClient;
+		// Redirects are followed, and this is not optional in practice: GitLab and
+		// GitHub Packages both answer a tarball request with a 302 into object
+		// storage. Neither Effect's client nor undici follows one unless asked, so
+		// without this a package hosted on either fails with `HTTP 302` — a
+		// "considered answer" that is not retried, correctly, because the answer
+		// was fine and we were not listening.
+		//
+		// It has to be Effect's own implementation rather than a hand-rolled loop:
+		// it drops `authorization` when the redirect crosses origins, which is both
+		// a leak that would otherwise send a registry token to Google or AWS, and a
+		// hard failure — a pre-signed URL rejects a request carrying a second
+		// authentication mechanism.
+		const client = HttpClient.followRedirects(yield* HttpClient.HttpClient);
 		const npmrc = options.npmrc ?? emptyNpmrc;
 		const requestTimeout = options.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT;
 		const preflightTimeout = preflightTimeoutFor(options, requestTimeout);

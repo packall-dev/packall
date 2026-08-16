@@ -94,6 +94,12 @@ registry=https://gitlab.com/api/v4/projects/<id>/packages/npm/
 including tarball downloads, which is what that key asks for. GitLab answers 404 on the
 registry root; the preflight check treats any answer below 500 as proof the host is alive.
 
+**Tarballs are served as a redirect into object storage,** and redirects are followed. The
+credential is dropped when the redirect crosses to another origin, which is both a leak that
+would otherwise send your registry token to Google or AWS, and a hard failure — a pre-signed
+URL rejects a request carrying a second authentication mechanism. A redirect that stays on
+the registry's own host keeps the credential.
+
 **Do not pass `--rewrite-tarball-host` with GitLab.** Its tarball URLs repeat the package
 name (`…/packages/npm/@acme/thing/-/@acme/thing-1.0.0.tgz`), and rewriting would rebuild the
 npm-standard path and 404. The default — use the URL the registry returned — is correct here.

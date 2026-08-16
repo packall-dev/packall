@@ -154,6 +154,35 @@ beneath it sends `*`. Preflight `GET`s the root, so it is the one request a brow
 make. `/-/ping` is closed too, so there is no drop-in probe — hence `Transport.canProbeRoot`,
 which `run.ts` passes through as `skipPreflight`.
 
+### Nothing followed a redirect, and the mock that "verified" GitLab never sent one
+
+Reported from a real GitLab instance after 0.3.0 shipped: the public registry worked, a
+package in the project registry failed with `Unexpected response … HTTP 302`. GitLab serves
+tarballs held in object storage as a 302, and **neither Effect's `HttpClient` nor undici
+follows a redirect unless asked** — `HttpClient.followRedirects` is opt-in and was never
+called. The 302 fell through to the catch-all status branch, correctly unretried, because
+the registry had answered perfectly well and we were the ones not listening.
+
+It must be Effect's implementation rather than a hand-rolled loop: it drops `authorization`
+when the redirect crosses origins. Forwarding it would send the registry token to Google or
+AWS _and_ fail, because a pre-signed URL rejects a request carrying a second authentication
+mechanism.
+
+**The reason this shipped is the more useful half.** A mock had been written to verify the
+GitLab shapes — path encoding, the nerf dart, the 404 root — and it served the tarball
+inline. Every URL shape was checked and the one behaviour that breaks was never exercised,
+which is worse than not testing it, because it produced the word "verified". When a mock
+stands in for a service, list what the real one does that the mock does not.
+
+### `request.url` is not the URL that gets sent
+
+Found while writing the regression test above, which failed in a way that looked like the
+redirect losing the pre-signed grant. It was not: a query string lives in `urlParams`, and
+the transport composes it with `url` at send time. `HttpClient.make` hands the resolved URL
+to its callback as the **second argument** — that is what a real client sends, and what a
+fake must key on. Keying on `request.url` drops the query silently, and for storage URLs the
+credential _is_ the query.
+
 ### `npm_config_registry` outranks `--npmrc`, and package managers export it
 
 Found while verifying the tool against a GitLab-shaped registry. The run was invoked through
