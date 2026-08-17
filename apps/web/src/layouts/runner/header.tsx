@@ -1,0 +1,82 @@
+/**
+ * The same compact treatment the rest of the site uses, in a bar rather than a
+ * floating island.
+ *
+ * The island on `/` is detached from the top of a document that scrolls under
+ * it. This layout does not scroll — it is one viewport with regions — so a
+ * floating pill would be a thing hovering over content it has no relationship
+ * to. Same controls, same search and theme switch, laid into the frame instead.
+ */
+
+import { Link } from "@tanstack/react-router";
+import { SearchTrigger } from "fumadocs-ui/layouts/shared/slots/search-trigger";
+import { ThemeSwitch } from "fumadocs-ui/layouts/shared/slots/theme-switch";
+
+import { appConfig } from "@/configs/app.config";
+import { Logo } from "@/design/logo";
+import { Gitlab } from "@/ui/components/svgs/gitlab";
+
+export function Header() {
+	return (
+		<header
+			className={
+				"flex shrink-0 items-center gap-4 border-b border-terminal-line px-4 py-3 lg:px-6"
+			}
+		>
+			{/*
+			 * `inline-flex` rather than the default inline box, and it is an
+			 * alignment fix rather than a preference. An inline anchor wrapping
+			 * the logo is laid out as a line of text, so it carries the font's
+			 * leading and descender space under its contents — which made the
+			 * word `packall` sit two pixels above `DOCS` and `RUNNER` beside it,
+			 * even though every box in the row was centred. A flex box has no
+			 * line box, so the padding is the whole of its height.
+			 */}
+			<Link
+				className={
+					"inline-flex items-center rounded-lg px-2 py-1 text-sm font-semibold text-terminal-ink transition-all duration-700 ease-fluid hover:bg-terminal-raised active:translate-y-px"
+				}
+				to={"/"}
+			>
+				<Logo />
+			</Link>
+
+			<nav aria-label={"Site"} className={"flex items-center gap-4"}>
+				<Link className={navClass(false)} params={{ _splat: "" }} to={"/docs/$"}>
+					Docs
+				</Link>
+				{/*
+				 * Marked current from here rather than by `activeProps`: this
+				 * header only renders under `/run`, so the answer is known, and
+				 * `activeProps` on a parent route would also light up while a
+				 * child is showing — which is right, but says it twice.
+				 */}
+				<Link search aria-current={"page"} className={navClass(true)} to={"/run"}>
+					Runner
+				</Link>
+			</nav>
+
+			<div className={"ml-auto flex items-center gap-1"}>
+				<SearchTrigger hideIfDisabled />
+				<a
+					aria-label={"packall on GitLab"}
+					className={
+						"rounded-lg p-2 transition-all duration-700 ease-fluid hover:bg-terminal-raised focus-visible:ring-2 focus-visible:ring-terminal-accent focus-visible:outline-none"
+					}
+					href={appConfig.source.url}
+					rel={"noreferrer"}
+					target={"_blank"}
+					title={"packall on GitLab"}
+				>
+					<Gitlab aria-hidden className={"size-4"} />
+				</a>
+				<ThemeSwitch mode={"light-dark"} />
+			</div>
+		</header>
+	);
+}
+
+const navClass = (isCurrent: boolean): string =>
+	`font-mono text-xs tracking-widest uppercase transition-colors duration-700 ease-fluid ${
+		isCurrent ? "text-terminal-accent" : "text-terminal-dim hover:text-terminal-ink"
+	}`;

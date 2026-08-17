@@ -36,7 +36,9 @@ utils/
   is-nullish.ts
 ```
 
-**Do not split files merely to enforce one export per file.** When a file outgrows a single cohesive concept, promote it to a directory:
+**A single caller is not a reason to keep a distinct concept inline.** Usage count helps decide whether code stays with its owner or moves to a shared layer; it does not decide whether the concept deserves its own file. Extract a component, type, schema, or function when a focused file makes its responsibility easier to name, find, or understand.
+
+**Do not split files merely to enforce one export per file.** That permits cohesive sets to stay together; it does not justify combining unrelated concepts. When a file outgrows a single cohesive concept, promote it to a directory:
 
 ```text
 constants/{api.ts,pagination.ts}

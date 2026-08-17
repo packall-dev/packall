@@ -176,11 +176,13 @@ domains/
       auth/
 ```
 
-Domains may depend on and compose many features. Different domains may compose the same feature differently:
+Domains may depend on and compose many features. Different domains may compose the same feature differently. A runtime can also be a domain when it is a distinct context that supplies or composes capabilities differently, rather than merely an incidental platform dependency:
 
 ```text
 domains/dashboard/features/users/
 domains/demo/features/users/
+domains/node/
+domains/browser/
 ```
 
 ```text
@@ -221,7 +223,7 @@ layouts/
   settings/
 ```
 
-**Pages** — route-level UI. Compose existing capabilities; don't host reusable logic.
+**Pages** — route-level UI and a screen's general structure. Compose features, domains, layouts, and lower-level presentation; don't host reusable business logic. Pages play the same application-composition role as backend controllers: they assemble existing capabilities for one user-facing outcome.
 
 ```text
 pages/
@@ -230,7 +232,9 @@ pages/
   dashboard/
 ```
 
-**Routes** — wire URLs and route definitions to pages and layouts, rather than implementing behavior.
+**Routes** — own routing logic: route definitions, loading and validation, redirects, guards, and route-specific orchestration. In file-based routing, they also contain the framework-required entry module. That convention does not make the route module the default owner of a screen's general structure or composition.
+
+Keep a trivial route module intact when extracting a page would add indirection without a boundary. When the screen's structure or composition becomes substantial, put it in `pages/` and let the route handle the routing work around it. Follow a framework or repository convention that deliberately combines the two.
 
 ### Backend apps
 
@@ -252,6 +256,8 @@ apps/api/src/
 
 The pattern generalizes. Identify what the runtime requires as an entry point, and treat those as the app's composition layers — subject to the same rule that they wire rather than own. Don't force a CLI or worker app into frontend or backend vocabulary.
 
+A composition layer holds the units named by that layer; the application entry point assembles those units into the running program. For example, commands belong in `commands/`, while the program that selects and runs commands belongs at the CLI entry point. Apply the same distinction wherever a runtime has both named units and a bootstrapping entry point.
+
 ### Watch the word "services"
 
 Backend code often calls its business layer `services/`, but here `services/` is a technical subdirectory _inside_ a feature (`features/users/services/`) — owned by the feature, not a top-level composition layer. Don't create `apps/api/src/services/` as a general home for business logic; that's the feature layer wearing a different name.
@@ -259,6 +265,8 @@ Backend code often calls its business layer `services/`, but here `services/` is
 ---
 
 ## Colocation
+
+Colocation means keeping code within the directory or conceptual unit owned by the same responsibility; it does not require keeping every distinct concept in the same file. A unit may have several focused files without becoming shared code.
 
 Colocate code with the narrowest responsibility that owns it:
 

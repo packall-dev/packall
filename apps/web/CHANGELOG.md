@@ -1,5 +1,42 @@
 # @packall/web
 
+## 0.1.4
+
+### Patch Changes
+
+- ca726bd: Fix the redesigned runner and finish its layout.
+
+  The redesign shipped four faults that made `/run` unusable:
+
+  - The route imported `Github` from `lucide-react`, which no longer exports brand
+    icons. It threw during server rendering, threw again on the client fallback,
+    and the page was blank. The link is GitLab's own mark, added through the
+    `@svgl` registry.
+  - Writing the command into the URL used the `/run`-bound `useNavigate`, and a
+    navigation with no `to` resolves against the route it is bound to — so every
+    flag changed on `/run/configure` walked the path back to the parent and put
+    the flags away. Both destinations are now named.
+  - The hidden terminal used `display: none`, which reports a content box of zero,
+    so its `ResizeObserver` refit the buffer to one column and the wrap was not
+    recoverable. Every run made before a trip to the flags came back as a vertical
+    stripe of letters. It is now taken out of flow rather than out of layout.
+  - The mode tabs carried no search, so switching canvases discarded the command.
+
+  Layout, on top of that: the terminal fills the canvas instead of claiming a
+  fraction of the viewport and is capped in width at the point extra columns stop
+  being worth anything; the rail is narrower with its actions stuck to its foot;
+  on narrow screens only the command and the action bar are pinned, so the
+  terminal has room; and the artifact panel wears the same section heading as
+  every other region, with rows that stay on one line.
+
+  Copy and Share now report failure instead of leaving an unhandled rejection, and
+  no longer claim success for a copy that did not happen.
+
+- Updated dependencies [ca726bd]
+  - @packall/registry-npm@0.3.2
+  - @packall/core@0.3.2
+  - @packall/cli@0.3.2
+
 ## 0.1.3
 
 ### Patch Changes

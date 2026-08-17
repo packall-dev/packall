@@ -10,7 +10,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { createFromSource } from "fumadocs-core/search/server";
 
-import { source } from "@/lib/source";
+import { source } from "@/features/docs";
 
 const server = createFromSource(source, { language: "english" });
 

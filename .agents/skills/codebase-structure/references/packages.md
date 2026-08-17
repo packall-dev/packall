@@ -26,7 +26,7 @@ packages/core/  packages/users/  packages/dashboard/   # one layer each
 apps/web/src/features/users/                           # inside an app
 ```
 
-**Moving code into a package does not change its conceptual layer.**
+**Moving code into a package does not change its conceptual layer.** A package is not a flat bag of modules: organize its `src/` by the same responsibilities as an app. It may contain features, and it may contain domains when it composes those features for a specific context.
 
 ---
 
@@ -134,6 +134,12 @@ Or as separate packages when sufficiently independent:
 Appropriate for framework-specific bindings, optional integrations, optional peer dependencies, and independently consumable functionality.
 
 Do not force optional or framework-specific code into the primary entry point — it imposes unnecessary dependencies on every consumer.
+
+### Entry points are public surfaces, not implementation layers
+
+`.` and a submodule entry point such as `./node` define what consumers can import. They may re-export a curated API or perform only the minimal composition needed needed to expose it; they do not become a general home for modules merely because those modules share an export path.
+
+Put implementation with the feature, domain, or other unit that owns it. Subexports and layers are separate dimensions: a subexport may expose a domain, a feature, or a curated API spanning several units. A domain will often have a corresponding subexport because its boundary is independently useful to consumers, but neither the import path nor the layer determines the other. Keep the public path stable while organizing implementation by ownership.
 
 ---
 

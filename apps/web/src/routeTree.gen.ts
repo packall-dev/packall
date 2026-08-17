@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as RunRouteImport } from './routes/run'
 import { Route as ApiSearchRouteImport } from './routes/api/search'
 import { Route as DocsSplatRouteImport } from './routes/docs/$'
+import { Route as RunConfigureRouteImport } from './routes/run/configure'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -34,37 +35,45 @@ const DocsSplatRoute = DocsSplatRouteImport.update({
   path: '/docs/$',
   getParentRoute: () => rootRouteImport,
 } as any)
+const RunConfigureRoute = RunConfigureRouteImport.update({
+  id: '/configure',
+  path: '/configure',
+  getParentRoute: () => RunRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
-  '/run': typeof RunRoute
+  '/run': typeof RunRouteWithChildren
   '/api/search': typeof ApiSearchRoute
   '/docs/$': typeof DocsSplatRoute
+  '/run/configure': typeof RunConfigureRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
-  '/run': typeof RunRoute
+  '/run': typeof RunRouteWithChildren
   '/api/search': typeof ApiSearchRoute
   '/docs/$': typeof DocsSplatRoute
+  '/run/configure': typeof RunConfigureRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
-  '/run': typeof RunRoute
+  '/run': typeof RunRouteWithChildren
   '/api/search': typeof ApiSearchRoute
   '/docs/$': typeof DocsSplatRoute
+  '/run/configure': typeof RunConfigureRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/run' | '/api/search' | '/docs/$'
+  fullPaths: '/' | '/run' | '/api/search' | '/docs/$' | '/run/configure'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/run' | '/api/search' | '/docs/$'
-  id: '__root__' | '/' | '/run' | '/api/search' | '/docs/$'
+  to: '/' | '/run' | '/api/search' | '/docs/$' | '/run/configure'
+  id: '__root__' | '/' | '/run' | '/api/search' | '/docs/$' | '/run/configure'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
-  RunRoute: typeof RunRoute
+  RunRoute: typeof RunRouteWithChildren
   ApiSearchRoute: typeof ApiSearchRoute
   DocsSplatRoute: typeof DocsSplatRoute
 }
@@ -99,12 +108,29 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DocsSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/run/configure': {
+      id: '/run/configure'
+      path: '/configure'
+      fullPath: '/run/configure'
+      preLoaderRoute: typeof RunConfigureRouteImport
+      parentRoute: typeof RunRoute
+    }
   }
 }
 
+interface RunRouteChildren {
+  RunConfigureRoute: typeof RunConfigureRoute
+}
+
+const RunRouteChildren: RunRouteChildren = {
+  RunConfigureRoute: RunConfigureRoute,
+}
+
+const RunRouteWithChildren = RunRoute._addFileChildren(RunRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
-  RunRoute: RunRoute,
+  RunRoute: RunRouteWithChildren,
   ApiSearchRoute: ApiSearchRoute,
   DocsSplatRoute: DocsSplatRoute,
 }

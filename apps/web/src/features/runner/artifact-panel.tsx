@@ -23,7 +23,7 @@
  * point where finding one row in it becomes a task — and below it neither is
  * there, because a search box over five things you can already see is furniture.
  */
-import { Download, Trash2 } from "lucide-react";
+import { Archive, Download, Trash2 } from "lucide-react";
 
 import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
 
@@ -31,6 +31,7 @@ import { bytes as formatBytes } from "@packall/cli";
 import { shortenHome } from "@/lib/browser";
 import { Button } from "@/ui/components/button";
 import { Input } from "@/ui/components/input";
+import { SectionLabel } from "./chrome";
 import type { Artifact, ArtifactStore } from "./shell/artifacts";
 
 /**
@@ -60,122 +61,153 @@ export function ArtifactPanel(props: Props) {
 
 	const shown = useMemo(() => matching(artifacts, query), [artifacts, query]);
 
-	if (artifacts.length === 0) return null;
-
 	// The two arrive together: the list stops fitting and finding a row in it
 	// becomes a task at the same moment.
 	const isOverflowing = artifacts.length > VISIBLE_ROWS;
 	const isFiltered = shown.length !== artifacts.length;
 
+	// Empty is a state this shows rather than one it disappears for. The column
+	// is a fixed set of regions — packages, command, flags, artifacts, actions —
+	// and a region that comes and goes moves everything under it at the moment a
+	// run finishes, which is the moment somebody is reading it.
+	const isEmpty = artifacts.length === 0;
+
 	return (
-		<section className={"rounded border border-terminal-line"}>
-			<header
-				className={
-					"flex flex-wrap items-center justify-between gap-2 border-b border-terminal-line px-3 py-2"
+		<section>
+			{/*
+			 * The same label every other region in the rail wears, rather than a
+			 * bar across the top of a box of its own. The count and the actions
+			 * ride the rule — that is what `trailing` is for — so this reads as
+			 * one more section of the column instead of a table dropped into it.
+			 *
+			 * `clear` acts on what is *shown*, which is the list you are looking
+			 * at. Filtering to three of twenty-eight and then deleting all
+			 * twenty-eight would be a button doing something other than what the
+			 * screen said it would, on twenty-five files nobody asked about.
+			 */}
+			<SectionLabel
+				icon={Archive}
+				trailing={
+					<>
+						<span className={"font-mono text-xs text-terminal-dim"}>
+							{isFiltered
+								? `${String(shown.length)} of ${String(artifacts.length)}`
+								: `${String(artifacts.length)} produced`}
+						</span>
+						{shown.length === 0 ? null : (
+							<Button
+								size={"sm"}
+								title={
+									isFiltered
+										? `Deletes the ${shown.length} artifacts shown below`
+										: "Deletes every artifact below"
+								}
+								variant={"ghost"}
+								onClick={() => onDelete(shown)}
+							>
+								clear
+							</Button>
+						)}
+					</>
 				}
 			>
-				<h2 className={"text-xs tracking-widest text-terminal-dim uppercase"}>
-					{isFiltered
-						? `Artifacts (${shown.length} of ${artifacts.length})`
-						: `Artifacts (${artifacts.length})`}
-				</h2>
+				Artifacts
+			</SectionLabel>
 
-				<div className={"flex items-center gap-2"}>
-					{!isOverflowing ? null : (
-						<Input
-							aria-label={"Filter artifacts by path"}
-							className={"h-8 w-44"}
-							placeholder={"filter by path"}
-							type={"search"}
-							value={query}
-							onChange={(event) => setQuery(event.target.value)}
-						/>
-					)}
-					{/*
-					 * Both act on what is *shown*, which is the list you are
-					 * looking at. Filtering to three of twenty-eight and then
-					 * clearing all twenty-eight would be a button that did
-					 * something other than what the screen said it would — and
-					 * for `clear` that means deleting twenty-five files nobody
-					 * asked about.
-					 */}
-					{shown.length < 2 ? null : (
-						<Button size={"sm"} variant={"outline"} onClick={() => onDownload(shown)}>
-							{isFiltered ? "download shown" : "download all"}
-						</Button>
-					)}
-					{shown.length === 0 ? null : (
-						<Button
-							size={"sm"}
-							title={
-								isFiltered
-									? `Deletes the ${shown.length} artifacts shown below`
-									: "Deletes every artifact below"
-							}
-							variant={"ghost"}
-							onClick={() => onDelete(shown)}
-						>
-							clear
-						</Button>
-					)}
-				</div>
-			</header>
+			{!isOverflowing ? null : (
+				<Input
+					aria-label={"Filter artifacts by path"}
+					className={"mt-3 h-8 w-full"}
+					placeholder={"filter by path"}
+					type={"search"}
+					value={query}
+					onChange={(event) => setQuery(event.target.value)}
+				/>
+			)}
 
+			{/*
+			 * Two different nothings, and they need different sentences. Nothing
+			 * has run yet, or the filter matched none of what did — telling
+			 * somebody their search found nothing when they have not searched is
+			 * how an empty state reads as a fault.
+			 */}
 			{shown.length !== 0 ? null : (
-				<p className={"px-3 py-2 text-sm text-terminal-dim"}>
-					{`No artifact path contains "${query}".`}
+				<p className={"mt-3 text-sm text-pretty text-terminal-dim"}>
+					{isEmpty
+						? "Nothing yet. A run writes its tarballs here, and they stay in this tab."
+						: `No artifact path contains "${query}".`}
 				</p>
 			)}
 
-			<ul
-				ref={ref}
-				className={isOverflowing ? "overflow-y-auto" : undefined}
-				style={
-					isOverflowing && rowHeight !== undefined
-						? { maxHeight: rowHeight * VISIBLE_ROWS }
-						: undefined
-				}
-			>
-				{shown.map((artifact) => (
-					<li
-						key={artifact.path}
-						className={
-							"flex flex-wrap items-center gap-2 border-b border-terminal-line px-3 py-2 last:border-b-0"
-						}
-					>
-						<code className={"grow text-sm break-all"}>
-							{shortenHome(artifact.path)}
-						</code>
-						<span className={"text-xs text-terminal-dim"}>
-							{formatBytes(artifact.bytes)}
-						</span>
-						{/*
-						 * Icon-only, so both carry the name of the file they act
-						 * on — a row of unlabelled buttons is unusable to a screen
-						 * reader, and "download" twelve times over is unreadable
-						 * to everyone else.
-						 */}
-						<Button
-							aria-label={`Download ${artifact.path}`}
-							size={"icon-sm"}
-							title={`Download ${artifact.path}`}
-							variant={"outline"}
-							onClick={() => onDownload([artifact])}
+			{shown.length === 0 ? null : (
+				<ul
+					ref={ref}
+					className={`mt-3 rounded-lg border border-terminal-line ${
+						isOverflowing ? "overflow-y-auto" : ""
+					}`}
+					style={
+						isOverflowing && rowHeight !== undefined
+							? { maxHeight: rowHeight * VISIBLE_ROWS }
+							: undefined
+					}
+				>
+					{shown.map((artifact) => (
+						/*
+						 * One row, one line. It used to wrap, and in a rail this
+						 * width that meant the delete button sat on a line of its
+						 * own under a path — a control detached from the thing it
+						 * deletes. So nothing wraps: the path takes the space that
+						 * is left and is cut with an ellipsis when there is not
+						 * enough, and `min-w-0` is what lets it be cut at all,
+						 * since a flex item will not shrink below its content
+						 * without it. The full path stays reachable in the title
+						 * and in both buttons' labels.
+						 */
+						<li
+							key={artifact.path}
+							className={
+								"flex items-center gap-2 border-b border-terminal-line px-3 py-2 last:border-b-0"
+							}
 						>
-							<Download />
-						</Button>
-						<Button
-							aria-label={`Delete ${artifact.path}`}
-							size={"icon-sm"}
-							title={`Delete ${artifact.path}`}
-							variant={"ghost"}
-							onClick={() => onDelete([artifact])}
-						>
-							<Trash2 />
-						</Button>
-					</li>
-				))}
-			</ul>
+							<code
+								className={"min-w-0 flex-1 truncate text-sm"}
+								title={shortenHome(artifact.path)}
+							>
+								{shortenHome(artifact.path)}
+							</code>
+							<span className={"shrink-0 text-xs text-terminal-dim"}>
+								{formatBytes(artifact.bytes)}
+							</span>
+							{/*
+							 * Icon-only, so both carry the name of the file they act
+							 * on — a row of unlabelled buttons is unusable to a screen
+							 * reader, and "download" twelve times over is unreadable
+							 * to everyone else.
+							 */}
+							<Button
+								aria-label={`Download ${artifact.path}`}
+								className={"shrink-0"}
+								size={"icon-sm"}
+								title={`Download ${artifact.path}`}
+								variant={"outline"}
+								onClick={() => onDownload([artifact])}
+							>
+								<Download />
+							</Button>
+							<Button
+								aria-label={`Delete ${artifact.path}`}
+								className={"shrink-0"}
+								size={"icon-sm"}
+								title={`Delete ${artifact.path}`}
+								variant={"ghost"}
+								onClick={() => onDelete([artifact])}
+							>
+								<Trash2 />
+							</Button>
+						</li>
+					))}
+				</ul>
+			)}
 		</section>
 	);
 }

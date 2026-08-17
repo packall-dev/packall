@@ -1,5 +1,23 @@
 # @packall/cli
 
+## 0.3.2
+
+### Patch Changes
+
+- ca726bd: Point the package manifests at the site, the docs and the repository.
+
+  All three packages published without `homepage`, `repository` or `bugs`, so an
+  npm page for any of them was a description and nothing to follow. They now carry
+  the site at `packall.vercel.app`, the package's own API reference under
+  `/docs/api/…`, the GitLab repository with the `directory` that locates the
+  package inside the monorepo, and the issue tracker.
+
+  Metadata only — no runtime, API or dependency change.
+
+- Updated dependencies [ca726bd]
+  - @packall/registry-npm@0.3.2
+  - @packall/core@0.3.2
+
 ## 0.3.1
 
 ### Patch Changes

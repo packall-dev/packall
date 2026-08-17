@@ -1,6 +1,6 @@
 {
 	"name": "@packall/cli",
-	"version": "0.3.1",
+	"version": "0.3.2",
 	"description": "Bundle npm packages and their full dependency closure into tarballs you can import into a registry behind a restricted network.",
 	"keywords": [
 		"airgap",
@@ -13,7 +13,16 @@
 		"registry",
 		"verdaccio"
 	],
+	"homepage": "https://packall.vercel.app",
+	"bugs": {
+		"url": "https://gitlab.com/yeleveley/packall/-/issues"
+	},
 	"license": "MIT",
+	"repository": {
+		"type": "git",
+		"url": "git+https://gitlab.com/yeleveley/packall.git",
+		"directory": "packages/cli"
+	},
 	"bin": {
 		"npmb": "./dist/bin.js",
 		"packall": "./dist/bin.js"
@@ -58,5 +67,6 @@
 	},
 	"engines": {
 		"node": ">=20.11.0"
-	}
+	},
+	"documentation": "https://packall.vercel.app/docs/api/cli"
 }

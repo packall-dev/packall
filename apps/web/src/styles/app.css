@@ -240,3 +240,119 @@
 	--term-font-family: var(--font-mono);
 	--term-line-height: 1.35;
 }
+
+/*
+ * The landing page's motion and its one gradient.
+ *
+ * Everything below is here rather than in a route component for the reason the
+ * palette is: a route names a role, and the role resolves per theme. A reveal
+ * that hard-codes its own easing, or a heading that hard-codes two greys, is a
+ * value that cannot follow the toggle and cannot be changed in one place.
+ */
+
+@theme {
+	/*
+	 * The site's only easing curve.
+	 *
+	 * A long tail with no overshoot: fast out of the gate, then a slow settle,
+	 * which is what mass looks like. Named rather than written inline at every
+	 * call site, so `ease-fluid` is a utility and no route has to carry four
+	 * magic numbers around.
+	 */
+	--ease-fluid: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+@layer components {
+	/*
+	 * The hero heading's gradient, which is the one gradient on the site and is
+	 * on text rather than behind it.
+	 *
+	 * Built from `--terminal-ink` to `--terminal-dim` rather than from the two
+	 * greys the design system names, because those are a fixed pair and this
+	 * palette is a blue-grey at hue 260 that inverts. The roles already say
+	 * "the text colour" and "one step down from it", which is exactly what the
+	 * gradient wants, and it follows the theme toggle for free.
+	 *
+	 * `background-clip: text` needs the fill removed to show through, so the
+	 * `@supports` arm below puts a real colour back where it is unsupported —
+	 * without it the heading is invisible rather than merely flat.
+	 */
+	.heading-gradient {
+		background-image: linear-gradient(to right, var(--terminal-ink), var(--terminal-dim));
+		background-clip: text;
+		color: transparent;
+	}
+
+	@supports not (background-clip: text) {
+		.heading-gradient {
+			background-image: none;
+			color: var(--terminal-ink);
+		}
+	}
+
+	/*
+	 * A section that arrives rather than being there.
+	 *
+	 * The hidden state is the *server-rendered* one, so the class has to be
+	 * undone by something for the content to be readable at all. Three things
+	 * undo it: the observer in `Reveal`, the reduced-motion query below, and
+	 * the `<noscript>` rule each page carries. A page with JavaScript off is
+	 * the case that gets forgotten, and forgetting it here means a blank page.
+	 */
+	.reveal {
+		opacity: 0;
+		translate: 0 16px;
+		transition:
+			opacity 800ms var(--ease-fluid),
+			translate 800ms var(--ease-fluid),
+			filter 800ms var(--ease-fluid);
+	}
+
+	/* The heavier register: depth of field as well as distance. */
+	.reveal-far {
+		translate: 0 64px;
+		filter: blur(6px);
+	}
+
+	.reveal[data-revealed="true"] {
+		opacity: 1;
+		translate: none;
+		filter: none;
+	}
+
+	/*
+	 * One word of the tagline, before and after it crosses the trigger line.
+	 *
+	 * `color-mix` against `transparent` rather than a third token: the muted
+	 * tone is the *same* ink at a fraction of its strength, so it stays correct
+	 * on both surfaces and there is no fourth grey to keep in step.
+	 */
+	.tagline-word {
+		color: color-mix(in oklab, var(--terminal-ink) 30%, transparent);
+		transition: color 700ms var(--ease-fluid);
+	}
+
+	.tagline-word[data-lit="true"] {
+		color: var(--terminal-ink);
+	}
+}
+
+/*
+ * Asked not to animate, so do not — and land on the *finished* state rather
+ * than the starting one, which is the mistake that turns a motion preference
+ * into an empty page.
+ */
+@media (prefers-reduced-motion: reduce) {
+	.reveal,
+	.reveal-far {
+		opacity: 1;
+		translate: none;
+		filter: none;
+		transition: none;
+	}
+
+	.tagline-word {
+		color: var(--terminal-ink);
+		transition: none;
+	}
+}

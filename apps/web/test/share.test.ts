@@ -14,7 +14,7 @@ import { describe, expect, it } from "vitest";
 import type { CommandState, FlagValues } from "../src/features/runner/command";
 import { defaultValues, toDisplay } from "../src/features/runner/command";
 import { fromSearch, toSearch, toSearchString, validateSearch } from "../src/features/runner/share";
-import { toSearchValues } from "../src/lib/search";
+import { toSearchValues } from "../src/lib/router/search";
 
 const stateOf = (specs: ReadonlyArray<string>, values: Partial<FlagValues> = {}): CommandState => ({
 	specs,
