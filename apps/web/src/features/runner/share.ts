@@ -34,8 +34,8 @@ import * as Getter from "effect/SchemaGetter";
 
 import type { FlagDescriptor } from "@packall/cli";
 import { descriptors, specsDescriptor } from "@packall/cli";
-import type { SearchValues } from "@/lib/search";
-import { toQueryString, toSearchValues } from "@/lib/search";
+import type { SearchValues } from "@/lib/router";
+import { toQueryString, toSearchValues } from "@/lib/router";
 import type { CommandState, FlagKey, FlagValue, FlagValues } from "./command";
 import { defaultValues, flagEntries } from "./command";
 

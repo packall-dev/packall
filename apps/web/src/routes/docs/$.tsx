@@ -8,14 +8,12 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { useFumadocsLoader } from "fumadocs-core/source/client";
-import { DocsLayout } from "fumadocs-ui/layouts/docs";
 import { DocsBody, DocsDescription, DocsPage, DocsTitle } from "fumadocs-ui/layouts/docs/page";
 
 import { Suspense, use } from "react";
 
-import { useMDXComponents } from "@/features/docs";
-import { baseOptions } from "@/lib/layout-options";
-import { docs, source } from "@/lib/source";
+import { docs, source, useMDXComponents } from "@/features/docs";
+import { DocsFrame } from "@/layouts/docs";
 
 export const Route = createFileRoute("/docs/$")({
 	component: Page,
@@ -67,10 +65,10 @@ function Page() {
 	const { path, pageTree } = useFumadocsLoader(Route.useLoaderData());
 
 	return (
-		<DocsLayout {...baseOptions()} tree={pageTree}>
+		<DocsFrame tree={pageTree}>
 			<Suspense>
 				<Content path={path} />
 			</Suspense>
-		</DocsLayout>
+		</DocsFrame>
 	);
 }

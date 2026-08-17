@@ -1,6 +1,6 @@
 ---
 name: codebase-structure
-description: Where code belongs in a codebase — architectural layers, file and folder naming, imports and barrels, package boundaries. Use when adding, moving, or renaming files, scaffolding a feature or package, or reviewing structure, even if conventions aren't mentioned.
+description: Where code belongs in a codebase — architectural layers, file and folder naming, imports and barrels, package boundaries. Use when adding, moving, or renaming files; building a page, screen, or route; scaffolding a feature or package; or reviewing structure, even if conventions aren't mentioned.
 ---
 
 # Codebase Structure
@@ -21,7 +21,7 @@ Two things follow from that, and they matter more than any individual rule below
 
 - **Do not create a layer because a kind of code exists.** The right structure is the smallest one that gives useful separation of responsibilities and dependency boundaries. A small frontend may only need `features/`, `pages/`, `routes/`.
 - **Each app type brings its own composition layers.** A frontend app composes through `layouts`, `pages`, `routes`; a backend app through `controllers`, `middlewares`, `routes`. Neither set is the default — they're peer instantiations of the same application-composition responsibility, and a different kind of app (CLI, worker, job runner) introduces its own.
-- **Do not promote code for hypothetical reuse.** Start at the narrowest reasonable scope. Move it when there's a concrete reason — real reuse, a clearer owner, dependency isolation, distribution, a meaningful boundary.
+- **Do not promote code across ownership boundaries for hypothetical reuse.** Start at the narrowest reasonable scope. Move it when there's a concrete reason — real reuse, a clearer owner, dependency isolation, distribution, a meaningful boundary.
 
 ## Repository shape
 
@@ -74,7 +74,7 @@ Work through these in order. Stop as soon as the answer is clear.
 | Context-specific composition of features              | `domains/{domain}`           |
 | App composition — frontend                            | `layouts`, `pages`           |
 | App composition — backend                             | `controllers`, `middlewares` |
-| Route definitions and wiring                          | `routes`                     |
+| Route definitions and runtime wiring                  | `routes`                     |
 | Reused across apps or packages                        | a package                    |
 
 Read `references/layers.md` for what each layer actually owns, and for the distinctions that are easy to get wrong: `core` vs `foundation`, `feature` vs `domain`, `ui` vs `design`, and generic vs app-specific use of a third-party library.
@@ -178,9 +178,11 @@ export * from './types';         ✗  (for type-only modules)
 
 **Package names follow `@{scope}/{name}`** or `@{scope}/{sub-purpose}.{name}` — e.g. `@scope/web`, `@scope/feature-react`, `@scope/tests.utils`.
 
+**File-based routing assigns an entry point, not all frontend responsibilities.** Keep the framework-required route module where the framework expects it and let it own routing concerns: route configuration, loading and validation, redirects, guards, and route-specific orchestration. Pages own a screen's general structure and compose its features, domains, and layouts, much as controllers compose application capabilities into a response. Extract when that division gives the screen a clear owner; do not add a page merely to wrap a trivial route, or override an established framework or repository convention that deliberately combines them.
+
 ## Files, configs, constants, utilities
 
-A file should represent one cohesive concept. Multiple exports are fine when they form a coherent unit (`colors/guards.ts` exporting `isWarmColor` and `isColdColor`); unrelated helpers get separate files (`utils/is-defined.ts`, `utils/is-nullish.ts`). Do not split files just to enforce one export each.
+A file should represent one cohesive concept. Multiple exports are fine when they form a coherent unit (`colors/guards.ts` exporting `isWarmColor` and `isColdColor`); unrelated helpers get separate files (`utils/is-defined.ts`, `utils/is-nullish.ts`). A concept's number of callers decides its scope, not whether it merits its own file. Give a distinct component, type, schema, or function its own file when that makes its responsibility easier to name, find, and understand; keep closely coupled details together when they form one concept. Do not split files just to enforce one export each.
 
 Start with `constants.ts` or `utils.ts` for a small cohesive set; promote to a directory when distinct groups become independently meaningful.
 
@@ -188,7 +190,7 @@ Start with `constants.ts` or `utils.ts` for a small cohesive set; promote to a d
 
 ## Packages
 
-Create a package when the boundary itself pays for something: reuse, isolation, ownership, distribution, dependency management, an independently consumable API. **Never create one just to make the physical structure mirror the conceptual architecture** — moving code into a package does not change its conceptual layer.
+Create a package when the boundary itself pays for something: reuse, isolation, ownership, distribution, dependency management, an independently consumable API. **Never create one just to make the physical structure mirror the conceptual architecture** — moving code into a package does not change its conceptual layer. The same layers still apply inside `packages/{package}/src/`: a package may contain features and, when it composes those capabilities for a context, domains.
 
 Extraction doesn't have to take a whole layer. A feature's reusable types/utils/services can move to a package while its app-specific components stay behind.
 

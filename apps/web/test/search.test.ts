@@ -10,7 +10,7 @@
 import { defaultParseSearch } from "@tanstack/react-router";
 import { describe, expect, it } from "vitest";
 
-import { toQueryString, toSearchValues } from "../src/lib/search";
+import { toQueryString, toSearchValues } from "../src/lib/router/search";
 
 /** A link, all the way back to the parameters it was written from. */
 const roundTrip = (search: Record<string, string | ReadonlyArray<string>>) =>

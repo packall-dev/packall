@@ -142,6 +142,23 @@ const argsFor = (descriptor: FlagDescriptor, value: unknown): ReadonlyArray<stri
 	return [flag, String(value)];
 };
 
+/**
+ * Every flag that is currently saying something, spelled the way the command
+ * line spells it.
+ *
+ * Built from `argsFor` — the same function that writes the command — so the
+ * selection summary in the rail cannot disagree with the line above it. A flag
+ * at its default produces no arguments and so appears in neither.
+ */
+export const setFlags = (
+	state: CommandState,
+): ReadonlyArray<{ readonly key: FlagKey; readonly label: string }> =>
+	flagEntries.flatMap(([key, descriptor]) => {
+		const args = argsFor(descriptor, state.values[key]);
+
+		return args.length === 0 ? [] : [{ key, label: args.join(" ") }];
+	});
+
 /** The command as somebody would type it, quoted for a real shell. */
 export const toDisplay = (state: CommandState): string => displayArgv(toArgv(state));
 

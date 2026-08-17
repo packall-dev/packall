@@ -1,6 +1,6 @@
 import { createRouter } from "@tanstack/react-router";
 
-import { stringifySearch } from "./lib/search";
+import { stringifySearch } from "./lib/router";
 import { routeTree } from "./routeTree.gen";
 
 export function getRouter() {
@@ -11,7 +11,7 @@ export function getRouter() {
 		// into a list, and what it guesses about types is undone by the schema at
 		// the route. Writing is replaced, because a share link is a command and
 		// has to read like one — `URLSearchParams.set` cannot repeat a key, and
-		// escapes the punctuation a package spec is made of. See `lib/search.ts`.
+		// escapes the punctuation a package spec is made of. See `lib/router/search.ts`.
 		stringifySearch,
 	});
 }
