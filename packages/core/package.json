@@ -1,6 +1,6 @@
 {
 	"name": "@packall/core",
-	"version": "0.3.2",
+	"version": "0.3.3",
 	"description": "Registry-agnostic engine for bundling npm packages and their full dependency closure for offline import.",
 	"homepage": "https://packall.vercel.app",
 	"bugs": {

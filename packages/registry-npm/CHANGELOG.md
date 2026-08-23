@@ -1,5 +1,13 @@
 # @packall/registry-npm
 
+## 0.3.3
+
+### Patch Changes
+
+- Publish releases from GitLab CI/CD through npm trusted publishing.
+- Updated dependencies
+  - @packall/core@0.3.3
+
 ## 0.3.2
 
 ### Patch Changes

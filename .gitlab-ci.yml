@@ -1,0 +1,18 @@
+release:
+    image: node:24.18.0
+    resource_group: release
+    id_tokens:
+        NPM_ID_TOKEN:
+            aud: "npm:registry.npmjs.org"
+        SIGSTORE_ID_TOKEN:
+            aud: sigstore
+    rules:
+        - if: "$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH"
+    before_script:
+        - corepack enable
+        - pnpm install --frozen-lockfile
+    script:
+        - pnpm check
+        - pnpm test
+        - pnpm lint
+        - pnpm release
