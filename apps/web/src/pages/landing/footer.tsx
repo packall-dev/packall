@@ -55,6 +55,16 @@ export function Footer() {
 							className={
 								"transition-colors duration-700 ease-fluid hover:text-terminal-ink"
 							}
+							href={"https://npmx.dev/package/@packall/cli"}
+							rel={"noreferrer"}
+							target={"_blank"}
+						>
+							npmx
+						</a>
+						<a
+							className={
+								"transition-colors duration-700 ease-fluid hover:text-terminal-ink"
+							}
 							href={appConfig.source.url}
 							rel={"noreferrer"}
 							target={"_blank"}

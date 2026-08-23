@@ -281,6 +281,10 @@
 		background-image: linear-gradient(to right, var(--terminal-ink), var(--terminal-dim));
 		background-clip: text;
 		color: transparent;
+
+		line-height: 1.25;
+		padding-bottom: 0.15em;
+		margin-bottom: -0.15em;
 	}
 
 	@supports not (background-clip: text) {
