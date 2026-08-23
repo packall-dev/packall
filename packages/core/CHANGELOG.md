@@ -1,5 +1,11 @@
 # @packall/core
 
+## 0.3.3
+
+### Patch Changes
+
+- Publish releases from GitLab CI/CD through npm trusted publishing.
+
 ## 0.3.2
 
 ### Patch Changes
