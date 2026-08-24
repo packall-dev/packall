@@ -1,5 +1,41 @@
 # @packall/cli
 
+## 0.4.0
+
+### Minor Changes
+
+- 260db45: Add `--layout flat`, which writes every package tarball into one directory with nothing
+  nested — for tooling that globs `*.tgz` rather than walking a registry tree.
+
+  File names keep the scope, by the same rule as a per-spec archive: `@types-node@20.0.0.tgz`.
+  The registry file name drops it, which would put `@types/node` and `node` at the same path;
+  nothing reads the name on import, since `npm publish` takes a package's name and version from
+  the `package.json` inside the tarball. The tarballs themselves are the registry's own,
+  unmodified.
+
+### Patch Changes
+
+- 260db45: `--layout flat` reports one artifact per file rather than one for the output directory.
+
+  `dir` reports its tree as a single artifact because the paths are what make it importable,
+  so the tree is the unit. Flat has no paths to preserve and every file publishes on its own,
+  so a run over 56 packages said "1 artifact" while writing 58 files. It now counts each
+  tarball, plus `bundle-manifest.json` and `IMPORT.md` — every loose file the run produced,
+  so the total matches what `ls` shows.
+
+  Artifacts carry a new `file` kind for those two, and the summary no longer prints a package
+  count for an artifact that holds none: `bundle-manifest.json  1.6 KB  (0 packages)` read as
+  a fault rather than a fact.
+
+  The browser's artifact panel leaves the two summary files out. It answers "what did that
+  command make" for the purpose of downloading one, and nobody downloads a bundle to get its
+  README.
+
+- Updated dependencies [260db45]
+- Updated dependencies [260db45]
+  - @packall/core@0.4.0
+  - @packall/registry-npm@0.4.0
+
 ## 0.3.3
 
 ### Patch Changes

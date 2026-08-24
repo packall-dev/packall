@@ -1,5 +1,65 @@
 # @packall/web
 
+## 0.1.6
+
+### Patch Changes
+
+- 260db45: Put download-all back on the artifact panel, as an icon on the section rule.
+
+  It downloads what the panel shows, so filtering to three of fifty-eight downloads those
+  three — the same rule `clear` has always followed. It appears at two artifacts: below that
+  the row's own button is already the whole list.
+
+  The rule is twenty rem wide and the count sits on it too, so both actions are icons now —
+  the pair every row already wears, over all the rows at once — and the count is the bare
+  number rather than `58 produced`, since the word beside it says what is being counted. A
+  filter still reads `12 of 58`, where two numbers need to say which is which.
+
+  The actions bar loses its `Download all` button, whose words are now the icon's tooltip.
+  It acted on artifacts rather than on the command, and one action in two places a column
+  apart is one place too many.
+
+- 260db45: Implement recursive directory copy in the browser filesystem. `--layout dir` and
+  `--layout flat` both finish by copying their staging tree into `--out`, and the method
+  was unimplemented — the run downloaded everything and then failed with "could not write
+  output tree".
+
+  Files are recorded as artifacts by walking the source tree, not the destination: `--out`
+  defaults to `.`, which already holds whatever the user put there, and walking the
+  destination offered those files back as though the run had produced them.
+
+- 260db45: `--layout flat` reports one artifact per file rather than one for the output directory.
+
+  `dir` reports its tree as a single artifact because the paths are what make it importable,
+  so the tree is the unit. Flat has no paths to preserve and every file publishes on its own,
+  so a run over 56 packages said "1 artifact" while writing 58 files. It now counts each
+  tarball, plus `bundle-manifest.json` and `IMPORT.md` — every loose file the run produced,
+  so the total matches what `ls` shows.
+
+  Artifacts carry a new `file` kind for those two, and the summary no longer prints a package
+  count for an artifact that holds none: `bundle-manifest.json  1.6 KB  (0 packages)` read as
+  a fault rather than a fact.
+
+  The browser's artifact panel leaves the two summary files out. It answers "what did that
+  command make" for the purpose of downloading one, and nobody downloads a bundle to get its
+  README.
+
+- 260db45: Fix two alignment faults in the runner's rail.
+
+  The actions bar is `sticky` to the foot of a column that has `py-6`, and sticky sticks to
+  the scrollport's content edge — so the bar stopped 24px short of the bottom and the artifact
+  list scrolled visibly through the strip underneath it.
+
+  The artifact panel's `clear` button sat on a different baseline from the count beside it.
+  Both boxes were centred; the button was drawn in the default sans at `text-sm` while
+  everything else on that rule is mono at `text-xs`, which put the two baselines 1.6px apart.
+
+- Updated dependencies [260db45]
+- Updated dependencies [260db45]
+  - @packall/core@0.4.0
+  - @packall/cli@0.4.0
+  - @packall/registry-npm@0.4.0
+
 ## 0.1.5
 
 ### Patch Changes

@@ -1,6 +1,6 @@
 {
 	"name": "@packall/cli",
-	"version": "0.3.3",
+	"version": "0.4.0",
 	"description": "Bundle npm packages and their full dependency closure into tarballs you can import into a registry behind a restricted network.",
 	"keywords": [
 		"airgap",
