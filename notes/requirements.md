@@ -286,6 +286,12 @@ list is re-checked after every command — so `rm bundle.tgz` typed by hand upda
 exactly as the trash button does, because the button runs that same `rm`. Past seven rows
 the panel scrolls and gains a filter; bulk actions act on what is **shown**.
 
+The bulk download takes an optional ZIP name. Named, it is one archive keeping each
+artifact's folder path, with the loose `IMPORT.md` and `bundle-manifest.json` carried
+alongside; unnamed, it is one download per artifact. Entries are stored rather than
+deflated — a tarball is already compressed, and recompressing a large bundle would be paid
+for on the main thread.
+
 **FR-W10 — Search is static.** ✅
 The index is a build-time JSON file queried in the browser. A site whose premise is that
 nothing needs a server should not have a dead search box on a static host.

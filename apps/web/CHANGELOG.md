@@ -1,5 +1,25 @@
 # @packall/web
 
+## 0.1.8
+
+### Patch Changes
+
+- 48c3765: Correct documentation that had drifted from the tool.
+
+  `--file`'s help text named only a package.json and a spec list, though it has read
+  lockfiles since they were added — and that one string is what `--help`, the options
+  reference and the runner's controls all render.
+
+  The package READMEs linked to `https://packall.localhost`, the local dev host, which is a
+  dead link everywhere the published tarball is read. They point at the site now.
+  `@packall/cli`'s README also still offered three layouts, and its `--layout` row now names
+  `flat` too.
+
+- Updated dependencies [48c3765]
+  - @packall/registry-npm@0.4.1
+  - @packall/core@0.4.1
+  - @packall/cli@0.4.1
+
 ## 0.1.7
 
 ### Patch Changes
