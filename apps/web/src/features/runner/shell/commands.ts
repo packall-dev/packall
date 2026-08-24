@@ -23,9 +23,10 @@ import type { Command, CommandName, ExecResult, ResolvedCommandContext } from "j
 
 import { MANIFEST_FILE, README_FILE } from "@packall/core";
 import type { TerminalInput, Writer } from "@/lib/browser";
-import { run, RunOutcome } from "@/lib/browser";
+import { HOME, run, RunOutcome } from "@/lib/browser";
 import { displayArgv } from "../command";
 import type { Artifact } from "./artifacts";
+import { createZip } from "./zip";
 
 /**
  * The bash commands this terminal registers, as an allow-list.
@@ -143,6 +144,7 @@ export const PROGRAMS = ["packall", "npmb"] as const;
 
 /** The one command that exists only here, because only a page can do it. */
 export const DOWNLOAD = "download";
+const ZIP_OPTION = "--zip";
 
 /**
  * `about` — the tool introducing itself.
@@ -360,18 +362,24 @@ export const describeArtifacts = async (
 			info: await context.fs.stat(path).catch(() => undefined),
 		})),
 	);
+	const summaryPaths = stats.flatMap(({ path, info }) =>
+		info?.isFile === true && SUMMARY_FILES.has(path.slice(path.lastIndexOf("/") + 1))
+			? path
+			: [],
+	);
 
 	return stats.flatMap(({ path, info }) => {
 		if (info === undefined || !info.isFile) return [];
 		if (SUMMARY_FILES.has(path.slice(path.lastIndexOf("/") + 1))) return [];
 
-		return { path, bytes: info.size, command, at };
+		return { path, summaryPaths, bytes: info.size, command, at };
 	});
 };
 
 /**
- * `download <path>…` — the one thing this terminal can do that a real one
- * cannot, and the reason it exists rather than being left to the panel above.
+ * `download [--zip <name>] <path>…` — the one thing this terminal can do that a
+ * real one cannot, and the reason it exists rather than being left to the
+ * panel above.
  *
  * A bundle is only useful once it is off the page, and after a run somebody is
  * already in the terminal looking at what was written. Making them move to a
@@ -383,10 +391,13 @@ export const describeArtifacts = async (
 const downloadCommand = (options: CommandOptions): Command => ({
 	name: DOWNLOAD,
 	execute: async (args, context) => {
-		if (args.length === 0) {
+		const archiveName = args.at(0) === ZIP_OPTION ? args.at(1) : undefined;
+		const paths = archiveName === undefined ? args : args.slice(2);
+
+		if (paths.length === 0 || (args.at(0) === ZIP_OPTION && archiveName === undefined)) {
 			return {
 				stdout: "",
-				stderr: `${DOWNLOAD}: usage: ${DOWNLOAD} <path>...\n`,
+				stderr: `${DOWNLOAD}: usage: ${DOWNLOAD} [${ZIP_OPTION} <name>] <path>...\n`,
 				exitCode: 2,
 			};
 		}
@@ -395,7 +406,7 @@ const downloadCommand = (options: CommandOptions): Command => ({
 		// *.tgz` that names one path wrong reports it rather than saving half
 		// the set and then complaining.
 		const requested = await Promise.all(
-			args.map(async (argument) => {
+			paths.map(async (argument) => {
 				const path = context.fs.resolvePath(context.cwd, argument);
 				const info = await context.fs.stat(path).catch(() => undefined);
 
@@ -421,12 +432,32 @@ const downloadCommand = (options: CommandOptions): Command => ({
 			if ("error" in entry) {
 				stderr += `${DOWNLOAD}: ${entry.argument}: ${entry.error}\n`;
 				failed = true;
-				continue;
 			}
+		}
 
-			options.onDownload(entry.path, entry.bytes);
+		if (archiveName !== undefined) {
+			if (failed) return { stdout: "", stderr, exitCode: 1 };
+
+			const entries = requested.flatMap((entry) =>
+				"error" in entry ? [] : { path: archivePath(entry.path), bytes: entry.bytes },
+			);
+			const name = archiveName.toLowerCase().endsWith(".zip")
+				? archiveName
+				: `${archiveName}.zip`;
+
+			options.onDownload(name, createZip(entries));
+			return { stdout: "", stderr: "", exitCode: 0 };
+		}
+
+		for (const entry of requested) {
+			if (!("error" in entry)) options.onDownload(entry.path, entry.bytes);
 		}
 
 		return { stdout: "", stderr, exitCode: failed ? 1 : 0 };
 	},
 });
+
+const archivePath = (path: string): string => {
+	const homePrefix = `${HOME}/`;
+	return path.startsWith(homePrefix) ? path.slice(homePrefix.length) : path.replace(/^\/+/, "");
+};

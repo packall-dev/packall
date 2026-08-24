@@ -27,6 +27,8 @@
 export type Artifact = {
 	/** Absolute path in the terminal's filesystem. */
 	readonly path: string;
+	/** Loose bundle metadata written by the same run, for named bulk downloads. */
+	readonly summaryPaths: ReadonlyArray<string>;
 	readonly bytes: number;
 	/** The command that produced it, as it was typed. */
 	readonly command: string;

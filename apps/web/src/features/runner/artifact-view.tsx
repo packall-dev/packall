@@ -2,10 +2,10 @@
  * The artifact panel, wired to the workspace.
  *
  * Both buttons run commands rather than calling into the filesystem directly —
- * `download <path>…` and `rm <path>…`, typed into the terminal where you can
- * see them — which is why this needs the workspace and the panel itself does
- * not. See `artifact-panel.tsx` for why that indirection is the honest way
- * round.
+ * `download [--zip <name>] <path>…` and `rm <path>…`, typed into the terminal
+ * where you can see them — which is why this needs the workspace and the panel
+ * itself does not. See `artifact-panel.tsx` for why that indirection is the
+ * honest way round.
  */
 
 import { quoteArgument } from "@packall/cli";
@@ -22,6 +22,9 @@ export function Artifacts() {
 			store={artifacts}
 			onDelete={(chosen) => submit(commandOver("rm", chosen))}
 			onDownload={(chosen) => submit(commandOver(DOWNLOAD, chosen))}
+			onDownloadAll={(chosen, archiveName) =>
+				submit(downloadCommandOver(chosen, archiveName))
+			}
 		/>
 	);
 }
@@ -34,3 +37,16 @@ export function Artifacts() {
  */
 export const commandOver = (command: string, artifacts: ReadonlyArray<Artifact>): string =>
 	[command, ...artifacts.map((artifact) => quoteArgument(artifact.path))].join(" ");
+
+export const downloadCommandOver = (
+	artifacts: ReadonlyArray<Artifact>,
+	archiveName: string,
+): string => {
+	const name = archiveName.trim();
+	if (name.length === 0) return commandOver(DOWNLOAD, artifacts);
+
+	const paths = new Set(
+		artifacts.flatMap((artifact) => [artifact.path, ...artifact.summaryPaths]),
+	);
+	return [DOWNLOAD, "--zip", quoteArgument(name), ...[...paths].map(quoteArgument)].join(" ");
+};

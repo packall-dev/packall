@@ -1,5 +1,11 @@
 # @packall/web
 
+## 0.1.7
+
+### Patch Changes
+
+- Add an optional ZIP name beside the artifact filter. A named bulk download keeps each artifact's folder path and includes loose `IMPORT.md` and `bundle-manifest.json` files; an empty name still downloads every artifact separately.
+
 ## 0.1.6
 
 ### Patch Changes
