@@ -21,6 +21,7 @@
 
 import type { Command, CommandName, ExecResult, ResolvedCommandContext } from "just-bash/browser";
 
+import { MANIFEST_FILE, README_FILE } from "@packall/core";
 import type { TerminalInput, Writer } from "@/lib/browser";
 import { run, RunOutcome } from "@/lib/browser";
 import { displayArgv } from "../command";
@@ -329,7 +330,20 @@ const runPackall = async (
 	return { stdout, stderr: "", exitCode: result.exitCode };
 };
 
-const describeArtifacts = async (
+/**
+ * The two files a bundle carries to describe itself.
+ *
+ * Written loose beside the tarballs by `--layout dir` and `--layout flat`, and
+ * sealed inside the archive by every other layout — so listing them here would
+ * make the same run report a different number of artifacts depending on how it
+ * was laid out. They are also not what the panel is for: nobody downloads a
+ * bundle to get its README.
+ */
+const SUMMARY_FILES: ReadonlySet<string> = new Set([MANIFEST_FILE, README_FILE]);
+
+// Exported for its own test: the rule about what counts is worth pinning
+// without booting a terminal to get at it.
+export const describeArtifacts = async (
 	paths: ReadonlyArray<string>,
 	args: ReadonlyArray<string>,
 	context: ResolvedCommandContext,
@@ -347,9 +361,12 @@ const describeArtifacts = async (
 		})),
 	);
 
-	return stats.flatMap(({ path, info }) =>
-		info === undefined || !info.isFile ? [] : { path, bytes: info.size, command, at },
-	);
+	return stats.flatMap(({ path, info }) => {
+		if (info === undefined || !info.isFile) return [];
+		if (SUMMARY_FILES.has(path.slice(path.lastIndexOf("/") + 1))) return [];
+
+		return { path, bytes: info.size, command, at };
+	});
 };
 
 /**

@@ -72,6 +72,12 @@ export function ArtifactPanel(props: Props) {
 	// run finishes, which is the moment somebody is reading it.
 	const isEmpty = artifacts.length === 0;
 
+	// Each button's name and its tooltip are the same words, because an icon with
+	// none on it has to say what it does somewhere. `Download all` is what the
+	// actions bar called this until it moved up here to sit with the artifacts.
+	const downloadAll = isFiltered ? `Download the ${String(shown.length)} shown` : "Download all";
+	const clearAll = isFiltered ? `Clear the ${String(shown.length)} shown` : "Clear all";
+
 	return (
 		<section>
 			{/*
@@ -80,32 +86,58 @@ export function ArtifactPanel(props: Props) {
 			 * ride the rule — that is what `trailing` is for — so this reads as
 			 * one more section of the column instead of a table dropped into it.
 			 *
-			 * `clear` acts on what is *shown*, which is the list you are looking
-			 * at. Filtering to three of twenty-eight and then deleting all
+			 * Both act on what is *shown*, which is the list you are looking at.
+			 * Filtering to three of twenty-eight and then acting on all
 			 * twenty-eight would be a button doing something other than what the
-			 * screen said it would, on twenty-five files nobody asked about.
+			 * screen said it would — and for `clear` that is twenty-five files
+			 * nobody asked about.
 			 */}
 			<SectionLabel
 				icon={Archive}
 				trailing={
 					<>
-						<span className={"font-mono text-xs text-terminal-dim"}>
+						{/*
+						 * The bare number, because the word beside it says what is
+						 * being counted and `58 produced` then spends a third of the
+						 * rule saying it again. `12 of 58` keeps its words: that one
+						 * is two numbers, and two numbers side by side need to say
+						 * which is which.
+						 */}
+						<span className={"mr-2 font-mono text-xs text-terminal-dim"}>
 							{isFiltered
 								? `${String(shown.length)} of ${String(artifacts.length)}`
-								: `${String(artifacts.length)} produced`}
+								: String(artifacts.length)}
 						</span>
+						{/*
+						 * The pair every row wears, over all the rows at once. Icons
+						 * rather than `download all` and `clear`, because the rule is
+						 * twenty rem wide with a count already sitting on it — one
+						 * worded button fits beside that, two do not.
+						 *
+						 * Download appears at two artifacts. Below that the row's own
+						 * button is already the whole list, and a second button for
+						 * "all" of one thing is the same button twice.
+						 */}
+						{shown.length < 2 ? null : (
+							<Button
+								aria-label={downloadAll}
+								size={"icon-sm"}
+								title={downloadAll}
+								variant={"outline"}
+								onClick={() => onDownload(shown)}
+							>
+								<Download />
+							</Button>
+						)}
 						{shown.length === 0 ? null : (
 							<Button
-								size={"sm"}
-								title={
-									isFiltered
-										? `Deletes the ${shown.length} artifacts shown below`
-										: "Deletes every artifact below"
-								}
+								aria-label={clearAll}
+								size={"icon-sm"}
+								title={clearAll}
 								variant={"ghost"}
 								onClick={() => onDelete(shown)}
 							>
-								clear
+								<Trash2 />
 							</Button>
 						)}
 					</>

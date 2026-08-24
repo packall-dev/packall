@@ -16,29 +16,17 @@
  */
 
 import { Clipboard, ClipboardCheck, ClipboardX } from "lucide";
-import {
-	Check,
-	Download,
-	Flag,
-	Link2,
-	Package,
-	Play,
-	RotateCcw,
-	SquareTerminal,
-	X,
-	Zap,
-} from "lucide-react";
+import { Check, Flag, Link2, Package, Play, RotateCcw, SquareTerminal, X, Zap } from "lucide-react";
 import { MorphIcon } from "morphicons/react";
 
 import type { ReactNode, RefObject } from "react";
-import { Fragment, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 
 import { Input } from "@/ui/components/input";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui/components/tooltip";
-import { Artifacts, commandOver } from "./artifact-view";
+import { Artifacts } from "./artifact-view";
 import { SectionLabel } from "./chrome";
 import { Chip } from "./controls";
-import { DOWNLOAD } from "./shell/commands";
 import { useWorkspace } from "./workspace";
 
 type Props = {
@@ -80,13 +68,20 @@ export function ContextRail(props: Props) {
 			{/*
 			 * Stuck to the foot of the rail. It is a column with its own scroll,
 			 * and twenty artifacts pushed Run off the bottom of it: the command
-			 * was on screen and the button that runs it was not. `sticky
-			 * bottom-0` keeps it against the foot while everything above scrolls
-			 * under. The negative margins and matching padding are what let the
-			 * opaque background reach the rail's edges — without them the rows
-			 * scroll through the gutters on either side.
+			 * was on screen and the button that runs it was not. `sticky` keeps
+			 * it against the foot while everything above scrolls under. The
+			 * negative margins and matching padding are what let the opaque
+			 * background reach the rail's edges — without them the rows scroll
+			 * through the gutters on either side.
+			 *
+			 * The offset is `-bottom-6` and not `bottom-0` because sticky sticks
+			 * to the scrollport's *content* edge, which the rail's own `py-6`
+			 * insets by 24px. At `bottom-0` the bar stopped that far short of the
+			 * foot, and the list scrolled visibly through the strip underneath.
 			 */}
-			<section className={"sticky bottom-0 -mx-5 mt-auto -mb-6 bg-background px-5 pt-3 pb-6"}>
+			<section
+				className={"sticky -bottom-6 -mx-5 mt-auto -mb-6 bg-background px-5 pt-3 pb-6"}
+			>
 				<SectionLabel icon={Zap}>Actions</SectionLabel>
 				<div className={"mt-3"}>
 					<WorkspaceActions isBlocked={!hasInput} onRun={onRun} />
@@ -335,16 +330,17 @@ type ActionsProps = {
 };
 
 /**
- * The four things to do with a composed command.
+ * The three things to do with a composed command.
  *
- * Run is first and alone on its row, because it is the only one of the four
+ * Run is first and alone on its row, because it is the only one of the three
  * that does anything irreversible to the screen. Clear is last and furthest
  * from it: they are the two ends of the same row, and one of them throws away
  * what the other is about to use.
  *
- * Download all is here rather than only in the artifact panel because after a
- * long run it is the next thing anybody does, and the panel it lives in may be
- * seven rows down its own scroll by then.
+ * Download all was a fourth and is not here any more. It acts on artifacts
+ * rather than on the command, so it belongs on the artifacts' own rule beside
+ * their count — and two buttons a column apart, one worded and one an icon,
+ * doing the same thing to the same files, is one button too many.
  *
  * Exported because it has two homes and only ever one of them at a time: the
  * rail on a wide screen, the bar pinned to the foot of a narrow one. Every
@@ -354,12 +350,7 @@ type ActionsProps = {
 export function WorkspaceActions(props: ActionsProps) {
 	const { isBlocked, onRun } = props;
 
-	const { artifacts, search, submit, clear } = useWorkspace();
-
-	// Subscribed rather than read once: `list()` during render gives the right
-	// answer now and never again, so the disabled state would still say "no
-	// artifacts" after the run that produced them.
-	const produced = useSyncExternalStore(artifacts.subscribe, artifacts.list, artifacts.list);
+	const { search, clear } = useWorkspace();
 
 	const { state: shareState, copy } = useCopy();
 
@@ -390,13 +381,6 @@ export function WorkspaceActions(props: ActionsProps) {
 			/>
 
 			<ActionButton
-				icon={<Download aria-hidden className={"size-3.5"} />}
-				isDisabled={produced.length === 0}
-				label={"Download all"}
-				onClick={() => submit(commandOver(DOWNLOAD, produced))}
-			/>
-
-			<ActionButton
 				icon={<RotateCcw aria-hidden className={"size-3.5"} />}
 				isDisabled={search.length === 0}
 				label={"Clear"}
@@ -418,9 +402,10 @@ function ActionButton(props: ActionButtonProps) {
 
 	/*
 	 * `nowrap` and one step in from `tracking-widest`, because these sit two to
-	 * a row in a rail a little over twenty rem wide and `DOWNLOAD ALL` was four
-	 * pixels too long for its half of it — so it broke across two lines and made
-	 * that one button taller than the three beside it.
+	 * a row in a rail a little over twenty rem wide, and a label four pixels too
+	 * long for its half of it breaks across two lines and makes that one button
+	 * taller than the ones beside it. `DOWNLOAD ALL` did exactly that before it
+	 * moved to the artifact panel.
 	 */
 	return (
 		<button

@@ -2,7 +2,7 @@
 
 Bundle npm packages **and their complete dependency closure** into tarballs you can carry across an air gap and import into a registry on a restricted network.
 
-A rebuild of [`arti-bundle`](https://www.npmjs.com/package/arti-bundle) that fixes what it got wrong.
+A rebuild of [`arti-bundle`](https://www.npmjs.com/package/arti-bundle) with some improvements.
 
 ```bash
 npmb react@18.2.0 lodash @babel/core@^7
@@ -124,6 +124,8 @@ This is usually the better fit for a restricted network: the file is a reviewabl
 
 `--layout dir` — the unpacked tree, ready for `jf rt upload` or rsync.
 
+`--layout flat` — every tarball in one directory, nothing nested, for tooling that globs `*.tgz` rather than walking a registry tree. File names keep the scope (`@types-node@20.11.0.tgz`), which the registry file name drops — nothing reads the name on import, since `npm publish` takes a package's name and version from inside its tarball, and keeping it means `@types/node` and `node` cannot land on the same file.
+
 If you don't pass `--layout`, you are asked once — but only when it would actually matter: more than `--layout-threshold` archives (default 20), or duplication of 2x or worse. Transitive dependencies inflating the entry count is not a reason to ask; a handful of packages pulling in hundreds of distinct dependencies is just what a dependency tree looks like. In CI, behind a pipe, or with `--yes`, the default stands and nothing blocks.
 
 ### Inside a bundle
@@ -208,7 +210,7 @@ Input
 
 Output
   -o, --out DIR              output directory (default: the current directory)
-      --layout KIND          per-spec (default) | single | dir
+      --layout KIND          per-spec (default) | single | dir | flat
       --layout-threshold N   ask about layout above N archives, or 2x duplication (default 20, 0 disables)
       --archive-name NAME    base name for --layout single (default "bundle")
       --force                replace existing output files (--no-force refuses)

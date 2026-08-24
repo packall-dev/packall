@@ -145,6 +145,11 @@ export const chooseLayout = (
 						value: Layout.Dir,
 						description: "For `jf rt upload` or rsync straight out of the directory.",
 					},
+					{
+						title: "flat — every tarball in one directory, no archive",
+						value: Layout.Flat,
+						description: "For tooling that globs `*.tgz` out of one directory.",
+					},
 				],
 			}),
 		).pipe(

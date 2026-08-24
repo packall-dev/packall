@@ -5,7 +5,7 @@
  * behaviours: leaving debris in the working directory, hanging on a dead
  * network, and producing a bundle whose contents nobody can audit.
  */
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -361,6 +361,139 @@ describe("bundle — dir layout", () => {
 		expect(top).toContain("app");
 		expect(top).toContain("bundle-manifest.json");
 		expect(readdirSync(join(workDir, "out", "app", "-"))).toEqual(["app-1.0.0.tgz"]);
+	});
+});
+
+/**
+ * One directory, every tarball in it, nothing nested — for tooling that
+ * globs `*.tgz` rather than walking a registry tree.
+ */
+describe("bundle — flat layout", () => {
+	it("writes every tarball into one directory", async () => {
+		await runBundle(["app@1.0.0"], { layout: "flat" });
+
+		expect(readdirSync(join(workDir, "out")).toSorted()).toEqual([
+			"IMPORT.md",
+			"app@1.0.0.tgz",
+			"bundle-manifest.json",
+			"lib@1.0.0.tgz",
+			"util@1.0.0.tgz",
+		]);
+	});
+
+	/**
+	 * `dir` reports its tree as one artifact because the paths are what make it
+	 * importable. Flat has no paths to preserve and every file publishes on its
+	 * own, so one artifact per tarball is what the directory actually holds —
+	 * reporting "1 artifact" over 56 files contradicted the run's own output.
+	 */
+	it("reports one artifact per file, not one for the directory", async () => {
+		const result = await runBundle(["app@1.0.0"], { layout: "flat" });
+
+		// Three tarballs, plus the manifest and the import guide — every loose
+		// file the run wrote, so the count matches what `ls` shows.
+		expect(
+			result.artifacts.map((artifact) => artifact.path.split(/[/\\]/).pop()).toSorted(),
+		).toEqual([
+			"IMPORT.md",
+			"app@1.0.0.tgz",
+			"bundle-manifest.json",
+			"lib@1.0.0.tgz",
+			"util@1.0.0.tgz",
+		]);
+	});
+
+	it("counts a package against its tarball, and none against the summary files", async () => {
+		const result = await runBundle(["app@1.0.0"], { layout: "flat" });
+		const byKind = (kind: string) => result.artifacts.filter((a) => a.kind === kind);
+
+		expect(byKind("archive").every((artifact) => artifact.packageCount === 1)).toBe(true);
+		expect(byKind("file").map((artifact) => artifact.packageCount)).toEqual([0, 0]);
+		expect(byKind("directory")).toHaveLength(0);
+	});
+
+	// Every artifact names a file that is actually there, and carries its size.
+	it("reports paths that exist, with their own byte counts", async () => {
+		const result = await runBundle(["app@1.0.0"], { layout: "flat" });
+
+		for (const artifact of result.artifacts) {
+			expect(existsSync(artifact.path)).toBe(true);
+			expect(artifact.bytes).toBeGreaterThan(0);
+		}
+	});
+
+	it("records the flat path in the manifest, so it points at a file that exists", async () => {
+		await runBundle(["app@1.0.0"], { layout: "flat" });
+
+		const manifest = JSON.parse(
+			readFileSync(join(workDir, "out", "bundle-manifest.json"), "utf8"),
+		) as Record<string, any>;
+
+		const util = manifest.packages.find((p: any) => p.name === "util");
+		expect(util.path).toBe("util@1.0.0.tgz");
+		expect(readdirSync(join(workDir, "out"))).toContain(util.path);
+	});
+
+	/**
+	 * Flattening to the registry file name would drop the scope, so
+	 * `@types/node` and `node` would both be `node-20.0.0.tgz` — two packages,
+	 * one file, the second landing on the first. A bundle short a package and
+	 * reported as complete is the one failure this tool exists to prevent, so
+	 * the scope is kept.
+	 */
+	it("keeps a scoped package and the unscoped one that shares its bare name", async () => {
+		const lookalikeCatalog: Catalog = {
+			"@types/node": { "20.0.0": {} },
+			node: { "20.0.0": {} },
+		};
+
+		await runBundle(
+			["@types/node@20.0.0", "node@20.0.0"],
+			{ layout: "flat" },
+			{},
+			lookalikeCatalog,
+		);
+
+		const written = readdirSync(join(workDir, "out")).toSorted();
+		expect(written).toContain("@types-node@20.0.0.tgz");
+		expect(written).toContain("node@20.0.0.tgz");
+		expect(written).not.toContain("node-20.0.0.tgz");
+	});
+
+	// Keeping the scope rules out the collision that matters, not every
+	// collision: `@a/b-c` and `@a-b/c` both flatten to `@a-b-c`. Silent if
+	// unguarded, which is the part that is not allowed — and unlike per-spec,
+	// here it is two *packages* rather than two archives.
+	it("refuses when two packages still want one file name, and names both", async () => {
+		const collidingCatalog: Catalog = {
+			"@a/b-c": { "1.0.0": {} },
+			"@a-b/c": { "1.0.0": {} },
+		};
+
+		const failure = await Effect.runPromise(
+			bundleEffect(
+				["@a/b-c@1.0.0", "@a-b/c@1.0.0"],
+				{ layout: "flat" },
+				{},
+				collidingCatalog,
+			).pipe(Effect.flip),
+		);
+
+		expect(failure).toBeInstanceOf(OutputError);
+		const message = String(failure);
+		expect(message).toContain("@a/b-c@1.0.0");
+		expect(message).toContain("@a-b/c@1.0.0");
+		expect(message).toContain("@a-b-c@1.0.0.tgz");
+		expect(message).toContain("--layout dir");
+	});
+
+	it("writes an import guide describing the flat layout, not the registry one", async () => {
+		await runBundle(["app@1.0.0"], { layout: "flat" });
+		const guide = readFileSync(join(workDir, "out", "IMPORT.md"), "utf8");
+
+		expect(guide).toContain("npm publish");
+		expect(guide).not.toContain("/-/");
+		expect(guide).not.toContain("jf rt upload");
 	});
 });
 

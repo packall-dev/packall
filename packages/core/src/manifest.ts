@@ -2,7 +2,7 @@
  * The manifest written into every bundle — the audit trail, answerable without
  * unpacking a single tarball. See `notes/requirements.md` § FR-10.
  */
-import { packagePath } from "./layout.js";
+import { bundlePath } from "./layout.js";
 import type { BundleOptions } from "./options.js";
 import { formatPlatformFilter } from "./platform.js";
 import type { Resolution, ResolvedPackage } from "./resolve.js";
@@ -82,7 +82,7 @@ export const buildManifest = (input: {
 		return {
 			name: pkg.name,
 			version: pkg.version,
-			path: packagePath(pkg.name, pkg.version),
+			path: bundlePath(input.options.layout, pkg.name, pkg.version),
 			tarball: pkg.manifest.dist.tarball,
 			integrity: pkg.manifest.dist.integrity,
 			shasum: pkg.manifest.dist.shasum,

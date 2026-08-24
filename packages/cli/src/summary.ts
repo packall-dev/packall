@@ -245,10 +245,13 @@ export const toText = (input: TextInput): string => {
 	if (!input.quiet) {
 		for (const artifact of result.artifacts.slice(0, 20)) {
 			const label = show(artifact.path);
-			lines.push(
-				`  ${label}  ${formatBytes(artifact.bytes)}  ` +
-					`(${pluralize(artifact.packageCount, "package")})`,
-			);
+			// The manifest and the import guide hold no packages, and "(0
+			// packages)" beside them reads as a fault rather than as a fact.
+			const count =
+				artifact.packageCount === 0
+					? ""
+					: `  (${pluralize(artifact.packageCount, "package")})`;
+			lines.push(`  ${label}  ${formatBytes(artifact.bytes)}${count}`);
 		}
 		if (result.artifacts.length > 20) {
 			lines.push(`  … and ${result.artifacts.length - 20} more`);
