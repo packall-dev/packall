@@ -88,7 +88,7 @@ export const descriptors = {
 		alias: "f",
 		metavar: "PATH",
 		description:
-			"Read specs from a file: a package.json (bundles its dependencies), or one spec per line with # and // comments. Detected by content, not extension",
+			"Read specs from a file: a package.json (bundles its dependencies), a lockfile (bundles the versions it pins), or one spec per line with # and // comments. Detected by content, not extension",
 		group: FlagGroup.Input,
 		type: { _tag: "File", mustExist: true },
 	},

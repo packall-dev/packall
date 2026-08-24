@@ -39,7 +39,7 @@ packall --file pnpm-lock.yaml
 
 Input can be package specs, a `package.json`, npm/pnpm/bun lockfile, or a text file with
 one spec per line. Use `--out` to choose the output directory, `--layout` to choose
-`per-spec`, `single`, or `dir`, and `--json` for machine-readable output.
+`per-spec`, `single`, `dir`, or `flat`, and `--json` for machine-readable output.
 
 The registry options cover `.npmrc` credentials and per-scope registries, `--timeout`,
 transient-only `--retries`, `--concurrency`, and `--rewrite-tarball-host`. Integrity is
@@ -47,24 +47,24 @@ verified by default; `--no-verify` is an explicit opt-out.
 
 ## Main options
 
-| Option            | Purpose                                                      |
-| ----------------- | ------------------------------------------------------------ |
-| `--file PATH`     | Read a `package.json`, lockfile, or spec list.               |
-| `--prod`          | Exclude `devDependencies` when reading a `package.json`.     |
-| `--lockfile MODE` | Detect, disable, require, or select a lockfile.              |
-| `--out DIR`       | Choose the output directory.                                 |
-| `--layout KIND`   | Write `per-spec` archives, one `single` archive, or a `dir`. |
-| `--all-versions`  | Bundle every published version matching a range.             |
-| `--platform LIST` | Restrict optional dependencies to selected platforms.        |
-| `--registry URL`  | Override the registry selected from `.npmrc`.                |
-| `--dry-run`       | Resolve and report without downloading.                      |
-| `--force`         | Replace existing output files.                               |
-| `--yes`           | Never prompt; use defaults.                                  |
+| Option            | Purpose                                                  |
+| ----------------- | -------------------------------------------------------- |
+| `--file PATH`     | Read a `package.json`, lockfile, or spec list.           |
+| `--prod`          | Exclude `devDependencies` when reading a `package.json`. |
+| `--lockfile MODE` | Detect, disable, require, or select a lockfile.          |
+| `--out DIR`       | Choose the output directory.                             |
+| `--layout KIND`   | Write `per-spec`, `single`, `dir`, or `flat` output.     |
+| `--all-versions`  | Bundle every published version matching a range.         |
+| `--platform LIST` | Restrict optional dependencies to selected platforms.    |
+| `--registry URL`  | Override the registry selected from `.npmrc`.            |
+| `--dry-run`       | Resolve and report without downloading.                  |
+| `--force`         | Replace existing output files.                           |
+| `--yes`           | Never prompt; use defaults.                              |
 
 The CLI’s generated reference documents every flag and default.
 
-For the complete option list and workflows, see the [packall documentation](https://packall.localhost/docs)
-and the [CLI API reference](https://packall.localhost/docs/api/cli).
+For the complete option list and workflows, see the [packall documentation](https://packall.vercel.app/docs)
+and the [CLI API reference](https://packall.vercel.app/docs/api/cli).
 
 ## License
 

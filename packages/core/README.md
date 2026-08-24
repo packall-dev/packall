@@ -49,8 +49,8 @@ In practice, compose the program with an Effect layer that provides `Registry`,
 `resolveLocked`, `bundleLocked`, input-file parsing, lockfile parsing, and manifest
 helpers for applications that need more control than `bundle` provides.
 
-See the [packall documentation](https://packall.localhost/docs) and the
-[`@packall/core` API reference](https://packall.localhost/docs/api/core) for the full
+See the [packall documentation](https://packall.vercel.app/docs) and the
+[`@packall/core` API reference](https://packall.vercel.app/docs/api/core) for the full
 typed surface.
 
 ## License

@@ -1,8 +1,8 @@
 # Packall web app
 
-The web app contains the documentation site and the browser runner. It runs the
-published `@packall/cli` command with browser-provided layers; `/run` is not a separate
-reimplementation of the bundler.
+The web app contains the documentation site and the browser runner. `/run` runs the
+workspace's own `@packall/cli` with browser-provided layers — same parser, same handler,
+same summary — rather than reimplementing the bundler.
 
 ## Development
 
@@ -12,8 +12,9 @@ From the repository root:
 pnpm run dev --filter @packall/web
 ```
 
-Run `docs:gen` before `dev` when the public package API or its TSDoc changes. It
-regenerates the API reference pages under `content/docs/api/`.
+`dev` and `build` both depend on turbo's `docs:gen`, which regenerates the API reference
+pages under `content/docs/api/` from each package's barrel. They are gitignored, so the
+task is how they get there. `turbo run docs:gen` runs it alone.
 
 The site is available at the Vite development URL, with [documentation](/docs) and the
 interactive runner at `/run`. The [generated API reference](/docs/api) is available from

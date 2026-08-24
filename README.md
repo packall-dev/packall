@@ -211,7 +211,8 @@ Input
 Output
   -o, --out DIR              output directory (default: the current directory)
       --layout KIND          per-spec (default) | single | dir | flat
-      --layout-threshold N   ask about layout above N archives, or 2x duplication (default 20, 0 disables)
+      --layout-threshold N   switch to --layout single above N archives, or at 2x
+                             duplication, without asking (omit to be asked at 20; 0 does neither)
       --archive-name NAME    base name for --layout single (default "bundle")
       --force                replace existing output files (--no-force refuses)
       --force-spec SPEC      always replace these specs, whatever --force says

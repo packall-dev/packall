@@ -8,10 +8,9 @@
  * navigation is the floating island that system specifies, with the hamburger
  * morph, the glass overlay and the staggered arrival.
  *
- * It won a comparison against a composition following `REDESIGN_PLAN.md`'s
- * narrative instead — both were built and looked at side by side rather than
- * argued about, which is why the plan's landing section reads differently to
- * this file.
+ * It won a comparison against an alternative composition — a problem-first
+ * narrative opening on a proof strip and a staged workflow — which was built
+ * too and looked at side by side rather than argued about.
  *
  * **The copy is short on purpose.** The first draft said everything the docs
  * say, and nobody reads a landing page twice. Every block here is the shortest

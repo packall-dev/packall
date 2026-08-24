@@ -34,10 +34,14 @@ configured and the host applies it to its own HTTP client. `resolveTls`, in the 
 entrypoint, is the same thing with `cafile` read from disk.
 
 ```ts
+import * as Effect from "effect/Effect";
 import { resolveTls } from "@packall/registry-npm/node";
 
-const { settings, warnings } = yield * resolveTls(npmrc);
-// settings: { rejectUnauthorized: boolean, ca: ReadonlyArray<string> }
+// Needs a FileSystem in context, since this is the variant that reads `cafile`.
+const program = Effect.gen(function* () {
+	const { settings, warnings } = yield* resolveTls(npmrc);
+	// settings: { rejectUnauthorized: boolean, ca: ReadonlyArray<string> }
+});
 ```
 
 An unreadable `cafile` is reported in `warnings` rather than failing — the system store may
@@ -66,8 +70,8 @@ Set `rewriteTarballHost: true` when a proxy returns tarball URLs on a host or pa
 should be replaced by the configured registry. The default uses the URL returned in the
 packument.
 
-See the [packall documentation](https://packall.localhost/docs) and the
-[`@packall/registry-npm` API reference](https://packall.localhost/docs/api/registry-npm)
+See the [packall documentation](https://packall.vercel.app/docs) and the
+[`@packall/registry-npm` API reference](https://packall.vercel.app/docs/api/registry-npm)
 for the complete API.
 
 ## License
