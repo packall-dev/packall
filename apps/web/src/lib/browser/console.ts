@@ -23,7 +23,7 @@ import * as Sink from "effect/Sink";
 import * as Stdio from "effect/Stdio";
 import * as Stream from "effect/Stream";
 
-import { Tty } from "@packall/cli";
+import { announcePlatform, Tty } from "@packall/cli";
 
 /** Somewhere to put text the command produced. */
 export type Writer = (text: string) => void;
@@ -42,6 +42,9 @@ export type ConsoleOptions = {
 	/** The exit code the handler asked for, so the shell's `$?` is the CLI's. */
 	readonly onExit?: ((code: number) => void) | undefined;
 };
+
+/** What this host calls itself. Not one of npm's `os` values, and not meant to be. */
+const PLATFORM = "browser";
 
 const decoder = new TextDecoder();
 
@@ -102,15 +105,22 @@ export const layerStdio = (options: ConsoleOptions): Layer.Layer<Stdio.Stdio> =>
  * is true for the same reason: the session hands the keyboard to a prompt for
  * as long as one is on screen, so the CLI's questions are asked and answered
  * here exactly as they are at a workstation. See `layerTerminal`.
+ *
+ * `platform` is what this host calls itself, and saying it is not decorative:
+ * `announcePlatform` is what keeps those questions from throwing. See its own
+ * note — a page has no `process`, and Effect's prompts read one directly.
  */
 export const layerTty = (options: ConsoleOptions): Layer.Layer<Tty, never, Path.Path> =>
 	Layer.effect(Tty)(
 		Effect.gen(function* () {
 			const path = yield* Path.Path;
 
+			announcePlatform(PLATFORM);
+
 			return {
 				isInteractive: true,
 				canPrompt: true,
+				platform: PLATFORM,
 				columns: options.columns,
 				write: options.write,
 				writeOut: options.writeOut,

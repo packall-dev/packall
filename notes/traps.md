@@ -399,6 +399,38 @@ real terminal.
 Left to grow with its content it derives a row count from the output it has already printed,
 then grows again — a terminal 2,570px tall on a 512px screen.
 
+### A prompt in the browser died on `process`, and only in a production build
+
+`packall react --interactive` in a tab resolved its spec and then stopped with
+`ReferenceError: process is not defined` — pointing squarely at the resolver, which had just
+succeeded, and at the `Tty` service, which had been built precisely so nothing above it
+reads `process`.
+
+Neither was it. Effect's prompts choose between unicode and ASCII figures by reading
+`process.platform` themselves, in an `Effect.sync`, with no `typeof` guard — and there is
+nothing to put in front of it: `Prompt.Environment` is `FileSystem | Path | Terminal`, and
+the figures are not an option on the prompt. Every prompt renderer yields that value, so the
+first question the CLI asks is the first thing to touch it. `--interactive` reaches
+`choosePlatforms` immediately after the resolution, which is what put the crash right on top
+of the packages having just been counted.
+
+**The dev server hides it.** Something in it leaves a `{ env: … }` behind on `globalThis`,
+so `process.platform` is `undefined` and the prompt draws happily. Only the production
+bundle has no `process` at all — and a bare identifier that does not exist is a
+`ReferenceError`, not the `TypeError` an undefined binding would give. Reproducing it means
+`delete globalThis.process`, not `globalThis.process = undefined`; the two failures have
+different messages and only one of them is this one.
+
+Fixed at the service, not in the bundler. `Tty.platform` is what the host calls itself, and
+each host layer calls `announcePlatform` as it is built: Node finds the answer already
+there, a browser gets an object with that one property and nothing more. A `define` in
+`vite.config.ts` silences it too, and was rejected — it puts the answer where no reader of
+`@packall/cli` would look, and it is per-bundle, so the next embedder inherits the bug.
+
+While looking: `currentPlatform` in `@packall/core` read `process` from the _main_ entry,
+which the browser runner imports. Nothing called it, so it never fired. It lives behind
+`@packall/core/node` now.
+
 ### `wterm` already gets click-to-focus right, and an `onClick` breaks it
 
 It focuses only when the selection is collapsed, which is what keeps a drag across the output

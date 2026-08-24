@@ -58,7 +58,6 @@ export { parseDependencyTarget } from "./dependency-range.js";
 export type { PlatformConstraints, PlatformFilter, PlatformTarget } from "./platform.js";
 export {
 	allPlatforms,
-	currentPlatform,
 	formatPlatformFilter,
 	isIncluded,
 	parsePlatformTarget,

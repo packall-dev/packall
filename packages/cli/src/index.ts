@@ -26,7 +26,7 @@ export { flags, specsArgument } from "./flags.js";
 export type { LoadedNpmrc } from "./npmrc.js";
 export { Npmrc } from "./npmrc.js";
 export { Transport } from "./transport.js";
-export { Tty } from "./tty.js";
+export { announcePlatform, Tty } from "./tty.js";
 
 export { ForceMode } from "./enums/force-mode.js";
 export { OverwriteAnswer } from "./enums/overwrite-answer.js";

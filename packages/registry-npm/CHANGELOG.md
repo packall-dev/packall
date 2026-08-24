@@ -1,5 +1,12 @@
 # @packall/registry-npm
 
+## 0.5.0
+
+### Patch Changes
+
+- Updated dependencies
+  - @packall/core@0.5.0
+
 ## 0.4.1
 
 ### Patch Changes

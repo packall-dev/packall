@@ -42,12 +42,6 @@ export const platformTargets = (targets: ReadonlyArray<PlatformTarget>): Platfor
 	targets,
 });
 
-/** The machine we are currently running on. */
-export const currentPlatform = (): PlatformTarget => ({
-	os: process.platform,
-	cpu: process.arch,
-});
-
 /**
  * npm's documented `os` values, plus the names people actually type.
  *

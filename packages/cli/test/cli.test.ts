@@ -48,6 +48,7 @@ const testTty = (
 	return {
 		isInteractive: false,
 		canPrompt: false,
+		platform: process.platform,
 		columns: 80,
 		write: (text) => void written.push(text),
 		writeOut: (text) => void written.push(text),
