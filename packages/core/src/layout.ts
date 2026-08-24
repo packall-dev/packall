@@ -1,7 +1,8 @@
 /**
  * The on-disk shape of a bundle.
  *
- * Everything is laid out exactly the way a registry serves it:
+ * Under every layout but `flat`, everything is laid out exactly the way a
+ * registry serves it:
  *
  *     lodash/-/lodash-4.17.21.tgz
  *     @babel/core/-/core-7.24.0.tgz
@@ -13,7 +14,11 @@
  * The one shape worth noticing before editing anything here: a scoped
  * package's file name drops the scope, so `@babel/core` becomes
  * `core-7.24.0.tgz` under an `@babel/core/-/` directory.
+ *
+ * `flat` layout is the exception; `bundlePath` is where the two part company.
  */
+
+import { Layout } from "./enums/layout.js";
 
 /** Splits `@scope/name` into its parts. `scope` is undefined when unscoped. */
 export const splitName = (
@@ -46,7 +51,7 @@ export const MANIFEST_FILE = "bundle-manifest.json";
 export const README_FILE = "IMPORT.md";
 
 /**
- * Name of the archive produced for one root spec in `per-spec` layout.
+ * A flat, collision-free file name for one `name@version`.
  *
  * It is the spec, with the one character a file name cannot hold taken out:
  * `@types/react@19.2.18` becomes `@types-react@19.2.18.tgz`. So the name of the
@@ -76,34 +81,72 @@ export const README_FILE = "IMPORT.md";
  * has to cross-reference against a manifest.
  *
  * It does not make every collision impossible — `@a/b-c` and `@a-b/c` still
- * meet — so `assertDistinctOutputs` still runs. That pair is pathological; the
- * scoped-against-unscoped one is `@babel/core` beside `babel-core`, which is a
- * real migration somebody could be bundling.
+ * meet — so the run still checks before downloading anything. That pair is
+ * pathological; the scoped-against-unscoped one is `@babel/core` beside
+ * `babel-core`, which is a real migration somebody could be bundling.
  *
  * The leading `@` is safe here in a way it is not inside the archive: tar's
  * splice convention applies to the *file list* it is given, which is what
- * `archive.ts` guards with `./`. This is the output path, not an entry.
+ * `archive.ts` guards with `./`. These are output paths, not entries.
  */
-export const perSpecArchiveName = (name: string, version: string): string => {
+export const flatName = (name: string, version: string): string => {
 	const { scope, bare } = splitName(name);
 	const prefix = scope === undefined ? bare : `${scope}-${bare}`;
 	return `${prefix}@${version}.tgz`;
 };
 
+/**
+ * Name of the archive produced for one root spec in `per-spec` layout.
+ *
+ * The same rule as {@link flatName}, which is where the reasoning lives — a
+ * per-spec archive and a `flat` package tarball are both "one file in a
+ * directory, named for what is in it", and there is no reason for a directory
+ * of bundles and a directory of packages to be read differently.
+ */
+export const perSpecArchiveName = flatName;
+
+/**
+ * The path of one package tarball within a bundle. The one place the two
+ * shapes are chosen between, so a manifest and the tree it describes cannot
+ * drift apart.
+ *
+ * `flat` keeps a file name and no directories, and uses {@link flatName}
+ * rather than the registry file name: with the directories gone that name is
+ * all there is to tell two packages apart, and the registry one drops the
+ * scope, which would put `@types/node` and `node` on the same file. The name
+ * is free to differ — `npm publish <tarball>` reads a package's name and
+ * version from the `package.json` inside it, not from what the file is
+ * called.
+ */
+export const bundlePath = (layout: Layout, name: string, version: string): string =>
+	layout === Layout.Flat ? flatName(name, version) : packagePath(name, version);
+
 /** Name of the archive produced in `single` layout. */
 export const singleArchiveName = (base = "bundle"): string => `${base}.tgz`;
+
+/** Shared by both guides. */
+type GuideOptions = {
+	readonly packageCount: number;
+	readonly createdAt: string;
+	readonly toolVersion: string;
+	readonly layout: Layout;
+};
 
 /**
  * The import guide written into each bundle.
  *
  * Kept short and copy-pasteable on purpose: whoever opens this is mid-task on a
  * restricted network and does not want prose.
+ *
+ * Layout-aware, because the instructions genuinely differ — a registry-layout
+ * tree uploads into Artifactory as it stands and a flat directory does not, and
+ * a guide that said otherwise would be discovered to be wrong by somebody who
+ * can no longer look anything up.
  */
-export const importGuide = (options: {
-	readonly packageCount: number;
-	readonly createdAt: string;
-	readonly toolVersion: string;
-}): string =>
+export const importGuide = (options: GuideOptions): string =>
+	options.layout === Layout.Flat ? flatGuide(options) : treeGuide(options);
+
+const treeGuide = (options: GuideOptions): string =>
 	`# Importing this bundle
 
 ${options.packageCount} package tarball(s), laid out exactly as an npm registry serves them:
@@ -131,6 +174,34 @@ Publish each tarball individually:
 ## Verifying before import
 
     node -e "const m=require('./bundle/${MANIFEST_FILE}');console.log(m.packages.length+' packages')"
+
+Every entry in ${MANIFEST_FILE} carries the integrity string the source registry
+advertised, and each tarball was checked against it at download time.
+`;
+
+const flatGuide = (options: GuideOptions): string =>
+	`# Importing this bundle
+
+${options.packageCount} package tarball(s), side by side in this one directory:
+
+    <name>@<version>.tgz
+    @<scope>-<name>@<version>.tgz
+
+Created ${options.createdAt} by packall ${options.toolVersion}.
+See ${MANIFEST_FILE} for the full list with checksums.
+
+## Publishing into a registry
+
+\`npm publish\` reads each package's name and version from the \`package.json\`
+inside its tarball, so neither the file names nor the order matter:
+
+    for f in *.tgz; do npm publish --registry <url> "$f"; done
+
+For a tree that uploads into Artifactory as it stands, use --layout dir instead.
+
+## Verifying before import
+
+    node -e "const m=require('./${MANIFEST_FILE}');console.log(m.packages.length+' packages')"
 
 Every entry in ${MANIFEST_FILE} carries the integrity string the source registry
 advertised, and each tarball was checked against it at download time.

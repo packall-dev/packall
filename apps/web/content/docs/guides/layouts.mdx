@@ -1,9 +1,9 @@
 ---
 title: Output layouts
-description: One tarball per package, one for everything, or an unpacked tree.
+description: One tarball per package, one for everything, an unpacked tree, or one flat directory.
 ---
 
-## The three layouts
+## The four layouts
 
 **`per-spec`** (default) — one tarball per requested package, each with its own complete
 closure. Shared dependencies repeat, so the total is larger, but every tarball imports,
@@ -46,6 +46,28 @@ Three packages rather than four: `react` is in there once.
 packall react@19.2.8 --layout dir --out ./bundles
 ```
 
+**`flat`** — every tarball in one directory, nothing nested. No archive step. For tooling
+that globs `*.tgz` rather than walking a registry tree.
+
+```bash
+packall react@19.2.8 react-dom@19.2.8 --layout flat --out ./bundles
+```
+
+```
+./bundles/
+  IMPORT.md
+  bundle-manifest.json
+  react-dom@19.2.8.tgz
+  react@19.2.8.tgz
+  scheduler@0.27.0.tgz
+```
+
+File names keep the scope — `@types/node` is `@types-node@20.11.0.tgz`, not
+`node-20.11.0.tgz`. Dropping it, as the registry file name does, would put `@types/node`
+and `node` on the same file and lose one of them. Nothing reads the name on the way back
+in: `npm publish` takes a package's name and version from the `package.json` inside the
+tarball, and the tarballs here are the registry's own, unmodified.
+
 ## Being asked
 
 Leave `--layout` off and you are asked once, but only when it would matter: more than
@@ -57,6 +79,7 @@ Leave `--layout` off and you are asked once, but only when it would matter: more
   per-spec — 2 tarballs, import and roll back one at a time
 ❯ single — one tarball, 1 packages, deduplicated
   dir — unpacked tree, no archive
+  flat — every tarball in one directory, no archive
 ```
 
 Transitive dependencies inflating the entry count is not a reason to ask — a handful of

@@ -114,7 +114,7 @@ describe("what is reported as an artifact", () => {
 		expect(written).toEqual([`${HOME}/bundle.tgz`]);
 	});
 
-	it("covers copies and links, which is how a `--layout dir` run emits", async () => {
+	it("covers copies and links, which is how `linkOrCopy` stages an archive", async () => {
 		const { written, run } = harness();
 
 		await run((fileSystem) =>
@@ -125,6 +125,86 @@ describe("what is reported as an artifact", () => {
 		);
 
 		expect(written).toEqual([`${HOME}/source.tgz`, `${HOME}/copy.tgz`]);
+	});
+
+	/**
+	 * `--layout dir` and `--layout flat` both finish with a recursive copy out of
+	 * staging, and it used to fail there: the method was not implemented, so it
+	 * answered `NotFound` and the run reported "could not write output tree"
+	 * having already downloaded everything.
+	 */
+	it("records every file a recursive copy lands, not the directory", async () => {
+		const { backing, written, run } = harness();
+
+		await run((fileSystem) =>
+			Effect.gen(function* () {
+				const staging = yield* fileSystem.makeTempDirectoryScoped({
+					prefix: "packall-",
+				});
+				yield* fileSystem.writeFileString(
+					`${staging}/lodash/-/lodash-4.17.21.tgz`,
+					"tarball",
+				);
+				yield* fileSystem.writeFileString(`${staging}/bundle-manifest.json`, "{}");
+				yield* fileSystem.copy(staging, "out");
+			}),
+		);
+
+		// The staging writes are absent and the copied files are present
+		// one by one, which is what the download list needs.
+		expect(written.toSorted()).toEqual([
+			`${HOME}/out/bundle-manifest.json`,
+			`${HOME}/out/lodash/-/lodash-4.17.21.tgz`,
+		]);
+
+		expect(await backing.exists(`${HOME}/out/lodash/-/lodash-4.17.21.tgz`)).toBe(true);
+	});
+
+	// `flat` puts every tarball at the top level, so the copy is one level deep
+	// and the names carry an `@`.
+	it("lands a flat tree, scoped names included", async () => {
+		const { backing, written, run } = harness();
+
+		await run((fileSystem) =>
+			Effect.gen(function* () {
+				const staging = yield* fileSystem.makeTempDirectoryScoped({
+					prefix: "packall-",
+				});
+				yield* fileSystem.writeFileString(`${staging}/@types-node@20.0.0.tgz`, "tarball");
+				yield* fileSystem.writeFileString(`${staging}/node@20.0.0.tgz`, "tarball");
+				yield* fileSystem.copy(staging, "out");
+			}),
+		);
+
+		expect((await backing.readdir(`${HOME}/out`)).toSorted()).toEqual([
+			"@types-node@20.0.0.tgz",
+			"node@20.0.0.tgz",
+		]);
+		expect(written).toHaveLength(2);
+	});
+
+	/**
+	 * `--out` defaults to `.`, which already holds whatever the user put there.
+	 * Walking the destination to find what a copy landed offers those files back
+	 * as artifacts this run produced — a `package.json` somebody was bundling
+	 * *from*, listed as something the bundle wrote.
+	 */
+	it("does not claim files that were already in the output directory", async () => {
+		const { backing, written, run } = harness();
+
+		await backing.writeFile(`${HOME}/package.json`, "{}");
+
+		await run((fileSystem) =>
+			Effect.gen(function* () {
+				const staging = yield* fileSystem.makeTempDirectoryScoped({
+					prefix: "packall-",
+				});
+				yield* fileSystem.writeFileString(`${staging}/is-odd@3.0.1.tgz`, "tarball");
+				yield* fileSystem.copy(staging, ".");
+			}),
+		);
+
+		expect(written).toEqual([`${HOME}/is-odd@3.0.1.tgz`]);
 	});
 
 	it("excludes anything written into a staging tree", async () => {

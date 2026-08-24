@@ -34,6 +34,7 @@ it is recorded as _"X, revised from Y"_ rather than as X alone.
 | 18  | Shell confinement             | **None, and none is needed.** The filesystem is a `Map` in the tab; there is no host, no network from the shell, no `js-exec`, no subprocesses. Confining to `/home/user` would break `--out /tmp/x` and the staging root in exchange for nothing the browser was not already enforcing                      |
 | 19  | Bash command table            | **An allow-list, not the default eighty.** Out: what cannot work in a browser (`gzip`, `gunzip`, `zcat`, all on `node:zlib`), what nests a shell in a shell (`bash`, `sh`), and what blocks the single queue that draws the prompt (`sleep`, `timeout`)                                                      |
 | 20  | `per-spec` archive names      | **The spec, minus the one character a file name cannot hold.** `@types/react@19.2.18` → `@types-react@19.2.18.tgz`. See below                                                                                                                                                                                |
+| 21  | `flat` layout file names      | **The same rule, not the registry's.** A flat directory has only the file name to tell two packages apart, and the registry name drops the scope. Nothing reads the name on import, so keeping it is free. See below                                                                                         |
 
 ## The `Archiver` service
 
@@ -184,6 +185,18 @@ checked — an unscoped npm name may not begin with one. The version joins with 
 This is a deliberate divergence from `npm pack`, which flattens and therefore has the
 collision. It does not rule out _every_ collision, and the residue is handled by refusing
 rather than by naming — see [traps.md](traps.md).
+
+## `flat` layout does not reuse the registry file name
+
+`flat` writes every tarball into one directory for tooling that globs `*.tgz`. The obvious
+name for each file is the one the registry serves it under — the last segment of
+`dist.tarball` — and that is the one name it must not use: it drops the scope, so
+`@types/node` and `node` are both `node-20.0.0.tgz` and one lands on the other.
+
+So flat files are named by the per-spec rule instead: `@types-node@20.0.0.tgz`. This costs
+nothing, because a tarball's name is not read on the way back in — `npm publish` takes the
+name and version from the `package.json` inside it. What is _inside_ each file is the
+registry's own tarball, unmodified, which is the part that has to match.
 
 ## Client state: settled by not needing one
 

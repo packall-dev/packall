@@ -32,6 +32,7 @@ import { Phase } from "./enums/phase.js";
 import type { BundlerError } from "./errors.js";
 import { OutputError } from "./errors.js";
 import {
+	flatName,
 	importGuide,
 	MANIFEST_FILE,
 	packagePath,
@@ -57,7 +58,7 @@ export type BundleArtifact = {
 	readonly path: string;
 	readonly bytes: number;
 	readonly packageCount: number;
-	/** Which spec this artifact covers. Absent for `single` and `dir`. */
+	/** Which spec this artifact covers. Only `per-spec` sets it. */
 	readonly spec?: string | undefined;
 	readonly version?: string | undefined;
 };
@@ -99,11 +100,12 @@ export type PlanSummary = {
 /**
  * The files a run will write, known before anything is downloaded.
  *
- * `dir` layout is the odd one: it merges a package tree into `outDir`, and
- * package paths are `name/-/name-version.tgz` — the same package at the same
- * version is the same bytes, so an overlap there is idempotent rather than
- * destructive. Only the two summary files are genuinely replaced, and those are
- * the ones worth guarding.
+ * `dir` and `flat` are the odd ones: they merge a package tree into `outDir`
+ * rather than writing an archive. Either way a package's path is derived from
+ * its name and version, so the same package at the same version is the same
+ * bytes at the same path — an overlap is idempotent rather than destructive.
+ * Only the two summary files are genuinely replaced, and those are the ones
+ * worth guarding.
  */
 export type PlannedOutput = {
 	readonly file: string;
@@ -294,7 +296,9 @@ export const plannedOutputs = (
 	resolution: Resolution,
 	options: BundleContext,
 ): ReadonlyArray<PlannedOutput> => {
-	if (options.layout === Layout.Dir) return [{ file: MANIFEST_FILE }, { file: README_FILE }];
+	if (options.layout === Layout.Dir || options.layout === Layout.Flat) {
+		return [{ file: MANIFEST_FILE }, { file: README_FILE }];
+	}
 	if (options.layout === Layout.Single) {
 		return [{ file: singleArchiveName(options.archiveName ?? "bundle") }];
 	}
@@ -371,6 +375,8 @@ const emit = (
 			return emitDirectory(input);
 		case Layout.PerSpec:
 			return emitPerSpec(input, staging);
+		case Layout.Flat:
+			return emitFlat(input, staging);
 	}
 };
 
@@ -458,6 +464,89 @@ const emitDirectory = (
 				packageCount: input.resolution.packages.length,
 			},
 		];
+	});
+
+/**
+ * The flat directory: every tarball side by side, no archive, no nesting.
+ *
+ * The tarballs are the untouched registry ones — only their names are ours,
+ * and `bundlePath` says why.
+ */
+const emitFlat = (
+	input: EmitInput,
+	staging: string,
+): Effect.Effect<
+	ReadonlyArray<BundleArtifact>,
+	BundlerError | PlatformError,
+	FileSystem.FileSystem | Path.Path
+> =>
+	Effect.gen(function* () {
+		const fs = yield* FileSystem.FileSystem;
+		const path = yield* Path.Path;
+
+		// Staged and then copied rather than written straight into `outDir`, so a
+		// failure partway through leaves the output directory as it was.
+		const flatDir = path.join(staging, "flat");
+		yield* fs.makeDirectory(flatDir, { recursive: true });
+
+		for (const pkg of input.resolution.packages) {
+			const parts = packagePath(pkg.name, pkg.version).split("/");
+			yield* linkOrCopy(
+				path.join(input.packagesDir, ...parts),
+				path.join(flatDir, flatName(pkg.name, pkg.version)),
+			);
+		}
+
+		yield* writeBundleMetadata({
+			dir: flatDir,
+			resolution: input.resolution,
+			included: input.resolution.packages,
+			options: input.options,
+			registryInfo: input.registryInfo,
+			sizes: input.report.sizes,
+		});
+
+		yield* fs.copy(flatDir, input.options.outDir, { overwrite: true }).pipe(
+			Effect.mapError(
+				(cause) =>
+					new OutputError(input.options.outDir, "could not write output tree", {
+						cause,
+					}),
+			),
+		);
+
+		// One artifact per file, not one for the directory.
+		//
+		// `dir` reports its tree as a single artifact because the tree is the
+		// unit: the paths are what make it importable, so half of it is worth
+		// nothing. Flat has no paths to preserve and every file stands on its
+		// own — `npm publish` takes them one at a time, in any order. Reporting
+		// one artifact there contradicted the directory it had just written, and
+		// the run said "1 artifact" over 56 files.
+		//
+		// The manifest and the import guide are counted too: under this layout
+		// they are loose files the run produced, and a count that omitted them
+		// would not match what `ls` shows.
+		const tarballs: ReadonlyArray<BundleArtifact> = input.resolution.packages.map((pkg) => ({
+			kind: ArtifactKind.Archive,
+			path: path.join(input.options.outDir, flatName(pkg.name, pkg.version)),
+			bytes: input.report.sizes.get(`${pkg.name}@${pkg.version}`) ?? 0,
+			packageCount: 1,
+		}));
+
+		const summaries = yield* Effect.forEach([MANIFEST_FILE, README_FILE], (file) =>
+			Effect.gen(function* () {
+				const info = yield* fs.stat(path.join(flatDir, file));
+				return {
+					kind: ArtifactKind.File,
+					path: path.join(input.options.outDir, file),
+					bytes: Number(info.size),
+					packageCount: 0,
+				} satisfies BundleArtifact;
+			}),
+		);
+
+		return [...tarballs, ...summaries];
 	});
 
 /**
@@ -597,6 +686,7 @@ const writeBundleMetadata = (input: {
 				packageCount: input.included.length,
 				createdAt: createdAt.toISOString(),
 				toolVersion: input.options.toolVersion,
+				layout: input.options.layout,
 			}),
 		);
 	});
@@ -609,6 +699,48 @@ const topLevelEntries = (
 		const fs = yield* FileSystem.FileSystem;
 		const entries = yield* fs.readDirectory(dir);
 		return entries.toSorted();
+	});
+
+/**
+ * `assertDistinctOutputs`, over package tarballs instead of archives.
+ *
+ * `flat` is the only layout with nothing but a file name to tell two packages
+ * apart — everywhere else a tarball keeps its unique `name/-/` directory. What
+ * is left to catch is the pathological pair, `@a/b-c` against `@a-b/c`; the
+ * plausible one is impossible by construction, which is what `flatName` buys.
+ */
+const assertDistinctFlatNames = (
+	resolution: Resolution,
+	options: BundleContext,
+): Effect.Effect<void, OutputError> =>
+	Effect.gen(function* () {
+		if (options.layout !== Layout.Flat) return;
+
+		const owners = new Map<string, Array<string>>();
+		for (const pkg of resolution.packages) {
+			const file = flatName(pkg.name, pkg.version);
+			const claimed = owners.get(file);
+
+			if (claimed === undefined) owners.set(file, [`${pkg.name}@${pkg.version}`]);
+			else claimed.push(`${pkg.name}@${pkg.version}`);
+		}
+
+		const collisions = [...owners].filter(([, packages]) => packages.length > 1);
+		if (collisions.length === 0) return;
+
+		const described = collisions
+			.map(([file, packages]) => `${packages.join(" and ")} would both be ${file}`)
+			.join("; ");
+
+		return yield* Effect.fail(
+			new OutputError(
+				options.outDir,
+				`two packages want the same file name — ${described}. \`flat\` layout has ` +
+					`only the file name to tell them apart, and the \`/\` in a scope becomes ` +
+					`a \`-\` to make one. Use --layout dir, which keeps each package in its ` +
+					`own directory.`,
+			),
+		);
 	});
 
 /**
@@ -701,6 +833,7 @@ const prepareOutputDir = (
 		const outDir = options.outDir;
 
 		yield* assertDistinctOutputs(resolution, options);
+		yield* assertDistinctFlatNames(resolution, options);
 
 		if (!options.force) {
 			const clashes: Array<string> = [];

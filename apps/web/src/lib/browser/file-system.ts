@@ -127,6 +127,32 @@ const make = (backing: IFileSystem, options: FileSystemOptions): FileSystem.File
 				),
 		});
 
+	/**
+	 * Records where each file of a copied tree landed.
+	 *
+	 * Walks the *source* and maps each path onto the destination, rather than
+	 * walking the destination afterwards. `--out` is frequently `.`, which
+	 * already holds whatever the user put there — a `package.json` they are
+	 * about to bundle from, most obviously — and walking the destination would
+	 * offer those back as though this run had produced them. Which is the thing
+	 * `onWrite` exists to avoid.
+	 *
+	 * Bundle trees are three levels at most — `name/-/file.tgz` — so the
+	 * recursion has nowhere to run away to.
+	 */
+	const recordCopied = (from: string, to: string): Effect.Effect<void, PlatformError> =>
+		Effect.gen(function* () {
+			const info = yield* attempt("copy", from, () => backing.stat(from));
+
+			if (!info.isDirectory) {
+				yield* Effect.sync(() => recordWrite(to));
+				return;
+			}
+
+			const entries = yield* attempt("copy", from, () => backing.readdir(from));
+			for (const entry of entries) yield* recordCopied(`${from}/${entry}`, `${to}/${entry}`);
+		});
+
 	const makeTemp = (prefix: string | undefined) =>
 		Effect.gen(function* () {
 			const path = `${TEMP_ROOT}/${prefix ?? ""}${suffix()}`;
@@ -184,6 +210,20 @@ const make = (backing: IFileSystem, options: FileSystemOptions): FileSystem.File
 			attempt("copyFile", at(toPath), () => backing.cp(at(fromPath), at(toPath))).pipe(
 				Effect.tap(() => Effect.sync(() => recordWrite(at(toPath)))),
 			),
+
+		// `--layout dir` and `--layout flat` both finish by copying their staging
+		// tree into `--out`, and without this they failed there — `makeNoop`
+		// answers an unimplemented method with `NotFound`, so the run reported
+		// "could not write output tree" after downloading everything.
+		//
+		// The tree is walked afterwards rather than the directory being recorded
+		// as one write, because the artifact list is a list of *files* somebody
+		// can download. One entry naming a directory is not something the page
+		// can offer.
+		copy: (fromPath, toPath) =>
+			attempt("copy", at(toPath), () =>
+				backing.cp(at(fromPath), at(toPath), { recursive: true }),
+			).pipe(Effect.andThen(() => recordCopied(at(fromPath), at(toPath)))),
 
 		// Hard links are what `linkOrCopy` reaches for first, and the in-memory
 		// filesystem implements them. The destination is recorded either way —

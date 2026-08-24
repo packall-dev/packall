@@ -15,8 +15,7 @@ not.
 
 ## Origin
 
-`packall` is a rebuild of [`arti-bundle`](https://www.npmjs.com/package/arti-bundle),
-motivated by seven specific defects. They are recorded because most of the functional
+`packall` is a rebuild of [`arti-bundle`](https://www.npmjs.com/package/arti-bundle), with some improvements. They are recorded because most of the functional
 requirements below exist to answer one of them, and because "why is this not just
 `npm pack`" is the first question anyone asks.
 
@@ -100,9 +99,10 @@ FR-22, which pulls the opposite way.
 
 ### Output
 
-**FR-11 — Three output layouts.** ✅
+**FR-11 — Four output layouts.** ✅
 `per-spec` (default) writes one archive per distinct root; `single` writes one deduplicated
-archive; `dir` writes an unpacked tree. `--archive-name` names the `single` archive.
+archive; `dir` writes an unpacked tree; `flat` writes every tarball into one directory with
+nothing nested. `--archive-name` names the `single` archive.
 
 **FR-12 — Registry layout, so importing needs no path rewriting.** ✅
 Entries inside a bundle sit at `lodash/-/lodash-4.17.21.tgz` and
@@ -124,6 +124,18 @@ It does not rule out _every_ collision — `@a/b-c` and `@a-b/c` still meet — 
 **refuses before downloading anything**, names both specs and the file they want, and points
 at `--layout single`. The check runs under `--force` too: that is permission to replace what
 was already in the directory, not to let one run overwrite itself.
+
+**FR-23 — `flat` layout keeps the scope in the file name.** ✅
+`flat` exists for tooling that globs `*.tgz` out of one directory rather than walking a
+registry tree. With the directories gone the file name is all there is to tell two packages
+apart, and the registry file name drops the scope — `@types/node` and `node` would both be
+`node-20.0.0.tgz`, and the second would land on the first. So `flat` names files by the same
+rule as a per-spec archive (§ FR-22): `@types-node@20.0.0.tgz`.
+
+The name is free to differ because nothing reads it on the way back in — `npm publish`
+takes a package's name and version from the `package.json` inside the tarball. The tarballs
+themselves are the registry's own, unmodified. The residual `@a/b-c` against `@a-b/c`
+collision **refuses before downloading anything**, as it does for per-spec.
 
 **FR-5 — Nothing is written outside the output directory.** ✅
 Every intermediate file lives in a scoped temp directory, so the scope closing — on success,

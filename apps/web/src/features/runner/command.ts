@@ -8,7 +8,7 @@
  * The types are static despite nothing here being hand-written: `descriptors`
  * is declared `as const`, so each flag's `_tag`, `default` and `choices` are
  * literal types, and `FlagValues` below is a mapped type over them. `layout` is
- * `"per-spec" | "single" | "dir" | undefined`, not `string`.
+ * `"per-spec" | "single" | "dir" | "flat" | undefined`, not `string`.
  */
 import type { FlagDescriptor } from "@packall/cli";
 import { descriptors, quoteArgument } from "@packall/cli";

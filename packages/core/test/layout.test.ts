@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
+import { Layout } from "../src/enums/layout.js";
 import {
+	bundlePath,
 	packagePath,
 	perSpecArchiveName,
 	singleArchiveName,
@@ -76,5 +78,38 @@ describe("archive names", () => {
 	it("names the single-layout archive", () => {
 		expect(singleArchiveName()).toBe("bundle.tgz");
 		expect(singleArchiveName("q3-deps")).toBe("q3-deps.tgz");
+	});
+});
+
+describe("bundlePath", () => {
+	it("uses the registry layout for every layout but flat", () => {
+		expect(bundlePath(Layout.PerSpec, "@babel/core", "7.24.0")).toBe(
+			"@babel/core/-/core-7.24.0.tgz",
+		);
+		expect(bundlePath(Layout.Single, "lodash", "4.17.21")).toBe("lodash/-/lodash-4.17.21.tgz");
+		expect(bundlePath(Layout.Dir, "lodash", "4.17.21")).toBe("lodash/-/lodash-4.17.21.tgz");
+	});
+
+	it("flattens to a single file name under flat", () => {
+		expect(bundlePath(Layout.Flat, "lodash", "4.17.21")).toBe("lodash@4.17.21.tgz");
+		expect(bundlePath(Layout.Flat, "@babel/core", "7.24.0")).toBe("@babel-core@7.24.0.tgz");
+	});
+
+	it("produces no path separators under flat", () => {
+		expect(bundlePath(Layout.Flat, "@scope/pkg", "1.0.0")).not.toContain("/");
+	});
+
+	/**
+	 * Why flat does not reuse the registry file name: that one drops the scope,
+	 * so `@types/node` and `node` would be one file name at one version.
+	 * Nothing reads the name on the way back in, so keeping the scope costs
+	 * nothing and rules the collision out.
+	 */
+	it("cannot put a scoped package and an unscoped one at the same flat path", () => {
+		expect(bundlePath(Layout.Flat, "@types/node", "20.0.0")).not.toBe(
+			bundlePath(Layout.Flat, "node", "20.0.0"),
+		);
+		// What the registry file name would have produced for both.
+		expect(bundlePath(Layout.Flat, "@types/node", "20.0.0")).not.toBe("node-20.0.0.tgz");
 	});
 });

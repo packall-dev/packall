@@ -18,6 +18,12 @@ export const Layout = {
 	 * `jf rt upload` or rsync.
 	 */
 	Dir: "dir",
+	/**
+	 * Every tarball side by side in one directory — no archive, and no
+	 * `name/-/` nesting. For tooling that globs `*.tgz` out of one directory
+	 * rather than walking a registry tree.
+	 */
+	Flat: "flat",
 } as const;
 
 export type Layout = ValueOf<typeof Layout>;

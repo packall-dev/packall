@@ -127,7 +127,8 @@ export const descriptors = {
 	layout: {
 		name: "layout",
 		description:
-			"per-spec: one tarball per package (default) · single: one deduplicated tarball · dir: unpacked tree",
+			"per-spec: one tarball per package (default) · single: one deduplicated tarball · " +
+			"dir: unpacked tree · flat: one directory of tarballs, no nesting",
 		group: FlagGroup.Output,
 		type: { _tag: "Choice", choices: Layouts },
 	},
