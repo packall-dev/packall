@@ -1,5 +1,22 @@
 # @packall/web
 
+## 0.1.9
+
+### Patch Changes
+
+- `--interactive` now asks its questions in the runner instead of ending the run.
+
+  The terminal has been able to answer a prompt since it learned to lend out the keyboard;
+  what it could not do was draw one, because Effect's prompts read `process.platform` and a
+  page has no `process`. The `Tty` layer here now says which host this is — see the
+  `@packall/cli` note — so the platform and layout questions render in the tab the same way
+  they do at a workstation.
+
+- Updated dependencies
+  - @packall/core@0.5.0
+  - @packall/cli@0.5.0
+  - @packall/registry-npm@0.5.0
+
 ## 0.1.8
 
 ### Patch Changes

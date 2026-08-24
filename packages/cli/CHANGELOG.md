@@ -1,5 +1,35 @@
 # @packall/cli
 
+## 0.5.0
+
+### Minor Changes
+
+- Fix `ReferenceError: process is not defined` at the first question the CLI asks in a browser.
+
+  Effect's prompts pick between unicode and ASCII glyphs by reading `process.platform`
+  themselves — no `typeof` guard, and nothing to intercept it with, since `Prompt.Environment`
+  is `FileSystem | Path | Terminal` and the glyphs are not an option on the prompt. So
+  `packall react --interactive` in a page resolved its spec and then died on the question it
+  had done the resolving in order to ask. Only in a production bundle: a dev server leaves a
+  `process` object behind, which turns the read into `undefined` rather than a throw, so the
+  crash was invisible everywhere it could be debugged.
+
+  `Tty` gains `platform` — `process.platform` on Node, `browser` in a page — and every host
+  layer calls the new `announcePlatform` while it is being built. Node finds the question
+  already answered and this leaves it alone; a browser gets the smallest object that answers
+  that one question and nothing else.
+
+  `currentPlatform` moves from `@packall/core` to `@packall/core/node`. It reads `process`, so
+  it never belonged on an entry point that has to import cleanly in a browser — it was a
+  landmine rather than a live bug, since nothing called it. Import it from `/node` instead;
+  the rest of `platform.ts` is string work over what a manifest declares and stays where it is.
+
+### Patch Changes
+
+- Updated dependencies
+  - @packall/core@0.5.0
+  - @packall/registry-npm@0.5.0
+
 ## 0.4.1
 
 ### Patch Changes

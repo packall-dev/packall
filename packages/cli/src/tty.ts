@@ -49,6 +49,17 @@ export declare namespace Tty {
 		 * on any host that claims to be interactive.
 		 */
 		readonly canPrompt: boolean;
+		/**
+		 * What this host calls itself — `process.platform` on Node, `browser` in a
+		 * page.
+		 *
+		 * Nothing *above* this service reads it: the CLI has no branch on the
+		 * platform, and the one place the engine used to take one has moved behind
+		 * `@packall/core/node`. It is here because something *below* it reads the
+		 * same fact from a global only one of the two hosts has. See
+		 * `announcePlatform`, which is the whole of why the field exists.
+		 */
+		readonly platform: string;
 		/** Width available for the live line. */
 		readonly columns: number;
 		/** Writes to the diagnostic stream. Everything human-readable goes here. */
@@ -66,3 +77,33 @@ export declare namespace Tty {
 
 /** Service tag for the host. */
 export class Tty extends Context.Service<Tty, Tty.Service>()("@packall/cli/Tty") {}
+
+/**
+ * The one reader of `process` that a service cannot be put in front of.
+ *
+ * Effect's prompts choose between unicode and ASCII glyphs by reading
+ * `process.platform` themselves, in an `Effect.sync`, with no `typeof` guard —
+ * and there is nothing to intercept it with: `Prompt.Environment` is
+ * `FileSystem | Path | Terminal`, and the glyphs are not an option on the
+ * prompt. So in a page the first question the CLI asks dies on a bare
+ * `ReferenceError: process is not defined`, after the resolution it was asking
+ * about has already been paid for.
+ *
+ * Every host layer calls this while it is being built, which is why the answer
+ * is a field on the service rather than a constant here: only the layer knows
+ * which host this is, and there is exactly one layer per environment. Node
+ * finds the question already answered and this leaves it alone. A browser has
+ * no `process` to leave alone, so it gets the smallest object that answers this
+ * one question — nothing else about it is true, and nothing else should look
+ * true either.
+ *
+ * A build-time `define` in the page's bundler would also silence the crash, and
+ * was rejected: it puts the answer somewhere no reader of this package would
+ * think to look, and it is per-bundle rather than per-host, so a second
+ * embedder inherits the bug.
+ */
+export const announcePlatform = (platform: string): void => {
+	const host: { process?: { platform?: string | undefined } | undefined } = globalThis;
+	if (host.process === undefined) host.process = { platform };
+	else host.process.platform ??= platform;
+};
