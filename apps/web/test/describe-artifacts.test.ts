@@ -42,6 +42,24 @@ describe("describeArtifacts", () => {
 		expect(await pathsOf(written, contextOf(written))).toEqual([`${HOME}/react@19.2.8.tgz`]);
 	});
 
+	it("keeps loose summary paths with the visible artifacts", async () => {
+		const written = [
+			`${HOME}/react/@19.2.8.tgz`,
+			`${HOME}/bundle-manifest.json`,
+			`${HOME}/IMPORT.md`,
+		];
+		const [artifact] = await describeArtifacts(
+			written,
+			["packall", "react"],
+			contextOf(written),
+		);
+
+		expect(artifact?.summaryPaths).toEqual([
+			`${HOME}/bundle-manifest.json`,
+			`${HOME}/IMPORT.md`,
+		]);
+	});
+
 	// The names are matched as file names, not as substrings of a path.
 	it("keeps a package that merely looks like one of them", async () => {
 		const written = [`${HOME}/IMPORT.md@1.0.0.tgz`, `${HOME}/nested/bundle-manifest.json`];

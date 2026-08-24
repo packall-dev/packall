@@ -5,23 +5,22 @@
  * of their own beside the terminal — which is honest rather than a compromise,
  * since saving a file is not a terminal affordance in the first place.
  *
- * Both buttons run commands. Download is `download <path>…` and delete is
- * `rm <path>…`, typed into the terminal where you can see them, because a
- * button that quietly did its own thing would be a second implementation of
- * something the shell already does — and the panel would then be able to
- * disagree with `ls`. Running the command means it cannot: the list is checked
- * against the filesystem afterwards, so it is right whether you pressed a
- * button or typed it.
+ * Both buttons run commands. Downloads use `download <path>…`, with
+ * `--zip <name>` for a named bulk download, and delete uses `rm <path>…`.
+ * They are typed into the terminal where you can see them, because a button
+ * that quietly did its own thing would be a second implementation of something
+ * the shell already does — and the panel would then be able to disagree with
+ * `ls`. Running the command means it cannot: the list is checked against the
+ * filesystem afterwards, so it is right whether you pressed a button or typed
+ * it.
  *
  * It lists only what a `packall` run wrote. A file you made yourself is not an
  * artifact of anything and is not offered here — `download notes.txt` still
  * works, because that is a different question.
  *
  * **A run can be twenty-eight files long**, which is what `per-spec` means, so
- * past a handful the list scrolls and gains a filter. Both appear at the same
- * moment — the point where the list stops fitting on the screen is exactly the
- * point where finding one row in it becomes a task — and below it neither is
- * there, because a search box over five things you can already see is furniture.
+ * past a handful the list scrolls. Bulk controls share one row: paths take
+ * three parts and the optional ZIP name takes two.
  */
 import { Archive, Download, Trash2 } from "lucide-react";
 
@@ -48,21 +47,21 @@ type Props = {
 	store: ArtifactStore;
 	/** Runs `download <path>…`, which is also how you would do it without the button. */
 	onDownload: (artifacts: ReadonlyArray<Artifact>) => void;
+	onDownloadAll: (artifacts: ReadonlyArray<Artifact>, archiveName: string) => void;
 	/** Runs `rm <path>…`. The files go, and the list follows because they did. */
 	onDelete: (artifacts: ReadonlyArray<Artifact>) => void;
 };
 
 export function ArtifactPanel(props: Props) {
-	const { store, onDownload, onDelete } = props;
+	const { store, onDownload, onDownloadAll, onDelete } = props;
 
 	const artifacts = useSyncExternalStore(store.subscribe, store.list, store.list);
 	const [query, setQuery] = useState("");
+	const [archiveName, setArchiveName] = useState("");
 	const { ref, rowHeight } = useRowHeight();
 
 	const shown = useMemo(() => matching(artifacts, query), [artifacts, query]);
 
-	// The two arrive together: the list stops fitting and finding a row in it
-	// becomes a task at the same moment.
 	const isOverflowing = artifacts.length > VISIBLE_ROWS;
 	const isFiltered = shown.length !== artifacts.length;
 
@@ -75,7 +74,12 @@ export function ArtifactPanel(props: Props) {
 	// Each button's name and its tooltip are the same words, because an icon with
 	// none on it has to say what it does somewhere. `Download all` is what the
 	// actions bar called this until it moved up here to sit with the artifacts.
-	const downloadAll = isFiltered ? `Download the ${String(shown.length)} shown` : "Download all";
+	const downloadAll =
+		archiveName.trim().length > 0
+			? `Download ${isFiltered ? "shown" : "all"} as ${archiveName.trim()}`
+			: isFiltered
+				? `Download the ${String(shown.length)} shown`
+				: "Download all";
 	const clearAll = isFiltered ? `Clear the ${String(shown.length)} shown` : "Clear all";
 
 	return (
@@ -124,7 +128,7 @@ export function ArtifactPanel(props: Props) {
 								size={"icon-sm"}
 								title={downloadAll}
 								variant={"outline"}
-								onClick={() => onDownload(shown)}
+								onClick={() => onDownloadAll(shown, archiveName)}
 							>
 								<Download />
 							</Button>
@@ -146,15 +150,24 @@ export function ArtifactPanel(props: Props) {
 				Artifacts
 			</SectionLabel>
 
-			{!isOverflowing ? null : (
-				<Input
-					aria-label={"Filter artifacts by path"}
-					className={"mt-3 h-8 w-full"}
-					placeholder={"filter by path"}
-					type={"search"}
-					value={query}
-					onChange={(event) => setQuery(event.target.value)}
-				/>
+			{artifacts.length < 2 ? null : (
+				<div className={"mt-3 grid grid-cols-[3fr_2fr] gap-2"}>
+					<Input
+						aria-label={"Filter artifacts by path"}
+						className={"h-8"}
+						placeholder={"filter by path"}
+						type={"search"}
+						value={query}
+						onChange={(event) => setQuery(event.target.value)}
+					/>
+					<Input
+						aria-label={"ZIP file name"}
+						className={"h-8"}
+						placeholder={"zip name (optional)"}
+						value={archiveName}
+						onChange={(event) => setArchiveName(event.target.value)}
+					/>
+				</div>
 			)}
 
 			{/*

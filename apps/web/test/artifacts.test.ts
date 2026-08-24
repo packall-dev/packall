@@ -13,6 +13,7 @@ import { createArtifactStore } from "../src/features/runner/shell/artifacts";
 
 const artifact = (path: string, bytes = 10): Artifact => ({
 	path,
+	summaryPaths: [],
 	bytes,
 	command: "packall react",
 	at: new Date(0),
