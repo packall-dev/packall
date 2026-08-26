@@ -53,10 +53,30 @@ export function RunnerLayout(props: PropsWithChildren<Props>) {
 				 * The rail, on a screen with room for a column beside the canvas.
 				 * Not mounted at all below `lg` — the narrow layout takes the
 				 * same regions and puts each one where it belongs there.
+				 *
+				 * **Resizable, and by the browser's own handle.** The artifact
+				 * tree indents every level, so a bundle three directories deep
+				 * runs out of column before it runs out of name — and twenty-one
+				 * rem is the right *default* rather than the right width for
+				 * every run. `resize` needs an overflow other than `visible` to
+				 * apply at all, which this already has because the rail scrolls;
+				 * the only thing added is the property and the two bounds that
+				 * keep it from being dragged to nothing or over the terminal.
+				 *
+				 * The handle it draws sits in the bottom corner rather than
+				 * along the edge, which is the price of not writing a drag
+				 * implementation: pointer capture, a cursor that has to survive
+				 * leaving the element, and a width in React state that would
+				 * then fight the one the browser sets.
+				 *
+				 * Nothing has to be told about the new width. The canvas beside
+				 * this is `flex-1` and takes what is left, and the terminal
+				 * inside it fits itself with a `ResizeObserver` — so dragging
+				 * the rail reflows the screen to the column count it now has.
 				 */}
 				<div
 					className={
-						"hidden shrink-0 border-terminal-line lg:flex lg:w-[21rem] lg:flex-col lg:overflow-y-auto lg:border-r lg:px-5 lg:py-6"
+						"hidden shrink-0 border-terminal-line lg:flex lg:w-84 lg:max-w-180 lg:min-w-[18rem] lg:resize-x lg:flex-col lg:overflow-y-auto lg:border-r lg:px-5 lg:py-6"
 					}
 				>
 					<ContextRail onRun={onRun} />

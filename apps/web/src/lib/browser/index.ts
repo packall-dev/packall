@@ -33,7 +33,7 @@ import { layerChildProcessSpawner, layerNpmrc, layerTerminal, layerTransport } f
 
 export type { ConsoleOptions, Writer } from "./console.js";
 export { CAPACITY_BYTES } from "./file-system.js";
-export { HOME, shortenHome } from "./path.js";
+export { HOME, relativeToHome, resolveFromHome, ROOT_MARK, shortenHome } from "./path.js";
 export type { InputSink, TerminalInput, TerminalKey } from "./services.js";
 
 export type RunOptions = ConsoleOptions &

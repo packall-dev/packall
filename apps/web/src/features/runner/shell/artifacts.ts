@@ -19,6 +19,14 @@
  * typed, and the panel cannot end up advertising a download of a file that is
  * no longer there.
  *
+ * **Existence is asked of the file, not of the path.** A rename is the case
+ * where those two answers differ: `mv bundle.tgz offline.tgz` leaves nothing at
+ * the old path and has thrown nothing away, and a list that dropped the entry
+ * would be reporting a deletion that did not happen. Every artifact therefore
+ * carries the filesystem's own token for the file — see `identity` — and the
+ * check follows it. That is what lets the tree offer renaming at all, and it
+ * costs nothing to `mv` typed at the prompt, which is the same operation.
+ *
  * It lives as long as the tab does. Nothing is persisted — there is no
  * storage, no cache, no service worker — so a reload starts from nothing,
  * which is the same promise the upload disclaimer makes about attached files.
@@ -27,8 +35,21 @@
 export type Artifact = {
 	/** Absolute path in the terminal's filesystem. */
 	readonly path: string;
-	/** Loose bundle metadata written by the same run, for named bulk downloads. */
-	readonly summaryPaths: ReadonlyArray<string>;
+	/**
+	 * What the *file* is, as opposed to where it is.
+	 *
+	 * `mv` moves a file without changing it, so a list keyed on paths alone
+	 * loses a bundle the moment anybody renames one — and renaming is a thing
+	 * the tree offers and `mv` has always done. The in-memory filesystem hands
+	 * out a stable token per file (`memfs:1`), which survives a move of the
+	 * file *or of a directory above it*, so the reconciliation after each
+	 * command can follow an artifact instead of forgetting it.
+	 *
+	 * Optional because `FsStat.identity` is: a backend is allowed not to have
+	 * one. Without it the old rule applies — the path is the identity, and a
+	 * rename reads as a delete.
+	 */
+	readonly identity: string | undefined;
 	readonly bytes: number;
 	/** The command that produced it, as it was typed. */
 	readonly command: string;
@@ -45,6 +66,16 @@ export type ArtifactStore = {
 	 * should be offered a download of.
 	 */
 	readonly add: (artifacts: ReadonlyArray<Artifact>) => void;
+	/**
+	 * Follows one artifact to where it now is.
+	 *
+	 * Called before `retain` and for the same reason: the caller has just
+	 * looked at the filesystem, and what it found was the same file under
+	 * another name. Nothing else about the artifact changes — it is the same
+	 * bytes from the same run, so the command that produced it is still the
+	 * command that produced it.
+	 */
+	readonly move: (from: string, to: string) => void;
 	/**
 	 * Drops everything not in `paths`.
 	 *
@@ -78,6 +109,18 @@ export const createArtifactStore = (): ArtifactStore => {
 			const replaced = new Set(produced.map((artifact) => artifact.path));
 			artifacts = [...artifacts.filter((a) => !replaced.has(a.path)), ...produced];
 
+			announce();
+		},
+
+		move: (from, to) => {
+			if (from === to) return;
+
+			const moved = artifacts.map((artifact) =>
+				artifact.path === from ? { ...artifact, path: to } : artifact,
+			);
+			if (moved.every((artifact, at) => artifact === artifacts[at])) return;
+
+			artifacts = moved;
 			announce();
 		},
 

@@ -36,6 +36,53 @@ export const HOME = "/home/user";
 export const shortenHome = (path: string): string =>
 	path === HOME ? "~" : path.startsWith(`${HOME}/`) ? `~${path.slice(HOME.length)}` : path;
 
+/**
+ * The mark that stands in for the leading separator of an absolute path.
+ *
+ * U+2215 DIVISION SLASH, which draws as a solidus and is not one. A file tree
+ * splits a path on `/`, so `/tmp/out/react.tgz` opens with an empty segment and
+ * `--out /tmp/…` drew a nameless folder at the top of the panel with `tmp`
+ * inside it — a row for the separator itself. Swapping the character for one
+ * that looks the same and is not a separator makes `∕tmp` the top-level row it
+ * reads as.
+ *
+ * It never reaches the shell. `resolveFromHome` puts the real separator back,
+ * and the tooltip on a row shows the real path rather than this one.
+ */
+export const ROOT_MARK = "∕";
+
+/**
+ * A path as you would type it standing in the home directory.
+ *
+ * Which is where the shell starts, and where a run writes unless `--out` says
+ * otherwise — so this is the form a command in the terminal beside the panel
+ * would use, and the form the artifact tree draws.
+ *
+ * It exists because the alternative put `~` at the top of that tree as a row of
+ * its own: a folder nobody made, holding everything, offering to be renamed and
+ * downloaded and deleted like the bundle directories under it. Dropping the
+ * prefix drops the row, and what is left at the top level is what a run
+ * actually wrote.
+ *
+ * **A path outside home keeps its root, as a mark rather than a separator.**
+ * That is what makes this reversible — `~/tmp/x.tgz` becomes `tmp/x.tgz` and
+ * `/tmp/x.tgz` becomes `∕tmp/x.tgz`, so the two never collide and the way back
+ * is a question about the first character rather than a guess.
+ *
+ * **Nothing this returns begins with a separator**, which the tree relies on:
+ * every path it is given has a real first segment, so the first segment is
+ * never the empty string.
+ */
+export const relativeToHome = (path: string): string => {
+	if (path.startsWith(`${HOME}/`)) return path.slice(HOME.length + 1);
+
+	return path.startsWith("/") ? `${ROOT_MARK}${path.slice(1)}` : path;
+};
+
+/** The way back, for text that came off a row and is going to the shell. */
+export const resolveFromHome = (path: string): string =>
+	path.startsWith(ROOT_MARK) ? `/${path.slice(ROOT_MARK.length)}` : `${HOME}/${path}`;
+
 export const layerPath = (cwd: () => string): Layer.Layer<Path.Path> =>
 	Layer.effect(Path.Path)(
 		Effect.gen(function* () {
