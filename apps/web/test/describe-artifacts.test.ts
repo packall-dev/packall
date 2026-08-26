@@ -1,11 +1,19 @@
 /**
  * What counts as an artifact after a run.
  *
- * The panel answers "what did that command make", and a bundle's own summary
- * files are not that. They also only exist as loose files under `--layout dir`
- * and `--layout flat` — every other layout seals them inside the archive — so
- * counting them made the same bundle report a different number of artifacts
- * depending on how it was laid out.
+ * The panel answers "what did that command make", and the answer is every file
+ * the run wrote and left standing — the manifest and the import guide included.
+ * They were held out of this list for a while, on the grounds that only
+ * `--layout dir` and `--layout flat` write them loose while every other layout
+ * seals them inside the archive, so counting them makes the same bundle report
+ * a different number depending on how it was laid out. That is true, and it is
+ * a fact about the layouts: a panel that showed a directory with one of its
+ * three files missing was answering the question with less than the command
+ * made, and `IMPORT.md` is the file somebody carrying a bundle across an air
+ * gap most needs to have brought with them.
+ *
+ * What is still excluded is what is not a file: a path written and then
+ * removed, and the directories a `--layout dir` run makes on its way.
  */
 import type { ResolvedCommandContext } from "just-bash/browser";
 import { describe, expect, it } from "vitest";
@@ -32,42 +40,28 @@ const pathsOf = async (written: ReadonlyArray<string>, context: ResolvedCommandC
 	);
 
 describe("describeArtifacts", () => {
-	it("leaves out the manifest and the import guide", async () => {
+	it("keeps the manifest and the import guide, which are part of the bundle", async () => {
 		const written = [
 			`${HOME}/react@19.2.8.tgz`,
 			`${HOME}/bundle-manifest.json`,
 			`${HOME}/IMPORT.md`,
 		];
 
-		expect(await pathsOf(written, contextOf(written))).toEqual([`${HOME}/react@19.2.8.tgz`]);
+		expect(await pathsOf(written, contextOf(written))).toEqual(written);
 	});
 
-	it("keeps loose summary paths with the visible artifacts", async () => {
-		const written = [
-			`${HOME}/react/@19.2.8.tgz`,
-			`${HOME}/bundle-manifest.json`,
-			`${HOME}/IMPORT.md`,
-		];
-		const [artifact] = await describeArtifacts(
-			written,
-			["packall", "react"],
-			contextOf(written),
-		);
+	it("carries the command that produced them, so every file names its run", async () => {
+		const written = [`${HOME}/react@19.2.8.tgz`, `${HOME}/IMPORT.md`];
+		// The arguments, without the program name — `displayArgv` puts that on.
+		const artifacts = await describeArtifacts(written, ["react"], contextOf(written));
 
-		expect(artifact?.summaryPaths).toEqual([
-			`${HOME}/bundle-manifest.json`,
-			`${HOME}/IMPORT.md`,
+		expect(artifacts.map((artifact) => artifact.command)).toEqual([
+			"packall react",
+			"packall react",
 		]);
 	});
 
-	// The names are matched as file names, not as substrings of a path.
-	it("keeps a package that merely looks like one of them", async () => {
-		const written = [`${HOME}/IMPORT.md@1.0.0.tgz`, `${HOME}/nested/bundle-manifest.json`];
-
-		expect(await pathsOf(written, contextOf(written))).toEqual([`${HOME}/IMPORT.md@1.0.0.tgz`]);
-	});
-
-	it("still drops directories and paths that no longer exist", async () => {
+	it("drops directories and paths that no longer exist", async () => {
 		const written = [`${HOME}/react@19.2.8.tgz`, `${HOME}/tree`, `${HOME}/gone.tgz`];
 
 		expect(

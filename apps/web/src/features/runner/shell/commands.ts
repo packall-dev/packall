@@ -21,11 +21,12 @@
 
 import type { Command, CommandName, ExecResult, ResolvedCommandContext } from "just-bash/browser";
 
-import { MANIFEST_FILE, README_FILE } from "@packall/core";
 import type { TerminalInput, Writer } from "@/lib/browser";
 import { HOME, run, RunOutcome } from "@/lib/browser";
 import { displayArgv } from "../command";
 import type { Artifact } from "./artifacts";
+import type { TarEntry } from "./tar";
+import { createTar, readTar } from "./tar";
 import { createZip } from "./zip";
 
 /**
@@ -147,6 +148,18 @@ export const DOWNLOAD = "download";
 const ZIP_OPTION = "--zip";
 
 /**
+ * `tar` — the format this tool writes, which the shell could not open.
+ *
+ * A bundle produced by a run in this page could be downloaded and could not be
+ * looked at *in the page that wrote it*: `just-bash` has a `tar` and it refuses
+ * to run in a browser, and the compression commands this terminal leaves out
+ * are left out because they are built on `node:zlib`. Neither was ever about
+ * the algorithm — `modern-tar` is already here, packing the archives on the way
+ * out, and gzip is a browser API. See `tar.ts`.
+ */
+export const TAR = "tar";
+
+/**
  * `about` — the tool introducing itself.
  *
  * The page used to open by running `packall --help`, which put sixty lines of
@@ -179,6 +192,7 @@ export const shellCommands = (options: CommandOptions): ReadonlyArray<Command> =
 	...PROGRAMS.map((name) => packallCommand(name, options)),
 	{ name: ABOUT, execute: (_args, context) => runPackall(["--help"], context, options) },
 	downloadCommand(options),
+	tarCommand(),
 	...asides,
 ];
 
@@ -333,18 +347,26 @@ const runPackall = async (
 };
 
 /**
- * The two files a bundle carries to describe itself.
+ * Everything a run wrote and left standing, as the artifacts of that run.
  *
- * Written loose beside the tarballs by `--layout dir` and `--layout flat`, and
- * sealed inside the archive by every other layout — so listing them here would
- * make the same run report a different number of artifacts depending on how it
- * was laid out. They are also not what the panel is for: nobody downloads a
- * bundle to get its README.
+ * **Including the two files a bundle carries to describe itself**, which were
+ * held out of this list for a while and should not have been. The argument
+ * against them was that `--layout dir` and `--layout flat` write them loose
+ * beside the tarballs while every other layout seals them inside the archive,
+ * so counting them makes the same bundle report a different number of artifacts
+ * depending on how it was laid out — which is true, and is a fact about the
+ * layouts rather than a reason to hide a file. A panel that showed a directory
+ * with one of its three files missing was answering "what did that command
+ * make" with less than the command made, and `IMPORT.md` is the file somebody
+ * air-gapping a bundle most needs to have brought with them.
+ *
+ * The list is what still stands as a *file* when the run finished. A path that
+ * was written and then removed is not an artifact, and a directory is not one
+ * either — both are ordinary in a `--layout dir` run.
+ *
+ * Exported for its own test: the rule about what counts is worth pinning
+ * without booting a terminal to get at it.
  */
-const SUMMARY_FILES: ReadonlySet<string> = new Set([MANIFEST_FILE, README_FILE]);
-
-// Exported for its own test: the rule about what counts is worth pinning
-// without booting a terminal to get at it.
 export const describeArtifacts = async (
 	paths: ReadonlyArray<string>,
 	args: ReadonlyArray<string>,
@@ -353,27 +375,21 @@ export const describeArtifacts = async (
 	const command = displayArgv(args);
 	const at = new Date();
 
-	// A path that was written and then removed is not an artifact, and a
-	// directory is not one either — both are ordinary in a `--layout dir` run,
-	// so the list is what still stands as a file when the run finished.
 	const stats = await Promise.all(
 		paths.map(async (path) => ({
 			path,
 			info: await context.fs.stat(path).catch(() => undefined),
 		})),
 	);
-	const summaryPaths = stats.flatMap(({ path, info }) =>
-		info?.isFile === true && SUMMARY_FILES.has(path.slice(path.lastIndexOf("/") + 1))
-			? path
+
+	return stats.flatMap(({ path, info }) =>
+		info?.isFile === true
+			? // `identity` is what the panel follows a rename by. Read here
+				// rather than later because here is the one moment the file is
+				// certainly the one this run wrote.
+				{ path, identity: info.identity, bytes: info.size, command, at }
 			: [],
 	);
-
-	return stats.flatMap(({ path, info }) => {
-		if (info === undefined || !info.isFile) return [];
-		if (SUMMARY_FILES.has(path.slice(path.lastIndexOf("/") + 1))) return [];
-
-		return { path, summaryPaths, bytes: info.size, command, at };
-	});
 };
 
 /**
@@ -387,6 +403,13 @@ export const describeArtifacts = async (
  * Unlike the panel, this will download anything you point it at, including
  * files you made yourself — it is `cp` to your downloads folder, not a view of
  * the artifact list.
+ *
+ * **`--zip` is what makes a directory a legal argument**, and the asymmetry is
+ * the point rather than an omission. A browser saves files, not folders, so a
+ * folder has to become an archive on the way out; with `--zip` the archive and
+ * its name are both already asked for, and putting the folder in it invents
+ * nothing. Without one there is no archive to put anything in, so
+ * `download bundles/` still says so instead of guessing at a name.
  */
 const downloadCommand = (options: CommandOptions): Command => ({
 	name: DOWNLOAD,
@@ -405,25 +428,53 @@ const downloadCommand = (options: CommandOptions): Command => ({
 		// Every file is read before any of them is handed over, so a `download
 		// *.tgz` that names one path wrong reports it rather than saving half
 		// the set and then complaining.
-		const requested = await Promise.all(
-			paths.map(async (argument) => {
-				const path = context.fs.resolvePath(context.cwd, argument);
-				const info = await context.fs.stat(path).catch(() => undefined);
+		//
+		// One argument can be several files — that is what naming a directory
+		// under `--zip` means — so the results are flattened rather than paired
+		// with the arguments one to one. Errors keep the argument that caused
+		// them, because that is the word somebody typed.
+		const requested = (
+			await Promise.all(
+				paths.map(async (argument) => {
+					const path = context.fs.resolvePath(context.cwd, argument);
+					const info = await context.fs.stat(path).catch(() => undefined);
 
-				if (info === undefined) {
-					return { argument, error: "no such file or directory" as const };
-				}
+					if (info === undefined) {
+						return [{ argument, error: "no such file or directory" }];
+					}
 
-				// A directory would have to become an archive to leave the page,
-				// and inventing a zip nobody asked for is a worse answer than
-				// saying what this does not do.
-				if (!info.isFile) {
-					return { argument, error: "is a directory — download the files inside it" };
-				}
+					if (info.isFile) {
+						return [{ argument, path, bytes: await context.fs.readFileBuffer(path) }];
+					}
 
-				return { argument, path, bytes: await context.fs.readFileBuffer(path) };
-			}),
-		);
+					// A directory has to become an archive to leave the page.
+					// Under `--zip` there is already an archive being made and a
+					// name for it, so the folder is the obvious thing to put in
+					// it; without one there is nothing to put the files in, and
+					// inventing a zip nobody asked for is a worse answer than
+					// saying what this does not do.
+					if (archiveName === undefined) {
+						return [
+							{
+								argument,
+								error: `is a directory — name an archive with \`${ZIP_OPTION}\`, or download the files inside it`,
+							},
+						];
+					}
+
+					const inside = await filesUnder(context.fs, path);
+					if (inside.length === 0) return [{ argument, error: "is an empty directory" }];
+
+					return Promise.all(
+						inside.map(async (file) => ({
+							argument,
+							path: file,
+							bytes: await context.fs.readFileBuffer(file),
+						})),
+					);
+				}),
+			)
+		).flat();
 
 		let stderr = "";
 		let failed = false;
@@ -438,9 +489,16 @@ const downloadCommand = (options: CommandOptions): Command => ({
 		if (archiveName !== undefined) {
 			if (failed) return { stdout: "", stderr, exitCode: 1 };
 
-			const entries = requested.flatMap((entry) =>
-				"error" in entry ? [] : { path: archivePath(entry.path), bytes: entry.bytes },
-			);
+			// By path, because naming a folder and a file inside it is a
+			// reasonable thing to type and two entries for one file is not a
+			// reasonable thing to put in a ZIP.
+			const seen = new Set<string>();
+			const entries = requested.flatMap((entry) => {
+				if ("error" in entry || seen.has(entry.path)) return [];
+				seen.add(entry.path);
+
+				return { path: archivePath(entry.path), bytes: entry.bytes };
+			});
 			const name = archiveName.toLowerCase().endsWith(".zip")
 				? archiveName
 				: `${archiveName}.zip`;
@@ -457,7 +515,233 @@ const downloadCommand = (options: CommandOptions): Command => ({
 	},
 });
 
+/**
+ * `tar -c|-t|-x [-z] -f <archive> [-C <dir>] [<path>…]` — the bundle format,
+ * opened where it was written.
+ *
+ * **Gzip is detected rather than declared** when reading. `-z` is accepted and
+ * ignored on `-t` and `-x`, because the first two bytes of the file answer the
+ * question the flag was invented to ask, and GNU tar stopped requiring it long
+ * enough ago that nobody types it any more. On `-c` it is a request, since
+ * there is nothing to look at yet.
+ *
+ * **Bundled flags**, because `tar -xzf` is how the command is typed and
+ * `tar -x -z -f` is how nobody types it.
+ *
+ * A leading separator is dropped on extraction and a `..` segment is refused
+ * rather than resolved, so an archive cannot write outside the directory it was
+ * pointed at. There is no host here to protect — the filesystem is a `Map` in
+ * this tab — but a file that lands somewhere other than where the command said
+ * it would is a surprise wherever it happens.
+ */
+const tarCommand = (): Command => ({
+	name: TAR,
+	execute: async (args, context) => {
+		// `-xzf` is one argument and three flags, which is how the command is
+		// typed and how nobody types `-x -z -f`.
+		const flags = new Set(
+			args.flatMap((argument) =>
+				argument.startsWith("-") ? Array.from(argument.slice(1)) : [],
+			),
+		);
+		const archive = valueOf(args, "f");
+		const into = valueOf(args, "C");
+
+		const modes = ["c", "t", "x"].filter((mode) => flags.has(mode));
+		if (modes.length !== 1 || archive === undefined) return tarUsage();
+
+		const [mode] = modes;
+		const target = context.fs.resolvePath(context.cwd, archive);
+		const destination = context.fs.resolvePath(context.cwd, into ?? ".");
+
+		if (mode === "c") {
+			const named = args.filter(
+				(argument) =>
+					!argument.startsWith("-") && argument !== archive && argument !== into,
+			);
+			if (named.length === 0) return tarUsage();
+
+			const gathered = await Promise.all(
+				named.map(async (argument) => {
+					const path = context.fs.resolvePath(context.cwd, argument);
+					const info = await context.fs.stat(path).catch(() => undefined);
+
+					if (info === undefined) return { problem: `${argument}: no such file` };
+
+					return { paths: info.isFile ? [path] : await filesUnder(context.fs, path) };
+				}),
+			);
+
+			const problems = gathered
+				.map((entry) => ("problem" in entry ? `${TAR}: ${entry.problem}\n` : ""))
+				.join("");
+			if (problems.length > 0) return { stdout: "", stderr: problems, exitCode: 1 };
+
+			const paths = [...new Set(gathered.flatMap((entry) => entry.paths ?? []))].filter(
+				(path) => path !== target,
+			);
+			const packed = await Promise.all(
+				paths.map(async (path) => ({
+					bytes: await context.fs.readFileBuffer(path),
+					path: entryName(context.cwd, path),
+				})),
+			);
+
+			await context.fs.writeFile(target, await createTar(packed, flags.has("z")));
+
+			return { stdout: "", stderr: "", exitCode: 0 };
+		}
+
+		const info = await context.fs.stat(target).catch(() => undefined);
+		if (info === undefined || !info.isFile) {
+			return { stdout: "", stderr: `${TAR}: ${archive}: cannot open\n`, exitCode: 2 };
+		}
+
+		const entries = await readTar(await context.fs.readFileBuffer(target)).catch(
+			(cause: unknown) => (cause instanceof Error ? cause : new Error(String(cause))),
+		);
+
+		if (entries instanceof Error) {
+			return {
+				stdout: "",
+				stderr: `${TAR}: ${archive}: does not look like a tar archive\n`,
+				exitCode: 2,
+			};
+		}
+
+		if (mode === "t") {
+			return {
+				stdout: entries.map((entry) => `${entry.path}\n`).join(""),
+				stderr: "",
+				exitCode: 0,
+			};
+		}
+
+		const planned: ReadonlyArray<Unpacking> = entries.map((entry) => {
+			const inside = containedPath(entry.path);
+
+			return inside === undefined
+				? { problem: `refusing to write outside ${into ?? "."}: ${entry.path}` }
+				: { entry, target: `${destination}/${inside}` };
+		});
+
+		await Promise.all(
+			planned.map((step) => {
+				if (!("entry" in step)) return undefined;
+
+				return step.entry.isDirectory
+					? context.fs.mkdir(step.target, { recursive: true })
+					: context.fs.writeFile(step.target, step.entry.bytes);
+			}),
+		);
+
+		const stderr = planned
+			.map((step) => ("problem" in step ? `${TAR}: ${step.problem}\n` : ""))
+			.join("");
+
+		return { stdout: "", stderr, exitCode: stderr.length > 0 ? 1 : 0 };
+	},
+});
+
+/** One entry of a tarball, decided: written, made, or reported and skipped. */
+type Unpacking =
+	| { readonly entry: TarEntry; readonly target: string }
+	| { readonly problem: string };
+
+const tarUsage = (): ExecResult => ({
+	stdout: "",
+	stderr: `usage: ${TAR} -c|-t|-x [-z] -f <archive> [-C <dir>] [<path>...]\n`,
+	exitCode: 2,
+});
+
+/**
+ * The argument a bundled flag takes, which is the next one along.
+ *
+ * `-czf out.tgz` puts `f` last precisely so that the file follows the whole
+ * cluster, which is why this looks for the flag's *cluster* rather than for an
+ * argument equal to `-f`.
+ */
+const valueOf = (args: ReadonlyArray<string>, flag: string): string | undefined => {
+	const at = args.findIndex((argument) => argument.startsWith("-") && argument.endsWith(flag));
+
+	return at === -1 ? undefined : args.at(at + 1);
+};
+
+/**
+ * A path as it will be stored, which is as it was named.
+ *
+ * Relative to the directory the command ran in, so `cd src && tar -cf ../a.tar
+ * one.txt` stores `one.txt`, and stripped of its leading separator when it is
+ * somewhere else entirely — an archive path is relative by definition, and an
+ * absolute one is how an archive escapes the directory it is unpacked into.
+ *
+ * Not the rule `download --zip` uses — see `archivePath`, which is relative to
+ * home — and the two differ for a reason: `download` is driven by buttons in a
+ * panel that has no idea where the terminal happens to be, and an archive whose
+ * shape depended on that would be a button doing different things on different
+ * days.
+ */
+const entryName = (cwd: string, path: string): string => {
+	const prefix = cwd.endsWith("/") ? cwd : `${cwd}/`;
+
+	return path.startsWith(prefix) ? path.slice(prefix.length) : path.replace(/^[/]+/, "");
+};
+
+/**
+ * A path out of an archive, made relative to wherever it is being written.
+ *
+ * `undefined` when it cannot be — a `..` that would climb out, which is refused
+ * rather than clamped, because an archive asking to write above its destination
+ * is not one whose intent is worth guessing at.
+ */
+const containedPath = (path: string): string | undefined => {
+	const segments = path
+		.replace(/^[/]+/, "")
+		.split("/")
+		.filter((segment) => segment !== "." && segment !== "");
+
+	if (segments.includes("..")) return undefined;
+
+	return segments.join("/");
+};
+
 const archivePath = (path: string): string => {
 	const homePrefix = `${HOME}/`;
 	return path.startsWith(homePrefix) ? path.slice(homePrefix.length) : path.replace(/^\/+/, "");
+};
+
+/**
+ * Every file under a directory, in the order the tree walks them.
+ *
+ * Depth-first and sorted, so the same folder produces the same ZIP twice
+ * running — a diffable archive is worth the `sort`, and the directory listing
+ * of a `Map`-backed filesystem is in whatever order things were written.
+ *
+ * Empty directories are not carried across. A ZIP can hold one, and a bundle
+ * layout that produced one would be a bug rather than something to preserve.
+ *
+ * Exported for its own test: "what does naming a folder actually download" is
+ * the question this command's new half exists to answer.
+ */
+export const filesUnder = async (
+	fs: ResolvedCommandContext["fs"],
+	directory: string,
+): Promise<ReadonlyArray<string>> => {
+	const names = await fs.readdir(directory).catch(() => []);
+	// The root is the one directory whose path already ends in its separator.
+	const base = directory === "/" ? "" : directory;
+
+	const found = await Promise.all(
+		names.toSorted().map(async (name) => {
+			const path = `${base}/${name}`;
+			const info = await fs.stat(path).catch(() => undefined);
+
+			if (info === undefined) return [];
+			if (info.isFile) return [path];
+
+			return info.isDirectory ? filesUnder(fs, path) : [];
+		}),
+	);
+
+	return found.flat();
 };

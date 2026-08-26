@@ -13,7 +13,7 @@ import { createArtifactStore } from "../src/features/runner/shell/artifacts";
 
 const artifact = (path: string, bytes = 10): Artifact => ({
 	path,
-	summaryPaths: [],
+	identity: `memfs:${path}`,
 	bytes,
 	command: "packall react",
 	at: new Date(0),
@@ -78,6 +78,30 @@ describe("createArtifactStore", () => {
 		store.retain(new Set(["/home/user/a.tgz"]));
 
 		expect(store.list()).toBe(before);
+	});
+
+	it("follows a file to where it now is, and keeps everything else about it", () => {
+		const store = createArtifactStore();
+		store.add([artifact("/home/user/a.tgz", 20)]);
+
+		store.move("/home/user/a.tgz", "/home/user/offline.tgz");
+
+		expect(store.list()).toEqual([
+			{ ...artifact("/home/user/a.tgz", 20), path: "/home/user/offline.tgz" },
+		]);
+	});
+
+	it("says nothing about a move it did not make", () => {
+		const store = createArtifactStore();
+		store.add([artifact("/home/user/a.tgz")]);
+
+		const listener = vi.fn<() => void>();
+		store.subscribe(listener);
+
+		store.move("/home/user/notes.txt", "/home/user/renamed.txt");
+		store.move("/home/user/a.tgz", "/home/user/a.tgz");
+
+		expect(listener).not.toHaveBeenCalled();
 	});
 
 	it("stops notifying once unsubscribed", () => {

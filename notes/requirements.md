@@ -255,6 +255,17 @@ The command table is an **allow-list**. Out: what cannot work in a browser (`gzi
 and what blocks the single queue that draws the prompt (`sleep`, `timeout`). A command that
 is registered but cannot run is worse than one that is absent.
 
+`tar` is ours, and it is the counterpart to the paragraph above rather than an exception
+to it. `just-bash`'s own refuses to run in a browser, which had left the page unable to
+open the one format it produces. What kept `gunzip` out was `node:zlib` rather than
+compression: a browser has had `CompressionStream` and `DecompressionStream` for years,
+and `modern-tar` already packs every bundle on the way out — so nothing was missing but a
+command built on the right things.
+
+**FR-W4.1 — A bundle can be opened where it was written.** ✅
+`tar -tzf react-19.2.8.tgz` lists what a run put in an archive and `tar -xzf` unpacks it,
+so verifying a bundle does not mean downloading it first and finding another computer.
+
 **FR-W5 — The URL is the command.** ✅
 Query parameters mirror the flag names —
 `/run?spec=react@18.2.0&spec=lodash&layout=single&platform=win32,linux` — so a refresh keeps

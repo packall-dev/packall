@@ -1,5 +1,104 @@
 # @packall/web
 
+## 0.2.1
+
+### Patch Changes
+
+- Let the runner's left rail be dragged wider.
+
+  The artifact tree indents every level, so a bundle three directories deep runs out of
+  column before it runs out of name. Twenty-one rem is the right default and not the right
+  width for every run.
+
+  Native `resize`, which needs an overflow other than `visible` to apply and already had
+  one because the rail scrolls — so the change is the property and two bounds, rather than
+  a drag implementation with pointer capture and a width in React state that would fight
+  the one the browser sets. The canvas beside it is `flex-1` and takes what is left, and
+  the terminal fits itself to the columns it now has.
+
+## 0.2.0
+
+### Minor Changes
+
+- 5b0758e: Add `tar` to the browser terminal.
+
+  Every bundle a run produces is a `.tgz`, and the page could write one without being able
+  to open it. `just-bash` ships a `tar` that refuses to run in a browser, and the
+  compression commands this terminal leaves out are left out because they are built on
+  `node:zlib`.
+
+  Nothing was missing but a command. `modern-tar` already packs every bundle on the way
+  out, and gzip is `CompressionStream`, which a tab has had for years.
+
+  ```bash
+  tar -tzf react-19.2.8.tgz   # what a run actually put in the archive
+  tar -xzf react-19.2.8.tgz   # unpack it, here
+  tar -czf out.tgz src
+  ```
+
+  Gzip is detected from the file rather than declared with `-z`, which is accepted and
+  ignored on read. Archives are packed with the fixed timestamps and ownership the bundle
+  archiver uses, so the same tree twice is the same archive. Entries that would write
+  outside the destination are refused rather than resolved.
+
+- 52cb7d5: Show a run's artifacts as a file tree, and let a folder leave the page.
+
+  The artifact panel is now a real tree (`@pierre/trees`) rather than a flat list of
+  paths — a run writes a shape, and repeating its prefixes down a twenty-rem column was
+  throwing that shape away. Rows are drawn as you would type them from the prompt, so the
+  top level is what a run wrote rather than a `~` holding everything. Each row carries a
+  menu, on right-click or its own button:
+
+  - **Download.** A file leaves as itself; a folder leaves as one ZIP named after it,
+    which is `download --zip <folder> <path>` and is now a legal thing to type. Without
+    `--zip` a directory is still refused, because there is no archive to put it in.
+  - **Rename.** The row edits in place and the panel issues `mv`, so the tree and the
+    prompt beside it are two ways of asking for one thing.
+  - **Delete.** `rm` for a file, `rm -r` for a folder — one short command whatever is
+    under it. The root row is the exception: `~` is where artifacts are written rather
+    than something a run wrote, so deleting it removes the entries in it and never the
+    home directory.
+
+  A run adds its files to the tree rather than rebuilding it, so folders you collapsed
+  stay collapsed.
+
+  Clearing the whole list composes the same way a folder row does — `rm -r` over the
+  top-level entries, one short line rather than a `rm` carrying fifty-seven paths. Under a
+  filter it names the files one by one, because the button says how many it will remove.
+
+  The list now follows the _file_ rather than its path, so renaming a bundle — from the
+  tree or by typing `mv` — keeps it in the panel instead of reading as a deletion. A
+  summary file that was deleted is likewise dropped from the bulk ZIP rather than
+  failing it.
+
+### Patch Changes
+
+- 5e13d59: Stop the theme shortcut firing while a file tree row is being renamed.
+
+  The site toggles its theme on `d`, from a listener on `window` that skips the keystroke
+  when the event's target is an input. That check is right and could not see this one: an
+  event leaving a shadow root is retargeted, so to everything outside the page the
+  keystroke came from `<file-tree-container>` rather than from the rename input inside it.
+  Renaming a bundle to `bundle-dir` turned the lights on and off twice.
+
+  The tree now holds a keystroke back when focus is in a text input of its own, asked of
+  `shadowRoot.activeElement` rather than of the event. Fixed at the boundary that causes
+  it, because the shortcut is not wrong and is not the only one — anything the page binds
+  to a bare letter has the same problem with any shadow root.
+
+- 7869dc4: Show a bundle's manifest and import guide in the artifacts panel.
+
+  They were held out of the list on the grounds that only `--layout dir` and `--layout
+flat` write them loose beside the tarballs, so counting them makes the same bundle
+  report a different number of artifacts depending on how it was laid out. That is a fact
+  about the layouts rather than a reason to hide a file: the panel was answering "what did
+  that command make" with less than the command made, and `IMPORT.md` is the file somebody
+  carrying a bundle across an air gap most needs to have brought with them.
+
+  They are ordinary artifacts now — rows in the tree, downloadable and deletable on their
+  own — which also retires the separate list each artifact carried so that bulk ZIPs could
+  include them.
+
 ## 0.1.9
 
 ### Patch Changes

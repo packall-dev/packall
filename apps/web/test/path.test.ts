@@ -8,7 +8,13 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { HOME, shortenHome } from "../src/lib/browser/path";
+import {
+	HOME,
+	relativeToHome,
+	resolveFromHome,
+	ROOT_MARK,
+	shortenHome,
+} from "../src/lib/browser/path";
 
 describe("shortenHome", () => {
 	it("replaces the home directory with the shell's own abbreviation", () => {
@@ -32,5 +38,49 @@ describe("shortenHome", () => {
 
 		expect(shown).not.toContain("user");
 		expect(shown).not.toContain("home");
+	});
+});
+
+/**
+ * The form the artifact tree draws, and the way back from it.
+ *
+ * Paths as you would type them standing in the home directory, which is where
+ * the shell starts. It exists to keep `~` out of the tree as a row of its own —
+ * a folder nobody made, holding everything, offering to be renamed and deleted
+ * like the bundle directories under it.
+ */
+describe("relativeToHome", () => {
+	it("drops the home directory, because the tree hangs everything off it", () => {
+		expect(relativeToHome(`${HOME}/bundles/react.tgz`)).toBe("bundles/react.tgz");
+		expect(relativeToHome(`${HOME}/react.tgz`)).toBe("react.tgz");
+	});
+
+	// The root is what keeps the two apart, and keeping them apart is what
+	// makes the way back a question rather than a guess: without it
+	// `~/tmp/x.tgz` and `/tmp/x.tgz` are the same row, and one `rm` serves both.
+	it("keeps the root of a path outside home, as a mark rather than a separator", () => {
+		expect(relativeToHome("/tmp/bundles/react.tgz")).toBe(`${ROOT_MARK}tmp/bundles/react.tgz`);
+		expect(relativeToHome(`${HOME}name/react.tgz`)).toBe(`${ROOT_MARK}home/username/react.tgz`);
+	});
+
+	// The tree splits a path on its separators, so a path that opens with one
+	// has an empty first segment — a nameless folder at the top of the panel
+	// with the real root inside it, and an ancestor every other path shares.
+	it("never returns a path that opens with a separator", () => {
+		for (const path of [`${HOME}/a.tgz`, "/tmp/a.tgz", "/a.tgz"]) {
+			expect(relativeToHome(path).startsWith("/")).toBe(false);
+		}
+	});
+
+	it("round-trips every shape the panel can show", () => {
+		for (const path of [
+			`${HOME}/bundles/react.tgz`,
+			`${HOME}/react.tgz`,
+			"/tmp/bundles/react.tgz",
+			"/react.tgz",
+			`${HOME}name/react.tgz`,
+		]) {
+			expect(resolveFromHome(relativeToHome(path))).toBe(path);
+		}
 	});
 });

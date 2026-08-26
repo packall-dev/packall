@@ -26,7 +26,7 @@
  * stderr straight to the screen and returns only stdout. See `commands.ts`.
  */
 
-import type { Bash } from "just-bash/browser";
+import type { Bash, IFileSystem } from "just-bash/browser";
 
 import { VERSION } from "@packall/cli";
 import type { InputSink, TerminalInput, Writer } from "@/lib/browser";
@@ -86,8 +86,8 @@ const BANNER: ReadonlyArray<string> = [
 	"",
 	`version: ${VERSION}`,
 	"",
-	"Commands: packall (or npmb), about, download <path> — and a real bash:",
-	"          ls, cat, echo, mkdir, pipes and redirects all work.",
+	"Commands: packall (or npmb), about, download <path>, tar — and a real",
+	"          bash: ls, cat, echo, mkdir, pipes and redirects all work.",
 	"Try: packall -f package.json --dry-run · ls · cat package.json | head -20",
 ];
 
@@ -254,30 +254,8 @@ export const createSession = (options: SessionOptions): Session => {
 		} finally {
 			running = undefined;
 			editor = { ...editor, prompt: promptFor(cwd) };
-			await reconcileArtifacts(bash);
+			await reconcileArtifacts(bash.fs, artifacts);
 		}
-	};
-
-	/**
-	 * Drops artifacts whose files are gone.
-	 *
-	 * After *every* command, not only after a delete, because `rm bundle.tgz`
-	 * is a command like any other and the panel has no way of knowing it was
-	 * run. Asking the filesystem is the only answer that stays true for
-	 * commands nobody anticipated.
-	 */
-	const reconcileArtifacts = async (shell: Bash): Promise<void> => {
-		const current = artifacts.list();
-		if (current.length === 0) return;
-
-		const checked = await Promise.all(
-			current.map(async (artifact) => ({
-				path: artifact.path,
-				exists: await shell.fs.exists(artifact.path).catch(() => false),
-			})),
-		);
-
-		artifacts.retain(new Set(checked.flatMap((entry) => (entry.exists ? entry.path : []))));
 	};
 
 	const handleKey = (key: string) => {
@@ -437,6 +415,123 @@ export const createSession = (options: SessionOptions): Session => {
 			running = undefined;
 		},
 	};
+};
+
+/**
+ * Puts the artifact list back in agreement with the filesystem.
+ *
+ * Run after *every* command, not only after a delete or a rename, because `rm
+ * bundle.tgz` and `mv bundle.tgz offline.tgz` are commands like any other and
+ * the panel has no way of knowing either was run. Asking the filesystem is the
+ * only answer that stays true for commands nobody anticipated — which now
+ * includes the three the tree in the panel issues.
+ *
+ * Two questions, in that order, and the second is only asked when the first
+ * comes back short: is each path still a file, and — for the ones that are not
+ * — is the *file* still somewhere. A path that is simply gone is the common
+ * case and costs one `exists` each, exactly as it did before renaming was
+ * possible from the panel.
+ *
+ * Exported and taking the filesystem rather than the session, because this is
+ * the rule the panel's correctness rests on and it is worth pinning without
+ * booting a terminal to get at it.
+ */
+export const reconcileArtifacts = async (
+	fs: IFileSystem,
+	artifacts: ArtifactStore,
+): Promise<void> => {
+	const current = artifacts.list();
+	if (current.length === 0) return;
+
+	const checked = await Promise.all(
+		current.map(async ({ path }) => ({
+			path,
+			exists: await fs.exists(path).catch(() => false),
+		})),
+	);
+
+	const present = new Set(checked.flatMap((entry) => (entry.exists ? entry.path : [])));
+
+	const missing = current.filter((artifact) => !present.has(artifact.path));
+	if (missing.length > 0) {
+		const relocated = await locate(fs, new Set(missing.flatMap((a) => a.identity ?? [])));
+
+		for (const artifact of missing) {
+			const found =
+				artifact.identity === undefined ? undefined : relocated.get(artifact.identity);
+			if (found === undefined) continue;
+
+			artifacts.move(artifact.path, found);
+			present.add(found);
+		}
+	}
+
+	artifacts.retain(present);
+};
+
+/**
+ * How deep a hunt for a moved artifact is allowed to go.
+ *
+ * `stat` follows symlinks and `ln -s` is one line, so `ln -s . loop` is
+ * otherwise a page that stops answering the first time somebody renames a
+ * bundle: the walk descends through the link into itself for ever. A depth is
+ * the cheap way to end that, and thirty-two is far past any tree a run writes —
+ * `--layout dir` is two levels under whatever `--out` names.
+ */
+const WALK_DEPTH = 32;
+
+/**
+ * Where each of these files is now, by the filesystem's own name for it.
+ *
+ * Only reached when an artifact has left the path it was written to, which is
+ * why it is a walk rather than something maintained as commands run: a
+ * filesystem cannot be asked "where did this file go", so the answer is to look
+ * — and looking is cheap exactly when it is needed, because a page that has any
+ * artifacts at all has a filesystem holding tens of things.
+ *
+ * From the root rather than from home, because `--out /tmp/bundles` is a run
+ * somebody can do and its artifacts are as real as any other.
+ */
+const locate = async (
+	fs: IFileSystem,
+	wanted: ReadonlySet<string>,
+): Promise<ReadonlyMap<string, string>> => {
+	if (wanted.size === 0) return new Map();
+
+	const files = await walk(fs, "/", 0);
+
+	return new Map(
+		files.flatMap(({ identity, path }) => (wanted.has(identity) ? [[identity, path]] : [])),
+	);
+};
+
+type Located = { readonly identity: string; readonly path: string };
+
+/** Every file under a directory that the filesystem is willing to name. */
+const walk = async (
+	fs: IFileSystem,
+	directory: string,
+	depth: number,
+): Promise<ReadonlyArray<Located>> => {
+	if (depth > WALK_DEPTH) return [];
+
+	const names = await fs.readdir(directory).catch(() => []);
+	// The root is the one directory whose path already ends in its separator.
+	const base = directory === "/" ? "" : directory;
+
+	const found = await Promise.all(
+		names.map(async (name) => {
+			const path = `${base}/${name}`;
+			const info = await fs.stat(path).catch(() => undefined);
+
+			if (info === undefined) return [];
+			if (info.isDirectory) return walk(fs, path, depth + 1);
+
+			return info.identity === undefined ? [] : [{ identity: info.identity, path }];
+		}),
+	);
+
+	return found.flat();
 };
 
 /**

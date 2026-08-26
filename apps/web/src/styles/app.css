@@ -242,6 +242,66 @@
 }
 
 /*
+ * The artifact tree's palette, pointed at the page's, for the same reason the
+ * terminal's is.
+ *
+ * `@pierre/trees` renders into a shadow root, so none of the utility classes
+ * the rest of the panel is built from reach inside it — the whole of its
+ * surface is these variables, and every one it offers is a `-override` that
+ * takes precedence over its own defaults. Custom properties inherit through a
+ * shadow boundary, which is why setting them on the host is enough.
+ *
+ * The tree's own surface is the page's, rather than the sidebar grey it ships —
+ * a second shade inside the box the section rule already draws reads as a panel
+ * within a panel. **The page's, though, and not `transparent`**, which is what
+ * it was and which quietly broke the sticky folders: the row that pins to the
+ * top is an overlay painted in this colour, and it is what stops the rows
+ * scrolling under it from showing through. With nothing to paint they did, so a
+ * pinned `temp` sat on top of the first file in it and both were legible at
+ * once. Hover and selection are a step off it, in the same recess the
+ * terminal's screen is.
+ *
+ * Mono at the terminal's size, because these rows are paths and the column
+ * beside them is a shell.
+ */
+file-tree-container {
+	--trees-bg-override: var(--background);
+	--trees-bg-muted-override: var(--terminal-screen);
+	--trees-selected-bg-override: var(--terminal-screen);
+
+	--trees-fg-override: var(--color-terminal-ink);
+	--trees-fg-muted-override: var(--color-terminal-dim);
+	--trees-selected-fg-override: var(--color-terminal-ink);
+
+	--trees-accent-override: var(--color-terminal-accent);
+	--trees-border-color-override: var(--color-terminal-line);
+	--trees-indent-guide-bg-override: var(--color-terminal-line);
+	--trees-scrollbar-thumb-override: var(--color-terminal-line);
+
+	--trees-font-family-override: var(--font-mono);
+	--trees-font-size-override: 0.8125rem;
+
+	/*
+	 * The border is the box, and there is nothing between it and the rows.
+	 *
+	 * The package insets its rows twice — sixteen pixels of scroll padding, and
+	 * a margin on each row inside that — which is right for a sidebar that is
+	 * the edge of the window and wrong for a panel that has drawn its own
+	 * border. There it read as a tree floating inside a frame rather than as
+	 * one block, and the hover band stopped short of the line on both sides.
+	 *
+	 * At zero the band runs to the border, which is what makes the border look
+	 * like it belongs to the tree. The text is still held off it by
+	 * `--trees-item-padding-x`, which is the row's own padding and stays.
+	 * Corners go with it: a rounded band against a rounded frame it is touching
+	 * is two radii trying to be one, and the frame already clips its own.
+	 */
+	--trees-padding-inline-override: 0px;
+	--trees-item-margin-x-override: 0px;
+	--trees-border-radius-override: 0px;
+}
+
+/*
  * The landing page's motion and its one gradient.
  *
  * Everything below is here rather than in a route component for the reason the
