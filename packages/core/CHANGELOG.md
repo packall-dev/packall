@@ -1,5 +1,18 @@
 # @packall/core
 
+## 0.5.1
+
+### Patch Changes
+
+- e74019f: Report browser registry failures without guessing which response CORS hid.
+
+  When `fetch` rejects without exposing an HTTP status, the browser runner now says that the
+  response was unavailable and names the possible causes: the package may not exist, the
+  registry may block the browser, or the network may be unavailable.
+
+  Node keeps its detailed connection errors, and any environment that can read a 404 still
+  reports `PackageNotFoundError`. The browser makes no second request to infer what happened.
+
 ## 0.5.0
 
 ### Minor Changes

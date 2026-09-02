@@ -15,7 +15,7 @@ import * as Context from "effect/Context";
 import type * as Layer from "effect/Layer";
 import type * as HttpClient from "effect/unstable/http/HttpClient";
 
-import type { TlsSettings } from "@packall/registry-npm";
+import type { TlsSettings, TransportFailureVisibility } from "@packall/registry-npm";
 
 export declare namespace Transport {
 	/**
@@ -58,6 +58,8 @@ export declare namespace Transport {
 		 * and every request is bounded anyway.
 		 */
 		readonly canProbeRoot: boolean;
+		/** How much diagnostic information survives when a request rejects. */
+		readonly failureVisibility: TransportFailureVisibility;
 	};
 }
 

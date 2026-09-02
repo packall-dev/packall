@@ -24,6 +24,7 @@ import {
 	PackageNotFoundError,
 	Registry,
 	RegistryResponseError,
+	RegistryResponseUnavailableError,
 	RegistryUnreachableError,
 } from "@packall/core";
 import { authorizationHeader, credentialsFor } from "./npmrc/credentials.js";
@@ -35,6 +36,17 @@ import type { RetryPolicy } from "./retry.js";
 import { defaultRetryPolicy, retrying } from "./retry.js";
 import { DEFAULT_REQUEST_TIMEOUT, preflightTimeoutFor, withTimeout } from "./timeouts.js";
 import { describeTransport, transportHint } from "./transport-failure.js";
+
+/** How much information survives when an HTTP request rejects before yielding a response. */
+export const TransportFailureVisibility = {
+	/** A rejection identifies a connection-level failure. */
+	Detailed: "detailed",
+	/** A rejection may hide an HTTP response. */
+	Opaque: "opaque",
+} as const;
+
+export type TransportFailureVisibility =
+	(typeof TransportFailureVisibility)[keyof typeof TransportFailureVisibility];
 
 /** Configuration for the npm registry backend. */
 export type NpmRegistryOptions = {
@@ -64,6 +76,8 @@ export type NpmRegistryOptions = {
 	readonly rewriteTarballHost?: boolean | undefined;
 	/** Skip the preflight check. Only useful in tests. */
 	readonly skipPreflight?: boolean | undefined;
+	/** Information available when the HTTP client rejects without yielding a response. */
+	readonly transportFailureVisibility?: TransportFailureVisibility | undefined;
 };
 
 /** npm's abbreviated packument — far smaller, and includes os/cpu/libc. */
@@ -79,7 +93,8 @@ export const encodePackageName = (name: string): string =>
 export const isTransient = (error: BundlerError): boolean => {
 	switch (error._tag) {
 		case "RegistryUnreachableError":
-			// Connection-level problems: the next attempt may well succeed.
+		case "RegistryResponseUnavailableError":
+			// Definite connection failures, and opaque ones that may be connection-level.
 			return true;
 		case "RegistryResponseError":
 			// 5xx and 429 are the server telling us to come back. Everything else is
@@ -144,6 +159,8 @@ export const make = (
 		const requestTimeout = options.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT;
 		const preflightTimeout = preflightTimeoutFor(options, requestTimeout);
 		const retryPolicy = options.retry ?? defaultRetryPolicy;
+		const transportFailureVisibility =
+			options.transportFailureVisibility ?? TransportFailureVisibility.Detailed;
 
 		const baseRegistry =
 			options.registry !== undefined
@@ -154,6 +171,15 @@ export const make = (
 			options.registry !== undefined
 				? baseRegistry
 				: registryForPackage(npmrc, packageName, baseRegistry);
+
+		const requestFailure = (
+			registry: string,
+			packageName: string,
+			cause: unknown,
+		): BundlerError =>
+			transportFailureVisibility === TransportFailureVisibility.Opaque
+				? new RegistryResponseUnavailableError(registry, packageName, { cause })
+				: unreachable(registry, cause);
 
 		/** Headers for a request against a given registry, including auth. */
 		const headersFor = (registry: string, accept: string): Record<string, string> => {
@@ -191,7 +217,11 @@ export const make = (
 		): Effect.Effect<HttpClientResponse.HttpClientResponse, BundlerError> =>
 			withTimeout(
 				client.get(url, { headers: headersFor(registry, accept) }).pipe(
-					Effect.mapError((cause): BundlerError => unreachable(registry, cause)),
+					Effect.mapError((cause): BundlerError =>
+						context.packageName === undefined
+							? unreachable(registry, cause)
+							: requestFailure(registry, context.packageName, cause),
+					),
 					Effect.flatMap(
 						(
 							response,

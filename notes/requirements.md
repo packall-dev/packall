@@ -384,9 +384,9 @@ added, rather than depending on somebody remembering the rule.
 **NFR-6 — Every error is actionable without a stack trace.** ✅
 The primary consumer is somebody staring at a terminal on a locked-down network trying to
 work out why a download did not happen. An error names the way out where one exists — the
-browser's memory ceiling names `--layout single` and running locally; a CORS-blocked
-corporate registry must say _blocked by the registry's browser policy_ rather than "registry
-unreachable", which would send somebody debugging a proxy in the wrong direction.
+browser's memory ceiling names `--layout single` and running locally. When a browser exposes
+no response, the error must name the ambiguity: missing package, browser policy, or network
+failure. It must not claim the registry is unreachable or infer a status the browser hid.
 
 **NFR-7 — Everything is testable without a network, a terminal or a clock.** ✅
 The `Registry` seam lets the entire engine be exercised against an in-memory registry with

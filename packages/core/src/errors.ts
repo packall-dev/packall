@@ -19,6 +19,7 @@ export type BundlerError =
 	| LockfileIncompleteError
 	| LockfileOutOfDateError
 	| RegistryUnreachableError
+	| RegistryResponseUnavailableError
 	| PackageNotFoundError
 	| VersionNotFoundError
 	| NoMatchingVersionsError
@@ -176,6 +177,23 @@ export class RegistryUnreachableError extends BundlerErrorBase {
 }
 
 const NETWORK_HINT = "Check your network connection, VPN, and the proxy settings in your .npmrc.";
+
+/** No response was exposed, so neither an HTTP status nor a network failure can be claimed. */
+export class RegistryResponseUnavailableError extends BundlerErrorBase {
+	readonly _tag = "RegistryResponseUnavailableError" as const;
+	readonly registry: string;
+	readonly packageName: string;
+	constructor(registry: string, packageName: string, options?: { cause?: unknown }) {
+		super(
+			`No readable response from ${registry} while fetching "${packageName}".\n` +
+				`  The requested package or file may not exist, the registry may block this environment, or the network may be unavailable.\n` +
+				`  Check the package name and registry access, or run the command locally for a more specific error.`,
+			options,
+		);
+		this.registry = registry;
+		this.packageName = packageName;
+	}
+}
 
 /** The registry answered, but has never heard of this package. */
 export class PackageNotFoundError extends BundlerErrorBase {

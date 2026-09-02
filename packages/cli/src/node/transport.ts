@@ -22,7 +22,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import type * as HttpClient from "effect/unstable/http/HttpClient";
 
-import { connectTimeoutFor } from "@packall/registry-npm";
+import { connectTimeoutFor, TransportFailureVisibility } from "@packall/registry-npm";
 import { Transport } from "../transport.js";
 
 /**
@@ -65,4 +65,5 @@ const layerFor = ({
 export const layerTransport: Layer.Layer<Transport> = Layer.succeed(Transport)({
 	layerFor,
 	canProbeRoot: true,
+	failureVisibility: TransportFailureVisibility.Detailed,
 });

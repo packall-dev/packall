@@ -5,6 +5,7 @@ import {
 	IntegrityError,
 	PackageNotFoundError,
 	RegistryResponseError,
+	RegistryResponseUnavailableError,
 	RegistryUnreachableError,
 } from "@packall/core";
 import { parsePackument } from "../src/packument.js";
@@ -71,6 +72,9 @@ describe("isTransient", () => {
 	// that would have succeeded.
 	it("retries connection-level failures", () => {
 		expect(isTransient(new RegistryUnreachableError("https://r/", "reset"))).toBe(true);
+		expect(isTransient(new RegistryResponseUnavailableError("https://r/", "package"))).toBe(
+			true,
+		);
 	});
 
 	it("retries 5xx and 429", () => {

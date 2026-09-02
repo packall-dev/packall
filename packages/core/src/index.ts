@@ -23,6 +23,7 @@ export {
 	OutputError,
 	PackageNotFoundError,
 	RegistryResponseError,
+	RegistryResponseUnavailableError,
 	RegistryUnreachableError,
 	VersionNotFoundError,
 } from "./errors.js";
