@@ -36,6 +36,19 @@ export default defineConfig(({ mode }) => {
 
 	const tinted = environment !== "production";
 
+	// The origin the link-preview tags are absolute against; no scraper resolves a
+	// relative `og:image`. Read from the unprefixed Vercel variables because the
+	// `VITE_`-prefixed copies exist only under the Vite framework preset, and this
+	// is a TanStack Start app — `VITE_VERCEL_PROJECT_PRODUCTION_URL` was
+	// `undefined`, which is why the cards had no picture. A preview deployment
+	// names itself, so its own images are what gets fetched.
+	const host =
+		environment === "production"
+			? env.VERCEL_PROJECT_PRODUCTION_URL
+			: (env.VERCEL_BRANCH_URL ?? env.VERCEL_PROJECT_PRODUCTION_URL);
+
+	const siteUrl = host ? `https://${host}` : "";
+
 	return {
 		// Vite 8 resolves `paths` from tsconfig.json natively, so `@/…` is declared
 		// once there rather than kept in step across two config files.
@@ -48,6 +61,7 @@ export default defineConfig(({ mode }) => {
 		// — so that rewrite never runs and the link has to be chosen on this side.
 		// `configs/icons.config.ts` is what reads this.
 		define: {
+			"import.meta.env.VITE_SITE_URL": JSON.stringify(siteUrl),
 			"import.meta.env.VITE_TINTED_ICON_HREF": JSON.stringify(tinted ? tintedIconHref : ""),
 		},
 		plugins: [

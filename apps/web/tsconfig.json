@@ -30,5 +30,5 @@
 	// `vitest.config.ts` is deliberately absent: it reads `import.meta.dirname`,
 	// which is a Node global, and admitting the Node types here to satisfy one
 	// tool-owned file would undo what `types` above is for.
-	"include": ["src/**/*.ts", "src/**/*.tsx", "test/**/*.ts", "vite.config.ts"]
+	"include": ["scripts/**/*.tsx", "src/**/*.ts", "src/**/*.tsx", "test/**/*.ts", "vite.config.ts"]
 }

@@ -1,5 +1,27 @@
-release:
+stages:
+    - validate
+    - release
+
+default:
     image: node:24.18.0
+    before_script:
+        - corepack enable
+        - pnpm install --frozen-lockfile
+
+validate:
+    stage: validate
+    rules:
+        - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+        - if: "$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH"
+    script:
+        - pnpm check
+        - pnpm check:release
+        - pnpm test
+        - pnpm lint
+        - pnpm fmt:check
+
+release:
+    stage: release
     resource_group: release
     id_tokens:
         NPM_ID_TOKEN:
@@ -8,11 +30,11 @@ release:
             aud: sigstore
     rules:
         - if: "$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH"
-    before_script:
-        - corepack enable
-        - pnpm install --frozen-lockfile
+    variables:
+        INPUT_COMMIT: "chore: version packages"
+        INPUT_PUBLISH: "pnpm run release:gitlab"
+        INPUT_REMOVE_SOURCE_BRANCH: "true"
+        INPUT_TITLE: "chore: version packages"
+        INPUT_VERSION: "pnpm run version"
     script:
-        - pnpm check
-        - pnpm test
-        - pnpm lint
-        - pnpm release
+        - pnpm exec changesets-gitlab

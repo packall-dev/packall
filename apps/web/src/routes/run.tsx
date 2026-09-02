@@ -16,6 +16,7 @@ import { createFileRoute, Outlet, useNavigate, useRouterState } from "@tanstack/
 
 import { useMemo } from "react";
 
+import { appConfig } from "@/configs/app.config";
 import {
 	fromSearch,
 	toSearch,
@@ -25,9 +26,18 @@ import {
 } from "@/features/runner";
 import type { RunnerMode } from "@/layouts/runner";
 import { RunnerLayout } from "@/layouts/runner";
+import { LINK_PREVIEWS_PATH, seo } from "@/lib/seo";
 
 export const Route = createFileRoute("/run")({
 	component: RunRoute,
+	head: ({ match }) =>
+		seo({
+			title: `${appConfig.name} runner | Run the CLI in your browser`,
+			description: `Run ${appConfig.name}'s real CLI in a browser, configure a bundle, and download the generated tarballs.`,
+			path: match.pathname,
+			image: `${LINK_PREVIEWS_PATH}/run.png`,
+			imageAlt: `${appConfig.name} runner: Run ${appConfig.name} in your browser`,
+		}),
 	// Whatever somebody put in a URL, read as a command and written back out —
 	// so the search this page sees is only ever parameters its own flags accept.
 	validateSearch,
