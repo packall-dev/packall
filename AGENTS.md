@@ -34,6 +34,24 @@ pnpm cli --dry-run esbuild@0.21.5
 what `.npmrc` says. Run `node ./packages/cli/dist/bin.js …` for those. See
 [traps.md](notes/traps.md).
 
+## Releasing
+
+**The version commit is yours to make.** Nothing bot-shaped has push access here, so the bump
+is read and committed by hand and CI only publishes what follows from it:
+
+```bash
+pnpm changeset                 # while working, one per consumer-facing change
+pnpm version                   # bump versions, write changelogs, consume the changesets
+git commit -am "chore: version packages"
+pnpm exec changeset git-tag
+git push --follow-tags
+```
+
+Pushing that to `main` runs `pnpm run release`, which builds through its `prerelease` hook and
+then publishes whatever the registry does not already have — so a push with nothing to release
+is a no-op. npm is authenticated over OIDC, so there is no token in the project and none to
+rotate. Tagging is left to the step above, which is why the script passes `--no-git-tag`.
+
 ## Layout
 
 | Package                 | Owns                                                                                                     |
