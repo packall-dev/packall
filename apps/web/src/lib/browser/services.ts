@@ -20,7 +20,12 @@ import * as ChildProcess from "effect/unstable/process/ChildProcessSpawner";
 
 import { Npmrc, Transport } from "@packall/cli";
 import { Archiver } from "@packall/core";
-import { emptyNpmrc, parseNpmrc, strictTls } from "@packall/registry-npm";
+import {
+	emptyNpmrc,
+	parseNpmrc,
+	strictTls,
+	TransportFailureVisibility,
+} from "@packall/registry-npm";
 import type { Writer } from "./console.js";
 
 /**
@@ -54,6 +59,8 @@ export const layerTransport: Layer.Layer<Transport> = Layer.succeed(Transport)({
 			Layer.provideMerge(Layer.succeed(HttpClient.TracerPropagationEnabled)(false)),
 		),
 	canProbeRoot: false,
+	// A rejected fetch may hide an HTTP response; see notes/traps.md.
+	failureVisibility: TransportFailureVisibility.Opaque,
 });
 
 /**

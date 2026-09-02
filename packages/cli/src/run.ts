@@ -106,6 +106,7 @@ export const run = (config: Config) => {
 				},
 				rewriteTarballHost: config.rewriteTarballHost,
 				skipPreflight: !transport.canProbeRoot,
+				transportFailureVisibility: transport.failureVisibility,
 			}).pipe(
 				Layer.provide(
 					transport.layerFor({ requestTimeoutMs: config.timeout, tls: loaded.tls }),

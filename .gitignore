@@ -4,6 +4,7 @@ coverage/
 .turbo/
 *.tsbuildinfo
 .vercel
+.pnpm-store
 
 # Bundler output
 out/

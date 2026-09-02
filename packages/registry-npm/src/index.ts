@@ -10,7 +10,14 @@
  */
 
 export type { NpmRegistryOptions } from "./registry.js";
-export { encodePackageName, isTransient, layer, make, tarballUrl } from "./registry.js";
+export {
+	encodePackageName,
+	isTransient,
+	layer,
+	make,
+	tarballUrl,
+	TransportFailureVisibility,
+} from "./registry.js";
 
 export { parsePackument } from "./packument.js";
 

@@ -147,12 +147,20 @@ The default case is slightly slower than the two-ceiling version and no longer s
 it waits: the progress line animates and counts `checking the registry  3s / 10s`, which is
 the half of "it looks like it hangs" that a shorter timeout was never going to fix.
 
-### The npm registry root sends no CORS headers
+### The npm registry's CORS policy differs by endpoint and status
 
-`registry.npmjs.org/` answers 200 and sends no `access-control-allow-origin`, while every path
-beneath it sends `*`. Preflight `GET`s the root, so it is the one request a browser cannot
-make. `/-/ping` is closed too, so there is no drop-in probe — hence `Transport.canProbeRoot`,
-which `run.ts` passes through as `skipPreflight`.
+`registry.npmjs.org/` answers 200 without `access-control-allow-origin`, so a browser cannot
+use the root as a preflight check. `/-/ping` is closed too, which is why
+`Transport.canProbeRoot` exists and `run.ts` passes it through as `skipPreflight`.
+
+Package paths are not uniformly open either. A scoped packument's 200 sends `*`, but its 404
+does not. Browser `fetch` therefore rejects both that hidden 404 and a dead network with the
+same bare `TypeError`. Another endpoint cannot safely settle the question: `/<package>/latest`
+tests a dist-tag, not package existence, and may fail for a package that exists.
+
+The browser transport marks rejected requests as opaque. The registry reports the ambiguity
+without guessing a status; Node keeps the detailed connection error, and any readable HTTP
+response still follows the ordinary status handling.
 
 ### Nothing followed a redirect, and the mock that "verified" GitLab never sent one
 
