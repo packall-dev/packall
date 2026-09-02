@@ -15,7 +15,6 @@ validate:
         - if: "$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH"
     script:
         - pnpm check
-        - pnpm check:release
         - pnpm test
         - pnpm lint
         - pnpm fmt:check
@@ -30,11 +29,7 @@ release:
             aud: sigstore
     rules:
         - if: "$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH"
-    variables:
-        INPUT_COMMIT: "chore: version packages"
-        INPUT_PUBLISH: "pnpm run release:gitlab"
-        INPUT_REMOVE_SOURCE_BRANCH: "true"
-        INPUT_TITLE: "chore: version packages"
-        INPUT_VERSION: "pnpm run version"
     script:
-        - pnpm exec changesets-gitlab
+        # Versions are bumped and pushed by hand; this only publishes what the
+        # registry does not have yet, and is a no-op between releases.
+        - pnpm run release
