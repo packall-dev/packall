@@ -10,7 +10,7 @@
 	"bracketSpacing": true,
 	"trailingComma": "all",
 	"arrowParens": "always",
-	"endOfLine": "crlf",
+	"endOfLine": "lf",
 	"sortImports": {
 		"ignoreCase": true,
 		"newlinesBetween": true,

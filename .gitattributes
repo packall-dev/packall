@@ -1,0 +1,7 @@
+# One line ending everywhere. `oxfmt` formats to LF and CI checks on Linux, so a
+# working copy that checks out CRLF fails `fmt:check` on every file it touches.
+* text=auto eol=lf
+
+# Binary by content — NUL bytes a parser test feeds `parseInputFile`. Pinned so
+# it cannot start being normalised if that content ever changes.
+packages/core/test/input-file.test.ts -text

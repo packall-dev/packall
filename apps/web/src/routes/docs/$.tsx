@@ -12,8 +12,10 @@ import { DocsBody, DocsDescription, DocsPage, DocsTitle } from "fumadocs-ui/layo
 
 import { Suspense, use } from "react";
 
+import { appConfig } from "@/configs/app.config";
 import { docs, source, useMDXComponents } from "@/features/docs";
 import { DocsFrame } from "@/layouts/docs";
+import { LINK_PREVIEWS_PATH, seo } from "@/lib/seo";
 
 export const Route = createFileRoute("/docs/$")({
 	component: Page,
@@ -23,6 +25,16 @@ export const Route = createFileRoute("/docs/$")({
 		await docs.getPage(data.path)?.preload();
 		return data;
 	},
+	head: ({ loaderData, match }) =>
+		seo({
+			title: loaderData
+				? `${loaderData.title} | ${appConfig.name} docs`
+				: `${appConfig.name} documentation`,
+			description: loaderData?.description ?? `Documentation for ${appConfig.name}.`,
+			path: match.pathname,
+			image: `${LINK_PREVIEWS_PATH}/docs.png`,
+			imageAlt: `${appConfig.name} documentation: Bundle npm for restricted networks`,
+		}),
 });
 
 const serverLoader = createServerFn({ method: "GET" })
@@ -33,6 +45,8 @@ const serverLoader = createServerFn({ method: "GET" })
 
 		return {
 			path: page.path,
+			title: page.data.title,
+			description: page.data.description ?? "Documentation for packall.",
 			pageTree: await source.serializePageTree(source.getPageTree()),
 		};
 	});
