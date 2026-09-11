@@ -32,6 +32,7 @@
  * - **Following the output has to reach the bottom.** See `useRowAlignedHeight`.
  */
 import { Terminal, useTerminal } from "@wterm/react";
+import { toast } from "sonner";
 
 import { useEffect, useRef, useState } from "react";
 
@@ -95,6 +96,7 @@ export function CommandTerminal(props: Props) {
 			rows: () => ref.current?.instance?.rows ?? DEFAULT_ROWS,
 			artifacts,
 			onDownload: saveToDisk,
+			onDownloadPending: showDownloadToast,
 		});
 
 		sessionRef.current = session;
@@ -226,11 +228,10 @@ type WTermLike = {
  * a rounding error.
  */
 const saveToDisk = (path: string, bytes: Uint8Array) => {
-	// `slice` copies, which `Blob` would do anyway — it is here because the
-	// bytes come back over a view whose buffer type the DOM will not accept.
-	const url = URL.createObjectURL(
-		new Blob([bytes.slice()], { type: "application/octet-stream" }),
-	);
+	// The filesystem returns an ArrayBuffer in the browser. Keep the SharedArrayBuffer
+	// branch for the declared type without copying the ordinary, potentially huge file.
+	const content = bytes.buffer instanceof ArrayBuffer ? bytes.buffer : bytes.slice().buffer;
+	const url = URL.createObjectURL(new Blob([content], { type: "application/octet-stream" }));
 	const anchor = document.createElement("a");
 
 	anchor.href = url;
@@ -238,4 +239,13 @@ const saveToDisk = (path: string, bytes: Uint8Array) => {
 	anchor.click();
 
 	URL.revokeObjectURL(url);
+};
+
+const showDownloadToast = (download: Promise<unknown>, abort: () => void) => {
+	toast.promise(download, {
+		loading: "Preparing download",
+		success: { message: "Download ready", cancel: null },
+		error: { message: "Download failed", cancel: null },
+		cancel: { label: "Cancel", onClick: abort },
+	});
 };

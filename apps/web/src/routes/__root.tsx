@@ -1,5 +1,6 @@
 import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
 import { RootProvider } from "fumadocs-ui/provider/tanstack";
+import { Toaster } from "sonner";
 
 import type { PropsWithChildren } from "react";
 
@@ -51,7 +52,10 @@ function RootDocument(props: PropsWithChildren) {
 					 * pages are static; the search box should not be the one
 					 * thing on the site that needs a server.
 					 */}
-					<RootProvider search={{ options: { type: "static" } }}>{children}</RootProvider>
+					<RootProvider search={{ options: { type: "static" } }}>
+						{children}
+						<Toaster richColors position={"bottom-right"} theme={"system"} />
+					</RootProvider>
 				</TooltipProvider>
 				<Scripts />
 			</body>
