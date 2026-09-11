@@ -27,7 +27,7 @@ import { displayArgv } from "../command";
 import type { Artifact } from "./artifacts";
 import type { TarEntry } from "./tar";
 import { createTar, readTar } from "./tar";
-import { createZip } from "./zip";
+import { createZipInWorker } from "./zip-worker";
 
 /**
  * The bash commands this terminal registers, as an allow-list.
@@ -184,6 +184,8 @@ export type CommandOptions = {
 	readonly onArtifacts: (artifacts: ReadonlyArray<Artifact>) => void;
 	/** Hands a file to the browser's download machinery. */
 	readonly onDownload: (path: string, bytes: Uint8Array) => void;
+	/** Reports the expensive preparation step while the page remains usable. */
+	readonly onDownloadPending?: ((download: Promise<unknown>) => void) | undefined;
 	/** The signal for the run in progress, so Ctrl-C reaches it. */
 	readonly signal: () => AbortSignal | undefined;
 };
@@ -503,7 +505,9 @@ const downloadCommand = (options: CommandOptions): Command => ({
 				? archiveName
 				: `${archiveName}.zip`;
 
-			options.onDownload(name, createZip(entries));
+			const download = createZipInWorker(entries, options.signal());
+			options.onDownloadPending?.(download);
+			options.onDownload(name, await download);
 			return { stdout: "", stderr: "", exitCode: 0 };
 		}
 

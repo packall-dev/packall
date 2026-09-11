@@ -100,6 +100,9 @@ export type SessionOptions = {
 	readonly artifacts: ArtifactStore;
 	/** Hands a file to the browser's download machinery. */
 	readonly onDownload: (path: string, bytes: Uint8Array) => void;
+	readonly onDownloadPending?:
+		| ((download: Promise<unknown>, abort: () => void) => void)
+		| undefined;
 };
 
 export type Session = {
@@ -133,7 +136,7 @@ type Input =
 	| { readonly _tag: "Line"; readonly line: string; readonly isEchoed: boolean };
 
 export const createSession = (options: SessionOptions): Session => {
-	const { write, columns, rows, artifacts, onDownload } = options;
+	const { write, columns, rows, artifacts, onDownload, onDownloadPending } = options;
 
 	/**
 	 * Where the shell is, which only the shell knows.
@@ -196,6 +199,10 @@ export const createSession = (options: SessionOptions): Session => {
 		input: keyboard,
 		onArtifacts: (produced: ReadonlyArray<Artifact>) => artifacts.add(produced),
 		onDownload,
+		onDownloadPending:
+			onDownloadPending === undefined
+				? undefined
+				: (download) => onDownloadPending(download, () => running?.abort()),
 		signal: () => running?.signal,
 	});
 
