@@ -41,11 +41,14 @@ is read and committed by hand and CI only publishes what follows from it:
 
 ```bash
 pnpm changeset                 # while working, one per consumer-facing change
-pnpm version                   # bump versions, write changelogs, consume the changesets
+pnpm run version               # bump versions, write changelogs, consume the changesets
 git commit -am "chore: version packages"
 pnpm exec changeset git-tag
 git push --follow-tags
 ```
+
+`pnpm run version`, spelled out: bare `pnpm version` is pnpm's own command, which prints a
+version table, leaves the changesets untouched and exits 0.
 
 Pushing that to `main` runs `pnpm run release`, which builds through its `prerelease` hook and
 then publishes whatever the registry does not already have — so a push with nothing to release

@@ -1,5 +1,15 @@
 # @packall/core
 
+## 0.5.2
+
+### Patch Changes
+
+- c932699: Point the repository and issue links at the project's new home.
+  
+  The project now lives at `gitlab.com/yelev/packall`. The `repository` and `bugs` fields carry
+  that path, so the links on the npm page reach the source and the issue tracker directly rather
+  than through a redirect that only holds while the old path stays vacant.
+
 ## 0.5.1
 
 ### Patch Changes
