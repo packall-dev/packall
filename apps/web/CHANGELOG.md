@@ -1,5 +1,19 @@
 # @packall/web
 
+## 0.3.1
+
+### Patch Changes
+
+- c932699: Fix the footer's licence link and follow the repository to its new home.
+  
+  The link was built from a path shape the host answers only by redirecting, and every source
+  link on the site pointed at the project's previous location.
+- e241bdb: Keep the browser responsive while preparing large downloads and show their progress in a toast.
+- Updated dependencies [c932699]
+  - @packall/cli@0.5.2
+  - @packall/core@0.5.2
+  - @packall/registry-npm@0.5.2
+
 ## 0.3.0
 
 ### Minor Changes

@@ -1,15 +1,15 @@
 {
 	"name": "@packall/core",
-	"version": "0.5.1",
+	"version": "0.5.2",
 	"description": "Registry-agnostic engine for bundling npm packages and their full dependency closure for offline import.",
 	"homepage": "https://packall.vercel.app",
 	"bugs": {
-		"url": "https://gitlab.com/yeleveley/packall/-/issues"
+		"url": "https://gitlab.com/yelev/packall/-/issues"
 	},
 	"license": "MIT",
 	"repository": {
 		"type": "git",
-		"url": "git+https://gitlab.com/yeleveley/packall.git",
+		"url": "git+https://gitlab.com/yelev/packall.git",
 		"directory": "packages/core"
 	},
 	"files": [
