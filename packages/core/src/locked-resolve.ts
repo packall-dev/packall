@@ -20,7 +20,7 @@ import type {
 	ResolvedPackage,
 	RootResolution,
 } from "./resolve.js";
-import { packageKey } from "./resolve.js";
+import { compareResolved, packageKey, recordResolved } from "./resolve.js";
 import type { PackageSpec } from "./spec.js";
 import { formatSpec } from "./spec.js";
 
@@ -378,7 +378,12 @@ const walkLocked = (input: {
 		const locked = input.lock.packages.get(next.key);
 		if (manifest === undefined || locked === undefined) continue;
 
-		record(input.resolved, next.key, manifest, locked, next.reason);
+		recordResolved(
+			input.resolved,
+			next.key,
+			{ name: locked.name, version: locked.version, manifest },
+			next.reason,
+		);
 
 		if (closure.has(next.key)) continue;
 		closure.add(next.key);
@@ -407,38 +412,6 @@ const walkLocked = (input: {
 	return [...closure];
 };
 
-/** Adds a package, or merges one more justification into an existing entry. */
-const record = (
-	resolved: Map<PackageKey, ResolvedPackage>,
-	key: PackageKey,
-	manifest: PackageManifest,
-	locked: { readonly name: string; readonly version: string },
-	reason: Reason,
-): void => {
-	const existing = resolved.get(key);
-	if (existing === undefined) {
-		resolved.set(key, {
-			name: locked.name,
-			version: locked.version,
-			manifest,
-			reasons: [reason],
-		});
-		return;
-	}
-	if (hasReason(existing.reasons, reason)) return;
-	resolved.set(key, { ...existing, reasons: [...existing.reasons, reason] });
-};
-
-const hasReason = (reasons: ReadonlyArray<Reason>, candidate: Reason): boolean =>
-	reasons.some((reason) => {
-		if (reason._tag === "Root" && candidate._tag === "Root")
-			return reason.spec === candidate.spec;
-		if (reason._tag === "Edge" && candidate._tag === "Edge") {
-			return reason.from === candidate.from && reason.kind === candidate.kind;
-		}
-		return false;
-	});
-
 const platformAllows = (
 	manifests: ReadonlyMap<PackageKey, PackageManifest>,
 	key: PackageKey,
@@ -447,11 +420,4 @@ const platformAllows = (
 	const manifest = manifests.get(key);
 	if (manifest === undefined) return false;
 	return isIncluded(manifest, options.scope.platforms);
-};
-
-const compareResolved = (a: ResolvedPackage, b: ResolvedPackage): number => {
-	if (a.name !== b.name) return a.name < b.name ? -1 : 1;
-	return semver.valid(a.version) && semver.valid(b.version)
-		? semver.compare(a.version, b.version)
-		: a.version.localeCompare(b.version);
 };

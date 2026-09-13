@@ -71,6 +71,46 @@ export const packageKey = (name: string, version: string): PackageKey => `${name
 export const indexPackages = (resolution: Resolution): ReadonlyMap<PackageKey, ResolvedPackage> =>
 	new Map(resolution.packages.map((pkg) => [packageKey(pkg.name, pkg.version), pkg]));
 
+/**
+ * Adds a package to `resolved`, or merges one more reason into its entry.
+ *
+ * Returns `true` only when the package was not there before.
+ */
+export const recordResolved = (
+	resolved: Map<PackageKey, ResolvedPackage>,
+	key: PackageKey,
+	pkg: Omit<ResolvedPackage, "reasons">,
+	reason: Reason,
+): boolean => {
+	const existing = resolved.get(key);
+	if (existing === undefined) {
+		resolved.set(key, { ...pkg, reasons: [reason] });
+		return true;
+	}
+	if (!hasReason(existing.reasons, reason)) {
+		resolved.set(key, { ...existing, reasons: [...existing.reasons, reason] });
+	}
+	return false;
+};
+
+const hasReason = (reasons: ReadonlyArray<Reason>, candidate: Reason): boolean =>
+	reasons.some((reason) => {
+		if (reason._tag === "Root" && candidate._tag === "Root")
+			return reason.spec === candidate.spec;
+		if (reason._tag === "Edge" && candidate._tag === "Edge") {
+			return reason.from === candidate.from && reason.kind === candidate.kind;
+		}
+		return false;
+	});
+
+/** Orders packages by name, then by version. */
+export const compareResolved = (a: ResolvedPackage, b: ResolvedPackage): number => {
+	if (a.name !== b.name) return a.name < b.name ? -1 : 1;
+	return semver.valid(a.version) && semver.valid(b.version)
+		? semver.compare(a.version, b.version)
+		: a.version.localeCompare(b.version);
+};
+
 /* -------------------------------------------------------------------------- */
 /* Version selection                                                          */
 /* -------------------------------------------------------------------------- */
@@ -352,16 +392,14 @@ const walk = (
 
 				for (const { manifest, reason } of result) {
 					const key = packageKey(manifest.name, manifest.version);
-					const existing = state.resolved.get(key);
+					const added = recordResolved(
+						state.resolved,
+						key,
+						{ name: manifest.name, version: manifest.version, manifest },
+						reason,
+					);
 
-					if (existing === undefined) {
-						state.resolved.set(key, {
-							name: manifest.name,
-							version: manifest.version,
-							manifest,
-							reasons: [reason],
-						});
-
+					if (added) {
 						yield* Progress.emit({
 							_tag: "PackageResolved",
 							name: manifest.name,
@@ -376,11 +414,6 @@ const walk = (
 								message: `${key} is deprecated: ${manifest.deprecated}`,
 							});
 						}
-					} else if (!hasReason(existing.reasons, reason)) {
-						state.resolved.set(key, {
-							...existing,
-							reasons: [...existing.reasons, reason],
-						});
 					}
 
 					// Expand regardless of whether the package is new. A package resolved
@@ -397,16 +430,6 @@ const walk = (
 		}
 
 		return [...discovered];
-	});
-
-const hasReason = (reasons: ReadonlyArray<Reason>, candidate: Reason): boolean =>
-	reasons.some((reason) => {
-		if (reason._tag === "Root" && candidate._tag === "Root")
-			return reason.spec === candidate.spec;
-		if (reason._tag === "Edge" && candidate._tag === "Edge") {
-			return reason.from === candidate.from && reason.kind === candidate.kind;
-		}
-		return false;
 	});
 
 /**
@@ -537,10 +560,3 @@ export const resolve = (
 			warnings: state.warnings,
 		};
 	});
-
-const compareResolved = (a: ResolvedPackage, b: ResolvedPackage): number => {
-	if (a.name !== b.name) return a.name < b.name ? -1 : 1;
-	return semver.valid(a.version) && semver.valid(b.version)
-		? semver.compare(a.version, b.version)
-		: a.version.localeCompare(b.version);
-};
