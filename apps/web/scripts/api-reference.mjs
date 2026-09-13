@@ -28,57 +28,24 @@ const outDir = path.join(webRoot, "content/docs/api");
  * `@packall/core/node` sits under `@packall/core` in the navigation the way it
  * sits under it in `package.json` — rather than beside it, which is what a flat
  * page per entry point produced and read as six unrelated packages.
+ *
+ * Only the directories are listed. Name, description and entry points are read
+ * from each `package.json`.
  */
-const packages = [
-	{
-		slug: "core",
-		specifier: "@packall/core",
-		description:
-			"The registry-agnostic engine: resolution, download, verification and packaging.",
-		project: "packages/core/tsconfig.json",
-		entry: "packages/core/src/index.ts",
-		subpaths: [
-			{
-				slug: "node",
-				specifier: "@packall/core/node",
-				description: "The engine's Node layers.",
-				entry: "packages/core/src/node/index.ts",
-			},
-		],
-	},
-	{
-		slug: "registry-npm",
-		specifier: "@packall/registry-npm",
-		description: "The npm-protocol backend, plus .npmrc parsing, credentials and retries.",
-		project: "packages/registry-npm/tsconfig.json",
-		entry: "packages/registry-npm/src/index.ts",
-		subpaths: [
-			{
-				slug: "node",
-				specifier: "@packall/registry-npm/node",
-				description:
-					"`.npmrc` discovery, which is the one part of the npm protocol that is not portable.",
-				entry: "packages/registry-npm/src/node/index.ts",
-			},
-		],
-	},
-	{
-		slug: "cli",
-		specifier: "@packall/cli",
-		description: "The command itself — the parser, the surface as data, and the reporting.",
-		project: "packages/cli/tsconfig.json",
-		entry: "packages/cli/src/index.ts",
-		subpaths: [
-			{
-				slug: "node",
-				specifier: "@packall/cli/node",
-				description:
-					"The Node layers the command needs to reach a terminal, a socket and an .npmrc.",
-				entry: "packages/cli/src/node/index.ts",
-			},
-		],
-	},
-];
+const packageDirs = ["packages/core", "packages/registry-npm", "packages/cli"];
+
+/**
+ * A subpath's page description. `package.json` describes a package, not its
+ * exports, so these are the one thing declared here. A subpath missing from
+ * this map fails the run rather than rendering without one.
+ */
+const subpathDescriptions = {
+	"@packall/core/node": "The engine's Node layers.",
+	"@packall/registry-npm/node":
+		"`.npmrc` discovery, which is the one part of the npm protocol that is not portable.",
+	"@packall/cli/node":
+		"The Node layers the command needs to reach a terminal, a socket and an .npmrc.",
+};
 
 /** How entries are grouped on a page, and the order the groups appear in. */
 const sections = [
@@ -102,6 +69,8 @@ function quote(text) {
 const api = new API({ cwd: repoRoot });
 
 try {
+	const packages = await Promise.all(packageDirs.map(readPackage));
+
 	// Each package's folder is rebuilt rather than written over, so a subpath
 	// that stops existing stops having a page — an orphan here is a documented
 	// export that is not exported any more, which is worse than a missing one.
@@ -149,6 +118,65 @@ try {
 	console.log(`api-reference: wrote ${pages.length} files to content/docs/api`);
 } finally {
 	api.close();
+}
+
+/** One package as the pages need it, read from its `package.json`. */
+async function readPackage(dir) {
+	const manifest = JSON.parse(
+		await fs.readFile(path.join(repoRoot, dir, "package.json"), "utf8"),
+	);
+	const build = api.parseConfigFile(path.join(repoRoot, dir, "tsconfig.build.json"));
+
+	// An entry point is an export with declarations. `./package.json` has none,
+	// so it is not a module and gets no page.
+	const entries = Object.entries(manifest.exports)
+		.filter(([, target]) => typeof target === "object" && typeof target.types === "string")
+		.map(([subpath, target]) => {
+			const specifier = path.posix.join(manifest.name, subpath);
+			return {
+				slug: subpath.slice(2),
+				specifier,
+				description: subpathDescriptions[specifier],
+				entry: sourceOf(dir, build, target.types),
+			};
+		});
+
+	const main = entries.find((entry) => entry.slug === "");
+	if (main === undefined) throw new Error(`${manifest.name} has no "." export with types`);
+
+	const subpaths = entries.filter((entry) => entry !== main);
+	const undescribed = subpaths.find((entry) => entry.description === undefined);
+	if (undescribed !== undefined) {
+		throw new Error(`no description for ${undescribed.specifier} in subpathDescriptions`);
+	}
+
+	return {
+		slug: manifest.name.split("/").at(-1),
+		specifier: main.specifier,
+		description: manifest.description,
+		project: path.join(dir, "tsconfig.json"),
+		entry: main.entry,
+		subpaths,
+	};
+}
+
+/**
+ * The source file an export's `types` declaration is emitted from.
+ *
+ * `exports` names `dist`, and the checker needs `src`. The declarations are
+ * `tsc -p tsconfig.build.json` output, so that config's `outDir` and `rootDir`
+ * map one onto the other. The result must be one of the build's own inputs, or
+ * the mapping is wrong and the run fails.
+ */
+function sourceOf(dir, build, types) {
+	const declaration = path.resolve(repoRoot, dir, types);
+	const relative = path.relative(build.options.outDir, declaration);
+	const source = path.resolve(build.options.rootDir, relative.replace(/\.d\.ts$/, ".ts"));
+
+	if (!build.fileNames.some((fileName) => path.resolve(fileName) === source)) {
+		throw new Error(`${types} in ${dir} does not map to a source file of tsconfig.build.json`);
+	}
+	return source;
 }
 
 /** Everything one entry point exports, as the page needs it. */

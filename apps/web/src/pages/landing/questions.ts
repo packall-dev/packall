@@ -1,21 +1,9 @@
-/**
- * The questions somebody asks before they install anything.
- *
- * Every answer here is a claim the documentation already makes. That is the
- * same rule the transcripts follow: the landing page is the one place a tool
- * describes itself with nobody checking, so nothing on it may be true only
- * here.
- *
- * Nine, where there were eleven and each ran to a paragraph. An answer nobody
- * finishes reading is an objection that was not handled, so every one of these
- * is two sentences at most and the two that only repeated the hero are gone.
- */
-
 export type Question = {
 	readonly question: string;
 	readonly answer: string;
 };
 
+/** Every answer is a claim the documentation already makes, in two sentences at most. */
 export const questions: readonly Question[] = [
 	{
 		question: "Does the restricted network need to reach npm?",

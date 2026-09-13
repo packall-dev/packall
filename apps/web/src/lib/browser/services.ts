@@ -1,11 +1,3 @@
-/**
- * The remaining services, in their browser form.
- *
- * Four real implementations and one stub. The stub is not laziness: a browser
- * has no subprocesses, so the honest implementation is one that fails loudly if
- * something reaches for it rather than one that pretends.
- */
-
 import type * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -19,7 +11,6 @@ import * as HttpClient from "effect/unstable/http/HttpClient";
 import * as ChildProcess from "effect/unstable/process/ChildProcessSpawner";
 
 import { Npmrc, Transport } from "@packall/cli";
-import { Archiver } from "@packall/core";
 import {
 	emptyNpmrc,
 	parseNpmrc,
@@ -226,23 +217,3 @@ export const layerChildProcessSpawner: Layer.Layer<ChildProcess.ChildProcessSpaw
 			),
 		),
 	);
-
-/**
- * Packing, once there is something to pack.
- *
- * Dry runs never reach it — `bundleResolved` returns before staging anything —
- * so until real artifacts land this fails rather than pretending to produce a
- * tarball. `modern-tar` replaces it, behind the same signature.
- */
-export const layerArchiver: Layer.Layer<Archiver> = Layer.succeed(Archiver)({
-	create: (options) =>
-		Effect.fail(
-			new PlatformError(
-				new BadArgument({
-					module: "Archiver",
-					method: "create",
-					description: `cannot yet write ${options.outPath} in a browser`,
-				}),
-			),
-		),
-});

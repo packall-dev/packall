@@ -1,24 +1,11 @@
 /**
- * The command surface as data.
+ * Flag design follows one rule: **the unflagged command should produce a bundle
+ * that actually installs offline on a machine that is not this one.**
  *
- * `flags.ts` builds Effect's `Flag` values from these, and anything that needs
- * to *present* the surface rather than parse it — a documentation page, a form
- * that composes a command — reads them directly. One declaration, two readers,
- * so a renamed flag or a changed default cannot drift between the tool and the
- * things that describe it.
- *
- * Why data rather than reflection: a `Flag`'s name, aliases, description and
- * metavar are all publicly readable from Effect's `Param.Single`, but its
- * *default* is not — `withDefault` composes to `map(optional(self), …)` and the
- * value ends up captured in a closure. Recovering it would mean depending on
- * that composition staying as it is. Defaults are the most consequential thing
- * on this surface, so they are stated rather than inferred.
- *
- * Flag design follows one rule: the unflagged command should produce a bundle
- * that actually installs offline on a machine that is not this one. Every
- * switch here either makes the bundle smaller or makes the run faster, and both
- * are things you should opt into knowingly. This is the one statement of that
- * rule in the codebase — see `notes/requirements.md` § FR-13.
+ * Every switch in this file either makes the bundle smaller or makes the run
+ * faster, and both are things a user should opt into knowingly. The rule cannot
+ * sit on any single descriptor, because it is what decides each default
+ * relative to all the others.
  */
 import { Layouts } from "@packall/core";
 import type { ValueOf } from "@packall/core";

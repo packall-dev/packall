@@ -1,14 +1,3 @@
-/**
- * Platform matching for optional dependencies.
- *
- * The default is "keep every platform" and narrowing is opt-in — see
- * `notes/requirements.md` § FR-13 for the failure mode that decides it.
- *
- * The mechanics that decision rests on are here rather than there: a package
- * declares `os`, `cpu` and `libc` in its own manifest, and this module keeps a
- * package when the filter *could* install it, not when it matches exactly.
- */
-
 /** A target to keep, e.g. `linux-x64`, `linux-x64-musl`, or just `linux`. */
 export type PlatformTarget = {
 	readonly os: string;

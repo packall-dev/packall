@@ -1,10 +1,3 @@
-/**
- * Option types shared by the resolver and the bundler, plus their defaults.
- *
- * The rule the defaults below are derived from is stated once, beside the flags
- * that expose them — see `descriptors.ts` in `@packall/cli`, and
- * `notes/requirements.md` § FR-13.
- */
 import { Layout } from "./enums/layout.js";
 import type { PlatformFilter } from "./platform.js";
 import { allPlatforms } from "./platform.js";

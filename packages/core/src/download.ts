@@ -1,10 +1,3 @@
-/**
- * Fetching tarballs into the staging tree.
- *
- * Downloads run concurrently, every one is checksum-verified before it is
- * written, and the destination is always the scoped temp directory — nothing
- * lands next to the user's own files.
- */
 import type * as Crypto from "effect/Crypto";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";

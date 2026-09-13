@@ -1,20 +1,3 @@
-/**
- * The command surface, built from `descriptors.ts`.
- *
- * Nothing about *what* the flags are lives here — this file only knows how to
- * turn a descriptor into one of Effect's `Flag` values. The reason to keep the
- * two apart is that a form composing a command needs the surface without
- * needing a parser, and a second hand-maintained copy of thirty flag names,
- * aliases and defaults is a drift bug waiting to happen.
- *
- * The builders are per shape rather than one generic function because the
- * *types* are the point: `Command.make` derives the handler's argument from the
- * exact type of each `Flag`, so `Flag<boolean>` and `Flag<Option<boolean>>` have
- * to stay distinguishable all the way through. A single builder returning a
- * union would collapse `Config` into something the handler could not read.
- *
- * `test/surface.test.ts` asserts the result through the real parser.
- */
 import { Argument, Flag } from "effect/unstable/cli";
 
 import type { FlagDescriptor } from "./descriptors.js";
@@ -36,6 +19,12 @@ type Descriptor<T extends FlagDescriptor["type"]["_tag"]> = FlagDescriptor & {
 	readonly type: Extract<FlagDescriptor["type"], { readonly _tag: T }>;
 };
 
+// One builder per shape, not one generic builder, because the types are the
+// point: `Command.make` derives the handler's argument from the exact type of
+// each `Flag`, so `Flag<boolean>` and `Flag<Option<boolean>>` have to stay
+// distinguishable all the way through. A single builder returning a union would
+// collapse `Config` into something the handler could not read. `surface.test.ts`
+// asserts the result through the real parser.
 const booleanFlag = (
 	descriptor: Descriptor<"Boolean"> & {
 		readonly type: { readonly default: boolean };

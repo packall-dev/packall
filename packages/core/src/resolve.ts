@@ -1,21 +1,3 @@
-/**
- * Version selection and the dependency closure walk.
- *
- * This is the part that decides *what* ends up in a bundle. Its only side
- * effect is asking the `Registry` service for metadata, which makes the whole
- * of it testable against a fake registry with no network at all.
- *
- * The walk is breadth-first in waves: resolve the current frontier
- * concurrently, collect the newly discovered edges, repeat. Wave-based BFS
- * gives real parallelism without a dynamic worker pool, and because each wave
- * merges its results serially there is no shared mutable state being written
- * from more than one fiber.
- *
- * One subtlety worth calling out: metadata is cached across walks, but each
- * walk still traverses the full graph. That is what lets `per-spec` layout ask
- * "what does *this* root version depend on" many times over while the network
- * is touched exactly once per package.
- */
 import * as Effect from "effect/Effect";
 import semver from "semver";
 
@@ -352,6 +334,10 @@ const walk = (
 			}
 			if (wave.length === 0) break;
 
+			// A wave resolves concurrently and then merges serially below. That is
+			// what gives real parallelism without a worker pool, and it is why
+			// nothing writes to `state` from more than one fiber — moving the merge
+			// inside `resolveTask` would reintroduce exactly that.
 			const results = yield* Effect.forEach(
 				wave,
 				(task) => resolveTask(state, task, options),

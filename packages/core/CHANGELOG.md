@@ -1,5 +1,22 @@
 # @packall/core
 
+## 0.5.3
+
+### Patch Changes
+
+- 766cbc0: Reword the package description to say what the engine does: it resolves, downloads, verifies
+  and packages an npm dependency closure for offline import.
+- 67ca946: Add npm keywords so the package can be found by what it does: airgap, bundle, dependencies,
+  effect, integrity, npm, offline and tarball.
+- a784631: Tighten the documentation shipped in the type declarations.
+  
+  Module-level comments no longer appear at the top of the published `.d.ts` files. Several of
+  them pointed at notes in the source repository that are not part of the package. What they
+  explained now lives on the exported symbols: the `Archiver` tag says why packing is a service
+  you provide rather than a function, the `Registry` tag states that implementing its interface
+  is all a new registry backend needs, and `tarballFileName` notes that the registry file name
+  drops the scope. No runtime behaviour changes.
+
 ## 0.5.2
 
 ### Patch Changes

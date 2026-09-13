@@ -1,34 +1,3 @@
-/**
- * The artifacts as a tree, which is the shape they were written in.
- *
- * A run does not produce a list. `--layout dir` writes a directory with a
- * manifest and a tarball per root inside it, `--layout per-spec` writes one
- * archive per package, and `--out bundles/react` puts either of those two
- * levels down — so the flat list this replaced was a rendering that threw the
- * structure away and then spent a third of a twenty-rem column putting it back
- * as repeated path prefixes. `~/bundles/react/react-19.2.8.tgz` beside
- * `~/bundles/react/scheduler-0.23.0.tgz` is two rows that differ in their last
- * eight characters, and the eye has to find that difference itself.
- *
- * `@pierre/trees` renders it. It is a real tree — keyboard navigation, focus
- * management, the ARIA a tree needs, and a row that can be renamed in place —
- * inside a shadow root of its own, which is also why it is themed through CSS
- * variables in `app.css` rather than with the classes everything else here
- * uses. See the `file-tree-container` block there.
- *
- * **It shows what it is given, and it is given display paths.** `~/…`, exactly
- * as `shortenHome` writes them and exactly as the filter searches them, because
- * a tree whose rows say one thing and whose actions mean another is the bug
- * this design most easily has. Turning a row back into something the shell will
- * accept is `expandHome`, and it happens once, at the edge, in `artifact-view`.
- *
- * **Every action leaves through a callback and arrives as a command.** Nothing
- * here touches the filesystem: download is `download`, rename is `mv`, delete
- * is `rm`, and all three are typed into the terminal where they can be read.
- * See the note at the top of `artifact-panel.tsx` for why that indirection is
- * the honest way round.
- */
-
 import type {
 	ContextMenuItem,
 	ContextMenuOpenContext,
@@ -49,7 +18,7 @@ import { resolveFromHome, ROOT_MARK, shortenHome } from "@/lib/browser";
 /** One thing a row acts on: a file, or a folder with files under it. */
 export type ArtifactNode = {
 	readonly isFolder: boolean;
-	/** The path as the row shows it — `~/bundles/react`, never with a trailing slash. */
+	/** The path as the row shows it — `bundles/react`, never with a trailing slash. */
 	readonly path: string;
 	readonly name: string;
 };
@@ -219,6 +188,8 @@ export function ArtifactTree(props: Props) {
 	}
 
 	return (
+		// The rows live in a shadow root the page's classes cannot reach, so the
+		// tree's colours are CSS variables on `file-tree-container` in `app.css`.
 		<FileTree
 			className={"mt-3 rounded-lg border border-terminal-line"}
 			model={model}
@@ -469,8 +440,8 @@ function RowMenu(props: RowMenuProps) {
 			{/*
 			 * The root is not a folder a run made — it is the place runs write
 			 * to — so it offers neither of the two things that would treat it
-			 * as one. Downloading it would be a ZIP of the home directory,
-			 * named `~`, and the rule above this tree already has a
+			 * as one. Downloading it would be a ZIP of a directory like `/tmp`,
+			 * and the rule above this tree already has a
 			 * download-all that names its own archive; renaming it is a command
 			 * that fails. What is left is the one entry that means something
 			 * for a root, and it means the same thing there as anywhere else.
@@ -527,7 +498,7 @@ function MenuItem(props: PropsWithChildren<MenuItemProps>) {
 /**
  * A row's path as the rest of the panel says it.
  *
- * The tree writes a directory with a trailing separator — `~/bundles/` — which
+ * The tree writes a directory with a trailing separator — `bundles/` — which
  * is how it tells a folder from a file of the same name. Everything downstream
  * of here is a shell argument, and `mv ~/bundles/ x` is a different request
  * from `mv ~/bundles x` on a real filesystem. The root keeps its slash because

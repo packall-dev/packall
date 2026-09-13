@@ -1,18 +1,3 @@
-/**
- * The shape of a registry response.
- *
- * Tolerant on purpose: registries differ in which optional fields they emit,
- * and a bundler that rejects unfamiliar metadata is useless against exactly
- * the private registries it exists to serve. What these schemas add over that
- * tolerance is where it stops — a manifest with no tarball URL is not a
- * manifest, however well-formed the rest of it looks.
- *
- * Declared as Effect Schema rather than a ladder of `typeof` checks so the
- * shape is stated in one place and read as one thing. Nothing here is a cast:
- * `decodeUnknownOption` takes `unknown` and hands back a narrowed value or
- * nothing at all.
- */
-
 import * as Schema from "effect/Schema";
 
 import {

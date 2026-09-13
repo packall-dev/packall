@@ -1,10 +1,3 @@
-/**
- * Working out which lockfile — if any — some content is.
- *
- * Detection is by content, matching how `--file` treats everything else: a
- * lockfile renamed to `deps.txt` still parses, and a `package-lock.json` that
- * is actually a package.json still gets read as one.
- */
 import { LockfileFormat } from "../enums/lockfile-format.js";
 import { isRecord } from "../utils/is-record.js";
 import { tryParseJsonc } from "./json.js";

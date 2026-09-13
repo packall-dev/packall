@@ -1,23 +1,3 @@
-/**
- * Tarballs, which are the thing this whole tool produces.
- *
- * `zip.ts` is beside this file and is a different format for a different job:
- * it writes the archive `download --zip` hands to the browser, and it only
- * writes. A `.tgz` is a tar — one uncompressed stream of files — with gzip
- * wrapped around the whole of it, and it is what every run leaves behind.
- *
- * **`just-bash` ships a `tar` and it cannot run here.** Unlike its compression
- * commands, which this terminal leaves out of its allow-list because they are
- * built on `node:zlib`, `tar` refuses itself: *command not available in browser
- * environments*. So a bundle written by a run in this page could be downloaded
- * and could not be looked at, in the page that wrote it.
- *
- * Nothing new is implemented here. `modern-tar` already packs the archives —
- * `lib/browser/archiver.ts` is the browser `Archiver` and this is the same
- * dependency — and gzip is `CompressionStream`, which a tab has had for years.
- * Both halves were already in the bundle this page ships.
- */
-
 import { packTar, unpackTar } from "modern-tar";
 
 export type TarEntry = {
@@ -110,6 +90,12 @@ const through = async (
 	bytes: Uint8Array,
 	transform: CompressionStream | DecompressionStream,
 ): Promise<Uint8Array> => {
+	// `BlobPart` wants `ArrayBufferView<ArrayBuffer>`, and a bare `Uint8Array` is
+	// backed by `ArrayBufferLike`, which admits `SharedArrayBuffer`. Nothing here
+	// can produce one — these bytes come from file reads and `fetch` — but typing
+	// the parameter narrowly pushes the same requirement onto `readTar`'s exported
+	// signature and every caller above it. The cast stops here instead.
+	// oxlint-disable-next-line typescript/consistent-type-assertions
 	const stream = new Blob([bytes as BlobPart]).stream().pipeThrough(transform);
 
 	return new Uint8Array(await new Response(stream).arrayBuffer());

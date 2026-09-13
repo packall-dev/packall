@@ -1,20 +1,3 @@
-/**
- * Where the running command's output goes.
- *
- * The CLI writes through three channels and each has a different destination
- * here, which is the whole reason this file exists rather than one `write`
- * callback: `Stdio` is what the framework itself prints, `Console` is what its
- * help renderer prints, and `Tty` is what the handler prints — the progress
- * line and the closing summary.
- *
- * The split that matters is stdout against stderr, and it is the same split a
- * real shell makes. The progress line and the summary are stderr: they stream
- * straight to the screen as they are produced, because a progress line
- * collected and printed at the end is not a progress line. `--json`, `--help`
- * and `--version` are stdout: they are the command's *value*, so they are
- * returned to the shell, which means `packall --json > report.json` writes a
- * file and `packall --help | head -20` pipes.
- */
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";

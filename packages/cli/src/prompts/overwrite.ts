@@ -1,17 +1,3 @@
-/**
- * Settling the fate of each output file that already exists.
- *
- * `--force true` and `--force false` never ask. `prompt` — the default — asks
- * once per colliding file, because the answer genuinely differs per file: you
- * are usually refreshing one package in a directory that holds a dozen others.
- * "Always" switches the rest of the run to overwrite, so a re-bundle of forty
- * packages does not become forty questions.
- *
- * With nothing to ask *with* — `--yes`, `--json`, or no TTY — this falls back
- * to refusing rather than overwriting. Silently replacing a bundle somebody is
- * about to carry through an airlock is not a good default for a machine.
- */
-
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";

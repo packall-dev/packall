@@ -1,9 +1,3 @@
-/**
- * `.npmrc` parsing.
- *
- * Pure string handling — no IO, no Effect. The caller supplies file contents,
- * which keeps every rule in here testable with a literal.
- */
 import type { NpmrcConfig } from "./types.js";
 
 export const emptyNpmrc: NpmrcConfig = { entries: new Map() };

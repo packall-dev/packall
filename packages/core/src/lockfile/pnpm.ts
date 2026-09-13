@@ -1,10 +1,3 @@
-/**
- * `pnpm-lock.yaml`.
- *
- * The easy one: pnpm's snapshots already name exact versions, so there is no
- * nesting walk-up to reimplement. The fiddly parts are the three package-key
- * encodings still in the wild and the parenthesised peer-resolution suffix.
- */
 import semver from "semver";
 import { parse as parseYaml } from "yaml";
 

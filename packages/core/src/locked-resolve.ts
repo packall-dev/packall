@@ -1,22 +1,3 @@
-/**
- * Resolution driven by a lockfile instead of by semver.
- *
- * The distinction matters more than it first looks. Feeding a lockfile's
- * versions in as exact root specs and letting the ordinary walk run would still
- * produce the wrong bundle: every *transitive* edge is a range, and
- * `Resolve.walk` answers a range with whatever is newest today. Lock `tslib` at
- * 2.6.0 and let something depending on `tslib@^2` be re-resolved, and the
- * bundle grows a second copy at 2.8.1 that CI never installed.
- *
- * So the lockfile is treated as the graph, not as a set of hints. The package
- * set *is* what the file pins, and every edge is satisfied from inside it.
- * Nothing here calls `selectVersions`; the only thing the registry is asked for
- * is the metadata that a lockfile does not record — `dist`, and the `os`/`cpu`
- * constraints that `--platform` narrows on.
- *
- * The result is an ordinary `Resolution`, so layout, archiving, the manifest
- * and the summary cannot tell which path produced it.
- */
 import * as Effect from "effect/Effect";
 import semver from "semver";
 
@@ -78,6 +59,11 @@ export const resolveLocked = (
 		// Everything the lockfile can reach, before the platform filter has had a
 		// say. Cheap — no network at all — and it is what decides the fetch list.
 		const reachable = reachableKeys(lock, roots, options);
+		// Nothing here re-resolves a range. Handing these versions to `Resolve.walk`
+		// instead would answer every *transitive* range with whatever is newest
+		// today, so a lockfile pinning `tslib@2.6.0` would still gain a 2.8.1 that
+		// CI never installed. The registry is asked only for what a lockfile does
+		// not record.
 		const manifests = yield* fetchManifests(lock, reachable, options);
 
 		const warnings: Array<ResolutionWarning> = lock.warnings.map((message) => ({ message }));

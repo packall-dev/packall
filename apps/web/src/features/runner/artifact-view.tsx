@@ -1,19 +1,3 @@
-/**
- * The artifact panel, wired to the workspace.
- *
- * Every control runs a command rather than calling into the filesystem
- * directly — `download [--zip <name>] <path>…`, `mv <from> <to>` and
- * `rm [-r] <path>…`, typed into the terminal where you can see them — which is
- * why this needs the workspace and the panel itself does not. See
- * `artifact-panel.tsx` for why that indirection is the honest way round.
- *
- * **This is where a row becomes a path.** The tree shows what `shortenHome`
- * wrote, so `~` has to be turned back into `/home/user` before the text reaches
- * a shell that will be given it quoted — and quoting is exactly what stops the
- * shell expanding a tilde itself. One conversion, at one edge; everything above
- * this file speaks in what is on the screen, and everything below it in paths.
- */
-
 import { quoteArgument } from "@packall/cli";
 import { relativeToHome, resolveFromHome } from "@/lib/browser";
 import { ArtifactPanel } from "./artifact-panel";

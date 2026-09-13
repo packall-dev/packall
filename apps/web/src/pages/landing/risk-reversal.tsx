@@ -1,10 +1,3 @@
-/**
- * What somebody is committing to by trying it, which is nothing.
- *
- * Directly before the closing action, because an objection answered after the
- * button has been passed is an objection answered too late.
- */
-
 import { Code } from "./code";
 import { Container } from "./container";
 import { Reveal } from "./reveal";

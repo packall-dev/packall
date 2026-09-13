@@ -1,9 +1,3 @@
-/**
- * Human-readable formatting for terminal output.
- *
- * Pure functions, no IO — which is what makes the CLI's output assertable in
- * tests without spawning a process or capturing a stream.
- */
 import * as Duration from "effect/Duration";
 
 /** `1536` -> `"1.5 KB"`. Decimal units, because that is what registries report. */

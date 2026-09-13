@@ -1,21 +1,3 @@
-/**
- * TLS trust, as `.npmrc` describes it.
- *
- * A corporate registry is routinely fronted by a certificate signed by an
- * internal CA, or by an inspecting proxy that re-signs everything. Node's
- * bundled root store has never heard of either, so the handshake fails before a
- * single byte of HTTP happens — and the failure names a certificate, not the
- * `.npmrc` line that would have fixed it. npm's answer is `strict-ssl`, `ca`
- * and `cafile`; reading them is what makes "npm install works but this does
- * not" stop being a thing that happens.
- *
- * Pure, and therefore browser-safe: `cafile` comes out of here as a *path*.
- * Reading it needs a filesystem, which is `../node/tls.ts`'s job.
- *
- * Client certificates (npm's per-registry `certfile`/`keyfile`) are deliberately
- * not here — that is mutual TLS, a different feature with a different failure
- * mode, and nothing has asked for it yet.
- */
 import type { NpmrcConfig } from "./types.js";
 
 /**

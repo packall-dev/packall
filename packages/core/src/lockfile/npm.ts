@@ -1,11 +1,3 @@
-/**
- * `package-lock.json` / `npm-shrinkwrap.json`.
- *
- * npm records *ranges* on its edges and relies on the directory nesting to say
- * which copy of a package a range resolved to, so the node resolution walk-up —
- * look beside me, then in my parent, then my grandparent — is reimplemented
- * here.
- */
 import { EdgeKind, LockedRootKind } from "../enums/edge-kind.js";
 import { LockfileFormat } from "../enums/lockfile-format.js";
 import { isRecord } from "../utils/is-record.js";

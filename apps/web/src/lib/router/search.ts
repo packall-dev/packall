@@ -1,21 +1,3 @@
-/**
- * The query string, read as a command line reads.
- *
- * Two directions, and they are not symmetrical. **Reading** is the router's:
- * its default parser already collects a repeated key into a list and strips the
- * `?`, so there is nothing to replace — what it does *additionally* is guess a
- * type from the spelling (`timeout=10000` arrives as a number, `verify=false`
- * as a boolean, `spec=react@18` as a string), and `SearchValuesSchema` below
- * undoes that guess. **Writing** is ours, because `URLSearchParams` escapes the
- * punctuation a spec is made of and the whole argument for query parameters
- * over an encoded blob is that the URL says what the command says.
- *
- * Normalising back to text rather than keeping the guess is the point of the
- * schema. A URL has one type and it is `string`; the flag descriptors already
- * know what each parameter means, and two authorities on that question is one
- * too many — `timeout=1e4` and `layout=010` are the cases where qss's guess and
- * the flag's own parser disagree, and the flag's is the one that has to win.
- */
 import * as Schema from "effect/Schema";
 import * as Getter from "effect/SchemaGetter";
 
@@ -37,6 +19,11 @@ const textOf = (value: unknown): string | undefined => {
  * carrying something no URL could have produced — an object, a null, a nested
  * list — costs that parameter and not the link. What survives is text, or a
  * list of text, which is what a query string actually contains.
+ *
+ * Back to text, too, for what the router's parser *guessed*: `timeout=10000`
+ * arrives as a number and `verify=false` as a boolean. The flag descriptors
+ * decide what a parameter means, and `timeout=1e4` or `layout=010` are where the
+ * guess and the flag's own parser disagree.
  */
 export const SearchValuesSchema = Schema.Record(Schema.String, Schema.Unknown).pipe(
 	Schema.decodeTo(

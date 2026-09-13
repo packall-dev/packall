@@ -61,10 +61,9 @@ verified by default; `--no-verify` is an explicit opt-out.
 | `--force`         | Replace existing output files.                           |
 | `--yes`           | Never prompt; use defaults.                              |
 
-The CLI’s generated reference documents every flag and default.
-
-For the complete option list and workflows, see the [packall documentation](https://packall.vercel.app/docs)
-and the [CLI API reference](https://packall.vercel.app/docs/api/cli).
+Every flag and its default is listed in the [options reference](https://packall.vercel.app/docs/reference/cli).
+For workflows, see the [packall documentation](https://packall.vercel.app/docs), and for the
+programmatic API, the [`@packall/cli` API reference](https://packall.vercel.app/docs/api/cli).
 
 ## License
 

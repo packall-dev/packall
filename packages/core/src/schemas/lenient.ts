@@ -1,18 +1,3 @@
-/**
- * Schemas for JSON nobody controls.
- *
- * Registry responses, lockfiles and hand-edited package.json files all arrive
- * as untyped JSON, and the rule at every one of those boundaries is the same:
- * drop what cannot be understood, keep the rest. A bundler that rejects a
- * packument because one published version carries a field it has never seen is
- * useless against exactly the private registries it exists to serve.
- *
- * Effect Schema does the narrowing, which is what keeps those boundaries free
- * of casts and hand-rolled `typeof` ladders. What this module adds on top of
- * the stock combinators is that tolerance: `Schema.Record(String, String)`
- * fails the whole record over one numeric value, where the wire format wants
- * that entry skipped and its neighbours kept.
- */
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";

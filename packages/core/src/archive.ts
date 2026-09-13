@@ -1,20 +1,3 @@
-/**
- * Turning a staged directory tree into a gzipped tarball.
- *
- * A service rather than a function, because packing is the one step that has
- * to be implemented differently per platform. Everywhere else the engine
- * reaches the disk through `effect/FileSystem`, which is what lets an in-memory
- * filesystem carry the whole pipeline — but a tar writer is not filesystem
- * access, it is a format, and `node-tar` reads the paths it is given with
- * Node's own `fs` rather than through the injected service. Left as a direct
- * call, packing would quietly bypass the abstraction the rest of the engine
- * depends on, which stays invisible until something other than Node provides
- * the filesystem.
- *
- * The implementations live outside this module — `@packall/core/node` for
- * Node, a Web Streams writer in the browser — so nothing platform-specific is
- * reachable from the engine's own graph.
- */
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import type * as FileSystem from "effect/FileSystem";
@@ -56,7 +39,15 @@ export declare namespace Archiver {
 	};
 }
 
-/** Service tag for archive creation. */
+/**
+ * Service tag for archive creation.
+ *
+ * Packing is a service rather than a plain function because it is the one step
+ * that cannot go through `effect/FileSystem`: a tar writer reads the paths it
+ * is handed with the host's own file APIs, so a direct call would bypass the
+ * injected filesystem the rest of the engine runs on. Provide `layerArchiver`
+ * from `@packall/core/node`, or an implementation of your own.
+ */
 export class Archiver extends Context.Service<Archiver, Archiver.Service>()(
 	"@packall/core/Archiver",
 ) {}

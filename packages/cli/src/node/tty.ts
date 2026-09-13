@@ -1,13 +1,3 @@
-/**
- * The Node host.
- *
- * Everything human-readable goes to **stderr**, leaving stdout clean for
- * `--json`. `exit` sets `exitCode` rather than calling `process.exit`, so
- * pending writes still flush — killing the process here would truncate the very
- * error message that explains what went wrong.
- *
- * This is the only place in the package that touches `process`.
- */
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
@@ -32,6 +22,9 @@ export const layerTty: Layer.Layer<Tty, never, Path.Path> = Layer.effect(Tty)(
 			columns: process.stderr.columns ?? 80,
 			write: (text) => void process.stderr.write(text),
 			writeOut: (text) => void process.stdout.write(text),
+			// `exitCode` rather than `process.exit`, so pending writes still
+			// flush. Killing the process here truncates the very error message
+			// that explains what went wrong.
 			exit: (code) => {
 				process.exitCode = code;
 			},

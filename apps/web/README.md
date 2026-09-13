@@ -16,9 +16,8 @@ pnpm run dev --filter @packall/web
 pages under `content/docs/api/` from each package's barrel. They are gitignored, so the
 task is how they get there. `turbo run docs:gen` runs it alone.
 
-The site is available at the Vite development URL, with [documentation](/docs) and the
-interactive runner at `/run`. The [generated API reference](/docs/api) is available from
-the documentation site.
+The site is served at the Vite development URL: the documentation under `/docs`, the
+generated API reference under `/docs/api`, and the interactive runner at `/run`.
 
 ## Checks
 

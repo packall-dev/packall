@@ -6,7 +6,8 @@ are easy to undo by accident.
 ## The rest of `notes/`
 
 Four documents, each answering one question. This is the whole of the project's permanent
-documentation — anything at the repo root is either shipped (`README.md`) or tooling.
+documentation. At the repository root, `README.md` introduces the project, `CONTRIBUTING.md`,
+`SECURITY.md` and `CODE_OF_CONDUCT.md` are for contributors, and everything else is tooling.
 
 | Note                               | Answers                                                |
 | ---------------------------------- | ------------------------------------------------------ |
@@ -35,13 +36,20 @@ else needed a command-line reader.
 
 ## Nothing is stated twice
 
-Two things are declared once and read everywhere. Each has a generator or a component
+Three things are declared once and read everywhere. Each has a generator or a component
 rather than a copy, because a second copy is the one that goes stale.
 
-| Fact             | Source of truth                    | Read by                                                                   |
-| ---------------- | ---------------------------------- | ------------------------------------------------------------------------- |
-| The flag surface | `packages/cli/src/descriptors.ts`  | the parser, the runner's controls, and `<Flags>` on `/docs/reference/cli` |
-| The public API   | each package's barrel (`index.ts`) | `scripts/api-reference.mjs` → `content/docs/api/*.mdx`                    |
+| Fact                                       | Source of truth                                | Read by                                                                   |
+| ------------------------------------------ | ---------------------------------------------- | ------------------------------------------------------------------------- |
+| The flag surface                           | `packages/cli/src/descriptors.ts`              | the parser, the runner's controls, and `<Flags>` on `/docs/reference/cli` |
+| The public API                             | each package's barrel (`index.ts`)             | `scripts/api-reference.mjs` → `content/docs/api/**`                       |
+| A package's name, description and subpaths | its manifest: `name`, `description`, `exports` | `scripts/api-reference.mjs`, and npm                                      |
+
+A subpath's own page description has no manifest field, so the generator keeps those in a
+small map and fails on a subpath the map does not cover. The generator reads source
+rather than what `exports` points at, and finds a subpath's entry by inverting the
+declaration build (`outDir` back to `rootDir`). An export with no `types` condition, such as
+`./package.json`, is not a module and gets no page.
 
 ## The API reference is generated, and not committed
 
@@ -79,9 +87,10 @@ they want. Adding one anywhere else should have a reason of the same kind.
 
 ## What the generator walks
 
-- **The barrel is the public API.** Each package's `index.ts` says so in its own header,
-  and the generator walks its exports rather than the source tree — so a module that is
-  merely reachable does not appear.
+- **The barrel is the public API.** The generator walks each package's `index.ts` exports
+  rather than the source tree, so a module that is merely reachable does not appear. The
+  barrel does not say so about itself: it is a rule of the repository, recorded in
+  [requirements.md](requirements.md) § NFR-3, not a line of prose per package.
 - **It uses the TypeScript already installed** (`typescript/unstable/sync`, TS 7's own
   API) rather than a second toolchain. See below for why not `@effect/docgen`.
 

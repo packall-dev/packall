@@ -1,36 +1,3 @@
-/**
- * The terminal the shell runs in.
- *
- * `wterm` is a real VT emulator — it renders to the DOM, so selection, copy,
- * browser find and screen readers all work, and it interprets the control
- * sequences the CLI and the line editor emit rather than needing them
- * stripped. That is what lets the page show genuine output: the same
- * `[2K` repaint that draws one updating line in a shell draws one
- * updating line here.
- *
- * Clicking it is deliberately not handled here. `wterm` already focuses on
- * click *unless the selection is non-empty*, which is what keeps a drag across
- * the output selectable — an `onClick` that focuses unconditionally ends the
- * drag and clears it, so the one thing anybody wants from a terminal after a
- * failure, copying the error, silently stops working. Ctrl-C with a selection
- * is passed through to the browser for the same reason.
- *
- * This component is only the screen and the wiring. Everything that makes it a
- * shell lives in `shell/`. What is here beyond the wiring is two corrections to
- * how the emulator behaves in a page, and both read as bugs in the CLI until
- * you measure them:
- *
- * - **The scrollbar must not cost columns.** It is 17px wide, which at this
- *   font is exactly two — and the progress renderer draws its line to fill
- *   `columns - 1`. So the moment enough output arrived for the scrollbar to
- *   appear, the screen narrowed under a line still being drawn at the old
- *   width, that line wrapped, and `\r[2K` — which clears *one* row —
- *   left the wrapped remainder behind. Every tick then added a row instead of
- *   replacing one, which looks exactly like a renderer that has forgotten how
- *   to repaint. `scrollbar-gutter: stable` reserves the space up front, so the
- *   width never changes and the question never arises.
- * - **Following the output has to reach the bottom.** See `useRowAlignedHeight`.
- */
 import { Terminal, useTerminal } from "@wterm/react";
 import { toast } from "sonner";
 
@@ -140,6 +107,14 @@ export function CommandTerminal(props: Props) {
 		// `autoResize` derives columns and rows from the element, so the element
 		// needs a size of its own — left to grow with its content it reports a row
 		// count taken from the output it has already printed, and then grows again.
+		//
+		// `scrollbar-gutter-stable`: a scrollbar appearing mid-run is two columns
+		// at this font, and the progress line fills `columns - 1`, so every frame
+		// after it wrapped and stair-stepped down the screen.
+		//
+		// No `onClick`. `wterm` focuses on click only when the selection is
+		// collapsed, and focusing unconditionally clears a drag across the output —
+		// so copying an error out of the terminal would stop working.
 		<Terminal
 			ref={ref}
 			autoResize

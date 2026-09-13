@@ -1,11 +1,3 @@
-/**
- * The option reference, read out of the CLI rather than written beside it.
- *
- * `descriptors` is what the parser is built from, so a renamed flag, a changed
- * default or a reworded description reaches this page in the same commit that
- * changes the tool. A hand-written table of twenty-eight flags is a second
- * declaration of the surface, and the one that goes stale first.
- */
 import { descriptors } from "@packall/cli";
 import type { FlagDescriptor, FlagType, FlagGroup } from "@packall/cli";
 

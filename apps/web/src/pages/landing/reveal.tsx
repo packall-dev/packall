@@ -1,17 +1,3 @@
-/**
- * A section that fades and lifts into place as it enters the viewport.
- *
- * `IntersectionObserver` rather than a scroll listener, and that is not a
- * preference: a `scroll` handler runs on every frame of every scroll on the
- * page, reads layout, and is the standard way to make a phone drop frames on a
- * page that is otherwise static text. The observer is called once per element,
- * off the main scroll path, and then never again — each element is unobserved
- * the moment it lands, because a reveal is a one-way door.
- *
- * The hidden state is server-rendered. See `.reveal` in `app.css` for the three
- * things that undo it, one of which is the `<noscript>` block the pages carry.
- */
-
 import { useEffect, useRef } from "react";
 import type { PropsWithChildren } from "react";
 
@@ -60,6 +46,8 @@ export function Reveal(props: PropsWithChildren<Props>) {
 		<div
 			ref={ref}
 			className={cn("reveal", isFar && "reveal-far", className)}
+			// Hidden from the server render onward. `.reveal` in `app.css` lists what
+			// undoes it, including the `<noscript>` block the landing page carries.
 			data-revealed={"false"}
 			style={{ transitionDelay: `${String(delayMs)}ms` }}
 		>

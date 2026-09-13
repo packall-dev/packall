@@ -1,11 +1,3 @@
-/**
- * Executable entry point for `npmb`.
- *
- * `NodeRuntime.runMain` is what wires SIGINT and SIGTERM to fiber
- * interruption. That is not a nicety: it is what guarantees the scoped temp
- * directory is cleaned up when somebody hits Ctrl-C halfway through a
- * thousand-package download.
- */
 import { NodeRuntime, NodeServices } from "@effect/platform-node";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -33,5 +25,8 @@ cli.pipe(
 			layerTty.pipe(Layer.provide(platform)),
 		),
 	),
+	// `runMain` is what wires SIGINT and SIGTERM to fiber interruption, which is
+	// what closes the scope holding the staging directory. Without it, Ctrl-C
+	// halfway through a thousand-package download leaves the whole tree behind.
 	NodeRuntime.runMain,
 );

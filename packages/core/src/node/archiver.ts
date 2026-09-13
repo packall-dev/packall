@@ -1,15 +1,3 @@
-/**
- * The Node `Archiver`, backed by `node-tar`.
- *
- * Behind `@packall/core/node` rather than the main barrel: importing
- * `@packall/core` must not drag `node-tar` — and through it `node:fs` — into a
- * browser bundle. Anything running on Node reaches for this explicitly.
- *
- * Uses `node-tar`, the same library npm itself packs with. Writing a USTAR
- * encoder by hand would be a fun afternoon and a bad idea: scoped package
- * paths routinely exceed the 100-byte name field, so correctness depends on
- * prefix-splitting and PAX headers that `tar` already gets right.
- */
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -20,6 +8,10 @@ import type { ArchiveResult, CreateArchiveOptions } from "../archive.js";
 import { Archiver } from "../archive.js";
 import { ArchiveError } from "../errors.js";
 
+// node-tar is what npm itself packs with, and the dependency is load-bearing
+// rather than convenient: scoped package paths routinely exceed tar's 100-byte
+// name field, so anything hand-written here would have to get prefix-splitting
+// and PAX headers right before npm could read the result.
 const createArchive = (
 	options: CreateArchiveOptions,
 ): Effect.Effect<ArchiveResult, ArchiveError | PlatformError, FileSystem.FileSystem> =>

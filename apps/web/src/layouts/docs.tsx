@@ -1,11 +1,3 @@
-/**
- * The frame every documentation page sits in.
- *
- * Fumadocs' own `DocsLayout` with this site's chrome poured into it. Separate
- * from the route because the route's job is the loader — which page, and the
- * tree it sits in — while this frame would look the same whatever that loader
- * returned.
- */
 import { DocsLayout } from "fumadocs-ui/layouts/docs";
 import type { BaseLayoutProps } from "fumadocs-ui/layouts/shared";
 

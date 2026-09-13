@@ -1,10 +1,3 @@
-/**
- * Every documentation page.
- *
- * One catch-all rather than a route per page, which is why prerendering uses
- * `crawlLinks`: automatic static-path discovery skips routes with parameters,
- * so the pages are found by following the navigation instead.
- */
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { useFumadocsLoader } from "fumadocs-core/source/client";

@@ -1,28 +1,3 @@
-/**
- * What the run produced, and the things you can do with it.
- *
- * A character grid cannot hold a download button, so the artifacts get a panel
- * of their own beside the terminal — which is honest rather than a compromise,
- * since saving a file is not a terminal affordance in the first place.
- *
- * Every control here runs a command. Downloads use `download <path>…`, with
- * `--zip <name>` for a named bulk download and for a folder, rename uses
- * `mv <from> <to>`, and delete uses `rm <path>…`. They are typed into the
- * terminal where you can see them, because a button that quietly did its own
- * thing would be a second implementation of something the shell already does —
- * and the panel would then be able to disagree with `ls`. Running the command
- * means it cannot: the list is checked against the filesystem afterwards, so it
- * is right whether you pressed a button or typed it. That symmetry is also why
- * the tree can offer renaming at all — `mv` was always there.
- *
- * It lists only what a `packall` run wrote. A file you made yourself is not an
- * artifact of anything and is not offered here — `download notes.txt` still
- * works, because that is a different question.
- *
- * **A run can be twenty-eight files long**, which is what `per-spec` means, so
- * past a handful the tree scrolls within itself. Bulk controls share one row:
- * the filter takes three parts and the optional ZIP name takes two.
- */
 import { Archive, Download, Trash2 } from "lucide-react";
 
 import { useMemo, useState, useSyncExternalStore } from "react";

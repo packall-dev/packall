@@ -3,10 +3,10 @@
 The canonical statement of what `packall` must do and what properties it must hold. Covers
 the CLI and the website, which are two adapters over one engine.
 
-Where a requirement was previously stated in a code comment, the comment now carries the
-_reason this code is shaped that way_ and the requirement itself lives here — see
-[De-duplication](#de-duplication-from-the-source) for what moved and what deliberately did
-not.
+A requirement is stated here and nowhere else. The source carries the _reason its code is
+shaped the way it is_ and says nothing about the requirement behind it — see
+[What lives here, and what lives in the source](#what-lives-here-and-what-lives-in-the-source)
+for the four rules that decide which is which.
 
 **Status marks.** ✅ implemented and tested · ⚠️ implemented, with a documented limit ·
 ○ decided, not built.
@@ -67,6 +67,9 @@ the registry would grow a version CI never installed — lock `tslib` at 2.6.0, 
 depending on `tslib@^2` be re-resolved, and the bundle gains a second copy at 2.8.1. So the
 lockfile is treated as the graph, not as a set of hints.
 
+The result is an ordinary resolution, so layout, archiving, the manifest and the summary
+cannot tell which path produced it.
+
 In a monorepo the search walks up to the repository root and then scopes to the workspace
 member that went looking. Gaps fail the run and name every affected package.
 `bun.lockb` and `yarn.lock` are recognised and named in the error rather than failing as
@@ -84,8 +87,8 @@ Packages with native code publish their binary as a set of sibling packages, one
 platform, listed in `optionalDependencies`; npm installs only the matching one. A bundle
 built on a Mac with non-matching optionals skipped installs fine on that Mac and **fails on
 the Linux CI box inside the firewall** — which is the only place it matters. So the default
-is every platform and narrowing is opt-in, via `--platform win32,linux` or
-`--platform linux-x64`. An OS on its own means every architecture for that OS.
+is every platform and narrowing is opt-in, via `--platform win32 --platform linux`
+or `--platform linux-x64`. An OS on its own means every architecture for that OS.
 
 `--platform` accepts commas, spaces, and repetition interchangeably. Whitespace counts as a
 separator because PowerShell turns an unquoted `win32,linux` into the single argument
@@ -187,11 +190,20 @@ See NFR-1. `--registry` overrides; `--rewrite-tarball-host` fetches tarballs fro
 than from the URL the packument returned.
 
 **FR-14 — `.npmrc` discovery, per-scope registries and auth.** ✅
-`./.npmrc`, then `$NPM_CONFIG_USERCONFIG`, then `~/.npmrc` — npm's own precedence order,
-which is why pointing this tool at a corporate registry usually needs no configuration at
-all: the machine already has it. Per-scope registries mean one run can pull `@acme/*` from
-an internal Artifactory repo and everything else from a public mirror. Bearer and basic auth
-via npm's nerf-dart prefix matching.
+npm's own precedence order, highest first: `$NPM_CONFIG_REGISTRY` (the default registry and
+nothing else), an explicit `--npmrc`, `$NPM_CONFIG_USERCONFIG`, `./.npmrc`, `~/.npmrc`. The
+environment outranking an explicitly named file is npm's rule, not a convenience — `--npmrc`
+names a file, and the environment beats every file. `--registry` outranks all of it.
+
+This is why pointing the tool at a corporate registry usually needs no configuration at all:
+the machine already has it. Per-scope registries mean one run can pull `@acme/*` from an
+internal Artifactory repo and everything else from a public mirror, and a `@scope:registry`
+in a file still wins for its own scope regardless of the environment. Bearer and basic auth
+via npm's nerf-dart prefix matching. TLS trust — `strict-ssl`, `ca`, `cafile` — is read from
+the same files, because a registry behind an internal CA is the common case.
+
+npm's global (prefix-level) config is not consulted: it almost never carries registry
+credentials and locating it reliably means shelling out to npm.
 
 Missing files are not an error. A developer with no `.npmrc` anywhere gets the public
 registry and a working tool, not a stack trace.
@@ -269,7 +281,13 @@ so verifying a bundle does not mean downloading it first and finding another com
 **FR-W5 — The URL is the command.** ✅
 Query parameters mirror the flag names —
 `/run?spec=react@18.2.0&spec=lodash&layout=single&platform=win32,linux` — so a refresh keeps
-the command and sharing is copying the address bar. Diffable and hand-editable.
+the command and sharing is copying the address bar. Diffable and hand-editable. There is no
+save or load: the URL is the only place a command is kept.
+
+Only the command travels. The tab — the shell's filesystem, attached files, terminal output
+and artifacts — is not serialisable and ends with a refresh, which the page says in one line
+before anybody finds out by pressing F5. A link that restored artifacts would be claiming a
+run that did not happen.
 
 A parameter is validated against the flag it names, so one bad parameter costs that
 parameter rather than the command. `--registry` is the only flag withheld: a corporate
@@ -294,8 +312,9 @@ its duration, as a foreground process does in a shell.
 **FR-W9 — Artifacts are tracked by provenance and pruned by existence.** ✅
 The filesystem layer records what a _run_ wrote, staging excluded by construction, and the
 list is re-checked after every command — so `rm bundle.tgz` typed by hand updates the panel
-exactly as the trash button does, because the button runs that same `rm`. Past seven rows
-the panel scrolls and gains a filter; bulk actions act on what is **shown**.
+exactly as the trash button does, because the button runs that same `rm`. From two
+artifacts the panel gains a filter, and past ten rows — directories count as rows — the tree
+scrolls within itself; bulk actions act on what is **shown**.
 
 The bulk download takes an optional ZIP name. Named, it is one archive keeping each
 artifact's folder path, with the loose `IMPORT.md` and `bundle-manifest.json` carried
@@ -312,7 +331,14 @@ What a barrel re-exports is the public API; everything else is an implementation
 matter how reachable. Generated by turbo's `docs:gen`, gitignored rather than committed.
 
 **FR-W12 — The landing page carries recorded output, not a live terminal.** ✅
-Transcripts are real, captured against the real registry. A live terminal on `/` would cost
+Transcripts are real, captured against the real registry and pasted as they came back — not
+written by hand and not trimmed, so a changed transcript is a re-recorded one. They are all
+`--dry-run`, which is the command worth leading with: it fetches nothing and says how big the
+real run would be. The same rule covers the rest of the page's copy: every answer in its
+question list is a claim the documentation already makes, because a landing page is the one
+place a tool describes itself with nobody checking.
+
+A live terminal on `/` would cost
 1.2 MB on the page most likely to be somebody's first, and a working shell is the only thing
 anybody looks at once one is on screen — which would leave the argument unread and duplicate
 `/run`.
@@ -331,6 +357,11 @@ carries at its own contrast.
 it is the **only** place in the engine that knows a registry exists. Everything downstream is
 written against it. Supporting a registry that does not speak the npm protocol means
 implementing that interface and nothing else.
+
+`@packall/registry-npm` is the one implementation, and it speaks the plain npm registry
+protocol — which is what Artifactory, Nexus, Verdaccio, GitHub Packages and
+registry.npmjs.org all serve, so one backend covers every registry this tool has been
+pointed at.
 
 **NFR-2 — Main entry points must stay browser-safe.** ✅
 Importing `@packall/core`, `@packall/registry-npm` or `@packall/cli` must pull in no `node:`
@@ -353,11 +384,23 @@ Three facts are declared once and read everywhere:
 
 The third is the strongest form: the browser does not reuse pieces of the CLI, it _runs_ it.
 
+The flag surface is declared as **data rather than parser values**, so that presenting the
+surface — a docs page, a form that composes a command — needs no parser. Keeping the two
+apart is what makes one declaration serve both; see [decisions.md](decisions.md) for why the
+descriptors are not derived from the `Flag`s instead.
+
 **NFR-4 — A broken network fails fast and loudly.** ✅
 Every request races a timeout, a preflight check runs before any real work, and the process
 exits when the run says it is done — the connect phase is bounded, because interrupting an
 Effect does not close a socket still mid-handshake and a pending socket keeps Node's event
 loop alive. There is one number to explain, and every wait is bounded by it.
+
+"One number" is a constraint on the deadlines themselves, not just on the help text: the
+preflight ceiling, the connect timeout and the request timeout are derived from each other
+rather than configured apart, so there is no arrangement of them in which a progress line
+counts towards a deadline that is not the one enforced. A browser cannot bound a connect
+phase at all — `fetch` exposes only whole-request abort — so preflight is skipped there
+rather than being reported as something it is not.
 
 **NFR-5 — Files attached in the browser never leave the tab.** ✅
 A permanent architectural constraint, not a policy statement:
@@ -395,6 +438,11 @@ options, so every frame it would draw is assertable. Formatting is pure function
 exact bytes the CLI prints are assertable. Parsing never touches the network, so `--dry-run`
 and argument validation stay instant.
 
+Underneath that: **the engine emits structured progress events and never writes to a
+terminal.** That one separation is what lets the CLI draw a live TTY view, CI print plain
+lines, and a test assert against an array of events, without any of the three knowing the
+others exist.
+
 The lockfile tests are meaningful for a related reason: the fake registry publishes versions
 _newer_ than the fixtures pin, so a resolver that quietly preferred them fails the test
 rather than passing unnoticed.
@@ -420,7 +468,8 @@ what it looks like:
 Everything human-readable goes to **stderr**, leaving stdout clean for `--json`. The help
 document goes to `Console.log`, the `ERROR` block after a bad flag to `Console.error` —
 sending both to one stream either hides the complaint or puts it inside `> help.txt`.
-`exit` sets an exit code rather than killing the process, so pending writes still flush.
+`exit` sets an exit code rather than killing the process, so pending writes still flush —
+killing it truncates the very error message that explains what went wrong.
 
 **NFR-9 — Each package is downloaded exactly once.** ✅
 No matter how many bundles it ends up in. Per-spec archives are assembled by hard-linking
@@ -434,8 +483,17 @@ A bundler that rejects a packument because one published version carries an unfa
 is useless against exactly the private registries it exists to serve. Where tolerance stops
 is also declared: a manifest with no tarball URL is not a manifest.
 
+"Tolerated" means one thing across the codebase rather than being re-decided per boundary:
+all three read through the same set of decoders, so a packument, a lockfile and a
+package.json give way in the same places. The tolerance is per **entry**, not per document —
+one numeric value in a dependency block costs that edge and not the block.
+
 **NFR-11 — Archives are byte-reproducible.** ✅
-Entries sorted; uid, gid, mtime and mode fixed. The same input packs to the same bytes.
+Entries sorted at every level; uid, gid, mtime and mode fixed. The same input packs to the
+same bytes on the same backend. The Node and browser archivers each write correct,
+reproducible tar, but the gzip around it comes from two implementations, so an archive built
+in the browser does not byte-match one built on Node — and diffing the two says nothing about
+either.
 
 **NFR-12 — Windows is a first-class target.** ⚠️
 `NodeServices.layer` provides win32-aware path handling, so `C:\…` survives; the browser
@@ -482,8 +540,7 @@ it is nothing of the kind.
 
 **NFR-16 — The codebase follows its own documented standards.** ✅
 `codebase-structure`, `typescript-conventions`, `react-conventions` and `documentation`, in
-`.agents/skills/`. No `enum` keyword, no type casts beyond `as const`, no non-null
-assertions, `kebab-case` files, barrels only at unit roots.
+`.agents/skills/`. Lint enforces the rules it can express; the rest hold by review.
 
 ---
 
@@ -511,39 +568,39 @@ parallel run rather than from the tar call.
 
 ---
 
-## De-duplication from the source
+## What lives here, and what lives in the source
 
 The `documentation` skill puts project-level requirements in one canonical place and keeps
-them out of the implementation. Applying that here needs a line, because most of this
-codebase's comments are **not** requirements and must not be touched.
+them out of the implementation. Most of this codebase's comments are **not** requirements,
+so applying that needs a line rather than a sweep. These are the four rules the source is
+held to.
 
-**The line.** A comment stays if it explains why _this code_ is shaped as it is — a
-contract, a trap, a non-obvious behaviour, a rejected alternative. A comment moves if it
+**A. Doc comments** — `/** */` on an exported symbol. The public contract: behaviour,
+constraints, errors, non-obvious semantics. Consumer-visible through IDE hover, the `.d.ts`
+and the generated reference, so it must be self-contained and **must never reference
+`notes/`** — the reader of a hover card has no repository.
+
+**B. Code comments** — `//`, adjacent to the code. Why _this_ line or block is shaped as it
+is. Placed on the thing they guard, not at the top of the file. They may reference `notes/`
+when the reason genuinely will not fit, and must still stand alone without following the
+link.
+
+**C. Module headers.** Default is none. What a file owns is a consequence of its name and
+its exports. A header survives only when a constraint governs the whole file and cannot
+attach to any single line. Module doc comments are **not** emitted by
+`apps/web/scripts/api-reference.mjs`, so a header is internal and may reference `notes/`
+where an exported symbol's TSDoc may not.
+
+**D. Requirements.** Product-level requirements live here and the source says nothing —
+**no pointer.** A `See notes/requirements.md § FR-n` line is a second copy of the fact that
+a requirement exists, and it has to be edited when the note moves.
+
+**The line between B and D.** A comment stays if it explains why _this code_ is shaped as
+it is — a contract, a trap, a non-obvious behaviour, a rejected alternative. It moves if it
 states what the _product_ must do, and a reader of the surrounding code would be no worse
 off without it.
 
-By that test the codebase is already close to right, and the honest de-dupe list is short.
-Nine sites, mostly condensations rather than deletions:
-
-| Site                            | What moves                                                                                                     | What stays                                                                                  |
-| ------------------------------- | -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `core/src/options.ts`           | The "unflagged command installs offline" rule — **stated twice in the codebase**, here and in `descriptors.ts` | One statement, in `descriptors.ts`, where the flags are declared                            |
-| `cli/src/descriptors.ts`        | —                                                                                                              | Keeps the rule; gains a pointer to FR-13                                                    |
-| `core/src/platform.ts`          | The esbuild/sharp failure-mode narrative (FR-13)                                                               | That the default is "every platform" and narrowing is opt-in, plus the `os`/`cpu` mechanics |
-| `core/src/bundle.ts`            | "Both of them fixes for how the original tool behaved" (FR-5, NFR-9)                                           | The scoped-temp-dir and hard-linking mechanisms, which are why the code reads as it does    |
-| `core/src/integrity.ts`         | The supply-chain strictness argument (FR-9)                                                                    | Why `effect/Crypto` over `node:crypto`, and why parsing stays local                         |
-| `core/src/layout.ts`            | Why registry layout imports without translation (FR-12)                                                        | The path shapes and the scope-dropping rule                                                 |
-| `core/src/manifest.ts`          | The audit-trail rationale (FR-10)                                                                              | —                                                                                           |
-| `registry-npm/src/timeouts.ts`  | "One number to explain" (NFR-4)                                                                                | That the values must agree with each other                                                  |
-| `registry-npm/src/node/load.ts` | "Missing files are not an error" (FR-14)                                                                       | The precedence order and why discovery is Node-only                                         |
-
-Each condensed comment gains a one-line reference — `See notes/requirements.md § FR-13` —
-rather than being deleted outright. A reader in the file still learns that a requirement
-governs the code; they just do not read it twice.
-
-**Explicitly not touched.** `archive.ts`'s explanation of the tar `@`-splice hazard,
-`locked-resolve.ts` on why a lockfile is a graph rather than hints, `resolve.ts` on
-wave-based BFS, `tty.ts` on why `path` and `cwd` travel together, `renderer.ts` on the
-timer, `schemas/lenient.ts` on where tolerance stops, and every trap comment in
-`apps/web/src`. These are the reason the next person does not reintroduce a bug, and they
-belong exactly where they are.
+**What always survives.** Comments whose deletion makes the code look removable: a
+workaround, an ordering constraint, a guard that reads as redundant, a value that must be
+exactly this one. Cut those and the next reader reintroduces the bug. [traps.md](traps.md)
+is the long form of most of them, and many of these comments are its in-code anchors.

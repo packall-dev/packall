@@ -1,10 +1,3 @@
-/**
- * The one output shape every lockfile parser produces.
- *
- * npm, pnpm and bun encode "package X at path P depends on Y" in three
- * different ways; once flattened into this graph, nothing downstream has to
- * know which manager wrote the file.
- */
 import type { EdgeKind, LockedRootKind } from "../enums/edge-kind.js";
 import type { LockfileFormat } from "../enums/lockfile-format.js";
 

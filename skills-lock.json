@@ -2,9 +2,8 @@
   "version": 1,
   "skills": {
     "abstraction-boundaries": {
-      "source": "https://gitlab.com/yelev/skills.git",
-      "sourceUrl": "https://gitlab.com/yelev/skills.git",
-      "sourceType": "gitlab",
+      "source": "YLfjuk/skills",
+      "sourceType": "github",
       "skillPath": "skills/taste/abstraction-boundaries/SKILL.md",
       "computedHash": "a8b048f7a035e13abed9e36a63f3341a1de5f1b18bab6cf7e73258c523af4072"
     },
@@ -27,9 +26,8 @@
       "computedHash": "385da7f2747bd681c24029b7aaf18b58e5649383f0402522db4233344d8fc7d5"
     },
     "codebase-structure": {
-      "source": "https://gitlab.com/yelev/skills.git",
-      "sourceUrl": "https://gitlab.com/yelev/skills.git",
-      "sourceType": "gitlab",
+      "source": "YLfjuk/skills",
+      "sourceType": "github",
       "skillPath": "skills/taste/codebase-structure/SKILL.md",
       "computedHash": "7db7d5d29c2ebf49cffce8555e22a830dfabed5bcfdd2e3a9e871e895f07744c"
     },
@@ -46,11 +44,10 @@
       "computedHash": "5ee02243034d63ad1aeb7155cbf954d87bdcc75d5045f84b476dda8facec16b5"
     },
     "documentation": {
-      "source": "https://gitlab.com/yelev/skills.git",
-      "sourceUrl": "https://gitlab.com/yelev/skills.git",
-      "sourceType": "gitlab",
+      "source": "YLfjuk/skills",
+      "sourceType": "github",
       "skillPath": "skills/taste/documentation/SKILL.md",
-      "computedHash": "39d5dedc838941b74ee8ccd4f304210bc9a645e273b2ecb772884c4b0738e55b"
+      "computedHash": "c00bc362f83c47ab5efdb9ffa94f66cdc5b99d66f507f476af8ab1278616981d"
     },
     "domain-modeling": {
       "source": "mattpocock/skills",
@@ -95,9 +92,8 @@
       "computedHash": "f7fd27287067900e816b87a8917347424ad6780435ce4157d69ba8c5e8e13fba"
     },
     "orwell-clear-writing": {
-      "source": "https://gitlab.com/yelev/skills.git",
-      "sourceUrl": "https://gitlab.com/yelev/skills.git",
-      "sourceType": "gitlab",
+      "source": "YLfjuk/skills",
+      "sourceType": "github",
       "skillPath": "skills/taste/orwell-clear-writing/SKILL.md",
       "computedHash": "233946b8a2b971e567ae0cc511bd5c51a5bf372b95385a8df946fc96cfa8151e"
     },
@@ -114,9 +110,8 @@
       "computedHash": "08c1a6d45a79180f795368e0bbf9820df9017d9ad2f5e4f858315d57ad357606"
     },
     "react-conventions": {
-      "source": "https://gitlab.com/yelev/skills.git",
-      "sourceUrl": "https://gitlab.com/yelev/skills.git",
-      "sourceType": "gitlab",
+      "source": "YLfjuk/skills",
+      "sourceType": "github",
       "skillPath": "skills/taste/react-conventions/SKILL.md",
       "computedHash": "26f8bc35dfb38776af03293409a7a37b21cae2b6ed07cce69e5bb9466f7fbaf2"
     },
@@ -175,9 +170,8 @@
       "computedHash": "efbf98b9036bb4a0c7529e7b2bac1ac7a44ad833e6d2a1cd050f5e15b15691c1"
     },
     "typescript-conventions": {
-      "source": "https://gitlab.com/yelev/skills.git",
-      "sourceUrl": "https://gitlab.com/yelev/skills.git",
-      "sourceType": "gitlab",
+      "source": "YLfjuk/skills",
+      "sourceType": "github",
       "skillPath": "skills/taste/typescript-conventions/SKILL.md",
       "computedHash": "aff6f8a81ac8a674891d41e7c6e7124ab08716970564f0d0a2418d8ded6cb458"
     },

@@ -1,12 +1,3 @@
-/**
- * Offering the platforms a resolution actually contains.
- *
- * The point of asking rather than telling: you cannot know that `tsdown` ships
- * eight platform bindings until something has resolved it, and `--platform`
- * guesses are how you end up with a bundle missing the one architecture the
- * machine behind the firewall runs.
- */
-
 import * as Effect from "effect/Effect";
 import type { Command } from "effect/unstable/cli";
 import { Prompt } from "effect/unstable/cli";

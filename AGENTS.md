@@ -3,36 +3,11 @@
 `packall` bundles npm packages and their complete dependency closure into tarballs that
 install on a restricted network. pnpm workspace, Turborepo, Effect v4 (beta), TypeScript 7.
 
-## Commands
+## Finishing a change
 
-Run these from the repo root. There is no `nub`, `npm run` or `yarn` here.
-
-```bash
-pnpm install
-pnpm build       # turbo run build — tsdown emits JS, tsc emits .d.ts
-pnpm check       # tsc -p per package; type-checks tests too
-pnpm test        # vitest, per package through turbo
-pnpm lint        # oxlint; must stay at 0 errors and 0 warnings
-pnpm fmt         # oxfmt; `pnpm fmt:check` in CI
-pnpm coverage    # vitest with v8 coverage
-pnpm changeset   # record a release note
-```
-
-**Run `pnpm check` as well as `pnpm test`.** vitest strips types rather than checking them,
-so a type error in a test file passes the test run and fails `check`.
-
-**Use `pnpm cli` to drive the CLI from source.** Its `precli` hook rebuilds `@packall/cli`
-first, so you are never running stale output, and it runs the built binary from the repo root
-— which is what a relative `--out` will resolve against.
-
-```bash
-pnpm cli --dry-run esbuild@0.21.5
-```
-
-**Except when the registry is what you are testing.** `pnpm run` exports
-`npm_config_registry`, which outranks `--npmrc` — so `pnpm cli` silently uses npmjs no matter
-what `.npmrc` says. Run `node ./packages/cli/dist/bin.js …` for those. See
-[traps.md](notes/traps.md).
+Done means `pnpm verify` passes and `pnpm lint` prints no warnings. Warnings do not fail
+`verify`, and the tree has none. Format the files you changed with `pnpm exec oxfmt <path>`,
+then read the diff: oxfmt also sorts imports.
 
 ## Releasing
 
@@ -42,18 +17,24 @@ is read and committed by hand and CI only publishes what follows from it:
 ```bash
 pnpm changeset                 # while working, one per consumer-facing change
 pnpm run version               # bump versions, write changelogs, consume the changesets
+pnpm exec oxfmt packages/*/package.json apps/web/package.json
 git commit -am "chore: version packages"
 pnpm exec changeset git-tag
 git push --follow-tags
 ```
 
 `pnpm run version`, spelled out: bare `pnpm version` is pnpm's own command, which prints a
-version table, leaves the changesets untouched and exits 0.
+version table, leaves the changesets untouched and exits 0. `pnpm run version` rewrites each
+bumped `package.json` in its own formatting, which fails `fmt:check` until oxfmt runs on them;
+the diff on each should then be the version line alone.
 
 Pushing that to `main` runs `pnpm run release`, which builds through its `prerelease` hook and
 then publishes whatever the registry does not already have — so a push with nothing to release
 is a no-op. npm is authenticated over OIDC, so there is no token in the project and none to
 rotate. Tagging is left to the step above, which is why the script passes `--no-git-tag`.
+
+`CONTRIBUTING.md` says which changes need a changeset. A change to an exported symbol's TSDoc
+also needs a patch changeset for `@packall/web`, because the generated API reference shows it.
 
 ## Layout
 
@@ -64,43 +45,69 @@ rotate. Tagging is left to the step above, which is why the script passes `--no-
 | `packages/cli`          | Argument parsing, flag descriptors, progress rendering, summaries                                        |
 | `apps/web`              | Docs site and browser runner. Supplies layers and runs `@packall/cli` itself                             |
 
-`Registry` is a service with three operations — `preflight`, `packument`, `download` — and
-everything downstream is written against it. That seam is why the whole engine can be tested
-against an in-memory registry with no network.
+The engine reaches a registry only through the `Registry` service, so engine tests run against
+the in-memory one in `packages/core/test/fake-registry.ts`. `notes/requirements.md` § NFR-1 and
+§ NFR-7 own both properties.
 
-## Three things that cost real time here
+## Things that cost real time here
 
-**`@packall/core`'s main entry must stay browser-safe.** Anything reaching for `node:*` lives
-behind the `/node` subpath export — `@packall/core/node`, `@packall/registry-npm/node`. The
-same rule applies to new modules: if it imports `node:os`, `node:crypto` or `process`, it does
-not belong on the main entry. The browser runner imports the main entry, so a Node-ism there
-is a build that succeeds and a page that throws.
+**Every package's main entry stays browser-safe.** Code that imports `node:*` or reads `process`
+goes behind that package's `/node` subpath. The browser runner imports the main entries, so a
+Node-ism there builds cleanly and throws in the page. `notes/requirements.md` § NFR-2 has the
+full rule.
+
+**`pnpm cli` rebuilds `@packall/cli` and runs it from source, except when the registry is what
+you are testing.** `pnpm run` exports `npm_config_registry`, which outranks `--npmrc`, so
+`pnpm cli` silently uses npmjs no matter what `.npmrc` says. Run
+`node ./packages/cli/dist/bin.js …` for those. See [traps.md](notes/traps.md).
 
 **The API reference is generated and gitignored.** `apps/web/scripts/api-reference.mjs` is
-turbo's `docs:gen` task, which `dev` and `build` both depend on, so it is always current. Do
-not commit `content/docs/api/`, and do not hand-edit it — it is walked off each package's
-barrel through the type checker.
+turbo's `docs:gen`, which `dev` and `build` depend on. It walks each package's barrel through
+the type checker and reads each `package.json` for the name, description and `exports`. Leave
+`content/docs/api/` uncommitted and unedited.
 
-**A nested `.oxlintrc.json` replaces the root config for its subtree rather than merging with
-it, and `extends` carries `rules` but not `plugins`.** `apps/web/.oxlintrc.json` has to
-restate the root's plugin list by hand; when you add a plugin at the root, add it there too.
-After any lint-config change, probe it — write a deliberate violation and confirm it fails.
+**A new subpath export needs an entry in `subpathDescriptions`** in that script, or `docs:gen`
+fails. `verify` does not run `docs:gen`, so after changing `exports` run
+`pnpm exec turbo run docs:gen --filter=@packall/web`. `notes/documentation.md` § "Nothing is
+stated twice" has the details.
+
+**A nested `.oxlintrc.json` without `extends` replaces the root config for its subtree.** With
+`extends`, `rules` and `overrides` carry down but `plugins` does not, so
+`apps/web/.oxlintrc.json` restates the root's plugin list; add a new plugin in both. An override
+for a path under `apps/web` goes in `apps/web/.oxlintrc.json`. After any lint-config change,
+probe it: write a deliberate violation, confirm it is reported, delete it.
+
+**A type assertion that has to stay carries `// oxlint-disable-next-line
+typescript/consistent-type-assertions` on the line directly above the `as`,** which in a
+multi-line expression is not the declaration line, with a comment saying what removing the
+cast would cost.
 
 ## Conventions
 
-The house rules live in `.agents/skills/` and are not restated here. Read the relevant one
-before writing code: `typescript-conventions`, `react-conventions`, `codebase-structure`,
-`documentation`.
+The house rules live in `.agents/skills/`. Read the one that covers the code before writing it:
+`typescript-conventions`, `react-conventions`, `codebase-structure`, `documentation`.
 
-Points those skills make that the tree currently holds to everywhere, so a violation is drift
-rather than precedent:
+Lint reports these as errors: non-null assertions, `const enum`, file names that are not
+`kebab-case`, default exports outside config files, and import cycles, which includes a module
+importing its own barrel. As warnings, which pass `verify`: `interface`, and type assertions
+other than `as const`.
 
-- No `enum`, no non-null assertions, no `interface` outside generated code.
-- Files are `kebab-case`. Barrels live at unit roots only, never in a subdirectory, and
-  nothing imports through its own barrel.
-- Millisecond identifiers end in `Ms`, not `Millis`.
-- Prefer Effect's own primitives — `Schedule`, `Schema`, `Duration` — over hand-rolled
-  equivalents. `retry.ts` is the worked example of getting this wrong and then right.
+No lint rule checks the following, and the tree holds to them everywhere, so a violation is
+drift rather than precedent:
+
+- Enums are `as const` objects. oxlint cannot flag a plain `enum`.
+- Barrels sit at the root of a unit, never in a subdirectory.
+- Loops over arrays are `for…of`. The lint rule for `Array.prototype.forEach` also flags
+  `Effect.forEach`, so it is off.
+- Millisecond identifiers end in `Ms`.
+- Effect's own primitives — `Schedule`, `Schema`, `Duration` — over hand-rolled equivalents.
+  `notes/decisions.md` § "Two smaller ones worth stating" tells how `retry.ts` got this wrong
+  and then right.
+- Task ordering is declared in `turbo.json`. A `pre*` script only orchestrates root scripts, as
+  `precli` and `prerelease` do.
+- Tests prefer in-memory layers, such as `fake-registry.ts` and `FileSystem.layerNoop`. A test
+  that needs a real filesystem works in a unique directory under `os.tmpdir()` and removes it
+  afterwards; test output never lands in the repository.
 
 ## Notes
 
@@ -112,5 +119,8 @@ rather than precedent:
   timeouts, or anything in the terminal.**
 - `documentation.md` — how the docs are organised and what generates what.
 
-Comments in this codebase are mostly traps and contracts rather than descriptions. Do not
-strip them to "clean up"; a comment explaining why code is shaped as it is stays.
+**Comments follow four rules,** in `requirements.md` § "What lives here, and what lives in the
+source": doc comments are the public contract and never cite `notes/`; code comments sit on the
+line they explain; module headers default to none; requirements live in `notes/` with no
+pointer from the source. A comment that guards a trap or a contract stays with its line, even
+when it looks removable.

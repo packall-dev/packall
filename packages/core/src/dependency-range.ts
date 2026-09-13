@@ -1,14 +1,3 @@
-/**
- * Classification of the right-hand side of a dependency entry.
- *
- * `"dependencies": { "x": "^1.0.0" }` is the easy case. Real package.json files
- * also contain aliases, git URLs, tarball URLs, `file:` links and
- * `workspace:` protocols — none of which can be fetched from a registry.
- *
- * Rather than crashing or silently producing a bundle that will not install,
- * we classify each edge and let the caller report precisely what was skipped
- * and why.
- */
 import semver from "semver";
 
 import type { Selector } from "./spec.js";

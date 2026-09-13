@@ -1,11 +1,3 @@
-/**
- * `packall` — the CLI, also usable as a library.
- *
- * Exported so the command, the renderer and the summary formatters can be
- * driven from tests or embedded in another tool without spawning a process.
- * This is the package's whole public API.
- */
-
 export { bundleCommand, cli } from "./command.js";
 export type { Config } from "./config.js";
 export { VERSION } from "./constants.js";

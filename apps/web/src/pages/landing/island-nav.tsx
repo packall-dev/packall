@@ -1,17 +1,3 @@
-/**
- * The floating navigation island.
- *
- * A pill detached from the top of the page, which opens into a screen filling
- * overlay whose links arrive one after another. The hamburger does not swap for
- * a cross: the same two rules rotate and meet, because a control that morphs
- * says the thing it opened is still the thing it will close.
- *
- * Fumadocs' own search and theme controls are mounted inside it rather than
- * reimplemented. The search box runs against a static index and the theme
- * switch writes the class the whole palette hangs off; a second pair of those
- * would be two more things to keep in step with the docs pages.
- */
-
 import { Link } from "@tanstack/react-router";
 import { SearchTrigger } from "fumadocs-ui/layouts/shared/slots/search-trigger";
 import { ThemeSwitch } from "fumadocs-ui/layouts/shared/slots/theme-switch";
@@ -81,12 +67,8 @@ export function IslandNav() {
 					}
 				>
 					{/*
-					 * `activeProps` rather than a hard-coded `aria-current`,
-					 * because this island is mounted on more than one route
-					 * while the two landing compositions are being compared —
-					 * and a navigation that claims to be on the current page
-					 * from two different pages is worse than one that says
-					 * nothing.
+					 * `activeProps` rather than a hard-coded `aria-current`, so
+					 * a link claims the current page only when it is on it.
 					 */}
 					{/*
 					 * `inline-flex` rather than the default inline box. An inline

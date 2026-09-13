@@ -1,24 +1,3 @@
-/**
- * `packall` and `download`, as commands the shell knows.
- *
- * `just-bash` supplies the shell — the parser, the expansions, the pipelines,
- * `ls`, `cat`, `mkdir`, redirects — and takes host commands through
- * `registerCommand`. So `packall` is not a special case the terminal
- * intercepts before parsing; it is a command in the same table as `wc`, which
- * is why `packall --json > report.json` and `packall --help | head -20` work
- * without anything here knowing about redirects or pipes.
- *
- * Two things are true of a registered command that shape what follows:
- *
- * - **Its result is a value, not a stream.** `execute` returns stdout when it
- *   finishes, which is exactly wrong for a progress line. So stderr is written
- *   straight to the screen as it is produced, and only stdout is returned.
- *   That is not a workaround for the API — it is what the two streams mean.
- * - **Its arguments are already parsed.** Quoting, globbing and variable
- *   expansion happened before `execute` was called, so the array handed to
- *   `Command.runWith` is the array a real shell would have produced.
- */
-
 import type { Command, CommandName, ExecResult, ResolvedCommandContext } from "just-bash/browser";
 
 import type { TerminalInput, Writer } from "@/lib/browser";
@@ -342,9 +321,11 @@ const runPackall = async (
 		options.onArtifacts(await describeArtifacts(produced, args, context));
 	}
 
-	// `stderr` is empty because it has already been written — see the note at
-	// the top. The exit code is the CLI's own, so `$?` and `||` mean here what
-	// they mean anywhere.
+	// `stderr` is empty because it has already been written. A registered
+	// command's result arrives when it finishes, which is too late for a
+	// progress line, so stderr streams to the screen and only stdout is returned.
+	// The exit code is the CLI's own, so `$?` and `||` mean here what they mean
+	// anywhere.
 	return { stdout, stderr: "", exitCode: result.exitCode };
 };
 

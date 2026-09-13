@@ -1,14 +1,3 @@
-/**
- * `@packall/registry-npm` — the npm-protocol backend for the bundler.
- *
- * Implements `@packall/core`'s `Registry` service against the plain npm
- * registry API, which is what Artifactory, Nexus, Verdaccio, GitHub Packages
- * and registry.npmjs.org all serve. Includes `.npmrc` discovery, per-scope
- * registries, bearer/basic auth, bounded timeouts and transient-only retries.
- *
- * This is the package's whole public API.
- */
-
 export type { NpmRegistryOptions } from "./registry.js";
 export {
 	encodePackageName,

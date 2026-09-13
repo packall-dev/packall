@@ -1,17 +1,3 @@
-/**
- * Running `packall` in a browser.
- *
- * Not a reimplementation, an emulation or a subset: this module is a list of
- * layers. The command, its flags, its parser, its handler, its progress
- * renderer and its summary are the ones published on npm, and the only
- * difference between a run here and a run in a terminal is which implementations
- * of `FileSystem`, `Stdio`, `Terminal`, `Tty`, `Crypto`, `Transport`, `Npmrc`
- * and `Archiver` they find in context.
- *
- * That is the whole design, and it is why steps 1–3 spent their time turning
- * `process` and `node:` into services rather than writing a browser CLI.
- */
-
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";

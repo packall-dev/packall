@@ -1,10 +1,3 @@
-/**
- * The closing report.
- *
- * Two renderings of the same facts: prose for a human and JSON for a pipeline.
- * Both are pure functions of the result, so the exact bytes the CLI prints can
- * be asserted in a test.
- */
 import type { BundleContext, BundleResult } from "@packall/core";
 import { Layout } from "@packall/core";
 import { ForceMode } from "./enums/force-mode.js";

@@ -1,17 +1,3 @@
-/**
- * The runner workspace — everything about `/run` that is a routing question.
- *
- * Reading the command out of the URL, writing it back, and deciding which
- * canvas the path names. The frame those answers are poured into is
- * `layouts/runner`.
- *
- * This route owns the state; its children only choose which canvas is visible.
- * That split is the whole point: moving between running a command and editing
- * it is a route change, and a route change unmounts a child — so a terminal
- * owned by the child would boot a new shell on a new empty filesystem every
- * time somebody went to look at a flag. See `features/runner/workspace.tsx`.
- */
-
 import { createFileRoute, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 
 import { useMemo } from "react";

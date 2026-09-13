@@ -1,15 +1,3 @@
-/**
- * The command a set of control values describes.
- *
- * The inverse of the parser, derived from the same descriptors — so a control
- * cannot offer a flag the CLI does not have, spell one differently, or drift
- * when a default changes.
- *
- * The types are static despite nothing here being hand-written: `descriptors`
- * is declared `as const`, so each flag's `_tag`, `default` and `choices` are
- * literal types, and `FlagValues` below is a mapped type over them. `layout` is
- * `"per-spec" | "single" | "dir" | "flat" | undefined`, not `string`.
- */
 import type { FlagDescriptor } from "@packall/cli";
 import { descriptors, quoteArgument } from "@packall/cli";
 
@@ -49,7 +37,12 @@ type ControlValueOf<T> = T extends { readonly _tag: "Boolean"; readonly default:
  */
 export type FlagValue = string | number | boolean | ReadonlyArray<string> | undefined;
 
-/** Every control's value, keyed the way `descriptors` is. */
+/**
+ * Every control's value, keyed the way `descriptors` is.
+ *
+ * Precise per flag because `descriptors` is declared `as const`: `layout` is the
+ * four layouts or `undefined`, not `string`.
+ */
 export type FlagValues = { [K in keyof Descriptors]: ControlValueOf<Descriptors[K]["type"]> };
 
 export type FlagKey = keyof FlagValues;
@@ -69,9 +62,11 @@ export type CommandState = {
  * contained in this pair so nothing downstream has to repeat either.
  */
 const entriesOf = <V>(record: Readonly<Record<FlagKey, V>>): ReadonlyArray<[FlagKey, V]> =>
+	// oxlint-disable-next-line typescript/consistent-type-assertions
 	Object.entries(record) as ReadonlyArray<[FlagKey, V]>;
 
 const fromEntriesOf = (entries: ReadonlyArray<readonly [FlagKey, unknown]>): FlagValues =>
+	// oxlint-disable-next-line typescript/consistent-type-assertions
 	Object.fromEntries(entries) as FlagValues;
 
 /**

@@ -1,18 +1,3 @@
-/**
- * `--file` handling.
- *
- * One flag, three accepted shapes, detected from the content rather than the
- * extension so that `--file deps.json` and `--file my-packages` both do the
- * obvious thing:
- *
- * - a **package.json** — bundle everything it depends on
- * - a **lockfile** — npm, pnpm or bun; bundle the exact versions it pins
- * - a **newline-delimited list** — one spec per line, `#` and `//` comments
- *   allowed, blank lines ignored
- *
- * A lockfile is checked for first, because `package-lock.json` and
- * `package.json` are both JSON objects and only the content tells them apart.
- */
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";

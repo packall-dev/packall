@@ -89,6 +89,26 @@ In particular, distinguish between:
 
 These serve different purposes and should not simply duplicate one another.
 
+### Respect audience boundaries
+
+Classify documentation by who can encounter it, not only by where it is written.
+
+A source comment is external documentation when consumers can see or interact with it through an IDE hover, generated API reference, declaration output, package metadata, or similar tooling. Keep such comments self-contained and consumer-facing. They must not refer to repository notes, internal documentation, private discussions, or other maintainer-only context.
+
+Internal comments may reference repository-local notes or internal documentation when consumer-facing tooling cannot expose the reference. Include enough nearby context for the code to remain understandable if the reference moves or becomes unavailable.
+
+Repository notes should primarily record facts, decisions, requirements, and rationale owned by the repository. Do not make issues or discussions in external projects part of their explanation. When external behavior matters, record the relevant behavior and its local consequence directly in the note.
+
+### Keep rationale project-owned
+
+Explain the project on its own terms, using its requirements, constraints, behavior, and intended outcomes.
+
+Do not turn private conversations, personal preferences, unpublished concerns, or incidental author context into project rationale. Include such context only when the user explicitly requests it and it is appropriate for the document's audience.
+
+Prefer direct explanations of local value and consequences. Do not justify a decision by criticizing or dismissing another tool, project, or approach.
+
+Name an alternative only when the comparison helps the reader make a current decision or prevents a plausible harmful change. State the concrete tradeoff or local consequence rather than attributing the choice to personal preference.
+
 ### Don't restate what you don't own
 
 Before writing documentation, ask:
@@ -235,7 +255,11 @@ Functional requirements, non-functional requirements, product requirements, arch
 
 If the project uses a `<root>/notes` directory, project requirements and related information may live there.
 
+Keep notes primarily local to the repository. They should explain repository-owned requirements, decisions, and consequences without sending readers to an external project's issue tracker or discussion for essential context.
+
 Code comments may reference a requirement when useful, but the requirement itself should have a canonical location.
+
+Only internal comments may point to repository notes or internal documentation. Comments exposed to consumers through IDEs, generated reference, declaration output, or other tooling must state the public contract directly and may link only to public documentation intended for those consumers.
 
 ---
 
@@ -273,6 +297,9 @@ Before considering documentation complete, verify:
 
 * Does this information provide meaningful value?
 * Is it appropriate for the intended audience?
+* Can consumers encounter this through an IDE, generated documentation, declarations, or package tooling? If so, is it self-contained and free of internal references?
+* Does the rationale come from project requirements and consequences rather than private or personal context?
+* If another tool or approach is named, does the comparison explain a concrete tradeoff the reader needs?
 * Could it be shorter without losing useful information?
 * Does it explain something that isn't already obvious?
 * Am I documenting intent or behavior rather than merely restating implementation?
@@ -285,5 +312,6 @@ Before considering documentation complete, verify:
 * Will it be easy to keep accurate as the project changes?
 * If this concerns a public API, is the public contract properly documented?
 * If this is project-level requirements information, does it belong in the project's notes/specification area instead?
+* If this is a repository note, does it preserve the relevant local context without relying on an external project's issue or discussion?
 
 When in doubt, prefer **less documentation with higher information density**.

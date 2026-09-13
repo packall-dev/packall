@@ -1,9 +1,3 @@
-/**
- * The bookkeeping every lockfile parser shares.
- *
- * Packages, edges and skip warnings accumulate here while a parser walks a
- * file, which is what lets each parser stay focused on its own encoding.
- */
 import semver from "semver";
 
 import { parseDependencyTarget } from "../dependency-range.js";

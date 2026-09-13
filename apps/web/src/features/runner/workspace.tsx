@@ -1,28 +1,3 @@
-/**
- * The workspace: everything `/run` and `/run/configure` share.
- *
- * There are two kinds of state here and the difference between them is the
- * whole design:
- *
- * - **The command** — packages and flag values. It lives in the URL, so a
- *   refresh keeps it and sharing it is copying the address bar.
- * - **The tab** — the shell's filesystem, attached files, terminal history and
- *   artifacts. None of it is serialisable and none of it should be: a file you
- *   attached is yours, and a link that restored somebody else's artifacts would
- *   be claiming to have run something it did not run.
- *
- * Both are owned *here*, above the route that chooses which canvas is visible,
- * which is the point. Moving between the two views is a route change, and a
- * route change unmounts a child — so a terminal owned by the child would boot a
- * new shell, on a new empty filesystem, every time somebody went to look at a
- * flag. Owning it at the parent means the route change is a change of view and
- * nothing else.
- *
- * A refresh deliberately ends the tab half. That is not a limitation being
- * apologised for; it is the boundary the session notice states in one line,
- * before somebody discovers it by pressing F5.
- */
-
 import { useForm, useSelector } from "@tanstack/react-form";
 
 import type { PropsWithChildren } from "react";
@@ -52,6 +27,13 @@ type Workspace = ReturnType<typeof useWorkspaceValue>;
 
 const WorkspaceContext = createContext<Workspace | undefined>(undefined);
 
+/**
+ * The command, and the tab it runs in.
+ *
+ * Mounted above the route that chooses which canvas is visible. A route change
+ * unmounts a child, so a terminal owned below it would boot a new shell on an
+ * empty filesystem every time somebody went to look at a flag.
+ */
 export function WorkspaceProvider(props: PropsWithChildren<Props>) {
 	const { initial, onChange, children } = props;
 

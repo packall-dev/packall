@@ -1,23 +1,3 @@
-/**
- * Everything the CLI reads from `process`.
- *
- * There was one reason to reach for `process` directly — writing to stderr,
- * asking whether it is a terminal and how wide, and knowing where the command
- * was run so paths can be shown the way they were typed. Twelve call sites, all
- * of them the same idea: *this is the host we are attached to*.
- *
- * Collecting them behind a service is what lets the identical command run
- * somewhere that has no `process` at all. The browser supplies a layer that
- * writes into a terminal emulator, reports that emulator's real width, and
- * treats `exit` as a failed run — and every flag, prompt, renderer and summary
- * above it is unchanged, because none of them ever knew.
- *
- * `path` and `cwd` travel here rather than being taken from `Path` separately
- * so that the formatting helpers in `summary.ts` can stay ordinary functions.
- * They are called from inside string-building loops; making them effectful to
- * fetch a path implementation would put a `yield*` in the middle of a template
- * literal, which is a poor trade for a value the caller already has.
- */
 import * as Context from "effect/Context";
 import type * as Path from "effect/Path";
 
@@ -70,7 +50,14 @@ export declare namespace Tty {
 		readonly exit: (code: number) => void;
 		/** Where the command was run, for rendering paths as they were typed. */
 		readonly cwd: string;
-		/** Path semantics for this host. Windows-aware on Node, posix in a browser. */
+		/**
+		 * Path semantics for this host. Windows-aware on Node, posix in a browser.
+		 *
+		 * Here rather than taken from `Path` separately so the formatting helpers
+		 * in `summary.ts` can stay ordinary functions. They are called from inside
+		 * string-building loops, and making them effectful to fetch a path
+		 * implementation would put a `yield*` in the middle of a template literal.
+		 */
 		readonly path: Path.Path;
 	};
 }

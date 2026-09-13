@@ -1,22 +1,9 @@
 /**
- * Recorded runs.
+ * A run recorded against the real registry and pasted as it came back.
  *
- * Every string below is the real CLI's real output, captured by running the
- * command against the real registry and pasting what came back. None of it is
- * written by hand, and none of it is trimmed to look better — the counts, the
- * elapsed times and the reproduce-this line are whatever that run produced.
- *
- * That matters more here than anywhere else on the site, because a landing page
- * is the one place a tool is describing itself with nobody checking. `/run`
- * exists so nobody has to take these on trust; these exist so the argument can
- * be made before somebody has clicked anything.
- *
- * **They are all `--dry-run`**, which is not a way of avoiding a real one. It is
- * the command worth leading with: resolution is cheap and downloads are not, so
- * the first thing anybody should type against an unfamiliar dependency tree is
- * the one that fetches nothing and tells them how big the real one would be.
+ * Re-record rather than edit: the counts, the elapsed times and the
+ * reproduce-this line are whatever that run printed.
  */
-
 export type Run = {
 	/** What was typed, without the shell's prompt. */
 	readonly command: string;

@@ -1,18 +1,3 @@
-/**
- * Paths, resolved against the shell's working directory.
- *
- * `effect/Path`'s posix implementation is *nearly* browser-safe. `resolve`
- * checks whether `process.cwd` exists before calling it — and then, when it does
- * not, assigns the still-`undefined` result and immediately reads `.length` off
- * it. So a relative path resolves fine on Node and throws
- * `Cannot read properties of undefined` in a browser, which surfaces as a run
- * that produces no output at all.
- *
- * Supplying the directory removes the question, and now there is a real one to
- * supply: the terminal has a filesystem and a `cwd`, so `--file package.json`
- * means the same thing here as it does anywhere — the file in front of you.
- * It is read at call time rather than captured, because `cd` moves it.
- */
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
@@ -90,6 +75,10 @@ export const layerPath = (cwd: () => string): Layer.Layer<Path.Path> =>
 
 			return Path.Path.of({
 				...base,
+				// `effect/Path`'s posix `resolve` checks for `process.cwd`, then reads
+				// `.length` off the still-undefined result, so any relative path throws
+				// in a browser. The shell's `cwd` is supplied instead, read per call
+				// because `cd` moves it.
 				resolve: (...segments: ReadonlyArray<string>) => base.resolve(cwd(), ...segments),
 			});
 		}),

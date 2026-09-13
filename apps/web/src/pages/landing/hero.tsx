@@ -1,11 +1,3 @@
-/**
- * Above the fold: the claim, the one action, the figures, and the output.
- *
- * The proof signal sits up here rather than down with the rest of the evidence
- * because the figures are the shortest form the argument has — three numbers
- * somebody can check against the transcript directly underneath them.
- */
-
 import { Link } from "@tanstack/react-router";
 
 import { Code } from "./code";
