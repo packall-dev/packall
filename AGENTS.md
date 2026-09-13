@@ -9,6 +9,12 @@ Done means `pnpm verify` passes and `pnpm lint` prints no warnings. Warnings do 
 `verify`, and the tree has none. Format the files you changed with `pnpm exec oxfmt <path>`,
 then read the diff: oxfmt also sorts imports.
 
+`pnpm run knip` (unused files, exports, dependencies) and `pnpm run fallow` (complexity,
+duplication and import boundaries this branch introduces against `origin/main`) are advisory:
+CI runs them with `allow_failure`. Read their findings as review input and fix the ones that
+hold. Knip reads only the root `knip.jsonc`; a workspace's settings go under its path there.
+An export Knip reports that has to stay carries `@knipignore <reason>` in its doc comment.
+
 ## Releasing
 
 **The version commit is yours to make.** Nothing bot-shaped has push access here, so the bump
@@ -55,6 +61,10 @@ the in-memory one in `packages/core/test/fake-registry.ts`. `notes/requirements.
 goes behind that package's `/node` subpath. The browser runner imports the main entries, so a
 Node-ism there builds cleanly and throws in the page. `notes/requirements.md` § NFR-2 has the
 full rule.
+
+**On Windows, Fallow does not follow imports between workspace packages.** A cross-package
+boundary violation passes locally and is reported on Linux, which is where CI runs. Imports
+inside one package are checked on both.
 
 **`pnpm cli` rebuilds `@packall/cli` and runs it from source, except when the registry is what
 you are testing.** `pnpm run` exports `npm_config_registry`, which outranks `--npmrc`, so

@@ -1,0 +1,16 @@
+{
+	"$schema": "./node_modules/knip/schema-jsonc.json",
+	// An export tagged `@knipignore` is not reported. The tag carries the reason
+	// on the same line, e.g. `@knipignore Read by the docs generator`.
+	"tags": ["-knipignore"],
+	"workspaces": {
+		"apps/web": {
+			"ignoreIssues": {
+				// Vendored shadcn output exports its variants and primitives whether or
+				// not this app imports them; trimming them would be reverted by the next
+				// `shadcn add`.
+				"src/ui/components/**": ["exports"],
+			},
+		},
+	},
+}

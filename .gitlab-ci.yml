@@ -16,6 +16,34 @@ validate:
     script:
         - pnpm verify
 
+# Advisory: a failure marks the job with a warning and blocks nothing after it.
+knip:
+    stage: validate
+    allow_failure: true
+    rules:
+        - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+        - if: "$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH"
+    script:
+        - pnpm run knip
+
+# Advisory, and only on merge requests: the audit reports what the merge request
+# introduces, measured against the merge base with its target branch.
+fallow:
+    stage: validate
+    allow_failure: true
+    rules:
+        - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    variables:
+        # The merge base has to be in the clone for the audit to find it.
+        GIT_DEPTH: 0
+        FALLOW_AUDIT_BASE: origin/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME
+    script:
+        # An explicit refspec: GitLab's clone does not track the target branch, so
+        # a bare fetch would leave `origin/<target>` unset.
+        - git fetch origin "$CI_MERGE_REQUEST_TARGET_BRANCH_NAME:refs/remotes/origin/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME"
+        - git rev-parse "origin/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME" HEAD
+        - pnpm run fallow
+
 release:
     stage: release
     resource_group: release
