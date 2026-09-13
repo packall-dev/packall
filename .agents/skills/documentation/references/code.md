@@ -112,7 +112,7 @@ Applied in one line: **would a competent reader who doesn't know this external d
 
 **A setting's own meaning is never the comment.** Explaining what a rule, flag, or option does documents the tool, not the decision. Comment the ones whose choice is locally surprising; leave the rest bare.
 
-**Project decisions are not code comments.** "Deferred to a later pass", "revised from the earlier approach", "chosen over X" records how the work went. It belongs in the notes, the plan, or the changelog — not in the file, where it outlives the process it describes. The exception is a rejected alternative a future reader would plausibly retry: that is a guard rail, and it stays.
+**Project decisions are not code comments.** "Deferred to a later pass", "revised from the earlier approach", "chosen over X", and personal preferences record how the work went. They belong in the notes, the plan, or the changelog — not in the file, where they outlive the process they describe. Explain the code through its local requirements and consequences. Name a rejected alternative only when a future reader would plausibly retry it; state the concrete tradeoff or failure it would cause rather than criticizing the alternative.
 
 ### Configuration files
 
@@ -139,6 +139,14 @@ Where relevant, document:
 * Non-obvious semantics
 
 Do not document internal details simply because a symbol is exported.
+
+## Consumer-visible comments
+
+Treat a comment as consumer-facing whenever it can appear outside the repository through an IDE hover, generated API reference, declaration output, package metadata, or similar tooling. The syntax of the comment and the apparent visibility of the implementation are not reliable boundaries; use the output consumers can actually encounter.
+
+Consumer-visible comments must be self-contained. Do not refer to repository notes, internal documentation, private discussions, implementation plans, or maintainer-only terminology. State the public contract directly, and link only to public documentation intended for the same audience.
+
+Internal comments may reference repository-local notes or internal documentation when those references cannot be surfaced to consumers. Keep the essential local intent or constraint in the comment so that it remains useful without following the reference.
 
 ## `@since`
 
@@ -179,7 +187,9 @@ Functional requirements, non-functional requirements, product requirements, arch
 
 If the project provides a `<root>/notes` directory, it may contain this information.
 
-A comment may explain how an implementation satisfies or works around a requirement when that context is useful, but the requirement itself should not be duplicated throughout the codebase.
+Notes should remain primarily about the repository itself. Do not use an external project's issue or discussion as part of the note's explanation. If an upstream behavior affects the repository, record that behavior and the local consequence directly.
+
+An internal comment may explain how an implementation satisfies or works around a requirement and may point to its repository-local note when useful, but the requirement itself should not be duplicated throughout the codebase. Consumer-visible comments must not point to internal notes.
 
 ## Keep comments close to their subject
 
@@ -226,6 +236,9 @@ Before adding a code comment, ask:
 * Does it explain intent, behavior, or an important constraint?
 * Could the code itself be made clearer instead?
 * Is this really an implementation detail, or does it belong in project documentation?
+* Can a consumer see this comment through an IDE, generated reference, declarations, or package tooling? If so, is it self-contained and free of internal references?
+* Does the rationale come from local requirements and consequences rather than private or personal context?
+* If another tool or approach is named, does the comparison prevent a plausible mistake or explain a tradeoff the reader needs?
 * Am I duplicating information?
 * Who owns this fact? If a tool, a standard, a loaded skill, a note, or the history owns it, does this code have a consequence that earns restating it?
 * Does this code work around external behavior that a reader can't see from here? Then it needs a comment — say what breaks, not how the external thing works.

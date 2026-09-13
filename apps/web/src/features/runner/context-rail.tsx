@@ -1,20 +1,3 @@
-/**
- * The rail: what is being built, the command it composes to, and what to do
- * with it.
- *
- * Top to bottom it is one argument — packages, then the command line, then a
- * summary of every flag that is saying something, then what the run produced,
- * then the actions. Nothing in it scrolls away while the canvas beside it is
- * being worked on, which is the point: the command is the thing every control
- * on the other side is editing, and a command you have to scroll to see is a
- * command you stop checking.
- *
- * The shape is borrowed — see `layouts/runner`, which carries the credit. What
- * is inside the shape is `packall`'s: there is no save or load here, because the
- * URL is the only place a command is kept and a second one would be a second
- * answer to "what is my configuration".
- */
-
 import { Clipboard, ClipboardCheck, ClipboardX } from "lucide";
 import { Check, Flag, Link2, Package, Play, RotateCcw, SquareTerminal, X, Zap } from "lucide-react";
 import { MorphIcon } from "morphicons/react";

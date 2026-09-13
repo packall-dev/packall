@@ -1,20 +1,3 @@
-/**
- * A line editor, because a terminal is not a text field.
- *
- * `wterm` hands over raw keystrokes and nothing else — no line discipline, no
- * echo, no history. In a real shell that work is done by the kernel's TTY
- * driver and by readline; here there is nobody else to do it, so this is it.
- *
- * It is deliberately pure: a keystroke and an editor go in, a new editor and
- * the bytes to write out. Nothing here touches a terminal, which is what makes
- * cursor arithmetic something a test can assert on rather than something you
- * check by squinting at a page.
- *
- * The repaint idiom is the CLI's own — `\r\u001b[2K`, the one sequence
- * `ProgressRenderer` emits — so the editor and the command it launches redraw
- * a line the same way.
- */
-
 /** The prompt, and the two columns it occupies. */
 export const PROMPT = "\u001b[2m$\u001b[0m ";
 

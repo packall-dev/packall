@@ -1,10 +1,3 @@
-/**
- * The three commands, in the order somebody would type them.
- *
- * A step is a command and a sentence. The heading carries the fact that only
- * the middle one touches the network, rather than introducing the list.
- */
-
 import { Container } from "./container";
 import { Reveal } from "./reveal";
 

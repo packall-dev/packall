@@ -1,15 +1,3 @@
-/**
- * The registry seam.
- *
- * This is the **only** place in the engine that knows a registry exists.
- * Everything downstream — range resolution, the dependency walk, layout,
- * archiving — is expressed against these three operations, so swapping npm for
- * something else means implementing this interface and nothing more.
- *
- * `@packall/registry-npm` provides the implementation that speaks the plain
- * npm registry protocol, which is what Artifactory, Nexus, Verdaccio, GitHub
- * Packages and registry.npmjs.org all serve.
- */
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 
@@ -99,6 +87,11 @@ export declare namespace Registry {
 
 /**
  * Service tag for the registry backend.
+ *
+ * The engine's only route to a registry. Version selection, the dependency
+ * walk, layout and archiving are all written against these four operations, so
+ * backing a registry that does not speak the npm protocol means implementing
+ * this interface and nothing else.
  *
  * @example
  * ```ts

@@ -1,31 +1,3 @@
-/**
- * The shell around the command.
- *
- * A terminal that only replays a run somebody pressed a button for is a video.
- * This is a shell: `just-bash` supplies a real bash — parser, expansions,
- * pipelines, redirects, and a virtual filesystem — and `packall` is registered
- * into it as an ordinary command. So the page does not have to answer "what
- * happens if I type `packall --json > out.json`" with a special case; it
- * answers it the way bash does.
- *
- * **Why not `@wterm/just-bash`'s `BashShell`.** It is the obvious component
- * for this and it cannot be used, for one specific reason: to keep track of
- * the working directory it runs every line *twice* — once for its output, then
- * again with output discarded so it can read `pwd` afterwards. For `ls` that
- * is invisible. For `packall` it would resolve the registry twice, download
- * twice, and write every artifact twice.
- *
- * It re-execs because it has to: `Bash.exec` runs against a copy of its own
- * state and never writes back, so `cd` is invisible to the next call and
- * `getCwd()` answers with where the shell started. This session keeps the
- * directory itself and reads the new one out of the result's `PWD` — one
- * variable rather than a second run of the command. See `runLine`.
- *
- * The other reason is streaming. `exec` returns its output when it finishes,
- * which is exactly wrong for a progress line, so the `packall` command writes
- * stderr straight to the screen and returns only stdout. See `commands.ts`.
- */
-
 import type { Bash, IFileSystem } from "just-bash/browser";
 
 import { VERSION } from "@packall/cli";
@@ -359,10 +331,6 @@ export const createSession = (options: SessionOptions): Session => {
 				});
 
 				for (const command of commands) bash.registerCommand(command);
-
-				// One line, through the real parser: enough to prove the tool is
-				// actually running here rather than being described, and short
-				// enough that the terminal is still empty when you start typing.
 
 				pump();
 			})();

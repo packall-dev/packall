@@ -1,11 +1,3 @@
-/**
- * Progress reporting.
- *
- * The engine emits structured events; it never writes to a terminal. That
- * separation is what lets the CLI draw a live TTY view, CI print plain lines,
- * and the test suite assert on an array of events without any of them
- * interfering with each other.
- */
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";

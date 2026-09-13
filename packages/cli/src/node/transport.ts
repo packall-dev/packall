@@ -1,21 +1,3 @@
-/**
- * The Node `Transport`, backed by undici.
- *
- * An HTTP client with a bounded connect phase. Interrupting an Effect does not
- * close a socket that is still mid-handshake, and undici's own connect timeout
- * defaults to 10s. Against a blackholed host — a VPN that is down, a proxy that
- * silently drops SYNs — that leaves the run printing "registry unreachable" on
- * schedule and then sitting there for another ten seconds, because the pending
- * socket keeps Node's event loop alive. Which is the original complaint: it
- * looks like a hang.
- *
- * `connectTimeoutFor` keeps this consistent with the deadlines the registry
- * backend enforces, so the process is done when the run says it is.
- *
- * A browser cannot do this at all — `fetch` exposes no connect-phase knob, only
- * whole-request abort — which is the reason this is a service and not a shared
- * layer.
- */
 import { NodeHttpClient } from "@effect/platform-node";
 import Undici from "@effect/platform-node/Undici";
 import * as Effect from "effect/Effect";
@@ -49,6 +31,13 @@ const layerFor = ({
 						() =>
 							new Undici.Agent({
 								connect: {
+									// Interrupting an Effect does not close a socket
+									// still mid-handshake, and undici's own connect
+									// timeout is 10s. Against a blackholed host the
+									// run prints "registry unreachable" on schedule
+									// and then sits there, because the pending socket
+									// keeps Node's event loop alive — which is
+									// indistinguishable from a hang.
 									timeout: connectTimeoutFor(requestTimeoutMs),
 									rejectUnauthorized: tls.rejectUnauthorized,
 									...(tls.ca.length > 0 ? { ca: [...tls.ca] } : {}),

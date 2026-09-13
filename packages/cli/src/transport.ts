@@ -1,16 +1,3 @@
-/**
- * Where the HTTP client comes from.
- *
- * A service rather than a layer, because the transport cannot be built until
- * `--timeout` has been parsed: on Node the deadline has to reach all the way
- * down into the connect phase, and that is a property of the dispatcher, not of
- * a request. So the composition root supplies a *way to make* a transport, and
- * the handler makes one once it knows the number.
- *
- * The implementations live outside this module — `./node` for undici, a
- * `fetch`-backed one in the browser — so nothing platform-specific is reachable
- * from the command's own graph.
- */
 import * as Context from "effect/Context";
 import type * as Layer from "effect/Layer";
 import type * as HttpClient from "effect/unstable/http/HttpClient";
@@ -63,7 +50,15 @@ export declare namespace Transport {
 	};
 }
 
-/** Service tag for the HTTP backend. */
+/**
+ * Service tag for the HTTP backend.
+ *
+ * A service handing back a *factory* rather than a layer, because the client
+ * cannot be built until `--timeout` has been parsed: on Node the deadline has
+ * to reach into the connect phase, which is a property of the dispatcher and
+ * not of a request. The composition root supplies a way to make a transport,
+ * and the handler makes one once it knows the number.
+ */
 export class Transport extends Context.Service<Transport, Transport.Service>()(
 	"@packall/cli/Transport",
 ) {}

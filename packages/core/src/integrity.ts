@@ -1,17 +1,3 @@
-/**
- * Checksum verification for downloaded tarballs.
- *
- * A failed check discards the download rather than warning and carrying on —
- * see `notes/requirements.md` § FR-9 for why that strictness is a requirement
- * rather than a preference.
- *
- * Built on Effect's `Crypto` service rather than `node:crypto` directly. The
- * four digests `Crypto` offers — SHA-1, SHA-256, SHA-384, SHA-512 — are exactly
- * the four npm publishes, so nothing is given up, and the same verification
- * then runs unchanged against WebCrypto in a browser. Parsing stays here
- * because the subset of Subresource Integrity npm actually emits is small and
- * entirely mechanical; `ssri` would be a dependency for a regex.
- */
 import * as Crypto from "effect/Crypto";
 import * as Effect from "effect/Effect";
 import * as Encoding from "effect/Encoding";

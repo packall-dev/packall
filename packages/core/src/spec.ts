@@ -1,10 +1,3 @@
-/**
- * Parsing and validation of package specs — the `lodash`, `react@18.2.0`,
- * `@babel/core@^7`, `typescript@next` strings a user types.
- *
- * Deliberately dependency-light and synchronous: parsing must never touch the
- * network, so `--dry-run` and argument validation stay instant.
- */
 import semver from "semver";
 
 import { InvalidSpecError } from "./errors.js";

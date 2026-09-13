@@ -1,9 +1,3 @@
-/**
- * The `packall` command.
- *
- * The composition root: it names the surface, narrows what the parser hands
- * back into `Config`, and calls the handler.
- */
 import { Command } from "effect/unstable/cli";
 
 import type { Config } from "./config.js";
@@ -14,8 +8,8 @@ import { run } from "./run.js";
 /**
  * What the tool is for, in one line, at the top of `--help`.
  *
- * The same sentence as the package description and the README's opening,
- * because they answer the same question and three versions of it would drift.
+ * The same sentence as the README's opening, because both answer the same
+ * question and two versions of it would drift.
  * "Complete dependency closure" is the load-bearing part: the thing that
  * distinguishes this from `npm pack` is that it follows the graph.
  */

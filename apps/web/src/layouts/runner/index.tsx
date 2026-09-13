@@ -1,22 +1,3 @@
-/**
- * The runner workspace frame — the shell both `/run` and `/run/configure` sit
- * inside.
- *
- * **The layout is app-like rather than a document**, on every screen size. One
- * viewport tall in `dvh`, a pinned rail carrying the command, exactly one
- * scrollable area, and an action bar at the foot on narrow screens. `dvh`
- * rather than `vh` because on a phone `vh` is the height the viewport has once
- * the browser's chrome has hidden itself, so a page sized in it is taller than
- * the space it is in until you scroll — which is the one thing this layout
- * exists to avoid.
- *
- * Everything it needs arrives as a prop. The state lives in the workspace and
- * the mode comes from the route, so this file is the arrangement and nothing
- * else.
- *
- * Layout inspired by {@link [Better T Stack](https://www.better-t-stack.dev/new)}
- */
-
 import type { PropsWithChildren } from "react";
 
 import { CommandBlock, ContextRail, TerminalCanvas, WorkspaceDetails } from "@/features/runner";
@@ -33,6 +14,7 @@ type Props = {
 	onRun: () => void;
 };
 
+/** Layout inspired by {@link [Better T Stack](https://www.better-t-stack.dev/new)}. */
 export function RunnerLayout(props: PropsWithChildren<Props>) {
 	const { mode, isBlocked, onRun, children } = props;
 
@@ -44,6 +26,10 @@ export function RunnerLayout(props: PropsWithChildren<Props>) {
 		 * a background it paints from a token has to be the *same* token as the
 		 * thing around it, or the sticky block is a visibly different shade of
 		 * the page. Naming it once here is what makes that true.
+		 *
+		 * One viewport tall, and in `dvh` rather than `vh`: on a phone `vh` is the
+		 * height once the browser's chrome has hidden itself, so a frame sized in
+		 * it is taller than the space it is in until you scroll.
 		 */
 		<div className={"flex h-[100dvh] flex-col overflow-hidden bg-background"}>
 			<Header />
@@ -114,7 +100,7 @@ export function RunnerLayout(props: PropsWithChildren<Props>) {
 					 * The one scrollable region. Everything above it and below it
 					 * is pinned, and nothing inside it scrolls independently
 					 * except the terminal's own screen and the artifact list past
-					 * seven rows — both of which are scrolling their own content
+					 * ten rows — both of which are scrolling their own content
 					 * rather than the page.
 					 *
 					 * `relative` is what the hidden terminal is positioned

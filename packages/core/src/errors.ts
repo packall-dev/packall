@@ -1,16 +1,3 @@
-/**
- * Failure types for the bundler.
- *
- * These are deliberately plain classes carrying a literal `_tag` rather than
- * `Data.TaggedError`. They work with `Effect.catchTag` / `Effect.catchTags`
- * exactly the same way, and they keep the public error surface independent of
- * any single Effect release — useful while Effect v4 is still in beta.
- *
- * Every error carries enough context to be actionable without a stack trace,
- * because the primary consumer is somebody staring at a terminal on a
- * locked-down network trying to work out why a download did not happen.
- */
-
 /** Discriminant union of every failure the bundler can produce. */
 export type BundlerError =
 	| InvalidSpecError
@@ -29,6 +16,9 @@ export type BundlerError =
 	| ArchiveError
 	| OutputError;
 
+// Plain classes with a literal `_tag` rather than `Data.TaggedError`. They work
+// with `catchTag` / `catchTags` identically, and this keeps the public error
+// surface off a helper that may still move while Effect v4 is in beta.
 abstract class BundlerErrorBase extends Error {
 	abstract readonly _tag: string;
 	constructor(message: string, options?: ErrorOptions) {

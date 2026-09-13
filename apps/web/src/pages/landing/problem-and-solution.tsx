@@ -1,10 +1,3 @@
-/**
- * The problem beside the solution, in that order and in one glance.
- *
- * Two cards rather than two sections, because the comparison is the point and a
- * comparison somebody has to scroll between is not one.
- */
-
 import { Code } from "./code";
 import { Container } from "./container";
 import { Reveal } from "./reveal";

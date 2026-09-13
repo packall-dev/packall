@@ -1,23 +1,3 @@
-/**
- * The on-disk shape of a bundle.
- *
- * Under every layout but `flat`, everything is laid out exactly the way a
- * registry serves it:
- *
- *     lodash/-/lodash-4.17.21.tgz
- *     @babel/core/-/core-7.24.0.tgz
- *
- * That is not an Artifactory convention — it is the path structure in every
- * `dist.tarball` URL npm publishes. See `notes/requirements.md` § FR-12 for
- * what that buys.
- *
- * The one shape worth noticing before editing anything here: a scoped
- * package's file name drops the scope, so `@babel/core` becomes
- * `core-7.24.0.tgz` under an `@babel/core/-/` directory.
- *
- * `flat` layout is the exception; `bundlePath` is where the two part company.
- */
-
 import { Layout } from "./enums/layout.js";
 
 /** Splits `@scope/name` into its parts. `scope` is undefined when unscoped. */
@@ -30,7 +10,12 @@ export const splitName = (
 	return { scope: name.slice(0, slash), bare: name.slice(slash + 1) };
 };
 
-/** `@babel/core` + `7.24.0` -> `core-7.24.0.tgz` */
+/**
+ * `@babel/core` + `7.24.0` -> `core-7.24.0.tgz`
+ *
+ * The scope is dropped, because that is what the registry serves. It is also
+ * why a flat directory of tarballs cannot use this name — see {@link flatName}.
+ */
 export const tarballFileName = (name: string, version: string): string => {
 	const { bare } = splitName(name);
 	return `${bare}-${version}.tgz`;
@@ -51,43 +36,22 @@ export const MANIFEST_FILE = "bundle-manifest.json";
 export const README_FILE = "IMPORT.md";
 
 /**
- * A flat, collision-free file name for one `name@version`.
+ * A flat, collision-free file name for one `name@version`:
+ * `@types/react@19.2.18` becomes `@types-react@19.2.18.tgz`.
  *
- * It is the spec, with the one character a file name cannot hold taken out:
- * `@types/react@19.2.18` becomes `@types-react@19.2.18.tgz`. So the name of the
- * file answers the question somebody has when they are looking at a directory
- * of them — which package, and which version — in the notation they would have
- * typed to ask for it.
+ * **The scope's `@` stays.** Dropping it — which this did, matching `npm pack`
+ * — put `@something/somewhat` and `something-somewhat` on the same file name,
+ * and the run reported two artifacts for the one file that survived. Keeping it
+ * makes that impossible by construction rather than by a check, because an
+ * unscoped npm name may not begin with `@`.
  *
- * The version is joined with `@` rather than `-` for the same reason. A
- * hyphen made `foo-bar-1.0.0` ambiguous by eye: package `foo` at `bar-1.0.0`,
- * or `foo-bar` at `1.0.0`? npm's own syntax has no such problem, because a
- * package name may not contain `@` beyond its scope.
+ * The version joins with `@` rather than `-` because `foo-bar-1.0.0` is
+ * ambiguous by eye: `foo` at `bar-1.0.0`, or `foo-bar` at `1.0.0`?
  *
- * **The scope's `@` stays**, and it is the difference between a correct bundle
- * and a quietly incomplete one.
- *
- * Dropping it — which this did, matching what `npm pack` produces — meant
- * `@something/somewhat` and `something-somewhat` were both
- * `something-somewhat-1.0.0.tgz`. Two different packages, one path: the second
- * landed on the first, and the run reported two artifacts for the one file that
- * survived. A bundle short a package, called complete, found at the far end of
- * an air gap.
- *
- * Keeping the `@` makes that impossible by construction rather than by a check,
- * because an unscoped npm name may not begin with one. It is also the more
- * honest name: the scope is part of what the package *is*, and a directory of
- * archives that has forgotten which ones were scoped is a directory somebody
- * has to cross-reference against a manifest.
- *
- * It does not make every collision impossible — `@a/b-c` and `@a-b/c` still
- * meet — so the run still checks before downloading anything. That pair is
- * pathological; the scoped-against-unscoped one is `@babel/core` beside
- * `babel-core`, which is a real migration somebody could be bundling.
- *
- * The leading `@` is safe here in a way it is not inside the archive: tar's
- * splice convention applies to the *file list* it is given, which is what
- * `archive.ts` guards with `./`. These are output paths, not entries.
+ * `@a/b-c` against `@a-b/c` still collides, so callers check before
+ * downloading. The leading `@` is safe here in a way it is not inside an
+ * archive: tar's splice convention applies to the entry list, which the
+ * archiver guards with `./`. These are output paths, not entries.
  */
 export const flatName = (name: string, version: string): string => {
 	const { scope, bare } = splitName(name);

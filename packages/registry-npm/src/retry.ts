@@ -1,19 +1,3 @@
-/**
- * Retry with exponential backoff, restricted to transient failures.
- *
- * Composed from `Schedule` and driven by `Effect.retry`. The distinction
- * between "retry this" and "give up now" still has to be *precise* — a 404 on
- * a package name is a permanent answer, and retrying it three times only makes
- * a typo take twelve seconds to report — but that decision belongs in
- * `Effect.retry`'s `while` predicate, not in a hand-rolled recursion. The
- * schedule then owns only what a schedule is for: how long to wait, and how
- * many times.
- *
- * Building it this way is what makes the pieces reusable rather than merely
- * correct: interruption, the `Random` service, and the schedule metadata that
- * feeds the CLI's "retrying 2/3" line all come from Effect instead of being
- * re-implemented here.
- */
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Random from "effect/Random";

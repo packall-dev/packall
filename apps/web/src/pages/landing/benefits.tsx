@@ -1,11 +1,3 @@
-/**
- * What lands on the other side — outcomes rather than features.
- *
- * Each card is a bold line and a sentence, which is the shortest thing that
- * still makes the claim. The detail is in `/docs`, where somebody who wants it
- * is already looking.
- */
-
 import { Boxes, Cpu, FileCode2, KeyRound, ShieldCheck } from "lucide-react";
 
 import { Container } from "./container";

@@ -1,9 +1,3 @@
-/**
- * Credential resolution, using npm's "nerf dart" prefix matching.
- *
- * This is what makes the tool usable against a corporate registry without
- * re-entering configuration that already exists on the machine.
- */
 import * as Encoding from "effect/Encoding";
 import * as Redacted from "effect/Redacted";
 import * as Result from "effect/Result";

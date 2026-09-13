@@ -1,10 +1,3 @@
-/**
- * The tagline, alone in its own band.
- *
- * Nothing else in the section, because the reveal reads a word at a time and
- * anything beside it is something to look at instead.
- */
-
 import { Container } from "./container";
 import { Tagline } from "./tagline";
 

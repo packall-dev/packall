@@ -1,12 +1,6 @@
-/**
- * The links that put an icon on the tab.
- *
- * `VITE_TINTED_ICON_HREF` is not an environment variable anybody sets. It is
- * `define`d in `vite.config.ts` — the tinted favicon's URL outside production,
- * and empty string in it — so the branch below is resolved at build time and only
- * one arm survives into the bundle. The comment there says why the decision
- * cannot be left to env.style's own plugin.
- */
+// Not an environment variable anybody sets. `vite.config.ts` defines it — the
+// tinted favicon outside production, empty in it — so only one arm of
+// `iconLinks` survives into a bundle.
 const tintedIconHref: string = import.meta.env.VITE_TINTED_ICON_HREF;
 
 /** Unconditional: the environment tint is a tab-strip cue, not a home screen. */

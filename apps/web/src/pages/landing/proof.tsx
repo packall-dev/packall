@@ -1,11 +1,3 @@
-/**
- * The evidence, beside the claim it supports.
- *
- * The platform claim twice — every platform, then pinned to one — because the
- * saving is the difference between two runs and a reader who cannot see both is
- * being asked to take the subtraction on trust.
- */
-
 import { Container } from "./container";
 import { Reveal } from "./reveal";
 import { everyPlatform, onePlatform, project } from "./runs";

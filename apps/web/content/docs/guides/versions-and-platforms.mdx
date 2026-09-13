@@ -40,11 +40,12 @@ Linux CI box inside the firewall — the only place it actually matters.
 Narrow it deliberately when you know the target:
 
 ```bash
-packall tsdown --platform win32,linux
+packall tsdown --platform win32 --platform linux
 ```
 
-An OS on its own means every architecture for it, which is usually what you want, and it
-keeps working when a package later adds an arm64 build. Go narrower when you need to:
+Repeat `--platform` for each target; a comma-separated list such as `win32,linux` works
+too. An OS on its own means every architecture for it, which is usually what you want, and
+it keeps working when a package later adds an arm64 build. Go narrower when you need to:
 
 ```bash
 packall tsdown --platform linux-x64-musl

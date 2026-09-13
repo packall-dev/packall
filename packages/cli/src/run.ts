@@ -1,12 +1,3 @@
-/**
- * The `packall` / `npmb` handler.
- *
- * Composition only: it settles the options, hands them to the engine, and
- * renders what came back. Every decision it makes is owned by a module under
- * `input/` or `prompts/`, and every rule about *what* to bundle lives in
- * `@packall/core`.
- */
-
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";

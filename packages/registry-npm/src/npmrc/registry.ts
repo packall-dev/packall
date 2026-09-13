@@ -1,9 +1,3 @@
-/**
- * Which registry a package is fetched from.
- *
- * This is why a single run can pull `@acme/*` from an internal Artifactory
- * repo and everything else from a public mirror.
- */
 import type { NpmrcConfig } from "./types.js";
 
 /** Ensures a registry URL ends in exactly one slash. */

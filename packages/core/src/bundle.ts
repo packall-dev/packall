@@ -1,21 +1,3 @@
-/**
- * End-to-end orchestration: specs in, tarballs out.
- *
- * Two properties this module is responsible for — see `notes/requirements.md`
- * § FR-5 and § NFR-9 for why they are requirements, and the mechanisms below
- * for why the code reads as it does:
- *
- * 1. **Nothing is written outside the output directory.** Every intermediate
- *    file lives in a scoped temp directory obtained from
- *    `makeTempDirectoryScoped`, so the scope closing — on success, on failure,
- *    or on Ctrl-C — takes the whole staging tree with it. The working
- *    directory is never touched.
- *
- * 2. **Each package is downloaded exactly once**, no matter how many bundles
- *    it ends up in. Per-spec archives are assembled by hard-linking out of one
- *    shared download tree, so `per-spec` costs extra disk in the *output*, not
- *    extra network.
- */
 import type * as Crypto from "effect/Crypto";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -320,6 +302,9 @@ const runBundle = (
 
 		yield* prepareOutputDir(resolution, options);
 
+		// Scoped, not just temporary: the scope closing — on success, on failure,
+		// or on Ctrl-C — takes the whole staging tree with it, which is what keeps
+		// a crashed run from leaving half a bundle beside the user's own files.
 		const staging = yield* fs.makeTempDirectoryScoped({ prefix: "packall-" });
 		const packagesDir = path.join(staging, "packages");
 		yield* fs.makeDirectory(packagesDir, { recursive: true });

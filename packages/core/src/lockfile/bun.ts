@@ -1,11 +1,3 @@
-/**
- * `bun.lock`.
- *
- * Like npm, bun records ranges on its edges and resolves them through the
- * install-path nesting — but it nests with a plain `/`, and package names
- * contain `/` too, so the parent of a key can only be found by asking which
- * prefixes are themselves entries.
- */
 import { EdgeKind, LockedRootKind } from "../enums/edge-kind.js";
 import { LockfileFormat } from "../enums/lockfile-format.js";
 import { isRecord } from "../utils/is-record.js";

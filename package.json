@@ -15,6 +15,7 @@
 		"lint:fix": "oxlint --fix .",
 		"fmt": "oxfmt .",
 		"fmt:check": "oxfmt --check .",
+		"verify": "pnpm check && pnpm test && pnpm lint && pnpm fmt:check",
 		"changeset": "changeset",
 		"version": "changeset version",
 		"prerelease": "pnpm run build:p",

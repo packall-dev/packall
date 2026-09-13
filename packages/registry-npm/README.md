@@ -22,7 +22,7 @@ registry=https://artifactory.example/api/npm/npm-remote/
 ```
 
 Use `parseNpmrc` when an application already has the file contents, or let the Node
-entrypoint load project and user configuration in npm’s precedence order. Credentials
+entrypoint load project and user configuration in npm's precedence order. Credentials
 support bearer tokens, pre-encoded basic auth, and `username`/`_password`; secrets stay
 redacted until the authorization header is built.
 

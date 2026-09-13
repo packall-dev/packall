@@ -1,16 +1,3 @@
-/**
- * The question list, as a set of disclosures.
- *
- * `details` and `summary` rather than a pair of divs and a piece of state: the
- * element already has the open and closed behaviour, the keyboard handling and
- * the semantics a screen reader announces, and every one of those is something
- * a hand-rolled accordion has to remember. It also works with JavaScript off,
- * which matters for the part of the page an answer engine reads.
- *
- * Open by default is deliberate on the first question only. An objection nobody
- * expands is an objection that was not handled.
- */
-
 import { ChevronDown } from "lucide-react";
 
 import { Container } from "./container";
@@ -45,6 +32,8 @@ export function FaqSection() {
 }
 
 export function Faq() {
+	// `details` rather than a hand-rolled accordion, so the answers read with
+	// JavaScript off. Only the first starts open.
 	return (
 		<div className={"divide-y divide-terminal-line border-y border-terminal-line"}>
 			{questions.map((entry, index) => (

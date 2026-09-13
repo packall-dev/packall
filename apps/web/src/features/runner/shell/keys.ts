@@ -1,20 +1,3 @@
-/**
- * Keystrokes, by name.
- *
- * `splitKeys` in `line.ts` already cuts a chunk of input into individual keys —
- * it has to, because the line editor answers `\u001b[A` as one thing. What a
- * prompt wants is the next step: not the bytes but the *name*, because Effect's
- * prompts are written against `up`, `down`, `return`, `backspace` and the rest,
- * and a browser has nothing that produces those. On Node they come from
- * `readline`'s keypress parser, which is where this table comes from too —
- * matching it is the point, since the prompts are the same prompts.
- *
- * Pure, and separate from the routing for the same reason `line.ts` is: the
- * table is the part that is wrong in ways you cannot see by looking at a page.
- * A missing entry does not throw or draw anything odd — the key silently does
- * nothing, which is indistinguishable from a prompt that ignored it on purpose.
- */
-
 import type { TerminalKey } from "@/lib/browser";
 import { splitKeys } from "./line";
 
@@ -114,7 +97,13 @@ export const decodeKeys = (data: string): ReadonlyArray<TerminalKey> =>
 		key.length > 1 && !key.startsWith(ESCAPE) ? [...key].map(decodeKey) : decodeKey(key),
 	);
 
-/** One key, as `splitKeys` cut it. */
+/**
+ * One key, as `splitKeys` cut it.
+ *
+ * The names are the ones `readline`'s keypress parser produces, because Effect's
+ * prompts are written against them. A missing or misnamed entry fails silently:
+ * the key does nothing, which looks like a prompt ignoring it on purpose.
+ */
 export const decodeKey = (sequence: string): TerminalKey => {
 	if (sequence.length > 1 && sequence.startsWith(ESCAPE)) return decodeEscape(sequence);
 

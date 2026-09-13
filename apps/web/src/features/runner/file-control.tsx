@@ -1,21 +1,3 @@
-/**
- * Attaching a file.
- *
- * The file is read here and kept here. It is never uploaded, and the run that
- * uses it gets a filesystem containing exactly the files you attached — which
- * is why the disclaimer can say what it says.
- *
- * `--lockfile` is the awkward one: it takes a *mode* (`detect`, `off`, or a
- * package manager) or a path. So its control is both — the modes as segments,
- * and an attach button that switches it to the file you chose. Splitting that
- * into two controls would mean explaining which one wins.
- *
- * The attach button sits outside the `ToggleGroup` rather than in it: pressing
- * a segment picks a value, whereas pressing this opens a file dialog that may
- * be cancelled. Attaching is what clears the group's selection, which the empty
- * `value` array below says directly.
- */
-
 import { useRef } from "react";
 
 import { Button } from "@/ui/components/button";
@@ -26,7 +8,10 @@ type Props = {
 	/** The value the flag currently carries — a filename once one is attached. */
 	value: string | undefined;
 	isDisabled: boolean;
-	/** Modes offered alongside attaching, for `--lockfile`. */
+	/**
+	 * Modes offered alongside attaching, for `--lockfile`, which takes a mode or
+	 * a path. One control rather than two, so there is no question of which wins.
+	 */
 	modes?: ReadonlyArray<string> | undefined;
 	onChange: (value: string | undefined, file: AttachedFile | undefined) => void;
 };
@@ -80,6 +65,11 @@ export function FileControl(props: Props) {
 				}}
 			/>
 
+			{/*
+			 * Outside the `ToggleGroup`: a segment picks a value, and this opens a
+			 * dialog that may be cancelled. Attaching is what empties the group's
+			 * selection, which is why its `value` is `[]` while a file is attached.
+			 */}
 			<Button
 				className={
 					isAttached

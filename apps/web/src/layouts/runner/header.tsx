@@ -1,13 +1,3 @@
-/**
- * The same compact treatment the rest of the site uses, in a bar rather than a
- * floating island.
- *
- * The island on `/` is detached from the top of a document that scrolls under
- * it. This layout does not scroll — it is one viewport with regions — so a
- * floating pill would be a thing hovering over content it has no relationship
- * to. Same controls, same search and theme switch, laid into the frame instead.
- */
-
 import { Link } from "@tanstack/react-router";
 import { SearchTrigger } from "fumadocs-ui/layouts/shared/slots/search-trigger";
 import { ThemeSwitch } from "fumadocs-ui/layouts/shared/slots/theme-switch";

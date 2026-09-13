@@ -1,7 +1,3 @@
-/**
- * The manifest written into every bundle — the audit trail, answerable without
- * unpacking a single tarball. See `notes/requirements.md` § FR-10.
- */
 import { bundlePath } from "./layout.js";
 import type { BundleOptions } from "./options.js";
 import { formatPlatformFilter } from "./platform.js";

@@ -1,9 +1,7 @@
 /**
  * Which canvas is showing.
  *
- * The frame takes this as a prop rather than reading it: what the path means is
- * the route's question, and answering it in two places is two answers that can
- * disagree. See `useMode` in `routes/run.tsx`.
+ * Decided once, by the route, and passed down as a prop rather than read again
+ * from the path: two places answering it are two answers that can disagree.
  */
-
 export type RunnerMode = "configure" | "run";

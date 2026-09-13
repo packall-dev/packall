@@ -1,1 +1,1 @@
-C:/Users/yehon/Repos/levyyeh/packall/AGENTS.md
+@AGENTS.md

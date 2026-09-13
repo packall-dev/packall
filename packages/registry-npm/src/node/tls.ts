@@ -1,10 +1,3 @@
-/**
- * Resolving `cafile` against a real filesystem.
- *
- * The only part of TLS configuration that needs one, and therefore the only
- * part that lives behind `/node`. Everything else about it is string handling
- * in `../npmrc/tls.ts`.
- */
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 

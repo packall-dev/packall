@@ -564,10 +564,11 @@ It does not merge. A config dropped in a directory to suppress one rule silently
 only by probing with a deliberate violation. **Always `extends` the root, and always probe
 afterwards.**
 
-And `extends` carries `rules` but **not `plugins`**: a config that extends the root must
-restate the root's plugin list, or it falls back to oxlint's defaults and silently loses
-whatever the root added. The two lists have to be kept equal by hand, so check whenever a
-plugin is added.
+And `extends` carries `rules` and `overrides` but **not `plugins`**: a config that extends
+the root must restate the root's plugin list, or it falls back to oxlint's defaults and
+silently loses whatever the root added. The two lists have to be kept equal by hand, so check
+whenever a plugin is added. Because overrides do carry down, one for a path inside a subtree
+with its own config belongs in that config, not the root's.
 
 `oxlint-disable-next-line` does not suppress `react-hooks/exhaustive-deps`; a block
 `/* oxlint-disable … */` … `/* oxlint-enable … */` does. If you use one, verify it re-enables
@@ -577,7 +578,8 @@ by breaking something after it on purpose.
 
 A doc comment sitting directly above an import that is not the first one after sorting gets
 **carried down with it**, landing in the middle of the import block. Put the doc at the top
-followed by a blank line, then run `pnpm fmt` and look at the result.
+followed by a blank line, then run `pnpm exec oxfmt <path>` on the file and look at the
+result.
 
 ### `vite build` resolves the config twice, and the second time `command` is `"serve"`
 

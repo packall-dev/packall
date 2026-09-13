@@ -1,37 +1,3 @@
-/**
- * What the tool produced, as opposed to what you did.
- *
- * A bundle in this terminal is a real file in a real virtual filesystem, so
- * "which of these can I download" is a question the filesystem cannot answer:
- * `ls` shows the manifest you wrote by hand next to the tarball the run just
- * built, and they look identical. The difference is provenance, so provenance
- * is what is recorded — every path written *by a `packall` run*, at the moment
- * it was written, and nothing else.
- *
- * That is deliberately narrower than "everything downloadable". A file you
- * created with `echo > notes.txt` is yours and is not listed here; you can
- * still `download notes.txt`. The list is an answer to "what did that command
- * make", which is the question somebody actually has after watching one run.
- *
- * **It is checked against the filesystem after every command.** Provenance
- * says what may enter the list; existence says what stays in it. So deleting a
- * bundle removes it from here whether that was a button or an `rm` somebody
- * typed, and the panel cannot end up advertising a download of a file that is
- * no longer there.
- *
- * **Existence is asked of the file, not of the path.** A rename is the case
- * where those two answers differ: `mv bundle.tgz offline.tgz` leaves nothing at
- * the old path and has thrown nothing away, and a list that dropped the entry
- * would be reporting a deletion that did not happen. Every artifact therefore
- * carries the filesystem's own token for the file — see `identity` — and the
- * check follows it. That is what lets the tree offer renaming at all, and it
- * costs nothing to `mv` typed at the prompt, which is the same operation.
- *
- * It lives as long as the tab does. Nothing is persisted — there is no
- * storage, no cache, no service worker — so a reload starts from nothing,
- * which is the same promise the upload disclaimer makes about attached files.
- */
-
 export type Artifact = {
 	/** Absolute path in the terminal's filesystem. */
 	readonly path: string;

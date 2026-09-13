@@ -1,12 +1,3 @@
-/**
- * Narrowing helpers for the untyped JSON and YAML a lockfile parses into.
- *
- * Everything here takes `unknown` and hands back something narrowed, which is
- * what keeps the parsers free of casts against files nobody controls. The
- * shape-level narrowing is Effect Schema — the same decoders the registry
- * response boundary uses — so "tolerated" means one thing across the codebase
- * rather than being re-decided per parser.
- */
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 

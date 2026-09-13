@@ -1,7 +1,17 @@
 {
 	"name": "@packall/core",
-	"version": "0.5.2",
-	"description": "Registry-agnostic engine for bundling npm packages and their full dependency closure for offline import.",
+	"version": "0.5.3",
+	"description": "Registry-agnostic engine that resolves, downloads, verifies and packages an npm dependency closure for offline import.",
+	"keywords": [
+		"airgap",
+		"bundle",
+		"dependencies",
+		"effect",
+		"integrity",
+		"npm",
+		"offline",
+		"tarball"
+	],
 	"homepage": "https://packall.vercel.app",
 	"bugs": {
 		"url": "https://gitlab.com/yelev/packall/-/issues"

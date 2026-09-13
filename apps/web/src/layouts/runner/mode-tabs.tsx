@@ -1,12 +1,3 @@
-/**
- * The two views, at the head of the canvas they switch.
- *
- * Links rather than a toggle, and the active one comes from the route rather
- * than from local state — so back and forward stay truthful, and a shared URL
- * opens on the view it names. They sit above the canvas rather than in the rail
- * because what they change is the canvas; the rail is the same in both.
- */
-
 import { Link } from "@tanstack/react-router";
 
 import type { RunnerMode } from "./mode";

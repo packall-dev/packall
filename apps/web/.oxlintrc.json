@@ -5,9 +5,28 @@
 	// `extends` carries `rules` down but **not** `plugins` — without this line
 	// the app falls back to oxlint's default plugin set, which drops `import`,
 	// `promise` and `jsx-a11y`. Keep it equal to the root's list.
-	"plugins": ["typescript", "unicorn", "import", "promise", "react", "jsx-a11y", "oxc", "vitest"],
+	"plugins": [
+		"eslint",
+		"typescript",
+		"unicorn",
+		"import",
+		"promise",
+		"react",
+		"jsx-a11y",
+		"oxc",
+		"vitest"
+	],
 
 	"overrides": [
+		{
+			// TanStack Router owns this file's name and its shape; it is rewritten
+			// on every route change.
+			"files": ["src/routeTree.gen.ts"],
+			"rules": {
+				"unicorn/filename-case": "off",
+				"typescript/consistent-type-definitions": "off"
+			}
+		},
 		{
 			// Vendored shadcn output. Editing it to satisfy a rule would be
 			// reverted by the next `shadcn add`, and would bury the genuine local
@@ -15,7 +34,8 @@
 			"files": ["src/ui/**"],
 			"rules": {
 				"react/jsx-curly-brace-presence": "off",
-				"react/jsx-no-constructed-context-values": "off"
+				"react/jsx-no-constructed-context-values": "off",
+				"typescript/consistent-type-assertions": "off"
 			}
 		}
 	]

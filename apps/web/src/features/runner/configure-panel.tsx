@@ -1,21 +1,3 @@
-/**
- * The flags, one group at a time.
- *
- * Twenty-eight flags stacked is a page nobody reads to the end of; twenty-eight
- * flags behind five collapsed headings is a page where you have to know the
- * name before you can find it. A category bar is neither: every group is named
- * and one click away, and the group you are in is entirely visible with nothing
- * to expand.
- *
- * The groups and their order are the CLI's — `--help` prints them in this
- * sequence — and the controls come from the same descriptors, so a flag added
- * there appears here without anything in this file changing.
- *
- * A dot on a category means that group has something set. That is the part a
- * summary in the rail cannot do: the rail says *what* is set, and this says
- * *where* to go and change it.
- */
-
 import { SlidersHorizontal } from "lucide-react";
 
 import { FlagGroup } from "@packall/cli";
@@ -27,6 +9,7 @@ import { ControlRow, FlagControl } from "./controls";
 import { FileControl } from "./file-control";
 import { useWorkspace } from "./workspace";
 
+// In the order `--help` prints them.
 const groups = [
 	{ group: FlagGroup.Input, title: "Input" },
 	{ group: FlagGroup.Selection, title: "Selection" },

@@ -1,16 +1,3 @@
-/**
- * The npm-protocol `Registry` implementation.
- *
- * "npm-protocol" rather than "npmjs.com": Artifactory, Nexus, Verdaccio,
- * GitHub Packages and registry.npmjs.org all serve the same two endpoints —
- * `GET /<package>` for metadata and `GET <dist.tarball>` for bytes. Speaking
- * that protocol is what makes the tool registry-agnostic in practice rather
- * than in principle.
- *
- * Everything here is written so that a broken network fails *fast and loudly*:
- * every request races a timeout, retries are limited to genuinely transient
- * failures, and a preflight check runs once before any real work.
- */
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";

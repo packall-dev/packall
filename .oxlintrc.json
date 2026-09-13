@@ -44,7 +44,13 @@
 		"typescript/consistent-type-imports": ["error", { "fixStyle": "separate-type-imports" }],
 		"typescript/consistent-type-definitions": ["warn", "type"],
 		"typescript/no-non-null-assertion": "error",
+		// `never` reads as banning `as const` and does not: only a real assertion
+		// is reported. Where a cast survives, it carries a line disable saying
+		// what removing it would cost.
+		"typescript/consistent-type-assertions": ["warn", { "assertionStyle": "never" }],
 		"typescript/prefer-literal-enum-member": "error",
+		"oxc/no-const-enum": "error",
+		"unicorn/filename-case": ["error", { "case": "kebabCase" }],
 		"unicorn/prefer-node-protocol": "error",
 		"import/no-cycle": "error",
 		"import/no-default-export": "error",
@@ -77,9 +83,13 @@
 			}
 		},
 		{
+			// A test harness builds partial fakes and narrows Effect's
+			// requirements channel after providing layers. Both need assertions,
+			// and both are checked by the test failing rather than by the type.
 			"files": ["**/test/**", "**/*.test.ts"],
 			"rules": {
 				"typescript/no-explicit-any": "off",
+				"typescript/consistent-type-assertions": "off",
 				"no-console": "off"
 			}
 		},
@@ -104,10 +114,9 @@
 		"coverage/**",
 		".turbo/**",
 		"_/**",
-		"temp/**",
 		".agents/**",
-		// Scratch checkouts the agent harness creates — a second copy of the
-		// whole repo, linted again for no gain.
-		".claude/worktrees/**"
+		// Agent tooling rather than source. `worktrees/` in particular is a
+		// scratch checkout of the whole repo, which would be linted twice.
+		".claude/**"
 	]
 }

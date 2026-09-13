@@ -1,24 +1,3 @@
-/**
- * Turning progress events into something a human can watch.
- *
- * Two modes, chosen from whether stderr is a TTY:
- *
- * - **interactive** — one line, redrawn in place, with a spinner, a bar,
- *   counts, byte totals, an elapsed clock and an ETA
- * - **plain** — one line per milestone, no control characters, safe to pipe
- *   into a CI log
- *
- * The interactive line is redrawn on a timer as well as on events, because the
- * waits worth reassuring somebody about are exactly the ones that emit no
- * events: the preflight check against a dead registry produces nothing at all
- * for ten seconds. A still line is indistinguishable from a hung process.
- *
- * The renderer is a plain state machine with `write`, `now` and the animation
- * timer injected, so every frame it would draw can be asserted in a test
- * without a terminal and without a real clock.
- *
- * Everything goes to **stderr**, leaving stdout clean for `--json`.
- */
 import type { Phase, ProgressEvent } from "@packall/core";
 import { Phase as Phases } from "@packall/core";
 import { bar, bytes as formatBytes, duration, eta, fit, pluralize, seconds } from "./format.js";
@@ -26,6 +5,11 @@ import { bar, bytes as formatBytes, duration, eta, fit, pluralize, seconds } fro
 export declare namespace ProgressRenderer {
 	/**
 	 * Drives the animation between events, returning a function that stops it.
+	 *
+	 * The line is redrawn on a timer as well as on events because the waits worth
+	 * reassuring somebody about are exactly the ones that emit no events: the
+	 * preflight check against a dead registry produces nothing at all for ten
+	 * seconds, and a still line is indistinguishable from a hung process.
 	 *
 	 * Injected rather than called directly so a test can step the spinner by
 	 * hand; the default is a `setInterval` that is `unref`'d, since an animation

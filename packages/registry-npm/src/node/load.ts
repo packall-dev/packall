@@ -1,18 +1,3 @@
-/**
- * Locating and loading `.npmrc` files.
- *
- * Node-only, and behind `@packall/registry-npm/node` for that reason: reading
- * the places npm reads means a home directory, a working directory and an
- * environment, none of which a browser has. A browser is *handed* an `.npmrc`
- * rather than going looking for one, so it parses that text with `parseNpmrc`
- * and never comes near this module.
- *
- * Reads the same places npm does, in the same precedence order: `./.npmrc`,
- * then `$NPM_CONFIG_USERCONFIG`, then `~/.npmrc`, each overriding the last.
- *
- * Missing files are not an error — see `notes/requirements.md` § FR-14.
- */
-
 import { homedir } from "node:os";
 
 import * as Effect from "effect/Effect";
@@ -53,23 +38,16 @@ export type LoadedNpmrc = {
  * 4. `./.npmrc` in the current directory
  * 5. `~/.npmrc`
  *
- * The environment sitting above the explicit path surprises people, and it is
- * npm's own ordering — env beats every config file, and `--npmrc` names a file.
- * It bites because `npm run` and `pnpm run` **export** `npm_config_registry`, so
- * a run from inside a package script quietly takes the package manager's
- * registry rather than the one in the file it was pointed at. The symptom is a
- * 404 against `registry.npmjs.org` with a `.npmrc` that reads perfectly.
+ * The environment sitting above the explicit path is npm's own ordering — env
+ * beats every config file, and `--npmrc` names a file. It reaches the default
+ * registry only: credentials come from the files regardless, and a
+ * `@scope:registry` in a file still wins for its own scope, because the scope
+ * lookup happens before the default is consulted. `--registry` outranks all of
+ * it.
  *
- * It reaches the default registry only. Credentials come from the files
- * regardless, and a `@scope:registry` in a file still wins for its own scope,
- * because the scope lookup happens before the default is consulted.
- *
- * `--registry` outranks all of it, which is the escape hatch when something in
- * the environment is deciding this and you would rather it did not.
- *
- * npm also consults a global (prefix-level) config; it is omitted deliberately
- * because it almost never carries registry credentials and locating it
- * reliably means shelling out to npm.
+ * Missing files are not an error. npm's global (prefix-level) config is
+ * omitted deliberately: it almost never carries registry credentials, and
+ * locating it reliably means shelling out to npm.
  */
 export const load = (options?: {
 	readonly explicitPath?: string | undefined;
@@ -102,8 +80,12 @@ export const load = (options?: {
 			sources.push(candidate);
 		}
 
-		// `npm_config_registry` is what `npm run` exports into scripts, so
-		// honouring it makes the tool behave sensibly inside package scripts.
+		// `npm run` and `pnpm run` export `npm_config_registry` into the scripts
+		// they start, so unshifting it here means a run from inside a package
+		// script takes the package manager's registry and ignores the `.npmrc` it
+		// was pointed at. That is npm's ordering and it is deliberate, but it is
+		// why `pnpm cli` is not a faithful stand-in when reproducing a registry
+		// problem — see notes/traps.md.
 		const envRegistry = env["NPM_CONFIG_REGISTRY"] ?? env["npm_config_registry"];
 		if (envRegistry !== undefined && envRegistry.length > 0) {
 			configs.unshift({ entries: new Map([["registry", envRegistry]]) });

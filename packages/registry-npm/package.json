@@ -1,7 +1,19 @@
 {
 	"name": "@packall/registry-npm",
-	"version": "0.5.2",
-	"description": "npm-protocol registry backend for @packall/core — works with npmjs, Artifactory, Nexus, Verdaccio and GitHub Packages.",
+	"version": "0.5.3",
+	"description": "npm-protocol registry backend for @packall/core, with .npmrc parsing, credentials and retries.",
+	"keywords": [
+		"artifactory",
+		"effect",
+		"github-packages",
+		"gitlab",
+		"nexus",
+		"npm",
+		"npmrc",
+		"pnpm",
+		"registry",
+		"verdaccio"
+	],
 	"homepage": "https://packall.vercel.app",
 	"bugs": {
 		"url": "https://gitlab.com/yelev/packall/-/issues"

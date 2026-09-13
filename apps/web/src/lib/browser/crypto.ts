@@ -1,10 +1,3 @@
-/**
- * `Crypto`, backed by WebCrypto.
- *
- * The four digests Effect's `Crypto` offers — SHA-1, SHA-256, SHA-384, SHA-512
- * — are exactly the four `SubtleCrypto.digest` implements, and exactly the four
- * npm publishes integrity strings for. Nothing is approximated here.
- */
 import * as Crypto from "effect/Crypto";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";

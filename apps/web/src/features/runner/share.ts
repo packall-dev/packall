@@ -1,33 +1,3 @@
-/**
- * A command, as a link.
- *
- * The same relationship the command block has with the controls, one step
- * further out: the URL mirrors the flag names, so a link reads like the command
- * it carries and can be edited by hand. `?spec=react@18.2.0&layout=single` is
- * the whole design — no encoded blob, nothing to decode before you know what a
- * link will do. It is also live: the address bar follows the controls, so a
- * refresh keeps the command and sharing is copying the URL.
- *
- * **A parameter is validated against the flag it names**, by the schema that
- * flag's own type implies — `layout` against its three choices, `timeout`
- * against the integers, `platform` against the separators the flag itself
- * takes. So `?layout=sideways` is not a layout, is dropped on the way in, and
- * is gone from the URL by the time anybody looks at it. A link is
- * hand-editable, which makes it hand-mistypeable, and one bad parameter should
- * cost that parameter rather than the command.
- *
- * **The list of what travels is an allow-list**, and it is exhaustive: adding a
- * flag to `descriptors` is a type error here until somebody says whether it
- * belongs in a URL. That direction is deliberate. A deny-list makes the safe
- * case the one you have to remember, and the failure it produces — a flag
- * carried into a link nobody meant to share — is silent.
- *
- * **Nothing is dropped quietly.** Only `--registry` is withheld; the file flags
- * travel as the *path* they name. Each of those four carries a marked caveat on
- * the flag itself, which is where somebody is when the question occurs to them.
- * A link that silently runs a different command than the one you were looking
- * at is worse than a link that names a file the recipient has to supply.
- */
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Getter from "effect/SchemaGetter";
@@ -88,8 +58,7 @@ const isSharedByFlag = {
  *
  * It lives here rather than beside the control that shows it, because it is a
  * fact about sharing rather than about the control, and this is where sharing
- * is decided. The marker on the flag is the only place it is said: there is no
- * copy-link action to repeat it on, since the link is the address bar.
+ * is decided. The marker on the flag is the only place it is said.
  *
  * Keyed by the descriptor's own `name`, so a rename carries the caveat with it
  * rather than orphaning it.

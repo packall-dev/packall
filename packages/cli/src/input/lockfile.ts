@@ -1,12 +1,3 @@
-/**
- * Settling which lockfile — if any — pins a run.
- *
- * `--file package.json` reads *ranges*, and a range resolves to whatever is
- * newest at the moment the command runs. A lockfile sitting next to that
- * package.json is an unambiguous statement of which versions were actually
- * installed, so detection is on by default and says out loud what it found.
- */
-
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";

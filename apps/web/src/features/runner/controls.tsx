@@ -1,21 +1,3 @@
-/**
- * One control per flag, chosen by what the flag means.
- *
- * A boolean that is on by default is a switch whose off position emits
- * `--no-x`; a choice of three is a segmented control, because the point is to
- * see all three at once; a repeatable flag is chips, because its values are
- * independent and a comma-separated string is a parsing problem the user should
- * not have to think about.
- *
- * The mapping is driven by the descriptor's `type`, so a new flag gets a
- * sensible control without anything here changing.
- *
- * The controls themselves are the vendored shadcn primitives in `@/ui`. What
- * this file owns is the *choice* of control and the translation between a
- * `FlagValue` and whatever shape the primitive wants — not focus management,
- * roving tabindex or the pressed-state ARIA, which are Base UI's.
- */
-
 import type { ReactNode } from "react";
 
 import type { FlagDescriptor } from "@packall/cli";
@@ -330,8 +312,7 @@ export function ControlRow(props: RowProps) {
 				 * which is the question somebody has — instead of being a
 				 * difference you could only find by opening all twenty-eight
 				 * tooltips. The sentences live in `share.ts`, because they are
-				 * facts about sharing and the copy-link action says the same
-				 * ones about the flags that are actually set.
+				 * facts about sharing.
 				 */}
 				{caveatByName.get(descriptor.name) === undefined ? null : (
 					<HintIcon

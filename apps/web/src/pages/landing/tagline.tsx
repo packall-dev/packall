@@ -1,16 +1,3 @@
-/**
- * The tagline, lit one word at a time as it scrolls past.
- *
- * One observer for every word, with a trigger line a little below the middle of
- * the viewport: a word lights when it crosses that line, so the sentence
- * arrives in reading order at whatever speed the page is being scrolled, rather
- * than the whole block flipping on at once. Latched — a word that has been read
- * stays lit when the page scrolls back up.
- *
- * The muted and lit colours are in `app.css`, because the muted one is the ink
- * at a fraction of its strength and that has to be computed per theme.
- */
-
 import { useEffect, useRef } from "react";
 
 import { cn } from "@/ui/lib/utils";
@@ -67,6 +54,8 @@ export function Tagline(props: Props) {
 			)}
 		>
 			{words.map((entry) => (
+				// Muted and lit colours are `.tagline-word` in `app.css`: the muted one
+				// is the ink at a fraction of its strength, computed per theme.
 				<span key={entry.id} data-word className={"tagline-word"} data-lit={"false"}>
 					{`${entry.word} `}
 				</span>

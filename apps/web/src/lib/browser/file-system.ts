@@ -1,28 +1,3 @@
-/**
- * The terminal's filesystem, as the engine sees it.
- *
- * There is one filesystem in the page and this is a view onto it. `just-bash`
- * owns it — `ls`, `cat`, `mkdir` and a redirect all operate on the same tree —
- * and everything `packall` does goes through `effect/FileSystem`, so the only
- * thing needed to make a command written for a workstation work in a tab is a
- * translation between the two interfaces. That is this file, and it is why
- * `--out ./bundles` produces a directory you can then `ls`.
- *
- * Both sides are promise-shaped and path-shaped, so the translation is nearly
- * mechanical. The parts that are not:
- *
- * - **Errors.** `IFileSystem` throws; `effect/FileSystem` fails. Every call is
- *   wrapped, and the reason a caller gets is the message the backend produced
- *   rather than a generic one, because `ENOENT` naming the path is most of
- *   what a filesystem error is worth.
- * - **Temporary directories.** `IFileSystem` has no concept of one, so they
- *   are made under `/tmp` and removed when the scope closes, which is what
- *   `bundleResolved` already relies on.
- * - **What counts as an artifact.** Writes are recorded so the page can offer
- *   the bundle for download afterwards, and staging writes are not — see
- *   below, where the distinction is made by construction rather than by
- *   pattern-matching a path.
- */
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";

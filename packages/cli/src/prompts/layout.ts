@@ -1,12 +1,3 @@
-/**
- * Offering a different layout when per-spec turns out to be a poor fit.
- *
- * The *conditions* are the interesting part, and they are exported separately
- * so they can be tested without a terminal: never prompt when the user was
- * explicit, never prompt when nothing is listening, never prompt when the
- * saving would be negligible.
- */
-
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import type { Command } from "effect/unstable/cli";

@@ -1,19 +1,4 @@
 /**
- * Saying what actually went wrong on the wire.
- *
- * A failure before any HTTP response arrives reaches us as an `HttpClientError`
- * whose own message is `Transport error (GET https://…)` — true, and worth
- * nothing to the person reading it. Every fact that would end the investigation
- * is one or more `cause` links further down: `ENOTFOUND`, `ECONNREFUSED`,
- * `UNABLE_TO_GET_ISSUER_CERT_LOCALLY`. Reporting the outermost message was a
- * bug that cost somebody an afternoon, because "unreachable" sends you to look
- * at a network that is working fine.
- *
- * Pure string and property work, deliberately: it has to run in a browser too,
- * and the walk is the part worth testing.
- */
-
-/**
  * Stops the walk at a depth no honest cause chain reaches.
  *
  * Cycles are the real concern — `cause` is an ordinary property and nothing
@@ -69,6 +54,12 @@ const isCertificateFailure = (detail: string): boolean =>
 
 /**
  * The innermost cause, which is the one that knows something.
+ *
+ * The outermost message is `Transport error (GET https://…)`, which is true and
+ * worth nothing: every fact that would end the investigation — `ENOTFOUND`,
+ * `ECONNREFUSED`, `UNABLE_TO_GET_ISSUER_CERT_LOCALLY` — is one or more `cause`
+ * links down. Reporting the outer one sends the reader to look at a network
+ * that is working fine.
  *
  * `AggregateError` is followed as well as `cause`: a host that resolves to
  * several addresses fails once per address, and undici hands back the

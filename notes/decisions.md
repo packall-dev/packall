@@ -22,7 +22,7 @@ it is recorded as _"X, revised from Y"_ rather than as X alone.
 | 6   | Hashing                       | **`effect/Crypto`**, revised from a `Hasher` service of our own — Effect already ships that service. See below                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | 7   | Multi-artifact downloads      | **A `download [--zip <name>] <path>…` command, plus a panel that runs it.** The shell has files, so getting one out is a command like any other, and the panel runs that same command rather than saving files a second way. Revised twice from "no zip": first for bulk downloads, then to let a _folder_ be an argument to `--zip` — a browser saves files, so a folder can only leave as an archive, and `--zip` is where the name for one already comes from. Bare `download bundles/` still refuses, because without `--zip` there is no archive to put anything in. Still no folder picker — `--out` already makes directories |
 | 8   | `--registry` / `--npmrc`      | **Composable, and attempted.** An uploaded `.npmrc` is parsed client-side so private registries can be reached where they permit it. No credential _fields_ — the file is the only input                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| 9   | Runner route                  | `/run`, with query-parameter share links through TanStack Router's own typed search params. Only `--registry` is withheld; the file flags and `--out` travel with a caveat                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| 9   | Runner route                  | `/run`, with query-parameter share links through TanStack Router's own typed search params. Only `--registry` is withheld; the three file flags travel with a caveat, and `--out` travels plainly                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | 10  | API reference                 | **`fumadocs-typescript` for type tables in authored prose.** `@effect/docgen` was evaluated and not adopted — see below                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | 11  | Terminal UI                   | **`wterm` driven by the CLI's own `ProgressRenderer`**, with a file tree of the artifacts beside it — `@pierre/trees`, revised from a flat list. A run writes a shape, and a list rendered it as repeated path prefixes down a twenty-rem column. shadcn/ui for everything else                                                                                                                                                                                                                                                                                                                                                      |
 | 12  | `just-bash`                   | **Yes, and it is the runner**, revised from "no". It supplies the shell and the filesystem `packall` reads and writes. Its own `BashShell` is _not_ used — see [traps.md](traps.md). Roughly 1.2 MB, in a chunk only `/run` loads and only once a session boots                                                                                                                                                                                                                                                                                                                                                                      |
@@ -58,15 +58,16 @@ unchanged. The node layer is the original implementation verbatim — node-tar,
 `portable: true` for byte-identical output, the `./` guard against tar's `@`-splice
 convention. The browser layer is `modern-tar`, reading entries through the injected
 `FileSystem` and emitting bytes rather than writing a path. The `ArchiveStarted` /
-`ArchiveCompleted` progress events live inside the implementations so both report
-identically.
+`ArchiveCompleted` progress events are emitted by `createArchive`, outside both
+implementations, so a new backend reports identically without having to remember to.
 
-| Alternative                                                            | Why not                                                                                                                                                                                  |
-| ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Content-based signature — pass entry _bytes_, never touch a filesystem | Purer, and it closes the hole properly. But Node would then buffer every tarball in memory instead of streaming from disk, which is a real regression on large bundles                   |
-| Alias `tar` to a browser shim in Vite                                  | The shim has to reimplement tar regardless, so the work is identical — but it lives in build configuration rather than in code, is untestable, and is invisible to anyone reading `core` |
-| A browser-specific emit path in the web app                            | Duplicates the layout logic — per-spec, single, dir — which is the one duplication this project does not permit                                                                          |
-| Do nothing                                                             | The runner resolves but produces nothing downloadable, which contradicts decision 2                                                                                                      |
+| Alternative                                                            | Why not                                                                                                                                                                                       |
+| ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Content-based signature — pass entry _bytes_, never touch a filesystem | Purer, and it closes the hole properly. But Node would then buffer every tarball in memory instead of streaming from disk, which is a real regression on large bundles                        |
+| Alias `tar` to a browser shim in Vite                                  | The shim has to reimplement tar regardless, so the work is identical — but it lives in build configuration rather than in code, is untestable, and is invisible to anyone reading `core`      |
+| A browser-specific emit path in the web app                            | Duplicates the layout logic — per-spec, single, dir — which is the one duplication this project does not permit                                                                               |
+| Do nothing                                                             | The runner resolves but produces nothing downloadable, which contradicts decision 2                                                                                                           |
+| Hand-write the USTAR encoder and drop node-tar                         | Scoped package paths routinely exceed tar's 100-byte name field, so correctness rests on prefix-splitting and PAX headers. node-tar is what npm itself packs with and already gets both right |
 
 PAX support was a hard requirement of the browser implementation because of the >100-byte
 name field, and the scoped-package test in `packages/core/test/bundle.test.ts` runs against
@@ -87,6 +88,28 @@ The cost is the ripple: `digest` returns an `Effect`, so `digestOf` and `hexDige
 effectful and `verify` carries `Crypto` in its requirements, which reaches `download.ts`.
 That is the shape of a built-in rather than of an abstraction we invented, which is the
 whole argument. Base64 and hex encoding stay ours, since `digest` returns raw bytes.
+
+**SRI parsing stays local rather than taking `ssri`.** The subset npm actually emits is
+`algorithm-base64`, space-separated, and reading it is a `split` and a table lookup. The
+supported-algorithm list is the same four keys `Crypto` offers, so a token naming anything
+else is simply dropped. `ssri` would be a dependency for a regex.
+
+## The flag surface is data, not reflection
+
+Decision 3 settled that the flags are declared as descriptors. What it did not record is why
+they are not _derived_ from the `Flag` values themselves, which would be one declaration
+instead of two files.
+
+A `Flag`'s name, aliases, description and metavar are all publicly readable from Effect's
+`Param.Single`. Its **default is not**: `withDefault` composes to `map(optional(self), …)`
+and the value ends up captured in a closure. Recovering it would mean depending on that
+composition staying exactly as it is across Effect releases.
+
+Defaults are the most consequential thing on this surface — they are what decides whether an
+unflagged run produces an installable bundle — so they are stated rather than inferred. The
+cost is that `flags.ts` must build from `descriptors.ts` and cannot check that it did;
+`packages/cli/test/surface.test.ts` closes that by asserting the built surface through the
+real parser.
 
 ## `summary.ts` and the `Tty` service
 
@@ -198,6 +221,28 @@ So flat files are named by the per-spec rule instead: `@types-node@20.0.0.tgz`. 
 nothing, because a tarball's name is not read on the way back in — `npm publish` takes the
 name and version from the `package.json` inside it. What is _inside_ each file is the
 registry's own tarball, unmodified, which is the part that has to match.
+
+## The landing page
+
+`/` is built to the `landing-page-design` skill: the full above-the-fold set with one call to
+action, problem and solution side by side, outcome-led benefits, the tagline reveal, proof
+beside the claim it supports, a question list, risk reversal, and a closing action identical
+to the first — same words, same destination, because a second action is a second decision.
+That composition was chosen over a problem-first narrative opening on a proof strip and a
+staged workflow; both were built and compared side by side.
+
+**The copy is short on purpose.** A card is a bold line and a sentence, a step is a command
+and a sentence, and a section heading carries the fact rather than introducing it. The
+detail is in `/docs`.
+
+Four places it departs from the skill, each taken rather than missed:
+
+| The skill asks for                   | What the page does instead                                                                                                                                 |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Geist and Phosphor                   | Keeps the site's monospace and lucide. The monospace is the site's identity and the brand mark is drawn at lucide's stroke weight                          |
+| A fixed pair of greys for the hero   | A gradient from `--terminal-ink` to `--terminal-dim`, which means the same thing and inverts with the theme. The nav overlay is `terminal-surface` at 80 % |
+| Social proof, without invented names | No testimonials. The proof is recorded output from real runs — see [requirements.md](requirements.md) § FR-W12                                             |
+| Privacy and terms links              | The licence. The site collects nothing and has neither page, and a link to a page that does not exist is a dead link                                       |
 
 ## Client state: settled by not needing one
 

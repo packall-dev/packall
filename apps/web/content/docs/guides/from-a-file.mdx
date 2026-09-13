@@ -6,7 +6,8 @@ description: Point --file at a package.json, a lockfile, or a list of approved p
 `--file` reads the specs from a file instead of the command line. It accepts three
 shapes, and works out which one it has **from the content, not the extension** — so
 `--file deps.json`, `--file specs.txt` and `--file approved-packages` all do the obvious
-thing.
+thing. A lockfile is recognised first, a file starting with `{` is read as a
+`package.json`, and anything else is read as a list.
 
 ## A project's dependencies
 
@@ -48,6 +49,15 @@ $ packall --file package.json
 | `npm` · `pnpm` · `bun` | Require that manager's lockfile; fail if it is not there.                           |
 | _a path_               | Use exactly that file.                                                              |
 
+Under `--interactive` you are asked whether to pin the run to the lockfile it found.
+
+To bundle what a lockfile pins without a `package.json` beside it, pass the lockfile
+itself. No detection is involved:
+
+```bash
+packall --file pnpm-lock.yaml
+```
+
 A pinned run is pinned all the way down: every transitive edge comes from the lockfile
 too. Pinning only the top level and letting `tslib@^2` resolve fresh underneath would
 put a version in the bundle that nobody installed.
@@ -73,6 +83,10 @@ $ packall --file ./packages/core/package.json
 
 The nearest level wins, so a package with its own lockfile is never overruled by the
 root's.
+
+If the lockfile found further up does not cover that package at all, detection says so
+and resolves ranges instead. Asked for explicitly, with a manager or a path, it is an
+error instead, and the error lists the members the file does record.
 
 ## A list of approved packages
 

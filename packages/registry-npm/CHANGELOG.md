@@ -1,5 +1,27 @@
 # @packall/registry-npm
 
+## 0.5.3
+
+### Patch Changes
+
+- 766cbc0: Reword the package description to say what the backend provides alongside the protocol:
+  `.npmrc` parsing, credentials and retries.
+- 67ca946: Add npm keywords naming the protocol, the configuration and the registries the backend works
+  with: artifactory, effect, github-packages, gitlab, nexus, npm, npmrc, pnpm, registry and
+  verdaccio.
+- a784631: Document `parsePackument` and tighten `loadNpmrc`'s documentation.
+  
+  `parsePackument` had no documentation. It now says that it returns `null` only when the
+  envelope itself is unreadable, that each version is decoded separately so one unusable entry
+  costs only itself, and that a manifest missing its name or version takes them from the
+  envelope. `loadNpmrc` still documents the full precedence order and is shorter. Module-level
+  comments no longer appear in the published `.d.ts` files. No runtime behaviour changes.
+- 67ca946: Use a straight apostrophe in the README.
+- Updated dependencies [766cbc0]
+- Updated dependencies [67ca946]
+- Updated dependencies [a784631]
+  - @packall/core@0.5.3
+
 ## 0.5.2
 
 ### Patch Changes

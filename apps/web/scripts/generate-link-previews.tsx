@@ -34,7 +34,7 @@ const previews = [
 		section: "RUNNER",
 		title: "Run packall in your browser",
 		description: "The real CLI, a temporary filesystem, and downloadable tarballs.",
-		command: "$ packall tsdown --platform win32,linux --dry-run",
+		command: "$ packall tsdown --platform win32 --platform linux --dry-run",
 		result: "win32 + linux · dry run",
 	},
 	{

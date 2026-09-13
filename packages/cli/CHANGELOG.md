@@ -1,5 +1,30 @@
 # @packall/cli
 
+## 0.5.3
+
+### Patch Changes
+
+- a784631: Explain the host services in their type documentation.
+  
+  The `Transport` tag now says why it provides a factory rather than a client: the connection
+  cannot be built until `--timeout` has been parsed. `Tty.path` explains why path handling is
+  part of the host service, and `ProgressRenderer.Ticker` explains why the progress line redraws
+  on a timer as well as on events. Module-level comments no longer appear in the published
+  `.d.ts` files. No runtime behaviour changes.
+- 67ca946: Link the README to the options reference.
+  
+  The README now points to the page that lists every flag and its default, and names the API
+  reference as the page for the programmatic API.
+- Updated dependencies [766cbc0]
+- Updated dependencies [766cbc0]
+- Updated dependencies [67ca946]
+- Updated dependencies [67ca946]
+- Updated dependencies [a784631]
+- Updated dependencies [a784631]
+- Updated dependencies [67ca946]
+  - @packall/core@0.5.3
+  - @packall/registry-npm@0.5.3
+
 ## 0.5.2
 
 ### Patch Changes

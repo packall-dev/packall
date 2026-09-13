@@ -1,12 +1,3 @@
-/**
- * The page's foot.
- *
- * The design system asks for privacy and terms links. This site collects
- * nothing and has neither page, and a link to a page that does not exist is the
- * dead link the same system forbids — so the licence stands in for both, which
- * is the document that actually governs using this.
- */
-
 import { Link } from "@tanstack/react-router";
 
 import { appConfig } from "@/configs/app.config";
@@ -41,6 +32,10 @@ export function Footer() {
 						>
 							Runner
 						</Link>
+						{/*
+						 * The licence stands in for privacy and terms links. The site
+						 * collects nothing and has neither page.
+						 */}
 						<a
 							className={
 								"transition-colors duration-700 ease-fluid hover:text-terminal-ink"

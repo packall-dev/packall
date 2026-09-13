@@ -1,14 +1,3 @@
-/**
- * `@packall/core` — the registry-agnostic bundling engine.
- *
- * Nothing in here knows about npm specifically. Point it at any implementation
- * of the `Registry` service and it will resolve, download, verify and package
- * a dependency closure.
- *
- * This is the package's whole public API. Everything not named here is an
- * implementation detail, including modules that happen to be reachable.
- */
-
 export type * from "./errors.js";
 export {
 	ArchiveError,
@@ -88,9 +77,8 @@ export type { IntegrityAlgorithm, IntegrityHash, VerificationResult } from "./in
 export { digestOf, hexDigestOf, parseIntegrity, verify as verifyIntegrity } from "./integrity.js";
 
 // The packing backend. The Node implementation is deliberately *not* re-exported
-// here — it lives behind `@packall/core/node`, because it pulls in `node-tar` and
-// reaching it has to be an explicit act so importing the engine stays safe in a
-// browser.
+// here — it pulls in `node-tar`, so reaching it has to be an explicit import of
+// `@packall/core/node`.
 export type { ArchiveResult, CreateArchiveOptions } from "./archive.js";
 export { Archiver, createArchive } from "./archive.js";
 

@@ -1,5 +1,45 @@
 # @packall/web
 
+## 0.3.2
+
+### Patch Changes
+
+- e1d1857: Fill in what the "Bundle from a file" guide left out about lockfiles.
+  
+  The page now says how `--file` tells its three shapes apart, shows a lockfile passed to
+  `--file` directly, notes that `--interactive` asks before pinning, and describes what happens
+  when a lockfile found further up a monorepo does not cover the package.
+- 766cbc0: Describe each package on the API reference with its published description.
+  
+  The `@packall/core`, `@packall/registry-npm` and `@packall/cli` pages now open with the same
+  description the package carries on npm, so the two cannot disagree. The `node` pages are
+  unchanged.
+- 6ac97e5: Refresh the API reference with the packages' reworked type documentation.
+  
+  The reference pages are generated from each package's exports, so they now carry what those
+  exports explain. On `@packall/core`, the `Archiver` tag says why packing is a service you
+  provide, the `Registry` tag says that implementing its interface is all a new registry backend
+  needs, and `tarballFileName` notes that the registry file name drops the scope. On
+  `@packall/registry-npm`, `parsePackument` is documented for the first time, and `loadNpmrc` on
+  the `node` page is shorter with the same precedence order. On `@packall/cli`, the progress
+  renderer's ticker explains why the line redraws on a timer. Nothing else on the site changes.
+- e0d456d: Show `--platform` repeated for more than one target.
+  
+  The "Versions and platforms" guide and the runner's link preview now repeat the flag. The guide
+  still notes that a comma-separated list works.
+- Updated dependencies [766cbc0]
+- Updated dependencies [766cbc0]
+- Updated dependencies [67ca946]
+- Updated dependencies [67ca946]
+- Updated dependencies [a784631]
+- Updated dependencies [a784631]
+- Updated dependencies [a784631]
+- Updated dependencies [67ca946]
+- Updated dependencies [67ca946]
+  - @packall/core@0.5.3
+  - @packall/registry-npm@0.5.3
+  - @packall/cli@0.5.3
+
 ## 0.3.1
 
 ### Patch Changes

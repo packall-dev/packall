@@ -44,6 +44,8 @@ Where useful, document:
 
 Do not reproduce implementation details unless they affect the public contract.
 
+Source-level documentation that can reach consumers through IDE hovers, generated reference, declaration output, package metadata, or similar tooling is external documentation. It must stand on its own and must not refer to repository notes, internal documentation, private discussions, or maintainer-only context. Link only to public documentation intended for the same consumers.
+
 ## `@since`
 
 Every newly introduced public API must include a `@since` tag with the appropriate future version.
@@ -132,6 +134,7 @@ Before completing API documentation:
 * Is every intended public API represented?
 * Are internal implementation details excluded?
 * Are public APIs appropriately documented at the source?
+* Is all consumer-visible source documentation self-contained and free of internal references?
 * Does each new public API have the required `@since` information?
 * Is generated documentation used where appropriate?
 * Are conceptual docs avoiding unnecessary duplication of the API reference?

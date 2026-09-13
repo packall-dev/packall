@@ -1,9 +1,3 @@
-/**
- * The deadlines a run enforces.
- *
- * Kept in one file because their whole value is that they agree with each
- * other — change one and check the rest. See `notes/requirements.md` § NFR-4.
- */
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 
