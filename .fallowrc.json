@@ -1,0 +1,57 @@
+{
+	"$schema": "./node_modules/fallow/schema.json",
+	// Knip reports unused code and dependencies, and oxlint's `import/no-cycle`
+	// reports cycles, so those rules are off here. Of Fallow's module-graph
+	// rules, `boundary-violation` is the one kept.
+	"rules": {
+		"unused-files": "off",
+		"unused-exports": "off",
+		"unused-types": "off",
+		"unused-dependencies": "off",
+		"unused-dev-dependencies": "off",
+		"unused-optional-dependencies": "off",
+		"unused-enum-members": "off",
+		"unused-class-members": "off",
+		"unresolved-imports": "off",
+		"unlisted-dependencies": "off",
+		"duplicate-exports": "off",
+		"circular-dependencies": "off",
+		"re-export-cycle": "off",
+		"boundary-violation": "error"
+	},
+	"duplicates": {
+		// A pair of similar blocks is often two concerns that happen to be
+		// written alike; a third copy is a pattern.
+		"minOccurrences": 3
+	},
+	"boundaries": {
+		// First match wins, so each `node` zone precedes its package's zone.
+		// Tests are left unzoned: they may reach into any layer.
+		"zones": [
+			{ "name": "core-node", "patterns": ["packages/core/src/node/**"] },
+			{ "name": "core", "patterns": ["packages/core/src/**"] },
+			{ "name": "registry-npm-node", "patterns": ["packages/registry-npm/src/node/**"] },
+			{ "name": "registry-npm", "patterns": ["packages/registry-npm/src/**"] },
+			{
+				"name": "cli-node",
+				"patterns": ["packages/cli/src/node/**", "packages/cli/src/bin.ts"]
+			},
+			{ "name": "cli", "patterns": ["packages/cli/src/**"] },
+			{ "name": "web", "patterns": ["apps/web/src/**"] }
+		],
+		// A main entry imports no `node` zone, which keeps it loadable in the
+		// browser runner.
+		"rules": [
+			{ "from": "core", "allow": [] },
+			{ "from": "core-node", "allow": ["core"] },
+			{ "from": "registry-npm", "allow": ["core"] },
+			{ "from": "registry-npm-node", "allow": ["registry-npm", "core", "core-node"] },
+			{ "from": "cli", "allow": ["core", "registry-npm"] },
+			{
+				"from": "cli-node",
+				"allow": ["cli", "core", "core-node", "registry-npm", "registry-npm-node"]
+			},
+			{ "from": "web", "allow": ["cli", "core", "registry-npm"] }
+		]
+	}
+}
