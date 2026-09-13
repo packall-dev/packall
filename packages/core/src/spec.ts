@@ -106,7 +106,7 @@ export const parseSpec = (raw: string): PackageSpec => {
 };
 
 /** Classifies the part after the `@` as an exact version, a range, or a dist-tag. */
-export const parseSelector = (raw: string, text: string): Selector => {
+const parseSelector = (raw: string, text: string): Selector => {
 	// `semver.valid` only accepts a complete `x.y.z`, which is exactly the
 	// "pin me to this one version" case.
 	const exact = semver.valid(text, { loose: false });

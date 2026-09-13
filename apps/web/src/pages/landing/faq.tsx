@@ -31,7 +31,7 @@ export function FaqSection() {
 	);
 }
 
-export function Faq() {
+function Faq() {
 	// `details` rather than a hand-rolled accordion, so the answers read with
 	// JavaScript off. Only the first starts open.
 	return (

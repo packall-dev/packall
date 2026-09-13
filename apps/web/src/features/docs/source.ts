@@ -1,7 +1,7 @@
 import { loader } from "fumadocs-core/source";
 import { defineDocs } from "fumadocs-mdx/macro";
 
-export const DOCS_ROUTE = "/docs";
+const DOCS_ROUTE = "/docs";
 
 export const docs = defineDocs({
 	dir: "content/docs",

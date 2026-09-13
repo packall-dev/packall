@@ -25,7 +25,7 @@ const textOf = (value: unknown): string | undefined => {
  * decide what a parameter means, and `timeout=1e4` or `layout=010` are where the
  * guess and the flag's own parser disagree.
  */
-export const SearchValuesSchema = Schema.Record(Schema.String, Schema.Unknown).pipe(
+const SearchValuesSchema = Schema.Record(Schema.String, Schema.Unknown).pipe(
 	Schema.decodeTo(
 		Schema.Record(Schema.String, Schema.Union([Schema.String, Schema.Array(Schema.String)])),
 		{

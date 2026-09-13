@@ -55,7 +55,7 @@ export type BundleManifest = {
 };
 
 /** Renders a package's reasons into short, greppable strings. */
-export const formatReasons = (pkg: ResolvedPackage): ReadonlyArray<string> =>
+const formatReasons = (pkg: ResolvedPackage): ReadonlyArray<string> =>
 	pkg.reasons.map((reason) =>
 		reason._tag === "Root" ? `root:${reason.spec}` : `${reason.kind}:${reason.from}`,
 	);

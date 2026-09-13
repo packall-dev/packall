@@ -17,7 +17,7 @@ export type TarEntry = {
  */
 const GZIP_MAGIC = [0x1f, 0x8b];
 
-export const isGzip = (bytes: Uint8Array): boolean =>
+const isGzip = (bytes: Uint8Array): boolean =>
 	bytes.length >= 2 && GZIP_MAGIC.every((byte, at) => bytes.at(at) === byte);
 
 /** Every entry of a tarball, gzipped or not. */

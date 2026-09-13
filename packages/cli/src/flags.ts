@@ -3,8 +3,6 @@ import { Argument, Flag } from "effect/unstable/cli";
 import type { FlagDescriptor } from "./descriptors.js";
 import { descriptors, specsDescriptor } from "./descriptors.js";
 
-export { DEFAULT_LAYOUT_PROMPT_THRESHOLD } from "./descriptors.js";
-
 /** The description, alias and metavar every flag shares. */
 const common =
 	<A>(descriptor: FlagDescriptor) =>
