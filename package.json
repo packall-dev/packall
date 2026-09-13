@@ -23,7 +23,7 @@
 		"prerelease": "pnpm run build:p",
 		"release": "changeset publish --no-git-tag",
 		"precli": "pnpm run build --filter=@packall/cli",
-		"cli": "node ./packages/cli/dist/bin.js"
+		"cli": "node ./scripts/cli.mjs"
 	},
 	"devDependencies": {
 		"@changesets/cli": "^3.0.1",
