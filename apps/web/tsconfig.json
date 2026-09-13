@@ -1,6 +1,4 @@
 {
-	// Type-checking only. Unlike the packages, nothing here is published, so
-	// there is no `tsconfig.build.json` — Vite produces the output.
 	"extends": "../../tsconfig.base.json",
 	"compilerOptions": {
 		"noEmit": true,
@@ -27,8 +25,12 @@
 			"@/*": ["./src/*"]
 		}
 	},
-	// `vitest.config.ts` is deliberately absent: it reads `import.meta.dirname`,
-	// which is a Node global, and admitting the Node types here to satisfy one
-	// tool-owned file would undo what `types` above is for.
-	"include": ["scripts/**/*.tsx", "src/**/*.ts", "src/**/*.tsx", "test/**/*.ts", "vite.config.ts"]
+	"include": [
+		"scripts/**/*.tsx",
+		"src/**/*.ts",
+		"src/**/*.tsx",
+		"test/**/*.ts",
+		"vite.config.ts",
+		"vitest.config.ts"
+	]
 }

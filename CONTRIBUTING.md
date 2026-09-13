@@ -6,7 +6,7 @@ expected to follow the [code of conduct](CODE_OF_CONDUCT.md).
 
 ## Setup
 
-You need Node (`^22.11`, `^24` or `>=26`) and Corepack, which provides the pnpm version pinned in
+You need Node (`^22.18`, `^24.11` or `>=26`) and Corepack, which provides the pnpm version pinned in
 `package.json`.
 
 ```bash

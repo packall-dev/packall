@@ -7,6 +7,7 @@
 		"moduleResolution": "nodenext",
 		"moduleDetection": "force",
 		"types": ["node"],
+		"customConditions": ["@packall/dev.src"],
 
 		"strict": true,
 		"noImplicitOverride": true,
@@ -16,10 +17,6 @@
 		"useUnknownInCatchVariables": true,
 		"noUnusedLocals": true,
 		"noUnusedParameters": true,
-
-		// `exactOptionalPropertyTypes` is a per-package call rather than a repo
-		// default. Every optional field here is already written `?: T | undefined`,
-		// so the distinction it draws would cost churn without buying anything.
 
 		"verbatimModuleSyntax": true,
 		"skipLibCheck": true,

@@ -24,8 +24,8 @@
 		"directory": "packages/cli"
 	},
 	"bin": {
-		"npmb": "./dist/bin.js",
-		"packall": "./dist/bin.js"
+		"npmb": "./src/bin.ts",
+		"packall": "./src/bin.ts"
 	},
 	"files": [
 		"dist",
@@ -34,28 +34,37 @@
 	"type": "module",
 	"main": "./dist/index.js",
 	"module": "./dist/index.js",
+	"types": "./dist/index.d.ts",
 	"exports": {
 		".": {
-			"types": "./dist/index.d.ts",
+			"@packall/dev.src": "./src/index.ts",
 			"default": "./dist/index.js"
 		},
+		"./bin": {
+			"@packall/dev.src": "./src/bin.ts",
+			"default": "./dist/bin.js"
+		},
 		"./node": {
-			"types": "./dist/node/index.d.ts",
+			"@packall/dev.src": "./src/node/index.ts",
 			"default": "./dist/node/index.js"
 		},
 		"./package.json": "./package.json"
 	},
 	"publishConfig": {
+		"bin": {
+			"npmb": "./dist/bin.js",
+			"packall": "./dist/bin.js"
+		},
 		"exports": {
 			".": "./dist/index.js",
-			"./node": "./dist/node/index.js",
 			"./bin": "./dist/bin.js",
+			"./node": "./dist/node/index.js",
 			"./package.json": "./package.json"
 		},
 		"access": "public"
 	},
 	"scripts": {
-		"build": "tsdown && tsc -p tsconfig.build.json",
+		"build": "tsdown",
 		"check": "tsc -p tsconfig.json",
 		"test": "vitest run"
 	},
