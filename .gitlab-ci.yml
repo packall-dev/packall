@@ -38,7 +38,10 @@ fallow:
         GIT_DEPTH: 0
         FALLOW_AUDIT_BASE: origin/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME
     script:
-        - git fetch origin "$CI_MERGE_REQUEST_TARGET_BRANCH_NAME"
+        # An explicit refspec: GitLab's clone does not track the target branch, so
+        # a bare fetch would leave `origin/<target>` unset.
+        - git fetch origin "$CI_MERGE_REQUEST_TARGET_BRANCH_NAME:refs/remotes/origin/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME"
+        - git rev-parse "origin/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME" HEAD
         - pnpm run fallow
 
 release:
