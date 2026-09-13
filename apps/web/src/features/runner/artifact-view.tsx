@@ -30,7 +30,7 @@ export function Artifacts() {
  * One command taking several paths rather than several commands, because that
  * is what the shell already does and it is what somebody would type.
  */
-export const commandOver = (command: string, artifacts: ReadonlyArray<Artifact>): string =>
+const commandOver = (command: string, artifacts: ReadonlyArray<Artifact>): string =>
 	[command, ...artifacts.map((artifact) => quoteArgument(artifact.path))].join(" ");
 
 export const downloadCommandOver = (

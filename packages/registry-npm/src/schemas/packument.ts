@@ -13,7 +13,7 @@ import {
  * `tarball` is the one required field in the whole file. Without a URL there
  * is nothing to download, so the entry is unusable and the version is dropped.
  */
-export const DistSchema = Schema.Struct({
+const DistSchema = Schema.Struct({
 	tarball: Schema.NonEmptyString,
 	integrity: tolerant(Schema.String),
 	shasum: tolerant(Schema.String),
@@ -28,7 +28,7 @@ export const DistSchema = Schema.Struct({
  * carries them: the packument already keys versions by their version string
  * and is fetched by name, so both have a better source than the entry itself.
  */
-export const ManifestSchema = Schema.Struct({
+const ManifestSchema = Schema.Struct({
 	name: tolerant(Schema.String),
 	version: tolerant(Schema.String),
 	dependencies: tolerant(OptionalStringRecordSchema),
@@ -51,7 +51,7 @@ export const ManifestSchema = Schema.Struct({
  * shape from a registry extension — must not cost the caller every other
  * version of the package.
  */
-export const PackumentSchema = Schema.Struct({
+const PackumentSchema = Schema.Struct({
 	name: tolerant(Schema.String),
 	"dist-tags": tolerant(OptionalStringRecordSchema),
 	versions: Schema.Record(Schema.String, Schema.Unknown),

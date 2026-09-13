@@ -21,7 +21,7 @@ import type { PackageManifest, Packument } from "../src/registry.js";
 import { Registry } from "../src/registry.js";
 
 /** Shorthand for declaring a package version in a test. */
-export type VersionSpec = {
+type VersionSpec = {
 	readonly dependencies?: Record<string, string>;
 	readonly optionalDependencies?: Record<string, string>;
 	readonly peerDependencies?: Record<string, string>;
@@ -67,8 +67,7 @@ export type CallLog = {
 	readonly downloads: Array<string>;
 };
 
-export const tarballContent = (name: string, version: string): string =>
-	`fake-tarball:${name}@${version}`;
+const tarballContent = (name: string, version: string): string => `fake-tarball:${name}@${version}`;
 
 const integrityFor = (content: string): string =>
 	`sha512-${createHash("sha512").update(content).digest("base64")}`;

@@ -120,7 +120,7 @@ const BASH_COMMANDS = [
 export const bashCommands = (): Array<CommandName> => [...BASH_COMMANDS];
 
 /** Names the CLI answers to. `npmb` is the same tool under its shorter name. */
-export const PROGRAMS = ["packall", "npmb"] as const;
+const PROGRAMS = ["packall", "npmb"] as const;
 
 /** The one command that exists only here, because only a page can do it. */
 export const DOWNLOAD = "download";
@@ -136,7 +136,7 @@ const ZIP_OPTION = "--zip";
  * the algorithm — `modern-tar` is already here, packing the archives on the way
  * out, and gzip is a browser API. See `tar.ts`.
  */
-export const TAR = "tar";
+const TAR = "tar";
 
 /**
  * `about` — the tool introducing itself.
@@ -150,7 +150,7 @@ export const TAR = "tar";
  * everything else here does: a copy is a second description of the surface,
  * and second descriptions drift.
  */
-export const ABOUT = "about";
+const ABOUT = "about";
 
 export type CommandOptions = {
 	/** stderr, straight to the screen. */
@@ -708,7 +708,7 @@ const archivePath = (path: string): string => {
  * Exported for its own test: "what does naming a folder actually download" is
  * the question this command's new half exists to answer.
  */
-export const filesUnder = async (
+const filesUnder = async (
 	fs: ResolvedCommandContext["fs"],
 	directory: string,
 ): Promise<ReadonlyArray<string>> => {

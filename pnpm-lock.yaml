@@ -74,9 +74,6 @@ importers:
       '@wterm/dom':
         specifier: ^0.3.3
         version: 0.3.3
-      '@wterm/just-bash':
-        specifier: ^0.3.3
-        version: 0.3.3(just-bash@3.2.0)
       '@wterm/react':
         specifier: ^0.3.3
         version: 0.3.3(@wterm/dom@0.3.3)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
@@ -2834,11 +2831,6 @@ packages:
 
   '@wterm/dom@0.3.3':
     resolution: {integrity: sha512-v7aLpnifJV03s0VmrUGEz7iHy/KSX4IXh0gPXFAgyi6+tmF+cRKn5YPdg93KPkF9g+aSARH7yw1gf83wdLda8A==}
-
-  '@wterm/just-bash@0.3.3':
-    resolution: {integrity: sha512-HSEEeTTjJViPuDT2iX8iUZS40HQ3V+TfT64+WzEoDW6wtca5xnK/7u8KOQn20gtUU0S9QRdjNYbKn70SrmFG5g==}
-    peerDependencies:
-      just-bash: ^2
 
   '@wterm/react@0.3.3':
     resolution: {integrity: sha512-5JWEBVEztjS/ZqCgZlF81EL+s7AYSNh+RuA3uX8iYGMq1IHO8UvwRmpQ+mGXgLv+lnVc4dUNXU4ZEns4eRn7mg==}
@@ -8388,10 +8380,6 @@ snapshots:
   '@wterm/dom@0.3.3':
     dependencies:
       '@wterm/core': 0.3.3
-
-  '@wterm/just-bash@0.3.3(just-bash@3.2.0)':
-    dependencies:
-      just-bash: 3.2.0
 
   '@wterm/react@0.3.3(@wterm/dom@0.3.3)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)':
     dependencies:

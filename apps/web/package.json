@@ -24,7 +24,6 @@
 		"@tanstack/react-router": "^1.170.25",
 		"@tanstack/react-start": "^1.168.42",
 		"@wterm/dom": "^0.3.3",
-		"@wterm/just-bash": "^0.3.3",
 		"@wterm/react": "^0.3.3",
 		"class-variance-authority": "^0.7.1",
 		"clsx": "^2.1.1",

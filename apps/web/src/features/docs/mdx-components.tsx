@@ -3,7 +3,7 @@ import type { MDXComponents } from "mdx/types";
 
 import { Flags } from "./flags.js";
 
-export function getMDXComponents(components?: MDXComponents) {
+function getMDXComponents(components?: MDXComponents) {
 	return {
 		...defaultMdxComponents,
 		Flags,

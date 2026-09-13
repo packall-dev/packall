@@ -6,7 +6,7 @@ import { OptionalFlagRecordSchema, StringRecordSchema, tolerant } from "./lenien
  * Every block is optional and a wrongly-typed one decodes as absent, so a
  * hand-edited manifest produces a shorter spec list rather than a failed read.
  */
-export const PackageJsonSchema = Schema.Struct({
+const PackageJsonSchema = Schema.Struct({
 	dependencies: tolerant(StringRecordSchema),
 	devDependencies: tolerant(StringRecordSchema),
 	optionalDependencies: tolerant(StringRecordSchema),

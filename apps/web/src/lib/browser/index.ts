@@ -17,7 +17,7 @@ import { layerPath } from "./path.js";
 import type { TerminalInput } from "./services.js";
 import { layerChildProcessSpawner, layerNpmrc, layerTerminal, layerTransport } from "./services.js";
 
-export type { ConsoleOptions, Writer } from "./console.js";
+export type { Writer } from "./console.js";
 export { CAPACITY_BYTES } from "./file-system.js";
 export { HOME, relativeToHome, resolveFromHome, ROOT_MARK, shortenHome } from "./path.js";
 export type { InputSink, TerminalInput, TerminalKey } from "./services.js";

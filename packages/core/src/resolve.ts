@@ -57,7 +57,7 @@ export type Resolution = {
 };
 
 /** One pending item on the BFS frontier. */
-export type Task = {
+type Task = {
 	readonly name: string;
 	readonly selector: Selector;
 	readonly reason: Reason;
@@ -223,7 +223,7 @@ const asBundlerError = (error: unknown): BundlerError => {
 /* -------------------------------------------------------------------------- */
 
 /** Expands one resolved manifest into the edges that follow from it. */
-export const edgesOf = (
+const edgesOf = (
 	manifest: PackageManifest,
 	options: ResolveOptions,
 ): {
