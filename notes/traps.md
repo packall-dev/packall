@@ -518,19 +518,28 @@ appears broken, on text that is not on the screen.
 
 ## Toolchain
 
-### `rolldown-plugin-dts` cannot run under TypeScript 7
+### `tsconfig.base.json` is plain JSON, without comments
 
-tsdown generates `.d.ts` through that plugin, which imports the `typescript` package and
-drives the TypeScript 5 compiler API. TypeScript 7's main entry point exports only
-`{ version, versionMajorMinor }` — the entire legacy JS API is gone, replaced by a new
-surface under `typescript/unstable/*`. The plugin reads `ts.sys.useCaseSensitiveFileNames` off
-`undefined` and throws in `buildStart`.
+Every `tsdown.config.ts` and `vitest.config.ts` imports it to read the `@packall/dev.src`
+condition. A comment in it makes tsdown's config loader fail with "a known Node.js bug", which
+it is not: the JSON import cannot parse the comment.
 
-Not a config problem and not fixable by flags. Declaration emit is `tsc` itself: `dts: false`
-in every `tsdown.config.ts`, a `tsconfig.build.json` per package emitting declarations only,
-and `build` as `tsdown && tsc -p tsconfig.build.json`. `composite` and project `references`
-were dropped because they conflict with `noEmit`, and turbo's `dependsOn: ["^build"]` already
-sequences the packages. Revisit `dts: false` once the plugin supports TypeScript 7.
+### tsdown writes `exports` and `bin` in the packages' `package.json`
+
+`build` regenerates both from `tsdown.config.ts`, so a hand edit to either lasts until the
+next build. In the workspace each export resolves to `src` under `@packall/dev.src` and to
+`dist` otherwise; `publishConfig` carries the `dist`-only form that gets published.
+
+With `devExports` on, tsdown points the workspace `bin` at `src/bin.ts` and puts `dist/bin.js`
+in `publishConfig.bin`. Node cannot run the source one: the `.js` specifiers do not reach the
+`.ts` files. Run the built command as `node ./packages/cli/dist/bin.js`, or through `pnpm cli`.
+
+### Vitest reads the source condition from `ssr.resolve.conditions`
+
+The tests run in Vitest's node environment, which resolves through the SSR settings. The same
+list under top-level `resolve.conditions` is silently ignored there: the tests import `dist`,
+pass against the last build, and fail only once `dist` is missing. Setting the list also
+replaces Vite's server defaults, which is why each `vitest.config.ts` restates them.
 
 ### Relative imports use `.js` specifiers, not `.ts`
 

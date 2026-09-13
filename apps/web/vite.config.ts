@@ -50,8 +50,6 @@ export default defineConfig(({ mode }) => {
 	const siteUrl = host ? `https://${host}` : "";
 
 	return {
-		// Vite 8 resolves `paths` from tsconfig.json natively, so `@/…` is declared
-		// once there rather than kept in step across two config files.
 		resolve: {
 			tsconfigPaths: true,
 		},

@@ -1,5 +1,11 @@
 import { defineConfig } from "vitest/config";
 
+import baseTsConfig from "../../tsconfig.base.json" with { type: "json" };
+
+const {
+	compilerOptions: { customConditions },
+} = baseTsConfig;
+
 export default defineConfig({
 	test: {
 		name: "web",
@@ -10,9 +16,11 @@ export default defineConfig({
 		environment: "node",
 	},
 	resolve: {
-		// Declared here rather than read from `tsconfig.json` as the Vite config
-		// does: Vitest brings its own Vite, which is a major version behind the
-		// one the app builds with and has no `resolve.tsconfigPaths`.
-		alias: { "@": `${import.meta.dirname}/src` },
+		tsconfigPaths: true,
+	},
+	ssr: {
+		resolve: {
+			conditions: [...customConditions, "module", "node", "development|production"],
+		},
 	},
 });

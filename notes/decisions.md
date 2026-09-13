@@ -283,3 +283,8 @@ rather than to avoid it: `Effect.retry` takes a `while` predicate for exactly th
 distinction, so `packages/registry-npm/src/retry.ts` is `Effect.retry` over a `Schedule`.
 Interruption, the `Random` service and the retry metadata the CLI reports now come from
 Effect rather than being re-implemented.
+
+## `exactOptionalPropertyTypes` is left to each package
+
+It is not a repository default. Every optional field is already written `?: T | undefined`,
+so the distinction it draws would cost churn without buying anything.

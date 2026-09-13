@@ -21,6 +21,11 @@ const webRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 const repoRoot = path.resolve(webRoot, "../..");
 const outDir = path.join(webRoot, "content/docs/api");
 
+/** The `exports` condition that names each entry point's source file. */
+const [sourceCondition] = JSON.parse(
+	await fs.readFile(path.join(repoRoot, "tsconfig.base.json"), "utf8"),
+).compilerOptions.customConditions;
+
 /**
  * The published packages, each with its subpath exports beneath it.
  *
@@ -125,24 +130,23 @@ async function readPackage(dir) {
 	const manifest = JSON.parse(
 		await fs.readFile(path.join(repoRoot, dir, "package.json"), "utf8"),
 	);
-	const build = api.parseConfigFile(path.join(repoRoot, dir, "tsconfig.build.json"));
+	const executables = new Set(Object.values(manifest.bin ?? {}));
 
-	// An entry point is an export with declarations. `./package.json` has none,
-	// so it is not a module and gets no page.
 	const entries = Object.entries(manifest.exports)
-		.filter(([, target]) => typeof target === "object" && typeof target.types === "string")
+		.filter(([, target]) => isModule(target, executables))
 		.map(([subpath, target]) => {
 			const specifier = path.posix.join(manifest.name, subpath);
 			return {
 				slug: subpath.slice(2),
 				specifier,
 				description: subpathDescriptions[specifier],
-				entry: sourceOf(dir, build, target.types),
+				entry: path.resolve(repoRoot, dir, target[sourceCondition]),
 			};
 		});
 
 	const main = entries.find((entry) => entry.slug === "");
-	if (main === undefined) throw new Error(`${manifest.name} has no "." export with types`);
+	if (main === undefined)
+		throw new Error(`${manifest.name} has no "." export with a source condition`);
 
 	const subpaths = entries.filter((entry) => entry !== main);
 	const undescribed = subpaths.find((entry) => entry.description === undefined);
@@ -161,22 +165,15 @@ async function readPackage(dir) {
 }
 
 /**
- * The source file an export's `types` declaration is emitted from.
- *
- * `exports` names `dist`, and the checker needs `src`. The declarations are
- * `tsc -p tsconfig.build.json` output, so that config's `outDir` and `rootDir`
- * map one onto the other. The result must be one of the build's own inputs, or
- * the mapping is wrong and the run fails.
+ * Whether an export target is a module with an API. `./package.json` has no
+ * source condition, so it is not a module; an executable has one but no API.
  */
-function sourceOf(dir, build, types) {
-	const declaration = path.resolve(repoRoot, dir, types);
-	const relative = path.relative(build.options.outDir, declaration);
-	const source = path.resolve(build.options.rootDir, relative.replace(/\.d\.ts$/, ".ts"));
-
-	if (!build.fileNames.some((fileName) => path.resolve(fileName) === source)) {
-		throw new Error(`${types} in ${dir} does not map to a source file of tsconfig.build.json`);
-	}
-	return source;
+function isModule(target, executables) {
+	return (
+		typeof target === "object" &&
+		typeof target[sourceCondition] === "string" &&
+		!executables.has(target[sourceCondition])
+	);
 }
 
 /** Everything one entry point exports, as the page needs it. */

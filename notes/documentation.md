@@ -47,9 +47,10 @@ rather than a copy, because a second copy is the one that goes stale.
 
 A subpath's own page description has no manifest field, so the generator keeps those in a
 small map and fails on a subpath the map does not cover. The generator reads source
-rather than what `exports` points at, and finds a subpath's entry by inverting the
-declaration build (`outDir` back to `rootDir`). An export with no `types` condition, such as
-`./package.json`, is not a module and gets no page.
+rather than what `exports` points at, and finds a subpath's entry through the
+`@packall/dev.src` condition tsdown writes beside each `default`. An export without that
+condition, such as `./package.json`, is not a module and gets no page, and neither does an
+executable such as `./bin`.
 
 ## The API reference is generated, and not committed
 

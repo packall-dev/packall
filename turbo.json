@@ -10,22 +10,25 @@
 		"build": {
 			"dependsOn": ["^build"],
 			"inputs": [
+				"$TURBO_ROOT$/tsconfig.base.json",
 				"src/**",
 				"vite.config.ts",
 				"tsdown.config.ts",
 				"tsconfig.json",
-				"tsconfig.build.json",
 				"package.json"
 			],
 			"outputs": ["dist/**"]
 		},
+		"transit": {
+			"dependsOn": ["^transit"]
+		},
 		"check": {
-			"dependsOn": ["^build"],
+			"dependsOn": ["transit"],
 			"inputs": [
+				"$TURBO_ROOT$/tsconfig.base.json",
 				"src/**",
 				"test/**",
 				"tsconfig.json",
-				"tsconfig.build.json",
 				"tsdown.config.ts",
 				"vite.config.ts",
 				"vitest.config.ts"
@@ -33,8 +36,8 @@
 			"outputs": []
 		},
 		"test": {
-			"dependsOn": ["^build"],
-			"inputs": ["src/**", "test/**", "vitest.config.ts"],
+			"dependsOn": ["transit"],
+			"inputs": ["$TURBO_ROOT$/tsconfig.base.json", "src/**", "test/**", "vitest.config.ts"],
 			"outputs": []
 		}
 	}
