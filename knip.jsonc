@@ -1,0 +1,20 @@
+{
+	"$schema": "./node_modules/knip/schema-jsonc.json",
+	"workspaces": {
+		"apps/web": {
+			"ignoreIssues": {
+				// Vendored shadcn output exports its variants and primitives whether or
+				// not this app imports them; trimming them would be reverted by the next
+				// `shadcn add`.
+				"src/ui/components/**": ["exports"],
+			},
+		},
+		"packages/core": {
+			"ignoreIssues": {
+				// `perSpecArchiveName` is public API, named for the layout it serves;
+				// it is `flatName` under that name.
+				"src/layout.ts": ["duplicates"],
+			},
+		},
+	},
+}

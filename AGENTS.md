@@ -12,8 +12,7 @@ then read the diff: oxfmt also sorts imports.
 `pnpm run knip` (unused files, exports, dependencies) and `pnpm run fallow` (complexity,
 duplication and import boundaries this branch introduces against `origin/main`) are advisory:
 CI runs them with `allow_failure`. Read their findings as review input and fix the ones that
-hold. Knip reads one config for the repository, so a workspace's settings sit in its own
-`knip.config.ts` and are placed under its path in the root one.
+hold. Knip reads only the root `knip.jsonc`; a workspace's settings go under its path there.
 
 ## Releasing
 
