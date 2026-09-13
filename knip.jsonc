@@ -1,5 +1,8 @@
 {
 	"$schema": "./node_modules/knip/schema-jsonc.json",
+	// An export tagged `@knipignore` is not reported. The tag carries the reason
+	// on the same line, e.g. `@knipignore Read by the docs generator`.
+	"tags": ["-knipignore"],
 	"workspaces": {
 		"apps/web": {
 			"ignoreIssues": {
@@ -7,13 +10,6 @@
 				// not this app imports them; trimming them would be reverted by the next
 				// `shadcn add`.
 				"src/ui/components/**": ["exports"],
-			},
-		},
-		"packages/core": {
-			"ignoreIssues": {
-				// `perSpecArchiveName` is public API, named for the layout it serves;
-				// it is `flatName` under that name.
-				"src/layout.ts": ["duplicates"],
 			},
 		},
 	},

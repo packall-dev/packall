@@ -66,6 +66,8 @@ export const flatName = (name: string, version: string): string => {
  * per-spec archive and a `flat` package tarball are both "one file in a
  * directory, named for what is in it", and there is no reason for a directory
  * of bundles and a directory of packages to be read differently.
+ *
+ * @alias
  */
 export const perSpecArchiveName = flatName;
 

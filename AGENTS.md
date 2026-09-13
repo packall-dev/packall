@@ -13,6 +13,7 @@ then read the diff: oxfmt also sorts imports.
 duplication and import boundaries this branch introduces against `origin/main`) are advisory:
 CI runs them with `allow_failure`. Read their findings as review input and fix the ones that
 hold. Knip reads only the root `knip.jsonc`; a workspace's settings go under its path there.
+An export Knip reports that has to stay carries `@knipignore <reason>` in its doc comment.
 
 ## Releasing
 
