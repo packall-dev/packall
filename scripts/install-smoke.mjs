@@ -9,22 +9,20 @@ import { join } from "node:path";
 
 const packages = ["core", "registry-npm", "cli"];
 
+// The shell takes one command line, so a path with a space is quoted here.
+const commandLine = (command, args) =>
+	[command, ...args].map((arg) => (arg.includes(" ") ? `"${arg}"` : arg)).join(" ");
+
+// Errors reach the terminal through the inherited stderr; stdout is captured and returned.
 const run = (command, args, cwd) => {
 	const options = { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] };
-	// `npm` and `pnpm` are `.cmd` shims on Windows, which only a shell can start. The
-	// shell takes one command line, so a path with a space is quoted here.
+	// `npm` and `pnpm` are `.cmd` shims on Windows, which only a shell can start.
 	const result =
-		process.platform === "win32" && command !== process.execPath
-			? spawnSync(
-					[command, ...args]
-						.map((arg) => (arg.includes(" ") ? `"${arg}"` : arg))
-						.join(" "),
-					{ ...options, shell: true },
-				)
+		process.platform === "win32"
+			? spawnSync(commandLine(command, args), { ...options, shell: true })
 			: spawnSync(command, args, options);
 	if (result.status !== 0) {
-		process.stdout.write(result.stdout ?? "");
-		throw new Error(`${command} ${args.join(" ")} exited with ${result.status}`);
+		throw new Error(`${commandLine(command, args)} exited with ${result.status}`);
 	}
 	return result.stdout;
 };
@@ -46,11 +44,7 @@ try {
 
 	const cliRoot = join(project, "node_modules", "@packall", "cli");
 	const manifest = JSON.parse(await readFile(join(cliRoot, "package.json"), "utf8"));
-	const output = run(
-		process.execPath,
-		[join(cliRoot, manifest.bin.packall), "--version"],
-		project,
-	);
+	const output = run("node", [join(cliRoot, manifest.bin.packall), "--version"], project);
 	if (!output.includes(manifest.version)) {
 		throw new Error(
 			`\`packall --version\` printed ${JSON.stringify(output)}, expected ${manifest.version}`,
