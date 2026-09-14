@@ -1,6 +1,6 @@
 {
 	"name": "@packall/registry-npm",
-	"version": "0.5.3",
+	"version": "0.5.4",
 	"description": "npm-protocol registry backend for @packall/core, with .npmrc parsing, credentials and retries.",
 	"keywords": [
 		"artifactory",

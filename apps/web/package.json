@@ -1,6 +1,6 @@
 {
 	"name": "@packall/web",
-	"version": "0.3.2",
+	"version": "0.3.3",
 	"private": true,
 	"description": "Documentation and browser runner for packall.",
 	"type": "module",

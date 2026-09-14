@@ -1,5 +1,17 @@
 # @packall/core
 
+## 0.5.4
+
+### Patch Changes
+
+- 66ab904: Resolve from a registry and resolve from a lockfile now record packages through the same code:
+  adding a package, merging each further reason it was pulled in for, and ordering the result by
+  name and then version. Resolutions are unchanged.
+- e3fff4e: Built with tsdown 0.23, which now emits the type declarations too. Each entry point ships one
+  bundled `.d.ts` with a declaration map instead of one per source file, and `package.json` gains
+  a top-level `types` field. The published entry points, `bin` commands and file extensions are
+  unchanged.
+
 ## 0.5.3
 
 ### Patch Changes
