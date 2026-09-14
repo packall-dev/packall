@@ -16,6 +16,20 @@ validate:
     script:
         - pnpm verify
 
+# Installs the packed packages with npm into an empty directory and starts the CLI,
+# on each Node line the published package supports.
+install-smoke:
+    stage: validate
+    image: node:$NODE_VERSION
+    parallel:
+        matrix:
+            - NODE_VERSION: ["22", "24"]
+    rules:
+        - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+        - if: "$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH"
+    script:
+        - pnpm exec turbo run install-smoke
+
 # Advisory: a failure marks the job with a warning and blocks nothing after it.
 knip:
     stage: validate

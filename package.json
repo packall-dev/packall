@@ -17,6 +17,7 @@
 		"fmt:check": "oxfmt --check .",
 		"knip": "knip",
 		"fallow": "fallow audit",
+		"install-smoke": "node ./scripts/install-smoke.mjs",
 		"verify": "pnpm check && pnpm test && pnpm lint && pnpm fmt:check",
 		"changeset": "changeset",
 		"version": "changeset version",
