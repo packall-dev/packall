@@ -16,6 +16,22 @@ documentation. At the repository root, `README.md` introduces the project, `CONT
 | [traps.md](traps.md)               | What cost a day to find, and must not be rediscovered? |
 | documentation.md                   | How are the docs organised, and what generates what?   |
 
+### Working documents, which are temporary by design
+
+A feature large enough to need designing before it is built gets a pair of notes named for
+it — `<feature>-spec.md`, the design, and `<feature>-plan.md`, which says where each piece of
+that design lands in the permanent notes above and in what order the work ships.
+
+**A pair is deleted once its fold is done.** They are scaffolding. Left behind, they become a
+second description of decisions that now live in `requirements.md`, `decisions.md` and
+`traps.md` — the duplication this file exists to prevent, with the added trap that the
+scaffolding reads as current.
+
+A plan is therefore the checklist for its own deletion: when everything it lists has been
+written into the permanent notes, both files go. Whatever pairs exist are visible in the
+directory, which is a better place to look than a list here that goes stale the moment one
+is folded in.
+
 ## The three surfaces
 
 | Surface       | Answers                          | Where                |

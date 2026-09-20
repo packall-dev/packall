@@ -1,0 +1,417 @@
+# PyPI Support — Notes & Landing Plan
+
+Companion to [pypi-spec.md](pypi-spec.md). This document says **what text lands where** in
+`notes/`, what the code change touches, and in what order the work ships. None of it has been
+made yet.
+
+The numbers below were checked against the notes on 2026-09-14: the highest entries are FR-23
+(`requirements.md`), FR-W13, NFR-16, and decision row 22 (`decisions.md`). Re-read them before
+folding, since both files are append-only and may grow in the meantime.
+
+> **House rule for every line below.** `notes/` states decisions on their own terms. Where a
+> decision has an alternative, the alternative is named with its concrete tradeoff, not as
+> something another project got wrong.
+
+---
+
+## 0. Reconciliation against `main`
+
+Checked on 2026-09-14 against `main` at `11346b5`. The design documents were first written against
+an older tree; these are the differences that changed them.
+
+### Still accurate
+
+- `Command.make("packall", …)` hardcodes the name `--help` prints (`cli/src/command.ts:21`).
+- `packall` is hardcoded in suggested commands (`cli/src/input/specs.ts:134,137`), the `--dry-run`
+  echo (`cli/src/summary.ts:119,121`) and the web form's command (`apps/web/src/features/runner/command.ts:168`).
+- `state.packuments` is keyed on the bare name (`core/src/resolve.ts:206,239`).
+- `parseInputFile` checks lockfiles, then JSON, then a list (`core/src/input-file.ts:126-136`).
+- FR-W7's "All 28 flags" matches the 28 descriptors.
+
+### Stale or wrong in the first draft
+
+| Claim                                                          | What the code says                                                                                                                                                                         |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Semver ordering lives in three places                          | Four: `resolve.ts:109` (`compareResolved`), `:168`, `:188-191` (`sortVersions`), `locked-resolve.ts:338-341`. Parsing in two more: `spec.ts:112,117`, `dependency-range.ts:63-73`          |
+| Qualified keys leave every test green                          | Expectations assert bare keys: `resolve.test.ts:178-179,214-218`, `locked-resolve.test.ts:93`, `bundle.test.ts:536`. `PackageKey` and `packageKey` are exported (`index.ts:100,107`)       |
+| `packageKey` builds the keys                                   | Most are inline: `download.ts:60`, `manifest.ts:74,77`, `bundle.ts:147,518,709-710,774`, and two spec dedupes (`spec.ts:165-175`, `cli/src/input/specs.ts:173-183`)                        |
+| `Registry` keeps its interface                                 | `packument()` returns every version's dependencies (`registry.ts:49-55,81`), which PyPI cannot supply; `download(manifest)` (`:84`, `registry-npm/src/registry.ts:300`) must take one file |
+| `#` in `requirements.txt` is fine                              | `stripComment` cuts at the first `#` (`input-file.ts:288`), losing `#sha256=` fragments on direct references                                                                               |
+| The web runner already passes the invoked name                 | `PROGRAMS` is mapped at registration (`shell/commands.ts:173`), but `packallCommand` drops the name (`:287-290`) and the page runs `bundleCommand` (`lib/browser/index.ts:114`)            |
+| The tsdown shebang banner keys on `chunk.name === "bin"`       | Gone. The shebang is the first line of `cli/src/bin.ts`, and tsdown writes `bin` and `exports` from `tsdown.config.ts:12,24`                                                               |
+| `cli/package.json` `bin` gains an entry per name               | `bin` is generated on build; edit `exports.bin` in `tsdown.config.ts` instead                                                                                                              |
+| "The available npm PEP 440 packages are thin and unmaintained" | `@renovatebot/pep440` 5.0.1 (2026-09-04): no dependencies, ~2.9 M weekly downloads                                                                                                         |
+| Accepting `@` as a pin gives an unquoted form                  | `==` and `~=` already pass unquoted in bash and PowerShell                                                                                                                                 |
+| Integrity "per dist"                                           | `verify` handles SRI and hex `sha1` only (`integrity.ts:109-143`); PyPI sends hex `sha256`                                                                                                 |
+| `artifactPath` signature                                       | The draft gave two (`(layout, pkg, dist, mode)` and `(layout, pkg, dist)`); the spec now has the second, with `core` adding mixed-run nesting                                              |
+
+### Missing from the first code change map
+
+- All of `packages/registry-npm`: the tarball URL (`registry.ts:125`), `download` (`:300`), packument
+  decoding.
+- Staging paths from `packagePath(name, version)`: `download.ts:94`, `bundle.ts:478,575`.
+- Single-registry assumptions: preflight (`bundle.ts:212-219`), `registryInfo` (`bundle.ts:324-327`),
+  `locked-resolve.ts:328`, and `cli/src/run.ts:15,89`, where the npm layer is built.
+- `--json` reading `manifest.dist` (`summary.ts:289-292`).
+- `.fallowrc.json`: the `cli-node` zone names `packages/cli/src/bin.ts` by path; `cli`, `cli-node` and
+  `web` rules need `registry-pypi`.
+- `apps/web/scripts/api-reference.mjs`: `packageDirs` (`:40`) and `subpathDescriptions` (`:47`).
+- `core/test/fake-registry.ts:102` builds `dist`.
+- The docs and web form render aliases with one dash (`apps/web/src/features/docs/flags.tsx:47`,
+  `features/runner/controls.tsx:297`), so a long alias such as `--specs-file` needs a change there;
+  Effect's parser already prints multi-character aliases as `--name`.
+
+### Tooling that changed after the first draft
+
+- Knip and Fallow run as advisory CI jobs. `registry-pypi` needs Fallow zones.
+- Declarations come from tsdown again; `tsconfig.build.json` is gone, and each package resolves
+  source through the `@packall/dev.src` condition.
+- `pnpm cli` runs from the directory it was typed in (`scripts/cli.mjs`).
+
+---
+
+## 1. New functional requirements
+
+| #         | Title                                                                           | Status mark on landing | Spec § |
+| --------- | ------------------------------------------------------------------------------- | ---------------------- | ------ |
+| **FR-24** | An ecosystem is chosen by prefix, `--ecosystem` or a fixed command              | ○ → ✅                 | 1      |
+| **FR-25** | PyPI is spoken over the Simple API, JSON or HTML                                | ○ → ✅                 | 0      |
+| **FR-26** | One version may publish many artifacts                                          | ○ → ✅                 | 10     |
+| **FR-27** | Environment targeting: three shared axes, `--python`, wheel-tag `--platform`    | ○ → ✅                 | 2      |
+| **FR-28** | The size threshold: asked, warned, or a stated limit                            | ○ → ✅                 | 3      |
+| **FR-29** | Python input files: every lock read, vendor manifest dialects named             | ○ → ⚠️                 | 6      |
+| **FR-30** | PyPI output layouts, including a PEP 503 `simple/` index                        | ○ → ✅                 | 7      |
+| **FR-31** | Wheel filenames are never rewritten                                             | ○ → ✅                 | 7      |
+| **FR-32** | sdists are included with a stated limit, not a promise                          | ○ → ⚠️                 | 8      |
+| **FR-33** | `pip.conf`, `.netrc` and index-URL discovery                                    | ○ → ⚠️                 | 9      |
+| **FR-34** | `packall` runs may hold more than one ecosystem, and output nests exactly then  | ○ → ✅                 | 1, 7   |
+| **FR-35** | Package identity carries its ecosystem; printing shows it only off the default  | ○ → ✅                 | 1, 7   |
+| **FR-36** | Spec files are packall's own input, and specs resolve independently of `--file` | ○ → ✅                 | 6      |
+
+FR-29 lands ⚠️ because `setup.py` is refused and the poetry and Pipfile manifest dialects are named
+rather than read. FR-32 lands ⚠️ because build requirements warn rather than bundle. FR-33 lands ⚠️
+because `--extra-index-url` is out.
+
+### Drafting notes for the ones that need an argument
+
+`requirements.md`'s house style is _state the requirement, then the failure mode that decides it_.
+
+**FR-24** separates the three commands from the grammar: `packall` mixes, `npmb` and `pypib` do not
+and accept no `--ecosystem`. It states that bare means the default for specs **and** files, that
+content never switches the ecosystem, and that npm's only special position is being the default.
+
+**FR-25** carries the subprocess alternative and what it would close (FR-W2, FR-W3, NFR-2, the
+terminal path without Python), and the index-format table: HTML is in v1 because an index in use
+serves only HTML.
+
+**FR-28** carries the measured numbers — `numpy` 833 MB against 16.7 MB for one target, and npm's
+`next` at 262 MB — and the three-row table. It states why a passed value is a limit that `--yes`
+does not override, and why the question is not gated behind `--interactive`.
+
+**FR-31** is written as the _counterpart_ to FR-22/FR-23, not an exception: both answer "is the
+file's name read on the way back in?"
+
+**FR-32** says plainly what an sdist in a bundle does **not** promise: its PEP 517 build backend is
+itself a download.
+
+**FR-34** states the nesting condition ("more than one ecosystem in the run"), that the default
+nests too, and why: every ecosystem id and `simple` are published npm packages.
+
+**FR-35** is written at its real weight. Routing is not the risk; the shared collections are, and a
+same-name, same-version collision was measured once in six names (`requests`, at four old versions).
+It states the print rule and that the API exposes ecosystem, name, version and raw spec as fields.
+
+**FR-36** states that a spec file follows the spec rules line by line, that `--file` no longer reads
+spec lists, and the merge: a lockfile pins the file's graph only, and the two graphs dedupe by key.
+
+---
+
+## 2. Amendments to existing requirements
+
+| Requirement                                  | Amendment                                                                                                                                                                                                                                                                  |
+| -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **FR-1** _(multiple specs)_                  | Specs may name an ecosystem: `npm:react@19`, `pypi:requests==2.31.0`                                                                                                                                                                                                       |
+| **FR-2** _(range expansion)_                 | A bare PyPI name never expands. Every selected version counts toward FR-28. The request cost per version goes in _Known gaps_                                                                                                                                              |
+| **FR-6** _(`--file` shapes)_                 | Two shapes plus the ecosystem's formats; spec lists move to FR-36. Structured files stay content-detected; a text file is the default ecosystem's text format whatever its name, and npm has none                                                                          |
+| **FR-7** _(lockfiles)_                       | Add `pylock.toml`, `uv.lock`, `pdm.lock`, `poetry.lock`, `Pipfile.lock` as **read**. `--lockfile` gains `uv`, `pylock`, `poetry`, `pdm`, `pipenv`; `detect` covers `pyproject.toml` with the same walk-up and refusal. `Pipfile` and the poetry dialect join the named set |
+| **FR-10** _(manifest)_                       | `MANIFEST_VERSION` → 2 for every bundle: one entry per package with `files[]`, `registries` keyed by ecosystem, `options.python` and `options.platformThreshold`                                                                                                           |
+| **FR-11** _(four layouts)_                   | Each layout's PyPI meaning, and mixed-run nesting. `per-spec` is unavailable for an edgeless lock                                                                                                                                                                          |
+| **FR-12** _(registry layout)_                | The tree is whatever the target imports without translation: the registry tree for npm, a `simple/` tree for PyPI                                                                                                                                                          |
+| **FR-13** _(every platform by default)_      | The default extends to interpreters; the cost is guarded by FR-28. `--platform` is the one targeting axis every ecosystem shares                                                                                                                                           |
+| **FR-15** _(overwrite policy)_               | Check the wording does not assume one file per `name@version`                                                                                                                                                                                                              |
+| **FR-16** _(the tool asks)_                  | Four questions. The size question applies to every ecosystem and is not gated behind `--interactive`                                                                                                                                                                       |
+| **FR-17** _(`--dry-run`)_                    | The echo uses the typed program name and, when that is not `packall`, adds the `packall` equivalent. `--spec-file` echoes as its path                                                                                                                                      |
+| **FR-20** _(unfetchable edges)_              | PEP 508 direct references, `-e` editable installs, and sdists with no static metadata                                                                                                                                                                                      |
+| **FR-21** _(root dedup)_                     | By ecosystem, name and version. Specs and the file's graph dedupe after resolution (FR-36)                                                                                                                                                                                 |
+| **FR-22 / FR-23** _(archive and flat names)_ | `per-spec` names are the root as printed, `:` mapped to `+`. Cross-reference FR-31                                                                                                                                                                                         |
+| **FR-W5** _(the URL is the command)_         | `ecosystem`, `spec`, `spec-file`, `python`, `platform-threshold`, `no-sdist` join the allow-list; `spec-file` travels as a path with the file caveat                                                                                                                       |
+| **FR-W6** _(attached files)_                 | Add the Python input files, `pip.conf` and `.netrc`                                                                                                                                                                                                                        |
+| **FR-W7** _(generated controls)_             | The flag count changes. Flags scoped to one ecosystem are soft-disabled and keep their value, as dependent flags already do. Long aliases render with two dashes                                                                                                           |
+| **NFR-1** _(registry-agnosticism)_           | **The largest amendment.** `Registry` for the network, `Ecosystem` for the rules, one router selecting by data. Ecosystems never know a run is mixed; `core` owns everything that exists because it is                                                                     |
+| **NFR-3** _(one implementation)_             | No adapter-specific defaults. The browser differs only in what it can be asked and what it can hold                                                                                                                                                                        |
+| **NFR-5** _(files never leave the tab)_      | Telemetry allow-list gains its `pypi.org` twin; `pip.conf` and `.netrc` join the `Redacted` set                                                                                                                                                                            |
+| **NFR-9** _(downloaded once)_                | Per file, not per `name@version`                                                                                                                                                                                                                                           |
+| **NFR-10** _(tolerant decoding)_             | The Simple API (both formats) and Python lockfiles are untrusted boundaries                                                                                                                                                                                                |
+| **NFR-12** _(Windows first-class)_           | `%APPDATA%\pip\pip.ini` discovery; one entry file per command because Windows shims hide the invoked name                                                                                                                                                                  |
+| **NFR-13** _(browser memory ceiling)_        | Checked at resolution time; refuse before downloading, naming the narrowing that fits                                                                                                                                                                                      |
+| **NFR-15** _(bundle budgets)_                | `smol-toml`, `@renovatebot/pep440` and the ZIP reader join the client graph. Re-measure                                                                                                                                                                                    |
+
+---
+
+## 3. `decisions.md` — new table rows
+
+Continuing from row 22.
+
+| #   | Decision                                                                                                     | The alternative not taken                                                                                                                                        |
+| --- | ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 23  | **Simple API, never a subprocess**                                                                           | Invoking `pip` or `uv`: a fraction of the work, and it takes `/run` down with it (FR-W2, FR-W3, NFR-2)                                                           |
+| 24  | **Simple API JSON first, HTML as fallback, in v1**                                                           | JSON only, which leaves out indexes that serve only HTML                                                                                                         |
+| 25  | **`--ecosystem`, alias `-e`; ids name the registry**                                                         | `--manager`, which promises a package-manager subprocess; tool names such as `pip`, which the command names would inherit                                        |
+| 26  | **Ecosystem named by a `<id>:` prefix on the spec**                                                          | A key-value flag (`react@19.x=npm`): `=` is load-bearing inside PEP 440                                                                                          |
+| 27  | **`packall` mixes; `npmb` and `pypib` are fixed and take no `--ecosystem`**                                  | Fixed commands that only state a default and still accept other prefixes, which gives two ways to run a mixed bundle                                             |
+| 28  | **Bare means the default, for specs and files; content never switches the ecosystem**                        | Letting unambiguous file content decide under bare `packall`, which makes a file's contents change what an unchanged command bundles                             |
+| 29  | **A prefix prints only off the default; each ecosystem formats name and version**                            | Prefixing everything (noise in every single-ecosystem run), or only what the user typed (ambiguous transitive packages)                                          |
+| 30  | **Printed commands use the typed name; `--dry-run` adds the `packall` equivalent**                           | Always printing `packall -e <id>`, which shows `pypib` users a command with a flag `pypib` rejects                                                               |
+| 31  | **PEP 508 only; no `@` pin for PyPI**                                                                        | An `@` synonym for `==`, which saves no quoting and overlaps PEP 508 direct references                                                                           |
+| 32  | **`--python` as its own flag, defaulting from the input, then every published interpreter**                  | `--ecosystem pypi=3.12`, which overloads a selector; defaulting to the newest interpreter, which silently under-bundles for older targets                        |
+| 33  | **Resolution per interpreter; each edge's best match plus the version satisfying every edge**                | One version per name across the bundle, which reports conflicts that each environment alone would not have                                                       |
+| 34  | **`@renovatebot/pep440`** _(for now)_                                                                        | Vendoring a copy, which stops receiving fixes; writing one, which the library's size suggests is larger than it looks                                            |
+| 35  | **The size threshold for every ecosystem: omitted asks or warns, passed is a limit `--yes` keeps**           | PyPI only, which leaves npm's 262 MB+ closures unguarded; refusing whenever nothing can be asked, which breaks working CI                                        |
+| 36  | **Sizes an index omits are learned by ranged `GET` on platform-variant files**                               | Skipping the guard without sizes, which disables it on the indexes where a bundle's size is hardest to check afterwards                                          |
+| 37  | **One `--file`; spec lists move to a repeatable `--spec-file`**                                              | A repeatable `--file`, whose `--lockfile` and `--prod` would have no single target; name-based spec lists (`specs.txt`)                                          |
+| 38  | **Specs resolve independently of `--file`; the graphs merge and dedupe by key**                              | Refusing specs beside a lockfile, which blocks bundling a project plus one extra package                                                                         |
+| 39  | **Structured files by content; text files follow the default ecosystem, any name**                           | Recognising `requirements.txt` by name, which makes renamed files fail                                                                                           |
+| 40  | **`--lockfile detect` refuses several Python locks, as it does for npm**                                     | A fixed priority order, which silently picks one of two locks that may disagree                                                                                  |
+| 41  | **`Pipfile` is always an error naming `Pipfile.lock`**                                                       | Detecting the lock beside it, which makes an unreadable file work only when something else is present                                                            |
+| 42  | **Every Python lock is read; only vendor manifest dialects are named**                                       | Reading only `pylock.toml`. A lock is a schema reader, and `locked-resolve` already fetches the metadata a lock omits                                            |
+| 43  | **`setup.py` refused**                                                                                       | Regex or AST scraping, which silently under-bundles                                                                                                              |
+| 44  | **Wheel filenames verbatim**                                                                                 | `flatName`, for consistency with FR-22; pip will not install the result                                                                                          |
+| 45  | **Internal keys always carry the ecosystem; the API exposes the parts as fields**                            | Leaving npm keys unprefixed, which gives one ecosystem a special form in `core`                                                                                  |
+| 46  | **No `--ecosystem-layout`; output nests exactly when a run holds more than one ecosystem, default included** | A three-mode flag whose `prefix` mode differs from nesting in one layout only; leaving the default at the root, where npm's `pypi` and `simple` packages collide |
+| 47  | **Ecosystems never know a run is mixed**                                                                     | Passing a mixed-run mode into each ecosystem, which makes every new ecosystem re-implement nesting and prefixing                                                 |
+| 48  | **One router service; backends selected by data**                                                            | `provideService` per package; the backends hold transports and caches that must outlive a node of the walk                                                       |
+| 49  | **The seam grows with PyPI's implementation; Phase 1 builds only the router and `parseSpec`**                | Building the whole interface npm-only, which fixes guesses the PyPI backend then has to break                                                                    |
+| 50  | **A flag, not subcommands**                                                                                  | `Command.withSubcommands`: a subcommand asserts one ecosystem per run, and turns `descriptors.ts` into a tree the parser, web form and docs all follow           |
+| 51  | **Three targeting axes shared across ecosystems**                                                            | A flag set per ecosystem. Record the discriminator: add a flag only for a true cross product                                                                     |
+| 52  | **Manifest v2 for every bundle, one entry per package with `files[]`**                                       | Additive v1 fields with `null` paths, which old readers misread silently; one entry per file, which repeats identity and reasons per wheel                       |
+| 53  | **`--json` only gains fields; `bundleCommand` stays**                                                        | Reshaping them, which breaks scripts and embedders for no design need                                                                                            |
+| 54  | **`@packall/cli` supports Node `^22.18 \|\| ^24.11 \|\| >=26`**                                              | Keeping `>=20.11`, a range nothing tests and a dependency rejects                                                                                                |
+| 55  | **The ecosystems work ships from `next` as `beta`, publishing after Phase 3**                                | Pre mode on `main`, which blocks stable fixes; snapshot releases, which ship the breaking changes to `latest` early                                              |
+
+### Prose sections to add below the table
+
+- **"The second seam"** — why `Registry` was not enough, what `Ecosystem` owns, why ecosystems do
+  not know about each other, and why the interface grew with its first real use. Pairs with NFR-1.
+- **"`=` could not have been the separator"** — short.
+- **"The size threshold"** — the measurements, the three-row table, and why a passed value is a limit.
+- **"Resolving for many environments"** — the closed-world argument: extra versions do not stop
+  pip and missing ones do, the `1.26.19` example, and why resolution runs per interpreter.
+- **"A flag rather than subcommands"** — the per-ecosystem-flag argument at its strongest first,
+  then the three axes, then the soft-disable rule.
+- **"Three targeting axes"** — the table and the Netty / LWJGL / RocksDB vocabularies.
+- **"Locks are read; manifest dialects are named"** — and that the earlier "only `uv.lock` is a
+  download manifest" premise was irrelevant to this codebase.
+
+---
+
+## 4. `traps.md` — new entries
+
+### Under `## The engine`
+
+- **A wheel's filename is parsed by pip, so it cannot be renamed.** Directly after _"Flattening a
+  scope produced the same silent bug twice"_, referencing it: the same question, opposite answers.
+- **The same name@version exists on more than one registry.** `requests` on npm and PyPI shares
+  0.2.0, 0.2.1, 0.2.2 and 0.3.0. The risk is the merged collections, not routing.
+- **An sdist in a bundle is not an offline install.**
+- **PEP 503 normalisation and wheel-filename escaping are two different transforms.**
+- **Every ecosystem id is already a published npm package.** `npm`, `pypi`, `maven`, `nuget`, `apk`
+  and `simple`; why the default nests too.
+- **A lockfile without dependency edges cannot drive `per-spec`.**
+
+### Under `## The CLI's own output` (or a new `## Input files`)
+
+- **`Pipfile.lock` is JSON, and would reach the package.json reader.**
+- **A `#` in a requirements line is not always a comment.** pip's rule is line start or after
+  whitespace; `#sha256=` fragments on direct references survive it.
+- **`=` cannot separate a spec from its ecosystem.**
+
+### Under `## Networking and timeouts`
+
+- **PyPI's per-version JSON endpoint is not part of the Simple API.**
+- **The Simple API's HTML form carries no file sizes.** `size` is JSON-only (PEP 700), so a size
+  guard needs ranged requests on HTML indexes.
+- In the CORS entry: `pypi.org` and `files.pythonhosted.org` send `*`, and `files.pythonhosted.org`
+  permits `Range` and exposes `Content-Range`.
+
+### Under `## Toolchain`
+
+- **`process.argv[1]` does not name the command that was invoked.** Windows shims run the shared
+  file, so a detection built on it passes on Unix and fails on NFR-12's first-class platform.
+
+---
+
+## 5. `documentation.md` and the site
+
+### Generator
+
+`apps/web/scripts/api-reference.mjs` lists packages in `packageDirs`. `@packall/registry-pypi`
+needs an entry there and `@packall/registry-pypi/node` a `subpathDescriptions` entry. Executables
+listed in `bin` get no page.
+
+### Pages
+
+| Page                                | Change                                                                                                                |
+| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `getting-started.mdx`               | A PyPI first run with `pypib`. npm stays the opening example                                                          |
+| **`guides/ecosystems.mdx`** _(new)_ | The three commands, the prefix grammar, bare means the default, mixed runs and nesting, what prints                   |
+| `guides/from-a-file.mdx`            | `--spec-file`; `--file` per ecosystem; the Python files; `--lockfile` for Python; the export commands for named files |
+| `guides/versions-and-platforms.mdx` | `--python` and its default, wheel tags, the size threshold and its table, `--all-versions` on PyPI                    |
+| `guides/importing.mdx`              | `--find-links` and `--index-url file://`; a mixed bundle's tree                                                       |
+| `guides/private-registries.mdx`     | `pip.conf`, `.netrc`, `UV_DEFAULT_INDEX`; JSON and HTML indexes; no `--extra-index-url`                               |
+| `guides/ci.mdx`                     | `--platform-threshold N` as a limit, and what `--yes` does                                                            |
+| `reference/cli.mdx`                 | **No edit**: `<Flags>` renders from `descriptors.ts`                                                                  |
+| `reference/json.mdx`                | Manifest v2; the `--json` additions                                                                                   |
+| `troubleshooting.mdx`               | The conflict message, the size refusal, "my sdist did not install offline", "packall will not read my Pipfile"        |
+
+`guides/meta.json` puts ecosystems near the front.
+
+### Sites that say "two names for the same tool"
+
+`grep -rn 'npmb'` finds them: the docs landing page and both READMEs, the browser terminal's
+opening banner, and the nothing-to-bundle error, which becomes command-specific.
+
+### After the release
+
+The announcement post and its migration guide (YL-106) come last, when `next` moves to `latest`.
+
+---
+
+## 6. Code change map
+
+| Path                                             | Change                                                                                                                                       |
+| ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `core/src/registry.ts`                           | `dist` → `dists`; `PackageDist` gains `filename`, `tags`, hashes; `download` takes a dist; per-file metadata operation (Phase 2)             |
+| `core/src/spec.ts`                               | `PackageSpec.ecosystem`; the prefix split; npm parsing moves to the npm ecosystem; dedupe by ecosystem                                       |
+| `core/src/resolve.ts`                            | Qualified keys; `ResolvedPackage.ecosystem`; packument memo keyed by ecosystem; per-file metadata memo; per-environment walks; conflict rule |
+| `core/src/locked-resolve.ts`                     | Qualified keys; version sort from the ecosystem; edgeless-lock fallback                                                                      |
+| `core/src/download.ts`, `integrity.ts`           | Per dist; staging paths by filename; hex `sha256`                                                                                            |
+| `core/src/bundle.ts`                             | Merged file and spec graphs; staging paths; per-file hard links; mixed-run nesting; per-spec printed names; preflight per backend            |
+| `core/src/layout.ts`                             | Paths from the ecosystem; `core` nesting; `IMPORT.md` from sections                                                                          |
+| `core/src/manifest.ts`                           | v2                                                                                                                                           |
+| `core/src/options.ts`                            | `python`, `platformThreshold`, `sdist`                                                                                                       |
+| `core/src/platform.ts`                           | Wheel-tag matching beside `os`/`cpu`/`libc`                                                                                                  |
+| `core/src/input-file.ts`                         | Spec lists leave; the default ecosystem's formats; `Pipfile.lock` ordering                                                                   |
+| `core/src/lockfile/`                             | `names.ts` per ecosystem; Python readers                                                                                                     |
+| `core/src/dependency-range.ts`                   | Moves into the npm ecosystem                                                                                                                 |
+| **`core/src/ecosystem/`** _(new)_                | The seam, npm and pypi implementations                                                                                                       |
+| **`core/src/ecosystems.ts`** _(new)_             | The router                                                                                                                                   |
+| `registry-npm/src/registry.ts`, `packument.ts`   | `dists`; `download(dist)`                                                                                                                    |
+| **`packages/registry-pypi/`** _(new)_            | Simple API JSON and HTML, PEP 658 sidecar, ranged ZIP read, size probe, `pip.conf`/`.netrc` under `/node`                                    |
+| `cli/src/descriptors.ts`, `flags.ts`             | `ecosystem`, `spec`, `specFile` (+ long alias), `python`, `platformThreshold`, `sdist`; `FlagDescriptor.ecosystem`; `aliases`                |
+| `cli/src/command.ts`, `index.ts`                 | The command factory; `bundleCommand` kept                                                                                                    |
+| **`cli/src/node/bins/*.ts`** _(moved and new)_   | One entry per command, each with a shebang; `src/bin.ts` moves here                                                                          |
+| `cli/tsdown.config.ts`                           | `entry` keyed `bin/*` (builds `dist/bin/<command>.js`); `exports.bin`; `./bin` kept as an alias to `bin/packall`; target `node22`            |
+| `cli/package.json`                               | `engines`; `bin`/`exports` regenerate                                                                                                        |
+| `cli/src/run.ts`                                 | The router; backends built per referenced ecosystem                                                                                          |
+| `cli/src/input/specs.ts`                         | `--spec-file`; independent specs; `specsWithLockfileError` removed; per-command messages                                                     |
+| `cli/src/input/lockfile.ts`                      | Python detection and values                                                                                                                  |
+| `cli/src/summary.ts`                             | Print rule; program name; double echo; `--json` additions                                                                                    |
+| `cli/src/prompts/platforms.ts`                   | The byte-cost question and the limit                                                                                                         |
+| `apps/web/src/features/runner/shell/commands.ts` | `PROGRAMS` gains `pypib`; the name reaches the command                                                                                       |
+| `apps/web/src/lib/browser/index.ts`              | Runs the named command; PyPI layers                                                                                                          |
+| `apps/web/src/features/runner/*`                 | Share-link allow-list, soft-disable by ecosystem, long aliases, attachments                                                                  |
+| `apps/web/scripts/api-reference.mjs`             | `packageDirs`, `subpathDescriptions`                                                                                                         |
+| `.fallowrc.json`                                 | `registry-pypi` zones and rules; the `cli-node` zone drops the `bin.ts` path                                                                 |
+| `.changeset/config.json`                         | `registry-pypi` joins `fixed`                                                                                                                |
+| `.gitlab-ci.yml`                                 | `release` also on `next`                                                                                                                     |
+
+---
+
+## 7. Landing order
+
+**Two npm-only phases of groundwork, then a vertical slice, then breadth.** Every MR targets `next`.
+
+A change in Phase 1 is one of two kinds, and each sub-issue says which:
+
+- **Refactor** — no test expectation moves. If one does, the change is wrong.
+- **Behaviour change** — the sub-issue lists exactly which expectations move, and why.
+
+### Phase 0 — decisions
+
+Settled 2026-09-14; see the spec's table.
+
+### Phase 1 — npm-only groundwork
+
+| #   | Lands                                                                                                                                                        | Kind                              |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------- |
+| 1   | `dists` with npm returning one; `download(dist)`; staging paths by filename                                                                                  | refactor (breaking API)           |
+| 2   | Router + npm `Ecosystem` (`id`, `parseSpec`); prefix grammar; `PackageSpec.ecosystem`; `-e npm`; `--spec`                                                    | behaviour: additive flags         |
+| 3   | Qualified internal keys; `ResolvedPackage.ecosystem`; the print rule                                                                                         | behaviour: key expectations move  |
+| 4   | Command factory; entry files under `cli/src/node/bins/`, published as `/bin/<command>`; `npmb` without `-e`; program names; double echo; web passes the name | behaviour: `npmb` output          |
+| 5   | `--spec-file`; `--file` stops reading spec lists                                                                                                             | behaviour (breaking)              |
+| 6   | Specs independent of `--file` and its lockfile                                                                                                               | behaviour: the refusal's tests go |
+| 7   | Node engines and tsdown target                                                                                                                               | behaviour (breaking)              |
+
+### Phase 2 — the walking skeleton
+
+| #   | Lands                                                                                                       |
+| --- | ----------------------------------------------------------------------------------------------------------- |
+| 8   | `packages/registry-pypi` scaffold: tsdown, Vitest, Fallow zones, changesets `fixed`, docs generator entry   |
+| 9   | In-memory Simple API harness + captured fixtures (`requests`, `numpy`, `cryptography`)                      |
+| 10  | `pypib requests==2.32.3 --layout flat`: exact pins, no dependencies, no filtering; the seam's first methods |
+| 11  | The metadata ladder and a one-level walk; the `Registry` per-file operation                                 |
+| 12  | Browser `Registry`/`Ecosystem` layers for pypi; web preview from `next`                                     |
+
+### Phase 3 — make it correct
+
+| #   | Lands                                                                                  |
+| --- | -------------------------------------------------------------------------------------- |
+| 13  | PEP 440 through `@renovatebot/pep440`, with its test table                             |
+| 14  | PEP 508 markers, extras, direct references                                             |
+| 15  | Per-environment resolution and the conflict rule; `--python` and its default           |
+| 16  | Wheel tags and `--platform`; the size threshold for every ecosystem, with size probing |
+
+**npm publishing from `next` starts when Phase 3 is complete.** The guards that stop a bundle that
+looks complete and is wrong land here.
+
+### Phase 4 — make it complete
+
+| #   | Lands                                                                                          |
+| --- | ---------------------------------------------------------------------------------------------- |
+| 17  | Lock readers (`pylock.toml` first) and `--lockfile` for Python                                 |
+| 18  | `requirements.txt`, PEP 621 `pyproject.toml`, `setup.cfg`; the text-file and named-file errors |
+| 19  | Layouts, `simple/` index, mixed-run nesting and per-spec names, `IMPORT.md` sections           |
+| 20  | Manifest v2 and the `--json` additions                                                         |
+| 21  | The HTML index fallback                                                                        |
+| 22  | sdists, the build-backend warning, `--no-sdist`                                                |
+
+### Phase 5 — surface, a release blocker
+
+| #   | Lands                                                                           |
+| --- | ------------------------------------------------------------------------------- |
+| 23  | `/run`: `pypib`, share-link allow-list, soft-disable, long aliases, attachments |
+| 24  | Docs, READMEs, the "two names" sites; fold these notes into the permanent ones  |
+
+Then `changeset pre exit` on `next`, merge into `main`, release `latest`, and publish the
+announcement (YL-106).
+
+### If scope has to be cut
+
+**Cuttable:** the `simple/` index (flat + `--find-links` covers the common workflow), `setup.cfg`,
+the locks past `pylock.toml` and `uv.lock`, the ranged ZIP read (fall back to a full download).
+
+**Not cuttable:** the size threshold, conflict reporting, wheel filenames verbatim, integrity
+verification, the sdist warning, qualified keys, and mixed-run nesting.
+
+---
+
+## 8. To verify while building
+
+| Question                                                                                                | When                |
+| ------------------------------------------------------------------------------------------------------- | ------------------- |
+| Does npm trusted publishing accept releases from `next`?                                                | before Phase 3 ends |
+| Do private indexes expose `Content-Range` to a page (size probing in `/run`)?                           | item 21             |
+| Do devpi and Artifactory serve PEP 691 JSON?                                                            | item 21             |
+| Does `@renovatebot/pep440` handle prereleases, local versions, `===`, `==1.*` and `~=` as PEP 440 says? | item 13             |
+| npm packuments carry no compressed tarball size; confirm the size probe covers npm platform packages    | item 16             |
+| A Node 22 CI job, so the lower `engines` bound is tested                                                | item 7 follow-up    |
