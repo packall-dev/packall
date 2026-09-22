@@ -4,7 +4,7 @@ import * as Redacted from "effect/Redacted";
 import * as HttpClient from "effect/unstable/http/HttpClient";
 import type * as HttpClientResponse from "effect/unstable/http/HttpClientResponse";
 
-import type { BundlerError, PackageManifest, Packument } from "@packall/core";
+import type { BundlerError, PackageDist, PackageManifest, Packument } from "@packall/core";
 import {
 	AuthenticationError,
 	packagePath,
@@ -99,9 +99,9 @@ export const isTransient = (error: BundlerError): boolean => {
  *
  * Two modes, and the rule is total — there are no special cases:
  *
- * - **off (default):** use the URL the registry gave us, verbatim. It is
- *   normally right, and it is the only thing that knows about non-standard
- *   file names.
+ * - **off (default):** use `dist.tarball`, the URL the registry gave us,
+ *   verbatim. It is normally right, and it is the only thing that knows about
+ *   non-standard file names.
  * - **on:** derive the URL from the configured registry and the package's own
  *   identity, ignoring what the registry returned. This is what
  *   `--rewrite-tarball-host` means, and it is the whole reason the flag exists.
@@ -116,13 +116,14 @@ export const isTransient = (error: BundlerError): boolean => {
  * Rewriting is idempotent: a URL that is already canonical maps to itself.
  */
 export const tarballUrl = (
-	manifest: PackageManifest,
+	manifest: Pick<PackageManifest, "name" | "version">,
+	dist: PackageDist,
 	registry: string,
 	rewriteHost: boolean,
 ): string =>
 	rewriteHost
 		? `${normalizeRegistry(registry)}${packagePath(manifest.name, manifest.version)}`
-		: manifest.dist.tarball;
+		: dist.tarball;
 
 /** Builds the registry service. */
 export const make = (
@@ -297,10 +298,18 @@ export const make = (
 				return result;
 			});
 
-		const download = (manifest: PackageManifest): Effect.Effect<Uint8Array, BundlerError> =>
+		const download = (
+			manifest: PackageManifest,
+			dist: PackageDist,
+		): Effect.Effect<Uint8Array, BundlerError> =>
 			Effect.gen(function* () {
 				const registry = registryFor(manifest.name);
-				const url = tarballUrl(manifest, registry, options.rewriteTarballHost === true);
+				const url = tarballUrl(
+					manifest,
+					dist,
+					registry,
+					options.rewriteTarballHost === true,
+				);
 
 				return yield* retrying(
 					Effect.gen(function* () {

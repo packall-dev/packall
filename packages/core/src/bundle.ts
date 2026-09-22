@@ -14,10 +14,10 @@ import { Phase } from "./enums/phase.js";
 import type { BundlerError } from "./errors.js";
 import { OutputError } from "./errors.js";
 import {
+	distPath,
 	flatName,
 	importGuide,
 	MANIFEST_FILE,
-	packagePath,
 	perSpecArchiveName,
 	README_FILE,
 	singleArchiveName,
@@ -475,7 +475,7 @@ const emitFlat = (
 		yield* fs.makeDirectory(flatDir, { recursive: true });
 
 		for (const pkg of input.resolution.packages) {
-			const parts = packagePath(pkg.name, pkg.version).split("/");
+			const parts = distPath(pkg.name, pkg.manifest.dists[0]).split("/");
 			yield* linkOrCopy(
 				path.join(input.packagesDir, ...parts),
 				path.join(flatDir, flatName(pkg.name, pkg.version)),
@@ -572,7 +572,7 @@ const emitPerSpec = (
 			yield* fs.makeDirectory(rootDir, { recursive: true });
 
 			for (const pkg of included) {
-				const parts = packagePath(pkg.name, pkg.version).split("/");
+				const parts = distPath(pkg.name, pkg.manifest.dists[0]).split("/");
 				const source = path.join(input.packagesDir, ...parts);
 				const target = path.join(rootDir, ...parts);
 				yield* fs.makeDirectory(path.dirname(target), { recursive: true });

@@ -1,4 +1,5 @@
 import { Layout } from "./enums/layout.js";
+import type { PackageDist } from "./registry.js";
 
 /** Splits `@scope/name` into its parts. `scope` is undefined when unscoped. */
 export const splitName = (
@@ -28,6 +29,12 @@ export const tarballFileName = (name: string, version: string): string => {
  */
 export const packagePath = (name: string, version: string): string =>
 	`${name}/-/${tarballFileName(name, version)}`;
+
+/**
+ * The path of one published file within a registry-layout tree: the shape of
+ * {@link packagePath}, under the name the registry served the file as.
+ */
+export const distPath = (name: string, dist: PackageDist): string => `${name}/-/${dist.filename}`;
 
 /** File name of the manifest that ships inside every bundle. */
 export const MANIFEST_FILE = "bundle-manifest.json";
@@ -84,8 +91,12 @@ export const perSpecArchiveName = flatName;
  * version from the `package.json` inside it, not from what the file is
  * called.
  */
-export const bundlePath = (layout: Layout, name: string, version: string): string =>
-	layout === Layout.Flat ? flatName(name, version) : packagePath(name, version);
+export const bundlePath = (
+	layout: Layout,
+	name: string,
+	version: string,
+	dist: PackageDist,
+): string => (layout === Layout.Flat ? flatName(name, version) : distPath(name, dist));
 
 /** Name of the archive produced in `single` layout. */
 export const singleArchiveName = (base = "bundle"): string => `${base}.tgz`;

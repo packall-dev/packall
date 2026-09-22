@@ -517,6 +517,17 @@ describe("bundle — the manifest", () => {
 		expect(manifest.options.platforms).toBe("all");
 		expect(result.artifacts).toHaveLength(1);
 	});
+
+	it("stores and records a file under the name the registry served it as", async () => {
+		const renamed: Catalog = { app: { "1.0.0": { filename: "app-1.0.0-build.tgz" } } };
+		await runBundle(["app@1.0.0"], { layout: "dir" }, {}, renamed);
+		const manifest = JSON.parse(
+			readFileSync(join(workDir, "out", "bundle-manifest.json"), "utf8"),
+		) as Record<string, any>;
+
+		expect(readdirSync(join(workDir, "out", "app", "-"))).toEqual(["app-1.0.0-build.tgz"]);
+		expect(defined(manifest.packages[0]).path).toBe("app/-/app-1.0.0-build.tgz");
+	});
 });
 
 describe("bundle — integrity", () => {

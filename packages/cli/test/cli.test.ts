@@ -67,7 +67,13 @@ const resolvedPackage = (
 ): ResolvedPackage => ({
 	name,
 	version: "1.0.0",
-	manifest: { name, version: "1.0.0", os, cpu, dist: { tarball: `https://registry/${name}` } },
+	manifest: {
+		name,
+		version: "1.0.0",
+		os,
+		cpu,
+		dists: [{ tarball: `https://registry/${name}`, filename: `${name}-1.0.0.tgz` }],
+	},
 	reasons: [],
 });
 
@@ -284,7 +290,13 @@ const result = (overrides: Partial<BundleResult> = {}): BundleResult => ({
 				manifest: {
 					name: "react",
 					version: "18.2.0",
-					dist: { tarball: "https://r/react.tgz", integrity: "sha512-abc" },
+					dists: [
+						{
+							tarball: "https://r/react.tgz",
+							filename: "react-18.2.0.tgz",
+							integrity: "sha512-abc",
+						},
+					],
 				},
 				reasons: [{ _tag: "Root", spec: "react@18.2.0" }],
 			},

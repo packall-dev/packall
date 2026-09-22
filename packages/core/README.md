@@ -21,7 +21,7 @@ three operations:
 
 - `preflight` checks that the registry is reachable.
 - `packument(name)` reads package metadata and published versions.
-- `download(manifest)` returns the tarball bytes for a resolved package.
+- `download(manifest, dist)` returns the bytes of one file from `manifest.dists`.
 
 The engine then handles resolution, lockfile pinning, platform filtering, integrity
 verification, progress reporting, manifests, layouts, and archive planning.

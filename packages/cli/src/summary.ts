@@ -286,8 +286,8 @@ export const toJson = (result: BundleResult, options: BundleContext, elapsedMs: 
 			packages: result.resolution.packages.map((pkg) => ({
 				name: pkg.name,
 				version: pkg.version,
-				integrity: pkg.manifest.dist.integrity ?? null,
-				tarball: pkg.manifest.dist.tarball,
+				integrity: pkg.manifest.dists[0].integrity ?? null,
+				tarball: pkg.manifest.dists[0].tarball,
 			})),
 			unverified: result.unverified,
 			warnings: result.resolution.warnings.map((warning) => warning.message),

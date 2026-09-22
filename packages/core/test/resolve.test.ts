@@ -18,6 +18,7 @@ import {
 import { defaultResolveOptions, type ResolveOptions } from "../src/options.js";
 import { platformTargets } from "../src/platform.js";
 import * as Progress from "../src/progress.js";
+import type { PackageManifest } from "../src/registry.js";
 import { Registry } from "../src/registry.js";
 import { resolve, selectVersions } from "../src/resolve.js";
 import { parseSpec } from "../src/spec.js";
@@ -397,10 +398,15 @@ describe("resolve — reporting", () => {
 
 /* -------------------------------------------------------------------------- */
 
-function manifest(name: string, version: string) {
+function manifest(name: string, version: string): PackageManifest {
 	return {
 		name,
 		version,
-		dist: { tarball: `https://fake.registry.test/${name}/-/${name}-${version}.tgz` },
+		dists: [
+			{
+				tarball: `https://fake.registry.test/${name}/-/${name}-${version}.tgz`,
+				filename: `${name}-${version}.tgz`,
+			},
+		],
 	};
 }
