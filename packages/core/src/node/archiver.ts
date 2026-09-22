@@ -12,6 +12,30 @@ import { ArchiveError } from "../errors.js";
 // rather than convenient: scoped package paths routinely exceed tar's 100-byte
 // name field, so anything hand-written here would have to get prefix-splitting
 // and PAX headers right before npm could read the result.
+
+/**
+ * A link cache that never remembers, which stops any entry being written as a
+ * hardlink to another.
+ *
+ * node-tar takes `dev:ino` as a file's identity and, for a file with more than
+ * one link, writes a hardlink entry pointing at the first path it saw with that
+ * key. The staging tree is built with hard links, so every file packed here has
+ * two, and Windows reports the same `ino` for different files often enough to
+ * measure — which handed one package's path another package's bytes, in an
+ * archive that reported success and carried the right integrity for both.
+ *
+ * Nothing is lost by refusing the deduplication: one archive holds one file per
+ * package, so there is no aliasing in it that would be true.
+ *
+ * The key type is `dev:ino`, spelled out here because node-tar does not export
+ * the alias it uses for it.
+ */
+class NoLinkCache extends Map<`${number}:${number}`, string> {
+	override get(): undefined {
+		return undefined;
+	}
+}
+
 const createArchive = (
 	options: CreateArchiveOptions,
 ): Effect.Effect<ArchiveResult, ArchiveError | PlatformError, FileSystem.FileSystem> =>
@@ -29,6 +53,7 @@ const createArchive = (
 						// output — which matters when a security team wants to diff two
 						// bundles or re-derive one from a manifest.
 						portable: true,
+						linkCache: new NoLinkCache(),
 						// Undo the `./` added below, so recorded entry names stay exactly
 						// the registry paths the manifest lists.
 						onWriteEntry: (entry) => {
