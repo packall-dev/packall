@@ -13,6 +13,7 @@ validate:
     rules:
         - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
         - if: "$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH"
+        - if: '$CI_COMMIT_BRANCH == "next"'
     script:
         - pnpm verify
 
@@ -27,6 +28,7 @@ install-smoke:
     rules:
         - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
         - if: "$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH"
+        - if: '$CI_COMMIT_BRANCH == "next"'
     script:
         - pnpm exec turbo run install-smoke
 
@@ -37,6 +39,7 @@ knip:
     rules:
         - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
         - if: "$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH"
+        - if: '$CI_COMMIT_BRANCH == "next"'
     script:
         - pnpm run knip
 
@@ -68,6 +71,8 @@ release:
             aud: sigstore
     rules:
         - if: "$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH"
+        # The prerelease line: changesets pre mode publishes it under the `beta` tag.
+        - if: '$CI_COMMIT_BRANCH == "next"'
     script:
         # Versions are bumped and pushed by hand; this only publishes what the
         # registry does not have yet, and is a no-op between releases.
