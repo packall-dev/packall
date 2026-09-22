@@ -49,6 +49,33 @@ meet, so the run also refuses before downloading, naming both specs.
 **When touching archive naming, assume a collision exists until a test says otherwise.**
 Nothing in the suite packed a scoped package when the first of these shipped.
 
+### The archive described the filesystem it was packed from, not its contents
+
+**One package's path held another package's bytes, in an archive that reported success.**
+Found by the conformance suite, on Windows, in roughly one run in seven:
+
+```
+react@18.2.0.tgz aliases entries:
+  Link loose-envify/-/loose-envify-1.4.0.tgz -> js-tokens/-/js-tokens-4.0.0.tgz
+```
+
+Three facts met. The staging tree is built with hard links, so every file packed has two.
+node-tar takes `dev:ino` as a file's identity and, for a file with more than one link, writes
+a hardlink entry pointing at the first path it saw carrying that key. And Windows reports the
+_same_ `ino` for different files — two distinct files both answering
+`1646939323:19140298419888080`, in 4 of 60 attempts.
+
+So the second package became a link to the first, and extraction gave it the wrong tarball.
+Every check the tool makes passed: the manifest listed both packages with their true
+integrity, because integrity is recorded from the packument and verified at download, long
+before packing. Like the `@` convention above, it fails where it cannot be re-run.
+
+The archiver now packs with a link cache that never remembers, so no entry is ever written as
+a link. Nothing is lost: one archive holds one file per package, so an alias in it could never
+be true. Linux inode numbers are unique, which is why CI never showed this — **a packing
+defect can be platform-specific, so reproduce it where it was reported before believing a
+green pipeline.**
+
 ### A root is a _spec_, not a package, and `per-spec` counts roots
 
 `react`, `react@latest` and `react@19.2.8` are three roots and one package. Each got its own
