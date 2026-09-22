@@ -1,10 +1,3 @@
-/**
- * What the Node packing backend must never do.
- *
- * The archive is the deliverable, and the failures worth a test here are the
- * ones it can carry silently: a bundle that reports success and holds the wrong
- * bytes cannot be checked again by whoever opens it.
- */
 import { linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
