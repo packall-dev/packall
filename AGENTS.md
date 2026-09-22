@@ -39,6 +39,15 @@ then publishes whatever the registry does not already have — so a push with no
 is a no-op. npm is authenticated over OIDC, so there is no token in the project and none to
 rotate. Tagging is left to the step above, which is why the script passes `--no-git-tag`.
 
+**`next` is the prerelease line, and it publishes nothing yet.** It is cut from `main`, carries
+`.changeset/pre.json` with the tag `beta`, and every ecosystems merge request targets it; `main`
+keeps releasing stable versions and is merged into `next` regularly. `validate`, `install-smoke`,
+`knip` and `release` all run on a push to `next`. **No `pnpm run version` commit lands on `next`
+until Phase 3 of `notes/pypi-plan.md` § 7 is complete** — the versions in the tree are the ones the
+registry already has, so `release` is a no-op, and that commit is what would start publishing
+`0.6.0-beta.N` under the `beta` dist-tag. The line ends with `changeset pre exit`, a merge into
+`main` and one `latest` release.
+
 `CONTRIBUTING.md` says which changes need a changeset. A change to an exported symbol's TSDoc
 also needs a patch changeset for `@packall/web`, because the generated API reference shows it.
 
