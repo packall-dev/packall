@@ -1,0 +1,30 @@
+{
+	"name": "@esbuild/win32-ia32",
+	"dist-tags": {
+		"latest": "0.23.0"
+	},
+	"versions": {
+		"0.23.0": {
+			"name": "@esbuild/win32-ia32",
+			"version": "0.23.0",
+			"dist": {
+				"shasum": "167ef6ca22a476c6c0c014a58b4f43ae4b80dec7",
+				"tarball": "https://registry.npmjs.org/@esbuild/win32-ia32/-/win32-ia32-0.23.0.tgz",
+				"fileCount": 3,
+				"integrity": "sha512-7L1bHlOTcO4ByvI7OXVI5pNN6HSu6pUQq9yodga8izeuB1KcT2UkHaH6118QJwopExPn0rMHIseCTx1CRo/uNA==",
+				"signatures": [
+					{
+						"sig": "MEUCICMM8BvKrPhN9Ngo5+O1/NZpaHiuGZdkvU6LVkJLE+x9AiEAlJC3kavFLCtngpgeJ5CYfQaocg6YSWjom205hwqVdxM=",
+						"keyid": "SHA256:jl3bwswu80PjjokCgh0o2w5c2U4LhQAE57gj9cz1kzA"
+					}
+				],
+				"unpackedSize": 9708551
+			},
+			"engines": {
+				"node": ">=18"
+			},
+			"os": ["win32"],
+			"cpu": ["ia32"]
+		}
+	}
+}

@@ -1,0 +1,30 @@
+{
+	"name": "@esbuild/linux-ppc64",
+	"dist-tags": {
+		"latest": "0.23.0"
+	},
+	"versions": {
+		"0.23.0": {
+			"name": "@esbuild/linux-ppc64",
+			"version": "0.23.0",
+			"dist": {
+				"shasum": "f3a79fd636ba0c82285d227eb20ed8e31b4444f6",
+				"tarball": "https://registry.npmjs.org/@esbuild/linux-ppc64/-/linux-ppc64-0.23.0.tgz",
+				"fileCount": 3,
+				"integrity": "sha512-cShCXtEOVc5GxU0fM+dsFD10qZ5UpcQ8AM22bYj0u/yaAykWnqXJDpd77ublcX6vdDsWLuweeuSNZk4yUxZwtw==",
+				"signatures": [
+					{
+						"sig": "MEQCIF9AsP/88xuGbx8hhkkwj9EvNFFfUBwwHAT4o3FDX7/9AiB7UZzjx4BdJkCKIIXT5keJxe5JT7f5T923lxhRW/F7Wg==",
+						"keyid": "SHA256:jl3bwswu80PjjokCgh0o2w5c2U4LhQAE57gj9cz1kzA"
+					}
+				],
+				"unpackedSize": 9700041
+			},
+			"engines": {
+				"node": ">=18"
+			},
+			"os": ["linux"],
+			"cpu": ["ppc64"]
+		}
+	}
+}

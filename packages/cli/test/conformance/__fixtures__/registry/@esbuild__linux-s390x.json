@@ -1,0 +1,30 @@
+{
+	"name": "@esbuild/linux-s390x",
+	"dist-tags": {
+		"latest": "0.23.0"
+	},
+	"versions": {
+		"0.23.0": {
+			"name": "@esbuild/linux-s390x",
+			"version": "0.23.0",
+			"dist": {
+				"shasum": "45390f12e802201f38a0229e216a6aed4351dfe8",
+				"tarball": "https://registry.npmjs.org/@esbuild/linux-s390x/-/linux-s390x-0.23.0.tgz",
+				"fileCount": 3,
+				"integrity": "sha512-WDi3+NVAuyjg/Wxi+o5KPqRbZY0QhI9TjrEEm+8dmpY9Xir8+HE/HNx2JoLckhKbFopW0RdO2D72w8trZOV+Wg==",
+				"signatures": [
+					{
+						"sig": "MEUCIQD/yAdwHckPpSZTqREM46kd2AjC1UxBCLhNungS28V2awIgGKol/nerBr8TkA1CNw2khImKhIPihQYQtOl0MO3j1CA=",
+						"keyid": "SHA256:jl3bwswu80PjjokCgh0o2w5c2U4LhQAE57gj9cz1kzA"
+					}
+				],
+				"unpackedSize": 10420927
+			},
+			"engines": {
+				"node": ">=18"
+			},
+			"os": ["linux"],
+			"cpu": ["s390x"]
+		}
+	}
+}

@@ -1,0 +1,112 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { NodePath, NodeServices } from "@effect/platform-node";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Path from "effect/Path";
+import { Command } from "effect/unstable/cli";
+
+import { layerArchiver } from "@packall/core/node";
+import { emptyNpmrc, strictTls } from "@packall/registry-npm";
+import { bundleCommand } from "../../src/command.js";
+import { VERSION } from "../../src/constants.js";
+import { Npmrc } from "../../src/npmrc.js";
+import { Tty } from "../../src/tty.js";
+import { layerReplayTransport } from "./replay.js";
+
+/** What one run produced, before any of it is normalised. */
+export type RunOutput = {
+	/** `--json` and nothing else. */
+	readonly stdout: string;
+	/** Everything human-readable, including the summary. */
+	readonly stderr: string;
+	readonly outDir: string;
+	/** Every URL the run asked for, in the order it asked. */
+	readonly requests: ReadonlyArray<string>;
+};
+
+const nodePath = Effect.runSync(
+	Effect.provide(
+		Effect.gen(function* () {
+			return yield* Path.Path;
+		}),
+		NodePath.layer,
+	),
+);
+
+/**
+ * No `.npmrc`, ever.
+ *
+ * The real loader searches the home and working directories, so whoever ran
+ * the suite would be supplying half its configuration — a registry override or
+ * a `strict-ssl` in a developer's own file would change what these snapshots
+ * record.
+ */
+const layerNpmrc: Layer.Layer<Npmrc> = Layer.succeed(Npmrc)({
+	load: () =>
+		Effect.succeed({
+			config: emptyNpmrc,
+			sources: [],
+			tls: strictTls,
+			warnings: [],
+		}),
+});
+
+/**
+ * A host that answers no to both questions.
+ *
+ * Non-interactive so the renderer emits milestones rather than repainting, and
+ * unable to prompt so every prompt takes the answer a pipe would give it. A
+ * case that wants the other branch passes the flag instead.
+ */
+const layerTty = (cwd: string, out: { stdout: string; stderr: string }): Layer.Layer<Tty> =>
+	Layer.succeed(Tty)({
+		isInteractive: false,
+		canPrompt: false,
+		platform: process.platform,
+		columns: 80,
+		write: (text) => void (out.stderr += text),
+		writeOut: (text) => void (out.stdout += text),
+		exit: () => {},
+		cwd,
+		path: nodePath,
+	});
+
+/**
+ * Runs the real command in its own directory, with the registry replayed.
+ *
+ * The directory is unique per run and removed afterwards, including on
+ * failure: these runs write tarballs, and a suite that left them behind would
+ * be a slow leak in whatever `TMPDIR` points at.
+ */
+export const runCase = async (
+	args: ReadonlyArray<string>,
+	body: (output: RunOutput) => Promise<void>,
+): Promise<void> => {
+	const dir = await mkdtemp(join(tmpdir(), "packall-conformance-"));
+	const outDir = join(dir, "out");
+	const out = { stdout: "", stderr: "" };
+	const requests: Array<string> = [];
+
+	try {
+		await Effect.runPromise(
+			Command.runWith(bundleCommand, { version: VERSION })([...args, "--out", outDir]).pipe(
+				Effect.provide(
+					Layer.mergeAll(
+						NodeServices.layer,
+						layerArchiver,
+						layerReplayTransport(requests),
+						layerNpmrc,
+						layerTty(dir, out),
+					),
+				),
+			),
+		);
+
+		await body({ ...out, outDir, requests });
+	} finally {
+		await rm(dir, { recursive: true, force: true });
+	}
+};

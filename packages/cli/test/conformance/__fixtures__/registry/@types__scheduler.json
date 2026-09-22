@@ -1,0 +1,34 @@
+{
+	"name": "@types/scheduler",
+	"dist-tags": {
+		"ts5.8": "0.28.0",
+		"ts5.7": "0.28.0",
+		"ts6.0": "0.28.0",
+		"ts5.9": "0.28.0",
+		"ts5.6": "0.28.0",
+		"latest": "0.28.0"
+	},
+	"versions": {
+		"0.28.0": {
+			"name": "@types/scheduler",
+			"version": "0.28.0",
+			"dist": {
+				"shasum": "bfb865f901ad0bf6cd71eb02e64570253157e0d3",
+				"tarball": "https://registry.npmjs.org/@types/scheduler/-/scheduler-0.28.0.tgz",
+				"fileCount": 5,
+				"integrity": "sha512-WuK7EQ0YBvNbYwanHo+x3kixrg10+7Ak4rmYmy1dYo3l4FCh0XWeoq/SdqQamKA5wShXse8WRhh0Tt1czTAuTQ==",
+				"signatures": [
+					{
+						"sig": "MEQCIFor0gNk3hD+I7gF+P8NKdeKV8n5IDjlpFxaR9jDXmPRAiBGk+jPgcQBONjiwcQfFAMn1YQ3yZXcTBIilSp9CVJ21g==",
+						"keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+					},
+					{
+						"keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U",
+						"sig": "MEUCIDCENB2lZSaGTPOxhfRRY80JlLpif951cpx5HtNI8RcZAiEA8HRF9QY7qJZJbiZKd4GCsW2+GlWgGl6Az8/vrmUfg3g="
+					}
+				],
+				"unpackedSize": 5545
+			}
+		}
+	}
+}

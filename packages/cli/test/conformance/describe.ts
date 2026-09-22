@@ -1,0 +1,238 @@
+import { createHash } from "node:crypto";
+import { existsSync } from "node:fs";
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, relative, resolve, sep } from "node:path";
+
+import { extract, list } from "tar";
+
+import { MANIFEST_FILE, README_FILE } from "@packall/core";
+import type { RunOutput } from "./harness.js";
+
+/** One file in the output, described by what it is rather than by its bytes. */
+type FileDescription =
+	| { readonly kind: "manifest"; readonly manifest: unknown }
+	| { readonly kind: "guide"; readonly text: string }
+	| { readonly kind: "archive"; readonly entries: ReadonlyArray<EntryDescription> }
+	| { readonly kind: "directory" }
+	| { readonly kind: "file"; readonly bytes: number; readonly sha256: string };
+
+type EntryDescription = { readonly path: string } & FileDescription;
+
+const sha256 = (bytes: Uint8Array): string => createHash("sha256").update(bytes).digest("hex");
+
+/** `1f 8b`, which every `.tar.gz` starts with and no fixture's stand-in bytes do. */
+const isGzip = (bytes: Uint8Array): boolean => bytes[0] === 0x1f && bytes[1] === 0x8b;
+
+/**
+ * The two values in every bundle that are a property of the run rather than of
+ * what was asked for.
+ *
+ * `createdAt` moves every second and the tool version moves every release, so
+ * a snapshot holding either would report a change on a day nothing changed.
+ */
+const NOW = "<createdAt>";
+const TOOL = "<version>";
+
+/** Stands in for a byte count gzip decides. See {@link normalizeJson}. */
+const BYTES = "<bytes>";
+
+const normalizeManifest = (text: string): unknown => {
+	const manifest = JSON.parse(text);
+	return {
+		...manifest,
+		createdAt: NOW,
+		tool: { ...manifest.tool, version: TOOL },
+	};
+};
+
+/** `Created 2026-09-22T10:00:00.000Z by packall 0.5.4.` — the guide's one moving line. */
+const normalizeGuide = (text: string): string =>
+	text.replace(/^Created .* by packall .*$/mu, `Created ${NOW} by packall ${TOOL}.`);
+
+const describeBytes = (path: string, bytes: Uint8Array): FileDescription => {
+	const text = () => new TextDecoder().decode(bytes);
+	if (path.endsWith(MANIFEST_FILE))
+		return { kind: "manifest", manifest: normalizeManifest(text()) };
+	if (path.endsWith(README_FILE)) return { kind: "guide", text: normalizeGuide(text()) };
+	return { kind: "file", bytes: bytes.byteLength, sha256: sha256(bytes) };
+};
+
+/**
+ * What is inside an archive, entry by entry.
+ *
+ * The archive's own bytes are never recorded: gzip is free to encode the same
+ * input differently, so the file's hash would be a test of the compressor.
+ * What the bundle promises is the tree inside, which this reads back.
+ */
+const describeArchive = async (path: string): Promise<ReadonlyArray<EntryDescription>> => {
+	// Two passes, and not for want of trying one. Reading an entry's body from
+	// the stream `list` hands out lost content intermittently — a real tarball
+	// recorded as zero bytes and the hash of nothing, roughly one run in ten,
+	// with and without `noResume`. Names come from the listing, which is exact
+	// and is what the entry names are read from; bytes come from an extraction,
+	// which is a file on disk either way.
+	const listed: Array<{ readonly path: string; readonly directory: boolean }> = [];
+	const aliased: Array<string> = [];
+	await list({
+		file: path,
+		onReadEntry: (entry) => {
+			listed.push({ path: entry.path, directory: entry.type === "Directory" });
+			// A bundle holds one file per package and nothing that stands in for
+			// another file. A hardlink entry would hand two packages the same bytes
+			// on extraction, which is worth failing loudly rather than recording.
+			if (entry.type === "Link" || entry.type === "SymbolicLink") {
+				aliased.push(`${entry.type} ${entry.path} -> ${entry.linkpath ?? "?"}`);
+			}
+		},
+	});
+
+	if (aliased.length > 0) {
+		throw new Error(`${path} aliases entries: ${aliased.join(" | ")}`);
+	}
+
+	const dir = await mkdtemp(join(tmpdir(), "packall-archive-"));
+	try {
+		await extract({ file: path, cwd: dir });
+
+		const entries = await Promise.all(
+			listed.map(async (entry): Promise<EntryDescription> => {
+				// A directory carries no content, and its path is the whole of what
+				// it promises.
+				if (entry.directory) return { path: entry.path, kind: "directory" };
+
+				const bytes = await readFile(join(dir, entry.path));
+				return Object.assign({ path: entry.path }, describeBytes(entry.path, bytes));
+			}),
+		);
+
+		return entries.toSorted((left, right) => left.path.localeCompare(right.path));
+	} finally {
+		await rm(dir, { recursive: true, force: true });
+	}
+};
+
+/** A dry run writes nothing, so there may be no directory at all. */
+const walk = async (dir: string): Promise<ReadonlyArray<string>> => {
+	if (!existsSync(dir)) return [];
+
+	const found: Array<string> = [];
+	for (const entry of await readdir(dir, { withFileTypes: true, recursive: true })) {
+		if (entry.isFile()) found.push(join(entry.parentPath, entry.name));
+	}
+	return found.toSorted();
+};
+
+/**
+ * The whole of what a run produced, as one comparable value.
+ *
+ * Paths are relative and posix-separated so a snapshot recorded on one host
+ * matches the same run on another.
+ */
+export const describeRun = async (
+	output: RunOutput,
+): Promise<{
+	readonly requests: Record<string, number>;
+	readonly stdout: unknown;
+	readonly stderr: ReadonlyArray<string>;
+	readonly tree: Record<string, FileDescription>;
+}> => {
+	const described = await Promise.all(
+		(await walk(output.outDir)).map(async (path) => {
+			const key = relative(output.outDir, path).split(sep).join("/");
+			const bytes = await readFile(path);
+			// A `.tgz` in the output is either an archive this run packed or a
+			// package file it downloaded, and `flat` and `dir` produce the second.
+			// The recorded packages' bytes are the fixture's stand-in text, so the
+			// gzip magic number is what tells the two apart — reading one as the
+			// other described a real file as an archive holding nothing.
+			const description: FileDescription = isGzip(bytes)
+				? { kind: "archive", entries: await describeArchive(path) }
+				: describeBytes(path, bytes);
+			return [key, description] as const;
+		}),
+	);
+	const tree: Record<string, FileDescription> = Object.fromEntries(described);
+
+	return {
+		requests: countRequests(output.requests),
+		stdout: output.stdout === "" ? null : normalizeJson(scrub(output.stdout, output.outDir)),
+		stderr: normalizeText(scrub(output.stderr, output.outDir), output.outDir),
+		tree,
+	};
+};
+
+/** The checkout this ran in, which is a different path on every machine. */
+const REPO = resolve(import.meta.dirname, "..", "..", "..", "..");
+
+/** The same path as JSON writes it, with each separator escaped. */
+const REPO_ESCAPED = JSON.stringify(REPO).slice(1, -1);
+
+/**
+ * Removes the two paths that belong to the machine rather than to the run.
+ *
+ * `--file` prints the lockfile it pinned from, and that is an absolute path: the
+ * first recording of those cases carried `C:\Users\…` into the snapshot, which
+ * no other machine could match. Separators are rewritten with it, so a snapshot
+ * recorded on Windows is the one Linux produces.
+ */
+const scrub = (text: string, outDir: string): string =>
+	text
+		.replaceAll(outDir, "<outDir>")
+		.replaceAll(REPO_ESCAPED, "<repo>")
+		.replaceAll(REPO, "<repo>")
+		.replaceAll(/<repo>\S*/gu, (match) => match.replaceAll("\\\\", "/").replaceAll("\\", "/"));
+
+/**
+ * What was asked of the registry, and how often.
+ *
+ * Counted rather than listed in order: downloads run concurrently, so the
+ * order is the scheduler's and only the tally is the program's. A packument
+ * fetched twice is the memo failing; a file fetched twice is the walk failing
+ * to deduplicate.
+ */
+const countRequests = (requests: ReadonlyArray<string>): Record<string, number> => {
+	const counts = new Map<string, number>();
+	for (const url of requests) {
+		counts.set(url, (counts.get(url) ?? 0) + 1);
+	}
+
+	return Object.fromEntries([...counts].toSorted(([left], [right]) => left.localeCompare(right)));
+};
+
+/**
+ * `--json`, with every figure that is not a function of the input.
+ *
+ * An archive's size is one of them: gzip may encode the same tree differently
+ * from one run to the next, and it did — two runs of one case reported 3.8 KB
+ * and 3.7 KB. Sizes that do stand still are kept: `downloadedBytes` is the sum
+ * of the fixtures, and every file's own size is in the tree.
+ */
+const normalizeJson = (text: string): unknown => {
+	const json = JSON.parse(text);
+	return {
+		...json,
+		elapsedMs: "<elapsedMs>",
+		outDir: "<outDir>",
+		totals: { ...json.totals, artifactBytes: BYTES },
+		artifacts: json.artifacts.map((artifact: { readonly path: string }) =>
+			Object.assign({}, artifact, { path: "<outDir>", bytes: BYTES }),
+		),
+	};
+};
+
+/**
+ * The printed summary, line by line.
+ *
+ * Kept as lines rather than one blob so a diff points at the line that moved.
+ * The temporary directory, the timings and the sizes are this run's own — the
+ * sizes because the summary counts archives, which gzip sizes. What is left —
+ * counts, names, wording, order — is what the suite holds still.
+ */
+const normalizeText = (text: string, outDir: string): ReadonlyArray<string> =>
+	text
+		.replaceAll(outDir, "<outDir>")
+		.replaceAll(/\d+(\.\d+)?(ms|s)\b/gu, "<time>")
+		.replaceAll(/\d+(\.\d+)? (B|KB|MB|GB)\b/gu, BYTES)
+		.split("\n")
+		.map((line) => line.trimEnd());

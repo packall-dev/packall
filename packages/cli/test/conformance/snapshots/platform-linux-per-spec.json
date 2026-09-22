@@ -1,0 +1,159 @@
+{
+	"requests": {
+		"https://registry.npmjs.org/@esbuild/linux-x64/-/linux-x64-0.23.0.tgz": 1,
+		"https://registry.npmjs.org/@esbuild%2faix-ppc64": 1,
+		"https://registry.npmjs.org/@esbuild%2fandroid-arm": 1,
+		"https://registry.npmjs.org/@esbuild%2fandroid-arm64": 1,
+		"https://registry.npmjs.org/@esbuild%2fandroid-x64": 1,
+		"https://registry.npmjs.org/@esbuild%2fdarwin-arm64": 1,
+		"https://registry.npmjs.org/@esbuild%2fdarwin-x64": 1,
+		"https://registry.npmjs.org/@esbuild%2ffreebsd-arm64": 1,
+		"https://registry.npmjs.org/@esbuild%2ffreebsd-x64": 1,
+		"https://registry.npmjs.org/@esbuild%2flinux-arm": 1,
+		"https://registry.npmjs.org/@esbuild%2flinux-arm64": 1,
+		"https://registry.npmjs.org/@esbuild%2flinux-ia32": 1,
+		"https://registry.npmjs.org/@esbuild%2flinux-loong64": 1,
+		"https://registry.npmjs.org/@esbuild%2flinux-mips64el": 1,
+		"https://registry.npmjs.org/@esbuild%2flinux-ppc64": 1,
+		"https://registry.npmjs.org/@esbuild%2flinux-riscv64": 1,
+		"https://registry.npmjs.org/@esbuild%2flinux-s390x": 1,
+		"https://registry.npmjs.org/@esbuild%2flinux-x64": 1,
+		"https://registry.npmjs.org/@esbuild%2fnetbsd-x64": 1,
+		"https://registry.npmjs.org/@esbuild%2fopenbsd-arm64": 1,
+		"https://registry.npmjs.org/@esbuild%2fopenbsd-x64": 1,
+		"https://registry.npmjs.org/@esbuild%2fsunos-x64": 1,
+		"https://registry.npmjs.org/@esbuild%2fwin32-arm64": 1,
+		"https://registry.npmjs.org/@esbuild%2fwin32-ia32": 1,
+		"https://registry.npmjs.org/@esbuild%2fwin32-x64": 1,
+		"https://registry.npmjs.org/esbuild": 1,
+		"https://registry.npmjs.org/esbuild/-/esbuild-0.23.0.tgz": 1
+	},
+	"stdout": null,
+	"stderr": [
+		"Checking registry…",
+		"Resolving 1 spec…",
+		"  resolved 2 packages in <time>",
+		"Downloading 2 packages…",
+		"  downloaded 2 packages (<bytes>) in <time>",
+		"Packaging…",
+		"  esbuild@0.23.0.tgz  <bytes>",
+		"",
+		"Done in <time> — 2 packages, <bytes> downloaded.",
+		"",
+		"  ./out/esbuild@0.23.0.tgz  <bytes>  (2 packages)",
+		"",
+		"  1 artifact in ./out (<bytes> total)",
+		"",
+		""
+	],
+	"tree": {
+		"esbuild@0.23.0.tgz": {
+			"kind": "archive",
+			"entries": [
+				{
+					"path": "@esbuild/",
+					"kind": "directory"
+				},
+				{
+					"path": "@esbuild/linux-x64/",
+					"kind": "directory"
+				},
+				{
+					"path": "@esbuild/linux-x64/-/",
+					"kind": "directory"
+				},
+				{
+					"path": "@esbuild/linux-x64/-/linux-x64-0.23.0.tgz",
+					"kind": "file",
+					"bytes": 54,
+					"sha256": "1fedd657ad1f2f2a9df76939d61ce6a5e2a4c00d9036d37f270408be2bb0555b"
+				},
+				{
+					"path": "bundle-manifest.json",
+					"kind": "manifest",
+					"manifest": {
+						"manifestVersion": 1,
+						"tool": {
+							"name": "packall",
+							"version": "<version>"
+						},
+						"createdAt": "<createdAt>",
+						"registry": {
+							"kind": "npm",
+							"url": "https://registry.npmjs.org/"
+						},
+						"requested": [
+							"esbuild@0.23.0"
+						],
+						"roots": [
+							{
+								"spec": "esbuild@0.23.0",
+								"versions": [
+									"0.23.0"
+								],
+								"packageCount": 2
+							}
+						],
+						"options": {
+							"layout": "per-spec",
+							"optionalDependencies": true,
+							"peerDependencies": true,
+							"platforms": "linux-x64",
+							"allVersions": false,
+							"includePrerelease": false,
+							"integrityVerified": true
+						},
+						"packages": [
+							{
+								"name": "esbuild",
+								"version": "0.23.0",
+								"path": "esbuild/-/esbuild-0.23.0.tgz",
+								"tarball": "https://registry.npmjs.org/esbuild/-/esbuild-0.23.0.tgz",
+								"integrity": "sha512-R3ylGef+ioyU9uKF7Y+PPda4t7o0vM9N11ri7Zq8Tg96+7i+QTXjieEcyhx2FYFqaqOBHmYSa3X7FDH1Mjs34w==",
+								"bytes": 43,
+								"reasons": [
+									"root:esbuild@0.23.0"
+								]
+							},
+							{
+								"name": "@esbuild/linux-x64",
+								"version": "0.23.0",
+								"path": "@esbuild/linux-x64/-/linux-x64-0.23.0.tgz",
+								"tarball": "https://registry.npmjs.org/@esbuild/linux-x64/-/linux-x64-0.23.0.tgz",
+								"integrity": "sha512-OE87sBK4s7Wmw2shRv4R0DZQJpoxxIxB6oJHVQNvzeYaq4HFZSaKL6mO9XQAatp37Sh2FKaq/YBeo8PAO/AU7A==",
+								"bytes": 54,
+								"reasons": [
+									"optional:esbuild@0.23.0"
+								]
+							}
+						],
+						"warnings": [],
+						"totals": {
+							"packages": 2,
+							"bytes": 97
+						}
+					}
+				},
+				{
+					"path": "esbuild/",
+					"kind": "directory"
+				},
+				{
+					"path": "esbuild/-/",
+					"kind": "directory"
+				},
+				{
+					"path": "esbuild/-/esbuild-0.23.0.tgz",
+					"kind": "file",
+					"bytes": 43,
+					"sha256": "7e8d7df71c30a7d8b484da66172952a7f23afaf7d475188ec3b8c32298fe67b4"
+				},
+				{
+					"path": "IMPORT.md",
+					"kind": "guide",
+					"text": "# Importing this bundle\n\n2 package tarball(s), laid out exactly as an npm registry serves them:\n\n    <package-name>/-/<file>.tgz\n    @<scope>/<name>/-/<file>.tgz\n\nCreated <createdAt> by packall <version>.\nSee bundle-manifest.json for the full list with checksums.\n\n## JFrog Artifactory\n\nUnpack, then upload the tree into a **local npm** repository. The layout already\nmatches what Artifactory expects, so no path rewriting is needed:\n\n    tar -xzf <this-bundle>.tgz -C ./bundle\n    jf rt upload \"bundle/(**)\" \"<npm-local-repo>/{1}\" --flat=false\n\n## Verdaccio / Nexus / any npm registry\n\nPublish each tarball individually:\n\n    find ./bundle -name '*.tgz' -exec npm publish --registry <url> {} \\;\n\n## Verifying before import\n\n    node -e \"const m=require('./bundle/bundle-manifest.json');console.log(m.packages.length+' packages')\"\n\nEvery entry in bundle-manifest.json carries the integrity string the source registry\nadvertised, and each tarball was checked against it at download time.\n"
+				}
+			]
+		}
+	}
+}

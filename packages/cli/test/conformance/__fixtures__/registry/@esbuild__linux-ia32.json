@@ -1,0 +1,30 @@
+{
+	"name": "@esbuild/linux-ia32",
+	"dist-tags": {
+		"latest": "0.23.0"
+	},
+	"versions": {
+		"0.23.0": {
+			"name": "@esbuild/linux-ia32",
+			"version": "0.23.0",
+			"dist": {
+				"shasum": "4269cd19cb2de5de03a7ccfc8855dde3d284a238",
+				"tarball": "https://registry.npmjs.org/@esbuild/linux-ia32/-/linux-ia32-0.23.0.tgz",
+				"fileCount": 3,
+				"integrity": "sha512-P7O5Tkh2NbgIm2R6x1zGJJsnacDzTFcRWZyTTMgFdVit6E98LTxO+v8LCCLWRvPrjdzXHx9FEOA8oAZPyApWUA==",
+				"signatures": [
+					{
+						"sig": "MEUCIEMcTx7JMs83ciKQYx2+Mf1jgfaQ2QvbN3g/kXQ8AxqIAiEAxIlextLD+e2h9kLNP5QOTGseiaK7VJizSYAqGGaaJL0=",
+						"keyid": "SHA256:jl3bwswu80PjjokCgh0o2w5c2U4LhQAE57gj9cz1kzA"
+					}
+				],
+				"unpackedSize": 9450139
+			},
+			"engines": {
+				"node": ">=18"
+			},
+			"os": ["linux"],
+			"cpu": ["ia32"]
+		}
+	}
+}

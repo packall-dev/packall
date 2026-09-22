@@ -47,6 +47,11 @@
 			"dependsOn": ["transit"],
 			"inputs": ["$TURBO_ROOT$/tsconfig.base.json", "src/**", "test/**", "vitest.config.ts"],
 			"outputs": []
+		},
+		"conformance": {
+			"dependsOn": ["transit"],
+			"inputs": ["$TURBO_ROOT$/tsconfig.base.json", "src/**", "test/**", "vitest.config.ts"],
+			"outputs": []
 		}
 	}
 }

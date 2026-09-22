@@ -1,0 +1,30 @@
+{
+	"name": "@esbuild/android-arm64",
+	"dist-tags": {
+		"latest": "0.23.0"
+	},
+	"versions": {
+		"0.23.0": {
+			"name": "@esbuild/android-arm64",
+			"version": "0.23.0",
+			"dist": {
+				"shasum": "453bbe079fc8d364d4c5545069e8260228559832",
+				"tarball": "https://registry.npmjs.org/@esbuild/android-arm64/-/android-arm64-0.23.0.tgz",
+				"fileCount": 3,
+				"integrity": "sha512-EuHFUYkAVfU4qBdyivULuu03FhJO4IJN9PGuABGrFy4vUuzk91P2d+npxHcFdpUnfYKy0PuV+n6bKIpHOB3prQ==",
+				"signatures": [
+					{
+						"sig": "MEUCIBQw7EKGObfK56dhl3DeqRhQxNKvGdAmEd78qAq9JeGoAiEA45AzqbFQ6oakhLGA/BYVlvTZXYxdtpFYhFyfXqpRwGo=",
+						"keyid": "SHA256:jl3bwswu80PjjokCgh0o2w5c2U4LhQAE57gj9cz1kzA"
+					}
+				],
+				"unpackedSize": 10290006
+			},
+			"engines": {
+				"node": ">=18"
+			},
+			"os": ["android"],
+			"cpu": ["arm64"]
+		}
+	}
+}

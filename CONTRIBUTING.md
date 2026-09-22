@@ -33,6 +33,31 @@ the diff: the formatter also sorts imports.
 `pnpm exec turbo run docs:gen --filter=@packall/web`: a new subpath needs a description in
 `apps/web/scripts/api-reference.mjs`, and the site build fails without one.
 
+### The conformance snapshots
+
+`packages/cli/test/conformance` runs the real command over a table of pinned specs, against
+recorded packuments rather than a network, and records what each run produced: the requests it
+made, the printed summary, `--json`, and every file in the output tree. `pnpm verify` runs it;
+`pnpm exec turbo run conformance` runs it alone.
+
+**A snapshot that moves unasked is a defect, not a stale fixture.** Whatever changed, changed what
+a user receives. When the move is intended, re-record it and say in the merge request which lines
+moved and why:
+
+```bash
+pnpm exec turbo run conformance -- -u
+```
+
+To add a package to the recorded registry, list its versions in
+`packages/cli/test/conformance/__fixtures__/packages.json`, then:
+
+```bash
+node packages/cli/scripts/record-registry.mjs
+pnpm exec oxfmt packages/cli/test/conformance/__fixtures__/registry
+```
+
+That script is the only thing here that talks to npmjs.
+
 **Add a changeset** with `pnpm run changeset` for any change a consumer of a published package would
 notice, including changes to exported symbols' doc comments, which appear in the generated API
 reference on the site. Changes that only touch tests, notes or repository metadata need none.

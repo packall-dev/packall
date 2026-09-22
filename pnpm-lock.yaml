@@ -186,6 +186,10 @@ importers:
       effect:
         specifier: 4.0.0-beta.103
         version: 4.0.0-beta.103
+    devDependencies:
+      tar:
+        specifier: ^7.5.1
+        version: 7.5.22
 
   packages/core:
     dependencies:

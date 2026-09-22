@@ -1,0 +1,92 @@
+{
+	"name": "js-tokens",
+	"dist-tags": {
+		"latest": "4.0.0"
+	},
+	"versions": {
+		"3.0.0": {
+			"name": "js-tokens",
+			"version": "3.0.0",
+			"devDependencies": {
+				"mocha": "^3.2.0",
+				"esprima": "^3.1.3",
+				"coffee-script": "~1.12.2",
+				"everything.js": "^1.0.3"
+			},
+			"dist": {
+				"shasum": "a2f2a969caae142fb3cd56228358c89366957bd1",
+				"tarball": "https://registry.npmjs.org/js-tokens/-/js-tokens-3.0.0.tgz",
+				"integrity": "sha512-poXEQHPMmTrYZuJgNRll2sbc3kJsSU1m/g1Q93IE6txNj3p6xOOOmdj1G/zCVGawYSPzTkSoWGg1otqbeqKJeg==",
+				"signatures": [
+					{
+						"sig": "MEUCIQDLCwSRFeNGEg61G9ji0uZNH4Xq3rHygDbkSrHR14geswIgCpIibyjOH/z55Tm9Ensyi6/ByR+aAvq2oVtccFk5h/Y=",
+						"keyid": "SHA256:jl3bwswu80PjjokCgh0o2w5c2U4LhQAE57gj9cz1kzA"
+					}
+				]
+			}
+		},
+		"3.0.1": {
+			"name": "js-tokens",
+			"version": "3.0.1",
+			"devDependencies": {
+				"mocha": "^3.2.0",
+				"esprima": "^3.1.3",
+				"coffee-script": "~1.12.2",
+				"everything.js": "^1.0.3"
+			},
+			"dist": {
+				"shasum": "08e9f132484a2c45a30907e9dc4d5567b7f114d7",
+				"tarball": "https://registry.npmjs.org/js-tokens/-/js-tokens-3.0.1.tgz",
+				"integrity": "sha512-uGx5mrUJTDuSk2T4NendihsPTPR4Pgu06OYD5bEvFSXX4MZfGSy7tL6nlYWyJUAqQYo/3xkKLyIQzIqDx4UCDg==",
+				"signatures": [
+					{
+						"sig": "MEYCIQDqXcj1WS060XL5lQE/lnMJ7pyeiMETm8WLPD/sdsR5fQIhAM1K2i/JVp4bhqF0j4DUt3F6ClJPKdjmhTL8R+Oqs/Fo",
+						"keyid": "SHA256:jl3bwswu80PjjokCgh0o2w5c2U4LhQAE57gj9cz1kzA"
+					}
+				]
+			}
+		},
+		"3.0.2": {
+			"name": "js-tokens",
+			"version": "3.0.2",
+			"devDependencies": {
+				"mocha": "^3.4.2",
+				"esprima": "^4.0.0",
+				"coffee-script": "~1.12.6",
+				"everything.js": "^1.0.3"
+			},
+			"dist": {
+				"shasum": "9866df395102130e38f7f996bceb65443209c25b",
+				"tarball": "https://registry.npmjs.org/js-tokens/-/js-tokens-3.0.2.tgz",
+				"integrity": "sha512-RjTcuD4xjtthQkaWH7dFlH85L+QaVtSoOyGdZ3g6HFhS9dFNDfLyqgm2NFe2X6cQpeFmt0452FJjFG5UameExg==",
+				"signatures": [
+					{
+						"sig": "MEYCIQC4fADkRX9utX23aQgDtmj9jkK5rAsIjuv1ZLY3iWXPTwIhALBzax/YwtzAiVTbJMivERsRpQwawLYTorp3Pil0/S7A",
+						"keyid": "SHA256:jl3bwswu80PjjokCgh0o2w5c2U4LhQAE57gj9cz1kzA"
+					}
+				]
+			}
+		},
+		"4.0.0": {
+			"name": "js-tokens",
+			"version": "4.0.0",
+			"devDependencies": {
+				"mocha": "5.0.0",
+				"esprima": "4.0.0",
+				"coffeescript": "2.1.1",
+				"everything.js": "1.0.3"
+			},
+			"dist": {
+				"shasum": "19203fb59991df98e3a287050d4647cdeaf32499",
+				"tarball": "https://registry.npmjs.org/js-tokens/-/js-tokens-4.0.0.tgz",
+				"integrity": "sha512-RdJUflcE3cUzKiMqQgsCu06FPu9UdIJO0beYbPhHN4k6apgJtifcoCtT9bcxOpYBtpD2kCM6Sbzg4CausW/PKQ==",
+				"signatures": [
+					{
+						"sig": "MEUCIHTFYsC9RMPKFuD2Ff2bRCSWNb36hIt4dZfUv4vusrrOAiEAp3qTBJDVdCmqIySFXqJpqfON89dldxEoM1XZQXYkKkg=",
+						"keyid": "SHA256:jl3bwswu80PjjokCgh0o2w5c2U4LhQAE57gj9cz1kzA"
+					}
+				]
+			}
+		}
+	}
+}

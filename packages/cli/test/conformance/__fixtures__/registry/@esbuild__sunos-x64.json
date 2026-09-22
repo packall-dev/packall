@@ -1,0 +1,30 @@
+{
+	"name": "@esbuild/sunos-x64",
+	"dist-tags": {
+		"latest": "0.23.0"
+	},
+	"versions": {
+		"0.23.0": {
+			"name": "@esbuild/sunos-x64",
+			"version": "0.23.0",
+			"dist": {
+				"shasum": "58f0d5e55b9b21a086bfafaa29f62a3eb3470ad8",
+				"tarball": "https://registry.npmjs.org/@esbuild/sunos-x64/-/sunos-x64-0.23.0.tgz",
+				"fileCount": 3,
+				"integrity": "sha512-BFelBGfrBwk6LVrmFzCq1u1dZbG4zy/Kp93w2+y83Q5UGYF1d8sCzeLI9NXjKyujjBBniQa8R8PzLFAUrSM9OA==",
+				"signatures": [
+					{
+						"sig": "MEQCIEk5gxZ6w4i/Tf2UqKWzg2ixIbiPm0j20IcYwRPCiYLjAiAPN4w98pwEqBI+Ls8AExi2ADjwvGiZ9EFxWFNgPMMyOA==",
+						"keyid": "SHA256:jl3bwswu80PjjokCgh0o2w5c2U4LhQAE57gj9cz1kzA"
+					}
+				],
+				"unpackedSize": 9949961
+			},
+			"engines": {
+				"node": ">=18"
+			},
+			"os": ["sunos"],
+			"cpu": ["x64"]
+		}
+	}
+}

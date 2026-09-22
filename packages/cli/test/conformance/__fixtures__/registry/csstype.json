@@ -1,0 +1,56 @@
+{
+	"name": "csstype",
+	"dist-tags": {
+		"latest": "3.2.3"
+	},
+	"versions": {
+		"3.2.3": {
+			"name": "csstype",
+			"version": "3.2.3",
+			"devDependencies": {
+				"@babel/core": "^7.28.5",
+				"@babel/preset-env": "^7.28.5",
+				"@babel/preset-typescript": "^7.28.5",
+				"@eslint/js": "^9.39.1",
+				"@mdn/browser-compat-data": "7.1.21",
+				"@tsconfig/node24": "^24.0.2",
+				"@types/chokidar": "^2.1.7",
+				"@types/css-tree": "^2.3.11",
+				"@types/jest": "^30.0.0",
+				"@types/jsdom": "^27.0.0",
+				"@types/node": "^24.10.1",
+				"@types/prettier": "^3.0.0",
+				"@types/turndown": "^5.0.6",
+				"babel-jest": "^30.2.0",
+				"chalk": "^5.6.2",
+				"chokidar": "^4.0.3",
+				"css-tree": "^3.1.0",
+				"eslint-config-prettier": "^10.1.8",
+				"eslint-plugin-prettier": "^5.5.4",
+				"flow-bin": "^0.291.0",
+				"jest": "^30.2.0",
+				"jsdom": "^27.2.0",
+				"mdn-data": "2.25.0",
+				"prettier": "^3.6.2",
+				"release-it": "^19.0.6",
+				"tsx": "^4.20.6",
+				"turndown": "^7.2.2",
+				"typescript": "~5.9.3",
+				"typescript-eslint": "^8.46.4"
+			},
+			"dist": {
+				"integrity": "sha512-z1HGKcYy2xA8AGQfwrn0PAy+PB7X/GSj3UVJW9qKyn43xWa+gl5nXmU4qqLMRzWVLFC8KusUX8T/0kCiOYpAIQ==",
+				"shasum": "ec48c0f3e993e50648c86da559e2610995cf989a",
+				"tarball": "https://registry.npmjs.org/csstype/-/csstype-3.2.3.tgz",
+				"fileCount": 5,
+				"unpackedSize": 1253449,
+				"signatures": [
+					{
+						"keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U",
+						"sig": "MEUCIQCW+CNKJwot6/l093k7h2clXR0Ucofwk9ZTjRiRC02OjwIgAYsOZV+Mfm2Bj8yEH7GbF3VGBDmDxQtNVg0JE6wj8mo="
+					}
+				]
+			}
+		}
+	}
+}

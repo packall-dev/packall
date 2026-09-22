@@ -1,0 +1,327 @@
+{
+	"requests": {
+		"https://registry.npmjs.org/@types/prop-types/-/prop-types-15.7.15.tgz": 1,
+		"https://registry.npmjs.org/@types/react/-/react-18.2.0.tgz": 1,
+		"https://registry.npmjs.org/@types/scheduler/-/scheduler-0.28.0.tgz": 1,
+		"https://registry.npmjs.org/@types%2fprop-types": 1,
+		"https://registry.npmjs.org/@types%2freact": 1,
+		"https://registry.npmjs.org/@types%2fscheduler": 1,
+		"https://registry.npmjs.org/csstype": 1,
+		"https://registry.npmjs.org/csstype/-/csstype-3.2.3.tgz": 1,
+		"https://registry.npmjs.org/js-tokens": 1,
+		"https://registry.npmjs.org/js-tokens/-/js-tokens-4.0.0.tgz": 1,
+		"https://registry.npmjs.org/loose-envify": 1,
+		"https://registry.npmjs.org/loose-envify/-/loose-envify-1.4.0.tgz": 1,
+		"https://registry.npmjs.org/react": 1,
+		"https://registry.npmjs.org/react/-/react-18.2.0.tgz": 1
+	},
+	"stdout": null,
+	"stderr": [
+		"Checking registry…",
+		"Resolving 2 specs…",
+		"  resolved 7 packages in <time>",
+		"Downloading 7 packages…",
+		"  downloaded 7 packages (<bytes>) in <time>",
+		"Packaging…",
+		"  @types-react@18.2.0.tgz  <bytes>",
+		"  react@18.2.0.tgz  <bytes>",
+		"",
+		"Done in <time> — 7 packages, <bytes> downloaded.",
+		"",
+		"  ./out/@types-react@18.2.0.tgz  <bytes>  (4 packages)",
+		"  ./out/react@18.2.0.tgz  <bytes>  (3 packages)",
+		"",
+		"  2 artifacts in ./out (<bytes> total)",
+		"",
+		""
+	],
+	"tree": {
+		"@types-react@18.2.0.tgz": {
+			"kind": "archive",
+			"entries": [
+				{
+					"path": "@types/",
+					"kind": "directory"
+				},
+				{
+					"path": "@types/prop-types/",
+					"kind": "directory"
+				},
+				{
+					"path": "@types/prop-types/-/",
+					"kind": "directory"
+				},
+				{
+					"path": "@types/prop-types/-/prop-types-15.7.15.tgz",
+					"kind": "file",
+					"bytes": 54,
+					"sha256": "d17e7d337cfafd0daee832e3173db0f48bdfe0f8ad145a333a96416f39c8e11e"
+				},
+				{
+					"path": "@types/react/",
+					"kind": "directory"
+				},
+				{
+					"path": "@types/react/-/",
+					"kind": "directory"
+				},
+				{
+					"path": "@types/react/-/react-18.2.0.tgz",
+					"kind": "file",
+					"bytes": 48,
+					"sha256": "aeead2467bbbdadc77f1a7e828091d55d0125d8a457f466459c010b2c664d1b5"
+				},
+				{
+					"path": "@types/scheduler/",
+					"kind": "directory"
+				},
+				{
+					"path": "@types/scheduler/-/",
+					"kind": "directory"
+				},
+				{
+					"path": "@types/scheduler/-/scheduler-0.28.0.tgz",
+					"kind": "file",
+					"bytes": 52,
+					"sha256": "5b88c6d04693c95fbc2a2d960f00fad8f81d5d19cb49af2d6709bc3de289c52d"
+				},
+				{
+					"path": "bundle-manifest.json",
+					"kind": "manifest",
+					"manifest": {
+						"manifestVersion": 1,
+						"tool": {
+							"name": "packall",
+							"version": "<version>"
+						},
+						"createdAt": "<createdAt>",
+						"registry": {
+							"kind": "npm",
+							"url": "https://registry.npmjs.org/"
+						},
+						"requested": [
+							"@types/react@18.2.0"
+						],
+						"roots": [
+							{
+								"spec": "@types/react@18.2.0",
+								"versions": [
+									"18.2.0"
+								],
+								"packageCount": 4
+							}
+						],
+						"options": {
+							"layout": "per-spec",
+							"optionalDependencies": true,
+							"peerDependencies": true,
+							"platforms": "all",
+							"allVersions": false,
+							"includePrerelease": false,
+							"integrityVerified": true
+						},
+						"packages": [
+							{
+								"name": "@types/react",
+								"version": "18.2.0",
+								"path": "@types/react/-/react-18.2.0.tgz",
+								"tarball": "https://registry.npmjs.org/@types/react/-/react-18.2.0.tgz",
+								"integrity": "sha512-HBMl6alBdI7eUr1rSbwJJTpzKfyR+b7gnAM+H+cu2tR9e+JJ02L4qijrch7Z1bfxHpN6mZkth7W4/MNmIR8PRA==",
+								"bytes": 48,
+								"reasons": [
+									"root:@types/react@18.2.0"
+								]
+							},
+							{
+								"name": "csstype",
+								"version": "3.2.3",
+								"path": "csstype/-/csstype-3.2.3.tgz",
+								"tarball": "https://registry.npmjs.org/csstype/-/csstype-3.2.3.tgz",
+								"integrity": "sha512-2lo3wOBTGdUhH8N85Sa3aE+74gUsi/VBEaEJVKxM4ucf26e8nTi4q++9y/pz2wKcBjWTDcng9j/zoZrGHJXEjA==",
+								"bytes": 42,
+								"reasons": [
+									"prod:@types/react@18.2.0"
+								]
+							},
+							{
+								"name": "@types/scheduler",
+								"version": "0.28.0",
+								"path": "@types/scheduler/-/scheduler-0.28.0.tgz",
+								"tarball": "https://registry.npmjs.org/@types/scheduler/-/scheduler-0.28.0.tgz",
+								"integrity": "sha512-ISrk24QfefzK43ksZzymY4KcmVYA4bbeWDJKmUrTJdO0fwaA43648+NVluHluHU3L15HVfB2WjfE17ZwIga2OA==",
+								"bytes": 52,
+								"reasons": [
+									"prod:@types/react@18.2.0"
+								]
+							},
+							{
+								"name": "@types/prop-types",
+								"version": "15.7.15",
+								"path": "@types/prop-types/-/prop-types-15.7.15.tgz",
+								"tarball": "https://registry.npmjs.org/@types/prop-types/-/prop-types-15.7.15.tgz",
+								"integrity": "sha512-AbXQcfWnkj2YBQlbKvoDEvV6cP9nEkcsPeZyroPihZp4aIKARREonIH1KzQFe894ZJILKtvhYX0YkZZEqsNzBw==",
+								"bytes": 54,
+								"reasons": [
+									"prod:@types/react@18.2.0"
+								]
+							}
+						],
+						"warnings": [],
+						"totals": {
+							"packages": 4,
+							"bytes": 196
+						}
+					}
+				},
+				{
+					"path": "csstype/",
+					"kind": "directory"
+				},
+				{
+					"path": "csstype/-/",
+					"kind": "directory"
+				},
+				{
+					"path": "csstype/-/csstype-3.2.3.tgz",
+					"kind": "file",
+					"bytes": 42,
+					"sha256": "62262a6af6d8041b159e97efe7681b4951268ba8248ab8e3ae5c6619bc3aefc6"
+				},
+				{
+					"path": "IMPORT.md",
+					"kind": "guide",
+					"text": "# Importing this bundle\n\n4 package tarball(s), laid out exactly as an npm registry serves them:\n\n    <package-name>/-/<file>.tgz\n    @<scope>/<name>/-/<file>.tgz\n\nCreated <createdAt> by packall <version>.\nSee bundle-manifest.json for the full list with checksums.\n\n## JFrog Artifactory\n\nUnpack, then upload the tree into a **local npm** repository. The layout already\nmatches what Artifactory expects, so no path rewriting is needed:\n\n    tar -xzf <this-bundle>.tgz -C ./bundle\n    jf rt upload \"bundle/(**)\" \"<npm-local-repo>/{1}\" --flat=false\n\n## Verdaccio / Nexus / any npm registry\n\nPublish each tarball individually:\n\n    find ./bundle -name '*.tgz' -exec npm publish --registry <url> {} \\;\n\n## Verifying before import\n\n    node -e \"const m=require('./bundle/bundle-manifest.json');console.log(m.packages.length+' packages')\"\n\nEvery entry in bundle-manifest.json carries the integrity string the source registry\nadvertised, and each tarball was checked against it at download time.\n"
+				}
+			]
+		},
+		"react@18.2.0.tgz": {
+			"kind": "archive",
+			"entries": [
+				{
+					"path": "bundle-manifest.json",
+					"kind": "manifest",
+					"manifest": {
+						"manifestVersion": 1,
+						"tool": {
+							"name": "packall",
+							"version": "<version>"
+						},
+						"createdAt": "<createdAt>",
+						"registry": {
+							"kind": "npm",
+							"url": "https://registry.npmjs.org/"
+						},
+						"requested": [
+							"react@18.2.0"
+						],
+						"roots": [
+							{
+								"spec": "react@18.2.0",
+								"versions": [
+									"18.2.0"
+								],
+								"packageCount": 3
+							}
+						],
+						"options": {
+							"layout": "per-spec",
+							"optionalDependencies": true,
+							"peerDependencies": true,
+							"platforms": "all",
+							"allVersions": false,
+							"includePrerelease": false,
+							"integrityVerified": true
+						},
+						"packages": [
+							{
+								"name": "react",
+								"version": "18.2.0",
+								"path": "react/-/react-18.2.0.tgz",
+								"tarball": "https://registry.npmjs.org/react/-/react-18.2.0.tgz",
+								"integrity": "sha512-MX3q/+EkVoIHZl20czlyNa+/uN6ZNFNJ0bhrtLkmk5HZ+Rxg/BQC3VIi726wyVzNLcs5ae5OyRu/A8bpnFnCrA==",
+								"bytes": 41,
+								"reasons": [
+									"root:react@18.2.0"
+								]
+							},
+							{
+								"name": "loose-envify",
+								"version": "1.4.0",
+								"path": "loose-envify/-/loose-envify-1.4.0.tgz",
+								"tarball": "https://registry.npmjs.org/loose-envify/-/loose-envify-1.4.0.tgz",
+								"integrity": "sha512-KJlUC0iF7u++i7Jqz1B1iCBN4flFikiZIheRUDqcpVzhAFufXeMxLoRtKFu4mfMdY7jD6s8ukmwHz/FxmlA0bQ==",
+								"bytes": 47,
+								"reasons": [
+									"prod:react@18.2.0"
+								]
+							},
+							{
+								"name": "js-tokens",
+								"version": "4.0.0",
+								"path": "js-tokens/-/js-tokens-4.0.0.tgz",
+								"tarball": "https://registry.npmjs.org/js-tokens/-/js-tokens-4.0.0.tgz",
+								"integrity": "sha512-aMZI8ugfHwDC3h4tA8Nmfc0eS7KUcQ8QsZyw4UUBdwaSH5c2YQoXJ/ueGwIFjwI+D8ciAKK6knqUBI6eF2ebFw==",
+								"bytes": 44,
+								"reasons": [
+									"prod:loose-envify@1.4.0"
+								]
+							}
+						],
+						"warnings": [],
+						"totals": {
+							"packages": 3,
+							"bytes": 132
+						}
+					}
+				},
+				{
+					"path": "IMPORT.md",
+					"kind": "guide",
+					"text": "# Importing this bundle\n\n3 package tarball(s), laid out exactly as an npm registry serves them:\n\n    <package-name>/-/<file>.tgz\n    @<scope>/<name>/-/<file>.tgz\n\nCreated <createdAt> by packall <version>.\nSee bundle-manifest.json for the full list with checksums.\n\n## JFrog Artifactory\n\nUnpack, then upload the tree into a **local npm** repository. The layout already\nmatches what Artifactory expects, so no path rewriting is needed:\n\n    tar -xzf <this-bundle>.tgz -C ./bundle\n    jf rt upload \"bundle/(**)\" \"<npm-local-repo>/{1}\" --flat=false\n\n## Verdaccio / Nexus / any npm registry\n\nPublish each tarball individually:\n\n    find ./bundle -name '*.tgz' -exec npm publish --registry <url> {} \\;\n\n## Verifying before import\n\n    node -e \"const m=require('./bundle/bundle-manifest.json');console.log(m.packages.length+' packages')\"\n\nEvery entry in bundle-manifest.json carries the integrity string the source registry\nadvertised, and each tarball was checked against it at download time.\n"
+				},
+				{
+					"path": "js-tokens/",
+					"kind": "directory"
+				},
+				{
+					"path": "js-tokens/-/",
+					"kind": "directory"
+				},
+				{
+					"path": "js-tokens/-/js-tokens-4.0.0.tgz",
+					"kind": "file",
+					"bytes": 44,
+					"sha256": "1737a7f9c1f17d2bd11c47998847ad1ff7d9b8e60c6dea2e80c4dfcc3900a88c"
+				},
+				{
+					"path": "loose-envify/",
+					"kind": "directory"
+				},
+				{
+					"path": "loose-envify/-/",
+					"kind": "directory"
+				},
+				{
+					"path": "loose-envify/-/loose-envify-1.4.0.tgz",
+					"kind": "file",
+					"bytes": 47,
+					"sha256": "fab4590b65519df74afdb7f68ea6bdf599392ff0d16e5f50040a3e3f60f80162"
+				},
+				{
+					"path": "react/",
+					"kind": "directory"
+				},
+				{
+					"path": "react/-/",
+					"kind": "directory"
+				},
+				{
+					"path": "react/-/react-18.2.0.tgz",
+					"kind": "file",
+					"bytes": 41,
+					"sha256": "158a5ebae79bb63e7e590ccb4d7459b7a26c6cd4c2e2bcfbbdb532b60eeaa5a1"
+				}
+			]
+		}
+	}
+}

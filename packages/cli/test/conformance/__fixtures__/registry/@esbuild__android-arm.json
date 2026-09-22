@@ -1,0 +1,30 @@
+{
+	"name": "@esbuild/android-arm",
+	"dist-tags": {
+		"latest": "0.23.0"
+	},
+	"versions": {
+		"0.23.0": {
+			"name": "@esbuild/android-arm",
+			"version": "0.23.0",
+			"dist": {
+				"shasum": "26c806853aa4a4f7e683e519cd9d68e201ebcf99",
+				"tarball": "https://registry.npmjs.org/@esbuild/android-arm/-/android-arm-0.23.0.tgz",
+				"fileCount": 6,
+				"integrity": "sha512-+KuOHTKKyIKgEEqKbGTK8W7mPp+hKinbMBeEnNzjJGyFcWsfrXjSTNluJHCY1RqhxFurdD8uNXQDei7qDlR6+g==",
+				"signatures": [
+					{
+						"sig": "MEUCIDo8+8WhG7VxiyGRdVjfSv11ScCAG7a3WZOrKEJ64x6qAiEA0IfeWTlwexV3BRWECCL6GLj35LYFK++LVel4X/OEI88=",
+						"keyid": "SHA256:jl3bwswu80PjjokCgh0o2w5c2U4LhQAE57gj9cz1kzA"
+					}
+				],
+				"unpackedSize": 11653780
+			},
+			"engines": {
+				"node": ">=18"
+			},
+			"os": ["android"],
+			"cpu": ["arm"]
+		}
+	}
+}
