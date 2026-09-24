@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, relative, resolve, sep } from "node:path";
+import { basename, join, relative, resolve, sep } from "node:path";
 
 import { extract, list } from "tar";
 
@@ -20,6 +20,9 @@ type FileDescription =
 type EntryDescription = { readonly path: string } & FileDescription;
 
 const sha256 = (bytes: Uint8Array): string => createHash("sha256").update(bytes).digest("hex");
+
+/** Every file the run wrote, by absolute path. */
+type Files = ReadonlyMap<string, { readonly bytes: number; readonly gzip: boolean }>;
 
 /** `1f 8b`, which every `.tar.gz` starts with and no fixture's stand-in bytes do. */
 const isGzip = (bytes: Uint8Array): boolean => bytes[0] === 0x1f && bytes[1] === 0x8b;
@@ -137,6 +140,7 @@ export const describeRun = async (
 	readonly stderr: ReadonlyArray<string>;
 	readonly tree: Record<string, FileDescription>;
 }> => {
+	const files = new Map<string, { readonly bytes: number; readonly gzip: boolean }>();
 	const described = await Promise.all(
 		(await walk(output.outDir)).map(async (path) => {
 			const key = relative(output.outDir, path).split(sep).join("/");
@@ -146,7 +150,10 @@ export const describeRun = async (
 			// The recorded packages' bytes are the fixture's stand-in text, so the
 			// gzip magic number is what tells the two apart — reading one as the
 			// other described a real file as an archive holding nothing.
-			const description: FileDescription = isGzip(bytes)
+			const gzip = isGzip(bytes);
+			files.set(path, { bytes: bytes.byteLength, gzip });
+
+			const description: FileDescription = gzip
 				? { kind: "archive", entries: await describeArchive(path) }
 				: describeBytes(path, bytes);
 			return [key, description] as const;
@@ -156,8 +163,8 @@ export const describeRun = async (
 
 	return {
 		requests: countRequests(output.requests),
-		stdout: output.stdout === "" ? null : normalizeJson(scrub(output.stdout, output.outDir)),
-		stderr: normalizeText(scrub(output.stderr, output.outDir), output.outDir),
+		stdout: output.stdout === "" ? null : describeJson(output.stdout, output.outDir, files),
+		stderr: describeText(output.stderr, output.outDir, files),
 		tree,
 	};
 };
@@ -165,8 +172,8 @@ export const describeRun = async (
 /** The checkout this ran in, which is a different path on every machine. */
 const REPO = resolve(import.meta.dirname, "..", "..", "..", "..");
 
-/** The same path as JSON writes it, with each separator escaped. */
-const REPO_ESCAPED = JSON.stringify(REPO).slice(1, -1);
+/** A path as JSON writes it, with each separator escaped. */
+const escaped = (path: string): string => JSON.stringify(path).slice(1, -1);
 
 /**
  * Removes the two paths that belong to the machine rather than to the run.
@@ -174,14 +181,19 @@ const REPO_ESCAPED = JSON.stringify(REPO).slice(1, -1);
  * `--file` prints the lockfile it pinned from, and that is an absolute path: the
  * first recording of those cases carried `C:\Users\…` into the snapshot, which
  * no other machine could match. Separators are rewritten with it, so a snapshot
- * recorded on Windows is the one Linux produces.
+ * recorded on Windows is the one Linux produces. Both spellings go: a path
+ * inside JSON has its separators escaped, and one printed to a terminal does
+ * not.
  */
 const scrub = (text: string, outDir: string): string =>
 	text
+		.replaceAll(escaped(outDir), "<outDir>")
 		.replaceAll(outDir, "<outDir>")
-		.replaceAll(REPO_ESCAPED, "<repo>")
+		.replaceAll(escaped(REPO), "<repo>")
 		.replaceAll(REPO, "<repo>")
-		.replaceAll(/<repo>\S*/gu, (match) => match.replaceAll("\\\\", "/").replaceAll("\\", "/"));
+		.replaceAll(/<(?:outDir|repo)>[^"\s]*/gu, (match) =>
+			match.replaceAll("\\\\", "/").replaceAll("\\", "/"),
+		);
 
 /**
  * What was asked of the registry, and how often.
@@ -201,38 +213,87 @@ const countRequests = (requests: ReadonlyArray<string>): Record<string, number> 
 };
 
 /**
- * `--json`, with every figure that is not a function of the input.
+ * `--json`, checked against the files it describes and then stripped of the two
+ * figures the run decides rather than the input.
  *
- * An archive's size is one of them: gzip may encode the same tree differently
- * from one run to the next, and it did — two runs of one case reported 3.8 KB
- * and 3.7 KB. Sizes that do stand still are kept: `downloadedBytes` is the sum
- * of the fixtures, and every file's own size is in the tree.
+ * A gzipped archive's size is one of them: gzip may encode the same tree
+ * differently between runs, and does — the manifest inside carries a timestamp,
+ * so one case reported 3.8 KB and then 3.7 KB. Every other size stays, and the
+ * ones that go are checked first against the file on disk. Replacing them
+ * unchecked left the contract open: reporting a wrong file name and a negative
+ * length for every artifact passed all 29 cases.
  */
-const normalizeJson = (text: string): unknown => {
+const describeJson = (text: string, outDir: string, files: Files): unknown => {
 	const json = JSON.parse(text);
-	return {
+	const artifacts: ReadonlyArray<{ readonly path: string; readonly bytes: number }> =
+		json.artifacts;
+
+	let reportedBytes = 0;
+	let anyGzip = false;
+
+	const described = artifacts.map((artifact) => {
+		const found = files.get(artifact.path);
+		if (found === undefined) {
+			throw new Error(
+				`conformance: --json names ${artifact.path}, which the run did not write`,
+			);
+		}
+		if (found.bytes !== artifact.bytes) {
+			throw new Error(
+				`conformance: --json reports ${artifact.bytes} bytes for ${artifact.path}, which is ${found.bytes} on disk`,
+			);
+		}
+
+		reportedBytes += artifact.bytes;
+		anyGzip ||= found.gzip;
+
+		// The directory is this run's temporary one; the file name is the output.
+		return Object.assign({}, artifact, {
+			path: `<outDir>/${basename(artifact.path)}`,
+			...(found.gzip ? { bytes: BYTES } : {}),
+		});
+	});
+
+	if (json.totals.artifactBytes !== reportedBytes) {
+		throw new Error(
+			`conformance: --json totals ${json.totals.artifactBytes} artifact bytes against ${reportedBytes} in its own list`,
+		);
+	}
+
+	const normalized = {
 		...json,
 		elapsedMs: "<elapsedMs>",
-		outDir: "<outDir>",
-		totals: { ...json.totals, artifactBytes: BYTES },
-		artifacts: json.artifacts.map((artifact: { readonly path: string }) =>
-			Object.assign({}, artifact, { path: "<outDir>", bytes: BYTES }),
-		),
+		totals: anyGzip ? { ...json.totals, artifactBytes: BYTES } : json.totals,
+		artifacts: described,
 	};
+
+	// Scrubbed on the way out rather than on the way in: the assertions above
+	// need the real paths to find the files, and any *other* field carrying one —
+	// `outDir`, a warning naming a lockfile — should not reach the snapshot.
+	return JSON.parse(scrub(JSON.stringify(normalized), outDir));
 };
 
 /**
  * The printed summary, line by line.
  *
  * Kept as lines rather than one blob so a diff points at the line that moved.
- * The temporary directory, the timings and the sizes are this run's own — the
- * sizes because the summary counts archives, which gzip sizes. What is left —
- * counts, names, wording, order — is what the suite holds still.
+ * Only the sizes gzip decides are replaced — the lines naming a packed archive,
+ * and the total that sums them. A size the fixtures decide stays, so
+ * "downloaded 3 packages (126 B)" is still a value this suite holds still.
  */
-const normalizeText = (text: string, outDir: string): ReadonlyArray<string> =>
-	text
-		.replaceAll(outDir, "<outDir>")
+const describeText = (text: string, outDir: string, files: Files): ReadonlyArray<string> => {
+	const packed = [...files].filter(([, file]) => file.gzip).map(([path]) => basename(path));
+
+	return scrub(text, outDir)
 		.replaceAll(/\d+(\.\d+)?(ms|s)\b/gu, "<time>")
-		.replaceAll(/\d+(\.\d+)? (B|KB|MB|GB)\b/gu, BYTES)
 		.split("\n")
-		.map((line) => line.trimEnd());
+		.map((line) => line.trimEnd())
+		.map((line) =>
+			packed.some((name) => line.includes(name)) || (packed.length > 0 && isTotals(line))
+				? line.replaceAll(/\d+(\.\d+)? (B|KB|MB|GB)\b/gu, BYTES)
+				: line,
+		);
+};
+
+/** `  3 artifacts in ./out (11.4 KB total)`, the one line that sums the archives. */
+const isTotals = (line: string): boolean => /\bartifacts? in\b/u.test(line);

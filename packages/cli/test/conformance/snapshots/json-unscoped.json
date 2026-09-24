@@ -32,7 +32,7 @@
 		"artifacts": [
 			{
 				"kind": "archive",
-				"path": "<outDir>",
+				"path": "<outDir>/react@18.2.0.tgz",
 				"bytes": "<bytes>",
 				"packageCount": 3,
 				"spec": "react@18.2.0",

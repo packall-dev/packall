@@ -8,15 +8,7 @@ import { runCase } from "./conformance/harness.js";
 
 const SNAPSHOT_DIR = join(import.meta.dirname, "conformance", "snapshots");
 
-/**
- * What the npm flow produces, recorded.
- *
- * These snapshots are the contract the ecosystem work is being measured
- * against: a change that moves one has changed what a user receives, and the
- * only right response is to say so deliberately — re-record, and say in the
- * merge request which line moved and why. A snapshot that moves unasked is a
- * defect, not a stale fixture.
- */
+/** A snapshot that moves says what a user receives has changed. */
 describe("conformance", () => {
 	it.each(cases)("$name", async (testCase) => {
 		await runCase(testCase.args, async (output) => {

@@ -1,15 +1,10 @@
-// Records the packuments the conformance suite replays.
+// Records the packuments the conformance suite replays, and is the only thing
+// in this repository that talks to npmjs. CONTRIBUTING says when to run it.
 //
-// The only thing in this repository that talks to npmjs. Run it by hand after
-// editing `test/conformance/__fixtures__/packages.json`, then format what it wrote:
-//
-//     node packages/cli/scripts/record-registry.mjs
-//     pnpm exec oxfmt packages/cli/test/conformance/__fixtures__/registry
-//
-// Each packument is trimmed to the versions that file lists. A floating range
-// in one of them — `csstype: "^3.0.2"` — resolves against the registry as it
-// was on the day of recording, so re-recording can pull in a different version
-// and the closure it belongs to has to be relisted with it.
+// Each packument is trimmed to the versions `__fixtures__/packages.json` lists.
+// A floating range in one of them — `csstype: "^3.0.2"` — resolves against the
+// registry as it was on the day of recording, so re-recording can pull in a
+// different version, and the closure it belongs to has to be relisted with it.
 
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";

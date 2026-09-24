@@ -1,0 +1,124 @@
+{
+	"requests": {
+		"https://registry.npmjs.org/js-tokens": 1,
+		"https://registry.npmjs.org/js-tokens/-/js-tokens-3.0.0.tgz": 1,
+		"https://registry.npmjs.org/js-tokens/-/js-tokens-3.0.1.tgz": 1,
+		"https://registry.npmjs.org/js-tokens/-/js-tokens-3.0.2.tgz": 1
+	},
+	"stdout": null,
+	"stderr": [
+		"Checking registry…",
+		"Resolving 1 spec…",
+		"  resolved 3 packages in <time>",
+		"Downloading 3 packages…",
+		"  downloaded 3 packages (132 B) in <time>",
+		"Packaging…",
+		"",
+		"Done in <time> — 3 packages, 132 B downloaded.",
+		"",
+		"  ./out  132 B  (3 packages)",
+		"",
+		"  1 artifact in ./out (132 B total)",
+		"",
+		""
+	],
+	"tree": {
+		"IMPORT.md": {
+			"kind": "guide",
+			"text": "# Importing this bundle\n\n3 package tarball(s), laid out exactly as an npm registry serves them:\n\n    <package-name>/-/<file>.tgz\n    @<scope>/<name>/-/<file>.tgz\n\nCreated <createdAt> by packall <version>.\nSee bundle-manifest.json for the full list with checksums.\n\n## JFrog Artifactory\n\nUnpack, then upload the tree into a **local npm** repository. The layout already\nmatches what Artifactory expects, so no path rewriting is needed:\n\n    tar -xzf <this-bundle>.tgz -C ./bundle\n    jf rt upload \"bundle/(**)\" \"<npm-local-repo>/{1}\" --flat=false\n\n## Verdaccio / Nexus / any npm registry\n\nPublish each tarball individually:\n\n    find ./bundle -name '*.tgz' -exec npm publish --registry <url> {} \\;\n\n## Verifying before import\n\n    node -e \"const m=require('./bundle/bundle-manifest.json');console.log(m.packages.length+' packages')\"\n\nEvery entry in bundle-manifest.json carries the integrity string the source registry\nadvertised, and each tarball was checked against it at download time.\n"
+		},
+		"bundle-manifest.json": {
+			"kind": "manifest",
+			"manifest": {
+				"manifestVersion": 1,
+				"tool": {
+					"name": "packall",
+					"version": "<version>"
+				},
+				"createdAt": "<createdAt>",
+				"registry": {
+					"kind": "npm",
+					"url": "https://registry.npmjs.org/"
+				},
+				"requested": [
+					"js-tokens@3.x"
+				],
+				"roots": [
+					{
+						"spec": "js-tokens@3.x",
+						"versions": [
+							"3.0.2",
+							"3.0.1",
+							"3.0.0"
+						],
+						"packageCount": 3
+					}
+				],
+				"options": {
+					"layout": "dir",
+					"optionalDependencies": true,
+					"peerDependencies": true,
+					"platforms": "all",
+					"allVersions": true,
+					"includePrerelease": false,
+					"integrityVerified": true
+				},
+				"packages": [
+					{
+						"name": "js-tokens",
+						"version": "3.0.0",
+						"path": "js-tokens/-/js-tokens-3.0.0.tgz",
+						"tarball": "https://registry.npmjs.org/js-tokens/-/js-tokens-3.0.0.tgz",
+						"integrity": "sha512-zZFgEK8l7LS3LMFV6Whzk7SYHJZXlza/nboaktQUcLAJMHyhQ+uOwh+1aDHcKk2EKxufBCt7hIu2vjD7jrYj2w==",
+						"bytes": 44,
+						"reasons": [
+							"root:js-tokens@3.x"
+						]
+					},
+					{
+						"name": "js-tokens",
+						"version": "3.0.1",
+						"path": "js-tokens/-/js-tokens-3.0.1.tgz",
+						"tarball": "https://registry.npmjs.org/js-tokens/-/js-tokens-3.0.1.tgz",
+						"integrity": "sha512-kjrZk8/4agygnZzN+KiwUm+VxTnp8GEK19HYt4+5jEC88JEvRuTS01abh6Hl17f9rgztopVsFPowgqeVcMxtjg==",
+						"bytes": 44,
+						"reasons": [
+							"root:js-tokens@3.x"
+						]
+					},
+					{
+						"name": "js-tokens",
+						"version": "3.0.2",
+						"path": "js-tokens/-/js-tokens-3.0.2.tgz",
+						"tarball": "https://registry.npmjs.org/js-tokens/-/js-tokens-3.0.2.tgz",
+						"integrity": "sha512-fxQ2FWPc87ZDYKAcOmQaozfLQsseCDHNp77quWl+iavo3QeEnB2yBvnrByiTE61LNf4Js1ciXAzc48RotIVUbg==",
+						"bytes": 44,
+						"reasons": [
+							"root:js-tokens@3.x"
+						]
+					}
+				],
+				"warnings": [],
+				"totals": {
+					"packages": 3,
+					"bytes": 132
+				}
+			}
+		},
+		"js-tokens/-/js-tokens-3.0.0.tgz": {
+			"kind": "file",
+			"bytes": 44,
+			"sha256": "e65f3202504cc5a2fb065f457ea3b8622f0ba61e412f069d11e0bbbd5dbd8edb"
+		},
+		"js-tokens/-/js-tokens-3.0.1.tgz": {
+			"kind": "file",
+			"bytes": 44,
+			"sha256": "fb06a53bbff43ca1a10e4430c1707ca61533c113ed99b30d9d977d8325e2a4d5"
+		},
+		"js-tokens/-/js-tokens-3.0.2.tgz": {
+			"kind": "file",
+			"bytes": 44,
+			"sha256": "bfefa2345536cb597f28a0fe74b143388530678e2387197c69e169dc97382885"
+		}
+	}
+}

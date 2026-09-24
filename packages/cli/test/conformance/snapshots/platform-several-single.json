@@ -35,20 +35,20 @@
 		"Resolving 1 spec…",
 		"  resolved 3 packages in <time>",
 		"Downloading 3 packages…",
-		"  downloaded 3 packages (<bytes>) in <time>",
+		"  downloaded 3 packages (154 B) in <time>",
 		"Packaging…",
-		"  esbuild@0.23.0.tgz  <bytes>",
+		"  bundle.tgz  <bytes>",
 		"",
-		"Done in <time> — 3 packages, <bytes> downloaded.",
+		"Done in <time> — 3 packages, 154 B downloaded.",
 		"",
-		"  ./out/esbuild@0.23.0.tgz  <bytes>  (3 packages)",
+		"  ./out/bundle.tgz  <bytes>  (3 packages)",
 		"",
 		"  1 artifact in ./out (<bytes> total)",
 		"",
 		""
 	],
 	"tree": {
-		"esbuild@0.23.0.tgz": {
+		"bundle.tgz": {
 			"kind": "archive",
 			"entries": [
 				{
@@ -110,7 +110,7 @@
 							}
 						],
 						"options": {
-							"layout": "per-spec",
+							"layout": "single",
 							"optionalDependencies": true,
 							"peerDependencies": true,
 							"platforms": "win32-x64,darwin-arm64",
@@ -120,14 +120,14 @@
 						},
 						"packages": [
 							{
-								"name": "esbuild",
+								"name": "@esbuild/darwin-arm64",
 								"version": "0.23.0",
-								"path": "esbuild/-/esbuild-0.23.0.tgz",
-								"tarball": "https://registry.npmjs.org/esbuild/-/esbuild-0.23.0.tgz",
-								"integrity": "sha512-R3ylGef+ioyU9uKF7Y+PPda4t7o0vM9N11ri7Zq8Tg96+7i+QTXjieEcyhx2FYFqaqOBHmYSa3X7FDH1Mjs34w==",
-								"bytes": 43,
+								"path": "@esbuild/darwin-arm64/-/darwin-arm64-0.23.0.tgz",
+								"tarball": "https://registry.npmjs.org/@esbuild/darwin-arm64/-/darwin-arm64-0.23.0.tgz",
+								"integrity": "sha512-rR8CdNlpp86NBbQ4P3lQAxhD6ucDUKiz7oH8PkR5npmHXrztQ7/Hp4bJxx494+oE6qTcghAQWTeAruAqjD33/g==",
+								"bytes": 57,
 								"reasons": [
-									"root:esbuild@0.23.0"
+									"optional:esbuild@0.23.0"
 								]
 							},
 							{
@@ -142,14 +142,14 @@
 								]
 							},
 							{
-								"name": "@esbuild/darwin-arm64",
+								"name": "esbuild",
 								"version": "0.23.0",
-								"path": "@esbuild/darwin-arm64/-/darwin-arm64-0.23.0.tgz",
-								"tarball": "https://registry.npmjs.org/@esbuild/darwin-arm64/-/darwin-arm64-0.23.0.tgz",
-								"integrity": "sha512-rR8CdNlpp86NBbQ4P3lQAxhD6ucDUKiz7oH8PkR5npmHXrztQ7/Hp4bJxx494+oE6qTcghAQWTeAruAqjD33/g==",
-								"bytes": 57,
+								"path": "esbuild/-/esbuild-0.23.0.tgz",
+								"tarball": "https://registry.npmjs.org/esbuild/-/esbuild-0.23.0.tgz",
+								"integrity": "sha512-R3ylGef+ioyU9uKF7Y+PPda4t7o0vM9N11ri7Zq8Tg96+7i+QTXjieEcyhx2FYFqaqOBHmYSa3X7FDH1Mjs34w==",
+								"bytes": 43,
 								"reasons": [
-									"optional:esbuild@0.23.0"
+									"root:esbuild@0.23.0"
 								]
 							}
 						],

@@ -1,0 +1,150 @@
+{
+	"requests": {
+		"https://registry.npmjs.org/@esbuild/darwin-arm64/-/darwin-arm64-0.23.0.tgz": 1,
+		"https://registry.npmjs.org/@esbuild/win32-x64/-/win32-x64-0.23.0.tgz": 1,
+		"https://registry.npmjs.org/@esbuild%2faix-ppc64": 1,
+		"https://registry.npmjs.org/@esbuild%2fandroid-arm": 1,
+		"https://registry.npmjs.org/@esbuild%2fandroid-arm64": 1,
+		"https://registry.npmjs.org/@esbuild%2fandroid-x64": 1,
+		"https://registry.npmjs.org/@esbuild%2fdarwin-arm64": 1,
+		"https://registry.npmjs.org/@esbuild%2fdarwin-x64": 1,
+		"https://registry.npmjs.org/@esbuild%2ffreebsd-arm64": 1,
+		"https://registry.npmjs.org/@esbuild%2ffreebsd-x64": 1,
+		"https://registry.npmjs.org/@esbuild%2flinux-arm": 1,
+		"https://registry.npmjs.org/@esbuild%2flinux-arm64": 1,
+		"https://registry.npmjs.org/@esbuild%2flinux-ia32": 1,
+		"https://registry.npmjs.org/@esbuild%2flinux-loong64": 1,
+		"https://registry.npmjs.org/@esbuild%2flinux-mips64el": 1,
+		"https://registry.npmjs.org/@esbuild%2flinux-ppc64": 1,
+		"https://registry.npmjs.org/@esbuild%2flinux-riscv64": 1,
+		"https://registry.npmjs.org/@esbuild%2flinux-s390x": 1,
+		"https://registry.npmjs.org/@esbuild%2flinux-x64": 1,
+		"https://registry.npmjs.org/@esbuild%2fnetbsd-x64": 1,
+		"https://registry.npmjs.org/@esbuild%2fopenbsd-arm64": 1,
+		"https://registry.npmjs.org/@esbuild%2fopenbsd-x64": 1,
+		"https://registry.npmjs.org/@esbuild%2fsunos-x64": 1,
+		"https://registry.npmjs.org/@esbuild%2fwin32-arm64": 1,
+		"https://registry.npmjs.org/@esbuild%2fwin32-ia32": 1,
+		"https://registry.npmjs.org/@esbuild%2fwin32-x64": 1,
+		"https://registry.npmjs.org/esbuild": 1,
+		"https://registry.npmjs.org/esbuild/-/esbuild-0.23.0.tgz": 1
+	},
+	"stdout": null,
+	"stderr": [
+		"Checking registry…",
+		"Resolving 1 spec…",
+		"  resolved 3 packages in <time>",
+		"Downloading 3 packages…",
+		"  downloaded 3 packages (154 B) in <time>",
+		"Packaging…",
+		"",
+		"Done in <time> — 3 packages, 154 B downloaded.",
+		"",
+		"  ./out/@esbuild-darwin-arm64@0.23.0.tgz  57 B  (1 package)",
+		"  ./out/@esbuild-win32-x64@0.23.0.tgz  54 B  (1 package)",
+		"  ./out/esbuild@0.23.0.tgz  43 B  (1 package)",
+		"  ./out/bundle-manifest.json  1.9 KB",
+		"  ./out/IMPORT.md  860 B",
+		"",
+		"  5 artifacts in ./out (2.9 KB total)",
+		"",
+		""
+	],
+	"tree": {
+		"@esbuild-darwin-arm64@0.23.0.tgz": {
+			"kind": "file",
+			"bytes": 57,
+			"sha256": "026616e1db888f4360d574592766135034456ce3fbc3222420808bb34e1c4730"
+		},
+		"@esbuild-win32-x64@0.23.0.tgz": {
+			"kind": "file",
+			"bytes": 54,
+			"sha256": "72ba944a66d93e1dc6dcf089aa2519ed71207a16ebfa337ef632a89e9b608182"
+		},
+		"IMPORT.md": {
+			"kind": "guide",
+			"text": "# Importing this bundle\n\n3 package tarball(s), side by side in this one directory:\n\n    <name>@<version>.tgz\n    @<scope>-<name>@<version>.tgz\n\nCreated <createdAt> by packall <version>.\nSee bundle-manifest.json for the full list with checksums.\n\n## Publishing into a registry\n\n`npm publish` reads each package's name and version from the `package.json`\ninside its tarball, so neither the file names nor the order matter:\n\n    for f in *.tgz; do npm publish --registry <url> \"$f\"; done\n\nFor a tree that uploads into Artifactory as it stands, use --layout dir instead.\n\n## Verifying before import\n\n    node -e \"const m=require('./bundle-manifest.json');console.log(m.packages.length+' packages')\"\n\nEvery entry in bundle-manifest.json carries the integrity string the source registry\nadvertised, and each tarball was checked against it at download time.\n"
+		},
+		"bundle-manifest.json": {
+			"kind": "manifest",
+			"manifest": {
+				"manifestVersion": 1,
+				"tool": {
+					"name": "packall",
+					"version": "<version>"
+				},
+				"createdAt": "<createdAt>",
+				"registry": {
+					"kind": "npm",
+					"url": "https://registry.npmjs.org/"
+				},
+				"requested": [
+					"esbuild@0.23.0"
+				],
+				"roots": [
+					{
+						"spec": "esbuild@0.23.0",
+						"versions": [
+							"0.23.0"
+						],
+						"packageCount": 3
+					}
+				],
+				"options": {
+					"layout": "flat",
+					"optionalDependencies": true,
+					"peerDependencies": true,
+					"platforms": "win32-x64,darwin-arm64",
+					"allVersions": false,
+					"includePrerelease": false,
+					"integrityVerified": true
+				},
+				"packages": [
+					{
+						"name": "@esbuild/darwin-arm64",
+						"version": "0.23.0",
+						"path": "@esbuild-darwin-arm64@0.23.0.tgz",
+						"tarball": "https://registry.npmjs.org/@esbuild/darwin-arm64/-/darwin-arm64-0.23.0.tgz",
+						"integrity": "sha512-rR8CdNlpp86NBbQ4P3lQAxhD6ucDUKiz7oH8PkR5npmHXrztQ7/Hp4bJxx494+oE6qTcghAQWTeAruAqjD33/g==",
+						"bytes": 57,
+						"reasons": [
+							"optional:esbuild@0.23.0"
+						]
+					},
+					{
+						"name": "@esbuild/win32-x64",
+						"version": "0.23.0",
+						"path": "@esbuild-win32-x64@0.23.0.tgz",
+						"tarball": "https://registry.npmjs.org/@esbuild/win32-x64/-/win32-x64-0.23.0.tgz",
+						"integrity": "sha512-3arQdwqI2z+ndBi+9LWok98Y1d0Iq3UQKx8t6vyO+2FZD/Ur/0aol8GwxF4GsYQZKjEbdsLSbIpjK3HNa9KPYw==",
+						"bytes": 54,
+						"reasons": [
+							"optional:esbuild@0.23.0"
+						]
+					},
+					{
+						"name": "esbuild",
+						"version": "0.23.0",
+						"path": "esbuild@0.23.0.tgz",
+						"tarball": "https://registry.npmjs.org/esbuild/-/esbuild-0.23.0.tgz",
+						"integrity": "sha512-R3ylGef+ioyU9uKF7Y+PPda4t7o0vM9N11ri7Zq8Tg96+7i+QTXjieEcyhx2FYFqaqOBHmYSa3X7FDH1Mjs34w==",
+						"bytes": 43,
+						"reasons": [
+							"root:esbuild@0.23.0"
+						]
+					}
+				],
+				"warnings": [],
+				"totals": {
+					"packages": 3,
+					"bytes": 154
+				}
+			}
+		},
+		"esbuild@0.23.0.tgz": {
+			"kind": "file",
+			"bytes": 43,
+			"sha256": "7e8d7df71c30a7d8b484da66172952a7f23afaf7d475188ec3b8c32298fe67b4"
+		}
+	}
+}
