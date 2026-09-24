@@ -24,10 +24,10 @@
 		"  ./out/@types-react@18.2.0.tgz  48 B  (1 package)",
 		"  ./out/@types-scheduler@0.28.0.tgz  52 B  (1 package)",
 		"  ./out/csstype@3.2.3.tgz  42 B  (1 package)",
-		"  ./out/bundle-manifest.json  2.3 KB",
-		"  ./out/IMPORT.md  860 B",
+		"  ./out/bundle-manifest.json  <bytes>",
+		"  ./out/IMPORT.md  <bytes>",
 		"",
-		"  6 artifacts in ./out (3.3 KB total)",
+		"  6 artifacts in ./out (<bytes> total)",
 		"",
 		""
 	],

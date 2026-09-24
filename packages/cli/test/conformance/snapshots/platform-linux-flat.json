@@ -41,10 +41,10 @@
 		"",
 		"  ./out/@esbuild-linux-x64@0.23.0.tgz  54 B  (1 package)",
 		"  ./out/esbuild@0.23.0.tgz  43 B  (1 package)",
-		"  ./out/bundle-manifest.json  1.5 KB",
-		"  ./out/IMPORT.md  860 B",
+		"  ./out/bundle-manifest.json  <bytes>",
+		"  ./out/IMPORT.md  <bytes>",
 		"",
-		"  4 artifacts in ./out (2.4 KB total)",
+		"  4 artifacts in ./out (<bytes> total)",
 		"",
 		""
 	],

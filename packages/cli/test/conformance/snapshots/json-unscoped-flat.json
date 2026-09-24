@@ -17,7 +17,7 @@
 			"packages": 3,
 			"downloadedBytes": 132,
 			"artifacts": 5,
-			"artifactBytes": 2815
+			"artifactBytes": "<bytes>"
 		},
 		"roots": [
 			{
@@ -51,13 +51,13 @@
 			{
 				"kind": "file",
 				"path": "<outDir>/bundle-manifest.json",
-				"bytes": 1823,
+				"bytes": "<bytes>",
 				"packageCount": 0
 			},
 			{
 				"kind": "file",
 				"path": "<outDir>/IMPORT.md",
-				"bytes": 860,
+				"bytes": "<bytes>",
 				"packageCount": 0
 			}
 		],

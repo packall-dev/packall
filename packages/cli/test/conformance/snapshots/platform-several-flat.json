@@ -43,10 +43,10 @@
 		"  ./out/@esbuild-darwin-arm64@0.23.0.tgz  57 B  (1 package)",
 		"  ./out/@esbuild-win32-x64@0.23.0.tgz  54 B  (1 package)",
 		"  ./out/esbuild@0.23.0.tgz  43 B  (1 package)",
-		"  ./out/bundle-manifest.json  1.9 KB",
-		"  ./out/IMPORT.md  860 B",
+		"  ./out/bundle-manifest.json  <bytes>",
+		"  ./out/IMPORT.md  <bytes>",
 		"",
-		"  5 artifacts in ./out (2.9 KB total)",
+		"  5 artifacts in ./out (<bytes> total)",
 		"",
 		""
 	],

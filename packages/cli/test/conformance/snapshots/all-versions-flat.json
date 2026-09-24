@@ -19,10 +19,10 @@
 		"  ./out/js-tokens@3.0.0.tgz  44 B  (1 package)",
 		"  ./out/js-tokens@3.0.1.tgz  44 B  (1 package)",
 		"  ./out/js-tokens@3.0.2.tgz  44 B  (1 package)",
-		"  ./out/bundle-manifest.json  1.9 KB",
-		"  ./out/IMPORT.md  860 B",
+		"  ./out/bundle-manifest.json  <bytes>",
+		"  ./out/IMPORT.md  <bytes>",
 		"",
-		"  5 artifacts in ./out (2.8 KB total)",
+		"  5 artifacts in ./out (<bytes> total)",
 		"",
 		""
 	],

@@ -33,10 +33,10 @@
 		"  ./out/js-tokens@4.0.0.tgz  44 B  (1 package)",
 		"  ./out/loose-envify@1.4.0.tgz  47 B  (1 package)",
 		"  ./out/react@18.2.0.tgz  41 B  (1 package)",
-		"  ./out/bundle-manifest.json  3.5 KB",
-		"  ./out/IMPORT.md  860 B",
+		"  ./out/bundle-manifest.json  <bytes>",
+		"  ./out/IMPORT.md  <bytes>",
 		"",
-		"  9 artifacts in ./out (4.7 KB total)",
+		"  9 artifacts in ./out (<bytes> total)",
 		"",
 		""
 	],

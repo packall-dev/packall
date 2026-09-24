@@ -6,7 +6,7 @@ import { basename, join, relative, resolve, sep } from "node:path";
 
 import { extract, list } from "tar";
 
-import { MANIFEST_FILE, README_FILE } from "@packall/core";
+import { ArtifactKind, MANIFEST_FILE, README_FILE } from "@packall/core";
 import type { RunOutput } from "./harness.js";
 
 /** One file in the output, described by what it is rather than by its bytes. */
@@ -20,6 +20,19 @@ type FileDescription =
 type EntryDescription = { readonly path: string } & FileDescription;
 
 const sha256 = (bytes: Uint8Array): string => createHash("sha256").update(bytes).digest("hex");
+
+/**
+ * Whether a file's *length* is the release's to decide rather than the input's.
+ *
+ * Two kinds qualify. A gzipped archive, because the manifest inside it carries a
+ * timestamp, so the same tree compresses to a slightly different size each run.
+ * And the manifest and the guide themselves, because both name the tool version:
+ * `0.5.5` and `0.6.0-beta.1` are different lengths, so their sizes would move on
+ * a release that changed nothing a user asked for. Their contents are compared in
+ * full elsewhere, with the version replaced.
+ */
+const decidedByRelease = (path: string, gzip: boolean): boolean =>
+	gzip || basename(path) === MANIFEST_FILE || basename(path) === README_FILE;
 
 /** Every file the run wrote, by absolute path. */
 type Files = ReadonlyMap<string, { readonly bytes: number; readonly gzip: boolean }>;
@@ -225,13 +238,24 @@ const countRequests = (requests: ReadonlyArray<string>): Record<string, number> 
  */
 const describeJson = (text: string, outDir: string, files: Files): unknown => {
 	const json = JSON.parse(text);
-	const artifacts: ReadonlyArray<{ readonly path: string; readonly bytes: number }> =
-		json.artifacts;
+	const artifacts: ReadonlyArray<{
+		readonly kind: ArtifactKind;
+		readonly path: string;
+		readonly bytes: number;
+	}> = json.artifacts;
 
 	let reportedBytes = 0;
-	let anyGzip = false;
+	let anyRelease = false;
 
 	const described = artifacts.map((artifact) => {
+		reportedBytes += artifact.bytes;
+
+		// `dir` reports its tree, which is a directory and not one of the files.
+		// Its size is the sum of what was downloaded, so it stands still.
+		if (artifact.kind === ArtifactKind.Directory) {
+			return Object.assign({}, artifact, { path: "<outDir>" });
+		}
+
 		const found = files.get(artifact.path);
 		if (found === undefined) {
 			throw new Error(
@@ -244,13 +268,13 @@ const describeJson = (text: string, outDir: string, files: Files): unknown => {
 			);
 		}
 
-		reportedBytes += artifact.bytes;
-		anyGzip ||= found.gzip;
+		const release = decidedByRelease(artifact.path, found.gzip);
+		anyRelease ||= release;
 
 		// The directory is this run's temporary one; the file name is the output.
 		return Object.assign({}, artifact, {
 			path: `<outDir>/${basename(artifact.path)}`,
-			...(found.gzip ? { bytes: BYTES } : {}),
+			...(release ? { bytes: BYTES } : {}),
 		});
 	});
 
@@ -263,7 +287,7 @@ const describeJson = (text: string, outDir: string, files: Files): unknown => {
 	const normalized = {
 		...json,
 		elapsedMs: "<elapsedMs>",
-		totals: anyGzip ? { ...json.totals, artifactBytes: BYTES } : json.totals,
+		totals: anyRelease ? { ...json.totals, artifactBytes: BYTES } : json.totals,
 		artifacts: described,
 	};
 
@@ -277,23 +301,26 @@ const describeJson = (text: string, outDir: string, files: Files): unknown => {
  * The printed summary, line by line.
  *
  * Kept as lines rather than one blob so a diff points at the line that moved.
- * Only the sizes gzip decides are replaced — the lines naming a packed archive,
- * and the total that sums them. A size the fixtures decide stays, so
- * "downloaded 3 packages (126 B)" is still a value this suite holds still.
+ * A size is replaced only where the release decides it: the lines naming a
+ * packed archive, the manifest or the guide, and the total that sums them. A
+ * size the fixtures decide stays, so "downloaded 3 packages (132 B)" is a value
+ * this suite holds still.
  */
 const describeText = (text: string, outDir: string, files: Files): ReadonlyArray<string> => {
-	const packed = [...files].filter(([, file]) => file.gzip).map(([path]) => basename(path));
+	const released = [...files]
+		.filter(([path, file]) => decidedByRelease(path, file.gzip))
+		.map(([path]) => basename(path));
 
 	return scrub(text, outDir)
 		.replaceAll(/\d+(\.\d+)?(ms|s)\b/gu, "<time>")
 		.split("\n")
 		.map((line) => line.trimEnd())
 		.map((line) =>
-			packed.some((name) => line.includes(name)) || (packed.length > 0 && isTotals(line))
+			released.some((name) => line.includes(name)) || (released.length > 0 && isTotals(line))
 				? line.replaceAll(/\d+(\.\d+)? (B|KB|MB|GB)\b/gu, BYTES)
 				: line,
 		);
 };
 
-/** `  3 artifacts in ./out (11.4 KB total)`, the one line that sums the archives. */
+/** `  3 artifacts in ./out (11.4 KB total)`, the one line that sums the rest. */
 const isTotals = (line: string): boolean => /\bartifacts? in\b/u.test(line);
