@@ -33,6 +33,77 @@ the diff: the formatter also sorts imports.
 `pnpm exec turbo run docs:gen --filter=@packall/web`: a new subpath needs a description in
 `apps/web/scripts/api-reference.mjs`, and the site build fails without one.
 
+### The conformance snapshots
+
+`packages/cli/e2e/conformance` runs the real command over a table of pinned specs, against
+recorded packuments rather than a network, and records what each run produced: the requests it
+made, the printed summary, `--json`, and every file in the output tree. `pnpm verify` runs it;
+`pnpm exec turbo run conformance` runs it alone.
+
+**A snapshot that moves unasked is a defect, not a stale fixture.** Whatever changed, changed what
+a user receives, so a moved snapshot is read rather than absorbed.
+
+Recording is for a case that has no snapshot yet, or for a fixture that was deliberately changed:
+
+```bash
+pnpm exec turbo run conformance -- -u
+```
+
+That writes every case whose output differs, not only the one you added, so read the diff before
+committing it: any other case it rewrote is a change you had not accounted for. **Recording is
+never how an existing expectation is brought up to date.** When an approved change alters what a
+case produces, [the policy below](#when-a-change-is-meant-to-move-the-output) applies instead —
+the npm expectations stay as they are and the comparison adapts. Either way, say in the merge
+request which lines moved and why.
+
+To add a package to the recorded registry, list its versions in
+`packages/cli/e2e/conformance/__fixtures__/packages.json`, then:
+
+```bash
+node packages/cli/scripts/record-registry.mjs
+pnpm exec oxfmt packages/cli/e2e/conformance/__fixtures__/registry
+```
+
+That script is the only thing here that talks to npmjs.
+
+#### When a change is meant to move the output
+
+An approved change may alter what a run produces — the manifest gaining a version, `--json`
+gaining a field, a new request the walk has to make. **Adapt what the suite compares; do not
+re-record what it expects of npm.** The recorded expectations are the evidence that npm behaviour
+did not drift while something else changed, and regenerating them to match new output spends
+exactly the thing the suite is for.
+
+So, for a change of that kind:
+
+- **Keep every npm fact compared as strictly as it is now** — package selection, the reason each
+  package is present, file paths and names, URLs, hashes, reported sizes, totals, request counts.
+  Map an old representation and a new one onto those same facts rather than relaxing either.
+- **Assert the new shape separately.** A new field, a new file list, a new kind of request gets its
+  own assertions, including that it agrees with the fields it duplicates. Exclude only the specific
+  approved addition from the older comparison, by name.
+- **Never widen a comparison to make output pass.** Partial matching, filtering unknown fields,
+  ignoring a file, or a layer of indirection that compares less than this one does are all ways of
+  keeping the suite green while it stops holding anything.
+
+Whatever the change, the suite has to keep failing on: a package appearing or disappearing from a
+closure, a file missing or renamed, a wrong hash, a size reported that the file on disk does not
+have, and a file downloaded twice. Check that by mutation, in the merge request that makes the
+change.
+
+**In practice this is a small edit to `e2e/conformance/describe.ts`,** and where a recorded input
+genuinely has to change, a hand edit to the fixture file that has to change. Neither script is
+involved:
+
+- `-u` rewrites the expectations, which is the thing being preserved.
+- `record-registry.mjs` re-fetches from npmjs, and the fixtures are only frozen because nobody has.
+  A recorded packument holding a floating range — `csstype: "^3.0.2"` — resolves to whatever is
+  published on the day it is fetched, so re-running it can change a closure, and then every case
+  that closure appears in, for a reason that has nothing to do with the change being made.
+
+Reaching for either is the mistake this section exists to prevent. If an approved change seems to
+require one, that is the point to stop and say so in the merge request.
+
 **Add a changeset** with `pnpm run changeset` for any change a consumer of a published package would
 notice, including changes to exported symbols' doc comments, which appear in the generated API
 reference on the site. Changes that only touch tests, notes or repository metadata need none.

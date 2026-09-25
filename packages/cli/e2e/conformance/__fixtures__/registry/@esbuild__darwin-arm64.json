@@ -1,0 +1,30 @@
+{
+	"name": "@esbuild/darwin-arm64",
+	"dist-tags": {
+		"latest": "0.23.0"
+	},
+	"versions": {
+		"0.23.0": {
+			"name": "@esbuild/darwin-arm64",
+			"version": "0.23.0",
+			"dist": {
+				"shasum": "d996187a606c9534173ebd78c58098a44dd7ef9e",
+				"tarball": "https://registry.npmjs.org/@esbuild/darwin-arm64/-/darwin-arm64-0.23.0.tgz",
+				"fileCount": 3,
+				"integrity": "sha512-YLntie/IdS31H54Ogdn+v50NuoWF5BDkEUFpiOChVa9UnKpftgwzZRrI4J132ETIi+D8n6xh9IviFV3eXdxfow==",
+				"signatures": [
+					{
+						"sig": "MEMCHxHJL7PTcSFob5UEBd+Gw+IJnVbV+mzPsk8kVQRnqHECIFwKFgt4O/ddbRRLdpe30TqcNhi++Ne9BPt0X+i3hyal",
+						"keyid": "SHA256:jl3bwswu80PjjokCgh0o2w5c2U4LhQAE57gj9cz1kzA"
+					}
+				],
+				"unpackedSize": 9576177
+			},
+			"engines": {
+				"node": ">=18"
+			},
+			"os": ["darwin"],
+			"cpu": ["arm64"]
+		}
+	}
+}

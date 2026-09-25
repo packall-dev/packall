@@ -1,0 +1,30 @@
+{
+	"name": "@esbuild/freebsd-x64",
+	"dist-tags": {
+		"latest": "0.23.0"
+	},
+	"versions": {
+		"0.23.0": {
+			"name": "@esbuild/freebsd-x64",
+			"version": "0.23.0",
+			"dist": {
+				"shasum": "1003a6668fe1f5d4439e6813e5b09a92981bc79d",
+				"tarball": "https://registry.npmjs.org/@esbuild/freebsd-x64/-/freebsd-x64-0.23.0.tgz",
+				"fileCount": 3,
+				"integrity": "sha512-XKDVu8IsD0/q3foBzsXGt/KjD/yTKBCIwOHE1XwiXmrRwrX6Hbnd5Eqn/WvDekddK21tfszBSrE/WMaZh+1buQ==",
+				"signatures": [
+					{
+						"sig": "MEQCIBeV8kcXaa3fHkWxKOWPELaxp+PiEIlTmUyWeYF/DKy6AiBrL5iRTghrLp1flayINNVSvCoJ4HpHVi1qZhe8Oce0cw==",
+						"keyid": "SHA256:jl3bwswu80PjjokCgh0o2w5c2U4LhQAE57gj9cz1kzA"
+					}
+				],
+				"unpackedSize": 9966251
+			},
+			"engines": {
+				"node": ">=18"
+			},
+			"os": ["freebsd"],
+			"cpu": ["x64"]
+		}
+	}
+}

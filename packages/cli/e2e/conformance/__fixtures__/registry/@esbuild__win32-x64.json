@@ -1,0 +1,30 @@
+{
+	"name": "@esbuild/win32-x64",
+	"dist-tags": {
+		"latest": "0.23.0"
+	},
+	"versions": {
+		"0.23.0": {
+			"name": "@esbuild/win32-x64",
+			"version": "0.23.0",
+			"dist": {
+				"shasum": "db44a6a08520b5f25bbe409f34a59f2d4bcc7ced",
+				"tarball": "https://registry.npmjs.org/@esbuild/win32-x64/-/win32-x64-0.23.0.tgz",
+				"fileCount": 3,
+				"integrity": "sha512-Arm+WgUFLUATuoxCJcahGuk6Yj9Pzxd6l11Zb/2aAuv5kWWvvfhLFo2fni4uSK5vzlUdCGZ/BdV5tH8klj8p8g==",
+				"signatures": [
+					{
+						"sig": "MEUCIQCx0S9XoGOhN4p5dXk7xc1HYXTBBj6FzGGzIuIIhTegsQIgLD1AG1UAtL3FP08V4BsT72m9mlneSNrA2qvD2X0PpUQ=",
+						"keyid": "SHA256:jl3bwswu80PjjokCgh0o2w5c2U4LhQAE57gj9cz1kzA"
+					}
+				],
+				"unpackedSize": 10228741
+			},
+			"engines": {
+				"node": ">=18"
+			},
+			"os": ["win32"],
+			"cpu": ["x64"]
+		}
+	}
+}

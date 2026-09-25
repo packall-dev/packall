@@ -1,0 +1,30 @@
+{
+	"name": "@esbuild/linux-riscv64",
+	"dist-tags": {
+		"latest": "0.23.0"
+	},
+	"versions": {
+		"0.23.0": {
+			"name": "@esbuild/linux-riscv64",
+			"version": "0.23.0",
+			"dist": {
+				"shasum": "f9d2ef8356ce6ce140f76029680558126b74c780",
+				"tarball": "https://registry.npmjs.org/@esbuild/linux-riscv64/-/linux-riscv64-0.23.0.tgz",
+				"fileCount": 3,
+				"integrity": "sha512-HEtaN7Y5UB4tZPeQmgz/UhzoEyYftbMXrBCUjINGjh3uil+rB/QzzpMshz3cNUxqXN7Vr93zzVtpIDL99t9aRw==",
+				"signatures": [
+					{
+						"sig": "MEYCIQD5j0LQ74s/fEVsLF44ZEF9snU38zl86E4paanqs7LRnQIhAN5wIjXV5pHR8nXSwx5gh91ChncLdQ3w18pfFxZqCegO",
+						"keyid": "SHA256:jl3bwswu80PjjokCgh0o2w5c2U4LhQAE57gj9cz1kzA"
+					}
+				],
+				"unpackedSize": 9306799
+			},
+			"engines": {
+				"node": ">=18"
+			},
+			"os": ["linux"],
+			"cpu": ["riscv64"]
+		}
+	}
+}

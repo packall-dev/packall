@@ -1,0 +1,32 @@
+{
+	"name": "react",
+	"dist-tags": {
+		"latest": "18.2.0"
+	},
+	"versions": {
+		"18.2.0": {
+			"name": "react",
+			"version": "18.2.0",
+			"dependencies": {
+				"loose-envify": "^1.1.0"
+			},
+			"dist": {
+				"shasum": "555bd98592883255fa00de14f1151a917b5d77d5",
+				"tarball": "https://registry.npmjs.org/react/-/react-18.2.0.tgz",
+				"fileCount": 20,
+				"integrity": "sha512-/3IjMdb2L9QbBdWiW5e3P2/npwMBaU9mHCSCUzNln0ZCYbcfTsGbTJrU/kGemdH2IWmB2ioZ+zkxtmq6g09fGQ==",
+				"signatures": [
+					{
+						"sig": "MEQCIAXfb8FM76qfXX+VU3UqdUnzSzzf0VgxKIAyTaIcyQlGAiBZe9RowzzXQj/a6oUglf6hle9ljtoHOuVgDBABfbEcYQ==",
+						"keyid": "SHA256:jl3bwswu80PjjokCgh0o2w5c2U4LhQAE57gj9cz1kzA"
+					}
+				],
+				"unpackedSize": 316108,
+				"npm-signature": "-----BEGIN PGP SIGNATURE-----\r\nVersion: OpenPGP.js v4.10.10\r\nComment: https://openpgpjs.org\r\n\r\nwsFzBAEBCAAGBQJiqOWeACEJED1NWxICdlZqFiEECWMYAoorWMhJKdjhPU1b\r\nEgJ2VmoECw//QMI1Qhe6EvvhDEk8J/2Isap0QvYd8hnk1AXTVepDmoG1lbbT\r\n79ixKRxVJenkva4h/q66/ati80BH5GkKl26Q37gdV73e8OwECrS+3PfyEqqZ\r\nYlST029ICXSiZ8iNJm18Tl+db6UMJ4PwDyPMomCEiwgtWHkB2QVPejHdZnqj\r\nDhy4sM91BhzhJbEhsDcjG97u9c6+eMJYT15uraOBt0447qM0uqr/R+qD5Wil\r\nMzbmqVUT8wk09vGxpXeOfqWwDvRXwlEAJZEKrAp0G8QLTERv97QP1dnMfQ/z\r\nN1S0D3nVi2Z/5y6dwLhvNUA9cYomKO1Aqjb/rC6xiqJSI2WW9diLXjxO1y/e\r\nSwpViB1AGrj3pJDcyMHpdZboYJBDaHu8kGAiRe0q8n5Ytyq/kUkm1Nzd7v05\r\nLPz//TBwzcWIk+GUe4QwPr9llQUBtnQ/zmZ/zFTNmWZy/n/6VDJaPGZLrxBM\r\nJFaLaFQPDCM7BWnDIxlSzXRuHRxwfLKTLrCNpf42qDOS47DBZLFxrrgo++Vv\r\nGqHtn/h0/ljUYFM9HqzYiKHPpqlfKR/7ZfMrHUj5bhK2qa2myY3YShpKLt6q\r\nrEmt1sc644vphuf1pMtWC7eFD+RxblhD2ppp6rwtweQx55ykdJIG9j6yvMra\r\n6GUbN6wNDv2iU+boWdm4uvf8Ptip0HwQWIw=\r\n=Ca+R\r\n-----END PGP SIGNATURE-----\r\n"
+			},
+			"engines": {
+				"node": ">=0.10.0"
+			}
+		}
+	}
+}

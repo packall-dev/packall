@@ -9,6 +9,9 @@
 			// from its prerelease caret range, which otherwise admits one built against a
 			// later `effect`.
 			"ignoreDependencies": ["@effect/platform-node-shared"],
+			// Run by hand to refresh the conformance suite's recorded packuments, so
+			// nothing imports it.
+			"entry": ["scripts/record-registry.mjs"],
 		},
 		"apps/web": {
 			"ignoreIssues": {

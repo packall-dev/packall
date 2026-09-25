@@ -1,0 +1,30 @@
+{
+	"name": "@esbuild/openbsd-arm64",
+	"dist-tags": {
+		"latest": "0.23.0"
+	},
+	"versions": {
+		"0.23.0": {
+			"name": "@esbuild/openbsd-arm64",
+			"version": "0.23.0",
+			"dist": {
+				"shasum": "72fc55f0b189f7a882e3cf23f332370d69dfd5db",
+				"tarball": "https://registry.npmjs.org/@esbuild/openbsd-arm64/-/openbsd-arm64-0.23.0.tgz",
+				"fileCount": 3,
+				"integrity": "sha512-suXjq53gERueVWu0OKxzWqk7NxiUWSUlrxoZK7usiF50C6ipColGR5qie2496iKGYNLhDZkPxBI3erbnYkU0rQ==",
+				"signatures": [
+					{
+						"sig": "MEYCIQC+6h7RMC61xshWJXxB2NX3iozt8AHPyBJ9BOWyAOzwNgIhAKwrYcLuJMl0r2TC2hEqwhn2jpyhGtg4NEZHlCzL7Erf",
+						"keyid": "SHA256:jl3bwswu80PjjokCgh0o2w5c2U4LhQAE57gj9cz1kzA"
+					}
+				],
+				"unpackedSize": 9372461
+			},
+			"engines": {
+				"node": ">=18"
+			},
+			"os": ["openbsd"],
+			"cpu": ["arm64"]
+		}
+	}
+}

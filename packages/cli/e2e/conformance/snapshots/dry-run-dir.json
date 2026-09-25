@@ -1,0 +1,23 @@
+{
+	"requests": {
+		"https://registry.npmjs.org/js-tokens": 1,
+		"https://registry.npmjs.org/loose-envify": 1,
+		"https://registry.npmjs.org/react": 1
+	},
+	"stdout": null,
+	"stderr": [
+		"Checking registry…",
+		"Resolving 1 spec…",
+		"  resolved 3 packages in <time>",
+		"",
+		"Dry run — nothing downloaded. 3 packages would be bundled:",
+		"  react → 18.2.0  (3 packages in closure)",
+		"",
+		"  Re-run without --dry-run to fetch them:",
+		"",
+		"    packall react@18.2.0 --layout dir --out ./out",
+		"",
+		""
+	],
+	"tree": {}
+}

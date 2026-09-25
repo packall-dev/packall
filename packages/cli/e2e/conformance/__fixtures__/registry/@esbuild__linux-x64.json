@@ -1,0 +1,30 @@
+{
+	"name": "@esbuild/linux-x64",
+	"dist-tags": {
+		"latest": "0.23.0"
+	},
+	"versions": {
+		"0.23.0": {
+			"name": "@esbuild/linux-x64",
+			"version": "0.23.0",
+			"dist": {
+				"shasum": "c8409761996e3f6db29abcf9b05bee8d7d80e910",
+				"tarball": "https://registry.npmjs.org/@esbuild/linux-x64/-/linux-x64-0.23.0.tgz",
+				"fileCount": 3,
+				"integrity": "sha512-a3pMQhUEJkITgAw6e0bWA+F+vFtCciMjW/LPtoj99MhVt+Mfb6bbL9hu2wmTZgNd994qTAEw+U/r6k3qHWWaOQ==",
+				"signatures": [
+					{
+						"sig": "MEUCIQDye5fEWD1IDZuwD4t8L04iB38Ken4K0egIAlsJF5VltAIgYDFqJ60otXhWTUo2rKmITcsK0gep7zzQXfh1icMESpk=",
+						"keyid": "SHA256:jl3bwswu80PjjokCgh0o2w5c2U4LhQAE57gj9cz1kzA"
+					}
+				],
+				"unpackedSize": 9970329
+			},
+			"engines": {
+				"node": ">=18"
+			},
+			"os": ["linux"],
+			"cpu": ["x64"]
+		}
+	}
+}

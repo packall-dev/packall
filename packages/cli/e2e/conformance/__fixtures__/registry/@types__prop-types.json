@@ -1,0 +1,35 @@
+{
+	"name": "@types/prop-types",
+	"dist-tags": {
+		"ts5.8": "15.7.15",
+		"ts5.3": "15.7.15",
+		"ts5.1": "15.7.15",
+		"ts5.5": "15.7.15",
+		"ts5.2": "15.7.15",
+		"ts5.4": "15.7.15",
+		"latest": "15.7.15",
+		"ts5.6": "15.7.15",
+		"ts5.9": "15.7.15",
+		"ts5.7": "15.7.15",
+		"ts6.0": "15.7.15"
+	},
+	"versions": {
+		"15.7.15": {
+			"name": "@types/prop-types",
+			"version": "15.7.15",
+			"dist": {
+				"shasum": "e6e5a86d602beaca71ce5163fadf5f95d70931c7",
+				"tarball": "https://registry.npmjs.org/@types/prop-types/-/prop-types-15.7.15.tgz",
+				"fileCount": 5,
+				"integrity": "sha512-F6bEyamV9jKGAFBEmlQnesRPGOQqS2+Uwi0Em15xenOxHaf2hv6L8YCVn3rPdPJOiJfPiCnLIRyvwVaqMY3MIw==",
+				"signatures": [
+					{
+						"sig": "MEYCIQCxk2W6Npp6UuAdhaH2MZZBjL9x0uneevz5PEAPA9oWCgIhAODt1nrAAd7jSPU4l6e46ibi5t946YAmR4TPe9wDWdbG",
+						"keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+					}
+				],
+				"unpackedSize": 7416
+			}
+		}
+	}
+}

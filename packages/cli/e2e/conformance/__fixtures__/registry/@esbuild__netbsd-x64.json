@@ -1,0 +1,30 @@
+{
+	"name": "@esbuild/netbsd-x64",
+	"dist-tags": {
+		"latest": "0.23.0"
+	},
+	"versions": {
+		"0.23.0": {
+			"name": "@esbuild/netbsd-x64",
+			"version": "0.23.0",
+			"dist": {
+				"shasum": "ba70db0114380d5f6cfb9003f1d378ce989cd65c",
+				"tarball": "https://registry.npmjs.org/@esbuild/netbsd-x64/-/netbsd-x64-0.23.0.tgz",
+				"fileCount": 3,
+				"integrity": "sha512-cRK+YDem7lFTs2Q5nEv/HHc4LnrfBCbH5+JHu6wm2eP+d8OZNoSMYgPZJq78vqQ9g+9+nMuIsAO7skzphRXHyw==",
+				"signatures": [
+					{
+						"sig": "MEUCIQCls1sDysbtncwieSNot7uWWUFwH9Ne0xfneibgVYviuQIgdJO5sEc5NzZzgtpnMv63XQ+iR0FEfEvr2L1WFZJAidE=",
+						"keyid": "SHA256:jl3bwswu80PjjokCgh0o2w5c2U4LhQAE57gj9cz1kzA"
+					}
+				],
+				"unpackedSize": 9946009
+			},
+			"engines": {
+				"node": ">=18"
+			},
+			"os": ["netbsd"],
+			"cpu": ["x64"]
+		}
+	}
+}
