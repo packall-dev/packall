@@ -1,5 +1,7 @@
 // Records the packuments the conformance suite replays, and is the only thing
-// in this repository that talks to npmjs. CONTRIBUTING says when to run it.
+// in this repository that talks to npmjs. Run it to add a package to the replay
+// set, never to absorb a change in what the tool produces: CONTRIBUTING says
+// what to do instead, and why re-fetching moves closures on its own.
 //
 // Each packument is trimmed to the versions the suite's `packages.json` lists.
 // A floating range in one of them — `csstype: "^3.0.2"` — resolves against the

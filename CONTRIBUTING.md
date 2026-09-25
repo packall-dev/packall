@@ -91,6 +91,19 @@ closure, a file missing or renamed, a wrong hash, a size reported that the file 
 have, and a file downloaded twice. Check that by mutation, in the merge request that makes the
 change.
 
+**In practice this is a small edit to `e2e/conformance/describe.ts`,** and where a recorded input
+genuinely has to change, a hand edit to the fixture file that has to change. Neither script is
+involved:
+
+- `-u` rewrites the expectations, which is the thing being preserved.
+- `record-registry.mjs` re-fetches from npmjs, and the fixtures are only frozen because nobody has.
+  A recorded packument holding a floating range — `csstype: "^3.0.2"` — resolves to whatever is
+  published on the day it is fetched, so re-running it can change a closure, and then every case
+  that closure appears in, for a reason that has nothing to do with the change being made.
+
+Reaching for either is the mistake this section exists to prevent. If an approved change seems to
+require one, that is the point to stop and say so in the merge request.
+
 **Add a changeset** with `pnpm run changeset` for any change a consumer of a published package would
 notice, including changes to exported symbols' doc comments, which appear in the generated API
 reference on the site. Changes that only touch tests, notes or repository metadata need none.
