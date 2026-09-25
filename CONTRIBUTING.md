@@ -35,7 +35,7 @@ the diff: the formatter also sorts imports.
 
 ### The conformance snapshots
 
-`packages/cli/test/conformance` runs the real command over a table of pinned specs, against
+`packages/cli/e2e/conformance` runs the real command over a table of pinned specs, against
 recorded packuments rather than a network, and records what each run produced: the requests it
 made, the printed summary, `--json`, and every file in the output tree. `pnpm verify` runs it;
 `pnpm exec turbo run conformance` runs it alone.
@@ -49,11 +49,11 @@ pnpm exec turbo run conformance -- -u
 ```
 
 To add a package to the recorded registry, list its versions in
-`packages/cli/test/conformance/__fixtures__/packages.json`, then:
+`packages/cli/e2e/conformance/__fixtures__/packages.json`, then:
 
 ```bash
 node packages/cli/scripts/record-registry.mjs
-pnpm exec oxfmt packages/cli/test/conformance/__fixtures__/registry
+pnpm exec oxfmt packages/cli/e2e/conformance/__fixtures__/registry
 ```
 
 That script is the only thing here that talks to npmjs.

@@ -1,7 +1,7 @@
 // Records the packuments the conformance suite replays, and is the only thing
 // in this repository that talks to npmjs. CONTRIBUTING says when to run it.
 //
-// Each packument is trimmed to the versions `__fixtures__/packages.json` lists.
+// Each packument is trimmed to the versions the suite's `packages.json` lists.
 // A floating range in one of them — `csstype: "^3.0.2"` — resolves against the
 // registry as it was on the day of recording, so re-recording can pull in a
 // different version, and the closure it belongs to has to be relisted with it.
@@ -14,7 +14,7 @@ const REGISTRY = "https://registry.npmjs.org/";
 const ACCEPT = "application/vnd.npm.install-v1+json; q=1.0, application/json; q=0.8, */*";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const fixtureDir = join(here, "..", "test", "conformance", "__fixtures__", "registry");
+const fixtureDir = join(here, "..", "e2e", "conformance", "__fixtures__", "registry");
 
 /** The registry addresses a scoped package with an encoded slash. */
 const encodeName = (name) =>
@@ -24,10 +24,7 @@ const encodeName = (name) =>
 const fileNameFor = (name) => `${name.replace("/", "__")}.json`;
 
 const wanted = JSON.parse(
-	await readFile(
-		join(here, "..", "test", "conformance", "__fixtures__", "packages.json"),
-		"utf8",
-	),
+	await readFile(join(here, "..", "e2e", "conformance", "__fixtures__", "packages.json"), "utf8"),
 );
 
 await mkdir(fixtureDir, { recursive: true });

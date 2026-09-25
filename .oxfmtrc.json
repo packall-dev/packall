@@ -64,7 +64,7 @@
 		"packages/core/test/input-file.test.ts",
 		// Written by the conformance suite and compared byte for byte; the
 		// formatter would rewrite them into a shape the next run does not produce.
-		"packages/cli/test/conformance/snapshots/**",
+		"packages/cli/e2e/conformance/snapshots/**",
 		".agents/skills/**",
 		".claude/**",
 		"pnpm-lock.yaml"
