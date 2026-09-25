@@ -41,12 +41,20 @@ made, the printed summary, `--json`, and every file in the output tree. `pnpm ve
 `pnpm exec turbo run conformance` runs it alone.
 
 **A snapshot that moves unasked is a defect, not a stale fixture.** Whatever changed, changed what
-a user receives. When the move is intended, re-record it and say in the merge request which lines
-moved and why:
+a user receives, so a moved snapshot is read rather than absorbed.
+
+Recording is for a case that has no snapshot yet, or for a fixture that was deliberately changed:
 
 ```bash
 pnpm exec turbo run conformance -- -u
 ```
+
+That writes every case whose output differs, not only the one you added, so read the diff before
+committing it: any other case it rewrote is a change you had not accounted for. **Recording is
+never how an existing expectation is brought up to date.** When an approved change alters what a
+case produces, [the policy below](#when-a-change-is-meant-to-move-the-output) applies instead —
+the npm expectations stay as they are and the comparison adapts. Either way, say in the merge
+request which lines moved and why.
 
 To add a package to the recorded registry, list its versions in
 `packages/cli/e2e/conformance/__fixtures__/packages.json`, then:
