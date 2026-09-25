@@ -58,6 +58,31 @@ pnpm exec oxfmt packages/cli/e2e/conformance/__fixtures__/registry
 
 That script is the only thing here that talks to npmjs.
 
+#### When a change is meant to move the output
+
+An approved change may alter what a run produces — the manifest gaining a version, `--json`
+gaining a field, a new request the walk has to make. **Adapt what the suite compares; do not
+re-record what it expects of npm.** The recorded expectations are the evidence that npm behaviour
+did not drift while something else changed, and regenerating them to match new output spends
+exactly the thing the suite is for.
+
+So, for a change of that kind:
+
+- **Keep every npm fact compared as strictly as it is now** — package selection, the reason each
+  package is present, file paths and names, URLs, hashes, reported sizes, totals, request counts.
+  Map an old representation and a new one onto those same facts rather than relaxing either.
+- **Assert the new shape separately.** A new field, a new file list, a new kind of request gets its
+  own assertions, including that it agrees with the fields it duplicates. Exclude only the specific
+  approved addition from the older comparison, by name.
+- **Never widen a comparison to make output pass.** Partial matching, filtering unknown fields,
+  ignoring a file, or a layer of indirection that compares less than this one does are all ways of
+  keeping the suite green while it stops holding anything.
+
+Whatever the change, the suite has to keep failing on: a package appearing or disappearing from a
+closure, a file missing or renamed, a wrong hash, a size reported that the file on disk does not
+have, and a file downloaded twice. Check that by mutation, in the merge request that makes the
+change.
+
 **Add a changeset** with `pnpm run changeset` for any change a consumer of a published package would
 notice, including changes to exported symbols' doc comments, which appear in the generated API
 reference on the site. Changes that only touch tests, notes or repository metadata need none.
