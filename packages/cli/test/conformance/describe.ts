@@ -307,19 +307,28 @@ const describeJson = (text: string, outDir: string, files: Files): unknown => {
  * this suite holds still.
  */
 const describeText = (text: string, outDir: string, files: Files): ReadonlyArray<string> => {
-	const released = [...files]
-		.filter(([path, file]) => decidedByRelease(path, file.gzip))
-		.map(([path]) => basename(path));
+	const released = [...files].flatMap(([path, file]) =>
+		decidedByRelease(path, file.gzip) ? basename(path) : [],
+	);
 
-	return scrub(text, outDir)
+	const lines = scrub(text, outDir)
 		.replaceAll(/\d+(\.\d+)?(ms|s)\b/gu, "<time>")
 		.split("\n")
-		.map((line) => line.trimEnd())
-		.map((line) =>
-			released.some((name) => line.includes(name)) || (released.length > 0 && isTotals(line))
-				? line.replaceAll(/\d+(\.\d+)? (B|KB|MB|GB)\b/gu, BYTES)
-				: line,
-		);
+		.map((line) => line.trimEnd());
+
+	const names = (line: string): boolean => released.some((name) => line.includes(name));
+
+	// The total sums the artifacts listed above it, so it moves only when one of
+	// them does. `dir` reports its tree, whose size is the sum of what was
+	// downloaded: the manifest and the guide sit inside it without being listed,
+	// and that total stands still.
+	const totalMoves = lines.some(names);
+
+	return lines.map((line) =>
+		names(line) || (totalMoves && isTotals(line))
+			? line.replaceAll(/\d+(\.\d+)? (B|KB|MB|GB)\b/gu, BYTES)
+			: line,
+	);
 };
 
 /** `  3 artifacts in ./out (11.4 KB total)`, the one line that sums the rest. */
