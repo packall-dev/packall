@@ -13,8 +13,11 @@ import { decodeManifest, decodePackument } from "./schemas/packument.js";
  * the envelope that carried it, which every real registry makes redundant and
  * some extensions do not.
  *
- * A version's one tarball becomes its only dist, named the way the registry
- * serves it under `<name>/-/`.
+ * A version's one tarball becomes its only dist, named `<bare>-<version>.tgz`
+ * as npm's layout places it under `<name>/-/`. The name never comes from
+ * `dist.tarball`: a proxy may point that URL at another path, or at one with
+ * no file name in it, and a bundle keeps npm's layout either way. The URL is
+ * still what a download fetches.
  */
 export const parsePackument = (name: string, body: unknown): Packument | null => {
 	const decoded = decodePackument(body);

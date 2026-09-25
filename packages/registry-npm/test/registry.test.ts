@@ -149,6 +149,24 @@ describe("parsePackument", () => {
 		expect(v11.dists[0].integrity).toBeUndefined();
 	});
 
+	// A bundle keeps npm's layout, so the stored name is the canonical one even
+	// when the registry serves the file from somewhere else.
+	it("names a dist the npm way, whatever its tarball URL", () => {
+		const packument = defined(
+			parsePackument("@acme/demo", {
+				versions: {
+					"1.0.0": {
+						version: "1.0.0",
+						dist: { tarball: "https://r/download/@acme/demo/1.0.0/abc123" },
+					},
+				},
+			}),
+		);
+		const dist = defined(packument.versions["1.0.0"]).dists[0];
+		expect(dist.filename).toBe("demo-1.0.0.tgz");
+		expect(dist.tarball).toBe("https://r/download/@acme/demo/1.0.0/abc123");
+	});
+
 	it("defaults dist-tags to empty rather than failing", () => {
 		const packument = defined(
 			parsePackument("demo", { versions: { "1.0.0": raw.versions["1.0.0"] } }),

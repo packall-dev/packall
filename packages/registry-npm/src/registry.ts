@@ -100,8 +100,9 @@ export const isTransient = (error: BundlerError): boolean => {
  * Two modes, and the rule is total — there are no special cases:
  *
  * - **off (default):** use `dist.tarball`, the URL the registry gave us,
- *   verbatim. It is normally right, and it is the only thing that knows about
- *   non-standard file names.
+ *   verbatim. It is normally right, and it is the only thing that knows where
+ *   a registry keeps a file it serves from somewhere other than the standard
+ *   path.
  * - **on:** derive the URL from the configured registry and the package's own
  *   identity, ignoring what the registry returned. This is what
  *   `--rewrite-tarball-host` means, and it is the whole reason the flag exists.

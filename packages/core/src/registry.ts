@@ -8,8 +8,10 @@ import type { BundlerError } from "./errors.js";
 export type PackageDist = {
 	readonly tarball: string;
 	/**
-	 * The file's name as the registry serves it, e.g. `core-7.24.0.tgz` for
+	 * The file's name in the registry's own layout, e.g. `core-7.24.0.tgz` for
 	 * `@babel/core@7.24.0`. Registry-shaped layouts store the file under it.
+	 * The backend chooses it, so it need not match the last segment of
+	 * `tarball`.
 	 */
 	readonly filename: string;
 	/** SRI string, e.g. `sha512-...`. Preferred over `shasum`. */
