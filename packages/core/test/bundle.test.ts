@@ -5,13 +5,22 @@
  * behaviours: leaving debris in the working directory, hanging on a dead
  * network, and producing a bundle whose contents nobody can audit.
  */
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readdirSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { NodeServices } from "@effect/platform-node";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import { list } from "tar";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -27,9 +36,12 @@ import { defined } from "./defined.js";
 import { layerFakeRegistry, type Catalog, type FakeRegistryOptions } from "./fake-registry.js";
 
 let workDir: string;
+let stagingRoot: string;
 
 beforeEach(() => {
 	workDir = mkdtempSync(join(tmpdir(), "packall-test-"));
+	stagingRoot = join(workDir, "staging");
+	mkdirSync(stagingRoot);
 });
 
 afterEach(() => {
@@ -45,6 +57,24 @@ const catalog: Catalog = {
 	util: { "1.0.0": {} },
 	other: { "1.0.0": { dependencies: { util: "1.0.0" } } },
 };
+
+/**
+ * The Node file system, with temp directories made under this test's own
+ * `stagingRoot` rather than the shared system temp directory, where other
+ * suites running in parallel create and remove entries of their own.
+ */
+const layerFileSystem = Layer.effect(
+	FileSystem.FileSystem,
+	Effect.map(FileSystem.FileSystem, (fs) =>
+		FileSystem.FileSystem.of({
+			...fs,
+			makeTempDirectory: (options) =>
+				fs.makeTempDirectory({ ...options, directory: stagingRoot }),
+			makeTempDirectoryScoped: (options) =>
+				fs.makeTempDirectoryScoped({ ...options, directory: stagingRoot }),
+		}),
+	),
+).pipe(Layer.provide(NodeServices.layer));
 
 const bundleEffect = (
 	specs: ReadonlyArray<string>,
@@ -68,6 +98,7 @@ const bundleEffect = (
 				Progress.layerSilent,
 				layerArchiver,
 				NodeServices.layer,
+				layerFileSystem,
 			),
 		),
 	);
@@ -81,9 +112,8 @@ const runBundle = (
 ): Promise<BundleResult> =>
 	Effect.runPromise(bundleEffect(specs, overrides, registryOptions, registryCatalog));
 
-/** Staging directories this tool left behind in the system temp directory. */
-const tempEntries = (): ReadonlyArray<string> =>
-	readdirSync(tmpdir()).filter((name) => name.startsWith("packall-") && !name.includes("test"));
+/** Staging directories this test's runs have left behind. */
+const stagingEntries = (): ReadonlyArray<string> => readdirSync(stagingRoot);
 
 /** Entry names inside a tarball. */
 const entriesOf = async (tarballPath: string): Promise<Array<string>> => {
@@ -560,19 +590,17 @@ describe("bundle — integrity", () => {
 
 describe("bundle — the working directory is never touched", () => {
 	it("removes its staging directory on success", async () => {
-		const before = tempEntries().length;
 		await runBundle(["app@1.0.0"]);
-		expect(tempEntries().length).toBe(before);
+		expect(stagingEntries()).toEqual([]);
 	});
 
 	// The original tool's worst habit: crashing mid-run and leaving a partial
 	// tree behind in whatever directory you happened to be standing in.
 	it("removes its staging directory when the run fails", async () => {
-		const before = tempEntries().length;
 		await expect(
 			runBundle(["bad@1.0.0"], {}, {}, { bad: { "1.0.0": { corruptIntegrity: true } } }),
 		).rejects.toThrow("Integrity check failed for bad@1.0.0");
-		expect(tempEntries().length).toBe(before);
+		expect(stagingEntries()).toEqual([]);
 	});
 
 	// This is the Ctrl-C path. `NodeRuntime.runMain` turns SIGINT into exactly
@@ -582,15 +610,14 @@ describe("bundle — the working directory is never touched", () => {
 	// `child.kill("SIGINT")` there maps to `TerminateProcess`, which runs no
 	// handler at all.
 	it("removes its staging directory when the run is interrupted mid-download", async () => {
-		const before = tempEntries().length;
 		const fiber = Effect.runFork(bundleEffect(["app@1.0.0"], {}, { downloadDelayMs: 2_000 }));
 
 		// Long enough to be inside the download phase, well short of the delay.
 		await new Promise((resolve) => setTimeout(resolve, 100));
-		expect(tempEntries().length).toBe(before + 1);
+		expect(stagingEntries()).toHaveLength(1);
 
 		await Effect.runPromise(Fiber.interrupt(fiber));
-		expect(tempEntries().length).toBe(before);
+		expect(stagingEntries()).toEqual([]);
 	});
 });
 
