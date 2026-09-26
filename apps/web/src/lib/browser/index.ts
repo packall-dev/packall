@@ -7,6 +7,7 @@ import type { IFileSystem } from "just-bash/browser";
 
 import { bundleCommand, VERSION } from "@packall/cli";
 import type { ValueOf } from "@packall/core";
+import { newIssueUrl } from "@/lib/new-issue-url";
 import { layerArchiver } from "./archiver.js";
 import type { ConsoleOptions } from "./console.js";
 import { layerConsole, layerStdio, layerTty } from "./console.js";
@@ -144,6 +145,11 @@ export const run = async (options: RunOptions): Promise<RunResult> => {
 	// vocabulary for. Swallowing those was worth exactly one silent, outputless
 	// run to discover.
 	options.write(`\n${Cause.pretty(exit.cause)}\n`);
+	// Only unexpected failures get here: the command prints its own typed
+	// errors, which describe the user's setup rather than a fault in packall.
+	options.write(
+		`\nThis looks like a bug in packall. Report it: ${newIssueUrl({ template: "bug" })}\n`,
+	);
 
 	return { outcome: RunOutcome.Completed, exitCode: MISUSED };
 };
