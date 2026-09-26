@@ -4,8 +4,13 @@
 	"tasks": {
 		"docs:gen": {
 			"dependsOn": ["^build"],
-			"inputs": ["scripts/**", "package.json"],
-			"outputs": ["content/docs/api/*/**"]
+			"inputs": [
+				"scripts/**",
+				"package.json",
+				"CHANGELOG.md",
+				"$TURBO_ROOT$/packages/*/CHANGELOG.md"
+			],
+			"outputs": ["content/docs/api/*/**", "content/docs/changelog/**"]
 		},
 		"previews:gen": {
 			"dependsOn": ["^build"],
