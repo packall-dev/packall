@@ -34,6 +34,8 @@
 			"inputs": [
 				"$TURBO_EXTENDS$",
 				"content/**",
+				"CHANGELOG.md",
+				"$TURBO_ROOT$/packages/*/CHANGELOG.md",
 				"public/**",
 				"@types/**",
 				"components.json"
