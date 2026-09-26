@@ -9,6 +9,7 @@ import {
 	splitName,
 	tarballFileName,
 } from "../src/layout.js";
+import type { PackageDist } from "../src/registry.js";
 
 describe("splitName", () => {
 	it("splits a scoped name", () => {
@@ -81,22 +82,44 @@ describe("archive names", () => {
 	});
 });
 
+/** A dist under the file name npm serves it as. */
+const npmDist = (name: string, version: string): PackageDist => ({
+	tarball: `https://registry.example/${packagePath(name, version)}`,
+	filename: tarballFileName(name, version),
+});
+
 describe("bundlePath", () => {
 	it("uses the registry layout for every layout but flat", () => {
-		expect(bundlePath(Layout.PerSpec, "@babel/core", "7.24.0")).toBe(
-			"@babel/core/-/core-7.24.0.tgz",
+		expect(
+			bundlePath(Layout.PerSpec, "@babel/core", "7.24.0", npmDist("@babel/core", "7.24.0")),
+		).toBe("@babel/core/-/core-7.24.0.tgz");
+		expect(bundlePath(Layout.Single, "lodash", "4.17.21", npmDist("lodash", "4.17.21"))).toBe(
+			"lodash/-/lodash-4.17.21.tgz",
 		);
-		expect(bundlePath(Layout.Single, "lodash", "4.17.21")).toBe("lodash/-/lodash-4.17.21.tgz");
-		expect(bundlePath(Layout.Dir, "lodash", "4.17.21")).toBe("lodash/-/lodash-4.17.21.tgz");
+		expect(bundlePath(Layout.Dir, "lodash", "4.17.21", npmDist("lodash", "4.17.21"))).toBe(
+			"lodash/-/lodash-4.17.21.tgz",
+		);
+	});
+
+	it("names the file in a registry layout the way the registry served it", () => {
+		const dist = { ...npmDist("demo", "1.0.0"), filename: "demo-1.0.0-build.tgz" };
+		expect(bundlePath(Layout.Dir, "demo", "1.0.0", dist)).toBe("demo/-/demo-1.0.0-build.tgz");
+		expect(bundlePath(Layout.Flat, "demo", "1.0.0", dist)).toBe("demo@1.0.0.tgz");
 	});
 
 	it("flattens to a single file name under flat", () => {
-		expect(bundlePath(Layout.Flat, "lodash", "4.17.21")).toBe("lodash@4.17.21.tgz");
-		expect(bundlePath(Layout.Flat, "@babel/core", "7.24.0")).toBe("@babel-core@7.24.0.tgz");
+		expect(bundlePath(Layout.Flat, "lodash", "4.17.21", npmDist("lodash", "4.17.21"))).toBe(
+			"lodash@4.17.21.tgz",
+		);
+		expect(
+			bundlePath(Layout.Flat, "@babel/core", "7.24.0", npmDist("@babel/core", "7.24.0")),
+		).toBe("@babel-core@7.24.0.tgz");
 	});
 
 	it("produces no path separators under flat", () => {
-		expect(bundlePath(Layout.Flat, "@scope/pkg", "1.0.0")).not.toContain("/");
+		expect(
+			bundlePath(Layout.Flat, "@scope/pkg", "1.0.0", npmDist("@scope/pkg", "1.0.0")),
+		).not.toContain("/");
 	});
 
 	/**
@@ -106,10 +129,12 @@ describe("bundlePath", () => {
 	 * nothing and rules the collision out.
 	 */
 	it("cannot put a scoped package and an unscoped one at the same flat path", () => {
-		expect(bundlePath(Layout.Flat, "@types/node", "20.0.0")).not.toBe(
-			bundlePath(Layout.Flat, "node", "20.0.0"),
-		);
+		expect(
+			bundlePath(Layout.Flat, "@types/node", "20.0.0", npmDist("@types/node", "20.0.0")),
+		).not.toBe(bundlePath(Layout.Flat, "node", "20.0.0", npmDist("node", "20.0.0")));
 		// What the registry file name would have produced for both.
-		expect(bundlePath(Layout.Flat, "@types/node", "20.0.0")).not.toBe("node-20.0.0.tgz");
+		expect(
+			bundlePath(Layout.Flat, "@types/node", "20.0.0", npmDist("@types/node", "20.0.0")),
+		).not.toBe("node-20.0.0.tgz");
 	});
 });

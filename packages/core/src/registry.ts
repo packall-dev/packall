@@ -1,11 +1,19 @@
+import type { NonEmptyReadonlyArray } from "effect/Array";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 
 import type { BundlerError } from "./errors.js";
 
-/** Where the tarball lives and how to prove it arrived intact. */
+/** One published file: where it lives, what it is called, and how to prove it arrived intact. */
 export type PackageDist = {
 	readonly tarball: string;
+	/**
+	 * The file's name in the registry's own layout, e.g. `core-7.24.0.tgz` for
+	 * `@babel/core@7.24.0`. Registry-shaped layouts store the file under it.
+	 * The backend chooses it, so it need not match the last segment of
+	 * `tarball`.
+	 */
+	readonly filename: string;
 	/** SRI string, e.g. `sha512-...`. Preferred over `shasum`. */
 	readonly integrity?: string | undefined;
 	/** Legacy hex sha1. Still the only checksum on very old versions. */
@@ -42,7 +50,11 @@ export type PackageManifest = {
 
 	readonly deprecated?: string | undefined;
 
-	readonly dist: PackageDist;
+	/**
+	 * The files published for this version. An npm version has exactly one. A
+	 * backend drops a version it has no file for, so there is always a first.
+	 */
+	readonly dists: NonEmptyReadonlyArray<PackageDist>;
 };
 
 /** Everything the registry knows about one package. */
@@ -80,8 +92,14 @@ export declare namespace Registry {
 		 */
 		readonly packument: (packageName: string) => Effect.Effect<Packument, BundlerError>;
 
-		/** Fetches the tarball bytes for one published version. */
-		readonly download: (manifest: PackageManifest) => Effect.Effect<Uint8Array, BundlerError>;
+		/**
+		 * Fetches the bytes of one file. `dist` is one of `manifest.dists`; the
+		 * manifest says which package it belongs to.
+		 */
+		readonly download: (
+			manifest: PackageManifest,
+			dist: PackageDist,
+		) => Effect.Effect<Uint8Array, BundlerError>;
 	};
 }
 

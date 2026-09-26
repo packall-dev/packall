@@ -20,7 +20,7 @@ const npmrc = parseNpmrc(
 const manifest: PackageManifest = {
 	name: "@acme/thing",
 	version: "1.0.0",
-	dist: { tarball: TARBALL },
+	dists: [{ tarball: TARBALL, filename: "thing-1.0.0.tgz" }],
 };
 
 /** One request, as the fake client saw it. */
@@ -56,7 +56,7 @@ const clientFor = (responses: Record<string, () => Response>, seen: Array<Seen>)
 const download = (responses: Record<string, () => Response>, seen: Array<Seen>) =>
 	Effect.runPromise(
 		make({ registry: REGISTRY, npmrc, skipPreflight: true }).pipe(
-			Effect.flatMap((registry) => registry.download(manifest)),
+			Effect.flatMap((registry) => registry.download(manifest, manifest.dists[0])),
 			Effect.provideService(HttpClient.HttpClient, clientFor(responses, seen)),
 		),
 	);

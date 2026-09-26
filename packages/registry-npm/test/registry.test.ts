@@ -136,7 +136,7 @@ describe("parsePackument", () => {
 		expect(v1.peerDependenciesMeta).toEqual({ react: { optional: true } });
 		expect(v1.os).toEqual(["darwin"]);
 		expect(v1.deprecated).toBe("old");
-		expect(v1.dist.integrity).toBe("sha512-abc");
+		expect(v1.dists[0].integrity).toBe("sha512-abc");
 	});
 
 	// Registries differ in which optional fields they emit; rejecting unfamiliar
@@ -146,7 +146,25 @@ describe("parsePackument", () => {
 		const packument = defined(parsePackument("demo", raw));
 		const v11 = defined(packument.versions["1.1.0"]);
 		expect(v11.dependencies).toBeUndefined();
-		expect(v11.dist.integrity).toBeUndefined();
+		expect(v11.dists[0].integrity).toBeUndefined();
+	});
+
+	// A bundle keeps npm's layout, so the stored name is the canonical one even
+	// when the registry serves the file from somewhere else.
+	it("names a dist the npm way, whatever its tarball URL", () => {
+		const packument = defined(
+			parsePackument("@acme/demo", {
+				versions: {
+					"1.0.0": {
+						version: "1.0.0",
+						dist: { tarball: "https://r/download/@acme/demo/1.0.0/abc123" },
+					},
+				},
+			}),
+		);
+		const dist = defined(packument.versions["1.0.0"]).dists[0];
+		expect(dist.filename).toBe("demo-1.0.0.tgz");
+		expect(dist.tarball).toBe("https://r/download/@acme/demo/1.0.0/abc123");
 	});
 
 	it("defaults dist-tags to empty rather than failing", () => {
@@ -171,14 +189,14 @@ describe("parsePackument", () => {
 });
 
 describe("tarballUrl", () => {
-	const manifest = {
-		name: "demo",
-		version: "1.0.0",
-		dist: { tarball: "https://upstream.example/demo/-/demo-1.0.0.tgz" },
+	const manifest = { name: "demo", version: "1.0.0" };
+	const dist = {
+		tarball: "https://upstream.example/demo/-/demo-1.0.0.tgz",
+		filename: "demo-1.0.0.tgz",
 	};
 
 	it("uses the registry's own URL when rewriting is off", () => {
-		expect(tarballUrl(manifest, "https://proxy.corp/api/npm/repo/", false)).toBe(
+		expect(tarballUrl(manifest, dist, "https://proxy.corp/api/npm/repo/", false)).toBe(
 			"https://upstream.example/demo/-/demo-1.0.0.tgz",
 		);
 	});
@@ -186,7 +204,7 @@ describe("tarballUrl", () => {
 	// Some Artifactory remote-repository setups return upstream URLs they will
 	// not themselves serve.
 	it("rewrites to the configured registry when asked", () => {
-		expect(tarballUrl(manifest, "https://proxy.corp/api/npm/repo/", true)).toBe(
+		expect(tarballUrl(manifest, dist, "https://proxy.corp/api/npm/repo/", true)).toBe(
 			"https://proxy.corp/api/npm/repo/demo/-/demo-1.0.0.tgz",
 		);
 	});
@@ -194,28 +212,27 @@ describe("tarballUrl", () => {
 	// The case the flag exists for, and the one an origin-only check used to
 	// skip: same host, wrong path.
 	it("rewrites a same-host URL that points at the wrong path", () => {
-		const wrongPath = {
-			...manifest,
-			dist: { tarball: "https://proxy.corp/other-repo/demo-1.0.0.tgz" },
-		};
-		expect(tarballUrl(wrongPath, "https://proxy.corp/api/npm/repo/", true)).toBe(
+		const wrongPath = { ...dist, tarball: "https://proxy.corp/other-repo/demo-1.0.0.tgz" };
+		expect(tarballUrl(manifest, wrongPath, "https://proxy.corp/api/npm/repo/", true)).toBe(
 			"https://proxy.corp/api/npm/repo/demo/-/demo-1.0.0.tgz",
 		);
 	});
 
 	it("is idempotent — an already-canonical URL maps to itself", () => {
 		const canonical = "https://proxy.corp/api/npm/repo/demo/-/demo-1.0.0.tgz";
-		const already = { ...manifest, dist: { tarball: canonical } };
-		expect(tarballUrl(already, "https://proxy.corp/api/npm/repo/", true)).toBe(canonical);
+		const already = { ...dist, tarball: canonical };
+		expect(tarballUrl(manifest, already, "https://proxy.corp/api/npm/repo/", true)).toBe(
+			canonical,
+		);
 	});
 
 	it("builds scoped paths the way a registry serves them", () => {
-		const scoped = {
-			name: "@babel/core",
-			version: "7.24.0",
-			dist: { tarball: "https://upstream.example/@babel/core/-/core-7.24.0.tgz" },
+		const scoped = { name: "@babel/core", version: "7.24.0" };
+		const scopedDist = {
+			tarball: "https://upstream.example/@babel/core/-/core-7.24.0.tgz",
+			filename: "core-7.24.0.tgz",
 		};
-		expect(tarballUrl(scoped, "https://proxy.corp/npm/", true)).toBe(
+		expect(tarballUrl(scoped, scopedDist, "https://proxy.corp/npm/", true)).toBe(
 			"https://proxy.corp/npm/@babel/core/-/core-7.24.0.tgz",
 		);
 	});
@@ -223,10 +240,10 @@ describe("tarballUrl", () => {
 	// With rewriting on, the returned URL is never read, so garbage in it cannot
 	// break anything. With rewriting off there is nothing else to fall back to.
 	it("does not depend on the returned URL being well-formed", () => {
-		const broken = { ...manifest, dist: { tarball: "not a url" } };
-		expect(tarballUrl(broken, "https://proxy.corp/", true)).toBe(
+		const broken = { ...dist, tarball: "not a url" };
+		expect(tarballUrl(manifest, broken, "https://proxy.corp/", true)).toBe(
 			"https://proxy.corp/demo/-/demo-1.0.0.tgz",
 		);
-		expect(tarballUrl(broken, "https://proxy.corp/", false)).toBe("not a url");
+		expect(tarballUrl(manifest, broken, "https://proxy.corp/", false)).toBe("not a url");
 	});
 });

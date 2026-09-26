@@ -30,6 +30,8 @@ type VersionSpec = {
 	readonly cpu?: ReadonlyArray<string>;
 	readonly libc?: ReadonlyArray<string>;
 	readonly deprecated?: string;
+	/** The file name the registry serves the tarball under. Defaults to npm's `<bare>-<version>.tgz`. */
+	readonly filename?: string;
 	/** Tarball payload. Defaults to a deterministic string derived from name@version. */
 	readonly content?: string;
 	/** Publish with a deliberately wrong integrity string, to test verification. */
@@ -88,6 +90,7 @@ export const makeFakeRegistry = (
 		const manifests: Record<string, PackageManifest> = {};
 		for (const [version, spec] of Object.entries(versions)) {
 			const content = spec.content ?? tarballContent(name, version);
+			const filename = spec.filename ?? `${bare(name)}-${version}.tgz`;
 			manifests[version] = {
 				name,
 				version,
@@ -99,15 +102,18 @@ export const makeFakeRegistry = (
 				cpu: spec.cpu,
 				libc: spec.libc,
 				deprecated: spec.deprecated,
-				dist: {
-					tarball: `${registryUrl}${name}/-/${bare(name)}-${version}.tgz`,
-					integrity:
-						spec.noIntegrity === true
-							? undefined
-							: spec.corruptIntegrity === true
-								? integrityFor(`${content}-tampered`)
-								: integrityFor(content),
-				},
+				dists: [
+					{
+						tarball: `${registryUrl}${name}/-/${filename}`,
+						filename,
+						integrity:
+							spec.noIntegrity === true
+								? undefined
+								: spec.corruptIntegrity === true
+									? integrityFor(`${content}-tampered`)
+									: integrityFor(content),
+					},
+				],
 			};
 		}
 

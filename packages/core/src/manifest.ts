@@ -75,13 +75,14 @@ export const buildManifest = (input: {
 
 	const packages: ReadonlyArray<ManifestEntry> = input.included.map((pkg) => {
 		const key = `${pkg.name}@${pkg.version}`;
+		const [dist] = pkg.manifest.dists;
 		return {
 			name: pkg.name,
 			version: pkg.version,
-			path: bundlePath(input.options.layout, pkg.name, pkg.version),
-			tarball: pkg.manifest.dist.tarball,
-			integrity: pkg.manifest.dist.integrity,
-			shasum: pkg.manifest.dist.shasum,
+			path: bundlePath(input.options.layout, pkg.name, pkg.version, dist),
+			tarball: dist.tarball,
+			integrity: dist.integrity,
+			shasum: dist.shasum,
 			bytes: input.sizes.get(key),
 			reasons: formatReasons(pkg),
 		};
