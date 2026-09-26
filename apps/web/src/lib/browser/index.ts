@@ -7,7 +7,7 @@ import type { IFileSystem } from "just-bash/browser";
 
 import { bundleCommand, VERSION } from "@packall/cli";
 import type { ValueOf } from "@packall/core";
-import { newIssueUrl } from "@/configs/app.config";
+import { newIssueUrl } from "@/lib/new-issue-url";
 import { layerArchiver } from "./archiver.js";
 import type { ConsoleOptions } from "./console.js";
 import { layerConsole, layerStdio, layerTty } from "./console.js";

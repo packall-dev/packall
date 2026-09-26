@@ -1,7 +1,8 @@
 import { Link } from "@tanstack/react-router";
 
-import { appConfig, newIssueUrl } from "@/configs/app.config";
+import { appConfig } from "@/configs/app.config";
 import { Logo } from "@/design/logo";
+import { newIssueUrl } from "@/lib/new-issue-url";
 import { Container } from "./container";
 
 export function Footer() {

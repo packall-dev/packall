@@ -1,12 +1,11 @@
 import { MessageSquareText } from "lucide-react";
 
-import { newIssueUrl } from "@/configs/app.config";
+import { newIssueUrl } from "@/lib/new-issue-url";
 
 type Props = {
 	title: string;
 };
 
-/** A link to a new docs issue, titled after the page it was opened from. */
 export function PageFeedback(props: Props) {
 	const { title } = props;
 

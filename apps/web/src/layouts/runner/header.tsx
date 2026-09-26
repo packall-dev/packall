@@ -3,8 +3,9 @@ import { SearchTrigger } from "fumadocs-ui/layouts/shared/slots/search-trigger";
 import { ThemeSwitch } from "fumadocs-ui/layouts/shared/slots/theme-switch";
 import { MessageSquareText } from "lucide-react";
 
-import { appConfig, newIssueUrl } from "@/configs/app.config";
+import { appConfig } from "@/configs/app.config";
 import { Logo } from "@/design/logo";
+import { newIssueUrl } from "@/lib/new-issue-url";
 import { Gitlab } from "@/ui/components/svgs/gitlab";
 
 export function Header() {
