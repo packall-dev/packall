@@ -38,7 +38,7 @@
 				"@types/**",
 				"components.json"
 			],
-			"outputs": ["$TURBO_EXTENDS$", ".output/**", ".nitro/**"]
+			"outputs": ["$TURBO_EXTENDS$", ".output/**", ".nitro/**", ".vercel/output/**"]
 		}
 	}
 }
