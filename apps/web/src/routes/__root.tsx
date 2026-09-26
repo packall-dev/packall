@@ -5,6 +5,7 @@ import { Toaster } from "sonner";
 import type { PropsWithChildren } from "react";
 
 import { iconLinks } from "@/configs/icons.config";
+import { AnalyticsScript } from "@/lib/analytics";
 import { TooltipProvider } from "@/ui/components/tooltip";
 
 import appCss from "@/styles/app.css?url";
@@ -43,6 +44,7 @@ function RootDocument(props: PropsWithChildren) {
 		<html suppressHydrationWarning lang={"en"}>
 			<head>
 				<HeadContent />
+				<AnalyticsScript />
 			</head>
 			<body className={"flex min-h-screen flex-col"}>
 				<TooltipProvider>

@@ -8,7 +8,7 @@
 		// surprise at run time — which is the whole point of the layer split in
 		// `@packall/cli`.
 		"lib": ["ES2023", "DOM", "DOM.Iterable"],
-		"types": ["vite/client"],
+		"types": ["vite/client", "umami-browser"],
 
 		// Vite resolves, not Node, so imports keep their extensionless form.
 		"module": "preserve",

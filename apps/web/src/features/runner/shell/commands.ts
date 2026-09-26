@@ -6,6 +6,7 @@ import { displayArgv } from "../command";
 import type { Artifact } from "./artifacts";
 import type { TarEntry } from "./tar";
 import { createTar, readTar } from "./tar";
+import { countDownload, countRun } from "./usage";
 import { createZipInWorker } from "./zip-worker";
 
 /**
@@ -312,6 +313,8 @@ const runPackall = async (
 		signal: options.signal(),
 	});
 
+	countRun(args, result);
+
 	// Only a finished run is offered for download. A run that was
 	// interrupted halfway leaves a partial tree, and a half-written tarball
 	// that looks like a bundle is the worst thing this page could hand
@@ -489,12 +492,13 @@ const downloadCommand = (options: CommandOptions): Command => ({
 			const download = createZipInWorker(entries, options.signal());
 			options.onDownloadPending?.(download);
 			options.onDownload(name, await download);
+			countDownload();
 			return { stdout: "", stderr: "", exitCode: 0 };
 		}
 
-		for (const entry of requested) {
-			if (!("error" in entry)) options.onDownload(entry.path, entry.bytes);
-		}
+		const found = requested.flatMap((entry) => ("error" in entry ? [] : [entry]));
+		for (const entry of found) options.onDownload(entry.path, entry.bytes);
+		if (found.length > 0) countDownload();
 
 		return { stdout: "", stderr, exitCode: failed ? 1 : 0 };
 	},

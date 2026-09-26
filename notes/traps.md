@@ -638,8 +638,27 @@ Two things nearby that are not this bug and should not be mistaken for it. `vite
 also resolves with `command: "serve"` — it is a local check, and nothing depends on telling
 it apart. And once `VERCEL_ENV` is set, nitro switches to the Vercel preset and writes
 `.vercel/output/static/` instead of `.output/public/` — so a local run of
-`VERCEL_ENV=preview pnpm exec vite build`, which is the only honest way to test the preview
-path, leaves its output somewhere else entirely.
+`VERCEL_ENV=preview pnpm exec vite build` leaves its output somewhere else entirely. That run
+still skips turbo, which is the next trap.
+
+### A variable the web build reads has to be listed in `apps/web/turbo.json`
+
+Turbo runs in strict env mode, and it infers this app as Nitro rather than Vite, so `VITE_*`
+variables are not passed through on their own. A variable missing from the build task's `env`
+is removed from the build's environment and left out of its cache key. Vercel builds through
+turbo, so a variable set in the dashboard is simply `undefined` in the build — no error, and
+no warning.
+
+It surfaced as site analytics that never sent anything: `VITE_UMAMI_WEBSITE_ID` was set for
+Preview, the preview built without it, and the tracker's script never rendered. The deployment
+tag read from `VERCEL_GIT_COMMIT_REF` would have said `preview:local` on every preview for the
+same reason.
+
+**Test the preview path through turbo**:
+`VERCEL_ENV=preview … pnpm exec turbo run build --filter=@packall/web --force`, not
+`vite build`, which reads the whole environment and so cannot see the bug.
+`turbo run build --dry=json` lists what the task receives under
+`environmentVariables.configured`.
 
 ---
 

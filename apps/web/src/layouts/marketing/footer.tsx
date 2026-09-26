@@ -1,9 +1,9 @@
 import { Link } from "@tanstack/react-router";
 
 import { appConfig } from "@/configs/app.config";
+import { Container } from "@/design/container";
 import { Logo } from "@/design/logo";
 import { newIssueUrl } from "@/lib/new-issue-url";
-import { Container } from "./container";
 
 export function Footer() {
 	return (
@@ -33,10 +33,14 @@ export function Footer() {
 						>
 							Runner
 						</Link>
-						{/*
-						 * The licence stands in for privacy and terms links. The site
-						 * collects nothing and has neither page.
-						 */}
+						<Link
+							className={
+								"transition-colors duration-700 ease-fluid hover:text-terminal-ink"
+							}
+							to={"/privacy"}
+						>
+							Privacy
+						</Link>
 						<a
 							className={
 								"transition-colors duration-700 ease-fluid hover:text-terminal-ink"
