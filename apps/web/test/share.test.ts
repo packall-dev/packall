@@ -12,7 +12,7 @@ import { defaultParseSearch } from "@tanstack/react-router";
 import { describe, expect, it } from "vitest";
 
 import type { CommandState, FlagValues } from "../src/features/runner/command";
-import { defaultValues, toDisplay } from "../src/features/runner/command";
+import { defaultValues, toArgv, toDisplay } from "../src/features/runner/command";
 import { fromSearch, toSearch, toSearchString, validateSearch } from "../src/features/runner/share";
 import { toSearchValues } from "../src/lib/router/search";
 
@@ -76,6 +76,27 @@ describe("toSearch", () => {
 		expect(toSearchString(stateOf(["react@18.2.0", "lodash"], { layout: "single" }))).toBe(
 			"?spec=react@18.2.0&spec=lodash&layout=single",
 		);
+	});
+});
+
+// The form keeps specs in one list, written as positional specs. `--spec` is
+// the same thing under a name, so it never appears in what the form composes.
+describe("--spec", () => {
+	const state = stateOf(["react@18.2.0", "lodash"]);
+
+	it("is not in the command a form with specs composes", () => {
+		expect(toArgv(state)).toEqual(["react@18.2.0", "lodash"]);
+		expect(toDisplay(state)).not.toContain("--spec");
+	});
+
+	it("is not in the link either, where the specs stay ?spec=", () => {
+		expect(toSearchString(state)).toBe("?spec=react@18.2.0&spec=lodash");
+	});
+
+	it("round-trips ?spec= as positional specs", () => {
+		const restored = restore(state);
+		expect(restored.specs).toEqual(["react@18.2.0", "lodash"]);
+		expect(restored.values.spec).toEqual([]);
 	});
 });
 

@@ -4,7 +4,13 @@ import * as Option from "effect/Option";
 import type { Command } from "effect/unstable/cli";
 
 import type { LockedTree, PackageSpec } from "@packall/core";
-import { InputFileKind, parseSpecs, readInputFile } from "@packall/core";
+import {
+	EcosystemId,
+	InputFileKind,
+	makeEcosystems,
+	parseSpecs,
+	readInputFile,
+} from "@packall/core";
 import type { Config } from "../config.js";
 import { pluralize } from "../format.js";
 import { quoteArgument, relativeToCwd } from "../summary.js";
@@ -37,10 +43,13 @@ export const collectInput = (
 ): Effect.Effect<ResolvedInput, Error, FileSystem.FileSystem | Command.Environment | Tty> =>
 	Effect.gen(function* () {
 		const tty = yield* Tty;
+		const ecosystems = makeEcosystems(
+			Option.getOrElse(config.ecosystem, () => EcosystemId.Npm),
+		);
 		const collected: Array<PackageSpec> = [];
 
 		if (config.specs.length > 0) {
-			const { specs, errors } = parseSpecs(config.specs);
+			const { specs, errors } = parseSpecs(config.specs, ecosystems);
 			if (errors.length > 0) {
 				return yield* Effect.fail(
 					new Error(
@@ -59,7 +68,7 @@ export const collectInput = (
 		let detectionRan = false;
 
 		if (filePath !== undefined) {
-			const parsed = yield* readInputFile(filePath, { includeDev: !config.prod });
+			const parsed = yield* readInputFile(filePath, { includeDev: !config.prod, ecosystems });
 			for (const warning of parsed.warnings) {
 				tty.write(`  warning: ${warning}\n`);
 			}
@@ -174,7 +183,7 @@ const dedupe = (specs: ReadonlyArray<PackageSpec>): ReadonlyArray<PackageSpec> =
 	const seen = new Set<string>();
 	const out: Array<PackageSpec> = [];
 	for (const spec of specs) {
-		const key = `${spec.name}|${JSON.stringify(spec.selector)}`;
+		const key = `${spec.ecosystem ?? ""}|${spec.name}|${JSON.stringify(spec.selector)}`;
 		if (seen.has(key)) continue;
 		seen.add(key);
 		out.push(spec);

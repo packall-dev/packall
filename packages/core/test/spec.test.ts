@@ -1,13 +1,15 @@
 import { describe, expect, it } from "vitest";
 
-import { InvalidSpecError } from "../src/errors.js";
 import {
-	dedupeSpecs,
-	formatSpec,
+	makeEcosystems,
 	parseSpec,
 	parseSpecs,
-	validatePackageName,
-} from "../src/spec.js";
+	splitEcosystemPrefix,
+} from "../src/ecosystem/ecosystems.js";
+import { validatePackageName } from "../src/ecosystem/npm.js";
+import { EcosystemId } from "../src/enums/ecosystem-id.js";
+import { InvalidSpecError } from "../src/errors.js";
+import { dedupeSpecs, formatSpec } from "../src/spec.js";
 import { defined } from "./defined.js";
 
 describe("validatePackageName", () => {
@@ -121,5 +123,62 @@ describe("formatSpec / dedupeSpecs", () => {
 	it("collapses duplicates, keeping the first", () => {
 		const specs = [parseSpec("react@18.2.0"), parseSpec("lodash"), parseSpec("react@18.2.0")];
 		expect(dedupeSpecs(specs)).toHaveLength(2);
+	});
+});
+
+describe("ecosystem prefixes", () => {
+	it("routes a known prefix to that ecosystem's parser, without the prefix", () => {
+		const spec = parseSpec("npm:@babel/core@^7");
+		expect(spec.name).toBe("@babel/core");
+		expect(spec.selector).toEqual({ _tag: "Range", range: "^7" });
+		expect(spec.raw).toBe("npm:@babel/core@^7");
+	});
+
+	// Bare means the default, so naming the default is the same spec.
+	it("reads a prefix naming the default ecosystem as no prefix at all", () => {
+		const { raw: _prefixed, ...prefixed } = parseSpec("npm:react@19.x");
+		const { raw: _bare, ...bare } = parseSpec("react@19.x");
+		expect(prefixed).toEqual(bare);
+		expect(parseSpec("npm:react").ecosystem).toBeUndefined();
+	});
+
+	it("splits on the first colon only", () => {
+		expect(splitEcosystemPrefix("npm:a:b")).toEqual({ ecosystem: "npm", text: "a:b" });
+	});
+
+	// Dependency protocols, URLs and ids this build does not know are not
+	// prefixes. They reach the default parser whole, as they always have.
+	it.each([
+		"workspace:*",
+		"file:../local",
+		"git+https://github.com/a/b.git",
+		"https://example.com/x.tgz",
+		"pypi:requests",
+		"NPM:react",
+		":react",
+	])("leaves %s to the default ecosystem untouched", (input) => {
+		expect(splitEcosystemPrefix(input)).toEqual({ ecosystem: undefined, text: input });
+		expect(() => parseSpec(input)).toThrow(InvalidSpecError);
+	});
+
+	it("reports an invalid prefixed spec as typed, prefix included", () => {
+		const errors = parseSpecs(["npm:BAD", "npm:"]).errors;
+		expect(errors.map((error) => error.spec)).toEqual(["npm:BAD", "npm:"]);
+		expect(defined(errors[1]).reason).toBe("spec is empty");
+	});
+
+	it("dedupes a prefixed spec with its bare form", () => {
+		const specs = [parseSpec("npm:react"), parseSpec("react"), parseSpec("react@latest")];
+		expect(dedupeSpecs(specs)).toHaveLength(1);
+	});
+
+	it("formats a spec in the default ecosystem without a prefix", () => {
+		expect(formatSpec(parseSpec("npm:react@18.2.0"))).toBe("react@18.2.0");
+	});
+
+	it("takes the default from the router it is given", () => {
+		const { specs } = parseSpecs(["npm:react", "lodash"], makeEcosystems(EcosystemId.Npm));
+		expect(specs.map((spec) => spec.name)).toEqual(["react", "lodash"]);
+		expect(specs.map((spec) => spec.ecosystem)).toEqual([undefined, undefined]);
 	});
 });

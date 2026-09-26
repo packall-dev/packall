@@ -7,7 +7,7 @@
  * sit on any single descriptor, because it is what decides each default
  * relative to all the others.
  */
-import { Layouts } from "@packall/core";
+import { EcosystemIds, Layouts } from "@packall/core";
 import type { ValueOf } from "@packall/core";
 
 /**
@@ -70,6 +70,26 @@ export const specsDescriptor = {
 } as const;
 
 export const descriptors = {
+	// A choice of one until a second ecosystem exists.
+	ecosystem: {
+		name: "ecosystem",
+		alias: "e",
+		metavar: "ID",
+		description:
+			"Ecosystem of specs that do not name one: npm (default). A spec can name its own with a prefix, as in npm:react",
+		group: FlagGroup.Input,
+		type: { _tag: "Choice", choices: EcosystemIds },
+	},
+	// The same as a positional spec, under a name: for scripts, and, written
+	// `--spec=-name`, for a name that begins with `-`.
+	spec: {
+		name: "spec",
+		alias: "s",
+		metavar: "SPEC",
+		description: "A package to bundle, exactly as a positional spec is. Repeatable",
+		group: FlagGroup.Input,
+		type: { _tag: "TextList" },
+	},
 	file: {
 		name: "file",
 		alias: "f",

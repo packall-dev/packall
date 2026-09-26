@@ -40,7 +40,17 @@ export {
 } from "./schemas/lenient.js";
 
 export type { PackageSpec, Selector } from "./spec.js";
-export { dedupeSpecs, formatSelector, formatSpec, parseSpec, parseSpecs } from "./spec.js";
+export { dedupeSpecs, formatSelector, formatSpec } from "./spec.js";
+
+export { EcosystemId, EcosystemIds } from "./enums/ecosystem-id.js";
+export type { Ecosystem } from "./ecosystem/ecosystem.js";
+export type { Ecosystems } from "./ecosystem/ecosystems.js";
+export {
+	makeEcosystems,
+	parseSpec,
+	parseSpecs,
+	splitEcosystemPrefix,
+} from "./ecosystem/ecosystems.js";
 
 export type { DependencyTarget } from "./dependency-range.js";
 export { parseDependencyTarget } from "./dependency-range.js";

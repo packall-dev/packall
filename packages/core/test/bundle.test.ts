@@ -27,11 +27,11 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { bundle, plan, summarize } from "../src/bundle.js";
 import type { BundleContext, BundleResult } from "../src/bundle.js";
+import { parseSpec } from "../src/ecosystem/ecosystems.js";
 import { IntegrityError, OutputError } from "../src/errors.js";
 import { layerArchiver } from "../src/node/index.js";
 import { defaultBundleOptions, type BundleOptions } from "../src/options.js";
 import * as Progress from "../src/progress.js";
-import { parseSpec } from "../src/spec.js";
 import { defined } from "./defined.js";
 import { layerFakeRegistry, type Catalog, type FakeRegistryOptions } from "./fake-registry.js";
 

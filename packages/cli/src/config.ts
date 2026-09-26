@@ -1,6 +1,6 @@
 import type * as Option from "effect/Option";
 
-import type { Layout } from "@packall/core";
+import type { EcosystemId, Layout } from "@packall/core";
 
 /**
  * The shape the handler receives.
@@ -9,7 +9,10 @@ import type { Layout } from "@packall/core";
  * readable contract instead of a conditional type nobody can hover.
  */
 export type Config = {
+	/** Positional specs, followed by every `--spec`. */
 	readonly specs: ReadonlyArray<string>;
+	/** Absent means npm. */
+	readonly ecosystem: Option.Option<EcosystemId>;
 	readonly file: Option.Option<string>;
 	readonly prod: boolean;
 	readonly lockfile: string;

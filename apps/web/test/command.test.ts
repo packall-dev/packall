@@ -33,6 +33,7 @@ const argvFor = (values: Partial<FlagValues>): ReadonlyArray<string> => toArgv(s
 
 /** Declared rather than inferred, so indexing `defaultValues` needs no cast. */
 const startingValues: ReadonlyArray<[FlagKey, unknown]> = [
+	["ecosystem", undefined],
 	["file", undefined],
 	["prod", false],
 	["lockfile", "detect"],
@@ -61,7 +62,7 @@ const startingValues: ReadonlyArray<[FlagKey, unknown]> = [
 ];
 
 /** Absent means an empty list rather than nothing, for both repeatable flags. */
-const startingEmpty: ReadonlyArray<FlagKey> = ["platform", "forceSpec"];
+const startingEmpty: ReadonlyArray<FlagKey> = ["spec", "platform", "forceSpec"];
 
 describe("defaultValues", () => {
 	it.each(startingValues)("starts %s at %s", (key, expected) => {

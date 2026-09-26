@@ -11,7 +11,7 @@ import { importerPath, lockfileCandidates, parseLockfilePolicy } from "../src/in
 import { parsePlatforms } from "../src/input/platforms.js";
 import { specsWithLockfileError } from "../src/input/specs.js";
 import { decideLayout } from "../src/prompts/layout.js";
-import { parseForce } from "../src/prompts/overwrite.js";
+import { forcesOutput, parseForce } from "../src/prompts/overwrite.js";
 import { availablePlatforms } from "../src/prompts/platforms.js";
 import * as Summary from "../src/summary.js";
 import type { Tty } from "../src/tty.js";
@@ -583,6 +583,24 @@ describe("parseForce", () => {
 			specs: ["tsdown"],
 		});
 	});
+});
+
+describe("forcesOutput", () => {
+	const planned = { file: "react@18.2.0.tgz", name: "react", version: "18.2.0" };
+
+	it.each(["react", "react@18.2.0", "npm:react", "npm:react@18.2.0"])(
+		"names the output with %s",
+		(spec) => {
+			expect(forcesOutput(spec, planned, "npm")).toBe(true);
+		},
+	);
+
+	it.each(["react@18.3.0", "npm:react@18.3.0", "lodash", "npm:lodash"])(
+		"does not name it with %s",
+		(spec) => {
+			expect(forcesOutput(spec, planned, "npm")).toBe(false);
+		},
+	);
 });
 
 describe("parseLockfilePolicy", () => {

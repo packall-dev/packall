@@ -97,13 +97,17 @@ describe("command surface — defaults", () => {
 		["maxVersions", undefined],
 		["registry", undefined],
 		["force", undefined],
+		["ecosystem", undefined],
 	])("%s is absent unless given", async (key, expected) => {
 		expect(await valueOf(["ms"], key)).toBe(expected);
 	});
 
-	it.each([["platform"], ["forceSpec"]])("%s collects into an empty list", async (key) => {
-		expect(await valueOf(["ms"], key)).toEqual([]);
-	});
+	it.each([["platform"], ["forceSpec"], ["spec"]])(
+		"%s collects into an empty list",
+		async (key) => {
+			expect(await valueOf(["ms"], key)).toEqual([]);
+		},
+	);
 });
 
 describe("command surface — aliases", () => {
@@ -114,6 +118,8 @@ describe("command surface — aliases", () => {
 		["-o", "out", undefined],
 		["-r", "registry", "https://example.com/"],
 		["-c", "concurrency", "4"],
+		["-e", "ecosystem", "npm"],
+		["-s", "spec", "react"],
 	])("%s is short for --%s", async (alias, key, argument) => {
 		const argv = argument === undefined ? ["ms", alias, "."] : ["ms", alias, argument];
 		const parsed = await parse(argv);
@@ -153,6 +159,14 @@ describe("command surface — values", () => {
 		expect((await parse(["react@18.2.0", "lodash"])).specs).toEqual(["react@18.2.0", "lodash"]);
 	});
 
+	it("accepts npm as the ecosystem", async () => {
+		expect(await valueOf(["ms", "--ecosystem", "npm"], "ecosystem")).toBe("npm");
+	});
+
+	it("rejects an ecosystem it does not know", async () => {
+		await expect(parse(["ms", "--ecosystem", "pypi"])).rejects.toThrow("Help requested");
+	});
+
 	it.each(["per-spec", "single", "dir"])("accepts each layout", async (layout) => {
 		expect(await valueOf(["ms", "--layout", layout], "layout")).toBe(layout);
 	});
@@ -181,6 +195,12 @@ describe("command surface — values", () => {
 		expect(
 			await valueOf(["ms", "--platform", "win32", "--platform", "linux"], "platform"),
 		).toEqual(["win32", "linux"]);
+	});
+
+	it("collects repeated --spec occurrences, apart from the positional specs", async () => {
+		const parsed = await parse(["ms", "--spec", "react@18.2.0", "--spec=-dash-name"]);
+		expect(parsed["spec"]).toEqual(["react@18.2.0", "-dash-name"]);
+		expect(parsed["specs"]).toEqual(["ms"]);
 	});
 
 	it("collects repeated --force-spec occurrences", async () => {

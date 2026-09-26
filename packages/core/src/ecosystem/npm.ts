@@ -1,0 +1,104 @@
+import semver from "semver";
+
+import { EcosystemId } from "../enums/ecosystem-id.js";
+import { InvalidSpecError } from "../errors.js";
+import type { PackageSpec, Selector } from "../spec.js";
+import type { Ecosystem } from "./ecosystem.js";
+
+const MAX_NAME_LENGTH = 214;
+
+// The registry accepts URL-safe characters plus `-`, `.` and `_`.
+const SEGMENT_RE = /^[a-z0-9\-._~]+$/;
+
+const DIST_TAG_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/;
+
+/**
+ * Validates an npm package name against the rules the registry actually
+ * enforces. Returns `null` when valid, or the reason it is not.
+ */
+export const validatePackageName = (name: string): string | null => {
+	if (name.length === 0) return "name is empty";
+	if (name.length > MAX_NAME_LENGTH) {
+		return `name is longer than ${MAX_NAME_LENGTH} characters`;
+	}
+	if (name.trim() !== name) return "name has leading or trailing whitespace";
+	if (name.startsWith(".")) return "name cannot start with a period";
+	if (name.startsWith("_")) return "name cannot start with an underscore";
+	if (name !== name.toLowerCase()) return "name cannot contain capital letters";
+
+	if (name.startsWith("@")) {
+		const slash = name.indexOf("/");
+		if (slash === -1) return "scoped name is missing the '/name' part";
+		const scope = name.slice(1, slash);
+		const rest = name.slice(slash + 1);
+		if (scope.length === 0) return "scope is empty";
+		if (rest.length === 0) return "name after the scope is empty";
+		if (rest.includes("/")) return "name contains more than one '/'";
+		if (!SEGMENT_RE.test(scope)) return `scope "${scope}" contains illegal characters`;
+		if (!SEGMENT_RE.test(rest)) return `name "${rest}" contains illegal characters`;
+		return null;
+	}
+
+	if (name.includes("/")) return "unscoped name cannot contain '/'";
+	if (!SEGMENT_RE.test(name)) return "name contains illegal characters";
+	return null;
+};
+
+/**
+ * Parses a single npm spec, written without a prefix.
+ *
+ * Splitting on `@` is the fiddly part: a scoped name *starts* with `@`, so we
+ * look for the last `@` that is not at index 0.
+ */
+const parseSpec = (raw: string): PackageSpec => {
+	const input = raw.trim();
+	if (input.length === 0) {
+		throw new InvalidSpecError(raw, "spec is empty");
+	}
+
+	const at = input.lastIndexOf("@");
+	const hasSelector = at > 0;
+	const name = hasSelector ? input.slice(0, at) : input;
+	const selectorText = hasSelector ? input.slice(at + 1) : "";
+
+	const nameProblem = validatePackageName(name);
+	if (nameProblem !== null) {
+		throw new InvalidSpecError(raw, nameProblem);
+	}
+
+	if (!hasSelector || selectorText.length === 0) {
+		return { name, selector: { _tag: "Tag", tag: "latest" }, raw: input };
+	}
+
+	return { name, selector: parseSelector(raw, selectorText), raw: input };
+};
+
+/** Classifies the part after the `@` as an exact version, a range, or a dist-tag. */
+const parseSelector = (raw: string, text: string): Selector => {
+	// `semver.valid` only accepts a complete `x.y.z`, which is exactly the
+	// "pin me to this one version" case.
+	const exact = semver.valid(text, { loose: false });
+	if (exact !== null) {
+		return { _tag: "Exact", version: exact };
+	}
+
+	if (semver.validRange(text, { loose: false }) !== null) {
+		return { _tag: "Range", range: text };
+	}
+
+	// Anything left has to be a dist-tag. Tags may not look like versions and
+	// may not contain characters that would break a registry URL.
+	if (!DIST_TAG_RE.test(text)) {
+		throw new InvalidSpecError(
+			raw,
+			`"${text}" is not a valid version, semver range, or dist-tag`,
+		);
+	}
+	return { _tag: "Tag", tag: text };
+};
+
+/** The npm registry's rules. */
+export const npm: Ecosystem = {
+	id: EcosystemId.Npm,
+	parseSpec,
+};

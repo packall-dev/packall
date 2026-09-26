@@ -16,13 +16,19 @@ import { defaultValues, flagEntries } from "./command";
  * than a list: it has to name every flag, so a new one cannot arrive already
  * shareable, and it cannot be forgotten either — the compiler asks.
  *
- * `--registry` is the one `false`. Everything else is a property of the bundle
+ * `--registry` is withheld. Everything else is a property of the bundle
  * somebody wants; a registry is a property of the network they are on, and a
  * link that carries an internal host to whoever it is forwarded to is telling
  * them something about an infrastructure rather than about a command. The flag
  * is still there to type, in the terminal or on the machine that has it.
+ *
+ * `--spec` is the other `false`, and it is not withheld: its values are specs,
+ * and specs already travel as `?spec=`. The form holds them in one list, so the
+ * flag has no value of its own to carry.
  */
 const isSharedByFlag = {
+	ecosystem: true,
+	spec: false,
 	file: true,
 	prod: true,
 	lockfile: true,

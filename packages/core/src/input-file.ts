@@ -3,6 +3,8 @@ import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 
 import { parseDependencyTarget } from "./dependency-range.js";
+import type { Ecosystems } from "./ecosystem/ecosystems.js";
+import { parseSpecs } from "./ecosystem/ecosystems.js";
 import { InputFileKind } from "./enums/input-file-kind.js";
 import type { LockfileFormat } from "./enums/lockfile-format.js";
 import type { InvalidSpecError, LockfileError } from "./errors.js";
@@ -13,7 +15,6 @@ import type { LockedTree } from "./lockfile/types.js";
 import type { PackageJson } from "./schemas/package-json.js";
 import { decodePackageJson } from "./schemas/package-json.js";
 import type { PackageSpec } from "./spec.js";
-import { parseSpecs } from "./spec.js";
 
 export type InputFileResult = {
 	readonly kind: InputFileKind;
@@ -59,6 +60,11 @@ export type InputFileOptions = {
 	 * covers the whole repository, and only one member of it was asked for.
 	 */
 	readonly importer?: string | undefined;
+	/**
+	 * For a list of specs, where each line's prefix is routed and which
+	 * ecosystem a line without one belongs to. npm when absent.
+	 */
+	readonly ecosystems?: Ecosystems | undefined;
 };
 
 export const defaultInputFileOptions: InputFileOptions = { includeDev: true };
@@ -133,7 +139,7 @@ export const parseInputFile = (
 
 	return looksLikeJson(trimmed)
 		? fromPackageJson(filePath, trimmed, options)
-		: fromList(filePath, content);
+		: fromList(filePath, content, options);
 };
 
 const looksLikeJson = (trimmed: string): boolean => trimmed.startsWith("{");
@@ -256,7 +262,11 @@ const parsePackageJson = (filePath: string, content: string): PackageJson => {
 /* Spec list                                                                  */
 /* -------------------------------------------------------------------------- */
 
-const fromList = (filePath: string, content: string): InputFileResult => {
+const fromList = (
+	filePath: string,
+	content: string,
+	options: InputFileOptions,
+): InputFileResult => {
 	const rawLines = content.split(/\r?\n/);
 	const lines = rawLines.flatMap((line) => {
 		const withoutComment = stripComment(line).trim();
@@ -270,7 +280,7 @@ const fromList = (filePath: string, content: string): InputFileResult => {
 		);
 	}
 
-	const { specs, errors } = parseSpecs(lines);
+	const { specs, errors } = parseSpecs(lines, options.ecosystems);
 	if (errors.length > 0) {
 		throw new InvalidInputFileError(filePath, formatSpecErrors(errors, rawLines));
 	}

@@ -1,7 +1,8 @@
-import { SlidersHorizontal } from "lucide-react";
+import { Package, SlidersHorizontal } from "lucide-react";
 
 import { FlagGroup } from "@packall/cli";
 import type { FlagDescriptor } from "@packall/cli";
+import { Button } from "@/ui/components/button";
 import { SectionLabel } from "./chrome";
 import type { FlagKey } from "./command";
 import { flagEntries, isEnabled } from "./command";
@@ -22,7 +23,7 @@ const groups = [
 const LOCKFILE_MODES = ["detect", "off", "npm", "pnpm", "bun"] as const;
 
 export function ConfigurePanel() {
-	const { form, values, flags, group, setGroup, attach } = useWorkspace();
+	const { form, values, flags, group, setGroup, attach, focusSpecs } = useWorkspace();
 
 	const setKeys = new Set(flags.map((flag) => flag.key));
 	const active = groups.find((entry) => entry.group === group) ?? groups[0];
@@ -74,6 +75,20 @@ export function ConfigurePanel() {
 				<div className={"mt-3"}>
 					{shown.map(([key, descriptor]) => {
 						const isDisabled = !isEnabled(descriptor, values);
+
+						// `--spec` takes packages, and the form keeps those in one list
+						// that the command writes as positional specs. The row points
+						// there rather than holding a second list of its own.
+						if (key === "spec") {
+							return (
+								<ControlRow key={key} descriptor={descriptor} isDisabled={false}>
+									<Button size={"sm"} variant={"outline"} onClick={focusSpecs}>
+										<Package aria-hidden />
+										Edit packages
+									</Button>
+								</ControlRow>
+							);
+						}
 
 						return (
 							<form.Field key={key} name={key}>
