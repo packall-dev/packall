@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 
-import { appConfig } from "@/configs/app.config";
+import { appConfig, newIssueUrl } from "@/configs/app.config";
 import { Logo } from "@/design/logo";
 import { Container } from "./container";
 
@@ -65,6 +65,16 @@ export function Footer() {
 							target={"_blank"}
 						>
 							GitLab
+						</a>
+						<a
+							className={
+								"transition-colors duration-700 ease-fluid hover:text-terminal-ink"
+							}
+							href={newIssueUrl()}
+							rel={"noreferrer"}
+							target={"_blank"}
+						>
+							Feedback
 						</a>
 					</div>
 				</div>
