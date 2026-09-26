@@ -641,6 +641,20 @@ it apart. And once `VERCEL_ENV` is set, nitro switches to the Vercel preset and 
 `VERCEL_ENV=preview pnpm exec vite build`, which is the only honest way to test the preview
 path, leaves its output somewhere else entirely.
 
+### A cached web build deployed nothing on Vercel
+
+**Deployments failed with `No Output Directory named "dist" found`, some of the time, and
+redeploying without the cache always fixed it.** Vercel deploys from `.vercel/output/` when a
+build leaves one, and otherwise looks for the Output Directory, `dist`, which this app never
+writes. Nitro's Vercel preset writes `.vercel/output/`, but it was not among the `build`
+outputs in `apps/web/turbo.json`. A Turborepo cache hit restored the declared outputs and
+nothing else, so the directory never appeared. A hit needs an unchanged web build on the same
+branch, so it was a push touching only notes or tests that failed.
+
+**Everything the deployment reads has to be a declared output.** That is `.vercel/output/**`
+today; a preset or adapter that writes somewhere new needs its directory added in the same
+change.
+
 ---
 
 ## Open
