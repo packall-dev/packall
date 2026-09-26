@@ -1,13 +1,10 @@
-import { Package, SlidersHorizontal } from "lucide-react";
+import { SlidersHorizontal } from "lucide-react";
 
 import { FlagGroup } from "@packall/cli";
-import type { FlagDescriptor } from "@packall/cli";
-import { Button } from "@/ui/components/button";
 import { SectionLabel } from "./chrome";
-import type { FlagKey } from "./command";
 import { flagEntries, isEnabled } from "./command";
 import { ControlRow, FlagControl } from "./controls";
-import { FileControl } from "./file-control";
+import { controlByFlag } from "./flag-controls";
 import { useWorkspace } from "./workspace";
 
 // In the order `--help` prints them.
@@ -19,11 +16,8 @@ const groups = [
 	{ group: FlagGroup.Other, title: "Other" },
 ] as const;
 
-/** The modes `--lockfile` accepts, alongside a path. */
-const LOCKFILE_MODES = ["detect", "off", "npm", "pnpm", "bun"] as const;
-
 export function ConfigurePanel() {
-	const { form, values, flags, group, setGroup, attach, focusSpecs } = useWorkspace();
+	const { form, values, flags, group, setGroup, attach } = useWorkspace();
 
 	const setKeys = new Set(flags.map((flag) => flag.key));
 	const active = groups.find((entry) => entry.group === group) ?? groups[0];
@@ -75,49 +69,19 @@ export function ConfigurePanel() {
 				<div className={"mt-3"}>
 					{shown.map(([key, descriptor]) => {
 						const isDisabled = !isEnabled(descriptor, values);
-
-						// `--spec` takes packages, and the form keeps those in one list
-						// that the command writes as positional specs. The row points
-						// there rather than holding a second list of its own.
-						if (key === "spec") {
-							return (
-								<ControlRow key={key} descriptor={descriptor} isDisabled={false}>
-									<Button size={"sm"} variant={"outline"} onClick={focusSpecs}>
-										<Package aria-hidden />
-										Edit packages
-									</Button>
-								</ControlRow>
-							);
-						}
+						const Control = controlByFlag[key] ?? FlagControl;
 
 						return (
 							<form.Field key={key} name={key}>
 								{(field) => (
 									<ControlRow descriptor={descriptor} isDisabled={isDisabled}>
-										{takesFile(key, descriptor) ? (
-											<FileControl
-												isDisabled={isDisabled}
-												modes={
-													key === "lockfile" ? LOCKFILE_MODES : undefined
-												}
-												value={
-													typeof field.state.value === "string"
-														? field.state.value
-														: undefined
-												}
-												onChange={(value, file) => {
-													field.handleChange(value);
-													attach(file);
-												}}
-											/>
-										) : (
-											<FlagControl
-												descriptor={descriptor}
-												isDisabled={isDisabled}
-												value={field.state.value}
-												onChange={(value) => field.handleChange(value)}
-											/>
-										)}
+										<Control
+											descriptor={descriptor}
+											isDisabled={isDisabled}
+											value={field.state.value}
+											onAttach={attach}
+											onChange={(value) => field.handleChange(value)}
+										/>
 									</ControlRow>
 								)}
 							</form.Field>
@@ -128,7 +92,3 @@ export function ConfigurePanel() {
 		</div>
 	);
 }
-
-/** `--file` and `--npmrc` take a path; `--lockfile` takes a mode *or* a path. */
-const takesFile = (key: FlagKey, descriptor: FlagDescriptor): boolean =>
-	descriptor.type._tag === "File" || key === "lockfile";
