@@ -32,17 +32,18 @@ written into the permanent notes, both files go. Whatever pairs exist are visibl
 directory, which is a better place to look than a list here that goes stale the moment one
 is folded in.
 
-## The three surfaces
+## The four surfaces
 
-| Surface       | Answers                          | Where                |
-| ------------- | -------------------------------- | -------------------- |
-| Guides        | how and why to do something      | `content/docs/*`     |
-| `/run`        | what it does when you run it     | the browser runner   |
-| API reference | what is exposed programmatically | `content/docs/api/*` |
+| Surface       | Answers                          | Where                      |
+| ------------- | -------------------------------- | -------------------------- |
+| Guides        | how and why to do something      | `content/docs/*`           |
+| `/run`        | what it does when you run it     | the browser runner         |
+| API reference | what is exposed programmatically | `content/docs/api/*`       |
+| Changelog     | what changed in each release     | `content/docs/changelog/*` |
 
-The intended progression is **learn → try → integrate**, and the pages are linked in
-that direction in prose: a guide names the command, `/run` is where you can try one, and
-the API page shows the same thing from code.
+The first three follow **learn → try → integrate**. Their pages link in that direction:
+a guide names the command, `/run` is where you can try one, and the API page shows the
+same thing from code.
 
 **Examples are not runnable, deliberately.** An earlier revision gave every example a
 Run button that opened it in `/run`, with the link parsed back out of the command text so
@@ -60,6 +61,7 @@ rather than a copy, because a second copy is the one that goes stale.
 | The flag surface                           | `packages/cli/src/descriptors.ts`              | the parser, the runner's controls, and `<Flags>` on `/docs/reference/cli` |
 | The public API                             | each package's barrel (`index.ts`)             | `scripts/api-reference.mjs` → `content/docs/api/**`                       |
 | A package's name, description and subpaths | its manifest: `name`, `description`, `exports` | `scripts/api-reference.mjs`, and npm                                      |
+| Release history                            | each workspace's `CHANGELOG.md`                | `<include>` in `content/docs/changelog/*`                                 |
 
 A subpath's own page description has no manifest field, so the generator keeps those in a
 small map and fails on a subpath the map does not cover. The generator reads source
@@ -85,19 +87,27 @@ the folder's own link, so the structure falls out of the file layout.
 `content/docs/api/index.mdx` is the one authored file in there, and the generator removes
 only the package folders around it.
 
+## Changelog
+
+`content/docs/changelog/` has one small MDX page per workspace. Fumadocs derives the
+folder's navigation from those pages. Each uses `<include>` to read its `CHANGELOG.md`
+during the build. Changesets owns those files, so a version bump reaches the docs without
+a second copy of its notes. The included file starts with a package heading, so these
+pages set `hidePageHeader: true` to avoid rendering another title and description.
+
 ## `meta.json` only where it buys something
 
-Fumadocs derives the whole tree from the file layout: a folder is named from its
-`index.mdx` and that page becomes the folder's own link, so the API reference structure
-needs nothing declared. What it cannot derive is **order** — the default is the index
-first, then pages alphabetically, then folders alphabetically.
+Fumadocs derives the tree from the file layout: a folder with `index.mdx` is named from
+that page and links to it, as the API reference does. Without an index, the changelog
+folder groups its pages by name. What Fumadocs cannot derive is **order** — the default
+is the index first, then pages alphabetically, then folders alphabetically.
 
 So there are exactly two, and both exist only for order:
 
-| File                            | Why                                                                                                                                 |
-| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `content/docs/meta.json`        | Introduction → Getting started → Guides → Reference → Troubleshooting → API reference. Alphabetically, Troubleshooting lands third. |
-| `content/docs/guides/meta.json` | The guides are a progression, not a list. Alphabetically `ci` comes first, which is the last thing a new reader wants.              |
+| File                            | Why                                                                                                                                             |
+| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `content/docs/meta.json`        | Introduction → Getting started → Guides → Reference → Troubleshooting → API reference → Changelog. Alphabetically, Troubleshooting lands third. |
+| `content/docs/guides/meta.json` | The guides are a progression, not a list. Alphabetically `ci` comes first, which is the last thing a new reader wants.                          |
 
 `reference/` and the API folders have none, because alphabetical is already the order
 they want. Adding one anywhere else should have a reason of the same kind.

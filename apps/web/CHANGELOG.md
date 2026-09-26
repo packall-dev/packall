@@ -1,5 +1,11 @@
 # @packall/web
 
+## 0.3.5
+
+### Patch Changes
+
+- 6c0afb7: Show the website and package changelogs in the docs, generated from their release histories.
+
 ## 0.3.4
 
 ### Patch Changes
