@@ -20,7 +20,7 @@ export default defineConfig(({ mode }) => {
 	// `loadEnv` rather than `process.env`, because this file is type-checked
 	// without the Node globals — see `types` in tsconfig.json. The empty prefix is
 	// what makes it return the unprefixed Vercel variables; nothing read here
-	// reaches the client except the one `define` below. `"."` is the env-file
+	// reaches the client except through the `define` below. `"."` is the env-file
 	// directory, and getting it wrong would only cost `.env` support: the
 	// variables that decide a deployment come from the process either way.
 	const env = loadEnv(mode, ".", "");
@@ -49,6 +49,17 @@ export default defineConfig(({ mode }) => {
 
 	const siteUrl = host ? `https://${host}` : "";
 
+	// The branch name, despite the `COMMIT` in the variable's: every deployment
+	// of one branch gets the same tag. The SHA is `VERCEL_GIT_COMMIT_SHA`.
+	const branch = env.VERCEL_GIT_COMMIT_REF ?? "local";
+
+	// Which deployment a page view or event came from, so a branch's preview
+	// can be read apart from production. Cut to fifty characters because that
+	// is Umami's column, and a longer tag loses the event.
+	const analyticsTag = (
+		environment === "production" ? environment : `${environment}:${branch}`
+	).slice(0, 50);
+
 	return {
 		resolve: {
 			tsconfigPaths: true,
@@ -59,6 +70,7 @@ export default defineConfig(({ mode }) => {
 		// — so that rewrite never runs and the link has to be chosen on this side.
 		// `configs/icons.config.ts` is what reads this.
 		define: {
+			"import.meta.env.VITE_ANALYTICS_TAG": JSON.stringify(analyticsTag),
 			"import.meta.env.VITE_SITE_URL": JSON.stringify(siteUrl),
 			"import.meta.env.VITE_TINTED_ICON_HREF": JSON.stringify(tinted ? tintedIconHref : ""),
 		},

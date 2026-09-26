@@ -39,6 +39,6 @@ export const questions: readonly Question[] = [
 	},
 	{
 		question: "What does it cost?",
-		answer: "Nothing. MIT licensed, no account, no telemetry.",
+		answer: "Nothing. MIT licensed, no account, and the CLI sends no telemetry.",
 	},
 ];

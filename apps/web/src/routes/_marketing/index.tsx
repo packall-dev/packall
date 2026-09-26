@@ -4,7 +4,7 @@ import { appConfig } from "@/configs/app.config";
 import { LINK_PREVIEWS_PATH, seo } from "@/lib/seo";
 import { LandingPage } from "@/pages/landing";
 
-export const Route = createFileRoute("/")({
+export const Route = createFileRoute("/_marketing/")({
 	component: LandingPage,
 	head: ({ match }) =>
 		seo({
