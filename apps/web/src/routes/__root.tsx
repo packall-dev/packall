@@ -4,7 +4,9 @@ import { Toaster } from "sonner";
 
 import type { PropsWithChildren } from "react";
 
+import { analyticsConfig } from "@/configs/analytics.config";
 import { iconLinks } from "@/configs/icons.config";
+import { UmamiScript } from "@/lib/umami";
 import { TooltipProvider } from "@/ui/components/tooltip";
 
 import appCss from "@/styles/app.css?url";
@@ -43,6 +45,13 @@ function RootDocument(props: PropsWithChildren) {
 		<html suppressHydrationWarning lang={"en"}>
 			<head>
 				<HeadContent />
+				{analyticsConfig.websiteId ? (
+					<UmamiScript
+						src={analyticsConfig.scriptSrc}
+						tag={analyticsConfig.tag}
+						websiteId={analyticsConfig.websiteId}
+					/>
+				) : null}
 			</head>
 			<body className={"flex min-h-screen flex-col"}>
 				<TooltipProvider>

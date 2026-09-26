@@ -33,10 +33,14 @@ export function Footer() {
 						>
 							Runner
 						</Link>
-						{/*
-						 * The licence stands in for privacy and terms links. The site
-						 * collects nothing and has neither page.
-						 */}
+						<Link
+							className={
+								"transition-colors duration-700 ease-fluid hover:text-terminal-ink"
+							}
+							to={"/privacy"}
+						>
+							Privacy
+						</Link>
 						<a
 							className={
 								"transition-colors duration-700 ease-fluid hover:text-terminal-ink"

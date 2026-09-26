@@ -19,8 +19,9 @@ export function RiskReversal() {
 							"mx-auto mt-6 max-w-[680px] text-base text-pretty text-terminal-dim"
 						}
 					>
-						MIT licensed. No account, no telemetry, no paid tier. <Code>--dry-run</Code>{" "}
-						shows you what a command would fetch without fetching it.
+						MIT licensed. No account, no paid tier, and the CLI sends no telemetry.{" "}
+						<Code>--dry-run</Code> shows you what a command would fetch without fetching
+						it.
 					</p>
 				</Reveal>
 			</Container>

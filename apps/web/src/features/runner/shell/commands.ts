@@ -6,6 +6,7 @@ import { displayArgv } from "../command";
 import type { Artifact } from "./artifacts";
 import type { TarEntry } from "./tar";
 import { createTar, readTar } from "./tar";
+import { countingDownloads, countRun } from "./usage";
 import { createZipInWorker } from "./zip-worker";
 
 /**
@@ -172,7 +173,7 @@ export type CommandOptions = {
 export const shellCommands = (options: CommandOptions): ReadonlyArray<Command> => [
 	...PROGRAMS.map((name) => packallCommand(name, options)),
 	{ name: ABOUT, execute: (_args, context) => runPackall(["--help"], context, options) },
-	downloadCommand(options),
+	downloadCommand({ ...options, onDownload: countingDownloads(options.onDownload) }),
 	tarCommand(),
 	...asides,
 ];
@@ -311,6 +312,8 @@ const runPackall = async (
 		onWrite: (path) => produced.push(path),
 		signal: options.signal(),
 	});
+
+	countRun(args, result);
 
 	// Only a finished run is offered for download. A run that was
 	// interrupted halfway leaves a partial tree, and a half-written tarball

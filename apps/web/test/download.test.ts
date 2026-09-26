@@ -12,7 +12,7 @@
  * is called, and a test that hands it an array has tested a different function.
  */
 import { Bash } from "just-bash/browser";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { shellCommands } from "../src/features/runner/shell/commands";
 
@@ -40,6 +40,13 @@ const shellWith = (files: Record<string, string>) => {
 		saved,
 		run: (line: string) => bash.exec(line, { cwd: HOME, env: { PWD: HOME } }),
 	};
+};
+
+/** The events a command counts, through a stand-in for the tracker. */
+const counting = () => {
+	const events: Array<string> = [];
+	vi.stubGlobal("umami", { track: (event: string) => events.push(event) });
+	return events;
 };
 
 /** The stored entries of a ZIP, by the path each one carries. */
@@ -144,5 +151,27 @@ describe("download", () => {
 			`${HOME}/bundles/react/react.tgz`,
 			`${HOME}/bundles/react/scheduler.tgz`,
 		]);
+	});
+});
+
+describe("download, as counted", () => {
+	afterEach(() => {
+		vi.unstubAllGlobals();
+	});
+
+	it("counts each file it hands over, and an archive as one", async () => {
+		const events = counting();
+		await shellWith(bundle).run("download bundles/react/*.tgz");
+		await shellWith(bundle).run("download --zip bundles bundles");
+
+		expect(events).toEqual(["download", "download", "download"]);
+	});
+
+	it("counts nothing when nothing was handed over", async () => {
+		const events = counting();
+		await shellWith(bundle).run("download missing.tgz");
+		await shellWith(bundle).run("download --zip bundles bundles missing.tgz");
+
+		expect(events).toEqual([]);
 	});
 });

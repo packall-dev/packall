@@ -10,6 +10,8 @@ import { Proof } from "./proof";
 import { RiskReversal } from "./risk-reversal";
 import { TaglineSection } from "./tagline-section";
 
+export { PrivacyPage } from "./privacy";
+
 export function LandingPage() {
 	return (
 		<>

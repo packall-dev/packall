@@ -242,7 +242,7 @@ Four places it departs from the skill, each taken rather than missed:
 | Geist and Phosphor                   | Keeps the site's monospace and lucide. The monospace is the site's identity and the brand mark is drawn at lucide's stroke weight                          |
 | A fixed pair of greys for the hero   | A gradient from `--terminal-ink` to `--terminal-dim`, which means the same thing and inverts with the theme. The nav overlay is `terminal-surface` at 80 % |
 | Social proof, without invented names | No testimonials. The proof is recorded output from real runs — see [requirements.md](requirements.md) § FR-W12                                             |
-| Privacy and terms links              | The licence. The site collects nothing and has neither page, and a link to a page that does not exist is a dead link                                       |
+| Privacy and terms links              | `/privacy`, and the licence in place of terms. The privacy page lists every event the site counts and what never leaves the tab                            |
 
 ## Client state: settled by not needing one
 
