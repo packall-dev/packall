@@ -73,18 +73,18 @@ only the package folders around it.
 
 ## Changelog
 
-`content/docs/changelog/` has an index and one small MDX page per workspace. Each page
-uses Fumadocs' `<include>` directive to read the corresponding `CHANGELOG.md` during
-the build. Changesets owns those files, so a version bump reaches the docs without a
-second copy of its notes. The included file starts with a package heading, so the docs
-route does not render another title on those pages.
+`content/docs/changelog/` has one small MDX page per workspace. Fumadocs derives the
+folder's navigation from those pages. Each uses `<include>` to read its `CHANGELOG.md`
+during the build. Changesets owns those files, so a version bump reaches the docs without
+a second copy of its notes. The included file starts with a package heading, so these
+pages set `hidePageHeader: true` to avoid rendering another title and description.
 
 ## `meta.json` only where it buys something
 
-Fumadocs derives the whole tree from the file layout: a folder is named from its
-`index.mdx` and that page becomes the folder's own link, so the API reference structure
-needs nothing declared. What it cannot derive is **order** — the default is the index
-first, then pages alphabetically, then folders alphabetically.
+Fumadocs derives the tree from the file layout: a folder with `index.mdx` is named from
+that page and links to it, as the API reference does. Without an index, the changelog
+folder groups its pages by name. What Fumadocs cannot derive is **order** — the default
+is the index first, then pages alphabetically, then folders alphabetically.
 
 So there are exactly two, and both exist only for order:
 
