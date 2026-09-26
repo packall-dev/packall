@@ -1,6 +1,6 @@
 import { ChevronDown } from "lucide-react";
 
-import { Container } from "./container";
+import { Container } from "@/design/container";
 import { questions } from "./questions";
 
 /**

@@ -62,6 +62,12 @@ export type RunResult = {
 	 * sure of that is to not invent the number.
 	 */
 	readonly exitCode: number;
+	/**
+	 * Whether `packall` itself ran. False when the framework answered the
+	 * command line first — `--help`, `--version`, `--completions`, or a usage
+	 * error — and nothing was bundled.
+	 */
+	readonly hasRun: boolean;
 };
 
 /** Killed by SIGINT, which is what Ctrl-C is. */
@@ -110,21 +116,31 @@ const layers = (options: RunOptions) => {
  */
 export const run = async (options: RunOptions): Promise<RunResult> => {
 	let requestedExitCode = 0;
+	let hasRun = false;
+
+	// Runs just before the handler, which the framework's own answers never
+	// reach, so it tells a bundle from a help screen without reading argv.
+	const command = Command.provideEffectDiscard(
+		bundleCommand,
+		Effect.sync(() => {
+			hasRun = true;
+		}),
+	);
 
 	const exit = await Effect.runPromiseExit(
-		Command.runWith(bundleCommand, { version: VERSION })(options.args).pipe(
+		Command.runWith(command, { version: VERSION })(options.args).pipe(
 			Effect.provide(layers({ ...options, onExit: (code) => (requestedExitCode = code) })),
 		),
 		{ signal: options.signal },
 	);
 
 	if (Exit.isSuccess(exit)) {
-		return { outcome: RunOutcome.Completed, exitCode: requestedExitCode };
+		return { outcome: RunOutcome.Completed, exitCode: requestedExitCode, hasRun };
 	}
 
 	// Ctrl-C, and nothing to report: the run ended because somebody ended it.
 	if (Cause.hasInterrupts(exit.cause)) {
-		return { outcome: RunOutcome.Interrupted, exitCode: INTERRUPTED };
+		return { outcome: RunOutcome.Interrupted, exitCode: INTERRUPTED, hasRun };
 	}
 
 	// `--help` and a bad flag both arrive here as *failures*, having already
@@ -138,6 +154,7 @@ export const run = async (options: RunOptions): Promise<RunResult> => {
 		return {
 			outcome: RunOutcome.Completed,
 			exitCode: error._tag === "ShowHelp" ? 0 : MISUSED,
+			hasRun,
 		};
 	}
 
@@ -151,5 +168,5 @@ export const run = async (options: RunOptions): Promise<RunResult> => {
 		`\nThis looks like a bug in packall. Report it: ${newIssueUrl({ template: "bug" })}\n`,
 	);
 
-	return { outcome: RunOutcome.Completed, exitCode: MISUSED };
+	return { outcome: RunOutcome.Completed, exitCode: MISUSED, hasRun };
 };

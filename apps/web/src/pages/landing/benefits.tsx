@@ -1,6 +1,6 @@
 import { Boxes, Cpu, FileCode2, KeyRound, ShieldCheck } from "lucide-react";
 
-import { Container } from "./container";
+import { Container } from "@/design/container";
 import { Reveal } from "./reveal";
 
 const benefits = [
