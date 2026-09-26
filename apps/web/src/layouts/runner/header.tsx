@@ -1,9 +1,11 @@
 import { Link } from "@tanstack/react-router";
 import { SearchTrigger } from "fumadocs-ui/layouts/shared/slots/search-trigger";
 import { ThemeSwitch } from "fumadocs-ui/layouts/shared/slots/theme-switch";
+import { MessageSquareText } from "lucide-react";
 
 import { appConfig } from "@/configs/app.config";
 import { Logo } from "@/design/logo";
+import { newIssueUrl } from "@/lib/new-issue-url";
 import { Gitlab } from "@/ui/components/svgs/gitlab";
 
 export function Header() {
@@ -48,6 +50,22 @@ export function Header() {
 
 			<div className={"ml-auto flex items-center gap-1"}>
 				<SearchTrigger hideIfDisabled />
+				{/*
+				 * The command stays out of the issue: a registry host is withheld
+				 * from shared links, and an issue is public.
+				 */}
+				<a
+					aria-label={"Report a problem with the runner"}
+					className={
+						"rounded-lg p-2 transition-all duration-700 ease-fluid hover:bg-terminal-raised focus-visible:ring-2 focus-visible:ring-terminal-accent focus-visible:outline-none"
+					}
+					href={newIssueUrl({ template: "bug", title: "Runner: " })}
+					rel={"noreferrer"}
+					target={"_blank"}
+					title={"Report a problem with the runner"}
+				>
+					<MessageSquareText aria-hidden className={"size-4"} />
+				</a>
 				<a
 					aria-label={"packall on GitLab"}
 					className={

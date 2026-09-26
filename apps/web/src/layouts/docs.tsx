@@ -5,6 +5,7 @@ import type { ComponentProps, PropsWithChildren } from "react";
 
 import { appConfig } from "@/configs/app.config";
 import { Logo } from "@/design/logo";
+import { Gitlab } from "@/ui/components/svgs/gitlab";
 
 /** Chrome shared by every Fumadocs layout. */
 function baseOptions(): BaseLayoutProps {
@@ -18,8 +19,16 @@ function baseOptions(): BaseLayoutProps {
 		links: [
 			{ text: "Docs", url: "/docs", active: "nested-url" },
 			{ text: "Run it", url: "/run", active: "url" },
+			// Not `githubUrl`, which Fumadocs always draws as the GitHub logo.
+			{
+				type: "icon",
+				icon: <Gitlab aria-hidden />,
+				text: "GitLab",
+				label: "packall on GitLab",
+				url: appConfig.source.url,
+				external: true,
+			},
 		],
-		githubUrl: appConfig.source.url,
 	};
 }
 
