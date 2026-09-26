@@ -1,6 +1,7 @@
 import type * as Option from "effect/Option";
 
-import type { EcosystemId, Layout } from "@packall/core";
+import type { Layout } from "@packall/core";
+import type { Ecosystem } from "./enums/ecosystem.js";
 
 /**
  * The shape the handler receives.
@@ -12,7 +13,7 @@ export type Config = {
 	/** Positional specs, followed by every `--spec`. */
 	readonly specs: ReadonlyArray<string>;
 	/** Absent means npm. */
-	readonly ecosystem: Option.Option<EcosystemId>;
+	readonly ecosystem: Option.Option<Ecosystem>;
 	readonly file: Option.Option<string>;
 	readonly prod: boolean;
 	readonly lockfile: string;

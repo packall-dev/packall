@@ -4,14 +4,9 @@ import * as Option from "effect/Option";
 import type { Command } from "effect/unstable/cli";
 
 import type { LockedTree, PackageSpec } from "@packall/core";
-import {
-	EcosystemId,
-	InputFileKind,
-	makeEcosystems,
-	parseSpecs,
-	readInputFile,
-} from "@packall/core";
+import { InputFileKind, parseSpecs, readInputFile } from "@packall/core";
 import type { Config } from "../config.js";
+import { ecosystemsFor } from "../ecosystems.js";
 import { pluralize } from "../format.js";
 import { quoteArgument, relativeToCwd } from "../summary.js";
 import { Tty } from "../tty.js";
@@ -43,9 +38,7 @@ export const collectInput = (
 ): Effect.Effect<ResolvedInput, Error, FileSystem.FileSystem | Command.Environment | Tty> =>
 	Effect.gen(function* () {
 		const tty = yield* Tty;
-		const ecosystems = makeEcosystems(
-			Option.getOrElse(config.ecosystem, () => EcosystemId.Npm),
-		);
+		const ecosystems = ecosystemsFor(config.ecosystem);
 		const collected: Array<PackageSpec> = [];
 
 		if (config.specs.length > 0) {

@@ -7,6 +7,8 @@ import * as Path from "effect/Path";
 import { describe, expect, it } from "vitest";
 
 import type { BundleContext, BundleResult, Resolution, ResolvedPackage } from "@packall/core";
+import { ecosystemsFor } from "../src/ecosystems.js";
+import type { Ecosystem } from "../src/enums/ecosystem.js";
 import { importerPath, lockfileCandidates, parseLockfilePolicy } from "../src/input/lockfile.js";
 import { parsePlatforms } from "../src/input/platforms.js";
 import { specsWithLockfileError } from "../src/input/specs.js";
@@ -587,18 +589,19 @@ describe("parseForce", () => {
 
 describe("forcesOutput", () => {
 	const planned = { file: "react@18.2.0.tgz", name: "react", version: "18.2.0" };
+	const npmRun = ecosystemsFor(Option.none<Ecosystem>());
 
 	it.each(["react", "react@18.2.0", "npm:react", "npm:react@18.2.0"])(
 		"names the output with %s",
 		(spec) => {
-			expect(forcesOutput(spec, planned, "npm")).toBe(true);
+			expect(forcesOutput(spec, planned, npmRun)).toBe(true);
 		},
 	);
 
 	it.each(["react@18.3.0", "npm:react@18.3.0", "lodash", "npm:lodash"])(
 		"does not name it with %s",
 		(spec) => {
-			expect(forcesOutput(spec, planned, "npm")).toBe(false);
+			expect(forcesOutput(spec, planned, npmRun)).toBe(false);
 		},
 	);
 });

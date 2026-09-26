@@ -1,0 +1,48 @@
+/**
+ * In-memory ecosystems for tests.
+ *
+ * Core parses specs only through the ecosystems it is given, so its tests
+ * bring their own: a `name@selector` grammar close enough to npm's for the
+ * engine tests, with none of npm's name rules.
+ */
+import semver from "semver";
+
+import { Ecosystem } from "../src/ecosystem/ecosystem.js";
+import type { Ecosystems } from "../src/ecosystem/ecosystems.js";
+import { makeEcosystems, parseSpec as parseRouted } from "../src/ecosystem/ecosystems.js";
+import { InvalidSpecError } from "../src/errors.js";
+import type { PackageSpec, Selector } from "../src/spec.js";
+
+const selectorOf = (text: string): Selector => {
+	if (text.length === 0) return { _tag: "Tag", tag: "latest" };
+	if (semver.valid(text) !== null) return { _tag: "Exact", version: text };
+	if (semver.validRange(text) !== null) return { _tag: "Range", range: text };
+	return { _tag: "Tag", tag: text };
+};
+
+/** An ecosystem with this id and a `name@selector` grammar, which records what it was handed. */
+export class FakeEcosystem extends Ecosystem {
+	readonly seen: Array<string> = [];
+
+	constructor(readonly id: string) {
+		super();
+	}
+
+	parseSpec(text: string): PackageSpec {
+		this.seen.push(text);
+		const input = text.trim();
+		if (input.length === 0) throw new InvalidSpecError(text, "spec is empty");
+
+		const at = input.lastIndexOf("@");
+		const name = at > 0 ? input.slice(0, at) : input;
+		if (/[:\s]/.test(name)) throw new InvalidSpecError(text, "name is not a package name");
+
+		return { name, selector: selectorOf(at > 0 ? input.slice(at + 1) : ""), raw: input };
+	}
+}
+
+/** A run whose only ecosystem is a fake one. */
+export const fakeEcosystems: Ecosystems = makeEcosystems(new FakeEcosystem("fake"));
+
+/** Parses a spec for the engine tests. */
+export const parseSpec = (raw: string): PackageSpec => parseRouted(raw, fakeEcosystems);

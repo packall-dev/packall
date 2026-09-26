@@ -10,7 +10,6 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { describe, expect, it } from "vitest";
 
-import { parseSpec } from "../src/ecosystem/ecosystems.js";
 import {
 	NoMatchingVersionsError,
 	PackageNotFoundError,
@@ -23,6 +22,7 @@ import type { PackageManifest } from "../src/registry.js";
 import { Registry } from "../src/registry.js";
 import { resolve, selectVersions } from "../src/resolve.js";
 import { defined } from "./defined.js";
+import { parseSpec } from "./fake-ecosystem.js";
 import { layerFakeRegistry, makeFakeRegistry, type Catalog } from "./fake-registry.js";
 
 const run = <A, E>(

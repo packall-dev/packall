@@ -1,3 +1,5 @@
+export { NpmEcosystem, validatePackageName } from "./ecosystem.js";
+
 export type { NpmRegistryOptions } from "./registry.js";
 export {
 	encodePackageName,

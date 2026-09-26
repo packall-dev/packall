@@ -1,17 +1,22 @@
-import type { EcosystemId } from "../enums/ecosystem-id.js";
 import type { PackageSpec } from "../spec.js";
 
 /**
  * The rules of one package ecosystem, answered as if it were the only one in
  * the run.
+ *
+ * Each implementation lives with its ecosystem's registry backend, and the
+ * application composes the ones it supports into a router with
+ * `makeEcosystems`.
  */
-export type Ecosystem = {
-	readonly id: EcosystemId;
+export abstract class Ecosystem {
+	/** Names the ecosystem, and is the prefix that selects it: `npm` in `npm:react`. */
+	abstract readonly id: string;
+
 	/**
 	 * Parses a spec written in this ecosystem's own syntax, with no prefix:
 	 * `react@^19`, never `npm:react@^19`.
 	 *
 	 * @throws {InvalidSpecError} when `text` is not a valid spec.
 	 */
-	readonly parseSpec: (text: string) => PackageSpec;
-};
+	abstract parseSpec(text: string): PackageSpec;
+}

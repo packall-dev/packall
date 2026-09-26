@@ -30,13 +30,14 @@ verification, progress reporting, manifests, layouts, and archive planning.
 
 ```ts
 import * as Effect from "effect/Effect";
-import { bundle, defaultBundleOptions, parseSpec, Registry } from "@packall/core";
+import { bundle, defaultBundleOptions, Registry } from "@packall/core";
+import { NpmEcosystem } from "@packall/registry-npm";
 
 const program = Effect.gen(function* () {
 	// The surrounding Effect runtime provides Registry, Progress, filesystem,
 	// crypto, and the Node archive layer.
 	yield* Registry;
-	return yield* bundle([parseSpec("react@18.2.0")], {
+	return yield* bundle([new NpmEcosystem().parseSpec("react@18.2.0")], {
 		...defaultBundleOptions,
 		outDir: "./bundles",
 		toolVersion: "example",

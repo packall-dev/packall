@@ -7,8 +7,9 @@
  * sit on any single descriptor, because it is what decides each default
  * relative to all the others.
  */
-import { EcosystemIds, Layouts } from "@packall/core";
+import { Layouts } from "@packall/core";
 import type { ValueOf } from "@packall/core";
+import { Ecosystems } from "./enums/ecosystem.js";
 
 /**
  * Above this many archives, per-spec means importing a lot of separate
@@ -78,7 +79,7 @@ export const descriptors = {
 		description:
 			"Ecosystem of specs that do not name one: npm (default). A spec can name its own with a prefix, as in npm:react",
 		group: FlagGroup.Input,
-		type: { _tag: "Choice", choices: EcosystemIds },
+		type: { _tag: "Choice", choices: Ecosystems },
 	},
 	// The same as a positional spec, under a name: for scripts, and, written
 	// `--spec=-name`, for a name that begins with `-`.

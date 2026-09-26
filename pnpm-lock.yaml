@@ -224,7 +224,13 @@ importers:
       '@packall/core':
         specifier: workspace:*
         version: link:../core
+      semver:
+        specifier: ^7.7.2
+        version: 7.8.5
     devDependencies:
+      '@types/semver':
+        specifier: ^7.7.1
+        version: 7.8.0
       effect:
         specifier: 4.0.0-beta.103
         version: 4.0.0-beta.103

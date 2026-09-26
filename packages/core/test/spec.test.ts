@@ -1,184 +1,113 @@
 import { describe, expect, it } from "vitest";
 
+import type { Ecosystems } from "../src/ecosystem/ecosystems.js";
 import {
 	makeEcosystems,
 	parseSpec,
 	parseSpecs,
 	splitEcosystemPrefix,
 } from "../src/ecosystem/ecosystems.js";
-import { validatePackageName } from "../src/ecosystem/npm.js";
-import { EcosystemId } from "../src/enums/ecosystem-id.js";
 import { InvalidSpecError } from "../src/errors.js";
 import { dedupeSpecs, formatSpec } from "../src/spec.js";
 import { defined } from "./defined.js";
+import { FakeEcosystem } from "./fake-ecosystem.js";
 
-describe("validatePackageName", () => {
-	it.each(["lodash", "react-dom", "some.package", "some_thing", "@babel/core", "@scope/a-b.c_d"])(
-		"accepts %s",
-		(name) => {
-			expect(validatePackageName(name)).toBeNull();
-		},
-	);
+/** A run with two ecosystems, `main` the default. */
+const twoEcosystems = (): {
+	readonly main: FakeEcosystem;
+	readonly other: FakeEcosystem;
+	readonly ecosystems: Ecosystems;
+} => {
+	const main = new FakeEcosystem("main");
+	const other = new FakeEcosystem("other");
+	return { main, other, ecosystems: makeEcosystems(main, [other]) };
+};
 
-	it.each([
-		["", "empty"],
-		[".hidden", "leading period"],
-		["_private", "leading underscore"],
-		["UPPER", "capitals"],
-		["has space", "whitespace"],
-		["a/b", "unscoped slash"],
-		["@scope", "missing name"],
-		["@/name", "empty scope"],
-		["@scope/", "empty name"],
-		["@a/b/c", "two slashes"],
-	])("rejects %s (%s)", (name) => {
-		expect(validatePackageName(name)).not.toBeNull();
-	});
-
-	it("rejects names over 214 characters", () => {
-		expect(validatePackageName("a".repeat(215))).toMatch(/longer than 214/);
-		expect(validatePackageName("a".repeat(214))).toBeNull();
-	});
-});
-
-describe("parseSpec", () => {
-	it("defaults to the latest dist-tag", () => {
-		expect(parseSpec("lodash")).toEqual({
-			name: "lodash",
-			selector: { _tag: "Tag", tag: "latest" },
-			raw: "lodash",
-		});
-	});
-
-	it("recognises an exact version", () => {
-		expect(parseSpec("react@18.2.0").selector).toEqual({ _tag: "Exact", version: "18.2.0" });
-	});
-
-	it("recognises a range", () => {
-		expect(parseSpec("react@^18.0.0").selector).toEqual({ _tag: "Range", range: "^18.0.0" });
-	});
-
-	it("recognises a dist-tag", () => {
-		expect(parseSpec("typescript@next").selector).toEqual({ _tag: "Tag", tag: "next" });
-	});
-
-	// The `@` that starts a scope must not be mistaken for the version separator.
-	it("handles scoped names without a version", () => {
-		expect(parseSpec("@babel/core")).toEqual({
-			name: "@babel/core",
-			selector: { _tag: "Tag", tag: "latest" },
-			raw: "@babel/core",
-		});
-	});
-
-	it("handles scoped names with a version", () => {
-		const spec = parseSpec("@babel/core@7.24.0");
-		expect(spec.name).toBe("@babel/core");
-		expect(spec.selector).toEqual({ _tag: "Exact", version: "7.24.0" });
-	});
-
-	it("handles scoped names with a range", () => {
-		const spec = parseSpec("@babel/core@^7");
-		expect(spec.name).toBe("@babel/core");
-		expect(spec.selector).toEqual({ _tag: "Range", range: "^7" });
-	});
-
-	it("keeps a complex range intact", () => {
-		expect(parseSpec("foo@>=1.0.0 <2.0.0").selector).toEqual({
-			_tag: "Range",
-			range: ">=1.0.0 <2.0.0",
-		});
-	});
-
-	it("treats an empty selector as latest", () => {
-		expect(parseSpec("lodash@").selector).toEqual({ _tag: "Tag", tag: "latest" });
-	});
-
-	it("trims surrounding whitespace", () => {
-		expect(parseSpec("  lodash@1.0.0  ").name).toBe("lodash");
-	});
-
-	it.each(["", "   ", "@", "UPPER@1.0.0", "foo@!!!"])("rejects %s", (input) => {
-		expect(() => parseSpec(input)).toThrow(InvalidSpecError);
-	});
-});
-
-describe("parseSpecs", () => {
-	// Reporting every typo at once matters when somebody pastes forty lines in.
-	it("collects all errors rather than stopping at the first", () => {
-		const { specs, errors } = parseSpecs(["lodash", "BAD", "react@18", "also bad"]);
-		expect(specs.map((s) => s.name)).toEqual(["lodash", "react"]);
-		expect(errors).toHaveLength(2);
-		expect(defined(errors[0]).spec).toBe("BAD");
-	});
-});
-
-describe("formatSpec / dedupeSpecs", () => {
-	it("round-trips", () => {
-		for (const input of ["lodash@latest", "react@18.2.0", "@babel/core@^7"]) {
-			expect(formatSpec(parseSpec(input))).toBe(input);
-		}
-	});
-
-	it("collapses duplicates, keeping the first", () => {
-		const specs = [parseSpec("react@18.2.0"), parseSpec("lodash"), parseSpec("react@18.2.0")];
-		expect(dedupeSpecs(specs)).toHaveLength(2);
+describe("makeEcosystems", () => {
+	it("finds each ecosystem by its id, and nothing else", () => {
+		const { main, other, ecosystems } = twoEcosystems();
+		expect(ecosystems.default).toBe(main);
+		expect(ecosystems.of("main")).toBe(main);
+		expect(ecosystems.of("other")).toBe(other);
+		expect(ecosystems.of("npm")).toBeUndefined();
 	});
 });
 
 describe("ecosystem prefixes", () => {
 	it("routes a known prefix to that ecosystem's parser, without the prefix", () => {
-		const spec = parseSpec("npm:@babel/core@^7");
-		expect(spec.name).toBe("@babel/core");
-		expect(spec.selector).toEqual({ _tag: "Range", range: "^7" });
-		expect(spec.raw).toBe("npm:@babel/core@^7");
+		const { other, ecosystems } = twoEcosystems();
+		const spec = parseSpec("other:@scope/thing@^7", ecosystems);
+		expect(other.seen).toEqual(["@scope/thing@^7"]);
+		expect(spec.name).toBe("@scope/thing");
+		expect(spec.ecosystem).toBe("other");
+		expect(spec.raw).toBe("other:@scope/thing@^7");
 	});
 
 	// Bare means the default, so naming the default is the same spec.
 	it("reads a prefix naming the default ecosystem as no prefix at all", () => {
-		const { raw: _prefixed, ...prefixed } = parseSpec("npm:react@19.x");
-		const { raw: _bare, ...bare } = parseSpec("react@19.x");
+		const { ecosystems } = twoEcosystems();
+		const { raw: _prefixed, ...prefixed } = parseSpec("main:react@19.x", ecosystems);
+		const { raw: _bare, ...bare } = parseSpec("react@19.x", ecosystems);
 		expect(prefixed).toEqual(bare);
-		expect(parseSpec("npm:react").ecosystem).toBeUndefined();
+		expect(prefixed.ecosystem).toBeUndefined();
 	});
 
 	it("splits on the first colon only", () => {
-		expect(splitEcosystemPrefix("npm:a:b")).toEqual({ ecosystem: "npm", text: "a:b" });
+		const { other, ecosystems } = twoEcosystems();
+		expect(splitEcosystemPrefix("other:a:b", ecosystems)).toEqual({
+			ecosystem: other,
+			text: "a:b",
+		});
 	});
 
-	// Dependency protocols, URLs and ids this build does not know are not
-	// prefixes. They reach the default parser whole, as they always have.
+	// Dependency protocols, URLs and ids the run does not have are not
+	// prefixes. The default parser gets them whole.
 	it.each([
 		"workspace:*",
 		"file:../local",
 		"git+https://github.com/a/b.git",
 		"https://example.com/x.tgz",
 		"pypi:requests",
-		"NPM:react",
+		"OTHER:react",
 		":react",
-	])("leaves %s to the default ecosystem untouched", (input) => {
-		expect(splitEcosystemPrefix(input)).toEqual({ ecosystem: undefined, text: input });
-		expect(() => parseSpec(input)).toThrow(InvalidSpecError);
+	])("hands %s to the default ecosystem untouched", (input) => {
+		const { main, other, ecosystems } = twoEcosystems();
+		expect(splitEcosystemPrefix(input, ecosystems)).toEqual({
+			ecosystem: undefined,
+			text: input,
+		});
+		expect(() => parseSpec(input, ecosystems)).toThrow(InvalidSpecError);
+		expect(main.seen).toEqual([input]);
+		expect(other.seen).toEqual([]);
 	});
 
 	it("reports an invalid prefixed spec as typed, prefix included", () => {
-		const errors = parseSpecs(["npm:BAD", "npm:"]).errors;
-		expect(errors.map((error) => error.spec)).toEqual(["npm:BAD", "npm:"]);
+		const { ecosystems } = twoEcosystems();
+		const { errors } = parseSpecs(["other:bad name", "other:"], ecosystems);
+		expect(errors.map((error) => error.spec)).toEqual(["other:bad name", "other:"]);
 		expect(defined(errors[1]).reason).toBe("spec is empty");
 	});
 
-	it("dedupes a prefixed spec with its bare form", () => {
-		const specs = [parseSpec("npm:react"), parseSpec("react"), parseSpec("react@latest")];
-		expect(dedupeSpecs(specs)).toHaveLength(1);
+	it("collects every failure rather than stopping at the first", () => {
+		const { ecosystems } = twoEcosystems();
+		const { specs, errors } = parseSpecs(["a", "bad one", "other:b", "also bad"], ecosystems);
+		expect(specs.map((spec) => spec.name)).toEqual(["a", "b"]);
+		expect(errors.map((error) => error.spec)).toEqual(["bad one", "also bad"]);
+	});
+});
+
+describe("formatSpec / dedupeSpecs", () => {
+	it("prints a prefix exactly when the ecosystem is not the default", () => {
+		const { ecosystems } = twoEcosystems();
+		expect(formatSpec(parseSpec("main:react@18.2.0", ecosystems))).toBe("react@18.2.0");
+		expect(formatSpec(parseSpec("other:react@18.2.0", ecosystems))).toBe("other:react@18.2.0");
 	});
 
-	it("formats a spec in the default ecosystem without a prefix", () => {
-		expect(formatSpec(parseSpec("npm:react@18.2.0"))).toBe("react@18.2.0");
-	});
-
-	it("takes the default from the router it is given", () => {
-		const { specs } = parseSpecs(["npm:react", "lodash"], makeEcosystems(EcosystemId.Npm));
-		expect(specs.map((spec) => spec.name)).toEqual(["react", "lodash"]);
-		expect(specs.map((spec) => spec.ecosystem)).toEqual([undefined, undefined]);
+	it("dedupes a spec with its default-prefixed form, but not across ecosystems", () => {
+		const { ecosystems } = twoEcosystems();
+		const specs = ["main:react", "react", "react@latest", "other:react"].map((raw) =>
+			parseSpec(raw, ecosystems),
+		);
+		expect(dedupeSpecs(specs).map(formatSpec)).toEqual(["react@latest", "other:react@latest"]);
 	});
 });

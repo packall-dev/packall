@@ -4,9 +4,10 @@ import * as Option from "effect/Option";
 import type { Command } from "effect/unstable/cli";
 import { Prompt } from "effect/unstable/cli";
 
-import type { BundleContext, PlannedOutput, Resolution } from "@packall/core";
-import { EcosystemId, plannedOutputs, splitEcosystemPrefix } from "@packall/core";
+import type { BundleContext, Ecosystems, PlannedOutput, Resolution } from "@packall/core";
+import { plannedOutputs, splitEcosystemPrefix } from "@packall/core";
 import type { Config } from "../config.js";
+import { ecosystemsFor } from "../ecosystems.js";
 import { ForceMode } from "../enums/force-mode.js";
 import { OverwriteAnswer } from "../enums/overwrite-answer.js";
 
@@ -63,7 +64,7 @@ export const resolveOverwrites = (
 ): Effect.Effect<OverwritePlan, never, Command.Environment | FileSystem.FileSystem> =>
 	Effect.gen(function* () {
 		const policy = parseForce(config.force, config.forceSpec);
-		const defaultEcosystem = Option.getOrElse(config.ecosystem, () => EcosystemId.Npm);
+		const ecosystems = ecosystemsFor(config.ecosystem);
 		const empty: ReadonlySet<string> = new Set();
 
 		if (policy.global === ForceMode.All) {
@@ -86,7 +87,7 @@ export const resolveOverwrites = (
 		// never prompted about — that is the point of naming it.
 		const overwrite = new Set(
 			existing.flatMap((planned) =>
-				policy.specs.some((spec) => forcesOutput(spec, planned, defaultEcosystem))
+				policy.specs.some((spec) => forcesOutput(spec, planned, ecosystems))
 					? planned.file
 					: [],
 			),
@@ -118,13 +119,13 @@ export const resolveOverwrites = (
 export const forcesOutput = (
 	spec: string,
 	planned: PlannedOutput,
-	defaultEcosystem: EcosystemId,
+	ecosystems: Ecosystems,
 ): boolean => {
 	if (planned.name === undefined) return false;
 	// Every planned output belongs to the run's default ecosystem, so a prefix
 	// naming it is the same as none, and a prefix naming another names nothing.
-	const { ecosystem, text } = splitEcosystemPrefix(spec);
-	if (ecosystem !== undefined && ecosystem !== defaultEcosystem) return false;
+	const { ecosystem, text } = splitEcosystemPrefix(spec, ecosystems);
+	if (ecosystem !== undefined && ecosystem !== ecosystems.default) return false;
 	const at = text.lastIndexOf("@");
 	const hasVersion = at > 0;
 	const name = hasVersion ? text.slice(0, at) : text;

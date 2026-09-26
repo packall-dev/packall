@@ -42,8 +42,7 @@ export {
 export type { PackageSpec, Selector } from "./spec.js";
 export { dedupeSpecs, formatSelector, formatSpec } from "./spec.js";
 
-export { EcosystemId, EcosystemIds } from "./enums/ecosystem-id.js";
-export type { Ecosystem } from "./ecosystem/ecosystem.js";
+export { Ecosystem } from "./ecosystem/ecosystem.js";
 export type { Ecosystems } from "./ecosystem/ecosystems.js";
 export {
 	makeEcosystems,
@@ -132,7 +131,7 @@ export { formatByLockfileName, lockfileNamesFor } from "./lockfile/names.js";
 export { parseLockfile } from "./lockfile/parse.js";
 
 export type { InputFileOptions, InputFileResult } from "./input-file.js";
-export { defaultInputFileOptions, parseInputFile, readInputFile } from "./input-file.js";
+export { parseInputFile, readInputFile } from "./input-file.js";
 
 export type {
 	BundleArtifact,

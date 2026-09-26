@@ -42,7 +42,7 @@ export type InputFileResult = {
 	readonly required?: ReadonlyArray<string> | undefined;
 };
 
-/** Which dependency blocks of a package.json become root specs. */
+/** How an input file is read: which of its entries become root specs, and how. */
 export type InputFileOptions = {
 	/**
 	 * Include `devDependencies`.
@@ -62,17 +62,15 @@ export type InputFileOptions = {
 	readonly importer?: string | undefined;
 	/**
 	 * For a list of specs, where each line's prefix is routed and which
-	 * ecosystem a line without one belongs to. npm when absent.
+	 * ecosystem a line without one belongs to.
 	 */
-	readonly ecosystems?: Ecosystems | undefined;
+	readonly ecosystems: Ecosystems;
 };
-
-export const defaultInputFileOptions: InputFileOptions = { includeDev: true };
 
 /** Reads and parses an input file. */
 export const readInputFile = (
 	filePath: string,
-	options: InputFileOptions = defaultInputFileOptions,
+	options: InputFileOptions,
 ): Effect.Effect<InputFileResult, InvalidInputFileError | LockfileError, FileSystem.FileSystem> =>
 	Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;
@@ -119,7 +117,7 @@ const isLockfileError = (error: unknown): error is LockfileError =>
 export const parseInputFile = (
 	filePath: string,
 	content: string,
-	options: InputFileOptions = defaultInputFileOptions,
+	options: InputFileOptions,
 ): InputFileResult => {
 	const trimmed = content.trim();
 	if (trimmed.length === 0) {

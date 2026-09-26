@@ -1,5 +1,3 @@
-import type { EcosystemId } from "./enums/ecosystem-id.js";
-
 /** How a spec narrows down which version(s) of a package we want. */
 export type Selector =
 	/** An exact, fully-qualified version: `react@18.2.0`. */
@@ -16,12 +14,12 @@ export type PackageSpec = {
 	/** What the user asked for after the `@`. */
 	readonly selector: Selector;
 	/**
-	 * The ecosystem the spec named with a prefix, when that is not the run's
-	 * default. Absent means the run's default, which is also how a spec with no
-	 * prefix reads — so `npm:react` and `react` are the same spec when npm is
+	 * The id of the ecosystem the spec named with a prefix, when that is not the
+	 * run's default. Absent means the run's default, which is also how a spec with
+	 * no prefix reads — so `npm:react` and `react` are the same spec when npm is
 	 * the default.
 	 */
-	readonly ecosystem?: EcosystemId | undefined;
+	readonly ecosystem?: string | undefined;
 	/**
 	 * The original string, prefix included, kept verbatim for error messages and
 	 * the manifest.

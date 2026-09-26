@@ -641,18 +641,26 @@ prefixes, nesting output, merging graphs, deduplication, collision checks, and a
 
 ### The seam grows with its first real use
 
-`Registry` stays the network, an `Ecosystem` service holds the pure rules, and one router holds a
-set of each, selected by data:
+`Registry` stays the network, an `Ecosystem` holds the pure rules, and one router holds a set of
+each, selected by data:
 
 ```ts
-class Ecosystems extends Context.Service<
-	Ecosystems,
-	{
-		readonly default: EcosystemId;
-		readonly of: (id: EcosystemId) => Ecosystem.Service;
-	}
->()("@packall/core/Ecosystems") {}
+abstract class Ecosystem {
+	abstract readonly id: string;
+	abstract parseSpec(text: string): PackageSpec;
+}
+
+type Ecosystems = {
+	readonly default: Ecosystem;
+	readonly of: (id: string) => Ecosystem | undefined;
+};
 ```
+
+**Core holds the seam and names no ecosystem.** Each implementation lives in its registry package
+and declares its id as a literal (`readonly id = "npm"`). The CLI creates the instances, composes them with
+`makeEcosystems` and keeps its own `Ecosystem` enum of their ids, which `--ecosystem` offers. Core
+stops depending on ecosystem-specific packages, `semver` among them, once Phase 2 moves version
+selection behind the seam.
 
 **Phase 1** builds only this router and an npm `Ecosystem` holding `id` and `parseSpec`, which is
 what the prefix grammar calls. **Phase 2** adds each further method as the PyPI implementation
@@ -679,8 +687,8 @@ This touches `download.ts`, `integrity.ts`, `layout.ts`, `manifest.ts`, `resolve
 ### New packages
 
 ```
-packages/registry-pypi/        the Simple API backend; pip.conf / .netrc under /node
-packages/core/src/ecosystem/   the seam, plus npm and pypi implementations
+packages/registry-pypi/        the Simple API backend and the pypi Ecosystem; pip.conf / .netrc under /node
+packages/core/src/ecosystem/   the seam: the Ecosystem class, the router and the prefix split
 ```
 
 `registry-pypi` follows the current package setup: tsdown writes `exports` with the

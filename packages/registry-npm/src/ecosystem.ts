@@ -1,9 +1,7 @@
 import semver from "semver";
 
-import { EcosystemId } from "../enums/ecosystem-id.js";
-import { InvalidSpecError } from "../errors.js";
-import type { PackageSpec, Selector } from "../spec.js";
-import type { Ecosystem } from "./ecosystem.js";
+import type { PackageSpec, Selector } from "@packall/core";
+import { Ecosystem, InvalidSpecError } from "@packall/core";
 
 const MAX_NAME_LENGTH = 214;
 
@@ -97,8 +95,16 @@ const parseSelector = (raw: string, text: string): Selector => {
 	return { _tag: "Tag", tag: text };
 };
 
-/** The npm registry's rules. */
-export const npm: Ecosystem = {
-	id: EcosystemId.Npm,
-	parseSpec,
-};
+/**
+ * npm's rules for specs, for composing into a router with `makeEcosystems`.
+ *
+ * Its `parseSpec` also parses a single npm spec on its own:
+ * `new NpmEcosystem().parseSpec("react@18.2.0")`.
+ */
+export class NpmEcosystem extends Ecosystem {
+	readonly id = "npm";
+
+	parseSpec(text: string): PackageSpec {
+		return parseSpec(text);
+	}
+}

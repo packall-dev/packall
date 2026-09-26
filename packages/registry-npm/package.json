@@ -58,9 +58,11 @@
 		"test": "vitest run"
 	},
 	"dependencies": {
-		"@packall/core": "workspace:*"
+		"@packall/core": "workspace:*",
+		"semver": "^7.7.2"
 	},
 	"devDependencies": {
+		"@types/semver": "^7.7.1",
 		"effect": "4.0.0-beta.103"
 	},
 	"peerDependencies": {
