@@ -1,18 +1,15 @@
-type Props = {
-	readonly src: string;
-	readonly websiteId: string;
-	/** Stamped on every page view and event this page sends. */
-	readonly tag: string;
-};
+import { analyticsConfig } from "@/configs/analytics.config";
 
 /**
- * Umami's tracker, set to send a page's path and nothing after it.
+ * Umami's tracker, set to send a page's path and nothing after it, or nothing
+ * at all when this deployment has no website ID.
  *
  * The query and the fragment are stripped from every URL it sends, the
  * referrer included, because on `/run` the query is the whole command.
  */
-export function UmamiScript(props: Props) {
-	const { src, websiteId, tag } = props;
+export function AnalyticsScript() {
+	const { websiteId, tag, scriptSrc } = analyticsConfig;
+	if (!websiteId) return null;
 
 	// Rendered in the document rather than returned from a route's `head`,
 	// which replaced the element on every navigation. Each replacement ran the
@@ -26,7 +23,7 @@ export function UmamiScript(props: Props) {
 			data-exclude-search={"true"}
 			data-tag={tag}
 			data-website-id={websiteId}
-			src={src}
+			src={scriptSrc}
 		/>
 	);
 }

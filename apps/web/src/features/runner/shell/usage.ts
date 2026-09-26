@@ -6,9 +6,9 @@ import { RunOutcome } from "@/lib/browser";
 
 const LAYOUT_FLAG = `--${descriptors.layout.name}`;
 
-/** Counts a finished `packall` run. */
+/** Counts a `packall` run, but not a help screen, a version or a usage error. */
 export function countRun(args: ReadonlyArray<string>, result: RunResult) {
-	track("run", runEvent(args, result));
+	if (result.hasRun) track("run", runEvent(args, result));
 }
 
 /** Counts a `download` that handed at least one file over, however many it was. */

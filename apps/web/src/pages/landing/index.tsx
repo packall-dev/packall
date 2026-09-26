@@ -10,7 +10,11 @@ import { Proof } from "./proof";
 import { RiskReversal } from "./risk-reversal";
 import { TaglineSection } from "./tagline-section";
 
-export { PrivacyPage } from "./privacy";
+// What another marketing page is built from, so it wears the same frame.
+export { Code } from "./code";
+export { Container } from "./container";
+export { Footer } from "./footer";
+export { IslandNav } from "./island-nav";
 
 export function LandingPage() {
 	return (
