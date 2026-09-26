@@ -159,12 +159,12 @@ describe("download, as counted", () => {
 		vi.unstubAllGlobals();
 	});
 
-	it("counts each file it hands over, and an archive as one", async () => {
+	it("counts one download however many files it hands over", async () => {
 		const events = counting();
 		await shellWith(bundle).run("download bundles/react/*.tgz");
 		await shellWith(bundle).run("download --zip bundles bundles");
 
-		expect(events).toEqual(["download", "download", "download"]);
+		expect(events).toEqual(["download", "download"]);
 	});
 
 	it("counts nothing when nothing was handed over", async () => {

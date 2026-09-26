@@ -6,7 +6,7 @@ import { displayArgv } from "../command";
 import type { Artifact } from "./artifacts";
 import type { TarEntry } from "./tar";
 import { createTar, readTar } from "./tar";
-import { countingDownloads, countRun } from "./usage";
+import { countDownload, countRun } from "./usage";
 import { createZipInWorker } from "./zip-worker";
 
 /**
@@ -173,7 +173,7 @@ export type CommandOptions = {
 export const shellCommands = (options: CommandOptions): ReadonlyArray<Command> => [
 	...PROGRAMS.map((name) => packallCommand(name, options)),
 	{ name: ABOUT, execute: (_args, context) => runPackall(["--help"], context, options) },
-	downloadCommand({ ...options, onDownload: countingDownloads(options.onDownload) }),
+	downloadCommand(options),
 	tarCommand(),
 	...asides,
 ];
@@ -492,12 +492,13 @@ const downloadCommand = (options: CommandOptions): Command => ({
 			const download = createZipInWorker(entries, options.signal());
 			options.onDownloadPending?.(download);
 			options.onDownload(name, await download);
+			countDownload();
 			return { stdout: "", stderr: "", exitCode: 0 };
 		}
 
-		for (const entry of requested) {
-			if (!("error" in entry)) options.onDownload(entry.path, entry.bytes);
-		}
+		const found = requested.flatMap((entry) => ("error" in entry ? [] : [entry]));
+		for (const entry of found) options.onDownload(entry.path, entry.bytes);
+		if (found.length > 0) countDownload();
 
 		return { stdout: "", stderr, exitCode: failed ? 1 : 0 };
 	},

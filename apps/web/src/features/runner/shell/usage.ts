@@ -1,8 +1,8 @@
 import { descriptors } from "@packall/cli";
 import { Layouts } from "@packall/core";
+import { track } from "@/lib/analytics";
 import type { RunResult } from "@/lib/browser";
 import { RunOutcome } from "@/lib/browser";
-import { track } from "@/lib/umami";
 
 const LAYOUT_FLAG = `--${descriptors.layout.name}`;
 
@@ -11,12 +11,9 @@ export function countRun(args: ReadonlyArray<string>, result: RunResult) {
 	track("run", runEvent(args, result));
 }
 
-/** `onDownload`, counting each file it hands to the browser. */
-export function countingDownloads(onDownload: (path: string, bytes: Uint8Array) => void) {
-	return (path: string, bytes: Uint8Array) => {
-		onDownload(path, bytes);
-		track("download");
-	};
+/** Counts a `download` that handed at least one file over, however many it was. */
+export function countDownload() {
+	track("download");
 }
 
 /**

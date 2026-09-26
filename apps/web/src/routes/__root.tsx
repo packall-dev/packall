@@ -6,7 +6,7 @@ import type { PropsWithChildren } from "react";
 
 import { analyticsConfig } from "@/configs/analytics.config";
 import { iconLinks } from "@/configs/icons.config";
-import { UmamiScript } from "@/lib/umami";
+import { UmamiScript } from "@/lib/analytics";
 import { TooltipProvider } from "@/ui/components/tooltip";
 
 import appCss from "@/styles/app.css?url";

@@ -44,8 +44,7 @@ export function PrivacyPage() {
 									asked for.
 								</li>
 								<li>
-									<Strong>A file downloaded from the runner:</Strong> that one
-									was, and nothing about it.
+									<Strong>A download from the runner:</Strong> that one happened.
 								</li>
 							</ul>
 							<p>Each one also says which deployment of the site it came from.</p>
