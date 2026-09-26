@@ -5,4 +5,3 @@
 #? Docs API reference
 /content/docs/api/*
 !/content/docs/api/index.mdx
-/content/docs/changelog/

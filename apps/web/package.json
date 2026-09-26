@@ -11,7 +11,7 @@
 		"check": "tsc -p tsconfig.json",
 		"test": "vitest run",
 		"preview": "vite preview",
-		"docs:gen": "node scripts/api-reference.mjs && node scripts/changelog.mjs",
+		"docs:gen": "node scripts/api-reference.mjs",
 		"previews:gen": "tsx scripts/generate-link-previews.tsx"
 	},
 	"dependencies": {

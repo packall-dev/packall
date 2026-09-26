@@ -45,7 +45,7 @@ rather than a copy, because a second copy is the one that goes stale.
 | The flag surface                           | `packages/cli/src/descriptors.ts`              | the parser, the runner's controls, and `<Flags>` on `/docs/reference/cli` |
 | The public API                             | each package's barrel (`index.ts`)             | `scripts/api-reference.mjs` → `content/docs/api/**`                       |
 | A package's name, description and subpaths | its manifest: `name`, `description`, `exports` | `scripts/api-reference.mjs`, and npm                                      |
-| Release history                            | each workspace's `CHANGELOG.md`                | `scripts/changelog.mjs` → `content/docs/changelog/**`                     |
+| Release history                            | each workspace's `CHANGELOG.md`                | `<include>` in `content/docs/changelog/*`                                 |
 
 A subpath's own page description has no manifest field, so the generator keeps those in a
 small map and fails on a subpath the map does not cover. The generator reads source
@@ -71,9 +71,13 @@ the folder's own link, so the structure falls out of the file layout.
 `content/docs/api/index.mdx` is the one authored file in there, and the generator removes
 only the package folders around it.
 
-`content/docs/changelog/**` is generated and gitignored too. The `docs:gen` task reads
-each workspace's `CHANGELOG.md` and writes a page for each package, with an index linking
-them. Changesets owns the changelogs; a version bump reaches the docs on the next site build.
+## Changelog
+
+`content/docs/changelog/` has an index and one small MDX page per workspace. Each page
+uses Fumadocs' `<include>` directive to read the corresponding `CHANGELOG.md` during
+the build. Changesets owns those files, so a version bump reaches the docs without a
+second copy of its notes. The included file starts with a package heading, so the docs
+route does not render another title on those pages.
 
 ## `meta.json` only where it buys something
 

@@ -4,13 +4,8 @@
 	"tasks": {
 		"docs:gen": {
 			"dependsOn": ["^build"],
-			"inputs": [
-				"scripts/**",
-				"package.json",
-				"CHANGELOG.md",
-				"$TURBO_ROOT$/packages/*/CHANGELOG.md"
-			],
-			"outputs": ["content/docs/api/*/**", "content/docs/changelog/**"]
+			"inputs": ["scripts/**", "package.json"],
+			"outputs": ["content/docs/api/*/**"]
 		},
 		"previews:gen": {
 			"dependsOn": ["^build"],
@@ -39,6 +34,8 @@
 			"inputs": [
 				"$TURBO_EXTENDS$",
 				"content/**",
+				"CHANGELOG.md",
+				"$TURBO_ROOT$/packages/*/CHANGELOG.md",
 				"public/**",
 				"@types/**",
 				"components.json"

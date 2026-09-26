@@ -56,11 +56,17 @@ function Content(props: ContentProps) {
 
 	const { toc } = use(page.load());
 	const MDX = page.body;
+	// The included changelog already starts with the package's heading.
+	const hasTitleInBody = path.startsWith("changelog/") && path !== "changelog/index.mdx";
 
 	return (
 		<DocsPage toc={toc}>
-			<DocsTitle>{page.title}</DocsTitle>
-			<DocsDescription>{page.description}</DocsDescription>
+			{!hasTitleInBody && (
+				<>
+					<DocsTitle>{page.title}</DocsTitle>
+					<DocsDescription>{page.description}</DocsDescription>
+				</>
+			)}
 			<DocsBody>
 				<MDX components={useMDXComponents()} />
 			</DocsBody>
