@@ -3,10 +3,11 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import type { PropsWithChildren } from "react";
 
 import { appConfig } from "@/configs/app.config";
+import { Code } from "@/design/code";
+import { Container } from "@/design/container";
 import { LINK_PREVIEWS_PATH, seo } from "@/lib/seo";
-import { Code, Container, Footer, IslandNav } from "@/pages/landing";
 
-export const Route = createFileRoute("/privacy")({
+export const Route = createFileRoute("/_marketing/privacy")({
 	component: PrivacyRoute,
 	head: ({ match }) =>
 		seo({
@@ -21,8 +22,6 @@ export const Route = createFileRoute("/privacy")({
 function PrivacyRoute() {
 	return (
 		<>
-			<IslandNav />
-
 			<main className={"flex-1 pt-32 pb-24"} id={"content"}>
 				<Container>
 					<div className={"mx-auto max-w-3xl"}>
@@ -97,8 +96,6 @@ function PrivacyRoute() {
 					</div>
 				</Container>
 			</main>
-
-			<Footer />
 		</>
 	);
 }

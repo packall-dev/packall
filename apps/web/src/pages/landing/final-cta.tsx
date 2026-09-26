@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 
-import { Container } from "./container";
+import { Container } from "@/design/container";
 
 export function FinalCta() {
 	return (

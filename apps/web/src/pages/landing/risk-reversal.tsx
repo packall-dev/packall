@@ -1,5 +1,5 @@
-import { Code } from "./code";
-import { Container } from "./container";
+import { Code } from "@/design/code";
+import { Container } from "@/design/container";
 import { Reveal } from "./reveal";
 
 export function RiskReversal() {

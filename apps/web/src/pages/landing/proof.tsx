@@ -1,4 +1,4 @@
-import { Container } from "./container";
+import { Container } from "@/design/container";
 import { Reveal } from "./reveal";
 import { everyPlatform, onePlatform, project } from "./runs";
 import { Transcript } from "./transcript";

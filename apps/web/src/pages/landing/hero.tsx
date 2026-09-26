@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 
-import { Code } from "./code";
+import { Code } from "@/design/code";
 import { closure } from "./runs";
 import { Transcript } from "./transcript";
 
