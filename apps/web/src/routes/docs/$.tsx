@@ -59,8 +59,12 @@ function Content(props: ContentProps) {
 
 	return (
 		<DocsPage toc={toc}>
-			<DocsTitle>{page.title}</DocsTitle>
-			<DocsDescription>{page.description}</DocsDescription>
+			{!page.hidePageHeader && (
+				<>
+					<DocsTitle>{page.title}</DocsTitle>
+					<DocsDescription>{page.description}</DocsDescription>
+				</>
+			)}
 			<DocsBody>
 				<MDX components={useMDXComponents()} />
 			</DocsBody>

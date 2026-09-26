@@ -1,5 +1,7 @@
 import { loader } from "fumadocs-core/source";
+import { pageSchema } from "fumadocs-core/source/schema";
 import { defineDocs } from "fumadocs-mdx/macro";
+import { z } from "zod";
 
 const DOCS_ROUTE = "/docs";
 
@@ -9,6 +11,7 @@ export const docs = defineDocs({
 		// Loaded on demand rather than pulled into one bundle, so a page costs what
 		// that page costs.
 		async: true,
+		schema: pageSchema.extend({ hidePageHeader: z.boolean().optional() }),
 	},
 });
 
