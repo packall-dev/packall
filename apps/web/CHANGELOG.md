@@ -1,5 +1,11 @@
 # @packall/web
 
+## 0.3.6
+
+### Patch Changes
+
+- 9218889: The runner's artifact tree now shows a `⋯` on every row, so it is visible that a file or folder can be downloaded, renamed or deleted from there. A single tap on the `⋯` opens the menu on touch screens.
+
 ## 0.3.5
 
 ### Patch Changes
