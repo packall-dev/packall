@@ -22,9 +22,9 @@ import { defaultValues, flagEntries } from "./command";
  * them something about an infrastructure rather than about a command. The flag
  * is still there to type, in the terminal or on the machine that has it.
  *
- * `--spec` is the other `false`, and it is not withheld: its values are specs,
- * and specs already travel as `?spec=`. The form holds them in one list, so the
- * flag has no value of its own to carry.
+ * `--spec` is excluded too, because its values already travel as `?spec=`: the
+ * form keeps every spec in one list, so the flag has no value of its own to
+ * carry. Leaving it out withholds nothing.
  */
 const isSharedByFlag = {
 	ecosystem: true,
