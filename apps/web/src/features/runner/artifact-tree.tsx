@@ -100,10 +100,13 @@ export function ArtifactTree(props: Props) {
 		},
 
 		// Right-click *and* a button on the row. Right-click alone is the
-		// convention and is invisible; the button is the affordance, and it
-		// appears on hover and on focus rather than on every row, because
-		// twenty of them is a column of dots.
-		composition: { contextMenu: { enabled: true, triggerMode: "both" } },
+		// convention and is invisible; the button is the affordance, so it is
+		// on every row rather than only the hovered one. A button that appears
+		// under the pointer is found only by somebody already pointing at the
+		// row, and a touch screen has no pointer to hover with.
+		composition: {
+			contextMenu: { enabled: true, triggerMode: "both", buttonVisibility: "always" },
+		},
 
 		// A folder stays at the top of the tree while its own contents scroll
 		// under it. In a box ten rows tall that is the difference between
@@ -114,7 +117,7 @@ export function ArtifactTree(props: Props) {
 
 		renderRowDecoration: ({ item }) => decorate(item, latest.current.files),
 
-		unsafeCSS: ROW_WIDTH_RULES,
+		unsafeCSS: `${ROW_WIDTH_RULES}${TRIGGER_RULES}`,
 	});
 
 	/*
@@ -168,6 +171,9 @@ export function ArtifactTree(props: Props) {
 	const rows = useFileTreeSelector(model, (current) => current.getVisibleCount());
 	const height = Math.max(1, Math.min(rows, maxRows)) * model.getItemHeight();
 
+	// Set by a press on a row's drawn `⋯` and spent by the click that follows it.
+	const pressedDrawing = useRef(false);
+
 	function act(action: Action, item: ContextMenuItem) {
 		const node = toNode(item.path, item.kind === "directory");
 
@@ -210,6 +216,15 @@ export function ArtifactTree(props: Props) {
 			onKeyDown={(event) => {
 				// A keystroke meant for the rename input stays in the tree.
 				if (isTyping(model)) event.stopPropagation();
+			}}
+			onClick={() => {
+				if (!pressedDrawing.current) return;
+
+				pressedDrawing.current = false;
+				pressTrigger(model);
+			}}
+			onPointerDown={(event) => {
+				pressedDrawing.current = pressedDrawnTrigger(event);
 			}}
 			onPointerOver={(event) => titleRowAt(model, event)}
 			renderContextMenu={(item, context) => (
@@ -273,6 +288,25 @@ const ROW_WIDTH_RULES = `
 	[data-truncate-content='visible'] {
 		overflow: hidden;
 		text-overflow: ellipsis;
+	}
+`;
+
+/**
+ * The real `⋯` placed exactly over the drawn one on its row.
+ *
+ * The tree places its one real trigger by its own inline padding, which
+ * `app.css` sets to zero so the rows run to the border. That padding is also
+ * what kept the trigger clear of the scrollbar gutter, so without it the
+ * trigger sat a gutter's width to the right of the `⋯` drawn in the row, and
+ * the hovered row showed two of them. The gutter the tree measured is added
+ * back here, which lines the two up whatever the scrollbar's width.
+ */
+const TRIGGER_RULES = `
+	[data-type='context-menu-anchor'] {
+		right: calc(
+			var(--trees-context-menu-trigger-inline-offset) +
+				var(--trees-scrollbar-gutter-measured, var(--trees-scrollbar-gutter))
+		);
 	}
 `;
 
@@ -352,6 +386,42 @@ const titleRowAt = (model: FileTreeModel, event: PointerEvent<HTMLElement>): voi
 	// mark standing in for that separator is a rendering detail, and a tooltip
 	// is the one place somebody might copy the text out of.
 	row.title = shortenHome(resolveFromHome(row.dataset.itemPath ?? ""));
+};
+
+/**
+ * Whether a press landed on the `⋯` drawn at the end of a row.
+ *
+ * **The `⋯` on each row is a drawing, not the button.** The tree keeps one real
+ * trigger and moves it to the row that is hovered or focused; every other row
+ * shows a picture of it that takes no pointer events. A mouse hovers before it
+ * clicks, so the real trigger is already in place. A tap does not: it lands on
+ * the row under the drawing, which only focuses the row and brings the real
+ * trigger over, and the menu took a second tap.
+ *
+ * So the question is asked of geometry: the press is on the row itself, and
+ * inside that row's action lane. A press on the real trigger is on the trigger
+ * rather than a row, so it never counts, and the menu is never opened twice.
+ * Asked at `pointerdown` because by `click` the row has re-rendered under the
+ * pointer and the event is reported against the tree's root.
+ */
+const pressedDrawnTrigger = (event: PointerEvent<HTMLElement>): boolean => {
+	const [target] = event.nativeEvent.composedPath();
+	if (!(target instanceof HTMLElement) || target.dataset.itemPath === undefined) return false;
+
+	const lane = target.querySelector("[data-item-section='action']")?.getBoundingClientRect();
+
+	return lane !== undefined && event.clientX >= lane.left && event.clientX <= lane.right;
+};
+
+/** Presses the tree's one real menu trigger, once the focused row has moved it into place. */
+const pressTrigger = (model: FileTreeModel): void => {
+	requestAnimationFrame(() => {
+		const trigger = model
+			.getFileTreeContainer()
+			?.shadowRoot?.querySelector("[data-type='context-menu-trigger']");
+
+		if (trigger instanceof HTMLElement) trigger.click();
+	});
 };
 
 type Action = "delete" | "download" | "rename";
