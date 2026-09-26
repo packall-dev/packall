@@ -6,7 +6,7 @@ import { DocsBody, DocsDescription, DocsPage, DocsTitle } from "fumadocs-ui/layo
 import { Suspense, use } from "react";
 
 import { appConfig } from "@/configs/app.config";
-import { docs, source, useMDXComponents } from "@/features/docs";
+import { docs, PageFeedback, source, useMDXComponents } from "@/features/docs";
 import { DocsFrame } from "@/layouts/docs";
 import { LINK_PREVIEWS_PATH, seo } from "@/lib/seo";
 
@@ -56,9 +56,14 @@ function Content(props: ContentProps) {
 
 	const { toc } = use(page.load());
 	const MDX = page.body;
+	const feedback = <PageFeedback title={page.title} />;
 
 	return (
-		<DocsPage toc={toc}>
+		<DocsPage
+			tableOfContent={{ footer: feedback }}
+			tableOfContentPopover={{ footer: feedback }}
+			toc={toc}
+		>
 			{!page.hidePageHeader && (
 				<>
 					<DocsTitle>{page.title}</DocsTitle>
