@@ -24,14 +24,14 @@ export const validatePackageName = (name: string): string | null => {
 	if (name.startsWith("_")) return "name cannot start with an underscore";
 	if (name !== name.toLowerCase()) return "name cannot contain capital letters";
 
-	if (name.startsWith("@")) return scopedNameProblem(name);
+	if (name.startsWith("@")) return validateScopedName(name);
 	if (name.includes("/")) return "unscoped name cannot contain '/'";
 	if (!SEGMENT_RE.test(name)) return "name contains illegal characters";
 	return null;
 };
 
 /** The rules for `@scope/name`, past the ones every name shares. */
-const scopedNameProblem = (name: string): string | null => {
+const validateScopedName = (name: string): string | null => {
 	const slash = name.indexOf("/");
 	if (slash === -1) return "scoped name is missing the '/name' part";
 	const scope = name.slice(1, slash);
