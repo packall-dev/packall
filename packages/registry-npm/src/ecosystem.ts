@@ -24,21 +24,23 @@ export const validatePackageName = (name: string): string | null => {
 	if (name.startsWith("_")) return "name cannot start with an underscore";
 	if (name !== name.toLowerCase()) return "name cannot contain capital letters";
 
-	if (name.startsWith("@")) {
-		const slash = name.indexOf("/");
-		if (slash === -1) return "scoped name is missing the '/name' part";
-		const scope = name.slice(1, slash);
-		const rest = name.slice(slash + 1);
-		if (scope.length === 0) return "scope is empty";
-		if (rest.length === 0) return "name after the scope is empty";
-		if (rest.includes("/")) return "name contains more than one '/'";
-		if (!SEGMENT_RE.test(scope)) return `scope "${scope}" contains illegal characters`;
-		if (!SEGMENT_RE.test(rest)) return `name "${rest}" contains illegal characters`;
-		return null;
-	}
-
+	if (name.startsWith("@")) return scopedNameProblem(name);
 	if (name.includes("/")) return "unscoped name cannot contain '/'";
 	if (!SEGMENT_RE.test(name)) return "name contains illegal characters";
+	return null;
+};
+
+/** The rules for `@scope/name`, past the ones every name shares. */
+const scopedNameProblem = (name: string): string | null => {
+	const slash = name.indexOf("/");
+	if (slash === -1) return "scoped name is missing the '/name' part";
+	const scope = name.slice(1, slash);
+	const rest = name.slice(slash + 1);
+	if (scope.length === 0) return "scope is empty";
+	if (rest.length === 0) return "name after the scope is empty";
+	if (rest.includes("/")) return "name contains more than one '/'";
+	if (!SEGMENT_RE.test(scope)) return `scope "${scope}" contains illegal characters`;
+	if (!SEGMENT_RE.test(rest)) return `name "${rest}" contains illegal characters`;
 	return null;
 };
 

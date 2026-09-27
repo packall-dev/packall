@@ -48,14 +48,16 @@ import {
 	Registry,
 } from "@packall/core";
 
-// An ecosystem whose specs are always `name@version`.
+// An ecosystem whose specs are always pinned: `name@x.y.z`.
 class PinnedEcosystem extends Ecosystem {
 	readonly id = "pinned";
 
 	parseSpec(text: string): PackageSpec {
 		const at = text.lastIndexOf("@");
-		if (at <= 0) throw new InvalidSpecError(text, "expected name@version");
 		const version = text.slice(at + 1);
+		if (at <= 0 || !/^\d+\.\d+\.\d+$/.test(version)) {
+			throw new InvalidSpecError(text, "expected name@x.y.z");
+		}
 		return { name: text.slice(0, at), selector: { _tag: "Exact", version }, raw: text };
 	}
 }
