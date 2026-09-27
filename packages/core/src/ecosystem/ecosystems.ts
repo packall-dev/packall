@@ -64,17 +64,17 @@ export const splitEcosystemPrefix = (
  */
 export const parseSpec = (raw: string, ecosystems: Ecosystems): PackageSpec => {
 	const { ecosystem, text } = splitEcosystemPrefix(raw, ecosystems);
-	if (ecosystem === undefined) return ecosystems.default.parseSpec(text);
 
 	let spec: PackageSpec;
 	try {
-		spec = ecosystem.parseSpec(text);
+		spec = (ecosystem ?? ecosystems.default).parseSpec(text);
 	} catch (error) {
 		// Reported as typed, prefix and all, rather than as the part the parser saw.
 		if (isInvalidSpec(error)) throw new InvalidSpecError(raw, error.reason);
 		throw error;
 	}
 
+	if (ecosystem === undefined) return spec;
 	return ecosystem === ecosystems.default
 		? { ...spec, raw: raw.trim() }
 		: { ...spec, ecosystem: ecosystem.id, raw: raw.trim() };

@@ -28,9 +28,9 @@ verification, progress reporting, manifests, layouts, and archive planning.
 
 ## Ecosystems
 
-The engine does not know any package ecosystem's spec syntax either. An ecosystem extends
-`Ecosystem` with an `id` and a `parseSpec`, and `makeEcosystems` composes one or more of them
-into a router. `parseSpec` and `parseSpecs` route each spec by its prefix, so `pinned:react`
+The specs you pass in are parsed by an ecosystem, not by the engine. An ecosystem extends
+`Ecosystem` with an `id` and a `parseSpec`, and `makeEcosystems` composes one or more of them into
+a router. `parseSpec` and `parseSpecs` route each spec by its prefix, so `pinned:react@18.2.0`
 goes to the ecosystem whose id is `pinned`, and a spec with no prefix goes to the default.
 
 ## Bundle from code
@@ -42,6 +42,7 @@ import {
 	bundle,
 	defaultBundleOptions,
 	Ecosystem,
+	InvalidSpecError,
 	makeEcosystems,
 	parseSpec,
 	Registry,
@@ -53,6 +54,7 @@ class PinnedEcosystem extends Ecosystem {
 
 	parseSpec(text: string): PackageSpec {
 		const at = text.lastIndexOf("@");
+		if (at <= 0) throw new InvalidSpecError(text, "expected name@version");
 		const version = text.slice(at + 1);
 		return { name: text.slice(0, at), selector: { _tag: "Exact", version }, raw: text };
 	}

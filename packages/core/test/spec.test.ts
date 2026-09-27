@@ -108,6 +108,10 @@ describe("an ecosystem from elsewhere", () => {
 		const { specs, errors } = parseSpecs(["a", "bad", "plain:bad"], ecosystems);
 		expect(specs.map((spec) => spec.name)).toEqual(["a"]);
 		expect(errors.map((error) => error.spec)).toEqual(["bad", "plain:bad"]);
+		expect(errors.map((error) => error.message)).toEqual([
+			'Invalid package spec "bad": no',
+			'Invalid package spec "plain:bad": no',
+		]);
 	});
 });
 
