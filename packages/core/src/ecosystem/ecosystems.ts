@@ -1,3 +1,5 @@
+import * as Predicate from "effect/Predicate";
+
 import { InvalidSpecError } from "../errors.js";
 import type { PackageSpec } from "../spec.js";
 import type { Ecosystem } from "./ecosystem.js";
@@ -27,6 +29,9 @@ export const makeEcosystems = (
 
 	return { default: defaultEcosystem, of: (id) => byId.get(id) };
 };
+
+const isInvalidSpec = (error: unknown): error is InvalidSpecError =>
+	Predicate.isTagged(error, "InvalidSpecError");
 
 /**
  * Splits off a leading ecosystem prefix: `npm:react` is npm's `react`.
@@ -66,7 +71,7 @@ export const parseSpec = (raw: string, ecosystems: Ecosystems): PackageSpec => {
 		spec = ecosystem.parseSpec(text);
 	} catch (error) {
 		// Reported as typed, prefix and all, rather than as the part the parser saw.
-		if (error instanceof InvalidSpecError) throw new InvalidSpecError(raw, error.reason);
+		if (isInvalidSpec(error)) throw new InvalidSpecError(raw, error.reason);
 		throw error;
 	}
 
@@ -95,7 +100,7 @@ export const parseSpecs = (
 		try {
 			specs.push(parseSpec(input, ecosystems));
 		} catch (error) {
-			if (error instanceof InvalidSpecError) {
+			if (isInvalidSpec(error)) {
 				errors.push(error);
 			} else {
 				throw error;

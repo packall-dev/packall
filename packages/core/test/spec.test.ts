@@ -96,6 +96,21 @@ describe("ecosystem prefixes", () => {
 	});
 });
 
+describe("an ecosystem from elsewhere", () => {
+	it("works as a plain object whose errors match by tag", () => {
+		const ecosystems = makeEcosystems({
+			id: "plain",
+			parseSpec: (text) => {
+				if (text === "bad") throw { _tag: "InvalidSpecError", spec: text, reason: "no" };
+				return { name: text, selector: { _tag: "Tag", tag: "latest" }, raw: text };
+			},
+		});
+		const { specs, errors } = parseSpecs(["a", "bad", "plain:bad"], ecosystems);
+		expect(specs.map((spec) => spec.name)).toEqual(["a"]);
+		expect(errors.map((error) => error.spec)).toEqual(["bad", "plain:bad"]);
+	});
+});
+
 describe("formatSpec / dedupeSpecs", () => {
 	it("prints a prefix exactly when the ecosystem is not the default", () => {
 		const { ecosystems } = twoEcosystems();
