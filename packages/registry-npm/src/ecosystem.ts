@@ -64,13 +64,13 @@ const parseSpec = (raw: string): Result.Result<PackageSpec, InvalidSpecError> =>
 	if (nameProblem !== null) return Result.fail(new InvalidSpecError(raw, nameProblem));
 
 	if (!hasSelector || selectorText.length === 0) {
-		return Result.succeed({ name, selector: { _tag: "Tag", tag: "latest" }, raw: input });
+		return Result.succeed({ name, selector: { _tag: "Tag", tag: "latest" }, raw });
 	}
 
 	return Result.map(parseSelector(raw, selectorText), (selector) => ({
 		name,
 		selector,
-		raw: input,
+		raw,
 	}));
 };
 

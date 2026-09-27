@@ -43,7 +43,7 @@ export class FakeEcosystem extends Ecosystem {
 		return Result.succeed({
 			name,
 			selector: selectorOf(at > 0 ? input.slice(at + 1) : ""),
-			raw: input,
+			raw: text,
 		});
 	}
 }

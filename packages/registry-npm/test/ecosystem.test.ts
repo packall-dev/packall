@@ -108,6 +108,10 @@ describe("parseSpec", () => {
 		expect(parseSpec("  lodash@1.0.0  ").name).toBe("lodash");
 	});
 
+	it("keeps the input exactly as given in raw", () => {
+		expect(Result.getOrThrow(npmEcosystem.parseSpec("  react  ")).raw).toBe("  react  ");
+	});
+
 	it.each(["", "   ", "@", "UPPER@1.0.0", "foo@!!!"])("rejects %s", (input) => {
 		expect(() => parseSpec(input)).toThrow(InvalidSpecError);
 	});
