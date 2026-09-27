@@ -37,6 +37,7 @@ goes to the ecosystem whose id is `pinned`, and a spec with no prefix goes to th
 
 ```ts
 import * as Effect from "effect/Effect";
+import * as Result from "effect/Result";
 import type { PackageSpec } from "@packall/core";
 import {
 	bundle,
@@ -52,13 +53,17 @@ import {
 class PinnedEcosystem extends Ecosystem {
 	readonly id = "pinned";
 
-	parseSpec(text: string): PackageSpec {
+	parseSpec(text: string): Result.Result<PackageSpec, InvalidSpecError> {
 		const at = text.lastIndexOf("@");
 		const version = text.slice(at + 1);
 		if (at <= 0 || !/^\d+\.\d+\.\d+$/.test(version)) {
-			throw new InvalidSpecError(text, "expected name@x.y.z");
+			return Result.fail(new InvalidSpecError(text, "expected name@x.y.z"));
 		}
-		return { name: text.slice(0, at), selector: { _tag: "Exact", version }, raw: text };
+		return Result.succeed({
+			name: text.slice(0, at),
+			selector: { _tag: "Exact", version },
+			raw: text,
+		});
 	}
 }
 
@@ -68,7 +73,8 @@ const program = Effect.gen(function* () {
 	// The surrounding Effect runtime provides Registry, Progress, filesystem,
 	// crypto, and the Node archive layer.
 	yield* Registry;
-	return yield* bundle([parseSpec("react@18.2.0", ecosystems)], {
+	const spec = yield* Effect.fromResult(parseSpec("react@18.2.0", ecosystems));
+	return yield* bundle([spec], {
 		...defaultBundleOptions,
 		outDir: "./bundles",
 		toolVersion: "example",

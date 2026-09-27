@@ -1,3 +1,4 @@
+import * as Result from "effect/Result";
 import { describe, expect, it } from "vitest";
 
 import type { PackageSpec } from "@packall/core";
@@ -17,7 +18,7 @@ import { defined } from "./defined.js";
 const npmEcosystem = new NpmEcosystem();
 const npm = makeEcosystems(npmEcosystem);
 
-const parseSpec = (raw: string): PackageSpec => parseRouted(raw, npm);
+const parseSpec = (raw: string): PackageSpec => Result.getOrThrow(parseRouted(raw, npm));
 
 const parseSpecs = (inputs: ReadonlyArray<string>) => parseRoutedSpecs(inputs, npm);
 

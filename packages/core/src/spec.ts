@@ -21,8 +21,8 @@ export type PackageSpec = {
 	 */
 	readonly ecosystem?: string | undefined;
 	/**
-	 * The original string, prefix included, kept verbatim for error messages and
-	 * the manifest.
+	 * The string the spec was parsed from, prefix included, exactly as it was
+	 * given. Kept for error messages and the manifest.
 	 */
 	readonly raw: string;
 };

@@ -1,3 +1,6 @@
+import type * as Result from "effect/Result";
+
+import type { InvalidSpecError } from "../errors.js";
 import type { PackageSpec } from "../spec.js";
 
 /**
@@ -14,9 +17,8 @@ export abstract class Ecosystem {
 
 	/**
 	 * Parses a spec written in this ecosystem's own syntax, with no prefix:
-	 * `react@^19`, never `npm:react@^19`.
-	 *
-	 * @throws {InvalidSpecError} when `text` is not a valid spec.
+	 * `react@^19`, never `npm:react@^19`. Fails with `InvalidSpecError` when
+	 * `text` is not a valid spec.
 	 */
-	abstract parseSpec(text: string): PackageSpec;
+	abstract parseSpec(text: string): Result.Result<PackageSpec, InvalidSpecError>;
 }

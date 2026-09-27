@@ -1,3 +1,4 @@
+import * as Result from "effect/Result";
 import semver from "semver";
 
 import type { PackageSpec, Selector } from "@packall/core";
@@ -50,11 +51,9 @@ const validateScopedName = (name: string): string | null => {
  * Splitting on `@` is the fiddly part: a scoped name *starts* with `@`, so we
  * look for the last `@` that is not at index 0.
  */
-const parseSpec = (raw: string): PackageSpec => {
+const parseSpec = (raw: string): Result.Result<PackageSpec, InvalidSpecError> => {
 	const input = raw.trim();
-	if (input.length === 0) {
-		throw new InvalidSpecError(raw, "spec is empty");
-	}
+	if (input.length === 0) return Result.fail(new InvalidSpecError(raw, "spec is empty"));
 
 	const at = input.lastIndexOf("@");
 	const hasSelector = at > 0;
@@ -62,39 +61,41 @@ const parseSpec = (raw: string): PackageSpec => {
 	const selectorText = hasSelector ? input.slice(at + 1) : "";
 
 	const nameProblem = validatePackageName(name);
-	if (nameProblem !== null) {
-		throw new InvalidSpecError(raw, nameProblem);
-	}
+	if (nameProblem !== null) return Result.fail(new InvalidSpecError(raw, nameProblem));
 
 	if (!hasSelector || selectorText.length === 0) {
-		return { name, selector: { _tag: "Tag", tag: "latest" }, raw: input };
+		return Result.succeed({ name, selector: { _tag: "Tag", tag: "latest" }, raw: input });
 	}
 
-	return { name, selector: parseSelector(raw, selectorText), raw: input };
+	return Result.map(parseSelector(raw, selectorText), (selector) => ({
+		name,
+		selector,
+		raw: input,
+	}));
 };
 
 /** Classifies the part after the `@` as an exact version, a range, or a dist-tag. */
-const parseSelector = (raw: string, text: string): Selector => {
+const parseSelector = (raw: string, text: string): Result.Result<Selector, InvalidSpecError> => {
 	// `semver.valid` only accepts a complete `x.y.z`, which is exactly the
 	// "pin me to this one version" case.
 	const exact = semver.valid(text, { loose: false });
-	if (exact !== null) {
-		return { _tag: "Exact", version: exact };
-	}
+	if (exact !== null) return Result.succeed({ _tag: "Exact", version: exact });
 
 	if (semver.validRange(text, { loose: false }) !== null) {
-		return { _tag: "Range", range: text };
+		return Result.succeed({ _tag: "Range", range: text });
 	}
 
 	// Anything left has to be a dist-tag. Tags may not look like versions and
 	// may not contain characters that would break a registry URL.
 	if (!DIST_TAG_RE.test(text)) {
-		throw new InvalidSpecError(
-			raw,
-			`"${text}" is not a valid version, semver range, or dist-tag`,
+		return Result.fail(
+			new InvalidSpecError(
+				raw,
+				`"${text}" is not a valid version, semver range, or dist-tag`,
+			),
 		);
 	}
-	return { _tag: "Tag", tag: text };
+	return Result.succeed({ _tag: "Tag", tag: text });
 };
 
 /**
@@ -106,7 +107,7 @@ const parseSelector = (raw: string, text: string): Selector => {
 export class NpmEcosystem extends Ecosystem {
 	readonly id = "npm";
 
-	parseSpec(text: string): PackageSpec {
+	parseSpec(text: string): Result.Result<PackageSpec, InvalidSpecError> {
 		return parseSpec(text);
 	}
 }

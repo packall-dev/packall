@@ -13,12 +13,13 @@ Two new flags: `--ecosystem`/`-e` names the ecosystem of specs without a prefix,
 `npm` for now. `--spec`/`-s` passes a spec by name, exactly as a positional one, and repeats.
 
 `@packall/core` no longer parses npm specs itself. It exports the `Ecosystem` class, which an
-ecosystem implements with its `id` and `parseSpec`, and `makeEcosystems`, which composes
-ecosystems into a router. `parseSpec` and `parseSpecs` take that router as their second argument,
-and `InputFileOptions` requires it as `ecosystems`; `defaultInputFileOptions` is gone.
-`splitEcosystemPrefix` is exported, and `PackageSpec` gains `ecosystem`, set only when a spec
-names an ecosystem other than the run's default.
+ecosystem implements with its `id` and a `parseSpec` returning an Effect `Result`, and
+`makeEcosystems`, which composes ecosystems into a router. `parseSpec` takes that router as its
+second argument and returns a `Result` rather than throwing, `parseSpecs` takes it too, and
+`InputFileOptions` requires it as `ecosystems`; `defaultInputFileOptions` is gone. A spec's `raw` is
+now the input exactly as given. `splitEcosystemPrefix` is exported, and `PackageSpec` gains
+`ecosystem`, set only when a spec names an ecosystem other than the run's default.
 
 `@packall/registry-npm` exports `NpmEcosystem`, npm's implementation, and `validatePackageName`.
 `new NpmEcosystem().parseSpec("react@18.2.0")` replaces a call to core's `parseSpec` with one
-argument.
+argument, and returns a `Result`.

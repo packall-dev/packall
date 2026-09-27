@@ -5,6 +5,7 @@
  * bring their own: a `name@selector` grammar close enough to npm's for the
  * engine tests, with none of npm's name rules.
  */
+import * as Result from "effect/Result";
 import semver from "semver";
 
 import { Ecosystem } from "../src/ecosystem/ecosystem.js";
@@ -28,21 +29,28 @@ export class FakeEcosystem extends Ecosystem {
 		super();
 	}
 
-	parseSpec(text: string): PackageSpec {
+	parseSpec(text: string): Result.Result<PackageSpec, InvalidSpecError> {
 		this.seen.push(text);
 		const input = text.trim();
-		if (input.length === 0) throw new InvalidSpecError(text, "spec is empty");
+		if (input.length === 0) return Result.fail(new InvalidSpecError(text, "spec is empty"));
 
 		const at = input.lastIndexOf("@");
 		const name = at > 0 ? input.slice(0, at) : input;
-		if (/[:\s]/.test(name)) throw new InvalidSpecError(text, "name is not a package name");
+		if (/[:\s]/.test(name)) {
+			return Result.fail(new InvalidSpecError(text, "name is not a package name"));
+		}
 
-		return { name, selector: selectorOf(at > 0 ? input.slice(at + 1) : ""), raw: input };
+		return Result.succeed({
+			name,
+			selector: selectorOf(at > 0 ? input.slice(at + 1) : ""),
+			raw: input,
+		});
 	}
 }
 
 /** A run whose only ecosystem is a fake one. */
 export const fakeEcosystems: Ecosystems = makeEcosystems(new FakeEcosystem("fake"));
 
-/** Parses a spec for the engine tests. */
-export const parseSpec = (raw: string): PackageSpec => parseRouted(raw, fakeEcosystems);
+/** Parses a spec for the engine tests, which only ever give valid ones. */
+export const parseSpec = (raw: string): PackageSpec =>
+	Result.getOrThrow(parseRouted(raw, fakeEcosystems));

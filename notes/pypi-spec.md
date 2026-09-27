@@ -647,7 +647,7 @@ each, selected by data:
 ```ts
 abstract class Ecosystem {
 	abstract readonly id: string;
-	abstract parseSpec(text: string): PackageSpec;
+	abstract parseSpec(text: string): Result.Result<PackageSpec, InvalidSpecError>;
 }
 
 type Ecosystems = {

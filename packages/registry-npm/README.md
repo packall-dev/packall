@@ -13,7 +13,7 @@ npm install @packall/registry-npm @packall/core effect
 ## Parse npm specs
 
 `NpmEcosystem` is npm's `Ecosystem` for `@packall/core`. An instance's `parseSpec` reads one spec,
-such as `react@18.2.0`, `@babel/core@^7` or `typescript@next`, and
+such as `react@18.2.0`, `@babel/core@^7` or `typescript@next`, into an Effect `Result`, and
 `makeEcosystems(new NpmEcosystem())` makes a router that `parseSpecs` uses to read `npm:` prefixes
 as well.
 

@@ -1,4 +1,4 @@
-import * as Predicate from "effect/Predicate";
+import * as Result from "effect/Result";
 
 import { InvalidSpecError } from "../errors.js";
 import type { PackageSpec } from "../spec.js";
@@ -30,54 +30,49 @@ export const makeEcosystems = (
 	return { default: defaultEcosystem, of: (id) => byId.get(id) };
 };
 
-const isInvalidSpec = (error: unknown): error is InvalidSpecError =>
-	Predicate.isTagged(error, "InvalidSpecError");
-
 /**
  * Splits off a leading ecosystem prefix: `npm:react` is npm's `react`.
  *
  * Only the first `:` counts, and only when the text before it is the id of an
- * ecosystem in `ecosystems`. Anything else — `workspace:*`, `file:../x`,
- * `git+https://…`, a URL, an id the run does not have — is not a prefix, and the
- * whole string goes to the default ecosystem untouched.
+ * ecosystem in `ecosystems`. The rest goes to that ecosystem untouched.
+ * Anything else — `workspace:*`, `file:../x`, `git+https://…`, a URL, an id
+ * the run does not have — is not a prefix, and the whole string goes to the
+ * default ecosystem.
  */
 export const splitEcosystemPrefix = (
 	raw: string,
 	ecosystems: Ecosystems,
 ): { readonly ecosystem: Ecosystem | undefined; readonly text: string } => {
-	const input = raw.trim();
-	const colon = input.indexOf(":");
-	const ecosystem = colon > 0 ? ecosystems.of(input.slice(0, colon)) : undefined;
+	const colon = raw.indexOf(":");
+	const ecosystem = colon > 0 ? ecosystems.of(raw.slice(0, colon)) : undefined;
 
 	return ecosystem === undefined
 		? { ecosystem: undefined, text: raw }
-		: { ecosystem, text: input.slice(colon + 1) };
+		: { ecosystem, text: raw.slice(colon + 1) };
 };
 
 /**
  * Parses a single spec, routing it to its ecosystem's parser by prefix.
  *
  * A spec with no prefix belongs to `ecosystems.default`. The parser sees the
- * spec with the prefix removed, and never the prefix itself.
- *
- * @throws {InvalidSpecError} when the spec is not valid in its ecosystem.
+ * spec with the prefix removed, and never the prefix itself. A failure names
+ * the spec as it was given, prefix and all.
  */
-export const parseSpec = (raw: string, ecosystems: Ecosystems): PackageSpec => {
+export const parseSpec = (
+	raw: string,
+	ecosystems: Ecosystems,
+): Result.Result<PackageSpec, InvalidSpecError> => {
 	const { ecosystem, text } = splitEcosystemPrefix(raw, ecosystems);
+	const parsed = (ecosystem ?? ecosystems.default).parseSpec(text);
 
-	let spec: PackageSpec;
-	try {
-		spec = (ecosystem ?? ecosystems.default).parseSpec(text);
-	} catch (error) {
-		// Reported as typed, prefix and all, rather than as the part the parser saw.
-		if (isInvalidSpec(error)) throw new InvalidSpecError(raw, error.reason);
-		throw error;
-	}
-
-	if (ecosystem === undefined) return spec;
-	return ecosystem === ecosystems.default
-		? { ...spec, raw: raw.trim() }
-		: { ...spec, ecosystem: ecosystem.id, raw: raw.trim() };
+	return Result.mapError(
+		Result.map(parsed, (spec) =>
+			ecosystem === undefined || ecosystem === ecosystems.default
+				? { ...spec, raw }
+				: { ...spec, ecosystem: ecosystem.id, raw },
+		),
+		(error) => new InvalidSpecError(raw, error.reason),
+	);
 };
 
 /**
@@ -97,15 +92,9 @@ export const parseSpecs = (
 	const specs: Array<PackageSpec> = [];
 	const errors: Array<InvalidSpecError> = [];
 	for (const input of inputs) {
-		try {
-			specs.push(parseSpec(input, ecosystems));
-		} catch (error) {
-			if (isInvalidSpec(error)) {
-				errors.push(error);
-			} else {
-				throw error;
-			}
-		}
+		const parsed = parseSpec(input, ecosystems);
+		if (Result.isSuccess(parsed)) specs.push(parsed.success);
+		else errors.push(parsed.failure);
 	}
 	return { specs, errors };
 };
