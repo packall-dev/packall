@@ -26,18 +26,45 @@ three operations:
 The engine then handles resolution, lockfile pinning, platform filtering, integrity
 verification, progress reporting, manifests, layouts, and archive planning.
 
+## Ecosystems
+
+The engine does not know any package ecosystem's spec syntax either. An ecosystem extends
+`Ecosystem` with an `id` and a `parseSpec`, and `makeEcosystems` composes one or more of them
+into a router. `parseSpec` and `parseSpecs` route each spec by its prefix, so `pinned:react`
+goes to the ecosystem whose id is `pinned`, and a spec with no prefix goes to the default.
+
 ## Bundle from code
 
 ```ts
 import * as Effect from "effect/Effect";
-import { bundle, defaultBundleOptions, Registry } from "@packall/core";
-import { NpmEcosystem } from "@packall/registry-npm";
+import type { PackageSpec } from "@packall/core";
+import {
+	bundle,
+	defaultBundleOptions,
+	Ecosystem,
+	makeEcosystems,
+	parseSpec,
+	Registry,
+} from "@packall/core";
+
+// An ecosystem whose specs are always `name@version`.
+class PinnedEcosystem extends Ecosystem {
+	readonly id = "pinned";
+
+	parseSpec(text: string): PackageSpec {
+		const at = text.lastIndexOf("@");
+		const version = text.slice(at + 1);
+		return { name: text.slice(0, at), selector: { _tag: "Exact", version }, raw: text };
+	}
+}
+
+const ecosystems = makeEcosystems(new PinnedEcosystem());
 
 const program = Effect.gen(function* () {
 	// The surrounding Effect runtime provides Registry, Progress, filesystem,
 	// crypto, and the Node archive layer.
 	yield* Registry;
-	return yield* bundle([new NpmEcosystem().parseSpec("react@18.2.0")], {
+	return yield* bundle([parseSpec("react@18.2.0", ecosystems)], {
 		...defaultBundleOptions,
 		outDir: "./bundles",
 		toolVersion: "example",
