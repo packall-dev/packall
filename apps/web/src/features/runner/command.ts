@@ -101,7 +101,9 @@ export const defaultValues: FlagValues = fromEntriesOf(
  * the array directly. Quoting is a display concern — see `toDisplay`.
  */
 export const toArgv = (state: CommandState): ReadonlyArray<string> => {
-	const argv: Array<string> = state.specs.filter((spec) => spec.length > 0).map(specArgument);
+	const argv: Array<string> = state.specs.flatMap((spec) =>
+		spec.length > 0 ? [specArgument(spec)] : [],
+	);
 
 	for (const [key, descriptor] of flagEntries) {
 		argv.push(...argsFor(descriptor, state.values[key]));
