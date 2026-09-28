@@ -40,7 +40,16 @@ export {
 } from "./schemas/lenient.js";
 
 export type { PackageSpec, Selector } from "./spec.js";
-export { dedupeSpecs, formatSelector, formatSpec, parseSpec, parseSpecs } from "./spec.js";
+export { dedupeSpecs, formatSelector, formatSpec } from "./spec.js";
+
+export { Ecosystem } from "./ecosystem/ecosystem.js";
+export type { Ecosystems } from "./ecosystem/ecosystems.js";
+export {
+	makeEcosystems,
+	parseSpec,
+	parseSpecs,
+	splitEcosystemPrefix,
+} from "./ecosystem/ecosystems.js";
 
 export type { DependencyTarget } from "./dependency-range.js";
 export { parseDependencyTarget } from "./dependency-range.js";
@@ -122,7 +131,7 @@ export { formatByLockfileName, lockfileNamesFor } from "./lockfile/names.js";
 export { parseLockfile } from "./lockfile/parse.js";
 
 export type { InputFileOptions, InputFileResult } from "./input-file.js";
-export { defaultInputFileOptions, parseInputFile, readInputFile } from "./input-file.js";
+export { parseInputFile, readInputFile } from "./input-file.js";
 
 export type {
 	BundleArtifact,

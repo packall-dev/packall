@@ -1,5 +1,6 @@
 import type { BundleContext, BundleResult } from "@packall/core";
 import { Layout } from "@packall/core";
+import { descriptors } from "./descriptors.js";
 import { ForceMode } from "./enums/force-mode.js";
 import { bytes as formatBytes, duration, pluralize } from "./format.js";
 import type { Tty } from "./tty.js";
@@ -102,6 +103,13 @@ export const quoteArgument = (argument: string): string =>
 		: `"${argument.replace(/"/g, '\\"')}"`;
 
 /**
+ * A spec as a command-line argument. One that starts with `-` would be read as
+ * an option, so it goes through `--spec=`; every other spec is positional.
+ */
+export const specArgument = (spec: string): string =>
+	spec.startsWith("-") ? `--${descriptors.spec.name}=${spec}` : spec;
+
+/**
  * The command that reproduces this run non-interactively.
  *
  * Printed after anything was decided by a prompt, and on every `--dry-run`.
@@ -116,7 +124,7 @@ export const equivalentCommand = (echo: CommandEcho, tty: Tty.Service): string =
 	// readable and keeps it tracking the file if that changes.
 	const parts =
 		echo.file === undefined
-			? ["packall", ...echo.specs.map(quoteArgument)]
+			? ["packall", ...echo.specs.map((spec) => quoteArgument(specArgument(spec)))]
 			: [
 					"packall",
 					"--file",

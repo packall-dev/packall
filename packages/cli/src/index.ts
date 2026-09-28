@@ -45,6 +45,7 @@ export {
 	formatError,
 	quoteArgument,
 	relativeToCwd,
+	specArgument,
 	toJson,
 	toText,
 } from "./summary.js";

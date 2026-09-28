@@ -33,6 +33,7 @@ const argvFor = (values: Partial<FlagValues>): ReadonlyArray<string> => toArgv(s
 
 /** Declared rather than inferred, so indexing `defaultValues` needs no cast. */
 const startingValues: ReadonlyArray<[FlagKey, unknown]> = [
+	["ecosystem", undefined],
 	["file", undefined],
 	["prod", false],
 	["lockfile", "detect"],
@@ -61,7 +62,7 @@ const startingValues: ReadonlyArray<[FlagKey, unknown]> = [
 ];
 
 /** Absent means an empty list rather than nothing, for both repeatable flags. */
-const startingEmpty: ReadonlyArray<FlagKey> = ["platform", "forceSpec"];
+const startingEmpty: ReadonlyArray<FlagKey> = ["spec", "platform", "forceSpec"];
 
 describe("defaultValues", () => {
 	it.each(startingValues)("starts %s at %s", (key, expected) => {
@@ -90,6 +91,11 @@ describe("toArgv", () => {
 
 	it("carries the specs in the order they were typed", () => {
 		expect(toArgv(stateOf(["react@18.2.0", "lodash"]))).toEqual(["react@18.2.0", "lodash"]);
+	});
+
+	// Positionally, `-name` is read as an option.
+	it("passes a spec that starts with - through --spec=", () => {
+		expect(toArgv(stateOf(["-name", "react"]))).toEqual(["--spec=-name", "react"]);
 	});
 
 	// The spec input holds a trailing blank while somebody is still typing.

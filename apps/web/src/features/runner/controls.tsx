@@ -8,7 +8,9 @@ import { Switch } from "@/ui/components/switch";
 import { ToggleGroup, ToggleGroupItem } from "@/ui/components/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui/components/tooltip";
 import type { FlagValue } from "./command";
+import { FileControl } from "./file-control";
 import { caveatByName } from "./share";
+import type { AttachedFile } from "./shell/session";
 
 type ValueProps = {
 	value: FlagValue;
@@ -20,8 +22,15 @@ type ControlProps = ValueProps & {
 	descriptor: FlagDescriptor;
 };
 
-export function FlagControl(props: ControlProps) {
-	const { descriptor, value, isDisabled, onChange } = props;
+/** What a flag's row hands its control. */
+export type FlagControlProps = ControlProps & {
+	/** Takes a file the control attached, for the terminal to be handed with the command. */
+	onAttach: (file: AttachedFile | undefined) => void;
+};
+
+/** The control a flag's declared type implies. */
+export function FlagControl(props: FlagControlProps) {
+	const { descriptor, value, isDisabled, onChange, onAttach } = props;
 
 	switch (descriptor.type._tag) {
 		case "Boolean":
@@ -52,6 +61,17 @@ export function FlagControl(props: ControlProps) {
 			return <ChipsControl value={value} isDisabled={isDisabled} onChange={onChange} />;
 		case "Integer":
 			return <NumberControl value={value} isDisabled={isDisabled} onChange={onChange} />;
+		case "File":
+			return (
+				<FileControl
+					isDisabled={isDisabled}
+					value={typeof value === "string" ? value : undefined}
+					onChange={(path, file) => {
+						onChange(path);
+						onAttach(file);
+					}}
+				/>
+			);
 		default:
 			return (
 				<TextControl

@@ -1,7 +1,7 @@
 import { useForm, useSelector } from "@tanstack/react-form";
 
 import type { PropsWithChildren } from "react";
-import { createContext, use, useEffect, useEffectEvent, useMemo, useState } from "react";
+import { createContext, use, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 
 import { FlagGroup } from "@packall/cli";
 import type { CommandState, FlagKey } from "./command";
@@ -82,6 +82,10 @@ function useWorkspaceValue(
 	// survives a trip to the terminal and back.
 	const [group, setGroup] = useState<FlagGroup>(FlagGroup.Input);
 
+	// Every packages input on the page. Both layouts mount one and CSS hides
+	// whichever does not fit the screen, so there are two of them in the tree.
+	const specsInputs = useRef(new Set<HTMLInputElement>());
+
 	const state: CommandState = { specs, values };
 	const display = toDisplay(state);
 	const search = toSearchString(state);
@@ -147,6 +151,30 @@ function useWorkspaceValue(
 		form.setFieldValue(key, defaultValues[key]);
 	}
 
+	/** Registers a packages input, for `focusSpecs` to find. */
+	function specsInputRef(input: HTMLInputElement) {
+		specsInputs.current.add(input);
+
+		return () => {
+			specsInputs.current.delete(input);
+		};
+	}
+
+	/**
+	 * Focuses the packages input that is showing.
+	 *
+	 * What the `--spec` row does: the flag's values are the packages list, so
+	 * the row sends somebody to that list rather than holding a second one.
+	 */
+	function focusSpecs() {
+		for (const input of specsInputs.current) {
+			if (!input.checkVisibility()) continue;
+
+			input.focus();
+			return;
+		}
+	}
+
 	/**
 	 * Hand a line to the terminal.
 	 *
@@ -175,5 +203,7 @@ function useWorkspaceValue(
 		setGroup,
 		clear,
 		resetFlag,
+		specsInputRef,
+		focusSpecs,
 	};
 }

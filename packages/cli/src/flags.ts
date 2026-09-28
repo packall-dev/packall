@@ -90,6 +90,8 @@ export const specsArgument = Argument.string(specsDescriptor.name).pipe(
 );
 
 export const flags = {
+	ecosystem: choiceFlag(descriptors.ecosystem),
+	spec: textListFlag(descriptors.spec),
 	file: fileFlag(descriptors.file),
 	prod: booleanFlag(descriptors.prod),
 	lockfile: textFlag(descriptors.lockfile),

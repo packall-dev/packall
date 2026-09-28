@@ -3,6 +3,8 @@ import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 
 import { parseDependencyTarget } from "./dependency-range.js";
+import type { Ecosystems } from "./ecosystem/ecosystems.js";
+import { parseSpecs } from "./ecosystem/ecosystems.js";
 import { InputFileKind } from "./enums/input-file-kind.js";
 import type { LockfileFormat } from "./enums/lockfile-format.js";
 import type { InvalidSpecError, LockfileError } from "./errors.js";
@@ -13,7 +15,6 @@ import type { LockedTree } from "./lockfile/types.js";
 import type { PackageJson } from "./schemas/package-json.js";
 import { decodePackageJson } from "./schemas/package-json.js";
 import type { PackageSpec } from "./spec.js";
-import { parseSpecs } from "./spec.js";
 
 export type InputFileResult = {
 	readonly kind: InputFileKind;
@@ -41,7 +42,7 @@ export type InputFileResult = {
 	readonly required?: ReadonlyArray<string> | undefined;
 };
 
-/** Which dependency blocks of a package.json become root specs. */
+/** How an input file is read: which of its entries become root specs, and how. */
 export type InputFileOptions = {
 	/**
 	 * Include `devDependencies`.
@@ -59,14 +60,17 @@ export type InputFileOptions = {
 	 * covers the whole repository, and only one member of it was asked for.
 	 */
 	readonly importer?: string | undefined;
+	/**
+	 * For a list of specs, where each line's prefix is routed and which
+	 * ecosystem a line without one belongs to.
+	 */
+	readonly ecosystems: Ecosystems;
 };
-
-export const defaultInputFileOptions: InputFileOptions = { includeDev: true };
 
 /** Reads and parses an input file. */
 export const readInputFile = (
 	filePath: string,
-	options: InputFileOptions = defaultInputFileOptions,
+	options: InputFileOptions,
 ): Effect.Effect<InputFileResult, InvalidInputFileError | LockfileError, FileSystem.FileSystem> =>
 	Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;
@@ -113,7 +117,7 @@ const isLockfileError = (error: unknown): error is LockfileError =>
 export const parseInputFile = (
 	filePath: string,
 	content: string,
-	options: InputFileOptions = defaultInputFileOptions,
+	options: InputFileOptions,
 ): InputFileResult => {
 	const trimmed = content.trim();
 	if (trimmed.length === 0) {
@@ -133,7 +137,7 @@ export const parseInputFile = (
 
 	return looksLikeJson(trimmed)
 		? fromPackageJson(filePath, trimmed, options)
-		: fromList(filePath, content);
+		: fromList(filePath, content, options);
 };
 
 const looksLikeJson = (trimmed: string): boolean => trimmed.startsWith("{");
@@ -256,7 +260,11 @@ const parsePackageJson = (filePath: string, content: string): PackageJson => {
 /* Spec list                                                                  */
 /* -------------------------------------------------------------------------- */
 
-const fromList = (filePath: string, content: string): InputFileResult => {
+const fromList = (
+	filePath: string,
+	content: string,
+	options: InputFileOptions,
+): InputFileResult => {
 	const rawLines = content.split(/\r?\n/);
 	const lines = rawLines.flatMap((line) => {
 		const withoutComment = stripComment(line).trim();
@@ -270,7 +278,7 @@ const fromList = (filePath: string, content: string): InputFileResult => {
 		);
 	}
 
-	const { specs, errors } = parseSpecs(lines);
+	const { specs, errors } = parseSpecs(lines, options.ecosystems);
 	if (errors.length > 0) {
 		throw new InvalidInputFileError(filePath, formatSpecErrors(errors, rawLines));
 	}

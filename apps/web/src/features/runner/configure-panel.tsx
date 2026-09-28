@@ -1,12 +1,10 @@
 import { SlidersHorizontal } from "lucide-react";
 
 import { FlagGroup } from "@packall/cli";
-import type { FlagDescriptor } from "@packall/cli";
 import { SectionLabel } from "./chrome";
-import type { FlagKey } from "./command";
 import { flagEntries, isEnabled } from "./command";
 import { ControlRow, FlagControl } from "./controls";
-import { FileControl } from "./file-control";
+import { controlByFlag } from "./flag-controls";
 import { useWorkspace } from "./workspace";
 
 // In the order `--help` prints them.
@@ -17,9 +15,6 @@ const groups = [
 	{ group: FlagGroup.Registry, title: "Registry" },
 	{ group: FlagGroup.Other, title: "Other" },
 ] as const;
-
-/** The modes `--lockfile` accepts, alongside a path. */
-const LOCKFILE_MODES = ["detect", "off", "npm", "pnpm", "bun"] as const;
 
 export function ConfigurePanel() {
 	const { form, values, flags, group, setGroup, attach } = useWorkspace();
@@ -74,35 +69,19 @@ export function ConfigurePanel() {
 				<div className={"mt-3"}>
 					{shown.map(([key, descriptor]) => {
 						const isDisabled = !isEnabled(descriptor, values);
+						const Control = controlByFlag[key] ?? FlagControl;
 
 						return (
 							<form.Field key={key} name={key}>
 								{(field) => (
 									<ControlRow descriptor={descriptor} isDisabled={isDisabled}>
-										{takesFile(key, descriptor) ? (
-											<FileControl
-												isDisabled={isDisabled}
-												modes={
-													key === "lockfile" ? LOCKFILE_MODES : undefined
-												}
-												value={
-													typeof field.state.value === "string"
-														? field.state.value
-														: undefined
-												}
-												onChange={(value, file) => {
-													field.handleChange(value);
-													attach(file);
-												}}
-											/>
-										) : (
-											<FlagControl
-												descriptor={descriptor}
-												isDisabled={isDisabled}
-												value={field.state.value}
-												onChange={(value) => field.handleChange(value)}
-											/>
-										)}
+										<Control
+											descriptor={descriptor}
+											isDisabled={isDisabled}
+											value={field.state.value}
+											onAttach={attach}
+											onChange={(value) => field.handleChange(value)}
+										/>
 									</ControlRow>
 								)}
 							</form.Field>
@@ -113,7 +92,3 @@ export function ConfigurePanel() {
 		</div>
 	);
 }
-
-/** `--file` and `--npmrc` take a path; `--lockfile` takes a mode *or* a path. */
-const takesFile = (key: FlagKey, descriptor: FlagDescriptor): boolean =>
-	descriptor.type._tag === "File" || key === "lockfile";

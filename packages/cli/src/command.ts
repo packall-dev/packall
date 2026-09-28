@@ -26,7 +26,8 @@ export const bundleCommand = Command.make("packall", { specs: specsArgument, ...
 export const cli = Command.run(bundleCommand, { version: VERSION });
 
 /**
- * Narrows the parsed arguments into `Config`.
+ * Narrows the parsed arguments into `Config`, and makes `--spec` one more
+ * positional spec.
  *
  * `Argument.variadic` widens its element type to `unknown`, so the positional
  * specs are narrowed here rather than asserted: `Argument.string` only ever
@@ -34,8 +35,15 @@ export const cli = Command.run(bundleCommand, { version: VERSION });
  * than a cast that stops the compiler checking the other thirty fields.
  */
 const toConfig = (
-	parsed: Omit<Config, "specs"> & { readonly specs: ReadonlyArray<unknown> },
-): Config => ({
-	...parsed,
-	specs: parsed.specs.flatMap((spec) => (typeof spec === "string" ? spec : [])),
-});
+	parsed: Omit<Config, "specs"> & {
+		readonly specs: ReadonlyArray<unknown>;
+		readonly spec: ReadonlyArray<string>;
+	},
+): Config => {
+	const { spec, specs, ...rest } = parsed;
+
+	return {
+		...rest,
+		specs: [...specs.flatMap((item) => (typeof item === "string" ? item : [])), ...spec],
+	};
+};

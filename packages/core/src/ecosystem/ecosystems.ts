@@ -1,0 +1,100 @@
+import * as Result from "effect/Result";
+
+import { InvalidSpecError } from "../errors.js";
+import type { PackageSpec } from "../spec.js";
+import type { Ecosystem } from "./ecosystem.js";
+
+/**
+ * The ecosystems a run can use, and which of them a spec with no prefix
+ * belongs to.
+ */
+export type Ecosystems = {
+	/** The ecosystem of a spec that does not name one. */
+	readonly default: Ecosystem;
+	/** The ecosystem with this id, when the run has one. */
+	readonly of: (id: string) => Ecosystem | undefined;
+};
+
+/**
+ * The router for a run whose unprefixed specs belong to `defaultEcosystem`,
+ * and whose prefixes may also name any of `others`.
+ */
+export const makeEcosystems = (
+	defaultEcosystem: Ecosystem,
+	others: ReadonlyArray<Ecosystem> = [],
+): Ecosystems => {
+	const byId = new Map(
+		[...others, defaultEcosystem].map((ecosystem) => [ecosystem.id, ecosystem]),
+	);
+
+	return { default: defaultEcosystem, of: (id) => byId.get(id) };
+};
+
+/**
+ * Splits off a leading ecosystem prefix: `npm:react` is npm's `react`.
+ *
+ * Only the first `:` counts, and only when the text before it is the id of an
+ * ecosystem in `ecosystems`. The rest goes to that ecosystem untouched.
+ * Anything else — `workspace:*`, `file:../x`, `git+https://…`, a URL, an id
+ * the run does not have — is not a prefix, and the whole string goes to the
+ * default ecosystem.
+ */
+export const splitEcosystemPrefix = (
+	raw: string,
+	ecosystems: Ecosystems,
+): { readonly ecosystem: Ecosystem | undefined; readonly text: string } => {
+	const colon = raw.indexOf(":");
+	const ecosystem = colon > 0 ? ecosystems.of(raw.slice(0, colon)) : undefined;
+
+	return ecosystem === undefined
+		? { ecosystem: undefined, text: raw }
+		: { ecosystem, text: raw.slice(colon + 1) };
+};
+
+/**
+ * Parses a single spec, routing it to its ecosystem's parser by prefix.
+ *
+ * A spec with no prefix belongs to `ecosystems.default`. The parser sees the
+ * spec with the prefix removed, and never the prefix itself. A failure names
+ * the spec as it was given, prefix and all.
+ */
+export const parseSpec = (
+	raw: string,
+	ecosystems: Ecosystems,
+): Result.Result<PackageSpec, InvalidSpecError> => {
+	const { ecosystem, text } = splitEcosystemPrefix(raw, ecosystems);
+	const parsed = (ecosystem ?? ecosystems.default).parseSpec(text);
+
+	return Result.mapError(
+		Result.map(parsed, (spec) =>
+			ecosystem === undefined || ecosystem === ecosystems.default
+				? { ...spec, raw }
+				: { ...spec, ecosystem: ecosystem.id, raw },
+		),
+		(error) => new InvalidSpecError(raw, error.reason),
+	);
+};
+
+/**
+ * Parses many specs, collecting *every* failure rather than stopping at the
+ * first. Somebody bundling forty packages should be told about all four typos
+ * in one go, not made to re-run four times.
+ *
+ * `ecosystems` routes each prefix and owns the specs without one.
+ */
+export const parseSpecs = (
+	inputs: ReadonlyArray<string>,
+	ecosystems: Ecosystems,
+): {
+	readonly specs: ReadonlyArray<PackageSpec>;
+	readonly errors: ReadonlyArray<InvalidSpecError>;
+} => {
+	const specs: Array<PackageSpec> = [];
+	const errors: Array<InvalidSpecError> = [];
+	for (const input of inputs) {
+		const parsed = parseSpec(input, ecosystems);
+		if (Result.isSuccess(parsed)) specs.push(parsed.success);
+		else errors.push(parsed.failure);
+	}
+	return { specs, errors };
+};

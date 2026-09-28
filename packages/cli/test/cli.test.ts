@@ -7,11 +7,13 @@ import * as Path from "effect/Path";
 import { describe, expect, it } from "vitest";
 
 import type { BundleContext, BundleResult, Resolution, ResolvedPackage } from "@packall/core";
+import { ecosystemsFor } from "../src/ecosystems.js";
+import type { Ecosystem } from "../src/enums/ecosystem.js";
 import { importerPath, lockfileCandidates, parseLockfilePolicy } from "../src/input/lockfile.js";
 import { parsePlatforms } from "../src/input/platforms.js";
 import { specsWithLockfileError } from "../src/input/specs.js";
 import { decideLayout } from "../src/prompts/layout.js";
-import { parseForce } from "../src/prompts/overwrite.js";
+import { forcesOutput, parseForce } from "../src/prompts/overwrite.js";
 import { availablePlatforms } from "../src/prompts/platforms.js";
 import * as Summary from "../src/summary.js";
 import type { Tty } from "../src/tty.js";
@@ -430,6 +432,17 @@ describe("Summary.equivalentCommand", () => {
 			"packall --file ./pnpm-lock.yaml",
 		);
 	});
+
+	// Positionally, `-name` would be read as an option, so pasting the line back
+	// would not reproduce the run.
+	it("passes a spec that starts with - through --spec=", () => {
+		expect(
+			Summary.equivalentCommand(
+				{ ...echo, file: undefined, specs: ["-name@latest", "react@18.2.0"] },
+				testTty(),
+			),
+		).toBe("packall --spec=-name@latest react@18.2.0");
+	});
 });
 
 describe("Summary.toJson", () => {
@@ -583,6 +596,25 @@ describe("parseForce", () => {
 			specs: ["tsdown"],
 		});
 	});
+});
+
+describe("forcesOutput", () => {
+	const planned = { file: "react@18.2.0.tgz", name: "react", version: "18.2.0" };
+	const npmRun = ecosystemsFor(Option.none<Ecosystem>());
+
+	it.each(["react", "react@18.2.0", "npm:react", "npm:react@18.2.0"])(
+		"names the output with %s",
+		(spec) => {
+			expect(forcesOutput(spec, planned, npmRun)).toBe(true);
+		},
+	);
+
+	it.each(["react@18.3.0", "npm:react@18.3.0", "lodash", "npm:lodash"])(
+		"does not name it with %s",
+		(spec) => {
+			expect(forcesOutput(spec, planned, npmRun)).toBe(false);
+		},
+	);
 });
 
 describe("parseLockfilePolicy", () => {

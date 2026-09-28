@@ -31,8 +31,8 @@ import { IntegrityError, OutputError } from "../src/errors.js";
 import { layerArchiver } from "../src/node/index.js";
 import { defaultBundleOptions, type BundleOptions } from "../src/options.js";
 import * as Progress from "../src/progress.js";
-import { parseSpec } from "../src/spec.js";
 import { defined } from "./defined.js";
+import { parseSpec } from "./fake-ecosystem.js";
 import { layerFakeRegistry, type Catalog, type FakeRegistryOptions } from "./fake-registry.js";
 
 let workDir: string;

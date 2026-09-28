@@ -21,8 +21,8 @@ import * as Progress from "../src/progress.js";
 import type { PackageManifest } from "../src/registry.js";
 import { Registry } from "../src/registry.js";
 import { resolve, selectVersions } from "../src/resolve.js";
-import { parseSpec } from "../src/spec.js";
 import { defined } from "./defined.js";
+import { parseSpec } from "./fake-ecosystem.js";
 import { layerFakeRegistry, makeFakeRegistry, type Catalog } from "./fake-registry.js";
 
 const run = <A, E>(

@@ -163,12 +163,15 @@ type PackagesProps = {
 function Packages(props: PackagesProps) {
 	const { specs, onChange } = props;
 
+	const { specsInputRef } = useWorkspace();
+
 	return (
 		<section>
 			<SectionLabel icon={Package}>Packages</SectionLabel>
 
 			<div className={"mt-3"}>
 				<Input
+					ref={specsInputRef}
 					className={"w-full"}
 					placeholder={"lodash, react@19.2.8…"}
 					type={"text"}
