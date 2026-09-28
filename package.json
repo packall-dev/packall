@@ -18,7 +18,7 @@
 		"knip": "knip",
 		"fallow": "fallow audit",
 		"install-smoke": "node ./scripts/install-smoke.mjs",
-		"verify": "pnpm check && pnpm test && pnpm lint && pnpm fmt:check",
+		"verify": "pnpm run check && pnpm run test && pnpm run lint && pnpm run fmt:check",
 		"changeset": "changeset",
 		"version": "changeset version",
 		"prerelease": "pnpm run build:p",
