@@ -67,12 +67,6 @@
       "skillPath": "skills/taste/react-conventions/SKILL.md",
       "computedHash": "26f8bc35dfb38776af03293409a7a37b21cae2b6ed07cce69e5bb9466f7fbaf2"
     },
-    "triage": {
-      "source": "mattpocock/skills",
-      "sourceType": "github",
-      "skillPath": "skills/engineering/triage/SKILL.md",
-      "computedHash": "efbf98b9036bb4a0c7529e7b2bac1ac7a44ad833e6d2a1cd050f5e15b15691c1"
-    },
     "typescript-conventions": {
       "source": "YLfjuk/skills",
       "sourceType": "github",
