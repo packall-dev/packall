@@ -221,7 +221,7 @@ credential _is_ the query.
 ### `npm_config_registry` outranks `--npmrc`, and package managers export it
 
 Found while verifying the tool against a GitLab-shaped registry. The run was invoked through
-`pnpm cli`, and reported `Package "@acme/thing" was not found on https://registry.npmjs.org/`
+`pnpm run cli`, and reported `Package "@acme/thing" was not found on https://registry.npmjs.org/`
 — against an `.npmrc` naming a different registry, passed explicitly on the command line.
 
 `npm run` and `pnpm run` **export `npm_config_registry`** into the scripts they start, and
@@ -234,7 +234,7 @@ Not a bug — it is npm's own ordering, where the environment beats every config
 produces, and the `.npmrc` under suspicion is correct, so the investigation starts in the
 wrong place. `--registry` outranks the environment and settles it.
 
-Worth remembering when reproducing _any_ registry problem: `pnpm cli` is not a faithful
+Worth remembering when reproducing _any_ registry problem: `pnpm run cli` is not a faithful
 stand-in for the installed binary, on exactly the axis registry problems live on.
 
 ### "Transport error" was the wrapper's message, and the reason was two `cause` links down
@@ -559,7 +559,7 @@ next build. In the workspace each export resolves to `src` under `@packall/dev.s
 
 With `devExports` on, tsdown points the workspace `bin` at `src/bin.ts` and puts `dist/bin.js`
 in `publishConfig.bin`. Node cannot run the source one: the `.js` specifiers do not reach the
-`.ts` files. Run the built command as `node ./packages/cli/dist/bin.js`, or through `pnpm cli`.
+`.ts` files. Run the built command as `node ./packages/cli/dist/bin.js`, or through `pnpm run cli`.
 
 ### Vitest reads the source condition from `ssr.resolve.conditions`
 
