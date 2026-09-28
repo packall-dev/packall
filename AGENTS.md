@@ -43,8 +43,10 @@ is a no-op. npm is authenticated over OIDC, so there is no token in the project 
 rotate. Tagging is left to the step above, which is why the script passes `--no-git-tag`.
 
 **A change on `main` is not finished until it reaches `next`,** the prerelease line, whose own
-`AGENTS.md` describes it. Branch from `origin/next`, merge `origin/main` with the message
-`chore: merge main into next`, and open a merge request to `next`.
+`AGENTS.md` describes it. Wait for `main`'s `release` job to finish: a sync that lands first lets
+`next`'s `release` publish the new version under the `beta` dist-tag. Then branch from
+`origin/next`, merge `origin/main` with the message `chore: merge main into next`, and open a
+merge request to `next`.
 
 `CONTRIBUTING.md` says which changes need a changeset. A change to an exported symbol's TSDoc
 also needs a patch changeset for `@packall/web`, because the generated API reference shows it.
