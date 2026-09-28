@@ -1,5 +1,15 @@
 # @packall/web
 
+## 0.4.1
+
+### Patch Changes
+
+- e2596f8: Point the site's source links at the project's new home, `gitlab.com/yl-packall/packall`.
+- Updated dependencies [e2596f8]
+  - @packall/cli@0.5.6
+  - @packall/core@0.5.6
+  - @packall/registry-npm@0.5.6
+
 ## 0.4.0
 
 ### Minor Changes

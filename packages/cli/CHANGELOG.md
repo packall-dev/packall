@@ -1,5 +1,17 @@
 # @packall/cli
 
+## 0.5.6
+
+### Patch Changes
+
+- e2596f8: Point the repository and issue links at the project's new home.
+  
+  The project now lives at `gitlab.com/yl-packall/packall`. The `repository` and `bugs` fields
+  carry that path, so the links on the npm page reach the source and the issue tracker directly.
+- Updated dependencies [e2596f8]
+  - @packall/core@0.5.6
+  - @packall/registry-npm@0.5.6
+
 ## 0.5.5
 
 ### Patch Changes
