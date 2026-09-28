@@ -24,7 +24,7 @@ export const makeEcosystems = (
 	others: ReadonlyArray<Ecosystem> = [],
 ): Ecosystems => {
 	const byId = new Map(
-		[defaultEcosystem, ...others].map((ecosystem) => [ecosystem.id, ecosystem]),
+		[...others, defaultEcosystem].map((ecosystem) => [ecosystem.id, ecosystem]),
 	);
 
 	return { default: defaultEcosystem, of: (id) => byId.get(id) };

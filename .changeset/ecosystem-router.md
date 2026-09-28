@@ -11,6 +11,8 @@ lines of a `--file` spec list and `--force-spec`.
 
 Two new flags: `--ecosystem`/`-e` names the ecosystem of specs without a prefix, and accepts only
 `npm` for now. `--spec`/`-s` passes a spec by name, exactly as a positional one, and repeats.
+The command a run prints to reproduce itself writes a spec that starts with `-` as
+`--spec=<spec>`, and `specArgument` in `@packall/cli` does the same for any caller.
 
 `@packall/core` no longer parses npm specs itself. It exports the `Ecosystem` class, which an
 ecosystem implements with its `id` and a `parseSpec` returning an Effect `Result`, and

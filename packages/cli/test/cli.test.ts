@@ -432,6 +432,17 @@ describe("Summary.equivalentCommand", () => {
 			"packall --file ./pnpm-lock.yaml",
 		);
 	});
+
+	// Positionally, `-name` would be read as an option, so pasting the line back
+	// would not reproduce the run.
+	it("passes a spec that starts with - through --spec=", () => {
+		expect(
+			Summary.equivalentCommand(
+				{ ...echo, file: undefined, specs: ["-name@latest", "react@18.2.0"] },
+				testTty(),
+			),
+		).toBe("packall --spec=-name@latest react@18.2.0");
+	});
 });
 
 describe("Summary.toJson", () => {

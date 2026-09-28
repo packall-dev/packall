@@ -35,6 +35,13 @@ describe("makeEcosystems", () => {
 		expect(ecosystems.of("other")).toBe(other);
 		expect(ecosystems.of("npm")).toBeUndefined();
 	});
+
+	it("keeps the default when another ecosystem has its id", () => {
+		const main = new FakeEcosystem("main");
+		const ecosystems = makeEcosystems(main, [new FakeEcosystem("main")]);
+		expect(ecosystems.of("main")).toBe(main);
+		expect(parse("main:react", ecosystems).ecosystem).toBeUndefined();
+	});
 });
 
 describe("ecosystem prefixes", () => {
