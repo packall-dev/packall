@@ -1,6 +1,6 @@
 # Contributing
 
-Issues and merge requests are welcome on [GitLab](https://gitlab.com/yelev/packall). For a
+Issues and merge requests are welcome on [GitLab](https://gitlab.com/yl-packall/packall). For a
 security vulnerability, follow [SECURITY.md](SECURITY.md) instead. Everyone taking part is
 expected to follow the [code of conduct](CODE_OF_CONDUCT.md).
 

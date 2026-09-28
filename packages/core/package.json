@@ -14,12 +14,12 @@
 	],
 	"homepage": "https://packall.vercel.app",
 	"bugs": {
-		"url": "https://gitlab.com/yelev/packall/-/issues"
+		"url": "https://gitlab.com/yl-packall/packall/-/issues"
 	},
 	"license": "MIT",
 	"repository": {
 		"type": "git",
-		"url": "git+https://gitlab.com/yelev/packall.git",
+		"url": "git+https://gitlab.com/yl-packall/packall.git",
 		"directory": "packages/core"
 	},
 	"files": [
