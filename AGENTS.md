@@ -73,9 +73,9 @@ full rule.
 boundary violation passes locally and is reported on Linux, which is where CI runs. Imports
 inside one package are checked on both.
 
-**`pnpm cli` rebuilds `@packall/cli` and runs the fresh build, except when the registry is what
-you are testing.** `pnpm run` exports `npm_config_registry`, which outranks `--npmrc`, so
-`pnpm cli` silently uses npmjs no matter what `.npmrc` says. Run
+**`pnpm run cli` rebuilds `@packall/cli` and runs the fresh build, except when the registry is
+what you are testing.** `pnpm run` exports `npm_config_registry`, which outranks `--npmrc`, so
+`pnpm run cli` silently uses npmjs no matter what `.npmrc` says. Run
 `node ./packages/cli/dist/bin.js …` for those. See [traps.md](notes/traps.md).
 
 **The API reference is generated and gitignored.** `apps/web/scripts/api-reference.mjs` is
