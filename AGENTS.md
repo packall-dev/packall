@@ -5,7 +5,7 @@ install on a restricted network. pnpm workspace, Turborepo, Effect v4 (beta), Ty
 
 ## Finishing a change
 
-Done means `pnpm verify` passes and `pnpm lint` prints no warnings. Warnings do not fail
+Done means `pnpm run verify` passes and `pnpm run lint` prints no warnings. Warnings do not fail
 `verify`, and the tree has none. Format the files you changed with `pnpm exec oxfmt <path>`,
 then read the diff: oxfmt also sorts imports.
 
@@ -21,7 +21,7 @@ An export Knip reports that has to stay carries `@knipignore <reason>` in its do
 is read and committed by hand and CI only publishes what follows from it:
 
 ```bash
-pnpm changeset                 # while working, one per consumer-facing change
+pnpm run changeset             # while working, one per consumer-facing change
 pnpm run version               # bump versions, write changelogs, consume the changesets
 pnpm exec oxfmt packages/*/package.json apps/web/package.json
 git commit -am "chore: version packages"
