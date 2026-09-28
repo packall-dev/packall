@@ -102,7 +102,7 @@ export const defaultValues: FlagValues = fromEntriesOf(
  */
 export const toArgv = (state: CommandState): ReadonlyArray<string> => {
 	const argv: Array<string> = state.specs.flatMap((spec) =>
-		spec.length > 0 ? [specArgument(spec)] : [],
+		spec.length > 0 ? specArgument(spec) : [],
 	);
 
 	for (const [key, descriptor] of flagEntries) {
