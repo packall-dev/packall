@@ -5,7 +5,7 @@ install on a restricted network. pnpm workspace, Turborepo, Effect v4 (beta), Ty
 
 ## Finishing a change
 
-Done means `pnpm verify` passes and `pnpm lint` prints no warnings. Warnings do not fail
+Done means `pnpm run verify` passes and `pnpm run lint` prints no warnings. Warnings do not fail
 `verify`, and the tree has none. Format the files you changed with `pnpm exec oxfmt <path>`,
 then read the diff: oxfmt also sorts imports.
 
@@ -21,7 +21,7 @@ An export Knip reports that has to stay carries `@knipignore <reason>` in its do
 is read and committed by hand and CI only publishes what follows from it:
 
 ```bash
-pnpm changeset                 # while working, one per consumer-facing change
+pnpm run changeset             # while working, one per consumer-facing change
 pnpm run version               # bump versions, write changelogs, consume the changesets
 pnpm exec oxfmt packages/*/package.json apps/web/package.json
 git commit -am "chore: version packages"
@@ -34,7 +34,10 @@ version table, leaves the changesets untouched and exits 0. `pnpm run version` r
 bumped `package.json` in its own formatting, which fails `fmt:check` until oxfmt runs on them;
 the diff on each should then be the version line alone.
 
-Pushing that to `main` runs `pnpm run release`, which builds through its `prerelease` hook and
+The version commit rides on the merge request's branch before it merges; once the request has
+merged, it goes to `main` through a merge request of its own.
+
+Landing that on `main` runs `pnpm run release`, which builds through its `prerelease` hook and
 then publishes whatever the registry does not already have — so a push with nothing to release
 is a no-op. npm is authenticated over OIDC, so there is no token in the project and none to
 rotate. Tagging is left to the step above, which is why the script passes `--no-git-tag`.
@@ -47,6 +50,11 @@ until Phase 3 of `notes/pypi-plan.md` § 7 is complete** — the versions in the
 registry already has, so `release` is a no-op, and that commit is what would start publishing
 `0.6.0-beta.N` under the `beta` dist-tag. The line ends with `changeset pre exit`, a merge into
 `main` and one `latest` release.
+
+**A change on `main` is not finished until it reaches `next`.** Wait for `main`'s `release` job
+to succeed: a sync that lands first lets `next`'s `release` publish the new version under the
+`beta` dist-tag. Then branch from `origin/next`, merge `origin/main` with the message
+`chore: merge main into next`, and open a merge request to `next`.
 
 `CONTRIBUTING.md` says which changes need a changeset. A change to an exported symbol's TSDoc
 also needs a patch changeset for `@packall/web`, because the generated API reference shows it.
@@ -75,9 +83,9 @@ full rule.
 boundary violation passes locally and is reported on Linux, which is where CI runs. Imports
 inside one package are checked on both.
 
-**`pnpm cli` rebuilds `@packall/cli` and runs it from source, except when the registry is what
-you are testing.** `pnpm run` exports `npm_config_registry`, which outranks `--npmrc`, so
-`pnpm cli` silently uses npmjs no matter what `.npmrc` says. Run
+**`pnpm run cli` rebuilds `@packall/cli` and runs the fresh build, except when the registry is
+what you are testing.** `pnpm run` exports `npm_config_registry`, which outranks `--npmrc`, so
+`pnpm run cli` silently uses npmjs no matter what `.npmrc` says. Run
 `node ./packages/cli/dist/bin.js …` for those. See [traps.md](notes/traps.md).
 
 **The API reference is generated and gitignored.** `apps/web/scripts/api-reference.mjs` is
