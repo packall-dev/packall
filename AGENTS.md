@@ -34,10 +34,17 @@ version table, leaves the changesets untouched and exits 0. `pnpm run version` r
 bumped `package.json` in its own formatting, which fails `fmt:check` until oxfmt runs on them;
 the diff on each should then be the version line alone.
 
-Pushing that to `main` runs `pnpm run release`, which builds through its `prerelease` hook and
+The version commit rides on the merge request's branch before it merges; once the request has
+merged, it goes to `main` through a merge request of its own.
+
+Landing that on `main` runs `pnpm run release`, which builds through its `prerelease` hook and
 then publishes whatever the registry does not already have — so a push with nothing to release
 is a no-op. npm is authenticated over OIDC, so there is no token in the project and none to
 rotate. Tagging is left to the step above, which is why the script passes `--no-git-tag`.
+
+**A change on `main` is not finished until it reaches `next`,** the prerelease line, whose own
+`AGENTS.md` describes it. Branch from `origin/next`, merge `origin/main` with the message
+`chore: merge main into next`, and open a merge request to `next`.
 
 `CONTRIBUTING.md` says which changes need a changeset. A change to an exported symbol's TSDoc
 also needs a patch changeset for `@packall/web`, because the generated API reference shows it.
@@ -66,7 +73,7 @@ full rule.
 boundary violation passes locally and is reported on Linux, which is where CI runs. Imports
 inside one package are checked on both.
 
-**`pnpm cli` rebuilds `@packall/cli` and runs it from source, except when the registry is what
+**`pnpm cli` rebuilds `@packall/cli` and runs the fresh build, except when the registry is what
 you are testing.** `pnpm run` exports `npm_config_registry`, which outranks `--npmrc`, so
 `pnpm cli` silently uses npmjs no matter what `.npmrc` says. Run
 `node ./packages/cli/dist/bin.js …` for those. See [traps.md](notes/traps.md).
