@@ -46,6 +46,10 @@ export class FakeEcosystem extends Ecosystem {
 			raw: text,
 		});
 	}
+
+	formatPackage(name: string, version: string): string {
+		return `${name}@${version}`;
+	}
 }
 
 /** A run whose only ecosystem is a fake one. */

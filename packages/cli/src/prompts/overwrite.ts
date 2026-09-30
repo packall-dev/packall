@@ -7,7 +7,6 @@ import { Prompt } from "effect/unstable/cli";
 import type { BundleContext, Ecosystems, PlannedOutput, Resolution } from "@packall/core";
 import { plannedOutputs, splitEcosystemPrefix } from "@packall/core";
 import type { Config } from "../config.js";
-import { ecosystemsFor } from "../ecosystems.js";
 import { ForceMode } from "../enums/force-mode.js";
 import { OverwriteAnswer } from "../enums/overwrite-answer.js";
 
@@ -64,7 +63,6 @@ export const resolveOverwrites = (
 ): Effect.Effect<OverwritePlan, never, Command.Environment | FileSystem.FileSystem> =>
 	Effect.gen(function* () {
 		const policy = parseForce(config.force, config.forceSpec);
-		const ecosystems = ecosystemsFor(config.ecosystem);
 		const empty: ReadonlySet<string> = new Set();
 
 		if (policy.global === ForceMode.All) {
@@ -87,7 +85,7 @@ export const resolveOverwrites = (
 		// never prompted about — that is the point of naming it.
 		const overwrite = new Set(
 			existing.flatMap((planned) =>
-				policy.specs.some((spec) => forcesOutput(spec, planned, ecosystems))
+				policy.specs.some((spec) => forcesOutput(spec, planned, options.ecosystems))
 					? planned.file
 					: [],
 			),

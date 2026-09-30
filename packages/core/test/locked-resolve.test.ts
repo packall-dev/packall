@@ -19,6 +19,7 @@ import { defaultResolveOptions } from "../src/options.js";
 import { platformTargets } from "../src/platform.js";
 import * as Progress from "../src/progress.js";
 import { Registry } from "../src/registry.js";
+import { fakeEcosystems } from "./fake-ecosystem.js";
 import { layerFakeRegistry, makeFakeRegistry, type Catalog } from "./fake-registry.js";
 
 const run = <A, E>(
@@ -33,6 +34,7 @@ const run = <A, E>(
 
 const opts = (overrides: Partial<LockedResolveOptions> = {}): LockedResolveOptions => ({
 	...defaultResolveOptions,
+	ecosystems: fakeEcosystems,
 	concurrency: 4,
 	includeDev: true,
 	...overrides,
@@ -90,7 +92,10 @@ describe("resolveLocked", () => {
 		const resolution = await run(resolveLocked(pinned, opts()), catalog);
 		const alpha = resolution.roots.find((root) => root.spec.name === "alpha");
 		expect(alpha?.versions).toEqual(["1.2.3"]);
-		expect([...(alpha?.closure ?? [])].toSorted()).toEqual(["alpha@1.2.3", "tslib@2.6.0"]);
+		expect([...(alpha?.closure ?? [])].toSorted()).toEqual([
+			"fake:alpha@1.2.3",
+			"fake:tslib@2.6.0",
+		]);
 	});
 
 	it("records why each package is present", async () => {

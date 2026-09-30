@@ -21,4 +21,10 @@ export abstract class Ecosystem {
 	 * `text` is not a valid spec.
 	 */
 	abstract parseSpec(text: string): Result.Result<PackageSpec, InvalidSpecError>;
+
+	/**
+	 * Writes a package at one version the way this ecosystem does, with no
+	 * prefix: `react@19.2.8`, never `npm:react@19.2.8`.
+	 */
+	abstract formatPackage(name: string, version: string): string;
 }

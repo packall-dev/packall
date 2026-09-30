@@ -1,3 +1,4 @@
+import type { Ecosystems } from "./ecosystem/ecosystems.js";
 import { Layout } from "./enums/layout.js";
 import type { PlatformFilter } from "./platform.js";
 import { allPlatforms } from "./platform.js";
@@ -27,6 +28,12 @@ export const defaultScope: DependencyScope = {
 
 /** Options governing version selection and the dependency walk. */
 export type ResolveOptions = {
+	/**
+	 * The ecosystems the run's specs were parsed with. A resolved package belongs
+	 * to its spec's ecosystem, and prints with a prefix exactly when that is not
+	 * the default.
+	 */
+	readonly ecosystems: Ecosystems;
 	readonly scope: DependencyScope;
 	/**
 	 * When a root spec is a range, take *every* published version that satisfies
@@ -44,7 +51,7 @@ export type ResolveOptions = {
 	readonly concurrency: number;
 };
 
-export const defaultResolveOptions: ResolveOptions = {
+export const defaultResolveOptions: Omit<ResolveOptions, "ecosystems"> = {
 	scope: defaultScope,
 	allVersions: false,
 	includePrerelease: false,
@@ -87,7 +94,7 @@ export type BundleOptions = ResolveOptions & {
 	readonly overwrite?: ReadonlySet<string> | undefined;
 };
 
-export const defaultBundleOptions: Omit<BundleOptions, "outDir"> = {
+export const defaultBundleOptions: Omit<BundleOptions, "outDir" | "ecosystems"> = {
 	...defaultResolveOptions,
 	layout: Layout.PerSpec,
 	dryRun: false,

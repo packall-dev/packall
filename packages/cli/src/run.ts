@@ -15,6 +15,7 @@ import {
 import { layer as npmRegistryLayer, preflightTimeoutFor } from "@packall/registry-npm";
 import type { Config } from "./config.js";
 import { VERSION } from "./constants.js";
+import { ecosystemsFor } from "./ecosystems.js";
 import { ForceMode } from "./enums/force-mode.js";
 import { parsePlatforms } from "./input/platforms.js";
 import { collectInput } from "./input/specs.js";
@@ -69,6 +70,7 @@ export const run = (config: Config) => {
 		}
 
 		const options: BundleContext = {
+			ecosystems: ecosystemsFor(config.ecosystem),
 			scope: { optional: config.optional, peer: config.peer, platforms },
 			allVersions: config.allVersions,
 			maxVersions: Option.getOrUndefined(config.maxVersions),

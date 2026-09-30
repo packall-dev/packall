@@ -1,7 +1,8 @@
 import { bundlePath } from "./layout.js";
 import type { BundleOptions } from "./options.js";
 import { formatPlatformFilter } from "./platform.js";
-import type { Resolution, ResolvedPackage } from "./resolve.js";
+import type { PackageKey, Resolution, ResolvedPackage } from "./resolve.js";
+import { keyOf } from "./resolve.js";
 import { formatSpec } from "./spec.js";
 
 /** Schema version, bumped when the shape changes incompatibly. */
@@ -68,13 +69,13 @@ export const buildManifest = (input: {
 	readonly options: BundleOptions;
 	readonly registry: { readonly kind: string; readonly url: string };
 	readonly toolVersion: string;
-	readonly sizes: ReadonlyMap<string, number>;
+	/** Bytes on disk, by package key. */
+	readonly sizes: ReadonlyMap<PackageKey, number>;
 	readonly createdAt?: Date | undefined;
 }): BundleManifest => {
-	const includedNames = new Set(input.included.map((pkg) => `${pkg.name}@${pkg.version}`));
+	const includedKeys = new Set(input.included.map(keyOf));
 
 	const packages: ReadonlyArray<ManifestEntry> = input.included.map((pkg) => {
-		const key = `${pkg.name}@${pkg.version}`;
 		const [dist] = pkg.manifest.dists;
 		return {
 			name: pkg.name,
@@ -83,7 +84,7 @@ export const buildManifest = (input: {
 			tarball: dist.tarball,
 			integrity: dist.integrity,
 			shasum: dist.shasum,
-			bytes: input.sizes.get(key),
+			bytes: input.sizes.get(keyOf(pkg)),
 			reasons: formatReasons(pkg),
 		};
 	});
@@ -99,7 +100,7 @@ export const buildManifest = (input: {
 		roots: input.resolution.roots.map((root) => ({
 			spec: formatSpec(root.spec),
 			versions: root.versions,
-			packageCount: root.closure.filter((key) => includedNames.has(key)).length,
+			packageCount: root.closure.filter((key) => includedKeys.has(key)).length,
 		})),
 		options: {
 			layout: input.options.layout,

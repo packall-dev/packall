@@ -8,6 +8,7 @@ import type { Scope } from "effect/Scope";
 import type { Archiver } from "./archive.js";
 import { createArchive } from "./archive.js";
 import { downloadAll } from "./download.js";
+import { formatPackage } from "./ecosystem/ecosystems.js";
 import { ArtifactKind } from "./enums/artifact-kind.js";
 import { Layout } from "./enums/layout.js";
 import { Phase } from "./enums/phase.js";
@@ -30,7 +31,7 @@ import type { BundleOptions } from "./options.js";
 import * as Progress from "./progress.js";
 import { Registry } from "./registry.js";
 import type { PackageKey, Resolution, ResolvedPackage, RootResolution } from "./resolve.js";
-import { indexPackages, resolve } from "./resolve.js";
+import { indexPackages, keyOf, packageKey, resolve } from "./resolve.js";
 import type { PackageSpec } from "./spec.js";
 import { formatSpec } from "./spec.js";
 
@@ -51,8 +52,8 @@ export type BundleResult = {
 	readonly artifacts: ReadonlyArray<BundleArtifact>;
 	/** Total bytes downloaded from the registry. */
 	readonly downloadedBytes: number;
-	/** Packages the registry advertised no usable checksum for. */
-	readonly unverified: ReadonlyArray<string>;
+	/** Keys of the packages the registry advertised no usable checksum for. */
+	readonly unverified: ReadonlyArray<PackageKey>;
 	readonly dryRun: boolean;
 };
 
@@ -92,6 +93,7 @@ export type PlanSummary = {
 export type PlannedOutput = {
 	readonly file: string;
 	/** The root this file belongs to, when one file corresponds to one spec. */
+	readonly ecosystem?: string | undefined;
 	readonly name?: string | undefined;
 	readonly version?: string | undefined;
 };
@@ -108,7 +110,7 @@ type EmitInput = {
 	readonly resolution: Resolution;
 	readonly options: BundleContext;
 	readonly packagesDir: string;
-	readonly report: { readonly sizes: ReadonlyMap<string, number> };
+	readonly report: { readonly sizes: ReadonlyMap<PackageKey, number> };
 	readonly registryInfo: { readonly kind: string; readonly url: string };
 };
 
@@ -130,7 +132,7 @@ type PerSpecTarget = {
  * to ask about the layout counted them too, so the tool would offer to
  * deduplicate a bundle it had duplicated itself.
  *
- * Keyed by name and version rather than by the archive's file name. A scoped
+ * Keyed by package rather than by the archive's file name. A scoped
  * name is flattened to make a file name, so `@foo/bar` and `foo-bar` can spell
  * the same one — and those are two different packages, which should collide
  * loudly rather than being merged here.
@@ -144,7 +146,7 @@ const perSpecTargets = (resolution: Resolution): ReadonlyArray<PerSpecTarget> =>
 
 	return resolution.roots.flatMap((root) =>
 		root.versions.flatMap((version) => {
-			const key = `${root.spec.name}@${version}`;
+			const key = packageKey(root.ecosystem, root.spec.name, version);
 			if (seen.has(key)) return [];
 
 			seen.add(key);
@@ -286,6 +288,7 @@ export const plannedOutputs = (
 	}
 	return perSpecTargets(resolution).map(({ root, version }) => ({
 		file: perSpecArchiveName(root.spec.name, version),
+		ecosystem: root.ecosystem,
 		name: root.spec.name,
 		version,
 	}));
@@ -312,6 +315,7 @@ const runBundle = (
 		const report = yield* downloadAll(resolution.packages, packagesDir, {
 			concurrency: options.concurrency,
 			verifyIntegrity: options.verifyIntegrity,
+			ecosystems: options.ecosystems,
 		});
 
 		yield* Progress.emit({ _tag: "PhaseStarted", phase: Phase.Archive });
@@ -515,7 +519,7 @@ const emitFlat = (
 		const tarballs: ReadonlyArray<BundleArtifact> = input.resolution.packages.map((pkg) => ({
 			kind: ArtifactKind.Archive,
 			path: path.join(input.options.outDir, flatName(pkg.name, pkg.version)),
-			bytes: input.report.sizes.get(`${pkg.name}@${pkg.version}`) ?? 0,
+			bytes: input.report.sizes.get(keyOf(pkg)) ?? 0,
 			packageCount: 1,
 		}));
 
@@ -647,7 +651,7 @@ const writeBundleMetadata = (input: {
 	readonly included: ReadonlyArray<ResolvedPackage>;
 	readonly options: BundleContext;
 	readonly registryInfo: { readonly kind: string; readonly url: string };
-	readonly sizes: ReadonlyMap<string, number>;
+	readonly sizes: ReadonlyMap<PackageKey, number>;
 }): Effect.Effect<void, PlatformError, FileSystem.FileSystem | Path.Path> =>
 	Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;
@@ -704,10 +708,11 @@ const assertDistinctFlatNames = (
 		const owners = new Map<string, Array<string>>();
 		for (const pkg of resolution.packages) {
 			const file = flatName(pkg.name, pkg.version);
+			const printed = formatPackage(pkg, options.ecosystems);
 			const claimed = owners.get(file);
 
-			if (claimed === undefined) owners.set(file, [`${pkg.name}@${pkg.version}`]);
-			else claimed.push(`${pkg.name}@${pkg.version}`);
+			if (claimed === undefined) owners.set(file, [printed]);
+			else claimed.push(printed);
 		}
 
 		const collisions = [...owners].filter(([, packages]) => packages.length > 1);
@@ -771,7 +776,18 @@ const assertDistinctOutputs = (
 		for (const planned of plannedOutputs(resolution, options)) {
 			const claimed = owners.get(planned.file);
 			const spec =
-				planned.name === undefined ? planned.file : `${planned.name}@${planned.version}`;
+				planned.ecosystem === undefined ||
+				planned.name === undefined ||
+				planned.version === undefined
+					? planned.file
+					: formatPackage(
+							{
+								ecosystem: planned.ecosystem,
+								name: planned.name,
+								version: planned.version,
+							},
+							options.ecosystems,
+						);
 
 			if (claimed === undefined) owners.set(planned.file, [spec]);
 			else claimed.push(spec);

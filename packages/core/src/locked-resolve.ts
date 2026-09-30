@@ -1,11 +1,13 @@
 import * as Effect from "effect/Effect";
 import semver from "semver";
 
+import { formatPackage } from "./ecosystem/ecosystems.js";
 import type { EdgeKind } from "./enums/edge-kind.js";
 import { LockedRootKind } from "./enums/edge-kind.js";
 import { Phase } from "./enums/phase.js";
 import type { BundlerError } from "./errors.js";
 import { LockfileIncompleteError, LockfileOutOfDateError } from "./errors.js";
+import { lockedKey } from "./lockfile/tree-builder.js";
 import type { LockedRoot, LockedTree } from "./lockfile/types.js";
 import type { ResolveOptions } from "./options.js";
 import { isIncluded } from "./platform.js";
@@ -20,7 +22,7 @@ import type {
 	ResolvedPackage,
 	RootResolution,
 } from "./resolve.js";
-import { compareResolved, packageKey, recordResolved } from "./resolve.js";
+import { compareResolved, keyOf, recordResolved } from "./resolve.js";
 import type { PackageSpec } from "./spec.js";
 import { formatSpec } from "./spec.js";
 
@@ -43,7 +45,10 @@ export type LockedResolveOptions = ResolveOptions & {
 	readonly declared?: ReadonlyArray<string> | undefined;
 };
 
-/** Turns a parsed lockfile into a resolution, pinning every version. */
+/**
+ * Turns a parsed lockfile into a resolution, pinning every version. Every
+ * package it pins belongs to the run's default ecosystem.
+ */
 export const resolveLocked = (
 	lock: LockedTree,
 	options: LockedResolveOptions,
@@ -80,7 +85,7 @@ export const resolveLocked = (
 		const rootResolutions: Array<RootResolution> = [];
 
 		for (const root of roots) {
-			const key = packageKey(root.name, root.version);
+			const key = lockedKey(root.name, root.version);
 			if (!manifests.has(key)) continue;
 
 			const spec: PackageSpec = {
@@ -107,6 +112,7 @@ export const resolveLocked = (
 
 			rootResolutions.push({
 				spec,
+				ecosystem: options.ecosystems.default.id,
 				versions: [root.version],
 				closures: new Map([[root.version, closure]]),
 				closure,
@@ -116,9 +122,10 @@ export const resolveLocked = (
 		for (const pkg of resolved.values()) {
 			const deprecated = pkg.manifest.deprecated;
 			if (deprecated !== undefined && deprecated !== "") {
+				const printed = formatPackage(pkg, options.ecosystems);
 				addWarning({
-					from: packageKey(pkg.name, pkg.version),
-					message: `${packageKey(pkg.name, pkg.version)} is deprecated: ${deprecated}`,
+					from: printed,
+					message: `${printed} is deprecated: ${deprecated}`,
 				});
 			}
 		}
@@ -216,9 +223,9 @@ const reachableKeys = (
 	lock: LockedTree,
 	roots: ReadonlyArray<LockedRoot>,
 	options: LockedResolveOptions,
-): ReadonlySet<PackageKey> => {
-	const seen = new Set<PackageKey>();
-	const queue = roots.map((root) => packageKey(root.name, root.version));
+): ReadonlySet<string> => {
+	const seen = new Set<string>();
+	const queue = roots.map((root) => lockedKey(root.name, root.version));
 
 	while (queue.length > 0) {
 		const key = queue.pop();
@@ -227,7 +234,7 @@ const reachableKeys = (
 
 		for (const edge of lock.packages.get(key)?.dependencies ?? []) {
 			if (!followsEdge(edge.kind, options)) continue;
-			queue.push(packageKey(edge.name, edge.version));
+			queue.push(lockedKey(edge.name, edge.version));
 		}
 	}
 
@@ -245,7 +252,8 @@ const followsEdge = (kind: EdgeKind, options: LockedResolveOptions): boolean => 
 /* -------------------------------------------------------------------------- */
 
 /**
- * Fetches the published manifest for every pinned version.
+ * Fetches the published manifest for every pinned version, keyed as the
+ * lockfile keys it.
  *
  * One packument per distinct *name*, not per version — a lockfile holding four
  * versions of `tslib` costs one request. Every pinned version that the registry
@@ -255,10 +263,10 @@ const followsEdge = (kind: EdgeKind, options: LockedResolveOptions): boolean => 
  */
 const fetchManifests = (
 	lock: LockedTree,
-	reachable: ReadonlySet<PackageKey>,
+	reachable: ReadonlySet<string>,
 	options: LockedResolveOptions,
 ): Effect.Effect<
-	ReadonlyMap<PackageKey, PackageManifest>,
+	ReadonlyMap<string, PackageManifest>,
 	BundlerError,
 	Registry | Progress.Progress
 > =>
@@ -274,7 +282,7 @@ const fetchManifests = (
 			else versions.push(pkg.version);
 		}
 
-		const manifests = new Map<PackageKey, PackageManifest>();
+		const manifests = new Map<string, PackageManifest>();
 		const missing: Array<{ name: string; version: string; detail: string }> = [];
 
 		const fetched = yield* Effect.forEach(
@@ -310,7 +318,7 @@ const fetchManifests = (
 					continue;
 				}
 
-				manifests.set(packageKey(name, version), manifest);
+				manifests.set(lockedKey(name, version), manifest);
 				yield* Progress.emit({
 					_tag: "PackageResolved",
 					name,
@@ -358,15 +366,16 @@ const describeAvailable = (available: ReadonlyArray<string>): string => {
  */
 const walkLocked = (input: {
 	readonly lock: LockedTree;
-	readonly manifests: ReadonlyMap<PackageKey, PackageManifest>;
+	readonly manifests: ReadonlyMap<string, PackageManifest>;
 	readonly options: LockedResolveOptions;
-	readonly seed: PackageKey;
+	readonly seed: string;
 	readonly rootSpec: string;
 	readonly resolved: Map<PackageKey, ResolvedPackage>;
 	readonly addWarning: (warning: ResolutionWarning) => void;
 }): ReadonlyArray<PackageKey> => {
+	const { ecosystems } = input.options;
 	const closure = new Set<PackageKey>();
-	const queue: Array<{ key: PackageKey; reason: Reason }> = [
+	const queue: Array<{ key: string; reason: Reason }> = [
 		{ key: input.seed, reason: { _tag: "Root", spec: input.rootSpec } },
 	];
 
@@ -378,34 +387,41 @@ const walkLocked = (input: {
 		const locked = input.lock.packages.get(next.key);
 		if (manifest === undefined || locked === undefined) continue;
 
-		recordResolved(
-			input.resolved,
-			next.key,
-			{ name: locked.name, version: locked.version, manifest },
-			next.reason,
-		);
+		const pkg = {
+			ecosystem: ecosystems.default.id,
+			name: locked.name,
+			version: locked.version,
+		};
+		const key = keyOf(pkg);
+		recordResolved(input.resolved, key, { ...pkg, manifest }, next.reason);
 
-		if (closure.has(next.key)) continue;
-		closure.add(next.key);
+		if (closure.has(key)) continue;
+		closure.add(key);
+
+		const from = formatPackage(pkg, ecosystems);
 
 		for (const edge of locked.dependencies) {
 			if (!followsEdge(edge.kind, input.options)) continue;
 
-			const target = packageKey(edge.name, edge.version);
+			const target = lockedKey(edge.name, edge.version);
 			if (!input.manifests.has(target)) continue;
 
 			if (
 				edge.kind === LockedRootKind.Optional &&
 				!platformAllows(input.manifests, target, input.options)
 			) {
+				const skipped = formatPackage(
+					{ ecosystem: pkg.ecosystem, name: edge.name, version: edge.version },
+					ecosystems,
+				);
 				input.addWarning({
-					from: next.key,
-					message: `Skipped optional ${target} — it does not build for the selected platforms.`,
+					from,
+					message: `Skipped optional ${skipped} — it does not build for the selected platforms.`,
 				});
 				continue;
 			}
 
-			queue.push({ key: target, reason: { _tag: "Edge", from: next.key, kind: edge.kind } });
+			queue.push({ key: target, reason: { _tag: "Edge", from, kind: edge.kind } });
 		}
 	}
 
@@ -413,8 +429,8 @@ const walkLocked = (input: {
 };
 
 const platformAllows = (
-	manifests: ReadonlyMap<PackageKey, PackageManifest>,
-	key: PackageKey,
+	manifests: ReadonlyMap<string, PackageManifest>,
+	key: string,
 	options: LockedResolveOptions,
 ): boolean => {
 	const manifest = manifests.get(key);

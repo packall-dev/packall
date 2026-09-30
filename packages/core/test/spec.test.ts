@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import type { Ecosystems } from "../src/ecosystem/ecosystems.js";
 import {
+	formatPackage,
 	makeEcosystems,
 	parseSpec,
 	parseSpecs,
@@ -124,6 +125,49 @@ describe("ecosystem prefixes", () => {
 	});
 });
 
+describe("formatPackage", () => {
+	/** An ecosystem that writes a version the way PEP 508 pins one. */
+	class PinningEcosystem extends FakeEcosystem {
+		override formatPackage(name: string, version: string): string {
+			return `${name}==${version}`;
+		}
+	}
+
+	it("prefixes a package exactly when its ecosystem is not the run's default", () => {
+		const { ecosystems } = twoEcosystems();
+		expect(formatPackage({ ecosystem: "main", name: "a", version: "1.0.0" }, ecosystems)).toBe(
+			"a@1.0.0",
+		);
+		expect(formatPackage({ ecosystem: "other", name: "a", version: "1.0.0" }, ecosystems)).toBe(
+			"other:a@1.0.0",
+		);
+	});
+
+	it("leaves the name and version to the package's ecosystem", () => {
+		const main = new FakeEcosystem("main");
+		const ecosystems = makeEcosystems(main, [new PinningEcosystem("pinning")]);
+		expect(
+			formatPackage(
+				{ ecosystem: "pinning", name: "requests", version: "2.32.3" },
+				ecosystems,
+			),
+		).toBe("pinning:requests==2.32.3");
+		expect(
+			formatPackage(
+				{ ecosystem: "pinning", name: "requests", version: "2.32.3" },
+				makeEcosystems(new PinningEcosystem("pinning"), [main]),
+			),
+		).toBe("requests==2.32.3");
+	});
+
+	it("throws for an ecosystem the run does not have", () => {
+		const { ecosystems } = twoEcosystems();
+		expect(() =>
+			formatPackage({ ecosystem: "npm", name: "a", version: "1.0.0" }, ecosystems),
+		).toThrow('no ecosystem "npm" in this run');
+	});
+});
+
 describe("an ecosystem from elsewhere", () => {
 	it("works as a plain object, failing with another copy's error", () => {
 		const ecosystems = makeEcosystems({
@@ -142,6 +186,7 @@ describe("an ecosystem from elsewhere", () => {
 							selector: { _tag: "Tag", tag: "latest" },
 							raw: text,
 						}),
+			formatPackage: (name, version) => `${name}@${version}`,
 		});
 		const { specs, errors } = parseSpecs(["a", "bad", "plain:bad"], ecosystems);
 		expect(specs.map((spec) => spec.name)).toEqual(["a"]);
