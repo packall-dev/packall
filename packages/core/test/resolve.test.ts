@@ -278,6 +278,21 @@ describe("resolve — two ecosystems", () => {
 			{ _tag: "Edge", from: "other:app@1.0.0", kind: "prod" },
 		]);
 	});
+
+	it("names a missing optional dependency in its own ecosystem", async () => {
+		const optional: Catalog = {
+			app: { "1.0.0": { optionalDependencies: { ghost: "1.0.0" } } },
+		};
+		const resolution = await run(resolve(specs, opts({ ecosystems })), optional);
+		const skipped = resolution.warnings
+			.map((warning) => warning.message)
+			.filter((message) => message.startsWith("Optional dependency"));
+		expect(skipped).toHaveLength(2);
+		expect(skipped[0]).toMatch(/^Optional dependency ghost@1\.0\.0 could not be resolved/);
+		expect(skipped[1]).toMatch(
+			/^Optional dependency other:ghost@1\.0\.0 could not be resolved/,
+		);
+	});
 });
 
 /* -------------------------------------------------------------------------- */

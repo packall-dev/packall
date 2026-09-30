@@ -521,10 +521,12 @@ const resolveTask = (
 			// A required edge that cannot be resolved is fatal. An optional one is
 			// recorded and skipped, matching how npm treats `optionalDependencies`.
 			if (!task.tolerateFailure) return Effect.fail(error);
+			const prefix =
+				task.ecosystem === options.ecosystems.default.id ? "" : `${task.ecosystem}:`;
 			return Effect.sync(() => {
 				addWarning(state, {
 					message:
-						`Optional dependency ${task.name}@${formatSelector(task.selector)} could not be ` +
+						`Optional dependency ${prefix}${task.name}@${formatSelector(task.selector)} could not be ` +
 						`resolved and was skipped: ${error.message}`,
 				});
 				return null;
