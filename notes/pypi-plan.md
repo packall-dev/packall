@@ -300,9 +300,9 @@ The announcement post and its migration guide (YL-106) come last, when `next` mo
 | `core/src/manifest.ts`                           | v2                                                                                                                                                          |
 | `core/src/options.ts`                            | `python`, `platformThreshold`, `sdist`                                                                                                                      |
 | `core/src/platform.ts`                           | Wheel-tag matching beside `os`/`cpu`/`libc`                                                                                                                 |
-| `core/src/input-file.ts`                         | Spec lists leave (item 5); the `package.json` and lockfile branches move into the npm ecosystem (item 9b); `Pipfile.lock` ordering belongs to PyPI's reader |
-| `core/src/lockfile/`                             | The readers and `names.ts` move into the npm ecosystem (item 9b), and the `LockedTree` types stay; Python readers land in `registry-pypi`                   |
-| `core/src/dependency-range.ts`                   | Moves into the npm ecosystem (item 9b)                                                                                                                      |
+| `core/src/input-file.ts`                         | Spec lists leave (item 5); the `package.json` and lockfile branches move into the npm ecosystem (item 6b); `Pipfile.lock` ordering belongs to PyPI's reader |
+| `core/src/lockfile/`                             | The readers and `names.ts` move into the npm ecosystem (item 6b), and the `LockedTree` types stay; Python readers land in `registry-pypi`                   |
+| `core/src/dependency-range.ts`                   | Moves into the npm ecosystem (item 6b)                                                                                                                      |
 | **`core/src/ecosystem/`** _(new)_                | The seam, npm and pypi implementations                                                                                                                      |
 | **`core/src/ecosystems.ts`** _(new)_             | The router                                                                                                                                                  |
 | `registry-npm/src/registry.ts`, `packument.ts`   | `dists`; `download(dist)`                                                                                                                                   |
@@ -350,23 +350,23 @@ Settled 2026-09-14; see the spec's table.
 | 4   | Command factory; entry files under `cli/src/node/bins/`, published as `/bin/<command>`; `npmb` without `-e`; program names; double echo; web passes the name | behaviour: `npmb` output          |
 | 5   | `--spec-file`; `--file` stops reading spec lists                                                                                                             | behaviour (breaking)              |
 | 6   | Specs independent of `--file` and its lockfile                                                                                                               | behaviour: the refusal's tests go |
+| 6b  | The default ecosystem reads `--file`: the reader goes on the seam, and npm's `package.json` and lockfile readers move from `core` to `registry-npm`          | refactor (breaking API)           |
 | 7   | Node engines and tsdown target                                                                                                                               | behaviour (breaking)              |
+
+**Item 6b hands `--file` to npm before a second ecosystem exists.** While `core` reads any JSON
+object as a `package.json`, `pypib --file package.json` would hand npm names to PyPI. Moving the
+readers is npm-only work with no change in behaviour, so it belongs here. Item 10 then has PyPI
+refuse the flag, and items 17 and 18 replace that refusal with the Python readers.
 
 ### Phase 2 — the walking skeleton
 
-| #   | Lands                                                                                                                                               |
-| --- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 8   | `packages/registry-pypi` scaffold: tsdown, Vitest, Fallow zones, changesets `fixed`, docs generator entry                                           |
-| 9   | In-memory Simple API harness + captured fixtures (`requests`, `numpy`, `cryptography`)                                                              |
-| 9b  | The default ecosystem reads `--file`: the reader goes on the seam, and npm's `package.json` and lockfile readers move from `core` to `registry-npm` |
-| 10  | `pypib requests==2.32.3 --layout flat`: exact pins, no dependencies, no filtering; the seam's first methods; `--file` under PyPI is refused         |
-| 11  | The metadata ladder and a one-level walk; the `Registry` per-file operation                                                                         |
-| 12  | Browser `Registry`/`Ecosystem` layers for pypi; web preview from `next`                                                                             |
-
-**Item 9b comes before the first PyPI spec.** Until an ecosystem owns the reading of `--file`,
-`core` reads any JSON object as a `package.json`, so `pypib --file package.json` would hand npm
-names to PyPI. Item 9b moves the readers with no change to npm's behaviour, item 10 has PyPI refuse
-the flag, and items 17 and 18 replace that refusal with the Python readers.
+| #   | Lands                                                                                                                                       |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| 8   | `packages/registry-pypi` scaffold: tsdown, Vitest, Fallow zones, changesets `fixed`, docs generator entry                                   |
+| 9   | In-memory Simple API harness + captured fixtures (`requests`, `numpy`, `cryptography`)                                                      |
+| 10  | `pypib requests==2.32.3 --layout flat`: exact pins, no dependencies, no filtering; the seam's first methods; `--file` under PyPI is refused |
+| 11  | The metadata ladder and a one-level walk; the `Registry` per-file operation                                                                 |
+| 12  | Browser `Registry`/`Ecosystem` layers for pypi; web preview from `next`                                                                     |
 
 ### Phase 3 — make it correct
 
