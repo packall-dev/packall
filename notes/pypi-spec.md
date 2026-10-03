@@ -27,7 +27,7 @@ ecosystems (`maven`, `nuget`, `hex`, `apk`) follow without another refactor.
 | 13  | Internal keys always carry the ecosystem; the API exposes ecosystem, bare name, version and raw spec as fields                                             | 7   |
 | 14  | No `--ecosystem-layout` flag. A run nests its output by ecosystem exactly when it holds more than one                                                      | 7   |
 | 15  | An ecosystem never knows whether the run is mixed. Prefixing, nesting, merging and `IMPORT.md` belong to `core`                                            | 10  |
-| 16  | Phase 1 builds the smallest seam the prefix grammar needs; PyPI's implementation shapes the rest                                                           | 10  |
+| 16  | Phase 1 builds the seam the prefix grammar and `--file` need; PyPI's implementation shapes the rest                                                        | 10  |
 | 17  | The ecosystems work ships from a `next` branch as `beta` prereleases, and moves to `latest` in one release                                                 | 12  |
 
 The breaking changes this design carries, each approved, are listed in § 12.
@@ -668,10 +668,12 @@ and declares its id as a literal (`readonly id = "npm"`). The CLI creates the in
 stops depending on ecosystem-specific packages, `semver` among them, once Phase 2 moves version
 selection behind the seam.
 
-**Phase 1** builds only this router and an npm `Ecosystem` holding `id` and `parseSpec`, which is
-what the prefix grammar calls. **Phase 2** adds each further method as the PyPI implementation
-needs it (version comparison, selection, edge classification, artifact paths, import-guide
-sections, index files, input and lockfile formats) and changes `Registry` for per-file metadata.
+**Phase 1** builds this router and an npm `Ecosystem` holding `id`, `parseSpec`, which is what the
+prefix grammar calls, and the reader for `--file`. The reader comes early for two reasons: npm's
+files alone settle its shape, and until an ecosystem owns it `core` would read a `package.json`
+in a PyPI run. **Phase 2** adds each further method as the PyPI implementation needs it (version
+comparison, selection, edge classification, artifact paths, import-guide sections, index files,
+Python's input and lockfile formats) and changes `Registry` for per-file metadata.
 
 **Selection is by data, not by substituting services per node.** The backends hold transports and
 memoised caches that must outlive any one node of the walk, and a service whose identity changed
