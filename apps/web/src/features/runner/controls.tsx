@@ -299,10 +299,13 @@ function FileListControl(props: FileListProps) {
 		// Emptied so that a file removed from the list can be picked again.
 		if (inputRef.current !== null) inputRef.current.value = "";
 
-		// Read in the page. There is no upload, and no request is made.
-		const files = await Promise.all(
+		// Read in the page. There is no upload, and no request is made. Settled
+		// one by one, so a file that cannot be read costs its own chip and not
+		// the others'.
+		const reads = await Promise.allSettled(
 			picked.map(async (file) => ({ name: file.name, content: await file.text() })),
 		);
+		const files = reads.flatMap((read) => (read.status === "fulfilled" ? read.value : []));
 
 		// A chip appears only once its file is attached, so Run never names a
 		// file the terminal does not have yet.
