@@ -19,7 +19,7 @@ export const questions: readonly Question[] = [
 	},
 	{
 		question: "Can I bundle a whole project?",
-		answer: "Point --file at a package.json, a lockfile, or a list of approved names. A lockfile beside it pins the run, and the output says so.",
+		answer: "Point --file at a package.json or a lockfile. A lockfile beside a package.json pins the run, and the output says so. A list of approved names goes to --spec-file.",
 	},
 	{
 		question: "Does it work with Artifactory, Nexus or Verdaccio?",

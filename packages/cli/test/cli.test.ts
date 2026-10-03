@@ -2,6 +2,7 @@ import { join, resolve } from "node:path";
 
 import { NodePath, NodeServices } from "@effect/platform-node";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
@@ -450,6 +451,29 @@ describe("Summary.equivalentCommand", () => {
 			),
 		).toBe("packall --spec=-name@latest react@18.2.0");
 	});
+
+	it("echoes each --spec-file as its path, after the specs that were typed", () => {
+		expect(
+			Summary.equivalentCommand(
+				{
+					...echo,
+					file: undefined,
+					specs: ["ms@2.1.3"],
+					specFiles: ["./approved.txt", "./extra.txt"],
+				},
+				testTty(),
+			),
+		).toBe("packall ms@2.1.3 --spec-file ./approved.txt --spec-file ./extra.txt");
+	});
+
+	it("echoes --spec-file beside --file", () => {
+		expect(
+			Summary.equivalentCommand(
+				{ ...echo, specFiles: ["./approved.txt"], skipLockfile: true },
+				testTty(),
+			),
+		).toBe("packall --spec-file ./approved.txt --file ./package.json --lockfile off");
+	});
 });
 
 describe("Summary.toJson", () => {
@@ -719,6 +743,20 @@ describe("specsWithLockfileError", () => {
 		expect(message).toContain('"@babel/core@^7"');
 	});
 
+	it("carries a spec file into both commands, without counting its specs", () => {
+		const message = specsWithLockfileError(
+			{ specs: [], specFile: ["./approved.txt"], out: "." },
+			"./pnpm-lock.yaml",
+			"./package.json",
+			testTty(),
+		).message;
+		expect.soft(message).toContain("resolving the other specs");
+		expect
+			.soft(message)
+			.toContain("--file ./package.json --lockfile off --spec-file ./approved.txt");
+		expect.soft(message).toContain("packall --spec-file ./approved.txt");
+	});
+
 	it("lines the commands up under each other", () => {
 		const commands = specsWithLockfileError(
 			config,
@@ -746,7 +784,10 @@ describe("a command under its own name", () => {
 		verify: true,
 	} as const;
 
-	const dryRun = (program: string | undefined): ReadonlyArray<string> =>
+	const dryRun = (
+		program: string | undefined,
+		specFiles?: ReadonlyArray<string>,
+	): ReadonlyArray<string> =>
 		Summary.toText({
 			tty: testTty(),
 			result: result({ dryRun: true, artifacts: [] }),
@@ -754,7 +795,7 @@ describe("a command under its own name", () => {
 			elapsedMs: 500,
 			warnings: [],
 			quiet: false,
-			echo: { ...echo, program },
+			echo: { ...echo, program, specFiles },
 		})
 			.split("\n")
 			.filter((line) => line.includes("ms@2.1.3"))
@@ -762,6 +803,13 @@ describe("a command under its own name", () => {
 
 	it("echoes npmb as typed, then as the packall command it equals", () => {
 		expect(dryRun("npmb")).toEqual(["npmb ms@2.1.3", "packall ms@2.1.3"]);
+	});
+
+	it("echoes --spec-file under both names", () => {
+		expect(dryRun("npmb", ["./approved.txt"])).toEqual([
+			"npmb ms@2.1.3 --spec-file ./approved.txt",
+			"packall ms@2.1.3 --spec-file ./approved.txt",
+		]);
 	});
 
 	it.each(["packall", undefined])("echoes packall once (%s)", (program) => {
@@ -785,6 +833,7 @@ describe("collectInput", () => {
 	const config: Config = {
 		specs: [],
 		ecosystem: Option.none(),
+		specFile: [],
 		file: Option.none(),
 		prod: false,
 		lockfile: "detect",
@@ -815,11 +864,32 @@ describe("collectInput", () => {
 		yes: false,
 	};
 
+	const files: Readonly<Record<string, string>> = {
+		"approved.txt": "react@18.2.0\nlodash # the good one\n",
+		"extra.txt": "ms@2.1.3\nreact@18.2.0\n",
+		"package-lock.json": JSON.stringify({
+			lockfileVersion: 3,
+			packages: {
+				"": { dependencies: { react: "^18.0.0" } },
+				"node_modules/react": { version: "18.2.0", resolved: "https://r/react.tgz" },
+			},
+		}),
+	};
+
+	const fileSystem = FileSystem.layerNoop({
+		exists: (path) => Effect.succeed(path in files),
+		readFileString: (path) => Effect.succeed(files[path] ?? ""),
+	});
+
 	const collect = (input: Config) =>
 		collectInput(input, false).pipe(
-			Effect.provide(Layer.merge(NodeServices.layer, Layer.succeed(Tty)(testTty()))),
+			Effect.provide(
+				Layer.mergeAll(NodeServices.layer, Layer.succeed(Tty)(testTty()), fileSystem),
+			),
 			Effect.runPromise,
 		);
+
+	const npmb = { name: "npmb", ecosystem: "npm" } as const;
 
 	it("reads a config with no program as a packall run", async () => {
 		const input = await collect({ ...config, specs: ["ms@2.1.3"] });
@@ -829,9 +899,35 @@ describe("collectInput", () => {
 	});
 
 	it("names the program it was given", async () => {
-		await expect(
-			collect({ ...config, program: { name: "npmb", ecosystem: "npm" } }),
-		).rejects.toThrow("npmb --file package.json");
+		await expect(collect({ ...config, program: npmb })).rejects.toThrow(
+			"npmb --file package.json",
+		);
+	});
+
+	it("reads every --spec-file after the typed specs, each spec once", async () => {
+		const input = await collect({
+			...config,
+			specs: ["ms@2.1.3"],
+			specFile: ["approved.txt", "extra.txt"],
+		});
+		expect
+			.soft(input.specs.map((spec) => spec.raw))
+			.toEqual(["ms@2.1.3", "react@18.2.0", "lodash"]);
+		expect.soft(input.typed.map((spec) => spec.raw)).toEqual(["ms@2.1.3"]);
+	});
+
+	it("refuses a spec list given to --file, and names --spec-file as it was typed", async () => {
+		const refused = collect({ ...config, file: Option.some("approved.txt"), program: npmb });
+		await expect(refused).rejects.toThrow("npmb --spec-file approved.txt");
+	});
+
+	it("refuses a spec file beside a lockfile, as it refuses typed specs", async () => {
+		const refused = collect({
+			...config,
+			specFile: ["approved.txt"],
+			file: Option.some("package-lock.json"),
+		});
+		await expect(refused).rejects.toThrow("packall --spec-file approved.txt");
 	});
 });
 

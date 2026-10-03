@@ -3,12 +3,10 @@ import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 
 import { parseDependencyTarget } from "./dependency-range.js";
-import type { Ecosystems } from "./ecosystem/ecosystems.js";
-import { parseSpecs } from "./ecosystem/ecosystems.js";
 import { InputFileKind } from "./enums/input-file-kind.js";
 import type { LockfileFormat } from "./enums/lockfile-format.js";
-import type { InvalidSpecError, LockfileError } from "./errors.js";
-import { InvalidInputFileError } from "./errors.js";
+import type { LockfileError } from "./errors.js";
+import { InvalidInputFileError, UnrecognizedInputFileError } from "./errors.js";
 import { detectLockfile } from "./lockfile/detect.js";
 import { parseLockfile } from "./lockfile/parse.js";
 import type { LockedTree } from "./lockfile/types.js";
@@ -42,7 +40,7 @@ export type InputFileResult = {
 	readonly required?: ReadonlyArray<string> | undefined;
 };
 
-/** How an input file is read: which of its entries become root specs, and how. */
+/** How an input file is read: which of its entries become root specs. */
 export type InputFileOptions = {
 	/**
 	 * Include `devDependencies`.
@@ -60,18 +58,12 @@ export type InputFileOptions = {
 	 * covers the whole repository, and only one member of it was asked for.
 	 */
 	readonly importer?: string | undefined;
-	/**
-	 * For a list of specs, where each line's prefix is routed and which
-	 * ecosystem a line without one belongs to.
-	 */
-	readonly ecosystems: Ecosystems;
 };
 
-/** Reads and parses an input file. */
-export const readInputFile = (
+/** Reads a file's text, or fails saying that it is missing or unreadable. */
+export const readInputContent = (
 	filePath: string,
-	options: InputFileOptions,
-): Effect.Effect<InputFileResult, InvalidInputFileError | LockfileError, FileSystem.FileSystem> =>
+): Effect.Effect<string, InvalidInputFileError, FileSystem.FileSystem> =>
 	Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;
 
@@ -86,20 +78,39 @@ export const readInputFile = (
 			return yield* Effect.fail(new InvalidInputFileError(filePath, "file does not exist"));
 		}
 
-		const content = yield* fs
+		return yield* fs
 			.readFileString(filePath)
 			.pipe(
 				Effect.mapError(
 					(cause) => new InvalidInputFileError(filePath, "could not be read", { cause }),
 				),
 			);
+	});
+
+/**
+ * Reads and parses an input file: a package.json or a lockfile.
+ *
+ * Fails with `UnrecognizedInputFileError` when the content is neither.
+ */
+export const readInputFile = (
+	filePath: string,
+	options: InputFileOptions,
+): Effect.Effect<
+	InputFileResult,
+	InvalidInputFileError | UnrecognizedInputFileError | LockfileError,
+	FileSystem.FileSystem
+> =>
+	Effect.gen(function* () {
+		const content = yield* readInputContent(filePath);
 
 		return yield* Effect.try({
 			try: () => parseInputFile(filePath, content, options),
 			catch: (error) =>
 				// A LockfileError already names the file and says what is wrong with
 				// it; wrapping it would only stutter.
-				error instanceof InvalidInputFileError || isLockfileError(error)
+				error instanceof InvalidInputFileError ||
+				error instanceof UnrecognizedInputFileError ||
+				isLockfileError(error)
 					? error
 					: new InvalidInputFileError(filePath, describeError(error), { cause: error }),
 		});
@@ -112,7 +123,8 @@ const isLockfileError = (error: unknown): error is LockfileError =>
  * Parses file content that has already been read.
  *
  * Split out from the IO so the whole of this logic is testable with plain
- * strings and no file system at all.
+ * strings and no file system at all. Throws `UnrecognizedInputFileError` for
+ * content that is neither a package.json nor a lockfile.
  */
 export const parseInputFile = (
 	filePath: string,
@@ -135,9 +147,9 @@ export const parseInputFile = (
 		return fromLockfile(filePath, content, detected.format, options);
 	}
 
-	return looksLikeJson(trimmed)
-		? fromPackageJson(filePath, trimmed, options)
-		: fromList(filePath, content, options);
+	if (!looksLikeJson(trimmed)) throw new UnrecognizedInputFileError(filePath);
+
+	return fromPackageJson(filePath, trimmed, options);
 };
 
 const looksLikeJson = (trimmed: string): boolean => trimmed.startsWith("{");
@@ -256,62 +268,6 @@ const parsePackageJson = (filePath: string, content: string): PackageJson => {
 	return Option.getOrElse(decodePackageJson(parsed), (): PackageJson => ({}));
 };
 
-/* -------------------------------------------------------------------------- */
-/* Spec list                                                                  */
-/* -------------------------------------------------------------------------- */
-
-const fromList = (
-	filePath: string,
-	content: string,
-	options: InputFileOptions,
-): InputFileResult => {
-	const rawLines = content.split(/\r?\n/);
-	const lines = rawLines.flatMap((line) => {
-		const withoutComment = stripComment(line).trim();
-		return withoutComment.length === 0 ? [] : withoutComment;
-	});
-
-	if (lines.length === 0) {
-		throw new InvalidInputFileError(
-			filePath,
-			"no package specs found (only blank lines and comments)",
-		);
-	}
-
-	const { specs, errors } = parseSpecs(lines, options.ecosystems);
-	if (errors.length > 0) {
-		throw new InvalidInputFileError(filePath, formatSpecErrors(errors, rawLines));
-	}
-
-	return { kind: InputFileKind.List, specs, warnings: [] };
-};
-
-/**
- * Strips `#` and `//` comments.
- *
- * `//` only counts when it is not part of a URL, so a future line containing
- * `https://…` does not get silently truncated.
- */
-const stripComment = (line: string): string => {
-	const hash = line.indexOf("#");
-	const result = hash === -1 ? line : line.slice(0, hash);
-	const slashes = result.indexOf("//");
-	if (slashes === 0) return "";
-	if (slashes > 0 && result[slashes - 1] !== ":") return result.slice(0, slashes);
-	return result;
-};
-
-const formatSpecErrors = (
-	errors: ReadonlyArray<InvalidSpecError>,
-	rawLines: ReadonlyArray<string>,
-): string => {
-	const details = errors.map((error) => {
-		const index = rawLines.findIndex((line) => stripComment(line).trim() === error.spec);
-		const where = index === -1 ? "" : ` (line ${index + 1})`;
-		return `    ${error.spec}${where}: ${error.reason}`;
-	});
-	return `${errors.length} invalid spec(s):\n${details.join("\n")}`;
-};
-
-const describeError = (error: unknown): string =>
+/** An error's message, or the value itself as text when it is not an error. */
+export const describeError = (error: unknown): string =>
 	error instanceof Error ? error.message : String(error);

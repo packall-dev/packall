@@ -42,8 +42,8 @@ packall --file package.json
 # ...production dependencies only
 packall --file package.json --prod
 
-# A curated list
-packall --file packages.txt
+# A curated list, one spec per line
+packall --spec-file packages.txt
 
 # Exactly what CI installed, straight from the lockfile
 packall --file pnpm-lock.yaml

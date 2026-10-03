@@ -1,4 +1,4 @@
-import { descriptors } from "@packall/cli";
+import { descriptors, formatAlias } from "@packall/cli";
 import type { FlagDescriptor, FlagType, FlagGroup } from "@packall/cli";
 
 const flags: ReadonlyArray<FlagDescriptor> = Object.values(descriptors);
@@ -44,7 +44,7 @@ function Row(props: RowProps) {
 }
 
 const signature = (flag: FlagDescriptor): string => {
-	const alias = flag.alias === undefined ? "" : `, -${flag.alias}`;
+	const alias = flag.alias === undefined ? "" : `, ${formatAlias(flag.alias)}`;
 	const metavar = flag.metavar === undefined ? "" : ` ${flag.metavar}`;
 
 	return `--${flag.name}${alias}${metavar}`;
@@ -76,14 +76,14 @@ type DefaultProps = {
 /**
  * What the flag is when it is absent.
  *
- * `TextList` and `File` have none to state — absent means an empty list and
- * "not given" — and neither does an optional flag, where absent is a third
+ * `TextList`, `FileList` and `File` have none to state — absent means an empty
+ * list or "not given" — and neither does an optional flag, where absent is a third
  * answer the description already explains (`--force` is the case that matters).
  */
 function Default(props: DefaultProps) {
 	const { type } = props;
 
-	if (type._tag === "TextList" || type._tag === "File") return null;
+	if (type._tag === "TextList" || type._tag === "FileList" || type._tag === "File") return null;
 	if (type._tag === "Choice") {
 		return <span className={"text-fd-foreground"}>{` (${type.choices.join(" · ")})`}</span>;
 	}

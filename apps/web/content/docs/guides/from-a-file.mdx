@@ -1,13 +1,15 @@
 ---
 title: Bundle from a file
-description: Point --file at a package.json, a lockfile, or a list of approved packages.
+description: Point --file at a package.json or a lockfile, and --spec-file at a list of approved packages.
 ---
 
-`--file` reads the specs from a file instead of the command line. It accepts three
-shapes, and works out which one it has **from the content, not the extension** — so
-`--file deps.json`, `--file specs.txt` and `--file approved-packages` all do the obvious
-thing. A lockfile is recognised first, a file starting with `{` is read as a
-`package.json`, and anything else is read as a list.
+Two flags read the specs from a file instead of the command line. `--file` takes a
+`package.json` or a lockfile, and `--spec-file` takes a list of specs.
+
+`--file` works out which of its two files it has **from the content, not the name**, so
+`--file deps.json` is read as the `package.json` it holds. A lockfile is recognised first,
+and a file starting with `{` is read as a `package.json`. Anything else is an error that
+names `--spec-file`.
 
 ## A project's dependencies
 
@@ -90,8 +92,8 @@ error instead, and the error lists the members the file does record.
 
 ## A list of approved packages
 
-The third shape is a plain list — one spec per line, using the syntax you would type as
-arguments:
+`--spec-file` reads a plain text file with one spec per line, each written as you would
+type it as an argument:
 
 ```text title="approved-packages.txt"
 # What we are cleared to import this quarter
@@ -103,11 +105,22 @@ typescript@next
 ```
 
 ```bash
-packall --file approved-packages.txt --out ./bundles
+packall --spec-file approved-packages.txt --out ./bundles
 ```
 
 `#` and `//` comments are allowed, full-line or trailing, and blank lines are ignored.
-A line that will not parse is reported with its line number.
+A line that will not parse is reported with its line number. The file can have any name.
+
+The flag repeats, and it combines with specs on the command line and with `--file`:
+
+```bash
+packall --spec-file approved-packages.txt --spec-file extra.txt typescript@next
+```
+
+`--specs-file` is a second name for the same flag.
+
+A lockfile pins a whole run, so `--spec-file` beside a pinned `--file` is refused, as
+specs on the command line are. The error prints the commands that work.
 
 For a restricted network this is often the better fit: the file is a reviewable record
 of what was approved, it lives in version control next to the change that introduced it,
@@ -116,5 +129,5 @@ and re-running it reproduces the same bundle.
 ## Unsupported inputs
 
 `bun.lockb` — bun's pre-1.2 binary format — cannot be read; the error tells you to run
-`bun install --save-text-lockfile`. yarn lockfiles are not supported yet, and are named
-as such rather than failing as an unparseable spec list.
+`bun install --save-text-lockfile`. yarn lockfiles are not supported yet, and the error
+says so.

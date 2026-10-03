@@ -1,6 +1,8 @@
+import { useRef } from "react";
 import type { ReactNode } from "react";
 
 import type { FlagDescriptor } from "@packall/cli";
+import { formatAlias } from "@packall/cli";
 import { Badge } from "@/ui/components/badge";
 import { Button } from "@/ui/components/button";
 import { Input } from "@/ui/components/input";
@@ -59,6 +61,15 @@ export function FlagControl(props: FlagControlProps) {
 			);
 		case "TextList":
 			return <ChipsControl value={value} isDisabled={isDisabled} onChange={onChange} />;
+		case "FileList":
+			return (
+				<FileListControl
+					isDisabled={isDisabled}
+					value={value}
+					onAttach={onAttach}
+					onChange={onChange}
+				/>
+			);
 		case "Integer":
 			return <NumberControl value={value} isDisabled={isDisabled} onChange={onChange} />;
 		case "File":
@@ -253,6 +264,68 @@ function ChipsControl(props: ValueProps) {
 	);
 }
 
+type FileListProps = ValueProps & {
+	onAttach: (file: AttachedFile) => void;
+};
+
+/**
+ * Attached files, each one a chip.
+ *
+ * A file attached under a name already in the list replaces it, because the
+ * name is the path the command reads.
+ */
+function FileListControl(props: FileListProps) {
+	const { value, isDisabled, onChange, onAttach } = props;
+
+	const inputRef = useRef<HTMLInputElement>(null);
+
+	const names: ReadonlyArray<string> = Array.isArray(value) ? value : [];
+
+	async function handleFiles(picked: ReadonlyArray<File>) {
+		// Read in the page. There is no upload, and no request is made.
+		const files = await Promise.all(
+			picked.map(async (file) => ({ name: file.name, content: await file.text() })),
+		);
+
+		for (const file of files) onAttach(file);
+		onChange([...new Set([...names, ...files.map((file) => file.name)])]);
+
+		// Emptied so that a file removed from the list can be picked again.
+		if (inputRef.current !== null) inputRef.current.value = "";
+	}
+
+	return (
+		<div className={"flex flex-wrap items-center gap-1"}>
+			{names.map((name) => (
+				<Chip
+					key={name}
+					isDisabled={isDisabled}
+					label={name}
+					onRemove={() => onChange(names.filter((other) => other !== name))}
+				/>
+			))}
+
+			<input
+				ref={inputRef}
+				multiple
+				className={"hidden"}
+				disabled={isDisabled}
+				type={"file"}
+				onChange={(event) => void handleFiles([...(event.target.files ?? [])])}
+			/>
+
+			<Button
+				disabled={isDisabled}
+				size={"sm"}
+				variant={"outline"}
+				onClick={() => inputRef.current?.click()}
+			>
+				attach files…
+			</Button>
+		</div>
+	);
+}
+
 type ChipProps = {
 	label: string;
 	isDisabled?: boolean | undefined;
@@ -314,7 +387,9 @@ export function ControlRow(props: RowProps) {
 				<code className={"text-sm text-terminal-accent"}>
 					{`--${descriptor.name}`}
 					{descriptor.alias === undefined ? null : (
-						<span className={"text-terminal-dim"}>{`, -${descriptor.alias}`}</span>
+						<span className={"text-terminal-dim"}>
+							{`, ${formatAlias(descriptor.alias)}`}
+						</span>
 					)}
 				</code>
 				<HintIcon

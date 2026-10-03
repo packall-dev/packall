@@ -182,7 +182,8 @@ export const run = (config: Config) => {
 								},
 					echo: {
 						program: config.program?.name,
-						specs: specs.map(formatSpec),
+						specs: input.typed.map(formatSpec),
+						specFiles: config.specFile,
 						file: Option.getOrUndefined(config.file),
 						prod: config.prod,
 						// Echoed as a path rather than as `detect`, so the command

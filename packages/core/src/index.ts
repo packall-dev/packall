@@ -14,6 +14,7 @@ export {
 	RegistryResponseError,
 	RegistryResponseUnavailableError,
 	RegistryUnreachableError,
+	UnrecognizedInputFileError,
 	VersionNotFoundError,
 } from "./errors.js";
 
@@ -133,6 +134,7 @@ export { parseLockfile } from "./lockfile/parse.js";
 
 export type { InputFileOptions, InputFileResult } from "./input-file.js";
 export { parseInputFile, readInputFile } from "./input-file.js";
+export { parseSpecFile, readSpecFile } from "./spec-file.js";
 
 export type {
 	BundleArtifact,

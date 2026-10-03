@@ -38,8 +38,11 @@ export type PinnedBy = {
 export type CommandEcho = {
 	/** The name the command was typed under. Absent means `packall`. */
 	readonly program?: string | undefined;
+	/** The specs given as arguments. Those a file supplied are echoed as the file. */
 	readonly specs: ReadonlyArray<string>;
-	/** Set when the run came from `--file`; echoed instead of the spec list. */
+	/** Every `--spec-file` the run read, each echoed as its path. */
+	readonly specFiles?: ReadonlyArray<string> | undefined;
+	/** Set when the run read `--file`, which is echoed as its path. */
 	readonly file?: string | undefined;
 	readonly prod?: boolean | undefined;
 	/** Path of the lockfile that pinned the run, when one did. */
@@ -123,18 +126,18 @@ export const specArgument = (spec: string): string =>
  * Only non-default values are emitted, so the line stays short enough to read.
  */
 export const equivalentCommand = (echo: CommandEcho, tty: Tty.Service): string => {
-	// A `--file` run can carry fifty specs; echoing the file keeps the line
-	// readable and keeps it tracking the file if that changes.
-	const { program = cliConfig.name } = echo;
-	const parts =
-		echo.file === undefined
-			? [program, ...echo.specs.map((spec) => quoteArgument(specArgument(spec)))]
-			: [
-					program,
-					"--file",
-					quoteArgument(relativeToCwd(echo.file, tty)),
-					...(echo.prod === true ? ["--prod"] : []),
-				];
+	// A file can carry fifty specs; echoing its path keeps the line readable
+	// and keeps it tracking the file if that changes.
+	const { program = cliConfig.name, specFiles = [] } = echo;
+	const parts = [
+		program,
+		...echo.specs.map((spec) => quoteArgument(specArgument(spec))),
+		...specFiles.flatMap((file) => ["--spec-file", quoteArgument(relativeToCwd(file, tty))]),
+	];
+	if (echo.file !== undefined) {
+		parts.push("--file", quoteArgument(relativeToCwd(echo.file, tty)));
+		if (echo.prod === true) parts.push("--prod");
+	}
 
 	// Pinned as a path, never as `detect`: the point of this line is that it
 	// reproduces the run somewhere else, where detection could find a different
