@@ -1,22 +1,24 @@
 import { join, resolve } from "node:path";
 
-import { NodePath } from "@effect/platform-node";
+import { NodePath, NodeServices } from "@effect/platform-node";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import { describe, expect, it } from "vitest";
 
 import type { BundleContext, BundleResult, Resolution, ResolvedPackage } from "@packall/core";
+import type { Config } from "../src/config.js";
 import { ecosystemsFor } from "../src/ecosystems.js";
 import type { Ecosystem } from "../src/enums/ecosystem.js";
 import { importerPath, lockfileCandidates, parseLockfilePolicy } from "../src/input/lockfile.js";
 import { parsePlatforms } from "../src/input/platforms.js";
-import { foreignSpecsError, specsWithLockfileError } from "../src/input/specs.js";
+import { collectInput, foreignSpecsError, specsWithLockfileError } from "../src/input/specs.js";
 import { decideLayout } from "../src/prompts/layout.js";
 import { forcesOutput, parseForce } from "../src/prompts/overwrite.js";
 import { availablePlatforms } from "../src/prompts/platforms.js";
 import * as Summary from "../src/summary.js";
-import type { Tty } from "../src/tty.js";
+import { Tty } from "../src/tty.js";
 
 const runEffect = <A, E>(effect: Effect.Effect<A, E>): Promise<A> => Effect.runPromise(effect);
 
@@ -774,6 +776,61 @@ describe("a command under its own name", () => {
 		).message;
 		expect(message).toContain("npmb --file ./package.json --lockfile off ms@2.1.3");
 		expect(message).not.toContain("packall");
+	});
+});
+
+describe("collectInput", () => {
+	// A `Config` built by hand, as it was before a command carried its name.
+	const config: Config = {
+		specs: [],
+		ecosystem: Option.none(),
+		file: Option.none(),
+		prod: false,
+		lockfile: "detect",
+		out: ".",
+		layout: Option.none(),
+		layoutThreshold: Option.none(),
+		archiveName: Option.none(),
+		allVersions: false,
+		maxVersions: Option.none(),
+		includePrerelease: false,
+		optional: true,
+		peer: true,
+		platform: [],
+		registry: Option.none(),
+		npmrc: Option.none(),
+		rewriteTarballHost: false,
+		timeout: 10_000,
+		retries: 3,
+		concurrency: 10,
+		dryRun: false,
+		verify: true,
+		force: Option.none(),
+		forceSpec: [],
+		printAbsolutePath: false,
+		json: false,
+		quiet: false,
+		interactive: false,
+		yes: false,
+	};
+
+	const collect = (input: Config) =>
+		collectInput(input, false).pipe(
+			Effect.provide(Layer.merge(NodeServices.layer, Layer.succeed(Tty)(testTty()))),
+			Effect.runPromise,
+		);
+
+	it("reads a config with no program as a packall run", async () => {
+		const input = await collect({ ...config, specs: ["ms@2.1.3"] });
+		expect(input.specs.map((spec) => spec.name)).toEqual(["ms"]);
+
+		await expect(collect(config)).rejects.toThrow("packall --file package.json");
+	});
+
+	it("names the program it was given", async () => {
+		await expect(
+			collect({ ...config, program: { name: "npmb", ecosystem: "npm" } }),
+		).rejects.toThrow("npmb --file package.json");
 	});
 });
 

@@ -17,6 +17,5 @@ from `dist/bin.js` to `dist/bin/packall.js` and `dist/bin/npmb.js`.
 
 New exports: `makeBundleCommand`, which builds a command from a name and, for a fixed command, its
 ecosystem; `npmbCommand` and `bundleCommands`, beside `bundleCommand`; the `BundleCommand` and
-`Program` types; the `Ecosystem` enum; `PACKALL`; and `foreignSpecsError`. `Config` gains
-`program`, and `CommandEcho` gains an optional `program`, which `equivalentCommand` prints in place
-of `packall`.
+`Program` types; the `Ecosystem` enum; and `PACKALL`. `Config` and `CommandEcho` each gain an
+optional `program`, and a value without one is a `packall` run, as before.

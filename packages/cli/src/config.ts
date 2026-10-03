@@ -18,8 +18,8 @@ export type Program = {
  * readable contract instead of a conditional type nobody can hover.
  */
 export type Config = {
-	/** The command this run was started as. */
-	readonly program: Program;
+	/** The command this run was started as. Absent means `packall`. */
+	readonly program?: Program | undefined;
 	/** Positional specs, followed by every `--spec`. */
 	readonly specs: ReadonlyArray<string>;
 	/** `--ecosystem`, or a fixed command's own. Absent means npm. */

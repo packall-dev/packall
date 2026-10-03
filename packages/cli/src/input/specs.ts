@@ -39,6 +39,7 @@ export const collectInput = (
 ): Effect.Effect<ResolvedInput, Error, FileSystem.FileSystem | Command.Environment | Tty> =>
 	Effect.gen(function* () {
 		const tty = yield* Tty;
+		const { program = { name: PACKALL } } = config;
 		const ecosystems = ecosystemsFor(config.ecosystem);
 		const collected: Array<PackageSpec> = [];
 
@@ -86,7 +87,7 @@ export const collectInput = (
 			}
 		}
 
-		yield* failWith(foreignSpecsError(collected, config.program));
+		yield* failWith(foreignSpecsError(collected, program));
 
 		// The two resolution modes cannot be merged into one plan — one reproduces
 		// a graph, the other satisfies ranges — so this is refused rather than
@@ -103,7 +104,7 @@ export const collectInput = (
 		}
 
 		if (collected.length === 0) {
-			const { name } = config.program;
+			const { name } = program;
 			return yield* Effect.fail(
 				new Error(
 					"Nothing to bundle.\n" +
@@ -124,6 +125,10 @@ const failWith = (error: Error | undefined): Effect.Effect<void, Error> =>
  * Refuses specs from an ecosystem a fixed command does not bundle, and points
  * at `packall`, which bundles from all of them. `undefined` when `program`
  * takes every spec in `specs`.
+ *
+ * `specs` must have been parsed with `program.ecosystem` as the default: a
+ * spec's `ecosystem` is read as "not the default", which is only then "not
+ * this command's".
  */
 export const foreignSpecsError = (
 	specs: ReadonlyArray<PackageSpec>,
@@ -159,7 +164,7 @@ export const foreignSpecsError = (
  * send you round the same error a second time.
  */
 export const specsWithLockfileError = (
-	config: Pick<Config, "specs" | "out"> & Partial<Pick<Config, "program">>,
+	config: Pick<Config, "specs" | "out" | "program">,
 	lockfilePath: string | undefined,
 	filePath: string | undefined,
 	tty: Tty.Service,
