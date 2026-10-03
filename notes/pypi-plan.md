@@ -365,11 +365,11 @@ A change in Phase 1 is one of two kinds, and each sub-issue says which:
 **For the conformance suite, which rule applies depends on which recording differs.** Each case
 in `cli/e2e` records four things:
 
-| Recorded                                                      | Rule                                                                                                                                                                                                                                                      |
-| ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `tree`: every file written, `bundle-manifest.json` included   | **Frozen.** A difference means the change is wrong, unless the item exists to change it                                                                                                                                                                   |
-| `requests`: every URL fetched, and how often                  | **Approved.** The merge request lists each difference and explains it, and it lands when approved. Fewer requests are not assumed better. A skipped fetch that reused the wrong package is a defect, and an unchanged `tree` shows no package was swapped |
-| `stdout` and `stderr`: the `--json` summary, the text, echoes | **Approved,** case by case, on the same terms                                                                                                                                                                                                             |
+| Recorded                                                      | Rule                                                                                                                                                                                                                                                                                                                                                                                             |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `tree`: every file written, `bundle-manifest.json` included   | **Frozen.** A difference means the change is wrong, unless the item exists to change it                                                                                                                                                                                                                                                                                                          |
+| `requests`: every URL fetched, and how often                  | **Approved.** The merge request lists each difference and explains it, and it lands when approved. A change in which URLs are fetched, as opposed to how often, is read as a possible degradation and is the difference to explain first. Fewer requests are not assumed better. A skipped fetch that reused the wrong package is a defect, and an unchanged `tree` shows no package was swapped |
+| `stdout` and `stderr`: the `--json` summary, the text, echoes | **Approved,** case by case, on the same terms                                                                                                                                                                                                                                                                                                                                                    |
 
 This is the refactor rule applied to the suite, and it holds for a behaviour change too. A
 refactor never moves `tree`. A difference in the other recordings is not wrong by default and is
@@ -437,14 +437,14 @@ looks complete and is wrong land here.
 
 ### Phase 4 — make it complete
 
-| #   | Lands                                                                                          |
-| --- | ---------------------------------------------------------------------------------------------- |
-| 17  | Lock readers (`pylock.toml` first) and `--lockfile` for Python                                 |
-| 18  | `requirements.txt`, PEP 621 `pyproject.toml`, `setup.cfg`; the text-file and named-file errors |
-| 19  | Layouts, `simple/` index, mixed-run nesting and per-spec names, `IMPORT.md` sections           |
-| 20  | Manifest v2 and the `--json` additions                                                         |
-| 21  | The HTML index fallback                                                                        |
-| 22  | sdists, the build-backend warning, `--no-sdist`                                                |
+| #   | Lands                                                                                                     |
+| --- | --------------------------------------------------------------------------------------------------------- |
+| 17  | Lock readers (`pylock.toml` first) and `--lockfile` for Python                                            |
+| 18  | `requirements.txt`, PEP 621 `pyproject.toml`, `setup.cfg`; the text-file and named-file errors            |
+| 19  | Layouts, `simple/` index, mixed-run nesting and per-spec names, `IMPORT.md` sections                      |
+| 20  | Manifest v2, with the answering registry on a package another registry served, and the `--json` additions |
+| 21  | The HTML index fallback                                                                                   |
+| 22  | sdists, the build-backend warning, `--no-sdist`                                                           |
 
 ### Phase 5 — surface, a release blocker
 
