@@ -61,6 +61,27 @@ describe("createFilePicks", () => {
 		expect.soft(await first).toEqual([{ name: "approved.txt", content: "react@18.2.0" }]);
 	});
 
+	it("drops a read still pending for a name that is removed", async () => {
+		const picks = createFilePicks();
+		const replacement = pending("approved.txt");
+
+		const read = picks.read([replacement.file, settled("extra.txt", "lodash")]);
+		picks.remove("approved.txt");
+		replacement.resolve("ms@2.1.3");
+
+		expect(await read).toEqual([{ name: "extra.txt", content: "lodash" }]);
+	});
+
+	it("takes a name picked again after it was removed", async () => {
+		const picks = createFilePicks();
+
+		picks.remove("approved.txt");
+
+		expect(await picks.read([settled("approved.txt", "ms")])).toEqual([
+			{ name: "approved.txt", content: "ms" },
+		]);
+	});
+
 	it("leaves out a file that cannot be read, and keeps the others", async () => {
 		const picks = createFilePicks();
 		const broken = pending("broken.txt");

@@ -310,6 +310,13 @@ function FileListControl(props: FileListProps) {
 		write([...new Set([...latestNames.current, ...files.map((file) => file.name)])]);
 	}
 
+	function handleRemove(name: string) {
+		// Before the list changes, so a read still pending for this name
+		// cannot bring the chip back.
+		picks.remove(name);
+		write(latestNames.current.filter((other) => other !== name));
+	}
+
 	return (
 		<div className={"flex flex-wrap items-center gap-1"}>
 			{names.map((name) => (
@@ -317,7 +324,7 @@ function FileListControl(props: FileListProps) {
 					key={name}
 					isDisabled={isDisabled}
 					label={name}
-					onRemove={() => write(names.filter((other) => other !== name))}
+					onRemove={() => handleRemove(name)}
 				/>
 			))}
 

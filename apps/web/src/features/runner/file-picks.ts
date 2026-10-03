@@ -9,12 +9,19 @@ type Readable = Pick<File, "name" | "text">;
  * The newest pick of a name that could be read is the one that stays,
  * whichever read finishes first: `read` leaves out a file when a later call
  * has already returned one of that name, and a file that could not be read.
+ * `remove` takes a name out, along with any read of it still pending.
  */
 export const createFilePicks = () => {
-	const returnedByName = new Map<string, number>();
+	// For each name, the latest call that returned it or removed it.
+	const settledByName = new Map<string, number>();
 	let count = 0;
 
 	return {
+		remove: (name: string): void => {
+			count += 1;
+			settledByName.set(name, count);
+		},
+
 		// Read in the page. There is no upload, and no request is made.
 		read: async (picked: ReadonlyArray<Readable>): Promise<ReadonlyArray<AttachedFile>> => {
 			count += 1;
@@ -28,11 +35,11 @@ export const createFilePicks = () => {
 
 			return reads.flatMap((read) => {
 				if (read.status === "rejected") return [];
-				if ((returnedByName.get(read.value.name) ?? 0) > pick) return [];
+				if ((settledByName.get(read.value.name) ?? 0) > pick) return [];
 
 				// Recorded only for a file that was read, so a later pick that
 				// fails leaves the earlier one of its name in place.
-				returnedByName.set(read.value.name, pick);
+				settledByName.set(read.value.name, pick);
 				return read.value;
 			});
 		},
