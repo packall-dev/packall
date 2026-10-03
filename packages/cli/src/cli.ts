@@ -1,4 +1,4 @@
-import { Command } from "effect/unstable/cli";
+import { Command } from "effect/cli";
 
 import { bundleCommand } from "./commands.js";
 import { cliConfig } from "./configs/cli.config.js";

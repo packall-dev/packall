@@ -1,7 +1,7 @@
 # AGENTS.md
 
 `packall` bundles npm packages and their complete dependency closure into tarballs that
-install on a restricted network. pnpm workspace, Turborepo, Effect v4 (beta), TypeScript 7.
+install on a restricted network. pnpm workspace, Turborepo, Effect v4, TypeScript 7.
 
 ## Finishing a change
 

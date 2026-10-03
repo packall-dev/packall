@@ -1,8 +1,8 @@
 import { NodeHttpClient } from "@effect/platform-node";
 import Undici from "@effect/platform-node/Undici";
 import * as Effect from "effect/Effect";
+import type * as HttpClient from "effect/http/HttpClient";
 import * as Layer from "effect/Layer";
-import type * as HttpClient from "effect/unstable/http/HttpClient";
 
 import { connectTimeoutFor, TransportFailureVisibility } from "@packall/registry-npm";
 import { Transport } from "../transport.js";

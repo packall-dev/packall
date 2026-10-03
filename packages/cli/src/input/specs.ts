@@ -1,7 +1,7 @@
+import type { Command } from "effect/cli";
 import * as Effect from "effect/Effect";
 import type * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
-import type { Command } from "effect/unstable/cli";
 
 import type { Ecosystems, LockedTree, PackageSpec } from "@packall/core";
 import { InputFileKind, parseSpecs, readInputFile, readSpecFile } from "@packall/core";

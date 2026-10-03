@@ -1,4 +1,4 @@
-import { Argument, Flag } from "effect/unstable/cli";
+import { Argument, Flag } from "effect/cli";
 
 import type { FlagDescriptor } from "./descriptors.js";
 import { descriptors, specsDescriptor } from "./descriptors.js";
@@ -28,69 +28,67 @@ const booleanFlag = (
 		readonly type: { readonly default: boolean };
 	},
 ): Flag.Flag<boolean> =>
-	Flag.boolean(descriptor.name).pipe(
+	Flag.Boolean(descriptor.name).pipe(
 		common(descriptor),
 		Flag.withDefault(descriptor.type.default),
 	);
 
 /** A boolean whose absence is meaningful — see `--force`. */
 const booleanOptionalFlag = (descriptor: Descriptor<"Boolean">) =>
-	Flag.boolean(descriptor.name).pipe(common(descriptor), Flag.optional);
+	Flag.Boolean(descriptor.name).pipe(common(descriptor), Flag.optional);
 
 const integerFlag = (
 	descriptor: Descriptor<"Integer"> & {
 		readonly type: { readonly default: number };
 	},
 ): Flag.Flag<number> =>
-	Flag.integer(descriptor.name).pipe(
-		common(descriptor),
-		Flag.withDefault(descriptor.type.default),
-	);
+	Flag.Int(descriptor.name).pipe(common(descriptor), Flag.withDefault(descriptor.type.default));
 
 const integerOptionalFlag = (descriptor: Descriptor<"Integer">) =>
-	Flag.integer(descriptor.name).pipe(common(descriptor), Flag.optional);
+	Flag.Int(descriptor.name).pipe(common(descriptor), Flag.optional);
 
 const textFlag = (
 	descriptor: Descriptor<"Text"> & {
 		readonly type: { readonly default: string };
 	},
 ): Flag.Flag<string> =>
-	Flag.string(descriptor.name).pipe(
+	Flag.String(descriptor.name).pipe(
 		common(descriptor),
 		Flag.withDefault(descriptor.type.default),
 	);
 
 const textOptionalFlag = (descriptor: Descriptor<"Text">) =>
-	Flag.string(descriptor.name).pipe(common(descriptor), Flag.optional);
+	Flag.String(descriptor.name).pipe(common(descriptor), Flag.optional);
 
 /** Repeatable; absent yields an empty list rather than nothing. */
 const textListFlag = (descriptor: Descriptor<"TextList">) =>
-	Flag.string(descriptor.name).pipe(common(descriptor), Flag.atLeast(0));
+	Flag.String(descriptor.name).pipe(common(descriptor), Flag.atLeast(0));
 
 const choiceFlag = <const T extends ReadonlyArray<string>>(
 	descriptor: Descriptor<"Choice"> & { readonly type: { readonly choices: T } },
-) => Flag.choice(descriptor.name, descriptor.type.choices).pipe(common(descriptor), Flag.optional);
+) =>
+	Flag.Literals(descriptor.name, descriptor.type.choices).pipe(common(descriptor), Flag.optional);
 
 const fileFlag = (descriptor: Descriptor<"File">) =>
-	Flag.file(descriptor.name, { mustExist: descriptor.type.mustExist }).pipe(
+	Flag.File(descriptor.name, { mustExist: descriptor.type.mustExist }).pipe(
 		common(descriptor),
 		Flag.optional,
 	);
 
 /** Repeatable; absent yields an empty list rather than nothing. */
 const fileListFlag = (descriptor: Descriptor<"FileList">) =>
-	Flag.file(descriptor.name, { mustExist: descriptor.type.mustExist }).pipe(
+	Flag.File(descriptor.name, { mustExist: descriptor.type.mustExist }).pipe(
 		common(descriptor),
 		Flag.atLeast(0),
 	);
 
 const directoryFlag = (descriptor: Descriptor<"Directory">): Flag.Flag<string> =>
-	Flag.directory(descriptor.name).pipe(
+	Flag.Directory(descriptor.name).pipe(
 		common(descriptor),
 		Flag.withDefault(descriptor.type.default),
 	);
 
-export const specsArgument = Argument.string(specsDescriptor.name).pipe(
+export const specsArgument = Argument.String(specsDescriptor.name).pipe(
 	Argument.withMetavar(specsDescriptor.metavar),
 	Argument.withDescription(specsDescriptor.description),
 	Argument.variadic,

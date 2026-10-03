@@ -102,7 +102,7 @@ apps/web               the docs site and the browser runner — `packall` compil
 
 The engine reaches the outside world only through services, and a registry is one of them, so the engine is tested against an in-memory registry and the browser runner runs `@packall/cli` itself on browser implementations of the rest. [`notes/requirements.md`](notes/requirements.md) states the properties this rests on: § NFR-1 (registry-agnosticism), § NFR-2 (browser-safe entry points), § NFR-3 (one implementation) and § NFR-7 (testability).
 
-Built on [Effect v4](https://effect.website) (beta), TypeScript 7, tsdown, Turborepo, changesets, oxlint and Vitest.
+Built on [Effect v4](https://effect.website), TypeScript 7, tsdown, Turborepo, changesets, oxlint and Vitest.
 
 ## Development
 

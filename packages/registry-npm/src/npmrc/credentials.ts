@@ -1,4 +1,4 @@
-import * as Encoding from "effect/Encoding";
+import * as Base64 from "effect/encoding/Base64";
 import * as Redacted from "effect/Redacted";
 import * as Result from "effect/Result";
 
@@ -71,12 +71,12 @@ export const credentialsFor = (config: NpmrcConfig, registry: string): Credentia
 			// `Authorization` header built from garbage, which a registry rejects
 			// with a 401 that points nowhere near the actual problem. Skipping the
 			// key instead lets a broader one further along still match.
-			const decoded = Encoding.decodeBase64String(password);
+			const decoded = Base64.decodeString(password);
 			if (Result.isFailure(decoded)) continue;
 
 			return {
 				_tag: "Basic",
-				encoded: secret(Encoding.encodeBase64(`${username}:${decoded.success}`)),
+				encoded: secret(Base64.encode(`${username}:${decoded.success}`)),
 			};
 		}
 	}

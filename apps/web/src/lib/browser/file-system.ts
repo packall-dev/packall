@@ -1,3 +1,4 @@
+import * as ByteSize from "effect/ByteSize";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -33,7 +34,7 @@ export type FileSystemOptions = {
 	 * The working directory relative paths are relative *to*.
 	 *
 	 * Not optional, and not a detail. `--out` defaults to `.` and that default
-	 * is deliberately left unresolved — a `Flag.directory` default
+	 * is deliberately left unresolved — a `Flag.Directory` default
 	 * short-circuits the primitive — so `bundleResolved` writes
 	 * `react-18.2.0.tgz`, with no directory at all. On Node that lands in the
 	 * process's working directory. `IFileSystem` has no such notion, so without
@@ -251,7 +252,7 @@ const toFileInfo = (info: {
 	uid: Option.none(),
 	gid: Option.none(),
 	rdev: Option.none(),
-	size: FileSystem.Size(info.size),
+	size: ByteSize.bytes(info.size),
 	blksize: Option.none(),
 	blocks: Option.none(),
 });

@@ -3,10 +3,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { NodePath, NodeServices } from "@effect/platform-node";
+import { Command } from "effect/cli";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
-import { Command } from "effect/unstable/cli";
 
 import { layerArchiver } from "@packall/core/node";
 import { emptyNpmrc, strictTls } from "@packall/registry-npm";

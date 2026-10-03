@@ -139,7 +139,7 @@ Node's layer reads `process`, the browser's writes to the terminal, reports the 
 count, and treats `exit` as a failed run.
 
 `toText` and `toJson` stay in `@packall/cli`. The earlier worry — that the web app importing
-the CLI drags in `effect/unstable/cli` — dissolves once the browser is _running_ the CLI:
+the CLI drags in `effect/cli` — dissolves once the browser is _running_ the CLI:
 pulling in the argument parser is the point, not a cost.
 
 **This is safe on Windows because of which `Path` layer the CLI provides.** `effect/Path`'s
@@ -268,8 +268,9 @@ docgen in CI. That is a change to `packages/*` rather than to the site.
 ## Two smaller ones worth stating
 
 **Errors are plain classes with a literal `_tag`, not `Data.TaggedError`.** They work with
-`catchTag`/`catchTags` identically and do not depend on a helper that may move while Effect
-v4 is in beta.
+`catchTag`/`catchTags` identically and depend on no Effect helper. That was settled while
+Effect v4 was a beta and the helper could still move; it stands because nothing is gained by
+changing the public error surface now.
 
 **Timeouts race against `Effect.sleep` rather than using `Effect.timeout`,** whose failure
 representation has varied between versions. The race keeps the error channel exactly ours, so

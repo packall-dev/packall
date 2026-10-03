@@ -302,7 +302,7 @@ It guards for `process.cwd` and then assigns the still-`undefined` result and re
 off it, so any relative path throws in a browser. The browser layer supplies the shell's `cwd`
 instead, which is the truth anyway: there is no working directory in a page.
 
-### `Flag.file` stats as well as checking existence
+### `Flag.File` stats as well as checking existence
 
 An in-memory filesystem implementing only `exists` reports the file missing, for the wrong
 reason.

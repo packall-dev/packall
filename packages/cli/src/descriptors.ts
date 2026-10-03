@@ -138,7 +138,7 @@ export const descriptors = {
 		group: FlagGroup.Input,
 		type: { _tag: "Text", default: "detect" },
 	},
-	// `Flag.directory` resolves a value that was actually typed to an absolute
+	// `Flag.Directory` resolves a value that was actually typed to an absolute
 	// path before the handler sees it. The *default* is not resolved — a default
 	// short-circuits the primitive — so `.` arrives as `.`, and both routes end
 	// up echoing the way you typed them.
@@ -294,7 +294,7 @@ export const descriptors = {
 		type: { _tag: "Boolean", default: true },
 	},
 	// Two flags rather than one overloaded flag. A Flag.orElse union of
-	// boolean | specs under a single name cannot work in Effect v4: Flag.boolean
+	// boolean | specs under a single name cannot work in Effect v4: Flag.Boolean
 	// never fails, so absent parses as false and is indistinguishable from
 	// --no-force; and with the string branch first, a value-less --force is a
 	// hard parse error orElse will not recover. Splitting the names avoids both,

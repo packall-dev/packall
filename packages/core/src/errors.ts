@@ -18,8 +18,8 @@ export type BundlerError =
 	| OutputError;
 
 // Plain classes with a literal `_tag` rather than `Data.TaggedError`. They work
-// with `catchTag` / `catchTags` identically, and this keeps the public error
-// surface off a helper that may still move while Effect v4 is in beta.
+// with `catchTag` / `catchTags` identically, and the public error surface
+// depends on no Effect helper.
 abstract class BundlerErrorBase extends Error {
 	abstract readonly _tag: string;
 	constructor(message: string, options?: ErrorOptions) {
