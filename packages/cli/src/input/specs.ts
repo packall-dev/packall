@@ -47,17 +47,13 @@ export const collectInput = (
 		const { program = { name: cliConfig.name } } = config;
 		const ecosystems = ecosystemsFor(config.ecosystem);
 		const typed = dedupe(yield* parseTyped(config.specs, ecosystems));
-		const collected: Array<PackageSpec> = [...typed];
-
-		for (const specFile of config.specFile) {
-			collected.push(...(yield* readSpecFile(specFile, ecosystems)));
-		}
 
 		const filePath = Option.getOrUndefined(config.file);
 		let lockfile: LockedTree | undefined;
 		let lockfilePath: string | undefined;
 		let declared: ReadonlyArray<string> | undefined;
 		let detectionRan = false;
+		let fromFile: ReadonlyArray<PackageSpec> = [];
 
 		if (filePath !== undefined) {
 			const parsed = yield* readInputFile(filePath, { includeDev: !config.prod }).pipe(
@@ -68,7 +64,7 @@ export const collectInput = (
 			for (const warning of parsed.warnings) {
 				tty.write(`  warning: ${warning}\n`);
 			}
-			collected.push(...parsed.specs);
+			fromFile = parsed.specs;
 
 			if (parsed.kind === InputFileKind.Lockfile) {
 				lockfile = parsed.lockfile;
@@ -82,17 +78,15 @@ export const collectInput = (
 					declared = parsed.required;
 					// The lockfile supersedes the ranges: its roots are the same
 					// dependencies, already pinned.
-					collected.length = 0;
-					collected.push(...pinned.specs);
+					fromFile = pinned.specs;
 				}
 			}
 		}
 
-		yield* failWith(foreignSpecsError(collected, program));
-
 		// The two resolution modes cannot be merged into one plan — one reproduces
 		// a graph, the other satisfies ranges — so this is refused rather than
-		// half-honoured.
+		// half-honoured. Refused before a spec file is read, so that a fault in a
+		// file this run cannot use is not what gets reported.
 		if (lockfile !== undefined && (config.specs.length > 0 || config.specFile.length > 0)) {
 			return yield* Effect.fail(
 				specsWithLockfileError(
@@ -103,6 +97,13 @@ export const collectInput = (
 				),
 			);
 		}
+
+		const listed = yield* Effect.forEach(config.specFile, (specFile) =>
+			readSpecFile(specFile, ecosystems),
+		);
+		const collected = [...typed, ...listed.flat(), ...fromFile];
+
+		yield* failWith(foreignSpecsError(collected, program));
 
 		if (collected.length === 0) {
 			const { name } = program;

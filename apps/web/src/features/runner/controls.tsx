@@ -281,14 +281,15 @@ function FileListControl(props: FileListProps) {
 
 	const names: ReadonlyArray<string> = Array.isArray(value) ? value : [];
 
-	async function handleFiles(picked: ReadonlyArray<File>) {
-		// Read in the page. There is no upload, and no request is made.
-		const files = await Promise.all(
-			picked.map(async (file) => ({ name: file.name, content: await file.text() })),
-		);
+	function handleFiles(picked: ReadonlyArray<File>) {
+		// Listed before the files are read: a list written after the read would
+		// be the one from before it, and would undo a chip removed meanwhile.
+		onChange([...new Set([...names, ...picked.map((file) => file.name)])]);
 
-		for (const file of files) onAttach(file);
-		onChange([...new Set([...names, ...files.map((file) => file.name)])]);
+		for (const file of picked) {
+			// Read in the page. There is no upload, and no request is made.
+			void file.text().then((content) => onAttach({ name: file.name, content }));
+		}
 
 		// Emptied so that a file removed from the list can be picked again.
 		if (inputRef.current !== null) inputRef.current.value = "";
@@ -311,7 +312,7 @@ function FileListControl(props: FileListProps) {
 				className={"hidden"}
 				disabled={isDisabled}
 				type={"file"}
-				onChange={(event) => void handleFiles([...(event.target.files ?? [])])}
+				onChange={(event) => handleFiles([...(event.target.files ?? [])])}
 			/>
 
 			<Button

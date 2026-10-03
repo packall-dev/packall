@@ -867,6 +867,7 @@ describe("collectInput", () => {
 	const files: Readonly<Record<string, string>> = {
 		"approved.txt": "react@18.2.0\nlodash # the good one\n",
 		"extra.txt": "ms@2.1.3\nreact@18.2.0\n",
+		"malformed.txt": "BAD NAME\n",
 		"package-lock.json": JSON.stringify({
 			lockfileVersion: 3,
 			packages: {
@@ -928,6 +929,21 @@ describe("collectInput", () => {
 			file: Option.some("package-lock.json"),
 		});
 		await expect(refused).rejects.toThrow("packall --spec-file approved.txt");
+	});
+
+	it("reports the lockfile conflict before a fault in the spec file", async () => {
+		const refused = collect({
+			...config,
+			specFile: ["malformed.txt"],
+			file: Option.some("package-lock.json"),
+		});
+		await expect(refused).rejects.toThrow("Cannot combine specs with a lockfile");
+	});
+
+	it("reports a fault in a spec file the run can use", async () => {
+		await expect(collect({ ...config, specFile: ["malformed.txt"] })).rejects.toThrow(
+			"BAD NAME (line 1)",
+		);
 	});
 });
 
