@@ -128,7 +128,7 @@ const hasReason = (reasons: ReadonlyArray<Reason>, candidate: Reason): boolean =
 	});
 
 /** Orders packages by name, then by version. */
-export const compareResolved = (a: ResolvedPackage, b: ResolvedPackage): number => {
+const compareResolved = (a: ResolvedPackage, b: ResolvedPackage): number => {
 	if (a.name !== b.name) return a.name < b.name ? -1 : 1;
 	return semver.valid(a.version) && semver.valid(b.version)
 		? semver.compare(a.version, b.version)
