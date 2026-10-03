@@ -1,6 +1,7 @@
 export type { BundleCommand } from "./command.js";
 export { makeBundleCommand } from "./command.js";
-export { bundleCommand, bundleCommands, cli, npmbCommand } from "./commands.js";
+export { cli } from "./cli.js";
+export { bundleCommand, bundleCommands, npmbCommand } from "./commands.js";
 export type { Config, Program } from "./config.js";
 export { cliConfig } from "./configs/cli.config.js";
 export { VERSION } from "./constants.js";

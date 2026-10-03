@@ -1,5 +1,3 @@
-import { Command } from "effect/unstable/cli";
-
 import type { BundleCommand } from "./command.js";
 import { makeBundleCommand } from "./command.js";
 import { cliConfig } from "./configs/cli.config.js";
@@ -13,6 +11,3 @@ export const npmbCommand = makeBundleCommand({ name: "npmb", ecosystem: Ecosyste
 
 /** Every command the package installs. */
 export const bundleCommands: ReadonlyArray<BundleCommand> = [bundleCommand, npmbCommand];
-
-/** The runnable CLI. */
-export const cli = Command.run(bundleCommand, { version: cliConfig.version });
