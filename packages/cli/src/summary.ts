@@ -1,6 +1,6 @@
 import type { BundleContext, BundleResult } from "@packall/core";
 import { formatPackage, indexPackages, Layout } from "@packall/core";
-import { PACKALL } from "./constants.js";
+import { cliConfig } from "./configs/cli.config.js";
 import { descriptors } from "./descriptors.js";
 import { ForceMode } from "./enums/force-mode.js";
 import { bytes as formatBytes, duration, pluralize } from "./format.js";
@@ -125,7 +125,7 @@ export const specArgument = (spec: string): string =>
 export const equivalentCommand = (echo: CommandEcho, tty: Tty.Service): string => {
 	// A `--file` run can carry fifty specs; echoing the file keeps the line
 	// readable and keeps it tracking the file if that changes.
-	const { program = PACKALL } = echo;
+	const { program = cliConfig.name } = echo;
 	const parts =
 		echo.file === undefined
 			? [program, ...echo.specs.map((spec) => quoteArgument(specArgument(spec)))]
@@ -170,9 +170,12 @@ export const equivalentCommand = (echo: CommandEcho, tty: Tty.Service): string =
  * the `packall` command it equals: the one that takes every ecosystem.
  */
 const echoedCommands = (echo: CommandEcho, tty: Tty.Service): ReadonlyArray<string> =>
-	echo.program === undefined || echo.program === PACKALL
+	echo.program === undefined || echo.program === cliConfig.name
 		? [equivalentCommand(echo, tty)]
-		: [equivalentCommand(echo, tty), equivalentCommand({ ...echo, program: PACKALL }, tty)];
+		: [
+				equivalentCommand(echo, tty),
+				equivalentCommand({ ...echo, program: cliConfig.name }, tty),
+			];
 
 /** The human-readable summary. */
 export const toText = (input: TextInput): string => {

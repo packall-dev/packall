@@ -764,7 +764,7 @@ describe("a command under its own name", () => {
 		expect(dryRun("npmb")).toEqual(["npmb ms@2.1.3", "packall ms@2.1.3"]);
 	});
 
-	it.each([["packall"], [undefined]])("echoes packall once (%s)", (program) => {
+	it.each(["packall", undefined])("echoes packall once (%s)", (program) => {
 		expect(dryRun(program)).toEqual(["packall ms@2.1.3"]);
 	});
 
@@ -775,8 +775,8 @@ describe("a command under its own name", () => {
 			"./package.json",
 			testTty(),
 		).message;
-		expect(message).toContain("npmb --file ./package.json --lockfile off ms@2.1.3");
-		expect(message).not.toContain("packall");
+		expect.soft(message).toContain("npmb --file ./package.json --lockfile off ms@2.1.3");
+		expect.soft(message).not.toContain("packall");
 	});
 });
 
@@ -858,9 +858,9 @@ describe("foreignSpecsError", () => {
 
 	it("refuses a prefix naming another ecosystem, and names packall", () => {
 		const message = foreignSpecsError([own, foreign], npmb)?.message;
-		expect(message).toContain("npmb bundles npm packages only");
-		expect(message).toContain('packall "pypi:requests"');
-		expect(message).not.toContain("npm:react");
+		expect.soft(message).toContain("npmb bundles npm packages only");
+		expect.soft(message).toContain('packall "pypi:requests"');
+		expect.soft(message).not.toContain("npm:react");
 	});
 
 	it("leaves packall to bundle from any of them", () => {

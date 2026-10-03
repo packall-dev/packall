@@ -30,10 +30,10 @@ const shell = () => {
 };
 
 describe("the CLI's commands in the terminal", () => {
-	it.each([["packall"], ["npmb"]])("runs %s under its own name", async (name) => {
+	it.each(["packall", "npmb"])("runs %s under its own name", async (name) => {
 		const { printed, exitCode } = await shell()(`${name} --help`);
 
-		expect(exitCode).toBe(0);
-		expect(printed).toContain(`${name} [flags]`);
+		expect.soft(exitCode).toBe(0);
+		expect.soft(printed).toContain(`${name} [flags]`);
 	});
 });

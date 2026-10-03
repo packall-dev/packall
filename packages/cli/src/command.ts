@@ -1,9 +1,8 @@
 import * as Option from "effect/Option";
 import { Command } from "effect/unstable/cli";
 
-import type { Config, Program } from "./config.js";
-import { PACKALL, VERSION } from "./constants.js";
-import { Ecosystem } from "./enums/ecosystem.js";
+import type { Program } from "./config.js";
+import { toConfig } from "./config.js";
 import { flags, specsArgument } from "./flags.js";
 import { run } from "./run.js";
 
@@ -43,40 +42,3 @@ export const makeBundleCommand = (program: Program) => {
 
 /** A command `makeBundleCommand` builds. */
 export type BundleCommand = ReturnType<typeof makeBundleCommand>;
-
-/** The root command: `packall`, which bundles from every ecosystem. */
-export const bundleCommand = makeBundleCommand({ name: PACKALL });
-
-/** `npmb`: the same command, fixed to npm. */
-export const npmbCommand = makeBundleCommand({ name: "npmb", ecosystem: Ecosystem.Npm });
-
-/** Every command the package installs. */
-export const bundleCommands: ReadonlyArray<BundleCommand> = [bundleCommand, npmbCommand];
-
-/** The runnable CLI. */
-export const cli = Command.run(bundleCommand, { version: VERSION });
-
-/**
- * Narrows the parsed arguments into `Config`, and makes `--spec` one more
- * positional spec.
- *
- * `Argument.variadic` widens its element type to `unknown`, so the positional
- * specs are narrowed here rather than asserted: `Argument.string` only ever
- * produces strings, and a guard that is a no-op at runtime is still cheaper
- * than a cast that stops the compiler checking the other thirty fields.
- */
-const toConfig = (
-	parsed: Omit<Config, "specs" | "program"> & {
-		readonly specs: ReadonlyArray<unknown>;
-		readonly spec: ReadonlyArray<string>;
-	},
-	program: Program,
-): Config => {
-	const { spec, specs, ...rest } = parsed;
-
-	return {
-		...rest,
-		program,
-		specs: [...specs.flatMap((item) => (typeof item === "string" ? item : [])), ...spec],
-	};
-};

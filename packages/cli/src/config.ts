@@ -54,3 +54,28 @@ export type Config = {
 	readonly interactive: boolean;
 	readonly yes: boolean;
 };
+
+/**
+ * Narrows the parsed arguments into `Config`, and makes `--spec` one more
+ * positional spec.
+ *
+ * `Argument.variadic` widens its element type to `unknown`, so the positional
+ * specs are narrowed here rather than asserted: `Argument.string` only ever
+ * produces strings, and a guard that is a no-op at runtime is still cheaper
+ * than a cast that stops the compiler checking the other thirty fields.
+ */
+export const toConfig = (
+	parsed: Omit<Config, "specs" | "program"> & {
+		readonly specs: ReadonlyArray<unknown>;
+		readonly spec: ReadonlyArray<string>;
+	},
+	program: Program,
+): Config => {
+	const { spec, specs, ...rest } = parsed;
+
+	return {
+		...rest,
+		program,
+		specs: [...specs.flatMap((item) => (typeof item === "string" ? item : [])), ...spec],
+	};
+};

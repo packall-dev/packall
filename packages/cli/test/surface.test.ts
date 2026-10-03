@@ -19,7 +19,7 @@ import { Command } from "effect/unstable/cli";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { BundleCommand } from "../src/command.js";
-import { bundleCommand, npmbCommand } from "../src/command.js";
+import { bundleCommand, npmbCommand } from "../src/commands.js";
 
 type Parsed = Record<string, unknown>;
 
@@ -250,13 +250,13 @@ describe("command surface — per command", () => {
 	});
 
 	it("packall offers --ecosystem and npmb does not", async () => {
-		expect(await helpOf(bundleCommand)).toContain("--ecosystem");
-		expect(await helpOf(npmbCommand)).not.toContain("--ecosystem");
+		expect.soft(await helpOf(bundleCommand)).toContain("--ecosystem");
+		expect.soft(await helpOf(npmbCommand)).not.toContain("--ecosystem");
 	});
 
 	// A fixed command has one ecosystem, so even its own id is not a flag value.
 	// The framework names the flag, prints the help and fails with this.
-	it.each([["-e"], ["--ecosystem"]])("npmb rejects %s", async (flag) => {
+	it.each(["-e", "--ecosystem"])("npmb rejects %s", async (flag) => {
 		vi.spyOn(console, "log").mockImplementation(() => {});
 		vi.spyOn(console, "error").mockImplementation(() => {});
 

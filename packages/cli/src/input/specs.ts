@@ -6,7 +6,7 @@ import type { Command } from "effect/unstable/cli";
 import type { LockedTree, PackageSpec } from "@packall/core";
 import { InputFileKind, parseSpecs, readInputFile } from "@packall/core";
 import type { Config, Program } from "../config.js";
-import { PACKALL } from "../constants.js";
+import { cliConfig } from "../configs/cli.config.js";
 import { ecosystemsFor } from "../ecosystems.js";
 import { pluralize } from "../format.js";
 import { quoteArgument, relativeToCwd } from "../summary.js";
@@ -39,7 +39,7 @@ export const collectInput = (
 ): Effect.Effect<ResolvedInput, Error, FileSystem.FileSystem | Command.Environment | Tty> =>
 	Effect.gen(function* () {
 		const tty = yield* Tty;
-		const { program = { name: PACKALL } } = config;
+		const { program = { name: cliConfig.name } } = config;
 		const ecosystems = ecosystemsFor(config.ecosystem);
 		const collected: Array<PackageSpec> = [];
 
@@ -136,8 +136,6 @@ export const foreignSpecsError = (
 ): Error | undefined => {
 	if (program.ecosystem === undefined) return undefined;
 
-	// A spec carries an ecosystem only when it is not the run's default, and a
-	// fixed command's default is its own.
 	const foreign = specs.filter((spec) => spec.ecosystem !== undefined);
 	if (foreign.length === 0) return undefined;
 
@@ -146,8 +144,8 @@ export const foreignSpecsError = (
 		`${program.name} bundles ${program.ecosystem} packages only, and ` +
 			`${raws.length === 1 ? "this spec names" : "these specs name"} another ecosystem:\n` +
 			raws.map((raw) => `    ${raw}`).join("\n") +
-			`\n  Bundle from several ecosystems with ${PACKALL}:  ` +
-			`${PACKALL} ${raws.map(quoteArgument).join(" ")}`,
+			`\n  Bundle from several ecosystems with ${cliConfig.name}:  ` +
+			`${cliConfig.name} ${raws.map(quoteArgument).join(" ")}`,
 	);
 };
 
@@ -171,7 +169,7 @@ export const specsWithLockfileError = (
 ): Error => {
 	const specs = config.specs.map(quoteArgument).join(" ");
 	const out = relativeToCwd(config.out, tty);
-	const name = config.program?.name ?? PACKALL;
+	const name = config.program?.name ?? cliConfig.name;
 	const separately = `${name} ${out === "." ? "" : `--out ${quoteArgument(out)} `}${specs}`;
 	const named = lockfilePath !== undefined && lockfilePath === filePath;
 

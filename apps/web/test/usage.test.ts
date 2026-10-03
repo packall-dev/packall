@@ -28,9 +28,11 @@ describe("runEvent", () => {
 		).toBe("interrupted");
 	});
 
-	it("records which command ran", () => {
-		expect(runEvent(bundleCommand, [], completed).program).toBe("packall");
-		expect(runEvent(npmbCommand, [], completed).program).toBe("npmb");
+	it.each([
+		["packall", bundleCommand],
+		["npmb", npmbCommand],
+	])("records a run of %s under that name", (name, command) => {
+		expect(runEvent(command, [], completed).program).toBe(name);
 	});
 
 	it("records the layout as it was asked for, in either spelling", () => {
