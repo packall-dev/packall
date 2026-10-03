@@ -195,7 +195,7 @@ Continuing from row 22.
 | 51  | **Three targeting axes shared across ecosystems**                                                            | A flag set per ecosystem. Record the discriminator: add a flag only for a true cross product                                                                     |
 | 52  | **Manifest v2 for every bundle, one entry per package with `files[]`**                                       | Additive v1 fields with `null` paths, which old readers misread silently; one entry per file, which repeats identity and reasons per wheel                       |
 | 53  | **`--json` only gains fields; `bundleCommand` stays**                                                        | Reshaping them, which breaks scripts and embedders for no design need                                                                                            |
-| 54  | **`@packall/cli` supports Node `^22.18 \|\| ^24.11 \|\| >=26`**                                              | Keeping `>=20.11`, a range nothing tests and a dependency rejects                                                                                                |
+| 54  | **`@packall/cli` supports Node `^22.22.2 \|\| ^24.15 \|\| >=26`**                                            | Keeping `>=20.11`, a range nothing tests and a dependency rejects                                                                                                |
 | 55  | **The ecosystems work ships from `next` as `beta`, publishing after Phase 3**                                | Pre mode on `main`, which blocks stable fixes; snapshot releases, which ship the breaking changes to `latest` early                                              |
 
 ### Prose sections to add below the table

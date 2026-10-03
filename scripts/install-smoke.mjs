@@ -40,7 +40,9 @@ try {
 
 	await writeFile(join(project, "package.json"), JSON.stringify({ private: true }));
 	const files = (await readdir(tarballs)).map((file) => join(tarballs, file));
-	run("npm", ["install", "--no-audit", "--no-fund", ...files], project);
+	// With `--engine-strict` a dependency whose `engines` rejects this Node fails
+	// the install, where npm would otherwise warn and carry on.
+	run("npm", ["install", "--engine-strict", "--no-audit", "--no-fund", ...files], project);
 
 	const cliRoot = join(project, "node_modules", "@packall", "cli");
 	const manifest = JSON.parse(await readFile(join(cliRoot, "package.json"), "utf8"));

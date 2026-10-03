@@ -90,7 +90,7 @@
 		"tar": "^7.5.1"
 	},
 	"engines": {
-		"node": ">=20.11.0"
+		"node": "^22.22.2 || ^24.15 || >=26"
 	},
 	"documentation": "https://packall.vercel.app/docs/api/cli"
 }
