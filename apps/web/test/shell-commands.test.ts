@@ -1,6 +1,3 @@
-/**
- * The commands the terminal registers for the CLI, each under its own name.
- */
 import { Bash } from "just-bash/browser";
 import { describe, expect, it } from "vitest";
 
