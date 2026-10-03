@@ -1,9 +1,9 @@
 # PyPI Support — Design Spec
 
 **Status:** draft. Decisions 1 to 17 settled 2026-09-14, superseding the 2026-09-12 set, and 18 to
-23 on 2026-10-03. Phase 1 is landing on `next`. **Destination:** feeds `notes/requirements.md`, `notes/decisions.md` and
-`notes/traps.md`; the companion [plan](pypi-plan.md) says which text lands where, and in what
-order the work ships.
+23 on 2026-10-03. Phase 1 is landing on `next`. **Destination:** feeds `notes/requirements.md`,
+`notes/decisions.md` and `notes/traps.md`; the companion [plan](pypi-plan.md) says which text
+lands where, and in what order the work ships.
 
 This spec adds a second ecosystem to `packall`, PyPI first, with the seam built so later
 ecosystems (`maven`, `nuget`, `hex`, `apk`) follow without a change to `core`.
@@ -201,9 +201,9 @@ both meaningful. Maven's classifier vocabularies differ per project (Netty `linu
 passthrough, and FR-16's question is its primary interface.
 
 **The CLI reads `--platform` once and hands the value to every ecosystem in the run.** Each
-ecosystem decides which of its artifacts match (§ 10). `core` keeps only the parser for the shared vocabulary (`linux-x64`, `win32`, `linux-x64-musl`),
-which names no ecosystem. `--python` and `--no-sdist` are PyPI's own options and never reach
-`core`.
+ecosystem decides which of its artifacts match (§ 10). `core` keeps only the parser for the shared
+vocabulary (`linux-x64`, `win32`, `linux-x64-musl`), which names no ecosystem. `--python` and
+`--no-sdist` are PyPI's own options and never reach `core`.
 
 ### 2.2 `--python`
 
@@ -594,7 +594,7 @@ package, with its files:
 ```
 
 An npm package has exactly one file. `registry` becomes `registries`, keyed by ecosystem, and
-`options` gains `python` and `platformThreshold`. A package that another registry served than its
+`options` gains `python` and `platformThreshold`. A package served by a registry other than its
 ecosystem's entry carries its own `registry` (§ 9). The package stays the unit that `roots`,
 `reasons` and the totals count.
 
@@ -893,19 +893,19 @@ Every piece satisfies NFR-2: no `node:` module and no `process` on any main entr
 
 ### Breaking changes, approved
 
-| Change                                                                                                       | Affects                                      |
-| ------------------------------------------------------------------------------------------------------------ | -------------------------------------------- |
-| `--file` no longer reads spec lists; `--spec-file` does                                                      | CLI users, docs, share links                 |
-| The size question is asked for npm too                                                                       | interactive npm runs over 250 MB             |
-| Keys carry the ecosystem: `RootResolution.closure` / `closures`, `BundleResult.unverified`, `packageKey()`   | library users                                |
-| `PackageManifest.dist` → `dists`                                                                             | library users, custom `Registry` backends    |
-| `Registry.Service`: `download` takes one dist, plus per-file metadata                                        | custom `Registry` backends                   |
-| `bundle-manifest.json` → `manifestVersion: 2`                                                                | tools reading bundles after import           |
-| `@packall/cli` engines → `^22.22.2 \|\| ^24.15 \|\| >=26`; tsdown target `node22`                            | Node 20 users (end of life April 2026)       |
-| A bare `--registry` replaces only the default registry; `npm:*=<url>` gives every package one registry again | CLI users with scoped registries in `.npmrc` |
-| `PackageManifest` carries `edges` and ecosystem metadata in place of npm's dependency and platform fields    | library users, custom `Registry` backends    |
-| Dependency scope and platform matching leave `core`'s options and exports for the npm ecosystem's            | library users                                |
-| The command factory takes ecosystem plugins                                                                  | embedders of `@packall/cli`                  |
+| Change                                                                                                                  | Affects                                      |
+| ----------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| `--file` no longer reads spec lists; `--spec-file` does                                                                 | CLI users, docs, share links                 |
+| The size question is asked for npm too                                                                                  | interactive npm runs over 250 MB             |
+| Keys carry the ecosystem: `RootResolution.closure` / `closures`, `BundleResult.unverified`, `packageKey()`              | library users                                |
+| `PackageManifest.dist` → `dists`                                                                                        | library users, custom `Registry` backends    |
+| `Registry.Service`: `download` takes one dist, plus per-file metadata                                                   | custom `Registry` backends                   |
+| `bundle-manifest.json` → `manifestVersion: 2`                                                                           | tools reading bundles after import           |
+| `@packall/cli` engines → `^22.22.2 \|\| ^24.15 \|\| >=26`; tsdown target `node22`                                       | Node 20 users (end of life April 2026)       |
+| A bare `--registry` replaces only the default registry; `npm:*=<url>` sends every package no scoped entry claims to one | CLI users with scoped registries in `.npmrc` |
+| `PackageManifest` carries `edges` and ecosystem metadata in place of npm's dependency and platform fields               | library users, custom `Registry` backends    |
+| Dependency scope and platform matching leave `core`'s options and exports for the npm ecosystem's                       | library users                                |
+| The command factory takes ecosystem plugins                                                                             | embedders of `@packall/cli`                  |
 
 ### Kept compatible
 

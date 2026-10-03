@@ -358,7 +358,8 @@ The announcement post and its migration guide (YL-106) come last, when `next` mo
 
 A change in Phase 1 is one of two kinds, and each sub-issue says which:
 
-- **Refactor** — no test expectation moves. If one does, the change is wrong.
+- **Refactor** — no test expectation moves. If one does, the change is wrong. The conformance
+  suite's recordings follow the table below.
 - **Behaviour change** — the sub-issue lists exactly which expectations move, and why.
 
 **For the conformance suite, which rule applies depends on which recording differs.** Each case
@@ -373,7 +374,9 @@ in `cli/e2e` records four things:
 This is the refactor rule applied to the suite, and it holds for a behaviour change too. A
 refactor never moves `tree`. A difference in the other recordings is not wrong by default and is
 not accepted by default. `CONTRIBUTING.md` § "When a change is meant to move the output" still
-says how a case is adapted and what the suite must keep failing on.
+says how a case is adapted and what the suite must keep failing on. It also lists request counts
+among the facts compared as strictly as before, and item 6c amends that line to this rule, so the
+rule has an owner once this plan is folded away.
 
 Speed has no benchmark yet. A merge request that changes the walk or the seam times one large
 closure before and after, and reports both numbers.
@@ -384,21 +387,21 @@ Rows 1 to 17 settled 2026-09-14 and rows 18 to 23 on 2026-10-03; see the spec's 
 
 ### Phase 1 — npm-only groundwork
 
-| #   | Lands                                                                                                                                                        | Kind                              |
-| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------- |
-| 1   | `dists` with npm returning one; `download(dist)`; staging paths by filename                                                                                  | refactor (breaking API)           |
-| 2   | Router + npm `Ecosystem` (`id`, `parseSpec`); prefix grammar; `PackageSpec.ecosystem`; `-e npm`; `--spec`                                                    | behaviour: additive flags         |
-| 3   | Qualified internal keys; `ResolvedPackage.ecosystem`; the print rule                                                                                         | behaviour: key expectations move  |
-| 4   | Command factory; entry files under `cli/src/node/bins/`, published as `/bin/<command>`; `npmb` without `-e`; program names; double echo; web passes the name | behaviour: `npmb` output          |
-| 5   | `--spec-file`; `--file` stops reading spec lists                                                                                                             | behaviour (breaking)              |
-| 6   | Specs independent of `--file` and its lockfile                                                                                                               | behaviour: the refusal's tests go |
-| 6b  | The default ecosystem reads `--file`: the reader goes on the seam, and npm's `package.json` and lockfile readers move from `core` to `registry-npm`          | refactor (breaking API)           |
-| 6c  | Conformance cases the next items rely on: `peer` and `dev` reasons, more than one registry, hard-linked files                                                | tests only                        |
-| 6d  | npm's resolution rules leave `core`: version selection and order, edges with labels and metadata, platform matching, dependency scope as npm's options       | refactor (breaking API)           |
-| 6e  | npm's output rules leave `core`: artifact paths, archive names, the import-guide section, dist hashes in a neutral form                                      | refactor (breaking API)           |
-| 6f  | Commands are built from ecosystem plugins; the CLI's own enum of ids goes                                                                                    | refactor (breaking API)           |
-| 6g  | `--registry` per ecosystem, with scope and catch-all; `--registry-fallback`                                                                                  | behaviour (breaking)              |
-| 7   | Node engines and tsdown target                                                                                                                               | behaviour (breaking)              |
+| #   | Lands                                                                                                                                                           | Kind                              |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
+| 1   | `dists` with npm returning one; `download(dist)`; staging paths by filename                                                                                     | refactor (breaking API)           |
+| 2   | Router + npm `Ecosystem` (`id`, `parseSpec`); prefix grammar; `PackageSpec.ecosystem`; `-e npm`; `--spec`                                                       | behaviour: additive flags         |
+| 3   | Qualified internal keys; `ResolvedPackage.ecosystem`; the print rule                                                                                            | behaviour: key expectations move  |
+| 4   | Command factory; entry files under `cli/src/node/bins/`, published as `/bin/<command>`; `npmb` without `-e`; program names; double echo; web passes the name    | behaviour: `npmb` output          |
+| 5   | `--spec-file`; `--file` stops reading spec lists                                                                                                                | behaviour (breaking)              |
+| 6   | Specs independent of `--file` and its lockfile                                                                                                                  | behaviour: the refusal's tests go |
+| 6b  | The default ecosystem reads `--file`: the reader goes on the seam, and npm's `package.json` and lockfile readers move from `core` to `registry-npm`             | refactor (breaking API)           |
+| 6c  | Conformance cases the next items rely on: `peer` and `dev` reasons, more than one registry, hard-linked files. `CONTRIBUTING.md` takes the recording rule above | tests and `CONTRIBUTING.md`       |
+| 6d  | npm's resolution rules leave `core`: version selection and order, edges with labels and metadata, platform matching, dependency scope as npm's options          | refactor (breaking API)           |
+| 6e  | npm's output rules leave `core`: artifact paths, archive names, the import-guide section, dist hashes in a neutral form                                         | refactor (breaking API)           |
+| 6f  | Commands are built from ecosystem plugins; the CLI's own enum of ids goes                                                                                       | refactor (breaking API)           |
+| 6g  | `--registry` per ecosystem, with scope and catch-all; `--registry-fallback`                                                                                     | behaviour (breaking)              |
+| 7   | Node engines and tsdown target                                                                                                                                  | behaviour (breaking)              |
 
 **Item 6b hands `--file` to npm before a second ecosystem exists.** While `core` reads any JSON
 object as a `package.json`, `pypib --file package.json` would hand npm names to PyPI. Moving the
