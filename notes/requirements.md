@@ -54,11 +54,11 @@ prereleases satisfy ranges.
 A `package.json` (bundles its dependencies; `--prod` skips devDependencies) or a lockfile.
 Detection is by content rather than extension, so `--file deps.json` does the obvious thing. A
 lockfile is checked for first, because `package-lock.json` and `package.json` are both JSON
-objects and only the content distinguishes them. Anything else is refused with an error that
-names `--spec-file`.
+objects and only the content distinguishes them. `--file` refuses anything else with an error
+that names `--spec-file`.
 
-A newline-delimited spec list with `#` and `//` comments is read by `--spec-file`, which takes a
-file of any name, repeats, and combines with `--file`. `--dry-run` echoes it as its path.
+`--spec-file` reads a newline-delimited spec list with `#` and `//` comments. It takes a file of
+any name, repeats, and combines with `--file`. `--dry-run` echoes it as its path.
 
 **FR-7 — Lockfiles pin the whole graph.** ✅
 `package-lock.json` (v1–v3), `npm-shrinkwrap.json`, `pnpm-lock.yaml` (v5, v6, v9) and

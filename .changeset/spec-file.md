@@ -3,25 +3,26 @@
 "@packall/core": minor
 ---
 
-**Breaking: `--file` no longer reads a list of specs.** `--spec-file` reads it, so
-`packall --file list.txt` becomes `packall --spec-file list.txt`. `--file` given such a file fails
-with an error that prints that command under the name that was typed.
+**Breaking: `--file` no longer reads a list of specs.** `--spec-file` reads it. Change
+`packall --file list.txt` to `packall --spec-file list.txt`. A list given to `--file` now fails,
+and the error prints that command under the name you typed.
 
-`--spec-file` takes a text file of any name with one spec per line and `#` and `//` comments, as
-`--file` did. Each line is a spec exactly as a positional one is, prefix included. The flag
-repeats, it combines with positional specs and with `--file`, and `--specs-file` is a second name
-for it. Beside a `--file` that a lockfile pins it is refused, as positional specs are. `--file`
-still reads a `package.json` or a lockfile, told apart by content.
+`--spec-file` takes a text file of any name, with one spec per line and `#` and `//` comments. It
+reads a line exactly as a positional spec, prefix included. You can repeat the flag, and add
+positional specs and `--file`. `--specs-file` is the same flag under a second name. When a lockfile
+pins the `--file`, the run refuses `--spec-file`, as it refuses positional specs.
 
-The command a run prints to reproduce itself writes each `--spec-file` as its path, and now keeps
-the specs that were typed when the run also read `--file`. `CommandEcho` gains `specFiles`, and its
-`specs` holds only the typed specs, which `ResolvedInput` carries as `typed`. `Config` gains
-`specFile`.
+`--file` reads a `package.json` or a lockfile, and tells them apart by content.
 
-A flag's `alias` can be a word, which is typed with two dashes: `FlagDescriptor.alias` takes either,
-and `formatAlias` prints one as it is typed. `FlagType` gains `FileList`, a repeatable file flag.
+The command a run prints to reproduce itself writes each `--spec-file` as its path. It also keeps
+the specs you typed when the run read `--file`. It used to drop them.
 
-`@packall/core` exports `readSpecFile` and `parseSpecFile`, which take the ecosystem router and
-return the specs. `readInputFile` and `parseInputFile` no longer read a list:
-`InputFileOptions.ecosystems` and `InputFileKind.List` are gone, and content that is neither a
+In `@packall/cli`, `Config` gains `specFile` and `CommandEcho` gains `specFiles`.
+`CommandEcho.specs` holds only the specs given as arguments, and `ResolvedInput.typed` carries
+them. `FlagDescriptor.alias` can be a word, which is typed with two dashes, and `formatAlias`
+prints an alias as it is typed. `FlagType` gains `FileList`, a file flag that repeats.
+
+In `@packall/core`, `readSpecFile` and `parseSpecFile` read a spec list, and both take the
+ecosystem router. `readInputFile` and `parseInputFile` no longer read one, so
+`InputFileOptions.ecosystems` and `InputFileKind.List` are gone. Content that is neither a
 `package.json` nor a lockfile fails with the new `UnrecognizedInputFileError`.
