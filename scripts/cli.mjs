@@ -4,4 +4,4 @@
 // command would see.
 process.chdir(process.env.INIT_CWD ?? process.cwd());
 
-await import("../packages/cli/dist/bin.js");
+await import("../packages/cli/dist/bin/packall.js");

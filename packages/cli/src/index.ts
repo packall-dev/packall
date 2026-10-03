@@ -1,6 +1,7 @@
-export { bundleCommand, cli } from "./command.js";
-export type { Config } from "./config.js";
-export { VERSION } from "./constants.js";
+export type { BundleCommand } from "./command.js";
+export { bundleCommand, bundleCommands, cli, makeBundleCommand, npmbCommand } from "./command.js";
+export type { Config, Program } from "./config.js";
+export { PACKALL, VERSION } from "./constants.js";
 
 // The command surface as data, for anything that presents it rather than parses
 // it — documentation, or a form that composes a command. The parser is built
@@ -20,6 +21,7 @@ export { Npmrc } from "./npmrc.js";
 export { Transport } from "./transport.js";
 export { announcePlatform, Tty } from "./tty.js";
 
+export { Ecosystem } from "./enums/ecosystem.js";
 export { ForceMode } from "./enums/force-mode.js";
 export { OverwriteAnswer } from "./enums/overwrite-answer.js";
 
@@ -27,7 +29,7 @@ export type { LockfileCandidate, LockfilePolicy, PinnedLockfile } from "./input/
 export { importerPath, lockfileCandidates, parseLockfilePolicy } from "./input/lockfile.js";
 export { parsePlatforms } from "./input/platforms.js";
 export type { ResolvedInput } from "./input/specs.js";
-export { collectInput, specsWithLockfileError } from "./input/specs.js";
+export { collectInput, foreignSpecsError, specsWithLockfileError } from "./input/specs.js";
 
 export type { LayoutDecision, LayoutInput } from "./prompts/layout.js";
 export { chooseLayout, decideLayout } from "./prompts/layout.js";

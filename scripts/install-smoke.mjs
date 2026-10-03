@@ -1,5 +1,5 @@
-// Installs the packed packages into an empty directory with npm and starts the
-// CLI, so the dependency ranges a consumer resolves are what gets tested. The
+// Installs the packed packages into an empty directory with npm and starts
+// every command in `bin`, so the dependency ranges a consumer resolves are what gets tested. The
 // workspace runs against `pnpm-lock.yaml`, which pins versions a fresh install
 // does not get.
 import { spawnSync } from "node:child_process";
@@ -44,13 +44,20 @@ try {
 
 	const cliRoot = join(project, "node_modules", "@packall", "cli");
 	const manifest = JSON.parse(await readFile(join(cliRoot, "package.json"), "utf8"));
-	const output = run("node", [join(cliRoot, manifest.bin.packall), "--version"], project);
-	if (!output.includes(manifest.version)) {
-		throw new Error(
-			`\`packall --version\` printed ${JSON.stringify(output)}, expected ${manifest.version}`,
-		);
+	for (const [name, entry] of Object.entries(manifest.bin)) {
+		const output = run("node", [join(cliRoot, entry), "--version"], project);
+		if (!output.includes(manifest.version)) {
+			throw new Error(
+				`\`${name} --version\` printed ${JSON.stringify(output)}, expected ${manifest.version}`,
+			);
+		}
+		// `--version` prints the same line under every name; the usage line does not.
+		const help = run("node", [join(cliRoot, entry), "--help"], project);
+		if (!help.includes(`${name} [flags]`)) {
+			throw new Error(`\`${name} --help\` does not name ${name}: ${JSON.stringify(help)}`);
+		}
+		process.stdout.write(`${name} ${manifest.version} starts from a clean npm install\n`);
 	}
-	process.stdout.write(`@packall/cli ${manifest.version} starts from a clean npm install\n`);
 } finally {
 	await rm(root, { recursive: true, force: true });
 }

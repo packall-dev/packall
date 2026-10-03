@@ -3,6 +3,14 @@ import type * as Option from "effect/Option";
 import type { Layout } from "@packall/core";
 import type { Ecosystem } from "./enums/ecosystem.js";
 
+/** A command name the package installs, and the ecosystem that command is fixed to. */
+export type Program = {
+	/** The name as it is typed, and as every printed command repeats it. */
+	readonly name: string;
+	/** Absent for `packall`, which bundles from every ecosystem. */
+	readonly ecosystem?: Ecosystem | undefined;
+};
+
 /**
  * The shape the handler receives.
  *
@@ -10,9 +18,11 @@ import type { Ecosystem } from "./enums/ecosystem.js";
  * readable contract instead of a conditional type nobody can hover.
  */
 export type Config = {
+	/** The command this run was started as. */
+	readonly program: Program;
 	/** Positional specs, followed by every `--spec`. */
 	readonly specs: ReadonlyArray<string>;
-	/** Absent means npm. */
+	/** `--ecosystem`, or a fixed command's own. Absent means npm. */
 	readonly ecosystem: Option.Option<Ecosystem>;
 	readonly file: Option.Option<string>;
 	readonly prod: boolean;

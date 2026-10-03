@@ -249,7 +249,7 @@ prerender to static HTML.
 
 **FR-W2 — `/run` executes the real CLI, not a reimplementation.** ✅
 The browser composes an argv array and hands it to `Command.runWith` — the same entry point
-`bin.js` uses, minus the part that reads argv from a process. Same parser, same validation,
+the installed commands use, minus the part that reads argv from a process. Same parser, same validation,
 same errors, same handler, same renderer, same summary. See NFR-3.
 
 **FR-W3 — Full client-side bundling with downloadable artifacts.** ✅

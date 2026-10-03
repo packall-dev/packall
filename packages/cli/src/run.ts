@@ -181,6 +181,7 @@ export const run = (config: Config) => {
 									importer: input.lockfile.importer,
 								},
 					echo: {
+						program: config.program.name,
 						specs: specs.map(formatSpec),
 						file: Option.getOrUndefined(config.file),
 						prod: config.prod,

@@ -1,5 +1,6 @@
 import type { BundleContext, BundleResult } from "@packall/core";
 import { formatPackage, indexPackages, Layout } from "@packall/core";
+import { PACKALL } from "./constants.js";
 import { descriptors } from "./descriptors.js";
 import { ForceMode } from "./enums/force-mode.js";
 import { bytes as formatBytes, duration, pluralize } from "./format.js";
@@ -35,6 +36,8 @@ export type PinnedBy = {
 
 /** Everything needed to reconstruct the command that produced this run. */
 export type CommandEcho = {
+	/** The name the command was typed under. Absent means `packall`. */
+	readonly program?: string | undefined;
 	readonly specs: ReadonlyArray<string>;
 	/** Set when the run came from `--file`; echoed instead of the spec list. */
 	readonly file?: string | undefined;
@@ -122,11 +125,12 @@ export const specArgument = (spec: string): string =>
 export const equivalentCommand = (echo: CommandEcho, tty: Tty.Service): string => {
 	// A `--file` run can carry fifty specs; echoing the file keeps the line
 	// readable and keeps it tracking the file if that changes.
+	const program = echo.program ?? PACKALL;
 	const parts =
 		echo.file === undefined
-			? ["packall", ...echo.specs.map((spec) => quoteArgument(specArgument(spec)))]
+			? [program, ...echo.specs.map((spec) => quoteArgument(specArgument(spec)))]
 			: [
-					"packall",
+					program,
 					"--file",
 					quoteArgument(relativeToCwd(echo.file, tty)),
 					...(echo.prod === true ? ["--prod"] : []),
@@ -160,6 +164,15 @@ export const equivalentCommand = (echo: CommandEcho, tty: Tty.Service): string =
 
 	return parts.join(" ");
 };
+
+/**
+ * The reproducing command as it was typed and, when that was not `packall`, as
+ * the `packall` command it equals: the one that takes every ecosystem.
+ */
+const echoedCommands = (echo: CommandEcho, tty: Tty.Service): ReadonlyArray<string> =>
+	echo.program === undefined || echo.program === PACKALL
+		? [equivalentCommand(echo, tty)]
+		: [equivalentCommand(echo, tty), equivalentCommand({ ...echo, program: PACKALL }, tty)];
 
 /** The human-readable summary. */
 export const toText = (input: TextInput): string => {
@@ -219,7 +232,9 @@ export const toText = (input: TextInput): string => {
 		if (input.echo !== undefined) {
 			lines.push(`  Re-run without --dry-run to fetch them:`);
 			lines.push("");
-			lines.push(`    ${equivalentCommand(input.echo, input.tty)}`);
+			for (const command of echoedCommands(input.echo, input.tty)) {
+				lines.push(`    ${command}`);
+			}
 		} else {
 			lines.push(`  Re-run without --dry-run to fetch them.`);
 		}

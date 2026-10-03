@@ -5,7 +5,8 @@ import type { Command } from "effect/unstable/cli";
 
 import type { LockedTree, PackageSpec } from "@packall/core";
 import { InputFileKind, parseSpecs, readInputFile } from "@packall/core";
-import type { Config } from "../config.js";
+import type { Config, Program } from "../config.js";
+import { PACKALL } from "../constants.js";
 import { ecosystemsFor } from "../ecosystems.js";
 import { pluralize } from "../format.js";
 import { quoteArgument, relativeToCwd } from "../summary.js";
@@ -85,6 +86,9 @@ export const collectInput = (
 			}
 		}
 
+		const foreign = foreignSpecsError(collected, config.program);
+		if (foreign !== undefined) return yield* Effect.fail(foreign);
+
 		// The two resolution modes cannot be merged into one plan — one reproduces
 		// a graph, the other satisfies ranges — so this is refused rather than
 		// half-honoured.
@@ -100,18 +104,45 @@ export const collectInput = (
 		}
 
 		if (collected.length === 0) {
+			const { name } = config.program;
 			return yield* Effect.fail(
 				new Error(
 					"Nothing to bundle.\n" +
-						"  Pass one or more specs:  npmb react@18 lodash\n" +
-						"  or point at a file:      npmb --file package.json\n" +
-						"  See `packall --help` for everything else. The `npmb` alias is the same tool.",
+						`  Pass one or more specs:  ${name} react@18 lodash\n` +
+						`  or point at a file:      ${name} --file package.json\n` +
+						`  See \`${name} --help\` for everything else.`,
 				),
 			);
 		}
 
 		return { specs: dedupe(collected), lockfile, lockfilePath, declared, detectionRan };
 	});
+
+/**
+ * Refuses specs from an ecosystem a fixed command does not bundle, and points
+ * at `packall`, which bundles from all of them. `undefined` when `program`
+ * takes every spec in `specs`.
+ */
+export const foreignSpecsError = (
+	specs: ReadonlyArray<PackageSpec>,
+	program: Program,
+): Error | undefined => {
+	if (program.ecosystem === undefined) return undefined;
+
+	// A spec carries an ecosystem only when it is not the run's default, and a
+	// fixed command's default is its own.
+	const foreign = specs.filter((spec) => spec.ecosystem !== undefined);
+	if (foreign.length === 0) return undefined;
+
+	const raws = foreign.map((spec) => spec.raw);
+	return new Error(
+		`${program.name} bundles ${program.ecosystem} packages only, and ` +
+			`${raws.length === 1 ? "this spec names" : "these specs name"} another ecosystem:\n` +
+			raws.map((raw) => `    ${raw}`).join("\n") +
+			`\n  Bundle from several ecosystems with ${PACKALL}:  ` +
+			`${PACKALL} ${raws.map(quoteArgument).join(" ")}`,
+	);
+};
 
 /**
  * Explains why positional specs and a lockfile cannot be one run.
@@ -126,17 +157,18 @@ export const collectInput = (
  * send you round the same error a second time.
  */
 export const specsWithLockfileError = (
-	config: Pick<Config, "specs" | "out">,
+	config: Pick<Config, "specs" | "out"> & Partial<Pick<Config, "program">>,
 	lockfilePath: string | undefined,
 	filePath: string | undefined,
 	tty: Tty.Service,
 ): Error => {
 	const specs = config.specs.map(quoteArgument).join(" ");
 	const out = relativeToCwd(config.out, tty);
-	const separately = `packall ${out === "." ? "" : `--out ${quoteArgument(out)} `}${specs}`;
+	const name = config.program?.name ?? PACKALL;
+	const separately = `${name} ${out === "." ? "" : `--out ${quoteArgument(out)} `}${specs}`;
 	const named = lockfilePath !== undefined && lockfilePath === filePath;
 
-	const fresh = (target: string): string => `packall --file ${target} --lockfile off ${specs}`;
+	const fresh = (target: string): string => `${name} --file ${target} --lockfile off ${specs}`;
 
 	const ways: ReadonlyArray<readonly [string, string]> = named
 		? [

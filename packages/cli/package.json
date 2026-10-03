@@ -24,8 +24,8 @@
 		"directory": "packages/cli"
 	},
 	"bin": {
-		"npmb": "./src/bin.ts",
-		"packall": "./src/bin.ts"
+		"npmb": "./src/node/bins/npmb.ts",
+		"packall": "./src/node/bins/packall.ts"
 	},
 	"files": [
 		"dist",
@@ -40,26 +40,36 @@
 			"@packall/dev.src": "./src/index.ts",
 			"default": "./dist/index.js"
 		},
-		"./bin": {
-			"@packall/dev.src": "./src/bin.ts",
-			"default": "./dist/bin.js"
+		"./bin/npmb": {
+			"@packall/dev.src": "./src/node/bins/npmb.ts",
+			"default": "./dist/bin/npmb.js"
+		},
+		"./bin/packall": {
+			"@packall/dev.src": "./src/node/bins/packall.ts",
+			"default": "./dist/bin/packall.js"
 		},
 		"./node": {
 			"@packall/dev.src": "./src/node/index.ts",
 			"default": "./dist/node/index.js"
 		},
-		"./package.json": "./package.json"
+		"./package.json": "./package.json",
+		"./bin": {
+			"@packall/dev.src": "./src/node/bins/packall.ts",
+			"default": "./dist/bin/packall.js"
+		}
 	},
 	"publishConfig": {
 		"bin": {
-			"npmb": "./dist/bin.js",
-			"packall": "./dist/bin.js"
+			"npmb": "./dist/bin/npmb.js",
+			"packall": "./dist/bin/packall.js"
 		},
 		"exports": {
 			".": "./dist/index.js",
-			"./bin": "./dist/bin.js",
+			"./bin/npmb": "./dist/bin/npmb.js",
+			"./bin/packall": "./dist/bin/packall.js",
 			"./node": "./dist/node/index.js",
-			"./package.json": "./package.json"
+			"./package.json": "./package.json",
+			"./bin": "./dist/bin/packall.js"
 		},
 		"access": "public"
 	},

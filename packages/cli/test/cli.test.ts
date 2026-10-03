@@ -11,7 +11,7 @@ import { ecosystemsFor } from "../src/ecosystems.js";
 import type { Ecosystem } from "../src/enums/ecosystem.js";
 import { importerPath, lockfileCandidates, parseLockfilePolicy } from "../src/input/lockfile.js";
 import { parsePlatforms } from "../src/input/platforms.js";
-import { specsWithLockfileError } from "../src/input/specs.js";
+import { foreignSpecsError, specsWithLockfileError } from "../src/input/specs.js";
 import { decideLayout } from "../src/prompts/layout.js";
 import { forcesOutput, parseForce } from "../src/prompts/overwrite.js";
 import { availablePlatforms } from "../src/prompts/platforms.js";
@@ -727,6 +727,78 @@ describe("specsWithLockfileError", () => {
 			.filter((line) => line.includes("packall"))
 			.map((line) => line.indexOf("packall"));
 		expect(new Set(commands).size).toBe(1);
+	});
+});
+
+describe("a command under its own name", () => {
+	const echo = {
+		specs: ["ms@2.1.3"],
+		layout: "per-spec",
+		outDir: ".",
+		platforms: "all",
+		optional: true,
+		peer: true,
+		allVersions: false,
+		includePrerelease: false,
+		verify: true,
+	} as const;
+
+	const dryRun = (program: string | undefined): ReadonlyArray<string> =>
+		Summary.toText({
+			tty: testTty(),
+			result: result({ dryRun: true, artifacts: [] }),
+			options,
+			elapsedMs: 500,
+			warnings: [],
+			quiet: false,
+			echo: { ...echo, program },
+		})
+			.split("\n")
+			.filter((line) => line.includes("ms@2.1.3"))
+			.map((line) => line.trim());
+
+	it("echoes npmb as typed, then as the packall command it equals", () => {
+		expect(dryRun("npmb")).toEqual(["npmb ms@2.1.3", "packall ms@2.1.3"]);
+	});
+
+	it.each([["packall"], [undefined]])("echoes packall once (%s)", (program) => {
+		expect(dryRun(program)).toEqual(["packall ms@2.1.3"]);
+	});
+
+	it("suggests the way out of a lockfile conflict under the name that was typed", () => {
+		const message = specsWithLockfileError(
+			{ specs: ["ms@2.1.3"], out: ".", program: { name: "npmb", ecosystem: "npm" } },
+			"./pnpm-lock.yaml",
+			"./package.json",
+			testTty(),
+		).message;
+		expect(message).toContain("npmb --file ./package.json --lockfile off ms@2.1.3");
+		expect(message).not.toContain("packall");
+	});
+});
+
+describe("foreignSpecsError", () => {
+	const npmb = { name: "npmb", ecosystem: "npm" } as const;
+	const own = {
+		name: "react",
+		selector: { _tag: "Tag", tag: "latest" },
+		raw: "npm:react",
+	} as const;
+	const foreign = { ...own, name: "requests", ecosystem: "pypi", raw: "pypi:requests" } as const;
+
+	it("lets a fixed command take a prefix naming its own ecosystem", () => {
+		expect(foreignSpecsError([own], npmb)).toBeUndefined();
+	});
+
+	it("refuses a prefix naming another ecosystem, and names packall", () => {
+		const message = foreignSpecsError([own, foreign], npmb)?.message;
+		expect(message).toContain("npmb bundles npm packages only");
+		expect(message).toContain('packall "pypi:requests"');
+		expect(message).not.toContain("npm:react");
+	});
+
+	it("leaves packall to bundle from any of them", () => {
+		expect(foreignSpecsError([own, foreign], { name: "packall" })).toBeUndefined();
 	});
 });
 

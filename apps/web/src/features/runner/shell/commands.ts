@@ -1,5 +1,7 @@
 import type { Command, CommandName, ExecResult, ResolvedCommandContext } from "just-bash/browser";
 
+import type { BundleCommand } from "@packall/cli";
+import { bundleCommand, bundleCommands } from "@packall/cli";
 import type { TerminalInput, Writer } from "@/lib/browser";
 import { HOME, run, RunOutcome } from "@/lib/browser";
 import { displayArgv } from "../command";
@@ -120,9 +122,6 @@ const BASH_COMMANDS = [
 /** The same list, as `Bash` wants it. */
 export const bashCommands = (): Array<CommandName> => [...BASH_COMMANDS];
 
-/** Names the CLI answers to. `npmb` is the same tool under its shorter name. */
-const PROGRAMS = ["packall", "npmb"] as const;
-
 /** The one command that exists only here, because only a page can do it. */
 export const DOWNLOAD = "download";
 const ZIP_OPTION = "--zip";
@@ -171,8 +170,11 @@ export type CommandOptions = {
 };
 
 export const shellCommands = (options: CommandOptions): ReadonlyArray<Command> => [
-	...PROGRAMS.map((name) => packallCommand(name, options)),
-	{ name: ABOUT, execute: (_args, context) => runPackall(["--help"], context, options) },
+	...bundleCommands.map((command) => packallCommand(command, options)),
+	{
+		name: ABOUT,
+		execute: (_args, context) => runPackall(bundleCommand, ["--help"], context, options),
+	},
 	downloadCommand(options),
 	tarCommand(),
 	...asides,
@@ -285,12 +287,13 @@ const LOCOMOTIVE: ReadonlyArray<string> = [
 	"  |/ |   |-----------I_____I [][] []  D   |=======|__",
 ];
 
-const packallCommand = (name: string, options: CommandOptions): Command => ({
-	name,
-	execute: (args, context) => runPackall(args, context, options),
+const packallCommand = (command: BundleCommand, options: CommandOptions): Command => ({
+	name: command.name,
+	execute: (args, context) => runPackall(command, args, context, options),
 });
 
 const runPackall = async (
+	command: BundleCommand,
 	args: ReadonlyArray<string>,
 	context: ResolvedCommandContext,
 	options: CommandOptions,
@@ -299,6 +302,7 @@ const runPackall = async (
 	const produced: Array<string> = [];
 
 	const result = await run({
+		command,
 		args,
 		fileSystem: context.fs,
 		cwd: context.cwd,

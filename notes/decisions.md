@@ -80,7 +80,7 @@ Decision 6 was withdrawn because Effect already ships the service it proposed to
 **exactly** `integrity.ts`'s supported set, and exactly what WebCrypto implements. The fit is
 not approximate.
 
-Node needs no wiring: `NodeServices.layer`, which `bin.ts` already provides, includes
+Node needs no wiring: `NodeServices.layer`, which `node/main.ts` already provides, includes
 `NodeCrypto.layer`. The browser layer is about eight lines over `globalThis.crypto.subtle`,
 via `Crypto.make` — Effect core ships no web layer, and `make` exists precisely for this.
 

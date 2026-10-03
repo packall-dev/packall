@@ -86,7 +86,7 @@ inside one package are checked on both.
 **`pnpm run cli` rebuilds `@packall/cli` and runs the fresh build, except when the registry is
 what you are testing.** `pnpm run` exports `npm_config_registry`, which outranks `--npmrc`, so
 `pnpm run cli` silently uses npmjs no matter what `.npmrc` says. Run
-`node ./packages/cli/dist/bin.js …` for those. See [traps.md](notes/traps.md).
+`node ./packages/cli/dist/bin/packall.js …` for those. See [traps.md](notes/traps.md).
 
 **The API reference is generated and gitignored.** `apps/web/scripts/api-reference.mjs` is
 turbo's `docs:gen`, which `dev` and `build` depend on. It walks each package's barrel through
