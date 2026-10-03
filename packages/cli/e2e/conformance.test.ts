@@ -1,5 +1,5 @@
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { readdir, readFile } from "node:fs/promises";
+import { basename, join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
@@ -50,6 +50,32 @@ describe("conformance — the same command, spelled differently", () => {
 		await runCase(spelling.command.split(" "), async (output) => {
 			const described = await describeRun(output);
 			expect(`${JSON.stringify(described, null, "\t")}\n`).toBe(expected);
+		});
+	});
+});
+
+describe("conformance — specs beside a pinned file", () => {
+	const project = join(import.meta.dirname, "conformance", "__fixtures__", "project");
+
+	// The lockfile pins react@18.2.0, and js-tokens@4.0.0 beneath it.
+	it("bundles the lockfile's graph and the specs', each package fetched once", async () => {
+		const args = ["--file", join(project, "package.json"), "react@18.2.0", "js-tokens@3.0.2"];
+		await runCase(args, async (output) => {
+			const tarballs = output.requests
+				.filter((url) => url.endsWith(".tgz"))
+				.map((url) => basename(url));
+			expect
+				.soft(tarballs.toSorted())
+				.toEqual([
+					"js-tokens-3.0.2.tgz",
+					"js-tokens-4.0.0.tgz",
+					"loose-envify-1.4.0.tgz",
+					"react-18.2.0.tgz",
+				]);
+			expect
+				.soft((await readdir(output.outDir)).toSorted())
+				.toEqual(["js-tokens@3.0.2.tgz", "react@18.2.0.tgz"]);
+			expect.soft(output.stderr).toContain("2 specs resolved fresh, outside the lockfile");
 		});
 	});
 });

@@ -25,15 +25,22 @@ import * as Layer from "effect/Layer";
 import { list } from "tar";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { bundle, plan, summarize } from "../src/bundle.js";
+import { bundle, bundleLocked, plan, summarize } from "../src/bundle.js";
 import type { BundleContext, BundleResult } from "../src/bundle.js";
 import { IntegrityError, OutputError } from "../src/errors.js";
+import { parseLockfile } from "../src/lockfile/parse.js";
 import { layerArchiver } from "../src/node/index.js";
 import { defaultBundleOptions, type BundleOptions } from "../src/options.js";
 import * as Progress from "../src/progress.js";
+import { Registry } from "../src/registry.js";
 import { defined } from "./defined.js";
 import { fakeEcosystems, parseSpec } from "./fake-ecosystem.js";
-import { layerFakeRegistry, type Catalog, type FakeRegistryOptions } from "./fake-registry.js";
+import {
+	layerFakeRegistry,
+	makeFakeRegistry,
+	type Catalog,
+	type FakeRegistryOptions,
+} from "./fake-registry.js";
 
 let workDir: string;
 let stagingRoot: string;
@@ -199,6 +206,67 @@ describe("bundle — per-spec layout (the default)", () => {
 		for (const entries of contents) {
 			expect(entries).toContain("util/-/util-1.0.0.tgz");
 		}
+	});
+});
+
+describe("bundle — specs beside a lockfile", () => {
+	// `lib@^1.0.0` is 1.1.0 on the registry, and the lockfile pins it at 1.0.0.
+	const published: Catalog = {
+		app: { "1.0.0": { dependencies: { lib: "^1.0.0" } } },
+		lib: { "1.0.0": {}, "1.1.0": {} },
+	};
+
+	const pinned = parseLockfile(
+		"package-lock.json",
+		JSON.stringify({
+			lockfileVersion: 3,
+			packages: {
+				"": { dependencies: { app: "^1.0.0" } },
+				"node_modules/app": {
+					version: "1.0.0",
+					resolved: "https://r/app.tgz",
+					dependencies: { lib: "^1.0.0" },
+				},
+				"node_modules/lib": { version: "1.0.0", resolved: "https://r/lib.tgz" },
+			},
+		}),
+	);
+
+	it("writes one archive for a spec at the locked version, and downloads it once", async () => {
+		const { service, log } = makeFakeRegistry(published);
+		const result = await Effect.runPromise(
+			bundleLocked(pinned, {
+				...defaultBundleOptions,
+				ecosystems: fakeEcosystems,
+				outDir: join(workDir, "out"),
+				toolVersion: "test",
+				includeDev: true,
+				specs: [parseSpec("app@1.0.0")],
+			}).pipe(
+				Effect.provide(
+					Layer.mergeAll(
+						Layer.succeed(Registry)(service),
+						Progress.layerSilent,
+						layerArchiver,
+						NodeServices.layer,
+						layerFileSystem,
+					),
+				),
+			),
+		);
+
+		expect.soft(result.artifacts).toHaveLength(1);
+		expect.soft(log.downloads.toSorted()).toEqual(["app@1.0.0", "lib@1.0.0", "lib@1.1.0"]);
+		// The archive serves both roots, so it holds what each of them needs.
+		expect
+			.soft(await entriesOf(defined(result.artifacts[0]).path))
+			.toEqual(
+				expect.arrayContaining([
+					"app/-/app-1.0.0.tgz",
+					"lib/-/lib-1.0.0.tgz",
+					"lib/-/lib-1.1.0.tgz",
+				]),
+			);
 	});
 });
 

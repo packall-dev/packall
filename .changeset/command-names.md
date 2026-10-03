@@ -7,9 +7,8 @@ has no `--ecosystem` flag, it accepts `npm:react` as it accepts `react`, and a s
 names another ecosystem fails the run with a message that points at `packall`.
 
 Every command a run prints uses the name that was typed: `--help`, the suggestions in the
-"nothing to bundle" and lockfile-conflict errors, and the command a `--dry-run` prints to
-reproduce itself. Under `npmb`, `--dry-run` prints that command twice, as typed and as the
-`packall` command it equals.
+"nothing to bundle" error, and the command a `--dry-run` prints to reproduce itself. Under `npmb`,
+`--dry-run` prints that command twice, as typed and as the `packall` command it equals.
 
 Each command has its own entry file, published as `@packall/cli/bin/packall` and
 `@packall/cli/bin/npmb`. `@packall/cli/bin` stays, and still runs `packall`. The built files move

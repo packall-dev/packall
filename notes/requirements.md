@@ -70,6 +70,12 @@ the registry would grow a version CI never installed — lock `tslib` at 2.6.0, 
 depending on `tslib@^2` be re-resolved, and the bundle gains a second copy at 2.8.1. So the
 lockfile is treated as the graph, not as a set of hints.
 
+The lockfile pins the file's graph and nothing else. Specs given beside `--file`, typed or
+read from `--spec-file`, resolve on their own, dependencies included, and the two graphs merge
+by package key. `packall --file package.json react` bundles the locked `react` and the newest
+one, and a package both graphs hold at one version is downloaded once. The summary counts the
+specs the lockfile did not pin.
+
 The result is an ordinary resolution, so layout, archiving, the manifest and the summary
 cannot tell which path produced it.
 

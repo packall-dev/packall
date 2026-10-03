@@ -15,7 +15,7 @@ import { ecosystemsFor } from "../src/ecosystems.js";
 import type { Ecosystem } from "../src/enums/ecosystem.js";
 import { importerPath, lockfileCandidates, parseLockfilePolicy } from "../src/input/lockfile.js";
 import { parsePlatforms } from "../src/input/platforms.js";
-import { collectInput, foreignSpecsError, specsWithLockfileError } from "../src/input/specs.js";
+import { collectInput, foreignSpecsError } from "../src/input/specs.js";
 import { decideLayout } from "../src/prompts/layout.js";
 import { forcesOutput, parseForce } from "../src/prompts/overwrite.js";
 import { availablePlatforms } from "../src/prompts/platforms.js";
@@ -98,10 +98,6 @@ const candidatePathsAt = (
 	lockfileCandidates(policy, directory, nodePath).map(
 		(candidate) => `${candidate.path.replaceAll("\\", "/")} @${candidate.importer}`,
 	);
-
-/** The first echoed `packall …` line in an error message. */
-const firstCommandIn = (message: string): string | undefined =>
-	message.split("\n").find((line) => line.includes("packall"));
 
 describe("decideLayout", () => {
 	const base = {
@@ -377,7 +373,26 @@ describe("Summary.toText", () => {
 			quiet: false,
 			pinnedBy: { path: "./pnpm-lock.yaml", format: "pnpm", lockfileVersion: "9.0" },
 		});
-		expect(text).toContain("pinned by ./pnpm-lock.yaml (pnpm, lockfileVersion 9.0)");
+		expect.soft(text).toContain("pinned by ./pnpm-lock.yaml (pnpm, lockfileVersion 9.0)");
+		expect.soft(text).not.toContain("outside the lockfile");
+	});
+
+	it("says how many specs the lockfile does not pin", () => {
+		const text = Summary.toText({
+			tty: testTty(),
+			result: result(),
+			options,
+			elapsedMs: 1000,
+			warnings: [],
+			quiet: false,
+			pinnedBy: {
+				path: "./pnpm-lock.yaml",
+				format: "pnpm",
+				lockfileVersion: "9.0",
+				unpinnedSpecs: 2,
+			},
+		});
+		expect(text).toContain("2 specs resolved fresh, outside the lockfile");
 	});
 
 	it("says nothing about lockfiles when none was involved", () => {
@@ -682,95 +697,6 @@ describe("parseLockfilePolicy", () => {
 	});
 });
 
-describe("specsWithLockfileError", () => {
-	const config = { specs: ["ms@2.1.3"], out: "." };
-
-	// `--lockfile off` governs detection, so it un-pins a file that was *found*
-	// and does nothing to one named with --file. Offering it in the wrong case
-	// sends you round the same error a second time.
-	it("leads with --lockfile off when the lockfile was detected", () => {
-		const message = specsWithLockfileError(
-			config,
-			"./pnpm-lock.yaml",
-			"./package.json",
-			testTty(),
-		).message;
-		const first = firstCommandIn(message);
-		expect(first).toContain("--file ./package.json --lockfile off ms@2.1.3");
-	});
-
-	it("leads with a separate run when the lockfile was named outright", () => {
-		const message = specsWithLockfileError(
-			config,
-			"./pnpm-lock.yaml",
-			"./pnpm-lock.yaml",
-			testTty(),
-		).message;
-		const first = firstCommandIn(message);
-		expect(first).toContain("packall ms@2.1.3");
-		expect(first).not.toContain("--lockfile off");
-	});
-
-	it("carries --out through to the separate run", () => {
-		const message = specsWithLockfileError(
-			{ specs: ["ms@2.1.3"], out: "./temp" },
-			"./pnpm-lock.yaml",
-			"./pnpm-lock.yaml",
-			testTty(),
-		).message;
-		expect(message).toContain("packall --out ./temp ms@2.1.3");
-	});
-
-	// The full list is in both commands already; repeating a dozen specs in the
-	// sentence would push it off the terminal.
-	it("counts the specs rather than listing them once there are several", () => {
-		const message = specsWithLockfileError(
-			{ specs: ["a", "b", "c"], out: "." },
-			"./pnpm-lock.yaml",
-			"./package.json",
-			testTty(),
-		).message;
-		expect(message).toContain("resolving those 3 specs");
-	});
-
-	it("quotes specs that a shell would otherwise mangle", () => {
-		const message = specsWithLockfileError(
-			{ specs: ["@babel/core@^7"], out: "." },
-			"./pnpm-lock.yaml",
-			"./package.json",
-			testTty(),
-		).message;
-		expect(message).toContain('"@babel/core@^7"');
-	});
-
-	it("carries a spec file into both commands, without counting its specs", () => {
-		const message = specsWithLockfileError(
-			{ specs: [], specFile: ["./approved.txt"], out: "." },
-			"./pnpm-lock.yaml",
-			"./package.json",
-			testTty(),
-		).message;
-		expect.soft(message).toContain("resolving the other specs");
-		expect
-			.soft(message)
-			.toContain("--file ./package.json --lockfile off --spec-file ./approved.txt");
-		expect.soft(message).toContain("packall --spec-file ./approved.txt");
-	});
-
-	it("lines the commands up under each other", () => {
-		const commands = specsWithLockfileError(
-			config,
-			"./pnpm-lock.yaml",
-			"./package.json",
-			testTty(),
-		)
-			.message.split("\n")
-			.filter((line) => line.includes("packall"))
-			.map((line) => line.indexOf("packall"));
-		expect(new Set(commands).size).toBe(1);
-	});
-});
-
 describe("a command under its own name", () => {
 	const echo = {
 		specs: ["ms@2.1.3"],
@@ -814,17 +740,6 @@ describe("a command under its own name", () => {
 
 	it.each(["packall", undefined])("echoes packall once (%s)", (program) => {
 		expect(dryRun(program)).toEqual(["packall ms@2.1.3"]);
-	});
-
-	it("suggests the way out of a lockfile conflict under the name that was typed", () => {
-		const message = specsWithLockfileError(
-			{ specs: ["ms@2.1.3"], out: ".", program: { name: "npmb", ecosystem: "npm" } },
-			"./pnpm-lock.yaml",
-			"./package.json",
-			testTty(),
-		).message;
-		expect.soft(message).toContain("npmb --file ./package.json --lockfile off ms@2.1.3");
-		expect.soft(message).not.toContain("packall");
 	});
 });
 
@@ -922,22 +837,23 @@ describe("collectInput", () => {
 		await expect(refused).rejects.toThrow("npmb --spec-file approved.txt");
 	});
 
-	it("refuses a spec file beside a lockfile, as it refuses typed specs", async () => {
-		const refused = collect({
+	it("keeps typed and listed specs beside a lockfile, apart from what it pins", async () => {
+		const input = await collect({
 			...config,
+			specs: ["ms@2.1.3"],
 			specFile: ["approved.txt"],
 			file: Option.some("package-lock.json"),
 		});
-		await expect(refused).rejects.toThrow("packall --spec-file approved.txt");
+		expect
+			.soft(input.specs.map((spec) => spec.raw))
+			.toEqual(["ms@2.1.3", "react@18.2.0", "lodash"]);
+		expect.soft(input.lockfile?.roots.map((root) => root.name)).toEqual(["react"]);
 	});
 
-	it("reports the lockfile conflict before a fault in the spec file", async () => {
-		const refused = collect({
-			...config,
-			specFile: ["malformed.txt"],
-			file: Option.some("package-lock.json"),
-		});
-		await expect(refused).rejects.toThrow("Cannot combine specs with a lockfile");
+	it("leaves a lockfile on its own with no specs to resolve", async () => {
+		const input = await collect({ ...config, file: Option.some("package-lock.json") });
+		expect.soft(input.specs).toEqual([]);
+		expect.soft(input.lockfile?.roots.map((root) => root.name)).toEqual(["react"]);
 	});
 
 	it("reports a fault in a spec file the run can use", async () => {

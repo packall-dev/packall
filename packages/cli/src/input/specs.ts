@@ -8,17 +8,20 @@ import { InputFileKind, parseSpecs, readInputFile, readSpecFile } from "@packall
 import type { Config, Program } from "../config.js";
 import { cliConfig } from "../configs/cli.config.js";
 import { ecosystemsFor } from "../ecosystems.js";
-import { pluralize } from "../format.js";
 import { quoteArgument, relativeToCwd } from "../summary.js";
 import { Tty } from "../tty.js";
 import { pinFromLockfile } from "./lockfile.js";
 
 /** What the run will bundle, once `--file` and `--lockfile` have been settled. */
 export type ResolvedInput = {
+	/**
+	 * The specs to resolve. Under a lockfile these are the ones given as
+	 * arguments and in spec files, because the lockfile supplies the file's.
+	 */
 	readonly specs: ReadonlyArray<PackageSpec>;
 	/** The specs given as arguments, apart from those a file supplied. */
 	readonly typed: ReadonlyArray<PackageSpec>;
-	/** Set when the run is pinned; `specs` is then only for display. */
+	/** Set when a lockfile pins the file. It pins none of `specs`. */
 	readonly lockfile?: LockedTree | undefined;
 	/** Echoed path of the lockfile in force, for the reproducible command. */
 	readonly lockfilePath?: string | undefined;
@@ -83,25 +86,11 @@ export const collectInput = (
 			}
 		}
 
-		// The two resolution modes cannot be merged into one plan — one reproduces
-		// a graph, the other satisfies ranges — so this is refused rather than
-		// half-honoured. Refused before a spec file is read, so that a fault in a
-		// file this run cannot use is not what gets reported.
-		if (lockfile !== undefined && (config.specs.length > 0 || config.specFile.length > 0)) {
-			return yield* Effect.fail(
-				specsWithLockfileError(
-					config,
-					lockfilePath,
-					Option.getOrUndefined(config.file),
-					tty,
-				),
-			);
-		}
-
 		const listed = yield* Effect.forEach(config.specFile, (specFile) =>
 			readSpecFile(specFile, ecosystems),
 		);
-		const collected = [...typed, ...listed.flat(), ...fromFile];
+		const given = [...typed, ...listed.flat()];
+		const collected = [...given, ...fromFile];
 
 		yield* failWith(foreignSpecsError(collected, program));
 
@@ -117,7 +106,14 @@ export const collectInput = (
 			);
 		}
 
-		return { specs: dedupe(collected), typed, lockfile, lockfilePath, declared, detectionRan };
+		return {
+			specs: dedupe(lockfile === undefined ? collected : given),
+			typed,
+			lockfile,
+			lockfilePath,
+			declared,
+			detectionRan,
+		};
 	});
 
 /** The specs given as arguments, or a failure that names each one that is not a spec. */
@@ -177,75 +173,6 @@ export const foreignSpecsError = (
 			raws.map((raw) => `    ${raw}`).join("\n") +
 			`\n  Bundle from several ecosystems with ${cliConfig.name}:  ` +
 			`${cliConfig.name} ${raws.map(quoteArgument).join(" ")}`,
-	);
-};
-
-/**
- * Explains why positional specs and a lockfile cannot be one run.
- *
- * Both ways out are given as commands rather than described, because the useful
- * thing at this point is the line to run next — the same reason `--dry-run`
- * prints the command that reproduces it.
- *
- * Which way out comes first depends on how the lockfile got here. `--lockfile
- * off` governs *detection*, so it un-pins a file that was found and does
- * nothing at all to one that was named with `--file`; offering it there would
- * send you round the same error a second time.
- */
-export const specsWithLockfileError = (
-	config: Pick<Config, "specs" | "out" | "program"> & Partial<Pick<Config, "specFile">>,
-	lockfilePath: string | undefined,
-	filePath: string | undefined,
-	tty: Tty.Service,
-): Error => {
-	const { specFile = [] } = config;
-	const specs = [
-		...config.specs.map(quoteArgument),
-		...specFile.flatMap((file) => ["--spec-file", quoteArgument(relativeToCwd(file, tty))]),
-	].join(" ");
-	const out = relativeToCwd(config.out, tty);
-	const name = config.program?.name ?? cliConfig.name;
-	const separately = `${name} ${out === "." ? "" : `--out ${quoteArgument(out)} `}${specs}`;
-	const named = lockfilePath !== undefined && lockfilePath === filePath;
-
-	const fresh = (target: string): string => `${name} --file ${target} --lockfile off ${specs}`;
-
-	const ways: ReadonlyArray<readonly [string, string]> = named
-		? [
-				["Bundle the specs on their own", separately],
-				["Or resolve everything from ranges", fresh("<package.json>")],
-			]
-		: [
-				[
-					"Resolve everything from ranges",
-					fresh(quoteArgument(relativeToCwd(filePath ?? "<package.json>", tty))),
-				],
-				["Or bundle the specs on their own", separately],
-			];
-
-	// The commands line up under each other, which is the whole reason to pad:
-	// two long `packall …` lines starting at different columns are hard to
-	// compare at a glance. The colon travels with its label rather than being
-	// pushed out to the padding column.
-	const width = Math.max(...ways.map(([label]) => label.length)) + 1;
-
-	// Named individually when there is one, counted when there are several — the
-	// full list is already in both commands below, and repeating a dozen specs
-	// here would push the sentence off the terminal. A spec file's are not
-	// counted, because the conflict is reported without reading it.
-	const subject =
-		specFile.length > 0
-			? "the other specs"
-			: config.specs.length === 1
-				? specs
-				: `those ${pluralize(config.specs.length, "spec")}`;
-
-	return new Error(
-		"Cannot combine specs with a lockfile.\n" +
-			`  ${relativeToCwd(lockfilePath ?? "The lockfile", tty)} pins a complete dependency graph, ` +
-			`so resolving ${subject}\n` +
-			"  alongside it would mix pinned and freshly-resolved versions in one bundle.\n\n" +
-			ways.map(([label, command]) => `  ${`${label}:`.padEnd(width)}  ${command}`).join("\n"),
 	);
 };
 

@@ -87,6 +87,11 @@ tool offered to deduplicate a bundle whose duplication it had invented.
 Roots are now deduplicated by name and resolved version, at the roots only; the packages
 inside an archive were already deduplicated by resolution.
 
+Two roots at one version can still differ beneath it: a lockfile pins `tslib@2.6.0` under its
+`alpha@1.2.3`, and the spec `alpha@1.2.3` beside it resolves `tslib@^2` to 2.8.1. Their one
+archive holds both closures. Keeping only the first root's would leave the other short a
+dependency, in an archive that reported success.
+
 **This and the collision above pull opposite ways and are a pair:** dedupe what resolves to
 the same package, refuse what merely spells the same file. Keying the first on the archive
 _name_ would have quietly merged the second.

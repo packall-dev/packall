@@ -32,6 +32,8 @@ export type PinnedBy = {
 	readonly lockfileVersion: string;
 	/** The workspace member the roots came from, when the lockfile covers several. */
 	readonly importer?: string | undefined;
+	/** How many specs the run resolved beside the lockfile, which pins none of them. */
+	readonly unpinnedSpecs?: number | undefined;
 };
 
 /** Everything needed to reconstruct the command that produced this run. */
@@ -208,6 +210,14 @@ export const toText = (input: TextInput): string => {
 			`  pinned by ${show(input.pinnedBy.path)} ` +
 				`(${input.pinnedBy.format}, lockfileVersion ${input.pinnedBy.lockfileVersion}${importer})`,
 		);
+		// Said beside the pin, so the line above is not read as covering every
+		// version in the bundle.
+		const { unpinnedSpecs = 0 } = input.pinnedBy;
+		if (unpinnedSpecs > 0) {
+			lines.push(
+				`  ${pluralize(unpinnedSpecs, "spec")} resolved fresh, outside the lockfile`,
+			);
+		}
 	}
 
 	const uniqueWarnings = [...new Set(input.warnings)];

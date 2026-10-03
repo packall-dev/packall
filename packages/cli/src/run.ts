@@ -116,8 +116,8 @@ export const run = (config: Config) => {
 		// declined, and the echoed command reproduces the wrong run.
 		let settled: BundleContext = options;
 
-		// One entry point for both resolution modes, so the platform re-plan below
-		// stays pinned when the run is pinned.
+		// One entry point for both graphs, so the platform re-plan below rebuilds
+		// the lockfile's and the specs' together, and the pinned one stays pinned.
 		const runPlan = (current: BundleContext) =>
 			input.lockfile === undefined
 				? plan(specs, current)
@@ -125,6 +125,7 @@ export const run = (config: Config) => {
 						...current,
 						includeDev: !config.prod,
 						declared: input.declared,
+						specs,
 					});
 
 		const result = yield* Effect.gen(function* () {
@@ -179,6 +180,7 @@ export const run = (config: Config) => {
 									format: input.lockfile.format,
 									lockfileVersion: input.lockfile.lockfileVersion,
 									importer: input.lockfile.importer,
+									unpinnedSpecs: specs.length,
 								},
 					echo: {
 						program: config.program?.name,

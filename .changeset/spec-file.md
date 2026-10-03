@@ -9,8 +9,7 @@ and the error prints that command under the name you typed.
 
 `--spec-file` takes a text file of any name, with one spec per line and `#` and `//` comments. It
 reads a line exactly as a positional spec, prefix included. You can repeat the flag, and add
-positional specs and `--file`. `--specs-file` is the same flag under a second name. When a lockfile
-pins the `--file`, the run refuses `--spec-file`, as it refuses positional specs.
+positional specs and `--file`. `--specs-file` is the same flag under a second name.
 
 `--file` reads a `package.json` or a lockfile, and tells them apart by content.
 

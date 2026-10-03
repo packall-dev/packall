@@ -118,6 +118,8 @@ type EmitInput = {
 type PerSpecTarget = {
 	readonly root: RootResolution;
 	readonly version: string;
+	/** Every package the archive holds. */
+	readonly closure: ReadonlyArray<PackageKey>;
 };
 
 /**
@@ -137,31 +139,52 @@ type PerSpecTarget = {
  * the same one — and those are two different packages, which should collide
  * loudly rather than being merged here.
  *
+ * The first root to name a package version labels its archive, and the archive
+ * holds the closure of every root that names it. Those closures differ when a
+ * lockfile pins one root and a spec resolves the other, and an archive holding
+ * only the first would be short the second's dependencies.
+ *
  * Roots only. The packages *inside* an archive were deduplicated by resolution
  * long before this, which is why the same closure fetched from twenty specs is
  * fetched once.
  */
 const perSpecTargets = (resolution: Resolution): ReadonlyArray<PerSpecTarget> => {
-	const seen = new Set<string>();
+	const targets = new Map<
+		PackageKey,
+		{
+			readonly root: RootResolution;
+			readonly version: string;
+			readonly closure: Set<PackageKey>;
+		}
+	>();
 
-	return resolution.roots.flatMap((root) =>
-		root.versions.flatMap((version) => {
+	for (const root of resolution.roots) {
+		for (const version of root.versions) {
 			const key = packageKey(root.ecosystem, root.spec.name, version);
-			if (seen.has(key)) return [];
+			const closure = root.closures.get(version) ?? [];
+			const target = targets.get(key);
+			if (target === undefined) {
+				targets.set(key, { root, version, closure: new Set(closure) });
+				continue;
+			}
+			for (const member of closure) target.closure.add(member);
+		}
+	}
 
-			seen.add(key);
-			return { root, version };
-		}),
-	);
+	return [...targets.values()].map(({ root, version, closure }) => ({
+		root,
+		version,
+		closure: [...closure],
+	}));
 };
 
 /** Computes the plan summary for a resolution. */
 export const summarize = (resolution: Resolution): PlanSummary => {
 	let perSpecArchives = 0;
 	let perSpecEntries = 0;
-	for (const { root, version } of perSpecTargets(resolution)) {
+	for (const { closure } of perSpecTargets(resolution)) {
 		perSpecArchives += 1;
-		perSpecEntries += (root.closures.get(version) ?? []).length;
+		perSpecEntries += closure.length;
 	}
 	return {
 		uniquePackages: resolution.packages.length,
@@ -201,6 +224,9 @@ export const plan = (
  * option on `plan` because the two take genuinely different inputs — a set of
  * specs to satisfy versus a graph to reproduce — and blurring that is how a
  * "pinned" run quietly starts resolving ranges again.
+ *
+ * `options.specs` are bundled too. They resolve apart from the lockfile, which
+ * pins only its own graph.
  */
 export const planLocked = (
 	lockfile: LockedTree,
@@ -560,7 +586,7 @@ const emitPerSpec = (
 		const artifacts: Array<BundleArtifact> = [];
 
 		let counter = 0;
-		for (const { root, version } of perSpecTargets(input.resolution)) {
+		for (const { root, version, closure } of perSpecTargets(input.resolution)) {
 			// Declined at the prompt: the existing file stays, and this archive is
 			// simply never built. Skipping the staging work too, not just the write.
 			if (
@@ -570,7 +596,7 @@ const emitPerSpec = (
 				continue;
 			}
 
-			const included = includedPackages(index, root.closures.get(version) ?? []);
+			const included = includedPackages(index, closure);
 
 			const rootDir = path.join(staging, "roots", String(counter++));
 			yield* fs.makeDirectory(rootDir, { recursive: true });
@@ -587,7 +613,7 @@ const emitPerSpec = (
 				dir: rootDir,
 				resolution: {
 					...input.resolution,
-					roots: [{ ...root, versions: [version] }],
+					roots: [{ ...root, versions: [version], closure }],
 				},
 				included,
 				options: input.options,

@@ -128,7 +128,7 @@ const hasReason = (reasons: ReadonlyArray<Reason>, candidate: Reason): boolean =
 	});
 
 /** Orders packages by name, then by version. */
-export const compareResolved = (a: ResolvedPackage, b: ResolvedPackage): number => {
+const compareResolved = (a: ResolvedPackage, b: ResolvedPackage): number => {
 	if (a.name !== b.name) return a.name < b.name ? -1 : 1;
 	return semver.valid(a.version) && semver.valid(b.version)
 		? semver.compare(a.version, b.version)
@@ -234,16 +234,20 @@ type WalkState = {
 	readonly warningKeys: Set<string>;
 };
 
-const makeWalkState = (): WalkState => ({
-	resolved: new Map(),
+/** A walk state that starts from `base`: its packages are resolved, its warnings given. */
+const makeWalkState = (base: Pick<Resolution, "packages" | "warnings">): WalkState => ({
+	resolved: new Map(base.packages.map((pkg) => [keyOf(pkg), pkg])),
 	edges: new Map(),
 	packuments: new Map(),
-	warnings: [],
-	warningKeys: new Set(),
+	warnings: [...base.warnings],
+	warningKeys: new Set(base.warnings.map(warningKey)),
 });
 
+const warningKey = (warning: ResolutionWarning): string =>
+	`${warning.from ?? ""}|${warning.message}`;
+
 const addWarning = (state: WalkState, warning: ResolutionWarning): void => {
-	const key = `${warning.from ?? ""}|${warning.message}`;
+	const key = warningKey(warning);
 	if (state.warningKeys.has(key)) return;
 	state.warningKeys.add(key);
 	state.warnings.push(warning);
@@ -553,7 +557,33 @@ export const resolve = (
 	Effect.gen(function* () {
 		yield* Progress.emit({ _tag: "PhaseStarted", phase: Phase.Resolve, total: specs.length });
 
-		const state = makeWalkState();
+		const resolution = yield* resolveBeside(specs, options, {
+			roots: [],
+			packages: [],
+			warnings: [],
+		});
+
+		yield* Progress.emit({ _tag: "PhaseCompleted", phase: Phase.Resolve });
+
+		return resolution;
+	});
+
+/**
+ * Resolves `specs` and merges them into `base`, a graph resolved some other
+ * way. Nothing in `base` decides a version here: each spec and each of its
+ * dependencies resolves as it would alone. A package both graphs reach is held
+ * once, by key, with the reasons from each.
+ *
+ * The specs' roots come first. Reports no phase, so the caller can count both
+ * graphs as one.
+ */
+export const resolveBeside = (
+	specs: ReadonlyArray<PackageSpec>,
+	options: ResolveOptions,
+	base: Resolution,
+): Effect.Effect<Resolution, BundlerError, Registry | Progress.Progress> =>
+	Effect.gen(function* () {
+		const state = makeWalkState(base);
 		const roots: Array<RootResolution> = [];
 
 		for (const spec of specs) {
@@ -594,10 +624,8 @@ export const resolve = (
 			roots.push({ spec, ecosystem, versions, closures, closure: [...union] });
 		}
 
-		yield* Progress.emit({ _tag: "PhaseCompleted", phase: Phase.Resolve });
-
 		return {
-			roots,
+			roots: [...roots, ...base.roots],
 			packages: [...state.resolved.values()].toSorted(compareResolved),
 			warnings: state.warnings,
 		};
