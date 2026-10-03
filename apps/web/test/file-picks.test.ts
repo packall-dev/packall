@@ -47,6 +47,20 @@ describe("createFilePicks", () => {
 		expect.soft(await first).toEqual([{ name: "extra.txt", content: "lodash" }]);
 	});
 
+	it("keeps the older pick of a name when the newer one cannot be read", async () => {
+		const picks = createFilePicks();
+		const older = pending("approved.txt");
+		const newer = pending("approved.txt");
+
+		const first = picks.read([older.file]);
+		const second = picks.read([newer.file]);
+		newer.reject(new Error("unreadable"));
+		older.resolve("react@18.2.0");
+
+		expect.soft(await second).toEqual([]);
+		expect.soft(await first).toEqual([{ name: "approved.txt", content: "react@18.2.0" }]);
+	});
+
 	it("leaves out a file that cannot be read, and keeps the others", async () => {
 		const picks = createFilePicks();
 		const broken = pending("broken.txt");

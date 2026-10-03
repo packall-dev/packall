@@ -6,12 +6,12 @@ type Readable = Pick<File, "name" | "text">;
 /**
  * Reads picked files for a control that attaches them by name.
  *
- * A name picked again replaces the earlier pick, whichever read finishes
- * first: `read` leaves out a file whose name a later call has claimed, and one
- * that could not be read.
+ * The newest pick of a name that could be read is the one that stays,
+ * whichever read finishes first: `read` leaves out a file when a later call
+ * has already returned one of that name, and a file that could not be read.
  */
 export const createFilePicks = () => {
-	const latestByName = new Map<string, number>();
+	const returnedByName = new Map<string, number>();
 	let count = 0;
 
 	return {
@@ -19,7 +19,6 @@ export const createFilePicks = () => {
 		read: async (picked: ReadonlyArray<Readable>): Promise<ReadonlyArray<AttachedFile>> => {
 			count += 1;
 			const pick = count;
-			for (const file of picked) latestByName.set(file.name, pick);
 
 			// Settled one by one, so a file that cannot be read costs its own
 			// chip and not the others'.
@@ -27,11 +26,15 @@ export const createFilePicks = () => {
 				picked.map(async (file) => ({ name: file.name, content: await file.text() })),
 			);
 
-			return reads.flatMap((read) =>
-				read.status === "fulfilled" && latestByName.get(read.value.name) === pick
-					? read.value
-					: [],
-			);
+			return reads.flatMap((read) => {
+				if (read.status === "rejected") return [];
+				if ((returnedByName.get(read.value.name) ?? 0) > pick) return [];
+
+				// Recorded only for a file that was read, so a later pick that
+				// fails leaves the earlier one of its name in place.
+				returnedByName.set(read.value.name, pick);
+				return read.value;
+			});
 		},
 	};
 };
