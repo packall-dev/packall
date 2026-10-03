@@ -86,8 +86,7 @@ export const collectInput = (
 			}
 		}
 
-		const foreign = foreignSpecsError(collected, config.program);
-		if (foreign !== undefined) return yield* Effect.fail(foreign);
+		yield* failWith(foreignSpecsError(collected, config.program));
 
 		// The two resolution modes cannot be merged into one plan — one reproduces
 		// a graph, the other satisfies ranges — so this is refused rather than
@@ -117,6 +116,9 @@ export const collectInput = (
 
 		return { specs: dedupe(collected), lockfile, lockfilePath, declared, detectionRan };
 	});
+
+const failWith = (error: Error | undefined): Effect.Effect<void, Error> =>
+	error === undefined ? Effect.void : Effect.fail(error);
 
 /**
  * Refuses specs from an ecosystem a fixed command does not bundle, and points

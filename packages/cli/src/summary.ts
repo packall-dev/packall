@@ -125,7 +125,7 @@ export const specArgument = (spec: string): string =>
 export const equivalentCommand = (echo: CommandEcho, tty: Tty.Service): string => {
 	// A `--file` run can carry fifty specs; echoing the file keeps the line
 	// readable and keeps it tracking the file if that changes.
-	const program = echo.program ?? PACKALL;
+	const { program = PACKALL } = echo;
 	const parts =
 		echo.file === undefined
 			? [program, ...echo.specs.map((spec) => quoteArgument(specArgument(spec)))]
