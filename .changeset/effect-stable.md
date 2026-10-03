@@ -5,17 +5,18 @@
 ---
 
 **Breaking for library consumers: packall is built on Effect 4.0.0.** `@packall/core` and
-`@packall/registry-npm` peer-depend on `effect@4.0.0`, where they asked for `4.0.0-beta.103`.
-Install `effect@4.0.0` alongside them, and move `@effect/platform-node` and any other `@effect/*`
-package to `4.0.0` too. Effect releases every package under one version number.
+`@packall/registry-npm` peer-depend on `effect@~4.0.0`, where they asked for exactly
+`4.0.0-beta.103`. Install `effect@4.0.0` or a later 4.0 patch alongside them, and move
+`@effect/platform-node` and any other `@effect/*` package to the same version. Effect releases
+every package under one version number.
 
 Effect 4.0.0 renames what the beta exported, so code that builds on packall's layers changes with
 it:
 
 - `effect/unstable/cli`, `effect/unstable/http` and `effect/unstable/process` are `effect/cli`,
   `effect/http` and `effect/process`. Effect still tags all three `@stability unstable`, which
-  means they may break in a minor release. For that reason the peer dependency stays an exact
-  version.
+  means they may break in a minor release. For that reason the peer range takes patch releases
+  and stops short of 4.1.
 - The CLI constructors are capitalised: `Flag.Boolean`, `Flag.Int`, `Flag.String`, `Flag.Literals`,
   `Flag.File`, `Flag.Directory`, `Argument.String`, `Prompt.Select` and `Prompt.MultiSelect`.
 - `effect/Encoding` is split into `effect/encoding/Base64` and `effect/encoding/Hex`.
