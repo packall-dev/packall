@@ -126,9 +126,9 @@ const failWith = (error: Error | undefined): Effect.Effect<void, Error> =>
  * at `packall`, which bundles from all of them. `undefined` when `program`
  * takes every spec in `specs`.
  *
- * `specs` must have been parsed with `program.ecosystem` as the default: a
- * spec's `ecosystem` is read as "not the default", which is only then "not
- * this command's".
+ * `specs` must have been parsed with `program.ecosystem` as the default. A
+ * spec carries an `ecosystem` only when it differs from that default, and
+ * every spec that carries one is refused.
  */
 export const foreignSpecsError = (
 	specs: ReadonlyArray<PackageSpec>,

@@ -33,8 +33,8 @@ function PrivacyRoute() {
 							Privacy
 						</h1>
 						<p className={"mt-6 text-base text-pretty text-terminal-dim"}>
-							This site counts visits, runs and downloads. It never sees which
-							packages you bundle.
+							This site counts visits, runs and downloads. It never sees what you
+							bundle.
 						</p>
 
 						<Section title={"What is counted"}>
@@ -50,11 +50,11 @@ function PrivacyRoute() {
 									the query is your command.
 								</li>
 								<li>
-									<Strong>A run in the runner:</Strong> which command it was,{" "}
-									<Code>packall</Code> or <Code>npmb</Code>, whether it succeeded,
-									failed or was interrupted, and which <Code>--layout</Code> it
-									asked for. Help, the version and a command line packall rejects
-									are not runs, and are not counted.
+									<Strong>A run in the runner:</Strong> the command's name,
+									whether it succeeded, failed or was interrupted, and which{" "}
+									<Code>--layout</Code> it asked for. The name is{" "}
+									<Code>packall</Code> or <Code>npmb</Code>. Help, the version and
+									a rejected command line are not runs, and are not counted.
 								</li>
 								<li>
 									<Strong>A download from the runner:</Strong> that one happened.

@@ -1,7 +1,7 @@
 // Installs the packed packages into an empty directory with npm and starts
-// every command in `bin`, so the dependency ranges a consumer resolves are what gets tested. The
-// workspace runs against `pnpm-lock.yaml`, which pins versions a fresh install
-// does not get.
+// every command in `bin`, so the dependency ranges a consumer resolves are
+// what gets tested. The workspace runs against `pnpm-lock.yaml`, which pins
+// versions a fresh install does not get.
 import { spawnSync } from "node:child_process";
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
