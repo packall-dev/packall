@@ -403,15 +403,23 @@ export function ControlRow(props: RowProps) {
 	return (
 		<div
 			className={
-				"grid gap-2 border-b border-terminal-line/40 py-2.5 sm:grid-cols-[15rem_1fr]"
+				"grid items-center gap-2 border-b border-terminal-line/40 py-2.5 sm:grid-cols-[15rem_1fr]"
 			}
 		>
-			<div className={`flex items-center gap-1.5 ${isDisabled ? "opacity-40" : ""}`}>
+			{/*
+			 * The icons are inline, after the name, so that they follow the last
+			 * word of a name that wraps. As flex items beside it they sat at the
+			 * far edge of the box, which a wrapped name fills.
+			 */}
+			<div className={`text-balance ${isDisabled ? "opacity-40" : ""}`}>
 				<code className={"text-sm text-terminal-accent"}>
-					{`--${descriptor.name}`}
+					<span className={"whitespace-nowrap"}>{`--${descriptor.name}`}</span>
 					{descriptor.alias === undefined ? null : (
 						<span className={"text-terminal-dim"}>
-							{`, ${formatAlias(descriptor.alias)}`}
+							{", "}
+							<span className={"whitespace-nowrap"}>
+								{formatAlias(descriptor.alias)}
+							</span>
 						</span>
 					)}
 				</code>
@@ -495,7 +503,8 @@ function HintIcon(props: HintProps) {
 			<TooltipTrigger
 				aria-label={label}
 				className={
-					"inline-flex size-4 shrink-0 cursor-help items-center justify-center " +
+					"ml-1.5 inline-flex size-4 shrink-0 cursor-help items-center justify-center " +
+					"align-middle " +
 					`rounded-full border text-[10px] leading-none ${tone}`
 				}
 			>
