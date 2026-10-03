@@ -752,7 +752,7 @@ Every piece satisfies NFR-2: no `node:` module and no `process` on any main entr
 | `PackageManifest.dist` → `dists`                                                                           | library users, custom `Registry` backends |
 | `Registry.Service`: `download` takes one dist, plus per-file metadata                                      | custom `Registry` backends                |
 | `bundle-manifest.json` → `manifestVersion: 2`                                                              | tools reading bundles after import        |
-| `@packall/cli` engines → `^22.18 \|\| ^24.11 \|\| >=26`; tsdown target `node22`                            | Node 20 users (end of life April 2026)    |
+| `@packall/cli` engines → `^22.22.2 \|\| ^24.15 \|\| >=26`; tsdown target `node22`                          | Node 20 users (end of life April 2026)    |
 
 ### Kept compatible
 

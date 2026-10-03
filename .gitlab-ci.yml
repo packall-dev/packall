@@ -24,9 +24,9 @@ install-smoke:
     image: node:$NODE_VERSION
     parallel:
         matrix:
-            # `22` and `24` are the newest release of each line, so `22.18` is what
-            # runs the lower bound of `engines`.
-            - NODE_VERSION: ["22.18", "22", "24"]
+            # `22` and `24` are the newest release of each line, so the exact
+            # versions are what run the lower bounds of `engines`.
+            - NODE_VERSION: ["22.22.2", "22", "24.15.0", "24"]
     rules:
         - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
         - if: "$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH"
