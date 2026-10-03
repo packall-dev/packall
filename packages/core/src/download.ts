@@ -4,6 +4,8 @@ import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import type { PlatformError } from "effect/PlatformError";
 
+import type { Ecosystems } from "./ecosystem/ecosystems.js";
+import { formatPackage } from "./ecosystem/ecosystems.js";
 import { Phase } from "./enums/phase.js";
 import type { BundlerError } from "./errors.js";
 import { IntegrityError, OutputError } from "./errors.js";
@@ -11,14 +13,15 @@ import * as Integrity from "./integrity.js";
 import { distPath } from "./layout.js";
 import * as Progress from "./progress.js";
 import { Registry } from "./registry.js";
-import type { ResolvedPackage } from "./resolve.js";
+import type { PackageKey, ResolvedPackage } from "./resolve.js";
+import { keyOf } from "./resolve.js";
 
 /** What a completed download run produced. */
 export type DownloadReport = {
-	/** `name@version` -> bytes written. */
-	readonly sizes: ReadonlyMap<string, number>;
-	/** Packages the registry advertised no usable checksum for. */
-	readonly unverified: ReadonlyArray<string>;
+	/** Bytes written, by package key. */
+	readonly sizes: ReadonlyMap<PackageKey, number>;
+	/** Keys of the packages the registry advertised no usable checksum for. */
+	readonly unverified: ReadonlyArray<PackageKey>;
 	readonly totalBytes: number;
 };
 
@@ -32,7 +35,11 @@ export type DownloadReport = {
 export const downloadAll = (
 	packages: ReadonlyArray<ResolvedPackage>,
 	destDir: string,
-	options: { readonly concurrency: number; readonly verifyIntegrity: boolean },
+	options: {
+		readonly concurrency: number;
+		readonly verifyIntegrity: boolean;
+		readonly ecosystems: Ecosystems;
+	},
 ): Effect.Effect<
 	DownloadReport,
 	BundlerError | PlatformError,
@@ -50,14 +57,14 @@ export const downloadAll = (
 		});
 
 		let completed = 0;
-		const sizes = new Map<string, number>();
-		const unverified: Array<string> = [];
+		const sizes = new Map<PackageKey, number>();
+		const unverified: Array<PackageKey> = [];
 
 		const results = yield* Effect.forEach(
 			packages,
 			(pkg) =>
 				Effect.gen(function* () {
-					const key = `${pkg.name}@${pkg.version}`;
+					const key = keyOf(pkg);
 
 					yield* Progress.emit({
 						_tag: "DownloadStarted",
@@ -83,7 +90,7 @@ export const downloadAll = (
 						if (result._tag === "Unverifiable") {
 							yield* Progress.emit({
 								_tag: "Warning",
-								message: `${key} could not be verified (${result.reason})`,
+								message: `${formatPackage(pkg, options.ecosystems)} could not be verified (${result.reason})`,
 							});
 						}
 					}

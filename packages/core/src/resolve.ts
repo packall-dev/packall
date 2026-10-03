@@ -2,6 +2,7 @@ import * as Effect from "effect/Effect";
 import semver from "semver";
 
 import { parseDependencyTarget } from "./dependency-range.js";
+import { formatPackage, specEcosystem } from "./ecosystem/ecosystems.js";
 import { EdgeKind } from "./enums/edge-kind.js";
 import { Phase } from "./enums/phase.js";
 import type { BundlerError } from "./errors.js";
@@ -14,16 +15,24 @@ import { Registry } from "./registry.js";
 import type { PackageSpec, Selector } from "./spec.js";
 import { formatSelector, formatSpec } from "./spec.js";
 
-/** A single justification for including a package. */
+/**
+ * A single justification for including a package. `spec` and `from` are
+ * written as the run prints them, prefixed only off the default ecosystem.
+ */
 export type Reason =
 	| { readonly _tag: "Root"; readonly spec: string }
 	| { readonly _tag: "Edge"; readonly from: string; readonly kind: EdgeKind };
 
-/** `name@version` — the identity of a resolved package throughout the engine. */
+/**
+ * `ecosystem:name@version` — the identity of a resolved package throughout the
+ * engine. Opaque: build one with `packageKey`, and never parse one.
+ */
 export type PackageKey = string;
 
 /** One package, pinned to one version, with every reason it was pulled in. */
 export type ResolvedPackage = {
+	/** The id of the ecosystem the package came from. */
+	readonly ecosystem: string;
 	readonly name: string;
 	readonly version: string;
 	readonly manifest: PackageManifest;
@@ -33,13 +42,18 @@ export type ResolvedPackage = {
 /** Something we could not include, reported rather than thrown. */
 export type ResolutionWarning = {
 	readonly message: string;
-	/** `name@version` of the package whose manifest contained the problem. */
+	/** The package whose manifest contained the problem, as the run prints it. */
 	readonly from?: string | undefined;
 };
 
 /** What one requested spec expanded to. */
 export type RootResolution = {
 	readonly spec: PackageSpec;
+	/**
+	 * The id of the ecosystem the spec resolved in. Always set, unlike
+	 * `spec.ecosystem`, which is absent for the run's default.
+	 */
+	readonly ecosystem: string;
 	/** The concrete versions the spec selected — more than one under `--all-versions`. */
 	readonly versions: ReadonlyArray<string>;
 	/** Closure per selected version, keyed by version. Drives `per-spec` layout. */
@@ -58,6 +72,7 @@ export type Resolution = {
 
 /** One pending item on the BFS frontier. */
 type Task = {
+	readonly ecosystem: string;
 	readonly name: string;
 	readonly selector: Selector;
 	readonly reason: Reason;
@@ -65,11 +80,20 @@ type Task = {
 	readonly tolerateFailure: boolean;
 };
 
-export const packageKey = (name: string, version: string): PackageKey => `${name}@${version}`;
+/** The key of a package at one version, in the ecosystem with the id `ecosystem`. */
+export const packageKey = (ecosystem: string, name: string, version: string): PackageKey =>
+	`${ecosystem}:${name}@${version}`;
 
-/** Index of a resolution by `name@version`, for lookups during bundling. */
+/** The key of a resolved package. */
+export const keyOf = (pkg: {
+	readonly ecosystem: string;
+	readonly name: string;
+	readonly version: string;
+}): PackageKey => packageKey(pkg.ecosystem, pkg.name, pkg.version);
+
+/** Index of a resolution by package key, for lookups during bundling. */
 export const indexPackages = (resolution: Resolution): ReadonlyMap<PackageKey, ResolvedPackage> =>
-	new Map(resolution.packages.map((pkg) => [packageKey(pkg.name, pkg.version), pkg]));
+	new Map(resolution.packages.map((pkg) => [keyOf(pkg), pkg]));
 
 /**
  * Adds a package to `resolved`, or merges one more reason into its entry.
@@ -203,6 +227,7 @@ const sortVersions = (versions: ReadonlyArray<string>): ReadonlyArray<string> =>
 type WalkState = {
 	readonly resolved: Map<PackageKey, ResolvedPackage>;
 	readonly edges: Map<PackageKey, ReadonlyArray<Task>>;
+	/** Keyed by ecosystem id and name: two registries can publish the same name. */
 	readonly packuments: Map<string, Packument>;
 	readonly warnings: Array<ResolutionWarning>;
 	/** Warnings are deduplicated — the same skipped edge appears in many walks. */
@@ -233,14 +258,16 @@ const addWarning = (state: WalkState, warning: ResolutionWarning): void => {
  */
 const getPackument = (
 	state: WalkState,
+	ecosystem: string,
 	name: string,
 ): Effect.Effect<Packument, BundlerError, Registry> =>
 	Effect.gen(function* () {
-		const cached = state.packuments.get(name);
+		const key = `${ecosystem}:${name}`;
+		const cached = state.packuments.get(key);
 		if (cached !== undefined) return cached;
 		const registry = yield* Registry;
 		const packument = yield* registry.packument(name);
-		state.packuments.set(name, packument);
+		state.packuments.set(key, packument);
 		return packument;
 	});
 
@@ -262,15 +289,23 @@ const asBundlerError = (error: unknown): BundlerError => {
 /* Edge expansion                                                             */
 /* -------------------------------------------------------------------------- */
 
-/** Expands one resolved manifest into the edges that follow from it. */
+/**
+ * Expands one resolved manifest into the edges that follow from it. An edge
+ * stays in the ecosystem of the package it leaves.
+ */
 const edgesOf = (
+	ecosystem: string,
 	manifest: PackageManifest,
 	options: ResolveOptions,
 ): {
 	readonly tasks: ReadonlyArray<Task>;
 	readonly warnings: ReadonlyArray<ResolutionWarning>;
 } => {
-	const from = packageKey(manifest.name, manifest.version);
+	const from = formatPackage(
+		{ ecosystem, name: manifest.name, version: manifest.version },
+		options.ecosystems,
+	);
+	const prefix = ecosystem === options.ecosystems.default.id ? "" : `${ecosystem}:`;
 	const tasks: Array<Task> = [];
 	const warnings: Array<ResolutionWarning> = [];
 
@@ -288,12 +323,13 @@ const edgesOf = (
 				warnings.push({
 					from,
 					message:
-						`Skipped ${name}@${target.raw} (${target.reason}) — it cannot be fetched from a ` +
+						`Skipped ${prefix}${name}@${target.raw} (${target.reason}) — it cannot be fetched from a ` +
 						`registry. Vendor it separately if the offline install needs it.`,
 				});
 				continue;
 			}
 			tasks.push({
+				ecosystem,
 				name: target.name,
 				selector: target.selector,
 				reason: { _tag: "Edge", from, kind },
@@ -327,14 +363,15 @@ const edgesOf = (
 /** Edges for a package, computed once and cached. */
 const edgesFor = (
 	state: WalkState,
+	ecosystem: string,
 	manifest: PackageManifest,
 	options: ResolveOptions,
 ): ReadonlyArray<Task> => {
-	const key = packageKey(manifest.name, manifest.version);
+	const key = packageKey(ecosystem, manifest.name, manifest.version);
 	const cached = state.edges.get(key);
 	if (cached !== undefined) return cached;
 
-	const { tasks, warnings } = edgesOf(manifest, options);
+	const { tasks, warnings } = edgesOf(ecosystem, manifest, options);
 	for (const warning of warnings) addWarning(state, warning);
 	state.edges.set(key, tasks);
 	return tasks;
@@ -367,7 +404,7 @@ const walk = (
 		while (frontier.length > 0) {
 			const wave: Array<Task> = [];
 			for (const task of frontier) {
-				const id = `${task.name} ${formatSelector(task.selector)}`;
+				const id = `${task.ecosystem}:${task.name} ${formatSelector(task.selector)}`;
 				if (attempted.has(id)) continue;
 				attempted.add(id);
 				wave.push(task);
@@ -390,14 +427,10 @@ const walk = (
 			for (const result of results) {
 				if (result === null) continue;
 
-				for (const { manifest, reason } of result) {
-					const key = packageKey(manifest.name, manifest.version);
-					const added = recordResolved(
-						state.resolved,
-						key,
-						{ name: manifest.name, version: manifest.version, manifest },
-						reason,
-					);
+				for (const { ecosystem, manifest, reason } of result) {
+					const pkg = { ecosystem, name: manifest.name, version: manifest.version };
+					const key = keyOf(pkg);
+					const added = recordResolved(state.resolved, key, { ...pkg, manifest }, reason);
 
 					if (added) {
 						yield* Progress.emit({
@@ -409,9 +442,10 @@ const walk = (
 						});
 
 						if (manifest.deprecated !== undefined && manifest.deprecated !== "") {
+							const printed = formatPackage(pkg, options.ecosystems);
 							addWarning(state, {
-								from: key,
-								message: `${key} is deprecated: ${manifest.deprecated}`,
+								from: printed,
+								message: `${printed} is deprecated: ${manifest.deprecated}`,
 							});
 						}
 					}
@@ -421,7 +455,7 @@ const walk = (
 					// *this* walk's closure; `attempted` stops that from looping.
 					if (!discovered.has(key)) {
 						discovered.add(key);
-						next.push(...edgesFor(state, manifest, options));
+						next.push(...edgesFor(state, ecosystem, manifest, options));
 					}
 				}
 			}
@@ -444,12 +478,16 @@ const resolveTask = (
 	task: Task,
 	options: ResolveOptions,
 ): Effect.Effect<
-	ReadonlyArray<{ readonly manifest: PackageManifest; readonly reason: Reason }> | null,
+	ReadonlyArray<{
+		readonly ecosystem: string;
+		readonly manifest: PackageManifest;
+		readonly reason: Reason;
+	}> | null,
 	BundlerError,
 	Registry
 > =>
 	Effect.gen(function* () {
-		const packument = yield* getPackument(state, task.name);
+		const packument = yield* getPackument(state, task.ecosystem, task.name);
 
 		// Transitive edges always collapse to a single best match; only root specs
 		// ever fan out, and those arrive here already pinned to an exact version.
@@ -477,17 +515,19 @@ const resolveTask = (
 				return [];
 			}
 
-			return { manifest, reason: task.reason };
+			return { ecosystem: task.ecosystem, manifest, reason: task.reason };
 		});
 	}).pipe(
 		Effect.catch((error) => {
 			// A required edge that cannot be resolved is fatal. An optional one is
 			// recorded and skipped, matching how npm treats `optionalDependencies`.
 			if (!task.tolerateFailure) return Effect.fail(error);
+			const prefix =
+				task.ecosystem === options.ecosystems.default.id ? "" : `${task.ecosystem}:`;
 			return Effect.sync(() => {
 				addWarning(state, {
 					message:
-						`Optional dependency ${task.name}@${formatSelector(task.selector)} could not be ` +
+						`Optional dependency ${prefix}${task.name}@${formatSelector(task.selector)} could not be ` +
 						`resolved and was skipped: ${error.message}`,
 				});
 				return null;
@@ -517,7 +557,8 @@ export const resolve = (
 		const roots: Array<RootResolution> = [];
 
 		for (const spec of specs) {
-			const packument = yield* getPackument(state, spec.name);
+			const ecosystem = specEcosystem(spec, options.ecosystems);
+			const packument = yield* getPackument(state, ecosystem, spec.name);
 
 			const versions = yield* Effect.try({
 				try: () =>
@@ -537,6 +578,7 @@ export const resolve = (
 					state,
 					[
 						{
+							ecosystem,
 							name: spec.name,
 							selector: { _tag: "Exact", version },
 							reason: { _tag: "Root", spec: formatSpec(spec) },
@@ -549,7 +591,7 @@ export const resolve = (
 				for (const key of closure) union.add(key);
 			}
 
-			roots.push({ spec, versions, closures, closure: [...union] });
+			roots.push({ spec, ecosystem, versions, closures, closure: [...union] });
 		}
 
 		yield* Progress.emit({ _tag: "PhaseCompleted", phase: Phase.Resolve });

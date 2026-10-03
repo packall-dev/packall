@@ -67,6 +67,7 @@ const resolvedPackage = (
 	os?: Array<string>,
 	cpu?: Array<string>,
 ): ResolvedPackage => ({
+	ecosystem: "npm",
 	name,
 	version: "1.0.0",
 	manifest: {
@@ -259,6 +260,7 @@ describe("parsePlatforms", () => {
 /* -------------------------------------------------------------------------- */
 
 const options: BundleContext = {
+	ecosystems: ecosystemsFor(Option.none<Ecosystem>()),
 	scope: { optional: true, peer: true, platforms: { _tag: "All" } },
 	allVersions: false,
 	includePrerelease: false,
@@ -280,13 +282,15 @@ const result = (overrides: Partial<BundleResult> = {}): BundleResult => ({
 					selector: { _tag: "Exact", version: "18.2.0" },
 					raw: "react@18.2.0",
 				},
+				ecosystem: "npm",
 				versions: ["18.2.0"],
-				closures: new Map([["18.2.0", ["react@18.2.0", "loose-envify@1.4.0"]]]),
-				closure: ["react@18.2.0", "loose-envify@1.4.0"],
+				closures: new Map([["18.2.0", ["npm:react@18.2.0", "npm:loose-envify@1.4.0"]]]),
+				closure: ["npm:react@18.2.0", "npm:loose-envify@1.4.0"],
 			},
 		],
 		packages: [
 			{
+				ecosystem: "npm",
 				name: "react",
 				version: "18.2.0",
 				manifest: {
@@ -387,7 +391,7 @@ describe("Summary.toText", () => {
 	it("flags packages that could not be verified", () => {
 		const text = Summary.toText({
 			tty: testTty(),
-			result: result({ unverified: ["old-pkg@0.1.0"] }),
+			result: result({ unverified: ["npm:react@18.2.0"] }),
 			options,
 			elapsedMs: 1000,
 			warnings: [],
@@ -463,6 +467,13 @@ describe("Summary.toJson", () => {
 			closureSize: 2,
 		});
 		expect(parsed.packages[0].integrity).toBe("sha512-abc");
+	});
+
+	it("lists unverified packages as the run prints them, not by key", () => {
+		const parsed = JSON.parse(
+			Summary.toJson(result({ unverified: ["npm:react@18.2.0"] }), options, 12_000),
+		);
+		expect(parsed.unverified).toEqual(["react@18.2.0"]);
 	});
 });
 

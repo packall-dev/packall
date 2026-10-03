@@ -1,5 +1,5 @@
 import type { BundleContext, BundleResult } from "@packall/core";
-import { Layout } from "@packall/core";
+import { formatPackage, indexPackages, Layout } from "@packall/core";
 import { descriptors } from "./descriptors.js";
 import { ForceMode } from "./enums/force-mode.js";
 import { bytes as formatBytes, duration, pluralize } from "./format.js";
@@ -269,6 +269,15 @@ export const toText = (input: TextInput): string => {
 	return `${lines.join("\n")}\n`;
 };
 
+/** The run's unverified packages, as it prints them. */
+const printedUnverified = (result: BundleResult, options: BundleContext): ReadonlyArray<string> => {
+	const index = indexPackages(result.resolution);
+	return result.unverified.flatMap((key) => {
+		const pkg = index.get(key);
+		return pkg === undefined ? [] : formatPackage(pkg, options.ecosystems);
+	});
+};
+
 /** The machine-readable summary. */
 export const toJson = (result: BundleResult, options: BundleContext, elapsedMs: number): string =>
 	JSON.stringify(
@@ -297,7 +306,7 @@ export const toJson = (result: BundleResult, options: BundleContext, elapsedMs: 
 				integrity: pkg.manifest.dists[0].integrity ?? null,
 				tarball: pkg.manifest.dists[0].tarball,
 			})),
-			unverified: result.unverified,
+			unverified: printedUnverified(result, options),
 			warnings: result.resolution.warnings.map((warning) => warning.message),
 		},
 		null,

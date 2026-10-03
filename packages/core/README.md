@@ -33,6 +33,10 @@ The specs you pass in are parsed by an ecosystem, not by the engine. An ecosyste
 a router. `parseSpec` and `parseSpecs` route each spec by its prefix, so `pinned:react@18.2.0`
 goes to the ecosystem whose id is `pinned`, and a spec with no prefix goes to the default.
 
+Each ecosystem also writes its own packages with `formatPackage`. `formatPackage(pkg, ecosystems)`
+adds the ecosystem's prefix exactly when it is not the run's default, and the engine prints every
+package that way. Pass the router to the engine as `ecosystems` in its options.
+
 ## Bundle from code
 
 ```ts
@@ -65,6 +69,10 @@ class PinnedEcosystem extends Ecosystem {
 			raw: text,
 		});
 	}
+
+	formatPackage(name: string, version: string): string {
+		return `${name}@${version}`;
+	}
 }
 
 const ecosystems = makeEcosystems(new PinnedEcosystem());
@@ -76,6 +84,7 @@ const program = Effect.gen(function* () {
 	const spec = yield* Effect.fromResult(parseSpec("react@18.2.0", ecosystems));
 	return yield* bundle([spec], {
 		...defaultBundleOptions,
+		ecosystems,
 		outDir: "./bundles",
 		toolVersion: "example",
 	});

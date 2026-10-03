@@ -4,7 +4,6 @@ import { parseDependencyTarget } from "../dependency-range.js";
 import { LockedRootKind } from "../enums/edge-kind.js";
 import type { LockfileFormat } from "../enums/lockfile-format.js";
 import { LockfileError } from "../errors.js";
-import { packageKey } from "../resolve.js";
 import type { LockedEdge, LockedPackage, LockedRoot, LockedTree } from "./types.js";
 
 /**
@@ -21,6 +20,9 @@ export const fieldByRootKind = {
 	[LockedRootKind.Peer]: "peerDependencies",
 } as const satisfies Record<LockedRootKind, string>;
 
+/** The key of a package in `LockedTree.packages`. */
+export const lockedKey = (name: string, version: string): string => `${name}@${version}`;
+
 export class TreeBuilder {
 	readonly packages = new Map<string, LockedPackage>();
 	readonly roots: Array<LockedRoot> = [];
@@ -31,7 +33,7 @@ export class TreeBuilder {
 	private readonly seenWarnings = new Set<string>();
 
 	add(pkg: LockedPackage): void {
-		const key = packageKey(pkg.name, pkg.version);
+		const key = lockedKey(pkg.name, pkg.version);
 		const existing = this.packages.get(key);
 		if (existing === undefined) {
 			this.packages.set(key, pkg);

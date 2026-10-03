@@ -8,8 +8,10 @@
 
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Result from "effect/Result";
 import { describe, expect, it } from "vitest";
 
+import { makeEcosystems, parseSpec as parseRouted } from "../src/ecosystem/ecosystems.js";
 import {
 	NoMatchingVersionsError,
 	PackageNotFoundError,
@@ -20,9 +22,9 @@ import { platformTargets } from "../src/platform.js";
 import * as Progress from "../src/progress.js";
 import type { PackageManifest } from "../src/registry.js";
 import { Registry } from "../src/registry.js";
-import { resolve, selectVersions } from "../src/resolve.js";
+import { keyOf, resolve, selectVersions } from "../src/resolve.js";
 import { defined } from "./defined.js";
-import { parseSpec } from "./fake-ecosystem.js";
+import { FakeEcosystem, fakeEcosystems, parseSpec } from "./fake-ecosystem.js";
 import { layerFakeRegistry, makeFakeRegistry, type Catalog } from "./fake-registry.js";
 
 const run = <A, E>(
@@ -40,6 +42,7 @@ const run = <A, E>(
 
 const opts = (overrides: Partial<ResolveOptions> = {}): ResolveOptions => ({
 	...defaultResolveOptions,
+	ecosystems: fakeEcosystems,
 	concurrency: 4,
 	...overrides,
 });
@@ -176,8 +179,8 @@ describe("resolve — the dependency walk", () => {
 		expect(names(resolution.packages)).toEqual(["common@1.0.0", "one@1.0.0", "two@1.0.0"]);
 		// Both roots still see it in their own closure, which is what per-spec
 		// layout depends on.
-		expect(defined(resolution.roots[0]).closure).toContain("common@1.0.0");
-		expect(defined(resolution.roots[1]).closure).toContain("common@1.0.0");
+		expect(defined(resolution.roots[0]).closure).toContain("fake:common@1.0.0");
+		expect(defined(resolution.roots[1]).closure).toContain("fake:common@1.0.0");
 	});
 
 	it("fetches each packument only once across roots", async () => {
@@ -212,11 +215,96 @@ describe("resolve — the dependency walk", () => {
 		);
 		const root = defined(resolution.roots[0]);
 		expect(root.versions).toEqual(["2.0.0", "1.0.0"]);
-		expect(defined(root.closures.get("1.0.0")).toSorted()).toEqual(["old@1.0.0", "pkg@1.0.0"]);
-		expect(defined(root.closures.get("2.0.0")).toSorted()).toEqual([
-			"fresh@1.0.0",
-			"pkg@2.0.0",
+		expect(defined(root.closures.get("1.0.0")).toSorted()).toEqual([
+			"fake:old@1.0.0",
+			"fake:pkg@1.0.0",
 		]);
+		expect(defined(root.closures.get("2.0.0")).toSorted()).toEqual([
+			"fake:fresh@1.0.0",
+			"fake:pkg@2.0.0",
+		]);
+	});
+});
+
+/* -------------------------------------------------------------------------- */
+
+describe("resolve — two ecosystems", () => {
+	const catalog: Catalog = {
+		app: { "1.0.0": { dependencies: { lib: "1.0.0" } } },
+		lib: { "1.0.0": {} },
+	};
+	const ecosystems = makeEcosystems(new FakeEcosystem("fake"), [new FakeEcosystem("other")]);
+	const specs = ["app@1.0.0", "other:app@1.0.0"].map((raw) =>
+		Result.getOrThrow(parseRouted(raw, ecosystems)),
+	);
+
+	it("keeps one name and version in two ecosystems apart", async () => {
+		const resolution = await run(resolve(specs, opts({ ecosystems })), catalog);
+		expect(resolution.packages.map(keyOf).toSorted()).toEqual([
+			"fake:app@1.0.0",
+			"fake:lib@1.0.0",
+			"other:app@1.0.0",
+			"other:lib@1.0.0",
+		]);
+		expect(resolution.roots.map((root) => root.ecosystem)).toEqual(["fake", "other"]);
+		expect(resolution.roots.map((root) => root.closure.toSorted())).toEqual([
+			["fake:app@1.0.0", "fake:lib@1.0.0"],
+			["other:app@1.0.0", "other:lib@1.0.0"],
+		]);
+	});
+
+	it("fetches a packument once per ecosystem", async () => {
+		const { service, log } = makeFakeRegistry(catalog);
+		await Effect.runPromise(
+			resolve([...specs, ...specs], opts({ ecosystems })).pipe(
+				Effect.provide(
+					Layer.mergeAll(Layer.succeed(Registry)(service), Progress.layerSilent),
+				),
+			),
+		);
+		expect(log.packuments.filter((name) => name === "lib")).toHaveLength(2);
+	});
+
+	it("names the package an edge leaves with a prefix only off the default", async () => {
+		const resolution = await run(resolve(specs, opts({ ecosystems })), catalog);
+		const reasonsOf = (ecosystem: string) =>
+			defined(
+				resolution.packages.find(
+					(pkg) => pkg.ecosystem === ecosystem && pkg.name === "lib",
+				),
+			).reasons;
+		expect(reasonsOf("fake")).toEqual([{ _tag: "Edge", from: "app@1.0.0", kind: "prod" }]);
+		expect(reasonsOf("other")).toEqual([
+			{ _tag: "Edge", from: "other:app@1.0.0", kind: "prod" },
+		]);
+	});
+
+	it("names a missing optional dependency in its own ecosystem", async () => {
+		const optional: Catalog = {
+			app: { "1.0.0": { optionalDependencies: { ghost: "1.0.0" } } },
+		};
+		const resolution = await run(resolve(specs, opts({ ecosystems })), optional);
+		const skipped = resolution.warnings
+			.map((warning) => warning.message)
+			.filter((message) => message.startsWith("Optional dependency"));
+		expect(skipped).toHaveLength(2);
+		expect(skipped[0]).toMatch(/^Optional dependency ghost@1\.0\.0 could not be resolved/);
+		expect(skipped[1]).toMatch(
+			/^Optional dependency other:ghost@1\.0\.0 could not be resolved/,
+		);
+	});
+
+	it("names a dependency no registry serves in its own ecosystem", async () => {
+		const unsupported: Catalog = {
+			app: { "1.0.0": { dependencies: { ws: "workspace:*" } } },
+		};
+		const resolution = await run(resolve(specs, opts({ ecosystems })), unsupported);
+		const skipped = resolution.warnings
+			.map((warning) => warning.message)
+			.filter((message) => message.startsWith("Skipped"));
+		expect(skipped).toHaveLength(2);
+		expect(skipped[0]).toMatch(/^Skipped ws@workspace:\* /);
+		expect(skipped[1]).toMatch(/^Skipped other:ws@workspace:\* /);
 	});
 });
 

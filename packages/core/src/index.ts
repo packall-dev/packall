@@ -45,6 +45,7 @@ export { dedupeSpecs, formatSelector, formatSpec } from "./spec.js";
 export { Ecosystem } from "./ecosystem/ecosystem.js";
 export type { Ecosystems } from "./ecosystem/ecosystems.js";
 export {
+	formatPackage,
 	makeEcosystems,
 	parseSpec,
 	parseSpecs,

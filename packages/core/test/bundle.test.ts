@@ -32,7 +32,7 @@ import { layerArchiver } from "../src/node/index.js";
 import { defaultBundleOptions, type BundleOptions } from "../src/options.js";
 import * as Progress from "../src/progress.js";
 import { defined } from "./defined.js";
-import { parseSpec } from "./fake-ecosystem.js";
+import { fakeEcosystems, parseSpec } from "./fake-ecosystem.js";
 import { layerFakeRegistry, type Catalog, type FakeRegistryOptions } from "./fake-registry.js";
 
 let workDir: string;
@@ -84,6 +84,7 @@ const bundleEffect = (
 ): Effect.Effect<BundleResult, unknown, never> => {
 	const options: BundleContext = {
 		...defaultBundleOptions,
+		ecosystems: fakeEcosystems,
 		outDir: join(workDir, "out"),
 		concurrency: 4,
 		toolVersion: "test",
@@ -176,6 +177,7 @@ describe("bundle — per-spec layout (the default)", () => {
 		const resolution = await Effect.runPromise(
 			plan([parseSpec("app@1.0.0"), parseSpec("app@^1.0.0")], {
 				...defaultBundleOptions,
+				ecosystems: fakeEcosystems,
 				outDir: join(workDir, "out"),
 			}).pipe(Effect.provide(Layer.merge(layerFakeRegistry(catalog), Progress.layerSilent))),
 		);
@@ -574,7 +576,7 @@ describe("bundle — integrity", () => {
 			{},
 			{ plain: { "1.0.0": { noIntegrity: true } } },
 		);
-		expect(result.unverified).toEqual(["plain@1.0.0"]);
+		expect(result.unverified).toEqual(["fake:plain@1.0.0"]);
 	});
 
 	it("skips checking entirely with --no-verify", async () => {

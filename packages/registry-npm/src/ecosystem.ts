@@ -110,4 +110,8 @@ export class NpmEcosystem extends Ecosystem {
 	parseSpec(text: string): Result.Result<PackageSpec, InvalidSpecError> {
 		return parseSpec(text);
 	}
+
+	formatPackage(name: string, version: string): string {
+		return `${name}@${version}`;
+	}
 }
