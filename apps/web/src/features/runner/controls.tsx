@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import type { ReactNode } from "react";
 
 import type { FlagDescriptor } from "@packall/cli";
@@ -281,18 +281,33 @@ function FileListControl(props: FileListProps) {
 
 	const names: ReadonlyArray<string> = Array.isArray(value) ? value : [];
 
-	function handleFiles(picked: ReadonlyArray<File>) {
-		// Listed before the files are read: a list written after the read would
-		// be the one from before it, and would undo a chip removed meanwhile.
-		onChange([...new Set([...names, ...picked.map((file) => file.name)])]);
+	// The list as it is now, for a read that finishes after it has changed.
+	const latestNames = useRef(names);
 
-		for (const file of picked) {
-			// Read in the page. There is no upload, and no request is made.
-			void file.text().then((content) => onAttach({ name: file.name, content }));
-		}
+	useEffect(() => {
+		latestNames.current = names;
+	});
 
+	function write(next: ReadonlyArray<string>) {
+		// Kept here as well as by the effect, so that two reads finishing
+		// before the next render do not both start from the same list.
+		latestNames.current = next;
+		onChange(next);
+	}
+
+	async function handleFiles(picked: ReadonlyArray<File>) {
 		// Emptied so that a file removed from the list can be picked again.
 		if (inputRef.current !== null) inputRef.current.value = "";
+
+		// Read in the page. There is no upload, and no request is made.
+		const files = await Promise.all(
+			picked.map(async (file) => ({ name: file.name, content: await file.text() })),
+		);
+
+		// A chip appears only once its file is attached, so Run never names a
+		// file the terminal does not have yet.
+		for (const file of files) onAttach(file);
+		write([...new Set([...latestNames.current, ...files.map((file) => file.name)])]);
 	}
 
 	return (
@@ -302,7 +317,7 @@ function FileListControl(props: FileListProps) {
 					key={name}
 					isDisabled={isDisabled}
 					label={name}
-					onRemove={() => onChange(names.filter((other) => other !== name))}
+					onRemove={() => write(names.filter((other) => other !== name))}
 				/>
 			))}
 
@@ -312,7 +327,7 @@ function FileListControl(props: FileListProps) {
 				className={"hidden"}
 				disabled={isDisabled}
 				type={"file"}
-				onChange={(event) => handleFiles([...(event.target.files ?? [])])}
+				onChange={(event) => void handleFiles([...(event.target.files ?? [])])}
 			/>
 
 			<Button
