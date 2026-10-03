@@ -288,42 +288,42 @@ The announcement post and its migration guide (YL-106) come last, when `next` mo
 
 ## 6. Code change map
 
-| Path                                             | Change                                                                                                                                       |
-| ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `core/src/registry.ts`                           | `dist` → `dists`; `PackageDist` gains `filename`, `tags`, hashes; `download` takes a dist; per-file metadata operation (Phase 2)             |
-| `core/src/spec.ts`                               | `PackageSpec.ecosystem`; the prefix split; npm parsing moves to the npm ecosystem; dedupe by ecosystem                                       |
-| `core/src/resolve.ts`                            | Qualified keys; `ResolvedPackage.ecosystem`; packument memo keyed by ecosystem; per-file metadata memo; per-environment walks; conflict rule |
-| `core/src/locked-resolve.ts`                     | Qualified keys; version sort from the ecosystem; edgeless-lock fallback                                                                      |
-| `core/src/download.ts`, `integrity.ts`           | Per dist; staging paths by filename; hex `sha256`                                                                                            |
-| `core/src/bundle.ts`                             | Merged file and spec graphs; staging paths; per-file hard links; mixed-run nesting; per-spec printed names; preflight per backend            |
-| `core/src/layout.ts`                             | Paths from the ecosystem; `core` nesting; `IMPORT.md` from sections                                                                          |
-| `core/src/manifest.ts`                           | v2                                                                                                                                           |
-| `core/src/options.ts`                            | `python`, `platformThreshold`, `sdist`                                                                                                       |
-| `core/src/platform.ts`                           | Wheel-tag matching beside `os`/`cpu`/`libc`                                                                                                  |
-| `core/src/input-file.ts`                         | Spec lists leave; the default ecosystem's formats; `Pipfile.lock` ordering                                                                   |
-| `core/src/lockfile/`                             | `names.ts` per ecosystem; Python readers                                                                                                     |
-| `core/src/dependency-range.ts`                   | Moves into the npm ecosystem                                                                                                                 |
-| **`core/src/ecosystem/`** _(new)_                | The seam, npm and pypi implementations                                                                                                       |
-| **`core/src/ecosystems.ts`** _(new)_             | The router                                                                                                                                   |
-| `registry-npm/src/registry.ts`, `packument.ts`   | `dists`; `download(dist)`                                                                                                                    |
-| **`packages/registry-pypi/`** _(new)_            | Simple API JSON and HTML, PEP 658 sidecar, ranged ZIP read, size probe, `pip.conf`/`.netrc` under `/node`                                    |
-| `cli/src/descriptors.ts`, `flags.ts`             | `ecosystem`, `spec`, `specFile` (+ long alias), `python`, `platformThreshold`, `sdist`; `FlagDescriptor.ecosystem`; `aliases`                |
-| `cli/src/command.ts`, `index.ts`                 | The command factory; `bundleCommand` kept                                                                                                    |
-| **`cli/src/node/bins/*.ts`** _(moved and new)_   | One entry per command, each with a shebang; `src/bin.ts` moves here                                                                          |
-| `cli/tsdown.config.ts`                           | `entry` keyed `bin/*` (builds `dist/bin/<command>.js`); `exports.bin`; `./bin` kept as an alias to `bin/packall`; target `node22`            |
-| `cli/package.json`                               | `engines`; `bin`/`exports` regenerate                                                                                                        |
-| `cli/src/run.ts`                                 | The router; backends built per referenced ecosystem                                                                                          |
-| `cli/src/input/specs.ts`                         | `--spec-file`; independent specs; `specsWithLockfileError` removed; per-command messages                                                     |
-| `cli/src/input/lockfile.ts`                      | Python detection and values                                                                                                                  |
-| `cli/src/summary.ts`                             | Print rule; program name; double echo; `--json` additions                                                                                    |
-| `cli/src/prompts/platforms.ts`                   | The byte-cost question and the limit                                                                                                         |
-| `apps/web/src/features/runner/shell/commands.ts` | `PROGRAMS` gains `pypib`; the name reaches the command                                                                                       |
-| `apps/web/src/lib/browser/index.ts`              | Runs the named command; PyPI layers                                                                                                          |
-| `apps/web/src/features/runner/*`                 | Share-link allow-list, soft-disable by ecosystem, long aliases, attachments                                                                  |
-| `apps/web/scripts/api-reference.mjs`             | `packageDirs`, `subpathDescriptions`                                                                                                         |
-| `.fallowrc.json`                                 | `registry-pypi` zones and rules; the `cli-node` zone drops the `bin.ts` path                                                                 |
-| `.changeset/config.json`                         | `registry-pypi` joins `fixed`                                                                                                                |
-| `.gitlab-ci.yml`                                 | `release` also on `next`                                                                                                                     |
+| Path                                             | Change                                                                                                                                                      |
+| ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `core/src/registry.ts`                           | `dist` → `dists`; `PackageDist` gains `filename`, `tags`, hashes; `download` takes a dist; per-file metadata operation (Phase 2)                            |
+| `core/src/spec.ts`                               | `PackageSpec.ecosystem`; the prefix split; npm parsing moves to the npm ecosystem; dedupe by ecosystem                                                      |
+| `core/src/resolve.ts`                            | Qualified keys; `ResolvedPackage.ecosystem`; packument memo keyed by ecosystem; per-file metadata memo; per-environment walks; conflict rule                |
+| `core/src/locked-resolve.ts`                     | Qualified keys; version sort from the ecosystem; edgeless-lock fallback                                                                                     |
+| `core/src/download.ts`, `integrity.ts`           | Per dist; staging paths by filename; hex `sha256`                                                                                                           |
+| `core/src/bundle.ts`                             | Merged file and spec graphs; staging paths; per-file hard links; mixed-run nesting; per-spec printed names; preflight per backend                           |
+| `core/src/layout.ts`                             | Paths from the ecosystem; `core` nesting; `IMPORT.md` from sections                                                                                         |
+| `core/src/manifest.ts`                           | v2                                                                                                                                                          |
+| `core/src/options.ts`                            | `python`, `platformThreshold`, `sdist`                                                                                                                      |
+| `core/src/platform.ts`                           | Wheel-tag matching beside `os`/`cpu`/`libc`                                                                                                                 |
+| `core/src/input-file.ts`                         | Spec lists leave (item 5); the `package.json` and lockfile branches move into the npm ecosystem (item 9b); `Pipfile.lock` ordering belongs to PyPI's reader |
+| `core/src/lockfile/`                             | The readers and `names.ts` move into the npm ecosystem (item 9b), and the `LockedTree` types stay; Python readers land in `registry-pypi`                   |
+| `core/src/dependency-range.ts`                   | Moves into the npm ecosystem (item 9b)                                                                                                                      |
+| **`core/src/ecosystem/`** _(new)_                | The seam, npm and pypi implementations                                                                                                                      |
+| **`core/src/ecosystems.ts`** _(new)_             | The router                                                                                                                                                  |
+| `registry-npm/src/registry.ts`, `packument.ts`   | `dists`; `download(dist)`                                                                                                                                   |
+| **`packages/registry-pypi/`** _(new)_            | Simple API JSON and HTML, PEP 658 sidecar, ranged ZIP read, size probe, `pip.conf`/`.netrc` under `/node`                                                   |
+| `cli/src/descriptors.ts`, `flags.ts`             | `ecosystem`, `spec`, `specFile` (+ long alias), `python`, `platformThreshold`, `sdist`; `FlagDescriptor.ecosystem`; `aliases`                               |
+| `cli/src/command.ts`, `index.ts`                 | The command factory; `bundleCommand` kept                                                                                                                   |
+| **`cli/src/node/bins/*.ts`** _(moved and new)_   | One entry per command, each with a shebang; `src/bin.ts` moves here                                                                                         |
+| `cli/tsdown.config.ts`                           | `entry` keyed `bin/*` (builds `dist/bin/<command>.js`); `exports.bin`; `./bin` kept as an alias to `bin/packall`; target `node22`                           |
+| `cli/package.json`                               | `engines`; `bin`/`exports` regenerate                                                                                                                       |
+| `cli/src/run.ts`                                 | The router; backends built per referenced ecosystem                                                                                                         |
+| `cli/src/input/specs.ts`                         | `--spec-file`; independent specs; `specsWithLockfileError` removed; per-command messages                                                                    |
+| `cli/src/input/lockfile.ts`                      | Python detection and values                                                                                                                                 |
+| `cli/src/summary.ts`                             | Print rule; program name; double echo; `--json` additions                                                                                                   |
+| `cli/src/prompts/platforms.ts`                   | The byte-cost question and the limit                                                                                                                        |
+| `apps/web/src/features/runner/shell/commands.ts` | `PROGRAMS` gains `pypib`; the name reaches the command                                                                                                      |
+| `apps/web/src/lib/browser/index.ts`              | Runs the named command; PyPI layers                                                                                                                         |
+| `apps/web/src/features/runner/*`                 | Share-link allow-list, soft-disable by ecosystem, long aliases, attachments                                                                                 |
+| `apps/web/scripts/api-reference.mjs`             | `packageDirs`, `subpathDescriptions`                                                                                                                        |
+| `.fallowrc.json`                                 | `registry-pypi` zones and rules; the `cli-node` zone drops the `bin.ts` path                                                                                |
+| `.changeset/config.json`                         | `registry-pypi` joins `fixed`                                                                                                                               |
+| `.gitlab-ci.yml`                                 | `release` also on `next`                                                                                                                                    |
 
 ---
 
@@ -354,13 +354,19 @@ Settled 2026-09-14; see the spec's table.
 
 ### Phase 2 — the walking skeleton
 
-| #   | Lands                                                                                                       |
-| --- | ----------------------------------------------------------------------------------------------------------- |
-| 8   | `packages/registry-pypi` scaffold: tsdown, Vitest, Fallow zones, changesets `fixed`, docs generator entry   |
-| 9   | In-memory Simple API harness + captured fixtures (`requests`, `numpy`, `cryptography`)                      |
-| 10  | `pypib requests==2.32.3 --layout flat`: exact pins, no dependencies, no filtering; the seam's first methods |
-| 11  | The metadata ladder and a one-level walk; the `Registry` per-file operation                                 |
-| 12  | Browser `Registry`/`Ecosystem` layers for pypi; web preview from `next`                                     |
+| #   | Lands                                                                                                                                               |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 8   | `packages/registry-pypi` scaffold: tsdown, Vitest, Fallow zones, changesets `fixed`, docs generator entry                                           |
+| 9   | In-memory Simple API harness + captured fixtures (`requests`, `numpy`, `cryptography`)                                                              |
+| 9b  | The default ecosystem reads `--file`: the reader goes on the seam, and npm's `package.json` and lockfile readers move from `core` to `registry-npm` |
+| 10  | `pypib requests==2.32.3 --layout flat`: exact pins, no dependencies, no filtering; the seam's first methods; `--file` under PyPI is refused         |
+| 11  | The metadata ladder and a one-level walk; the `Registry` per-file operation                                                                         |
+| 12  | Browser `Registry`/`Ecosystem` layers for pypi; web preview from `next`                                                                             |
+
+**Item 9b comes before the first PyPI spec.** Until an ecosystem owns the reading of `--file`,
+`core` reads any JSON object as a `package.json`, so `pypib --file package.json` would hand npm
+names to PyPI. Item 9b moves the readers with no change to npm's behaviour, item 10 has PyPI refuse
+the flag, and items 17 and 18 replace that refusal with the Python readers.
 
 ### Phase 3 — make it correct
 
