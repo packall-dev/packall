@@ -22,7 +22,7 @@ import type {
 	ResolvedPackage,
 	RootResolution,
 } from "./resolve.js";
-import { compareResolved, keyOf, recordResolved } from "./resolve.js";
+import { keyOf, recordResolved, resolveBeside } from "./resolve.js";
 import type { PackageSpec } from "./spec.js";
 import { formatSpec } from "./spec.js";
 
@@ -43,11 +43,21 @@ export type LockedResolveOptions = ResolveOptions & {
 	 * whole feature exists to catch, so it is reported rather than papered over.
 	 */
 	readonly declared?: ReadonlyArray<string> | undefined;
+	/**
+	 * Specs to bundle beside the lockfile's graph.
+	 *
+	 * The lockfile pins none of them. Each resolves as it would in a run of its
+	 * own, dependencies included, and the two graphs are merged by package key,
+	 * so a package both reach is bundled once.
+	 */
+	readonly specs?: ReadonlyArray<PackageSpec> | undefined;
 };
 
 /**
  * Turns a parsed lockfile into a resolution, pinning every version. Every
  * package it pins belongs to the run's default ecosystem.
+ *
+ * `options.specs` resolve separately and join the result, their roots first.
  */
 export const resolveLocked = (
 	lock: LockedTree,
@@ -55,8 +65,13 @@ export const resolveLocked = (
 ): Effect.Effect<Resolution, BundlerError, Registry | Progress.Progress> =>
 	Effect.gen(function* () {
 		const roots = selectRoots(lock, options);
+		const { specs = [] } = options;
 
-		yield* Progress.emit({ _tag: "PhaseStarted", phase: Phase.Resolve, total: roots.length });
+		yield* Progress.emit({
+			_tag: "PhaseStarted",
+			phase: Phase.Resolve,
+			total: roots.length + specs.length,
+		});
 
 		const gap = findGaps(lock, roots, options.declared);
 		if (gap !== null) return yield* Effect.fail(gap);
@@ -130,13 +145,17 @@ export const resolveLocked = (
 			}
 		}
 
+		// Once the pinned graph is complete, so that no range a spec brings in can
+		// move a version the lockfile chose.
+		const resolution = yield* resolveBeside(specs, options, {
+			roots: rootResolutions,
+			packages: [...resolved.values()],
+			warnings,
+		});
+
 		yield* Progress.emit({ _tag: "PhaseCompleted", phase: Phase.Resolve });
 
-		return {
-			roots: rootResolutions,
-			packages: [...resolved.values()].toSorted(compareResolved),
-			warnings,
-		};
+		return resolution;
 	});
 
 /* -------------------------------------------------------------------------- */

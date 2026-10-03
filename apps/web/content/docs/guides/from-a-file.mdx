@@ -120,9 +120,19 @@ packall --spec-file approved-packages.txt --spec-file extra.txt typescript@next
 
 `--specs-file` is the same flag under a second name.
 
-`--spec-file` works beside `--file` too, unless a lockfile pins that file. A pinned run
-bundles what the lockfile records and nothing else, so it stops and prints the commands
-that work. Specs on the command line get the same answer.
+`--spec-file` works beside `--file` too, and so do specs on the command line. A lockfile
+pins the file's dependencies and none of these specs. Each spec resolves as it would in a
+run of its own, and so do its dependencies:
+
+```
+$ packall --file package.json react
+
+  pinned by ./pnpm-lock.yaml (pnpm, lockfileVersion 9.0)
+  1 spec resolved fresh, outside the lockfile
+```
+
+That bundle holds the `react` the lockfile pins and the newest `react`. When a spec asks
+for a version the lockfile already pins, the run downloads that package once.
 
 For a restricted network this is often the better fit: the file is a reviewable record
 of what was approved, it lives in version control next to the change that introduced it,

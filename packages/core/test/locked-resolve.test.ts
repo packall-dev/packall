@@ -19,7 +19,7 @@ import { defaultResolveOptions } from "../src/options.js";
 import { platformTargets } from "../src/platform.js";
 import * as Progress from "../src/progress.js";
 import { Registry } from "../src/registry.js";
-import { fakeEcosystems } from "./fake-ecosystem.js";
+import { fakeEcosystems, parseSpec } from "./fake-ecosystem.js";
 import { layerFakeRegistry, makeFakeRegistry, type Catalog } from "./fake-registry.js";
 
 const run = <A, E>(
@@ -121,6 +121,65 @@ describe("resolveLocked", () => {
 			) as Effect.Effect<unknown, unknown, never>,
 		);
 		expect([...log.packuments].toSorted()).toEqual(["alpha", "tool", "tslib"]);
+	});
+
+	describe("with specs beside the lockfile", () => {
+		const beside = (...specs: ReadonlyArray<string>) =>
+			run(resolveLocked(pinned, opts({ specs: specs.map(parseSpec) })), catalog);
+
+		it("holds the locked version and the one the spec resolves to", async () => {
+			const resolution = await beside("alpha");
+			expect
+				.soft(names(resolution.packages))
+				.toEqual([
+					"alpha@1.2.3",
+					"alpha@1.9.0",
+					"tool@2.0.0",
+					"tslib@2.6.0",
+					"tslib@2.8.1",
+				]);
+			expect
+				.soft(resolution.roots.map((root) => `${root.spec.name}@${root.versions.join()}`))
+				.toEqual(["alpha@1.9.0", "alpha@1.2.3", "tool@2.0.0"]);
+		});
+
+		// The spec asks for the version the lockfile pins, and `tslib@^2` under it
+		// is still a range: 2.8.1 for the spec, 2.6.0 for the file.
+		it("pins the file's graph only, so a spec's dependencies resolve fresh", async () => {
+			const resolution = await beside("alpha@1.2.3");
+			const [spec, locked] = resolution.roots;
+			expect.soft(spec?.closure).toEqual(["fake:alpha@1.2.3", "fake:tslib@2.8.1"]);
+			expect.soft(locked?.closure).toEqual(["fake:alpha@1.2.3", "fake:tslib@2.6.0"]);
+		});
+
+		it("holds a package both graphs reach once, with the reasons from each", async () => {
+			const resolution = await beside("alpha@1.2.3", "tslib@2.6.0");
+			const tslib = resolution.packages.filter((pkg) => pkg.name === "tslib");
+			expect
+				.soft(names(resolution.packages.filter((pkg) => pkg.name === "alpha")))
+				.toEqual(["alpha@1.2.3"]);
+			expect.soft(names(tslib)).toEqual(["tslib@2.6.0", "tslib@2.8.1"]);
+			expect.soft(tslib[0]?.reasons).toEqual([
+				{ _tag: "Edge", from: "alpha@1.2.3", kind: "prod" },
+				{ _tag: "Root", spec: "tslib@2.6.0" },
+			]);
+		});
+
+		it("resolves both graphs in one phase, counted together", async () => {
+			const events = await Effect.runPromise(
+				Effect.gen(function* () {
+					const collector = yield* Progress.makeCollector;
+					yield* resolveLocked(pinned, opts({ specs: [parseSpec("alpha")] })).pipe(
+						Effect.provide(Layer.merge(layerFakeRegistry(catalog), collector.layer)),
+					);
+					return yield* collector.events;
+				}),
+			);
+			expect(events.filter((event) => event._tag !== "PackageResolved")).toEqual([
+				{ _tag: "PhaseStarted", phase: "resolve", total: 3 },
+				{ _tag: "PhaseCompleted", phase: "resolve" },
+			]);
+		});
 	});
 });
 
