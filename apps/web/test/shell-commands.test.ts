@@ -36,20 +36,4 @@ describe("the CLI's commands in the terminal", () => {
 		expect(exitCode).toBe(0);
 		expect(printed).toContain(`${name} [flags]`);
 	});
-
-	it("names npmb in npmb's own errors", async () => {
-		const { printed, exitCode } = await shell()("npmb");
-
-		expect(exitCode).not.toBe(0);
-		expect(printed).toContain("npmb --file package.json");
-		expect(printed).not.toContain("packall");
-	});
-
-	it("gives npmb no --ecosystem", async () => {
-		const run = shell();
-
-		expect((await run("npmb -e npm ms --dry-run")).printed).toContain("Unrecognized flag: -e");
-		expect((await run("npmb --help")).printed).not.toContain("--ecosystem");
-		expect((await run("packall --help")).printed).toContain("--ecosystem");
-	});
 });

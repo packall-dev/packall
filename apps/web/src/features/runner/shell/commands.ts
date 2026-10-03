@@ -317,7 +317,7 @@ const runPackall = async (
 		signal: options.signal(),
 	});
 
-	countRun(args, result);
+	countRun(command, args, result);
 
 	// Only a finished run is offered for download. A run that was
 	// interrupted halfway leaves a partial tree, and a half-written tarball

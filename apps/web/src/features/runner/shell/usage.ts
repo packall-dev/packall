@@ -1,3 +1,4 @@
+import type { BundleCommand } from "@packall/cli";
 import { descriptors } from "@packall/cli";
 import { Layouts } from "@packall/core";
 import { track } from "@/lib/analytics";
@@ -6,9 +7,9 @@ import { RunOutcome } from "@/lib/browser";
 
 const LAYOUT_FLAG = `--${descriptors.layout.name}`;
 
-/** Counts a `packall` run, but not a help screen, a version or a usage error. */
-export function countRun(args: ReadonlyArray<string>, result: RunResult) {
-	if (result.hasRun) track("run", runEvent(args, result));
+/** Counts a run of `command`, but not a help screen, a version or a usage error. */
+export function countRun(command: BundleCommand, args: ReadonlyArray<string>, result: RunResult) {
+	if (result.hasRun) track("run", runEvent(command, args, result));
 }
 
 /** Counts a `download` that handed at least one file over, however many it was. */
@@ -17,13 +18,15 @@ export function countDownload() {
 }
 
 /**
- * What a run is counted as: how it ended, and the layout that was asked for.
+ * What a run is counted as: the command that ran, how it ended, and the layout
+ * that was asked for.
  *
- * Both come from fixed vocabularies, so nothing typed on the command line
- * reaches the event unless it names a layout.
+ * All three come from fixed vocabularies, so nothing typed on the command line
+ * reaches the event unless it names a command the terminal registers or a
+ * layout.
  */
-export function runEvent(args: ReadonlyArray<string>, result: RunResult) {
-	return { outcome: outcomeOf(result), layout: requestedLayout(args) };
+export function runEvent(command: BundleCommand, args: ReadonlyArray<string>, result: RunResult) {
+	return { program: command.name, outcome: outcomeOf(result), layout: requestedLayout(args) };
 }
 
 function outcomeOf(result: RunResult) {

@@ -8,6 +8,7 @@ import * as Path from "effect/Path";
 import { describe, expect, it } from "vitest";
 
 import type { BundleContext, BundleResult, Resolution, ResolvedPackage } from "@packall/core";
+import { parseSpecs } from "@packall/core";
 import type { Config } from "../src/config.js";
 import { ecosystemsFor } from "../src/ecosystems.js";
 import type { Ecosystem } from "../src/enums/ecosystem.js";
@@ -845,6 +846,14 @@ describe("foreignSpecsError", () => {
 
 	it("lets a fixed command take a prefix naming its own ecosystem", () => {
 		expect(foreignSpecsError([own], npmb)).toBeUndefined();
+	});
+
+	// The check reads what the parser decided, never the text: a `:` only
+	// names an ecosystem when the router knows the id before it.
+	it("takes npm:react and react alike, through the real parser", () => {
+		const { specs } = parseSpecs(["npm:react", "react"], ecosystemsFor(Option.some("npm")));
+		expect(specs).toHaveLength(2);
+		expect(foreignSpecsError(specs, npmb)).toBeUndefined();
 	});
 
 	it("refuses a prefix naming another ecosystem, and names packall", () => {
