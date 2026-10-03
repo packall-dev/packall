@@ -305,6 +305,7 @@ const edgesOf = (
 		{ ecosystem, name: manifest.name, version: manifest.version },
 		options.ecosystems,
 	);
+	const prefix = ecosystem === options.ecosystems.default.id ? "" : `${ecosystem}:`;
 	const tasks: Array<Task> = [];
 	const warnings: Array<ResolutionWarning> = [];
 
@@ -322,7 +323,7 @@ const edgesOf = (
 				warnings.push({
 					from,
 					message:
-						`Skipped ${name}@${target.raw} (${target.reason}) — it cannot be fetched from a ` +
+						`Skipped ${prefix}${name}@${target.raw} (${target.reason}) — it cannot be fetched from a ` +
 						`registry. Vendor it separately if the offline install needs it.`,
 				});
 				continue;

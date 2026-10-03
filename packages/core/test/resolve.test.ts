@@ -293,6 +293,19 @@ describe("resolve — two ecosystems", () => {
 			/^Optional dependency other:ghost@1\.0\.0 could not be resolved/,
 		);
 	});
+
+	it("names a dependency no registry serves in its own ecosystem", async () => {
+		const unsupported: Catalog = {
+			app: { "1.0.0": { dependencies: { ws: "workspace:*" } } },
+		};
+		const resolution = await run(resolve(specs, opts({ ecosystems })), unsupported);
+		const skipped = resolution.warnings
+			.map((warning) => warning.message)
+			.filter((message) => message.startsWith("Skipped"));
+		expect(skipped).toHaveLength(2);
+		expect(skipped[0]).toMatch(/^Skipped ws@workspace:\* /);
+		expect(skipped[1]).toMatch(/^Skipped other:ws@workspace:\* /);
+	});
 });
 
 /* -------------------------------------------------------------------------- */
