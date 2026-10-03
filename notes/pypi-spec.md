@@ -677,7 +677,10 @@ registry, whoever holds the name there supplies the package.
 are npm's. PyPI builds its list from `--registry pypi:` entries and the discovered index, and has
 no scopes. Nothing on the seam mentions a scope.
 
-The bundle manifest records which registry served each package when a run had more than one to
+**The registry that answered for a package serves its artifacts.** The resolved package records
+it, and the download uses that record. It does not ask again by name, which with
+`--rewrite-tarball-host` would send the request to the first candidate after a later one resolved
+the package. The bundle manifest shows the same record when a run had more than one registry to
 choose from.
 
 ---
@@ -749,9 +752,16 @@ type Edge<Metadata = unknown> = {
 
 `core` reads `optional` to decide whether an edge that cannot be resolved stops the run, and prints
 `label` in a reason (`optional:esbuild@0.23.0`). npm's labels are `prod`, `optional`, `peer` and
-`dev`, so its bundles do not change. `metadata` is the ecosystem's: npm keeps a package's `os`,
-`cpu` and `libc` there, and PyPI keeps an edge's marker. `core` carries it, hands it back, and
-never reads it.
+`dev`, so its bundles do not change.
+
+**A manifest and an edge each carry `metadata`, and it is the ecosystem's.** npm publishes `os`,
+`cpu` and `libc` on the package, so they sit on the manifest. PEP 508 puts a marker on the edge, so
+PyPI's sits there. `core` carries both, hands them back, and never reads them.
+
+**The ecosystem decides with the edge and the package it led to.** npm narrows by platform only
+along an optional edge: a required dependency filtered by platform would give a bundle that
+installs nowhere. That rule is npm's, so `core` asks the ecosystem with both in hand and does not
+test the edge itself.
 
 **The metadata type is a parameter of `Ecosystem`.** `NpmEcosystem extends Ecosystem<NpmMetadata>`
 and the router holds `Ecosystem<unknown>`, with no assertion on either side. That assignment
