@@ -32,7 +32,16 @@ function Row(props: RowProps) {
 	return (
 		<div className={"grid gap-1 p-4 sm:grid-cols-[16rem_1fr] sm:gap-6"}>
 			<div>
-				<code className={"text-sm font-medium"}>{signature(flag)}</code>
+				<code className={"text-sm font-medium text-balance"}>
+					<span className={"whitespace-nowrap"}>{`--${flag.name}`}</span>
+					{flag.alias === undefined ? null : (
+						<>
+							{", "}
+							<span className={"whitespace-nowrap"}>{formatAlias(flag.alias)}</span>
+						</>
+					)}
+					{flag.metavar === undefined ? null : ` ${flag.metavar}`}
+				</code>
 				<Requires flag={flag} />
 			</div>
 			<div className={"text-sm text-fd-muted-foreground"}>
@@ -42,13 +51,6 @@ function Row(props: RowProps) {
 		</div>
 	);
 }
-
-const signature = (flag: FlagDescriptor): string => {
-	const alias = flag.alias === undefined ? "" : `, ${formatAlias(flag.alias)}`;
-	const metavar = flag.metavar === undefined ? "" : ` ${flag.metavar}`;
-
-	return `--${flag.name}${alias}${metavar}`;
-};
 
 /**
  * A flag that only means something alongside another one says so here, because
