@@ -1,4 +1,3 @@
-import { Prompt } from "effect/cli";
 /**
  * A question, drawn by a host with no `process` — which is what a page is.
  *
@@ -16,6 +15,7 @@ import { Prompt } from "effect/cli";
  * different failure is the one that shipped — a dev server, which leaves a
  * `process` object lying around, never reproduced it.
  */
+import { Prompt } from "effect/cli";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { InMemoryFs } from "just-bash/browser";
