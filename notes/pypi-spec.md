@@ -522,9 +522,14 @@ placed. It is string building, and browser-safe.
 
 ### Layouts, mixed runs
 
-A run nests by ecosystem **exactly when it holds more than one ecosystem**, the same condition
-under which something prints with a prefix, so `--dry-run` shows the shape before anything is
-written.
+A run nests by ecosystem **exactly when it holds more than one ecosystem**, and `--dry-run` shows
+the shape before anything is written.
+
+**Nesting and the prefix follow different conditions.** Nesting counts the ecosystems in the run.
+The prefix asks whether a package's ecosystem is the run's default (§ 1). `packall
+pypi:requests==2.32.3` holds one ecosystem, so it does not nest, and PyPI is not its default, so
+the package prints as `pypi:requests==2.32.3` and its `per-spec` archive is
+`pypi+requests==2.32.3.tgz`.
 
 - **Single-ecosystem runs write today's output**, byte-identical.
 - **`dir`, `single` and `flat`**: one directory per ecosystem at the root, the default included:
