@@ -29,6 +29,7 @@ import { defaultValues, flagEntries } from "./command";
 const isSharedByFlag = {
 	ecosystem: true,
 	spec: false,
+	specFile: true,
 	file: true,
 	prod: true,
 	lockfile: true,
@@ -73,6 +74,9 @@ const caveatByFlag = {
 	// The file flags. A shared link is a command, and a command names its
 	// inputs — so the path travels and the file does not, rather than the flag
 	// being dropped and the link quietly running something else.
+	[descriptors.specFile.name]:
+		"A shared link carries these paths, not the files. Whoever opens it needs files of the " +
+		"same names, or the run reports them missing.",
 	[descriptors.file.name]:
 		"A shared link carries this path, not the file. Whoever opens it needs a file of the " +
 		"same name, or the run reports it missing.",
@@ -109,18 +113,32 @@ const isDefault = (key: FlagKey, value: FlagValue): boolean =>
  * schema over a value has no say in what that value is called.
  */
 
-/** One key and one value, or nothing when the flag has nothing to say. */
-type Parameter = { readonly name: string; readonly value: string };
+/** One key and its value or values, or nothing when the flag has nothing to say. */
+type Parameter = { readonly name: string; readonly value: string | ReadonlyArray<string> };
+
+/** A list flag's entries, without the ones still empty. */
+const presentIn = (value: FlagValue): ReadonlyArray<string> => {
+	const items: ReadonlyArray<string> = Array.isArray(value) ? value : [];
+
+	return items.filter((item) => item.length > 0);
+};
 
 const parameterFor = (descriptor: FlagDescriptor, value: FlagValue): Parameter | undefined => {
+	if (descriptor.type._tag === "FileList") {
+		// Repeated, as the specs are: a path may hold a comma or a space, so it
+		// has no joined form to read back.
+		const paths = presentIn(value);
+
+		return paths.length === 0 ? undefined : { name: descriptor.name, value: paths };
+	}
+
 	if (descriptor.type._tag === "TextList") {
 		// Comma-joined rather than repeated, because that is a spelling the flag
 		// itself accepts — `--platform win32,linux` is documented — so the
 		// parameter stays a value somebody could paste onto a command line. The
 		// specs below are repeated instead, for the same reason inverted: a spec
 		// is a positional argument and has no comma form.
-		const items: ReadonlyArray<string> = Array.isArray(value) ? value : [];
-		const present = items.filter((item) => item.length > 0);
+		const present = presentIn(value);
 
 		return present.length === 0
 			? undefined
@@ -204,13 +222,21 @@ const TextListText = Schema.String.pipe(
 /** Anything a text flag would take, which is anything that is not nothing. */
 const Text = Schema.String.check(Schema.isMinLength(1));
 
-/** What a parameter reads as, or nothing when it reads as nothing. */
-type Reader = (raw: string) => FlagValue | undefined;
+/** What a parameter's occurrences read as, or nothing when they read as nothing. */
+type Reader = (raw: ReadonlyArray<string>) => FlagValue | undefined;
 
 const readWith = <A extends FlagValue>(schema: Schema.Codec<A, string>): Reader => {
 	const decode = Schema.decodeUnknownOption(schema);
 
-	return (raw) => Option.getOrUndefined(decode(raw));
+	// The last occurrence wins, as the last of two identical flags does.
+	return (raw) => Option.getOrUndefined(decode(raw.at(-1)));
+};
+
+/** Every occurrence is a path of its own, as every `--spec-file` is. */
+const readEach: Reader = (raw) => {
+	const present = raw.filter((path) => path.length > 0);
+
+	return present.length === 0 ? undefined : present;
 };
 
 /** The schema the flag's own declaration implies. */
@@ -224,6 +250,8 @@ const readerFor = (descriptor: FlagDescriptor): Reader => {
 			return readWith(Schema.Literals(descriptor.type.choices));
 		case "TextList":
 			return readWith(TextListText);
+		case "FileList":
+			return readEach;
 		default:
 			return readWith(Text);
 	}
@@ -279,11 +307,7 @@ export const fromSearch = (search: SearchValues): CommandState => {
 		const target = targetByParameter.get(parameter);
 		if (target === undefined) continue;
 
-		// The last occurrence wins, as the last of two identical flags does.
-		const last = occurrences(raw).at(-1);
-		if (last === undefined) continue;
-
-		const value = target.read(last);
+		const value = target.read(occurrences(raw));
 		if (value === undefined) continue;
 
 		chosen.set(target.key, typeof value === "boolean" && target.isNegated ? !value : value);

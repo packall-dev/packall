@@ -13,7 +13,6 @@ import {
 	readInputFile,
 } from "@packall/core";
 import type { Config } from "../config.js";
-import { ecosystemsFor } from "../ecosystems.js";
 import { relativeToCwd } from "../summary.js";
 import { Tty } from "../tty.js";
 
@@ -192,7 +191,6 @@ export const pinFromLockfile = (
 
 		const parsed = yield* readInputFile(chosen.path, {
 			includeDev: !config.prod,
-			ecosystems: ecosystemsFor(config.ecosystem),
 			// Only scope when the file was found by walking up. A sibling lockfile
 			// belongs to this project whole, and pinning it to importer "." would
 			// reject the single-project files that have no workspace entries at all.

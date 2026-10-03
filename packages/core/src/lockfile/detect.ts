@@ -8,7 +8,7 @@ export type LockfileDetection =
 	/**
 	 * Recognisably a lockfile, but not one we can read. Named explicitly so the
 	 * error says "yarn.lock is not supported yet" rather than leaving somebody to
-	 * work out why their file parsed as a spec list.
+	 * work out why their file was not recognised.
 	 */
 	| { readonly _tag: "Unsupported"; readonly label: string; readonly hint: string }
 	| { readonly _tag: "NotALockfile" };

@@ -50,12 +50,15 @@ Specs are `lodash`, `react@18.2.0`, `@babel/core@^7`, `typescript@next`.
 importable root. `--max-versions N` keeps the N newest. `--include-prerelease` lets
 prereleases satisfy ranges.
 
-**FR-6 — `--file` accepts three shapes, detected by content.** ✅
-A `package.json` (bundles its dependencies; `--prod` skips devDependencies), a lockfile, or
-a newline-delimited spec list with `#` and `//` comments. Detection is by content rather
-than extension, so `--file deps.json` and `--file my-packages` both do the obvious thing. A
+**FR-6 — `--file` accepts two shapes, detected by content.** ✅
+A `package.json` (bundles its dependencies; `--prod` skips devDependencies) or a lockfile.
+Detection is by content rather than extension, so `--file deps.json` does the obvious thing. A
 lockfile is checked for first, because `package-lock.json` and `package.json` are both JSON
-objects and only the content distinguishes them.
+objects and only the content distinguishes them. `--file` refuses anything else with an error
+that names `--spec-file`.
+
+`--spec-file` reads a newline-delimited spec list with `#` and `//` comments. It takes a file of
+any name, repeats, and combines with `--file`. `--dry-run` echoes it as its path.
 
 **FR-7 — Lockfiles pin the whole graph.** ✅
 `package-lock.json` (v1–v3), `npm-shrinkwrap.json`, `pnpm-lock.yaml` (v5, v6, v9) and

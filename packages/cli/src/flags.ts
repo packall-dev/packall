@@ -77,6 +77,13 @@ const fileFlag = (descriptor: Descriptor<"File">) =>
 		Flag.optional,
 	);
 
+/** Repeatable; absent yields an empty list rather than nothing. */
+const fileListFlag = (descriptor: Descriptor<"FileList">) =>
+	Flag.file(descriptor.name, { mustExist: descriptor.type.mustExist }).pipe(
+		common(descriptor),
+		Flag.atLeast(0),
+	);
+
 const directoryFlag = (descriptor: Descriptor<"Directory">): Flag.Flag<string> =>
 	Flag.directory(descriptor.name).pipe(
 		common(descriptor),
@@ -92,6 +99,7 @@ export const specsArgument = Argument.string(specsDescriptor.name).pipe(
 export const flags = {
 	ecosystem: choiceFlag(descriptors.ecosystem),
 	spec: textListFlag(descriptors.spec),
+	specFile: fileListFlag(descriptors.specFile),
 	file: fileFlag(descriptors.file),
 	prod: booleanFlag(descriptors.prod),
 	lockfile: textFlag(descriptors.lockfile),

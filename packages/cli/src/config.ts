@@ -24,6 +24,8 @@ export type Config = {
 	readonly specs: ReadonlyArray<string>;
 	/** `--ecosystem`, or a fixed command's own. Absent means npm. */
 	readonly ecosystem: Option.Option<Ecosystem>;
+	/** Every `--spec-file`, in the order given. */
+	readonly specFile: ReadonlyArray<string>;
 	readonly file: Option.Option<string>;
 	readonly prod: boolean;
 	readonly lockfile: string;

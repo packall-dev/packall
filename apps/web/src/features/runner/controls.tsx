@@ -1,6 +1,8 @@
+import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
 import type { FlagDescriptor } from "@packall/cli";
+import { formatAlias } from "@packall/cli";
 import { Badge } from "@/ui/components/badge";
 import { Button } from "@/ui/components/button";
 import { Input } from "@/ui/components/input";
@@ -9,6 +11,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/ui/components/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui/components/tooltip";
 import type { FlagValue } from "./command";
 import { FileControl } from "./file-control";
+import { createFilePicks } from "./file-picks";
 import { caveatByName } from "./share";
 import type { AttachedFile } from "./shell/session";
 
@@ -59,6 +62,15 @@ export function FlagControl(props: FlagControlProps) {
 			);
 		case "TextList":
 			return <ChipsControl value={value} isDisabled={isDisabled} onChange={onChange} />;
+		case "FileList":
+			return (
+				<FileListControl
+					isDisabled={isDisabled}
+					value={value}
+					onAttach={onAttach}
+					onChange={onChange}
+				/>
+			);
 		case "Integer":
 			return <NumberControl value={value} isDisabled={isDisabled} onChange={onChange} />;
 		case "File":
@@ -253,6 +265,90 @@ function ChipsControl(props: ValueProps) {
 	);
 }
 
+type FileListProps = ValueProps & {
+	onAttach: (file: AttachedFile) => void;
+};
+
+/**
+ * Attached files, each one a chip.
+ *
+ * A file attached under a name already in the list replaces it, because the
+ * name is the path the command reads.
+ */
+function FileListControl(props: FileListProps) {
+	const { value, isDisabled, onChange, onAttach } = props;
+
+	const inputRef = useRef<HTMLInputElement>(null);
+
+	const names: ReadonlyArray<string> = Array.isArray(value) ? value : [];
+
+	const [picks] = useState(createFilePicks);
+
+	// The list as it is now, for a read that finishes after it has changed.
+	const latestNames = useRef(names);
+
+	useEffect(() => {
+		latestNames.current = names;
+	});
+
+	function write(next: ReadonlyArray<string>) {
+		// Kept here as well as by the effect, so that two reads finishing
+		// before the next render do not both start from the same list.
+		latestNames.current = next;
+		onChange(next);
+	}
+
+	async function handleFiles(picked: ReadonlyArray<File>) {
+		// Emptied so that a file removed from the list can be picked again.
+		if (inputRef.current !== null) inputRef.current.value = "";
+
+		const files = await picks.read(picked);
+
+		// A chip appears only once its file is attached, so Run never names a
+		// file the terminal does not have yet.
+		for (const file of files) onAttach(file);
+		write([...new Set([...latestNames.current, ...files.map((file) => file.name)])]);
+	}
+
+	function handleRemove(name: string) {
+		// Before the list changes, so a read still pending for this name
+		// cannot bring the chip back.
+		picks.remove(name);
+		write(latestNames.current.filter((other) => other !== name));
+	}
+
+	return (
+		<div className={"flex flex-wrap items-center gap-1"}>
+			{names.map((name) => (
+				<Chip
+					key={name}
+					isDisabled={isDisabled}
+					label={name}
+					onRemove={() => handleRemove(name)}
+				/>
+			))}
+
+			<input
+				ref={inputRef}
+				multiple
+				className={"hidden"}
+				disabled={isDisabled}
+				type={"file"}
+				onChange={(event) => void handleFiles([...(event.target.files ?? [])])}
+			/>
+
+			<Button
+				disabled={isDisabled}
+				size={"sm"}
+				variant={"outline"}
+				onClick={() => inputRef.current?.click()}
+			>
+				attach files…
+			</Button>
+		</div>
+	);
+}
+
 type ChipProps = {
 	label: string;
 	isDisabled?: boolean | undefined;
@@ -314,7 +410,9 @@ export function ControlRow(props: RowProps) {
 				<code className={"text-sm text-terminal-accent"}>
 					{`--${descriptor.name}`}
 					{descriptor.alias === undefined ? null : (
-						<span className={"text-terminal-dim"}>{`, -${descriptor.alias}`}</span>
+						<span className={"text-terminal-dim"}>
+							{`, ${formatAlias(descriptor.alias)}`}
+						</span>
 					)}
 				</code>
 				<HintIcon

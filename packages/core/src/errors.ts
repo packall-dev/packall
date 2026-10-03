@@ -2,6 +2,7 @@
 export type BundlerError =
 	| InvalidSpecError
 	| InvalidInputFileError
+	| UnrecognizedInputFileError
 	| LockfileError
 	| LockfileIncompleteError
 	| LockfileOutOfDateError
@@ -39,7 +40,7 @@ export class InvalidSpecError extends BundlerErrorBase {
 	}
 }
 
-/** `--file` pointed at something that is neither a usable package.json nor a spec list. */
+/** An input file or a spec file could not be read, or holds nothing to bundle. */
 export class InvalidInputFileError extends BundlerErrorBase {
 	readonly _tag = "InvalidInputFileError" as const;
 	readonly path: string;
@@ -48,6 +49,19 @@ export class InvalidInputFileError extends BundlerErrorBase {
 		super(`Cannot read specs from ${path}: ${reason}`, options);
 		this.path = path;
 		this.reason = reason;
+	}
+}
+
+/**
+ * An input file's content is neither a package.json nor a lockfile. A list of
+ * specs is such a file, and `readSpecFile` reads it.
+ */
+export class UnrecognizedInputFileError extends BundlerErrorBase {
+	readonly _tag = "UnrecognizedInputFileError" as const;
+	readonly path: string;
+	constructor(path: string) {
+		super(`Cannot read specs from ${path}: it is neither a package.json nor a lockfile`);
+		this.path = path;
 	}
 }
 

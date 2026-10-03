@@ -15,6 +15,7 @@ export {
 	descriptors,
 	flagDescriptors,
 	FlagGroup,
+	formatAlias,
 	specsDescriptor,
 } from "./descriptors.js";
 export { flags, specsArgument } from "./flags.js";

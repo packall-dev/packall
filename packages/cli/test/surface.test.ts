@@ -11,6 +11,8 @@
  * `packall --foo` produces. That also makes the file a safety net for changing
  * *how* the flags are declared, which is exactly what it is here for.
  */
+import { resolve } from "node:path";
+
 import { NodeServices } from "@effect/platform-node";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
@@ -108,7 +110,7 @@ describe("command surface — defaults", () => {
 		expect(await valueOf(["ms"], key)).toBe(expected);
 	});
 
-	it.each([["platform"], ["forceSpec"], ["spec"]])(
+	it.each([["platform"], ["forceSpec"], ["spec"], ["specFile"]])(
 		"%s collects into an empty list",
 		async (key) => {
 			expect(await valueOf(["ms"], key)).toEqual([]);
@@ -138,6 +140,15 @@ describe("command surface — aliases", () => {
 		["-y", "yes"],
 	])("%s is short for --%s", async (alias, key) => {
 		expect(await valueOf(["ms", alias], key)).toBe(true);
+	});
+
+	it("--specs-file is a second name for --spec-file", async () => {
+		expect(
+			await valueOf(
+				["--spec-file", "package.json", "--specs-file", "tsconfig.json"],
+				"specFile",
+			),
+		).toEqual([resolve("package.json"), resolve("tsconfig.json")]);
 	});
 });
 
@@ -252,6 +263,13 @@ describe("command surface — per command", () => {
 	it("packall offers --ecosystem and npmb does not", async () => {
 		expect.soft(await helpOf(bundleCommand)).toContain("--ecosystem");
 		expect.soft(await helpOf(npmbCommand)).not.toContain("--ecosystem");
+	});
+
+	it.each([
+		["packall", bundleCommand],
+		["npmb", npmbCommand],
+	])("%s --help prints the long alias with two dashes", async (_name, command) => {
+		expect(await helpOf(command)).toContain("--spec-file, --specs-file");
 	});
 
 	// A fixed command has one ecosystem, so even its own id is not a flag value.

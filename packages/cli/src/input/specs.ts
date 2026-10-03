@@ -3,8 +3,8 @@ import type * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import type { Command } from "effect/unstable/cli";
 
-import type { LockedTree, PackageSpec } from "@packall/core";
-import { InputFileKind, parseSpecs, readInputFile } from "@packall/core";
+import type { Ecosystems, LockedTree, PackageSpec } from "@packall/core";
+import { InputFileKind, parseSpecs, readInputFile, readSpecFile } from "@packall/core";
 import type { Config, Program } from "../config.js";
 import { cliConfig } from "../configs/cli.config.js";
 import { ecosystemsFor } from "../ecosystems.js";
@@ -16,6 +16,8 @@ import { pinFromLockfile } from "./lockfile.js";
 /** What the run will bundle, once `--file` and `--lockfile` have been settled. */
 export type ResolvedInput = {
 	readonly specs: ReadonlyArray<PackageSpec>;
+	/** The specs given as arguments, apart from those a file supplied. */
+	readonly typed: ReadonlyArray<PackageSpec>;
 	/** Set when the run is pinned; `specs` is then only for display. */
 	readonly lockfile?: LockedTree | undefined;
 	/** Echoed path of the lockfile in force, for the reproducible command. */
@@ -32,7 +34,10 @@ export type ResolvedInput = {
 	readonly detectionRan?: boolean | undefined;
 };
 
-/** Merges positional specs with anything from `--file`, and settles pinning. */
+/**
+ * Merges positional specs with those from `--spec-file` and `--file`, and
+ * settles pinning.
+ */
 export const collectInput = (
 	config: Config,
 	interactive: boolean,
@@ -41,33 +46,25 @@ export const collectInput = (
 		const tty = yield* Tty;
 		const { program = { name: cliConfig.name } } = config;
 		const ecosystems = ecosystemsFor(config.ecosystem);
-		const collected: Array<PackageSpec> = [];
-
-		if (config.specs.length > 0) {
-			const { specs, errors } = parseSpecs(config.specs, ecosystems);
-			if (errors.length > 0) {
-				return yield* Effect.fail(
-					new Error(
-						`${errors.length} invalid spec(s):\n` +
-							errors.map((error) => `    ${error.message}`).join("\n"),
-					),
-				);
-			}
-			collected.push(...specs);
-		}
+		const typed = dedupe(yield* parseTyped(config.specs, ecosystems));
 
 		const filePath = Option.getOrUndefined(config.file);
 		let lockfile: LockedTree | undefined;
 		let lockfilePath: string | undefined;
 		let declared: ReadonlyArray<string> | undefined;
 		let detectionRan = false;
+		let fromFile: ReadonlyArray<PackageSpec> = [];
 
 		if (filePath !== undefined) {
-			const parsed = yield* readInputFile(filePath, { includeDev: !config.prod, ecosystems });
+			const parsed = yield* readInputFile(filePath, { includeDev: !config.prod }).pipe(
+				Effect.catchTag("UnrecognizedInputFileError", () =>
+					Effect.fail(unrecognizedFileError(filePath, program, tty)),
+				),
+			);
 			for (const warning of parsed.warnings) {
 				tty.write(`  warning: ${warning}\n`);
 			}
-			collected.push(...parsed.specs);
+			fromFile = parsed.specs;
 
 			if (parsed.kind === InputFileKind.Lockfile) {
 				lockfile = parsed.lockfile;
@@ -81,18 +78,16 @@ export const collectInput = (
 					declared = parsed.required;
 					// The lockfile supersedes the ranges: its roots are the same
 					// dependencies, already pinned.
-					collected.length = 0;
-					collected.push(...pinned.specs);
+					fromFile = pinned.specs;
 				}
 			}
 		}
 
-		yield* failWith(foreignSpecsError(collected, program));
-
 		// The two resolution modes cannot be merged into one plan — one reproduces
 		// a graph, the other satisfies ranges — so this is refused rather than
-		// half-honoured.
-		if (lockfile !== undefined && config.specs.length > 0) {
+		// half-honoured. Refused before a spec file is read, so that a fault in a
+		// file this run cannot use is not what gets reported.
+		if (lockfile !== undefined && (config.specs.length > 0 || config.specFile.length > 0)) {
 			return yield* Effect.fail(
 				specsWithLockfileError(
 					config,
@@ -102,6 +97,13 @@ export const collectInput = (
 				),
 			);
 		}
+
+		const listed = yield* Effect.forEach(config.specFile, (specFile) =>
+			readSpecFile(specFile, ecosystems),
+		);
+		const collected = [...typed, ...listed.flat(), ...fromFile];
+
+		yield* failWith(foreignSpecsError(collected, program));
 
 		if (collected.length === 0) {
 			const { name } = program;
@@ -115,8 +117,37 @@ export const collectInput = (
 			);
 		}
 
-		return { specs: dedupe(collected), lockfile, lockfilePath, declared, detectionRan };
+		return { specs: dedupe(collected), typed, lockfile, lockfilePath, declared, detectionRan };
 	});
+
+/** The specs given as arguments, or a failure that names each one that is not a spec. */
+const parseTyped = (
+	raws: ReadonlyArray<string>,
+	ecosystems: Ecosystems,
+): Effect.Effect<ReadonlyArray<PackageSpec>, Error> => {
+	const { specs, errors } = parseSpecs(raws, ecosystems);
+	if (errors.length === 0) return Effect.succeed(specs);
+
+	return Effect.fail(
+		new Error(
+			`${errors.length} invalid spec(s):\n` +
+				errors.map((error) => `    ${error.message}`).join("\n"),
+		),
+	);
+};
+
+/**
+ * Refuses a `--file` that is neither of the files it reads. A list of specs is
+ * the likely one, so the message gives the command that reads a list.
+ */
+const unrecognizedFileError = (filePath: string, program: Program, tty: Tty.Service): Error => {
+	const shown = quoteArgument(relativeToCwd(filePath, tty));
+
+	return new Error(
+		`--file reads a package.json or a lockfile, and ${shown} is neither.\n` +
+			`  Read a list of specs with --spec-file:  ${program.name} --spec-file ${shown}`,
+	);
+};
 
 const failWith = (error: Error | undefined): Effect.Effect<void, Error> =>
 	error === undefined ? Effect.void : Effect.fail(error);
@@ -162,12 +193,16 @@ export const foreignSpecsError = (
  * send you round the same error a second time.
  */
 export const specsWithLockfileError = (
-	config: Pick<Config, "specs" | "out" | "program">,
+	config: Pick<Config, "specs" | "out" | "program"> & Partial<Pick<Config, "specFile">>,
 	lockfilePath: string | undefined,
 	filePath: string | undefined,
 	tty: Tty.Service,
 ): Error => {
-	const specs = config.specs.map(quoteArgument).join(" ");
+	const { specFile = [] } = config;
+	const specs = [
+		...config.specs.map(quoteArgument),
+		...specFile.flatMap((file) => ["--spec-file", quoteArgument(relativeToCwd(file, tty))]),
+	].join(" ");
 	const out = relativeToCwd(config.out, tty);
 	const name = config.program?.name ?? cliConfig.name;
 	const separately = `${name} ${out === "." ? "" : `--out ${quoteArgument(out)} `}${specs}`;
@@ -196,9 +231,14 @@ export const specsWithLockfileError = (
 
 	// Named individually when there is one, counted when there are several — the
 	// full list is already in both commands below, and repeating a dozen specs
-	// here would push the sentence off the terminal.
+	// here would push the sentence off the terminal. A spec file's are not
+	// counted, because the conflict is reported without reading it.
 	const subject =
-		config.specs.length === 1 ? specs : `those ${pluralize(config.specs.length, "spec")}`;
+		specFile.length > 0
+			? "the other specs"
+			: config.specs.length === 1
+				? specs
+				: `those ${pluralize(config.specs.length, "spec")}`;
 
 	return new Error(
 		"Cannot combine specs with a lockfile.\n" +

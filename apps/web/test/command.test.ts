@@ -155,6 +155,15 @@ describe("toArgv", () => {
 			]);
 		});
 
+		it("FileList", () => {
+			expect(argvFor({ specFile: ["approved.txt", "extra.txt"] })).toEqual([
+				"--spec-file",
+				"approved.txt",
+				"--spec-file",
+				"extra.txt",
+			]);
+		});
+
 		it("TextList, with a half-typed chip in it", () => {
 			expect(argvFor({ forceSpec: ["tsdown", ""] })).toEqual(["--force-spec", "tsdown"]);
 		});

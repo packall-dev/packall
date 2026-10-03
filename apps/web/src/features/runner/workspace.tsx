@@ -101,12 +101,15 @@ function useWorkspaceValue(
 
 	// The one thing Run waits for, and it is not a policy.
 	//
-	// `packall` with no packages and no `--file` has nothing to bundle — the CLI
+	// `packall` with no packages, no `--spec-file` and no `--file` has nothing to bundle — the CLI
 	// says so and exits, which is correct and is also a wasted click. This is a
 	// property of the command rather than a guess about what somebody wants.
 	// Copy stays live regardless, because an incomplete command is still worth
 	// taking somewhere else to finish.
-	const hasInput = specs.length > 0 || (typeof values.file === "string" && values.file !== "");
+	const hasInput =
+		specs.length > 0 ||
+		values.specFile.length > 0 ||
+		(typeof values.file === "string" && values.file !== "");
 
 	/** Replaces any file of the same name, so re-attaching does not accumulate. */
 	function attach(file: AttachedFile | undefined) {

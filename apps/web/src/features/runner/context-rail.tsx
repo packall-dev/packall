@@ -352,7 +352,11 @@ export function WorkspaceActions(props: ActionsProps) {
 					"col-span-2 flex items-center justify-center gap-2 rounded-lg bg-terminal-accent px-3 py-2 text-sm font-semibold text-primary-foreground transition-all duration-700 ease-fluid hover:opacity-90 focus-visible:ring-2 focus-visible:ring-terminal-accent focus-visible:outline-none active:translate-y-px disabled:opacity-40"
 				}
 				disabled={isBlocked}
-				title={isBlocked ? "Add a package, or attach a --file, to run this." : undefined}
+				title={
+					isBlocked
+						? "Add a package, or attach a --spec-file or a --file, to run this."
+						: undefined
+				}
 				type={"button"}
 				onClick={onRun}
 			>

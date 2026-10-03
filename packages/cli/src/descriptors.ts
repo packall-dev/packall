@@ -44,6 +44,8 @@ export type FlagType =
 	| { readonly _tag: "TextList" }
 	| { readonly _tag: "Choice"; readonly choices: ReadonlyArray<string> }
 	| { readonly _tag: "File"; readonly mustExist: boolean }
+	/** Repeatable, and absent means an empty list rather than nothing. */
+	| { readonly _tag: "FileList"; readonly mustExist: boolean }
 	| { readonly _tag: "Directory"; readonly default: string };
 
 /** When a flag only means something in the presence of another. */
@@ -55,6 +57,7 @@ export type FlagDependency = {
 
 export type FlagDescriptor = {
 	readonly name: string;
+	/** A second name. One letter is typed with one dash, a word with two. */
 	readonly alias?: string | undefined;
 	/** Placeholder shown in help, e.g. `PATH` in `--file PATH`. */
 	readonly metavar?: string | undefined;
@@ -63,6 +66,10 @@ export type FlagDescriptor = {
 	readonly type: FlagType;
 	readonly dependsOn?: FlagDependency | undefined;
 };
+
+/** An alias as it is typed: `-f` for a letter, `--specs-file` for a word. */
+export const formatAlias = (alias: string): string =>
+	alias.length === 1 ? `-${alias}` : `--${alias}`;
 
 export const specsDescriptor = {
 	name: "spec",
@@ -91,12 +98,23 @@ export const descriptors = {
 		group: FlagGroup.Input,
 		type: { _tag: "TextList" },
 	},
+	// A list of specs is this tool's own format, so it has a flag of its own
+	// and `--file` is left to the files an ecosystem defines.
+	specFile: {
+		name: "spec-file",
+		alias: "specs-file",
+		metavar: "PATH",
+		description:
+			"Read specs from a text file: one per line, each exactly as a positional spec is, with # and // comments. Repeatable",
+		group: FlagGroup.Input,
+		type: { _tag: "FileList", mustExist: true },
+	},
 	file: {
 		name: "file",
 		alias: "f",
 		metavar: "PATH",
 		description:
-			"Read specs from a file: a package.json (bundles its dependencies), a lockfile (bundles the versions it pins), or one spec per line with # and // comments. Detected by content, not extension",
+			"Read specs from a file: a package.json (bundles its dependencies) or a lockfile (bundles the versions it pins). Detected by content, not extension",
 		group: FlagGroup.Input,
 		type: { _tag: "File", mustExist: true },
 	},

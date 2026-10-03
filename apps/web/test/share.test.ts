@@ -56,6 +56,13 @@ describe("toSearch", () => {
 		});
 	});
 
+	// A path may hold a comma or a space, so it cannot join the way a platform does.
+	it("repeats a file list, one parameter for each path", () => {
+		expect(toSearchString(stateOf([], { specFile: ["approved list.txt", "a,b.txt"] }))).toBe(
+			"?spec-file=approved%20list.txt&spec-file=a,b.txt",
+		);
+	});
+
 	it("withholds --registry, and nothing else", () => {
 		const state = stateOf(["react"], {
 			registry: "https://registry.internal.example/",
@@ -140,6 +147,15 @@ describe("fromSearch", () => {
 	it("takes the last of a repeated flag, as a command line does", () => {
 		expect(fromSearch({ layout: ["single", "dir"] }).values.layout).toBe("dir");
 	});
+
+	it("takes every occurrence of a file list", () => {
+		expect
+			.soft(fromSearch({ "spec-file": "approved.txt" }).values.specFile)
+			.toEqual(["approved.txt"]);
+		expect
+			.soft(fromSearch({ "spec-file": ["approved list.txt", "a,b.txt"] }).values.specFile)
+			.toEqual(["approved list.txt", "a,b.txt"]);
+	});
 });
 
 describe("a parameter is checked against the flag it names", () => {
@@ -192,6 +208,7 @@ describe("a link, opened", () => {
 			timeout: 30_000,
 			out: "./bundles",
 			file: "package.json",
+			specFile: ["approved list.txt", "a,b.txt"],
 			maxVersions: 3,
 			allVersions: true,
 		});

@@ -18,7 +18,7 @@ type ControlValueOf<T> = T extends { readonly _tag: "Boolean"; readonly default:
 			? D extends string
 				? string
 				: string | undefined
-			: T extends { readonly _tag: "TextList" }
+			: T extends { readonly _tag: "TextList" | "FileList" }
 				? ReadonlyArray<string>
 				: T extends { readonly _tag: "Choice"; readonly choices: infer C }
 					? (C extends ReadonlyArray<infer U> ? U : never) | undefined
@@ -79,9 +79,10 @@ const fromEntriesOf = (entries: ReadonlyArray<readonly [FlagKey, unknown]>): Fla
 export const flagEntries = entriesOf<FlagDescriptor>(descriptors);
 
 const defaultOf = (descriptor: FlagDescriptor): unknown => {
-	if (descriptor.type._tag === "TextList") return [];
-	if (descriptor.type._tag === "Choice" || descriptor.type._tag === "File") return undefined;
-	return descriptor.type.default;
+	const { type } = descriptor;
+	if (type._tag === "TextList" || type._tag === "FileList") return [];
+	if (type._tag === "Choice" || type._tag === "File") return undefined;
+	return type.default;
 };
 
 /**
@@ -123,7 +124,7 @@ const argsFor = (descriptor: FlagDescriptor, value: unknown): ReadonlyArray<stri
 	const flag = `--${descriptor.name}`;
 	const negated = `--no-${descriptor.name}`;
 
-	if (descriptor.type._tag === "TextList") {
+	if (descriptor.type._tag === "TextList" || descriptor.type._tag === "FileList") {
 		if (!Array.isArray(value)) return [];
 		// Repeated rather than comma-joined. The flag accepts both, and one
 		// occurrence per value is the form that survives every shell intact —
