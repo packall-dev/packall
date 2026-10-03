@@ -20,7 +20,7 @@ The [documentation](https://packall.vercel.app/docs) covers every workflow, and 
 ## Install
 
 ```bash
-npm i -g @packall/cli   # then: packall … or npmb …
+npm i -g @packall/cli   # then: packall …, or npmb … for npm alone
 npx @packall/cli react@18   # or one-shot
 ```
 

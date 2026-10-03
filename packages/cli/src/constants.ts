@@ -1,4 +1,4 @@
-import pkgJson from "../package.json" with { type: "json" };
+import { cliConfig } from "./configs/cli.config.js";
 
-/** Kept in step with package.json; recorded in every bundle manifest. */
-export const VERSION = pkgJson.version;
+/** The version of this package: `cliConfig.version`, under the name it was first exported as. */
+export const VERSION = cliConfig.version;

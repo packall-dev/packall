@@ -3,6 +3,14 @@ import type * as Option from "effect/Option";
 import type { Layout } from "@packall/core";
 import type { Ecosystem } from "./enums/ecosystem.js";
 
+/** A command name the package installs, and the ecosystem that command is fixed to. */
+export type Program = {
+	/** The name as it is typed, and as every printed command repeats it. */
+	readonly name: string;
+	/** Absent for `packall`, which bundles from every ecosystem. */
+	readonly ecosystem?: Ecosystem | undefined;
+};
+
 /**
  * The shape the handler receives.
  *
@@ -10,9 +18,11 @@ import type { Ecosystem } from "./enums/ecosystem.js";
  * readable contract instead of a conditional type nobody can hover.
  */
 export type Config = {
+	/** The command this run was started as. Absent means `packall`. */
+	readonly program?: Program | undefined;
 	/** Positional specs, followed by every `--spec`. */
 	readonly specs: ReadonlyArray<string>;
-	/** Absent means npm. */
+	/** `--ecosystem`, or a fixed command's own. Absent means npm. */
 	readonly ecosystem: Option.Option<Ecosystem>;
 	readonly file: Option.Option<string>;
 	readonly prod: boolean;
@@ -43,4 +53,29 @@ export type Config = {
 	readonly quiet: boolean;
 	readonly interactive: boolean;
 	readonly yes: boolean;
+};
+
+/**
+ * Narrows the parsed arguments into `Config`, and makes `--spec` one more
+ * positional spec.
+ *
+ * `Argument.variadic` widens its element type to `unknown`, so the positional
+ * specs are narrowed here rather than asserted: `Argument.string` only ever
+ * produces strings, and a guard that is a no-op at runtime is still cheaper
+ * than a cast that stops the compiler checking the other thirty fields.
+ */
+export const toConfig = (
+	parsed: Omit<Config, "specs" | "program"> & {
+		readonly specs: ReadonlyArray<unknown>;
+		readonly spec: ReadonlyArray<string>;
+	},
+	program: Program,
+): Config => {
+	const { spec, specs, ...rest } = parsed;
+
+	return {
+		...rest,
+		program,
+		specs: [...specs.flatMap((item) => (typeof item === "string" ? item : [])), ...spec],
+	};
 };

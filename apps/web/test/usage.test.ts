@@ -8,6 +8,7 @@
 import { Bash } from "just-bash/browser";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { bundleCommand, npmbCommand } from "@packall/cli";
 import { shellCommands } from "../src/features/runner/shell/commands";
 import { runEvent } from "../src/features/runner/shell/usage";
 import { RunOutcome } from "../src/lib/browser";
@@ -16,25 +17,40 @@ const completed = { outcome: RunOutcome.Completed, exitCode: 0, hasRun: true };
 
 describe("runEvent", () => {
 	it("tells a success, a failure and an interruption apart", () => {
-		expect(runEvent([], completed).outcome).toBe("succeeded");
-		expect(runEvent([], { ...completed, exitCode: 1 }).outcome).toBe("failed");
+		expect(runEvent(bundleCommand, [], completed).outcome).toBe("succeeded");
+		expect(runEvent(bundleCommand, [], { ...completed, exitCode: 1 }).outcome).toBe("failed");
 		expect(
-			runEvent([], { outcome: RunOutcome.Interrupted, exitCode: 130, hasRun: true }).outcome,
+			runEvent(bundleCommand, [], {
+				outcome: RunOutcome.Interrupted,
+				exitCode: 130,
+				hasRun: true,
+			}).outcome,
 		).toBe("interrupted");
 	});
 
+	it.each([
+		["packall", bundleCommand],
+		["npmb", npmbCommand],
+	])("records a run of %s under that name", (name, command) => {
+		expect(runEvent(command, [], completed).program).toBe(name);
+	});
+
 	it("records the layout as it was asked for, in either spelling", () => {
-		expect(runEvent(["react", "--layout", "single"], completed).layout).toBe("single");
-		expect(runEvent(["--layout=flat", "react"], completed).layout).toBe("flat");
+		expect(runEvent(bundleCommand, ["react", "--layout", "single"], completed).layout).toBe(
+			"single",
+		);
+		expect(runEvent(bundleCommand, ["--layout=flat", "react"], completed).layout).toBe("flat");
 	});
 
 	it("says a run that did not ask for a layout left it at its default", () => {
-		expect(runEvent(["react@19.2.8"], completed).layout).toBe("default");
+		expect(runEvent(bundleCommand, ["react@19.2.8"], completed).layout).toBe("default");
 	});
 
 	it("never sends a layout value that is not a layout", () => {
-		expect(runEvent(["--layout", "@acme/private"], completed).layout).toBe("invalid");
-		expect(runEvent(["--layout"], completed).layout).toBe("invalid");
+		expect(runEvent(bundleCommand, ["--layout", "@acme/private"], completed).layout).toBe(
+			"invalid",
+		);
+		expect(runEvent(bundleCommand, ["--layout"], completed).layout).toBe("invalid");
 	});
 });
 
@@ -43,7 +59,13 @@ const HOME = "/home/user";
 /** A shell with the runner's commands, and the events it counts. */
 const countingShell = () => {
 	const events: Array<string> = [];
-	vi.stubGlobal("umami", { track: (event: string) => events.push(event) });
+	const programs: Array<unknown> = [];
+	vi.stubGlobal("umami", {
+		track: (event: string, data?: { readonly program?: unknown }) => {
+			events.push(event);
+			programs.push(data?.program);
+		},
+	});
 
 	const bash = new Bash({ cwd: HOME, env: { HOME, PWD: HOME } });
 	for (const command of shellCommands({
@@ -58,7 +80,11 @@ const countingShell = () => {
 		bash.registerCommand(command);
 	}
 
-	return { events, run: (line: string) => bash.exec(line, { cwd: HOME, env: { PWD: HOME } }) };
+	return {
+		events,
+		programs,
+		run: (line: string) => bash.exec(line, { cwd: HOME, env: { PWD: HOME } }),
+	};
 };
 
 describe("a run, as counted", () => {
@@ -84,5 +110,13 @@ describe("a run, as counted", () => {
 
 		expect(result.exitCode).not.toBe(0);
 		expect(shell.events).toEqual(["run"]);
+	});
+
+	it("counts each command under the name it was typed as", async () => {
+		const shell = countingShell();
+		await shell.run("packall --dry-run");
+		await shell.run("npmb --dry-run");
+
+		expect(shell.programs).toEqual(["packall", "npmb"]);
 	});
 });

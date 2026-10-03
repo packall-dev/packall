@@ -1,7 +1,8 @@
+import * as Option from "effect/Option";
 import { Command } from "effect/unstable/cli";
 
-import type { Config } from "./config.js";
-import { VERSION } from "./constants.js";
+import type { Program } from "./config.js";
+import { toConfig } from "./config.js";
 import { flags, specsArgument } from "./flags.js";
 import { run } from "./run.js";
 
@@ -17,33 +18,27 @@ const DESCRIPTION =
 	"Bundle npm packages and their complete dependency closure into tarballs you can carry " +
 	"across an air gap and import into a registry on a restricted network.";
 
-/** The root command. */
-export const bundleCommand = Command.make("packall", { specs: specsArgument, ...flags }, (parsed) =>
-	run(toConfig(parsed)),
-).pipe(Command.withDescription(DESCRIPTION));
-
-/** The runnable CLI. */
-export const cli = Command.run(bundleCommand, { version: VERSION });
+const { ecosystem: _ecosystem, ...fixedFlags } = flags;
 
 /**
- * Narrows the parsed arguments into `Config`, and makes `--spec` one more
- * positional spec.
+ * Builds a bundling command that answers to `program.name`.
  *
- * `Argument.variadic` widens its element type to `unknown`, so the positional
- * specs are narrowed here rather than asserted: `Argument.string` only ever
- * produces strings, and a guard that is a no-op at runtime is still cheaper
- * than a cast that stops the compiler checking the other thirty fields.
+ * With `program.ecosystem`, the command is fixed to that ecosystem: it has no
+ * `--ecosystem` flag, and a spec whose prefix names another ecosystem fails
+ * the run. Without it, the command takes `--ecosystem` and bundles from any
+ * of them in one run.
  */
-const toConfig = (
-	parsed: Omit<Config, "specs"> & {
-		readonly specs: ReadonlyArray<unknown>;
-		readonly spec: ReadonlyArray<string>;
-	},
-): Config => {
-	const { spec, specs, ...rest } = parsed;
+export const makeBundleCommand = (program: Program) => {
+	const { ecosystem } = program;
 
-	return {
-		...rest,
-		specs: [...specs.flatMap((item) => (typeof item === "string" ? item : [])), ...spec],
-	};
+	return ecosystem === undefined
+		? Command.make(program.name, { specs: specsArgument, ...flags }, (parsed) =>
+				run(toConfig(parsed, program)),
+			).pipe(Command.withDescription(DESCRIPTION))
+		: Command.make(program.name, { specs: specsArgument, ...fixedFlags }, (parsed) =>
+				run(toConfig({ ...parsed, ecosystem: Option.some(ecosystem) }, program)),
+			).pipe(Command.withDescription(DESCRIPTION));
 };
+
+/** A command `makeBundleCommand` builds. */
+export type BundleCommand = ReturnType<typeof makeBundleCommand>;

@@ -1,5 +1,9 @@
-export { bundleCommand, cli } from "./command.js";
-export type { Config } from "./config.js";
+export type { BundleCommand } from "./command.js";
+export { makeBundleCommand } from "./command.js";
+export { cli } from "./cli.js";
+export { bundleCommand, bundleCommands, npmbCommand } from "./commands.js";
+export type { Config, Program } from "./config.js";
+export { cliConfig } from "./configs/cli.config.js";
 export { VERSION } from "./constants.js";
 
 // The command surface as data, for anything that presents it rather than parses
@@ -20,6 +24,7 @@ export { Npmrc } from "./npmrc.js";
 export { Transport } from "./transport.js";
 export { announcePlatform, Tty } from "./tty.js";
 
+export { Ecosystem } from "./enums/ecosystem.js";
 export { ForceMode } from "./enums/force-mode.js";
 export { OverwriteAnswer } from "./enums/overwrite-answer.js";
 

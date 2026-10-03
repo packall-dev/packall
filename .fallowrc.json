@@ -32,10 +32,7 @@
 			{ "name": "core", "patterns": ["packages/core/src/**"] },
 			{ "name": "registry-npm-node", "patterns": ["packages/registry-npm/src/node/**"] },
 			{ "name": "registry-npm", "patterns": ["packages/registry-npm/src/**"] },
-			{
-				"name": "cli-node",
-				"patterns": ["packages/cli/src/node/**", "packages/cli/src/bin.ts"]
-			},
+			{ "name": "cli-node", "patterns": ["packages/cli/src/node/**"] },
 			{ "name": "cli", "patterns": ["packages/cli/src/**"] },
 			{ "name": "web", "patterns": ["apps/web/src/**"] }
 		],

@@ -557,9 +557,10 @@ it is not: the JSON import cannot parse the comment.
 next build. In the workspace each export resolves to `src` under `@packall/dev.src` and to
 `dist` otherwise; `publishConfig` carries the `dist`-only form that gets published.
 
-With `devExports` on, tsdown points the workspace `bin` at `src/bin.ts` and puts `dist/bin.js`
-in `publishConfig.bin`. Node cannot run the source one: the `.js` specifiers do not reach the
-`.ts` files. Run the built command as `node ./packages/cli/dist/bin.js`, or through `pnpm run cli`.
+With `devExports` on, tsdown points each workspace `bin` at its entry in `src/node/bins/` and puts
+`dist/bin/<command>.js` in `publishConfig.bin`. Node cannot run the source one: the `.js`
+specifiers do not reach the `.ts` files. Run the built command as
+`node ./packages/cli/dist/bin/packall.js`, or through `pnpm run cli`.
 
 ### Vitest reads the source condition from `ssr.resolve.conditions`
 

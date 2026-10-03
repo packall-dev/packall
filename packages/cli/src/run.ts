@@ -14,7 +14,7 @@ import {
 } from "@packall/core";
 import { layer as npmRegistryLayer, preflightTimeoutFor } from "@packall/registry-npm";
 import type { Config } from "./config.js";
-import { VERSION } from "./constants.js";
+import { cliConfig } from "./configs/cli.config.js";
 import { ecosystemsFor } from "./ecosystems.js";
 import { ForceMode } from "./enums/force-mode.js";
 import { parsePlatforms } from "./input/platforms.js";
@@ -84,7 +84,7 @@ export const run = (config: Config) => {
 			// Settled properly by `resolveOverwrites` once the resolution is known;
 			// this is only the starting point.
 			force: parseForce(config.force, config.forceSpec).global === ForceMode.All,
-			toolVersion: VERSION,
+			toolVersion: cliConfig.version,
 		};
 
 		const infrastructure = Layer.mergeAll(
@@ -181,6 +181,7 @@ export const run = (config: Config) => {
 									importer: input.lockfile.importer,
 								},
 					echo: {
+						program: config.program?.name,
 						specs: specs.map(formatSpec),
 						file: Option.getOrUndefined(config.file),
 						prod: config.prod,

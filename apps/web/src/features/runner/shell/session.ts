@@ -58,7 +58,7 @@ const BANNER: ReadonlyArray<string> = [
 	"",
 	`version: ${VERSION}`,
 	"",
-	"Commands: packall (or npmb), about, download <path>, tar — and a real",
+	"Commands: packall, npmb, about, download <path>, tar — and a real",
 	"          bash: ls, cat, echo, mkdir, pipes and redirects all work.",
 	"Try: packall -f package.json --dry-run · ls · cat package.json | head -20",
 ];

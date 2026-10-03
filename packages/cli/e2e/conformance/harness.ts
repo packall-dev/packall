@@ -10,8 +10,8 @@ import { Command } from "effect/unstable/cli";
 
 import { layerArchiver } from "@packall/core/node";
 import { emptyNpmrc, strictTls } from "@packall/registry-npm";
-import { bundleCommand } from "../../src/command.js";
-import { VERSION } from "../../src/constants.js";
+import { bundleCommand } from "../../src/commands.js";
+import { cliConfig } from "../../src/configs/cli.config.js";
 import { Npmrc } from "../../src/npmrc.js";
 import { Tty } from "../../src/tty.js";
 import { layerReplayTransport } from "./replay.js";
@@ -92,7 +92,11 @@ export const runCase = async (
 
 	try {
 		await Effect.runPromise(
-			Command.runWith(bundleCommand, { version: VERSION })([...args, "--out", outDir]).pipe(
+			Command.runWith(bundleCommand, { version: cliConfig.version })([
+				...args,
+				"--out",
+				outDir,
+			]).pipe(
 				Effect.provide(
 					Layer.mergeAll(
 						NodeServices.layer,

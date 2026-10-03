@@ -12,27 +12,33 @@
  * *how* the flags are declared, which is exactly what it is here for.
  */
 import { NodeServices } from "@effect/platform-node";
+import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import { Command } from "effect/unstable/cli";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { flags, specsArgument } from "../src/flags.js";
+import type { BundleCommand } from "../src/command.js";
+import { bundleCommand, npmbCommand } from "../src/commands.js";
 
 type Parsed = Record<string, unknown>;
 
-/** Runs the real parser over `argv` and returns what the handler would receive. */
-const parse = (argv: ReadonlyArray<string>): Promise<Parsed> =>
+/**
+ * Runs the real parser over `argv` and returns what the handler would receive.
+ * The command is the shipped one with its handler swapped, so its flag set is
+ * the one that ships.
+ */
+const parse = (
+	argv: ReadonlyArray<string>,
+	shipped: BundleCommand = bundleCommand,
+): Promise<Parsed> =>
 	Effect.gen(function* () {
 		let captured: Parsed | undefined;
 
-		const command = Command.make(
-			"packall",
-			{ specs: specsArgument, ...flags },
-			(parsed: Parsed) =>
-				Effect.sync(() => {
-					captured = parsed;
-				}),
+		const command = Command.withHandler(shipped, (parsed: Parsed) =>
+			Effect.sync(() => {
+				captured = parsed;
+			}),
 		);
 
 		yield* Command.runWith(command, { version: "test" })(argv);
@@ -207,5 +213,54 @@ describe("command surface — values", () => {
 		expect(
 			await valueOf(["ms", "--force-spec", "tsdown", "--force-spec", "esbuild"], "forceSpec"),
 		).toEqual(["tsdown", "esbuild"]);
+	});
+});
+
+/** What `--help` prints, which the framework sends through `Console`. */
+const helpOf = async (command: BundleCommand): Promise<string> => {
+	const lines: Array<string> = [];
+	const capturing: Console.Console = Object.assign(Object.create(globalThis.console), {
+		log: (...parts: ReadonlyArray<unknown>) => void lines.push(parts.join(" ")),
+	});
+
+	// The handler never runs for `--help`, and without it the command needs
+	// none of the run's services.
+	const inert = Command.withHandler(command, () => Effect.void);
+
+	await Command.runWith(inert, { version: "test" })(["--help"]).pipe(
+		// `--help` ends the run as a failure the caller turns into an exit code.
+		Effect.ignore,
+		Effect.provideService(Console.Console, capturing),
+		Effect.provide(NodeServices.layer),
+		Effect.runPromise,
+	);
+	return lines.join("\n");
+};
+
+describe("command surface — per command", () => {
+	afterEach(() => {
+		vi.restoreAllMocks();
+	});
+
+	it.each([
+		["packall", bundleCommand],
+		["npmb", npmbCommand],
+	])("%s --help names %s", async (name, command) => {
+		expect(await helpOf(command)).toContain(`${name} [flags]`);
+	});
+
+	it("packall offers --ecosystem and npmb does not", async () => {
+		expect.soft(await helpOf(bundleCommand)).toContain("--ecosystem");
+		expect.soft(await helpOf(npmbCommand)).not.toContain("--ecosystem");
+	});
+
+	// A fixed command has one ecosystem, so even its own id is not a flag value.
+	// The framework names the flag, prints the help and fails with this.
+	it.each(["-e", "--ecosystem"])("npmb rejects %s", async (flag) => {
+		vi.spyOn(console, "log").mockImplementation(() => {});
+		vi.spyOn(console, "error").mockImplementation(() => {});
+
+		await expect(parse(["ms", flag, "npm"], npmbCommand)).rejects.toThrow("Help requested");
+		await expect(parse(["ms", flag, "npm"])).resolves.toBeDefined();
 	});
 });

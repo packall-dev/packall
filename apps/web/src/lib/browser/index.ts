@@ -5,7 +5,8 @@ import * as Layer from "effect/Layer";
 import { CliError, Command } from "effect/unstable/cli";
 import type { IFileSystem } from "just-bash/browser";
 
-import { bundleCommand, VERSION } from "@packall/cli";
+import type { BundleCommand } from "@packall/cli";
+import { VERSION } from "@packall/cli";
 import type { ValueOf } from "@packall/core";
 import { newIssueUrl } from "@/lib/new-issue-url";
 import { layerArchiver } from "./archiver.js";
@@ -25,6 +26,8 @@ export type { InputSink, TerminalInput, TerminalKey } from "./services.js";
 
 export type RunOptions = ConsoleOptions &
 	FileSystemOptions & {
+		/** The command to run, which prints its own name wherever it prints a command. */
+		readonly command: BundleCommand;
 		/** The terminal's filesystem. The command reads and writes this tree and no other. */
 		readonly fileSystem: IFileSystem;
 		/** Rows on the screen, beside the columns `ConsoleOptions` already carries. */
@@ -107,11 +110,11 @@ const layers = (options: RunOptions) => {
 };
 
 /**
- * Runs `packall` with the given arguments.
+ * Runs `options.command` with the given arguments.
  *
  * The arguments are an array exactly as a shell would have split them — which
  * here they literally were, by `just-bash` — and they go to `Command.runWith`,
- * the same entry point `bin.js` uses minus the part that reads them from a
+ * the same entry point the installed commands use minus the part that reads them from a
  * process.
  */
 export const run = async (options: RunOptions): Promise<RunResult> => {
@@ -121,7 +124,7 @@ export const run = async (options: RunOptions): Promise<RunResult> => {
 	// Runs just before the handler, which the framework's own answers never
 	// reach, so it tells a bundle from a help screen without reading argv.
 	const command = Command.provideEffectDiscard(
-		bundleCommand,
+		options.command,
 		Effect.sync(() => {
 			hasRun = true;
 		}),

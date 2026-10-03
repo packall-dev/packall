@@ -118,7 +118,7 @@ pnpm run cli --dry-run esbuild@0.21.5
 ```
 
 `pnpm run cli` runs inside a package script, which changes which registry it uses. When the registry
-is what you are testing, run `node ./packages/cli/dist/bin.js` instead. [`notes/traps.md`](notes/traps.md)
+is what you are testing, run `node ./packages/cli/dist/bin/packall.js` instead. [`notes/traps.md`](notes/traps.md)
 explains why, under "`npm_config_registry` outranks `--npmrc`".
 
 The main entry of each package must stay importable in a browser: nothing that reaches for
