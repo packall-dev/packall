@@ -1,5 +1,11 @@
 # @packall/web
 
+## 0.4.2
+
+### Patch Changes
+
+- 29ff199: Update TanStack Start to 1.168.60, which fixes a reflected XSS in server-function responses (CVE-2026-102989, GHSA-qx66-fv34-fjm8).
+
 ## 0.4.1
 
 ### Patch Changes
