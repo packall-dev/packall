@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
 import type { FlagDescriptor } from "@packall/cli";
@@ -11,6 +11,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/ui/components/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui/components/tooltip";
 import type { FlagValue } from "./command";
 import { FileControl } from "./file-control";
+import { createFilePicks } from "./file-picks";
 import { caveatByName } from "./share";
 import type { AttachedFile } from "./shell/session";
 
@@ -281,6 +282,8 @@ function FileListControl(props: FileListProps) {
 
 	const names: ReadonlyArray<string> = Array.isArray(value) ? value : [];
 
+	const [picks] = useState(createFilePicks);
+
 	// The list as it is now, for a read that finishes after it has changed.
 	const latestNames = useRef(names);
 
@@ -299,13 +302,7 @@ function FileListControl(props: FileListProps) {
 		// Emptied so that a file removed from the list can be picked again.
 		if (inputRef.current !== null) inputRef.current.value = "";
 
-		// Read in the page. There is no upload, and no request is made. Settled
-		// one by one, so a file that cannot be read costs its own chip and not
-		// the others'.
-		const reads = await Promise.allSettled(
-			picked.map(async (file) => ({ name: file.name, content: await file.text() })),
-		);
-		const files = reads.flatMap((read) => (read.status === "fulfilled" ? read.value : []));
+		const files = await picks.read(picked);
 
 		// A chip appears only once its file is attached, so Run never names a
 		// file the terminal does not have yet.

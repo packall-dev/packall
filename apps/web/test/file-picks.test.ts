@@ -1,0 +1,59 @@
+import { describe, expect, it } from "vitest";
+
+import { createFilePicks } from "../src/features/runner/file-picks";
+
+/** A file whose read finishes when the test says so. */
+const pending = (name: string) => {
+	const settlers: Array<{
+		resolve: (content: string) => void;
+		reject: (reason: Error) => void;
+	}> = [];
+	const promise = new Promise<string>((resolve, reject) => {
+		settlers.push({ resolve, reject });
+	});
+
+	return {
+		file: { name, text: () => promise },
+		resolve: (content: string) => settlers[0]?.resolve(content),
+		reject: (reason: Error) => settlers[0]?.reject(reason),
+	};
+};
+
+const settled = (name: string, content: string) => ({ name, text: async () => content });
+
+describe("createFilePicks", () => {
+	it("reads every file in a selection", async () => {
+		const picks = createFilePicks();
+
+		expect(
+			await picks.read([settled("approved.txt", "ms"), settled("extra.txt", "react")]),
+		).toEqual([
+			{ name: "approved.txt", content: "ms" },
+			{ name: "extra.txt", content: "react" },
+		]);
+	});
+
+	it("keeps the newer pick of a name when the older read finishes last", async () => {
+		const picks = createFilePicks();
+		const older = pending("approved.txt");
+		const newer = pending("approved.txt");
+
+		const first = picks.read([older.file, settled("extra.txt", "lodash")]);
+		const second = picks.read([newer.file]);
+		newer.resolve("ms@2.1.3");
+		older.resolve("react@18.2.0");
+
+		expect.soft(await second).toEqual([{ name: "approved.txt", content: "ms@2.1.3" }]);
+		expect.soft(await first).toEqual([{ name: "extra.txt", content: "lodash" }]);
+	});
+
+	it("leaves out a file that cannot be read, and keeps the others", async () => {
+		const picks = createFilePicks();
+		const broken = pending("broken.txt");
+
+		const read = picks.read([broken.file, settled("approved.txt", "ms")]);
+		broken.reject(new Error("unreadable"));
+
+		expect(await read).toEqual([{ name: "approved.txt", content: "ms" }]);
+	});
+});
