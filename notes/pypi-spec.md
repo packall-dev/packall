@@ -538,6 +538,12 @@ into the PyPI subtree, or npm's `simple` into the PEP 503 index.
 
 FR-22's refusal stays for anything left: it refuses before downloading and names both specs.
 
+**Staging keeps ecosystems apart on the same condition.** In `dir` and `single` the staging tree
+is the output tree, archived or copied as it stands, so it nests exactly when the output does. In
+`flat` and `per-spec` the files a run downloads are staged under their ecosystem's id before they
+are linked into place. Two ecosystems that serve the same name, version and filename never share a
+staging path.
+
 ### Manifest v2
 
 `MANIFEST_VERSION` becomes **2 for every bundle**, an approved breaking change. One entry per
