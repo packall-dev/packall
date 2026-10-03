@@ -1,7 +1,7 @@
+import type { Command } from "effect/cli";
+import { Prompt } from "effect/cli";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
-import type { Command } from "effect/unstable/cli";
-import { Prompt } from "effect/unstable/cli";
 
 import type { Resolution } from "@packall/core";
 import { Layout, summarize } from "@packall/core";
@@ -112,7 +112,7 @@ export const chooseLayout = (
 		const duplication = summary.perSpecEntries / Math.max(1, summary.uniquePackages);
 
 		return yield* Prompt.run(
-			Prompt.select<Layout>({
+			Prompt.Select<Layout>({
 				message:
 					`This will write ${pluralize(summary.perSpecArchives, "archive")} holding ` +
 					`${summary.perSpecEntries} entries in total, but only ` +

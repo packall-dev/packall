@@ -414,7 +414,7 @@ Each ecosystem declares the input files and lockfiles it reads; `core` owns only
 - **Content the ecosystem cannot read is an error naming the way out.** TOML under npm names
   `-e pypi`. Nothing is re-read under another ecosystem.
 
-`Flag.file` checks existence and file type only, never the name, so extensionless files such as
+`Flag.File` checks existence and file type only, never the name, so extensionless files such as
 `Pipfile` pass parsing.
 
 ### Python files, v1

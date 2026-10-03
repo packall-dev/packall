@@ -1,8 +1,8 @@
+import type { Command } from "effect/cli";
+import { Prompt } from "effect/cli";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
-import type { Command } from "effect/unstable/cli";
-import { Prompt } from "effect/unstable/cli";
 
 import type { LockedTree, LockfileFormat, PackageSpec } from "@packall/core";
 import {
@@ -326,7 +326,7 @@ const chooseLockfile = (
 		}
 
 		return yield* Prompt.run(
-			Prompt.select<LockfileCandidate | null>({
+			Prompt.Select<LockfileCandidate | null>({
 				message:
 					candidates.length === 1
 						? `${relativeToCwd(first.path, tty)} sits beside this package.json. Bundle the versions it pins?`

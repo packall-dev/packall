@@ -1,14 +1,14 @@
 import type * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import * as HttpClient from "effect/http/HttpClient";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import { BadArgument, PlatformError } from "effect/PlatformError";
+import * as ChildProcess from "effect/process/ChildProcessSpawner";
 import * as Queue from "effect/Queue";
 import * as Terminal from "effect/Terminal";
-import * as FetchHttpClient from "effect/unstable/http/FetchHttpClient";
-import * as HttpClient from "effect/unstable/http/HttpClient";
-import * as ChildProcess from "effect/unstable/process/ChildProcessSpawner";
 
 import { Npmrc, Transport } from "@packall/cli";
 import {
@@ -64,7 +64,7 @@ export const layerTransport: Layer.Layer<Transport> = Layer.succeed(Transport)({
  * The file is read through `FileSystem`, which in a page is made of what was
  * attached. So the flag means here what it means anywhere — read *that* file —
  * rather than being intercepted and handed a string from somewhere else.
- * `Flag.file` has already established the file exists by the time this runs,
+ * `Flag.File` has already established the file exists by the time this runs,
  * so a read that fails at this point is a defect rather than a condition.
  *
  * `env` is empty rather than absent: `${NPM_TOKEN}` in an attached file expands

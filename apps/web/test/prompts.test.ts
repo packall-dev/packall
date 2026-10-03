@@ -15,9 +15,9 @@
  * different failure is the one that shipped — a dev server, which leaves a
  * `process` object lying around, never reproduced it.
  */
+import { Prompt } from "effect/cli";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import { Prompt } from "effect/unstable/cli";
 import { InMemoryFs } from "just-bash/browser";
 import { afterEach, expect, it } from "vitest";
 
@@ -84,7 +84,7 @@ it("draws a select prompt in a host that has no process", async () => {
 			// it exists.
 			const tty = yield* Tty;
 			const chosen = yield* Prompt.run(
-				Prompt.select({
+				Prompt.Select({
 					message: "Bundle which?",
 					choices: [
 						{ title: "linux-x64", value: "linux-x64" },

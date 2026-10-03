@@ -1,6 +1,6 @@
+import type { Command } from "effect/cli";
+import { Prompt } from "effect/cli";
 import * as Effect from "effect/Effect";
-import type { Command } from "effect/unstable/cli";
-import { Prompt } from "effect/unstable/cli";
 
 import type { PlatformFilter, PlatformTarget, Resolution } from "@packall/core";
 import { parsePlatformTarget, platformTargets } from "@packall/core";
@@ -63,7 +63,7 @@ export const choosePlatforms = (
 		if (available.length < 2) return current;
 
 		const chosen = yield* Prompt.run(
-			Prompt.multiSelect<string>({
+			Prompt.MultiSelect<string>({
 				message: `${available.length} platforms are present in this closure. Bundle which?`,
 				choices: available.map((platform) => ({ title: platform, value: platform })),
 			}),

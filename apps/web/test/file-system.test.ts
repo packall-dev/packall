@@ -3,7 +3,7 @@
  *
  * Two things are worth guarding and neither is obvious from the types.
  *
- * **Relative paths.** `--out` defaults to `.`, and a `Flag.directory` default
+ * **Relative paths.** `--out` defaults to `.`, and a `Flag.Directory` default
  * short-circuits the primitive, so it is never resolved — `bundleResolved`
  * writes `ms-2.1.3.tgz` with no directory at all. On Node that lands in the
  * process's working directory; `IFileSystem` has no working directory, so

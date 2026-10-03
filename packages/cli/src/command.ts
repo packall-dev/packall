@@ -1,5 +1,5 @@
+import { Command } from "effect/cli";
 import * as Option from "effect/Option";
-import { Command } from "effect/unstable/cli";
 
 import type { Program } from "./config.js";
 import { toConfig } from "./config.js";

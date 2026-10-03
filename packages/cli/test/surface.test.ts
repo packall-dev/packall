@@ -14,10 +14,10 @@
 import { resolve } from "node:path";
 
 import { NodeServices } from "@effect/platform-node";
+import { Command } from "effect/cli";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
-import { Command } from "effect/unstable/cli";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { BundleCommand } from "../src/command.js";
