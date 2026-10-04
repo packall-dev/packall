@@ -94,7 +94,8 @@ packall tsdown --platform linux-x64-musl                # narrower: one arch, on
 packages/core          the engine — resolution, closure walk, download,
                        verification, layout, archiving. Knows nothing about npm.
 packages/registry-npm  the npm-protocol backend. Implements core's Registry
-                       service; the only code that talks to a registry.
+                       service; the only code that talks to a registry. Also
+                       reads npm's specs, package.json and lockfiles.
 packages/cli           argument parsing, progress rendering, summaries.
 apps/web               the docs site and the browser runner — `packall` compiled
                        to nothing but layers, running in a tab.

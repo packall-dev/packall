@@ -9,6 +9,7 @@ import {
 	parseSpecs,
 	splitEcosystemPrefix,
 } from "../src/ecosystem/ecosystems.js";
+import { UnrecognizedInputFileError } from "../src/errors.js";
 import type { PackageSpec } from "../src/spec.js";
 import { dedupeSpecs, formatSpec } from "../src/spec.js";
 import { defined } from "./defined.js";
@@ -187,6 +188,8 @@ describe("an ecosystem from elsewhere", () => {
 							raw: text,
 						}),
 			formatPackage: (name, version) => `${name}@${version}`,
+			lockfiles: [],
+			readInputFile: (filePath) => Result.fail(new UnrecognizedInputFileError(filePath)),
 		});
 		const { specs, errors } = parseSpecs(["a", "bad", "plain:bad"], ecosystems);
 		expect(specs.map((spec) => spec.name)).toEqual(["a"]);

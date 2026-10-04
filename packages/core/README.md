@@ -37,12 +37,18 @@ Each ecosystem also writes its own packages with `formatPackage`. `formatPackage
 adds the ecosystem's prefix exactly when it is not the run's default, and the engine prints every
 package that way. Pass the router to the engine as `ecosystems` in its options.
 
+An ecosystem reads its own input files too. `readInputFile(path, ecosystems, options)` reads the
+file and hands its content to the default ecosystem's `readInputFile`, which returns the specs and,
+for a lockfile, the pinned graph that `resolveLocked` and `bundleLocked` take. No other ecosystem
+is tried. `lockfiles` lists the lockfile names the ecosystem reads, in the order a directory
+holding several is searched.
+
 ## Bundle from code
 
 ```ts
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
-import type { PackageSpec } from "@packall/core";
+import type { InputFileResult, PackageSpec } from "@packall/core";
 import {
 	bundle,
 	defaultBundleOptions,
@@ -51,11 +57,13 @@ import {
 	makeEcosystems,
 	parseSpec,
 	Registry,
+	UnrecognizedInputFileError,
 } from "@packall/core";
 
-// An ecosystem whose specs are always pinned: `name@x.y.z`.
+// An ecosystem whose specs are always pinned: `name@x.y.z`. It reads no files.
 class PinnedEcosystem extends Ecosystem {
 	readonly id = "pinned";
+	readonly lockfiles = [];
 
 	parseSpec(text: string): Result.Result<PackageSpec, InvalidSpecError> {
 		const at = text.lastIndexOf("@");
@@ -72,6 +80,10 @@ class PinnedEcosystem extends Ecosystem {
 
 	formatPackage(name: string, version: string): string {
 		return `${name}@${version}`;
+	}
+
+	readInputFile(filePath: string): Result.Result<InputFileResult, UnrecognizedInputFileError> {
+		return Result.fail(new UnrecognizedInputFileError(filePath));
 	}
 }
 
@@ -93,8 +105,8 @@ const program = Effect.gen(function* () {
 
 In practice, compose the program with an Effect layer that provides `Registry`,
 `Progress`, and the archive backend. The public API also exposes `plan`, `resolve`,
-`resolveLocked`, `bundleLocked`, input-file parsing, lockfile parsing, and manifest
-helpers for applications that need more control than `bundle` provides.
+`resolveLocked`, `bundleLocked`, `readInputFile`, `readSpecFile`, and manifest helpers for
+applications that need more control than `bundle` provides.
 
 See the [packall documentation](https://packall.vercel.app/docs) and the
 [`@packall/core` API reference](https://packall.vercel.app/docs/api/core) for the full

@@ -61,12 +61,12 @@ also needs a patch changeset for `@packall/web`, because the generated API refer
 
 ## Layout
 
-| Package                 | Owns                                                                                                     |
-| ----------------------- | -------------------------------------------------------------------------------------------------------- |
-| `packages/core`         | The engine: resolution, closure walk, download, verification, layout, archiving. Knows nothing about npm |
-| `packages/registry-npm` | The npm-protocol backend — the only code that talks to a registry                                        |
-| `packages/cli`          | Argument parsing, flag descriptors, progress rendering, summaries                                        |
-| `apps/web`              | Docs site and browser runner. Supplies layers and runs `@packall/cli` itself                             |
+| Package                 | Owns                                                                                                                  |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `packages/core`         | The engine: resolution, closure walk, download, verification, layout, archiving. Knows nothing about npm              |
+| `packages/registry-npm` | The npm-protocol backend, the only code that talks to a registry, and npm's spec, `package.json` and lockfile readers |
+| `packages/cli`          | Argument parsing, flag descriptors, progress rendering, summaries                                                     |
+| `apps/web`              | Docs site and browser runner. Supplies layers and runs `@packall/cli` itself                                          |
 
 The engine reaches a registry only through the `Registry` service, so engine tests run against
 the in-memory one in `packages/core/test/fake-registry.ts`. `notes/requirements.md` § NFR-1 and

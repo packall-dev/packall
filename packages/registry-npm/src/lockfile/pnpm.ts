@@ -1,14 +1,17 @@
 import semver from "semver";
 import { parse as parseYaml } from "yaml";
 
-import { parseDependencyTarget } from "../dependency-range.js";
-import { EdgeKind, LockedRootKind } from "../enums/edge-kind.js";
+import type { LockedEdge, LockedTree } from "@packall/core";
+import {
+	EdgeKind,
+	LockedRootKind,
+	LockfileError,
+	isRecord,
+	parseDependencyTarget,
+} from "@packall/core";
 import { LockfileFormat } from "../enums/lockfile-format.js";
-import { LockfileError } from "../errors.js";
-import { isRecord } from "../utils/is-record.js";
 import { describeError } from "./json.js";
 import { fieldByRootKind, notCovered, TreeBuilder } from "./tree-builder.js";
-import type { LockedEdge, LockedTree } from "./types.js";
 
 /** `name@version`, as a snapshot or importer entry resolves to. */
 type PnpmReference = {

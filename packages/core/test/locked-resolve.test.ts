@@ -14,13 +14,13 @@ import { describe, expect, it } from "vitest";
 
 import { LockfileIncompleteError, LockfileOutOfDateError } from "../src/errors.js";
 import { resolveLocked, type LockedResolveOptions } from "../src/locked-resolve.js";
-import { parseLockfile } from "../src/lockfile/parse.js";
 import { defaultResolveOptions } from "../src/options.js";
 import { platformTargets } from "../src/platform.js";
 import * as Progress from "../src/progress.js";
 import { Registry } from "../src/registry.js";
 import { fakeEcosystems, parseSpec } from "./fake-ecosystem.js";
 import { layerFakeRegistry, makeFakeRegistry, type Catalog } from "./fake-registry.js";
+import { lockedTree } from "./locked-tree.js";
 
 const run = <A, E>(
 	effect: Effect.Effect<A, E, Registry | Progress.Progress>,
@@ -43,9 +43,6 @@ const opts = (overrides: Partial<LockedResolveOptions> = {}): LockedResolveOptio
 const names = (packages: ReadonlyArray<{ name: string; version: string }>): Array<string> =>
 	packages.map((pkg) => `${pkg.name}@${pkg.version}`).toSorted();
 
-const lock = (packages: Record<string, unknown>): string =>
-	JSON.stringify({ lockfileVersion: 3, packages });
-
 /* -------------------------------------------------------------------------- */
 
 describe("resolveLocked", () => {
@@ -60,19 +57,13 @@ describe("resolveLocked", () => {
 		tool: { "2.0.0": {} },
 	};
 
-	const pinned = parseLockfile(
-		"package-lock.json",
-		lock({
-			"": { dependencies: { alpha: "^1.0.0" }, devDependencies: { tool: "^2.0.0" } },
-			"node_modules/alpha": {
-				version: "1.2.3",
-				resolved: "https://r/alpha.tgz",
-				dependencies: { tslib: "^2" },
-			},
-			"node_modules/tslib": { version: "2.6.0", resolved: "https://r/tslib.tgz" },
-			"node_modules/tool": { version: "2.0.0", resolved: "https://r/tool.tgz", dev: true },
-		}),
-	);
+	const pinned = lockedTree({
+		roots: [
+			{ prod: "alpha@1.2.3", specifier: "^1.0.0" },
+			{ dev: "tool@2.0.0", specifier: "^2.0.0" },
+		],
+		packages: { "alpha@1.2.3": ["tslib@2.6.0"], "tslib@2.6.0": [], "tool@2.0.0": [] },
+	});
 
 	it("bundles the pinned versions, not the newest matching ones", async () => {
 		const resolution = await run(resolveLocked(pinned, opts()), catalog);
@@ -192,19 +183,14 @@ describe("resolveLocked — optional and platform narrowing", () => {
 		"bin-win": { "1.0.0": { os: ["win32"], cpu: ["x64"] } },
 	};
 
-	const pinned = parseLockfile(
-		"package-lock.json",
-		lock({
-			"": { dependencies: { app: "^1.0.0" } },
-			"node_modules/app": {
-				version: "1.0.0",
-				resolved: "https://r/app.tgz",
-				optionalDependencies: { "bin-linux": "^1.0.0", "bin-win": "^1.0.0" },
-			},
-			"node_modules/bin-linux": { version: "1.0.0", resolved: "https://r/bl.tgz" },
-			"node_modules/bin-win": { version: "1.0.0", resolved: "https://r/bw.tgz" },
-		}),
-	);
+	const pinned = lockedTree({
+		roots: [{ prod: "app@1.0.0", specifier: "^1.0.0" }],
+		packages: {
+			"app@1.0.0": [{ optional: "bin-linux@1.0.0" }, { optional: "bin-win@1.0.0" }],
+			"bin-linux@1.0.0": [],
+			"bin-win@1.0.0": [],
+		},
+	});
 
 	// The default that makes a bundle installable on a machine other than the one
 	// that built it.
@@ -250,13 +236,10 @@ describe("resolveLocked — optional and platform narrowing", () => {
 /* -------------------------------------------------------------------------- */
 
 describe("resolveLocked — reporting rather than falling back", () => {
-	const pinned = parseLockfile(
-		"package-lock.json",
-		lock({
-			"": { dependencies: { alpha: "^1.0.0" } },
-			"node_modules/alpha": { version: "1.2.3", resolved: "https://r/alpha.tgz" },
-		}),
-	);
+	const pinned = lockedTree({
+		roots: [{ prod: "alpha@1.2.3", specifier: "^1.0.0" }],
+		packages: { "alpha@1.2.3": [] },
+	});
 
 	// Silently taking 1.9.0 here is precisely the mismatch a lockfile is meant to
 	// rule out, so this fails loudly instead.
@@ -277,14 +260,13 @@ describe("resolveLocked — reporting rather than falling back", () => {
 	});
 
 	it("names every stale pin at once, not one per run", async () => {
-		const two = parseLockfile(
-			"package-lock.json",
-			lock({
-				"": { dependencies: { alpha: "^1.0.0", beta: "^1.0.0" } },
-				"node_modules/alpha": { version: "1.2.3", resolved: "https://r/a.tgz" },
-				"node_modules/beta": { version: "4.5.6", resolved: "https://r/b.tgz" },
-			}),
-		);
+		const two = lockedTree({
+			roots: [
+				{ prod: "alpha@1.2.3", specifier: "^1.0.0" },
+				{ prod: "beta@4.5.6", specifier: "^1.0.0" },
+			],
+			packages: { "alpha@1.2.3": [], "beta@4.5.6": [] },
+		});
 		const error = await run(resolveLocked(two, opts()).pipe(Effect.flip), {
 			alpha: { "1.9.0": {} },
 			beta: { "4.9.0": {} },
@@ -294,17 +276,11 @@ describe("resolveLocked — reporting rather than falling back", () => {
 	});
 
 	it("fails when a required dependency is not pinned at all", async () => {
-		const partial = parseLockfile(
-			"package-lock.json",
-			lock({
-				"": { dependencies: { alpha: "^1.0.0" } },
-				"node_modules/alpha": {
-					version: "1.2.3",
-					resolved: "https://r/alpha.tgz",
-					dependencies: { vanished: "^1.0.0" },
-				},
-			}),
-		);
+		const partial = lockedTree({
+			roots: [{ prod: "alpha@1.2.3", specifier: "^1.0.0" }],
+			packages: { "alpha@1.2.3": [] },
+			incomplete: ["vanished (required by alpha@1.2.3)"],
+		});
 		const error = await run(resolveLocked(partial, opts()).pipe(Effect.flip), {
 			alpha: { "1.2.3": {} },
 		});
@@ -328,18 +304,10 @@ describe("resolveLocked — reporting rather than falling back", () => {
 	});
 
 	it("accepts a declared dependency that is pinned as a transitive", async () => {
-		const nested = parseLockfile(
-			"package-lock.json",
-			lock({
-				"": { dependencies: { alpha: "^1.0.0" } },
-				"node_modules/alpha": {
-					version: "1.2.3",
-					resolved: "https://r/alpha.tgz",
-					dependencies: { shared: "^1.0.0" },
-				},
-				"node_modules/shared": { version: "1.0.0", resolved: "https://r/s.tgz" },
-			}),
-		);
+		const nested = lockedTree({
+			roots: [{ prod: "alpha@1.2.3", specifier: "^1.0.0" }],
+			packages: { "alpha@1.2.3": ["shared@1.0.0"], "shared@1.0.0": [] },
+		});
 		const resolution = await run(
 			resolveLocked(nested, opts({ declared: ["alpha", "shared"] })),
 			{ alpha: { "1.2.3": { dependencies: { shared: "^1.0.0" } } }, shared: { "1.0.0": {} } },
@@ -347,15 +315,14 @@ describe("resolveLocked — reporting rather than falling back", () => {
 		expect(names(resolution.packages)).toEqual(["alpha@1.2.3", "shared@1.0.0"]);
 	});
 
-	it("carries the parser's skip warnings through to the resolution", async () => {
-		const linked = parseLockfile(
-			"package-lock.json",
-			lock({
-				"": { dependencies: { alpha: "^1.0.0", sibling: "workspace:*" } },
-				"node_modules/alpha": { version: "1.2.3", resolved: "https://r/alpha.tgz" },
-				"node_modules/sibling": { resolved: "packages/sibling", link: true },
-			}),
-		);
+	it("carries the reader's skip warnings through to the resolution", async () => {
+		const linked = lockedTree({
+			roots: [{ prod: "alpha@1.2.3", specifier: "^1.0.0" }],
+			packages: { "alpha@1.2.3": [] },
+			warnings: [
+				"skipped sibling@packages/sibling (workspace link) — not fetchable from a registry",
+			],
+		});
 		const resolution = await run(resolveLocked(linked, opts()), { alpha: { "1.2.3": {} } });
 		expect(resolution.warnings.map((w) => w.message).join("\n")).toContain("workspace link");
 	});

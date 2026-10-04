@@ -1,6 +1,6 @@
-import { EdgeKind, LockedRootKind } from "../enums/edge-kind.js";
+import type { LockedEdge, LockedTree } from "@packall/core";
+import { EdgeKind, LockedRootKind, isRecord } from "@packall/core";
 import { LockfileFormat } from "../enums/lockfile-format.js";
-import { isRecord } from "../utils/is-record.js";
 import { optionalPeerNames, parseJsonObject, stringRecord } from "./json.js";
 import {
 	asExactVersion,
@@ -9,7 +9,6 @@ import {
 	notCovered,
 	TreeBuilder,
 } from "./tree-builder.js";
-import type { LockedEdge, LockedTree } from "./types.js";
 
 /** One narrowed `packages` entry, keyed by its install path. */
 type BunEntry = {

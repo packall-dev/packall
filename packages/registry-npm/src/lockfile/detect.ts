@@ -1,5 +1,5 @@
+import { isRecord } from "@packall/core";
 import { LockfileFormat } from "../enums/lockfile-format.js";
-import { isRecord } from "../utils/is-record.js";
 import { tryParseJsonc } from "./json.js";
 
 /** What a blob of file content turned out to be. */

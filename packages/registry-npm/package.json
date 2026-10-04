@@ -59,7 +59,8 @@
 	},
 	"dependencies": {
 		"@packall/core": "workspace:*",
-		"semver": "^7.7.2"
+		"semver": "^7.7.2",
+		"yaml": "^2.8.1"
 	},
 	"devDependencies": {
 		"@types/semver": "^7.7.1",

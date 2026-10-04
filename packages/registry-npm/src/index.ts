@@ -1,5 +1,14 @@
 export { NpmEcosystem, validatePackageName } from "./ecosystem.js";
 
+export { LockfileFormat } from "./enums/lockfile-format.js";
+
+export { parseInputFile } from "./input-file.js";
+export type { LockfileDetection } from "./lockfile/detect.js";
+export { detectLockfile } from "./lockfile/detect.js";
+export { formatByLockfileName, lockfileNamesFor } from "./lockfile/names.js";
+export type { LockfileParseOptions } from "./lockfile/parse.js";
+export { parseLockfile } from "./lockfile/parse.js";
+
 export type { NpmRegistryOptions } from "./registry.js";
 export {
 	encodePackageName,

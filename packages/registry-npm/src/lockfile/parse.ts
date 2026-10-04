@@ -1,10 +1,25 @@
+import type { LockedTree } from "@packall/core";
+import { LockfileError } from "@packall/core";
 import { LockfileFormat } from "../enums/lockfile-format.js";
-import { LockfileError } from "../errors.js";
 import { parseBunLockfile } from "./bun.js";
 import { detectLockfile } from "./detect.js";
 import { parseNpmLockfile } from "./npm.js";
 import { parsePnpmLockfile } from "./pnpm.js";
-import type { LockedTree, LockfileParseOptions } from "./types.js";
+
+/** Options for reading a lockfile. */
+export type LockfileParseOptions = {
+	/**
+	 * Which workspace member's dependencies become the roots, as a path relative
+	 * to the lockfile in POSIX form — `"packages/core"`, or `"."` for the project
+	 * at the lockfile's own level.
+	 *
+	 * Left undefined, every workspace member in the file contributes, which is
+	 * what pointing `--file` straight at a lockfile should mean. It matters when
+	 * a package.json found a lockfile by walking *up*: the file then pins the
+	 * whole repository, and only one member of it was asked for.
+	 */
+	readonly importer?: string | undefined;
+};
 
 /**
  * Parses lockfile content into a flat graph.

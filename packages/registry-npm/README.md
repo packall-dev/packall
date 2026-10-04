@@ -1,6 +1,7 @@
 # @packall/registry-npm
 
-An npm-protocol `Registry` backend for `@packall/core`. It works with the public npm
+An npm-protocol `Registry` backend for `@packall/core`, and npm's `Ecosystem`: its spec
+syntax, and its `package.json` and lockfile readers. The backend works with the public npm
 registry and npm-compatible registries such as Artifactory, Nexus, Verdaccio, and GitHub
 Packages.
 
@@ -16,6 +17,27 @@ npm install @packall/registry-npm @packall/core effect
 such as `react@18.2.0`, `@babel/core@^7` or `typescript@next`, into an Effect `Result`, and
 `makeEcosystems(new NpmEcosystem())` makes a router that `parseSpecs` uses to read `npm:` prefixes
 as well.
+
+## Read a package.json or a lockfile
+
+`NpmEcosystem` also reads the files npm projects keep. `readInputFile(path, content, options)`
+takes a file's content and returns a `Result` holding the specs it names. It tells a
+`package.json` from a lockfile by content, so the path only names the file in an error.
+
+```ts
+import * as Result from "effect/Result";
+import { NpmEcosystem } from "@packall/registry-npm";
+
+const read = new NpmEcosystem().readInputFile("package.json", content, { includeDev: true });
+if (Result.isSuccess(read)) {
+	// read.success.specs holds one spec for each dependency.
+}
+```
+
+For a lockfile, the result also carries `lockfile`, the pinned graph that `resolveLocked` and
+`bundleLocked` in `@packall/core` take. The readers cover `package-lock.json` and
+`npm-shrinkwrap.json` (v1 to v3), `pnpm-lock.yaml` (v5, v6, v9) and `bun.lock`. `parseLockfile`,
+`detectLockfile` and `parseInputFile` are the same readers as plain functions that throw.
 
 ## Configure a registry
 

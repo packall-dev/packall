@@ -5,11 +5,13 @@ import type { PackageSpec } from "@packall/core";
 import {
 	dedupeSpecs,
 	formatSpec,
+	InvalidInputFileError,
 	InvalidSpecError,
 	makeEcosystems,
 	parseSpec as parseRouted,
 	parseSpecs as parseRoutedSpecs,
 	splitEcosystemPrefix,
+	UnrecognizedInputFileError,
 } from "@packall/core";
 import { NpmEcosystem, validatePackageName } from "../src/ecosystem.js";
 import { defined } from "./defined.js";
@@ -197,5 +199,53 @@ describe("ecosystem prefixes", () => {
 		const { specs } = parseSpecs(["npm:react", "lodash"]);
 		expect(specs.map((spec) => spec.name)).toEqual(["react", "lodash"]);
 		expect(specs.map((spec) => spec.ecosystem)).toEqual([undefined, undefined]);
+	});
+});
+
+describe("NpmEcosystem — input files", () => {
+	const read = (content: string) =>
+		npmEcosystem.readInputFile("test-input", content, { includeDev: true });
+
+	it("declares its lockfiles in the order a directory is searched", () => {
+		expect(npmEcosystem.lockfiles).toEqual([
+			{ name: "package-lock.json", format: "npm" },
+			{ name: "npm-shrinkwrap.json", format: "npm" },
+			{ name: "pnpm-lock.yaml", format: "pnpm" },
+			{ name: "bun.lock", format: "bun" },
+		]);
+	});
+
+	it("reads a package.json", () => {
+		const result = Result.getOrThrow(read(JSON.stringify({ dependencies: { react: "^18" } })));
+		expect.soft(result.kind).toBe("package.json");
+		expect.soft(result.specs.map((spec) => spec.raw)).toEqual(["react@^18"]);
+	});
+
+	it("reads a lockfile before it could read as a package.json", () => {
+		const result = Result.getOrThrow(
+			read(
+				JSON.stringify({
+					lockfileVersion: 3,
+					packages: {
+						"": { dependencies: { react: "^18.0.0" } },
+						"node_modules/react": {
+							version: "18.2.0",
+							resolved: "https://r/react.tgz",
+						},
+					},
+				}),
+			),
+		);
+		expect.soft(result.kind).toBe("lockfile");
+		expect.soft(result.lockfile?.format).toBe("npm");
+	});
+
+	it.each([
+		["react@18.2.0\nlodash", UnrecognizedInputFileError],
+		["{ not json", InvalidInputFileError],
+		["", InvalidInputFileError],
+	])("fails without throwing on %j", (content, expected) => {
+		const result = read(content);
+		expect(Result.isFailure(result) && result.failure).toBeInstanceOf(expected);
 	});
 });

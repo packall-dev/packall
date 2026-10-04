@@ -4,14 +4,8 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 
-import type { LockedTree, LockfileFormat, PackageSpec } from "@packall/core";
-import {
-	formatByLockfileName,
-	InputFileKind,
-	LockfileFormat as Format,
-	lockfileNamesFor,
-	readInputFile,
-} from "@packall/core";
+import type { Ecosystem, Ecosystems, LockedTree, PackageSpec } from "@packall/core";
+import { InputFileKind, readInputFile } from "@packall/core";
 import type { Config } from "../config.js";
 import { relativeToCwd } from "../summary.js";
 import { Tty } from "../tty.js";
@@ -20,13 +14,13 @@ import { Tty } from "../tty.js";
 export type LockfilePolicy =
 	| { readonly _tag: "Off" }
 	| { readonly _tag: "Detect" }
-	| { readonly _tag: "Manager"; readonly format: LockfileFormat }
+	| { readonly _tag: "Manager"; readonly format: string }
 	| { readonly _tag: "Path"; readonly path: string };
 
 /** A lockfile found for a package.json. */
 export type LockfileCandidate = {
 	readonly path: string;
-	readonly format: LockfileFormat;
+	readonly format: string;
 	/**
 	 * Where the package.json sits relative to the lockfile, POSIX-style.
 	 *
@@ -52,12 +46,6 @@ export type PinnedLockfile = {
  */
 const MAX_WALK_UP = 12;
 
-const formatByManager: Readonly<Record<string, LockfileFormat | undefined>> = {
-	npm: Format.Npm,
-	pnpm: Format.Pnpm,
-	bun: Format.Bun,
-};
-
 /**
  * Reads `--lockfile`.
  *
@@ -66,8 +54,10 @@ const formatByManager: Readonly<Record<string, LockfileFormat | undefined>> = {
  * across two flags would make the common form longer without making anything
  * clearer. Anything unrecognised is a path, so a lockfile called
  * `ci/locked.json` needs no extra ceremony.
+ *
+ * The managers are the ones `ecosystem` declares lockfiles for.
  */
-export const parseLockfilePolicy = (value: string): LockfilePolicy => {
+export const parseLockfilePolicy = (value: string, ecosystem: Ecosystem): LockfilePolicy => {
 	const normalized = value.trim().toLowerCase();
 
 	if (normalized === "off" || normalized === "false" || normalized === "none") {
@@ -77,8 +67,9 @@ export const parseLockfilePolicy = (value: string): LockfilePolicy => {
 		return { _tag: "Detect" };
 	}
 
-	const format = formatByManager[normalized];
-	if (format !== undefined) return { _tag: "Manager", format };
+	if (ecosystem.lockfiles.some((lockfile) => lockfile.format === normalized)) {
+		return { _tag: "Manager", format: normalized };
+	}
 
 	return { _tag: "Path", path: value };
 };
@@ -107,12 +98,15 @@ export const importerPath = (
  * the parse can scope to that member rather than bundling every sibling's
  * dependencies too.
  *
+ * The names searched at each level are `ecosystem`'s lockfiles, in its order.
+ *
  * Pure, and exported so the ordering is testable without a filesystem.
  */
 export const lockfileCandidates = (
 	policy: LockfilePolicy,
 	directory: string,
 	path: Path.Path,
+	ecosystem: Ecosystem,
 ): ReadonlyArray<LockfileCandidate> => {
 	if (policy._tag === "Off") return [];
 	if (policy._tag === "Path") {
@@ -121,7 +115,7 @@ export const lockfileCandidates = (
 		return [
 			{
 				path: policy.path,
-				format: Format.Npm,
+				format: ecosystem.lockfiles[0]?.format ?? ecosystem.id,
 				importer: importerPath(path.dirname(policy.path), directory, path),
 			},
 		];
@@ -131,7 +125,7 @@ export const lockfileCandidates = (
 	let level = directory;
 
 	for (let depth = 0; depth < MAX_WALK_UP; depth++) {
-		for (const [name, format] of Object.entries(formatByLockfileName)) {
+		for (const { name, format } of ecosystem.lockfiles) {
 			if (policy._tag === "Manager" && policy.format !== format) continue;
 			out.push({
 				path: path.join(level, name),
@@ -158,6 +152,7 @@ export const pinFromLockfile = (
 	config: Config,
 	packageJsonPath: string,
 	interactive: boolean,
+	ecosystems: Ecosystems,
 ): Effect.Effect<
 	PinnedLockfile | null,
 	Error,
@@ -166,13 +161,18 @@ export const pinFromLockfile = (
 	Effect.gen(function* () {
 		const tty = yield* Tty;
 		const path = yield* Path.Path;
-		const policy = parseLockfilePolicy(config.lockfile);
+		// `--file` belongs to the default ecosystem, and so does its lockfile.
+		const ecosystem = ecosystems.default;
+		const policy = parseLockfilePolicy(config.lockfile, ecosystem);
 		if (policy._tag === "Off") return null;
 
-		const present = yield* presentCandidates(policy, path.dirname(packageJsonPath), path);
+		const present = yield* presentCandidates(
+			lockfileCandidates(policy, path.dirname(packageJsonPath), path, ecosystem),
+			path,
+		);
 
 		if (present.length === 0) {
-			const failure = notFoundError(policy, packageJsonPath, tty);
+			const failure = notFoundError(policy, packageJsonPath, tty, ecosystem);
 			if (failure !== null) return yield* Effect.fail(failure);
 
 			// Detect, and there is simply nothing to detect. Said out loud, because
@@ -189,7 +189,7 @@ export const pinFromLockfile = (
 		const chosen = yield* chooseLockfile(present, config, packageJsonPath, interactive, tty);
 		if (chosen === null) return null;
 
-		const parsed = yield* readInputFile(chosen.path, {
+		const parsed = yield* readInputFile(chosen.path, ecosystems, {
 			includeDev: !config.prod,
 			// Only scope when the file was found by walking up. A sibling lockfile
 			// belongs to this project whole, and pinning it to importer "." would
@@ -239,8 +239,7 @@ export const pinFromLockfile = (
  * which is the case worth being unsure about.
  */
 const presentCandidates = (
-	policy: LockfilePolicy,
-	directory: string,
+	candidates: ReadonlyArray<LockfileCandidate>,
 	path: Path.Path,
 ): Effect.Effect<ReadonlyArray<LockfileCandidate>, never, FileSystem.FileSystem> =>
 	Effect.gen(function* () {
@@ -248,7 +247,7 @@ const presentCandidates = (
 		const present: Array<LockfileCandidate> = [];
 		let level: string | undefined;
 
-		for (const candidate of lockfileCandidates(policy, directory, path)) {
+		for (const candidate of candidates) {
 			const candidateLevel = path.dirname(candidate.path);
 			if (level !== undefined && candidateLevel !== level) break;
 			const found = yield* fs.exists(candidate.path).pipe(Effect.orElseSucceed(() => false));
@@ -271,12 +270,16 @@ const notFoundError = (
 	policy: LockfilePolicy,
 	packageJsonPath: string,
 	tty: Tty.Service,
+	ecosystem: Ecosystem,
 ): Error | null => {
 	if (policy._tag === "Manager") {
+		const names = ecosystem.lockfiles.flatMap((lockfile) =>
+			lockfile.format === policy.format ? lockfile.name : [],
+		);
 		return new Error(
 			`--lockfile ${policy.format} was given, but no ${policy.format} lockfile sits beside ` +
 				`${relativeToCwd(packageJsonPath, tty)} or above it.\n` +
-				`  Looked for: ${lockfileNamesFor(policy.format).join(", ")}\n` +
+				`  Looked for: ${names.join(", ")}\n` +
 				"  Run the install to create one, or pass --lockfile off to resolve ranges fresh.",
 		);
 	}

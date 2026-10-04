@@ -1,4 +1,4 @@
-import type { ValueOf } from "../types/value-of.js";
+import type { ValueOf } from "@packall/core";
 
 /** Which package manager wrote a lockfile. */
 export const LockfileFormat = {

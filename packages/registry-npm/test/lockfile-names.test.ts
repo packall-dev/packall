@@ -2,7 +2,7 @@
  * The lockfile name ↔ manager mapping.
  *
  * Small enough to look self-evidently correct, and public — both halves are in
- * `@packall/core`'s barrel and therefore in the generated API reference. The
+ * `@packall/registry-npm`'s barrel and therefore in the generated API reference. The
  * test that earns its keep is the last one: adding a manager to
  * `LockfileFormat` without adding its file name to the map is a change that
  * type-checks, and would leave `--lockfile <new-manager>` silently finding

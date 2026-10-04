@@ -1,6 +1,6 @@
 import * as Schema from "effect/Schema";
 
-import { OptionalFlagRecordSchema, StringRecordSchema, tolerant } from "./lenient.js";
+import { OptionalFlagRecordSchema, StringRecordSchema, tolerant } from "@packall/core";
 
 /**
  * Every block is optional and a wrongly-typed one decodes as absent, so a

@@ -1,17 +1,20 @@
 /**
  * In-memory ecosystems for tests.
  *
- * Core parses specs only through the ecosystems it is given, so its tests
- * bring their own: a `name@selector` grammar close enough to npm's for the
- * engine tests, with none of npm's name rules.
+ * Core parses specs and reads input files only through the ecosystems it is
+ * given, so its tests bring their own: a `name@selector` grammar close enough
+ * to npm's for the engine tests, with none of npm's name rules, and an input
+ * file that is a list of those specs.
  */
 import * as Result from "effect/Result";
 import semver from "semver";
 
+import type { InputFileOptions, InputFileResult } from "../src/ecosystem/ecosystem.js";
 import { Ecosystem } from "../src/ecosystem/ecosystem.js";
 import type { Ecosystems } from "../src/ecosystem/ecosystems.js";
 import { makeEcosystems, parseSpec as parseRouted } from "../src/ecosystem/ecosystems.js";
-import { InvalidSpecError } from "../src/errors.js";
+import { InputFileKind } from "../src/enums/input-file-kind.js";
+import { InvalidSpecError, UnrecognizedInputFileError } from "../src/errors.js";
 import type { PackageSpec, Selector } from "../src/spec.js";
 
 const selectorOf = (text: string): Selector => {
@@ -21,9 +24,18 @@ const selectorOf = (text: string): Selector => {
 	return { _tag: "Tag", tag: text };
 };
 
+/** One call to `FakeEcosystem.readInputFile`. */
+type FileRead = {
+	readonly filePath: string;
+	readonly content: string;
+	readonly options: InputFileOptions;
+};
+
 /** An ecosystem with this id and a `name@selector` grammar, which records what it was handed. */
 export class FakeEcosystem extends Ecosystem {
 	readonly seen: Array<string> = [];
+	readonly files: Array<FileRead> = [];
+	readonly lockfiles = [{ name: "fake.lock", format: "fake" }];
 
 	constructor(readonly id: string) {
 		super();
@@ -49,6 +61,25 @@ export class FakeEcosystem extends Ecosystem {
 
 	formatPackage(name: string, version: string): string {
 		return `${name}@${version}`;
+	}
+
+	/** Reads a manifest with one spec on each line, and refuses any other content. */
+	readInputFile(
+		filePath: string,
+		content: string,
+		options: InputFileOptions,
+	): Result.Result<InputFileResult, UnrecognizedInputFileError> {
+		this.files.push({ filePath, content, options });
+
+		const specs: Array<PackageSpec> = [];
+		for (const line of content.split("\n")) {
+			const parsed = this.parseSpec(line);
+			if (Result.isFailure(parsed))
+				return Result.fail(new UnrecognizedInputFileError(filePath));
+			specs.push(parsed.success);
+		}
+
+		return Result.succeed({ kind: InputFileKind.PackageJson, specs, warnings: [] });
 	}
 }
 
