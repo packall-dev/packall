@@ -64,7 +64,10 @@ node packages/cli/scripts/record-registry.mjs
 pnpm exec oxfmt packages/cli/e2e/conformance/__fixtures__/registry
 ```
 
-That script is the only thing here that talks to npmjs.
+That script is the only thing here that talks to npmjs. It records a package that has no fixture
+file and leaves every recorded one alone, so a new case cannot move an existing closure. Pin each
+new spec to an exact version. A new case writes its own snapshot on its first local run, with no
+`-u`.
 
 #### When a change is meant to move the output
 
@@ -74,11 +77,29 @@ re-record what it expects of npm.** The recorded expectations are the evidence t
 did not drift while something else changed, and regenerating them to match new output spends
 exactly the thing the suite is for.
 
+**Which rule applies depends on which recording differs.** Each snapshot records four things:
+
+| Recorded                                                    | Rule                                                                                                                |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `tree`: every file written, `bundle-manifest.json` included | **Frozen.** A difference means the change is wrong, unless the change exists to make it                             |
+| `requests`: every URL fetched, and how often                | **Approved.** The merge request lists each difference and explains it, and the difference lands when it is approved |
+| `stdout` and `stderr`: the `--json` summary and the text    | **Approved,** case by case, on the same terms                                                                       |
+
+A difference in `requests`, `stdout` or `stderr` is not wrong by default and is not accepted by
+default. In `requests`, explain a change in which URLs are fetched before a change in how often.
+A URL that appears, disappears or moves to another registry may be a degradation. Fewer requests
+are not assumed better. A skipped fetch that reused the wrong package is a defect, and an
+unchanged `tree` shows that no package was swapped.
+
+An approved difference changes the lines the merge request lists and no others. The `tree` in the
+same snapshot stays as recorded.
+
 So, for a change of that kind:
 
 - **Keep every npm fact compared as strictly as it is now** — package selection, the reason each
-  package is present, file paths and names, URLs, hashes, reported sizes, totals, request counts.
-  Map an old representation and a new one onto those same facts rather than relaxing either.
+  package is present, file paths and names, URLs, hashes, reported sizes, totals. Map an old
+  representation and a new one onto those same facts rather than relaxing either. The suite
+  still compares how often each URL is fetched exactly, and a difference there follows the table.
 - **Assert the new shape separately.** A new field, a new file list, a new kind of request gets its
   own assertions, including that it agrees with the fields it duplicates. Exclude only the specific
   approved addition from the older comparison, by name.
