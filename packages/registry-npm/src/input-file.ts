@@ -17,9 +17,10 @@ import { decodePackageJson } from "./schemas/package-json.js";
 /**
  * Parses the content of an input file: a package.json or a lockfile.
  *
- * Throws `UnrecognizedInputFileError` for content that is neither,
- * `InvalidInputFileError` for a file with nothing to bundle, and
- * `LockfileError` for a lockfile that cannot be read.
+ * Throws `UnrecognizedInputFileError` for content that is neither. Throws
+ * `InvalidInputFileError` for an empty file, for JSON that does not parse, for
+ * a yarn lockfile or a binary `bun.lockb`, and for a file with nothing to
+ * bundle. Throws `LockfileError` for a lockfile that cannot be parsed.
  */
 export const parseInputFile = (
 	filePath: string,

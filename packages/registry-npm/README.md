@@ -36,8 +36,11 @@ if (Result.isSuccess(read)) {
 
 For a lockfile, the result also carries `lockfile`, the pinned graph that `resolveLocked` and
 `bundleLocked` in `@packall/core` take. The readers cover `package-lock.json` and
-`npm-shrinkwrap.json` (v1 to v3), `pnpm-lock.yaml` (v5, v6, v9) and `bun.lock`. `parseLockfile`,
-`detectLockfile` and `parseInputFile` are the same readers as plain functions that throw.
+`npm-shrinkwrap.json` (v1 to v3), `pnpm-lock.yaml` (v5, v6, v9) and `bun.lock`.
+
+`parseInputFile` and `parseLockfile` are the same readers as plain functions that throw.
+`detectLockfile` never throws. It returns a `LockfileDetection` to inspect: `Supported` with the
+format, `Unsupported` for a yarn lockfile or a binary `bun.lockb`, or `NotALockfile`.
 
 ## Configure a registry
 

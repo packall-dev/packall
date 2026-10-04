@@ -105,9 +105,10 @@ export abstract class Ecosystem {
 	 * in an error.
 	 *
 	 * Fails with `UnrecognizedInputFileError` when the content is no file this
-	 * ecosystem reads, with `InvalidInputFileError` when it is one and holds
-	 * nothing to bundle, and with `LockfileError` when it is a lockfile that
-	 * cannot be read.
+	 * ecosystem reads. Fails with `InvalidInputFileError` when the run cannot
+	 * use the file: it is empty or malformed, it is a format the ecosystem knows
+	 * and does not read, or it holds nothing to bundle. Fails with
+	 * `LockfileError` when a lockfile this ecosystem reads cannot be parsed.
 	 */
 	abstract readInputFile(
 		filePath: string,
