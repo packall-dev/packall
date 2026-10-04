@@ -964,6 +964,16 @@ describe("lockfileCandidates", () => {
 		expect(candidatePathsAt({ _tag: "Off" })).toEqual([]);
 	});
 
+	it("names no tool for an explicit path, which has not been read yet", () => {
+		const [candidate] = lockfileCandidates(
+			{ _tag: "Path", path: "/repo/pnpm-lock.yaml" },
+			"/repo",
+			nodePath,
+			npm,
+		);
+		expect(candidate?.format).toBeUndefined();
+	});
+
 	it("uses an explicit path as given, scoped to the package that asked", () => {
 		expect(candidatePathsAt({ _tag: "Path", path: "/repo/pnpm-lock.yaml" })).toEqual([
 			"/repo/pnpm-lock.yaml @packages/core",

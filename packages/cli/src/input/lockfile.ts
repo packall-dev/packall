@@ -20,7 +20,11 @@ export type LockfilePolicy =
 /** A lockfile found for a package.json. */
 export type LockfileCandidate = {
 	readonly path: string;
-	readonly format: string;
+	/**
+	 * The tool that writes a file of this name. Absent for a path given to
+	 * `--lockfile`, where only the file's content says what wrote it.
+	 */
+	readonly format?: string | undefined;
 	/**
 	 * Where the package.json sits relative to the lockfile, POSIX-style.
 	 *
@@ -110,12 +114,9 @@ export const lockfileCandidates = (
 ): ReadonlyArray<LockfileCandidate> => {
 	if (policy._tag === "Off") return [];
 	if (policy._tag === "Path") {
-		// A placeholder format: the real one comes from the file's content, which
-		// `readInputFile` detects when it reads it.
 		return [
 			{
 				path: policy.path,
-				format: ecosystem.lockfiles[0]?.format ?? ecosystem.id,
 				importer: importerPath(path.dirname(policy.path), directory, path),
 			},
 		];
@@ -289,6 +290,10 @@ const notFoundError = (
 	return null;
 };
 
+/** Whose versions a candidate holds, to finish "the exact versions …". */
+const pinnedBy = (candidate: LockfileCandidate): string =>
+	candidate.format === undefined ? "it pins" : `${candidate.format} installed`;
+
 /**
  * Asks which lockfile to pin to, when there is anything worth asking.
  *
@@ -323,7 +328,7 @@ const chooseLockfile = (
 							.map((candidate) => `    ${relativeToCwd(candidate.path, tty)}`)
 							.join("\n") +
 						"\n  Choosing between them is a guess. Name one with --lockfile " +
-						`${candidates.map((candidate) => candidate.format).join("|")}, or pass --lockfile off.`,
+						`${candidates.flatMap((candidate) => candidate.format ?? []).join("|")}, or pass --lockfile off.`,
 				),
 			);
 		}
@@ -336,7 +341,7 @@ const chooseLockfile = (
 						: `${candidates.length} lockfiles sit beside this package.json. Which pins this bundle?`,
 				choices: [
 					...candidates.map((candidate) => ({
-						title: `${relativeToCwd(candidate.path, tty)} — the exact versions ${candidate.format} installed`,
+						title: `${relativeToCwd(candidate.path, tty)} — the exact versions ${pinnedBy(candidate)}`,
 						value: candidate,
 						description: "Reproduces the install this lockfile records.",
 					})),
