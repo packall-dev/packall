@@ -8,6 +8,7 @@
 // registry as it was on the day of recording, so re-recording can pull in a
 // different version, and the closure it belongs to has to be relisted with it.
 
+import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -34,6 +35,11 @@ await mkdir(fixtureDir, { recursive: true });
 await Promise.all(Object.entries(wanted).map(([name, versions]) => record(name, versions)));
 
 async function record(name, versions) {
+	// A recorded package is never fetched again: its floating ranges were
+	// resolved on the day it was recorded, and every case holding it depends on
+	// that. Delete its file to record it afresh.
+	if (existsSync(join(fixtureDir, fileNameFor(name)))) return;
+
 	const response = await fetch(`${REGISTRY}${encodeName(name)}`, { headers: { accept: ACCEPT } });
 	if (!response.ok) throw new Error(`${name}: HTTP ${response.status}`);
 

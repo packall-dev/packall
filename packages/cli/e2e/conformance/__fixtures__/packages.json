@@ -6,6 +6,7 @@
 	"@types/prop-types": ["15.7.15"],
 	"@types/scheduler": ["0.28.0"],
 	"csstype": ["3.2.3"],
+	"use-sync-external-store": ["1.2.0"],
 	"esbuild": ["0.23.0"],
 	"@esbuild/aix-ppc64": ["0.23.0"],
 	"@esbuild/android-arm": ["0.23.0"],
