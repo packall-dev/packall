@@ -22,14 +22,13 @@ export { ArtifactKind } from "./enums/artifact-kind.js";
 export { DirectOnlyKind, EdgeKind, LockedRootKind } from "./enums/edge-kind.js";
 export { InputFileKind } from "./enums/input-file-kind.js";
 export { Layout, Layouts } from "./enums/layout.js";
-export { LockfileFormat } from "./enums/lockfile-format.js";
 export { Phase } from "./enums/phase.js";
 
 export type { ValueOf } from "./types/value-of.js";
 export { isRecord } from "./utils/is-record.js";
 
-// The tolerant decoders every boundary that reads untrusted JSON is built from
-// — registry responses here, package.json and lockfiles inside the engine.
+// The tolerant decoders every boundary that reads untrusted JSON is built from:
+// registry responses, manifests and lockfiles.
 export {
 	OptionalFlagRecordOrAbsentSchema,
 	OptionalFlagRecordSchema,
@@ -43,6 +42,7 @@ export {
 export type { PackageSpec, Selector } from "./spec.js";
 export { dedupeSpecs, formatSelector, formatSpec } from "./spec.js";
 
+export type { InputFileOptions, InputFileResult, LockfileName } from "./ecosystem/ecosystem.js";
 export { Ecosystem } from "./ecosystem/ecosystem.js";
 export type { Ecosystems } from "./ecosystem/ecosystems.js";
 export {
@@ -120,20 +120,10 @@ export { indexPackages, packageKey, resolve, selectVersions } from "./resolve.js
 export type { LockedResolveOptions } from "./locked-resolve.js";
 export { resolveLocked } from "./locked-resolve.js";
 
-export type { LockfileDetection } from "./lockfile/detect.js";
-export { detectLockfile } from "./lockfile/detect.js";
-export type {
-	LockedEdge,
-	LockedPackage,
-	LockedRoot,
-	LockedTree,
-	LockfileParseOptions,
-} from "./lockfile/types.js";
-export { formatByLockfileName, lockfileNamesFor } from "./lockfile/names.js";
-export { parseLockfile } from "./lockfile/parse.js";
+export type { LockedEdge, LockedPackage, LockedRoot, LockedTree } from "./lockfile/types.js";
+export { lockedKey } from "./lockfile/key.js";
 
-export type { InputFileOptions, InputFileResult } from "./input-file.js";
-export { parseInputFile, readInputFile } from "./input-file.js";
+export { readInputFile } from "./input-file.js";
 export { parseSpecFile, readSpecFile } from "./spec-file.js";
 
 export type {

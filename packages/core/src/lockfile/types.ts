@@ -1,5 +1,4 @@
 import type { EdgeKind, LockedRootKind } from "../enums/edge-kind.js";
-import type { LockfileFormat } from "../enums/lockfile-format.js";
 
 /** One edge out of a locked package, already pinned to an exact version. */
 export type LockedEdge = {
@@ -24,24 +23,10 @@ export type LockedRoot = {
 	readonly specifier?: string | undefined;
 };
 
-/** Options for reading a lockfile. */
-export type LockfileParseOptions = {
-	/**
-	 * Which workspace member's dependencies become the roots, as a path relative
-	 * to the lockfile in POSIX form — `"packages/core"`, or `"."` for the project
-	 * at the lockfile's own level.
-	 *
-	 * Left undefined, every workspace member in the file contributes, which is
-	 * what pointing `--file` straight at a lockfile should mean. It matters when
-	 * a package.json found a lockfile by walking *up*: the file then pins the
-	 * whole repository, and only one member of it was asked for.
-	 */
-	readonly importer?: string | undefined;
-};
-
 /** A whole lockfile, flattened. */
 export type LockedTree = {
-	readonly format: LockfileFormat;
+	/** The tool that wrote the file, as its ecosystem names it: `npm`, `pnpm`. */
+	readonly format: string;
 	/** As the file declares it: `3`, `'9.0'`, `1`. */
 	readonly lockfileVersion: string;
 	/** Where it was read from, for error messages. */

@@ -59,7 +59,9 @@ export const collectInput = (
 		let fromFile: ReadonlyArray<PackageSpec> = [];
 
 		if (filePath !== undefined) {
-			const parsed = yield* readInputFile(filePath, { includeDev: !config.prod }).pipe(
+			const parsed = yield* readInputFile(filePath, ecosystems, {
+				includeDev: !config.prod,
+			}).pipe(
 				Effect.catchTag("UnrecognizedInputFileError", () =>
 					Effect.fail(unrecognizedFileError(filePath, program, tty)),
 				),
@@ -74,7 +76,7 @@ export const collectInput = (
 				lockfilePath = filePath;
 			} else if (parsed.kind === InputFileKind.PackageJson) {
 				detectionRan = true;
-				const pinned = yield* pinFromLockfile(config, filePath, interactive);
+				const pinned = yield* pinFromLockfile(config, filePath, interactive, ecosystems);
 				if (pinned !== null) {
 					lockfile = pinned.lockfile;
 					lockfilePath = pinned.path;

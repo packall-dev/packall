@@ -1,10 +1,8 @@
 import semver from "semver";
 
-import { parseDependencyTarget } from "../dependency-range.js";
-import { LockedRootKind } from "../enums/edge-kind.js";
+import type { LockedEdge, LockedPackage, LockedRoot, LockedTree } from "@packall/core";
+import { lockedKey, LockedRootKind, LockfileError, parseDependencyTarget } from "@packall/core";
 import type { LockfileFormat } from "../enums/lockfile-format.js";
-import { LockfileError } from "../errors.js";
-import type { LockedEdge, LockedPackage, LockedRoot, LockedTree } from "./types.js";
 
 /**
  * Which manifest block each root kind is declared in.
@@ -19,9 +17,6 @@ export const fieldByRootKind = {
 	[LockedRootKind.Dev]: "devDependencies",
 	[LockedRootKind.Peer]: "peerDependencies",
 } as const satisfies Record<LockedRootKind, string>;
-
-/** The key of a package in `LockedTree.packages`. */
-export const lockedKey = (name: string, version: string): string => `${name}@${version}`;
 
 export class TreeBuilder {
 	readonly packages = new Map<string, LockedPackage>();

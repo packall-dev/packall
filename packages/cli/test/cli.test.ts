@@ -11,7 +11,7 @@ import { describe, expect, it } from "vitest";
 import type { BundleContext, BundleResult, Resolution, ResolvedPackage } from "@packall/core";
 import { parseSpecs } from "@packall/core";
 import type { Config } from "../src/config.js";
-import { ecosystemsFor } from "../src/ecosystems.js";
+import { ecosystemsFor, npm } from "../src/ecosystems.js";
 import type { Ecosystem } from "../src/enums/ecosystem.js";
 import { importerPath, lockfileCandidates, parseLockfilePolicy } from "../src/input/lockfile.js";
 import { parsePlatforms } from "../src/input/platforms.js";
@@ -95,7 +95,7 @@ const candidatePathsAt = (
 	policy: Parameters<typeof lockfileCandidates>[0],
 	directory = "/repo/packages/core",
 ): ReadonlyArray<string> =>
-	lockfileCandidates(policy, directory, nodePath).map(
+	lockfileCandidates(policy, directory, nodePath, npm).map(
 		(candidate) => `${candidate.path.replaceAll("\\", "/")} @${candidate.importer}`,
 	);
 
@@ -672,25 +672,25 @@ describe("forcesOutput", () => {
 
 describe("parseLockfilePolicy", () => {
 	it("defaults the bare word to detection", () => {
-		expect(parseLockfilePolicy("detect")).toEqual({ _tag: "Detect" });
+		expect(parseLockfilePolicy("detect", npm)).toEqual({ _tag: "Detect" });
 	});
 
 	it.each(["off", "false", "none"])("reads %s as never looking", (value) => {
-		expect(parseLockfilePolicy(value)).toEqual({ _tag: "Off" });
+		expect(parseLockfilePolicy(value, npm)).toEqual({ _tag: "Off" });
 	});
 
 	it.each(["npm", "pnpm", "bun"])("reads %s as requiring that manager's file", (value) => {
-		expect(parseLockfilePolicy(value)).toEqual({ _tag: "Manager", format: value });
+		expect(parseLockfilePolicy(value, npm)).toEqual({ _tag: "Manager", format: value });
 	});
 
 	it("is case- and whitespace-insensitive about its keywords", () => {
-		expect(parseLockfilePolicy("  PNPM ")).toEqual({ _tag: "Manager", format: "pnpm" });
+		expect(parseLockfilePolicy("  PNPM ", npm)).toEqual({ _tag: "Manager", format: "pnpm" });
 	});
 
 	// Anything unrecognised is a path, so a lockfile kept somewhere unusual needs
 	// no extra flag.
 	it("treats anything else as a path, preserving its case", () => {
-		expect(parseLockfilePolicy("./ci/Locked.json")).toEqual({
+		expect(parseLockfilePolicy("./ci/Locked.json", npm)).toEqual({
 			_tag: "Path",
 			path: "./ci/Locked.json",
 		});
@@ -928,6 +928,7 @@ describe("lockfileCandidates", () => {
 			{ _tag: "Manager", format: "bun" },
 			"/repo/packages/core",
 			nodePath,
+			npm,
 		).find((candidate) => candidate.path.replace(/\\/g, "/") === "/repo/bun.lock");
 		expect(root?.importer).toBe("packages/core");
 	});
@@ -953,6 +954,7 @@ describe("lockfileCandidates", () => {
 			{ _tag: "Manager", format: "bun" },
 			"/repo/packages/core",
 			nodePath,
+			npm,
 		);
 		expect(found.length).toBeLessThanOrEqual(12);
 		expect(found.at(-1)?.path.replace(/\\/g, "/")).toMatch(/^\/(bun\.lock)?$|bun\.lock$/);
@@ -960,6 +962,16 @@ describe("lockfileCandidates", () => {
 
 	it("looks at nothing when switched off", () => {
 		expect(candidatePathsAt({ _tag: "Off" })).toEqual([]);
+	});
+
+	it("names no tool for an explicit path, which has not been read yet", () => {
+		const [candidate] = lockfileCandidates(
+			{ _tag: "Path", path: "/repo/pnpm-lock.yaml" },
+			"/repo",
+			nodePath,
+			npm,
+		);
+		expect(candidate?.format).toBeUndefined();
 	});
 
 	it("uses an explicit path as given, scoped to the package that asked", () => {

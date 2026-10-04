@@ -28,7 +28,6 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { bundle, bundleLocked, plan, summarize } from "../src/bundle.js";
 import type { BundleContext, BundleResult } from "../src/bundle.js";
 import { IntegrityError, OutputError } from "../src/errors.js";
-import { parseLockfile } from "../src/lockfile/parse.js";
 import { layerArchiver } from "../src/node/index.js";
 import { defaultBundleOptions, type BundleOptions } from "../src/options.js";
 import * as Progress from "../src/progress.js";
@@ -41,6 +40,7 @@ import {
 	type Catalog,
 	type FakeRegistryOptions,
 } from "./fake-registry.js";
+import { lockedTree } from "./locked-tree.js";
 
 let workDir: string;
 let stagingRoot: string;
@@ -216,21 +216,10 @@ describe("bundle — specs beside a lockfile", () => {
 		lib: { "1.0.0": {}, "1.1.0": {} },
 	};
 
-	const pinned = parseLockfile(
-		"package-lock.json",
-		JSON.stringify({
-			lockfileVersion: 3,
-			packages: {
-				"": { dependencies: { app: "^1.0.0" } },
-				"node_modules/app": {
-					version: "1.0.0",
-					resolved: "https://r/app.tgz",
-					dependencies: { lib: "^1.0.0" },
-				},
-				"node_modules/lib": { version: "1.0.0", resolved: "https://r/lib.tgz" },
-			},
-		}),
-	);
+	const pinned = lockedTree({
+		roots: [{ prod: "app@1.0.0", specifier: "^1.0.0" }],
+		packages: { "app@1.0.0": ["lib@1.0.0"], "lib@1.0.0": [] },
+	});
 
 	it("writes one archive for a spec at the locked version, and downloads it once", async () => {
 		const { service, log } = makeFakeRegistry(published);

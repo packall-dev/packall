@@ -1,8 +1,19 @@
 import * as Result from "effect/Result";
 import semver from "semver";
 
-import type { PackageSpec, Selector } from "@packall/core";
-import { Ecosystem, InvalidSpecError } from "@packall/core";
+import type {
+	InputFileOptions,
+	InputFileResult,
+	LockfileError,
+	LockfileName,
+	PackageSpec,
+	Selector,
+	UnrecognizedInputFileError,
+} from "@packall/core";
+import { Ecosystem, InvalidInputFileError, InvalidSpecError } from "@packall/core";
+import { parseInputFile } from "./input-file.js";
+import { describeError } from "./lockfile/json.js";
+import { formatByLockfileName } from "./lockfile/names.js";
 
 const MAX_NAME_LENGTH = 214;
 
@@ -98,8 +109,19 @@ const parseSelector = (raw: string, text: string): Result.Result<Selector, Inval
 	return Result.succeed({ _tag: "Tag", tag: text });
 };
 
+type InputFileError = InvalidInputFileError | UnrecognizedInputFileError | LockfileError;
+
+/** Whether a reader threw one of the failures it documents, which already names the file. */
+const isInputFileError = (error: unknown): error is InputFileError =>
+	error instanceof Error &&
+	"_tag" in error &&
+	(error._tag === "InvalidInputFileError" ||
+		error._tag === "UnrecognizedInputFileError" ||
+		error._tag === "LockfileError");
+
 /**
- * npm's rules for specs, for composing into a router with `makeEcosystems`.
+ * npm's rules for specs and input files, for composing into a router with
+ * `makeEcosystems`.
  *
  * Its `parseSpec` also parses a single npm spec on its own:
  * `new NpmEcosystem().parseSpec("react@18.2.0")`.
@@ -107,11 +129,34 @@ const parseSelector = (raw: string, text: string): Result.Result<Selector, Inval
 export class NpmEcosystem extends Ecosystem {
 	readonly id = "npm";
 
+	readonly lockfiles: ReadonlyArray<LockfileName> = Object.entries(formatByLockfileName).map(
+		([name, format]) => ({ name, format }),
+	);
+
 	parseSpec(text: string): Result.Result<PackageSpec, InvalidSpecError> {
 		return parseSpec(text);
 	}
 
 	formatPackage(name: string, version: string): string {
 		return `${name}@${version}`;
+	}
+
+	/**
+	 * Reads a package.json, or a lockfile written by npm, pnpm or bun. The
+	 * lockfile is recognised first, because a package-lock.json would also read
+	 * as a package.json.
+	 */
+	readInputFile(
+		filePath: string,
+		content: string,
+		options: InputFileOptions,
+	): Result.Result<InputFileResult, InputFileError> {
+		return Result.try({
+			try: () => parseInputFile(filePath, content, options),
+			catch: (error) =>
+				isInputFileError(error)
+					? error
+					: new InvalidInputFileError(filePath, describeError(error), { cause: error }),
+		});
 	}
 }

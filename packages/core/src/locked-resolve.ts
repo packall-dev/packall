@@ -7,7 +7,7 @@ import { LockedRootKind } from "./enums/edge-kind.js";
 import { Phase } from "./enums/phase.js";
 import type { BundlerError } from "./errors.js";
 import { LockfileIncompleteError, LockfileOutOfDateError } from "./errors.js";
-import { lockedKey } from "./lockfile/tree-builder.js";
+import { lockedKey } from "./lockfile/key.js";
 import type { LockedRoot, LockedTree } from "./lockfile/types.js";
 import type { ResolveOptions } from "./options.js";
 import { isIncluded } from "./platform.js";

@@ -1,9 +1,12 @@
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
-import { LockfileError } from "../errors.js";
-import { OptionalFlagRecordSchema, StringRecordSchema } from "../schemas/lenient.js";
-import { isRecord } from "../utils/is-record.js";
+import {
+	LockfileError,
+	OptionalFlagRecordSchema,
+	StringRecordSchema,
+	isRecord,
+} from "@packall/core";
 
 export const stringOr = (value: unknown, fallback: string): string =>
 	typeof value === "string" ? value : fallback;

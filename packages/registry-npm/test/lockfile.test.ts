@@ -8,12 +8,12 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { LockfileError } from "../src/errors.js";
+import type { LockedTree } from "@packall/core";
+import { LockfileError } from "@packall/core";
 import { detectLockfile } from "../src/lockfile/detect.js";
 import { stripJsonc } from "../src/lockfile/json.js";
 import { parseLockfile } from "../src/lockfile/parse.js";
 import { parsePnpmKey } from "../src/lockfile/pnpm.js";
-import type { LockedTree } from "../src/lockfile/types.js";
 
 /** `name@version -> [dep@version, ...]`, which is the whole point of the parse. */
 const graph = (tree: LockedTree): Record<string, Array<string>> => {
