@@ -1,34 +1,40 @@
 # PyPI Support — Design Spec
 
-**Status:** draft. Decisions settled 2026-09-14, superseding the 2026-09-12 set. Nothing
-implemented. **Destination:** feeds `notes/requirements.md`, `notes/decisions.md` and
-`notes/traps.md`; the companion [plan](pypi-plan.md) says which text lands where, and in what
-order the work ships.
+**Status:** draft. Decisions 1 to 17 settled 2026-09-14, superseding the 2026-09-12 set, and 18 to
+23 on 2026-10-03. Phase 1 is landing on `next`. **Destination:** feeds `notes/requirements.md`,
+`notes/decisions.md` and `notes/traps.md`; the companion [plan](pypi-plan.md) says which text
+lands where, and in what order the work ships.
 
 This spec adds a second ecosystem to `packall`, PyPI first, with the seam built so later
-ecosystems (`maven`, `nuget`, `hex`, `apk`) follow without another refactor.
+ecosystems (`maven`, `nuget`, `hex`, `apk`) follow without a change to `core`.
 
 ## Settled
 
-| #   | Decision                                                                                                                                                   | §   |
-| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | --- |
-| 1   | PyPI is spoken over the Simple API, JSON first and HTML as the fallback. No `pip` or `uv` subprocess                                                       | 0   |
-| 2   | `packall` takes `-e, --ecosystem` (default `npm`) and is the only command that mixes ecosystems in one run                                                 | 1   |
-| 3   | `npmb` and `pypib` fix their ecosystem: no `--ecosystem` flag, and a prefix naming another ecosystem is an error                                           | 1   |
-| 4   | Unprefixed specs and `--file` both follow `--ecosystem`. Neither a file's name nor its content switches the ecosystem                                      | 1   |
-| 5   | A package prints with its ecosystem prefix only when that ecosystem is not the run's default. Each ecosystem formats its own name and version              | 1   |
-| 6   | Printed commands use the program name that was typed; `--dry-run` also prints the `packall` equivalent                                                     | 1   |
-| 7   | PyPI specs are PEP 508 only. `@` is not a version pin                                                                                                      | 1   |
-| 8   | One resolution per interpreter, unioned. Per edge, the best match; per name, also the best version satisfying every edge. A conflict only when none exists | 5   |
-| 9   | `--python` defaults to `.python-version`, then `requires-python`, then every interpreter with published wheels                                             | 2   |
-| 10  | The size threshold applies to every ecosystem: omitted, it asks or warns; passed, it is a hard limit                                                       | 3   |
-| 11  | One `--file` per run. Spec lists move to a repeatable `--spec-file`; specs resolve independently of the file and its lockfile                              | 6   |
-| 12  | `--lockfile detect` follows the npm rule for Python locks: walk up, use one, refuse several                                                                | 6   |
-| 13  | Internal keys always carry the ecosystem; the API exposes ecosystem, bare name, version and raw spec as fields                                             | 7   |
-| 14  | No `--ecosystem-layout` flag. A run nests its output by ecosystem exactly when it holds more than one                                                      | 7   |
-| 15  | An ecosystem never knows whether the run is mixed. Prefixing, nesting, merging and `IMPORT.md` belong to `core`                                            | 10  |
-| 16  | Phase 1 builds the seam the prefix grammar and `--file` need; PyPI's implementation shapes the rest                                                        | 10  |
-| 17  | The ecosystems work ships from a `next` branch as `beta` prereleases, and moves to `latest` in one release                                                 | 12  |
+| #   | Decision                                                                                                                                                      | §     |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
+| 1   | PyPI is spoken over the Simple API, JSON first and HTML as the fallback. No `pip` or `uv` subprocess                                                          | 0     |
+| 2   | `packall` takes `-e, --ecosystem` (default `npm`) and is the only command that mixes ecosystems in one run                                                    | 1     |
+| 3   | `npmb` and `pypib` fix their ecosystem: no `--ecosystem` flag, and a prefix naming another ecosystem is an error                                              | 1     |
+| 4   | Unprefixed specs and `--file` both follow `--ecosystem`. Neither a file's name nor its content switches the ecosystem                                         | 1     |
+| 5   | A package prints with its ecosystem prefix only when that ecosystem is not the run's default. Each ecosystem formats its own name and version                 | 1     |
+| 6   | Printed commands use the program name that was typed; `--dry-run` also prints the `packall` equivalent                                                        | 1     |
+| 7   | PyPI specs are PEP 508 only. `@` is not a version pin                                                                                                         | 1     |
+| 8   | One resolution per interpreter, unioned. Per edge, the best match; per name, also the best version satisfying every edge. A conflict only when none exists    | 5     |
+| 9   | `--python` defaults to `.python-version`, then `requires-python`, then every interpreter with published wheels                                                | 2     |
+| 10  | The size threshold applies to every ecosystem: omitted, it asks or warns; passed, it is a hard limit                                                          | 3     |
+| 11  | One `--file` per run. Spec lists move to a repeatable `--spec-file`; specs resolve independently of the file and its lockfile                                 | 6     |
+| 12  | `--lockfile detect` follows the npm rule for Python locks: walk up, use one, refuse several                                                                   | 6     |
+| 13  | Internal keys always carry the ecosystem; the API exposes ecosystem, bare name, version and raw spec as fields                                                | 7     |
+| 14  | No `--ecosystem-layout` flag. A run nests its output by ecosystem exactly when it holds more than one                                                         | 7     |
+| 15  | An ecosystem never knows whether the run is mixed. Prefixing, nesting, merging and `IMPORT.md` belong to `core`                                               | 10    |
+| 16  | Phase 1 builds the seam the prefix grammar and `--file` need, then moves the rules npm already has in `core` behind it. PyPI's implementation shapes the rest | 10    |
+| 17  | The ecosystems work ships from a `next` branch as `beta` prereleases, and moves to `latest` in one release                                                    | 12    |
+| 18  | `core` names no ecosystem and holds no ecosystem's rules. A rule two ecosystems answer differently is a method on the seam                                    | 10    |
+| 19  | `core` walks the graph and the ecosystem answers at each node. Edges and manifests carry metadata only their ecosystem reads                                  | 10    |
+| 20  | A flag one ecosystem owns reaches it as its own option. `--platform` is read once and handed to every ecosystem in the run                                    | 2, 10 |
+| 21  | A command is built from a list of ecosystem plugins: one for a fixed command, several for a mixed one                                                         | 10    |
+| 22  | `--registry` is repeatable and takes the spec prefix. A package asks its most specific registry, and a bare value replaces only the default                   | 9     |
+| 23  | A second registry is asked only under `--registry-fallback` and only on "not found". Versions are never merged across registries                              | 9     |
 
 The breaking changes this design carries, each approved, are listed in § 12.
 
@@ -194,6 +200,11 @@ both meaningful. Maven's classifier vocabularies differ per project (Netty `linu
 `natives-linux`, RocksDB `linux64`), so that translation will be token matching with raw
 passthrough, and FR-16's question is its primary interface.
 
+**The CLI reads `--platform` once and hands the value to every ecosystem in the run.** Each
+ecosystem decides which of its artifacts match (§ 10). `core` keeps only the parser for the shared
+vocabulary (`linux-x64`, `win32`, `linux-x64-musl`), which names no ecosystem. `--python` and
+`--no-sdist` are PyPI's own options and never reach `core`.
+
 ### 2.2 `--python`
 
 ```
@@ -224,7 +235,7 @@ and stable-ABI (`abi3`) wheels fit every interpreter, so most packages never rea
 | `darwin-arm64`   | `macosx_*_arm64`, `macosx_*_universal2`                  |
 | `darwin-x64`     | `macosx_*_x86_64`, `macosx_*_universal2`                 |
 
-`platform.ts`'s `libc` slot carries glibc/musl unchanged. Raw wheel tags pass through; an
+The shared target's `libc` slot carries glibc/musl unchanged. Raw wheel tags pass through; an
 unrecognised value is corrected rather than accepted. `any` matches every target.
 
 ---
@@ -510,9 +521,14 @@ placed. It is string building, and browser-safe.
 
 ### Layouts, mixed runs
 
-A run nests by ecosystem **exactly when it holds more than one ecosystem**, the same condition
-under which something prints with a prefix, so `--dry-run` shows the shape before anything is
-written.
+A run nests by ecosystem **exactly when it holds more than one ecosystem**, and `--dry-run` shows
+the shape before anything is written.
+
+**Nesting and the prefix follow different conditions.** Nesting counts the ecosystems in the run.
+The prefix asks whether a package's ecosystem is the run's default (§ 1). `packall
+pypi:requests==2.32.3` holds one ecosystem, so it does not nest, and PyPI is not its default, so
+the package prints as `pypi:requests==2.32.3` and its `per-spec` archive is
+`pypi+requests==2.32.3.tgz`.
 
 - **Single-ecosystem runs write today's output**, byte-identical.
 - **`dir`, `single` and `flat`**: one directory per ecosystem at the root, the default included:
@@ -578,7 +594,8 @@ package, with its files:
 ```
 
 An npm package has exactly one file. `registry` becomes `registries`, keyed by ecosystem, and
-`options` gains `python` and `platformThreshold`. The package stays the unit that `roots`,
+`options` gains `python` and `platformThreshold`. A package served by a registry other than its
+ecosystem's entry carries its own `registry` (§ 9). The package stays the unit that `roots`,
 `reasons` and the totals count.
 
 ### `--json`
@@ -620,11 +637,71 @@ Discovery is a host property and the protocol is not: the split `decisions.md` a
 - **Not keyring,** which is a subprocess and a native dependency.
 - **TLS:** `pip.conf`'s `cert` and `trusted-host` map onto `Transport.Options.tls`; an unreadable
   `cert` warns, as `cafile` does.
-- **One index in v1.** pip's `--extra-index-url` settles a name shadowed across indexes by version,
-  not by index, so supporting it needs a stated posture first. NFR-5's telemetry allow-list gains
-  its `pypi.org` twin either way.
+- **One index is asked unless `--registry-fallback` is passed.** An `extra-index-url`, in
+  `pip.conf` or in a requirements file, is a candidate after the index and never a second source
+  of versions (below).
+- NFR-5's telemetry allow-list gains its `pypi.org` twin.
 
 All of it falls under NFR-5 in the browser: `Redacted`, never persisted, never in a share link.
+
+### Registries
+
+`--registry` is repeatable and uses the prefix grammar of § 1. `core` splits off the ecosystem id
+and hands the rest to that ecosystem, which reads it as it likes. npm reads a scope before `=`:
+
+| Value                                | Applies to                                                          |
+| ------------------------------------ | ------------------------------------------------------------------- |
+| `https://mirror.example`             | the default ecosystem's default registry                            |
+| `npm:https://mirror.example`         | npm's default registry                                              |
+| `npm:@acme=https://npm.acme.example` | npm packages in `@acme`                                             |
+| `npm:*=https://mirror.example`       | every npm package no scoped entry claims; `.npmrc` is not consulted |
+| `pypi:https://pypi.example/simple`   | PyPI's index                                                        |
+
+The known-id requirement does the same work here as for specs: `https:` is not an ecosystem. The
+catch-all's spelling is settled with its implementation ([plan](pypi-plan.md) § 8).
+
+**Each package gets an ordered list of candidates.** For npm:
+
+1. The command-line entries for the package's scope, in the order given.
+2. Then one of two things. With a catch-all on the command line, the catch-all entries in the
+   order given, and nothing from `.npmrc`. Without one, `.npmrc`'s line for the scope and then the
+   default registry, which a bare `--registry` replaces as npm's own flag does.
+
+**Only the first candidate is asked, unless `--registry-fallback` is passed.** With it, a "not
+found" moves to the next candidate, and nothing else does. An authentication failure or an
+unreachable registry stops the run. Without the flag, a scope entry ahead of the default is the
+ordinary case and says nothing. The run warns when a command-line entry sits behind another of the
+same rank, because it was given and can never be asked.
+
+**Fallback is opt-in because it can hand a private name to a public registry.** With it on, a
+private name missing from its registry is asked of the next one. If that is a public registry or
+its mirror, anyone can publish the name there, and the bundle takes their package. A registry that
+is down stops the run for the same reason: a timeout treated as "not found" would send every
+private name onward.
+
+**Versions are never merged across registries.** The first registry that knows a name is the
+registry for that package. If it holds no version the range accepts, the run fails and names it.
+With `@acme/ui` 1.4.0 on the first registry and 2.0.0 on the second, `@acme/ui@^2` fails.
+
+**The list is the ecosystem's, and walking it is `core`'s.** Scopes, the catch-all and `.npmrc`
+are npm's. PyPI has no scopes. Its list is the `--registry pypi:` entries in the order given or,
+without any, the discovered index followed by its extra indexes. Nothing on the seam mentions a
+scope.
+
+**A requirements file's index lines are discovered configuration.** `--index-url` in the file is
+the discovered index, ahead of `pip.conf`, and each `--extra-index-url` follows it in file order.
+`--registry pypi:` entries replace all of them. pip takes the best version across those indexes.
+Here an extra index is asked only under `--registry-fallback`, and only for a name the index does
+not know. Without the flag the run warns that the extra index was not used.
+
+**The registry that answered for a package serves its artifacts.** The resolved package records
+it, and the download uses that record. It does not ask again by name, which with
+`--rewrite-tarball-host` would send the request to the first candidate after a later one resolved
+the package.
+
+**The manifest keeps today's shape until v2.** `registry` names the default, and each package's
+`tarball` is the URL its registry returned. Manifest v2 adds the answering registry to a package's
+entry when it is not its ecosystem's entry in `registries` (§ 7).
 
 ---
 
@@ -645,15 +722,22 @@ prefixes, nesting output, merging graphs, deduplication, collision checks, and a
 | its import-guide section                        | the `IMPORT.md` around the sections  |
 | index files with relative links                 | where the tree is placed             |
 
-### The seam grows with its first real use
+### `core` names no ecosystem
+
+**A rule two ecosystems answer differently is a method on the seam, and its implementations live
+in the registry packages.** `core` holds no ecosystem's id, grammar, version scheme, dependency
+fields, platform vocabulary, file formats or paths. A new ecosystem is a new package, and `core`
+does not change for it.
 
 `Registry` stays the network, an `Ecosystem` holds the pure rules, and one router holds a set of
 each, selected by data:
 
 ```ts
-abstract class Ecosystem {
+abstract class Ecosystem<EdgeMetadata = unknown, PackageMetadata = unknown> {
 	abstract readonly id: string;
 	abstract parseSpec(text: string): Result.Result<PackageSpec, InvalidSpecError>;
+	abstract formatPackage(name: string, version: string): string;
+	// and a method for each rule below
 }
 
 type Ecosystems = {
@@ -662,18 +746,76 @@ type Ecosystems = {
 };
 ```
 
-**Core holds the seam and names no ecosystem.** Each implementation lives in its registry package
-and declares its id as a literal (`readonly id = "npm"`). The CLI creates the instances, composes them with
-`makeEcosystems` and keeps its own `Ecosystem` enum of their ids, which `--ecosystem` offers. Core
-stops depending on ecosystem-specific packages, `semver` among them, once Phase 2 moves version
-selection behind the seam.
+Each implementation declares its id as a literal (`readonly id = "npm"`). `core` stops depending on
+ecosystem-specific packages, `semver` among them, when Phase 1 moves version selection behind the
+seam.
 
-**Phase 1** builds this router and an npm `Ecosystem` holding `id`, `parseSpec`, which is what the
-prefix grammar calls, and the reader for `--file`. The reader comes early for two reasons: npm's
-files alone settle its shape, and until an ecosystem owns it `core` would read a `package.json`
-in a PyPI run. **Phase 2** adds each further method as the PyPI implementation needs it (version
-comparison, selection, edge classification, artifact paths, import-guide sections, index files,
-Python's input and lockfile formats) and changes `Registry` for per-file metadata.
+**`core` walks the graph and the ecosystem answers at each node:** which versions satisfy a
+requirement, how two versions order, which edges a version has, whether an edge applies in an
+environment, and whether an artifact matches a target. The walk, its memo and its concurrency stay
+in `core`, so npm and PyPI share one. An ecosystem whose resolution is not edge by edge would need
+a method that resolves its own roots. Nothing needs one yet, and adding it would break nothing
+(§ 13).
+
+**A manifest is edges, artifacts and metadata.** npm's `dependencies`, `optionalDependencies`,
+`peerDependencies`, `os`, `cpu` and `libc` stop being fields `core` knows:
+
+```ts
+type Edge<Metadata = unknown> = {
+	readonly name: string;
+	readonly requirement: string;
+	readonly optional: boolean;
+	readonly label: string;
+	readonly metadata: Metadata;
+};
+```
+
+`core` reads `optional` to decide whether an edge that cannot be resolved stops the run, and prints
+`label` in a reason (`optional:esbuild@0.23.0`). npm's labels are `prod`, `optional`, `peer` and
+`dev`, so its bundles do not change.
+
+**A manifest and an edge each carry `metadata`, and it is the ecosystem's.** npm publishes `os`,
+`cpu` and `libc` on the package, so they sit on the manifest. PEP 508 puts a marker on the edge, so
+PyPI's sits there. `core` carries both, hands them back, and never reads them.
+
+**The ecosystem decides with the edge and the package it led to.** npm narrows by platform only
+along an optional edge. A required dependency filtered by platform would give a bundle that
+installs nowhere. That rule is npm's, so `core` asks the ecosystem with both in hand and does not
+test the edge itself.
+
+**The metadata types are parameters of `Ecosystem`, one for edges and one for packages.** npm is
+`Ecosystem<undefined, NpmConstraints>`: its edges carry nothing, and its packages carry `os`,
+`cpu` and `libc`. The router holds `Ecosystem<unknown, unknown>`, with no assertion on either
+side.
+
+**The seam's members stay methods.** The router's type accepts an implementation only because
+TypeScript compares method parameters bivariantly. Written as function-typed properties, no
+implementation is assignable to it. Nothing in the types stops `core` handing one ecosystem
+another's edge. `core` returns each edge to the ecosystem its package names, and a test with two
+fake ecosystems holds it to that.
+
+**Options belong to whoever reads them.** `core`'s options hold what belongs to the run: layout,
+output directory, concurrency, dry run. `--no-optional`, `--no-peer`, `--python` and `--no-sdist`
+reach their ecosystem as its own options, and each ecosystem writes its part of the manifest's
+options block, npm under the keys it has today. `--platform` is § 2.1's shared flag. The platforms
+a closure contains, which the platform question and the size threshold both need, come from the
+ecosystem.
+
+**Output order is name, then the ecosystem's version order,** with the ecosystem id first in a
+mixed run.
+
+### The seam grows with its first real use
+
+**Phase 1** builds the router, `parseSpec` and the reader for `--file`, then moves the rules npm
+already has in `core` behind the seam. Nothing about those is a guess, and the conformance suite
+holds npm's output still while they move. The reader comes early for two reasons: npm's files
+alone settle its shape, and until an ecosystem owns it `core` would read a `package.json` in a
+PyPI run.
+
+**Phase 2** adds what only PyPI has (environments, per-file metadata, index files, Python's input
+and lockfile formats), each as a method that lands with its PyPI implementation, and changes
+`Registry` for per-file metadata. A method PyPI needs is designed against PyPI. It is never a
+conditional in `core`.
 
 **Selection is by data, not by substituting services per node.** The backends hold transports and
 memoised caches that must outlive any one node of the walk, and a service whose identity changed
@@ -705,8 +847,13 @@ joins the changesets `fixed` group and gets Fallow zones.
 
 ### The commands
 
-- One factory builds each command from `{ name, ecosystem? }`. `bundleCommand` stays exported as
-  the `packall` command it builds.
+- One factory builds each command from `{ name, ecosystems, default? }`, where `ecosystems` is a
+  list of plugins: one for a fixed command, several for a mixed one. `bundleCommand` stays
+  exported as the `packall` command it builds.
+- **A plugin is everything one ecosystem brings to a command:** its `Ecosystem`, its `Registry`
+  backend, its flag descriptors and its configuration discovery. The `--ecosystem` choices, the
+  help and the web form derive from the list. The factory imports no registry package, and the
+  entry files do.
 - **Every entry file lives in `cli/src/node/bins/`**, one per command (`packall.ts`, `npmb.ts`,
   `pypib.ts`), each starting with its own `#!/usr/bin/env node`. That puts them in Fallow's
   `cli-node` zone, which may import the Node layers.
@@ -746,15 +893,19 @@ Every piece satisfies NFR-2: no `node:` module and no `process` on any main entr
 
 ### Breaking changes, approved
 
-| Change                                                                                                     | Affects                                   |
-| ---------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
-| `--file` no longer reads spec lists; `--spec-file` does                                                    | CLI users, docs, share links              |
-| The size question is asked for npm too                                                                     | interactive npm runs over 250 MB          |
-| Keys carry the ecosystem: `RootResolution.closure` / `closures`, `BundleResult.unverified`, `packageKey()` | library users                             |
-| `PackageManifest.dist` → `dists`                                                                           | library users, custom `Registry` backends |
-| `Registry.Service`: `download` takes one dist, plus per-file metadata                                      | custom `Registry` backends                |
-| `bundle-manifest.json` → `manifestVersion: 2`                                                              | tools reading bundles after import        |
-| `@packall/cli` engines → `^22.22.2 \|\| ^24.15 \|\| >=26`; tsdown target `node22`                          | Node 20 users (end of life April 2026)    |
+| Change                                                                                                                  | Affects                                      |
+| ----------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| `--file` no longer reads spec lists; `--spec-file` does                                                                 | CLI users, docs, share links                 |
+| The size question is asked for npm too                                                                                  | interactive npm runs over 250 MB             |
+| Keys carry the ecosystem: `RootResolution.closure` / `closures`, `BundleResult.unverified`, `packageKey()`              | library users                                |
+| `PackageManifest.dist` → `dists`                                                                                        | library users, custom `Registry` backends    |
+| `Registry.Service`: `download` takes one dist, plus per-file metadata                                                   | custom `Registry` backends                   |
+| `bundle-manifest.json` → `manifestVersion: 2`                                                                           | tools reading bundles after import           |
+| `@packall/cli` engines → `^22.22.2 \|\| ^24.15 \|\| >=26`; tsdown target `node22`                                       | Node 20 users (end of life April 2026)       |
+| A bare `--registry` replaces only the default registry; `npm:*=<url>` sends every package no scoped entry claims to one | CLI users with scoped registries in `.npmrc` |
+| `PackageManifest` carries `edges` and ecosystem metadata in place of npm's dependency and platform fields               | library users, custom `Registry` backends    |
+| Dependency scope and platform matching leave `core`'s options and exports for the npm ecosystem's                       | library users                                |
+| The command factory takes ecosystem plugins                                                                             | embedders of `@packall/cli`                  |
 
 ### Kept compatible
 
@@ -762,6 +913,8 @@ Every piece satisfies NFR-2: no `node:` module and no `process` on any main entr
 - `bundleCommand` stays exported beside the command factory.
 - Specs with a lockfile now combine instead of refusing, so a command that failed starts working.
 - Single-ecosystem output paths are unchanged.
+- Every file an npm run writes is byte-identical, `bundle-manifest.json` included, until manifest
+  v2 changes it on purpose.
 
 ### Release line
 
@@ -781,11 +934,12 @@ Every piece satisfies NFR-2: no `node:` module and no `process` on any main entr
 | Gap                                                                                                            | §   |
 | -------------------------------------------------------------------------------------------------------------- | --- |
 | No backtracking resolver; a conflict is reported when no version satisfies every edge                          | 5   |
+| An ecosystem whose resolution is not edge by edge needs a method the seam does not have yet                    | 10  |
 | `[build-system].requires` closures are warned about, not bundled                                               | 8   |
 | `setup.py` is refused by design                                                                                | 6   |
 | The poetry `pyproject.toml` dialect and `Pipfile` are named, not read                                          | 6   |
 | A lock with no dependency edges cannot drive `per-spec`                                                        | 6   |
-| `--extra-index-url` is unsupported, and its dependency-confusion posture is unstated                           | 9   |
+| pip's best version across indexes is not reproduced: an extra index is a candidate under `--registry-fallback` | 9   |
 | `--all-versions` on PyPI costs one metadata request per selected version                                       | 4   |
 | Size probing relies on `Content-Range`; a registry that does not expose it to a page skips the check in `/run` | 3   |
 
@@ -814,6 +968,9 @@ packall --file package.json react    # the locked react plus the latest react
 
 # Spec lists, any name, repeatable
 packall --spec-file approved.txt --spec-file extra.txt
+
+# One scope from its own registry, everything else from a mirror
+packall react @acme/ui --registry npm:@acme=https://npm.acme.example --registry 'npm:*=https://mirror.example'
 
 # CI
 pypib --file requirements.txt --platform-threshold 2000 --json
