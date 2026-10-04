@@ -37,29 +37,35 @@ await Promise.all(Object.entries(wanted).map(([name, versions]) => record(name, 
 
 async function record(name, versions) {
 	const file = join(fixtureDir, fileNameFor(name));
-	const recorded = existsSync(file) ? JSON.parse(await readFile(file, "utf8")) : undefined;
+	const recorded = existsSync(file)
+		? JSON.parse(await readFile(file, "utf8"))
+		: { "dist-tags": {}, versions: {} };
 
 	// A recorded version is never fetched again: every case holding it depends
 	// on what the registry said the day it was recorded.
-	const missing = versions.filter((version) => recorded?.versions[version] === undefined);
+	const missing = versions.filter((version) => !(version in recorded.versions));
 	if (missing.length === 0) return;
 
 	const response = await fetch(`${REGISTRY}${encodeName(name)}`, { headers: { accept: ACCEPT } });
 	if (!response.ok) throw new Error(`${name}: HTTP ${response.status}`);
 
 	const trimmed = trim(await response.json(), name, versions, recorded);
-	await writeFile(file, `${JSON.stringify(trimmed, null, "\t")}\n`);
+	await writeFile(
+		file,
+		`${JSON.stringify(trimmed, null, "	")}
+`,
+	);
 	console.log(`${name}: ${missing.join(", ")}`);
 }
 
 /** The listed versions, and the tags that still point at one of them. */
 function trim(packument, name, versions, recorded) {
-	const kept = keep(packument, name, versions, recorded);
+	const kept = keep({ ...packument.versions, ...recorded.versions }, name, versions);
 	return {
-		name: recorded?.name ?? packument.name ?? name,
+		name: packument.name ?? name,
 		// A tag the fixture already holds keeps the version it was recorded with.
 		"dist-tags": tagsFor(
-			{ ...packument["dist-tags"], ...recorded?.["dist-tags"] },
+			{ ...packument["dist-tags"], ...recorded["dist-tags"] },
 			kept,
 			versions,
 		),
@@ -67,10 +73,10 @@ function trim(packument, name, versions, recorded) {
 	};
 }
 
-function keep(packument, name, versions, recorded) {
+function keep(published, name, versions) {
 	const kept = {};
 	for (const version of versions) {
-		const entry = recorded?.versions[version] ?? packument.versions?.[version];
+		const entry = published[version];
 		if (entry === undefined) throw new Error(`${name}: no version ${version} published`);
 		kept[version] = entry;
 	}
