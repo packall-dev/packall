@@ -6,7 +6,8 @@
 
 **Breaking for library consumers: the default ecosystem reads `--file`, and npm's file readers
 moved from `@packall/core` to `@packall/registry-npm`.** The `packall` and `npmb` commands take the
-same flags, read the same files and print the same output.
+same flags and read the same files. Their output changes in one `--interactive` question, described
+at the end.
 
 Import these from `@packall/registry-npm`, where they were exports of `@packall/core`:
 
