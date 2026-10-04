@@ -100,9 +100,9 @@ stated twice" has the details.
 
 **The conformance snapshots in `packages/cli/e2e` are a frozen baseline, and a change that moves
 them is a few lines of `describe.ts`, not a re-recording.** `-u` rewrites the expectations that are
-the point, and `scripts/record-registry.mjs` re-fetches from npmjs, where a recorded floating range
-resolves to whatever is published today — so either one can change a closure, and every case it
-appears in, for a reason unrelated to the change being made. `CONTRIBUTING.md` § "When a change is
+the point, and a fixture deleted and recorded afresh by `scripts/record-registry.mjs` comes from
+npmjs, where a recorded floating range resolves to whatever is published today — so either one can
+change a closure, and every case it appears in, for a reason unrelated to the change being made. `CONTRIBUTING.md` § "When a change is
 meant to move the output" has the rule.
 
 **A nested `.oxlintrc.json` without `extends` replaces the root config for its subtree.** With

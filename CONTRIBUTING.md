@@ -64,9 +64,9 @@ node packages/cli/scripts/record-registry.mjs
 pnpm exec oxfmt packages/cli/e2e/conformance/__fixtures__/registry
 ```
 
-That script is the only thing here that talks to npmjs. It records a package that has no fixture
-file and leaves every recorded one alone, so a new case cannot move an existing closure. Pin each
-new spec to an exact version. A new case writes its own snapshot on its first local run, with no
+That script is the only thing here that talks to npmjs. It fetches only a version no fixture file
+holds, and writes every recorded version back as it was, so a new case cannot move an existing
+closure. Pin each new spec to an exact version. A new case writes its own snapshot on its first local run, with no
 `-u`.
 
 #### When a change is meant to move the output
@@ -117,10 +117,11 @@ genuinely has to change, a hand edit to the fixture file that has to change. Nei
 involved:
 
 - `-u` rewrites the expectations, which is the thing being preserved.
-- `record-registry.mjs` re-fetches from npmjs, and the fixtures are only frozen because nobody has.
-  A recorded packument holding a floating range — `csstype: "^3.0.2"` — resolves to whatever is
-  published on the day it is fetched, so re-running it can change a closure, and then every case
-  that closure appears in, for a reason that has nothing to do with the change being made.
+- `record-registry.mjs` adds what the fixtures lack and keeps what they hold. Deleting a fixture
+  file, or a version in one, to record it afresh is what this rules out. A recorded packument
+  holding a floating range — `csstype: "^3.0.2"` — resolves to whatever is published on the day it
+  is fetched, so a fresh recording can change a closure, and then every case that closure appears
+  in, for a reason that has nothing to do with the change being made.
 
 Reaching for either is the mistake this section exists to prevent. If an approved change seems to
 require one, that is the point to stop and say so in the merge request.
