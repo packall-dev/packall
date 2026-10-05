@@ -26,13 +26,6 @@ import { formatSpec } from "./spec.js";
 /** Options for a lockfile-pinned resolution. */
 export type LockedResolveOptions = ResolveOptions & {
 	/**
-	 * Include the project's `devDependencies`.
-	 *
-	 * Matches `--file package.json`: on by default, because a project without its
-	 * dev tooling does not build behind the firewall either.
-	 */
-	readonly includeDev: boolean;
-	/**
 	 * Direct dependency names declared by the accompanying package.json.
 	 *
 	 * When present, anything declared there but absent from the lockfile's roots
@@ -161,9 +154,7 @@ export const resolveLocked = (
 /** Which of the project's direct dependencies this run should bundle. */
 const selectRoots = (lock: LockedTree, options: LockedResolveOptions): ReadonlyArray<LockedRoot> =>
 	lock.roots
-		.filter((root) =>
-			root.dev ? options.includeDev : options.ecosystems.default.followsEdge(root),
-		)
+		.filter((root) => options.ecosystems.default.followsEdge(root))
 		// Sorted so the artifact order is a property of the dependency set rather
 		// than of which manager wrote the file.
 		.toSorted((a, b) => (a.name === b.name ? 0 : a.name < b.name ? -1 : 1));

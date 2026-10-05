@@ -29,7 +29,7 @@ takes a file's content and returns a `Result` holding the specs it names. It tel
 import * as Result from "effect/Result";
 import { NpmEcosystem } from "@packall/registry-npm";
 
-const read = new NpmEcosystem().readInputFile("package.json", content, { includeDev: true });
+const read = new NpmEcosystem().readInputFile("package.json", content, {});
 if (Result.isSuccess(read)) {
 	// read.success.specs holds one spec for each dependency.
 }
@@ -61,7 +61,8 @@ const npm = new NpmEcosystem({
 });
 ```
 
-`optional` and `peer` default to `true` and `platforms` to every platform. Platforms narrow only
+`optional`, `peer` and `dev` default to `true` and `platforms` to every platform. `dev` says whether
+`readInputFile` and a lockfile run include a project's `devDependencies`. Platforms narrow only
 along an optional dependency. A required dependency filtered by platform would leave a bundle that
 installs nowhere.
 

@@ -35,7 +35,6 @@ const opts = (overrides: Partial<LockedResolveOptions> = {}): LockedResolveOptio
 	...defaultResolveOptions,
 	ecosystems: fakeEcosystems,
 	concurrency: 4,
-	includeDev: true,
 	...overrides,
 });
 
@@ -97,7 +96,10 @@ describe("resolveLocked", () => {
 	});
 
 	it("drops dev roots under --prod", async () => {
-		const resolution = await run(resolveLocked(pinned, opts({ includeDev: false })), catalog);
+		const resolution = await run(
+			resolveLocked(pinned, opts({ ecosystems: fakeEcosystemsWith({ skip: ["dev"] }) })),
+			catalog,
+		);
 		expect(names(resolution.packages)).toEqual(["alpha@1.2.3", "tslib@2.6.0"]);
 	});
 

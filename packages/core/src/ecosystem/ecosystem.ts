@@ -28,29 +28,21 @@ export type InputFileResult = {
 	 */
 	readonly lockfile?: LockedTree | undefined;
 	/**
-	 * Names from the blocks a package.json always installs — `dependencies` and,
-	 * unless `--prod`, `devDependencies`.
+	 * Names of the entries a manifest always installs.
 	 *
-	 * Used to check a lockfile against the manifest beside it. Deliberately
-	 * excludes optional and peer entries: both are legitimately absent from a
-	 * lockfile (an optional dependency that failed to build, a peer the consumer
-	 * is expected to supply), so including them would turn a useful staleness
-	 * check into a false alarm.
+	 * Used to check a lockfile against the manifest beside it. An entry that may
+	 * legitimately be absent from a lockfile, such as an optional dependency
+	 * that failed to build, stays out: including it would turn a useful
+	 * staleness check into a false alarm.
 	 */
 	readonly required?: ReadonlyArray<string> | undefined;
 };
 
-/** How an input file is read: which of its entries become root specs. */
+/**
+ * How an input file is read. Which of its entries become root specs is the
+ * ecosystem's own to decide, from the options it was built with.
+ */
 export type InputFileOptions = {
-	/**
-	 * Include `devDependencies`.
-	 *
-	 * On by default: if you are pointing this tool at a package.json, you are
-	 * almost certainly trying to make that project installable behind the
-	 * firewall, and a project without its dev tooling does not build. `--prod`
-	 * turns it off.
-	 */
-	readonly includeDev: boolean;
 	/**
 	 * For a lockfile, which workspace member's dependencies are the roots.
 	 *

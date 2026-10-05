@@ -36,11 +36,14 @@ The seam, in `@packall/core`:
   that extends it must add them: `selectVersions`, `compareVersions`, `followsEdge`, `edgeTarget`,
   `includes`, `platformsOf` and `manifestOptions`. `EdgeTarget` and `VersionSelection` are the new
   types they use.
+- `InputFileOptions` and `LockedResolveOptions` have no `includeDev`. An ecosystem decides which
+  of a project's entries to read from its own options, and npm's is `dev`.
 - `ResolveOptions` and `BundleOptions` have no `scope`. Which edges a run follows and which
   platforms it keeps are options of each ecosystem, set when it is built.
 - `Reason`'s edge case has `label`, a string, where it had `kind`.
 - `LockedEdge` is an `Edge` with a `version`, and its `requirement` is that version. `LockedRoot`
-  is a `LockedEdge` with `dev` and `specifier`. Both had `kind`.
+  is a `LockedEdge` with a `specifier`. Both had `kind`. `LockedTree`, `LockedPackage`,
+  `LockedEdge` and `LockedRoot` take the edge metadata as a type parameter.
 - `BundleManifest.options` types `layout`, `allVersions`, `includePrerelease` and
   `integrityVerified`. Each ecosystem in the run adds its own keys after `layout`.
 - `Resolution.packages` is ordered by ecosystem, then name, then the ecosystem's version order.
@@ -49,8 +52,10 @@ The seam, in `@packall/core`:
 
 In `@packall/registry-npm`:
 
-- `new NpmEcosystem(options)` takes `optional`, `peer` and `platforms`. All three are optional and
-  default to following every edge on every platform.
+- `new NpmEcosystem(options)` takes `optional`, `peer`, `dev` and `platforms`. Each is optional,
+  and the defaults follow every edge on every platform. `dev` replaces the `includeDev` argument:
+  `readInputFile` and a lockfile run leave out a project's `devDependencies` when it is `false`.
+  `parseInputFile` still takes `includeDev`, in `NpmInputFileOptions`.
 - `NpmEcosystem` implements the seven methods. Its `manifestOptions` writes `optionalDependencies`,
   `peerDependencies` and `platforms`, the keys a bundle manifest already had.
 - `parsePackument` returns `edges` labelled `prod`, `optional` and `peer`, and puts `os`, `cpu`

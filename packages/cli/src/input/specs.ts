@@ -48,7 +48,7 @@ export const collectInput = (
 	Effect.gen(function* () {
 		const tty = yield* Tty;
 		const { program = { name: cliConfig.name } } = config;
-		const ecosystems = ecosystemsFor(config.ecosystem);
+		const ecosystems = ecosystemsFor(config.ecosystem, { dev: !config.prod });
 		const typed = dedupe(yield* parseTyped(config.specs, ecosystems));
 
 		const filePath = Option.getOrUndefined(config.file);
@@ -59,9 +59,7 @@ export const collectInput = (
 		let fromFile: ReadonlyArray<PackageSpec> = [];
 
 		if (filePath !== undefined) {
-			const parsed = yield* readInputFile(filePath, ecosystems, {
-				includeDev: !config.prod,
-			}).pipe(
+			const parsed = yield* readInputFile(filePath, ecosystems, {}).pipe(
 				Effect.catchTag("UnrecognizedInputFileError", () =>
 					Effect.fail(unrecognizedFileError(filePath, program, tty)),
 				),

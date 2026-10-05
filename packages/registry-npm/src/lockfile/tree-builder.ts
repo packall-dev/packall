@@ -48,20 +48,19 @@ export const lockedRoot = (
 	optional: kind === LockedRootKind.Optional,
 	label: kind,
 	metadata: { kind },
-	dev: kind === LockedRootKind.Dev,
 	specifier,
 });
 
 export class TreeBuilder {
-	readonly packages = new Map<string, LockedPackage>();
-	readonly roots: Array<LockedRoot> = [];
+	readonly packages = new Map<string, LockedPackage<NpmEdgeMetadata>>();
+	readonly roots: Array<LockedRoot<NpmEdgeMetadata>> = [];
 	readonly warnings: Array<string> = [];
 	readonly incomplete: Array<string> = [];
 	/** Names dropped on purpose, so an edge into one is explained, not alarming. */
 	private readonly skipped = new Set<string>();
 	private readonly seenWarnings = new Set<string>();
 
-	add(pkg: LockedPackage): void {
+	add(pkg: LockedPackage<NpmEdgeMetadata>): void {
 		const key = lockedKey(pkg.name, pkg.version);
 		const existing = this.packages.get(key);
 		if (existing === undefined) {
@@ -77,7 +76,7 @@ export class TreeBuilder {
 		});
 	}
 
-	addRoot(root: LockedRoot): void {
+	addRoot(root: LockedRoot<NpmEdgeMetadata>): void {
 		if (this.roots.some((existing) => existing.name === root.name)) return;
 		this.roots.push(root);
 	}
@@ -114,7 +113,7 @@ export class TreeBuilder {
 		readonly lockfileVersion: string;
 		readonly path: string;
 		readonly importer?: string | undefined;
-	}): LockedTree {
+	}): LockedTree<NpmEdgeMetadata> {
 		if (this.packages.size === 0) {
 			throw new LockfileError(input.path, "lockfile pins no packages that can be bundled");
 		}
@@ -132,12 +131,12 @@ export class TreeBuilder {
 }
 
 const mergeEdges = (
-	a: ReadonlyArray<LockedEdge>,
-	b: ReadonlyArray<LockedEdge>,
-): ReadonlyArray<LockedEdge> => {
-	const merged = new Map<string, LockedEdge>();
+	a: ReadonlyArray<LockedEdge<NpmEdgeMetadata>>,
+	b: ReadonlyArray<LockedEdge<NpmEdgeMetadata>>,
+): ReadonlyArray<LockedEdge<NpmEdgeMetadata>> => {
+	const merged = new Map<string, LockedEdge<NpmEdgeMetadata>>();
 	for (const edge of [...a, ...b]) {
-		merged.set(`${edge.name}@${edge.version}|${edge.label}`, edge);
+		merged.set(`${edge.name}@${edge.version}|${edge.metadata.kind}`, edge);
 	}
 	return [...merged.values()];
 };

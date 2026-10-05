@@ -11,22 +11,20 @@ export type LockedEdge<Metadata = unknown> = Edge<Metadata> & {
 };
 
 /** One package pinned by a lockfile. */
-export type LockedPackage = {
+export type LockedPackage<Metadata = unknown> = {
 	readonly name: string;
 	readonly version: string;
-	readonly dependencies: ReadonlyArray<LockedEdge>;
+	readonly dependencies: ReadonlyArray<LockedEdge<Metadata>>;
 };
 
 /** A direct dependency of the locked project: the edge from the project to it. */
 export type LockedRoot<Metadata = unknown> = LockedEdge<Metadata> & {
-	/** Whether the project needs it only for development. `includeDev` decides those. */
-	readonly dev: boolean;
 	/** The range the manifest asked for, kept for reporting. */
 	readonly specifier?: string | undefined;
 };
 
-/** A whole lockfile, flattened. */
-export type LockedTree = {
+/** A whole lockfile, flattened. `Metadata` is what its ecosystem keeps on each edge. */
+export type LockedTree<Metadata = unknown> = {
 	/** The tool that wrote the file, as its ecosystem names it: `npm`, `pnpm`. */
 	readonly format: string;
 	/** As the file declares it: `3`, `'9.0'`, `1`. */
@@ -36,9 +34,9 @@ export type LockedTree = {
 	/** The workspace member the roots came from, when one was selected. */
 	readonly importer?: string | undefined;
 	/** Every pinned package, keyed by `name@version`. */
-	readonly packages: ReadonlyMap<string, LockedPackage>;
+	readonly packages: ReadonlyMap<string, LockedPackage<Metadata>>;
 	/** The project's direct dependencies. */
-	readonly roots: ReadonlyArray<LockedRoot>;
+	readonly roots: ReadonlyArray<LockedRoot<Metadata>>;
 	/** Entries that were recognised but cannot be fetched from a registry. */
 	readonly warnings: ReadonlyArray<string>;
 	/**

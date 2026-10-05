@@ -1,5 +1,6 @@
 import type { LockedEdge, LockedTree } from "@packall/core";
 import { isRecord } from "@packall/core";
+import type { NpmEdgeMetadata } from "../enums/edge-kind.js";
 import { EdgeKind, LockedRootKind } from "../enums/edge-kind.js";
 import { LockfileFormat } from "../enums/lockfile-format.js";
 import { optionalPeerNames, parseJsonObject, stringOr, stringRecord } from "./json.js";
@@ -47,7 +48,7 @@ export const parseNpmLockfile = (
 	path: string,
 	content: string,
 	importer: string | undefined,
-): LockedTree => {
+): LockedTree<NpmEdgeMetadata> => {
 	const root = parseJsonObject(path, content);
 	const version = String(root["lockfileVersion"] ?? "?");
 	const builder = new TreeBuilder();
@@ -182,8 +183,8 @@ const edgesOf = (
 	builder: TreeBuilder,
 	entries: ReadonlyMap<string, NpmEntry>,
 	entry: NpmEntry,
-): ReadonlyArray<LockedEdge> => {
-	const edges: Array<LockedEdge> = [];
+): ReadonlyArray<LockedEdge<NpmEdgeMetadata>> => {
+	const edges: Array<LockedEdge<NpmEdgeMetadata>> = [];
 
 	const add = (names: ReadonlyArray<string>, kind: EdgeKind): void => {
 		for (const name of names) {

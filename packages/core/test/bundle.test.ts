@@ -229,7 +229,6 @@ describe("bundle — specs beside a lockfile", () => {
 				ecosystems: fakeEcosystems,
 				outDir: join(workDir, "out"),
 				toolVersion: "test",
-				includeDev: true,
 				specs: [parseSpec("app@1.0.0")],
 			}).pipe(
 				Effect.provide(

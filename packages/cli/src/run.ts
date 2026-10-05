@@ -69,7 +69,12 @@ export const run = (config: Config) => {
 			tty.write(`  warning: ${warning}\n`);
 		}
 
-		const npmOptions = { optional: config.optional, peer: config.peer, platforms };
+		const npmOptions = {
+			optional: config.optional,
+			peer: config.peer,
+			dev: !config.prod,
+			platforms,
+		};
 
 		const options: BundleContext = {
 			ecosystems: ecosystemsFor(config.ecosystem, npmOptions),
@@ -125,7 +130,6 @@ export const run = (config: Config) => {
 				? plan(specs, current)
 				: planLocked(input.lockfile, {
 						...current,
-						includeDev: !config.prod,
 						declared: input.declared,
 						specs,
 					});

@@ -18,7 +18,8 @@ import {
 } from "@packall/core";
 import { NpmEcosystem, validatePackageName } from "../src/ecosystem.js";
 import type { NpmEdgeMetadata } from "../src/enums/edge-kind.js";
-import { EdgeKind } from "../src/enums/edge-kind.js";
+import type { LockedRootKind } from "../src/enums/edge-kind.js";
+import { DirectOnlyKind, EdgeKind } from "../src/enums/edge-kind.js";
 import type { NpmManifest } from "../src/packument.js";
 import type { NpmConstraints } from "../src/platform.js";
 import { defined } from "./defined.js";
@@ -210,8 +211,7 @@ describe("ecosystem prefixes", () => {
 });
 
 describe("NpmEcosystem — input files", () => {
-	const read = (content: string) =>
-		npmEcosystem.readInputFile("test-input", content, { includeDev: true });
+	const read = (content: string) => npmEcosystem.readInputFile("test-input", content, {});
 
 	it("declares its lockfiles in the order a directory is searched", () => {
 		expect(npmEcosystem.lockfiles).toEqual([
@@ -226,6 +226,20 @@ describe("NpmEcosystem — input files", () => {
 		const result = Result.getOrThrow(read(JSON.stringify({ dependencies: { react: "^18" } })));
 		expect.soft(result.kind).toBe("package.json");
 		expect.soft(result.specs.map((spec) => spec.raw)).toEqual(["react@^18"]);
+	});
+
+	it("leaves out devDependencies when the dev option is off", () => {
+		const project = JSON.stringify({
+			dependencies: { react: "^18" },
+			devDependencies: { vitest: "^3" },
+		});
+		const specsWith = (ecosystem: NpmEcosystem) =>
+			Result.getOrThrow(ecosystem.readInputFile("package.json", project, {})).specs.map(
+				(spec) => spec.name,
+			);
+
+		expect.soft(specsWith(npmEcosystem)).toEqual(["react", "vitest"]);
+		expect.soft(specsWith(new NpmEcosystem({ dev: false }))).toEqual(["react"]);
 	});
 
 	it("reads a lockfile before it could read as a package.json", () => {
@@ -257,7 +271,7 @@ describe("NpmEcosystem — input files", () => {
 	});
 });
 
-const edge = (kind: EdgeKind, requirement = "1.0.0"): Edge<NpmEdgeMetadata> => ({
+const edge = (kind: LockedRootKind, requirement = "1.0.0"): Edge<NpmEdgeMetadata> => ({
 	name: "dep",
 	requirement,
 	optional: kind === EdgeKind.Optional,
@@ -285,6 +299,9 @@ describe("NpmEcosystem — the walk's rules", () => {
 		[EdgeKind.Peer, { optional: false }, true],
 		[EdgeKind.Peer, { peer: false }, false],
 		[EdgeKind.Optional, { peer: false }, true],
+		[DirectOnlyKind.Dev, {}, true],
+		[DirectOnlyKind.Dev, { dev: false }, false],
+		[EdgeKind.Prod, { dev: false }, true],
 	])("answers for a %s edge under %j with %j", (label, options, expected) => {
 		expect(new NpmEcosystem(options).followsEdge(edge(label))).toBe(expected);
 	});

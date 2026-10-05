@@ -26,7 +26,7 @@ import {
 } from "@packall/core";
 import { parseDependencyTarget } from "./dependency-range.js";
 import type { NpmEdgeMetadata } from "./enums/edge-kind.js";
-import { EdgeKind } from "./enums/edge-kind.js";
+import { DirectOnlyKind, EdgeKind } from "./enums/edge-kind.js";
 import { parseInputFile } from "./input-file.js";
 import { describeError } from "./lockfile/json.js";
 import { formatByLockfileName } from "./lockfile/names.js";
@@ -160,6 +160,12 @@ export type NpmEcosystemOptions = {
 	 * auto-installs peers and will reach for the network if they are absent.
 	 */
 	readonly peer: boolean;
+	/**
+	 * Include the `devDependencies` of a project read from a `package.json` or
+	 * a lockfile. On by default: a project without its dev tooling does not
+	 * build behind the firewall. A published package's own are never followed.
+	 */
+	readonly dev: boolean;
 	/** Which platforms optional dependencies are kept for. */
 	readonly platforms: PlatformFilter;
 };
@@ -167,6 +173,7 @@ export type NpmEcosystemOptions = {
 export const defaultNpmEcosystemOptions: NpmEcosystemOptions = {
 	optional: true,
 	peer: true,
+	dev: true,
 	platforms: allPlatforms,
 };
 
@@ -201,7 +208,8 @@ export class NpmEcosystem extends Ecosystem<NpmEdgeMetadata, NpmConstraints> {
 	}
 
 	/**
-	 * Reads a package.json, or a lockfile written by npm, pnpm or bun. The
+	 * Reads a package.json, or a lockfile written by npm, pnpm or bun, with
+	 * `devDependencies` unless the `dev` option is off. The
 	 * lockfile is recognised first, because a package-lock.json would also read
 	 * as a package.json.
 	 */
@@ -211,7 +219,8 @@ export class NpmEcosystem extends Ecosystem<NpmEdgeMetadata, NpmConstraints> {
 		options: InputFileOptions,
 	): Result.Result<InputFileResult, InputFileError> {
 		return Result.try({
-			try: () => parseInputFile(filePath, content, options),
+			try: () =>
+				parseInputFile(filePath, content, { ...options, includeDev: this.options.dev }),
 			catch: (error) =>
 				isInputFileError(error)
 					? error
@@ -238,10 +247,11 @@ export class NpmEcosystem extends Ecosystem<NpmEdgeMetadata, NpmConstraints> {
 		return compareVersions(a, b);
 	}
 
-	/** Every `prod` edge, and an `optional` or `peer` one unless the options turn it off. */
+	/** Every `prod` edge, and an `optional`, `peer` or `dev` one unless the options turn it off. */
 	followsEdge(edge: Edge<NpmEdgeMetadata>): boolean {
 		if (edge.metadata.kind === EdgeKind.Optional) return this.options.optional;
 		if (edge.metadata.kind === EdgeKind.Peer) return this.options.peer;
+		if (edge.metadata.kind === DirectOnlyKind.Dev) return this.options.dev;
 		return true;
 	}
 

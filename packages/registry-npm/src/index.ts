@@ -13,6 +13,7 @@ export { compareVersions, selectVersions } from "./versions.js";
 export type { NpmConstraints } from "./platform.js";
 export { isIncluded } from "./platform.js";
 
+export type { NpmInputFileOptions } from "./input-file.js";
 export { parseInputFile } from "./input-file.js";
 export type { LockfileDetection } from "./lockfile/detect.js";
 export { detectLockfile } from "./lockfile/detect.js";

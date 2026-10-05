@@ -4,6 +4,7 @@ import { parse as parseYaml } from "yaml";
 import type { LockedEdge, LockedTree } from "@packall/core";
 import { LockfileError, isRecord } from "@packall/core";
 import { parseDependencyTarget } from "../dependency-range.js";
+import type { NpmEdgeMetadata } from "../enums/edge-kind.js";
 import { EdgeKind, LockedRootKind } from "../enums/edge-kind.js";
 import { LockfileFormat } from "../enums/lockfile-format.js";
 import { describeError } from "./json.js";
@@ -28,7 +29,7 @@ export const parsePnpmLockfile = (
 	path: string,
 	content: string,
 	importer: string | undefined,
-): LockedTree => {
+): LockedTree<NpmEdgeMetadata> => {
 	let root: unknown;
 	try {
 		root = parseYaml(content);
@@ -82,8 +83,8 @@ const edgesOf = (
 	builder: TreeBuilder,
 	from: PnpmReference,
 	snapshot: Record<string, unknown>,
-): ReadonlyArray<LockedEdge> => {
-	const edges: Array<LockedEdge> = [];
+): ReadonlyArray<LockedEdge<NpmEdgeMetadata>> => {
+	const edges: Array<LockedEdge<NpmEdgeMetadata>> = [];
 
 	const add = (field: string, kind: EdgeKind): void => {
 		const entries = snapshot[field];

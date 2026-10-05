@@ -56,7 +56,6 @@ const edgesOf = (input: EdgeInput): ReadonlyArray<LockedEdge> => {
 
 const root = (text: string, label: RootLabel, specifier: string): LockedRoot => ({
 	...edge(text, label),
-	dev: label === RootLabel.Dev,
 	specifier,
 });
 
