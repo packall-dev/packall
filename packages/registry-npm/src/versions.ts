@@ -72,9 +72,7 @@ export const selectVersions = (
 
 			if (!selection.all) return [best];
 
-			return selection.maxVersions !== undefined && selection.maxVersions > 0
-				? satisfying.slice(0, selection.maxVersions)
-				: satisfying;
+			return satisfying.slice(0, selection.maxVersions);
 		}
 	}
 };

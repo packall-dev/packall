@@ -26,10 +26,12 @@ describe("selectVersions", () => {
 	});
 
 	it("resolves a dist-tag", () => {
-		expect(selectVersions(packument, { _tag: "Tag", tag: "latest" }, base)).toEqual(["18.2.0"]);
-		expect(selectVersions(packument, { _tag: "Tag", tag: "next" }, base)).toEqual([
-			"19.0.0-rc.1",
-		]);
+		expect
+			.soft(selectVersions(packument, { _tag: "Tag", tag: "latest" }, base))
+			.toEqual(["18.2.0"]);
+		expect
+			.soft(selectVersions(packument, { _tag: "Tag", tag: "next" }, base))
+			.toEqual(["19.0.0-rc.1"]);
 	});
 
 	it("picks the best match for a range", () => {
@@ -56,31 +58,33 @@ describe("selectVersions", () => {
 	});
 
 	it("excludes prereleases by default and includes them on request", () => {
-		expect(selectVersions(packument, { _tag: "Range", range: ">=18" }, base)).toEqual([
-			"18.2.0",
-		]);
-		expect(
-			selectVersions(
-				packument,
-				{ _tag: "Range", range: ">=18" },
-				{ ...base, includePrerelease: true },
-			),
-		).toEqual(["19.0.0-rc.1"]);
+		expect
+			.soft(selectVersions(packument, { _tag: "Range", range: ">=18" }, base))
+			.toEqual(["18.2.0"]);
+		expect
+			.soft(
+				selectVersions(
+					packument,
+					{ _tag: "Range", range: ">=18" },
+					{ ...base, includePrerelease: true },
+				),
+			)
+			.toEqual(["19.0.0-rc.1"]);
 	});
 
 	it("reports the versions that do exist when one does not", () => {
 		const missing = () => selectVersions(packument, { _tag: "Exact", version: "99.0.0" }, base);
-		expect(missing).toThrow(VersionNotFoundError);
-		expect(missing).toThrow("18.2.0");
+		expect.soft(missing).toThrow(VersionNotFoundError);
+		expect.soft(missing).toThrow("18.2.0");
 	});
 
 	it("fails on an unknown range or tag", () => {
-		expect(() => selectVersions(packument, { _tag: "Range", range: "^99" }, base)).toThrow(
-			NoMatchingVersionsError,
-		);
-		expect(() => selectVersions(packument, { _tag: "Tag", tag: "canary" }, base)).toThrow(
-			NoMatchingVersionsError,
-		);
+		expect
+			.soft(() => selectVersions(packument, { _tag: "Range", range: "^99" }, base))
+			.toThrow(NoMatchingVersionsError);
+		expect
+			.soft(() => selectVersions(packument, { _tag: "Tag", tag: "canary" }, base))
+			.toThrow(NoMatchingVersionsError);
 	});
 });
 

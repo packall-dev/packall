@@ -57,6 +57,8 @@ In `@packall/registry-npm`:
   and `libc` in `metadata`. A peer that `peerDependenciesMeta` marks optional is not an edge.
   `NpmManifest` names the manifest type.
 - `compareVersions` is exported.
+- `selectVersions` takes `maxVersions` as given. The engine passes a positive integer or nothing,
+  so call it the same way: it no longer reads zero or a negative number as "no limit".
 
 In `@packall/cli`, `availablePlatforms(resolution, ecosystems)` and
 `choosePlatforms(resolution, config, current, ecosystems, interactive)` take the run's ecosystems,

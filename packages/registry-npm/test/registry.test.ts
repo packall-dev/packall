@@ -126,12 +126,12 @@ describe("parsePackument", () => {
 
 	it("maps the registry document onto our model", () => {
 		const packument = defined(parsePackument("demo", raw));
-		expect(packument.name).toBe("demo");
-		expect(packument.distTags).toEqual({ latest: "1.1.0", next: "2.0.0-beta.1" });
-		expect(Object.keys(packument.versions)).toEqual(["1.0.0", "1.1.0"]);
+		expect.soft(packument.name).toBe("demo");
+		expect.soft(packument.distTags).toEqual({ latest: "1.1.0", next: "2.0.0-beta.1" });
+		expect.soft(Object.keys(packument.versions)).toEqual(["1.0.0", "1.1.0"]);
 
 		const v1 = defined(packument.versions["1.0.0"]);
-		expect(v1.edges).toEqual([
+		expect.soft(v1.edges).toEqual([
 			{
 				name: "lodash",
 				requirement: "^4",
@@ -147,9 +147,9 @@ describe("parsePackument", () => {
 				metadata: undefined,
 			},
 		]);
-		expect(v1.metadata).toEqual({ os: ["darwin"], cpu: ["arm64"], libc: undefined });
-		expect(v1.deprecated).toBe("old");
-		expect(v1.dists[0].integrity).toBe("sha512-abc");
+		expect.soft(v1.metadata).toEqual({ os: ["darwin"], cpu: ["arm64"], libc: undefined });
+		expect.soft(v1.deprecated).toBe("old");
+		expect.soft(v1.dists[0].integrity).toBe("sha512-abc");
 	});
 
 	it("makes an edge of a peer, unless the manifest marks it optional", () => {
@@ -181,8 +181,8 @@ describe("parsePackument", () => {
 	it("tolerates missing optional fields", () => {
 		const packument = defined(parsePackument("demo", raw));
 		const v11 = defined(packument.versions["1.1.0"]);
-		expect(v11.edges).toEqual([]);
-		expect(v11.dists[0].integrity).toBeUndefined();
+		expect.soft(v11.edges).toEqual([]);
+		expect.soft(v11.dists[0].integrity).toBeUndefined();
 	});
 
 	// A bundle keeps npm's layout, so the stored name is the canonical one even

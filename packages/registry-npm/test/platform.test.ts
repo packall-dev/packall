@@ -20,8 +20,8 @@ describe("matchesTarget", () => {
 
 	// npm's `!` prefix means "anything except".
 	it("honours negation", () => {
-		expect(matchesTarget({ os: ["!win32"] }, linux)).toBe(true);
-		expect(matchesTarget({ os: ["!linux"] }, linux)).toBe(false);
+		expect.soft(matchesTarget({ os: ["!win32"] }, linux)).toBe(true);
+		expect.soft(matchesTarget({ os: ["!linux"] }, linux)).toBe(false);
 	});
 
 	it("treats `any` as unconstrained", () => {
@@ -29,14 +29,14 @@ describe("matchesTarget", () => {
 	});
 
 	it("ignores libc when the target does not specify one", () => {
-		expect(matchesTarget({ libc: ["musl"] }, linux)).toBe(true);
-		expect(matchesTarget({ libc: ["musl"] }, { ...linux, libc: "glibc" })).toBe(false);
+		expect.soft(matchesTarget({ libc: ["musl"] }, linux)).toBe(true);
+		expect.soft(matchesTarget({ libc: ["musl"] }, { ...linux, libc: "glibc" })).toBe(false);
 	});
 
 	it("accepts every architecture when the target names only an os", () => {
-		expect(matchesTarget({ os: ["linux"], cpu: ["arm64"] }, { os: "linux" })).toBe(true);
-		expect(matchesTarget({ os: ["linux"], cpu: ["x64"] }, { os: "linux" })).toBe(true);
-		expect(matchesTarget({ os: ["darwin"], cpu: ["x64"] }, { os: "linux" })).toBe(false);
+		expect.soft(matchesTarget({ os: ["linux"], cpu: ["arm64"] }, { os: "linux" })).toBe(true);
+		expect.soft(matchesTarget({ os: ["linux"], cpu: ["x64"] }, { os: "linux" })).toBe(true);
+		expect.soft(matchesTarget({ os: ["darwin"], cpu: ["x64"] }, { os: "linux" })).toBe(false);
 	});
 });
 
@@ -50,8 +50,8 @@ describe("isIncluded", () => {
 
 	it("narrows to the listed targets", () => {
 		const filter = platformTargets([{ os: "linux", cpu: "x64" }]);
-		expect(isIncluded({ os: ["linux"], cpu: ["x64"] }, filter)).toBe(true);
-		expect(isIncluded({ os: ["darwin"], cpu: ["arm64"] }, filter)).toBe(false);
+		expect.soft(isIncluded({ os: ["linux"], cpu: ["x64"] }, filter)).toBe(true);
+		expect.soft(isIncluded({ os: ["darwin"], cpu: ["arm64"] }, filter)).toBe(false);
 	});
 
 	it("keeps a package that matches any one of several targets", () => {

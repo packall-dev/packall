@@ -127,6 +127,10 @@ const hasReason = (reasons: ReadonlyArray<Reason>, candidate: Reason): boolean =
 		return false;
 	});
 
+/** A limit an ecosystem can apply as given: a positive integer, or none. */
+const positiveOrUndefined = (limit: number | undefined): number | undefined =>
+	limit !== undefined && Number.isInteger(limit) && limit > 0 ? limit : undefined;
+
 /**
  * Orders packages by ecosystem, then by name, then by the ecosystem's own
  * version order.
@@ -474,7 +478,7 @@ export const resolveBeside = (
 					spec.selector,
 					{
 						all: options.allVersions,
-						maxVersions: options.maxVersions,
+						maxVersions: positiveOrUndefined(options.maxVersions),
 						includePrerelease: options.includePrerelease,
 					},
 				),

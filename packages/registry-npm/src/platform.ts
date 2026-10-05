@@ -67,7 +67,8 @@ const usableValues = (values: ReadonlyArray<string> | undefined): ReadonlyArray<
  * The `os` and `os-arch` targets a package declares.
  *
  * Negations and wildcards are skipped — a package saying "not win32" tells you
- * nothing about which platforms exist to choose between.
+ * nothing about which platforms exist to choose between. So is a `cpu` with no
+ * `os` beside it. An empty result therefore does not mean "installs anywhere".
  */
 export const declaredPlatforms = (constraints: NpmConstraints): ReadonlyArray<string> => {
 	const cpus = usableValues(constraints.cpu);

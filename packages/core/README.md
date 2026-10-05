@@ -84,6 +84,7 @@ import {
 	parseSpec,
 	Registry,
 	UnrecognizedInputFileError,
+	VersionNotFoundError,
 } from "@packall/core";
 
 // An ecosystem whose specs and edges are always pinned: `name@x.y.z`. It reads
@@ -116,17 +117,17 @@ class PinnedEcosystem extends Ecosystem {
 	selectVersions(
 		packument: Packument,
 		selector: Selector,
-	): Result.Result<ReadonlyArray<string>, NoMatchingVersionsError> {
+	): Result.Result<ReadonlyArray<string>, VersionNotFoundError | NoMatchingVersionsError> {
 		const published = Object.keys(packument.versions);
-		return selector._tag === "Exact" && published.includes(selector.version)
+		// Only a pin selects here, so a range or a tag matches nothing.
+		if (selector._tag !== "Exact") {
+			return Result.fail(
+				new NoMatchingVersionsError(packument.name, formatSelector(selector), published),
+			);
+		}
+		return published.includes(selector.version)
 			? Result.succeed([selector.version])
-			: Result.fail(
-					new NoMatchingVersionsError(
-						packument.name,
-						formatSelector(selector),
-						published,
-					),
-				);
+			: Result.fail(new VersionNotFoundError(packument.name, selector.version, published));
 	}
 
 	compareVersions(a: string, b: string): number {

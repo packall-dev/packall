@@ -236,6 +236,49 @@ describe("resolve — two ecosystems", () => {
 		]);
 	});
 
+	it("asks each package's own ecosystem to select and to order its versions", async () => {
+		const routed = makeEcosystems(new FakeEcosystem("fake"), [
+			new FakeEcosystem("other", { oldestFirst: true }),
+		]);
+		const versioned: Catalog = {
+			app: { "1.0.0": { dependencies: { lib: "^1" } } },
+			lib: { "1.0.0": {}, "1.5.0": {} },
+			tool: { "2.0.0": {}, "3.0.0": {} },
+		};
+		const roots = ["app@1.0.0", "tool@*", "other:app@1.0.0", "other:tool@*"].map((raw) =>
+			Result.getOrThrow(parseRouted(raw, routed)),
+		);
+
+		const resolution = await run(
+			resolve(roots, opts({ ecosystems: routed, allVersions: true })),
+			versioned,
+		);
+
+		// A root's range, selected by its own ecosystem.
+		expect
+			.soft(resolution.roots.map((root) => root.versions))
+			.toEqual([["1.0.0"], ["3.0.0", "2.0.0"], ["1.0.0"], ["2.0.0", "3.0.0"]]);
+		// A dependency's range, selected by the ecosystem of the package that asked.
+		expect.soft(resolution.roots.map((root) => root.closure.toSorted())).toEqual([
+			["fake:app@1.0.0", "fake:lib@1.5.0"],
+			["fake:tool@2.0.0", "fake:tool@3.0.0"],
+			["other:app@1.0.0", "other:lib@1.0.0"],
+			["other:tool@2.0.0", "other:tool@3.0.0"],
+		]);
+		expect
+			.soft(resolution.packages.map(keyOf))
+			.toEqual([
+				"fake:app@1.0.0",
+				"fake:lib@1.5.0",
+				"fake:tool@2.0.0",
+				"fake:tool@3.0.0",
+				"other:app@1.0.0",
+				"other:lib@1.0.0",
+				"other:tool@3.0.0",
+				"other:tool@2.0.0",
+			]);
+	});
+
 	it("names a missing optional dependency in its own ecosystem", async () => {
 		const optional: Catalog = {
 			app: { "1.0.0": { optionalDependencies: { ghost: "1.0.0" } } },

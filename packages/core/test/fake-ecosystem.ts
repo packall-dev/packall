@@ -80,6 +80,8 @@ export type FakeEcosystemOptions = {
 	readonly skip?: ReadonlyArray<string>;
 	/** The platforms an optional edge is kept for. Absent keeps every one. */
 	readonly platforms?: ReadonlyArray<string>;
+	/** Order versions backwards, so the oldest is the best match and sorts last. */
+	readonly oldestFirst?: boolean;
 };
 
 /**
@@ -151,7 +153,9 @@ export class FakeEcosystem extends Ecosystem<undefined, FakeMetadata> {
 		selector: Selector,
 		selection: VersionSelection,
 	): Result.Result<ReadonlyArray<string>, VersionNotFoundError | NoMatchingVersionsError> {
-		const available = Object.keys(packument.versions).toSorted(compare);
+		const available = Object.keys(packument.versions).toSorted((a, b) =>
+			this.compareVersions(a, b),
+		);
 
 		if (selector._tag === "Exact") {
 			return available.includes(selector.version)
@@ -187,7 +191,7 @@ export class FakeEcosystem extends Ecosystem<undefined, FakeMetadata> {
 	}
 
 	compareVersions(a: string, b: string): number {
-		return compare(a, b);
+		return this.options.oldestFirst === true ? compare(b, a) : compare(a, b);
 	}
 
 	followsEdge(edge: Edge<undefined>): boolean {

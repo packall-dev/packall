@@ -75,7 +75,10 @@ export type LockfileName = {
 export type VersionSelection = {
 	/** Take every version a range admits, and not only the best. */
 	readonly all: boolean;
-	/** With `all`, keep at most this many, best first. */
+	/**
+	 * With `all`, keep at most this many, best first. The engine passes a
+	 * positive integer or nothing, so an implementation need not check it.
+	 */
 	readonly maxVersions?: number | undefined;
 	/** Let prereleases satisfy ranges that would not normally admit them. */
 	readonly includePrerelease: boolean;
@@ -179,8 +182,13 @@ export abstract class Ecosystem<EdgeMetadata = unknown, PackageMetadata = unknow
 	): boolean;
 
 	/**
-	 * The platforms a version is published for, as `--platform` spells them:
-	 * `linux-x64`, `win32`. Empty when the version installs anywhere.
+	 * The platforms a version names that a run could be narrowed to, as
+	 * `--platform` spells them: `linux-x64`, `win32`. They are the choices an
+	 * interactive run offers.
+	 *
+	 * An empty list does not mean the version installs anywhere. A version
+	 * whose constraint names no platform outright, such as "not win32", also
+	 * has none to list. `includes` decides whether a version fits a target.
 	 */
 	abstract platformsOf(
 		manifest: PackageManifest<EdgeMetadata, PackageMetadata>,
