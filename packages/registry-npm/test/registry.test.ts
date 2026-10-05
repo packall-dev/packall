@@ -137,14 +137,14 @@ describe("parsePackument", () => {
 				requirement: "^4",
 				optional: false,
 				label: "prod",
-				metadata: undefined,
+				metadata: { kind: "prod" },
 			},
 			{
 				name: "fsevents",
 				requirement: "^2",
 				optional: true,
 				label: "optional",
-				metadata: undefined,
+				metadata: { kind: "optional" },
 			},
 		]);
 		expect.soft(v1.metadata).toEqual({ os: ["darwin"], cpu: ["arm64"], libc: undefined });
@@ -170,7 +170,7 @@ describe("parsePackument", () => {
 				requirement: "^1.0.0",
 				optional: false,
 				label: "peer",
-				metadata: undefined,
+				metadata: { kind: "peer" },
 			},
 		]);
 	});

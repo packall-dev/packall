@@ -31,3 +31,9 @@ export const LockedRootKind = {
 } as const;
 
 export type LockedRootKind = ValueOf<typeof LockedRootKind>;
+
+/**
+ * What npm keeps on an edge: its kind. The rules read this, and never the
+ * label a reason prints, which happens to spell the same word.
+ */
+export type NpmEdgeMetadata = { readonly kind: LockedRootKind };

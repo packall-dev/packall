@@ -66,7 +66,7 @@ along an optional dependency. A required dependency filtered by platform would l
 installs nowhere.
 
 The backend's manifests list each version's dependencies as `edges`, labelled `prod`, `optional`
-or `peer`, and carry `os`, `cpu` and `libc` as `metadata`. A peer that `peerDependenciesMeta` marks
+or `peer` with the same kind as each edge's `metadata`, and carry `os`, `cpu` and `libc` as their own. A peer that `peerDependenciesMeta` marks
 optional is not an edge. The rules are also exported as plain functions: `selectVersions`,
 `compareVersions`, `parseDependencyTarget` and `isIncluded`.
 

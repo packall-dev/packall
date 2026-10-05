@@ -1,6 +1,7 @@
 export type { NpmEcosystemOptions } from "./ecosystem.js";
 export { defaultNpmEcosystemOptions, NpmEcosystem, validatePackageName } from "./ecosystem.js";
 
+export type { NpmEdgeMetadata } from "./enums/edge-kind.js";
 export { DirectOnlyKind, EdgeKind, LockedRootKind } from "./enums/edge-kind.js";
 export { LockfileFormat } from "./enums/lockfile-format.js";
 

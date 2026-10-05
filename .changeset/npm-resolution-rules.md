@@ -55,7 +55,8 @@ In `@packall/registry-npm`:
   `peerDependencies` and `platforms`, the keys a bundle manifest already had.
 - `parsePackument` returns `edges` labelled `prod`, `optional` and `peer`, and puts `os`, `cpu`
   and `libc` in `metadata`. A peer that `peerDependenciesMeta` marks optional is not an edge.
-  `NpmManifest` names the manifest type.
+  Each edge carries its kind as `metadata`, typed `NpmEdgeMetadata`, and npm's rules read that
+  and not the label. `NpmManifest` names the manifest type.
 - `compareVersions` is exported.
 - `selectVersions` takes `maxVersions` as given. The engine passes a positive integer or nothing,
   so call it the same way: it no longer reads zero or a negative number as "no limit".

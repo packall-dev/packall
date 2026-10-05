@@ -784,7 +784,7 @@ installs nowhere. That rule is npm's, so `core` asks the ecosystem with both in 
 test the edge itself.
 
 **The metadata types are parameters of `Ecosystem`, one for edges and one for packages.** npm is
-`Ecosystem<undefined, NpmConstraints>`: its edges carry nothing, and its packages carry `os`,
+`Ecosystem<NpmEdgeMetadata, NpmConstraints>`: its edges carry their kind, and its packages carry `os`,
 `cpu` and `libc`. The router holds `Ecosystem<unknown, unknown>`, with no assertion on either
 side.
 

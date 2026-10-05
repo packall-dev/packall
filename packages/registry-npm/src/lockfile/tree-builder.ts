@@ -3,7 +3,7 @@ import semver from "semver";
 import type { LockedEdge, LockedPackage, LockedRoot, LockedTree } from "@packall/core";
 import { lockedKey, LockfileError } from "@packall/core";
 import { parseDependencyTarget } from "../dependency-range.js";
-import type { EdgeKind } from "../enums/edge-kind.js";
+import type { EdgeKind, NpmEdgeMetadata } from "../enums/edge-kind.js";
 import { LockedRootKind } from "../enums/edge-kind.js";
 import type { LockfileFormat } from "../enums/lockfile-format.js";
 
@@ -26,13 +26,13 @@ export const lockedEdge = (
 	name: string,
 	version: string,
 	kind: EdgeKind,
-): LockedEdge<undefined> => ({
+): LockedEdge<NpmEdgeMetadata> => ({
 	name,
 	version,
 	requirement: version,
 	optional: kind === LockedRootKind.Optional,
 	label: kind,
-	metadata: undefined,
+	metadata: { kind },
 });
 
 /** The root of one kind that pins `name` to `version`, which `specifier` asked for. */
@@ -41,13 +41,13 @@ export const lockedRoot = (
 	version: string,
 	kind: LockedRootKind,
 	specifier?: string,
-): LockedRoot<undefined> => ({
+): LockedRoot<NpmEdgeMetadata> => ({
 	name,
 	version,
 	requirement: version,
 	optional: kind === LockedRootKind.Optional,
 	label: kind,
-	metadata: undefined,
+	metadata: { kind },
 	dev: kind === LockedRootKind.Dev,
 	specifier,
 });

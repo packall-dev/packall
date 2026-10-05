@@ -25,6 +25,7 @@ import {
 	InvalidSpecError,
 } from "@packall/core";
 import { parseDependencyTarget } from "./dependency-range.js";
+import type { NpmEdgeMetadata } from "./enums/edge-kind.js";
 import { EdgeKind } from "./enums/edge-kind.js";
 import { parseInputFile } from "./input-file.js";
 import { describeError } from "./lockfile/json.js";
@@ -176,7 +177,7 @@ export const defaultNpmEcosystemOptions: NpmEcosystemOptions = {
  * Its `parseSpec` also parses a single npm spec on its own:
  * `new NpmEcosystem().parseSpec("react@18.2.0")`.
  */
-export class NpmEcosystem extends Ecosystem<undefined, NpmConstraints> {
+export class NpmEcosystem extends Ecosystem<NpmEdgeMetadata, NpmConstraints> {
 	readonly id = "npm";
 
 	readonly lockfiles: ReadonlyArray<LockfileName> = Object.entries(formatByLockfileName).map(
@@ -220,7 +221,7 @@ export class NpmEcosystem extends Ecosystem<undefined, NpmConstraints> {
 
 	/** Selects by semver: an exact version, a dist-tag, or the best match for a range. */
 	selectVersions(
-		packument: Packument<undefined, NpmConstraints>,
+		packument: Packument<NpmEdgeMetadata, NpmConstraints>,
 		selector: Selector,
 		selection: VersionSelection,
 	): Result.Result<ReadonlyArray<string>, SelectionError> {
@@ -238,13 +239,13 @@ export class NpmEcosystem extends Ecosystem<undefined, NpmConstraints> {
 	}
 
 	/** Every `prod` edge, and an `optional` or `peer` one unless the options turn it off. */
-	followsEdge(edge: Edge<undefined>): boolean {
-		if (edge.label === EdgeKind.Optional) return this.options.optional;
-		if (edge.label === EdgeKind.Peer) return this.options.peer;
+	followsEdge(edge: Edge<NpmEdgeMetadata>): boolean {
+		if (edge.metadata.kind === EdgeKind.Optional) return this.options.optional;
+		if (edge.metadata.kind === EdgeKind.Peer) return this.options.peer;
 		return true;
 	}
 
-	edgeTarget(edge: Edge<undefined>): EdgeTarget {
+	edgeTarget(edge: Edge<NpmEdgeMetadata>): EdgeTarget {
 		const target = parseDependencyTarget(edge.name, edge.requirement);
 		return target._tag === "Unsupported"
 			? { _tag: "Unsupported", reason: target.reason }
@@ -256,8 +257,11 @@ export class NpmEcosystem extends Ecosystem<undefined, NpmConstraints> {
 	 * required dependency by platform would produce a bundle that cannot install
 	 * anywhere.
 	 */
-	includes(edge: Edge<undefined>, manifest: NpmManifest): boolean {
-		return !edge.optional || isIncluded(manifest.metadata, this.options.platforms);
+	includes(edge: Edge<NpmEdgeMetadata>, manifest: NpmManifest): boolean {
+		return (
+			edge.metadata.kind !== EdgeKind.Optional ||
+			isIncluded(manifest.metadata, this.options.platforms)
+		);
 	}
 
 	platformsOf(manifest: NpmManifest): ReadonlyArray<string> {

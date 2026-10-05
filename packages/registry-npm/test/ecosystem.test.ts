@@ -17,6 +17,8 @@ import {
 	VersionNotFoundError,
 } from "@packall/core";
 import { NpmEcosystem, validatePackageName } from "../src/ecosystem.js";
+import type { NpmEdgeMetadata } from "../src/enums/edge-kind.js";
+import { EdgeKind } from "../src/enums/edge-kind.js";
 import type { NpmManifest } from "../src/packument.js";
 import type { NpmConstraints } from "../src/platform.js";
 import { defined } from "./defined.js";
@@ -255,12 +257,12 @@ describe("NpmEcosystem — input files", () => {
 	});
 });
 
-const edge = (label: string, requirement = "1.0.0"): Edge<undefined> => ({
+const edge = (kind: EdgeKind, requirement = "1.0.0"): Edge<NpmEdgeMetadata> => ({
 	name: "dep",
 	requirement,
-	optional: label === "optional",
-	label,
-	metadata: undefined,
+	optional: kind === EdgeKind.Optional,
+	label: kind,
+	metadata: { kind },
 });
 
 const published = (metadata: NpmConstraints = {}): NpmManifest => ({
@@ -275,31 +277,46 @@ describe("NpmEcosystem — the walk's rules", () => {
 	const linux = platformTargets([{ os: "linux", cpu: "x64" }]);
 
 	it.each([
-		["prod", {}, true],
-		["optional", {}, true],
-		["peer", {}, true],
-		["prod", { optional: false, peer: false }, true],
-		["optional", { optional: false }, false],
-		["peer", { optional: false }, true],
-		["peer", { peer: false }, false],
-		["optional", { peer: false }, true],
+		[EdgeKind.Prod, {}, true],
+		[EdgeKind.Optional, {}, true],
+		[EdgeKind.Peer, {}, true],
+		[EdgeKind.Prod, { optional: false, peer: false }, true],
+		[EdgeKind.Optional, { optional: false }, false],
+		[EdgeKind.Peer, { optional: false }, true],
+		[EdgeKind.Peer, { peer: false }, false],
+		[EdgeKind.Optional, { peer: false }, true],
 	])("answers for a %s edge under %j with %j", (label, options, expected) => {
 		expect(new NpmEcosystem(options).followsEdge(edge(label))).toBe(expected);
 	});
 
 	it.each([
-		["optional", { os: ["linux"], cpu: ["x64"] }, true],
-		["optional", { os: ["darwin"], cpu: ["arm64"] }, false],
-		["optional", {}, true],
-		["prod", { os: ["darwin"], cpu: ["arm64"] }, true],
-		["peer", { os: ["darwin"], cpu: ["arm64"] }, true],
+		[EdgeKind.Optional, { os: ["linux"], cpu: ["x64"] }, true],
+		[EdgeKind.Optional, { os: ["darwin"], cpu: ["arm64"] }, false],
+		[EdgeKind.Optional, {}, true],
+		[EdgeKind.Prod, { os: ["darwin"], cpu: ["arm64"] }, true],
+		[EdgeKind.Peer, { os: ["darwin"], cpu: ["arm64"] }, true],
 	])("narrows by platform along a %s edge to %j: %j", (label, constraints, expected) => {
 		const ecosystem = new NpmEcosystem({ platforms: linux });
 		expect(ecosystem.includes(edge(label), published(constraints))).toBe(expected);
 	});
 
+	it("reads an edge's kind from its metadata, whatever the label and the flag say", () => {
+		const disguised = { ...edge(EdgeKind.Optional), label: "prod", optional: false };
+		expect.soft(new NpmEcosystem({ optional: false }).followsEdge(disguised)).toBe(false);
+		expect
+			.soft(
+				new NpmEcosystem({ platforms: linux }).includes(
+					disguised,
+					published({ os: ["darwin"] }),
+				),
+			)
+			.toBe(false);
+	});
+
 	it("keeps every platform by default", () => {
-		expect(npmEcosystem.includes(edge("optional"), published({ os: ["darwin"] }))).toBe(true);
+		expect(npmEcosystem.includes(edge(EdgeKind.Optional), published({ os: ["darwin"] }))).toBe(
+			true,
+		);
 	});
 
 	it.each([
@@ -310,7 +327,7 @@ describe("NpmEcosystem — the walk's rules", () => {
 		],
 		["workspace:*", { _tag: "Unsupported", reason: "workspace protocol" }],
 	])("reads the requirement %s", (requirement, expected) => {
-		expect(npmEcosystem.edgeTarget(edge("prod", requirement))).toEqual(expected);
+		expect(npmEcosystem.edgeTarget(edge(EdgeKind.Prod, requirement))).toEqual(expected);
 	});
 
 	it("selects versions without throwing", () => {
