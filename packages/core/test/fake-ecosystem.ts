@@ -96,8 +96,10 @@ export class FakeEcosystem extends Ecosystem<undefined, FakeMetadata> {
 	readonly files: Array<FileRead> = [];
 	/** The name of every edge this ecosystem was asked about, once each. */
 	readonly edges = new Set<string>();
-	/** The name of every package this ecosystem was asked to keep or drop. */
-	readonly manifests = new Set<string>();
+	/** The name of the package in each call to `includes`, in order. */
+	readonly judged: Array<string> = [];
+	/** The name of the package in each call to `selectVersions`, in order. */
+	readonly selected: Array<string> = [];
 	readonly lockfiles = [{ name: "fake.lock", format: "fake" }];
 
 	constructor(
@@ -153,6 +155,7 @@ export class FakeEcosystem extends Ecosystem<undefined, FakeMetadata> {
 		selector: Selector,
 		selection: VersionSelection,
 	): Result.Result<ReadonlyArray<string>, VersionNotFoundError | NoMatchingVersionsError> {
+		this.selected.push(packument.name);
 		const available = Object.keys(packument.versions).toSorted((a, b) =>
 			this.compareVersions(a, b),
 		);
@@ -221,7 +224,7 @@ export class FakeEcosystem extends Ecosystem<undefined, FakeMetadata> {
 	/** An optional edge keeps a package published for one of the run's platforms, or for none. */
 	includes(edge: Edge<undefined>, manifest: FakeManifest): boolean {
 		this.edges.add(edge.name);
-		this.manifests.add(manifest.name);
+		this.judged.push(manifest.name);
 
 		const wanted = this.options.platforms;
 		const published = this.platformsOf(manifest);

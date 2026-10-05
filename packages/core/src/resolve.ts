@@ -295,69 +295,72 @@ const walk = (
 ): Effect.Effect<ReadonlyArray<PackageKey>, BundlerError, Registry | Progress.Progress> =>
 	Effect.gen(function* () {
 		const discovered = new Set<PackageKey>();
-		// Guards against re-resolving the same (name, selector) pair. Large trees
-		// ask for `tslib@^2` hundreds of times, and this is also what terminates
-		// dependency cycles.
-		//
-		// A pair is settled only once an edge has produced a package for it. An
-		// optional edge that failed, or one its ecosystem did not include, says
-		// nothing about the next edge to the same pair: that one may be required,
-		// or kept. Dropping it would leave the bundle short a package.
+		// A (name, selector) pair is fetched and selected once, however many edges
+		// ask for it. Large trees ask for `tslib@^2` hundreds of times.
+		const selections = new Map<string, Selection>();
+		// A pair is settled once an edge has produced a package for it, which is
+		// also what terminates dependency cycles. Until then every edge that asks
+		// is judged on its own: an optional edge that failed, or one its ecosystem
+		// did not include, says nothing about the next edge to the same pair. That
+		// one may be required, or kept, and dropping it would leave the bundle
+		// short a package.
 		const settled = new Set<string>();
-		// What an optional edge's pair failed with, so a required edge to the same
-		// pair fails the run with that answer and the registry is not asked twice.
-		const unresolved = new Map<string, BundlerError>();
 		let frontier: ReadonlyArray<Task> = seeds;
 
 		while (frontier.length > 0) {
-			const wave: Array<Task> = [];
-			const waveIds = new Set<string>();
-			// A pair asked for twice in one wave waits for the first answer.
-			const waiting: Array<Task> = [];
-			for (const task of frontier) {
-				const id = taskId(task);
-				if (settled.has(id)) continue;
-				const error = unresolved.get(id);
-				if (error !== undefined) {
-					if (task.edge?.optional === true) continue;
-					return yield* Effect.fail(error);
-				}
-				if (waveIds.has(id)) {
-					waiting.push(task);
-					continue;
-				}
-				waveIds.add(id);
-				wave.push(task);
-			}
-			if (wave.length === 0) break;
+			const pending = frontier.filter((task) => !settled.has(taskId(task)));
 
-			// A wave resolves concurrently and then merges serially below. That is
-			// what gives real parallelism without a worker pool, and it is why
-			// nothing writes to `state` from more than one fiber — moving the merge
-			// inside `resolveTask` would reintroduce exactly that.
-			const results = yield* Effect.forEach(
-				wave,
-				(task) => resolveTask(state, task, options),
+			// One task for each pair not selected yet: the first edge to ask.
+			const unselected = new Map<string, Task>();
+			for (const task of pending) {
+				const id = taskId(task);
+				if (!selections.has(id) && !unselected.has(id)) unselected.set(id, task);
+			}
+
+			// A wave selects concurrently and then merges serially below. That is
+			// what gives real parallelism without a worker pool, and it is why the
+			// walk's own state is written from one fiber.
+			const selected = yield* Effect.forEach(
+				[...unselected],
+				([id, task]) =>
+					Effect.map(
+						select(state, task, options),
+						(selection) => [id, selection] as const,
+					),
 				{ concurrency: options.concurrency },
 			);
+			for (const [id, selection] of selected) selections.set(id, selection);
 
 			const next: Array<Task> = [];
 
-			// Merged serially: every mutation of `state` happens on one fiber.
-			for (const [index, result] of results.entries()) {
-				const task = wave[index];
-				if (task === undefined) continue;
-				if (result._tag === "Unresolved") {
-					unresolved.set(taskId(task), result.error);
-					continue;
-				}
-				if (result.packages.length === 0) continue;
-				settled.add(taskId(task));
+			// Merged serially, in the order the edges were found, so what is recorded
+			// does not depend on which request finished first.
+			for (const task of pending) {
+				const id = taskId(task);
+				const selection = selections.get(id);
+				if (selection === undefined || settled.has(id)) continue;
 
-				for (const { ecosystem, manifest, reason } of result.packages) {
+				if (selection._tag === "Unresolved") {
+					// The pair already failed for an optional edge. A required one fails
+					// the run with that answer, and the registry is not asked again.
+					if (task.edge?.optional === true) continue;
+					return yield* Effect.fail(selection.error);
+				}
+
+				const kept = keptFor(task, selection.manifests, options);
+				if (kept.length === 0) continue;
+				settled.add(id);
+
+				for (const manifest of kept) {
+					const { ecosystem } = task;
 					const pkg = { ecosystem, name: manifest.name, version: manifest.version };
 					const key = keyOf(pkg);
-					const added = recordResolved(state.resolved, key, { ...pkg, manifest }, reason);
+					const added = recordResolved(
+						state.resolved,
+						key,
+						{ ...pkg, manifest },
+						task.reason,
+					);
 
 					if (added) {
 						yield* Progress.emit({
@@ -387,37 +390,43 @@ const walk = (
 				}
 			}
 
-			frontier = [...waiting, ...next];
+			frontier = next;
 		}
 
 		return [...discovered];
 	});
 
-/** What one task came to. */
-type TaskResult =
-	/** The packages it selected and its ecosystem kept. None, when the ecosystem kept none. */
-	| {
-			readonly _tag: "Resolved";
-			readonly packages: ReadonlyArray<{
-				readonly ecosystem: string;
-				readonly manifest: PackageManifest;
-				readonly reason: Reason;
-			}>;
-	  }
-	/** An optional edge that could not be resolved, with the failure a required edge would raise. */
+/** What fetching and selecting one pair came to, shared by every edge that asks for it. */
+type Selection =
+	| { readonly _tag: "Selected"; readonly manifests: ReadonlyArray<PackageManifest> }
+	/** An optional edge could not resolve the pair. `error` is what a required edge raises. */
 	| { readonly _tag: "Unresolved"; readonly error: BundlerError };
 
+/** The selected manifests a task's ecosystem keeps for the edge that asked. A root keeps all. */
+const keptFor = (
+	task: Task,
+	manifests: ReadonlyArray<PackageManifest>,
+	options: ResolveOptions,
+): ReadonlyArray<PackageManifest> => {
+	const { edge } = task;
+	if (edge === undefined) return manifests;
+
+	const ecosystem = ecosystemOf(task.ecosystem, options.ecosystems);
+	return manifests.filter((manifest) => ecosystem.includes(edge, manifest));
+};
+
 /**
- * Resolves one task to its manifest(s).
+ * Fetches a task's package and selects the version(s) its selector names.
  *
- * An optional edge that cannot be resolved is `Unresolved` and warned about,
- * where a required one fails.
+ * `task` is the first edge to ask for the pair. When it is optional and the
+ * pair cannot be resolved, the result is `Unresolved` and warned about, where
+ * a required one fails.
  */
-const resolveTask = (
+const select = (
 	state: WalkState,
 	task: Task,
 	options: ResolveOptions,
-): Effect.Effect<TaskResult, BundlerError, Registry> =>
+): Effect.Effect<Selection, BundlerError, Registry> =>
 	Effect.gen(function* () {
 		const ecosystem = ecosystemOf(task.ecosystem, options.ecosystems);
 		const packument = yield* getPackument(state, task.ecosystem, task.name);
@@ -431,19 +440,11 @@ const resolveTask = (
 			}),
 		);
 
-		const { edge } = task;
-
-		const result: TaskResult = {
-			_tag: "Resolved",
-			packages: versions.flatMap((version) => {
-				const manifest = packument.versions[version];
-				if (manifest === undefined) return [];
-				if (edge !== undefined && !ecosystem.includes(edge, manifest)) return [];
-
-				return { ecosystem: task.ecosystem, manifest, reason: task.reason };
-			}),
+		const selection: Selection = {
+			_tag: "Selected",
+			manifests: versions.flatMap((version) => packument.versions[version] ?? []),
 		};
-		return result;
+		return selection;
 	}).pipe(
 		Effect.catch((error) => {
 			// A required edge that cannot be resolved is fatal. An optional one is
@@ -451,7 +452,7 @@ const resolveTask = (
 			if (task.edge?.optional !== true) return Effect.fail(error);
 			const prefix =
 				task.ecosystem === options.ecosystems.default.id ? "" : `${task.ecosystem}:`;
-			return Effect.sync((): TaskResult => {
+			return Effect.sync((): Selection => {
 				addWarning(state, {
 					message:
 						`Optional dependency ${prefix}${task.name}@${formatSelector(task.selector)} could not be ` +

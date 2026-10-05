@@ -208,9 +208,9 @@ describe("resolve — two ecosystems", () => {
 		await run(resolve(roots, opts({ ecosystems: routed })), apart);
 
 		expect.soft([...fake.edges]).toEqual(["one-dep"]);
-		expect.soft([...fake.manifests]).toEqual(["one-dep"]);
+		expect.soft(fake.judged).toEqual(["one-dep"]);
 		expect.soft([...other.edges]).toEqual(["two-dep"]);
-		expect.soft([...other.manifests]).toEqual(["two-dep"]);
+		expect.soft(other.judged).toEqual(["two-dep"]);
 	});
 
 	it("orders packages by ecosystem, then name, then the ecosystem's version order", async () => {
@@ -394,6 +394,35 @@ describe("resolve — optional dependencies", () => {
 		expect
 			.soft(defined(resolution.packages.find((pkg) => pkg.name === "binding")).reasons)
 			.toEqual([{ _tag: "Edge", from: "second@1.0.0", label: "prod" }]);
+	});
+
+	it("selects a target once however many edges ask for it, and judges every edge", async () => {
+		const optional = { optionalDependencies: { binding: "^1" } };
+		const fanned: Catalog = {
+			app: {
+				"1.0.0": {
+					dependencies: { one: "1.0.0", two: "1.0.0", three: "1.0.0", last: "1.0.0" },
+				},
+			},
+			one: { "1.0.0": optional },
+			two: { "1.0.0": optional },
+			three: { "1.0.0": optional },
+			last: { "1.0.0": { dependencies: { binding: "^1" } } },
+			binding: {
+				"1.0.0": { platforms: ["darwin-arm64"] },
+				"1.1.0": { platforms: ["darwin-arm64"] },
+			},
+		};
+		const ecosystem = new FakeEcosystem("fake", { platforms: ["linux-x64"] });
+
+		const resolution = await run(
+			resolve([parseSpec("app@1.0.0")], opts({ ecosystems: makeEcosystems(ecosystem) })),
+			fanned,
+		);
+
+		expect.soft(ecosystem.selected.filter((name) => name === "binding")).toHaveLength(1);
+		expect.soft(ecosystem.judged.filter((name) => name === "binding")).toHaveLength(4);
+		expect.soft(names(resolution.packages)).toContain("binding@1.1.0");
 	});
 
 	it.each([
