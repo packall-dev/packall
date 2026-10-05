@@ -170,6 +170,14 @@ export type NpmEcosystemOptions = {
 	readonly platforms: PlatformFilter;
 };
 
+/** npm's keys in the options block of a bundle's manifest. */
+export type NpmManifestOptions = {
+	readonly optionalDependencies: boolean;
+	readonly peerDependencies: boolean;
+	/** The platforms the run kept, as `--platform` spells them, or `all`. */
+	readonly platforms: string;
+};
+
 export const defaultNpmEcosystemOptions: NpmEcosystemOptions = {
 	optional: true,
 	peer: true,
@@ -217,7 +225,7 @@ export class NpmEcosystem extends Ecosystem<NpmEdgeMetadata, NpmConstraints> {
 		filePath: string,
 		content: string,
 		options: InputFileOptions,
-	): Result.Result<InputFileResult, InputFileError> {
+	): Result.Result<InputFileResult<NpmEdgeMetadata>, InputFileError> {
 		return Result.try({
 			try: () =>
 				parseInputFile(filePath, content, { ...options, includeDev: this.options.dev }),
@@ -234,13 +242,14 @@ export class NpmEcosystem extends Ecosystem<NpmEdgeMetadata, NpmConstraints> {
 		selector: Selector,
 		selection: VersionSelection,
 	): Result.Result<ReadonlyArray<string>, SelectionError> {
-		return Result.try({
-			try: () => selectVersions(packument, selector, selection),
-			catch: (error) => {
-				if (isSelectionError(error)) return error;
-				throw error;
-			},
-		});
+		try {
+			return Result.succeed(selectVersions(packument, selector, selection));
+		} catch (error) {
+			if (isSelectionError(error)) return Result.fail(error);
+			// Anything else is a defect in the selector, not an answer, so it
+			// leaves as the exception it is and the engine reports it as one.
+			throw error;
+		}
 	}
 
 	compareVersions(a: string, b: string): number {
@@ -278,7 +287,7 @@ export class NpmEcosystem extends Ecosystem<NpmEdgeMetadata, NpmConstraints> {
 		return declaredPlatforms(manifest.metadata);
 	}
 
-	manifestOptions(): Readonly<Record<string, unknown>> {
+	manifestOptions(): NpmManifestOptions {
 		return {
 			optionalDependencies: this.options.optional,
 			peerDependencies: this.options.peer,

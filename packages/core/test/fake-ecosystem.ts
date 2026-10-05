@@ -138,7 +138,7 @@ export class FakeEcosystem extends Ecosystem<undefined, FakeMetadata> {
 		filePath: string,
 		content: string,
 		options: InputFileOptions,
-	): Result.Result<InputFileResult, UnrecognizedInputFileError> {
+	): Result.Result<InputFileResult<undefined>, UnrecognizedInputFileError> {
 		this.files.push({ filePath, content, options });
 
 		const specs: Array<PackageSpec> = [];

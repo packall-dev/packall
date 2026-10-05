@@ -13,8 +13,8 @@ import type { LockedTree } from "../lockfile/types.js";
 import type { Edge, PackageManifest, Packument } from "../registry.js";
 import type { PackageSpec, Selector } from "../spec.js";
 
-/** What an ecosystem read from an input file. */
-export type InputFileResult = {
+/** What an ecosystem read from an input file. `EdgeMetadata` is what it keeps on a lockfile's edges. */
+export type InputFileResult<EdgeMetadata = unknown> = {
 	readonly kind: InputFileKind;
 	readonly specs: ReadonlyArray<PackageSpec>;
 	/** Entries that were recognised but cannot be bundled from a registry. */
@@ -26,7 +26,7 @@ export type InputFileResult = {
 	 * from this — see `locked-resolve` for why re-resolving the roots' ranges
 	 * would quietly produce a different bundle.
 	 */
-	readonly lockfile?: LockedTree | undefined;
+	readonly lockfile?: LockedTree<EdgeMetadata> | undefined;
 	/**
 	 * Names of the entries a manifest always installs.
 	 *
@@ -134,7 +134,7 @@ export abstract class Ecosystem<EdgeMetadata = unknown, PackageMetadata = unknow
 		content: string,
 		options: InputFileOptions,
 	): Result.Result<
-		InputFileResult,
+		InputFileResult<EdgeMetadata>,
 		InvalidInputFileError | UnrecognizedInputFileError | LockfileError
 	>;
 

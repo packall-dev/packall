@@ -1,4 +1,4 @@
-export type { NpmEcosystemOptions } from "./ecosystem.js";
+export type { NpmEcosystemOptions, NpmManifestOptions } from "./ecosystem.js";
 export { defaultNpmEcosystemOptions, NpmEcosystem, validatePackageName } from "./ecosystem.js";
 
 export type { NpmEdgeMetadata } from "./enums/edge-kind.js";

@@ -42,7 +42,7 @@ The seam, in `@packall/core`:
 - `Reason`'s edge case has `label`, a string, where it had `kind`.
 - `LockedEdge` is an `Edge` with a `version`, and its `requirement` is that version. `LockedRoot`
   is a `LockedEdge` with a `specifier`. Both had `kind`. `LockedTree`, `LockedPackage`,
-  `LockedEdge` and `LockedRoot` take the edge metadata as a type parameter.
+  `LockedEdge`, `LockedRoot` and `InputFileResult` take the edge metadata as a type parameter.
 - `BundleManifest.options` types `layout`, `allVersions`, `includePrerelease` and
   `integrityVerified`. Each ecosystem in the run adds its own keys after `layout`.
 - `Resolution.packages` is ordered by ecosystem, then name, then the ecosystem's version order.
@@ -57,7 +57,8 @@ In `@packall/registry-npm`:
   `devDependencies`. `parseInputFile` takes `includeDev` in `NpmInputFileOptions`.
 - `NpmEcosystem` answers the seven methods for npm. Its `manifestOptions` writes
   `optionalDependencies`, `peerDependencies` and `platforms`, the keys a bundle manifest already
-  had.
+  had, typed `NpmManifestOptions`. Its `readInputFile` returns `InputFileResult<NpmEdgeMetadata>`, so
+  a lockfile's edges come back typed with their kind.
 - `parsePackument` returns `edges` labelled `prod`, `optional` and `peer`, and puts `os`, `cpu`
   and `libc` in `metadata`. A peer that `peerDependenciesMeta` marks optional is not an edge.
   Each edge carries its kind as `metadata`, typed `NpmEdgeMetadata`, and npm's rules read that

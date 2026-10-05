@@ -3,6 +3,7 @@ import * as Option from "effect/Option";
 import type { InputFileOptions, InputFileResult, PackageSpec } from "@packall/core";
 import { InputFileKind, InvalidInputFileError, UnrecognizedInputFileError } from "@packall/core";
 import { parseDependencyTarget } from "./dependency-range.js";
+import type { NpmEdgeMetadata } from "./enums/edge-kind.js";
 import { DirectOnlyKind } from "./enums/edge-kind.js";
 import type { LockfileFormat } from "./enums/lockfile-format.js";
 import { detectLockfile } from "./lockfile/detect.js";
@@ -36,7 +37,7 @@ export const parseInputFile = (
 	filePath: string,
 	content: string,
 	options: NpmInputFileOptions,
-): InputFileResult => {
+): InputFileResult<NpmEdgeMetadata> => {
 	const trimmed = content.trim();
 	if (trimmed.length === 0) {
 		throw new InvalidInputFileError(filePath, "file is empty");
@@ -69,7 +70,7 @@ const fromLockfile = (
 	content: string,
 	format: LockfileFormat,
 	options: NpmInputFileOptions,
-): InputFileResult => {
+): InputFileResult<NpmEdgeMetadata> => {
 	const lockfile = parseLockfile(filePath, content, format, { importer: options.importer });
 
 	// The same devDependency rule as a package.json, applied to the pinned roots
@@ -98,7 +99,7 @@ const fromPackageJson = (
 	filePath: string,
 	content: string,
 	options: NpmInputFileOptions,
-): InputFileResult => {
+): InputFileResult<NpmEdgeMetadata> => {
 	const parsed = parsePackageJson(filePath, content);
 
 	const specs: Array<PackageSpec> = [];
