@@ -478,3 +478,10 @@ verification, the sdist warning, qualified keys, and mixed-run nesting.
 | A Node 22 CI job, so the lower `engines` bound is tested                                                                                                              | item 7 follow-up    |
 | Does `effect/Graph` hold the resolution more simply than the package list, with the same `tree`? A throwaway branch answers it and reports its timings beside today's | before item 6d      |
 | The catch-all's spelling: `*=` needs quoting in zsh and `all=` does not; both may be accepted                                                                         | item 6g             |
+
+**The `effect/Graph` question is answered: the package list stays.** A prototype before item 6d
+held the range walk in a `Graph`, kept `tree` in every conformance case, and timed the same as the
+list on a 1,497-package closure. It was not simpler. `Graph` finds a node by index only, so it
+needed a key-to-index map and an edge set beside it. Recording the same reasons still took one walk
+per root version. A lockfile's pinned edges and a spec's resolved edges can leave one package in
+different directions, so one graph keyed by package cannot give both closures.

@@ -1,0 +1,63 @@
+---
+"@packall/cli": minor
+"@packall/core": minor
+"@packall/registry-npm": minor
+---
+
+**Breaking for library consumers: npm's resolution rules moved from `@packall/core` to
+`@packall/registry-npm`, and a manifest lists edges.** The `packall` and `npmb` commands take the
+same flags and write the same bundles, manifests and `--json` output.
+
+Import these from `@packall/registry-npm`, where they were exports of `@packall/core`:
+
+- `selectVersions`
+- `parseDependencyTarget` and its `DependencyTarget`
+- `isIncluded`
+- `EdgeKind`, `LockedRootKind` and `DirectOnlyKind`
+- `PlatformConstraints`, renamed `NpmConstraints`
+
+`defaultScope` and `DependencyScope` are gone. `NpmEcosystemOptions` and
+`defaultNpmEcosystemOptions` in `@packall/registry-npm` replace them.
+
+The manifest shape, in `@packall/core`:
+
+- `PackageManifest` has `edges` and `metadata` in place of `dependencies`,
+  `optionalDependencies`, `peerDependencies`, `peerDependenciesMeta`, `devDependencies`,
+  `bundleDependencies`, `os`, `cpu` and `libc`. An `Edge` has `name`, `requirement`, `optional`,
+  `label` and `metadata`. The engine reads `optional` to decide whether an edge that cannot be
+  resolved stops the run, and prints `label` in a reason. It never reads either `metadata`.
+- `PackageManifest`, `Packument` and `Edge` take type parameters for the two kinds of metadata,
+  the edge's first. Both default to `unknown`.
+- A custom `Registry` backend returns `edges` and `metadata` from `packument`.
+
+The seam, in `@packall/core`:
+
+- `Ecosystem` takes the same two type parameters and has seven new abstract methods, so a class
+  that extends it must add them: `selectVersions`, `compareVersions`, `followsEdge`, `edgeTarget`,
+  `includes`, `platformsOf` and `manifestOptions`. `EdgeTarget` and `VersionSelection` are the new
+  types they use.
+- `ResolveOptions` and `BundleOptions` have no `scope`. Which edges a run follows and which
+  platforms it keeps are options of each ecosystem, set when it is built.
+- `Reason`'s edge case has `label`, a string, where it had `kind`.
+- `LockedEdge` is an `Edge` with a `version`, and its `requirement` is that version. `LockedRoot`
+  is a `LockedEdge` with `dev` and `specifier`. Both had `kind`.
+- `BundleManifest.options` types `layout`, `allVersions`, `includePrerelease` and
+  `integrityVerified`. Each ecosystem in the run adds its own keys after `layout`.
+- `Resolution.packages` is ordered by ecosystem, then name, then the ecosystem's version order.
+- `ecosystemOf(id, ecosystems)` is exported. It returns the ecosystem with that id, or throws.
+- `semver` is no longer a dependency.
+
+In `@packall/registry-npm`:
+
+- `new NpmEcosystem(options)` takes `optional`, `peer` and `platforms`. All three are optional and
+  default to following every edge on every platform.
+- `NpmEcosystem` implements the seven methods. Its `manifestOptions` writes `optionalDependencies`,
+  `peerDependencies` and `platforms`, the keys a bundle manifest already had.
+- `parsePackument` returns `edges` labelled `prod`, `optional` and `peer`, and puts `os`, `cpu`
+  and `libc` in `metadata`. A peer that `peerDependenciesMeta` marks optional is not an edge.
+  `NpmManifest` names the manifest type.
+- `compareVersions` is exported.
+
+In `@packall/cli`, `availablePlatforms(resolution, ecosystems)` and
+`choosePlatforms(resolution, config, current, ecosystems, interactive)` take the run's ecosystems,
+which name the platforms each package is published for.
