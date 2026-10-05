@@ -100,6 +100,8 @@ export class FakeEcosystem extends Ecosystem<undefined, FakeMetadata> {
 	readonly judged: Array<string> = [];
 	/** The name of the package in each call to `selectVersions`, in order. */
 	readonly selected: Array<string> = [];
+	/** The `maxVersions` each call to `selectVersions` was handed, in order. */
+	readonly limits: Array<number | undefined> = [];
 	readonly lockfiles = [{ name: "fake.lock", format: "fake" }];
 
 	constructor(
@@ -156,6 +158,7 @@ export class FakeEcosystem extends Ecosystem<undefined, FakeMetadata> {
 		selection: VersionSelection,
 	): Result.Result<ReadonlyArray<string>, VersionNotFoundError | NoMatchingVersionsError> {
 		this.selected.push(packument.name);
+		this.limits.push(selection.maxVersions);
 		const available = Object.keys(packument.versions).toSorted((a, b) =>
 			this.compareVersions(a, b),
 		);

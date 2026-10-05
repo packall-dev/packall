@@ -140,6 +140,37 @@ describe("resolve — the dependency walk", () => {
 
 /* -------------------------------------------------------------------------- */
 
+describe("resolve — the version limit an ecosystem is handed", () => {
+	const versioned: Catalog = { pkg: { "1.0.0": {}, "1.1.0": {}, "1.2.0": {} } };
+	const every = ["1.2.0", "1.1.0", "1.0.0"];
+
+	it.each([
+		[2, 2, ["1.2.0", "1.1.0"]],
+		[undefined, undefined, every],
+		[0, undefined, every],
+		[-1, undefined, every],
+		[1.5, undefined, every],
+		[Number.POSITIVE_INFINITY, undefined, every],
+		[Number.NaN, undefined, every],
+	])("hands maxVersions %j over as %j", async (maxVersions, handed, versions) => {
+		const ecosystem = new FakeEcosystem("fake");
+		const resolution = await run(
+			resolve(
+				[parseSpec("pkg@*")],
+				opts({ ecosystems: makeEcosystems(ecosystem), allVersions: true, maxVersions }),
+			),
+			versioned,
+		);
+
+		// The root's own selection comes first. Each version is then pinned and
+		// selected alone, which never carries a limit.
+		expect.soft(ecosystem.limits[0]).toBe(handed);
+		expect.soft(defined(resolution.roots[0]).versions).toEqual(versions);
+	});
+});
+
+/* -------------------------------------------------------------------------- */
+
 describe("resolve — two ecosystems", () => {
 	const catalog: Catalog = {
 		app: { "1.0.0": { dependencies: { lib: "1.0.0" } } },
