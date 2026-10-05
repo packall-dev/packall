@@ -65,11 +65,12 @@ pnpm exec oxfmt packages/cli/e2e/conformance/__fixtures__/registry
 ```
 
 That script is the only thing here that talks to npmjs. It fetches only a version no fixture file
-holds, and writes every recorded version back as it was. A version added to a recorded package can
-still move an existing case: a range such as `react@^18.2.0` picks from every recorded version, so
-a newer one changes its answer. Read any snapshot that moves as the policy below says. Pin each new
-spec to an exact version. A new case writes its own snapshot on its first local run, with no
-`-u`.
+holds, and writes every recorded version back as it was. The suite replays the recorded versions
+and nothing else, so a range resolves among them and a version published since cannot move a case.
+Listing another version of a recorded package widens that set for every case: with `react@18.3.1`
+listed, `react@^18.2.0` in `converging-specs` picks it. Read any snapshot that moves as the policy
+below says. Pin each new spec to an exact version. A new case writes its own snapshot on its first
+local run, with no `-u`.
 
 #### When a change is meant to move the output
 
