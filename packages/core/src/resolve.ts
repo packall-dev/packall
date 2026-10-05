@@ -277,6 +277,10 @@ const edgesFor = (
 /* The walk                                                                   */
 /* -------------------------------------------------------------------------- */
 
+/** What a task asks for, whichever edge asked: a package and a selector in one ecosystem. */
+const taskId = (task: Task): string =>
+	`${task.ecosystem}:${task.name} ${formatSelector(task.selector)}`;
+
 /**
  * Resolves everything reachable from `seeds`, returning the closure.
  *
@@ -294,15 +298,35 @@ const walk = (
 		// Guards against re-resolving the same (name, selector) pair. Large trees
 		// ask for `tslib@^2` hundreds of times, and this is also what terminates
 		// dependency cycles.
-		const attempted = new Set<string>();
+		//
+		// A pair is settled only once an edge has produced a package for it. An
+		// optional edge that failed, or one its ecosystem did not include, says
+		// nothing about the next edge to the same pair: that one may be required,
+		// or kept. Dropping it would leave the bundle short a package.
+		const settled = new Set<string>();
+		// What an optional edge's pair failed with, so a required edge to the same
+		// pair fails the run with that answer and the registry is not asked twice.
+		const unresolved = new Map<string, BundlerError>();
 		let frontier: ReadonlyArray<Task> = seeds;
 
 		while (frontier.length > 0) {
 			const wave: Array<Task> = [];
+			const waveIds = new Set<string>();
+			// A pair asked for twice in one wave waits for the first answer.
+			const waiting: Array<Task> = [];
 			for (const task of frontier) {
-				const id = `${task.ecosystem}:${task.name} ${formatSelector(task.selector)}`;
-				if (attempted.has(id)) continue;
-				attempted.add(id);
+				const id = taskId(task);
+				if (settled.has(id)) continue;
+				const error = unresolved.get(id);
+				if (error !== undefined) {
+					if (task.edge?.optional === true) continue;
+					return yield* Effect.fail(error);
+				}
+				if (waveIds.has(id)) {
+					waiting.push(task);
+					continue;
+				}
+				waveIds.add(id);
 				wave.push(task);
 			}
 			if (wave.length === 0) break;
@@ -320,10 +344,17 @@ const walk = (
 			const next: Array<Task> = [];
 
 			// Merged serially: every mutation of `state` happens on one fiber.
-			for (const result of results) {
-				if (result === null) continue;
+			for (const [index, result] of results.entries()) {
+				const task = wave[index];
+				if (task === undefined) continue;
+				if (result._tag === "Unresolved") {
+					unresolved.set(taskId(task), result.error);
+					continue;
+				}
+				if (result.packages.length === 0) continue;
+				settled.add(taskId(task));
 
-				for (const { ecosystem, manifest, reason } of result) {
+				for (const { ecosystem, manifest, reason } of result.packages) {
 					const pkg = { ecosystem, name: manifest.name, version: manifest.version };
 					const key = keyOf(pkg);
 					const added = recordResolved(state.resolved, key, { ...pkg, manifest }, reason);
@@ -348,7 +379,7 @@ const walk = (
 
 					// Expand regardless of whether the package is new. A package resolved
 					// during an earlier walk still has to contribute its subtree to
-					// *this* walk's closure; `attempted` stops that from looping.
+					// *this* walk's closure; `settled` stops that from looping.
 					if (!discovered.has(key)) {
 						discovered.add(key);
 						next.push(...edgesFor(state, ecosystem, manifest, options));
@@ -356,31 +387,37 @@ const walk = (
 				}
 			}
 
-			frontier = next;
+			frontier = [...waiting, ...next];
 		}
 
 		return [...discovered];
 	});
 
+/** What one task came to. */
+type TaskResult =
+	/** The packages it selected and its ecosystem kept. None, when the ecosystem kept none. */
+	| {
+			readonly _tag: "Resolved";
+			readonly packages: ReadonlyArray<{
+				readonly ecosystem: string;
+				readonly manifest: PackageManifest;
+				readonly reason: Reason;
+			}>;
+	  }
+	/** An optional edge that could not be resolved, with the failure a required edge would raise. */
+	| { readonly _tag: "Unresolved"; readonly error: BundlerError };
+
 /**
  * Resolves one task to its manifest(s).
  *
- * Returns `null` when an optional edge could not be resolved — the caller
- * treats that as "skip quietly".
+ * An optional edge that cannot be resolved is `Unresolved` and warned about,
+ * where a required one fails.
  */
 const resolveTask = (
 	state: WalkState,
 	task: Task,
 	options: ResolveOptions,
-): Effect.Effect<
-	ReadonlyArray<{
-		readonly ecosystem: string;
-		readonly manifest: PackageManifest;
-		readonly reason: Reason;
-	}> | null,
-	BundlerError,
-	Registry
-> =>
+): Effect.Effect<TaskResult, BundlerError, Registry> =>
 	Effect.gen(function* () {
 		const ecosystem = ecosystemOf(task.ecosystem, options.ecosystems);
 		const packument = yield* getPackument(state, task.ecosystem, task.name);
@@ -396,13 +433,17 @@ const resolveTask = (
 
 		const { edge } = task;
 
-		return versions.flatMap((version) => {
-			const manifest = packument.versions[version];
-			if (manifest === undefined) return [];
-			if (edge !== undefined && !ecosystem.includes(edge, manifest)) return [];
+		const result: TaskResult = {
+			_tag: "Resolved",
+			packages: versions.flatMap((version) => {
+				const manifest = packument.versions[version];
+				if (manifest === undefined) return [];
+				if (edge !== undefined && !ecosystem.includes(edge, manifest)) return [];
 
-			return { ecosystem: task.ecosystem, manifest, reason: task.reason };
-		});
+				return { ecosystem: task.ecosystem, manifest, reason: task.reason };
+			}),
+		};
+		return result;
 	}).pipe(
 		Effect.catch((error) => {
 			// A required edge that cannot be resolved is fatal. An optional one is
@@ -410,13 +451,13 @@ const resolveTask = (
 			if (task.edge?.optional !== true) return Effect.fail(error);
 			const prefix =
 				task.ecosystem === options.ecosystems.default.id ? "" : `${task.ecosystem}:`;
-			return Effect.sync(() => {
+			return Effect.sync((): TaskResult => {
 				addWarning(state, {
 					message:
 						`Optional dependency ${prefix}${task.name}@${formatSelector(task.selector)} could not be ` +
 						`resolved and was skipped: ${error.message}`,
 				});
-				return null;
+				return { _tag: "Unresolved", error };
 			});
 		}),
 	);

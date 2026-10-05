@@ -372,6 +372,67 @@ describe("resolve — optional dependencies", () => {
 		expect(resolution.warnings.some((w) => w.message.includes("ghost"))).toBe(true);
 	});
 
+	// One target, asked for along an optional edge first and a required one
+	// second. The first answer must not stand in for the second.
+	it("keeps a package a required edge needs after an optional edge to it was narrowed away", async () => {
+		const shared: Catalog = {
+			app: { "1.0.0": { dependencies: { first: "1.0.0", second: "1.0.0" } } },
+			first: { "1.0.0": { optionalDependencies: { binding: "1.0.0" } } },
+			second: { "1.0.0": { dependencies: { binding: "1.0.0" } } },
+			binding: { "1.0.0": { platforms: ["darwin-arm64"] } },
+		};
+		const resolution = await run(
+			resolve(
+				[parseSpec("app@1.0.0")],
+				opts({ ecosystems: fakeEcosystemsWith({ platforms: ["linux-x64"] }) }),
+			),
+			shared,
+		);
+		expect
+			.soft(names(resolution.packages))
+			.toEqual(["app@1.0.0", "binding@1.0.0", "first@1.0.0", "second@1.0.0"]);
+		expect
+			.soft(defined(resolution.packages.find((pkg) => pkg.name === "binding")).reasons)
+			.toEqual([{ _tag: "Edge", from: "second@1.0.0", label: "prod" }]);
+	});
+
+	it.each([
+		[
+			"a wave later",
+			{
+				app: {
+					"1.0.0": {
+						dependencies: { later: "1.0.0" },
+						optionalDependencies: { ghost: "1.0.0" },
+					},
+				},
+				later: { "1.0.0": { dependencies: { ghost: "1.0.0" } } },
+			},
+		],
+		[
+			"in the same wave",
+			{
+				app: { "1.0.0": { dependencies: { first: "1.0.0", second: "1.0.0" } } },
+				first: { "1.0.0": { optionalDependencies: { ghost: "1.0.0" } } },
+				second: { "1.0.0": { dependencies: { ghost: "1.0.0" } } },
+			},
+		],
+	])(
+		"fails on a required edge to a target an optional edge could not resolve, %s",
+		async (_, broken: Catalog) => {
+			const { service, log } = makeFakeRegistry(broken);
+			const failed = Effect.runPromise(
+				resolve([parseSpec("app@1.0.0")], opts()).pipe(
+					Effect.provide(
+						Layer.mergeAll(Layer.succeed(Registry)(service), Progress.layerSilent),
+					),
+				),
+			);
+			await expect.soft(failed).rejects.toThrow('Package "ghost" was not found');
+			expect.soft(log.packuments.filter((name) => name === "ghost")).toHaveLength(1);
+		},
+	);
+
 	it("still fails when a required dependency is missing", async () => {
 		const broken: Catalog = { app: { "1.0.0": { dependencies: { ghost: "1.0.0" } } } };
 		await expect(run(resolve([parseSpec("app@1.0.0")], opts()), broken)).rejects.toThrow(
