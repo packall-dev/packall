@@ -1,6 +1,6 @@
+import { ecosystemOf } from "./ecosystem/ecosystems.js";
 import { bundlePath } from "./layout.js";
 import type { BundleOptions } from "./options.js";
-import { formatPlatformFilter } from "./platform.js";
 import type { PackageKey, Resolution, ResolvedPackage } from "./resolve.js";
 import { keyOf } from "./resolve.js";
 import { formatSpec } from "./spec.js";
@@ -38,14 +38,16 @@ export type BundleManifest = {
 		readonly versions: ReadonlyArray<string>;
 		readonly packageCount: number;
 	}>;
+	/**
+	 * The options the run was made with. Each ecosystem in the run adds its own
+	 * under the keys it chooses, after `layout`.
+	 */
 	readonly options: {
 		readonly layout: string;
-		readonly optionalDependencies: boolean;
-		readonly peerDependencies: boolean;
-		readonly platforms: string;
 		readonly allVersions: boolean;
 		readonly includePrerelease: boolean;
 		readonly integrityVerified: boolean;
+		readonly [option: string]: unknown;
 	};
 	readonly packages: ReadonlyArray<ManifestEntry>;
 	readonly warnings: ReadonlyArray<string>;
@@ -58,8 +60,25 @@ export type BundleManifest = {
 /** Renders a package's reasons into short, greppable strings. */
 const formatReasons = (pkg: ResolvedPackage): ReadonlyArray<string> =>
 	pkg.reasons.map((reason) =>
-		reason._tag === "Root" ? `root:${reason.spec}` : `${reason.kind}:${reason.from}`,
+		reason._tag === "Root" ? `root:${reason.spec}` : `${reason.label}:${reason.from}`,
 	);
+
+/**
+ * The options of every ecosystem a root resolved in, merged in root order. A
+ * run with no roots has the default ecosystem's.
+ */
+const ecosystemOptions = (
+	resolution: Resolution,
+	options: BundleOptions,
+): Readonly<Record<string, unknown>> => {
+	const ids = new Set(resolution.roots.map((root) => root.ecosystem));
+	if (ids.size === 0) return options.ecosystems.default.manifestOptions();
+
+	return Object.assign(
+		{},
+		...[...ids].map((id) => ecosystemOf(id, options.ecosystems).manifestOptions()),
+	);
+};
 
 /** Builds the manifest for a completed (or dry) run. */
 export const buildManifest = (input: {
@@ -104,9 +123,7 @@ export const buildManifest = (input: {
 		})),
 		options: {
 			layout: input.options.layout,
-			optionalDependencies: input.options.scope.optional,
-			peerDependencies: input.options.scope.peer,
-			platforms: formatPlatformFilter(input.options.scope.platforms),
+			...ecosystemOptions(input.resolution, input.options),
 			allVersions: input.options.allVersions,
 			includePrerelease: input.options.includePrerelease,
 			integrityVerified: input.options.verifyIntegrity,

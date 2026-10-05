@@ -2,38 +2,27 @@ import type { Command } from "effect/cli";
 import { Prompt } from "effect/cli";
 import * as Effect from "effect/Effect";
 
-import type { PlatformFilter, PlatformTarget, Resolution } from "@packall/core";
-import { parsePlatformTarget, platformTargets } from "@packall/core";
+import type { Ecosystems, PlatformFilter, PlatformTarget, Resolution } from "@packall/core";
+import { ecosystemOf, parsePlatformTarget, platformTargets } from "@packall/core";
 import type { Config } from "../config.js";
 
 /**
- * The `os-arch` pairs the resolved packages declare.
- *
- * Negations and wildcards are skipped — a package saying "not win32" tells you
- * nothing about which platforms exist to choose between.
+ * The platforms the resolved packages are published for, as each package's
+ * ecosystem names them.
  */
-export const availablePlatforms = (resolution: Resolution): ReadonlyArray<string> => {
+export const availablePlatforms = (
+	resolution: Resolution,
+	ecosystems: Ecosystems,
+): ReadonlyArray<string> => {
 	const found = new Set<string>();
 
 	for (const pkg of resolution.packages) {
-		const oses = usableValues(pkg.manifest.os);
-		if (oses.length === 0) continue;
-		const cpus = usableValues(pkg.manifest.cpu);
-		for (const os of oses) {
-			if (cpus.length === 0) found.add(os);
-			else for (const cpu of cpus) found.add(`${os}-${cpu}`);
-		}
+		const ecosystem = ecosystemOf(pkg.ecosystem, ecosystems);
+		for (const platform of ecosystem.platformsOf(pkg.manifest)) found.add(platform);
 	}
 
 	return [...found].toSorted();
 };
-
-const usableValues = (values: ReadonlyArray<string> | undefined): ReadonlyArray<string> =>
-	(values ?? []).flatMap((value) => {
-		const normalized = value.trim().toLowerCase();
-		const usable = !normalized.startsWith("!") && normalized !== "any" && normalized !== "*";
-		return usable ? normalized : [];
-	});
 
 /**
  * Offers the platforms this resolution contains, and narrows to the chosen set.
@@ -46,6 +35,7 @@ export const choosePlatforms = (
 	resolution: Resolution,
 	config: Config,
 	current: PlatformFilter,
+	ecosystems: Ecosystems,
 	interactive: boolean,
 ): Effect.Effect<PlatformFilter, never, Command.Environment> =>
 	Effect.gen(function* () {
@@ -59,7 +49,7 @@ export const choosePlatforms = (
 
 		if (!ask) return current;
 
-		const available = availablePlatforms(resolution);
+		const available = availablePlatforms(resolution, ecosystems);
 		if (available.length < 2) return current;
 
 		const chosen = yield* Prompt.run(

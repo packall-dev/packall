@@ -20,6 +20,8 @@ const npmrc = parseNpmrc(
 const manifest: PackageManifest = {
 	name: "@acme/thing",
 	version: "1.0.0",
+	edges: [],
+	metadata: {},
 	dists: [{ tarball: TARBALL, filename: "thing-1.0.0.tgz" }],
 };
 

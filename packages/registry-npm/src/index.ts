@@ -1,6 +1,16 @@
-export { NpmEcosystem, validatePackageName } from "./ecosystem.js";
+export type { NpmEcosystemOptions } from "./ecosystem.js";
+export { defaultNpmEcosystemOptions, NpmEcosystem, validatePackageName } from "./ecosystem.js";
 
+export { DirectOnlyKind, EdgeKind, LockedRootKind } from "./enums/edge-kind.js";
 export { LockfileFormat } from "./enums/lockfile-format.js";
+
+export type { DependencyTarget } from "./dependency-range.js";
+export { parseDependencyTarget } from "./dependency-range.js";
+
+export { compareVersions, selectVersions } from "./versions.js";
+
+export type { NpmConstraints } from "./platform.js";
+export { isIncluded } from "./platform.js";
 
 export { parseInputFile } from "./input-file.js";
 export type { LockfileDetection } from "./lockfile/detect.js";
@@ -19,6 +29,7 @@ export {
 	TransportFailureVisibility,
 } from "./registry.js";
 
+export type { NpmManifest } from "./packument.js";
 export { parsePackument } from "./packument.js";
 
 export {

@@ -35,7 +35,6 @@ const ManifestSchema = Schema.Struct({
 	optionalDependencies: tolerant(OptionalStringRecordSchema),
 	peerDependencies: tolerant(OptionalStringRecordSchema),
 	peerDependenciesMeta: tolerant(OptionalFlagRecordOrAbsentSchema),
-	devDependencies: tolerant(OptionalStringRecordSchema),
 	os: tolerant(OptionalStringArraySchema),
 	cpu: tolerant(OptionalStringArraySchema),
 	libc: tolerant(OptionalStringArraySchema),

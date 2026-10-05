@@ -2,16 +2,18 @@ import semver from "semver";
 import { parse as parseYaml } from "yaml";
 
 import type { LockedEdge, LockedTree } from "@packall/core";
-import {
-	EdgeKind,
-	LockedRootKind,
-	LockfileError,
-	isRecord,
-	parseDependencyTarget,
-} from "@packall/core";
+import { LockfileError, isRecord } from "@packall/core";
+import { parseDependencyTarget } from "../dependency-range.js";
+import { EdgeKind, LockedRootKind } from "../enums/edge-kind.js";
 import { LockfileFormat } from "../enums/lockfile-format.js";
 import { describeError } from "./json.js";
-import { fieldByRootKind, notCovered, TreeBuilder } from "./tree-builder.js";
+import {
+	fieldByRootKind,
+	lockedEdge,
+	lockedRoot,
+	notCovered,
+	TreeBuilder,
+} from "./tree-builder.js";
 
 /** `name@version`, as a snapshot or importer entry resolves to. */
 type PnpmReference = {
@@ -93,7 +95,7 @@ const edgesOf = (
 				if (kind === EdgeKind.Prod) builder.dangling(`${from.name}@${from.version}`, name);
 				continue;
 			}
-			edges.push({ ...target, kind });
+			edges.push(lockedEdge(target.name, target.version, kind));
 		}
 	};
 
@@ -148,7 +150,7 @@ const collectRoots = (
 					isRecord(raw) && typeof raw["specifier"] === "string"
 						? raw["specifier"]
 						: undefined;
-				builder.addRoot({ ...target, kind, specifier });
+				builder.addRoot(lockedRoot(target.name, target.version, kind, specifier));
 			}
 		}
 	}

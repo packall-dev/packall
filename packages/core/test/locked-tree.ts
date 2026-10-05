@@ -1,6 +1,11 @@
-import { EdgeKind, LockedRootKind } from "../src/enums/edge-kind.js";
 import { lockedKey } from "../src/lockfile/key.js";
 import type { LockedEdge, LockedPackage, LockedRoot, LockedTree } from "../src/lockfile/types.js";
+
+/** The labels an edge between two locked packages may carry. */
+const EDGE_LABELS = ["prod", "optional", "peer"] as const;
+
+/** The labels a root may carry: an edge's, or `dev` for one only development needs. */
+const ROOT_LABELS = [...EDGE_LABELS, "dev"] as const;
 
 /** Splits `name@version` at the last `@`, so a scoped name keeps its own, and adds `rest`. */
 const pinned = <Rest>(text: string, rest: Rest) => {
@@ -8,27 +13,45 @@ const pinned = <Rest>(text: string, rest: Rest) => {
 	return { name: text.slice(0, at), version: text.slice(at + 1), ...rest };
 };
 
+/** The edge with this label that pins `text`, a `name@version`. Only an `optional` one may fail. */
+const edge = (text: string, label: string): LockedEdge => {
+	const pin = pinned(text, {});
+	return {
+		...pin,
+		requirement: pin.version,
+		optional: label === "optional",
+		label,
+		metadata: undefined,
+	};
+};
+
 /** One dependency of a locked package: `name@version`, a required edge unless it says otherwise. */
-type EdgeInput = string | { readonly [Kind in EdgeKind]?: string };
+type EdgeInput = string | { readonly [Label in (typeof EDGE_LABELS)[number]]?: string };
 
 /** One direct dependency of the project: `name@version` and the range that asked for it. */
-type RootInput = { readonly [Kind in LockedRootKind]?: string } & {
+type RootInput = { readonly [Label in (typeof ROOT_LABELS)[number]]?: string } & {
 	readonly specifier: string;
 };
 
 const edgesOf = (input: EdgeInput): ReadonlyArray<LockedEdge> => {
-	if (typeof input === "string") return [pinned(input, { kind: EdgeKind.Prod })];
+	if (typeof input === "string") return [edge(input, "prod")];
 
-	return Object.values(EdgeKind).flatMap((kind) => {
-		const pin = input[kind];
-		return pin === undefined ? [] : pinned(pin, { kind });
+	return EDGE_LABELS.flatMap((label) => {
+		const pin = input[label];
+		return pin === undefined ? [] : edge(pin, label);
 	});
 };
 
+const root = (text: string, label: string, specifier: string): LockedRoot => ({
+	...edge(text, label),
+	dev: label === "dev",
+	specifier,
+});
+
 const rootsOf = (input: RootInput): ReadonlyArray<LockedRoot> =>
-	Object.values(LockedRootKind).flatMap((kind) => {
-		const pin = input[kind];
-		return pin === undefined ? [] : pinned(pin, { kind, specifier: input.specifier });
+	ROOT_LABELS.flatMap((label) => {
+		const pin = input[label];
+		return pin === undefined ? [] : root(pin, label, input.specifier);
 	});
 
 /**

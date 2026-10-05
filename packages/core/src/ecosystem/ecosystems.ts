@@ -35,6 +35,20 @@ export const specEcosystem = (spec: PackageSpec, ecosystems: Ecosystems): string
 	spec.ecosystem ?? ecosystems.default.id;
 
 /**
+ * The ecosystem with this id.
+ *
+ * Throws when `ecosystems` has none, which the id of a package resolved in the
+ * same run always has.
+ */
+export const ecosystemOf = (id: string, ecosystems: Ecosystems): Ecosystem => {
+	const ecosystem = ecosystems.of(id);
+	if (ecosystem === undefined) {
+		throw new Error(`no ecosystem "${id}" in this run`);
+	}
+	return ecosystem;
+};
+
+/**
  * Writes a package the way its ecosystem does, prefixed with the ecosystem's
  * id exactly when that is not the run's default: `react@19.2.8` in a run whose
  * default is npm, `npm:react@19.2.8` in any other.
@@ -46,11 +60,7 @@ export const formatPackage = (
 	pkg: { readonly ecosystem: string; readonly name: string; readonly version: string },
 	ecosystems: Ecosystems,
 ): string => {
-	const ecosystem = ecosystems.of(pkg.ecosystem);
-	if (ecosystem === undefined) {
-		throw new Error(`no ecosystem "${pkg.ecosystem}" in this run`);
-	}
-
+	const ecosystem = ecosystemOf(pkg.ecosystem, ecosystems);
 	const formatted = ecosystem.formatPackage(pkg.name, pkg.version);
 	return ecosystem === ecosystems.default ? formatted : `${ecosystem.id}:${formatted}`;
 };

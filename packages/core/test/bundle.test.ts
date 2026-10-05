@@ -602,8 +602,14 @@ describe("bundle — the manifest", () => {
 		expect(util.integrity).toMatch(/^sha512-/);
 		expect(util.reasons).toEqual(["prod:lib@1.0.0"]);
 
-		expect(manifest.options.optionalDependencies).toBe(true);
-		expect(manifest.options.platforms).toBe("all");
+		// The ecosystem's own options sit between the layout and the run's.
+		expect(Object.keys(manifest.options)).toEqual([
+			"layout",
+			"fakeSkips",
+			"allVersions",
+			"includePrerelease",
+			"integrityVerified",
+		]);
 		expect(result.artifacts).toHaveLength(1);
 	});
 

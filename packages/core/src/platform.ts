@@ -8,21 +8,15 @@ export type PlatformTarget = {
 };
 
 /**
- * Which platforms optional dependencies should be resolved for.
+ * Which platforms a run bundles for. Each ecosystem decides which of its
+ * packages a target matches.
  *
- * - `All` — keep everything, regardless of `os`/`cpu`/`libc` (the default).
+ * - `All` — keep everything, whatever a package is published for (the default).
  * - `Targets` — keep only packages that could install on one of these.
  */
 export type PlatformFilter =
 	| { readonly _tag: "All" }
 	| { readonly _tag: "Targets"; readonly targets: ReadonlyArray<PlatformTarget> };
-
-/** Constraints declared by a package, as they appear in its manifest. */
-export type PlatformConstraints = {
-	readonly os?: ReadonlyArray<string> | undefined;
-	readonly cpu?: ReadonlyArray<string> | undefined;
-	readonly libc?: ReadonlyArray<string> | undefined;
-};
 
 export const allPlatforms: PlatformFilter = { _tag: "All" };
 
@@ -32,7 +26,7 @@ export const platformTargets = (targets: ReadonlyArray<PlatformTarget>): Platfor
 });
 
 /**
- * npm's documented `os` values, plus the names people actually type.
+ * The OS names a target may carry, plus the names people actually type.
  *
  * An OS on its own is a valid target, so a typo has to be caught here — the
  * whole failure mode this tool exists to prevent is a bundle that looks fine
@@ -96,58 +90,6 @@ export const parsePlatformTarget = (input: string): PlatformTarget | null => {
 
 	if (!LIBC.has(third)) return null;
 	return { os, cpu: second, libc: third };
-};
-
-/**
- * npm's `os`/`cpu`/`libc` fields use a list of allowed values, where a leading
- * `!` negates. An empty or absent list means "no constraint".
- *
- * The semantics npm implements: if any negated entry matches, reject. Otherwise
- * if there are any positive entries, at least one must match.
- */
-const listAllows = (list: ReadonlyArray<string> | undefined, value: string): boolean => {
-	if (list === undefined || list.length === 0) return true;
-
-	let hasPositive = false;
-	let positiveMatched = false;
-
-	for (const entry of list) {
-		const normalized = entry.trim().toLowerCase();
-		if (normalized.length === 0) continue;
-		if (normalized === "any" || normalized === "*") return true;
-
-		if (normalized.startsWith("!")) {
-			if (normalized.slice(1) === value) return false;
-		} else {
-			hasPositive = true;
-			if (normalized === value) positiveMatched = true;
-		}
-	}
-
-	return hasPositive ? positiveMatched : true;
-};
-
-/** Would this package install on this specific target? */
-export const matchesTarget = (
-	constraints: PlatformConstraints,
-	target: PlatformTarget,
-): boolean => {
-	if (!listAllows(constraints.os, target.os)) return false;
-	// An undefined cpu means the target is the whole OS, so any architecture the
-	// package declares qualifies.
-	if (target.cpu !== undefined && !listAllows(constraints.cpu, target.cpu)) return false;
-	if (target.libc !== undefined && !listAllows(constraints.libc, target.libc)) return false;
-	return true;
-};
-
-/**
- * Should this package be included, given the active filter?
- *
- * Under `All` this is unconditionally `true` — that is the whole point.
- */
-export const isIncluded = (constraints: PlatformConstraints, filter: PlatformFilter): boolean => {
-	if (filter._tag === "All") return true;
-	return filter.targets.some((target) => matchesTarget(constraints, target));
 };
 
 /** Renders a filter for the manifest and for `--dry-run` output. */

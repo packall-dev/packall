@@ -15,10 +15,9 @@ import { describe, expect, it } from "vitest";
 import { LockfileIncompleteError, LockfileOutOfDateError } from "../src/errors.js";
 import { resolveLocked, type LockedResolveOptions } from "../src/locked-resolve.js";
 import { defaultResolveOptions } from "../src/options.js";
-import { platformTargets } from "../src/platform.js";
 import * as Progress from "../src/progress.js";
 import { Registry } from "../src/registry.js";
-import { fakeEcosystems, parseSpec } from "./fake-ecosystem.js";
+import { fakeEcosystems, fakeEcosystemsWith, parseSpec } from "./fake-ecosystem.js";
 import { layerFakeRegistry, makeFakeRegistry, type Catalog } from "./fake-registry.js";
 import { lockedTree } from "./locked-tree.js";
 
@@ -92,7 +91,7 @@ describe("resolveLocked", () => {
 	it("records why each package is present", async () => {
 		const resolution = await run(resolveLocked(pinned, opts()), catalog);
 		const tslib = resolution.packages.find((pkg) => pkg.name === "tslib");
-		expect(tslib?.reasons).toEqual([{ _tag: "Edge", from: "alpha@1.2.3", kind: "prod" }]);
+		expect(tslib?.reasons).toEqual([{ _tag: "Edge", from: "alpha@1.2.3", label: "prod" }]);
 		const alpha = resolution.packages.find((pkg) => pkg.name === "alpha");
 		expect(alpha?.reasons).toEqual([{ _tag: "Root", spec: "alpha@1.2.3" }]);
 	});
@@ -151,7 +150,7 @@ describe("resolveLocked", () => {
 				.toEqual(["alpha@1.2.3"]);
 			expect.soft(names(tslib)).toEqual(["tslib@2.6.0", "tslib@2.8.1"]);
 			expect.soft(tslib[0]?.reasons).toEqual([
-				{ _tag: "Edge", from: "alpha@1.2.3", kind: "prod" },
+				{ _tag: "Edge", from: "alpha@1.2.3", label: "prod" },
 				{ _tag: "Root", spec: "tslib@2.6.0" },
 			]);
 		});
@@ -179,8 +178,8 @@ describe("resolveLocked", () => {
 describe("resolveLocked — optional and platform narrowing", () => {
 	const catalog: Catalog = {
 		app: { "1.0.0": { optionalDependencies: { "bin-linux": "^1.0.0", "bin-win": "^1.0.0" } } },
-		"bin-linux": { "1.0.0": { os: ["linux"], cpu: ["x64"] } },
-		"bin-win": { "1.0.0": { os: ["win32"], cpu: ["x64"] } },
+		"bin-linux": { "1.0.0": { platforms: ["linux-x64"] } },
+		"bin-win": { "1.0.0": { platforms: ["win32-x64"] } },
 	};
 
 	const pinned = lockedTree({
@@ -207,13 +206,7 @@ describe("resolveLocked — optional and platform narrowing", () => {
 		const resolution = await run(
 			resolveLocked(
 				pinned,
-				opts({
-					scope: {
-						optional: true,
-						peer: true,
-						platforms: platformTargets([{ os: "linux" }]),
-					},
-				}),
+				opts({ ecosystems: fakeEcosystemsWith({ platforms: ["linux-x64"] }) }),
 			),
 			catalog,
 		);
@@ -223,10 +216,7 @@ describe("resolveLocked — optional and platform narrowing", () => {
 
 	it("drops optional edges entirely under --no-optional", async () => {
 		const resolution = await run(
-			resolveLocked(
-				pinned,
-				opts({ scope: { optional: false, peer: true, platforms: { _tag: "All" } } }),
-			),
+			resolveLocked(pinned, opts({ ecosystems: fakeEcosystemsWith({ skip: ["optional"] }) })),
 			catalog,
 		);
 		expect(names(resolution.packages)).toEqual(["app@1.0.0"]);

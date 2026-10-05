@@ -1,6 +1,7 @@
 import * as Result from "effect/Result";
 import { describe, expect, it } from "vitest";
 
+import type { Ecosystem } from "../src/ecosystem/ecosystem.js";
 import type { Ecosystems } from "../src/ecosystem/ecosystems.js";
 import {
 	formatPackage,
@@ -171,6 +172,7 @@ describe("formatPackage", () => {
 
 describe("an ecosystem from elsewhere", () => {
 	it("works as a plain object, failing with another copy's error", () => {
+		const rules: Ecosystem = new FakeEcosystem("plain");
 		const ecosystems = makeEcosystems({
 			id: "plain",
 			parseSpec: (text) =>
@@ -190,6 +192,13 @@ describe("an ecosystem from elsewhere", () => {
 			formatPackage: (name, version) => `${name}@${version}`,
 			lockfiles: [],
 			readInputFile: (filePath) => Result.fail(new UnrecognizedInputFileError(filePath)),
+			selectVersions: (...args) => rules.selectVersions(...args),
+			compareVersions: (...args) => rules.compareVersions(...args),
+			followsEdge: (...args) => rules.followsEdge(...args),
+			edgeTarget: (...args) => rules.edgeTarget(...args),
+			includes: (...args) => rules.includes(...args),
+			platformsOf: (...args) => rules.platformsOf(...args),
+			manifestOptions: () => rules.manifestOptions(),
 		});
 		const { specs, errors } = parseSpecs(["a", "bad", "plain:bad"], ecosystems);
 		expect(specs.map((spec) => spec.name)).toEqual(["a"]);

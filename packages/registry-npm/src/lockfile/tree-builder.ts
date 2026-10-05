@@ -1,7 +1,10 @@
 import semver from "semver";
 
 import type { LockedEdge, LockedPackage, LockedRoot, LockedTree } from "@packall/core";
-import { lockedKey, LockedRootKind, LockfileError, parseDependencyTarget } from "@packall/core";
+import { lockedKey, LockfileError } from "@packall/core";
+import { parseDependencyTarget } from "../dependency-range.js";
+import type { EdgeKind } from "../enums/edge-kind.js";
+import { LockedRootKind } from "../enums/edge-kind.js";
 import type { LockfileFormat } from "../enums/lockfile-format.js";
 
 /**
@@ -17,6 +20,37 @@ export const fieldByRootKind = {
 	[LockedRootKind.Dev]: "devDependencies",
 	[LockedRootKind.Peer]: "peerDependencies",
 } as const satisfies Record<LockedRootKind, string>;
+
+/** The edge of one kind that pins `name` to `version`. */
+export const lockedEdge = (
+	name: string,
+	version: string,
+	kind: EdgeKind,
+): LockedEdge<undefined> => ({
+	name,
+	version,
+	requirement: version,
+	optional: kind === LockedRootKind.Optional,
+	label: kind,
+	metadata: undefined,
+});
+
+/** The root of one kind that pins `name` to `version`, which `specifier` asked for. */
+export const lockedRoot = (
+	name: string,
+	version: string,
+	kind: LockedRootKind,
+	specifier?: string,
+): LockedRoot<undefined> => ({
+	name,
+	version,
+	requirement: version,
+	optional: kind === LockedRootKind.Optional,
+	label: kind,
+	metadata: undefined,
+	dev: kind === LockedRootKind.Dev,
+	specifier,
+});
 
 export class TreeBuilder {
 	readonly packages = new Map<string, LockedPackage>();
@@ -103,7 +137,7 @@ const mergeEdges = (
 ): ReadonlyArray<LockedEdge> => {
 	const merged = new Map<string, LockedEdge>();
 	for (const edge of [...a, ...b]) {
-		merged.set(`${edge.name}@${edge.version}|${edge.kind}`, edge);
+		merged.set(`${edge.name}@${edge.version}|${edge.label}`, edge);
 	}
 	return [...merged.values()];
 };

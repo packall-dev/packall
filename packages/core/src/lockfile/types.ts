@@ -1,10 +1,13 @@
-import type { EdgeKind, LockedRootKind } from "../enums/edge-kind.js";
+import type { Edge } from "../registry.js";
 
-/** One edge out of a locked package, already pinned to an exact version. */
-export type LockedEdge = {
-	readonly name: string;
+/**
+ * One edge out of a locked package, already pinned to an exact version.
+ *
+ * It is an `Edge` whose `requirement` is the version it pins, so its ecosystem
+ * judges it as it judges an edge a registry declared.
+ */
+export type LockedEdge<Metadata = unknown> = Edge<Metadata> & {
 	readonly version: string;
-	readonly kind: EdgeKind;
 };
 
 /** One package pinned by a lockfile. */
@@ -14,11 +17,10 @@ export type LockedPackage = {
 	readonly dependencies: ReadonlyArray<LockedEdge>;
 };
 
-/** A direct dependency of the locked project. */
-export type LockedRoot = {
-	readonly name: string;
-	readonly version: string;
-	readonly kind: LockedRootKind;
+/** A direct dependency of the locked project: the edge from the project to it. */
+export type LockedRoot<Metadata = unknown> = LockedEdge<Metadata> & {
+	/** Whether the project needs it only for development. `includeDev` decides those. */
+	readonly dev: boolean;
 	/** The range the manifest asked for, kept for reporting. */
 	readonly specifier?: string | undefined;
 };

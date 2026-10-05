@@ -1,7 +1,8 @@
-import type { ValueOf } from "../types/value-of.js";
+import type { ValueOf } from "@packall/core";
 
 /**
- * Why one package depends on another.
+ * Why one package depends on another, which is also the label an edge of that
+ * kind carries into a reason: `optional` in `optional:esbuild@0.23.0`.
  *
  * `EdgeKind` and `LockedRootKind` are one concept in two parts, which is why
  * they share a file: `Dev` exists only at the top level, because lockfiles

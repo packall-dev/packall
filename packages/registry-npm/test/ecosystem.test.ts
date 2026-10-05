@@ -1,19 +1,24 @@
 import * as Result from "effect/Result";
 import { describe, expect, it } from "vitest";
 
-import type { PackageSpec } from "@packall/core";
+import type { Edge, PackageSpec } from "@packall/core";
 import {
 	dedupeSpecs,
 	formatSpec,
 	InvalidInputFileError,
 	InvalidSpecError,
 	makeEcosystems,
+	NoMatchingVersionsError,
 	parseSpec as parseRouted,
 	parseSpecs as parseRoutedSpecs,
+	platformTargets,
 	splitEcosystemPrefix,
 	UnrecognizedInputFileError,
+	VersionNotFoundError,
 } from "@packall/core";
 import { NpmEcosystem, validatePackageName } from "../src/ecosystem.js";
+import type { NpmManifest } from "../src/packument.js";
+import type { NpmConstraints } from "../src/platform.js";
 import { defined } from "./defined.js";
 
 /** A run whose only ecosystem, and so its default, is npm. */
@@ -247,5 +252,118 @@ describe("NpmEcosystem — input files", () => {
 	])("fails without throwing on %j", (content, expected) => {
 		const result = read(content);
 		expect(Result.isFailure(result) && result.failure).toBeInstanceOf(expected);
+	});
+});
+
+const edge = (label: string, requirement = "1.0.0"): Edge<undefined> => ({
+	name: "dep",
+	requirement,
+	optional: label === "optional",
+	label,
+	metadata: undefined,
+});
+
+const published = (metadata: NpmConstraints = {}): NpmManifest => ({
+	name: "dep",
+	version: "1.0.0",
+	edges: [],
+	metadata,
+	dists: [{ tarball: "https://r/dep/-/dep-1.0.0.tgz", filename: "dep-1.0.0.tgz" }],
+});
+
+describe("NpmEcosystem — the walk's rules", () => {
+	const linux = platformTargets([{ os: "linux", cpu: "x64" }]);
+
+	it.each([
+		["prod", {}, true],
+		["optional", {}, true],
+		["peer", {}, true],
+		["prod", { optional: false, peer: false }, true],
+		["optional", { optional: false }, false],
+		["peer", { optional: false }, true],
+		["peer", { peer: false }, false],
+		["optional", { peer: false }, true],
+	])("answers for a %s edge under %j with %j", (label, options, expected) => {
+		expect(new NpmEcosystem(options).followsEdge(edge(label))).toBe(expected);
+	});
+
+	it.each([
+		["optional", { os: ["linux"], cpu: ["x64"] }, true],
+		["optional", { os: ["darwin"], cpu: ["arm64"] }, false],
+		["optional", {}, true],
+		["prod", { os: ["darwin"], cpu: ["arm64"] }, true],
+		["peer", { os: ["darwin"], cpu: ["arm64"] }, true],
+	])("narrows by platform along a %s edge to %j: %j", (label, constraints, expected) => {
+		const ecosystem = new NpmEcosystem({ platforms: linux });
+		expect(ecosystem.includes(edge(label), published(constraints))).toBe(expected);
+	});
+
+	it("keeps every platform by default", () => {
+		expect(npmEcosystem.includes(edge("optional"), published({ os: ["darwin"] }))).toBe(true);
+	});
+
+	it.each([
+		["^1.2.0", { _tag: "Registry", name: "dep", selector: { _tag: "Range", range: "^1.2.0" } }],
+		[
+			"npm:lodash@^4.0.0",
+			{ _tag: "Registry", name: "lodash", selector: { _tag: "Range", range: "^4.0.0" } },
+		],
+		["workspace:*", { _tag: "Unsupported", reason: "workspace protocol" }],
+	])("reads the requirement %s", (requirement, expected) => {
+		expect(npmEcosystem.edgeTarget(edge("prod", requirement))).toEqual(expected);
+	});
+
+	it("selects versions without throwing", () => {
+		const packument = {
+			name: "dep",
+			distTags: { latest: "1.0.0" },
+			versions: { "1.0.0": published() },
+		};
+		const select = (selector: PackageSpec["selector"]) =>
+			npmEcosystem.selectVersions(packument, selector, {
+				all: false,
+				includePrerelease: false,
+			});
+
+		expect.soft(select({ _tag: "Range", range: "^1" })).toEqual(Result.succeed(["1.0.0"]));
+		const missing = select({ _tag: "Exact", version: "9.0.0" });
+		expect
+			.soft(Result.isFailure(missing) && missing.failure)
+			.toBeInstanceOf(VersionNotFoundError);
+		const unmatched = select({ _tag: "Range", range: "^9" });
+		expect
+			.soft(Result.isFailure(unmatched) && unmatched.failure)
+			.toBeInstanceOf(NoMatchingVersionsError);
+	});
+
+	it("orders versions as semver does, and text that is not a version as text", () => {
+		expect
+			.soft(["10.0.0", "9.0.0", "9.0.0-rc.1"].toSorted(npmEcosystem.compareVersions))
+			.toEqual(["9.0.0-rc.1", "9.0.0", "10.0.0"]);
+		expect.soft(["b", "a"].toSorted(npmEcosystem.compareVersions)).toEqual(["a", "b"]);
+	});
+
+	it.each([
+		[{ os: ["linux", "!win32", "any"], cpu: ["x64", "arm64"] }, ["linux-x64", "linux-arm64"]],
+		[{ os: ["darwin"] }, ["darwin"]],
+		[{ cpu: ["x64"] }, []],
+		[{}, []],
+	])("names the platforms %j is published for", (constraints, expected) => {
+		expect(npmEcosystem.platformsOf(published(constraints))).toEqual(expected);
+	});
+
+	it("writes its options under the keys a bundle manifest has for them", () => {
+		expect.soft(npmEcosystem.manifestOptions()).toEqual({
+			optionalDependencies: true,
+			peerDependencies: true,
+			platforms: "all",
+		});
+		expect
+			.soft(new NpmEcosystem({ optional: false, platforms: linux }).manifestOptions())
+			.toEqual({
+				optionalDependencies: false,
+				peerDependencies: true,
+				platforms: "linux-x64",
+			});
 	});
 });

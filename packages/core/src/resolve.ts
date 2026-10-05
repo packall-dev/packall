@@ -1,16 +1,12 @@
 import * as Effect from "effect/Effect";
-import semver from "semver";
 
-import { parseDependencyTarget } from "./dependency-range.js";
-import { formatPackage, specEcosystem } from "./ecosystem/ecosystems.js";
-import { EdgeKind } from "./enums/edge-kind.js";
+import type { Ecosystems } from "./ecosystem/ecosystems.js";
+import { ecosystemOf, formatPackage, specEcosystem } from "./ecosystem/ecosystems.js";
 import { Phase } from "./enums/phase.js";
 import type { BundlerError } from "./errors.js";
-import { NoMatchingVersionsError, VersionNotFoundError } from "./errors.js";
 import type { ResolveOptions } from "./options.js";
-import { isIncluded } from "./platform.js";
 import * as Progress from "./progress.js";
-import type { PackageManifest, Packument } from "./registry.js";
+import type { Edge, PackageManifest, Packument } from "./registry.js";
 import { Registry } from "./registry.js";
 import type { PackageSpec, Selector } from "./spec.js";
 import { formatSelector, formatSpec } from "./spec.js";
@@ -18,10 +14,11 @@ import { formatSelector, formatSpec } from "./spec.js";
 /**
  * A single justification for including a package. `spec` and `from` are
  * written as the run prints them, prefixed only off the default ecosystem.
+ * `label` is the edge's own.
  */
 export type Reason =
 	| { readonly _tag: "Root"; readonly spec: string }
-	| { readonly _tag: "Edge"; readonly from: string; readonly kind: EdgeKind };
+	| { readonly _tag: "Edge"; readonly from: string; readonly label: string };
 
 /**
  * `ecosystem:name@version` — the identity of a resolved package throughout the
@@ -65,7 +62,10 @@ export type RootResolution = {
 /** The complete result of resolving every requested spec. */
 export type Resolution = {
 	readonly roots: ReadonlyArray<RootResolution>;
-	/** The deduplicated union of every closure, sorted by name then version. */
+	/**
+	 * The deduplicated union of every closure, sorted by ecosystem, then name,
+	 * then the ecosystem's own version order.
+	 */
 	readonly packages: ReadonlyArray<ResolvedPackage>;
 	readonly warnings: ReadonlyArray<ResolutionWarning>;
 };
@@ -76,8 +76,8 @@ type Task = {
 	readonly name: string;
 	readonly selector: Selector;
 	readonly reason: Reason;
-	/** Optional edges tolerate resolution failure; required ones do not. */
-	readonly tolerateFailure: boolean;
+	/** The edge that asked for the package. A root has none. */
+	readonly edge?: Edge | undefined;
 };
 
 /** The key of a package at one version, in the ecosystem with the id `ecosystem`. */
@@ -122,97 +122,22 @@ const hasReason = (reasons: ReadonlyArray<Reason>, candidate: Reason): boolean =
 		if (reason._tag === "Root" && candidate._tag === "Root")
 			return reason.spec === candidate.spec;
 		if (reason._tag === "Edge" && candidate._tag === "Edge") {
-			return reason.from === candidate.from && reason.kind === candidate.kind;
+			return reason.from === candidate.from && reason.label === candidate.label;
 		}
 		return false;
 	});
 
-/** Orders packages by name, then by version. */
-const compareResolved = (a: ResolvedPackage, b: ResolvedPackage): number => {
-	if (a.name !== b.name) return a.name < b.name ? -1 : 1;
-	return semver.valid(a.version) && semver.valid(b.version)
-		? semver.compare(a.version, b.version)
-		: a.version.localeCompare(b.version);
-};
-
-/* -------------------------------------------------------------------------- */
-/* Version selection                                                          */
-/* -------------------------------------------------------------------------- */
-
 /**
- * Turns a selector into the concrete version(s) it names.
- *
- * `all` controls whether a range collapses to its best match — npm's behaviour,
- * and what you always want for a transitive dependency — or expands to every
- * satisfying published version, which is what `--all-versions` is for.
+ * Orders packages by ecosystem, then by name, then by the ecosystem's own
+ * version order.
  */
-export const selectVersions = (
-	packument: Packument,
-	selector: Selector,
-	options: {
-		readonly all: boolean;
-		readonly maxVersions?: number | undefined;
-		readonly includePrerelease: boolean;
-	},
-): ReadonlyArray<string> => {
-	const available = Object.keys(packument.versions);
-
-	switch (selector._tag) {
-		case "Exact": {
-			if (!Object.hasOwn(packument.versions, selector.version)) {
-				throw new VersionNotFoundError(
-					packument.name,
-					selector.version,
-					sortVersions(available),
-				);
-			}
-			return [selector.version];
-		}
-
-		case "Tag": {
-			const version = packument.distTags[selector.tag];
-			if (version === undefined || !Object.hasOwn(packument.versions, version)) {
-				throw new NoMatchingVersionsError(
-					packument.name,
-					selector.tag,
-					sortVersions(available),
-				);
-			}
-			return [version];
-		}
-
-		case "Range": {
-			const satisfying = available
-				.filter((version) =>
-					semver.satisfies(version, selector.range, {
-						loose: true,
-						includePrerelease: options.includePrerelease,
-					}),
-				)
-				.toSorted(semver.rcompare);
-
-			const [best] = satisfying;
-			if (best === undefined) {
-				throw new NoMatchingVersionsError(
-					packument.name,
-					selector.range,
-					sortVersions(available),
-				);
-			}
-
-			if (!options.all) return [best];
-
-			return options.maxVersions !== undefined && options.maxVersions > 0
-				? satisfying.slice(0, options.maxVersions)
-				: satisfying;
-		}
-	}
-};
-
-const sortVersions = (versions: ReadonlyArray<string>): ReadonlyArray<string> =>
-	versions.toSorted((a, b) =>
-		semver.valid(a) && semver.valid(b) ? semver.compare(a, b) : a.localeCompare(b),
-	);
+const compareResolved =
+	(ecosystems: Ecosystems) =>
+	(a: ResolvedPackage, b: ResolvedPackage): number => {
+		if (a.ecosystem !== b.ecosystem) return a.ecosystem < b.ecosystem ? -1 : 1;
+		if (a.name !== b.name) return a.name < b.name ? -1 : 1;
+		return ecosystemOf(a.ecosystem, ecosystems).compareVersions(a.version, b.version);
+	};
 
 /* -------------------------------------------------------------------------- */
 /* Walk state                                                                 */
@@ -275,90 +200,53 @@ const getPackument = (
 		return packument;
 	});
 
-/**
- * Re-fails a thrown selection error into the Effect error channel.
- *
- * `selectVersions` throws `BundlerError` subclasses and nothing else, so this
- * narrows rather than casting; anything unexpected is rethrown as a defect,
- * which is what an unexpected exception actually is.
- */
-const asBundlerError = (error: unknown): BundlerError => {
-	if (error instanceof VersionNotFoundError || error instanceof NoMatchingVersionsError) {
-		return error;
-	}
-	throw error;
-};
-
 /* -------------------------------------------------------------------------- */
 /* Edge expansion                                                             */
 /* -------------------------------------------------------------------------- */
 
 /**
  * Expands one resolved manifest into the edges that follow from it. An edge
- * stays in the ecosystem of the package it leaves.
+ * stays in the ecosystem of the package it leaves, which decides whether the
+ * run follows it and what it points at.
  */
 const edgesOf = (
-	ecosystem: string,
+	ecosystemId: string,
 	manifest: PackageManifest,
 	options: ResolveOptions,
 ): {
 	readonly tasks: ReadonlyArray<Task>;
 	readonly warnings: ReadonlyArray<ResolutionWarning>;
 } => {
+	const ecosystem = ecosystemOf(ecosystemId, options.ecosystems);
 	const from = formatPackage(
-		{ ecosystem, name: manifest.name, version: manifest.version },
+		{ ecosystem: ecosystemId, name: manifest.name, version: manifest.version },
 		options.ecosystems,
 	);
-	const prefix = ecosystem === options.ecosystems.default.id ? "" : `${ecosystem}:`;
+	const prefix = ecosystem === options.ecosystems.default ? "" : `${ecosystemId}:`;
 	const tasks: Array<Task> = [];
 	const warnings: Array<ResolutionWarning> = [];
 
-	const add = (
-		entries: Readonly<Record<string, string>> | undefined,
-		kind: EdgeKind,
-		tolerateFailure: boolean,
-		skip?: (name: string) => boolean,
-	): void => {
-		if (entries === undefined) return;
-		for (const [name, raw] of Object.entries(entries)) {
-			if (skip?.(name)) continue;
-			const target = parseDependencyTarget(name, raw);
-			if (target._tag === "Unsupported") {
-				warnings.push({
-					from,
-					message:
-						`Skipped ${prefix}${name}@${target.raw} (${target.reason}) — it cannot be fetched from a ` +
-						`registry. Vendor it separately if the offline install needs it.`,
-				});
-				continue;
-			}
-			tasks.push({
-				ecosystem,
-				name: target.name,
-				selector: target.selector,
-				reason: { _tag: "Edge", from, kind },
-				tolerateFailure,
+	for (const edge of manifest.edges) {
+		if (!ecosystem.followsEdge(edge)) continue;
+
+		const target = ecosystem.edgeTarget(edge);
+		if (target._tag === "Unsupported") {
+			warnings.push({
+				from,
+				message:
+					`Skipped ${prefix}${edge.name}@${edge.requirement} (${target.reason}) — it cannot be fetched from a ` +
+					`registry. Vendor it separately if the offline install needs it.`,
 			});
+			continue;
 		}
-	};
 
-	// Runtime dependencies are non-negotiable.
-	add(manifest.dependencies, EdgeKind.Prod, false);
-
-	// Optional dependencies are allowed to be missing — npm tolerates a 404 here
-	// and so must we, or one unpublished platform package fails the whole run.
-	if (options.scope.optional) {
-		add(manifest.optionalDependencies, EdgeKind.Optional, true);
-	}
-
-	if (options.scope.peer) {
-		const meta = manifest.peerDependenciesMeta ?? {};
-		add(
-			manifest.peerDependencies,
-			EdgeKind.Peer,
-			false,
-			(name) => meta[name]?.optional === true,
-		);
+		tasks.push({
+			ecosystem: ecosystemId,
+			name: target.name,
+			selector: target.selector,
+			reason: { _tag: "Edge", from, label: edge.label },
+			edge,
+		});
 	}
 
 	return { tasks, warnings };
@@ -474,8 +362,7 @@ const walk = (
  * Resolves one task to its manifest(s).
  *
  * Returns `null` when an optional edge could not be resolved — the caller
- * treats that as "skip quietly", which is what npm does for
- * `optionalDependencies`.
+ * treats that as "skip quietly".
  */
 const resolveTask = (
 	state: WalkState,
@@ -491,41 +378,32 @@ const resolveTask = (
 	Registry
 > =>
 	Effect.gen(function* () {
+		const ecosystem = ecosystemOf(task.ecosystem, options.ecosystems);
 		const packument = yield* getPackument(state, task.ecosystem, task.name);
 
 		// Transitive edges always collapse to a single best match; only root specs
 		// ever fan out, and those arrive here already pinned to an exact version.
-		const versions = yield* Effect.try({
-			try: () =>
-				selectVersions(packument, task.selector, {
-					all: false,
-					includePrerelease: options.includePrerelease,
-				}),
-			catch: asBundlerError,
-		});
+		const versions = yield* Effect.fromResult(
+			ecosystem.selectVersions(packument, task.selector, {
+				all: false,
+				includePrerelease: options.includePrerelease,
+			}),
+		);
+
+		const { edge } = task;
 
 		return versions.flatMap((version) => {
 			const manifest = packument.versions[version];
 			if (manifest === undefined) return [];
-
-			// Platform narrowing only ever applies to optional edges. Filtering a
-			// required dependency by platform would produce a bundle that cannot
-			// install anywhere.
-			if (
-				task.reason._tag === "Edge" &&
-				task.reason.kind === EdgeKind.Optional &&
-				!isIncluded(manifest, options.scope.platforms)
-			) {
-				return [];
-			}
+			if (edge !== undefined && !ecosystem.includes(edge, manifest)) return [];
 
 			return { ecosystem: task.ecosystem, manifest, reason: task.reason };
 		});
 	}).pipe(
 		Effect.catch((error) => {
 			// A required edge that cannot be resolved is fatal. An optional one is
-			// recorded and skipped, matching how npm treats `optionalDependencies`.
-			if (!task.tolerateFailure) return Effect.fail(error);
+			// recorded and skipped.
+			if (task.edge?.optional !== true) return Effect.fail(error);
 			const prefix =
 				task.ecosystem === options.ecosystems.default.id ? "" : `${task.ecosystem}:`;
 			return Effect.sync(() => {
@@ -590,15 +468,17 @@ export const resolveBeside = (
 			const ecosystem = specEcosystem(spec, options.ecosystems);
 			const packument = yield* getPackument(state, ecosystem, spec.name);
 
-			const versions = yield* Effect.try({
-				try: () =>
-					selectVersions(packument, spec.selector, {
+			const versions = yield* Effect.fromResult(
+				ecosystemOf(ecosystem, options.ecosystems).selectVersions(
+					packument,
+					spec.selector,
+					{
 						all: options.allVersions,
 						maxVersions: options.maxVersions,
 						includePrerelease: options.includePrerelease,
-					}),
-				catch: asBundlerError,
-			});
+					},
+				),
+			);
 
 			const closures = new Map<string, ReadonlyArray<PackageKey>>();
 			const union = new Set<PackageKey>();
@@ -612,7 +492,6 @@ export const resolveBeside = (
 							name: spec.name,
 							selector: { _tag: "Exact", version },
 							reason: { _tag: "Root", spec: formatSpec(spec) },
-							tolerateFailure: false,
 						},
 					],
 					options,
@@ -626,7 +505,7 @@ export const resolveBeside = (
 
 		return {
 			roots: [...roots, ...base.roots],
-			packages: [...state.resolved.values()].toSorted(compareResolved),
+			packages: [...state.resolved.values()].toSorted(compareResolved(options.ecosystems)),
 			warnings: state.warnings,
 		};
 	});

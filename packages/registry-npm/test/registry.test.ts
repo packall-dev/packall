@@ -131,12 +131,48 @@ describe("parsePackument", () => {
 		expect(Object.keys(packument.versions)).toEqual(["1.0.0", "1.1.0"]);
 
 		const v1 = defined(packument.versions["1.0.0"]);
-		expect(v1.dependencies).toEqual({ lodash: "^4" });
-		expect(v1.optionalDependencies).toEqual({ fsevents: "^2" });
-		expect(v1.peerDependenciesMeta).toEqual({ react: { optional: true } });
-		expect(v1.os).toEqual(["darwin"]);
+		expect(v1.edges).toEqual([
+			{
+				name: "lodash",
+				requirement: "^4",
+				optional: false,
+				label: "prod",
+				metadata: undefined,
+			},
+			{
+				name: "fsevents",
+				requirement: "^2",
+				optional: true,
+				label: "optional",
+				metadata: undefined,
+			},
+		]);
+		expect(v1.metadata).toEqual({ os: ["darwin"], cpu: ["arm64"], libc: undefined });
 		expect(v1.deprecated).toBe("old");
 		expect(v1.dists[0].integrity).toBe("sha512-abc");
+	});
+
+	it("makes an edge of a peer, unless the manifest marks it optional", () => {
+		const packument = defined(
+			parsePackument("plugin", {
+				versions: {
+					"1.0.0": {
+						peerDependencies: { host: "^1.0.0", "optional-host": "^1.0.0" },
+						peerDependenciesMeta: { "optional-host": { optional: true } },
+						dist: { tarball: "https://r/plugin/-/plugin-1.0.0.tgz" },
+					},
+				},
+			}),
+		);
+		expect(defined(packument.versions["1.0.0"]).edges).toEqual([
+			{
+				name: "host",
+				requirement: "^1.0.0",
+				optional: false,
+				label: "peer",
+				metadata: undefined,
+			},
+		]);
 	});
 
 	// Registries differ in which optional fields they emit; rejecting unfamiliar
@@ -145,7 +181,7 @@ describe("parsePackument", () => {
 	it("tolerates missing optional fields", () => {
 		const packument = defined(parsePackument("demo", raw));
 		const v11 = defined(packument.versions["1.1.0"]);
-		expect(v11.dependencies).toBeUndefined();
+		expect(v11.edges).toEqual([]);
 		expect(v11.dists[0].integrity).toBeUndefined();
 	});
 

@@ -1,11 +1,14 @@
 import type { LockedEdge, LockedTree } from "@packall/core";
-import { EdgeKind, LockedRootKind, isRecord } from "@packall/core";
+import { isRecord } from "@packall/core";
+import { EdgeKind, LockedRootKind } from "../enums/edge-kind.js";
 import { LockfileFormat } from "../enums/lockfile-format.js";
 import { optionalPeerNames, parseJsonObject, stringRecord } from "./json.js";
 import {
 	asExactVersion,
 	fieldByRootKind,
 	importerKey,
+	lockedEdge,
+	lockedRoot,
 	notCovered,
 	TreeBuilder,
 } from "./tree-builder.js";
@@ -128,7 +131,7 @@ const edgesOf = (
 					builder.dangling(`${entry.name}@${entry.version}`, name);
 				continue;
 			}
-			edges.push({ name: target.name, version: target.version, kind });
+			edges.push(lockedEdge(target.name, target.version, kind));
 		}
 	};
 
@@ -166,7 +169,7 @@ const collectRoots = (
 			for (const [name, specifier] of Object.entries(declared)) {
 				const target = findEntry(entries, keys, "", name);
 				if (target === undefined) continue;
-				builder.addRoot({ name: target.name, version: target.version, kind, specifier });
+				builder.addRoot(lockedRoot(target.name, target.version, kind, specifier));
 			}
 		}
 	}

@@ -1,12 +1,8 @@
 import * as Option from "effect/Option";
 
 import type { InputFileOptions, InputFileResult, PackageSpec } from "@packall/core";
-import {
-	InputFileKind,
-	InvalidInputFileError,
-	parseDependencyTarget,
-	UnrecognizedInputFileError,
-} from "@packall/core";
+import { InputFileKind, InvalidInputFileError, UnrecognizedInputFileError } from "@packall/core";
+import { parseDependencyTarget } from "./dependency-range.js";
 import type { LockfileFormat } from "./enums/lockfile-format.js";
 import { detectLockfile } from "./lockfile/detect.js";
 import { describeError } from "./lockfile/json.js";
@@ -64,7 +60,7 @@ const fromLockfile = (
 
 	// The same devDependency rule as a package.json, applied to the pinned roots
 	// so that `specs` shows exactly what the run will bundle.
-	const roots = lockfile.roots.filter((root) => options.includeDev || root.kind !== "dev");
+	const roots = lockfile.roots.filter((root) => options.includeDev || !root.dev);
 
 	return {
 		kind: InputFileKind.Lockfile,

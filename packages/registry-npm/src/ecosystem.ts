@@ -2,18 +2,37 @@ import * as Result from "effect/Result";
 import semver from "semver";
 
 import type {
+	Edge,
+	EdgeTarget,
 	InputFileOptions,
 	InputFileResult,
 	LockfileError,
 	LockfileName,
+	NoMatchingVersionsError,
 	PackageSpec,
+	Packument,
+	PlatformFilter,
 	Selector,
 	UnrecognizedInputFileError,
+	VersionNotFoundError,
+	VersionSelection,
 } from "@packall/core";
-import { Ecosystem, InvalidInputFileError, InvalidSpecError } from "@packall/core";
+import {
+	allPlatforms,
+	Ecosystem,
+	formatPlatformFilter,
+	InvalidInputFileError,
+	InvalidSpecError,
+} from "@packall/core";
+import { parseDependencyTarget } from "./dependency-range.js";
+import { EdgeKind } from "./enums/edge-kind.js";
 import { parseInputFile } from "./input-file.js";
 import { describeError } from "./lockfile/json.js";
 import { formatByLockfileName } from "./lockfile/names.js";
+import type { NpmManifest } from "./packument.js";
+import type { NpmConstraints } from "./platform.js";
+import { declaredPlatforms, isIncluded } from "./platform.js";
+import { compareVersions, selectVersions } from "./versions.js";
 
 const MAX_NAME_LENGTH = 214;
 
@@ -119,19 +138,58 @@ const isInputFileError = (error: unknown): error is InputFileError =>
 		error._tag === "UnrecognizedInputFileError" ||
 		error._tag === "LockfileError");
 
+type SelectionError = VersionNotFoundError | NoMatchingVersionsError;
+
+/** Whether `selectVersions` threw one of the failures it documents. */
+const isSelectionError = (error: unknown): error is SelectionError =>
+	error instanceof Error &&
+	"_tag" in error &&
+	(error._tag === "VersionNotFoundError" || error._tag === "NoMatchingVersionsError");
+
+/** Which edges an npm run follows, and which platforms it keeps. */
+export type NpmEcosystemOptions = {
+	/**
+	 * Follow `optionalDependencies`. On by default — this is where per-platform
+	 * native binaries live, and omitting them is the most common reason an
+	 * offline install fails on a machine other than the one that built it.
+	 */
+	readonly optional: boolean;
+	/**
+	 * Follow non-optional `peerDependencies`. On by default, because npm 7+
+	 * auto-installs peers and will reach for the network if they are absent.
+	 */
+	readonly peer: boolean;
+	/** Which platforms optional dependencies are kept for. */
+	readonly platforms: PlatformFilter;
+};
+
+export const defaultNpmEcosystemOptions: NpmEcosystemOptions = {
+	optional: true,
+	peer: true,
+	platforms: allPlatforms,
+};
+
 /**
- * npm's rules for specs and input files, for composing into a router with
- * `makeEcosystems`.
+ * npm's rules for specs, input files, versions, edges and platforms, for
+ * composing into a router with `makeEcosystems`.
  *
  * Its `parseSpec` also parses a single npm spec on its own:
  * `new NpmEcosystem().parseSpec("react@18.2.0")`.
  */
-export class NpmEcosystem extends Ecosystem {
+export class NpmEcosystem extends Ecosystem<undefined, NpmConstraints> {
 	readonly id = "npm";
 
 	readonly lockfiles: ReadonlyArray<LockfileName> = Object.entries(formatByLockfileName).map(
 		([name, format]) => ({ name, format }),
 	);
+
+	readonly options: NpmEcosystemOptions;
+
+	/** `options` default to following every edge on every platform. */
+	constructor(options: Partial<NpmEcosystemOptions> = {}) {
+		super();
+		this.options = { ...defaultNpmEcosystemOptions, ...options };
+	}
 
 	parseSpec(text: string): Result.Result<PackageSpec, InvalidSpecError> {
 		return parseSpec(text);
@@ -158,5 +216,59 @@ export class NpmEcosystem extends Ecosystem {
 					? error
 					: new InvalidInputFileError(filePath, describeError(error), { cause: error }),
 		});
+	}
+
+	/** Selects by semver: an exact version, a dist-tag, or the best match for a range. */
+	selectVersions(
+		packument: Packument<undefined, NpmConstraints>,
+		selector: Selector,
+		selection: VersionSelection,
+	): Result.Result<ReadonlyArray<string>, SelectionError> {
+		return Result.try({
+			try: () => selectVersions(packument, selector, selection),
+			catch: (error) => {
+				if (isSelectionError(error)) return error;
+				throw error;
+			},
+		});
+	}
+
+	compareVersions(a: string, b: string): number {
+		return compareVersions(a, b);
+	}
+
+	/** Every `prod` edge, and an `optional` or `peer` one unless the options turn it off. */
+	followsEdge(edge: Edge<undefined>): boolean {
+		if (edge.label === EdgeKind.Optional) return this.options.optional;
+		if (edge.label === EdgeKind.Peer) return this.options.peer;
+		return true;
+	}
+
+	edgeTarget(edge: Edge<undefined>): EdgeTarget {
+		const target = parseDependencyTarget(edge.name, edge.requirement);
+		return target._tag === "Unsupported"
+			? { _tag: "Unsupported", reason: target.reason }
+			: { _tag: "Registry", name: target.name, selector: target.selector };
+	}
+
+	/**
+	 * Platform narrowing only ever applies along an optional edge. Filtering a
+	 * required dependency by platform would produce a bundle that cannot install
+	 * anywhere.
+	 */
+	includes(edge: Edge<undefined>, manifest: NpmManifest): boolean {
+		return !edge.optional || isIncluded(manifest.metadata, this.options.platforms);
+	}
+
+	platformsOf(manifest: NpmManifest): ReadonlyArray<string> {
+		return declaredPlatforms(manifest.metadata);
+	}
+
+	manifestOptions(): Readonly<Record<string, unknown>> {
+		return {
+			optionalDependencies: this.options.optional,
+			peerDependencies: this.options.peer,
+			platforms: formatPlatformFilter(this.options.platforms),
+		};
 	}
 }

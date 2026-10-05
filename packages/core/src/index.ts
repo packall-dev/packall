@@ -19,7 +19,6 @@ export {
 } from "./errors.js";
 
 export { ArtifactKind } from "./enums/artifact-kind.js";
-export { DirectOnlyKind, EdgeKind, LockedRootKind } from "./enums/edge-kind.js";
 export { InputFileKind } from "./enums/input-file-kind.js";
 export { Layout, Layouts } from "./enums/layout.js";
 export { Phase } from "./enums/phase.js";
@@ -42,10 +41,17 @@ export {
 export type { PackageSpec, Selector } from "./spec.js";
 export { dedupeSpecs, formatSelector, formatSpec } from "./spec.js";
 
-export type { InputFileOptions, InputFileResult, LockfileName } from "./ecosystem/ecosystem.js";
+export type {
+	EdgeTarget,
+	InputFileOptions,
+	InputFileResult,
+	LockfileName,
+	VersionSelection,
+} from "./ecosystem/ecosystem.js";
 export { Ecosystem } from "./ecosystem/ecosystem.js";
 export type { Ecosystems } from "./ecosystem/ecosystems.js";
 export {
+	ecosystemOf,
 	formatPackage,
 	makeEcosystems,
 	parseSpec,
@@ -53,22 +59,18 @@ export {
 	splitEcosystemPrefix,
 } from "./ecosystem/ecosystems.js";
 
-export type { DependencyTarget } from "./dependency-range.js";
-export { parseDependencyTarget } from "./dependency-range.js";
-
-export type { PlatformConstraints, PlatformFilter, PlatformTarget } from "./platform.js";
+export type { PlatformFilter, PlatformTarget } from "./platform.js";
 export {
 	allPlatforms,
 	formatPlatformFilter,
-	isIncluded,
 	parsePlatformTarget,
 	platformTargets,
 } from "./platform.js";
 
-export type { BundleOptions, DependencyScope, ResolveOptions } from "./options.js";
-export { defaultBundleOptions, defaultResolveOptions, defaultScope } from "./options.js";
+export type { BundleOptions, ResolveOptions } from "./options.js";
+export { defaultBundleOptions, defaultResolveOptions } from "./options.js";
 
-export type { Packument, PackageDist, PackageManifest } from "./registry.js";
+export type { Edge, Packument, PackageDist, PackageManifest } from "./registry.js";
 // `Registry.Service` and `Progress.Service` travel with their class through
 // declaration merging, so the one name carries the tag and its shape.
 export { Registry } from "./registry.js";
@@ -115,7 +117,7 @@ export type {
 	ResolvedPackage,
 	RootResolution,
 } from "./resolve.js";
-export { indexPackages, packageKey, resolve, selectVersions } from "./resolve.js";
+export { indexPackages, packageKey, resolve } from "./resolve.js";
 
 export type { LockedResolveOptions } from "./locked-resolve.js";
 export { resolveLocked } from "./locked-resolve.js";

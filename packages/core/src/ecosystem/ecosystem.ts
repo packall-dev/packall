@@ -5,10 +5,13 @@ import type {
 	InvalidInputFileError,
 	InvalidSpecError,
 	LockfileError,
+	NoMatchingVersionsError,
 	UnrecognizedInputFileError,
+	VersionNotFoundError,
 } from "../errors.js";
 import type { LockedTree } from "../lockfile/types.js";
-import type { PackageSpec } from "../spec.js";
+import type { Edge, PackageManifest, Packument } from "../registry.js";
+import type { PackageSpec, Selector } from "../spec.js";
 
 /** What an ecosystem read from an input file. */
 export type InputFileResult = {
@@ -68,6 +71,23 @@ export type LockfileName = {
 	readonly format: string;
 };
 
+/** How a selector is narrowed to versions. */
+export type VersionSelection = {
+	/** Take every version a range admits, and not only the best. */
+	readonly all: boolean;
+	/** With `all`, keep at most this many, best first. */
+	readonly maxVersions?: number | undefined;
+	/** Let prereleases satisfy ranges that would not normally admit them. */
+	readonly includePrerelease: boolean;
+};
+
+/** What an edge points at, once its ecosystem has read the requirement. */
+export type EdgeTarget =
+	/** A package a registry serves. `name` is the edge's own unless the requirement names another. */
+	| { readonly _tag: "Registry"; readonly name: string; readonly selector: Selector }
+	/** Something no registry serves, and why. */
+	| { readonly _tag: "Unsupported"; readonly reason: string };
+
 /**
  * The rules of one package ecosystem, answered as if it were the only one in
  * the run.
@@ -75,8 +95,12 @@ export type LockfileName = {
  * Each implementation lives with its ecosystem's registry backend, and the
  * application composes the ones it supports into a router with
  * `makeEcosystems`.
+ *
+ * `EdgeMetadata` and `PackageMetadata` are what the ecosystem keeps on an edge
+ * and on a manifest. The engine carries both and reads neither, and hands
+ * every edge and manifest back to the ecosystem its package names.
  */
-export abstract class Ecosystem {
+export abstract class Ecosystem<EdgeMetadata = unknown, PackageMetadata = unknown> {
 	/** Names the ecosystem, and is the prefix that selects it: `npm` in `npm:react`. */
 	abstract readonly id: string;
 
@@ -118,4 +142,53 @@ export abstract class Ecosystem {
 		InputFileResult,
 		InvalidInputFileError | UnrecognizedInputFileError | LockfileError
 	>;
+
+	/**
+	 * The versions of a package that a selector names, best first. A range
+	 * yields its one best match unless `selection.all` asks for every match.
+	 *
+	 * Fails with `VersionNotFoundError` when an exact version is not published,
+	 * and with `NoMatchingVersionsError` when no version satisfies a range or a
+	 * tag.
+	 */
+	abstract selectVersions(
+		packument: Packument<EdgeMetadata, PackageMetadata>,
+		selector: Selector,
+		selection: VersionSelection,
+	): Result.Result<ReadonlyArray<string>, VersionNotFoundError | NoMatchingVersionsError>;
+
+	/**
+	 * Orders two versions of one package: negative when `a` is the older, zero
+	 * when they are the same version.
+	 */
+	abstract compareVersions(a: string, b: string): number;
+
+	/** Whether this run follows an edge. One it does not follow is never resolved. */
+	abstract followsEdge(edge: Edge<EdgeMetadata>): boolean;
+
+	/** Reads an edge's requirement as the package and selector to resolve. */
+	abstract edgeTarget(edge: Edge<EdgeMetadata>): EdgeTarget;
+
+	/**
+	 * Whether the package an edge led to belongs in a bundle for the platforms
+	 * the run targets. `manifest` is the version the edge resolved to.
+	 */
+	abstract includes(
+		edge: Edge<EdgeMetadata>,
+		manifest: PackageManifest<EdgeMetadata, PackageMetadata>,
+	): boolean;
+
+	/**
+	 * The platforms a version is published for, as `--platform` spells them:
+	 * `linux-x64`, `win32`. Empty when the version installs anywhere.
+	 */
+	abstract platformsOf(
+		manifest: PackageManifest<EdgeMetadata, PackageMetadata>,
+	): ReadonlyArray<string>;
+
+	/**
+	 * This ecosystem's part of the options block in a bundle's manifest: the
+	 * options it was built with, under the keys it writes them as.
+	 */
+	abstract manifestOptions(): Readonly<Record<string, unknown>>;
 }

@@ -1,6 +1,6 @@
 import semver from "semver";
 
-import type { Selector } from "./spec.js";
+import type { Selector } from "@packall/core";
 
 /** What a dependency edge points at. */
 export type DependencyTarget =
