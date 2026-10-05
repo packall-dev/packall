@@ -32,10 +32,9 @@ The manifest shape, in `@packall/core`:
 
 The seam, in `@packall/core`:
 
-- `Ecosystem` takes the same two type parameters and has seven new abstract methods, so a class
-  that extends it must add them: `selectVersions`, `compareVersions`, `followsEdge`, `edgeTarget`,
-  `includes`, `platformsOf` and `manifestOptions`. `EdgeTarget` and `VersionSelection` are the new
-  types they use.
+- `Ecosystem` takes the same two type parameters. A class that extends it answers the walk through
+  seven methods: `selectVersions`, `compareVersions`, `followsEdge`, `edgeTarget`, `includes`,
+  `platformsOf` and `manifestOptions`. `EdgeTarget` and `VersionSelection` are the types they use.
 - `InputFileOptions` and `LockedResolveOptions` have no `includeDev`. An ecosystem decides which
   of a project's entries to read from its own options, and npm's is `dev`.
 - `ResolveOptions` and `BundleOptions` have no `scope`. Which edges a run follows and which
@@ -53,11 +52,12 @@ The seam, in `@packall/core`:
 In `@packall/registry-npm`:
 
 - `new NpmEcosystem(options)` takes `optional`, `peer`, `dev` and `platforms`. Each is optional,
-  and the defaults follow every edge on every platform. `dev` replaces the `includeDev` argument:
-  `readInputFile` and a lockfile run leave out a project's `devDependencies` when it is `false`.
-  `parseInputFile` still takes `includeDev`, in `NpmInputFileOptions`.
-- `NpmEcosystem` implements the seven methods. Its `manifestOptions` writes `optionalDependencies`,
-  `peerDependencies` and `platforms`, the keys a bundle manifest already had.
+  and the defaults follow every edge on every platform. `dev` says what `includeDev` said in
+  `@packall/core`: whether reading a `package.json` or a lockfile includes the project's
+  `devDependencies`. `parseInputFile` takes `includeDev` in `NpmInputFileOptions`.
+- `NpmEcosystem` answers the seven methods for npm. Its `manifestOptions` writes
+  `optionalDependencies`, `peerDependencies` and `platforms`, the keys a bundle manifest already
+  had.
 - `parsePackument` returns `edges` labelled `prod`, `optional` and `peer`, and puts `os`, `cpu`
   and `libc` in `metadata`. A peer that `peerDependenciesMeta` marks optional is not an edge.
   Each edge carries its kind as `metadata`, typed `NpmEdgeMetadata`, and npm's rules read that
