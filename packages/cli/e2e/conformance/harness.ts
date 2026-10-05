@@ -5,11 +5,12 @@ import { join } from "node:path";
 import { NodePath, NodeServices } from "@effect/platform-node";
 import { Command } from "effect/cli";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 
 import { layerArchiver } from "@packall/core/node";
-import { emptyNpmrc, strictTls } from "@packall/registry-npm";
+import { emptyNpmrc, parseNpmrc, strictTls } from "@packall/registry-npm";
 import { bundleCommand } from "../../src/commands.js";
 import { cliConfig } from "../../src/configs/cli.config.js";
 import { Npmrc } from "../../src/npmrc.js";
@@ -37,20 +38,29 @@ const nodePath = Effect.runSync(
 );
 
 /**
- * No `.npmrc`, ever.
+ * The file `--npmrc` names, and no other.
  *
- * The real loader searches the home and working directories, so whoever ran
- * the suite would be supplying half its configuration — a registry override or
- * a `strict-ssl` in a developer's own file would change what these snapshots
- * record.
+ * The real loader also searches the home and working directories and reads the
+ * environment, so whoever ran the suite would be supplying half its
+ * configuration — a registry override or a `strict-ssl` in a developer's own
+ * file would change what these snapshots record.
  */
 const layerNpmrc: Layer.Layer<Npmrc> = Layer.succeed(Npmrc)({
-	load: () =>
-		Effect.succeed({
-			config: emptyNpmrc,
-			sources: [],
-			tls: strictTls,
-			warnings: [],
+	load: (explicitPath) =>
+		Effect.gen(function* () {
+			if (explicitPath === undefined) {
+				return { config: emptyNpmrc, sources: [], tls: strictTls, warnings: [] };
+			}
+
+			const fs = yield* FileSystem.FileSystem;
+			// A case naming a file that is not there is a defect in the case table.
+			const content = yield* Effect.orDie(fs.readFileString(explicitPath));
+			return {
+				config: parseNpmrc(content, {}),
+				sources: [explicitPath],
+				tls: strictTls,
+				warnings: [],
+			};
 		}),
 });
 

@@ -3,11 +3,13 @@
 // set, never to absorb a change in what the tool produces: CONTRIBUTING says
 // what to do instead, and why re-fetching moves closures on its own.
 //
-// Each packument is trimmed to the versions the suite's `packages.json` lists.
-// A floating range in one of them — `csstype: "^3.0.2"` — resolves against the
-// registry as it was on the day of recording, so re-recording can pull in a
+// Each packument is trimmed to the versions the suite's `packages.json` lists,
+// and a version already recorded is kept as it is. A floating range in one of
+// them — `csstype: "^3.0.2"` — resolves against the registry as it was on the
+// day of recording, so recording a deleted fixture afresh can pull in a
 // different version, and the closure it belongs to has to be relisted with it.
 
+import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -34,31 +36,47 @@ await mkdir(fixtureDir, { recursive: true });
 await Promise.all(Object.entries(wanted).map(([name, versions]) => record(name, versions)));
 
 async function record(name, versions) {
+	const file = join(fixtureDir, fileNameFor(name));
+	const recorded = existsSync(file)
+		? JSON.parse(await readFile(file, "utf8"))
+		: { "dist-tags": {}, versions: {} };
+
+	// A recorded version is never fetched again: every case holding it depends
+	// on what the registry said the day it was recorded.
+	const missing = versions.filter((version) => !(version in recorded.versions));
+	if (missing.length === 0) return;
+
 	const response = await fetch(`${REGISTRY}${encodeName(name)}`, { headers: { accept: ACCEPT } });
 	if (!response.ok) throw new Error(`${name}: HTTP ${response.status}`);
 
-	const trimmed = trim(await response.json(), name, versions);
+	const trimmed = trim(await response.json(), name, versions, recorded);
 	await writeFile(
-		join(fixtureDir, fileNameFor(name)),
-		`${JSON.stringify(trimmed, null, "\t")}\n`,
+		file,
+		`${JSON.stringify(trimmed, null, "	")}
+`,
 	);
-	console.log(`${name}: ${versions.join(", ")}`);
+	console.log(`${name}: ${missing.join(", ")}`);
 }
 
 /** The listed versions, and the tags that still point at one of them. */
-function trim(packument, name, versions) {
-	const kept = keep(packument, name, versions);
+function trim(packument, name, versions, recorded) {
+	const kept = keep({ ...packument.versions, ...recorded.versions }, name, versions);
 	return {
 		name: packument.name ?? name,
-		"dist-tags": tagsFor(packument, kept, versions),
+		// A tag the fixture already holds keeps the version it was recorded with.
+		"dist-tags": tagsFor(
+			{ ...packument["dist-tags"], ...recorded["dist-tags"] },
+			kept,
+			versions,
+		),
 		versions: kept,
 	};
 }
 
-function keep(packument, name, versions) {
+function keep(published, name, versions) {
 	const kept = {};
 	for (const version of versions) {
-		const entry = packument.versions?.[version];
+		const entry = published[version];
 		if (entry === undefined) throw new Error(`${name}: no version ${version} published`);
 		kept[version] = entry;
 	}
@@ -71,9 +89,9 @@ function keep(packument, name, versions) {
  * version, so taking the registry's answer would put the date of the recording
  * into the fixture.
  */
-function tagsFor(packument, kept, versions) {
+function tagsFor(distTags, kept, versions) {
 	const tags = Object.fromEntries(
-		Object.entries(packument["dist-tags"] ?? {}).filter(([, version]) => version in kept),
+		Object.entries(distTags).filter(([, version]) => version in kept),
 	);
 	tags.latest = versions[versions.length - 1];
 	return tags;

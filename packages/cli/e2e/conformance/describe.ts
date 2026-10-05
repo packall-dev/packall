@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join, relative, resolve, sep } from "node:path";
 
@@ -157,6 +157,14 @@ export const describeRun = async (
 	const described = await Promise.all(
 		(await walk(output.outDir)).map(async (path) => {
 			const key = relative(output.outDir, path).split(sep).join("/");
+			// `flat` and `per-spec` stage with hard links. An output file that kept
+			// one shares its bytes with another path, and a write to either changes
+			// both.
+			const { nlink } = await stat(path);
+			if (nlink !== 1) {
+				throw new Error(`conformance: ${key} is one of ${nlink} links to the same bytes`);
+			}
+
 			const bytes = await readFile(path);
 			// A `.tgz` in the output is either an archive this run packed or a
 			// package file it downloaded, and `flat` and `dir` produce the second.

@@ -1,0 +1,267 @@
+{
+	"requests": {
+		"https://registry.npmjs.org/js-tokens": 1,
+		"https://registry.npmjs.org/js-tokens/-/js-tokens-4.0.0.tgz": 1,
+		"https://registry.npmjs.org/loose-envify": 1,
+		"https://registry.npmjs.org/loose-envify/-/loose-envify-1.4.0.tgz": 1,
+		"https://registry.npmjs.org/react": 1,
+		"https://registry.npmjs.org/react/-/react-18.2.0.tgz": 1
+	},
+	"stdout": null,
+	"stderr": [
+		"Checking registry…",
+		"Resolving 2 specs…",
+		"  resolved 3 packages in <time>",
+		"Downloading 3 packages…",
+		"  downloaded 3 packages (132 B) in <time>",
+		"Packaging…",
+		"  react@18.2.0.tgz  <bytes>",
+		"  loose-envify@1.4.0.tgz  <bytes>",
+		"",
+		"Done in <time> — 3 packages, 132 B downloaded.",
+		"",
+		"  ./out/react@18.2.0.tgz  <bytes>  (3 packages)",
+		"  ./out/loose-envify@1.4.0.tgz  <bytes>  (2 packages)",
+		"",
+		"  2 artifacts in ./out (<bytes> total)",
+		"",
+		""
+	],
+	"tree": {
+		"loose-envify@1.4.0.tgz": {
+			"kind": "archive",
+			"entries": [
+				{
+					"path": "bundle-manifest.json",
+					"kind": "manifest",
+					"manifest": {
+						"manifestVersion": 1,
+						"tool": {
+							"name": "packall",
+							"version": "<version>"
+						},
+						"createdAt": "<createdAt>",
+						"registry": {
+							"kind": "npm",
+							"url": "https://registry.npmjs.org/"
+						},
+						"requested": [
+							"loose-envify@1.4.0"
+						],
+						"roots": [
+							{
+								"spec": "loose-envify@1.4.0",
+								"versions": [
+									"1.4.0"
+								],
+								"packageCount": 2
+							}
+						],
+						"options": {
+							"layout": "per-spec",
+							"optionalDependencies": true,
+							"peerDependencies": true,
+							"platforms": "all",
+							"allVersions": false,
+							"includePrerelease": false,
+							"integrityVerified": true
+						},
+						"packages": [
+							{
+								"name": "loose-envify",
+								"version": "1.4.0",
+								"path": "loose-envify/-/loose-envify-1.4.0.tgz",
+								"tarball": "https://registry.npmjs.org/loose-envify/-/loose-envify-1.4.0.tgz",
+								"integrity": "sha512-KJlUC0iF7u++i7Jqz1B1iCBN4flFikiZIheRUDqcpVzhAFufXeMxLoRtKFu4mfMdY7jD6s8ukmwHz/FxmlA0bQ==",
+								"bytes": 47,
+								"reasons": [
+									"prod:react@18.2.0",
+									"root:loose-envify@1.4.0"
+								]
+							},
+							{
+								"name": "js-tokens",
+								"version": "4.0.0",
+								"path": "js-tokens/-/js-tokens-4.0.0.tgz",
+								"tarball": "https://registry.npmjs.org/js-tokens/-/js-tokens-4.0.0.tgz",
+								"integrity": "sha512-aMZI8ugfHwDC3h4tA8Nmfc0eS7KUcQ8QsZyw4UUBdwaSH5c2YQoXJ/ueGwIFjwI+D8ciAKK6knqUBI6eF2ebFw==",
+								"bytes": 44,
+								"reasons": [
+									"prod:loose-envify@1.4.0"
+								]
+							}
+						],
+						"warnings": [],
+						"totals": {
+							"packages": 2,
+							"bytes": 91
+						}
+					}
+				},
+				{
+					"path": "IMPORT.md",
+					"kind": "guide",
+					"text": "# Importing this bundle\n\n2 package tarball(s), laid out exactly as an npm registry serves them:\n\n    <package-name>/-/<file>.tgz\n    @<scope>/<name>/-/<file>.tgz\n\nCreated <createdAt> by packall <version>.\nSee bundle-manifest.json for the full list with checksums.\n\n## JFrog Artifactory\n\nUnpack, then upload the tree into a **local npm** repository. The layout already\nmatches what Artifactory expects, so no path rewriting is needed:\n\n    tar -xzf <this-bundle>.tgz -C ./bundle\n    jf rt upload \"bundle/(**)\" \"<npm-local-repo>/{1}\" --flat=false\n\n## Verdaccio / Nexus / any npm registry\n\nPublish each tarball individually:\n\n    find ./bundle -name '*.tgz' -exec npm publish --registry <url> {} \\;\n\n## Verifying before import\n\n    node -e \"const m=require('./bundle/bundle-manifest.json');console.log(m.packages.length+' packages')\"\n\nEvery entry in bundle-manifest.json carries the integrity string the source registry\nadvertised, and each tarball was checked against it at download time.\n"
+				},
+				{
+					"path": "js-tokens/",
+					"kind": "directory"
+				},
+				{
+					"path": "js-tokens/-/",
+					"kind": "directory"
+				},
+				{
+					"path": "js-tokens/-/js-tokens-4.0.0.tgz",
+					"kind": "file",
+					"bytes": 44,
+					"sha256": "1737a7f9c1f17d2bd11c47998847ad1ff7d9b8e60c6dea2e80c4dfcc3900a88c"
+				},
+				{
+					"path": "loose-envify/",
+					"kind": "directory"
+				},
+				{
+					"path": "loose-envify/-/",
+					"kind": "directory"
+				},
+				{
+					"path": "loose-envify/-/loose-envify-1.4.0.tgz",
+					"kind": "file",
+					"bytes": 47,
+					"sha256": "fab4590b65519df74afdb7f68ea6bdf599392ff0d16e5f50040a3e3f60f80162"
+				}
+			]
+		},
+		"react@18.2.0.tgz": {
+			"kind": "archive",
+			"entries": [
+				{
+					"path": "bundle-manifest.json",
+					"kind": "manifest",
+					"manifest": {
+						"manifestVersion": 1,
+						"tool": {
+							"name": "packall",
+							"version": "<version>"
+						},
+						"createdAt": "<createdAt>",
+						"registry": {
+							"kind": "npm",
+							"url": "https://registry.npmjs.org/"
+						},
+						"requested": [
+							"react@18.2.0"
+						],
+						"roots": [
+							{
+								"spec": "react@18.2.0",
+								"versions": [
+									"18.2.0"
+								],
+								"packageCount": 3
+							}
+						],
+						"options": {
+							"layout": "per-spec",
+							"optionalDependencies": true,
+							"peerDependencies": true,
+							"platforms": "all",
+							"allVersions": false,
+							"includePrerelease": false,
+							"integrityVerified": true
+						},
+						"packages": [
+							{
+								"name": "react",
+								"version": "18.2.0",
+								"path": "react/-/react-18.2.0.tgz",
+								"tarball": "https://registry.npmjs.org/react/-/react-18.2.0.tgz",
+								"integrity": "sha512-MX3q/+EkVoIHZl20czlyNa+/uN6ZNFNJ0bhrtLkmk5HZ+Rxg/BQC3VIi726wyVzNLcs5ae5OyRu/A8bpnFnCrA==",
+								"bytes": 41,
+								"reasons": [
+									"root:react@18.2.0"
+								]
+							},
+							{
+								"name": "loose-envify",
+								"version": "1.4.0",
+								"path": "loose-envify/-/loose-envify-1.4.0.tgz",
+								"tarball": "https://registry.npmjs.org/loose-envify/-/loose-envify-1.4.0.tgz",
+								"integrity": "sha512-KJlUC0iF7u++i7Jqz1B1iCBN4flFikiZIheRUDqcpVzhAFufXeMxLoRtKFu4mfMdY7jD6s8ukmwHz/FxmlA0bQ==",
+								"bytes": 47,
+								"reasons": [
+									"prod:react@18.2.0",
+									"root:loose-envify@1.4.0"
+								]
+							},
+							{
+								"name": "js-tokens",
+								"version": "4.0.0",
+								"path": "js-tokens/-/js-tokens-4.0.0.tgz",
+								"tarball": "https://registry.npmjs.org/js-tokens/-/js-tokens-4.0.0.tgz",
+								"integrity": "sha512-aMZI8ugfHwDC3h4tA8Nmfc0eS7KUcQ8QsZyw4UUBdwaSH5c2YQoXJ/ueGwIFjwI+D8ciAKK6knqUBI6eF2ebFw==",
+								"bytes": 44,
+								"reasons": [
+									"prod:loose-envify@1.4.0"
+								]
+							}
+						],
+						"warnings": [],
+						"totals": {
+							"packages": 3,
+							"bytes": 132
+						}
+					}
+				},
+				{
+					"path": "IMPORT.md",
+					"kind": "guide",
+					"text": "# Importing this bundle\n\n3 package tarball(s), laid out exactly as an npm registry serves them:\n\n    <package-name>/-/<file>.tgz\n    @<scope>/<name>/-/<file>.tgz\n\nCreated <createdAt> by packall <version>.\nSee bundle-manifest.json for the full list with checksums.\n\n## JFrog Artifactory\n\nUnpack, then upload the tree into a **local npm** repository. The layout already\nmatches what Artifactory expects, so no path rewriting is needed:\n\n    tar -xzf <this-bundle>.tgz -C ./bundle\n    jf rt upload \"bundle/(**)\" \"<npm-local-repo>/{1}\" --flat=false\n\n## Verdaccio / Nexus / any npm registry\n\nPublish each tarball individually:\n\n    find ./bundle -name '*.tgz' -exec npm publish --registry <url> {} \\;\n\n## Verifying before import\n\n    node -e \"const m=require('./bundle/bundle-manifest.json');console.log(m.packages.length+' packages')\"\n\nEvery entry in bundle-manifest.json carries the integrity string the source registry\nadvertised, and each tarball was checked against it at download time.\n"
+				},
+				{
+					"path": "js-tokens/",
+					"kind": "directory"
+				},
+				{
+					"path": "js-tokens/-/",
+					"kind": "directory"
+				},
+				{
+					"path": "js-tokens/-/js-tokens-4.0.0.tgz",
+					"kind": "file",
+					"bytes": 44,
+					"sha256": "1737a7f9c1f17d2bd11c47998847ad1ff7d9b8e60c6dea2e80c4dfcc3900a88c"
+				},
+				{
+					"path": "loose-envify/",
+					"kind": "directory"
+				},
+				{
+					"path": "loose-envify/-/",
+					"kind": "directory"
+				},
+				{
+					"path": "loose-envify/-/loose-envify-1.4.0.tgz",
+					"kind": "file",
+					"bytes": 47,
+					"sha256": "fab4590b65519df74afdb7f68ea6bdf599392ff0d16e5f50040a3e3f60f80162"
+				},
+				{
+					"path": "react/",
+					"kind": "directory"
+				},
+				{
+					"path": "react/-/",
+					"kind": "directory"
+				},
+				{
+					"path": "react/-/react-18.2.0.tgz",
+					"kind": "file",
+					"bytes": 41,
+					"sha256": "158a5ebae79bb63e7e590ccb4d7459b7a26c6cd4c2e2bcfbbdb532b60eeaa5a1"
+				}
+			]
+		}
+	}
+}

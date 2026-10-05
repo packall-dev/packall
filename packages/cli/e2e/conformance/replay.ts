@@ -12,6 +12,15 @@ import { Transport } from "../../src/transport.js";
 
 const REGISTRY = "https://registry.npmjs.org/";
 
+/**
+ * A second registry, which holds one scope and nothing else.
+ *
+ * It serves that scope's recorded packuments with each file moved to its own
+ * origin, as a proxy in front of npmjs does. Any other package asked of it has
+ * no fixture, so a run that picks the wrong registry fails.
+ */
+const SCOPE_REGISTRY = { url: "https://types.registry.test/", scope: "@types/" };
+
 const FIXTURE_DIR = join(import.meta.dirname, "__fixtures__", "registry");
 
 /**
@@ -43,33 +52,37 @@ type Packument = {
  * honest about what the registry said.
  */
 const load = (): {
+	/** By the URL a packument is asked for at, decoded. */
 	readonly packuments: Map<string, unknown>;
 	readonly tarballs: Map<string, Uint8Array>;
 } => {
 	const packuments = new Map<string, unknown>();
 	const tarballs = new Map<string, Uint8Array>();
 
-	for (const file of readdirSync(FIXTURE_DIR)) {
-		const raw: Packument = JSON.parse(readFileSync(join(FIXTURE_DIR, file), "utf8"));
+	const serve = (raw: Packument, registry: string): void => {
 		const versions: Record<string, unknown> = {};
 
 		for (const [version, entry] of Object.entries(raw.versions)) {
 			const bytes = syntheticTarball(raw.name, version);
-			tarballs.set(entry.dist.tarball, bytes);
+			const tarball = entry.dist.tarball.replace(REGISTRY, registry);
+			tarballs.set(tarball, bytes);
 			versions[version] = {
 				...entry,
-				dist: { ...entry.dist, integrity: sriOf(bytes), shasum: undefined },
+				dist: { ...entry.dist, tarball, integrity: sriOf(bytes), shasum: undefined },
 			};
 		}
 
-		packuments.set(raw.name, { ...raw, versions });
+		packuments.set(`${registry}${raw.name}`, { ...raw, versions });
+	};
+
+	for (const file of readdirSync(FIXTURE_DIR)) {
+		const raw: Packument = JSON.parse(readFileSync(join(FIXTURE_DIR, file), "utf8"));
+		serve(raw, REGISTRY);
+		if (raw.name.startsWith(SCOPE_REGISTRY.scope)) serve(raw, SCOPE_REGISTRY.url);
 	}
 
 	return { packuments, tarballs };
 };
-
-/** `@types/react` arrives as `@types%2freact`. */
-const decodeName = (url: string): string => decodeURIComponent(url.slice(REGISTRY.length));
 
 /**
  * The registry, replayed, counting what was asked of it.
@@ -101,9 +114,8 @@ export const layerReplayTransport = (log: Array<string>): Layer.Layer<Transport>
 				);
 			}
 
-			const packument = url.href.startsWith(REGISTRY)
-				? packuments.get(decodeName(url.href))
-				: undefined;
+			// `@types/react` arrives as `@types%2freact`.
+			const packument = packuments.get(decodeURIComponent(url.href));
 			if (packument !== undefined) {
 				return Effect.succeed(
 					HttpClientResponse.fromWeb(
