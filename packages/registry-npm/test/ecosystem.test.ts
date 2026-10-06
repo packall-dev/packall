@@ -284,7 +284,7 @@ const published = (metadata: NpmConstraints = {}): NpmManifest => ({
 	version: "1.0.0",
 	edges: [],
 	metadata,
-	dists: [{ tarball: "https://r/dep/-/dep-1.0.0.tgz", filename: "dep-1.0.0.tgz" }],
+	dists: [{ tarball: "https://r/dep/-/dep-1.0.0.tgz", filename: "dep-1.0.0.tgz", hashes: [] }],
 });
 
 describe("NpmEcosystem — the walk's rules", () => {
@@ -399,5 +399,17 @@ describe("NpmEcosystem — the walk's rules", () => {
 				peerDependencies: true,
 				platforms: "linux-x64",
 			});
+	});
+
+	it.each([
+		[
+			{ integrity: "sha512-abc sha1-def", shasum: "DEF" },
+			{ integrity: "sha512-abc sha1-def", shasum: "DEF" },
+		],
+		[{ shasum: "def" }, { integrity: undefined, shasum: "def" }],
+		[{}, { integrity: undefined, shasum: undefined }],
+	])("records %j in a manifest entry as published", (checksums, expected) => {
+		const dist = { tarball: "https://r/demo.tgz", filename: "demo-1.0.0.tgz", hashes: [] };
+		expect(npmEcosystem.manifestEntry({ ...dist, ...checksums })).toEqual(expected);
 	});
 });

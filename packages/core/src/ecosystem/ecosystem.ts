@@ -1,6 +1,7 @@
 import type * as Result from "effect/Result";
 
 import type { InputFileKind } from "../enums/input-file-kind.js";
+import type { Layout } from "../enums/layout.js";
 import type {
 	InvalidInputFileError,
 	InvalidSpecError,
@@ -10,7 +11,7 @@ import type {
 	VersionNotFoundError,
 } from "../errors.js";
 import type { LockedTree } from "../lockfile/types.js";
-import type { Edge, PackageManifest, Packument } from "../registry.js";
+import type { Edge, PackageDist, PackageManifest, Packument } from "../registry.js";
 import type { PackageSpec, Selector } from "../spec.js";
 
 /** What an ecosystem read from an input file. `EdgeMetadata` is what it keeps on a lockfile's edges. */
@@ -82,6 +83,14 @@ export type EdgeTarget =
 	| { readonly _tag: "Registry"; readonly name: string; readonly selector: Selector }
 	/** Something no registry serves, and why. */
 	| { readonly _tag: "Unsupported"; readonly reason: string };
+
+/** One ecosystem's part of the import guide a bundle ships with, as Markdown. */
+export type ImportGuideSection = {
+	/** What the bundle holds and how its files are laid out. It opens the guide. */
+	readonly contents: string;
+	/** How to import the files, under headings of its own. It closes the guide. */
+	readonly instructions: string;
+};
 
 /**
  * The rules of one package ecosystem, answered as if it were the only one in
@@ -191,4 +200,36 @@ export abstract class Ecosystem<EdgeMetadata = unknown, PackageMetadata = unknow
 	 * options it was built with, under the keys it writes them as.
 	 */
 	abstract manifestOptions(): Readonly<Record<string, unknown>>;
+
+	/**
+	 * Where a file sits in a tree laid out the way this ecosystem's registries
+	 * serve it: `lodash/-/lodash-4.17.21.tgz`. The separator is `/` on every
+	 * host. Every layout but `flat` stores the file there.
+	 */
+	abstract treePath(name: string, dist: PackageDist): string;
+
+	/**
+	 * What a file is called in `flat` layout, where every file of the run sits
+	 * in one directory: `@types-node@20.0.0.tgz`. It holds no separator.
+	 */
+	abstract flatFileName(name: string, version: string, dist: PackageDist): string;
+
+	/**
+	 * A package at one version, written so it is safe as a file name:
+	 * `@types-node@20.0.0`. It holds no separator and no extension. `per-spec`
+	 * layout names a root's archive with it.
+	 */
+	abstract fileSafeName(name: string, version: string): string;
+
+	/**
+	 * This ecosystem's part of the import guide, for a bundle in `layout`
+	 * holding `packageCount` of its packages.
+	 */
+	abstract importGuide(layout: Layout, packageCount: number): ImportGuideSection;
+
+	/**
+	 * This ecosystem's part of a package's entry in a bundle's manifest: what it
+	 * records about the file, under the keys it writes them as.
+	 */
+	abstract manifestEntry(dist: PackageDist): Readonly<Record<string, unknown>>;
 }

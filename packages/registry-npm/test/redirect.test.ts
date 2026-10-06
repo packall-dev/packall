@@ -22,7 +22,7 @@ const manifest: PackageManifest = {
 	version: "1.0.0",
 	edges: [],
 	metadata: {},
-	dists: [{ tarball: TARBALL, filename: "thing-1.0.0.tgz" }],
+	dists: [{ tarball: TARBALL, filename: "thing-1.0.0.tgz", hashes: [] }],
 };
 
 /** One request, as the fake client saw it. */

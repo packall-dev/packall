@@ -1,4 +1,4 @@
-export type { NpmEcosystemOptions, NpmManifestOptions } from "./ecosystem.js";
+export type { NpmEcosystemOptions, NpmManifestEntry, NpmManifestOptions } from "./ecosystem.js";
 export { defaultNpmEcosystemOptions, NpmEcosystem, validatePackageName } from "./ecosystem.js";
 
 export type { NpmEdgeMetadata } from "./enums/edge-kind.js";
@@ -31,8 +31,12 @@ export {
 	TransportFailureVisibility,
 } from "./registry.js";
 
-export type { NpmManifest, NpmPackument } from "./packument.js";
+export type { NpmDist, NpmManifest, NpmPackument } from "./packument.js";
 export { parsePackument } from "./packument.js";
+
+export { distHashes, parseIntegrity } from "./integrity.js";
+
+export { packagePath, splitName, tarballFileName } from "./layout.js";
 
 export {
 	connectTimeoutFor,

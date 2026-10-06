@@ -98,6 +98,7 @@ function manifest(name: string, version: string): PackageManifest {
 			{
 				tarball: `https://fake.registry.test/${name}/-/${name}-${version}.tgz`,
 				filename: `${name}-${version}.tgz`,
+				hashes: [],
 			},
 		],
 	};

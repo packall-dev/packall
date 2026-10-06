@@ -14,14 +14,14 @@ export const Layout = {
 	 */
 	Single: "single",
 	/**
-	 * No archive at all — just the npm-layout directory tree, ready for
-	 * `jf rt upload` or rsync.
+	 * No archive at all — just the directory tree, laid out the way a registry
+	 * serves it and ready to upload or rsync.
 	 */
 	Dir: "dir",
 	/**
-	 * Every tarball side by side in one directory — no archive, and no
-	 * `name/-/` nesting. For tooling that globs `*.tgz` out of one directory
-	 * rather than walking a registry tree.
+	 * Every file side by side in one directory — no archive, and no nesting.
+	 * For tooling that globs one directory rather than walking a registry
+	 * tree.
 	 */
 	Flat: "flat",
 } as const;

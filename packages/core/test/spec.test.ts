@@ -198,6 +198,11 @@ describe("an ecosystem from elsewhere", () => {
 			edgeTarget: (...args) => rules.edgeTarget(...args),
 			includes: (...args) => rules.includes(...args),
 			platformsOf: (...args) => rules.platformsOf(...args),
+			treePath: (...args) => rules.treePath(...args),
+			flatFileName: (...args) => rules.flatFileName(...args),
+			fileSafeName: (...args) => rules.fileSafeName(...args),
+			importGuide: (...args) => rules.importGuide(...args),
+			manifestEntry: (...args) => rules.manifestEntry(...args),
 			manifestOptions: () => rules.manifestOptions(),
 		});
 		const { specs, errors } = parseSpecs(["a", "bad", "plain:bad"], ecosystems);

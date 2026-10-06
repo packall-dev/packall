@@ -150,6 +150,10 @@ describe("parsePackument", () => {
 		expect.soft(v1.metadata).toEqual({ os: ["darwin"], cpu: ["arm64"], libc: undefined });
 		expect.soft(v1.deprecated).toBe("old");
 		expect.soft(v1.dists[0].integrity).toBe("sha512-abc");
+		expect.soft(v1.dists[0].shasum).toBe("def");
+		expect
+			.soft(v1.dists[0].hashes)
+			.toEqual([{ algorithm: "sha512", digest: "abc", encoding: "base64" }]);
 	});
 
 	it("makes an edge of a peer, unless the manifest marks it optional", () => {
@@ -183,6 +187,7 @@ describe("parsePackument", () => {
 		const v11 = defined(packument.versions["1.1.0"]);
 		expect.soft(v11.edges).toEqual([]);
 		expect.soft(v11.dists[0].integrity).toBeUndefined();
+		expect.soft(v11.dists[0].hashes).toEqual([]);
 	});
 
 	// A bundle keeps npm's layout, so the stored name is the canonical one even
@@ -229,6 +234,7 @@ describe("tarballUrl", () => {
 	const dist = {
 		tarball: "https://upstream.example/demo/-/demo-1.0.0.tgz",
 		filename: "demo-1.0.0.tgz",
+		hashes: [],
 	};
 
 	it("uses the registry's own URL when rewriting is off", () => {
@@ -267,6 +273,7 @@ describe("tarballUrl", () => {
 		const scopedDist = {
 			tarball: "https://upstream.example/@babel/core/-/core-7.24.0.tgz",
 			filename: "core-7.24.0.tgz",
+			hashes: [],
 		};
 		expect(tarballUrl(scoped, scopedDist, "https://proxy.corp/npm/", true)).toBe(
 			"https://proxy.corp/npm/@babel/core/-/core-7.24.0.tgz",

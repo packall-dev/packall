@@ -10,7 +10,7 @@ import { Phase } from "./enums/phase.js";
 import type { BundlerError } from "./errors.js";
 import { IntegrityError, OutputError } from "./errors.js";
 import * as Integrity from "./integrity.js";
-import { distPath } from "./layout.js";
+import { treePath } from "./layout.js";
 import * as Progress from "./progress.js";
 import { Registry } from "./registry.js";
 import type { PackageKey, ResolvedPackage } from "./resolve.js";
@@ -76,7 +76,7 @@ export const downloadAll = (
 					const bytes = yield* registry.download(pkg.manifest, dist);
 
 					if (options.verifyIntegrity) {
-						const result = yield* Integrity.verify(bytes, dist);
+						const result = yield* Integrity.verify(bytes, dist.hashes);
 						if (result._tag === "Mismatch") {
 							return yield* Effect.fail(
 								new IntegrityError(
@@ -95,10 +95,9 @@ export const downloadAll = (
 						}
 					}
 
-					const verifiable =
-						(dist.integrity?.length ?? 0) > 0 || (dist.shasum?.length ?? 0) > 0;
+					const verifiable = dist.hashes.length > 0;
 
-					const relative = distPath(pkg.name, dist);
+					const relative = treePath(pkg, dist, options.ecosystems);
 					const target = path.join(destDir, ...relative.split("/"));
 
 					yield* fs

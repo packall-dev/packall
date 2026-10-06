@@ -1,5 +1,5 @@
 import type { BundleContext, BundleResult } from "@packall/core";
-import { formatPackage, indexPackages, Layout } from "@packall/core";
+import { ecosystemOf, formatPackage, indexPackages, Layout } from "@packall/core";
 import { cliConfig } from "./configs/cli.config.js";
 import { descriptors } from "./descriptors.js";
 import { ForceMode } from "./enums/force-mode.js";
@@ -331,12 +331,19 @@ export const toJson = (result: BundleResult, options: BundleContext, elapsedMs: 
 				closureSize: root.closure.length,
 			})),
 			artifacts: result.artifacts,
-			packages: result.resolution.packages.map((pkg) => ({
-				name: pkg.name,
-				version: pkg.version,
-				integrity: pkg.manifest.dists[0].integrity ?? null,
-				tarball: pkg.manifest.dists[0].tarball,
-			})),
+			packages: result.resolution.packages.map((pkg) => {
+				const [dist] = pkg.manifest.dists;
+				// The same string the bundle's manifest records for the package.
+				const { integrity } = ecosystemOf(pkg.ecosystem, options.ecosystems).manifestEntry(
+					dist,
+				);
+				return {
+					name: pkg.name,
+					version: pkg.version,
+					integrity: typeof integrity === "string" ? integrity : null,
+					tarball: dist.tarball,
+				};
+			}),
 			unverified: printedUnverified(result, options),
 			warnings: result.resolution.warnings.map((warning) => warning.message),
 		},

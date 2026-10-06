@@ -5,12 +5,24 @@ import type * as Crypto from "effect/Crypto";
 import * as Effect from "effect/Effect";
 import { describe, expect, it } from "vitest";
 
-import { digestOf, hexDigestOf, parseIntegrity, verify } from "../src/integrity.js";
+import { HashEncoding } from "../src/enums/hash-encoding.js";
+import { digestOf, hexDigestOf, verify } from "../src/integrity.js";
+import type { DistHash } from "../src/registry.js";
 import { defined } from "./defined.js";
 
 const bytes = new TextEncoder().encode("hello world");
-const sha512 = createHash("sha512").update(bytes).digest("base64");
-const sha1Hex = createHash("sha1").update(bytes).digest("hex");
+
+const base64 = (algorithm: string): DistHash => ({
+	algorithm,
+	digest: createHash(algorithm).update(bytes).digest("base64"),
+	encoding: HashEncoding.Base64,
+});
+
+const hex = (algorithm: string): DistHash => ({
+	algorithm,
+	digest: createHash(algorithm).update(bytes).digest("hex"),
+	encoding: HashEncoding.Hex,
+});
 
 /**
  * Runs a digest effect against Node's platform crypto.
@@ -22,90 +34,108 @@ const sha1Hex = createHash("sha1").update(bytes).digest("hex");
 const run = <A, E>(effect: Effect.Effect<A, E, Crypto.Crypto>): Promise<A> =>
 	Effect.runPromise(Effect.provide(effect, NodeCrypto.layer));
 
-describe("parseIntegrity", () => {
-	it("parses a single hash", () => {
-		expect(parseIntegrity(`sha512-${sha512}`)).toEqual([
-			{ algorithm: "sha512", digest: sha512 },
-		]);
-	});
-
-	it("parses several space-separated hashes", () => {
-		const parsed = parseIntegrity(`sha1-abc sha512-${sha512}`);
-		expect(parsed.map((h) => h.algorithm)).toEqual(["sha1", "sha512"]);
-	});
-
-	it("ignores algorithms it cannot compute", () => {
-		expect(parseIntegrity("md5-abc")).toEqual([]);
-	});
-
-	it.each(["", "   ", "notahash", "-abc", "sha512-"])("returns nothing for %s", (input) => {
-		expect(parseIntegrity(input)).toEqual([]);
-	});
-});
-
 describe("verify", () => {
-	it("accepts matching SRI", async () => {
-		expect(await run(verify(bytes, { integrity: `sha512-${sha512}` }))).toEqual({
-			_tag: "Verified",
-			using: "sha512",
-		});
+	it.each([
+		["sha512", base64("sha512")],
+		["sha384", base64("sha384")],
+		["sha256", hex("sha256")],
+		["sha1", hex("sha1")],
+	])("accepts a matching %s digest in its own encoding", async (algorithm, hash) => {
+		expect(await run(verify(bytes, [hash]))).toEqual({ _tag: "Verified", using: algorithm });
 	});
 
-	it("rejects a mismatch and reports both digests", async () => {
-		expect(await run(verify(bytes, { integrity: "sha512-AAAA" }))).toEqual({
-			_tag: "Mismatch",
-			expected: "sha512-AAAA",
-			actual: `sha512-${sha512}`,
-		});
+	it("matches a hex digest in either case, and a base64 one exactly", async () => {
+		const upper = { ...hex("sha256"), digest: hex("sha256").digest.toUpperCase() };
+		const swapped = { ...base64("sha512"), digest: base64("sha512").digest.toUpperCase() };
+
+		expect.soft((await run(verify(bytes, [upper])))._tag).toBe("Verified");
+		expect.soft((await run(verify(bytes, [swapped])))._tag).toBe("Mismatch");
 	});
 
-	// Old published versions predate SRI entirely.
-	it("falls back to shasum", async () => {
-		expect(await run(verify(bytes, { shasum: sha1Hex }))).toEqual({
+	it("rejects a mismatch and reports both digests in the hash's encoding", async () => {
+		expect
+			.soft(
+				await run(
+					verify(bytes, [
+						{ algorithm: "sha512", digest: "AAAA", encoding: HashEncoding.Base64 },
+					]),
+				),
+			)
+			.toEqual({
+				_tag: "Mismatch",
+				expected: "sha512-AAAA",
+				actual: `sha512-${base64("sha512").digest}`,
+			});
+		expect
+			.soft(
+				await run(
+					verify(bytes, [
+						{ algorithm: "sha256", digest: "DEADBEEF", encoding: HashEncoding.Hex },
+					]),
+				),
+			)
+			.toEqual({
+				_tag: "Mismatch",
+				expected: "sha256-DEADBEEF",
+				actual: `sha256-${hex("sha256").digest}`,
+			});
+	});
+
+	it("checks only the strongest algorithm offered, wherever it is listed", async () => {
+		const wrong = { ...base64("sha512"), digest: "AAAA" };
+
+		expect
+			.soft(await run(verify(bytes, [hex("sha1"), base64("sha512"), hex("sha256")])))
+			.toEqual({ _tag: "Verified", using: "sha512" });
+		expect.soft((await run(verify(bytes, [hex("sha1"), wrong])))._tag).toBe("Mismatch");
+		expect
+			.soft(await run(verify(bytes, [{ ...hex("sha1"), digest: "00" }, base64("sha512")])))
+			.toEqual({ _tag: "Verified", using: "sha512" });
+	});
+
+	it("checks the first of two hashes under one algorithm", async () => {
+		const wrong = { ...base64("sha512"), digest: "AAAA" };
+
+		expect.soft((await run(verify(bytes, [base64("sha512"), wrong])))._tag).toBe("Verified");
+		expect.soft((await run(verify(bytes, [wrong, base64("sha512")])))._tag).toBe("Mismatch");
+	});
+
+	it("skips an algorithm it cannot compute when it can compute another", async () => {
+		const md5 = { algorithm: "md5", digest: "abc", encoding: HashEncoding.Base64 };
+		expect(await run(verify(bytes, [md5, hex("sha1")]))).toEqual({
 			_tag: "Verified",
 			using: "sha1",
-		});
-		expect((await run(verify(bytes, { shasum: "deadbeef" })))._tag).toBe("Mismatch");
-	});
-
-	it("prefers SRI over shasum when both are present", async () => {
-		expect(
-			await run(verify(bytes, { integrity: `sha512-${sha512}`, shasum: "deadbeef" })),
-		).toEqual({
-			_tag: "Verified",
-			using: "sha512",
-		});
-	});
-
-	it("checks against the strongest algorithm offered", async () => {
-		const sha256 = createHash("sha256").update(bytes).digest("base64");
-		expect(
-			await run(verify(bytes, { integrity: `sha256-${sha256} sha512-${sha512}` })),
-		).toEqual({
-			_tag: "Verified",
-			using: "sha512",
 		});
 	});
 
 	// Reported rather than silently treated as a pass — the caller decides.
-	it("reports the absence of any checksum", async () => {
-		expect((await run(verify(bytes, {})))._tag).toBe("Unverifiable");
-		expect((await run(verify(bytes, { integrity: "" })))._tag).toBe("Unverifiable");
-		expect((await run(verify(bytes, { integrity: "md5-abc" })))._tag).toBe("Unverifiable");
+	it("reports the absence of any checksum it can use", async () => {
+		expect.soft((await run(verify(bytes, [])))._tag).toBe("Unverifiable");
+		expect
+			.soft(
+				await run(
+					verify(bytes, [
+						{ algorithm: "md5", digest: "abc", encoding: HashEncoding.Base64 },
+						{ algorithm: "blake2b", digest: "def", encoding: HashEncoding.Hex },
+					]),
+				),
+			)
+			.toEqual({
+				_tag: "Unverifiable",
+				reason: 'no supported algorithm in "md5-abc blake2b-def"',
+			});
 	});
 
 	it("detects a single flipped byte", async () => {
 		const tampered = new Uint8Array(bytes);
 		tampered[0] = defined(tampered[0]) ^ 0x01;
-		expect((await run(verify(tampered, { integrity: `sha512-${sha512}` })))._tag).toBe(
-			"Mismatch",
-		);
+		expect((await run(verify(tampered, [base64("sha512")])))._tag).toBe("Mismatch");
 	});
 });
 
 describe("digest helpers", () => {
 	it("matches node:crypto", async () => {
-		expect(await run(digestOf(bytes, "sha512"))).toBe(sha512);
-		expect(await run(hexDigestOf(bytes, "sha1"))).toBe(sha1Hex);
+		expect.soft(await run(digestOf(bytes, "sha512"))).toBe(base64("sha512").digest);
+		expect.soft(await run(hexDigestOf(bytes, "sha1"))).toBe(hex("sha1").digest);
 	});
 });

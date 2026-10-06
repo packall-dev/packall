@@ -15,9 +15,10 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
+import { HashEncoding } from "../src/enums/hash-encoding.js";
 import type { BundlerError } from "../src/errors.js";
 import { PackageNotFoundError, RegistryUnreachableError } from "../src/errors.js";
-import type { Edge, PackageManifest, Packument } from "../src/registry.js";
+import type { DistHash, Edge, PackageManifest, Packument } from "../src/registry.js";
 import { Registry } from "../src/registry.js";
 import type { FakeMetadata } from "./fake-ecosystem.js";
 
@@ -35,11 +36,11 @@ type VersionSpec = {
 	/** The platforms the version is published for: `linux-x64`. Absent means every one. */
 	readonly platforms?: ReadonlyArray<string>;
 	readonly deprecated?: string;
-	/** The file name the registry serves the tarball under. Defaults to npm's `<bare>-<version>.tgz`. */
+	/** The file name the registry serves the tarball under. Defaults to `<bare>-<version>.tgz`. */
 	readonly filename?: string;
 	/** Tarball payload. Defaults to a deterministic string derived from name@version. */
 	readonly content?: string;
-	/** Publish with a deliberately wrong integrity string, to test verification. */
+	/** Publish with a deliberately wrong checksum, to test verification. */
 	readonly corruptIntegrity?: boolean;
 	/** Publish with no checksum at all. */
 	readonly noIntegrity?: boolean;
@@ -76,8 +77,11 @@ export type CallLog = {
 
 const tarballContent = (name: string, version: string): string => `fake-tarball:${name}@${version}`;
 
-const integrityFor = (content: string): string =>
-	`sha512-${createHash("sha512").update(content).digest("base64")}`;
+const hashFor = (content: string): DistHash => ({
+	algorithm: "sha512",
+	digest: createHash("sha512").update(content).digest("base64"),
+	encoding: HashEncoding.Base64,
+});
 
 /** Builds the service plus its call log. */
 export const makeFakeRegistry = (
@@ -108,14 +112,14 @@ export const makeFakeRegistry = (
 				deprecated: spec.deprecated,
 				dists: [
 					{
-						tarball: `${registryUrl}${name}/-/${filename}`,
+						tarball: `${registryUrl}${name}/${filename}`,
 						filename,
-						integrity:
+						hashes:
 							spec.noIntegrity === true
-								? undefined
+								? []
 								: spec.corruptIntegrity === true
-									? integrityFor(`${content}-tampered`)
-									: integrityFor(content),
+									? [hashFor(`${content}-tampered`)]
+									: [hashFor(content)],
 					},
 				],
 			};
