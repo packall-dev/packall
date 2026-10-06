@@ -8,11 +8,12 @@ export type PlatformTarget = {
 };
 
 /**
- * Which platforms a run bundles for. Each ecosystem decides which of its
- * packages a target matches.
+ * Which platforms a run bundles for. It is handed to each ecosystem, whose own
+ * rules decide which packages it narrows: one may keep a required dependency
+ * whatever it is published for.
  *
- * - `All` — keep everything, whatever a package is published for (the default).
- * - `Targets` — keep only packages that could install on one of these.
+ * - `All` — narrow nothing (the default).
+ * - `Targets` — the targets an ecosystem's rules narrow to.
  */
 export type PlatformFilter =
 	| { readonly _tag: "All" }

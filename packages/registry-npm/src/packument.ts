@@ -10,6 +10,9 @@ import { decodeManifest, decodePackument } from "./schemas/packument.js";
 /** A published npm version: its edges carry their kind, and it carries its platform constraints. */
 export type NpmManifest = PackageManifest<NpmEdgeMetadata, NpmConstraints>;
 
+/** Everything the registry knows about one npm package, with the same metadata. */
+export type NpmPackument = Packument<NpmEdgeMetadata, NpmConstraints>;
+
 type DependencyBlock = Readonly<Record<string, string>> | undefined;
 
 const edgesIn = (
@@ -49,10 +52,7 @@ const edgesIn = (
  * no file name in it, and a bundle keeps npm's layout either way. The URL is
  * still what a download fetches.
  */
-export const parsePackument = (
-	name: string,
-	body: unknown,
-): Packument<NpmEdgeMetadata, NpmConstraints> | null => {
+export const parsePackument = (name: string, body: unknown): NpmPackument | null => {
 	const decoded = decodePackument(body);
 	if (Option.isNone(decoded)) return null;
 	const envelope = decoded.value;

@@ -21,7 +21,7 @@ export { formatByLockfileName, lockfileNamesFor } from "./lockfile/names.js";
 export type { LockfileParseOptions } from "./lockfile/parse.js";
 export { parseLockfile } from "./lockfile/parse.js";
 
-export type { NpmRegistryOptions } from "./registry.js";
+export type { NpmRegistryOptions, NpmRegistryService } from "./registry.js";
 export {
 	encodePackageName,
 	isTransient,
@@ -31,7 +31,7 @@ export {
 	TransportFailureVisibility,
 } from "./registry.js";
 
-export type { NpmManifest } from "./packument.js";
+export type { NpmManifest, NpmPackument } from "./packument.js";
 export { parsePackument } from "./packument.js";
 
 export {

@@ -4,7 +4,7 @@ import type * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 
-import type { BundlerError, PackageDist, PackageManifest, Packument } from "@packall/core";
+import type { BundlerError, PackageDist, PackageManifest } from "@packall/core";
 import {
 	AuthenticationError,
 	packagePath,
@@ -18,6 +18,7 @@ import { authorizationHeader, credentialsFor } from "./npmrc/credentials.js";
 import { emptyNpmrc } from "./npmrc/parse.js";
 import { defaultRegistry, normalizeRegistry, registryForPackage } from "./npmrc/registry.js";
 import type { NpmrcConfig } from "./npmrc/types.js";
+import type { NpmPackument } from "./packument.js";
 import { parsePackument } from "./packument.js";
 import type { RetryPolicy } from "./retry.js";
 import { defaultRetryPolicy, retrying } from "./retry.js";
@@ -126,10 +127,18 @@ export const tarballUrl = (
 		? `${normalizeRegistry(registry)}${packagePath(manifest.name, manifest.version)}`
 		: dist.tarball;
 
+/**
+ * The npm backend's service. It is a `Registry.Service` whose packuments keep
+ * npm's own metadata types, so one can be handed straight to `NpmEcosystem`.
+ */
+export type NpmRegistryService = Omit<Registry.Service, "packument"> & {
+	readonly packument: (packageName: string) => Effect.Effect<NpmPackument, BundlerError>;
+};
+
 /** Builds the registry service. */
 export const make = (
 	options: NpmRegistryOptions = {},
-): Effect.Effect<Registry.Service, never, HttpClient.HttpClient> =>
+): Effect.Effect<NpmRegistryService, never, HttpClient.HttpClient> =>
 	Effect.gen(function* () {
 		// Redirects are followed, and this is not optional in practice: GitLab and
 		// GitHub Packages both answer a tarball request with a 302 into object
@@ -259,9 +268,9 @@ export const make = (
 		 * The dependency walk asks for the same handful of ubiquitous packages
 		 * over and over; without this, `tslib` would be fetched once per dependent.
 		 */
-		const cache = new Map<string, Packument>();
+		const cache = new Map<string, NpmPackument>();
 
-		const packument = (packageName: string): Effect.Effect<Packument, BundlerError> =>
+		const packument = (packageName: string): Effect.Effect<NpmPackument, BundlerError> =>
 			Effect.gen(function* () {
 				const cached = cache.get(packageName);
 				if (cached !== undefined) return cached;

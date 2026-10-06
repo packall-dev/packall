@@ -10,7 +10,6 @@ import type {
 	LockfileName,
 	NoMatchingVersionsError,
 	PackageSpec,
-	Packument,
 	PlatformFilter,
 	Selector,
 	UnrecognizedInputFileError,
@@ -30,7 +29,7 @@ import { DirectOnlyKind, EdgeKind } from "./enums/edge-kind.js";
 import { parseInputFile } from "./input-file.js";
 import { describeError } from "./lockfile/json.js";
 import { formatByLockfileName } from "./lockfile/names.js";
-import type { NpmManifest } from "./packument.js";
+import type { NpmManifest, NpmPackument } from "./packument.js";
 import type { NpmConstraints } from "./platform.js";
 import { declaredPlatforms, isIncluded } from "./platform.js";
 import { compareVersions, selectVersions } from "./versions.js";
@@ -238,7 +237,7 @@ export class NpmEcosystem extends Ecosystem<NpmEdgeMetadata, NpmConstraints> {
 
 	/** Selects by semver: an exact version, a dist-tag, or the best match for a range. */
 	selectVersions(
-		packument: Packument<NpmEdgeMetadata, NpmConstraints>,
+		packument: NpmPackument,
 		selector: Selector,
 		selection: VersionSelection,
 	): Result.Result<ReadonlyArray<string>, SelectionError> {

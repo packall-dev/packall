@@ -63,6 +63,8 @@ In `@packall/registry-npm`:
   and `libc` in `metadata`. A peer that `peerDependenciesMeta` marks optional is not an edge.
   Each edge carries its kind as `metadata`, typed `NpmEdgeMetadata`, and npm's rules read that
   and not the label. `NpmManifest` names the manifest type.
+- `make` returns `NpmRegistryService`, a `Registry.Service` whose `packument` returns
+  `NpmPackument`, so a packument from the backend goes to `NpmEcosystem` with its types intact.
 - `compareVersions` is exported.
 - `selectVersions` takes `maxVersions` as given. The engine passes a positive integer or nothing,
   so call it the same way: it no longer reads zero or a negative number as "no limit".
