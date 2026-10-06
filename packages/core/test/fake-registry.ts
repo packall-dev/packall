@@ -17,18 +17,23 @@ import * as Layer from "effect/Layer";
 
 import type { BundlerError } from "../src/errors.js";
 import { PackageNotFoundError, RegistryUnreachableError } from "../src/errors.js";
-import type { PackageManifest, Packument } from "../src/registry.js";
+import type { Edge, PackageManifest, Packument } from "../src/registry.js";
 import { Registry } from "../src/registry.js";
+import type { FakeMetadata } from "./fake-ecosystem.js";
 
-/** Shorthand for declaring a package version in a test. */
+/**
+ * Shorthand for declaring a package version in a test. Each dependency block
+ * becomes edges with its own label, and only an `optional` edge may fail.
+ */
 type VersionSpec = {
+	/** Edges labelled `prod`. */
 	readonly dependencies?: Record<string, string>;
+	/** Edges labelled `optional`. */
 	readonly optionalDependencies?: Record<string, string>;
+	/** Edges labelled `peer`. */
 	readonly peerDependencies?: Record<string, string>;
-	readonly peerDependenciesMeta?: Record<string, { optional?: boolean }>;
-	readonly os?: ReadonlyArray<string>;
-	readonly cpu?: ReadonlyArray<string>;
-	readonly libc?: ReadonlyArray<string>;
+	/** The platforms the version is published for: `linux-x64`. Absent means every one. */
+	readonly platforms?: ReadonlyArray<string>;
 	readonly deprecated?: string;
 	/** The file name the registry serves the tarball under. Defaults to npm's `<bare>-<version>.tgz`. */
 	readonly filename?: string;
@@ -87,20 +92,19 @@ export const makeFakeRegistry = (
 		const versions = catalog[name];
 		if (versions === undefined) return null;
 
-		const manifests: Record<string, PackageManifest> = {};
+		const manifests: Record<string, PackageManifest<undefined, FakeMetadata>> = {};
 		for (const [version, spec] of Object.entries(versions)) {
 			const content = spec.content ?? tarballContent(name, version);
 			const filename = spec.filename ?? `${bare(name)}-${version}.tgz`;
 			manifests[version] = {
 				name,
 				version,
-				dependencies: spec.dependencies,
-				optionalDependencies: spec.optionalDependencies,
-				peerDependencies: spec.peerDependencies,
-				peerDependenciesMeta: spec.peerDependenciesMeta,
-				os: spec.os,
-				cpu: spec.cpu,
-				libc: spec.libc,
+				edges: [
+					...edgesIn(spec.dependencies, "prod"),
+					...edgesIn(spec.optionalDependencies, "optional"),
+					...edgesIn(spec.peerDependencies, "peer"),
+				],
+				metadata: { platforms: spec.platforms },
 				deprecated: spec.deprecated,
 				dists: [
 					{
@@ -187,6 +191,18 @@ export const layerFakeRegistry = (
 	catalog: Catalog,
 	options: FakeRegistryOptions = {},
 ): Layer.Layer<Registry> => Layer.succeed(Registry)(makeFakeRegistry(catalog, options).service);
+
+const edgesIn = (
+	block: Record<string, string> | undefined,
+	label: string,
+): ReadonlyArray<Edge<undefined>> =>
+	Object.entries(block ?? {}).map(([name, requirement]) => ({
+		name,
+		requirement,
+		optional: label === "optional",
+		label,
+		metadata: undefined,
+	}));
 
 const bare = (name: string): string =>
 	name.startsWith("@") ? name.slice(name.indexOf("/") + 1) : name;

@@ -1,18 +1,29 @@
 import * as Option from "effect/Option";
 
 import type { InputFileOptions, InputFileResult, PackageSpec } from "@packall/core";
-import {
-	InputFileKind,
-	InvalidInputFileError,
-	parseDependencyTarget,
-	UnrecognizedInputFileError,
-} from "@packall/core";
+import { InputFileKind, InvalidInputFileError, UnrecognizedInputFileError } from "@packall/core";
+import { parseDependencyTarget } from "./dependency-range.js";
+import type { NpmEdgeMetadata } from "./enums/edge-kind.js";
+import { DirectOnlyKind } from "./enums/edge-kind.js";
 import type { LockfileFormat } from "./enums/lockfile-format.js";
 import { detectLockfile } from "./lockfile/detect.js";
 import { describeError } from "./lockfile/json.js";
 import { parseLockfile } from "./lockfile/parse.js";
 import type { PackageJson } from "./schemas/package-json.js";
 import { decodePackageJson } from "./schemas/package-json.js";
+
+/** How npm reads an input file. */
+export type NpmInputFileOptions = InputFileOptions & {
+	/**
+	 * Include `devDependencies`.
+	 *
+	 * On by default in the CLI: if you are pointing this tool at a package.json,
+	 * you are almost certainly trying to make that project installable behind
+	 * the firewall, and a project without its dev tooling does not build.
+	 * `--prod` turns it off.
+	 */
+	readonly includeDev: boolean;
+};
 
 /**
  * Parses the content of an input file: a package.json or a lockfile.
@@ -25,8 +36,8 @@ import { decodePackageJson } from "./schemas/package-json.js";
 export const parseInputFile = (
 	filePath: string,
 	content: string,
-	options: InputFileOptions,
-): InputFileResult => {
+	options: NpmInputFileOptions,
+): InputFileResult<NpmEdgeMetadata> => {
 	const trimmed = content.trim();
 	if (trimmed.length === 0) {
 		throw new InvalidInputFileError(filePath, "file is empty");
@@ -58,13 +69,15 @@ const fromLockfile = (
 	filePath: string,
 	content: string,
 	format: LockfileFormat,
-	options: InputFileOptions,
-): InputFileResult => {
+	options: NpmInputFileOptions,
+): InputFileResult<NpmEdgeMetadata> => {
 	const lockfile = parseLockfile(filePath, content, format, { importer: options.importer });
 
 	// The same devDependency rule as a package.json, applied to the pinned roots
 	// so that `specs` shows exactly what the run will bundle.
-	const roots = lockfile.roots.filter((root) => options.includeDev || root.kind !== "dev");
+	const roots = lockfile.roots.filter(
+		(root) => options.includeDev || root.metadata.kind !== DirectOnlyKind.Dev,
+	);
 
 	return {
 		kind: InputFileKind.Lockfile,
@@ -85,8 +98,8 @@ const fromLockfile = (
 const fromPackageJson = (
 	filePath: string,
 	content: string,
-	options: InputFileOptions,
-): InputFileResult => {
+	options: NpmInputFileOptions,
+): InputFileResult<NpmEdgeMetadata> => {
 	const parsed = parsePackageJson(filePath, content);
 
 	const specs: Array<PackageSpec> = [];

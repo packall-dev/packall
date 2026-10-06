@@ -1,5 +1,6 @@
 import type { LockedTree } from "@packall/core";
 import { LockfileError } from "@packall/core";
+import type { NpmEdgeMetadata } from "../enums/edge-kind.js";
 import { LockfileFormat } from "../enums/lockfile-format.js";
 import { parseBunLockfile } from "./bun.js";
 import { detectLockfile } from "./detect.js";
@@ -31,7 +32,7 @@ export const parseLockfile = (
 	content: string,
 	format?: LockfileFormat,
 	options: LockfileParseOptions = {},
-): LockedTree => {
+): LockedTree<NpmEdgeMetadata> => {
 	const resolved = format ?? resolveFormat(path, content);
 	const importer = options.importer;
 	switch (resolved) {

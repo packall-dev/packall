@@ -1,11 +1,15 @@
 import type { LockedEdge, LockedTree } from "@packall/core";
-import { EdgeKind, LockedRootKind, isRecord } from "@packall/core";
+import { isRecord } from "@packall/core";
+import type { NpmEdgeMetadata } from "../enums/edge-kind.js";
+import { EdgeKind, LockedRootKind } from "../enums/edge-kind.js";
 import { LockfileFormat } from "../enums/lockfile-format.js";
 import { optionalPeerNames, parseJsonObject, stringOr, stringRecord } from "./json.js";
 import {
 	asExactVersion,
 	fieldByRootKind,
 	importerKey,
+	lockedEdge,
+	lockedRoot,
 	notCovered,
 	TreeBuilder,
 } from "./tree-builder.js";
@@ -44,7 +48,7 @@ export const parseNpmLockfile = (
 	path: string,
 	content: string,
 	importer: string | undefined,
-): LockedTree => {
+): LockedTree<NpmEdgeMetadata> => {
 	const root = parseJsonObject(path, content);
 	const version = String(root["lockfileVersion"] ?? "?");
 	const builder = new TreeBuilder();
@@ -179,8 +183,8 @@ const edgesOf = (
 	builder: TreeBuilder,
 	entries: ReadonlyMap<string, NpmEntry>,
 	entry: NpmEntry,
-): ReadonlyArray<LockedEdge> => {
-	const edges: Array<LockedEdge> = [];
+): ReadonlyArray<LockedEdge<NpmEdgeMetadata>> => {
+	const edges: Array<LockedEdge<NpmEdgeMetadata>> = [];
 
 	const add = (names: ReadonlyArray<string>, kind: EdgeKind): void => {
 		for (const name of names) {
@@ -194,7 +198,7 @@ const edgesOf = (
 					builder.dangling(`${entry.realName}@${entry.version}`, name);
 				continue;
 			}
-			edges.push({ name: target.realName, version: target.version, kind });
+			edges.push(lockedEdge(target.realName, target.version, kind));
 		}
 	};
 
@@ -240,12 +244,7 @@ const collectRoots = (
 				const targetPath = resolveNestedEdge(entries, from, name);
 				const target = targetPath === null ? undefined : entries.get(targetPath);
 				if (target === undefined) continue;
-				builder.addRoot({
-					name: target.realName,
-					version: target.version,
-					kind,
-					specifier,
-				});
+				builder.addRoot(lockedRoot(target.realName, target.version, kind, specifier));
 			}
 		}
 	};
@@ -272,11 +271,7 @@ const collectRoots = (
 	// v1 records no project entry at all, so every top-level install is direct.
 	for (const entry of entries.values()) {
 		if (entry.path.includes(NESTING)) continue;
-		builder.addRoot({
-			name: entry.realName,
-			version: entry.version,
-			kind: LockedRootKind.Prod,
-		});
+		builder.addRoot(lockedRoot(entry.realName, entry.version, LockedRootKind.Prod));
 	}
 };
 

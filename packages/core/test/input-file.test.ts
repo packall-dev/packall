@@ -22,7 +22,7 @@ describe("readInputFile", () => {
 		const main = new FakeEcosystem("main");
 		const other = new FakeEcosystem("other");
 		const read = (filePath: string, ecosystems = makeEcosystems(main, [other])) =>
-			readInputFile(filePath, ecosystems, { includeDev: true }).pipe(
+			readInputFile(filePath, ecosystems, { importer: "member" }).pipe(
 				Effect.provide(fileSystem),
 			);
 		return { main, other, read };
@@ -34,7 +34,7 @@ describe("readInputFile", () => {
 
 		expect.soft(result.specs.map((spec) => spec.name)).toEqual(["alpha", "beta"]);
 		expect.soft(main.files).toEqual([
-			{ filePath: "deps.fake", content: "alpha@1.2.3\nbeta", options: { includeDev: true } },
+			{ filePath: "deps.fake", content: "alpha@1.2.3\nbeta", options: { importer: "member" } },
 		]);
 		expect.soft(other.files).toEqual([]);
 	});

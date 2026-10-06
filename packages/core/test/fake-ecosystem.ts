@@ -1,27 +1,70 @@
 /**
  * In-memory ecosystems for tests.
  *
- * Core parses specs and reads input files only through the ecosystems it is
- * given, so its tests bring their own: a `name@selector` grammar close enough
- * to npm's for the engine tests, with none of npm's name rules, and an input
- * file that is a list of those specs.
+ * Core reaches every rule of an ecosystem through the ones it is given, so its
+ * tests bring their own: a `name@selector` grammar with dotted numeric
+ * versions, `^` and `~` ranges, and an input file that is a list of those
+ * specs.
  */
 import * as Result from "effect/Result";
-import semver from "semver";
 
-import type { InputFileOptions, InputFileResult } from "../src/ecosystem/ecosystem.js";
+import type {
+	EdgeTarget,
+	InputFileOptions,
+	InputFileResult,
+	VersionSelection,
+} from "../src/ecosystem/ecosystem.js";
 import { Ecosystem } from "../src/ecosystem/ecosystem.js";
 import type { Ecosystems } from "../src/ecosystem/ecosystems.js";
 import { makeEcosystems, parseSpec as parseRouted } from "../src/ecosystem/ecosystems.js";
 import { InputFileKind } from "../src/enums/input-file-kind.js";
-import { InvalidSpecError, UnrecognizedInputFileError } from "../src/errors.js";
+import {
+	InvalidSpecError,
+	NoMatchingVersionsError,
+	UnrecognizedInputFileError,
+	VersionNotFoundError,
+} from "../src/errors.js";
+import type { Edge, PackageManifest, Packument } from "../src/registry.js";
 import type { PackageSpec, Selector } from "../src/spec.js";
+
+/** What a fake package carries: the platforms it is published for, when it names any. */
+export type FakeMetadata = { readonly platforms?: ReadonlyArray<string> | undefined };
+
+type FakeManifest = PackageManifest<undefined, FakeMetadata>;
+
+const EXACT_RE = /^\d+\.\d+\.\d+(-[\w.]+)?$/;
+const RANGE_RE = /^(\*|[\^~]\d+(\.\d+){0,2})$/;
 
 const selectorOf = (text: string): Selector => {
 	if (text.length === 0) return { _tag: "Tag", tag: "latest" };
-	if (semver.valid(text) !== null) return { _tag: "Exact", version: text };
-	if (semver.validRange(text) !== null) return { _tag: "Range", range: text };
+	if (EXACT_RE.test(text)) return { _tag: "Exact", version: text };
+	if (RANGE_RE.test(text)) return { _tag: "Range", range: text };
 	return { _tag: "Tag", tag: text };
+};
+
+const numbersOf = (version: string): ReadonlyArray<number> =>
+	(version.split("-")[0] ?? "").split(".").map(Number);
+
+/** Orders dotted numeric versions, a prerelease before the release it leads to. */
+const compare = (a: string, b: string): number => {
+	const [left, right] = [numbersOf(a), numbersOf(b)];
+	for (let index = 0; index < 3; index++) {
+		const difference = (left[index] ?? 0) - (right[index] ?? 0);
+		if (difference !== 0) return difference;
+	}
+	return Number(b.includes("-")) - Number(a.includes("-"));
+};
+
+/** `*` takes any version; `^1.2` and `~1.2` take one at or above it in the same major or minor. */
+const satisfies = (version: string, range: string): boolean => {
+	if (range === "*") return true;
+	const floor = numbersOf(range.slice(1));
+	const held = range.startsWith("^") ? 1 : 2;
+	const numbers = numbersOf(version);
+	return (
+		floor.slice(0, held).every((part, index) => numbers[index] === part) &&
+		compare(version, range.slice(1)) >= 0
+	);
 };
 
 /** One call to `FakeEcosystem.readInputFile`. */
@@ -31,13 +74,40 @@ type FileRead = {
 	readonly options: InputFileOptions;
 };
 
-/** An ecosystem with this id and a `name@selector` grammar, which records what it was handed. */
-export class FakeEcosystem extends Ecosystem {
+/** How a fake ecosystem answers for its edges and packages. */
+export type FakeEcosystemOptions = {
+	/** Labels of the edges the run does not follow. */
+	readonly skip?: ReadonlyArray<string>;
+	/** The platforms an optional edge is kept for. Absent keeps every one. */
+	readonly platforms?: ReadonlyArray<string>;
+	/** Order versions backwards, so the oldest is the best match and sorts last. */
+	readonly oldestFirst?: boolean;
+};
+
+/**
+ * An ecosystem with this id and a `name@selector` grammar, which records what
+ * it was handed.
+ *
+ * A requirement written `alias:<name>@<selector>` points at the package named
+ * there, and any other requirement holding a `:` is one no registry serves.
+ */
+export class FakeEcosystem extends Ecosystem<undefined, FakeMetadata> {
 	readonly seen: Array<string> = [];
 	readonly files: Array<FileRead> = [];
+	/** The name of every edge this ecosystem was asked about, once each. */
+	readonly edges = new Set<string>();
+	/** The name of the package in each call to `includes`, in order. */
+	readonly judged: Array<string> = [];
+	/** The name of the package in each call to `selectVersions`, in order. */
+	readonly selected: Array<string> = [];
+	/** The `maxVersions` each call to `selectVersions` was handed, in order. */
+	readonly limits: Array<number | undefined> = [];
 	readonly lockfiles = [{ name: "fake.lock", format: "fake" }];
 
-	constructor(readonly id: string) {
+	constructor(
+		readonly id: string,
+		private readonly options: FakeEcosystemOptions = {},
+	) {
 		super();
 	}
 
@@ -68,7 +138,7 @@ export class FakeEcosystem extends Ecosystem {
 		filePath: string,
 		content: string,
 		options: InputFileOptions,
-	): Result.Result<InputFileResult, UnrecognizedInputFileError> {
+	): Result.Result<InputFileResult<undefined>, UnrecognizedInputFileError> {
 		this.files.push({ filePath, content, options });
 
 		const specs: Array<PackageSpec> = [];
@@ -81,10 +151,105 @@ export class FakeEcosystem extends Ecosystem {
 
 		return Result.succeed({ kind: InputFileKind.PackageJson, specs, warnings: [] });
 	}
+
+	selectVersions(
+		packument: Packument<undefined, FakeMetadata>,
+		selector: Selector,
+		selection: VersionSelection,
+	): Result.Result<ReadonlyArray<string>, VersionNotFoundError | NoMatchingVersionsError> {
+		this.selected.push(packument.name);
+		this.limits.push(selection.maxVersions);
+		const available = Object.keys(packument.versions).toSorted((a, b) =>
+			this.compareVersions(a, b),
+		);
+
+		if (selector._tag === "Exact") {
+			return available.includes(selector.version)
+				? Result.succeed([selector.version])
+				: Result.fail(
+						new VersionNotFoundError(packument.name, selector.version, available),
+					);
+		}
+
+		if (selector._tag === "Tag") {
+			const version = packument.distTags[selector.tag];
+			return version !== undefined && available.includes(version)
+				? Result.succeed([version])
+				: Result.fail(new NoMatchingVersionsError(packument.name, selector.tag, available));
+		}
+
+		const satisfying = available
+			.filter(
+				(version) =>
+					(selection.includePrerelease || !version.includes("-")) &&
+					satisfies(version, selector.range),
+			)
+			.toReversed();
+		if (satisfying.length === 0) {
+			return Result.fail(
+				new NoMatchingVersionsError(packument.name, selector.range, available),
+			);
+		}
+
+		return Result.succeed(
+			selection.all ? satisfying.slice(0, selection.maxVersions) : satisfying.slice(0, 1),
+		);
+	}
+
+	compareVersions(a: string, b: string): number {
+		return this.options.oldestFirst === true ? compare(b, a) : compare(a, b);
+	}
+
+	followsEdge(edge: Edge<undefined>): boolean {
+		this.edges.add(edge.name);
+		return this.options.skip?.includes(edge.label) !== true;
+	}
+
+	edgeTarget(edge: Edge<undefined>): EdgeTarget {
+		this.edges.add(edge.name);
+		const { requirement } = edge;
+
+		if (requirement.startsWith("alias:")) {
+			const at = requirement.lastIndexOf("@");
+			return {
+				_tag: "Registry",
+				name: requirement.slice("alias:".length, at),
+				selector: selectorOf(requirement.slice(at + 1)),
+			};
+		}
+		if (requirement.includes(":")) {
+			return { _tag: "Unsupported", reason: "no registry serves it" };
+		}
+
+		return { _tag: "Registry", name: edge.name, selector: selectorOf(requirement) };
+	}
+
+	/** An optional edge keeps a package published for one of the run's platforms, or for none. */
+	includes(edge: Edge<undefined>, manifest: FakeManifest): boolean {
+		this.edges.add(edge.name);
+		this.judged.push(manifest.name);
+
+		const wanted = this.options.platforms;
+		const published = this.platformsOf(manifest);
+		if (!edge.optional || wanted === undefined || published.length === 0) return true;
+		return published.some((platform) => wanted.includes(platform));
+	}
+
+	platformsOf(manifest: FakeManifest): ReadonlyArray<string> {
+		return manifest.metadata.platforms ?? [];
+	}
+
+	manifestOptions(): Readonly<Record<string, unknown>> {
+		return { [`${this.id}Skips`]: this.options.skip ?? [] };
+	}
 }
 
 /** A run whose only ecosystem is a fake one. */
 export const fakeEcosystems: Ecosystems = makeEcosystems(new FakeEcosystem("fake"));
+
+/** A run whose only ecosystem is a fake one with these options. */
+export const fakeEcosystemsWith = (options: FakeEcosystemOptions): Ecosystems =>
+	makeEcosystems(new FakeEcosystem("fake", options));
 
 /** Parses a spec for the engine tests, which only ever give valid ones. */
 export const parseSpec = (raw: string): PackageSpec =>

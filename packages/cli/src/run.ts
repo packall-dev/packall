@@ -69,9 +69,15 @@ export const run = (config: Config) => {
 			tty.write(`  warning: ${warning}\n`);
 		}
 
+		const npmOptions = {
+			optional: config.optional,
+			peer: config.peer,
+			dev: !config.prod,
+			platforms,
+		};
+
 		const options: BundleContext = {
-			ecosystems: ecosystemsFor(config.ecosystem),
-			scope: { optional: config.optional, peer: config.peer, platforms },
+			ecosystems: ecosystemsFor(config.ecosystem, npmOptions),
 			allVersions: config.allVersions,
 			maxVersions: Option.getOrUndefined(config.maxVersions),
 			includePrerelease: config.includePrerelease,
@@ -115,6 +121,7 @@ export const run = (config: Config) => {
 		// answering the layout prompt makes `--json` report the layout you
 		// declined, and the echoed command reproduces the wrong run.
 		let settled: BundleContext = options;
+		let settledPlatforms = platforms;
 
 		// One entry point for both graphs, so the platform re-plan below rebuilds
 		// the lockfile's and the specs' together, and the pinned one stays pinned.
@@ -123,7 +130,6 @@ export const run = (config: Config) => {
 				? plan(specs, current)
 				: planLocked(input.lockfile, {
 						...current,
-						includeDev: !config.prod,
 						declared: input.declared,
 						specs,
 					});
@@ -137,13 +143,21 @@ export const run = (config: Config) => {
 			const chosen = yield* choosePlatforms(
 				first,
 				config,
-				options.scope.platforms,
+				platforms,
+				options.ecosystems,
 				canPrompt,
 			);
+			settledPlatforms = chosen;
 			const narrowed =
-				chosen === options.scope.platforms
+				chosen === platforms
 					? options
-					: { ...options, scope: { ...options.scope, platforms: chosen } };
+					: {
+							...options,
+							ecosystems: ecosystemsFor(config.ecosystem, {
+								...npmOptions,
+								platforms: chosen,
+							}),
+						};
 			const resolution = narrowed === options ? first : yield* runPlan(narrowed);
 
 			const layout = yield* chooseLayout(resolution, config, narrowed.layout, canPrompt);
@@ -195,9 +209,9 @@ export const run = (config: Config) => {
 						skipLockfile: input.lockfile === undefined && input.detectionRan === true,
 						layout: settled.layout,
 						outDir: settled.outDir,
-						platforms: formatPlatformFilter(settled.scope.platforms),
-						optional: settled.scope.optional,
-						peer: settled.scope.peer,
+						platforms: formatPlatformFilter(settledPlatforms),
+						optional: config.optional,
+						peer: config.peer,
 						allVersions: settled.allVersions,
 						maxVersions: Option.getOrUndefined(config.maxVersions),
 						includePrerelease: settled.includePrerelease,

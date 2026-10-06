@@ -191,7 +191,6 @@ export const pinFromLockfile = (
 		if (chosen === null) return null;
 
 		const parsed = yield* readInputFile(chosen.path, ecosystems, {
-			includeDev: !config.prod,
 			// Only scope when the file was found by walking up. A sibling lockfile
 			// belongs to this project whole, and pinning it to importer "." would
 			// reject the single-project files that have no workspace entries at all.

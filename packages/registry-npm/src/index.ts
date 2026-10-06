@@ -1,7 +1,19 @@
-export { NpmEcosystem, validatePackageName } from "./ecosystem.js";
+export type { NpmEcosystemOptions, NpmManifestOptions } from "./ecosystem.js";
+export { defaultNpmEcosystemOptions, NpmEcosystem, validatePackageName } from "./ecosystem.js";
 
+export type { NpmEdgeMetadata } from "./enums/edge-kind.js";
+export { DirectOnlyKind, EdgeKind, LockedRootKind } from "./enums/edge-kind.js";
 export { LockfileFormat } from "./enums/lockfile-format.js";
 
+export type { DependencyTarget } from "./dependency-range.js";
+export { parseDependencyTarget } from "./dependency-range.js";
+
+export { compareVersions, selectVersions } from "./versions.js";
+
+export type { NpmConstraints } from "./platform.js";
+export { isIncluded } from "./platform.js";
+
+export type { NpmInputFileOptions } from "./input-file.js";
 export { parseInputFile } from "./input-file.js";
 export type { LockfileDetection } from "./lockfile/detect.js";
 export { detectLockfile } from "./lockfile/detect.js";
@@ -9,7 +21,7 @@ export { formatByLockfileName, lockfileNamesFor } from "./lockfile/names.js";
 export type { LockfileParseOptions } from "./lockfile/parse.js";
 export { parseLockfile } from "./lockfile/parse.js";
 
-export type { NpmRegistryOptions } from "./registry.js";
+export type { NpmRegistryOptions, NpmRegistryService } from "./registry.js";
 export {
 	encodePackageName,
 	isTransient,
@@ -19,6 +31,7 @@ export {
 	TransportFailureVisibility,
 } from "./registry.js";
 
+export type { NpmManifest, NpmPackument } from "./packument.js";
 export { parsePackument } from "./packument.js";
 
 export {

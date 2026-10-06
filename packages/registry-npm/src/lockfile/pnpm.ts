@@ -2,16 +2,19 @@ import semver from "semver";
 import { parse as parseYaml } from "yaml";
 
 import type { LockedEdge, LockedTree } from "@packall/core";
-import {
-	EdgeKind,
-	LockedRootKind,
-	LockfileError,
-	isRecord,
-	parseDependencyTarget,
-} from "@packall/core";
+import { LockfileError, isRecord } from "@packall/core";
+import { parseDependencyTarget } from "../dependency-range.js";
+import type { NpmEdgeMetadata } from "../enums/edge-kind.js";
+import { EdgeKind, LockedRootKind } from "../enums/edge-kind.js";
 import { LockfileFormat } from "../enums/lockfile-format.js";
 import { describeError } from "./json.js";
-import { fieldByRootKind, notCovered, TreeBuilder } from "./tree-builder.js";
+import {
+	fieldByRootKind,
+	lockedEdge,
+	lockedRoot,
+	notCovered,
+	TreeBuilder,
+} from "./tree-builder.js";
 
 /** `name@version`, as a snapshot or importer entry resolves to. */
 type PnpmReference = {
@@ -26,7 +29,7 @@ export const parsePnpmLockfile = (
 	path: string,
 	content: string,
 	importer: string | undefined,
-): LockedTree => {
+): LockedTree<NpmEdgeMetadata> => {
 	let root: unknown;
 	try {
 		root = parseYaml(content);
@@ -80,8 +83,8 @@ const edgesOf = (
 	builder: TreeBuilder,
 	from: PnpmReference,
 	snapshot: Record<string, unknown>,
-): ReadonlyArray<LockedEdge> => {
-	const edges: Array<LockedEdge> = [];
+): ReadonlyArray<LockedEdge<NpmEdgeMetadata>> => {
+	const edges: Array<LockedEdge<NpmEdgeMetadata>> = [];
 
 	const add = (field: string, kind: EdgeKind): void => {
 		const entries = snapshot[field];
@@ -93,7 +96,7 @@ const edgesOf = (
 				if (kind === EdgeKind.Prod) builder.dangling(`${from.name}@${from.version}`, name);
 				continue;
 			}
-			edges.push({ ...target, kind });
+			edges.push(lockedEdge(target.name, target.version, kind));
 		}
 	};
 
@@ -148,7 +151,7 @@ const collectRoots = (
 					isRecord(raw) && typeof raw["specifier"] === "string"
 						? raw["specifier"]
 						: undefined;
-				builder.addRoot({ ...target, kind, specifier });
+				builder.addRoot(lockedRoot(target.name, target.version, kind, specifier));
 			}
 		}
 	}

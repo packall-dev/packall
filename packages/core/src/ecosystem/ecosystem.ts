@@ -5,13 +5,16 @@ import type {
 	InvalidInputFileError,
 	InvalidSpecError,
 	LockfileError,
+	NoMatchingVersionsError,
 	UnrecognizedInputFileError,
+	VersionNotFoundError,
 } from "../errors.js";
 import type { LockedTree } from "../lockfile/types.js";
-import type { PackageSpec } from "../spec.js";
+import type { Edge, PackageManifest, Packument } from "../registry.js";
+import type { PackageSpec, Selector } from "../spec.js";
 
-/** What an ecosystem read from an input file. */
-export type InputFileResult = {
+/** What an ecosystem read from an input file. `EdgeMetadata` is what it keeps on a lockfile's edges. */
+export type InputFileResult<EdgeMetadata = unknown> = {
 	readonly kind: InputFileKind;
 	readonly specs: ReadonlyArray<PackageSpec>;
 	/** Entries that were recognised but cannot be bundled from a registry. */
@@ -23,31 +26,23 @@ export type InputFileResult = {
 	 * from this — see `locked-resolve` for why re-resolving the roots' ranges
 	 * would quietly produce a different bundle.
 	 */
-	readonly lockfile?: LockedTree | undefined;
+	readonly lockfile?: LockedTree<EdgeMetadata> | undefined;
 	/**
-	 * Names from the blocks a package.json always installs — `dependencies` and,
-	 * unless `--prod`, `devDependencies`.
+	 * Names of the entries a manifest always installs.
 	 *
-	 * Used to check a lockfile against the manifest beside it. Deliberately
-	 * excludes optional and peer entries: both are legitimately absent from a
-	 * lockfile (an optional dependency that failed to build, a peer the consumer
-	 * is expected to supply), so including them would turn a useful staleness
-	 * check into a false alarm.
+	 * Used to check a lockfile against the manifest beside it. An entry that may
+	 * legitimately be absent from a lockfile, such as an optional dependency
+	 * that failed to build, stays out: including it would turn a useful
+	 * staleness check into a false alarm.
 	 */
 	readonly required?: ReadonlyArray<string> | undefined;
 };
 
-/** How an input file is read: which of its entries become root specs. */
+/**
+ * How an input file is read. Which of its entries become root specs is the
+ * ecosystem's own to decide, from the options it was built with.
+ */
 export type InputFileOptions = {
-	/**
-	 * Include `devDependencies`.
-	 *
-	 * On by default: if you are pointing this tool at a package.json, you are
-	 * almost certainly trying to make that project installable behind the
-	 * firewall, and a project without its dev tooling does not build. `--prod`
-	 * turns it off.
-	 */
-	readonly includeDev: boolean;
 	/**
 	 * For a lockfile, which workspace member's dependencies are the roots.
 	 *
@@ -68,6 +63,26 @@ export type LockfileName = {
 	readonly format: string;
 };
 
+/** How a selector is narrowed to versions. */
+export type VersionSelection = {
+	/** Take every version a range admits, and not only the best. */
+	readonly all: boolean;
+	/**
+	 * With `all`, keep at most this many, best first. The engine passes a
+	 * positive integer or nothing, so an implementation need not check it.
+	 */
+	readonly maxVersions?: number | undefined;
+	/** Let prereleases satisfy ranges that would not normally admit them. */
+	readonly includePrerelease: boolean;
+};
+
+/** What an edge points at, once its ecosystem has read the requirement. */
+export type EdgeTarget =
+	/** A package a registry serves. `name` is the edge's own unless the requirement names another. */
+	| { readonly _tag: "Registry"; readonly name: string; readonly selector: Selector }
+	/** Something no registry serves, and why. */
+	| { readonly _tag: "Unsupported"; readonly reason: string };
+
 /**
  * The rules of one package ecosystem, answered as if it were the only one in
  * the run.
@@ -75,8 +90,12 @@ export type LockfileName = {
  * Each implementation lives with its ecosystem's registry backend, and the
  * application composes the ones it supports into a router with
  * `makeEcosystems`.
+ *
+ * `EdgeMetadata` and `PackageMetadata` are what the ecosystem keeps on an edge
+ * and on a manifest. The engine carries both and reads neither, and hands
+ * every edge and manifest back to the ecosystem its package names.
  */
-export abstract class Ecosystem {
+export abstract class Ecosystem<EdgeMetadata = unknown, PackageMetadata = unknown> {
 	/** Names the ecosystem, and is the prefix that selects it: `npm` in `npm:react`. */
 	abstract readonly id: string;
 
@@ -115,7 +134,61 @@ export abstract class Ecosystem {
 		content: string,
 		options: InputFileOptions,
 	): Result.Result<
-		InputFileResult,
+		InputFileResult<EdgeMetadata>,
 		InvalidInputFileError | UnrecognizedInputFileError | LockfileError
 	>;
+
+	/**
+	 * The versions of a package that a selector names, best first. A range
+	 * yields its one best match unless `selection.all` asks for every match.
+	 *
+	 * Fails with `VersionNotFoundError` when an exact version is not published,
+	 * and with `NoMatchingVersionsError` when no version satisfies a range or a
+	 * tag.
+	 */
+	abstract selectVersions(
+		packument: Packument<EdgeMetadata, PackageMetadata>,
+		selector: Selector,
+		selection: VersionSelection,
+	): Result.Result<ReadonlyArray<string>, VersionNotFoundError | NoMatchingVersionsError>;
+
+	/**
+	 * Orders two versions of one package: negative when `a` is the older, zero
+	 * when they are the same version.
+	 */
+	abstract compareVersions(a: string, b: string): number;
+
+	/** Whether this run follows an edge. One it does not follow is never resolved. */
+	abstract followsEdge(edge: Edge<EdgeMetadata>): boolean;
+
+	/** Reads an edge's requirement as the package and selector to resolve. */
+	abstract edgeTarget(edge: Edge<EdgeMetadata>): EdgeTarget;
+
+	/**
+	 * Whether the package an edge led to belongs in a bundle for the platforms
+	 * the run targets. `manifest` is the version the edge resolved to.
+	 */
+	abstract includes(
+		edge: Edge<EdgeMetadata>,
+		manifest: PackageManifest<EdgeMetadata, PackageMetadata>,
+	): boolean;
+
+	/**
+	 * The platforms a version names that a run could be narrowed to, as
+	 * `--platform` spells them: `linux-x64`, `win32`. They are the choices an
+	 * interactive run offers.
+	 *
+	 * An empty list does not mean the version installs anywhere. A version
+	 * whose constraint names no platform outright, such as "not win32", also
+	 * has none to list. `includes` decides whether a version fits a target.
+	 */
+	abstract platformsOf(
+		manifest: PackageManifest<EdgeMetadata, PackageMetadata>,
+	): ReadonlyArray<string>;
+
+	/**
+	 * This ecosystem's part of the options block in a bundle's manifest: the
+	 * options it was built with, under the keys it writes them as.
+	 */
+	abstract manifestOptions(): Readonly<Record<string, unknown>>;
 }

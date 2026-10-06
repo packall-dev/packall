@@ -1,7 +1,10 @@
 import semver from "semver";
 
 import type { LockedEdge, LockedPackage, LockedRoot, LockedTree } from "@packall/core";
-import { lockedKey, LockedRootKind, LockfileError, parseDependencyTarget } from "@packall/core";
+import { lockedKey, LockfileError } from "@packall/core";
+import { parseDependencyTarget } from "../dependency-range.js";
+import type { EdgeKind, NpmEdgeMetadata } from "../enums/edge-kind.js";
+import { LockedRootKind } from "../enums/edge-kind.js";
 import type { LockfileFormat } from "../enums/lockfile-format.js";
 
 /**
@@ -18,16 +21,46 @@ export const fieldByRootKind = {
 	[LockedRootKind.Peer]: "peerDependencies",
 } as const satisfies Record<LockedRootKind, string>;
 
+/** The edge of one kind that pins `name` to `version`. */
+export const lockedEdge = (
+	name: string,
+	version: string,
+	kind: EdgeKind,
+): LockedEdge<NpmEdgeMetadata> => ({
+	name,
+	version,
+	requirement: version,
+	optional: kind === LockedRootKind.Optional,
+	label: kind,
+	metadata: { kind },
+});
+
+/** The root of one kind that pins `name` to `version`, which `specifier` asked for. */
+export const lockedRoot = (
+	name: string,
+	version: string,
+	kind: LockedRootKind,
+	specifier?: string,
+): LockedRoot<NpmEdgeMetadata> => ({
+	name,
+	version,
+	requirement: version,
+	optional: kind === LockedRootKind.Optional,
+	label: kind,
+	metadata: { kind },
+	specifier,
+});
+
 export class TreeBuilder {
-	readonly packages = new Map<string, LockedPackage>();
-	readonly roots: Array<LockedRoot> = [];
+	readonly packages = new Map<string, LockedPackage<NpmEdgeMetadata>>();
+	readonly roots: Array<LockedRoot<NpmEdgeMetadata>> = [];
 	readonly warnings: Array<string> = [];
 	readonly incomplete: Array<string> = [];
 	/** Names dropped on purpose, so an edge into one is explained, not alarming. */
 	private readonly skipped = new Set<string>();
 	private readonly seenWarnings = new Set<string>();
 
-	add(pkg: LockedPackage): void {
+	add(pkg: LockedPackage<NpmEdgeMetadata>): void {
 		const key = lockedKey(pkg.name, pkg.version);
 		const existing = this.packages.get(key);
 		if (existing === undefined) {
@@ -43,7 +76,7 @@ export class TreeBuilder {
 		});
 	}
 
-	addRoot(root: LockedRoot): void {
+	addRoot(root: LockedRoot<NpmEdgeMetadata>): void {
 		if (this.roots.some((existing) => existing.name === root.name)) return;
 		this.roots.push(root);
 	}
@@ -80,7 +113,7 @@ export class TreeBuilder {
 		readonly lockfileVersion: string;
 		readonly path: string;
 		readonly importer?: string | undefined;
-	}): LockedTree {
+	}): LockedTree<NpmEdgeMetadata> {
 		if (this.packages.size === 0) {
 			throw new LockfileError(input.path, "lockfile pins no packages that can be bundled");
 		}
@@ -98,12 +131,12 @@ export class TreeBuilder {
 }
 
 const mergeEdges = (
-	a: ReadonlyArray<LockedEdge>,
-	b: ReadonlyArray<LockedEdge>,
-): ReadonlyArray<LockedEdge> => {
-	const merged = new Map<string, LockedEdge>();
+	a: ReadonlyArray<LockedEdge<NpmEdgeMetadata>>,
+	b: ReadonlyArray<LockedEdge<NpmEdgeMetadata>>,
+): ReadonlyArray<LockedEdge<NpmEdgeMetadata>> => {
+	const merged = new Map<string, LockedEdge<NpmEdgeMetadata>>();
 	for (const edge of [...a, ...b]) {
-		merged.set(`${edge.name}@${edge.version}|${edge.kind}`, edge);
+		merged.set(`${edge.name}@${edge.version}|${edge.metadata.kind}`, edge);
 	}
 	return [...merged.values()];
 };

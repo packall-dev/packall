@@ -1,16 +1,13 @@
 import * as Effect from "effect/Effect";
-import semver from "semver";
 
+import type { Ecosystem } from "./ecosystem/ecosystem.js";
 import { formatPackage } from "./ecosystem/ecosystems.js";
-import type { EdgeKind } from "./enums/edge-kind.js";
-import { LockedRootKind } from "./enums/edge-kind.js";
 import { Phase } from "./enums/phase.js";
 import type { BundlerError } from "./errors.js";
 import { LockfileIncompleteError, LockfileOutOfDateError } from "./errors.js";
 import { lockedKey } from "./lockfile/key.js";
-import type { LockedRoot, LockedTree } from "./lockfile/types.js";
+import type { LockedEdge, LockedRoot, LockedTree } from "./lockfile/types.js";
 import type { ResolveOptions } from "./options.js";
-import { isIncluded } from "./platform.js";
 import * as Progress from "./progress.js";
 import type { PackageManifest } from "./registry.js";
 import { Registry } from "./registry.js";
@@ -28,13 +25,6 @@ import { formatSpec } from "./spec.js";
 
 /** Options for a lockfile-pinned resolution. */
 export type LockedResolveOptions = ResolveOptions & {
-	/**
-	 * Include the project's `devDependencies`.
-	 *
-	 * Matches `--file package.json`: on by default, because a project without its
-	 * dev tooling does not build behind the firewall either.
-	 */
-	readonly includeDev: boolean;
 	/**
 	 * Direct dependency names declared by the accompanying package.json.
 	 *
@@ -64,6 +54,7 @@ export const resolveLocked = (
 	options: LockedResolveOptions,
 ): Effect.Effect<Resolution, BundlerError, Registry | Progress.Progress> =>
 	Effect.gen(function* () {
+		const ecosystem = options.ecosystems.default;
 		const roots = selectRoots(lock, options);
 		const { specs = [] } = options;
 
@@ -109,11 +100,9 @@ export const resolveLocked = (
 				raw: `${root.name}@${root.version}`,
 			};
 
-			// Platform narrowing applies to optional roots for the same reason it
-			// applies to optional edges: a native binding for another OS is exactly
-			// what --platform is there to drop.
-			if (root.kind === LockedRootKind.Optional && !platformAllows(manifests, key, options))
-				continue;
+			// A root is narrowed by platform as an edge is: the ecosystem decides
+			// with the root and the package it pins.
+			if (!includes(ecosystem, manifests, root)) continue;
 
 			const closure = walkLocked({
 				lock,
@@ -165,12 +154,7 @@ export const resolveLocked = (
 /** Which of the project's direct dependencies this run should bundle. */
 const selectRoots = (lock: LockedTree, options: LockedResolveOptions): ReadonlyArray<LockedRoot> =>
 	lock.roots
-		.filter((root) => {
-			if (root.kind === LockedRootKind.Dev) return options.includeDev;
-			if (root.kind === LockedRootKind.Optional) return options.scope.optional;
-			if (root.kind === LockedRootKind.Peer) return options.scope.peer;
-			return true;
-		})
+		.filter((root) => options.ecosystems.default.followsEdge(root))
 		// Sorted so the artifact order is a property of the dependency set rather
 		// than of which manager wrote the file.
 		.toSorted((a, b) => (a.name === b.name ? 0 : a.name < b.name ? -1 : 1));
@@ -234,9 +218,9 @@ const findGaps = (
 /**
  * Every package the roots can reach through the locked edges.
  *
- * Scope filters apply here — `--no-optional` genuinely removes a subtree — but
- * the platform filter does not, because deciding it needs the `os`/`cpu` fields
- * that only the registry has.
+ * An edge the ecosystem does not follow genuinely removes a subtree, so that
+ * applies here. The platform filter does not, because deciding it needs the
+ * manifest that only the registry has.
  */
 const reachableKeys = (
 	lock: LockedTree,
@@ -252,18 +236,12 @@ const reachableKeys = (
 		seen.add(key);
 
 		for (const edge of lock.packages.get(key)?.dependencies ?? []) {
-			if (!followsEdge(edge.kind, options)) continue;
+			if (!options.ecosystems.default.followsEdge(edge)) continue;
 			queue.push(lockedKey(edge.name, edge.version));
 		}
 	}
 
 	return seen;
-};
-
-const followsEdge = (kind: EdgeKind, options: LockedResolveOptions): boolean => {
-	if (kind === LockedRootKind.Optional) return options.scope.optional;
-	if (kind === LockedRootKind.Peer) return options.scope.peer;
-	return true;
 };
 
 /* -------------------------------------------------------------------------- */
@@ -332,7 +310,10 @@ const fetchManifests = (
 					missing.push({
 						name,
 						version,
-						detail: describeAvailable(Object.keys(packument.versions)),
+						detail: describeAvailable(
+							Object.keys(packument.versions),
+							options.ecosystems.default,
+						),
 					});
 					continue;
 				}
@@ -361,12 +342,8 @@ const fetchManifests = (
 		return manifests;
 	});
 
-const describeAvailable = (available: ReadonlyArray<string>): string => {
-	const recent = available
-		.toSorted((a, b) =>
-			semver.valid(a) && semver.valid(b) ? semver.compare(a, b) : a.localeCompare(b),
-		)
-		.slice(-3);
+const describeAvailable = (available: ReadonlyArray<string>, ecosystem: Ecosystem): string => {
+	const recent = available.toSorted((a, b) => ecosystem.compareVersions(a, b)).slice(-3);
 	return recent.length === 0
 		? "no published versions"
 		: `no longer published (latest: ${recent.join(", ")})`;
@@ -393,6 +370,7 @@ const walkLocked = (input: {
 	readonly addWarning: (warning: ResolutionWarning) => void;
 }): ReadonlyArray<PackageKey> => {
 	const { ecosystems } = input.options;
+	const ecosystem = ecosystems.default;
 	const closure = new Set<PackageKey>();
 	const queue: Array<{ key: string; reason: Reason }> = [
 		{ key: input.seed, reason: { _tag: "Root", spec: input.rootSpec } },
@@ -407,7 +385,7 @@ const walkLocked = (input: {
 		if (manifest === undefined || locked === undefined) continue;
 
 		const pkg = {
-			ecosystem: ecosystems.default.id,
+			ecosystem: ecosystem.id,
 			name: locked.name,
 			version: locked.version,
 		};
@@ -420,39 +398,36 @@ const walkLocked = (input: {
 		const from = formatPackage(pkg, ecosystems);
 
 		for (const edge of locked.dependencies) {
-			if (!followsEdge(edge.kind, input.options)) continue;
+			if (!ecosystem.followsEdge(edge)) continue;
 
 			const target = lockedKey(edge.name, edge.version);
 			if (!input.manifests.has(target)) continue;
 
-			if (
-				edge.kind === LockedRootKind.Optional &&
-				!platformAllows(input.manifests, target, input.options)
-			) {
+			if (!includes(ecosystem, input.manifests, edge)) {
 				const skipped = formatPackage(
 					{ ecosystem: pkg.ecosystem, name: edge.name, version: edge.version },
 					ecosystems,
 				);
 				input.addWarning({
 					from,
-					message: `Skipped optional ${skipped} — it does not build for the selected platforms.`,
+					message: `Skipped ${edge.label} ${skipped} — it does not build for the selected platforms.`,
 				});
 				continue;
 			}
 
-			queue.push({ key: target, reason: { _tag: "Edge", from, kind: edge.kind } });
+			queue.push({ key: target, reason: { _tag: "Edge", from, label: edge.label } });
 		}
 	}
 
 	return [...closure];
 };
 
-const platformAllows = (
+/** Whether the ecosystem keeps the package a locked edge pins, for the run's platforms. */
+const includes = (
+	ecosystem: Ecosystem,
 	manifests: ReadonlyMap<string, PackageManifest>,
-	key: string,
-	options: LockedResolveOptions,
+	edge: LockedEdge,
 ): boolean => {
-	const manifest = manifests.get(key);
-	if (manifest === undefined) return false;
-	return isIncluded(manifest, options.scope.platforms);
+	const manifest = manifests.get(lockedKey(edge.name, edge.version));
+	return manifest !== undefined && ecosystem.includes(edge, manifest);
 };

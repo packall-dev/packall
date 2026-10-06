@@ -18,7 +18,7 @@ import { parsePlatforms } from "../src/input/platforms.js";
 import { collectInput, foreignSpecsError } from "../src/input/specs.js";
 import { decideLayout } from "../src/prompts/layout.js";
 import { forcesOutput, parseForce } from "../src/prompts/overwrite.js";
-import { availablePlatforms } from "../src/prompts/platforms.js";
+import { availablePlatforms as platformsIn } from "../src/prompts/platforms.js";
 import * as Summary from "../src/summary.js";
 import { Tty } from "../src/tty.js";
 
@@ -77,8 +77,8 @@ const resolvedPackage = (
 	manifest: {
 		name,
 		version: "1.0.0",
-		os,
-		cpu,
+		edges: [],
+		metadata: { os, cpu },
 		dists: [{ tarball: `https://registry/${name}`, filename: `${name}-1.0.0.tgz` }],
 	},
 	reasons: [],
@@ -89,6 +89,9 @@ const resolutionOf = (packages: ReadonlyArray<ResolvedPackage>): Resolution => (
 	packages,
 	warnings: [],
 });
+
+const availablePlatforms = (resolution: Resolution) =>
+	platformsIn(resolution, ecosystemsFor(Option.none<Ecosystem>()));
 
 /** The candidate paths a policy would consider, rendered POSIX-style. */
 const candidatePathsAt = (
@@ -261,7 +264,6 @@ describe("parsePlatforms", () => {
 
 const options: BundleContext = {
 	ecosystems: ecosystemsFor(Option.none<Ecosystem>()),
-	scope: { optional: true, peer: true, platforms: { _tag: "All" } },
 	allVersions: false,
 	includePrerelease: false,
 	concurrency: 10,
@@ -296,6 +298,8 @@ const result = (overrides: Partial<BundleResult> = {}): BundleResult => ({
 				manifest: {
 					name: "react",
 					version: "18.2.0",
+					edges: [],
+					metadata: {},
 					dists: [
 						{
 							tarball: "https://r/react.tgz",

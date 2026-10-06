@@ -1,40 +1,15 @@
 import type { Ecosystems } from "./ecosystem/ecosystems.js";
 import { Layout } from "./enums/layout.js";
-import type { PlatformFilter } from "./platform.js";
-import { allPlatforms } from "./platform.js";
-
-/** Which dependency edges the resolver follows. */
-export type DependencyScope = {
-	/**
-	 * Follow `optionalDependencies`. On by default — this is where per-platform
-	 * native binaries live, and omitting them is the most common reason an
-	 * offline install fails on a machine other than the one that built it.
-	 */
-	readonly optional: boolean;
-	/**
-	 * Follow non-optional `peerDependencies`. On by default, because npm 7+
-	 * auto-installs peers and will reach for the network if they are absent.
-	 */
-	readonly peer: boolean;
-	/** Which platforms optional dependencies are kept for. */
-	readonly platforms: PlatformFilter;
-};
-
-export const defaultScope: DependencyScope = {
-	optional: true,
-	peer: true,
-	platforms: allPlatforms,
-};
 
 /** Options governing version selection and the dependency walk. */
 export type ResolveOptions = {
 	/**
 	 * The ecosystems the run's specs were parsed with. A resolved package belongs
 	 * to its spec's ecosystem, and prints with a prefix exactly when that is not
-	 * the default.
+	 * the default. Each ecosystem carries its own options: which edges it
+	 * follows, and which platforms it keeps.
 	 */
 	readonly ecosystems: Ecosystems;
-	readonly scope: DependencyScope;
 	/**
 	 * When a root spec is a range, take *every* published version that satisfies
 	 * it rather than only the best match.
@@ -52,7 +27,6 @@ export type ResolveOptions = {
 };
 
 export const defaultResolveOptions: Omit<ResolveOptions, "ecosystems"> = {
-	scope: defaultScope,
 	allVersions: false,
 	includePrerelease: false,
 	concurrency: 10,

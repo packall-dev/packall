@@ -25,7 +25,7 @@ const graph = (tree: LockedTree): Record<string, Array<string>> => {
 };
 
 const roots = (tree: LockedTree): Array<string> =>
-	tree.roots.map((root) => `${root.kind}:${root.name}@${root.version}`).toSorted();
+	tree.roots.map((root) => `${root.label}:${root.name}@${root.version}`).toSorted();
 
 /* -------------------------------------------------------------------------- */
 /* npm                                                                        */

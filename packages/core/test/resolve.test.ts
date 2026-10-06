@@ -12,19 +12,13 @@ import * as Result from "effect/Result";
 import { describe, expect, it } from "vitest";
 
 import { makeEcosystems, parseSpec as parseRouted } from "../src/ecosystem/ecosystems.js";
-import {
-	NoMatchingVersionsError,
-	PackageNotFoundError,
-	VersionNotFoundError,
-} from "../src/errors.js";
+import { PackageNotFoundError } from "../src/errors.js";
 import { defaultResolveOptions, type ResolveOptions } from "../src/options.js";
-import { platformTargets } from "../src/platform.js";
 import * as Progress from "../src/progress.js";
-import type { PackageManifest } from "../src/registry.js";
 import { Registry } from "../src/registry.js";
-import { keyOf, resolve, selectVersions } from "../src/resolve.js";
+import { keyOf, resolve } from "../src/resolve.js";
 import { defined } from "./defined.js";
-import { FakeEcosystem, fakeEcosystems, parseSpec } from "./fake-ecosystem.js";
+import { FakeEcosystem, fakeEcosystems, fakeEcosystemsWith, parseSpec } from "./fake-ecosystem.js";
 import { layerFakeRegistry, makeFakeRegistry, type Catalog } from "./fake-registry.js";
 
 const run = <A, E>(
@@ -52,88 +46,6 @@ const names = (packages: ReadonlyArray<{ name: string; version: string }>): Arra
 
 /* -------------------------------------------------------------------------- */
 
-describe("selectVersions", () => {
-	const packument = {
-		name: "react",
-		distTags: { latest: "18.2.0", next: "19.0.0-rc.1" },
-		versions: {
-			"17.0.2": manifest("react", "17.0.2"),
-			"18.0.0": manifest("react", "18.0.0"),
-			"18.1.0": manifest("react", "18.1.0"),
-			"18.2.0": manifest("react", "18.2.0"),
-			"19.0.0-rc.1": manifest("react", "19.0.0-rc.1"),
-		},
-	};
-
-	const base = { all: false, includePrerelease: false };
-
-	it("returns an exact version", () => {
-		expect(selectVersions(packument, { _tag: "Exact", version: "18.0.0" }, base)).toEqual([
-			"18.0.0",
-		]);
-	});
-
-	it("resolves a dist-tag", () => {
-		expect(selectVersions(packument, { _tag: "Tag", tag: "latest" }, base)).toEqual(["18.2.0"]);
-		expect(selectVersions(packument, { _tag: "Tag", tag: "next" }, base)).toEqual([
-			"19.0.0-rc.1",
-		]);
-	});
-
-	it("picks the best match for a range", () => {
-		expect(selectVersions(packument, { _tag: "Range", range: "^18.0.0" }, base)).toEqual([
-			"18.2.0",
-		]);
-	});
-
-	// The headline feature: bundling a whole range in one go.
-	it("expands a range to every matching version when asked", () => {
-		expect(
-			selectVersions(packument, { _tag: "Range", range: "^18.0.0" }, { ...base, all: true }),
-		).toEqual(["18.2.0", "18.1.0", "18.0.0"]);
-	});
-
-	it("caps expansion at maxVersions, newest first", () => {
-		expect(
-			selectVersions(
-				packument,
-				{ _tag: "Range", range: "^18.0.0" },
-				{ ...base, all: true, maxVersions: 2 },
-			),
-		).toEqual(["18.2.0", "18.1.0"]);
-	});
-
-	it("excludes prereleases by default and includes them on request", () => {
-		expect(selectVersions(packument, { _tag: "Range", range: ">=18" }, base)).toEqual([
-			"18.2.0",
-		]);
-		expect(
-			selectVersions(
-				packument,
-				{ _tag: "Range", range: ">=18" },
-				{ ...base, includePrerelease: true },
-			),
-		).toEqual(["19.0.0-rc.1"]);
-	});
-
-	it("reports the versions that do exist when one does not", () => {
-		const missing = () => selectVersions(packument, { _tag: "Exact", version: "99.0.0" }, base);
-		expect(missing).toThrow(VersionNotFoundError);
-		expect(missing).toThrow("18.2.0");
-	});
-
-	it("fails on an unknown range or tag", () => {
-		expect(() => selectVersions(packument, { _tag: "Range", range: "^99" }, base)).toThrow(
-			NoMatchingVersionsError,
-		);
-		expect(() => selectVersions(packument, { _tag: "Tag", tag: "canary" }, base)).toThrow(
-			NoMatchingVersionsError,
-		);
-	});
-});
-
-/* -------------------------------------------------------------------------- */
-
 describe("resolve — the dependency walk", () => {
 	const catalog: Catalog = {
 		app: { "1.0.0": { dependencies: { lib: "^1.0.0" } } },
@@ -152,7 +64,7 @@ describe("resolve — the dependency walk", () => {
 	it("records why each package is present", async () => {
 		const resolution = await run(resolve([parseSpec("app@1.0.0")], opts()), catalog);
 		const util = defined(resolution.packages.find((pkg) => pkg.name === "util"));
-		expect(util.reasons).toEqual([{ _tag: "Edge", from: "lib@1.2.0", kind: "prod" }]);
+		expect(util.reasons).toEqual([{ _tag: "Edge", from: "lib@1.2.0", label: "prod" }]);
 		const app = defined(resolution.packages.find((pkg) => pkg.name === "app"));
 		expect(app.reasons).toEqual([{ _tag: "Root", spec: "app@1.0.0" }]);
 	});
@@ -228,6 +140,37 @@ describe("resolve — the dependency walk", () => {
 
 /* -------------------------------------------------------------------------- */
 
+describe("resolve — the version limit an ecosystem is handed", () => {
+	const versioned: Catalog = { pkg: { "1.0.0": {}, "1.1.0": {}, "1.2.0": {} } };
+	const every = ["1.2.0", "1.1.0", "1.0.0"];
+
+	it.each([
+		[2, 2, ["1.2.0", "1.1.0"]],
+		[undefined, undefined, every],
+		[0, undefined, every],
+		[-1, undefined, every],
+		[1.5, undefined, every],
+		[Number.POSITIVE_INFINITY, undefined, every],
+		[Number.NaN, undefined, every],
+	])("hands maxVersions %j over as %j", async (maxVersions, handed, versions) => {
+		const ecosystem = new FakeEcosystem("fake");
+		const resolution = await run(
+			resolve(
+				[parseSpec("pkg@*")],
+				opts({ ecosystems: makeEcosystems(ecosystem), allVersions: true, maxVersions }),
+			),
+			versioned,
+		);
+
+		// The root's own selection comes first. Each version is then pinned and
+		// selected alone, which never carries a limit.
+		expect.soft(ecosystem.limits[0]).toBe(handed);
+		expect.soft(defined(resolution.roots[0]).versions).toEqual(versions);
+	});
+});
+
+/* -------------------------------------------------------------------------- */
+
 describe("resolve — two ecosystems", () => {
 	const catalog: Catalog = {
 		app: { "1.0.0": { dependencies: { lib: "1.0.0" } } },
@@ -273,10 +216,98 @@ describe("resolve — two ecosystems", () => {
 					(pkg) => pkg.ecosystem === ecosystem && pkg.name === "lib",
 				),
 			).reasons;
-		expect(reasonsOf("fake")).toEqual([{ _tag: "Edge", from: "app@1.0.0", kind: "prod" }]);
+		expect(reasonsOf("fake")).toEqual([{ _tag: "Edge", from: "app@1.0.0", label: "prod" }]);
 		expect(reasonsOf("other")).toEqual([
-			{ _tag: "Edge", from: "other:app@1.0.0", kind: "prod" },
+			{ _tag: "Edge", from: "other:app@1.0.0", label: "prod" },
 		]);
+	});
+
+	it("hands each edge and the package it led to back to the ecosystem the package names", async () => {
+		const fake = new FakeEcosystem("fake");
+		const other = new FakeEcosystem("other");
+		const routed = makeEcosystems(fake, [other]);
+		const apart: Catalog = {
+			one: { "1.0.0": { optionalDependencies: { "one-dep": "1.0.0" } } },
+			two: { "1.0.0": { optionalDependencies: { "two-dep": "1.0.0" } } },
+			"one-dep": { "1.0.0": {} },
+			"two-dep": { "1.0.0": {} },
+		};
+		const roots = ["one@1.0.0", "other:two@1.0.0"].map((raw) =>
+			Result.getOrThrow(parseRouted(raw, routed)),
+		);
+
+		await run(resolve(roots, opts({ ecosystems: routed })), apart);
+
+		expect.soft([...fake.edges]).toEqual(["one-dep"]);
+		expect.soft(fake.judged).toEqual(["one-dep"]);
+		expect.soft([...other.edges]).toEqual(["two-dep"]);
+		expect.soft(other.judged).toEqual(["two-dep"]);
+	});
+
+	it("orders packages by ecosystem, then name, then the ecosystem's version order", async () => {
+		const versioned: Catalog = {
+			lib: { "9.0.0": {}, "10.0.0": {} },
+			app: { "1.0.0": {} },
+		};
+		const roots = ["lib@*", "other:lib@*", "other:app@1.0.0"].map((raw) =>
+			Result.getOrThrow(parseRouted(raw, ecosystems)),
+		);
+
+		const resolution = await run(
+			resolve(roots, opts({ ecosystems, allVersions: true })),
+			versioned,
+		);
+
+		expect(resolution.packages.map(keyOf)).toEqual([
+			"fake:lib@9.0.0",
+			"fake:lib@10.0.0",
+			"other:app@1.0.0",
+			"other:lib@9.0.0",
+			"other:lib@10.0.0",
+		]);
+	});
+
+	it("asks each package's own ecosystem to select and to order its versions", async () => {
+		const routed = makeEcosystems(new FakeEcosystem("fake"), [
+			new FakeEcosystem("other", { oldestFirst: true }),
+		]);
+		const versioned: Catalog = {
+			app: { "1.0.0": { dependencies: { lib: "^1" } } },
+			lib: { "1.0.0": {}, "1.5.0": {} },
+			tool: { "2.0.0": {}, "3.0.0": {} },
+		};
+		const roots = ["app@1.0.0", "tool@*", "other:app@1.0.0", "other:tool@*"].map((raw) =>
+			Result.getOrThrow(parseRouted(raw, routed)),
+		);
+
+		const resolution = await run(
+			resolve(roots, opts({ ecosystems: routed, allVersions: true })),
+			versioned,
+		);
+
+		// A root's range, selected by its own ecosystem.
+		expect
+			.soft(resolution.roots.map((root) => root.versions))
+			.toEqual([["1.0.0"], ["3.0.0", "2.0.0"], ["1.0.0"], ["2.0.0", "3.0.0"]]);
+		// A dependency's range, selected by the ecosystem of the package that asked.
+		expect.soft(resolution.roots.map((root) => root.closure.toSorted())).toEqual([
+			["fake:app@1.0.0", "fake:lib@1.5.0"],
+			["fake:tool@2.0.0", "fake:tool@3.0.0"],
+			["other:app@1.0.0", "other:lib@1.0.0"],
+			["other:tool@2.0.0", "other:tool@3.0.0"],
+		]);
+		expect
+			.soft(resolution.packages.map(keyOf))
+			.toEqual([
+				"fake:app@1.0.0",
+				"fake:lib@1.5.0",
+				"fake:tool@2.0.0",
+				"fake:tool@3.0.0",
+				"other:app@1.0.0",
+				"other:lib@1.0.0",
+				"other:tool@3.0.0",
+				"other:tool@2.0.0",
+			]);
 	});
 
 	it("names a missing optional dependency in its own ecosystem", async () => {
@@ -324,9 +355,9 @@ describe("resolve — optional dependencies", () => {
 				},
 			},
 		},
-		"bin-linux-x64": { "1.0.0": { os: ["linux"], cpu: ["x64"] } },
-		"bin-darwin-arm64": { "1.0.0": { os: ["darwin"], cpu: ["arm64"] } },
-		"bin-win32-x64": { "1.0.0": { os: ["win32"], cpu: ["x64"] } },
+		"bin-linux-x64": { "1.0.0": { platforms: ["linux-x64"] } },
+		"bin-darwin-arm64": { "1.0.0": { platforms: ["darwin-arm64"] } },
+		"bin-win32-x64": { "1.0.0": { platforms: ["win32-x64"] } },
 	};
 
 	it("includes every platform by default", async () => {
@@ -343,13 +374,7 @@ describe("resolve — optional dependencies", () => {
 		const resolution = await run(
 			resolve(
 				[parseSpec("bundler@1.0.0")],
-				opts({
-					scope: {
-						optional: true,
-						peer: true,
-						platforms: platformTargets([{ os: "linux", cpu: "x64" }]),
-					},
-				}),
+				opts({ ecosystems: fakeEcosystemsWith({ platforms: ["linux-x64"] }) }),
 			),
 			catalog,
 		);
@@ -360,7 +385,7 @@ describe("resolve — optional dependencies", () => {
 		const resolution = await run(
 			resolve(
 				[parseSpec("bundler@1.0.0")],
-				opts({ scope: { optional: false, peer: true, platforms: { _tag: "All" } } }),
+				opts({ ecosystems: fakeEcosystemsWith({ skip: ["optional"] }) }),
 			),
 			catalog,
 		);
@@ -378,6 +403,96 @@ describe("resolve — optional dependencies", () => {
 		expect(resolution.warnings.some((w) => w.message.includes("ghost"))).toBe(true);
 	});
 
+	// One target, asked for along an optional edge first and a required one
+	// second. The first answer must not stand in for the second.
+	it("keeps a package a required edge needs after an optional edge to it was narrowed away", async () => {
+		const shared: Catalog = {
+			app: { "1.0.0": { dependencies: { first: "1.0.0", second: "1.0.0" } } },
+			first: { "1.0.0": { optionalDependencies: { binding: "1.0.0" } } },
+			second: { "1.0.0": { dependencies: { binding: "1.0.0" } } },
+			binding: { "1.0.0": { platforms: ["darwin-arm64"] } },
+		};
+		const resolution = await run(
+			resolve(
+				[parseSpec("app@1.0.0")],
+				opts({ ecosystems: fakeEcosystemsWith({ platforms: ["linux-x64"] }) }),
+			),
+			shared,
+		);
+		expect
+			.soft(names(resolution.packages))
+			.toEqual(["app@1.0.0", "binding@1.0.0", "first@1.0.0", "second@1.0.0"]);
+		expect
+			.soft(defined(resolution.packages.find((pkg) => pkg.name === "binding")).reasons)
+			.toEqual([{ _tag: "Edge", from: "second@1.0.0", label: "prod" }]);
+	});
+
+	it("selects a target once however many edges ask for it, and judges every edge", async () => {
+		const optional = { optionalDependencies: { binding: "^1" } };
+		const fanned: Catalog = {
+			app: {
+				"1.0.0": {
+					dependencies: { one: "1.0.0", two: "1.0.0", three: "1.0.0", last: "1.0.0" },
+				},
+			},
+			one: { "1.0.0": optional },
+			two: { "1.0.0": optional },
+			three: { "1.0.0": optional },
+			last: { "1.0.0": { dependencies: { binding: "^1" } } },
+			binding: {
+				"1.0.0": { platforms: ["darwin-arm64"] },
+				"1.1.0": { platforms: ["darwin-arm64"] },
+			},
+		};
+		const ecosystem = new FakeEcosystem("fake", { platforms: ["linux-x64"] });
+
+		const resolution = await run(
+			resolve([parseSpec("app@1.0.0")], opts({ ecosystems: makeEcosystems(ecosystem) })),
+			fanned,
+		);
+
+		expect.soft(ecosystem.selected.filter((name) => name === "binding")).toHaveLength(1);
+		expect.soft(ecosystem.judged.filter((name) => name === "binding")).toHaveLength(4);
+		expect.soft(names(resolution.packages)).toContain("binding@1.1.0");
+	});
+
+	it.each([
+		[
+			"a wave later",
+			{
+				app: {
+					"1.0.0": {
+						dependencies: { later: "1.0.0" },
+						optionalDependencies: { ghost: "1.0.0" },
+					},
+				},
+				later: { "1.0.0": { dependencies: { ghost: "1.0.0" } } },
+			},
+		],
+		[
+			"in the same wave",
+			{
+				app: { "1.0.0": { dependencies: { first: "1.0.0", second: "1.0.0" } } },
+				first: { "1.0.0": { optionalDependencies: { ghost: "1.0.0" } } },
+				second: { "1.0.0": { dependencies: { ghost: "1.0.0" } } },
+			},
+		],
+	])(
+		"fails on a required edge to a target an optional edge could not resolve, %s",
+		async (_, broken: Catalog) => {
+			const { service, log } = makeFakeRegistry(broken);
+			const failed = Effect.runPromise(
+				resolve([parseSpec("app@1.0.0")], opts()).pipe(
+					Effect.provide(
+						Layer.mergeAll(Layer.succeed(Registry)(service), Progress.layerSilent),
+					),
+				),
+			);
+			await expect.soft(failed).rejects.toThrow('Package "ghost" was not found');
+			expect.soft(log.packuments.filter((name) => name === "ghost")).toHaveLength(1);
+		},
+	);
+
 	it("still fails when a required dependency is missing", async () => {
 		const broken: Catalog = { app: { "1.0.0": { dependencies: { ghost: "1.0.0" } } } };
 		await expect(run(resolve([parseSpec("app@1.0.0")], opts()), broken)).rejects.toThrow(
@@ -390,17 +505,11 @@ describe("resolve — optional dependencies", () => {
 
 describe("resolve — peer dependencies", () => {
 	const catalog: Catalog = {
-		plugin: {
-			"1.0.0": {
-				peerDependencies: { host: "^1.0.0", "optional-host": "^1.0.0" },
-				peerDependenciesMeta: { "optional-host": { optional: true } },
-			},
-		},
+		plugin: { "1.0.0": { peerDependencies: { host: "^1.0.0" } } },
 		host: { "1.0.0": {} },
-		"optional-host": { "1.0.0": {} },
 	};
 
-	it("follows non-optional peers and skips optional ones", async () => {
+	it("follows peers", async () => {
 		const resolution = await run(resolve([parseSpec("plugin@1.0.0")], opts()), catalog);
 		expect(names(resolution.packages)).toEqual(["host@1.0.0", "plugin@1.0.0"]);
 	});
@@ -409,7 +518,7 @@ describe("resolve — peer dependencies", () => {
 		const resolution = await run(
 			resolve(
 				[parseSpec("plugin@1.0.0")],
-				opts({ scope: { optional: true, peer: false, platforms: { _tag: "All" } } }),
+				opts({ ecosystems: fakeEcosystemsWith({ skip: ["peer"] }) }),
 			),
 			catalog,
 		);
@@ -439,9 +548,9 @@ describe("resolve — unfetchable dependency specifiers", () => {
 		expect(resolution.warnings).toHaveLength(3);
 	});
 
-	it("follows npm: aliases to the real package", async () => {
+	it("follows an edge to the package its ecosystem says it names", async () => {
 		const catalog: Catalog = {
-			app: { "1.0.0": { dependencies: { lodash4: "npm:lodash@^4.0.0" } } },
+			app: { "1.0.0": { dependencies: { lodash4: "alias:lodash@^4.0.0" } } },
 			lodash: { "4.17.21": {} },
 		};
 		const resolution = await run(resolve([parseSpec("app@1.0.0")], opts()), catalog);
@@ -483,18 +592,3 @@ describe("resolve — reporting", () => {
 		expect(events.some((e) => e._tag === "PhaseCompleted" && e.phase === "resolve")).toBe(true);
 	});
 });
-
-/* -------------------------------------------------------------------------- */
-
-function manifest(name: string, version: string): PackageManifest {
-	return {
-		name,
-		version,
-		dists: [
-			{
-				tarball: `https://fake.registry.test/${name}/-/${name}-${version}.tgz`,
-				filename: `${name}-${version}.tgz`,
-			},
-		],
-	};
-}

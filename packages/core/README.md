@@ -23,8 +23,9 @@ three operations:
 - `packument(name)` reads package metadata and published versions.
 - `download(manifest, dist)` returns the bytes of one file from `manifest.dists`.
 
-The engine then handles resolution, lockfile pinning, platform filtering, integrity
-verification, progress reporting, manifests, layouts, and archive planning.
+The engine then handles the dependency walk, lockfile pinning, integrity verification,
+progress reporting, manifests, layouts, and archive planning. A manifest lists the version's
+`edges` and carries its ecosystem's `metadata`, which the engine never reads.
 
 ## Ecosystems
 
@@ -43,24 +44,51 @@ for a lockfile, the pinned graph that `resolveLocked` and `bundleLocked` take. N
 is tried. `lockfiles` lists the lockfile names the ecosystem reads, in the order a directory
 holding several is searched.
 
+The engine walks the graph and asks the ecosystem at each node. Every package and edge goes back
+to the ecosystem its package names:
+
+| Method                                         | Answers                                                    |
+| ---------------------------------------------- | ---------------------------------------------------------- |
+| `selectVersions(packument, selector, options)` | which published versions a selector names, best first      |
+| `compareVersions(a, b)`                        | how two versions order, which also orders the output       |
+| `followsEdge(edge)`                            | whether the run follows an edge at all                     |
+| `edgeTarget(edge)`                             | the package and selector an edge's requirement names       |
+| `includes(edge, manifest)`                     | whether the package an edge led to is kept for the targets |
+| `platformsOf(manifest)`                        | the platforms a version is published for                   |
+| `manifestOptions()`                            | its keys in the options block of `bundle-manifest.json`    |
+
+An ecosystem's own options, such as which edges it follows and which platforms it keeps, belong
+to its instance. The engine's options hold none of them.
+
 ## Bundle from code
 
 ```ts
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
-import type { InputFileResult, PackageSpec } from "@packall/core";
+import type {
+	Edge,
+	EdgeTarget,
+	InputFileResult,
+	PackageSpec,
+	Packument,
+	Selector,
+} from "@packall/core";
 import {
 	bundle,
 	defaultBundleOptions,
 	Ecosystem,
+	formatSelector,
 	InvalidSpecError,
 	makeEcosystems,
+	NoMatchingVersionsError,
 	parseSpec,
 	Registry,
 	UnrecognizedInputFileError,
+	VersionNotFoundError,
 } from "@packall/core";
 
-// An ecosystem whose specs are always pinned: `name@x.y.z`. It reads no files.
+// An ecosystem whose specs and edges are always pinned: `name@x.y.z`. It reads
+// no files, follows every edge and keeps every package.
 class PinnedEcosystem extends Ecosystem {
 	readonly id = "pinned";
 	readonly lockfiles = [];
@@ -84,6 +112,50 @@ class PinnedEcosystem extends Ecosystem {
 
 	readInputFile(filePath: string): Result.Result<InputFileResult, UnrecognizedInputFileError> {
 		return Result.fail(new UnrecognizedInputFileError(filePath));
+	}
+
+	selectVersions(
+		packument: Packument,
+		selector: Selector,
+	): Result.Result<ReadonlyArray<string>, VersionNotFoundError | NoMatchingVersionsError> {
+		const published = Object.keys(packument.versions);
+		// Only a pin selects here, so a range or a tag matches nothing.
+		if (selector._tag !== "Exact") {
+			return Result.fail(
+				new NoMatchingVersionsError(packument.name, formatSelector(selector), published),
+			);
+		}
+		return published.includes(selector.version)
+			? Result.succeed([selector.version])
+			: Result.fail(new VersionNotFoundError(packument.name, selector.version, published));
+	}
+
+	compareVersions(a: string, b: string): number {
+		return a.localeCompare(b, undefined, { numeric: true });
+	}
+
+	followsEdge(): boolean {
+		return true;
+	}
+
+	edgeTarget(edge: Edge): EdgeTarget {
+		return {
+			_tag: "Registry",
+			name: edge.name,
+			selector: { _tag: "Exact", version: edge.requirement },
+		};
+	}
+
+	includes(): boolean {
+		return true;
+	}
+
+	platformsOf(): ReadonlyArray<string> {
+		return [];
+	}
+
+	manifestOptions(): Readonly<Record<string, unknown>> {
+		return {};
 	}
 }
 

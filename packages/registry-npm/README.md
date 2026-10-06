@@ -1,7 +1,8 @@
 # @packall/registry-npm
 
 An npm-protocol `Registry` backend for `@packall/core`, and npm's `Ecosystem`: its spec
-syntax, and its `package.json` and lockfile readers. The backend works with the public npm
+syntax, its `package.json` and lockfile readers, and its rules for versions, dependencies and
+platforms. The backend works with the public npm
 registry and npm-compatible registries such as Artifactory, Nexus, Verdaccio, and GitHub
 Packages.
 
@@ -28,7 +29,7 @@ takes a file's content and returns a `Result` holding the specs it names. It tel
 import * as Result from "effect/Result";
 import { NpmEcosystem } from "@packall/registry-npm";
 
-const read = new NpmEcosystem().readInputFile("package.json", content, { includeDev: true });
+const read = new NpmEcosystem().readInputFile("package.json", content, {});
 if (Result.isSuccess(read)) {
 	// read.success.specs holds one spec for each dependency.
 }
@@ -41,6 +42,34 @@ For a lockfile, the result also carries `lockfile`, the pinned graph that `resol
 `parseInputFile` and `parseLockfile` are the same readers as plain functions that throw.
 `detectLockfile` never throws. It returns a `LockfileDetection` to inspect: `Supported` with the
 format, `Unsupported` for a yarn lockfile or a binary `bun.lockb`, or `NotALockfile`.
+
+## Resolve the way npm does
+
+`NpmEcosystem` answers the questions `@packall/core` asks while it walks a dependency graph. It
+selects and orders versions by semver, reads a dependency's range, alias or protocol, and matches
+a package's `os`, `cpu` and `libc` against the platforms a run targets. Its options say which
+edges a run follows:
+
+```ts
+import { platformTargets } from "@packall/core";
+import { NpmEcosystem } from "@packall/registry-npm";
+
+const npm = new NpmEcosystem({
+	optional: true,
+	peer: false,
+	platforms: platformTargets([{ os: "linux", cpu: "x64" }]),
+});
+```
+
+`optional`, `peer` and `dev` default to `true` and `platforms` to every platform. `dev` says whether
+`readInputFile` and a lockfile run include a project's `devDependencies`. Platforms narrow only
+along an optional dependency. A required dependency filtered by platform would leave a bundle that
+installs nowhere.
+
+The backend's manifests list each version's dependencies as `edges`, labelled `prod`, `optional`
+or `peer` with the same kind as each edge's `metadata`, and carry `os`, `cpu` and `libc` as their own. A peer that `peerDependenciesMeta` marks
+optional is not an edge. The rules are also exported as plain functions: `selectVersions`,
+`compareVersions`, `parseDependencyTarget` and `isIncluded`.
 
 ## Configure a registry
 

@@ -1,11 +1,15 @@
 import type { LockedEdge, LockedTree } from "@packall/core";
-import { EdgeKind, LockedRootKind, isRecord } from "@packall/core";
+import { isRecord } from "@packall/core";
+import type { NpmEdgeMetadata } from "../enums/edge-kind.js";
+import { EdgeKind, LockedRootKind } from "../enums/edge-kind.js";
 import { LockfileFormat } from "../enums/lockfile-format.js";
 import { optionalPeerNames, parseJsonObject, stringRecord } from "./json.js";
 import {
 	asExactVersion,
 	fieldByRootKind,
 	importerKey,
+	lockedEdge,
+	lockedRoot,
 	notCovered,
 	TreeBuilder,
 } from "./tree-builder.js";
@@ -33,7 +37,7 @@ export const parseBunLockfile = (
 	path: string,
 	content: string,
 	importer: string | undefined,
-): LockedTree => {
+): LockedTree<NpmEdgeMetadata> => {
 	const root = parseJsonObject(path, content);
 	const version = String(root["lockfileVersion"] ?? "?");
 	const builder = new TreeBuilder();
@@ -117,8 +121,8 @@ const edgesOf = (
 	entries: ReadonlyMap<string, BunEntry>,
 	keys: ReadonlySet<string>,
 	entry: BunEntry,
-): ReadonlyArray<LockedEdge> => {
-	const edges: Array<LockedEdge> = [];
+): ReadonlyArray<LockedEdge<NpmEdgeMetadata>> => {
+	const edges: Array<LockedEdge<NpmEdgeMetadata>> = [];
 
 	const add = (names: ReadonlyArray<string>, kind: EdgeKind): void => {
 		for (const name of names) {
@@ -128,7 +132,7 @@ const edgesOf = (
 					builder.dangling(`${entry.name}@${entry.version}`, name);
 				continue;
 			}
-			edges.push({ name: target.name, version: target.version, kind });
+			edges.push(lockedEdge(target.name, target.version, kind));
 		}
 	};
 
@@ -166,7 +170,7 @@ const collectRoots = (
 			for (const [name, specifier] of Object.entries(declared)) {
 				const target = findEntry(entries, keys, "", name);
 				if (target === undefined) continue;
-				builder.addRoot({ name: target.name, version: target.version, kind, specifier });
+				builder.addRoot(lockedRoot(target.name, target.version, kind, specifier));
 			}
 		}
 	}

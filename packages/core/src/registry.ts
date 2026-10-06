@@ -23,30 +23,37 @@ export type PackageDist = {
 };
 
 /**
+ * One dependency of a published version, as its ecosystem describes it.
+ *
+ * `Metadata` is the ecosystem's own. The engine never reads it, and hands the
+ * edge back to the ecosystem its package names.
+ */
+export type Edge<Metadata = unknown> = {
+	/** The name the depending package gives the dependency. */
+	readonly name: string;
+	/** What the edge asks for, in the ecosystem's own syntax: `^18.2.0`. */
+	readonly requirement: string;
+	/** Whether the run continues when the edge cannot be resolved. */
+	readonly optional: boolean;
+	/** Names the edge in a reason: `optional` in `optional:esbuild@0.23.0`. */
+	readonly label: string;
+	readonly metadata: Metadata;
+};
+
+/**
  * A single published version, as the registry describes it.
  *
- * This is a narrowed view of a package.json — only the fields that affect what
- * has to be downloaded. Unknown fields are ignored rather than rejected,
- * because registries add metadata over time and a bundler that breaks on new
- * metadata is worse than useless.
+ * Only what affects what has to be downloaded: the version's edges, its files,
+ * and whatever else its ecosystem needs to answer for it. That travels in
+ * `metadata`, which the engine never reads.
  */
-export type PackageManifest = {
+export type PackageManifest<EdgeMetadata = unknown, PackageMetadata = unknown> = {
 	readonly name: string;
 	readonly version: string;
 
-	readonly dependencies?: Readonly<Record<string, string>> | undefined;
-	readonly optionalDependencies?: Readonly<Record<string, string>> | undefined;
-	readonly peerDependencies?: Readonly<Record<string, string>> | undefined;
-	readonly peerDependenciesMeta?:
-		| Readonly<Record<string, { readonly optional?: boolean | undefined }>>
-		| undefined;
-	readonly devDependencies?: Readonly<Record<string, string>> | undefined;
-	readonly bundleDependencies?: ReadonlyArray<string> | undefined;
-
-	/** Platform constraints, used when `--platform` narrows optional deps. */
-	readonly os?: ReadonlyArray<string> | undefined;
-	readonly cpu?: ReadonlyArray<string> | undefined;
-	readonly libc?: ReadonlyArray<string> | undefined;
+	/** Every dependency the version declares, in the order the walk follows them. */
+	readonly edges: ReadonlyArray<Edge<EdgeMetadata>>;
+	readonly metadata: PackageMetadata;
 
 	readonly deprecated?: string | undefined;
 
@@ -58,12 +65,12 @@ export type PackageManifest = {
 };
 
 /** Everything the registry knows about one package. */
-export type Packument = {
+export type Packument<EdgeMetadata = unknown, PackageMetadata = unknown> = {
 	readonly name: string;
 	/** `{ latest: "1.2.3", next: "2.0.0-beta.1" }` */
 	readonly distTags: Readonly<Record<string, string>>;
 	/** Every published version, keyed by version string. */
-	readonly versions: Readonly<Record<string, PackageManifest>>;
+	readonly versions: Readonly<Record<string, PackageManifest<EdgeMetadata, PackageMetadata>>>;
 };
 
 export declare namespace Registry {
@@ -106,10 +113,9 @@ export declare namespace Registry {
 /**
  * Service tag for the registry backend.
  *
- * The engine's only route to a registry. Version selection, the dependency
- * walk, layout and archiving are all written against these four operations, so
- * backing a registry that does not speak the npm protocol means implementing
- * this interface and nothing else.
+ * The engine's only route to a registry. The dependency walk, layout and
+ * archiving are all written against these four operations, and the rules for
+ * reading what they return belong to the package's `Ecosystem`.
  *
  * @example
  * ```ts
