@@ -140,9 +140,8 @@ packall --file package.json --force --yes --out ./bundles
 
 ```
 Output: Output error at ./bundles: two packages want the same archive name —
-@a/b-c@1.0.0 and @a-b/c@1.0.0 would both be @a-b-c@1.0.0.tgz. The `/` in a scope
-becomes a `-` to make a file name, so `@a/b-c` and `@a-b/c` meet. Use --layout
-single, or bundle them into separate --out directories.
+@a/b-c@1.0.0 and @a-b/c@1.0.0 would both be @a-b-c@1.0.0.tgz. Use --layout single,
+or bundle them into separate --out directories.
 ```
 
 The run refuses **before downloading** and names both specs rather than letting one land

@@ -775,9 +775,8 @@ const assertDistinctFlatNames = (
 			new OutputError(
 				options.outDir,
 				`two packages want the same file name — ${described}. \`flat\` layout has ` +
-					`only the file name to tell them apart, and the \`/\` in a scope becomes ` +
-					`a \`-\` to make one. Use --layout dir, which keeps each package in its ` +
-					`own directory.`,
+					`only the file name to tell them apart. Use --layout dir to preserve ` +
+					`registry paths.`,
 			),
 		);
 	});
@@ -849,10 +848,8 @@ const assertDistinctOutputs = (
 		return yield* Effect.fail(
 			new OutputError(
 				options.outDir,
-				`two packages want the same archive name — ${described}. The \`/\` in a ` +
-					`scope becomes a \`-\` to make a file name, so \`@a/b-c\` and \`@a-b/c\` ` +
-					`meet. Use --layout single, or bundle them into separate --out ` +
-					`directories.`,
+				`two packages want the same archive name — ${described}. Use --layout ` +
+					`single, or bundle them into separate --out directories.`,
 			),
 		);
 	});

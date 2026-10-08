@@ -110,7 +110,10 @@ describe("verify", () => {
 
 	// Reported rather than silently treated as a pass — the caller decides.
 	it("reports the absence of any checksum it can use", async () => {
-		expect.soft((await run(verify(bytes, [])))._tag).toBe("Unverifiable");
+		expect.soft(await run(verify(bytes, []))).toEqual({
+			_tag: "Unverifiable",
+			reason: "no checksum supplied for verification",
+		});
 		expect
 			.soft(
 				await run(

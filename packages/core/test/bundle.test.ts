@@ -374,7 +374,9 @@ describe("bundle — scoped packages", () => {
 			expect(message).toContain("@a/b-c@1.0.0");
 			expect(message).toContain("@a-b/c@1.0.0");
 			expect(message).toContain("@a-b-c@1.0.0.tgz");
-			expect(message).toContain("--layout single");
+			expect(message).toContain(
+				"@a-b-c@1.0.0.tgz. Use --layout single, or bundle them into separate --out directories.",
+			);
 		});
 
 		// `--force` is permission to replace what was already in the directory,
@@ -575,7 +577,9 @@ describe("bundle — flat layout", () => {
 		expect(message).toContain("@a/b-c@1.0.0");
 		expect(message).toContain("@a-b/c@1.0.0");
 		expect(message).toContain("@a-b-c@1.0.0.tgz");
-		expect(message).toContain("--layout dir");
+		expect(message).toContain(
+			"only the file name to tell them apart. Use --layout dir to preserve registry paths.",
+		);
 	});
 
 	it("writes an import guide for the flat layout", async () => {

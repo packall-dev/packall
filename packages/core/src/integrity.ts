@@ -109,7 +109,7 @@ export const verify = (
 ): Effect.Effect<VerificationResult, PlatformError, Crypto.Crypto> =>
 	Effect.gen(function* () {
 		if (hashes.length === 0) {
-			return { _tag: "Unverifiable", reason: "registry advertised no integrity or shasum" };
+			return { _tag: "Unverifiable", reason: "no checksum supplied for verification" };
 		}
 
 		const best = strongest(hashes);

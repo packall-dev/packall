@@ -114,7 +114,7 @@ describe("verifying an npm dist", () => {
 	it("reports the absence of any checksum", async () => {
 		expect.soft(await verify(bytes, {})).toEqual({
 			_tag: "Unverifiable",
-			reason: "registry advertised no integrity or shasum",
+			reason: "no checksum supplied for verification",
 		});
 		expect.soft((await verify(bytes, { integrity: "" }))._tag).toBe("Unverifiable");
 		expect.soft(await verify(bytes, { integrity: "md5-abc" })).toEqual({

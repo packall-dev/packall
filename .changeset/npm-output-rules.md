@@ -6,8 +6,29 @@
 
 **Breaking for library consumers: npm's output rules moved from `@packall/core` to
 `@packall/registry-npm`, and a dist lists its checksums as `hashes`.** The `packall` and `npmb`
-commands take the same flags and write the same bundles, manifests, import guides and `--json`
-output.
+commands take the same flags and write the same bundles, manifests and import guides. Three
+messages are reworded, and an `integrity` the engine cannot check is reported differently.
+
+Messages:
+
+- A package with no checksum is warned about with the reason
+  `no checksum supplied for verification`. It was `registry advertised no integrity or shasum`.
+- The `flat` file-name collision error ends "Use --layout dir to preserve registry paths."
+- The `per-spec` archive-name collision error names the two specs and the fix. Both errors no
+  longer describe how a scope is flattened.
+
+An `integrity` that holds no hash the engine can check:
+
+- With no well-formed token, such as `notahash`, `sha512-` or only spaces, the package warns
+  with the no-checksum reason and is listed in `unverified`, in the summary and in `--json`. The
+  reason was `no supported algorithm in "notahash"`, and the package was not listed. `shasum` is
+  still not used in its place.
+- With only unsupported tokens, the reason quotes the tokens that parsed, in lower case and
+  single-spaced. `  MD5-abc  ` and `md5-abc notahash` both read
+  `no supported algorithm in "md5-abc"`. It quoted the string as published.
+
+The file is downloaded and written in every one of these cases, as it was, and the manifest and
+`--json` record `integrity` and `shasum` as published.
 
 Import these from `@packall/registry-npm`, where they were exports of `@packall/core`:
 
