@@ -172,8 +172,8 @@ descriptors.layout;
 ## Build a command of your own
 
 `bundleCommand` is built by `makeBundleCommand` from a name and a list of plugins, one for
-each ecosystem the command bundles from. A command with one plugin is fixed to it, as
-`npmb` is:
+each ecosystem the command bundles from. A command with one plugin and no `default` is
+fixed to that ecosystem, as `npmb` is:
 
 ```ts
 import { makeBundleCommand, npmPlugin } from "@packall/cli";
@@ -181,7 +181,9 @@ import { makeBundleCommand, npmPlugin } from "@packall/cli";
 const mirror = makeBundleCommand({ name: "mirror", ecosystems: [npmPlugin] });
 ```
 
-Give several plugins and a `default` and the command takes `--ecosystem`.
+Add a `default`, the id of the plugin a spec with no prefix belongs to, and the command
+takes `--ecosystem`. That holds with one plugin too: `packall` has npm's alone and a
+`default`, so it has the flag.
 [`EcosystemPlugin`](/docs/api/cli#ecosystemplugin) lists what a plugin supplies, and
 [`definePlugin`](/docs/api/cli#defineplugin) builds one.
 
