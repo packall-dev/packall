@@ -7,7 +7,6 @@ import type { Ecosystems, LockedTree, PackageSpec } from "@packall/core";
 import { InputFileKind, parseSpecs, readInputFile, readSpecFile } from "@packall/core";
 import type { Config, Program } from "../config.js";
 import { cliConfig } from "../configs/cli.config.js";
-import { ecosystemsFor } from "../ecosystems.js";
 import { quoteArgument, relativeToCwd } from "../summary.js";
 import { Tty } from "../tty.js";
 import { pinFromLockfile } from "./lockfile.js";
@@ -39,16 +38,16 @@ export type ResolvedInput = {
 
 /**
  * Merges positional specs with those from `--spec-file` and `--file`, and
- * settles pinning.
+ * settles pinning. `ecosystems` parse the specs and read the file.
  */
 export const collectInput = (
 	config: Config,
 	interactive: boolean,
+	ecosystems: Ecosystems,
 ): Effect.Effect<ResolvedInput, Error, FileSystem.FileSystem | Command.Environment | Tty> =>
 	Effect.gen(function* () {
 		const tty = yield* Tty;
 		const { program = { name: cliConfig.name } } = config;
-		const ecosystems = ecosystemsFor(config.ecosystem, { dev: !config.prod });
 		const typed = dedupe(yield* parseTyped(config.specs, ecosystems));
 
 		const filePath = Option.getOrUndefined(config.file);

@@ -9,7 +9,6 @@
  */
 import { Layouts } from "@packall/core";
 import type { ValueOf } from "@packall/core";
-import { Ecosystems } from "./enums/ecosystem.js";
 
 /**
  * Above this many archives, per-spec means importing a lot of separate
@@ -65,7 +64,12 @@ export type FlagDescriptor = {
 	readonly group: FlagGroup;
 	readonly type: FlagType;
 	readonly dependsOn?: FlagDependency | undefined;
+	/** The id of the ecosystem that owns the flag. Absent on a flag every ecosystem reads. */
+	readonly ecosystem?: string | undefined;
 };
+
+/** Flags by the key their parsed value is read under. */
+export type FlagDescriptors = Readonly<Record<string, FlagDescriptor>>;
 
 /** An alias as it is typed: `-f` for a letter, `--specs-file` for a word. */
 export const formatAlias = (alias: string): string =>
@@ -77,17 +81,8 @@ export const specsDescriptor = {
 	description: "Packages to bundle: lodash, react@18.2.0, @babel/core@^7, typescript@next",
 } as const;
 
-export const descriptors = {
-	// A choice of one until a second ecosystem exists.
-	ecosystem: {
-		name: "ecosystem",
-		alias: "e",
-		metavar: "ID",
-		description:
-			"Ecosystem of specs that do not name one: npm (default). A spec can name its own with a prefix, as in npm:react",
-		group: FlagGroup.Input,
-		type: { _tag: "Choice", choices: Ecosystems },
-	},
+/** The flags every ecosystem reads, whichever ecosystems a command has. */
+export const sharedDescriptors = {
 	// The same as a positional spec, under a name: for scripts, and, written
 	// `--spec=-name`, for a name that begins with `-`.
 	spec: {
@@ -198,19 +193,6 @@ export const descriptors = {
 		description: "Let prereleases satisfy ranges",
 		group: FlagGroup.Selection,
 		type: { _tag: "Boolean", default: false },
-	},
-	optional: {
-		name: "optional",
-		description:
-			"Follow optionalDependencies. On by default — this is where per-platform native binaries live",
-		group: FlagGroup.Selection,
-		type: { _tag: "Boolean", default: true },
-	},
-	peer: {
-		name: "peer",
-		description: "Follow non-optional peerDependencies",
-		group: FlagGroup.Selection,
-		type: { _tag: "Boolean", default: true },
 	},
 	// Repeatable, and each occurrence may itself list several targets. PowerShell
 	// parses an unquoted `a,b` as an array literal and joins it with a space when
@@ -357,7 +339,72 @@ export const descriptors = {
 		group: FlagGroup.Other,
 		type: { _tag: "Boolean", default: false },
 	},
-} as const satisfies Record<string, FlagDescriptor>;
+} as const satisfies FlagDescriptors;
 
-/** Every flag, in declaration order. */
-export const flagDescriptors: ReadonlyArray<FlagDescriptor> = Object.values(descriptors);
+/**
+ * `--ecosystem` for a command that bundles from `ids`, where a spec that
+ * names no ecosystem belongs to `defaultId`.
+ */
+export const ecosystemDescriptor = <const Ids extends ReadonlyArray<string>>(
+	ids: Ids,
+	defaultId: string,
+) =>
+	({
+		name: "ecosystem",
+		alias: "e",
+		metavar: "ID",
+		description:
+			"Ecosystem of specs that do not name one: " +
+			`${ids.map((id) => (id === defaultId ? `${id} (default)` : id)).join(", ")}. ` +
+			`A spec can name its own with a prefix, as in ${defaultId}:react`,
+		group: FlagGroup.Input,
+		type: { _tag: "Choice", choices: ids },
+	}) as const satisfies FlagDescriptor;
+
+/**
+ * The shared flag a group's ecosystem-owned flags are listed before.
+ * `--platform` narrows what those flags select, so it reads after them. A
+ * group with no entry lists them after its last flag.
+ */
+const OWNED_FLAGS_BEFORE: Partial<Record<FlagGroup, string>> = {
+	[FlagGroup.Selection]: "platform",
+};
+
+const positionFor = (
+	descriptor: FlagDescriptor,
+	placed: ReadonlyArray<readonly [string, FlagDescriptor]>,
+): number => {
+	const before = OWNED_FLAGS_BEFORE[descriptor.group];
+	const anchor = placed.findIndex(([key]) => key === before);
+	if (anchor !== -1) return anchor;
+
+	const last = placed.findLastIndex(([, other]) => other.group === descriptor.group);
+	return last === -1 ? placed.length : last + 1;
+};
+
+/**
+ * One command's flags in the order `--help` lists them: `common`, with each
+ * flag of `owned` placed in its group.
+ *
+ * Throws when two flags share a key or a name, which would leave one of them
+ * unreachable.
+ */
+export const mergeDescriptors = <Common extends FlagDescriptors, Owned extends FlagDescriptors>(
+	common: Common,
+	owned: Owned,
+): Common & Owned => {
+	const placed = Object.entries(common);
+
+	for (const [key, descriptor] of Object.entries(owned)) {
+		const clash = placed.some(
+			([otherKey, other]) => otherKey === key || other.name === descriptor.name,
+		);
+		if (clash) {
+			throw new Error(`two flags are named --${descriptor.name}, or read as "${key}"`);
+		}
+		placed.splice(positionFor(descriptor, placed), 0, [key, descriptor]);
+	}
+
+	// oxlint-disable-next-line typescript/consistent-type-assertions -- `Object.fromEntries` widens to an index signature. Without the cast a caller loses each flag's own type, which the web form maps its values from.
+	return Object.fromEntries(placed) as Common & Owned;
+};

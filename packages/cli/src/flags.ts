@@ -1,7 +1,7 @@
 import { Argument, Flag } from "effect/cli";
 
 import type { FlagDescriptor } from "./descriptors.js";
-import { descriptors, specsDescriptor } from "./descriptors.js";
+import { sharedDescriptors, specsDescriptor } from "./descriptors.js";
 
 /** The description, alias and metavar every flag shares. */
 const common =
@@ -64,7 +64,7 @@ const textOptionalFlag = (descriptor: Descriptor<"Text">) =>
 const textListFlag = (descriptor: Descriptor<"TextList">) =>
 	Flag.String(descriptor.name).pipe(common(descriptor), Flag.atLeast(0));
 
-const choiceFlag = <const T extends ReadonlyArray<string>>(
+export const choiceFlag = <const T extends ReadonlyArray<string>>(
 	descriptor: Descriptor<"Choice"> & { readonly type: { readonly choices: T } },
 ) =>
 	Flag.Literals(descriptor.name, descriptor.type.choices).pipe(common(descriptor), Flag.optional);
@@ -94,36 +94,75 @@ export const specsArgument = Argument.String(specsDescriptor.name).pipe(
 	Argument.variadic,
 );
 
-export const flags = {
-	ecosystem: choiceFlag(descriptors.ecosystem),
-	spec: textListFlag(descriptors.spec),
-	specFile: fileListFlag(descriptors.specFile),
-	file: fileFlag(descriptors.file),
-	prod: booleanFlag(descriptors.prod),
-	lockfile: textFlag(descriptors.lockfile),
-	out: directoryFlag(descriptors.out),
-	layout: choiceFlag(descriptors.layout),
-	layoutThreshold: integerOptionalFlag(descriptors.layoutThreshold),
-	archiveName: textOptionalFlag(descriptors.archiveName),
-	allVersions: booleanFlag(descriptors.allVersions),
-	maxVersions: integerOptionalFlag(descriptors.maxVersions),
-	includePrerelease: booleanFlag(descriptors.includePrerelease),
-	optional: booleanFlag(descriptors.optional),
-	peer: booleanFlag(descriptors.peer),
-	platform: textListFlag(descriptors.platform),
-	registry: textOptionalFlag(descriptors.registry),
-	npmrc: fileFlag(descriptors.npmrc),
-	rewriteTarballHost: booleanFlag(descriptors.rewriteTarballHost),
-	timeout: integerFlag(descriptors.timeout),
-	retries: integerFlag(descriptors.retries),
-	concurrency: integerFlag(descriptors.concurrency),
-	dryRun: booleanFlag(descriptors.dryRun),
-	verify: booleanFlag(descriptors.verify),
-	force: booleanOptionalFlag(descriptors.force),
-	forceSpec: textListFlag(descriptors.forceSpec),
-	printAbsolutePath: booleanFlag(descriptors.printAbsolutePath),
-	json: booleanFlag(descriptors.json),
-	quiet: booleanFlag(descriptors.quiet),
-	interactive: booleanFlag(descriptors.interactive),
-	yes: booleanFlag(descriptors.yes),
-} satisfies Record<keyof typeof descriptors, Flag.Flag<unknown>>;
+/** The parser for every flag in `sharedDescriptors`, under the same keys. */
+export const sharedFlags = {
+	spec: textListFlag(sharedDescriptors.spec),
+	specFile: fileListFlag(sharedDescriptors.specFile),
+	file: fileFlag(sharedDescriptors.file),
+	prod: booleanFlag(sharedDescriptors.prod),
+	lockfile: textFlag(sharedDescriptors.lockfile),
+	out: directoryFlag(sharedDescriptors.out),
+	layout: choiceFlag(sharedDescriptors.layout),
+	layoutThreshold: integerOptionalFlag(sharedDescriptors.layoutThreshold),
+	archiveName: textOptionalFlag(sharedDescriptors.archiveName),
+	allVersions: booleanFlag(sharedDescriptors.allVersions),
+	maxVersions: integerOptionalFlag(sharedDescriptors.maxVersions),
+	includePrerelease: booleanFlag(sharedDescriptors.includePrerelease),
+	platform: textListFlag(sharedDescriptors.platform),
+	registry: textOptionalFlag(sharedDescriptors.registry),
+	npmrc: fileFlag(sharedDescriptors.npmrc),
+	rewriteTarballHost: booleanFlag(sharedDescriptors.rewriteTarballHost),
+	timeout: integerFlag(sharedDescriptors.timeout),
+	retries: integerFlag(sharedDescriptors.retries),
+	concurrency: integerFlag(sharedDescriptors.concurrency),
+	dryRun: booleanFlag(sharedDescriptors.dryRun),
+	verify: booleanFlag(sharedDescriptors.verify),
+	force: booleanOptionalFlag(sharedDescriptors.force),
+	forceSpec: textListFlag(sharedDescriptors.forceSpec),
+	printAbsolutePath: booleanFlag(sharedDescriptors.printAbsolutePath),
+	json: booleanFlag(sharedDescriptors.json),
+	quiet: booleanFlag(sharedDescriptors.quiet),
+	interactive: booleanFlag(sharedDescriptors.interactive),
+	yes: booleanFlag(sharedDescriptors.yes),
+} satisfies Record<keyof typeof sharedDescriptors, Flag.Flag<unknown>>;
+
+/**
+ * The parser for any one flag, built from its descriptor.
+ *
+ * The value is `unknown` here because the descriptor's own type is gone by the
+ * time one arrives from a plugin. `FlagValue` names what each shape parses to.
+ */
+export const flagFor = (descriptor: FlagDescriptor): Flag.Flag<unknown> => {
+	const { type } = descriptor;
+
+	switch (type._tag) {
+		case "Boolean": {
+			const fallback = type.default;
+			return fallback === undefined
+				? booleanOptionalFlag({ ...descriptor, type })
+				: booleanFlag({ ...descriptor, type: { ...type, default: fallback } });
+		}
+		case "Integer": {
+			const fallback = type.default;
+			return fallback === undefined
+				? integerOptionalFlag({ ...descriptor, type })
+				: integerFlag({ ...descriptor, type: { ...type, default: fallback } });
+		}
+		case "Text": {
+			const fallback = type.default;
+			return fallback === undefined
+				? textOptionalFlag({ ...descriptor, type })
+				: textFlag({ ...descriptor, type: { ...type, default: fallback } });
+		}
+		case "TextList":
+			return textListFlag({ ...descriptor, type });
+		case "Choice":
+			return choiceFlag({ ...descriptor, type });
+		case "File":
+			return fileFlag({ ...descriptor, type });
+		case "FileList":
+			return fileListFlag({ ...descriptor, type });
+		case "Directory":
+			return directoryFlag({ ...descriptor, type });
+	}
+};

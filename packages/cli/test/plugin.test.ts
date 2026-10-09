@@ -1,0 +1,278 @@
+import { NodePath, NodeServices } from "@effect/platform-node";
+import { Command } from "effect/cli";
+import * as Console from "effect/Console";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import { describe, expect, it } from "vitest";
+
+import { layerArchiver } from "@packall/core/node";
+import { NpmEcosystem } from "@packall/registry-npm";
+import { makeBundleCommand } from "../src/command.js";
+import { FlagGroup } from "../src/descriptors.js";
+import type { BundleCommandInput } from "../src/plugin.js";
+import { definePlugin, descriptorsFor } from "../src/plugin.js";
+import { npmDescriptors } from "../src/plugins/npm.js";
+import { flagArguments } from "../src/summary.js";
+import { Tty } from "../src/tty.js";
+
+/** What each plugin was asked, and with which of its own flags. */
+type Calls = {
+	readonly flags: Array<Readonly<Record<string, unknown>>>;
+	readonly preflights: Array<number>;
+};
+
+const leftDescriptors = {
+	alpha: {
+		name: "alpha",
+		description: "Follow alpha edges",
+		group: FlagGroup.Selection,
+		type: { _tag: "Boolean", default: true },
+		ecosystem: "left",
+	},
+} as const;
+
+const rightDescriptors = {
+	depth: {
+		name: "depth",
+		metavar: "N",
+		description: "How deep to walk",
+		group: FlagGroup.Selection,
+		type: { _tag: "Integer", default: undefined },
+		ecosystem: "right",
+	},
+	mirror: {
+		name: "mirror",
+		metavar: "URL",
+		description: "Where right fetches from",
+		group: FlagGroup.Registry,
+		type: { _tag: "TextList" },
+		ecosystem: "right",
+	},
+} as const;
+
+/**
+ * Two plugins that record what they are handed. Every run here ends before an
+ * ecosystem is asked anything, so both answer with npm's.
+ */
+const plugins = () => {
+	const left: Calls = { flags: [], preflights: [] };
+	const right: Calls = { flags: [], preflights: [] };
+
+	const input = {
+		name: "both",
+		default: "left",
+		ecosystems: [
+			definePlugin({
+				id: "left",
+				descriptors: leftDescriptors,
+				ecosystem: ({ flags }) => {
+					left.flags.push({ alpha: flags.alpha });
+					return new NpmEcosystem();
+				},
+				preflightTimeoutMs: (requestTimeoutMs) => {
+					left.preflights.push(requestTimeoutMs);
+					return requestTimeoutMs;
+				},
+				backend: () => Effect.die("the run ends before it needs a registry"),
+			}),
+			definePlugin({
+				id: "right",
+				descriptors: rightDescriptors,
+				ecosystem: ({ flags }) => {
+					right.flags.push({
+						depth: Option.getOrUndefined(flags.depth),
+						mirror: flags.mirror,
+					});
+					return new NpmEcosystem();
+				},
+				preflightTimeoutMs: (requestTimeoutMs) => {
+					right.preflights.push(requestTimeoutMs);
+					return requestTimeoutMs;
+				},
+				backend: () => Effect.die("the run ends before it needs a registry"),
+			}),
+		],
+	} as const satisfies BundleCommandInput;
+
+	return { input, left, right };
+};
+
+const nodePath = Effect.runSync(
+	Effect.provide(
+		Effect.gen(function* () {
+			return yield* Path.Path;
+		}),
+		NodePath.layer,
+	),
+);
+
+/**
+ * Runs the command `input` builds and returns what it printed. A run with no
+ * spec fails once its ecosystems are built, which is as far as these tests go.
+ */
+const runWith = async (input: BundleCommandInput, argv: ReadonlyArray<string>): Promise<string> => {
+	const lines: Array<string> = [];
+	const capturing: Console.Console = Object.assign(Object.create(globalThis.console), {
+		log: (...parts: ReadonlyArray<unknown>) => void lines.push(parts.join(" ")),
+		error: (...parts: ReadonlyArray<unknown>) => void lines.push(parts.join(" ")),
+	});
+	const tty = Layer.succeed(Tty)({
+		isInteractive: false,
+		canPrompt: false,
+		platform: process.platform,
+		columns: 80,
+		write: (text) => void lines.push(text),
+		writeOut: (text) => void lines.push(text),
+		exit: () => {},
+		cwd: process.cwd(),
+		path: nodePath,
+	});
+
+	await Command.runWith(makeBundleCommand(input), { version: "test" })(argv).pipe(
+		Effect.ignore,
+		Effect.provideService(Console.Console, capturing),
+		Effect.provide(Layer.mergeAll(NodeServices.layer, layerArchiver, tty)),
+		Effect.runPromise,
+	);
+
+	return lines.join("\n");
+};
+
+/** The flag names of `help`, in the order it lists them. */
+const flagOrder = (help: string): ReadonlyArray<string> =>
+	[...help.matchAll(/^ {2}--([a-z-]+)/gm)].flatMap(([, name]) => name ?? []);
+
+describe("a command built from two plugins", () => {
+	it("offers both ids under --ecosystem, and marks the default", async () => {
+		const help = await runWith(plugins().input, ["--help"]);
+
+		expect.soft(help).toContain("left (default), right");
+		expect.soft(help).toContain("(choices: left, right)");
+	});
+
+	it("lists each plugin's flags with the shared ones of their group", async () => {
+		const order = flagOrder(await runWith(plugins().input, ["--help"]));
+
+		expect
+			.soft(order.slice(order.indexOf("include-prerelease"), order.indexOf("platform") + 1))
+			.toEqual(["include-prerelease", "alpha", "depth", "platform"]);
+		expect
+			.soft(order.slice(order.indexOf("concurrency"), order.indexOf("dry-run") + 1))
+			.toEqual(["concurrency", "mirror", "dry-run"]);
+	});
+
+	it("hands each plugin the flags it owns", async () => {
+		const { input, left, right } = plugins();
+		await runWith(input, ["--no-alpha", "--depth", "3", "--mirror", "https://a.example"]);
+
+		expect.soft(left.flags.at(0)).toEqual({ alpha: false });
+		expect.soft(right.flags.at(0)).toEqual({ depth: 3, mirror: ["https://a.example"] });
+	});
+
+	it("leaves a flag nobody typed at its descriptor's default", async () => {
+		const { input, left, right } = plugins();
+		await runWith(input, []);
+
+		expect.soft(left.flags.at(0)).toEqual({ alpha: true });
+		expect.soft(right.flags.at(0)).toEqual({ depth: undefined, mirror: [] });
+	});
+
+	it.each([
+		[[], "left"],
+		[["--ecosystem", "right"], "right"],
+		[["-e", "left"], "left"],
+	] as const)("with %j, runs against the registry of %s", async (argv, expected) => {
+		const { input, left, right } = plugins();
+		await runWith(input, [...argv, "--timeout", "1234"]);
+
+		expect.soft(left.preflights).toEqual(expected === "left" ? [1234] : []);
+		expect.soft(right.preflights).toEqual(expected === "right" ? [1234] : []);
+	});
+
+	it("refuses an id no plugin has", async () => {
+		const { input, left } = plugins();
+		const printed = await runWith(input, ["--ecosystem", "middle"]);
+
+		expect.soft(printed).toContain("middle");
+		expect.soft(left.flags).toEqual([]);
+	});
+});
+
+describe("a command built from one plugin", () => {
+	const fixed = () => {
+		const { input, right } = plugins();
+		const [, plugin] = input.ecosystems;
+		return { input: { name: "rightb", ecosystems: [plugin] } as const, right };
+	};
+
+	it("has that plugin's flags and no --ecosystem", async () => {
+		const order = flagOrder(await runWith(fixed().input, ["--help"]));
+
+		expect.soft(order).not.toContain("ecosystem");
+		expect.soft(order).not.toContain("alpha");
+		expect.soft(order).toContain("depth");
+	});
+
+	it("answers to its own name", async () => {
+		expect(await runWith(fixed().input, [])).toContain("rightb --file package.json");
+	});
+});
+
+describe("descriptorsFor", () => {
+	it("refuses a default that names no plugin", () => {
+		const { input } = plugins();
+
+		expect(() => descriptorsFor({ ...input, default: "middle" })).toThrow(
+			'both has no ecosystem "middle" to default to',
+		);
+	});
+
+	it.each([
+		["a shared flag", { platform: { ...leftDescriptors.alpha, name: "platforms" } }],
+		["another flag's name", { other: { ...leftDescriptors.alpha, name: "platform" } }],
+	])("refuses a plugin flag that takes the place of %s", (_case, descriptors) => {
+		const { input } = plugins();
+		const [left] = input.ecosystems;
+
+		expect(() =>
+			descriptorsFor({ name: "one", ecosystems: [{ ...left, descriptors }] }),
+		).toThrow("two flags");
+	});
+});
+
+describe("flagArguments", () => {
+	const descriptors = { ...leftDescriptors, ...rightDescriptors };
+
+	it("writes nothing for flags left at their defaults", () => {
+		expect(
+			flagArguments(descriptors, { alpha: true, depth: Option.none(), mirror: [] }),
+		).toEqual([]);
+	});
+
+	it("writes npm's flags as --no-optional and --no-peer", () => {
+		expect(flagArguments(npmDescriptors, { optional: false, peer: false })).toEqual([
+			"--no-optional",
+			"--no-peer",
+		]);
+	});
+
+	it("writes each changed flag the way it is typed", () => {
+		expect(
+			flagArguments(descriptors, {
+				alpha: false,
+				depth: Option.some(3),
+				mirror: ["https://a.example", "https://b.example/a b"],
+			}),
+		).toEqual([
+			"--no-alpha",
+			"--depth",
+			"3",
+			"--mirror",
+			'"https://a.example"',
+			"--mirror",
+			'"https://b.example/a b"',
+		]);
+	});
+});

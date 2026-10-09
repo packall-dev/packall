@@ -1,7 +1,10 @@
+import * as Option from "effect/Option";
+
 import type { BundleContext, BundleResult } from "@packall/core";
 import { ecosystemOf, formatPackage, indexPackages, Layout } from "@packall/core";
 import { cliConfig } from "./configs/cli.config.js";
-import { descriptors } from "./descriptors.js";
+import type { FlagDescriptor, FlagDescriptors } from "./descriptors.js";
+import { sharedDescriptors } from "./descriptors.js";
 import { ForceMode } from "./enums/force-mode.js";
 import { bytes as formatBytes, duration, pluralize } from "./format.js";
 import type { Tty } from "./tty.js";
@@ -55,8 +58,8 @@ export type CommandEcho = {
 	readonly outDir: string;
 	/** As `formatPlatformFilter` renders it — `"all"` when unrestricted. */
 	readonly platforms: string;
-	readonly optional: boolean;
-	readonly peer: boolean;
+	/** The ecosystems' own flags, as `flagArguments` writes the ones a run changed. */
+	readonly ecosystemFlags?: ReadonlyArray<string> | undefined;
 	readonly allVersions: boolean;
 	readonly maxVersions?: number | undefined;
 	readonly includePrerelease: boolean;
@@ -115,7 +118,7 @@ export const quoteArgument = (argument: string): string =>
  * an option, so it goes through `--spec=`; every other spec is positional.
  */
 export const specArgument = (spec: string): string =>
-	spec.startsWith("-") ? `--${descriptors.spec.name}=${spec}` : spec;
+	spec.startsWith("-") ? `--${sharedDescriptors.spec.name}=${spec}` : spec;
 
 /**
  * The command that reproduces this run non-interactively.
@@ -152,8 +155,7 @@ export const equivalentCommand = (echo: CommandEcho, tty: Tty.Service): string =
 	const out = relativeToCwd(echo.outDir, tty);
 	if (out !== ".") parts.push("--out", quoteArgument(out));
 	if (echo.platforms !== "all") parts.push("--platform", quoteArgument(echo.platforms));
-	if (!echo.optional) parts.push("--no-optional");
-	if (!echo.peer) parts.push("--no-peer");
+	parts.push(...(echo.ecosystemFlags ?? []));
 	if (echo.allVersions) parts.push("--all-versions");
 	if (echo.maxVersions !== undefined) parts.push("--max-versions", String(echo.maxVersions));
 	if (echo.includePrerelease) parts.push("--include-prerelease");
@@ -169,6 +171,29 @@ export const equivalentCommand = (echo: CommandEcho, tty: Tty.Service): string =
 
 	return parts.join(" ");
 };
+
+const argumentsFor = (descriptor: FlagDescriptor, parsed: unknown): ReadonlyArray<string> => {
+	const flag = `--${descriptor.name}`;
+	const value = Option.isOption(parsed) ? Option.getOrUndefined(parsed) : parsed;
+	const fallback = "default" in descriptor.type ? descriptor.type.default : undefined;
+
+	if (value === undefined || value === fallback) return [];
+	if (typeof value === "boolean") return [value ? flag : `--no-${descriptor.name}`];
+	if (Array.isArray(value)) return value.flatMap((item) => [flag, quoteArgument(String(item))]);
+	return [flag, quoteArgument(String(value))];
+};
+
+/**
+ * The arguments that reproduce `values`, the parsed flags of `descriptors`.
+ * A flag left at its default is not written.
+ */
+export const flagArguments = (
+	descriptors: FlagDescriptors,
+	values: Readonly<Record<string, unknown>>,
+): ReadonlyArray<string> =>
+	Object.entries(descriptors).flatMap(([key, descriptor]) =>
+		argumentsFor(descriptor, values[key]),
+	);
 
 /**
  * The reproducing command as it was typed and, when that was not `packall`, as

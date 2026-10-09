@@ -386,6 +386,11 @@ describe("NpmEcosystem — the walk's rules", () => {
 		expect(npmEcosystem.platformsOf(published(constraints))).toEqual(expected);
 	});
 
+	it("names no platform when optional dependencies are not followed", () => {
+		const required = new NpmEcosystem({ optional: false });
+		expect(required.platformsOf(published({ os: ["darwin"] }))).toEqual([]);
+	});
+
 	it("writes its options under the keys a bundle manifest has for them", () => {
 		expect.soft(npmEcosystem.manifestOptions()).toEqual({
 			optionalDependencies: true,

@@ -28,8 +28,9 @@ export const availablePlatforms = (
  * Offers the platforms this resolution contains, and narrows to the chosen set.
  *
  * Only when `--interactive` is on, `--platform` was not already given, and
- * optional dependencies are being followed — there is nothing to ask about
- * otherwise. Answering with everything selected is the same as not narrowing.
+ * the ecosystems name at least two platforms the run could be narrowed to.
+ * There is nothing to ask about otherwise. Answering with everything selected
+ * is the same as not narrowing.
  */
 export const choosePlatforms = (
 	resolution: Resolution,
@@ -44,8 +45,7 @@ export const choosePlatforms = (
 			interactive &&
 			!config.yes &&
 			!config.json &&
-			config.platform.length === 0 &&
-			config.optional;
+			config.platform.length === 0;
 
 		if (!ask) return current;
 

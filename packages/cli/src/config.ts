@@ -1,14 +1,13 @@
 import type * as Option from "effect/Option";
 
 import type { Layout } from "@packall/core";
-import type { Ecosystem } from "./enums/ecosystem.js";
 
 /** A command name the package installs, and the ecosystem that command is fixed to. */
 export type Program = {
 	/** The name as it is typed, and as every printed command repeats it. */
 	readonly name: string;
-	/** Absent for `packall`, which bundles from every ecosystem. */
-	readonly ecosystem?: Ecosystem | undefined;
+	/** The id of the one ecosystem a fixed command bundles from. Absent for a command that takes several. */
+	readonly ecosystem?: string | undefined;
 };
 
 /**
@@ -22,8 +21,13 @@ export type Config = {
 	readonly program?: Program | undefined;
 	/** Positional specs, followed by every `--spec`. */
 	readonly specs: ReadonlyArray<string>;
-	/** `--ecosystem`, or a fixed command's own. Absent means npm. */
-	readonly ecosystem: Option.Option<Ecosystem>;
+	/** `--ecosystem`, or a fixed command's own. Absent means the command's default. */
+	readonly ecosystem: Option.Option<string>;
+	/**
+	 * The values of the flags the command's ecosystems own, keyed as their
+	 * descriptors are. Each plugin reads its own.
+	 */
+	readonly ecosystemFlags: Readonly<Record<string, unknown>>;
 	/** Every `--spec-file`, in the order given. */
 	readonly specFile: ReadonlyArray<string>;
 	readonly file: Option.Option<string>;
@@ -37,8 +41,6 @@ export type Config = {
 	readonly allVersions: boolean;
 	readonly maxVersions: Option.Option<number>;
 	readonly includePrerelease: boolean;
-	readonly optional: boolean;
-	readonly peer: boolean;
 	readonly platform: ReadonlyArray<string>;
 	readonly registry: Option.Option<string>;
 	readonly npmrc: Option.Option<string>;
@@ -58,8 +60,9 @@ export type Config = {
 };
 
 /**
- * Narrows the parsed arguments into `Config`, and makes `--spec` one more
- * positional spec.
+ * Narrows the parsed arguments into `Config`: `--spec` becomes one more
+ * positional spec, and the flags named in `owned` are set apart as the
+ * ecosystems' own.
  *
  * `Argument.variadic` widens its element type to `unknown`, so the positional
  * specs are narrowed here rather than asserted: `Argument.String` only ever
@@ -67,11 +70,13 @@ export type Config = {
  * than a cast that stops the compiler checking the other thirty fields.
  */
 export const toConfig = (
-	parsed: Omit<Config, "specs" | "program"> & {
-		readonly specs: ReadonlyArray<unknown>;
-		readonly spec: ReadonlyArray<string>;
-	},
+	parsed: Omit<Config, "specs" | "program" | "ecosystemFlags"> &
+		Readonly<Record<string, unknown>> & {
+			readonly specs: ReadonlyArray<unknown>;
+			readonly spec: ReadonlyArray<string>;
+		},
 	program: Program,
+	owned: ReadonlyArray<string>,
 ): Config => {
 	const { spec, specs, ...rest } = parsed;
 
@@ -79,5 +84,6 @@ export const toConfig = (
 		...rest,
 		program,
 		specs: [...specs.flatMap((item) => (typeof item === "string" ? item : [])), ...spec],
+		ecosystemFlags: Object.fromEntries(owned.map((key) => [key, parsed[key]])),
 	};
 };

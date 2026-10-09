@@ -1,14 +1,13 @@
-import type { BundleCommand } from "@packall/cli";
 import { descriptors } from "@packall/cli";
 import { Layouts } from "@packall/core";
 import { track } from "@/lib/analytics";
-import type { RunResult } from "@/lib/browser";
+import type { RunnerCommand, RunResult } from "@/lib/browser";
 import { RunOutcome } from "@/lib/browser";
 
 const LAYOUT_FLAG = `--${descriptors.layout.name}`;
 
 /** Counts a run of `command`, but not a help screen, a version or a usage error. */
-export function countRun(command: BundleCommand, args: ReadonlyArray<string>, result: RunResult) {
+export function countRun(command: RunnerCommand, args: ReadonlyArray<string>, result: RunResult) {
 	if (result.hasRun) track("run", runEvent(command, args, result));
 }
 
@@ -25,7 +24,7 @@ export function countDownload() {
  * reaches the event unless it names a command the terminal registers or a
  * layout.
  */
-export function runEvent(command: BundleCommand, args: ReadonlyArray<string>, result: RunResult) {
+export function runEvent(command: RunnerCommand, args: ReadonlyArray<string>, result: RunResult) {
 	return { program: command.name, outcome: outcomeOf(result), layout: requestedLayout(args) };
 }
 

@@ -156,7 +156,7 @@ a terminal and `packall` in [a tab](/run).
 
 ## Present the command surface
 
-`descriptors` is the flag surface as data — name, alias, metavar, description, default,
+`descriptors` is the flag surface of `packall` as data — name, alias, metavar, description, default,
 group, and which flags depend on which. The parser is built from it, so anything that
 reads it cannot describe a different tool. The [options reference](/docs/reference/cli)
 and the runner's controls are both generated from it.
@@ -168,6 +168,22 @@ descriptors.layout;
 // { name: "layout", description: "per-spec: …", group: "output",
 //   type: { _tag: "Choice", choices: ["per-spec", "single", "dir"] } }
 ```
+
+## Build a command of your own
+
+`bundleCommand` is built by `makeBundleCommand` from a name and a list of plugins, one for
+each ecosystem the command bundles from. A command with one plugin is fixed to it, as
+`npmb` is:
+
+```ts
+import { makeBundleCommand, npmPlugin } from "@packall/cli";
+
+const mirror = makeBundleCommand({ name: "mirror", ecosystems: [npmPlugin] });
+```
+
+Give several plugins and a `default` and the command takes `--ecosystem`.
+[`EcosystemPlugin`](/docs/api/cli#ecosystemplugin) lists what a plugin supplies, and
+[`definePlugin`](/docs/api/cli#defineplugin) builds one.
 
 ## A different registry
 

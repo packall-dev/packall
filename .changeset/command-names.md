@@ -14,8 +14,7 @@ Each command has its own entry file, published as `@packall/cli/bin/packall` and
 `@packall/cli/bin/npmb`. `@packall/cli/bin` stays, and still runs `packall`. The built files move
 from `dist/bin.js` to `dist/bin/packall.js` and `dist/bin/npmb.js`.
 
-New exports: `makeBundleCommand`, which builds a command from a name and, for a fixed command, its
-ecosystem; `npmbCommand` and `bundleCommands`, beside `bundleCommand`; the `BundleCommand` and
-`Program` types; the `Ecosystem` enum; and `cliConfig`, which holds the name `packall` and the
-version. `Config` and `CommandEcho` each gain an optional `program`, and a value without one is a
-`packall` run, as before.
+New exports: `makeBundleCommand`, which builds a command; `npmbCommand` and `bundleCommands`,
+beside `bundleCommand`; the `BundleCommand` and `Program` types; and `cliConfig`, which holds the
+name `packall` and the version. `Config` and `CommandEcho` each gain an optional `program`, and a
+value without one is a `packall` run, as before.

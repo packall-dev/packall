@@ -22,18 +22,20 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { BundleCommand } from "../src/command.js";
 import { bundleCommand, npmbCommand } from "../src/commands.js";
+import type { Npmrc } from "../src/npmrc.js";
+import type { Transport } from "../src/transport.js";
 
 type Parsed = Record<string, unknown>;
+
+/** A command the package ships, which needs the services npm's plugin does. */
+type Shipped = BundleCommand<Npmrc | Transport>;
 
 /**
  * Runs the real parser over `argv` and returns what the handler would receive.
  * The command is the shipped one with its handler swapped, so its flag set is
  * the one that ships.
  */
-const parse = (
-	argv: ReadonlyArray<string>,
-	shipped: BundleCommand = bundleCommand,
-): Promise<Parsed> =>
+const parse = (argv: ReadonlyArray<string>, shipped: Shipped = bundleCommand): Promise<Parsed> =>
 	Effect.gen(function* () {
 		let captured: Parsed | undefined;
 
@@ -228,7 +230,7 @@ describe("command surface — values", () => {
 });
 
 /** What `--help` prints, which the framework sends through `Console`. */
-const helpOf = async (command: BundleCommand): Promise<string> => {
+const helpOf = async (command: Shipped): Promise<string> => {
 	const lines: Array<string> = [];
 	const capturing: Console.Console = Object.assign(Object.create(globalThis.console), {
 		log: (...parts: ReadonlyArray<unknown>) => void lines.push(parts.join(" ")),
