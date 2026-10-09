@@ -725,7 +725,12 @@ describe("a command under its own name", () => {
 			elapsedMs: 500,
 			warnings: [],
 			quiet: false,
-			echo: { ...echo, program, specFiles },
+			echo: {
+				...echo,
+				program,
+				companion: program === "npmb" ? "packall" : undefined,
+				specFiles,
+			},
 		})
 			.split("\n")
 			.filter((line) => line.includes("ms@2.1.3"))

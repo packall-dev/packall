@@ -130,11 +130,19 @@ export type BundleCommandInput<Requirements = never> =
 	| {
 			/** The name as it is typed, and as every printed command repeats it. */
 			readonly name: string;
+			/**
+			 * The name of a second command that reproduces any run of this one
+			 * from the same arguments, as `packall` does for `npmb`. A
+			 * `--dry-run` prints the reproducing command under both names.
+			 * Absent, it prints this one's.
+			 */
+			readonly companion?: string | undefined;
 			readonly ecosystems: readonly [Plugin<Requirements>];
 			readonly default?: undefined;
 	  }
 	| {
 			readonly name: string;
+			readonly companion?: string | undefined;
 			readonly ecosystems: readonly [
 				Plugin<Requirements>,
 				...ReadonlyArray<Plugin<Requirements>>,

@@ -43,6 +43,11 @@ export type PinnedBy = {
 export type CommandEcho = {
 	/** The name the command was typed under. Absent means `packall`. */
 	readonly program?: string | undefined;
+	/**
+	 * A second command that reproduces the run from the same arguments. Set,
+	 * the reproducing command is printed under both names.
+	 */
+	readonly companion?: string | undefined;
 	/** `--ecosystem`, when the run named one other than the command's default. */
 	readonly ecosystem?: string | undefined;
 	/** The specs given as arguments. Those a file supplied are echoed as the file. */
@@ -203,11 +208,11 @@ export const flagArguments = (
  * the `packall` command it equals: the one that takes every ecosystem.
  */
 const echoedCommands = (echo: CommandEcho, tty: Tty.Service): ReadonlyArray<string> =>
-	echo.program === undefined || echo.program === cliConfig.name
+	echo.companion === undefined
 		? [equivalentCommand(echo, tty)]
 		: [
 				equivalentCommand(echo, tty),
-				equivalentCommand({ ...echo, program: cliConfig.name }, tty),
+				equivalentCommand({ ...echo, program: echo.companion }, tty),
 			];
 
 /** The human-readable summary. */

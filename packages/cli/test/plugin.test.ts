@@ -253,6 +253,25 @@ describe("a command built from two plugins", () => {
 		expect(printed.split("\n").map((line) => line.trim())).toContain(expected);
 	});
 
+	it.each([
+		[undefined, ["both --ecosystem right x@latest"]],
+		["other", ["both --ecosystem right x@latest", "other --ecosystem right x@latest"]],
+	] as const)("with companion %s, prints the run as %j", async (companion, expected) => {
+		const printed = await runWith({ ...plugins().input, companion }, [
+			"x",
+			"--dry-run",
+			"--ecosystem",
+			"right",
+		]);
+
+		expect(
+			printed
+				.split("\n")
+				.map((line) => line.trim())
+				.filter((line) => line.endsWith("x@latest")),
+		).toEqual(expected);
+	});
+
 	it("refuses an id no plugin has", async () => {
 		const { input, left } = plugins();
 		const printed = await runWith(input, ["--ecosystem", "middle"]);

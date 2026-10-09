@@ -13,8 +13,15 @@ const packall = {
 /** The root command: `packall`, which bundles from every ecosystem. */
 export const bundleCommand = makeBundleCommand(packall);
 
-/** `npmb`: the same command, fixed to npm. */
-export const npmbCommand = makeBundleCommand({ name: "npmb", ecosystems: [npmPlugin] });
+/**
+ * `npmb`: the same command, fixed to npm. `packall` reads a spec with no
+ * prefix as npm's too, so it reproduces any `npmb` run from the same arguments.
+ */
+export const npmbCommand = makeBundleCommand({
+	name: "npmb",
+	ecosystems: [npmPlugin],
+	companion: packall.name,
+});
 
 /** Every command the package installs. */
 export const bundleCommands = [bundleCommand, npmbCommand] as const;

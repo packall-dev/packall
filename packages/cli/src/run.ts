@@ -180,6 +180,7 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 								},
 					echo: {
 						program: config.program?.name,
+						companion: command.companion,
 						// A fixed command has no flag to echo, and a mixed one needs
 						// it only when the run left its default.
 						ecosystem:

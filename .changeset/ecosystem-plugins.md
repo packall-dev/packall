@@ -42,6 +42,11 @@ Flags, in `@packall/cli`:
   `Config.optional` and `Config.peer` are gone, so read `config.ecosystemFlags.optional`.
 - `CommandEcho.ecosystemFlags` takes the arguments `flagArguments(descriptors, values)` writes
   for those flags. `CommandEcho.optional` and `CommandEcho.peer` are gone.
+- `makeBundleCommand` takes an optional `companion`, the name of a second command that reproduces
+  any run of this one from the same arguments. `npmb` names `packall`, so a `--dry-run` under
+  `npmb` still prints its command under both names. A command with no `companion` prints its own
+  alone. `CommandEcho.companion` carries the name, and a `CommandEcho` without one prints one
+  command whatever its `program` is.
 - `CommandEcho.ecosystem` is the `--ecosystem` a run named, when it is not the command's default.
   The command a `--dry-run` prints to reproduce itself then carries the flag.
 - `collectInput(config, interactive, ecosystems)` takes the run's ecosystems as a third argument.
