@@ -319,8 +319,8 @@ The announcement post and its migration guide (YL-106) come last, when `next` mo
 | `core/src/spec.ts`                               | `PackageSpec.ecosystem`; the prefix split; npm parsing moves to the npm ecosystem; dedupe by ecosystem                                                                                                                                                |
 | `core/src/resolve.ts`                            | Qualified keys; `ResolvedPackage.ecosystem`; packument memo keyed by ecosystem; version selection, order and edges asked of the ecosystem, and `semver` leaves (item 6d); per-file metadata memo; per-environment walks; conflict rule                |
 | `core/src/locked-resolve.ts`                     | Qualified keys; version sort from the ecosystem; edgeless-lock fallback                                                                                                                                                                               |
-| `core/src/download.ts`, `integrity.ts`           | Per dist; staging paths by filename; hex `sha256`                                                                                                                                                                                                     |
-| `core/src/bundle.ts`                             | Merged file and spec graphs; staging paths; per-file hard links; mixed-run nesting; per-spec printed names; preflight per backend                                                                                                                     |
+| `core/src/download.ts`, `integrity.ts`           | Per dist, every one of a package's (item 6h); staging paths by filename; hex `sha256`                                                                                                                                                                 |
+| `core/src/bundle.ts`                             | Merged file and spec graphs; staging paths; per-file hard links (item 6h); mixed-run nesting; per-spec printed names; preflight per backend                                                                                                           |
 | `core/src/layout.ts`                             | Paths from the ecosystem (item 6e); `core` nesting; `IMPORT.md` from sections                                                                                                                                                                         |
 | `core/src/manifest.ts`                           | v2                                                                                                                                                                                                                                                    |
 | `core/src/options.ts`                            | `platformThreshold`; dependency scope leaves for npm's options (item 6d). `python` and `sdist` are PyPI's options and never land here                                                                                                                 |
@@ -401,6 +401,7 @@ Rows 1 to 17 settled 2026-09-14 and rows 18 to 23 on 2026-10-03; see the spec's 
 | 6e  | npm's output rules leave `core`: artifact paths, archive names, the import-guide section, dist hashes in a neutral form                                         | refactor (breaking API)           |
 | 6f  | Commands are built from ecosystem plugins; the CLI's own enum of ids goes                                                                                       | refactor (breaking API)           |
 | 6g  | `--registry` per ecosystem, with scope and catch-all; `--registry-fallback`                                                                                     | behaviour (breaking)              |
+| 6h  | `core` downloads, stages and lays out every dist a package has, where it read the first. npm still returns one                                                  | refactor (breaking API)           |
 | 7   | Node engines and tsdown target                                                                                                                                  | behaviour (breaking)              |
 
 **Item 6b hands `--file` to npm before a second ecosystem exists.** While `core` reads any JSON
@@ -408,10 +409,23 @@ object as a `package.json`, `pypib --file package.json` would hand npm names to 
 readers is npm-only work with no change in behaviour, so it belongs here. Item 10 then has PyPI
 refuse the flag, and items 17 and 18 replace that refusal with the Python readers.
 
-**Items 6c to 6g empty `core` of npm before PyPI arrives.** Item 6b leaves `dependency-range.ts`
+**Items 6c to 6h empty `core` of npm before PyPI arrives.** Item 6b leaves `dependency-range.ts`
 where the resolver still calls it, and item 6d moves it. `lockedKey` stays in `core` with the
 `LockedTree` types. After item 6e `core` imports no `semver` and names no npm field, file or path,
 so Phase 2 adds PyPI as a package, with no conditional in `core`.
+
+**Item 6h removes npm's assumption of one file per version.** Item 1 made `dists` a list and
+left every reader on its first entry: `download.ts`, `manifest.ts`, four places in `bundle.ts` and
+`cli/src/summary.ts`. Item 6h loops over the list in each. npm returns one dist, so no conformance
+case should move. Four things are settled for it:
+
+- **`core` takes every dist it is handed.** The ecosystem narrows the list before `core` sees it,
+  which is where item 16 puts wheel-tag matching.
+- **Progress counts packages.** A package may report its own progress per file inside that count.
+- **A package is unverified when any of its files is,** reported with how many of its files that
+  is, as `(x/total)`.
+- **The manifest and `--json` change narrowly and break nothing.** A package with one file keeps
+  the entry it has today, byte for byte. Item 20 still owns `files[]` and manifest v2.
 
 ### Phase 2 — the walking skeleton
 
