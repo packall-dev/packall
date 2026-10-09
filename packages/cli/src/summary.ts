@@ -43,6 +43,8 @@ export type PinnedBy = {
 export type CommandEcho = {
 	/** The name the command was typed under. Absent means `packall`. */
 	readonly program?: string | undefined;
+	/** `--ecosystem`, when the run named one other than the command's default. */
+	readonly ecosystem?: string | undefined;
 	/** The specs given as arguments. Those a file supplied are echoed as the file. */
 	readonly specs: ReadonlyArray<string>;
 	/** Every `--spec-file` the run read, each echoed as its path. */
@@ -136,6 +138,7 @@ export const equivalentCommand = (echo: CommandEcho, tty: Tty.Service): string =
 	const { program = cliConfig.name, specFiles = [] } = echo;
 	const parts = [
 		program,
+		...(echo.ecosystem === undefined ? [] : ["--ecosystem", echo.ecosystem]),
 		...echo.specs.map((spec) => quoteArgument(specArgument(spec))),
 		...specFiles.flatMap((file) => ["--spec-file", quoteArgument(relativeToCwd(file, tty))]),
 	];

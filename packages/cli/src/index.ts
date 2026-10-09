@@ -34,6 +34,7 @@ export type {
 	OwnRun,
 	PluginRun,
 	RegistryBackend,
+	RequirementsOf,
 } from "./plugin.js";
 export { definePlugin, descriptorsFor } from "./plugin.js";
 export { npmDescriptors, npmPlugin } from "./plugins/npm.js";

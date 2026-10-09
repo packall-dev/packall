@@ -180,6 +180,12 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 								},
 					echo: {
 						program: config.program?.name,
+						// A fixed command has no flag to echo, and a mixed one needs
+						// it only when the run left its default.
+						ecosystem:
+							command.default === undefined || primary.id === command.default
+								? undefined
+								: primary.id,
 						specs: input.typed.map(formatSpec),
 						specFiles: config.specFile,
 						file: Option.getOrUndefined(config.file),

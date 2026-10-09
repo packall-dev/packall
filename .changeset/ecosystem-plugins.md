@@ -19,9 +19,12 @@ An `EcosystemPlugin` is what one ecosystem brings to a command:
   `FlagDescriptor.ecosystem`.
 - `ecosystem(run)`, which returns the `Ecosystem` with the options the run's flags give it.
 - `backend(run)`, which discovers the ecosystem's configuration and returns its `Registry` layer
-  with any warnings. The services it needs from the host are the plugin's second type parameter,
-  and a command built from the plugin requires them.
+  with any warnings. The services it needs from the host are the plugin's second type parameter.
+  A command requires the services of all its plugins, which `RequirementsOf` names.
 - `preflightTimeoutMs(requestTimeoutMs)`.
+
+A plugin's flag cannot share a key or a name with another flag of the command, and cannot be
+keyed `specs` or `ecosystem`, which a command reads itself. `makeBundleCommand` throws on either.
 
 `definePlugin` builds one and hands `ecosystem` and `backend` the plugin's own flags, typed from
 its descriptors. `npmPlugin` is npm's: it owns `--optional` and `--peer`, and asks the host for
@@ -39,6 +42,8 @@ Flags, in `@packall/cli`:
   `Config.optional` and `Config.peer` are gone, so read `config.ecosystemFlags.optional`.
 - `CommandEcho.ecosystemFlags` takes the arguments `flagArguments(descriptors, values)` writes
   for those flags. `CommandEcho.optional` and `CommandEcho.peer` are gone.
+- `CommandEcho.ecosystem` is the `--ecosystem` a run named, when it is not the command's default.
+  The command a `--dry-run` prints to reproduce itself then carries the flag.
 - `collectInput(config, interactive, ecosystems)` takes the run's ecosystems as a third argument.
 - `BundleCommand` takes the services its plugins require as a type parameter. The commands this
   package ships are `BundleCommand<Npmrc | Transport>`.

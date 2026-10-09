@@ -1,17 +1,21 @@
 import { NodePath, NodeServices } from "@effect/platform-node";
 import { Command } from "effect/cli";
 import * as Console from "effect/Console";
+import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import { describe, expect, it } from "vitest";
 
+import { Registry, RegistryUnreachableError } from "@packall/core";
 import { layerArchiver } from "@packall/core/node";
 import { NpmEcosystem } from "@packall/registry-npm";
+import type { BundleCommand } from "../src/command.js";
 import { makeBundleCommand } from "../src/command.js";
+import type { FlagDescriptor } from "../src/descriptors.js";
 import { FlagGroup } from "../src/descriptors.js";
-import type { BundleCommandInput } from "../src/plugin.js";
+import type { BundleCommandInput, FlagValue } from "../src/plugin.js";
 import { definePlugin, descriptorsFor } from "../src/plugin.js";
 import { npmDescriptors } from "../src/plugins/npm.js";
 import { flagArguments } from "../src/summary.js";
@@ -21,7 +25,43 @@ import { Tty } from "../src/tty.js";
 type Calls = {
 	readonly flags: Array<Readonly<Record<string, unknown>>>;
 	readonly preflights: Array<number>;
+	backends: number;
 };
+
+/** A registry that publishes `x@1.0.0` and nothing else, with no dependencies. */
+const layerRegistry = Layer.succeed(Registry)({
+	kind: "fake",
+	registryFor: () => "https://registry.example",
+	preflight: Effect.void,
+	packument: (name) =>
+		name === "x"
+			? Effect.succeed({
+					name,
+					distTags: { latest: "1.0.0" },
+					versions: {
+						"1.0.0": {
+							name,
+							version: "1.0.0",
+							edges: [],
+							metadata: {},
+							dists: [
+								{
+									tarball: "https://registry.example/x/-/x-1.0.0.tgz",
+									filename: "x-1.0.0.tgz",
+									hashes: [],
+								},
+							],
+						},
+					},
+				})
+			: Effect.fail(
+					new RegistryUnreachableError(
+						"https://registry.example",
+						"it publishes x alone",
+					),
+				),
+	download: () => Effect.succeed(new Uint8Array()),
+});
 
 const leftDescriptors = {
 	alpha: {
@@ -53,12 +93,17 @@ const rightDescriptors = {
 } as const;
 
 /**
- * Two plugins that record what they are handed. Every run here ends before an
- * ecosystem is asked anything, so both answer with npm's.
+ * Two plugins that record what they are handed. Both resolve with npm's
+ * rules against `layerRegistry`, since no test here depends on the rules.
  */
 const plugins = () => {
-	const left: Calls = { flags: [], preflights: [] };
-	const right: Calls = { flags: [], preflights: [] };
+	const left: Calls = { flags: [], preflights: [], backends: 0 };
+	const right: Calls = { flags: [], preflights: [], backends: 0 };
+	const backendOf = (calls: Calls) => () =>
+		Effect.sync(() => {
+			calls.backends += 1;
+			return { layer: layerRegistry, warnings: [] };
+		});
 
 	const input = {
 		name: "both",
@@ -75,7 +120,7 @@ const plugins = () => {
 					left.preflights.push(requestTimeoutMs);
 					return requestTimeoutMs;
 				},
-				backend: () => Effect.die("the run ends before it needs a registry"),
+				backend: backendOf(left),
 			}),
 			definePlugin({
 				id: "right",
@@ -91,7 +136,7 @@ const plugins = () => {
 					right.preflights.push(requestTimeoutMs);
 					return requestTimeoutMs;
 				},
-				backend: () => Effect.die("the run ends before it needs a registry"),
+				backend: backendOf(right),
 			}),
 		],
 	} as const satisfies BundleCommandInput;
@@ -108,11 +153,12 @@ const nodePath = Effect.runSync(
 	),
 );
 
-/**
- * Runs the command `input` builds and returns what it printed. A run with no
- * spec fails once its ecosystems are built, which is as far as these tests go.
- */
-const runWith = async (input: BundleCommandInput, argv: ReadonlyArray<string>): Promise<string> => {
+/** Runs `command` with the host services `services` and returns what it printed. */
+const printedBy = async <Requirements>(
+	command: BundleCommand<Requirements>,
+	argv: ReadonlyArray<string>,
+	services: Layer.Layer<Requirements>,
+): Promise<string> => {
 	const lines: Array<string> = [];
 	const capturing: Console.Console = Object.assign(Object.create(globalThis.console), {
 		log: (...parts: ReadonlyArray<unknown>) => void lines.push(parts.join(" ")),
@@ -130,15 +176,19 @@ const runWith = async (input: BundleCommandInput, argv: ReadonlyArray<string>): 
 		path: nodePath,
 	});
 
-	await Command.runWith(makeBundleCommand(input), { version: "test" })(argv).pipe(
+	await Command.runWith(command, { version: "test" })(argv).pipe(
 		Effect.ignore,
 		Effect.provideService(Console.Console, capturing),
-		Effect.provide(Layer.mergeAll(NodeServices.layer, layerArchiver, tty)),
+		Effect.provide(Layer.mergeAll(NodeServices.layer, layerArchiver, tty, services)),
 		Effect.runPromise,
 	);
 
 	return lines.join("\n");
 };
+
+/** Runs the command `input` builds, whose plugins need nothing from the host. */
+const runWith = (input: BundleCommandInput, argv: ReadonlyArray<string>): Promise<string> =>
+	printedBy(makeBundleCommand(input), argv, Layer.empty);
 
 /** The flag names of `help`, in the order it lists them. */
 const flagOrder = (help: string): ReadonlyArray<string> =>
@@ -185,10 +235,22 @@ describe("a command built from two plugins", () => {
 		[["-e", "left"], "left"],
 	] as const)("with %j, runs against the registry of %s", async (argv, expected) => {
 		const { input, left, right } = plugins();
-		await runWith(input, [...argv, "--timeout", "1234"]);
+		await runWith(input, [...argv, "x", "--dry-run", "--timeout", "1234"]);
 
 		expect.soft(left.preflights).toEqual(expected === "left" ? [1234] : []);
 		expect.soft(right.preflights).toEqual(expected === "right" ? [1234] : []);
+		expect.soft(left.backends).toBe(expected === "left" ? 1 : 0);
+		expect.soft(right.backends).toBe(expected === "right" ? 1 : 0);
+	});
+
+	it.each([
+		[["x", "--dry-run"], "both x@latest"],
+		[["x", "--dry-run", "--ecosystem", "left"], "both x@latest"],
+		[["x", "--dry-run", "--ecosystem", "right"], "both --ecosystem right x@latest"],
+	] as const)("%j prints %s to reproduce the run", async (argv, expected) => {
+		const printed = await runWith(plugins().input, argv);
+
+		expect(printed.split("\n").map((line) => line.trim())).toContain(expected);
 	});
 
 	it("refuses an id no plugin has", async () => {
@@ -220,6 +282,51 @@ describe("a command built from one plugin", () => {
 	});
 });
 
+describe("a command whose plugins need different host services", () => {
+	class LeftHost extends Context.Service<LeftHost, { readonly registry: string }>()(
+		"test/LeftHost",
+	) {}
+	class RightHost extends Context.Service<RightHost, { readonly registry: string }>()(
+		"test/RightHost",
+	) {}
+
+	const seen: Array<string> = [];
+	const pluginOf = <Self, Id extends string>(
+		id: Id,
+		host: Context.Service<Self, { readonly registry: string }>,
+	) =>
+		definePlugin({
+			id,
+			descriptors: {},
+			ecosystem: () => new NpmEcosystem(),
+			preflightTimeoutMs: (requestTimeoutMs) => requestTimeoutMs,
+			backend: () =>
+				Effect.gen(function* () {
+					seen.push((yield* host).registry);
+					return { layer: layerRegistry, warnings: [] };
+				}),
+		});
+
+	it("requires every one of them, and reaches the one its run needs", async () => {
+		const command = makeBundleCommand({
+			name: "both",
+			default: "left",
+			ecosystems: [pluginOf("left", LeftHost), pluginOf("right", RightHost)],
+		});
+
+		await printedBy(
+			command,
+			["x", "--dry-run", "--ecosystem", "right"],
+			Layer.mergeAll(
+				Layer.succeed(LeftHost)({ registry: "left's" }),
+				Layer.succeed(RightHost)({ registry: "right's" }),
+			),
+		);
+
+		expect(seen).toEqual(["right's"]);
+	});
+});
+
 describe("descriptorsFor", () => {
 	it("refuses a default that names no plugin", () => {
 		const { input } = plugins();
@@ -241,6 +348,19 @@ describe("descriptorsFor", () => {
 		).toThrow("two flags");
 	});
 
+	it.each([
+		["the positional specs", { specs: rightDescriptors.depth }],
+		["the ecosystem a fixed command sets", { ecosystem: rightDescriptors.depth }],
+		["the --ecosystem flag", { depth: { ...rightDescriptors.depth, name: "ecosystem" } }],
+	])("refuses a plugin flag that takes the place of %s", (_case, descriptors) => {
+		const { input } = plugins();
+		const [, right] = input.ecosystems;
+
+		expect(() =>
+			descriptorsFor({ name: "one", ecosystems: [{ ...right, descriptors }] }),
+		).toThrow("for itself");
+	});
+
 	it("refuses a flag two plugins both declare", () => {
 		const { input } = plugins();
 		const [left, right] = input.ecosystems;
@@ -249,6 +369,18 @@ describe("descriptorsFor", () => {
 		expect(() =>
 			descriptorsFor({ name: "both", default: "left", ecosystems: [left, clashing] }),
 		).toThrow("two flags");
+	});
+});
+
+describe("FlagValue", () => {
+	// A default typed wider than one value parses to either shape, and
+	// `flagFor` picks by the value it finds. Compiling is the assertion.
+	it("is the value or an Option when the default's type allows both", () => {
+		type Widened = FlagValue<Extract<FlagDescriptor["type"], { readonly _tag: "Boolean" }>>;
+		const plain: Widened = true;
+		const optional: Widened = Option.some(false);
+
+		expect([plain, Option.getOrUndefined(optional)]).toEqual([true, false]);
 	});
 });
 

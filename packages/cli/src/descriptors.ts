@@ -361,6 +361,16 @@ export const ecosystemDescriptor = <const Ids extends ReadonlyArray<string>>(
 		type: { _tag: "Choice", choices: ids },
 	}) as const satisfies FlagDescriptor;
 
+/** The key a command's positional specs are parsed under. */
+export const SPECS_KEY = "specs";
+
+/**
+ * Keys a command reads itself: its positional specs, and the ecosystem a
+ * fixed command sets where a mixed one has a flag. A plugin's flag under
+ * either would be replaced by the command's own value.
+ */
+const RESERVED_KEYS: ReadonlyArray<string> = [SPECS_KEY, "ecosystem"];
+
 /**
  * The shared flag a group's ecosystem-owned flags are listed before.
  * `--platform` narrows what those flags select, so it reads after them. A
@@ -387,7 +397,8 @@ const positionFor = (
  * flag of `owned` placed in its group.
  *
  * Throws when two flags share a key or a name, which would leave one of them
- * unreachable.
+ * unreachable, and when a flag of `owned` takes a key or the `--ecosystem`
+ * name a command keeps for itself.
  */
 export const mergeDescriptors = <Common extends FlagDescriptors, Owned extends FlagDescriptors>(
 	common: Common,
@@ -396,6 +407,13 @@ export const mergeDescriptors = <Common extends FlagDescriptors, Owned extends F
 	const placed = Object.entries(common);
 
 	for (const [key, descriptor] of Object.entries(owned)) {
+		if (RESERVED_KEYS.includes(key) || RESERVED_KEYS.includes(descriptor.name)) {
+			throw new Error(
+				`--${descriptor.name} cannot read as "${key}": a command keeps ` +
+					`${RESERVED_KEYS.map((reserved) => `"${reserved}"`).join(" and ")} for itself`,
+			);
+		}
+
 		const clash = placed.some(
 			([otherKey, other]) => otherKey === key || other.name === descriptor.name,
 		);

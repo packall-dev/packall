@@ -7,32 +7,35 @@ import type { Config } from "./config.js";
 import type { FlagDescriptors, FlagType } from "./descriptors.js";
 import { ecosystemDescriptor, mergeDescriptors, sharedDescriptors } from "./descriptors.js";
 
+/**
+ * What a flag with a `default` parses to: the value when the default is one,
+ * an `Option` when it is `undefined`, and either when its type allows both.
+ */
+type Defaulted<Default, Value> = [Default] extends [Value]
+	? Value
+	: [Default] extends [undefined]
+		? Option.Option<Value>
+		: Value | Option.Option<Value>;
+
 /** What a flag parses to, from its descriptor's type. */
 export type FlagValue<Type extends FlagType> = Type extends {
 	readonly _tag: "Boolean";
-	readonly default: boolean;
+	readonly default: infer Default;
 }
-	? boolean
-	: Type extends { readonly _tag: "Integer"; readonly default: number }
-		? number
-		: Type extends { readonly _tag: "Text"; readonly default: string }
-			? string
-			: Type extends { readonly _tag: "Boolean" }
-				? Option.Option<boolean>
-				: Type extends { readonly _tag: "Integer" }
-					? Option.Option<number>
-					: Type extends { readonly _tag: "Text" | "File" }
-						? Option.Option<string>
-						: Type extends { readonly _tag: "TextList" | "FileList" }
-							? ReadonlyArray<string>
-							: Type extends {
-										readonly _tag: "Choice";
-										readonly choices: infer Choices;
-								  }
-								? Option.Option<
-										Choices extends ReadonlyArray<infer Choice> ? Choice : never
-									>
-								: string;
+	? Defaulted<Default, boolean>
+	: Type extends { readonly _tag: "Integer"; readonly default: infer Default }
+		? Defaulted<Default, number>
+		: Type extends { readonly _tag: "Text"; readonly default: infer Default }
+			? Defaulted<Default, string>
+			: Type extends { readonly _tag: "File" }
+				? Option.Option<string>
+				: Type extends { readonly _tag: "TextList" | "FileList" }
+					? ReadonlyArray<string>
+					: Type extends { readonly _tag: "Choice"; readonly choices: infer Choices }
+						? Option.Option<
+								Choices extends ReadonlyArray<infer Choice> ? Choice : never
+							>
+						: string;
 
 /** The parsed value of every flag in `Descriptors`, under the same keys. */
 export type FlagValues<Descriptors extends FlagDescriptors> = {
@@ -139,6 +142,12 @@ export type BundleCommandInput<Requirements = never> =
 			/** The id of the plugin a spec with no prefix belongs to. */
 			readonly default: string;
 	  };
+
+/** The host services the plugins of `Input` need between them. */
+export type RequirementsOf<Input extends BundleCommandInput<unknown>> =
+	Input["ecosystems"][number] extends EcosystemPlugin<FlagDescriptors, infer Requirements>
+		? Requirements
+		: never;
 
 type UnionToIntersection<Union> = (
 	Union extends unknown ? (member: Union) => void : never
