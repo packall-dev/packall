@@ -1,0 +1,86 @@
+import { describe, expect, it } from "vitest";
+
+import { importGuide, Layout } from "@packall/core";
+import { NpmEcosystem } from "../src/ecosystem.js";
+
+const npm = new NpmEcosystem();
+
+/** The whole guide a bundle holding only npm packages ships with. */
+const guideFor = (layout: Layout, packageCount: number): string =>
+	importGuide({
+		sections: [npm.importGuide(layout, packageCount)],
+		createdAt: "2026-01-02T03:04:05.000Z",
+		toolVersion: "1.2.3",
+	});
+
+const treeGuide = `# Importing this bundle
+
+3 package tarball(s), laid out exactly as an npm registry serves them:
+
+    <package-name>/-/<file>.tgz
+    @<scope>/<name>/-/<file>.tgz
+
+Created 2026-01-02T03:04:05.000Z by packall 1.2.3.
+See bundle-manifest.json for the full list with checksums.
+
+## JFrog Artifactory
+
+Unpack, then upload the tree into a **local npm** repository. The layout already
+matches what Artifactory expects, so no path rewriting is needed:
+
+    tar -xzf <this-bundle>.tgz -C ./bundle
+    jf rt upload "bundle/(**)" "<npm-local-repo>/{1}" --flat=false
+
+## Verdaccio / Nexus / any npm registry
+
+Publish each tarball individually:
+
+    find ./bundle -name '*.tgz' -exec npm publish --registry <url> {} \\;
+
+## Verifying before import
+
+    node -e "const m=require('./bundle/bundle-manifest.json');console.log(m.packages.length+' packages')"
+
+Every entry in bundle-manifest.json carries the integrity string the source registry
+advertised, and each tarball was checked against it at download time.
+`;
+
+const flatGuide = `# Importing this bundle
+
+3 package tarball(s), side by side in this one directory:
+
+    <name>@<version>.tgz
+    @<scope>-<name>@<version>.tgz
+
+Created 2026-01-02T03:04:05.000Z by packall 1.2.3.
+See bundle-manifest.json for the full list with checksums.
+
+## Publishing into a registry
+
+\`npm publish\` reads each package's name and version from the \`package.json\`
+inside its tarball, so neither the file names nor the order matter:
+
+    for f in *.tgz; do npm publish --registry <url> "$f"; done
+
+For a tree that uploads into Artifactory as it stands, use --layout dir instead.
+
+## Verifying before import
+
+    node -e "const m=require('./bundle-manifest.json');console.log(m.packages.length+' packages')"
+
+Every entry in bundle-manifest.json carries the integrity string the source registry
+advertised, and each tarball was checked against it at download time.
+`;
+
+describe("NpmEcosystem.importGuide", () => {
+	it.each([Layout.PerSpec, Layout.Single, Layout.Dir])(
+		"describes the registry tree under %s",
+		(layout) => {
+			expect(guideFor(layout, 3)).toBe(treeGuide);
+		},
+	);
+
+	it("describes the flat directory, not the registry tree, under flat", () => {
+		expect(guideFor(Layout.Flat, 3)).toBe(flatGuide);
+	});
+});

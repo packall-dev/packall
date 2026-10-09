@@ -2,7 +2,17 @@ import type { NonEmptyReadonlyArray } from "effect/Array";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 
+import type { HashEncoding } from "./enums/hash-encoding.js";
 import type { BundlerError } from "./errors.js";
+
+/** One checksum a registry published for a file. */
+export type DistHash = {
+	/** The algorithm's name in lower case, with no hyphen: `sha512`. */
+	readonly algorithm: string;
+	/** The digest as the registry wrote it, in `encoding`. */
+	readonly digest: string;
+	readonly encoding: HashEncoding;
+};
 
 /** One published file: where it lives, what it is called, and how to prove it arrived intact. */
 export type PackageDist = {
@@ -14,10 +24,12 @@ export type PackageDist = {
 	 * `tarball`.
 	 */
 	readonly filename: string;
-	/** SRI string, e.g. `sha512-...`. Preferred over `shasum`. */
-	readonly integrity?: string | undefined;
-	/** Legacy hex sha1. Still the only checksum on very old versions. */
-	readonly shasum?: string | undefined;
+	/**
+	 * The checksums a download is checked against, of which the engine uses the
+	 * strongest it can compute. A backend lists only the ones its registry
+	 * means to be checked. A file with none is reported as unverified.
+	 */
+	readonly hashes: ReadonlyArray<DistHash>;
 	readonly unpackedSize?: number | undefined;
 	readonly fileCount?: number | undefined;
 };

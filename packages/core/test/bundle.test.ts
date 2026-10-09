@@ -22,18 +22,20 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Result from "effect/Result";
 import { list } from "tar";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { bundle, bundleLocked, plan, summarize } from "../src/bundle.js";
 import type { BundleContext, BundleResult } from "../src/bundle.js";
+import { makeEcosystems, parseSpec as parseRouted } from "../src/ecosystem/ecosystems.js";
 import { IntegrityError, OutputError } from "../src/errors.js";
 import { layerArchiver } from "../src/node/index.js";
 import { defaultBundleOptions, type BundleOptions } from "../src/options.js";
 import * as Progress from "../src/progress.js";
 import { Registry } from "../src/registry.js";
 import { defined } from "./defined.js";
-import { fakeEcosystems, parseSpec } from "./fake-ecosystem.js";
+import { FakeEcosystem, fakeEcosystems, parseSpec } from "./fake-ecosystem.js";
 import {
 	layerFakeRegistry,
 	makeFakeRegistry,
@@ -99,7 +101,8 @@ const bundleEffect = (
 	};
 	// No cast on the way out: if a service is missing, that has to be a compile
 	// error here rather than a failure at run time.
-	return bundle(specs.map(parseSpec), options).pipe(
+	const parsed = specs.map((raw) => Result.getOrThrow(parseRouted(raw, options.ecosystems)));
+	return bundle(parsed, options).pipe(
 		Effect.provide(
 			Layer.mergeAll(
 				layerFakeRegistry(registryCatalog, registryOptions),
@@ -139,12 +142,12 @@ describe("bundle — per-spec layout (the default)", () => {
 		expect(defined(result.artifacts[0]).path).toContain("app@1.0.0.tgz");
 	});
 
-	it("puts the whole closure in npm registry layout", async () => {
+	it("puts the whole closure in the ecosystem's registry layout", async () => {
 		const result = await runBundle(["app@1.0.0"]);
 		const entries = await entriesOf(defined(result.artifacts[0]).path);
-		expect(entries).toContain("app/-/app-1.0.0.tgz");
-		expect(entries).toContain("lib/-/lib-1.0.0.tgz");
-		expect(entries).toContain("util/-/util-1.0.0.tgz");
+		expect(entries).toContain("app/app-1.0.0.tgz");
+		expect(entries).toContain("lib/lib-1.0.0.tgz");
+		expect(entries).toContain("util/util-1.0.0.tgz");
 		expect(entries).toContain("bundle-manifest.json");
 		expect(entries).toContain("IMPORT.md");
 	});
@@ -204,7 +207,7 @@ describe("bundle — per-spec layout (the default)", () => {
 			result.artifacts.map((artifact) => entriesOf(artifact.path)),
 		);
 		for (const entries of contents) {
-			expect(entries).toContain("util/-/util-1.0.0.tgz");
+			expect(entries).toContain("util/util-1.0.0.tgz");
 		}
 	});
 });
@@ -250,9 +253,9 @@ describe("bundle — specs beside a lockfile", () => {
 			.soft(await entriesOf(defined(result.artifacts[0]).path))
 			.toEqual(
 				expect.arrayContaining([
-					"app/-/app-1.0.0.tgz",
-					"lib/-/lib-1.0.0.tgz",
-					"lib/-/lib-1.1.0.tgz",
+					"app/app-1.0.0.tgz",
+					"lib/lib-1.0.0.tgz",
+					"lib/lib-1.1.0.tgz",
 				]),
 			);
 	});
@@ -276,8 +279,8 @@ describe("bundle — scoped packages", () => {
 	it("packs a scoped root into a per-spec archive", async () => {
 		const result = await runBundle(["@scope/thing@1.0.0"], {}, {}, scopedCatalog);
 		const entries = await entriesOf(defined(result.artifacts[0]).path);
-		expect(entries).toContain("@scope/thing/-/thing-1.0.0.tgz");
-		expect(entries).toContain("util/-/util-1.0.0.tgz");
+		expect(entries).toContain("@scope/thing/thing-1.0.0.tgz");
+		expect(entries).toContain("util/util-1.0.0.tgz");
 	});
 
 	// Previously: no error at all. `@scope` was stripped to `scope`, the unscoped
@@ -291,8 +294,8 @@ describe("bundle — scoped packages", () => {
 			scopedCatalog,
 		);
 		const entries = await entriesOf(defined(result.artifacts[0]).path);
-		expect(entries).toContain("@scope/thing/-/thing-1.0.0.tgz");
-		expect(entries).toContain("scope/-/scope-1.0.0.tgz");
+		expect(entries).toContain("@scope/thing/thing-1.0.0.tgz");
+		expect(entries).toContain("scope/scope-1.0.0.tgz");
 	});
 
 	// A scope survives into the archive's *file name*, and this is why. Flattened
@@ -345,8 +348,8 @@ describe("bundle — scoped packages", () => {
 			const result = await runBundle(["@something/somewhat@1.0.0"], {}, {}, lookalikeCatalog);
 
 			const entries = await entriesOf(defined(result.artifacts[0]).path);
-			expect(entries).toContain("@something/somewhat/-/somewhat-1.0.0.tgz");
-			expect(entries).not.toContain("something-somewhat/-/something-somewhat-1.0.0.tgz");
+			expect(entries).toContain("@something/somewhat/somewhat-1.0.0.tgz");
+			expect(entries).not.toContain("something-somewhat/something-somewhat-1.0.0.tgz");
 		});
 	});
 
@@ -371,7 +374,9 @@ describe("bundle — scoped packages", () => {
 			expect(message).toContain("@a/b-c@1.0.0");
 			expect(message).toContain("@a-b/c@1.0.0");
 			expect(message).toContain("@a-b-c@1.0.0.tgz");
-			expect(message).toContain("--layout single");
+			expect(message).toContain(
+				"@a-b-c@1.0.0.tgz. Use --layout single, or bundle them into separate --out directories.",
+			);
 		});
 
 		// `--force` is permission to replace what was already in the directory,
@@ -412,8 +417,8 @@ describe("bundle — scoped packages", () => {
 			);
 
 			const entries = await entriesOf(defined(result.artifacts[0]).path);
-			expect(entries).toContain("@a/b-c/-/b-c-1.0.0.tgz");
-			expect(entries).toContain("@a-b/c/-/c-1.0.0.tgz");
+			expect(entries).toContain("@a/b-c/b-c-1.0.0.tgz");
+			expect(entries).toContain("@a-b/c/c-1.0.0.tgz");
 		});
 	});
 
@@ -432,7 +437,7 @@ describe("bundle — single layout", () => {
 
 		const entries = await entriesOf(defined(result.artifacts[0]).path);
 		expect(entries.filter((e) => e.endsWith(".tgz"))).toHaveLength(4);
-		expect(entries).toContain("util/-/util-1.0.0.tgz");
+		expect(entries).toContain("util/util-1.0.0.tgz");
 	});
 
 	it("honours --archive-name", async () => {
@@ -448,7 +453,7 @@ describe("bundle — dir layout", () => {
 		const top = readdirSync(join(workDir, "out")).toSorted();
 		expect(top).toContain("app");
 		expect(top).toContain("bundle-manifest.json");
-		expect(readdirSync(join(workDir, "out", "app", "-"))).toEqual(["app-1.0.0.tgz"]);
+		expect(readdirSync(join(workDir, "out", "app"))).toEqual(["app-1.0.0.tgz"]);
 	});
 });
 
@@ -572,21 +577,110 @@ describe("bundle — flat layout", () => {
 		expect(message).toContain("@a/b-c@1.0.0");
 		expect(message).toContain("@a-b/c@1.0.0");
 		expect(message).toContain("@a-b-c@1.0.0.tgz");
-		expect(message).toContain("--layout dir");
+		expect(message).toContain(
+			"only the file name to tell them apart. Use --layout dir to preserve registry paths.",
+		);
 	});
 
-	it("writes an import guide describing the flat layout, not the registry one", async () => {
+	it("writes an import guide for the flat layout", async () => {
 		await runBundle(["app@1.0.0"], { layout: "flat" });
 		const guide = readFileSync(join(workDir, "out", "IMPORT.md"), "utf8");
 
-		expect(guide).toContain("npm publish");
-		expect(guide).not.toContain("/-/");
-		expect(guide).not.toContain("jf rt upload");
+		expect(guide).toContain("laid out as flat");
+	});
+});
+
+describe("bundle — two ecosystems", () => {
+	const ecosystems = makeEcosystems(new FakeEcosystem("fake"), [
+		new FakeEcosystem("shelved", { shelf: "shelf" }),
+	]);
+	const specs = ["app@1.0.0", "shelved:app@1.0.0"];
+	const names = ["app", "lib", "util"];
+
+	const readManifest = (): Record<string, any> =>
+		JSON.parse(readFileSync(join(workDir, "out", "bundle-manifest.json"), "utf8"));
+
+	it("stores each file where its own ecosystem's tree places it", async () => {
+		await runBundle(specs, { layout: "dir", ecosystems });
+
+		for (const name of names) {
+			expect.soft(readdirSync(join(workDir, "out", name))).toEqual([`${name}-1.0.0.tgz`]);
+			expect
+				.soft(readdirSync(join(workDir, "out", "shelf", name)))
+				.toEqual([`${name}-1.0.0.tgz`]);
+		}
+		expect
+			.soft(readManifest().packages.map((entry: any) => entry.path))
+			.toEqual([
+				...names.map((name) => `${name}/${name}-1.0.0.tgz`),
+				...names.map((name) => `shelf/${name}/${name}-1.0.0.tgz`),
+			]);
+	});
+
+	it("packs both trees into a single archive", async () => {
+		const result = await runBundle(specs, { layout: "single", ecosystems });
+
+		expect(await entriesOf(defined(result.artifacts[0]).path)).toEqual(
+			expect.arrayContaining(["app/app-1.0.0.tgz", "shelf/app/app-1.0.0.tgz"]),
+		);
+	});
+
+	it("names each flat file as its own ecosystem does", async () => {
+		await runBundle(specs, { layout: "flat", ecosystems });
+		const flat = [
+			...names.map((name) => `${name}@1.0.0.tgz`),
+			...names.map((name) => `shelf+${name}@1.0.0.tgz`),
+		];
+
+		expect
+			.soft(readdirSync(join(workDir, "out")).filter((file) => file.endsWith(".tgz")))
+			.toEqual(flat.toSorted());
+		expect.soft(readManifest().packages.map((entry: any) => entry.path)).toEqual(flat);
+	});
+
+	it("names each per-spec archive as its root's ecosystem does, and fills it from that tree", async () => {
+		const result = await runBundle(specs, { ecosystems });
+		const packed = async (archive: string): Promise<ReadonlyArray<string>> => {
+			const artifact = result.artifacts.find((candidate) => candidate.path.endsWith(archive));
+			const entries = await entriesOf(defined(artifact).path);
+			return entries.filter((entry) => entry.endsWith(".tgz"));
+		};
+
+		expect.soft(result.artifacts).toHaveLength(2);
+		expect
+			.soft(await packed(join("out", "app@1.0.0.tgz")))
+			.toEqual(names.map((name) => `${name}/${name}-1.0.0.tgz`));
+		expect
+			.soft(await packed("shelf+app@1.0.0.tgz"))
+			.toEqual(names.map((name) => `shelf/${name}/${name}-1.0.0.tgz`));
+	});
+
+	it("records each file in the manifest under its own ecosystem's keys", async () => {
+		await runBundle(specs, { layout: "dir", ecosystems });
+
+		expect(
+			readManifest().packages.map((entry: any) =>
+				Object.keys(entry).filter((key) => key.endsWith("Checksums")),
+			),
+		).toEqual([
+			...names.map(() => ["fakeChecksums"]),
+			...names.map(() => ["shelvedChecksums"]),
+		]);
+	});
+
+	it("writes a section of the import guide for each ecosystem, counting its own packages", async () => {
+		await runBundle([...specs, "other@1.0.0"], { layout: "dir", ecosystems });
+		const guide = readFileSync(join(workDir, "out", "IMPORT.md"), "utf8");
+
+		expect.soft(guide).toContain("4 fake package(s), laid out as dir.");
+		expect.soft(guide).toContain("3 shelved package(s), laid out as dir.");
+		expect.soft(guide).toContain("## Importing from fake");
+		expect.soft(guide).toContain("## Importing from shelved");
 	});
 });
 
 describe("bundle — the manifest", () => {
-	it("records every package with its integrity and the reason it is present", async () => {
+	it("records every package with its checksums and the reason it is present", async () => {
 		const result = await runBundle(["app@1.0.0"], { layout: "dir" });
 		const manifest = JSON.parse(
 			readFileSync(join(workDir, "out", "bundle-manifest.json"), "utf8"),
@@ -597,8 +691,8 @@ describe("bundle — the manifest", () => {
 		expect(manifest.totals.packages).toBe(3);
 
 		const util = manifest.packages.find((p: any) => p.name === "util");
-		expect(util.path).toBe("util/-/util-1.0.0.tgz");
-		expect(util.integrity).toMatch(/^sha512-/);
+		expect(util.path).toBe("util/util-1.0.0.tgz");
+		expect(util.fakeChecksums).toEqual([expect.stringMatching(/^sha512:/)]);
 		expect(util.reasons).toEqual(["prod:lib@1.0.0"]);
 
 		// The ecosystem's own options sit between the layout and the run's.
@@ -619,8 +713,8 @@ describe("bundle — the manifest", () => {
 			readFileSync(join(workDir, "out", "bundle-manifest.json"), "utf8"),
 		) as Record<string, any>;
 
-		expect(readdirSync(join(workDir, "out", "app", "-"))).toEqual(["app-1.0.0-build.tgz"]);
-		expect(defined(manifest.packages[0]).path).toBe("app/-/app-1.0.0-build.tgz");
+		expect(readdirSync(join(workDir, "out", "app"))).toEqual(["app-1.0.0-build.tgz"]);
+		expect(defined(manifest.packages[0]).path).toBe("app/app-1.0.0-build.tgz");
 	});
 });
 

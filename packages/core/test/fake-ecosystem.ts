@@ -3,13 +3,14 @@
  *
  * Core reaches every rule of an ecosystem through the ones it is given, so its
  * tests bring their own: a `name@selector` grammar with dotted numeric
- * versions, `^` and `~` ranges, and an input file that is a list of those
- * specs.
+ * versions, `^` and `~` ranges, an input file that is a list of those specs,
+ * and a tree that keeps each package's files in a directory named for it.
  */
 import * as Result from "effect/Result";
 
 import type {
 	EdgeTarget,
+	ImportGuideSection,
 	InputFileOptions,
 	InputFileResult,
 	VersionSelection,
@@ -18,13 +19,14 @@ import { Ecosystem } from "../src/ecosystem/ecosystem.js";
 import type { Ecosystems } from "../src/ecosystem/ecosystems.js";
 import { makeEcosystems, parseSpec as parseRouted } from "../src/ecosystem/ecosystems.js";
 import { InputFileKind } from "../src/enums/input-file-kind.js";
+import type { Layout } from "../src/enums/layout.js";
 import {
 	InvalidSpecError,
 	NoMatchingVersionsError,
 	UnrecognizedInputFileError,
 	VersionNotFoundError,
 } from "../src/errors.js";
-import type { Edge, PackageManifest, Packument } from "../src/registry.js";
+import type { Edge, PackageDist, PackageManifest, Packument } from "../src/registry.js";
 import type { PackageSpec, Selector } from "../src/spec.js";
 
 /** What a fake package carries: the platforms it is published for, when it names any. */
@@ -82,6 +84,8 @@ export type FakeEcosystemOptions = {
 	readonly platforms?: ReadonlyArray<string>;
 	/** Order versions backwards, so the oldest is the best match and sorts last. */
 	readonly oldestFirst?: boolean;
+	/** A directory every tree path sits under, and a prefix on every file-safe name. */
+	readonly shelf?: string;
 };
 
 /**
@@ -241,6 +245,37 @@ export class FakeEcosystem extends Ecosystem<undefined, FakeMetadata> {
 
 	manifestOptions(): Readonly<Record<string, unknown>> {
 		return { [`${this.id}Skips`]: this.options.skip ?? [] };
+	}
+
+	/** A directory for each package, named for it: `app/app-1.0.0.tgz`. */
+	treePath(name: string, dist: PackageDist): string {
+		const { shelf } = this.options;
+		return `${shelf === undefined ? "" : `${shelf}/`}${name}/${dist.filename}`;
+	}
+
+	/** The file-safe name under the extension the registry served the file with. */
+	flatFileName(name: string, version: string, dist: PackageDist): string {
+		return `${this.fileSafeName(name, version)}${dist.filename.slice(dist.filename.lastIndexOf("."))}`;
+	}
+
+	/** Every `/` in the name becomes `-`, so `@a/b-c` and `@a-b/c` share one. */
+	fileSafeName(name: string, version: string): string {
+		const { shelf } = this.options;
+		return `${shelf === undefined ? "" : `${shelf}+`}${name.replaceAll("/", "-")}@${version}`;
+	}
+
+	importGuide(layout: Layout, packageCount: number): ImportGuideSection {
+		return {
+			contents: `${packageCount} ${this.id} package(s), laid out as ${layout}.`,
+			instructions: `## Importing from ${this.id}\n\nCopy the files across.`,
+		};
+	}
+
+	/** The file's checksums, each written `<algorithm>:<digest>`. */
+	manifestEntry(dist: PackageDist): Readonly<Record<string, unknown>> {
+		return {
+			[`${this.id}Checksums`]: dist.hashes.map((hash) => `${hash.algorithm}:${hash.digest}`),
+		};
 	}
 }
 

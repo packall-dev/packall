@@ -8,20 +8,21 @@ import type { Scope } from "effect/Scope";
 import type { Archiver } from "./archive.js";
 import { createArchive } from "./archive.js";
 import { downloadAll } from "./download.js";
-import { formatPackage } from "./ecosystem/ecosystems.js";
+import type { ImportGuideSection } from "./ecosystem/ecosystem.js";
+import { ecosystemOf, formatPackage } from "./ecosystem/ecosystems.js";
 import { ArtifactKind } from "./enums/artifact-kind.js";
 import { Layout } from "./enums/layout.js";
 import { Phase } from "./enums/phase.js";
 import type { BundlerError } from "./errors.js";
 import { OutputError } from "./errors.js";
 import {
-	distPath,
-	flatName,
+	bundlePath,
 	importGuide,
 	MANIFEST_FILE,
 	perSpecArchiveName,
 	README_FILE,
 	singleArchiveName,
+	treePath,
 } from "./layout.js";
 import type { LockedResolveOptions } from "./locked-resolve.js";
 import { resolveLocked } from "./locked-resolve.js";
@@ -134,9 +135,9 @@ type PerSpecTarget = {
  * to ask about the layout counted them too, so the tool would offer to
  * deduplicate a bundle it had duplicated itself.
  *
- * Keyed by package rather than by the archive's file name. A scoped
- * name is flattened to make a file name, so `@foo/bar` and `foo-bar` can spell
- * the same one — and those are two different packages, which should collide
+ * Keyed by package rather than by the archive's file name. An ecosystem
+ * rewrites a name to make a file name of it, so two packages can spell the
+ * same one — and those are two different packages, which should collide
  * loudly rather than being merged here.
  *
  * The first root to name a package version labels its archive, and the archive
@@ -313,7 +314,10 @@ export const plannedOutputs = (
 		return [{ file: singleArchiveName(options.archiveName ?? "bundle") }];
 	}
 	return perSpecTargets(resolution).map(({ root, version }) => ({
-		file: perSpecArchiveName(root.spec.name, version),
+		file: perSpecArchiveName(
+			{ ecosystem: root.ecosystem, name: root.spec.name, version },
+			options.ecosystems,
+		),
 		ecosystem: root.ecosystem,
 		name: root.spec.name,
 		version,
@@ -437,7 +441,7 @@ const emitSingle = (
 		];
 	});
 
-/** The raw npm-layout tree, no archive. */
+/** The raw registry-layout tree, no archive. */
 const emitDirectory = (
 	input: EmitInput,
 ): Effect.Effect<
@@ -482,10 +486,10 @@ const emitDirectory = (
 	});
 
 /**
- * The flat directory: every tarball side by side, no archive, no nesting.
+ * The flat directory: every file side by side, no archive, no nesting.
  *
- * The tarballs are the untouched registry ones — only their names are ours,
- * and `bundlePath` says why.
+ * The files are the untouched registry ones, under the names their ecosystem
+ * gives them here. `bundlePath` says why.
  */
 const emitFlat = (
 	input: EmitInput,
@@ -498,6 +502,7 @@ const emitFlat = (
 	Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
+		const { ecosystems } = input.options;
 
 		// Staged and then copied rather than written straight into `outDir`, so a
 		// failure partway through leaves the output directory as it was.
@@ -505,10 +510,11 @@ const emitFlat = (
 		yield* fs.makeDirectory(flatDir, { recursive: true });
 
 		for (const pkg of input.resolution.packages) {
-			const parts = distPath(pkg.name, pkg.manifest.dists[0]).split("/");
+			const [dist] = pkg.manifest.dists;
+			const parts = treePath(pkg, dist, ecosystems).split("/");
 			yield* linkOrCopy(
 				path.join(input.packagesDir, ...parts),
-				path.join(flatDir, flatName(pkg.name, pkg.version)),
+				path.join(flatDir, bundlePath(Layout.Flat, pkg, dist, ecosystems)),
 			);
 		}
 
@@ -544,7 +550,10 @@ const emitFlat = (
 		// would not match what `ls` shows.
 		const tarballs: ReadonlyArray<BundleArtifact> = input.resolution.packages.map((pkg) => ({
 			kind: ArtifactKind.Archive,
-			path: path.join(input.options.outDir, flatName(pkg.name, pkg.version)),
+			path: path.join(
+				input.options.outDir,
+				bundlePath(Layout.Flat, pkg, pkg.manifest.dists[0], ecosystems),
+			),
 			bytes: input.report.sizes.get(keyOf(pkg)) ?? 0,
 			packageCount: 1,
 		}));
@@ -583,18 +592,18 @@ const emitPerSpec = (
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
 		const index = indexPackages(input.resolution);
+		const { ecosystems } = input.options;
 		const artifacts: Array<BundleArtifact> = [];
 
 		let counter = 0;
 		for (const { root, version, closure } of perSpecTargets(input.resolution)) {
+			const archiveName = perSpecArchiveName(
+				{ ecosystem: root.ecosystem, name: root.spec.name, version },
+				ecosystems,
+			);
 			// Declined at the prompt: the existing file stays, and this archive is
 			// simply never built. Skipping the staging work too, not just the write.
-			if (
-				input.options.skipExisting?.has(perSpecArchiveName(root.spec.name, version)) ===
-				true
-			) {
-				continue;
-			}
+			if (input.options.skipExisting?.has(archiveName) === true) continue;
 
 			const included = includedPackages(index, closure);
 
@@ -602,7 +611,7 @@ const emitPerSpec = (
 			yield* fs.makeDirectory(rootDir, { recursive: true });
 
 			for (const pkg of included) {
-				const parts = distPath(pkg.name, pkg.manifest.dists[0]).split("/");
+				const parts = treePath(pkg, pkg.manifest.dists[0], ecosystems).split("/");
 				const source = path.join(input.packagesDir, ...parts);
 				const target = path.join(rootDir, ...parts);
 				yield* fs.makeDirectory(path.dirname(target), { recursive: true });
@@ -621,10 +630,7 @@ const emitPerSpec = (
 				sizes: input.report.sizes,
 			});
 
-			const outPath = path.join(
-				input.options.outDir,
-				perSpecArchiveName(root.spec.name, version),
-			);
+			const outPath = path.join(input.options.outDir, archiveName);
 
 			const result = yield* createArchive({
 				cwd: rootDir,
@@ -670,6 +676,24 @@ const linkOrCopy = (
 		yield* fs.link(source, target).pipe(Effect.catch(() => fs.copyFile(source, target)));
 	});
 
+/**
+ * The import guide's sections: one from each ecosystem with a package in the
+ * bundle, counting its own. A bundle that holds no package has the default
+ * ecosystem's.
+ */
+const guideSections = (
+	included: ReadonlyArray<ResolvedPackage>,
+	options: BundleContext,
+): ReadonlyArray<ImportGuideSection> => {
+	const counts = new Map<string, number>();
+	for (const pkg of included) counts.set(pkg.ecosystem, (counts.get(pkg.ecosystem) ?? 0) + 1);
+	if (counts.size === 0) return [options.ecosystems.default.importGuide(options.layout, 0)];
+
+	return [...counts].map(([id, count]) =>
+		ecosystemOf(id, options.ecosystems).importGuide(options.layout, count),
+	);
+};
+
 /** Writes the manifest and import guide into a staging directory. */
 const writeBundleMetadata = (input: {
 	readonly dir: string;
@@ -698,10 +722,9 @@ const writeBundleMetadata = (input: {
 		yield* fs.writeFileString(
 			path.join(input.dir, README_FILE),
 			importGuide({
-				packageCount: input.included.length,
+				sections: guideSections(input.included, input.options),
 				createdAt: createdAt.toISOString(),
 				toolVersion: input.options.toolVersion,
-				layout: input.options.layout,
 			}),
 		);
 	});
@@ -717,12 +740,12 @@ const topLevelEntries = (
 	});
 
 /**
- * `assertDistinctOutputs`, over package tarballs instead of archives.
+ * `assertDistinctOutputs`, over package files instead of archives.
  *
  * `flat` is the only layout with nothing but a file name to tell two packages
- * apart — everywhere else a tarball keeps its unique `name/-/` directory. What
- * is left to catch is the pathological pair, `@a/b-c` against `@a-b/c`; the
- * plausible one is impossible by construction, which is what `flatName` buys.
+ * apart — everywhere else a file keeps the directory its ecosystem's tree
+ * gives it. An ecosystem's flat names rule out the collisions it can, and this
+ * catches whichever pair is left.
  */
 const assertDistinctFlatNames = (
 	resolution: Resolution,
@@ -733,7 +756,7 @@ const assertDistinctFlatNames = (
 
 		const owners = new Map<string, Array<string>>();
 		for (const pkg of resolution.packages) {
-			const file = flatName(pkg.name, pkg.version);
+			const file = bundlePath(Layout.Flat, pkg, pkg.manifest.dists[0], options.ecosystems);
 			const printed = formatPackage(pkg, options.ecosystems);
 			const claimed = owners.get(file);
 
@@ -752,9 +775,8 @@ const assertDistinctFlatNames = (
 			new OutputError(
 				options.outDir,
 				`two packages want the same file name — ${described}. \`flat\` layout has ` +
-					`only the file name to tell them apart, and the \`/\` in a scope becomes ` +
-					`a \`-\` to make one. Use --layout dir, which keeps each package in its ` +
-					`own directory.`,
+					`only the file name to tell them apart. Use --layout dir to preserve ` +
+					`registry paths.`,
 			),
 		);
 	});
@@ -762,22 +784,19 @@ const assertDistinctFlatNames = (
 /**
  * Two different packages must not want the same file name.
  *
- * Most of what this used to catch is now impossible: an archive is named for
- * the spec, `@types-react@19.2.18.tgz`, and an unscoped npm name may not begin
- * with `@`, so it cannot spell a scoped one. What survives is **two scoped
- * packages whose scope boundary falls in a different place**, because that
- * boundary is the one character the file name drops:
+ * An archive is named for its root, by the root's ecosystem, and a name that
+ * is safe as a file name can drop what told two packages apart:
  *
  *     @a/b-c  ->  @a-b-c@1.0.0.tgz
  *     @a-b/c  ->  @a-b-c@1.0.0.tgz
  *
- * Pathological rather than plausible — it needs somebody to hold the `@a-b`
- * scope as well as `@a`, and both packages in one run at one version. It is
- * kept anyway because of what it costs to be wrong: they are *different
- * packages*, so deduplicating them would be wrong, and writing both is worse —
- * the second lands on the first and the run reports two artifacts for the one
- * file that survived. A bundle short a package, called complete, found at the
- * far end of an air gap by somebody who cannot go and fetch the missing one.
+ * Pathological rather than plausible — it needs both packages in one run at
+ * one version. It is kept anyway because of what it costs to be wrong: they
+ * are *different packages*, so deduplicating them would be wrong, and writing
+ * both is worse — the second lands on the first and the run reports two
+ * artifacts for the one file that survived. A bundle short a package, called
+ * complete, found at the far end of an air gap by somebody who cannot go and
+ * fetch the missing one.
  *
  * Nothing else would catch it. The overwrite check below compares this run's
  * planned files against what is *already on disk*, and both of these are new.
@@ -829,10 +848,8 @@ const assertDistinctOutputs = (
 		return yield* Effect.fail(
 			new OutputError(
 				options.outDir,
-				`two packages want the same archive name — ${described}. The \`/\` in a ` +
-					`scope becomes a \`-\` to make a file name, so \`@a/b-c\` and \`@a-b/c\` ` +
-					`meet. Use --layout single, or bundle them into separate --out ` +
-					`directories.`,
+				`two packages want the same archive name — ${described}. Use --layout ` +
+					`single, or bundle them into separate --out directories.`,
 			),
 		);
 	});

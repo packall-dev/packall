@@ -43,6 +43,7 @@ export { dedupeSpecs, formatSelector, formatSpec } from "./spec.js";
 
 export type {
 	EdgeTarget,
+	ImportGuideSection,
 	InputFileOptions,
 	InputFileResult,
 	LockfileName,
@@ -70,7 +71,7 @@ export {
 export type { BundleOptions, ResolveOptions } from "./options.js";
 export { defaultBundleOptions, defaultResolveOptions } from "./options.js";
 
-export type { Edge, Packument, PackageDist, PackageManifest } from "./registry.js";
+export type { DistHash, Edge, Packument, PackageDist, PackageManifest } from "./registry.js";
 // `Registry.Service` and `Progress.Service` travel with their class through
 // declaration merging, so the one name carries the tag and its shape.
 export { Registry } from "./registry.js";
@@ -86,8 +87,9 @@ export {
 	Progress,
 } from "./progress.js";
 
-export type { IntegrityAlgorithm, IntegrityHash, VerificationResult } from "./integrity.js";
-export { digestOf, hexDigestOf, parseIntegrity, verify as verifyIntegrity } from "./integrity.js";
+export { HashEncoding } from "./enums/hash-encoding.js";
+export type { IntegrityAlgorithm, VerificationResult } from "./integrity.js";
+export { digestOf, hexDigestOf, verify as verifyIntegrity } from "./integrity.js";
 
 // The packing backend. The Node implementation is deliberately *not* re-exported
 // here — it pulls in `node-tar`, so reaching it has to be an explicit import of
@@ -98,12 +100,9 @@ export { Archiver, createArchive } from "./archive.js";
 export {
 	importGuide,
 	MANIFEST_FILE,
-	packagePath,
 	perSpecArchiveName,
 	README_FILE,
 	singleArchiveName,
-	splitName,
-	tarballFileName,
 } from "./layout.js";
 
 export type { BundleManifest, ManifestEntry } from "./manifest.js";

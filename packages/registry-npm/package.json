@@ -63,6 +63,7 @@
 		"yaml": "^2.8.1"
 	},
 	"devDependencies": {
+		"@effect/platform-node": "4.0.0",
 		"@types/semver": "^7.7.1",
 		"effect": "4.0.0"
 	},

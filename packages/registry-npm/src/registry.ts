@@ -7,13 +7,13 @@ import * as Redacted from "effect/Redacted";
 import type { BundlerError, PackageDist, PackageManifest } from "@packall/core";
 import {
 	AuthenticationError,
-	packagePath,
 	PackageNotFoundError,
 	Registry,
 	RegistryResponseError,
 	RegistryResponseUnavailableError,
 	RegistryUnreachableError,
 } from "@packall/core";
+import { packagePath } from "./layout.js";
 import { authorizationHeader, credentialsFor } from "./npmrc/credentials.js";
 import { emptyNpmrc } from "./npmrc/parse.js";
 import { defaultRegistry, normalizeRegistry, registryForPackage } from "./npmrc/registry.js";

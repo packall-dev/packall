@@ -15,14 +15,16 @@ export type ManifestEntry = {
 	readonly path: string;
 	/** The URL it was downloaded from. */
 	readonly tarball: string;
-	/** SRI integrity string as advertised by the source registry, when present. */
-	readonly integrity?: string | undefined;
-	/** Legacy sha1, present on older published versions. */
-	readonly shasum?: string | undefined;
 	/** Actual size on disk, in bytes. */
 	readonly bytes?: number | undefined;
 	/** Human-readable justifications: `root:react@18.2.0`, `prod:scheduler@0.23.0`. */
 	readonly reasons: ReadonlyArray<string>;
+	/**
+	 * What the package's ecosystem records about the file, such as the
+	 * checksums its registry advertised, under the keys it chooses. They follow
+	 * `tarball`.
+	 */
+	readonly [field: string]: unknown;
 };
 
 export type BundleManifest = {
@@ -99,10 +101,9 @@ export const buildManifest = (input: {
 		return {
 			name: pkg.name,
 			version: pkg.version,
-			path: bundlePath(input.options.layout, pkg.name, pkg.version, dist),
+			path: bundlePath(input.options.layout, pkg, dist, input.options.ecosystems),
 			tarball: dist.tarball,
-			integrity: dist.integrity,
-			shasum: dist.shasum,
+			...ecosystemOf(pkg.ecosystem, input.options.ecosystems).manifestEntry(dist),
 			bytes: input.sizes.get(keyOf(pkg)),
 			reasons: formatReasons(pkg),
 		};

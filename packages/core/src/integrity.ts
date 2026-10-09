@@ -4,11 +4,14 @@ import * as Base64 from "effect/encoding/Base64";
 import * as Hex from "effect/encoding/Hex";
 import type { PlatformError } from "effect/PlatformError";
 
+import { HashEncoding } from "./enums/hash-encoding.js";
+import type { DistHash } from "./registry.js";
+
 /**
- * The digests npm publishes, mapped to what `Crypto.digest` calls them.
+ * The digests this module computes, mapped to what `Crypto.digest` calls them.
  *
- * Doubles as the supported-algorithm list: an SRI token whose algorithm is not
- * a key here is one we cannot check, and is dropped during parsing.
+ * Doubles as the supported-algorithm list: a hash whose algorithm is not a key
+ * here is one we cannot check.
  */
 const digestAlgorithmByName = {
 	sha512: "SHA-512",
@@ -22,33 +25,6 @@ export type IntegrityAlgorithm = keyof typeof digestAlgorithmByName;
 
 const isSupported = (algorithm: string): algorithm is IntegrityAlgorithm =>
 	Object.hasOwn(digestAlgorithmByName, algorithm);
-
-/** One parsed SRI hash. */
-export type IntegrityHash = {
-	readonly algorithm: IntegrityAlgorithm;
-	/** Base64 digest, exactly as written in the SRI string. */
-	readonly digest: string;
-};
-
-/**
- * Parses an SRI string such as `sha512-abc...==`.
- *
- * npm permits several space-separated hashes; we keep every one we can verify
- * and ignore algorithms we cannot.
- */
-export const parseIntegrity = (integrity: string): ReadonlyArray<IntegrityHash> => {
-	const hashes: Array<IntegrityHash> = [];
-	for (const token of integrity.trim().split(/\s+/)) {
-		if (token.length === 0) continue;
-		const dash = token.indexOf("-");
-		if (dash <= 0) continue;
-		const algorithm = token.slice(0, dash).toLowerCase();
-		const digest = token.slice(dash + 1);
-		if (!isSupported(algorithm) || digest.length === 0) continue;
-		hashes.push({ algorithm, digest });
-	}
-	return hashes;
-};
 
 const digestBytes = (
 	data: Uint8Array,
@@ -66,7 +42,7 @@ export const digestOf = (
 ): Effect.Effect<string, PlatformError, Crypto.Crypto> =>
 	Effect.map(digestBytes(data, algorithm), Base64.encode);
 
-/** Computes the hex digest of some bytes — the form legacy `shasum` uses. */
+/** Computes the lower-case hex digest of some bytes under one algorithm. */
 export const hexDigestOf = (
 	data: Uint8Array,
 	algorithm: IntegrityAlgorithm,
@@ -99,49 +75,63 @@ const digestsEqual = (a: string, b: string): boolean => {
 	return difference === 0;
 };
 
+const formatHash = (hash: DistHash): string => `${hash.algorithm}-${hash.digest}`;
+
+/** The strongest hash whose algorithm this module computes, the first of them on a tie. */
+const strongest = (
+	hashes: ReadonlyArray<DistHash>,
+): (DistHash & { readonly algorithm: IntegrityAlgorithm }) | undefined => {
+	let best: (DistHash & { readonly algorithm: IntegrityAlgorithm }) | undefined;
+	for (const { algorithm, digest, encoding } of hashes) {
+		if (!isSupported(algorithm)) continue;
+		if (
+			best === undefined ||
+			strengthByAlgorithm[algorithm] > strengthByAlgorithm[best.algorithm]
+		) {
+			best = { algorithm, digest, encoding };
+		}
+	}
+	return best;
+};
+
 /**
- * Checks bytes against whichever checksums the registry supplied.
+ * Checks bytes against the checksums a registry published for them.
  *
- * SRI is preferred; `shasum` is the fallback for versions published before
- * integrity strings existed. If the registry gave us neither, that is reported
- * as `Unverifiable` rather than silently treated as a pass — the caller decides
- * whether to tolerate it.
+ * Only the strongest hash is computed, so a mismatch is reported against the
+ * best one present. A hex digest matches in either case, and a base64 one
+ * exactly. No hash, or none under an algorithm this module computes, is
+ * reported as `Unverifiable` rather than silently treated as a pass — the
+ * caller decides whether to tolerate it.
  */
 export const verify = (
 	data: Uint8Array,
-	dist: { readonly integrity?: string | undefined; readonly shasum?: string | undefined },
+	hashes: ReadonlyArray<DistHash>,
 ): Effect.Effect<VerificationResult, PlatformError, Crypto.Crypto> =>
 	Effect.gen(function* () {
-		if (dist.integrity !== undefined && dist.integrity.length > 0) {
-			// Strongest first, so a mismatch is reported against the best hash present.
-			const [best] = parseIntegrity(dist.integrity).toSorted(
-				(a, b) => strengthByAlgorithm[b.algorithm] - strengthByAlgorithm[a.algorithm],
-			);
-			if (best === undefined) {
-				return {
-					_tag: "Unverifiable",
-					reason: `no supported algorithm in "${dist.integrity}"`,
+		if (hashes.length === 0) {
+			return { _tag: "Unverifiable", reason: "no checksum supplied for verification" };
+		}
+
+		const best = strongest(hashes);
+		if (best === undefined) {
+			return {
+				_tag: "Unverifiable",
+				reason: `no supported algorithm in "${hashes.map(formatHash).join(" ")}"`,
+			};
+		}
+
+		const hex = best.encoding === HashEncoding.Hex;
+		const actual = hex
+			? yield* hexDigestOf(data, best.algorithm)
+			: yield* digestOf(data, best.algorithm);
+
+		return digestsEqual(actual, hex ? best.digest.toLowerCase() : best.digest)
+			? { _tag: "Verified", using: best.algorithm }
+			: {
+					_tag: "Mismatch",
+					expected: formatHash(best),
+					actual: `${best.algorithm}-${actual}`,
 				};
-			}
-
-			const actual = yield* digestOf(data, best.algorithm);
-			return digestsEqual(actual, best.digest)
-				? { _tag: "Verified", using: best.algorithm }
-				: {
-						_tag: "Mismatch",
-						expected: `${best.algorithm}-${best.digest}`,
-						actual: `${best.algorithm}-${actual}`,
-					};
-		}
-
-		if (dist.shasum !== undefined && dist.shasum.length > 0) {
-			const actual = yield* hexDigestOf(data, "sha1");
-			return digestsEqual(actual.toLowerCase(), dist.shasum.toLowerCase())
-				? { _tag: "Verified", using: "sha1" }
-				: { _tag: "Mismatch", expected: `sha1-${dist.shasum}`, actual: `sha1-${actual}` };
-		}
-
-		return { _tag: "Unverifiable", reason: "registry advertised no integrity or shasum" };
 	});
 
 const strengthByAlgorithm = {

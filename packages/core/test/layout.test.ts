@@ -1,140 +1,111 @@
 import { describe, expect, it } from "vitest";
 
+import { makeEcosystems } from "../src/ecosystem/ecosystems.js";
+import { HashEncoding } from "../src/enums/hash-encoding.js";
 import { Layout } from "../src/enums/layout.js";
 import {
 	bundlePath,
-	packagePath,
+	importGuide,
 	perSpecArchiveName,
 	singleArchiveName,
-	splitName,
-	tarballFileName,
+	treePath,
 } from "../src/layout.js";
 import type { PackageDist } from "../src/registry.js";
+import { FakeEcosystem } from "./fake-ecosystem.js";
 
-describe("splitName", () => {
-	it("splits a scoped name", () => {
-		expect(splitName("@babel/core")).toEqual({ scope: "@babel", bare: "core" });
-	});
+const main = new FakeEcosystem("main");
+const shelved = new FakeEcosystem("shelved", { shelf: "shelf" });
+const ecosystems = makeEcosystems(main, [shelved]);
 
-	it("passes an unscoped name through", () => {
-		expect(splitName("lodash")).toEqual({ scope: undefined, bare: "lodash" });
-	});
-});
+const dist: PackageDist = {
+	tarball: "https://registry.example/files/abc123",
+	filename: "pkg-1.0.0.whl",
+	hashes: [{ algorithm: "sha256", digest: "00ff", encoding: HashEncoding.Hex }],
+};
 
-describe("packagePath", () => {
-	// These paths have to match what a registry serves byte for byte, or the
-	// resulting tree will not import.
-	it("matches the npm registry layout for unscoped packages", () => {
-		expect(packagePath("lodash", "4.17.21")).toBe("lodash/-/lodash-4.17.21.tgz");
-	});
-
-	// The scope appears in the directory but is dropped from the file name.
-	it("matches the npm registry layout for scoped packages", () => {
-		expect(packagePath("@babel/core", "7.24.0")).toBe("@babel/core/-/core-7.24.0.tgz");
-	});
-
-	it("handles prerelease versions", () => {
-		expect(packagePath("react", "19.0.0-rc.1")).toBe("react/-/react-19.0.0-rc.1.tgz");
-	});
-
-	it("always uses forward slashes, because tar entries are POSIX", () => {
-		expect(packagePath("@a/b", "1.0.0")).not.toContain("\\");
-	});
-});
-
-describe("tarballFileName", () => {
-	it("drops the scope", () => {
-		expect(tarballFileName("@scope/pkg", "1.0.0")).toBe("pkg-1.0.0.tgz");
-		expect(tarballFileName("pkg", "1.0.0")).toBe("pkg-1.0.0.tgz");
-	});
-});
+const inMain = { ecosystem: "main", name: "@scope/pkg", version: "1.0.0" };
+const inShelved = { ecosystem: "shelved", name: "@scope/pkg", version: "1.0.0" };
 
 describe("archive names", () => {
-	it("keeps the scope, and loses only the separator", () => {
-		expect(perSpecArchiveName("@babel/core", "7.24.0")).toBe("@babel-core@7.24.0.tgz");
-		expect(perSpecArchiveName("lodash", "4.17.21")).toBe("lodash@4.17.21.tgz");
-	});
-
-	it("produces no path separators", () => {
-		expect(perSpecArchiveName("@scope/pkg", "1.0.0")).not.toContain("/");
-	});
-
-	/**
-	 * The reason the `@` is kept, and the whole of it.
-	 *
-	 * Dropped, these two are one file name — different packages, one path, and
-	 * the run reports two artifacts for whichever survived. An unscoped npm name
-	 * may not begin with `@`, so keeping it rules the collision out by
-	 * construction rather than by remembering to check.
-	 */
-	it("cannot collide a scoped name with the unscoped name that flattening would produce", () => {
-		expect(perSpecArchiveName("@something/somewhat", "1.0.0")).not.toBe(
-			perSpecArchiveName("something-somewhat", "1.0.0"),
-		);
-		expect(perSpecArchiveName("@babel/core", "7.0.0")).not.toBe(
-			perSpecArchiveName("babel-core", "7.0.0"),
-		);
-	});
-
 	it("names the single-layout archive", () => {
-		expect(singleArchiveName()).toBe("bundle.tgz");
-		expect(singleArchiveName("q3-deps")).toBe("q3-deps.tgz");
+		expect.soft(singleArchiveName()).toBe("bundle.tgz");
+		expect.soft(singleArchiveName("q3-deps")).toBe("q3-deps.tgz");
+	});
+
+	it("names a per-spec archive as the root's ecosystem does, under the archive's own extension", () => {
+		expect.soft(perSpecArchiveName(inMain, ecosystems)).toBe("@scope-pkg@1.0.0.tgz");
+		expect.soft(perSpecArchiveName(inShelved, ecosystems)).toBe("shelf+@scope-pkg@1.0.0.tgz");
+	});
+
+	it("throws for a root whose ecosystem the run does not have", () => {
+		expect(() => perSpecArchiveName({ ...inMain, ecosystem: "absent" }, ecosystems)).toThrow(
+			'no ecosystem "absent" in this run',
+		);
 	});
 });
 
-/** A dist under the file name npm serves it as. */
-const npmDist = (name: string, version: string): PackageDist => ({
-	tarball: `https://registry.example/${packagePath(name, version)}`,
-	filename: tarballFileName(name, version),
+describe("treePath", () => {
+	it("asks the package's ecosystem where the file sits", () => {
+		expect.soft(treePath(inMain, dist, ecosystems)).toBe("@scope/pkg/pkg-1.0.0.whl");
+		expect.soft(treePath(inShelved, dist, ecosystems)).toBe("shelf/@scope/pkg/pkg-1.0.0.whl");
+	});
 });
 
 describe("bundlePath", () => {
-	it("uses the registry layout for every layout but flat", () => {
-		expect(
-			bundlePath(Layout.PerSpec, "@babel/core", "7.24.0", npmDist("@babel/core", "7.24.0")),
-		).toBe("@babel/core/-/core-7.24.0.tgz");
-		expect(bundlePath(Layout.Single, "lodash", "4.17.21", npmDist("lodash", "4.17.21"))).toBe(
-			"lodash/-/lodash-4.17.21.tgz",
+	it.each([Layout.PerSpec, Layout.Single, Layout.Dir])("is the tree path under %s", (layout) => {
+		expect
+			.soft(bundlePath(layout, inMain, dist, ecosystems))
+			.toBe(treePath(inMain, dist, ecosystems));
+		expect
+			.soft(bundlePath(layout, inShelved, dist, ecosystems))
+			.toBe(treePath(inShelved, dist, ecosystems));
+	});
+
+	it("is the name the package's ecosystem gives the file under flat", () => {
+		expect.soft(bundlePath(Layout.Flat, inMain, dist, ecosystems)).toBe("@scope-pkg@1.0.0.whl");
+		expect
+			.soft(bundlePath(Layout.Flat, inShelved, dist, ecosystems))
+			.toBe("shelf+@scope-pkg@1.0.0.whl");
+	});
+});
+
+describe("importGuide", () => {
+	const stamp = { createdAt: "2026-01-02T03:04:05.000Z", toolVersion: "1.2.3" };
+
+	it("puts its own title and provenance around one ecosystem's section", () => {
+		expect(importGuide({ sections: [main.importGuide(Layout.Dir, 2)], ...stamp })).toBe(
+			[
+				"# Importing this bundle",
+				"",
+				"2 main package(s), laid out as dir.",
+				"",
+				"Created 2026-01-02T03:04:05.000Z by packall 1.2.3.",
+				"See bundle-manifest.json for the full list with checksums.",
+				"",
+				"## Importing from main",
+				"",
+				"Copy the files across.",
+				"",
+			].join("\n"),
 		);
-		expect(bundlePath(Layout.Dir, "lodash", "4.17.21", npmDist("lodash", "4.17.21"))).toBe(
-			"lodash/-/lodash-4.17.21.tgz",
-		);
 	});
 
-	it("names the file in a registry layout the way the registry served it", () => {
-		const dist = { ...npmDist("demo", "1.0.0"), filename: "demo-1.0.0-build.tgz" };
-		expect(bundlePath(Layout.Dir, "demo", "1.0.0", dist)).toBe("demo/-/demo-1.0.0-build.tgz");
-		expect(bundlePath(Layout.Flat, "demo", "1.0.0", dist)).toBe("demo@1.0.0.tgz");
-	});
+	it("keeps every section's contents above the provenance and its instructions below", () => {
+		const guide = importGuide({
+			sections: [main.importGuide(Layout.Flat, 2), shelved.importGuide(Layout.Flat, 1)],
+			...stamp,
+		});
 
-	it("flattens to a single file name under flat", () => {
-		expect(bundlePath(Layout.Flat, "lodash", "4.17.21", npmDist("lodash", "4.17.21"))).toBe(
-			"lodash@4.17.21.tgz",
-		);
-		expect(
-			bundlePath(Layout.Flat, "@babel/core", "7.24.0", npmDist("@babel/core", "7.24.0")),
-		).toBe("@babel-core@7.24.0.tgz");
-	});
-
-	it("produces no path separators under flat", () => {
-		expect(
-			bundlePath(Layout.Flat, "@scope/pkg", "1.0.0", npmDist("@scope/pkg", "1.0.0")),
-		).not.toContain("/");
-	});
-
-	/**
-	 * Why flat does not reuse the registry file name: that one drops the scope,
-	 * so `@types/node` and `node` would be one file name at one version.
-	 * Nothing reads the name on the way back in, so keeping the scope costs
-	 * nothing and rules the collision out.
-	 */
-	it("cannot put a scoped package and an unscoped one at the same flat path", () => {
-		expect(
-			bundlePath(Layout.Flat, "@types/node", "20.0.0", npmDist("@types/node", "20.0.0")),
-		).not.toBe(bundlePath(Layout.Flat, "node", "20.0.0", npmDist("node", "20.0.0")));
-		// What the registry file name would have produced for both.
-		expect(
-			bundlePath(Layout.Flat, "@types/node", "20.0.0", npmDist("@types/node", "20.0.0")),
-		).not.toBe("node-20.0.0.tgz");
+		expect(guide.split("\n\n")).toEqual([
+			"# Importing this bundle",
+			"2 main package(s), laid out as flat.",
+			"1 shelved package(s), laid out as flat.",
+			"Created 2026-01-02T03:04:05.000Z by packall 1.2.3.\n" +
+				"See bundle-manifest.json for the full list with checksums.",
+			"## Importing from main",
+			"Copy the files across.",
+			"## Importing from shelved",
+			"Copy the files across.\n",
+		]);
 	});
 });

@@ -10,6 +10,7 @@ import { describe, expect, it } from "vitest";
 
 import type { BundleContext, BundleResult, Resolution, ResolvedPackage } from "@packall/core";
 import { parseSpecs } from "@packall/core";
+import type { NpmDist } from "@packall/registry-npm";
 import type { Config } from "../src/config.js";
 import { ecosystemsFor, npm } from "../src/ecosystems.js";
 import type { Ecosystem } from "../src/enums/ecosystem.js";
@@ -79,10 +80,17 @@ const resolvedPackage = (
 		version: "1.0.0",
 		edges: [],
 		metadata: { os, cpu },
-		dists: [{ tarball: `https://registry/${name}`, filename: `${name}-1.0.0.tgz` }],
+		dists: [{ tarball: `https://registry/${name}`, filename: `${name}-1.0.0.tgz`, hashes: [] }],
 	},
 	reasons: [],
 });
+
+const reactDist: NpmDist = {
+	tarball: "https://r/react.tgz",
+	filename: "react-18.2.0.tgz",
+	hashes: [],
+	integrity: "sha512-abc",
+};
 
 const resolutionOf = (packages: ReadonlyArray<ResolvedPackage>): Resolution => ({
 	roots: [],
@@ -300,13 +308,7 @@ const result = (overrides: Partial<BundleResult> = {}): BundleResult => ({
 					version: "18.2.0",
 					edges: [],
 					metadata: {},
-					dists: [
-						{
-							tarball: "https://r/react.tgz",
-							filename: "react-18.2.0.tgz",
-							integrity: "sha512-abc",
-						},
-					],
+					dists: [reactDist],
 				},
 				reasons: [{ _tag: "Root", spec: "react@18.2.0" }],
 			},

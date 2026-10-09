@@ -1,17 +1,34 @@
+import type { NonEmptyReadonlyArray } from "effect/Array";
 import * as Option from "effect/Option";
 
-import type { Edge, PackageManifest, Packument } from "@packall/core";
-import { tarballFileName } from "@packall/core";
+import type { Edge, PackageDist, PackageManifest, Packument } from "@packall/core";
 import type { NpmEdgeMetadata } from "./enums/edge-kind.js";
 import { EdgeKind } from "./enums/edge-kind.js";
+import { distHashes } from "./integrity.js";
+import { tarballFileName } from "./layout.js";
 import type { NpmConstraints } from "./platform.js";
 import { decodeManifest, decodePackument } from "./schemas/packument.js";
 
-/** A published npm version: its edges carry their kind, and it carries its platform constraints. */
-export type NpmManifest = PackageManifest<NpmEdgeMetadata, NpmConstraints>;
+/** An npm tarball: a dist that keeps the two checksums a packument publishes, as written. */
+export type NpmDist = PackageDist & {
+	/** SRI string, e.g. `sha512-...`. Preferred over `shasum`. */
+	readonly integrity?: string | undefined;
+	/** Legacy hex sha1. Still the only checksum on very old versions. */
+	readonly shasum?: string | undefined;
+};
+
+/**
+ * A published npm version: its edges carry their kind, it carries its platform
+ * constraints, and its one file is an `NpmDist`.
+ */
+export type NpmManifest = PackageManifest<NpmEdgeMetadata, NpmConstraints> & {
+	readonly dists: NonEmptyReadonlyArray<NpmDist>;
+};
 
 /** Everything the registry knows about one npm package, with the same metadata. */
-export type NpmPackument = Packument<NpmEdgeMetadata, NpmConstraints>;
+export type NpmPackument = Omit<Packument<NpmEdgeMetadata, NpmConstraints>, "versions"> & {
+	readonly versions: Readonly<Record<string, NpmManifest>>;
+};
 
 type DependencyBlock = Readonly<Record<string, string>> | undefined;
 
@@ -51,6 +68,10 @@ const edgesIn = (
  * `dist.tarball`: a proxy may point that URL at another path, or at one with
  * no file name in it, and a bundle keeps npm's layout either way. The URL is
  * still what a download fetches.
+ *
+ * The dist keeps `integrity` and `shasum` as published, and lists as `hashes`
+ * the ones a download is checked against: every hash in `integrity`, or
+ * `shasum` when there is no `integrity`.
  */
 export const parsePackument = (name: string, body: unknown): NpmPackument | null => {
 	const decoded = decodePackument(body);
@@ -79,7 +100,13 @@ export const parsePackument = (name: string, body: unknown): NpmPackument | null
 			],
 			metadata: { os: fields.os, cpu: fields.cpu, libc: fields.libc },
 			deprecated: fields.deprecated,
-			dists: [{ ...fields.dist, filename: tarballFileName(ownName, ownVersion) }],
+			dists: [
+				{
+					...fields.dist,
+					filename: tarballFileName(ownName, ownVersion),
+					hashes: distHashes(fields.dist),
+				},
+			],
 		};
 	}
 

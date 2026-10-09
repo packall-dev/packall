@@ -4,8 +4,10 @@ import semver from "semver";
 import type {
 	Edge,
 	EdgeTarget,
+	ImportGuideSection,
 	InputFileOptions,
 	InputFileResult,
+	Layout,
 	LockfileError,
 	LockfileName,
 	NoMatchingVersionsError,
@@ -26,10 +28,12 @@ import {
 import { parseDependencyTarget } from "./dependency-range.js";
 import type { NpmEdgeMetadata } from "./enums/edge-kind.js";
 import { DirectOnlyKind, EdgeKind } from "./enums/edge-kind.js";
+import { importGuideSection } from "./import-guide.js";
 import { parseInputFile } from "./input-file.js";
+import { distPath, fileSafeName, flatName } from "./layout.js";
 import { describeError } from "./lockfile/json.js";
 import { formatByLockfileName } from "./lockfile/names.js";
-import type { NpmManifest, NpmPackument } from "./packument.js";
+import type { NpmDist, NpmManifest, NpmPackument } from "./packument.js";
 import type { NpmConstraints } from "./platform.js";
 import { declaredPlatforms, isIncluded } from "./platform.js";
 import { compareVersions, selectVersions } from "./versions.js";
@@ -177,6 +181,14 @@ export type NpmManifestOptions = {
 	readonly platforms: string;
 };
 
+/** npm's keys in a package's entry in a bundle's manifest. */
+export type NpmManifestEntry = {
+	/** SRI integrity string as advertised by the source registry, when present. */
+	readonly integrity: string | undefined;
+	/** Legacy sha1, present on older published versions. */
+	readonly shasum: string | undefined;
+};
+
 export const defaultNpmEcosystemOptions: NpmEcosystemOptions = {
 	optional: true,
 	peer: true,
@@ -185,8 +197,8 @@ export const defaultNpmEcosystemOptions: NpmEcosystemOptions = {
 };
 
 /**
- * npm's rules for specs, input files, versions, edges and platforms, for
- * composing into a router with `makeEcosystems`.
+ * npm's rules for specs, input files, versions, edges, platforms and a
+ * bundle's files, for composing into a router with `makeEcosystems`.
  *
  * Its `parseSpec` also parses a single npm spec on its own:
  * `new NpmEcosystem().parseSpec("react@18.2.0")`.
@@ -292,5 +304,37 @@ export class NpmEcosystem extends Ecosystem<NpmEdgeMetadata, NpmConstraints> {
 			peerDependencies: this.options.peer,
 			platforms: formatPlatformFilter(this.options.platforms),
 		};
+	}
+
+	/** The path an npm registry serves the tarball at: `<name>/-/<file>`. */
+	treePath(name: string, dist: NpmDist): string {
+		return distPath(name, dist);
+	}
+
+	/**
+	 * `fileSafeName` under the tarball's own extension, and never the registry
+	 * file name: that one drops the scope, so `@types/node` and `node` would
+	 * share it.
+	 */
+	flatFileName(name: string, version: string): string {
+		return flatName(name, version);
+	}
+
+	/** The scope's `/` becomes `-` and its `@` stays: `@types-node@20.0.0`. */
+	fileSafeName(name: string, version: string): string {
+		return fileSafeName(name, version);
+	}
+
+	/**
+	 * How to load the tarballs into Artifactory or publish them to a registry.
+	 * `flat` has its own text, because a flat directory is not a registry tree.
+	 */
+	importGuide(layout: Layout, packageCount: number): ImportGuideSection {
+		return importGuideSection(layout, packageCount);
+	}
+
+	/** `integrity` and `shasum`, each as the packument published it. */
+	manifestEntry(dist: NpmDist): NpmManifestEntry {
+		return { integrity: dist.integrity, shasum: dist.shasum };
 	}
 }
