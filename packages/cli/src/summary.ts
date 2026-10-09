@@ -138,7 +138,7 @@ export const equivalentCommand = (echo: CommandEcho, tty: Tty.Service): string =
 	const { program = cliConfig.name, specFiles = [] } = echo;
 	const parts = [
 		program,
-		...(echo.ecosystem === undefined ? [] : ["--ecosystem", echo.ecosystem]),
+		...(echo.ecosystem === undefined ? [] : ["--ecosystem", quoteArgument(echo.ecosystem)]),
 		...echo.specs.map((spec) => quoteArgument(specArgument(spec))),
 		...specFiles.flatMap((file) => ["--spec-file", quoteArgument(relativeToCwd(file, tty))]),
 	];

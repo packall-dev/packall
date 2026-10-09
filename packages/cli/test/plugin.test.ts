@@ -290,10 +290,10 @@ describe("a command whose plugins need different host services", () => {
 		"test/RightHost",
 	) {}
 
-	const seen: Array<string> = [];
 	const pluginOf = <Self, Id extends string>(
 		id: Id,
 		host: Context.Service<Self, { readonly registry: string }>,
+		seen: Array<string>,
 	) =>
 		definePlugin({
 			id,
@@ -308,10 +308,11 @@ describe("a command whose plugins need different host services", () => {
 		});
 
 	it("requires every one of them, and reaches the one its run needs", async () => {
+		const seen: Array<string> = [];
 		const command = makeBundleCommand({
 			name: "both",
 			default: "left",
-			ecosystems: [pluginOf("left", LeftHost), pluginOf("right", RightHost)],
+			ecosystems: [pluginOf("left", LeftHost, seen), pluginOf("right", RightHost, seen)],
 		});
 
 		await printedBy(
