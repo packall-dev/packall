@@ -240,6 +240,16 @@ describe("descriptorsFor", () => {
 			descriptorsFor({ name: "one", ecosystems: [{ ...left, descriptors }] }),
 		).toThrow("two flags");
 	});
+
+	it("refuses a flag two plugins both declare", () => {
+		const { input } = plugins();
+		const [left, right] = input.ecosystems;
+		const clashing = { ...right, descriptors: { alpha: rightDescriptors.depth } };
+
+		expect(() =>
+			descriptorsFor({ name: "both", default: "left", ecosystems: [left, clashing] }),
+		).toThrow("two flags");
+	});
 });
 
 describe("flagArguments", () => {

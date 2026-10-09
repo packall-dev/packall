@@ -177,13 +177,16 @@ export const descriptorsFor = <const Input extends BundleCommandInput<unknown>>(
 		throw new Error(`${input.name} has no ecosystem "${input.default}" to default to`);
 	}
 
-	const common =
+	// One plugin at a time, so a flag two plugins both declare meets the
+	// first one's and is refused.
+	let merged: FlagDescriptors =
 		input.default === undefined
 			? sharedDescriptors
 			: { ecosystem: ecosystemDescriptor(ids, input.default), ...sharedDescriptors };
+	for (const plugin of input.ecosystems) merged = mergeDescriptors(merged, plugin.descriptors);
 
-	// oxlint-disable-next-line typescript/consistent-type-assertions -- The plugins are a list of any length, which no type follows through the merge. Without the cast a caller loses each plugin flag's own type.
-	return mergeDescriptors(common, ownedDescriptors(input)) as CommandDescriptors<Input>;
+	// oxlint-disable-next-line typescript/consistent-type-assertions -- The plugins are a list of any length, which no type follows through the merge. Without the cast a caller loses each flag's own type.
+	return merged as CommandDescriptors<Input>;
 };
 
 /** The plugin a spec with no prefix belongs to: `--ecosystem`, or the command's default. */
