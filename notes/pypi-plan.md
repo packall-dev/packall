@@ -427,6 +427,10 @@ case should move. Four things are settled for it:
 - **The manifest and `--json` change narrowly and break nothing.** A package with one file keeps
   the entry it has today, byte for byte. Item 20 still owns `files[]` and manifest v2.
 
+**One decision is open, and item 6h makes it before it lands:** how the manifest and `--json`
+record a package with several files until item 20 gives it `files[]`. No npm package has several,
+so item 10 is the first to depend on the answer.
+
 ### Phase 2 — the walking skeleton
 
 | #   | Lands                                                                                                                                                 |
