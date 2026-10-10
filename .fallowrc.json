@@ -33,15 +33,11 @@
 			{ "name": "registry-npm-node", "patterns": ["packages/registry-npm/src/node/**"] },
 			{ "name": "registry-npm", "patterns": ["packages/registry-npm/src/**"] },
 			{ "name": "cli-node", "patterns": ["packages/cli/src/node/**"] },
-			// What npm brings to a command, and the services its plugin asks a
-			// host for.
+			// What npm brings to a command, and the `.npmrc` service its plugin
+			// asks a host for.
 			{
 				"name": "cli-npm",
-				"patterns": [
-					"packages/cli/src/plugins/**",
-					"packages/cli/src/npmrc.ts",
-					"packages/cli/src/transport.ts"
-				]
+				"patterns": ["packages/cli/src/plugins/**", "packages/cli/src/npmrc.ts"]
 			},
 			// Where the shipped commands are assembled from their plugins.
 			{

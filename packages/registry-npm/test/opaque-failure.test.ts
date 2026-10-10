@@ -2,8 +2,7 @@ import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import { describe, expect, it } from "vitest";
 
-import type { BundlerError } from "@packall/core";
-import type { TransportFailureVisibility } from "../src/registry.js";
+import type { BundlerError, TransportFailureVisibility } from "@packall/core";
 import { make } from "../src/registry.js";
 import { noRetry } from "../src/retry.js";
 
