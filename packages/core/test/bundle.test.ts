@@ -90,6 +90,7 @@ const bundleEffect = (
 	overrides: Partial<BundleOptions> = {},
 	registryOptions: FakeRegistryOptions = {},
 	registryCatalog: Catalog = catalog,
+	progress: Layer.Layer<Progress.Progress> = Progress.layerSilent,
 ): Effect.Effect<BundleResult, unknown, never> => {
 	const options: BundleContext = {
 		...defaultBundleOptions,
@@ -106,7 +107,7 @@ const bundleEffect = (
 		Effect.provide(
 			Layer.mergeAll(
 				layerFakeRegistry(registryCatalog, registryOptions),
-				Progress.layerSilent,
+				progress,
 				layerArchiver,
 				NodeServices.layer,
 				layerFileSystem,
@@ -758,6 +759,157 @@ describe("bundle — integrity", () => {
 			{ bad: { "1.0.0": { corruptIntegrity: true } } },
 		);
 		expect(result.artifacts).toHaveLength(1);
+	});
+});
+
+describe("bundle — a package with several files", () => {
+	const archive = "the archive";
+	const wheel = "the wheel, which is longer";
+	const loose = "the one with no checksum";
+	const published: Catalog = {
+		kit: {
+			"1.0.0": {
+				dependencies: { util: "1.0.0" },
+				files: [
+					{ filename: "kit-1.0.0.tgz", content: archive },
+					{ filename: "kit-1.0.0.whl", content: wheel },
+					{ filename: "kit-1.0.0.egg", content: loose, noIntegrity: true },
+				],
+			},
+		},
+		util: { "1.0.0": {} },
+	};
+	const sizes = [archive.length, wheel.length, loose.length];
+
+	const run = (overrides: Partial<BundleOptions> = {}): Promise<BundleResult> =>
+		runBundle(["kit@1.0.0"], overrides, {}, published);
+
+	const readManifest = (): Record<string, any> =>
+		JSON.parse(readFileSync(join(workDir, "out", "bundle-manifest.json"), "utf8"));
+
+	it("stages each file with its own bytes", async () => {
+		await run({ layout: "dir" });
+		const read = (file: string): string =>
+			readFileSync(join(workDir, "out", "kit", file), "utf8");
+
+		expect.soft(read("kit-1.0.0.tgz")).toBe(archive);
+		expect.soft(read("kit-1.0.0.whl")).toBe(wheel);
+		expect.soft(read("kit-1.0.0.egg")).toBe(loose);
+	});
+
+	it.each([
+		{ layout: "single", inArchive: true },
+		{ layout: "per-spec", inArchive: true },
+		{ layout: "dir", inArchive: false },
+	] as const)("lays out every file in $layout layout", async ({ layout, inArchive }) => {
+		const result = await run({ layout });
+		const files = inArchive
+			? (await entriesOf(defined(result.artifacts[0]).path)).filter((entry) =>
+					entry.startsWith("kit/kit-"),
+				)
+			: readdirSync(join(workDir, "out", "kit")).map((file) => `kit/${file}`);
+
+		expect(files.toSorted()).toEqual([
+			"kit/kit-1.0.0.egg",
+			"kit/kit-1.0.0.tgz",
+			"kit/kit-1.0.0.whl",
+		]);
+	});
+
+	it("writes every file into a flat directory, and reports each with its own size", async () => {
+		const result = await run({ layout: "flat" });
+		const flat = ["kit@1.0.0.tgz", "kit@1.0.0.whl", "kit@1.0.0.egg"];
+
+		expect
+			.soft(readdirSync(join(workDir, "out")).filter((file) => file.startsWith("kit@")))
+			.toEqual(flat.toSorted());
+		expect
+			.soft(
+				result.artifacts.flatMap((artifact) => {
+					const file = artifact.path.split(/[/\\]/).pop() ?? "";
+					return file.startsWith("kit@") ? { file, bytes: artifact.bytes } : [];
+				}),
+			)
+			.toEqual(flat.map((file, index) => ({ file, bytes: sizes[index] })));
+		expect
+			.soft(readManifest().packages.map((entry: any) => entry.path))
+			.toEqual([...flat, "util@1.0.0.tgz"]);
+	});
+
+	it("refuses a flat layout when two of a package's files want one name", async () => {
+		const twins: Catalog = {
+			pair: { "1.0.0": { files: [{ filename: "a.tgz" }, { filename: "b.tgz" }] } },
+		};
+
+		await expect(runBundle(["pair@1.0.0"], { layout: "flat" }, {}, twins)).rejects.toThrow(
+			OutputError,
+		);
+	});
+
+	it("records an entry for each file in the manifest, and counts the package once", async () => {
+		await run({ layout: "dir" });
+		const manifest = readManifest();
+		const kit = manifest.packages.filter((entry: any) => entry.name === "kit");
+
+		expect
+			.soft(kit.map((entry: any) => entry.path))
+			.toEqual(["kit/kit-1.0.0.tgz", "kit/kit-1.0.0.whl", "kit/kit-1.0.0.egg"]);
+		expect
+			.soft(kit.map((entry: any) => entry.tarball))
+			.toEqual([
+				"https://fake.registry.test/kit/kit-1.0.0.tgz",
+				"https://fake.registry.test/kit/kit-1.0.0.whl",
+				"https://fake.registry.test/kit/kit-1.0.0.egg",
+			]);
+		expect.soft(kit.map((entry: any) => entry.fakeChecksums.length)).toEqual([1, 1, 0]);
+		expect.soft(kit.map((entry: any) => entry.bytes)).toEqual(sizes);
+		expect.soft(kit.map((entry: any) => entry.version)).toEqual(["1.0.0", "1.0.0", "1.0.0"]);
+		expect
+			.soft(kit.map((entry: any) => entry.reasons))
+			.toEqual([["root:kit@1.0.0"], ["root:kit@1.0.0"], ["root:kit@1.0.0"]]);
+		expect.soft(manifest.packages).toHaveLength(4);
+		expect.soft(manifest.totals.packages).toBe(2);
+		expect.soft(manifest.roots[0].packageCount).toBe(2);
+	});
+
+	it("reports the package unverified once, with how many of its files had no checksum", async () => {
+		const result = await run();
+
+		expect.soft(result.unverified).toEqual(["fake:kit@1.0.0"]);
+		expect.soft([...result.unverifiedFiles]).toEqual([["fake:kit@1.0.0", 1]]);
+	});
+
+	it("checks each file against its own checksum, and names the one that fails", async () => {
+		const tampered: Catalog = {
+			kit: {
+				"1.0.0": {
+					files: [
+						{ filename: "kit-1.0.0.tgz" },
+						{ filename: "kit-1.0.0.whl", corruptIntegrity: true },
+					],
+				},
+			},
+		};
+
+		await expect(runBundle(["kit@1.0.0"], {}, {}, tampered)).rejects.toThrow(
+			/Integrity check failed for kit-1\.0\.0\.whl of kit@1\.0\.0/,
+		);
+	});
+
+	it("counts packages in its progress, and a package's bytes across its files", async () => {
+		const completed: Array<Record<string, unknown>> = [];
+		const progress = Progress.layerCallback((event) => {
+			if (event._tag !== "DownloadCompleted") return;
+			completed.push({ name: event.name, bytes: event.bytes, total: event.totalCount });
+		});
+		await Effect.runPromise(bundleEffect(["kit@1.0.0"], {}, {}, published, progress));
+
+		expect.soft(completed).toHaveLength(2);
+		expect.soft(completed).toContainEqual({
+			name: "kit",
+			bytes: sizes.reduce((sum, size) => sum + size, 0),
+			total: 2,
+		});
 	});
 });
 

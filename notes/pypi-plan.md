@@ -429,9 +429,23 @@ case should move. Four things are settled for it:
 - **The manifest and `--json` change narrowly and break nothing.** A package with one file keeps
   the entry it has today, byte for byte. Item 20 still owns `files[]` and manifest v2.
 
-**One decision is open, and item 6h makes it before it lands:** how the manifest and `--json`
-record a package with several files until item 20 gives it `files[]`. No npm package has several,
-so item 10 is the first to depend on the answer.
+**Until item 20 gives a package `files[]`, one with several files is recorded as follows.** Item
+6h decided it. No npm package has several, so item 10 is the first to depend on it.
+
+- **The manifest has one entry for each file.** A v1 entry already describes one file: its `path`,
+  `tarball`, `bytes` and the checksums its ecosystem writes. The entries of a package repeat its
+  `name`, `version` and `reasons`. `totals.packages` and a root's `packageCount` still count
+  packages, so they can be lower than the number of entries. Every file is listed, a v1 reader
+  finds each one at its `path`, and no field is added that item 20 would rename. A `files[]` on
+  the entry now would be item 20's shape without the rest of v2.
+- **`--json` keeps one entry for each package, with `tarball` and `integrity` both `null`.** § 7
+  of the spec settles that for the final shape, so item 20 only adds `files[]`. Until then the
+  summary does not list a package's files, and the manifest does.
+- **`unverified` in `--json` follows such a package with how many of its files had no checksum,**
+  as `kit@1.0.0 (1/3)`. A package with one file prints as it did.
+- **A package's files download one at a time.** `concurrency` stays the number of requests in
+  flight, and a run of one package with many files does not use it. Item 16 or later can spread
+  files across the pool if a PyPI run shows the need.
 
 **Item 6i finishes what item 6f started in the CLI.** Item 6f builds a command from plugins and
 moves `--optional` and `--peer` to npm's. The factory still holds what only npm reads:

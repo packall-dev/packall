@@ -12,22 +12,29 @@ import { IntegrityError, OutputError } from "./errors.js";
 import * as Integrity from "./integrity.js";
 import { treePath } from "./layout.js";
 import * as Progress from "./progress.js";
+import type { PackageDist } from "./registry.js";
 import { Registry } from "./registry.js";
 import type { PackageKey, ResolvedPackage } from "./resolve.js";
 import { keyOf } from "./resolve.js";
 
 /** What a completed download run produced. */
 export type DownloadReport = {
-	/** Bytes written, by package key. */
-	readonly sizes: ReadonlyMap<PackageKey, number>;
-	/** Keys of the packages the registry advertised no usable checksum for. */
+	/** Bytes written for each package, by package key: one number for each of its files, in the order of `dists`. */
+	readonly sizes: ReadonlyMap<PackageKey, ReadonlyArray<number>>;
+	/**
+	 * Keys of the packages with a file whose `hashes` is empty. A file with
+	 * only checksums the engine cannot compute is not counted.
+	 */
 	readonly unverified: ReadonlyArray<PackageKey>;
+	/** How many files of each package in `unverified` have an empty `hashes`. */
+	readonly unverifiedFiles: ReadonlyMap<PackageKey, number>;
 	readonly totalBytes: number;
 };
 
 /**
- * Downloads every package into `destDir`, laid out the way a registry serves
- * them.
+ * Downloads every file of every package into `destDir`, laid out the way a
+ * registry serves them. Progress counts packages, and a package is complete
+ * when its last file is written.
  *
  * `verifyIntegrity` defaulting to on is deliberate: a corrupt tarball that
  * makes it into a corporate registry is far more expensive than a failed run.
@@ -56,70 +63,83 @@ export const downloadAll = (
 			total: packages.length,
 		});
 
+		/** Fetches, checks and stages one file, and names it in a message when its package has others. */
+		const stage = (pkg: ResolvedPackage, dist: PackageDist) =>
+			Effect.gen(function* () {
+				const alone = pkg.manifest.dists.length === 1;
+				const bytes = yield* registry.download(pkg.manifest, dist, pkg.registry);
+
+				if (options.verifyIntegrity) {
+					const result = yield* Integrity.verify(bytes, dist.hashes);
+					if (result._tag === "Mismatch") {
+						return yield* Effect.fail(
+							new IntegrityError(
+								pkg.name,
+								pkg.version,
+								result.expected,
+								result.actual,
+								alone ? undefined : dist.filename,
+							),
+						);
+					}
+					if (result._tag === "Unverifiable") {
+						const printed = formatPackage(pkg, options.ecosystems);
+						yield* Progress.emit({
+							_tag: "Warning",
+							message: `${alone ? printed : `${dist.filename} of ${printed}`} could not be verified (${result.reason})`,
+						});
+					}
+				}
+
+				const relative = treePath(pkg, dist, options.ecosystems);
+				const target = path.join(destDir, ...relative.split("/"));
+
+				yield* fs
+					.makeDirectory(path.dirname(target), { recursive: true })
+					.pipe(
+						Effect.mapError(
+							(cause) =>
+								new OutputError(
+									path.dirname(target),
+									"could not create directory",
+									{ cause },
+								),
+						),
+					);
+				yield* fs
+					.writeFile(target, bytes)
+					.pipe(
+						Effect.mapError(
+							(cause) =>
+								new OutputError(target, "could not write tarball", { cause }),
+						),
+					);
+
+				return { bytes: bytes.byteLength, verifiable: dist.hashes.length > 0 } as const;
+			});
+
 		let completed = 0;
-		const sizes = new Map<PackageKey, number>();
+		const sizes = new Map<PackageKey, ReadonlyArray<number>>();
 		const unverified: Array<PackageKey> = [];
+		const unverifiedFiles = new Map<PackageKey, number>();
+		let totalBytes = 0;
 
 		const results = yield* Effect.forEach(
 			packages,
 			(pkg) =>
 				Effect.gen(function* () {
-					const key = keyOf(pkg);
-
 					yield* Progress.emit({
 						_tag: "DownloadStarted",
 						name: pkg.name,
 						version: pkg.version,
 					});
 
-					const dist = pkg.manifest.dists[0];
-					const bytes = yield* registry.download(pkg.manifest, dist, pkg.registry);
-
-					if (options.verifyIntegrity) {
-						const result = yield* Integrity.verify(bytes, dist.hashes);
-						if (result._tag === "Mismatch") {
-							return yield* Effect.fail(
-								new IntegrityError(
-									pkg.name,
-									pkg.version,
-									result.expected,
-									result.actual,
-								),
-							);
-						}
-						if (result._tag === "Unverifiable") {
-							yield* Progress.emit({
-								_tag: "Warning",
-								message: `${formatPackage(pkg, options.ecosystems)} could not be verified (${result.reason})`,
-							});
-						}
-					}
-
-					const verifiable = dist.hashes.length > 0;
-
-					const relative = treePath(pkg, dist, options.ecosystems);
-					const target = path.join(destDir, ...relative.split("/"));
-
-					yield* fs
-						.makeDirectory(path.dirname(target), { recursive: true })
-						.pipe(
-							Effect.mapError(
-								(cause) =>
-									new OutputError(
-										path.dirname(target),
-										"could not create directory",
-										{ cause },
-									),
-							),
-						);
-					yield* fs
-						.writeFile(target, bytes)
-						.pipe(
-							Effect.mapError(
-								(cause) =>
-									new OutputError(target, "could not write tarball", { cause }),
-							),
-						);
+					// One file at a time, so `concurrency` stays the number of
+					// requests in flight however many files a package has.
+					const files = yield* Effect.forEach(pkg.manifest.dists, (dist) =>
+						stage(pkg, dist),
+					);
+					const bytes = files.reduce((sum, file) => sum + file.bytes, 0);
 
 					// Counting here rather than inside the concurrent body would be
 					// wrong; each fiber increments as it finishes, which is what makes
@@ -129,26 +149,30 @@ export const downloadAll = (
 						_tag: "DownloadCompleted",
 						name: pkg.name,
 						version: pkg.version,
-						bytes: bytes.byteLength,
+						bytes,
 						completedCount: completed,
 						totalCount: packages.length,
 					});
 
-					return { key, bytes: bytes.byteLength, verifiable } as const;
+					return { key: keyOf(pkg), files, bytes } as const;
 				}),
 			{ concurrency: options.concurrency },
 		);
 
 		for (const result of results) {
-			sizes.set(result.key, result.bytes);
-			if (!result.verifiable) unverified.push(result.key);
+			sizes.set(
+				result.key,
+				result.files.map((file) => file.bytes),
+			);
+			totalBytes += result.bytes;
+
+			const unverifiable = result.files.filter((file) => !file.verifiable).length;
+			if (unverifiable === 0) continue;
+			unverified.push(result.key);
+			unverifiedFiles.set(result.key, unverifiable);
 		}
 
 		yield* Progress.emit({ _tag: "PhaseCompleted", phase: Phase.Download });
 
-		return {
-			sizes,
-			unverified,
-			totalBytes: results.reduce((sum, result) => sum + result.bytes, 0),
-		};
+		return { sizes, unverified, unverifiedFiles, totalBytes };
 	});

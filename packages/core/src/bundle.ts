@@ -53,8 +53,13 @@ export type BundleResult = {
 	readonly artifacts: ReadonlyArray<BundleArtifact>;
 	/** Total bytes downloaded from the registry. */
 	readonly downloadedBytes: number;
-	/** Keys of the packages the registry advertised no usable checksum for. */
+	/**
+	 * Keys of the packages with a file whose `hashes` is empty. A file with
+	 * only checksums the engine cannot compute is not counted.
+	 */
 	readonly unverified: ReadonlyArray<PackageKey>;
+	/** How many files of each package in `unverified` have an empty `hashes`. */
+	readonly unverifiedFiles: ReadonlyMap<PackageKey, number>;
 	readonly dryRun: boolean;
 };
 
@@ -111,7 +116,7 @@ type EmitInput = {
 	readonly resolution: Resolution;
 	readonly options: BundleContext;
 	readonly packagesDir: string;
-	readonly report: { readonly sizes: ReadonlyMap<PackageKey, number> };
+	readonly report: { readonly sizes: ReadonlyMap<PackageKey, ReadonlyArray<number>> };
 	readonly registryInfo: { readonly kind: string; readonly url: string };
 };
 
@@ -291,6 +296,7 @@ export const bundleResolved = (
 				artifacts: [],
 				downloadedBytes: 0,
 				unverified: [],
+				unverifiedFiles: new Map(),
 				dryRun: true,
 			};
 		}
@@ -373,6 +379,7 @@ const runBundle = (
 			artifacts,
 			downloadedBytes: report.totalBytes,
 			unverified: report.unverified,
+			unverifiedFiles: report.unverifiedFiles,
 			dryRun: false,
 		};
 	});
@@ -475,7 +482,7 @@ const emitDirectory = (
 			),
 		);
 
-		const bytes = [...input.report.sizes.values()].reduce((a, b) => a + b, 0);
+		const bytes = [...input.report.sizes.values()].flat().reduce((a, b) => a + b, 0);
 
 		return [
 			{
@@ -512,12 +519,13 @@ const emitFlat = (
 		yield* fs.makeDirectory(flatDir, { recursive: true });
 
 		for (const pkg of input.resolution.packages) {
-			const [dist] = pkg.manifest.dists;
-			const parts = treePath(pkg, dist, ecosystems).split("/");
-			yield* linkOrCopy(
-				path.join(input.packagesDir, ...parts),
-				path.join(flatDir, bundlePath(Layout.Flat, pkg, dist, ecosystems)),
-			);
+			for (const dist of pkg.manifest.dists) {
+				const parts = treePath(pkg, dist, ecosystems).split("/");
+				yield* linkOrCopy(
+					path.join(input.packagesDir, ...parts),
+					path.join(flatDir, bundlePath(Layout.Flat, pkg, dist, ecosystems)),
+				);
+			}
 		}
 
 		yield* writeBundleMetadata({
@@ -550,15 +558,18 @@ const emitFlat = (
 		// The manifest and the import guide are counted too: under this layout
 		// they are loose files the run produced, and a count that omitted them
 		// would not match what `ls` shows.
-		const tarballs: ReadonlyArray<BundleArtifact> = input.resolution.packages.map((pkg) => ({
-			kind: ArtifactKind.Archive,
-			path: path.join(
-				input.options.outDir,
-				bundlePath(Layout.Flat, pkg, pkg.manifest.dists[0], ecosystems),
-			),
-			bytes: input.report.sizes.get(keyOf(pkg)) ?? 0,
-			packageCount: 1,
-		}));
+		const tarballs: ReadonlyArray<BundleArtifact> = input.resolution.packages.flatMap((pkg) => {
+			const sizes = input.report.sizes.get(keyOf(pkg));
+			return pkg.manifest.dists.map((dist, index) => ({
+				kind: ArtifactKind.Archive,
+				path: path.join(
+					input.options.outDir,
+					bundlePath(Layout.Flat, pkg, dist, ecosystems),
+				),
+				bytes: sizes?.[index] ?? 0,
+				packageCount: 1,
+			}));
+		});
 
 		const summaries = yield* Effect.forEach([MANIFEST_FILE, README_FILE], (file) =>
 			Effect.gen(function* () {
@@ -613,11 +624,13 @@ const emitPerSpec = (
 			yield* fs.makeDirectory(rootDir, { recursive: true });
 
 			for (const pkg of included) {
-				const parts = treePath(pkg, pkg.manifest.dists[0], ecosystems).split("/");
-				const source = path.join(input.packagesDir, ...parts);
-				const target = path.join(rootDir, ...parts);
-				yield* fs.makeDirectory(path.dirname(target), { recursive: true });
-				yield* linkOrCopy(source, target);
+				for (const dist of pkg.manifest.dists) {
+					const parts = treePath(pkg, dist, ecosystems).split("/");
+					const source = path.join(input.packagesDir, ...parts);
+					const target = path.join(rootDir, ...parts);
+					yield* fs.makeDirectory(path.dirname(target), { recursive: true });
+					yield* linkOrCopy(source, target);
+				}
 			}
 
 			yield* writeBundleMetadata({
@@ -703,7 +716,7 @@ const writeBundleMetadata = (input: {
 	readonly included: ReadonlyArray<ResolvedPackage>;
 	readonly options: BundleContext;
 	readonly registryInfo: { readonly kind: string; readonly url: string };
-	readonly sizes: ReadonlyMap<PackageKey, number>;
+	readonly sizes: ReadonlyMap<PackageKey, ReadonlyArray<number>>;
 }): Effect.Effect<void, PlatformError, FileSystem.FileSystem | Path.Path> =>
 	Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;
@@ -758,12 +771,14 @@ const assertDistinctFlatNames = (
 
 		const owners = new Map<string, Array<string>>();
 		for (const pkg of resolution.packages) {
-			const file = bundlePath(Layout.Flat, pkg, pkg.manifest.dists[0], options.ecosystems);
 			const printed = formatPackage(pkg, options.ecosystems);
-			const claimed = owners.get(file);
+			for (const dist of pkg.manifest.dists) {
+				const file = bundlePath(Layout.Flat, pkg, dist, options.ecosystems);
+				const claimed = owners.get(file);
 
-			if (claimed === undefined) owners.set(file, [printed]);
-			else claimed.push(printed);
+				if (claimed === undefined) owners.set(file, [printed]);
+				else claimed.push(printed);
+			}
 		}
 
 		const collisions = [...owners].filter(([, packages]) => packages.length > 1);
