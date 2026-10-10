@@ -42,8 +42,8 @@ export type LoadedNpmrc = {
  * beats every config file, and `--npmrc` names a file. It reaches the default
  * registry only: credentials come from the files regardless, and a
  * `@scope:registry` in a file still wins for its own scope, because the scope
- * lookup happens before the default is consulted. `--registry` outranks all of
- * it.
+ * lookup happens before the default is consulted. The registries named for a
+ * run are asked ahead of all of it.
  *
  * Missing files are not an error. npm's global (prefix-level) config is
  * omitted deliberately: it almost never carries registry credentials, and

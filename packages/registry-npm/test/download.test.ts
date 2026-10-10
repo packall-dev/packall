@@ -50,7 +50,7 @@ const layerRegistry = (published: PublishedDist): Layer.Layer<Registry> => {
 	);
 	return Layer.succeed(Registry)({
 		kind: "npm",
-		registryFor: () => registryUrl,
+		candidates: () => [registryUrl],
 		preflight: Effect.void,
 		packument: (name) =>
 			name === "demo"

@@ -1,0 +1,273 @@
+import * as Effect from "effect/Effect";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
+import * as Result from "effect/Result";
+import { describe, expect, it } from "vitest";
+
+import type { BundlerError, Resolution } from "@packall/core";
+import {
+	AuthenticationError,
+	defaultResolveOptions,
+	layerSilentProgress,
+	makeEcosystems,
+	NoMatchingVersionsError,
+	PackageNotFoundError,
+	parseSpec,
+	Registry,
+	RegistryUnreachableError,
+	resolve,
+} from "@packall/core";
+import { NpmEcosystem } from "../src/ecosystem.js";
+import { parseNpmrc } from "../src/npmrc/parse.js";
+import type { RegistryEntry } from "../src/registries.js";
+import {
+	formatRegistryEntry,
+	parseRegistryEntry,
+	registryCandidates,
+	unaskedEntries,
+} from "../src/registries.js";
+import type { NpmRegistryOptions } from "../src/registry.js";
+import { layer } from "../src/registry.js";
+import { noRetry } from "../src/retry.js";
+import { defined } from "./defined.js";
+
+const MIRROR = "https://mirror.example/";
+const OTHER = "https://other.example/";
+const ACME = "https://npm.acme.example/";
+const ACME_2 = "https://npm2.acme.example/";
+const RC = "https://rc.example/";
+const RC_ACME = "https://rc-acme.example/";
+
+const entry = (text: string): RegistryEntry => Result.getOrThrow(parseRegistryEntry(text));
+
+describe("parseRegistryEntry", () => {
+	it.each([
+		["https://mirror.example", { _tag: "Default", url: MIRROR }],
+		["https://mirror.example/a=b", { _tag: "Default", url: `${MIRROR}a=b/` }],
+		["@acme=https://npm.acme.example", { _tag: "Scope", scope: "@acme", url: ACME }],
+		["*=https://mirror.example", { _tag: "CatchAll", url: MIRROR }],
+		["all=https://mirror.example", { _tag: "CatchAll", url: MIRROR }],
+	] as const)("reads %s", (text, expected) => {
+		expect(parseRegistryEntry(text)).toEqual(Result.succeed(expected));
+	});
+
+	it.each([
+		["mirror.example", '"mirror.example" is not an http or https URL'],
+		["pypi:https://pypi.example/simple", "is not an http or https URL"],
+		["*=ftp://mirror.example", '"ftp://mirror.example" is not an http or https URL'],
+		["@acme=", '"" is not an http or https URL'],
+		["@acme/ui=https://npm.acme.example", '"@acme/ui" is not a scope'],
+		["@=https://npm.acme.example", '"@" is not a scope'],
+	])("refuses %s", (text, reason) => {
+		expect(parseRegistryEntry(text)).toEqual(Result.fail(expect.stringContaining(reason)));
+	});
+});
+
+describe("registryCandidates", () => {
+	const npmrc = parseNpmrc(`registry=${RC}\n@acme:registry=${RC_ACME}`, {});
+
+	it.each([
+		[[], "lodash", [RC]],
+		[[], "@acme/ui", [RC_ACME, RC]],
+		[[MIRROR], "lodash", [MIRROR]],
+		[[MIRROR], "@acme/ui", [RC_ACME, MIRROR]],
+		[[MIRROR, OTHER], "lodash", [MIRROR, OTHER]],
+		[[`@acme=${ACME}`], "@acme/ui", [ACME, RC_ACME, RC]],
+		[[`@acme=${ACME}`], "@other/ui", [RC]],
+		[[`@acme=${ACME}`], "lodash", [RC]],
+		[[`@acme=${ACME_2}`, `@acme=${ACME}`], "@acme/ui", [ACME_2, ACME, RC_ACME, RC]],
+		[[`@acme=${RC_ACME}`], "@acme/ui", [RC_ACME, RC]],
+		[[`*=${MIRROR}`], "lodash", [MIRROR]],
+		[[`*=${MIRROR}`], "@acme/ui", [MIRROR]],
+		[[`all=${MIRROR}`, `*=${OTHER}`], "@acme/ui", [MIRROR, OTHER]],
+		[[`*=${MIRROR}`, `@acme=${ACME}`], "@acme/ui", [ACME, MIRROR]],
+		[[`*=${MIRROR}`, OTHER], "lodash", [MIRROR]],
+	])("with %j, asks for %s at %j", (entries, name, expected) => {
+		expect(registryCandidates(entries.map(entry), npmrc, name)).toEqual(expected);
+	});
+
+	it("falls back to the public registry with nothing configured", () => {
+		expect(registryCandidates([], parseNpmrc("", {}), "@acme/ui")).toEqual([
+			"https://registry.npmjs.org/",
+		]);
+	});
+});
+
+describe("unaskedEntries", () => {
+	it.each([
+		[[MIRROR, `@acme=${ACME}`, `@other=${OTHER}`], false, []],
+		[[MIRROR, MIRROR], false, []],
+		[[MIRROR, OTHER], false, [[OTHER, MIRROR]]],
+		[[MIRROR, OTHER], true, []],
+		[[`@acme=${ACME}`, `@acme=${ACME_2}`], false, [[`@acme=${ACME_2}`, `@acme=${ACME}`]]],
+		[[`*=${MIRROR}`, `all=${OTHER}`], false, [[`*=${OTHER}`, `*=${MIRROR}`]]],
+		[[OTHER, `*=${MIRROR}`], true, [[OTHER, `*=${MIRROR}`]]],
+	])("with %j and fallback %s, finds %j behind another", (entries, fallback, expected) => {
+		expect(
+			unaskedEntries(entries.map(entry), fallback).map((unasked) => [
+				formatRegistryEntry(unasked.entry),
+				formatRegistryEntry(unasked.behind),
+			]),
+		).toEqual(expected);
+	});
+});
+
+/** One request, as the fake client saw it. */
+type Seen = { readonly url: string; readonly authorization: string | undefined };
+
+type Answer = Response | "hangs";
+
+const published = (versions: ReadonlyArray<string>): Response =>
+	Response.json({
+		name: "@acme/ui",
+		"dist-tags": { latest: versions.at(-1) },
+		versions: Object.fromEntries(
+			versions.map((version) => [
+				version,
+				{
+					name: "@acme/ui",
+					version,
+					dist: { tarball: `https://upstream.example/@acme/ui/-/ui-${version}.tgz` },
+				},
+			]),
+		),
+	});
+
+const PACKUMENT = "@acme%2fui";
+
+/**
+ * Runs `effect` against a backend built from `options`, whose requests are
+ * answered from `answers` by URL. A URL with no answer is a 404.
+ */
+const against = async <A>(
+	effect: Effect.Effect<A, BundlerError, Registry>,
+	options: NpmRegistryOptions,
+	answers: Readonly<Record<string, () => Answer>>,
+) => {
+	const seen: Array<Seen> = [];
+	const client = HttpClient.make((request, url) => {
+		seen.push({ url: url.href, authorization: request.headers["authorization"] });
+		const answer = answers[url.href]?.() ?? new Response(null, { status: 404 });
+
+		return answer === "hangs"
+			? Effect.never
+			: Effect.succeed(HttpClientResponse.fromWeb(request, answer));
+	});
+
+	const result = await Effect.runPromise(
+		Effect.result(effect).pipe(
+			Effect.provide(
+				layer({ ...options, skipPreflight: true, retry: noRetry, requestTimeoutMs: 50 }),
+			),
+			Effect.provideService(HttpClient.HttpClient, client),
+		),
+	);
+
+	return {
+		value: Result.getOrUndefined(result),
+		failure: Result.isFailure(result) ? result.failure : undefined,
+		urls: seen.map((request) => request.url),
+		seen,
+	};
+};
+
+const ecosystems = makeEcosystems(new NpmEcosystem());
+
+const resolving = (spec: string, registryFallback: boolean) =>
+	resolve([Result.getOrThrow(parseSpec(spec, ecosystems))], {
+		...defaultResolveOptions,
+		ecosystems,
+		registryFallback,
+	}).pipe(Effect.provide(layerSilentProgress));
+
+const downloading = (resolution: Resolution) =>
+	Effect.gen(function* () {
+		const registry = yield* Registry;
+		const pkg = defined(resolution.packages[0]);
+		return yield* registry.download(pkg.manifest, pkg.manifest.dists[0], pkg.registry);
+	});
+
+describe("the npm backend's registries", () => {
+	const registries = [entry(`@acme=${ACME}`), entry(`@acme=${ACME_2}`)];
+
+	it("asks only the first candidate without a fallback", async () => {
+		const { failure, urls } = await against(
+			resolving("@acme/ui", false),
+			{ registries },
+			{ [`${ACME_2}${PACKUMENT}`]: () => published(["1.0.0"]) },
+		);
+
+		expect.soft(failure).toBeInstanceOf(PackageNotFoundError);
+		expect.soft(urls).toEqual([`${ACME}${PACKUMENT}`]);
+	});
+
+	it("fetches a tarball from the registry that answered, with that registry's credentials", async () => {
+		const npmrc = parseNpmrc(
+			"//npm.acme.example/:_authToken=first\n//npm2.acme.example/:_authToken=second",
+			{},
+		);
+		const tarball = `${ACME_2}@acme/ui/-/ui-1.0.0.tgz`;
+
+		const { value, seen } = await against(
+			Effect.flatMap(resolving("@acme/ui", true), downloading),
+			{ registries, npmrc, rewriteTarballHost: true },
+			{
+				[`${ACME_2}${PACKUMENT}`]: () => published(["1.0.0"]),
+				[tarball]: () => new Response(new Uint8Array([1, 2, 3])),
+			},
+		);
+
+		expect.soft(value).toEqual(new Uint8Array([1, 2, 3]));
+		expect.soft(seen).toEqual([
+			{ url: `${ACME}${PACKUMENT}`, authorization: "Bearer first" },
+			{ url: `${ACME_2}${PACKUMENT}`, authorization: "Bearer second" },
+			{ url: tarball, authorization: "Bearer second" },
+		]);
+	});
+
+	it.each([
+		["a 401", (): Answer => new Response(null, { status: 401 }), AuthenticationError],
+		["a timeout", (): Answer => "hangs", RegistryUnreachableError],
+	] as const)("stops on %s under a fallback", async (_name, answer, expected) => {
+		const { failure, urls } = await against(
+			resolving("@acme/ui", true),
+			{ registries },
+			{
+				[`${ACME}${PACKUMENT}`]: answer,
+				[`${ACME_2}${PACKUMENT}`]: () => published(["1.0.0"]),
+			},
+		);
+
+		expect.soft(failure).toBeInstanceOf(expected);
+		expect.soft(urls).toEqual([`${ACME}${PACKUMENT}`]);
+	});
+
+	it("fails on the first registry to know a name when it holds no version in range", async () => {
+		const { failure, urls } = await against(
+			resolving("@acme/ui@^2", true),
+			{ registries },
+			{
+				[`${ACME}${PACKUMENT}`]: () => published(["1.4.0"]),
+				[`${ACME_2}${PACKUMENT}`]: () => published(["2.0.0"]),
+			},
+		);
+
+		expect.soft(failure).toBeInstanceOf(NoMatchingVersionsError);
+		expect.soft(failure).toHaveProperty("registry", ACME);
+		expect.soft(urls).toEqual([`${ACME}${PACKUMENT}`]);
+	});
+
+	it("leaves a scope's .npmrc registry in force under a bare entry", async () => {
+		const { value, urls } = await against(
+			resolving("@acme/ui", false),
+			{
+				registries: [entry(MIRROR)],
+				npmrc: parseNpmrc(`@acme:registry=${RC_ACME}`, {}),
+			},
+			{ [`${RC_ACME}${PACKUMENT}`]: () => published(["1.0.0"]) },
+		);
+
+		expect.soft(value?.packages.map((pkg) => pkg.registry)).toEqual([RC_ACME]);
+		expect.soft(urls).toEqual([`${RC_ACME}${PACKUMENT}`]);
+	});
+});

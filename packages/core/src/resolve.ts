@@ -1,13 +1,15 @@
 import * as Effect from "effect/Effect";
 
+import type { RegistryAnswer } from "./candidates.js";
+import { askRegistries, namingRegistry } from "./candidates.js";
 import type { Ecosystems } from "./ecosystem/ecosystems.js";
 import { ecosystemOf, formatPackage, specEcosystem } from "./ecosystem/ecosystems.js";
 import { Phase } from "./enums/phase.js";
 import type { BundlerError } from "./errors.js";
 import type { ResolveOptions } from "./options.js";
 import * as Progress from "./progress.js";
-import type { Edge, PackageManifest, Packument } from "./registry.js";
-import { Registry } from "./registry.js";
+import type { Edge, PackageManifest } from "./registry.js";
+import type { Registry } from "./registry.js";
 import type { PackageSpec, Selector } from "./spec.js";
 import { formatSelector, formatSpec } from "./spec.js";
 
@@ -33,6 +35,8 @@ export type ResolvedPackage = {
 	readonly name: string;
 	readonly version: string;
 	readonly manifest: PackageManifest;
+	/** The registry `manifest` came from, which serves the package's files. */
+	readonly registry: string;
 	readonly reasons: ReadonlyArray<Reason>;
 };
 
@@ -157,7 +161,7 @@ type WalkState = {
 	readonly resolved: Map<PackageKey, ResolvedPackage>;
 	readonly edges: Map<PackageKey, ReadonlyArray<Task>>;
 	/** Keyed by ecosystem id and name: two registries can publish the same name. */
-	readonly packuments: Map<string, Packument>;
+	readonly packuments: Map<string, RegistryAnswer>;
 	readonly warnings: Array<ResolutionWarning>;
 	/** Warnings are deduplicated — the same skipped edge appears in many walks. */
 	readonly warningKeys: Set<string>;
@@ -183,7 +187,8 @@ const addWarning = (state: WalkState, warning: ResolutionWarning): void => {
 };
 
 /**
- * Fetches a packument, reusing anything already seen in this run.
+ * Fetches a packument from the first of its registries to know the package,
+ * reusing anything already seen in this run.
  *
  * Two fibers in the same wave can race here and both fetch. That is one
  * duplicated GET at worst, and de-racing it would cost more complexity than it
@@ -193,15 +198,15 @@ const getPackument = (
 	state: WalkState,
 	ecosystem: string,
 	name: string,
-): Effect.Effect<Packument, BundlerError, Registry> =>
+	options: ResolveOptions,
+): Effect.Effect<RegistryAnswer, BundlerError, Registry> =>
 	Effect.gen(function* () {
 		const key = `${ecosystem}:${name}`;
 		const cached = state.packuments.get(key);
 		if (cached !== undefined) return cached;
-		const registry = yield* Registry;
-		const packument = yield* registry.packument(name);
-		state.packuments.set(key, packument);
-		return packument;
+		const answer = yield* askRegistries(name, options.registryFallback);
+		state.packuments.set(key, answer);
+		return answer;
 	});
 
 /* -------------------------------------------------------------------------- */
@@ -347,6 +352,7 @@ const walk = (
 					return yield* Effect.fail(selection.error);
 				}
 
+				const { registry } = selection;
 				const kept = keptFor(task, selection.manifests, options);
 				if (kept.length === 0) continue;
 				settled.add(id);
@@ -358,7 +364,7 @@ const walk = (
 					const added = recordResolved(
 						state.resolved,
 						key,
-						{ ...pkg, manifest },
+						{ ...pkg, manifest, registry },
 						task.reason,
 					);
 
@@ -398,7 +404,12 @@ const walk = (
 
 /** What fetching and selecting one pair came to, shared by every edge that asks for it. */
 type Selection =
-	| { readonly _tag: "Selected"; readonly manifests: ReadonlyArray<PackageManifest> }
+	| {
+			readonly _tag: "Selected";
+			readonly manifests: ReadonlyArray<PackageManifest>;
+			/** The registry the manifests came from. */
+			readonly registry: string;
+	  }
 	/** An optional edge could not resolve the pair. `error` is what a required edge raises. */
 	| { readonly _tag: "Unresolved"; readonly error: BundlerError };
 
@@ -429,7 +440,8 @@ const select = (
 ): Effect.Effect<Selection, BundlerError, Registry> =>
 	Effect.gen(function* () {
 		const ecosystem = ecosystemOf(task.ecosystem, options.ecosystems);
-		const packument = yield* getPackument(state, task.ecosystem, task.name);
+		const answer = yield* getPackument(state, task.ecosystem, task.name, options);
+		const { packument } = answer;
 
 		// Transitive edges always collapse to a single best match; only root specs
 		// ever fan out, and those arrive here already pinned to an exact version.
@@ -438,11 +450,12 @@ const select = (
 				all: false,
 				includePrerelease: options.includePrerelease,
 			}),
-		);
+		).pipe(Effect.mapError(namingRegistry(answer)));
 
 		const selection: Selection = {
 			_tag: "Selected",
 			manifests: versions.flatMap((version) => packument.versions[version] ?? []),
+			registry: answer.registry,
 		};
 		return selection;
 	}).pipe(
@@ -512,11 +525,11 @@ export const resolveBeside = (
 
 		for (const spec of specs) {
 			const ecosystem = specEcosystem(spec, options.ecosystems);
-			const packument = yield* getPackument(state, ecosystem, spec.name);
+			const answer = yield* getPackument(state, ecosystem, spec.name, options);
 
 			const versions = yield* Effect.fromResult(
 				ecosystemOf(ecosystem, options.ecosystems).selectVersions(
-					packument,
+					answer.packument,
 					spec.selector,
 					{
 						all: options.allVersions,
@@ -524,7 +537,7 @@ export const resolveBeside = (
 						includePrerelease: options.includePrerelease,
 					},
 				),
-			);
+			).pipe(Effect.mapError(namingRegistry(answer)));
 
 			const closures = new Map<string, ReadonlyArray<PackageKey>>();
 			const union = new Set<PackageKey>();

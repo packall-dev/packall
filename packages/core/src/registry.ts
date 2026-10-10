@@ -92,10 +92,11 @@ export declare namespace Registry {
 		readonly kind: string;
 
 		/**
-		 * The registry URL that will actually be used for a given package, after
-		 * per-scope configuration is applied. Used for reporting only.
+		 * The registries to ask for a package, in the order to ask them. The
+		 * backend builds the list from its own configuration. The engine asks
+		 * the first, and the ones after it only when the run allows a fallback.
 		 */
-		readonly registryFor: (packageName: string) => string;
+		readonly candidates: (packageName: string) => NonEmptyReadonlyArray<string>;
 
 		/**
 		 * Cheap liveness check, run once before any real work.
@@ -106,18 +107,26 @@ export declare namespace Registry {
 		readonly preflight: Effect.Effect<void, BundlerError>;
 
 		/**
-		 * Full metadata for a package. Implementations are expected to memoise:
-		 * the dependency walk asks for the same popular packages repeatedly.
+		 * Full metadata for a package, as `registry` holds it. `registry` is one
+		 * of `candidates(packageName)`. Fails with `PackageNotFoundError` when
+		 * that registry does not know the package. Implementations are expected
+		 * to memoise: the dependency walk asks for the same popular packages
+		 * repeatedly.
 		 */
-		readonly packument: (packageName: string) => Effect.Effect<Packument, BundlerError>;
+		readonly packument: (
+			packageName: string,
+			registry: string,
+		) => Effect.Effect<Packument, BundlerError>;
 
 		/**
 		 * Fetches the bytes of one file. `dist` is one of `manifest.dists`; the
-		 * manifest says which package it belongs to.
+		 * manifest says which package it belongs to, and `registry` is the one
+		 * whose `packument` returned that manifest.
 		 */
 		readonly download: (
 			manifest: PackageManifest,
 			dist: PackageDist,
+			registry: string,
 		) => Effect.Effect<Uint8Array, BundlerError>;
 	};
 }

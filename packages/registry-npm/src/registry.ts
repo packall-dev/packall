@@ -16,10 +16,12 @@ import {
 import { packagePath } from "./layout.js";
 import { authorizationHeader, credentialsFor } from "./npmrc/credentials.js";
 import { emptyNpmrc } from "./npmrc/parse.js";
-import { defaultRegistry, normalizeRegistry, registryForPackage } from "./npmrc/registry.js";
+import { normalizeRegistry } from "./npmrc/registry.js";
 import type { NpmrcConfig } from "./npmrc/types.js";
 import type { NpmPackument } from "./packument.js";
 import { parsePackument } from "./packument.js";
+import type { RegistryEntry } from "./registries.js";
+import { registryCandidates } from "./registries.js";
 import type { RetryPolicy } from "./retry.js";
 import { defaultRetryPolicy, retrying } from "./retry.js";
 import { DEFAULT_REQUEST_TIMEOUT, preflightTimeoutFor, withTimeout } from "./timeouts.js";
@@ -38,8 +40,13 @@ export type TransportFailureVisibility =
 
 /** Configuration for the npm registry backend. */
 export type NpmRegistryOptions = {
-	/** Explicit registry URL. Overrides anything in `.npmrc`. */
-	readonly registry?: string | undefined;
+	/**
+	 * Registries named for this run, ahead of anything in `.npmrc`. A `Scope`
+	 * entry is asked first for its scope, a `CatchAll` entry replaces every
+	 * registry `.npmrc` names, and a `Default` entry replaces only the default
+	 * registry, so a `@scope:registry` line still applies.
+	 */
+	readonly registries?: ReadonlyArray<RegistryEntry> | undefined;
 	/** Parsed `.npmrc` contents, used for per-scope registries and credentials. */
 	readonly npmrc?: NpmrcConfig | undefined;
 	/**
@@ -55,7 +62,8 @@ export type NpmRegistryOptions = {
 	/** Extra headers sent on every request, e.g. a proxy's required header. */
 	readonly headers?: Readonly<Record<string, string>> | undefined;
 	/**
-	 * Rewrite tarball URLs to the configured registry host.
+	 * Rewrite tarball URLs to the host of the registry that answered for the
+	 * package.
 	 *
 	 * Off by default — the URL the registry hands back is normally correct. Turn
 	 * it on when a proxy returns upstream URLs it will not itself serve, which
@@ -104,8 +112,8 @@ export const isTransient = (error: BundlerError): boolean => {
  *   verbatim. It is normally right, and it is the only thing that knows where
  *   a registry keeps a file it serves from somewhere other than the standard
  *   path.
- * - **on:** derive the URL from the configured registry and the package's own
- *   identity, ignoring what the registry returned. This is what
+ * - **on:** derive the URL from the registry that answered for the package and
+ *   the package's own identity, ignoring what the registry returned. This is what
  *   `--rewrite-tarball-host` means, and it is the whole reason the flag exists.
  *
  * An earlier version short-circuited when the returned URL shared an *origin*
@@ -132,7 +140,10 @@ export const tarballUrl = (
  * npm's own metadata types, so one can be handed straight to `NpmEcosystem`.
  */
 export type NpmRegistryService = Omit<Registry.Service, "packument"> & {
-	readonly packument: (packageName: string) => Effect.Effect<NpmPackument, BundlerError>;
+	readonly packument: (
+		packageName: string,
+		registry: string,
+	) => Effect.Effect<NpmPackument, BundlerError>;
 };
 
 /** Builds the registry service. */
@@ -160,15 +171,12 @@ export const make = (
 		const transportFailureVisibility =
 			options.transportFailureVisibility ?? TransportFailureVisibility.Detailed;
 
-		const baseRegistry =
-			options.registry !== undefined
-				? normalizeRegistry(options.registry)
-				: defaultRegistry(npmrc);
+		const candidates = (packageName: string) =>
+			registryCandidates(options.registries ?? [], npmrc, packageName);
 
-		const registryFor = (packageName: string): string =>
-			options.registry !== undefined
-				? baseRegistry
-				: registryForPackage(npmrc, packageName, baseRegistry);
+		// The registry of a package with no scope, which is where the preflight
+		// check goes.
+		const [baseRegistry] = candidates("");
 
 		const requestFailure = (
 			registry: string,
@@ -263,20 +271,21 @@ export const make = (
 			);
 
 		/**
-		 * Packument cache.
+		 * Packument cache, by URL: two registries may hold one name.
 		 *
 		 * The dependency walk asks for the same handful of ubiquitous packages
 		 * over and over; without this, `tslib` would be fetched once per dependent.
 		 */
 		const cache = new Map<string, NpmPackument>();
 
-		const packument = (packageName: string): Effect.Effect<NpmPackument, BundlerError> =>
+		const packument = (
+			packageName: string,
+			registry: string,
+		): Effect.Effect<NpmPackument, BundlerError> =>
 			Effect.gen(function* () {
-				const cached = cache.get(packageName);
-				if (cached !== undefined) return cached;
-
-				const registry = registryFor(packageName);
 				const url = `${registry}${encodePackageName(packageName)}`;
+				const cached = cache.get(url);
+				if (cached !== undefined) return cached;
 
 				const result = yield* retrying(
 					Effect.gen(function* () {
@@ -304,16 +313,16 @@ export const make = (
 					{ policy: retryPolicy, isTransient },
 				);
 
-				cache.set(packageName, result);
+				cache.set(url, result);
 				return result;
 			});
 
 		const download = (
 			manifest: PackageManifest,
 			dist: PackageDist,
+			registry: string,
 		): Effect.Effect<Uint8Array, BundlerError> =>
 			Effect.gen(function* () {
-				const registry = registryFor(manifest.name);
 				const url = tarballUrl(
 					manifest,
 					dist,
@@ -381,7 +390,7 @@ export const make = (
 							),
 					);
 
-		return { kind: "npm", registryFor, preflight, packument, download };
+		return { kind: "npm", candidates, preflight, packument, download };
 	});
 
 /**

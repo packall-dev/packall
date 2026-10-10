@@ -13,6 +13,7 @@ import {
 	makeEcosystems,
 	plan,
 	planLocked,
+	splitEcosystemPrefix,
 } from "@packall/core";
 import type { Config } from "./config.js";
 import { cliConfig } from "./configs/cli.config.js";
@@ -71,14 +72,36 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 		const specs = input.specs;
 		const platforms = yield* parsePlatforms(config.platform);
 
-		const backend = yield* primary.backend({ config, platforms });
+		// A `--registry` value belongs to the ecosystem its prefix names, and to
+		// the run's default without one. The run fetches from one registry
+		// backend, so another ecosystem's values have nowhere to go.
+		const registries = config.registry.map((value) => ({
+			value,
+			...splitEcosystemPrefix(value, ecosystemsFor(allPlatforms)),
+		}));
+		const isPrimary = (id: string | undefined): boolean =>
+			id === undefined || id === primary.id;
+		const unused = registries
+			.filter(({ ecosystem }) => !isPrimary(ecosystem?.id))
+			.map(
+				({ value }) =>
+					`--registry ${value} is not used: this run fetches from ${primary.id}'s registry.`,
+			);
+
+		const backend = yield* primary.backend({
+			config,
+			platforms,
+			registries: registries
+				.filter(({ ecosystem }) => isPrimary(ecosystem?.id))
+				.map(({ text }) => text),
+		});
 
 		// Printed here rather than collected for the summary, and the difference
 		// matters: these are configuration problems known *before* any work starts,
 		// and the run they affect most is the one that dies at the preflight two
 		// seconds from now — which never reaches a summary. Nothing is drawing yet,
 		// so this cannot interleave with the progress line.
-		for (const warning of backend.warnings) {
+		for (const warning of [...backend.warnings, ...unused]) {
 			tty.write(`  warning: ${warning}\n`);
 		}
 
@@ -88,6 +111,7 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 			maxVersions: Option.getOrUndefined(config.maxVersions),
 			includePrerelease: config.includePrerelease,
 			concurrency: Math.max(1, config.concurrency),
+			registryFallback: config.registryFallback,
 			layout: Option.getOrElse(config.layout, (): Layout => Layout.PerSpec),
 			outDir: config.out,
 			archiveName: Option.getOrUndefined(config.archiveName),
@@ -212,7 +236,8 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 						verify: settled.verifyIntegrity,
 						force: parseForce(config.force, config.forceSpec).global,
 						forceSpecs: parseForce(config.force, config.forceSpec).specs,
-						registry: Option.getOrUndefined(config.registry),
+						registries: config.registry,
+						registryFallback: config.registryFallback,
 						archiveName: Option.getOrUndefined(config.archiveName),
 					},
 				}),

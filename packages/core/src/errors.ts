@@ -203,11 +203,20 @@ export class RegistryResponseUnavailableError extends BundlerErrorBase {
 export class PackageNotFoundError extends BundlerErrorBase {
 	readonly _tag = "PackageNotFoundError" as const;
 	readonly packageName: string;
+	/** The registry that was asked, or the first of them. */
 	readonly registry: string;
-	constructor(packageName: string, registry: string) {
-		super(`Package "${packageName}" was not found on ${registry}`);
+	/** Every registry that was asked, in the order they were. */
+	readonly asked: ReadonlyArray<string>;
+	constructor(packageName: string, registry: string, others: ReadonlyArray<string> = []) {
+		const asked = [registry, ...others];
+		super(
+			others.length === 0
+				? `Package "${packageName}" was not found on ${registry}`
+				: `Package "${packageName}" was not found on any of ${asked.join(", ")}`,
+		);
 		this.packageName = packageName;
 		this.registry = registry;
+		this.asked = asked;
 	}
 }
 
@@ -217,15 +226,23 @@ export class VersionNotFoundError extends BundlerErrorBase {
 	readonly packageName: string;
 	readonly version: string;
 	readonly available: ReadonlyArray<string>;
-	constructor(packageName: string, version: string, available: ReadonlyArray<string>) {
+	/** The registry whose versions these are, when the package had more than one to ask. */
+	readonly registry: string | undefined;
+	constructor(
+		packageName: string,
+		version: string,
+		available: ReadonlyArray<string>,
+		registry?: string,
+	) {
 		const tail = available.slice(-5).join(", ");
 		super(
-			`${packageName}@${version} does not exist.` +
+			`${packageName}@${version} does not exist${onRegistry(registry)}.` +
 				(tail.length > 0 ? ` Most recent published versions: ${tail}` : ""),
 		);
 		this.packageName = packageName;
 		this.version = version;
 		this.available = available;
+		this.registry = registry;
 	}
 }
 
@@ -235,15 +252,23 @@ export class NoMatchingVersionsError extends BundlerErrorBase {
 	readonly packageName: string;
 	readonly selector: string;
 	readonly available: ReadonlyArray<string>;
-	constructor(packageName: string, selector: string, available: ReadonlyArray<string>) {
+	/** The registry whose versions these are, when the package had more than one to ask. */
+	readonly registry: string | undefined;
+	constructor(
+		packageName: string,
+		selector: string,
+		available: ReadonlyArray<string>,
+		registry?: string,
+	) {
 		const tail = available.slice(-5).join(", ");
 		super(
-			`No published version of ${packageName} satisfies "${selector}".` +
+			`No published version of ${packageName}${onRegistry(registry)} satisfies "${selector}".` +
 				(tail.length > 0 ? ` Most recent published versions: ${tail}` : ""),
 		);
 		this.packageName = packageName;
 		this.selector = selector;
 		this.available = available;
+		this.registry = registry;
 	}
 }
 
@@ -321,6 +346,9 @@ export class OutputError extends BundlerErrorBase {
 		this.path = path;
 	}
 }
+
+const onRegistry = (registry: string | undefined): string =>
+	registry === undefined ? "" : ` on ${registry}`;
 
 const safeHost = (registry: string): string => {
 	try {

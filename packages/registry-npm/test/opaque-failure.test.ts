@@ -34,12 +34,11 @@ const failure = async (
 	const seen: Array<string> = [];
 	const error = await Effect.runPromise(
 		make({
-			registry: REGISTRY,
 			skipPreflight: true,
 			retry: noRetry,
 			transportFailureVisibility,
 		}).pipe(
-			Effect.flatMap((registry) => registry.packument(NAME)),
+			Effect.flatMap((registry) => registry.packument(NAME, REGISTRY)),
 			Effect.flip,
 			Effect.provide(FetchHttpClient.layer),
 			Effect.provideService(FetchHttpClient.Fetch, fetchFrom(routes, seen)),

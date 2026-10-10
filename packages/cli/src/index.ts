@@ -26,6 +26,7 @@ export {
 export { flagFor, sharedFlags, specsArgument } from "./flags.js";
 
 export type {
+	BackendRun,
 	BundleCommandInput,
 	CommandDescriptors,
 	EcosystemPlugin,

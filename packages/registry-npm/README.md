@@ -73,8 +73,8 @@ optional is not an edge. The rules are also exported as plain functions: `select
 
 ## Configure a registry
 
-The backend accepts an explicit registry or parsed `.npmrc` configuration. It supports
-the same practical configuration shape as npm:
+The backend accepts parsed `.npmrc` configuration and a list of registry entries that go
+ahead of it. It supports the same practical configuration shape as npm:
 
 ```ini
 registry=https://artifactory.example/api/npm/npm-remote/
@@ -86,6 +86,17 @@ Use `parseNpmrc` when an application already has the file contents, or let the N
 entrypoint load project and user configuration in npm's precedence order. Credentials
 support bearer tokens, pre-encoded basic auth, and `username`/`_password`; secrets stay
 redacted until the authorization header is built.
+
+`registries` names registries for one run. `parseRegistryEntry` reads an entry from text:
+
+| Entry          | Asked for                                                              |
+| -------------- | ---------------------------------------------------------------------- |
+| `<url>`        | every package whose scope has no registry of its own                   |
+| `@scope=<url>` | the packages of that scope, ahead of every other registry              |
+| `*=<url>`      | every package no scope entry claims, in place of `.npmrc`'s registries |
+
+`registryCandidates` returns the registries to ask for one package, in order. The engine asks
+the first, and the rest only when its `registryFallback` option is on.
 
 ## TLS trust
 
@@ -121,14 +132,14 @@ responses are not retried.
 import { layer as npmRegistry } from "@packall/registry-npm";
 
 const registry = npmRegistry({
-	registry: "https://registry.example/",
+	registries: [{ _tag: "Default", url: "https://registry.example/" }],
 	requestTimeoutMs: 10_000,
 	rewriteTarballHost: false,
 });
 ```
 
 Set `rewriteTarballHost: true` when a proxy returns tarball URLs on a host or path that
-should be replaced by the configured registry. The default uses the URL returned in the
+should be replaced by the registry that answered for the package. The default uses the URL returned in the
 packument.
 
 See the [packall documentation](https://packall.vercel.app/docs) and the

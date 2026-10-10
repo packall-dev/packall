@@ -24,12 +24,21 @@ export type ResolveOptions = {
 	readonly includePrerelease: boolean;
 	/** How many registry requests to have in flight at once. */
 	readonly concurrency: number;
+	/**
+	 * Ask a package's next registry when one answers that it does not know
+	 * the package. Off, only the first registry is asked.
+	 *
+	 * No other failure moves on: a registry that rejects the request or cannot
+	 * be reached stops the run.
+	 */
+	readonly registryFallback: boolean;
 };
 
 export const defaultResolveOptions: Omit<ResolveOptions, "ecosystems"> = {
 	allVersions: false,
 	includePrerelease: false,
 	concurrency: 10,
+	registryFallback: false,
 };
 
 /** Options for a full bundle run. */

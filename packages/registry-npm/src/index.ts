@@ -31,6 +31,14 @@ export {
 	TransportFailureVisibility,
 } from "./registry.js";
 
+export type { RegistryEntry, UnaskedEntry } from "./registries.js";
+export {
+	formatRegistryEntry,
+	parseRegistryEntry,
+	registryCandidates,
+	unaskedEntries,
+} from "./registries.js";
+
 export type { NpmDist, NpmManifest, NpmPackument } from "./packument.js";
 export { parsePackument } from "./packument.js";
 

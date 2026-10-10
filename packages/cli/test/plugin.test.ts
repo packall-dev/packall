@@ -1,38 +1,34 @@
-import { NodePath, NodeServices } from "@effect/platform-node";
-import { Command } from "effect/cli";
-import * as Console from "effect/Console";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import * as Path from "effect/Path";
 import { describe, expect, it } from "vitest";
 
 import type { Ecosystem } from "@packall/core";
 import { Registry, RegistryUnreachableError } from "@packall/core";
-import { layerArchiver } from "@packall/core/node";
 import { NpmEcosystem } from "@packall/registry-npm";
-import type { BundleCommand } from "../src/command.js";
 import { makeBundleCommand } from "../src/command.js";
 import type { FlagDescriptor } from "../src/descriptors.js";
 import { FlagGroup } from "../src/descriptors.js";
-import type { BundleCommandInput, FlagValue } from "../src/plugin.js";
+import type { BackendRun, BundleCommandInput, FlagValue } from "../src/plugin.js";
 import { definePlugin, descriptorsFor } from "../src/plugin.js";
 import { npmDescriptors } from "../src/plugins/npm.js";
 import { flagArguments } from "../src/summary.js";
-import { Tty } from "../src/tty.js";
+import { printedBy } from "./printed-by.js";
 
 /** What each plugin was asked, and with which of its own flags. */
 type Calls = {
 	readonly flags: Array<Readonly<Record<string, unknown>>>;
 	readonly preflights: Array<number>;
+	/** The `--registry` values each backend was built with. */
+	readonly registries: Array<ReadonlyArray<string>>;
 	backends: number;
 };
 
 /** A registry that publishes `x@1.0.0` and nothing else, with no dependencies. */
 const layerRegistry = Layer.succeed(Registry)({
 	kind: "fake",
-	registryFor: () => "https://registry.example",
+	candidates: () => ["https://registry.example"],
 	preflight: Effect.void,
 	packument: (name) =>
 		name === "x"
@@ -105,13 +101,16 @@ const ecosystemNamed = (id: string): Ecosystem =>
  * rules against `layerRegistry`, since no test here depends on the rules.
  */
 const plugins = () => {
-	const left: Calls = { flags: [], preflights: [], backends: 0 };
-	const right: Calls = { flags: [], preflights: [], backends: 0 };
-	const backendOf = (calls: Calls) => () =>
-		Effect.sync(() => {
-			calls.backends += 1;
-			return { layer: layerRegistry, warnings: [] };
-		});
+	const left: Calls = { flags: [], preflights: [], registries: [], backends: 0 };
+	const right: Calls = { flags: [], preflights: [], registries: [], backends: 0 };
+	const backendOf =
+		(calls: Calls) =>
+		({ registries }: BackendRun) =>
+			Effect.sync(() => {
+				calls.backends += 1;
+				calls.registries.push(registries);
+				return { layer: layerRegistry, warnings: [] };
+			});
 
 	const input = {
 		name: "both",
@@ -150,48 +149,6 @@ const plugins = () => {
 	} as const satisfies BundleCommandInput;
 
 	return { input, left, right };
-};
-
-const nodePath = Effect.runSync(
-	Effect.provide(
-		Effect.gen(function* () {
-			return yield* Path.Path;
-		}),
-		NodePath.layer,
-	),
-);
-
-/** Runs `command` with the host services `services` and returns what it printed. */
-const printedBy = async <Requirements>(
-	command: BundleCommand<Requirements>,
-	argv: ReadonlyArray<string>,
-	services: Layer.Layer<Requirements>,
-): Promise<string> => {
-	const lines: Array<string> = [];
-	const capturing: Console.Console = Object.assign(Object.create(globalThis.console), {
-		log: (...parts: ReadonlyArray<unknown>) => void lines.push(parts.join(" ")),
-		error: (...parts: ReadonlyArray<unknown>) => void lines.push(parts.join(" ")),
-	});
-	const tty = Layer.succeed(Tty)({
-		isInteractive: false,
-		canPrompt: false,
-		platform: process.platform,
-		columns: 80,
-		write: (text) => void lines.push(text),
-		writeOut: (text) => void lines.push(text),
-		exit: () => {},
-		cwd: process.cwd(),
-		path: nodePath,
-	});
-
-	await Command.runWith(command, { version: "test" })(argv).pipe(
-		Effect.ignore,
-		Effect.provideService(Console.Console, capturing),
-		Effect.provide(Layer.mergeAll(NodeServices.layer, layerArchiver, tty, services)),
-		Effect.runPromise,
-	);
-
-	return lines.join("\n");
 };
 
 /** Runs the command `input` builds, whose plugins need nothing from the host. */
@@ -285,6 +242,41 @@ describe("a command built from two plugins", () => {
 				.filter((line) => line.endsWith("x@latest")),
 		).toEqual(expected);
 	});
+
+	it.each([
+		[[], "left", ["https://a.example", "@s=https://b.example"], "right:https://c.example"],
+		[
+			["-e", "right"],
+			"right",
+			["https://a.example", "https://c.example"],
+			"left:@s=https://b.example",
+		],
+	] as const)(
+		"with %j, hands %s the --registry values that are its own",
+		async (argv, id, own, unused) => {
+			const { input, left, right } = plugins();
+			const typed = [
+				"https://a.example",
+				"left:@s=https://b.example",
+				"right:https://c.example",
+			];
+			const printed = await runWith(input, [
+				...argv,
+				"x",
+				"--dry-run",
+				...typed.flatMap((value) => ["-r", value]),
+			]);
+			const [primary, other] = id === "left" ? [left, right] : [right, left];
+
+			expect.soft(primary.registries).toEqual([own]);
+			expect.soft(other.registries).toEqual([]);
+			expect
+				.soft(printed)
+				.toContain(
+					`warning: --registry ${unused} is not used: this run fetches from ${id}'s registry.`,
+				);
+		},
+	);
 
 	it.each([
 		[["left:x", "x"], "resolved 1 package", "both x@latest", ["x → 1.0.0"]],

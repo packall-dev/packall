@@ -46,7 +46,7 @@ const startingValues: ReadonlyArray<[FlagKey, unknown]> = [
 	["includePrerelease", false],
 	["optional", true],
 	["peer", true],
-	["registry", undefined],
+	["registryFallback", false],
 	["npmrc", undefined],
 	["rewriteTarballHost", false],
 	["timeout", 10_000],
@@ -61,8 +61,8 @@ const startingValues: ReadonlyArray<[FlagKey, unknown]> = [
 	["yes", false],
 ];
 
-/** Absent means an empty list rather than nothing, for both repeatable flags. */
-const startingEmpty: ReadonlyArray<FlagKey> = ["spec", "platform", "forceSpec"];
+/** Absent means an empty list rather than nothing, for every repeatable flag. */
+const startingEmpty: ReadonlyArray<FlagKey> = ["spec", "platform", "forceSpec", "registry"];
 
 describe("defaultValues", () => {
 	it.each(startingValues)("starts %s at %s", (key, expected) => {

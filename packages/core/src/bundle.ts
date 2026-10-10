@@ -357,7 +357,7 @@ const runBundle = (
 			report,
 			registryInfo: {
 				kind: registry.kind,
-				url: registry.registryFor(resolution.roots[0]?.spec.name ?? ""),
+				url: registry.candidates(resolution.roots[0]?.spec.name ?? "")[0],
 			},
 		};
 

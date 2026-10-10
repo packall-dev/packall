@@ -22,6 +22,9 @@ import { defaultValues, flagEntries } from "./command";
  * them something about an infrastructure rather than about a command. The flag
  * is still there to type, in the terminal or on the machine that has it.
  *
+ * `--registry-fallback` is withheld with it, because a link cannot carry the
+ * list the flag applies to.
+ *
  * `--spec` is excluded too, because its values already travel as `?spec=`: the
  * form keeps every spec in one list, so the flag has no value of its own to
  * carry. Leaving it out withholds nothing.
@@ -44,6 +47,7 @@ const isSharedByFlag = {
 	peer: true,
 	platform: true,
 	registry: false,
+	registryFallback: false,
 	npmrc: true,
 	rewriteTarballHost: true,
 	timeout: true,
@@ -87,9 +91,10 @@ const caveatByFlag = {
 		"When this names a file rather than a mode, a shared link carries the path and not the " +
 		"file.",
 
-	// The one flag withheld, and the only one whose reason is about what a link
+	// The flags withheld, and the only ones whose reason is about what a link
 	// should contain rather than whether it would work.
 	[descriptors.registry.name]: "Not carried in shared links.",
+	[descriptors.registryFallback.name]: "Not carried in shared links.",
 } as const satisfies Record<string, string>;
 
 /** The same list, keyed by a plain string, which is what a descriptor name is. */

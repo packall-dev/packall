@@ -45,7 +45,8 @@ Input can be package specs, a `package.json`, npm/pnpm/bun lockfile, or a text f
 one spec per line. Use `--out` to choose the output directory, `--layout` to choose
 `per-spec`, `single`, `dir`, or `flat`, and `--json` for machine-readable output.
 
-The registry options cover `.npmrc` credentials and per-scope registries, `--timeout`,
+The registry options cover `.npmrc` credentials and per-scope registries, a repeatable
+`--registry` that can name a scope or every package, `--registry-fallback`, `--timeout`,
 transient-only `--retries`, `--concurrency`, and `--rewrite-tarball-host`. Integrity is
 verified by default; `--no-verify` is an explicit opt-out.
 
@@ -61,7 +62,7 @@ verified by default; `--no-verify` is an explicit opt-out.
 | `--layout KIND`    | Write `per-spec`, `single`, `dir`, or `flat` output.     |
 | `--all-versions`   | Bundle every published version matching a range.         |
 | `--platform LIST`  | Restrict optional dependencies to selected platforms.    |
-| `--registry URL`   | Override the registry selected from `.npmrc`.            |
+| `--registry URL`   | Replace the default registry. Repeatable.                |
 | `--dry-run`        | Resolve and report without downloading.                  |
 | `--force`          | Replace existing output files.                           |
 | `--yes`            | Never prompt; use defaults.                              |
