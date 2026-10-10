@@ -11,13 +11,15 @@ import {
 	RegistryUnreachableError,
 	VersionNotFoundError,
 } from "../src/errors.js";
-import { resolveLocked, type LockedResolveOptions } from "../src/locked-resolve.js";
+import type { LockedResolveOptions } from "../src/locked-resolve.js";
+import { resolveLocked } from "../src/locked-resolve.js";
 import { defaultResolveOptions } from "../src/options.js";
 import * as Progress from "../src/progress.js";
 import { Registry } from "../src/registry.js";
 import { resolve } from "../src/resolve.js";
 import { fakeEcosystems, parseSpec } from "./fake-ecosystem.js";
-import { makeFakeRegistry, type Catalog, type FakeRegistryOptions } from "./fake-registry.js";
+import type { Catalog, FakeRegistryOptions } from "./fake-registry.js";
+import { makeFakeRegistry } from "./fake-registry.js";
 import { lockedTree } from "./locked-tree.js";
 
 const FIRST = "https://first.test/";
