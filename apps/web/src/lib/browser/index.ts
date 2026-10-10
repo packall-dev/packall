@@ -5,7 +5,7 @@ import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import type { IFileSystem } from "just-bash/browser";
 
-import type { BundleCommand } from "@packall/cli";
+import type { BundleCommand, Npmrc, Transport } from "@packall/cli";
 import { VERSION } from "@packall/cli";
 import type { ValueOf } from "@packall/core";
 import { newIssueUrl } from "@/lib/new-issue-url";
@@ -24,10 +24,13 @@ export { CAPACITY_BYTES } from "./file-system.js";
 export { HOME, relativeToHome, resolveFromHome, ROOT_MARK, shortenHome } from "./path.js";
 export type { InputSink, TerminalInput, TerminalKey } from "./services.js";
 
+/** A command this runner can run: one whose plugins need the services `layers` supplies. */
+export type RunnerCommand = BundleCommand<Npmrc | Transport>;
+
 export type RunOptions = ConsoleOptions &
 	FileSystemOptions & {
 		/** The command to run, which prints its own name wherever it prints a command. */
-		readonly command: BundleCommand;
+		readonly command: RunnerCommand;
 		/** The terminal's filesystem. The command reads and writes this tree and no other. */
 		readonly fileSystem: IFileSystem;
 		/** Rows on the screen, beside the columns `ConsoleOptions` already carries. */

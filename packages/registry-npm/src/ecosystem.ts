@@ -204,7 +204,10 @@ export const defaultNpmEcosystemOptions: NpmEcosystemOptions = {
  * `new NpmEcosystem().parseSpec("react@18.2.0")`.
  */
 export class NpmEcosystem extends Ecosystem<NpmEdgeMetadata, NpmConstraints> {
-	readonly id = "npm";
+	/** npm's id, for code that names the ecosystem without building one. */
+	static readonly id = "npm";
+
+	readonly id = NpmEcosystem.id;
 
 	readonly lockfiles: ReadonlyArray<LockfileName> = Object.entries(formatByLockfileName).map(
 		([name, format]) => ({ name, format }),
@@ -294,8 +297,12 @@ export class NpmEcosystem extends Ecosystem<NpmEdgeMetadata, NpmConstraints> {
 		);
 	}
 
+	/**
+	 * The platforms the version declares, and none when the `optional` option
+	 * is off: narrowing applies along optional edges, and the run follows none.
+	 */
 	platformsOf(manifest: NpmManifest): ReadonlyArray<string> {
-		return declaredPlatforms(manifest.metadata);
+		return this.options.optional ? declaredPlatforms(manifest.metadata) : [];
 	}
 
 	manifestOptions(): NpmManifestOptions {

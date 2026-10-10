@@ -9,11 +9,10 @@ import * as Path from "effect/Path";
 import { describe, expect, it } from "vitest";
 
 import type { BundleContext, BundleResult, Resolution, ResolvedPackage } from "@packall/core";
-import { parseSpecs } from "@packall/core";
+import { makeEcosystems, parseSpecs } from "@packall/core";
 import type { NpmDist } from "@packall/registry-npm";
+import { NpmEcosystem } from "@packall/registry-npm";
 import type { Config } from "../src/config.js";
-import { ecosystemsFor, npm } from "../src/ecosystems.js";
-import type { Ecosystem } from "../src/enums/ecosystem.js";
 import { importerPath, lockfileCandidates, parseLockfilePolicy } from "../src/input/lockfile.js";
 import { parsePlatforms } from "../src/input/platforms.js";
 import { collectInput, foreignSpecsError } from "../src/input/specs.js";
@@ -22,6 +21,11 @@ import { forcesOutput, parseForce } from "../src/prompts/overwrite.js";
 import { availablePlatforms as platformsIn } from "../src/prompts/platforms.js";
 import * as Summary from "../src/summary.js";
 import { Tty } from "../src/tty.js";
+
+const npm = new NpmEcosystem();
+
+/** A run whose only ecosystem is npm, following every edge on every platform. */
+const npmRun = makeEcosystems(npm);
 
 const runEffect = <A, E>(effect: Effect.Effect<A, E>): Promise<A> => Effect.runPromise(effect);
 
@@ -98,8 +102,7 @@ const resolutionOf = (packages: ReadonlyArray<ResolvedPackage>): Resolution => (
 	warnings: [],
 });
 
-const availablePlatforms = (resolution: Resolution) =>
-	platformsIn(resolution, ecosystemsFor(Option.none<Ecosystem>()));
+const availablePlatforms = (resolution: Resolution) => platformsIn(resolution, npmRun);
 
 /** The candidate paths a policy would consider, rendered POSIX-style. */
 const candidatePathsAt = (
@@ -271,7 +274,7 @@ describe("parsePlatforms", () => {
 /* -------------------------------------------------------------------------- */
 
 const options: BundleContext = {
-	ecosystems: ecosystemsFor(Option.none<Ecosystem>()),
+	ecosystems: npmRun,
 	allVersions: false,
 	includePrerelease: false,
 	concurrency: 10,
@@ -433,8 +436,6 @@ describe("Summary.equivalentCommand", () => {
 		layout: "per-spec",
 		outDir: ".",
 		platforms: "all",
-		optional: true,
-		peer: true,
 		allVersions: false,
 		includePrerelease: false,
 		verify: true,
@@ -659,7 +660,6 @@ describe("parseForce", () => {
 
 describe("forcesOutput", () => {
 	const planned = { file: "react@18.2.0.tgz", name: "react", version: "18.2.0" };
-	const npmRun = ecosystemsFor(Option.none<Ecosystem>());
 
 	it.each(["react", "react@18.2.0", "npm:react", "npm:react@18.2.0"])(
 		"names the output with %s",
@@ -709,8 +709,6 @@ describe("a command under its own name", () => {
 		layout: "per-spec",
 		outDir: ".",
 		platforms: "all",
-		optional: true,
-		peer: true,
 		allVersions: false,
 		includePrerelease: false,
 		verify: true,
@@ -727,20 +725,26 @@ describe("a command under its own name", () => {
 			elapsedMs: 500,
 			warnings: [],
 			quiet: false,
-			echo: { ...echo, program, specFiles },
+			echo: {
+				...echo,
+				program,
+				companion:
+					program === "npmb" ? { program: "packall", ecosystem: "npm" } : undefined,
+				specFiles,
+			},
 		})
 			.split("\n")
 			.filter((line) => line.includes("ms@2.1.3"))
 			.map((line) => line.trim());
 
 	it("echoes npmb as typed, then as the packall command it equals", () => {
-		expect(dryRun("npmb")).toEqual(["npmb ms@2.1.3", "packall ms@2.1.3"]);
+		expect(dryRun("npmb")).toEqual(["npmb ms@2.1.3", "packall --ecosystem npm ms@2.1.3"]);
 	});
 
 	it("echoes --spec-file under both names", () => {
 		expect(dryRun("npmb", ["./approved.txt"])).toEqual([
 			"npmb ms@2.1.3 --spec-file ./approved.txt",
-			"packall ms@2.1.3 --spec-file ./approved.txt",
+			"packall --ecosystem npm ms@2.1.3 --spec-file ./approved.txt",
 		]);
 	});
 
@@ -765,8 +769,7 @@ describe("collectInput", () => {
 		allVersions: false,
 		maxVersions: Option.none(),
 		includePrerelease: false,
-		optional: true,
-		peer: true,
+		ecosystemFlags: { optional: true, peer: true },
 		platform: [],
 		registry: Option.none(),
 		npmrc: Option.none(),
@@ -804,7 +807,7 @@ describe("collectInput", () => {
 	});
 
 	const collect = (input: Config) =>
-		collectInput(input, false).pipe(
+		collectInput(input, false, npmRun).pipe(
 			Effect.provide(
 				Layer.mergeAll(NodeServices.layer, Layer.succeed(Tty)(testTty()), fileSystem),
 			),
@@ -885,7 +888,7 @@ describe("foreignSpecsError", () => {
 	// The check reads what the parser decided, never the text: a `:` only
 	// names an ecosystem when the router knows the id before it.
 	it("takes npm:react and react alike, through the real parser", () => {
-		const { specs } = parseSpecs(["npm:react", "react"], ecosystemsFor(Option.some("npm")));
+		const { specs } = parseSpecs(["npm:react", "react"], npmRun);
 		expect(specs).toHaveLength(2);
 		expect(foreignSpecsError(specs, npmb)).toBeUndefined();
 	});

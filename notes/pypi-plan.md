@@ -403,6 +403,7 @@ Rows 1 to 17 settled 2026-09-14 and rows 18 to 23 on 2026-10-03; see the spec's 
 | 6g  | `--registry` per ecosystem, with scope and catch-all; `--registry-fallback`                                                                                     | behaviour (breaking)              |
 | 6h  | `core` downloads, stages and lays out every dist a package has, where it read the first. npm still returns one                                                  | refactor (breaking API)           |
 | 6i  | The flags and help text only npm reads leave the command factory for npm's plugin; the transport types get a neutral home                                       | refactor (breaking API)           |
+| 6j  | Resolution and download progress preserve ecosystem identity and use the ecosystem's package formatter                                                          | refactor (breaking API)           |
 | 7   | Node engines and tsdown target                                                                                                                                  | behaviour (breaking)              |
 
 **Item 6b hands `--file` to npm before a second ecosystem exists.** While `core` reads any JSON
@@ -443,6 +444,15 @@ moves `--optional` and `--peer` to npm's. The factory still holds what only npm 
   specs come from the plugins.** `--lockfile` already takes its values from the ecosystem.
 - **`TlsSettings`, `TransportFailureVisibility` and `connectTimeoutFor` leave `registry-npm`** for
   a package `registry-pypi` can import. § 9 of the spec maps `pip.conf` onto the same TLS settings.
+
+**Item 6j completes the print rule from item 3 before item 10.** Progress events still carry
+bare names and versions, and the CLI formats them as `name@version`. They must preserve enough
+context to use the ecosystem's formatter and prefix only packages outside the run's effective
+default. Ordinary and locked resolution, downloads and the renderer follow the same rule.
+Tests cover same-name packages from two ecosystems, a changed default and a non-npm formatter;
+npm-only output stays unchanged. [YL-155](https://linear.app/yelev/issue/YL-155) tracks this
+corrective follow-up to YL-118 and blocks YL-124, the first `pypib` command. JSON identity and
+log-level handling remain with their own items.
 
 ### Phase 2 — the walking skeleton
 

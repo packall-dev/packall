@@ -1,0 +1,219 @@
+import type * as Effect from "effect/Effect";
+import type * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+
+import type { Ecosystem, PlatformFilter, Registry } from "@packall/core";
+import type { Config } from "./config.js";
+import type { FlagDescriptors, FlagType } from "./descriptors.js";
+import { ecosystemDescriptor, mergeDescriptors, sharedDescriptors } from "./descriptors.js";
+
+/**
+ * What a flag with a `default` parses to: the value when the default is one,
+ * an `Option` when it is `undefined`, and either when its type allows both.
+ */
+type Defaulted<Default, Value> = [Default] extends [Value]
+	? Value
+	: [Default] extends [undefined]
+		? Option.Option<Value>
+		: Value | Option.Option<Value>;
+
+/** What a flag parses to, from its descriptor's type. */
+export type FlagValue<Type extends FlagType> = Type extends {
+	readonly _tag: "Boolean";
+	readonly default: infer Default;
+}
+	? Defaulted<Default, boolean>
+	: Type extends { readonly _tag: "Integer"; readonly default: infer Default }
+		? Defaulted<Default, number>
+		: Type extends { readonly _tag: "Text"; readonly default: infer Default }
+			? Defaulted<Default, string>
+			: Type extends { readonly _tag: "File" }
+				? Option.Option<string>
+				: Type extends { readonly _tag: "TextList" | "FileList" }
+					? ReadonlyArray<string>
+					: Type extends { readonly _tag: "Choice"; readonly choices: infer Choices }
+						? Option.Option<
+								Choices extends ReadonlyArray<infer Choice> ? Choice : never
+							>
+						: string;
+
+/** The parsed value of every flag in `Descriptors`, under the same keys. */
+export type FlagValues<Descriptors extends FlagDescriptors> = {
+	readonly [Key in keyof Descriptors]: FlagValue<Descriptors[Key]["type"]>;
+};
+
+/** What a plugin is handed for one run. */
+export type PluginRun = {
+	/** The flags every ecosystem reads, and the values of the ones each owns. */
+	readonly config: Config;
+	/** `--platform`, parsed once for every ecosystem. */
+	readonly platforms: PlatformFilter;
+};
+
+/** A run as `definePlugin` hands it on, with the plugin's own flags typed. */
+export type OwnRun<Descriptors extends FlagDescriptors> = PluginRun & {
+	/** The plugin's own flags, keyed as its descriptors are. */
+	readonly flags: FlagValues<Descriptors>;
+};
+
+/** The registry a run fetches from, and what was learned while configuring it. */
+export type RegistryBackend = {
+	readonly layer: Layer.Layer<Registry>;
+	/**
+	 * Configuration that was read and could not be honoured. Printed before
+	 * any work starts, so a run that fails at the preflight has still said it.
+	 */
+	readonly warnings: ReadonlyArray<string>;
+};
+
+/**
+ * Everything one ecosystem brings to a command.
+ *
+ * `Requirements` are the services `backend` needs from the host, such as the
+ * one that discovers the ecosystem's configuration files. A command built from
+ * the plugin requires them too.
+ */
+export type EcosystemPlugin<
+	Descriptors extends FlagDescriptors = FlagDescriptors,
+	Requirements = never,
+> = {
+	/** The ecosystem's id: the `--ecosystem` value and the prefix of a spec. */
+	readonly id: string;
+	/** The flags only this ecosystem reads. Each names `id` as its `ecosystem`. */
+	readonly descriptors: Descriptors;
+	/** The ecosystem's rules, with the options this run's flags give them. */
+	readonly ecosystem: (run: PluginRun) => Ecosystem;
+	/** How long the registry's preflight check may take under `--timeout`. */
+	readonly preflightTimeoutMs: (requestTimeoutMs: number) => number;
+	/** Discovers the ecosystem's configuration and builds its registry backend. */
+	readonly backend: (run: PluginRun) => Effect.Effect<RegistryBackend, never, Requirements>;
+};
+
+/**
+ * Builds a plugin whose `ecosystem` and `backend` receive its own flags typed
+ * from `descriptors`.
+ */
+export const definePlugin = <const Descriptors extends FlagDescriptors, Requirements = never>(
+	plugin: Pick<EcosystemPlugin<Descriptors>, "id" | "descriptors" | "preflightTimeoutMs"> & {
+		readonly ecosystem: (run: OwnRun<Descriptors>) => Ecosystem;
+		readonly backend: (
+			run: OwnRun<Descriptors>,
+		) => Effect.Effect<RegistryBackend, never, Requirements>;
+	},
+): EcosystemPlugin<Descriptors, Requirements> => {
+	const own = (run: PluginRun): OwnRun<Descriptors> => ({
+		...run,
+		// oxlint-disable-next-line typescript/consistent-type-assertions -- The command parses these values with flags built from `descriptors`, so they have the types it maps to. Without the cast every plugin would narrow each of its flags by hand.
+		flags: run.config.ecosystemFlags as FlagValues<Descriptors>,
+	});
+
+	return {
+		id: plugin.id,
+		descriptors: plugin.descriptors,
+		preflightTimeoutMs: plugin.preflightTimeoutMs,
+		ecosystem: (run) => plugin.ecosystem(own(run)),
+		backend: (run) => plugin.backend(own(run)),
+	};
+};
+
+type Plugin<Requirements> = EcosystemPlugin<FlagDescriptors, Requirements>;
+
+/**
+ * What a command is built from: its name and the ecosystems it bundles from.
+ *
+ * With `default`, the command takes `--ecosystem` and bundles from every
+ * plugin in one run, and a spec that names no ecosystem belongs to `default`.
+ * Without it the command is fixed to its one plugin: it has no `--ecosystem`
+ * flag, and a spec whose prefix names another ecosystem fails the run.
+ */
+export type BundleCommandInput<Requirements = never> =
+	| {
+			/** The name as it is typed, and as every printed command repeats it. */
+			readonly name: string;
+			/**
+			 * The name of a second command that reproduces any run of this
+			 * one, as `packall` does for `npmb`. It must take `--ecosystem`
+			 * and have every plugin this command has. A `--dry-run` prints
+			 * the reproducing command under this name too, with the run's
+			 * ecosystem named. Absent, it prints this command's alone.
+			 */
+			readonly companion?: string | undefined;
+			readonly ecosystems: readonly [Plugin<Requirements>];
+			readonly default?: undefined;
+	  }
+	| {
+			readonly name: string;
+			readonly companion?: string | undefined;
+			readonly ecosystems: readonly [
+				Plugin<Requirements>,
+				...ReadonlyArray<Plugin<Requirements>>,
+			];
+			/** The id of the plugin a spec with no prefix belongs to. */
+			readonly default: string;
+	  };
+
+/** The host services the plugins of `Input` need between them. */
+export type RequirementsOf<Input extends BundleCommandInput<unknown>> =
+	Input["ecosystems"][number] extends EcosystemPlugin<FlagDescriptors, infer Requirements>
+		? Requirements
+		: never;
+
+type UnionToIntersection<Union> = (
+	Union extends unknown ? (member: Union) => void : never
+) extends (member: infer Intersection) => void
+	? Intersection
+	: never;
+
+/** The flags of the command `Input` builds, each with its own type. */
+export type CommandDescriptors<Input extends BundleCommandInput<unknown>> = (Input extends {
+	readonly default: string;
+}
+	? { readonly ecosystem: ReturnType<typeof ecosystemDescriptor> }
+	: unknown) &
+	typeof sharedDescriptors &
+	UnionToIntersection<Input["ecosystems"][number]["descriptors"]>;
+
+/** The flags the plugins of `input` own, by key. */
+export const ownedDescriptors = (input: BundleCommandInput<unknown>): FlagDescriptors => {
+	const owned: Record<string, FlagDescriptors[string]> = {};
+	for (const plugin of input.ecosystems) Object.assign(owned, plugin.descriptors);
+	return owned;
+};
+
+/**
+ * The flag surface of the command `input` builds, in the order `--help` lists
+ * it: `--ecosystem` when the command takes one, the shared flags, and each
+ * plugin's own.
+ *
+ * Throws when `default` names no plugin, or when two flags share a name.
+ */
+export const descriptorsFor = <const Input extends BundleCommandInput<unknown>>(
+	input: Input,
+): CommandDescriptors<Input> => {
+	const ids = input.ecosystems.map((plugin) => plugin.id);
+	if (input.default !== undefined && !ids.includes(input.default)) {
+		throw new Error(`${input.name} has no ecosystem "${input.default}" to default to`);
+	}
+
+	// One plugin at a time, so a flag two plugins both declare meets the
+	// first one's and is refused.
+	let merged: FlagDescriptors =
+		input.default === undefined
+			? sharedDescriptors
+			: { ecosystem: ecosystemDescriptor(ids, input.default), ...sharedDescriptors };
+	for (const plugin of input.ecosystems) merged = mergeDescriptors(merged, plugin.descriptors);
+
+	// oxlint-disable-next-line typescript/consistent-type-assertions -- The plugins are a list of any length, which no type follows through the merge. Without the cast a caller loses each flag's own type.
+	return merged as CommandDescriptors<Input>;
+};
+
+/** The plugin a spec with no prefix belongs to: `--ecosystem`, or the command's default. */
+export const defaultPlugin = <Requirements>(
+	input: BundleCommandInput<Requirements>,
+	chosen: Option.Option<string>,
+): Plugin<Requirements> => {
+	const [first] = input.ecosystems;
+	const id = Option.getOrElse(chosen, () => input.default);
+
+	return input.ecosystems.find((plugin) => plugin.id === id) ?? first;
+};

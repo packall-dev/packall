@@ -1,7 +1,10 @@
+import * as Option from "effect/Option";
+
 import type { BundleContext, BundleResult } from "@packall/core";
 import { ecosystemOf, formatPackage, indexPackages, Layout } from "@packall/core";
 import { cliConfig } from "./configs/cli.config.js";
-import { descriptors } from "./descriptors.js";
+import type { FlagDescriptor, FlagDescriptors } from "./descriptors.js";
+import { sharedDescriptors } from "./descriptors.js";
 import { ForceMode } from "./enums/force-mode.js";
 import { bytes as formatBytes, duration, pluralize } from "./format.js";
 import type { Tty } from "./tty.js";
@@ -40,6 +43,14 @@ export type PinnedBy = {
 export type CommandEcho = {
 	/** The name the command was typed under. Absent means `packall`. */
 	readonly program?: string | undefined;
+	/**
+	 * A second command that reproduces the run, and the ecosystem the run's
+	 * unprefixed specs belong to. Set, the reproducing command is printed
+	 * under this name too, always with `--ecosystem`.
+	 */
+	readonly companion?: { readonly program: string; readonly ecosystem: string } | undefined;
+	/** `--ecosystem`, when the run named one other than the command's default. */
+	readonly ecosystem?: string | undefined;
 	/** The specs given as arguments. Those a file supplied are echoed as the file. */
 	readonly specs: ReadonlyArray<string>;
 	/** Every `--spec-file` the run read, each echoed as its path. */
@@ -55,8 +66,8 @@ export type CommandEcho = {
 	readonly outDir: string;
 	/** As `formatPlatformFilter` renders it — `"all"` when unrestricted. */
 	readonly platforms: string;
-	readonly optional: boolean;
-	readonly peer: boolean;
+	/** The ecosystems' own flags, as `flagArguments` writes the ones a run changed. */
+	readonly ecosystemFlags?: ReadonlyArray<string> | undefined;
 	readonly allVersions: boolean;
 	readonly maxVersions?: number | undefined;
 	readonly includePrerelease: boolean;
@@ -115,7 +126,7 @@ export const quoteArgument = (argument: string): string =>
  * an option, so it goes through `--spec=`; every other spec is positional.
  */
 export const specArgument = (spec: string): string =>
-	spec.startsWith("-") ? `--${descriptors.spec.name}=${spec}` : spec;
+	spec.startsWith("-") ? `--${sharedDescriptors.spec.name}=${spec}` : spec;
 
 /**
  * The command that reproduces this run non-interactively.
@@ -133,6 +144,7 @@ export const equivalentCommand = (echo: CommandEcho, tty: Tty.Service): string =
 	const { program = cliConfig.name, specFiles = [] } = echo;
 	const parts = [
 		program,
+		...(echo.ecosystem === undefined ? [] : ["--ecosystem", quoteArgument(echo.ecosystem)]),
 		...echo.specs.map((spec) => quoteArgument(specArgument(spec))),
 		...specFiles.flatMap((file) => ["--spec-file", quoteArgument(relativeToCwd(file, tty))]),
 	];
@@ -152,8 +164,7 @@ export const equivalentCommand = (echo: CommandEcho, tty: Tty.Service): string =
 	const out = relativeToCwd(echo.outDir, tty);
 	if (out !== ".") parts.push("--out", quoteArgument(out));
 	if (echo.platforms !== "all") parts.push("--platform", quoteArgument(echo.platforms));
-	if (!echo.optional) parts.push("--no-optional");
-	if (!echo.peer) parts.push("--no-peer");
+	parts.push(...(echo.ecosystemFlags ?? []));
 	if (echo.allVersions) parts.push("--all-versions");
 	if (echo.maxVersions !== undefined) parts.push("--max-versions", String(echo.maxVersions));
 	if (echo.includePrerelease) parts.push("--include-prerelease");
@@ -170,17 +181,39 @@ export const equivalentCommand = (echo: CommandEcho, tty: Tty.Service): string =
 	return parts.join(" ");
 };
 
+const argumentsFor = (descriptor: FlagDescriptor, parsed: unknown): ReadonlyArray<string> => {
+	const flag = `--${descriptor.name}`;
+	const value = Option.isOption(parsed) ? Option.getOrUndefined(parsed) : parsed;
+	const fallback = "default" in descriptor.type ? descriptor.type.default : undefined;
+
+	if (value === undefined || value === fallback) return [];
+	if (typeof value === "boolean") return [value ? flag : `--no-${descriptor.name}`];
+	if (Array.isArray(value)) return value.flatMap((item) => [flag, quoteArgument(String(item))]);
+	return [flag, quoteArgument(String(value))];
+};
+
 /**
- * The reproducing command as it was typed and, when that was not `packall`, as
- * the `packall` command it equals: the one that takes every ecosystem.
+ * The arguments that reproduce `values`, the parsed flags of `descriptors`.
+ * A flag left at its default is not written.
+ */
+export const flagArguments = (
+	descriptors: FlagDescriptors,
+	values: Readonly<Record<string, unknown>>,
+): ReadonlyArray<string> =>
+	Object.entries(descriptors).flatMap(([key, descriptor]) =>
+		argumentsFor(descriptor, values[key]),
+	);
+
+/**
+ * The reproducing command as it was typed and, when the run has a companion,
+ * as that command too. The companion's line always names the ecosystem: its
+ * default may differ from the one this run used, and the typed command may
+ * have had no flag to say so.
  */
 const echoedCommands = (echo: CommandEcho, tty: Tty.Service): ReadonlyArray<string> =>
-	echo.program === undefined || echo.program === cliConfig.name
+	echo.companion === undefined
 		? [equivalentCommand(echo, tty)]
-		: [
-				equivalentCommand(echo, tty),
-				equivalentCommand({ ...echo, program: cliConfig.name }, tty),
-			];
+		: [equivalentCommand(echo, tty), equivalentCommand({ ...echo, ...echo.companion }, tty)];
 
 /** The human-readable summary. */
 export const toText = (input: TextInput): string => {
@@ -240,9 +273,14 @@ export const toText = (input: TextInput): string => {
 			const versions =
 				root.versions.length === 1 ? root.versions[0] : `${root.versions.length} versions`;
 			const count = root.closure.length;
-			lines.push(
-				`  ${root.spec.name} → ${versions}  (${pluralize(count, "package")} in closure)`,
-			);
+			const ecosystem = ecosystemOf(root.ecosystem, input.options.ecosystems);
+			// The same rule as a printed package: a root says its ecosystem
+			// exactly when that is not the run's default.
+			const name =
+				ecosystem === input.options.ecosystems.default
+					? root.spec.name
+					: `${ecosystem.id}:${root.spec.name}`;
+			lines.push(`  ${name} → ${versions}  (${pluralize(count, "package")} in closure)`);
 		}
 		lines.push("");
 		if (input.echo !== undefined) {

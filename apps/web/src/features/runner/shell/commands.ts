@@ -1,8 +1,7 @@
 import type { Command, CommandName, ExecResult, ResolvedCommandContext } from "just-bash/browser";
 
-import type { BundleCommand } from "@packall/cli";
 import { bundleCommand, bundleCommands } from "@packall/cli";
-import type { TerminalInput, Writer } from "@/lib/browser";
+import type { RunnerCommand, TerminalInput, Writer } from "@/lib/browser";
 import { HOME, run, RunOutcome } from "@/lib/browser";
 import { displayArgv } from "../command";
 import type { Artifact } from "./artifacts";
@@ -287,13 +286,13 @@ const LOCOMOTIVE: ReadonlyArray<string> = [
 	"  |/ |   |-----------I_____I [][] []  D   |=======|__",
 ];
 
-const packallCommand = (command: BundleCommand, options: CommandOptions): Command => ({
+const packallCommand = (command: RunnerCommand, options: CommandOptions): Command => ({
 	name: command.name,
 	execute: (args, context) => runPackall(command, args, context, options),
 });
 
 const runPackall = async (
-	command: BundleCommand,
+	command: RunnerCommand,
 	args: ReadonlyArray<string>,
 	context: ResolvedCommandContext,
 	options: CommandOptions,

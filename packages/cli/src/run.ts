@@ -2,33 +2,48 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 
-import type { BundleContext } from "@packall/core";
+import type { BundleContext, PlatformFilter } from "@packall/core";
 import {
+	allPlatforms,
 	bundleResolved,
 	formatPlatformFilter,
 	formatSpec,
 	Layout,
 	layerCallbackProgress,
+	makeEcosystems,
 	plan,
 	planLocked,
 } from "@packall/core";
-import { layer as npmRegistryLayer, preflightTimeoutFor } from "@packall/registry-npm";
 import type { Config } from "./config.js";
 import { cliConfig } from "./configs/cli.config.js";
-import { ecosystemsFor } from "./ecosystems.js";
 import { ForceMode } from "./enums/force-mode.js";
 import { parsePlatforms } from "./input/platforms.js";
 import { collectInput } from "./input/specs.js";
-import { Npmrc } from "./npmrc.js";
+import type { BundleCommandInput } from "./plugin.js";
+import { defaultPlugin, ownedDescriptors } from "./plugin.js";
 import { chooseLayout } from "./prompts/layout.js";
 import { resolveOverwrites, parseForce } from "./prompts/overwrite.js";
 import { choosePlatforms } from "./prompts/platforms.js";
 import { ProgressRenderer } from "./renderer.js";
-import { formatError, relativeToCwd, toJson, toText } from "./summary.js";
-import { Transport } from "./transport.js";
+import { flagArguments, formatError, relativeToCwd, toJson, toText } from "./summary.js";
 import { Tty } from "./tty.js";
 
-export const run = (config: Config) => {
+/**
+ * Runs `command` with the flags in `config`. Its plugins supply each
+ * ecosystem's rules and the registry the run fetches from.
+ */
+export const run = <Requirements>(config: Config, command: BundleCommandInput<Requirements>) => {
+	// A spec with no prefix belongs to this plugin's ecosystem, and the run
+	// fetches from its registry.
+	const primary = defaultPlugin(command, config.ecosystem);
+	const ecosystemsFor = (platforms: PlatformFilter) =>
+		makeEcosystems(
+			primary.ecosystem({ config, platforms }),
+			command.ecosystems
+				.filter((plugin) => plugin !== primary)
+				.map((plugin) => plugin.ecosystem({ config, platforms })),
+		);
+
 	// Held outside the workflow so the failure path can reach it. The live
 	// progress line has to be cleared and its timer stopped before an error is
 	// printed, or the animation repaints over the first line of the message.
@@ -36,8 +51,6 @@ export const run = (config: Config) => {
 
 	return Effect.gen(function* () {
 		const tty = yield* Tty;
-		const transport = yield* Transport;
-		const npmrc = yield* Npmrc;
 		// Two questions, not one. `interactive` is about the output stream — may
 		// the renderer repaint a line — and `canPrompt` is about the input one.
 		// A browser terminal answers yes and no; `< /dev/null` answers no and no.
@@ -50,34 +63,27 @@ export const run = (config: Config) => {
 			columns: tty.columns,
 			// So the preflight line can count towards its deadline rather than just
 			// counting: the point of the number is that the wait has an end.
-			preflightTimeoutMs: preflightTimeoutFor({}, config.timeout),
+			preflightTimeoutMs: primary.preflightTimeoutMs(config.timeout),
 		});
 		activeRenderer = renderer;
 
-		const input = yield* collectInput(config, canPrompt);
+		const input = yield* collectInput(config, canPrompt, ecosystemsFor(allPlatforms));
 		const specs = input.specs;
 		const platforms = yield* parsePlatforms(config.platform);
 
-		const loaded = yield* npmrc.load(Option.getOrUndefined(config.npmrc));
+		const backend = yield* primary.backend({ config, platforms });
 
 		// Printed here rather than collected for the summary, and the difference
 		// matters: these are configuration problems known *before* any work starts,
 		// and the run they affect most is the one that dies at the preflight two
 		// seconds from now — which never reaches a summary. Nothing is drawing yet,
 		// so this cannot interleave with the progress line.
-		for (const warning of loaded.warnings) {
+		for (const warning of backend.warnings) {
 			tty.write(`  warning: ${warning}\n`);
 		}
 
-		const npmOptions = {
-			optional: config.optional,
-			peer: config.peer,
-			dev: !config.prod,
-			platforms,
-		};
-
 		const options: BundleContext = {
-			ecosystems: ecosystemsFor(config.ecosystem, npmOptions),
+			ecosystems: ecosystemsFor(platforms),
 			allVersions: config.allVersions,
 			maxVersions: Option.getOrUndefined(config.maxVersions),
 			includePrerelease: config.includePrerelease,
@@ -94,23 +100,7 @@ export const run = (config: Config) => {
 		};
 
 		const infrastructure = Layer.mergeAll(
-			npmRegistryLayer({
-				registry: Option.getOrUndefined(config.registry),
-				npmrc: loaded.config,
-				requestTimeoutMs: config.timeout,
-				retry: {
-					maxRetries: Math.max(0, config.retries),
-					baseDelayMs: 400,
-					maxDelayMs: 5_000,
-				},
-				rewriteTarballHost: config.rewriteTarballHost,
-				skipPreflight: !transport.canProbeRoot,
-				transportFailureVisibility: transport.failureVisibility,
-			}).pipe(
-				Layer.provide(
-					transport.layerFor({ requestTimeoutMs: config.timeout, tls: loaded.tls }),
-				),
-			),
+			backend.layer,
 			layerCallbackProgress((event) => renderer.handle(event)),
 		);
 
@@ -149,15 +139,7 @@ export const run = (config: Config) => {
 			);
 			settledPlatforms = chosen;
 			const narrowed =
-				chosen === platforms
-					? options
-					: {
-							...options,
-							ecosystems: ecosystemsFor(config.ecosystem, {
-								...npmOptions,
-								platforms: chosen,
-							}),
-						};
+				chosen === platforms ? options : { ...options, ecosystems: ecosystemsFor(chosen) };
 			const resolution = narrowed === options ? first : yield* runPlan(narrowed);
 
 			const layout = yield* chooseLayout(resolution, config, narrowed.layout, canPrompt);
@@ -198,6 +180,16 @@ export const run = (config: Config) => {
 								},
 					echo: {
 						program: config.program?.name,
+						companion:
+							command.companion === undefined
+								? undefined
+								: { program: command.companion, ecosystem: primary.id },
+						// A fixed command has no flag to echo, and a mixed one needs
+						// it only when the run left its default.
+						ecosystem:
+							command.default === undefined || primary.id === command.default
+								? undefined
+								: primary.id,
 						specs: input.typed.map(formatSpec),
 						specFiles: config.specFile,
 						file: Option.getOrUndefined(config.file),
@@ -210,8 +202,10 @@ export const run = (config: Config) => {
 						layout: settled.layout,
 						outDir: settled.outDir,
 						platforms: formatPlatformFilter(settledPlatforms),
-						optional: config.optional,
-						peer: config.peer,
+						ecosystemFlags: flagArguments(
+							ownedDescriptors(command),
+							config.ecosystemFlags,
+						),
 						allVersions: settled.allVersions,
 						maxVersions: Option.getOrUndefined(config.maxVersions),
 						includePrerelease: settled.includePrerelease,

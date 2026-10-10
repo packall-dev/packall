@@ -6,6 +6,8 @@ import * as Layer from "effect/Layer";
 import { layerArchiver } from "@packall/core/node";
 import type { BundleCommand } from "../command.js";
 import { cliConfig } from "../configs/cli.config.js";
+import type { Npmrc } from "../npmrc.js";
+import type { Transport } from "../transport.js";
 import { layerNpmrc } from "./npmrc.js";
 import { layerTransport } from "./transport.js";
 import { layerTty } from "./tty.js";
@@ -21,7 +23,7 @@ import { layerTty } from "./tty.js";
 const platform = Layer.mergeAll(NodeServices.layer, layerArchiver);
 
 /** Runs `command` against this process: its arguments, its terminal, its signals. */
-export const main = (command: BundleCommand): void =>
+export const main = (command: BundleCommand<Npmrc | Transport>): void =>
 	Command.run(command, { version: cliConfig.version }).pipe(
 		Effect.provide(
 			Layer.mergeAll(

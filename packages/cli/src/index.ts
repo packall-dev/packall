@@ -1,7 +1,13 @@
 export type { BundleCommand } from "./command.js";
 export { makeBundleCommand } from "./command.js";
 export { cli } from "./cli.js";
-export { bundleCommand, bundleCommands, npmbCommand } from "./commands.js";
+export {
+	bundleCommand,
+	bundleCommands,
+	descriptors,
+	flagDescriptors,
+	npmbCommand,
+} from "./commands.js";
 export type { Config, Program } from "./config.js";
 export { cliConfig } from "./configs/cli.config.js";
 export { VERSION } from "./constants.js";
@@ -9,23 +15,35 @@ export { VERSION } from "./constants.js";
 // The command surface as data, for anything that presents it rather than parses
 // it — documentation, or a form that composes a command. The parser is built
 // from these same values, so the two cannot describe different tools.
-export type { FlagDependency, FlagDescriptor, FlagType } from "./descriptors.js";
+export type { FlagDependency, FlagDescriptor, FlagDescriptors, FlagType } from "./descriptors.js";
 export {
 	DEFAULT_LAYOUT_PROMPT_THRESHOLD,
-	descriptors,
-	flagDescriptors,
 	FlagGroup,
 	formatAlias,
+	sharedDescriptors,
 	specsDescriptor,
 } from "./descriptors.js";
-export { flags, specsArgument } from "./flags.js";
+export { flagFor, sharedFlags, specsArgument } from "./flags.js";
+
+export type {
+	BundleCommandInput,
+	CommandDescriptors,
+	EcosystemPlugin,
+	FlagValue,
+	FlagValues,
+	OwnRun,
+	PluginRun,
+	RegistryBackend,
+	RequirementsOf,
+} from "./plugin.js";
+export { definePlugin, descriptorsFor } from "./plugin.js";
+export { npmDescriptors, npmPlugin } from "./plugins/npm.js";
 
 export type { LoadedNpmrc } from "./npmrc.js";
 export { Npmrc } from "./npmrc.js";
 export { Transport } from "./transport.js";
 export { announcePlatform, Tty } from "./tty.js";
 
-export { Ecosystem } from "./enums/ecosystem.js";
 export { ForceMode } from "./enums/force-mode.js";
 export { OverwriteAnswer } from "./enums/overwrite-answer.js";
 
@@ -48,6 +66,7 @@ export { ProgressRenderer } from "./renderer.js";
 export type { CommandEcho, PinnedBy, TextInput } from "./summary.js";
 export {
 	equivalentCommand,
+	flagArguments,
 	formatError,
 	quoteArgument,
 	relativeToCwd,
