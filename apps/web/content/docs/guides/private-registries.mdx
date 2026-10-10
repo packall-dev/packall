@@ -11,9 +11,13 @@ packall react@19.2.8 --registry https://artifactory.corp/api/npm/npm-remote/
 
 Without `--registry`, the registry comes from your `.npmrc` — read the way npm reads it.
 
+A bare URL replaces the default registry and nothing else. A `@scope:registry` line in your
+`.npmrc` still sends its scope where it says.
+[More than one registry](#more-than-one-registry) has the entries that go further.
+
 ## Which registry actually gets used
 
-Highest first:
+For the default registry, highest first:
 
 1. `--registry <url>`
 2. `NPM_CONFIG_REGISTRY` / `npm_config_registry` in the environment — **the registry only**
@@ -38,6 +42,68 @@ Highest first:
 Only the _default_ registry is affected. Credentials always come from the files, and a
 `@scope:registry` line still wins for its own scope, because the scope is consulted before
 the default is.
+
+## More than one registry
+
+`--registry` is repeatable, and an entry can say which packages it is for:
+
+| Entry                          | Asked for                                                                        |
+| ------------------------------ | -------------------------------------------------------------------------------- |
+| `https://mirror.corp/`         | every package whose scope has no registry of its own                             |
+| `@acme=https://npm.acme.corp/` | packages in `@acme`, ahead of every other registry                               |
+| `*=https://mirror.corp/`       | every package no `@scope=` entry claims. The registries in your `.npmrc` are out |
+
+An entry may start with `npm:`, as a spec may, and `all=` is a second spelling of `*=`. Both
+spare you some quoting. zsh expands an unquoted `*`, and PowerShell reads a leading `@` as an
+operator.
+
+```bash
+packall --file package.json \
+  --registry npm:@acme=https://npm.acme.corp/ \
+  --registry all=https://mirror.corp/
+```
+
+Each package gets a list of registries, in this order:
+
+1. The `@scope=` entries for its scope, in the order you gave them.
+2. The `*=` entries, in the order you gave them. When there are none, the `@scope:registry`
+   line from your `.npmrc` and then the default registry.
+
+**Only the first registry on the list is asked.** When it does not know the package, the run
+fails and names it. Credentials still come from your `.npmrc`, matched to whichever registry
+a request goes to.
+
+An entry that sits behind another for the same packages can never be asked, so the run says so
+before it starts:
+
+```
+warning: --registry https://b.corp/ is never asked: https://a.corp/ is ahead of it. Pass --registry-fallback to ask it for a package the first does not know.
+```
+
+### Falling back to the next registry
+
+`--registry-fallback` asks the next registry on the list when one answers that it does not
+know the package:
+
+```bash
+packall @acme/ui --registry npm:@acme=https://npm.acme.corp/ --registry-fallback
+```
+
+Here `@acme/ui` is asked of `npm.acme.corp` and then, if it is missing there, of the registries
+your `.npmrc` gives it. Nothing else moves on. A registry that rejects the request or cannot be
+reached stops the run, with the flag or without it.
+
+<Callout type="warn">
+	**Fallback can hand a private name to a public registry.** With it on, a package missing from
+	your internal registry is asked of the next one. If that is npmjs or a mirror of it, anyone can
+	publish the name there, and the bundle takes their package. That is why the flag is off by
+	default, and why a registry that is down stops the run where a "not found" would send every
+	private name onward.
+</Callout>
+
+**Versions are never merged across registries.** The first registry that knows a name serves
+every version of it. With `@acme/ui` 1.4.0 on the first registry and 2.0.0 on the second,
+`@acme/ui@^2` fails and names the first.
 
 ## Credentials
 
@@ -115,8 +181,8 @@ GitHub Packages is the same, and is usually scope-based:
 
 Some proxy configurations return upstream tarball URLs they will not themselves serve —
 Artifactory handing back `/npm-remote-cache/…` when you configured `/npm-remote/` is the
-common case. `--rewrite-tarball-host` fetches tarballs from `--registry` instead of the
-URL the registry returned.
+common case. `--rewrite-tarball-host` fetches each tarball from the registry that answered
+for its package instead of the URL that registry returned.
 
 ```bash
 packall react@19.2.8 --registry https://artifactory.corp/api/npm/npm-remote/ --rewrite-tarball-host

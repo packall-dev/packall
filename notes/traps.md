@@ -237,7 +237,7 @@ Running the binary directly worked immediately.
 Not a bug — it is npm's own ordering, where the environment beats every config file and
 `--npmrc` names a file. It is here because the symptom is the same one a broken network
 produces, and the `.npmrc` under suspicion is correct, so the investigation starts in the
-wrong place. `--registry` outranks the environment and settles it.
+wrong place. A bare `--registry` outranks the environment and settles it.
 
 Worth remembering when reproducing _any_ registry problem: `pnpm run cli` is not a faithful
 stand-in for the installed binary, on exactly the axis registry problems live on.

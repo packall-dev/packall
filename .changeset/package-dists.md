@@ -8,7 +8,7 @@ array of `PackageDist`, and each `PackageDist` gains `filename`, the file's name
 own layout. The npm backend returns exactly one dist per version, under npm's own file name
 whatever its tarball URL.
 
-`Registry.Service.download(manifest, dist)` fetches one file, and `dist` is one of
+`Registry.Service.download` takes the file to fetch after the manifest, and that `dist` is one of
 `manifest.dists`. A custom `Registry` backend returns `dists` from `packument` and takes the extra
 argument in `download`. `tarballUrl` in `@packall/registry-npm` takes the dist as its second
 argument.

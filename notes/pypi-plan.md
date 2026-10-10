@@ -527,6 +527,11 @@ verification, the sdist warning, qualified keys, and mixed-run nesting.
 | Does `effect/Graph` hold the resolution more simply than the package list, with the same `tree`? A throwaway branch answers it and reports its timings beside today's | before item 6d      |
 | The catch-all's spelling: `*=` needs quoting in zsh and `all=` does not; both may be accepted                                                                         | item 6g             |
 
+**The catch-all's spelling is answered: `*=` and `all=` are both read.** `*=` is the spelling the
+spec's tables use and the one a warning prints. zsh stops an unquoted `*=<url>` with "no matches
+found", so `all=` is the same entry with nothing to quote. A scope starts with `@`, so neither
+name can be one. A `--dry-run` echoes each entry as it was typed, in quotes.
+
 **The `effect/Graph` question is answered: the package list stays.** A prototype before item 6d
 held the range walk in a `Graph`, kept `tree` in every conformance case, and timed the same as the
 list on a 1,497-package closure. It was not simpler. `Graph` finds a node by index only, so it

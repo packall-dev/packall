@@ -86,7 +86,7 @@ packall tsdown --platform linux-x64-musl                # narrower: one arch, on
 
 ## Registries
 
-`.npmrc` is read the way npm reads it, including per-scope registries, `_authToken`, `_auth` and `username`/`_password` credentials, and the TLS keys an internal CA needs. `--registry` overrides it. [Private registries](https://packall.vercel.app/docs/guides/private-registries) gives the precedence order, certificate setup, and why a run started from a package script can pick up a different registry.
+`.npmrc` is read the way npm reads it, including per-scope registries, `_authToken`, `_auth` and `username`/`_password` credentials, and the TLS keys an internal CA needs. `--registry <url>` replaces the default registry, `--registry @scope=<url>` sends one scope elsewhere, and `--registry '*=<url>'` replaces every registry the file names. [Private registries](https://packall.vercel.app/docs/guides/private-registries) gives the precedence order, certificate setup, and why a run started from a package script can pick up a different registry.
 
 ## Architecture
 

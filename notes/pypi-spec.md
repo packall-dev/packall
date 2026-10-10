@@ -658,7 +658,7 @@ and hands the rest to that ecosystem, which reads it as it likes. npm reads a sc
 | `pypi:https://pypi.example/simple`   | PyPI's index                                                        |
 
 The known-id requirement does the same work here as for specs: `https:` is not an ecosystem. The
-catch-all's spelling is settled with its implementation ([plan](pypi-plan.md) § 8).
+catch-all is written `*=` or `all=` ([plan](pypi-plan.md) § 8).
 
 **Each package gets an ordered list of candidates.** For npm:
 
