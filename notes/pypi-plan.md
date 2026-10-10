@@ -402,6 +402,7 @@ Rows 1 to 17 settled 2026-09-14 and rows 18 to 23 on 2026-10-03; see the spec's 
 | 6f  | Commands are built from ecosystem plugins; the CLI's own enum of ids goes                                                                                       | refactor (breaking API)           |
 | 6g  | `--registry` per ecosystem, with scope and catch-all; `--registry-fallback`                                                                                     | behaviour (breaking)              |
 | 6h  | `core` downloads, stages and lays out every dist a package has, where it read the first. npm still returns one                                                  | refactor (breaking API)           |
+| 6i  | The flags and help text only npm reads leave the command factory for npm's plugin; the transport types get a neutral home                                       | refactor (breaking API)           |
 | 7   | Node engines and tsdown target                                                                                                                                  | behaviour (breaking)              |
 
 **Item 6b hands `--file` to npm before a second ecosystem exists.** While `core` reads any JSON
@@ -430,6 +431,18 @@ case should move. Four things are settled for it:
 **One decision is open, and item 6h makes it before it lands:** how the manifest and `--json`
 record a package with several files until item 20 gives it `files[]`. No npm package has several,
 so item 10 is the first to depend on the answer.
+
+**Item 6i finishes what item 6f started in the CLI.** Item 6f builds a command from plugins and
+moves `--optional` and `--peer` to npm's. The factory still holds what only npm reads:
+
+- **`--npmrc` and `--rewrite-tarball-host` become npm's descriptors.** A command without npm does
+  not have them, and fails on them as on any flag it does not have. It does not warn and carry on.
+- **`--prod` stays shared, and each ecosystem decides what it means.** npm skips
+  `devDependencies`. PyPI decides with its file readers, in item 18.
+- **The help text of `--file`, `--lockfile` and `--prod`, the command description and the example
+  specs come from the plugins.** `--lockfile` already takes its values from the ecosystem.
+- **`TlsSettings`, `TransportFailureVisibility` and `connectTimeoutFor` leave `registry-npm`** for
+  a package `registry-pypi` can import. § 9 of the spec maps `pip.conf` onto the same TLS settings.
 
 ### Phase 2 — the walking skeleton
 
@@ -469,7 +482,14 @@ looks complete and is wrong land here.
 | #   | Lands                                                                           |
 | --- | ------------------------------------------------------------------------------- |
 | 23  | `/run`: `pypib`, share-link allow-list, soft-disable, long aliases, attachments |
+| 23b | `--log-level` and `--quiet` govern everything the CLI prints                    |
 | 24  | Docs, READMEs, the "two names" sites; fold these notes into the permanent ones  |
+
+**Item 23b starts with a question.** Effect's CLI adds `--log-level` to every command and applies
+it to whatever goes through Effect's logger. packall prints its warnings, progress and summary
+through the `Tty` service, which the flag does not reach. Before any handling of its own, the item
+checks whether Effect's logger or `Console` can carry that output and be swapped for the browser
+runner. It lands late, once the warnings the ecosystems add are known.
 
 Then `changeset pre exit` on `next`, merge into `main`, release `latest`, and publish the
 announcement (YL-106).
