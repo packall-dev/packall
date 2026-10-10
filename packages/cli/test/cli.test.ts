@@ -326,6 +326,7 @@ const result = (overrides: Partial<BundleResult> = {}): BundleResult => ({
 	],
 	downloadedBytes: 2_400_000,
 	unverified: [],
+	unverifiedFiles: new Map(),
 	dryRun: false,
 	...overrides,
 });
@@ -544,6 +545,41 @@ describe("Summary.toJson", () => {
 			Summary.toJson(result({ unverified: ["npm:react@18.2.0"] }), options, 12_000),
 		);
 		expect(parsed.unverified).toEqual(["react@18.2.0"]);
+	});
+
+	it("records a package with several files once, and follows it by how many had no checksum", () => {
+		const wheel: NpmDist = {
+			...reactDist,
+			tarball: "https://r/react.whl",
+			filename: "react-18.2.0.whl",
+		};
+		const several = result({
+			resolution: resolutionOf([
+				{
+					ecosystem: "npm",
+					name: "react",
+					version: "18.2.0",
+					manifest: {
+						name: "react",
+						version: "18.2.0",
+						edges: [],
+						metadata: {},
+						dists: [reactDist, wheel],
+					},
+					registry: "https://registry.npmjs.org/",
+					reasons: [{ _tag: "Root", spec: "react@18.2.0" }],
+				},
+			]),
+			unverified: ["npm:react@18.2.0"],
+			unverifiedFiles: new Map([["npm:react@18.2.0", 1]]),
+		});
+		const parsed = JSON.parse(Summary.toJson(several, options, 12_000));
+
+		expect
+			.soft(parsed.packages)
+			.toEqual([{ name: "react", version: "18.2.0", integrity: null, tarball: null }]);
+		expect.soft(parsed.totals.packages).toBe(1);
+		expect.soft(parsed.unverified).toEqual(["react@18.2.0 (1/2)"]);
 	});
 });
 

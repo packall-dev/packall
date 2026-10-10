@@ -332,9 +332,17 @@ export class IntegrityError extends BundlerErrorBase {
 	readonly version: string;
 	readonly expected: string;
 	readonly actual: string;
-	constructor(packageName: string, version: string, expected: string, actual: string) {
+	/** The file that failed, named when the package has more than one. */
+	readonly filename: string | undefined;
+	constructor(
+		packageName: string,
+		version: string,
+		expected: string,
+		actual: string,
+		filename?: string,
+	) {
 		super(
-			`Integrity check failed for ${packageName}@${version}.\n` +
+			`Integrity check failed for ${filename === undefined ? "" : `${filename} of `}${packageName}@${version}.\n` +
 				`  expected: ${expected}\n` +
 				`  actual:   ${actual}\n` +
 				`  The download was discarded. This is either corruption in transit or a tampered artifact.`,
@@ -343,6 +351,7 @@ export class IntegrityError extends BundlerErrorBase {
 		this.version = version;
 		this.expected = expected;
 		this.actual = actual;
+		this.filename = filename;
 	}
 }
 

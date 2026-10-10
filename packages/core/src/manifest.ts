@@ -8,6 +8,10 @@ import { formatSpec } from "./spec.js";
 /** Schema version, bumped when the shape changes incompatibly. */
 export const MANIFEST_VERSION = 1;
 
+/**
+ * One file of a package. A package with several files has an entry for each,
+ * alike in `name`, `version` and `reasons`.
+ */
 export type ManifestEntry = {
 	readonly name: string;
 	readonly version: string;
@@ -54,6 +58,7 @@ export type BundleManifest = {
 	readonly packages: ReadonlyArray<ManifestEntry>;
 	readonly warnings: ReadonlyArray<string>;
 	readonly totals: {
+		/** Packages, not entries: a package with several files counts once. */
 		readonly packages: number;
 		readonly bytes: number;
 	};
@@ -90,23 +95,27 @@ export const buildManifest = (input: {
 	readonly options: BundleOptions;
 	readonly registry: { readonly kind: string; readonly url: string };
 	readonly toolVersion: string;
-	/** Bytes on disk, by package key. */
-	readonly sizes: ReadonlyMap<PackageKey, number>;
+	/**
+	 * Bytes on disk, by package key: one number for each of the package's
+	 * files, in the order of `dists`.
+	 */
+	readonly sizes: ReadonlyMap<PackageKey, ReadonlyArray<number>>;
 	readonly createdAt?: Date | undefined;
 }): BundleManifest => {
 	const includedKeys = new Set(input.included.map(keyOf));
 
-	const packages: ReadonlyArray<ManifestEntry> = input.included.map((pkg) => {
-		const [dist] = pkg.manifest.dists;
-		return {
+	const packages: ReadonlyArray<ManifestEntry> = input.included.flatMap((pkg) => {
+		const sizes = input.sizes.get(keyOf(pkg));
+		const reasons = formatReasons(pkg);
+		return pkg.manifest.dists.map((dist, index) => ({
 			name: pkg.name,
 			version: pkg.version,
 			path: bundlePath(input.options.layout, pkg, dist, input.options.ecosystems),
 			tarball: dist.tarball,
 			...ecosystemOf(pkg.ecosystem, input.options.ecosystems).manifestEntry(dist),
-			bytes: input.sizes.get(keyOf(pkg)),
-			reasons: formatReasons(pkg),
-		};
+			bytes: sizes?.[index],
+			reasons,
+		}));
 	});
 
 	const totalBytes = packages.reduce((sum, entry) => sum + (entry.bytes ?? 0), 0);
@@ -134,7 +143,7 @@ export const buildManifest = (input: {
 			warning.from === undefined ? warning.message : `${warning.from}: ${warning.message}`,
 		),
 		totals: {
-			packages: packages.length,
+			packages: input.included.length,
 			bytes: totalBytes,
 		},
 	};

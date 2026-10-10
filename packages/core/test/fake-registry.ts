@@ -11,6 +11,8 @@
  */
 import { createHash } from "node:crypto";
 
+import * as Arr from "effect/Array";
+import type { NonEmptyReadonlyArray } from "effect/Array";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -25,6 +27,17 @@ import {
 import type { DistHash, Edge, PackageDist, PackageManifest, Packument } from "../src/registry.js";
 import { Registry } from "../src/registry.js";
 import type { FakeMetadata } from "./fake-ecosystem.js";
+
+/** One file of a version that publishes several. */
+type FileSpec = {
+	readonly filename: string;
+	/** Payload. Defaults to a deterministic string derived from name@version and the file name. */
+	readonly content?: string | undefined;
+	/** Publish with a deliberately wrong checksum, to test verification. */
+	readonly corruptIntegrity?: boolean | undefined;
+	/** Publish with no checksum at all. */
+	readonly noIntegrity?: boolean | undefined;
+};
 
 /**
  * Shorthand for declaring a package version in a test. Each dependency block
@@ -48,6 +61,12 @@ type VersionSpec = {
 	readonly corruptIntegrity?: boolean;
 	/** Publish with no checksum at all. */
 	readonly noIntegrity?: boolean;
+	/**
+	 * The files the version publishes, in the order its manifest lists them.
+	 * With these, `filename`, `content` and the two checksum switches above
+	 * are not read. Absent means the one file those describe.
+	 */
+	readonly files?: NonEmptyReadonlyArray<FileSpec>;
 };
 
 /** A whole fake registry: package name -> version -> spec. */
@@ -97,6 +116,26 @@ export type CallLog = {
 
 const tarballContent = (name: string, version: string): string => `fake-tarball:${name}@${version}`;
 
+/** The files a version publishes, each with its payload filled in. */
+const filesOf = (
+	name: string,
+	version: string,
+	spec: VersionSpec,
+): NonEmptyReadonlyArray<FileSpec & { readonly content: string }> =>
+	spec.files === undefined
+		? [
+				{
+					filename: spec.filename ?? `${bare(name)}-${version}.tgz`,
+					content: spec.content ?? tarballContent(name, version),
+					corruptIntegrity: spec.corruptIntegrity,
+					noIntegrity: spec.noIntegrity,
+				},
+			]
+		: Arr.map(spec.files, (file) => ({
+				...file,
+				content: file.content ?? `${tarballContent(name, version)}/${file.filename}`,
+			}));
+
 const hashFor = (content: string): DistHash => ({
 	algorithm: "sha512",
 	digest: createHash("sha512").update(content).digest("base64"),
@@ -134,8 +173,6 @@ export const makeFakeRegistry = (
 
 		const manifests: Record<string, PackageManifest<undefined, FakeMetadata>> = {};
 		for (const [version, spec] of Object.entries(versions)) {
-			const content = spec.content ?? tarballContent(name, version);
-			const filename = spec.filename ?? `${bare(name)}-${version}.tgz`;
 			manifests[version] = {
 				name,
 				version,
@@ -146,18 +183,16 @@ export const makeFakeRegistry = (
 				],
 				metadata: { platforms: spec.platforms },
 				deprecated: spec.deprecated,
-				dists: [
-					{
-						tarball: `${registry}${name}/${filename}`,
-						filename,
-						hashes:
-							spec.noIntegrity === true
-								? []
-								: spec.corruptIntegrity === true
-									? [hashFor(`${content}-tampered`)]
-									: [hashFor(content)],
-					},
-				],
+				dists: Arr.map(filesOf(name, version, spec), (file) => ({
+					tarball: `${registry}${name}/${file.filename}`,
+					filename: file.filename,
+					hashes:
+						file.noIntegrity === true
+							? []
+							: file.corruptIntegrity === true
+								? [hashFor(`${file.content}-tampered`)]
+								: [hashFor(file.content)],
+				})),
 			};
 		}
 
@@ -213,7 +248,7 @@ export const makeFakeRegistry = (
 
 		download: (
 			manifest: PackageManifest,
-			_dist: PackageDist,
+			dist: PackageDist,
 			registry: string,
 		): Effect.Effect<Uint8Array, BundlerError> =>
 			Effect.suspend(() => {
@@ -221,7 +256,13 @@ export const makeFakeRegistry = (
 				log.downloads.push(key);
 				log.served.push(`${registry} ${key}`);
 				const spec = catalogs[registry]?.[manifest.name]?.[manifest.version];
-				const content = spec?.content ?? tarballContent(manifest.name, manifest.version);
+				const file =
+					spec === undefined
+						? undefined
+						: filesOf(manifest.name, manifest.version, spec).find(
+								(published) => published.filename === dist.filename,
+							);
+				const content = file?.content ?? tarballContent(manifest.name, manifest.version);
 				const bytes = Effect.succeed(new TextEncoder().encode(content));
 				return options.downloadDelayMs === undefined
 					? bytes

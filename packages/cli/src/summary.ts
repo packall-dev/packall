@@ -346,12 +346,21 @@ export const toText = (input: TextInput): string => {
 	return `${lines.join("\n")}\n`;
 };
 
-/** The run's unverified packages, as it prints them. */
+/**
+ * The run's unverified packages, as it prints them. A package with several
+ * files is followed by how many of them had no checksum: `demo@1.0.0 (1/3)`.
+ */
 const printedUnverified = (result: BundleResult, options: BundleContext): ReadonlyArray<string> => {
 	const index = indexPackages(result.resolution);
 	return result.unverified.flatMap((key) => {
 		const pkg = index.get(key);
-		return pkg === undefined ? [] : formatPackage(pkg, options.ecosystems);
+		if (pkg === undefined) return [];
+
+		const printed = formatPackage(pkg, options.ecosystems);
+		const total = pkg.manifest.dists.length;
+		return total === 1
+			? printed
+			: `${printed} (${result.unverifiedFiles.get(key) ?? total}/${total})`;
 	});
 };
 
@@ -378,16 +387,23 @@ export const toJson = (result: BundleResult, options: BundleContext, elapsedMs: 
 			})),
 			artifacts: result.artifacts,
 			packages: result.resolution.packages.map((pkg) => {
-				const [dist] = pkg.manifest.dists;
-				// The same string the bundle's manifest records for the package.
-				const { integrity } = ecosystemOf(pkg.ecosystem, options.ecosystems).manifestEntry(
-					dist,
-				);
+				const ecosystem = ecosystemOf(pkg.ecosystem, options.ecosystems);
+				const files = pkg.manifest.dists.map((dist) => {
+					// The same string the bundle's manifest records for the file.
+					const { integrity } = ecosystem.manifestEntry(dist);
+					return {
+						integrity: typeof integrity === "string" ? integrity : null,
+						tarball: dist.tarball,
+					};
+				});
+				// One pair of fields cannot describe several files, so a package
+				// with more than one has `null` in both.
+				const only = files.length === 1 ? files[0] : undefined;
 				return {
 					name: pkg.name,
 					version: pkg.version,
-					integrity: typeof integrity === "string" ? integrity : null,
-					tarball: dist.tarball,
+					integrity: only?.integrity ?? null,
+					tarball: only?.tarball ?? null,
 				};
 			}),
 			unverified: printedUnverified(result, options),
