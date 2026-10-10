@@ -153,8 +153,8 @@ and a printed name pastes back into the same command.
 
 Every printed command — `--help`, suggestions in errors, the `--dry-run` echo (FR-17) — uses the
 name that was typed. When that name is not `packall`, `--dry-run` prints two lines: the command as
-typed and its `packall` equivalent (`pypib requests==2.32.3` and
-`packall -e pypi requests==2.32.3`). A suggestion that points at another ecosystem names that
+typed and its `packall` equivalent, which always names the ecosystem (`pypib requests==2.32.3` and
+`packall --ecosystem pypi requests==2.32.3`; `npmb ms` and `packall --ecosystem npm ms`). A suggestion that points at another ecosystem names that
 ecosystem's command. The web form builds `packall` commands and prints `packall`.
 
 ### `--spec`, alias `-s`

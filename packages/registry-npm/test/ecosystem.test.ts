@@ -386,6 +386,10 @@ describe("NpmEcosystem — the walk's rules", () => {
 		expect(npmEcosystem.platformsOf(published(constraints))).toEqual(expected);
 	});
 
+	it("has the id of its instances as a static member", () => {
+		expect(NpmEcosystem.id).toBe(npmEcosystem.id);
+	});
+
 	it("names no platform when optional dependencies are not followed", () => {
 		const required = new NpmEcosystem({ optional: false });
 		expect(required.platformsOf(published({ os: ["darwin"] }))).toEqual([]);

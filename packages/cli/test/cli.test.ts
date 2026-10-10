@@ -728,7 +728,8 @@ describe("a command under its own name", () => {
 			echo: {
 				...echo,
 				program,
-				companion: program === "npmb" ? "packall" : undefined,
+				companion:
+					program === "npmb" ? { program: "packall", ecosystem: "npm" } : undefined,
 				specFiles,
 			},
 		})
@@ -737,13 +738,13 @@ describe("a command under its own name", () => {
 			.map((line) => line.trim());
 
 	it("echoes npmb as typed, then as the packall command it equals", () => {
-		expect(dryRun("npmb")).toEqual(["npmb ms@2.1.3", "packall ms@2.1.3"]);
+		expect(dryRun("npmb")).toEqual(["npmb ms@2.1.3", "packall --ecosystem npm ms@2.1.3"]);
 	});
 
 	it("echoes --spec-file under both names", () => {
 		expect(dryRun("npmb", ["./approved.txt"])).toEqual([
 			"npmb ms@2.1.3 --spec-file ./approved.txt",
-			"packall ms@2.1.3 --spec-file ./approved.txt",
+			"packall --ecosystem npm ms@2.1.3 --spec-file ./approved.txt",
 		]);
 	});
 

@@ -6,6 +6,10 @@
 **Breaking for library consumers: a command is built from ecosystem plugins.** The `packall` and
 `npmb` commands take the same flags, print the same `--help` and write the same bundles.
 
+One line of output changes. The `packall` command that `npmb --dry-run` prints beside its own now
+names the ecosystem: `packall --ecosystem npm ms@2.1.3`, where it was `packall ms@2.1.3`. The
+first line, `npmb ms@2.1.3`, is the same.
+
 `makeBundleCommand({ name, ecosystems, default })` builds a command from its name and a list of
 plugins. With one plugin and no `default` the command is fixed to that ecosystem and has no
 `--ecosystem` flag, as `npmb` is. With `default` it takes `--ecosystem`, offers every plugin's id
@@ -43,10 +47,10 @@ Flags, in `@packall/cli`:
 - `CommandEcho.ecosystemFlags` takes the arguments `flagArguments(descriptors, values)` writes
   for those flags. `CommandEcho.optional` and `CommandEcho.peer` are gone.
 - `makeBundleCommand` takes an optional `companion`, the name of a second command that reproduces
-  any run of this one from the same arguments. `npmb` names `packall`, so a `--dry-run` under
-  `npmb` still prints its command under both names. A command with no `companion` prints its own
-  alone. `CommandEcho.companion` carries the name, and a `CommandEcho` without one prints one
-  command whatever its `program` is.
+  any run of this one. It must take `--ecosystem` and have this command's plugins. `npmb` names
+  `packall`, so a `--dry-run` under `npmb` still prints its command under both names. A command
+  with no `companion` prints its own alone. `CommandEcho.companion` carries the name and the run's
+  ecosystem, and a `CommandEcho` without one prints one command whatever its `program` is.
 - `CommandEcho.ecosystem` is the `--ecosystem` a run named, when it is not the command's default.
   The command a `--dry-run` prints to reproduce itself then carries the flag.
 - `collectInput(config, interactive, ecosystems)` takes the run's ecosystems as a third argument.
@@ -55,6 +59,7 @@ Flags, in `@packall/cli`:
 - `choosePlatforms` no longer reads `--optional`. It asks when the ecosystems name at least two
   platforms.
 
-In `@packall/registry-npm`, `NpmEcosystem.platformsOf` returns no platform when the `optional`
+In `@packall/registry-npm`, `NpmEcosystem.id` is also a static member, so code can name npm without
+building an ecosystem. `NpmEcosystem.platformsOf` returns no platform when the `optional`
 option is off. npm narrows by platform along optional edges only, so such a run has none to
 choose between. This is what keeps `--interactive --no-optional` from asking.

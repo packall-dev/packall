@@ -131,10 +131,11 @@ export type BundleCommandInput<Requirements = never> =
 			/** The name as it is typed, and as every printed command repeats it. */
 			readonly name: string;
 			/**
-			 * The name of a second command that reproduces any run of this one
-			 * from the same arguments, as `packall` does for `npmb`. A
-			 * `--dry-run` prints the reproducing command under both names.
-			 * Absent, it prints this one's.
+			 * The name of a second command that reproduces any run of this
+			 * one, as `packall` does for `npmb`. It must take `--ecosystem`
+			 * and have every plugin this command has. A `--dry-run` prints
+			 * the reproducing command under this name too, with the run's
+			 * ecosystem named. Absent, it prints this command's alone.
 			 */
 			readonly companion?: string | undefined;
 			readonly ecosystems: readonly [Plugin<Requirements>];

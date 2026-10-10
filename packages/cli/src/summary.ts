@@ -44,10 +44,11 @@ export type CommandEcho = {
 	/** The name the command was typed under. Absent means `packall`. */
 	readonly program?: string | undefined;
 	/**
-	 * A second command that reproduces the run from the same arguments. Set,
-	 * the reproducing command is printed under both names.
+	 * A second command that reproduces the run, and the ecosystem the run's
+	 * unprefixed specs belong to. Set, the reproducing command is printed
+	 * under this name too, always with `--ecosystem`.
 	 */
-	readonly companion?: string | undefined;
+	readonly companion?: { readonly program: string; readonly ecosystem: string } | undefined;
 	/** `--ecosystem`, when the run named one other than the command's default. */
 	readonly ecosystem?: string | undefined;
 	/** The specs given as arguments. Those a file supplied are echoed as the file. */
@@ -204,16 +205,15 @@ export const flagArguments = (
 	);
 
 /**
- * The reproducing command as it was typed and, when that was not `packall`, as
- * the `packall` command it equals: the one that takes every ecosystem.
+ * The reproducing command as it was typed and, when the run has a companion,
+ * as that command too. The companion's line always names the ecosystem: its
+ * default may differ from the one this run used, and the typed command may
+ * have had no flag to say so.
  */
 const echoedCommands = (echo: CommandEcho, tty: Tty.Service): ReadonlyArray<string> =>
 	echo.companion === undefined
 		? [equivalentCommand(echo, tty)]
-		: [
-				equivalentCommand(echo, tty),
-				equivalentCommand({ ...echo, program: echo.companion }, tty),
-			];
+		: [equivalentCommand(echo, tty), equivalentCommand({ ...echo, ...echo.companion }, tty)];
 
 /** The human-readable summary. */
 export const toText = (input: TextInput): string => {

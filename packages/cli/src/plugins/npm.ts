@@ -8,7 +8,7 @@ import { Npmrc } from "../npmrc.js";
 import { definePlugin } from "../plugin.js";
 import { Transport } from "../transport.js";
 
-const { id } = new NpmEcosystem();
+const { id } = NpmEcosystem;
 
 /** The flags only npm reads. */
 export const npmDescriptors = {

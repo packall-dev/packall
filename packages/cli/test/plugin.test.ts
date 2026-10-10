@@ -8,6 +8,7 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import { describe, expect, it } from "vitest";
 
+import type { Ecosystem } from "@packall/core";
 import { Registry, RegistryUnreachableError } from "@packall/core";
 import { layerArchiver } from "@packall/core/node";
 import { NpmEcosystem } from "@packall/registry-npm";
@@ -93,6 +94,13 @@ const rightDescriptors = {
 } as const;
 
 /**
+ * npm's rules under another id, so a run can tell two ecosystems apart by
+ * the prefix of a spec and by what it prints.
+ */
+const ecosystemNamed = (id: string): Ecosystem =>
+	Object.create(new NpmEcosystem(), { id: { value: id, enumerable: true } });
+
+/**
  * Two plugins that record what they are handed. Both resolve with npm's
  * rules against `layerRegistry`, since no test here depends on the rules.
  */
@@ -114,7 +122,7 @@ const plugins = () => {
 				descriptors: leftDescriptors,
 				ecosystem: ({ flags }) => {
 					left.flags.push({ alpha: flags.alpha });
-					return new NpmEcosystem();
+					return ecosystemNamed("left");
 				},
 				preflightTimeoutMs: (requestTimeoutMs) => {
 					left.preflights.push(requestTimeoutMs);
@@ -130,7 +138,7 @@ const plugins = () => {
 						depth: Option.getOrUndefined(flags.depth),
 						mirror: flags.mirror,
 					});
-					return new NpmEcosystem();
+					return ecosystemNamed("right");
 				},
 				preflightTimeoutMs: (requestTimeoutMs) => {
 					right.preflights.push(requestTimeoutMs);
@@ -254,15 +262,21 @@ describe("a command built from two plugins", () => {
 	});
 
 	it.each([
-		[undefined, ["both --ecosystem right x@latest"]],
-		["other", ["both --ecosystem right x@latest", "other --ecosystem right x@latest"]],
-	] as const)("with companion %s, prints the run as %j", async (companion, expected) => {
-		const printed = await runWith({ ...plugins().input, companion }, [
-			"x",
-			"--dry-run",
-			"--ecosystem",
-			"right",
-		]);
+		[
+			undefined,
+			["x", "--dry-run", "--ecosystem", "right"],
+			["both --ecosystem right x@latest"],
+		],
+		[
+			"other",
+			["x", "--dry-run", "--ecosystem", "right"],
+			["both --ecosystem right x@latest", "other --ecosystem right x@latest"],
+		],
+		// The companion's default need not be this command's, so its line
+		// names the ecosystem where the typed one has no need to.
+		["other", ["x", "--dry-run"], ["both x@latest", "other --ecosystem left x@latest"]],
+	] as const)("with companion %s, %j prints %j", async (companion, argv, expected) => {
+		const printed = await runWith({ ...plugins().input, companion }, argv);
 
 		expect(
 			printed
@@ -272,12 +286,14 @@ describe("a command built from two plugins", () => {
 		).toEqual(expected);
 	});
 
-	it("refuses an id no plugin has", async () => {
-		const { input, left } = plugins();
-		const printed = await runWith(input, ["--ecosystem", "middle"]);
+	it.each([
+		[["left:x", "x"], "resolved 1 package", "both x@latest"],
+		[["right:x", "x"], "resolved 2 packages", 'both "right:x@latest" x@latest'],
+	] as const)("reads %j by each spec's prefix", async (specs, resolved, echoed) => {
+		const printed = await runWith(plugins().input, [...specs, "--dry-run"]);
 
-		expect.soft(printed).toContain("middle");
-		expect.soft(left.flags).toEqual([]);
+		expect.soft(printed).toContain(resolved);
+		expect.soft(printed.split("\n").map((line) => line.trim())).toContain(echoed);
 	});
 });
 
