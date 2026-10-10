@@ -273,9 +273,14 @@ export const toText = (input: TextInput): string => {
 			const versions =
 				root.versions.length === 1 ? root.versions[0] : `${root.versions.length} versions`;
 			const count = root.closure.length;
-			lines.push(
-				`  ${root.spec.name} → ${versions}  (${pluralize(count, "package")} in closure)`,
-			);
+			const ecosystem = ecosystemOf(root.ecosystem, input.options.ecosystems);
+			// The same rule as a printed package: a root says its ecosystem
+			// exactly when that is not the run's default.
+			const name =
+				ecosystem === input.options.ecosystems.default
+					? root.spec.name
+					: `${ecosystem.id}:${root.spec.name}`;
+			lines.push(`  ${name} → ${versions}  (${pluralize(count, "package")} in closure)`);
 		}
 		lines.push("");
 		if (input.echo !== undefined) {

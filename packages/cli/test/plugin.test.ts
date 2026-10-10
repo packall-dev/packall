@@ -287,13 +287,20 @@ describe("a command built from two plugins", () => {
 	});
 
 	it.each([
-		[["left:x", "x"], "resolved 1 package", "both x@latest"],
-		[["right:x", "x"], "resolved 2 packages", 'both "right:x@latest" x@latest'],
-	] as const)("reads %j by each spec's prefix", async (specs, resolved, echoed) => {
+		[["left:x", "x"], "resolved 1 package", "both x@latest", ["x → 1.0.0"]],
+		[
+			["right:x", "x"],
+			"resolved 2 packages",
+			'both "right:x@latest" x@latest',
+			["right:x → 1.0.0", "x → 1.0.0"],
+		],
+	] as const)("reads %j by each spec's prefix", async (specs, resolved, echoed, roots) => {
 		const printed = await runWith(plugins().input, [...specs, "--dry-run"]);
+		const lines = printed.split("\n").map((line) => line.trim());
 
 		expect.soft(printed).toContain(resolved);
-		expect.soft(printed.split("\n").map((line) => line.trim())).toContain(echoed);
+		expect.soft(lines).toContain(echoed);
+		expect.soft(lines.flatMap((line) => line.match(/^.+ → [0-9.]+/) ?? [])).toEqual(roots);
 	});
 });
 
