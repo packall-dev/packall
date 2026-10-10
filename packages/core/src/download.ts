@@ -73,7 +73,7 @@ export const downloadAll = (
 					});
 
 					const dist = pkg.manifest.dists[0];
-					const bytes = yield* registry.download(pkg.manifest, dist);
+					const bytes = yield* registry.download(pkg.manifest, dist, pkg.registry);
 
 					if (options.verifyIntegrity) {
 						const result = yield* Integrity.verify(bytes, dist.hashes);

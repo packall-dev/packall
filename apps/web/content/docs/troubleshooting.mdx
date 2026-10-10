@@ -54,8 +54,26 @@ package manager's registry, even with `--npmrc` pointing somewhere else. The sam
 produces `Package "x" was not found on https://registry.npmjs.org/` when the network can
 reach npm.
 
-`--registry` outranks everything, including the environment. The full order is in
+A bare `--registry <url>` replaces the default registry whatever the environment says. The
+full order is in
 [Private registries](/docs/guides/private-registries#which-registry-actually-gets-used).
+
+### …and `--registry` did not move a scoped package
+
+```
+Registry unreachable: Cannot reach registry https://npm.acme.corp/: …
+```
+
+A bare `--registry <url>` replaces the default registry only. A package whose scope has a
+`@scope:registry` line in your `.npmrc` still goes there. To send every package to one
+registry, write the entry as a catch-all:
+
+```bash
+packall --file package.json --registry 'npm:*=https://mirror.corp/'
+```
+
+`all=https://mirror.corp/` is the same entry and needs no quotes.
+[More than one registry](/docs/guides/private-registries#more-than-one-registry) has the rest.
 
 ### …because a proxy stands in the way
 
@@ -91,6 +109,17 @@ unless you ask:
 ```bash
 packall react@^19 --include-prerelease
 ```
+
+When the package had more than one registry to ask, the message names the one that answered:
+
+```
+No matching versions: No published version of @acme/ui on https://npm.acme.corp/ satisfies "^2".
+  Most recent published versions: 1.3.0, 1.4.0
+```
+
+The first registry that knows a name serves every version of it, even under
+`--registry-fallback`. A version that exists only on a later registry is not found. Put the
+registry that holds it first.
 
 ## Integrity check failed
 

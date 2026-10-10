@@ -63,9 +63,10 @@ describe("toSearch", () => {
 		);
 	});
 
-	it("withholds --registry, and nothing else", () => {
+	it("withholds --registry and --registry-fallback, and nothing else", () => {
 		const state = stateOf(["react"], {
-			registry: "https://registry.internal.example/",
+			registry: ["https://registry.internal.example/"],
+			registryFallback: true,
 			npmrc: ".npmrc",
 			file: "package.json",
 			out: "./bundles",
@@ -141,7 +142,10 @@ describe("fromSearch", () => {
 	});
 
 	it("does not read a withheld flag back in", () => {
-		expect(fromSearch({ registry: "https://internal/" }).values.registry).toBeUndefined();
+		const { values } = fromSearch({ registry: "https://internal/", "registry-fallback": "" });
+
+		expect.soft(values.registry).toEqual([]);
+		expect.soft(values.registryFallback).toBe(false);
 	});
 
 	it("takes the last of a repeated flag, as a command line does", () => {
@@ -186,6 +190,7 @@ describe("validateSearch", () => {
 				layout: "single",
 				nonsense: "1",
 				registry: "https://internal/",
+				"registry-fallback": "",
 				timeout: "1.5",
 			}),
 		).toEqual({ spec: ["react"], layout: "single" });

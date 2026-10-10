@@ -1,5 +1,7 @@
 import * as Effect from "effect/Effect";
 
+import type { RegistryAnswer } from "./candidates.js";
+import { askRegistries } from "./candidates.js";
 import type { Ecosystem } from "./ecosystem/ecosystem.js";
 import { formatPackage } from "./ecosystem/ecosystems.js";
 import { Phase } from "./enums/phase.js";
@@ -9,8 +11,7 @@ import { lockedKey } from "./lockfile/key.js";
 import type { LockedEdge, LockedRoot, LockedTree } from "./lockfile/types.js";
 import type { ResolveOptions } from "./options.js";
 import * as Progress from "./progress.js";
-import type { PackageManifest } from "./registry.js";
-import { Registry } from "./registry.js";
+import type { Registry } from "./registry.js";
 import type {
 	PackageKey,
 	Reason,
@@ -19,9 +20,12 @@ import type {
 	ResolvedPackage,
 	RootResolution,
 } from "./resolve.js";
-import { keyOf, recordResolved, resolveBeside } from "./resolve.js";
+import { answerKey, keyOf, recordResolved, resolveBeside } from "./resolve.js";
 import type { PackageSpec } from "./spec.js";
 import { formatSpec } from "./spec.js";
+
+/** A pinned version as its registry publishes it, and which registry that is. */
+type LockedManifest = Pick<ResolvedPackage, "manifest" | "registry">;
 
 /** Options for a lockfile-pinned resolution. */
 export type LockedResolveOptions = ResolveOptions & {
@@ -75,7 +79,7 @@ export const resolveLocked = (
 		// today, so a lockfile pinning `tslib@2.6.0` would still gain a 2.8.1 that
 		// CI never installed. The registry is asked only for what a lockfile does
 		// not record.
-		const manifests = yield* fetchManifests(lock, reachable, options);
+		const { manifests, answers } = yield* fetchManifests(lock, reachable, options);
 
 		const warnings: Array<ResolutionWarning> = lock.warnings.map((message) => ({ message }));
 		const resolved = new Map<PackageKey, ResolvedPackage>();
@@ -136,11 +140,14 @@ export const resolveLocked = (
 
 		// Once the pinned graph is complete, so that no range a spec brings in can
 		// move a version the lockfile chose.
-		const resolution = yield* resolveBeside(specs, options, {
-			roots: rootResolutions,
-			packages: [...resolved.values()],
-			warnings,
-		});
+		// A spec may name a package the lockfile pins. It reads the answer the
+		// lockfile's walk was given, so one package has one registry in the run.
+		const resolution = yield* resolveBeside(
+			specs,
+			options,
+			{ roots: rootResolutions, packages: [...resolved.values()], warnings },
+			new Map([...answers].map(([name, answer]) => [answerKey(ecosystem.id, name), answer])),
+		);
 
 		yield* Progress.emit({ _tag: "PhaseCompleted", phase: Phase.Resolve });
 
@@ -263,13 +270,15 @@ const fetchManifests = (
 	reachable: ReadonlySet<string>,
 	options: LockedResolveOptions,
 ): Effect.Effect<
-	ReadonlyMap<string, PackageManifest>,
+	{
+		readonly manifests: ReadonlyMap<string, LockedManifest>;
+		/** The registry answer each manifest was read from, by package name. */
+		readonly answers: ReadonlyMap<string, RegistryAnswer>;
+	},
 	BundlerError,
 	Registry | Progress.Progress
 > =>
 	Effect.gen(function* () {
-		const registry = yield* Registry;
-
 		const wanted = new Map<string, Array<string>>();
 		for (const key of reachable) {
 			const pkg = lock.packages.get(key);
@@ -279,46 +288,56 @@ const fetchManifests = (
 			else versions.push(pkg.version);
 		}
 
-		const manifests = new Map<string, PackageManifest>();
-		const missing: Array<{ name: string; version: string; detail: string }> = [];
+		const manifests = new Map<string, LockedManifest>();
+		const answers = new Map<string, RegistryAnswer>();
+		const missing: Array<{ name: string; version: string; detail: string; registry: string }> =
+			[];
 
 		const fetched = yield* Effect.forEach(
 			[...wanted.entries()],
 			([name, versions]) =>
-				registry.packument(name).pipe(
-					Effect.map((packument) => ({ name, versions, packument })),
+				askRegistries(name, options.registryFallback).pipe(
+					Effect.map((answer) => ({ name, versions, answer, asked: answer.registry })),
 					// A package the registry has never heard of is the same problem as a
 					// version it no longer serves, and belongs in the same report.
 					Effect.catch((error) =>
 						error._tag === "PackageNotFoundError"
-							? Effect.succeed({ name, versions, packument: null })
+							? Effect.succeed({
+									name,
+									versions,
+									answer: null,
+									asked: error.registry,
+								})
 							: Effect.fail(error),
 					),
 				),
 			{ concurrency: options.concurrency },
 		);
 
-		for (const { name, versions, packument } of fetched) {
+		for (const { name, versions, answer, asked: registry } of fetched) {
+			if (answer !== null) answers.set(name, answer);
+
 			for (const version of versions) {
-				if (packument === null) {
-					missing.push({ name, version, detail: "package not found" });
+				if (answer === null) {
+					missing.push({ name, version, detail: "package not found", registry });
 					continue;
 				}
 
-				const manifest = packument.versions[version];
+				const manifest = answer.packument.versions[version];
 				if (manifest === undefined) {
 					missing.push({
 						name,
 						version,
+						registry,
 						detail: describeAvailable(
-							Object.keys(packument.versions),
+							Object.keys(answer.packument.versions),
 							options.ecosystems.default,
 						),
 					});
 					continue;
 				}
 
-				manifests.set(lockedKey(name, version), manifest);
+				manifests.set(lockedKey(name, version), { manifest, registry: answer.registry });
 				yield* Progress.emit({
 					_tag: "PackageResolved",
 					name,
@@ -329,17 +348,14 @@ const fetchManifests = (
 			}
 		}
 
-		if (missing.length > 0) {
+		const [first] = missing;
+		if (first !== undefined) {
 			return yield* Effect.fail(
-				new LockfileOutOfDateError(
-					lock.path,
-					registry.registryFor(missing[0]?.name ?? ""),
-					missing,
-				),
+				new LockfileOutOfDateError(lock.path, first.registry, missing),
 			);
 		}
 
-		return manifests;
+		return { manifests, answers };
 	});
 
 const describeAvailable = (available: ReadonlyArray<string>, ecosystem: Ecosystem): string => {
@@ -362,7 +378,7 @@ const describeAvailable = (available: ReadonlyArray<string>, ecosystem: Ecosyste
  */
 const walkLocked = (input: {
 	readonly lock: LockedTree;
-	readonly manifests: ReadonlyMap<string, PackageManifest>;
+	readonly manifests: ReadonlyMap<string, LockedManifest>;
 	readonly options: LockedResolveOptions;
 	readonly seed: string;
 	readonly rootSpec: string;
@@ -380,9 +396,9 @@ const walkLocked = (input: {
 		const next = queue.pop();
 		if (next === undefined) continue;
 
-		const manifest = input.manifests.get(next.key);
+		const fetched = input.manifests.get(next.key);
 		const locked = input.lock.packages.get(next.key);
-		if (manifest === undefined || locked === undefined) continue;
+		if (fetched === undefined || locked === undefined) continue;
 
 		const pkg = {
 			ecosystem: ecosystem.id,
@@ -390,7 +406,7 @@ const walkLocked = (input: {
 			version: locked.version,
 		};
 		const key = keyOf(pkg);
-		recordResolved(input.resolved, key, { ...pkg, manifest }, next.reason);
+		recordResolved(input.resolved, key, { ...pkg, ...fetched }, next.reason);
 
 		if (closure.has(key)) continue;
 		closure.add(key);
@@ -425,9 +441,9 @@ const walkLocked = (input: {
 /** Whether the ecosystem keeps the package a locked edge pins, for the run's platforms. */
 const includes = (
 	ecosystem: Ecosystem,
-	manifests: ReadonlyMap<string, PackageManifest>,
+	manifests: ReadonlyMap<string, LockedManifest>,
 	edge: LockedEdge,
 ): boolean => {
-	const manifest = manifests.get(lockedKey(edge.name, edge.version));
-	return manifest !== undefined && ecosystem.includes(edge, manifest);
+	const fetched = manifests.get(lockedKey(edge.name, edge.version));
+	return fetched !== undefined && ecosystem.includes(edge, fetched.manifest);
 };

@@ -207,14 +207,26 @@ export const sharedDescriptors = {
 		group: FlagGroup.Selection,
 		type: { _tag: "TextList" },
 	},
+	// One list for every ecosystem, split by the prefix a spec takes. What
+	// follows the prefix is the ecosystem's own to read.
 	registry: {
 		name: "registry",
 		alias: "r",
-		metavar: "URL",
+		metavar: "REGISTRY",
 		description:
-			"Registry to fetch from. Outranks every other source, including npm_config_registry (default: your .npmrc)",
+			"A registry to fetch from in place of the default one. Takes an ecosystem prefix as a spec does: npm:https://mirror.example. " +
+			"For npm, @scope=URL is asked first for that scope, and *=URL or all=URL for every other package, with your .npmrc registries left out. Repeatable (default: your .npmrc)",
 		group: FlagGroup.Registry,
-		type: { _tag: "Text", default: undefined },
+		type: { _tag: "TextList" },
+	},
+	// Off by default because a name missing from a private registry would be
+	// asked of the next one, which may be public.
+	registryFallback: {
+		name: "registry-fallback",
+		description:
+			"Ask a package's next registry when one does not know the package. Off by default, so only the first is asked",
+		group: FlagGroup.Registry,
+		type: { _tag: "Boolean", default: false },
 	},
 	// The second sentence is not pedantry: `npm run packall` exports
 	// `npm_config_registry`, so a run from inside a package script silently uses
@@ -231,7 +243,8 @@ export const sharedDescriptors = {
 	},
 	rewriteTarballHost: {
 		name: "rewrite-tarball-host",
-		description: "Fetch tarballs from --registry rather than the URL the registry returned",
+		description:
+			"Fetch tarballs from the registry that answered for the package rather than the URL it returned",
 		group: FlagGroup.Registry,
 		type: { _tag: "Boolean", default: false },
 	},

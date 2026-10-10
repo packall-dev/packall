@@ -10,17 +10,23 @@ export const defaultRegistry = (
 	fallback = "https://registry.npmjs.org/",
 ): string => normalizeRegistry(config.entries.get("registry") ?? fallback);
 
+/** A package's scope with its `@`, or `undefined` for a package that has none. */
+export const scopeOf = (packageName: string): string | undefined => {
+	if (!packageName.startsWith("@")) return undefined;
+	const slash = packageName.indexOf("/");
+	return slash === -1 ? packageName : packageName.slice(0, slash);
+};
+
+/** The registry a `@scope:registry` entry gives a package, when its scope has one. */
+export const scopedRegistry = (config: NpmrcConfig, packageName: string): string | undefined => {
+	const scope = scopeOf(packageName);
+	const scoped = scope === undefined ? undefined : config.entries.get(`${scope}:registry`);
+	return scoped !== undefined && scoped.length > 0 ? normalizeRegistry(scoped) : undefined;
+};
+
 /** The registry for a package, honouring `@scope:registry` entries. */
 export const registryForPackage = (
 	config: NpmrcConfig,
 	packageName: string,
 	fallback?: string,
-): string => {
-	if (packageName.startsWith("@")) {
-		const slash = packageName.indexOf("/");
-		const scope = slash === -1 ? packageName : packageName.slice(0, slash);
-		const scoped = config.entries.get(`${scope}:registry`);
-		if (scoped !== undefined && scoped.length > 0) return normalizeRegistry(scoped);
-	}
-	return defaultRegistry(config, fallback);
-};
+): string => scopedRegistry(config, packageName) ?? defaultRegistry(config, fallback);

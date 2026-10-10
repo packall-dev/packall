@@ -42,7 +42,9 @@ export type Config = {
 	readonly maxVersions: Option.Option<number>;
 	readonly includePrerelease: boolean;
 	readonly platform: ReadonlyArray<string>;
-	readonly registry: Option.Option<string>;
+	/** Every `--registry`, in the order given, ecosystem prefix included. */
+	readonly registry: ReadonlyArray<string>;
+	readonly registryFallback: boolean;
 	readonly npmrc: Option.Option<string>;
 	readonly rewriteTarballHost: boolean;
 	readonly timeout: number;

@@ -50,8 +50,18 @@ export type PluginRun = {
 	readonly platforms: PlatformFilter;
 };
 
+/** What a plugin is handed to build its registry backend. */
+export type BackendRun = PluginRun & {
+	/**
+	 * The `--registry` values that are this ecosystem's, in the order given,
+	 * each with its ecosystem prefix removed. The plugin reads the rest as its
+	 * ecosystem writes a registry.
+	 */
+	readonly registries: ReadonlyArray<string>;
+};
+
 /** A run as `definePlugin` hands it on, with the plugin's own flags typed. */
-export type OwnRun<Descriptors extends FlagDescriptors> = PluginRun & {
+export type OwnRun<Descriptors extends FlagDescriptors, Run extends PluginRun = PluginRun> = Run & {
 	/** The plugin's own flags, keyed as its descriptors are. */
 	readonly flags: FlagValues<Descriptors>;
 };
@@ -85,8 +95,11 @@ export type EcosystemPlugin<
 	readonly ecosystem: (run: PluginRun) => Ecosystem;
 	/** How long the registry's preflight check may take under `--timeout`. */
 	readonly preflightTimeoutMs: (requestTimeoutMs: number) => number;
-	/** Discovers the ecosystem's configuration and builds its registry backend. */
-	readonly backend: (run: PluginRun) => Effect.Effect<RegistryBackend, never, Requirements>;
+	/**
+	 * Discovers the ecosystem's configuration and builds its registry backend.
+	 * Fails when a `--registry` value is not one the ecosystem can read.
+	 */
+	readonly backend: (run: BackendRun) => Effect.Effect<RegistryBackend, Error, Requirements>;
 };
 
 /**
@@ -97,11 +110,11 @@ export const definePlugin = <const Descriptors extends FlagDescriptors, Requirem
 	plugin: Pick<EcosystemPlugin<Descriptors>, "id" | "descriptors" | "preflightTimeoutMs"> & {
 		readonly ecosystem: (run: OwnRun<Descriptors>) => Ecosystem;
 		readonly backend: (
-			run: OwnRun<Descriptors>,
-		) => Effect.Effect<RegistryBackend, never, Requirements>;
+			run: OwnRun<Descriptors, BackendRun>,
+		) => Effect.Effect<RegistryBackend, Error, Requirements>;
 	},
 ): EcosystemPlugin<Descriptors, Requirements> => {
-	const own = (run: PluginRun): OwnRun<Descriptors> => ({
+	const own = <Run extends PluginRun>(run: Run): OwnRun<Descriptors, Run> => ({
 		...run,
 		// oxlint-disable-next-line typescript/consistent-type-assertions -- The command parses these values with flags built from `descriptors`, so they have the types it maps to. Without the cast every plugin would narrow each of its flags by hand.
 		flags: run.config.ecosystemFlags as FlagValues<Descriptors>,

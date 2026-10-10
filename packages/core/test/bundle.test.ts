@@ -210,6 +210,21 @@ describe("bundle — per-spec layout (the default)", () => {
 			expect(entries).toContain("util/util-1.0.0.tgz");
 		}
 	});
+
+	// Only the second registry holds these bytes. Asked of the first, the
+	// download would fail its checksum.
+	it("downloads a package from the registry that answered for it", async () => {
+		const result = await runBundle(
+			["private@1.0.0"],
+			{ registryFallback: true },
+			{
+				mirrors: {
+					"https://second.test/": { private: { "1.0.0": { content: "second's" } } },
+				},
+			},
+		);
+		expect(result.artifacts).toHaveLength(1);
+	});
 });
 
 describe("bundle — specs beside a lockfile", () => {

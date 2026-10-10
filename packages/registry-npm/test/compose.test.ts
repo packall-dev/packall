@@ -30,8 +30,8 @@ it("hands the backend's packument straight to npm's ecosystem", async () => {
 	const npm = new NpmEcosystem();
 
 	const packument = await Effect.runPromise(
-		make({ registry: REGISTRY, skipPreflight: true, retry: noRetry }).pipe(
-			Effect.flatMap((registry) => registry.packument("demo")),
+		make({ skipPreflight: true, retry: noRetry }).pipe(
+			Effect.flatMap((registry) => registry.packument("demo", REGISTRY)),
 			Effect.provide(FetchHttpClient.layer),
 			Effect.provideService(FetchHttpClient.Fetch, fetch),
 		),

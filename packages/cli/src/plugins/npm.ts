@@ -1,8 +1,17 @@
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Result from "effect/Result";
 
-import { layer, NpmEcosystem, preflightTimeoutFor } from "@packall/registry-npm";
+import type { RegistryEntry, UnaskedEntry } from "@packall/registry-npm";
+import {
+	formatRegistryEntry,
+	layer,
+	NpmEcosystem,
+	parseRegistryEntry,
+	preflightTimeoutFor,
+	unaskedEntries,
+} from "@packall/registry-npm";
 import { FlagGroup } from "../descriptors.js";
 import { Npmrc } from "../npmrc.js";
 import { definePlugin } from "../plugin.js";
@@ -30,6 +39,42 @@ export const npmDescriptors = {
 } as const;
 
 /**
+ * Reads npm's `--registry` values, and fails naming every one that is not a
+ * URL, `@scope=<url>` or a catch-all.
+ */
+const parseRegistries = (
+	values: ReadonlyArray<string>,
+): Effect.Effect<ReadonlyArray<RegistryEntry>, Error> => {
+	const entries: Array<RegistryEntry> = [];
+	const invalid: Array<string> = [];
+	for (const value of values) {
+		const parsed = parseRegistryEntry(value);
+		if (Result.isSuccess(parsed)) entries.push(parsed.success);
+		else invalid.push(`    ${value}: ${parsed.failure}`);
+	}
+
+	return invalid.length === 0
+		? Effect.succeed(entries)
+		: Effect.fail(
+				new Error(
+					`Unrecognised --registry value(s) for ${id}:\n${invalid.join("\n")}\n` +
+						"  Expected a URL, @scope=<url> for one scope, or *=<url> for every other package.\n" +
+						`  e.g. https://mirror.example · ${id}:@acme=https://npm.acme.example · ${id}:all=https://mirror.example`,
+				),
+			);
+};
+
+/** Says that a `--registry` value can never be asked, and what would change that. */
+const unaskedWarning = ({ entry, behind }: UnaskedEntry): string => {
+	const written = `--registry ${formatRegistryEntry(entry)} is never asked`;
+
+	return entry._tag === "Default" && behind._tag === "CatchAll"
+		? `${written}: ${formatRegistryEntry(behind)} replaces the default registry.`
+		: `${written}: ${behind.url} is ahead of it. ` +
+				`Pass --registry-fallback to ask it for a package the first does not know.`;
+};
+
+/**
  * npm, as a command takes it: the rules of `NpmEcosystem`, the registry
  * backend of `@packall/registry-npm`, and `--optional` and `--peer`.
  *
@@ -47,16 +92,20 @@ export const npmPlugin = definePlugin({
 			platforms,
 		}),
 	preflightTimeoutMs: (requestTimeoutMs) => preflightTimeoutFor({}, requestTimeoutMs),
-	backend: ({ config }) =>
+	backend: ({ config, registries }) =>
 		Effect.gen(function* () {
+			const entries = yield* parseRegistries(registries);
 			const transport = yield* Transport;
 			const npmrc = yield* Npmrc;
 			const loaded = yield* npmrc.load(Option.getOrUndefined(config.npmrc));
 
 			return {
-				warnings: loaded.warnings,
+				warnings: [
+					...loaded.warnings,
+					...unaskedEntries(entries, config.registryFallback).map(unaskedWarning),
+				],
 				layer: layer({
-					registry: Option.getOrUndefined(config.registry),
+					registries: entries,
 					npmrc: loaded.config,
 					requestTimeoutMs: config.timeout,
 					retry: {

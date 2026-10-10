@@ -17,8 +17,12 @@ import * as Layer from "effect/Layer";
 
 import { HashEncoding } from "../src/enums/hash-encoding.js";
 import type { BundlerError } from "../src/errors.js";
-import { PackageNotFoundError, RegistryUnreachableError } from "../src/errors.js";
-import type { DistHash, Edge, PackageManifest, Packument } from "../src/registry.js";
+import {
+	AuthenticationError,
+	PackageNotFoundError,
+	RegistryUnreachableError,
+} from "../src/errors.js";
+import type { DistHash, Edge, PackageDist, PackageManifest, Packument } from "../src/registry.js";
 import { Registry } from "../src/registry.js";
 import type { FakeMetadata } from "./fake-ecosystem.js";
 
@@ -55,11 +59,23 @@ export type FakeRegistryOptions = {
 	/** Package names that should behave as if the host were unreachable. */
 	readonly unreachable?: ReadonlyArray<string>;
 	/**
+	 * Package names the first registry does not know the first `n` times it is
+	 * asked, and answers for after that.
+	 */
+	readonly absentTimes?: Record<string, number>;
+	/** Package names the first registry rejects with a 401. */
+	readonly unauthorized?: ReadonlyArray<string>;
+	/**
 	 * Package names that fail `n` times before succeeding, for exercising retry.
 	 * The counter is shared across the whole registry instance.
 	 */
 	readonly failTimes?: Record<string, number>;
 	readonly registryUrl?: string;
+	/**
+	 * More registries, by URL, each with its own catalog. Every package's
+	 * candidates are `registryUrl` and then these, in the order written.
+	 */
+	readonly mirrors?: Record<string, Catalog>;
 	/** Make `preflight` fail, as it would with no network. */
 	readonly preflightFails?: boolean;
 	/**
@@ -73,6 +89,10 @@ export type FakeRegistryOptions = {
 export type CallLog = {
 	readonly packuments: Array<string>;
 	readonly downloads: Array<string>;
+	/** Each packument request as `<registry> <name>`. */
+	readonly asked: Array<string>;
+	/** Each download as `<registry> <name>@<version>`. */
+	readonly served: Array<string>;
 };
 
 const tarballContent = (name: string, version: string): string => `fake-tarball:${name}@${version}`;
@@ -89,11 +109,27 @@ export const makeFakeRegistry = (
 	options: FakeRegistryOptions = {},
 ): { readonly service: Registry.Service; readonly log: CallLog } => {
 	const registryUrl = options.registryUrl ?? "https://fake.registry.test/";
-	const log: CallLog = { packuments: [], downloads: [] };
+	const catalogs: Record<string, Catalog> = { [registryUrl]: catalog, ...options.mirrors };
+	const log: CallLog = { packuments: [], downloads: [], asked: [], served: [] };
 	const remainingFailures = new Map<string, number>(Object.entries(options.failTimes ?? {}));
+	const remainingAbsences = new Map<string, number>(Object.entries(options.absentTimes ?? {}));
 
-	const buildPackument = (name: string): Packument | null => {
-		const versions = catalog[name];
+	/** Whether the first registry is still to answer that it does not know `name`. */
+	const isAbsent = (name: string, registry: string): boolean => {
+		const absences = registry === registryUrl ? (remainingAbsences.get(name) ?? 0) : 0;
+		if (absences > 0) remainingAbsences.set(name, absences - 1);
+		return absences > 0;
+	};
+
+	/** What `registry` publishes under `name`, if it knows the name at this point. */
+	const versionsOf = (name: string, registry: string): Record<string, VersionSpec> | undefined =>
+		isAbsent(name, registry) ? undefined : catalogs[registry]?.[name];
+
+	const buildPackument = (
+		name: string,
+		registry: string,
+		versions: Record<string, VersionSpec> | undefined,
+	): Packument | null => {
 		if (versions === undefined) return null;
 
 		const manifests: Record<string, PackageManifest<undefined, FakeMetadata>> = {};
@@ -112,7 +148,7 @@ export const makeFakeRegistry = (
 				deprecated: spec.deprecated,
 				dists: [
 					{
-						tarball: `${registryUrl}${name}/${filename}`,
+						tarball: `${registry}${name}/${filename}`,
 						filename,
 						hashes:
 							spec.noIntegrity === true
@@ -133,7 +169,7 @@ export const makeFakeRegistry = (
 
 	const service: Registry.Service = {
 		kind: "fake",
-		registryFor: () => registryUrl,
+		candidates: () => [registryUrl, ...Object.keys(options.mirrors ?? {})],
 
 		preflight:
 			options.preflightFails === true
@@ -144,17 +180,21 @@ export const makeFakeRegistry = (
 					)
 				: Effect.void,
 
-		packument: (name: string): Effect.Effect<Packument, BundlerError> =>
+		packument: (name: string, registry: string): Effect.Effect<Packument, BundlerError> =>
 			// The branches below fail with two different error classes, so the
 			// callback's return type has to be named or it infers as a union of
 			// Effect types rather than one Effect with a union error channel.
 			Effect.suspend((): Effect.Effect<Packument, BundlerError> => {
 				log.packuments.push(name);
+				log.asked.push(`${registry} ${name}`);
 
-				if (options.unreachable?.includes(name)) {
+				if (registry === registryUrl && options.unreachable?.includes(name)) {
 					return Effect.fail(
 						new RegistryUnreachableError(registryUrl, "connection refused"),
 					);
+				}
+				if (registry === registryUrl && options.unauthorized?.includes(name)) {
+					return Effect.fail(new AuthenticationError(registryUrl, 401, name));
 				}
 
 				const failures = remainingFailures.get(name) ?? 0;
@@ -165,17 +205,22 @@ export const makeFakeRegistry = (
 					);
 				}
 
-				const packument = buildPackument(name);
+				const packument = buildPackument(name, registry, versionsOf(name, registry));
 				return packument === null
-					? Effect.fail(new PackageNotFoundError(name, registryUrl))
+					? Effect.fail(new PackageNotFoundError(name, registry))
 					: Effect.succeed(packument);
 			}),
 
-		download: (manifest: PackageManifest): Effect.Effect<Uint8Array, BundlerError> =>
+		download: (
+			manifest: PackageManifest,
+			_dist: PackageDist,
+			registry: string,
+		): Effect.Effect<Uint8Array, BundlerError> =>
 			Effect.suspend(() => {
 				const key = `${manifest.name}@${manifest.version}`;
 				log.downloads.push(key);
-				const spec = catalog[manifest.name]?.[manifest.version];
+				log.served.push(`${registry} ${key}`);
+				const spec = catalogs[registry]?.[manifest.name]?.[manifest.version];
 				const content = spec?.content ?? tarballContent(manifest.name, manifest.version);
 				const bytes = Effect.succeed(new TextEncoder().encode(content));
 				return options.downloadDelayMs === undefined

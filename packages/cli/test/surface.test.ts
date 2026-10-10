@@ -70,6 +70,7 @@ describe("command surface — defaults", () => {
 		["includePrerelease", false],
 		["optional", true],
 		["peer", true],
+		["registryFallback", false],
 		["rewriteTarballHost", false],
 		["timeout", 10_000],
 		["retries", 3],
@@ -105,14 +106,13 @@ describe("command surface — defaults", () => {
 		["layoutThreshold", undefined],
 		["archiveName", undefined],
 		["maxVersions", undefined],
-		["registry", undefined],
 		["force", undefined],
 		["ecosystem", undefined],
 	])("%s is absent unless given", async (key, expected) => {
 		expect(await valueOf(["ms"], key)).toBe(expected);
 	});
 
-	it.each([["platform"], ["forceSpec"], ["spec"], ["specFile"]])(
+	it.each([["platform"], ["forceSpec"], ["spec"], ["specFile"], ["registry"]])(
 		"%s collects into an empty list",
 		async (key) => {
 			expect(await valueOf(["ms"], key)).toEqual([]);

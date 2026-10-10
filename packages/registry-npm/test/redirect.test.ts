@@ -57,8 +57,8 @@ const clientFor = (responses: Record<string, () => Response>, seen: Array<Seen>)
 
 const download = (responses: Record<string, () => Response>, seen: Array<Seen>) =>
 	Effect.runPromise(
-		make({ registry: REGISTRY, npmrc, skipPreflight: true }).pipe(
-			Effect.flatMap((registry) => registry.download(manifest, manifest.dists[0])),
+		make({ npmrc, skipPreflight: true }).pipe(
+			Effect.flatMap((registry) => registry.download(manifest, manifest.dists[0], REGISTRY)),
 			Effect.provideService(HttpClient.HttpClient, clientFor(responses, seen)),
 		),
 	);

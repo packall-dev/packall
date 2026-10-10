@@ -350,15 +350,17 @@ const runBundle = (
 
 		yield* Progress.emit({ _tag: "PhaseStarted", phase: Phase.Archive });
 
+		// The manifest names one registry: the first one on the list of the
+		// first package asked for. Other packages may have come from another.
+		const [firstRoot] = resolution.roots;
+		const [headerRegistry] = registry.candidates(firstRoot?.spec.name ?? "");
+
 		const input: EmitInput = {
 			resolution,
 			options,
 			packagesDir,
 			report,
-			registryInfo: {
-				kind: registry.kind,
-				url: registry.registryFor(resolution.roots[0]?.spec.name ?? ""),
-			},
+			registryInfo: { kind: registry.kind, url: headerRegistry },
 		};
 
 		const artifacts = yield* emit(input, staging);

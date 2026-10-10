@@ -195,14 +195,17 @@ permanent answer; retrying it three times only makes a typo take twelve seconds 
 404s, authentication failures and integrity mismatches are never retried.
 
 **FR-8 — Registry-agnostic.** ✅
-See NFR-1. `--registry` overrides; `--rewrite-tarball-host` fetches tarballs from it rather
-than from the URL the packument returned.
+See NFR-1. `--registry` is a list, split by ecosystem prefix, and each ecosystem reads its own
+entries. `--rewrite-tarball-host` fetches a tarball from the registry that answered for its
+package rather than from the URL the packument returned.
 
 **FR-14 — `.npmrc` discovery, per-scope registries and auth.** ✅
 npm's own precedence order, highest first: `$NPM_CONFIG_REGISTRY` (the default registry and
 nothing else), an explicit `--npmrc`, `$NPM_CONFIG_USERCONFIG`, `./.npmrc`, `~/.npmrc`. The
 environment outranking an explicitly named file is npm's rule, not a convenience — `--npmrc`
-names a file, and the environment beats every file. `--registry` outranks all of it.
+names a file, and the environment beats every file. A bare `--registry` outranks all of it for
+the default registry and leaves a `@scope:registry` line in force. A `@scope=` or `*=` entry
+outranks that line too.
 
 This is why pointing the tool at a corporate registry usually needs no configuration at all:
 the machine already has it. Per-scope registries mean one run can pull `@acme/*` from an
@@ -299,8 +302,9 @@ before anybody finds out by pressing F5. A link that restored artifacts would be
 run that did not happen.
 
 A parameter is validated against the flag it names, so one bad parameter costs that
-parameter rather than the command. `--registry` is the only flag withheld: a corporate
+parameter rather than the command. `--registry` is withheld: a corporate
 registry host is environment-specific data that should not leave the network it belongs to.
+`--registry-fallback` is withheld with it, because a link cannot carry the list it applies to.
 Flags naming files travel with a caveat — the path travels, the file does not — because
 dropping them silently produces a link that runs a _different command_ than the one shared.
 
@@ -308,7 +312,7 @@ dropping them silently produces a link that runs a _different command_ than the 
 `package.json`, lockfiles, spec lists and `.npmrc` are parsed client-side. See NFR-5.
 
 **FR-W7 — Controls are generated from the CLI's own descriptors.** ✅
-All 28 flags. Controls are chosen by meaning rather than by type: a default-on boolean is a
+All 32 flags. Controls are chosen by meaning rather than by type: a default-on boolean is a
 switch whose off position emits `--no-x`; `--force` is three-valued because absent means
 "ask", which is not `--no-force`; repeatable flags are chips. Dependencies disable rather
 than hide.

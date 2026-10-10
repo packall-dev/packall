@@ -86,6 +86,7 @@ const resolvedPackage = (
 		metadata: { os, cpu },
 		dists: [{ tarball: `https://registry/${name}`, filename: `${name}-1.0.0.tgz`, hashes: [] }],
 	},
+	registry: "https://registry/",
 	reasons: [],
 });
 
@@ -278,6 +279,7 @@ const options: BundleContext = {
 	allVersions: false,
 	includePrerelease: false,
 	concurrency: 10,
+	registryFallback: false,
 	layout: "per-spec",
 	outDir: "./out",
 	dryRun: false,
@@ -313,6 +315,7 @@ const result = (overrides: Partial<BundleResult> = {}): BundleResult => ({
 					metadata: {},
 					dists: [reactDist],
 				},
+				registry: "https://registry.npmjs.org/",
 				reasons: [{ _tag: "Root", spec: "react@18.2.0" }],
 			},
 		],
@@ -486,6 +489,24 @@ describe("Summary.equivalentCommand", () => {
 				testTty(),
 			),
 		).toBe("packall ms@2.1.3 --spec-file ./approved.txt --spec-file ./extra.txt");
+	});
+
+	it("echoes every --registry as it was typed, and --registry-fallback", () => {
+		expect(
+			Summary.equivalentCommand(
+				{
+					...echo,
+					file: undefined,
+					specs: ["ms@2.1.3"],
+					registries: ["https://mirror.example", "npm:*=https://other.example"],
+					registryFallback: true,
+				},
+				testTty(),
+			),
+		).toBe(
+			'packall ms@2.1.3 --registry "https://mirror.example" ' +
+				'--registry "npm:*=https://other.example" --registry-fallback',
+		);
 	});
 
 	it("echoes --spec-file beside --file", () => {
@@ -771,7 +792,8 @@ describe("collectInput", () => {
 		includePrerelease: false,
 		ecosystemFlags: { optional: true, peer: true },
 		platform: [],
-		registry: Option.none(),
+		registry: [],
+		registryFallback: false,
 		npmrc: Option.none(),
 		rewriteTarballHost: false,
 		timeout: 10_000,

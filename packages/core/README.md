@@ -17,11 +17,17 @@ archive support is available explicitly from `@packall/core/node`.
 ## Registry service
 
 Implement or provide `Registry` when embedding the engine. A registry backend supplies
-three operations:
+four operations:
 
 - `preflight` checks that the registry is reachable.
-- `packument(name)` reads package metadata and published versions.
-- `download(manifest, dist)` returns the bytes of one file from `manifest.dists`.
+- `candidates(name)` lists the registries to ask for a package, in order. A backend with one
+  registry returns it alone.
+- `packument(name, registry)` reads package metadata and published versions from one of them.
+- `download(manifest, dist, registry)` returns the bytes of one file from `manifest.dists`, from
+  the registry whose `packument` returned the manifest.
+
+The engine asks the first candidate. With `registryFallback` on, it asks the next when one fails
+with `PackageNotFoundError`, and no other failure moves on.
 
 The engine then handles the dependency walk, lockfile pinning, integrity verification,
 progress reporting, manifests, layouts, and archive planning. A manifest lists the version's

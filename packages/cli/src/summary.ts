@@ -75,7 +75,9 @@ export type CommandEcho = {
 	/** Overwrite stance actually in force. */
 	readonly force?: ForceMode | undefined;
 	readonly forceSpecs?: ReadonlyArray<string> | undefined;
-	readonly registry?: string | undefined;
+	/** Every `--registry`, as it was typed. */
+	readonly registries?: ReadonlyArray<string> | undefined;
+	readonly registryFallback?: boolean | undefined;
 	readonly archiveName?: string | undefined;
 };
 
@@ -128,6 +130,12 @@ export const quoteArgument = (argument: string): string =>
 export const specArgument = (spec: string): string =>
 	spec.startsWith("-") ? `--${sharedDescriptors.spec.name}=${spec}` : spec;
 
+/** Every `--registry` as it was typed, and `--registry-fallback` when it was on. */
+const registryArguments = (echo: CommandEcho): ReadonlyArray<string> => [
+	...(echo.registries ?? []).flatMap((registry) => ["--registry", quoteArgument(registry)]),
+	...(echo.registryFallback === true ? ["--registry-fallback"] : []),
+];
+
 /**
  * The command that reproduces this run non-interactively.
  *
@@ -174,7 +182,7 @@ export const equivalentCommand = (echo: CommandEcho, tty: Tty.Service): string =
 	if (echo.forceSpecs !== undefined && echo.forceSpecs.length > 0) {
 		parts.push("--force-spec", quoteArgument(echo.forceSpecs.join(",")));
 	}
-	if (echo.registry !== undefined) parts.push("--registry", quoteArgument(echo.registry));
+	parts.push(...registryArguments(echo));
 	if (echo.archiveName !== undefined)
 		parts.push("--archive-name", quoteArgument(echo.archiveName));
 
