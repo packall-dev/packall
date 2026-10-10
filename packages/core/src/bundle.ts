@@ -53,9 +53,12 @@ export type BundleResult = {
 	readonly artifacts: ReadonlyArray<BundleArtifact>;
 	/** Total bytes downloaded from the registry. */
 	readonly downloadedBytes: number;
-	/** Keys of the packages with a file the registry advertised no usable checksum for. */
+	/**
+	 * Keys of the packages with a file whose `hashes` is empty. A file with
+	 * only checksums the engine cannot compute is not counted.
+	 */
 	readonly unverified: ReadonlyArray<PackageKey>;
-	/** How many files of each package in `unverified` had no usable checksum. */
+	/** How many files of each package in `unverified` have an empty `hashes`. */
 	readonly unverifiedFiles: ReadonlyMap<PackageKey, number>;
 	readonly dryRun: boolean;
 };

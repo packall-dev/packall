@@ -25,7 +25,7 @@ For a package with several files:
 In `@packall/core`:
 
 - `BundleResult.unverifiedFiles` is new. It maps each package in `unverified` to the number of its
-  files that had no usable checksum.
+  files that came with no checksum.
 - The `sizes` passed to `buildManifest` holds a list of byte counts for each package, one for
   each file in the order of `dists`. It held one number.
 - `IntegrityError.filename` names the file that failed when its package has more than one. The

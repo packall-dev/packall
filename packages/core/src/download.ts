@@ -21,9 +21,12 @@ import { keyOf } from "./resolve.js";
 export type DownloadReport = {
 	/** Bytes written for each package, by package key: one number for each of its files, in the order of `dists`. */
 	readonly sizes: ReadonlyMap<PackageKey, ReadonlyArray<number>>;
-	/** Keys of the packages with a file the registry advertised no usable checksum for. */
+	/**
+	 * Keys of the packages with a file whose `hashes` is empty. A file with
+	 * only checksums the engine cannot compute is not counted.
+	 */
 	readonly unverified: ReadonlyArray<PackageKey>;
-	/** How many files of each package in `unverified` had no usable checksum. */
+	/** How many files of each package in `unverified` have an empty `hashes`. */
 	readonly unverifiedFiles: ReadonlyMap<PackageKey, number>;
 	readonly totalBytes: number;
 };
