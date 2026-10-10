@@ -70,7 +70,7 @@ export const formatRegistryEntry = (entry: RegistryEntry): string => {
 const urlsOf = (
 	entries: ReadonlyArray<RegistryEntry>,
 	keep: (entry: RegistryEntry) => boolean,
-): ReadonlyArray<string> => entries.filter(keep).map((entry) => entry.url);
+): ReadonlyArray<string> => entries.flatMap((entry) => (keep(entry) ? entry.url : []));
 
 /**
  * The registries to ask for a package, in order:

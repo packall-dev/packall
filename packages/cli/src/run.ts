@@ -81,19 +81,18 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 		}));
 		const isPrimary = (id: string | undefined): boolean =>
 			id === undefined || id === primary.id;
-		const unused = registries
-			.filter(({ ecosystem }) => !isPrimary(ecosystem?.id))
-			.map(
-				({ value }) =>
-					`--registry ${value} is not used: this run fetches from ${primary.id}'s registry.`,
-			);
+		const unused = registries.flatMap(({ ecosystem, value }) =>
+			isPrimary(ecosystem?.id)
+				? []
+				: `--registry ${value} is not used: this run fetches from ${primary.id}'s registry.`,
+		);
 
 		const backend = yield* primary.backend({
 			config,
 			platforms,
-			registries: registries
-				.filter(({ ecosystem }) => isPrimary(ecosystem?.id))
-				.map(({ text }) => text),
+			registries: registries.flatMap(({ ecosystem, text }) =>
+				isPrimary(ecosystem?.id) ? text : [],
+			),
 		});
 
 		// Printed here rather than collected for the summary, and the difference
