@@ -145,7 +145,8 @@ export declare namespace Registry {
  *
  * const program = Effect.gen(function*() {
  *   const registry = yield* Registry
- *   return yield* registry.packument("lodash")
+ *   const [first] = registry.candidates("lodash")
+ *   return yield* registry.packument("lodash", first)
  * })
  * ```
  */

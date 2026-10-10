@@ -58,6 +58,11 @@ export type FakeRegistryOptions = {
 	readonly distTags?: Record<string, Record<string, string>>;
 	/** Package names that should behave as if the host were unreachable. */
 	readonly unreachable?: ReadonlyArray<string>;
+	/**
+	 * Package names the first registry does not know the first `n` times it is
+	 * asked, and answers for after that.
+	 */
+	readonly absentTimes?: Record<string, number>;
 	/** Package names the first registry rejects with a 401. */
 	readonly unauthorized?: ReadonlyArray<string>;
 	/**
@@ -107,6 +112,18 @@ export const makeFakeRegistry = (
 	const catalogs: Record<string, Catalog> = { [registryUrl]: catalog, ...options.mirrors };
 	const log: CallLog = { packuments: [], downloads: [], asked: [], served: [] };
 	const remainingFailures = new Map<string, number>(Object.entries(options.failTimes ?? {}));
+	const remainingAbsences = new Map<string, number>(Object.entries(options.absentTimes ?? {}));
+
+	/** Whether the first registry is still to answer that it does not know `name`. */
+	const isAbsent = (name: string, registry: string): boolean => {
+		const absences = registry === registryUrl ? (remainingAbsences.get(name) ?? 0) : 0;
+		if (absences > 0) remainingAbsences.set(name, absences - 1);
+		return absences > 0;
+	};
+
+	/** What `registry` publishes under `name`, if it knows the name at this point. */
+	const versionsOf = (name: string, registry: string): Record<string, VersionSpec> | undefined =>
+		isAbsent(name, registry) ? undefined : catalogs[registry]?.[name];
 
 	const buildPackument = (
 		name: string,
@@ -188,7 +205,7 @@ export const makeFakeRegistry = (
 					);
 				}
 
-				const packument = buildPackument(name, registry, catalogs[registry]?.[name]);
+				const packument = buildPackument(name, registry, versionsOf(name, registry));
 				return packument === null
 					? Effect.fail(new PackageNotFoundError(name, registry))
 					: Effect.succeed(packument);

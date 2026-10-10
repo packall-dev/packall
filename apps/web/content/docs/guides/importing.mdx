@@ -56,8 +56,10 @@ bundle**:
 `prod:scheduler@0.27.0`, `optional:esbuild@0.21.5` — so "why is this here" has an answer
 that does not require re-running anything.
 
-The manifest header records the registry the packages came from, the options the run
-used, and the tool version that produced it.
+The manifest header records a registry, the options the run used, and the tool version that
+produced it. The registry is the first one on the list for the first package you asked for.
+With [more than one registry](/docs/guides/private-registries#more-than-one-registry) a package
+may have come from another, and the manifest does not yet say which.
 
 ## Verifying after the crossing
 

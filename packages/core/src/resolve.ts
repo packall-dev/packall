@@ -167,11 +167,20 @@ type WalkState = {
 	readonly warningKeys: Set<string>;
 };
 
-/** A walk state that starts from `base`: its packages are resolved, its warnings given. */
-const makeWalkState = (base: Pick<Resolution, "packages" | "warnings">): WalkState => ({
+/** The key a package's registry answer is held under: two ecosystems may share a name. */
+export const answerKey = (ecosystem: string, name: string): string => `${ecosystem}:${name}`;
+
+/**
+ * A walk state that starts from `base`: its packages are resolved, its
+ * warnings given, and `answers` already hold for the packages they name.
+ */
+const makeWalkState = (
+	base: Pick<Resolution, "packages" | "warnings">,
+	answers: ReadonlyMap<string, RegistryAnswer>,
+): WalkState => ({
 	resolved: new Map(base.packages.map((pkg) => [keyOf(pkg), pkg])),
 	edges: new Map(),
-	packuments: new Map(),
+	packuments: new Map(answers),
 	warnings: [...base.warnings],
 	warningKeys: new Set(base.warnings.map(warningKey)),
 });
@@ -192,7 +201,8 @@ const addWarning = (state: WalkState, warning: ResolutionWarning): void => {
  *
  * Two fibers in the same wave can race here and both fetch. That is one
  * duplicated GET at worst, and de-racing it would cost more complexity than it
- * saves.
+ * saves. The first answer to arrive is the one both keep, so a package has one
+ * registry for the whole run even if two registries answered.
  */
 const getPackument = (
 	state: WalkState,
@@ -201,12 +211,13 @@ const getPackument = (
 	options: ResolveOptions,
 ): Effect.Effect<RegistryAnswer, BundlerError, Registry> =>
 	Effect.gen(function* () {
-		const key = `${ecosystem}:${name}`;
+		const key = answerKey(ecosystem, name);
 		const cached = state.packuments.get(key);
 		if (cached !== undefined) return cached;
 		const answer = yield* askRegistries(name, options.registryFallback);
-		state.packuments.set(key, answer);
-		return answer;
+		const first = state.packuments.get(key) ?? answer;
+		state.packuments.set(key, first);
+		return first;
 	});
 
 /* -------------------------------------------------------------------------- */
@@ -511,6 +522,10 @@ export const resolve = (
  * dependencies resolves as it would alone. A package both graphs reach is held
  * once, by key, with the reasons from each.
  *
+ * `answers` are the registry answers `base` was resolved from, by `answerKey`.
+ * A spec that names one of those packages reads the same answer, so the
+ * package keeps one registry and one manifest across both graphs.
+ *
  * The specs' roots come first. Reports no phase, so the caller can count both
  * graphs as one.
  */
@@ -518,9 +533,10 @@ export const resolveBeside = (
 	specs: ReadonlyArray<PackageSpec>,
 	options: ResolveOptions,
 	base: Resolution,
+	answers: ReadonlyMap<string, RegistryAnswer> = new Map(),
 ): Effect.Effect<Resolution, BundlerError, Registry | Progress.Progress> =>
 	Effect.gen(function* () {
-		const state = makeWalkState(base);
+		const state = makeWalkState(base, answers);
 		const roots: Array<RootResolution> = [];
 
 		for (const spec of specs) {

@@ -11,8 +11,8 @@ import {
 	RegistryUnreachableError,
 	VersionNotFoundError,
 } from "../src/errors.js";
-import { resolveLocked } from "../src/locked-resolve.js";
-import { defaultResolveOptions, type ResolveOptions } from "../src/options.js";
+import { resolveLocked, type LockedResolveOptions } from "../src/locked-resolve.js";
+import { defaultResolveOptions } from "../src/options.js";
 import * as Progress from "../src/progress.js";
 import { Registry } from "../src/registry.js";
 import { resolve } from "../src/resolve.js";
@@ -24,7 +24,7 @@ const FIRST = "https://first.test/";
 const SECOND = "https://second.test/";
 const THIRD = "https://third.test/";
 
-const opts = (overrides: Partial<ResolveOptions> = {}): ResolveOptions => ({
+const opts = (overrides: Partial<LockedResolveOptions> = {}): LockedResolveOptions => ({
 	...defaultResolveOptions,
 	ecosystems: fakeEcosystems,
 	concurrency: 4,
@@ -173,6 +173,80 @@ describe("a lockfile's registries", () => {
 		);
 
 		expect.soft(failure).toBeInstanceOf(LockfileOutOfDateError);
+		expect.soft(failure).toHaveProperty("registry", FIRST);
 		expect.soft(log.asked).not.toContain(`${SECOND} private`);
+	});
+
+	it("names the registry that answered for a pin it does not serve", async () => {
+		const { failure } = await ask(
+			resolveLocked(pinned, opts({ registryFallback: true })),
+			first,
+			{ [SECOND]: { private: { "0.9.0": {} } } },
+		);
+
+		expect.soft(failure).toHaveProperty("registry", SECOND);
+		expect
+			.soft(failure)
+			.toHaveProperty(
+				"message",
+				expect.stringContaining(`pins 1 version that ${SECOND} does not serve`),
+			);
+	});
+
+	it("names each missing pin's own registry when they differ", async () => {
+		const { failure } = await ask(
+			resolveLocked(pinned, opts({ registryFallback: true })),
+			{ app: { "0.5.0": {} } },
+			{ [SECOND]: { private: { "0.9.0": {} } } },
+		);
+
+		expect.soft(failure).toHaveProperty("missing", [
+			{ name: "app", version: "1.0.0", registry: FIRST },
+			{ name: "private", version: "1.0.0", registry: SECOND },
+		]);
+		expect
+			.soft(failure)
+			.toHaveProperty("message", expect.stringContaining(`that ${FIRST} does not serve`));
+		expect
+			.soft(failure)
+			.toHaveProperty("message", expect.stringContaining(`0.9.0), on ${SECOND}`));
+	});
+
+	// The first registry does not know `private` when the lockfile's walk asks
+	// and does when the spec's walk would. The spec reads the lockfile's answer.
+	it("keeps a pinned package's registry for a spec that names it", async () => {
+		const tree = lockedTree({
+			roots: [{ prod: "private@1.0.0", specifier: "^1.0.0" }],
+			packages: { "private@1.0.0": ["b-dep@1.0.0"], "b-dep@1.0.0": [] },
+		});
+		const { value, log } = await ask(
+			resolveLocked(
+				tree,
+				opts({ registryFallback: true, specs: [parseSpec("private@1.0.0")] }),
+			),
+			{
+				private: { "1.0.0": { dependencies: { "a-dep": "1.0.0" } } },
+				"a-dep": { "1.0.0": {} },
+			},
+			{
+				[SECOND]: {
+					private: { "1.0.0": { dependencies: { "b-dep": "1.0.0" } } },
+					"b-dep": { "1.0.0": {} },
+				},
+			},
+			{ absentTimes: { private: 1 } },
+		);
+
+		expect.soft(value?.roots.map((root) => root.closure)).toEqual([
+			["fake:private@1.0.0", "fake:b-dep@1.0.0"],
+			["fake:private@1.0.0", "fake:b-dep@1.0.0"],
+		]);
+		expect.soft(registries(value?.packages ?? [])).toEqual({
+			private: SECOND,
+			"b-dep": SECOND,
+		});
+		expect
+			.soft(log.asked.filter((asked) => asked.endsWith(" private")))
+			.toEqual([`${FIRST} private`, `${SECOND} private`]);
 	});
 });

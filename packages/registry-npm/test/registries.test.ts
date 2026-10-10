@@ -14,6 +14,7 @@ import {
 	PackageNotFoundError,
 	parseSpec,
 	Registry,
+	RegistryResponseError,
 	RegistryUnreachableError,
 	resolve,
 } from "@packall/core";
@@ -227,6 +228,7 @@ describe("the npm backend's registries", () => {
 
 	it.each([
 		["a 401", (): Answer => new Response(null, { status: 401 }), AuthenticationError],
+		["a 405", (): Answer => new Response(null, { status: 405 }), RegistryResponseError],
 		["a timeout", (): Answer => "hangs", RegistryUnreachableError],
 	] as const)("stops on %s under a fallback", async (_name, answer, expected) => {
 		const { failure, urls } = await against(
@@ -240,6 +242,17 @@ describe("the npm backend's registries", () => {
 
 		expect.soft(failure).toBeInstanceOf(expected);
 		expect.soft(urls).toEqual([`${ACME}${PACKUMENT}`]);
+	});
+
+	it("reports a 405 with its status, as a response it cannot use", async () => {
+		const { failure } = await against(
+			resolving("@acme/ui", false),
+			{ registries },
+			{ [`${ACME}${PACKUMENT}`]: () => new Response(null, { status: 405 }) },
+		);
+
+		expect.soft(failure).toBeInstanceOf(RegistryResponseError);
+		expect.soft(failure).toHaveProperty("status", 405);
 	});
 
 	it("fails on the first registry to know a name when it holds no version in range", async () => {

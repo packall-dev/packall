@@ -29,6 +29,9 @@ package. A registry that rejects the request or cannot be reached still stops th
 off by default because a private name missing from its registry would be asked of the next one,
 which may be public.
 
+A lockfile and the specs beside it share one answer for each package, so a package both name
+comes from one registry.
+
 Versions are never merged across registries. The first registry that knows a name serves every
 version of it. When it holds no version the range accepts and the package had another registry to
 ask, the error names the registry that answered.
@@ -51,6 +54,9 @@ In `@packall/core`:
   it to `download`.
 - `ResolveOptions.registryFallback` turns the fallback on. `defaultResolveOptions` and
   `defaultBundleOptions` set it to `false`.
+- `LockfileOutOfDateError` names the registry that answered for a pin it does not serve. Each
+  entry of `missing` carries a `registry`, and a line of the message names its own when that is
+  not the one in the headline.
 - `PackageNotFoundError.asked` lists every registry that was asked, and its constructor takes the
   ones after the first as a third argument. `VersionNotFoundError.registry` and
   `NoMatchingVersionsError.registry` name the registry that answered when the package had more
@@ -64,6 +70,8 @@ In `@packall/registry-npm`:
 - `parseRegistryEntry` reads an entry from text and `formatRegistryEntry` writes one back.
   `registryCandidates` returns a package's registries in order. `unaskedEntries` finds the entries
   that can never be asked.
+- An HTTP 405 for a package is a `RegistryResponseError` with `status: 405`. It was a
+  `PackageNotFoundError`, which a fallback would have taken as leave to ask the next registry.
 - `NpmRegistryService.packument` takes the registry as its second argument, and the backend caches
   packuments by registry and name.
 

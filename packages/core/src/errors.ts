@@ -118,8 +118,14 @@ export class LockfileIncompleteError extends BundlerErrorBase {
 export class LockfileOutOfDateError extends BundlerErrorBase {
 	readonly _tag = "LockfileOutOfDateError" as const;
 	readonly path: string;
+	/** The registry the first missing pin was asked of. */
 	readonly registry: string;
-	readonly missing: ReadonlyArray<{ readonly name: string; readonly version: string }>;
+	/** Each pin, with the registry that was asked for it when that is not `registry`. */
+	readonly missing: ReadonlyArray<{
+		readonly name: string;
+		readonly version: string;
+		readonly registry?: string | undefined;
+	}>;
 	constructor(
 		path: string,
 		registry: string,
@@ -127,11 +133,20 @@ export class LockfileOutOfDateError extends BundlerErrorBase {
 			readonly name: string;
 			readonly version: string;
 			readonly detail: string;
+			/** The registry that answered for the package. Absent means `registry`. */
+			readonly registry?: string | undefined;
 		}>,
 	) {
+		const elsewhere = (entry: { readonly registry?: string | undefined }): string =>
+			entry.registry === undefined || entry.registry === registry
+				? ""
+				: `, on ${entry.registry}`;
 		const shown = missing
 			.slice(0, 10)
-			.map((entry) => `    ${entry.name}@${entry.version} — ${entry.detail}`)
+			.map(
+				(entry) =>
+					`    ${entry.name}@${entry.version} — ${entry.detail}${elsewhere(entry)}`,
+			)
 			.join("\n");
 		const rest = missing.length > 10 ? `\n    … and ${missing.length - 10} more` : "";
 		super(
@@ -142,7 +157,11 @@ export class LockfileOutOfDateError extends BundlerErrorBase {
 		);
 		this.path = path;
 		this.registry = registry;
-		this.missing = missing.map(({ name, version }) => ({ name, version }));
+		this.missing = missing.map((entry) => ({
+			name: entry.name,
+			version: entry.version,
+			registry: entry.registry,
+		}));
 	}
 }
 
