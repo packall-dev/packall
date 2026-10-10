@@ -10,6 +10,7 @@ import { NpmEcosystem } from "@packall/registry-npm";
 import { makeBundleCommand } from "../src/command.js";
 import type { FlagDescriptor } from "../src/descriptors.js";
 import { FlagGroup } from "../src/descriptors.js";
+import type { EcosystemHelp } from "../src/help.js";
 import type { BackendRun, BundleCommandInput, FlagValue } from "../src/plugin.js";
 import { definePlugin, descriptorsFor } from "../src/plugin.js";
 import { npmDescriptors } from "../src/plugins/npm.js";
@@ -89,6 +90,16 @@ const rightDescriptors = {
 	},
 } as const;
 
+/** Help no shipped ecosystem gives, so a test can tell whose text a command prints. */
+const helpOf = (name: string): EcosystemHelp => ({
+	name,
+	specs: [`${name}-kit`, `${name}-kit==2.0`],
+	package: `${name}-core`,
+	manifest: `${name}.toml`,
+	lockfileFormats: [`${name}lock`],
+	prod: `skip ${name} extras`,
+});
+
 /**
  * npm's rules under another id, so a run can tell two ecosystems apart by
  * the prefix of a spec and by what it prints.
@@ -119,6 +130,7 @@ const plugins = () => {
 			definePlugin({
 				id: "left",
 				descriptors: leftDescriptors,
+				help: helpOf("left"),
 				ecosystem: ({ flags }) => {
 					left.flags.push({ alpha: flags.alpha });
 					return ecosystemNamed("left");
@@ -132,6 +144,7 @@ const plugins = () => {
 			definePlugin({
 				id: "right",
 				descriptors: rightDescriptors,
+				help: helpOf("right"),
 				ecosystem: ({ flags }) => {
 					right.flags.push({
 						depth: Option.getOrUndefined(flags.depth),
@@ -174,8 +187,26 @@ describe("a command built from two plugins", () => {
 			.soft(order.slice(order.indexOf("include-prerelease"), order.indexOf("platform") + 1))
 			.toEqual(["include-prerelease", "alpha", "depth", "platform"]);
 		expect
-			.soft(order.slice(order.indexOf("concurrency"), order.indexOf("dry-run") + 1))
-			.toEqual(["concurrency", "mirror", "dry-run"]);
+			.soft(order.slice(order.indexOf("registry-fallback"), order.indexOf("timeout") + 1))
+			.toEqual(["registry-fallback", "mirror", "timeout"]);
+	});
+
+	it("names every ecosystem where its help names one", async () => {
+		const help = await runWith(plugins().input, ["--help"]);
+
+		expect.soft(help).toContain("Bundle left and right packages");
+		expect
+			.soft(help)
+			.toContain("Packages to bundle: left-kit, left-kit==2.0, right:right-core");
+		expect.soft(help).toContain("as in left:left-core");
+		expect.soft(help).toContain("a left.toml or a right.toml (bundles its dependencies)");
+		expect
+			.soft(help)
+			.toContain(
+				"With --file <left.toml>, skip left extras · With --file <right.toml>, skip right extras",
+			);
+		expect.soft(help).toContain("With --file <left.toml|right.toml>: detect");
+		expect.soft(help).toContain("leftlock or rightlock requires that one");
 	});
 
 	it("hands each plugin the flags it owns", async () => {
@@ -314,6 +345,41 @@ describe("a command built from one plugin", () => {
 	it("answers to its own name", async () => {
 		expect(await runWith(fixed().input, [])).toContain("rightb --file package.json");
 	});
+
+	it("prints that plugin's description, example specs and file names", async () => {
+		const help = await runWith(fixed().input, ["--help"]);
+
+		expect.soft(help).toContain("Bundle right packages and their complete dependency closure");
+		expect.soft(help).toContain("Packages to bundle: right-kit, right-kit==2.0 (optional)");
+		expect
+			.soft(help)
+			.toContain(
+				"Read specs from a file: a right.toml (bundles its dependencies) or a lockfile",
+			);
+		expect.soft(help).toContain("With --file <right.toml>, skip right extras");
+		expect
+			.soft(help)
+			.toContain(
+				"With --file <right.toml>: detect finds a sibling lockfile (default) · off never does · rightlock requires that one · or pass a path",
+			);
+		expect.soft(help).not.toMatch(/Bundle npm|package\.json|devDependencies|lodash|--npmrc/);
+	});
+
+	it("has none of npm's flags, and fails on one as on any flag it does not have", async () => {
+		const order = flagOrder(await runWith(fixed().input, ["--help"]));
+		const printed = await runWith(fixed().input, ["x", "--dry-run", "--npmrc", "./.npmrc"]);
+
+		expect.soft(order).not.toContain("npmrc");
+		expect.soft(order).not.toContain("rewrite-tarball-host");
+		expect.soft(printed).toContain("Unrecognized flag: --npmrc");
+		expect.soft(printed).not.toContain("x@latest");
+	});
+
+	it("names that plugin's files when --file is none of them", async () => {
+		const printed = await runWith(fixed().input, ["--file", import.meta.filename]);
+
+		expect(printed).toContain("--file reads a right.toml or a lockfile, and");
+	});
 });
 
 describe("a command whose plugins need different host services", () => {
@@ -332,6 +398,7 @@ describe("a command whose plugins need different host services", () => {
 		definePlugin({
 			id,
 			descriptors: {},
+			help: helpOf(id),
 			ecosystem: () => new NpmEcosystem(),
 			preflightTimeoutMs: (requestTimeoutMs) => requestTimeoutMs,
 			backend: () =>
@@ -396,6 +463,17 @@ describe("descriptorsFor", () => {
 		).toThrow("for itself");
 	});
 
+	it("lists a plugin's flag after the last of its group when the group has no anchor", () => {
+		const { input } = plugins();
+		const [left] = input.ecosystems;
+		const descriptors = { verbose: { ...leftDescriptors.alpha, group: FlagGroup.Other } };
+		const keys = Object.keys(
+			descriptorsFor({ name: "one", ecosystems: [{ ...left, descriptors }] }),
+		);
+
+		expect(keys.slice(-2)).toEqual(["yes", "verbose"]);
+	});
+
 	it("refuses a flag two plugins both declare", () => {
 		const { input } = plugins();
 		const [left, right] = input.ecosystems;
@@ -433,6 +511,17 @@ describe("flagArguments", () => {
 			"--no-optional",
 			"--no-peer",
 		]);
+	});
+
+	it("leaves out a flag whose descriptor says it is not echoed", () => {
+		expect(
+			flagArguments(npmDescriptors, {
+				optional: true,
+				peer: true,
+				npmrc: Option.some("./.npmrc"),
+				rewriteTarballHost: true,
+			}),
+		).toEqual([]);
 	});
 
 	it("writes each changed flag the way it is typed", () => {

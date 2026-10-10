@@ -45,8 +45,6 @@ export type Config = {
 	/** Every `--registry`, in the order given, ecosystem prefix included. */
 	readonly registry: ReadonlyArray<string>;
 	readonly registryFallback: boolean;
-	readonly npmrc: Option.Option<string>;
-	readonly rewriteTarballHost: boolean;
 	readonly timeout: number;
 	readonly retries: number;
 	readonly concurrency: number;

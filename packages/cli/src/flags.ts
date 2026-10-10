@@ -1,7 +1,6 @@
 import { Argument, Flag } from "effect/cli";
 
-import type { FlagDescriptor } from "./descriptors.js";
-import { sharedDescriptors, specsDescriptor } from "./descriptors.js";
+import type { FlagDescriptor, SharedDescriptors, specsDescriptorFor } from "./descriptors.js";
 
 /** The description, alias and metavar every flag shares. */
 const common =
@@ -88,44 +87,45 @@ const directoryFlag = (descriptor: Descriptor<"Directory">): Flag.Flag<string> =
 		Flag.withDefault(descriptor.type.default),
 	);
 
-export const specsArgument = Argument.String(specsDescriptor.name).pipe(
-	Argument.withMetavar(specsDescriptor.metavar),
-	Argument.withDescription(specsDescriptor.description),
-	Argument.variadic,
-);
+/** The parser for a command's positional specs. */
+export const specsArgumentFor = (descriptor: ReturnType<typeof specsDescriptorFor>) =>
+	Argument.String(descriptor.name).pipe(
+		Argument.withMetavar(descriptor.metavar),
+		Argument.withDescription(descriptor.description),
+		Argument.variadic,
+	);
 
 /** The parser for every flag in `sharedDescriptors`, under the same keys. */
-export const sharedFlags = {
-	spec: textListFlag(sharedDescriptors.spec),
-	specFile: fileListFlag(sharedDescriptors.specFile),
-	file: fileFlag(sharedDescriptors.file),
-	prod: booleanFlag(sharedDescriptors.prod),
-	lockfile: textFlag(sharedDescriptors.lockfile),
-	out: directoryFlag(sharedDescriptors.out),
-	layout: choiceFlag(sharedDescriptors.layout),
-	layoutThreshold: integerOptionalFlag(sharedDescriptors.layoutThreshold),
-	archiveName: textOptionalFlag(sharedDescriptors.archiveName),
-	allVersions: booleanFlag(sharedDescriptors.allVersions),
-	maxVersions: integerOptionalFlag(sharedDescriptors.maxVersions),
-	includePrerelease: booleanFlag(sharedDescriptors.includePrerelease),
-	platform: textListFlag(sharedDescriptors.platform),
-	registry: textListFlag(sharedDescriptors.registry),
-	registryFallback: booleanFlag(sharedDescriptors.registryFallback),
-	npmrc: fileFlag(sharedDescriptors.npmrc),
-	rewriteTarballHost: booleanFlag(sharedDescriptors.rewriteTarballHost),
-	timeout: integerFlag(sharedDescriptors.timeout),
-	retries: integerFlag(sharedDescriptors.retries),
-	concurrency: integerFlag(sharedDescriptors.concurrency),
-	dryRun: booleanFlag(sharedDescriptors.dryRun),
-	verify: booleanFlag(sharedDescriptors.verify),
-	force: booleanOptionalFlag(sharedDescriptors.force),
-	forceSpec: textListFlag(sharedDescriptors.forceSpec),
-	printAbsolutePath: booleanFlag(sharedDescriptors.printAbsolutePath),
-	json: booleanFlag(sharedDescriptors.json),
-	quiet: booleanFlag(sharedDescriptors.quiet),
-	interactive: booleanFlag(sharedDescriptors.interactive),
-	yes: booleanFlag(sharedDescriptors.yes),
-} satisfies Record<keyof typeof sharedDescriptors, Flag.Flag<unknown>>;
+export const sharedFlagsFor = (sharedDescriptors: SharedDescriptors) =>
+	({
+		spec: textListFlag(sharedDescriptors.spec),
+		specFile: fileListFlag(sharedDescriptors.specFile),
+		file: fileFlag(sharedDescriptors.file),
+		prod: booleanFlag(sharedDescriptors.prod),
+		lockfile: textFlag(sharedDescriptors.lockfile),
+		out: directoryFlag(sharedDescriptors.out),
+		layout: choiceFlag(sharedDescriptors.layout),
+		layoutThreshold: integerOptionalFlag(sharedDescriptors.layoutThreshold),
+		archiveName: textOptionalFlag(sharedDescriptors.archiveName),
+		allVersions: booleanFlag(sharedDescriptors.allVersions),
+		maxVersions: integerOptionalFlag(sharedDescriptors.maxVersions),
+		includePrerelease: booleanFlag(sharedDescriptors.includePrerelease),
+		platform: textListFlag(sharedDescriptors.platform),
+		registry: textListFlag(sharedDescriptors.registry),
+		registryFallback: booleanFlag(sharedDescriptors.registryFallback),
+		timeout: integerFlag(sharedDescriptors.timeout),
+		retries: integerFlag(sharedDescriptors.retries),
+		concurrency: integerFlag(sharedDescriptors.concurrency),
+		dryRun: booleanFlag(sharedDescriptors.dryRun),
+		verify: booleanFlag(sharedDescriptors.verify),
+		force: booleanOptionalFlag(sharedDescriptors.force),
+		forceSpec: textListFlag(sharedDescriptors.forceSpec),
+		printAbsolutePath: booleanFlag(sharedDescriptors.printAbsolutePath),
+		json: booleanFlag(sharedDescriptors.json),
+		quiet: booleanFlag(sharedDescriptors.quiet),
+		interactive: booleanFlag(sharedDescriptors.interactive),
+		yes: booleanFlag(sharedDescriptors.yes),
+	}) satisfies Record<keyof SharedDescriptors, Flag.Flag<unknown>>;
 
 /**
  * The parser for any one flag, built from its descriptor.

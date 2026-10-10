@@ -68,7 +68,12 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 		});
 		activeRenderer = renderer;
 
-		const input = yield* collectInput(config, canPrompt, ecosystemsFor(allPlatforms));
+		const input = yield* collectInput(
+			config,
+			canPrompt,
+			ecosystemsFor(allPlatforms),
+			primary.help,
+		);
 		const specs = input.specs;
 		const platforms = yield* parsePlatforms(config.platform);
 

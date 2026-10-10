@@ -2,23 +2,17 @@ import { Command } from "effect/cli";
 import * as Option from "effect/Option";
 
 import { toConfig } from "./config.js";
-import { ecosystemDescriptor, SPECS_KEY } from "./descriptors.js";
-import { choiceFlag, flagFor, sharedFlags, specsArgument } from "./flags.js";
+import {
+	ecosystemDescriptor,
+	sharedDescriptorsFor,
+	SPECS_KEY,
+	specsDescriptorFor,
+} from "./descriptors.js";
+import { choiceFlag, flagFor, sharedFlagsFor, specsArgumentFor } from "./flags.js";
+import { commandDescription } from "./help.js";
 import type { BundleCommandInput, RequirementsOf } from "./plugin.js";
-import { descriptorsFor, ownedDescriptors } from "./plugin.js";
+import { descriptorsFor, helpOf, ownedDescriptors } from "./plugin.js";
 import { run } from "./run.js";
-
-/**
- * What the tool is for, in one line, at the top of `--help`.
- *
- * The same sentence as the README's opening, because both answer the same
- * question and two versions of it would drift.
- * "Complete dependency closure" is the load-bearing part: the thing that
- * distinguishes this from `npm pack` is that it follows the graph.
- */
-const DESCRIPTION =
-	"Bundle npm packages and their complete dependency closure into tarballs you can carry " +
-	"across an air gap and import into a registry on a restricted network.";
 
 /**
  * `flags` with its keys in the order of `order`, which is the order `--help`
@@ -50,7 +44,12 @@ export const makeBundleCommand = <const Input extends BundleCommandInput<unknown
 	const ownedFlags = Object.fromEntries(
 		Object.entries(owned).map(([key, descriptor]) => [key, flagFor(descriptor)]),
 	);
-	const flags = { ...ownedFlags, [SPECS_KEY]: specsArgument, ...sharedFlags };
+	const help = helpOf(input);
+	const flags = {
+		...ownedFlags,
+		[SPECS_KEY]: specsArgumentFor(specsDescriptorFor(help)),
+		...sharedFlagsFor(sharedDescriptorsFor(help)),
+	};
 
 	if (input.default === undefined) {
 		const [{ id }] = input.ecosystems;
@@ -61,15 +60,15 @@ export const makeBundleCommand = <const Input extends BundleCommandInput<unknown
 				toConfig({ ...parsed, ecosystem: Option.some(id) }, program, ownedKeys),
 				input,
 			),
-		).pipe(Command.withDescription(DESCRIPTION));
+		).pipe(Command.withDescription(commandDescription(help)));
 	}
 
 	const ids = input.ecosystems.map((plugin) => plugin.id);
-	const ecosystem = choiceFlag(ecosystemDescriptor(ids, input.default));
+	const ecosystem = choiceFlag(ecosystemDescriptor(ids, help));
 
 	return Command.make(input.name, inOrder({ ...flags, ecosystem }, order), (parsed) =>
 		run<RequirementsOf<Input>>(toConfig(parsed, { name: input.name }, ownedKeys), input),
-	).pipe(Command.withDescription(DESCRIPTION));
+	).pipe(Command.withDescription(commandDescription(help)));
 };
 
 /** A command `makeBundleCommand` builds from plugins that require `Requirements`. */

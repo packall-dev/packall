@@ -7,6 +7,8 @@ import type { Ecosystems, LockedTree, PackageSpec } from "@packall/core";
 import { InputFileKind, parseSpecs, readInputFile, readSpecFile } from "@packall/core";
 import type { Config, Program } from "../config.js";
 import { cliConfig } from "../configs/cli.config.js";
+import type { EcosystemHelp } from "../help.js";
+import { inputFilesOf } from "../help.js";
 import { quoteArgument, relativeToCwd } from "../summary.js";
 import { Tty } from "../tty.js";
 import { pinFromLockfile } from "./lockfile.js";
@@ -38,12 +40,14 @@ export type ResolvedInput = {
 
 /**
  * Merges positional specs with those from `--spec-file` and `--file`, and
- * settles pinning. `ecosystems` parse the specs and read the file.
+ * settles pinning. `ecosystems` parse the specs and read the file, and `help`
+ * names the files the default ecosystem reads when `--file` is none of them.
  */
 export const collectInput = (
 	config: Config,
 	interactive: boolean,
 	ecosystems: Ecosystems,
+	help: EcosystemHelp,
 ): Effect.Effect<ResolvedInput, Error, FileSystem.FileSystem | Command.Environment | Tty> =>
 	Effect.gen(function* () {
 		const tty = yield* Tty;
@@ -60,7 +64,7 @@ export const collectInput = (
 		if (filePath !== undefined) {
 			const parsed = yield* readInputFile(filePath, ecosystems, {}).pipe(
 				Effect.catchTag("UnrecognizedInputFileError", () =>
-					Effect.fail(unrecognizedFileError(filePath, program, tty)),
+					Effect.fail(unrecognizedFileError(filePath, program, help, tty)),
 				),
 			);
 			for (const warning of parsed.warnings) {
@@ -135,11 +139,16 @@ const parseTyped = (
  * Refuses a `--file` that is neither of the files it reads. A list of specs is
  * the likely one, so the message gives the command that reads a list.
  */
-const unrecognizedFileError = (filePath: string, program: Program, tty: Tty.Service): Error => {
+const unrecognizedFileError = (
+	filePath: string,
+	program: Program,
+	help: EcosystemHelp,
+	tty: Tty.Service,
+): Error => {
 	const shown = quoteArgument(relativeToCwd(filePath, tty));
 
 	return new Error(
-		`--file reads a package.json or a lockfile, and ${shown} is neither.\n` +
+		`--file reads ${inputFilesOf(help)}, and ${shown} is neither.\n` +
 			`  Read a list of specs with --spec-file:  ${program.name} --spec-file ${shown}`,
 	);
 };

@@ -15,15 +15,23 @@ export { VERSION } from "./constants.js";
 // The command surface as data, for anything that presents it rather than parses
 // it — documentation, or a form that composes a command. The parser is built
 // from these same values, so the two cannot describe different tools.
-export type { FlagDependency, FlagDescriptor, FlagDescriptors, FlagType } from "./descriptors.js";
+export type {
+	FlagDependency,
+	FlagDescriptor,
+	FlagDescriptors,
+	FlagType,
+	SharedDescriptors,
+} from "./descriptors.js";
 export {
 	DEFAULT_LAYOUT_PROMPT_THRESHOLD,
 	FlagGroup,
 	formatAlias,
-	sharedDescriptors,
+	sharedDescriptorsFor,
 	specsDescriptor,
+	specsDescriptorFor,
 } from "./descriptors.js";
-export { flagFor, sharedFlags, specsArgument } from "./flags.js";
+export { flagFor, sharedFlagsFor, specsArgumentFor } from "./flags.js";
+export type { CommandHelp, EcosystemHelp, HelpSource } from "./help.js";
 
 export type {
 	BackendRun,

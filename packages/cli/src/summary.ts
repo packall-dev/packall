@@ -4,7 +4,7 @@ import type { BundleContext, BundleResult } from "@packall/core";
 import { ecosystemOf, formatPackage, indexPackages, Layout } from "@packall/core";
 import { cliConfig } from "./configs/cli.config.js";
 import type { FlagDescriptor, FlagDescriptors } from "./descriptors.js";
-import { sharedDescriptors } from "./descriptors.js";
+import { specDescriptor } from "./descriptors.js";
 import { ForceMode } from "./enums/force-mode.js";
 import { bytes as formatBytes, duration, pluralize } from "./format.js";
 import type { Tty } from "./tty.js";
@@ -128,7 +128,7 @@ export const quoteArgument = (argument: string): string =>
  * an option, so it goes through `--spec=`; every other spec is positional.
  */
 export const specArgument = (spec: string): string =>
-	spec.startsWith("-") ? `--${sharedDescriptors.spec.name}=${spec}` : spec;
+	spec.startsWith("-") ? `--${specDescriptor.name}=${spec}` : spec;
 
 /** Every `--registry` as it was typed, and `--registry-fallback` when it was on. */
 const registryArguments = (echo: CommandEcho): ReadonlyArray<string> => [
@@ -202,14 +202,15 @@ const argumentsFor = (descriptor: FlagDescriptor, parsed: unknown): ReadonlyArra
 
 /**
  * The arguments that reproduce `values`, the parsed flags of `descriptors`.
- * A flag left at its default is not written.
+ * A flag left at its default is not written, and neither is one whose
+ * descriptor says it is not echoed.
  */
 export const flagArguments = (
 	descriptors: FlagDescriptors,
 	values: Readonly<Record<string, unknown>>,
 ): ReadonlyArray<string> =>
 	Object.entries(descriptors).flatMap(([key, descriptor]) =>
-		argumentsFor(descriptor, values[key]),
+		descriptor.echoed === false ? [] : argumentsFor(descriptor, values[key]),
 	);
 
 /**
