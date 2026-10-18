@@ -1,6 +1,6 @@
 ---
 "@packall/core": minor
-"@packall/registry-npm": minor
+"@packall/npm": minor
 ---
 
 A package's key names its ecosystem: `npm:react@18.2.0`. `packageKey(ecosystem, name, version)`

@@ -1,6 +1,6 @@
 import type { Bash, IFileSystem } from "just-bash/browser";
 
-import { VERSION } from "@packall/cli";
+import { VERSION } from "@packall/cli-core";
 import type { InputSink, TerminalInput, Writer } from "@/lib/browser";
 import { CAPACITY_BYTES, HOME, shortenHome } from "@/lib/browser";
 // This site's own manifest, preloaded so the first interesting command anybody

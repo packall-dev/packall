@@ -23,7 +23,8 @@
 			"cache": false,
 			"dependsOn": [
 				"@packall/core#build",
-				"@packall/registry-npm#build",
+				"@packall/cli-core#build",
+				"@packall/npm#build",
 				"@packall/cli#build"
 			]
 		},

@@ -18,7 +18,7 @@ export default defineConfig({
 			include: ["packages/*/src/**/*.ts", "apps/web/src/**/*.ts"],
 			exclude: [
 				"packages/*/src/**/index.ts",
-				"packages/cli/src/node/bins/*.ts",
+				"packages/*/src/node/bins/*.ts",
 				"apps/web/src/routeTree.gen.ts",
 				// Vendored shadcn, like the lint override for the same directory.
 				"apps/web/src/ui/**",

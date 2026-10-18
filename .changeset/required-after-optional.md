@@ -1,7 +1,7 @@
 ---
 "@packall/cli": patch
 "@packall/core": patch
-"@packall/registry-npm": patch
+"@packall/npm": patch
 ---
 
 A package is no longer left out when a required dependency on it follows an optional one. The

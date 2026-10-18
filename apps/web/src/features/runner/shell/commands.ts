@@ -1,6 +1,7 @@
 import type { Command, CommandName, ExecResult, ResolvedCommandContext } from "just-bash/browser";
 
-import { bundleCommand, bundleCommands } from "@packall/cli";
+import { bundleCommand } from "@packall/cli";
+import { npmbCommand } from "@packall/npm/command";
 import type { RunnerCommand, TerminalInput, Writer } from "@/lib/browser";
 import { HOME, run, RunOutcome } from "@/lib/browser";
 import { displayArgv } from "../command";
@@ -169,7 +170,7 @@ export type CommandOptions = {
 };
 
 export const shellCommands = (options: CommandOptions): ReadonlyArray<Command> => [
-	...bundleCommands.map((command) => packallCommand(command, options)),
+	...[bundleCommand, npmbCommand].map((command) => packallCommand(command, options)),
 	{
 		name: ABOUT,
 		execute: (_args, context) => runPackall(bundleCommand, ["--help"], context, options),

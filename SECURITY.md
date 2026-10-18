@@ -2,8 +2,8 @@
 
 ## Supported versions
 
-Security fixes go into the latest published `0.x` release of `@packall/cli`, `@packall/core` and
-`@packall/registry-npm`. Earlier releases are not patched.
+Security fixes go into the latest published `0.x` release of `@packall/cli`, `@packall/cli-core`,
+`@packall/core` and `@packall/npm`. Earlier releases are not patched.
 
 ## Reporting a vulnerability
 

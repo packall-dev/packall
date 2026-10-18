@@ -1,7 +1,7 @@
 ---
 "@packall/cli": minor
 "@packall/core": minor
-"@packall/registry-npm": minor
+"@packall/npm": minor
 ---
 
 A spec can name its ecosystem with a prefix: `npm:react` is npm's `react`, and it is the same
@@ -22,6 +22,6 @@ second argument and returns a `Result` rather than throwing, `parseSpecs` takes 
 now the input exactly as given. `splitEcosystemPrefix` is exported, and `PackageSpec` gains
 `ecosystem`, set only when a spec names an ecosystem other than the run's default.
 
-`@packall/registry-npm` exports `NpmEcosystem`, npm's implementation, and `validatePackageName`.
+`@packall/npm` exports `NpmEcosystem`, npm's implementation, and `validatePackageName`.
 `new NpmEcosystem().parseSpec("react@18.2.0")` replaces a call to core's `parseSpec` with one
 argument, and returns a `Result`.

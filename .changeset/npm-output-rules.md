@@ -1,11 +1,11 @@
 ---
 "@packall/cli": minor
 "@packall/core": minor
-"@packall/registry-npm": minor
+"@packall/npm": minor
 ---
 
 **Breaking for library consumers: npm's output rules moved from `@packall/core` to
-`@packall/registry-npm`, and a dist lists its checksums as `hashes`.** The `packall` and `npmb`
+`@packall/npm`, and a dist lists its checksums as `hashes`.** The `packall` and `npmb`
 commands take the same flags and write the same bundles, manifests and import guides. Three
 messages are reworded, and an `integrity` the engine cannot check is reported differently.
 
@@ -30,7 +30,7 @@ An `integrity` that holds no hash the engine can check:
 The file is downloaded and written in every one of these cases, as it was. The manifest records
 `integrity` and `shasum` as published, and `--json` prints `integrity` as published.
 
-Import these from `@packall/registry-npm`, where they were exports of `@packall/core`:
+Import these from `@packall/npm`, where they were exports of `@packall/core`:
 
 - `packagePath`, `tarballFileName` and `splitName`
 - `parseIntegrity`
@@ -60,7 +60,7 @@ Paths and names, in `@packall/core`:
 - `ManifestEntry` types `name`, `version`, `path`, `tarball`, `bytes` and `reasons`. Each ecosystem
   adds its own keys after `tarball`, so `integrity` and `shasum` read as `unknown`.
 
-In `@packall/registry-npm`:
+In `@packall/npm`:
 
 - `NpmEcosystem` answers the five methods with the paths, names and guide text a bundle already
   had. Its `manifestEntry` writes `integrity` and `shasum`, typed `NpmManifestEntry`.

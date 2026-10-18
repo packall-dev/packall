@@ -4,11 +4,13 @@
 	// on the same line, e.g. `@knipignore Read by the docs generator`.
 	"tags": ["-knipignore"],
 	"workspaces": {
-		"packages/cli": {
+		"packages/cli-core": {
 			// Never imported. Listed to pin the version `@effect/platform-node` resolves
 			// from its prerelease caret range, which otherwise admits one built against a
 			// later `effect`.
 			"ignoreDependencies": ["@effect/platform-node-shared"],
+		},
+		"packages/cli": {
 			// Run by hand to refresh the conformance suite's recorded packuments, so
 			// nothing imports it.
 			"entry": ["scripts/record-registry.mjs"],

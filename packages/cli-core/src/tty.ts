@@ -63,7 +63,7 @@ export declare namespace Tty {
 }
 
 /** Service tag for the host. */
-export class Tty extends Context.Service<Tty, Tty.Service>()("@packall/cli/Tty") {}
+export class Tty extends Context.Service<Tty, Tty.Service>()("@packall/cli-core/Tty") {}
 
 /**
  * The one reader of `process` that a service cannot be put in front of.

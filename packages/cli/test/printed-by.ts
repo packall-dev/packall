@@ -5,9 +5,9 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 
+import type { BundleCommand } from "@packall/cli-core";
+import { Tty } from "@packall/cli-core";
 import { layerArchiver } from "@packall/core/node";
-import type { BundleCommand } from "../src/command.js";
-import { Tty } from "../src/tty.js";
 
 const nodePath = Effect.runSync(
 	Effect.provide(

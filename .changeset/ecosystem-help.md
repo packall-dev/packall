@@ -41,6 +41,6 @@ In `@packall/cli`:
 - `Transport.Options.tls` and `Transport.Service.failureVisibility` are typed from `@packall/core`.
 
 In `@packall/core`, new exports: the `TlsSettings` type, `strictTls`, `TransportFailureVisibility`,
-`connectTimeoutFor` and `DEFAULT_PREFLIGHT_TIMEOUT`. They were defined in `@packall/registry-npm`,
+`connectTimeoutFor` and `DEFAULT_PREFLIGHT_TIMEOUT`. They were defined in `@packall/npm`,
 which still exports all five, so a backend for another ecosystem can use them without depending on
 npm's.

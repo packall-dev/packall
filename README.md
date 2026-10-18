@@ -20,7 +20,8 @@ The [documentation](https://packall.vercel.app/docs) covers every workflow, and 
 ## Install
 
 ```bash
-npm i -g @packall/cli   # then: packall …, or npmb … for npm alone
+npm i -g @packall/cli   # then: packall …
+npm i -g @packall/npm   # npmb …, for npm alone
 npx @packall/cli react@18   # or one-shot
 ```
 
@@ -93,10 +94,13 @@ packall tsdown --platform linux-x64-musl                # narrower: one arch, on
 ```
 packages/core          the engine — resolution, closure walk, download,
                        verification, layout, archiving. Knows nothing about npm.
-packages/registry-npm  the npm-protocol backend. Implements core's Registry
-                       service; the only code that talks to a registry. Also
-                       reads npm's specs, package.json and lockfiles.
-packages/cli           argument parsing, progress rendering, summaries.
+packages/npm           npm. The npm-protocol backend, which implements core's
+                       Registry service and is the only code that talks to a
+                       registry; npm's specs, package.json and lockfiles; and
+                       npm's command plugin and the npmb command.
+packages/cli-core      what every command shares: argument parsing, input,
+                       prompts, progress rendering, summaries.
+packages/cli           packall, the command built from every ecosystem.
 apps/web               the docs site and the browser runner — `packall` compiled
                        to nothing but layers, running in a tab.
 ```

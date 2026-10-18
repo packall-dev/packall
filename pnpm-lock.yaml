@@ -53,12 +53,15 @@ importers:
       '@packall/cli':
         specifier: workspace:*
         version: link:../../packages/cli
+      '@packall/cli-core':
+        specifier: workspace:*
+        version: link:../../packages/cli-core
       '@packall/core':
         specifier: workspace:*
         version: link:../../packages/core
-      '@packall/registry-npm':
+      '@packall/npm':
         specifier: workspace:*
-        version: link:../../packages/registry-npm
+        version: link:../../packages/npm
       '@pierre/trees':
         specifier: 1.0.0-beta.6
         version: 1.0.0-beta.6(@shikijs/themes@4.4.3)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(shiki@4.4.3)
@@ -177,6 +180,28 @@ importers:
 
   packages/cli:
     dependencies:
+      '@packall/cli-core':
+        specifier: workspace:*
+        version: link:../cli-core
+      '@packall/core':
+        specifier: workspace:*
+        version: link:../core
+      '@packall/npm':
+        specifier: workspace:*
+        version: link:../npm
+      effect:
+        specifier: 4.0.0
+        version: 4.0.0
+    devDependencies:
+      '@effect/platform-node':
+        specifier: 4.0.0
+        version: 4.0.0(effect@4.0.0)(redis@6.3.0)
+      tar:
+        specifier: ^7.5.1
+        version: 7.5.22
+
+  packages/cli-core:
+    dependencies:
       '@effect/platform-node':
         specifier: 4.0.0
         version: 4.0.0(effect@4.0.0)(redis@6.3.0)
@@ -186,16 +211,10 @@ importers:
       '@packall/core':
         specifier: workspace:*
         version: link:../core
-      '@packall/registry-npm':
-        specifier: workspace:*
-        version: link:../registry-npm
+    devDependencies:
       effect:
         specifier: 4.0.0
         version: 4.0.0
-    devDependencies:
-      tar:
-        specifier: ^7.5.1
-        version: 7.5.22
 
   packages/core:
     dependencies:
@@ -210,8 +229,11 @@ importers:
         specifier: 4.0.0
         version: 4.0.0
 
-  packages/registry-npm:
+  packages/npm:
     dependencies:
+      '@packall/cli-core':
+        specifier: workspace:*
+        version: link:../cli-core
       '@packall/core':
         specifier: workspace:*
         version: link:../core

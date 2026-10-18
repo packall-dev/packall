@@ -8,20 +8,28 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import { describe, expect, it } from "vitest";
 
+import type { Config } from "@packall/cli-core";
+import {
+	availablePlatforms as platformsIn,
+	collectInput,
+	decideLayout,
+	equivalentCommand,
+	formatError,
+	importerPath,
+	lockfileCandidates,
+	parseForce,
+	parseLockfilePolicy,
+	parsePlatforms,
+	relativeToCwd,
+	toJson,
+	toText,
+	Tty,
+} from "@packall/cli-core";
 import type { BundleContext, BundleResult, Resolution, ResolvedPackage } from "@packall/core";
-import { makeEcosystems, parseSpecs } from "@packall/core";
-import type { NpmDist } from "@packall/registry-npm";
-import { NpmEcosystem } from "@packall/registry-npm";
-import type { Config } from "../src/config.js";
-import { importerPath, lockfileCandidates, parseLockfilePolicy } from "../src/input/lockfile.js";
-import { parsePlatforms } from "../src/input/platforms.js";
-import { collectInput, foreignSpecsError } from "../src/input/specs.js";
-import { npmPlugin } from "../src/plugins/npm.js";
-import { decideLayout } from "../src/prompts/layout.js";
-import { forcesOutput, parseForce } from "../src/prompts/overwrite.js";
-import { availablePlatforms as platformsIn } from "../src/prompts/platforms.js";
-import * as Summary from "../src/summary.js";
-import { Tty } from "../src/tty.js";
+import { makeEcosystems } from "@packall/core";
+import type { NpmDist } from "@packall/npm";
+import { NpmEcosystem } from "@packall/npm";
+import { npmPlugin } from "@packall/npm/command";
 
 const npm = new NpmEcosystem();
 
@@ -332,9 +340,9 @@ const result = (overrides: Partial<BundleResult> = {}): BundleResult => ({
 	...overrides,
 });
 
-describe("Summary.toText", () => {
+describe("toText", () => {
 	it("reports counts, sizes and where the output went", () => {
-		const text = Summary.toText({
+		const text = toText({
 			tty: testTty(),
 			result: result(),
 			options,
@@ -350,7 +358,7 @@ describe("Summary.toText", () => {
 	});
 
 	it("says plainly that a dry run downloaded nothing", () => {
-		const text = Summary.toText({
+		const text = toText({
 			tty: testTty(),
 			result: result({ dryRun: true, artifacts: [] }),
 			options,
@@ -365,7 +373,7 @@ describe("Summary.toText", () => {
 
 	it("deduplicates warnings and collapses a long tail", () => {
 		const warnings = Array.from({ length: 20 }, (_, i) => `warning ${i}`);
-		const text = Summary.toText({
+		const text = toText({
 			tty: testTty(),
 			result: result(),
 			options,
@@ -378,7 +386,7 @@ describe("Summary.toText", () => {
 	});
 
 	it("says which lockfile pinned the run", () => {
-		const text = Summary.toText({
+		const text = toText({
 			tty: testTty(),
 			result: result(),
 			options,
@@ -392,7 +400,7 @@ describe("Summary.toText", () => {
 	});
 
 	it("says how many specs the lockfile does not pin", () => {
-		const text = Summary.toText({
+		const text = toText({
 			tty: testTty(),
 			result: result(),
 			options,
@@ -410,7 +418,7 @@ describe("Summary.toText", () => {
 	});
 
 	it("says nothing about lockfiles when none was involved", () => {
-		const text = Summary.toText({
+		const text = toText({
 			tty: testTty(),
 			result: result(),
 			options,
@@ -422,7 +430,7 @@ describe("Summary.toText", () => {
 	});
 
 	it("flags packages that could not be verified", () => {
-		const text = Summary.toText({
+		const text = toText({
 			tty: testTty(),
 			result: result({ unverified: ["npm:react@18.2.0"] }),
 			options,
@@ -434,7 +442,7 @@ describe("Summary.toText", () => {
 	});
 });
 
-describe("Summary.equivalentCommand", () => {
+describe("equivalentCommand", () => {
 	const echo = {
 		specs: [],
 		file: "./package.json",
@@ -449,21 +457,21 @@ describe("Summary.equivalentCommand", () => {
 	// `detect` reproduces whatever sits beside the package.json *there*, which is
 	// not necessarily what pinned this run. The path is the reproducible answer.
 	it("echoes the lockfile as a path, never as detect", () => {
-		expect(
-			Summary.equivalentCommand({ ...echo, lockfile: "./pnpm-lock.yaml" }, testTty()),
-		).toBe("packall --file ./package.json --lockfile ./pnpm-lock.yaml");
+		expect(equivalentCommand({ ...echo, lockfile: "./pnpm-lock.yaml" }, testTty())).toBe(
+			"packall --file ./package.json --lockfile ./pnpm-lock.yaml",
+		);
 	});
 
 	// A run that declined the lockfile has to keep declining it, or the
 	// reproduction silently picks it back up.
 	it("echoes --lockfile off when detection ran and pinned nothing", () => {
-		expect(Summary.equivalentCommand({ ...echo, skipLockfile: true }, testTty())).toBe(
+		expect(equivalentCommand({ ...echo, skipLockfile: true }, testTty())).toBe(
 			"packall --file ./package.json --lockfile off",
 		);
 	});
 
 	it("leaves the flag off when --file was the lockfile itself", () => {
-		expect(Summary.equivalentCommand({ ...echo, file: "./pnpm-lock.yaml" }, testTty())).toBe(
+		expect(equivalentCommand({ ...echo, file: "./pnpm-lock.yaml" }, testTty())).toBe(
 			"packall --file ./pnpm-lock.yaml",
 		);
 	});
@@ -472,7 +480,7 @@ describe("Summary.equivalentCommand", () => {
 	// would not reproduce the run.
 	it("passes a spec that starts with - through --spec=", () => {
 		expect(
-			Summary.equivalentCommand(
+			equivalentCommand(
 				{ ...echo, file: undefined, specs: ["-name@latest", "react@18.2.0"] },
 				testTty(),
 			),
@@ -481,7 +489,7 @@ describe("Summary.equivalentCommand", () => {
 
 	it("echoes each --spec-file as its path, after the specs that were typed", () => {
 		expect(
-			Summary.equivalentCommand(
+			equivalentCommand(
 				{
 					...echo,
 					file: undefined,
@@ -495,7 +503,7 @@ describe("Summary.equivalentCommand", () => {
 
 	it("echoes every --registry as it was typed, and --registry-fallback", () => {
 		expect(
-			Summary.equivalentCommand(
+			equivalentCommand(
 				{
 					...echo,
 					file: undefined,
@@ -513,7 +521,7 @@ describe("Summary.equivalentCommand", () => {
 
 	it("echoes --spec-file beside --file", () => {
 		expect(
-			Summary.equivalentCommand(
+			equivalentCommand(
 				{ ...echo, specFiles: ["./approved.txt"], skipLockfile: true },
 				testTty(),
 			),
@@ -521,9 +529,9 @@ describe("Summary.equivalentCommand", () => {
 	});
 });
 
-describe("Summary.toJson", () => {
+describe("toJson", () => {
 	it("emits a stable, parseable shape", () => {
-		const parsed = JSON.parse(Summary.toJson(result(), options, 12_000));
+		const parsed = JSON.parse(toJson(result(), options, 12_000));
 		expect(parsed.ok).toBe(true);
 		expect(parsed.layout).toBe("per-spec");
 		expect(parsed.totals).toEqual({
@@ -543,7 +551,7 @@ describe("Summary.toJson", () => {
 
 	it("lists unverified packages as the run prints them, not by key", () => {
 		const parsed = JSON.parse(
-			Summary.toJson(result({ unverified: ["npm:react@18.2.0"] }), options, 12_000),
+			toJson(result({ unverified: ["npm:react@18.2.0"] }), options, 12_000),
 		);
 		expect(parsed.unverified).toEqual(["react@18.2.0"]);
 	});
@@ -574,7 +582,7 @@ describe("Summary.toJson", () => {
 			unverified: ["npm:react@18.2.0"],
 			unverifiedFiles: new Map([["npm:react@18.2.0", 1]]),
 		});
-		const parsed = JSON.parse(Summary.toJson(several, options, 12_000));
+		const parsed = JSON.parse(toJson(several, options, 12_000));
 
 		expect
 			.soft(parsed.packages)
@@ -584,12 +592,12 @@ describe("Summary.toJson", () => {
 	});
 });
 
-describe("Summary.formatError", () => {
+describe("formatError", () => {
 	it("turns a tag into a readable prefix and keeps the message", () => {
 		class RegistryUnreachableError extends Error {
 			readonly _tag = "RegistryUnreachableError";
 		}
-		expect(Summary.formatError(new RegistryUnreachableError("cannot reach host"))).toBe(
+		expect(formatError(new RegistryUnreachableError("cannot reach host"))).toBe(
 			"Registry unreachable: cannot reach host",
 		);
 	});
@@ -599,17 +607,17 @@ describe("Summary.formatError", () => {
 		class OutputError extends Error {
 			readonly _tag = "OutputError";
 		}
-		expect(
-			Summary.formatError(new OutputError("Output error at /out: directory not empty")),
-		).toBe("Output error at /out: directory not empty");
+		expect(formatError(new OutputError("Output error at /out: directory not empty"))).toBe(
+			"Output error at /out: directory not empty",
+		);
 	});
 
 	it("handles a plain error", () => {
-		expect(Summary.formatError(new Error("boom"))).toBe("Error: boom");
+		expect(formatError(new Error("boom"))).toBe("Error: boom");
 	});
 
 	it("handles a thrown non-error", () => {
-		expect(Summary.formatError("just a string")).toBe("Error: just a string");
+		expect(formatError("just a string")).toBe("Error: just a string");
 	});
 });
 
@@ -642,34 +650,32 @@ describe("availablePlatforms", () => {
 	});
 });
 
-describe("Summary.relativeToCwd", () => {
+describe("relativeToCwd", () => {
 	// Built from the real cwd rather than string literals, so the test is
 	// correct on both path separators without escaping anything.
 	const cwd = process.cwd();
 
 	it("shortens a path inside the working directory", () => {
-		expect(Summary.relativeToCwd(join(cwd, "temp"), testTty(cwd))).toBe("./temp");
+		expect(relativeToCwd(join(cwd, "temp"), testTty(cwd))).toBe("./temp");
 	});
 
 	it("normalises separators so the line pastes into any shell", () => {
-		expect(Summary.relativeToCwd(join(cwd, "out", "bundles"), testTty(cwd))).toBe(
-			"./out/bundles",
-		);
+		expect(relativeToCwd(join(cwd, "out", "bundles"), testTty(cwd))).toBe("./out/bundles");
 	});
 
 	it("renders the working directory itself as .", () => {
-		expect(Summary.relativeToCwd(cwd, testTty(cwd))).toBe(".");
+		expect(relativeToCwd(cwd, testTty(cwd))).toBe(".");
 	});
 
 	// A ../../.. chain is longer than what it replaces and depends on where you
 	// happen to run it, so an absolute path is the better answer.
 	it("leaves a path outside the working directory absolute", () => {
 		const outside = resolve(cwd, "..", "elsewhere", "out");
-		expect(Summary.relativeToCwd(outside, testTty(cwd))).toBe(outside);
+		expect(relativeToCwd(outside, testTty(cwd))).toBe(outside);
 	});
 
 	it("passes a relative path through untouched", () => {
-		expect(Summary.relativeToCwd("./temp", testTty(cwd))).toBe("./temp");
+		expect(relativeToCwd("./temp", testTty(cwd))).toBe("./temp");
 	});
 });
 
@@ -716,24 +722,6 @@ describe("parseForce", () => {
 	});
 });
 
-describe("forcesOutput", () => {
-	const planned = { file: "react@18.2.0.tgz", name: "react", version: "18.2.0" };
-
-	it.each(["react", "react@18.2.0", "npm:react", "npm:react@18.2.0"])(
-		"names the output with %s",
-		(spec) => {
-			expect(forcesOutput(spec, planned, npmRun)).toBe(true);
-		},
-	);
-
-	it.each(["react@18.3.0", "npm:react@18.3.0", "lodash", "npm:lodash"])(
-		"does not name it with %s",
-		(spec) => {
-			expect(forcesOutput(spec, planned, npmRun)).toBe(false);
-		},
-	);
-});
-
 describe("parseLockfilePolicy", () => {
 	it("defaults the bare word to detection", () => {
 		expect(parseLockfilePolicy("detect", npm)).toEqual({ _tag: "Detect" });
@@ -776,7 +764,7 @@ describe("a command under its own name", () => {
 		program: string | undefined,
 		specFiles?: ReadonlyArray<string>,
 	): ReadonlyArray<string> =>
-		Summary.toText({
+		toText({
 			tty: testTty(),
 			result: result({ dryRun: true, artifacts: [] }),
 			options,
@@ -931,39 +919,6 @@ describe("collectInput", () => {
 		await expect(collect({ ...config, specFile: ["malformed.txt"] })).rejects.toThrow(
 			"BAD NAME (line 1)",
 		);
-	});
-});
-
-describe("foreignSpecsError", () => {
-	const npmb = { name: "npmb", ecosystem: "npm" } as const;
-	const own = {
-		name: "react",
-		selector: { _tag: "Tag", tag: "latest" },
-		raw: "npm:react",
-	} as const;
-	const foreign = { ...own, name: "requests", ecosystem: "pypi", raw: "pypi:requests" } as const;
-
-	it("lets a fixed command take a prefix naming its own ecosystem", () => {
-		expect(foreignSpecsError([own], npmb)).toBeUndefined();
-	});
-
-	// The check reads what the parser decided, never the text: a `:` only
-	// names an ecosystem when the router knows the id before it.
-	it("takes npm:react and react alike, through the real parser", () => {
-		const { specs } = parseSpecs(["npm:react", "react"], npmRun);
-		expect(specs).toHaveLength(2);
-		expect(foreignSpecsError(specs, npmb)).toBeUndefined();
-	});
-
-	it("refuses a prefix naming another ecosystem, and names packall", () => {
-		const message = foreignSpecsError([own, foreign], npmb)?.message;
-		expect.soft(message).toContain("npmb bundles npm packages only");
-		expect.soft(message).toContain('packall "pypi:requests"');
-		expect.soft(message).not.toContain("npm:react");
-	});
-
-	it("leaves packall to bundle from any of them", () => {
-		expect(foreignSpecsError([own, foreign], { name: "packall" })).toBeUndefined();
 	});
 });
 

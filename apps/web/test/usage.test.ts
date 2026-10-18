@@ -8,7 +8,8 @@
 import { Bash } from "just-bash/browser";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { bundleCommand, npmbCommand } from "@packall/cli";
+import { bundleCommand } from "@packall/cli";
+import { npmbCommand } from "@packall/npm/command";
 import { shellCommands } from "../src/features/runner/shell/commands";
 import { runEvent } from "../src/features/runner/shell/usage";
 import { RunOutcome } from "../src/lib/browser";

@@ -2,8 +2,9 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Getter from "effect/SchemaGetter";
 
-import type { FlagDescriptor } from "@packall/cli";
-import { descriptors, specsDescriptor } from "@packall/cli";
+import { descriptors } from "@packall/cli";
+import type { FlagDescriptor } from "@packall/cli-core";
+import { specsDescriptor } from "@packall/cli-core";
 import type { SearchValues } from "@/lib/router";
 import { toQueryString, toSearchValues } from "@/lib/router";
 import type { CommandState, FlagKey, FlagValue, FlagValues } from "./command";

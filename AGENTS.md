@@ -61,12 +61,13 @@ also needs a patch changeset for `@packall/web`, because the generated API refer
 
 ## Layout
 
-| Package                 | Owns                                                                                                                  |
-| ----------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `packages/core`         | The engine: resolution, closure walk, download, verification, layout, archiving. Knows nothing about npm              |
-| `packages/registry-npm` | The npm-protocol backend, the only code that talks to a registry, and npm's spec, `package.json` and lockfile readers |
-| `packages/cli`          | Argument parsing, flag descriptors, progress rendering, summaries                                                     |
-| `apps/web`              | Docs site and browser runner. Supplies layers and runs `@packall/cli` itself                                          |
+| Package             | Owns                                                                                                                                           |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `packages/core`     | The engine: resolution, closure walk, download, verification, layout, archiving. Knows nothing about npm                                       |
+| `packages/npm`      | The npm-protocol backend, the only code that talks to a registry, npm's spec, `package.json` and lockfile readers, and npm's plugin and `npmb` |
+| `packages/cli-core` | What every command shares: the command factory, flag descriptors, input, prompts, progress rendering, summaries                                |
+| `packages/cli`      | `packall`, the command built from every ecosystem's plugin                                                                                     |
+| `apps/web`          | Docs site and browser runner. Supplies layers and runs the commands themselves                                                                 |
 
 The engine reaches a registry only through the `Registry` service, so engine tests run against
 the in-memory one in `packages/core/test/fake-registry.ts`. `notes/requirements.md` § NFR-1 and
@@ -76,8 +77,12 @@ the in-memory one in `packages/core/test/fake-registry.ts`. `notes/requirements.
 
 **Every package's main entry stays browser-safe.** Code that imports `node:*` or reads `process`
 goes behind that package's `/node` subpath. The browser runner imports the main entries, so a
-Node-ism there builds cleanly and throws in the page. `notes/requirements.md` § NFR-2 has the
-full rule.
+Node-ism there builds cleanly and throws in the page. It imports `@packall/npm/command` too, which
+holds to the same rule. `notes/requirements.md` § NFR-2 has the full rule.
+
+**An ecosystem package's backend loads no CLI code.** In `@packall/npm`, only `/command` and the
+`npmb` entry file import `@packall/cli-core`. The main entry and `/node` do not, so a program that
+only fetches from a registry never loads the command. `.fallowrc.json` states it in zones.
 
 **On Windows, Fallow does not follow imports between workspace packages.** A cross-package
 boundary violation passes locally and is reported on Linux, which is where CI runs. Imports

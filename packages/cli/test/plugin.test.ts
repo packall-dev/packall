@@ -4,17 +4,24 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import { describe, expect, it } from "vitest";
 
+import type {
+	BackendRun,
+	BundleCommandInput,
+	EcosystemHelp,
+	FlagDescriptor,
+	FlagValue,
+} from "@packall/cli-core";
+import {
+	definePlugin,
+	descriptorsFor,
+	flagArguments,
+	FlagGroup,
+	makeBundleCommand,
+} from "@packall/cli-core";
 import type { Ecosystem } from "@packall/core";
 import { Registry, RegistryUnreachableError } from "@packall/core";
-import { NpmEcosystem } from "@packall/registry-npm";
-import { makeBundleCommand } from "../src/command.js";
-import type { FlagDescriptor } from "../src/descriptors.js";
-import { FlagGroup } from "../src/descriptors.js";
-import type { EcosystemHelp } from "../src/help.js";
-import type { BackendRun, BundleCommandInput, FlagValue } from "../src/plugin.js";
-import { definePlugin, descriptorsFor } from "../src/plugin.js";
-import { npmDescriptors } from "../src/plugins/npm.js";
-import { flagArguments } from "../src/summary.js";
+import { NpmEcosystem } from "@packall/npm";
+import { npmDescriptors } from "@packall/npm/command";
 import { printedBy } from "./printed-by.js";
 
 /** What each plugin was asked, and with which of its own flags. */

@@ -1,7 +1,7 @@
 ---
 "@packall/cli": minor
 "@packall/core": minor
-"@packall/registry-npm": minor
+"@packall/npm": minor
 ---
 
 Node 20 is no longer supported. It reached end of life in April 2026.

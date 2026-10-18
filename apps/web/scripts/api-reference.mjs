@@ -37,7 +37,7 @@ const [sourceCondition] = JSON.parse(
  * Only the directories are listed. Name, description and entry points are read
  * from each `package.json`.
  */
-const packageDirs = ["packages/core", "packages/registry-npm", "packages/cli"];
+const packageDirs = ["packages/core", "packages/npm", "packages/cli-core", "packages/cli"];
 
 /**
  * A subpath's page description. `package.json` describes a package, not its
@@ -46,10 +46,12 @@ const packageDirs = ["packages/core", "packages/registry-npm", "packages/cli"];
  */
 const subpathDescriptions = {
 	"@packall/core/node": "The engine's Node layers.",
-	"@packall/registry-npm/node":
-		"`.npmrc` discovery, which is the one part of the npm protocol that is not portable.",
-	"@packall/cli/node":
-		"The Node layers the command needs to reach a terminal, a socket and an .npmrc.",
+	"@packall/npm/node":
+		"`.npmrc` discovery, which is the one part of the npm protocol that is not portable, and the layer that gives it to npm's command.",
+	"@packall/npm/command":
+		"npm's plugin for a packall command, and the `npmb` command built from it.",
+	"@packall/cli-core/node":
+		"The Node layers a command needs to reach a terminal and a socket, and the entry point that runs it.",
 };
 
 /** How entries are grouped on a page, and the order the groups appear in. */

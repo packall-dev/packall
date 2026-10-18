@@ -1,16 +1,31 @@
-# @packall/registry-npm
+# @packall/npm
 
-An npm-protocol `Registry` backend for `@packall/core`, and npm's `Ecosystem`: its spec
-syntax, its `package.json` and lockfile readers, and its rules for versions, dependencies and
-platforms. The backend works with the public npm
-registry and npm-compatible registries such as Artifactory, Nexus, Verdaccio, and GitHub
-Packages.
+npm for packall. An npm-protocol `Registry` backend for `@packall/core`, and npm's
+`Ecosystem`: its spec syntax, its `package.json` and lockfile readers, and its rules for
+versions, dependencies and platforms. The backend works with the public npm registry and
+npm-compatible registries such as Artifactory, Nexus, Verdaccio, and GitHub Packages.
+
+The package also installs `npmb`, a command that bundles npm packages only.
+[`@packall/cli`](https://www.npmjs.com/package/@packall/cli) installs `packall`, which bundles
+from every ecosystem packall supports.
 
 ## Install
 
 ```bash
-npm install @packall/registry-npm @packall/core effect
+npm install -g @packall/npm      # the npmb command
+npm install @packall/npm @packall/core effect   # the library
 ```
+
+This package was published as `@packall/registry-npm` up to 0.5.6. Code that imported that name
+imports `@packall/npm` and `@packall/npm/node` in its place, and finds every export it used there.
+
+## npm in a command
+
+`@packall/npm/command` is what a packall command needs from npm: `npmPlugin`, its flags as
+`npmDescriptors`, the `Npmrc` service its backend asks the host for, and `npmbCommand`. Build a
+command of your own with `makeBundleCommand` from `@packall/cli-core`. `layerNpmrc` in
+`@packall/npm/node` supplies `Npmrc` on Node. The main entry point and `/node` load nothing from
+`@packall/cli-core`, so a program that only talks to a registry does not load the CLI.
 
 ## Parse npm specs
 
@@ -27,7 +42,7 @@ takes a file's content and returns a `Result` holding the specs it names. It tel
 
 ```ts
 import * as Result from "effect/Result";
-import { NpmEcosystem } from "@packall/registry-npm";
+import { NpmEcosystem } from "@packall/npm";
 
 const read = new NpmEcosystem().readInputFile("package.json", content, {});
 if (Result.isSuccess(read)) {
@@ -52,7 +67,7 @@ edges a run follows:
 
 ```ts
 import { platformTargets } from "@packall/core";
-import { NpmEcosystem } from "@packall/registry-npm";
+import { NpmEcosystem } from "@packall/npm";
 
 const npm = new NpmEcosystem({
 	optional: true,
@@ -107,7 +122,7 @@ entrypoint, is the same thing with `cafile` read from disk.
 
 ```ts
 import * as Effect from "effect/Effect";
-import { resolveTls } from "@packall/registry-npm/node";
+import { resolveTls } from "@packall/npm/node";
 
 // Needs a FileSystem in context, since this is the variant that reads `cafile`.
 const program = Effect.gen(function* () {
@@ -129,7 +144,7 @@ backoff with jitter, but only for transient network errors, HTTP 5xx responses, 
 responses are not retried.
 
 ```ts
-import { layer as npmRegistry } from "@packall/registry-npm";
+import { layer as npmRegistry } from "@packall/npm";
 
 const registry = npmRegistry({
 	registries: [{ _tag: "Default", url: "https://registry.example/" }],
@@ -143,7 +158,7 @@ should be replaced by the registry that answered for the package. The default us
 packument.
 
 See the [packall documentation](https://packall.vercel.app/docs) and the
-[`@packall/registry-npm` API reference](https://packall.vercel.app/docs/api/registry-npm)
+[`@packall/npm` API reference](https://packall.vercel.app/docs/api/npm)
 for the complete API.
 
 ## License

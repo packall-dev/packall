@@ -12,7 +12,7 @@ import type { CSSProperties, PointerEvent, PropsWithChildren, ReactNode } from "
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
-import { bytes as formatBytes } from "@packall/cli";
+import { bytes as formatBytes } from "@packall/cli-core";
 import { resolveFromHome, ROOT_MARK, shortenHome } from "@/lib/browser";
 
 /** One thing a row acts on: a file, or a folder with files under it. */

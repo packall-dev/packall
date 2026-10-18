@@ -9,8 +9,9 @@ carried across an air gap and imported into a restricted registry.
 npm install -g @packall/cli
 ```
 
-The package installs two commands: `packall`, and `npmb`, which bundles npm packages only and
-has no `--ecosystem` flag. For a one-off run:
+The package installs `packall`. `npmb`, which bundles npm packages only and has no
+`--ecosystem` flag, is in [`@packall/npm`](https://www.npmjs.com/package/@packall/npm). For a
+one-off run:
 
 ```bash
 npx @packall/cli react@18.2.0

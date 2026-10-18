@@ -629,7 +629,7 @@ download.
 ## 9. Configuration and auth
 
 Discovery is a host property and the protocol is not: the split `decisions.md` already records for
-`.npmrc`. `@packall/registry-pypi/node` discovers; the browser layer parses a file it was handed.
+`.npmrc`. `@packall/pypi/node` discovers; the browser layer parses a file it was handed.
 
 - **Index URL:** `PIP_INDEX_URL`, `pip.conf` (`~/.config/pip/pip.conf`, `~/.pip/pip.conf`,
   `%APPDATA%\pip\pip.ini`), `UV_DEFAULT_INDEX`, `[[tool.uv.index]]` in a `pyproject.toml`.
@@ -832,16 +832,19 @@ cannot express, and Phase 2 designs it. Both are approved breaking changes (§ 1
 
 This touches `download.ts`, `integrity.ts`, `layout.ts`, `manifest.ts`, `resolve.ts`,
 `locked-resolve.ts`, `bundle.ts` (including staging paths derived from `packagePath`), and
-`registry-npm`'s packument decoding and download.
+`npm`'s packument decoding and download.
 
 ### New packages
 
 ```
-packages/registry-pypi/        the Simple API backend and the pypi Ecosystem; pip.conf / .netrc under /node
+packages/pypi/                 the Simple API backend and the pypi Ecosystem; pip.conf / .netrc under /node;
+                               the pypi plugin under /command; pypib under /bin
+packages/cli-core/             what every command shares: the factory, descriptors, input, prompts,
+                               the renderer and the summary; main under /node
 packages/core/src/ecosystem/   the seam: the Ecosystem class, the router and the prefix split
 ```
 
-`registry-pypi` follows the current package setup: tsdown writes `exports` with the
+`pypi` follows the package setup `npm` has: tsdown writes `exports` with the
 `@packall/dev.src` condition, and Vitest reads that condition from `ssr.resolve.conditions`. It
 joins the changesets `fixed` group and gets Fallow zones.
 
@@ -854,17 +857,18 @@ joins the changesets `fixed` group and gets Fallow zones.
   backend, its flag descriptors and its configuration discovery. The `--ecosystem` choices, the
   help and the web form derive from the list. The factory imports no registry package, and the
   entry files do.
-- **Every entry file lives in `cli/src/node/bins/`**, one per command (`packall.ts`, `npmb.ts`,
-  `pypib.ts`), each starting with its own `#!/usr/bin/env node`. That puts them in Fallow's
-  `cli-node` zone, which may import the Node layers.
+- **Every entry file lives in `src/node/bins/` of the package that owns the command**:
+  `packall.ts` in `cli`, `npmb.ts` in `npm`, `pypib.ts` in `pypi`. Each starts with its own
+  `#!/usr/bin/env node` and sits in its package's Fallow zone for entry files, which may import
+  the Node layers.
 - tsdown builds them through the object form of `entry`, keyed `bin/*`, so the output drops
-  `node/`: `dist/bin/<command>.js`, published as `@packall/cli/bin/<command>`. `@packall/cli/bin`
-  stays an alias to `bin/packall`. An entry file runs its command when loaded, so no subpath
-  re-exports them together.
+  `node/`: `dist/bin/<command>.js`, published as `@packall/<package>/bin/<command>`.
+  `@packall/cli/bin` stays an alias to `bin/packall`. An entry file runs its command when loaded,
+  so no subpath re-exports one.
 - `process.argv[1]` cannot say which command ran: Windows shims invoke the shared file, so every
   command would see the same file name.
-- tsdown writes `bin` from `exports.bin` in `packages/cli/tsdown.config.ts`, and `package.json` is
-  regenerated on build.
+- tsdown writes `bin` from `exports.bin` in each package's `tsdown.config.ts`, and `package.json`
+  is regenerated on build.
 - The browser runner registers each command name and passes it to the command it runs.
 
 ---
@@ -885,7 +889,7 @@ Every piece satisfies NFR-2: no `node:` module and no `process` on any main entr
 | `.tar.gz` read (sdist `PKG-INFO`)                 | `modern-tar` + `DecompressionStream`, already present             | ✅                                    |
 | PEP 440                                           | `@renovatebot/pep440`                                             | ✅ checked: no `node:`, no `process`  |
 | PEP 508 markers, wheel tags, `simple/` generation | pure logic                                                        | ✅                                    |
-| `pip.conf` / `.netrc` discovery                   | `@packall/registry-pypi/node`; the browser parses a handed file   | ✅                                    |
+| `pip.conf` / `.netrc` discovery                   | `@packall/pypi/node`; the browser parses a handed file            | ✅                                    |
 
 ---
 

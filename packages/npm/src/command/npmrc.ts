@@ -4,7 +4,7 @@ import type * as FileSystem from "effect/FileSystem";
 import type * as Path from "effect/Path";
 
 import type { TlsSettings } from "@packall/core";
-import type { NpmrcConfig } from "@packall/registry-npm";
+import type { NpmrcConfig } from "../npmrc/types.js";
 
 /** A resolved `.npmrc`, and where its values came from. */
 export type LoadedNpmrc = {
@@ -44,4 +44,4 @@ export declare namespace Npmrc {
 }
 
 /** Service tag for `.npmrc` resolution. */
-export class Npmrc extends Context.Service<Npmrc, Npmrc.Service>()("@packall/cli/Npmrc") {}
+export class Npmrc extends Context.Service<Npmrc, Npmrc.Service>()("@packall/npm/Npmrc") {}

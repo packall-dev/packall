@@ -1,13 +1,20 @@
-// Installs the packed packages into an empty directory with npm and starts
-// every command in `bin`, so the dependency ranges a consumer resolves are
-// what gets tested. The workspace runs against `pnpm-lock.yaml`, which pins
-// versions a fresh install does not get.
+// Installs each package that ships a command into an empty directory of its
+// own with npm, beside only the packages it depends on, and starts every
+// command in its `bin`. So the dependency ranges a consumer resolves are what
+// gets tested, and so is each command installed without the others. The
+// workspace runs against `pnpm-lock.yaml`, which pins versions a fresh install
+// does not get.
 import { spawnSync } from "node:child_process";
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const packages = ["core", "registry-npm", "cli"];
+// Each package that ships a command, last, after the workspace packages it needs.
+const installs = [
+	["core", "cli-core", "npm"],
+	["core", "cli-core", "npm", "cli"],
+];
 
 // The shell takes one command line, so a path with a space is quoted here.
 const commandLine = (command, args) =>
@@ -29,36 +36,48 @@ const run = (command, args, cwd) => {
 
 const root = await mkdtemp(join(tmpdir(), "packall-install-smoke-"));
 try {
-	const tarballs = join(root, "tarballs");
-	const project = join(root, "project");
-	await mkdir(project);
-
 	// `pnpm pack` rewrites `workspace:*` and applies `publishConfig`, as publishing does.
-	for (const name of packages) {
-		run("pnpm", ["pack", "--pack-destination", tarballs], join("packages", name));
+	const tarballs = new Map();
+	for (const name of new Set(installs.flat())) {
+		const destination = join(root, "tarballs", name);
+		run("pnpm", ["pack", "--pack-destination", destination], join("packages", name));
+		const [tarball] = readdirSync(destination);
+		tarballs.set(name, join(destination, tarball));
 	}
 
-	await writeFile(join(project, "package.json"), JSON.stringify({ private: true }));
-	const files = (await readdir(tarballs)).map((file) => join(tarballs, file));
-	// With `--engine-strict` a dependency whose `engines` rejects this Node fails
-	// the install, where npm would otherwise warn and carry on.
-	run("npm", ["install", "--engine-strict", "--no-audit", "--no-fund", ...files], project);
+	for (const names of installs) {
+		const name = names.at(-1);
+		const project = join(root, "projects", name);
+		mkdirSync(project, { recursive: true });
+		writeFileSync(join(project, "package.json"), JSON.stringify({ private: true }));
+		const files = names.map((each) => tarballs.get(each));
+		// With `--engine-strict` a dependency whose `engines` rejects this Node fails
+		// the install, where npm would otherwise warn and carry on.
+		run("npm", ["install", "--engine-strict", "--no-audit", "--no-fund", ...files], project);
 
-	const cliRoot = join(project, "node_modules", "@packall", "cli");
-	const manifest = JSON.parse(await readFile(join(cliRoot, "package.json"), "utf8"));
-	for (const [name, entry] of Object.entries(manifest.bin)) {
-		const output = run("node", [join(cliRoot, entry), "--version"], project);
-		if (!output.includes(manifest.version)) {
-			throw new Error(
-				`\`${name} --version\` printed ${JSON.stringify(output)}, expected ${manifest.version}`,
+		const { name: packageName } = JSON.parse(
+			readFileSync(join("packages", name, "package.json"), "utf8"),
+		);
+		const installed = join(project, "node_modules", ...packageName.split("/"));
+		const manifest = JSON.parse(readFileSync(join(installed, "package.json"), "utf8"));
+		for (const [command, entry] of Object.entries(manifest.bin)) {
+			const output = run("node", [join(installed, entry), "--version"], project);
+			if (!output.includes(manifest.version)) {
+				throw new Error(
+					`\`${command} --version\` printed ${JSON.stringify(output)}, expected ${manifest.version}`,
+				);
+			}
+			// `--version` prints the same line under every name; the usage line does not.
+			const help = run("node", [join(installed, entry), "--help"], project);
+			if (!help.includes(`${command} [flags]`)) {
+				throw new Error(
+					`\`${command} --help\` does not name ${command}: ${JSON.stringify(help)}`,
+				);
+			}
+			process.stdout.write(
+				`${command} ${manifest.version} starts from a clean npm install of ${packageName}\n`,
 			);
 		}
-		// `--version` prints the same line under every name; the usage line does not.
-		const help = run("node", [join(cliRoot, entry), "--help"], project);
-		if (!help.includes(`${name} [flags]`)) {
-			throw new Error(`\`${name} --help\` does not name ${name}: ${JSON.stringify(help)}`);
-		}
-		process.stdout.write(`${name} ${manifest.version} starts from a clean npm install\n`);
 	}
 } finally {
 	await rm(root, { recursive: true, force: true });

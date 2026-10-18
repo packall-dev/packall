@@ -1,15 +1,15 @@
 ---
 "@packall/cli": minor
 "@packall/core": minor
-"@packall/registry-npm": minor
+"@packall/npm": minor
 ---
 
 **Breaking for library consumers: the default ecosystem reads `--file`, and npm's file readers
-moved from `@packall/core` to `@packall/registry-npm`.** The `packall` and `npmb` commands take the
+moved from `@packall/core` to `@packall/npm`.** The `packall` and `npmb` commands take the
 same flags and read the same files. Their output changes in one `--interactive` question, described
 at the end.
 
-Import these from `@packall/registry-npm`, where they were exports of `@packall/core`:
+Import these from `@packall/npm`, where they were exports of `@packall/core`:
 
 - `parseInputFile`
 - `parseLockfile` and its `LockfileParseOptions`
@@ -30,7 +30,7 @@ In `@packall/core`:
 - `lockedKey` is exported. It builds a key of `LockedTree.packages`.
 - `yaml` is no longer a dependency.
 
-In `@packall/registry-npm`, `NpmEcosystem` implements `readInputFile` and `lockfiles`. It reads a
+In `@packall/npm`, `NpmEcosystem` implements `readInputFile` and `lockfiles`. It reads a
 `package.json`, `package-lock.json`, `npm-shrinkwrap.json`, `pnpm-lock.yaml` or `bun.lock`, as
 `@packall/core` did. `yaml` is now a dependency of this package.
 

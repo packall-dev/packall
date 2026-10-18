@@ -58,7 +58,7 @@ rather than a copy, because a second copy is the one that goes stale.
 
 | Fact                                       | Source of truth                                | Read by                                                                   |
 | ------------------------------------------ | ---------------------------------------------- | ------------------------------------------------------------------------- |
-| The flag surface                           | `packages/cli/src/descriptors.ts`              | the parser, the runner's controls, and `<Flags>` on `/docs/reference/cli` |
+| The flag surface                           | `packages/cli-core/src/descriptors.ts`         | the parser, the runner's controls, and `<Flags>` on `/docs/reference/cli` |
 | The public API                             | each package's barrel (`index.ts`)             | `scripts/api-reference.mjs` → `content/docs/api/**`                       |
 | A package's name, description and subpaths | its manifest: `name`, `description`, `exports` | `scripts/api-reference.mjs`, and npm                                      |
 | Release history                            | each workspace's `CHANGELOG.md`                | `<include>` in `content/docs/changelog/*`                                 |

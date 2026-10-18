@@ -156,7 +156,7 @@ does not exist. Four Node dependencies were involved rather than the one origina
 expected — `homedir`, `process.env` and `process.cwd()` in `load.ts`, and `parse.ts`
 defaulting its `env` parameter to `process.env`.
 
-- `loadNpmrc` moved behind **`@packall/registry-npm/node`**, keeping the `homedir` and
+- `loadNpmrc` moved behind **`@packall/npm/node`**, keeping the `homedir` and
   `process` defaults, which are correct there.
 - The CLI gained an **`Npmrc` service**. Node's layer runs npm's search; the browser's parses
   the file it was handed. A browser genuinely cannot discover an `.npmrc`, so a layer saying
@@ -281,7 +281,7 @@ Retry was a third of these and is no longer. It was hand-written on the theory t
 `Schedule` had been overhauled in v4 and that the "retry this / give up now" distinction
 needed hand control. Only the first half was true, and it was a reason to _verify_ the API
 rather than to avoid it: `Effect.retry` takes a `while` predicate for exactly that
-distinction, so `packages/registry-npm/src/retry.ts` is `Effect.retry` over a `Schedule`.
+distinction, so `packages/npm/src/retry.ts` is `Effect.retry` over a `Schedule`.
 Interruption, the `Random` service and the retry metadata the CLI reports now come from
 Effect rather than being re-implemented.
 
