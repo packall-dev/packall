@@ -5,7 +5,9 @@
 
 **Breaking for library consumers: the flags and help text only npm reads come from npm's plugin.**
 The `packall` and `npmb` commands take the same flags, print the same `--help` in the same order
-and write the same bundles.
+and write the same bundles. The command a run prints to reproduce itself now carries `--npmrc`
+and `--rewrite-tarball-host` when they were given, with the `.npmrc` path written relative to the
+working directory. Without them, the printed command could reach other registries than the run did.
 
 A command built without `npmPlugin` has no `--npmrc` and no `--rewrite-tarball-host`, and fails on
 either as on any flag it does not have. Its `--help` names its own ecosystems where it used to say
@@ -32,9 +34,8 @@ In `@packall/cli`:
 - `specsArgumentFor(descriptor)` replaces `specsArgument`. `specsDescriptor` keeps `name` and
   `metavar` and loses `description`, which `specsDescriptorFor(help)` adds.
 - `collectInput` takes the default ecosystem's `EcosystemHelp` as a fourth argument.
-- `FlagDescriptor.echoed` is new. `flagArguments` writes nothing for a flag whose descriptor says
-  `echoed: false`. `--npmrc` and `--rewrite-tarball-host` say so, because the command a run prints
-  to reproduce itself has never carried them.
+- `flagArguments` takes an optional `Tty.Service` as a third argument. Given one, it writes the
+  value of a `File`, `FileList` or `Directory` flag as `relativeToCwd` renders it.
 - A plugin's flag in the registry group is listed before `--timeout`, which is where `--npmrc` and
   `--rewrite-tarball-host` already were.
 - `Transport.Options.tls` and `Transport.Service.failureVisibility` are typed from `@packall/core`.

@@ -513,17 +513,6 @@ describe("flagArguments", () => {
 		]);
 	});
 
-	it("leaves out a flag whose descriptor says it is not echoed", () => {
-		expect(
-			flagArguments(npmDescriptors, {
-				optional: true,
-				peer: true,
-				npmrc: Option.some("./.npmrc"),
-				rewriteTarballHost: true,
-			}),
-		).toEqual([]);
-	});
-
 	it("writes each changed flag the way it is typed", () => {
 		expect(
 			flagArguments(descriptors, {

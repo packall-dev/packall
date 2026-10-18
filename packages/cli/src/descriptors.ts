@@ -74,12 +74,6 @@ export type FlagDescriptor = {
 	readonly dependsOn?: FlagDependency | undefined;
 	/** The id of the ecosystem that owns the flag. Absent on a flag every ecosystem reads. */
 	readonly ecosystem?: string | undefined;
-	/**
-	 * Whether a value that is not the default is written into the command a
-	 * run prints to reproduce itself. Absent means it is. Read for a flag an
-	 * ecosystem owns.
-	 */
-	readonly echoed?: boolean | undefined;
 };
 
 /** Flags by the key their parsed value is read under. */

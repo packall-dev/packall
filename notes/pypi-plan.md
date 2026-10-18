@@ -470,8 +470,9 @@ moves `--optional` and `--peer` to npm's. The factory still holds what only npm 
   so its API did not change and the conformance harness imports them from where it did.
 - **An ecosystem's flag in the registry group is listed before `--timeout`.** That keeps `--npmrc`
   and `--rewrite-tarball-host` where `--help` had them.
-- **The command a run prints to reproduce itself still leaves both flags out.** Their descriptors
-  say `echoed: false`. Whether that command should carry them is a behaviour change, and open.
+- **The command a run prints to reproduce itself carries both flags.** It had never carried them,
+  so a rerun could reach other registries than the run did. `flagArguments` writes `--npmrc` the
+  way the echo writes `--file`: relative to the working directory.
 
 Text every command prints still names npm in four places, and none belongs to this item:
 `--registry`'s description, "optional deps" in `--platform`'s, the examples under "Nothing to

@@ -1,3 +1,5 @@
+import { relative, sep } from "node:path";
+
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
@@ -164,6 +166,24 @@ describe("packall --registry", () => {
 
 		expect(printed).toContain(
 			`packall lodash@latest --registry "npm:*=${MIRROR}" --registry-fallback`,
+		);
+	});
+
+	// `--npmrc` names this file because it has to exist; the stubbed `Npmrc`
+	// never reads it.
+	it("echoes --npmrc relative to the working directory, and --rewrite-tarball-host", async () => {
+		const npmrc = relative(process.cwd(), import.meta.filename)
+			.split(sep)
+			.join("/");
+		const { printed } = await dryRun([
+			"lodash",
+			"--npmrc",
+			import.meta.filename,
+			"--rewrite-tarball-host",
+		]);
+
+		expect(printed).toContain(
+			`packall lodash@latest --npmrc ./${npmrc} --rewrite-tarball-host`,
 		);
 	});
 

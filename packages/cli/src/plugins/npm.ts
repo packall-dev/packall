@@ -50,7 +50,6 @@ export const npmDescriptors = {
 		group: FlagGroup.Registry,
 		type: { _tag: "File", mustExist: true },
 		ecosystem: id,
-		echoed: false,
 	},
 	rewriteTarballHost: {
 		name: "rewrite-tarball-host",
@@ -59,7 +58,6 @@ export const npmDescriptors = {
 		group: FlagGroup.Registry,
 		type: { _tag: "Boolean", default: false },
 		ecosystem: id,
-		echoed: false,
 	},
 } as const;
 

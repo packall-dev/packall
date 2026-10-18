@@ -233,6 +233,7 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 						ecosystemFlags: flagArguments(
 							ownedDescriptors(command),
 							config.ecosystemFlags,
+							tty,
 						),
 						allVersions: settled.allVersions,
 						maxVersions: Option.getOrUndefined(config.maxVersions),
