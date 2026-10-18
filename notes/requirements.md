@@ -377,8 +377,9 @@ registry.npmjs.org all serve, so one backend covers every registry this tool has
 pointed at.
 
 **NFR-2 — Main entry points must stay browser-safe.** ✅
-Importing the main entry of `@packall/core`, `@packall/npm`, `@packall/cli-core` or
-`@packall/cli`, or `@packall/npm/command`, must pull in no `node:` module and no `process`. Platform code lives behind a `/node` subpath. The engine reaches the
+Importing `@packall/npm/command`, or the main entry of `@packall/core`, `@packall/npm`,
+`@packall/cli-core` or `@packall/cli`, must pull in no `node:` module and no `process`. Platform
+code lives behind a `/node` subpath. The engine reaches the
 outside world only through services — `Registry`, `Progress`, `Archiver`, `FileSystem`,
 `Path`, `Crypto`, `Tty`, `Transport`, `Npmrc` — so the platform lives at the edges.
 
@@ -389,11 +390,11 @@ reaching for `process` there is a compile error, and the built client bundle con
 **NFR-3 — One implementation, so nothing can drift.** ✅
 Three facts are declared once and read everywhere:
 
-| Fact             | Source of truth                        | Read by                                     |
-| ---------------- | -------------------------------------- | ------------------------------------------- |
-| The flag surface | `packages/cli-core/src/descriptors.ts` | the parser, the runner's controls, the docs |
-| The public API   | each package's barrel                  | the API reference generator                 |
-| The tool itself  | `@packall/cli`                         | the terminal and the browser alike          |
+| Fact             | Source of truth                           | Read by                                     |
+| ---------------- | ----------------------------------------- | ------------------------------------------- |
+| The flag surface | `packages/cli-core/src/descriptors.ts`    | the parser, the runner's controls, the docs |
+| The public API   | each package's barrel                     | the API reference generator                 |
+| The tool itself  | `@packall/cli` and `@packall/npm/command` | the terminal and the browser alike          |
 
 The third is the strongest form: the browser does not reuse pieces of the CLI, it _runs_ it.
 
@@ -470,8 +471,8 @@ what it looks like:
   is no harness for — against a number that could then never improve. Vendored `ui/**` is
   excluded for the same reason.
 - **`npm` is the lowest in the repo, and that is the package's shape rather than
-  neglect.** What is uncovered is `registry.ts` and the Node-only `.npmrc`, transport and tty
-  layers — the parts that need a layer-provision harness. Its pure logic (retry, timeouts,
+  neglect.** What is uncovered is `registry.ts` and the Node-only `.npmrc` loading — the parts
+  that need a layer-provision harness. Its pure logic (retry, timeouts,
   npmrc parsing) is covered.
 - **The gap between the headline number and `core`'s** is almost entirely the untested
   surfaces listed under _Known gaps_. Closing it is a harness-building exercise rather than a

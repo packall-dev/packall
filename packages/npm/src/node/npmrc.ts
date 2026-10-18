@@ -1,6 +1,6 @@
 import * as Layer from "effect/Layer";
 
-import { Npmrc } from "../command/npmrc.js";
+import { Npmrc } from "../npmrc/service.js";
 import { load as loadNpmrc } from "./load.js";
 
 /** `Npmrc` on Node: the `.npmrc` files npm itself would read, in its order. */

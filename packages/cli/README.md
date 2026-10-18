@@ -70,7 +70,8 @@ verified by default; `--no-verify` is an explicit opt-out.
 
 Every flag and its default is listed in the [options reference](https://packall.vercel.app/docs/reference/cli).
 For workflows, see the [packall documentation](https://packall.vercel.app/docs), and for the
-programmatic API, the [`@packall/cli` API reference](https://packall.vercel.app/docs/api/cli).
+programmatic API, the [`@packall/cli`](https://packall.vercel.app/docs/api/cli) and
+[`@packall/cli-core`](https://packall.vercel.app/docs/api/cli-core) API references.
 
 ## License
 

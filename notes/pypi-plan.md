@@ -508,18 +508,25 @@ plugin and its command to the same package.
 - **An ecosystem's package is named for the ecosystem.** `@packall/npm` keeps the backend on its
   main entry and `.npmrc` discovery under `/node`, which adds `layerNpmrc`. Its plugin and
   `npmbCommand` are under `/command`, and `npmb` under `/bin/npmb`. Neither backend entry
-  loads `cli-core`, and `.fallowrc.json` holds them to it with a zone for the `Npmrc` service
-  alone. Item 8 scaffolds `@packall/pypi` the same way.
+  loads `cli-core`. The `Npmrc` service sits with npm's other `.npmrc` code, where `/node` and
+  `/command` both reach it, and `.fallowrc.json` gives `/command` and `/bin` zones of their own.
+  The package depends on `cli-core` for `npmb`, so installing the backend installs the CLI
+  packages, though importing it loads none of them. Item 8 scaffolds `@packall/pypi` the same
+  way.
 - **The old name stays as a stub until it is deprecated.** `packages/registry-npm` re-exports
   `@packall/npm` and `/node`, so `@packall/registry-npm` has a release that works and names its
   successor. [YL-162](https://linear.app/yelev/issue/YL-162) deprecates it on npm and removes the stub.
 - **`@packall/cli` is `packall` and nothing else.** It builds the command from each ecosystem's
-  `/command` and installs no other. `npmb` installs with `@packall/npm`.
+  `/command` and installs no other command. `npmb` installs with `@packall/npm`.
 - **Tests that run a shared helper through npm stay in `packages/cli`,** which depends on both.
   `cli-core`'s own tests use a stub ecosystem that reads specs and nothing else. The conformance
   suite stays in `packages/cli/e2e`, so the paths it records do not move.
 - **A run records `cli-core`'s version, and `--version` prints it.** The `fixed` group keeps it
   equal to every other package's.
+- **`@packall/npm` and `@packall/cli-core` are private until Phase 3 is complete.** Their `0.5.6`
+  is a version the registry does not have, so `release` on `next` would publish it. `"private": true`
+  keeps the rule that nothing publishes from `next` before Phase 3, and Changesets still versions
+  them. Item 8 gives `@packall/pypi` the same.
 
 ### Phase 2 — the walking skeleton
 

@@ -69,12 +69,12 @@
 	},
 	"dependencies": {
 		"@packall/cli-core": "workspace:*",
-		"@packall/core": "workspace:*",
 		"@packall/npm": "workspace:*",
 		"effect": "4.0.0"
 	},
 	"devDependencies": {
 		"@effect/platform-node": "4.0.0",
+		"@packall/core": "workspace:*",
 		"tar": "^7.5.1"
 	},
 	"engines": {

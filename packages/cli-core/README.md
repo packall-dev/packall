@@ -3,7 +3,7 @@
 What every packall command shares. `packall` in
 [`@packall/cli`](https://www.npmjs.com/package/@packall/cli) and `npmb` in
 [`@packall/npm`](https://www.npmjs.com/package/@packall/npm) are both built from it, so they
-take the same flags, ask the same questions and print the same summary.
+take the same flags apart from `--ecosystem`, ask the same questions and print the same summary.
 
 To bundle packages, install one of those two. This package is for building a command.
 

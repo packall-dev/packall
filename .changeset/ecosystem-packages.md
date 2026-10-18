@@ -14,25 +14,23 @@ To keep both commands, install both packages:
 npm i -g @packall/cli @packall/npm
 ```
 
-`@packall/cli/bin/npmb` is `@packall/npm/bin/npmb`. `@packall/cli/bin` and
-`@packall/cli/bin/packall` stay.
+`npmb`'s entry file is published as `@packall/npm/bin/npmb`.
 
 **`@packall/npm` is `@packall/registry-npm` under a new name.** Replace the name in imports and in
-`package.json`. Every export of `@packall/registry-npm` and `@packall/registry-npm/node` is still
-there. `@packall/npm` declares `engines.node` as `^22.22.2 || ^24.15 || >=26`, the range
-`@packall/cli` already declares. Its main entry and `/node` load nothing from the command, so a
-program that only fetches from a registry does not load the CLI.
+`package.json`. Every export of `@packall/registry-npm` and `@packall/registry-npm/node` keeps its
+name. `@packall/npm` declares `engines.node` as `^22.22.2 || ^24.15 || >=26`, the range
+`@packall/cli` already declares. It depends on `@packall/cli-core` for `npmb`, so installing it
+installs the CLI packages too. Its main entry and `/node` load nothing from `@packall/cli-core`, so
+a program that only fetches from a registry does not load the CLI.
 
 **What every command shares is in a new package, `@packall/cli-core`:** the command factory, the
 flag descriptors, input, prompts, the progress renderer and the summary. `@packall/cli` exports
 `packall`'s own values only: `bundleCommand`, `descriptors`, `flagDescriptors` and `cli`.
-`bundleCommands` is gone. A runner that registers both commands lists `bundleCommand` and
-`npmbCommand` itself.
 
-Import these from `@packall/npm/command`, where they were exports of `@packall/cli`:
-
-- `npmPlugin`, `npmDescriptors` and `npmbCommand`
-- `Npmrc` and the `LoadedNpmrc` type
+`Npmrc`, the service npm's command asks the host for, is in `@packall/npm/command`, and the
+`LoadedNpmrc` type it returns is in `@packall/npm/node`. Both were exports of `@packall/cli`.
+`@packall/npm/command` also exports npm's plugin, `npmPlugin`, its flags as `npmDescriptors`, and
+`npmbCommand`, which a runner that registers `npmb` imports.
 
 Import these from `@packall/cli-core/node`, where they were exports of `@packall/cli/node`:
 

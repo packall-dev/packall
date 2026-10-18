@@ -10,7 +10,8 @@ npm uninstall @packall/registry-npm
 npm install @packall/npm
 ```
 
-`@packall/registry-npm` gets no new features and will be deprecated on npm.
+It re-exports `@packall/npm` at the same version, so it gains what `@packall/npm` gains, and it
+will be deprecated on npm. New code should depend on `@packall/npm`.
 
 ## License
 

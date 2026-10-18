@@ -30,9 +30,6 @@
 		"zones": [
 			{ "name": "core-node", "patterns": ["packages/core/src/node/**"] },
 			{ "name": "core", "patterns": ["packages/core/src/**"] },
-			// The `.npmrc` service npm's command asks a host for. npm's Node layer
-			// implements it, so it is apart from the rest of the command.
-			{ "name": "npm-npmrc", "patterns": ["packages/npm/src/command/npmrc.ts"] },
 			{ "name": "npm-bin", "patterns": ["packages/npm/src/node/bins/**"] },
 			{ "name": "npm-node", "patterns": ["packages/npm/src/node/**"] },
 			{ "name": "npm-command", "patterns": ["packages/npm/src/command/**"] },
@@ -54,9 +51,8 @@
 			{ "from": "core", "allow": [] },
 			{ "from": "core-node", "allow": ["core"] },
 			{ "from": "npm", "allow": ["core"] },
-			{ "from": "npm-npmrc", "allow": ["npm", "core"] },
-			{ "from": "npm-node", "allow": ["npm", "npm-npmrc", "core", "core-node"] },
-			{ "from": "npm-command", "allow": ["npm", "npm-npmrc", "core", "cli-core"] },
+			{ "from": "npm-node", "allow": ["npm", "core", "core-node"] },
+			{ "from": "npm-command", "allow": ["npm", "core", "cli-core"] },
 			{ "from": "npm-bin", "allow": ["npm-node", "npm-command", "cli-core-node"] },
 			{ "from": "registry-npm", "allow": ["npm", "npm-node"] },
 			{ "from": "cli-core", "allow": ["core"] },

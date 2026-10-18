@@ -4,7 +4,7 @@ import type * as FileSystem from "effect/FileSystem";
 import type * as Path from "effect/Path";
 
 import type { TlsSettings } from "@packall/core";
-import type { NpmrcConfig } from "../npmrc/types.js";
+import type { NpmrcConfig } from "./types.js";
 
 /** A resolved `.npmrc`, and where its values came from. */
 export type LoadedNpmrc = {

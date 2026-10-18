@@ -43,7 +43,7 @@ The breaking changes this design carries, each approved, are listed in § 12.
 ## 0. Position — the protocol is spoken directly
 
 `Registry` is the seam the engine is written against (NFR-1), which is what lets `apps/web` run
-the real CLI in a tab. PyPI is spoken the way `registry-npm` speaks the npm protocol: over the
+the real CLI in a tab. PyPI is spoken the way `npm` speaks the npm protocol: over the
 **Simple API** (PEP 503 HTML, PEP 691 JSON).
 
 **Not a subprocess.** Invoking `pip` or `uv` would close FR-W2 and FR-W3 (the CLI in a browser),
@@ -467,7 +467,7 @@ install, and the lock lists every package's artifacts directly.
 
 ### `--lockfile`
 
-The npm rule, unchanged in shape (`cli/src/input/lockfile.ts`):
+The npm rule, unchanged in shape (`cli-core/src/input/lockfile.ts`):
 
 - `detect` (default) applies to `--file pyproject.toml` as it does to `package.json`, walking up
   the directories, so a uv workspace member finds the root `uv.lock`.

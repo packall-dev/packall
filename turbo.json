@@ -25,6 +25,7 @@
 				"@packall/core#build",
 				"@packall/cli-core#build",
 				"@packall/npm#build",
+				"@packall/registry-npm#build",
 				"@packall/cli#build"
 			]
 		},

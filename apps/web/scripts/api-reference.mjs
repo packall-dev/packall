@@ -49,7 +49,7 @@ const subpathDescriptions = {
 	"@packall/npm/node":
 		"`.npmrc` discovery, which is the one part of the npm protocol that is not portable, and the layer that gives it to npm's command.",
 	"@packall/npm/command":
-		"npm's plugin for a packall command, and the `npmb` command built from it.",
+		"npm's plugin and flags for a packall command, the `Npmrc` service it asks a host for, and the `npmb` command.",
 	"@packall/cli-core/node":
 		"The Node layers a command needs to reach a terminal and a socket, and the entry point that runs it.",
 };

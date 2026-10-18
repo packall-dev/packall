@@ -1,19 +1,21 @@
-// Installs each package that ships a command into an empty directory of its
-// own with npm, beside only the packages it depends on, and starts every
-// command in its `bin`. So the dependency ranges a consumer resolves are what
-// gets tested, and so is each command installed without the others. The
-// workspace runs against `pnpm-lock.yaml`, which pins versions a fresh install
-// does not get.
+// Installs each package below into an empty directory of its own with npm,
+// beside only the packages it depends on, imports each of its entry points and
+// starts every command in its `bin`. So the dependency ranges a consumer
+// resolves are what gets tested, and so is each package installed without the
+// others. The workspace runs against `pnpm-lock.yaml`, which pins versions a
+// fresh install does not get.
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-// Each package that ships a command, last, after the workspace packages it needs.
+// Each package tested, last, after the workspace packages it needs: those that
+// ship a command, and `registry-npm`, which only re-exports `npm`.
 const installs = [
 	["core", "cli-core", "npm"],
 	["core", "cli-core", "npm", "cli"],
+	["core", "cli-core", "npm", "registry-npm"],
 ];
 
 // The shell takes one command line, so a path with a space is quoted here.
@@ -60,7 +62,23 @@ try {
 		);
 		const installed = join(project, "node_modules", ...packageName.split("/"));
 		const manifest = JSON.parse(readFileSync(join(installed, "package.json"), "utf8"));
-		for (const [command, entry] of Object.entries(manifest.bin)) {
+		const commands = Object.entries(manifest.bin ?? {});
+
+		// Every entry point but the commands, which run when loaded.
+		const entryFiles = new Set(commands.map(([, entry]) => entry));
+		const specifiers = Object.entries(manifest.exports)
+			.filter(([subpath, target]) => subpath !== "./package.json" && !entryFiles.has(target))
+			.map(([subpath]) => join(packageName, subpath).replaceAll("\\", "/"));
+		writeFileSync(
+			join(project, "imports.mjs"),
+			specifiers.map((specifier) => `await import(${JSON.stringify(specifier)});\n`).join(""),
+		);
+		run("node", ["imports.mjs"], project);
+		process.stdout.write(
+			`every entry point of ${packageName} loads from a clean npm install\n`,
+		);
+
+		for (const [command, entry] of commands) {
 			const output = run("node", [join(installed, entry), "--version"], project);
 			if (!output.includes(manifest.version)) {
 				throw new Error(

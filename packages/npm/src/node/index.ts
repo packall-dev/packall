@@ -1,4 +1,4 @@
-export type { LoadedNpmrc } from "./load.js";
+export type { LoadedNpmrc } from "../npmrc/service.js";
 export { load as loadNpmrc } from "./load.js";
 
 export type { ResolvedTls } from "./tls.js";

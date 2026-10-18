@@ -4,28 +4,10 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 
-import type { TlsSettings } from "@packall/core";
 import { emptyNpmrc, mergeNpmrc, parseNpmrc } from "../npmrc/parse.js";
+import type { LoadedNpmrc } from "../npmrc/service.js";
 import type { NpmrcConfig } from "../npmrc/types.js";
 import { resolveTls } from "./tls.js";
-
-/** Where a config value came from, for `--verbose` reporting. */
-export type LoadedNpmrc = {
-	readonly config: NpmrcConfig;
-	/** Files that existed and were read, in precedence order. */
-	readonly sources: ReadonlyArray<string>;
-	/**
-	 * TLS trust, resolved.
-	 *
-	 * Settled here rather than at the transport because `cafile` is a path in
-	 * this file, and this is the layer that already has a filesystem. What comes
-	 * out is plain data, which is what lets the transport stay a pure function of
-	 * its options.
-	 */
-	readonly tls: TlsSettings;
-	/** Configuration that was understood but could not be honoured. */
-	readonly warnings: ReadonlyArray<string>;
-};
 
 /**
  * Loads and merges `.npmrc` files.
