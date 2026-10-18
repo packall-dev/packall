@@ -382,8 +382,7 @@ const walk = (
 					if (added) {
 						yield* Progress.emit({
 							_tag: "PackageResolved",
-							name: manifest.name,
-							version: manifest.version,
+							...Progress.packageFields(pkg, options.ecosystems),
 							resolvedCount: state.resolved.size,
 							pendingCount: next.length,
 						});

@@ -684,6 +684,37 @@ describe("bundle — two ecosystems", () => {
 		]);
 	});
 
+	it("labels each download by the print rule and the package's own formatter", async () => {
+		const routed = makeEcosystems(new FakeEcosystem("fake"), [
+			new FakeEcosystem("pinned", { separator: "==" }),
+		]);
+		const labels: Array<string> = [];
+		const progress = Progress.layerCallback((event) => {
+			if (event._tag !== "DownloadStarted" && event._tag !== "DownloadCompleted") return;
+			labels.push(`${event._tag} ${event.ecosystem} ${event.label}`);
+		});
+		await Effect.runPromise(
+			bundleEffect(
+				["app@1.0.0", "pinned:app@1.0.0"],
+				{ layout: "dir", ecosystems: routed },
+				{},
+				catalog,
+				progress,
+			),
+		);
+
+		expect(labels.toSorted()).toEqual(
+			["DownloadCompleted", "DownloadStarted"].flatMap((tag) => [
+				`${tag} fake app@1.0.0`,
+				`${tag} fake lib@1.0.0`,
+				`${tag} fake util@1.0.0`,
+				`${tag} pinned pinned:app==1.0.0`,
+				`${tag} pinned pinned:lib==1.0.0`,
+				`${tag} pinned pinned:util==1.0.0`,
+			]),
+		);
+	});
+
 	it("writes a section of the import guide for each ecosystem, counting its own packages", async () => {
 		await runBundle([...specs, "other@1.0.0"], { layout: "dir", ecosystems });
 		const guide = readFileSync(join(workDir, "out", "IMPORT.md"), "utf8");

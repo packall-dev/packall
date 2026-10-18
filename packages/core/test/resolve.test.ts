@@ -310,6 +310,53 @@ describe("resolve — two ecosystems", () => {
 			]);
 	});
 
+	const fake = new FakeEcosystem("fake");
+	const pinned = new FakeEcosystem("pinned", { separator: "==" });
+
+	it.each([
+		{
+			ecosystems: makeEcosystems(fake, [pinned]),
+			labels: ["app@1.0.0", "lib@1.0.0", "pinned:app==1.0.0", "pinned:lib==1.0.0"],
+		},
+		{
+			ecosystems: makeEcosystems(pinned, [fake]),
+			labels: ["app==1.0.0", "fake:app@1.0.0", "fake:lib@1.0.0", "lib==1.0.0"],
+		},
+	])(
+		"labels each resolved package by the print rule, with $ecosystems.default.id the default",
+		async ({ ecosystems: routed, labels }) => {
+			const roots = ["fake:app@1.0.0", "pinned:app@1.0.0"].map((raw) =>
+				Result.getOrThrow(parseRouted(raw, routed)),
+			);
+			const events = await Effect.runPromise(
+				Effect.gen(function* () {
+					const collector = yield* Progress.makeCollector;
+					yield* resolve(roots, opts({ ecosystems: routed })).pipe(
+						Effect.provide(Layer.mergeAll(layerFakeRegistry(catalog), collector.layer)),
+					);
+					return yield* collector.events;
+				}),
+			);
+			const resolved = events.flatMap((event) =>
+				event._tag === "PackageResolved" ? [event] : [],
+			);
+
+			expect.soft(resolved.map((event) => event.label).toSorted()).toEqual(labels);
+			expect
+				.soft(
+					resolved
+						.map((event) => `${event.ecosystem} ${event.name} ${event.version}`)
+						.toSorted(),
+				)
+				.toEqual([
+					"fake app 1.0.0",
+					"fake lib 1.0.0",
+					"pinned app 1.0.0",
+					"pinned lib 1.0.0",
+				]);
+		},
+	);
+
 	it("names a missing optional dependency in its own ecosystem", async () => {
 		const optional: Catalog = {
 			app: { "1.0.0": { optionalDependencies: { ghost: "1.0.0" } } },

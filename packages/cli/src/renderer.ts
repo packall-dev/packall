@@ -151,14 +151,14 @@ export class ProgressRenderer {
 				this.state = {
 					...this.state,
 					resolved: event.resolvedCount,
-					current: `${event.name}@${event.version}`,
+					current: event.label,
 				};
 				this.draw();
 				break;
 			}
 
 			case "DownloadStarted": {
-				this.state = { ...this.state, current: `${event.name}@${event.version}` };
+				this.state = { ...this.state, current: event.label };
 				this.draw();
 				break;
 			}
@@ -169,7 +169,7 @@ export class ProgressRenderer {
 					downloaded: event.completedCount,
 					downloadTotal: event.totalCount,
 					bytes: this.state.bytes + event.bytes,
-					current: `${event.name}@${event.version}`,
+					current: event.label,
 				};
 				this.draw(true);
 				break;
@@ -180,9 +180,7 @@ export class ProgressRenderer {
 				// silent pause looks identical to a hang, which is the exact confusion
 				// this tool exists to remove.
 				this.endLine();
-				this.log(
-					`  retrying ${event.name}@${event.version} (attempt ${event.attempt}) — ${event.reason}`,
-				);
+				this.log(`  retrying ${event.label} (attempt ${event.attempt}) — ${event.reason}`);
 				break;
 			}
 

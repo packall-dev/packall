@@ -86,6 +86,8 @@ export type FakeEcosystemOptions = {
 	readonly oldestFirst?: boolean;
 	/** A directory every tree path sits under, and a prefix on every file-safe name. */
 	readonly shelf?: string;
+	/** What a printed package puts between its name and version, `@` when absent. */
+	readonly separator?: string;
 };
 
 /**
@@ -134,7 +136,7 @@ export class FakeEcosystem extends Ecosystem<undefined, FakeMetadata> {
 	}
 
 	formatPackage(name: string, version: string): string {
-		return `${name}@${version}`;
+		return `${name}${this.options.separator ?? "@"}${version}`;
 	}
 
 	/** Reads a manifest with one spec on each line, and refuses any other content. */

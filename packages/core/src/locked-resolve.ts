@@ -340,8 +340,10 @@ const fetchManifests = (
 				manifests.set(lockedKey(name, version), { manifest, registry: answer.registry });
 				yield* Progress.emit({
 					_tag: "PackageResolved",
-					name,
-					version,
+					...Progress.packageFields(
+						{ ecosystem: options.ecosystems.default.id, name, version },
+						options.ecosystems,
+					),
 					resolvedCount: manifests.size,
 					pendingCount: reachable.size - manifests.size,
 				});

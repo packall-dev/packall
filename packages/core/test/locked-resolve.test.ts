@@ -12,12 +12,13 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { describe, expect, it } from "vitest";
 
+import { makeEcosystems } from "../src/ecosystem/ecosystems.js";
 import { LockfileIncompleteError, LockfileOutOfDateError } from "../src/errors.js";
 import { resolveLocked, type LockedResolveOptions } from "../src/locked-resolve.js";
 import { defaultResolveOptions } from "../src/options.js";
 import * as Progress from "../src/progress.js";
 import { Registry } from "../src/registry.js";
-import { fakeEcosystems, fakeEcosystemsWith, parseSpec } from "./fake-ecosystem.js";
+import { FakeEcosystem, fakeEcosystems, fakeEcosystemsWith, parseSpec } from "./fake-ecosystem.js";
 import { layerFakeRegistry, makeFakeRegistry, type Catalog } from "./fake-registry.js";
 import { lockedTree } from "./locked-tree.js";
 
@@ -172,6 +173,30 @@ describe("resolveLocked", () => {
 				{ _tag: "PhaseCompleted", phase: "resolve" },
 			]);
 		});
+	});
+
+	it("labels each pinned package as the default ecosystem prints it", async () => {
+		const ecosystems = makeEcosystems(new FakeEcosystem("pinned", { separator: "==" }));
+		const events = await Effect.runPromise(
+			Effect.gen(function* () {
+				const collector = yield* Progress.makeCollector;
+				yield* resolveLocked(pinned, opts({ ecosystems })).pipe(
+					Effect.provide(Layer.merge(layerFakeRegistry(catalog), collector.layer)),
+				);
+				return yield* collector.events;
+			}),
+		);
+
+		expect(
+			events
+				.flatMap((event) => (event._tag === "PackageResolved" ? [event] : []))
+				.map(({ ecosystem, name, version, label }) => ({ ecosystem, name, version, label }))
+				.toSorted((a, b) => a.name.localeCompare(b.name)),
+		).toEqual([
+			{ ecosystem: "pinned", name: "alpha", version: "1.2.3", label: "alpha==1.2.3" },
+			{ ecosystem: "pinned", name: "tool", version: "2.0.0", label: "tool==2.0.0" },
+			{ ecosystem: "pinned", name: "tslib", version: "2.6.0", label: "tslib==2.6.0" },
+		]);
 	});
 });
 
