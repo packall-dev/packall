@@ -3,6 +3,8 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
 
+import type { Ecosystems } from "./ecosystem/ecosystems.js";
+import { formatPackage } from "./ecosystem/ecosystems.js";
 import type { Phase } from "./enums/phase.js";
 
 /** A structured progress event. */
@@ -14,20 +16,36 @@ export type ProgressEvent =
 	/** The resolver discovered a package that has to be included. */
 	| {
 			readonly _tag: "PackageResolved";
+			/** The id of the package's ecosystem. */
+			readonly ecosystem: string;
 			readonly name: string;
 			readonly version: string;
+			/** The package as the run prints it: `formatPackage` applied to it. */
+			readonly label: string;
 			/** Running count of resolved packages, for a live counter. */
 			readonly resolvedCount: number;
 			/** Packages still queued for resolution. */
 			readonly pendingCount: number;
 	  }
 	/** A tarball download started. */
-	| { readonly _tag: "DownloadStarted"; readonly name: string; readonly version: string }
+	| {
+			readonly _tag: "DownloadStarted";
+			/** The id of the package's ecosystem. */
+			readonly ecosystem: string;
+			readonly name: string;
+			readonly version: string;
+			/** The package as the run prints it: `formatPackage` applied to it. */
+			readonly label: string;
+	  }
 	/** A tarball download finished. */
 	| {
 			readonly _tag: "DownloadCompleted";
+			/** The id of the package's ecosystem. */
+			readonly ecosystem: string;
 			readonly name: string;
 			readonly version: string;
+			/** The package as the run prints it: `formatPackage` applied to it. */
+			readonly label: string;
 			readonly bytes: number;
 			readonly completedCount: number;
 			readonly totalCount: number;
@@ -35,8 +53,12 @@ export type ProgressEvent =
 	/** A download failed and will be retried. */
 	| {
 			readonly _tag: "DownloadRetrying";
+			/** The id of the package's ecosystem. */
+			readonly ecosystem: string;
 			readonly name: string;
 			readonly version: string;
+			/** The package as the run prints it: `formatPackage` applied to it. */
+			readonly label: string;
 			readonly attempt: number;
 			readonly reason: string;
 	  }
@@ -65,6 +87,17 @@ export const emit = (event: ProgressEvent): Effect.Effect<void, never, Progress>
 		const progress = yield* Progress;
 		yield* progress.emit(event);
 	});
+
+/** The fields that name a package in an event, with the label the run prints for it. */
+export const packageFields = (
+	pkg: { readonly ecosystem: string; readonly name: string; readonly version: string },
+	ecosystems: Ecosystems,
+) => ({
+	ecosystem: pkg.ecosystem,
+	name: pkg.name,
+	version: pkg.version,
+	label: formatPackage(pkg, ecosystems),
+});
 
 /**
  * Discards every event.

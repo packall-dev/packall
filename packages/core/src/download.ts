@@ -130,8 +130,7 @@ export const downloadAll = (
 				Effect.gen(function* () {
 					yield* Progress.emit({
 						_tag: "DownloadStarted",
-						name: pkg.name,
-						version: pkg.version,
+						...Progress.packageFields(pkg, options.ecosystems),
 					});
 
 					// One file at a time, so `concurrency` stays the number of
@@ -147,8 +146,7 @@ export const downloadAll = (
 					completed += 1;
 					yield* Progress.emit({
 						_tag: "DownloadCompleted",
-						name: pkg.name,
-						version: pkg.version,
+						...Progress.packageFields(pkg, options.ecosystems),
 						bytes,
 						completedCount: completed,
 						totalCount: packages.length,

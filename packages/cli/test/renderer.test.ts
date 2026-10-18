@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { ProgressEvent } from "@packall/core";
+import type { Phase, ProgressEvent } from "@packall/core";
 import * as Format from "../src/format.js";
 import { ProgressRenderer } from "../src/renderer.js";
 
@@ -57,6 +57,14 @@ const harness = (options: {
 	};
 };
 
+/** The fields of an npm package in a run whose default is npm. */
+const npm = (name: string, version: string) => ({
+	ecosystem: "npm",
+	name,
+	version,
+	label: `${name}@${version}`,
+});
+
 const feed = (renderer: ProgressRenderer, events: ReadonlyArray<ProgressEvent>) => {
 	for (const event of events) renderer.handle(event);
 };
@@ -68,8 +76,7 @@ describe("ProgressRenderer — interactive", () => {
 			{ _tag: "PhaseStarted", phase: "download", total: 4 },
 			{
 				_tag: "DownloadCompleted",
-				name: "lodash",
-				version: "4.17.21",
+				...npm("lodash", "4.17.21"),
 				bytes: 1000,
 				completedCount: 1,
 				totalCount: 4,
@@ -84,14 +91,47 @@ describe("ProgressRenderer — interactive", () => {
 		expect(frame).toContain("ETA");
 	});
 
+	const pypi = {
+		ecosystem: "pypi",
+		name: "requests",
+		version: "2.32.3",
+		label: "pypi:requests==2.32.3",
+	};
+
+	it.each<{ phase: Phase; event: ProgressEvent }>([
+		{
+			phase: "resolve",
+			event: { _tag: "PackageResolved", ...pypi, resolvedCount: 1, pendingCount: 0 },
+		},
+		{ phase: "download", event: { _tag: "DownloadStarted", ...pypi } },
+		{
+			phase: "download",
+			event: {
+				_tag: "DownloadCompleted",
+				...pypi,
+				bytes: 1,
+				completedCount: 1,
+				totalCount: 1,
+			},
+		},
+	])("shows the label of a package on $event._tag", ({ phase, event }) => {
+		const h = harness({ interactive: true });
+		feed(h.renderer, [{ _tag: "PhaseStarted", phase, total: 1 }, event]);
+		const frame = h.renderer.frame();
+		expect.soft(frame).toContain("pypi:requests==2.32.3");
+		expect.soft(frame).not.toContain("requests@2.32.3");
+	});
+
 	it("keeps every frame within the terminal width", () => {
 		const h = harness({ interactive: true });
 		feed(h.renderer, [
 			{ _tag: "PhaseStarted", phase: "download", total: 100 },
 			{
 				_tag: "DownloadCompleted",
-				name: "@some-org/an-extremely-long-package-name-that-will-not-fit",
-				version: "1.0.0-beta.20240101",
+				...npm(
+					"@some-org/an-extremely-long-package-name-that-will-not-fit",
+					"1.0.0-beta.20240101",
+				),
 				bytes: 5_000_000,
 				completedCount: 42,
 				totalCount: 100,
@@ -106,15 +146,13 @@ describe("ProgressRenderer — interactive", () => {
 			{ _tag: "PhaseStarted", phase: "resolve", total: 1 },
 			{
 				_tag: "PackageResolved",
-				name: "a",
-				version: "1.0.0",
+				...npm("a", "1.0.0"),
 				resolvedCount: 1,
 				pendingCount: 0,
 			},
 			{
 				_tag: "PackageResolved",
-				name: "b",
-				version: "1.0.0",
+				...npm("b", "1.0.0"),
 				resolvedCount: 2,
 				pendingCount: 0,
 			},
@@ -141,8 +179,7 @@ describe("ProgressRenderer — interactive", () => {
 		for (let i = 0; i < 50; i++) {
 			renderer.handle({
 				_tag: "PackageResolved",
-				name: `p${i}`,
-				version: "1.0.0",
+				...npm(`p${i}`, "1.0.0"),
 				resolvedCount: i,
 				pendingCount: 0,
 			});
@@ -155,8 +192,7 @@ describe("ProgressRenderer — interactive", () => {
 		clock = 250;
 		renderer.handle({
 			_tag: "PackageResolved",
-			name: "later",
-			version: "1.0.0",
+			...npm("later", "1.0.0"),
 			resolvedCount: 99,
 			pendingCount: 0,
 		});
@@ -181,8 +217,7 @@ describe("ProgressRenderer — interactive", () => {
 		renderer.handle({ _tag: "PhaseStarted", phase: "resolve", total: 1 });
 		renderer.handle({
 			_tag: "PackageResolved",
-			name: "a",
-			version: "1.0.0",
+			...npm("a", "1.0.0"),
 			resolvedCount: 1,
 			pendingCount: 0,
 		});
@@ -191,7 +226,7 @@ describe("ProgressRenderer — interactive", () => {
 
 		// A new phase must draw even though no time has passed on the clock.
 		renderer.handle({ _tag: "PhaseStarted", phase: "download", total: 3 });
-		renderer.handle({ _tag: "DownloadStarted", name: "b", version: "1.0.0" });
+		renderer.handle({ _tag: "DownloadStarted", ...npm("b", "1.0.0") });
 		expect(written.length).toBeGreaterThan(afterResolve);
 	});
 });
@@ -275,16 +310,14 @@ describe("ProgressRenderer — non-interactive", () => {
 			{ _tag: "PhaseStarted", phase: "download", total: 3 },
 			{
 				_tag: "DownloadCompleted",
-				name: "a",
-				version: "1.0.0",
+				...npm("a", "1.0.0"),
 				bytes: 10,
 				completedCount: 1,
 				totalCount: 3,
 			},
 			{
 				_tag: "DownloadCompleted",
-				name: "b",
-				version: "1.0.0",
+				...npm("b", "1.0.0"),
 				bytes: 10,
 				completedCount: 2,
 				totalCount: 3,
@@ -308,14 +341,29 @@ describe("ProgressRenderer — retries and warnings", () => {
 		feed(h.renderer, [
 			{
 				_tag: "DownloadRetrying",
-				name: "flaky",
-				version: "1.0.0",
+				...npm("flaky", "1.0.0"),
 				attempt: 2,
 				reason: "connection reset",
 			},
 		]);
 		expect(h.output()).toContain("retrying flaky@1.0.0 (attempt 2)");
 		expect(h.output()).toContain("connection reset");
+	});
+
+	it("names the package in a retry by its label", () => {
+		const h = harness({ interactive: false });
+		feed(h.renderer, [
+			{
+				_tag: "DownloadRetrying",
+				ecosystem: "pypi",
+				name: "requests",
+				version: "2.32.3",
+				label: "pypi:requests==2.32.3",
+				attempt: 2,
+				reason: "connection reset",
+			},
+		]);
+		expect(h.output()).toContain("retrying pypi:requests==2.32.3 (attempt 2)");
 	});
 
 	// Interleaving warnings with a live progress line makes both unreadable.
@@ -337,8 +385,7 @@ describe("ProgressRenderer — quiet", () => {
 			{ _tag: "PhaseStarted", phase: "download", total: 5 },
 			{
 				_tag: "DownloadCompleted",
-				name: "a",
-				version: "1.0.0",
+				...npm("a", "1.0.0"),
 				bytes: 1,
 				completedCount: 1,
 				totalCount: 5,

@@ -487,6 +487,12 @@ npm-only output stays unchanged. [YL-155](https://linear.app/yelev/issue/YL-155)
 corrective follow-up to YL-118 and blocks YL-124, the first `pypib` command. JSON identity and
 log-level handling remain with their own items.
 
+**Item 6j settled how an event names its package.** Each package event keeps `name` and
+`version`, and gains `ecosystem` and `label`. `core` writes the label with `formatPackage` where it
+emits the event, because the emitter already holds the run's ecosystems. The renderer prints the
+label and formats nothing itself. A consumer that wants another form still has the identity.
+`DownloadRetrying` takes the same two fields, though nothing in `core` emits it yet.
+
 ### Phase 2 — the walking skeleton
 
 | #   | Lands                                                                                                                                                 |
