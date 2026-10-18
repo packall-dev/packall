@@ -459,6 +459,25 @@ moves `--optional` and `--peer` to npm's. The factory still holds what only npm 
 - **`TlsSettings`, `TransportFailureVisibility` and `connectTimeoutFor` leave `registry-npm`** for
   a package `registry-pypi` can import. § 9 of the spec maps `pip.conf` onto the same TLS settings.
 
+**Item 6i settled what that list left open.**
+
+- **A plugin declares facts, and the factory writes the sentences.** `EcosystemPlugin.help` holds
+  the ecosystem's name, example specs, manifest file name, `--lockfile` formats and what `--prod`
+  leaves out. A command with several plugins names each of them in the same sentences. Item 18
+  revisits the shape when PyPI brings more than one manifest.
+- **The transport types live in `core`.** `strictTls` and `DEFAULT_PREFLIGHT_TIMEOUT` moved with
+  them, because `connectTimeoutFor` is tied to that ceiling. `registry-npm` still exports all five,
+  so its API did not change and the conformance harness imports them from where it did.
+- **An ecosystem's flag in the registry group is listed before `--timeout`.** That keeps `--npmrc`
+  and `--rewrite-tarball-host` where `--help` had them.
+- **The command a run prints to reproduce itself carries both flags.** It had never carried them,
+  so a rerun could reach other registries than the run did. `flagArguments` writes `--npmrc` the
+  way the echo writes `--file`: relative to the working directory.
+
+Text every command prints still names npm in four places, and none belongs to this item:
+`--registry`'s description, "optional deps" in `--platform`'s, the examples under "Nothing to
+bundle", and the lockfile names in the refusal of a `--lockfile` path that is not a lockfile.
+
 **Item 6j completes the print rule from item 3 before item 10.** Progress events still carry
 bare names and versions, and the CLI formats them as `name@version`. They must preserve enough
 context to use the ecosystem's formatter and prefix only packages outside the run's effective

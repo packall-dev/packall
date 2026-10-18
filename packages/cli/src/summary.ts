@@ -3,8 +3,8 @@ import * as Option from "effect/Option";
 import type { BundleContext, BundleResult } from "@packall/core";
 import { ecosystemOf, formatPackage, indexPackages, Layout } from "@packall/core";
 import { cliConfig } from "./configs/cli.config.js";
-import type { FlagDescriptor, FlagDescriptors } from "./descriptors.js";
-import { sharedDescriptors } from "./descriptors.js";
+import type { FlagDescriptor, FlagDescriptors, FlagType } from "./descriptors.js";
+import { specDescriptor } from "./descriptors.js";
 import { ForceMode } from "./enums/force-mode.js";
 import { bytes as formatBytes, duration, pluralize } from "./format.js";
 import type { Tty } from "./tty.js";
@@ -128,7 +128,7 @@ export const quoteArgument = (argument: string): string =>
  * an option, so it goes through `--spec=`; every other spec is positional.
  */
 export const specArgument = (spec: string): string =>
-	spec.startsWith("-") ? `--${sharedDescriptors.spec.name}=${spec}` : spec;
+	spec.startsWith("-") ? `--${specDescriptor.name}=${spec}` : spec;
 
 /** Every `--registry` as it was typed, and `--registry-fallback` when it was on. */
 const registryArguments = (echo: CommandEcho): ReadonlyArray<string> => [
@@ -189,27 +189,41 @@ export const equivalentCommand = (echo: CommandEcho, tty: Tty.Service): string =
 	return parts.join(" ");
 };
 
-const argumentsFor = (descriptor: FlagDescriptor, parsed: unknown): ReadonlyArray<string> => {
+const PATH_TYPES: ReadonlySet<FlagType["_tag"]> = new Set(["File", "FileList", "Directory"]);
+
+const argumentsFor = (
+	descriptor: FlagDescriptor,
+	parsed: unknown,
+	tty: Tty.Service | undefined,
+): ReadonlyArray<string> => {
 	const flag = `--${descriptor.name}`;
 	const value = Option.isOption(parsed) ? Option.getOrUndefined(parsed) : parsed;
 	const fallback = "default" in descriptor.type ? descriptor.type.default : undefined;
+	const render = (item: unknown): string =>
+		quoteArgument(
+			tty !== undefined && PATH_TYPES.has(descriptor.type._tag)
+				? relativeToCwd(String(item), tty)
+				: String(item),
+		);
 
 	if (value === undefined || value === fallback) return [];
 	if (typeof value === "boolean") return [value ? flag : `--no-${descriptor.name}`];
-	if (Array.isArray(value)) return value.flatMap((item) => [flag, quoteArgument(String(item))]);
-	return [flag, quoteArgument(String(value))];
+	if (Array.isArray(value)) return value.flatMap((item) => [flag, render(item)]);
+	return [flag, render(value)];
 };
 
 /**
  * The arguments that reproduce `values`, the parsed flags of `descriptors`.
- * A flag left at its default is not written.
+ * A flag left at its default is not written. Given `tty`, a path is written
+ * relative to its working directory, as `relativeToCwd` renders it.
  */
 export const flagArguments = (
 	descriptors: FlagDescriptors,
 	values: Readonly<Record<string, unknown>>,
+	tty?: Tty.Service,
 ): ReadonlyArray<string> =>
 	Object.entries(descriptors).flatMap(([key, descriptor]) =>
-		argumentsFor(descriptor, values[key]),
+		argumentsFor(descriptor, values[key], tty),
 	);
 
 /**

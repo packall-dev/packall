@@ -9,6 +9,14 @@
  */
 import { Layouts } from "@packall/core";
 import type { ValueOf } from "@packall/core";
+import type { CommandHelp } from "./help.js";
+import {
+	fileDescription,
+	lockfileDescription,
+	prefixedPackage,
+	prodDescription,
+	specsDescription,
+} from "./help.js";
 
 /**
  * Above this many archives, per-spec means importing a lot of separate
@@ -75,24 +83,27 @@ export type FlagDescriptors = Readonly<Record<string, FlagDescriptor>>;
 export const formatAlias = (alias: string): string =>
 	alias.length === 1 ? `-${alias}` : `--${alias}`;
 
-export const specsDescriptor = {
-	name: "spec",
-	metavar: "SPEC",
-	description: "Packages to bundle: lodash, react@18.2.0, @babel/core@^7, typescript@next",
-} as const;
+/** The positional specs, as every command names them. */
+export const specsDescriptor = { name: "spec", metavar: "SPEC" } as const;
 
-/** The flags every ecosystem reads, whichever ecosystems a command has. */
-export const sharedDescriptors = {
-	// The same as a positional spec, under a name: for scripts, and, written
-	// `--spec=-name`, for a name that begins with `-`.
-	spec: {
-		name: "spec",
-		alias: "s",
-		metavar: "SPEC",
-		description: "A package to bundle, exactly as a positional spec is. Repeatable",
-		group: FlagGroup.Input,
-		type: { _tag: "TextList" },
-	},
+/** The positional specs of a command, with the examples `help` gives for them. */
+export const specsDescriptorFor = (help: CommandHelp) =>
+	({ ...specsDescriptor, description: specsDescription(help) }) as const;
+
+// The same as a positional spec, under a name: for scripts, and, written
+// `--spec=-name`, for a name that begins with `-`.
+export const specDescriptor = {
+	name: "spec",
+	alias: "s",
+	metavar: "SPEC",
+	description: "A package to bundle, exactly as a positional spec is. Repeatable",
+	group: FlagGroup.Input,
+	type: { _tag: "TextList" },
+} as const satisfies FlagDescriptor;
+
+/** The flags every ecosystem reads that are listed ahead of `--file`. */
+const specDescriptors = {
+	spec: specDescriptor,
 	// A list of specs is this tool's own format, so it has a flag of its own
 	// and `--file` is left to the files an ecosystem defines.
 	specFile: {
@@ -104,35 +115,42 @@ export const sharedDescriptors = {
 		group: FlagGroup.Input,
 		type: { _tag: "FileList", mustExist: true },
 	},
-	file: {
-		name: "file",
-		alias: "f",
-		metavar: "PATH",
-		description:
-			"Read specs from a file: a package.json (bundles its dependencies) or a lockfile (bundles the versions it pins). Detected by content, not extension",
-		group: FlagGroup.Input,
-		type: { _tag: "File", mustExist: true },
-	},
-	prod: {
-		name: "prod",
-		description: "With --file <package.json>, skip devDependencies",
-		group: FlagGroup.Input,
-		type: { _tag: "Boolean", default: false },
-		dependsOn: { flag: "file" },
-	},
-	// Defaults to detecting, because a range resolved fresh is only accidentally
-	// the version that was installed, and a lockfile sitting next to the
-	// package.json is an unambiguous statement of which one that was. Nothing is
-	// silent about it: the run says which file pinned it, and `--lockfile off`
-	// is one flag away.
-	lockfile: {
-		name: "lockfile",
-		metavar: "MODE",
-		description:
-			"With --file <package.json>: detect finds a sibling lockfile (default) · off never does · npm, pnpm or bun requires that one · or pass a path",
-		group: FlagGroup.Input,
-		type: { _tag: "Text", default: "detect" },
-	},
+} as const satisfies FlagDescriptors;
+
+/** `--file` and the flags that depend on it, which say what `help` gives them to say. */
+const fileDescriptorsFor = (help: CommandHelp) =>
+	({
+		file: {
+			name: "file",
+			alias: "f",
+			metavar: "PATH",
+			description: fileDescription(help),
+			group: FlagGroup.Input,
+			type: { _tag: "File", mustExist: true },
+		},
+		prod: {
+			name: "prod",
+			description: prodDescription(help),
+			group: FlagGroup.Input,
+			type: { _tag: "Boolean", default: false },
+			dependsOn: { flag: "file" },
+		},
+		// Defaults to detecting, because a range resolved fresh is only accidentally
+		// the version that was installed, and a lockfile sitting next to the
+		// package.json is an unambiguous statement of which one that was. Nothing is
+		// silent about it: the run says which file pinned it, and `--lockfile off`
+		// is one flag away.
+		lockfile: {
+			name: "lockfile",
+			metavar: "MODE",
+			description: lockfileDescription(help),
+			group: FlagGroup.Input,
+			type: { _tag: "Text", default: "detect" },
+		},
+	}) as const satisfies FlagDescriptors;
+
+/** The flags every ecosystem reads that are listed after `--lockfile`. */
+const runDescriptors = {
 	// `Flag.Directory` resolves a value that was actually typed to an absolute
 	// path before the handler sees it. The *default* is not resolved — a default
 	// short-circuits the primitive — so `.` arrives as `.`, and both routes end
@@ -225,26 +243,6 @@ export const sharedDescriptors = {
 		name: "registry-fallback",
 		description:
 			"Ask a package's next registry when one does not know the package. Off by default, so only the first is asked",
-		group: FlagGroup.Registry,
-		type: { _tag: "Boolean", default: false },
-	},
-	// The second sentence is not pedantry: `npm run packall` exports
-	// `npm_config_registry`, so a run from inside a package script silently uses
-	// the package manager's registry rather than the file named right here. That
-	// surfaces as "not found on registry.npmjs.org" with a correct-looking
-	// .npmrc, and it is worth a line of `--help` to save the investigation.
-	npmrc: {
-		name: "npmrc",
-		metavar: "PATH",
-		description:
-			"Explicit .npmrc to read registries and credentials from. npm_config_registry in the environment still outranks its registry= line",
-		group: FlagGroup.Registry,
-		type: { _tag: "File", mustExist: true },
-	},
-	rewriteTarballHost: {
-		name: "rewrite-tarball-host",
-		description:
-			"Fetch tarballs from the registry that answered for the package rather than the URL it returned",
 		group: FlagGroup.Registry,
 		type: { _tag: "Boolean", default: false },
 	},
@@ -355,12 +353,25 @@ export const sharedDescriptors = {
 } as const satisfies FlagDescriptors;
 
 /**
+ * The flags every ecosystem reads, whichever ecosystems a command has. What
+ * `--file`, `--prod` and `--lockfile` say they read comes from `help`.
+ */
+export const sharedDescriptorsFor = (help: CommandHelp) => ({
+	...specDescriptors,
+	...fileDescriptorsFor(help),
+	...runDescriptors,
+});
+
+/** The flags every ecosystem reads, each with its own type. */
+export type SharedDescriptors = ReturnType<typeof sharedDescriptorsFor>;
+
+/**
  * `--ecosystem` for a command that bundles from `ids`, where a spec that
- * names no ecosystem belongs to `defaultId`.
+ * names no ecosystem belongs to the first ecosystem of `help`.
  */
 export const ecosystemDescriptor = <const Ids extends ReadonlyArray<string>>(
 	ids: Ids,
-	defaultId: string,
+	[fallback]: CommandHelp,
 ) =>
 	({
 		name: "ecosystem",
@@ -368,8 +379,8 @@ export const ecosystemDescriptor = <const Ids extends ReadonlyArray<string>>(
 		metavar: "ID",
 		description:
 			"Ecosystem of specs that do not name one: " +
-			`${ids.map((id) => (id === defaultId ? `${id} (default)` : id)).join(", ")}. ` +
-			`A spec can name its own with a prefix, as in ${defaultId}:react`,
+			`${ids.map((id) => (id === fallback.id ? `${id} (default)` : id)).join(", ")}. ` +
+			`A spec can name its own with a prefix, as in ${prefixedPackage(fallback)}`,
 		group: FlagGroup.Input,
 		type: { _tag: "Choice", choices: ids },
 	}) as const satisfies FlagDescriptor;
@@ -386,11 +397,13 @@ const RESERVED_KEYS: ReadonlyArray<string> = [SPECS_KEY, "ecosystem"];
 
 /**
  * The shared flag a group's ecosystem-owned flags are listed before.
- * `--platform` narrows what those flags select, so it reads after them. A
- * group with no entry lists them after its last flag.
+ * `--platform` narrows what those flags select, so it reads after them.
+ * `--timeout` opens the flags that bound a request, which read after the ones
+ * that say where it goes. A group with no entry lists them after its last flag.
  */
 const OWNED_FLAGS_BEFORE: Partial<Record<FlagGroup, string>> = {
 	[FlagGroup.Selection]: "platform",
+	[FlagGroup.Registry]: "timeout",
 };
 
 const positionFor = (

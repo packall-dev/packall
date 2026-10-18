@@ -3,7 +3,8 @@ import type * as Effect from "effect/Effect";
 import type * as FileSystem from "effect/FileSystem";
 import type * as Path from "effect/Path";
 
-import type { NpmrcConfig, TlsSettings } from "@packall/registry-npm";
+import type { TlsSettings } from "@packall/core";
+import type { NpmrcConfig } from "@packall/registry-npm";
 
 /** A resolved `.npmrc`, and where its values came from. */
 export type LoadedNpmrc = {

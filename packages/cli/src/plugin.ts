@@ -4,8 +4,9 @@ import * as Option from "effect/Option";
 
 import type { Ecosystem, PlatformFilter, Registry } from "@packall/core";
 import type { Config } from "./config.js";
-import type { FlagDescriptors, FlagType } from "./descriptors.js";
-import { ecosystemDescriptor, mergeDescriptors, sharedDescriptors } from "./descriptors.js";
+import type { FlagDescriptors, FlagType, SharedDescriptors } from "./descriptors.js";
+import { ecosystemDescriptor, mergeDescriptors, sharedDescriptorsFor } from "./descriptors.js";
+import type { CommandHelp, EcosystemHelp } from "./help.js";
 
 /**
  * What a flag with a `default` parses to: the value when the default is one,
@@ -91,6 +92,12 @@ export type EcosystemPlugin<
 	readonly id: string;
 	/** The flags only this ecosystem reads. Each names `id` as its `ecosystem`. */
 	readonly descriptors: Descriptors;
+	/**
+	 * What a command says about the ecosystem where its text names one: the
+	 * description and the examples in `--help`, and the files `--file`,
+	 * `--prod` and `--lockfile` say they read.
+	 */
+	readonly help: EcosystemHelp;
 	/** The ecosystem's rules, with the options this run's flags give them. */
 	readonly ecosystem: (run: PluginRun) => Ecosystem;
 	/** How long the registry's preflight check may take under `--timeout`. */
@@ -107,7 +114,10 @@ export type EcosystemPlugin<
  * from `descriptors`.
  */
 export const definePlugin = <const Descriptors extends FlagDescriptors, Requirements = never>(
-	plugin: Pick<EcosystemPlugin<Descriptors>, "id" | "descriptors" | "preflightTimeoutMs"> & {
+	plugin: Pick<
+		EcosystemPlugin<Descriptors>,
+		"id" | "descriptors" | "help" | "preflightTimeoutMs"
+	> & {
 		readonly ecosystem: (run: OwnRun<Descriptors>) => Ecosystem;
 		readonly backend: (
 			run: OwnRun<Descriptors, BackendRun>,
@@ -123,6 +133,7 @@ export const definePlugin = <const Descriptors extends FlagDescriptors, Requirem
 	return {
 		id: plugin.id,
 		descriptors: plugin.descriptors,
+		help: plugin.help,
 		preflightTimeoutMs: plugin.preflightTimeoutMs,
 		ecosystem: (run) => plugin.ecosystem(own(run)),
 		backend: (run) => plugin.backend(own(run)),
@@ -183,7 +194,7 @@ export type CommandDescriptors<Input extends BundleCommandInput<unknown>> = (Inp
 }
 	? { readonly ecosystem: ReturnType<typeof ecosystemDescriptor> }
 	: unknown) &
-	typeof sharedDescriptors &
+	SharedDescriptors &
 	UnionToIntersection<Input["ecosystems"][number]["descriptors"]>;
 
 /** The flags the plugins of `input` own, by key. */
@@ -210,10 +221,12 @@ export const descriptorsFor = <const Input extends BundleCommandInput<unknown>>(
 
 	// One plugin at a time, so a flag two plugins both declare meets the
 	// first one's and is refused.
+	const help = helpOf(input);
+	const shared = sharedDescriptorsFor(help);
 	let merged: FlagDescriptors =
 		input.default === undefined
-			? sharedDescriptors
-			: { ecosystem: ecosystemDescriptor(ids, input.default), ...sharedDescriptors };
+			? shared
+			: { ecosystem: ecosystemDescriptor(ids, help), ...shared };
 	for (const plugin of input.ecosystems) merged = mergeDescriptors(merged, plugin.descriptors);
 
 	// oxlint-disable-next-line typescript/consistent-type-assertions -- The plugins are a list of any length, which no type follows through the merge. Without the cast a caller loses each flag's own type.
@@ -229,4 +242,14 @@ export const defaultPlugin = <Requirements>(
 	const id = Option.getOrElse(chosen, () => input.default);
 
 	return input.ecosystems.find((plugin) => plugin.id === id) ?? first;
+};
+
+/**
+ * What the text of the command `input` builds says about its ecosystems: the
+ * command's default first, then the others in the order given.
+ */
+export const helpOf = (input: BundleCommandInput<unknown>): CommandHelp => {
+	const fallback = defaultPlugin(input, Option.none());
+
+	return [fallback, ...input.ecosystems.filter((plugin) => plugin !== fallback)];
 };

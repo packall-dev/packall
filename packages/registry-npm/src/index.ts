@@ -22,14 +22,7 @@ export type { LockfileParseOptions } from "./lockfile/parse.js";
 export { parseLockfile } from "./lockfile/parse.js";
 
 export type { NpmRegistryOptions, NpmRegistryService } from "./registry.js";
-export {
-	encodePackageName,
-	isTransient,
-	layer,
-	make,
-	tarballUrl,
-	TransportFailureVisibility,
-} from "./registry.js";
+export { encodePackageName, isTransient, layer, make, tarballUrl } from "./registry.js";
 
 export type { RegistryEntry, UnaskedEntry } from "./registries.js";
 export {
@@ -46,12 +39,18 @@ export { distHashes, parseIntegrity } from "./integrity.js";
 
 export { packagePath, splitName, tarballFileName } from "./layout.js";
 
+export { DEFAULT_REQUEST_TIMEOUT, preflightTimeoutFor } from "./timeouts.js";
+
+// Defined in `@packall/core`, where a backend for any ecosystem reaches them.
+// Exported here too, because this package's options and results are written
+// in them.
+export type { TlsSettings } from "@packall/core";
 export {
 	connectTimeoutFor,
 	DEFAULT_PREFLIGHT_TIMEOUT,
-	DEFAULT_REQUEST_TIMEOUT,
-	preflightTimeoutFor,
-} from "./timeouts.js";
+	strictTls,
+	TransportFailureVisibility,
+} from "@packall/core";
 
 export type { RetryPolicy } from "./retry.js";
 export { defaultRetryPolicy, noRetry, retrying, scheduleFor } from "./retry.js";
@@ -59,8 +58,8 @@ export { defaultRetryPolicy, noRetry, retrying, scheduleFor } from "./retry.js";
 export { describeTransport, transportHint } from "./transport-failure.js";
 
 export type { Credentials, NpmrcConfig } from "./npmrc/types.js";
-export type { TlsConfig, TlsSettings } from "./npmrc/tls.js";
-export { strictTls, tlsConfigFor } from "./npmrc/tls.js";
+export type { TlsConfig } from "./npmrc/tls.js";
+export { tlsConfigFor } from "./npmrc/tls.js";
 export { emptyNpmrc, mergeNpmrc, parseNpmrc } from "./npmrc/parse.js";
 export { defaultRegistry, normalizeRegistry, registryForPackage } from "./npmrc/registry.js";
 export {

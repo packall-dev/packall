@@ -7,6 +7,7 @@ import type { RegistryEntry, UnaskedEntry } from "@packall/registry-npm";
 import {
 	formatRegistryEntry,
 	layer,
+	LockfileFormat,
 	NpmEcosystem,
 	parseRegistryEntry,
 	preflightTimeoutFor,
@@ -34,6 +35,28 @@ export const npmDescriptors = {
 		description: "Follow non-optional peerDependencies",
 		group: FlagGroup.Selection,
 		type: { _tag: "Boolean", default: true },
+		ecosystem: id,
+	},
+	// The second sentence is not pedantry: `npm run packall` exports
+	// `npm_config_registry`, so a run from inside a package script silently uses
+	// the package manager's registry rather than the file named right here. That
+	// surfaces as "not found on registry.npmjs.org" with a correct-looking
+	// .npmrc, and it is worth a line of `--help` to save the investigation.
+	npmrc: {
+		name: "npmrc",
+		metavar: "PATH",
+		description:
+			"Explicit .npmrc to read registries and credentials from. npm_config_registry in the environment still outranks its registry= line",
+		group: FlagGroup.Registry,
+		type: { _tag: "File", mustExist: true },
+		ecosystem: id,
+	},
+	rewriteTarballHost: {
+		name: "rewrite-tarball-host",
+		description:
+			"Fetch tarballs from the registry that answered for the package rather than the URL it returned",
+		group: FlagGroup.Registry,
+		type: { _tag: "Boolean", default: false },
 		ecosystem: id,
 	},
 } as const;
@@ -76,7 +99,9 @@ const unaskedWarning = ({ entry, behind }: UnaskedEntry): string => {
 
 /**
  * npm, as a command takes it: the rules of `NpmEcosystem`, the registry
- * backend of `@packall/registry-npm`, and `--optional` and `--peer`.
+ * backend of `@packall/registry-npm`, the flags `--optional`, `--peer`,
+ * `--npmrc` and `--rewrite-tarball-host`, and what a command's help says
+ * about npm.
  *
  * The host supplies `Npmrc`, which finds the `.npmrc` in force, and
  * `Transport`, which opens the connection that configuration describes.
@@ -84,6 +109,14 @@ const unaskedWarning = ({ entry, behind }: UnaskedEntry): string => {
 export const npmPlugin = definePlugin({
 	id,
 	descriptors: npmDescriptors,
+	help: {
+		name: id,
+		specs: ["lodash", "react@18.2.0", "@babel/core@^7", "typescript@next"],
+		package: "react",
+		manifest: "package.json",
+		lockfileFormats: Object.values(LockfileFormat),
+		prod: "skip devDependencies",
+	},
 	ecosystem: ({ config, flags, platforms }) =>
 		new NpmEcosystem({
 			optional: flags.optional,
@@ -92,12 +125,12 @@ export const npmPlugin = definePlugin({
 			platforms,
 		}),
 	preflightTimeoutMs: (requestTimeoutMs) => preflightTimeoutFor({}, requestTimeoutMs),
-	backend: ({ config, registries }) =>
+	backend: ({ config, flags, registries }) =>
 		Effect.gen(function* () {
 			const entries = yield* parseRegistries(registries);
 			const transport = yield* Transport;
 			const npmrc = yield* Npmrc;
-			const loaded = yield* npmrc.load(Option.getOrUndefined(config.npmrc));
+			const loaded = yield* npmrc.load(Option.getOrUndefined(flags.npmrc));
 
 			return {
 				warnings: [
@@ -113,7 +146,7 @@ export const npmPlugin = definePlugin({
 						baseDelayMs: 400,
 						maxDelayMs: 5_000,
 					},
-					rewriteTarballHost: config.rewriteTarballHost,
+					rewriteTarballHost: flags.rewriteTarballHost,
 					skipPreflight: !transport.canProbeRoot,
 					transportFailureVisibility: transport.failureVisibility,
 				}).pipe(

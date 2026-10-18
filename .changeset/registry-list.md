@@ -77,8 +77,8 @@ In `@packall/registry-npm`:
 
 In `@packall/cli`:
 
-- `sharedDescriptors.registry` is a repeatable flag, so `Config.registry` is the list of values as
-  typed. `sharedDescriptors.registryFallback` and `Config.registryFallback` are new.
+- `descriptors.registry` is a repeatable flag, so `Config.registry` is the list of values as
+  typed. `descriptors.registryFallback` and `Config.registryFallback` are new.
 - `CommandEcho.registries` replaces `registry`, and `CommandEcho.registryFallback` is new.
 - A plugin's `backend(run)` receives `run.registries`: the `--registry` values for its ecosystem,
   with the prefix removed. `BackendRun` is its type. `backend` may now fail with an `Error`, which

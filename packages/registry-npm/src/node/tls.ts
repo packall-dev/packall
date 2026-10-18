@@ -1,7 +1,7 @@
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 
-import type { TlsSettings } from "../npmrc/tls.js";
+import type { TlsSettings } from "@packall/core";
 import { tlsConfigFor } from "../npmrc/tls.js";
 import type { NpmrcConfig } from "../npmrc/types.js";
 

@@ -10,7 +10,7 @@ import {
 } from "@packall/core";
 import { parsePackument } from "../src/packument.js";
 import { encodePackageName, isTransient, tarballUrl } from "../src/registry.js";
-import { connectTimeoutFor, preflightTimeoutFor } from "../src/timeouts.js";
+import { preflightTimeoutFor } from "../src/timeouts.js";
 import { defined } from "./defined.js";
 
 describe("encodePackageName", () => {
@@ -21,20 +21,6 @@ describe("encodePackageName", () => {
 
 	it("leaves an unscoped name alone", () => {
 		expect(encodePackageName("lodash")).toBe("lodash");
-	});
-});
-
-describe("connectTimeoutFor", () => {
-	// Regression: this used to be wired straight to `--timeout`. A blackholed
-	// host then held the socket — and Node's event loop — open for the whole
-	// request ceiling, seconds *after* the run had already reported the registry
-	// unreachable, which is indistinguishable from the hang being fixed here.
-	it("caps a generous request timeout at the network ceiling", () => {
-		expect(connectTimeoutFor(30_000)).toBe(10_000);
-	});
-
-	it("tightens when the caller asks for a shorter request timeout", () => {
-		expect(connectTimeoutFor(1_000)).toBe(1_000);
 	});
 });
 

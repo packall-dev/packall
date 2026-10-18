@@ -2,7 +2,7 @@ import * as Context from "effect/Context";
 import type * as HttpClient from "effect/http/HttpClient";
 import type * as Layer from "effect/Layer";
 
-import type { TlsSettings, TransportFailureVisibility } from "@packall/registry-npm";
+import type { TlsSettings, TransportFailureVisibility } from "@packall/core";
 
 export declare namespace Transport {
 	/**
@@ -11,8 +11,9 @@ export declare namespace Transport {
 	 * Both members are here for the same reason: they are properties of the
 	 * *connection*, not of a request, so neither can be applied after the fact by
 	 * a caller holding a client. `tls` in particular is the whole reason this
-	 * takes an object — `strict-ssl` and `cafile` in an `.npmrc` are worth
-	 * nothing unless they reach the thing that opens the socket.
+	 * takes an object — the trust an ecosystem's configuration names, such as
+	 * `strict-ssl` and `cafile` in an `.npmrc`, is worth nothing unless it
+	 * reaches the thing that opens the socket.
 	 */
 	export type Options = {
 		readonly requestTimeoutMs: number;

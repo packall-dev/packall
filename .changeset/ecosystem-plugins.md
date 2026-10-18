@@ -31,17 +31,17 @@ A plugin's flag cannot share a key or a name with another flag of the command, a
 keyed `specs` or `ecosystem`, which a command reads itself. `makeBundleCommand` throws on either.
 
 `definePlugin` builds one and hands `ecosystem` and `backend` the plugin's own flags, typed from
-its descriptors. `npmPlugin` is npm's: it owns `--optional` and `--peer`, and asks the host for
+its descriptors. `npmPlugin` is npm's: it owns the flags only npm reads, and asks the host for
 `Npmrc` and `Transport` as `bundleCommand` always has. A run fetches from the registry of the
 plugin its unprefixed specs belong to.
 
 Flags, in `@packall/cli`:
 
 - `descriptors` and `flagDescriptors` are the flags of `packall`, in the order `--help` lists
-  them. `descriptorsFor(input)` returns the same for any command. `sharedDescriptors` holds the
-  flags every ecosystem reads, and `npmDescriptors` holds `optional` and `peer`.
-- `sharedFlags` replaces `flags`, and has no `optional` or `peer`. `flagFor(descriptor)` builds
-  the parser for one flag.
+  them. `descriptorsFor(input)` returns the same for any command. `sharedDescriptorsFor(help)`
+  returns the flags every ecosystem reads, and `npmDescriptors` holds the ones only npm reads.
+- `sharedFlagsFor(descriptors)` replaces `flags`, and has none of npm's. `flagFor(descriptor)`
+  builds the parser for one flag.
 - `Config.ecosystemFlags` holds the parsed values of the flags the ecosystems own, by key.
   `Config.optional` and `Config.peer` are gone, so read `config.ecosystemFlags.optional`.
 - `CommandEcho.ecosystemFlags` takes the arguments `flagArguments(descriptors, values)` writes
@@ -53,7 +53,7 @@ Flags, in `@packall/cli`:
   ecosystem, and a `CommandEcho` without one prints one command whatever its `program` is.
 - `CommandEcho.ecosystem` is the `--ecosystem` a run named, when it is not the command's default.
   The command a `--dry-run` prints to reproduce itself then carries the flag.
-- `collectInput(config, interactive, ecosystems)` takes the run's ecosystems as a third argument.
+- `collectInput` takes the run's ecosystems as a third argument.
 - `BundleCommand` takes the services its plugins require as a type parameter. The commands this
   package ships are `BundleCommand<Npmrc | Transport>`.
 - `choosePlatforms` no longer reads `--optional`. It asks when the ecosystems name at least two

@@ -12,6 +12,7 @@ import {
 	RegistryResponseError,
 	RegistryResponseUnavailableError,
 	RegistryUnreachableError,
+	TransportFailureVisibility,
 } from "@packall/core";
 import { packagePath } from "./layout.js";
 import { authorizationHeader, credentialsFor } from "./npmrc/credentials.js";
@@ -26,17 +27,6 @@ import type { RetryPolicy } from "./retry.js";
 import { defaultRetryPolicy, retrying } from "./retry.js";
 import { DEFAULT_REQUEST_TIMEOUT, preflightTimeoutFor, withTimeout } from "./timeouts.js";
 import { describeTransport, transportHint } from "./transport-failure.js";
-
-/** How much information survives when an HTTP request rejects before yielding a response. */
-export const TransportFailureVisibility = {
-	/** A rejection identifies a connection-level failure. */
-	Detailed: "detailed",
-	/** A rejection may hide an HTTP response. */
-	Opaque: "opaque",
-} as const;
-
-export type TransportFailureVisibility =
-	(typeof TransportFailureVisibility)[keyof typeof TransportFailureVisibility];
 
 /** Configuration for the npm registry backend. */
 export type NpmRegistryOptions = {

@@ -16,6 +16,7 @@ import type { Config } from "../src/config.js";
 import { importerPath, lockfileCandidates, parseLockfilePolicy } from "../src/input/lockfile.js";
 import { parsePlatforms } from "../src/input/platforms.js";
 import { collectInput, foreignSpecsError } from "../src/input/specs.js";
+import { npmPlugin } from "../src/plugins/npm.js";
 import { decideLayout } from "../src/prompts/layout.js";
 import { forcesOutput, parseForce } from "../src/prompts/overwrite.js";
 import { availablePlatforms as platformsIn } from "../src/prompts/platforms.js";
@@ -826,12 +827,15 @@ describe("collectInput", () => {
 		allVersions: false,
 		maxVersions: Option.none(),
 		includePrerelease: false,
-		ecosystemFlags: { optional: true, peer: true },
+		ecosystemFlags: {
+			optional: true,
+			peer: true,
+			npmrc: Option.none(),
+			rewriteTarballHost: false,
+		},
 		platform: [],
 		registry: [],
 		registryFallback: false,
-		npmrc: Option.none(),
-		rewriteTarballHost: false,
 		timeout: 10_000,
 		retries: 3,
 		concurrency: 10,
@@ -865,7 +869,7 @@ describe("collectInput", () => {
 	});
 
 	const collect = (input: Config) =>
-		collectInput(input, false, npmRun).pipe(
+		collectInput(input, false, npmRun, npmPlugin.help).pipe(
 			Effect.provide(
 				Layer.mergeAll(NodeServices.layer, Layer.succeed(Tty)(testTty()), fileSystem),
 			),

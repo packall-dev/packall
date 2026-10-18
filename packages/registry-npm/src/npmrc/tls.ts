@@ -1,23 +1,10 @@
+import type { TlsSettings } from "@packall/core";
 import type { NpmrcConfig } from "./types.js";
-
-/**
- * TLS as a transport needs it: every CA already resolved to PEM text.
- *
- * `ca` is *additional* trust rather than a replacement for the system store,
- * which is what a corporate CA almost always means in practice.
- */
-export type TlsSettings = {
-	readonly rejectUnauthorized: boolean;
-	readonly ca: ReadonlyArray<string>;
-};
 
 /** The same settings as configured, with `cafile` still an unread path. */
 export type TlsConfig = TlsSettings & {
 	readonly caFile: string | undefined;
 };
-
-/** Verify against the system store and nothing else — npm's default, and ours. */
-export const strictTls: TlsSettings = { rejectUnauthorized: true, ca: [] };
 
 /**
  * Reads the TLS keys out of an `.npmrc`.
