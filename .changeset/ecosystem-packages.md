@@ -19,10 +19,9 @@ npm i -g @packall/cli @packall/npm
 
 **`@packall/npm` is `@packall/registry-npm` under a new name.** Replace the name in imports and in
 `package.json`. Every export of `@packall/registry-npm` and `@packall/registry-npm/node` is still
-there, and `@packall/registry-npm` gets no further releases. `@packall/npm` declares
-`engines.node` as `^22.22.2 || ^24.15 || >=26`, the range `@packall/cli` already declares. Its
-main entry and `/node` load nothing from the command, so a program that only fetches from a
-registry does not load the CLI.
+there. `@packall/npm` declares `engines.node` as `^22.22.2 || ^24.15 || >=26`, the range
+`@packall/cli` already declares. Its main entry and `/node` load nothing from the command, so a
+program that only fetches from a registry does not load the CLI.
 
 **What every command shares is in a new package, `@packall/cli-core`:** the command factory, the
 flag descriptors, input, prompts, the progress renderer and the summary. `@packall/cli` exports

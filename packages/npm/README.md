@@ -18,6 +18,7 @@ npm install @packall/npm @packall/core effect   # the library
 
 This package was published as `@packall/registry-npm` up to 0.5.6. Code that imported that name
 imports `@packall/npm` and `@packall/npm/node` in its place, and finds every export it used there.
+Until it is deprecated on npm, `@packall/registry-npm` re-exports this package under the old name.
 
 ## npm in a command
 

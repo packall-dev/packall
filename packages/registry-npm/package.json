@@ -1,0 +1,60 @@
+{
+	"name": "@packall/registry-npm",
+	"version": "0.5.6",
+	"description": "Deprecated: renamed to @packall/npm, which this package re-exports.",
+	"keywords": [
+		"deprecated",
+		"npm"
+	],
+	"homepage": "https://packall.vercel.app",
+	"bugs": {
+		"url": "https://gitlab.com/yl-packall/packall/-/issues"
+	},
+	"license": "MIT",
+	"repository": {
+		"type": "git",
+		"url": "git+https://gitlab.com/yl-packall/packall.git",
+		"directory": "packages/registry-npm"
+	},
+	"files": [
+		"dist",
+		"src"
+	],
+	"type": "module",
+	"sideEffects": false,
+	"main": "./dist/index.js",
+	"module": "./dist/index.js",
+	"types": "./dist/index.d.ts",
+	"exports": {
+		".": {
+			"@packall/dev.src": "./src/index.ts",
+			"default": "./dist/index.js"
+		},
+		"./node": {
+			"@packall/dev.src": "./src/node/index.ts",
+			"default": "./dist/node/index.js"
+		},
+		"./package.json": "./package.json"
+	},
+	"publishConfig": {
+		"exports": {
+			".": "./dist/index.js",
+			"./node": "./dist/node/index.js",
+			"./package.json": "./package.json"
+		},
+		"access": "public"
+	},
+	"scripts": {
+		"build": "tsdown",
+		"check": "tsc -p tsconfig.json"
+	},
+	"dependencies": {
+		"@packall/npm": "workspace:*"
+	},
+	"devDependencies": {
+		"effect": "4.0.0"
+	},
+	"peerDependencies": {
+		"effect": "~4.0.0"
+	}
+}

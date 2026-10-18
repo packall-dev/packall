@@ -254,6 +254,16 @@ importers:
         specifier: 4.0.0
         version: 4.0.0
 
+  packages/registry-npm:
+    dependencies:
+      '@packall/npm':
+        specifier: workspace:*
+        version: link:../npm
+    devDependencies:
+      effect:
+        specifier: 4.0.0
+        version: 4.0.0
+
 packages:
 
   '@babel/code-frame@7.29.7':

@@ -510,6 +510,9 @@ plugin and its command to the same package.
   `npmbCommand` are under `/command`, and `npmb` under `/bin/npmb`. Neither backend entry
   loads `cli-core`, and `.fallowrc.json` holds them to it with a zone for the `Npmrc` service
   alone. Item 8 scaffolds `@packall/pypi` the same way.
+- **The old name stays as a stub until it is deprecated.** `packages/registry-npm` re-exports
+  `@packall/npm` and `/node`, so `@packall/registry-npm` has a release that works and names its
+  successor. [YL-162](https://linear.app/yelev/issue/YL-162) deprecates it on npm and removes the stub.
 - **`@packall/cli` is `packall` and nothing else.** It builds the command from each ecosystem's
   `/command` and installs no other. `npmb` installs with `@packall/npm`.
 - **Tests that run a shared helper through npm stay in `packages/cli`,** which depends on both.

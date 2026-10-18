@@ -39,6 +39,8 @@
 			{ "name": "npm", "patterns": ["packages/npm/src/**"] },
 			{ "name": "cli-core-node", "patterns": ["packages/cli-core/src/node/**"] },
 			{ "name": "cli-core", "patterns": ["packages/cli-core/src/**"] },
+			// The old name of `npm`, kept as a re-export until it is deprecated.
+			{ "name": "registry-npm", "patterns": ["packages/registry-npm/src/**"] },
 			{ "name": "cli-node", "patterns": ["packages/cli/src/node/**"] },
 			{ "name": "cli", "patterns": ["packages/cli/src/**"] },
 			{ "name": "web", "patterns": ["apps/web/src/**"] }
@@ -56,6 +58,7 @@
 			{ "from": "npm-node", "allow": ["npm", "npm-npmrc", "core", "core-node"] },
 			{ "from": "npm-command", "allow": ["npm", "npm-npmrc", "core", "cli-core"] },
 			{ "from": "npm-bin", "allow": ["npm-node", "npm-command", "cli-core-node"] },
+			{ "from": "registry-npm", "allow": ["npm", "npm-node"] },
 			{ "from": "cli-core", "allow": ["core"] },
 			{ "from": "cli-core-node", "allow": ["cli-core", "core", "core-node"] },
 			{ "from": "cli", "allow": ["cli-core", "core", "npm-command"] },
