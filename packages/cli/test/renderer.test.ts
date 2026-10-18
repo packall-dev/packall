@@ -98,17 +98,28 @@ describe("ProgressRenderer — interactive", () => {
 		label: "pypi:requests==2.32.3",
 	};
 
-	it.each<[Phase, ProgressEvent]>([
-		["resolve", { _tag: "PackageResolved", ...pypi, resolvedCount: 1, pendingCount: 0 }],
-		["download", { _tag: "DownloadStarted", ...pypi }],
-		[
-			"download",
-			{ _tag: "DownloadCompleted", ...pypi, bytes: 1, completedCount: 1, totalCount: 1 },
-		],
-	])("shows the label of a package during %s", (phase, event) => {
+	it.each<{ phase: Phase; event: ProgressEvent }>([
+		{
+			phase: "resolve",
+			event: { _tag: "PackageResolved", ...pypi, resolvedCount: 1, pendingCount: 0 },
+		},
+		{ phase: "download", event: { _tag: "DownloadStarted", ...pypi } },
+		{
+			phase: "download",
+			event: {
+				_tag: "DownloadCompleted",
+				...pypi,
+				bytes: 1,
+				completedCount: 1,
+				totalCount: 1,
+			},
+		},
+	])("shows the label of a package on $event._tag", ({ phase, event }) => {
 		const h = harness({ interactive: true });
 		feed(h.renderer, [{ _tag: "PhaseStarted", phase, total: 1 }, event]);
-		expect(h.renderer.frame()).toContain("pypi:requests==2.32.3");
+		const frame = h.renderer.frame();
+		expect.soft(frame).toContain("pypi:requests==2.32.3");
+		expect.soft(frame).not.toContain("requests@2.32.3");
 	});
 
 	it("keeps every frame within the terminal width", () => {
