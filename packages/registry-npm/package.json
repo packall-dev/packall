@@ -6,7 +6,7 @@
 		"deprecated",
 		"npm"
 	],
-	"homepage": "https://packall.vercel.app",
+	"homepage": "https://www.npmjs.com/package/@packall/npm",
 	"bugs": {
 		"url": "https://gitlab.com/yl-packall/packall/-/issues"
 	},
