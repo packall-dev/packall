@@ -22,7 +22,7 @@
 		"changeset": "changeset",
 		"version": "changeset version",
 		"prerelease": "pnpm run build:p",
-		"release": "changeset publish --no-git-tag",
+		"release": "node ./scripts/release-guard.mjs && changeset publish --no-git-tag",
 		"precli": "pnpm run build --filter=@packall/cli",
 		"cli": "node ./scripts/cli.mjs"
 	},

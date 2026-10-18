@@ -50,8 +50,9 @@ until Phase 3 of `notes/pypi-plan.md` § 7 is complete** — the versions in the
 registry already has, so `release` is a no-op, and that commit is what would start publishing
 `0.6.0-beta.N` under the `beta` dist-tag. A package new to `next` has a version the registry does
 not have, so it carries `"private": true`, which `changeset publish` skips, until Phase 3 is
-complete and its trusted publisher is set up on npmjs. The line ends with `changeset pre exit`, a
-merge into `main` and one `latest` release.
+complete and its trusted publisher is set up on npmjs. `scripts/release-guard.mjs` stops `release`
+before a public package that depends on a private one publishes. The line ends with
+`changeset pre exit`, a merge into `main` and one `latest` release.
 
 **A change on `main` is not finished until it reaches `next`.** Wait for `main`'s `release` job
 to succeed: a sync that lands first lets `next`'s `release` publish the new version under the

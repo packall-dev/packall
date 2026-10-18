@@ -92,8 +92,8 @@ function PrivacyRoute() {
 						<Section title={"The CLI sends nothing"}>
 							<p>
 								Neither <Code>@packall/cli</Code> nor <Code>@packall/npm</Code> has
-								telemetry. They talk to the registries you point them at and nowhere
-								else.
+								telemetry. They talk to the registries you point them at, and to the
+								hosts those registries name for a package's files, and nowhere else.
 							</p>
 						</Section>
 					</div>
