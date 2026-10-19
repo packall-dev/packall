@@ -41,8 +41,9 @@ Without `--registry-fallback`, the run warns about an entry that sits behind ano
 packages, because it can never be asked. It warns about a bare entry beside a `*=` entry either
 way.
 
-`--rewrite-tarball-host` fetches a tarball from the registry that answered for its package. A
-`--dry-run` echoes every `--registry` as it was typed, and `--registry-fallback`. Bundles and their
+`--rewrite-tarball-host` fetches a tarball from the registry that answered for its package. The
+command a run prints to reproduce itself carries every `--registry` as it was typed, and
+`--registry-fallback`. Bundles and their
 manifests are unchanged.
 
 In `@packall/core`:
@@ -73,17 +74,12 @@ In `@packall/npm`:
   that can never be asked.
 - An HTTP 405 for a package is a `RegistryResponseError` with `status: 405`. It was a
   `PackageNotFoundError`, which a fallback would have taken as leave to ask the next registry.
-- `NpmRegistryService.packument` takes the registry as its second argument, and the backend caches
-  packuments by registry and name.
+- The backend caches packuments by registry and name.
 
 In `@packall/cli-core`:
 
 - `--registry` is a repeatable flag, so `Config.registry` is the list of values as typed.
-  `Config.registryFallback` is new, and so is `registryFallback` in the `descriptors` of
-  `@packall/cli`.
+  `Config.registryFallback` is new.
 - `CommandEcho.registries` replaces `registry`, and `CommandEcho.registryFallback` is new.
-- A plugin's `backend(run)` receives `run.registries`: the `--registry` values for its ecosystem,
-  with the prefix removed. `BackendRun` is its type. `backend` may fail with an `Error`, which the
-  run prints, for a value the ecosystem cannot read.
-- A run fetches from one plugin's registry. A `--registry` value whose prefix names another
-  plugin of the command is not used, and the run warns about it.
+- A plugin's `backend(run)` receives the `--registry` values for its ecosystem. A value whose
+  prefix names another plugin of the command is not used, and the run warns about it.

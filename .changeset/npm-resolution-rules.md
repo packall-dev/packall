@@ -33,9 +33,10 @@ The manifest shape, in `@packall/core`:
 
 The seam, in `@packall/core`:
 
-- `Ecosystem` takes the same two type parameters. A class that extends it answers the walk through
-  seven methods: `selectVersions`, `compareVersions`, `followsEdge`, `edgeTarget`, `includes`,
-  `platformsOf` and `manifestOptions`. `EdgeTarget` and `VersionSelection` are the types they use.
+- `Ecosystem` takes the same two type parameters. A class that extends it implements the seven
+  methods the walk calls: `selectVersions`, `compareVersions`, `followsEdge`, `edgeTarget`,
+  `includes`, `platformsOf` and `manifestOptions`. `EdgeTarget` and `VersionSelection` are the types
+  they use.
 - `InputFileOptions` and `LockedResolveOptions` have no `includeDev`, and `defaultInputFileOptions`
   is gone. An ecosystem decides which of a project's entries to read from its own options, and
   npm's is `dev`.
@@ -57,17 +58,19 @@ In `@packall/npm`:
   and the defaults follow every edge on every platform. `dev` says what `includeDev` said in
   `@packall/core`: whether reading a `package.json` or a lockfile includes the project's
   `devDependencies`. `parseInputFile` takes `includeDev` in `NpmInputFileOptions`.
-- `NpmEcosystem` answers the seven methods for npm. Its `manifestOptions` writes
+- `NpmEcosystem` implements the seven methods for npm. Its `manifestOptions` writes
   `optionalDependencies`, `peerDependencies` and `platforms`, the keys a bundle manifest already
-  had, typed `NpmManifestOptions`. Its `readInputFile` returns `InputFileResult<NpmEdgeMetadata>`, so
-  a lockfile's edges come back typed with their kind.
+  had, typed `NpmManifestOptions`. Its `readInputFile` returns `InputFileResult<NpmEdgeMetadata>`,
+  so a lockfile's edges come back typed with their kind.
 - `parsePackument` returns `edges` labelled `prod`, `optional` and `peer`, and puts `os`, `cpu`
   and `libc` in `metadata`. A peer that `peerDependenciesMeta` marks optional is not an edge.
   Each edge carries its kind as `metadata`, typed `NpmEdgeMetadata`, and npm's rules read that
   and not the label. `NpmManifest` names the manifest type.
-- `make` returns `NpmRegistryService`, a `Registry.Service` whose `packument` returns
-  `NpmPackument`, so a packument from the backend goes to `NpmEcosystem` with its types intact.
+- `make` returns `NpmRegistryService`, a `Registry.Service` whose `packument(name, registry)`
+  returns `NpmPackument`, so a packument from the backend goes to `NpmEcosystem` with its types
+  intact.
 - `compareVersions` is exported.
+- `semver` is now a dependency of this package.
 - `selectVersions` takes `maxVersions` as given. The engine passes a positive integer or nothing,
   so call it the same way: it no longer reads zero or a negative number as "no limit".
 

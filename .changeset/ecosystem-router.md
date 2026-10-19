@@ -11,18 +11,19 @@ spec as `react`. Only the first `:` counts, and only before a known ecosystem id
 lines of a `--spec-file` and `--force-spec`.
 
 Two new flags: `--ecosystem`/`-e` names the ecosystem of specs without a prefix, and accepts only
-`npm` for now. `npmb` does not take it. `--spec`/`-s` passes a spec by name, exactly as a
-positional one, and repeats. The command a run prints to reproduce itself writes a spec that
-starts with `-` as `--spec=<spec>`, and `specArgument` in `@packall/cli-core` does the same for
-any caller. `Config.ecosystem` holds the parsed `--ecosystem`.
+`npm` for now. `--spec`/`-s` passes a spec by name, exactly as a positional one, and repeats. The
+command a run prints to reproduce itself writes a spec that starts with `-` as `--spec=<spec>`, and
+`specArgument` in `@packall/cli-core` does the same for any caller. `Config.ecosystem` holds the
+parsed `--ecosystem`.
 
-`@packall/core` no longer parses npm specs itself. It exports the `Ecosystem` class, which an
-ecosystem implements with its `id` and a `parseSpec` returning an Effect `Result`, and
-`makeEcosystems`, which composes ecosystems into a router, an `Ecosystems`. `parseSpec` and
-`parseSpecs` take that router as their second argument, and `parseSpec` returns a `Result` rather
-than throwing. A spec's `raw` is now the input exactly as given. `splitEcosystemPrefix` is
-exported, and `PackageSpec` gains `ecosystem`, set only when a spec names an ecosystem other than
-the run's default.
+**Breaking for library consumers: `@packall/core` no longer parses npm specs itself.** It exports
+the abstract class `Ecosystem<EdgeMetadata, PackageMetadata>`, which each ecosystem extends. Its
+members are `id`, `parseSpec`, `formatPackage`, `readInputFile` and `lockfiles`, seven methods the
+walk calls and five that lay out a bundle. It also exports `makeEcosystems`, which composes
+ecosystems into a router, an `Ecosystems`. `parseSpec` and `parseSpecs` take that router as their
+second argument, and `parseSpec` returns a `Result` rather than throwing. A spec's `raw` is now the
+input exactly as given. `splitEcosystemPrefix` is exported, and `PackageSpec` gains `ecosystem`, set
+only when a spec names an ecosystem other than the run's default.
 
 `@packall/npm` exports `NpmEcosystem`, npm's implementation, and `validatePackageName`.
 `new NpmEcosystem().parseSpec("react@18.2.0")` replaces a call to core's `parseSpec` with one

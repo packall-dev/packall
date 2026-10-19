@@ -10,9 +10,8 @@
 `@packall/cli-core`, `@packall/npm` and `@packall/registry-npm` peer-depend on `effect@~4.0.0`,
 where `@packall/core` and `@packall/registry-npm` asked for exactly `4.0.0-beta.103`.
 `@packall/cli` depends on `effect@4.0.0` itself. Install `effect@4.0.0` or a later 4.0 patch
-alongside the others, and move
-`@effect/platform-node` and any other `@effect/*` package to the same version. Effect releases
-every package under one version number.
+alongside the others, and move `@effect/platform-node` and any other `@effect/*` package to the
+same version. Effect releases every package under one version number.
 
 Effect 4.0.0 renames what the beta exported, so code that builds on packall's layers changes with
 it:

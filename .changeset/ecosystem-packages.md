@@ -16,14 +16,15 @@ npm i -g @packall/cli @packall/npm
 
 **`@packall/npm` is `@packall/registry-npm` under a new name.** Replace the name in imports and in
 `package.json`. Every export of `@packall/registry-npm` and `@packall/registry-npm/node` keeps its
-name. `@packall/npm` depends on `@packall/cli-core` for `npmb`, so installing it installs the CLI
-packages too. Its main entry and `/node` load nothing from `@packall/cli-core`, so a program that
-only fetches from a registry does not load the CLI.
+name. `@packall/npm` depends on `@packall/cli-core` for `npmb`, so installing it installs
+`@packall/cli-core` too. Its main entry and `/node` load nothing from `@packall/cli-core`, so a
+program that only fetches from a registry does not load the CLI.
 
 **The library half of `@packall/cli` is a new package, `@packall/cli-core`.** It holds what every
 command shares: the command factory, the flag descriptors, input, prompts, the progress renderer
 and the summary. `@packall/cli` keeps `packall`'s own values: `bundleCommand`, `descriptors`,
-`flagDescriptors` and `cli`.
+`flagDescriptors` and `cli`. It depends on `@packall/cli-core` and `@packall/npm`, in place of
+`@packall/core`, `@packall/registry-npm` and the `@effect/platform-node` packages.
 
 Import every other export of `@packall/cli` from `@packall/cli-core`, under the same name: `Config`,
 `Tty`, `Transport`, `collectInput`, `ProgressRenderer`, `toText`, `toJson`, `VERSION` and the rest.

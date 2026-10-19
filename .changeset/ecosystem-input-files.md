@@ -20,10 +20,9 @@ Import these from `@packall/npm`, where they were exports of `@packall/core`:
 
 In `@packall/core`:
 
-- `Ecosystem` has two new abstract members, so a class that extends it must add both.
-  `readInputFile(filePath, content, options)` reads a file's content and returns a `Result`.
-  `lockfiles` lists the lockfile names the ecosystem reads, each with the `--lockfile` value that
-  asks for it, as the new `LockfileName` type.
+- An `Ecosystem` implements `readInputFile(filePath, content, options)`, which reads a file's
+  content and returns a `Result`, and `lockfiles`, which lists the lockfile names the ecosystem
+  reads, each with the `--lockfile` value that asks for it, as a `LockfileName`.
 - `readInputFile` takes the ecosystem router as its second argument and requires its options,
   `readInputFile(filePath, ecosystems, options)`, and hands the content to `ecosystems.default`.
   It tries no other ecosystem.

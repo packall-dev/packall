@@ -405,7 +405,7 @@ Rows 1 to 17 settled 2026-09-14 and rows 18 to 23 on 2026-10-03; see the spec's 
 | 6i  | The flags and help text only npm reads leave the command factory for npm's plugin; the transport types get a neutral home                                       | refactor (breaking API)           |
 | 6j  | Resolution and download progress preserve ecosystem identity and use the ecosystem's package formatter                                                          | refactor (breaking API)           |
 | 6k  | Ecosystem packages own their commands: `cli-core` holds what every command shares, `registry-npm` becomes `npm` and takes npm's plugin and `npmb`               | refactor (breaking packaging)     |
-| 6l  | Pending changesets reconciled against 0.5.6 and `next`: each change described once, in its final package                                                        | changesets only                   |
+| 6l  | Each pending changeset describes its change from 0.5.6 once, in the package that ships it                                                                       | changesets only                   |
 | 7   | Node engines and tsdown target                                                                                                                                  | behaviour (breaking)              |
 
 **Item 6b hands `--file` to npm before a second ecosystem exists.** While `core` reads any JSON
@@ -529,7 +529,7 @@ plugin and its command to the same package.
   keeps the rule that nothing publishes from `next` before Phase 3, and Changesets still versions
   them. Item 8 gives `@packall/pypi` the same.
 
-**Item 6l reconciled the pending changesets before item 8 adds to them.**
+**Item 6l reconciles the pending changesets before item 8 adds to them.**
 [YL-158](https://linear.app/yelev/issue/YL-158) tracks it. Items 1 to 6k each wrote their notes
 against the item before, so a symbol could be announced in `@packall/cli` and moved out of it by a
 later note, though no release ever had it there.
@@ -545,9 +545,10 @@ later note, though no release ever had it there.
   one of npm's exports or a change `npmb` shows, because `@packall/npm` installs `npmb`.
 - **`@packall/registry-npm` is named only for what reaches the stub itself:** its deprecation,
   its Effect peer range and its build target. Its note sends readers to `@packall/npm`'s
-  changelog, which continues its history.
-- **`ecosystem-packages.md` is the one note that says where 0.5.6 exports went.** The others name
-  each symbol where it lives now.
+  changelog, which continues the stub's history.
+- **`ecosystem-packages.md` is the one note that says where `@packall/cli`'s 0.5.6 exports
+  went.** A note that moves a group of `@packall/core` exports to `@packall/npm` lists them
+  itself. The others name each symbol where it lives now.
 
 [YL-159](https://linear.app/yelev/issue/YL-159) repeats the reconciliation before the release.
 

@@ -49,10 +49,10 @@ Checksums, in `@packall/core`:
 
 Paths and names, in `@packall/core`:
 
-- An `Ecosystem` answers five more methods. `treePath` places a file in a registry-shaped tree,
-  `flatFileName` names it in `flat` layout, and `fileSafeName` names a root for its `per-spec`
-  archive. `importGuide` returns the ecosystem's `ImportGuideSection`, and `manifestEntry` returns
-  what the ecosystem records about a file in a bundle's manifest.
+- An `Ecosystem` implements five methods that lay out a bundle. `treePath` places a file in a
+  registry-shaped tree, `flatFileName` names it in `flat` layout, and `fileSafeName` names a root
+  for its `per-spec` archive. `importGuide` returns the ecosystem's `ImportGuideSection`, and
+  `manifestEntry` returns what the ecosystem records about a file in a bundle's manifest.
 - `perSpecArchiveName(root, ecosystems)` takes the root's `ecosystem`, `name` and `version` and the
   run's ecosystems. It was `perSpecArchiveName(name, version)`.
 - `importGuide({ sections, createdAt, toolVersion })` puts a title and a provenance line around
@@ -62,7 +62,7 @@ Paths and names, in `@packall/core`:
 
 In `@packall/npm`:
 
-- `NpmEcosystem` answers the five methods with the paths, names and guide text a bundle already
+- `NpmEcosystem` implements the five methods with the paths, names and guide text a bundle already
   had. Its `manifestEntry` writes `integrity` and `shasum`, typed `NpmManifestEntry`.
 - `parsePackument` returns `NpmDist` values. An `NpmDist` keeps `integrity` and `shasum` as the
   packument published them, and lists in `hashes` every hash in `integrity`, or `shasum` when
