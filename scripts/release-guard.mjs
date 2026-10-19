@@ -24,9 +24,9 @@ const publication = ({ name, version }) => {
 	// A known package without this version prints nothing; an unknown one fails with E404.
 	if (result.status === 0) return result.stdout.trim() === "" ? "unpublished" : "published";
 	if (result.stderr.includes("E404")) return "unpublished";
-	const [reason = `npm view exited with ${result.status}`] = result.stderr
-		.split("\n")
-		.filter((line) => /^npm (error|ERR!)/.test(line));
+	const reason =
+		result.stderr.split("\n").find((line) => /^npm (error|ERR!)/.test(line)) ??
+		`npm view exited with ${result.status}`;
 	return { failure: reason.trim() };
 };
 
