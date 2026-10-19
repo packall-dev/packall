@@ -5,11 +5,15 @@
 	"description": "PyPI for packall: the Simple API registry backend for @packall/core and PyPI's rules.",
 	"keywords": [
 		"effect",
+		"pdm",
 		"pip",
+		"pipenv",
+		"poetry",
 		"pypi",
 		"python",
 		"registry",
 		"simple-api",
+		"uv",
 		"wheel"
 	],
 	"homepage": "https://packall.vercel.app",

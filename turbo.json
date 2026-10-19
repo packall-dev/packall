@@ -19,17 +19,6 @@
 			],
 			"outputs": ["dist/**"]
 		},
-		"//#install-smoke": {
-			"cache": false,
-			"dependsOn": [
-				"@packall/core#build",
-				"@packall/cli-core#build",
-				"@packall/npm#build",
-				"@packall/pypi#build",
-				"@packall/registry-npm#build",
-				"@packall/cli#build"
-			]
-		},
 		"transit": {
 			"dependsOn": ["^transit"]
 		},

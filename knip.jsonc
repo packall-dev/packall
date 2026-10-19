@@ -21,6 +21,9 @@
 			"entry": ["scripts/record-registry.mjs"],
 		},
 		"apps/web": {
+			// `scripts/api-reference.mjs` reads its files, and the dependency puts its build
+			// in `docs:gen`'s `^build`. Remove this entry once `src/` imports it.
+			"ignoreDependencies": ["@packall/pypi"],
 			"ignoreIssues": {
 				// Vendored shadcn output exports its variants and primitives whether or
 				// not this app imports them; trimming them would be reverted by the next

@@ -582,12 +582,14 @@ later note, though no release ever had it there.
   set up `@packall/cli-core`: a `CHANGELOG.md` with only its heading, a changelog page on the site,
   and API reference pages that list no exports yet. The authored API index names the package once
   it exports something.
-- **`docs:gen` depends on `@packall/pypi#build`** in `apps/web/turbo.json`. The generator reads the
-  package's source, and `^build` reaches only the packages `@packall/web` depends on, so without it
-  a cached run would keep the empty pages after the package gains exports. Item 12 makes
-  `@packall/web` depend on the package, and the entry goes then.
+- **`@packall/web` depends on the package from item 8, not item 12.** The API reference generator
+  reads its source, and `docs:gen`'s `^build` reaches only the packages `@packall/web` depends on,
+  so without the dependency a cached run would keep the empty pages after the package gains
+  exports.
 - **The install smoke test installs `@packall/pypi` beside `@packall/core` alone** and imports
-  both entry points, which shows the package needs nothing else to load.
+  both entry points, which shows the package needs nothing else to load. `pnpm run install-smoke`
+  builds every package first through `preinstall-smoke`, so a new package needs no entry in
+  `turbo.json` to be built before the test packs it.
 
 ### Phase 3 — make it correct
 

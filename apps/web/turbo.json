@@ -3,9 +3,7 @@
 	"extends": ["//"],
 	"tasks": {
 		"docs:gen": {
-			// The generator reads every package in `packageDirs`. `@packall/web` does not
-			// depend on `@packall/pypi`, so `^build` leaves it out of the cache key.
-			"dependsOn": ["^build", "@packall/pypi#build"],
+			"dependsOn": ["^build"],
 			"inputs": ["scripts/**", "package.json"],
 			"outputs": ["content/docs/api/*/**"]
 		},
