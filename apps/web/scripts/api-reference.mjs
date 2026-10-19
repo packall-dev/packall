@@ -37,7 +37,13 @@ const [sourceCondition] = JSON.parse(
  * Only the directories are listed. Name, description and entry points are read
  * from each `package.json`.
  */
-const packageDirs = ["packages/core", "packages/npm", "packages/cli-core", "packages/cli"];
+const packageDirs = [
+	"packages/core",
+	"packages/npm",
+	"packages/pypi",
+	"packages/cli-core",
+	"packages/cli",
+];
 
 /**
  * A subpath's page description. `package.json` describes a package, not its
@@ -50,6 +56,7 @@ const subpathDescriptions = {
 		"`.npmrc` discovery, which is the one part of the npm protocol that is not portable, and the layer that gives it to npm's command.",
 	"@packall/npm/command":
 		"npm's plugin and flags for a packall command, the `Npmrc` service it asks a host for, and the `npmb` command.",
+	"@packall/pypi/node": "PyPI's Node layers.",
 	"@packall/cli-core/node":
 		"The Node layers a command needs to reach a terminal and a socket, and the entry point that runs it.",
 };

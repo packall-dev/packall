@@ -10,6 +10,11 @@
 			// later `effect`.
 			"ignoreDependencies": ["@effect/platform-node-shared"],
 		},
+		"packages/pypi": {
+			// The package has no code yet. Both are listed for the backend Phase 2 adds,
+			// as `@packall/npm` lists them; remove this entry once it imports them.
+			"ignoreDependencies": ["@packall/core", "effect"],
+		},
 		"packages/cli": {
 			// Run by hand to refresh the conformance suite's recorded packuments, so
 			// nothing imports it.
