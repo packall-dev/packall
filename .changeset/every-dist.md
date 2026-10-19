@@ -1,11 +1,14 @@
 ---
-"@packall/cli": minor
 "@packall/core": minor
 ---
 
-The engine downloads, checks and lays out every file in `PackageManifest.dists`. The npm backend
-returns one file for each version, so an npm bundle, its manifest and its `--json` output are
-unchanged.
+**Breaking: a version can publish more than one file, and the engine downloads, checks and lays out
+each.** `PackageManifest.dist` is now `dists`, a non-empty array of `PackageDist`, and each
+`PackageDist` gains `filename`, the file's name in the registry's own layout.
+
+`Registry.Service.download` takes the file to fetch after the manifest, and that `dist` is one of
+`manifest.dists`. A custom `Registry` backend returns `dists` from `packument` and takes the extra
+argument in `download`.
 
 For a package with several files:
 
@@ -16,13 +19,11 @@ For a package with several files:
   a root's `packageCount` count packages, so they can be lower than the number of entries.
 - `flat` layout reports one artifact for each file, and refuses the run when two files want the
   same name.
-- `--json` lists the package once, with `integrity` and `tarball` both `null`.
-- The package is unverified when any of its files has no checksum. `unverified` in `--json`
-  follows it with how many of its files that is: `demo@1.0.0 (1/3)`.
+- The package is unverified when any of its files has no checksum.
 - A warning about a file that could not be verified names the file, and so does the error for a
   file that fails its checksum.
 
-In `@packall/core`:
+Types and errors:
 
 - `BundleResult.unverifiedFiles` is new. It maps each package in `unverified` to the number of its
   files that came with no checksum.

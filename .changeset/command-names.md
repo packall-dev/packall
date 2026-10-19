@@ -1,19 +1,11 @@
 ---
-"@packall/cli": minor
+"@packall/npm": minor
 ---
 
 `npmb` is now its own command, fixed to npm, where it used to be a second name for `packall`. It
-has no `--ecosystem` flag, it accepts `npm:react` as it accepts `react`, and a spec whose prefix
-names another ecosystem fails the run with a message that points at `packall`.
+has no `--ecosystem` flag, and it accepts `npm:react` as it accepts `react`.
 
-Every command a run prints uses the name that was typed: `--help`, the suggestions in the
-"nothing to bundle" error, and the command a `--dry-run` prints to reproduce itself. Under `npmb`,
-`--dry-run` prints that command twice, as typed and as the `packall` command it equals.
-
-Each command has its own entry file. `packall`'s is published as `@packall/cli/bin/packall`, and
-`@packall/cli/bin` stays and still runs it. The built file moves from `dist/bin.js` to
-`dist/bin/packall.js`.
-
-New exports: `makeBundleCommand`, which builds a command; the `BundleCommand` and `Program`
-types; and `cliConfig`, which holds the name `packall` and the version. `Config` and `CommandEcho` each gain an optional `program`, and a
-value without one is a `packall` run, as before.
+Everything `npmb` prints names `npmb`: `--help`, the suggestions in the "nothing to bundle" error,
+and the command a run prints to reproduce itself. That command is printed twice, as typed and as
+the `packall` command it equals: `npmb ms@2.1.3` and `packall --ecosystem npm ms@2.1.3`. In 0.5.6
+it was `packall ms@2.1.3` alone.
