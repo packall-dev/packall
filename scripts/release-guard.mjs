@@ -15,32 +15,51 @@ const privateNames = new Set(
 );
 
 // `npm` is a `.cmd` shim on Windows, which only a shell can start.
-const isPublished = ({ name, version }) => {
+const publication = ({ name, version }) => {
 	const spec = `${name}@${version}`;
 	const result =
 		process.platform === "win32"
 			? spawnSync(`npm view ${spec} version`, { encoding: "utf8", shell: true })
 			: spawnSync("npm", ["view", spec, "version"], { encoding: "utf8" });
-	return result.status === 0 && result.stdout.trim() !== "";
+	// A known package without this version prints nothing; an unknown one fails with E404.
+	if (result.status === 0) return result.stdout.trim() === "" ? "unpublished" : "published";
+	if (result.stderr.includes("E404")) return "unpublished";
+	const [reason = `npm view exited with ${result.status}`] = result.stderr
+		.split("\n")
+		.filter((line) => /^npm (error|ERR!)/.test(line));
+	return { failure: reason.trim() };
 };
 
-const blocked = manifests
-	.filter((manifest) => !manifest.private)
-	.flatMap((manifest) => {
-		const needs = Object.keys({
-			...manifest.dependencies,
-			...manifest.peerDependencies,
-		}).filter((name) => privateNames.has(name));
-		return needs.length === 0 || isPublished(manifest)
-			? []
-			: [`${manifest.name}@${manifest.version} depends on private ${needs.join(", ")}`];
-	});
+const needsOf = (manifest) =>
+	Object.keys({ ...manifest.dependencies, ...manifest.peerDependencies }).filter((name) =>
+		privateNames.has(name),
+	);
 
-if (blocked.length > 0) {
+const checked = manifests
+	.filter((manifest) => !manifest.private && needsOf(manifest).length > 0)
+	.map((manifest) => ({
+		line: `${manifest.name}@${manifest.version} depends on private ${needsOf(manifest).join(", ")}`,
+		state: publication(manifest),
+	}));
+const unpublished = checked.filter(({ state }) => state === "unpublished");
+// Fails closed: a version npm could not be asked about may be one it does not have.
+const unknown = checked.filter(({ state }) => typeof state === "object");
+
+if (unpublished.length + unknown.length > 0) {
 	const message = [
-		"release stopped: a public package would publish against versions npm does not have.",
-		...blocked.map((line) => `  ${line}`),
-		'Publish those packages first: remove "private" from each once its trusted publisher is set up.',
+		...(unpublished.length === 0
+			? []
+			: [
+					"release stopped: a public package would publish against versions npm does not have.",
+					...unpublished.map(({ line }) => `  ${line}`),
+					'Publish those packages first: remove "private" from each once its trusted publisher is set up.',
+				]),
+		...(unknown.length === 0
+			? []
+			: [
+					"release stopped: could not confirm with npm whether these are published.",
+					...unknown.map(({ line, state }) => `  ${line}: ${state.failure}`),
+				]),
 	];
 	process.stderr.write(`${message.join("\n")}\n`);
 	process.exit(1);
