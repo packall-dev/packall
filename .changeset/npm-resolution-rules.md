@@ -1,5 +1,6 @@
 ---
 "@packall/cli": minor
+"@packall/cli-core": minor
 "@packall/core": minor
 "@packall/npm": minor
 ---
@@ -35,8 +36,9 @@ The seam, in `@packall/core`:
 - `Ecosystem` takes the same two type parameters. A class that extends it answers the walk through
   seven methods: `selectVersions`, `compareVersions`, `followsEdge`, `edgeTarget`, `includes`,
   `platformsOf` and `manifestOptions`. `EdgeTarget` and `VersionSelection` are the types they use.
-- `InputFileOptions` and `LockedResolveOptions` have no `includeDev`. An ecosystem decides which
-  of a project's entries to read from its own options, and npm's is `dev`.
+- `InputFileOptions` and `LockedResolveOptions` have no `includeDev`, and `defaultInputFileOptions`
+  is gone. An ecosystem decides which of a project's entries to read from its own options, and
+  npm's is `dev`.
 - `ResolveOptions` and `BundleOptions` have no `scope`. Which edges a run follows and which
   platforms it keeps are options of each ecosystem, set when it is built.
 - `Reason`'s edge case has `label`, a string, where it had `kind`.
@@ -69,6 +71,9 @@ In `@packall/npm`:
 - `selectVersions` takes `maxVersions` as given. The engine passes a positive integer or nothing,
   so call it the same way: it no longer reads zero or a negative number as "no limit".
 
-In `@packall/cli`, `availablePlatforms(resolution, ecosystems)` and
+In `@packall/cli-core`, `availablePlatforms(resolution, ecosystems)` and
 `choosePlatforms(resolution, config, current, ecosystems, interactive)` take the run's ecosystems,
-which name the platforms each package is published for.
+which name the platforms each package is published for. `choosePlatforms` no longer reads
+`--optional`. It asks when the ecosystems name at least two platforms, and
+`NpmEcosystem.platformsOf` names none when the `optional` option is off, because npm narrows by
+platform along optional edges only. So `--interactive --no-optional` still does not ask.

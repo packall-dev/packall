@@ -1,6 +1,8 @@
 ---
 "@packall/cli": minor
+"@packall/cli-core": minor
 "@packall/core": minor
+"@packall/npm": minor
 ---
 
 **Breaking: `--file` no longer reads a list of specs.** `--spec-file` reads it. Change
@@ -16,12 +18,12 @@ positional specs and `--file`. `--specs-file` is the same flag under a second na
 The command a run prints to reproduce itself writes each `--spec-file` as its path. It also keeps
 the specs you typed when the run read `--file`. It used to drop them.
 
-In `@packall/cli`, `Config` gains `specFile` and `CommandEcho` gains `specFiles`.
+In `@packall/cli-core`, `Config` gains `specFile` and `CommandEcho` gains `specFiles`.
 `CommandEcho.specs` holds only the specs given as arguments, and `ResolvedInput.typed` carries
 them. `FlagDescriptor.alias` can be a word, which is typed with two dashes, and `formatAlias`
 prints an alias as it is typed. `FlagType` gains `FileList`, a file flag that repeats.
 
 In `@packall/core`, `readSpecFile` and `parseSpecFile` read a spec list, and both take the
-ecosystem router. `readInputFile` and `parseInputFile` no longer read one, so
-`InputFileOptions.ecosystems` and `InputFileKind.List` are gone. Content that is neither a
-`package.json` nor a lockfile fails with the new `UnrecognizedInputFileError`.
+ecosystem router. `readInputFile` no longer reads one, and neither does `parseInputFile`, now in
+`@packall/npm`, so `InputFileKind.List` is gone. Content that is neither a `package.json` nor a
+lockfile fails with the new `UnrecognizedInputFileError`.

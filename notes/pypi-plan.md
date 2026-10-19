@@ -405,6 +405,7 @@ Rows 1 to 17 settled 2026-09-14 and rows 18 to 23 on 2026-10-03; see the spec's 
 | 6i  | The flags and help text only npm reads leave the command factory for npm's plugin; the transport types get a neutral home                                       | refactor (breaking API)           |
 | 6j  | Resolution and download progress preserve ecosystem identity and use the ecosystem's package formatter                                                          | refactor (breaking API)           |
 | 6k  | Ecosystem packages own their commands: `cli-core` holds what every command shares, `registry-npm` becomes `npm` and takes npm's plugin and `npmb`               | refactor (breaking packaging)     |
+| 6l  | Pending changesets reconciled against 0.5.6 and `next`: each change described once, in its final package                                                        | changesets only                   |
 | 7   | Node engines and tsdown target                                                                                                                                  | behaviour (breaking)              |
 
 **Item 6b hands `--file` to npm before a second ecosystem exists.** While `core` reads any JSON
@@ -527,6 +528,28 @@ plugin and its command to the same package.
   is a version the registry does not have, so `release` on `next` would publish it. `"private": true`
   keeps the rule that nothing publishes from `next` before Phase 3, and Changesets still versions
   them. Item 8 gives `@packall/pypi` the same.
+
+**Item 6l reconciled the pending changesets before item 8 adds to them.**
+[YL-158](https://linear.app/yelev/issue/YL-158) tracks it. Items 1 to 6k each wrote their notes
+against the item before, so a symbol could be announced in `@packall/cli` and moved out of it by a
+later note, though no release ever had it there.
+
+**Item 6l settled how a changeset on `next` is written.**
+
+- **It describes the change from the last stable release, 0.5.6, under the names a consumer
+  installs.** A symbol added on `next` is described once, in its final package and with its
+  final signature. A state that never shipped gets no line.
+- **The frontmatter names the packages whose changelog a reader would look in.** `@packall/cli`
+  when `packall` behaves differently or an export it had at 0.5.6 changed. `@packall/cli-core`
+  when the note describes what one of its exports takes or does. `@packall/npm` when it describes
+  one of npm's exports or a change `npmb` shows, because `@packall/npm` installs `npmb`.
+- **`@packall/registry-npm` is named only for what reaches the stub itself:** its deprecation,
+  its Effect peer range and its build target. Its note sends readers to `@packall/npm`'s
+  changelog, which continues its history.
+- **`ecosystem-packages.md` is the one note that says where 0.5.6 exports went.** The others name
+  each symbol where it lives now.
+
+[YL-159](https://linear.app/yelev/issue/YL-159) repeats the reconciliation before the release.
 
 ### Phase 2 — the walking skeleton
 

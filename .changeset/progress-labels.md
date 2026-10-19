@@ -1,5 +1,6 @@
 ---
 "@packall/cli": minor
+"@packall/cli-core": minor
 "@packall/core": minor
 ---
 
@@ -9,5 +10,5 @@ label the run prints for it.** `PackageResolved`, `DownloadStarted`, `DownloadCo
 package as `formatPackage` writes it. A package outside the run's default ecosystem has a prefix in
 its label, and each ecosystem writes its own name and version. `name` and `version` stay.
 
-`ProgressRenderer` prints `label` on the live line and in a retry, where it wrote
-`name@version` itself. A run whose packages all come from npm prints what it printed before.
+In `@packall/cli-core`, `ProgressRenderer` prints `label` on the live line and in a retry, where it
+wrote `name@version` itself. A run whose packages all come from npm prints what it printed before.

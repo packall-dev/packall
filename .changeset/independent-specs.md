@@ -1,6 +1,8 @@
 ---
 "@packall/cli": minor
+"@packall/cli-core": minor
 "@packall/core": minor
+"@packall/npm": minor
 ---
 
 Specs now run beside a `--file` that a lockfile pins. `packall --file package.json react` used to
@@ -15,9 +17,10 @@ the specs the lockfile did not pin.
 
 A run with only `--file`, or only specs, bundles and prints what it did before.
 
-**Breaking in `@packall/cli`: `specsWithLockfileError` is gone,** along with the refusal it
-worded. Under a lockfile, `ResolvedInput.specs` now holds the specs to resolve beside it, where it
-held the lockfile's roots. `PinnedBy` gains `unpinnedSpecs`, the count the summary prints.
+**Breaking for library consumers: `specsWithLockfileError` is gone from `@packall/cli`,** along
+with the refusal it worded. In `@packall/cli-core`, under a lockfile, `ResolvedInput.specs` now
+holds the specs to resolve beside it, where it held the lockfile's roots. `PinnedBy` gains
+`unpinnedSpecs`, the count the summary prints.
 
 In `@packall/core`, `LockedResolveOptions` gains `specs`. `resolveLocked`, `planLocked` and
 `bundleLocked` resolve them beside the lockfile's graph and merge the two by package key.

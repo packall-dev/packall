@@ -1,5 +1,6 @@
 ---
 "@packall/cli": minor
+"@packall/cli-core": minor
 "@packall/core": minor
 ---
 

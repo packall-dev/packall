@@ -1,5 +1,6 @@
 ---
 "@packall/cli": minor
+"@packall/cli-core": minor
 "@packall/core": minor
 "@packall/npm": minor
 ---
@@ -75,13 +76,14 @@ In `@packall/npm`:
 - `NpmRegistryService.packument` takes the registry as its second argument, and the backend caches
   packuments by registry and name.
 
-In `@packall/cli`:
+In `@packall/cli-core`:
 
-- `descriptors.registry` is a repeatable flag, so `Config.registry` is the list of values as
-  typed. `descriptors.registryFallback` and `Config.registryFallback` are new.
+- `--registry` is a repeatable flag, so `Config.registry` is the list of values as typed.
+  `Config.registryFallback` is new, and so is `registryFallback` in the `descriptors` of
+  `@packall/cli`.
 - `CommandEcho.registries` replaces `registry`, and `CommandEcho.registryFallback` is new.
 - A plugin's `backend(run)` receives `run.registries`: the `--registry` values for its ecosystem,
-  with the prefix removed. `BackendRun` is its type. `backend` may now fail with an `Error`, which
-  the run prints, for a value the ecosystem cannot read.
-- A run still fetches from one plugin's registry. A `--registry` value whose prefix names another
+  with the prefix removed. `BackendRun` is its type. `backend` may fail with an `Error`, which the
+  run prints, for a value the ecosystem cannot read.
+- A run fetches from one plugin's registry. A `--registry` value whose prefix names another
   plugin of the command is not used, and the run warns about it.
