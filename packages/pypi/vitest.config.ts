@@ -9,6 +9,7 @@ const {
 export default defineConfig({
 	test: {
 		name: "pypi",
+		// No test files yet. Remove this with the first one.
 		passWithNoTests: true,
 		include: ["test/**/*.test.ts"],
 		environment: "node",

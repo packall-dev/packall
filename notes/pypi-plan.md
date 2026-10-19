@@ -568,18 +568,24 @@ later note, though no release ever had it there.
 
 - **`@packall/pypi` has `.` and `/node`, and nothing for a command.** `/command`, `/bin/pypib`,
   their Fallow zones and the dependency on `@packall/cli-core` arrive with `pypib` in item 10. Until
-  then a file under `src/command/` falls in the `pypi` zone, which allows only `core`, so the
-  backend cannot load CLI code by accident.
+  then a file under `src/command/` falls in the `pypi` zone, which allows only `core`, so nothing
+  in the package can import CLI code before item 10 gives `/command` its own zone.
 - **Other packages reach PyPI the way they reach npm.** `cli-node` may import `pypi-node` and `web`
   may import `pypi`. `cli` gets no rule for `pypi`: it imports npm only through `npm-command`, and
   will import PyPI through its `/command`.
 - **Both entry points are `export {}`,** with the one lint rule that rejects it disabled on the
   line. Vitest passes with no test files until item 9 adds the first, and Knip ignores
-  `@packall/core` and `effect` until something imports them. Each of the three goes when the code
-  that needs it lands.
+  `@packall/core` and `effect` until something imports them. Each workaround goes with the code
+  that makes it unnecessary: the lint exception with the first export, `passWithNoTests` with the
+  first test, and the Knip entry with the first import of both.
 - **The package is private and in the `fixed` group, at the version the group holds,** as item 6k
   set up `@packall/cli-core`: a `CHANGELOG.md` with only its heading, a changelog page on the site,
-  and API reference pages that list no exports yet.
+  and API reference pages that list no exports yet. The authored API index names the package once
+  it exports something.
+- **`docs:gen` depends on `@packall/pypi#build`** in `apps/web/turbo.json`. The generator reads the
+  package's source, and `^build` reaches only the packages `@packall/web` depends on, so without it
+  a cached run would keep the empty pages after the package gains exports. Item 12 makes
+  `@packall/web` depend on the package, and the entry goes then.
 - **The install smoke test installs `@packall/pypi` beside `@packall/core` alone** and imports
   both entry points, which shows the package needs nothing else to load.
 

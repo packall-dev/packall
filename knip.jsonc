@@ -11,8 +11,8 @@
 			"ignoreDependencies": ["@effect/platform-node-shared"],
 		},
 		"packages/pypi": {
-			// The package has no code yet. Both are listed for the backend Phase 2 adds,
-			// as `@packall/npm` lists them; remove this entry once it imports them.
+			// Declared for the backend, which nothing imports yet. Remove this entry once
+			// code imports both.
 			"ignoreDependencies": ["@packall/core", "effect"],
 		},
 		"packages/cli": {
