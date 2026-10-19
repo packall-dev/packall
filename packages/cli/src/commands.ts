@@ -1,8 +1,6 @@
-import { makeBundleCommand } from "./command.js";
-import { cliConfig } from "./configs/cli.config.js";
-import type { FlagDescriptor } from "./descriptors.js";
-import { descriptorsFor } from "./plugin.js";
-import { npmPlugin } from "./plugins/npm.js";
+import type { FlagDescriptor } from "@packall/cli-core";
+import { cliConfig, descriptorsFor, makeBundleCommand } from "@packall/cli-core";
+import { npmPlugin } from "@packall/npm/command";
 
 const packall = {
 	name: cliConfig.name,
@@ -12,16 +10,6 @@ const packall = {
 
 /** The root command: `packall`, which bundles from every ecosystem. */
 export const bundleCommand = makeBundleCommand(packall);
-
-/** `npmb`: the same command, fixed to npm. `packall` has npm too, so it reproduces any `npmb` run. */
-export const npmbCommand = makeBundleCommand({
-	name: "npmb",
-	ecosystems: [npmPlugin],
-	companion: packall.name,
-});
-
-/** Every command the package installs. */
-export const bundleCommands = [bundleCommand, npmbCommand] as const;
 
 /** The flags of `packall`, by the key each parsed value is read under. */
 export const descriptors = descriptorsFor(packall);

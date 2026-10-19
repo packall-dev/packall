@@ -1,7 +1,7 @@
 ---
 "@packall/cli": minor
 "@packall/core": minor
-"@packall/registry-npm": minor
+"@packall/npm": minor
 ---
 
 **Breaking: a bare `--registry <url>` no longer overrides the `@scope:registry` lines in your
@@ -62,7 +62,7 @@ In `@packall/core`:
   `NoMatchingVersionsError.registry` name the registry that answered when the package had more
   than one, and each constructor takes it as a fourth argument.
 
-In `@packall/registry-npm`:
+In `@packall/npm`:
 
 - `NpmRegistryOptions.registries`, a list of `RegistryEntry`, replaces `registry`. For what
   `{ registry: url }` did, pass `{ registries: [{ _tag: "CatchAll", url }] }`. `_tag: "Default"`

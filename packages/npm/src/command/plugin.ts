@@ -3,20 +3,14 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 
-import type { RegistryEntry, UnaskedEntry } from "@packall/registry-npm";
-import {
-	formatRegistryEntry,
-	layer,
-	LockfileFormat,
-	NpmEcosystem,
-	parseRegistryEntry,
-	preflightTimeoutFor,
-	unaskedEntries,
-} from "@packall/registry-npm";
-import { FlagGroup } from "../descriptors.js";
-import { Npmrc } from "../npmrc.js";
-import { definePlugin } from "../plugin.js";
-import { Transport } from "../transport.js";
+import { definePlugin, FlagGroup, Transport } from "@packall/cli-core";
+import { NpmEcosystem } from "../ecosystem.js";
+import { LockfileFormat } from "../enums/lockfile-format.js";
+import { Npmrc } from "../npmrc/service.js";
+import type { RegistryEntry, UnaskedEntry } from "../registries.js";
+import { formatRegistryEntry, parseRegistryEntry, unaskedEntries } from "../registries.js";
+import { layer } from "../registry.js";
+import { preflightTimeoutFor } from "../timeouts.js";
 
 const { id } = NpmEcosystem;
 
@@ -99,9 +93,8 @@ const unaskedWarning = ({ entry, behind }: UnaskedEntry): string => {
 
 /**
  * npm, as a command takes it: the rules of `NpmEcosystem`, the registry
- * backend of `@packall/registry-npm`, the flags `--optional`, `--peer`,
- * `--npmrc` and `--rewrite-tarball-host`, and what a command's help says
- * about npm.
+ * backend `layer` builds, the flags `--optional`, `--peer`, `--npmrc` and
+ * `--rewrite-tarball-host`, and what a command's help says about npm.
  *
  * The host supplies `Npmrc`, which finds the `.npmrc` in force, and
  * `Transport`, which opens the connection that configuration describes.

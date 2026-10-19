@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
-import type { FlagDescriptor } from "@packall/cli";
-import { formatAlias } from "@packall/cli";
+import type { FlagDescriptor } from "@packall/cli-core";
+import { formatAlias } from "@packall/cli-core";
 import { Badge } from "@/ui/components/badge";
 import { Button } from "@/ui/components/button";
 import { Input } from "@/ui/components/input";

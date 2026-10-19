@@ -1,6 +1,6 @@
 import { SlidersHorizontal } from "lucide-react";
 
-import { FlagGroup } from "@packall/cli";
+import { FlagGroup } from "@packall/cli-core";
 import { SectionLabel } from "./chrome";
 import { flagEntries, isEnabled } from "./command";
 import { ControlRow, FlagControl } from "./controls";

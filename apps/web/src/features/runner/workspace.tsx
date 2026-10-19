@@ -3,7 +3,7 @@ import { useForm, useSelector } from "@tanstack/react-form";
 import type { PropsWithChildren } from "react";
 import { createContext, use, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 
-import { FlagGroup } from "@packall/cli";
+import { FlagGroup } from "@packall/cli-core";
 import type { CommandState, FlagKey } from "./command";
 import { defaultValues, setFlags, toDisplay } from "./command";
 import { toSearchString } from "./share";

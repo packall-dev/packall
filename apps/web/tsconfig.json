@@ -5,8 +5,8 @@
 
 		// A browser, not Node. `types` drops the Node globals the base config adds,
 		// so reaching for `process` in here is a compile error rather than a
-		// surprise at run time — which is the whole point of the layer split in
-		// `@packall/cli`.
+		// surprise at run time — which is the whole point of the `/node` subpath
+		// each package keeps.
 		"lib": ["ES2023", "DOM", "DOM.Iterable"],
 		"types": ["vite/client", "umami-browser"],
 

@@ -21,7 +21,7 @@ import * as Layer from "effect/Layer";
 import { InMemoryFs } from "just-bash/browser";
 import { afterEach, expect, it } from "vitest";
 
-import { Tty } from "@packall/cli";
+import { Tty } from "@packall/cli-core";
 import { layerTty } from "../src/lib/browser/console";
 import { layerFileSystem } from "../src/lib/browser/file-system";
 import { layerPath } from "../src/lib/browser/path";

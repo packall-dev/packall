@@ -9,12 +9,11 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 
+import { cliConfig, Tty } from "@packall/cli-core";
 import { layerArchiver } from "@packall/core/node";
-import { emptyNpmrc, parseNpmrc, strictTls } from "@packall/registry-npm";
+import { emptyNpmrc, parseNpmrc, strictTls } from "@packall/npm";
+import { Npmrc } from "@packall/npm/command";
 import { bundleCommand } from "../../src/commands.js";
-import { cliConfig } from "../../src/configs/cli.config.js";
-import { Npmrc } from "../../src/npmrc.js";
-import { Tty } from "../../src/tty.js";
 import { layerReplayTransport } from "./replay.js";
 
 /** What one run produced, before any of it is normalised. */

@@ -1,20 +1,12 @@
 {
 	"name": "@packall/registry-npm",
 	"version": "0.5.6",
-	"description": "npm-protocol registry backend for @packall/core, with .npmrc parsing, credentials and retries.",
+	"description": "Deprecated: renamed to @packall/npm, which this package re-exports.",
 	"keywords": [
-		"artifactory",
-		"effect",
-		"github-packages",
-		"gitlab",
-		"nexus",
-		"npm",
-		"npmrc",
-		"pnpm",
-		"registry",
-		"verdaccio"
+		"deprecated",
+		"npm"
 	],
-	"homepage": "https://packall.vercel.app",
+	"homepage": "https://www.npmjs.com/package/@packall/npm",
 	"bugs": {
 		"url": "https://gitlab.com/yl-packall/packall/-/issues"
 	},
@@ -54,21 +46,15 @@
 	},
 	"scripts": {
 		"build": "tsdown",
-		"check": "tsc -p tsconfig.json",
-		"test": "vitest run"
+		"check": "tsc -p tsconfig.json"
 	},
 	"dependencies": {
-		"@packall/core": "workspace:*",
-		"semver": "^7.7.2",
-		"yaml": "^2.8.1"
+		"@packall/npm": "workspace:*"
 	},
 	"devDependencies": {
-		"@effect/platform-node": "4.0.0",
-		"@types/semver": "^7.7.1",
 		"effect": "4.0.0"
 	},
 	"peerDependencies": {
 		"effect": "~4.0.0"
-	},
-	"documentation": "https://packall.vercel.app/docs/api/registry-npm"
+	}
 }

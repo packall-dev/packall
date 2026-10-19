@@ -6,7 +6,7 @@ import * as Sink from "effect/Sink";
 import * as Stdio from "effect/Stdio";
 import * as Stream from "effect/Stream";
 
-import { announcePlatform, Tty } from "@packall/cli";
+import { announcePlatform, Tty } from "@packall/cli-core";
 
 /** Somewhere to put text the command produced. */
 export type Writer = (text: string) => void;

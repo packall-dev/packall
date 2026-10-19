@@ -20,10 +20,10 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { BundleCommand } from "../src/command.js";
-import { bundleCommand, npmbCommand } from "../src/commands.js";
-import type { Npmrc } from "../src/npmrc.js";
-import type { Transport } from "../src/transport.js";
+import type { BundleCommand, Transport } from "@packall/cli-core";
+import type { Npmrc } from "@packall/npm/command";
+import { npmbCommand } from "@packall/npm/command";
+import { bundleCommand } from "../src/commands.js";
 
 type Parsed = Record<string, unknown>;
 

@@ -13,18 +13,20 @@ outside world only through services, which is what lets the same code run in Nod
 
 ## Which package
 
-| Package                                           |                                                                                                      |
-| ------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| [`@packall/core`](/docs/api/core)                 | The engine. Resolution, download, verification, layout, archiving. Knows nothing about npm.          |
-| [`@packall/registry-npm`](/docs/api/registry-npm) | The npm-protocol backend, plus `.npmrc` parsing and credentials.                                     |
-| [`@packall/cli`](/docs/api/cli)                   | The command: the parser, the flag surface as data, the progress renderer and the summary formatters. |
+| Package                                   |                                                                                                                     |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| [`@packall/core`](/docs/api/core)         | The engine. Resolution, download, verification, layout, archiving. Knows nothing about npm.                         |
+| [`@packall/npm`](/docs/api/npm)           | The npm-protocol backend, `.npmrc` parsing and credentials, and the `npmb` command.                                 |
+| [`@packall/cli-core`](/docs/api/cli-core) | What every command shares: the command factory, flag descriptors, the progress renderer and the summary formatters. |
+| [`@packall/cli`](/docs/api/cli)           | The `packall` command, built from every ecosystem's plugin.                                                         |
 
-Each has a `/node` entry point holding the parts that need a real machine — a tar writer,
-a socket, a terminal, an `.npmrc` on disk. Importing the main entry point pulls in no
-`node:` module, which is what keeps it usable in a browser.
+`core`, `npm` and `cli-core` each have a `/node` entry point holding the parts that need a
+real machine — a tar writer, a socket, a terminal, an `.npmrc` on disk. Importing a main entry
+point pulls in no `node:` module, which is what keeps it usable in a browser. npm's command is
+under `@packall/npm/command`, so a program that only fetches from a registry loads no CLI code.
 
 ```bash
-npm i @packall/core @packall/registry-npm
+npm i @packall/core @packall/npm
 ```
 
 ## Bundle something
@@ -40,7 +42,7 @@ import * as Result from "effect/Result";
 
 import { bundle, defaultBundleOptions, layerSilentProgress, makeEcosystems } from "@packall/core";
 import { layerArchiver } from "@packall/core/node";
-import { layer as layerRegistry, NpmEcosystem } from "@packall/registry-npm";
+import { layer as layerRegistry, NpmEcosystem } from "@packall/npm";
 
 const npm = new NpmEcosystem();
 const ecosystems = makeEcosystems(npm);
@@ -116,7 +118,7 @@ const progress = layerCallbackProgress((event) => {
 ```
 
 Every event is in [`ProgressEvent`](/docs/api/core#progressevent). The CLI's own renderer
-— spinner, bar, byte totals, ETA — is [`ProgressRenderer`](/docs/api/cli#progressrenderer)
+— spinner, bar, byte totals, ETA — is [`ProgressRenderer`](/docs/api/cli-core#progressrenderer)
 and is platform-neutral: it takes `write`, `columns` and a ticker as options, so it can
 drive a terminal, a log file or a browser.
 
@@ -132,8 +134,9 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
 import { bundleCommand } from "@packall/cli";
-import { layerNpmrc, layerTransport, layerTty } from "@packall/cli/node";
+import { layerTransport, layerTty } from "@packall/cli-core/node";
 import { layerArchiver } from "@packall/core/node";
+import { layerNpmrc } from "@packall/npm/node";
 
 const platform = Layer.mergeAll(NodeServices.layer, layerArchiver);
 const run = Command.runWith(bundleCommand, { version: "1.0.0" });
@@ -176,7 +179,8 @@ each ecosystem the command bundles from. A command with one plugin and no `defau
 fixed to that ecosystem, as `npmb` is:
 
 ```ts
-import { makeBundleCommand, npmPlugin } from "@packall/cli";
+import { makeBundleCommand } from "@packall/cli-core";
+import { npmPlugin } from "@packall/npm/command";
 
 const mirror = makeBundleCommand({ name: "mirror", ecosystems: [npmPlugin] });
 ```
@@ -184,8 +188,8 @@ const mirror = makeBundleCommand({ name: "mirror", ecosystems: [npmPlugin] });
 Add a `default`, the id of the plugin a spec with no prefix belongs to, and the command
 takes `--ecosystem`. That holds with one plugin too: `packall` has npm's alone and a
 `default`, so it has the flag.
-[`EcosystemPlugin`](/docs/api/cli#ecosystemplugin) lists what a plugin supplies, and
-[`definePlugin`](/docs/api/cli#defineplugin) builds one.
+[`EcosystemPlugin`](/docs/api/cli-core#ecosystemplugin) lists what a plugin supplies, and
+[`definePlugin`](/docs/api/cli-core#defineplugin) builds one.
 
 ## A different registry
 

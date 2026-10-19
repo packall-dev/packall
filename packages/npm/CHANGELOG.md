@@ -1,4 +1,4 @@
-# @packall/registry-npm
+# @packall/npm
 
 ## 0.5.6
 

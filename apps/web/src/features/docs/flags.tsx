@@ -1,5 +1,6 @@
-import { descriptors, formatAlias } from "@packall/cli";
-import type { FlagDescriptor, FlagType, FlagGroup } from "@packall/cli";
+import { descriptors } from "@packall/cli";
+import type { FlagDescriptor, FlagType, FlagGroup } from "@packall/cli-core";
+import { formatAlias } from "@packall/cli-core";
 
 const flags: ReadonlyArray<FlagDescriptor> = Object.values(descriptors);
 

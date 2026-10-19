@@ -6,9 +6,7 @@ import * as Layer from "effect/Layer";
 import { layerArchiver } from "@packall/core/node";
 import type { BundleCommand } from "../command.js";
 import { cliConfig } from "../configs/cli.config.js";
-import type { Npmrc } from "../npmrc.js";
 import type { Transport } from "../transport.js";
-import { layerNpmrc } from "./npmrc.js";
 import { layerTransport } from "./transport.js";
 import { layerTty } from "./tty.js";
 
@@ -18,20 +16,23 @@ import { layerTty } from "./tty.js";
 // the same idea for the terminal it is attached to, and `Transport` for the
 // socket it opens.
 //
-// This list is the entire difference between the CLI and the browser running
-// the identical command.
+// This list and `host` are the entire difference between the CLI and the
+// browser running the identical command.
 const platform = Layer.mergeAll(NodeServices.layer, layerArchiver);
 
-/** Runs `command` against this process: its arguments, its terminal, its signals. */
-export const main = (command: BundleCommand<Npmrc | Transport>): void =>
+/**
+ * Runs `command` against this process: its arguments, its terminal, its signals.
+ *
+ * `host` supplies what the command's plugins ask of the host beyond a
+ * `Transport`, such as npm's `Npmrc`.
+ */
+export const main = <Requirements>(
+	command: BundleCommand<Requirements | Transport>,
+	host: Layer.Layer<Requirements>,
+): void =>
 	Command.run(command, { version: cliConfig.version }).pipe(
 		Effect.provide(
-			Layer.mergeAll(
-				platform,
-				layerNpmrc,
-				layerTransport,
-				layerTty.pipe(Layer.provide(platform)),
-			),
+			Layer.mergeAll(platform, host, layerTransport, layerTty.pipe(Layer.provide(platform))),
 		),
 		// `runMain` is what wires SIGINT and SIGTERM to fiber interruption, which is
 		// what closes the scope holding the staging directory. Without it, Ctrl-C

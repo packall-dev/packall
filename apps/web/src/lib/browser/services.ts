@@ -10,13 +10,9 @@ import * as ChildProcess from "effect/process/ChildProcessSpawner";
 import * as Queue from "effect/Queue";
 import * as Terminal from "effect/Terminal";
 
-import { Npmrc, Transport } from "@packall/cli";
-import {
-	emptyNpmrc,
-	parseNpmrc,
-	strictTls,
-	TransportFailureVisibility,
-} from "@packall/registry-npm";
+import { Transport } from "@packall/cli-core";
+import { emptyNpmrc, parseNpmrc, strictTls, TransportFailureVisibility } from "@packall/npm";
+import { Npmrc } from "@packall/npm/command";
 import type { Writer } from "./console.js";
 
 /**

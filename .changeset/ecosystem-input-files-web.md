@@ -3,4 +3,4 @@
 ---
 
 The API reference documents npm's `package.json` and lockfile readers under
-`@packall/registry-npm`. They were under `@packall/core`.
+`@packall/npm`. They were under `@packall/core`.

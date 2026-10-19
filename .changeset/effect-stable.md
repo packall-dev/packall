@@ -1,11 +1,11 @@
 ---
 "@packall/cli": minor
 "@packall/core": minor
-"@packall/registry-npm": minor
+"@packall/npm": minor
 ---
 
 **Breaking for library consumers: packall is built on Effect 4.0.0.** `@packall/core` and
-`@packall/registry-npm` peer-depend on `effect@~4.0.0`, where they asked for exactly
+`@packall/npm` peer-depend on `effect@~4.0.0`, where they asked for exactly
 `4.0.0-beta.103`. Install `effect@4.0.0` or a later 4.0 patch alongside them, and move
 `@effect/platform-node` and any other `@effect/*` package to the same version. Effect releases
 every package under one version number.

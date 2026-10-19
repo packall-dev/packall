@@ -7,8 +7,8 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as Layer from "effect/Layer";
 
-import { TransportFailureVisibility } from "@packall/registry-npm";
-import { Transport } from "../../src/transport.js";
+import { Transport } from "@packall/cli-core";
+import { TransportFailureVisibility } from "@packall/npm";
 
 const REGISTRY = "https://registry.npmjs.org/";
 

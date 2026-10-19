@@ -1,6 +1,6 @@
 ---
 "@packall/cli": minor
-"@packall/registry-npm": minor
+"@packall/npm": minor
 ---
 
 **Breaking for library consumers: a command is built from ecosystem plugins.** The `packall` and
@@ -59,7 +59,7 @@ Flags, in `@packall/cli`:
 - `choosePlatforms` no longer reads `--optional`. It asks when the ecosystems name at least two
   platforms.
 
-In `@packall/registry-npm`, `NpmEcosystem.id` is also a static member, so code can name npm without
+In `@packall/npm`, `NpmEcosystem.id` is also a static member, so code can name npm without
 building an ecosystem. `NpmEcosystem.platformsOf` returns no platform when the `optional`
 option is off. npm narrows by platform along optional edges only, so such a run has none to
 choose between. This is what keeps `--interactive --no-optional` from asking.

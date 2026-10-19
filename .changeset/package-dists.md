@@ -1,6 +1,6 @@
 ---
 "@packall/core": minor
-"@packall/registry-npm": minor
+"@packall/npm": minor
 ---
 
 A version can publish more than one file. `PackageManifest.dist` is now `dists`, a non-empty
@@ -10,7 +10,7 @@ whatever its tarball URL.
 
 `Registry.Service.download` takes the file to fetch after the manifest, and that `dist` is one of
 `manifest.dists`. A custom `Registry` backend returns `dists` from `packument` and takes the extra
-argument in `download`. `tarballUrl` in `@packall/registry-npm` takes the dist as its second
+argument in `download`. `tarballUrl` in `@packall/npm` takes the dist as its second
 argument.
 
 Bundles, manifests and `--json` output are unchanged.

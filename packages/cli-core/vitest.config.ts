@@ -8,7 +8,7 @@ const {
 
 export default defineConfig({
 	test: {
-		name: "registry-npm",
+		name: "cli-core",
 		include: ["test/**/*.test.ts"],
 		environment: "node",
 	},

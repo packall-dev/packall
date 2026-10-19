@@ -1,4 +1,4 @@
-import { quoteArgument } from "@packall/cli";
+import { quoteArgument } from "@packall/cli-core";
 import { relativeToHome, resolveFromHome } from "@/lib/browser";
 import { ArtifactPanel } from "./artifact-panel";
 import type { ArtifactNode } from "./artifact-tree";

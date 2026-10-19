@@ -1,5 +1,6 @@
-import type { FlagDescriptor } from "@packall/cli";
-import { descriptors, quoteArgument, specArgument } from "@packall/cli";
+import { descriptors } from "@packall/cli";
+import type { FlagDescriptor } from "@packall/cli-core";
+import { quoteArgument, specArgument } from "@packall/cli-core";
 
 type Descriptors = typeof descriptors;
 

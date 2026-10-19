@@ -1,10 +1,9 @@
 {
 	// Type-checking only: `pnpm check` / `tsc -p tsconfig.json`.
-	// Covers tests and config files as well as src. Emits nothing —
-	// declarations come from tsconfig.build.json.
+	// Covers config files as well as src. Emits nothing.
 	"extends": "../../tsconfig.base.json",
 	"compilerOptions": {
 		"noEmit": true
 	},
-	"include": ["src/**/*.ts", "test/**/*.ts", "tsdown.config.ts", "vitest.config.ts"]
+	"include": ["src/**/*.ts", "tsdown.config.ts"]
 }

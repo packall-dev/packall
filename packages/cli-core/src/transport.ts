@@ -61,5 +61,5 @@ export declare namespace Transport {
  * and the handler makes one once it knows the number.
  */
 export class Transport extends Context.Service<Transport, Transport.Service>()(
-	"@packall/cli/Transport",
+	"@packall/cli-core/Transport",
 ) {}

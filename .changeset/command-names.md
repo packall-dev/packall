@@ -10,11 +10,10 @@ Every command a run prints uses the name that was typed: `--help`, the suggestio
 "nothing to bundle" error, and the command a `--dry-run` prints to reproduce itself. Under `npmb`,
 `--dry-run` prints that command twice, as typed and as the `packall` command it equals.
 
-Each command has its own entry file, published as `@packall/cli/bin/packall` and
-`@packall/cli/bin/npmb`. `@packall/cli/bin` stays, and still runs `packall`. The built files move
-from `dist/bin.js` to `dist/bin/packall.js` and `dist/bin/npmb.js`.
+Each command has its own entry file. `packall`'s is published as `@packall/cli/bin/packall`, and
+`@packall/cli/bin` stays and still runs it. The built file moves from `dist/bin.js` to
+`dist/bin/packall.js`.
 
-New exports: `makeBundleCommand`, which builds a command; `npmbCommand` and `bundleCommands`,
-beside `bundleCommand`; the `BundleCommand` and `Program` types; and `cliConfig`, which holds the
-name `packall` and the version. `Config` and `CommandEcho` each gain an optional `program`, and a
+New exports: `makeBundleCommand`, which builds a command; the `BundleCommand` and `Program`
+types; and `cliConfig`, which holds the name `packall` and the version. `Config` and `CommandEcho` each gain an optional `program`, and a
 value without one is a `packall` run, as before.

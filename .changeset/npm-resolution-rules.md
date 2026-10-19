@@ -1,14 +1,14 @@
 ---
 "@packall/cli": minor
 "@packall/core": minor
-"@packall/registry-npm": minor
+"@packall/npm": minor
 ---
 
 **Breaking for library consumers: npm's resolution rules moved from `@packall/core` to
-`@packall/registry-npm`, and a manifest lists edges.** The `packall` and `npmb` commands take the
+`@packall/npm`, and a manifest lists edges.** The `packall` and `npmb` commands take the
 same flags and write the same bundles, manifests and `--json` output.
 
-Import these from `@packall/registry-npm`, where they were exports of `@packall/core`:
+Import these from `@packall/npm`, where they were exports of `@packall/core`:
 
 - `selectVersions`
 - `parseDependencyTarget` and its `DependencyTarget`
@@ -17,7 +17,7 @@ Import these from `@packall/registry-npm`, where they were exports of `@packall/
 - `PlatformConstraints`, renamed `NpmConstraints`
 
 `defaultScope` and `DependencyScope` are gone. `NpmEcosystemOptions` and
-`defaultNpmEcosystemOptions` in `@packall/registry-npm` replace them.
+`defaultNpmEcosystemOptions` in `@packall/npm` replace them.
 
 The manifest shape, in `@packall/core`:
 
@@ -49,7 +49,7 @@ The seam, in `@packall/core`:
 - `ecosystemOf(id, ecosystems)` is exported. It returns the ecosystem with that id, or throws.
 - `semver` is no longer a dependency.
 
-In `@packall/registry-npm`:
+In `@packall/npm`:
 
 - `new NpmEcosystem(options)` takes `optional`, `peer`, `dev` and `platforms`. Each is optional,
   and the defaults follow every edge on every platform. `dev` says what `includeDev` said in

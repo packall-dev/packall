@@ -5,9 +5,10 @@ import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import type { IFileSystem } from "just-bash/browser";
 
-import type { BundleCommand, Npmrc, Transport } from "@packall/cli";
-import { VERSION } from "@packall/cli";
+import type { BundleCommand, Transport } from "@packall/cli-core";
+import { VERSION } from "@packall/cli-core";
 import type { ValueOf } from "@packall/core";
+import type { Npmrc } from "@packall/npm/command";
 import { newIssueUrl } from "@/lib/new-issue-url";
 import { layerArchiver } from "./archiver.js";
 import type { ConsoleOptions } from "./console.js";

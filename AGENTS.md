@@ -48,8 +48,11 @@ keeps releasing stable versions and is merged into `next` regularly. `validate`,
 `knip` and `release` all run on a push to `next`. **No `pnpm run version` commit lands on `next`
 until Phase 3 of `notes/pypi-plan.md` § 7 is complete** — the versions in the tree are the ones the
 registry already has, so `release` is a no-op, and that commit is what would start publishing
-`0.6.0-beta.N` under the `beta` dist-tag. The line ends with `changeset pre exit`, a merge into
-`main` and one `latest` release.
+`0.6.0-beta.N` under the `beta` dist-tag. A package new to `next` has a version the registry does
+not have, so it carries `"private": true`, which `changeset publish` skips, until Phase 3 is
+complete and its trusted publisher is set up on npmjs. `scripts/release-guard.mjs` stops `release`
+before a public package that depends on a private one publishes. The line ends with
+`changeset pre exit`, a merge into `main` and one `latest` release.
 
 **A change on `main` is not finished until it reaches `next`.** Wait for `main`'s `release` job
 to succeed: a sync that lands first lets `next`'s `release` publish the new version under the
@@ -61,12 +64,14 @@ also needs a patch changeset for `@packall/web`, because the generated API refer
 
 ## Layout
 
-| Package                 | Owns                                                                                                                  |
-| ----------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `packages/core`         | The engine: resolution, closure walk, download, verification, layout, archiving. Knows nothing about npm              |
-| `packages/registry-npm` | The npm-protocol backend, the only code that talks to a registry, and npm's spec, `package.json` and lockfile readers |
-| `packages/cli`          | Argument parsing, flag descriptors, progress rendering, summaries                                                     |
-| `apps/web`              | Docs site and browser runner. Supplies layers and runs `@packall/cli` itself                                          |
+| Package                 | Owns                                                                                                                                           |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `packages/core`         | The engine: resolution, closure walk, download, verification, layout, archiving. Knows nothing about npm                                       |
+| `packages/npm`          | The npm-protocol backend, the only code that talks to a registry, npm's spec, `package.json` and lockfile readers, and npm's plugin and `npmb` |
+| `packages/registry-npm` | `npm`'s old name: re-exports `@packall/npm` and `/node` until the name is deprecated on npm                                                    |
+| `packages/cli-core`     | What every command shares: the command factory, flag descriptors, input, prompts, progress rendering, summaries                                |
+| `packages/cli`          | `packall`, the command built from every ecosystem's plugin                                                                                     |
+| `apps/web`              | Docs site and browser runner. Supplies layers and runs the commands themselves                                                                 |
 
 The engine reaches a registry only through the `Registry` service, so engine tests run against
 the in-memory one in `packages/core/test/fake-registry.ts`. `notes/requirements.md` § NFR-1 and
@@ -76,8 +81,12 @@ the in-memory one in `packages/core/test/fake-registry.ts`. `notes/requirements.
 
 **Every package's main entry stays browser-safe.** Code that imports `node:*` or reads `process`
 goes behind that package's `/node` subpath. The browser runner imports the main entries, so a
-Node-ism there builds cleanly and throws in the page. `notes/requirements.md` § NFR-2 has the
-full rule.
+Node-ism there builds cleanly and throws in the page. It imports `@packall/npm/command` too, which
+holds to the same rule. `notes/requirements.md` § NFR-2 has the full rule.
+
+**An ecosystem package's backend loads no CLI code.** In `@packall/npm`, only `/command` and the
+`npmb` entry file import `@packall/cli-core`. The main entry and `/node` do not, so a program that
+only fetches from a registry never loads the command. `.fallowrc.json` states it in zones.
 
 **On Windows, Fallow does not follow imports between workspace packages.** A cross-package
 boundary violation passes locally and is reported on Linux, which is where CI runs. Imports

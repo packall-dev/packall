@@ -1,0 +1,98 @@
+{
+	"name": "@packall/npm",
+	"version": "0.5.6",
+	"private": true,
+	"description": "npm for packall: the npm-protocol registry backend for @packall/core, npm's rules and file readers, and the npmb command.",
+	"keywords": [
+		"artifactory",
+		"effect",
+		"github-packages",
+		"gitlab",
+		"nexus",
+		"npm",
+		"npmrc",
+		"pnpm",
+		"registry",
+		"verdaccio"
+	],
+	"homepage": "https://packall.vercel.app",
+	"bugs": {
+		"url": "https://gitlab.com/yl-packall/packall/-/issues"
+	},
+	"license": "MIT",
+	"repository": {
+		"type": "git",
+		"url": "git+https://gitlab.com/yl-packall/packall.git",
+		"directory": "packages/npm"
+	},
+	"bin": {
+		"npmb": "./src/node/bins/npmb.ts"
+	},
+	"files": [
+		"dist",
+		"src"
+	],
+	"type": "module",
+	"sideEffects": [
+		"./src/node/bins/*.ts",
+		"./dist/bin/*.js"
+	],
+	"main": "./dist/index.js",
+	"module": "./dist/index.js",
+	"types": "./dist/index.d.ts",
+	"exports": {
+		".": {
+			"@packall/dev.src": "./src/index.ts",
+			"default": "./dist/index.js"
+		},
+		"./bin/npmb": {
+			"@packall/dev.src": "./src/node/bins/npmb.ts",
+			"default": "./dist/bin/npmb.js"
+		},
+		"./command": {
+			"@packall/dev.src": "./src/command/index.ts",
+			"default": "./dist/command/index.js"
+		},
+		"./node": {
+			"@packall/dev.src": "./src/node/index.ts",
+			"default": "./dist/node/index.js"
+		},
+		"./package.json": "./package.json"
+	},
+	"publishConfig": {
+		"bin": {
+			"npmb": "./dist/bin/npmb.js"
+		},
+		"exports": {
+			".": "./dist/index.js",
+			"./bin/npmb": "./dist/bin/npmb.js",
+			"./command": "./dist/command/index.js",
+			"./node": "./dist/node/index.js",
+			"./package.json": "./package.json"
+		},
+		"access": "public"
+	},
+	"scripts": {
+		"build": "tsdown",
+		"check": "tsc -p tsconfig.json",
+		"test": "vitest run"
+	},
+	"dependencies": {
+		"@packall/cli-core": "workspace:*",
+		"@packall/core": "workspace:*",
+		"semver": "^7.7.2",
+		"yaml": "^2.8.1"
+	},
+	"devDependencies": {
+		"@effect/platform-node": "4.0.0",
+		"@types/semver": "^7.7.1",
+		"effect": "4.0.0"
+	},
+	"peerDependencies": {
+		"effect": "~4.0.0"
+	},
+	"engines": {
+		"node": "^22.22.2 || ^24.15 || >=26"
+	},
+	"documentation": "https://packall.vercel.app/docs/api/npm"
+}
