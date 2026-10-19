@@ -25,5 +25,6 @@ prints an alias as it is typed. `FlagType` gains `FileList`, a file flag that re
 
 In `@packall/core`, `readSpecFile` and `parseSpecFile` read a spec list, and both take the
 ecosystem router. `readInputFile` no longer reads one, and neither does `parseInputFile`, now in
-`@packall/npm`, so `InputFileKind.List` is gone. Content that is neither a `package.json` nor a
-lockfile fails with the new `UnrecognizedInputFileError`.
+`@packall/npm`, so `InputFileKind.List` is gone. A file that is not empty and is neither a
+`package.json` nor a lockfile fails with the new `UnrecognizedInputFileError`. An empty file
+fails with `InvalidInputFileError`, as before.
