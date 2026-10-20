@@ -1,6 +1,7 @@
 import type { NonEmptyReadonlyArray } from "effect/Array";
 import * as Context from "effect/Context";
-import type * as Effect from "effect/Effect";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 
 import type { HashEncoding } from "./enums/hash-encoding.js";
 import type { BundlerError } from "./errors.js";
@@ -132,9 +133,10 @@ export declare namespace Registry {
 }
 
 /**
- * Service tag for the registry backend.
+ * Service tag for one ecosystem's registry backend.
  *
- * The engine's only route to a registry. The dependency walk, layout and
+ * The engine's only route to a registry, reached through `Registries`, which
+ * holds one for each ecosystem in the run. The dependency walk, layout and
  * archiving are all written against these four operations, and the rules for
  * reading what they return belong to the package's `Ecosystem`.
  *
@@ -153,3 +155,68 @@ export declare namespace Registry {
 export class Registry extends Context.Service<Registry, Registry.Service>()(
 	"@packall/core/Registry",
 ) {}
+
+export declare namespace Registries {
+	/** The registry backends of a run, by the id of the ecosystem each serves. */
+	export type Service = {
+		/** The backend that fetches the packages of the ecosystem with this id, when the run has one. */
+		readonly of: (ecosystem: string) => Registry.Service | undefined;
+	};
+}
+
+/**
+ * Service tag for a run's registry backends, one for each ecosystem it
+ * fetches from.
+ *
+ * The engine reaches every registry through this. A package is fetched by the
+ * backend of its own ecosystem, so two ecosystems that publish the same name
+ * never answer for each other. `layerRegistries` builds it from one `Registry`
+ * layer for each ecosystem.
+ */
+export class Registries extends Context.Service<Registries, Registries.Service>()(
+	"@packall/core/Registries",
+) {}
+
+/**
+ * Provides `Registries` from one `Registry` layer for each ecosystem, keyed by
+ * the ecosystem's id.
+ *
+ * @example
+ * ```ts
+ * import { layerRegistries } from "@packall/core"
+ * import { layer, NpmEcosystem } from "@packall/npm"
+ *
+ * const registries = layerRegistries({ [NpmEcosystem.id]: layer() })
+ * ```
+ */
+export const layerRegistries = <E, R>(
+	backends: Readonly<Record<string, Layer.Layer<Registry, E, R>>>,
+): Layer.Layer<Registries, E, R> =>
+	Layer.effect(Registries)(
+		Effect.gen(function* () {
+			const byId = new Map<string, Registry.Service>();
+			for (const [id, backend] of Object.entries(backends)) {
+				byId.set(id, Context.get(yield* Layer.build(backend), Registry));
+			}
+			return { of: (id) => byId.get(id) };
+		}),
+	);
+
+/**
+ * The backend that fetches the packages of the ecosystem with this id.
+ *
+ * Dies when the run has none. A host builds a backend for every ecosystem its
+ * specs and files name, so this means the host left one out.
+ */
+export const registryFor = (
+	ecosystem: string,
+): Effect.Effect<Registry.Service, never, Registries> =>
+	Effect.gen(function* () {
+		const registry = (yield* Registries).of(ecosystem);
+		if (registry === undefined) {
+			return yield* Effect.die(
+				new Error(`no registry for the ecosystem "${ecosystem}" in this run`),
+			);
+		}
+		return registry;
+	});

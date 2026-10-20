@@ -9,7 +9,7 @@ import type { Archiver } from "./archive.js";
 import { createArchive } from "./archive.js";
 import { downloadAll } from "./download.js";
 import type { ImportGuideSection } from "./ecosystem/ecosystem.js";
-import { ecosystemOf, formatPackage } from "./ecosystem/ecosystems.js";
+import { ecosystemOf, formatPackage, formatSpec, specEcosystem } from "./ecosystem/ecosystems.js";
 import { ArtifactKind } from "./enums/artifact-kind.js";
 import { Layout } from "./enums/layout.js";
 import { Phase } from "./enums/phase.js";
@@ -30,11 +30,11 @@ import type { LockedTree } from "./lockfile/types.js";
 import { buildManifest, serializeManifest } from "./manifest.js";
 import type { BundleOptions } from "./options.js";
 import * as Progress from "./progress.js";
-import { Registry } from "./registry.js";
+import type { Registries, Registry } from "./registry.js";
+import { registryFor } from "./registry.js";
 import type { PackageKey, Resolution, ResolvedPackage, RootResolution } from "./resolve.js";
 import { indexPackages, keyOf, packageKey, resolve } from "./resolve.js";
 import type { PackageSpec } from "./spec.js";
-import { formatSpec } from "./spec.js";
 
 /** One thing written to the output directory. */
 export type BundleArtifact = {
@@ -105,7 +105,7 @@ export type PlannedOutput = {
 };
 
 type BundleEnv =
-	| Registry
+	| Registries
 	| Progress.Progress
 	| FileSystem.FileSystem
 	| Path.Path
@@ -206,7 +206,8 @@ export const withLayout = <T extends BundleOptions>(options: T, layout: Layout):
 });
 
 /**
- * Checks the registry is reachable, then resolves every spec.
+ * Checks the registry of every ecosystem the specs name is reachable, then
+ * resolves every spec.
  *
  * Split out from `bundle` so a caller can inspect the plan — how many packages,
  * how many archives — and act on it before any bytes move. The CLI uses this to
@@ -216,9 +217,9 @@ export const withLayout = <T extends BundleOptions>(options: T, layout: Layout):
 export const plan = (
 	specs: ReadonlyArray<PackageSpec>,
 	options: BundleOptions,
-): Effect.Effect<Resolution, BundlerError, Registry | Progress.Progress> =>
+): Effect.Effect<Resolution, BundlerError, Registries | Progress.Progress> =>
 	Effect.gen(function* () {
-		yield* preflight;
+		yield* preflight(specs.map((spec) => specEcosystem(spec, options.ecosystems)));
 		return yield* resolve(specs, options);
 	});
 
@@ -237,20 +238,35 @@ export const plan = (
 export const planLocked = (
 	lockfile: LockedTree,
 	options: BundleOptions & LockedResolveOptions,
-): Effect.Effect<Resolution, BundlerError, Registry | Progress.Progress> =>
+): Effect.Effect<Resolution, BundlerError, Registries | Progress.Progress> =>
 	Effect.gen(function* () {
-		yield* preflight;
+		// The lockfile's packages are the default ecosystem's.
+		const { specs = [] } = options;
+		yield* preflight([
+			options.ecosystems.default.id,
+			...specs.map((spec) => specEcosystem(spec, options.ecosystems)),
+		]);
 		return yield* resolveLocked(lockfile, options);
 	});
 
-const preflight: Effect.Effect<void, BundlerError, Registry | Progress.Progress> = Effect.gen(
-	function* () {
-		const registry = yield* Registry;
+/**
+ * Checks the registry of each ecosystem in `ecosystems`, all at once. Two ids
+ * may share a backend, which is checked once.
+ */
+const preflight = (
+	ecosystems: ReadonlyArray<string>,
+): Effect.Effect<void, BundlerError, Registries | Progress.Progress> =>
+	Effect.gen(function* () {
+		const registries = new Set<Registry.Service>();
+		for (const id of new Set(ecosystems)) registries.add(yield* registryFor(id));
+
 		yield* Progress.emit({ _tag: "PhaseStarted", phase: Phase.Preflight });
-		yield* registry.preflight;
+		yield* Effect.forEach(registries, (registry) => registry.preflight, {
+			concurrency: "unbounded",
+			discard: true,
+		});
 		yield* Progress.emit({ _tag: "PhaseCompleted", phase: Phase.Preflight });
-	},
-);
+	});
 
 /**
  * Resolves, downloads and packages a set of specs.
@@ -337,7 +353,6 @@ const runBundle = (
 	Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
-		const registry = yield* Registry;
 
 		yield* prepareOutputDir(resolution, options);
 
@@ -357,8 +372,10 @@ const runBundle = (
 		yield* Progress.emit({ _tag: "PhaseStarted", phase: Phase.Archive });
 
 		// The manifest names one registry: the first one on the list of the
-		// first package asked for. Other packages may have come from another.
+		// first package asked for. Other packages may have come from another,
+		// or from another ecosystem's.
 		const [firstRoot] = resolution.roots;
+		const registry = yield* registryFor(firstRoot?.ecosystem ?? options.ecosystems.default.id);
 		const [headerRegistry] = registry.candidates(firstRoot?.spec.name ?? "");
 
 		const input: EmitInput = {
@@ -658,7 +675,7 @@ const emitPerSpec = (
 				path: result.path,
 				bytes: result.bytes,
 				packageCount: included.length,
-				spec: formatSpec(root.spec),
+				spec: formatSpec(root.spec, ecosystems),
 				version,
 			});
 		}

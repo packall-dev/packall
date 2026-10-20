@@ -282,16 +282,23 @@ describe("a command built from two plugins", () => {
 	});
 
 	it.each([
-		[[], "left", ["https://a.example", "@s=https://b.example"], "right:https://c.example"],
+		[
+			[],
+			"left",
+			["https://a.example", "@s=https://b.example"],
+			"right:https://c.example",
+			"right",
+		],
 		[
 			["-e", "right"],
 			"right",
 			["https://a.example", "https://c.example"],
 			"left:@s=https://b.example",
+			"left",
 		],
 	] as const)(
 		"with %j, hands %s the --registry values that are its own",
-		async (argv, id, own, unused) => {
+		async (argv, id, own, unused, absent) => {
 			const { input, left, right } = plugins();
 			const typed = [
 				"https://a.example",
@@ -311,7 +318,7 @@ describe("a command built from two plugins", () => {
 			expect
 				.soft(printed)
 				.toContain(
-					`warning: --registry ${unused} is not used: this run fetches from ${id}'s registry.`,
+					`warning: --registry ${unused} is not used: this run bundles no ${absent} package.`,
 				);
 		},
 	);
@@ -406,7 +413,7 @@ describe("a command whose plugins need different host services", () => {
 			id,
 			descriptors: {},
 			help: helpOf(id),
-			ecosystem: () => new NpmEcosystem(),
+			ecosystem: () => ecosystemNamed(id),
 			preflightTimeoutMs: (requestTimeoutMs) => requestTimeoutMs,
 			backend: () =>
 				Effect.gen(function* () {

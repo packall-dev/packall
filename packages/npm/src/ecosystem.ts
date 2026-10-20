@@ -22,6 +22,7 @@ import {
 	allPlatforms,
 	Ecosystem,
 	formatPlatformFilter,
+	formatSelector,
 	InvalidInputFileError,
 	InvalidSpecError,
 } from "@packall/core";
@@ -227,6 +228,10 @@ export class NpmEcosystem extends Ecosystem<NpmEdgeMetadata, NpmConstraints> {
 
 	formatPackage(name: string, version: string): string {
 		return `${name}@${version}`;
+	}
+
+	formatSpec(name: string, selector: Selector): string {
+		return `${name}@${formatSelector(selector)}`;
 	}
 
 	/**

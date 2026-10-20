@@ -66,6 +66,21 @@ export const formatPackage = (
 };
 
 /**
+ * Writes a spec the way its ecosystem does, prefixed with the ecosystem's id
+ * exactly when the spec named one other than the run's default:
+ * `react@^19` for a spec with no prefix in a run whose default is npm,
+ * `pypi:requests==2.32.3` in that run for one that named PyPI.
+ *
+ * Throws when `ecosystems` has no ecosystem with the spec's id, which a spec
+ * parsed for the same run always has.
+ */
+export const formatSpec = (spec: PackageSpec, ecosystems: Ecosystems): string => {
+	const ecosystem = ecosystemOf(specEcosystem(spec, ecosystems), ecosystems);
+	const formatted = ecosystem.formatSpec(spec.name, spec.selector);
+	return spec.ecosystem === undefined ? formatted : `${spec.ecosystem}:${formatted}`;
+};
+
+/**
  * Splits off a leading ecosystem prefix: `npm:react` is npm's `react`.
  *
  * Only the first `:` counts, and only when the text before it is the id of an

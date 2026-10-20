@@ -10,9 +10,11 @@ import {
 	formatSpec,
 	Layout,
 	layerCallbackProgress,
+	layerRegistries,
 	makeEcosystems,
 	plan,
 	planLocked,
+	specEcosystem,
 	splitEcosystemPrefix,
 } from "@packall/core";
 import type { Config } from "./config.js";
@@ -77,35 +79,46 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 		const specs = input.specs;
 		const platforms = yield* parsePlatforms(config.platform);
 
+		// Each ecosystem the input names fetches from a registry backend of its
+		// own, and only those backends are built. A lockfile's packages are the
+		// default's.
+		const referenced = new Set(
+			specs.map((spec) => specEcosystem(spec, ecosystemsFor(allPlatforms))),
+		);
+		if (input.lockfile !== undefined || referenced.size === 0) referenced.add(primary.id);
+		const used = command.ecosystems.filter((plugin) => referenced.has(plugin.id));
+
 		// A `--registry` value belongs to the ecosystem its prefix names, and to
-		// the run's default without one. The run fetches from one registry
-		// backend, so another ecosystem's values have nowhere to go.
-		const registries = config.registry.map((value) => ({
-			value,
-			...splitEcosystemPrefix(value, ecosystemsFor(allPlatforms)),
-		}));
-		const isPrimary = (id: string | undefined): boolean =>
-			id === undefined || id === primary.id;
-		const unused = registries.flatMap(({ ecosystem, value }) =>
-			isPrimary(ecosystem?.id)
+		// the run's default without one.
+		const registries = config.registry.map((value) => {
+			const { ecosystem, text } = splitEcosystemPrefix(value, ecosystemsFor(allPlatforms));
+			return { value, text, id: ecosystem?.id ?? primary.id };
+		});
+		const unused = registries.flatMap(({ id, value }) =>
+			referenced.has(id)
 				? []
-				: `--registry ${value} is not used: this run fetches from ${primary.id}'s registry.`,
+				: `--registry ${value} is not used: this run bundles no ${id} package.`,
 		);
 
-		const backend = yield* primary.backend({
-			config,
-			platforms,
-			registries: registries.flatMap(({ ecosystem, text }) =>
-				isPrimary(ecosystem?.id) ? text : [],
+		const backends = yield* Effect.forEach(used, (plugin) =>
+			Effect.map(
+				plugin.backend({
+					config,
+					platforms,
+					registries: registries.flatMap(({ id, text }) =>
+						id === plugin.id ? text : [],
+					),
+				}),
+				(backend) => ({ id: plugin.id, ...backend }),
 			),
-		});
+		);
 
 		// Printed here rather than collected for the summary, and the difference
 		// matters: these are configuration problems known *before* any work starts,
 		// and the run they affect most is the one that dies at the preflight two
 		// seconds from now — which never reaches a summary. Nothing is drawing yet,
 		// so this cannot interleave with the progress line.
-		for (const warning of [...backend.warnings, ...unused]) {
+		for (const warning of [...backends.flatMap((backend) => backend.warnings), ...unused]) {
 			tty.write(`  warning: ${warning}\n`);
 		}
 
@@ -128,7 +141,9 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 		};
 
 		const infrastructure = Layer.mergeAll(
-			backend.layer,
+			layerRegistries(
+				Object.fromEntries(backends.map((backend) => [backend.id, backend.layer])),
+			),
 			layerCallbackProgress((event) => renderer.handle(event)),
 		);
 
@@ -218,7 +233,7 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 							command.default === undefined || primary.id === command.default
 								? undefined
 								: primary.id,
-						specs: input.typed.map(formatSpec),
+						specs: input.typed.map((spec) => formatSpec(spec, settled.ecosystems)),
 						specFiles: config.specFile,
 						file: Option.getOrUndefined(config.file),
 						prod: config.prod,

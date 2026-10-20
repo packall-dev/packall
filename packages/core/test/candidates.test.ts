@@ -15,11 +15,11 @@ import type { LockedResolveOptions } from "../src/locked-resolve.js";
 import { resolveLocked } from "../src/locked-resolve.js";
 import { defaultResolveOptions } from "../src/options.js";
 import * as Progress from "../src/progress.js";
-import { Registry } from "../src/registry.js";
+import type { Registries } from "../src/registry.js";
 import { resolve } from "../src/resolve.js";
 import { fakeEcosystems, parseSpec } from "./fake-ecosystem.js";
 import type { Catalog, FakeRegistryOptions } from "./fake-registry.js";
-import { makeFakeRegistry } from "./fake-registry.js";
+import { layerServing, makeFakeRegistry } from "./fake-registry.js";
 import { lockedTree } from "./locked-tree.js";
 
 const FIRST = "https://first.test/";
@@ -35,7 +35,7 @@ const opts = (overrides: Partial<LockedResolveOptions> = {}): LockedResolveOptio
 
 /** Runs against `first` at `FIRST`, with `mirrors` behind it, and returns what was asked. */
 const ask = async <A, E>(
-	effect: Effect.Effect<A, E, Registry | Progress.Progress>,
+	effect: Effect.Effect<A, E, Registries | Progress.Progress>,
 	first: Catalog,
 	mirrors: Record<string, Catalog>,
 	options: FakeRegistryOptions = {},
@@ -43,7 +43,7 @@ const ask = async <A, E>(
 	const { service, log } = makeFakeRegistry(first, { ...options, registryUrl: FIRST, mirrors });
 	const result = await Effect.runPromise(
 		Effect.result(effect).pipe(
-			Effect.provide(Layer.mergeAll(Layer.succeed(Registry)(service), Progress.layerSilent)),
+			Effect.provide(Layer.mergeAll(layerServing(service), Progress.layerSilent)),
 		),
 	);
 	return {

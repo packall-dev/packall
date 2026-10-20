@@ -189,6 +189,9 @@ importers:
       '@packall/npm':
         specifier: workspace:*
         version: link:../npm
+      '@packall/pypi':
+        specifier: workspace:*
+        version: link:../pypi
       effect:
         specifier: 4.0.0
         version: 4.0.0
@@ -228,6 +231,9 @@ importers:
       '@effect/platform-node':
         specifier: 4.0.0
         version: 4.0.0(effect@4.0.0)(redis@6.3.0)
+      '@effect/vitest':
+        specifier: 4.0.0
+        version: 4.0.0(effect@4.0.0)(vitest@5.0.0)
       effect:
         specifier: 4.0.0
         version: 4.0.0
@@ -259,10 +265,16 @@ importers:
 
   packages/pypi:
     dependencies:
+      '@packall/cli-core':
+        specifier: workspace:*
+        version: link:../cli-core
       '@packall/core':
         specifier: workspace:*
         version: link:../core
     devDependencies:
+      '@effect/platform-node':
+        specifier: 4.0.0
+        version: 4.0.0(effect@4.0.0)(redis@6.3.0)
       '@effect/vitest':
         specifier: 4.0.0
         version: 4.0.0(effect@4.0.0)(vitest@5.0.0)

@@ -3,15 +3,15 @@ import * as Effect from "effect/Effect";
 import type { RegistryAnswer } from "./candidates.js";
 import { askRegistries, namingRegistry } from "./candidates.js";
 import type { Ecosystems } from "./ecosystem/ecosystems.js";
-import { ecosystemOf, formatPackage, specEcosystem } from "./ecosystem/ecosystems.js";
+import { ecosystemOf, formatPackage, formatSpec, specEcosystem } from "./ecosystem/ecosystems.js";
 import { Phase } from "./enums/phase.js";
 import type { BundlerError } from "./errors.js";
 import type { ResolveOptions } from "./options.js";
 import * as Progress from "./progress.js";
 import type { Edge, PackageManifest } from "./registry.js";
-import type { Registry } from "./registry.js";
+import type { Registries } from "./registry.js";
 import type { PackageSpec, Selector } from "./spec.js";
-import { formatSelector, formatSpec } from "./spec.js";
+import { formatSelector } from "./spec.js";
 
 /**
  * A single justification for including a package. `spec` and `from` are
@@ -209,12 +209,12 @@ const getPackument = (
 	ecosystem: string,
 	name: string,
 	options: ResolveOptions,
-): Effect.Effect<RegistryAnswer, BundlerError, Registry> =>
+): Effect.Effect<RegistryAnswer, BundlerError, Registries> =>
 	Effect.gen(function* () {
 		const key = answerKey(ecosystem, name);
 		const cached = state.packuments.get(key);
 		if (cached !== undefined) return cached;
-		const answer = yield* askRegistries(name, options.registryFallback);
+		const answer = yield* askRegistries(ecosystem, name, options.registryFallback);
 		const first = state.packuments.get(key) ?? answer;
 		state.packuments.set(key, first);
 		return first;
@@ -308,7 +308,7 @@ const walk = (
 	state: WalkState,
 	seeds: ReadonlyArray<Task>,
 	options: ResolveOptions,
-): Effect.Effect<ReadonlyArray<PackageKey>, BundlerError, Registry | Progress.Progress> =>
+): Effect.Effect<ReadonlyArray<PackageKey>, BundlerError, Registries | Progress.Progress> =>
 	Effect.gen(function* () {
 		const discovered = new Set<PackageKey>();
 		// A (name, selector) pair is fetched and selected once, however many edges
@@ -447,7 +447,7 @@ const select = (
 	state: WalkState,
 	task: Task,
 	options: ResolveOptions,
-): Effect.Effect<Selection, BundlerError, Registry> =>
+): Effect.Effect<Selection, BundlerError, Registries> =>
 	Effect.gen(function* () {
 		const ecosystem = ecosystemOf(task.ecosystem, options.ecosystems);
 		const answer = yield* getPackument(state, task.ecosystem, task.name, options);
@@ -500,7 +500,7 @@ const select = (
 export const resolve = (
 	specs: ReadonlyArray<PackageSpec>,
 	options: ResolveOptions,
-): Effect.Effect<Resolution, BundlerError, Registry | Progress.Progress> =>
+): Effect.Effect<Resolution, BundlerError, Registries | Progress.Progress> =>
 	Effect.gen(function* () {
 		yield* Progress.emit({ _tag: "PhaseStarted", phase: Phase.Resolve, total: specs.length });
 
@@ -533,7 +533,7 @@ export const resolveBeside = (
 	options: ResolveOptions,
 	base: Resolution,
 	answers: ReadonlyMap<string, RegistryAnswer> = new Map(),
-): Effect.Effect<Resolution, BundlerError, Registry | Progress.Progress> =>
+): Effect.Effect<Resolution, BundlerError, Registries | Progress.Progress> =>
 	Effect.gen(function* () {
 		const state = makeWalkState(base, answers);
 		const roots: Array<RootResolution> = [];
@@ -565,7 +565,7 @@ export const resolveBeside = (
 							ecosystem,
 							name: spec.name,
 							selector: { _tag: "Exact", version },
-							reason: { _tag: "Root", spec: formatSpec(spec) },
+							reason: { _tag: "Root", spec: formatSpec(spec, options.ecosystems) },
 						},
 					],
 					options,

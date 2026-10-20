@@ -3,7 +3,8 @@ import * as Effect from "effect/Effect";
 import type { BundlerError } from "./errors.js";
 import { NoMatchingVersionsError, PackageNotFoundError, VersionNotFoundError } from "./errors.js";
 import type { Packument } from "./registry.js";
-import { Registry } from "./registry.js";
+import type { Registries } from "./registry.js";
+import { registryFor } from "./registry.js";
 
 /** A package's metadata, and the registry it came from. */
 export type RegistryAnswer = {
@@ -16,6 +17,7 @@ export type RegistryAnswer = {
 
 /**
  * Asks a package's registries in order and returns the first that knows it.
+ * `ecosystem` is the id of the package's ecosystem, whose backend is asked.
  *
  * Without `fallback` only the first is asked. With it, a registry answering
  * that it does not know the package moves on to the next, and any other
@@ -23,11 +25,12 @@ export type RegistryAnswer = {
  * `PackageNotFoundError` naming each that was asked.
  */
 export const askRegistries = (
+	ecosystem: string,
 	name: string,
 	fallback: boolean,
-): Effect.Effect<RegistryAnswer, BundlerError, Registry> =>
+): Effect.Effect<RegistryAnswer, BundlerError, Registries> =>
 	Effect.gen(function* () {
-		const registry = yield* Registry;
+		const registry = yield* registryFor(ecosystem);
 		const candidates = registry.candidates(name);
 		const [first, ...rest] = candidates;
 		const contested = rest.length > 0;
