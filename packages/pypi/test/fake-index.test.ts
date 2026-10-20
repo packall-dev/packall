@@ -48,6 +48,34 @@ describe("the project page", () => {
 		}),
 	);
 
+	// PEP 503 normalizes runs of `-`, `_` and `.` to one `-`, and lowercases.
+	it.effect("serves a page under its normalized name", () =>
+		Effect.gen(function* () {
+			const page = JSON.stringify({ name: "Zope.Interface_Extra", files: [] });
+			const response = yield* HttpClient.get(`${INDEX}zope-interface-extra/`, {
+				headers: { accept: SIMPLE_JSON },
+			}).pipe(
+				Effect.provideService(
+					HttpClient.HttpClient,
+					makeFakeIndex([{ page, files: new Map() }]).client,
+				),
+			);
+
+			expect(response.status).toBe(200);
+		}),
+	);
+
+	it.effect("serves JSON to a request for the latest version", () =>
+		Effect.gen(function* () {
+			const response = yield* get(`${INDEX}requests/`, {
+				accept: "application/vnd.pypi.simple.latest+json",
+			});
+
+			expect.soft(response.status).toBe(200);
+			expect.soft(response.headers["content-type"]).toBe(SIMPLE_JSON);
+		}),
+	);
+
 	it.effect("answers 404 for a project it does not hold", () =>
 		Effect.gen(function* () {
 			const response = yield* get(`${INDEX}flask/`, { accept: SIMPLE_JSON });
@@ -102,6 +130,9 @@ describe("file bytes", () => {
 		{ range: "bytes=0-3", start: 0, end: 3 },
 		{ range: "bytes=64924-", start: 64_924, end: WHEEL_SIZE - 1 },
 		{ range: "bytes=-22", start: WHEEL_SIZE - 22, end: WHEEL_SIZE - 1 },
+		// A suffix longer than the file, as a read of the end of central directory sends.
+		{ range: "bytes=-70000", start: 0, end: WHEEL_SIZE - 1 },
+		{ range: "bytes=0-99999", start: 0, end: WHEEL_SIZE - 1 },
 	])("serves $range as one part", ({ range, start, end }) =>
 		Effect.gen(function* () {
 			const response = yield* get(WHEEL, { range });
@@ -111,7 +142,17 @@ describe("file bytes", () => {
 			expect
 				.soft(response.headers["content-range"])
 				.toBe(`bytes ${start}-${end}/${WHEEL_SIZE}`);
+			expect.soft(response.headers["content-length"]).toBe(String(end + 1 - start));
 			expect.soft(bytes).toEqual(wheel.slice(start, end + 1));
+		}),
+	);
+
+	// A fragment, such as the `#sha256=` of an HTML link, never reaches a server.
+	it.effect("ignores a URL's fragment", () =>
+		Effect.gen(function* () {
+			const response = yield* get(`${WHEEL}#sha256=70761cfe`);
+
+			expect(response.status).toBe(200);
 		}),
 	);
 

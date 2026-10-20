@@ -598,26 +598,28 @@ later note, though no release ever had it there.
   will reach an index through Effect's `HttpClient`, as `@packall/npm`'s does, so a test provides
   the fake in its place and the backend's own requests, headers and decoding run against it.
   `core`'s `fake-registry.ts` stands in for `Registry`, one level up, for engine tests.
-- **It serves what a backend asks an index for, and answers 404 to anything else.** A project's
+- **It serves what a backend asks an index for, and answers 404 to any other URL.** A project's
   PEP 691 page is at `<index>/<normalized name>/`, and a request that does not accept
-  `application/vnd.pypi.simple.v1+json` gets 406, so a backend that forgets to ask for JSON fails
+  `application/vnd.pypi.simple.v1+json` or `…latest+json` gets 406, so a backend that forgets to ask for JSON fails
   in a test. A file's `.metadata` sidecar is served where the page reports one. A file's bytes
   are served whole, or as one `bytes=` range with 206 and `Content-Range`, and 416 past the end.
-  The fake logs every URL it is asked for, with its range. HTML waits for item 21.
+  A method other than GET gets 405. The fake logs every URL it is asked for, with its range. HTML
+  waits for item 21.
 - **A file the page lists and nothing recorded is a defect, not a 404,** so a gap in the fixtures
   cannot pass for the index's answer.
 - **The fixtures are pypi.org's own responses,** one directory per project under
   `packages/pypi/test/__fixtures__/`. `index.json` is the page trimmed to the versions
-  `projects.json` lists, with each file entry left as the index sent it. A file listed there is
-  kept with its sidecar, under its own filename. `requests` 2.32.3 has its wheel and sidecar,
-  `numpy` 2.2.6 the entries of its 55 files, and `cryptography` 45.0.7 an sdist that reports
-  `core-metadata: false`. `.gitattributes` pins the directory `-text`, because a sidecar's
-  bytes have to keep the sha256 the page gives for them.
+  `projects.json` lists, with each file entry left as the index sent it. A file is kept under its
+  own filename, and its sidecar beside it as `<filename>.metadata`, each only where
+  `projects.json` asks for it. `requests` 2.32.3 has its wheel and sidecar, `numpy` 2.2.6 the
+  entries of its 55 files, and `cryptography` 45.0.7 the entries of its 37, among them an sdist
+  that reports `core-metadata: false`. `.gitattributes` pins the directory `-text`, because a
+  sidecar's bytes have to keep the sha256 the page gives for them.
 - **`packages/pypi/scripts/record-index.mjs` records them, and adds without refreshing,** as
   `record-registry.mjs` does for npm. It checks each sidecar and file against the page's sha256,
-  never fetches a version or a file already recorded, and keeps the `_last-serial` a page was
-  recorded with. A test that needs another version or file adds it to `projects.json` and runs
-  the script, then oxfmt on what it wrote.
+  never fetches a file already recorded, and fetches a page only to add a version. A page that
+  gains one keeps its recorded entries and `_last-serial`. A test that needs another version, file
+  or sidecar adds it to `projects.json` and runs the script, then oxfmt on what it wrote.
 
 ### Phase 3 — make it correct
 

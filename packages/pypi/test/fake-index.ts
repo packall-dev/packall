@@ -1,10 +1,3 @@
-/**
- * An in-memory Simple API index for tests, served as an `HttpClient`.
- *
- * It answers what a backend asks an index for: a project's PEP 691 JSON page,
- * the PEP 658 `.metadata` sidecar of a file, and the file's bytes, whole or as
- * one byte range. Nothing reaches the network.
- */
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
@@ -12,6 +5,9 @@ import * as Schema from "effect/Schema";
 
 /** The media type of a PEP 691 JSON page. */
 export const SIMPLE_JSON = "application/vnd.pypi.simple.v1+json";
+
+/** PEP 691's alias for the newest JSON version, which an index serves as `SIMPLE_JSON`. */
+const SIMPLE_LATEST = "application/vnd.pypi.simple.latest+json";
 
 /** One project as an index serves it. */
 export type Project = {
@@ -22,7 +18,7 @@ export type Project = {
 };
 
 export type FakeIndexOptions = {
-	/** Where the pages are served from. Defaults to `https://pypi.test/simple/`. */
+	/** Where the pages are served from, ending in `/`. Defaults to `https://pypi.test/simple/`. */
 	readonly indexUrl?: string;
 };
 
@@ -45,7 +41,17 @@ const decodePage = Schema.decodeUnknownSync(Schema.fromJsonString(PageSchema));
 /** PEP 503's normalized name: runs of `-`, `_` and `.` become one `-`, lowercased. */
 const normalize = (name: string): string => name.replace(/[-_.]+/g, "-").toLowerCase();
 
-/** Builds the client plus the log of every URL it was asked for. */
+/**
+ * An in-memory Simple API index, as an `HttpClient`, plus the log of every URL
+ * it was asked for, with its `Range`. Nothing reaches the network.
+ *
+ * It serves each project's PEP 691 page at `<indexUrl><normalized name>/`, and
+ * answers 406 to a request whose `Accept` names no JSON page. It serves a
+ * file's PEP 658 `.metadata` sidecar where the page reports one, and a file's
+ * bytes whole or as one byte range: 206 with `Content-Range`, 416 past the end.
+ * A URL no page lists is a 404, and a method other than GET a 405. A URL a page
+ * lists whose bytes `projects` does not hold is a defect.
+ */
 export const makeFakeIndex = (
 	projects: ReadonlyArray<Project>,
 	options: FakeIndexOptions = {},
@@ -78,7 +84,9 @@ export const makeFakeIndex = (
 		const page = pages.get(url);
 		if (page !== undefined) {
 			return Effect.succeed(
-				headers["accept"]?.includes(SIMPLE_JSON) === true
+				[SIMPLE_JSON, SIMPLE_LATEST].some(
+					(type) => headers["accept"]?.includes(type) === true,
+				)
 					? new Response(page, { headers: { "content-type": SIMPLE_JSON } })
 					: new Response(null, { status: 406 }),
 			);
@@ -94,10 +102,13 @@ export const makeFakeIndex = (
 			: Effect.succeed(ranged(bytes, range));
 	};
 
-	// Keyed on the resolved `url`, which carries a query string, and not on `request.url`.
+	// Keyed on the resolved `url`, which carries a query string, and not on
+	// `request.url`. A fragment never reaches a server, so it is dropped.
 	const client = HttpClient.make((request, url) =>
 		Effect.map(
-			Effect.suspend(() => respond(request.method, url.href, request.headers)),
+			Effect.suspend(() =>
+				respond(request.method, url.href.replace(/#.*$/, ""), request.headers),
+			),
 			(web) => HttpClientResponse.fromWeb(request, web),
 		),
 	);
@@ -106,14 +117,14 @@ export const makeFakeIndex = (
 };
 
 /** `bytes=0-499`, `bytes=500-` and `bytes=-500`. A list of ranges is served whole. */
-const RANGE = /^bytes=(\d*)-(\d*)$/;
+const RANGE_RE = /^bytes=(\d*)-(\d*)$/;
 
 /** The first and last byte one `Range` asks for, or `undefined` to serve the whole file. */
 const boundsOf = (
 	range: string | undefined,
 	size: number,
 ): readonly [number, number] | undefined => {
-	const [, first = "", last = ""] = (range === undefined ? null : RANGE.exec(range)) ?? [];
+	const [, first = "", last = ""] = (range === undefined ? null : RANGE_RE.exec(range)) ?? [];
 	if (first === "" && last === "") return undefined;
 	// A suffix longer than the file is the whole file.
 	if (first === "") return [Math.max(0, size - Number(last)), size - 1];
@@ -124,7 +135,11 @@ const boundsOf = (
 const ranged = (bytes: Uint8Array<ArrayBuffer>, range: string | undefined): Response => {
 	const size = bytes.length;
 	const bounds = boundsOf(range, size);
-	if (bounds === undefined) return new Response(bytes, { headers: { "accept-ranges": "bytes" } });
+	if (bounds === undefined) {
+		return new Response(bytes, {
+			headers: { "accept-ranges": "bytes", "content-length": String(size) },
+		});
+	}
 
 	const [start, end] = bounds;
 	if (start > end) {
@@ -132,6 +147,10 @@ const ranged = (bytes: Uint8Array<ArrayBuffer>, range: string | undefined): Resp
 	}
 	return new Response(bytes.slice(start, end + 1), {
 		status: 206,
-		headers: { "accept-ranges": "bytes", "content-range": `bytes ${start}-${end}/${size}` },
+		headers: {
+			"accept-ranges": "bytes",
+			"content-length": String(end + 1 - start),
+			"content-range": `bytes ${start}-${end}/${size}`,
+		},
 	});
 };

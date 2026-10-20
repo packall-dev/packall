@@ -4,10 +4,12 @@
 // already recorded.
 //
 // `projects.json` lists, per project, the versions whose files the index page
-// keeps, and the files whose sidecar and bytes are kept. A page is trimmed to
-// those versions, and each file entry it keeps is the index's own, unchanged.
-// A version or a file already recorded is kept as it is: the page's
-// `_last-serial` and every hash in it date from the day it was recorded.
+// keeps, the files whose bytes are kept, and the files whose metadata sidecar
+// is kept. A page is trimmed to those versions, and each file entry it keeps is
+// the index's own, unchanged. A file already recorded is not fetched again, and
+// a page that holds every listed version is not either. A page that gains a
+// version keeps its recorded entries and `_last-serial`, so every hash in it
+// dates from the day its file was recorded.
 //
 // Format what it writes with `pnpm exec oxfmt packages/pypi/test/__fixtures__`.
 
@@ -27,11 +29,23 @@ const wanted = JSON.parse(await readFile(join(fixtureDir, "projects.json"), "utf
 
 await Promise.all(Object.entries(wanted).map(([name, spec]) => record(name, spec)));
 
-async function record(name, { versions, files }) {
+async function record(name, { versions, files, metadata }) {
 	const dir = join(fixtureDir, name);
 	await mkdir(dir, { recursive: true });
 	const page = await recordPage(name, versions, join(dir, "index.json"));
-	await Promise.all(files.map((filename) => recordFile(name, page, filename, dir)));
+	await Promise.all([
+		...files.map(async (filename) => {
+			const entry = entryOf(page, name, filename);
+			await capture(join(dir, filename), entry.url, entry.hashes.sha256);
+		}),
+		...metadata.map(async (filename) => {
+			const entry = entryOf(page, name, filename);
+			// `core-metadata` is `false` for a file with no sidecar.
+			const sha256 = entry["core-metadata"]?.sha256;
+			if (sha256 === undefined) throw new Error(`${name}: ${filename} has no sidecar`);
+			await capture(join(dir, `${filename}.metadata`), `${entry.url}.metadata`, sha256);
+		}),
+	]);
 }
 
 /** The recorded page, with any version it does not hold yet added from the index. */
@@ -43,25 +57,15 @@ async function recordPage(name, versions, file) {
 	if (missing.length === 0) return recorded;
 
 	const page = trim(await fetchPage(name), name, versions, recorded);
-	await writeFile(
-		file,
-		`${JSON.stringify(page, null, "	")}
-`,
-	);
+	await writeFile(file, `${JSON.stringify(page, null, "\t")}\n`);
 	console.log(`${name}: ${missing.join(", ")}`);
 	return page;
 }
 
-/** A file's sidecar and bytes, each checked against the hash the page gives for it. */
-async function recordFile(name, page, filename, dir) {
+function entryOf(page, name, filename) {
 	const entry = page.files.find((file) => file.filename === filename);
-	// `core-metadata` is `false` for a file with no sidecar.
-	const sidecar = entry?.["core-metadata"]?.sha256;
-	if (sidecar === undefined) {
-		throw new Error(`${name}: ${filename} is not on the page, or has no metadata sidecar`);
-	}
-	await capture(join(dir, `${filename}.metadata`), `${entry.url}.metadata`, sidecar);
-	await capture(join(dir, filename), entry.url, entry.hashes.sha256);
+	if (entry === undefined) throw new Error(`${name}: ${filename} is not on the page`);
+	return entry;
 }
 
 async function fetchPage(name) {
