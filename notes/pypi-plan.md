@@ -574,10 +574,10 @@ later note, though no release ever had it there.
   may import `pypi`. `cli` gets no rule for `pypi`: it imports npm only through `npm-command`, and
   will import PyPI through its `/command`.
 - **Both entry points are `export {}`,** with the one lint rule that rejects it disabled on the
-  line. Vitest passes with no test files until item 9 adds the first, and Knip ignores
-  `@packall/core` and `effect` until something imports them. Each workaround goes with the code
-  that makes it unnecessary: the lint exception with the first export, `passWithNoTests` with the
-  first test, and the Knip entry with the first import of both.
+  line, and Knip ignores `@packall/core` until something imports it. Each workaround goes with the
+  code that makes it unnecessary: the lint exception with the first export, and the Knip
+  `ignoreDependencies` with the first import of `@packall/core`. Item 9's test file let Vitest's
+  `passWithNoTests` go, and its imports of `effect` took that name off Knip's list.
 - **The package is private and in the `fixed` group, at the version the group holds,** as item 6k
   set up `@packall/cli-core`: a `CHANGELOG.md` with only its heading, a changelog page on the site,
   and API reference pages that list no exports yet. The authored API index names the package once
@@ -590,6 +590,34 @@ later note, though no release ever had it there.
   both entry points, which shows the package needs nothing else to load. `pnpm run install-smoke`
   builds every package first through `preinstall-smoke`, so a new package needs no entry in
   `turbo.json` to be built before the test packs it.
+
+**Item 9 settled how a test reaches an index with no network.**
+[YL-123](https://linear.app/yelev/issue/YL-123) tracks it.
+
+- **The fake index is an `HttpClient`,** in `packages/pypi/test/fake-index.ts`. The backend
+  will reach an index through Effect's `HttpClient`, as `@packall/npm`'s does, so a test provides
+  the fake in its place and the backend's own requests, headers and decoding run against it.
+  `core`'s `fake-registry.ts` stands in for `Registry`, one level up, for engine tests.
+- **It serves what a backend asks an index for, and answers 404 to anything else.** A project's
+  PEP 691 page is at `<index>/<normalized name>/`, and a request that does not accept
+  `application/vnd.pypi.simple.v1+json` gets 406, so a backend that forgets to ask for JSON fails
+  in a test. A file's `.metadata` sidecar is served where the page reports one. A file's bytes
+  are served whole, or as one `bytes=` range with 206 and `Content-Range`, and 416 past the end.
+  The fake logs every URL it is asked for, with its range. HTML waits for item 21.
+- **A file the page lists and nothing recorded is a defect, not a 404,** so a gap in the fixtures
+  cannot pass for the index's answer.
+- **The fixtures are pypi.org's own responses,** one directory per project under
+  `packages/pypi/test/__fixtures__/`. `index.json` is the page trimmed to the versions
+  `projects.json` lists, with each file entry left as the index sent it. A file listed there is
+  kept with its sidecar, under its own filename. `requests` 2.32.3 has its wheel and sidecar,
+  `numpy` 2.2.6 the entries of its 55 files, and `cryptography` 45.0.7 an sdist that reports
+  `core-metadata: false`. `.gitattributes` pins the directory `-text`, because a sidecar's
+  bytes have to keep the sha256 the page gives for them.
+- **`packages/pypi/scripts/record-index.mjs` records them, and adds without refreshing,** as
+  `record-registry.mjs` does for npm. It checks each sidecar and file against the page's sha256,
+  never fetches a version or a file already recorded, and keeps the `_last-serial` a page was
+  recorded with. A test that needs another version or file adds it to `projects.json` and runs
+  the script, then oxfmt on what it wrote.
 
 ### Phase 3 — make it correct
 

@@ -1,0 +1,14 @@
+{
+	"requests": {
+		"versions": ["2.32.3"],
+		"files": ["requests-2.32.3-py3-none-any.whl"]
+	},
+	"numpy": {
+		"versions": ["2.2.6"],
+		"files": []
+	},
+	"cryptography": {
+		"versions": ["45.0.7"],
+		"files": []
+	}
+}
