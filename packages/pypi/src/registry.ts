@@ -24,8 +24,8 @@ import { parseProjectPage } from "./project-page.js";
 /** The index a run asks when it names none. */
 export const DEFAULT_INDEX = "https://pypi.org/simple/";
 
-/** How long one request may take when the options name no ceiling. */
-export const DEFAULT_REQUEST_TIMEOUT = 10_000;
+/** How long one request may take, in milliseconds, when the options name no ceiling. */
+const DEFAULT_REQUEST_TIMEOUT_MS = 10_000;
 
 /** The media type of a PEP 691 JSON page. */
 export const SIMPLE_JSON = "application/vnd.pypi.simple.v1+json";
@@ -102,8 +102,9 @@ export const make = (
 		const [given, ...others] = (options.indexes ?? []).map(normalizeIndex);
 		const candidates: NonEmptyReadonlyArray<string> = [given ?? DEFAULT_INDEX, ...others];
 		const [first] = candidates;
-		const requestTimeout = options.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT;
-		const preflightTimeout = options.preflightTimeoutMs ?? connectTimeoutFor(requestTimeout);
+		const requestTimeoutMs = options.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
+		const preflightTimeoutMs =
+			options.preflightTimeoutMs ?? connectTimeoutFor(requestTimeoutMs);
 		const visibility =
 			options.transportFailureVisibility ?? TransportFailureVisibility.Detailed;
 		const retry = Schedule.exponential(Duration.millis(400)).pipe(
@@ -153,13 +154,13 @@ export const make = (
 						},
 					),
 					Effect.timeoutOrElse({
-						duration: Duration.millis(requestTimeout),
+						duration: Duration.millis(requestTimeoutMs),
 						orElse: () =>
 							Effect.fail(
 								new RegistryUnreachableError(
 									registry,
-									`request timed out after ${requestTimeout}ms`,
-									{ timeoutMs: requestTimeout },
+									`request timed out after ${requestTimeoutMs}ms`,
+									{ timeoutMs: requestTimeoutMs },
 								),
 							),
 					}),
@@ -265,13 +266,13 @@ export const make = (
 								: Effect.void,
 						),
 						Effect.timeoutOrElse({
-							duration: Duration.millis(preflightTimeout),
+							duration: Duration.millis(preflightTimeoutMs),
 							orElse: () =>
 								Effect.fail(
 									new RegistryUnreachableError(
 										first,
-										`no response within ${preflightTimeout}ms`,
-										{ timeoutMs: preflightTimeout },
+										`no response within ${preflightTimeoutMs}ms`,
+										{ timeoutMs: preflightTimeoutMs },
 									),
 								),
 						}),

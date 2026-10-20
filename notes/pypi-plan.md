@@ -555,13 +555,13 @@ later note, though no release ever had it there.
 
 ### Phase 2 — the walking skeleton
 
-| #   | Lands                                                                                                                                                 |
-| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 8   | `packages/pypi` scaffold in the shape item 6k gave `packages/npm`: tsdown, Vitest, Fallow zones, changesets `fixed`, docs generator entry             |
-| 9   | In-memory Simple API harness + captured fixtures (`requests`, `numpy`, `cryptography`)                                                                |
-| 10  | `pypib requests==2.32.3 --layout flat`: exact pins, no dependencies, no filtering; the seam's first PyPI-only methods; `--file` under PyPI is refused |
-| 11  | The metadata ladder and a one-level walk; the `Registry` per-file operation                                                                           |
-| 12  | Browser `Registry`/`Ecosystem` layers for pypi; web preview from `next`                                                                               |
+| #   | Lands                                                                                                                                                                    |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 8   | `packages/pypi` scaffold in the shape item 6k gave `packages/npm`: tsdown, Vitest, Fallow zones, changesets `fixed`, docs generator entry                                |
+| 9   | In-memory Simple API harness + captured fixtures (`requests`, `numpy`, `cryptography`)                                                                                   |
+| 10  | `pypib requests==2.32.3 --layout flat`: exact pins, no dependencies, no filtering; `Ecosystem.formatSpec` and per-ecosystem `Registries`; `--file` under PyPI is refused |
+| 11  | The metadata ladder and a one-level walk; the `Registry` per-file operation                                                                                              |
+| 12  | Browser `Registry`/`Ecosystem` layers for pypi; web preview from `next`                                                                                                  |
 
 **Item 8 settled what the scaffold holds before PyPI has code.**
 [YL-121](https://linear.app/yelev/issue/YL-121) tracks it.
@@ -630,7 +630,8 @@ later note, though no release ever had it there.
 - **The engine reaches every registry through `Registries`, keyed by ecosystem id.** Before it, a
   run built one backend, the default's, and `Registry` took no ecosystem, so
   `packall react pypi:requests==2.32.3` would have asked npm's registry for `requests`. npm and PyPI
-  share four of its versions, so that run could bundle npm's package as PyPI's. `layerRegistries`
+  share four old versions of it, so a pin on one of them would have bundled npm's package as
+  PyPI's. `layerRegistries`
   builds the service from one `Registry` layer for each ecosystem, and the engine asks each
   package's own. A host that leaves an ecosystem out gets a defect naming it.
 - **A run builds the backend of each ecosystem its specs name, and of the default for a lockfile,
@@ -669,6 +670,11 @@ Three gaps predate the item and stay open. A fixed command reads another ecosyst
 of its own spec, so `pypib npm:react` fails as an invalid pin and does not name `packall`. A version
 that is not published prints as `requests@9.9.9` in `VersionNotFoundError`, and a 401 suggests an
 `.npmrc` line. A mixed run's output does not nest yet: item 19 does that.
+
+Two gaps are this item's own. The PyPI backend reports a connection failure by its outermost
+message, where npm's `describeTransport` walks down to the cause, and it retries on a fixed
+exponential schedule without npm's jitter. Both close by moving npm's versions into `core` beside
+the transport types, for both backends to use.
 
 ### Phase 3 — make it correct
 

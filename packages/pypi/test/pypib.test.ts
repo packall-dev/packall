@@ -82,8 +82,8 @@ const pypib = async (argv: ReadonlyArray<string>) => {
 
 const sha256 = (bytes: Uint8Array): string => createHash("sha256").update(bytes).digest("hex");
 
-describe("pypib requests==2.32.3 --layout flat", () => {
-	it("writes each file under the name the index served it as, checked against its sha256", async () => {
+describe("pypib", () => {
+	it("requests==2.32.3 --layout flat writes each file under the name the index served it as, checked against its sha256", async () => {
 		const out = join(dir, "out");
 		const { printed } = await pypib(["requests==2.32.3", "--layout", "flat", "--out", out]);
 		const manifest = JSON.parse(await readFile(join(out, "bundle-manifest.json"), "utf8"));

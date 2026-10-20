@@ -13,7 +13,8 @@ pypib requests==2.32.3 --layout flat
 yet. It bundles every file the index lists for the pinned version, wheels and sdists, each under
 the name the index served it as, and checks each against the sha256 the index published. It does
 not follow dependencies yet, and it refuses `--file`. Its `--registry` values are Simple API
-indexes, asked in order, and `https://pypi.org/simple/` without any. `pypib`'s entry file is
+indexes: the first is asked, the next only with `--registry-fallback`, and
+`https://pypi.org/simple/` without any. `pypib`'s entry file is
 published as `@packall/pypi/bin/pypib`.
 
 The main entry exports `PypiEcosystem`, PyPI's `Ecosystem` for `@packall/core`, and the backend:

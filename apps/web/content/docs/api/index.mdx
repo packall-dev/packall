@@ -21,7 +21,7 @@ outside world only through services, which is what lets the same code run in Nod
 | [`@packall/cli-core`](/docs/api/cli-core) | What every command shares: the command factory, flag descriptors, the progress renderer and the summary formatters. |
 | [`@packall/cli`](/docs/api/cli)           | The `packall` command, built from every ecosystem's plugin.                                                         |
 
-`core`, `npm`, `pypi` and `cli-core` each have a `/node` entry point holding the parts that need a
+`core`, `npm` and `cli-core` each have a `/node` entry point holding the parts that need a
 real machine — a tar writer, a socket, a terminal, an `.npmrc` on disk. Importing a main entry
 point pulls in no `node:` module, which is what keeps it usable in a browser. npm's command is
 under `@packall/npm/command` and PyPI's under `@packall/pypi/command`, so a program that only
@@ -186,7 +186,8 @@ const mirror = makeBundleCommand({ name: "mirror", ecosystems: [npmPlugin] });
 
 Add a `default`, the id of the plugin a spec with no prefix belongs to, and the command
 takes `--ecosystem`. `packall` has npm's and PyPI's, with npm as the `default`. A run
-builds the registry backend of each ecosystem its specs name, and no other.
+builds the registry backend of each ecosystem its specs name, and the default's when it reads a
+lockfile, and no other.
 [`EcosystemPlugin`](/docs/api/cli-core#ecosystemplugin) lists what a plugin supplies, and
 [`definePlugin`](/docs/api/cli-core#defineplugin) builds one.
 

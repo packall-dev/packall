@@ -26,8 +26,8 @@ export type ProjectPageProblem =
  * spells it, and becomes one dist of that version in the order the page lists
  * them. A relative `url` is read against `pageUrl`. A file whose name is
  * neither a wheel nor an sdist is left out, and so is an entry missing its
- * name or a URL that can be read. Each of a file's hashes is checked as a hex
- * digest.
+ * name or a URL that can be read. Each of a file's hashes is read as a hex
+ * digest, which its download is verified against.
  *
  * The project's name is the page's own, normalized, and a version is listed
  * only when it has a file. The page carries no tags.

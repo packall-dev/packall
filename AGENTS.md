@@ -82,12 +82,14 @@ ecosystem, so engine tests run against the in-memory one in `packages/core/test/
 
 **Every package's main entry stays browser-safe.** Code that imports `node:*` or reads `process`
 goes behind that package's `/node` subpath. The browser runner imports the main entries, so a
-Node-ism there builds cleanly and throws in the page. It imports `@packall/npm/command` too, which
-holds to the same rule. `notes/requirements.md` § NFR-2 has the full rule.
+Node-ism there builds cleanly and throws in the page. It imports `@packall/npm/command` too, and
+through `@packall/cli` `@packall/pypi/command`, which hold to the same rule.
+`notes/requirements.md` § NFR-2 has the full rule.
 
-**An ecosystem package's backend loads no CLI code.** In `@packall/npm`, only `/command` and the
-`npmb` entry file import `@packall/cli-core`. The main entry and `/node` do not, so a program that
-only fetches from a registry never loads the command. `.fallowrc.json` states it in zones.
+**An ecosystem package's backend loads no CLI code.** In `@packall/npm` and `@packall/pypi`, only
+`/command` and the `npmb` or `pypib` entry file import `@packall/cli-core`. The main entry and
+`/node` do not, so a program that only fetches from a registry never loads the command.
+`.fallowrc.json` states it in zones.
 
 **On Windows, Fallow does not follow imports between workspace packages.** A cross-package
 boundary violation passes locally and is reported on Linux, which is where CI runs. Imports

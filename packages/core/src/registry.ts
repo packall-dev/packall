@@ -183,10 +183,11 @@ export class Registries extends Context.Service<Registries, Registries.Service>(
  *
  * @example
  * ```ts
- * import { layerRegistries } from "@packall/core"
- * import { layer, NpmEcosystem } from "@packall/npm"
+ * import * as Layer from "effect/Layer"
+ * import { layerRegistries, Registry } from "@packall/core"
  *
- * const registries = layerRegistries({ [NpmEcosystem.id]: layer() })
+ * // `ecosystem` is an `Ecosystem`, and `backend` the `Registry.Service` that serves it.
+ * const registries = layerRegistries({ [ecosystem.id]: Layer.succeed(Registry)(backend) })
  * ```
  */
 export const layerRegistries = <E, R>(

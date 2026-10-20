@@ -67,7 +67,7 @@ export type OwnRun<Descriptors extends FlagDescriptors, Run extends PluginRun = 
 	readonly flags: FlagValues<Descriptors>;
 };
 
-/** The registry a run fetches from, and what was learned while configuring it. */
+/** One ecosystem's registry backend for a run, and what was learned while configuring it. */
 export type RegistryBackend = {
 	readonly layer: Layer.Layer<Registry>;
 	/**
@@ -104,7 +104,9 @@ export type EcosystemPlugin<
 	readonly preflightTimeoutMs: (requestTimeoutMs: number) => number;
 	/**
 	 * Discovers the ecosystem's configuration and builds its registry backend.
-	 * Fails when a `--registry` value is not one the ecosystem can read.
+	 * A run calls it only when it bundles a package of this ecosystem, or when
+	 * this is the default and the run reads a lockfile or names no spec. Fails
+	 * when a `--registry` value is not one the ecosystem can read.
 	 */
 	readonly backend: (run: BackendRun) => Effect.Effect<RegistryBackend, Error, Requirements>;
 };

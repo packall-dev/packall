@@ -33,11 +33,11 @@ import { Tty } from "./tty.js";
 
 /**
  * Runs `command` with the flags in `config`. Its plugins supply each
- * ecosystem's rules and the registry the run fetches from.
+ * ecosystem's rules and its registry backend.
  */
 export const run = <Requirements>(config: Config, command: BundleCommandInput<Requirements>) => {
-	// A spec with no prefix belongs to this plugin's ecosystem, and the run
-	// fetches from its registry.
+	// A spec with no prefix, and a lockfile's packages, belong to this plugin's
+	// ecosystem.
 	const primary = defaultPlugin(command, config.ecosystem);
 	const ecosystemsFor = (platforms: PlatformFilter) =>
 		makeEcosystems(

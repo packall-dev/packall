@@ -40,8 +40,9 @@ const unaskedWarning = (index: string, first: string): string =>
  * PyPI, as a command takes it: the rules of `PypiEcosystem`, the Simple API
  * backend `layer` builds, and what a command's help says about PyPI.
  *
- * Its `--registry` values are the indexes to ask, in order, and
- * `https://pypi.org/simple/` without any. The host supplies `Transport`, which opens the connection.
+ * Its `--registry` values are the indexes to ask: the first, and the ones after
+ * it only with `--registry-fallback`. `https://pypi.org/simple/` without any.
+ * The host supplies `Transport`, which opens the connection.
  */
 export const pypiPlugin = definePlugin({
 	id,
