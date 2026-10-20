@@ -64,7 +64,12 @@
 		// `prop={"value"}` at every call site, because every non-string value
 		// needs the braces anyway. Not the usual `never`, which would strip them.
 		"react/jsx-curly-brace-presence": ["error", { "props": "always" }],
-		"react/no-array-index-key": "error"
+		"react/no-array-index-key": "error",
+		// `@effect/vitest`'s test blocks, which the rule does not know by name.
+		"vitest/no-standalone-expect": [
+			"error",
+			{ "additionalTestBlockFunctions": ["it.effect", "it.effect.each"] }
+		]
 	},
 	"overrides": [
 		{

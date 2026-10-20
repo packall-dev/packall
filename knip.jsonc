@@ -11,9 +11,12 @@
 			"ignoreDependencies": ["@effect/platform-node-shared"],
 		},
 		"packages/pypi": {
-			// Declared for the backend, which nothing imports yet. Remove this entry once
-			// code imports both.
-			"ignoreDependencies": ["@packall/core", "effect"],
+			// Declared for the backend, which nothing imports yet. Remove this once code
+			// imports it.
+			"ignoreDependencies": ["@packall/core"],
+			// Run by hand to record the Simple API fixtures the tests serve, so nothing
+			// imports it.
+			"entry": ["scripts/record-index.mjs"],
 		},
 		"packages/cli": {
 			// Run by hand to refresh the conformance suite's recorded packuments, so

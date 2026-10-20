@@ -63,6 +63,7 @@
 		"@packall/core": "workspace:*"
 	},
 	"devDependencies": {
+		"@effect/vitest": "4.0.0",
 		"effect": "4.0.0"
 	},
 	"peerDependencies": {

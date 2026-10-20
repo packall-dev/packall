@@ -5,3 +5,7 @@
 # Binary by content — NUL bytes a parser test feeds `parseInputFile`. Pinned so
 # it cannot start being normalised if that content ever changes.
 packages/core/test/input-file.test.ts -text
+
+# Served byte for byte by the fake Simple API index, and checked against the
+# sha256 the recorded page gives for each, so line endings must not be touched.
+packages/pypi/test/__fixtures__/** -text
