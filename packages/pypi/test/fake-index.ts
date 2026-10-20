@@ -38,6 +38,12 @@ const PageSchema = Schema.Struct({
 
 const decodePage = Schema.decodeUnknownSync(Schema.fromJsonString(PageSchema));
 
+/** Whether an `Accept` header names a JSON page, ignoring each type's parameters. */
+const acceptsJson = (accept: string | undefined): boolean =>
+	(accept ?? "")
+		.split(",")
+		.some((type) => [SIMPLE_JSON, SIMPLE_LATEST].includes(type.split(";")[0]?.trim() ?? ""));
+
 /** PEP 503's normalized name: runs of `-`, `_` and `.` become one `-`, lowercased. */
 const normalize = (name: string): string => name.replace(/[-_.]+/g, "-").toLowerCase();
 
@@ -84,9 +90,7 @@ export const makeFakeIndex = (
 		const page = pages.get(url);
 		if (page !== undefined) {
 			return Effect.succeed(
-				[SIMPLE_JSON, SIMPLE_LATEST].some(
-					(type) => headers["accept"]?.includes(type) === true,
-				)
+				acceptsJson(headers["accept"])
 					? new Response(page, { headers: { "content-type": SIMPLE_JSON } })
 					: new Response(null, { status: 406 }),
 			);

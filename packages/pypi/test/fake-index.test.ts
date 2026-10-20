@@ -40,11 +40,23 @@ describe("the project page", () => {
 	// PEP 691 lets an index refuse a media type it cannot send. The fake sends no
 	// HTML, so a backend that forgets to ask for JSON fails here, and not against
 	// pypi.org, which would answer it with HTML.
-	it.effect("refuses a request that does not accept JSON", () =>
-		Effect.gen(function* () {
-			const response = yield* get(`${INDEX}requests/`, { accept: "text/html" });
+	it.effect.each(["text/html", `${SIMPLE_JSON}-extra`])(
+		"refuses a request that accepts %s",
+		(accept) =>
+			Effect.gen(function* () {
+				const response = yield* get(`${INDEX}requests/`, { accept });
 
-			expect(response.status).toBe(406);
+				expect(response.status).toBe(406);
+			}),
+	);
+
+	it.effect("serves JSON named among other types, with parameters", () =>
+		Effect.gen(function* () {
+			const response = yield* get(`${INDEX}requests/`, {
+				accept: `text/html;q=0.01, ${SIMPLE_JSON}; q=1.0`,
+			});
+
+			expect(response.status).toBe(200);
 		}),
 	);
 

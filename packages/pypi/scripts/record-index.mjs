@@ -74,16 +74,26 @@ async function fetchPage(name) {
 	return response.json();
 }
 
-/** Writes what `url` serves to `file`, once, after checking it against the index's hash. */
+/**
+ * Writes what `url` serves to `file`, once, after checking it against the
+ * index's hash. A file already recorded is checked and not fetched again.
+ */
 async function capture(file, url, sha256) {
-	if (existsSync(file)) return;
+	if (existsSync(file)) {
+		check(await readFile(file), file, sha256);
+		return;
+	}
 	const response = await fetch(url);
 	if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
 	const bytes = new Uint8Array(await response.arrayBuffer());
-	const digest = createHash("sha256").update(bytes).digest("hex");
-	if (digest !== sha256) throw new Error(`${url}: sha256 ${digest}, the index says ${sha256}`);
+	check(bytes, url, sha256);
 	await writeFile(file, bytes);
 	console.log(url);
+}
+
+function check(bytes, source, sha256) {
+	const digest = createHash("sha256").update(bytes).digest("hex");
+	if (digest !== sha256) throw new Error(`${source}: sha256 ${digest}, the index says ${sha256}`);
 }
 
 /** The page with the recorded files, then the files of each listed version new to it. */
