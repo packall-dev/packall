@@ -129,6 +129,14 @@ describe("pypib", () => {
 		expect.soft(log).toEqual([DEFAULT_INDEX, `${DEFAULT_INDEX}requests/`]);
 	});
 
+	it("reads two spellings of one project as one spec, under its normalized name", async () => {
+		const { printed } = await pypib(["Requests==2.32.3", "requests==2.32.3", "--dry-run"]);
+		const lines = printed.split("\n").map((line) => line.trim());
+
+		expect.soft(printed).toContain("1 package would be bundled");
+		expect.soft(lines).toContain("pypib requests==2.32.3");
+	});
+
 	it("refuses a spec that is not an exact pin before asking the index", async () => {
 		const { printed, log } = await pypib(["requests>=2.31", "--dry-run"]);
 

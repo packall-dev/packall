@@ -29,7 +29,7 @@ describe("parseSpec", () => {
 	it.each([
 		["requests==2.32.3", "requests", "2.32.3"],
 		["  requests == 2.32.3 ", "requests", "2.32.3"],
-		["Foo.Bar_Baz==1.0rc1", "Foo.Bar_Baz", "1.0rc1"],
+		["Foo.Bar_Baz==1.0rc1", "foo-bar-baz", "1.0rc1"],
 		["torch==2.4.0+cpu", "torch", "2.4.0+cpu"],
 	])("reads %j as %s at %s", (text, name, version) => {
 		const spec = Result.getOrThrow(pypi.parseSpec(text));

@@ -115,4 +115,28 @@ describe("the PyPI backend", () => {
 			expect(error.message).toContain(said);
 		}),
 	);
+	it.effect("asks an index that answers with HTML once, retries or not", () =>
+		Effect.gen(function* () {
+			const asked: Array<string> = [];
+			const service = yield* make({ indexes: [INDEX], retries: 3 }).pipe(
+				Effect.provideService(
+					HttpClient.HttpClient,
+					HttpClient.make((request, url) => {
+						asked.push(url.href);
+						return Effect.succeed(
+							HttpClientResponse.fromWeb(
+								request,
+								new Response("<html></html>", {
+									headers: { "content-type": "text/html" },
+								}),
+							),
+						);
+					}),
+				),
+			);
+			yield* Effect.flip(service.packument("requests", INDEX));
+
+			expect(asked).toEqual([`${INDEX}requests/`]);
+		}),
+	);
 });

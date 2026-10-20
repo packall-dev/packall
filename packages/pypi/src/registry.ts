@@ -178,8 +178,12 @@ export const make = (
 				const cached = cache.get(url);
 				if (cached !== undefined) return cached;
 
+				// Only the request is repeated. A page the backend cannot read reads the
+				// same way however often it is fetched.
+				const response = yield* get(url, registry, SIMPLE_JSON, packageName).pipe(
+					Effect.retry({ while: isTransient, schedule: retry }),
+				);
 				const result = yield* Effect.gen(function* () {
-					const response = yield* get(url, registry, SIMPLE_JSON, packageName);
 					const type = mediaType(response);
 					if (type !== SIMPLE_JSON) {
 						return yield* Effect.fail(
@@ -217,7 +221,7 @@ export const make = (
 								),
 							);
 					}
-				}).pipe(Effect.retry({ while: isTransient, schedule: retry }));
+				});
 
 				cache.set(url, result);
 				return result;

@@ -646,9 +646,10 @@ later note, though no release ever had it there.
   every spec as `name@selector`, so `pypib requests==2.32.3 --dry-run` would have printed a command
   `pypib` cannot read, and the manifest a spec in npm's syntax. It now asks the spec's ecosystem,
   and npm's writes what `core` wrote. Hex `sha256` needed nothing: `core` verifies it since item 6e.
-- **PyPI reads exact pins and takes every file of the pinned version.** A version is the one a file
-  name spells, so `==2.32.3` matches only files whose names spell it so until item 13 brings PEP 440.
-  Versions order by their numbers segment by segment until then. Wheels and sdists are both taken:
+- **PyPI reads exact pins and takes every file of the pinned version.** A spec keeps its project's
+  normalized name, so `Requests==2.32.3` and `requests==2.32.3` are one root. A version is the one
+  a file name spells, so `==2.32.3` matches only files whose names spell it so until item 13 brings
+  PEP 440. Versions order by their numbers segment by segment until then. Wheels and sdists are both taken:
   item 16 narrows by wheel tag and item 22 adds the sdist warning.
 - **A file keeps the name the index served it under, in every layout.** `flat` holds the files side
   by side. The other layouts place each under its project's normalized name, `requests/<file>`,
