@@ -189,7 +189,7 @@ describe("packall --registry", () => {
 
 	it.each([
 		["mirror.example", 'mirror.example: "mirror.example" is not an http or https URL'],
-		["pypi:https://pypi.example/simple", "pypi:https://pypi.example/simple: "],
+		["maven:https://maven.example", "maven:https://maven.example: "],
 		["@acme/ui=https://npm.acme.example", '"@acme/ui" is not a scope'],
 	])("refuses %s before asking anything", async (value, reason) => {
 		const { printed, requests } = await dryRun(["lodash", "--registry", value]);

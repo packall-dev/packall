@@ -3,4 +3,4 @@
 ---
 
 `packall` takes `--ecosystem`/`-e`, which names the ecosystem of specs without a prefix. It
-accepts only `npm` for now.
+accepts `npm`, the default, and `pypi`.

@@ -1,10 +1,30 @@
 # @packall/pypi
 
-PyPI for packall. It will hold a `Registry` backend for `@packall/core` that speaks PyPI's
-Simple API, and PyPI's `Ecosystem`.
+PyPI for packall. A `Registry` backend for `@packall/core` that speaks PyPI's Simple API in
+PEP 691 JSON, and PyPI's `Ecosystem`: its spec syntax and its rules for versions and a bundle's
+files.
 
-It exports nothing yet. Its main entry point loads in a browser, and code that needs Node goes
-under `@packall/pypi/node`.
+The package also installs `pypib`, a command that bundles PyPI packages only.
+[`@packall/cli`](https://www.npmjs.com/package/@packall/cli) installs `packall`, which bundles
+from every ecosystem packall supports.
+
+```bash
+pypib requests==2.32.3 --layout flat
+```
+
+`pypib` reads exact pins, `name==version`, and bundles every file the index lists for that
+version, each under the name the index served it as. It does not follow dependencies yet, and it
+reads no input file.
+
+## PyPI in a command
+
+`@packall/pypi/command` is what a packall command needs from PyPI: `pypiPlugin` and
+`pypibCommand`. Build a command of your own with `makeBundleCommand` from `@packall/cli-core`. The
+main entry point loads nothing from `@packall/cli-core`, so a program that only talks to an index
+does not load the CLI.
+
+The main entry point loads in a browser, and code that needs Node goes under
+`@packall/pypi/node`.
 
 ## License
 

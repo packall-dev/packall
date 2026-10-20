@@ -17,13 +17,15 @@ outside world only through services, which is what lets the same code run in Nod
 | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
 | [`@packall/core`](/docs/api/core)         | The engine. Resolution, download, verification, layout, archiving. Knows nothing about npm.                         |
 | [`@packall/npm`](/docs/api/npm)           | The npm-protocol backend, `.npmrc` parsing and credentials, and the `npmb` command.                                 |
+| [`@packall/pypi`](/docs/api/pypi)         | The Simple API backend for PyPI, PyPI's rules, and the `pypib` command.                                             |
 | [`@packall/cli-core`](/docs/api/cli-core) | What every command shares: the command factory, flag descriptors, the progress renderer and the summary formatters. |
 | [`@packall/cli`](/docs/api/cli)           | The `packall` command, built from every ecosystem's plugin.                                                         |
 
-`core`, `npm` and `cli-core` each have a `/node` entry point holding the parts that need a
+`core`, `npm`, `pypi` and `cli-core` each have a `/node` entry point holding the parts that need a
 real machine — a tar writer, a socket, a terminal, an `.npmrc` on disk. Importing a main entry
 point pulls in no `node:` module, which is what keeps it usable in a browser. npm's command is
-under `@packall/npm/command`, so a program that only fetches from a registry loads no CLI code.
+under `@packall/npm/command` and PyPI's under `@packall/pypi/command`, so a program that only
+fetches from a registry loads no CLI code.
 
 ```bash
 npm i @packall/core @packall/npm
@@ -31,8 +33,9 @@ npm i @packall/core @packall/npm
 
 ## Bundle something
 
-`bundle` resolves, downloads, verifies and packages. It needs a registry backend, a
-progress sink, an archiver and Node's filesystem services.
+`bundle` resolves, downloads, verifies and packages. It needs a registry backend for each
+ecosystem, keyed by the ecosystem's id, a progress sink, an archiver and Node's filesystem
+services.
 
 ```ts
 import { NodeHttpClient, NodeServices } from "@effect/platform-node";
@@ -40,12 +43,21 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Result from "effect/Result";
 
-import { bundle, defaultBundleOptions, layerSilentProgress, makeEcosystems } from "@packall/core";
+import {
+	bundle,
+	defaultBundleOptions,
+	layerRegistries,
+	layerSilentProgress,
+	makeEcosystems,
+} from "@packall/core";
 import { layerArchiver } from "@packall/core/node";
 import { layer as layerRegistry, NpmEcosystem } from "@packall/npm";
 
 const npm = new NpmEcosystem();
 const ecosystems = makeEcosystems(npm);
+const registries = layerRegistries({
+	[npm.id]: layerRegistry().pipe(Layer.provide(NodeHttpClient.layerUndici)),
+});
 
 const program = bundle([Result.getOrThrow(npm.parseSpec("ms@2.1.3"))], {
 	...defaultBundleOptions,
@@ -56,12 +68,7 @@ const program = bundle([Result.getOrThrow(npm.parseSpec("ms@2.1.3"))], {
 
 const result = await program.pipe(
 	Effect.provide(
-		Layer.mergeAll(
-			layerRegistry().pipe(Layer.provide(NodeHttpClient.layerUndici)),
-			layerSilentProgress,
-			layerArchiver,
-			NodeServices.layer,
-		),
+		Layer.mergeAll(registries, layerSilentProgress, layerArchiver, NodeServices.layer),
 	),
 	Effect.runPromise,
 );
@@ -77,7 +84,7 @@ Signatures and options are in the [`@packall/core` reference](/docs/api/core) �
 ## Resolve without downloading
 
 `plan` stops after resolution, so you can inspect what a run would pull before committing
-to it. It needs only a registry and a progress sink — no filesystem at all.
+to it. It needs only the registries and a progress sink — no filesystem at all.
 
 ```ts
 import { defaultBundleOptions, layerSilentProgress, plan, summarize } from "@packall/core";
@@ -86,15 +93,7 @@ const resolution = await plan([Result.getOrThrow(npm.parseSpec("react-dom@19.2.8
 	...defaultBundleOptions,
 	ecosystems,
 	outDir: ".",
-}).pipe(
-	Effect.provide(
-		Layer.mergeAll(
-			layerRegistry().pipe(Layer.provide(NodeHttpClient.layerUndici)),
-			layerSilentProgress,
-		),
-	),
-	Effect.runPromise,
-);
+}).pipe(Effect.provide(Layer.mergeAll(registries, layerSilentProgress)), Effect.runPromise);
 
 resolution.packages.map((pkg) => `${pkg.name}@${pkg.version}`);
 // ["react@19.2.8", "react-dom@19.2.8", "scheduler@0.27.0"]
@@ -186,16 +185,19 @@ const mirror = makeBundleCommand({ name: "mirror", ecosystems: [npmPlugin] });
 ```
 
 Add a `default`, the id of the plugin a spec with no prefix belongs to, and the command
-takes `--ecosystem`. That holds with one plugin too: `packall` has npm's alone and a
-`default`, so it has the flag.
+takes `--ecosystem`. `packall` has npm's and PyPI's, with npm as the `default`. A run
+builds the registry backend of each ecosystem its specs name, and no other.
 [`EcosystemPlugin`](/docs/api/cli-core#ecosystemplugin) lists what a plugin supplies, and
 [`definePlugin`](/docs/api/cli-core#defineplugin) builds one.
 
 ## A different registry
 
-`Registry` is a service with three operations — `preflight`, `packument`, `download`.
-Supporting a registry that does not speak the npm protocol means implementing that
-interface and nothing else; everything downstream is written against it.
+`Registry` is a service with four operations — `candidates`, `preflight`, `packument`,
+`download`. Supporting a registry that does not speak the npm protocol means implementing that
+interface and nothing else; everything downstream is written against it. A run reaches each
+ecosystem's backend through [`Registries`](/docs/api/core#registries), which
+[`layerRegistries`](/docs/api/core#layerregistries) builds from one `Registry` layer for each
+ecosystem.
 
 See [`Registry`](/docs/api/core#registry) and
 [`Registry.Service`](/docs/api/core#registryservice).

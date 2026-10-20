@@ -1,0 +1,118 @@
+import { describe, expect, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
+
+import type { PypiRegistryOptions } from "../src/registry.js";
+import { DEFAULT_INDEX, make } from "../src/registry.js";
+import { makeFakeIndex } from "./fake-index.js";
+import { recorded } from "./fixtures.js";
+
+const INDEX = "https://pypi.test/simple/";
+const WHEEL =
+	"https://files.pythonhosted.org/packages/f9/9b/335f9764261e915ed497fcdeb11df5dfd6f7bf257d4a6a2a686d80da4d54/requests-2.32.3-py3-none-any.whl";
+
+/** A backend asking the fake index, with no retries, and the log of what it fetched. */
+const backend = (options: PypiRegistryOptions = {}) => {
+	const index = makeFakeIndex([recorded("requests")]);
+	return Effect.map(
+		make({ indexes: [INDEX], retries: 0, ...options }).pipe(
+			Effect.provideService(HttpClient.HttpClient, index.client),
+		),
+		(service) => ({ service, log: index.log }),
+	);
+};
+
+/** A backend whose every request is answered with `response`. */
+const answering = (response: () => Response) =>
+	make({ indexes: [INDEX], retries: 0 }).pipe(
+		Effect.provideService(
+			HttpClient.HttpClient,
+			HttpClient.make((request) =>
+				Effect.succeed(HttpClientResponse.fromWeb(request, response())),
+			),
+		),
+	);
+
+describe("the PyPI backend", () => {
+	it.effect("reads a project's page once, at its normalized name", () =>
+		Effect.gen(function* () {
+			const { service, log } = yield* backend();
+			const first = yield* service.packument("Requests", INDEX);
+			yield* service.packument("requests", INDEX);
+
+			expect.soft(Object.keys(first.versions)).toEqual(["2.32.3"]);
+			expect.soft(log).toEqual([`${INDEX}requests/`]);
+		}),
+	);
+
+	it.effect("fails with PackageNotFoundError for a project the index does not have", () =>
+		Effect.gen(function* () {
+			const { service } = yield* backend();
+			const error = yield* Effect.flip(service.packument("nothing-here", INDEX));
+
+			expect(error).toMatchObject({ _tag: "PackageNotFoundError", registry: INDEX });
+		}),
+	);
+
+	it.effect("downloads a file from the URL the page lists", () =>
+		Effect.gen(function* () {
+			const { service, log } = yield* backend();
+			const packument = yield* service.packument("requests", INDEX);
+			const manifest = packument.versions["2.32.3"];
+			if (manifest === undefined) throw new Error("2.32.3 is not on the page");
+			const bytes = yield* service.download(manifest, manifest.dists[0], INDEX);
+
+			expect.soft(bytes).toEqual(recorded("requests").files.get(manifest.dists[0].filename));
+			expect.soft(log).toEqual([`${INDEX}requests/`, WHEEL]);
+		}),
+	);
+
+	it.effect("asks the indexes it is given, in order, and pypi.org without any", () =>
+		Effect.gen(function* () {
+			const given = yield* backend({ indexes: [INDEX, "https://mirror.test/simple"] });
+			const none = yield* backend({ indexes: undefined });
+
+			expect
+				.soft(given.service.candidates("requests"))
+				.toEqual([INDEX, "https://mirror.test/simple/"]);
+			expect.soft(none.service.candidates("requests")).toEqual([DEFAULT_INDEX]);
+		}),
+	);
+
+	it.effect("checks the first index with HEAD, and takes any answer below 500", () =>
+		Effect.gen(function* () {
+			const { service, log } = yield* backend();
+			yield* service.preflight;
+
+			expect(log).toEqual([INDEX]);
+		}),
+	);
+
+	it.effect.each([
+		[
+			"an HTML page",
+			() => new Response("<html></html>", { headers: { "content-type": "text/html" } }),
+			"the index answered with text/html, and only PEP 691 JSON is read",
+		],
+		[
+			"a newer API version",
+			() =>
+				new Response(
+					JSON.stringify({ meta: { "api-version": "2.0" }, name: "x", files: [] }),
+					{
+						headers: { "content-type": "application/vnd.pypi.simple.v1+json" },
+					},
+				),
+			"the page is Simple API 2.0, and only 1.x is read",
+		],
+		["a 401", () => new Response(null, { status: 401 }), "rejected the request with HTTP 401"],
+	] as const)("refuses %s", ([, response, said]) =>
+		Effect.gen(function* () {
+			const service = yield* answering(response);
+			const error = yield* Effect.flip(service.packument("requests", INDEX));
+
+			expect(error.message).toContain(said);
+		}),
+	);
+});

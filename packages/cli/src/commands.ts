@@ -1,10 +1,11 @@
 import type { FlagDescriptor } from "@packall/cli-core";
 import { cliConfig, descriptorsFor, makeBundleCommand } from "@packall/cli-core";
 import { npmPlugin } from "@packall/npm/command";
+import { pypiPlugin } from "@packall/pypi/command";
 
 const packall = {
 	name: cliConfig.name,
-	ecosystems: [npmPlugin],
+	ecosystems: [npmPlugin, pypiPlugin],
 	default: npmPlugin.id,
 } as const;
 

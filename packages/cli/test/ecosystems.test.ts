@@ -1,0 +1,214 @@
+import { createHash } from "node:crypto";
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import * as Effect from "effect/Effect";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
+import * as Layer from "effect/Layer";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+import { Transport } from "@packall/cli-core";
+import { parseNpmrc, strictTls, TransportFailureVisibility } from "@packall/npm";
+import { Npmrc } from "@packall/npm/command";
+import { DEFAULT_INDEX, SIMPLE_JSON } from "@packall/pypi";
+import { pypibCommand } from "@packall/pypi/command";
+import { bundleCommand } from "../src/commands.js";
+import { printedBy } from "./printed-by.js";
+
+const RC = "https://rc.example/";
+const MIRROR = "https://mirror.example/";
+const INDEX = "https://pypi.example/simple/";
+
+const WHEEL = "demo-1.0-py3-none-any.whl";
+const wheel = new TextEncoder().encode("a wheel");
+const wheelUrl = `https://files.example/${WHEEL}`;
+
+/** A project page listing `demo` 1.0's one wheel. */
+const projectPage = () =>
+	new Response(
+		JSON.stringify({
+			meta: { "api-version": "1.1" },
+			name: "demo",
+			files: [
+				{
+					filename: WHEEL,
+					url: wheelUrl,
+					hashes: { sha256: createHash("sha256").update(wheel).digest("hex") },
+				},
+			],
+		}),
+		{ headers: { "content-type": SIMPLE_JSON } },
+	);
+
+const packument = (name: string) =>
+	Response.json({
+		name,
+		"dist-tags": { latest: "1.0.0" },
+		versions: {
+			"1.0.0": { name, version: "1.0.0", dist: { tarball: `${RC}${name}/-/x-1.0.0.tgz` } },
+		},
+	});
+
+/**
+ * Runs `command` with `argv`. Every npm registry holds every name at 1.0.0,
+ * and every PyPI index holds `demo` 1.0; the log names each URL asked for.
+ */
+const run = async (
+	command: typeof bundleCommand | typeof pypibCommand,
+	argv: ReadonlyArray<string>,
+) => {
+	const requests: Array<string> = [];
+	const client = HttpClient.make((request, url) => {
+		requests.push(url.href);
+		const answer = url.href.endsWith("/demo/")
+			? projectPage()
+			: url.href === wheelUrl
+				? new Response(wheel)
+				: packument(url.pathname.slice(1));
+
+		return Effect.succeed(HttpClientResponse.fromWeb(request, answer));
+	});
+
+	const printed = await printedBy(
+		command,
+		argv,
+		Layer.mergeAll(
+			Layer.succeed(Npmrc)({
+				load: () =>
+					Effect.succeed({
+						config: parseNpmrc(`registry=${RC}`, {}),
+						sources: [],
+						tls: strictTls,
+						warnings: [],
+					}),
+			}),
+			Layer.succeed(Transport)({
+				layerFor: () => Layer.succeed(HttpClient.HttpClient)(client),
+				canProbeRoot: false,
+				failureVisibility: TransportFailureVisibility.Detailed,
+			}),
+		),
+	);
+
+	return { printed, requests };
+};
+
+let dir = "";
+beforeEach(async () => {
+	dir = await mkdtemp(join(tmpdir(), "packall-ecosystems-"));
+});
+afterEach(async () => {
+	await rm(dir, { recursive: true, force: true });
+});
+
+/** Every file a run wrote, by name, with the time it was written left out. */
+const written = async (out: string) =>
+	Object.fromEntries(
+		await Promise.all(
+			(await readdir(out)).map(async (name) => {
+				const content = await readFile(join(out, name), "utf8");
+				return [
+					name,
+					name === "bundle-manifest.json"
+						? JSON.stringify({ ...JSON.parse(content), createdAt: undefined })
+						: content.replace(/^Created \S+/m, "Created"),
+				] as const;
+			}),
+		),
+	);
+
+describe("packall -e pypi", () => {
+	it("writes the bundle pypib writes", async () => {
+		const argv = ["demo==1.0", "--layout", "flat"];
+		await run(bundleCommand, ["-e", "pypi", ...argv, "--out", join(dir, "packall")]);
+		await run(pypibCommand, [...argv, "--out", join(dir, "pypib")]);
+		const fromPackall = await written(join(dir, "packall"));
+
+		expect
+			.soft(Object.keys(fromPackall).toSorted())
+			.toEqual(["IMPORT.md", "bundle-manifest.json", WHEEL].toSorted());
+		expect.soft(fromPackall).toEqual(await written(join(dir, "pypib")));
+	});
+
+	it("asks pypi.org, and takes a bare --registry as its index", async () => {
+		const plain = await run(bundleCommand, ["-e", "pypi", "demo==1.0", "--dry-run"]);
+		const given = await run(bundleCommand, [
+			"-e",
+			"pypi",
+			"demo==1.0",
+			"--registry",
+			INDEX,
+			"--dry-run",
+		]);
+
+		expect.soft(plain.requests).toEqual([`${DEFAULT_INDEX}demo/`]);
+		expect.soft(given.requests).toEqual([`${INDEX}demo/`]);
+	});
+});
+
+describe("a run with npm and PyPI specs", () => {
+	it("asks each package's own registry", async () => {
+		const { printed, requests } = await run(bundleCommand, [
+			"ms",
+			"pypi:demo==1.0",
+			"--dry-run",
+		]);
+		const lines = printed.split("\n").map((line) => line.trim());
+
+		expect.soft(requests).toEqual([`${RC}ms`, `${DEFAULT_INDEX}demo/`]);
+		expect.soft(lines).toContain("pypi:demo → 1.0  (1 package in closure)");
+		expect.soft(lines).toContain('packall ms@latest "pypi:demo==1.0"');
+	});
+
+	it.each([
+		[[MIRROR], [`${MIRROR}ms`, `${DEFAULT_INDEX}demo/`]],
+		[[`pypi:${INDEX}`], [`${RC}ms`, `${INDEX}demo/`]],
+		[
+			[MIRROR, `pypi:${INDEX}`],
+			[`${MIRROR}ms`, `${INDEX}demo/`],
+		],
+		[
+			[`npm:${MIRROR}`, `pypi:${INDEX}`],
+			[`${MIRROR}ms`, `${INDEX}demo/`],
+		],
+	])("with --registry %j, asks %j", async (registries, expected) => {
+		const { requests } = await run(bundleCommand, [
+			"ms",
+			"pypi:demo==1.0",
+			...registries.flatMap((value) => ["--registry", value]),
+			"--dry-run",
+		]);
+
+		expect(requests).toEqual(expected);
+	});
+
+	it("builds no PyPI backend for a run with no PyPI spec, and says its --registry is not used", async () => {
+		const { printed, requests } = await run(bundleCommand, [
+			"ms",
+			"--registry",
+			`pypi:${INDEX}`,
+			"--dry-run",
+		]);
+
+		expect.soft(requests).toEqual([`${RC}ms`]);
+		expect
+			.soft(printed)
+			.toContain(
+				`warning: --registry pypi:${INDEX} is not used: this run bundles no pypi package.`,
+			);
+	});
+
+	it("refuses a PyPI --registry value that is not an index URL, before asking anything", async () => {
+		const { printed, requests } = await run(bundleCommand, [
+			"pypi:demo==1.0",
+			"--registry",
+			"pypi:@acme=https://pypi.example/simple/",
+			"--dry-run",
+		]);
+
+		expect.soft(printed).toContain("Unrecognised --registry value(s) for pypi:");
+		expect.soft(requests).toEqual([]);
+	});
+});

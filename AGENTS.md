@@ -64,19 +64,19 @@ also needs a patch changeset for `@packall/web`, because the generated API refer
 
 ## Layout
 
-| Package                 | Owns                                                                                                                                           |
-| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `packages/core`         | The engine: resolution, closure walk, download, verification, layout, archiving. Knows nothing about npm                                       |
-| `packages/npm`          | The npm-protocol backend, the only code that talks to a registry, npm's spec, `package.json` and lockfile readers, and npm's plugin and `npmb` |
-| `packages/pypi`         | PyPI's package, laid out as `npm` is. Exports nothing until Phase 2 of `notes/pypi-plan.md` § 7 adds its backend, `Ecosystem` and `pypib`      |
-| `packages/registry-npm` | `npm`'s old name: re-exports `@packall/npm` and `/node` until the name is deprecated on npm                                                    |
-| `packages/cli-core`     | What every command shares: the command factory, flag descriptors, input, prompts, progress rendering, summaries                                |
-| `packages/cli`          | `packall`, the command built from every ecosystem's plugin                                                                                     |
-| `apps/web`              | Docs site and browser runner. Supplies layers and runs the commands themselves                                                                 |
+| Package                 | Owns                                                                                                                                                    |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `packages/core`         | The engine: resolution, closure walk, download, verification, layout, archiving. Knows nothing about npm                                                |
+| `packages/npm`          | The npm-protocol backend, npm's spec, `package.json` and lockfile readers, and npm's plugin and `npmb`                                                  |
+| `packages/pypi`         | PyPI's package, laid out as `npm` is: the Simple API backend, PyPI's `Ecosystem`, its plugin and `pypib`. `notes/pypi-plan.md` § 7 says what lands next |
+| `packages/registry-npm` | `npm`'s old name: re-exports `@packall/npm` and `/node` until the name is deprecated on npm                                                             |
+| `packages/cli-core`     | What every command shares: the command factory, flag descriptors, input, prompts, progress rendering, summaries                                         |
+| `packages/cli`          | `packall`, the command built from every ecosystem's plugin                                                                                              |
+| `apps/web`              | Docs site and browser runner. Supplies layers and runs the commands themselves                                                                          |
 
-The engine reaches a registry only through the `Registry` service, so engine tests run against
-the in-memory one in `packages/core/test/fake-registry.ts`. `notes/requirements.md` § NFR-1 and
-§ NFR-7 own both properties.
+The engine reaches a registry only through the `Registries` service, one `Registry` for each
+ecosystem, so engine tests run against the in-memory one in `packages/core/test/fake-registry.ts`.
+`notes/requirements.md` § NFR-1 and § NFR-7 own both properties.
 
 ## Things that cost real time here
 

@@ -178,12 +178,12 @@ describe("command surface — values", () => {
 		expect((await parse(["react@18.2.0", "lodash"])).specs).toEqual(["react@18.2.0", "lodash"]);
 	});
 
-	it("accepts npm as the ecosystem", async () => {
-		expect(await valueOf(["ms", "--ecosystem", "npm"], "ecosystem")).toBe("npm");
+	it.each(["npm", "pypi"])("accepts %s as the ecosystem", async (ecosystem) => {
+		expect(await valueOf(["ms", "--ecosystem", ecosystem], "ecosystem")).toBe(ecosystem);
 	});
 
 	it("rejects an ecosystem it does not know", async () => {
-		await expect(parse(["ms", "--ecosystem", "pypi"])).rejects.toThrow("Help requested");
+		await expect(parse(["ms", "--ecosystem", "maven"])).rejects.toThrow("Help requested");
 	});
 
 	it.each(["per-spec", "single", "dir"])("accepts each layout", async (layout) => {

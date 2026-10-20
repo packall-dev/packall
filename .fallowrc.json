@@ -34,7 +34,9 @@
 			{ "name": "npm-node", "patterns": ["packages/npm/src/node/**"] },
 			{ "name": "npm-command", "patterns": ["packages/npm/src/command/**"] },
 			{ "name": "npm", "patterns": ["packages/npm/src/**"] },
+			{ "name": "pypi-bin", "patterns": ["packages/pypi/src/node/bins/**"] },
 			{ "name": "pypi-node", "patterns": ["packages/pypi/src/node/**"] },
+			{ "name": "pypi-command", "patterns": ["packages/pypi/src/command/**"] },
 			{ "name": "pypi", "patterns": ["packages/pypi/src/**"] },
 			{ "name": "cli-core-node", "patterns": ["packages/cli-core/src/node/**"] },
 			{ "name": "cli-core", "patterns": ["packages/cli-core/src/**"] },
@@ -58,10 +60,12 @@
 			{ "from": "npm-bin", "allow": ["npm-node", "npm-command", "cli-core-node"] },
 			{ "from": "pypi", "allow": ["core"] },
 			{ "from": "pypi-node", "allow": ["pypi", "core", "core-node"] },
+			{ "from": "pypi-command", "allow": ["pypi", "core", "cli-core"] },
+			{ "from": "pypi-bin", "allow": ["pypi-node", "pypi-command", "cli-core-node"] },
 			{ "from": "registry-npm", "allow": ["npm", "npm-node"] },
 			{ "from": "cli-core", "allow": ["core"] },
 			{ "from": "cli-core-node", "allow": ["cli-core", "core", "core-node"] },
-			{ "from": "cli", "allow": ["cli-core", "core", "npm-command"] },
+			{ "from": "cli", "allow": ["cli-core", "core", "npm-command", "pypi-command"] },
 			{ "from": "cli-node", "allow": ["cli", "cli-core-node", "npm-node", "pypi-node"] },
 			{ "from": "web", "allow": ["cli", "cli-core", "core", "npm", "npm-command", "pypi"] }
 		]
