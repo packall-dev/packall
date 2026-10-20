@@ -25,9 +25,10 @@ export type ProjectPageProblem =
  * Each file is grouped under the version its file name holds, as the name
  * spells it, and becomes one dist of that version in the order the page lists
  * them. A relative `url` is read against `pageUrl`. A file whose name is
- * neither a wheel nor an sdist is left out, and so is an entry missing its
- * name or a URL that can be read. Each of a file's hashes is read as a hex
- * digest, which its download is verified against.
+ * neither a wheel nor an sdist is left out, and so is one whose name holds a
+ * path separator, and an entry missing its name or a URL that can be read.
+ * Each of a file's hashes is read as a hex digest, which its download is
+ * verified against.
  *
  * The project's name is the page's own, normalized, and a version is listed
  * only when it has a file. The page carries no tags.
@@ -49,6 +50,8 @@ export const parseProjectPage = (
 		const file = decodeProjectFile(raw);
 		if (Option.isNone(file)) continue;
 		const { filename, url, hashes = {} } = file.value;
+		// The name becomes a path under the bundle, so it may name a file only.
+		if (/[/\\]/.test(filename)) continue;
 		const fileVersion = versionOfFile(name, filename);
 		if (fileVersion === undefined || !URL.canParse(url, pageUrl)) continue;
 

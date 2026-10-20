@@ -68,6 +68,14 @@ describe("parseProjectPage", () => {
 				{ url: "https://files.example/requests-1.1.tar.gz" },
 				{ filename: "requests-1.2.exe", url: "https://files.example/requests-1.2.exe" },
 				{
+					filename: "../../../x-1.4-py3-none-any.whl",
+					url: "https://files.example/x-1.4-py3-none-any.whl",
+				},
+				{
+					filename: "..\\x-1.5-py3-none-any.whl",
+					url: "https://files.example/x-1.5-py3-none-any.whl",
+				},
+				{
 					filename: "requests-1.3.tar.gz",
 					url: "https://files.example/requests-1.3.tar.gz",
 				},
