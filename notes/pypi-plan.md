@@ -563,6 +563,34 @@ later note, though no release ever had it there.
 | 11  | The metadata ladder and a one-level walk; the `Registry` per-file operation                                                                           |
 | 12  | Browser `Registry`/`Ecosystem` layers for pypi; web preview from `next`                                                                               |
 
+**Item 8 settled what the scaffold holds before PyPI has code.**
+[YL-121](https://linear.app/yelev/issue/YL-121) tracks it.
+
+- **`@packall/pypi` has `.` and `/node`, and nothing for a command.** `/command`, `/bin/pypib`,
+  their Fallow zones and the dependency on `@packall/cli-core` arrive with `pypib` in item 10. Until
+  then a file under `src/command/` falls in the `pypi` zone, which allows only `core`, so nothing
+  in the package can import CLI code before item 10 gives `/command` its own zone.
+- **Other packages reach PyPI the way they reach npm.** `cli-node` may import `pypi-node` and `web`
+  may import `pypi`. `cli` gets no rule for `pypi`: it imports npm only through `npm-command`, and
+  will import PyPI through its `/command`.
+- **Both entry points are `export {}`,** with the one lint rule that rejects it disabled on the
+  line. Vitest passes with no test files until item 9 adds the first, and Knip ignores
+  `@packall/core` and `effect` until something imports them. Each workaround goes with the code
+  that makes it unnecessary: the lint exception with the first export, `passWithNoTests` with the
+  first test, and the Knip entry with the first import of both.
+- **The package is private and in the `fixed` group, at the version the group holds,** as item 6k
+  set up `@packall/cli-core`: a `CHANGELOG.md` with only its heading, a changelog page on the site,
+  and API reference pages that list no exports yet. The authored API index names the package once
+  it exports something.
+- **`@packall/web` depends on the package from item 8, not item 12.** The API reference generator
+  reads its source, and `docs:gen`'s `^build` reaches only the packages `@packall/web` depends on,
+  so without the dependency a cached run would keep the empty pages after the package gains
+  exports.
+- **The install smoke test installs `@packall/pypi` beside `@packall/core` alone** and imports
+  both entry points, which shows the package needs nothing else to load. `pnpm run install-smoke`
+  builds every package first through `preinstall-smoke`, so a new package needs no entry in
+  `turbo.json` to be built before the test packs it.
+
 ### Phase 3 — make it correct
 
 | #   | Lands                                                                                  |

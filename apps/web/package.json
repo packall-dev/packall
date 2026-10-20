@@ -20,6 +20,7 @@
 		"@packall/cli-core": "workspace:*",
 		"@packall/core": "workspace:*",
 		"@packall/npm": "workspace:*",
+		"@packall/pypi": "workspace:*",
 		"@pierre/trees": "1.0.0-beta.6",
 		"@tanstack/react-form": "^1.33.5",
 		"@tanstack/react-router": "^1.170.41",

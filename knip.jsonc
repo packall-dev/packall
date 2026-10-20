@@ -10,12 +10,20 @@
 			// later `effect`.
 			"ignoreDependencies": ["@effect/platform-node-shared"],
 		},
+		"packages/pypi": {
+			// Declared for the backend, which nothing imports yet. Remove this entry once
+			// code imports both.
+			"ignoreDependencies": ["@packall/core", "effect"],
+		},
 		"packages/cli": {
 			// Run by hand to refresh the conformance suite's recorded packuments, so
 			// nothing imports it.
 			"entry": ["scripts/record-registry.mjs"],
 		},
 		"apps/web": {
+			// `scripts/api-reference.mjs` reads its files, and the dependency puts its build
+			// in `docs:gen`'s `^build`. Remove this entry once `src/` imports it.
+			"ignoreDependencies": ["@packall/pypi"],
 			"ignoreIssues": {
 				// Vendored shadcn output exports its variants and primitives whether or
 				// not this app imports them; trimming them would be reverted by the next

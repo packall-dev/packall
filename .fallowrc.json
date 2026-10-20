@@ -34,6 +34,8 @@
 			{ "name": "npm-node", "patterns": ["packages/npm/src/node/**"] },
 			{ "name": "npm-command", "patterns": ["packages/npm/src/command/**"] },
 			{ "name": "npm", "patterns": ["packages/npm/src/**"] },
+			{ "name": "pypi-node", "patterns": ["packages/pypi/src/node/**"] },
+			{ "name": "pypi", "patterns": ["packages/pypi/src/**"] },
 			{ "name": "cli-core-node", "patterns": ["packages/cli-core/src/node/**"] },
 			{ "name": "cli-core", "patterns": ["packages/cli-core/src/**"] },
 			// The old name of `npm`, kept as a re-export until it is deprecated.
@@ -45,8 +47,8 @@
 		// A main entry imports no `node` zone, which keeps it loadable in the
 		// browser runner.
 		// `cli-core` imports no ecosystem: an ecosystem reaches a command as a
-		// plugin. npm's backend and its `node` layers import no CLI code, so a
-		// program that only fetches from a registry loads none.
+		// plugin. An ecosystem's backend and its `node` layers import no CLI code,
+		// so a program that only fetches from a registry loads none.
 		"rules": [
 			{ "from": "core", "allow": [] },
 			{ "from": "core-node", "allow": ["core"] },
@@ -54,12 +56,14 @@
 			{ "from": "npm-node", "allow": ["npm", "core", "core-node"] },
 			{ "from": "npm-command", "allow": ["npm", "core", "cli-core"] },
 			{ "from": "npm-bin", "allow": ["npm-node", "npm-command", "cli-core-node"] },
+			{ "from": "pypi", "allow": ["core"] },
+			{ "from": "pypi-node", "allow": ["pypi", "core", "core-node"] },
 			{ "from": "registry-npm", "allow": ["npm", "npm-node"] },
 			{ "from": "cli-core", "allow": ["core"] },
 			{ "from": "cli-core-node", "allow": ["cli-core", "core", "core-node"] },
 			{ "from": "cli", "allow": ["cli-core", "core", "npm-command"] },
-			{ "from": "cli-node", "allow": ["cli", "cli-core-node", "npm-node"] },
-			{ "from": "web", "allow": ["cli", "cli-core", "core", "npm", "npm-command"] }
+			{ "from": "cli-node", "allow": ["cli", "cli-core-node", "npm-node", "pypi-node"] },
+			{ "from": "web", "allow": ["cli", "cli-core", "core", "npm", "npm-command", "pypi"] }
 		]
 	}
 }

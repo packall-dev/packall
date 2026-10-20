@@ -9,6 +9,7 @@
 			"@packall/cli-core",
 			"@packall/core",
 			"@packall/npm",
+			"@packall/pypi",
 			"@packall/registry-npm"
 		]
 	],

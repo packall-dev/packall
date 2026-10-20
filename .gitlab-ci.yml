@@ -32,7 +32,7 @@ install-smoke:
         - if: "$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH"
         - if: '$CI_COMMIT_BRANCH == "next"'
     script:
-        - pnpm exec turbo run install-smoke
+        - pnpm run install-smoke
 
 # Advisory: a failure marks the job with a warning and blocks nothing after it.
 knip:
