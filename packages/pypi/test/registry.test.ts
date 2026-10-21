@@ -12,6 +12,20 @@ const INDEX = "https://pypi.test/simple/";
 const WHEEL =
 	"https://files.pythonhosted.org/packages/f9/9b/335f9764261e915ed497fcdeb11df5dfd6f7bf257d4a6a2a686d80da4d54/requests-2.32.3-py3-none-any.whl";
 
+const MOVED = "https://cdn.test/simple/demo/";
+const MOVED_FILE = "https://cdn.test/files/demo-1.0.tar.gz";
+
+/** The page of `demo`, listing its one file by a URL relative to the page. */
+const movedPage = () =>
+	new Response(
+		JSON.stringify({
+			meta: { "api-version": "1.1" },
+			name: "demo",
+			files: [{ filename: "demo-1.0.tar.gz", url: "../../files/demo-1.0.tar.gz" }],
+		}),
+		{ headers: { "content-type": SIMPLE_JSON } },
+	);
+
 /** A backend asking the fake index, with no retries, and the log of what it fetched. */
 const backend = (options: PypiRegistryOptions = {}) => {
 	const index = makeFakeIndex([recorded("requests")]);
@@ -140,49 +154,62 @@ describe("the PyPI backend", () => {
 		}),
 	);
 
-	it.effect("reads a relative file URL against the page a redirect moved to", () =>
-		Effect.gen(function* () {
-			const moved = "https://cdn.test/simple/demo/";
-			const file = "https://cdn.test/files/demo-1.0.tar.gz";
-			const bytes = new TextEncoder().encode("an sdist");
-			const routes: Record<string, () => Response> = {
+	it.effect.each([
+		// Effect follows the redirect, and the moved page is asked for itself.
+		[
+			"Effect",
+			(): Record<string, () => Response> => ({
 				[`${INDEX}demo/`]: () =>
-					new Response(null, { status: 301, headers: { location: moved } }),
-				[moved]: () =>
-					new Response(
-						JSON.stringify({
-							meta: { "api-version": "1.1" },
-							name: "demo",
-							files: [
-								{ filename: "demo-1.0.tar.gz", url: "../../files/demo-1.0.tar.gz" },
-							],
+					new Response(null, { status: 301, headers: { location: MOVED } }),
+				[MOVED]: movedPage,
+			}),
+			[`${INDEX}demo/`, MOVED, MOVED_FILE],
+		],
+		// `fetch` follows it, and answers the first request with the moved page.
+		[
+			"fetch",
+			(): Record<string, () => Response> => ({
+				[`${INDEX}demo/`]: () => {
+					const response = movedPage();
+					Object.defineProperty(response, "url", { value: MOVED });
+					return response;
+				},
+			}),
+			[`${INDEX}demo/`, MOVED_FILE],
+		],
+	] as const)(
+		"reads a relative file URL against the page a redirect moved to, when %s follows it",
+		([, pages, expected]) =>
+			Effect.gen(function* () {
+				const bytes = new TextEncoder().encode("an sdist");
+				const routes: Record<string, () => Response> = {
+					...pages(),
+					[MOVED_FILE]: () => new Response(bytes),
+				};
+				const asked: Array<string> = [];
+				const service = yield* make({ indexes: [INDEX], retries: 0 }).pipe(
+					Effect.provideService(
+						HttpClient.HttpClient,
+						HttpClient.make((request, url) => {
+							asked.push(url.href);
+							const route = routes[url.href];
+							return Effect.succeed(
+								HttpClientResponse.fromWeb(
+									request,
+									route === undefined
+										? new Response(null, { status: 404 })
+										: route(),
+								),
+							);
 						}),
-						{ headers: { "content-type": SIMPLE_JSON } },
 					),
-				[file]: () => new Response(bytes),
-			};
-			const asked: Array<string> = [];
-			const service = yield* make({ indexes: [INDEX], retries: 0 }).pipe(
-				Effect.provideService(
-					HttpClient.HttpClient,
-					HttpClient.make((request, url) => {
-						asked.push(url.href);
-						const route = routes[url.href];
-						return Effect.succeed(
-							HttpClientResponse.fromWeb(
-								request,
-								route === undefined ? new Response(null, { status: 404 }) : route(),
-							),
-						);
-					}),
-				),
-			);
-			const manifest = (yield* service.packument("demo", INDEX)).versions["1.0"];
-			if (manifest === undefined) throw new Error("1.0 is not on the page");
-			const downloaded = yield* service.download(manifest, manifest.dists[0], INDEX);
+				);
+				const manifest = (yield* service.packument("demo", INDEX)).versions["1.0"];
+				if (manifest === undefined) throw new Error("1.0 is not on the page");
+				const downloaded = yield* service.download(manifest, manifest.dists[0], INDEX);
 
-			expect.soft(asked).toEqual([`${INDEX}demo/`, moved, file]);
-			expect.soft(downloaded).toEqual(bytes);
-		}),
+				expect.soft(asked).toEqual(expected);
+				expect.soft(downloaded).toEqual(bytes);
+			}),
 	);
 });

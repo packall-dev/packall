@@ -204,7 +204,7 @@ export const make = (
 					);
 					// A relative file URL is read against the page that answered, which
 					// a redirect can move away from the one asked for.
-					const page = parseProjectPage(body, response.request.url);
+					const page = parseProjectPage(body, response.url);
 					switch (page._tag) {
 						case "Read":
 							return page.packument;
