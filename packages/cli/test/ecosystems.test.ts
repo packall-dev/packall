@@ -234,22 +234,39 @@ describe("a run with npm and PyPI specs", () => {
 		},
 	);
 
-	it("masks the credentials of a --registry value it does not use, in the warning and the echoed command", async () => {
-		const { printed } = await run(bundleCommand, [
+	it.each([
+		[
 			"ms",
-			"--registry",
 			"pypi:https://user:FAKE_TOKEN@mirror.example/simple/",
+			"pypi:https://***@mirror.example/simple/",
+		],
+		[
+			"pypi:demo==1.0",
+			"npm:@acme=https://user:FAKE_TOKEN@mirror.example/",
+			"npm:@acme=https://***@mirror.example/",
+		],
+	])(
+		"masks the credentials of an unused --registry, in the warning and the echoed command: %s %s",
+		async (spec, value, shown) => {
+			const { printed } = await run(bundleCommand, [spec, "--registry", value, "--dry-run"]);
+
+			expect.soft(printed).toContain(`warning: --registry ${shown} is not used`);
+			expect
+				.soft(printed.split("\n").find((line) => line.trim().startsWith("packall ")))
+				.toContain(shown);
+			expect.soft(printed).not.toContain("FAKE_TOKEN");
+		},
+	);
+
+	it("masks the credentials of a PyPI --registry value it refuses as not an index URL", async () => {
+		const { printed } = await run(bundleCommand, [
+			"pypi:demo==1.0",
+			"--registry",
+			"pypi:@acme=https://user:FAKE_TOKEN@mirror.example/simple/",
 			"--dry-run",
 		]);
 
-		expect
-			.soft(printed)
-			.toContain("warning: --registry pypi:https://***@mirror.example/simple/ is not used");
-		expect
-			.soft(printed)
-			.toMatch(
-				/packall .* --registry ["']pypi:https:\/\/\*{3}@mirror\.example\/simple\/["']/,
-			);
+		expect.soft(printed).toContain("@acme=https://***@mirror.example/simple/");
 		expect.soft(printed).not.toContain("FAKE_TOKEN");
 	});
 });

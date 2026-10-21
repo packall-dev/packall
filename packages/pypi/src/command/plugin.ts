@@ -13,13 +13,13 @@ const isIndexUrl = (value: string): boolean =>
 
 /** How `value` is listed among the refused ones, or nothing for an index URL the backend can ask. */
 const refusalOf = (value: string): ReadonlyArray<string> => {
-	if (!isIndexUrl(value)) return [`    ${value}`];
+	// Listed without any credentials it holds, which the terminal must never show.
+	const shown = value.replace(/\/\/[^/?#\s]*@/g, "//***@");
+	if (!isIndexUrl(value)) return [`    ${shown}`];
 	const url = new URL(value);
-	if (url.username === "" && url.password === "") return [];
-	// Listed without its credentials, which the terminal must never show.
-	url.username = "***";
-	url.password = "";
-	return [`    ${url.href}: credentials in an index URL are not supported yet`];
+	return url.username === "" && url.password === ""
+		? []
+		: [`    ${shown}: credentials in an index URL are not supported yet`];
 };
 
 /**

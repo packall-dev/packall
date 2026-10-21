@@ -93,7 +93,7 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 		const registries = config.registry.map((value) => {
 			const { ecosystem, text } = splitEcosystemPrefix(value, ecosystemsFor(allPlatforms));
 			// What the terminal shows of it: a URL's credentials never print.
-			const shown = `${value.slice(0, value.length - text.length)}${withoutCredentials(text)}`;
+			const shown = withoutCredentials(value);
 			return { text, shown, id: ecosystem?.id ?? primary.id };
 		});
 		const unused = registries.flatMap(({ id, shown }) =>
@@ -279,15 +279,12 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 	);
 };
 
-/** `text` with the credentials of the URL it holds masked, for a line the terminal shows. */
-const withoutCredentials = (text: string): string => {
-	if (!URL.canParse(text)) return text;
-	const url = new URL(text);
-	if (url.username === "" && url.password === "") return text;
-	url.username = "***";
-	url.password = "";
-	return url.href;
-};
+/**
+ * `text` with the credentials of every URL in it masked, for a line the
+ * terminal shows. Read as text rather than parsed, so a URL inside a selector
+ * such as `@acme=<url>` is masked too.
+ */
+const withoutCredentials = (text: string): string => text.replace(/\/\/[^/?#\s]*@/g, "//***@");
 
 /**
  * What `--lockfile` should say in the reproducible command.
