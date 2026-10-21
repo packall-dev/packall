@@ -4,7 +4,7 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 
 import type { PypiRegistryOptions } from "../src/registry.js";
-import { DEFAULT_INDEX, make } from "../src/registry.js";
+import { DEFAULT_INDEX, make, SIMPLE_JSON } from "../src/registry.js";
 import { makeFakeIndex } from "./fake-index.js";
 import { recorded } from "./fixtures.js";
 
@@ -137,6 +137,52 @@ describe("the PyPI backend", () => {
 			yield* Effect.flip(service.packument("requests", INDEX));
 
 			expect(asked).toEqual([`${INDEX}requests/`]);
+		}),
+	);
+
+	it.effect("reads a relative file URL against the page a redirect moved to", () =>
+		Effect.gen(function* () {
+			const moved = "https://cdn.test/simple/demo/";
+			const file = "https://cdn.test/files/demo-1.0.tar.gz";
+			const bytes = new TextEncoder().encode("an sdist");
+			const routes: Record<string, () => Response> = {
+				[`${INDEX}demo/`]: () =>
+					new Response(null, { status: 301, headers: { location: moved } }),
+				[moved]: () =>
+					new Response(
+						JSON.stringify({
+							meta: { "api-version": "1.1" },
+							name: "demo",
+							files: [
+								{ filename: "demo-1.0.tar.gz", url: "../../files/demo-1.0.tar.gz" },
+							],
+						}),
+						{ headers: { "content-type": SIMPLE_JSON } },
+					),
+				[file]: () => new Response(bytes),
+			};
+			const asked: Array<string> = [];
+			const service = yield* make({ indexes: [INDEX], retries: 0 }).pipe(
+				Effect.provideService(
+					HttpClient.HttpClient,
+					HttpClient.make((request, url) => {
+						asked.push(url.href);
+						const route = routes[url.href];
+						return Effect.succeed(
+							HttpClientResponse.fromWeb(
+								request,
+								route === undefined ? new Response(null, { status: 404 }) : route(),
+							),
+						);
+					}),
+				),
+			);
+			const manifest = (yield* service.packument("demo", INDEX)).versions["1.0"];
+			if (manifest === undefined) throw new Error("1.0 is not on the page");
+			const downloaded = yield* service.download(manifest, manifest.dists[0], INDEX);
+
+			expect.soft(asked).toEqual([`${INDEX}demo/`, moved, file]);
+			expect.soft(downloaded).toEqual(bytes);
 		}),
 	);
 });

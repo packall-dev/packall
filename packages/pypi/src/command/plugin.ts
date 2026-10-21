@@ -11,20 +11,31 @@ const { id } = PypiEcosystem;
 const isIndexUrl = (value: string): boolean =>
 	URL.canParse(value) && ["http:", "https:"].includes(new URL(value).protocol);
 
+/** How `value` is listed among the refused ones, or nothing for an index URL the backend can ask. */
+const refusalOf = (value: string): ReadonlyArray<string> => {
+	if (!isIndexUrl(value)) return [`    ${value}`];
+	const url = new URL(value);
+	if (url.username === "" && url.password === "") return [];
+	// Listed without its credentials, which the terminal must never show.
+	url.username = "***";
+	url.password = "";
+	return [`    ${url.href}: credentials in an index URL are not supported yet`];
+};
+
 /**
  * Reads PyPI's `--registry` values, and fails naming every one that is not an
- * index URL.
+ * index URL or that holds credentials, which are listed masked.
  */
 const parseIndexes = (
 	values: ReadonlyArray<string>,
 ): Effect.Effect<ReadonlyArray<string>, Error> => {
-	const invalid = values.filter((value) => !isIndexUrl(value));
+	const invalid = values.flatMap(refusalOf);
 
 	return invalid.length === 0
 		? Effect.succeed(values.map(normalizeIndex))
 		: Effect.fail(
 				new Error(
-					`Unrecognised --registry value(s) for ${id}:\n${invalid.map((value) => `    ${value}`).join("\n")}\n` +
+					`Unrecognised --registry value(s) for ${id}:\n${invalid.join("\n")}\n` +
 						"  Expected the URL of a Simple API index.\n" +
 						`  e.g. ${id}:https://pypi.example/simple/`,
 				),

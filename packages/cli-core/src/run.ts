@@ -94,10 +94,10 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 			const { ecosystem, text } = splitEcosystemPrefix(value, ecosystemsFor(allPlatforms));
 			return { value, text, id: ecosystem?.id ?? primary.id };
 		});
-		const unused = registries.flatMap(({ id, value }) =>
+		const unused = registries.flatMap(({ id, value, text }) =>
 			referenced.has(id)
 				? []
-				: `--registry ${value} is not used: this run bundles no ${id} package.`,
+				: `--registry ${value.slice(0, value.length - text.length)}${withoutCredentials(text)} is not used: this run bundles no ${id} package.`,
 		);
 
 		const backends = yield* Effect.forEach(used, (plugin) =>
@@ -275,6 +275,16 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 			}),
 		),
 	);
+};
+
+/** `text` with the credentials of the URL it holds masked, for a line the terminal shows. */
+const withoutCredentials = (text: string): string => {
+	if (!URL.canParse(text)) return text;
+	const url = new URL(text);
+	if (url.username === "" && url.password === "") return text;
+	url.username = "***";
+	url.password = "";
+	return url.href;
 };
 
 /**

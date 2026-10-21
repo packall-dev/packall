@@ -211,4 +211,47 @@ describe("a run with npm and PyPI specs", () => {
 		expect.soft(printed).toContain("Unrecognised --registry value(s) for pypi:");
 		expect.soft(requests).toEqual([]);
 	});
+
+	it.each([
+		[[`pypi:https://user:FAKE_TOKEN@mirror.example/simple/`, `pypi:${INDEX}`]],
+		[[`pypi:${INDEX}`, `pypi:https://user:FAKE_TOKEN@mirror.example/simple/`]],
+	])(
+		"refuses a PyPI index URL holding credentials, and never prints them: %j",
+		async (values) => {
+			const { printed, requests } = await run(bundleCommand, [
+				"pypi:demo==1.0",
+				...values.flatMap((value) => ["--registry", value]),
+				"--dry-run",
+			]);
+
+			expect
+				.soft(printed)
+				.toContain(
+					"https://***@mirror.example/simple/: credentials in an index URL are not supported yet",
+				);
+			expect.soft(printed).not.toContain("FAKE_TOKEN");
+			expect.soft(requests).toEqual([]);
+		},
+	);
+
+	it("masks the credentials of a --registry value it says is not used", async () => {
+		const { printed } = await run(bundleCommand, [
+			"ms",
+			"--registry",
+			"pypi:https://user:FAKE_TOKEN@mirror.example/simple/",
+			"--dry-run",
+		]);
+
+		expect
+			.soft(printed)
+			.toContain("warning: --registry pypi:https://***@mirror.example/simple/ is not used");
+		expect
+			.soft(
+				printed
+					.split("\n")
+					.filter((line) => line.includes("warning:"))
+					.join("\n"),
+			)
+			.not.toContain("FAKE_TOKEN");
+	});
 });
