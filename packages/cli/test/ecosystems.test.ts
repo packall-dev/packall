@@ -213,12 +213,29 @@ describe("a run with npm and PyPI specs", () => {
 	});
 
 	it.each([
-		[[`pypi:https://user:FAKE_TOKEN@mirror.example/simple/`, `pypi:${INDEX}`]],
-		[[`pypi:${INDEX}`, `pypi:https://user:FAKE_TOKEN@mirror.example/simple/`]],
-		[[`pypi:https://user:FAKE_TOKEN\n@mirror.example/simple/`]],
+		[
+			[`pypi:https://user:FAKE_TOKEN@mirror.example/simple/`, `pypi:${INDEX}`],
+			"https://<redacted>@mirror.example/simple/",
+		],
+		[
+			[`pypi:${INDEX}`, `pypi:https://user:FAKE_TOKEN@mirror.example/simple/`],
+			"https://<redacted>@mirror.example/simple/",
+		],
+		[
+			[`pypi:https://user:FAKE_TOKEN\n@mirror.example/simple/`],
+			"https://<redacted>@mirror.example/simple/",
+		],
+		[
+			[`pypi:https:/user:FAKE_TOKEN@mirror.example/simple/`],
+			"https:/<redacted>@mirror.example/simple/",
+		],
+		[
+			[`pypi:https://user:FAKE_TOKEN with space@mirror.example/simple/`],
+			"https://<redacted>@mirror.example/simple/",
+		],
 	])(
 		"refuses a PyPI index URL holding credentials, and never prints them: %j",
-		async (values) => {
+		async (values, shown) => {
 			const { printed, requests } = await run(bundleCommand, [
 				"pypi:demo==1.0",
 				...values.flatMap((value) => ["--registry", value]),
@@ -227,9 +244,7 @@ describe("a run with npm and PyPI specs", () => {
 
 			expect
 				.soft(printed)
-				.toContain(
-					"https://<redacted>@mirror.example/simple/: credentials in an index URL are not supported yet",
-				);
+				.toContain(`${shown}: credentials in an index URL are not supported yet`);
 			expect.soft(printed).not.toContain("FAKE_TOKEN");
 			expect.soft(requests).toEqual([]);
 		},
@@ -239,6 +254,16 @@ describe("a run with npm and PyPI specs", () => {
 		[
 			"ms",
 			"pypi:https://user:FAKE_TOKEN@mirror.example/simple/",
+			"pypi:https://<redacted>@mirror.example/simple/",
+		],
+		[
+			"ms",
+			"pypi:https:/user:FAKE_TOKEN@mirror.example/simple/",
+			"pypi:https:/<redacted>@mirror.example/simple/",
+		],
+		[
+			"ms",
+			"pypi:https://user:FAKE_TOKEN with space@mirror.example/simple/",
 			"pypi:https://<redacted>@mirror.example/simple/",
 		],
 		[
@@ -259,15 +284,31 @@ describe("a run with npm and PyPI specs", () => {
 		},
 	);
 
-	it("masks the credentials of a PyPI --registry value it refuses as not an index URL", async () => {
-		const { printed } = await run(bundleCommand, [
-			"pypi:demo==1.0",
-			"--registry",
+	it.each([
+		[
 			"pypi:@acme=https://user:FAKE_TOKEN@mirror.example/simple/",
-			"--dry-run",
-		]);
+			"@acme=https://<redacted>@mirror.example/simple/",
+		],
+		[
+			"pypi:https://user:FAKE_TOKEN@mirror.example:bad/simple/",
+			"https://<redacted>@mirror.example:bad/simple/",
+		],
+		[
+			"pypi:ftp://user:FAKE_TOKEN@mirror.example/simple/",
+			"ftp://<redacted>@mirror.example/simple/",
+		],
+	])(
+		"masks the credentials of a PyPI --registry value it refuses as not an index URL: %s",
+		async (value, shown) => {
+			const { printed } = await run(bundleCommand, [
+				"pypi:demo==1.0",
+				"--registry",
+				value,
+				"--dry-run",
+			]);
 
-		expect.soft(printed).toContain("@acme=https://<redacted>@mirror.example/simple/");
-		expect.soft(printed).not.toContain("FAKE_TOKEN");
-	});
+			expect.soft(printed).toContain(shown);
+			expect.soft(printed).not.toContain("FAKE_TOKEN");
+		},
+	);
 });

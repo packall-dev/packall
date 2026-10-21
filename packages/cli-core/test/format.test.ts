@@ -20,6 +20,11 @@ describe("redactCredentials", () => {
 		["https://user:token\n@mirror.example/", "https://<redacted>@mirror.example/"],
 		["https://us er:token@mirror.example/", "https://<redacted>@mirror.example/"],
 		["https:\\\\user:token@mirror.example/", "https:\\\\<redacted>@mirror.example/"],
+		["https:/user:token@mirror.example/", "https:/<redacted>@mirror.example/"],
+		["https:user:token@mirror.example/", "https:<redacted>@mirror.example/"],
+		["https://user:token with space@mirror.example/", "https://<redacted>@mirror.example/"],
+		["https://user:token@mirror.example:bad/", "https://<redacted>@mirror.example:bad/"],
+		["@acme/ui=https://npm.acme.example", "@acme/ui=https://npm.acme.example"],
 	])("shows %s as %s", (text, shown) => {
 		expect(redactCredentials(text)).toBe(shown);
 	});
