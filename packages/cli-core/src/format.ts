@@ -1,4 +1,5 @@
 import * as Duration from "effect/Duration";
+import * as Redacted from "effect/Redacted";
 
 /** `1536` -> `"1.5 KB"`. Decimal units, because that is what registries report. */
 export const bytes = (value: number): string => {
@@ -96,3 +97,15 @@ export const eta = (completed: number, total: number, elapsedMs: number): string
 	const perItem = elapsedMs / completed;
 	return duration(perItem * (total - completed));
 };
+
+/**
+ * `text` with the credentials of every URL in it shown as a `Redacted` value
+ * prints, for a line the terminal shows:
+ * `npm:@acme=https://user:token@npm.acme.example/` ->
+ * `npm:@acme=https://<redacted>@npm.acme.example/`.
+ *
+ * Read as text rather than parsed as a URL, so a URL inside a `--registry`
+ * selector, or inside a value that is not a URL at all, is redacted too.
+ */
+export const redactCredentials = (text: string): string =>
+	text.replace(/\/\/[^/?#\s]*@/g, (userinfo) => `//${Redacted.make(userinfo.slice(2, -1))}@`);

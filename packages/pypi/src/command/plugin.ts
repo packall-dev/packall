@@ -1,7 +1,7 @@
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
-import { definePlugin, Transport } from "@packall/cli-core";
+import { definePlugin, redactCredentials, Transport } from "@packall/cli-core";
 import { connectTimeoutFor, strictTls } from "@packall/core";
 import { PypiEcosystem } from "../ecosystem.js";
 import { layer, normalizeIndex } from "../registry.js";
@@ -14,7 +14,7 @@ const isIndexUrl = (value: string): boolean =>
 /** How `value` is listed among the refused ones, or nothing for an index URL the backend can ask. */
 const refusalOf = (value: string): ReadonlyArray<string> => {
 	// Listed without any credentials it holds, which the terminal must never show.
-	const shown = value.replace(/\/\/[^/?#\s]*@/g, "//***@");
+	const shown = redactCredentials(value);
 	if (!isIndexUrl(value)) return [`    ${shown}`];
 	const url = new URL(value);
 	return url.username === "" && url.password === ""

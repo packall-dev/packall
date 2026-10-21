@@ -3,7 +3,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 
-import { definePlugin, FlagGroup, Transport } from "@packall/cli-core";
+import { definePlugin, FlagGroup, redactCredentials, Transport } from "@packall/cli-core";
 import { NpmEcosystem } from "../ecosystem.js";
 import { LockfileFormat } from "../enums/lockfile-format.js";
 import { Npmrc } from "../npmrc/service.js";
@@ -66,8 +66,12 @@ const parseRegistries = (
 	const invalid: Array<string> = [];
 	for (const value of values) {
 		const parsed = parseRegistryEntry(value);
-		if (Result.isSuccess(parsed)) entries.push(parsed.success);
-		else invalid.push(`    ${value}: ${parsed.failure}`);
+		if (Result.isSuccess(parsed)) {
+			entries.push(parsed.success);
+			continue;
+		}
+		// Listed without any credentials it holds, which the terminal must never show.
+		invalid.push(redactCredentials(`    ${value}: ${parsed.failure}`));
 	}
 
 	return invalid.length === 0

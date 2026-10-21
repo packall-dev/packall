@@ -227,7 +227,7 @@ describe("a run with npm and PyPI specs", () => {
 			expect
 				.soft(printed)
 				.toContain(
-					"https://***@mirror.example/simple/: credentials in an index URL are not supported yet",
+					"https://<redacted>@mirror.example/simple/: credentials in an index URL are not supported yet",
 				);
 			expect.soft(printed).not.toContain("FAKE_TOKEN");
 			expect.soft(requests).toEqual([]);
@@ -238,12 +238,12 @@ describe("a run with npm and PyPI specs", () => {
 		[
 			"ms",
 			"pypi:https://user:FAKE_TOKEN@mirror.example/simple/",
-			"pypi:https://***@mirror.example/simple/",
+			"pypi:https://<redacted>@mirror.example/simple/",
 		],
 		[
 			"pypi:demo==1.0",
 			"npm:@acme=https://user:FAKE_TOKEN@mirror.example/",
-			"npm:@acme=https://***@mirror.example/",
+			"npm:@acme=https://<redacted>@mirror.example/",
 		],
 	])(
 		"masks the credentials of an unused --registry, in the warning and the echoed command: %s %s",
@@ -266,7 +266,7 @@ describe("a run with npm and PyPI specs", () => {
 			"--dry-run",
 		]);
 
-		expect.soft(printed).toContain("@acme=https://***@mirror.example/simple/");
+		expect.soft(printed).toContain("@acme=https://<redacted>@mirror.example/simple/");
 		expect.soft(printed).not.toContain("FAKE_TOKEN");
 	});
 });
