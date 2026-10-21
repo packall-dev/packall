@@ -234,7 +234,7 @@ describe("a run with npm and PyPI specs", () => {
 		},
 	);
 
-	it("masks the credentials of a --registry value it says is not used", async () => {
+	it("masks the credentials of a --registry value it does not use, in the warning and the echoed command", async () => {
 		const { printed } = await run(bundleCommand, [
 			"ms",
 			"--registry",
@@ -246,12 +246,10 @@ describe("a run with npm and PyPI specs", () => {
 			.soft(printed)
 			.toContain("warning: --registry pypi:https://***@mirror.example/simple/ is not used");
 		expect
-			.soft(
-				printed
-					.split("\n")
-					.filter((line) => line.includes("warning:"))
-					.join("\n"),
-			)
-			.not.toContain("FAKE_TOKEN");
+			.soft(printed)
+			.toMatch(
+				/packall .* --registry ["']pypi:https:\/\/\*{3}@mirror\.example\/simple\/["']/,
+			);
+		expect.soft(printed).not.toContain("FAKE_TOKEN");
 	});
 });

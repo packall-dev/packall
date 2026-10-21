@@ -92,12 +92,14 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 		// the run's default without one.
 		const registries = config.registry.map((value) => {
 			const { ecosystem, text } = splitEcosystemPrefix(value, ecosystemsFor(allPlatforms));
-			return { value, text, id: ecosystem?.id ?? primary.id };
+			// What the terminal shows of it: a URL's credentials never print.
+			const shown = `${value.slice(0, value.length - text.length)}${withoutCredentials(text)}`;
+			return { text, shown, id: ecosystem?.id ?? primary.id };
 		});
-		const unused = registries.flatMap(({ id, value, text }) =>
+		const unused = registries.flatMap(({ id, shown }) =>
 			referenced.has(id)
 				? []
-				: `--registry ${value.slice(0, value.length - text.length)}${withoutCredentials(text)} is not used: this run bundles no ${id} package.`,
+				: `--registry ${shown} is not used: this run bundles no ${id} package.`,
 		);
 
 		const backends = yield* Effect.forEach(used, (plugin) =>
@@ -256,7 +258,7 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 						verify: settled.verifyIntegrity,
 						force: parseForce(config.force, config.forceSpec).global,
 						forceSpecs: parseForce(config.force, config.forceSpec).specs,
-						registries: config.registry,
+						registries: registries.map(({ shown }) => shown),
 						registryFallback: config.registryFallback,
 						archiveName: Option.getOrUndefined(config.archiveName),
 					},
