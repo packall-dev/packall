@@ -215,6 +215,7 @@ describe("a run with npm and PyPI specs", () => {
 	it.each([
 		[[`pypi:https://user:FAKE_TOKEN@mirror.example/simple/`, `pypi:${INDEX}`]],
 		[[`pypi:${INDEX}`, `pypi:https://user:FAKE_TOKEN@mirror.example/simple/`]],
+		[[`pypi:https://user:FAKE_TOKEN\n@mirror.example/simple/`]],
 	])(
 		"refuses a PyPI index URL holding credentials, and never prints them: %j",
 		async (values) => {

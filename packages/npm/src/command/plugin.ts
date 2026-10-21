@@ -71,7 +71,7 @@ const parseRegistries = (
 			continue;
 		}
 		// Listed without any credentials it holds, which the terminal must never show.
-		invalid.push(redactCredentials(`    ${value}: ${parsed.failure}`));
+		invalid.push(`    ${redactCredentials(value)}: ${redactCredentials(parsed.failure)}`);
 	}
 
 	return invalid.length === 0

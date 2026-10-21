@@ -99,13 +99,21 @@ export const eta = (completed: number, total: number, elapsedMs: number): string
 };
 
 /**
- * `text` with the credentials of every URL in it shown as a `Redacted` value
- * prints, for a line the terminal shows:
+ * `value` with the credentials of every URL in it shown as a `Redacted` value
+ * prints, for the terminal to show:
  * `npm:@acme=https://user:token@npm.acme.example/` ->
  * `npm:@acme=https://<redacted>@npm.acme.example/`.
  *
  * Read as text rather than parsed as a URL, so a URL inside a `--registry`
- * selector, or inside a value that is not a URL at all, is redacted too.
+ * selector, or inside a value that is not a URL at all, is redacted too. Pass
+ * the value alone: in a sentence, everything from a URL's `//` to a later `@`
+ * reads as credentials.
  */
-export const redactCredentials = (text: string): string =>
-	text.replace(/\/\/[^/?#\s]*@/g, (userinfo) => `//${Redacted.make(userinfo.slice(2, -1))}@`);
+export const redactCredentials = (value: string): string =>
+	// Only what ends a URL's authority ends the match: the URL parser drops a
+	// tab or newline inside the credentials and keeps a space, and takes `\`
+	// for `/`.
+	value.replace(
+		/([/\\]{2})[^/\\?#]*@/g,
+		(userinfo, slashes: string) => `${slashes}${Redacted.make(userinfo.slice(2, -1))}@`,
+	);

@@ -17,6 +17,9 @@ describe("redactCredentials", () => {
 		["https://mirror.example/simple/", "https://mirror.example/simple/"],
 		["https://mirror.example/a@b", "https://mirror.example/a@b"],
 		["mirror.example", "mirror.example"],
+		["https://user:token\n@mirror.example/", "https://<redacted>@mirror.example/"],
+		["https://us er:token@mirror.example/", "https://<redacted>@mirror.example/"],
+		["https:\\\\user:token@mirror.example/", "https:\\\\<redacted>@mirror.example/"],
 	])("shows %s as %s", (text, shown) => {
 		expect(redactCredentials(text)).toBe(shown);
 	});
