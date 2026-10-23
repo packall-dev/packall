@@ -33,11 +33,11 @@ import { IntegrityError, OutputError } from "../src/errors.js";
 import { layerArchiver } from "../src/node/index.js";
 import { defaultBundleOptions, type BundleOptions } from "../src/options.js";
 import * as Progress from "../src/progress.js";
-import { Registry } from "../src/registry.js";
 import { defined } from "./defined.js";
 import { FakeEcosystem, fakeEcosystems, parseSpec } from "./fake-ecosystem.js";
 import {
 	layerFakeRegistry,
+	layerServing,
 	makeFakeRegistry,
 	type Catalog,
 	type FakeRegistryOptions,
@@ -252,7 +252,7 @@ describe("bundle — specs beside a lockfile", () => {
 			}).pipe(
 				Effect.provide(
 					Layer.mergeAll(
-						Layer.succeed(Registry)(service),
+						layerServing(service),
 						Progress.layerSilent,
 						layerArchiver,
 						NodeServices.layer,

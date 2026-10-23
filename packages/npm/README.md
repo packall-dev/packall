@@ -154,6 +154,9 @@ const registry = npmRegistry({
 });
 ```
 
+Hand it to the engine with `layerRegistries({ [NpmEcosystem.id]: registry })` from
+`@packall/core`, which takes one backend for each ecosystem.
+
 Set `rewriteTarballHost: true` when a proxy returns tarball URLs on a host or path that
 should be replaced by the registry that answered for the package. The default uses the URL returned in the
 packument.

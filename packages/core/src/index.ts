@@ -39,7 +39,7 @@ export {
 } from "./schemas/lenient.js";
 
 export type { PackageSpec, Selector } from "./spec.js";
-export { dedupeSpecs, formatSelector, formatSpec } from "./spec.js";
+export { dedupeSpecs, formatSelector } from "./spec.js";
 
 export type {
 	EdgeTarget,
@@ -54,9 +54,11 @@ export type { Ecosystems } from "./ecosystem/ecosystems.js";
 export {
 	ecosystemOf,
 	formatPackage,
+	formatSpec,
 	makeEcosystems,
 	parseSpec,
 	parseSpecs,
+	specEcosystem,
 	splitEcosystemPrefix,
 } from "./ecosystem/ecosystems.js";
 
@@ -74,7 +76,7 @@ export { defaultBundleOptions, defaultResolveOptions } from "./options.js";
 export type { DistHash, Edge, Packument, PackageDist, PackageManifest } from "./registry.js";
 // `Registry.Service` and `Progress.Service` travel with their class through
 // declaration merging, so the one name carries the tag and its shape.
-export { Registry } from "./registry.js";
+export { layerRegistries, Registries, Registry } from "./registry.js";
 
 // What a host's HTTP transport and a registry backend agree on, whichever
 // ecosystem the backend speaks.

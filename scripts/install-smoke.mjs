@@ -14,9 +14,9 @@ import { join } from "node:path";
 // ecosystem's package, `cli`, and `registry-npm`, which only re-exports `npm`.
 const installs = [
 	["core", "cli-core", "npm"],
-	["core", "cli-core", "npm", "cli"],
+	["core", "cli-core", "npm", "pypi", "cli"],
 	["core", "cli-core", "npm", "registry-npm"],
-	["core", "pypi"],
+	["core", "cli-core", "pypi"],
 ];
 
 // The shell takes one command line, so a path with a space is quoted here.

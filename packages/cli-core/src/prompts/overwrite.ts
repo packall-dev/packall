@@ -3,6 +3,7 @@ import { Prompt } from "effect/cli";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
+import * as Result from "effect/Result";
 
 import type { BundleContext, Ecosystems, PlannedOutput, Resolution } from "@packall/core";
 import { plannedOutputs, splitEcosystemPrefix } from "@packall/core";
@@ -111,8 +112,9 @@ export const resolveOverwrites = (
 	});
 
 /**
- * Does `spec` (a name, or `name@version`, with or without an ecosystem prefix)
- * name this planned output?
+ * Does `spec` (a name, or an exact pin in its ecosystem's syntax, with or
+ * without an ecosystem prefix) name this planned output? A spec with no prefix
+ * names an output of the run's default ecosystem only.
  */
 export const forcesOutput = (
 	spec: string,
@@ -120,15 +122,17 @@ export const forcesOutput = (
 	ecosystems: Ecosystems,
 ): boolean => {
 	if (planned.name === undefined) return false;
-	// Every planned output belongs to the run's default ecosystem, so a prefix
-	// naming it is the same as none, and a prefix naming another names nothing.
-	const { ecosystem, text } = splitEcosystemPrefix(spec, ecosystems);
-	if (ecosystem !== undefined && ecosystem !== ecosystems.default) return false;
-	const at = text.lastIndexOf("@");
-	const hasVersion = at > 0;
-	const name = hasVersion ? text.slice(0, at) : text;
-	if (name !== planned.name) return false;
-	return hasVersion ? text.slice(at + 1) === planned.version : true;
+	const { ecosystem = ecosystems.default, text } = splitEcosystemPrefix(spec, ecosystems);
+	if (ecosystem.id !== (planned.ecosystem ?? ecosystems.default.id)) return false;
+	// An exact pin names one version. Anything else the ecosystem reads, or
+	// refuses, is taken as a bare name, which names every version.
+	const parsed = ecosystem.parseSpec(text);
+	if (Result.isFailure(parsed) || parsed.success.selector._tag !== "Exact") {
+		return text === planned.name;
+	}
+	return (
+		parsed.success.name === planned.name && parsed.success.selector.version === planned.version
+	);
 };
 
 /**

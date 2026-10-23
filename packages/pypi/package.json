@@ -2,7 +2,7 @@
 	"name": "@packall/pypi",
 	"version": "0.5.6",
 	"private": true,
-	"description": "PyPI for packall: the Simple API registry backend for @packall/core and PyPI's rules.",
+	"description": "PyPI for packall: the Simple API registry backend for @packall/core, PyPI's rules, and the pypib command.",
 	"keywords": [
 		"effect",
 		"pdm",
@@ -26,12 +26,18 @@
 		"url": "git+https://gitlab.com/yl-packall/packall.git",
 		"directory": "packages/pypi"
 	},
+	"bin": {
+		"pypib": "./src/node/bins/pypib.ts"
+	},
 	"files": [
 		"dist",
 		"src"
 	],
 	"type": "module",
-	"sideEffects": false,
+	"sideEffects": [
+		"./src/node/bins/*.ts",
+		"./dist/bin/*.js"
+	],
 	"main": "./dist/index.js",
 	"module": "./dist/index.js",
 	"types": "./dist/index.d.ts",
@@ -40,6 +46,14 @@
 			"@packall/dev.src": "./src/index.ts",
 			"default": "./dist/index.js"
 		},
+		"./bin/pypib": {
+			"@packall/dev.src": "./src/node/bins/pypib.ts",
+			"default": "./dist/bin/pypib.js"
+		},
+		"./command": {
+			"@packall/dev.src": "./src/command/index.ts",
+			"default": "./dist/command/index.js"
+		},
 		"./node": {
 			"@packall/dev.src": "./src/node/index.ts",
 			"default": "./dist/node/index.js"
@@ -47,8 +61,13 @@
 		"./package.json": "./package.json"
 	},
 	"publishConfig": {
+		"bin": {
+			"pypib": "./dist/bin/pypib.js"
+		},
 		"exports": {
 			".": "./dist/index.js",
+			"./bin/pypib": "./dist/bin/pypib.js",
+			"./command": "./dist/command/index.js",
 			"./node": "./dist/node/index.js",
 			"./package.json": "./package.json"
 		},
@@ -60,9 +79,11 @@
 		"test": "vitest run"
 	},
 	"dependencies": {
+		"@packall/cli-core": "workspace:*",
 		"@packall/core": "workspace:*"
 	},
 	"devDependencies": {
+		"@effect/platform-node": "4.0.0",
 		"@effect/vitest": "4.0.0",
 		"effect": "4.0.0"
 	},

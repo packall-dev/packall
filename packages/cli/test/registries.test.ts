@@ -189,13 +189,34 @@ describe("packall --registry", () => {
 
 	it.each([
 		["mirror.example", 'mirror.example: "mirror.example" is not an http or https URL'],
-		["pypi:https://pypi.example/simple", "pypi:https://pypi.example/simple: "],
+		["maven:https://maven.example", "maven:https://maven.example: "],
 		["@acme/ui=https://npm.acme.example", '"@acme/ui" is not a scope'],
+		[
+			"ftp://user:FAKE_TOKEN@mirror.example",
+			'ftp://<redacted>@mirror.example: "ftp://<redacted>@mirror.example" is not an http or https URL',
+		],
+		[
+			"ftp://user:FAKE_TOKEN\n@mirror.example/simple/",
+			'ftp://<redacted>@mirror.example/simple/: "ftp://<redacted>@mirror.example/simple/" is not an http or https URL',
+		],
+		[
+			"ftp://user:FAKE_TOKEN\t\r@mirror.example/",
+			'ftp://<redacted>@mirror.example/: "ftp://<redacted>@mirror.example/" is not an http or https URL',
+		],
+		[
+			"https://user:FAKE_TOKEN\n@mirror.example:bad/",
+			'https://<redacted>@mirror.example:bad/: "https://<redacted>@mirror.example:bad/" is not an http or https URL',
+		],
+		[
+			"*=https://user:FAKE_TOKEN\n@mirror.example:bad/",
+			'*=https://<redacted>@mirror.example:bad/: "https://<redacted>@mirror.example:bad/" is not an http or https URL',
+		],
 	])("refuses %s before asking anything", async (value, reason) => {
 		const { printed, requests } = await dryRun(["lodash", "--registry", value]);
 
 		expect.soft(printed).toContain("Unrecognised --registry value(s) for npm:");
 		expect.soft(printed).toContain(reason);
+		expect.soft(printed).not.toContain("FAKE_TOKEN");
 		expect.soft(requests).toEqual([]);
 	});
 });

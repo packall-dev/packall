@@ -13,7 +13,8 @@ import * as Integrity from "./integrity.js";
 import { treePath } from "./layout.js";
 import * as Progress from "./progress.js";
 import type { PackageDist } from "./registry.js";
-import { Registry } from "./registry.js";
+import type { Registries } from "./registry.js";
+import { registryFor } from "./registry.js";
 import type { PackageKey, ResolvedPackage } from "./resolve.js";
 import { keyOf } from "./resolve.js";
 
@@ -50,12 +51,11 @@ export const downloadAll = (
 ): Effect.Effect<
 	DownloadReport,
 	BundlerError | PlatformError,
-	Registry | Progress.Progress | FileSystem.FileSystem | Path.Path | Crypto.Crypto
+	Registries | Progress.Progress | FileSystem.FileSystem | Path.Path | Crypto.Crypto
 > =>
 	Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
-		const registry = yield* Registry;
 
 		yield* Progress.emit({
 			_tag: "PhaseStarted",
@@ -67,6 +67,7 @@ export const downloadAll = (
 		const stage = (pkg: ResolvedPackage, dist: PackageDist) =>
 			Effect.gen(function* () {
 				const alone = pkg.manifest.dists.length === 1;
+				const registry = yield* registryFor(pkg.ecosystem);
 				const bytes = yield* registry.download(pkg.manifest, dist, pkg.registry);
 
 				if (options.verifyIntegrity) {

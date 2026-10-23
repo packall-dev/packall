@@ -15,14 +15,19 @@ import { makeEcosystems, parseSpec as parseRouted } from "../src/ecosystem/ecosy
 import { PackageNotFoundError } from "../src/errors.js";
 import { defaultResolveOptions, type ResolveOptions } from "../src/options.js";
 import * as Progress from "../src/progress.js";
-import { Registry } from "../src/registry.js";
+import type { Registries } from "../src/registry.js";
 import { keyOf, resolve } from "../src/resolve.js";
 import { defined } from "./defined.js";
 import { FakeEcosystem, fakeEcosystems, fakeEcosystemsWith, parseSpec } from "./fake-ecosystem.js";
-import { layerFakeRegistry, makeFakeRegistry, type Catalog } from "./fake-registry.js";
+import {
+	layerFakeRegistry,
+	layerServing,
+	makeFakeRegistry,
+	type Catalog,
+} from "./fake-registry.js";
 
 const run = <A, E>(
-	effect: Effect.Effect<A, E, Registry | Progress.Progress>,
+	effect: Effect.Effect<A, E, Registries | Progress.Progress>,
 	catalog: Catalog,
 	options?: Parameters<typeof layerFakeRegistry>[1],
 ): Promise<A> =>
@@ -104,9 +109,7 @@ describe("resolve — the dependency walk", () => {
 		const { service, log } = makeFakeRegistry(shared);
 		await Effect.runPromise(
 			resolve([parseSpec("one@1.0.0"), parseSpec("two@1.0.0")], opts()).pipe(
-				Effect.provide(
-					Layer.mergeAll(Layer.succeed(Registry)(service), Progress.layerSilent),
-				),
+				Effect.provide(Layer.mergeAll(layerServing(service), Progress.layerSilent)),
 			),
 		);
 		expect(log.packuments.filter((n) => n === "common")).toHaveLength(1);
@@ -200,9 +203,7 @@ describe("resolve — two ecosystems", () => {
 		const { service, log } = makeFakeRegistry(catalog);
 		await Effect.runPromise(
 			resolve([...specs, ...specs], opts({ ecosystems })).pipe(
-				Effect.provide(
-					Layer.mergeAll(Layer.succeed(Registry)(service), Progress.layerSilent),
-				),
+				Effect.provide(Layer.mergeAll(layerServing(service), Progress.layerSilent)),
 			),
 		);
 		expect(log.packuments.filter((name) => name === "lib")).toHaveLength(2);
@@ -530,9 +531,7 @@ describe("resolve — optional dependencies", () => {
 			const { service, log } = makeFakeRegistry(broken);
 			const failed = Effect.runPromise(
 				resolve([parseSpec("app@1.0.0")], opts()).pipe(
-					Effect.provide(
-						Layer.mergeAll(Layer.succeed(Registry)(service), Progress.layerSilent),
-					),
+					Effect.provide(Layer.mergeAll(layerServing(service), Progress.layerSilent)),
 				),
 			);
 			await expect.soft(failed).rejects.toThrow('Package "ghost" was not found');

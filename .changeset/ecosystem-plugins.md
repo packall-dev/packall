@@ -9,7 +9,8 @@ belong to its plugin.**
 its name and a list of plugins. With one plugin and no `default`, the command is fixed to that
 ecosystem and has no `--ecosystem` flag. With `default`, it takes `--ecosystem`,
 offers every plugin's id as a choice, and reads a spec with no prefix as the default's. A run
-fetches from the registry of the plugin its unprefixed specs belong to.
+builds the registry backend of each ecosystem its specs name, and of the default when it reads a
+lockfile, and fetches every package from its own ecosystem's backend.
 
 An `EcosystemPlugin` is what one ecosystem brings to a command:
 

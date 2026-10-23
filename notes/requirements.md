@@ -366,21 +366,22 @@ carries at its own contrast.
 ## Non-functional requirements
 
 **NFR-1 — Registry-agnosticism by construction, not by flag.** ✅
-`Registry` is a service with three operations — `preflight`, `packument`, `download` — and
-it is the **only** place in the engine that knows a registry exists. Everything downstream is
-written against it. Supporting a registry that does not speak the npm protocol means
-implementing that interface and nothing else.
+`Registry` is a service with four operations — `candidates`, `preflight`, `packument`,
+`download` — and it is the **only** place in the engine that knows a registry exists. The engine
+reaches it through `Registries`, one `Registry` for each ecosystem in a run. Everything
+downstream is written against it. Supporting a registry that does not speak the npm protocol
+means implementing that interface and nothing else.
 
-`@packall/npm` holds the one implementation, and it speaks the plain npm registry
-protocol — which is what Artifactory, Nexus, Verdaccio, GitHub Packages and
-registry.npmjs.org all serve, so one backend covers every registry this tool has been
-pointed at.
+`@packall/npm` implements it for the plain npm registry protocol — which is what Artifactory,
+Nexus, Verdaccio, GitHub Packages and registry.npmjs.org all serve, so one backend covers every
+npm registry this tool has been pointed at. `@packall/pypi` implements it for PEP 691 Simple API
+indexes.
 
 **NFR-2 — Main entry points must stay browser-safe.** ✅
-Importing `@packall/npm/command`, or the main entry of `@packall/core`, `@packall/npm`,
-`@packall/cli-core` or `@packall/cli`, must pull in no `node:` module and no `process`. Platform
+Importing `@packall/npm/command` or `@packall/pypi/command`, or the main entry of `@packall/core`,
+`@packall/npm`, `@packall/pypi`, `@packall/cli-core` or `@packall/cli`, must pull in no `node:` module and no `process`. Platform
 code lives behind a `/node` subpath. The engine reaches the
-outside world only through services — `Registry`, `Progress`, `Archiver`, `FileSystem`,
+outside world only through services — `Registries`, `Progress`, `Archiver`, `FileSystem`,
 `Path`, `Crypto`, `Tty`, `Transport`, `Npmrc` — so the platform lives at the edges.
 
 Enforced rather than remembered: `apps/web`'s tsconfig sets `types: ["vite/client"]`, so

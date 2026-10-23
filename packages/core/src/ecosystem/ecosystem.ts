@@ -128,6 +128,12 @@ export abstract class Ecosystem<EdgeMetadata = unknown, PackageMetadata = unknow
 	abstract formatPackage(name: string, version: string): string;
 
 	/**
+	 * Writes a spec the way this ecosystem's `parseSpec` reads it, with no
+	 * prefix: `react@^19`, never `npm:react@^19`.
+	 */
+	abstract formatSpec(name: string, selector: Selector): string;
+
+	/**
 	 * Reads the content of an input file: one of this ecosystem's manifests or
 	 * lockfiles. The content decides which, and `filePath` only names the file
 	 * in an error.

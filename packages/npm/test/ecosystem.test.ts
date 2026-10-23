@@ -140,7 +140,7 @@ describe("parseSpecs", () => {
 describe("formatSpec / dedupeSpecs", () => {
 	it("round-trips", () => {
 		for (const input of ["lodash@latest", "react@18.2.0", "@babel/core@^7"]) {
-			expect(formatSpec(parseSpec(input))).toBe(input);
+			expect(formatSpec(parseSpec(input), npm)).toBe(input);
 		}
 	});
 
@@ -200,7 +200,7 @@ describe("ecosystem prefixes", () => {
 	});
 
 	it("formats a spec in the default ecosystem without a prefix", () => {
-		expect(formatSpec(parseSpec("npm:react@18.2.0"))).toBe("react@18.2.0");
+		expect(formatSpec(parseSpec("npm:react@18.2.0"), npm)).toBe("react@18.2.0");
 	});
 
 	it("reads prefixed and bare specs in one list", () => {

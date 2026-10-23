@@ -12,8 +12,9 @@ import {
 	makeEcosystems,
 	NoMatchingVersionsError,
 	PackageNotFoundError,
+	layerRegistries,
 	parseSpec,
-	Registry,
+	Registries,
 	RegistryResponseError,
 	RegistryUnreachableError,
 	resolve,
@@ -141,7 +142,7 @@ const PACKUMENT = "@acme%2fui";
  * answered from `answers` by URL. A URL with no answer is a 404.
  */
 const against = async <A>(
-	effect: Effect.Effect<A, BundlerError, Registry>,
+	effect: Effect.Effect<A, BundlerError, Registries>,
 	options: NpmRegistryOptions,
 	answers: Readonly<Record<string, () => Answer>>,
 ) => {
@@ -158,7 +159,14 @@ const against = async <A>(
 	const result = await Effect.runPromise(
 		Effect.result(effect).pipe(
 			Effect.provide(
-				layer({ ...options, skipPreflight: true, retry: noRetry, requestTimeoutMs: 50 }),
+				layerRegistries({
+					[NpmEcosystem.id]: layer({
+						...options,
+						skipPreflight: true,
+						retry: noRetry,
+						requestTimeoutMs: 50,
+					}),
+				}),
 			),
 			Effect.provideService(HttpClient.HttpClient, client),
 		),
@@ -183,7 +191,7 @@ const resolving = (spec: string, registryFallback: boolean) =>
 
 const downloading = (resolution: Resolution) =>
 	Effect.gen(function* () {
-		const registry = yield* Registry;
+		const registry = defined((yield* Registries).of(NpmEcosystem.id));
 		const pkg = defined(resolution.packages[0]);
 		return yield* registry.download(pkg.manifest, pkg.manifest.dists[0], pkg.registry);
 	});

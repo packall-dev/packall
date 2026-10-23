@@ -5,6 +5,7 @@ import type { Ecosystem } from "../src/ecosystem/ecosystem.js";
 import type { Ecosystems } from "../src/ecosystem/ecosystems.js";
 import {
 	formatPackage,
+	formatSpec,
 	makeEcosystems,
 	parseSpec,
 	parseSpecs,
@@ -12,7 +13,7 @@ import {
 } from "../src/ecosystem/ecosystems.js";
 import { UnrecognizedInputFileError } from "../src/errors.js";
 import type { PackageSpec } from "../src/spec.js";
-import { dedupeSpecs, formatSpec } from "../src/spec.js";
+import { dedupeSpecs } from "../src/spec.js";
 import { defined } from "./defined.js";
 import { FakeEcosystem } from "./fake-ecosystem.js";
 
@@ -190,6 +191,7 @@ describe("an ecosystem from elsewhere", () => {
 							raw: text,
 						}),
 			formatPackage: (name, version) => `${name}@${version}`,
+			formatSpec: (...args) => rules.formatSpec(...args),
 			lockfiles: [],
 			readInputFile: (filePath) => Result.fail(new UnrecognizedInputFileError(filePath)),
 			selectVersions: (...args) => rules.selectVersions(...args),
@@ -218,8 +220,20 @@ describe("an ecosystem from elsewhere", () => {
 describe("formatSpec / dedupeSpecs", () => {
 	it("prints a prefix exactly when the ecosystem is not the default", () => {
 		const { ecosystems } = twoEcosystems();
-		expect(formatSpec(parse("main:react@18.2.0", ecosystems))).toBe("react@18.2.0");
-		expect(formatSpec(parse("other:react@18.2.0", ecosystems))).toBe("other:react@18.2.0");
+		expect(formatSpec(parse("main:react@18.2.0", ecosystems), ecosystems)).toBe("react@18.2.0");
+		expect(formatSpec(parse("other:react@18.2.0", ecosystems), ecosystems)).toBe(
+			"other:react@18.2.0",
+		);
+	});
+
+	it("writes each spec in its own ecosystem's syntax", () => {
+		const ecosystems = makeEcosystems(new FakeEcosystem("main"), [
+			new FakeEcosystem("pinned", { separator: "==" }),
+		]);
+		expect
+			.soft(formatSpec(parse("pinned:a@1.0.0", ecosystems), ecosystems))
+			.toBe("pinned:a==1.0.0");
+		expect.soft(formatSpec(parse("a@1.0.0", ecosystems), ecosystems)).toBe("a@1.0.0");
 	});
 
 	it("dedupes a spec with its default-prefixed form, but not across ecosystems", () => {
@@ -227,6 +241,9 @@ describe("formatSpec / dedupeSpecs", () => {
 		const specs = ["main:react", "react", "react@latest", "other:react"].map((raw) =>
 			parse(raw, ecosystems),
 		);
-		expect(dedupeSpecs(specs).map(formatSpec)).toEqual(["react@latest", "other:react@latest"]);
+		expect(dedupeSpecs(specs).map((spec) => formatSpec(spec, ecosystems))).toEqual([
+			"react@latest",
+			"other:react@latest",
+		]);
 	});
 });

@@ -57,6 +57,7 @@ const subpathDescriptions = {
 	"@packall/npm/command":
 		"npm's plugin and flags for a packall command, the `Npmrc` service it asks a host for, and the `npmb` command.",
 	"@packall/pypi/node": "PyPI's Node layers.",
+	"@packall/pypi/command": "PyPI's plugin for a packall command, and the `pypib` command.",
 	"@packall/cli-core/node":
 		"The Node layers a command needs to reach a terminal and a socket, and the entry point that runs it.",
 };

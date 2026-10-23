@@ -555,48 +555,50 @@ later note, though no release ever had it there.
 
 ### Phase 2 — the walking skeleton
 
-| #   | Lands                                                                                                                                                 |
-| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 8   | `packages/pypi` scaffold in the shape item 6k gave `packages/npm`: tsdown, Vitest, Fallow zones, changesets `fixed`, docs generator entry             |
-| 9   | In-memory Simple API harness + captured fixtures (`requests`, `numpy`, `cryptography`)                                                                |
-| 10  | `pypib requests==2.32.3 --layout flat`: exact pins, no dependencies, no filtering; the seam's first PyPI-only methods; `--file` under PyPI is refused |
-| 11  | The metadata ladder and a one-level walk; the `Registry` per-file operation                                                                           |
-| 12  | Browser `Registry`/`Ecosystem` layers for pypi; web preview from `next`                                                                               |
+| #   | Lands                                                                                                                                                                    |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 8   | `packages/pypi` scaffold in the shape item 6k gave `packages/npm`: tsdown, Vitest, Fallow zones, changesets `fixed`, docs generator entry                                |
+| 9   | In-memory Simple API harness + captured fixtures (`requests`, `numpy`, `cryptography`)                                                                                   |
+| 10  | `pypib requests==2.32.3 --layout flat`: exact pins, no dependencies, no filtering; `Ecosystem.formatSpec` and per-ecosystem `Registries`; `--file` under PyPI is refused |
+| 11  | The metadata ladder and a one-level walk; the `Registry` per-file operation                                                                                              |
+| 12  | Browser `Registry`/`Ecosystem` layers for pypi; web preview from `next`                                                                                                  |
 
 **Item 8 settled what the scaffold holds before PyPI has code.**
 [YL-121](https://linear.app/yelev/issue/YL-121) tracks it.
 
 - **`@packall/pypi` has `.` and `/node`, and nothing for a command.** `/command`, `/bin/pypib`,
-  their Fallow zones and the dependency on `@packall/cli-core` arrive with `pypib` in item 10. Until
-  then a file under `src/command/` falls in the `pypi` zone, which allows only `core`, so nothing
-  in the package can import CLI code before item 10 gives `/command` its own zone.
+  their Fallow zones and the dependency on `@packall/cli-core` arrived with `pypib` in item 10,
+  laid out as `@packall/npm` lays out `/command` and `npmb`.
 - **Other packages reach PyPI the way they reach npm.** `cli-node` may import `pypi-node` and `web`
-  may import `pypi`. `cli` gets no rule for `pypi`: it imports npm only through `npm-command`, and
-  will import PyPI through its `/command`.
-- **Both entry points are `export {}`,** with the one lint rule that rejects it disabled on the
-  line, and Knip ignores `@packall/core` until something imports it. Each workaround goes with the
-  code that makes it unnecessary: the lint exception with the first export, and the Knip
-  `ignoreDependencies` with the first import of `@packall/core`. Item 9's test file let Vitest's
-  `passWithNoTests` go, and its imports of `effect` took that name off Knip's list.
+  may import `pypi`. `cli` imports npm only through `npm-command`, and since item 10 PyPI only
+  through `pypi-command`.
+- **Both entry points were `export {}`,** with the one lint rule that rejects it disabled on the
+  line, and Knip ignored `@packall/core` until something imported it. Each workaround goes with the
+  code that makes it unnecessary. Item 9's test file let Vitest's `passWithNoTests` go, and its
+  imports of `effect` took that name off Knip's list. Item 10's backend took the main entry's
+  exception and the Knip entry. `/node` still exports nothing and keeps its exception until
+  `pip.conf` discovery lands there.
 - **The package is private and in the `fixed` group, at the version the group holds,** as item 6k
   set up `@packall/cli-core`: a `CHANGELOG.md` with only its heading, a changelog page on the site,
-  and API reference pages that list no exports yet. The authored API index names the package once
-  it exports something.
+  and API reference pages that list no exports yet. Item 10 added the package to the authored API
+  index once it exported something.
 - **`@packall/web` depends on the package from item 8, not item 12.** The API reference generator
   reads its source, and `docs:gen`'s `^build` reaches only the packages `@packall/web` depends on,
   so without the dependency a cached run would keep the empty pages after the package gains
   exports.
-- **The install smoke test installs `@packall/pypi` beside `@packall/core` alone** and imports
-  both entry points, which shows the package needs nothing else to load. `pnpm run install-smoke`
-  builds every package first through `preinstall-smoke`, so a new package needs no entry in
-  `turbo.json` to be built before the test packs it.
+- **The install smoke test installs `@packall/pypi` beside the packages it depends on alone** and
+  imports every entry point, which shows the package needs nothing else to load. Item 8 installed it
+  beside `@packall/core`. Since item 10 `@packall/cli-core` joins it for `pypib`, which the test
+  starts, and `@packall/cli` installs beside `@packall/pypi`. `pnpm run install-smoke` builds
+  every package first through `preinstall-smoke`, so a new package needs no entry in `turbo.json`
+  to be built before the test packs it.
 
 **Item 9 settled how a test reaches an index with no network.**
 [YL-123](https://linear.app/yelev/issue/YL-123) tracks it.
 
 - **The fake index is an `HttpClient`,** in `packages/pypi/test/fake-index.ts`. The backend
-  will reach an index through Effect's `HttpClient`, as `@packall/npm`'s does, so a test provides
-  the fake in its place and the backend's own requests, headers and decoding run against it.
+  reaches an index through Effect's `HttpClient`, as `@packall/npm`'s does, so a test provides the
+  fake in its place and the backend's own requests, headers and decoding run against it.
   `core`'s `fake-registry.ts` stands in for `Registry`, one level up, for engine tests.
 - **It serves what a backend asks an index for, and answers 404 to any other URL.** A project's
   PEP 691 page is at `<index>/<normalized name>/`, and a request that does not accept
@@ -611,7 +613,8 @@ later note, though no release ever had it there.
   `packages/pypi/test/__fixtures__/`. `index.json` is the page trimmed to the versions
   `projects.json` lists, with each file entry left as the index sent it. A file is kept under its
   own filename, and its sidecar beside it as `<filename>.metadata`, each only where
-  `projects.json` asks for it. `requests` 2.32.3 has its wheel and sidecar, `numpy` 2.2.6 the
+  `projects.json` asks for it. `requests` 2.32.3 has its wheel, the wheel's sidecar and, since
+  item 10, its sdist, which a run that takes every file downloads. `numpy` 2.2.6 has the
   entries of its 55 files, and `cryptography` 45.0.7 the entries of its 37, among them an sdist
   that reports `core-metadata: false`. `.gitattributes` pins the directory `-text`, because a
   sidecar's bytes have to keep the sha256 the page gives for them.
@@ -620,6 +623,59 @@ later note, though no release ever had it there.
   never fetches a file already recorded, and fetches a page only to add a version. A page that
   gains one keeps its recorded entries and `_last-serial`. A test that needs another version, file
   or sidecar adds it to `projects.json` and runs the script, then oxfmt on what it wrote.
+
+**Item 10 settled how a run reaches a second ecosystem's registry.**
+[YL-124](https://linear.app/yelev/issue/YL-124) tracks it.
+
+- **The engine reaches every registry through `Registries`, keyed by ecosystem id.** Before it, a
+  run built one backend, the default's, and `Registry` took no ecosystem, so
+  `packall react pypi:requests==2.32.3` would have asked npm's registry for `requests`. npm and PyPI
+  share four old versions of it, so a pin on one of them would have bundled npm's package as
+  PyPI's. `layerRegistries`
+  builds the service from one `Registry` layer for each ecosystem, and the engine asks each
+  package's own. A host that leaves an ecosystem out gets a defect naming it.
+- **A run builds the backend of each ecosystem its specs name, and of the default for a lockfile,
+  and no other,** so `packall react` constructs no PyPI client. The preflight checks those backends
+  at once. The manifest's `registry` stays the first registry of the first root, as § 9 of the spec
+  keeps it until v2.
+- **Item 6g had settled what `--registry` targets in a mixed run.** A bare value is the default
+  ecosystem's and `pypi:<url>` is PyPI's, so one run can override both. A value for an ecosystem the
+  run bundles nothing from warns that it is not used, where it had warned that the run fetched from
+  one registry.
+- **`Ecosystem` gained `formatSpec`, and no method only PyPI has.** `core`'s `formatSpec` wrote
+  every spec as `name@selector`, so `pypib requests==2.32.3 --dry-run` would have printed a command
+  `pypib` cannot read, and the manifest a spec in npm's syntax. It now asks the spec's ecosystem,
+  and npm's writes what `core` wrote. Hex `sha256` needed nothing: `core` verifies it since item 6e.
+- **PyPI reads exact pins and takes every file of the pinned version.** A spec keeps its project's
+  normalized name, so `Requests==2.32.3` and `requests==2.32.3` are one root. A version is the one
+  a file name spells, so `==2.32.3` matches only files whose names spell it so until item 13 brings
+  PEP 440. Versions order by their numbers segment by segment until then. Wheels and sdists are both taken:
+  item 16 narrows by wheel tag and item 22 adds the sdist warning.
+- **A file keeps the name the index served it under, in every layout.** `flat` holds the files side
+  by side. The other layouts place each under its project's normalized name, `requests/<file>`,
+  until item 19 writes the `simple/` index. A per-spec archive is named for the package as it
+  prints, `requests==2.32.3`. A file's manifest entry carries its digests as `hashes`, the name
+  item 20's `files[]` uses.
+- **The backend reads PEP 691 JSON at API version 1.x.** An index that answers with HTML is refused,
+  naming the media type it sent, until item 21. The preflight is a `HEAD` of the first index, which
+  stays cheap where the root page lists every project. `--registry pypi:` entries are the indexes in
+  order, `https://pypi.org/simple/` without any, and `--registry-fallback` reaches the next. Neither
+  credentials nor `pip.conf` are read yet, so `/node` still exports nothing.
+- **`pypib --file` is refused with "Python input files are not supported yet".** Its help names
+  `pyproject.toml` already, the file items 17 and 18 read.
+- **The browser runner's `packall` takes `-e pypi`,** through its `fetch` transport, since
+  pypi.org and files.pythonhosted.org send `access-control-allow-origin: *`. `/run` registers
+  `pypib` in item 23.
+
+Three gaps predate the item and stay open. A fixed command reads another ecosystem's prefix as part
+of its own spec, so `pypib npm:react` fails as an invalid pin and does not name `packall`. A version
+that is not published prints as `requests@9.9.9` in `VersionNotFoundError`, and a 401 suggests an
+`.npmrc` line. A mixed run's output does not nest yet: item 19 does that.
+
+Two gaps are this item's own. The PyPI backend reports a connection failure by its outermost
+message, where npm's `describeTransport` walks down to the cause, and it retries on a fixed
+exponential schedule without npm's jitter. Both close by moving npm's versions into `core` beside
+the transport types, for both backends to use.
 
 ### Phase 3 — make it correct
 

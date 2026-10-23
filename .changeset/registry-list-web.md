@@ -17,4 +17,4 @@ registry.
 
 The API reference documents `Registry.Service.candidates`, `ResolvedPackage.registry`,
 `ResolveOptions.registryFallback`, `RegistryEntry` and the functions that read and order entries,
-and `BackendRun`.
+`BackendRun` and `redactCredentials`.

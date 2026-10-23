@@ -17,13 +17,18 @@ import { LockfileIncompleteError, LockfileOutOfDateError } from "../src/errors.j
 import { resolveLocked, type LockedResolveOptions } from "../src/locked-resolve.js";
 import { defaultResolveOptions } from "../src/options.js";
 import * as Progress from "../src/progress.js";
-import { Registry } from "../src/registry.js";
+import type { Registries } from "../src/registry.js";
 import { FakeEcosystem, fakeEcosystems, fakeEcosystemsWith, parseSpec } from "./fake-ecosystem.js";
-import { layerFakeRegistry, makeFakeRegistry, type Catalog } from "./fake-registry.js";
+import {
+	layerFakeRegistry,
+	layerServing,
+	makeFakeRegistry,
+	type Catalog,
+} from "./fake-registry.js";
 import { lockedTree } from "./locked-tree.js";
 
 const run = <A, E>(
-	effect: Effect.Effect<A, E, Registry | Progress.Progress>,
+	effect: Effect.Effect<A, E, Registries | Progress.Progress>,
 	catalog: Catalog,
 ): Promise<A> =>
 	Effect.runPromise(
@@ -108,9 +113,7 @@ describe("resolveLocked", () => {
 		const { service, log } = makeFakeRegistry(catalog);
 		await Effect.runPromise(
 			resolveLocked(pinned, opts()).pipe(
-				Effect.provide(
-					Layer.mergeAll(Layer.succeed(Registry)(service), Progress.layerSilent),
-				),
+				Effect.provide(Layer.mergeAll(layerServing(service), Progress.layerSilent)),
 			) as Effect.Effect<unknown, unknown, never>,
 		);
 		expect([...log.packuments].toSorted()).toEqual(["alpha", "tool", "tslib"]);

@@ -1,0 +1,20 @@
+---
+"@packall/cli": minor
+---
+
+**`packall` bundles from PyPI.** `packall -e pypi requests==2.32.3` bundles what
+`pypib requests==2.32.3` does, and `pypi:requests==2.32.3` names a PyPI package in a run whose
+default is npm. `@packall/pypi`'s changelog says what PyPI support covers so far.
+
+A run with npm and PyPI specs fetches each package from its own ecosystem's registry, and builds
+no backend for an ecosystem it bundles nothing from. `--registry pypi:<url>` names the PyPI index,
+and a bare `--registry` still names the default ecosystem's registry alone. A `--registry` value
+for an ecosystem the run bundles nothing from is not used, and the run says so:
+
+```
+warning: --registry pypi:https://pypi.example/simple/ is not used: this run bundles no pypi package.
+```
+
+`--force-spec` names an archive of its own ecosystem only, and reads a version in that ecosystem's
+syntax. In a run whose default is npm, `--force-spec requests` replaces npm's `requests` archive
+and leaves PyPI's alone, which `--force-spec pypi:requests==2.32.3` names.

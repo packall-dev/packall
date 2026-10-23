@@ -8,7 +8,7 @@ import * as Path from "effect/Path";
 import * as Result from "effect/Result";
 import { describe, expect, it } from "vitest";
 
-import type { ProgressEvent } from "@packall/core";
+import type { ProgressEvent, Registries } from "@packall/core";
 import {
 	bundle,
 	defaultBundleOptions,
@@ -16,6 +16,7 @@ import {
 	makeEcosystems,
 	PackageNotFoundError,
 	parseSpec,
+	layerRegistries,
 	Registry,
 } from "@packall/core";
 import { layerArchiver } from "@packall/core/node";
@@ -34,7 +35,7 @@ const ecosystems = makeEcosystems(npmEcosystem);
 type PublishedDist = { readonly integrity?: string; readonly shasum?: string };
 
 /** A registry serving `demo@1.0.0` with the checksum fields it is given. */
-const layerRegistry = (published: PublishedDist): Layer.Layer<Registry> => {
+const layerRegistry = (published: PublishedDist): Layer.Layer<Registries> => {
 	const packument = defined(
 		parsePackument("demo", {
 			name: "demo",
@@ -48,7 +49,7 @@ const layerRegistry = (published: PublishedDist): Layer.Layer<Registry> => {
 			},
 		}),
 	);
-	return Layer.succeed(Registry)({
+	const registry = Layer.succeed(Registry)({
 		kind: "npm",
 		candidates: () => [registryUrl],
 		preflight: Effect.void,
@@ -58,6 +59,7 @@ const layerRegistry = (published: PublishedDist): Layer.Layer<Registry> => {
 				: Effect.fail(new PackageNotFoundError(name, registryUrl)),
 		download: () => Effect.succeed(bytes),
 	});
+	return layerRegistries({ [NpmEcosystem.id]: registry });
 };
 
 /** Bundles `demo@1.0.0` into a directory of its own and reads back what the run left. */

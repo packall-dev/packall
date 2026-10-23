@@ -1,4 +1,5 @@
 import * as Duration from "effect/Duration";
+import * as Redacted from "effect/Redacted";
 
 /** `1536` -> `"1.5 KB"`. Decimal units, because that is what registries report. */
 export const bytes = (value: number): string => {
@@ -95,4 +96,39 @@ export const eta = (completed: number, total: number, elapsedMs: number): string
 	if (completed <= 0 || total <= completed || elapsedMs <= 0) return;
 	const perItem = elapsedMs / completed;
 	return duration(perItem * (total - completed));
+};
+
+/** Where a URL may start in a value: a scheme and its colon. */
+const SCHEME = /[a-z][a-z\d+.-]*:/gi;
+
+/** Whether some URL in `text`, as the URL parser reads it, still holds credentials. */
+const holdsCredentials = (text: string): boolean =>
+	Array.from(text.matchAll(SCHEME), (match) => text.slice(match.index)).some((candidate) => {
+		if (!URL.canParse(candidate)) return false;
+		const { username, password } = new URL(candidate);
+		return password !== "" || (username !== "" && username !== "%3Credacted%3E");
+	});
+
+/**
+ * `value` with the credentials of every URL in it shown as a `Redacted` value
+ * prints, for the terminal to show:
+ * `npm:@acme=https://user:token@npm.acme.example/` ->
+ * `npm:@acme=https://<redacted>@npm.acme.example/`.
+ *
+ * Read as text rather than parsed as a URL, so a URL inside a `--registry`
+ * selector, or inside a value that is not a URL at all, is redacted too. A
+ * value the URL parser would still find credentials in is shown as
+ * `<redacted>` whole. Pass the value alone: in a sentence, everything from a
+ * scheme to a later `@` reads as credentials.
+ */
+export const redactCredentials = (value: string): string => {
+	// The URL parser drops every tab and newline before it reads a URL, takes
+	// any run of `/` and `\` after a scheme, and keeps a space in the
+	// credentials, so only what ends the authority ends the match.
+	const text = value.replaceAll(/[\t\n\r]/g, "");
+	const redacted = text.replaceAll(
+		/([a-z][a-z\d+.-]*:[/\\]*)([^/\\?#]+)@/gi,
+		(_match, start: string, userinfo: string) => `${start}${Redacted.make(userinfo)}@`,
+	);
+	return holdsCredentials(redacted) ? String(Redacted.make(value)) : redacted;
 };

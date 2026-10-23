@@ -9,7 +9,13 @@ const {
 } = baseTsConfig;
 
 export default defineConfig({
-	entry: ["src/index.ts", "src/node/index.ts"],
+	entry: {
+		index: "src/index.ts",
+		"command/index": "src/command/index.ts",
+		"node/index": "src/node/index.ts",
+		// Keyed without `node/`, so the command publishes under `/bin/`.
+		"bin/*": "src/node/bins/*.ts",
+	},
 	format: ["esm"],
 	platform: "node",
 	target: "node22",
@@ -18,5 +24,9 @@ export default defineConfig({
 	sourcemap: true,
 	treeshake: true,
 	dts: { sourcemap: true },
-	exports: { devExports, legacy: true },
+	exports: {
+		devExports,
+		legacy: true,
+		bin: { pypib: "./src/node/bins/pypib.ts" },
+	},
 });

@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import type { RegistryAnswer } from "./candidates.js";
 import { askRegistries } from "./candidates.js";
 import type { Ecosystem } from "./ecosystem/ecosystem.js";
-import { formatPackage } from "./ecosystem/ecosystems.js";
+import { formatPackage, formatSpec } from "./ecosystem/ecosystems.js";
 import { Phase } from "./enums/phase.js";
 import type { BundlerError } from "./errors.js";
 import { LockfileIncompleteError, LockfileOutOfDateError } from "./errors.js";
@@ -11,7 +11,7 @@ import { lockedKey } from "./lockfile/key.js";
 import type { LockedEdge, LockedRoot, LockedTree } from "./lockfile/types.js";
 import type { ResolveOptions } from "./options.js";
 import * as Progress from "./progress.js";
-import type { Registry } from "./registry.js";
+import type { Registries } from "./registry.js";
 import type {
 	PackageKey,
 	Reason,
@@ -22,7 +22,6 @@ import type {
 } from "./resolve.js";
 import { answerKey, keyOf, recordResolved, resolveBeside } from "./resolve.js";
 import type { PackageSpec } from "./spec.js";
-import { formatSpec } from "./spec.js";
 
 /** A pinned version as its registry publishes it, and which registry that is. */
 type LockedManifest = Pick<ResolvedPackage, "manifest" | "registry">;
@@ -56,7 +55,7 @@ export type LockedResolveOptions = ResolveOptions & {
 export const resolveLocked = (
 	lock: LockedTree,
 	options: LockedResolveOptions,
-): Effect.Effect<Resolution, BundlerError, Registry | Progress.Progress> =>
+): Effect.Effect<Resolution, BundlerError, Registries | Progress.Progress> =>
 	Effect.gen(function* () {
 		const ecosystem = options.ecosystems.default;
 		const roots = selectRoots(lock, options);
@@ -113,7 +112,7 @@ export const resolveLocked = (
 				manifests,
 				options,
 				seed: key,
-				rootSpec: formatSpec(spec),
+				rootSpec: formatSpec(spec, options.ecosystems),
 				resolved,
 				addWarning,
 			});
@@ -276,7 +275,7 @@ const fetchManifests = (
 		readonly answers: ReadonlyMap<string, RegistryAnswer>;
 	},
 	BundlerError,
-	Registry | Progress.Progress
+	Registries | Progress.Progress
 > =>
 	Effect.gen(function* () {
 		const wanted = new Map<string, Array<string>>();
@@ -296,7 +295,7 @@ const fetchManifests = (
 		const fetched = yield* Effect.forEach(
 			[...wanted.entries()],
 			([name, versions]) =>
-				askRegistries(name, options.registryFallback).pipe(
+				askRegistries(options.ecosystems.default.id, name, options.registryFallback).pipe(
 					Effect.map((answer) => ({ name, versions, answer, asked: answer.registry })),
 					// A package the registry has never heard of is the same problem as a
 					// version it no longer serves, and belongs in the same report.

@@ -95,9 +95,10 @@ packall tsdown --platform linux-x64-musl                # narrower: one arch, on
 packages/core          the engine — resolution, closure walk, download,
                        verification, layout, archiving. Knows nothing about npm.
 packages/npm           npm. The npm-protocol backend, which implements core's
-                       Registry service and is the only code that talks to a
-                       registry; npm's specs, package.json and lockfiles; and
-                       npm's command plugin and the npmb command.
+                       Registry service; npm's specs, package.json and
+                       lockfiles; and npm's command plugin and the npmb command.
+packages/pypi          PyPI. The Simple API backend, PyPI's Ecosystem, its
+                       command plugin and the pypib command.
 packages/cli-core      what every command shares: argument parsing, input,
                        prompts, progress rendering, summaries.
 packages/cli           packall, the command built from every ecosystem.

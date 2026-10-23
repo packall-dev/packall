@@ -1,7 +1,7 @@
 {
 	"requests": {
 		"versions": ["2.32.3"],
-		"files": ["requests-2.32.3-py3-none-any.whl"],
+		"files": ["requests-2.32.3-py3-none-any.whl", "requests-2.32.3.tar.gz"],
 		"metadata": ["requests-2.32.3-py3-none-any.whl"]
 	},
 	"numpy": {

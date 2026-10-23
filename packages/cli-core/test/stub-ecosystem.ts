@@ -6,8 +6,8 @@
  */
 import * as Result from "effect/Result";
 
-import type { LockfileName, PackageSpec } from "@packall/core";
-import { Ecosystem, makeEcosystems } from "@packall/core";
+import type { LockfileName, PackageSpec, Selector } from "@packall/core";
+import { Ecosystem, formatSelector, makeEcosystems } from "@packall/core";
 
 const unused = (): never => {
 	throw new Error("the stub ecosystem only reads specs");
@@ -33,6 +33,10 @@ class StubEcosystem extends Ecosystem {
 
 	formatPackage(name: string, version: string): string {
 		return `${name}@${version}`;
+	}
+
+	formatSpec(name: string, selector: Selector): string {
+		return `${name}@${formatSelector(selector)}`;
 	}
 
 	readInputFile(): never {
@@ -90,3 +94,6 @@ class StubEcosystem extends Ecosystem {
 
 /** A run whose default ecosystem is a stub with the id `npm`. */
 export const stubRun = makeEcosystems(new StubEcosystem("npm"));
+
+/** A run like `stubRun` whose specs may also name a second stub, `pypi`. */
+export const stubMixedRun = makeEcosystems(new StubEcosystem("npm"), [new StubEcosystem("pypi")]);

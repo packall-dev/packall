@@ -27,15 +27,6 @@ export type PackageSpec = {
 	readonly raw: string;
 };
 
-/**
- * Renders a spec back into the canonical `name@selector` form, prefixed with
- * its ecosystem when that is not the run's default.
- */
-export const formatSpec = (spec: PackageSpec): string => {
-	const prefix = spec.ecosystem === undefined ? "" : `${spec.ecosystem}:`;
-	return `${prefix}${spec.name}@${formatSelector(spec.selector)}`;
-};
-
 /** Human-readable form of just the selector part. */
 export const formatSelector = (selector: Selector): string => {
 	switch (selector._tag) {
@@ -58,7 +49,7 @@ export const dedupeSpecs = (specs: ReadonlyArray<PackageSpec>): ReadonlyArray<Pa
 	const seen = new Set<string>();
 	const out: Array<PackageSpec> = [];
 	for (const spec of specs) {
-		const key = formatSpec(spec);
+		const key = `${spec.ecosystem ?? ""}:${spec.name}@${formatSelector(spec.selector)}`;
 		if (seen.has(key)) continue;
 		seen.add(key);
 		out.push(spec);

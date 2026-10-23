@@ -25,7 +25,8 @@ import {
 	RegistryUnreachableError,
 } from "../src/errors.js";
 import type { DistHash, Edge, PackageDist, PackageManifest, Packument } from "../src/registry.js";
-import { Registry } from "../src/registry.js";
+import type { Registry } from "../src/registry.js";
+import { Registries } from "../src/registry.js";
 import type { FakeMetadata } from "./fake-ecosystem.js";
 
 /** One file of a version that publishes several. */
@@ -276,11 +277,15 @@ export const makeFakeRegistry = (
 	return { service, log };
 };
 
-/** Layer form, for `Effect.provide`. */
+/** `Registries` whose one backend, `service`, fetches for every ecosystem. */
+export const layerServing = (service: Registry.Service): Layer.Layer<Registries> =>
+	Layer.succeed(Registries)({ of: () => service });
+
+/** Layer form, for `Effect.provide`, fetching for every ecosystem. */
 export const layerFakeRegistry = (
 	catalog: Catalog,
 	options: FakeRegistryOptions = {},
-): Layer.Layer<Registry> => Layer.succeed(Registry)(makeFakeRegistry(catalog, options).service);
+): Layer.Layer<Registries> => layerServing(makeFakeRegistry(catalog, options).service);
 
 const edgesIn = (
 	block: Record<string, string> | undefined,

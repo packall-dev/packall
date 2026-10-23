@@ -2,8 +2,8 @@
 
 The registry-agnostic engine behind packall. It resolves package specs, walks their
 dependency closures, verifies downloads, and writes registry-shaped bundle artifacts.
-The engine does not know how a registry speaks HTTP: that boundary is the `Registry`
-service.
+The engine does not know how a registry speaks HTTP: that boundary is the `Registries`
+service, which holds one `Registry` backend for each ecosystem.
 
 ## Install
 
@@ -16,8 +16,10 @@ archive support is available explicitly from `@packall/core/node`.
 
 ## Registry service
 
-Implement or provide `Registry` when embedding the engine. A registry backend supplies
-four operations:
+Implement or provide a `Registry` for each ecosystem when embedding the engine, and hand the
+backends over together with `layerRegistries({ [ecosystem.id]: backendLayer })`. The engine
+fetches each package from its own ecosystem's backend. A registry backend supplies four
+operations:
 
 - `preflight` checks that the registry is reachable.
 - `candidates(name)` lists the registries to ask for a package, in order. A backend with one
@@ -40,9 +42,10 @@ The specs you pass in are parsed by an ecosystem, not by the engine. An ecosyste
 a router. `parseSpec` and `parseSpecs` route each spec by its prefix, so `pinned:react@18.2.0`
 goes to the ecosystem whose id is `pinned`, and a spec with no prefix goes to the default.
 
-Each ecosystem also writes its own packages with `formatPackage`. `formatPackage(pkg, ecosystems)`
-adds the ecosystem's prefix exactly when it is not the run's default, and the engine prints every
-package that way. Pass the router to the engine as `ecosystems` in its options.
+Each ecosystem also writes its own packages with `formatPackage`, and its specs with
+`formatSpec`. `formatPackage(pkg, ecosystems)` adds the ecosystem's prefix exactly when it is not
+the run's default, and the engine prints every package that way. `formatSpec(spec, ecosystems)`
+prefixes a spec the same way. Pass the router to the engine as `ecosystems` in its options.
 
 An ecosystem reads its own input files too. `readInputFile(path, ecosystems, options)` reads the
 file and hands its content to the default ecosystem's `readInputFile`, which returns the specs and,
@@ -88,7 +91,6 @@ import {
 	makeEcosystems,
 	NoMatchingVersionsError,
 	parseSpec,
-	Registry,
 	UnrecognizedInputFileError,
 	VersionNotFoundError,
 } from "@packall/core";
@@ -114,6 +116,10 @@ class PinnedEcosystem extends Ecosystem {
 
 	formatPackage(name: string, version: string): string {
 		return `${name}@${version}`;
+	}
+
+	formatSpec(name: string, selector: Selector): string {
+		return `${name}@${formatSelector(selector)}`;
 	}
 
 	readInputFile(filePath: string): Result.Result<InputFileResult, UnrecognizedInputFileError> {
@@ -168,9 +174,8 @@ class PinnedEcosystem extends Ecosystem {
 const ecosystems = makeEcosystems(new PinnedEcosystem());
 
 const program = Effect.gen(function* () {
-	// The surrounding Effect runtime provides Registry, Progress, filesystem,
+	// The surrounding Effect runtime provides Registries, Progress, filesystem,
 	// crypto, and the Node archive layer.
-	yield* Registry;
 	const spec = yield* Effect.fromResult(parseSpec("react@18.2.0", ecosystems));
 	return yield* bundle([spec], {
 		...defaultBundleOptions,
@@ -181,8 +186,8 @@ const program = Effect.gen(function* () {
 });
 ```
 
-In practice, compose the program with an Effect layer that provides `Registry`,
-`Progress`, and the archive backend. The public API also exposes `plan`, `resolve`,
+In practice, compose the program with an Effect layer that provides `Registries`, built
+with `layerRegistries`, `Progress`, and the archive backend. The public API also exposes `plan`, `resolve`,
 `resolveLocked`, `bundleLocked`, `readInputFile`, `readSpecFile`, and manifest helpers for
 applications that need more control than `bundle` provides.
 

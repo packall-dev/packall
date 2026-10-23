@@ -1,9 +1,8 @@
-import { ecosystemOf } from "./ecosystem/ecosystems.js";
+import { ecosystemOf, formatSpec } from "./ecosystem/ecosystems.js";
 import { bundlePath } from "./layout.js";
 import type { BundleOptions } from "./options.js";
 import type { PackageKey, Resolution, ResolvedPackage } from "./resolve.js";
 import { keyOf } from "./resolve.js";
-import { formatSpec } from "./spec.js";
 
 /** Schema version, bumped when the shape changes incompatibly. */
 export const MANIFEST_VERSION = 1;
@@ -125,9 +124,11 @@ export const buildManifest = (input: {
 		tool: { name: "packall", version: input.toolVersion },
 		createdAt: (input.createdAt ?? new Date()).toISOString(),
 		registry: input.registry,
-		requested: input.resolution.roots.map((root) => formatSpec(root.spec)),
+		requested: input.resolution.roots.map((root) =>
+			formatSpec(root.spec, input.options.ecosystems),
+		),
 		roots: input.resolution.roots.map((root) => ({
-			spec: formatSpec(root.spec),
+			spec: formatSpec(root.spec, input.options.ecosystems),
 			versions: root.versions,
 			packageCount: root.closure.filter((key) => includedKeys.has(key)).length,
 		})),

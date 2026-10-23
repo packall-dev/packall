@@ -28,6 +28,7 @@ import {
 } from "../src/errors.js";
 import type { Edge, PackageDist, PackageManifest, Packument } from "../src/registry.js";
 import type { PackageSpec, Selector } from "../src/spec.js";
+import { formatSelector } from "../src/spec.js";
 
 /** What a fake package carries: the platforms it is published for, when it names any. */
 export type FakeMetadata = { readonly platforms?: ReadonlyArray<string> | undefined };
@@ -137,6 +138,10 @@ export class FakeEcosystem extends Ecosystem<undefined, FakeMetadata> {
 
 	formatPackage(name: string, version: string): string {
 		return `${name}${this.options.separator ?? "@"}${version}`;
+	}
+
+	formatSpec(name: string, selector: Selector): string {
+		return `${name}${this.options.separator ?? "@"}${formatSelector(selector)}`;
 	}
 
 	/** Reads a manifest with one spec on each line, and refuses any other content. */

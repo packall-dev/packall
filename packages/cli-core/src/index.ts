@@ -73,4 +73,14 @@ export {
 	toText,
 } from "./summary.js";
 
-export { bar, bytes, duration, eta, fit, pluralize, seconds, truncateStart } from "./format.js";
+export {
+	bar,
+	bytes,
+	duration,
+	eta,
+	fit,
+	pluralize,
+	redactCredentials,
+	seconds,
+	truncateStart,
+} from "./format.js";

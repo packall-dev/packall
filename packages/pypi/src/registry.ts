@@ -1,0 +1,303 @@
+import type { NonEmptyReadonlyArray } from "effect/Array";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as HttpClient from "effect/http/HttpClient";
+import type * as HttpClientResponse from "effect/http/HttpClientResponse";
+import * as Layer from "effect/Layer";
+import * as Schedule from "effect/Schedule";
+
+import type { BundlerError, PackageDist, PackageManifest } from "@packall/core";
+import {
+	AuthenticationError,
+	connectTimeoutFor,
+	PackageNotFoundError,
+	Registry,
+	RegistryResponseError,
+	RegistryResponseUnavailableError,
+	RegistryUnreachableError,
+	TransportFailureVisibility,
+} from "@packall/core";
+import { normalizeName } from "./names.js";
+import type { PypiPackument } from "./project-page.js";
+import { parseProjectPage } from "./project-page.js";
+
+/** The index a run asks when it names none. */
+export const DEFAULT_INDEX = "https://pypi.org/simple/";
+
+/** How long one request may take, in milliseconds, when the options name no ceiling. */
+const DEFAULT_REQUEST_TIMEOUT_MS = 10_000;
+
+/** The media type of a PEP 691 JSON page. */
+export const SIMPLE_JSON = "application/vnd.pypi.simple.v1+json";
+
+/** Configuration for the PyPI backend. */
+export type PypiRegistryOptions = {
+	/**
+	 * The Simple API indexes to ask for a project, in order. The engine asks
+	 * the first, and the ones after it only when the run allows a fallback.
+	 * Defaults to `DEFAULT_INDEX` alone.
+	 */
+	readonly indexes?: ReadonlyArray<string> | undefined;
+	/** Ceiling on a single request. */
+	readonly requestTimeoutMs?: number | undefined;
+	/** Shorter ceiling on the preflight check, so a dead network is reported quickly. */
+	readonly preflightTimeoutMs?: number | undefined;
+	/** Attempts after the first for a failure worth repeating. Defaults to 3. */
+	readonly retries?: number | undefined;
+	/** Skip the preflight check, for a host where it cannot work. */
+	readonly skipPreflight?: boolean | undefined;
+	/** Information available when the HTTP client rejects without yielding a response. */
+	readonly transportFailureVisibility?: TransportFailureVisibility | undefined;
+};
+
+/**
+ * The PyPI backend's service. It is a `Registry.Service` whose packuments keep
+ * PyPI's own types, so one can be handed straight to `PypiEcosystem`.
+ */
+export type PypiRegistryService = Omit<Registry.Service, "packument"> & {
+	readonly packument: (
+		packageName: string,
+		registry: string,
+	) => Effect.Effect<PypiPackument, BundlerError>;
+};
+
+/** `index` with the one trailing `/` a project's path is appended to. */
+export const normalizeIndex = (index: string): string =>
+	index.endsWith("/") ? index : `${index}/`;
+
+/** Which failures are worth another attempt: no answer at all, a 5xx and a 429. */
+const isTransient = (error: BundlerError): boolean => {
+	switch (error._tag) {
+		case "RegistryUnreachableError":
+		case "RegistryResponseUnavailableError":
+			return true;
+		case "RegistryResponseError":
+			return error.status === undefined || error.status >= 500 || error.status === 429;
+		default:
+			return false;
+	}
+};
+
+/** The first media type a `Content-Type` header names, without its parameters. */
+const mediaType = (response: HttpClientResponse.HttpClientResponse): string =>
+	(response.headers["content-type"] ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
+
+const describe = (cause: unknown): string =>
+	cause instanceof Error ? cause.message : String(cause);
+
+/**
+ * Builds the backend for Simple API indexes, spoken in PEP 691 JSON.
+ *
+ * A project's page is fetched once per run and its files are downloaded from
+ * the URLs it lists. An index that answers with HTML is refused, naming the
+ * media type it sent.
+ */
+export const make = (
+	options: PypiRegistryOptions = {},
+): Effect.Effect<PypiRegistryService, never, HttpClient.HttpClient> =>
+	Effect.gen(function* () {
+		// File hosts, and indexes that proxy one, answer with redirects. Effect's
+		// implementation drops `authorization` when one crosses origins.
+		const client = HttpClient.followRedirects(yield* HttpClient.HttpClient);
+		const [given, ...others] = (options.indexes ?? []).map(normalizeIndex);
+		const candidates: NonEmptyReadonlyArray<string> = [given ?? DEFAULT_INDEX, ...others];
+		const [first] = candidates;
+		const requestTimeoutMs = options.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
+		const preflightTimeoutMs =
+			options.preflightTimeoutMs ?? connectTimeoutFor(requestTimeoutMs);
+		const visibility =
+			options.transportFailureVisibility ?? TransportFailureVisibility.Detailed;
+		const retry = Schedule.exponential(Duration.millis(400)).pipe(
+			Schedule.upTo({ times: Math.max(0, options.retries ?? 3) }),
+		);
+
+		const get = (
+			url: string,
+			registry: string,
+			accept: string,
+			packageName: string,
+		): Effect.Effect<HttpClientResponse.HttpClientResponse, BundlerError> =>
+			client
+				.get(url, {
+					headers: {
+						accept,
+						"user-agent": "packall (+https://www.npmjs.com/package/@packall/cli)",
+					},
+				})
+				.pipe(
+					Effect.mapError((cause): BundlerError =>
+						visibility === TransportFailureVisibility.Opaque
+							? new RegistryResponseUnavailableError(registry, packageName, {
+									cause,
+								})
+							: new RegistryUnreachableError(registry, describe(cause), { cause }),
+					),
+					Effect.flatMap(
+						(
+							response,
+						): Effect.Effect<HttpClientResponse.HttpClientResponse, BundlerError> => {
+							const { status } = response;
+							if (status === 404) {
+								return Effect.fail(new PackageNotFoundError(packageName, registry));
+							}
+							if (status === 401 || status === 403) {
+								return Effect.fail(
+									new AuthenticationError(registry, status, packageName),
+								);
+							}
+							if (status < 200 || status >= 300) {
+								return Effect.fail(
+									new RegistryResponseError(url, `HTTP ${status}`, { status }),
+								);
+							}
+							return Effect.succeed(response);
+						},
+					),
+					Effect.timeoutOrElse({
+						duration: Duration.millis(requestTimeoutMs),
+						orElse: () =>
+							Effect.fail(
+								new RegistryUnreachableError(
+									registry,
+									`request timed out after ${requestTimeoutMs}ms`,
+									{ timeoutMs: requestTimeoutMs },
+								),
+							),
+					}),
+				);
+
+		// By URL, so a project is read once however many specs name it.
+		const cache = new Map<string, PypiPackument>();
+
+		const packument = (
+			packageName: string,
+			registry: string,
+		): Effect.Effect<PypiPackument, BundlerError> =>
+			Effect.gen(function* () {
+				const url = `${registry}${normalizeName(packageName)}/`;
+				const cached = cache.get(url);
+				if (cached !== undefined) return cached;
+
+				// Only the request is repeated. A page the backend cannot read reads the
+				// same way however often it is fetched.
+				const response = yield* get(url, registry, SIMPLE_JSON, packageName).pipe(
+					Effect.retry({ while: isTransient, schedule: retry }),
+				);
+				const result = yield* Effect.gen(function* () {
+					const type = mediaType(response);
+					if (type !== SIMPLE_JSON) {
+						return yield* Effect.fail(
+							new RegistryResponseError(
+								url,
+								`the index answered with ${type || "no media type"}, and only PEP 691 JSON is read`,
+							),
+						);
+					}
+
+					const body = yield* response.json.pipe(
+						Effect.mapError(
+							(cause): BundlerError =>
+								new RegistryResponseError(url, "response was not valid JSON", {
+									cause,
+								}),
+						),
+					);
+					// A relative file URL is read against the page that answered, which
+					// a redirect can move away from the one asked for.
+					const page = parseProjectPage(body, response.url);
+					switch (page._tag) {
+						case "Read":
+							return page.packument;
+						case "Malformed":
+							return yield* Effect.fail(
+								new RegistryResponseError(
+									url,
+									"response is not a PEP 691 project page",
+								),
+							);
+						case "UnsupportedVersion":
+							return yield* Effect.fail(
+								new RegistryResponseError(
+									url,
+									`the page is Simple API ${page.version}, and only 1.x is read`,
+								),
+							);
+					}
+				});
+
+				cache.set(url, result);
+				return result;
+			});
+
+		const download = (
+			manifest: PackageManifest,
+			dist: PackageDist,
+			registry: string,
+		): Effect.Effect<Uint8Array, BundlerError> =>
+			get(dist.tarball, registry, "application/octet-stream, */*", manifest.name).pipe(
+				Effect.flatMap((response) =>
+					response.arrayBuffer.pipe(
+						Effect.mapError(
+							(cause): BundlerError =>
+								new RegistryResponseError(
+									dist.tarball,
+									"could not read the response body",
+									{ cause },
+								),
+						),
+					),
+				),
+				Effect.map((buffer) => new Uint8Array(buffer)),
+				Effect.retry({ while: isTransient, schedule: retry }),
+			);
+
+		// Any HTTP answer shows the host is reachable. HEAD keeps the check cheap
+		// on an index whose root page lists every project it holds.
+		const preflight: Effect.Effect<void, BundlerError> =
+			options.skipPreflight === true
+				? Effect.void
+				: client.head(first).pipe(
+						Effect.mapError(
+							(cause): BundlerError =>
+								new RegistryUnreachableError(first, describe(cause), { cause }),
+						),
+						Effect.flatMap((response) =>
+							response.status >= 500
+								? Effect.fail(
+										new RegistryUnreachableError(
+											first,
+											`index returned HTTP ${response.status}`,
+										),
+									)
+								: Effect.void,
+						),
+						Effect.timeoutOrElse({
+							duration: Duration.millis(preflightTimeoutMs),
+							orElse: () =>
+								Effect.fail(
+									new RegistryUnreachableError(
+										first,
+										`no response within ${preflightTimeoutMs}ms`,
+										{ timeoutMs: preflightTimeoutMs },
+									),
+								),
+						}),
+					);
+
+		return {
+			kind: "pypi",
+			candidates: () => candidates,
+			preflight,
+			packument,
+			download,
+		};
+	});
+
+/**
+ * Provides `Registry` backed by Simple API indexes.
+ *
+ * Requires an `HttpClient`, which the host supplies.
+ */
+export const layer = (
+	options: PypiRegistryOptions = {},
+): Layer.Layer<Registry, never, HttpClient.HttpClient> => Layer.effect(Registry)(make(options));
