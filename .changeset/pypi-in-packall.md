@@ -14,3 +14,7 @@ for an ecosystem the run bundles nothing from is not used, and the run says so:
 ```
 warning: --registry pypi:https://pypi.example/simple/ is not used: this run bundles no pypi package.
 ```
+
+`--force-spec` names an archive of its own ecosystem only, and reads a version in that ecosystem's
+syntax. In a run whose default is npm, `--force-spec requests` replaces npm's `requests` archive
+and leaves PyPI's alone, which `--force-spec pypi:requests==2.32.3` names.

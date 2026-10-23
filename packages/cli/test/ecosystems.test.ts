@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -281,6 +281,52 @@ describe("a run with npm and PyPI specs", () => {
 				.soft(printed.split("\n").find((line) => line.trim().startsWith("packall ")))
 				.toContain(shown);
 			expect.soft(printed).not.toContain("FAKE_TOKEN");
+		},
+	);
+
+	it.each([
+		["npm", "npm", "demo", true],
+		["npm", "npm", "npm:demo", true],
+		["npm", "npm", "demo@1.0.0", true],
+		["npm", "npm", "pypi:demo", false],
+		["npm", "pypi", "demo", false],
+		["npm", "pypi", "npm:demo", false],
+		["npm", "pypi", "demo@1.0.0", false],
+		["npm", "pypi", "pypi:demo", true],
+		["npm", "pypi", "pypi:demo==1.0", true],
+		["npm", "pypi", "pypi:demo==2.0", false],
+		["pypi", "pypi", "demo", true],
+		["pypi", "pypi", "demo==1.0", true],
+		["pypi", "npm", "demo", false],
+		["pypi", "npm", "npm:demo@1.0.0", true],
+	] as const)(
+		"with %s as the default, takes the %s archive as named by --force-spec %s: %s",
+		async (defaultId, existing, force, replaced) => {
+			const out = join(dir, "out");
+			const archives = { npm: "demo@1.0.0.tgz", pypi: "demo==1.0.tgz" };
+			const argv =
+				defaultId === "npm"
+					? ["demo@1.0.0", "pypi:demo==1.0"]
+					: ["-e", "pypi", "npm:demo@1.0.0", "demo==1.0"];
+			await run(bundleCommand, [...argv, "--layout", "per-spec", "--out", out]);
+			// Only one archive is in the way, since an unnamed one stops the whole run.
+			await rm(join(out, archives[existing === "npm" ? "pypi" : "npm"]));
+			await writeFile(join(out, archives[existing]), "before");
+
+			await run(bundleCommand, [
+				...argv,
+				"--layout",
+				"per-spec",
+				"--out",
+				out,
+				"--no-force",
+				"--force-spec",
+				force,
+			]);
+
+			expect((await readFile(join(out, archives[existing]), "utf8")) !== "before").toBe(
+				replaced,
+			);
 		},
 	);
 

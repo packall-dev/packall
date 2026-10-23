@@ -94,3 +94,6 @@ class StubEcosystem extends Ecosystem {
 
 /** A run whose default ecosystem is a stub with the id `npm`. */
 export const stubRun = makeEcosystems(new StubEcosystem("npm"));
+
+/** A run like `stubRun` whose specs may also name a second stub, `pypi`. */
+export const stubMixedRun = makeEcosystems(new StubEcosystem("npm"), [new StubEcosystem("pypi")]);
