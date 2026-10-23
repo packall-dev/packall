@@ -24,7 +24,14 @@ import {
 	PackageNotFoundError,
 	RegistryUnreachableError,
 } from "../src/errors.js";
-import type { DistHash, Edge, PackageDist, PackageManifest, Packument } from "../src/registry.js";
+import type {
+	DistHash,
+	Edge,
+	FileMetadata,
+	PackageDist,
+	PackageManifest,
+	Packument,
+} from "../src/registry.js";
 import type { Registry } from "../src/registry.js";
 import { Registries } from "../src/registry.js";
 import type { FakeMetadata } from "./fake-ecosystem.js";
@@ -38,6 +45,11 @@ type FileSpec = {
 	readonly corruptIntegrity?: boolean | undefined;
 	/** Publish with no checksum at all. */
 	readonly noIntegrity?: boolean | undefined;
+	/**
+	 * Under `perFile`, why this file cannot say what the version depends on.
+	 * Absent means it answers with the version's edges.
+	 */
+	readonly unreadable?: string | undefined;
 };
 
 /**
@@ -62,6 +74,11 @@ type VersionSpec = {
 	readonly corruptIntegrity?: boolean;
 	/** Publish with no checksum at all. */
 	readonly noIntegrity?: boolean;
+	/**
+	 * Publish the edges per file, as PyPI does: the packument lists none, and
+	 * `metadata` answers with them for each file not marked `unreadable`.
+	 */
+	readonly perFile?: boolean;
 	/**
 	 * The files the version publishes, in the order its manifest lists them.
 	 * With these, `filename`, `content` and the two checksum switches above
@@ -113,6 +130,8 @@ export type CallLog = {
 	readonly asked: Array<string>;
 	/** Each download as `<registry> <name>@<version>`. */
 	readonly served: Array<string>;
+	/** Each metadata request, by the file's name. */
+	readonly metadata: Array<string>;
 };
 
 const tarballContent = (name: string, version: string): string => `fake-tarball:${name}@${version}`;
@@ -150,7 +169,13 @@ export const makeFakeRegistry = (
 ): { readonly service: Registry.Service; readonly log: CallLog } => {
 	const registryUrl = options.registryUrl ?? "https://fake.registry.test/";
 	const catalogs: Record<string, Catalog> = { [registryUrl]: catalog, ...options.mirrors };
-	const log: CallLog = { packuments: [], downloads: [], asked: [], served: [] };
+	const log: CallLog = {
+		packuments: [],
+		downloads: [],
+		asked: [],
+		served: [],
+		metadata: [],
+	};
 	const remainingFailures = new Map<string, number>(Object.entries(options.failTimes ?? {}));
 	const remainingAbsences = new Map<string, number>(Object.entries(options.absentTimes ?? {}));
 
@@ -177,11 +202,7 @@ export const makeFakeRegistry = (
 			manifests[version] = {
 				name,
 				version,
-				edges: [
-					...edgesIn(spec.dependencies, "prod"),
-					...edgesIn(spec.optionalDependencies, "optional"),
-					...edgesIn(spec.peerDependencies, "peer"),
-				],
+				edges: spec.perFile === true ? [] : edgesOf(spec),
 				metadata: { platforms: spec.platforms },
 				deprecated: spec.deprecated,
 				dists: Arr.map(filesOf(name, version, spec), (file) => ({
@@ -247,6 +268,23 @@ export const makeFakeRegistry = (
 					: Effect.succeed(packument);
 			}),
 
+		metadata: (
+			manifest: PackageManifest,
+			dist: PackageDist,
+			registry: string,
+		): Effect.Effect<FileMetadata> =>
+			Effect.sync((): FileMetadata => {
+				log.metadata.push(dist.filename);
+				const spec = catalogs[registry]?.[manifest.name]?.[manifest.version];
+				if (spec?.perFile !== true) return { _tag: "Read", edges: manifest.edges };
+				const unreadable = filesOf(manifest.name, manifest.version, spec).find(
+					(file) => file.filename === dist.filename,
+				)?.unreadable;
+				return unreadable === undefined
+					? { _tag: "Read", edges: edgesOf(spec) }
+					: { _tag: "Unknown", reason: unreadable };
+			}),
+
 		download: (
 			manifest: PackageManifest,
 			dist: PackageDist,
@@ -286,6 +324,13 @@ export const layerFakeRegistry = (
 	catalog: Catalog,
 	options: FakeRegistryOptions = {},
 ): Layer.Layer<Registries> => layerServing(makeFakeRegistry(catalog, options).service);
+
+/** A version's edges, in the order its blocks list them. */
+const edgesOf = (spec: VersionSpec): ReadonlyArray<Edge<undefined>> => [
+	...edgesIn(spec.dependencies, "prod"),
+	...edgesIn(spec.optionalDependencies, "optional"),
+	...edgesIn(spec.peerDependencies, "peer"),
+];
 
 const edgesIn = (
 	block: Record<string, string> | undefined,

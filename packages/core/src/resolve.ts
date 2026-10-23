@@ -1,3 +1,4 @@
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 
 import type { RegistryAnswer } from "./candidates.js";
@@ -8,8 +9,9 @@ import { Phase } from "./enums/phase.js";
 import type { BundlerError } from "./errors.js";
 import type { ResolveOptions } from "./options.js";
 import * as Progress from "./progress.js";
-import type { Edge, PackageManifest } from "./registry.js";
+import type { Edge, FileMetadata, PackageDist, PackageManifest, Registry } from "./registry.js";
 import type { Registries } from "./registry.js";
+import { registryFor } from "./registry.js";
 import type { PackageSpec, Selector } from "./spec.js";
 import { formatSelector } from "./spec.js";
 
@@ -162,6 +164,11 @@ type WalkState = {
 	readonly edges: Map<PackageKey, ReadonlyArray<Task>>;
 	/** Keyed by ecosystem id and name: two registries can publish the same name. */
 	readonly packuments: Map<string, RegistryAnswer>;
+	/**
+	 * What each file said about its version's dependencies, keyed by its URL.
+	 * Held as the pending answer, so two fibers asking at once share one request.
+	 */
+	readonly metadata: Map<string, Deferred.Deferred<FileMetadata, BundlerError>>;
 	readonly warnings: Array<ResolutionWarning>;
 	/** Warnings are deduplicated — the same skipped edge appears in many walks. */
 	readonly warningKeys: Set<string>;
@@ -181,6 +188,7 @@ const makeWalkState = (
 	resolved: new Map(base.packages.map((pkg) => [keyOf(pkg), pkg])),
 	edges: new Map(),
 	packuments: new Map(answers),
+	metadata: new Map(),
 	warnings: [...base.warnings],
 	warningKeys: new Set(base.warnings.map(warningKey)),
 });
@@ -218,6 +226,65 @@ const getPackument = (
 		const first = state.packuments.get(key) ?? answer;
 		state.packuments.set(key, first);
 		return first;
+	});
+
+/** What one file says about its version's dependencies, asked of the registry once per run. */
+const fileMetadata = (
+	state: WalkState,
+	backend: Registry.Service,
+	manifest: PackageManifest,
+	dist: PackageDist,
+	registry: string,
+): Effect.Effect<FileMetadata, BundlerError> =>
+	Effect.suspend(() => {
+		const pending = state.metadata.get(dist.tarball);
+		if (pending !== undefined) return Deferred.await(pending);
+
+		const deferred = Deferred.makeUnsafe<FileMetadata, BundlerError>();
+		state.metadata.set(dist.tarball, deferred);
+		return Effect.andThen(
+			Deferred.into(backend.metadata(manifest, dist, registry), deferred),
+			Deferred.await(deferred),
+		);
+	});
+
+/**
+ * `manifest` with the edges its files declare: those of the first file its
+ * ecosystem names that the registry can read. A version none of them
+ * describes keeps no edges, with a warning naming each file and why.
+ */
+const withEdges = (
+	state: WalkState,
+	ecosystemId: string,
+	manifest: PackageManifest,
+	registry: string,
+	options: ResolveOptions,
+): Effect.Effect<PackageManifest, BundlerError, Registries> =>
+	Effect.gen(function* () {
+		const backend = yield* registryFor(ecosystemId);
+		const unread: Array<string> = [];
+		for (const dist of ecosystemOf(ecosystemId, options.ecosystems).metadataFiles(manifest)) {
+			const metadata = yield* fileMetadata(state, backend, manifest, dist, registry);
+			if (metadata._tag === "Read") {
+				return metadata.edges === manifest.edges
+					? manifest
+					: { ...manifest, edges: metadata.edges };
+			}
+			unread.push(`${dist.filename}: ${metadata.reason}`);
+		}
+
+		const printed = formatPackage(
+			{ ecosystem: ecosystemId, name: manifest.name, version: manifest.version },
+			options.ecosystems,
+		);
+		addWarning(state, {
+			from: printed,
+			message:
+				`The dependencies of ${printed} could not be read, so none of them were bundled ` +
+				`(${unread.length === 0 ? "no file to read them from" : unread.join("; ")}). ` +
+				`Add them as specs if the offline install needs them.`,
+		});
+		return manifest.edges.length === 0 ? manifest : { ...manifest, edges: [] };
 	});
 
 /* -------------------------------------------------------------------------- */
@@ -462,11 +529,11 @@ const select = (
 			}),
 		).pipe(Effect.mapError(namingRegistry(answer)));
 
-		const selection: Selection = {
-			_tag: "Selected",
-			manifests: versions.flatMap((version) => packument.versions[version] ?? []),
-			registry: answer.registry,
-		};
+		const manifests = yield* Effect.forEach(
+			versions.flatMap((version) => packument.versions[version] ?? []),
+			(manifest) => withEdges(state, task.ecosystem, manifest, answer.registry, options),
+		);
+		const selection: Selection = { _tag: "Selected", manifests, registry: answer.registry };
 		return selection;
 	}).pipe(
 		Effect.catch((error) => {

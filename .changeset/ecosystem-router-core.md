@@ -4,7 +4,7 @@
 
 **Breaking: `@packall/core` no longer parses npm specs itself.** It exports the abstract class
 `Ecosystem<EdgeMetadata, PackageMetadata>`, which each ecosystem extends. Its members are `id`,
-`parseSpec`, `formatPackage`, `formatSpec`, `readInputFile` and `lockfiles`, seven methods the walk
+`parseSpec`, `formatPackage`, `formatSpec`, `readInputFile` and `lockfiles`, eight methods the walk
 calls and five that lay out a bundle. It also exports `makeEcosystems`, which composes ecosystems
 into a router, an `Ecosystems`.
 

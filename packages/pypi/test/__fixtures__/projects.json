@@ -11,7 +11,27 @@
 	},
 	"cryptography": {
 		"versions": ["45.0.7"],
-		"files": [],
+		"files": ["cryptography-45.0.7.tar.gz"],
 		"metadata": []
+	},
+	"certifi": {
+		"versions": ["2026.10.23"],
+		"files": ["certifi-2026.10.23-py3-none-any.whl"],
+		"metadata": ["certifi-2026.10.23-py3-none-any.whl"]
+	},
+	"charset-normalizer": {
+		"versions": ["3.5.2"],
+		"files": ["charset_normalizer-3.5.2-py3-none-any.whl"],
+		"metadata": ["charset_normalizer-3.5.2-py3-none-any.whl"]
+	},
+	"idna": {
+		"versions": ["3.20"],
+		"files": ["idna-3.20-py3-none-any.whl"],
+		"metadata": ["idna-3.20-py3-none-any.whl"]
+	},
+	"urllib3": {
+		"versions": ["2.8.0"],
+		"files": ["urllib3-2.8.0-py3-none-any.whl"],
+		"metadata": ["urllib3-2.8.0-py3-none-any.whl"]
 	}
 }

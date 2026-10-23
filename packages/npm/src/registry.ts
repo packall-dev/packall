@@ -4,7 +4,7 @@ import type * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 
-import type { BundlerError, PackageDist, PackageManifest } from "@packall/core";
+import type { BundlerError, FileMetadata, PackageDist, PackageManifest } from "@packall/core";
 import {
 	AuthenticationError,
 	PackageNotFoundError,
@@ -377,8 +377,19 @@ export const make = (
 							),
 					);
 
-		return { kind: "npm", candidates, preflight, packument, download };
+		return {
+			kind: "npm",
+			candidates,
+			preflight,
+			packument,
+			metadata: edgesOfManifest,
+			download,
+		};
 	});
+
+/** A packument lists every version's dependencies, so a file adds nothing to them. */
+const edgesOfManifest = (manifest: PackageManifest): Effect.Effect<FileMetadata> =>
+	Effect.succeed({ _tag: "Read", edges: manifest.edges });
 
 /**
  * Provides `Registry` backed by the npm protocol.

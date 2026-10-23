@@ -173,6 +173,16 @@ export abstract class Ecosystem<EdgeMetadata = unknown, PackageMetadata = unknow
 	 */
 	abstract compareVersions(a: string, b: string): number;
 
+	/**
+	 * The files of a version to read its dependencies from, in the order to try
+	 * them. The engine asks the registry for each in turn, and the first it can
+	 * read gives the version's edges. A version none of them describes is
+	 * walked with no edges, and the run warns about it.
+	 */
+	abstract metadataFiles(
+		manifest: PackageManifest<EdgeMetadata, PackageMetadata>,
+	): ReadonlyArray<PackageDist>;
+
 	/** Whether this run follows an edge. One it does not follow is never resolved. */
 	abstract followsEdge(edge: Edge<EdgeMetadata>): boolean;
 

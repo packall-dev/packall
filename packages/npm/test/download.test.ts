@@ -57,6 +57,7 @@ const layerRegistry = (published: PublishedDist): Layer.Layer<Registries> => {
 			name === "demo"
 				? Effect.succeed(packument)
 				: Effect.fail(new PackageNotFoundError(name, registryUrl)),
+		metadata: (manifest) => Effect.succeed({ _tag: "Read", edges: manifest.edges }),
 		download: () => Effect.succeed(bytes),
 	});
 	return layerRegistries({ [NpmEcosystem.id]: registry });

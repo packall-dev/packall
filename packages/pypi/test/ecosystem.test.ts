@@ -1,10 +1,11 @@
 import * as Result from "effect/Result";
 import { describe, expect, it } from "vitest";
 
-import type { PackageDist } from "@packall/core";
+import type { Edge, PackageDist, VersionSelection } from "@packall/core";
 import { HashEncoding, Layout } from "@packall/core";
 import { PypiEcosystem } from "../src/ecosystem.js";
-import type { PypiPackument } from "../src/project-page.js";
+import type { PypiEdgeMetadata } from "../src/metadata/core-metadata.js";
+import type { PypiManifest, PypiPackument } from "../src/project-page.js";
 
 const pypi = new PypiEcosystem();
 
@@ -14,16 +15,53 @@ const wheel: PackageDist = {
 	hashes: [{ algorithm: "sha256", digest: "70761cfe", encoding: HashEncoding.Hex }],
 };
 
+const sdist: PackageDist = {
+	tarball: "https://files.example/requests-2.32.3.tar.gz",
+	filename: "requests-2.32.3.tar.gz",
+	hashes: [],
+};
+
+const manifest = (version: string, yanked = false): PypiManifest => ({
+	name: "requests",
+	version,
+	edges: [],
+	metadata: { yanked },
+	dists: [wheel],
+});
+
 const packument: PypiPackument = {
 	name: "requests",
 	distTags: {},
 	versions: Object.fromEntries(
-		["2.9.0", "2.10.0", "2.32.3"].map((version) => [
-			version,
-			{ name: "requests", version, edges: [], metadata: undefined, dists: [wheel] },
-		]),
+		["2.9.0", "2.10.0", "2.32.3"].map((version) => [version, manifest(version)]),
 	),
 };
+
+/** Versions with a yanked newest release, a prerelease beyond it, and one PEP 440 cannot read. */
+const ranged: PypiPackument = {
+	name: "idna",
+	distTags: {},
+	versions: {
+		"3.9": manifest("3.9"),
+		"3.10": manifest("3.10"),
+		"3.11": manifest("3.11", true),
+		"4.0rc1": manifest("4.0rc1"),
+		"2004d": manifest("2004d"),
+	},
+};
+
+const one: VersionSelection = { all: false, includePrerelease: false };
+
+const edge = (
+	requirement: string,
+	metadata: Partial<PypiEdgeMetadata> = {},
+): Edge<PypiEdgeMetadata> => ({
+	name: "idna",
+	requirement,
+	optional: false,
+	label: "requires",
+	metadata: { extras: [], marker: undefined, url: undefined, ...metadata },
+});
 
 describe("parseSpec", () => {
 	it.each([
@@ -74,30 +112,97 @@ describe("printing", () => {
 		expect
 			.soft(pypi.formatSpec("requests", { _tag: "Exact", version: "2.32.3" }))
 			.toBe("requests==2.32.3");
+		expect
+			.soft(pypi.formatSpec("idna", { _tag: "Range", range: "<4,>=2.5" }))
+			.toBe("idna<4,>=2.5");
 		expect.soft(pypi.fileSafeName("requests", "2.32.3")).toBe("requests==2.32.3");
 	});
 });
 
 describe("selectVersions", () => {
 	it("selects the version an exact pin names", () => {
-		const selected = pypi.selectVersions(packument, { _tag: "Exact", version: "2.32.3" });
+		const selected = pypi.selectVersions(packument, { _tag: "Exact", version: "2.32.3" }, one);
 
 		expect(Result.getOrThrow(selected)).toEqual(["2.32.3"]);
 	});
 
+	it("selects a yanked version an exact pin names", () => {
+		const selected = pypi.selectVersions(ranged, { _tag: "Exact", version: "3.11" }, one);
+
+		expect(Result.getOrThrow(selected)).toEqual(["3.11"]);
+	});
+
+	it.each([
+		["<4,>=2.5", one, ["3.10"]],
+		["", one, ["3.10"]],
+		[">=4.0rc1", one, ["4.0rc1"]],
+		[">=3.11,<5", one, ["4.0rc1"]],
+		["<5", { ...one, includePrerelease: true }, ["4.0rc1"]],
+		["<4", { ...one, all: true }, ["3.10", "3.9"]],
+		["<4", { ...one, all: true, maxVersions: 1 }, ["3.10"]],
+	])(
+		"selects for %j, skipping yanked releases and what PEP 440 cannot read",
+		(range, selection, versions) => {
+			const selected = pypi.selectVersions(ranged, { _tag: "Range", range }, selection);
+
+			expect(Result.getOrThrow(selected)).toEqual(versions);
+		},
+	);
+
+	it.each(["<3", ">=3.11,<4"])(
+		"names the versions there are when nothing satisfies %j",
+		(range) => {
+			const selected = pypi.selectVersions(ranged, { _tag: "Range", range }, one);
+
+			expect(Result.isFailure(selected) && selected.failure).toMatchObject({
+				_tag: "NoMatchingVersionsError",
+				selector: range,
+			});
+		},
+	);
+
 	it("names the versions there are when the pinned one has no file", () => {
-		const selected = pypi.selectVersions(packument, { _tag: "Exact", version: "9.9.9" });
+		const selected = pypi.selectVersions(packument, { _tag: "Exact", version: "9.9.9" }, one);
 
 		expect(Result.isFailure(selected) && selected.failure).toMatchObject({
 			_tag: "VersionNotFoundError",
 			available: ["2.9.0", "2.10.0", "2.32.3"],
 		});
 	});
+});
 
-	it("refuses a selector no PyPI spec writes", () => {
-		const selected = pypi.selectVersions(packument, { _tag: "Tag", tag: "latest" });
+describe("edges", () => {
+	it.each([
+		[undefined, true],
+		["python_version < '3.10'", true],
+		["extra == 'socks'", false],
+		["python_full_version >= '3.8' and extra == \"nox\"", false],
+		["'test' == extra", false],
+		["extra == 'a' or sys_platform == 'win32'", true],
+		["platform_machine == 'extra' and extra != 'x'", true],
+	])("with the marker %j, is followed: %s", (marker, followed) => {
+		expect(pypi.followsEdge(edge("<4", { marker }))).toBe(followed);
+	});
 
-		expect(Result.isFailure(selected) && selected.failure._tag).toBe("NoMatchingVersionsError");
+	it("points a specifier at its project", () => {
+		expect(pypi.edgeTarget(edge("<4,>=2.5"))).toEqual({
+			_tag: "Registry",
+			name: "idna",
+			selector: { _tag: "Range", range: "<4,>=2.5" },
+		});
+	});
+
+	it.each([
+		[edge("@ https://host/idna.whl", { url: "https://host/idna.whl" }), "a direct reference"],
+		[edge(">=two"), "not a PEP 440 version specifier"],
+	])("does not follow %j", (unsupported, reason) => {
+		expect(pypi.edgeTarget(unsupported)).toEqual({ _tag: "Unsupported", reason });
+	});
+
+	it("reads a version's dependencies from its wheels first", () => {
+		const files = pypi.metadataFiles({ ...manifest("2.32.3"), dists: [sdist, wheel] });
+
+		expect(files.map((dist) => dist.filename)).toEqual([wheel.filename, sdist.filename]);
 	});
 });
 

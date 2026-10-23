@@ -15,3 +15,27 @@ export const recorded = (name: string): Project => {
 	}
 	return { page: readFileSync(join(dir, "index.json"), "utf8"), files };
 };
+
+type PageFile = Record<string, unknown> & { readonly filename: string };
+
+/** `project` with each file entry of its page passed through `edit`, which drops one by returning nothing. */
+const editFiles = (project: Project, edit: (file: PageFile) => PageFile | undefined): Project => {
+	const page: { readonly files: ReadonlyArray<PageFile> } = JSON.parse(project.page);
+	return {
+		...project,
+		page: JSON.stringify({ ...page, files: page.files.flatMap((file) => edit(file) ?? []) }),
+	};
+};
+
+/**
+ * A recorded project whose page lists only the files whose bytes were
+ * recorded, for a run that downloads every file of a version it selects.
+ */
+export const servable = (name: string): Project => {
+	const project = recorded(name);
+	return editFiles(project, (file) => (project.files.has(file.filename) ? file : undefined));
+};
+
+/** `project` with a page that reports no PEP 658 sidecar for any file. */
+export const withoutSidecars = (project: Project): Project =>
+	editFiles(project, ({ "core-metadata": _, "dist-info-metadata": __, ...file }) => file);

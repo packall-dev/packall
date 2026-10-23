@@ -51,6 +51,10 @@ class StubEcosystem extends Ecosystem {
 		return unused();
 	}
 
+	metadataFiles(): never {
+		return unused();
+	}
+
 	followsEdge(): never {
 		return unused();
 	}

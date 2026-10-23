@@ -3,14 +3,20 @@ import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 
+import type { FileMetadata } from "@packall/core";
+import type { PypiEdgeMetadata } from "../src/metadata/core-metadata.js";
 import type { PypiRegistryOptions } from "../src/registry.js";
 import { DEFAULT_INDEX, make, SIMPLE_JSON } from "../src/registry.js";
+import type { Project } from "./fake-index.js";
 import { makeFakeIndex } from "./fake-index.js";
-import { recorded } from "./fixtures.js";
+import { recorded, withoutSidecars } from "./fixtures.js";
 
 const INDEX = "https://pypi.test/simple/";
 const WHEEL =
 	"https://files.pythonhosted.org/packages/f9/9b/335f9764261e915ed497fcdeb11df5dfd6f7bf257d4a6a2a686d80da4d54/requests-2.32.3-py3-none-any.whl";
+
+const WHEEL_NAME = "requests-2.32.3-py3-none-any.whl";
+const SDIST_NAME = "requests-2.32.3.tar.gz";
 
 const MOVED = "https://cdn.test/simple/demo/";
 const MOVED_FILE = "https://cdn.test/files/demo-1.0.tar.gz";
@@ -27,8 +33,11 @@ const movedPage = () =>
 	);
 
 /** A backend asking the fake index, with no retries, and the log of what it fetched. */
-const backend = (options: PypiRegistryOptions = {}) => {
-	const index = makeFakeIndex([recorded("requests")]);
+const backend = (
+	options: PypiRegistryOptions = {},
+	projects: ReadonlyArray<Project> = [recorded("requests")],
+) => {
+	const index = makeFakeIndex(projects);
 	return Effect.map(
 		make({ indexes: [INDEX], retries: 0, ...options }).pipe(
 			Effect.provideService(HttpClient.HttpClient, index.client),
@@ -36,6 +45,33 @@ const backend = (options: PypiRegistryOptions = {}) => {
 		(service) => ({ service, log: index.log }),
 	);
 };
+
+/** What `project`'s backend reads about the dependencies of one of its files, and what it fetched. */
+const metadataOf = (project: Project, name: string, version: string, filename: string) =>
+	Effect.gen(function* () {
+		const { service, log } = yield* backend({}, [project]);
+		const manifest = (yield* service.packument(name, INDEX)).versions[version];
+		const dist = manifest?.dists.find((file) => file.filename === filename);
+		if (manifest === undefined || dist === undefined)
+			throw new Error(`${filename} is not on the page`);
+		const metadata = yield* service.metadata(manifest, dist, INDEX);
+		return { metadata, log: log.slice(1), url: dist.tarball };
+	});
+
+/** requests' `Requires-Dist`, as edges carry them. */
+const REQUESTS_EDGES = [
+	["charset-normalizer", "<4,>=2", undefined],
+	["idna", "<4,>=2.5", undefined],
+	["urllib3", "<3,>=1.21.1", undefined],
+	["certifi", ">=2017.4.17", undefined],
+	["pysocks", "!=1.5.7,>=1.5.6", "extra == 'socks'"],
+	["chardet", "<6,>=3.0.2", "extra == 'use_chardet_on_py3'"],
+];
+
+const edgesOf = (metadata: FileMetadata<PypiEdgeMetadata>) =>
+	metadata._tag === "Read"
+		? metadata.edges.map((edge) => [edge.name, edge.requirement, edge.metadata.marker])
+		: metadata;
 
 /** A backend whose every request is answered with `response`. */
 const answering = (response: () => Response) =>
@@ -81,6 +117,96 @@ describe("the PyPI backend", () => {
 			expect.soft(log).toEqual([`${INDEX}requests/`, WHEEL]);
 		}),
 	);
+
+	describe("the dependencies of a file", () => {
+		it.effect("are read from the wheel's PEP 658 sidecar", () =>
+			Effect.gen(function* () {
+				const { metadata, log } = yield* metadataOf(
+					recorded("requests"),
+					"requests",
+					"2.32.3",
+					WHEEL_NAME,
+				);
+
+				expect.soft(edgesOf(metadata)).toEqual(REQUESTS_EDGES);
+				expect.soft(log).toEqual([`${WHEEL}.metadata`]);
+			}),
+		);
+
+		it.effect("are read from the wheel's ZIP directory by byte range, without a sidecar", () =>
+			Effect.gen(function* () {
+				const { metadata, log } = yield* metadataOf(
+					withoutSidecars(recorded("requests")),
+					"requests",
+					"2.32.3",
+					WHEEL_NAME,
+				);
+
+				expect.soft(edgesOf(metadata)).toEqual(REQUESTS_EDGES);
+				expect.soft(log).toEqual([`${WHEEL} bytes=-65536`]);
+			}),
+		);
+
+		it.effect("fall back to the wheel when the sidecar the page reports is not served", () =>
+			Effect.gen(function* () {
+				const index = makeFakeIndex([recorded("requests")]);
+				const service = yield* make({ indexes: [INDEX], retries: 0 }).pipe(
+					Effect.provideService(
+						HttpClient.HttpClient,
+						HttpClient.make((request, url) =>
+							url.href.endsWith(".metadata")
+								? Effect.succeed(
+										HttpClientResponse.fromWeb(
+											request,
+											new Response(null, { status: 404 }),
+										),
+									)
+								: index.client.execute(request),
+						),
+					),
+				);
+				const manifest = (yield* service.packument("requests", INDEX)).versions["2.32.3"];
+				if (manifest === undefined) throw new Error("2.32.3 is not on the page");
+
+				expect(
+					edgesOf(yield* service.metadata(manifest, manifest.dists[0], INDEX)),
+				).toEqual(REQUESTS_EDGES);
+			}),
+		);
+
+		it.effect("are read from an sdist's PKG-INFO when PEP 643 makes it static", () =>
+			Effect.gen(function* () {
+				const { metadata, log, url } = yield* metadataOf(
+					recorded("cryptography"),
+					"cryptography",
+					"45.0.7",
+					"cryptography-45.0.7.tar.gz",
+				);
+
+				expect.soft(metadata._tag === "Read" && metadata.edges.length).toBe(23);
+				expect
+					.soft(edgesOf(metadata))
+					.toContainEqual(["cffi", ">=1.14", "platform_python_implementation != 'PyPy'"]);
+				expect.soft(log).toEqual([url]);
+			}),
+		);
+
+		it.effect("are unknown for an sdist whose PKG-INFO a build may change", () =>
+			Effect.gen(function* () {
+				const { metadata } = yield* metadataOf(
+					recorded("requests"),
+					"requests",
+					"2.32.3",
+					SDIST_NAME,
+				);
+
+				expect(metadata).toEqual({
+					_tag: "Unknown",
+					reason: "its PKG-INFO is Metadata-Version 2.1, whose dependencies a build may change",
+				});
+			}),
+		);
+	});
 
 	it.effect("asks the indexes it is given, in order, and pypi.org without any", () =>
 		Effect.gen(function* () {

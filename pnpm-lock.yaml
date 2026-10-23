@@ -271,6 +271,12 @@ importers:
       '@packall/core':
         specifier: workspace:*
         version: link:../core
+      '@renovatebot/pep440':
+        specifier: ^5.0.1
+        version: 5.0.1
+      modern-tar:
+        specifier: ^0.8.4
+        version: 0.8.4
     devDependencies:
       '@effect/platform-node':
         specifier: 4.0.0
@@ -1939,6 +1945,10 @@ packages:
     engines: {node: '>= 20.0.0'}
     peerDependencies:
       '@redis/client': ^6.3.0
+
+  '@renovatebot/pep440@5.0.1':
+    resolution: {integrity: sha512-KmMz+X68YvrS6aN6TJWtDiH8aCIL2Igcvceh17STHxMUN3KxXsC24COoOXjMOl/Gb+okBwwduMm8PY/WY/0Cpg==}
+    engines: {node: ^22.11.0 || >=24.10.0, pnpm: '>=10.0.0'}
 
   '@rolldown/binding-android-arm-eabi@1.2.8':
     resolution: {integrity: sha512-tN5aztYkKCte4i5SIrrz5yK/HMjEuCqCSCJa418jOV8tZ1cBY3YF2otxB1ktPxzsLA1BeTqwapK0bfjxNvHJVw==}
@@ -7536,6 +7546,8 @@ snapshots:
   '@redis/time-series@6.3.0(@redis/client@6.3.0)':
     dependencies:
       '@redis/client': 6.3.0
+
+  '@renovatebot/pep440@5.0.1': {}
 
   '@rolldown/binding-android-arm-eabi@1.2.8':
     optional: true

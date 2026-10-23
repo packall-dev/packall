@@ -11,6 +11,7 @@ import type {
 	LockfileError,
 	LockfileName,
 	NoMatchingVersionsError,
+	PackageDist,
 	PackageSpec,
 	PlatformFilter,
 	Selector,
@@ -273,6 +274,11 @@ export class NpmEcosystem extends Ecosystem<NpmEdgeMetadata, NpmConstraints> {
 
 	compareVersions(a: string, b: string): number {
 		return compareVersions(a, b);
+	}
+
+	/** The version's one tarball, whose packument entry already lists its dependencies. */
+	metadataFiles(manifest: NpmManifest): ReadonlyArray<PackageDist> {
+		return manifest.dists;
 	}
 
 	/** Every `prod` edge, and an `optional`, `peer` or `dev` one unless the options turn it off. */

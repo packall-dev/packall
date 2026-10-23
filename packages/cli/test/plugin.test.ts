@@ -65,6 +65,7 @@ const layerRegistry = Layer.succeed(Registry)({
 						"it publishes x alone",
 					),
 				),
+	metadata: () => Effect.succeed({ _tag: "Read", edges: [] }),
 	download: () => Effect.succeed(new Uint8Array()),
 });
 

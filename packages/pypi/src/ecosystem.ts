@@ -1,6 +1,8 @@
+import * as Pep440 from "@renovatebot/pep440";
 import * as Result from "effect/Result";
 
 import type {
+	Edge,
 	EdgeTarget,
 	ImportGuideSection,
 	InvalidSpecError,
@@ -9,6 +11,7 @@ import type {
 	PackageDist,
 	PackageSpec,
 	Selector,
+	VersionSelection,
 } from "@packall/core";
 import {
 	Ecosystem,
@@ -18,8 +21,10 @@ import {
 	VersionNotFoundError,
 } from "@packall/core";
 import { importGuideSection } from "./import-guide.js";
+import type { PypiEdgeMetadata } from "./metadata/core-metadata.js";
+import { requiresExtra } from "./metadata/requirement.js";
 import { normalizeName } from "./names.js";
-import type { PypiPackument } from "./project-page.js";
+import type { PypiManifest, PypiPackageMetadata, PypiPackument } from "./project-page.js";
 import { parseSpec } from "./spec.js";
 
 /** PyPI's keys in a file's entry in a bundle's manifest. */
@@ -31,14 +36,20 @@ export type PypiManifestEntry = {
 // Release segments compare as numbers, so `2.10.0` follows `2.9.0`.
 const collator = new Intl.Collator("en", { numeric: true });
 
+const isWheel = (dist: PackageDist): boolean => dist.filename.toLowerCase().endsWith(".whl");
+
 /**
- * PyPI's rules for specs, versions and a bundle's files, for composing into a
- * router with `makeEcosystems`.
+ * PyPI's rules for specs, versions, dependencies and a bundle's files, for
+ * composing into a router with `makeEcosystems`.
  *
- * It reads an exact pin, `requests==2.32.3`, and takes every file the index
- * lists for that version. It follows no dependencies and reads no input file.
+ * A spec is an exact pin, `requests==2.32.3`, and takes every file the index
+ * lists for that version. A dependency's PEP 440 specifier takes its newest
+ * final release that is not yanked. A dependency asked for only with an extra
+ * is not followed, since no spec asks for an extra. Any other environment
+ * marker is not evaluated: its dependency is followed, and the run carries on
+ * without it when it cannot be resolved. It reads no input file.
  */
-export class PypiEcosystem extends Ecosystem<undefined, undefined> {
+export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetadata> {
 	/** PyPI's id, for code that names the ecosystem without building one. */
 	static readonly id = "pypi";
 
@@ -54,8 +65,16 @@ export class PypiEcosystem extends Ecosystem<undefined, undefined> {
 		return `${name}==${version}`;
 	}
 
+	/** An exact pin as `requests==2.32.3`, and a specifier after the name: `idna<4,>=2.5`. */
 	formatSpec(name: string, selector: Selector): string {
-		return `${name}==${formatSelector(selector)}`;
+		switch (selector._tag) {
+			case "Exact":
+				return `${name}==${selector.version}`;
+			case "Range":
+				return `${name}${selector.range}`;
+			case "Tag":
+				return name;
+		}
 	}
 
 	/** Refuses every file: no Python input file is read yet. */
@@ -67,23 +86,54 @@ export class PypiEcosystem extends Ecosystem<undefined, undefined> {
 
 	/**
 	 * The version an exact pin names, spelled as the index's file names spell
-	 * it. Fails with `VersionNotFoundError` when no file holds that version.
+	 * it, yanked or not. For a PEP 440 specifier, the newest version it admits
+	 * that is valid PEP 440 and not yanked. A prerelease counts when
+	 * `selection` admits them, when the specifier names one, or when no final
+	 * release satisfies it. With `selection.all`, every such version, newest
+	 * first.
+	 *
+	 * Fails with `VersionNotFoundError` when no file holds a pinned version,
+	 * and with `NoMatchingVersionsError` when no version satisfies a
+	 * specifier.
 	 */
 	selectVersions(
 		packument: PypiPackument,
 		selector: Selector,
+		selection: VersionSelection,
 	): Result.Result<ReadonlyArray<string>, VersionNotFoundError | NoMatchingVersionsError> {
 		const available = Object.keys(packument.versions).toSorted((a, b) =>
 			this.compareVersions(a, b),
 		);
-		if (selector._tag !== "Exact") {
-			return Result.fail(
-				new NoMatchingVersionsError(packument.name, formatSelector(selector), available),
-			);
+		if (selector._tag === "Exact") {
+			return Object.hasOwn(packument.versions, selector.version)
+				? Result.succeed([selector.version])
+				: Result.fail(
+						new VersionNotFoundError(packument.name, selector.version, available),
+					);
 		}
-		return Object.hasOwn(packument.versions, selector.version)
-			? Result.succeed([selector.version])
-			: Result.fail(new VersionNotFoundError(packument.name, selector.version, available));
+
+		const range = selector._tag === "Range" ? selector.range : "";
+		const candidates = Object.entries(packument.versions).flatMap(([version, manifest]) =>
+			Pep440.valid(version) === null || manifest.metadata.yanked ? [] : version,
+		);
+		// Left unset, PEP 440's own rule applies: a specifier that names a
+		// prerelease admits prereleases, and so does one only prereleases satisfy.
+		const options = { prereleases: selection.includePrerelease ? true : undefined };
+		const matches = Pep440.validRange(range)
+			? Pep440.filter(candidates, range, options).toSorted(Pep440.rcompare)
+			: [];
+		const selected = selection.all
+			? matches.slice(0, selection.maxVersions)
+			: matches.slice(0, 1);
+		return selected.length > 0
+			? Result.succeed(selected)
+			: Result.fail(
+					new NoMatchingVersionsError(
+						packument.name,
+						formatSelector(selector),
+						available,
+					),
+				);
 	}
 
 	/** Orders versions by their numbers, segment by segment. */
@@ -91,12 +141,32 @@ export class PypiEcosystem extends Ecosystem<undefined, undefined> {
 		return collator.compare(a, b);
 	}
 
-	followsEdge(): boolean {
-		return true;
+	/** Wheels first, in the page's order, then the rest. A wheel's metadata is the cheapest to read. */
+	metadataFiles(manifest: PypiManifest): ReadonlyArray<PackageDist> {
+		return [
+			...manifest.dists.filter(isWheel),
+			...manifest.dists.filter((dist) => !isWheel(dist)),
+		];
 	}
 
-	edgeTarget(): EdgeTarget {
-		return { _tag: "Unsupported", reason: "PyPI dependencies are not followed yet" };
+	/** Every dependency but one asked for only with an extra. */
+	followsEdge(edge: Edge<PypiEdgeMetadata>): boolean {
+		return !requiresExtra(edge.metadata.marker);
+	}
+
+	/** The project and its specifier. A direct reference, or a specifier PEP 440 cannot read, has none. */
+	edgeTarget(edge: Edge<PypiEdgeMetadata>): EdgeTarget {
+		if (edge.metadata.url !== undefined) {
+			return { _tag: "Unsupported", reason: "a direct reference" };
+		}
+		if (!Pep440.validRange(edge.requirement)) {
+			return { _tag: "Unsupported", reason: "not a PEP 440 version specifier" };
+		}
+		return {
+			_tag: "Registry",
+			name: edge.name,
+			selector: { _tag: "Range", range: edge.requirement },
+		};
 	}
 
 	includes(): boolean {

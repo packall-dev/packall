@@ -6,7 +6,7 @@ import type * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as Layer from "effect/Layer";
 import * as Schedule from "effect/Schedule";
 
-import type { BundlerError, PackageDist, PackageManifest } from "@packall/core";
+import type { BundlerError, FileMetadata, PackageDist, PackageManifest } from "@packall/core";
 import {
 	AuthenticationError,
 	connectTimeoutFor,
@@ -17,6 +17,11 @@ import {
 	RegistryUnreachableError,
 	TransportFailureVisibility,
 } from "@packall/core";
+import type { PypiEdgeMetadata } from "./metadata/core-metadata.js";
+import { readCoreMetadata } from "./metadata/core-metadata.js";
+import { readPkgInfo } from "./metadata/sdist.js";
+import type { ByteRange, ReadRange, Slice, ZipEntry } from "./metadata/zip.js";
+import { readZipEntry } from "./metadata/zip.js";
 import { normalizeName } from "./names.js";
 import type { PypiPackument } from "./project-page.js";
 import { parseProjectPage } from "./project-page.js";
@@ -51,14 +56,20 @@ export type PypiRegistryOptions = {
 };
 
 /**
- * The PyPI backend's service. It is a `Registry.Service` whose packuments keep
- * PyPI's own types, so one can be handed straight to `PypiEcosystem`.
+ * The PyPI backend's service. It is a `Registry.Service` whose packuments and
+ * edges keep PyPI's own types, so they can be handed straight to
+ * `PypiEcosystem`.
  */
-export type PypiRegistryService = Omit<Registry.Service, "packument"> & {
+export type PypiRegistryService = Omit<Registry.Service, "packument" | "metadata"> & {
 	readonly packument: (
 		packageName: string,
 		registry: string,
 	) => Effect.Effect<PypiPackument, BundlerError>;
+	readonly metadata: (
+		manifest: PackageManifest,
+		dist: PackageDist,
+		registry: string,
+	) => Effect.Effect<FileMetadata<PypiEdgeMetadata>, BundlerError>;
 };
 
 /** `index` with the one trailing `/` a project's path is appended to. */
@@ -85,12 +96,43 @@ const mediaType = (response: HttpClientResponse.HttpClientResponse): string =>
 const describe = (cause: unknown): string =>
 	cause instanceof Error ? cause.message : String(cause);
 
+/** `METADATA` in a wheel: in its one `.dist-info` directory, at the top. */
+const WHEEL_METADATA_RE = /^[^/]+\.dist-info\/METADATA$/;
+
+/** `Range` for a `ByteRange`. */
+const rangeHeader = (range: ByteRange): string =>
+	range._tag === "Suffix" ? `bytes=-${range.length}` : `bytes=${range.start}-${range.end}`;
+
+/** Where a 206 answer's bytes start, from `Content-Range: bytes 100-199/1000`. */
+const CONTENT_RANGE_RE = /^bytes\s+(\d+)-\d+\/(?:\d+|\*)$/i;
+
+/** Reads a core metadata file found in an archive, or says why it was not found. */
+const fromEntry = (
+	entry: ZipEntry,
+	file: string,
+	source: "wheel" | "sdist",
+): FileMetadata<PypiEdgeMetadata> =>
+	entry._tag === "Found"
+		? readCoreMetadata(new TextDecoder().decode(entry.bytes), source)
+		: { _tag: "Unknown", reason: `its ${file} could not be read: ${entry.reason}` };
+
+/**
+ * Whether a failure to read a file's metadata means only that this way of
+ * reading it did not work: the file or its sidecar is missing, or the server
+ * refused or garbled a byte range. Anything else is the index's to answer for.
+ */
+const isUnanswered = (error: BundlerError): boolean =>
+	error._tag === "PackageNotFoundError" ||
+	(error._tag === "RegistryResponseError" && !isTransient(error));
+
 /**
  * Builds the backend for Simple API indexes, spoken in PEP 691 JSON.
  *
  * A project's page is fetched once per run and its files are downloaded from
- * the URLs it lists. An index that answers with HTML is refused, naming the
- * media type it sent.
+ * the URLs it lists. A file's dependencies are read from its PEP 658 sidecar
+ * where the page reports one, from a wheel's `METADATA` through byte-range
+ * requests, or from an sdist's `PKG-INFO`. An index that answers with HTML is
+ * refused, naming the media type it sent.
  */
 export const make = (
 	options: PypiRegistryOptions = {},
@@ -116,12 +158,14 @@ export const make = (
 			registry: string,
 			accept: string,
 			packageName: string,
+			range?: ByteRange,
 		): Effect.Effect<HttpClientResponse.HttpClientResponse, BundlerError> =>
 			client
 				.get(url, {
 					headers: {
 						accept,
 						"user-agent": "packall (+https://www.npmjs.com/package/@packall/cli)",
+						...(range === undefined ? {} : { range: rangeHeader(range) }),
 					},
 				})
 				.pipe(
@@ -168,6 +212,8 @@ export const make = (
 
 		// By URL, so a project is read once however many specs name it.
 		const cache = new Map<string, PypiPackument>();
+		// The files whose page reported a PEP 658 sidecar, by URL.
+		const sidecars = new Set<string>();
 
 		const packument = (
 			packageName: string,
@@ -207,6 +253,7 @@ export const make = (
 					const page = parseProjectPage(body, response.url);
 					switch (page._tag) {
 						case "Read":
+							for (const file of page.sidecars) sidecars.add(file);
 							return page.packument;
 						case "Malformed":
 							return yield* Effect.fail(
@@ -229,27 +276,105 @@ export const make = (
 				return result;
 			});
 
+		/** The body of `url`, or of the part of it `range` names, with the response. */
+		const fetchBytes = (
+			url: string,
+			registry: string,
+			packageName: string,
+			range?: ByteRange,
+		) =>
+			get(url, registry, "application/octet-stream, */*", packageName, range).pipe(
+				Effect.flatMap((response) =>
+					response.arrayBuffer.pipe(
+						Effect.map((buffer) => ({ response, bytes: new Uint8Array(buffer) })),
+						Effect.mapError(
+							(cause): BundlerError =>
+								new RegistryResponseError(url, "could not read the response body", {
+									cause,
+								}),
+						),
+					),
+				),
+				Effect.retry({ while: isTransient, schedule: retry }),
+			);
+
+		/** Fetches part of `url`, placed in the file by `Content-Range` when the server sends part. */
+		const rangeOf =
+			(url: string, registry: string, packageName: string): ReadRange =>
+			(range) =>
+				Effect.flatMap(
+					fetchBytes(url, registry, packageName, range),
+					({ response, bytes }): Effect.Effect<Slice, BundlerError> => {
+						if (response.status !== 206) return Effect.succeed({ offset: 0, bytes });
+						const [, start] =
+							CONTENT_RANGE_RE.exec(response.headers["content-range"] ?? "") ?? [];
+						return start === undefined
+							? Effect.fail(
+									new RegistryResponseError(
+										url,
+										"a partial answer named no byte range",
+									),
+								)
+							: Effect.succeed({ offset: Number(start), bytes });
+					},
+				);
+
+		/**
+		 * What one file says about its version's dependencies, read the cheapest
+		 * way the index allows: its PEP 658 sidecar where the page reports one;
+		 * for a wheel without one, `METADATA` through a ranged read of its ZIP
+		 * directory; for an sdist, `PKG-INFO` from the downloaded file.
+		 */
+		const metadata = (
+			manifest: PackageManifest,
+			dist: PackageDist,
+			registry: string,
+		): Effect.Effect<FileMetadata<PypiEdgeMetadata>, BundlerError> =>
+			Effect.gen(function* () {
+				const url = dist.tarball.replace(/#.*$/, "");
+				const source = dist.filename.toLowerCase().endsWith(".whl") ? "wheel" : "sdist";
+
+				if (sidecars.has(dist.tarball)) {
+					const sidecar = yield* fetchBytes(
+						`${url}.metadata`,
+						registry,
+						manifest.name,
+					).pipe(
+						Effect.map(({ bytes }): Uint8Array | undefined => bytes),
+						// A sidecar the page reports and the host does not serve leaves the
+						// file itself to read.
+						Effect.catchIf(isUnanswered, () => Effect.succeed(undefined)),
+					);
+					if (sidecar !== undefined) {
+						return readCoreMetadata(new TextDecoder().decode(sidecar), source);
+					}
+				}
+
+				if (source === "wheel") {
+					const entry = yield* readZipEntry(
+						rangeOf(url, registry, manifest.name),
+						(name) => WHEEL_METADATA_RE.test(name),
+					);
+					return fromEntry(entry, "METADATA", source);
+				}
+
+				const { bytes } = yield* fetchBytes(url, registry, manifest.name);
+				return fromEntry(yield* readPkgInfo(dist.filename, bytes), "PKG-INFO", source);
+			}).pipe(
+				Effect.catchIf(isUnanswered, (error) =>
+					Effect.succeed<FileMetadata<PypiEdgeMetadata>>({
+						_tag: "Unknown",
+						reason: error.message,
+					}),
+				),
+			);
+
 		const download = (
 			manifest: PackageManifest,
 			dist: PackageDist,
 			registry: string,
 		): Effect.Effect<Uint8Array, BundlerError> =>
-			get(dist.tarball, registry, "application/octet-stream, */*", manifest.name).pipe(
-				Effect.flatMap((response) =>
-					response.arrayBuffer.pipe(
-						Effect.mapError(
-							(cause): BundlerError =>
-								new RegistryResponseError(
-									dist.tarball,
-									"could not read the response body",
-									{ cause },
-								),
-						),
-					),
-				),
-				Effect.map((buffer) => new Uint8Array(buffer)),
-				Effect.retry({ while: isTransient, schedule: retry }),
-			);
+			Effect.map(fetchBytes(dist.tarball, registry, manifest.name), ({ bytes }) => bytes);
 
 		// Any HTTP answer shows the host is reachable. HEAD keeps the check cheap
 		// on an index whose root page lists every project it holds.
@@ -289,6 +414,7 @@ export const make = (
 			candidates: () => candidates,
 			preflight,
 			packument,
+			metadata,
 			download,
 		};
 	});

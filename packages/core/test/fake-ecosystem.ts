@@ -211,6 +211,10 @@ export class FakeEcosystem extends Ecosystem<undefined, FakeMetadata> {
 		return this.options.oldestFirst === true ? compare(b, a) : compare(a, b);
 	}
 
+	metadataFiles(manifest: FakeManifest): ReadonlyArray<PackageDist> {
+		return manifest.dists;
+	}
+
 	followsEdge(edge: Edge<undefined>): boolean {
 		this.edges.add(edge.name);
 		return this.options.skip?.includes(edge.label) !== true;

@@ -625,8 +625,10 @@ later note, though no release ever had it there.
   `projects.json` asks for it. `requests` 2.32.3 has its wheel, the wheel's sidecar and, since
   item 10, its sdist, which a run that takes every file downloads. `numpy` 2.2.6 has the
   entries of its 55 files, and `cryptography` 45.0.7 the entries of its 37, among them an sdist
-  that reports `core-metadata: false`. `.gitattributes` pins the directory `-text`, because a
-  sidecar's bytes have to keep the sha256 the page gives for them.
+  that reports `core-metadata: false`, whose bytes item 11 added. Item 11 also added one version
+  of each of requests' four dependencies, with its pure-Python wheel and that wheel's sidecar.
+  `.gitattributes` pins the directory `-text`, because a sidecar's bytes have to keep the sha256
+  the page gives for them.
 - **`packages/pypi/scripts/record-index.mjs` records them, and adds without refreshing,** as
   `record-registry.mjs` does for npm. It checks each sidecar and file against the page's sha256,
   never fetches a file already recorded, and fetches a page only to add a version. A page that
@@ -685,6 +687,52 @@ Two gaps are this item's own. The PyPI backend reports a connection failure by i
 message, where npm's `describeTransport` walks down to the cause, and it retries on a fixed
 exponential schedule without npm's jitter. Both close by moving npm's versions into `core` beside
 the transport types, for both backends to use.
+
+**Item 11 settled how the walk learns a PyPI version's dependencies.**
+[YL-125](https://linear.app/yelev/issue/YL-125) tracks it.
+
+- **`Registry.Service.metadata(manifest, dist, registry)` answers for one file:** `Read` with the
+  edges it declares, or `Unknown` with why it cannot tell. It fails only when the registry cannot
+  be asked. npm's backend answers from the packument it already holds, so an npm run makes no
+  extra request and moves no conformance case.
+- **`Ecosystem.metadataFiles(manifest)` says which files to ask about, in order, and `core` takes
+  the first that answers `Read`.** Which file speaks for a version is a rule, so it is a method on
+  the seam. PyPI names its wheels in page order, then the rest. Items 15 and 16 can hand it the environment,
+  so a version's edges come from the file pip would install there.
+- **`core` holds the memo, keyed by file URL, beside the packument memo.** It keeps the pending
+  answer, so two edges that select one version in the same wave share one request, and every walk
+  of the run reads the same answer. A version no file can describe keeps no edges, and the run
+  warns, naming each file and why.
+- **The backend reads a file the cheapest way the index allows.** The PEP 658 sidecar where the
+  page reports one, under `core-metadata` or PEP 714's `dist-info-metadata`; for a wheel without
+  one, a `bytes=-65536` request for its end, then the central directory and the `METADATA` entry
+  where the end does not hold them; for an sdist, the whole file, reading `PKG-INFO` with
+  `modern-tar` and `DecompressionStream`. A sidecar or range the host does not serve leaves the
+  next way to try. Any other failure stops the run, as a failed download does.
+- **An sdist's `PKG-INFO` counts only when PEP 643 makes it binding:** `Metadata-Version` 2.2 or
+  later, with `Requires-Dist` not named in `Dynamic`. The issue named `cryptography`'s sdist as the
+  case without static metadata. It is not: its `PKG-INFO` is 2.4 and declares nothing dynamic, so
+  it is the case that is read. `requests`' sdist, at 2.1, is the one that is not.
+- **YL settled three questions the issue left open on 2026-10-23.** Requests' dependencies are all
+  ranges, so "exact pins only" would have bundled none of them. `@renovatebot/pep440` arrived here
+  for a dependency's specifier: its newest valid release that is not yanked, with PEP 440's own
+  prerelease rule. Item 13 keeps root ranges, version order and the test table. A dependency gated
+  on `extra ==` is not followed, since nothing asks for an extra until item 14; any other marker
+  is not evaluated, its edge is followed, and it is optional, so a dependency that may apply
+  nowhere cannot stop the run. The walk is `core`'s own and goes as deep as the edges do, which for
+  `requests` is one level, since its dependencies' edges all need an extra.
+- **A version is yanked when every one of its files is.** An exact pin still selects it, as PEP 592
+  says.
+- **A PyPI edge's label is `requires`,** so a reason reads `requires:requests==2.32.3`.
+- **A run that changes the walk is timed.** `react-scripts@5.0.1 --dry-run`, 1,349 packages from
+  npmjs, took 45.3, 49.8 and 49.8 s on this item's walk and 54.7, 51.6 and 46.8 s on `next`'s,
+  run alternately. The network decides both.
+
+Three gaps are this item's own. A sidecar is not checked against the sha256 the page gives for
+it: the backend has no `Crypto`, and adding it changes what every host provides. An sdist read for
+its metadata is downloaded again when it is bundled. A ZIP64 wheel and an sdist that is not a
+`.tar.gz`, `.tgz` or `.zip` cannot be read, so their versions are walked without dependencies,
+with the warning.
 
 ### Phase 3 — make it correct
 

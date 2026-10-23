@@ -80,7 +80,9 @@
 	},
 	"dependencies": {
 		"@packall/cli-core": "workspace:*",
-		"@packall/core": "workspace:*"
+		"@packall/core": "workspace:*",
+		"@renovatebot/pep440": "^5.0.1",
+		"modern-tar": "^0.8.4"
 	},
 	"devDependencies": {
 		"@effect/platform-node": "4.0.0",

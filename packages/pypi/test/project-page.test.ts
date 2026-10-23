@@ -6,6 +6,13 @@ import { recorded } from "./fixtures.js";
 
 const PAGE = "https://pypi.test/simple/requests/";
 
+/** A page's entry for `filename`, at an absolute URL, with `fields` beside. */
+const file = (filename: string, fields: Record<string, unknown> = {}) => ({
+	filename,
+	url: `https://files.example/${filename}`,
+	...fields,
+});
+
 const page = (files: ReadonlyArray<unknown>, apiVersion = "1.4") => ({
 	meta: { "api-version": apiVersion },
 	name: "Requests",
@@ -59,6 +66,36 @@ describe("parseProjectPage", () => {
 		expect
 			.soft(result.packument.versions["1.0"]?.dists[0].tarball)
 			.toBe("https://pypi.test/files/requests-1.0.tar.gz");
+	});
+
+	it("yanks a version whose every file is yanked, and lists the files that have a sidecar", () => {
+		const result = parseProjectPage(
+			page([
+				file("requests-1.0-py3-none-any.whl", { yanked: "broken", "core-metadata": true }),
+				file("requests-1.0.tar.gz", { yanked: true }),
+				file("requests-1.1-py3-none-any.whl", {
+					yanked: false,
+					"dist-info-metadata": { sha256: "ab" },
+				}),
+				file("requests-1.1.tar.gz", { yanked: true, "core-metadata": false }),
+				file("requests-1.2.tar.gz", { yanked: 7, "core-metadata": "yes" }),
+			]),
+			PAGE,
+		);
+		if (result._tag !== "Read") throw new Error(`not read: ${result._tag}`);
+		const { versions } = result.packument;
+
+		expect
+			.soft(
+				[versions["1.0"], versions["1.1"], versions["1.2"]].map((v) => v?.metadata.yanked),
+			)
+			.toEqual([true, false, false]);
+		expect
+			.soft([...result.sidecars])
+			.toEqual([
+				"https://files.example/requests-1.0-py3-none-any.whl",
+				"https://files.example/requests-1.1-py3-none-any.whl",
+			]);
 	});
 
 	it("leaves out a file it cannot name, download or place", () => {
