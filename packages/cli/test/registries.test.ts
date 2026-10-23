@@ -195,6 +195,22 @@ describe("packall --registry", () => {
 			"ftp://user:FAKE_TOKEN@mirror.example",
 			'ftp://<redacted>@mirror.example: "ftp://<redacted>@mirror.example" is not an http or https URL',
 		],
+		[
+			"ftp://user:FAKE_TOKEN\n@mirror.example/simple/",
+			'ftp://<redacted>@mirror.example/simple/: "ftp://<redacted>@mirror.example/simple/" is not an http or https URL',
+		],
+		[
+			"ftp://user:FAKE_TOKEN\t\r@mirror.example/",
+			'ftp://<redacted>@mirror.example/: "ftp://<redacted>@mirror.example/" is not an http or https URL',
+		],
+		[
+			"https://user:FAKE_TOKEN\n@mirror.example:bad/",
+			'https://<redacted>@mirror.example:bad/: "https://<redacted>@mirror.example:bad/" is not an http or https URL',
+		],
+		[
+			"*=https://user:FAKE_TOKEN\n@mirror.example:bad/",
+			'*=https://<redacted>@mirror.example:bad/: "https://<redacted>@mirror.example:bad/" is not an http or https URL',
+		],
 	])("refuses %s before asking anything", async (value, reason) => {
 		const { printed, requests } = await dryRun(["lodash", "--registry", value]);
 

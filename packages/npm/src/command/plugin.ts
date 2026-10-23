@@ -71,7 +71,12 @@ const parseRegistries = (
 			continue;
 		}
 		// Listed without any credentials it holds, which the terminal must never show.
-		invalid.push(`    ${redactCredentials(value)}: ${redactCredentials(parsed.failure)}`);
+		// The reason quotes the value JSON-escaped, so each quote is read back
+		// before it is redacted.
+		const reason = parsed.failure.replaceAll(/"(?:[^"\\]|\\.)*"/g, (quoted) =>
+			JSON.stringify(redactCredentials(String(JSON.parse(quoted)))),
+		);
+		invalid.push(`    ${redactCredentials(value)}: ${reason}`);
 	}
 
 	return invalid.length === 0
