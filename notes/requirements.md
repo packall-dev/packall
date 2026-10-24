@@ -367,7 +367,8 @@ carries at its own contrast.
 
 **NFR-1 — Registry-agnosticism by construction, not by flag.** ✅
 `Registry` is a service with five operations — `candidates`, `preflight`, `packument`,
-`metadata`, `download` — and it is the **only** place in the engine that knows a registry exists. The engine
+`metadata`, `download` — and it is the **only** place in the engine that knows a registry
+exists. The engine
 reaches it through `Registries`, one `Registry` for each ecosystem in a run. Everything
 downstream is written against it. Supporting a registry that does not speak the npm protocol
 means implementing that interface and nothing else.

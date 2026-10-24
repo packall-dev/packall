@@ -28,7 +28,8 @@ where PEP 440 admits one. A specifier that pins one version, `==1.2.0` or `===1.
 yanked one, as an exact pin may. A dependency asked for only with an extra, such as
 `extra == 'socks'`, is not followed, since no spec asks for an extra yet. Any other environment
 marker is not evaluated: the dependency is followed for every environment, and the run carries on
-without it when it cannot be resolved. A direct reference, `name @ url`, is named in a warning and skipped.
+without it when it cannot be resolved. A direct reference, `name @ url`, is named in a warning and
+skipped.
 
 The main entry exports `PypiEcosystem`, PyPI's `Ecosystem` for `@packall/core`, and the backend:
 `make` and `layer` build a `Registry` that reads PEP 691 JSON project pages, configured by

@@ -48,10 +48,10 @@ const PIN_RE = /^\s*===?\s*[^\s*,;]+\s*$/;
  * A spec is an exact pin, `requests==2.32.3`, and takes every file the index
  * lists for that version. A dependency's PEP 440 specifier takes its newest
  * release that is not yanked, and a prerelease only where PEP 440 admits one.
- * A dependency asked for only with an extra
- * is not followed, since no spec asks for an extra. Any other environment
- * marker is not evaluated: its dependency is followed, and the run carries on
- * without it when it cannot be resolved. It reads no input file.
+ * A dependency asked for only with an extra is not followed, since no spec
+ * asks for an extra. Any other environment marker is not evaluated: its
+ * dependency is followed, and the run carries on without it when it cannot be
+ * resolved. It reads no input file.
  */
 export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetadata> {
 	/** PyPI's id, for code that names the ecosystem without building one. */
@@ -93,10 +93,9 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 	 * it, yanked or not. For a PEP 440 specifier, the newest version it admits
 	 * that is valid PEP 440 and not yanked, unless the specifier is one `==` or
 	 * `===` without a wildcard, which may take a yanked version as an exact pin
-	 * does. A prerelease counts when
-	 * `selection` admits them, when the specifier names one, or when no final
-	 * release satisfies it. With `selection.all`, every such version, newest
-	 * first.
+	 * does. A prerelease counts when `selection` admits them, when the
+	 * specifier names one, or when no final release satisfies it. With
+	 * `selection.all`, every such version, newest first.
 	 *
 	 * Fails with `VersionNotFoundError` when no file holds a pinned version,
 	 * and with `NoMatchingVersionsError` when no version satisfies a

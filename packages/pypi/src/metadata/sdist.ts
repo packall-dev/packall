@@ -10,14 +10,17 @@ const PKG_INFO_RE = /^(?:\.\/)?[^/]+\/PKG-INFO$/;
 /** Finds `PKG-INFO` in a gzipped tar, inflating it as a stream and keeping that entry alone. */
 const fromTarGz = (bytes: Uint8Array<ArrayBuffer>): Effect.Effect<ZipEntry> => {
 	let tooLarge = false;
+	let kept = false;
 	return Effect.tryPromise({
 		try: () =>
 			unpackTar(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip")), {
-				// An entry the filter keeps is held in memory whole, so its size is checked first.
+				// Every entry the filter keeps is held in memory whole, so it keeps
+				// one, and checks its size first.
 				filter: (header) => {
-					if (!PKG_INFO_RE.test(header.name)) return false;
+					if (kept || !PKG_INFO_RE.test(header.name)) return false;
 					tooLarge ||= header.size > MAX_ENTRY_BYTES;
-					return header.size <= MAX_ENTRY_BYTES;
+					kept = header.size <= MAX_ENTRY_BYTES;
+					return kept;
 				},
 			}),
 		catch: () => "it is not a readable .tar.gz",

@@ -174,7 +174,9 @@ describe("the PyPI backend", () => {
 						"urllib3-2.8.0-py3-none-any.whl",
 					);
 
-					expect.soft(metadata._tag).toBe("Read");
+					expect
+						.soft(edgesOf(metadata))
+						.toContainEqual(["h2", "<5,>=4", "extra == 'h2'"]);
 					expect.soft(log).toEqual([`${url} bytes=-65536`]);
 				}),
 		);

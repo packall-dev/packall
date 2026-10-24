@@ -90,9 +90,22 @@ describe("readCoreMetadata", () => {
 	it("drops the control characters a value holds, which would reach the terminal", () => {
 		const read = readCoreMetadata(metadata("1.0\u001b]8;;https://example.com\u0007"), "sdist");
 
-		expect(read._tag === "Unknown" && read.reason).toBe(
-			"its PKG-INFO is Metadata-Version 1.0]8;;https://example.com, whose dependencies a build may change",
+		expect(read).toEqual({
+			_tag: "Unknown",
+			reason: "its PKG-INFO is Metadata-Version 1.0]8;;https://example.com, whose dependencies a build may change",
+		});
+	});
+
+	it("gives a direct reference's edge its URL as the requirement", () => {
+		const read = readCoreMetadata(
+			metadata("2.1", "Requires-Dist: pkg @ https://host/pkg.whl"),
+			"wheel",
 		);
+
+		expect(read).toMatchObject({
+			_tag: "Read",
+			edges: [{ name: "pkg", requirement: "https://host/pkg.whl" }],
+		});
 	});
 
 	it.each(["2.2", "2.4", "3.0"])("reads an sdist at %s", (version) => {
@@ -154,12 +167,15 @@ describe("readZipEntry", () => {
 	);
 });
 
-/** A `.tar.gz` holding one file at `name`, of `size` zero bytes. */
-const gzippedTar = (name: string, size: number) =>
+/** A `.tar.gz` holding a file at each name of `sizes`, of that many zero bytes, in order. */
+const gzippedTar = (sizes: Record<string, number>) =>
 	Effect.promise(async () => {
-		const tar = await packTar([
-			{ header: { name, size, type: "file" }, body: new Uint8Array(size) },
-		]);
+		const tar = await packTar(
+			Object.entries(sizes).map(([name, size]) => ({
+				header: { name, size, type: "file" as const },
+				body: new Uint8Array(size),
+			})),
+		);
 		const gzipped = new Blob([tar]).stream().pipeThrough(new CompressionStream("gzip"));
 		return new Uint8Array(await new Response(gzipped).arrayBuffer());
 	});
@@ -182,7 +198,7 @@ describe("readPkgInfo", () => {
 		"does not keep a PKG-INFO larger than any core metadata file",
 		() =>
 			Effect.gen(function* () {
-				const sdist = yield* gzippedTar("demo-1.0/PKG-INFO", 16 * 1024 * 1024 + 1);
+				const sdist = yield* gzippedTar({ "demo-1.0/PKG-INFO": 16 * 1024 * 1024 + 1 });
 
 				expect(yield* readPkgInfo("demo-1.0.tar.gz", sdist)).toEqual({
 					_tag: "Unreadable",
@@ -190,6 +206,15 @@ describe("readPkgInfo", () => {
 				});
 			}),
 		30_000,
+	);
+
+	it.effect("keeps only the first PKG-INFO an archive holds", () =>
+		Effect.gen(function* () {
+			const sdist = yield* gzippedTar({ "a/PKG-INFO": 1, "b/PKG-INFO": 2 });
+			const entry = yield* readPkgInfo("demo-1.0.tar.gz", sdist);
+
+			expect(entry._tag === "Found" && entry.bytes.length).toBe(1);
+		}),
 	);
 
 	it.effect.each([
@@ -205,7 +230,7 @@ describe("readPkgInfo", () => {
 
 	it.effect("says when a readable archive holds no PKG-INFO", () =>
 		Effect.gen(function* () {
-			const tar = yield* gzippedTar("demo-1.0/setup.py", 10);
+			const tar = yield* gzippedTar({ "demo-1.0/setup.py": 10 });
 			const zip = recorded("requests").files.get(WHEEL) ?? new Uint8Array();
 
 			expect.soft(yield* readPkgInfo("demo-1.0.tar.gz", tar)).toEqual({

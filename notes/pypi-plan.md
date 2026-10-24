@@ -697,8 +697,8 @@ the transport types, for both backends to use.
   extra request and moves no conformance case.
 - **`Ecosystem.metadataFiles(manifest)` says which files to ask about, in order, and `core` takes
   the first that answers `Read`.** Which file speaks for a version is a rule, so it is a method on
-  the seam. PyPI names its wheels in page order, then the rest. Items 15 and 16 can hand it the environment,
-  so a version's edges come from the file pip would install there.
+  the seam. PyPI names its wheels in page order, then the rest. Items 15 and 16 can hand it the
+  environment, so a version's edges come from the file pip would install there.
 - **`core` holds the memo, keyed by file URL, beside the packument memo.** It keeps the pending
   answer, so two edges that select one version in the same wave share one request, and every walk
   of the run reads the same answer. A failure is not kept, as a packument is kept only once read:
@@ -719,9 +719,11 @@ the transport types, for both backends to use.
   dependencies are all ranges, so exact pins alone would bundle none of them. A specifier takes its
   newest valid release that is not yanked, with PEP 440's own prerelease rule. Item 13 keeps root
   ranges, version order and the test table.
-- **A dependency gated on `extra ==` is not followed,** since nothing asks for an extra until item 14. Any other marker is not evaluated: its edge is followed, and it is optional, so a dependency
-  that may apply nowhere cannot stop the run. The walk is `core`'s own and goes as deep as the
-  edges do, which for `requests` is one level, since its dependencies' edges all need an extra.
+- **A dependency gated on `extra ==` is not followed,** since nothing asks for an extra before
+  item 14. Any other marker is not evaluated: its edge is followed, and it is optional, so a
+  dependency that may apply nowhere cannot stop the run. The walk is `core`'s own and goes as deep
+  as the edges do, which for `requests` is one level, since its dependencies' edges all need an
+  extra.
 - **A version is yanked when every one of its files is.** An exact pin still selects it, and so
   does a dependency's specifier that is one `==` or `===` without a wildcard, as PEP 592 says.
 - **`PypiEcosystem.formatSpec` writes a dependency's specifier after its name,** `idna<4,>=2.5`,

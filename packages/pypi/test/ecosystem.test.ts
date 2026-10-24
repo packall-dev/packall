@@ -155,7 +155,7 @@ describe("selectVersions", () => {
 		},
 	);
 
-	it.each(["<3", ">=3.11,<4", "==3.11.*"])(
+	it.each(["<3", ">=3.11,<4", "==3.11.*", "==3.11,<4"])(
 		"names the versions there are when nothing satisfies %j",
 		(range) => {
 			const selected = pypi.selectVersions(ranged, { _tag: "Range", range }, one);
