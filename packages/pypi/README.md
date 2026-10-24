@@ -1,8 +1,8 @@
 # @packall/pypi
 
 PyPI for packall. A `Registry` backend for `@packall/core` that speaks PyPI's Simple API in
-PEP 691 JSON, and PyPI's `Ecosystem`: its spec syntax and its rules for versions and a bundle's
-files.
+PEP 691 JSON, and PyPI's `Ecosystem`: its spec syntax and its rules for versions, dependencies and a
+bundle's files.
 
 The package also installs `pypib`, a command that bundles PyPI packages only.
 [`@packall/cli`](https://www.npmjs.com/package/@packall/cli) installs `packall`, which bundles

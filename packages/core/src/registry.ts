@@ -67,7 +67,8 @@ export type PackageManifest<EdgeMetadata = unknown, PackageMetadata = unknown> =
 	/**
 	 * The dependencies the packument lists for the version, in the order the walk
 	 * follows them. Empty where the registry publishes them per file, which
-	 * `Registry.metadata` reads.
+	 * `Registry.Service.metadata` reads. In a resolution, the edges the walk
+	 * read from the version's files.
 	 */
 	readonly edges: ReadonlyArray<Edge<EdgeMetadata>>;
 	readonly metadata: PackageMetadata;

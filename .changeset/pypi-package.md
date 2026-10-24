@@ -24,10 +24,11 @@ which counts only from `Metadata-Version` 2.2 and while `Requires-Dist` is not `
 none of whose files can say is bundled with a warning that its dependencies were not.
 
 A dependency's version specifier takes its newest release that is not yanked, and a prerelease only
-where PEP 440 admits one. A dependency asked for only with an extra, such as `extra == 'socks'`,
-is not followed, since no spec asks for an extra yet. Any other environment marker is not
-evaluated: the dependency is followed for every environment, and the run carries on without it
-when it cannot be resolved. A direct reference, `name @ url`, is named in a warning and skipped.
+where PEP 440 admits one. A specifier that pins one version, `==1.2.0` or `===1.2.0`, may take a
+yanked one, as an exact pin may. A dependency asked for only with an extra, such as
+`extra == 'socks'`, is not followed, since no spec asks for an extra yet. Any other environment
+marker is not evaluated: the dependency is followed for every environment, and the run carries on
+without it when it cannot be resolved. A direct reference, `name @ url`, is named in a warning and skipped.
 
 The main entry exports `PypiEcosystem`, PyPI's `Ecosystem` for `@packall/core`, and the backend:
 `make` and `layer` build a `Registry` that reads PEP 691 JSON project pages, configured by

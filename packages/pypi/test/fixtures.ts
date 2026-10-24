@@ -39,3 +39,7 @@ export const servable = (name: string): Project => {
 /** `project` with a page that reports no PEP 658 sidecar for any file. */
 export const withoutSidecars = (project: Project): Project =>
 	editFiles(project, ({ "core-metadata": _, "dist-info-metadata": __, ...file }) => file);
+
+/** `project` with a page that lists no wheel, so each version is read from its sdist. */
+export const withoutWheels = (project: Project): Project =>
+	editFiles(project, (file) => (file.filename.endsWith(".whl") ? undefined : file));

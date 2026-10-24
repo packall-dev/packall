@@ -14,8 +14,9 @@ metadata: (manifest) => Effect.succeed({ _tag: "Read", edges: manifest.edges });
 ```
 
 `Ecosystem.metadataFiles(manifest)` names the files to ask about, in order, and the first a backend
-can read gives the version's edges. Each file is asked about once per run. A version none of whose
-files can tell is walked with no dependencies, and the run warns:
+can read gives the version's edges. Each file is asked about once per run, and again only after
+asking failed. A version none of whose files can tell is walked with no dependencies, and the run
+warns:
 
 ```
 warning: The dependencies of docopt==0.6.2 could not be read, so none of them were bundled (docopt-0.6.2.tar.gz: its PKG-INFO is Metadata-Version 1.1, whose dependencies a build may change). Add them as specs if the offline install needs them.

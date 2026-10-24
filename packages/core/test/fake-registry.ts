@@ -107,6 +107,8 @@ export type FakeRegistryOptions = {
 	 * The counter is shared across the whole registry instance.
 	 */
 	readonly failTimes?: Record<string, number>;
+	/** File names whose `metadata` fails `n` times, as an unreachable host, before answering. */
+	readonly metadataFailTimes?: Record<string, number>;
 	readonly registryUrl?: string;
 	/**
 	 * More registries, by URL, each with its own catalog. Every package's
@@ -178,6 +180,9 @@ export const makeFakeRegistry = (
 	};
 	const remainingFailures = new Map<string, number>(Object.entries(options.failTimes ?? {}));
 	const remainingAbsences = new Map<string, number>(Object.entries(options.absentTimes ?? {}));
+	const remainingMetadataFailures = new Map<string, number>(
+		Object.entries(options.metadataFailTimes ?? {}),
+	);
 
 	/** Whether the first registry is still to answer that it does not know `name`. */
 	const isAbsent = (name: string, registry: string): boolean => {
@@ -272,18 +277,33 @@ export const makeFakeRegistry = (
 			manifest: PackageManifest,
 			dist: PackageDist,
 			registry: string,
-		): Effect.Effect<FileMetadata> =>
-			Effect.sync((): FileMetadata => {
-				log.metadata.push(dist.filename);
-				const spec = catalogs[registry]?.[manifest.name]?.[manifest.version];
-				if (spec?.perFile !== true) return { _tag: "Read", edges: manifest.edges };
-				const unreadable = filesOf(manifest.name, manifest.version, spec).find(
-					(file) => file.filename === dist.filename,
-				)?.unreadable;
-				return unreadable === undefined
-					? { _tag: "Read", edges: edgesOf(spec) }
-					: { _tag: "Unknown", reason: unreadable };
-			}),
+		): Effect.Effect<FileMetadata, BundlerError> =>
+			// Yields first, as a request would, so fibers of one wave ask concurrently.
+			Effect.andThen(
+				Effect.yieldNow,
+				Effect.suspend((): Effect.Effect<FileMetadata, BundlerError> => {
+					log.metadata.push(dist.filename);
+					const failures = remainingMetadataFailures.get(dist.filename) ?? 0;
+					if (failures > 0) {
+						remainingMetadataFailures.set(dist.filename, failures - 1);
+						return Effect.fail(
+							new RegistryUnreachableError(registryUrl, "connection reset"),
+						);
+					}
+					const spec = catalogs[registry]?.[manifest.name]?.[manifest.version];
+					if (spec?.perFile !== true) {
+						return Effect.succeed({ _tag: "Read", edges: manifest.edges });
+					}
+					const unreadable = filesOf(manifest.name, manifest.version, spec).find(
+						(file) => file.filename === dist.filename,
+					)?.unreadable;
+					return Effect.succeed(
+						unreadable === undefined
+							? { _tag: "Read", edges: edgesOf(spec) }
+							: { _tag: "Unknown", reason: unreadable },
+					);
+				}),
+			),
 
 		download: (
 			manifest: PackageManifest,

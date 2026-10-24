@@ -30,7 +30,9 @@ type CoreMetadata = {
  */
 const parseCoreMetadata = (text: string): CoreMetadata => {
 	const fields: Array<[string, string]> = [];
-	for (const line of text.split(/\r?\n/)) {
+	// Values reach the terminal in warnings, so no control character but a tab
+	// or a line break survives, or the file could write escape sequences there.
+	for (const line of text.replaceAll(/[^\P{Cc}\t\n]/gu, "").split("\n")) {
 		if (line.trim() === "") break;
 		const last = fields.at(-1);
 		if (/^\s/.test(line) && last !== undefined) {
@@ -59,8 +61,8 @@ const edgeOf = (line: string): ReadonlyArray<Edge<PypiEdgeMetadata>> => {
 	return [
 		{
 			name,
-			requirement: url === undefined ? specifier : `@ ${url}`,
-			// A marker is not evaluated yet, so its edge is followed on every target
+			requirement: url ?? specifier,
+			// A marker is not evaluated, so its edge is followed on every target
 			// and may not apply to any of them. Failing to resolve it must not stop
 			// the run.
 			optional: marker !== undefined,

@@ -132,6 +132,12 @@ describe("selectVersions", () => {
 		expect(Result.getOrThrow(selected)).toEqual(["3.11"]);
 	});
 
+	it.each(["==3.11", "===3.11", " == 3.11 "])("selects a yanked version %j pins", (range) => {
+		const selected = pypi.selectVersions(ranged, { _tag: "Range", range }, one);
+
+		expect(Result.getOrThrow(selected)).toEqual(["3.11"]);
+	});
+
 	it.each([
 		["<4,>=2.5", one, ["3.10"]],
 		["", one, ["3.10"]],
@@ -149,7 +155,7 @@ describe("selectVersions", () => {
 		},
 	);
 
-	it.each(["<3", ">=3.11,<4"])(
+	it.each(["<3", ">=3.11,<4", "==3.11.*"])(
 		"names the versions there are when nothing satisfies %j",
 		(range) => {
 			const selected = pypi.selectVersions(ranged, { _tag: "Range", range }, one);
@@ -193,7 +199,7 @@ describe("edges", () => {
 	});
 
 	it.each([
-		[edge("@ https://host/idna.whl", { url: "https://host/idna.whl" }), "a direct reference"],
+		[edge("https://host/idna.whl", { url: "https://host/idna.whl" }), "a direct reference"],
 		[edge(">=two"), "not a PEP 440 version specifier"],
 	])("does not follow %j", (unsupported, reason) => {
 		expect(pypi.edgeTarget(unsupported)).toEqual({ _tag: "Unsupported", reason });

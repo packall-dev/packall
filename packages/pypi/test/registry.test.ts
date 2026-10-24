@@ -9,7 +9,7 @@ import type { PypiRegistryOptions } from "../src/registry.js";
 import { DEFAULT_INDEX, make, SIMPLE_JSON } from "../src/registry.js";
 import type { Project } from "./fake-index.js";
 import { makeFakeIndex } from "./fake-index.js";
-import { recorded, withoutSidecars } from "./fixtures.js";
+import { recorded, servable, withoutSidecars } from "./fixtures.js";
 
 const INDEX = "https://pypi.test/simple/";
 const WHEEL =
@@ -84,6 +84,22 @@ const answering = (response: () => Response) =>
 		),
 	);
 
+/** A backend asking the fake index for `project`, except where `answer` gives a response for a URL. */
+const serving = (project: Project, answer: (url: string) => Response | undefined) => {
+	const index = makeFakeIndex([project]);
+	return make({ indexes: [INDEX], retries: 0 }).pipe(
+		Effect.provideService(
+			HttpClient.HttpClient,
+			HttpClient.make((request, url) => {
+				const response = answer(url.href);
+				return response === undefined
+					? index.client.execute(request)
+					: Effect.succeed(HttpClientResponse.fromWeb(request, response));
+			}),
+		),
+	);
+};
+
 describe("the PyPI backend", () => {
 	it.effect("reads a project's page once, at its normalized name", () =>
 		Effect.gen(function* () {
@@ -147,23 +163,69 @@ describe("the PyPI backend", () => {
 			}),
 		);
 
+		it.effect(
+			"place the end of a wheel longer than the range asked for by its Content-Range",
+			() =>
+				Effect.gen(function* () {
+					const { metadata, log, url } = yield* metadataOf(
+						withoutSidecars(servable("urllib3")),
+						"urllib3",
+						"2.8.0",
+						"urllib3-2.8.0-py3-none-any.whl",
+					);
+
+					expect.soft(metadata._tag).toBe("Read");
+					expect.soft(log).toEqual([`${url} bytes=-65536`]);
+				}),
+		);
+
+		it.effect.each([
+			["reads a whole file sent for a range", 200, true, REQUESTS_EDGES],
+			[
+				"cannot say from a partial answer that names no range",
+				206,
+				false,
+				{
+					_tag: "Unknown",
+					reason: `Unexpected response from ${WHEEL}: a partial answer named no byte range`,
+				},
+			],
+		] as const)("%s", ([, status, whole, expected]) =>
+			Effect.gen(function* () {
+				const wheel = recorded("requests").files.get(WHEEL_NAME) ?? new Uint8Array();
+				const service = yield* serving(withoutSidecars(recorded("requests")), (url) =>
+					url === WHEEL
+						? new Response(whole ? wheel : wheel.slice(-100), { status })
+						: undefined,
+				);
+				const manifest = (yield* service.packument("requests", INDEX)).versions["2.32.3"];
+				if (manifest === undefined) throw new Error("2.32.3 is not on the page");
+
+				expect(
+					edgesOf(yield* service.metadata(manifest, manifest.dists[0], INDEX)),
+				).toEqual(expected);
+			}),
+		);
+
+		it.effect("fail when the server answers a range with an error worth retrying", () =>
+			Effect.gen(function* () {
+				const service = yield* serving(withoutSidecars(recorded("requests")), (url) =>
+					url === WHEEL ? new Response(null, { status: 503 }) : undefined,
+				);
+				const manifest = (yield* service.packument("requests", INDEX)).versions["2.32.3"];
+				if (manifest === undefined) throw new Error("2.32.3 is not on the page");
+				const error = yield* Effect.flip(
+					service.metadata(manifest, manifest.dists[0], INDEX),
+				);
+
+				expect(error).toMatchObject({ _tag: "RegistryResponseError", status: 503 });
+			}),
+		);
+
 		it.effect("fall back to the wheel when the sidecar the page reports is not served", () =>
 			Effect.gen(function* () {
-				const index = makeFakeIndex([recorded("requests")]);
-				const service = yield* make({ indexes: [INDEX], retries: 0 }).pipe(
-					Effect.provideService(
-						HttpClient.HttpClient,
-						HttpClient.make((request, url) =>
-							url.href.endsWith(".metadata")
-								? Effect.succeed(
-										HttpClientResponse.fromWeb(
-											request,
-											new Response(null, { status: 404 }),
-										),
-									)
-								: index.client.execute(request),
-						),
-					),
+				const service = yield* serving(recorded("requests"), (url) =>
+					url.endsWith(".metadata") ? new Response(null, { status: 404 }) : undefined,
 				);
 				const manifest = (yield* service.packument("requests", INDEX)).versions["2.32.3"];
 				if (manifest === undefined) throw new Error("2.32.3 is not on the page");

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import { packTar } from "modern-tar";
 
 import { readCoreMetadata } from "../src/metadata/core-metadata.js";
 import { parseRequirement } from "../src/metadata/requirement.js";
@@ -34,10 +35,10 @@ describe("parseRequirement", () => {
 	});
 });
 
-/** A core metadata file at `version`, with `fields` in its header and a body that names a dependency. */
-const metadata = (version: string, ...fields: ReadonlyArray<string>) =>
+/** A core metadata file at `version`, or with none, with `fields` in its header and a body that names a dependency. */
+const metadata = (version: string | undefined, ...fields: ReadonlyArray<string>) =>
 	[
-		`Metadata-Version: ${version}`,
+		...(version === undefined ? [] : [`Metadata-Version: ${version}`]),
 		"Name: demo",
 		...fields,
 		"",
@@ -74,11 +75,24 @@ describe("readCoreMetadata", () => {
 	it.each([
 		["2.1", [], "its PKG-INFO is Metadata-Version 2.1, whose dependencies a build may change"],
 		["2.2", ["Dynamic: Requires-Dist"], "its PKG-INFO leaves Requires-Dist to the build"],
+		[
+			undefined,
+			[],
+			"its PKG-INFO is Metadata-Version (none), whose dependencies a build may change",
+		],
 	])("cannot say for an sdist at %s with %j", (version, fields, reason) => {
 		expect(readCoreMetadata(metadata(version, ...fields), "sdist")).toEqual({
 			_tag: "Unknown",
 			reason,
 		});
+	});
+
+	it("drops the control characters a value holds, which would reach the terminal", () => {
+		const read = readCoreMetadata(metadata("1.0\u001b]8;;https://example.com\u0007"), "sdist");
+
+		expect(read._tag === "Unknown" && read.reason).toBe(
+			"its PKG-INFO is Metadata-Version 1.0]8;;https://example.com, whose dependencies a build may change",
+		);
 	});
 
 	it.each(["2.2", "2.4", "3.0"])("reads an sdist at %s", (version) => {
@@ -140,6 +154,16 @@ describe("readZipEntry", () => {
 	);
 });
 
+/** A `.tar.gz` holding one file at `name`, of `size` zero bytes. */
+const gzippedTar = (name: string, size: number) =>
+	Effect.promise(async () => {
+		const tar = await packTar([
+			{ header: { name, size, type: "file" }, body: new Uint8Array(size) },
+		]);
+		const gzipped = new Blob([tar]).stream().pipeThrough(new CompressionStream("gzip"));
+		return new Uint8Array(await new Response(gzipped).arrayBuffer());
+	});
+
 describe("readPkgInfo", () => {
 	it.effect("finds PKG-INFO at the top of a .tar.gz", () =>
 		Effect.gen(function* () {
@@ -152,6 +176,22 @@ describe("readPkgInfo", () => {
 		}),
 	);
 
+	// Packing and draining 16 MiB takes a tenth of a second alone, and longer
+	// beside every other package's tests.
+	it.effect(
+		"does not keep a PKG-INFO larger than any core metadata file",
+		() =>
+			Effect.gen(function* () {
+				const sdist = yield* gzippedTar("demo-1.0/PKG-INFO", 16 * 1024 * 1024 + 1);
+
+				expect(yield* readPkgInfo("demo-1.0.tar.gz", sdist)).toEqual({
+					_tag: "Unreadable",
+					reason: "its PKG-INFO is too large to read",
+				});
+			}),
+		30_000,
+	);
+
 	it.effect.each([
 		["demo-1.0.tar.bz2", "no reader for .tar.bz2 archives"],
 		["demo-1.0.tar.gz", "it is not a readable .tar.gz"],
@@ -160,6 +200,22 @@ describe("readPkgInfo", () => {
 			const entry = yield* readPkgInfo(filename, new TextEncoder().encode("not an archive"));
 
 			expect(entry).toEqual({ _tag: "Unreadable", reason });
+		}),
+	);
+
+	it.effect("says when a readable archive holds no PKG-INFO", () =>
+		Effect.gen(function* () {
+			const tar = yield* gzippedTar("demo-1.0/setup.py", 10);
+			const zip = recorded("requests").files.get(WHEEL) ?? new Uint8Array();
+
+			expect.soft(yield* readPkgInfo("demo-1.0.tar.gz", tar)).toEqual({
+				_tag: "Unreadable",
+				reason: "it holds no PKG-INFO",
+			});
+			expect.soft(yield* readPkgInfo("demo-1.0.zip", zip)).toEqual({
+				_tag: "Unreadable",
+				reason: "it holds no such entry",
+			});
 		}),
 	);
 });

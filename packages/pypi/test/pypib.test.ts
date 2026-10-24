@@ -17,8 +17,9 @@ import { TransportFailureVisibility } from "@packall/core";
 import { layerArchiver } from "@packall/core/node";
 import { pypibCommand } from "../src/command/pypib.js";
 import { DEFAULT_INDEX } from "../src/registry.js";
+import type { Project } from "./fake-index.js";
 import { makeFakeIndex } from "./fake-index.js";
-import { recorded, servable } from "./fixtures.js";
+import { recorded, servable, withoutWheels } from "./fixtures.js";
 
 const WHEEL = "requests-2.32.3-py3-none-any.whl";
 const SDIST = "requests-2.32.3.tar.gz";
@@ -48,12 +49,11 @@ afterEach(async () => {
 	await rm(dir, { recursive: true, force: true });
 });
 
-/** Runs `pypib` against an index at pypi.org's URL that holds the recorded projects. */
-const pypib = async (argv: ReadonlyArray<string>) => {
-	const index = makeFakeIndex(
-		[recorded("requests"), ...DEPENDENCIES.map(([name]) => servable(name))],
-		{ indexUrl: DEFAULT_INDEX },
-	);
+/** Runs `pypib` against an index at pypi.org's URL that holds the recorded projects, `requests` as given. */
+const pypib = async (argv: ReadonlyArray<string>, requests: Project = recorded("requests")) => {
+	const index = makeFakeIndex([requests, ...DEPENDENCIES.map(([name]) => servable(name))], {
+		indexUrl: DEFAULT_INDEX,
+	});
 	const lines: Array<string> = [];
 	const capturing: Console.Console = Object.assign(Object.create(globalThis.console), {
 		log: (...parts: ReadonlyArray<unknown>) => void lines.push(parts.join(" ")),
@@ -178,6 +178,23 @@ describe("pypib", () => {
 					]),
 				].toSorted(),
 			);
+	});
+
+	it("bundles a version whose sdist cannot say what it depends on alone, and says so", async () => {
+		const { printed, log } = await pypib(
+			["requests==2.32.3", "--dry-run"],
+			withoutWheels(recorded("requests")),
+		);
+
+		expect
+			.soft(printed.replaceAll(/\s+/g, " "))
+			.toContain(
+				"The dependencies of requests==2.32.3 could not be read, so none of them were bundled " +
+					"(requests-2.32.3.tar.gz: its PKG-INFO is Metadata-Version 2.1, whose dependencies a " +
+					"build may change).",
+			);
+		expect.soft(printed).toContain("1 package would be bundled");
+		expect.soft(log).toContain(urlOf(recorded("requests").page, SDIST));
 	});
 
 	it("prints the package as PyPI writes it, and the command that reproduces the run", async () => {

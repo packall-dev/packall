@@ -313,6 +313,7 @@ export const make = (
 									new RegistryResponseError(
 										url,
 										"a partial answer named no byte range",
+										{ status: response.status },
 									),
 								)
 							: Effect.succeed({ offset: Number(start), bytes });

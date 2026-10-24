@@ -12,7 +12,7 @@ import * as Result from "effect/Result";
 import { describe, expect, it } from "vitest";
 
 import { makeEcosystems, parseSpec as parseRouted } from "../src/ecosystem/ecosystems.js";
-import { PackageNotFoundError } from "../src/errors.js";
+import { PackageNotFoundError, RegistryUnreachableError } from "../src/errors.js";
 import { defaultResolveOptions, type ResolveOptions } from "../src/options.js";
 import * as Progress from "../src/progress.js";
 import type { Registries } from "../src/registry.js";
@@ -24,6 +24,7 @@ import {
 	layerServing,
 	makeFakeRegistry,
 	type Catalog,
+	type FakeRegistryOptions,
 } from "./fake-registry.js";
 
 const run = <A, E>(
@@ -608,8 +609,12 @@ describe("resolve — unfetchable dependency specifiers", () => {
 
 describe("resolve — dependencies published per file", () => {
 	/** Resolves `specs` against `catalog`, with the registry's call log. */
-	const resolveLogged = (specs: ReadonlyArray<string>, catalog: Catalog) => {
-		const { service, log } = makeFakeRegistry(catalog);
+	const resolveLogged = (
+		specs: ReadonlyArray<string>,
+		catalog: Catalog,
+		options?: FakeRegistryOptions,
+	) => {
+		const { service, log } = makeFakeRegistry(catalog, options);
 		return Effect.runPromise(
 			resolve(specs.map(parseSpec), opts()).pipe(
 				Effect.map((resolution) => ({ resolution, log })),
@@ -689,6 +694,37 @@ describe("resolve — dependencies published per file", () => {
 
 		expect.soft(names(resolution.packages)).toContain("shared@1.0.0");
 		expect.soft(log.metadata.filter((file) => file === "shared-1.0.0.tgz")).toHaveLength(1);
+	});
+
+	it("fails the run when a required package's file cannot be asked about", async () => {
+		await expect(
+			resolveLogged(
+				["app@1.0.0"],
+				{ app: { "1.0.0": { perFile: true } } },
+				{ metadataFailTimes: { "app-1.0.0.tgz": 1 } },
+			),
+		).rejects.toThrow(RegistryUnreachableError);
+	});
+
+	it("asks about a file again after asking failed", async () => {
+		const { resolution, log } = await resolveLogged(
+			["app@1.0.0"],
+			{
+				app: {
+					"1.0.0": {
+						perFile: true,
+						dependencies: { mid: "1.0.0" },
+						optionalDependencies: { flaky: "1.0.0" },
+					},
+				},
+				mid: { "1.0.0": { perFile: true, dependencies: { flaky: "^1.0.0" } } },
+				flaky: { "1.0.0": { perFile: true } },
+			},
+			{ metadataFailTimes: { "flaky-1.0.0.tgz": 1 } },
+		);
+
+		expect.soft(names(resolution.packages)).toContain("flaky@1.0.0");
+		expect.soft(log.metadata.filter((file) => file === "flaky-1.0.0.tgz")).toHaveLength(2);
 	});
 });
 

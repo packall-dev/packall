@@ -25,8 +25,8 @@ export type ZipEntry =
 /** How much of the end of a file is asked for first: the most the end record and its comment can take. */
 const TAIL_LENGTH = 65_536;
 
-/** The largest entry this reader inflates. A core metadata file is a few kilobytes. */
-const MAX_ENTRY_BYTES = 16 * 1024 * 1024;
+/** The largest entry an archive reader keeps. A core metadata file is a few kilobytes. */
+export const MAX_ENTRY_BYTES = 16 * 1024 * 1024;
 
 const END_OF_CENTRAL_DIRECTORY = 0x06_05_4b_50;
 const CENTRAL_FILE_HEADER = 0x02_01_4b_50;
@@ -206,7 +206,9 @@ export const readZipEntry = <E>(
 		if (typeof directory === "string") return unreadable(directory);
 		const entry = findEntry(directory, matches);
 		if (entry === undefined) return unreadable("it holds no such entry");
-		if (entry.size > MAX_ENTRY_BYTES) return unreadable("the entry is too large to read");
+		if (entry.size > MAX_ENTRY_BYTES || entry.compressedSize > MAX_ENTRY_BYTES) {
+			return unreadable("the entry is too large to read");
+		}
 
 		const data = yield* storedBytesOf(read, tail, entry);
 		if (typeof data === "string") return unreadable(data);

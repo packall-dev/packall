@@ -228,7 +228,7 @@ const getPackument = (
 		return first;
 	});
 
-/** What one file says about its version's dependencies, asked of the registry once per run. */
+/** What one file says about its version's dependencies, asked of the registry once per run unless the asking fails. */
 const fileMetadata = (
 	state: WalkState,
 	backend: Registry.Service,
@@ -242,10 +242,12 @@ const fileMetadata = (
 
 		const deferred = Deferred.makeUnsafe<FileMetadata, BundlerError>();
 		state.metadata.set(dist.tarball, deferred);
-		return Effect.andThen(
-			Deferred.into(backend.metadata(manifest, dist, registry), deferred),
-			Deferred.await(deferred),
-		);
+		// Fibers already waiting share a failure, but a later ask tries again, as
+		// a packument is kept only once read.
+		const asked = backend
+			.metadata(manifest, dist, registry)
+			.pipe(Effect.tapError(() => Effect.sync(() => state.metadata.delete(dist.tarball))));
+		return Effect.andThen(Deferred.into(asked, deferred), Deferred.await(deferred));
 	});
 
 /**

@@ -38,13 +38,17 @@ const collator = new Intl.Collator("en", { numeric: true });
 
 const isWheel = (dist: PackageDist): boolean => dist.filename.toLowerCase().endsWith(".whl");
 
+/** A specifier that pins one version, `==1.2.0` or `===1.2.0`, which PEP 592 lets take a yanked one. */
+const PIN_RE = /^\s*===?\s*[^\s*,;]+\s*$/;
+
 /**
  * PyPI's rules for specs, versions, dependencies and a bundle's files, for
  * composing into a router with `makeEcosystems`.
  *
  * A spec is an exact pin, `requests==2.32.3`, and takes every file the index
  * lists for that version. A dependency's PEP 440 specifier takes its newest
- * final release that is not yanked. A dependency asked for only with an extra
+ * release that is not yanked, and a prerelease only where PEP 440 admits one.
+ * A dependency asked for only with an extra
  * is not followed, since no spec asks for an extra. Any other environment
  * marker is not evaluated: its dependency is followed, and the run carries on
  * without it when it cannot be resolved. It reads no input file.
@@ -87,7 +91,9 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 	/**
 	 * The version an exact pin names, spelled as the index's file names spell
 	 * it, yanked or not. For a PEP 440 specifier, the newest version it admits
-	 * that is valid PEP 440 and not yanked. A prerelease counts when
+	 * that is valid PEP 440 and not yanked, unless the specifier is one `==` or
+	 * `===` without a wildcard, which may take a yanked version as an exact pin
+	 * does. A prerelease counts when
 	 * `selection` admits them, when the specifier names one, or when no final
 	 * release satisfies it. With `selection.all`, every such version, newest
 	 * first.
@@ -113,8 +119,9 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 		}
 
 		const range = selector._tag === "Range" ? selector.range : "";
+		const pinned = PIN_RE.test(range);
 		const candidates = Object.entries(packument.versions).flatMap(([version, manifest]) =>
-			Pep440.valid(version) === null || manifest.metadata.yanked ? [] : version,
+			Pep440.valid(version) === null || (manifest.metadata.yanked && !pinned) ? [] : version,
 		);
 		// Left unset, PEP 440's own rule applies: a specifier that names a
 		// prerelease admits prereleases, and so does one only prereleases satisfy.

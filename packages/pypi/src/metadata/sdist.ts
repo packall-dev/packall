@@ -2,28 +2,35 @@ import * as Effect from "effect/Effect";
 import { unpackTar } from "modern-tar";
 
 import type { ZipEntry } from "./zip.js";
-import { readZipEntry } from "./zip.js";
+import { MAX_ENTRY_BYTES, readZipEntry } from "./zip.js";
 
 /** `PKG-INFO` at the top of an sdist: in the one directory every file sits in. */
 const PKG_INFO_RE = /^(?:\.\/)?[^/]+\/PKG-INFO$/;
 
 /** Finds `PKG-INFO` in a gzipped tar, inflating it as a stream and keeping that entry alone. */
-const fromTarGz = (bytes: Uint8Array<ArrayBuffer>): Effect.Effect<ZipEntry> =>
-	Effect.tryPromise({
+const fromTarGz = (bytes: Uint8Array<ArrayBuffer>): Effect.Effect<ZipEntry> => {
+	let tooLarge = false;
+	return Effect.tryPromise({
 		try: () =>
 			unpackTar(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip")), {
-				filter: (header) => PKG_INFO_RE.test(header.name),
+				// An entry the filter keeps is held in memory whole, so its size is checked first.
+				filter: (header) => {
+					if (!PKG_INFO_RE.test(header.name)) return false;
+					tooLarge ||= header.size > MAX_ENTRY_BYTES;
+					return header.size <= MAX_ENTRY_BYTES;
+				},
 			}),
 		catch: () => "it is not a readable .tar.gz",
 	}).pipe(
 		Effect.map(([entry]): ZipEntry => {
 			const data = entry?.data;
-			return data === undefined
-				? { _tag: "Unreadable", reason: "it holds no PKG-INFO" }
-				: { _tag: "Found", bytes: data };
+			if (data !== undefined) return { _tag: "Found", bytes: data };
+			const reason = tooLarge ? "its PKG-INFO is too large to read" : "it holds no PKG-INFO";
+			return { _tag: "Unreadable", reason };
 		}),
 		Effect.catch((reason) => Effect.succeed<ZipEntry>({ _tag: "Unreadable", reason })),
 	);
+};
 
 /**
  * Finds `PKG-INFO` in an sdist already downloaded, from its file name's
