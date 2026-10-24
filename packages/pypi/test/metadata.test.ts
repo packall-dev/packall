@@ -208,7 +208,7 @@ describe("readPkgInfo", () => {
 		30_000,
 	);
 
-	it.effect("keeps only the first PKG-INFO an archive holds", () =>
+	it.effect("reads the first PKG-INFO an archive holds", () =>
 		Effect.gen(function* () {
 			const sdist = yield* gzippedTar({ "a/PKG-INFO": 1, "b/PKG-INFO": 2 });
 			const entry = yield* readPkgInfo("demo-1.0.tar.gz", sdist);
