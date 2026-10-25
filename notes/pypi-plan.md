@@ -1,7 +1,7 @@
 # PyPI Support — Notes & Landing Plan
 
 Companion to [pypi-spec.md](pypi-spec.md). This document says **what text lands where** in
-`notes/`, what the code change touches, and in what order the work ships. Phase 1 is landing on
+`notes/`, what the code change touches, and in what order the work ships. Phase 2 is landing on
 `next`.
 
 The numbers below were checked against the notes on 2026-09-14: the highest entries are FR-23
@@ -171,48 +171,50 @@ versions.
 
 Continuing from row 22.
 
-| #   | Decision                                                                                                                       | The alternative not taken                                                                                                                                                                                       |
-| --- | ------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 23  | **Simple API, never a subprocess**                                                                                             | Invoking `pip` or `uv`: a fraction of the work, and it takes `/run` down with it (FR-W2, FR-W3, NFR-2)                                                                                                          |
-| 24  | **Simple API JSON first, HTML as fallback, in v1**                                                                             | JSON only, which leaves out indexes that serve only HTML                                                                                                                                                        |
-| 25  | **`--ecosystem`, alias `-e`; ids name the registry**                                                                           | `--manager`, which promises a package-manager subprocess; tool names such as `pip`, which the command names would inherit                                                                                       |
-| 26  | **Ecosystem named by a `<id>:` prefix on the spec**                                                                            | A key-value flag (`react@19.x=npm`): `=` is load-bearing inside PEP 440                                                                                                                                         |
-| 27  | **`packall` mixes; `npmb` and `pypib` are fixed and take no `--ecosystem`**                                                    | Fixed commands that only state a default and still accept other prefixes, which gives two ways to run a mixed bundle                                                                                            |
-| 28  | **Bare means the default, for specs and files; content never switches the ecosystem**                                          | Letting unambiguous file content decide under bare `packall`, which makes a file's contents change what an unchanged command bundles                                                                            |
-| 29  | **A prefix prints only off the default; each ecosystem formats name and version**                                              | Prefixing everything (noise in every single-ecosystem run), or only what the user typed (ambiguous transitive packages)                                                                                         |
-| 30  | **Printed commands use the typed name; `--dry-run` adds the `packall` equivalent**                                             | Always printing `packall -e <id>`, which shows `pypib` users a command with a flag `pypib` rejects                                                                                                              |
-| 31  | **PEP 508 only; no `@` pin for PyPI**                                                                                          | An `@` synonym for `==`, which saves no quoting and overlaps PEP 508 direct references                                                                                                                          |
-| 32  | **`--python` as its own flag, defaulting from the input, then every published interpreter**                                    | `--ecosystem pypi=3.12`, which overloads a selector; defaulting to the newest interpreter, which silently under-bundles for older targets                                                                       |
-| 33  | **Resolution per interpreter; each edge's best match plus the version satisfying every edge**                                  | One version per name across the bundle, which reports conflicts that each environment alone would not have                                                                                                      |
-| 34  | **`@renovatebot/pep440`** _(for now)_                                                                                          | Vendoring a copy, which stops receiving fixes; writing one, which the library's size suggests is larger than it looks                                                                                           |
-| 35  | **The size threshold for every ecosystem: omitted asks or warns, passed is a limit `--yes` keeps**                             | PyPI only, which leaves npm's 262 MB+ closures unguarded; refusing whenever nothing can be asked, which breaks working CI                                                                                       |
-| 36  | **Sizes an index omits are learned by ranged `GET` on platform-variant files**                                                 | Skipping the guard without sizes, which disables it on the indexes where a bundle's size is hardest to check afterwards                                                                                         |
-| 37  | **One `--file`; spec lists move to a repeatable `--spec-file`**                                                                | A repeatable `--file`, whose `--lockfile` and `--prod` would have no single target; name-based spec lists (`specs.txt`)                                                                                         |
-| 38  | **Specs resolve independently of `--file`; the graphs merge and dedupe by key**                                                | Refusing specs beside a lockfile, which blocks bundling a project plus one extra package                                                                                                                        |
-| 39  | **Structured files by content; text files follow the default ecosystem, any name**                                             | Recognising `requirements.txt` by name, which makes renamed files fail                                                                                                                                          |
-| 40  | **`--lockfile detect` refuses several Python locks, as it does for npm**                                                       | A fixed priority order, which silently picks one of two locks that may disagree                                                                                                                                 |
-| 41  | **`Pipfile` is always an error naming `Pipfile.lock`**                                                                         | Detecting the lock beside it, which makes an unreadable file work only when something else is present                                                                                                           |
-| 42  | **Every Python lock is read; only vendor manifest dialects are named**                                                         | Reading only `pylock.toml`. A lock is a schema reader, and `locked-resolve` already fetches the metadata a lock omits                                                                                           |
-| 43  | **`setup.py` refused**                                                                                                         | Regex or AST scraping, which silently under-bundles                                                                                                                                                             |
-| 44  | **Wheel filenames verbatim**                                                                                                   | `flatName`, for consistency with FR-22; pip will not install the result                                                                                                                                         |
-| 45  | **Internal keys always carry the ecosystem; the API exposes the parts as fields**                                              | Leaving npm keys unprefixed, which gives one ecosystem a special form in `core`                                                                                                                                 |
-| 46  | **No `--ecosystem-layout`; output nests exactly when a run holds more than one ecosystem, default included**                   | A three-mode flag whose `prefix` mode differs from nesting in one layout only; leaving the default at the root, where npm's `pypi` and `simple` packages collide                                                |
-| 47  | **Ecosystems never know a run is mixed**                                                                                       | Passing a mixed-run mode into each ecosystem, which makes every new ecosystem re-implement nesting and prefixing                                                                                                |
-| 48  | **One router service; backends selected by data**                                                                              | `provideService` per package; the backends hold transports and caches that must outlive a node of the walk                                                                                                      |
-| 49  | **The seam grows with its first real use: Phase 1 moves the rules npm already has, and PyPI's implementation shapes the rest** | Designing PyPI's methods npm-only, which fixes guesses the PyPI backend then has to break; leaving npm's rules in `core` until PyPI needs each one, which lands PyPI code beside them first                     |
-| 50  | **A flag, not subcommands**                                                                                                    | `Command.withSubcommands`: a subcommand asserts one ecosystem per run, and turns `descriptors.ts` into a tree the parser, web form and docs all follow                                                          |
-| 51  | **Three targeting axes shared across ecosystems**                                                                              | A flag set per ecosystem. Record the discriminator: add a flag only for a true cross product                                                                                                                    |
-| 52  | **Manifest v2 for every bundle, one entry per package with `files[]`**                                                         | Additive v1 fields with `null` paths, which old readers misread silently; one entry per file, which repeats identity and reasons per wheel                                                                      |
-| 53  | **`--json` only gains fields; `bundleCommand` stays**                                                                          | Reshaping them, which breaks scripts and embedders for no design need                                                                                                                                           |
-| 54  | **`@packall/cli` supports Node `^22.22.2 \|\| ^24.15 \|\| >=26`**                                                              | Keeping `>=20.11`, a range nothing tests and a dependency rejects                                                                                                                                               |
-| 55  | **The ecosystems work ships from `next` as `beta`, publishing after Phase 3**                                                  | Pre mode on `main`, which blocks stable fixes; snapshot releases, which ship the breaking changes to `latest` early                                                                                             |
-| 56  | **`core` names no ecosystem; a rule two ecosystems answer differently is a method on the seam**                                | A branch per ecosystem inside `core`, such as wheel tags beside `os`/`cpu` in `platform.ts`, which makes every new ecosystem a change to `core`                                                                 |
-| 57  | **`core` walks the graph; the ecosystem answers at each node**                                                                 | Each ecosystem resolving its own roots, which turns one walk into one per ecosystem before any ecosystem needs a different algorithm                                                                            |
-| 58  | **Edges and manifests carry opaque metadata, typed by parameters of `Ecosystem`; an edge also carries its printed label**      | Named fields per ecosystem on the manifest (`peerDependencies`, `os`, markers), which `core` then has to know; an assertion in each ecosystem, which the parameters make unnecessary                            |
-| 59  | **A flag one ecosystem owns is that ecosystem's option; `--platform` is read once and handed to each**                         | Fields on `core`'s options (`python` and `sdist` beside `optional` and `peer`), which grow with every ecosystem                                                                                                 |
-| 60  | **Commands are built from ecosystem plugins**                                                                                  | An enum of ids and per-ecosystem imports in the CLI, which makes a new ecosystem a change to the factory, the help and the web form                                                                             |
-| 61  | **`--registry` lists registries per ecosystem, most specific first; a bare value replaces only the default**                   | One `--registry` that overrides every source, which cannot send one scope elsewhere and drops the `.npmrc` scopes a mirror does not carry                                                                       |
-| 62  | **Registry fallback is `--registry-fallback`: off by default, on "not found" only, never merging versions**                    | Falling back whenever two registries are given, which asks a public registry for a private name that is missing; choosing the best version across registries, which lets a public version outrank a private one |
+| #   | Decision                                                                                                                        | The alternative not taken                                                                                                                                                                                                                                            |
+| --- | ------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 23  | **Simple API, never a subprocess**                                                                                              | Invoking `pip` or `uv`: a fraction of the work, and it takes `/run` down with it (FR-W2, FR-W3, NFR-2)                                                                                                                                                               |
+| 24  | **Simple API JSON first, HTML as fallback, in v1**                                                                              | JSON only, which leaves out indexes that serve only HTML                                                                                                                                                                                                             |
+| 25  | **`--ecosystem`, alias `-e`; ids name the registry**                                                                            | `--manager`, which promises a package-manager subprocess; tool names such as `pip`, which the command names would inherit                                                                                                                                            |
+| 26  | **Ecosystem named by a `<id>:` prefix on the spec**                                                                             | A key-value flag (`react@19.x=npm`): `=` is load-bearing inside PEP 440                                                                                                                                                                                              |
+| 27  | **`packall` mixes; `npmb` and `pypib` are fixed and take no `--ecosystem`**                                                     | Fixed commands that only state a default and still accept other prefixes, which gives two ways to run a mixed bundle                                                                                                                                                 |
+| 28  | **Bare means the default, for specs and files; content never switches the ecosystem**                                           | Letting unambiguous file content decide under bare `packall`, which makes a file's contents change what an unchanged command bundles                                                                                                                                 |
+| 29  | **A prefix prints only off the default; each ecosystem formats name and version**                                               | Prefixing everything (noise in every single-ecosystem run), or only what the user typed (ambiguous transitive packages)                                                                                                                                              |
+| 30  | **Printed commands use the typed name; `--dry-run` adds the `packall` equivalent**                                              | Always printing `packall -e <id>`, which shows `pypib` users a command with a flag `pypib` rejects                                                                                                                                                                   |
+| 31  | **PEP 508 only; no `@` pin for PyPI**                                                                                           | An `@` synonym for `==`, which saves no quoting and overlaps PEP 508 direct references                                                                                                                                                                               |
+| 32  | **`--python` as its own flag, defaulting from the input, then every published interpreter**                                     | `--ecosystem pypi=3.12`, which overloads a selector; defaulting to the newest interpreter, which silently under-bundles for older targets                                                                                                                            |
+| 33  | **Resolution per interpreter; each edge's best match plus the version satisfying every edge**                                   | One version per name across the bundle, which reports conflicts that each environment alone would not have                                                                                                                                                           |
+| 34  | **`@renovatebot/pep440`** _(for now)_                                                                                           | Vendoring a copy, which stops receiving fixes; writing one, which the library's size suggests is larger than it looks                                                                                                                                                |
+| 35  | **The size threshold for every ecosystem: omitted asks or warns, passed is a limit `--yes` keeps**                              | PyPI only, which leaves npm's 262 MB+ closures unguarded; refusing whenever nothing can be asked, which breaks working CI                                                                                                                                            |
+| 36  | **Sizes an index omits are learned by ranged `GET` on platform-variant files**                                                  | Skipping the guard without sizes, which disables it on the indexes where a bundle's size is hardest to check afterwards                                                                                                                                              |
+| 37  | **One `--file`; spec lists move to a repeatable `--spec-file`**                                                                 | A repeatable `--file`, whose `--lockfile` and `--prod` would have no single target; name-based spec lists (`specs.txt`)                                                                                                                                              |
+| 38  | **Specs resolve independently of `--file`; the graphs merge and dedupe by key**                                                 | Refusing specs beside a lockfile, which blocks bundling a project plus one extra package                                                                                                                                                                             |
+| 39  | **Structured files by content; text files follow the default ecosystem, any name**                                              | Recognising `requirements.txt` by name, which makes renamed files fail                                                                                                                                                                                               |
+| 40  | **`--lockfile detect` refuses several Python locks, as it does for npm**                                                        | A fixed priority order, which silently picks one of two locks that may disagree                                                                                                                                                                                      |
+| 41  | **`Pipfile` is always an error naming `Pipfile.lock`**                                                                          | Detecting the lock beside it, which makes an unreadable file work only when something else is present                                                                                                                                                                |
+| 42  | **Every Python lock is read; only vendor manifest dialects are named**                                                          | Reading only `pylock.toml`. A lock is a schema reader, and `locked-resolve` already fetches the metadata a lock omits                                                                                                                                                |
+| 43  | **`setup.py` refused**                                                                                                          | Regex or AST scraping, which silently under-bundles                                                                                                                                                                                                                  |
+| 44  | **Wheel filenames verbatim**                                                                                                    | `flatName`, for consistency with FR-22; pip will not install the result                                                                                                                                                                                              |
+| 45  | **Internal keys always carry the ecosystem; the API exposes the parts as fields**                                               | Leaving npm keys unprefixed, which gives one ecosystem a special form in `core`                                                                                                                                                                                      |
+| 46  | **No `--ecosystem-layout`; output nests exactly when a run holds more than one ecosystem, default included**                    | A three-mode flag whose `prefix` mode differs from nesting in one layout only; leaving the default at the root, where npm's `pypi` and `simple` packages collide                                                                                                     |
+| 47  | **Ecosystems never know a run is mixed**                                                                                        | Passing a mixed-run mode into each ecosystem, which makes every new ecosystem re-implement nesting and prefixing                                                                                                                                                     |
+| 48  | **One router service; backends selected by data**                                                                               | `provideService` per package; the backends hold transports and caches that must outlive a node of the walk                                                                                                                                                           |
+| 49  | **The seam grows with its first real use: Phase 1 moves the rules npm already has, and PyPI's implementation shapes the rest**  | Designing PyPI's methods npm-only, which fixes guesses the PyPI backend then has to break; leaving npm's rules in `core` until PyPI needs each one, which lands PyPI code beside them first                                                                          |
+| 50  | **A flag, not subcommands**                                                                                                     | `Command.withSubcommands`: a subcommand asserts one ecosystem per run, and turns `descriptors.ts` into a tree the parser, web form and docs all follow                                                                                                               |
+| 51  | **Three targeting axes shared across ecosystems**                                                                               | A flag set per ecosystem. Record the discriminator: add a flag only for a true cross product                                                                                                                                                                         |
+| 52  | **Manifest v2 for every bundle, one entry per package with `files[]`**                                                          | Additive v1 fields with `null` paths, which old readers misread silently; one entry per file, which repeats identity and reasons per wheel                                                                                                                           |
+| 53  | **`--json` only gains fields; `bundleCommand` stays**                                                                           | Reshaping them, which breaks scripts and embedders for no design need                                                                                                                                                                                                |
+| 54  | **`@packall/cli` supports Node `^22.22.2 \|\| ^24.15 \|\| >=26`**                                                               | Keeping `>=20.11`, a range nothing tests and a dependency rejects                                                                                                                                                                                                    |
+| 55  | **The ecosystems work ships in one `latest` release, 0.6.0, after Phase 5, with PyPI experimental**                             | `beta` prereleases from `next` after Phase 3, which keep a second release line and its sync order going for months; releasing npm's changes first with PyPI gated, which makes npm users take one breaking release before PyPI is usable and another for manifest v2 |
+| 56  | **`core` names no ecosystem; a rule two ecosystems answer differently is a method on the seam**                                 | A branch per ecosystem inside `core`, such as wheel tags beside `os`/`cpu` in `platform.ts`, which makes every new ecosystem a change to `core`                                                                                                                      |
+| 57  | **`core` walks the graph; the ecosystem answers at each node**                                                                  | Each ecosystem resolving its own roots, which turns one walk into one per ecosystem before any ecosystem needs a different algorithm                                                                                                                                 |
+| 58  | **Edges and manifests carry opaque metadata, typed by parameters of `Ecosystem`; an edge also carries its printed label**       | Named fields per ecosystem on the manifest (`peerDependencies`, `os`, markers), which `core` then has to know; an assertion in each ecosystem, which the parameters make unnecessary                                                                                 |
+| 59  | **A flag one ecosystem owns is that ecosystem's option; `--platform` is read once and handed to each**                          | Fields on `core`'s options (`python` and `sdist` beside `optional` and `peer`), which grow with every ecosystem                                                                                                                                                      |
+| 60  | **Commands are built from ecosystem plugins**                                                                                   | An enum of ids and per-ecosystem imports in the CLI, which makes a new ecosystem a change to the factory, the help and the web form                                                                                                                                  |
+| 61  | **`--registry` lists registries per ecosystem, most specific first; a bare value replaces only the default**                    | One `--registry` that overrides every source, which cannot send one scope elsewhere and drops the `.npmrc` scopes a mirror does not carry                                                                                                                            |
+| 62  | **Registry fallback is `--registry-fallback`: off by default, on "not found" only, never merging versions**                     | Falling back whenever two registries are given, which asks a public registry for a private name that is missing; choosing the best version across registries, which lets a public version outrank a private one                                                      |
+| 63  | **An unfinished ecosystem ships behind `--experimental <name>`; a command that is only that ecosystem prints a notice instead** | A notice alone, which a user learns to ignore before a bundle that looks complete reaches the restricted network; leaving the ecosystem out of the release, which leaves nothing to try before it graduates                                                          |
+| 64  | **`--experimental` knows only what is experimental now, and warns on any other name**                                           | Failing on an unknown name, which breaks a script on the day its feature graduates; keeping graduated names in the list, which needs a cleanup in every release. `--experimental-strict` makes the warning an error                                                  |
 
 ### Prose sections to add below the table
 
@@ -307,7 +309,12 @@ opening banner, and the nothing-to-bundle error, which becomes command-specific.
 
 ### After the release
 
-The announcement post and its migration guide (YL-106) come last, when `next` moves to `latest`.
+Two announcements go on the blog, a route the site does not have yet: 0.6.0, with PyPI
+experimental, and later PyPI graduating. The first links a migration guide from 0.5 in the docs.
+YL-106 tracks the posts.
+
+Every PyPI page and the API reference of `@packall/pypi` carry an "Experimental" badge until PyPI
+graduates.
 
 ---
 
@@ -383,7 +390,8 @@ closure before and after, and reports both numbers.
 
 ### Phase 0 — decisions
 
-Rows 1 to 17 settled 2026-09-14 and rows 18 to 23 on 2026-10-03; see the spec's table.
+Rows 1 to 17 settled 2026-09-14, rows 18 to 23 on 2026-10-03, and rows 24 to 26 on 2026-10-25;
+see the spec's table.
 
 ### Phase 1 — npm-only groundwork
 
@@ -524,10 +532,10 @@ plugin and its command to the same package.
   suite stays in `packages/cli/e2e`, so the paths it records do not move.
 - **A run records `cli-core`'s version, and `--version` prints it.** The `fixed` group keeps it
   equal to every other package's.
-- **`@packall/npm` and `@packall/cli-core` are private until Phase 3 is complete.** Their `0.5.6`
-  is a version the registry does not have, so `release` on `next` would publish it. `"private": true`
-  keeps the rule that nothing publishes from `next` before Phase 3, and Changesets still versions
-  them. Item 8 gives `@packall/pypi` the same.
+- **`@packall/npm` and `@packall/cli-core` are private until the release.** Their `0.5.6` is a
+  version the registry does not have, so `release` on `next` would publish it. `"private": true`
+  keeps the rule that nothing publishes from `next`, and Changesets still versions them. Item 8
+  gives `@packall/pypi` the same.
 
 **Item 6l reconciles the pending changesets before item 8 adds to them.**
 [YL-158](https://linear.app/yelev/issue/YL-158) tracks it. Items 1 to 6k each wrote their notes
@@ -686,8 +694,7 @@ the transport types, for both backends to use.
 | 15  | Per-environment resolution and the conflict rule; `--python` and its default           |
 | 16  | Wheel tags and `--platform`; the size threshold for every ecosystem, with size probing |
 
-**npm publishing from `next` starts when Phase 3 is complete.** The guards that stop a bundle that
-looks complete and is wrong land here.
+The guards that stop a bundle that looks complete and is wrong land here.
 
 ### Phase 4 — make it complete
 
@@ -702,11 +709,13 @@ looks complete and is wrong land here.
 
 ### Phase 5 — surface, a release blocker
 
-| #   | Lands                                                                           |
-| --- | ------------------------------------------------------------------------------- |
-| 23  | `/run`: `pypib`, share-link allow-list, soft-disable, long aliases, attachments |
-| 23b | `--log-level` and `--quiet` govern everything the CLI prints                    |
-| 24  | Docs, READMEs, the "two names" sites; fold these notes into the permanent ones  |
+| #   | Lands                                                                                                                                          |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| 23  | `/run`: `pypib`, share-link allow-list, soft-disable, long aliases, attachments                                                                |
+| 23b | `--log-level` and `--quiet` govern everything the CLI prints                                                                                   |
+| 24  | Docs, READMEs, the "two names" sites; fold these notes into the permanent ones                                                                 |
+| 25  | `--experimental` and `--experimental-strict` in `cli-core`; `packall` gates PyPI; `pypib`'s notice; `experimental` in `--json`; the docs badge |
+| 26  | The blog route, the migration guide from 0.5, the 0.6.0 announcement                                                                           |
 
 **Item 23b starts with a question.** Effect's CLI adds `--log-level` to every command and applies
 it to whatever goes through Effect's logger. packall prints its warnings, progress and summary
@@ -714,31 +723,39 @@ through the `Tty` service, which the flag does not reach. Before any handling of
 checks whether Effect's logger or `Console` can carry that output and be swapped for the browser
 runner. It lands late, once the warnings the ecosystems add are known.
 
-Then `changeset pre exit` on `next`, merge into `main`, release `latest`, and publish the
-announcement (YL-106).
+### The release
 
-### If scope has to be cut
+**0.6.0 ships once Phases 1 to 5 are complete, as one `latest` release with PyPI experimental.**
+Nothing publishes from `next` before it. Then `changeset pre exit` on `next`, the version commit,
+the merge into `main`, and the announcement.
 
-**Cuttable:** the `simple/` index (flat + `--find-links` covers the common workflow), `setup.cfg`,
-the locks past `pylock.toml` and `uv.lock`, the ranged ZIP read (fall back to a full download).
+**A cuttable item may land after 0.6.0, behind the same flag, and every one lands before PyPI
+graduates.** If one runs late, 0.6.0 ships without it.
 
-**Not cuttable:** the size threshold, conflict reporting, wheel filenames verbatim, integrity
-verification, the sdist warning, qualified keys, and mixed-run nesting.
+- **Cuttable:** the `simple/` index (flat + `--find-links` covers pip, uv and pdm; an index-only
+  client such as Poetry waits for it), `setup.cfg`, the locks past `pylock.toml` and `uv.lock`,
+  the ranged ZIP read (fall back to a full download).
+- **Not cuttable:** the size threshold, conflict reporting, wheel filenames verbatim, integrity
+  verification, the sdist warning, qualified keys, and mixed-run nesting.
+
+**PyPI graduates in a later release,** once every cuttable item has landed, no correctness bug
+against PyPI is open, and 0.6.0 has been in use for a few weeks. Graduating takes `pypi` out of
+`packall`'s experimental list, drops `pypib`'s notice and the badges, and comes with the second
+announcement.
 
 ---
 
 ## 8. To verify while building
 
-| Question                                                                                                                                                              | When                |
-| --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
-| Does npm trusted publishing accept releases from `next`?                                                                                                              | before Phase 3 ends |
-| Do private indexes expose `Content-Range` to a page (size probing in `/run`)?                                                                                         | item 21             |
-| Do devpi and Artifactory serve PEP 691 JSON?                                                                                                                          | item 21             |
-| Does `@renovatebot/pep440` handle prereleases, local versions, `===`, `==1.*` and `~=` as PEP 440 says?                                                               | item 13             |
-| npm packuments carry no compressed tarball size; confirm the size probe covers npm platform packages                                                                  | item 16             |
-| A Node 22 CI job, so the lower `engines` bound is tested                                                                                                              | item 7 follow-up    |
-| Does `effect/Graph` hold the resolution more simply than the package list, with the same `tree`? A throwaway branch answers it and reports its timings beside today's | before item 6d      |
-| The catch-all's spelling: `*=` needs quoting in zsh and `all=` does not; both may be accepted                                                                         | item 6g             |
+| Question                                                                                                                                                              | When             |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
+| Do private indexes expose `Content-Range` to a page (size probing in `/run`)?                                                                                         | item 21          |
+| Do devpi and Artifactory serve PEP 691 JSON?                                                                                                                          | item 21          |
+| Does `@renovatebot/pep440` handle prereleases, local versions, `===`, `==1.*` and `~=` as PEP 440 says?                                                               | item 13          |
+| npm packuments carry no compressed tarball size; confirm the size probe covers npm platform packages                                                                  | item 16          |
+| A Node 22 CI job, so the lower `engines` bound is tested                                                                                                              | item 7 follow-up |
+| Does `effect/Graph` hold the resolution more simply than the package list, with the same `tree`? A throwaway branch answers it and reports its timings beside today's | before item 6d   |
+| The catch-all's spelling: `*=` needs quoting in zsh and `all=` does not; both may be accepted                                                                         | item 6g          |
 
 **The catch-all's spelling is answered: `*=` and `all=` are both read.** `*=` is the spelling the
 spec's tables use and the one a warning prints. zsh stops an unquoted `*=<url>` with "no matches
