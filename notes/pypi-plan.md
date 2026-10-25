@@ -205,7 +205,7 @@ Continuing from row 22.
 | 52  | **Manifest v2 for every bundle, one entry per package with `files[]`**                                                          | Additive v1 fields with `null` paths, which old readers misread silently; one entry per file, which repeats identity and reasons per wheel                                                                                                                           |
 | 53  | **`--json` only gains fields; `bundleCommand` stays**                                                                           | Reshaping them, which breaks scripts and embedders for no design need                                                                                                                                                                                                |
 | 54  | **`@packall/cli` supports Node `^22.22.2 \|\| ^24.15 \|\| >=26`**                                                               | Keeping `>=20.11`, a range nothing tests and a dependency rejects                                                                                                                                                                                                    |
-| 55  | **The ecosystems work ships in one `latest` release, 0.6.0, after Phase 5, with PyPI experimental**                             | `beta` prereleases from `next` after Phase 3, which keep a second release line and its sync order going for months; releasing npm's changes first with PyPI gated, which makes npm users take one breaking release before PyPI is usable and another for manifest v2 |
+| 55  | **The ecosystems work ships in one `latest` release after Phase 5, with PyPI experimental**                                     | `beta` prereleases from `next` after Phase 3, which keep a second release line and its sync order going for months; releasing npm's changes first with PyPI gated, which makes npm users take one breaking release before PyPI is usable and another for manifest v2 |
 | 56  | **`core` names no ecosystem; a rule two ecosystems answer differently is a method on the seam**                                 | A branch per ecosystem inside `core`, such as wheel tags beside `os`/`cpu` in `platform.ts`, which makes every new ecosystem a change to `core`                                                                                                                      |
 | 57  | **`core` walks the graph; the ecosystem answers at each node**                                                                  | Each ecosystem resolving its own roots, which turns one walk into one per ecosystem before any ecosystem needs a different algorithm                                                                                                                                 |
 | 58  | **Edges and manifests carry opaque metadata, typed by parameters of `Ecosystem`; an edge also carries its printed label**       | Named fields per ecosystem on the manifest (`peerDependencies`, `os`, markers), which `core` then has to know; an assertion in each ecosystem, which the parameters make unnecessary                                                                                 |
@@ -309,9 +309,9 @@ opening banner, and the nothing-to-bundle error, which becomes command-specific.
 
 ### After the release
 
-Two announcements go on the blog, a route the site does not have yet: 0.6.0, with PyPI
-experimental, and later PyPI graduating. The first links a migration guide from 0.5 in the docs.
-YL-106 tracks the posts.
+Two announcements go on the blog, a route the site does not have yet: the ecosystems release, with
+PyPI experimental, and later PyPI graduating. The first links a migration guide from 0.5 in the
+docs. YL-106 tracks the posts.
 
 Every PyPI page and the API reference of `@packall/pypi` carry an "Experimental" badge until PyPI
 graduates.
@@ -715,7 +715,7 @@ The guards that stop a bundle that looks complete and is wrong land here.
 | 23b | `--log-level` and `--quiet` govern everything the CLI prints                                                                                   |
 | 24  | Docs, READMEs, the "two names" sites; fold these notes into the permanent ones                                                                 |
 | 25  | `--experimental` and `--experimental-strict` in `cli-core`; `packall` gates PyPI; `pypib`'s notice; `experimental` in `--json`; the docs badge |
-| 26  | The blog route, the migration guide from 0.5, the 0.6.0 announcement                                                                           |
+| 26  | The blog route, the migration guide from 0.5, the release announcement                                                                         |
 
 **Item 23b starts with a question.** Effect's CLI adds `--log-level` to every command and applies
 it to whatever goes through Effect's logger. packall prints its warnings, progress and summary
@@ -725,13 +725,14 @@ runner. It lands late, once the warnings the ecosystems add are known.
 
 ### The release
 
-**0.6.0 ships once Phases 1 to 5 are complete, as one `latest` release with PyPI experimental.**
+**The ecosystems release ships once Phases 1 to 5 are complete, as one `latest` minor with PyPI
+experimental.** Its number is whichever minor comes next on `main` when it ships.
 Nothing publishes from `next` before it. A release branch cut from `next` takes
 `changeset pre exit` and the version commit, and merges into `main` directly, so the version commit
 never lands on `next`, where `release` runs on every push. Then the announcement.
 
-**A cuttable item may land after 0.6.0, behind the same flag, and every one lands before PyPI
-graduates.** If one runs late, 0.6.0 ships without it.
+**A cuttable item may land after the ecosystems release, behind the same flag, and every one lands
+before PyPI graduates.** If one runs late, the release ships without it.
 
 - **Cuttable:** the `simple/` index (flat + `--find-links` covers pip, uv and pdm; an index-only
   client such as Poetry waits for it), `setup.cfg`, the locks past `pylock.toml` and `uv.lock`,
@@ -740,9 +741,9 @@ graduates.** If one runs late, 0.6.0 ships without it.
   verification, the sdist warning, qualified keys, and mixed-run nesting.
 
 **PyPI graduates in a later release,** once every cuttable item has landed, no correctness bug
-against PyPI is open, and 0.6.0 has been in use for a few weeks. Graduating takes `pypi` out of
-`packall`'s experimental list, drops `pypib`'s notice and the badges, and comes with the second
-announcement.
+against PyPI is open, and the ecosystems release has been in use for a few weeks. Graduating takes
+`pypi` out of `packall`'s experimental list, drops `pypib`'s notice and the badges, and comes with
+the second announcement.
 
 ---
 
