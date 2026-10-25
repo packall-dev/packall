@@ -22,8 +22,10 @@ export type ZipEntry =
 	| { readonly _tag: "Found"; readonly bytes: Uint8Array<ArrayBuffer> }
 	| { readonly _tag: "Unreadable"; readonly reason: string };
 
+const END_RECORD_LENGTH = 22;
+
 /** How much of the end of a file is asked for first: the most the end record and its comment can take. */
-const TAIL_LENGTH = 65_536;
+const TAIL_LENGTH = END_RECORD_LENGTH + 0xff_ff;
 
 /** The largest entry an archive reader keeps. A core metadata file is a few kilobytes. */
 export const MAX_ENTRY_BYTES = 16 * 1024 * 1024;
@@ -31,7 +33,6 @@ export const MAX_ENTRY_BYTES = 16 * 1024 * 1024;
 const END_OF_CENTRAL_DIRECTORY = 0x06_05_4b_50;
 const CENTRAL_FILE_HEADER = 0x02_01_4b_50;
 const LOCAL_FILE_HEADER = 0x04_03_4b_50;
-const END_RECORD_LENGTH = 22;
 const CENTRAL_HEADER_LENGTH = 46;
 const LOCAL_HEADER_LENGTH = 30;
 

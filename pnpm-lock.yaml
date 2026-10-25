@@ -274,9 +274,6 @@ importers:
       '@renovatebot/pep440':
         specifier: ^5.0.1
         version: 5.0.1
-      modern-tar:
-        specifier: ^0.8.4
-        version: 0.8.4
     devDependencies:
       '@effect/platform-node':
         specifier: 4.0.0
@@ -287,6 +284,9 @@ importers:
       effect:
         specifier: 4.0.0
         version: 4.0.0
+      modern-tar:
+        specifier: ^0.8.4
+        version: 0.8.4
 
   packages/registry-npm:
     dependencies:

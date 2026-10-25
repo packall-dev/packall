@@ -43,21 +43,27 @@ export const parseRequirement = (line: string): Requirement | undefined => {
 	const semicolon = rest.indexOf(";");
 	const versions = semicolon === -1 ? rest : rest.slice(0, semicolon);
 	const marker = semicolon === -1 ? undefined : rest.slice(semicolon + 1).trim();
-	const specifier = versions.replace(/[\s()]/g, "");
+	// PEP 508 allows a trailing comma, `(>=2.5, <4,)`, which a specifier set does not.
+	const specifier = versions.replace(/[\s()]/g, "").replace(/,$/, "");
 	return { name, extras, specifier, url: undefined, marker: marker || undefined };
 };
 
-/** A marker with its quoted strings emptied, so a word inside one is never read as syntax. */
-const withoutStrings = (marker: string): string => marker.replace(/'[^']*'|"[^"]*"/g, "''");
+/**
+ * A marker with each quoted string replaced, so a word inside one is never
+ * read as syntax: an empty one by `''`, any other by `'_'`.
+ */
+const withoutStrings = (marker: string): string =>
+	marker.replace(/'[^']*'|"[^"]*"/g, (quoted) => (quoted.length === 2 ? "''" : "'_'"));
 
 /**
  * Whether a marker holds only when an extra is asked for: an `extra ==`
- * comparison joined to the rest by `and` alone. A marker with an `or` is not
- * read as one, so its edge is followed.
+ * comparison with a named extra, joined to the rest by `and` alone. A marker
+ * with an `or` is not read as one, so its edge is followed, and neither is
+ * `extra == ''`, which holds when none is asked for.
  */
 export const requiresExtra = (marker: string | undefined): boolean => {
 	if (marker === undefined) return false;
 	const syntax = withoutStrings(marker);
 	if (/\bor\b/.test(syntax)) return false;
-	return /\bextra\s*==|==\s*extra\b/.test(syntax);
+	return /\bextra\s*==\s*'_'|'_'\s*==\s*extra\b/.test(syntax);
 };

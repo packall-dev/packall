@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { HashEncoding } from "@packall/core";
 import { versionOfFile } from "../src/files.js";
 import { parseProjectPage } from "../src/project-page.js";
 import { recorded } from "./fixtures.js";
@@ -68,7 +69,7 @@ describe("parseProjectPage", () => {
 			.toBe("https://pypi.test/files/requests-1.0.tar.gz");
 	});
 
-	it("yanks a version whose every file is yanked, and lists the files that have a sidecar", () => {
+	it("yanks a version whose every file is yanked, and lists the files that have a sidecar, with its digests", () => {
 		const result = parseProjectPage(
 			page([
 				file("requests-1.0-py3-none-any.whl", { yanked: "broken", "core-metadata": true }),
@@ -90,12 +91,13 @@ describe("parseProjectPage", () => {
 				[versions["1.0"], versions["1.1"], versions["1.2"]].map((v) => v?.metadata.yanked),
 			)
 			.toEqual([true, false, false]);
-		expect
-			.soft([...result.sidecars])
-			.toEqual([
-				"https://files.example/requests-1.0-py3-none-any.whl",
+		expect.soft([...result.sidecars]).toEqual([
+			["https://files.example/requests-1.0-py3-none-any.whl", []],
+			[
 				"https://files.example/requests-1.1-py3-none-any.whl",
-			]);
+				[{ algorithm: "sha256", digest: "ab", encoding: HashEncoding.Hex }],
+			],
+		]);
 	});
 
 	it("leaves out a file it cannot name, download or place", () => {

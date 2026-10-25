@@ -699,31 +699,42 @@ the transport types, for both backends to use.
   the first that answers `Read`.** Which file speaks for a version is a rule, so it is a method on
   the seam. PyPI names its wheels in page order, then the rest. Items 15 and 16 can hand it the
   environment, so a version's edges come from the file pip would install there.
-- **`core` holds the memo, keyed by file URL, beside the packument memo.** It keeps the pending
-  answer, so two edges that select one version in the same wave share one request, and every walk
-  of the run reads the same answer. A failure is not kept, as a packument is kept only once read:
-  the fibers waiting share it, and a later ask tries again. A version no file can describe keeps no
-  edges, and the run warns, naming each file and why.
-- **The backend reads a file the cheapest way the index allows.** The PEP 658 sidecar where the
-  page reports one, under `core-metadata` or PEP 714's `dist-info-metadata`; for a wheel without
-  one, a `bytes=-65536` request for its end, then the central directory and the `METADATA` entry
-  where the end does not hold them; for an sdist, the whole file, reading `PKG-INFO` with
-  `modern-tar` and `DecompressionStream`. A sidecar or range the host does not serve leaves the
-  next way to try, and so does a 206 that names no byte range. Any other failure stops the run, as
-  a failed download does. Text read from a file loses its control characters, since a reason
-  reaches the terminal, and an archive entry over 16 MiB is not kept, in a `.tar.gz` as in a ZIP.
+- **`core` holds the memo beside the packument memo, keyed by ecosystem, registry, manifest and file
+  URL,** since a backend may answer from the manifest and two manifests can list one URL, as
+  `--rewrite-tarball-host` allows. It keeps the pending answer, so two edges that select one version
+  in the same wave share one request, and every walk of the run reads the same answer. A failure is
+  not kept, as a packument is kept only once read: the fibers waiting share it, and a later ask
+  tries again. A version no file can describe keeps no edges, and the run warns, naming each file
+  and why.
+- **The backend reads a file the cheapest way the index allows.** The PEP 658 sidecar where the page
+  reports one, under `core-metadata` or PEP 714's `dist-info-metadata`; for a wheel without one, a
+  `bytes=-65557` request for its end, the end record and the longest comment it can carry, then the
+  central directory and the `METADATA` entry where the end does not hold them; for an sdist, the
+  whole file, inflated with `DecompressionStream` and read header by header up to the archive's end
+  marker, where inflating stops. A sidecar or range the host does not serve leaves the next way to
+  try, and so does a 206 that names no byte range. Any other failure stops the run, as a failed
+  download does. Text read from a file loses its control characters, since a reason reaches the
+  terminal, and an archive entry over 16 MiB is not kept, in a `.tar.gz` as in a ZIP. A file that
+  names no `Metadata-Version` is not core metadata, so an HTML page served as a sidecar answers
+  `Unknown`.
+- **A sidecar is checked against the sha256 the page gives for it, and an sdist against its own,
+  before either is read.** A mismatch fails the run with `IntegrityError`, as a download's does, so
+  the dependencies read are those of the bytes the bundle verifies. The backend takes the host's
+  `Crypto` for it, which every host already provides for downloads.
 - **An sdist's `PKG-INFO` counts only when PEP 643 makes it binding:** `Metadata-Version` 2.2 or
   later, with `Requires-Dist` not named in `Dynamic`. `cryptography`'s sdist `PKG-INFO` is 2.4 and
   declares nothing dynamic, so it is read; `requests`' is 2.1, so it is not.
 - **A dependency's specifier is a PEP 440 range, read with `@renovatebot/pep440`.** Requests'
   dependencies are all ranges, so exact pins alone would bundle none of them. A specifier takes its
-  newest valid release that is not yanked, with PEP 440's own prerelease rule. Item 13 keeps root
+  newest valid release that is not yanked, with PEP 440's own prerelease rule, decided for the whole
+  set: a clause other than `!=` that names a prerelease admits them to every clause. PEP 508's
+  trailing comma, `(>=2.5, <4,)`, is dropped before the library reads the set. Item 13 keeps root
   ranges, version order and the test table.
-- **A dependency gated on `extra ==` is not followed,** since nothing asks for an extra before
-  item 14. Any other marker is not evaluated: its edge is followed, and it is optional, so a
-  dependency that may apply nowhere cannot stop the run. The walk is `core`'s own and goes as deep
-  as the edges do, which for `requests` is one level, since its dependencies' edges all need an
-  extra.
+- **A dependency gated on `extra ==` a named extra is not followed,** since nothing asks for an
+  extra before item 14. `extra == ''` holds when none is asked for, so it is followed. Any other
+  marker is not evaluated: its edge is followed, and it is optional, so a dependency that may apply
+  nowhere cannot stop the run. The walk is `core`'s own and goes as deep as the edges do, which for
+  `requests` is one level, since its dependencies' edges all need an extra.
 - **A version is yanked when every one of its files is.** An exact pin still selects it, and so
   does a dependency's specifier that is one `==` or `===` without a wildcard, as PEP 592 says.
 - **`PypiEcosystem.formatSpec` writes a dependency's specifier after its name,** `idna<4,>=2.5`,
@@ -737,14 +748,13 @@ the transport types, for both backends to use.
   npmjs, took 45.3, 49.8 and 49.8 s on this item's walk and 54.7, 51.6 and 46.8 s on `next`'s,
   run alternately. The network decides both.
 
-Five gaps are this item's own. A sidecar is not checked against the sha256 the page gives for
-it: the backend has no `Crypto`, and adding it changes what every host provides. An sdist read for
-its metadata is downloaded again when it is bundled, and so is a wheel whose host ignores `Range`
-and sends it whole. A ZIP64 wheel and an sdist that is not a `.tar.gz`, `.tgz` or `.zip` cannot be
-read, so their versions are walked without dependencies, with the warning. A `Requires-Dist` line
-that is not a requirement is dropped without a warning. A skipped edge prints as
-`name@requirement`, `idna@<4,>=2.5`, in `core`'s warnings, which do not ask the ecosystem to write
-the spec.
+Five gaps are this item's own. The part of a wheel a byte range fetches is not checked, since the
+page's sha256 is of the whole file. An sdist read for its metadata is downloaded again when it is
+bundled, and so is a wheel whose host ignores `Range` and sends it whole. A ZIP64 wheel and an sdist
+that is not a `.tar.gz`, `.tgz` or `.zip` cannot be read, so their versions are walked without
+dependencies, with the warning. A `Requires-Dist` line that is not a requirement is dropped without
+a warning. A skipped edge prints as `name@requirement`, `idna@<4,>=2.5`, in `core`'s warnings, which
+do not ask the ecosystem to write the spec.
 
 ### Phase 3 — make it correct
 

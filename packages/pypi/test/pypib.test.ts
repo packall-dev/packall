@@ -103,6 +103,8 @@ const urlOf = (page: string, filename: string): string => {
 };
 
 describe("pypib", () => {
+	// The first run loads the command, and beside every other package's tests
+	// that alone can outlast the default timeout.
 	it("requests==2.32.3 --layout flat writes each file of requests and its dependencies under the name the index served it as, checked against its sha256", async () => {
 		const out = join(dir, "out");
 		const { printed } = await pypib(["requests==2.32.3", "--layout", "flat", "--out", out]);
@@ -159,7 +161,7 @@ describe("pypib", () => {
 					file.reasons,
 				]),
 			);
-	});
+	}, 30_000);
 
 	it("reads each version's dependencies from its wheel's sidecar, and follows none an extra asks for", async () => {
 		const { log } = await pypib(["requests==2.32.3", "--dry-run"]);

@@ -1,3 +1,4 @@
+import * as Crypto from "effect/Crypto";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
@@ -73,6 +74,7 @@ export const pypiPlugin = definePlugin({
 			const indexes = yield* parseIndexes(registries);
 			const [first, ...rest] = indexes;
 			const transport = yield* Transport;
+			const crypto = yield* Crypto.Crypto;
 
 			return {
 				warnings:
@@ -89,6 +91,7 @@ export const pypiPlugin = definePlugin({
 					Layer.provide(
 						transport.layerFor({ requestTimeoutMs: config.timeout, tls: strictTls }),
 					),
+					Layer.provide(Layer.succeed(Crypto.Crypto)(crypto)),
 				),
 			};
 		}),

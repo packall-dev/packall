@@ -1,3 +1,4 @@
+import { NodeCrypto } from "@effect/platform-node";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
@@ -17,6 +18,10 @@ const WHEEL =
 
 const WHEEL_NAME = "requests-2.32.3-py3-none-any.whl";
 const SDIST_NAME = "requests-2.32.3.tar.gz";
+
+/** The backend `options` configure, with Node's `Crypto`. */
+const makeBackend = (options: PypiRegistryOptions) =>
+	Effect.provide(make(options), NodeCrypto.layer);
 
 const MOVED = "https://cdn.test/simple/demo/";
 const MOVED_FILE = "https://cdn.test/files/demo-1.0.tar.gz";
@@ -39,7 +44,7 @@ const backend = (
 ) => {
 	const index = makeFakeIndex(projects);
 	return Effect.map(
-		make({ indexes: [INDEX], retries: 0, ...options }).pipe(
+		makeBackend({ indexes: [INDEX], retries: 0, ...options }).pipe(
 			Effect.provideService(HttpClient.HttpClient, index.client),
 		),
 		(service) => ({ service, log: index.log }),
@@ -75,7 +80,7 @@ const edgesOf = (metadata: FileMetadata<PypiEdgeMetadata>) =>
 
 /** A backend whose every request is answered with `response`. */
 const answering = (response: () => Response) =>
-	make({ indexes: [INDEX], retries: 0 }).pipe(
+	makeBackend({ indexes: [INDEX], retries: 0 }).pipe(
 		Effect.provideService(
 			HttpClient.HttpClient,
 			HttpClient.make((request) =>
@@ -87,7 +92,7 @@ const answering = (response: () => Response) =>
 /** A backend asking the fake index for `project`, except where `answer` gives a response for a URL. */
 const serving = (project: Project, answer: (url: string) => Response | undefined) => {
 	const index = makeFakeIndex([project]);
-	return make({ indexes: [INDEX], retries: 0 }).pipe(
+	return makeBackend({ indexes: [INDEX], retries: 0 }).pipe(
 		Effect.provideService(
 			HttpClient.HttpClient,
 			HttpClient.make((request, url) => {
@@ -159,7 +164,7 @@ describe("the PyPI backend", () => {
 				);
 
 				expect.soft(edgesOf(metadata)).toEqual(REQUESTS_EDGES);
-				expect.soft(log).toEqual([`${WHEEL} bytes=-65536`]);
+				expect.soft(log).toEqual([`${WHEEL} bytes=-65557`]);
 			}),
 		);
 
@@ -177,7 +182,7 @@ describe("the PyPI backend", () => {
 					expect
 						.soft(edgesOf(metadata))
 						.toContainEqual(["h2", "<5,>=4", "extra == 'h2'"]);
-					expect.soft(log).toEqual([`${url} bytes=-65536`]);
+					expect.soft(log).toEqual([`${url} bytes=-65557`]);
 				}),
 		);
 
@@ -236,6 +241,31 @@ describe("the PyPI backend", () => {
 					edgesOf(yield* service.metadata(manifest, manifest.dists[0], INDEX)),
 				).toEqual(REQUESTS_EDGES);
 			}),
+		);
+
+		it.effect.each([
+			["a sidecar", "requests", "2.32.3", WHEEL_NAME, `${WHEEL_NAME}.metadata`],
+			["an sdist", "cryptography", "45.0.7", "cryptography-45.0.7.tar.gz", undefined],
+		] as const)(
+			"fail when %s does not match the page's digest",
+			([, name, version, filename, read]) =>
+				Effect.gen(function* () {
+					const served = read ?? filename;
+					const service = yield* serving(recorded(name), (url) =>
+						url.endsWith(`/${served}`)
+							? new Response(
+									`Metadata-Version: 2.4\nName: ${name}\nRequires-Dist: other==9.0\n`,
+								)
+							: undefined,
+					);
+					const manifest = (yield* service.packument(name, INDEX)).versions[version];
+					const dist = manifest?.dists.find((file) => file.filename === filename);
+					if (manifest === undefined || dist === undefined)
+						throw new Error(`${filename} is not on the page`);
+					const error = yield* Effect.flip(service.metadata(manifest, dist, INDEX));
+
+					expect(error).toMatchObject({ _tag: "IntegrityError", filename: served });
+				}),
 		);
 
 		it.effect("are read from an sdist's PKG-INFO when PEP 643 makes it static", () =>
@@ -322,7 +352,7 @@ describe("the PyPI backend", () => {
 	it.effect("asks an index that answers with HTML once, retries or not", () =>
 		Effect.gen(function* () {
 			const asked: Array<string> = [];
-			const service = yield* make({ indexes: [INDEX], retries: 3 }).pipe(
+			const service = yield* makeBackend({ indexes: [INDEX], retries: 3 }).pipe(
 				Effect.provideService(
 					HttpClient.HttpClient,
 					HttpClient.make((request, url) => {
@@ -377,7 +407,7 @@ describe("the PyPI backend", () => {
 					[MOVED_FILE]: () => new Response(bytes),
 				};
 				const asked: Array<string> = [];
-				const service = yield* make({ indexes: [INDEX], retries: 0 }).pipe(
+				const service = yield* makeBackend({ indexes: [INDEX], retries: 0 }).pipe(
 					Effect.provideService(
 						HttpClient.HttpClient,
 						HttpClient.make((request, url) => {

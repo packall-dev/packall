@@ -41,6 +41,23 @@ const isWheel = (dist: PackageDist): boolean => dist.filename.toLowerCase().ends
 /** A specifier that pins one version, `==1.2.0` or `===1.2.0`, which PEP 592 lets take a yanked one. */
 const PIN_RE = /^\s*===?\s*[^\s*,;]+\s*$/;
 
+/** One clause of a specifier set: its operator, and the version it names. */
+const CLAUSE_RE = /^\s*(~=|===|==|!=|<=|>=|<|>)\s*(.*?)(?:\.\*)?\s*$/;
+
+/**
+ * Whether a specifier set names a prerelease in a clause other than `!=`,
+ * which under PEP 440 admits prereleases to the whole set.
+ */
+const namesPrerelease = (range: string): boolean =>
+	range.split(",").some((clause) => {
+		const [, operator, version = ""] = CLAUSE_RE.exec(clause) ?? [];
+		return (
+			operator !== undefined &&
+			operator !== "!=" &&
+			Pep440.explain(version)?.is_prerelease === true
+		);
+	});
+
 /**
  * PyPI's rules for specs, versions, dependencies and a bundle's files, for
  * composing into a router with `makeEcosystems`.
@@ -122,9 +139,12 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 		const candidates = Object.entries(packument.versions).flatMap(([version, manifest]) =>
 			Pep440.valid(version) === null || (manifest.metadata.yanked && !pinned) ? [] : version,
 		);
-		// Left unset, PEP 440's own rule applies: a specifier that names a
-		// prerelease admits prereleases, and so does one only prereleases satisfy.
-		const options = { prereleases: selection.includePrerelease ? true : undefined };
+		// Left unset, the library admits prereleases when only prereleases
+		// satisfy the set. It reads a prerelease named in one clause as
+		// admitting them to that clause alone, so that is decided here.
+		const options = {
+			prereleases: selection.includePrerelease || namesPrerelease(range) ? true : undefined,
+		};
 		const matches = Pep440.validRange(range)
 			? Pep440.filter(candidates, range, options).toSorted(Pep440.rcompare)
 			: [];

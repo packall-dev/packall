@@ -16,6 +16,7 @@ describe("parseRequirement", () => {
 		["idna<4,>=2.5", { name: "idna", specifier: "<4,>=2.5" }],
 		["charset-normalizer <4,>=2", { name: "charset-normalizer", specifier: "<4,>=2" }],
 		["Foo.Bar (>=1.0, <2)", { name: "foo-bar", specifier: ">=1.0,<2" }],
+		["child (>=2.5, <4,)", { name: "child", specifier: ">=2.5,<4" }],
 		["pytest-randomly ; extra == 'test'", { specifier: "", marker: "extra == 'test'" }],
 		[
 			"nox[uv]>=2024.3.2 ; extra == 'nox'",
@@ -75,15 +76,22 @@ describe("readCoreMetadata", () => {
 	it.each([
 		["2.1", [], "its PKG-INFO is Metadata-Version 2.1, whose dependencies a build may change"],
 		["2.2", ["Dynamic: Requires-Dist"], "its PKG-INFO leaves Requires-Dist to the build"],
-		[
-			undefined,
-			[],
-			"its PKG-INFO is Metadata-Version (none), whose dependencies a build may change",
-		],
 	])("cannot say for an sdist at %s with %j", (version, fields, reason) => {
 		expect(readCoreMetadata(metadata(version, ...fields), "sdist")).toEqual({
 			_tag: "Unknown",
 			reason,
+		});
+	});
+
+	it.each([
+		["a file with no Metadata-Version", metadata(undefined, "Requires-Dist: idna"), "wheel"],
+		["an empty file", "", "wheel"],
+		["an HTML page", "<html>Upstream temporarily unavailable</html>", "wheel"],
+		["an sdist's file with no Metadata-Version", metadata(undefined), "sdist"],
+	] as const)("cannot say from %s", (_, text, source) => {
+		expect(readCoreMetadata(text, source)).toEqual({
+			_tag: "Unknown",
+			reason: "its core metadata names no Metadata-Version",
 		});
 	});
 
@@ -138,7 +146,20 @@ describe("readZipEntry", () => {
 			const entry = yield* readZipEntry(read, isMetadata);
 
 			expect.soft(entry).toEqual({ _tag: "Found", bytes: requests.get(`${WHEEL}.metadata`) });
-			expect.soft(asked).toEqual([{ _tag: "Suffix", length: 65_536 }]);
+			expect.soft(asked).toEqual([{ _tag: "Suffix", length: 65_557 }]);
+		}),
+	);
+
+	it.effect("finds the end record behind the longest comment it can carry", () =>
+		Effect.gen(function* () {
+			const commented = new Uint8Array(wheel.length + 0xff_ff);
+			commented.set(wheel);
+			new DataView(commented.buffer).setUint16(wheel.length - 2, 0xff_ff, true);
+			const { read, asked } = serving(commented);
+			const entry = yield* readZipEntry(read, isMetadata);
+
+			expect.soft(entry).toEqual({ _tag: "Found", bytes: requests.get(`${WHEEL}.metadata`) });
+			expect.soft(asked[0]).toEqual({ _tag: "Suffix", length: 65_557 });
 		}),
 	);
 
@@ -167,18 +188,26 @@ describe("readZipEntry", () => {
 	);
 });
 
-/** A `.tar.gz` holding a file at each name of `sizes`, of that many zero bytes, in order. */
-const gzippedTar = (sizes: Record<string, number>) =>
-	Effect.promise(async () => {
-		const tar = await packTar(
+/** A tar holding a file at each name of `sizes`, of that many zero bytes, in order. */
+const tarOf = (sizes: Record<string, number>) =>
+	Effect.promise(() =>
+		packTar(
 			Object.entries(sizes).map(([name, size]) => ({
 				header: { name, size, type: "file" as const },
 				body: new Uint8Array(size),
 			})),
-		);
-		const gzipped = new Blob([tar]).stream().pipeThrough(new CompressionStream("gzip"));
-		return new Uint8Array(await new Response(gzipped).arrayBuffer());
+		),
+	);
+
+/** `parts` one after another, gzipped. */
+const gzipped = (...parts: ReadonlyArray<Uint8Array<ArrayBuffer>>) =>
+	Effect.promise(async () => {
+		const stream = new Blob([...parts]).stream().pipeThrough(new CompressionStream("gzip"));
+		return new Uint8Array(await new Response(stream).arrayBuffer());
 	});
+
+/** A `.tar.gz` holding a file at each name of `sizes`, of that many zero bytes, in order. */
+const gzippedTar = (sizes: Record<string, number>) => Effect.flatMap(tarOf(sizes), gzipped);
 
 describe("readPkgInfo", () => {
 	it.effect("finds PKG-INFO at the top of a .tar.gz", () =>
@@ -192,7 +221,7 @@ describe("readPkgInfo", () => {
 		}),
 	);
 
-	// Packing and draining 16 MiB takes a tenth of a second alone, and longer
+	// Packing and gzipping 16 MiB takes a tenth of a second alone, and longer
 	// beside every other package's tests.
 	it.effect(
 		"does not keep a PKG-INFO larger than any core metadata file",
@@ -202,7 +231,7 @@ describe("readPkgInfo", () => {
 
 				expect(yield* readPkgInfo("demo-1.0.tar.gz", sdist)).toEqual({
 					_tag: "Unreadable",
-					reason: "its PKG-INFO is too large to read",
+					reason: "the entry is too large to read",
 				});
 			}),
 		30_000,
@@ -214,6 +243,44 @@ describe("readPkgInfo", () => {
 			const entry = yield* readPkgInfo("demo-1.0.tar.gz", sdist);
 
 			expect(entry._tag === "Found" && entry.bytes.length).toBe(1);
+		}),
+	);
+
+	it.effect.each([120, 200, 300])("finds a PKG-INFO under a directory %i long", (length) =>
+		Effect.gen(function* () {
+			const sdist = yield* gzippedTar({
+				[`${"d".repeat(length)}/setup.py`]: 700,
+				[`${"d".repeat(length)}/PKG-INFO`]: 3,
+			});
+			const entry = yield* readPkgInfo("demo-1.0.tar.gz", sdist);
+
+			expect(entry._tag === "Found" && entry.bytes.length).toBe(3);
+		}),
+	);
+
+	it.effect("reads nothing past the archive's end marker", () =>
+		Effect.gen(function* () {
+			const sdist = yield* gzipped(
+				yield* tarOf({ "demo-1.0/setup.py": 10 }),
+				yield* tarOf({ "demo-1.0/PKG-INFO": 3 }),
+			);
+
+			expect(yield* readPkgInfo("demo-1.0.tar.gz", sdist)).toEqual({
+				_tag: "Unreadable",
+				reason: "it holds no such entry",
+			});
+		}),
+	);
+
+	it.effect("says when the archive ends inside an entry", () =>
+		Effect.gen(function* () {
+			const tar = yield* tarOf({ "demo-1.0/setup.py": 2000, "demo-1.0/PKG-INFO": 3 });
+			const sdist = yield* gzipped(tar.slice(0, 1024));
+
+			expect(yield* readPkgInfo("demo-1.0.tar.gz", sdist)).toEqual({
+				_tag: "Unreadable",
+				reason: "the archive ends inside an entry",
+			});
 		}),
 	);
 
@@ -232,15 +299,10 @@ describe("readPkgInfo", () => {
 		Effect.gen(function* () {
 			const tar = yield* gzippedTar({ "demo-1.0/setup.py": 10 });
 			const zip = recorded("requests").files.get(WHEEL) ?? new Uint8Array();
+			const nothing = { _tag: "Unreadable", reason: "it holds no such entry" };
 
-			expect.soft(yield* readPkgInfo("demo-1.0.tar.gz", tar)).toEqual({
-				_tag: "Unreadable",
-				reason: "it holds no PKG-INFO",
-			});
-			expect.soft(yield* readPkgInfo("demo-1.0.zip", zip)).toEqual({
-				_tag: "Unreadable",
-				reason: "it holds no such entry",
-			});
+			expect.soft(yield* readPkgInfo("demo-1.0.tar.gz", tar)).toEqual(nothing);
+			expect.soft(yield* readPkgInfo("demo-1.0.zip", zip)).toEqual(nothing);
 		}),
 	);
 });

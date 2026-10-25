@@ -34,16 +34,32 @@ type ListedFile = {
 	readonly version: string;
 	readonly dist: PackageDist;
 	readonly yanked: boolean;
-	/** Whether the page reports a PEP 658 sidecar for it. */
-	readonly sidecar: boolean;
+	/** The digests of the PEP 658 sidecar the page reports for it, or `undefined` for none. */
+	readonly sidecar: ReadonlyArray<DistHash> | undefined;
 };
+
+/** A file's digests, as a page lists them: each a hex digest, by algorithm. */
+const hashesOf = (hashes: Readonly<Record<string, string>>): ReadonlyArray<DistHash> =>
+	Object.entries(hashes).map(([algorithm, digest]) => ({
+		algorithm: algorithm.toLowerCase(),
+		digest,
+		encoding: HashEncoding.Hex,
+	}));
+
+/** The digests a `core-metadata` value gives its sidecar, or `undefined` where it reports none. */
+const sidecarHashes = (
+	sidecar: boolean | Readonly<Record<string, string>> | undefined,
+): ReadonlyArray<DistHash> | undefined =>
+	sidecar === undefined || sidecar === false
+		? undefined
+		: hashesOf(sidecar === true ? {} : sidecar);
 
 /** One file entry of `project`'s page, or `undefined` for one left out. */
 const readFile = (raw: unknown, project: string, pageUrl: string): ListedFile | undefined => {
 	const file = decodeProjectFile(raw);
 	if (Option.isNone(file)) return undefined;
 	const { filename, url, hashes = {}, yanked, ...rest } = file.value;
-	const sidecar = rest["core-metadata"] ?? rest["dist-info-metadata"] ?? false;
+	const sidecar = rest["core-metadata"] ?? rest["dist-info-metadata"];
 	// The name becomes a path under the bundle, so it may name a file only.
 	if (/[/\\]/.test(filename)) return undefined;
 	const version = versionOfFile(project, filename);
@@ -52,16 +68,8 @@ const readFile = (raw: unknown, project: string, pageUrl: string): ListedFile | 
 	return {
 		version,
 		yanked: yanked !== undefined && yanked !== false,
-		sidecar: sidecar !== false,
-		dist: {
-			tarball: new URL(url, pageUrl).href,
-			filename,
-			hashes: Object.entries(hashes).map(([algorithm, digest]): DistHash => ({
-				algorithm: algorithm.toLowerCase(),
-				digest,
-				encoding: HashEncoding.Hex,
-			})),
-		},
+		sidecar: sidecarHashes(sidecar),
+		dist: { tarball: new URL(url, pageUrl).href, filename, hashes: hashesOf(hashes) },
 	};
 };
 
@@ -69,8 +77,11 @@ const readFile = (raw: unknown, project: string, pageUrl: string): ListedFile | 
 export type ProjectPage = {
 	readonly _tag: "Read";
 	readonly packument: PypiPackument;
-	/** The URLs of the files the page reports a PEP 658 sidecar for. */
-	readonly sidecars: ReadonlySet<string>;
+	/**
+	 * The files the page reports a PEP 658 sidecar for, by URL, each with the
+	 * sidecar's digests: none where the page reports one without them.
+	 */
+	readonly sidecars: ReadonlyMap<string, ReadonlyArray<DistHash>>;
 };
 
 /**
@@ -87,7 +98,8 @@ export type ProjectPage = {
  * The project's name is the page's own, normalized, and a version is listed
  * only when it has a file. A version is yanked when every one of its files is.
  * The page carries no tags and no dependencies. `sidecars` holds the URL of
- * each file whose `core-metadata`, or `dist-info-metadata`, reports one.
+ * each file whose `core-metadata`, or `dist-info-metadata`, reports one, with
+ * the digests it gives, each read as a hex digest.
  */
 export const parseProjectPage = (
 	body: unknown,
@@ -102,11 +114,11 @@ export const parseProjectPage = (
 
 	const name = normalizeName(page.name);
 	const files = new Map<string, Array<ListedFile>>();
-	const sidecars = new Set<string>();
+	const sidecars = new Map<string, ReadonlyArray<DistHash>>();
 	for (const raw of page.files) {
 		const file = readFile(raw, name, pageUrl);
 		if (file === undefined) continue;
-		if (file.sidecar) sidecars.add(file.dist.tarball);
+		if (file.sidecar !== undefined) sidecars.set(file.dist.tarball, file.sidecar);
 		const listed = files.get(file.version);
 		if (listed === undefined) files.set(file.version, [file]);
 		else listed.push(file);

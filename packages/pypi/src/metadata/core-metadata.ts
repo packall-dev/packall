@@ -73,13 +73,15 @@ const edgeOf = (line: string): ReadonlyArray<Edge<PypiEdgeMetadata>> => {
 };
 
 /** Whether `Metadata-Version` is at least 2.2, from which an sdist's fields are static unless `Dynamic` names them. */
-const isStatic = (version: string | undefined): boolean => {
-	const [major = Number.NaN, minor = 0] = (version ?? "").split(".").map(Number);
+const isStatic = (version: string): boolean => {
+	const [major = Number.NaN, minor = 0] = version.split(".").map(Number);
 	return major > 2 || (major === 2 && minor >= 2);
 };
 
 /**
- * What a core metadata file says about its version's dependencies.
+ * What a core metadata file says about its version's dependencies. A file
+ * that names no `Metadata-Version`, which every version of the format
+ * requires, is not one, and cannot say.
  *
  * A wheel's file is what pip reads when it installs the wheel, so its
  * `Requires-Dist` is the answer. An sdist's `PKG-INFO` is the answer only when
@@ -92,10 +94,13 @@ export const readCoreMetadata = (
 	source: "wheel" | "sdist",
 ): FileMetadata<PypiEdgeMetadata> => {
 	const metadata = parseCoreMetadata(text);
+	if (metadata.version === undefined) {
+		return { _tag: "Unknown", reason: "its core metadata names no Metadata-Version" };
+	}
 	if (source === "sdist" && !isStatic(metadata.version)) {
 		return {
 			_tag: "Unknown",
-			reason: `its PKG-INFO is Metadata-Version ${metadata.version ?? "(none)"}, whose dependencies a build may change`,
+			reason: `its PKG-INFO is Metadata-Version ${metadata.version}, whose dependencies a build may change`,
 		};
 	}
 	if (source === "sdist" && metadata.dynamic.includes("requires-dist")) {

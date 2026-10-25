@@ -1,4 +1,5 @@
 import type { NonEmptyReadonlyArray } from "effect/Array";
+import * as Crypto from "effect/Crypto";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
@@ -6,16 +7,24 @@ import type * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as Layer from "effect/Layer";
 import * as Schedule from "effect/Schedule";
 
-import type { BundlerError, FileMetadata, PackageDist, PackageManifest } from "@packall/core";
+import type {
+	BundlerError,
+	DistHash,
+	FileMetadata,
+	PackageDist,
+	PackageManifest,
+} from "@packall/core";
 import {
 	AuthenticationError,
 	connectTimeoutFor,
+	IntegrityError,
 	PackageNotFoundError,
 	Registry,
 	RegistryResponseError,
 	RegistryResponseUnavailableError,
 	RegistryUnreachableError,
 	TransportFailureVisibility,
+	verifyIntegrity,
 } from "@packall/core";
 import type { PypiEdgeMetadata } from "./metadata/core-metadata.js";
 import { readCoreMetadata } from "./metadata/core-metadata.js";
@@ -133,11 +142,17 @@ const isUnanswered = (error: BundlerError): boolean =>
  * where the page reports one, from a wheel's `METADATA` through byte-range
  * requests, or from an sdist's `PKG-INFO`. An index that answers with HTML is
  * refused, naming the media type it sent.
+ *
+ * A sidecar and a downloaded sdist are checked against the digests the page
+ * gives for them before they are read, and a mismatch fails with
+ * `IntegrityError`. The part of a wheel a byte range fetches cannot be
+ * checked, since the page's digest is of the whole file.
  */
 export const make = (
 	options: PypiRegistryOptions = {},
-): Effect.Effect<PypiRegistryService, never, HttpClient.HttpClient> =>
+): Effect.Effect<PypiRegistryService, never, HttpClient.HttpClient | Crypto.Crypto> =>
 	Effect.gen(function* () {
+		const crypto = yield* Crypto.Crypto;
 		// File hosts, and indexes that proxy one, answer with redirects. Effect's
 		// implementation drops `authorization` when one crosses origins.
 		const client = HttpClient.followRedirects(yield* HttpClient.HttpClient);
@@ -212,8 +227,8 @@ export const make = (
 
 		// By URL, so a project is read once however many specs name it.
 		const cache = new Map<string, PypiPackument>();
-		// The files whose page reported a PEP 658 sidecar, by URL.
-		const sidecars = new Set<string>();
+		// The files whose page reported a PEP 658 sidecar, by URL, with its digests.
+		const sidecars = new Map<string, ReadonlyArray<DistHash>>();
 
 		const packument = (
 			packageName: string,
@@ -253,7 +268,7 @@ export const make = (
 					const page = parseProjectPage(body, response.url);
 					switch (page._tag) {
 						case "Read":
-							for (const file of page.sidecars) sidecars.add(file);
+							for (const [file, hashes] of page.sidecars) sidecars.set(file, hashes);
 							return page.packument;
 						case "Malformed":
 							return yield* Effect.fail(
@@ -321,6 +336,35 @@ export const make = (
 				);
 
 		/**
+		 * Fails with `IntegrityError` when `bytes` do not match `hashes`, the
+		 * digests the page gives for `filename` of `manifest`. Without one it can
+		 * check, they are read unchecked.
+		 */
+		const checked = (
+			bytes: Uint8Array,
+			hashes: ReadonlyArray<DistHash>,
+			manifest: PackageManifest,
+			filename: string,
+		) =>
+			verifyIntegrity(bytes, hashes).pipe(
+				Effect.provideService(Crypto.Crypto, crypto),
+				Effect.orDie,
+				Effect.flatMap((result) =>
+					result._tag === "Mismatch"
+						? Effect.fail(
+								new IntegrityError(
+									manifest.name,
+									manifest.version,
+									result.expected,
+									result.actual,
+									filename,
+								),
+							)
+						: Effect.void,
+				),
+			);
+
+		/**
 		 * What one file says about its version's dependencies, read the cheapest
 		 * way the index allows: its PEP 658 sidecar where the page reports one;
 		 * for a wheel without one, `METADATA` through a ranged read of its ZIP
@@ -335,7 +379,8 @@ export const make = (
 				const url = dist.tarball.replace(/#.*$/, "");
 				const source = dist.filename.toLowerCase().endsWith(".whl") ? "wheel" : "sdist";
 
-				if (sidecars.has(dist.tarball)) {
+				const sidecarHashes = sidecars.get(dist.tarball);
+				if (sidecarHashes !== undefined) {
 					const sidecar = yield* fetchBytes(
 						`${url}.metadata`,
 						registry,
@@ -347,6 +392,12 @@ export const make = (
 						Effect.catchIf(isUnanswered, () => Effect.succeed(undefined)),
 					);
 					if (sidecar !== undefined) {
+						yield* checked(
+							sidecar,
+							sidecarHashes,
+							manifest,
+							`${dist.filename}.metadata`,
+						);
 						return readCoreMetadata(new TextDecoder().decode(sidecar), source);
 					}
 				}
@@ -360,6 +411,7 @@ export const make = (
 				}
 
 				const { bytes } = yield* fetchBytes(url, registry, manifest.name);
+				yield* checked(bytes, dist.hashes, manifest, dist.filename);
 				return fromEntry(yield* readPkgInfo(dist.filename, bytes), "PKG-INFO", source);
 			}).pipe(
 				Effect.catchIf(isUnanswered, (error) =>
@@ -423,8 +475,9 @@ export const make = (
 /**
  * Provides `Registry` backed by Simple API indexes.
  *
- * Requires an `HttpClient`, which the host supplies.
+ * Requires an `HttpClient` and `Crypto`, which the host supplies.
  */
 export const layer = (
 	options: PypiRegistryOptions = {},
-): Layer.Layer<Registry, never, HttpClient.HttpClient> => Layer.effect(Registry)(make(options));
+): Layer.Layer<Registry, never, HttpClient.HttpClient | Crypto.Crypto> =>
+	Layer.effect(Registry)(make(options));
