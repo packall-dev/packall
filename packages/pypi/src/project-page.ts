@@ -36,6 +36,8 @@ type ListedFile = {
 	readonly yanked: boolean;
 	/** The digests of the PEP 658 sidecar the page reports for it, or `undefined` for none. */
 	readonly sidecar: ReadonlyArray<DistHash> | undefined;
+	/** The file's length in bytes, as the page gives it, or `undefined` where it gives none. */
+	readonly size: number | undefined;
 };
 
 /** A file's digests, as a page lists them: each a hex digest, by algorithm. */
@@ -58,7 +60,7 @@ const sidecarHashes = (
 const readFile = (raw: unknown, project: string, pageUrl: string): ListedFile | undefined => {
 	const file = decodeProjectFile(raw);
 	if (Option.isNone(file)) return undefined;
-	const { filename, url, hashes = {}, yanked, ...rest } = file.value;
+	const { filename, url, hashes = {}, yanked, size, ...rest } = file.value;
 	const sidecar = rest["core-metadata"] ?? rest["dist-info-metadata"];
 	// The name becomes a path under the bundle, so it may name a file only.
 	if (/[/\\]/.test(filename)) return undefined;
@@ -69,6 +71,7 @@ const readFile = (raw: unknown, project: string, pageUrl: string): ListedFile | 
 		version,
 		yanked: yanked !== undefined && yanked !== false,
 		sidecar: sidecarHashes(sidecar),
+		size,
 		dist: { tarball: new URL(url, pageUrl).href, filename, hashes: hashesOf(hashes) },
 	};
 };
@@ -82,6 +85,8 @@ export type ProjectPage = {
 	 * sidecar's digests: none where the page reports one without them.
 	 */
 	readonly sidecars: ReadonlyMap<string, ReadonlyArray<DistHash>>;
+	/** The length in bytes of each file whose `size` the page gives, by URL. */
+	readonly sizes: ReadonlyMap<string, number>;
 };
 
 /**
@@ -99,7 +104,8 @@ export type ProjectPage = {
  * only when it has a file. A version is yanked when every one of its files is.
  * The page carries no tags and no dependencies. `sidecars` holds the URL of
  * each file whose `core-metadata`, or `dist-info-metadata`, reports one, with
- * the digests it gives, each read as a hex digest.
+ * the digests it gives, each read as a hex digest, and `sizes` the length of
+ * each file whose `size` the page gives.
  */
 export const parseProjectPage = (
 	body: unknown,
@@ -115,10 +121,12 @@ export const parseProjectPage = (
 	const name = normalizeName(page.name);
 	const files = new Map<string, Array<ListedFile>>();
 	const sidecars = new Map<string, ReadonlyArray<DistHash>>();
+	const sizes = new Map<string, number>();
 	for (const raw of page.files) {
 		const file = readFile(raw, name, pageUrl);
 		if (file === undefined) continue;
 		if (file.sidecar !== undefined) sidecars.set(file.dist.tarball, file.sidecar);
+		if (file.size !== undefined) sizes.set(file.dist.tarball, file.size);
 		const listed = files.get(file.version);
 		if (listed === undefined) files.set(file.version, [file]);
 		else listed.push(file);
@@ -137,5 +145,5 @@ export const parseProjectPage = (
 		};
 	}
 
-	return { _tag: "Read", packument: { name, distTags: {}, versions }, sidecars };
+	return { _tag: "Read", packument: { name, distTags: {}, versions }, sidecars, sizes };
 };

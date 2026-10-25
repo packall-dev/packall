@@ -40,6 +40,10 @@ export const servable = (name: string): Project => {
 export const withoutSidecars = (project: Project): Project =>
 	editFiles(project, ({ "core-metadata": _, "dist-info-metadata": __, ...file }) => file);
 
+/** `project` with a page that gives no file's `size`. */
+export const withoutSizes = (project: Project): Project =>
+	editFiles(project, ({ size: _, ...file }) => file);
+
 /** `project` with a page that lists no wheel, so each version is read from its sdist. */
 export const withoutWheels = (project: Project): Project =>
 	editFiles(project, (file) => (file.filename.endsWith(".whl") ? undefined : file));

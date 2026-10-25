@@ -25,7 +25,7 @@ export type ZipEntry =
 const END_RECORD_LENGTH = 22;
 
 /** How much of the end of a file is asked for first: the most the end record and its comment can take. */
-const TAIL_LENGTH = END_RECORD_LENGTH + 0xff_ff;
+export const TAIL_LENGTH = END_RECORD_LENGTH + 0xff_ff;
 
 /** The largest entry an archive reader keeps. A core metadata file is a few kilobytes. */
 export const MAX_ENTRY_BYTES = 16 * 1024 * 1024;

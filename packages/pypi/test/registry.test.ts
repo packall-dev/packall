@@ -10,7 +10,7 @@ import type { PypiRegistryOptions } from "../src/registry.js";
 import { DEFAULT_INDEX, make, SIMPLE_JSON } from "../src/registry.js";
 import type { Project } from "./fake-index.js";
 import { makeFakeIndex } from "./fake-index.js";
-import { recorded, servable, withoutSidecars } from "./fixtures.js";
+import { recorded, servable, withoutSidecars, withoutSizes } from "./fixtures.js";
 
 const INDEX = "https://pypi.test/simple/";
 const WHEEL =
@@ -164,8 +164,29 @@ describe("the PyPI backend", () => {
 				);
 
 				expect.soft(edgesOf(metadata)).toEqual(REQUESTS_EDGES);
-				expect.soft(log).toEqual([`${WHEEL} bytes=-65557`]);
+				// No more than the 64,928 bytes the page gives, which the end record's
+				// longest comment would ask past.
+				expect.soft(log).toEqual([`${WHEEL} bytes=-64928`]);
 			}),
+		);
+
+		it.effect(
+			"cannot say from a wheel shorter than its end's longest comment, without its size",
+			() =>
+				Effect.gen(function* () {
+					const { metadata, log } = yield* metadataOf(
+						withoutSizes(withoutSidecars(recorded("requests"))),
+						"requests",
+						"2.32.3",
+						WHEEL_NAME,
+					);
+
+					expect.soft(metadata).toEqual({
+						_tag: "Unknown",
+						reason: `Unexpected response from ${WHEEL}: HTTP 416`,
+					});
+					expect.soft(log).toEqual([`${WHEEL} bytes=-65557`]);
+				}),
 		);
 
 		it.effect(

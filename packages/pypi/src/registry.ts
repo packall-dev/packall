@@ -30,7 +30,7 @@ import type { PypiEdgeMetadata } from "./metadata/core-metadata.js";
 import { readCoreMetadata } from "./metadata/core-metadata.js";
 import { readPkgInfo } from "./metadata/sdist.js";
 import type { ByteRange, ReadRange, Slice, ZipEntry } from "./metadata/zip.js";
-import { readZipEntry } from "./metadata/zip.js";
+import { readZipEntry, TAIL_LENGTH } from "./metadata/zip.js";
 import { normalizeName } from "./names.js";
 import type { PypiPackument } from "./project-page.js";
 import { parseProjectPage } from "./project-page.js";
@@ -229,6 +229,8 @@ export const make = (
 		const cache = new Map<string, PypiPackument>();
 		// The files whose page reported a PEP 658 sidecar, by URL, with its digests.
 		const sidecars = new Map<string, ReadonlyArray<DistHash>>();
+		// The length of each file whose page gives one, by URL.
+		const sizes = new Map<string, number>();
 
 		const packument = (
 			packageName: string,
@@ -269,6 +271,7 @@ export const make = (
 					switch (page._tag) {
 						case "Read":
 							for (const [file, hashes] of page.sidecars) sidecars.set(file, hashes);
+							for (const [file, size] of page.sizes) sizes.set(file, size);
 							return page.packument;
 						case "Malformed":
 							return yield* Effect.fail(
@@ -403,9 +406,14 @@ export const make = (
 				}
 
 				if (source === "wheel") {
+					const size = sizes.get(dist.tarball);
 					const entry = yield* readZipEntry(
 						rangeOf(url, registry, manifest.name),
 						(name) => WHEEL_METADATA_RE.test(name),
+						// files.pythonhosted.org answers a suffix longer than the file
+						// with 416, where RFC 9110 serves the whole file, and sends no
+						// CORS headers with it, so a browser sees only a failed fetch.
+						size === undefined ? undefined : Math.min(TAIL_LENGTH, size),
 					);
 					return fromEntry(entry, "METADATA", source);
 				}
