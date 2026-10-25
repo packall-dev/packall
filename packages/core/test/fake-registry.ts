@@ -24,7 +24,14 @@ import {
 	PackageNotFoundError,
 	RegistryUnreachableError,
 } from "../src/errors.js";
-import type { DistHash, Edge, PackageDist, PackageManifest, Packument } from "../src/registry.js";
+import type {
+	DistHash,
+	Edge,
+	FileMetadata,
+	PackageDist,
+	PackageManifest,
+	Packument,
+} from "../src/registry.js";
 import type { Registry } from "../src/registry.js";
 import { Registries } from "../src/registry.js";
 import type { FakeMetadata } from "./fake-ecosystem.js";
@@ -38,6 +45,11 @@ type FileSpec = {
 	readonly corruptIntegrity?: boolean | undefined;
 	/** Publish with no checksum at all. */
 	readonly noIntegrity?: boolean | undefined;
+	/**
+	 * Under `perFile`, why this file cannot say what the version depends on.
+	 * Absent means it answers with the version's edges.
+	 */
+	readonly unreadable?: string | undefined;
 };
 
 /**
@@ -56,12 +68,19 @@ type VersionSpec = {
 	readonly deprecated?: string;
 	/** The file name the registry serves the tarball under. Defaults to `<bare>-<version>.tgz`. */
 	readonly filename?: string;
+	/** The URL each file is listed at. Defaults to the registry, the name and the file name. */
+	readonly tarball?: string;
 	/** Tarball payload. Defaults to a deterministic string derived from name@version. */
 	readonly content?: string;
 	/** Publish with a deliberately wrong checksum, to test verification. */
 	readonly corruptIntegrity?: boolean;
 	/** Publish with no checksum at all. */
 	readonly noIntegrity?: boolean;
+	/**
+	 * Publish the edges per file, as PyPI does: the packument lists none, and
+	 * `metadata` answers with them for each file not marked `unreadable`.
+	 */
+	readonly perFile?: boolean;
 	/**
 	 * The files the version publishes, in the order its manifest lists them.
 	 * With these, `filename`, `content` and the two checksum switches above
@@ -90,6 +109,8 @@ export type FakeRegistryOptions = {
 	 * The counter is shared across the whole registry instance.
 	 */
 	readonly failTimes?: Record<string, number>;
+	/** File names whose `metadata` fails `n` times, as an unreachable host, before answering. */
+	readonly metadataFailTimes?: Record<string, number>;
 	readonly registryUrl?: string;
 	/**
 	 * More registries, by URL, each with its own catalog. Every package's
@@ -113,6 +134,8 @@ export type CallLog = {
 	readonly asked: Array<string>;
 	/** Each download as `<registry> <name>@<version>`. */
 	readonly served: Array<string>;
+	/** Each metadata request, by the file's name. */
+	readonly metadata: Array<string>;
 };
 
 const tarballContent = (name: string, version: string): string => `fake-tarball:${name}@${version}`;
@@ -150,9 +173,18 @@ export const makeFakeRegistry = (
 ): { readonly service: Registry.Service; readonly log: CallLog } => {
 	const registryUrl = options.registryUrl ?? "https://fake.registry.test/";
 	const catalogs: Record<string, Catalog> = { [registryUrl]: catalog, ...options.mirrors };
-	const log: CallLog = { packuments: [], downloads: [], asked: [], served: [] };
+	const log: CallLog = {
+		packuments: [],
+		downloads: [],
+		asked: [],
+		served: [],
+		metadata: [],
+	};
 	const remainingFailures = new Map<string, number>(Object.entries(options.failTimes ?? {}));
 	const remainingAbsences = new Map<string, number>(Object.entries(options.absentTimes ?? {}));
+	const remainingMetadataFailures = new Map<string, number>(
+		Object.entries(options.metadataFailTimes ?? {}),
+	);
 
 	/** Whether the first registry is still to answer that it does not know `name`. */
 	const isAbsent = (name: string, registry: string): boolean => {
@@ -177,15 +209,11 @@ export const makeFakeRegistry = (
 			manifests[version] = {
 				name,
 				version,
-				edges: [
-					...edgesIn(spec.dependencies, "prod"),
-					...edgesIn(spec.optionalDependencies, "optional"),
-					...edgesIn(spec.peerDependencies, "peer"),
-				],
+				edges: spec.perFile === true ? [] : edgesOf(spec),
 				metadata: { platforms: spec.platforms },
 				deprecated: spec.deprecated,
 				dists: Arr.map(filesOf(name, version, spec), (file) => ({
-					tarball: `${registry}${name}/${file.filename}`,
+					tarball: spec.tarball ?? `${registry}${name}/${file.filename}`,
 					filename: file.filename,
 					hashes:
 						file.noIntegrity === true
@@ -247,6 +275,38 @@ export const makeFakeRegistry = (
 					: Effect.succeed(packument);
 			}),
 
+		metadata: (
+			manifest: PackageManifest,
+			dist: PackageDist,
+			registry: string,
+		): Effect.Effect<FileMetadata, BundlerError> =>
+			// Yields first, as a request would, so fibers of one wave ask concurrently.
+			Effect.andThen(
+				Effect.yieldNow,
+				Effect.suspend((): Effect.Effect<FileMetadata, BundlerError> => {
+					log.metadata.push(dist.filename);
+					const failures = remainingMetadataFailures.get(dist.filename) ?? 0;
+					if (failures > 0) {
+						remainingMetadataFailures.set(dist.filename, failures - 1);
+						return Effect.fail(
+							new RegistryUnreachableError(registryUrl, "connection reset"),
+						);
+					}
+					const spec = catalogs[registry]?.[manifest.name]?.[manifest.version];
+					if (spec?.perFile !== true) {
+						return Effect.succeed({ _tag: "Read", edges: manifest.edges });
+					}
+					const unreadable = filesOf(manifest.name, manifest.version, spec).find(
+						(file) => file.filename === dist.filename,
+					)?.unreadable;
+					return Effect.succeed(
+						unreadable === undefined
+							? { _tag: "Read", edges: edgesOf(spec) }
+							: { _tag: "Unknown", reason: unreadable },
+					);
+				}),
+			),
+
 		download: (
 			manifest: PackageManifest,
 			dist: PackageDist,
@@ -286,6 +346,13 @@ export const layerFakeRegistry = (
 	catalog: Catalog,
 	options: FakeRegistryOptions = {},
 ): Layer.Layer<Registries> => layerServing(makeFakeRegistry(catalog, options).service);
+
+/** A version's edges, in the order its blocks list them. */
+const edgesOf = (spec: VersionSpec): ReadonlyArray<Edge<undefined>> => [
+	...edgesIn(spec.dependencies, "prod"),
+	...edgesIn(spec.optionalDependencies, "optional"),
+	...edgesIn(spec.peerDependencies, "peer"),
+];
 
 const edgesIn = (
 	block: Record<string, string> | undefined,

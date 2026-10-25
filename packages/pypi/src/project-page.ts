@@ -3,14 +3,24 @@ import * as Option from "effect/Option";
 import type { DistHash, PackageDist, PackageManifest, Packument } from "@packall/core";
 import { HashEncoding } from "@packall/core";
 import { versionOfFile } from "./files.js";
+import type { PypiEdgeMetadata } from "./metadata/core-metadata.js";
 import { normalizeName } from "./names.js";
 import { decodeProjectFile, decodeProjectPage } from "./schemas/project-page.js";
 
-/** A version of a PyPI project. Its edges are not read yet, so it has none. */
-export type PypiManifest = PackageManifest<undefined, undefined>;
+/** What PyPI keeps on a version. */
+export type PypiPackageMetadata = {
+	/** Whether every file of the version is yanked, so only an exact pin selects it (PEP 592). */
+	readonly yanked: boolean;
+};
+
+/**
+ * A version of a PyPI project. A page lists no dependencies, so its edges are
+ * empty until one of its files is read.
+ */
+export type PypiManifest = PackageManifest<PypiEdgeMetadata, PypiPackageMetadata>;
 
 /** A PyPI project, as its Simple API page lists it. */
-export type PypiPackument = Packument<undefined, undefined>;
+export type PypiPackument = Packument<PypiEdgeMetadata, PypiPackageMetadata>;
 
 /** Why a project page could not be read. */
 export type ProjectPageProblem =
@@ -19,15 +29,37 @@ export type ProjectPageProblem =
 	/** The page is written in a major version of the API this reader does not know. */
 	| { readonly _tag: "UnsupportedVersion"; readonly version: string };
 
-/** One file entry of `project`'s page as a dist and its version, or `undefined` for one left out. */
-const readFile = (
-	raw: unknown,
-	project: string,
-	pageUrl: string,
-): { readonly version: string; readonly dist: PackageDist } | undefined => {
+/** One file a page lists, as the packument keeps it. */
+type ListedFile = {
+	readonly version: string;
+	readonly dist: PackageDist;
+	readonly yanked: boolean;
+	/** The digests of the PEP 658 sidecar the page reports for it, or `undefined` for none. */
+	readonly sidecar: ReadonlyArray<DistHash> | undefined;
+};
+
+/** A file's digests, as a page lists them: each a hex digest, by algorithm. */
+const hashesOf = (hashes: Readonly<Record<string, string>>): ReadonlyArray<DistHash> =>
+	Object.entries(hashes).map(([algorithm, digest]) => ({
+		algorithm: algorithm.toLowerCase(),
+		digest,
+		encoding: HashEncoding.Hex,
+	}));
+
+/** The digests a `core-metadata` value gives its sidecar, or `undefined` where it reports none. */
+const sidecarHashes = (
+	sidecar: boolean | Readonly<Record<string, string>> | undefined,
+): ReadonlyArray<DistHash> | undefined =>
+	sidecar === undefined || sidecar === false
+		? undefined
+		: hashesOf(sidecar === true ? {} : sidecar);
+
+/** One file entry of `project`'s page, or `undefined` for one left out. */
+const readFile = (raw: unknown, project: string, pageUrl: string): ListedFile | undefined => {
 	const file = decodeProjectFile(raw);
 	if (Option.isNone(file)) return undefined;
-	const { filename, url, hashes = {} } = file.value;
+	const { filename, url, hashes = {}, yanked, ...rest } = file.value;
+	const sidecar = rest["core-metadata"] ?? rest["dist-info-metadata"];
 	// The name becomes a path under the bundle, so it may name a file only.
 	if (/[/\\]/.test(filename)) return undefined;
 	const version = versionOfFile(project, filename);
@@ -35,16 +67,21 @@ const readFile = (
 
 	return {
 		version,
-		dist: {
-			tarball: new URL(url, pageUrl).href,
-			filename,
-			hashes: Object.entries(hashes).map(([algorithm, digest]): DistHash => ({
-				algorithm: algorithm.toLowerCase(),
-				digest,
-				encoding: HashEncoding.Hex,
-			})),
-		},
+		yanked: yanked !== undefined && yanked !== false,
+		sidecar: sidecarHashes(sidecar),
+		dist: { tarball: new URL(url, pageUrl).href, filename, hashes: hashesOf(hashes) },
 	};
+};
+
+/** A project page, read. */
+export type ProjectPage = {
+	readonly _tag: "Read";
+	readonly packument: PypiPackument;
+	/**
+	 * The files the page reports a PEP 658 sidecar for, by URL, each with the
+	 * sidecar's digests: none where the page reports one without them.
+	 */
+	readonly sidecars: ReadonlyMap<string, ReadonlyArray<DistHash>>;
 };
 
 /**
@@ -59,12 +96,15 @@ const readFile = (
  * its download is verified against.
  *
  * The project's name is the page's own, normalized, and a version is listed
- * only when it has a file. The page carries no tags.
+ * only when it has a file. A version is yanked when every one of its files is.
+ * The page carries no tags and no dependencies. `sidecars` holds the URL of
+ * each file whose `core-metadata`, or `dist-info-metadata`, reports one, with
+ * the digests it gives, each read as a hex digest.
  */
 export const parseProjectPage = (
 	body: unknown,
 	pageUrl: string,
-): { readonly _tag: "Read"; readonly packument: PypiPackument } | ProjectPageProblem => {
+): ProjectPage | ProjectPageProblem => {
 	const decoded = decodeProjectPage(body);
 	if (Option.isNone(decoded)) return { _tag: "Malformed" };
 	const page = decoded.value;
@@ -73,26 +113,29 @@ export const parseProjectPage = (
 	if (version.split(".")[0] !== "1") return { _tag: "UnsupportedVersion", version };
 
 	const name = normalizeName(page.name);
-	const dists = new Map<string, Array<PackageDist>>();
+	const files = new Map<string, Array<ListedFile>>();
+	const sidecars = new Map<string, ReadonlyArray<DistHash>>();
 	for (const raw of page.files) {
 		const file = readFile(raw, name, pageUrl);
 		if (file === undefined) continue;
-		const listed = dists.get(file.version);
-		if (listed === undefined) dists.set(file.version, [file.dist]);
-		else listed.push(file.dist);
+		if (file.sidecar !== undefined) sidecars.set(file.dist.tarball, file.sidecar);
+		const listed = files.get(file.version);
+		if (listed === undefined) files.set(file.version, [file]);
+		else listed.push(file);
 	}
 
 	const versions: Record<string, PypiManifest> = {};
-	for (const [fileVersion, [first, ...rest]] of dists) {
+	for (const [fileVersion, listed] of files) {
+		const [first, ...rest] = listed.map((file) => file.dist);
 		if (first === undefined) continue;
 		versions[fileVersion] = {
 			name,
 			version: fileVersion,
 			edges: [],
-			metadata: undefined,
+			metadata: { yanked: listed.every((file) => file.yanked) },
 			dists: [first, ...rest],
 		};
 	}
 
-	return { _tag: "Read", packument: { name, distTags: {}, versions } };
+	return { _tag: "Read", packument: { name, distTags: {}, versions }, sidecars };
 };

@@ -17,11 +17,20 @@ import { TransportFailureVisibility } from "@packall/core";
 import { layerArchiver } from "@packall/core/node";
 import { pypibCommand } from "../src/command/pypib.js";
 import { DEFAULT_INDEX } from "../src/registry.js";
+import type { Project } from "./fake-index.js";
 import { makeFakeIndex } from "./fake-index.js";
-import { recorded } from "./fixtures.js";
+import { recorded, servable, withoutWheels } from "./fixtures.js";
 
 const WHEEL = "requests-2.32.3-py3-none-any.whl";
 const SDIST = "requests-2.32.3.tar.gz";
+
+/** requests' four dependencies, each at the one version recorded, served by its one wheel. */
+const DEPENDENCIES = [
+	["certifi", "2026.10.23", "certifi-2026.10.23-py3-none-any.whl"],
+	["charset-normalizer", "3.5.2", "charset_normalizer-3.5.2-py3-none-any.whl"],
+	["idna", "3.20", "idna-3.20-py3-none-any.whl"],
+	["urllib3", "2.8.0", "urllib3-2.8.0-py3-none-any.whl"],
+] as const;
 
 const nodePath = Effect.runSync(
 	Effect.provide(
@@ -40,9 +49,11 @@ afterEach(async () => {
 	await rm(dir, { recursive: true, force: true });
 });
 
-/** Runs `pypib` against an index at pypi.org's URL that holds the recorded projects. */
-const pypib = async (argv: ReadonlyArray<string>) => {
-	const index = makeFakeIndex([recorded("requests")], { indexUrl: DEFAULT_INDEX });
+/** Runs `pypib` against an index at pypi.org's URL that holds the recorded projects, `requests` as given. */
+const pypib = async (argv: ReadonlyArray<string>, requests: Project = recorded("requests")) => {
+	const index = makeFakeIndex([requests, ...DEPENDENCIES.map(([name]) => servable(name))], {
+		indexUrl: DEFAULT_INDEX,
+	});
 	const lines: Array<string> = [];
 	const capturing: Console.Console = Object.assign(Object.create(globalThis.console), {
 		log: (...parts: ReadonlyArray<unknown>) => void lines.push(parts.join(" ")),
@@ -82,22 +93,53 @@ const pypib = async (argv: ReadonlyArray<string>) => {
 
 const sha256 = (bytes: Uint8Array): string => createHash("sha256").update(bytes).digest("hex");
 
+/** The URL a page lists for one of its files. */
+const urlOf = (page: string, filename: string): string => {
+	const { files }: { readonly files: ReadonlyArray<{ filename: string; url: string }> } =
+		JSON.parse(page);
+	const file = files.find((entry) => entry.filename === filename);
+	if (file === undefined) throw new Error(`${filename} is not on the page`);
+	return file.url;
+};
+
 describe("pypib", () => {
-	it("requests==2.32.3 --layout flat writes each file under the name the index served it as, checked against its sha256", async () => {
+	// The first run loads the command, and beside every other package's tests
+	// that alone can outlast the default timeout.
+	it("requests==2.32.3 --layout flat writes each file of requests and its dependencies under the name the index served it as, checked against its sha256", async () => {
 		const out = join(dir, "out");
 		const { printed } = await pypib(["requests==2.32.3", "--layout", "flat", "--out", out]);
 		const manifest = JSON.parse(await readFile(join(out, "bundle-manifest.json"), "utf8"));
-		const files = recorded("requests").files;
+		const requests = recorded("requests").files;
+		const written = [
+			...DEPENDENCIES.map(([name, version, filename]) => ({
+				name,
+				version,
+				filename,
+				bytes: recorded(name).files.get(filename),
+				reasons: ["requires:requests==2.32.3"],
+			})),
+			...[WHEEL, SDIST].map((filename) => ({
+				name: "requests",
+				version: "2.32.3",
+				filename,
+				bytes: requests.get(filename),
+				reasons: ["root:requests==2.32.3"],
+			})),
+		].toSorted((a, b) => (a.name === b.name ? 0 : a.name < b.name ? -1 : 1));
 
 		expect.soft(printed).not.toContain("could not be verified");
 		expect
 			.soft((await readdir(out)).toSorted())
-			.toEqual(["IMPORT.md", "bundle-manifest.json", SDIST, WHEEL].toSorted());
+			.toEqual(
+				[
+					"IMPORT.md",
+					"bundle-manifest.json",
+					...written.map((file) => file.filename),
+				].toSorted(),
+			);
 		expect
-			.soft(
-				await Promise.all([WHEEL, SDIST].map((filename) => readFile(join(out, filename)))),
-			)
-			.toEqual([WHEEL, SDIST].map((filename) => Buffer.from(files.get(filename) ?? [])));
+			.soft(await Promise.all(written.map((file) => readFile(join(out, file.filename)))))
+			.toEqual(written.map((file) => Buffer.from(file.bytes ?? [])));
 		expect.soft(manifest.registry).toEqual({ kind: "pypi", url: DEFAULT_INDEX });
 		expect.soft(manifest.requested).toEqual(["requests==2.32.3"]);
 		expect
@@ -107,33 +149,70 @@ describe("pypib", () => {
 					entry["version"],
 					entry["path"],
 					entry["hashes"],
+					entry["reasons"],
 				]),
 			)
 			.toEqual(
-				[WHEEL, SDIST].map((filename) => [
-					"requests",
-					"2.32.3",
-					filename,
-					{ sha256: sha256(files.get(filename) ?? new Uint8Array()) },
+				written.map((file) => [
+					file.name,
+					file.version,
+					file.filename,
+					{ sha256: sha256(file.bytes ?? new Uint8Array()) },
+					file.reasons,
 				]),
+			);
+	}, 30_000);
+
+	it("reads each version's dependencies from its wheel's sidecar, and follows none an extra asks for", async () => {
+		const { log } = await pypib(["requests==2.32.3", "--dry-run"]);
+		const files = recorded("requests").page;
+
+		expect
+			.soft(log.toSorted())
+			.toEqual(
+				[
+					DEFAULT_INDEX,
+					`${DEFAULT_INDEX}requests/`,
+					`${urlOf(files, WHEEL)}.metadata`,
+					...DEPENDENCIES.flatMap(([name, , filename]) => [
+						`${DEFAULT_INDEX}${name}/`,
+						`${urlOf(recorded(name).page, filename)}.metadata`,
+					]),
+				].toSorted(),
 			);
 	});
 
+	it("bundles a version whose sdist cannot say what it depends on alone, and says so", async () => {
+		const { printed, log } = await pypib(
+			["requests==2.32.3", "--dry-run"],
+			withoutWheels(recorded("requests")),
+		);
+
+		expect
+			.soft(printed.replaceAll(/\s+/g, " "))
+			.toContain(
+				"The dependencies of requests==2.32.3 could not be read, so none of them were bundled " +
+					"(requests-2.32.3.tar.gz: its PKG-INFO is Metadata-Version 2.1, whose dependencies a " +
+					"build may change).",
+			);
+		expect.soft(printed).toContain("1 package would be bundled");
+		expect.soft(log).toContain(urlOf(recorded("requests").page, SDIST));
+	});
+
 	it("prints the package as PyPI writes it, and the command that reproduces the run", async () => {
-		const { printed, log } = await pypib(["requests==2.32.3", "--layout", "flat", "--dry-run"]);
+		const { printed } = await pypib(["requests==2.32.3", "--layout", "flat", "--dry-run"]);
 		const lines = printed.split("\n").map((line) => line.trim());
 
-		expect.soft(lines).toContain("requests → 2.32.3  (1 package in closure)");
+		expect.soft(lines).toContain("requests → 2.32.3  (5 packages in closure)");
 		expect.soft(lines).toContain("pypib requests==2.32.3 --layout flat");
 		expect.soft(lines).toContain("packall --ecosystem pypi requests==2.32.3 --layout flat");
-		expect.soft(log).toEqual([DEFAULT_INDEX, `${DEFAULT_INDEX}requests/`]);
 	});
 
 	it("reads two spellings of one project as one spec, under its normalized name", async () => {
 		const { printed } = await pypib(["Requests==2.32.3", "requests==2.32.3", "--dry-run"]);
 		const lines = printed.split("\n").map((line) => line.trim());
 
-		expect.soft(printed).toContain("1 package would be bundled");
+		expect.soft(printed).toContain("5 packages would be bundled");
 		expect.soft(lines).toContain("pypib requests==2.32.3");
 	});
 

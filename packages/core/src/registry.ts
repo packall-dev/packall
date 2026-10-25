@@ -64,7 +64,12 @@ export type PackageManifest<EdgeMetadata = unknown, PackageMetadata = unknown> =
 	readonly name: string;
 	readonly version: string;
 
-	/** Every dependency the version declares, in the order the walk follows them. */
+	/**
+	 * The dependencies the packument lists for the version, in the order the walk
+	 * follows them. Empty where the registry publishes them per file, which
+	 * `Registry.Service.metadata` reads. In a resolution, the edges the walk
+	 * read from the version's files.
+	 */
 	readonly edges: ReadonlyArray<Edge<EdgeMetadata>>;
 	readonly metadata: PackageMetadata;
 
@@ -76,6 +81,13 @@ export type PackageManifest<EdgeMetadata = unknown, PackageMetadata = unknown> =
 	 */
 	readonly dists: NonEmptyReadonlyArray<PackageDist>;
 };
+
+/** What one published file says about the dependencies of its version. */
+export type FileMetadata<EdgeMetadata = unknown> =
+	/** The version's edges, as the file declares them. */
+	| { readonly _tag: "Read"; readonly edges: ReadonlyArray<Edge<EdgeMetadata>> }
+	/** The file cannot say without being built, or not in a form the backend reads, and why. */
+	| { readonly _tag: "Unknown"; readonly reason: string };
 
 /** Everything the registry knows about one package. */
 export type Packument<EdgeMetadata = unknown, PackageMetadata = unknown> = {
@@ -120,6 +132,25 @@ export declare namespace Registry {
 		) => Effect.Effect<Packument, BundlerError>;
 
 		/**
+		 * What one file says about its version's dependencies. `dist` is one of
+		 * `manifest.dists`, and `registry` the one whose `packument` returned
+		 * `manifest`.
+		 *
+		 * The engine asks before it follows a version's edges, and the edges it
+		 * follows are the ones this returns, not `manifest.edges`. A registry
+		 * whose packument already lists them answers from it. One that publishes
+		 * dependencies per file reads them from the file, and answers `Unknown`
+		 * when the file cannot tell, so the engine can ask the next. Fails only
+		 * when the registry cannot be asked. The engine asks once per file and
+		 * run, and again only after asking failed.
+		 */
+		readonly metadata: (
+			manifest: PackageManifest,
+			dist: PackageDist,
+			registry: string,
+		) => Effect.Effect<FileMetadata, BundlerError>;
+
+		/**
 		 * Fetches the bytes of one file. `dist` is one of `manifest.dists`; the
 		 * manifest says which package it belongs to, and `registry` is the one
 		 * whose `packument` returned that manifest.
@@ -137,7 +168,7 @@ export declare namespace Registry {
  *
  * The engine's only route to a registry, reached through `Registries`, which
  * holds one for each ecosystem in the run. The dependency walk, layout and
- * archiving are all written against these four operations, and the rules for
+ * archiving are all written against these operations, and the rules for
  * reading what they return belong to the package's `Ecosystem`.
  *
  * @example

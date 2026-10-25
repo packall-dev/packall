@@ -12,7 +12,7 @@ import * as Result from "effect/Result";
 import { describe, expect, it } from "vitest";
 
 import { makeEcosystems, parseSpec as parseRouted } from "../src/ecosystem/ecosystems.js";
-import { PackageNotFoundError } from "../src/errors.js";
+import { PackageNotFoundError, RegistryUnreachableError } from "../src/errors.js";
 import { defaultResolveOptions, type ResolveOptions } from "../src/options.js";
 import * as Progress from "../src/progress.js";
 import type { Registries } from "../src/registry.js";
@@ -24,6 +24,7 @@ import {
 	layerServing,
 	makeFakeRegistry,
 	type Catalog,
+	type FakeRegistryOptions,
 } from "./fake-registry.js";
 
 const run = <A, E>(
@@ -601,6 +602,141 @@ describe("resolve — unfetchable dependency specifiers", () => {
 		};
 		const resolution = await run(resolve([parseSpec("app@1.0.0")], opts()), catalog);
 		expect(names(resolution.packages)).toEqual(["app@1.0.0", "lodash@4.17.21"]);
+	});
+});
+
+/* -------------------------------------------------------------------------- */
+
+describe("resolve — dependencies published per file", () => {
+	/** Resolves `specs` against `catalog`, with the registry's call log. */
+	const resolveLogged = (
+		specs: ReadonlyArray<string>,
+		catalog: Catalog,
+		options?: FakeRegistryOptions,
+	) => {
+		const { service, log } = makeFakeRegistry(catalog, options);
+		return Effect.runPromise(
+			resolve(specs.map(parseSpec), opts()).pipe(
+				Effect.map((resolution) => ({ resolution, log })),
+				Effect.provide(Layer.mergeAll(layerServing(service), Progress.layerSilent)),
+			),
+		);
+	};
+
+	it("follows the edges a file declares, where the packument lists none", async () => {
+		const { resolution, log } = await resolveLogged(["app@1.0.0"], {
+			app: { "1.0.0": { perFile: true, dependencies: { lib: "1.0.0" } } },
+			lib: { "1.0.0": {} },
+		});
+
+		expect.soft(names(resolution.packages)).toEqual(["app@1.0.0", "lib@1.0.0"]);
+		expect
+			.soft(defined(resolution.packages[0]).manifest.edges.map((edge) => edge.name))
+			.toEqual(["lib"]);
+		expect.soft(log.metadata).toEqual(["app-1.0.0.tgz", "lib-1.0.0.tgz"]);
+	});
+
+	it("asks the next file when one cannot say", async () => {
+		const { resolution, log } = await resolveLogged(["app@1.0.0"], {
+			app: {
+				"1.0.0": {
+					perFile: true,
+					dependencies: { lib: "1.0.0" },
+					files: [
+						{ filename: "app.src", unreadable: "needs a build" },
+						{ filename: "app.bin" },
+					],
+				},
+			},
+			lib: { "1.0.0": {} },
+		});
+
+		expect.soft(names(resolution.packages)).toEqual(["app@1.0.0", "lib@1.0.0"]);
+		expect.soft(log.metadata).toEqual(["app.src", "app.bin", "lib-1.0.0.tgz"]);
+		expect.soft(resolution.warnings).toEqual([]);
+	});
+
+	it("walks a version no file describes with no edges, naming each file and why", async () => {
+		const { resolution } = await resolveLogged(["app@1.0.0"], {
+			app: {
+				"1.0.0": {
+					perFile: true,
+					dependencies: { lib: "1.0.0" },
+					files: [
+						{ filename: "app.src", unreadable: "needs a build" },
+						{ filename: "app.zip", unreadable: "no reader" },
+					],
+				},
+			},
+			lib: { "1.0.0": {} },
+		});
+
+		expect.soft(names(resolution.packages)).toEqual(["app@1.0.0"]);
+		expect.soft(resolution.warnings).toEqual([
+			{
+				from: "app@1.0.0",
+				message:
+					"The dependencies of app@1.0.0 could not be read, so none of them were bundled " +
+					"(app.src: needs a build; app.zip: no reader). Add them as specs if the offline " +
+					"install needs them.",
+			},
+		]);
+	});
+
+	it("asks for a file once, across roots and within one wave", async () => {
+		const { resolution, log } = await resolveLogged(["app@1.0.0", "other@1.0.0"], {
+			app: { "1.0.0": { perFile: true, dependencies: { left: "1.0.0", right: "1.0.0" } } },
+			other: { "1.0.0": { perFile: true, dependencies: { shared: "1.0.0" } } },
+			left: { "1.0.0": { perFile: true, dependencies: { shared: "^1.0.0" } } },
+			right: { "1.0.0": { perFile: true, dependencies: { shared: "1.0.0" } } },
+			shared: { "1.0.0": { perFile: true } },
+		});
+
+		expect.soft(names(resolution.packages)).toContain("shared@1.0.0");
+		expect.soft(log.metadata.filter((file) => file === "shared-1.0.0.tgz")).toHaveLength(1);
+	});
+
+	it("asks about each manifest's file even when two list one URL", async () => {
+		const tarball = "https://files.example/shared.tgz";
+		const { resolution } = await resolveLogged(["a@1.0.0", "b@1.0.0"], {
+			a: { "1.0.0": { perFile: true, tarball, dependencies: { x: "1.0.0" } } },
+			b: { "1.0.0": { perFile: true, tarball, dependencies: { y: "1.0.0" } } },
+			x: { "1.0.0": {} },
+			y: { "1.0.0": {} },
+		});
+
+		expect(names(resolution.packages)).toEqual(expect.arrayContaining(["x@1.0.0", "y@1.0.0"]));
+	});
+
+	it("fails the run when a required package's file cannot be asked about", async () => {
+		await expect(
+			resolveLogged(
+				["app@1.0.0"],
+				{ app: { "1.0.0": { perFile: true } } },
+				{ metadataFailTimes: { "app-1.0.0.tgz": 1 } },
+			),
+		).rejects.toThrow(RegistryUnreachableError);
+	});
+
+	it("asks about a file again after asking failed", async () => {
+		const { resolution, log } = await resolveLogged(
+			["app@1.0.0"],
+			{
+				app: {
+					"1.0.0": {
+						perFile: true,
+						dependencies: { mid: "1.0.0" },
+						optionalDependencies: { flaky: "1.0.0" },
+					},
+				},
+				mid: { "1.0.0": { perFile: true, dependencies: { flaky: "^1.0.0" } } },
+				flaky: { "1.0.0": { perFile: true } },
+			},
+			{ metadataFailTimes: { "flaky-1.0.0.tgz": 1 } },
+		);
+
+		expect.soft(names(resolution.packages)).toContain("flaky@1.0.0");
+		expect.soft(log.metadata.filter((file) => file === "flaky-1.0.0.tgz")).toHaveLength(2);
 	});
 });
 

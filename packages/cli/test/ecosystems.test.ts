@@ -24,8 +24,9 @@ const INDEX = "https://pypi.example/simple/";
 const WHEEL = "demo-1.0-py3-none-any.whl";
 const wheel = new TextEncoder().encode("a wheel");
 const wheelUrl = `https://files.example/${WHEEL}`;
+const sidecarUrl = `${wheelUrl}.metadata`;
 
-/** A project page listing `demo` 1.0's one wheel. */
+/** A project page listing `demo` 1.0's one wheel, with a sidecar that names no dependency. */
 const projectPage = () =>
 	new Response(
 		JSON.stringify({
@@ -36,6 +37,7 @@ const projectPage = () =>
 					filename: WHEEL,
 					url: wheelUrl,
 					hashes: { sha256: createHash("sha256").update(wheel).digest("hex") },
+					"core-metadata": true,
 				},
 			],
 		}),
@@ -66,7 +68,9 @@ const run = async (
 			? projectPage()
 			: url.href === wheelUrl
 				? new Response(wheel)
-				: packument(url.pathname.slice(1));
+				: url.href === sidecarUrl
+					? new Response("Metadata-Version: 2.1\nName: demo\nVersion: 1.0\n")
+					: packument(url.pathname.slice(1));
 
 		return Effect.succeed(HttpClientResponse.fromWeb(request, answer));
 	});
@@ -143,8 +147,8 @@ describe("packall -e pypi", () => {
 			"--dry-run",
 		]);
 
-		expect.soft(plain.requests).toEqual([`${DEFAULT_INDEX}demo/`]);
-		expect.soft(given.requests).toEqual([`${INDEX}demo/`]);
+		expect.soft(plain.requests).toEqual([`${DEFAULT_INDEX}demo/`, sidecarUrl]);
+		expect.soft(given.requests).toEqual([`${INDEX}demo/`, sidecarUrl]);
 	});
 });
 
@@ -157,21 +161,21 @@ describe("a run with npm and PyPI specs", () => {
 		]);
 		const lines = printed.split("\n").map((line) => line.trim());
 
-		expect.soft(requests).toEqual([`${RC}ms`, `${DEFAULT_INDEX}demo/`]);
+		expect.soft(requests).toEqual([`${RC}ms`, `${DEFAULT_INDEX}demo/`, sidecarUrl]);
 		expect.soft(lines).toContain("pypi:demo → 1.0  (1 package in closure)");
 		expect.soft(lines).toContain('packall ms@latest "pypi:demo==1.0"');
 	});
 
 	it.each([
-		[[MIRROR], [`${MIRROR}ms`, `${DEFAULT_INDEX}demo/`]],
-		[[`pypi:${INDEX}`], [`${RC}ms`, `${INDEX}demo/`]],
+		[[MIRROR], [`${MIRROR}ms`, `${DEFAULT_INDEX}demo/`, sidecarUrl]],
+		[[`pypi:${INDEX}`], [`${RC}ms`, `${INDEX}demo/`, sidecarUrl]],
 		[
 			[MIRROR, `pypi:${INDEX}`],
-			[`${MIRROR}ms`, `${INDEX}demo/`],
+			[`${MIRROR}ms`, `${INDEX}demo/`, sidecarUrl],
 		],
 		[
 			[`npm:${MIRROR}`, `pypi:${INDEX}`],
-			[`${MIRROR}ms`, `${INDEX}demo/`],
+			[`${MIRROR}ms`, `${INDEX}demo/`, sidecarUrl],
 		],
 	])("with --registry %j, asks %j", async (registries, expected) => {
 		const { requests } = await run(bundleCommand, [

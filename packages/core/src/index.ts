@@ -73,7 +73,14 @@ export {
 export type { BundleOptions, ResolveOptions } from "./options.js";
 export { defaultBundleOptions, defaultResolveOptions } from "./options.js";
 
-export type { DistHash, Edge, Packument, PackageDist, PackageManifest } from "./registry.js";
+export type {
+	DistHash,
+	Edge,
+	FileMetadata,
+	Packument,
+	PackageDist,
+	PackageManifest,
+} from "./registry.js";
 // `Registry.Service` and `Progress.Service` travel with their class through
 // declaration merging, so the one name carries the tag and its shape.
 export { layerRegistries, Registries, Registry } from "./registry.js";

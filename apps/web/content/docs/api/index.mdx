@@ -193,8 +193,9 @@ lockfile, and no other.
 
 ## A different registry
 
-`Registry` is a service with four operations — `candidates`, `preflight`, `packument`,
-`download`. Supporting a registry that does not speak the npm protocol means implementing that
+`Registry` is a service with five operations — `candidates`, `preflight`, `packument`,
+`metadata`, `download`. Supporting a registry that does not speak the npm protocol means
+implementing that
 interface and nothing else; everything downstream is written against it. A run reaches each
 ecosystem's backend through [`Registries`](/docs/api/core#registries), which
 [`layerRegistries`](/docs/api/core#layerregistries) builds from one `Registry` layer for each

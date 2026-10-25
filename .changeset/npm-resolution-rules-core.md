@@ -18,8 +18,8 @@ The manifest shape:
 The seam:
 
 - `Ecosystem` takes the same two type parameters as `PackageManifest`. A class that extends it
-  implements the seven methods the walk calls: `selectVersions`, `compareVersions`, `followsEdge`,
-  `edgeTarget`, `includes`, `platformsOf` and `manifestOptions`. `EdgeTarget` and
+  implements the eight methods the walk calls: `selectVersions`, `compareVersions`,
+  `metadataFiles`, `followsEdge`, `edgeTarget`, `includes`, `platformsOf` and `manifestOptions`. `EdgeTarget` and
   `VersionSelection` are the types they use.
 - `InputFileOptions` and `LockedResolveOptions` have no `includeDev`, and `defaultInputFileOptions`
   is gone. An ecosystem decides which of a project's entries to read from its own options.

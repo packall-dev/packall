@@ -6,7 +6,7 @@
   and the defaults follow every edge on every platform. `dev` says whether reading a
   `package.json` or a lockfile includes the project's `devDependencies`, as `includeDev` did in
   `@packall/core`. `parseInputFile` takes `includeDev` in `NpmInputFileOptions`.
-- `NpmEcosystem` implements the seven methods the walk calls. Its `manifestOptions` writes
+- `NpmEcosystem` implements the eight methods the walk calls. Its `manifestOptions` writes
   `optionalDependencies`, `peerDependencies` and `platforms`, the keys a bundle manifest already
   had, typed `NpmManifestOptions`. Its `readInputFile` returns `InputFileResult<NpmEdgeMetadata>`,
   so a lockfile's edges come back typed with their kind. `platformsOf` names no platform when the
