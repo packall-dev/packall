@@ -42,17 +42,18 @@ then publishes whatever the registry does not already have — so a push with no
 is a no-op. npm is authenticated over OIDC, so there is no token in the project and none to
 rotate. Tagging is left to the step above, which is why the script passes `--no-git-tag`.
 
-**`next` is the prerelease line, and it publishes nothing yet.** It is cut from `main`, carries
-`.changeset/pre.json` with the tag `beta`, and every ecosystems merge request targets it; `main`
-keeps releasing stable versions and is merged into `next` regularly. `validate`, `install-smoke`,
-`knip` and `release` all run on a push to `next`. **No `pnpm run version` commit lands on `next`
-until Phase 3 of `notes/pypi-plan.md` § 7 is complete** — the versions in the tree are the ones the
-registry already has, so `release` is a no-op, and that commit is what would start publishing
-`0.6.0-beta.N` under the `beta` dist-tag. A package new to `next` has a version the registry does
-not have, so it carries `"private": true`, which `changeset publish` skips, until Phase 3 is
-complete and its trusted publisher is set up on npmjs. `scripts/release-guard.mjs` stops `release`
-before a public package that depends on a private one publishes. The line ends with
-`changeset pre exit`, a merge into `main` and one `latest` release.
+**`next` publishes nothing; the ecosystems release ships from it once, to `latest`.** It is cut from
+`main`, carries `.changeset/pre.json` with the tag `beta`, and every ecosystems merge request
+targets it; `main` keeps releasing stable versions and is merged into `next` regularly. `validate`,
+`install-smoke`, `knip` and `release` all run on a push to `next`. **No `pnpm run version` commit
+lands on `next`:** the versions in the tree are the ones the registry already has, so `release` is a
+no-op, and a version commit would publish a `-beta.N` prerelease under the `beta` dist-tag. A
+package new to `next` has a version the registry does not have, so it carries `"private": true`,
+which `changeset publish` skips, until the release and its trusted publisher on npmjs.
+`scripts/release-guard.mjs` stops `release` before a public package that depends on a private one
+publishes. Once `notes/pypi-plan.md` § 7 "The release" is met, a release branch cut from `next`
+takes `changeset pre exit` and the version commit and merges into `main` directly, for one `latest`
+release.
 
 **A change on `main` is not finished until it reaches `next`.** Wait for `main`'s `release` job
 to succeed: a sync that lands first lets `next`'s `release` publish the new version under the

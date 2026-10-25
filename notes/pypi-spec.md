@@ -1,40 +1,44 @@
 # PyPI Support — Design Spec
 
-**Status:** draft. Decisions 1 to 17 settled 2026-09-14, superseding the 2026-09-12 set, and 18 to
-23 on 2026-10-03. Phase 1 is landing on `next`. **Destination:** feeds `notes/requirements.md`,
-`notes/decisions.md` and `notes/traps.md`; the companion [plan](pypi-plan.md) says which text
-lands where, and in what order the work ships.
+**Status:** draft. Decisions 1 to 17 settled 2026-09-14, superseding the 2026-09-12 set, 18 to
+23 on 2026-10-03, and 24 to 26 on 2026-10-25, which also amended 17. Phase 2 is landing on
+`next`. **Destination:** feeds `notes/requirements.md`, `notes/decisions.md` and
+`notes/traps.md`; the companion [plan](pypi-plan.md) says which text lands where, and in what
+order the work ships.
 
 This spec adds a second ecosystem to `packall`, PyPI first, with the seam built so later
 ecosystems (`maven`, `nuget`, `hex`, `apk`) follow without a change to `core`.
 
 ## Settled
 
-| #   | Decision                                                                                                                                                      | §     |
-| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
-| 1   | PyPI is spoken over the Simple API, JSON first and HTML as the fallback. No `pip` or `uv` subprocess                                                          | 0     |
-| 2   | `packall` takes `-e, --ecosystem` (default `npm`) and is the only command that mixes ecosystems in one run                                                    | 1     |
-| 3   | `npmb` and `pypib` fix their ecosystem: no `--ecosystem` flag, and a prefix naming another ecosystem is an error                                              | 1     |
-| 4   | Unprefixed specs and `--file` both follow `--ecosystem`. Neither a file's name nor its content switches the ecosystem                                         | 1     |
-| 5   | A package prints with its ecosystem prefix only when that ecosystem is not the run's default. Each ecosystem formats its own name and version                 | 1     |
-| 6   | Printed commands use the program name that was typed; `--dry-run` also prints the `packall` equivalent                                                        | 1     |
-| 7   | PyPI specs are PEP 508 only. `@` is not a version pin                                                                                                         | 1     |
-| 8   | One resolution per interpreter, unioned. Per edge, the best match; per name, also the best version satisfying every edge. A conflict only when none exists    | 5     |
-| 9   | `--python` defaults to `.python-version`, then `requires-python`, then every interpreter with published wheels                                                | 2     |
-| 10  | The size threshold applies to every ecosystem: omitted, it asks or warns; passed, it is a hard limit                                                          | 3     |
-| 11  | One `--file` per run. Spec lists move to a repeatable `--spec-file`; specs resolve independently of the file and its lockfile                                 | 6     |
-| 12  | `--lockfile detect` follows the npm rule for Python locks: walk up, use one, refuse several                                                                   | 6     |
-| 13  | Internal keys always carry the ecosystem; the API exposes ecosystem, bare name, version and raw spec as fields                                                | 7     |
-| 14  | No `--ecosystem-layout` flag. A run nests its output by ecosystem exactly when it holds more than one                                                         | 7     |
-| 15  | An ecosystem never knows whether the run is mixed. Prefixing, nesting, merging and `IMPORT.md` belong to `core`                                               | 10    |
-| 16  | Phase 1 builds the seam the prefix grammar and `--file` need, then moves the rules npm already has in `core` behind it. PyPI's implementation shapes the rest | 10    |
-| 17  | The ecosystems work ships from a `next` branch as `beta` prereleases, and moves to `latest` in one release                                                    | 12    |
-| 18  | `core` names no ecosystem and holds no ecosystem's rules. A rule two ecosystems answer differently is a method on the seam                                    | 10    |
-| 19  | `core` walks the graph and the ecosystem answers at each node. Edges and manifests carry metadata only their ecosystem reads                                  | 10    |
-| 20  | A flag one ecosystem owns reaches it as its own option. `--platform` is read once and handed to every ecosystem in the run                                    | 2, 10 |
-| 21  | A command is built from a list of ecosystem plugins: one for a fixed command, several for a mixed one                                                         | 10    |
-| 22  | `--registry` is repeatable and takes the spec prefix. A package asks its most specific registry, and a bare value replaces only the default                   | 9     |
-| 23  | A second registry is asked only under `--registry-fallback` and only on "not found". Versions are never merged across registries                              | 9     |
+| #   | Decision                                                                                                                                                               | §     |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
+| 1   | PyPI is spoken over the Simple API, JSON first and HTML as the fallback. No `pip` or `uv` subprocess                                                                   | 0     |
+| 2   | `packall` takes `-e, --ecosystem` (default `npm`) and is the only command that mixes ecosystems in one run                                                             | 1     |
+| 3   | `npmb` and `pypib` fix their ecosystem: no `--ecosystem` flag, and a prefix naming another ecosystem is an error                                                       | 1     |
+| 4   | Unprefixed specs and `--file` both follow `--ecosystem`. Neither a file's name nor its content switches the ecosystem                                                  | 1     |
+| 5   | A package prints with its ecosystem prefix only when that ecosystem is not the run's default. Each ecosystem formats its own name and version                          | 1     |
+| 6   | Printed commands use the program name that was typed; `--dry-run` also prints the `packall` equivalent                                                                 | 1     |
+| 7   | PyPI specs are PEP 508 only. `@` is not a version pin                                                                                                                  | 1     |
+| 8   | One resolution per interpreter, unioned. Per edge, the best match; per name, also the best version satisfying every edge. A conflict only when none exists             | 5     |
+| 9   | `--python` defaults to `.python-version`, then `requires-python`, then every interpreter with published wheels                                                         | 2     |
+| 10  | The size threshold applies to every ecosystem: omitted, it asks or warns; passed, it is a hard limit                                                                   | 3     |
+| 11  | One `--file` per run. Spec lists move to a repeatable `--spec-file`; specs resolve independently of the file and its lockfile                                          | 6     |
+| 12  | `--lockfile detect` follows the npm rule for Python locks: walk up, use one, refuse several                                                                            | 6     |
+| 13  | Internal keys always carry the ecosystem; the API exposes ecosystem, bare name, version and raw spec as fields                                                         | 7     |
+| 14  | No `--ecosystem-layout` flag. A run nests its output by ecosystem exactly when it holds more than one                                                                  | 7     |
+| 15  | An ecosystem never knows whether the run is mixed. Prefixing, nesting, merging and `IMPORT.md` belong to `core`                                                        | 10    |
+| 16  | Phase 1 builds the seam the prefix grammar and `--file` need, then moves the rules npm already has in `core` behind it. PyPI's implementation shapes the rest          | 10    |
+| 17  | The ecosystems work lands on a `next` branch that publishes nothing, and ships in one `latest` minor release once Phases 1 to 5 are complete                           | 12    |
+| 18  | `core` names no ecosystem and holds no ecosystem's rules. A rule two ecosystems answer differently is a method on the seam                                             | 10    |
+| 19  | `core` walks the graph and the ecosystem answers at each node. Edges and manifests carry metadata only their ecosystem reads                                           | 10    |
+| 20  | A flag one ecosystem owns reaches it as its own option. `--platform` is read once and handed to every ecosystem in the run                                             | 2, 10 |
+| 21  | A command is built from a list of ecosystem plugins: one for a fixed command, several for a mixed one                                                                  | 10    |
+| 22  | `--registry` is repeatable and takes the spec prefix. A package asks its most specific registry, and a bare value replaces only the default                            | 9     |
+| 23  | A second registry is asked only under `--registry-fallback` and only on "not found". Versions are never merged across registries                                       | 9     |
+| 24  | PyPI ships experimental. `packall` bundles from PyPI only under `--experimental pypi`; `pypib` runs without it and prints a notice                                     | 1     |
+| 25  | `--experimental` is repeatable and knows only the features that are experimental now. Any other name warns, and `--experimental-strict` makes it an error              | 1     |
+| 26  | A cuttable item may land after the ecosystems release and before PyPI graduates. PyPI graduates with no open correctness bug and a few weeks of use after that release | 12    |
 
 The breaking changes this design carries, each approved, are listed in § 12.
 
@@ -153,8 +157,10 @@ and a printed name pastes back into the same command.
 
 Every printed command — `--help`, suggestions in errors, the `--dry-run` echo (FR-17) — uses the
 name that was typed. When that name is not `packall`, `--dry-run` prints two lines: the command as
-typed and its `packall` equivalent, which always names the ecosystem (`pypib requests==2.32.3` and
-`packall --ecosystem pypi requests==2.32.3`; `npmb ms` and `packall --ecosystem npm ms`). A suggestion that points at another ecosystem names that
+typed and its `packall` equivalent, which always names the ecosystem and, while that ecosystem is
+experimental, passes `--experimental` for it (`pypib requests==2.32.3` and
+`packall --experimental pypi --ecosystem pypi requests==2.32.3`; `npmb ms` and
+`packall --ecosystem npm ms`). A suggestion that points at another ecosystem names that
 ecosystem's command. The web form builds `packall` commands and prints `packall`.
 
 ### `--spec`, alias `-s`
@@ -179,6 +185,34 @@ Flags that apply to one ecosystem carry an `ecosystem` field and follow FR-W7: t
 soft-disables them, and their value stays valid in the form, the URL and the command. The CLI
 accepts them in a run without that ecosystem, where they do nothing — as `--max-versions` already
 behaves without `--all-versions`.
+
+### Experimental ecosystems
+
+**A run that bundles from an experimental ecosystem names it in `--experimental`.** Without it,
+`packall` refuses the run before resolving anything, and the message names the flag to pass. With
+it, the run prints one notice on stderr when it bundles from that ecosystem. stdout stays the
+summary, so `--json` output parses as before. PyPI is the only experimental feature in the
+ecosystems release.
+
+```bash
+packall -e pypi requests==2.32.3                          # refused: names --experimental pypi
+packall --experimental pypi -e pypi requests==2.32.3      # bundles, with a notice
+```
+
+- **The flag is repeatable** and lists only what is experimental in the installed version. A name
+  it does not know prints a warning and the run goes on. A feature that has graduated needs no
+  flag, and a misspelled feature stays refused, so a misspelling cannot pass unnoticed.
+  `--experimental-strict` turns the warning into an error. With nothing experimental, the flag
+  stays and enables nothing.
+- **`pypib` takes no flag and prints the notice itself.** Its `packall` equivalent passes
+  `--experimental pypi`, so the echoed command still reproduces the run. Installing
+  `@packall/pypi` is the choice to use it: `@packall/cli` depends on it, but npm puts only a
+  directly installed package's commands on the `PATH`.
+- **`--json` lists what the flag enabled** in `experimental`. A `pypib` run lists nothing there,
+  since the command as a whole is experimental.
+- **`cli-core` reads the flag and gates; `packall` decides what is experimental.** An ecosystem's
+  plugin does not know it is experimental, so graduating it changes `packall` alone.
+- **`/run` takes the same flag,** and the share-link allow-list carries it.
 
 ---
 
@@ -600,9 +634,10 @@ ecosystem's entry carries its own `registry` (§ 9). The package stays the unit 
 
 ### `--json`
 
-Only additions. `roots[]` and `packages[]` gain `ecosystem`, and `packages[]` gains `files[]`.
-`tarball` and `integrity` stay, and are `null` for a package with more than one file. `unverified`
-uses the printed form (§ 1), so today's runs print the same strings.
+Only additions. `roots[]` and `packages[]` gain `ecosystem`, `packages[]` gains `files[]`, and the
+summary gains `experimental` (§ 1). `tarball` and `integrity` stay, and are `null` for a package
+with more than one file. `unverified` uses the printed form (§ 1), so today's runs print the same
+strings.
 
 ---
 
@@ -924,12 +959,17 @@ Every piece satisfies NFR-2: no `node:` module and no `process` on any main entr
 
 - A protected **`next`** branch, cut from `main`. Every YL-86 sub-issue MR targets it; `main` is
   merged into it regularly and keeps releasing stable versions.
-- `next` runs changesets **pre mode with the `beta` tag** (`0.6.0-beta.N`), and the `release` job
-  also runs on `next`.
-- **npm publishing from `next` starts once Phase 3 is complete.** The web preview deploys from
-  `next` from the end of Phase 2.
-- At the end: `changeset pre exit`, merge into `main`, one `latest` release carrying every breaking
-  change, then the announcement with its migration guide.
+- `next` carries changesets pre mode with the `beta` tag, and **no version commit lands on it,** so
+  it publishes nothing. The web preview deploys from `next` from the end of Phase 2.
+- **The ecosystems release waits for Phases 1 to 5** of the plan's § 7. It is a minor, numbered
+  whichever comes next on `main` when it ships, with PyPI experimental (§ 1).
+- At the end, a release branch cut from `next` takes `changeset pre exit` and the version
+  commit and merges into `main` directly, so the version commit never lands on `next`. One
+  `latest` release carries every breaking change, then the announcement on the blog, which links
+  the migration guide in the docs.
+- **PyPI graduates in a later release,** once every cuttable item in the plan's § 7 has landed, no
+  correctness bug against PyPI is open, and the ecosystems release has been in use for a few weeks.
+  A second announcement says so.
 
 ---
 
