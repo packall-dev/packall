@@ -62,7 +62,7 @@ export type CommandEcho = {
 /**
  * Renders an absolute path the way you would have typed it.
  *
- * `Flag.directory` and `Flag.file` resolve their values before the handler sees
+ * `Flag.Directory` and `Flag.File` resolve their values before the handler sees
  * them, which is right for doing the work and wrong for showing it back: an
  * echoed command reading `--out ./temp` is what you meant, and it stays correct
  * when pasted somewhere else in the same tree.

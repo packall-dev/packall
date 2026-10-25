@@ -1,8 +1,8 @@
 import * as Cause from "effect/Cause";
+import { CliError, Command } from "effect/cli";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
-import { CliError, Command } from "effect/unstable/cli";
 import type { IFileSystem } from "just-bash/browser";
 
 import { bundleCommand, VERSION } from "@packall/cli";

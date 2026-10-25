@@ -1,8 +1,8 @@
+import type { Command } from "effect/cli";
+import { Prompt } from "effect/cli";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
-import type { Command } from "effect/unstable/cli";
-import { Prompt } from "effect/unstable/cli";
 
 import type { BundleContext, PlannedOutput, Resolution } from "@packall/core";
 import { plannedOutputs } from "@packall/core";
@@ -135,7 +135,7 @@ const askEach = (
 
 		for (const [index, name] of files.entries()) {
 			const answer = yield* Prompt.run(
-				Prompt.select<OverwriteAnswer>({
+				Prompt.Select<OverwriteAnswer>({
 					message:
 						`${name} already exists in ${options.outDir}` +
 						(files.length > 1 ? ` (${index + 1} of ${files.length})` : "") +

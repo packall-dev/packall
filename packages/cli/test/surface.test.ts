@@ -12,9 +12,9 @@
  * *how* the flags are declared, which is exactly what it is here for.
  */
 import { NodeServices } from "@effect/platform-node";
+import { Command } from "effect/cli";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
-import { Command } from "effect/unstable/cli";
 import { describe, expect, it } from "vitest";
 
 import { flags, specsArgument } from "../src/flags.js";

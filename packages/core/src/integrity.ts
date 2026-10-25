@@ -1,6 +1,7 @@
 import * as Crypto from "effect/Crypto";
 import * as Effect from "effect/Effect";
-import * as Encoding from "effect/Encoding";
+import * as Base64 from "effect/encoding/Base64";
+import * as Hex from "effect/encoding/Hex";
 import type { PlatformError } from "effect/PlatformError";
 
 /**
@@ -63,14 +64,14 @@ export const digestOf = (
 	data: Uint8Array,
 	algorithm: IntegrityAlgorithm,
 ): Effect.Effect<string, PlatformError, Crypto.Crypto> =>
-	Effect.map(digestBytes(data, algorithm), Encoding.encodeBase64);
+	Effect.map(digestBytes(data, algorithm), Base64.encode);
 
 /** Computes the hex digest of some bytes — the form legacy `shasum` uses. */
 export const hexDigestOf = (
 	data: Uint8Array,
 	algorithm: IntegrityAlgorithm,
 ): Effect.Effect<string, PlatformError, Crypto.Crypto> =>
-	Effect.map(digestBytes(data, algorithm), Encoding.encodeHex);
+	Effect.map(digestBytes(data, algorithm), Hex.encode);
 
 /** Result of checking a download. */
 export type VerificationResult =
