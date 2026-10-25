@@ -12,7 +12,7 @@ the `@effect/platform-node` packages.
 
 Import every other export of `@packall/cli` from `@packall/cli-core`, under the same name: `Config`,
 `Tty`, `Transport`, `collectInput`, `ProgressRenderer`, `toText`, `toJson`, `VERSION` and the rest.
-`@packall/cli-core`'s changelog lists how they changed since 0.5.6. Five are exceptions:
+Five are exceptions:
 
 - `Npmrc`, the service npm's command asks the host for, is in `@packall/npm/command`.
 - `LoadedNpmrc`, the type it returns, is in `@packall/npm/node`, which already exported it.

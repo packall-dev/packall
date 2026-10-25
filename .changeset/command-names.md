@@ -6,6 +6,5 @@
 has no `--ecosystem` flag, and it accepts `npm:react` as it accepts `react`.
 
 Everything `npmb` prints names `npmb`: `--help`, the suggestions in the "nothing to bundle" error,
-and the command a run prints to reproduce itself. That command is printed twice, as typed and as
-the `packall` command it equals: `npmb ms@2.1.3` and `packall --ecosystem npm ms@2.1.3`. In 0.5.6
-it was `packall ms@2.1.3` alone.
+and the command a run prints to reproduce itself. That command is now printed twice, as typed and as
+the `packall` command it equals: `npmb ms@2.1.3` and `packall --ecosystem npm ms@2.1.3`.
