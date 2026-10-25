@@ -95,12 +95,34 @@ describe("readCoreMetadata", () => {
 		});
 	});
 
+	it.each([
+		["", "wheel"],
+		["nonsense", "wheel"],
+		["3.0", "wheel"],
+		["2", "sdist"],
+	] as const)("cannot say from Metadata-Version %j", (version, source) => {
+		expect(readCoreMetadata(metadata(version), source)).toEqual({
+			_tag: "Unknown",
+			reason: `its core metadata is Metadata-Version ${JSON.stringify(version)}, which this reader does not know`,
+		});
+	});
+
+	it.each(["1.0", "2.4", "2.9"])(
+		"reads a wheel's file at Metadata-Version %s with no dependencies",
+		(version) => {
+			expect(readCoreMetadata(metadata(version), "wheel")).toEqual({
+				_tag: "Read",
+				edges: [],
+			});
+		},
+	);
+
 	it("drops the control characters a value holds, which would reach the terminal", () => {
 		const read = readCoreMetadata(metadata("1.0\u001b]8;;https://example.com\u0007"), "sdist");
 
 		expect(read).toEqual({
 			_tag: "Unknown",
-			reason: "its PKG-INFO is Metadata-Version 1.0]8;;https://example.com, whose dependencies a build may change",
+			reason: 'its core metadata is Metadata-Version "1.0]8;;https://example.com", which this reader does not know',
 		});
 	});
 
@@ -116,7 +138,7 @@ describe("readCoreMetadata", () => {
 		});
 	});
 
-	it.each(["2.2", "2.4", "3.0"])("reads an sdist at %s", (version) => {
+	it.each(["2.2", "2.4", "2.9"])("reads an sdist at %s", (version) => {
 		expect(readCoreMetadata(metadata(version, "Dynamic: Summary"), "sdist")._tag).toBe("Read");
 	});
 });
@@ -255,6 +277,29 @@ describe("readPkgInfo", () => {
 			const entry = yield* readPkgInfo("demo-1.0.tar.gz", sdist);
 
 			expect(entry._tag === "Found" && entry.bytes.length).toBe(3);
+		}),
+	);
+
+	it.effect("reads the size a PAX record gives over the one its header gives", () =>
+		Effect.gen(function* () {
+			const record = new TextEncoder().encode("11 size=72\n");
+			const tar = yield* Effect.promise(() =>
+				packTar([
+					{
+						header: { name: "PaxHeader", size: record.length, type: "pax-header" },
+						body: record,
+					},
+					{
+						header: { name: "demo-1.0/PKG-INFO", size: 72, type: "file" },
+						body: new Uint8Array(72),
+					},
+				]),
+			);
+			// The file's own header, a block past the record's, gives 46 bytes, in octal.
+			tar.set(new TextEncoder().encode("00000000056\0"), 1024 + 124);
+			const entry = yield* readPkgInfo("demo-1.0.tar.gz", yield* gzipped(tar));
+
+			expect(entry._tag === "Found" && entry.bytes.length).toBe(72);
 		}),
 	);
 

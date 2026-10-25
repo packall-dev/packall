@@ -711,23 +711,25 @@ the transport types, for both backends to use.
   `bytes=-65557` request for its end, the end record and the longest comment it can carry, then the
   central directory and the `METADATA` entry where the end does not hold them; for an sdist, the
   whole file, inflated with `DecompressionStream` and read header by header up to the archive's end
-  marker, where inflating stops. A sidecar or range the host does not serve leaves the next way to
+  marker, where inflating stops, with the name and size a GNU or PAX record gives over the header's. A sidecar or range the host does not serve leaves the next way to
   try, and so does a 206 that names no byte range. Any other failure stops the run, as a failed
   download does. Text read from a file loses its control characters, since a reason reaches the
   terminal, and an archive entry over 16 MiB is not kept, in a `.tar.gz` as in a ZIP. A file that
   names no `Metadata-Version` is not core metadata, so an HTML page served as a sidecar answers
-  `Unknown`.
+  `Unknown`, and so does one whose `Metadata-Version` is not 1.x or 2.x, a major the spec says a
+  reader must not guess at; the next file is tried.
 - **A sidecar is checked against the sha256 the page gives for it, and an sdist against its own,
   before either is read.** A mismatch fails the run with `IntegrityError`, as a download's does, so
   the dependencies read are those of the bytes the bundle verifies. The backend takes the host's
   `Crypto` for it, which every host already provides for downloads.
 - **An sdist's `PKG-INFO` counts only when PEP 643 makes it binding:** `Metadata-Version` 2.2 or
-  later, with `Requires-Dist` not named in `Dynamic`. `cryptography`'s sdist `PKG-INFO` is 2.4 and
+  a later 2.x, with `Requires-Dist` not named in `Dynamic`. `cryptography`'s sdist `PKG-INFO` is 2.4 and
   declares nothing dynamic, so it is read; `requests`' is 2.1, so it is not.
 - **A dependency's specifier is a PEP 440 range, read with `@renovatebot/pep440`.** Requests'
   dependencies are all ranges, so exact pins alone would bundle none of them. A specifier takes its
   newest valid release that is not yanked, with PEP 440's own prerelease rule, decided for the whole
-  set: a clause other than `!=` that names a prerelease admits them to every clause. PEP 508's
+  set: a clause other than `!=` that names a prerelease admits them to every clause, and otherwise
+  only final releases count, unless none satisfies the set. PEP 508's
   trailing comma, `(>=2.5, <4,)`, is dropped before the library reads the set. Item 13 keeps root
   ranges, version order and the test table.
 - **A dependency gated on `extra ==` a named extra is not followed,** since nothing asks for an

@@ -59,6 +59,25 @@ const namesPrerelease = (range: string): boolean =>
 	});
 
 /**
+ * The versions of `candidates` that satisfy `range`, counting prereleases
+ * where `admitted`, or where no final release satisfies it.
+ */
+const satisfying = (
+	candidates: ReadonlyArray<string>,
+	range: string,
+	admitted: boolean,
+): ReadonlyArray<string> => {
+	if (!Pep440.validRange(range)) return [];
+	// The library reads a prerelease named in one clause, even an excluded
+	// one, as admitting them to that clause alone, so admission for the whole
+	// set is decided here.
+	const filtered = (prereleases: boolean) =>
+		Pep440.filter([...candidates], range, { prereleases });
+	const finals = admitted ? [] : filtered(false);
+	return finals.length > 0 ? finals : filtered(true);
+};
+
+/**
  * PyPI's rules for specs, versions, dependencies and a bundle's files, for
  * composing into a router with `makeEcosystems`.
  *
@@ -139,15 +158,11 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 		const candidates = Object.entries(packument.versions).flatMap(([version, manifest]) =>
 			Pep440.valid(version) === null || (manifest.metadata.yanked && !pinned) ? [] : version,
 		);
-		// Left unset, the library admits prereleases when only prereleases
-		// satisfy the set. It reads a prerelease named in one clause as
-		// admitting them to that clause alone, so that is decided here.
-		const options = {
-			prereleases: selection.includePrerelease || namesPrerelease(range) ? true : undefined,
-		};
-		const matches = Pep440.validRange(range)
-			? Pep440.filter(candidates, range, options).toSorted(Pep440.rcompare)
-			: [];
+		const matches = satisfying(
+			candidates,
+			range,
+			selection.includePrerelease || namesPrerelease(range),
+		).toSorted(Pep440.rcompare);
 		const selected = selection.all
 			? matches.slice(0, selection.maxVersions)
 			: matches.slice(0, 1);

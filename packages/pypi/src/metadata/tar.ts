@@ -5,7 +5,7 @@ import { MAX_ENTRY_BYTES } from "./zip.js";
 
 const BLOCK = 512;
 
-/** The largest GNU long name or PAX header kept, which names the entry after it. */
+/** The largest GNU long name or PAX header kept, which says what the entry after it is. */
 const MAX_NAME_RECORD = 64 * 1024;
 
 /** Entry types that hold a regular file: `0`, the old `\0`, and `7`. */
@@ -30,15 +30,23 @@ const nameOf = (header: Uint8Array): string => {
 	return prefix === "" ? name : `${prefix}/${name}`;
 };
 
-/** The name a GNU `L` record gives, or the `path` a PAX `x` record sets, the last of several. */
-const recordName = (type: string, record: Uint8Array): string | undefined =>
-	type === "L"
-		? field(record, 0, record.length)
-		: decoder
-				.decode(record)
-				.split("\n")
-				.flatMap((line) => /^\d+ path=(.*)$/s.exec(line)?.[1] ?? [])
-				.at(-1);
+/** What the records before an entry say of it, over what its own header says. */
+type Overrides = { readonly name?: string; readonly size?: number };
+
+/**
+ * `overrides`, with the name a GNU `L` record gives, or the `path` and `size`
+ * a PAX `x` record sets, the last of several.
+ */
+const overridden = (overrides: Overrides, type: string, record: Uint8Array): Overrides => {
+	if (type === "L") return { ...overrides, name: field(record, 0, record.length) };
+	let { name, size } = overrides;
+	for (const line of decoder.decode(record).split("\n")) {
+		const [, key, value = ""] = /^\d+ (path|size)=(.*)$/s.exec(line) ?? [];
+		if (key === "path") name = value;
+		if (key === "size" && /^\d+$/.test(value)) size = Number(value);
+	}
+	return { name, size };
+};
 
 /** The length of a body of `size` bytes with its padding to a whole block. */
 const padded = (size: number): number => Math.ceil(size / BLOCK) * BLOCK;
@@ -86,7 +94,7 @@ const piecesOf = (reader: ReadableStreamDefaultReader<Uint8Array>) => {
 
 type Pieces = ReturnType<typeof piecesOf>;
 
-/** One entry's header, named by any GNU or PAX record before it, or where the archive stops. */
+/** One entry's header, with what any GNU or PAX record before it says, or where the archive stops. */
 type Header =
 	| {
 			readonly _tag: "Entry";
@@ -101,37 +109,46 @@ const unreadable = (reason: string) => ({ _tag: "Unreadable", reason }) as const
 
 const TRUNCATED = unreadable("the archive ends inside an entry");
 
+const NO_SIZE = unreadable("a tar header gives no size it can read");
+
+/** An entry's header of `type`, with what `overrides` says of it. */
+const entryOf = (block: Uint8Array, type: string, overrides: Overrides): Header => {
+	const size = overrides.size ?? sizeOf(block);
+	return size === undefined
+		? NO_SIZE
+		: { _tag: "Entry", name: overrides.name ?? nameOf(block), type, size };
+};
+
 /**
- * What one header block says: an entry, the end of the archive, or a GNU `L`
- * or PAX `x` record of `size` bytes that names the entry after it. An all-zero
- * block, or the end of the stream, ends the archive.
+ * What one header block says: an entry, with what `overrides` says of it, the
+ * end of the archive, or a GNU `L` or PAX `x` record of `size` bytes that
+ * says what the entry after it is. An all-zero block, or the end of the
+ * stream, ends the archive.
  */
 const readHeader = (
 	block: Uint8Array | undefined,
-	name: string | undefined,
+	overrides: Overrides,
 ): Header | { readonly _tag: "Record"; readonly type: string; readonly size: number } => {
 	if (block === undefined || block.every((byte) => byte === 0)) return { _tag: "End" };
-	const size = sizeOf(block);
-	if (size === undefined) return unreadable("a tar header gives no size it can read");
 	const type = String.fromCodePoint(block[156] ?? 0);
-	if (type !== "L" && type !== "x") {
-		return { _tag: "Entry", name: name ?? nameOf(block), type, size };
-	}
+	if (type !== "L" && type !== "x") return entryOf(block, type, overrides);
+	const size = sizeOf(block);
+	if (size === undefined) return NO_SIZE;
 	return size > MAX_NAME_RECORD
 		? unreadable("a tar name record is too large to read")
 		: { _tag: "Record", type, size };
 };
 
-/** The next entry's header, read through the records that name it. */
+/** The next entry's header, read through the records that say what it is. */
 const nextHeader = (pieces: Pieces) =>
 	Effect.gen(function* () {
-		let name: string | undefined;
+		let overrides: Overrides = {};
 		while (true) {
-			const header = readHeader(yield* pieces.take(BLOCK), name);
+			const header = readHeader(yield* pieces.take(BLOCK), overrides);
 			if (header._tag !== "Record") return header;
 			const record = yield* pieces.take(padded(header.size));
 			if (record === undefined) return TRUNCATED;
-			name = recordName(header.type, record.subarray(0, header.size)) ?? name;
+			overrides = overridden(overrides, header.type, record.subarray(0, header.size));
 		}
 	});
 

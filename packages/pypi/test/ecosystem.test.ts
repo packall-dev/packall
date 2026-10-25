@@ -144,6 +144,7 @@ describe("selectVersions", () => {
 		[">=4.0rc1", one, ["4.0rc1"]],
 		[">=3.11,<5", one, ["4.0rc1"]],
 		[">=3.9rc1,<5", one, ["4.0rc1"]],
+		["!=3.9rc1", one, ["3.10"]],
 		["<5", { ...one, includePrerelease: true }, ["4.0rc1"]],
 		["<4", { ...one, all: true }, ["3.10", "3.9"]],
 		["<4", { ...one, all: true, maxVersions: 1 }, ["3.10"]],
