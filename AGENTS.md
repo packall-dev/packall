@@ -51,8 +51,9 @@ commit lands on `next`:** the versions in the tree are the ones the registry alr
 dist-tag. A package new to `next` has a version the registry does not have, so it carries
 `"private": true`, which `changeset publish` skips, until the release and its trusted publisher on
 npmjs. `scripts/release-guard.mjs` stops `release` before a public package that depends on a
-private one publishes. Once `notes/pypi-plan.md` § 7 "The release" is met, the line ends with
-`changeset pre exit`, the version commit, a merge into `main` and one `latest` release.
+private one publishes. Once `notes/pypi-plan.md` § 7 "The release" is met, a release branch cut
+from `next` takes `changeset pre exit` and the version commit and merges into `main` directly,
+for one `latest` release.
 
 **A change on `main` is not finished until it reaches `next`.** Wait for `main`'s `release` job
 to succeed: a sync that lands first lets `next`'s `release` publish the new version under the

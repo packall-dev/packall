@@ -726,8 +726,9 @@ runner. It lands late, once the warnings the ecosystems add are known.
 ### The release
 
 **0.6.0 ships once Phases 1 to 5 are complete, as one `latest` release with PyPI experimental.**
-Nothing publishes from `next` before it. Then `changeset pre exit` on `next`, the version commit,
-the merge into `main`, and the announcement.
+Nothing publishes from `next` before it. A release branch cut from `next` takes
+`changeset pre exit` and the version commit, and merges into `main` directly, so the version commit
+never lands on `next`, where `release` runs on every push. Then the announcement.
 
 **A cuttable item may land after 0.6.0, behind the same flag, and every one lands before PyPI
 graduates.** If one runs late, 0.6.0 ships without it.

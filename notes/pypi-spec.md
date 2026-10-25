@@ -157,8 +157,10 @@ and a printed name pastes back into the same command.
 
 Every printed command — `--help`, suggestions in errors, the `--dry-run` echo (FR-17) — uses the
 name that was typed. When that name is not `packall`, `--dry-run` prints two lines: the command as
-typed and its `packall` equivalent, which always names the ecosystem (`pypib requests==2.32.3` and
-`packall --ecosystem pypi requests==2.32.3`; `npmb ms` and `packall --ecosystem npm ms`). A suggestion that points at another ecosystem names that
+typed and its `packall` equivalent, which always names the ecosystem and, while that ecosystem is
+experimental, passes `--experimental` for it (`pypib requests==2.32.3` and
+`packall --experimental pypi --ecosystem pypi requests==2.32.3`; `npmb ms` and
+`packall --ecosystem npm ms`). A suggestion that points at another ecosystem names that
 ecosystem's command. The web form builds `packall` commands and prints `packall`.
 
 ### `--spec`, alias `-s`
@@ -201,9 +203,10 @@ packall --experimental pypi -e pypi requests==2.32.3      # bundles, with a noti
   flag, and a misspelled feature stays refused, so a misspelling cannot pass unnoticed.
   `--experimental-strict` turns the warning into an error. With nothing experimental, the flag
   stays and enables nothing.
-- **`pypib` takes no flag and prints the notice itself.** Installing `@packall/pypi` is the choice
-  to use it: `@packall/cli` depends on it, but npm puts only a directly installed package's
-  commands on the `PATH`.
+- **`pypib` takes no flag and prints the notice itself.** Its `packall` equivalent passes
+  `--experimental pypi`, so the echoed command still reproduces the run. Installing
+  `@packall/pypi` is the choice to use it: `@packall/cli` depends on it, but npm puts only a
+  directly installed package's commands on the `PATH`.
 - **`--json` lists what the flag enabled** in `experimental`. A `pypib` run lists nothing there,
   since the command as a whole is experimental.
 - **`cli-core` reads the flag and gates; `packall` decides what is experimental.** An ecosystem's
@@ -958,8 +961,10 @@ Every piece satisfies NFR-2: no `node:` module and no `process` on any main entr
 - `next` carries changesets pre mode with the `beta` tag, and **no version commit lands on it,** so
   it publishes nothing. The web preview deploys from `next` from the end of Phase 2.
 - **0.6.0 waits for Phases 1 to 5** of the plan's § 7, with PyPI experimental (§ 1).
-- At the end: `changeset pre exit`, merge into `main`, one `latest` release carrying every breaking
-  change, then the announcement on the blog, which links the migration guide in the docs.
+- At the end, a release branch cut from `next` takes `changeset pre exit` and the version
+  commit and merges into `main` directly, so the version commit never lands on `next`. One
+  `latest` release carries every breaking change, then the announcement on the blog, which links
+  the migration guide in the docs.
 - **PyPI graduates in a later release,** once every cuttable item in the plan's § 7 has landed, no
   correctness bug against PyPI is open, and 0.6.0 has been in use for a few weeks. A second
   announcement says so.
