@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import { BadArgument, PlatformError } from "effect/PlatformError";
@@ -14,6 +15,13 @@ import { Transport } from "@packall/cli-core";
 import { emptyNpmrc, parseNpmrc, strictTls, TransportFailureVisibility } from "@packall/npm";
 import { Npmrc } from "@packall/npm/command";
 import type { Writer } from "./console.js";
+
+const withoutUserAgent = Layer.effect(HttpClient.HttpClient)(
+	Effect.gen(function* () {
+		const client = yield* HttpClient.HttpClient;
+		return HttpClient.mapRequest(client, HttpClientRequest.removeHeader("user-agent"));
+	}),
+);
 
 /**
  * `fetch`, which is the only transport a browser has.
@@ -33,6 +41,12 @@ import type { Writer } from "./console.js";
  * It costs nothing here — there is no collector on the other end of a browser
  * tab to correlate spans with.
  *
+ * **`user-agent` is dropped for the same reason.** The backends set it, and it
+ * is not CORS-safelisted either: a browser that sends it preflights the
+ * request, and neither `registry.npmjs.org`, `pypi.org` nor
+ * `files.pythonhosted.org` allows the header in its answer. Chromium already
+ * leaves it out of a `fetch`, so a run there loses nothing it sent.
+ *
  * The options are accepted and ignored, both of them, and for the same reason:
  * they configure a connection, and `fetch` does not let a page near one. On Node
  * `requestTimeoutMs` bounds the *connect* phase through the dispatcher, and
@@ -42,7 +56,8 @@ import type { Writer } from "./console.js";
  */
 export const layerTransport: Layer.Layer<Transport> = Layer.succeed(Transport)({
 	layerFor: () =>
-		FetchHttpClient.layer.pipe(
+		withoutUserAgent.pipe(
+			Layer.provide(FetchHttpClient.layer),
 			Layer.provideMerge(Layer.succeed(HttpClient.TracerPropagationEnabled)(false)),
 		),
 	canProbeRoot: false,
