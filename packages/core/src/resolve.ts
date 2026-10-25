@@ -165,8 +165,9 @@ type WalkState = {
 	/** Keyed by ecosystem id and name: two registries can publish the same name. */
 	readonly packuments: Map<string, RegistryAnswer>;
 	/**
-	 * What each file said about its version's dependencies, keyed by its URL.
-	 * Held as the pending answer, so two fibers asking at once share one request.
+	 * What each file said about its version's dependencies, keyed by
+	 * `metadataKey`. Held as the pending answer, so two fibers asking at once
+	 * share one request.
 	 */
 	readonly metadata: Map<string, Deferred.Deferred<FileMetadata, BundlerError>>;
 	readonly warnings: Array<ResolutionWarning>;
@@ -228,25 +229,38 @@ const getPackument = (
 		return first;
 	});
 
+/**
+ * The key a file's metadata is held under. A backend may answer from the
+ * manifest, and two manifests can list one URL, so the URL alone is not enough.
+ */
+const metadataKey = (
+	ecosystem: string,
+	registry: string,
+	manifest: PackageManifest,
+	dist: PackageDist,
+): string => JSON.stringify([ecosystem, registry, manifest.name, manifest.version, dist.tarball]);
+
 /** What one file says about its version's dependencies, asked of the registry once per run unless the asking fails. */
 const fileMetadata = (
 	state: WalkState,
+	ecosystem: string,
 	backend: Registry.Service,
 	manifest: PackageManifest,
 	dist: PackageDist,
 	registry: string,
 ): Effect.Effect<FileMetadata, BundlerError> =>
 	Effect.suspend(() => {
-		const pending = state.metadata.get(dist.tarball);
+		const key = metadataKey(ecosystem, registry, manifest, dist);
+		const pending = state.metadata.get(key);
 		if (pending !== undefined) return Deferred.await(pending);
 
 		const deferred = Deferred.makeUnsafe<FileMetadata, BundlerError>();
-		state.metadata.set(dist.tarball, deferred);
+		state.metadata.set(key, deferred);
 		// Fibers already waiting share a failure, but a later ask tries again, as
 		// a packument is kept only once read.
 		const asked = backend
 			.metadata(manifest, dist, registry)
-			.pipe(Effect.tapError(() => Effect.sync(() => state.metadata.delete(dist.tarball))));
+			.pipe(Effect.tapError(() => Effect.sync(() => state.metadata.delete(key))));
 		return Effect.andThen(Deferred.into(asked, deferred), Deferred.await(deferred));
 	});
 
@@ -266,7 +280,14 @@ const withEdges = (
 		const backend = yield* registryFor(ecosystemId);
 		const unread: Array<string> = [];
 		for (const dist of ecosystemOf(ecosystemId, options.ecosystems).metadataFiles(manifest)) {
-			const metadata = yield* fileMetadata(state, backend, manifest, dist, registry);
+			const metadata = yield* fileMetadata(
+				state,
+				ecosystemId,
+				backend,
+				manifest,
+				dist,
+				registry,
+			);
 			if (metadata._tag === "Read") {
 				return metadata.edges === manifest.edges
 					? manifest

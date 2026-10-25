@@ -142,7 +142,7 @@ export declare namespace Registry {
 		 * dependencies per file reads them from the file, and answers `Unknown`
 		 * when the file cannot tell, so the engine can ask the next. Fails only
 		 * when the registry cannot be asked. The engine asks once per file and
-		 * run.
+		 * run, and again only after asking failed.
 		 */
 		readonly metadata: (
 			manifest: PackageManifest,

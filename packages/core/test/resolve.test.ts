@@ -696,6 +696,18 @@ describe("resolve — dependencies published per file", () => {
 		expect.soft(log.metadata.filter((file) => file === "shared-1.0.0.tgz")).toHaveLength(1);
 	});
 
+	it("asks about each manifest's file even when two list one URL", async () => {
+		const tarball = "https://files.example/shared.tgz";
+		const { resolution } = await resolveLogged(["a@1.0.0", "b@1.0.0"], {
+			a: { "1.0.0": { perFile: true, tarball, dependencies: { x: "1.0.0" } } },
+			b: { "1.0.0": { perFile: true, tarball, dependencies: { y: "1.0.0" } } },
+			x: { "1.0.0": {} },
+			y: { "1.0.0": {} },
+		});
+
+		expect(names(resolution.packages)).toEqual(expect.arrayContaining(["x@1.0.0", "y@1.0.0"]));
+	});
+
 	it("fails the run when a required package's file cannot be asked about", async () => {
 		await expect(
 			resolveLogged(

@@ -68,6 +68,8 @@ type VersionSpec = {
 	readonly deprecated?: string;
 	/** The file name the registry serves the tarball under. Defaults to `<bare>-<version>.tgz`. */
 	readonly filename?: string;
+	/** The URL each file is listed at. Defaults to the registry, the name and the file name. */
+	readonly tarball?: string;
 	/** Tarball payload. Defaults to a deterministic string derived from name@version. */
 	readonly content?: string;
 	/** Publish with a deliberately wrong checksum, to test verification. */
@@ -211,7 +213,7 @@ export const makeFakeRegistry = (
 				metadata: { platforms: spec.platforms },
 				deprecated: spec.deprecated,
 				dists: Arr.map(filesOf(name, version, spec), (file) => ({
-					tarball: `${registry}${name}/${file.filename}`,
+					tarball: spec.tarball ?? `${registry}${name}/${file.filename}`,
 					filename: file.filename,
 					hashes:
 						file.noIntegrity === true
