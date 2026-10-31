@@ -30,7 +30,7 @@ import type { PypiEdgeMetadata } from "./metadata/core-metadata.js";
 import { readCoreMetadata } from "./metadata/core-metadata.js";
 import { readPkgInfo } from "./metadata/sdist.js";
 import type { ByteRange, ReadRange, Slice, ZipEntry } from "./metadata/zip.js";
-import { readZipEntry, TAIL_LENGTH } from "./metadata/zip.js";
+import { readZipEntry, tailLengthFor } from "./metadata/zip.js";
 import { normalizeName } from "./names.js";
 import type { PypiPackument } from "./project-page.js";
 import { parseProjectPage } from "./project-page.js";
@@ -406,14 +406,13 @@ export const make = (
 				}
 
 				if (source === "wheel") {
-					const size = sizes.get(dist.tarball);
 					const entry = yield* readZipEntry(
 						rangeOf(url, registry, manifest.name),
 						(name) => WHEEL_METADATA_RE.test(name),
 						// files.pythonhosted.org answers a suffix longer than the file
 						// with 416, where RFC 9110 serves the whole file, and sends no
 						// CORS headers with it, so a browser sees only a failed fetch.
-						size === undefined ? undefined : Math.min(TAIL_LENGTH, size),
+						tailLengthFor(sizes.get(dist.tarball)),
 					);
 					return fromEntry(entry, "METADATA", source);
 				}

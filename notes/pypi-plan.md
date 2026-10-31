@@ -775,21 +775,22 @@ do not ask the ecosystem to write the spec.
     | A suffix longer than the file, `bytes=-65557` on 64,928 | 416 with no CORS headers, where RFC 9110 serves the whole file. The page sees "Failed to fetch"                                           |
     | A range that starts past the end                        | 416, with CORS headers                                                                                                                    |
 
-    Every wheel pypi.org lists has a sidecar: each recorded page, and all of `six`'s, `pytz`'s,
-    `setuptools`' and `simplejson`'s 1,737. A run against pypi.org reads no wheel by range, so the
-    ranged read is for other indexes.
+    Every wheel checked on pypi.org has a sidecar: each recorded page, and all 2,393 of `six`'s,
+    `pytz`'s, `setuptools`' and `simplejson`'s. A run against pypi.org should read no wheel by range,
+    so the ranged read is for other indexes.
 
 - **The backend asks for no more of a wheel's end than the page says the file holds.** It reads
-  PEP 700's `size`, and its first range is the smaller of 65,557 bytes and the file. Before it,
-  requests' 64,928-byte wheel without its sidecar got 416. Node read the 416 as a way that did not
-  work and went on to the sdist. A page read it as no answer, retried it, and stopped the run. The
-  fake index answers a suffix longer than the file with 416 now, as the host does, where it had
+  PEP 700's `size`, and its first range is the smaller of 65,557 bytes and the file. A `size` under
+  the end record's 22 bytes counts as absent, since no archive is that short, and `bytes=-0` gets the
+  same 416. Without the cap, requests' 64,928-byte wheel without its sidecar gets 416. Node reads the
+  416 as a way that did not work and goes on to the sdist. In a page, by the code's path from a
+  failed fetch, it is no answer, retried, and stops the run. The fake index answers a suffix longer than the file with 416 now, as the host does, where it had
   served the whole file, so the test that read requests' wheel by range had passed against an
   answer pypi.org's host does not give.
 - **The runner's transport drops `user-agent`.** Both backends set it, and it is not
   CORS-safelisted, so a browser that sends it preflights every request, and none of the three hosts
   allows it: `registry.npmjs.org` answers the preflight 404. Chromium leaves the header out of a
-  `fetch` on its own, which is why the runner worked there.
+  `fetch` on its own, which is why the runner's npm runs worked there.
 - **No browser `Registry` or `Ecosystem` layer was needed.** Since item 10 the runner's `packall`
   builds PyPI's backend from `pypiPlugin` and the page's `Transport`, as it builds npm's, and
   `PypiEcosystem` comes with the plugin. The test that `pypib` and `packall -e pypi` reach one
@@ -799,12 +800,13 @@ do not ask the ecosystem to write the spec.
 - **`pypib` in the runner and soft-disabled flags stay with item 23,** where § 7 puts them. YL-126
   still lists both, from before the table moved them. PyPI has no flag of its own yet to disable.
 
-Three gaps are this item's own. An index whose page gives no `size` and that answers a suffix
-longer than the file with 416 still leaves a small wheel unread on Node, and stops a run in a page
-when the 416 carries no CORS headers. Only Chromium was checked, so whether Firefox and Safari send
-`user-agent` from a `fetch`, which the transport's change is for, was not. `pypib requests==2.32.3 --layout flat` in the
-`next` preview, YL-126's measure of done, waits for item 23; the runner's
-`packall -e pypi requests==2.32.3 --layout flat` stands in for it.
+Three gaps are this item's own. An index whose page gives no `size`, or one above the file's real
+length, and that answers a suffix longer than the file with 416 still leaves a small wheel unread on
+Node, and stops a run in a page when the 416 carries no CORS headers. Only Chromium was checked.
+Firefox and Safari, the browsers the transport's change is for, were not. `pypib requests==2.32.3
+--layout flat` in the `next` preview, YL-126's measure of done, waits for item 23, and the runner's
+`packall -e pypi requests==2.32.3 --layout flat` has not been run in a real runner: the header and
+range behaviour above was checked by hand, one request at a time.
 
 ### Phase 3 — make it correct
 

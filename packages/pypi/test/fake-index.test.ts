@@ -167,8 +167,8 @@ describe("file bytes", () => {
 		}),
 	);
 
-	// files.pythonhosted.org answers a suffix longer than the file so, where RFC
-	// 9110 would serve the whole file.
+	// A suffix longer than the file gets the same 416 from files.pythonhosted.org,
+	// where RFC 9110 would serve the whole file.
 	it.effect.each([`bytes=${WHEEL_SIZE}-`, `bytes=-${WHEEL_SIZE + 1}`])(
 		"answers 416 for %s, past the end",
 		(range) =>

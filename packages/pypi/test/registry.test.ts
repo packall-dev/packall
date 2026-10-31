@@ -2,6 +2,7 @@ import { NodeCrypto } from "@effect/platform-node";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientError from "effect/http/HttpClientError";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 
 import type { FileMetadata } from "@packall/core";
@@ -10,7 +11,7 @@ import type { PypiRegistryOptions } from "../src/registry.js";
 import { DEFAULT_INDEX, make, SIMPLE_JSON } from "../src/registry.js";
 import type { Project } from "./fake-index.js";
 import { makeFakeIndex } from "./fake-index.js";
-import { recorded, servable, withoutSidecars, withoutSizes } from "./fixtures.js";
+import { recorded, servable, withoutSidecars, withoutSizes, withSize } from "./fixtures.js";
 
 const INDEX = "https://pypi.test/simple/";
 const WHEEL =
@@ -205,6 +206,69 @@ describe("the PyPI backend", () => {
 						.toContainEqual(["h2", "<5,>=4", "extra == 'h2'"]);
 					expect.soft(log).toEqual([`${url} bytes=-65557`]);
 				}),
+		);
+
+		it.effect.each([0, 21, 999_999])(
+			"ask for the end record's longest reach when the page gives a large wheel's size as %d",
+			(size) =>
+				Effect.gen(function* () {
+					const filename = "urllib3-2.8.0-py3-none-any.whl";
+					const { metadata, log, url } = yield* metadataOf(
+						withSize(withoutSidecars(servable("urllib3")), filename, size),
+						"urllib3",
+						"2.8.0",
+						filename,
+					);
+
+					expect.soft(metadata._tag).toBe("Read");
+					expect.soft(log).toEqual([`${url} bytes=-65557`]);
+				}),
+		);
+
+		it.effect("cannot say from a wheel whose page gives a size past its end", () =>
+			Effect.gen(function* () {
+				const { metadata, log } = yield* metadataOf(
+					withSize(withoutSidecars(recorded("requests")), WHEEL_NAME, 64_929),
+					"requests",
+					"2.32.3",
+					WHEEL_NAME,
+				);
+
+				expect.soft(metadata).toEqual({
+					_tag: "Unknown",
+					reason: `Unexpected response from ${WHEEL}: HTTP 416`,
+				});
+				expect.soft(log).toEqual([`${WHEEL} bytes=-64929`]);
+			}),
+		);
+
+		// A browser gets this from a 416 sent with no CORS headers. Read as an
+		// unanswered file, it would let the run finish with an incomplete closure.
+		it.effect("fail when a range gets no answer at all", () =>
+			Effect.gen(function* () {
+				const index = makeFakeIndex([withoutSidecars(recorded("requests"))]);
+				const service = yield* makeBackend({ indexes: [INDEX], retries: 0 }).pipe(
+					Effect.provideService(
+						HttpClient.HttpClient,
+						HttpClient.make((request, url) =>
+							url.href === WHEEL
+								? Effect.fail(
+										new HttpClientError.HttpClientError({
+											reason: new HttpClientError.TransportError({ request }),
+										}),
+									)
+								: index.client.execute(request),
+						),
+					),
+				);
+				const manifest = (yield* service.packument("requests", INDEX)).versions["2.32.3"];
+				if (manifest === undefined) throw new Error("2.32.3 is not on the page");
+				const error = yield* Effect.flip(
+					service.metadata(manifest, manifest.dists[0], INDEX),
+				);
+
+				expect(error).toMatchObject({ _tag: "RegistryUnreachableError" });
+			}),
 		);
 
 		it.effect.each([
