@@ -805,8 +805,8 @@ length, and that answers a suffix longer than the file with 416 still leaves a s
 Node, and stops a run in a page when the 416 carries no CORS headers. Only Chromium was checked.
 Firefox and Safari, the browsers the transport's change is for, were not. `pypib requests==2.32.3
 --layout flat` in the `next` preview, YL-126's measure of done, waits for item 23, and the runner's
-`packall -e pypi requests==2.32.3 --layout flat` has not been run in a real runner: the header and
-range behaviour above was checked by hand, one request at a time.
+`packall -e pypi requests==2.32.3 --layout flat` ran in a local Chromium, five packages and no
+warnings, but not on the preview, which is behind Vercel's login.
 
 ### Phase 3 — make it correct
 

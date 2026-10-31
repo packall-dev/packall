@@ -13,6 +13,7 @@ import {
 	RegistryResponseUnavailableError,
 	RegistryUnreachableError,
 	TransportFailureVisibility,
+	USER_AGENT,
 } from "@packall/core";
 import { packagePath } from "./layout.js";
 import { authorizationHeader, credentialsFor } from "./npmrc/credentials.js";
@@ -181,7 +182,7 @@ export const make = (
 		const headersFor = (registry: string, accept: string): Record<string, string> => {
 			const headers: Record<string, string> = {
 				accept,
-				"user-agent": "packall (+https://www.npmjs.com/package/@packall/cli)",
+				"user-agent": USER_AGENT,
 				...options.headers,
 			};
 			// The single point where a credential becomes a plain string. From

@@ -24,6 +24,7 @@ import {
 	RegistryResponseUnavailableError,
 	RegistryUnreachableError,
 	TransportFailureVisibility,
+	USER_AGENT,
 	verifyIntegrity,
 } from "@packall/core";
 import type { PypiEdgeMetadata } from "./metadata/core-metadata.js";
@@ -179,7 +180,7 @@ export const make = (
 				.get(url, {
 					headers: {
 						accept,
-						"user-agent": "packall (+https://www.npmjs.com/package/@packall/cli)",
+						"user-agent": USER_AGENT,
 						...(range === undefined ? {} : { range: rangeHeader(range) }),
 					},
 				})

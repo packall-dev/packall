@@ -45,7 +45,7 @@ it("sends no user-agent and no trace context, and keeps the headers a backend ch
 		accept: "application/octet-stream, */*",
 		authorization: "Bearer token",
 		range: "bytes=-1000",
-		"user-agent": "packall (+https://www.npmjs.com/package/@packall/cli)",
+		"user-agent": "a-backend/1.0",
 	});
 
 	expect.soft(sent && [...sent.keys()].toSorted()).toEqual(["accept", "authorization", "range"]);
