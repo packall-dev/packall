@@ -127,6 +127,61 @@ describe("the PyPI backend", () => {
 		}),
 	);
 
+	it.effect.each([
+		["names no user-agent of its own", undefined, undefined],
+		["sends the headers it is given", { "user-agent": "a-tool/1.0" }, "a-tool/1.0"],
+	] as const)("%s, on the preflight, a page and a range", ([, headers, expected]) =>
+		Effect.gen(function* () {
+			const index = makeFakeIndex([withoutSidecars(recorded("requests"))]);
+			const seen: Array<string | undefined> = [];
+			const service = yield* makeBackend({ indexes: [INDEX], retries: 0, headers }).pipe(
+				Effect.provideService(
+					HttpClient.HttpClient,
+					HttpClient.make((request) => {
+						seen.push(request.headers["user-agent"]);
+						return request.method === "HEAD"
+							? Effect.succeed(
+									HttpClientResponse.fromWeb(request, new Response(null)),
+								)
+							: index.client.execute(request);
+					}),
+				),
+			);
+			yield* service.preflight;
+			const manifest = (yield* service.packument("requests", INDEX)).versions["2.32.3"];
+			if (manifest === undefined) throw new Error("2.32.3 is not on the page");
+			yield* service.metadata(manifest, manifest.dists[0], INDEX);
+
+			expect(seen).toEqual([expected, expected, expected]);
+		}),
+	);
+
+	it.effect("keeps its own accept and range over headers it is given", () =>
+		Effect.gen(function* () {
+			const index = makeFakeIndex([withoutSidecars(recorded("requests"))]);
+			const seen: Array<readonly [string | undefined, string | undefined]> = [];
+			const service = yield* makeBackend({
+				indexes: [INDEX],
+				retries: 0,
+				headers: { accept: "text/plain", range: "bytes=0-0" },
+			}).pipe(
+				Effect.provideService(
+					HttpClient.HttpClient,
+					HttpClient.make((request) => {
+						seen.push([request.headers["accept"], request.headers["range"]]);
+						return index.client.execute(request);
+					}),
+				),
+			);
+			const manifest = (yield* service.packument("requests", INDEX)).versions["2.32.3"];
+			if (manifest === undefined) throw new Error("2.32.3 is not on the page");
+			yield* service.metadata(manifest, manifest.dists[0], INDEX);
+
+			expect.soft(seen[0]?.[0]).toBe(SIMPLE_JSON);
+			expect.soft(seen[1]?.[1]).toBe("bytes=-64928");
+		}),
+	);
+
 	it.effect("downloads a file from the URL the page lists", () =>
 		Effect.gen(function* () {
 			const { service, log } = yield* backend();

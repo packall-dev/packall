@@ -10,9 +10,6 @@ export type TlsSettings = {
 };
 
 /** Verify against the system store and nothing else. */
-/** How a backend names packall to the registries it asks, as its `user-agent` header. */
-export const USER_AGENT = "packall (+https://www.npmjs.com/package/@packall/cli)";
-
 export const strictTls: TlsSettings = { rejectUnauthorized: true, ca: [] };
 
 /**

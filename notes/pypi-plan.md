@@ -787,7 +787,12 @@ do not ask the ecosystem to write the spec.
   failed fetch, it is no answer, retried, and stops the run. The fake index answers a suffix longer than the file with 416 now, as the host does, where it had
   served the whole file, so the test that read requests' wheel by range had passed against an
   answer pypi.org's host does not give.
-- **The runner's transport drops `user-agent`.** Both backends set it, and it is not
+- **Each command names packall; a backend names nothing.** `USER_AGENT` is `@packall/cli-core`'s,
+  since `packall`, `npmb`, `pypib` and the runner all reach a backend through a plugin, and a plugin
+  may import cli-core where `@packall/cli` would be a cycle. A program that builds a backend itself
+  passes `headers`, which PyPI's backend now takes as npm's does, and sends no `user-agent` of
+  packall's without it.
+- **The runner's transport drops `user-agent`,** whoever set it. Every command does, and it is not
   CORS-safelisted, so a browser that sends it preflights every request, and none of the three hosts
   allows it: `registry.npmjs.org` answers the preflight 404. Chromium leaves the header out of a
   `fetch` on its own, which is why the runner's npm runs worked there.

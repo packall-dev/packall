@@ -24,7 +24,6 @@ import {
 	RegistryResponseUnavailableError,
 	RegistryUnreachableError,
 	TransportFailureVisibility,
-	USER_AGENT,
 	verifyIntegrity,
 } from "@packall/core";
 import type { PypiEdgeMetadata } from "./metadata/core-metadata.js";
@@ -59,6 +58,13 @@ export type PypiRegistryOptions = {
 	readonly preflightTimeoutMs?: number | undefined;
 	/** Attempts after the first for a failure worth repeating. Defaults to 3. */
 	readonly retries?: number | undefined;
+	/**
+	 * Extra headers sent on every request, e.g. a proxy's required header or a
+	 * `user-agent`. The backend names no `user-agent` of its own, so without one
+	 * a request carries whatever the `HttpClient` adds. `accept` and `range` stay
+	 * the backend's, since reading the answer depends on them.
+	 */
+	readonly headers?: Readonly<Record<string, string>> | undefined;
 	/** Skip the preflight check, for a host where it cannot work. */
 	readonly skipPreflight?: boolean | undefined;
 	/** Information available when the HTTP client rejects without yielding a response. */
@@ -179,8 +185,8 @@ export const make = (
 			client
 				.get(url, {
 					headers: {
+						...options.headers,
 						accept,
-						"user-agent": USER_AGENT,
 						...(range === undefined ? {} : { range: rangeHeader(range) }),
 					},
 				})
@@ -442,7 +448,7 @@ export const make = (
 		const preflight: Effect.Effect<void, BundlerError> =
 			options.skipPreflight === true
 				? Effect.void
-				: client.head(first).pipe(
+				: client.head(first, { headers: options.headers ?? {} }).pipe(
 						Effect.mapError(
 							(cause): BundlerError =>
 								new RegistryUnreachableError(first, describe(cause), { cause }),

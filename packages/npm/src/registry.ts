@@ -13,7 +13,6 @@ import {
 	RegistryResponseUnavailableError,
 	RegistryUnreachableError,
 	TransportFailureVisibility,
-	USER_AGENT,
 } from "@packall/core";
 import { packagePath } from "./layout.js";
 import { authorizationHeader, credentialsFor } from "./npmrc/credentials.js";
@@ -50,7 +49,11 @@ export type NpmRegistryOptions = {
 	/** Shorter ceiling on the preflight check, so a dead network is reported quickly. */
 	readonly preflightTimeoutMs?: number | undefined;
 	readonly retry?: RetryPolicy | undefined;
-	/** Extra headers sent on every request, e.g. a proxy's required header. */
+	/**
+	 * Extra headers sent on every request, e.g. a proxy's required header or a
+	 * `user-agent`. The backend names no `user-agent` of its own, so without one
+	 * a request carries whatever the `HttpClient` adds.
+	 */
 	readonly headers?: Readonly<Record<string, string>> | undefined;
 	/**
 	 * Rewrite tarball URLs to the host of the registry that answered for the
@@ -182,7 +185,6 @@ export const make = (
 		const headersFor = (registry: string, accept: string): Record<string, string> => {
 			const headers: Record<string, string> = {
 				accept,
-				"user-agent": USER_AGENT,
 				...options.headers,
 			};
 			// The single point where a credential becomes a plain string. From

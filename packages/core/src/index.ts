@@ -89,12 +89,7 @@ export { layerRegistries, Registries, Registry } from "./registry.js";
 // ecosystem the backend speaks.
 export { TransportFailureVisibility } from "./enums/transport-failure-visibility.js";
 export type { TlsSettings } from "./transport.js";
-export {
-	connectTimeoutFor,
-	DEFAULT_PREFLIGHT_TIMEOUT,
-	strictTls,
-	USER_AGENT,
-} from "./transport.js";
+export { connectTimeoutFor, DEFAULT_PREFLIGHT_TIMEOUT, strictTls } from "./transport.js";
 
 export type { ProgressEvent } from "./progress.js";
 // Aliased: `emit` and `layerSilent` say what they do inside `progress.ts`, and

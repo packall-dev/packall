@@ -41,7 +41,7 @@ const withoutUserAgent = Layer.effect(HttpClient.HttpClient)(
  * It costs nothing here — there is no collector on the other end of a browser
  * tab to correlate spans with.
  *
- * **`user-agent` is dropped for the same reason.** The backends set it, and it
+ * **`user-agent` is dropped for the same reason.** Every command sets one, and it
  * is not CORS-safelisted either: a browser that sends it preflights the
  * request, and neither `registry.npmjs.org`, `pypi.org` nor
  * `files.pythonhosted.org` allows the header in its answer. Chromium already

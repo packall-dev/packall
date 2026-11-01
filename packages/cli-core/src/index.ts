@@ -2,7 +2,7 @@ export type { BundleCommand } from "./command.js";
 export { makeBundleCommand } from "./command.js";
 export type { Config, Program } from "./config.js";
 export { cliConfig } from "./configs/cli.config.js";
-export { VERSION } from "./constants.js";
+export { USER_AGENT, VERSION } from "./constants.js";
 
 // The command surface as data, for anything that presents it rather than parses
 // it — documentation, or a form that composes a command. The parser is built

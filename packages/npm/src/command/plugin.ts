@@ -3,7 +3,13 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 
-import { definePlugin, FlagGroup, redactCredentials, Transport } from "@packall/cli-core";
+import {
+	definePlugin,
+	FlagGroup,
+	redactCredentials,
+	Transport,
+	USER_AGENT,
+} from "@packall/cli-core";
 import { NpmEcosystem } from "../ecosystem.js";
 import { LockfileFormat } from "../enums/lockfile-format.js";
 import { Npmrc } from "../npmrc/service.js";
@@ -148,6 +154,7 @@ export const npmPlugin = definePlugin({
 						baseDelayMs: 400,
 						maxDelayMs: 5_000,
 					},
+					headers: { "user-agent": USER_AGENT },
 					rewriteTarballHost: flags.rewriteTarballHost,
 					skipPreflight: !transport.canProbeRoot,
 					transportFailureVisibility: transport.failureVisibility,
