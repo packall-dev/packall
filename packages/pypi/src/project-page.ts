@@ -12,6 +12,8 @@ import { normalizeVersion, versionIdentity } from "./versions.js";
 export type PypiPackageMetadata = {
 	/** Whether every file of the version is yanked, so only a pin of that version selects it (PEP 592). */
 	readonly yanked: boolean;
+	/** The version's normal form, and each spelling its files' names use, which `===` compares against. */
+	readonly spellings: ReadonlyArray<string>;
 };
 
 /**
@@ -33,6 +35,8 @@ export type ProjectPageProblem =
 /** One file a page lists, as the packument keeps it. */
 type ListedFile = {
 	readonly version: string;
+	/** The version as the file's name spells it. */
+	readonly spelling: string;
 	readonly dist: PackageDist;
 	readonly yanked: boolean;
 	/** The digests of the PEP 658 sidecar the page reports for it, or `undefined` for none. */
@@ -70,6 +74,7 @@ const readFile = (raw: unknown, project: string, pageUrl: string): ListedFile | 
 
 	return {
 		version: normalizeVersion(version),
+		spelling: version,
 		yanked: yanked !== undefined && yanked !== false,
 		sidecar: sidecarHashes(sidecar),
 		size,
@@ -90,20 +95,26 @@ const manifestsOf = (
 		else group.push(file);
 	}
 
-	const versions: Record<string, PypiManifest> = {};
-	for (const group of groups.values()) {
-		const [first, ...rest] = group.map((file) => file.dist);
-		const version = group[0]?.version;
-		if (first === undefined || version === undefined) continue;
-		versions[version] = {
-			name,
-			version,
-			edges: [],
-			metadata: { yanked: group.every((file) => file.yanked) },
-			dists: [first, ...rest],
-		};
-	}
-	return versions;
+	// `fromEntries` makes each an own key, where assigning `__proto__` would set the prototype.
+	return Object.fromEntries(
+		[...groups.values()].flatMap((group) => {
+			const [first, ...rest] = group.map((file) => file.dist);
+			const version = group[0]?.version;
+			if (first === undefined || version === undefined) return [];
+			const spellings = [version, ...group.map((file) => file.spelling)];
+			const manifest: PypiManifest = {
+				name,
+				version,
+				edges: [],
+				metadata: {
+					yanked: group.every((file) => file.yanked),
+					spellings: [...new Set(spellings)],
+				},
+				dists: [first, ...rest],
+			};
+			return [[version, manifest] as const];
+		}),
+	);
 };
 
 /** A project page, read. */

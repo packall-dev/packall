@@ -1,7 +1,7 @@
 import * as Result from "effect/Result";
 import { describe, expect, it } from "vitest";
 
-import type { Edge, PackageDist, Selector, VersionSelection } from "@packall/core";
+import type { Edge, PackageDist, VersionSelection } from "@packall/core";
 import { HashEncoding, Layout } from "@packall/core";
 import { PypiEcosystem } from "../src/ecosystem.js";
 import type { PypiEdgeMetadata } from "../src/metadata/core-metadata.js";
@@ -25,7 +25,7 @@ const manifest = (version: string, yanked = false): PypiManifest => ({
 	name: "requests",
 	version,
 	edges: [],
-	metadata: { yanked },
+	metadata: { yanked, spellings: [version] },
 	dists: [wheel],
 });
 
@@ -65,17 +65,17 @@ const edge = (
 
 describe("parseSpec", () => {
 	it.each([
-		["requests==2.32.3", "requests", "2.32.3"],
-		["  requests == 2.32.3 ", "requests", "2.32.3"],
-		["Foo.Bar_Baz==1.0rc1", "foo-bar-baz", "1.0rc1"],
-		["torch==2.4.0+cpu", "torch", "2.4.0+cpu"],
-		["requests==2.0-RC.1", "requests", "2.0rc1"],
-		["requests==2.32.3,", "requests", "2.32.3"],
-	])("reads %j as %s at %s", (text, name, version) => {
+		["requests==2.32.3", "requests", "==2.32.3"],
+		["  requests == 2.32.3 ", "requests", "==2.32.3"],
+		["Foo.Bar_Baz==1.0rc1", "foo-bar-baz", "==1.0rc1"],
+		["torch==2.4.0+cpu", "torch", "==2.4.0+cpu"],
+		["requests==2.0-RC.1", "requests", "==2.0-RC.1"],
+		["requests==2.32.3,", "requests", "==2.32.3"],
+	])("reads the pin %j as %s at %s", (text, name, range) => {
 		const spec = Result.getOrThrow(pypi.parseSpec(text));
 
 		expect.soft(spec.name).toBe(name);
-		expect.soft(spec.selector).toEqual({ _tag: "Exact", version });
+		expect.soft(spec.selector).toEqual({ _tag: "Range", range });
 		expect.soft(spec.raw).toBe(text);
 	});
 
@@ -196,78 +196,81 @@ describe("selectVersions", () => {
 	);
 
 	it.each([
-		["3.10.0", "3.10"],
-		["3.11.0", "3.11"],
-	])("takes %s as the listed %s, which PEP 440 calls equal", (version, listed) => {
-		const selected = pypi.selectVersions(ranged, { _tag: "Exact", version }, one);
+		["==3.10.0", "3.10"],
+		["==3.11.0", "3.11"],
+	])("%s takes the listed %s, which PEP 440 calls equal", (range, listed) => {
+		const selected = pypi.selectVersions(ranged, { _tag: "Range", range }, one);
 
 		expect(Result.getOrThrow(selected)).toEqual([listed]);
 	});
 
-	describe("with local versions", () => {
-		const local: PypiPackument = {
-			name: "torch",
-			distTags: {},
-			versions: {
-				"2.4.0": manifest("2.4.0"),
-				"2.4.0+cpu": manifest("2.4.0+cpu"),
-				"2.5.0+cpu": manifest("2.5.0+cpu"),
-			},
-		};
+	it.each(["3.10.0", "9.9.9"])("an Exact key is literal, so %s is not listed", (version) => {
+		const selected = pypi.selectVersions(ranged, { _tag: "Exact", version }, one);
 
-		it.each([
-			["2.4.0", "2.4.0"],
-			["2.4.0+cpu", "2.4.0+cpu"],
-			["2.4", "2.4.0"],
-			["2.5.0", "2.5.0+cpu"],
-		])("an exact pin of %s takes %s, a listed key first", (version, listed) => {
-			const selected = pypi.selectVersions(local, { _tag: "Exact", version }, one);
-
-			expect(Result.getOrThrow(selected)).toEqual([listed]);
-		});
-
-		it("a range takes the newest local version of what it admits", () => {
-			const selected = pypi.selectVersions(local, { _tag: "Range", range: "==2.4.0" }, one);
-
-			expect(Result.getOrThrow(selected)).toEqual(["2.4.0+cpu"]);
+		expect(Result.isFailure(selected) && selected.failure).toMatchObject({
+			_tag: "VersionNotFoundError",
 		});
 	});
 
-	describe("with a yanked local version of a release that is not yanked", () => {
-		const local: PypiPackument = {
-			name: "foo",
-			distTags: {},
-			versions: { "1.0": manifest("1.0"), "1.0+cpu": manifest("1.0+cpu", true) },
-		};
-
-		it.each<[string, Selector]>([
-			["==1.0", { _tag: "Range", range: "==1.0" }],
-			["==1.0.0", { _tag: "Range", range: "==1.0.0" }],
-			["the pin 1.0.0", { _tag: "Exact", version: "1.0.0" }],
-			[">=1.0", { _tag: "Range", range: ">=1.0" }],
-		])("%s takes the release", (_label, selector) => {
-			expect(Result.getOrThrow(pypi.selectVersions(local, selector, one))).toEqual(["1.0"]);
-		});
-	});
-
-	it.each<[string, Record<string, boolean>, string]>([
+	it.each<[string, Readonly<Record<string, boolean>>, string, string]>([
+		["a live release over a yanked local", { "1.0": false, "1.0+cpu": true }, "==1.0", "1.0"],
+		["the same, spelled apart", { "1.0": false, "1.0+cpu": true }, "==1.0.0", "1.0"],
 		[
-			"a live local version over a newer yanked one",
+			"a live local over a yanked release",
+			{ "1.0": true, "1.0+cpu": false },
+			"==1.0",
+			"1.0+cpu",
+		],
+		["the same, spelled apart", { "1.0": true, "1.0+cpu": false }, "==1.0.0", "1.0+cpu"],
+		[
+			"a live local over a newer yanked one",
 			{ "1.0+a": false, "1.0+z": true },
+			"==1.0",
 			"1.0+a",
 		],
-		["the newest local version when all are yanked", { "1.0+a": true, "1.0+z": true }, "1.0+z"],
-	])("an exact pin takes %s", (_label, yanked, version) => {
+		["the newest when all are yanked", { "1.0+a": true, "1.0+z": true }, "==1.0", "1.0+z"],
+		["the newest of live ones", { "1.0": false, "1.0+cpu": false }, "==1.0", "1.0+cpu"],
+		["a local version it names", { "1.0": false, "1.0+cpu": false }, "==1.0+cpu", "1.0+cpu"],
+		[">= past a yanked release", { "1.0": true, "1.0+cpu": false }, ">=1.0", "1.0+cpu"],
+	])("a pin takes %s: %j, %s", (_label, yanked, range, version) => {
 		const versions = Object.fromEntries(
 			Object.entries(yanked).map(([key, isYanked]) => [key, manifest(key, isYanked)]),
 		);
+		const selected = pypi.selectVersions(
+			{ name: "foo", distTags: {}, versions },
+			{ _tag: "Range", range },
+			one,
+		);
+
+		expect(Result.getOrThrow(selected)).toEqual([version]);
+	});
+
+	it("the walk's Exact key keeps a yanked version with a live local beside it", () => {
+		const versions = { "1.0": manifest("1.0", true), "1.0+cpu": manifest("1.0+cpu") };
 		const selected = pypi.selectVersions(
 			{ name: "foo", distTags: {}, versions },
 			{ _tag: "Exact", version: "1.0" },
 			one,
 		);
 
-		expect(Result.getOrThrow(selected)).toEqual([version]);
+		expect(Result.getOrThrow(selected)).toEqual(["1.0"]);
+	});
+
+	it.each([
+		["requests", "2.32.3", true],
+		["Requests", "2.32.3", true],
+		["requests==2.32.3", "2.32.3", true],
+		["requests==2.32", "2.32.0", true],
+		["requests==2.0-RC.1", "2.0rc1", true],
+		["requests==2.32", "2.32+cpu", true],
+		["requests===2.32.3", "2.32.3", true],
+		["requests==2.32.3", "2.32.4", false],
+		["requests>=2", "2.32.3", false],
+		["requests==2.*", "2.32.3", false],
+	])("%s names version %s of an output: %s", (text, version, named) => {
+		const { selector } = Result.getOrThrow(pypi.parseSpec(text));
+
+		expect(pypi.namesVersion(selector, version)).toBe(named);
 	});
 
 	it("=== selects a version PEP 440 cannot read, and no other specifier does", () => {

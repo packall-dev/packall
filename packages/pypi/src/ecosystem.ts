@@ -30,8 +30,8 @@ import {
 	isPrerelease,
 	parseSpecifier,
 	pinsOneVersion,
+	satisfies,
 	selectMatching,
-	versionIdentity,
 } from "./versions.js";
 
 /** PyPI's keys in a file's entry in a bundle's manifest. */
@@ -48,24 +48,6 @@ const notYanked = (packument: PypiPackument): ReadonlyArray<string> =>
 		manifest.metadata.yanked ? [] : version,
 	);
 
-/**
- * The version an exact pin takes: its own key or another spelling of it, yanked
- * or not, or else the newest PEP 440 calls equal, yanked only if all of them are.
- */
-const pinnedVersion = (packument: PypiPackument, version: string): string | undefined => {
-	// The walk asks for a version by the key selection returned, so a key wins.
-	if (Object.hasOwn(packument.versions, version)) return version;
-	const listed = Object.keys(packument.versions);
-	const identity = versionIdentity(version);
-	const spelled = listed.find((key) => versionIdentity(key) === identity);
-	if (spelled !== undefined) return spelled;
-	const pin = parseSpecifier(`==${version}`);
-	if (pin === undefined) return undefined;
-	return (
-		selectMatching(notYanked(packument), pin, true)[0] ?? selectMatching(listed, pin, true)[0]
-	);
-};
-
 /** The versions a specifier or a bare name selects, newest first. */
 const selectSpecified = (
 	packument: PypiPackument,
@@ -78,13 +60,21 @@ const selectSpecified = (
 	const candidates = notYanked(packument).filter(
 		(version) => !heldBack || !isPrerelease(version),
 	);
-	const unyanked = selectMatching(candidates, specifier, selection.includePrerelease);
+	const spellingsOf = (version: string) =>
+		packument.versions[version]?.metadata.spellings ?? [version];
+	const unyanked = selectMatching(
+		candidates,
+		specifier,
+		selection.includePrerelease,
+		spellingsOf,
+	);
 	const matches =
 		unyanked.length === 0 && pinsOneVersion(specifier)
 			? selectMatching(
 					Object.keys(packument.versions),
 					specifier,
 					selection.includePrerelease,
+					spellingsOf,
 				)
 			: unyanked;
 	return selection.all && selector._tag === "Range"
@@ -121,7 +111,7 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 		return `${name}==${version}`;
 	}
 
-	/** An exact pin as `requests==2.32.3`, a specifier after the name, `idna<4,>=2.5`, and a bare name alone. */
+	/** A version as `requests==2.32.3`, a specifier after the name, `idna<4,>=2.5`, and a bare name alone. */
 	formatSpec(name: string, selector: Selector): string {
 		switch (selector._tag) {
 			case "Exact":
@@ -141,17 +131,18 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 	}
 
 	/**
-	 * The version an exact pin names, yanked or not, in any spelling, so `==1.0`
-	 * takes `1.0.0`, or else the newest PEP 440 calls equal to it, so `==1.0`
-	 * takes `1.0+cpu`. For a PEP 440 specifier, the newest version it admits that
-	 * is not yanked. One `==` or `===` without a wildcard takes a yanked version
-	 * when no other satisfies it. A prerelease counts when `selection` admits them, when the specifier names
-	 * one, or when no final release satisfies it. With `selection.all`, every
-	 * such version, newest first. A bare name takes the newest final release
-	 * that is not yanked, or a prerelease when `selection` admits them, and
-	 * never expands.
+	 * The listed version an `Exact` selector keys, yanked or not. The walk asks
+	 * for a selected version this way, and a spec never reads as one. For a PEP
+	 * 440 specifier, the newest version it admits that is not yanked. One `==` or
+	 * `===` without a wildcard takes a yanked version only when no other satisfies
+	 * it, as PEP 592 has it. `==1.0` takes `1.0.0` or `1.0+cpu`, and `===` compares
+	 * against the spellings the index's file names use. A prerelease counts when
+	 * `selection` admits them, when the specifier names one, or when no final
+	 * release satisfies it. With `selection.all`, every such version, newest first.
+	 * A bare name takes the newest final release that is not yanked, or a
+	 * prerelease when `selection` admits them, and never expands.
 	 *
-	 * Fails with `VersionNotFoundError` when no file holds a pinned version,
+	 * Fails with `VersionNotFoundError` when no version has an `Exact` key,
 	 * and with `NoMatchingVersionsError` when no version satisfies a
 	 * specifier.
 	 */
@@ -162,10 +153,11 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 	): Result.Result<ReadonlyArray<string>, VersionNotFoundError | NoMatchingVersionsError> {
 		const available = Object.keys(packument.versions).toSorted(compareVersions);
 		if (selector._tag === "Exact") {
-			const exact = pinnedVersion(packument, selector.version);
-			return exact === undefined
-				? Result.fail(new VersionNotFoundError(packument.name, selector.version, available))
-				: Result.succeed([exact]);
+			return Object.hasOwn(packument.versions, selector.version)
+				? Result.succeed([selector.version])
+				: Result.fail(
+						new VersionNotFoundError(packument.name, selector.version, available),
+					);
 		}
 
 		const selected = selectSpecified(packument, selector, selection);
@@ -178,6 +170,17 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 						available,
 					),
 				);
+	}
+
+	/** A bare name names every version, and a pin the versions PEP 440 calls equal to it. */
+	override namesVersion(selector: Selector, version: string): boolean {
+		if (selector._tag !== "Range") {
+			return selector._tag === "Tag" || selector.version === version;
+		}
+		const specifier = parseSpecifier(selector.range);
+		return (
+			specifier !== undefined && pinsOneVersion(specifier) && satisfies(version, specifier)
+		);
 	}
 
 	/** Orders versions by PEP 440. Text PEP 440 cannot read sorts before every version. */

@@ -174,6 +174,14 @@ export abstract class Ecosystem<EdgeMetadata = unknown, PackageMetadata = unknow
 	abstract compareVersions(a: string, b: string): number;
 
 	/**
+	 * Whether a spec with this selector names `version` of its package, as
+	 * `--force-spec` asks. By default, only an exact selector of that version does.
+	 */
+	namesVersion(selector: Selector, version: string): boolean {
+		return selector._tag === "Exact" && selector.version === version;
+	}
+
+	/**
 	 * The files of a version to read its dependencies from, in the order to try
 	 * them. The engine asks the registry for each in turn, and the first it can
 	 * read gives the version's edges. A version none of them describes is

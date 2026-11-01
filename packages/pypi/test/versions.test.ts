@@ -74,15 +74,6 @@ describe("text PEP 440 cannot read", () => {
 		expect.soft(versionIdentity(text)).not.toBe(versionIdentity("1.0"));
 	});
 
-	it.each(["1.0+1e21", "1.0+0x10", "1.0+Infinity", "1.0+a.1e5"])(
-		"%s is not a version, since the library would read a segment as a number",
-		(text) => {
-			expect.soft(isVersion(text)).toBe(false);
-			expect.soft(parseSpecifier(`==${text}`)).toBeUndefined();
-			expect.soft(compareVersions(text, "1.0")).toBeLessThan(0);
-		},
-	);
-
 	it("keeps text that spells a version's key apart from that version", () => {
 		const key = versionIdentity("1.0");
 
@@ -113,6 +104,7 @@ describe("text PEP 440 cannot read", () => {
 		expect.soft(isVersion(a)).toBe(false);
 		expect.soft(isVersion("202601011234567")).toBe(true);
 		expect.soft(isVersion("9007199254740993")).toBe(false);
+		expect.soft(isVersion("1.0000000000000001")).toBe(true);
 		expect.soft(versionIdentity(a)).not.toBe(versionIdentity(b));
 		expect.soft(normalizeVersion(b)).toBe(b);
 		expect.soft(parseSpecifier(`>=${a}`)).toBeUndefined();
@@ -126,6 +118,27 @@ describe("text PEP 440 cannot read", () => {
 	});
 });
 
+describe("local versions", () => {
+	it.each(["1.0+1e21", "1.0+0x10", "1.0+Infinity", "1.0+a.1e5", "1.0+abc1234567890123456"])(
+		"%s is text the library's Number would misread, and stays one version",
+		(text) => {
+			expect.soft(isVersion(text)).toBe(true);
+			expect.soft(normalizeVersion(text)).toBe(text.toLowerCase());
+			expect.soft(satisfies(text, specifier(`==${text}`))).toBe(true);
+			expect.soft(satisfies("1.0", specifier(`==${text}`))).toBe(false);
+			expect.soft(compareVersions(text, "1.0")).toBeGreaterThan(0);
+		},
+	);
+
+	it("compares a long number in a local segment exactly", () => {
+		const low = "1.0+20260101123456788";
+		const high = "1.0+20260101123456789";
+
+		expect.soft(compareVersions(low, high)).toBeLessThan(0);
+		expect.soft(versionIdentity(low)).not.toBe(versionIdentity(high));
+	});
+});
+
 describe("normalizeVersion", () => {
 	it.each([
 		["1.0-RC.1", "1.0rc1"],
@@ -135,6 +148,7 @@ describe("normalizeVersion", () => {
 		["1!1.0.DEV3", "1!1.0.dev3"],
 		["1.0+Abc.1", "1.0+abc.1"],
 		["1.0+abc-1_x", "1.0+abc.1.x"],
+		["1.0+007", "1.0+7"],
 	])("writes %s as %s", (text, normal) => {
 		expect(normalizeVersion(text)).toBe(normal);
 	});

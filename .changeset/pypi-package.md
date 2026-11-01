@@ -29,10 +29,11 @@ say is bundled with a warning that its dependencies were not.
 
 A version specifier takes its newest release that is not yanked, and a prerelease only where PEP 440
 admits one. A specifier that pins one version, `==1.2.0` or `===1.2.0`, takes a yanked one when no
-other satisfies it. Versions follow PEP 440 throughout: spellings it calls equal, such as `1.0-RC1`
-and `1.0rc1`, are one version with all their files, and `==1.0` also takes `1.0.0` or `1.0+cpu`. A
-version holding a run of more than 15 digits, or one PEP 440 cannot read, is selected only by a
-`===` that spells it. A dependency asked for only with an extra, such as
+other satisfies it. Spellings PEP 440 calls equal, such as `1.0-RC1` and `1.0rc1`, are one version
+with all their files, and `==1.0` also takes `1.0.0` or `1.0+cpu`. `===` compares against every
+spelling a version's files use. Two limits apply. A version with a number of more than 15 significant
+digits outside its local part, or one PEP 440 cannot read, is selected only by a `===` that spells it.
+`===` takes letters, digits and `.!+_*-` only. `--force-spec` takes a bare name or a pin. A dependency asked for only with an extra, such as
 `extra == 'socks'`, is not followed, since no spec asks for an extra yet. Any other environment
 marker is not evaluated: the dependency is followed for every environment, and the run carries on
 without it when it cannot be resolved. A direct reference, `name @ url`, is named in a warning and

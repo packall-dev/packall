@@ -17,6 +17,10 @@ the newest final release that is not yanked, and bundles every file the index li
 from its wheel's metadata or its sdist's `PKG-INFO`, except those only an extra asks for. It reads
 no input file.
 
+Two limits on PEP 440 apply. A version with a number of more than 15 significant digits outside its
+local part is selected only by a `===` that spells it, as is one PEP 440 cannot read. `===` takes
+letters, digits and `.!+_*-` only.
+
 ## PyPI in a command
 
 `@packall/pypi/command` is what a packall command needs from PyPI: `pypiPlugin` and

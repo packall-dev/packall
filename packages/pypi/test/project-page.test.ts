@@ -1,9 +1,13 @@
+import * as Result from "effect/Result";
 import { describe, expect, it } from "vitest";
 
 import { HashEncoding } from "@packall/core";
+import { PypiEcosystem } from "../src/ecosystem.js";
 import { versionOfFile } from "../src/files.js";
 import { parseProjectPage } from "../src/project-page.js";
 import { recorded } from "./fixtures.js";
+
+const pypi = new PypiEcosystem();
 
 const PAGE = "https://pypi.test/simple/requests/";
 
@@ -84,6 +88,40 @@ describe("parseProjectPage", () => {
 		expect.soft(versions["1.0rc1"]?.version).toBe("1.0rc1");
 		expect.soft(versions["1.0rc1"]?.metadata.yanked).toBe(false);
 		expect.soft(versions["2.0"]?.dists).toHaveLength(2);
+	});
+
+	it("keeps each spelling for ===, and __proto__ as a version of its own", () => {
+		const result = parseProjectPage(
+			{
+				...page([
+					file("foo-1.0-rc.1.tar.gz"),
+					file("foo-1.0.tar.gz"),
+					file("foo-1.0.0.tar.gz"),
+					file("foo-__proto__.tar.gz"),
+				]),
+				name: "foo",
+			},
+			PAGE,
+		);
+		if (result._tag !== "Read") throw new Error(`not read: ${result._tag}`);
+		const select = (text: string) => {
+			const { selector } = Result.getOrThrow(pypi.parseSpec(text));
+			return Result.getOrThrow(
+				pypi.selectVersions(result.packument, selector, {
+					all: false,
+					includePrerelease: false,
+				}),
+			);
+		};
+
+		expect.soft(select("foo===1.0-rc.1")).toEqual(["1.0rc1"]);
+		expect.soft(select("foo===1.0rc1")).toEqual(["1.0rc1"]);
+		expect.soft(select("foo===1.0.0")).toEqual(["1.0"]);
+		expect.soft(select("foo===1.0")).toEqual(["1.0"]);
+		expect.soft(select("foo===__proto__")).toEqual(["__proto__"]);
+		expect.soft(Object.keys(result.packument.versions)).toContain("__proto__");
+		expect.soft(Object.getPrototypeOf(result.packument.versions)).toBe(Object.prototype);
+		expect.soft(select("foo")).toEqual(["1.0"]);
 	});
 
 	it("reads a relative URL against the page, and names the project as the page normalizes it", () => {

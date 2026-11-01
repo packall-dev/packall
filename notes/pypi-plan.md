@@ -853,12 +853,16 @@ tracks it: YL-86 has no "Ecosystems #13" among its sub-issues.
   and refuses `1.0a1.post1`.
 - **`packages/pypi/test/__fixtures__/pep440.json` is the test table.** It holds version order and
   equality, what each specifier admits and refuses, specifiers that do not read, and what each
-  selects under the prerelease rule. Its 255 answers were checked against `packaging` 26.3 by
+  selects under the prerelease rule. Its answers were checked against `packaging` 26.3 by
   `packages/pypi/scripts/check-pep440-table.py` before
   they were checked in. No test runs Python, so a change to the table runs that script by hand.
-- **A root reads every PEP 440 specifier.** `requests>=2.31,<3`, `requests~=2.32`, `requests==2.*`
-  and `requests===2.32.3` are `Range`s, written without spaces. One `==` naming one version is
-  still an `Exact`, in normal form. Extras, markers and direct references are refused until item 14. A specifier that does not read is refused, naming itself, before the index is asked.
+- **A root reads every PEP 440 specifier, and each reads as a `Range`, a pin too.** `requests>=2.31,<3`,
+  `requests~=2.32`, `requests==2.*`, `requests==2.32.3` and `requests===2.32.3` are written without
+  spaces. Extras, markers and direct references are refused until item 14. A specifier that does not
+  read is refused, naming itself, before the index is asked.
+- **`Exact` is the walk's, and a key.** `resolve.ts` asks for each selected version by its key, and
+  has to get that version back, so a spec cannot share the selector without selecting differently
+  there. A pin at the root selects as a dependency's does.
 - **A bare name lands here, as § 5 of the spec has it:** the newest final release that is not yanked,
   which never expands, so `--all-versions` applies to a range only. With no such release it fails
   naming the versions there are, unless `--include-prerelease` admits one. No other item held it.
@@ -867,37 +871,43 @@ tracks it: YL-86 has no "Ecosystems #13" among its sub-issues.
   `foo-1.0rc1-py3-none-any.whl` are one `1.0rc1` with both files, and `1.0` and `1.0.0` are one
   version under the normal form of whichever is listed first. A file keeps the name the index served
   it under. This is what item 10's note left to this item.
-- **An exact pin takes its listed key or another spelling of it first, then the newest version PEP
-  440 calls equal, yanked only if all are.** The walk asks for each selected version by its key, so
-  a key has to win: with `2.4.0` and `2.4.0+cpu` both
-  listed, the root `==2.4.0` keeps `2.4.0`. A dependency's `==2.4.0` is a range, so it takes
-  `2.4.0+cpu`, the newest of what it admits. A pin takes a yanked version only when nothing else
-  satisfies it, as PEP 592 has it.
+- **A pin takes a yanked version only when nothing else satisfies it,** as PEP 592 has it. With `1.0`
+  yanked and `1.0+cpu` live, `==1.0` takes `1.0+cpu`. With both live it takes `1.0+cpu`, the newest of
+  what it admits, as a dependency's does.
+- **`===` compares against every spelling a version's files use,** kept as `spellings` in its
+  metadata, and its normal form. `foo===1.0-rc.1` and `foo===1.0rc1` both find that version.
+- **`--force-spec` asks the ecosystem.** `Ecosystem.namesVersion(selector, version)` says what a spec
+  names, and defaults to an exact selector of that version, so npm's answers stay. For PyPI a bare
+  name, in any case, names every version, and a pin names what PEP 440 calls equal to it, so `foo==1.0`
+  names an output planned as `1.0.0`. A range names none, as npm's does: no contract says it should,
+  and `--force-spec` splits its value at commas.
 - **Versions order by PEP 440 everywhere, and text it cannot read sorts first.** `Pep440.compare`
   throws on such text, and an index can list any, so `compareVersions` keeps it apart. Only a `===`
   that spells it selects one, which is PEP 440's escape hatch for them.
-- **A run of more than 15 digits makes a version unreadable.** The library holds numbers as doubles, so
-  `20260101123456788` and `…789` compare as one, and a version would print altered. Such a version
-  is text: a specifier naming one does not read, and only `===` selects one.
-- **A local segment the library would read as a number makes a version unreadable too.** It reads
-  segments with `Number`, so `1.0+0x10` would be one version with `1.0+16`, and `==1.0+1e21` would
-  rebuild as `1.0+1e+21`, which `Pep440.compare` throws on, and a hostile `Requires-Dist` would stop
-  the run. PEP 440 allows these, and none is on pypi.org, which refuses local versions.
+- **A number of more than 15 significant digits in a public version makes it unreadable.** The
+  library holds numbers as doubles, so `20260101123456788` and `…789` compare as one, and a version
+  would print altered. Such a version is text: a specifier naming one does not read, and only `===`
+  selects one. This is a limit of PEP 440's support, stated in the README. `1.0000000000000001` is `1.1`
+  and reads.
+- **Local versions are read here, not by the library.** It reads a segment with `Number`, so
+  `1.0+0x10` would be one version with `1.0+16`, and `==1.0+1e21` would rebuild as `1.0+1e+21`, which
+  `Pep440.compare` throws on, and a hostile `Requires-Dist` would stop the run. `versions.ts` splits the
+  local version off, hands the library the rest, and orders local segments by PEP 440's rule, so these
+  and a long number in a local version are ordinary versions.
+- **A version key can be any text.** `manifestsOf` builds the keys with `Object.fromEntries`, so
+  `foo-__proto__.tar.gz` is a version `===__proto__` selects, where assigning it had set the object's
+  prototype.
 - **`===` takes letters, digits and `.!+_*-` only.** PEP 440 lets it hold nearly anything, and a
   root's text is echoed into the command to paste, whose double quotes do not stop `$()` or
-  backticks. A version holding anything else cannot be selected.
+  backticks. A version holding anything else cannot be selected, which the README states.
 - **The command printed to run again quotes `<`, `>` and `*`.** `quoteArgument` left them bare, so
   `pypib requests>=2.31` pasted into a shell would write a file named `=2.31`. npm's ranges take the
   same fix. No conformance case has such a spec, so no snapshot moved.
 
-Five gaps are this item's own. `===` compares against a version's normal form, since a page's keys
-are normalized, so `===1.0-rc.1` selects nothing where the file spells it so, and `===1.0.0` nothing
-where `1.0` was listed first. `--force-spec` compares a pin in normal form, and any other spec by its
-text, so `==1.0` does not name an output planned as `1.0.0`, and `Foo` and `foo>=1` name no output of
-`foo`. A root `==2.4.0` keeps `2.4.0` where a dependency's takes `2.4.0+cpu`, as above. A yanked final
-release does not count as one when a specifier falls through to prereleases, so `>=0.5` with `1.0`
-yanked and `1.1a1` listed takes `1.1a1`. `--include-prerelease`'s help says it lets prereleases
-satisfy ranges, and under PyPI it also admits them to a bare name; item 24 words this.
+Two gaps are this item's own. A yanked final release does not count as one when a specifier falls
+through to prereleases, so `>=0.5` with `1.0` yanked and `1.1a1` listed takes `1.1a1`.
+`--include-prerelease`'s help says it lets prereleases satisfy ranges, and under PyPI it also admits
+them to a bare name; item 24 words this.
 
 The library's defects are not reported upstream yet.
 
