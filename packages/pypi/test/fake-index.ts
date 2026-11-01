@@ -54,7 +54,8 @@ const normalize = (name: string): string => name.replace(/[-_.]+/g, "-").toLower
  * It serves each project's PEP 691 page at `<indexUrl><normalized name>/`, and
  * answers 406 to a request whose `Accept` names no JSON page. It serves a
  * file's PEP 658 `.metadata` sidecar where the page reports one, and a file's
- * bytes whole or as one byte range: 206 with `Content-Range`, 416 past the end.
+ * bytes whole or as one byte range: 206 with `Content-Range`, and 416 past the
+ * end or for a suffix longer than the file, as files.pythonhosted.org answers.
  * A URL no page lists is a 404, and a method other than GET a 405. A URL a page
  * lists whose bytes `projects` does not hold is a defect.
  */
@@ -130,8 +131,12 @@ const boundsOf = (
 ): readonly [number, number] | undefined => {
 	const [, first = "", last = ""] = (range === undefined ? null : RANGE_RE.exec(range)) ?? [];
 	if (first === "" && last === "") return undefined;
-	// A suffix longer than the file is the whole file.
-	if (first === "") return [Math.max(0, size - Number(last)), size - 1];
+	// A suffix longer than the file starts past its end, as files.pythonhosted.org
+	// answers one: RFC 9110 would serve the whole file.
+	if (first === "") {
+		const length = Number(last);
+		return length > size ? [size, size - 1] : [size - length, size - 1];
+	}
 	return [Number(first), last === "" ? size - 1 : Math.min(Number(last), size - 1)];
 };
 

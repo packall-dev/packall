@@ -100,6 +100,27 @@ describe("parseProjectPage", () => {
 		]);
 	});
 
+	it("lists the size the page gives a file, and none that is not a byte count", () => {
+		const result = parseProjectPage(
+			page([
+				file("requests-1.0-py3-none-any.whl", { size: 64_928 }),
+				file("requests-1.0.tar.gz", { size: 0 }),
+				...[-1, 1.5, "64928"].map((size, at) =>
+					file(`requests-1.${at + 1}.tar.gz`, { size }),
+				),
+				file("requests-1.4.tar.gz"),
+			]),
+			PAGE,
+		);
+		if (result._tag !== "Read") throw new Error(`not read: ${result._tag}`);
+
+		expect.soft([...result.sizes]).toEqual([
+			["https://files.example/requests-1.0-py3-none-any.whl", 64_928],
+			["https://files.example/requests-1.0.tar.gz", 0],
+		]);
+		expect.soft(Object.keys(result.packument.versions)).toHaveLength(5);
+	});
+
 	it("leaves out a file it cannot name, download or place", () => {
 		const result = parseProjectPage(
 			page([

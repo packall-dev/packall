@@ -9,9 +9,9 @@ import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as Layer from "effect/Layer";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { Transport } from "@packall/cli-core";
+import { Transport, USER_AGENT } from "@packall/cli-core";
 import { parseNpmrc, strictTls, TransportFailureVisibility } from "@packall/npm";
-import { Npmrc } from "@packall/npm/command";
+import { Npmrc, npmbCommand } from "@packall/npm/command";
 import { DEFAULT_INDEX, SIMPLE_JSON } from "@packall/pypi";
 import { pypibCommand } from "@packall/pypi/command";
 import { bundleCommand } from "../src/commands.js";
@@ -58,12 +58,14 @@ const packument = (name: string) =>
  * and every PyPI index holds `demo` 1.0; the log names each URL asked for.
  */
 const run = async (
-	command: typeof bundleCommand | typeof pypibCommand,
+	command: typeof bundleCommand | typeof pypibCommand | typeof npmbCommand,
 	argv: ReadonlyArray<string>,
 ) => {
 	const requests: Array<string> = [];
+	const userAgents = new Set<string | undefined>();
 	const client = HttpClient.make((request, url) => {
 		requests.push(url.href);
+		userAgents.add(request.headers["user-agent"]);
 		const answer = url.href.endsWith("/demo/")
 			? projectPage()
 			: url.href === wheelUrl
@@ -96,7 +98,7 @@ const run = async (
 		),
 	);
 
-	return { printed, requests };
+	return { printed, requests, userAgents };
 };
 
 let dir = "";
@@ -122,6 +124,20 @@ const written = async (out: string) =>
 			}),
 		),
 	);
+
+describe("every command", () => {
+	it.each([
+		["packall", bundleCommand, ["demo@1.0.0"]],
+		["packall -e pypi", bundleCommand, ["-e", "pypi", "demo==1.0"]],
+		["npmb", npmbCommand, ["demo@1.0.0"]],
+		["pypib", pypibCommand, ["demo==1.0"]],
+	] as const)("%s names packall on each request", async (_, command, argv) => {
+		const { requests, userAgents } = await run(command, [...argv, "--dry-run"]);
+
+		expect.soft(requests).not.toEqual([]);
+		expect.soft([...userAgents]).toEqual([USER_AGENT]);
+	});
+});
 
 describe("packall -e pypi", () => {
 	it("writes the bundle pypib writes", async () => {

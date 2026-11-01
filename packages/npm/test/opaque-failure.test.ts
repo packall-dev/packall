@@ -75,3 +75,27 @@ describe("a request failure with no readable response", () => {
 		expect(seen).toEqual([PACKUMENT]);
 	});
 });
+
+describe("a backend's headers", () => {
+	it.each([
+		["names no user-agent of its own", undefined, null],
+		["sends the one it is given", { "user-agent": "a-tool/1.0" }, "a-tool/1.0"],
+	])("%s", async (_, headers, expected) => {
+		const seen: Array<string | null> = [];
+		const fetch: typeof globalThis.fetch = (_input, init) => {
+			seen.push(new Headers(init?.headers).get("user-agent"));
+			return blocked();
+		};
+
+		await Effect.runPromise(
+			make({ skipPreflight: true, retry: noRetry, headers }).pipe(
+				Effect.flatMap((registry) => registry.packument(NAME, REGISTRY)),
+				Effect.flip,
+				Effect.provide(FetchHttpClient.layer),
+				Effect.provideService(FetchHttpClient.Fetch, fetch),
+			),
+		);
+
+		expect(seen).toEqual([expected]);
+	});
+});

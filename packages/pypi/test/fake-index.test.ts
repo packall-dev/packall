@@ -142,8 +142,7 @@ describe("file bytes", () => {
 		{ range: "bytes=0-3", start: 0, end: 3 },
 		{ range: "bytes=64924-", start: 64_924, end: WHEEL_SIZE - 1 },
 		{ range: "bytes=-22", start: WHEEL_SIZE - 22, end: WHEEL_SIZE - 1 },
-		// A suffix longer than the file, as a read of the end of central directory sends.
-		{ range: "bytes=-70000", start: 0, end: WHEEL_SIZE - 1 },
+		{ range: `bytes=-${WHEEL_SIZE}`, start: 0, end: WHEEL_SIZE - 1 },
 		{ range: "bytes=0-99999", start: 0, end: WHEEL_SIZE - 1 },
 	])("serves $range as one part", ({ range, start, end }) =>
 		Effect.gen(function* () {
@@ -168,13 +167,17 @@ describe("file bytes", () => {
 		}),
 	);
 
-	it.effect("answers 416 for a range past the end", () =>
-		Effect.gen(function* () {
-			const response = yield* get(WHEEL, { range: `bytes=${WHEEL_SIZE}-` });
+	// A suffix longer than the file gets the same 416 from files.pythonhosted.org,
+	// where RFC 9110 would serve the whole file.
+	it.effect.each([`bytes=${WHEEL_SIZE}-`, `bytes=-${WHEEL_SIZE + 1}`])(
+		"answers 416 for %s, past the end",
+		(range) =>
+			Effect.gen(function* () {
+				const response = yield* get(WHEEL, { range });
 
-			expect.soft(response.status).toBe(416);
-			expect.soft(response.headers["content-range"]).toBe(`bytes */${WHEEL_SIZE}`);
-		}),
+				expect.soft(response.status).toBe(416);
+				expect.soft(response.headers["content-range"]).toBe(`bytes */${WHEEL_SIZE}`);
+			}),
 	);
 
 	// A 404 would pass off a gap in the fixtures as the index's answer.

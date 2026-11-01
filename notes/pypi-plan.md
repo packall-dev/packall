@@ -262,7 +262,8 @@ Continuing from row 22.
 - **The Simple API's HTML form carries no file sizes.** `size` is JSON-only (PEP 700), so a size
   guard needs ranged requests on HTML indexes.
 - In the CORS entry: `pypi.org` and `files.pythonhosted.org` send `*`, and `files.pythonhosted.org`
-  permits `Range` and exposes `Content-Range`.
+  permits `Range` and exposes `Content-Range`. Neither permits `User-Agent`. A suffix range longer
+  than the file gets 416 with no CORS headers, which a page sees as a failed fetch.
 - **A registry that is down must not fall through.** Only "not found" moves to the next registry.
   Treating a timeout or a 401 the same way sends a private name to a public registry on the day
   the private one is unreachable.
@@ -744,7 +745,7 @@ the transport types, for both backends to use.
 - **The browser runner reads the sidecar the same way, and a range only where the host allows it.**
   A `Range` request is not CORS-safelisted, so it needs a preflight, and `Content-Range` reaches
   the page only where the host exposes it. Without it, a 206 names no range, so a wheel without a
-  sidecar falls through to its sdist. Item 12 checks what pypi.org's hosts send.
+  sidecar falls through to its sdist. Item 12 checked what pypi.org's hosts send.
 - **A PyPI edge's label is `requires`,** so a reason reads `requires:requests==2.32.3`.
 - **A run that changes the walk is timed.** `react-scripts@5.0.1 --dry-run`, 1,349 packages from
   npmjs, took 45.3, 49.8 and 49.8 s on this item's walk and 54.7, 51.6 and 46.8 s on `next`'s,
@@ -757,6 +758,60 @@ that is not a `.tar.gz`, `.tgz` or `.zip` cannot be read, so their versions are 
 dependencies, with the warning. A `Requires-Dist` line that is not a requirement is dropped without
 a warning. A skipped edge prints as `name@requirement`, `idna@<4,>=2.5`, in `core`'s warnings, which
 do not ask the ecosystem to write the spec.
+
+**Item 12 settled what pypi.org's hosts send a page, and what the runner does with it.**
+[YL-126](https://linear.app/yelev/issue/YL-126) tracks it.
+
+- **What the hosts send was checked on 2026-10-25,** with `curl` sending an `Origin`, and with
+  `fetch` from a Chromium page at another origin:
+
+    | Request                                                 | Answer                                                                                                                                    |
+    | ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+    | A Simple API page, `GET` with PEP 691's `Accept`        | 200, `access-control-allow-origin: *`, exposing only `X-PyPI-Last-Serial`. That `Accept` is CORS-safelisted, so a page sends no preflight |
+    | A preflight to `pypi.org`                               | 200, allowing `GET` and `Content-Type`, `If-Match`, `If-Modified-Since`, `If-None-Match` and `If-Unmodified-Since`                        |
+    | A sidecar or a whole file from `files.pythonhosted.org` | 200, `*`, exposing `Content-Length`, `Content-Range` and `Accept-Ranges`                                                                  |
+    | A preflight for `Range` to `files.pythonhosted.org`     | 204, allowing `Range` and `Accept-Encoding`, kept for a day                                                                               |
+    | `bytes=0-99`, or a suffix no longer than the file       | 206 with `Content-Range`, which the page reads                                                                                            |
+    | A suffix longer than the file, `bytes=-65557` on 64,928 | 416 with no CORS headers, where RFC 9110 serves the whole file. The page sees "Failed to fetch"                                           |
+    | A range that starts past the end                        | 416, with CORS headers                                                                                                                    |
+
+    Every wheel checked on pypi.org has a sidecar: each recorded page, and all 2,393 of `six`'s,
+    `pytz`'s, `setuptools`' and `simplejson`'s. A run against pypi.org should read no wheel by range,
+    so the ranged read is for other indexes.
+
+- **The backend asks for no more of a wheel's end than the page says the file holds.** It reads
+  PEP 700's `size`, and its first range is the smaller of 65,557 bytes and the file. A `size` under
+  the end record's 22 bytes counts as absent, since no archive is that short, and `bytes=-0` gets the
+  same 416. Without the cap, requests' 64,928-byte wheel without its sidecar gets 416. Node reads the
+  416 as a way that did not work and goes on to the sdist. In a page, by the code's path from a
+  failed fetch, it is no answer, retried, and stops the run. The fake index answers a suffix longer than the file with 416 now, as the host does, where it had
+  served the whole file, so the test that read requests' wheel by range had passed against an
+  answer pypi.org's host does not give.
+- **Each command names packall; a backend names nothing.** `USER_AGENT` is `@packall/cli-core`'s,
+  since `packall`, `npmb`, `pypib` and the runner all reach a backend through a plugin, and a plugin
+  may import cli-core where `@packall/cli` would be a cycle. A program that builds a backend itself
+  passes `headers`, which PyPI's backend now takes as npm's does, and sends no `user-agent` of
+  packall's without it.
+- **The runner's transport drops `user-agent`,** whoever set it. Every command does, and it is not
+  CORS-safelisted, so a browser that sends it preflights every request, and none of the three hosts
+  allows it: `registry.npmjs.org` answers the preflight 404. Chromium leaves the header out of a
+  `fetch` on its own, which is why the runner's npm runs worked there.
+- **No browser `Registry` or `Ecosystem` layer was needed.** Since item 10 the runner's `packall`
+  builds PyPI's backend from `pypiPlugin` and the page's `Transport`, as it builds npm's, and
+  `PypiEcosystem` comes with the plugin. The test that `pypib` and `packall -e pypi` reach one
+  backend waits for `pypib` in the runner.
+- **The web preview already deploys from `next`.** Vercel builds every branch, so `next` has a
+  preview at its branch URL, behind Vercel's login as each merge request's is.
+- **`pypib` in the runner and soft-disabled flags stay with item 23,** where § 7 puts them. YL-126
+  still lists both, from before the table moved them. PyPI has no flag of its own yet to disable.
+
+Three gaps are this item's own. An index whose page gives no `size`, or one above the file's real
+length, and that answers a suffix longer than the file with 416 still leaves a small wheel unread on
+Node, and stops a run in a page when the 416 carries no CORS headers. Only Chromium was checked.
+Firefox and Safari, the browsers the transport's change is for, were not. `pypib requests==2.32.3
+--layout flat` in the `next` preview, YL-126's measure of done, waits for item 23, and the runner's
+`packall -e pypi requests==2.32.3 --layout flat` ran in a local Chromium, five packages and no
+warnings, but not on the preview, which is behind Vercel's login.
 
 ### Phase 3 — make it correct
 

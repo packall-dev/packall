@@ -2,7 +2,7 @@ import * as Crypto from "effect/Crypto";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
-import { definePlugin, redactCredentials, Transport } from "@packall/cli-core";
+import { definePlugin, redactCredentials, Transport, USER_AGENT } from "@packall/cli-core";
 import { connectTimeoutFor, strictTls } from "@packall/core";
 import { PypiEcosystem } from "../ecosystem.js";
 import { layer, normalizeIndex } from "../registry.js";
@@ -85,6 +85,7 @@ export const pypiPlugin = definePlugin({
 					indexes,
 					requestTimeoutMs: config.timeout,
 					retries: config.retries,
+					headers: { "user-agent": USER_AGENT },
 					skipPreflight: !transport.canProbeRoot,
 					transportFailureVisibility: transport.failureVisibility,
 				}).pipe(

@@ -24,8 +24,16 @@ export type ZipEntry =
 
 const END_RECORD_LENGTH = 22;
 
-/** How much of the end of a file is asked for first: the most the end record and its comment can take. */
+/** The most the end record and its comment can take. */
 const TAIL_LENGTH = END_RECORD_LENGTH + 0xff_ff;
+
+/**
+ * How much of the end of a file to ask for first, given the `size` its index
+ * reports: no more than the file holds. A `size` too small to hold an end record
+ * is not the size of an archive, so it counts as no size at all.
+ */
+export const tailLengthFor = (size: number | undefined): number =>
+	size === undefined || size < END_RECORD_LENGTH ? TAIL_LENGTH : Math.min(TAIL_LENGTH, size);
 
 /** The largest entry an archive reader keeps. A core metadata file is a few kilobytes. */
 export const MAX_ENTRY_BYTES = 16 * 1024 * 1024;

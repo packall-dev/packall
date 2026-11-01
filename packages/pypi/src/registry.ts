@@ -30,7 +30,7 @@ import type { PypiEdgeMetadata } from "./metadata/core-metadata.js";
 import { readCoreMetadata } from "./metadata/core-metadata.js";
 import { readPkgInfo } from "./metadata/sdist.js";
 import type { ByteRange, ReadRange, Slice, ZipEntry } from "./metadata/zip.js";
-import { readZipEntry } from "./metadata/zip.js";
+import { readZipEntry, tailLengthFor } from "./metadata/zip.js";
 import { normalizeName } from "./names.js";
 import type { PypiPackument } from "./project-page.js";
 import { parseProjectPage } from "./project-page.js";
@@ -58,6 +58,14 @@ export type PypiRegistryOptions = {
 	readonly preflightTimeoutMs?: number | undefined;
 	/** Attempts after the first for a failure worth repeating. Defaults to 3. */
 	readonly retries?: number | undefined;
+	/**
+	 * Extra headers sent on every request, e.g. a proxy's required header or a
+	 * `user-agent`. The backend names no `user-agent` of its own, so without one
+	 * a request carries whatever the `HttpClient` adds. `accept` and `range`, in
+	 * any case, are ignored: they stay the backend's, since reading the answer
+	 * depends on them.
+	 */
+	readonly headers?: Readonly<Record<string, string>> | undefined;
 	/** Skip the preflight check, for a host where it cannot work. */
 	readonly skipPreflight?: boolean | undefined;
 	/** Information available when the HTTP client rejects without yielding a response. */
@@ -168,6 +176,13 @@ export const make = (
 			Schedule.upTo({ times: Math.max(0, options.retries ?? 3) }),
 		);
 
+		// A `range` left in would cut short every read that needs the whole file.
+		const extraHeaders = Object.fromEntries(
+			Object.entries(options.headers ?? {}).filter(
+				([name]) => !["accept", "range"].includes(name.toLowerCase()),
+			),
+		);
+
 		const get = (
 			url: string,
 			registry: string,
@@ -178,8 +193,8 @@ export const make = (
 			client
 				.get(url, {
 					headers: {
+						...extraHeaders,
 						accept,
-						"user-agent": "packall (+https://www.npmjs.com/package/@packall/cli)",
 						...(range === undefined ? {} : { range: rangeHeader(range) }),
 					},
 				})
@@ -229,6 +244,8 @@ export const make = (
 		const cache = new Map<string, PypiPackument>();
 		// The files whose page reported a PEP 658 sidecar, by URL, with its digests.
 		const sidecars = new Map<string, ReadonlyArray<DistHash>>();
+		// The length of each file whose page gives one, by URL.
+		const sizes = new Map<string, number>();
 
 		const packument = (
 			packageName: string,
@@ -269,6 +286,7 @@ export const make = (
 					switch (page._tag) {
 						case "Read":
 							for (const [file, hashes] of page.sidecars) sidecars.set(file, hashes);
+							for (const [file, size] of page.sizes) sizes.set(file, size);
 							return page.packument;
 						case "Malformed":
 							return yield* Effect.fail(
@@ -406,6 +424,10 @@ export const make = (
 					const entry = yield* readZipEntry(
 						rangeOf(url, registry, manifest.name),
 						(name) => WHEEL_METADATA_RE.test(name),
+						// files.pythonhosted.org answers a suffix longer than the file
+						// with 416, where RFC 9110 serves the whole file, and sends no
+						// CORS headers with it, so a browser sees only a failed fetch.
+						tailLengthFor(sizes.get(dist.tarball)),
 					);
 					return fromEntry(entry, "METADATA", source);
 				}
@@ -434,7 +456,7 @@ export const make = (
 		const preflight: Effect.Effect<void, BundlerError> =
 			options.skipPreflight === true
 				? Effect.void
-				: client.head(first).pipe(
+				: client.head(first, { headers: extraHeaders }).pipe(
 						Effect.mapError(
 							(cause): BundlerError =>
 								new RegistryUnreachableError(first, describe(cause), { cause }),
