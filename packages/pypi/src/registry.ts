@@ -61,8 +61,9 @@ export type PypiRegistryOptions = {
 	/**
 	 * Extra headers sent on every request, e.g. a proxy's required header or a
 	 * `user-agent`. The backend names no `user-agent` of its own, so without one
-	 * a request carries whatever the `HttpClient` adds. `accept` and `range` stay
-	 * the backend's, since reading the answer depends on them.
+	 * a request carries whatever the `HttpClient` adds. `accept` and `range`, in
+	 * any case, are ignored: they stay the backend's, since reading the answer
+	 * depends on them.
 	 */
 	readonly headers?: Readonly<Record<string, string>> | undefined;
 	/** Skip the preflight check, for a host where it cannot work. */
@@ -175,6 +176,13 @@ export const make = (
 			Schedule.upTo({ times: Math.max(0, options.retries ?? 3) }),
 		);
 
+		// A `range` left in would cut short every read that needs the whole file.
+		const extraHeaders = Object.fromEntries(
+			Object.entries(options.headers ?? {}).filter(
+				([name]) => !["accept", "range"].includes(name.toLowerCase()),
+			),
+		);
+
 		const get = (
 			url: string,
 			registry: string,
@@ -185,7 +193,7 @@ export const make = (
 			client
 				.get(url, {
 					headers: {
-						...options.headers,
+						...extraHeaders,
 						accept,
 						...(range === undefined ? {} : { range: rangeHeader(range) }),
 					},
@@ -448,7 +456,7 @@ export const make = (
 		const preflight: Effect.Effect<void, BundlerError> =
 			options.skipPreflight === true
 				? Effect.void
-				: client.head(first, { headers: options.headers ?? {} }).pipe(
+				: client.head(first, { headers: extraHeaders }).pipe(
 						Effect.mapError(
 							(cause): BundlerError =>
 								new RegistryUnreachableError(first, describe(cause), { cause }),

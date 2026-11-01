@@ -156,31 +156,57 @@ describe("the PyPI backend", () => {
 		}),
 	);
 
-	it.effect("keeps its own accept and range over headers it is given", () =>
-		Effect.gen(function* () {
-			const index = makeFakeIndex([withoutSidecars(recorded("requests"))]);
-			const seen: Array<readonly [string | undefined, string | undefined]> = [];
-			const service = yield* makeBackend({
-				indexes: [INDEX],
-				retries: 0,
-				headers: { accept: "text/plain", range: "bytes=0-0" },
-			}).pipe(
-				Effect.provideService(
-					HttpClient.HttpClient,
-					HttpClient.make((request) => {
-						seen.push([request.headers["accept"], request.headers["range"]]);
-						return index.client.execute(request);
-					}),
-				),
-			);
-			const manifest = (yield* service.packument("requests", INDEX)).versions["2.32.3"];
-			if (manifest === undefined) throw new Error("2.32.3 is not on the page");
-			yield* service.metadata(manifest, manifest.dists[0], INDEX);
+	describe.each([
+		["lower case", { accept: "text/plain", range: "bytes=0-0" }],
+		["another case", { Accept: "text/plain", Range: "bytes=0-0" }],
+	])("given accept and range in %s", (_, headers) => {
+		/** A backend given `headers`, asking the fake index for `project`, and what each request carried. */
+		const recording = (project: Project) =>
+			Effect.gen(function* () {
+				const index = makeFakeIndex([project]);
+				const seen: Array<readonly [string | undefined, string | undefined]> = [];
+				const service = yield* makeBackend({ indexes: [INDEX], retries: 0, headers }).pipe(
+					Effect.provideService(
+						HttpClient.HttpClient,
+						HttpClient.make((request) => {
+							seen.push([request.headers["accept"], request.headers["range"]]);
+							return index.client.execute(request);
+						}),
+					),
+				);
+				const manifest = (yield* service.packument("requests", INDEX)).versions["2.32.3"];
+				if (manifest === undefined) throw new Error("2.32.3 is not on the page");
+				return { service, manifest, seen };
+			});
 
-			expect.soft(seen[0]?.[0]).toBe(SIMPLE_JSON);
-			expect.soft(seen[1]?.[1]).toBe("bytes=-64928");
-		}),
-	);
+		it.effect("keeps its own, and asks for a wheel's end", () =>
+			Effect.gen(function* () {
+				const { service, manifest, seen } = yield* recording(
+					withoutSidecars(recorded("requests")),
+				);
+				const metadata = yield* service.metadata(manifest, manifest.dists[0], INDEX);
+
+				expect.soft(edgesOf(metadata)).toEqual(REQUESTS_EDGES);
+				expect.soft(seen[0]?.[0]).toBe(SIMPLE_JSON);
+				expect.soft(seen.map(([, range]) => range)).toEqual([undefined, "bytes=-64928"]);
+			}),
+		);
+
+		it.effect("reads a whole sidecar and a whole download, asking for no range", () =>
+			Effect.gen(function* () {
+				const project = recorded("requests");
+				const { service, manifest, seen } = yield* recording(project);
+				const metadata = yield* service.metadata(manifest, manifest.dists[0], INDEX);
+				const bytes = yield* service.download(manifest, manifest.dists[0], INDEX);
+
+				expect.soft(edgesOf(metadata)).toEqual(REQUESTS_EDGES);
+				expect.soft(bytes).toEqual(project.files.get(WHEEL_NAME));
+				expect
+					.soft(seen.map(([, range]) => range))
+					.toEqual([undefined, undefined, undefined]);
+			}),
+		);
+	});
 
 	it.effect("downloads a file from the URL the page lists", () =>
 		Effect.gen(function* () {
