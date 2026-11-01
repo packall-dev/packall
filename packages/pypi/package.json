@@ -1,6 +1,6 @@
 {
 	"name": "@packall/pypi",
-	"version": "0.5.6",
+	"version": "0.6.0",
 	"private": true,
 	"description": "PyPI for packall: the Simple API registry backend for @packall/core, PyPI's rules, and the pypib command.",
 	"keywords": [

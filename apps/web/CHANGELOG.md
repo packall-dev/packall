@@ -1,5 +1,16 @@
 # @packall/web
 
+## 0.4.3
+
+### Patch Changes
+
+- 0796c53: The site and the browser runner run on Effect 4.0.0. The API reference imports `Command` from
+  `effect/cli`, and its generated pages show the Effect 4.0.0 types.
+- Updated dependencies [0796c53]
+  - @packall/cli@0.6.0
+  - @packall/core@0.6.0
+  - @packall/registry-npm@0.6.0
+
 ## 0.4.2
 
 ### Patch Changes
