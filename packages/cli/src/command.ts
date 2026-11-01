@@ -1,4 +1,4 @@
-import { Command } from "effect/unstable/cli";
+import { Command } from "effect/cli";
 
 import type { Config } from "./config.js";
 import { VERSION } from "./constants.js";
@@ -29,7 +29,7 @@ export const cli = Command.run(bundleCommand, { version: VERSION });
  * Narrows the parsed arguments into `Config`.
  *
  * `Argument.variadic` widens its element type to `unknown`, so the positional
- * specs are narrowed here rather than asserted: `Argument.string` only ever
+ * specs are narrowed here rather than asserted: `Argument.String` only ever
  * produces strings, and a guard that is a no-op at runtime is still cheaper
  * than a cast that stops the compiler checking the other thirty fields.
  */

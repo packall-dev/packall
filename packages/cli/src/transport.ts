@@ -1,6 +1,6 @@
 import * as Context from "effect/Context";
+import type * as HttpClient from "effect/http/HttpClient";
 import type * as Layer from "effect/Layer";
-import type * as HttpClient from "effect/unstable/http/HttpClient";
 
 import type { TlsSettings, TransportFailureVisibility } from "@packall/registry-npm";
 

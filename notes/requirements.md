@@ -548,13 +548,13 @@ it is nothing of the kind.
 
 Carried here so the requirements above are not read as a claim of completeness.
 
-| Gap                                                                     | Bears on |
-| ----------------------------------------------------------------------- | -------- |
-| Signal delivery on Windows is untested                                  | NFR-12   |
-| Intermittent `Z_STREAM_ERROR` from node-tar under parallel turbo tasks  | NFR-7    |
-| Search index size — 962 KB, 64 % generated pages                        | NFR-15   |
-| `run.ts`, the prompt modules and the Node layers are not unit-tested    | NFR-7    |
-| Effect v4 is a beta; the API surface is restricted to stable primitives | —        |
+| Gap                                                                       | Bears on |
+| ------------------------------------------------------------------------- | -------- |
+| Signal delivery on Windows is untested                                    | NFR-12   |
+| Intermittent `Z_STREAM_ERROR` from node-tar under parallel turbo tasks    | NFR-7    |
+| Search index size — 962 KB, 64 % generated pages                          | NFR-15   |
+| `run.ts`, the prompt modules and the Node layers are not unit-tested      | NFR-7    |
+| Effect's `cli`, `http` and `process` modules may break in a minor release | —        |
 
 **The `Z_STREAM_ERROR`, in the detail somebody will want next time.** It surfaces roughly one
 run in three of a parallel `turbo run check test`, as an **unhandled rejection outside the

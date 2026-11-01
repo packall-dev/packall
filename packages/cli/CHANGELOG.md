@@ -1,5 +1,36 @@
 # @packall/cli
 
+## 0.6.0
+
+### Minor Changes
+
+- 0796c53: **Breaking for library consumers: packall is built on Effect 4.0.0.** `@packall/core` and
+  `@packall/registry-npm` peer-depend on `effect@~4.0.0`, where they asked for exactly
+  `4.0.0-beta.103`. Install `effect@4.0.0` or a later 4.0 patch alongside them, and move
+  `@effect/platform-node` and any other `@effect/*` package to the same version. Effect releases
+  every package under one version number.
+  
+  Effect 4.0.0 renames what the beta exported, so code that builds on packall's layers changes with
+  it:
+  
+  - `effect/unstable/cli`, `effect/unstable/http` and `effect/unstable/process` are `effect/cli`,
+    `effect/http` and `effect/process`. Effect still tags all three `@stability unstable`, which
+    means they may break in a minor release. For that reason the peer range takes patch releases
+    and stops short of 4.1.
+  - The CLI constructors are capitalised: `Flag.Boolean`, `Flag.Int`, `Flag.String`, `Flag.Literals`,
+    `Flag.File`, `Flag.Directory`, `Argument.String`, `Prompt.Select` and `Prompt.MultiSelect`.
+  - `effect/Encoding` is split into `effect/encoding/Base64` and `effect/encoding/Hex`.
+  - `FileSystem.File.Info.size` is a `ByteSize`. A `FileSystem` layer of your own builds it with
+    `ByteSize.bytes`, where it called `FileSystem.Size`.
+  
+  The `packall` command takes the same flags and prints the same output.
+
+### Patch Changes
+
+- Updated dependencies [0796c53]
+  - @packall/core@0.6.0
+  - @packall/registry-npm@0.6.0
+
 ## 0.5.6
 
 ### Patch Changes
