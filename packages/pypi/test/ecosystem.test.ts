@@ -1,7 +1,7 @@
 import * as Result from "effect/Result";
 import { describe, expect, it } from "vitest";
 
-import type { Edge, PackageDist, VersionSelection } from "@packall/core";
+import type { Edge, PackageDist, Selector, VersionSelection } from "@packall/core";
 import { HashEncoding, Layout } from "@packall/core";
 import { PypiEcosystem } from "../src/ecosystem.js";
 import type { PypiEdgeMetadata } from "../src/metadata/core-metadata.js";
@@ -120,6 +120,7 @@ describe("parseSpec", () => {
 		["requests>=two", '">=two" is not a PEP 440 version specifier'],
 		["requests 2.0", '"2.0" is not a PEP 440 version specifier'],
 		["requests (>=2.0)", '"(>=2.0)" is not a PEP 440 version specifier'],
+		["requests ,", '"," is not a PEP 440 version specifier'],
 	])("refuses %j: %s", (text, reason) => {
 		const result = pypi.parseSpec(text);
 
@@ -213,6 +214,7 @@ describe("selectVersions", () => {
 		it.each([
 			["2.4.0", "2.4.0"],
 			["2.4.0+cpu", "2.4.0+cpu"],
+			["2.4", "2.4.0"],
 			["2.5.0", "2.5.0+cpu"],
 		])("an exact pin of %s takes %s, a listed key first", (version, listed) => {
 			const selected = pypi.selectVersions(local, { _tag: "Exact", version }, one);
@@ -224,6 +226,23 @@ describe("selectVersions", () => {
 			const selected = pypi.selectVersions(local, { _tag: "Range", range: "==2.4.0" }, one);
 
 			expect(Result.getOrThrow(selected)).toEqual(["2.4.0+cpu"]);
+		});
+	});
+
+	describe("with a yanked local version of a release that is not yanked", () => {
+		const local: PypiPackument = {
+			name: "foo",
+			distTags: {},
+			versions: { "1.0": manifest("1.0"), "1.0+cpu": manifest("1.0+cpu", true) },
+		};
+
+		it.each<[string, Selector]>([
+			["==1.0", { _tag: "Range", range: "==1.0" }],
+			["==1.0.0", { _tag: "Range", range: "==1.0.0" }],
+			["the pin 1.0.0", { _tag: "Exact", version: "1.0.0" }],
+			[">=1.0", { _tag: "Range", range: ">=1.0" }],
+		])("%s takes the release", (_label, selector) => {
+			expect(Result.getOrThrow(pypi.selectVersions(local, selector, one))).toEqual(["1.0"]);
 		});
 	});
 

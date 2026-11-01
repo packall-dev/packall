@@ -13,7 +13,7 @@ pypib requests==2.32.3 --layout flat
 ```
 
 `pypib` reads a project's name with a PEP 440 specifier, `requests>=2.31,<3`, or without one for
-the newest release, and bundles every file the index lists for the version selected, each under the name the index served it as. It follows each package's dependencies, read
+the newest final release that is not yanked, and bundles every file the index lists for the version selected, each under the name the index served it as. It follows each package's dependencies, read
 from its wheel's metadata or its sdist's `PKG-INFO`, except those only an extra asks for. It reads
 no input file.
 

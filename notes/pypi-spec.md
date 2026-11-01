@@ -404,8 +404,8 @@ no resolution, exact hashes. The docs lead with it.
 
 - **A bare name** (`pypi:numpy`) means the newest release that is neither a prerelease nor
   yanked. Like npm's `latest` tag, it never expands, so `--all-versions` applies only to a range.
-- **PEP 440** comes from `@renovatebot/pep440`: no dependencies, ESM, no `node:` or `process`, and
-  an API shaped like `semver` (`valid`, `compare`, `satisfies`, `maxSatisfying`, `filter`). A test
+- **PEP 440** is read and ordered by `@renovatebot/pep440`: no dependencies, ESM, no `node:` or
+  `process`. Specifiers match in `packages/pypi/src/versions.ts`, over what it reads. A test
   table pins prereleases, local versions, `===`, `==1.*` and `~=`. Its `engines`
   (`^22.11.0 || >=24.10.0`) is one reason for § 12's engines change.
 

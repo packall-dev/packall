@@ -31,6 +31,7 @@ import {
 	parseSpecifier,
 	pinsOneVersion,
 	selectMatching,
+	versionIdentity,
 } from "./versions.js";
 
 /** PyPI's keys in a file's entry in a bundle's manifest. */
@@ -41,23 +42,38 @@ export type PypiManifestEntry = {
 
 const isWheel = (dist: PackageDist): boolean => dist.filename.toLowerCase().endsWith(".whl");
 
-/** The version an exact pin takes, yanked or not: its own key, or the newest PEP 440 calls equal. */
+/** The versions a page lists that are not yanked. */
+const notYanked = (packument: PypiPackument): ReadonlyArray<string> =>
+	Object.entries(packument.versions).flatMap(([version, manifest]) =>
+		manifest.metadata.yanked ? [] : version,
+	);
+
+/**
+ * The version an exact pin takes: its own key or another spelling of it, yanked
+ * or not, or else the newest PEP 440 calls equal, yanked only if all of them are.
+ */
 const pinnedVersion = (packument: PypiPackument, version: string): string | undefined => {
 	// The walk asks for a version by the key selection returned, so a key wins.
 	if (Object.hasOwn(packument.versions, version)) return version;
+	const listed = Object.keys(packument.versions);
+	const identity = versionIdentity(version);
+	const spelled = listed.find((key) => versionIdentity(key) === identity);
+	if (spelled !== undefined) return spelled;
 	const pin = parseSpecifier(`==${version}`);
-	return pin === undefined
-		? undefined
-		: selectMatching(Object.keys(packument.versions), pin, true)[0];
+	if (pin === undefined) return undefined;
+	return (
+		selectMatching(notYanked(packument), pin, true)[0] ?? selectMatching(listed, pin, true)[0]
+	);
 };
 
 /**
  * PyPI's rules for specs, versions, dependencies and a bundle's files, for
  * composing into a router with `makeEcosystems`.
  *
- * A spec is a project's name and a PEP 440 specifier, and takes every file the
- * index lists for the version it selects. A specifier takes its newest release
- * that is not yanked, and a prerelease only where PEP 440 admits one.
+ * A spec is a project's name, with or without a PEP 440 specifier, and takes
+ * every file the index lists for the version it selects. A specifier takes its
+ * newest release that is not yanked, and a prerelease only where PEP 440 admits
+ * one.
  * A dependency asked for only with an extra is not followed, since no spec
  * asks for an extra. Any other environment marker is not evaluated: its
  * dependency is followed, and the run carries on without it when it cannot be
@@ -79,7 +95,7 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 		return `${name}==${version}`;
 	}
 
-	/** An exact pin as `requests==2.32.3`, and a specifier after the name: `idna<4,>=2.5`. */
+	/** An exact pin as `requests==2.32.3`, a specifier after the name, `idna<4,>=2.5`, and a bare name alone. */
 	formatSpec(name: string, selector: Selector): string {
 		switch (selector._tag) {
 			case "Exact":
@@ -99,12 +115,11 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 	}
 
 	/**
-	 * The version an exact pin names, yanked or not: the one listed under that
-	 * key, or else the newest PEP 440 calls equal to it, so `==1.0` takes
-	 * `1.0.0` or `1.0+cpu`. For a PEP 440 specifier, the newest version it
-	 * admits that is not yanked, unless the specifier is one `==` or `===`
-	 * without a wildcard, which may take a yanked version as an exact pin does.
-	 * A prerelease counts when `selection` admits them, when the specifier names
+	 * The version an exact pin names, yanked or not, in any spelling, so `==1.0`
+	 * takes `1.0.0`, or else the newest PEP 440 calls equal to it, so `==1.0`
+	 * takes `1.0+cpu`. For a PEP 440 specifier, the newest version it admits that
+	 * is not yanked. One `==` or `===` without a wildcard takes a yanked version
+	 * when no other satisfies it. A prerelease counts when `selection` admits them, when the specifier names
 	 * one, or when no final release satisfies it. With `selection.all`, every
 	 * such version, newest first. A bare name takes the newest final release
 	 * that is not yanked, or a prerelease when `selection` admits them, and
@@ -128,16 +143,19 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 		}
 
 		const specifier = parseSpecifier(selector._tag === "Range" ? selector.range : "");
-		const pinned = specifier !== undefined && pinsOneVersion(specifier);
-		const heldBack = (version: string) =>
-			selector._tag === "Tag" && !selection.includePrerelease && isPrerelease(version);
-		const candidates = Object.entries(packument.versions).flatMap(([version, manifest]) =>
-			(manifest.metadata.yanked && !pinned) || heldBack(version) ? [] : version,
+		const heldBack = selector._tag === "Tag" && !selection.includePrerelease;
+		const candidates = notYanked(packument).filter(
+			(version) => !heldBack || !isPrerelease(version),
 		);
-		const matches =
+		const among = (versions: ReadonlyArray<string>) =>
 			specifier === undefined
 				? []
-				: selectMatching(candidates, specifier, selection.includePrerelease);
+				: selectMatching(versions, specifier, selection.includePrerelease);
+		const unyanked = among(candidates);
+		const matches =
+			unyanked.length === 0 && specifier !== undefined && pinsOneVersion(specifier)
+				? among(Object.keys(packument.versions))
+				: unyanked;
 		const selected =
 			selection.all && selector._tag === "Range"
 				? matches.slice(0, selection.maxVersions)

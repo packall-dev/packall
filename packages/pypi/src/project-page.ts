@@ -10,7 +10,7 @@ import { normalizeVersion, versionIdentity } from "./versions.js";
 
 /** What PyPI keeps on a version. */
 export type PypiPackageMetadata = {
-	/** Whether every file of the version is yanked, so only an exact pin selects it (PEP 592). */
+	/** Whether every file of the version is yanked, so only a pin of that version selects it (PEP 592). */
 	readonly yanked: boolean;
 };
 

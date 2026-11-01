@@ -19,7 +19,8 @@ const specifier = (text: string) => {
 	return read;
 };
 
-// Each answer in the table agrees with Python's `packaging`, the reference for PEP 440.
+// Each answer in the table agrees with Python's `packaging`, the reference for PEP 440:
+// scripts/check-pep440-table.py checks them.
 describe("the PEP 440 table", () => {
 	it("orders versions as the PEP does", () => {
 		const shuffled = table.order.toReversed();
@@ -97,7 +98,7 @@ describe("text PEP 440 cannot read", () => {
 		expect.soft(satisfies(a, specifier(`===${a}`))).toBe(true);
 	});
 
-	it("reads a very long name in linear time", () => {
+	it("refuses a very long name without hanging", () => {
 		const long = `1.${"0.".repeat(100_000)}x`;
 
 		expect(isVersion(long)).toBe(false);

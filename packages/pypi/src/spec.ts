@@ -47,7 +47,9 @@ export const parseSpec = (raw: string): Result.Result<PackageSpec, InvalidSpecEr
 	if (!isProjectName(name)) {
 		return Result.fail(new InvalidSpecError(raw, `"${name}" is not a valid project name`));
 	}
-	if (parseSpecifier(specifier) === undefined) {
+	const clauses = parseSpecifier(specifier);
+	// A set of commas alone reads as empty, which only a bare name means here.
+	if (clauses === undefined || (clauses.length === 0 && specifier !== "")) {
 		return Result.fail(
 			new InvalidSpecError(raw, `"${specifier}" is not a PEP 440 version specifier`),
 		);

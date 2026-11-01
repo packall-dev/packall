@@ -2,4 +2,5 @@
 "@packall/web": patch
 ---
 
-The API reference shows what `PypiEcosystem` now selects and `parseProjectPage` now groups under PEP 440.
+The API reference states what `PypiEcosystem` selects, how `parseProjectPage` groups a version's
+files under PEP 440, and that `quoteArgument` quotes `<`, `>` and `*`.
