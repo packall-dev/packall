@@ -532,8 +532,8 @@ plugin and its command to the same package.
   suite stays in `packages/cli/e2e`, so the paths it records do not move.
 - **A run records `cli-core`'s version, and `--version` prints it.** The `fixed` group keeps it
   equal to every other package's.
-- **`@packall/npm` and `@packall/cli-core` are private until the release.** Their `0.5.6` is a
-  version the registry does not have, so `release` on `next` would publish it. `"private": true`
+- **`@packall/npm` and `@packall/cli-core` are private until the release.** Their version is
+  one the registry does not have, so `release` on `next` would publish it. `"private": true`
   keeps the rule that nothing publishes from `next`, and Changesets still versions them. Item 8
   gives `@packall/pypi` the same.
 
