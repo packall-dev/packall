@@ -92,6 +92,21 @@ const readPrefix = (operator: "==" | "!=", base: string): Clause | undefined => 
 	return prefix && { _tag: "Prefix", negated: operator === "!=", prefix };
 };
 
+const readEquality = (operator: "==" | "!=", version: string): Clause | undefined => {
+	if (version.endsWith(".*")) return readPrefix(operator, version.slice(0, -2));
+	const named = read(version);
+	return named && { _tag: "Compared", operator, version: named };
+};
+
+const readOrdered = (operator: string, version: string): Clause | undefined => {
+	const ordered = ORDERED_OPERATORS.find((known) => known === operator);
+	const parsed = read(version);
+	// Only `==` and `!=` name a local version, and `~=` needs a segment to drop.
+	if (ordered === undefined || parsed === undefined || parsed.local !== null) return undefined;
+	if (ordered === "~=" && parsed.release.length < 2) return undefined;
+	return { _tag: "Compared", operator: ordered, version: parsed };
+};
+
 const readClause = (text: string): Clause | undefined => {
 	const [, operator, version = ""] = CLAUSE_RE.exec(text) ?? [];
 	if (operator === undefined) return undefined;
@@ -99,17 +114,9 @@ const readClause = (text: string): Clause | undefined => {
 	if (operator === "===") {
 		return IDENTITY_TEXT_RE.test(version) ? { _tag: "Identity", text: version } : undefined;
 	}
-	if (operator === "==" || operator === "!=") {
-		if (version.endsWith(".*")) return readPrefix(operator, version.slice(0, -2));
-		const named = read(version);
-		return named && { _tag: "Compared", operator, version: named };
-	}
-	const ordered = ORDERED_OPERATORS.find((known) => known === operator);
-	const parsed = read(version);
-	// Only `==` and `!=` name a local version, and `~=` needs a segment to drop.
-	if (ordered === undefined || parsed === undefined || parsed.local !== null) return undefined;
-	if (ordered === "~=" && parsed.release.length < 2) return undefined;
-	return { _tag: "Compared", operator: ordered, version: parsed };
+	return operator === "==" || operator === "!="
+		? readEquality(operator, version)
+		: readOrdered(operator, version);
 };
 
 /**
@@ -148,6 +155,18 @@ const isExactly = (candidate: Pep440Version, version: Pep440Version): boolean =>
 		? Pep440.compare(candidate.public, version.public) === 0
 		: Pep440.compare(canonical(candidate), canonical(version)) === 0;
 
+// `<1.0` admits no prerelease of 1.0, and `.dev0` is the earliest there is.
+const isBefore = (candidate: Pep440Version, version: Pep440Version): boolean =>
+	Pep440.compare(
+		candidate.public,
+		version.is_prerelease ? version.public : `${version.public}.dev0`,
+	) < 0;
+
+const isAfter = (candidate: Pep440Version, version: Pep440Version): boolean => {
+	if (Pep440.compare(candidate.public, version.public) <= 0) return false;
+	return version.is_postrelease || version.is_devrelease || !isPostReleaseOf(candidate, version);
+};
+
 const compared = (
 	operator: Extract<Clause, { _tag: "Compared" }>["operator"],
 	candidate: Pep440Version,
@@ -167,17 +186,9 @@ const compared = (
 		case "~=":
 			return order >= 0 && startsWith(candidate, version.epoch, version.release.slice(0, -1));
 		case "<":
-			// `<1.0` admits no prerelease of 1.0, and `.dev0` is the earliest there is.
-			return version.is_prerelease
-				? order < 0
-				: Pep440.compare(candidate.public, `${version.public}.dev0`) < 0;
+			return isBefore(candidate, version);
 		case ">":
-			return (
-				order > 0 &&
-				(version.is_postrelease ||
-					version.is_devrelease ||
-					!isPostReleaseOf(candidate, version))
-			);
+			return isAfter(candidate, version);
 	}
 };
 

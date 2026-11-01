@@ -77,6 +77,35 @@ const readFile = (raw: unknown, project: string, pageUrl: string): ListedFile | 
 	};
 };
 
+/** A page's files as one manifest per version, each spelling of a version under the first listed. */
+const manifestsOf = (
+	name: string,
+	files: ReadonlyArray<ListedFile>,
+): Record<string, PypiManifest> => {
+	const groups = new Map<string, Array<ListedFile>>();
+	for (const file of files) {
+		const identity = versionIdentity(file.version);
+		const group = groups.get(identity);
+		if (group === undefined) groups.set(identity, [file]);
+		else group.push(file);
+	}
+
+	const versions: Record<string, PypiManifest> = {};
+	for (const group of groups.values()) {
+		const [first, ...rest] = group.map((file) => file.dist);
+		const version = group[0]?.version;
+		if (first === undefined || version === undefined) continue;
+		versions[version] = {
+			name,
+			version,
+			edges: [],
+			metadata: { yanked: group.every((file) => file.yanked) },
+			dists: [first, ...rest],
+		};
+	}
+	return versions;
+};
+
 /** A project page, read. */
 export type ProjectPage = {
 	readonly _tag: "Read";
@@ -122,7 +151,7 @@ export const parseProjectPage = (
 	if (version.split(".")[0] !== "1") return { _tag: "UnsupportedVersion", version };
 
 	const name = normalizeName(page.name);
-	const files = new Map<string, Array<ListedFile>>();
+	const files: Array<ListedFile> = [];
 	const sidecars = new Map<string, ReadonlyArray<DistHash>>();
 	const sizes = new Map<string, number>();
 	for (const raw of page.files) {
@@ -130,25 +159,13 @@ export const parseProjectPage = (
 		if (file === undefined) continue;
 		if (file.sidecar !== undefined) sidecars.set(file.dist.tarball, file.sidecar);
 		if (file.size !== undefined) sizes.set(file.dist.tarball, file.size);
-		const identity = versionIdentity(file.version);
-		const listed = files.get(identity);
-		if (listed === undefined) files.set(identity, [file]);
-		else listed.push(file);
+		files.push(file);
 	}
 
-	const versions: Record<string, PypiManifest> = {};
-	for (const listed of files.values()) {
-		const [first, ...rest] = listed.map((file) => file.dist);
-		const fileVersion = listed[0]?.version;
-		if (first === undefined || fileVersion === undefined) continue;
-		versions[fileVersion] = {
-			name,
-			version: fileVersion,
-			edges: [],
-			metadata: { yanked: listed.every((file) => file.yanked) },
-			dists: [first, ...rest],
-		};
-	}
-
-	return { _tag: "Read", packument: { name, distTags: {}, versions }, sidecars, sizes };
+	return {
+		_tag: "Read",
+		packument: { name, distTags: {}, versions: manifestsOf(name, files) },
+		sidecars,
+		sizes,
+	};
 };

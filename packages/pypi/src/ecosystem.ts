@@ -66,6 +66,32 @@ const pinnedVersion = (packument: PypiPackument, version: string): string | unde
 	);
 };
 
+/** The versions a specifier or a bare name selects, newest first. */
+const selectSpecified = (
+	packument: PypiPackument,
+	selector: Exclude<Selector, { readonly _tag: "Exact" }>,
+	selection: VersionSelection,
+): ReadonlyArray<string> => {
+	const specifier = parseSpecifier(selector._tag === "Range" ? selector.range : "");
+	if (specifier === undefined) return [];
+	const heldBack = selector._tag === "Tag" && !selection.includePrerelease;
+	const candidates = notYanked(packument).filter(
+		(version) => !heldBack || !isPrerelease(version),
+	);
+	const unyanked = selectMatching(candidates, specifier, selection.includePrerelease);
+	const matches =
+		unyanked.length === 0 && pinsOneVersion(specifier)
+			? selectMatching(
+					Object.keys(packument.versions),
+					specifier,
+					selection.includePrerelease,
+				)
+			: unyanked;
+	return selection.all && selector._tag === "Range"
+		? matches.slice(0, selection.maxVersions)
+		: matches.slice(0, 1);
+};
+
 /**
  * PyPI's rules for specs, versions, dependencies and a bundle's files, for
  * composing into a router with `makeEcosystems`.
@@ -142,24 +168,7 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 				: Result.succeed([exact]);
 		}
 
-		const specifier = parseSpecifier(selector._tag === "Range" ? selector.range : "");
-		const heldBack = selector._tag === "Tag" && !selection.includePrerelease;
-		const candidates = notYanked(packument).filter(
-			(version) => !heldBack || !isPrerelease(version),
-		);
-		const among = (versions: ReadonlyArray<string>) =>
-			specifier === undefined
-				? []
-				: selectMatching(versions, specifier, selection.includePrerelease);
-		const unyanked = among(candidates);
-		const matches =
-			unyanked.length === 0 && specifier !== undefined && pinsOneVersion(specifier)
-				? among(Object.keys(packument.versions))
-				: unyanked;
-		const selected =
-			selection.all && selector._tag === "Range"
-				? matches.slice(0, selection.maxVersions)
-				: matches.slice(0, 1);
+		const selected = selectSpecified(packument, selector, selection);
 		return selected.length > 0
 			? Result.succeed(selected)
 			: Result.fail(
