@@ -104,21 +104,28 @@ describe("parseProjectPage", () => {
 			PAGE,
 		);
 		if (result._tag !== "Read") throw new Error(`not read: ${result._tag}`);
-		const select = (text: string) => {
+		const selecting = (text: string) => {
 			const { selector } = Result.getOrThrow(pypi.parseSpec(text));
-			return Result.getOrThrow(
-				pypi.selectVersions(result.packument, selector, {
-					all: false,
-					includePrerelease: false,
-				}),
-			);
+			return pypi.selectVersions(result.packument, selector, {
+				all: false,
+				includePrerelease: false,
+			});
+		};
+		const select = (text: string) => Result.getOrThrow(selecting(text));
+		// The spec that selected a version names its output for `--force-spec`.
+		const named = (text: string) => {
+			const { selector } = Result.getOrThrow(pypi.parseSpec(text));
+			return select(text).every((version) => pypi.namesVersion(selector, version));
 		};
 
 		expect.soft(select("foo===1.0-rc.1")).toEqual(["1.0rc1"]);
-		expect.soft(select("foo===1.0rc1")).toEqual(["1.0rc1"]);
+		expect.soft(Result.isFailure(selecting("foo===1.0rc1"))).toBe(true);
 		expect.soft(select("foo===1.0.0")).toEqual(["1.0"]);
 		expect.soft(select("foo===1.0")).toEqual(["1.0"]);
 		expect.soft(select("foo===__proto__")).toEqual(["__proto__"]);
+		expect.soft(named("foo===1.0-rc.1")).toBe(true);
+		expect.soft(named("foo===1.0.0")).toBe(true);
+		expect.soft(named("foo===__proto__")).toBe(true);
 		expect.soft(Object.keys(result.packument.versions)).toContain("__proto__");
 		expect.soft(Object.getPrototypeOf(result.packument.versions)).toBe(Object.prototype);
 		expect.soft(select("foo")).toEqual(["1.0"]);

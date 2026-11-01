@@ -30,7 +30,7 @@ import {
 	isPrerelease,
 	parseSpecifier,
 	pinsOneVersion,
-	satisfies,
+	pinsVersion,
 	selectMatching,
 } from "./versions.js";
 
@@ -178,9 +178,7 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 			return selector._tag === "Tag" || selector.version === version;
 		}
 		const specifier = parseSpecifier(selector.range);
-		return (
-			specifier !== undefined && pinsOneVersion(specifier) && satisfies(version, specifier)
-		);
+		return specifier !== undefined && pinsVersion(specifier, version);
 	}
 
 	/** Orders versions by PEP 440. Text PEP 440 cannot read sorts before every version. */

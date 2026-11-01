@@ -874,13 +874,17 @@ tracks it: YL-86 has no "Ecosystems #13" among its sub-issues.
 - **A pin takes a yanked version only when nothing else satisfies it,** as PEP 592 has it. With `1.0`
   yanked and `1.0+cpu` live, `==1.0` takes `1.0+cpu`. With both live it takes `1.0+cpu`, the newest of
   what it admits, as a dependency's does.
-- **`===` compares against every spelling a version's files use,** kept as `spellings` in its
-  metadata, and its normal form. `foo===1.0-rc.1` and `foo===1.0rc1` both find that version.
+- **`===` compares against the spellings a version's files use, and nothing else,** kept as
+  `spellings` in its metadata, since PEP 440 makes it string equality. With only
+  `foo-1.0-rc.1.tar.gz` listed, `foo===1.0-rc.1` finds the version and `foo===1.0rc1` does not.
 - **`--force-spec` asks the ecosystem.** `Ecosystem.namesVersion(selector, version)` says what a spec
   names, and defaults to an exact selector of that version, so npm's answers stay. For PyPI a bare
   name, in any case, names every version, and a pin names what PEP 440 calls equal to it, so `foo==1.0`
-  names an output planned as `1.0.0`. A range names none, as npm's does: no contract says it should,
-  and `--force-spec` splits its value at commas.
+  names an output planned as `1.0.0`. An output keeps a version's normal form and not its spellings,
+  so a `===` names any spelling of its version: `foo===1.0.0` names a `1.0`, including one whose files
+  do not spell it so. **A range naming an output is deferred.** `--force-spec` reads the shared grammar,
+  as the spec's § 1 says, but a range names none, as npm's does, and its value splits at commas, so
+  `foo>=1,<2` does not reach the parser whole.
 - **Versions order by PEP 440 everywhere, and text it cannot read sorts first.** `Pep440.compare`
   throws on such text, and an index can list any, so `compareVersions` keeps it apart. Only a `===`
   that spells it selects one, which is PEP 440's escape hatch for them.

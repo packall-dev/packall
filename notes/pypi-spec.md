@@ -129,8 +129,8 @@ commands leave `--ecosystem` out of their flag set.
 - npm's `npm:lodash@^4` alias lives in `package.json` dependency values and belongs to the npm
   ecosystem. The CLI prefix never reaches that parser.
 
-The same grammar serves positional specs, `--spec`, `--spec-file` lines and `--force-spec`. With
-npm as the default, `npm:react` and `react` dedupe as one spec.
+The same grammar serves positional specs, `--spec`, `--spec-file` lines and `--force-spec`, where
+a bare name or a pin names an output and a range does not yet. With npm as the default, `npm:react` and `react` dedupe as one spec.
 
 ### Bare means the default
 

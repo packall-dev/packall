@@ -282,6 +282,19 @@ export const pinsOneVersion = (specifier: Specifier): boolean => {
 };
 
 /**
+ * Whether a specifier is a pin of `version`, a version in normal form. A `===`
+ * selects by a file's spelling, which `version` no longer holds, so it counts for
+ * any spelling of that version: `===1.0.0` pins a `1.0`.
+ */
+export const pinsVersion = (specifier: Specifier, version: string): boolean => {
+	const [only] = specifier;
+	if (only === undefined || !pinsOneVersion(specifier)) return false;
+	return only._tag === "Identity"
+		? versionIdentity(only.text.toLowerCase()) === versionIdentity(version.toLowerCase())
+		: satisfies(version, specifier);
+};
+
+/**
  * The versions of `candidates` a specifier admits, newest first. A prerelease
  * counts where `includePrerelease` says so, where the specifier names one, or
  * where no final release satisfies it. `spellingsOf` gives the texts a `===` compares each against.

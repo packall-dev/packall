@@ -12,7 +12,7 @@ import { normalizeVersion, versionIdentity } from "./versions.js";
 export type PypiPackageMetadata = {
 	/** Whether every file of the version is yanked, so only a pin of that version selects it (PEP 592). */
 	readonly yanked: boolean;
-	/** The version's normal form, and each spelling its files' names use, which `===` compares against. */
+	/** Each spelling the version's file names use, which `===` compares against. */
 	readonly spellings: ReadonlyArray<string>;
 };
 
@@ -101,14 +101,13 @@ const manifestsOf = (
 			const [first, ...rest] = group.map((file) => file.dist);
 			const version = group[0]?.version;
 			if (first === undefined || version === undefined) return [];
-			const spellings = [version, ...group.map((file) => file.spelling)];
 			const manifest: PypiManifest = {
 				name,
 				version,
 				edges: [],
 				metadata: {
 					yanked: group.every((file) => file.yanked),
-					spellings: [...new Set(spellings)],
+					spellings: [...new Set(group.map((file) => file.spelling))],
 				},
 				dists: [first, ...rest],
 			};
