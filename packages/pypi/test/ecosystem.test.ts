@@ -100,6 +100,7 @@ describe("parseSpec", () => {
 	});
 
 	it.each([
+		"==1.0",
 		"requests[socks]==2.32.3",
 		'requests==2.32.3; python_version>"3.8"',
 		"requests @ https://example.com/requests.whl",
@@ -121,6 +122,9 @@ describe("parseSpec", () => {
 		["requests 2.0", '"2.0" is not a PEP 440 version specifier'],
 		["requests (>=2.0)", '"(>=2.0)" is not a PEP 440 version specifier'],
 		["requests ,", '"," is not a PEP 440 version specifier'],
+		["foo===$(echo)", '"===$(echo)" is not a PEP 440 version specifier'],
+		["foo===`echo`", '"===`echo`" is not a PEP 440 version specifier'],
+		['foo===a"', '"===a"" is not a PEP 440 version specifier'],
 	])("refuses %j: %s", (text, reason) => {
 		const result = pypi.parseSpec(text);
 
@@ -244,6 +248,26 @@ describe("selectVersions", () => {
 		])("%s takes the release", (_label, selector) => {
 			expect(Result.getOrThrow(pypi.selectVersions(local, selector, one))).toEqual(["1.0"]);
 		});
+	});
+
+	it.each<[string, Record<string, boolean>, string]>([
+		[
+			"a live local version over a newer yanked one",
+			{ "1.0+a": false, "1.0+z": true },
+			"1.0+a",
+		],
+		["the newest local version when all are yanked", { "1.0+a": true, "1.0+z": true }, "1.0+z"],
+	])("an exact pin takes %s", (_label, yanked, version) => {
+		const versions = Object.fromEntries(
+			Object.entries(yanked).map(([key, isYanked]) => [key, manifest(key, isYanked)]),
+		);
+		const selected = pypi.selectVersions(
+			{ name: "foo", distTags: {}, versions },
+			{ _tag: "Exact", version: "1.0" },
+			one,
+		);
+
+		expect(Result.getOrThrow(selected)).toEqual([version]);
 	});
 
 	it("=== selects a version PEP 440 cannot read, and no other specifier does", () => {

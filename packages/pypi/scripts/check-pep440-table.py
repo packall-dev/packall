@@ -1,7 +1,8 @@
 """Checks each answer in test/__fixtures__/pep440.json against Python's `packaging`.
 
 Run after changing the table: python packages/pypi/scripts/check-pep440-table.py
-Needs `packaging`. No test runs it, so a suite without Python stays whole.
+Needs `packaging` 26.3 or later, whose answers for `>` and for prereleases the table holds: an older
+one reports answers wrong that are right. No test runs it, so a suite without Python stays whole.
 """
 import json
 import pathlib
@@ -10,6 +11,9 @@ import sys
 import packaging
 from packaging.specifiers import InvalidSpecifier, SpecifierSet
 from packaging.version import Version
+
+if Version(packaging.__version__) < Version("26.3"):
+    sys.exit(f"needs packaging 26.3 or later, and this is {packaging.__version__}")
 
 path = pathlib.Path(__file__).parent.parent / "test" / "__fixtures__" / "pep440.json"
 table = json.loads(path.read_text(encoding="utf-8"))
@@ -29,6 +33,8 @@ for older, newer in zip(order, order[1:]):
     check(older < newer, "order", older, newer)
 for a, b in table["equal"]:
     check(Version(a) == Version(b), "equal", a, b)
+for a, b in table["distinct"]:
+    check(Version(a) != Version(b), "distinct", a, b)
 for text, admits, refuses in table["matches"]:
     specifier = SpecifierSet(text)
     for version in admits:

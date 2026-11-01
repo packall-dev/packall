@@ -65,6 +65,8 @@ describe("parseProjectPage", () => {
 					file("foo-2.0.tar.gz"),
 					file("foo-2.0.0-py3-none-any.whl"),
 					file("foo-legacy.tar.gz"),
+					file("foo-2.0rc1.tar.gz"),
+					file("foo-2.0+cpu.tar.gz"),
 				]),
 				name: "foo",
 			},
@@ -73,7 +75,9 @@ describe("parseProjectPage", () => {
 		if (result._tag !== "Read") throw new Error(`not read: ${result._tag}`);
 		const { versions } = result.packument;
 
-		expect.soft(Object.keys(versions)).toEqual(["1.0rc1", "2.0", "legacy"]);
+		expect
+			.soft(Object.keys(versions))
+			.toEqual(["1.0rc1", "2.0", "legacy", "2.0rc1", "2.0+cpu"]);
 		expect
 			.soft(versions["1.0rc1"]?.dists.map((dist) => dist.filename))
 			.toEqual(["foo-1.0-RC1.tar.gz", "foo-1.0rc1-py3-none-any.whl"]);

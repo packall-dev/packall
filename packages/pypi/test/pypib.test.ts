@@ -221,6 +221,7 @@ describe("pypib", () => {
 		["requests>=2.31,<3", '"requests>=2.31,<3"'],
 		["requests~=2.32.0", "requests~=2.32.0"],
 		["requests>=2.31", '"requests>=2.31"'],
+		["requests<3", '"requests<3"'],
 		["requests==2.*", '"requests==2.*"'],
 	])("bundles what %s selects, and prints it to run again", async (spec, written) => {
 		const { printed } = await pypib([spec, "--dry-run"]);

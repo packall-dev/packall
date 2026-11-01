@@ -1,0 +1,19 @@
+import { describe, expect, it } from "vitest";
+
+import { quoteArgument } from "../src/summary.js";
+
+describe("quoteArgument", () => {
+	it.each([
+		["react@^19", "react@^19"],
+		["requests~=2.32", "requests~=2.32"],
+		["requests==2.32.3", "requests==2.32.3"],
+		["requests<3", '"requests<3"'],
+		["requests>=2.31", '"requests>=2.31"'],
+		["react@>=18", '"react@>=18"'],
+		["requests==2.*", '"requests==2.*"'],
+		["@babel/core", '"@babel/core"'],
+		['a"b', '"a\\"b"'],
+	])("writes %s as %s", (argument, written) => {
+		expect(quoteArgument(argument)).toBe(written);
+	});
+});

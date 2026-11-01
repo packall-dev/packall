@@ -33,6 +33,11 @@ describe("the PEP 440 table", () => {
 		expect.soft(versionIdentity(a)).toBe(versionIdentity(b));
 	});
 
+	it.each(table.distinct)("keeps %s and %s apart", (a = "", b = "") => {
+		expect.soft(compareVersions(a, b)).not.toBe(0);
+		expect.soft(versionIdentity(a)).not.toBe(versionIdentity(b));
+	});
+
 	it.each(table.matches.map(([text, admits, refuses]) => ({ text, admits, refuses })))(
 		"$text admits $admits and refuses $refuses",
 		({ text, admits, refuses }) => {
@@ -66,7 +71,22 @@ describe("text PEP 440 cannot read", () => {
 		expect.soft(isVersion(text)).toBe(false);
 		expect.soft(isPrerelease(text)).toBe(false);
 		expect.soft(normalizeVersion(text)).toBe(text);
-		expect.soft(versionIdentity(text)).toBe(text);
+		expect.soft(versionIdentity(text)).not.toBe(versionIdentity("1.0"));
+	});
+
+	it.each(["1.0+1e21", "1.0+0x10", "1.0+Infinity", "1.0+a.1e5"])(
+		"%s is not a version, since the library would read a segment as a number",
+		(text) => {
+			expect.soft(isVersion(text)).toBe(false);
+			expect.soft(parseSpecifier(`==${text}`)).toBeUndefined();
+			expect.soft(compareVersions(text, "1.0")).toBeLessThan(0);
+		},
+	);
+
+	it("keeps text that spells a version's key apart from that version", () => {
+		const key = versionIdentity("1.0");
+
+		expect(versionIdentity(key)).not.toBe(key);
 	});
 
 	it("orders before every version, by its own numbers, without throwing", () => {
@@ -92,6 +112,7 @@ describe("text PEP 440 cannot read", () => {
 
 		expect.soft(isVersion(a)).toBe(false);
 		expect.soft(isVersion("202601011234567")).toBe(true);
+		expect.soft(isVersion("9007199254740993")).toBe(false);
 		expect.soft(versionIdentity(a)).not.toBe(versionIdentity(b));
 		expect.soft(normalizeVersion(b)).toBe(b);
 		expect.soft(parseSpecifier(`>=${a}`)).toBeUndefined();

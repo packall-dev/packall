@@ -20,6 +20,8 @@ export type Specifier = ReadonlyArray<Clause>;
 // different numbers can read as one, and a version would print altered.
 const OVERSIZED_NUMBER_RE = /\d{16,}/;
 
+const IDENTITY_TEXT_RE = /^[a-z0-9.!+_*-]+$/i;
+
 const ORDERED_OPERATORS = ["~=", "<=", ">=", "<", ">"] as const;
 
 const CLAUSE_RE = /^(===|~=|==|!=|<=|>=|<|>)\s*(\S+)$/;
@@ -30,8 +32,17 @@ const RELEASE_ONLY_RE = /^v?(?:\d+!)?\d+(?:\.\d+)*$/i;
 // Release segments of what PEP 440 cannot read compare as numbers, so `2.10x` follows `2.9x`.
 const collator = new Intl.Collator("en", { numeric: true });
 
+// The library reads a local segment with `Number`, so `0x10` would be `16`, and
+// `1e21` would print as `1e+21`, which it then throws on when asked to compare.
+const hasNumberLikeSegment = (version: string): boolean =>
+	(version.split("+")[1] ?? "")
+		.split(/[._-]/)
+		.some((segment) => !/^\d*$/.test(segment) && !Number.isNaN(Number(segment)));
+
 const read = (version: string): Pep440Version | undefined =>
-	OVERSIZED_NUMBER_RE.test(version) ? undefined : (Pep440.explain(version) ?? undefined);
+	OVERSIZED_NUMBER_RE.test(version) || hasNumberLikeSegment(version)
+		? undefined
+		: (Pep440.explain(version) ?? undefined);
 
 // `Pep440.clean` writes a local version's segments with commas between them, so
 // this builds the text from what `explain` reports.
@@ -57,11 +68,11 @@ export const normalizeVersion = (version: string): string => {
 
 /**
  * A key two spellings of one version share, so `1.0`, `1.0.0` and `v1.0` have
- * one. Text PEP 440 cannot read is its own key.
+ * one. Text PEP 440 cannot read has a key of its own, which no version shares.
  */
 export const versionIdentity = (version: string): string => {
 	const parsed = read(version);
-	if (parsed === undefined) return version;
+	if (parsed === undefined) return `unread:${version}`;
 	const { epoch, release, pre, post, dev, local } = parsed;
 	return JSON.stringify([epoch, withoutTrailingZeros(release), pre, post, dev, local]);
 };
@@ -84,7 +95,10 @@ const readPrefix = (operator: "==" | "!=", base: string): Clause | undefined => 
 const readClause = (text: string): Clause | undefined => {
 	const [, operator, version = ""] = CLAUSE_RE.exec(text) ?? [];
 	if (operator === undefined) return undefined;
-	if (operator === "===") return { _tag: "Identity", text: version };
+	// A root's specifier is echoed into a command to paste, so `===` holds no shell syntax.
+	if (operator === "===") {
+		return IDENTITY_TEXT_RE.test(version) ? { _tag: "Identity", text: version } : undefined;
+	}
 	if (operator === "==" || operator === "!=") {
 		if (version.endsWith(".*")) return readPrefix(operator, version.slice(0, -2));
 		const named = read(version);
@@ -188,16 +202,10 @@ export const satisfies = (version: string, specifier: Specifier): boolean => {
 
 /** Whether a clause other than `!=` names a prerelease, which admits them to the whole set. */
 const namesPrerelease = (specifier: Specifier): boolean =>
-	specifier.some((clause) => {
-		switch (clause._tag) {
-			case "Identity":
-				return isPrerelease(clause.text);
-			case "Prefix":
-				return false;
-			case "Compared":
-				return clause.operator !== "!=" && clause.version.is_prerelease;
-		}
-	});
+	specifier.some(
+		(clause) =>
+			clause._tag === "Compared" && clause.operator !== "!=" && clause.version.is_prerelease,
+	);
 
 /** Whether a specifier is one `==` or `===` without a wildcard, which PEP 592 lets take a yanked version. */
 export const pinsOneVersion = (specifier: Specifier): boolean => {

@@ -853,7 +853,7 @@ tracks it: YL-86 has no "Ecosystems #13" among its sub-issues.
   and refuses `1.0a1.post1`.
 - **`packages/pypi/test/__fixtures__/pep440.json` is the test table.** It holds version order and
   equality, what each specifier admits and refuses, specifiers that do not read, and what each
-  selects under the prerelease rule. Its 245 answers were checked against `packaging` 26.3 by
+  selects under the prerelease rule. Its 255 answers were checked against `packaging` 26.3 by
   `packages/pypi/scripts/check-pep440-table.py` before
   they were checked in. No test runs Python, so a change to the table runs that script by hand.
 - **A root reads every PEP 440 specifier.** `requests>=2.31,<3`, `requests~=2.32`, `requests==2.*`
@@ -879,6 +879,13 @@ tracks it: YL-86 has no "Ecosystems #13" among its sub-issues.
 - **A run of more than 15 digits makes a version unreadable.** The library holds numbers as doubles, so
   `20260101123456788` and `…789` compare as one, and a version would print altered. Such a version
   is text: a specifier naming one does not read, and only `===` selects one.
+- **A local segment the library would read as a number makes a version unreadable too.** It reads
+  segments with `Number`, so `1.0+0x10` would be one version with `1.0+16`, and `==1.0+1e21` would
+  rebuild as `1.0+1e+21`, which `Pep440.compare` throws on, and a hostile `Requires-Dist` would stop
+  the run. PEP 440 allows these, and none is on pypi.org, which refuses local versions.
+- **`===` takes letters, digits and `.!+_*-` only.** PEP 440 lets it hold nearly anything, and a
+  root's text is echoed into the command to paste, whose double quotes do not stop `$()` or
+  backticks. A version holding anything else cannot be selected.
 - **The command printed to run again quotes `<`, `>` and `*`.** `quoteArgument` left them bare, so
   `pypib requests>=2.31` pasted into a shell would write a file named `=2.31`. npm's ranges take the
   same fix. No conformance case has such a spec, so no snapshot moved.
