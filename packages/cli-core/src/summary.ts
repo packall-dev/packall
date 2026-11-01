@@ -116,10 +116,12 @@ export const relativeToCwd = (target: string, tty: Tty.Service): string => {
  * leading `@` as the array/splat operator, so `npmb @babel/core` is a parse
  * error there. A quoted spec is correct in every shell involved, and a
  * copy-pasteable command that only works in bash is not much use to somebody
- * on Windows — which, for this tool, is most people.
+ * on Windows — which, for this tool, is most people. So is one holding `<`, `>`
+ * or `*`, which a shell reads as a redirect or a glob: `pypib requests>=2.31`
+ * unquoted writes a file named `=2.31`.
  */
 export const quoteArgument = (argument: string): string =>
-	/^[\w.@/^~=<>*-]+$/.test(argument) && !argument.startsWith("@")
+	/^[\w.@/^~=-]+$/.test(argument) && !argument.startsWith("@")
 		? argument
 		: `"${argument.replace(/"/g, '\\"')}"`;
 

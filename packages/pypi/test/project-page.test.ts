@@ -56,6 +56,32 @@ describe("parseProjectPage", () => {
 		]);
 	});
 
+	it("holds every spelling of a version as one, under the first's normal form", () => {
+		const result = parseProjectPage(
+			{
+				...page([
+					file("foo-1.0-RC1.tar.gz", { yanked: true }),
+					file("foo-1.0rc1-py3-none-any.whl"),
+					file("foo-2.0.tar.gz"),
+					file("foo-2.0.0-py3-none-any.whl"),
+					file("foo-legacy.tar.gz"),
+				]),
+				name: "foo",
+			},
+			PAGE,
+		);
+		if (result._tag !== "Read") throw new Error(`not read: ${result._tag}`);
+		const { versions } = result.packument;
+
+		expect.soft(Object.keys(versions)).toEqual(["1.0rc1", "2.0", "legacy"]);
+		expect
+			.soft(versions["1.0rc1"]?.dists.map((dist) => dist.filename))
+			.toEqual(["foo-1.0-RC1.tar.gz", "foo-1.0rc1-py3-none-any.whl"]);
+		expect.soft(versions["1.0rc1"]?.version).toBe("1.0rc1");
+		expect.soft(versions["1.0rc1"]?.metadata.yanked).toBe(false);
+		expect.soft(versions["2.0"]?.dists).toHaveLength(2);
+	});
+
 	it("reads a relative URL against the page, and names the project as the page normalizes it", () => {
 		const result = parseProjectPage(
 			page([{ filename: "requests-1.0.tar.gz", url: "../../files/requests-1.0.tar.gz" }]),

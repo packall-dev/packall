@@ -1,0 +1,224 @@
+import type { Pep440Version } from "@renovatebot/pep440";
+import * as Pep440 from "@renovatebot/pep440";
+
+/** One clause of a specifier set, read. */
+type Clause =
+	/** `===`: the candidate's text, whether or not it is a PEP 440 version. */
+	| { readonly _tag: "Identity"; readonly text: string }
+	/** `==1.2.*` or `!=1.2.*`: every version whose release starts with the prefix. */
+	| { readonly _tag: "Prefix"; readonly negated: boolean; readonly prefix: Pep440Version }
+	| {
+			readonly _tag: "Compared";
+			readonly operator: "==" | "!=" | "~=" | "<=" | ">=" | "<" | ">";
+			readonly version: Pep440Version;
+	  };
+
+/** A specifier set, read. Empty for one that admits any version. */
+export type Specifier = ReadonlyArray<Clause>;
+
+// The library holds a version's numbers as doubles, so past 15 digits two
+// different numbers can read as one, and a version would print altered.
+const OVERSIZED_NUMBER_RE = /\d{16,}/;
+
+const ORDERED_OPERATORS = ["~=", "<=", ">=", "<", ">"] as const;
+
+const CLAUSE_RE = /^(===|~=|==|!=|<=|>=|<|>)\s*(\S+)$/;
+
+/** What a `.*` may follow: an epoch and a release, and nothing else. */
+const RELEASE_ONLY_RE = /^v?(?:\d+!)?\d+(?:\.\d+)*$/i;
+
+// Release segments of what PEP 440 cannot read compare as numbers, so `2.10x` follows `2.9x`.
+const collator = new Intl.Collator("en", { numeric: true });
+
+const read = (version: string): Pep440Version | undefined =>
+	OVERSIZED_NUMBER_RE.test(version) ? undefined : (Pep440.explain(version) ?? undefined);
+
+// `Pep440.clean` writes a local version's segments with commas between them, so
+// this builds the text from what `explain` reports.
+const canonical = (version: Pep440Version): string =>
+	version.local === null ? version.public : `${version.public}+${version.local}`;
+
+const withoutTrailingZeros = (release: ReadonlyArray<number>): ReadonlyArray<number> => {
+	const last = release.findLastIndex((segment) => segment !== 0);
+	return release.slice(0, last + 1);
+};
+
+/** Whether `version` is one PEP 440 can read and this module can order. */
+export const isVersion = (version: string): boolean => read(version) !== undefined;
+
+/** Whether `version` is a dev release or a prerelease. Text PEP 440 cannot read is neither. */
+export const isPrerelease = (version: string): boolean => read(version)?.is_prerelease === true;
+
+/** `version` in PEP 440's normal form, `1.0-RC.1` as `1.0rc1`. Text PEP 440 cannot read stays as it is. */
+export const normalizeVersion = (version: string): string => {
+	const parsed = read(version);
+	return parsed === undefined ? version : canonical(parsed);
+};
+
+/**
+ * A key two spellings of one version share, so `1.0`, `1.0.0` and `v1.0` have
+ * one. Text PEP 440 cannot read is its own key.
+ */
+export const versionIdentity = (version: string): string => {
+	const parsed = read(version);
+	if (parsed === undefined) return version;
+	const { epoch, release, pre, post, dev, local } = parsed;
+	return JSON.stringify([epoch, withoutTrailingZeros(release), pre, post, dev, local]);
+};
+
+/**
+ * Orders two versions by PEP 440: negative when `a` is the older. Text PEP 440
+ * cannot read sorts before every version, its own numbers compared as numbers.
+ */
+export const compareVersions = (a: string, b: string): number => {
+	const readable = Number(isVersion(a)) - Number(isVersion(b));
+	if (readable !== 0) return readable;
+	return isVersion(a) ? Pep440.compare(a, b) : collator.compare(a, b);
+};
+
+const readPrefix = (operator: "==" | "!=", base: string): Clause | undefined => {
+	const prefix = RELEASE_ONLY_RE.test(base) ? read(base) : undefined;
+	return prefix && { _tag: "Prefix", negated: operator === "!=", prefix };
+};
+
+const readClause = (text: string): Clause | undefined => {
+	const [, operator, version = ""] = CLAUSE_RE.exec(text) ?? [];
+	if (operator === undefined) return undefined;
+	if (operator === "===") return { _tag: "Identity", text: version };
+	if (operator === "==" || operator === "!=") {
+		if (version.endsWith(".*")) return readPrefix(operator, version.slice(0, -2));
+		const named = read(version);
+		return named && { _tag: "Compared", operator, version: named };
+	}
+	const ordered = ORDERED_OPERATORS.find((known) => known === operator);
+	const parsed = read(version);
+	// Only `==` and `!=` name a local version, and `~=` needs a segment to drop.
+	if (ordered === undefined || parsed === undefined || parsed.local !== null) return undefined;
+	if (ordered === "~=" && parsed.release.length < 2) return undefined;
+	return { _tag: "Compared", operator: ordered, version: parsed };
+};
+
+/**
+ * Reads a PEP 440 specifier set, or `undefined` when a clause is not one. An
+ * empty clause is dropped, as PEP 508's trailing comma leaves one.
+ */
+export const parseSpecifier = (text: string): Specifier | undefined => {
+	const clauses: Array<Clause> = [];
+	for (const part of text.split(",")) {
+		if (part.trim() === "") continue;
+		const clause = readClause(part.trim());
+		if (clause === undefined) return undefined;
+		clauses.push(clause);
+	}
+	return clauses;
+};
+
+/** A release that starts with `release` once the shorter is padded with zeros, in `epoch`. */
+const startsWith = (
+	candidate: Pep440Version,
+	epoch: number,
+	release: ReadonlyArray<number>,
+): boolean =>
+	candidate.epoch === epoch &&
+	release.every((segment, index) => (candidate.release[index] ?? 0) === segment);
+
+/** Whether `candidate` is a post-release of `version`, which `>` does not admit. */
+const isPostReleaseOf = (candidate: Pep440Version, version: Pep440Version): boolean =>
+	candidate.is_postrelease &&
+	candidate.epoch === version.epoch &&
+	JSON.stringify([withoutTrailingZeros(candidate.release), candidate.pre]) ===
+		JSON.stringify([withoutTrailingZeros(version.release), version.pre]);
+
+const isExactly = (candidate: Pep440Version, version: Pep440Version): boolean =>
+	version.local === null
+		? Pep440.compare(candidate.public, version.public) === 0
+		: Pep440.compare(canonical(candidate), canonical(version)) === 0;
+
+const compared = (
+	operator: Extract<Clause, { _tag: "Compared" }>["operator"],
+	candidate: Pep440Version,
+	version: Pep440Version,
+): boolean => {
+	// A candidate's local version counts only where the clause names one.
+	const order = Pep440.compare(candidate.public, version.public);
+	switch (operator) {
+		case "==":
+			return isExactly(candidate, version);
+		case "!=":
+			return !isExactly(candidate, version);
+		case "<=":
+			return order <= 0;
+		case ">=":
+			return order >= 0;
+		case "~=":
+			return order >= 0 && startsWith(candidate, version.epoch, version.release.slice(0, -1));
+		case "<":
+			// `<1.0` admits no prerelease of 1.0, and `.dev0` is the earliest there is.
+			return version.is_prerelease
+				? order < 0
+				: Pep440.compare(candidate.public, `${version.public}.dev0`) < 0;
+		case ">":
+			return (
+				order > 0 &&
+				(version.is_postrelease ||
+					version.is_devrelease ||
+					!isPostReleaseOf(candidate, version))
+			);
+	}
+};
+
+const holds = (clause: Clause, text: string, candidate: Pep440Version | undefined): boolean => {
+	if (clause._tag === "Identity") return text.toLowerCase() === clause.text.toLowerCase();
+	if (candidate === undefined) return false;
+	if (clause._tag === "Compared") return compared(clause.operator, candidate, clause.version);
+	const { epoch, release } = clause.prefix;
+	return startsWith(candidate, epoch, release) !== clause.negated;
+};
+
+/**
+ * Whether a specifier admits `version`, prereleases included: which of them
+ * count is `selectMatching`'s to decide. Text PEP 440 cannot read satisfies
+ * nothing but a `===` that spells it.
+ */
+export const satisfies = (version: string, specifier: Specifier): boolean => {
+	const candidate = read(version);
+	if (candidate === undefined && specifier.length === 0) return false;
+	return specifier.every((clause) => holds(clause, version, candidate));
+};
+
+/** Whether a clause other than `!=` names a prerelease, which admits them to the whole set. */
+const namesPrerelease = (specifier: Specifier): boolean =>
+	specifier.some((clause) => {
+		switch (clause._tag) {
+			case "Identity":
+				return isPrerelease(clause.text);
+			case "Prefix":
+				return false;
+			case "Compared":
+				return clause.operator !== "!=" && clause.version.is_prerelease;
+		}
+	});
+
+/** Whether a specifier is one `==` or `===` without a wildcard, which PEP 592 lets take a yanked version. */
+export const pinsOneVersion = (specifier: Specifier): boolean => {
+	const [only, ...rest] = specifier;
+	if (only === undefined || rest.length > 0) return false;
+	return only._tag === "Identity" || (only._tag === "Compared" && only.operator === "==");
+};
+
+/**
+ * The versions of `candidates` a specifier admits, newest first. A prerelease
+ * counts where `includePrerelease` says so, where the specifier names one, or
+ * where no final release satisfies it.
+ */
+export const selectMatching = (
+	candidates: ReadonlyArray<string>,
+	specifier: Specifier,
+	includePrerelease: boolean,
+): ReadonlyArray<string> => {
+	const matching = candidates.filter((version) => satisfies(version, specifier));
+	const finals = matching.filter((version) => !isPrerelease(version));
+	const selected =
+		includePrerelease || namesPrerelease(specifier) || finals.length === 0 ? matching : finals;
+	return selected.toSorted((a, b) => compareVersions(b, a));
+};

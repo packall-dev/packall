@@ -6,6 +6,7 @@ import { versionOfFile } from "./files.js";
 import type { PypiEdgeMetadata } from "./metadata/core-metadata.js";
 import { normalizeName } from "./names.js";
 import { decodeProjectFile, decodeProjectPage } from "./schemas/project-page.js";
+import { normalizeVersion, versionIdentity } from "./versions.js";
 
 /** What PyPI keeps on a version. */
 export type PypiPackageMetadata = {
@@ -68,7 +69,7 @@ const readFile = (raw: unknown, project: string, pageUrl: string): ListedFile | 
 	if (version === undefined || !URL.canParse(url, pageUrl)) return undefined;
 
 	return {
-		version,
+		version: normalizeVersion(version),
 		yanked: yanked !== undefined && yanked !== false,
 		sidecar: sidecarHashes(sidecar),
 		size,
@@ -92,9 +93,11 @@ export type ProjectPage = {
 /**
  * Reads a PEP 691 JSON project page into a `Packument`.
  *
- * Each file is grouped under the version its file name holds, as the name
- * spells it, and becomes one dist of that version in the order the page lists
- * them. A relative `url` is read against `pageUrl`, the URL that served the
+ * Each file is grouped under the version its file name holds, and becomes one
+ * dist of that version in the order the page lists them. Spellings PEP 440 calls
+ * equal are one version, under the normal form of the first one listed, so
+ * `foo-1.0-RC1.tar.gz` and `foo-1.0rc1-py3-none-any.whl` are both `1.0rc1`. A
+ * name PEP 440 cannot read is a version of its own, as spelled. A relative `url` is read against `pageUrl`, the URL that served the
  * page. A file whose name is neither a wheel nor an sdist is left out, and so
  * is one whose name holds a path separator, and an entry missing its name or a
  * URL that can be read. Each of a file's hashes is read as a hex digest, which
@@ -127,15 +130,17 @@ export const parseProjectPage = (
 		if (file === undefined) continue;
 		if (file.sidecar !== undefined) sidecars.set(file.dist.tarball, file.sidecar);
 		if (file.size !== undefined) sizes.set(file.dist.tarball, file.size);
-		const listed = files.get(file.version);
-		if (listed === undefined) files.set(file.version, [file]);
+		const identity = versionIdentity(file.version);
+		const listed = files.get(identity);
+		if (listed === undefined) files.set(identity, [file]);
 		else listed.push(file);
 	}
 
 	const versions: Record<string, PypiManifest> = {};
-	for (const [fileVersion, listed] of files) {
+	for (const listed of files.values()) {
 		const [first, ...rest] = listed.map((file) => file.dist);
-		if (first === undefined) continue;
+		const fileVersion = listed[0]?.version;
+		if (first === undefined || fileVersion === undefined) continue;
 		versions[fileVersion] = {
 			name,
 			version: fileVersion,
