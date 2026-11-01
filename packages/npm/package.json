@@ -1,6 +1,6 @@
 {
 	"name": "@packall/npm",
-	"version": "0.5.6",
+	"version": "0.6.0",
 	"private": true,
 	"description": "npm for packall: the npm-protocol registry backend for @packall/core, npm's rules and file readers, and the npmb command.",
 	"keywords": [
