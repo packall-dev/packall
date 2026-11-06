@@ -1,7 +1,9 @@
+import * as Result from "effect/Result";
 import { describe, expect, it } from "vitest";
 
+import { makeEcosystems } from "@packall/core";
 import { forcesOutput } from "../src/prompts/overwrite.js";
-import { stubMixedRun, stubRun } from "./stub-ecosystem.js";
+import { StubEcosystem, stubMixedRun, stubRun } from "./stub-ecosystem.js";
 
 describe("forcesOutput", () => {
 	const planned = { file: "react@18.2.0.tgz", name: "react", version: "18.2.0" };
@@ -19,6 +21,26 @@ describe("forcesOutput", () => {
 			expect(forcesOutput(spec, planned, stubRun)).toBe(false);
 		},
 	);
+
+	it("asks the ecosystem what a spec of the output's own name names", () => {
+		class NormalizingEcosystem extends StubEcosystem {
+			override parseSpec(text: string) {
+				return Result.succeed({
+					name: text.toLowerCase(),
+					selector: { _tag: "Tag", tag: "latest" } as const,
+					raw: text,
+				});
+			}
+
+			override namesVersion(): boolean {
+				return true;
+			}
+		}
+		const run = makeEcosystems(new NormalizingEcosystem("pypi"));
+
+		expect.soft(forcesOutput("React", planned, run)).toBe(true);
+		expect.soft(forcesOutput("Lodash", planned, run)).toBe(false);
+	});
 
 	it.each([
 		["npm", "react", true],

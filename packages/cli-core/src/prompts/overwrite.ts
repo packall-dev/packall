@@ -112,7 +112,7 @@ export const resolveOverwrites = (
 	});
 
 /**
- * Does `spec` (a name, or an exact pin in its ecosystem's syntax, with or
+ * Does `spec` (a name, or a pin in its ecosystem's syntax, with or
  * without an ecosystem prefix) name this planned output? A spec with no prefix
  * names an output of the run's default ecosystem only.
  */
@@ -124,14 +124,15 @@ export const forcesOutput = (
 	if (planned.name === undefined) return false;
 	const { ecosystem = ecosystems.default, text } = splitEcosystemPrefix(spec, ecosystems);
 	if (ecosystem.id !== (planned.ecosystem ?? ecosystems.default.id)) return false;
-	// An exact pin names one version. Anything else the ecosystem reads, or
-	// refuses, is taken as a bare name, which names every version.
+	// Text that is the name itself names every version, whatever the ecosystem
+	// reads it as. Otherwise the ecosystem says what its spec names.
+	if (text === planned.name) return true;
 	const parsed = ecosystem.parseSpec(text);
-	if (Result.isFailure(parsed) || parsed.success.selector._tag !== "Exact") {
-		return text === planned.name;
-	}
 	return (
-		parsed.success.name === planned.name && parsed.success.selector.version === planned.version
+		Result.isSuccess(parsed) &&
+		parsed.success.name === planned.name &&
+		planned.version !== undefined &&
+		ecosystem.namesVersion(parsed.success.selector, planned.version)
 	);
 };
 

@@ -25,7 +25,7 @@ const manifest = (version: string, yanked = false): PypiManifest => ({
 	name: "requests",
 	version,
 	edges: [],
-	metadata: { yanked },
+	metadata: { yanked, spellings: [version] },
 	dists: [wheel],
 });
 
@@ -65,24 +65,42 @@ const edge = (
 
 describe("parseSpec", () => {
 	it.each([
-		["requests==2.32.3", "requests", "2.32.3"],
-		["  requests == 2.32.3 ", "requests", "2.32.3"],
-		["Foo.Bar_Baz==1.0rc1", "foo-bar-baz", "1.0rc1"],
-		["torch==2.4.0+cpu", "torch", "2.4.0+cpu"],
-	])("reads %j as %s at %s", (text, name, version) => {
+		["requests==2.32.3", "requests", "==2.32.3"],
+		["  requests == 2.32.3 ", "requests", "==2.32.3"],
+		["Foo.Bar_Baz==1.0rc1", "foo-bar-baz", "==1.0rc1"],
+		["torch==2.4.0+cpu", "torch", "==2.4.0+cpu"],
+		["requests==2.0-RC.1", "requests", "==2.0-RC.1"],
+		["requests==2.32.3,", "requests", "==2.32.3"],
+	])("reads the pin %j as %s at %s", (text, name, range) => {
 		const spec = Result.getOrThrow(pypi.parseSpec(text));
 
 		expect.soft(spec.name).toBe(name);
-		expect.soft(spec.selector).toEqual({ _tag: "Exact", version });
+		expect.soft(spec.selector).toEqual({ _tag: "Range", range });
 		expect.soft(spec.raw).toBe(text);
 	});
 
 	it.each([
-		"requests",
-		"requests>=2.31",
-		"requests~=2.32",
-		"requests===2.32.3",
-		"requests==2.*",
+		["requests>=2.31", ">=2.31"],
+		["requests >= 2.31 , < 3 ,", ">=2.31,<3"],
+		["requests~=2.32", "~=2.32"],
+		["requests===2.32.3", "===2.32.3"],
+		["requests===2004d", "===2004d"],
+		["requests==2.*", "==2.*"],
+		["requests!=2.0", "!=2.0"],
+		["requests==2.0,!=2.1", "==2.0,!=2.1"],
+	])("reads %j as the range %s", (text, range) => {
+		expect(Result.getOrThrow(pypi.parseSpec(text)).selector).toEqual({ _tag: "Range", range });
+	});
+
+	it("reads a bare name as the newest release", () => {
+		const spec = Result.getOrThrow(pypi.parseSpec("Requests"));
+
+		expect.soft(spec.name).toBe("requests");
+		expect.soft(spec.selector).toEqual({ _tag: "Tag", tag: "latest" });
+	});
+
+	it.each([
+		"==1.0",
 		"requests[socks]==2.32.3",
 		'requests==2.32.3; python_version>"3.8"',
 		"requests @ https://example.com/requests.whl",
@@ -91,7 +109,7 @@ describe("parseSpec", () => {
 		const result = pypi.parseSpec(text);
 
 		expect(Result.isFailure(result) && result.failure.reason).toBe(
-			"only an exact pin such as requests==2.32.3 is supported for PyPI yet",
+			"extras, markers and direct references are not supported for PyPI yet",
 		);
 	});
 
@@ -99,6 +117,14 @@ describe("parseSpec", () => {
 		["", "spec is empty"],
 		["-requests==1.0", '"-requests" is not a valid project name'],
 		["requests.==1.0", '"requests." is not a valid project name'],
+		["requests==foo", '"==foo" is not a PEP 440 version specifier'],
+		["requests>=two", '">=two" is not a PEP 440 version specifier'],
+		["requests 2.0", '"2.0" is not a PEP 440 version specifier'],
+		["requests (>=2.0)", '"(>=2.0)" is not a PEP 440 version specifier'],
+		["requests ,", '"," is not a PEP 440 version specifier'],
+		["foo===$(echo)", '"===$(echo)" is not a PEP 440 version specifier'],
+		["foo===`echo`", '"===`echo`" is not a PEP 440 version specifier'],
+		['foo===a"', '"===a"" is not a PEP 440 version specifier'],
 	])("refuses %j: %s", (text, reason) => {
 		const result = pypi.parseSpec(text);
 
@@ -169,6 +195,139 @@ describe("selectVersions", () => {
 		},
 	);
 
+	it.each([
+		["==3.10.0", "3.10"],
+		["==3.11.0", "3.11"],
+	])("%s takes the listed %s, which PEP 440 calls equal", (range, listed) => {
+		const selected = pypi.selectVersions(ranged, { _tag: "Range", range }, one);
+
+		expect(Result.getOrThrow(selected)).toEqual([listed]);
+	});
+
+	it.each(["3.10.0", "9.9.9"])("an Exact key is literal, so %s is not listed", (version) => {
+		const selected = pypi.selectVersions(ranged, { _tag: "Exact", version }, one);
+
+		expect(Result.isFailure(selected) && selected.failure).toMatchObject({
+			_tag: "VersionNotFoundError",
+		});
+	});
+
+	it.each<[string, Readonly<Record<string, boolean>>, string, string]>([
+		["a live release over a yanked local", { "1.0": false, "1.0+cpu": true }, "==1.0", "1.0"],
+		["the same, spelled apart", { "1.0": false, "1.0+cpu": true }, "==1.0.0", "1.0"],
+		[
+			"a live local over a yanked release",
+			{ "1.0": true, "1.0+cpu": false },
+			"==1.0",
+			"1.0+cpu",
+		],
+		["the same, spelled apart", { "1.0": true, "1.0+cpu": false }, "==1.0.0", "1.0+cpu"],
+		[
+			"a live local over a newer yanked one",
+			{ "1.0+a": false, "1.0+z": true },
+			"==1.0",
+			"1.0+a",
+		],
+		["the newest when all are yanked", { "1.0+a": true, "1.0+z": true }, "==1.0", "1.0+z"],
+		["the newest of live ones", { "1.0": false, "1.0+cpu": false }, "==1.0", "1.0+cpu"],
+		["a local version it names", { "1.0": false, "1.0+cpu": false }, "==1.0+cpu", "1.0+cpu"],
+		[">= past a yanked release", { "1.0": true, "1.0+cpu": false }, ">=1.0", "1.0+cpu"],
+	])("a pin takes %s: %j, %s", (_label, yanked, range, version) => {
+		const versions = Object.fromEntries(
+			Object.entries(yanked).map(([key, isYanked]) => [key, manifest(key, isYanked)]),
+		);
+		const selected = pypi.selectVersions(
+			{ name: "foo", distTags: {}, versions },
+			{ _tag: "Range", range },
+			one,
+		);
+
+		expect(Result.getOrThrow(selected)).toEqual([version]);
+	});
+
+	it("the walk's Exact key keeps a yanked version with a live local beside it", () => {
+		const versions = { "1.0": manifest("1.0", true), "1.0+cpu": manifest("1.0+cpu") };
+		const selected = pypi.selectVersions(
+			{ name: "foo", distTags: {}, versions },
+			{ _tag: "Exact", version: "1.0" },
+			one,
+		);
+
+		expect(Result.getOrThrow(selected)).toEqual(["1.0"]);
+	});
+
+	it.each([
+		["requests", "2.32.3", true],
+		["Requests", "2.32.3", true],
+		["requests==2.32.3", "2.32.3", true],
+		["requests==2.32", "2.32.0", true],
+		["requests==2.0-RC.1", "2.0rc1", true],
+		["requests==2.32", "2.32+cpu", true],
+		["requests===2.32.3", "2.32.3", true],
+		["requests===2.0-RC.1", "2.0rc1", true],
+		["requests===2.32.3.0", "2.32.3", true],
+		["requests===2.32.3", "2.32.4", false],
+		["requests===2.32", "2.32+cpu", false],
+		["requests===LEGACY", "legacy", true],
+		["requests==2.32.3", "2.32.4", false],
+		["requests>=2", "2.32.3", false],
+		["requests==2.*", "2.32.3", false],
+	])("%s names version %s of an output: %s", (text, version, named) => {
+		const { selector } = Result.getOrThrow(pypi.parseSpec(text));
+
+		expect(pypi.namesVersion(selector, version)).toBe(named);
+	});
+
+	it("=== selects a version PEP 440 cannot read, and no other specifier does", () => {
+		const legacy = (range: string) =>
+			pypi.selectVersions(ranged, { _tag: "Range", range }, one);
+
+		expect.soft(Result.getOrThrow(legacy("===2004d"))).toEqual(["2004d"]);
+		expect.soft(Result.isFailure(legacy("==2004d"))).toBe(true);
+	});
+
+	describe("a bare name", () => {
+		const latest = { _tag: "Tag", tag: "latest" } as const;
+		const only = (...versions: ReadonlyArray<string>): PypiPackument => ({
+			name: "idna",
+			distTags: {},
+			versions: Object.fromEntries(versions.map((version) => [version, manifest(version)])),
+		});
+
+		it("takes the newest final release that is not yanked, and never expands", () => {
+			expect
+				.soft(Result.getOrThrow(pypi.selectVersions(ranged, latest, one)))
+				.toEqual(["3.10"]);
+			expect
+				.soft(Result.getOrThrow(pypi.selectVersions(ranged, latest, { ...one, all: true })))
+				.toEqual(["3.10"]);
+		});
+
+		it("takes a prerelease only when the selection admits them", () => {
+			const prereleases = only("1.0a1");
+
+			expect.soft(Result.isFailure(pypi.selectVersions(prereleases, latest, one))).toBe(true);
+			expect
+				.soft(
+					Result.getOrThrow(
+						pypi.selectVersions(prereleases, latest, {
+							...one,
+							includePrerelease: true,
+						}),
+					),
+				)
+				.toEqual(["1.0a1"]);
+		});
+	});
+
+	it("names the versions there are, in PEP 440's order, with what it cannot read first", () => {
+		const selected = pypi.selectVersions(ranged, { _tag: "Range", range: "<1" }, one);
+
+		expect(Result.isFailure(selected) && selected.failure).toMatchObject({
+			available: ["2004d", "3.9", "3.10", "3.11", "4.0rc1"],
+		});
+	});
+
 	it("names the versions there are when the pinned one has no file", () => {
 		const selected = pypi.selectVersions(packument, { _tag: "Exact", version: "9.9.9" }, one);
 
@@ -205,6 +364,7 @@ describe("edges", () => {
 	it.each([
 		[edge("https://host/idna.whl", { url: "https://host/idna.whl" }), "a direct reference"],
 		[edge(">=two"), "not a PEP 440 version specifier"],
+		[edge("==1.0a1.*"), "not a PEP 440 version specifier"],
 	])("does not follow %j", (unsupported, reason) => {
 		expect(pypi.edgeTarget(unsupported)).toEqual({ _tag: "Unsupported", reason });
 	});

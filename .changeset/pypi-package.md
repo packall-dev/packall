@@ -9,8 +9,10 @@ bundles PyPI packages only.
 pypib requests==2.32.3 --layout flat
 ```
 
-`pypib` reads exact pins, `name==version`, and refuses every other PEP 508 form as not supported
-yet. It bundles every file the index lists for the pinned version, wheels and sdists, each under
+`pypib` reads a project's name with a PEP 440 specifier, `requests>=2.31,<3`, or without one for
+the newest final release that is not yanked, or a prerelease under `--include-prerelease`. Extras,
+markers and direct references are refused as not supported yet. It bundles every file the index
+lists for the version selected, wheels and sdists, each under
 the name the index served it as, and checks each against the sha256 the index published. It
 refuses `--file`. Its `--registry` values are Simple API indexes: the first is asked, the next
 only with `--registry-fallback`, and `https://pypi.org/simple/` without any. `pypib`'s entry file
@@ -25,9 +27,13 @@ is read from its `PKG-INFO`, which counts only from `Metadata-Version` 2.2 and w
 against the sha256 the index gives for them before they are read. A version none of whose files can
 say is bundled with a warning that its dependencies were not.
 
-A dependency's version specifier takes its newest release that is not yanked, and a prerelease only
-where PEP 440 admits one. A specifier that pins one version, `==1.2.0` or `===1.2.0`, may take a
-yanked one, as an exact pin may. A dependency asked for only with an extra, such as
+A version specifier takes its newest release that is not yanked, and a prerelease only where PEP 440
+admits one. A specifier that pins one version, `==1.2.0` or `===1.2.0`, takes a yanked one when no
+other satisfies it. Spellings PEP 440 calls equal, such as `1.0-RC1` and `1.0rc1`, are one version
+with all their files, and `==1.0` also takes `1.0.0` or `1.0+cpu`. `===` compares against every
+spelling a version's files use. Two limits apply. A version with a number of more than 15 significant
+digits outside its local part, or one PEP 440 cannot read, is selected only by a `===` that spells it.
+`===` takes letters, digits and `.!+_*-` only. `--force-spec` takes a bare name or a pin. A dependency asked for only with an extra, such as
 `extra == 'socks'`, is not followed, since no spec asks for an extra yet. Any other environment
 marker is not evaluated: the dependency is followed for every environment, and the run carries on
 without it when it cannot be resolved. A direct reference, `name @ url`, is named in a warning and

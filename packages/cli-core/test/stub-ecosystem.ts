@@ -13,7 +13,7 @@ const unused = (): never => {
 	throw new Error("the stub ecosystem only reads specs");
 };
 
-class StubEcosystem extends Ecosystem {
+export class StubEcosystem extends Ecosystem {
 	readonly lockfiles: ReadonlyArray<LockfileName> = [];
 
 	constructor(readonly id: string) {

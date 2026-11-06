@@ -216,12 +216,27 @@ describe("pypib", () => {
 		expect.soft(lines).toContain("pypib requests==2.32.3");
 	});
 
-	it("refuses a spec that is not an exact pin before asking the index", async () => {
-		const { printed, log } = await pypib(["requests>=2.31", "--dry-run"]);
+	it.each([
+		["requests", "requests"],
+		["requests>=2.31,<3", '"requests>=2.31,<3"'],
+		["requests~=2.32.0", "requests~=2.32.0"],
+		["requests>=2.31", '"requests>=2.31"'],
+		["requests<3", '"requests<3"'],
+		["requests==2.*", '"requests==2.*"'],
+	])("bundles what %s selects, and prints it to run again", async (spec, written) => {
+		const { printed } = await pypib([spec, "--dry-run"]);
+		const lines = printed.split("\n").map((line) => line.trim());
+
+		expect.soft(printed).toContain("requests → 2.32.3  (5 packages in closure)");
+		expect.soft(lines).toContain(`pypib ${written}`);
+	});
+
+	it("refuses an extra before asking the index", async () => {
+		const { printed, log } = await pypib(["requests[socks]==2.32.3", "--dry-run"]);
 
 		expect
 			.soft(printed)
-			.toContain("only an exact pin such as requests==2.32.3 is supported for PyPI yet");
+			.toContain("extras, markers and direct references are not supported for PyPI yet");
 		expect.soft(log).toEqual([]);
 	});
 

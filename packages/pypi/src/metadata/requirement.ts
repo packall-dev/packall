@@ -43,7 +43,7 @@ export const parseRequirement = (line: string): Requirement | undefined => {
 	const semicolon = rest.indexOf(";");
 	const versions = semicolon === -1 ? rest : rest.slice(0, semicolon);
 	const marker = semicolon === -1 ? undefined : rest.slice(semicolon + 1).trim();
-	// PEP 508 allows a trailing comma, `(>=2.5, <4,)`, which a specifier set does not.
+	// PEP 508 allows a trailing comma, `(>=2.5, <4,)`, which a printed spec should not carry.
 	const specifier = versions.replace(/[\s()]/g, "").replace(/,$/, "");
 	return { name, extras, specifier, url: undefined, marker: marker || undefined };
 };

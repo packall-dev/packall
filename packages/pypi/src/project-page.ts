@@ -6,11 +6,14 @@ import { versionOfFile } from "./files.js";
 import type { PypiEdgeMetadata } from "./metadata/core-metadata.js";
 import { normalizeName } from "./names.js";
 import { decodeProjectFile, decodeProjectPage } from "./schemas/project-page.js";
+import { normalizeVersion, versionIdentity } from "./versions.js";
 
 /** What PyPI keeps on a version. */
 export type PypiPackageMetadata = {
-	/** Whether every file of the version is yanked, so only an exact pin selects it (PEP 592). */
+	/** Whether every file of the version is yanked, so only a pin of that version selects it (PEP 592). */
 	readonly yanked: boolean;
+	/** Each spelling the version's file names use, which `===` compares against. */
+	readonly spellings: ReadonlyArray<string>;
 };
 
 /**
@@ -32,6 +35,8 @@ export type ProjectPageProblem =
 /** One file a page lists, as the packument keeps it. */
 type ListedFile = {
 	readonly version: string;
+	/** The version as the file's name spells it. */
+	readonly spelling: string;
 	readonly dist: PackageDist;
 	readonly yanked: boolean;
 	/** The digests of the PEP 658 sidecar the page reports for it, or `undefined` for none. */
@@ -68,12 +73,47 @@ const readFile = (raw: unknown, project: string, pageUrl: string): ListedFile | 
 	if (version === undefined || !URL.canParse(url, pageUrl)) return undefined;
 
 	return {
-		version,
+		version: normalizeVersion(version),
+		spelling: version,
 		yanked: yanked !== undefined && yanked !== false,
 		sidecar: sidecarHashes(sidecar),
 		size,
 		dist: { tarball: new URL(url, pageUrl).href, filename, hashes: hashesOf(hashes) },
 	};
+};
+
+/** A page's files as one manifest per version, each spelling of a version under the first listed. */
+const manifestsOf = (
+	name: string,
+	files: ReadonlyArray<ListedFile>,
+): Record<string, PypiManifest> => {
+	const groups = new Map<string, Array<ListedFile>>();
+	for (const file of files) {
+		const identity = versionIdentity(file.version);
+		const group = groups.get(identity);
+		if (group === undefined) groups.set(identity, [file]);
+		else group.push(file);
+	}
+
+	// `fromEntries` makes each an own key, where assigning `__proto__` would set the prototype.
+	return Object.fromEntries(
+		[...groups.values()].flatMap((group) => {
+			const [first, ...rest] = group.map((file) => file.dist);
+			const version = group[0]?.version;
+			if (first === undefined || version === undefined) return [];
+			const manifest: PypiManifest = {
+				name,
+				version,
+				edges: [],
+				metadata: {
+					yanked: group.every((file) => file.yanked),
+					spellings: [...new Set(group.map((file) => file.spelling))],
+				},
+				dists: [first, ...rest],
+			};
+			return [[version, manifest] as const];
+		}),
+	);
 };
 
 /** A project page, read. */
@@ -92,9 +132,11 @@ export type ProjectPage = {
 /**
  * Reads a PEP 691 JSON project page into a `Packument`.
  *
- * Each file is grouped under the version its file name holds, as the name
- * spells it, and becomes one dist of that version in the order the page lists
- * them. A relative `url` is read against `pageUrl`, the URL that served the
+ * Each file is grouped under the version its file name holds, and becomes one
+ * dist of that version in the order the page lists them. Spellings PEP 440 calls
+ * equal are one version, under the normal form of the first one listed, so
+ * `foo-1.0-RC1.tar.gz` and `foo-1.0rc1-py3-none-any.whl` are both `1.0rc1`. A
+ * name PEP 440 cannot read is a version of its own, as spelled. A relative `url` is read against `pageUrl`, the URL that served the
  * page. A file whose name is neither a wheel nor an sdist is left out, and so
  * is one whose name holds a path separator, and an entry missing its name or a
  * URL that can be read. Each of a file's hashes is read as a hex digest, which
@@ -119,7 +161,7 @@ export const parseProjectPage = (
 	if (version.split(".")[0] !== "1") return { _tag: "UnsupportedVersion", version };
 
 	const name = normalizeName(page.name);
-	const files = new Map<string, Array<ListedFile>>();
+	const files: Array<ListedFile> = [];
 	const sidecars = new Map<string, ReadonlyArray<DistHash>>();
 	const sizes = new Map<string, number>();
 	for (const raw of page.files) {
@@ -127,23 +169,13 @@ export const parseProjectPage = (
 		if (file === undefined) continue;
 		if (file.sidecar !== undefined) sidecars.set(file.dist.tarball, file.sidecar);
 		if (file.size !== undefined) sizes.set(file.dist.tarball, file.size);
-		const listed = files.get(file.version);
-		if (listed === undefined) files.set(file.version, [file]);
-		else listed.push(file);
+		files.push(file);
 	}
 
-	const versions: Record<string, PypiManifest> = {};
-	for (const [fileVersion, listed] of files) {
-		const [first, ...rest] = listed.map((file) => file.dist);
-		if (first === undefined) continue;
-		versions[fileVersion] = {
-			name,
-			version: fileVersion,
-			edges: [],
-			metadata: { yanked: listed.every((file) => file.yanked) },
-			dists: [first, ...rest],
-		};
-	}
-
-	return { _tag: "Read", packument: { name, distTags: {}, versions }, sidecars, sizes };
+	return {
+		_tag: "Read",
+		packument: { name, distTags: {}, versions: manifestsOf(name, files) },
+		sidecars,
+		sizes,
+	};
 };

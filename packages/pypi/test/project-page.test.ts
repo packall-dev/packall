@@ -1,9 +1,13 @@
+import * as Result from "effect/Result";
 import { describe, expect, it } from "vitest";
 
 import { HashEncoding } from "@packall/core";
+import { PypiEcosystem } from "../src/ecosystem.js";
 import { versionOfFile } from "../src/files.js";
 import { parseProjectPage } from "../src/project-page.js";
 import { recorded } from "./fixtures.js";
+
+const pypi = new PypiEcosystem();
 
 const PAGE = "https://pypi.test/simple/requests/";
 
@@ -54,6 +58,77 @@ describe("parseProjectPage", () => {
 				encoding: "hex",
 			},
 		]);
+	});
+
+	it("holds every spelling of a version as one, under the first's normal form", () => {
+		const result = parseProjectPage(
+			{
+				...page([
+					file("foo-1.0-RC1.tar.gz", { yanked: true }),
+					file("foo-1.0rc1-py3-none-any.whl"),
+					file("foo-2.0.tar.gz"),
+					file("foo-2.0.0-py3-none-any.whl"),
+					file("foo-legacy.tar.gz"),
+					file("foo-2.0rc1.tar.gz"),
+					file("foo-2.0+cpu.tar.gz"),
+				]),
+				name: "foo",
+			},
+			PAGE,
+		);
+		if (result._tag !== "Read") throw new Error(`not read: ${result._tag}`);
+		const { versions } = result.packument;
+
+		expect
+			.soft(Object.keys(versions))
+			.toEqual(["1.0rc1", "2.0", "legacy", "2.0rc1", "2.0+cpu"]);
+		expect
+			.soft(versions["1.0rc1"]?.dists.map((dist) => dist.filename))
+			.toEqual(["foo-1.0-RC1.tar.gz", "foo-1.0rc1-py3-none-any.whl"]);
+		expect.soft(versions["1.0rc1"]?.version).toBe("1.0rc1");
+		expect.soft(versions["1.0rc1"]?.metadata.yanked).toBe(false);
+		expect.soft(versions["2.0"]?.dists).toHaveLength(2);
+	});
+
+	it("keeps each spelling for ===, and __proto__ as a version of its own", () => {
+		const result = parseProjectPage(
+			{
+				...page([
+					file("foo-1.0-rc.1.tar.gz"),
+					file("foo-1.0.tar.gz"),
+					file("foo-1.0.0.tar.gz"),
+					file("foo-__proto__.tar.gz"),
+				]),
+				name: "foo",
+			},
+			PAGE,
+		);
+		if (result._tag !== "Read") throw new Error(`not read: ${result._tag}`);
+		const selecting = (text: string) => {
+			const { selector } = Result.getOrThrow(pypi.parseSpec(text));
+			return pypi.selectVersions(result.packument, selector, {
+				all: false,
+				includePrerelease: false,
+			});
+		};
+		const select = (text: string) => Result.getOrThrow(selecting(text));
+		// The spec that selected a version names its output for `--force-spec`.
+		const named = (text: string) => {
+			const { selector } = Result.getOrThrow(pypi.parseSpec(text));
+			return select(text).every((version) => pypi.namesVersion(selector, version));
+		};
+
+		expect.soft(select("foo===1.0-rc.1")).toEqual(["1.0rc1"]);
+		expect.soft(Result.isFailure(selecting("foo===1.0rc1"))).toBe(true);
+		expect.soft(select("foo===1.0.0")).toEqual(["1.0"]);
+		expect.soft(select("foo===1.0")).toEqual(["1.0"]);
+		expect.soft(select("foo===__proto__")).toEqual(["__proto__"]);
+		expect.soft(named("foo===1.0-rc.1")).toBe(true);
+		expect.soft(named("foo===1.0.0")).toBe(true);
+		expect.soft(named("foo===__proto__")).toBe(true);
+		expect.soft(Object.keys(result.packument.versions)).toContain("__proto__");
+		expect.soft(Object.getPrototypeOf(result.packument.versions)).toBe(Object.prototype);
+		expect.soft(select("foo")).toEqual(["1.0"]);
 	});
 
 	it("reads a relative URL against the page, and names the project as the page normalizes it", () => {

@@ -117,9 +117,12 @@ export const relativeToCwd = (target: string, tty: Tty.Service): string => {
  * error there. A quoted spec is correct in every shell involved, and a
  * copy-pasteable command that only works in bash is not much use to somebody
  * on Windows — which, for this tool, is most people.
+ *
+ * An argument holding `<`, `>` or `*` is quoted too, since a shell reads them as
+ * a redirect or a glob: `pypib requests>=2.31` unquoted writes a file named `=2.31`.
  */
 export const quoteArgument = (argument: string): string =>
-	/^[\w.@/^~=<>*-]+$/.test(argument) && !argument.startsWith("@")
+	/^[\w.@/^~=-]+$/.test(argument) && !argument.startsWith("@")
 		? argument
 		: `"${argument.replace(/"/g, '\\"')}"`;
 

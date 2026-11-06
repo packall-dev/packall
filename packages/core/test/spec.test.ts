@@ -196,6 +196,7 @@ describe("an ecosystem from elsewhere", () => {
 			readInputFile: (filePath) => Result.fail(new UnrecognizedInputFileError(filePath)),
 			selectVersions: (...args) => rules.selectVersions(...args),
 			compareVersions: (...args) => rules.compareVersions(...args),
+			namesVersion: (...args) => rules.namesVersion(...args),
 			metadataFiles: (...args) => rules.metadataFiles(...args),
 			followsEdge: (...args) => rules.followsEdge(...args),
 			edgeTarget: (...args) => rules.edgeTarget(...args),
