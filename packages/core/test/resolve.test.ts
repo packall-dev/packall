@@ -1056,8 +1056,39 @@ describe("resolve — one version in an environment", () => {
 		};
 		const resolution = await run(resolve([parseSpec("app@1.0.0")], inOne(["here"])), deferred);
 
-		expect(names(resolution.packages)).toEqual(expect.arrayContaining(["x@1.0.0", "z@1.0.0"]));
+		expect
+			.soft(names(resolution.packages))
+			.toEqual(expect.arrayContaining(["x@1.0.0", "z@1.0.0"]));
+		expect.soft(resolution.warnings).toEqual([]);
 	});
+
+	it.each([
+		["is not published", "absent@1.0.0"],
+		["has no version that satisfies it", "z@^2.0.0"],
+	])(
+		"warns about a dependency reached through an optional edge that %s",
+		async (_, dependency) => {
+			const [name = "", range = ""] = dependency.split("@");
+			const platform: Catalog = {
+				app: { "1.0.0": { dependencies: { win: "maybe:windows@1.0.0" } } },
+				win: { "1.0.0": { dependencies: { [name]: range } } },
+				z: { "1.0.0": {}, "2.0.0": { environments: ["elsewhere"] } },
+			};
+			const resolution = await run(
+				resolve([parseSpec("app@1.0.0")], inOne(["here"])),
+				platform,
+			);
+
+			expect
+				.soft(names(resolution.packages))
+				.toEqual(expect.arrayContaining(["app@1.0.0", "win@1.0.0"]));
+			expect
+				.soft(resolution.warnings.map((warning) => warning.message))
+				.toEqual([
+					expect.stringMatching(new RegExp(`^${name} may not be installable for here: `)),
+				]);
+		},
+	);
 
 	it("still fails on what an installed version asks for and no version satisfies there", async () => {
 		const missing: Catalog = {
@@ -1122,9 +1153,13 @@ describe("resolve — one version in an environment", () => {
 	it("adds the shared version each answer of a cycle needs, though another answer needs none", async () => {
 		// With both newest of a and b held, x's demands share only 1.0.0, which brings `only`.
 		const cyclic: Catalog = {
-			app: { "1.0.0": { dependencies: { a: "^1.0.0", b: "^1.0.0", x: "*" } } },
-			a: { "1.0.0": {}, "1.1.0": { dependencies: { b: "!1.1.0", x: "!1.1.0" } } },
+			app: { "1.0.0": { dependencies: { a: "^1.0.0", b: "^1.0.0", c: "~1.0.0", x: "*" } } },
+			a: {
+				"1.0.0": {},
+				"1.1.0": { dependencies: { b: "!1.1.0", c: "^2.0.0", x: "!1.1.0" } },
+			},
 			b: { "1.0.0": {}, "1.1.0": { dependencies: { a: "!1.1.0", x: "^1.0.0" } } },
+			c: { "1.0.0": {}, "2.0.0": {} },
 			x: { "1.0.0": { dependencies: { only: "1.0.0" } }, "1.1.0": {}, "2.0.0": {} },
 			only: { "1.0.0": {} },
 		};

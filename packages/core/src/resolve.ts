@@ -771,11 +771,22 @@ const unmetFailure = (
 	judged: Judgement,
 	environment: string | undefined,
 ): BundlerError | undefined => {
-	if (failed?.demand.failure !== undefined) return failed.demand.failure;
+	if (failed?.required === true && failed.demand.failure !== undefined) {
+		return failed.demand.failure;
+	}
 	if (judged._tag !== "Conflict" || judged.required.length === 0) return undefined;
 	const listed = judged.required.map(({ demand }) => describeDemand(ecosystem, demand));
 	return new VersionConflictError(printed, environment, listed);
 };
+
+/**
+ * The counting demand that could not be resolved, a required one first. One
+ * reached only through an optional edge, such as a dependency of a package for
+ * another platform, is warned about rather than failed on.
+ */
+const unresolvedDemand = (entries: ReadonlyArray<LiveDemand>): LiveDemand | undefined =>
+	entries.find(({ demand, required }) => required && demand.failure) ??
+	entries.find(({ demand }) => demand.failure);
 
 /** The demands a judgement's version leaves out: all of them where they conflict. */
 const leftOut = (judged: Judgement): ReadonlyArray<LiveDemand> =>
@@ -784,7 +795,7 @@ const leftOut = (judged: Judgement): ReadonlyArray<LiveDemand> =>
 /**
  * Reports one package's counting demands as `reportUnmet` does: fails, where
  * `settled`, on a required failure or conflict, and otherwise warns about the
- * demands its version leaves out and a required one that could not be resolved.
+ * demands its version leaves out and one that could not be resolved.
  */
 const reportPackage = (
 	state: WalkState,
@@ -798,7 +809,7 @@ const reportPackage = (
 	const { ecosystem: id, name } = first.demand.task;
 	const ecosystem = ecosystemOf(id, options.ecosystems);
 	const printed = `${ecosystem === options.ecosystems.default ? "" : `${id}:`}${name}`;
-	const failed = entries.find(({ demand, required }) => required && demand.failure);
+	const failed = unresolvedDemand(entries);
 	const judged = judgeDemands(state, entries, environment, options);
 	const failure = unmetFailure(ecosystem, printed, failed, judged, environment);
 	if (settled && failure !== undefined) return Result.fail(failure);
