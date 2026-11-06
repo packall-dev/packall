@@ -915,6 +915,63 @@ them to a bare name; item 24 words this.
 
 The library's defects are not reported upstream yet.
 
+**Item 14 settled what PEP 508 means here, and where item 15 takes over.** No Linear issue tracks
+it: YL-86 has no "Ecosystems #14" among its sub-issues.
+
+- **A requirement and a marker are read by PEP 508's grammar, as `packaging` reads it.**
+  `packages/pypi/src/requirement.ts` reads a name, extras, a specifier with or without parentheses,
+  a direct reference and a marker, where item 11 split the line. `marker.ts` reads and evaluates
+  markers. A `Requires-Dist` line whose marker does not read is not a requirement, as `packaging`
+  has it, so it joins the lines item 11 drops without a warning.
+- **`packages/pypi/test/__fixtures__/pep508.json` is the test table.** It holds markers with what
+  each answers in eight environments, markers and requirements that do not read, and what each
+  requirement reads as. `packages/pypi/scripts/check-pep508-table.py` checked its 204 answers
+  against `packaging` 26.3 on 2026-11-06, and none was wrong. An answer in an environment that leaves
+  variables out is checked against every full environment in the table that agrees with it. The
+  reader differs from `packaging` in two places, both in the table. A string holding a backslash
+  does not read, where `packaging` reads it as a Python literal, so `'li\nux'` would mean two things.
+  A comparison of two variables or of two strings is left to the environment, where `packaging`
+  compares a variable's value with the other variable's name, or fails.
+- **A marker has three answers: it holds, it cannot hold, or the environment decides.** `and` and
+  `or` follow Kleene's logic, so `python_version < "3.10" and extra == "socks"` cannot hold when no
+  extra is asked for, whatever the interpreter. `python_version`, `python_full_version`,
+  `implementation_version` and `platform_release` compare as versions, through `versions.ts`, where
+  the operator and the other side read as one specifier, and every other comparison compares text,
+  where `<` and `>` hold for nothing and `~=` and `===` mean nothing, as in `packaging`. `extra` is
+  each extra asked for, normalized as PEP 685 says, and the empty string. The marker holds when it
+  holds for any of them, as pip has it.
+- **No interpreter or platform is chosen yet, so a marker knows only the extras.** `PypiEcosystem`
+  evaluates every marker with an empty environment. A dependency whose marker cannot hold is not
+  followed. One whose marker holds whatever the environment is required, and one the environment
+  decides is followed and optional, as item 11 had every marker. Item 15 hands the ecosystem its
+  interpreters and item 16 its platforms, and `evaluateMarker` already takes their values.
+- **Extras reach the walk as `features`, which `core` carries and never reads.** `PackageSpec` and
+  `EdgeTarget` gained them, and `followsEdge` is handed the features its package was asked for. A
+  package asked for with other features has other edges, so the walk expands a version once for each
+  set it is asked for and records it once, by key. Without that, `requests[socks]` reached after a
+  plain `requests` in the same walk would have kept the plain one's edges. `requests` and
+  `requests[socks]` are two specs, and `per-spec` writes one archive for both, holding both closures,
+  as it does for any two roots at one version.
+- **Whether an edge stops the run is the ecosystem's, through `Ecosystem.requiresEdge`.** It answers
+  with the features as `followsEdge` does, and defaults to `!edge.optional`, so npm's answers stay. A
+  dependency an extra asks for is required once the extra is asked, so `requests[socks]` fails when
+  PySocks cannot be resolved, where reading `optional` from the edge would have warned.
+- **A spec is a PEP 508 requirement.** `requests[socks]>=2.31` and `requests (>=2.31)` read, and a
+  spec prints with its extras, quoted in the command to run again. A spec with a marker is refused:
+  which environments a root applies to is per-environment resolution, item 15's. A direct reference
+  is refused, since no index serves it, where an edge that is one is warned about and skipped, as
+  FR-20 has it. `requests@2.32.3` suggests `requests==2.32.3`, as § 1 of the spec says.
+- **`requests[socks]==2.32.3` bundles six packages,** PySocks 1.7.1 among them, recorded for the
+  test. Against pypi.org, `fastapi[standard]==0.115.0 --dry-run` resolved 45 packages where
+  `fastapi==0.115.0` resolved 10.
+
+Four gaps are this item's own. The dry run's summary names a root without its extras, as it names
+one without its specifier, so `fastapi[standard]` and `fastapi` both print as `fastapi → 0.115.0`;
+`cli-core` cannot write PyPI's syntax, and the root's printed spec would. `extras` and
+`dependency_groups`, which only a lock file's markers name, are left to the environment until item 17
+reads lock files, and a lock file's edges are followed with no features. A spec's marker waits for
+item 15. The timing below was taken on a walk that changed:
+
 ### Phase 4 — make it complete
 
 | #   | Lands                                                                                                     |

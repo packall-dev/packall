@@ -199,6 +199,7 @@ describe("an ecosystem from elsewhere", () => {
 			namesVersion: (...args) => rules.namesVersion(...args),
 			metadataFiles: (...args) => rules.metadataFiles(...args),
 			followsEdge: (...args) => rules.followsEdge(...args),
+			requiresEdge: (...args) => rules.requiresEdge(...args),
 			edgeTarget: (...args) => rules.edgeTarget(...args),
 			includes: (...args) => rules.includes(...args),
 			platformsOf: (...args) => rules.platformsOf(...args),
@@ -246,6 +247,18 @@ describe("formatSpec / dedupeSpecs", () => {
 		expect(dedupeSpecs(specs).map((spec) => formatSpec(spec, ecosystems))).toEqual([
 			"react@latest",
 			"other:react@latest",
+		]);
+	});
+
+	it("keeps specs with other features apart, whatever their order", () => {
+		const { ecosystems } = twoEcosystems();
+		const specs = ["react", "react[a,b]", "react[b,a]", "react[a]"].map((raw) =>
+			parse(raw, ecosystems),
+		);
+		expect(dedupeSpecs(specs).map((spec) => formatSpec(spec, ecosystems))).toEqual([
+			"react@latest",
+			"react[a,b]@latest",
+			"react[a]@latest",
 		]);
 	});
 });

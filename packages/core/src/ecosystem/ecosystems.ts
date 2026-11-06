@@ -76,7 +76,7 @@ export const formatPackage = (
  */
 export const formatSpec = (spec: PackageSpec, ecosystems: Ecosystems): string => {
 	const ecosystem = ecosystemOf(specEcosystem(spec, ecosystems), ecosystems);
-	const formatted = ecosystem.formatSpec(spec.name, spec.selector);
+	const formatted = ecosystem.formatSpec(spec.name, spec.selector, spec.features ?? []);
 	return spec.ecosystem === undefined ? formatted : `${spec.ecosystem}:${formatted}`;
 };
 
