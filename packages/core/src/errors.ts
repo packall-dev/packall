@@ -321,8 +321,12 @@ export class VersionConflictError extends BundlerErrorBase {
 	readonly _tag = "VersionConflictError" as const;
 	/** The package, as the run prints its name. */
 	readonly packageName: string;
-	/** The environment, as its ecosystem names it: empty where it has only the one it has by default. */
+	/**
+	 * The environment, as its ecosystem names it, or the empty string for an
+	 * ecosystem with no environments of its own.
+	 */
 	readonly environment: string;
+	/** Each required dependency on the package, with what it asks for and its best match. */
 	readonly demands: ReadonlyArray<ConflictingDemand>;
 	constructor(
 		packageName: string,
@@ -333,10 +337,9 @@ export class VersionConflictError extends BundlerErrorBase {
 			.map((demand) => `${demand.from} needs ${demand.asks} (best ${demand.best})`)
 			.join("; ");
 		const where = environment === "" ? "" : ` for ${environment}`;
-		const leaveOut = environment === "" ? "" : `, or leave ${environment} out of the run`;
 		super(
 			`No version of ${packageName} satisfies every dependency on it${where}: ${listed}. ` +
-				`Add a spec that pins a version they all accept${leaveOut}.`,
+				"Pin one of the packages that ask to a version whose dependency the others accept.",
 		);
 		this.packageName = packageName;
 		this.environment = environment;

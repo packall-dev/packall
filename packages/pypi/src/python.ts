@@ -14,8 +14,9 @@ export type PythonTarget = {
 };
 
 /**
- * Every CPython series a bundle installs into when `--python` is not given,
- * newest first, from 3.8 to 3.15. An older one is asked for by name.
+ * Every Python series a bundle installs into when `--python` is not given,
+ * newest first, from 3.8 to 3.15, each for any implementation. An older one
+ * is asked for by name.
  */
 export const PYTHON_VERSIONS: ReadonlyArray<string> = [
 	"3.15",

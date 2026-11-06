@@ -24,8 +24,7 @@ const pypiDescriptors = {
 	python: {
 		name: "python",
 		metavar: "LIST",
-		description:
-			"Interpreters to resolve for, each on its own: 3.12 · 3.11,3.12 · 3.10-3.13 · cp312 (CPython only) · all (default: all, 3.8 to 3.15)",
+		description: `Interpreters to resolve for, each on its own: 3.12 · 3.11,3.12 · 3.10-3.13 · cp312 (CPython only) · all (default: all, ${PYTHON_VERSIONS.at(-1)} to ${PYTHON_VERSIONS[0]})`,
 		group: FlagGroup.Selection,
 		type: { _tag: "TextList" },
 		ecosystem: id,

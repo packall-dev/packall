@@ -127,7 +127,7 @@ export abstract class Ecosystem<EdgeMetadata = unknown, PackageMetadata = unknow
 
 	/**
 	 * Whether an installation holds one version of each package, as a Python
-	 * environment does, where npm's `node_modules` nests several side by side.
+	 * environment does, where other installers nest several side by side.
 	 *
 	 * When it does, a walk that reaches a package through several dependencies
 	 * also takes the best version that satisfies all of them, beside each one's
@@ -159,14 +159,14 @@ export abstract class Ecosystem<EdgeMetadata = unknown, PackageMetadata = unknow
 	/**
 	 * Writes a spec the way this ecosystem's `parseSpec` reads it, with no
 	 * prefix: `react@^19`, never `npm:react@^19`. `features` are the spec's
-	 * own, empty when it asks for none, and `condition` is its own, absent
+	 * own, empty when it asks for none, and `condition` is its own, `undefined`
 	 * when it has none.
 	 */
 	abstract formatSpec(
 		name: string,
 		selector: Selector,
 		features: ReadonlyArray<string>,
-		condition?: string,
+		condition: string | undefined,
 	): string;
 
 	/**

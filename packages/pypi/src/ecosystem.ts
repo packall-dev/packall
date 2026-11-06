@@ -204,7 +204,7 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 		name: string,
 		selector: Selector,
 		extras: ReadonlyArray<string>,
-		marker?: string,
+		marker: string | undefined,
 	): string {
 		const asked = withExtras(name, extras);
 		const when = marker === undefined ? "" : `; ${marker}`;

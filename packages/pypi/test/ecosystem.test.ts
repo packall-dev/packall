@@ -176,16 +176,25 @@ describe("printing", () => {
 	it("writes a package and a spec as PEP 508 pins them", () => {
 		expect.soft(pypi.formatPackage("requests", "2.32.3")).toBe("requests==2.32.3");
 		expect
-			.soft(pypi.formatSpec("requests", { _tag: "Exact", version: "2.32.3" }, []))
+			.soft(pypi.formatSpec("requests", { _tag: "Exact", version: "2.32.3" }, [], undefined))
 			.toBe("requests==2.32.3");
 		expect
-			.soft(pypi.formatSpec("idna", { _tag: "Range", range: "<4,>=2.5" }, []))
+			.soft(pypi.formatSpec("idna", { _tag: "Range", range: "<4,>=2.5" }, [], undefined))
 			.toBe("idna<4,>=2.5");
 		expect
-			.soft(pypi.formatSpec("requests", { _tag: "Range", range: ">=2.31" }, ["socks"]))
+			.soft(
+				pypi.formatSpec(
+					"requests",
+					{ _tag: "Range", range: ">=2.31" },
+					["socks"],
+					undefined,
+				),
+			)
 			.toBe("requests[socks]>=2.31");
 		expect
-			.soft(pypi.formatSpec("requests", { _tag: "Tag", tag: "latest" }, ["a", "b"]))
+			.soft(
+				pypi.formatSpec("requests", { _tag: "Tag", tag: "latest" }, ["a", "b"], undefined),
+			)
 			.toBe("requests[a,b]");
 		expect
 			.soft(

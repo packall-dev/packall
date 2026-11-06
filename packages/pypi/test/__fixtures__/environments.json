@@ -50,6 +50,10 @@
 		{ "marker": "python_full_version != \"3.12.4\"", "python": "3.12", "holds": null },
 		{ "marker": "python_full_version > \"3.9\"", "python": "3.9", "holds": null },
 		{ "marker": "\"3.9.2\" <= python_full_version", "python": "3.11", "holds": true },
+		{ "marker": "python_full_version in \"3.9.5 3.9.6\"", "python": "3.9", "holds": null },
+		{ "marker": "python_full_version in \"3.9.5 3.9.6\"", "python": "3.10", "holds": false },
+		{ "marker": "python_full_version not in \"3.9.5, 3.9.6\"", "python": "3.9", "holds": null },
+		{ "marker": "python_full_version in \"3.12\"", "python": "3.12", "holds": false },
 		{ "marker": "implementation_name == \"cpython\"", "python": "cp312", "holds": true },
 		{ "marker": "implementation_name == \"cpython\"", "python": "3.12", "holds": null },
 		{

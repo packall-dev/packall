@@ -69,7 +69,7 @@ apply only on some versions. So a PyPI bundle is resolved once for each interpre
 into, and holds what each of them needs. One bundle can carry `numpy` 2.0 for Python 3.9 and a
 newer release for 3.13.
 
-**Without `--python`, that is every CPython from 3.8 to 3.15.** The run says so before it starts.
+**Without `--python`, that is every Python from 3.8 to 3.15.** The run says so before it starts.
 Name the interpreters the target has to keep the bundle to what they need:
 
 ```bash
@@ -78,22 +78,26 @@ pypib numpy --python 3.10-3.13
 pypib numpy --python 3.11,3.12
 ```
 
-A version stands for any implementation of it. A tag such as `cp312` means CPython alone, so a
+`--python all` is the default. A version stands for any implementation of it. A tag such as `cp312` means CPython alone, so a
 dependency only PyPy needs is left out. Commas, spaces and a repeated `--python` all work, as they
 do for `--platform`.
 
-A spec can carry an environment marker, which limits the interpreters it is bundled for:
+A spec is bundled for each interpreter one of its versions installs on, and is left out without a
+word for the others, so `pypib numpy==2.2.6 --python 3.9,3.12` bundles for 3.12 alone. A spec can
+also carry an environment marker, which limits the interpreters it is bundled for:
 
 ```bash
 pypib "tomli; python_version < '3.11'"
 ```
 
+`--all-versions` and `--max-versions` apply to each interpreter on its own.
+
 Within one interpreter, a project several packages depend on gets the best match for each of them
 and the newest version that satisfies all of them, since pip will install only one. When no
 version satisfies every dependency that is required, the run says which ones disagree. If another
 interpreter can still take the spec, the run leaves out the one with the conflict and warns;
-otherwise it fails. Pin a version they all accept as a spec, or leave that interpreter out with
-`--python`.
+otherwise it fails. Pin one of the packages that ask to a version whose dependency the others
+accept, or leave that interpreter out with `--python`.
 
 `--platform` does not narrow PyPI's files yet, and every file of a selected version is bundled.
 

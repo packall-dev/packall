@@ -105,6 +105,8 @@ type Task = {
 	readonly edge?: Edge | undefined;
 	/** Whether failing to resolve the package is warned about rather than fatal. A root's never is. */
 	readonly optional: boolean;
+	/** The package version whose edge asked, by its `answerKey`. A root has none. */
+	readonly parent?: { readonly key: string; readonly version: string } | undefined;
 };
 
 /** The key of a package at one version, in the ecosystem with the id `ecosystem`. */
@@ -389,6 +391,7 @@ const edgesOf = (
 			reason: { _tag: "Edge", from, label: edge.label },
 			edge,
 			optional: !ecosystem.requiresEdge(edge, features, environment),
+			parent: { key: answerKey(ecosystemId, manifest.name), version: manifest.version },
 		});
 	}
 
@@ -490,7 +493,7 @@ const admittedBy = (
 /** A demand as `VersionConflictError` names it. */
 const describeDemand = (ecosystem: Ecosystem, { task, versions }: Demand) => ({
 	from: task.reason._tag === "Root" ? task.reason.spec : task.reason.from,
-	asks: ecosystem.formatSpec(task.name, task.selector, task.features),
+	asks: ecosystem.formatSpec(task.name, task.selector, task.features, undefined),
 	best: versions.join(", "),
 });
 
@@ -508,8 +511,8 @@ const warnLeftOut = (
 	});
 	addWarning(state, {
 		message:
-			`No version of ${printed} satisfies every dependency on it${forEnvironment(environment)}, ` +
-			`so the bundle cannot install it there for ${listed.join("; ")}.`,
+			`No version of ${printed} satisfies every dependency on it${forEnvironment(environment)}. ` +
+			`The bundle holds none for ${listed.join("; ")}.`,
 	});
 };
 
@@ -519,65 +522,92 @@ const warnLeftOut = (
  * required ones when none satisfies all. Warns naming the demands that
  * version leaves out, and fails with `VersionConflictError` when no version
  * satisfies the required ones.
+ *
+ * A demand counts only while the package that makes it can be the one
+ * installed: one made by a version that lost to another in `chosen` is one
+ * the installation never meets. The version taken is recorded in `chosen`.
  */
 const settleDemands = (
 	state: WalkState,
 	asked: ReadonlyArray<Demand>,
+	chosen: Map<string, string>,
 	environment: string,
 	options: ResolveOptions,
-): Effect.Effect<ReadonlyArray<Task>, VersionConflictError> => {
-	const [first] = asked;
+): Result.Result<ReadonlyArray<Task>, VersionConflictError> => {
+	const live = asked.filter(({ task: { parent } }) => {
+		const taken = parent === undefined ? undefined : chosen.get(parent.key);
+		return taken === undefined || taken === parent?.version;
+	});
+	const [first] = live;
 	const answer = first && state.packuments.get(answerKey(first.task.ecosystem, first.task.name));
-	const selectors = new Set(asked.map((demand) => formatSelector(demand.task.selector)));
+	const selectors = new Set(live.map((demand) => formatSelector(demand.task.selector)));
 	if (first === undefined || answer === undefined || selectors.size < 2) {
-		return Effect.succeed([]);
+		return Result.succeed([]);
 	}
 
 	const { ecosystem: id, name } = first.task;
 	const ecosystem = ecosystemOf(id, options.ecosystems);
 	const admitted = admittedBy(ecosystem, answer.packument, environment, options);
-	const required = asked.filter((demand) => !demand.task.optional);
+	const required = live.filter((demand) => !demand.task.optional);
 	const shared =
-		bestShared(ecosystem, asked, admitted) ?? bestShared(ecosystem, required, admitted);
+		bestShared(ecosystem, live, admitted) ?? bestShared(ecosystem, required, admitted);
 	const printed = `${ecosystem === options.ecosystems.default ? "" : `${id}:`}${name}`;
 	if (shared === undefined && required.length > 0) {
 		const demands = required.map((demand) => describeDemand(ecosystem, demand));
-		return Effect.fail(new VersionConflictError(printed, environment, demands));
+		return Result.fail(new VersionConflictError(printed, environment, demands));
 	}
 
-	const satisfied = asked.filter(
+	const satisfied = live.filter(
 		(demand) => shared !== undefined && admitted(demand).includes(shared),
 	);
-	const left = asked.filter((demand) => !satisfied.includes(demand));
+	const left = live.filter((demand) => !satisfied.includes(demand));
 	if (left.length > 0) warnLeftOut(state, ecosystem, printed, left, environment);
-	if (shared === undefined) return Effect.succeed([]);
+	if (shared === undefined) return Result.succeed([]);
+	chosen.set(answerKey(id, name), shared);
 	const selector: Selector = { _tag: "Exact", version: shared };
 	const tasks: Array<Task> = [];
 	for (const { task } of satisfied) tasks.push({ ...task, selector });
-	return Effect.succeed(tasks);
+	return Result.succeed(tasks);
 };
 
 /**
  * The tasks each package's demands add once a walk has nothing left to
  * expand, for the packages another edge has reached since `judged` last saw
  * them.
+ *
+ * A package with a conflict is judged again after another package takes a
+ * shared version, since that can retire the demands that disagree. The walk
+ * fails only on a conflict that nothing else this pass could change.
  */
 const settleWalk = (
 	state: WalkState,
 	demands: ReadonlyMap<string, ReadonlyArray<Demand>>,
 	judged: Map<string, number>,
+	chosen: Map<string, string>,
 	environment: string,
 	options: ResolveOptions,
-): Effect.Effect<ReadonlyArray<Task>, VersionConflictError> =>
-	Effect.gen(function* () {
-		const added: Array<Task> = [];
+): Result.Result<ReadonlyArray<Task>, VersionConflictError> => {
+	const added: Array<Task> = [];
+	for (;;) {
+		let conflict: VersionConflictError | undefined;
+		let changed = false;
 		for (const [key, asked] of demands) {
 			if (judged.get(key) === asked.length) continue;
+			const before = chosen.get(key);
+			const settled = settleDemands(state, asked, chosen, environment, options);
+			if (Result.isFailure(settled)) {
+				conflict ??= settled.failure;
+				continue;
+			}
 			judged.set(key, asked.length);
-			added.push(...(yield* settleDemands(state, asked, environment, options)));
+			changed ||= chosen.get(key) !== before;
+			added.push(...settled.success);
 		}
-		return added;
-	});
+		// Walking what was added may retire the conflict's demands in turn.
+		if (conflict === undefined || added.length > 0) return Result.succeed(added);
+		if (!changed) return Result.fail(conflict);
+	}
+};
 
 /** Records that `task` produced `kept` in a walk, where its ecosystem installs one version. */
 const recordDemand = (
@@ -633,6 +663,8 @@ const walk = (
 		// packages, by `answerKey`, and how many each package was last judged with.
 		const demands = new Map<string, Array<Demand>>();
 		const judged = new Map<string, number>();
+		// The version each such package settled on, where demands disagreed.
+		const chosen = new Map<string, string>();
 		// A package asked for with other features has other edges, so it is
 		// expanded once for each set of them.
 		const expanded = new Set<string>();
@@ -749,7 +781,9 @@ const walk = (
 			// Once nothing is left to walk, each package more than one selector
 			// reached may need one more version, whose edges are walked in turn.
 			if (frontier.length === 0) {
-				frontier = yield* settleWalk(state, demands, judged, environment, options);
+				frontier = yield* Effect.fromResult(
+					settleWalk(state, demands, judged, chosen, environment, options),
+				);
 			}
 		}
 
@@ -844,10 +878,11 @@ const select = (
  * exact closure per tarball, while all walks share one cache, so a package
  * reached from twenty roots is fetched once. A root is walked in each of its
  * ecosystem's environments its condition holds in, with its versions
- * selected for each. Where there are several, one the root cannot be
- * resolved in, because no version installs there or no version satisfies
- * every dependency on a package, is left out for that root with a warning,
- * and the root fails only when it is left out of all of them.
+ * selected for each, best first across them. Where there are several, one
+ * no version of the root installs in is skipped, and one its walk cannot be
+ * completed in, because no version of a dependency installs there or none
+ * satisfies every dependency on a package, is left out for that root with a
+ * warning. The root fails only when it is resolved in none of them.
  *
  * Fails with `InvalidSpecError` for a spec whose condition holds in none of
  * its ecosystem's environments, and with `VersionConflictError` when an
@@ -978,7 +1013,10 @@ export const resolveBeside = (
 			}
 			if (closures.size === 0 && failure !== undefined) return yield* Effect.fail(failure);
 
-			const versions = [...closures.keys()];
+			// Each environment lists its own best first, so several are merged into one order.
+			const versions = fallible
+				? [...closures.keys()].toSorted((a, b) => rules.compareVersions(b, a))
+				: [...closures.keys()];
 			roots.push({
 				spec,
 				ecosystem,

@@ -39,11 +39,11 @@ digits outside its local part, or one PEP 440 cannot read, is selected only by a
 `===` takes letters, digits and `.!+_*-` only. `--force-spec` takes a bare name or a pin.
 
 A bundle installs into each interpreter `--python` names, `3.12`, `3.11,3.12`, `3.10-3.13`, or
-`cp312` for CPython alone, and into every CPython from 3.8 to 3.15 without it. The run says which
+`cp312` for CPython alone, and into every Python from 3.8 to 3.15 without it. The run says which
 before it starts, and the manifest records them under `options.python`. Each interpreter is resolved
 on its own: a version is selected for it only when one of its files' `requires-python` admits some
 release of that series, so a bundle can hold one version of a project for Python 3.9 and another for
-3.13. Within one interpreter a project several dependencies reach also gets the newest version that
+3.13, and a spec no version of which installs on an interpreter is not bundled for it. Within one interpreter a project several dependencies reach also gets the newest version that
 satisfies all of them, beside each one's best match. When none satisfies the ones that are required,
 the spec is not bundled for that interpreter, with a warning naming each and its best match, and the
 run fails when the spec is bundled for no interpreter.

@@ -169,8 +169,9 @@ const compareInSeries = (
 	variable: string,
 	series: string,
 ): boolean | undefined => {
+	// `in` and `not in` read the other side as text, which can list several versions.
 	const named = [comparison.left, comparison.right].flatMap((operand) =>
-		operand._tag === "Value" ? operand.value : [],
+		operand._tag === "Value" ? operand.value.split(/[\s,]+/) : [],
 	);
 	const answers = new Set(
 		releasesOfSeries(series, named).map((release) =>

@@ -201,7 +201,7 @@ export class FakeEcosystem extends Ecosystem<undefined, FakeMetadata> {
 		name: string,
 		selector: Selector,
 		features: ReadonlyArray<string>,
-		condition?: string,
+		condition: string | undefined,
 	): string {
 		const asked = features.length === 0 ? name : `${name}[${features.join(",")}]`;
 		const when = condition === undefined ? "" : ` if ${condition}`;
