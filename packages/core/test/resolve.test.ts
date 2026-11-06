@@ -182,6 +182,17 @@ describe("resolve — features", () => {
 			]);
 	});
 
+	it("ends a cycle that comes back to a package with other features, and follows them", async () => {
+		const cyclic: Catalog = {
+			lib: { "1.0.0": { dependencies: { loop: "1.0.0", addon: "only:extra@1.0.0" } } },
+			loop: { "1.0.0": { dependencies: { lib: "with:extra@1.0.0" } } },
+			addon: { "1.0.0": { dependencies: { lib: "with:extra@1.0.0" } } },
+		};
+		const resolution = await run(resolve([parseSpec("lib@1.0.0")], opts()), cyclic);
+
+		expect(names(resolution.packages)).toEqual(["addon@1.0.0", "lib@1.0.0", "loop@1.0.0"]);
+	});
+
 	it("records a root with its features as the spec prints", async () => {
 		const resolution = await run(resolve([parseSpec("lib[extra]@1.0.0")], opts()), catalog);
 
