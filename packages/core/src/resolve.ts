@@ -742,6 +742,137 @@ const stage = (
 	return recordResolved(staged, key, pkg, reason);
 };
 
+/** What one walk holds while it runs, beside the run's shared `state`. */
+type WalkRun = {
+	readonly state: WalkState;
+	readonly environment: string;
+	readonly options: ResolveOptions;
+	readonly discovered: Set<PackageKey>;
+	/**
+	 * What this walk resolved, each entry with the reasons `state` already held
+	 * for it. Recorded in `state` when the walk completes.
+	 */
+	readonly staged: Map<PackageKey, ResolvedPackage>;
+	/** How many packages this walk resolved that `state` did not hold. */
+	fresh: number;
+	/**
+	 * For an ecosystem that installs one version, every task that produced
+	 * packages, by `answerKey`, and the tasks settling them has added.
+	 */
+	readonly demands: Map<string, Array<Demand>>;
+	readonly emitted: Set<string>;
+	/** A package asked for with other features has other edges, so it is expanded once for each set of them. */
+	readonly expanded: Set<string>;
+	/**
+	 * A pair is settled once an edge has produced a package for it, which is
+	 * also what terminates dependency cycles. Until then every edge that asks
+	 * is judged on its own: an optional edge that failed, or one its ecosystem
+	 * did not include, says nothing about the next edge to the same pair. That
+	 * one may be required, or kept, and dropping it would leave the bundle
+	 * short a package.
+	 */
+	readonly settled: Set<string>;
+};
+
+/**
+ * Records the packages one selected task produced, and adds the edges of
+ * each it expands to `next`. Fails when a required task's pair could not be
+ * resolved.
+ */
+const mergeTask = (
+	run: WalkRun,
+	task: Task,
+	selection: Selection,
+	next: Array<Task>,
+): Effect.Effect<void, BundlerError, Progress.Progress> =>
+	Effect.gen(function* () {
+		const { state, options } = run;
+		if (selection._tag === "Unresolved") {
+			// The pair already failed for an optional edge. A required one fails
+			// the run with that answer, and the registry is not asked again.
+			if (task.optional) return;
+			return yield* Effect.fail(selection.error);
+		}
+
+		const { registry } = selection;
+		const kept = keptFor(task, selection.manifests, options);
+		if (kept.length === 0) return;
+		run.settled.add(taskId(task));
+		recordDemand(run.demands, task, kept, options);
+
+		for (const manifest of kept) {
+			const { ecosystem } = task;
+			const pkg = { ecosystem, name: manifest.name, version: manifest.version };
+			const key = keyOf(pkg);
+			if (stage(state, run.staged, key, { ...pkg, manifest, registry }, task.reason)) {
+				run.fresh += 1;
+				yield* Progress.emit({
+					_tag: "PackageResolved",
+					...Progress.packageFields(pkg, options.ecosystems),
+					resolvedCount: state.resolved.size + run.fresh,
+					pendingCount: next.length,
+				});
+				if (manifest.deprecated !== undefined && manifest.deprecated !== "") {
+					const printed = formatPackage(pkg, options.ecosystems);
+					addWarning(state, {
+						from: printed,
+						message: `${printed} is deprecated: ${manifest.deprecated}`,
+					});
+				}
+			}
+
+			// Expand regardless of whether the package is new. A package resolved
+			// during an earlier walk still has to contribute its subtree to
+			// *this* walk's closure; `expanded` stops that from looping.
+			run.discovered.add(key);
+			const node = nodeKey(key, task.features);
+			if (!run.expanded.has(node)) {
+				run.expanded.add(node);
+				next.push(
+					...edgesFor(
+						state,
+						ecosystem,
+						manifest,
+						task.features,
+						run.environment,
+						options,
+					),
+				);
+			}
+		}
+	});
+
+/**
+ * Fetches and selects, concurrently, each pair `pending` asks for that
+ * `selections` does not hold yet, by the first task to ask for it.
+ *
+ * A wave selects concurrently and its tasks are merged serially after. That is
+ * what gives real parallelism without a worker pool, and it is why the walk's
+ * own state is written from one fiber.
+ */
+const selectWave = (
+	run: WalkRun,
+	pending: ReadonlyArray<Task>,
+	selections: Map<string, Selection>,
+): Effect.Effect<void, BundlerError, Registries> =>
+	Effect.gen(function* () {
+		const unselected = new Map<string, Task>();
+		for (const task of pending) {
+			const id = taskId(task);
+			if (!selections.has(id) && !unselected.has(id)) unselected.set(id, task);
+		}
+		const selected = yield* Effect.forEach(
+			[...unselected],
+			([id, task]) =>
+				Effect.map(
+					select(run.state, task, run.environment, run.options),
+					(selection) => [id, selection] as const,
+				),
+			{ concurrency: run.options.concurrency },
+		);
+		for (const [id, selection] of selected) selections.set(id, selection);
+	});
+
 /**
  * Resolves everything reachable from `seeds` in `environment`, returning the
  * closure.
@@ -758,53 +889,26 @@ const walk = (
 	options: ResolveOptions,
 ): Effect.Effect<ReadonlyArray<PackageKey>, BundlerError, Registries | Progress.Progress> =>
 	Effect.gen(function* () {
-		const discovered = new Set<PackageKey>();
-		// What this walk resolved, each entry with the reasons `state` already
-		// held for it. Recorded in `state` when the walk completes.
-		const staged = new Map<PackageKey, ResolvedPackage>();
-		let fresh = 0;
-		// For an ecosystem that installs one version, every task that produced
-		// packages, by `answerKey`, and the tasks settling them has added.
-		const demands = new Map<string, Array<Demand>>();
-		const emitted = new Set<string>();
-		// A package asked for with other features has other edges, so it is
-		// expanded once for each set of them.
-		const expanded = new Set<string>();
+		const run: WalkRun = {
+			state,
+			environment,
+			options,
+			discovered: new Set(),
+			staged: new Map(),
+			fresh: 0,
+			demands: new Map(),
+			emitted: new Set(),
+			expanded: new Set(),
+			settled: new Set(),
+		};
 		// A (name, selector) pair is fetched and selected once, however many edges
 		// ask for it. Large trees ask for `tslib@^2` hundreds of times.
 		const selections = new Map<string, Selection>();
-		// A pair is settled once an edge has produced a package for it, which is
-		// also what terminates dependency cycles. Until then every edge that asks
-		// is judged on its own: an optional edge that failed, or one its ecosystem
-		// did not include, says nothing about the next edge to the same pair. That
-		// one may be required, or kept, and dropping it would leave the bundle
-		// short a package.
-		const settled = new Set<string>();
 		let frontier: ReadonlyArray<Task> = seeds;
 
 		while (frontier.length > 0) {
-			const pending = frontier.filter((task) => !settled.has(taskId(task)));
-
-			// One task for each pair not selected yet: the first edge to ask.
-			const unselected = new Map<string, Task>();
-			for (const task of pending) {
-				const id = taskId(task);
-				if (!selections.has(id) && !unselected.has(id)) unselected.set(id, task);
-			}
-
-			// A wave selects concurrently and then merges serially below. That is
-			// what gives real parallelism without a worker pool, and it is why the
-			// walk's own state is written from one fiber.
-			const selected = yield* Effect.forEach(
-				[...unselected],
-				([id, task]) =>
-					Effect.map(
-						select(state, task, environment, options),
-						(selection) => [id, selection] as const,
-					),
-				{ concurrency: options.concurrency },
-			);
-			for (const [id, selection] of selected) selections.set(id, selection);
+			const pending = frontier.filter((task) => !run.settled.has(taskId(task)));
+			yield* selectWave(run, pending, selections);
 
 			const next: Array<Task> = [];
 
@@ -813,70 +917,8 @@ const walk = (
 			for (const task of pending) {
 				const id = taskId(task);
 				const selection = selections.get(id);
-				if (selection === undefined || settled.has(id)) continue;
-
-				if (selection._tag === "Unresolved") {
-					// The pair already failed for an optional edge. A required one fails
-					// the run with that answer, and the registry is not asked again.
-					if (task.optional) continue;
-					return yield* Effect.fail(selection.error);
-				}
-
-				const { registry } = selection;
-				const kept = keptFor(task, selection.manifests, options);
-				if (kept.length === 0) continue;
-				settled.add(id);
-				recordDemand(demands, task, kept, options);
-
-				for (const manifest of kept) {
-					const { ecosystem } = task;
-					const pkg = { ecosystem, name: manifest.name, version: manifest.version };
-					const key = keyOf(pkg);
-					const added = stage(
-						state,
-						staged,
-						key,
-						{ ...pkg, manifest, registry },
-						task.reason,
-					);
-
-					if (added) {
-						fresh += 1;
-						yield* Progress.emit({
-							_tag: "PackageResolved",
-							...Progress.packageFields(pkg, options.ecosystems),
-							resolvedCount: state.resolved.size + fresh,
-							pendingCount: next.length,
-						});
-
-						if (manifest.deprecated !== undefined && manifest.deprecated !== "") {
-							const printed = formatPackage(pkg, options.ecosystems);
-							addWarning(state, {
-								from: printed,
-								message: `${printed} is deprecated: ${manifest.deprecated}`,
-							});
-						}
-					}
-
-					// Expand regardless of whether the package is new. A package resolved
-					// during an earlier walk still has to contribute its subtree to
-					// *this* walk's closure; `expanded` stops that from looping.
-					discovered.add(key);
-					const node = nodeKey(key, task.features);
-					if (!expanded.has(node)) {
-						expanded.add(node);
-						next.push(
-							...edgesFor(
-								state,
-								ecosystem,
-								manifest,
-								task.features,
-								environment,
-								options,
-							),
-						);
-					}
-				}
+				if (selection === undefined || run.settled.has(id)) continue;
+				yield* mergeTask(run, task, selection, next);
 			}
 
 			frontier = next;
@@ -884,13 +926,13 @@ const walk = (
 			// reached may need one more version, whose edges are walked in turn.
 			if (frontier.length === 0) {
 				frontier = yield* Effect.fromResult(
-					settleWalk(state, demands, emitted, environment, options),
+					settleWalk(state, run.demands, run.emitted, environment, options),
 				);
 			}
 		}
 
-		for (const [key, pkg] of staged) state.resolved.set(key, pkg);
-		return [...discovered];
+		for (const [key, pkg] of run.staged) state.resolved.set(key, pkg);
+		return [...run.discovered];
 	});
 
 /** What fetching and selecting one pair came to, shared by every edge that asks for it. */
@@ -969,6 +1011,185 @@ const select = (
 		}),
 	);
 
+/**
+ * The environments of its ecosystem a spec applies in: those its condition
+ * can hold in. Fails with `InvalidSpecError` when there are none.
+ */
+const environmentsFor = (
+	spec: PackageSpec,
+	rules: Ecosystem,
+): Result.Result<ReadonlyArray<string>, InvalidSpecError> => {
+	const { condition } = spec;
+	const all = rules.environments();
+	const environments = all.filter(
+		(environment) => condition === undefined || rules.conditionHolds(condition, environment),
+	);
+	return environments.length > 0
+		? Result.succeed(environments)
+		: Result.fail(
+				new InvalidSpecError(
+					spec.raw,
+					`it applies in none of the environments the run resolves for: ${all.join(", ")}`,
+				),
+			);
+};
+
+/**
+ * Walks one version of a root in one environment. Where `fallible`, a
+ * failure that environment decides is warned about and returned, so the
+ * caller leaves the environment out for the root; any other fails the run.
+ */
+const walkRoot = (
+	state: WalkState,
+	spec: PackageSpec,
+	ecosystem: string,
+	version: string,
+	environment: string,
+	fallible: boolean,
+	options: ResolveOptions,
+): Effect.Effect<
+	Result.Result<ReadonlyArray<PackageKey>, BundlerError>,
+	BundlerError,
+	Registries | Progress.Progress
+> =>
+	Effect.gen(function* () {
+		const seed: Task = {
+			ecosystem,
+			name: spec.name,
+			selector: { _tag: "Exact", version },
+			features: spec.features ?? [],
+			reason: { _tag: "Root", spec: formatSpec(spec, options.ecosystems) },
+			optional: false,
+		};
+		const walked = yield* Effect.result(walk(state, [seed], environment, options));
+		if (Result.isSuccess(walked)) return walked;
+		if (!fallible || !dependsOnEnvironment(walked.failure)) {
+			return yield* Effect.fail(walked.failure);
+		}
+		const printed = formatPackage({ ecosystem, name: spec.name, version }, options.ecosystems);
+		addWarning(state, {
+			from: printed,
+			message: `${printed} is not bundled for ${environment}: ${walked.failure.message}`,
+		});
+		return walked;
+	});
+
+/**
+ * A root's resolution from the closure each of its versions has in the
+ * environments it was walked in. With several, the versions are merged into
+ * one order, best first, since each environment listed its own.
+ */
+const rootResolution = (
+	spec: PackageSpec,
+	ecosystem: string,
+	closures: ReadonlyMap<string, ReadonlySet<PackageKey>>,
+	merged: boolean,
+	options: ResolveOptions,
+): RootResolution => {
+	const rules = ecosystemOf(ecosystem, options.ecosystems);
+	const versions = merged
+		? [...closures.keys()].toSorted((a, b) => rules.compareVersions(b, a))
+		: [...closures.keys()];
+	return {
+		spec,
+		ecosystem,
+		versions,
+		closures: new Map(
+			versions.map((version) => [version, Array.from(closures.get(version) ?? [])]),
+		),
+		closure: [...new Set([...closures.values()].flatMap((closure) => Array.from(closure)))],
+	};
+};
+
+/** What resolving a root in one environment came to: each version's closure, and the first failure kept. */
+type EnvironmentOutcome = {
+	readonly closures: ReadonlyMap<string, ReadonlyArray<PackageKey>>;
+	readonly failure: BundlerError | undefined;
+};
+
+/**
+ * Selects a root's versions for one environment and walks each there. Where
+ * `fallible`, a failure that environment decides is returned rather than
+ * failing the run, so the caller can leave the environment out for the root.
+ */
+const resolveInEnvironment = (
+	state: WalkState,
+	spec: PackageSpec,
+	answer: RegistryAnswer,
+	environment: string,
+	fallible: boolean,
+	options: ResolveOptions,
+): Effect.Effect<EnvironmentOutcome, BundlerError, Registries | Progress.Progress> =>
+	Effect.gen(function* () {
+		const ecosystem = specEcosystem(spec, options.ecosystems);
+		const rules = ecosystemOf(ecosystem, options.ecosystems);
+		const selected = rules.selectVersions(answer.packument, spec.selector, {
+			all: options.allVersions,
+			maxVersions: positiveOrUndefined(options.maxVersions),
+			includePrerelease: options.includePrerelease,
+			environment,
+		});
+		if (Result.isFailure(selected)) {
+			const failure = namingRegistry(answer)(selected.failure);
+			if (!fallible) return yield* Effect.fail(failure);
+			return { closures: new Map(), failure };
+		}
+
+		const closures = new Map<string, ReadonlyArray<PackageKey>>();
+		let failure: BundlerError | undefined;
+		for (const version of selected.success) {
+			const walked = yield* walkRoot(
+				state,
+				spec,
+				ecosystem,
+				version,
+				environment,
+				fallible,
+				options,
+			);
+			if (Result.isSuccess(walked)) closures.set(version, walked.success);
+			else failure ??= walked.failure;
+		}
+		return { closures, failure };
+	});
+
+/**
+ * Resolves one spec: its versions selected for each environment it applies
+ * in, and each walked there. One with a single environment fails as soon as
+ * anything does. With several, an environment the root cannot be resolved in
+ * is left out for it, and the root fails only when it is resolved in none.
+ */
+const resolveRoot = (
+	state: WalkState,
+	spec: PackageSpec,
+	options: ResolveOptions,
+): Effect.Effect<RootResolution, BundlerError, Registries | Progress.Progress> =>
+	Effect.gen(function* () {
+		const ecosystem = specEcosystem(spec, options.ecosystems);
+		const rules = ecosystemOf(ecosystem, options.ecosystems);
+		const environments = yield* Effect.fromResult(environmentsFor(spec, rules));
+		const answer = yield* getPackument(state, ecosystem, spec.name, options);
+		const fallible = environments.length > 1;
+		let failure: BundlerError | undefined;
+		const closures = new Map<string, Set<PackageKey>>();
+		for (const environment of environments) {
+			const outcome = yield* resolveInEnvironment(
+				state,
+				spec,
+				answer,
+				environment,
+				fallible,
+				options,
+			);
+			failure ??= outcome.failure;
+			for (const [version, keys] of outcome.closures) {
+				closures.set(version, new Set([...(closures.get(version) ?? []), ...keys]));
+			}
+		}
+		if (closures.size === 0 && failure !== undefined) return yield* Effect.fail(failure);
+		return rootResolution(spec, ecosystem, closures, fallible, options);
+	});
+
 /* -------------------------------------------------------------------------- */
 /* Entry point                                                                */
 /* -------------------------------------------------------------------------- */
@@ -1032,105 +1253,7 @@ export const resolveBeside = (
 		const state = makeWalkState(base, answers);
 		const roots: Array<RootResolution> = [];
 
-		for (const spec of specs) {
-			const ecosystem = specEcosystem(spec, options.ecosystems);
-			const rules = ecosystemOf(ecosystem, options.ecosystems);
-			const { condition } = spec;
-			const environments = rules
-				.environments()
-				.filter(
-					(environment) =>
-						condition === undefined || rules.conditionHolds(condition, environment),
-				);
-			if (environments.length === 0) {
-				return yield* Effect.fail(
-					new InvalidSpecError(
-						spec.raw,
-						`it applies in none of the environments the run resolves for: ${rules.environments().join(", ")}`,
-					),
-				);
-			}
-			const answer = yield* getPackument(state, ecosystem, spec.name, options);
-
-			// A root is walked in each environment one of its versions installs in.
-			// One with a single environment fails as soon as anything does; with
-			// several, an environment the root cannot be resolved in is left out
-			// for it, and the root fails only when it is left out of all of them.
-			const fallible = environments.length > 1;
-			let failure: BundlerError | undefined;
-			const closures = new Map<string, Set<PackageKey>>();
-			for (const environment of environments) {
-				const selected = rules.selectVersions(answer.packument, spec.selector, {
-					all: options.allVersions,
-					maxVersions: positiveOrUndefined(options.maxVersions),
-					includePrerelease: options.includePrerelease,
-					environment,
-				});
-				if (Result.isFailure(selected)) {
-					failure ??= namingRegistry(answer)(selected.failure);
-					if (fallible) continue;
-					return yield* Effect.fail(failure);
-				}
-
-				for (const version of selected.success) {
-					const walked = yield* Effect.result(
-						walk(
-							state,
-							[
-								{
-									ecosystem,
-									name: spec.name,
-									selector: { _tag: "Exact", version },
-									features: spec.features ?? [],
-									reason: {
-										_tag: "Root",
-										spec: formatSpec(spec, options.ecosystems),
-									},
-									optional: false,
-								},
-							],
-							environment,
-							options,
-						),
-					);
-					if (Result.isFailure(walked)) {
-						if (!fallible || !dependsOnEnvironment(walked.failure)) {
-							return yield* Effect.fail(walked.failure);
-						}
-						failure ??= walked.failure;
-						const printed = formatPackage(
-							{ ecosystem, name: spec.name, version },
-							options.ecosystems,
-						);
-						addWarning(state, {
-							from: printed,
-							message: `${printed} is not bundled for ${environment}: ${walked.failure.message}`,
-						});
-						continue;
-					}
-					const closure = closures.get(version) ?? new Set();
-					for (const key of walked.success) closure.add(key);
-					closures.set(version, closure);
-				}
-			}
-			if (closures.size === 0 && failure !== undefined) return yield* Effect.fail(failure);
-
-			// Each environment lists its own best first, so several are merged into one order.
-			const versions = fallible
-				? [...closures.keys()].toSorted((a, b) => rules.compareVersions(b, a))
-				: [...closures.keys()];
-			roots.push({
-				spec,
-				ecosystem,
-				versions,
-				closures: new Map(
-					versions.map((version) => [version, Array.from(closures.get(version) ?? [])]),
-				),
-				closure: [
-					...new Set([...closures.values()].flatMap((closure) => Array.from(closure))),
-				],
-			});
-		}
+		for (const spec of specs) roots.push(yield* resolveRoot(state, spec, options));
 
 		return {
 			roots: [...roots, ...base.roots],
