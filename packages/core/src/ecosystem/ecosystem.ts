@@ -203,15 +203,17 @@ export abstract class Ecosystem<EdgeMetadata = unknown, PackageMetadata = unknow
 
 	/**
 	 * Whether this run follows an edge. One it does not follow is never
-	 * resolved. `features` are what the package the edge leaves was asked for
-	 * with, by the spec or by every edge that reached it with the same ones.
+	 * resolved. `features` are the ones the edge's package was asked for with,
+	 * by a spec or by the edge that reached it. A package asked for with other
+	 * features is asked about again, with those.
 	 */
 	abstract followsEdge(edge: Edge<EdgeMetadata>, features: ReadonlyArray<string>): boolean;
 
 	/**
 	 * Whether a followed edge that cannot be resolved stops the run. One that
-	 * does not is warned about and skipped. By default, an edge that is not
-	 * `optional`.
+	 * does not is warned about and skipped. `features` are as `followsEdge` is
+	 * handed them. By default, an edge that is not `optional`, whatever the
+	 * features.
 	 */
 	requiresEdge(edge: Edge<EdgeMetadata>, _features: ReadonlyArray<string>): boolean {
 		return !edge.optional;

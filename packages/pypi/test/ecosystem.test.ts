@@ -137,6 +137,15 @@ describe("parseSpec", () => {
 			"a direct reference, which no index serves; download the file itself",
 		],
 		["requests@2.32.3", '"@" is not a version pin for PyPI; write requests==2.32.3'],
+		[
+			"requests[socks]@2.32.3",
+			'"@" is not a version pin for PyPI; write requests[socks]==2.32.3',
+		],
+		[
+			"requests@latest",
+			'"@" is not a version pin for PyPI; write requests for the newest release, or requests== and a version',
+		],
+		["requests ==2 32", "not a PEP 508 requirement"],
 		["requests[socks", "not a PEP 508 requirement"],
 		["requests[socks extra]", "not a PEP 508 requirement"],
 		["requests ,", "not a PEP 508 requirement"],

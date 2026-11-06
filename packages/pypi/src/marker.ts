@@ -1,3 +1,5 @@
+import type { Cursor } from "./cursor.js";
+import { take, WHITESPACE_RE } from "./cursor.js";
 import { normalizeName } from "./names.js";
 import { parseSpecifier, satisfies } from "./versions.js";
 
@@ -7,20 +9,6 @@ import { parseSpecifier, satisfies } from "./versions.js";
  * known, so a comparison that reads it cannot tell.
  */
 export type MarkerEnvironment = Readonly<Partial<Record<string, string>>>;
-
-/** A position in text being read, which each read moves past what it took. */
-export type Cursor = { readonly source: string; position: number };
-
-/** Takes `pattern` at the cursor and moves past it, or takes nothing. `pattern` is sticky. */
-export const take = (cursor: Cursor, pattern: RegExp): string | undefined => {
-	pattern.lastIndex = cursor.position;
-	const [matched] = pattern.exec(cursor.source) ?? [];
-	if (matched === undefined) return undefined;
-	cursor.position += matched.length;
-	return matched;
-};
-
-export const WHITESPACE_RE = /[ \t]+/y;
 
 const OPEN_RE = /\(/y;
 const CLOSE_RE = /\)/y;
@@ -172,7 +160,8 @@ const textComparisonByOperator = {
 
 /**
  * One comparison, or `undefined` when it cannot tell: the variable is not in
- * `environment`, or the comparison has no meaning, as between two strings.
+ * `environment`, or the comparison has no meaning, as between two strings or
+ * two variables.
  */
 const compare = (
 	{ left, operator, right }: Comparison,

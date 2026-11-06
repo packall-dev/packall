@@ -60,7 +60,8 @@ to the ecosystem its package names:
 | ---------------------------------------------- | ---------------------------------------------------------- |
 | `selectVersions(packument, selector, options)` | which published versions a selector names, best first      |
 | `compareVersions(a, b)`                        | how two versions order, which also orders the output       |
-| `followsEdge(edge)`                            | whether the run follows an edge at all                     |
+| `followsEdge(edge, features)`                  | whether the run follows an edge at all                     |
+| `requiresEdge(edge, features)`                 | whether a followed edge that cannot be resolved stops it   |
 | `edgeTarget(edge)`                             | the package and selector an edge's requirement names       |
 | `includes(edge, manifest)`                     | whether the package an edge led to is kept for the targets |
 | `platformsOf(manifest)`                        | the platforms a version is published for                   |

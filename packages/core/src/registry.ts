@@ -46,7 +46,11 @@ export type Edge<Metadata = unknown> = {
 	readonly name: string;
 	/** What the edge asks for, in the ecosystem's own syntax: `^18.2.0`. */
 	readonly requirement: string;
-	/** Whether the run continues when the edge cannot be resolved. */
+	/**
+	 * Whether the dependency is optional, as its package declares it. By default,
+	 * `Ecosystem.requiresEdge` lets the run continue past an optional edge that
+	 * cannot be resolved.
+	 */
 	readonly optional: boolean;
 	/** Names the edge in a reason: `optional` in `optional:esbuild@0.23.0`. */
 	readonly label: string;

@@ -23,8 +23,8 @@ import type {
 import { answerKey, keyOf, recordResolved, resolveBeside } from "./resolve.js";
 import type { PackageSpec } from "./spec.js";
 
-// A lockfile's edges are the ones its features already chose, so following
-// one asks for none.
+// Locked resolution asks for no features. An ecosystem whose edges depend on
+// them answers for that when it reads its lockfiles.
 const LOCKED_FEATURES: ReadonlyArray<string> = [];
 
 /** A pinned version as its registry publishes it, and which registry that is. */

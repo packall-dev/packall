@@ -19,8 +19,8 @@ it as. It follows each package's dependencies, read from its wheel's metadata or
 `PKG-INFO`, with the ones its extras ask for. It reads no input file.
 
 A dependency's environment marker is evaluated with the extras asked for and with no interpreter or
-platform chosen yet. A dependency whose marker cannot hold, such as one only an extra asks for, is
-left out. One whose marker the interpreter or platform decides is bundled, and the run carries on
+platform chosen yet. A dependency whose marker cannot hold, such as `extra == 'socks'` when nothing
+asks for `socks`, is left out. One whose marker the interpreter or platform decides is bundled, and the run carries on
 without it when it cannot be resolved. A spec with a marker is refused for now, and so is a direct
 reference, `name @ url`, which no index serves. A dependency that is one is named in a warning and
 skipped.

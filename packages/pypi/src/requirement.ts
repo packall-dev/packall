@@ -1,5 +1,6 @@
-import type { Cursor } from "./marker.js";
-import { readMarkerAt, take, WHITESPACE_RE } from "./marker.js";
+import type { Cursor } from "./cursor.js";
+import { read, take, WHITESPACE_RE } from "./cursor.js";
+import { readMarkerAt } from "./marker.js";
 import { isProjectName, normalizeName } from "./names.js";
 
 /** A PEP 508 requirement, split into its parts. */
@@ -27,6 +28,8 @@ const SEMICOLON_RE = /;/y;
 // anything up to the closing one.
 const BARE_SPECIFIER_RE = /[^;]*/y;
 const PARENTHESIZED_SPECIFIER_RE = /\(([^)]*)\)/y;
+// A clause's operator, and the whitespace PEP 508 allows after it.
+const OPERATOR_SPACE_RE = /^(===|~=|==|!=|<=|>=|<|>)\s+/;
 
 /** `[a, b]`, or none: the extras' names, normalized, or `undefined` when the brackets do not hold a list of names. */
 const readExtras = (cursor: Cursor): ReadonlyArray<string> | undefined => {
@@ -46,24 +49,29 @@ const readExtras = (cursor: Cursor): ReadonlyArray<string> | undefined => {
 	return take(cursor, CLOSE_BRACKET_RE) === undefined ? undefined : [...extras];
 };
 
+/** A specifier's clauses, each without the spaces around it and after its operator. PEP 508 allows one comma after the last, which is dropped. */
+const clausesOf = (text: string): ReadonlyArray<string> => {
+	const clauses = text.split(",").map((clause) => clause.trim().replace(OPERATOR_SPACE_RE, "$1"));
+	const [last, beforeLast] = [clauses.at(-1), clauses.at(-2)];
+	return last === "" && beforeLast !== undefined && beforeLast !== ""
+		? clauses.slice(0, -1)
+		: clauses;
+};
+
+/** A clause is text without whitespace. Whether it is a PEP 440 one is left to whoever reads it. */
+const isClause = (clause: string): boolean => clause !== "" && !/\s/.test(clause);
+
 /**
  * The specifier, with its spaces and one trailing comma dropped, or
- * `undefined` when a clause between commas is empty. Whether each clause is a
- * PEP 440 one is left to whoever reads it.
+ * `undefined` when a clause between commas is empty or holds whitespace
+ * anywhere but after its operator.
  */
 const readSpecifier = (cursor: Cursor): string | undefined => {
-	PARENTHESIZED_SPECIFIER_RE.lastIndex = cursor.position;
-	const parenthesized = PARENTHESIZED_SPECIFIER_RE.exec(cursor.source);
-	let text: string | undefined;
-	if (parenthesized === null) {
-		text = take(cursor, BARE_SPECIFIER_RE);
-	} else {
-		cursor.position += parenthesized[0].length;
-		text = parenthesized[1];
-	}
-	const specifier = (text ?? "").replace(/\s+/g, "").replace(/,$/, "");
-	if (specifier !== "" && specifier.split(",").includes("")) return undefined;
-	return text?.trim() === "," ? undefined : specifier;
+	const text =
+		read(cursor, PARENTHESIZED_SPECIFIER_RE)?.[1] ?? take(cursor, BARE_SPECIFIER_RE) ?? "";
+	if (text.trim() === "") return "";
+	const clauses = clausesOf(text);
+	return clauses.every(isClause) ? clauses.join(",") : undefined;
 };
 
 /** `; marker` and the whitespace after it, as written, or `undefined` when no marker reads there. */

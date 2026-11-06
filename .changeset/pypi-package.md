@@ -41,9 +41,10 @@ digits outside its local part, or one PEP 440 cannot read, is selected only by a
 A dependency's environment marker is evaluated as PEP 508 says, with the extras its package was
 asked for, by a spec or by another dependency, and with no interpreter or platform chosen yet. A
 dependency whose marker cannot hold, such as `extra == 'socks'` when no spec or dependency asks for
-`socks`, is not followed. One whose marker holds whatever the environment is required. One the
+`socks`, is not followed. One whose marker holds in every environment is required. One the
 interpreter or platform decides is followed, and the run carries on without it when it cannot be
-resolved. A `Requires-Dist` line whose marker does not read is not a requirement. A direct reference,
+resolved. A `Requires-Dist` line whose marker does not read is not a requirement, and is skipped without a
+warning. A direct reference,
 `name @ url`, is named in a warning and skipped.
 
 The main entry exports `PypiEcosystem`, PyPI's `Ecosystem` for `@packall/core`, and the backend:

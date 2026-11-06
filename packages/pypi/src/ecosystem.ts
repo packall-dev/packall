@@ -113,7 +113,7 @@ const selectSpecified = (
  * A dependency's environment marker is evaluated with the extras its package
  * was asked for, by a spec or a dependency, and with no interpreter or
  * platform chosen. One that cannot hold is not followed, and one that holds
- * whatever the environment is required. One the environment decides is
+ * in every environment is required. One the environment decides is
  * followed, and the run carries on without it when it cannot be resolved. It
  * reads no input file.
  */
@@ -226,14 +226,14 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 		return markerHolds(edge, extras) !== false;
 	}
 
-	/** A dependency whose marker holds for a package asked for with `extras`, whatever the environment. */
+	/** A dependency whose marker holds for a package asked for with `extras`, in every environment. */
 	override requiresEdge(edge: Edge<PypiEdgeMetadata>, extras: ReadonlyArray<string>): boolean {
 		return markerHolds(edge, extras) === true;
 	}
 
 	/**
 	 * The project, its specifier and the extras the dependency asks for. A
-	 * direct reference, or a specifier PEP 440 cannot read, has none.
+	 * direct reference, or a specifier PEP 440 cannot read, is `Unsupported`.
 	 */
 	edgeTarget(edge: Edge<PypiEdgeMetadata>): EdgeTarget {
 		if (edge.metadata.url !== undefined) {

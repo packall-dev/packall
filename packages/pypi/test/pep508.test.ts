@@ -22,8 +22,8 @@ const readable = (text: string) => {
 		: undefined;
 };
 
-// Each answer in the table agrees with Python's `packaging`, the reference for PEP 508:
-// scripts/check-pep508-table.py checks them.
+// Python's `packaging` is the reference for PEP 508. scripts/check-pep508-table.py checks each
+// answer against it, and that the reader's two deliberate differences are the only ones.
 describe("the PEP 508 table", () => {
 	it.each(table.markers)(
 		"answers $marker in $environment with the extras $extras: $holds",

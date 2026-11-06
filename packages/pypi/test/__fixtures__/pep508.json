@@ -707,6 +707,14 @@
 			"specifier": "",
 			"url": "2.31.0",
 			"marker": null
+		},
+		{
+			"requirement": "foo ( == 1.0 , != 1.5 , )",
+			"name": "foo",
+			"extras": [],
+			"specifier": "==1.0,!=1.5",
+			"url": null,
+			"marker": null
 		}
 	],
 	"invalidRequirements": [
@@ -727,6 +735,11 @@
 		"foo (>=1",
 		"foo >=1.0 <2",
 		"foo bar",
-		"foo==1.0 ; extra == 'a' junk"
+		"foo==1.0 ; extra == 'a' junk",
+		"foo ==1 0",
+		"foo ==1.0 2.0",
+		"foo ===abc def",
+		"foo == 1.0 . 1",
+		"foo (== 1 0)"
 	]
 }

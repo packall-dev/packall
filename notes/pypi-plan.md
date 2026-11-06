@@ -923,10 +923,12 @@ it: YL-86 has no "Ecosystems #14" among its sub-issues.
   a direct reference and a marker, where item 11 split the line. `marker.ts` reads and evaluates
   markers. A `Requires-Dist` line whose marker does not read is not a requirement, as `packaging`
   has it, so it joins the lines item 11 drops without a warning.
-- **`packages/pypi/test/__fixtures__/pep508.json` is the test table.** It holds markers with what
-  each answers in eight environments, markers and requirements that do not read, and what each
-  requirement reads as. `packages/pypi/scripts/check-pep508-table.py` checked its 204 answers
-  against `packaging` 26.3 on 2026-11-06, and none was wrong. An answer in an environment that leaves
+- **`packages/pypi/test/__fixtures__/pep508.json` is the test table.** It holds eight environments,
+  six of them complete, and markers with what each answers in one of them, markers and requirements
+  that do not read, and what each requirement reads as. `packages/pypi/scripts/check-pep508-table.py`
+  checked its 214 answers against `packaging` 26.3 on 2026-11-06, and none was wrong. A specifier is
+  read clause by clause, and a clause holding a space anywhere but after its operator does not read,
+  so `foo ==1 0` is not `==10`. An answer in an environment that leaves
   variables out is checked against every full environment in the table that agrees with it. The
   reader differs from `packaging` in two places, both in the table. A string holding a backslash
   does not read, where `packaging` reads it as a Python literal, so `'li\nux'` would mean two things.
@@ -942,7 +944,7 @@ it: YL-86 has no "Ecosystems #14" among its sub-issues.
   holds for any of them, as pip has it.
 - **No interpreter or platform is chosen yet, so a marker knows only the extras.** `PypiEcosystem`
   evaluates every marker with an empty environment. A dependency whose marker cannot hold is not
-  followed. One whose marker holds whatever the environment is required, and one the environment
+  followed. One whose marker holds in every environment is required, and one the environment
   decides is followed and optional, as item 11 had every marker. Item 15 hands the ecosystem its
   interpreters and item 16 its platforms, and `evaluateMarker` already takes their values.
 - **Extras reach the walk as `features`, which `core` carries and never reads.** `PackageSpec` and
@@ -960,17 +962,28 @@ it: YL-86 has no "Ecosystems #14" among its sub-issues.
   spec prints with its extras, quoted in the command to run again. A spec with a marker is refused:
   which environments a root applies to is per-environment resolution, item 15's. A direct reference
   is refused, since no index serves it, where an edge that is one is warned about and skipped, as
-  FR-20 has it. `requests@2.32.3` suggests `requests==2.32.3`, as § 1 of the spec says.
+  FR-20 has it. `requests@2.32.3` suggests `requests==2.32.3`, as § 1 of the spec says, and
+  `requests[socks]@2.32.3` suggests `requests[socks]==2.32.3`.
 - **`requests[socks]==2.32.3` bundles six packages,** PySocks 1.7.1 among them, recorded for the
   test. Against pypi.org, `fastapi[standard]==0.115.0 --dry-run` resolved 45 packages where
   `fastapi==0.115.0` resolved 10.
 
-Four gaps are this item's own. The dry run's summary names a root without its extras, as it names
-one without its specifier, so `fastapi[standard]` and `fastapi` both print as `fastapi → 0.115.0`;
-`cli-core` cannot write PyPI's syntax, and the root's printed spec would. `extras` and
-`dependency_groups`, which only a lock file's markers name, are left to the environment until item 17
-reads lock files, and a lock file's edges are followed with no features. A spec's marker waits for
-item 15. The timing below was taken on a walk that changed:
+- **The walk changed, so it was timed.** `react-scripts@5.0.1 --dry-run`, 1,349 packages from npmjs,
+  took 53.4, 54.3 and 47.1 s on this item's walk and 49.3, 55.5 and 48.0 s on `next`'s, run
+  alternately on 2026-11-06.
+
+Five gaps are this item's own. The dry run's summary names a root without its extras, as it names
+one without its specifier, so `fastapi[standard]` and `fastapi` both print as `fastapi → 0.115.0`.
+Printing the extras needs PyPI's syntax, which `cli-core` does not have and the root's printed spec
+does. A dependency whose marker holds a backslash is dropped without a warning, though `packaging`
+reads it and pip would install it. `extras` and `dependency_groups`, which only a lockfile's markers
+name, are left to the environment until item 17 reads lockfiles, and a lockfile's edges are followed
+with no features. A spec's marker waits for item 15.
+
+Item 15 inherits two questions. The walk caches a package's edges by its key and features, so a
+resolution per interpreter needs an environment in that key, or a walk state of its own for each
+environment. And in a full environment a comparison `packaging` cannot make, such as `~=` or `===`
+on text, is left to the environment, where `packaging` fails: item 15 decides whether the run should.
 
 ### Phase 4 — make it complete
 

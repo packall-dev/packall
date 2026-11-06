@@ -805,8 +805,8 @@ type Edge<Metadata = unknown> = {
 };
 ```
 
-`core` reads `optional` to decide whether an edge that cannot be resolved stops the run, and prints
-`label` in a reason (`optional:esbuild@0.23.0`). npm's labels are `prod`, `optional`, `peer` and
+`core` asks the ecosystem's `requiresEdge` whether an edge that cannot be resolved stops the run,
+which by default reads `optional`, and prints `label` in a reason (`optional:esbuild@0.23.0`). npm's labels are `prod`, `optional`, `peer` and
 `dev`, so its bundles do not change.
 
 **A manifest and an edge each carry `metadata`, and it is the ecosystem's.** npm publishes `os`,

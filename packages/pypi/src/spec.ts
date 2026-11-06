@@ -35,13 +35,18 @@ export const parseSpec = (raw: string): Result.Result<PackageSpec, InvalidSpecEr
 	if (requirement === undefined) {
 		return Result.fail(new InvalidSpecError(raw, "not a PEP 508 requirement"));
 	}
-	if (requirement.url !== undefined) {
+	const { url } = requirement;
+	if (url !== undefined) {
+		// What comes before the `@`, extras and all, as typed.
+		const asked = input.slice(0, input.indexOf("@")).trim();
 		return Result.fail(
 			new InvalidSpecError(
 				raw,
-				isVersion(requirement.url)
-					? `"@" is not a version pin for PyPI; write ${name}==${requirement.url}`
-					: "a direct reference, which no index serves; download the file itself",
+				isVersion(url)
+					? `"@" is not a version pin for PyPI; write ${asked}==${url}`
+					: url.includes(":")
+						? "a direct reference, which no index serves; download the file itself"
+						: `"@" is not a version pin for PyPI; write ${asked} for the newest release, or ${asked}== and a version`,
 			),
 		);
 	}

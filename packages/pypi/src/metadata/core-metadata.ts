@@ -62,9 +62,9 @@ const edgeOf = (line: string): ReadonlyArray<Edge<PypiEdgeMetadata>> => {
 		{
 			name,
 			requirement: url ?? specifier,
-			// Whether a marker holds depends on the extras the package is asked
-			// for, which `PypiEcosystem.requiresEdge` is handed. Without them, an
-			// edge with one may apply nowhere.
+			// An edge with a marker may apply to no environment, so it is optional
+			// unless `PypiEcosystem.requiresEdge`, which is handed the extras asked
+			// for, says otherwise.
 			optional: marker !== undefined,
 			label: REQUIRES_LABEL,
 			metadata: { extras, marker, url },

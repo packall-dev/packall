@@ -50,11 +50,12 @@ afterEach(async () => {
 });
 
 /** Runs `pypib` against an index at pypi.org's URL that holds the recorded projects, `requests` as given. */
-const pypib = async (argv: ReadonlyArray<string>, requests: Project = recorded("requests")) => {
-	const index = makeFakeIndex(
-		[requests, ...[...DEPENDENCIES.map(([name]) => name), "pysocks"].map(servable)],
-		{ indexUrl: DEFAULT_INDEX },
-	);
+const pypib = async (
+	argv: ReadonlyArray<string>,
+	requests: Project = recorded("requests"),
+	others: ReadonlyArray<string> = [...DEPENDENCIES.map(([name]) => name), "pysocks"],
+) => {
+	const index = makeFakeIndex([requests, ...others.map(servable)], { indexUrl: DEFAULT_INDEX });
 	const lines: Array<string> = [];
 	const capturing: Console.Console = Object.assign(Object.create(globalThis.console), {
 		log: (...parts: ReadonlyArray<unknown>) => void lines.push(parts.join(" ")),
@@ -262,6 +263,18 @@ describe("pypib", () => {
 
 		expect.soft(printed).toContain("requests → 2.32.3  (5 packages in closure)");
 		expect.soft(log.some((request) => request.includes("pysocks"))).toBe(false);
+	});
+
+	it("fails when what an extra asks for cannot be resolved", async () => {
+		const { printed } = await pypib(
+			["requests[socks]==2.32.3", "--dry-run"],
+			recorded("requests"),
+			DEPENDENCIES.map(([name]) => name),
+		);
+
+		expect.soft(printed).toContain("pysocks");
+		expect.soft(printed).not.toContain("Dry run");
+		expect.soft(printed).not.toContain("could not be resolved and was skipped");
 	});
 
 	it("refuses a marker on a spec before asking the index", async () => {
