@@ -985,6 +985,34 @@ describe("resolve — one version in an environment", () => {
 		},
 	);
 
+	it.each([
+		["alone", {}],
+		["beside an unrelated package", { d: "1.0.0" }],
+	])(
+		"settles packages whose newest versions retire each other's demands, %s",
+		async (_, extra) => {
+			// `a` 1.1.0 and `b` 1.1.0 each refuse the other, so what the installation holds cycles,
+			// and the answer must not depend on how many packages the walk holds.
+			const cyclic: Catalog = {
+				app: {
+					"1.0.0": { dependencies: { a: "^1.0.0", b: "^1.0.0", c: "~1.0.0", ...extra } },
+				},
+				a: { "1.0.0": {}, "1.1.0": { dependencies: { b: "!1.1.0", c: "^2.0.0" } } },
+				b: { "1.0.0": {}, "1.1.0": { dependencies: { a: "!1.1.0" } } },
+				c: { "1.0.0": {}, "2.0.0": {} },
+				d: { "1.0.0": {} },
+			};
+			const resolution = await run(
+				resolve([parseSpec("app@1.0.0")], inOne(["here"])),
+				cyclic,
+			);
+
+			expect(names(resolution.packages)).toEqual(
+				expect.arrayContaining(["a@1.0.0", "b@1.1.0", "c@1.0.0"]),
+			);
+		},
+	);
+
 	it("leaves out an environment with a conflict when the root resolves in another", async () => {
 		const split: Catalog = {
 			...catalog,

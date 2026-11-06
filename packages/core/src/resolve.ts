@@ -594,28 +594,37 @@ const installedKey = (installed: ReadonlyMap<string, ReadonlySet<string>>): stri
 /**
  * The versions of each package the installation holds: the one its live
  * demands settle on where they disagree, or else each one's best match, and
- * none when no demand on it counts. Computed afresh until a pass changes
- * nothing, since what one package holds decides which demands on another
- * count. Stops after as many passes as there are packages, keeping the last.
+ * none when no demand on it counts. Computed afresh from the last answer
+ * until an answer comes back, since what one package holds decides which
+ * demands on another count.
+ *
+ * Returns every answer from the first that came back to the last: one when
+ * the passes settle, and several when they cycle, as when two packages'
+ * newest versions each retire the other's demands. No answer in a cycle is
+ * more right than another.
  */
 const settleInstalled = (
 	state: WalkState,
 	demands: ReadonlyMap<string, ReadonlyArray<Demand>>,
 	environment: string,
 	options: ResolveOptions,
-): ReadonlyMap<string, ReadonlySet<string>> => {
-	let installed = new Map<string, ReadonlySet<string>>();
-	for (let pass = 0; pass <= demands.size; pass++) {
+): ReadonlyArray<ReadonlyMap<string, ReadonlySet<string>>> => {
+	const answers: Array<ReadonlyMap<string, ReadonlySet<string>>> = [];
+	const seen: Array<string> = [];
+	let installed: ReadonlyMap<string, ReadonlySet<string>> = new Map();
+	for (;;) {
 		const next = new Map<string, ReadonlySet<string>>();
 		for (const [key, asked] of demands) {
 			const live = liveDemands(asked, installed);
 			next.set(key, installedBy(live, judgeDemands(state, live, environment, options)));
 		}
-		const same = installedKey(next) === installedKey(installed);
+		// Each pass is decided by the one before, so an answer seen again starts a cycle.
+		const at = seen.indexOf(installedKey(next));
+		if (at !== -1) return answers.slice(at);
+		seen.push(installedKey(next));
+		answers.push(next);
 		installed = next;
-		if (same) break;
 	}
-	return installed;
 };
 
 /** A package whose live demands disagree, by one of its demands, and what they came to. */
@@ -635,6 +644,10 @@ const sharedTasks = (judged: Judgement, emitted: Set<string>): ReadonlyArray<Tas
 	return tasks;
 };
 
+/** Whether a package's required demands are ones no version satisfies. */
+const conflicts = ({ judged }: Unmet): boolean =>
+	judged._tag === "Conflict" && judged.required.length > 0;
+
 /**
  * Fails with `VersionConflictError` for the first package whose required
  * demands no version satisfies, and otherwise warns about each optional
@@ -650,7 +663,7 @@ const reportUnmet = (
 		const { ecosystem: id, name } = asked.task;
 		const ecosystem = ecosystemOf(id, options.ecosystems);
 		const printed = `${ecosystem === options.ecosystems.default ? "" : `${id}:`}${name}`;
-		if (judged._tag === "Conflict" && judged.required.length > 0) {
+		if (judged._tag === "Conflict" && conflicts({ asked, judged })) {
 			const listed = judged.required.map((demand) => describeDemand(ecosystem, demand));
 			return Result.fail(new VersionConflictError(printed, environment, listed));
 		}
@@ -669,7 +682,9 @@ const reportUnmet = (
  * Only once nothing is left to add does a package whose required demands no
  * version satisfies fail the walk with `VersionConflictError`, and one whose
  * shared version leaves optional demands out warn, since walking what was
- * added can retire either.
+ * added can retire either. Where what the installation holds cycles between
+ * answers, each answer's versions are added, and the walk fails only when
+ * every answer has a conflict.
  */
 const settleWalk = (
 	state: WalkState,
@@ -678,18 +693,22 @@ const settleWalk = (
 	environment: string,
 	options: ResolveOptions,
 ): Result.Result<ReadonlyArray<Task>, VersionConflictError> => {
-	const installed = settleInstalled(state, demands, environment, options);
 	const added: Array<Task> = [];
-	const unmet: Array<Unmet> = [];
-	for (const asked of demands.values()) {
-		const judged = judgeDemands(state, liveDemands(asked, installed), environment, options);
-		const [first] = asked;
-		if (first !== undefined && judged._tag !== "Agreed") unmet.push({ asked: first, judged });
-		added.push(...sharedTasks(judged, emitted));
-	}
-	return added.length > 0
-		? Result.succeed(added)
-		: reportUnmet(state, unmet, environment, options);
+	const unmetByAnswer = settleInstalled(state, demands, environment, options).map((installed) => {
+		const unmet: Array<Unmet> = [];
+		for (const asked of demands.values()) {
+			const judged = judgeDemands(state, liveDemands(asked, installed), environment, options);
+			const [first] = asked;
+			if (first !== undefined && judged._tag !== "Agreed")
+				unmet.push({ asked: first, judged });
+			added.push(...sharedTasks(judged, emitted));
+		}
+		return unmet;
+	});
+	if (added.length > 0) return Result.succeed(added);
+	const [first = []] = unmetByAnswer;
+	const kept = unmetByAnswer.find((unmet) => !unmet.some(conflicts)) ?? first;
+	return reportUnmet(state, kept, environment, options);
 };
 
 /** Records that `task` produced `kept` in a walk, where its ecosystem installs one version. */

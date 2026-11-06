@@ -1016,8 +1016,11 @@ no "Ecosystems #15" among its sub-issues.
   satisfies. What a package holds is its shared version where its demands disagree, otherwise each
   one's best match, and nothing when no demand on it counts. One package's answer decides which
   demands on another count, so whenever a walk runs dry the answers are computed afresh until a pass
-  changes none, and the shared versions' own tasks are not demands. Only once nothing is left to
-  walk does a conflict fail the walk, or an optional demand left out warn.
+  changes none, and the shared versions' own tasks are not demands. Two packages whose newest
+  versions each refuse the other make the passes cycle between answers, and none of them is more
+  right, so each answer's versions are bundled and the walk fails only when every answer has a
+  conflict. Only once nothing is left to walk does a conflict fail the walk, or an optional demand
+  left out warn.
 - **An environment a root's walk cannot complete is left out for that root, with a warning, and the
   run fails only when the root is resolved in none.** One no version of the root installs on is
   skipped without a warning. With every interpreter from 3.8 by default, a closure
@@ -1093,7 +1096,7 @@ no "Ecosystems #15" among its sub-issues.
   took 50.3, 48.0 and 53.2 s on this item's walk and 44.3, 50.6 and 53.1 s on `next`'s, run
   alternately on 2026-11-06.
 
-Eight gaps are this item's own. A version's `Requires-Python` in its metadata is not checked, only
+Nine gaps are this item's own. A version's `Requires-Python` in its metadata is not checked, only
 the page's, which pip reads first. A root that installs on none of an environment's versions is
 skipped there without a warning, so `numpy==2.2.6 --python 3.9,3.12` bundles for 3.12 alone and says
 nothing of 3.9. A walk left out of an environment still prints the warnings it raised. The best
@@ -1105,7 +1108,9 @@ are not settled against each other: `pypib a b`, where `a` needs `lib !1.1.0` an
 `lib ^1`, holds each one's best match and not the version both accept. Whether the conflict rule
 spans roots is open, and item 18's files, which hold many roots, make it pressing. An invalid
 `--python` in a run with no PyPI spec is not reported, as `--npmrc` in a run with no npm spec is
-not.
+not. The task that adds a shared version is keyed as an edge with an exact selector of that version
+is, so where an ecosystem's edges can be exact, such an edge settled after it is not recorded as a
+demand; PyPI's edges are ranges.
 
 Item 16 takes the rest. An environment gains a platform, so markers on `sys_platform` and the rest
 are answered and a conflict between edges only a platform decides becomes one. A selected version's
