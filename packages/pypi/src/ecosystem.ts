@@ -35,6 +35,7 @@ import {
 	parseSpecifier,
 	pinsOneVersion,
 	pinsVersion,
+	satisfies,
 	selectMatching,
 } from "./versions.js";
 
@@ -178,12 +179,13 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 	}
 
 	/** Whether a spec's marker can hold on the environment's interpreter. */
-	override conditionHolds(condition: string, environment: string): boolean {
+	override conditionHolds(condition: string, environment: string | undefined): boolean {
 		return markerHolds(condition, this.#markersIn(environment), []) !== false;
 	}
 
-	#markersIn(environment: string): MarkerEnvironment {
-		return this.#environments.get(environment)?.markers ?? NO_ENVIRONMENT;
+	#markersIn(environment: string | undefined): MarkerEnvironment {
+		const known = environment === undefined ? undefined : this.#environments.get(environment);
+		return known?.markers ?? NO_ENVIRONMENT;
 	}
 
 	parseSpec(text: string): Result.Result<PackageSpec, InvalidSpecError> {
@@ -259,8 +261,9 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 					);
 		}
 
-		const { environment = "" } = selection;
-		const python = this.#environments.get(environment)?.python;
+		const { environment } = selection;
+		const python =
+			environment === undefined ? undefined : this.#environments.get(environment)?.python;
 		const fitting =
 			python === undefined
 				? available
@@ -306,11 +309,50 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 		];
 	}
 
+	/**
+	 * The versions every one of `selectors` admits together, best first: the
+	 * specifiers joined into one set, so PEP 440's prerelease rule is applied to
+	 * the set, as pip applies it to the requirements on one project. An exact
+	 * selector keeps its version only where every specifier admits it.
+	 */
+	override sharedVersions(
+		packument: PypiPackument,
+		selectors: ReadonlyArray<Selector>,
+		selection: VersionSelection,
+	): ReadonlyArray<string> {
+		if (selectors.some((selector) => selector._tag === "Tag")) {
+			return super.sharedVersions(packument, selectors, selection);
+		}
+		const exact = new Set(
+			selectors.flatMap((selector) => (selector._tag === "Exact" ? selector.version : [])),
+		);
+		const range = selectors
+			.flatMap((selector) => (selector._tag === "Range" ? selector.range : []))
+			.join(",");
+		if (exact.size > 1) return [];
+		const [pinned] = exact;
+		if (pinned !== undefined) {
+			const specifier = parseSpecifier(range);
+			const spellings = packument.versions[pinned]?.metadata.spellings;
+			return specifier !== undefined &&
+				spellings !== undefined &&
+				satisfies(pinned, specifier, spellings)
+				? [pinned]
+				: [];
+		}
+		const selected = this.selectVersions(
+			packument,
+			{ _tag: "Range", range },
+			{ ...selection, all: true, maxVersions: undefined },
+		);
+		return Result.isSuccess(selected) ? selected.success : [];
+	}
+
 	/** Every dependency whose marker can hold for a package asked for with `extras` in `environment`. */
 	followsEdge(
 		edge: Edge<PypiEdgeMetadata>,
 		extras: ReadonlyArray<string>,
-		environment: string,
+		environment: string | undefined,
 	): boolean {
 		return markerHolds(edge.metadata.marker, this.#markersIn(environment), extras) !== false;
 	}
@@ -322,7 +364,7 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 	override requiresEdge(
 		edge: Edge<PypiEdgeMetadata>,
 		extras: ReadonlyArray<string>,
-		environment: string,
+		environment: string | undefined,
 	): boolean {
 		return markerHolds(edge.metadata.marker, this.#markersIn(environment), extras) === true;
 	}

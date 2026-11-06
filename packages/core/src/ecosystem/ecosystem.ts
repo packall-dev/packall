@@ -1,4 +1,4 @@
-import type * as Result from "effect/Result";
+import * as Result from "effect/Result";
 
 import type { InputFileKind } from "../enums/input-file-kind.js";
 import type { Layout } from "../enums/layout.js";
@@ -79,8 +79,8 @@ export type VersionSelection = {
 	 * The environment the versions are for, one of the ecosystem's
 	 * `environments`. A version that does not install there is not selected.
 	 * An exact selector names its version wherever it is asked, since the
-	 * engine asks for a version it already selected that way. Absent, every
-	 * version counts.
+	 * engine asks for a version it already selected that way. `undefined`
+	 * stands for no one environment, and every version counts.
 	 */
 	readonly environment?: string | undefined;
 };
@@ -217,11 +217,11 @@ export abstract class Ecosystem<EdgeMetadata = unknown, PackageMetadata = unknow
 	 * messages and hands back to `selectVersions`, `followsEdge` and
 	 * `requiresEdge`.
 	 *
-	 * By default one, the empty string, which stands for no one environment:
-	 * every version and edge is judged alike wherever the bundle installs.
+	 * By default one, `undefined`, which stands for no one environment: every
+	 * version and edge is judged alike wherever the bundle installs.
 	 */
-	environments(): ReadonlyArray<string> {
-		return [""];
+	environments(): ReadonlyArray<string | undefined> {
+		return [undefined];
 	}
 
 	/**
@@ -229,8 +229,35 @@ export abstract class Ecosystem<EdgeMetadata = unknown, PackageMetadata = unknow
 	 * `environments`. A spec is resolved only in the environments its
 	 * condition holds in. By default every condition holds everywhere.
 	 */
-	conditionHolds(_condition: string, _environment: string): boolean {
+	conditionHolds(_condition: string, _environment: string | undefined): boolean {
 		return true;
+	}
+
+	/**
+	 * The versions every one of `selectors` admits together, best first, as an
+	 * installation that holds one version reads several dependencies on one
+	 * package. `selection.all` is set.
+	 *
+	 * By default, the versions `selectVersions` selects for each selector on its
+	 * own, intersected. An ecosystem whose rules read a set of selectors other
+	 * than each alone, such as a prerelease admitted by one clause for the
+	 * whole set, answers for the set.
+	 */
+	sharedVersions(
+		packument: Packument<EdgeMetadata, PackageMetadata>,
+		selectors: ReadonlyArray<Selector>,
+		selection: VersionSelection,
+	): ReadonlyArray<string> {
+		let common: ReadonlyArray<string> | undefined;
+		for (const selector of selectors) {
+			const selected = this.selectVersions(packument, selector, selection);
+			const versions = Result.isSuccess(selected) ? selected.success : [];
+			common =
+				common === undefined
+					? versions
+					: common.filter((version) => versions.includes(version));
+		}
+		return (common ?? []).toSorted((a, b) => this.compareVersions(b, a));
 	}
 
 	/**
@@ -256,13 +283,13 @@ export abstract class Ecosystem<EdgeMetadata = unknown, PackageMetadata = unknow
 	 * resolved. `features` are the ones the edge's package was asked for with,
 	 * by a spec or by the edge that reached it. A package asked for with other
 	 * features is asked about again, with those. `environment` is the one of
-	 * `environments` the walk is in, or the empty string where the run follows
-	 * the edge for no one environment, as it does a lockfile's.
+	 * `environments` the walk is in, `undefined` where the run follows the edge
+	 * for no one environment, as it does a lockfile's.
 	 */
 	abstract followsEdge(
 		edge: Edge<EdgeMetadata>,
 		features: ReadonlyArray<string>,
-		environment: string,
+		environment: string | undefined,
 	): boolean;
 
 	/**
@@ -274,7 +301,7 @@ export abstract class Ecosystem<EdgeMetadata = unknown, PackageMetadata = unknow
 	requiresEdge(
 		edge: Edge<EdgeMetadata>,
 		_features: ReadonlyArray<string>,
-		_environment: string,
+		_environment: string | undefined,
 	): boolean {
 		return !edge.optional;
 	}

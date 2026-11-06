@@ -4,9 +4,8 @@ Run after changing the table: python packages/pypi/scripts/check-environments-ta
 Needs `packaging` 26.3 or later. No test runs it, so a suite without Python stays whole.
 
 `--python` names a release series, `3.12`, and for a `cp` tag CPython alone. So a marker's answer
-is checked against every full environment that interpreter stands for: patch releases 0, 4 and 99
-of the series and each patch the marker names with those on either side, CPython and, for a plain
-version, PyPy, each on Linux, Windows and macOS.
+is checked against every full environment that interpreter stands for: patch releases 0 to 99 of
+the series, CPython and, for a plain version, PyPy, each on Linux, Windows and macOS.
 
 A file's `requires-python` admits the series when `packaging` admits one of its patch releases
 from 0 to 99, as pip checks it against the interpreter's version. A marker's `true` or `false`
@@ -15,7 +14,6 @@ differs between them, or one `packaging` cannot give.
 """
 import json
 import pathlib
-import re
 import sys
 
 import packaging
@@ -49,14 +47,12 @@ def check(holds, *what):
         wrong.append(what)
 
 
-def environments(python, marker_text):
+def environments(python):
     """Every full environment an interpreter named as `--python` names it stands for."""
     cpython = python.startswith("cp")
     series = f"{python[2]}.{python[3:]}" if cpython else python
     implementations = [("cpython", "CPython", None)] + ([] if cpython else [("pypy", "PyPy", "7.3.17")])
-    named = {int(patch) for patch in re.findall(re.escape(series) + r"\.(\d+)", marker_text)}
-    patches = {0, 4, 99} | {near for patch in named for near in (patch - 1, patch, patch + 1) if near >= 0}
-    for patch in sorted(patches):
+    for patch in range(100):
         full = f"{series}.{patch}"
         for name, platform_implementation, version in implementations:
             for platform in PLATFORMS:
@@ -94,7 +90,7 @@ for text in table["invalidRequiresPython"]:
 
 for case in table["markers"]:
     marker = Marker(case["marker"])
-    answers = {str(answer(marker, env)) for env in environments(case["python"], case["marker"])}
+    answers = {str(answer(marker, env)) for env in environments(case["python"])}
     expected = case["holds"]
     if expected is None:
         check(len(answers) > 1 or answers == {"undefined"}, "decides", case["marker"], case["python"], answers)

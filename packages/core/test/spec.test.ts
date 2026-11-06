@@ -199,6 +199,7 @@ describe("an ecosystem from elsewhere", () => {
 			installsOneVersion: false,
 			environments: () => rules.environments(),
 			conditionHolds: (...args) => rules.conditionHolds(...args),
+			sharedVersions: (...args) => rules.sharedVersions(...args),
 			namesVersion: (...args) => rules.namesVersion(...args),
 			metadataFiles: (...args) => rules.metadataFiles(...args),
 			followsEdge: (...args) => rules.followsEdge(...args),

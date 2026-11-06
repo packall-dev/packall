@@ -426,8 +426,10 @@ describe("edges", () => {
 	])(
 		"with the marker %j and the extras %j, is followed: %s, and required: %s",
 		(marker, extras, followed, required) => {
-			expect.soft(pypi.followsEdge(edge("<4", { marker }), extras, "")).toBe(followed);
-			expect.soft(pypi.requiresEdge(edge("<4", { marker }), extras, "")).toBe(required);
+			expect.soft(pypi.followsEdge(edge("<4", { marker }), extras, undefined)).toBe(followed);
+			expect
+				.soft(pypi.requiresEdge(edge("<4", { marker }), extras, undefined))
+				.toBe(required);
 		},
 	);
 
@@ -503,7 +505,7 @@ describe("environments", () => {
 			"2.2.6": fitting("2.2.6", ">=3.10"),
 		},
 	};
-	const select = (selector: Selector, environment: string) =>
+	const select = (selector: Selector, environment: string | undefined) =>
 		interpreters.selectVersions(numpy, selector, {
 			all: false,
 			includePrerelease: false,
@@ -528,7 +530,7 @@ describe("environments", () => {
 		[{ _tag: "Range", range: ">=1" }, "CPython 3.9", "2.0.2"],
 		[{ _tag: "Range", range: "<2" }, "Python 3.12", "1.26.4"],
 		[{ _tag: "Exact", version: "2.2.6" }, "CPython 3.9", "2.2.6"],
-		[{ _tag: "Tag", tag: "latest" }, "", "2.2.6"],
+		[{ _tag: "Tag", tag: "latest" }, undefined, "2.2.6"],
 	] as const)(
 		"selects for %j in %j only what installs there: %s",
 		(selector, environment, version) => {
@@ -602,6 +604,38 @@ describe("environments", () => {
 		["sys_platform == 'win32'", "Python 3.12", true],
 	])("applies a spec with the marker %j in %j: %s", (marker, environment, holds) => {
 		expect(interpreters.conditionHolds(marker, environment)).toBe(holds);
+	});
+});
+
+describe("sharedVersions", () => {
+	const project: PypiPackument = {
+		name: "requests",
+		distTags: {},
+		versions: Object.fromEntries(
+			["1.0", "1.5rc1", "2.0"].map((version) => [version, manifest(version)]),
+		),
+	};
+	const shared = (...selectors: ReadonlyArray<Selector>) =>
+		pypi.sharedVersions(project, selectors, { all: true, includePrerelease: false });
+
+	it.each([
+		[[">=1", "<2"], ["1.0"]],
+		[[">1.0", "<2"], ["1.5rc1"]],
+		[[">=1", "!=1.0"], ["2.0"]],
+		[[">=2.1", "<3"], []],
+	])("reads %j as one set, PEP 440's prerelease rule and all: %j", (ranges, versions) => {
+		expect(shared(...ranges.map((range): Selector => ({ _tag: "Range", range })))).toEqual(
+			versions,
+		);
+	});
+
+	it.each([
+		[">=1", ["2.0"]],
+		["<2", []],
+	])("keeps an exact version only where %j admits it: %j", (range, versions) => {
+		expect(shared({ _tag: "Exact", version: "2.0" }, { _tag: "Range", range })).toEqual(
+			versions,
+		);
 	});
 });
 

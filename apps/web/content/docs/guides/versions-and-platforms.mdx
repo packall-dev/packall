@@ -70,12 +70,13 @@ into, and holds what each of them needs. One bundle can carry `numpy` 2.0 for Py
 newer release for 3.13.
 
 **Without `--python`, that is every Python from 3.8 to 3.15.** The run says so before it starts.
-Name the interpreters the target has to keep the bundle to what they need:
+Name the interpreters the target has to keep the bundle to what they need. `pypib` is the command
+that bundles from PyPI alone, and `packall -e pypi` takes the same flags:
 
 ```bash
 pypib numpy --python 3.12
 pypib numpy --python 3.10-3.13
-pypib numpy --python 3.11,3.12
+packall -e pypi numpy --python 3.11,3.12
 ```
 
 `--python all` is the default. A version stands for any implementation of it. A tag such as `cp312` means CPython alone, so a
@@ -90,14 +91,19 @@ also carry an environment marker, which limits the interpreters it is bundled fo
 pypib "tomli; python_version < '3.11'"
 ```
 
+A spec that installs on none of the interpreters fails the run, and so does one whose marker holds
+on none of them.
+
 `--all-versions` and `--max-versions` apply to each interpreter on its own.
 
 Within one interpreter, a project several packages depend on gets the best match for each of them
-and the newest version that satisfies all of them, since pip will install only one. When no
-version satisfies every dependency that is required, the run says which ones disagree. If another
-interpreter can still take the spec, the run leaves out the one with the conflict and warns;
-otherwise it fails. Pin one of the packages that ask to a version whose dependency the others
-accept, or leave that interpreter out with `--python`.
+and the newest version that satisfies all of them, since pip will install only one. A dependency
+of a version pip would not install there does not count. When no version satisfies every
+dependency that is required, the run says which ones disagree. If another interpreter can still
+take the spec, the run leaves out the one with the conflict and warns; otherwise it fails. Pin one
+of the packages that ask to a version whose dependency the others accept, or leave that
+interpreter out with `--python`. Dependencies that only some platforms install, and versions
+whose choices go round in a circle, are warned about rather than failing the run.
 
 `--platform` does not narrow PyPI's files yet, and every file of a selected version is bundled.
 

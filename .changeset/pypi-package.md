@@ -44,9 +44,11 @@ before it starts, and the manifest records them under `options.python`. Each int
 on its own: a version is selected for it only when one of its files' `requires-python` admits some
 release of that series, so a bundle can hold one version of a project for Python 3.9 and another for
 3.13, and a spec no version of which installs on an interpreter is not bundled for it. Within one interpreter a project several dependencies reach also gets the newest version that
-satisfies all of them, beside each one's best match. When none satisfies the ones that are required,
-the spec is not bundled for that interpreter, with a warning naming each and its best match, and the
-run fails when the spec is bundled for no interpreter.
+satisfies all of them, read as one specifier set, beside each one's best match. A dependency of a
+version pip would not install there does not count. When no version satisfies the ones that are
+required, the spec is not bundled for that interpreter, with a warning naming each and its best
+match, and the run fails when the spec is bundled for no interpreter. Dependencies only some
+platforms install, and choices that go round in a circle, warn rather than fail.
 
 A dependency's environment marker is evaluated as PEP 508 says, with the extras its package was
 asked for, by a spec or by another dependency, and with what the interpreter tells: its version, its

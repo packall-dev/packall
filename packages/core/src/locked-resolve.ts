@@ -27,7 +27,7 @@ import type { PackageSpec } from "./spec.js";
 // them answers for that when it reads its lockfiles.
 const LOCKED_FEATURES: ReadonlyArray<string> = [];
 // A lockfile's graph is followed once, for no one environment.
-const LOCKED_ENVIRONMENT = "";
+const LOCKED_ENVIRONMENT = undefined;
 
 /** A pinned version as its registry publishes it, and which registry that is. */
 type LockedManifest = Pick<ResolvedPackage, "manifest" | "registry">;

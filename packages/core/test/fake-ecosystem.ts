@@ -151,7 +151,7 @@ export class FakeEcosystem extends Ecosystem<undefined, FakeMetadata> {
 	readonly limits: Array<number | undefined> = [];
 	readonly lockfiles = [{ name: "fake.lock", format: "fake" }];
 	/** The environment in each call to `followsEdge`, in order. */
-	readonly followedIn: Array<string> = [];
+	readonly followedIn: Array<string | undefined> = [];
 	override readonly installsOneVersion: boolean;
 
 	constructor(
@@ -162,7 +162,7 @@ export class FakeEcosystem extends Ecosystem<undefined, FakeMetadata> {
 		this.installsOneVersion = options.oneVersion === true;
 	}
 
-	override environments(): ReadonlyArray<string> {
+	override environments(): ReadonlyArray<string | undefined> {
 		return this.options.environments ?? super.environments();
 	}
 
@@ -189,7 +189,7 @@ export class FakeEcosystem extends Ecosystem<undefined, FakeMetadata> {
 	}
 
 	/** A spec written `<spec> if <environment>` applies in that environment alone. */
-	override conditionHolds(condition: string, environment: string): boolean {
+	override conditionHolds(condition: string, environment: string | undefined): boolean {
 		return condition === environment;
 	}
 
@@ -273,7 +273,7 @@ export class FakeEcosystem extends Ecosystem<undefined, FakeMetadata> {
 					selector.range,
 					available,
 					undefined,
-					environment === "" ? undefined : environment,
+					environment,
 				),
 			);
 		}
@@ -294,7 +294,7 @@ export class FakeEcosystem extends Ecosystem<undefined, FakeMetadata> {
 	followsEdge(
 		edge: Edge<undefined>,
 		features: ReadonlyArray<string>,
-		environment: string,
+		environment: string | undefined,
 	): boolean {
 		this.edges.add(edge.name);
 		this.followedIn.push(environment);
@@ -308,7 +308,7 @@ export class FakeEcosystem extends Ecosystem<undefined, FakeMetadata> {
 	override requiresEdge(
 		edge: Edge<undefined>,
 		features: ReadonlyArray<string>,
-		environment: string,
+		environment: string | undefined,
 	): boolean {
 		const somewhere = prefixed(edge.requirement, "maybe:");
 		return (
