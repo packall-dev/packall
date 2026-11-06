@@ -949,6 +949,42 @@ describe("resolve — one version in an environment", () => {
 		expect.soft(resolution.warnings).toEqual([]);
 	});
 
+	it.each([
+		["p first", { p: "^1.0.0", q: "^1.0.0", w: "1.0.0", r: "^2.0.0" }],
+		["q first", { q: "^1.0.0", w: "1.0.0", p: "^1.0.0", r: "^2.0.0" }],
+	])(
+		"does not count a demand whose package a later choice retires, with %s",
+		async (_, dependencies) => {
+			// `q` settles on 1.0.0, so `q` 1.1.0's `p ~1.0.0` never applies, `p` is installed at 1.1.0,
+			// and `p` 1.0.0's `r ~1.0.0` disagrees with nothing pip meets.
+			const retired: Catalog = {
+				app: { "1.0.0": { dependencies } },
+				w: { "1.0.0": { dependencies: { q: "!1.1.0" } } },
+				q: { "1.0.0": {}, "1.1.0": { dependencies: { p: "~1.0.0" } } },
+				p: { "1.0.0": { dependencies: { r: "~1.0.0" } }, "1.1.0": {} },
+				r: { "1.0.0": {}, "2.0.0": {} },
+			};
+			const resolution = await run(
+				resolve([parseSpec("app@1.0.0")], inOne(["here"])),
+				retired,
+			);
+
+			expect
+				.soft(names(resolution.packages))
+				.toEqual([
+					"app@1.0.0",
+					"p@1.0.0",
+					"p@1.1.0",
+					"q@1.0.0",
+					"q@1.1.0",
+					"r@1.0.0",
+					"r@2.0.0",
+					"w@1.0.0",
+				]);
+			expect.soft(resolution.warnings).toEqual([]);
+		},
+	);
+
 	it("leaves out an environment with a conflict when the root resolves in another", async () => {
 		const split: Catalog = {
 			...catalog,

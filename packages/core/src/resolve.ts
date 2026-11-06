@@ -107,6 +107,8 @@ type Task = {
 	readonly optional: boolean;
 	/** The package version whose edge asked, by its `answerKey`. A root has none. */
 	readonly parent?: { readonly key: string; readonly version: string } | undefined;
+	/** Whether the task asks for the version a package's disagreeing demands settled on. */
+	readonly shared?: boolean | undefined;
 };
 
 /** The key of a package at one version, in the ecosystem with the id `ecosystem`. */
@@ -517,96 +519,177 @@ const warnLeftOut = (
 };
 
 /**
- * What one package's demands come to in an ecosystem that installs one
- * version: the tasks that add the version satisfying all of them, or the
- * required ones when none satisfies all. Warns naming the demands that
- * version leaves out, and fails with `VersionConflictError` when no version
- * satisfies the required ones.
- *
- * A demand counts only while the package that makes it can be the one
- * installed: one made by a version that lost to another in `chosen` is one
- * the installation never meets. The version taken is recorded in `chosen`.
+ * The demands that count while `installed` holds: one made by a version the
+ * installation does not hold is one it never meets. A root's always counts,
+ * and so does one whose package `installed` has not judged yet.
  */
-const settleDemands = (
-	state: WalkState,
+const liveDemands = (
 	asked: ReadonlyArray<Demand>,
-	chosen: Map<string, string>,
+	installed: ReadonlyMap<string, ReadonlySet<string>>,
+): ReadonlyArray<Demand> =>
+	asked.filter(({ task: { parent } }) => {
+		const versions = parent === undefined ? undefined : installed.get(parent.key);
+		return versions === undefined || parent === undefined || versions.has(parent.version);
+	});
+
+/** The versions of a package an installation holds, given what its live demands came to. */
+const installedBy = (live: ReadonlyArray<Demand>, judged: Judgement): ReadonlySet<string> =>
+	judged._tag === "Shared"
+		? new Set([judged.version])
+		: new Set(live.flatMap((demand) => demand.versions));
+
+/** What one package's live demands come to. */
+type Judgement =
+	/** Fewer than two selectors ask, so each edge's best match is all it needs. */
+	| { readonly _tag: "Agreed" }
+	/**
+	 * `version` satisfies every demand in `satisfied`, and none of `left`,
+	 * which are optional.
+	 */
+	| {
+			readonly _tag: "Shared";
+			readonly version: string;
+			readonly satisfied: ReadonlyArray<Demand>;
+			readonly left: ReadonlyArray<Demand>;
+	  }
+	/** No version satisfies the required demands, or there are none and no version satisfies all. */
+	| {
+			readonly _tag: "Conflict";
+			readonly required: ReadonlyArray<Demand>;
+			readonly live: ReadonlyArray<Demand>;
+	  };
+
+/**
+ * Judges one package's live demands in an ecosystem that installs one
+ * version: the best version that satisfies all of them, or else the required
+ * ones.
+ */
+const judgeDemands = (
+	state: WalkState,
+	live: ReadonlyArray<Demand>,
 	environment: string,
 	options: ResolveOptions,
-): Result.Result<ReadonlyArray<Task>, VersionConflictError> => {
-	const live = asked.filter(({ task: { parent } }) => {
-		const taken = parent === undefined ? undefined : chosen.get(parent.key);
-		return taken === undefined || taken === parent?.version;
-	});
+): Judgement => {
 	const [first] = live;
 	const answer = first && state.packuments.get(answerKey(first.task.ecosystem, first.task.name));
 	const selectors = new Set(live.map((demand) => formatSelector(demand.task.selector)));
-	if (first === undefined || answer === undefined || selectors.size < 2) {
-		return Result.succeed([]);
-	}
+	if (first === undefined || answer === undefined || selectors.size < 2)
+		return { _tag: "Agreed" };
 
-	const { ecosystem: id, name } = first.task;
-	const ecosystem = ecosystemOf(id, options.ecosystems);
+	const ecosystem = ecosystemOf(first.task.ecosystem, options.ecosystems);
 	const admitted = admittedBy(ecosystem, answer.packument, environment, options);
 	const required = live.filter((demand) => !demand.task.optional);
 	const shared =
 		bestShared(ecosystem, live, admitted) ?? bestShared(ecosystem, required, admitted);
-	const printed = `${ecosystem === options.ecosystems.default ? "" : `${id}:`}${name}`;
-	if (shared === undefined && required.length > 0) {
-		const demands = required.map((demand) => describeDemand(ecosystem, demand));
-		return Result.fail(new VersionConflictError(printed, environment, demands));
-	}
-
-	const satisfied = live.filter(
-		(demand) => shared !== undefined && admitted(demand).includes(shared),
-	);
+	if (shared === undefined) return { _tag: "Conflict", required, live };
+	const satisfied = live.filter((demand) => admitted(demand).includes(shared));
 	const left = live.filter((demand) => !satisfied.includes(demand));
-	if (left.length > 0) warnLeftOut(state, ecosystem, printed, left, environment);
-	if (shared === undefined) return Result.succeed([]);
-	chosen.set(answerKey(id, name), shared);
-	const selector: Selector = { _tag: "Exact", version: shared };
+	return { _tag: "Shared", version: shared, satisfied, left };
+};
+
+/** One `installed` map as text, to tell whether a pass changed it. */
+const installedKey = (installed: ReadonlyMap<string, ReadonlySet<string>>): string =>
+	JSON.stringify([...installed].map(([key, versions]) => [key, [...versions].toSorted()]));
+
+/**
+ * The versions of each package the installation holds: the one its live
+ * demands settle on where they disagree, or else each one's best match, and
+ * none when no demand on it counts. Computed afresh until a pass changes
+ * nothing, since what one package holds decides which demands on another
+ * count. Stops after as many passes as there are packages, keeping the last.
+ */
+const settleInstalled = (
+	state: WalkState,
+	demands: ReadonlyMap<string, ReadonlyArray<Demand>>,
+	environment: string,
+	options: ResolveOptions,
+): ReadonlyMap<string, ReadonlySet<string>> => {
+	let installed = new Map<string, ReadonlySet<string>>();
+	for (let pass = 0; pass <= demands.size; pass++) {
+		const next = new Map<string, ReadonlySet<string>>();
+		for (const [key, asked] of demands) {
+			const live = liveDemands(asked, installed);
+			next.set(key, installedBy(live, judgeDemands(state, live, environment, options)));
+		}
+		const same = installedKey(next) === installedKey(installed);
+		installed = next;
+		if (same) break;
+	}
+	return installed;
+};
+
+/** A package whose live demands disagree, by one of its demands, and what they came to. */
+type Unmet = { readonly asked: Demand; readonly judged: Judgement };
+
+/** The tasks that ask for a package's shared version, for each demand it satisfies, not added before. */
+const sharedTasks = (judged: Judgement, emitted: Set<string>): ReadonlyArray<Task> => {
+	if (judged._tag !== "Shared") return [];
+	const selector: Selector = { _tag: "Exact", version: judged.version };
 	const tasks: Array<Task> = [];
-	for (const { task } of satisfied) tasks.push({ ...task, selector });
-	return Result.succeed(tasks);
+	for (const { task } of judged.satisfied) {
+		const shared: Task = { ...task, selector, shared: true };
+		if (emitted.has(taskId(shared))) continue;
+		emitted.add(taskId(shared));
+		tasks.push(shared);
+	}
+	return tasks;
 };
 
 /**
- * The tasks each package's demands add once a walk has nothing left to
- * expand, for the packages another edge has reached since `judged` last saw
- * them.
+ * Fails with `VersionConflictError` for the first package whose required
+ * demands no version satisfies, and otherwise warns about each optional
+ * demand a package's version leaves out.
+ */
+const reportUnmet = (
+	state: WalkState,
+	unmet: ReadonlyArray<Unmet>,
+	environment: string,
+	options: ResolveOptions,
+): Result.Result<ReadonlyArray<Task>, VersionConflictError> => {
+	for (const { asked, judged } of unmet) {
+		const { ecosystem: id, name } = asked.task;
+		const ecosystem = ecosystemOf(id, options.ecosystems);
+		const printed = `${ecosystem === options.ecosystems.default ? "" : `${id}:`}${name}`;
+		if (judged._tag === "Conflict" && judged.required.length > 0) {
+			const listed = judged.required.map((demand) => describeDemand(ecosystem, demand));
+			return Result.fail(new VersionConflictError(printed, environment, listed));
+		}
+		const left =
+			judged._tag === "Shared" ? judged.left : judged._tag === "Conflict" ? judged.live : [];
+		if (left.length > 0) warnLeftOut(state, ecosystem, printed, left, environment);
+	}
+	return Result.succeed([]);
+};
+
+/**
+ * The tasks a walk's demands add once it has nothing left to expand: the
+ * version each package settles on, for each demand it satisfies, where that
+ * task has not been added before. `emitted` holds the ones that have.
  *
- * A package with a conflict is judged again after another package takes a
- * shared version, since that can retire the demands that disagree. The walk
- * fails only on a conflict that nothing else this pass could change.
+ * Only once nothing is left to add does a package whose required demands no
+ * version satisfies fail the walk with `VersionConflictError`, and one whose
+ * shared version leaves optional demands out warn, since walking what was
+ * added can retire either.
  */
 const settleWalk = (
 	state: WalkState,
 	demands: ReadonlyMap<string, ReadonlyArray<Demand>>,
-	judged: Map<string, number>,
-	chosen: Map<string, string>,
+	emitted: Set<string>,
 	environment: string,
 	options: ResolveOptions,
 ): Result.Result<ReadonlyArray<Task>, VersionConflictError> => {
+	const installed = settleInstalled(state, demands, environment, options);
 	const added: Array<Task> = [];
-	for (;;) {
-		let conflict: VersionConflictError | undefined;
-		let changed = false;
-		for (const [key, asked] of demands) {
-			if (judged.get(key) === asked.length) continue;
-			const before = chosen.get(key);
-			const settled = settleDemands(state, asked, chosen, environment, options);
-			if (Result.isFailure(settled)) {
-				conflict ??= settled.failure;
-				continue;
-			}
-			judged.set(key, asked.length);
-			changed ||= chosen.get(key) !== before;
-			added.push(...settled.success);
-		}
-		// Walking what was added may retire the conflict's demands in turn.
-		if (conflict === undefined || added.length > 0) return Result.succeed(added);
-		if (!changed) return Result.fail(conflict);
+	const unmet: Array<Unmet> = [];
+	for (const asked of demands.values()) {
+		const judged = judgeDemands(state, liveDemands(asked, installed), environment, options);
+		const [first] = asked;
+		if (first !== undefined && judged._tag !== "Agreed") unmet.push({ asked: first, judged });
+		added.push(...sharedTasks(judged, emitted));
 	}
+	return added.length > 0
+		? Result.succeed(added)
+		: reportUnmet(state, unmet, environment, options);
 };
 
 /** Records that `task` produced `kept` in a walk, where its ecosystem installs one version. */
@@ -616,6 +699,8 @@ const recordDemand = (
 	kept: ReadonlyArray<PackageManifest>,
 	options: ResolveOptions,
 ): void => {
+	// A shared version's own task is the walk's answer to its demands, not one of them.
+	if (task.shared === true) return;
 	if (!ecosystemOf(task.ecosystem, options.ecosystems).installsOneVersion) return;
 	const key = answerKey(task.ecosystem, task.name);
 	const demand = { task, versions: kept.map((manifest) => manifest.version) };
@@ -660,11 +745,9 @@ const walk = (
 		const staged = new Map<PackageKey, ResolvedPackage>();
 		let fresh = 0;
 		// For an ecosystem that installs one version, every task that produced
-		// packages, by `answerKey`, and how many each package was last judged with.
+		// packages, by `answerKey`, and the tasks settling them has added.
 		const demands = new Map<string, Array<Demand>>();
-		const judged = new Map<string, number>();
-		// The version each such package settled on, where demands disagreed.
-		const chosen = new Map<string, string>();
+		const emitted = new Set<string>();
 		// A package asked for with other features has other edges, so it is
 		// expanded once for each set of them.
 		const expanded = new Set<string>();
@@ -782,7 +865,7 @@ const walk = (
 			// reached may need one more version, whose edges are walked in turn.
 			if (frontier.length === 0) {
 				frontier = yield* Effect.fromResult(
-					settleWalk(state, demands, judged, chosen, environment, options),
+					settleWalk(state, demands, emitted, environment, options),
 				);
 			}
 		}

@@ -1010,12 +1010,14 @@ no "Ecosystems #15" among its sub-issues.
   the walk fails with `VersionConflictError`, which names each required edge and its best match. A
   shared version is recorded with the reason of the first edge to ask, as the walk already records
   two edges that ask for one pair. npm's `installsOneVersion` is `false`.
-- **An edge of a version that lost to a shared one does not count.** Each edge's best match is still
-  walked, so its dependencies are bundled, but the installation holds the shared version, and the
-  loser's demands are ones it never meets. Without that, `x ^1` and `x !1.1.0`, settled on 1.0.0,
-  would let `x` 1.1.0's `z ^2` conflict with a `z ~1` pip satisfies. A package whose demands
-  conflict is judged again once another package settles, and the walk fails only on a conflict
-  nothing settled since could retire.
+- **A demand counts only while the installation holds the version that makes it.** Each edge's best
+  match is still walked, so its dependencies are bundled, but where `x ^1` and `x !1.1.0` settle on
+  1.0.0 the installation never holds `x` 1.1.0, and its `z ^2` cannot conflict with a `z ~1` pip
+  satisfies. What a package holds is its shared version where its demands disagree, otherwise each
+  one's best match, and nothing when no demand on it counts. One package's answer decides which
+  demands on another count, so whenever a walk runs dry the answers are computed afresh until a pass
+  changes none, and the shared versions' own tasks are not demands. Only once nothing is left to
+  walk does a conflict fail the walk, or an optional demand left out warn.
 - **An environment a root's walk cannot complete is left out for that root, with a warning, and the
   run fails only when the root is resolved in none.** One no version of the root installs on is
   skipped without a warning. With every interpreter from 3.8 by default, a closure
