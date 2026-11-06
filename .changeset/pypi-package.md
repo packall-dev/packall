@@ -10,8 +10,11 @@ pypib requests==2.32.3 --layout flat
 ```
 
 `pypib` reads a project's name with a PEP 440 specifier, `requests>=2.31,<3`, or without one for
-the newest final release that is not yanked, or a prerelease under `--include-prerelease`. Extras,
-markers and direct references are refused as not supported yet. It bundles every file the index
+the newest final release that is not yanked, or a prerelease under `--include-prerelease`. A spec is
+a PEP 508 requirement, so it may name extras, `requests[socks]==2.32.3`, whose dependencies are then
+bundled too, and its specifier may be in parentheses. A spec with an environment marker is refused as
+not supported yet. A direct reference, `name @ url`, is refused, since no index serves it, and
+`requests@2.32.3` suggests `requests==2.32.3`. It bundles every file the index
 lists for the version selected, wheels and sdists, each under
 the name the index served it as, and checks each against the sha256 the index published. It
 refuses `--file`. Its `--registry` values are Simple API indexes: the first is asked, the next
@@ -33,11 +36,16 @@ other satisfies it. Spellings PEP 440 calls equal, such as `1.0-RC1` and `1.0rc1
 with all their files, and `==1.0` also takes `1.0.0` or `1.0+cpu`. `===` compares against every
 spelling a version's files use. Two limits apply. A version with a number of more than 15 significant
 digits outside its local part, or one PEP 440 cannot read, is selected only by a `===` that spells it.
-`===` takes letters, digits and `.!+_*-` only. `--force-spec` takes a bare name or a pin. A dependency asked for only with an extra, such as
-`extra == 'socks'`, is not followed, since no spec asks for an extra yet. Any other environment
-marker is not evaluated: the dependency is followed for every environment, and the run carries on
-without it when it cannot be resolved. A direct reference, `name @ url`, is named in a warning and
-skipped.
+`===` takes letters, digits and `.!+_*-` only. `--force-spec` takes a bare name or a pin.
+
+A dependency's environment marker is evaluated as PEP 508 says, with the extras its package was
+asked for, by a spec or by another dependency, and with no interpreter or platform chosen yet. A
+dependency whose marker cannot hold, such as `extra == 'socks'` when no spec or dependency asks for
+`socks`, is not followed. One whose marker holds in every environment is required. One the
+interpreter or platform decides is followed, and the run carries on without it when it cannot be
+resolved. A `Requires-Dist` line whose marker does not read is not a requirement, and is skipped without a
+warning. A direct reference,
+`name @ url`, is named in a warning and skipped.
 
 The main entry exports `PypiEcosystem`, PyPI's `Ecosystem` for `@packall/core`, and the backend:
 `make` and `layer` build a `Registry` that reads PEP 691 JSON project pages, configured by

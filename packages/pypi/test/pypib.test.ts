@@ -50,10 +50,12 @@ afterEach(async () => {
 });
 
 /** Runs `pypib` against an index at pypi.org's URL that holds the recorded projects, `requests` as given. */
-const pypib = async (argv: ReadonlyArray<string>, requests: Project = recorded("requests")) => {
-	const index = makeFakeIndex([requests, ...DEPENDENCIES.map(([name]) => servable(name))], {
-		indexUrl: DEFAULT_INDEX,
-	});
+const pypib = async (
+	argv: ReadonlyArray<string>,
+	requests: Project = recorded("requests"),
+	others: ReadonlyArray<string> = [...DEPENDENCIES.map(([name]) => name), "pysocks"],
+) => {
+	const index = makeFakeIndex([requests, ...others.map(servable)], { indexUrl: DEFAULT_INDEX });
 	const lines: Array<string> = [];
 	const capturing: Console.Console = Object.assign(Object.create(globalThis.console), {
 		log: (...parts: ReadonlyArray<unknown>) => void lines.push(parts.join(" ")),
@@ -231,12 +233,59 @@ describe("pypib", () => {
 		expect.soft(lines).toContain(`pypib ${written}`);
 	});
 
-	it("refuses an extra before asking the index", async () => {
-		const { printed, log } = await pypib(["requests[socks]==2.32.3", "--dry-run"]);
+	it("bundles what an extra asks for, and prints the extra to run again", async () => {
+		const out = join(dir, "out");
+		const { printed } = await pypib([
+			"requests[socks]==2.32.3",
+			"--layout",
+			"flat",
+			"--out",
+			out,
+		]);
+		const manifest = JSON.parse(await readFile(join(out, "bundle-manifest.json"), "utf8"));
+		const dryRun = await pypib(["requests[socks]==2.32.3", "--dry-run"]);
+
+		expect.soft(printed).toContain("./out/PySocks-1.7.1-py3-none-any.whl");
+		expect.soft(dryRun.printed).toContain("requests → 2.32.3  (6 packages in closure)");
+		expect.soft(dryRun.printed).toContain('pypib "requests[socks]==2.32.3"');
+		expect.soft(manifest.roots).toMatchObject([{ spec: "requests[socks]==2.32.3" }]);
+		expect
+			.soft(
+				manifest.packages.find(
+					(entry: { readonly name: string }) => entry.name === "pysocks",
+				),
+			)
+			.toMatchObject({ version: "1.7.1", reasons: ["requires:requests==2.32.3"] });
+	});
+
+	it("leaves out what an extra asks for when the spec names none", async () => {
+		const { printed, log } = await pypib(["requests==2.32.3", "--dry-run"]);
+
+		expect.soft(printed).toContain("requests → 2.32.3  (5 packages in closure)");
+		expect.soft(log.some((request) => request.includes("pysocks"))).toBe(false);
+	});
+
+	it("fails when what an extra asks for cannot be resolved", async () => {
+		const { printed } = await pypib(
+			["requests[socks]==2.32.3", "--dry-run"],
+			recorded("requests"),
+			DEPENDENCIES.map(([name]) => name),
+		);
+
+		expect.soft(printed).toContain("pysocks");
+		expect.soft(printed).not.toContain("Dry run");
+		expect.soft(printed).not.toContain("could not be resolved and was skipped");
+	});
+
+	it("refuses a marker on a spec before asking the index", async () => {
+		const { printed, log } = await pypib([
+			'requests==2.32.3; python_version >= "3.8"',
+			"--dry-run",
+		]);
 
 		expect
 			.soft(printed)
-			.toContain("extras, markers and direct references are not supported for PyPI yet");
+			.toContain("an environment marker on a spec is not supported for PyPI yet");
 		expect.soft(log).toEqual([]);
 	});
 

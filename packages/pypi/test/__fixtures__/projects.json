@@ -33,5 +33,10 @@
 		"versions": ["2.8.0"],
 		"files": ["urllib3-2.8.0-py3-none-any.whl"],
 		"metadata": ["urllib3-2.8.0-py3-none-any.whl"]
+	},
+	"pysocks": {
+		"versions": ["1.7.1"],
+		"files": ["PySocks-1.7.1-py3-none-any.whl"],
+		"metadata": ["PySocks-1.7.1-py3-none-any.whl"]
 	}
 }

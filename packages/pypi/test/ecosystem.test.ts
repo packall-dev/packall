@@ -88,6 +88,8 @@ describe("parseSpec", () => {
 		["requests==2.*", "==2.*"],
 		["requests!=2.0", "!=2.0"],
 		["requests==2.0,!=2.1", "==2.0,!=2.1"],
+		["requests (>=2.0)", ">=2.0"],
+		["requests ( >= 2.0 , < 3 , )", ">=2.0,<3"],
 	])("reads %j as the range %s", (text, range) => {
 		expect(Result.getOrThrow(pypi.parseSpec(text)).selector).toEqual({ _tag: "Range", range });
 	});
@@ -100,28 +102,61 @@ describe("parseSpec", () => {
 	});
 
 	it.each([
-		"==1.0",
-		"requests[socks]==2.32.3",
-		'requests==2.32.3; python_version>"3.8"',
-		"requests @ https://example.com/requests.whl",
-		"requests@2.32.3",
-	])("refuses %j as not supported yet", (text) => {
-		const result = pypi.parseSpec(text);
+		["requests[socks]==2.32.3", ["socks"], "==2.32.3"],
+		[
+			"requests [ Socks , use_chardet_on_py3 ] >= 2.31",
+			["socks", "use-chardet-on-py3"],
+			">=2.31",
+		],
+		["requests[socks,SOCKS]", ["socks"], undefined],
+	])("reads %j with the extras %j", (text, features, range) => {
+		const spec = Result.getOrThrow(pypi.parseSpec(text));
 
-		expect(Result.isFailure(result) && result.failure.reason).toBe(
-			"extras, markers and direct references are not supported for PyPI yet",
-		);
+		expect.soft(spec.name).toBe("requests");
+		expect.soft(spec.features).toEqual(features);
+		expect
+			.soft(spec.selector)
+			.toEqual(
+				range === undefined ? { _tag: "Tag", tag: "latest" } : { _tag: "Range", range },
+			);
+	});
+
+	it("gives a spec without extras no features", () => {
+		expect(Result.getOrThrow(pypi.parseSpec("requests[]")).features).toBeUndefined();
 	});
 
 	it.each([
 		["", "spec is empty"],
+		["==1.0", "it names no project"],
+		[
+			'requests==2.32.3; python_version>"3.8"',
+			"an environment marker on a spec is not supported for PyPI yet",
+		],
+		[
+			"requests @ https://example.com/requests.whl",
+			"a direct reference, which no index serves; download the file itself",
+		],
+		["requests@2.32.3", '"@" is not a version pin for PyPI; write requests==2.32.3'],
+		[
+			"requests[socks]@2.32.3",
+			'"@" is not a version pin for PyPI; write requests[socks]==2.32.3',
+		],
+		[
+			"requests@latest",
+			'"@" is not a version pin for PyPI; write requests for the newest release, or requests== and a version',
+		],
+		["requests ==2 32", "not a PEP 508 requirement"],
+		["requests[socks", "not a PEP 508 requirement"],
+		["requests[socks extra]", "not a PEP 508 requirement"],
+		["requests ,", "not a PEP 508 requirement"],
+		["requests>=1,,<2", "not a PEP 508 requirement"],
+		["requests;", "not a PEP 508 requirement"],
+		["requests (>=2.0) <3", "not a PEP 508 requirement"],
 		["-requests==1.0", '"-requests" is not a valid project name'],
 		["requests.==1.0", '"requests." is not a valid project name'],
 		["requests==foo", '"==foo" is not a PEP 440 version specifier'],
 		["requests>=two", '">=two" is not a PEP 440 version specifier'],
 		["requests 2.0", '"2.0" is not a PEP 440 version specifier'],
-		["requests (>=2.0)", '"(>=2.0)" is not a PEP 440 version specifier'],
-		["requests ,", '"," is not a PEP 440 version specifier'],
 		["foo===$(echo)", '"===$(echo)" is not a PEP 440 version specifier'],
 		["foo===`echo`", '"===`echo`" is not a PEP 440 version specifier'],
 		['foo===a"', '"===a"" is not a PEP 440 version specifier'],
@@ -136,11 +171,17 @@ describe("printing", () => {
 	it("writes a package and a spec as PEP 508 pins them", () => {
 		expect.soft(pypi.formatPackage("requests", "2.32.3")).toBe("requests==2.32.3");
 		expect
-			.soft(pypi.formatSpec("requests", { _tag: "Exact", version: "2.32.3" }))
+			.soft(pypi.formatSpec("requests", { _tag: "Exact", version: "2.32.3" }, []))
 			.toBe("requests==2.32.3");
 		expect
-			.soft(pypi.formatSpec("idna", { _tag: "Range", range: "<4,>=2.5" }))
+			.soft(pypi.formatSpec("idna", { _tag: "Range", range: "<4,>=2.5" }, []))
 			.toBe("idna<4,>=2.5");
+		expect
+			.soft(pypi.formatSpec("requests", { _tag: "Range", range: ">=2.31" }, ["socks"]))
+			.toBe("requests[socks]>=2.31");
+		expect
+			.soft(pypi.formatSpec("requests", { _tag: "Tag", tag: "latest" }, ["a", "b"]))
+			.toBe("requests[a,b]");
 		expect.soft(pypi.fileSafeName("requests", "2.32.3")).toBe("requests==2.32.3");
 	});
 });
@@ -340,24 +381,43 @@ describe("selectVersions", () => {
 
 describe("edges", () => {
 	it.each([
-		[undefined, true],
-		["python_version < '3.10'", true],
-		["extra == 'socks'", false],
-		["python_full_version >= '3.8' and extra == \"nox\"", false],
-		["'test' == extra", false],
-		["extra == 'a' or sys_platform == 'win32'", true],
-		["platform_machine == 'extra' and extra != 'x'", true],
-		["extra == ''", true],
-		['"" == extra', true],
-	])("with the marker %j, is followed: %s", (marker, followed) => {
-		expect(pypi.followsEdge(edge("<4", { marker }))).toBe(followed);
-	});
+		[undefined, [], true, true],
+		["python_version < '3.10'", [], true, false],
+		["extra == 'socks'", [], false, false],
+		["extra == 'socks'", ["socks"], true, true],
+		["extra == 'Use_Chardet'", ["use-chardet"], true, true],
+		["extra == 'socks'", ["other"], false, false],
+		["python_full_version >= '3.8' and extra == \"nox\"", [], false, false],
+		["python_full_version >= '3.8' and extra == \"nox\"", ["nox"], true, false],
+		["'test' == extra", [], false, false],
+		["extra == 'a' or sys_platform == 'win32'", [], true, false],
+		["extra == 'a' or sys_platform == 'win32'", ["a"], true, true],
+		["platform_machine == 'extra' and extra != 'x'", [], true, false],
+		["extra != 'x'", ["x"], true, true],
+		["extra == ''", [], true, true],
+		['"" == extra', [], true, true],
+	])(
+		"with the marker %j and the extras %j, is followed: %s, and required: %s",
+		(marker, extras, followed, required) => {
+			expect.soft(pypi.followsEdge(edge("<4", { marker }), extras)).toBe(followed);
+			expect.soft(pypi.requiresEdge(edge("<4", { marker }), extras)).toBe(required);
+		},
+	);
 
 	it("points a specifier at its project", () => {
 		expect(pypi.edgeTarget(edge("<4,>=2.5"))).toEqual({
 			_tag: "Registry",
 			name: "idna",
 			selector: { _tag: "Range", range: "<4,>=2.5" },
+		});
+	});
+
+	it("asks its project for the extras the dependency names", () => {
+		expect(pypi.edgeTarget(edge(">=1.21.1", { extras: ["socks"] }))).toEqual({
+			_tag: "Registry",
+			name: "idna",
+			selector: { _tag: "Range", range: ">=1.21.1" },
+			features: ["socks"],
 		});
 	});
 

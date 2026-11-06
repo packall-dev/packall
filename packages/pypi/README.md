@@ -12,10 +12,18 @@ from every ecosystem packall supports.
 pypib requests==2.32.3 --layout flat
 ```
 
-`pypib` reads a project's name with a PEP 440 specifier, `requests>=2.31,<3`, or without one for
-the newest final release that is not yanked, and bundles every file the index lists for the version selected, each under the name the index served it as. It follows each package's dependencies, read
-from its wheel's metadata or its sdist's `PKG-INFO`, except those only an extra asks for. It reads
-no input file.
+`pypib` reads a PEP 508 requirement: a project's name, its extras if any, and a PEP 440 specifier,
+`requests[socks]>=2.31,<3`, or no specifier for the newest final release that is not yanked. It
+bundles every file the index lists for the version selected, each under the name the index served
+it as. It follows each package's dependencies, read from its wheel's metadata or its sdist's
+`PKG-INFO`, with the ones its extras ask for. It reads no input file.
+
+A dependency's environment marker is evaluated with the extras asked for and with no interpreter or
+platform chosen yet. A dependency whose marker cannot hold, such as `extra == 'socks'` when nothing
+asks for `socks`, is left out. One whose marker the interpreter or platform decides is bundled, and the run carries on
+without it when it cannot be resolved. A spec with a marker is refused for now, and so is a direct
+reference, `name @ url`, which no index serves. A dependency that is one is named in a warning and
+skipped.
 
 Two limits on PEP 440 apply. A version with a number of more than 15 significant digits outside its
 local part is selected only by a `===` that spells it, as is one PEP 440 cannot read. `===` takes

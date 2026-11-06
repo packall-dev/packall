@@ -20,8 +20,9 @@ import {
 	VersionNotFoundError,
 } from "@packall/core";
 import { importGuideSection } from "./import-guide.js";
+import type { MarkerEnvironment } from "./marker.js";
+import { evaluateMarker, parseMarker } from "./marker.js";
 import type { PypiEdgeMetadata } from "./metadata/core-metadata.js";
-import { requiresExtra } from "./metadata/requirement.js";
 import { normalizeName } from "./names.js";
 import type { PypiManifest, PypiPackageMetadata, PypiPackument } from "./project-page.js";
 import { parseSpec } from "./spec.js";
@@ -39,6 +40,24 @@ export type PypiManifestEntry = {
 	/** Each digest the index published for the file, by algorithm: `{ sha256: "…" }`. */
 	readonly hashes: Readonly<Record<string, string>>;
 };
+
+// No interpreter or platform is chosen for a run yet, so a marker knows only
+// which extras were asked for.
+const ENVIRONMENT: MarkerEnvironment = {};
+
+/** Whether an edge's marker holds for a package asked for with `extras`, or `undefined` when the environment decides. */
+const markerHolds = (
+	edge: Edge<PypiEdgeMetadata>,
+	extras: ReadonlyArray<string>,
+): boolean | undefined => {
+	const { marker } = edge.metadata;
+	if (marker === undefined) return true;
+	const read = parseMarker(marker);
+	return read === undefined ? undefined : evaluateMarker(read, ENVIRONMENT, extras);
+};
+
+const withExtras = (name: string, extras: ReadonlyArray<string>): string =>
+	extras.length === 0 ? name : `${name}[${extras.join(",")}]`;
 
 const isWheel = (dist: PackageDist): boolean => dist.filename.toLowerCase().endsWith(".whl");
 
@@ -86,14 +105,17 @@ const selectSpecified = (
  * PyPI's rules for specs, versions, dependencies and a bundle's files, for
  * composing into a router with `makeEcosystems`.
  *
- * A spec is a project's name, with or without a PEP 440 specifier, and takes
- * every file the index lists for the version it selects. A specifier takes its
- * newest release that is not yanked, and a prerelease only where PEP 440 admits
- * one.
- * A dependency asked for only with an extra is not followed, since no spec
- * asks for an extra. Any other environment marker is not evaluated: its
- * dependency is followed, and the run carries on without it when it cannot be
- * resolved. It reads no input file.
+ * A spec is a project's name, with its extras if any and with or without a
+ * PEP 440 specifier, and takes every file the index lists for the version it
+ * selects. A specifier takes its newest release that is not yanked, and a
+ * prerelease only where PEP 440 admits one.
+ *
+ * A dependency's environment marker is evaluated with the extras its package
+ * was asked for, by a spec or a dependency, and with no interpreter or
+ * platform chosen. One that cannot hold is not followed, and one that holds
+ * in every environment is required. One the environment decides is
+ * followed, and the run carries on without it when it cannot be resolved. It
+ * reads no input file.
  */
 export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetadata> {
 	/** PyPI's id, for code that names the ecosystem without building one. */
@@ -111,15 +133,20 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 		return `${name}==${version}`;
 	}
 
-	/** A version as `requests==2.32.3`, a specifier after the name, `idna<4,>=2.5`, and a bare name alone. */
-	formatSpec(name: string, selector: Selector): string {
+	/**
+	 * A version as `requests==2.32.3`, a specifier after the name, `idna<4,>=2.5`,
+	 * and a bare name alone, each with its extras after the name:
+	 * `requests[socks]>=2.31`.
+	 */
+	formatSpec(name: string, selector: Selector, extras: ReadonlyArray<string>): string {
+		const asked = withExtras(name, extras);
 		switch (selector._tag) {
 			case "Exact":
-				return `${name}==${selector.version}`;
+				return `${asked}==${selector.version}`;
 			case "Range":
-				return `${name}${selector.range}`;
+				return `${asked}${selector.range}`;
 			case "Tag":
-				return name;
+				return asked;
 		}
 	}
 
@@ -194,12 +221,20 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 		];
 	}
 
-	/** Every dependency but one asked for only with an extra. */
-	followsEdge(edge: Edge<PypiEdgeMetadata>): boolean {
-		return !requiresExtra(edge.metadata.marker);
+	/** Every dependency whose marker can hold for a package asked for with `extras`. */
+	followsEdge(edge: Edge<PypiEdgeMetadata>, extras: ReadonlyArray<string>): boolean {
+		return markerHolds(edge, extras) !== false;
 	}
 
-	/** The project and its specifier. A direct reference, or a specifier PEP 440 cannot read, has none. */
+	/** A dependency whose marker holds for a package asked for with `extras`, in every environment. */
+	override requiresEdge(edge: Edge<PypiEdgeMetadata>, extras: ReadonlyArray<string>): boolean {
+		return markerHolds(edge, extras) === true;
+	}
+
+	/**
+	 * The project, its specifier and the extras the dependency asks for. A
+	 * direct reference, or a specifier PEP 440 cannot read, is `Unsupported`.
+	 */
 	edgeTarget(edge: Edge<PypiEdgeMetadata>): EdgeTarget {
 		if (edge.metadata.url !== undefined) {
 			return { _tag: "Unsupported", reason: "a direct reference" };
@@ -211,6 +246,7 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 			_tag: "Registry",
 			name: edge.name,
 			selector: { _tag: "Range", range: edge.requirement },
+			...(edge.metadata.extras.length === 0 ? {} : { features: edge.metadata.extras }),
 		};
 	}
 

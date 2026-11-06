@@ -1,5 +1,5 @@
 import type { Edge, FileMetadata } from "@packall/core";
-import { parseRequirement } from "./requirement.js";
+import { parseRequirement } from "../requirement.js";
 
 /** What PyPI keeps on an edge: the parts of its `Requires-Dist` line the engine does not read. */
 export type PypiEdgeMetadata = {
@@ -62,9 +62,9 @@ const edgeOf = (line: string): ReadonlyArray<Edge<PypiEdgeMetadata>> => {
 		{
 			name,
 			requirement: url ?? specifier,
-			// A marker is not evaluated, so its edge is followed on every target
-			// and may not apply to any of them. Failing to resolve it must not stop
-			// the run.
+			// An edge with a marker may apply to no environment, so it is optional
+			// unless `PypiEcosystem.requiresEdge`, which is handed the extras asked
+			// for, says otherwise.
 			optional: marker !== undefined,
 			label: REQUIRES_LABEL,
 			metadata: { extras, marker, url },

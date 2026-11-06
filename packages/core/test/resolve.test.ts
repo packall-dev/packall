@@ -144,6 +144,84 @@ describe("resolve — the dependency walk", () => {
 
 /* -------------------------------------------------------------------------- */
 
+describe("resolve — features", () => {
+	const catalog: Catalog = {
+		// `lib` is reached without the feature first, and with it one level down.
+		app: { "1.0.0": { dependencies: { lib: "^1.0.0", fancy: "1.0.0" } } },
+		fancy: { "1.0.0": { dependencies: { lib: "with:extra@^1.0.0" } } },
+		lib: { "1.0.0": { dependencies: { base: "1.0.0", addon: "only:extra@1.0.0" } } },
+		base: { "1.0.0": {} },
+		addon: { "1.0.0": {} },
+	};
+
+	it.each([
+		["lib@1.0.0", ["base@1.0.0", "lib@1.0.0"]],
+		["lib[extra]@1.0.0", ["addon@1.0.0", "base@1.0.0", "lib@1.0.0"]],
+		["lib[other]@1.0.0", ["base@1.0.0", "lib@1.0.0"]],
+	])("follows the edges %s asks for", async (spec, expected) => {
+		const resolution = await run(resolve([parseSpec(spec)], opts()), catalog);
+
+		expect(names(resolution.packages)).toEqual(expected);
+	});
+
+	it("expands a package once for each set of features an edge reaches it with", async () => {
+		const resolution = await run(resolve([parseSpec("app@1.0.0")], opts()), catalog);
+		const root = defined(resolution.roots[0]);
+
+		expect
+			.soft(names(resolution.packages))
+			.toEqual(["addon@1.0.0", "app@1.0.0", "base@1.0.0", "fancy@1.0.0", "lib@1.0.0"]);
+		expect
+			.soft(root.closure.toSorted())
+			.toEqual(["addon", "app", "base", "fancy", "lib"].map((name) => `fake:${name}@1.0.0`));
+		expect
+			.soft(defined(resolution.packages.find((pkg) => pkg.name === "lib")).reasons)
+			.toEqual([
+				{ _tag: "Edge", from: "app@1.0.0", label: "prod" },
+				{ _tag: "Edge", from: "fancy@1.0.0", label: "prod" },
+			]);
+	});
+
+	it("ends a cycle that comes back to a package with other features, and follows them", async () => {
+		const cyclic: Catalog = {
+			lib: { "1.0.0": { dependencies: { loop: "1.0.0", addon: "only:extra@1.0.0" } } },
+			loop: { "1.0.0": { dependencies: { lib: "with:extra@1.0.0" } } },
+			addon: { "1.0.0": { dependencies: { lib: "with:extra@1.0.0" } } },
+		};
+		const resolution = await run(resolve([parseSpec("lib@1.0.0")], opts()), cyclic);
+
+		expect(names(resolution.packages)).toEqual(["addon@1.0.0", "lib@1.0.0", "loop@1.0.0"]);
+	});
+
+	it("records a root with its features as the spec prints", async () => {
+		const resolution = await run(resolve([parseSpec("lib[extra]@1.0.0")], opts()), catalog);
+
+		expect(defined(resolution.packages.find((pkg) => pkg.name === "lib")).reasons).toEqual([
+			{ _tag: "Root", spec: "lib[extra]@1.0.0" },
+		]);
+	});
+
+	it("warns about an edge its ecosystem does not require, and carries on", async () => {
+		const missing: Catalog = { app: { "1.0.0": { dependencies: { gone: "1.0.0" } } } };
+		const resolution = await run(
+			resolve(
+				[parseSpec("app@1.0.0")],
+				opts({ ecosystems: fakeEcosystemsWith({ lenient: ["prod"] }) }),
+			),
+			missing,
+		);
+
+		expect.soft(names(resolution.packages)).toEqual(["app@1.0.0"]);
+		expect
+			.soft(resolution.warnings.map((warning) => warning.message))
+			.toEqual([
+				expect.stringContaining("Optional dependency gone@1.0.0 could not be resolved"),
+			]);
+	});
+});
+
+/* -------------------------------------------------------------------------- */
+
 describe("resolve — the version limit an ecosystem is handed", () => {
 	const versioned: Catalog = { pkg: { "1.0.0": {}, "1.1.0": {}, "1.2.0": {} } };
 	const every = ["1.2.0", "1.1.0", "1.0.0"];

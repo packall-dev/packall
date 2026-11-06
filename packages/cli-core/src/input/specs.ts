@@ -188,7 +188,8 @@ const dedupe = (specs: ReadonlyArray<PackageSpec>): ReadonlyArray<PackageSpec> =
 	const seen = new Set<string>();
 	const out: Array<PackageSpec> = [];
 	for (const spec of specs) {
-		const key = `${spec.ecosystem ?? ""}|${spec.name}|${JSON.stringify(spec.selector)}`;
+		const features = [...new Set(spec.features)].toSorted();
+		const key = `${spec.ecosystem ?? ""}|${spec.name}|${features.join(",")}|${JSON.stringify(spec.selector)}`;
 		if (seen.has(key)) continue;
 		seen.add(key);
 		out.push(spec);

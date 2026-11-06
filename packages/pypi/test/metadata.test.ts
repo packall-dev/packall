@@ -3,10 +3,10 @@ import * as Effect from "effect/Effect";
 import { packTar } from "modern-tar";
 
 import { readCoreMetadata } from "../src/metadata/core-metadata.js";
-import { parseRequirement } from "../src/metadata/requirement.js";
 import { readPkgInfo } from "../src/metadata/sdist.js";
 import type { ByteRange, Slice } from "../src/metadata/zip.js";
 import { readZipEntry } from "../src/metadata/zip.js";
+import { parseRequirement } from "../src/requirement.js";
 import { recorded } from "./fixtures.js";
 
 const WHEEL = "requests-2.32.3-py3-none-any.whl";

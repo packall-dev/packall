@@ -2,7 +2,7 @@
  * In-memory ecosystems for tests.
  *
  * Core reaches every rule of an ecosystem through the ones it is given, so its
- * tests bring their own: a `name@selector` grammar with dotted numeric
+ * tests bring their own: a `name[features]@selector` grammar with dotted numeric
  * versions, `^` and `~` ranges, an input file that is a list of those specs,
  * and a tree that keeps each package's files in a directory named for it.
  */
@@ -43,6 +43,22 @@ const selectorOf = (text: string): Selector => {
 	if (EXACT_RE.test(text)) return { _tag: "Exact", version: text };
 	if (RANGE_RE.test(text)) return { _tag: "Range", range: text };
 	return { _tag: "Tag", tag: text };
+};
+
+/** `[a,b]` after a name, as features, or none. */
+const FEATURES_RE = /^([^[]*)\[([^\]]*)\]$/;
+
+/** A requirement `<prefix><value>@<selector>`, split, or `undefined` when it has another prefix. */
+const prefixed = (
+	requirement: string,
+	prefix: string,
+): { readonly value: string; readonly selector: Selector } | undefined => {
+	if (!requirement.startsWith(prefix)) return undefined;
+	const at = requirement.lastIndexOf("@");
+	return {
+		value: requirement.slice(prefix.length, at),
+		selector: selectorOf(requirement.slice(at + 1)),
+	};
 };
 
 const numbersOf = (version: string): ReadonlyArray<number> =>
@@ -89,6 +105,8 @@ export type FakeEcosystemOptions = {
 	readonly shelf?: string;
 	/** What a printed package puts between its name and version, `@` when absent. */
 	readonly separator?: string;
+	/** Labels of the edges whose failure to resolve is warned about, beside `optional` ones. */
+	readonly lenient?: ReadonlyArray<string>;
 };
 
 /**
@@ -96,7 +114,10 @@ export type FakeEcosystemOptions = {
  * it was handed.
  *
  * A requirement written `alias:<name>@<selector>` points at the package named
- * there, and any other requirement holding a `:` is one no registry serves.
+ * there. `only:<feature>@<selector>` is followed only from a package asked for
+ * with that feature, and `with:<features>@<selector>` asks for the features
+ * named, comma-separated. Any other requirement holding a `:` is one no
+ * registry serves.
  */
 export class FakeEcosystem extends Ecosystem<undefined, FakeMetadata> {
 	readonly seen: Array<string> = [];
@@ -124,7 +145,8 @@ export class FakeEcosystem extends Ecosystem<undefined, FakeMetadata> {
 		if (input.length === 0) return Result.fail(new InvalidSpecError(text, "spec is empty"));
 
 		const at = input.lastIndexOf("@");
-		const name = at > 0 ? input.slice(0, at) : input;
+		const asked = at > 0 ? input.slice(0, at) : input;
+		const [, name = asked, features] = FEATURES_RE.exec(asked) ?? [];
 		if (/[:\s]/.test(name)) {
 			return Result.fail(new InvalidSpecError(text, "name is not a package name"));
 		}
@@ -132,6 +154,7 @@ export class FakeEcosystem extends Ecosystem<undefined, FakeMetadata> {
 		return Result.succeed({
 			name,
 			selector: selectorOf(at > 0 ? input.slice(at + 1) : ""),
+			...(features === undefined ? {} : { features: features.split(",") }),
 			raw: text,
 		});
 	}
@@ -140,8 +163,9 @@ export class FakeEcosystem extends Ecosystem<undefined, FakeMetadata> {
 		return `${name}${this.options.separator ?? "@"}${version}`;
 	}
 
-	formatSpec(name: string, selector: Selector): string {
-		return `${name}${this.options.separator ?? "@"}${formatSelector(selector)}`;
+	formatSpec(name: string, selector: Selector, features: ReadonlyArray<string>): string {
+		const asked = features.length === 0 ? name : `${name}[${features.join(",")}]`;
+		return `${asked}${this.options.separator ?? "@"}${formatSelector(selector)}`;
 	}
 
 	/** Reads a manifest with one spec on each line, and refuses any other content. */
@@ -215,9 +239,18 @@ export class FakeEcosystem extends Ecosystem<undefined, FakeMetadata> {
 		return manifest.dists;
 	}
 
-	followsEdge(edge: Edge<undefined>): boolean {
+	followsEdge(edge: Edge<undefined>, features: ReadonlyArray<string>): boolean {
 		this.edges.add(edge.name);
+		const gate = prefixed(edge.requirement, "only:");
+		if (gate !== undefined && !features.includes(gate.value)) return false;
 		return this.options.skip?.includes(edge.label) !== true;
+	}
+
+	override requiresEdge(edge: Edge<undefined>, features: ReadonlyArray<string>): boolean {
+		return (
+			super.requiresEdge(edge, features) &&
+			this.options.lenient?.includes(edge.label) !== true
+		);
 	}
 
 	edgeTarget(edge: Edge<undefined>): EdgeTarget {
@@ -230,6 +263,18 @@ export class FakeEcosystem extends Ecosystem<undefined, FakeMetadata> {
 				_tag: "Registry",
 				name: requirement.slice("alias:".length, at),
 				selector: selectorOf(requirement.slice(at + 1)),
+			};
+		}
+		const gate = prefixed(requirement, "only:");
+		if (gate !== undefined)
+			return { _tag: "Registry", name: edge.name, selector: gate.selector };
+		const asking = prefixed(requirement, "with:");
+		if (asking !== undefined) {
+			return {
+				_tag: "Registry",
+				name: edge.name,
+				selector: asking.selector,
+				features: asking.value.split(","),
 			};
 		}
 		if (requirement.includes(":")) {

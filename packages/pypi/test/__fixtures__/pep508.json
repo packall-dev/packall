@@ -1,0 +1,745 @@
+{
+	"environments": {
+		"cpython-3.12-linux": {
+			"implementation_name": "cpython",
+			"implementation_version": "3.12.4",
+			"os_name": "posix",
+			"platform_machine": "x86_64",
+			"platform_release": "6.8.0",
+			"platform_system": "Linux",
+			"platform_version": "#1 SMP PREEMPT_DYNAMIC",
+			"python_full_version": "3.12.4",
+			"platform_python_implementation": "CPython",
+			"python_version": "3.12",
+			"sys_platform": "linux"
+		},
+		"cpython-3.8-windows": {
+			"implementation_name": "cpython",
+			"implementation_version": "3.8.10",
+			"os_name": "nt",
+			"platform_machine": "AMD64",
+			"platform_release": "10",
+			"platform_system": "Windows",
+			"platform_version": "10.0.19045",
+			"python_full_version": "3.8.10",
+			"platform_python_implementation": "CPython",
+			"python_version": "3.8",
+			"sys_platform": "win32"
+		},
+		"pypy-3.10-macos": {
+			"implementation_name": "pypy",
+			"implementation_version": "7.3.17",
+			"os_name": "posix",
+			"platform_machine": "arm64",
+			"platform_release": "23.6.0",
+			"platform_system": "Darwin",
+			"platform_version": "Darwin Kernel Version 23.6.0",
+			"python_full_version": "3.10.14",
+			"platform_python_implementation": "PyPy",
+			"python_version": "3.10",
+			"sys_platform": "darwin"
+		},
+		"cpython-3.13rc-linux": {
+			"implementation_name": "cpython",
+			"implementation_version": "3.13.0rc1",
+			"os_name": "posix",
+			"platform_machine": "aarch64",
+			"platform_release": "6.8.0",
+			"platform_system": "Linux",
+			"platform_version": "#1 SMP",
+			"python_full_version": "3.13.0rc1",
+			"platform_python_implementation": "CPython",
+			"python_version": "3.13",
+			"sys_platform": "linux"
+		},
+		"cpython-3.12-windows": {
+			"implementation_name": "cpython",
+			"implementation_version": "3.12.4",
+			"os_name": "nt",
+			"platform_machine": "ARM64",
+			"platform_release": "11",
+			"platform_system": "Windows",
+			"platform_version": "10.0.26100",
+			"python_full_version": "3.12.4",
+			"platform_python_implementation": "CPython",
+			"python_version": "3.12",
+			"sys_platform": "win32"
+		},
+		"cpython-3.7-linux": {
+			"implementation_name": "cpython",
+			"implementation_version": "3.7.17",
+			"os_name": "posix",
+			"platform_machine": "armv7l",
+			"platform_release": "5.10.0",
+			"platform_system": "Linux",
+			"platform_version": "#1 SMP",
+			"python_full_version": "3.7.17",
+			"platform_python_implementation": "CPython",
+			"python_version": "3.7",
+			"sys_platform": "linux"
+		},
+		"nothing-known": {},
+		"python-3.12": {
+			"python_version": "3.12",
+			"python_full_version": "3.12.4"
+		}
+	},
+	"markers": [
+		{
+			"marker": "python_version >= \"3.8\"",
+			"environment": "cpython-3.12-linux",
+			"extras": [],
+			"holds": true
+		},
+		{
+			"marker": "python_version > \"3.9\"",
+			"environment": "cpython-3.12-linux",
+			"extras": [],
+			"holds": true
+		},
+		{
+			"marker": "python_version < \"3.10\"",
+			"environment": "cpython-3.8-windows",
+			"extras": [],
+			"holds": true
+		},
+		{
+			"marker": "python_version < \"3.10\"",
+			"environment": "pypy-3.10-macos",
+			"extras": [],
+			"holds": false
+		},
+		{
+			"marker": "python_version == \"3.*\"",
+			"environment": "cpython-3.12-linux",
+			"extras": [],
+			"holds": true
+		},
+		{
+			"marker": "python_version == \"3.1*\"",
+			"environment": "cpython-3.12-linux",
+			"extras": [],
+			"holds": false
+		},
+		{
+			"marker": "python_version ~= \"3.8\"",
+			"environment": "cpython-3.12-linux",
+			"extras": [],
+			"holds": true
+		},
+		{
+			"marker": "python_version === \"3.12\"",
+			"environment": "cpython-3.12-linux",
+			"extras": [],
+			"holds": true
+		},
+		{
+			"marker": "python_version != \"3.8\"",
+			"environment": "cpython-3.8-windows",
+			"extras": [],
+			"holds": false
+		},
+		{
+			"marker": "python_version in \"3.8 3.9\"",
+			"environment": "cpython-3.8-windows",
+			"extras": [],
+			"holds": true
+		},
+		{
+			"marker": "python_version not in \"3.8, 3.9\"",
+			"environment": "cpython-3.12-linux",
+			"extras": [],
+			"holds": true
+		},
+		{
+			"marker": "\"3.8\" < python_version",
+			"environment": "cpython-3.12-linux",
+			"extras": [],
+			"holds": true
+		},
+		{
+			"marker": "python_full_version < \"3.13\"",
+			"environment": "cpython-3.13rc-linux",
+			"extras": [],
+			"holds": false
+		},
+		{
+			"marker": "python_full_version < \"3.13rc2\"",
+			"environment": "cpython-3.13rc-linux",
+			"extras": [],
+			"holds": true
+		},
+		{
+			"marker": "python_full_version >= \"3.13.0rc1\"",
+			"environment": "cpython-3.13rc-linux",
+			"extras": [],
+			"holds": true
+		},
+		{
+			"marker": "python_full_version > \"3.12.3\"",
+			"environment": "cpython-3.12-linux",
+			"extras": [],
+			"holds": true
+		},
+		{
+			"marker": "implementation_version >= \"7\"",
+			"environment": "pypy-3.10-macos",
+			"extras": [],
+			"holds": true
+		},
+		{
+			"marker": "platform_release >= \"10\"",
+			"environment": "cpython-3.8-windows",
+			"extras": [],
+			"holds": true
+		},
+		{
+			"marker": "sys_platform == \"linux\"",
+			"environment": "cpython-3.12-linux",
+			"extras": [],
+			"holds": true
+		},
+		{
+			"marker": "sys.platform == \"linux\"",
+			"environment": "cpython-3.13rc-linux",
+			"extras": [],
+			"holds": true
+		},
+		{
+			"marker": "\"win32\" == sys_platform",
+			"environment": "cpython-3.8-windows",
+			"extras": [],
+			"holds": true
+		},
+		{
+			"marker": "sys_platform != \"win32\"",
+			"environment": "cpython-3.8-windows",
+			"extras": [],
+			"holds": false
+		},
+		{
+			"marker": "sys_platform < \"z\"",
+			"environment": "cpython-3.12-linux",
+			"extras": [],
+			"holds": false
+		},
+		{
+			"marker": "sys_platform <= \"linux\"",
+			"environment": "cpython-3.12-linux",
+			"extras": [],
+			"holds": true
+		},
+		{
+			"marker": "sys_platform >= \"a\"",
+			"environment": "cpython-3.12-linux",
+			"extras": [],
+			"holds": false
+		},
+		{
+			"marker": "sys_platform in \"linux darwin\"",
+			"environment": "pypy-3.10-macos",
+			"extras": [],
+			"holds": true
+		},
+		{
+			"marker": "os_name == \"nt\"",
+			"environment": "cpython-3.8-windows",
+			"extras": [],
+			"holds": true
+		},
+		{
+			"marker": "os.name == \"posix\"",
+			"environment": "pypy-3.10-macos",
+			"extras": [],
+			"holds": true
+		},
+		{
+			"marker": "platform_machine == \"x86_64\"",
+			"environment": "cpython-3.12-linux",
+			"extras": [],
+			"holds": true
+		},
+		{
+			"marker": "platform.machine == \"arm64\"",
+			"environment": "pypy-3.10-macos",
+			"extras": [],
+			"holds": true
+		},
+		{
+			"marker": "platform_system == \"Windows\"",
+			"environment": "cpython-3.8-windows",
+			"extras": [],
+			"holds": true
+		},
+		{
+			"marker": "platform.version in \"#1 SMP PREEMPT_DYNAMIC\"",
+			"environment": "cpython-3.12-linux",
+			"extras": [],
+			"holds": true
+		},
+		{
+			"marker": "platform_version == \"10.0.19045\"",
+			"environment": "cpython-3.8-windows",
+			"extras": [],
+			"holds": true
+		},
+		{
+			"marker": "platform_python_implementation == \"CPython\"",
+			"environment": "pypy-3.10-macos",
+			"extras": [],
+			"holds": false
+		},
+		{
+			"marker": "platform.python_implementation == \"PyPy\"",
+			"environment": "pypy-3.10-macos",
+			"extras": [],
+			"holds": true
+		},
+		{
+			"marker": "python_implementation == \"PyPy\"",
+			"environment": "pypy-3.10-macos",
+			"extras": [],
+			"holds": true
+		},
+		{
+			"marker": "implementation_name == \"pypy\" and python_version < \"3.11\"",
+			"environment": "pypy-3.10-macos",
+			"extras": [],
+			"holds": true
+		},
+		{
+			"marker": "implementation_name == \"pypy\" and python_version < \"3.11\"",
+			"environment": "cpython-3.8-windows",
+			"extras": [],
+			"holds": false
+		},
+		{
+			"marker": "sys_platform == 'win32' or python_version < '3.9'",
+			"environment": "cpython-3.12-linux",
+			"extras": [],
+			"holds": false
+		},
+		{
+			"marker": "sys_platform == 'win32' or python_version < '3.9' and os_name == 'nt'",
+			"environment": "cpython-3.8-windows",
+			"extras": [],
+			"holds": true
+		},
+		{
+			"marker": "(sys_platform == 'win32' or python_version < '3.9') and os_name == 'posix'",
+			"environment": "cpython-3.8-windows",
+			"extras": [],
+			"holds": false
+		},
+		{
+			"marker": "((python_version >= '3.10'))",
+			"environment": "pypy-3.10-macos",
+			"extras": [],
+			"holds": true
+		},
+		{
+			"marker": "python_version>=\"3.8\"and os_name==\"posix\"",
+			"environment": "cpython-3.12-linux",
+			"extras": [],
+			"holds": true
+		},
+		{
+			"marker": "  python_version  >=  '3.8'  ",
+			"environment": "cpython-3.12-linux",
+			"extras": [],
+			"holds": true
+		},
+		{
+			"marker": "sys_platform ~= \"linux\"",
+			"environment": "cpython-3.12-linux",
+			"extras": [],
+			"holds": null
+		},
+		{
+			"marker": "sys_platform === \"linux\"",
+			"environment": "cpython-3.12-linux",
+			"extras": [],
+			"holds": null
+		},
+		{
+			"marker": "\"linux\" == \"linux\"",
+			"environment": "cpython-3.12-linux",
+			"extras": [],
+			"holds": null
+		},
+		{
+			"marker": "extra == \"socks\"",
+			"environment": "cpython-3.12-linux",
+			"extras": [],
+			"holds": false
+		},
+		{
+			"marker": "extra == \"socks\"",
+			"environment": "cpython-3.12-linux",
+			"extras": ["socks"],
+			"holds": true
+		},
+		{
+			"marker": "extra == \"socks\"",
+			"environment": "cpython-3.12-linux",
+			"extras": ["other", "socks"],
+			"holds": true
+		},
+		{
+			"marker": "extra == \"Use_Chardet.On-Py3\"",
+			"environment": "cpython-3.12-linux",
+			"extras": ["use-chardet-on-py3"],
+			"holds": true
+		},
+		{
+			"marker": "extra == \"use-chardet-on-py3\"",
+			"environment": "cpython-3.12-linux",
+			"extras": ["Use_Chardet_On_Py3"],
+			"holds": true
+		},
+		{
+			"marker": "\"test\" == extra",
+			"environment": "cpython-3.12-linux",
+			"extras": ["test"],
+			"holds": true
+		},
+		{
+			"marker": "extra == \"\"",
+			"environment": "cpython-3.12-linux",
+			"extras": [],
+			"holds": true
+		},
+		{
+			"marker": "extra != \"socks\"",
+			"environment": "cpython-3.12-linux",
+			"extras": ["socks"],
+			"holds": true
+		},
+		{
+			"marker": "extra == \"a\" or extra == \"b\"",
+			"environment": "cpython-3.12-linux",
+			"extras": ["b"],
+			"holds": true
+		},
+		{
+			"marker": "extra == \"a\" and extra == \"b\"",
+			"environment": "cpython-3.12-linux",
+			"extras": ["a", "b"],
+			"holds": false
+		},
+		{
+			"marker": "extra in \"a b\"",
+			"environment": "cpython-3.12-linux",
+			"extras": ["a"],
+			"holds": true
+		},
+		{
+			"marker": "\"a\" in extra",
+			"environment": "cpython-3.12-linux",
+			"extras": ["xax"],
+			"holds": true
+		},
+		{
+			"marker": "python_version < \"3.10\" and extra == \"socks\"",
+			"environment": "cpython-3.8-windows",
+			"extras": ["socks"],
+			"holds": true
+		},
+		{
+			"marker": "python_version < \"3.10\" and extra == \"socks\"",
+			"environment": "cpython-3.12-linux",
+			"extras": ["socks"],
+			"holds": false
+		},
+		{
+			"marker": "python_version >= \"3.8\"",
+			"environment": "nothing-known",
+			"extras": [],
+			"holds": null
+		},
+		{
+			"marker": "sys_platform == \"win32\"",
+			"environment": "nothing-known",
+			"extras": [],
+			"holds": null
+		},
+		{
+			"marker": "extra == \"socks\"",
+			"environment": "nothing-known",
+			"extras": [],
+			"holds": false
+		},
+		{
+			"marker": "extra == \"socks\"",
+			"environment": "nothing-known",
+			"extras": ["socks"],
+			"holds": true
+		},
+		{
+			"marker": "python_version >= \"3.8\" and extra == \"socks\"",
+			"environment": "nothing-known",
+			"extras": [],
+			"holds": false
+		},
+		{
+			"marker": "python_version >= \"3.10\" and extra == \"socks\"",
+			"environment": "nothing-known",
+			"extras": ["socks"],
+			"holds": null
+		},
+		{
+			"marker": "python_version < \"3.10\" or extra == \"\"",
+			"environment": "nothing-known",
+			"extras": [],
+			"holds": true
+		},
+		{
+			"marker": "python_version < \"3.10\" or extra == \"socks\"",
+			"environment": "nothing-known",
+			"extras": [],
+			"holds": null
+		},
+		{
+			"marker": "sys_platform == \"win32\" or extra == \"socks\"",
+			"environment": "nothing-known",
+			"extras": ["socks"],
+			"holds": true
+		},
+		{
+			"marker": "platform_machine == \"x86_64\" and extra != \"x\"",
+			"environment": "nothing-known",
+			"extras": [],
+			"holds": null
+		},
+		{
+			"marker": "platform_machine == \"x86_64\" and extra == \"x\"",
+			"environment": "nothing-known",
+			"extras": [],
+			"holds": false
+		},
+		{
+			"marker": "python_version >= \"3.10\"",
+			"environment": "python-3.12",
+			"extras": [],
+			"holds": true
+		},
+		{
+			"marker": "python_version >= \"3.10\" and sys_platform == \"linux\"",
+			"environment": "python-3.12",
+			"extras": [],
+			"holds": null
+		},
+		{
+			"marker": "python_version < \"3.10\" and sys_platform == \"linux\"",
+			"environment": "python-3.12",
+			"extras": [],
+			"holds": false
+		},
+		{
+			"marker": "python_version < \"3.10\" or sys_platform == \"linux\"",
+			"environment": "python-3.12",
+			"extras": [],
+			"holds": null
+		}
+	],
+	"invalidMarkers": [
+		"",
+		"python_version",
+		"python_version >=",
+		">= \"3.8\"",
+		"python_version = \"3.8\"",
+		"python_version == \"3.8",
+		"python_version == 3.8",
+		"interpreter == \"cpython\"",
+		"(python_version == \"3.8\"",
+		"python_version == \"3.8\")",
+		"python_version == \"3.8\" and",
+		"python_version == \"3.8\" or or os_name == \"nt\"",
+		"python_version == \"3.8\" xor os_name == \"nt\"",
+		"python_version == \"3.8\" os_name == \"nt\"",
+		"extra notin \"a\"",
+		"extra not\"a\"",
+		"extra is \"a\""
+	],
+	"stricterMarkers": ["python_version == \"3\\u005c.8\"", "sys_platform == 'li\\u005cnux'"],
+	"undecidedMarkers": ["python_version == python_full_version"],
+	"requirements": [
+		{
+			"requirement": "idna<4,>=2.5",
+			"name": "idna",
+			"extras": [],
+			"specifier": "<4,>=2.5",
+			"url": null,
+			"marker": null
+		},
+		{
+			"requirement": "charset-normalizer <4,>=2",
+			"name": "charset-normalizer",
+			"extras": [],
+			"specifier": "<4,>=2",
+			"url": null,
+			"marker": null
+		},
+		{
+			"requirement": "Foo.Bar (>=1.0, <2)",
+			"name": "foo-bar",
+			"extras": [],
+			"specifier": ">=1.0,<2",
+			"url": null,
+			"marker": null
+		},
+		{
+			"requirement": "child (>=2.5, <4,)",
+			"name": "child",
+			"extras": [],
+			"specifier": ">=2.5,<4",
+			"url": null,
+			"marker": null
+		},
+		{
+			"requirement": "  foo  ",
+			"name": "foo",
+			"extras": [],
+			"specifier": "",
+			"url": null,
+			"marker": null
+		},
+		{
+			"requirement": "foo >= 1.0",
+			"name": "foo",
+			"extras": [],
+			"specifier": ">=1.0",
+			"url": null,
+			"marker": null
+		},
+		{
+			"requirement": "pytest-randomly ; extra == 'test'",
+			"name": "pytest-randomly",
+			"extras": [],
+			"specifier": "",
+			"url": null,
+			"marker": "extra == 'test'"
+		},
+		{
+			"requirement": "foo==1.0;python_version<'3'",
+			"name": "foo",
+			"extras": [],
+			"specifier": "==1.0",
+			"url": null,
+			"marker": "python_version<'3'"
+		},
+		{
+			"requirement": "foo (==1.0) ; os_name == 'nt'",
+			"name": "foo",
+			"extras": [],
+			"specifier": "==1.0",
+			"url": null,
+			"marker": "os_name == 'nt'"
+		},
+		{
+			"requirement": "nox[uv]>=2024.3.2 ; extra == 'nox'",
+			"name": "nox",
+			"extras": ["uv"],
+			"specifier": ">=2024.3.2",
+			"url": null,
+			"marker": "extra == 'nox'"
+		},
+		{
+			"requirement": "requests [ Socks , use_chardet_on_py3 ]>=2.31",
+			"name": "requests",
+			"extras": ["socks", "use-chardet-on-py3"],
+			"specifier": ">=2.31",
+			"url": null,
+			"marker": null
+		},
+		{
+			"requirement": "requests[]",
+			"name": "requests",
+			"extras": [],
+			"specifier": "",
+			"url": null,
+			"marker": null
+		},
+		{
+			"requirement": "requests[socks,SOCKS]",
+			"name": "requests",
+			"extras": ["socks"],
+			"specifier": "",
+			"url": null,
+			"marker": null
+		},
+		{
+			"requirement": "pkg @ https://host/pkg.whl ; python_version < '3.10'",
+			"name": "pkg",
+			"extras": [],
+			"specifier": "",
+			"url": "https://host/pkg.whl",
+			"marker": "python_version < '3.10'"
+		},
+		{
+			"requirement": "pkg[x] @ https://host/pkg.whl",
+			"name": "pkg",
+			"extras": ["x"],
+			"specifier": "",
+			"url": "https://host/pkg.whl",
+			"marker": null
+		},
+		{
+			"requirement": "pkg @ https://host/a;b.whl",
+			"name": "pkg",
+			"extras": [],
+			"specifier": "",
+			"url": "https://host/a;b.whl",
+			"marker": null
+		},
+		{
+			"requirement": "pkg @ https://host/a.whl  ",
+			"name": "pkg",
+			"extras": [],
+			"specifier": "",
+			"url": "https://host/a.whl",
+			"marker": null
+		},
+		{
+			"requirement": "requests@2.31.0",
+			"name": "requests",
+			"extras": [],
+			"specifier": "",
+			"url": "2.31.0",
+			"marker": null
+		},
+		{
+			"requirement": "foo ( == 1.0 , != 1.5 , )",
+			"name": "foo",
+			"extras": [],
+			"specifier": "==1.0,!=1.5",
+			"url": null,
+			"marker": null
+		}
+	],
+	"invalidRequirements": [
+		"",
+		"-bad",
+		"pkg @",
+		"pkg @ https://host/a.whl ;",
+		"pkg @ https://host/a.whl junk",
+		"foo[bar",
+		"foo[bar baz]",
+		"foo[,bar]",
+		"foo[bar,]",
+		"foo ,",
+		"foo>=1,,<2",
+		"foo;",
+		"foo; python_version",
+		"foo (>=1) <2",
+		"foo (>=1",
+		"foo >=1.0 <2",
+		"foo bar",
+		"foo==1.0 ; extra == 'a' junk",
+		"foo ==1 0",
+		"foo ==1.0 2.0",
+		"foo ===abc def",
+		"foo == 1.0 . 1",
+		"foo (== 1 0)"
+	]
+}

@@ -13,7 +13,7 @@ import type { Edge, FileMetadata, PackageDist, PackageManifest, Registry } from 
 import type { Registries } from "./registry.js";
 import { registryFor } from "./registry.js";
 import type { PackageSpec, Selector } from "./spec.js";
-import { formatSelector } from "./spec.js";
+import { featureKey, formatSelector } from "./spec.js";
 
 /**
  * A single justification for including a package. `spec` and `from` are
@@ -81,9 +81,13 @@ type Task = {
 	readonly ecosystem: string;
 	readonly name: string;
 	readonly selector: Selector;
+	/** What the edge or the spec asks of the package beyond a version, which decides its edges. */
+	readonly features: ReadonlyArray<string>;
 	readonly reason: Reason;
 	/** The edge that asked for the package. A root has none. */
 	readonly edge?: Edge | undefined;
+	/** Whether failing to resolve the package is warned about rather than fatal. A root's never is. */
+	readonly optional: boolean;
 };
 
 /** The key of a package at one version, in the ecosystem with the id `ecosystem`. */
@@ -161,7 +165,8 @@ const compareResolved =
  */
 type WalkState = {
 	readonly resolved: Map<PackageKey, ResolvedPackage>;
-	readonly edges: Map<PackageKey, ReadonlyArray<Task>>;
+	/** Keyed by `nodeKey`: a package's edges depend on the features it was asked for. */
+	readonly edges: Map<string, ReadonlyArray<Task>>;
 	/** Keyed by ecosystem id and name: two registries can publish the same name. */
 	readonly packuments: Map<string, RegistryAnswer>;
 	/**
@@ -322,6 +327,7 @@ const withEdges = (
 const edgesOf = (
 	ecosystemId: string,
 	manifest: PackageManifest,
+	features: ReadonlyArray<string>,
 	options: ResolveOptions,
 ): {
 	readonly tasks: ReadonlyArray<Task>;
@@ -337,7 +343,7 @@ const edgesOf = (
 	const warnings: Array<ResolutionWarning> = [];
 
 	for (const edge of manifest.edges) {
-		if (!ecosystem.followsEdge(edge)) continue;
+		if (!ecosystem.followsEdge(edge, features)) continue;
 
 		const target = ecosystem.edgeTarget(edge);
 		if (target._tag === "Unsupported") {
@@ -354,26 +360,33 @@ const edgesOf = (
 			ecosystem: ecosystemId,
 			name: target.name,
 			selector: target.selector,
+			features: target.features ?? [],
 			reason: { _tag: "Edge", from, label: edge.label },
 			edge,
+			optional: !ecosystem.requiresEdge(edge, features),
 		});
 	}
 
 	return { tasks, warnings };
 };
 
-/** Edges for a package, computed once and cached. */
+/** A package asked for with some features: what a walk expands once. */
+const nodeKey = (key: PackageKey, features: ReadonlyArray<string>): string =>
+	`${key} [${featureKey(features)}]`;
+
+/** Edges for a package asked for with `features`, computed once and cached. */
 const edgesFor = (
 	state: WalkState,
 	ecosystem: string,
 	manifest: PackageManifest,
+	features: ReadonlyArray<string>,
 	options: ResolveOptions,
 ): ReadonlyArray<Task> => {
-	const key = packageKey(ecosystem, manifest.name, manifest.version);
+	const key = nodeKey(packageKey(ecosystem, manifest.name, manifest.version), features);
 	const cached = state.edges.get(key);
 	if (cached !== undefined) return cached;
 
-	const { tasks, warnings } = edgesOf(ecosystem, manifest, options);
+	const { tasks, warnings } = edgesOf(ecosystem, manifest, features, options);
 	for (const warning of warnings) addWarning(state, warning);
 	state.edges.set(key, tasks);
 	return tasks;
@@ -383,9 +396,9 @@ const edgesFor = (
 /* The walk                                                                   */
 /* -------------------------------------------------------------------------- */
 
-/** What a task asks for, whichever edge asked: a package and a selector in one ecosystem. */
+/** What a task asks for, whichever edge asked: a package, a selector and features in one ecosystem. */
 const taskId = (task: Task): string =>
-	`${task.ecosystem}:${task.name} ${formatSelector(task.selector)}`;
+	`${task.ecosystem}:${task.name} ${formatSelector(task.selector)} [${featureKey(task.features)}]`;
 
 /**
  * Resolves everything reachable from `seeds`, returning the closure.
@@ -401,6 +414,9 @@ const walk = (
 ): Effect.Effect<ReadonlyArray<PackageKey>, BundlerError, Registries | Progress.Progress> =>
 	Effect.gen(function* () {
 		const discovered = new Set<PackageKey>();
+		// A package asked for with other features has other edges, so it is
+		// expanded once for each set of them.
+		const expanded = new Set<string>();
 		// A (name, selector) pair is fetched and selected once, however many edges
 		// ask for it. Large trees ask for `tslib@^2` hundreds of times.
 		const selections = new Map<string, Selection>();
@@ -449,7 +465,7 @@ const walk = (
 				if (selection._tag === "Unresolved") {
 					// The pair already failed for an optional edge. A required one fails
 					// the run with that answer, and the registry is not asked again.
-					if (task.edge?.optional === true) continue;
+					if (task.optional) continue;
 					return yield* Effect.fail(selection.error);
 				}
 
@@ -488,10 +504,12 @@ const walk = (
 
 					// Expand regardless of whether the package is new. A package resolved
 					// during an earlier walk still has to contribute its subtree to
-					// *this* walk's closure; `settled` stops that from looping.
-					if (!discovered.has(key)) {
-						discovered.add(key);
-						next.push(...edgesFor(state, ecosystem, manifest, options));
+					// *this* walk's closure; `expanded` stops that from looping.
+					discovered.add(key);
+					const node = nodeKey(key, task.features);
+					if (!expanded.has(node)) {
+						expanded.add(node);
+						next.push(...edgesFor(state, ecosystem, manifest, task.features, options));
 					}
 				}
 			}
@@ -562,7 +580,7 @@ const select = (
 		Effect.catch((error) => {
 			// A required edge that cannot be resolved is fatal. An optional one is
 			// recorded and skipped.
-			if (task.edge?.optional !== true) return Effect.fail(error);
+			if (!task.optional) return Effect.fail(error);
 			const prefix =
 				task.ecosystem === options.ecosystems.default.id ? "" : `${task.ecosystem}:`;
 			return Effect.sync((): Selection => {
@@ -655,7 +673,9 @@ export const resolveBeside = (
 							ecosystem,
 							name: spec.name,
 							selector: { _tag: "Exact", version },
+							features: spec.features ?? [],
 							reason: { _tag: "Root", spec: formatSpec(spec, options.ecosystems) },
+							optional: false,
 						},
 					],
 					options,

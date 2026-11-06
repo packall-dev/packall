@@ -14,6 +14,13 @@ export type PackageSpec = {
 	/** What the user asked for after the `@`. */
 	readonly selector: Selector;
 	/**
+	 * What the spec asks of the package beyond a version, as its ecosystem names
+	 * them, such as the extras of a Python requirement: `socks` in
+	 * `requests[socks]`. They decide which of the package's own edges are
+	 * followed. Absent or empty when the spec asks for none.
+	 */
+	readonly features?: ReadonlyArray<string> | undefined;
+	/**
 	 * The id of the ecosystem the spec named with a prefix, when that is not the
 	 * run's default. Absent means the run's default, which is also how a spec with
 	 * no prefix reads — so `npm:react` and `react` are the same spec when npm is
@@ -39,6 +46,10 @@ export const formatSelector = (selector: Selector): string => {
 	}
 };
 
+/** Features as one key, whatever their order: `a,b` for both `[b, a]` and `[a, b, a]`. */
+export const featureKey = (features: ReadonlyArray<string> | undefined): string =>
+	[...new Set(features)].toSorted().join(",");
+
 /**
  * Collapses duplicate specs, keeping the first occurrence.
  *
@@ -49,7 +60,7 @@ export const dedupeSpecs = (specs: ReadonlyArray<PackageSpec>): ReadonlyArray<Pa
 	const seen = new Set<string>();
 	const out: Array<PackageSpec> = [];
 	for (const spec of specs) {
-		const key = `${spec.ecosystem ?? ""}:${spec.name}@${formatSelector(spec.selector)}`;
+		const key = `${spec.ecosystem ?? ""}:${spec.name}[${featureKey(spec.features)}]@${formatSelector(spec.selector)}`;
 		if (seen.has(key)) continue;
 		seen.add(key);
 		out.push(spec);

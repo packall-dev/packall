@@ -79,8 +79,17 @@ export type VersionSelection = {
 
 /** What an edge points at, once its ecosystem has read the requirement. */
 export type EdgeTarget =
-	/** A package a registry serves. `name` is the edge's own unless the requirement names another. */
-	| { readonly _tag: "Registry"; readonly name: string; readonly selector: Selector }
+	/**
+	 * A package a registry serves. `name` is the edge's own unless the
+	 * requirement names another. `features` are what the edge asks of the
+	 * package beyond a version, as `PackageSpec.features` are a spec's.
+	 */
+	| {
+			readonly _tag: "Registry";
+			readonly name: string;
+			readonly selector: Selector;
+			readonly features?: ReadonlyArray<string> | undefined;
+	  }
 	/** Something no registry serves, and why. */
 	| { readonly _tag: "Unsupported"; readonly reason: string };
 
@@ -129,9 +138,10 @@ export abstract class Ecosystem<EdgeMetadata = unknown, PackageMetadata = unknow
 
 	/**
 	 * Writes a spec the way this ecosystem's `parseSpec` reads it, with no
-	 * prefix: `react@^19`, never `npm:react@^19`.
+	 * prefix: `react@^19`, never `npm:react@^19`. `features` are the spec's
+	 * own, empty when it asks for none.
 	 */
-	abstract formatSpec(name: string, selector: Selector): string;
+	abstract formatSpec(name: string, selector: Selector, features: ReadonlyArray<string>): string;
 
 	/**
 	 * Reads the content of an input file: one of this ecosystem's manifests or
@@ -191,8 +201,23 @@ export abstract class Ecosystem<EdgeMetadata = unknown, PackageMetadata = unknow
 		manifest: PackageManifest<EdgeMetadata, PackageMetadata>,
 	): ReadonlyArray<PackageDist>;
 
-	/** Whether this run follows an edge. One it does not follow is never resolved. */
-	abstract followsEdge(edge: Edge<EdgeMetadata>): boolean;
+	/**
+	 * Whether this run follows an edge. One it does not follow is never
+	 * resolved. `features` are the ones the edge's package was asked for with,
+	 * by a spec or by the edge that reached it. A package asked for with other
+	 * features is asked about again, with those.
+	 */
+	abstract followsEdge(edge: Edge<EdgeMetadata>, features: ReadonlyArray<string>): boolean;
+
+	/**
+	 * Whether a followed edge that cannot be resolved stops the run. One that
+	 * does not is warned about and skipped. `features` are as `followsEdge` is
+	 * handed them. By default, an edge that is not `optional`, whatever the
+	 * features.
+	 */
+	requiresEdge(edge: Edge<EdgeMetadata>, _features: ReadonlyArray<string>): boolean {
+		return !edge.optional;
+	}
 
 	/** Reads an edge's requirement as the package and selector to resolve. */
 	abstract edgeTarget(edge: Edge<EdgeMetadata>): EdgeTarget;
