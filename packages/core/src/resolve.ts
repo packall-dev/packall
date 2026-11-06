@@ -777,6 +777,10 @@ const unmetFailure = (
 	return new VersionConflictError(printed, environment, listed);
 };
 
+/** The demands a judgement's version leaves out: all of them where they conflict. */
+const leftOut = (judged: Judgement): ReadonlyArray<LiveDemand> =>
+	judged._tag === "Shared" ? judged.left : judged._tag === "Conflict" ? judged.live : [];
+
 /**
  * Reports one package's counting demands as `reportUnmet` does: fails, where
  * `settled`, on a required failure or conflict, and otherwise warns about the
@@ -799,8 +803,7 @@ const reportPackage = (
 	const failure = unmetFailure(ecosystem, printed, failed, judged, environment);
 	if (settled && failure !== undefined) return Result.fail(failure);
 
-	const left =
-		judged._tag === "Shared" ? judged.left : judged._tag === "Conflict" ? judged.live : [];
+	const left = leftOut(judged);
 	if (left.length > 0) warnLeftOut(state, ecosystem, printed, left, environment);
 	if (failed?.demand.failure !== undefined) {
 		const { reason } = failed.demand.task;
