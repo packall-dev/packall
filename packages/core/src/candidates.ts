@@ -80,6 +80,7 @@ export const namingRegistry =
 					error.selector,
 					error.available,
 					answer.registry,
+					error.environment,
 				);
 			default:
 				return error;

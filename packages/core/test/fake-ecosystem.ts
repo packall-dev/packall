@@ -30,13 +30,19 @@ import type { Edge, PackageDist, PackageManifest, Packument } from "../src/regis
 import type { PackageSpec, Selector } from "../src/spec.js";
 import { formatSelector } from "../src/spec.js";
 
-/** What a fake package carries: the platforms it is published for, when it names any. */
-export type FakeMetadata = { readonly platforms?: ReadonlyArray<string> | undefined };
+/**
+ * What a fake package carries: the platforms it is published for, and the
+ * environments it installs in, when it names any.
+ */
+export type FakeMetadata = {
+	readonly platforms?: ReadonlyArray<string> | undefined;
+	readonly environments?: ReadonlyArray<string> | undefined;
+};
 
 type FakeManifest = PackageManifest<undefined, FakeMetadata>;
 
 const EXACT_RE = /^\d+\.\d+\.\d+(-[\w.]+)?$/;
-const RANGE_RE = /^(\*|[\^~]\d+(\.\d+){0,2})$/;
+const RANGE_RE = /^(\*|[\^~]\d+(\.\d+){0,2}|!\d+\.\d+\.\d+)$/;
 
 const selectorOf = (text: string): Selector => {
 	if (text.length === 0) return { _tag: "Tag", tag: "latest" };
@@ -44,6 +50,9 @@ const selectorOf = (text: string): Selector => {
 	if (RANGE_RE.test(text)) return { _tag: "Range", range: text };
 	return { _tag: "Tag", tag: text };
 };
+
+/** ` if <environment>` after a spec, its condition. */
+const CONDITION_RE = /^(.*?) if (\S+)$/;
 
 /** `[a,b]` after a name, as features, or none. */
 const FEATURES_RE = /^([^[]*)\[([^\]]*)\]$/;
@@ -74,9 +83,13 @@ const compare = (a: string, b: string): number => {
 	return Number(b.includes("-")) - Number(a.includes("-"));
 };
 
-/** `*` takes any version; `^1.2` and `~1.2` take one at or above it in the same major or minor. */
+/**
+ * `*` takes any version; `^1.2` and `~1.2` take one at or above it in the same
+ * major or minor; `!1.2.0` takes any but that one.
+ */
 const satisfies = (version: string, range: string): boolean => {
 	if (range === "*") return true;
+	if (range.startsWith("!")) return version !== range.slice(1);
 	const floor = numbersOf(range.slice(1));
 	const held = range.startsWith("^") ? 1 : 2;
 	const numbers = numbersOf(version);
@@ -107,6 +120,10 @@ export type FakeEcosystemOptions = {
 	readonly separator?: string;
 	/** Labels of the edges whose failure to resolve is warned about, beside `optional` ones. */
 	readonly lenient?: ReadonlyArray<string>;
+	/** The environments a bundle installs into. Absent, the one an ecosystem has by default. */
+	readonly environments?: ReadonlyArray<string>;
+	/** Whether an installation holds one version of each package. */
+	readonly oneVersion?: boolean;
 };
 
 /**
@@ -116,8 +133,10 @@ export type FakeEcosystemOptions = {
  * A requirement written `alias:<name>@<selector>` points at the package named
  * there. `only:<feature>@<selector>` is followed only from a package asked for
  * with that feature, and `with:<features>@<selector>` asks for the features
- * named, comma-separated. Any other requirement holding a `:` is one no
- * registry serves.
+ * named, comma-separated. `in:<environment>@<selector>` is followed only in
+ * that environment, and `maybe:<environment>@<selector>` everywhere, required
+ * only in that one. Any other requirement holding a `:` is one no registry
+ * serves.
  */
 export class FakeEcosystem extends Ecosystem<undefined, FakeMetadata> {
 	readonly seen: Array<string> = [];
@@ -131,22 +150,31 @@ export class FakeEcosystem extends Ecosystem<undefined, FakeMetadata> {
 	/** The `maxVersions` each call to `selectVersions` was handed, in order. */
 	readonly limits: Array<number | undefined> = [];
 	readonly lockfiles = [{ name: "fake.lock", format: "fake" }];
+	/** The environment in each call to `followsEdge`, in order. */
+	readonly followedIn: Array<string> = [];
+	override readonly installsOneVersion: boolean;
 
 	constructor(
 		readonly id: string,
 		private readonly options: FakeEcosystemOptions = {},
 	) {
 		super();
+		this.installsOneVersion = options.oneVersion === true;
+	}
+
+	override environments(): ReadonlyArray<string> {
+		return this.options.environments ?? super.environments();
 	}
 
 	parseSpec(text: string): Result.Result<PackageSpec, InvalidSpecError> {
 		this.seen.push(text);
-		const input = text.trim();
+		const [, asked = text, condition] = CONDITION_RE.exec(text) ?? [];
+		const input = asked.trim();
 		if (input.length === 0) return Result.fail(new InvalidSpecError(text, "spec is empty"));
 
 		const at = input.lastIndexOf("@");
-		const asked = at > 0 ? input.slice(0, at) : input;
-		const [, name = asked, features] = FEATURES_RE.exec(asked) ?? [];
+		const named = at > 0 ? input.slice(0, at) : input;
+		const [, name = named, features] = FEATURES_RE.exec(named) ?? [];
 		if (/[:\s]/.test(name)) {
 			return Result.fail(new InvalidSpecError(text, "name is not a package name"));
 		}
@@ -155,17 +183,29 @@ export class FakeEcosystem extends Ecosystem<undefined, FakeMetadata> {
 			name,
 			selector: selectorOf(at > 0 ? input.slice(at + 1) : ""),
 			...(features === undefined ? {} : { features: features.split(",") }),
+			...(condition === undefined ? {} : { condition }),
 			raw: text,
 		});
+	}
+
+	/** A spec written `<spec> if <environment>` applies in that environment alone. */
+	override conditionHolds(condition: string, environment: string): boolean {
+		return condition === environment;
 	}
 
 	formatPackage(name: string, version: string): string {
 		return `${name}${this.options.separator ?? "@"}${version}`;
 	}
 
-	formatSpec(name: string, selector: Selector, features: ReadonlyArray<string>): string {
+	formatSpec(
+		name: string,
+		selector: Selector,
+		features: ReadonlyArray<string>,
+		condition?: string,
+	): string {
 		const asked = features.length === 0 ? name : `${name}[${features.join(",")}]`;
-		return `${asked}${this.options.separator ?? "@"}${formatSelector(selector)}`;
+		const when = condition === undefined ? "" : ` if ${condition}`;
+		return `${asked}${this.options.separator ?? "@"}${formatSelector(selector)}${when}`;
 	}
 
 	/** Reads a manifest with one spec on each line, and refuses any other content. */
@@ -213,16 +253,28 @@ export class FakeEcosystem extends Ecosystem<undefined, FakeMetadata> {
 				: Result.fail(new NoMatchingVersionsError(packument.name, selector.tag, available));
 		}
 
+		const { environment } = selection;
+		const installs = (version: string) => {
+			const only = packument.versions[version]?.metadata.environments;
+			return environment === undefined || only === undefined || only.includes(environment);
+		};
 		const satisfying = available
 			.filter(
 				(version) =>
 					(selection.includePrerelease || !version.includes("-")) &&
-					satisfies(version, selector.range),
+					satisfies(version, selector.range) &&
+					installs(version),
 			)
 			.toReversed();
 		if (satisfying.length === 0) {
 			return Result.fail(
-				new NoMatchingVersionsError(packument.name, selector.range, available),
+				new NoMatchingVersionsError(
+					packument.name,
+					selector.range,
+					available,
+					undefined,
+					environment === "" ? undefined : environment,
+				),
 			);
 		}
 
@@ -239,16 +291,29 @@ export class FakeEcosystem extends Ecosystem<undefined, FakeMetadata> {
 		return manifest.dists;
 	}
 
-	followsEdge(edge: Edge<undefined>, features: ReadonlyArray<string>): boolean {
+	followsEdge(
+		edge: Edge<undefined>,
+		features: ReadonlyArray<string>,
+		environment: string,
+	): boolean {
 		this.edges.add(edge.name);
+		this.followedIn.push(environment);
 		const gate = prefixed(edge.requirement, "only:");
 		if (gate !== undefined && !features.includes(gate.value)) return false;
+		const place = prefixed(edge.requirement, "in:");
+		if (place !== undefined && place.value !== environment) return false;
 		return this.options.skip?.includes(edge.label) !== true;
 	}
 
-	override requiresEdge(edge: Edge<undefined>, features: ReadonlyArray<string>): boolean {
+	override requiresEdge(
+		edge: Edge<undefined>,
+		features: ReadonlyArray<string>,
+		environment: string,
+	): boolean {
+		const somewhere = prefixed(edge.requirement, "maybe:");
 		return (
-			super.requiresEdge(edge, features) &&
+			super.requiresEdge(edge, features, environment) &&
+			(somewhere === undefined || somewhere.value === environment) &&
 			this.options.lenient?.includes(edge.label) !== true
 		);
 	}
@@ -265,7 +330,10 @@ export class FakeEcosystem extends Ecosystem<undefined, FakeMetadata> {
 				selector: selectorOf(requirement.slice(at + 1)),
 			};
 		}
-		const gate = prefixed(requirement, "only:");
+		const gate =
+			prefixed(requirement, "only:") ??
+			prefixed(requirement, "in:") ??
+			prefixed(requirement, "maybe:");
 		if (gate !== undefined)
 			return { _tag: "Registry", name: edge.name, selector: gate.selector };
 		const asking = prefixed(requirement, "with:");

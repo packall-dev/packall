@@ -985,6 +985,111 @@ resolution per interpreter needs an environment in that key, or a walk state of 
 environment. And in a full environment a comparison `packaging` cannot make, such as `~=` or `===`
 on text, is left to the environment, where `packaging` fails: item 15 decides whether the run should.
 
+**Item 15 settled how a bundle resolves for each interpreter.** No Linear issue tracks it: YL-86 has
+no "Ecosystems #15" among its sub-issues.
+
+- **Item 14's first question is answered with a walk of its own for each environment.**
+  `Ecosystem.environments()` names the environments a bundle installs into, and `core` walks each
+  root version once in each, handing the environment to `selectVersions` as
+  `VersionSelection.environment` and to `followsEdge` and `requiresEdge` as a third argument. The
+  walks share one state, as every walk of a run did: packuments, file metadata and the edge cache,
+  which is keyed by the environment beside the package and its features. What a walk selects and
+  settles stays its own. A root's versions are selected for each environment, so a bare `requests`
+  selects three, and its closure for each version is the union over the environments it was walked
+  in. An ecosystem has one environment by default, the empty string, so npm walks once, as before,
+  and no conformance case moved.
+- **An installation that holds one version is a property of the ecosystem,
+  `Ecosystem.installsOneVersion`, and the conflict rule follows from it.** When a walk has nothing
+  left to expand, each package more than one selector reached also gets the best version all of
+  them admit, asked of `selectVersions` with `all` for each selector, and its edges are walked in
+  turn, until no package gains a selector. When none satisfies all of them, the version satisfying
+  the required ones is taken, with a warning naming the optional ones it leaves out. Before item 16
+  an edge only a platform decides is optional, so two such edges may never meet on one machine, and
+  failing on them would refuse bundles pip installs. When no version satisfies the required ones,
+  the walk fails with `VersionConflictError`, which names each required edge and its best match. A
+  shared version is recorded with the reason of the first edge to ask, as the walk already records
+  two edges that ask for one pair. npm's `installsOneVersion` is `false`.
+- **An environment a root cannot be resolved in is left out for that root, and the run fails only
+  when the root is left out of every one.** With every interpreter from 3.8 by default, a closure
+  whose newest dependency dropped 3.8 would otherwise fail runs that work on every interpreter
+  in use. Only `NoMatchingVersionsError` and `VersionConflictError` leave an environment out; a
+  failure no environment decides, such as a missing package or an unreachable index, fails the run
+  at once. The warning names the root, the environment and why. A walk records its packages in the
+  run's state only once it completes, so a walk left out adds none. With one environment, any
+  failure fails the run as before.
+- **Item 14's second question is answered: the run does not fail.** A comparison `packaging` cannot
+  make, such as `~=` on text, leaves the marker to the environment, so the dependency is followed
+  and optional. pip fails installing the package that declares it, in that environment, whatever
+  the bundle holds, so failing the run would refuse every other package for one package's
+  metadata. Bundling the dependency costs one optional package. No environment is complete before
+  item 16 in any case, since none names a platform.
+- **`--python` is PyPI's flag, and a value is a release series.** `3.12`, `3.11,3.12`, `3.10-3.13`
+  and `cp312` read, with commas, whitespace or a repeated flag between them, as `--platform` takes.
+  A `cp` tag means CPython alone, and a version any implementation; where both name one series the
+  version is kept. A value that names no interpreter fails the run when PyPI's backend is built,
+  before the index is asked. The flag is in the options reference, `versions-and-platforms.mdx`
+  explains it, and a shared link carries it, as FR-W5's amendment lists.
+- **Without `--python`, a bundle installs into every CPython from 3.8 to 3.15.** The lower bound is a
+  choice: a target older than the newest interpreters is the case decision 32 guards, and 3.8 keeps
+  a few years of them while an older one is asked for by name. 3.15 is the newest released.
+  `PYTHON_VERSIONS` holds the list, so it needs an entry each October. Steps 1 and 2 of § 2.2 of the spec,
+  `.python-version` and `requires-python` in the input, wait for items 17 and 18 to read the files.
+  Step 3 says every interpreter with published wheels: reading which a closure's wheels name is item
+  16's.
+- **The run says which interpreters it resolves for before it starts,** `python: 3.8–3.15, every
+interpreter (--python narrows it)` or `python: 3.12`, through `notes` on a plugin's backend, which
+  `cli-core` prints under the warnings and leaves out under `--quiet` and `--json`. The manifest
+  records them as `options.python`, each as it was asked for, in the options block v1 already lets
+  each ecosystem fill. Item 20 keeps the key.
+- **What an interpreter tells a marker:** `python_version`, and for a `cp` tag `implementation_name`
+  and `platform_python_implementation`. `python_full_version` is not known from a series, and a
+  comparison of it is answered when every release of the series answers it alike: x.y.0, each
+  patch the comparison names with those on either side, and one past the highest. So
+  `python_full_version < "3.12"` cannot hold on 3.12, and `>= "3.9.2"` is left to the environment on
+  3.9. `implementation_version` is CPython's full version, so it is answered the same way under a
+  `cp` tag. `packaging` answers for a released interpreter, so a prerelease series' full version is
+  not among those tried.
+- **A version is selected for an interpreter when one of its files' `requires-python` admits some
+  release of that series,** tried on the same releases, which is how `!=3.9.0,!=3.9.1,>=3.7`, the
+  value on `cryptography`'s files, admits 3.9. The page's `requires-python` is read for each file,
+  and a value PEP 440 cannot read admits every interpreter, as pip ignores it. An exact selector
+  ignores the environment, since the walk asks for a version it already selected that way. A
+  specifier whose matches install only on other interpreters fails naming the environment:
+  `No published version of urllib3 satisfies "<3,>=1.21.1" for Python 3.9.`
+- **A spec's marker is its `condition`, which `core` carries and never reads.** `PackageSpec`
+  gained it, `Ecosystem.conditionHolds` reads it, and a root is walked only in the environments its
+  condition can hold in. A spec whose condition holds in none fails with `InvalidSpecError` before
+  any registry is asked. `formatSpec` takes it as a fourth argument, so the command to run again
+  keeps it, and `dedupeSpecs` keeps specs with other conditions apart. A root's marker is evaluated
+  with no extra, as pip evaluates a top-level requirement's.
+- **`packages/pypi/test/__fixtures__/environments.json` is the test table:** what `requires-python`
+  admits for a series, values that do not read, and what markers answer for a `--python` value.
+  `packages/pypi/scripts/check-environments-table.py` checked its 55 answers against `packaging` 26.3
+  on 2026-11-06 over every full environment each value stands for, patch releases 0, 4 and 99,
+  CPython and, for a plain version, PyPy, on Linux, Windows and macOS. None was wrong.
+- **Against pypi.org on 2026-11-06,** `requests==2.32.3 --dry-run` resolved 8 packages for every
+  interpreter and 5 with `--python 3.12`, and a bare `requests` selected three versions.
+  `fastapi[standard]==0.115.0` resolved 84 for every interpreter and 43 for 3.12, where item 14,
+  with no interpreter, resolved 45: `exceptiongroup` and `tomli` ask for Python before 3.11. No run
+  warned.
+- **The walk changed, so it was timed.** `react-scripts@5.0.1 --dry-run`, 1,349 packages from npmjs,
+  took 50.3, 48.0 and 53.2 s on this item's walk and 44.3, 50.6 and 53.1 s on `next`'s, run
+  alternately on 2026-11-06.
+
+Six gaps are this item's own. A version's `Requires-Python` in its metadata is not checked, only the
+page's, which pip reads first. A root that installs on none of an environment's versions is skipped
+there without a warning, so `numpy==2.2.6 --python 3.9,3.12` bundles for 3.12 alone and says nothing
+of 3.9. A walk left out of an environment still prints the deprecations it found. The best version
+several demands share is what each selector admits, intersected, where pip merges the specifiers
+first, so PEP 440's prerelease rule is applied to each and not to the set. A shared version is
+recorded with one reason. A lockfile's graph is followed for no environment, which item 17 decides.
+
+Item 16 takes the rest. An environment gains a platform, so markers on `sys_platform` and the rest
+are answered and a conflict between edges only a platform decides becomes one. A selected version's
+files narrow by wheel tag, and `requires-python` could narrow them too, which this item left to the
+same place. `metadataFiles` can take the environment, so a version's edges come from the file pip
+would install there. The default narrows to the interpreters whose wheels a closure publishes.
+
 ### Phase 4 — make it complete
 
 | #   | Lands                                                                                                     |

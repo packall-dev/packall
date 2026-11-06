@@ -75,6 +75,14 @@ export type VersionSelection = {
 	readonly maxVersions?: number | undefined;
 	/** Let prereleases satisfy ranges that would not normally admit them. */
 	readonly includePrerelease: boolean;
+	/**
+	 * The environment the versions are for, one of the ecosystem's
+	 * `environments`. A version that does not install there is not selected.
+	 * An exact selector names its version wherever it is asked, since the
+	 * engine asks for a version it already selected that way. Absent, every
+	 * version counts.
+	 */
+	readonly environment?: string | undefined;
 };
 
 /** What an edge points at, once its ecosystem has read the requirement. */
@@ -118,6 +126,18 @@ export abstract class Ecosystem<EdgeMetadata = unknown, PackageMetadata = unknow
 	abstract readonly id: string;
 
 	/**
+	 * Whether an installation holds one version of each package, as a Python
+	 * environment does, where npm's `node_modules` nests several side by side.
+	 *
+	 * When it does, a walk that reaches a package through several dependencies
+	 * also takes the best version that satisfies all of them, beside each one's
+	 * best match, and fails with `VersionConflictError` when no version
+	 * satisfies the ones that are required. By default it does not, and each
+	 * dependency's best match is all a walk takes.
+	 */
+	readonly installsOneVersion: boolean = false;
+
+	/**
 	 * The lockfiles this ecosystem reads, in the order a directory holding
 	 * several is searched.
 	 */
@@ -139,9 +159,15 @@ export abstract class Ecosystem<EdgeMetadata = unknown, PackageMetadata = unknow
 	/**
 	 * Writes a spec the way this ecosystem's `parseSpec` reads it, with no
 	 * prefix: `react@^19`, never `npm:react@^19`. `features` are the spec's
-	 * own, empty when it asks for none.
+	 * own, empty when it asks for none, and `condition` is its own, absent
+	 * when it has none.
 	 */
-	abstract formatSpec(name: string, selector: Selector, features: ReadonlyArray<string>): string;
+	abstract formatSpec(
+		name: string,
+		selector: Selector,
+		features: ReadonlyArray<string>,
+		condition?: string,
+	): string;
 
 	/**
 	 * Reads the content of an input file: one of this ecosystem's manifests or
@@ -184,6 +210,30 @@ export abstract class Ecosystem<EdgeMetadata = unknown, PackageMetadata = unknow
 	abstract compareVersions(a: string, b: string): number;
 
 	/**
+	 * The environments a bundle installs into, each resolved on its own: a
+	 * root's versions are selected for each one, and its closure walked once in
+	 * each, with every edge judged there. The bundle holds the union. Each is a
+	 * name the ecosystem gives it, `Python 3.12`, which the run prints in
+	 * messages and hands back to `selectVersions`, `followsEdge` and
+	 * `requiresEdge`.
+	 *
+	 * By default one, the empty string, which stands for no one environment:
+	 * every version and edge is judged alike wherever the bundle installs.
+	 */
+	environments(): ReadonlyArray<string> {
+		return [""];
+	}
+
+	/**
+	 * Whether a spec's `condition` lets it apply in `environment`, one of
+	 * `environments`. A spec is resolved only in the environments its
+	 * condition holds in. By default every condition holds everywhere.
+	 */
+	conditionHolds(_condition: string, _environment: string): boolean {
+		return true;
+	}
+
+	/**
 	 * Whether a spec with this selector names `version` of its package, as
 	 * `--force-spec` asks. By default, only an exact selector of that version does.
 	 */
@@ -205,17 +255,27 @@ export abstract class Ecosystem<EdgeMetadata = unknown, PackageMetadata = unknow
 	 * Whether this run follows an edge. One it does not follow is never
 	 * resolved. `features` are the ones the edge's package was asked for with,
 	 * by a spec or by the edge that reached it. A package asked for with other
-	 * features is asked about again, with those.
+	 * features is asked about again, with those. `environment` is the one of
+	 * `environments` the walk is in, or the empty string where the run follows
+	 * the edge for no one environment, as it does a lockfile's.
 	 */
-	abstract followsEdge(edge: Edge<EdgeMetadata>, features: ReadonlyArray<string>): boolean;
+	abstract followsEdge(
+		edge: Edge<EdgeMetadata>,
+		features: ReadonlyArray<string>,
+		environment: string,
+	): boolean;
 
 	/**
-	 * Whether a followed edge that cannot be resolved stops the run. One that
-	 * does not is warned about and skipped. `features` are as `followsEdge` is
-	 * handed them. By default, an edge that is not `optional`, whatever the
-	 * features.
+	 * Whether a followed edge that cannot be resolved stops the walk. One that
+	 * does not is warned about and skipped. `features` and `environment` are as
+	 * `followsEdge` is handed them. By default, an edge that is not `optional`,
+	 * whatever the features and the environment.
 	 */
-	requiresEdge(edge: Edge<EdgeMetadata>, _features: ReadonlyArray<string>): boolean {
+	requiresEdge(
+		edge: Edge<EdgeMetadata>,
+		_features: ReadonlyArray<string>,
+		_environment: string,
+	): boolean {
 		return !edge.optional;
 	}
 

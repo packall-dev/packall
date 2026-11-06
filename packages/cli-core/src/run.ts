@@ -124,6 +124,11 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 		for (const warning of [...backends.flatMap((backend) => backend.warnings), ...unused]) {
 			tty.write(`  warning: ${warning}\n`);
 		}
+		if (!config.quiet && !config.json) {
+			for (const note of backends.flatMap((backend) => backend.notes ?? [])) {
+				tty.write(`  ${note}\n`);
+			}
+		}
 
 		const options: BundleContext = {
 			ecosystems: ecosystemsFor(platforms),

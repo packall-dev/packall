@@ -75,6 +75,12 @@ export type RegistryBackend = {
 	 * any work starts, so a run that fails at the preflight has still said it.
 	 */
 	readonly warnings: ReadonlyArray<string>;
+	/**
+	 * What the run chose that the ecosystem wants said, such as the
+	 * interpreters it resolves for. Printed before any work starts, under the
+	 * warnings, and not under `--quiet` or `--json`.
+	 */
+	readonly notes?: ReadonlyArray<string> | undefined;
 };
 
 /**

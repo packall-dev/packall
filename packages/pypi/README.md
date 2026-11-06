@@ -12,18 +12,27 @@ from every ecosystem packall supports.
 pypib requests==2.32.3 --layout flat
 ```
 
-`pypib` reads a PEP 508 requirement: a project's name, its extras if any, and a PEP 440 specifier,
-`requests[socks]>=2.31,<3`, or no specifier for the newest final release that is not yanked. It
-bundles every file the index lists for the version selected, each under the name the index served
-it as. It follows each package's dependencies, read from its wheel's metadata or its sdist's
-`PKG-INFO`, with the ones its extras ask for. It reads no input file.
+`pypib` reads a PEP 508 requirement: a project's name, its extras if any, a PEP 440 specifier and an
+environment marker if any, `requests[socks]>=2.31,<3`, or no specifier for the newest final release
+that is not yanked. It bundles every file the index lists for the version selected, each under the
+name the index served it as. It follows each package's dependencies, read from its wheel's metadata
+or its sdist's `PKG-INFO`, with the ones its extras ask for. It reads no input file.
 
-A dependency's environment marker is evaluated with the extras asked for and with no interpreter or
-platform chosen yet. A dependency whose marker cannot hold, such as `extra == 'socks'` when nothing
-asks for `socks`, is left out. One whose marker the interpreter or platform decides is bundled, and the run carries on
-without it when it cannot be resolved. A spec with a marker is refused for now, and so is a direct
-reference, `name @ url`, which no index serves. A dependency that is one is named in a warning and
-skipped.
+A bundle installs into each interpreter `--python` names, `3.12`, `3.10-3.13` or `cp312`, and into
+every CPython from 3.8 to 3.15 without it. Each interpreter is resolved on its own: a version is
+selected for it only when its files' `requires-python` admits it, so a bundle can hold one version
+of a project for 3.9 and another for 3.13. Within one interpreter, where pip installs one version of
+each project, a project several dependencies reach also gets the newest version that satisfies all
+of them. When none satisfies the ones that are required, that interpreter is left out for the spec,
+with a warning, and the run fails when the spec is left out of every one.
+
+A marker is evaluated with the extras asked for and with what the interpreter tells: its version,
+and its implementation for a `cp` tag. No platform is chosen yet. A dependency whose marker cannot
+hold there, such as `extra == 'socks'` when nothing asks for `socks`, is left out. One whose marker
+the platform decides is bundled, and the run carries on without it when it cannot be resolved. A
+spec's marker decides the interpreters the spec is resolved for in the same way. A direct reference,
+`name @ url`, which no index serves, is refused as a spec, and a dependency that is one is named in a
+warning and skipped.
 
 Two limits on PEP 440 apply. A version with a number of more than 15 significant digits outside its
 local part is selected only by a `===` that spells it, as is one PEP 440 cannot read. `===` takes

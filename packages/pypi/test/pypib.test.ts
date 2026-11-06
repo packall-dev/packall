@@ -277,16 +277,77 @@ describe("pypib", () => {
 		expect.soft(printed).not.toContain("could not be resolved and was skipped");
 	});
 
-	it("refuses a marker on a spec before asking the index", async () => {
-		const { printed, log } = await pypib([
-			'requests==2.32.3; python_version >= "3.8"',
-			"--dry-run",
-		]);
+	it("resolves for every interpreter without --python, says so, and leaves out each one the recorded dependencies do not install on", async () => {
+		const { printed } = await pypib(["requests==2.32.3", "--dry-run"]);
 
 		expect
 			.soft(printed)
-			.toContain("an environment marker on a spec is not supported for PyPI yet");
+			.toContain("  python: 3.8–3.15, every interpreter (--python narrows it)");
+		// The recorded urllib3 needs Python 3.10, and the recorded idna 3.9.
+		expect
+			.soft(printed)
+			.toContain(
+				'warning: requests==2.32.3 is not bundled for Python 3.9: No published version of urllib3 satisfies "<3,>=1.21.1" for Python 3.9.',
+			);
+		expect
+			.soft(printed)
+			.toContain(
+				'warning: requests==2.32.3 is not bundled for Python 3.8: No published version of idna satisfies "<4,>=2.5" for Python 3.8.',
+			);
+		expect.soft(printed).toContain("requests → 2.32.3  (5 packages in closure)");
+	});
+
+	it("resolves for the interpreters --python names, says so, and repeats the flag in the command to run again", async () => {
+		const { printed } = await pypib([
+			"requests==2.32.3",
+			"--python",
+			"3.12,cp311",
+			"--dry-run",
+		]);
+
+		expect.soft(printed).toContain("  python: 3.12, cp311");
+		expect.soft(printed).not.toContain("warning:");
+		expect.soft(printed).toContain("requests → 2.32.3  (5 packages in closure)");
+		expect.soft(printed).toContain('pypib requests==2.32.3 --python "3.12,cp311"');
+	});
+
+	it("records the interpreters in the manifest", async () => {
+		const out = join(dir, "out");
+		await pypib(["requests==2.32.3", "--python", "3.12", "--layout", "flat", "--out", out]);
+		const manifest = JSON.parse(await readFile(join(out, "bundle-manifest.json"), "utf8"));
+
+		expect(manifest.options).toMatchObject({ python: ["3.12"] });
+	});
+
+	it("refuses a --python value that names no interpreter before asking the index", async () => {
+		const { printed, log } = await pypib(["requests==2.32.3", "--python", "3.12,py39"]);
+
+		expect.soft(printed).toContain("Unrecognised --python value(s): py39");
 		expect.soft(log).toEqual([]);
+	});
+
+	it("resolves a spec with a marker only for the interpreters it holds on, and keeps the marker in the command to run again", async () => {
+		const { printed } = await pypib([
+			'requests==2.32.3; python_version >= "3.10"',
+			"--dry-run",
+		]);
+
+		expect.soft(printed).not.toContain("is not bundled");
+		expect.soft(printed).toContain("requests → 2.32.3  (5 packages in closure)");
+		expect.soft(printed).toContain('pypib "requests==2.32.3; python_version >= \\"3.10\\""');
+	});
+
+	it("refuses a spec whose marker holds on none of the interpreters", async () => {
+		const { printed } = await pypib([
+			'requests==2.32.3; python_version < "3.8"',
+			"--python",
+			"3.12",
+			"--dry-run",
+		]);
+
+		expect(printed).toContain(
+			"it applies in none of the environments the run resolves for: Python 3.12",
+		);
 	});
 
 	it("refuses --file, saying Python input files are not supported yet", async () => {

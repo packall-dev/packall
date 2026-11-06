@@ -196,6 +196,24 @@ describe("parseProjectPage", () => {
 		expect.soft(Object.keys(result.packument.versions)).toHaveLength(5);
 	});
 
+	it("keeps each requires-python a version's files give once, and none as empty", () => {
+		const result = parseProjectPage(
+			page([
+				file("requests-1.0-py3-none-any.whl", { "requires-python": " >=3.8 " }),
+				file("requests-1.0.tar.gz", { "requires-python": ">=3.8" }),
+				file("requests-1.0.zip", { "requires-python": 3.8 }),
+				file("requests-2.0.tar.gz"),
+			]),
+			PAGE,
+		);
+		if (result._tag !== "Read") throw new Error(`not read: ${result._tag}`);
+
+		expect
+			.soft(result.packument.versions["1.0"]?.metadata.requiresPython)
+			.toEqual([">=3.8", ""]);
+		expect.soft(result.packument.versions["2.0"]?.metadata.requiresPython).toEqual([""]);
+	});
+
 	it("leaves out a file it cannot name, download or place", () => {
 		const result = parseProjectPage(
 			page([

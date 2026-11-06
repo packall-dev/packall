@@ -26,6 +26,8 @@ import type { PackageSpec } from "./spec.js";
 // Locked resolution asks for no features. An ecosystem whose edges depend on
 // them answers for that when it reads its lockfiles.
 const LOCKED_FEATURES: ReadonlyArray<string> = [];
+// A lockfile's graph is followed once, for no one environment.
+const LOCKED_ENVIRONMENT = "";
 
 /** A pinned version as its registry publishes it, and which registry that is. */
 type LockedManifest = Pick<ResolvedPackage, "manifest" | "registry">;
@@ -164,7 +166,9 @@ export const resolveLocked = (
 /** Which of the project's direct dependencies this run should bundle. */
 const selectRoots = (lock: LockedTree, options: LockedResolveOptions): ReadonlyArray<LockedRoot> =>
 	lock.roots
-		.filter((root) => options.ecosystems.default.followsEdge(root, LOCKED_FEATURES))
+		.filter((root) =>
+			options.ecosystems.default.followsEdge(root, LOCKED_FEATURES, LOCKED_ENVIRONMENT),
+		)
 		// Sorted so the artifact order is a property of the dependency set rather
 		// than of which manager wrote the file.
 		.toSorted((a, b) => (a.name === b.name ? 0 : a.name < b.name ? -1 : 1));
@@ -246,7 +250,8 @@ const reachableKeys = (
 		seen.add(key);
 
 		for (const edge of lock.packages.get(key)?.dependencies ?? []) {
-			if (!options.ecosystems.default.followsEdge(edge, LOCKED_FEATURES)) continue;
+			if (!options.ecosystems.default.followsEdge(edge, LOCKED_FEATURES, LOCKED_ENVIRONMENT))
+				continue;
 			queue.push(lockedKey(edge.name, edge.version));
 		}
 	}
@@ -419,7 +424,7 @@ const walkLocked = (input: {
 		const from = formatPackage(pkg, ecosystems);
 
 		for (const edge of locked.dependencies) {
-			if (!ecosystem.followsEdge(edge, LOCKED_FEATURES)) continue;
+			if (!ecosystem.followsEdge(edge, LOCKED_FEATURES, LOCKED_ENVIRONMENT)) continue;
 
 			const target = lockedKey(edge.name, edge.version);
 			if (!input.manifests.has(target)) continue;

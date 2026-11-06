@@ -65,6 +65,8 @@ type VersionSpec = {
 	readonly peerDependencies?: Record<string, string>;
 	/** The platforms the version is published for: `linux-x64`. Absent means every one. */
 	readonly platforms?: ReadonlyArray<string>;
+	/** The environments the version installs in. Absent means every one. */
+	readonly environments?: ReadonlyArray<string>;
 	readonly deprecated?: string;
 	/** The file name the registry serves the tarball under. Defaults to `<bare>-<version>.tgz`. */
 	readonly filename?: string;
@@ -210,7 +212,7 @@ export const makeFakeRegistry = (
 				name,
 				version,
 				edges: spec.perFile === true ? [] : edgesOf(spec),
-				metadata: { platforms: spec.platforms },
+				metadata: { platforms: spec.platforms, environments: spec.environments },
 				deprecated: spec.deprecated,
 				dists: Arr.map(filesOf(name, version, spec), (file) => ({
 					tarball: spec.tarball ?? `${registry}${name}/${file.filename}`,

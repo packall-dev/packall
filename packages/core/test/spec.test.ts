@@ -196,6 +196,9 @@ describe("an ecosystem from elsewhere", () => {
 			readInputFile: (filePath) => Result.fail(new UnrecognizedInputFileError(filePath)),
 			selectVersions: (...args) => rules.selectVersions(...args),
 			compareVersions: (...args) => rules.compareVersions(...args),
+			installsOneVersion: false,
+			environments: () => rules.environments(),
+			conditionHolds: (...args) => rules.conditionHolds(...args),
 			namesVersion: (...args) => rules.namesVersion(...args),
 			metadataFiles: (...args) => rules.metadataFiles(...args),
 			followsEdge: (...args) => rules.followsEdge(...args),
@@ -259,6 +262,18 @@ describe("formatSpec / dedupeSpecs", () => {
 			"react@latest",
 			"react[a,b]@latest",
 			"react[a]@latest",
+		]);
+	});
+
+	it("keeps specs with other conditions apart, and prints each with its own", () => {
+		const { ecosystems } = twoEcosystems();
+		const specs = ["react", "react if old", "react if old", "react if new"].map((raw) =>
+			parse(raw, ecosystems),
+		);
+		expect(dedupeSpecs(specs).map((spec) => formatSpec(spec, ecosystems))).toEqual([
+			"react@latest",
+			"react@latest if old",
+			"react@latest if new",
 		]);
 	});
 });

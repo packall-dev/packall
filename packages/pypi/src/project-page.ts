@@ -14,6 +14,12 @@ export type PypiPackageMetadata = {
 	readonly yanked: boolean;
 	/** Each spelling the version's file names use, which `===` compares against. */
 	readonly spellings: ReadonlyArray<string>;
+	/**
+	 * The `requires-python` of each of its files, each value once, and the
+	 * empty string for a file the page gives none. The version installs on an
+	 * interpreter when one of them admits it.
+	 */
+	readonly requiresPython: ReadonlyArray<string>;
 };
 
 /**
@@ -43,6 +49,8 @@ type ListedFile = {
 	readonly sidecar: ReadonlyArray<DistHash> | undefined;
 	/** The file's length in bytes, as the page gives it, or `undefined` where it gives none. */
 	readonly size: number | undefined;
+	/** The interpreters the file installs on, as the page gives them, or empty where it gives none. */
+	readonly requiresPython: string;
 };
 
 /** A file's digests, as a page lists them: each a hex digest, by algorithm. */
@@ -66,6 +74,7 @@ const readFile = (raw: unknown, project: string, pageUrl: string): ListedFile | 
 	const file = decodeProjectFile(raw);
 	if (Option.isNone(file)) return undefined;
 	const { filename, url, hashes = {}, yanked, size, ...rest } = file.value;
+	const requiresPython = rest["requires-python"]?.trim() ?? "";
 	const sidecar = rest["core-metadata"] ?? rest["dist-info-metadata"];
 	// The name becomes a path under the bundle, so it may name a file only.
 	if (/[/\\]/.test(filename)) return undefined;
@@ -78,6 +87,7 @@ const readFile = (raw: unknown, project: string, pageUrl: string): ListedFile | 
 		yanked: yanked !== undefined && yanked !== false,
 		sidecar: sidecarHashes(sidecar),
 		size,
+		requiresPython,
 		dist: { tarball: new URL(url, pageUrl).href, filename, hashes: hashesOf(hashes) },
 	};
 };
@@ -108,6 +118,7 @@ const manifestsOf = (
 				metadata: {
 					yanked: group.every((file) => file.yanked),
 					spellings: [...new Set(group.map((file) => file.spelling))],
+					requiresPython: [...new Set(group.map((file) => file.requiresPython))],
 				},
 				dists: [first, ...rest],
 			};
@@ -144,7 +155,8 @@ export type ProjectPage = {
  *
  * The project's name is the page's own, normalized, and a version is listed
  * only when it has a file. A version is yanked when every one of its files is.
- * The page carries no tags and no dependencies. `sidecars` holds the URL of
+ * The page carries no tags and no dependencies. A version keeps the
+ * `requires-python` each of its files gives. `sidecars` holds the URL of
  * each file whose `core-metadata`, or `dist-info-metadata`, reports one, with
  * the digests it gives, each read as a hex digest, and `sizes` the length of
  * each file whose `size` the page gives.

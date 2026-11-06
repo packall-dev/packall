@@ -21,6 +21,14 @@ export type PackageSpec = {
 	 */
 	readonly features?: ReadonlyArray<string> | undefined;
 	/**
+	 * Which of its ecosystem's environments the spec applies in, as the
+	 * ecosystem wrote it, such as a Python requirement's environment marker:
+	 * `python_version < "3.11"` in `tomli; python_version < "3.11"`. The engine
+	 * carries it and hands it back to the ecosystem. Absent when the spec
+	 * applies in every one.
+	 */
+	readonly condition?: string | undefined;
+	/**
 	 * The id of the ecosystem the spec named with a prefix, when that is not the
 	 * run's default. Absent means the run's default, which is also how a spec with
 	 * no prefix reads — so `npm:react` and `react` are the same spec when npm is
@@ -60,7 +68,13 @@ export const dedupeSpecs = (specs: ReadonlyArray<PackageSpec>): ReadonlyArray<Pa
 	const seen = new Set<string>();
 	const out: Array<PackageSpec> = [];
 	for (const spec of specs) {
-		const key = `${spec.ecosystem ?? ""}:${spec.name}[${featureKey(spec.features)}]@${formatSelector(spec.selector)}`;
+		const key = JSON.stringify([
+			spec.ecosystem ?? "",
+			spec.name,
+			featureKey(spec.features),
+			formatSelector(spec.selector),
+			spec.condition ?? null,
+		]);
 		if (seen.has(key)) continue;
 		seen.add(key);
 		out.push(spec);

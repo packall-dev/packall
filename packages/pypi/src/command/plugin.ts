@@ -1,13 +1,58 @@
 import * as Crypto from "effect/Crypto";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Result from "effect/Result";
 
-import { definePlugin, redactCredentials, Transport, USER_AGENT } from "@packall/cli-core";
+import {
+	definePlugin,
+	FlagGroup,
+	redactCredentials,
+	Transport,
+	USER_AGENT,
+} from "@packall/cli-core";
 import { connectTimeoutFor, strictTls } from "@packall/core";
 import { PypiEcosystem } from "../ecosystem.js";
+import type { PythonTarget } from "../python.js";
+import { parsePythonTargets, PYTHON_VERSIONS } from "../python.js";
 import { layer, normalizeIndex } from "../registry.js";
 
 const { id } = PypiEcosystem;
+
+/** The flags only PyPI reads. */
+const pypiDescriptors = {
+	// Repeatable, with commas or whitespace between values, as `--platform` is.
+	python: {
+		name: "python",
+		metavar: "LIST",
+		description:
+			"Interpreters to resolve for, each on its own: 3.12 · 3.11,3.12 · 3.10-3.13 · cp312 (CPython only) · all (default: all, 3.8 to 3.15)",
+		group: FlagGroup.Selection,
+		type: { _tag: "TextList" },
+		ecosystem: id,
+	},
+} as const;
+
+/** Reads `--python`, failing naming each value that names no interpreter. */
+const parsePython = (
+	values: ReadonlyArray<string>,
+): Effect.Effect<ReadonlyArray<PythonTarget>, Error> => {
+	const read = parsePythonTargets(values);
+	return Result.isSuccess(read)
+		? Effect.succeed(read.success)
+		: Effect.fail(
+				new Error(
+					`Unrecognised --python value(s): ${read.failure.join(", ")}\n` +
+						"  Expected a Python version, a range of them, a CPython tag, or all.\n" +
+						"  e.g. 3.12 · 3.11,3.12 · 3.10-3.13 · cp312 · all",
+				),
+			);
+};
+
+/** The line a run prints to say which interpreters it resolves for. */
+const pythonNote = (values: ReadonlyArray<string>, targets: ReadonlyArray<PythonTarget>): string =>
+	values.length === 0
+		? `python: ${PYTHON_VERSIONS.at(-1)}–${PYTHON_VERSIONS[0]}, every interpreter (--python narrows it)`
+		: `python: ${targets.map((target) => target.asked).join(", ")}`;
 
 const isIndexUrl = (value: string): boolean =>
 	URL.canParse(value) && ["http:", "https:"].includes(new URL(value).protocol);
@@ -54,11 +99,13 @@ const unaskedWarning = (index: string, first: string): string =>
  *
  * Its `--registry` values are the indexes to ask: the first, and the ones after
  * it only with `--registry-fallback`. `https://pypi.org/simple/` without any.
- * The host supplies `Transport`, which opens the connection.
+ * `--python` names the interpreters a bundle installs into, every one of
+ * `PYTHON_VERSIONS` without it. The host supplies `Transport`, which opens the
+ * connection.
  */
 export const pypiPlugin = definePlugin({
 	id,
-	descriptors: {},
+	descriptors: pypiDescriptors,
 	help: {
 		name: "PyPI",
 		specs: ["requests==2.32.3", "numpy==2.2.6"],
@@ -67,10 +114,16 @@ export const pypiPlugin = definePlugin({
 		lockfileFormats: [],
 		prod: "skip development dependency groups",
 	},
-	ecosystem: () => new PypiEcosystem(),
+	// A value that names no interpreter is refused when the backend is built,
+	// which a run that bundles from PyPI always does first.
+	ecosystem: ({ flags }) =>
+		new PypiEcosystem({
+			python: Result.getOrElse(parsePythonTargets(flags.python), () => undefined),
+		}),
 	preflightTimeoutMs: connectTimeoutFor,
-	backend: ({ config, registries }) =>
+	backend: ({ config, flags, registries }) =>
 		Effect.gen(function* () {
+			const python = yield* parsePython(flags.python);
 			const indexes = yield* parseIndexes(registries);
 			const [first, ...rest] = indexes;
 			const transport = yield* Transport;
@@ -81,6 +134,7 @@ export const pypiPlugin = definePlugin({
 					first === undefined || config.registryFallback
 						? []
 						: rest.map((index) => unaskedWarning(index, first)),
+				notes: [pythonNote(flags.python, python)],
 				layer: layer({
 					indexes,
 					requestTimeoutMs: config.timeout,

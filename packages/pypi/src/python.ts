@@ -1,0 +1,113 @@
+import * as Result from "effect/Result";
+
+import type { MarkerEnvironment } from "./marker.js";
+import { compareVersions } from "./versions.js";
+
+/** One interpreter a bundle installs into, as `--python` names it. */
+export type PythonTarget = {
+	/** As it was asked for, and as a bundle's manifest records it: `3.12`, `cp312`. */
+	readonly asked: string;
+	/** The release series, which every patch release of it shares: `3.12`. */
+	readonly version: string;
+	/** Whether only CPython is meant, as a `cp` tag says. Otherwise any implementation is. */
+	readonly cpython: boolean;
+};
+
+/**
+ * Every CPython series a bundle installs into when `--python` is not given,
+ * newest first, from 3.8 to 3.15. An older one is asked for by name.
+ */
+export const PYTHON_VERSIONS: ReadonlyArray<string> = [
+	"3.15",
+	"3.14",
+	"3.13",
+	"3.12",
+	"3.11",
+	"3.10",
+	"3.9",
+	"3.8",
+];
+
+const SERIES_RE = /^(\d+)\.(\d+)$/;
+const RANGE_RE = /^(\d+)\.(\d+)-(\d+)\.(\d+)$/;
+const TAG_RE = /^cp(\d)(\d+)$/i;
+
+const series = (major: string, minor: string): string => `${Number(major)}.${Number(minor)}`;
+
+const target = (asked: string, version: string, cpython = false): PythonTarget => ({
+	asked,
+	version,
+	cpython,
+});
+
+/** The series a range `3.10-3.13` names, newest first, or `undefined` for one that names none. */
+const rangeOf = (value: string): ReadonlyArray<PythonTarget> | undefined => {
+	const [, fromMajor = "", fromMinor = "", toMajor = "", toMinor = ""] =
+		RANGE_RE.exec(value) ?? [];
+	const [low, high] = [Number(fromMinor), Number(toMinor)];
+	if (fromMajor === "" || Number(fromMajor) !== Number(toMajor) || low > high) return undefined;
+	return Array.from({ length: high - low + 1 }, (_, index) => {
+		const version = series(fromMajor, String(high - index));
+		return target(version, version);
+	});
+};
+
+/** The targets one `--python` value names, or `undefined` for one that names none. */
+const targetsOf = (value: string): ReadonlyArray<PythonTarget> | undefined => {
+	if (value.toLowerCase() === "all") {
+		return PYTHON_VERSIONS.map((version) => target(version, version));
+	}
+	const [, major = "", minor = ""] = SERIES_RE.exec(value) ?? [];
+	if (major !== "") return [target(value, series(major, minor))];
+	const [, tagMajor = "", tagMinor = ""] = TAG_RE.exec(value) ?? [];
+	if (tagMajor !== "") return [target(value.toLowerCase(), series(tagMajor, tagMinor), true)];
+	return rangeOf(value);
+};
+
+/**
+ * Reads `--python`: `3.12`, `3.11,3.12`, `3.11-3.13`, `cp312` or `all`, given
+ * as one value or several, with commas or whitespace between, as `--platform`
+ * is. A `cp` tag means CPython alone, and a version any implementation. The
+ * targets are newest first, each series once, where a `cp` tag gives way to
+ * the plain version of the same series. None given is every one of
+ * `PYTHON_VERSIONS`.
+ *
+ * Fails with the pieces that name no interpreter.
+ */
+export const parsePythonTargets = (
+	values: ReadonlyArray<string>,
+): Result.Result<ReadonlyArray<PythonTarget>, ReadonlyArray<string>> => {
+	const targets = new Map<string, PythonTarget>();
+	const invalid: Array<string> = [];
+	const pieces = values.flatMap((value) => value.split(/[,\s]+/)).filter((piece) => piece !== "");
+	for (const piece of pieces.length === 0 ? ["all"] : pieces) {
+		const read = targetsOf(piece);
+		if (read === undefined) invalid.push(piece);
+		for (const each of read ?? []) {
+			const known = targets.get(each.version);
+			if (known === undefined || (known.cpython && !each.cpython))
+				targets.set(each.version, each);
+		}
+	}
+	if (invalid.length > 0) return Result.fail(invalid);
+	return Result.succeed(
+		[...targets.values()].toSorted((a, b) => compareVersions(b.version, a.version)),
+	);
+};
+
+/** What a run calls an environment with this interpreter: `Python 3.12`, `CPython 3.12`. */
+export const environmentName = (python: PythonTarget): string =>
+	`${python.cpython ? "CPython" : "Python"} ${python.version}`;
+
+/**
+ * What markers know about an environment with this interpreter: its series,
+ * and for CPython its implementation. Its patch release is not known, so
+ * `python_full_version` is left to the environment, and so is every variable
+ * a platform decides.
+ */
+export const markerEnvironmentOf = (python: PythonTarget): MarkerEnvironment => ({
+	python_version: python.version,
+	...(python.cpython
+		? { implementation_name: "cpython", platform_python_implementation: "CPython" }
+		: {}),
+});

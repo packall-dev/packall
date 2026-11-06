@@ -12,8 +12,8 @@ pypib requests==2.32.3 --layout flat
 `pypib` reads a project's name with a PEP 440 specifier, `requests>=2.31,<3`, or without one for
 the newest final release that is not yanked, or a prerelease under `--include-prerelease`. A spec is
 a PEP 508 requirement, so it may name extras, `requests[socks]==2.32.3`, whose dependencies are then
-bundled too, and its specifier may be in parentheses. A spec with an environment marker is refused as
-not supported yet. A direct reference, `name @ url`, is refused, since no index serves it, and
+bundled too, and its specifier may be in parentheses. A spec's environment marker,
+`"tomli; python_version < '3.11'"`, limits the interpreters it is bundled for. A direct reference, `name @ url`, is refused, since no index serves it, and
 `requests@2.32.3` suggests `requests==2.32.3`. It bundles every file the index
 lists for the version selected, wheels and sdists, each under
 the name the index served it as, and checks each against the sha256 the index published. It
@@ -38,11 +38,22 @@ spelling a version's files use. Two limits apply. A version with a number of mor
 digits outside its local part, or one PEP 440 cannot read, is selected only by a `===` that spells it.
 `===` takes letters, digits and `.!+_*-` only. `--force-spec` takes a bare name or a pin.
 
+A bundle installs into each interpreter `--python` names, `3.12`, `3.11,3.12`, `3.10-3.13`, or
+`cp312` for CPython alone, and into every CPython from 3.8 to 3.15 without it. The run says which
+before it starts, and the manifest records them under `options.python`. Each interpreter is resolved
+on its own: a version is selected for it only when one of its files' `requires-python` admits some
+release of that series, so a bundle can hold one version of a project for Python 3.9 and another for
+3.13. Within one interpreter a project several dependencies reach also gets the newest version that
+satisfies all of them, beside each one's best match. When none satisfies the ones that are required,
+the spec is not bundled for that interpreter, with a warning naming each and its best match, and the
+run fails when the spec is bundled for no interpreter.
+
 A dependency's environment marker is evaluated as PEP 508 says, with the extras its package was
-asked for, by a spec or by another dependency, and with no interpreter or platform chosen yet. A
-dependency whose marker cannot hold, such as `extra == 'socks'` when no spec or dependency asks for
-`socks`, is not followed. One whose marker holds in every environment is required. One the
-interpreter or platform decides is followed, and the run carries on without it when it cannot be
+asked for, by a spec or by another dependency, and with what the interpreter tells: its version, its
+patch releases where all of them answer alike, and its implementation for a `cp` tag. No platform is
+chosen yet. A dependency whose marker cannot hold there, such as `extra == 'socks'` when no spec or
+dependency asks for `socks`, is not followed. One whose marker holds on every platform is required.
+One the platform decides is followed, and the run carries on without it when it cannot be
 resolved. A `Requires-Dist` line whose marker does not read is not a requirement, and is skipped without a
 warning. A direct reference,
 `name @ url`, is named in a warning and skipped.
@@ -53,6 +64,8 @@ The main entry exports `PypiEcosystem`, PyPI's `Ecosystem` for `@packall/core`, 
 into a `ProjectPage`: a `Packument` whose versions carry `PypiPackageMetadata`, the files the page
 reports a `.metadata` file for, with that file's digests, and the size the page gives each file. An
 edge carries its extras, marker and direct reference as `PypiEdgeMetadata`. `normalizeName` and
-`isProjectName` apply PEP 503's and PEP 508's rules for a project name. `@packall/pypi/command`
+`isProjectName` apply PEP 503's and PEP 508's rules for a project name. `parsePythonTargets` reads
+`--python` into the `PythonTarget`s `PypiEcosystemOptions.python` takes, and `PYTHON_VERSIONS` lists
+the interpreters a bundle installs into without it. `@packall/pypi/command`
 exports `pypiPlugin`, PyPI's plugin for `@packall/cli-core`'s `makeBundleCommand`, and
 `pypibCommand`.
