@@ -1,11 +1,12 @@
 import * as Result from "effect/Result";
 import { describe, expect, it } from "vitest";
 
-import type { Edge, PackageDist, VersionSelection } from "@packall/core";
+import type { Edge, PackageDist, Selector, VersionSelection } from "@packall/core";
 import { HashEncoding, Layout } from "@packall/core";
 import { PypiEcosystem } from "../src/ecosystem.js";
 import type { PypiEdgeMetadata } from "../src/metadata/core-metadata.js";
 import type { PypiManifest, PypiPackument } from "../src/project-page.js";
+import { parsePythonTargets, PYTHON_VERSIONS } from "../src/python.js";
 
 const pypi = new PypiEcosystem();
 
@@ -25,7 +26,7 @@ const manifest = (version: string, yanked = false): PypiManifest => ({
 	name: "requests",
 	version,
 	edges: [],
-	metadata: { yanked, spellings: [version] },
+	metadata: { yanked, spellings: [version], requiresPython: [""] },
 	dists: [wheel],
 });
 
@@ -121,6 +122,14 @@ describe("parseSpec", () => {
 			);
 	});
 
+	it.each([
+		['requests==2.32.3; python_version>"3.8"', 'python_version>"3.8"'],
+		["requests [socks] ; sys_platform == 'win32' ", "sys_platform == 'win32'"],
+		["requests", undefined],
+	])("reads %j with the condition %j, its marker as written", (text, condition) => {
+		expect(Result.getOrThrow(pypi.parseSpec(text)).condition).toBe(condition);
+	});
+
 	it("gives a spec without extras no features", () => {
 		expect(Result.getOrThrow(pypi.parseSpec("requests[]")).features).toBeUndefined();
 	});
@@ -128,10 +137,6 @@ describe("parseSpec", () => {
 	it.each([
 		["", "spec is empty"],
 		["==1.0", "it names no project"],
-		[
-			'requests==2.32.3; python_version>"3.8"',
-			"an environment marker on a spec is not supported for PyPI yet",
-		],
 		[
 			"requests @ https://example.com/requests.whl",
 			"a direct reference, which no index serves; download the file itself",
@@ -171,17 +176,39 @@ describe("printing", () => {
 	it("writes a package and a spec as PEP 508 pins them", () => {
 		expect.soft(pypi.formatPackage("requests", "2.32.3")).toBe("requests==2.32.3");
 		expect
-			.soft(pypi.formatSpec("requests", { _tag: "Exact", version: "2.32.3" }, []))
+			.soft(pypi.formatSpec("requests", { _tag: "Exact", version: "2.32.3" }, [], undefined))
 			.toBe("requests==2.32.3");
 		expect
-			.soft(pypi.formatSpec("idna", { _tag: "Range", range: "<4,>=2.5" }, []))
+			.soft(pypi.formatSpec("idna", { _tag: "Range", range: "<4,>=2.5" }, [], undefined))
 			.toBe("idna<4,>=2.5");
 		expect
-			.soft(pypi.formatSpec("requests", { _tag: "Range", range: ">=2.31" }, ["socks"]))
+			.soft(
+				pypi.formatSpec(
+					"requests",
+					{ _tag: "Range", range: ">=2.31" },
+					["socks"],
+					undefined,
+				),
+			)
 			.toBe("requests[socks]>=2.31");
 		expect
-			.soft(pypi.formatSpec("requests", { _tag: "Tag", tag: "latest" }, ["a", "b"]))
+			.soft(
+				pypi.formatSpec("requests", { _tag: "Tag", tag: "latest" }, ["a", "b"], undefined),
+			)
 			.toBe("requests[a,b]");
+		expect
+			.soft(
+				pypi.formatSpec(
+					"tomli",
+					{ _tag: "Range", range: ">=1.1" },
+					[],
+					'python_version < "3.11"',
+				),
+			)
+			.toBe('tomli>=1.1; python_version < "3.11"');
+		expect
+			.soft(pypi.formatSpec("tomli", { _tag: "Tag", tag: "latest" }, ["x"], "extra == ''"))
+			.toBe("tomli[x]; extra == ''");
 		expect.soft(pypi.fileSafeName("requests", "2.32.3")).toBe("requests==2.32.3");
 	});
 });
@@ -399,8 +426,10 @@ describe("edges", () => {
 	])(
 		"with the marker %j and the extras %j, is followed: %s, and required: %s",
 		(marker, extras, followed, required) => {
-			expect.soft(pypi.followsEdge(edge("<4", { marker }), extras)).toBe(followed);
-			expect.soft(pypi.requiresEdge(edge("<4", { marker }), extras)).toBe(required);
+			expect.soft(pypi.followsEdge(edge("<4", { marker }), extras, undefined)).toBe(followed);
+			expect
+				.soft(pypi.requiresEdge(edge("<4", { marker }), extras, undefined))
+				.toBe(required);
 		},
 	);
 
@@ -453,6 +482,160 @@ describe("files", () => {
 		const { instructions } = pypi.importGuide(layout, 1);
 
 		expect(instructions).toContain("pip install --no-index --find-links");
+	});
+});
+
+const targets = (...values: ReadonlyArray<string>) => Result.getOrThrow(parsePythonTargets(values));
+
+describe("environments", () => {
+	const interpreters = new PypiEcosystem({ python: targets("3.12", "cp39") });
+
+	/** A version of `numpy` whose one file installs where `requiresPython` says. */
+	const fitting = (version: string, requiresPython: string): PypiManifest => ({
+		...manifest(version),
+		name: "numpy",
+		metadata: { yanked: false, spellings: [version], requiresPython: [requiresPython] },
+	});
+	const numpy: PypiPackument = {
+		name: "numpy",
+		distTags: {},
+		versions: {
+			"1.26.4": fitting("1.26.4", ">=3.9"),
+			"2.0.2": fitting("2.0.2", ">=3.9"),
+			"2.2.6": fitting("2.2.6", ">=3.10"),
+		},
+	};
+	const select = (selector: Selector, environment: string | undefined) =>
+		interpreters.selectVersions(numpy, selector, {
+			all: false,
+			includePrerelease: false,
+			environment,
+		});
+
+	it("is one for each interpreter, newest first, named for it", () => {
+		expect.soft(interpreters.environments()).toEqual(["Python 3.12", "CPython 3.9"]);
+		expect
+			.soft(pypi.environments())
+			.toEqual(PYTHON_VERSIONS.map((version) => `Python ${version}`));
+	});
+
+	it("holds one version of each project, and records the interpreters as asked for", () => {
+		expect.soft(interpreters.installsOneVersion).toBe(true);
+		expect.soft(interpreters.manifestOptions()).toEqual({ python: ["3.12", "cp39"] });
+	});
+
+	it.each([
+		[{ _tag: "Tag", tag: "latest" }, "Python 3.12", "2.2.6"],
+		[{ _tag: "Tag", tag: "latest" }, "CPython 3.9", "2.0.2"],
+		[{ _tag: "Range", range: ">=1" }, "CPython 3.9", "2.0.2"],
+		[{ _tag: "Range", range: "<2" }, "Python 3.12", "1.26.4"],
+		[{ _tag: "Exact", version: "2.2.6" }, "CPython 3.9", "2.2.6"],
+		[{ _tag: "Tag", tag: "latest" }, undefined, "2.2.6"],
+	] as const)(
+		"selects for %j in %j only what installs there: %s",
+		(selector, environment, version) => {
+			expect(select(selector, environment)).toEqual(Result.succeed([version]));
+		},
+	);
+
+	it("names the environment when what satisfies a specifier installs only elsewhere", () => {
+		const failed = select({ _tag: "Range", range: ">=2.1" }, "CPython 3.9");
+
+		expect(Result.isFailure(failed) && failed.failure.message).toBe(
+			'No published version of numpy satisfies ">=2.1" for CPython 3.9. Most recent published versions: 1.26.4, 2.0.2, 2.2.6',
+		);
+	});
+
+	it("names no environment when nothing satisfies a specifier anywhere", () => {
+		const failed = select({ _tag: "Range", range: ">=3" }, "CPython 3.9");
+
+		expect(Result.isFailure(failed) && failed.failure).toMatchObject({
+			_tag: "NoMatchingVersionsError",
+			environment: undefined,
+		});
+	});
+
+	it("takes a version a file with no or an unreadable requires-python installs on", () => {
+		const loose: PypiPackument = {
+			...numpy,
+			versions: {
+				"3.0.0": {
+					...fitting("3.0.0", ""),
+					metadata: {
+						yanked: false,
+						spellings: ["3.0.0"],
+						requiresPython: [">=4", "not a specifier"],
+					},
+				},
+			},
+		};
+		expect(
+			interpreters.selectVersions(
+				loose,
+				{ _tag: "Tag", tag: "latest" },
+				{ all: false, includePrerelease: false, environment: "CPython 3.9" },
+			),
+		).toEqual(Result.succeed(["3.0.0"]));
+	});
+
+	it.each([
+		["python_version < '3.10'", "CPython 3.9", true, true],
+		["python_version < '3.10'", "Python 3.12", false, false],
+		["sys_platform == 'win32'", "Python 3.12", true, false],
+		["implementation_name == 'pypy'", "CPython 3.9", false, false],
+		["implementation_name == 'pypy'", "Python 3.12", true, false],
+		["python_full_version >= '3.9.2'", "CPython 3.9", true, false],
+		["python_version >= '3.10' and extra == 'x'", "Python 3.12", false, false],
+	])(
+		"follows a dependency with the marker %j in %j: %s, and requires it: %s",
+		(marker, environment, followed, required) => {
+			expect
+				.soft(interpreters.followsEdge(edge("<4", { marker }), [], environment))
+				.toBe(followed);
+			expect
+				.soft(interpreters.requiresEdge(edge("<4", { marker }), [], environment))
+				.toBe(required);
+		},
+	);
+
+	it.each([
+		["python_version < '3.11'", "CPython 3.9", true],
+		["python_version < '3.11'", "Python 3.12", false],
+		["sys_platform == 'win32'", "Python 3.12", true],
+	])("applies a spec with the marker %j in %j: %s", (marker, environment, holds) => {
+		expect(interpreters.conditionHolds(marker, environment)).toBe(holds);
+	});
+});
+
+describe("sharedVersions", () => {
+	const project: PypiPackument = {
+		name: "requests",
+		distTags: {},
+		versions: Object.fromEntries(
+			["1.0", "1.5rc1", "2.0"].map((version) => [version, manifest(version)]),
+		),
+	};
+	const shared = (...selectors: ReadonlyArray<Selector>) =>
+		pypi.sharedVersions(project, selectors, { all: true, includePrerelease: false });
+
+	it.each([
+		[[">=1", "<2"], ["1.0"]],
+		[[">1.0", "<2"], ["1.5rc1"]],
+		[[">=1", "!=1.0"], ["2.0"]],
+		[[">=2.1", "<3"], []],
+	])("reads %j as one set, PEP 440's prerelease rule and all: %j", (ranges, versions) => {
+		expect(shared(...ranges.map((range): Selector => ({ _tag: "Range", range })))).toEqual(
+			versions,
+		);
+	});
+
+	it.each([
+		[">=1", ["2.0"]],
+		["<2", []],
+	])("keeps an exact version only where %j admits it: %j", (range, versions) => {
+		expect(shared({ _tag: "Exact", version: "2.0" }, { _tag: "Range", range })).toEqual(
+			versions,
+		);
 	});
 });
 

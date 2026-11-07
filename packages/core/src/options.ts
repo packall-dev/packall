@@ -18,7 +18,10 @@ export type ResolveOptions = {
 	 * bundles all of them.
 	 */
 	readonly allVersions: boolean;
-	/** With `allVersions`, keep at most this many (newest first). */
+	/**
+	 * With `allVersions`, keep at most this many (newest first), in each
+	 * environment the root's ecosystem resolves for.
+	 */
 	readonly maxVersions?: number | undefined;
 	/** Let prereleases satisfy ranges that would not normally admit them. */
 	readonly includePrerelease: boolean;

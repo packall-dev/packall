@@ -11,16 +11,18 @@ const SPEC_RE = /^([^\s=<>!~;[@(]+)\s*(.*)$/;
 
 /**
  * Parses a PyPI spec, written without a prefix: a PEP 508 requirement with a
- * project's name, its extras if any, and a PEP 440 specifier,
- * `requests[socks]>=2.31,<3`, or no specifier for the newest release.
+ * project's name, its extras if any, a PEP 440 specifier and an environment
+ * marker if any, `requests[socks]>=2.31,<3`, or no specifier for the newest
+ * release.
  *
  * Every specifier reads as a range, written without spaces or parentheses,
  * `requests==2.32.3` among them, since PEP 440 lets one `==` admit several
  * versions. The extras are the spec's `features`, so the dependencies they ask
- * for are bundled. A direct reference, `name @ url`, fails, since no index
- * serves it, and so does an environment marker, which is not supported yet.
- * The name is kept in its PEP 503 normalized form, so `Requests==2.32.3` and
- * `requests==2.32.3` are one spec, and `raw` keeps it as typed.
+ * for are bundled. The marker is its `condition`, as written, so
+ * `tomli; python_version < "3.11"` is resolved only for the interpreters it
+ * can hold on. A direct reference, `name @ url`, fails, since no index serves
+ * it. The name is kept in its PEP 503 normalized form, so `Requests==2.32.3`
+ * and `requests==2.32.3` are one spec, and `raw` keeps it as typed.
  */
 export const parseSpec = (raw: string): Result.Result<PackageSpec, InvalidSpecError> => {
 	const input = raw.trim();
@@ -50,15 +52,7 @@ export const parseSpec = (raw: string): Result.Result<PackageSpec, InvalidSpecEr
 			),
 		);
 	}
-	if (requirement.marker !== undefined) {
-		return Result.fail(
-			new InvalidSpecError(
-				raw,
-				"an environment marker on a spec is not supported for PyPI yet",
-			),
-		);
-	}
-	const { specifier, extras } = requirement;
+	const { specifier, extras, marker } = requirement;
 	const clauses = parseSpecifier(specifier);
 	if (clauses === undefined) {
 		return Result.fail(
@@ -71,6 +65,7 @@ export const parseSpec = (raw: string): Result.Result<PackageSpec, InvalidSpecEr
 		selector:
 			specifier === "" ? { _tag: "Tag", tag: "latest" } : { _tag: "Range", range: specifier },
 		...(extras.length === 0 ? {} : { features: extras }),
+		...(marker === undefined ? {} : { condition: marker }),
 		raw,
 	});
 };

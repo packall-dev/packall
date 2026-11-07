@@ -23,7 +23,7 @@ import { ForceMode } from "./enums/force-mode.js";
 import { redactCredentials } from "./format.js";
 import { parsePlatforms } from "./input/platforms.js";
 import { collectInput } from "./input/specs.js";
-import type { BundleCommandInput } from "./plugin.js";
+import type { BundleCommandInput, RegistryBackend } from "./plugin.js";
 import { defaultPlugin, ownedDescriptors } from "./plugin.js";
 import { chooseLayout } from "./prompts/layout.js";
 import { resolveOverwrites, parseForce } from "./prompts/overwrite.js";
@@ -31,6 +31,25 @@ import { choosePlatforms } from "./prompts/platforms.js";
 import { ProgressRenderer } from "./renderer.js";
 import { flagArguments, formatError, relativeToCwd, toJson, toText } from "./summary.js";
 import { Tty } from "./tty.js";
+
+/**
+ * Writes what the backends learned while they were configured: each warning,
+ * and each note unless the run is quiet or prints JSON.
+ */
+const printBeforeWork = (
+	tty: Tty.Service,
+	config: Config,
+	backends: ReadonlyArray<RegistryBackend>,
+	unused: ReadonlyArray<string>,
+): void => {
+	for (const warning of [...backends.flatMap((backend) => backend.warnings), ...unused]) {
+		tty.write(`  warning: ${warning}\n`);
+	}
+	if (config.quiet || config.json) return;
+	for (const note of backends.flatMap((backend) => backend.notes ?? [])) {
+		tty.write(`  ${note}\n`);
+	}
+};
 
 /**
  * Runs `command` with the flags in `config`. Its plugins supply each
@@ -121,9 +140,7 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 		// and the run they affect most is the one that dies at the preflight two
 		// seconds from now — which never reaches a summary. Nothing is drawing yet,
 		// so this cannot interleave with the progress line.
-		for (const warning of [...backends.flatMap((backend) => backend.warnings), ...unused]) {
-			tty.write(`  warning: ${warning}\n`);
-		}
+		printBeforeWork(tty, config, backends, unused);
 
 		const options: BundleContext = {
 			ecosystems: ecosystemsFor(platforms),

@@ -12,7 +12,11 @@ import * as Result from "effect/Result";
 import { describe, expect, it } from "vitest";
 
 import { makeEcosystems, parseSpec as parseRouted } from "../src/ecosystem/ecosystems.js";
-import { PackageNotFoundError, RegistryUnreachableError } from "../src/errors.js";
+import {
+	PackageNotFoundError,
+	RegistryUnreachableError,
+	VersionConflictError,
+} from "../src/errors.js";
 import { defaultResolveOptions, type ResolveOptions } from "../src/options.js";
 import * as Progress from "../src/progress.js";
 import type { Registries } from "../src/registry.js";
@@ -680,6 +684,540 @@ describe("resolve — unfetchable dependency specifiers", () => {
 		};
 		const resolution = await run(resolve([parseSpec("app@1.0.0")], opts()), catalog);
 		expect(names(resolution.packages)).toEqual(["app@1.0.0", "lodash@4.17.21"]);
+	});
+});
+
+/* -------------------------------------------------------------------------- */
+
+/** Options for a fake ecosystem that installs into `environments`. */
+const inEnvironments = (environments: ReadonlyArray<string>, oneVersion = false) =>
+	opts({ ecosystems: fakeEcosystemsWith({ environments, oneVersion }) });
+
+/** As `inEnvironments`, for an ecosystem whose installations hold one version of each package. */
+const inOne = (environments: ReadonlyArray<string>) => inEnvironments(environments, true);
+
+describe("resolve — environments", () => {
+	it("walks a root in each environment and bundles the union", async () => {
+		const catalog: Catalog = {
+			app: { "1.0.0": { dependencies: { old: "in:legacy@1.0.0", new: "in:current@1.0.0" } } },
+			old: { "1.0.0": {} },
+			new: { "1.0.0": {} },
+		};
+		const resolution = await run(
+			resolve([parseSpec("app@1.0.0")], inEnvironments(["current", "legacy"])),
+			catalog,
+		);
+
+		expect.soft(names(resolution.packages)).toEqual(["app@1.0.0", "new@1.0.0", "old@1.0.0"]);
+		expect
+			.soft(defined(resolution.roots[0]).closure.toSorted())
+			.toEqual(["fake:app@1.0.0", "fake:new@1.0.0", "fake:old@1.0.0"]);
+		expect.soft(resolution.warnings).toEqual([]);
+	});
+
+	it("hands every edge the environment its walk is in", async () => {
+		const ecosystem = new FakeEcosystem("fake", { environments: ["current", "legacy"] });
+		const catalog: Catalog = {
+			app: { "1.0.0": { dependencies: { lib: "1.0.0" } } },
+			lib: { "1.0.0": {} },
+		};
+		await run(
+			resolve([parseSpec("app@1.0.0")], opts({ ecosystems: makeEcosystems(ecosystem) })),
+			catalog,
+		);
+
+		expect(ecosystem.followedIn).toEqual(["current", "legacy"]);
+	});
+
+	it("selects a root's versions for each environment", async () => {
+		const catalog: Catalog = {
+			lib: {
+				"1.0.0": { environments: ["legacy"] },
+				"2.0.0": { environments: ["current"] },
+			},
+		};
+		const resolution = await run(
+			resolve([parseSpec("lib@*")], inEnvironments(["current", "legacy"])),
+			catalog,
+		);
+		const root = defined(resolution.roots[0]);
+
+		expect.soft(root.versions).toEqual(["2.0.0", "1.0.0"]);
+		expect.soft([...root.closures.keys()]).toEqual(["2.0.0", "1.0.0"]);
+		expect.soft(names(resolution.packages)).toEqual(["lib@1.0.0", "lib@2.0.0"]);
+	});
+
+	it("lists a root's versions best first, whichever environment selected each", async () => {
+		const catalog: Catalog = {
+			lib: {
+				"1.0.0": { environments: ["current"] },
+				"2.0.0": { environments: ["legacy"] },
+			},
+		};
+		const resolution = await run(
+			resolve([parseSpec("lib@*")], inEnvironments(["current", "legacy"])),
+			catalog,
+		);
+		const root = defined(resolution.roots[0]);
+
+		expect.soft(root.versions).toEqual(["2.0.0", "1.0.0"]);
+		expect.soft([...root.closures.keys()]).toEqual(["2.0.0", "1.0.0"]);
+		expect.soft(names(resolution.packages)).toEqual(["lib@1.0.0", "lib@2.0.0"]);
+	});
+
+	it("leaves out an environment a root cannot be resolved in, with nothing its walk found", async () => {
+		const catalog: Catalog = {
+			app: {
+				"1.0.0": { dependencies: { first: "in:legacy@1.0.0", dep: "^1.0.0" } },
+			},
+			first: { "1.0.0": {} },
+			dep: { "1.0.0": { environments: ["current"] } },
+		};
+		const resolution = await run(
+			resolve([parseSpec("app@1.0.0")], inEnvironments(["current", "legacy"])),
+			catalog,
+		);
+
+		expect.soft(names(resolution.packages)).toEqual(["app@1.0.0", "dep@1.0.0"]);
+		expect.soft(resolution.warnings).toEqual([
+			{
+				from: "app@1.0.0",
+				message:
+					'app@1.0.0 is not bundled for legacy: No published version of dep satisfies "^1.0.0" for legacy. Most recent published versions: 1.0.0',
+			},
+		]);
+	});
+
+	it.each([
+		["one environment", ["legacy"]],
+		["every environment", ["legacy", "older"]],
+	])("fails when a root cannot be resolved in %s", async (_, environments) => {
+		const catalog: Catalog = {
+			app: { "1.0.0": { dependencies: { dep: "^1.0.0" } } },
+			dep: { "1.0.0": { environments: ["current"] } },
+		};
+
+		await expect(
+			run(resolve([parseSpec("app@1.0.0")], inEnvironments(environments)), catalog),
+		).rejects.toThrow('No published version of dep satisfies "^1.0.0" for legacy.');
+	});
+
+	it("walks a root only in the environments its condition holds in", async () => {
+		const catalog: Catalog = {
+			lib: {
+				"1.0.0": { environments: ["legacy"] },
+				"2.0.0": { environments: ["current"] },
+			},
+		};
+		const resolution = await run(
+			resolve([parseSpec("lib@* if legacy")], inEnvironments(["current", "legacy"])),
+			catalog,
+		);
+
+		expect.soft(names(resolution.packages)).toEqual(["lib@1.0.0"]);
+		expect
+			.soft(defined(resolution.packages[0]).reasons)
+			.toEqual([{ _tag: "Root", spec: "lib@* if legacy" }]);
+	});
+
+	it("refuses a root whose condition holds in no environment, before asking the registry", async () => {
+		const registry = makeFakeRegistry({ lib: { "1.0.0": {} } });
+
+		await expect(
+			Effect.runPromise(
+				resolve(
+					[parseSpec("lib@1.0.0 if older")],
+					inEnvironments(["current", "legacy"]),
+				).pipe(
+					Effect.provide(
+						Layer.mergeAll(layerServing(registry.service), Progress.layerSilent),
+					),
+				),
+			),
+		).rejects.toThrow(
+			'Invalid package spec "lib@1.0.0 if older": it applies in none of the environments the run resolves for: current, legacy',
+		);
+		expect(registry.log.packuments).toEqual([]);
+	});
+
+	it("fails at once on a failure no environment decides, though another environment resolves", async () => {
+		const catalog: Catalog = {
+			app: { "1.0.0": { dependencies: { ghost: "in:legacy@1.0.0" } } },
+		};
+
+		await expect(
+			run(resolve([parseSpec("app@1.0.0")], inEnvironments(["current", "legacy"])), catalog),
+		).rejects.toThrow(PackageNotFoundError);
+	});
+});
+
+describe("resolve — one version in an environment", () => {
+	// `a` and `b` both reach `lib`, and the one version both accept is neither's best match.
+	const catalog: Catalog = {
+		app: { "1.0.0": { dependencies: { a: "1.0.0", b: "1.0.0" } } },
+		a: { "1.0.0": { dependencies: { lib: "!1.1.0" } } },
+		b: { "1.0.0": { dependencies: { lib: "^1.0.0" } } },
+		lib: {
+			"1.0.0": { dependencies: { extra: "1.0.0" } },
+			"1.1.0": {},
+			"2.0.0": {},
+		},
+		extra: { "1.0.0": {} },
+	};
+
+	it("takes each edge's best match and the best version satisfying all of them", async () => {
+		const resolution = await run(resolve([parseSpec("app@1.0.0")], inOne(["here"])), catalog);
+
+		expect
+			.soft(names(resolution.packages))
+			.toEqual([
+				"a@1.0.0",
+				"app@1.0.0",
+				"b@1.0.0",
+				"extra@1.0.0",
+				"lib@1.0.0",
+				"lib@1.1.0",
+				"lib@2.0.0",
+			]);
+		expect
+			.soft(
+				defined(
+					resolution.packages.find(
+						(pkg) => pkg.name === "lib" && pkg.version === "1.0.0",
+					),
+				).reasons,
+			)
+			.toEqual([{ _tag: "Edge", from: "a@1.0.0", label: "prod" }]);
+		expect.soft(resolution.warnings).toEqual([]);
+	});
+
+	it("takes each edge's best match alone where an installation holds several versions", async () => {
+		const resolution = await run(resolve([parseSpec("app@1.0.0")], opts()), catalog);
+
+		expect
+			.soft(names(resolution.packages))
+			.toEqual(["a@1.0.0", "app@1.0.0", "b@1.0.0", "lib@1.1.0", "lib@2.0.0"]);
+	});
+
+	it("fails naming each required edge and its best match when no version satisfies them", async () => {
+		const split: Catalog = {
+			...catalog,
+			a: { "1.0.0": { dependencies: { lib: "^2.0.0" } } },
+		};
+
+		await expect(
+			run(resolve([parseSpec("app@1.0.0")], inOne(["here"])), split),
+		).rejects.toThrow(
+			new VersionConflictError("lib", "here", [
+				{ from: "a@1.0.0", asks: "lib@^2.0.0", best: "2.0.0" },
+				{ from: "b@1.0.0", asks: "lib@^1.0.0", best: "1.1.0" },
+			]),
+		);
+	});
+
+	it("warns about an optional edge the version satisfying the required ones leaves out", async () => {
+		const optional: Catalog = {
+			...catalog,
+			a: { "1.0.0": { dependencies: { lib: "maybe:there@^2.0.0" } } },
+		};
+		const resolution = await run(resolve([parseSpec("app@1.0.0")], inOne(["here"])), optional);
+
+		expect
+			.soft(names(resolution.packages))
+			.toEqual(["a@1.0.0", "app@1.0.0", "b@1.0.0", "lib@1.1.0", "lib@2.0.0"]);
+		expect
+			.soft(resolution.warnings.map((warning) => warning.message))
+			.toEqual([
+				"No version of lib satisfies every dependency on it for here. The bundle holds none for lib@^2.0.0 from a@1.0.0.",
+			]);
+	});
+
+	it("does not count what a version that lost to the shared one asks for", async () => {
+		// `x` settles on 1.0.0, which both `app` and `w` accept, so `x` 1.1.0, `app`'s best match
+		// alone, is never installed, and its demand on `z` disagrees with nothing pip meets.
+		const retired: Catalog = {
+			app: { "1.0.0": { dependencies: { x: "^1.0.0", w: "1.0.0", z: "~1.0.0" } } },
+			w: { "1.0.0": { dependencies: { x: "!1.1.0" } } },
+			x: { "1.0.0": {}, "1.1.0": { dependencies: { z: "^2.0.0" } } },
+			z: { "1.0.0": {}, "2.0.0": {} },
+		};
+		const resolution = await run(resolve([parseSpec("app@1.0.0")], inOne(["here"])), retired);
+
+		expect
+			.soft(names(resolution.packages))
+			.toEqual(["app@1.0.0", "w@1.0.0", "x@1.0.0", "x@1.1.0", "z@1.0.0", "z@2.0.0"]);
+		expect.soft(resolution.warnings).toEqual([]);
+	});
+
+	it.each([
+		["p first", { p: "^1.0.0", q: "^1.0.0", w: "1.0.0", r: "^2.0.0" }],
+		["q first", { q: "^1.0.0", w: "1.0.0", p: "^1.0.0", r: "^2.0.0" }],
+	])(
+		"does not count a demand whose package a later choice retires, with %s",
+		async (_, dependencies) => {
+			// `q` settles on 1.0.0, so `q` 1.1.0's `p ~1.0.0` never applies, `p` is installed at 1.1.0,
+			// and `p` 1.0.0's `r ~1.0.0` disagrees with nothing pip meets.
+			const retired: Catalog = {
+				app: { "1.0.0": { dependencies } },
+				w: { "1.0.0": { dependencies: { q: "!1.1.0" } } },
+				q: { "1.0.0": {}, "1.1.0": { dependencies: { p: "~1.0.0" } } },
+				p: { "1.0.0": { dependencies: { r: "~1.0.0" } }, "1.1.0": {} },
+				r: { "1.0.0": {}, "2.0.0": {} },
+			};
+			const resolution = await run(
+				resolve([parseSpec("app@1.0.0")], inOne(["here"])),
+				retired,
+			);
+
+			expect
+				.soft(names(resolution.packages))
+				.toEqual([
+					"app@1.0.0",
+					"p@1.0.0",
+					"p@1.1.0",
+					"q@1.0.0",
+					"q@1.1.0",
+					"r@1.0.0",
+					"r@2.0.0",
+					"w@1.0.0",
+				]);
+			expect.soft(resolution.warnings).toEqual([]);
+		},
+	);
+
+	it.each([
+		["alone", {}],
+		["beside an unrelated package", { d: "1.0.0" }],
+	])(
+		"settles packages whose newest versions retire each other's demands, %s",
+		async (_, extra) => {
+			// `a` 1.1.0 and `b` 1.1.0 each refuse the other, so what the installation holds cycles,
+			// and the answer must not depend on how many packages the walk holds.
+			const cyclic: Catalog = {
+				app: {
+					"1.0.0": { dependencies: { a: "^1.0.0", b: "^1.0.0", c: "~1.0.0", ...extra } },
+				},
+				a: { "1.0.0": {}, "1.1.0": { dependencies: { b: "!1.1.0", c: "^2.0.0" } } },
+				b: { "1.0.0": {}, "1.1.0": { dependencies: { a: "!1.1.0" } } },
+				c: { "1.0.0": {}, "2.0.0": {} },
+				d: { "1.0.0": {} },
+			};
+			const resolution = await run(
+				resolve([parseSpec("app@1.0.0")], inOne(["here"])),
+				cyclic,
+			);
+
+			expect(names(resolution.packages)).toEqual(
+				expect.arrayContaining(["a@1.0.0", "b@1.1.0", "c@1.0.0"]),
+			);
+		},
+	);
+
+	it.each([
+		["x first", { x: "^1.0.0", w: "1.0.0", b: "1.0.0", z: "!1.1.0" }],
+		["b first", { b: "1.0.0", x: "^1.0.0", w: "1.0.0", z: "!1.1.0" }],
+	])(
+		"counts every edge that asks for a pair, though it is fetched once, with %s",
+		async (_, dependencies) => {
+			// `x` 1.1.0's `z ^1` retires once `x` settles on 1.0.0, and `b`'s identical `z ^1`
+			// must still count, so `z` gets 1.0.0, the version `!1.1.0` and `^1` share.
+			const twice: Catalog = {
+				app: { "1.0.0": { dependencies } },
+				w: { "1.0.0": { dependencies: { x: "!1.1.0" } } },
+				x: { "1.0.0": {}, "1.1.0": { dependencies: { z: "^1.0.0" } } },
+				b: { "1.0.0": { dependencies: { z: "^1.0.0" } } },
+				z: { "1.0.0": {}, "1.1.0": {}, "2.0.0": {} },
+			};
+			const resolution = await run(resolve([parseSpec("app@1.0.0")], inOne(["here"])), twice);
+
+			expect(names(resolution.packages)).toContain("z@1.0.0");
+		},
+	);
+
+	it("fails on a required conflict though an optional edge asked for the same pair first", async () => {
+		const hidden: Catalog = {
+			app: { "1.0.0": { dependencies: { a: "1.0.0", b: "1.0.0", z: "^1.0.0" } } },
+			a: { "1.0.0": { dependencies: { z: "maybe:there@^2.0.0" } } },
+			b: { "1.0.0": { dependencies: { z: "^2.0.0" } } },
+			z: { "1.0.0": {}, "2.0.0": {} },
+		};
+
+		await expect(
+			run(resolve([parseSpec("app@1.0.0")], inOne(["here"])), hidden),
+		).rejects.toThrow(VersionConflictError);
+	});
+
+	it("does not fail on what a version that lost asks for and no version satisfies there", async () => {
+		const deferred: Catalog = {
+			app: { "1.0.0": { dependencies: { x: "^1.0.0", w: "1.0.0", z: "~1.0.0" } } },
+			w: { "1.0.0": { dependencies: { x: "!1.1.0" } } },
+			x: { "1.0.0": {}, "1.1.0": { dependencies: { z: "^2.0.0" } } },
+			z: { "1.0.0": {}, "2.0.0": { environments: ["elsewhere"] } },
+		};
+		const resolution = await run(resolve([parseSpec("app@1.0.0")], inOne(["here"])), deferred);
+
+		expect
+			.soft(names(resolution.packages))
+			.toEqual(expect.arrayContaining(["x@1.0.0", "z@1.0.0"]));
+		expect.soft(resolution.warnings).toEqual([]);
+	});
+
+	it.each([
+		["is not published", "absent@1.0.0"],
+		["has no version that satisfies it", "z@^2.0.0"],
+	])(
+		"warns about a dependency reached through an optional edge that %s",
+		async (_, dependency) => {
+			const [name = "", range = ""] = dependency.split("@");
+			const platform: Catalog = {
+				app: { "1.0.0": { dependencies: { win: "maybe:windows@1.0.0" } } },
+				win: { "1.0.0": { dependencies: { [name]: range } } },
+				z: { "1.0.0": {}, "2.0.0": { environments: ["elsewhere"] } },
+			};
+			const resolution = await run(
+				resolve([parseSpec("app@1.0.0")], inOne(["here"])),
+				platform,
+			);
+
+			expect
+				.soft(names(resolution.packages))
+				.toEqual(expect.arrayContaining(["app@1.0.0", "win@1.0.0"]));
+			expect
+				.soft(resolution.warnings.map((warning) => warning.message))
+				.toEqual([
+					expect.stringMatching(new RegExp(`^${name} may not be installable for here: `)),
+				]);
+		},
+	);
+
+	it("still fails on what an installed version asks for and no version satisfies there", async () => {
+		const missing: Catalog = {
+			app: { "1.0.0": { dependencies: { x: "^1.0.0" } } },
+			x: { "1.0.0": { dependencies: { z: "^2.0.0" } } },
+			z: { "1.0.0": {}, "2.0.0": { environments: ["elsewhere"] } },
+		};
+
+		await expect(
+			run(resolve([parseSpec("app@1.0.0")], inOne(["here"])), missing),
+		).rejects.toThrow('No published version of z satisfies "^2.0.0" for here.');
+	});
+
+	it("warns, and does not fail, where only optional edges lead to the disagreeing demands", async () => {
+		// `win` and `linux` apply only elsewhere, so their demands on `shared` never meet here.
+		const platforms: Catalog = {
+			app: {
+				"1.0.0": {
+					dependencies: { win: "maybe:windows@1.0.0", linux: "maybe:linux@1.0.0" },
+				},
+			},
+			win: { "1.0.0": { dependencies: { shared: "~1.0.0" } } },
+			linux: { "1.0.0": { dependencies: { shared: "^2.0.0" } } },
+			shared: { "1.0.0": {}, "2.0.0": {} },
+		};
+		const resolution = await run(resolve([parseSpec("app@1.0.0")], inOne(["here"])), platforms);
+
+		expect
+			.soft(names(resolution.packages))
+			.toEqual(expect.arrayContaining(["shared@1.0.0", "shared@2.0.0"]));
+		expect
+			.soft(resolution.warnings.map((warning) => warning.message))
+			.toEqual([expect.stringMatching(/^No version of shared satisfies every dependency/)]);
+	});
+
+	it("does not fail where what the installation holds cycles, though each answer it reaches conflicts", async () => {
+		// a 1.0.0, b 1.1.0, c 1.0.0 and d 1.0.0 install, an answer the passes do not reach.
+		const asymmetric: Catalog = {
+			app: {
+				"1.0.0": {
+					dependencies: { a: "^1.0.0", b: "^1.0.0", c: "~1.0.0", d: "~1.0.0" },
+				},
+			},
+			a: { "1.0.0": {}, "1.1.0": { dependencies: { b: "!1.1.0", c: "^2.0.0" } } },
+			b: {
+				"1.0.0": { dependencies: { d: "^2.0.0" } },
+				"1.1.0": { dependencies: { a: "!1.1.0" } },
+			},
+			c: { "1.0.0": {}, "2.0.0": {} },
+			d: { "1.0.0": {}, "2.0.0": {} },
+		};
+		const resolution = await run(
+			resolve([parseSpec("app@1.0.0")], inOne(["here"])),
+			asymmetric,
+		);
+
+		expect(names(resolution.packages)).toEqual(
+			expect.arrayContaining(["a@1.0.0", "b@1.1.0", "c@1.0.0", "d@1.0.0"]),
+		);
+	});
+
+	it("adds the shared version each answer of a cycle needs, though another answer needs none", async () => {
+		// With both newest of a and b held, x's demands share only 1.0.0, which brings `only`.
+		const cyclic: Catalog = {
+			app: { "1.0.0": { dependencies: { a: "^1.0.0", b: "^1.0.0", c: "~1.0.0", x: "*" } } },
+			a: {
+				"1.0.0": {},
+				"1.1.0": { dependencies: { b: "!1.1.0", c: "^2.0.0", x: "!1.1.0" } },
+			},
+			b: { "1.0.0": {}, "1.1.0": { dependencies: { a: "!1.1.0", x: "^1.0.0" } } },
+			c: { "1.0.0": {}, "2.0.0": {} },
+			x: { "1.0.0": { dependencies: { only: "1.0.0" } }, "1.1.0": {}, "2.0.0": {} },
+			only: { "1.0.0": {} },
+		};
+		const resolution = await run(resolve([parseSpec("app@1.0.0")], inOne(["here"])), cyclic);
+
+		expect(names(resolution.packages)).toEqual(
+			expect.arrayContaining(["x@1.0.0", "only@1.0.0"]),
+		);
+	});
+
+	it("does not count what a package asks for with an extra once no counting edge asks for the extra", async () => {
+		const extras: Catalog = {
+			app: {
+				"1.0.0": { dependencies: { y: "^1.0.0", w: "1.0.0", x: "^1.0.0", z: "~1.0.0" } },
+			},
+			w: { "1.0.0": { dependencies: { y: "!1.1.0" } } },
+			y: { "1.0.0": {}, "1.1.0": { dependencies: { x: "with:feat@^1.0.0" } } },
+			x: { "1.0.0": { dependencies: { z: "only:feat@^2.0.0" } } },
+			z: { "1.0.0": {}, "2.0.0": {} },
+		};
+		const resolution = await run(resolve([parseSpec("app@1.0.0")], inOne(["here"])), extras);
+
+		expect.soft(names(resolution.packages)).toEqual(expect.arrayContaining(["z@1.0.0"]));
+		expect.soft(resolution.warnings).toEqual([]);
+	});
+
+	it("does not count what a cycle no root reaches any more asks for", async () => {
+		const orphaned: Catalog = {
+			app: { "1.0.0": { dependencies: { x: "^1.0.0", w: "1.0.0", z: "~1.0.0" } } },
+			w: { "1.0.0": { dependencies: { x: "!1.1.0" } } },
+			x: { "1.0.0": {}, "1.1.0": { dependencies: { a: "^1.0.0" } } },
+			a: { "1.0.0": { dependencies: { b: "^1.0.0", z: "^2.0.0" } } },
+			b: { "1.0.0": { dependencies: { a: "~1.0.0" } } },
+			z: { "1.0.0": {}, "2.0.0": {} },
+		};
+		const resolution = await run(resolve([parseSpec("app@1.0.0")], inOne(["here"])), orphaned);
+
+		expect.soft(names(resolution.packages)).toEqual(expect.arrayContaining(["z@1.0.0"]));
+		expect.soft(resolution.warnings).toEqual([]);
+	});
+
+	it("leaves out an environment with a conflict when the root resolves in another", async () => {
+		const split: Catalog = {
+			...catalog,
+			a: { "1.0.0": { dependencies: { lib: "in:there@^2.0.0" } } },
+			b: { "1.0.0": { dependencies: { lib: "in:there@^1.0.0" } } },
+		};
+		const resolution = await run(
+			resolve([parseSpec("app@1.0.0")], inOne(["here", "there"])),
+			split,
+		);
+
+		expect.soft(names(resolution.packages)).toEqual(["a@1.0.0", "app@1.0.0", "b@1.0.0"]);
+		expect
+			.soft(resolution.warnings.map((warning) => warning.message))
+			.toEqual([
+				expect.stringMatching(/^app@1\.0\.0 is not bundled for there: No version of lib/),
+			]);
 	});
 });
 

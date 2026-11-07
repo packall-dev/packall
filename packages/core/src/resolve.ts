@@ -1,15 +1,25 @@
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Result from "effect/Result";
 
 import type { RegistryAnswer } from "./candidates.js";
 import { askRegistries, namingRegistry } from "./candidates.js";
+import type { Ecosystem } from "./ecosystem/ecosystem.js";
 import type { Ecosystems } from "./ecosystem/ecosystems.js";
 import { ecosystemOf, formatPackage, formatSpec, specEcosystem } from "./ecosystem/ecosystems.js";
 import { Phase } from "./enums/phase.js";
 import type { BundlerError } from "./errors.js";
+import { InvalidSpecError, VersionConflictError } from "./errors.js";
 import type { ResolveOptions } from "./options.js";
 import * as Progress from "./progress.js";
-import type { Edge, FileMetadata, PackageDist, PackageManifest, Registry } from "./registry.js";
+import type {
+	Edge,
+	FileMetadata,
+	PackageDist,
+	PackageManifest,
+	Packument,
+	Registry,
+} from "./registry.js";
 import type { Registries } from "./registry.js";
 import { registryFor } from "./registry.js";
 import type { PackageSpec, Selector } from "./spec.js";
@@ -57,9 +67,16 @@ export type RootResolution = {
 	 * `spec.ecosystem`, which is absent for the run's default.
 	 */
 	readonly ecosystem: string;
-	/** The concrete versions the spec selected — more than one under `--all-versions`. */
+	/**
+	 * The concrete versions the spec selected — more than one under
+	 * `--all-versions`, or where its ecosystem's environments select different
+	 * ones. A version is listed only when it was resolved in one of them.
+	 */
 	readonly versions: ReadonlyArray<string>;
-	/** Closure per selected version, keyed by version. Drives `per-spec` layout. */
+	/**
+	 * Closure per selected version, keyed by version: the union of its
+	 * closure in each environment it was resolved in. Drives `per-spec` layout.
+	 */
 	readonly closures: ReadonlyMap<string, ReadonlyArray<PackageKey>>;
 	/** Union of every per-version closure. */
 	readonly closure: ReadonlyArray<PackageKey>;
@@ -88,6 +105,15 @@ type Task = {
 	readonly edge?: Edge | undefined;
 	/** Whether failing to resolve the package is warned about rather than fatal. A root's never is. */
 	readonly optional: boolean;
+	/**
+	 * The package version whose edge asked, by its `answerKey`, and the
+	 * features that version was asked for with, by `featureKey`. A root has none.
+	 */
+	readonly parent?:
+		| { readonly key: string; readonly version: string; readonly features: string }
+		| undefined;
+	/** Whether the task asks for the version a package's disagreeing demands settled on. */
+	readonly shared?: boolean | undefined;
 };
 
 /** The key of a package at one version, in the ecosystem with the id `ecosystem`. */
@@ -137,6 +163,13 @@ const hasReason = (reasons: ReadonlyArray<Reason>, candidate: Reason): boolean =
 		return false;
 	});
 
+/**
+ * Whether a failure is one a walk meets in some environments and not others:
+ * no version installs there, or none satisfies every dependency on a package.
+ */
+const dependsOnEnvironment = (error: BundlerError): boolean =>
+	error._tag === "NoMatchingVersionsError" || error._tag === "VersionConflictError";
+
 /** A limit an ecosystem can apply as given: a positive integer, or none. */
 const positiveOrUndefined = (limit: number | undefined): number | undefined =>
 	limit !== undefined && Number.isInteger(limit) && limit > 0 ? limit : undefined;
@@ -165,7 +198,7 @@ const compareResolved =
  */
 type WalkState = {
 	readonly resolved: Map<PackageKey, ResolvedPackage>;
-	/** Keyed by `nodeKey`: a package's edges depend on the features it was asked for. */
+	/** Keyed by `nodeKey` and environment: a package's edges depend on both. */
 	readonly edges: Map<string, ReadonlyArray<Task>>;
 	/** Keyed by ecosystem id and name: two registries can publish the same name. */
 	readonly packuments: Map<string, RegistryAnswer>;
@@ -328,6 +361,7 @@ const edgesOf = (
 	ecosystemId: string,
 	manifest: PackageManifest,
 	features: ReadonlyArray<string>,
+	environment: string | undefined,
 	options: ResolveOptions,
 ): {
 	readonly tasks: ReadonlyArray<Task>;
@@ -343,7 +377,7 @@ const edgesOf = (
 	const warnings: Array<ResolutionWarning> = [];
 
 	for (const edge of manifest.edges) {
-		if (!ecosystem.followsEdge(edge, features)) continue;
+		if (!ecosystem.followsEdge(edge, features, environment)) continue;
 
 		const target = ecosystem.edgeTarget(edge);
 		if (target._tag === "Unsupported") {
@@ -363,7 +397,12 @@ const edgesOf = (
 			features: target.features ?? [],
 			reason: { _tag: "Edge", from, label: edge.label },
 			edge,
-			optional: !ecosystem.requiresEdge(edge, features),
+			optional: !ecosystem.requiresEdge(edge, features, environment),
+			parent: {
+				key: answerKey(ecosystemId, manifest.name),
+				version: manifest.version,
+				features: featureKey(features),
+			},
 		});
 	}
 
@@ -374,19 +413,26 @@ const edgesOf = (
 const nodeKey = (key: PackageKey, features: ReadonlyArray<string>): string =>
 	`${key} [${featureKey(features)}]`;
 
-/** Edges for a package asked for with `features`, computed once and cached. */
+/**
+ * Edges for a package asked for with `features` in `environment`, computed
+ * once and cached: an environment can decide which edges are followed.
+ */
 const edgesFor = (
 	state: WalkState,
 	ecosystem: string,
 	manifest: PackageManifest,
 	features: ReadonlyArray<string>,
+	environment: string | undefined,
 	options: ResolveOptions,
 ): ReadonlyArray<Task> => {
-	const key = nodeKey(packageKey(ecosystem, manifest.name, manifest.version), features);
+	const key = JSON.stringify([
+		nodeKey(packageKey(ecosystem, manifest.name, manifest.version), features),
+		environment,
+	]);
 	const cached = state.edges.get(key);
 	if (cached !== undefined) return cached;
 
-	const { tasks, warnings } = edgesOf(ecosystem, manifest, features, options);
+	const { tasks, warnings } = edgesOf(ecosystem, manifest, features, environment, options);
 	for (const warning of warnings) addWarning(state, warning);
 	state.edges.set(key, tasks);
 	return tasks;
@@ -401,123 +447,678 @@ const taskId = (task: Task): string =>
 	`${task.ecosystem}:${task.name} ${formatSelector(task.selector)} [${featureKey(task.features)}]`;
 
 /**
- * Resolves everything reachable from `seeds`, returning the closure.
+ * One edge or root that asked for a package in a walk, for an ecosystem that
+ * installs one version: what it asked for and the versions it kept, or, for a
+ * required one whose pair could not be resolved, why. Every one is recorded,
+ * though the walk fetches and expands each pair once.
+ */
+type Demand = {
+	readonly task: Task;
+	readonly versions: ReadonlyArray<string>;
+	readonly failure?: BundlerError | undefined;
+};
+
+/** A demand that counts in an installation, and whether every edge on its path from a root is required. */
+type LiveDemand = { readonly demand: Demand; readonly required: boolean };
+
+/** ` for <environment>`, or nothing where the ecosystem names none. */
+const forEnvironment = (environment: string | undefined): string =>
+	environment === undefined ? "" : ` for ${environment}`;
+
+/** A package asked for with some features, as liveness tracks it: `answerKey [features]`. */
+const askedNode = (key: string, features: string): string => `${key} [${features}]`;
+
+/**
+ * Whether `selector` admits `version` in `environment`, as the ecosystem
+ * reads several selectors together.
+ */
+const admits = (
+	ecosystem: Ecosystem,
+	packument: Packument,
+	selector: Selector,
+	version: string,
+	environment: string | undefined,
+	options: ResolveOptions,
+): boolean =>
+	ecosystem
+		.sharedVersions(packument, [selector, { _tag: "Exact", version }], {
+			all: true,
+			includePrerelease: options.includePrerelease,
+			environment,
+		})
+		.includes(version);
+
+/** The best version every one of `demands` admits together, or `undefined` when none does or there are none. */
+const bestShared = (
+	ecosystem: Ecosystem,
+	packument: Packument,
+	demands: ReadonlyArray<LiveDemand>,
+	environment: string | undefined,
+	options: ResolveOptions,
+): string | undefined => {
+	if (demands.length === 0) return undefined;
+	const selectors = new Map(
+		demands.map(({ demand: { task } }) => [formatSelector(task.selector), task.selector]),
+	);
+	return ecosystem.sharedVersions(packument, [...selectors.values()], {
+		all: true,
+		includePrerelease: options.includePrerelease,
+		environment,
+	})[0];
+};
+
+/** A demand as `VersionConflictError` names it. */
+const describeDemand = (ecosystem: Ecosystem, { task, versions }: Demand) => ({
+	from: task.reason._tag === "Root" ? task.reason.spec : task.reason.from,
+	asks: ecosystem.formatSpec(task.name, task.selector, task.features, undefined),
+	best: versions.join(", "),
+});
+
+/** Warns that no version of a package satisfies every demand, naming the ones the bundle cannot meet. */
+const warnLeftOut = (
+	state: WalkState,
+	ecosystem: Ecosystem,
+	printed: string,
+	left: ReadonlyArray<LiveDemand>,
+	environment: string | undefined,
+): void => {
+	const listed = left.map(({ demand }) => {
+		const { from, asks } = describeDemand(ecosystem, demand);
+		return `${asks} from ${from}`;
+	});
+	addWarning(state, {
+		message:
+			`No version of ${printed} satisfies every dependency on it${forEnvironment(environment)}. ` +
+			`The bundle holds none for ${listed.join("; ")}.`,
+	});
+};
+
+/**
+ * The demands that count while the installation holds `installed`, each with
+ * whether it is required: those reachable from a root through versions the
+ * installation holds. A demand made by a version asked for with features
+ * counts only while a counting demand asks for that package with the same
+ * features, and is required only when one of those is. So a dependency of a
+ * version that lost, of an extra no one asks for any more, of a cycle no root
+ * reaches, or of a package only an optional edge reaches, does not count, or
+ * is not required.
+ */
+const liveDemands = (
+	demands: ReadonlyArray<Demand>,
+	installed: ReadonlyMap<string, ReadonlySet<string>>,
+): ReadonlyMap<Demand, boolean> => {
+	const nodes = new Map<string, boolean>();
+	const live = new Map<Demand, boolean>();
+	// Each pass only adds a demand or raises one to required, so the passes end.
+	for (let changed = true; changed;) {
+		changed = false;
+		for (const demand of demands) {
+			const required = requiredWhenReached(demand, installed, nodes);
+			if (required === undefined || !raises(live.get(demand), required)) continue;
+			live.set(demand, required);
+			changed = true;
+			if (demand.failure !== undefined) continue;
+			const node = askedNode(
+				answerKey(demand.task.ecosystem, demand.task.name),
+				featureKey(demand.task.features),
+			);
+			nodes.set(node, required || nodes.get(node) === true);
+		}
+	}
+	return live;
+};
+
+/**
+ * Whether a demand is required where the installation reaches it, or
+ * `undefined` where it does not: through a version the installation holds,
+ * asked for with the features the demand was made with. `nodes` holds the
+ * packages reached so far, by `askedNode`, each with whether it is required.
+ */
+const requiredWhenReached = (
+	demand: Demand,
+	installed: ReadonlyMap<string, ReadonlySet<string>>,
+	nodes: ReadonlyMap<string, boolean>,
+): boolean | undefined => {
+	const { parent, optional } = demand.task;
+	if (parent === undefined) return !optional;
+	if (installed.get(parent.key)?.has(parent.version) !== true) return undefined;
+	const reached = nodes.get(askedNode(parent.key, parent.features));
+	return reached === undefined ? undefined : !optional && reached;
+};
+
+/** Whether `required` adds a demand that was not counting, or raises one that was optional. */
+const raises = (known: boolean | undefined, required: boolean): boolean =>
+	known === undefined || (known === false && required);
+
+/** What one package's counting demands come to. */
+type Judgement =
+	/** Fewer than two selectors ask, so each edge's best match is all it needs. */
+	| { readonly _tag: "Agreed" }
+	/** `version` satisfies every demand in `satisfied`, and none of `left`, which are optional. */
+	| {
+			readonly _tag: "Shared";
+			readonly version: string;
+			readonly satisfied: ReadonlyArray<LiveDemand>;
+			readonly left: ReadonlyArray<LiveDemand>;
+	  }
+	/** No version satisfies the required demands, or there are none and no version satisfies all. */
+	| {
+			readonly _tag: "Conflict";
+			readonly required: ReadonlyArray<LiveDemand>;
+			readonly live: ReadonlyArray<LiveDemand>;
+	  };
+
+/**
+ * Judges one package's counting demands in an ecosystem that installs one
+ * version: the best version that satisfies all of them, or else the required
+ * ones. A demand whose pair could not be resolved is judged on its own.
+ */
+const judgeDemands = (
+	state: WalkState,
+	live: ReadonlyArray<LiveDemand>,
+	environment: string | undefined,
+	options: ResolveOptions,
+): Judgement => {
+	const resolved = live.filter(({ demand }) => demand.failure === undefined);
+	const [first] = resolved;
+	const answer =
+		first &&
+		state.packuments.get(answerKey(first.demand.task.ecosystem, first.demand.task.name));
+	const selectors = new Set(resolved.map(({ demand }) => formatSelector(demand.task.selector)));
+	if (first === undefined || answer === undefined || selectors.size < 2)
+		return { _tag: "Agreed" };
+
+	const ecosystem = ecosystemOf(first.demand.task.ecosystem, options.ecosystems);
+	const { packument } = answer;
+	const required = resolved.filter((entry) => entry.required);
+	const shared =
+		bestShared(ecosystem, packument, resolved, environment, options) ??
+		bestShared(ecosystem, packument, required, environment, options);
+	if (shared === undefined) return { _tag: "Conflict", required, live: resolved };
+	const satisfied = resolved.filter(({ demand }) =>
+		admits(ecosystem, packument, demand.task.selector, shared, environment, options),
+	);
+	const left = resolved.filter((entry) => !satisfied.includes(entry));
+	return { _tag: "Shared", version: shared, satisfied, left };
+};
+
+/** One answer to what the installation holds, with the demands that count under it. */
+type Installation = {
+	readonly installed: ReadonlyMap<string, ReadonlySet<string>>;
+	readonly live: ReadonlyMap<Demand, boolean>;
+};
+
+/** Each package's counting demands under `live`, by `answerKey`. */
+const liveByPackage = (
+	demands: ReadonlyMap<string, ReadonlyArray<Demand>>,
+	live: ReadonlyMap<Demand, boolean>,
+): ReadonlyMap<string, ReadonlyArray<LiveDemand>> =>
+	new Map(
+		[...demands].map(([key, asked]) => [
+			key,
+			asked.flatMap((demand) => {
+				const required = live.get(demand);
+				return required === undefined ? [] : [{ demand, required }];
+			}),
+		]),
+	);
+
+/** The versions of each package an installation holds, given the demands that count. */
+const installedUnder = (
+	state: WalkState,
+	byPackage: ReadonlyMap<string, ReadonlyArray<LiveDemand>>,
+	environment: string | undefined,
+	options: ResolveOptions,
+): ReadonlyMap<string, ReadonlySet<string>> =>
+	new Map(
+		[...byPackage].map(([key, live]) => {
+			const judged = judgeDemands(state, live, environment, options);
+			return [
+				key,
+				judged._tag === "Shared"
+					? new Set([judged.version])
+					: new Set(live.flatMap(({ demand }) => demand.versions)),
+			];
+		}),
+	);
+
+/** One `installed` map as text, to tell whether a pass changed it. */
+const installedKey = (installed: ReadonlyMap<string, ReadonlySet<string>>): string =>
+	JSON.stringify([...installed].map(([key, versions]) => [key, [...versions].toSorted()]));
+
+/**
+ * What the installation holds: for each package, the version its counting
+ * demands settle on where they disagree, otherwise each one's best match, and
+ * nothing when none counts. Which demands count depends on what is held, so
+ * the answer is computed afresh from the last one, starting from every version
+ * the walk kept, until an answer comes back.
  *
- * `state` is mutated with newly resolved packages and warnings; the returned
- * array is scoped to *this* walk, which is what makes per-root-version
- * closures possible.
+ * Returns every answer from the first that came back to the last: one when
+ * the passes settle, and several when they cycle. No answer in a cycle is more
+ * right than another.
+ */
+const settleInstalled = (
+	state: WalkState,
+	demands: ReadonlyMap<string, ReadonlyArray<Demand>>,
+	environment: string | undefined,
+	options: ResolveOptions,
+): ReadonlyArray<Installation> => {
+	const all = [...demands.values()].flat();
+	const answers: Array<Installation> = [];
+	const seen: Array<string> = [];
+	let installed: ReadonlyMap<string, ReadonlySet<string>> = new Map(
+		[...demands].map(([key, asked]) => [
+			key,
+			new Set(asked.flatMap((demand) => demand.versions)),
+		]),
+	);
+	for (;;) {
+		const live = liveDemands(all, installed);
+		const next = installedUnder(state, liveByPackage(demands, live), environment, options);
+		// Each pass is decided by the one before, so an answer seen again starts a cycle.
+		const at = seen.indexOf(installedKey(next));
+		if (at !== -1) return answers.slice(at);
+		seen.push(installedKey(next));
+		answers.push({ installed: next, live: liveDemands(all, next) });
+		installed = next;
+	}
+};
+
+/** The tasks that ask for a package's shared version, for each demand it satisfies, not added before. */
+const sharedTasks = (judged: Judgement, emitted: Set<string>): ReadonlyArray<Task> => {
+	if (judged._tag !== "Shared") return [];
+	const selector: Selector = { _tag: "Exact", version: judged.version };
+	const tasks: Array<Task> = [];
+	for (const { demand } of judged.satisfied) {
+		const shared: Task = { ...demand.task, selector, shared: true };
+		if (emitted.has(taskId(shared))) continue;
+		emitted.add(taskId(shared));
+		tasks.push(shared);
+	}
+	return tasks;
+};
+
+/**
+ * Fails, when the installation settled, with the failure of the first
+ * required demand that counts and could not be resolved, or with
+ * `VersionConflictError` for the first package whose required demands no
+ * version satisfies. Otherwise, and for every answer of a cycle, which is no
+ * proof that no installation exists, warns about each such package and each
+ * optional demand a shared version leaves out.
+ */
+const reportUnmet = (
+	state: WalkState,
+	answers: ReadonlyArray<Installation>,
+	demands: ReadonlyMap<string, ReadonlyArray<Demand>>,
+	environment: string | undefined,
+	options: ResolveOptions,
+): Result.Result<ReadonlyArray<Task>, BundlerError> => {
+	const settled = answers.length === 1;
+	for (const { live } of answers) {
+		for (const entries of liveByPackage(demands, live).values()) {
+			const reported = reportPackage(state, entries, settled, environment, options);
+			if (Result.isFailure(reported)) return Result.fail(reported.failure);
+		}
+	}
+	return Result.succeed([]);
+};
+
+/** What `reportPackage` fails with, where the installation settled: a required failure or conflict. */
+const unmetFailure = (
+	ecosystem: Ecosystem,
+	printed: string,
+	failed: LiveDemand | undefined,
+	judged: Judgement,
+	environment: string | undefined,
+): BundlerError | undefined => {
+	if (failed?.required === true && failed.demand.failure !== undefined) {
+		return failed.demand.failure;
+	}
+	if (judged._tag !== "Conflict" || judged.required.length === 0) return undefined;
+	const listed = judged.required.map(({ demand }) => describeDemand(ecosystem, demand));
+	return new VersionConflictError(printed, environment, listed);
+};
+
+/**
+ * The counting demand that could not be resolved, a required one first. One
+ * reached only through an optional edge, such as a dependency of a package for
+ * another platform, is warned about rather than failed on.
+ */
+const unresolvedDemand = (entries: ReadonlyArray<LiveDemand>): LiveDemand | undefined =>
+	entries.find(({ demand, required }) => required && demand.failure) ??
+	entries.find(({ demand }) => demand.failure);
+
+/** The demands a judgement's version leaves out: all of them where they conflict. */
+const leftOut = (judged: Judgement): ReadonlyArray<LiveDemand> =>
+	judged._tag === "Shared" ? judged.left : judged._tag === "Conflict" ? judged.live : [];
+
+/**
+ * Reports one package's counting demands as `reportUnmet` does: fails, where
+ * `settled`, on a required failure or conflict, and otherwise warns about the
+ * demands its version leaves out and one that could not be resolved.
+ */
+const reportPackage = (
+	state: WalkState,
+	entries: ReadonlyArray<LiveDemand>,
+	settled: boolean,
+	environment: string | undefined,
+	options: ResolveOptions,
+): Result.Result<void, BundlerError> => {
+	const [first] = entries;
+	if (first === undefined) return Result.succeed(undefined);
+	const { ecosystem: id, name } = first.demand.task;
+	const ecosystem = ecosystemOf(id, options.ecosystems);
+	const printed = `${ecosystem === options.ecosystems.default ? "" : `${id}:`}${name}`;
+	const failed = unresolvedDemand(entries);
+	const judged = judgeDemands(state, entries, environment, options);
+	const failure = unmetFailure(ecosystem, printed, failed, judged, environment);
+	if (settled && failure !== undefined) return Result.fail(failure);
+
+	const left = leftOut(judged);
+	if (left.length > 0) warnLeftOut(state, ecosystem, printed, left, environment);
+	if (failed?.demand.failure !== undefined) {
+		const { reason } = failed.demand.task;
+		addWarning(state, {
+			from: reason._tag === "Edge" ? reason.from : undefined,
+			message: `${printed} may not be installable${forEnvironment(environment)}: ${failed.demand.failure.message}`,
+		});
+	}
+	return Result.succeed(undefined);
+};
+
+/**
+ * The tasks a walk's demands add once it has nothing left to expand: the
+ * version each package settles on, for each demand it satisfies, where that
+ * task has not been added before. `emitted` holds the ones that have. Where
+ * what the installation holds cycles between answers, each answer's versions
+ * are added.
+ *
+ * Only once nothing is left to add are the demands that cannot be met
+ * reported, since walking what was added can retire them.
+ */
+const settleWalk = (
+	state: WalkState,
+	demands: ReadonlyMap<string, ReadonlyArray<Demand>>,
+	emitted: Set<string>,
+	environment: string | undefined,
+	options: ResolveOptions,
+): Result.Result<ReadonlyArray<Task>, BundlerError> => {
+	const answers = settleInstalled(state, demands, environment, options);
+	const added: Array<Task> = [];
+	for (const { live } of answers) {
+		for (const entries of liveByPackage(demands, live).values()) {
+			added.push(...sharedTasks(judgeDemands(state, entries, environment, options), emitted));
+		}
+	}
+	return added.length > 0
+		? Result.succeed(added)
+		: reportUnmet(state, answers, demands, environment, options);
+};
+
+/**
+ * Whether a required task's failure to resolve waits until the walk knows
+ * whether it counts: in an ecosystem that installs one version, a dependency
+ * of a version the installation may not hold, which no version of satisfies.
+ */
+const defers = (task: Task, error: BundlerError, options: ResolveOptions): boolean =>
+	task.parent !== undefined &&
+	ecosystemOf(task.ecosystem, options.ecosystems).installsOneVersion &&
+	(error._tag === "NoMatchingVersionsError" ||
+		error._tag === "VersionNotFoundError" ||
+		error._tag === "PackageNotFoundError");
+
+/**
+ * Records a demand of `task`, which kept `versions` or could not be resolved
+ * for `failure`, where its ecosystem installs one version.
+ */
+const recordDemand = (
+	run: WalkRun,
+	task: Task,
+	versions: ReadonlyArray<string>,
+	failure?: BundlerError,
+): void => {
+	// A shared version's own task is the walk's answer to its demands, not one of them.
+	if (task.shared === true) return;
+	if (!ecosystemOf(task.ecosystem, run.options.ecosystems).installsOneVersion) return;
+	const key = answerKey(task.ecosystem, task.name);
+	const demand: Demand = { task, versions, ...(failure === undefined ? {} : { failure }) };
+	run.demands.set(key, [...(run.demands.get(key) ?? []), demand]);
+};
+
+/**
+ * Adds a package to a walk's `staged` records, starting from what `state`
+ * already holds for it. Returns `true` only when neither held it.
+ */
+const stage = (
+	state: WalkState,
+	staged: Map<PackageKey, ResolvedPackage>,
+	key: PackageKey,
+	pkg: Omit<ResolvedPackage, "reasons">,
+	reason: Reason,
+): boolean => {
+	const recorded = state.resolved.get(key);
+	if (recorded !== undefined && !staged.has(key)) staged.set(key, recorded);
+	return recordResolved(staged, key, pkg, reason);
+};
+
+/** What one walk holds while it runs, beside the run's shared `state`. */
+type WalkRun = {
+	readonly state: WalkState;
+	readonly environment: string | undefined;
+	readonly options: ResolveOptions;
+	readonly discovered: Set<PackageKey>;
+	/**
+	 * What this walk resolved, each entry with the reasons `state` already held
+	 * for it. Recorded in `state` when the walk completes.
+	 */
+	readonly staged: Map<PackageKey, ResolvedPackage>;
+	/** How many packages this walk resolved that `state` did not hold. */
+	fresh: number;
+	/**
+	 * For an ecosystem that installs one version, every task that produced
+	 * packages, by `answerKey`, and the tasks settling them has added.
+	 */
+	readonly demands: Map<string, Array<Demand>>;
+	readonly emitted: Set<string>;
+	/** A package asked for with other features has other edges, so it is expanded once for each set of them. */
+	readonly expanded: Set<string>;
+	/**
+	 * The versions each pair kept, by `taskId`, once an edge has produced a
+	 * package for it, which is also what terminates dependency cycles. Until
+	 * then every edge that asks is judged on its own: an optional edge that
+	 * failed, or one its ecosystem did not include, says nothing about the next
+	 * edge to the same pair. That one may be required, or kept, and dropping it
+	 * would leave the bundle short a package. A later edge to a settled pair is
+	 * still recorded as a demand.
+	 */
+	readonly kept: Map<string, ReadonlyArray<string>>;
+};
+
+/**
+ * What a task whose pair could not be resolved comes to. The pair already
+ * failed for an optional edge, and the registry is not asked again. A
+ * required one fails the walk with that answer, unless whether it counts is
+ * known only once the walk settles, where it is recorded as a demand.
+ */
+const mergeUnresolved = (
+	run: WalkRun,
+	task: Task,
+	error: BundlerError,
+): Effect.Effect<void, BundlerError> => {
+	if (task.optional) return Effect.void;
+	if (!defers(task, error, run.options)) return Effect.fail(error);
+	recordDemand(run, task, [], error);
+	return Effect.void;
+};
+
+/**
+ * The tasks of `frontier` whose pair has kept no versions yet. Each of the
+ * others is recorded as a demand on what its pair kept.
+ */
+const unsettled = (run: WalkRun, frontier: ReadonlyArray<Task>): ReadonlyArray<Task> => {
+	const pending: Array<Task> = [];
+	for (const task of frontier) {
+		const kept = run.kept.get(taskId(task));
+		if (kept === undefined) pending.push(task);
+		else recordDemand(run, task, kept);
+	}
+	return pending;
+};
+
+/**
+ * Records the packages one selected task produced, and adds the edges of
+ * each it expands to `next`. Fails when a required task's pair could not be
+ * resolved.
+ */
+const mergeTask = (
+	run: WalkRun,
+	task: Task,
+	selection: Selection,
+	next: Array<Task>,
+): Effect.Effect<void, BundlerError, Progress.Progress> =>
+	Effect.gen(function* () {
+		const { state, options } = run;
+		if (selection._tag === "Unresolved")
+			return yield* mergeUnresolved(run, task, selection.error);
+
+		const { registry } = selection;
+		const kept = keptFor(task, selection.manifests, options);
+		if (kept.length === 0) return;
+		const versions = kept.map((manifest) => manifest.version);
+		run.kept.set(taskId(task), versions);
+		recordDemand(run, task, versions);
+
+		for (const manifest of kept) {
+			const { ecosystem } = task;
+			const pkg = { ecosystem, name: manifest.name, version: manifest.version };
+			const key = keyOf(pkg);
+			if (stage(state, run.staged, key, { ...pkg, manifest, registry }, task.reason)) {
+				run.fresh += 1;
+				yield* Progress.emit({
+					_tag: "PackageResolved",
+					...Progress.packageFields(pkg, options.ecosystems),
+					resolvedCount: state.resolved.size + run.fresh,
+					pendingCount: next.length,
+				});
+				if (manifest.deprecated !== undefined && manifest.deprecated !== "") {
+					const printed = formatPackage(pkg, options.ecosystems);
+					addWarning(state, {
+						from: printed,
+						message: `${printed} is deprecated: ${manifest.deprecated}`,
+					});
+				}
+			}
+
+			// Expand regardless of whether the package is new. A package resolved
+			// during an earlier walk still has to contribute its subtree to
+			// *this* walk's closure; `expanded` stops that from looping.
+			run.discovered.add(key);
+			const node = nodeKey(key, task.features);
+			if (!run.expanded.has(node)) {
+				run.expanded.add(node);
+				next.push(
+					...edgesFor(
+						state,
+						ecosystem,
+						manifest,
+						task.features,
+						run.environment,
+						options,
+					),
+				);
+			}
+		}
+	});
+
+/**
+ * Fetches and selects, concurrently, each pair `pending` asks for that
+ * `selections` does not hold yet, by the first task to ask for it.
+ *
+ * A wave selects concurrently and its tasks are merged serially after. That is
+ * what gives real parallelism without a worker pool, and it is why the walk's
+ * own state is written from one fiber.
+ */
+const selectWave = (
+	run: WalkRun,
+	pending: ReadonlyArray<Task>,
+	selections: Map<string, Selection>,
+): Effect.Effect<void, BundlerError, Registries> =>
+	Effect.gen(function* () {
+		const unselected = new Map<string, Task>();
+		for (const task of pending) {
+			const id = taskId(task);
+			if (!selections.has(id) && !unselected.has(id)) unselected.set(id, task);
+		}
+		const selected = yield* Effect.forEach(
+			[...unselected],
+			([id, task]) =>
+				Effect.map(
+					select(run.state, task, run.environment, run.options),
+					(selection) => [id, selection] as const,
+				),
+			{ concurrency: run.options.concurrency },
+		);
+		for (const [id, selection] of selected) selections.set(id, selection);
+	});
+
+/**
+ * Resolves everything reachable from `seeds` in `environment`, returning the
+ * closure.
+ *
+ * The packages it resolves are recorded in `state` once the walk completes,
+ * so a walk that fails leaves none of them behind. Warnings are kept either
+ * way. The returned array is scoped to *this* walk, which is what makes
+ * per-root-version closures possible.
  */
 const walk = (
 	state: WalkState,
 	seeds: ReadonlyArray<Task>,
+	environment: string | undefined,
 	options: ResolveOptions,
 ): Effect.Effect<ReadonlyArray<PackageKey>, BundlerError, Registries | Progress.Progress> =>
 	Effect.gen(function* () {
-		const discovered = new Set<PackageKey>();
-		// A package asked for with other features has other edges, so it is
-		// expanded once for each set of them.
-		const expanded = new Set<string>();
+		const run: WalkRun = {
+			state,
+			environment,
+			options,
+			discovered: new Set(),
+			staged: new Map(),
+			fresh: 0,
+			demands: new Map(),
+			emitted: new Set(),
+			expanded: new Set(),
+			kept: new Map(),
+		};
 		// A (name, selector) pair is fetched and selected once, however many edges
 		// ask for it. Large trees ask for `tslib@^2` hundreds of times.
 		const selections = new Map<string, Selection>();
-		// A pair is settled once an edge has produced a package for it, which is
-		// also what terminates dependency cycles. Until then every edge that asks
-		// is judged on its own: an optional edge that failed, or one its ecosystem
-		// did not include, says nothing about the next edge to the same pair. That
-		// one may be required, or kept, and dropping it would leave the bundle
-		// short a package.
-		const settled = new Set<string>();
 		let frontier: ReadonlyArray<Task> = seeds;
 
 		while (frontier.length > 0) {
-			const pending = frontier.filter((task) => !settled.has(taskId(task)));
-
-			// One task for each pair not selected yet: the first edge to ask.
-			const unselected = new Map<string, Task>();
-			for (const task of pending) {
-				const id = taskId(task);
-				if (!selections.has(id) && !unselected.has(id)) unselected.set(id, task);
-			}
-
-			// A wave selects concurrently and then merges serially below. That is
-			// what gives real parallelism without a worker pool, and it is why the
-			// walk's own state is written from one fiber.
-			const selected = yield* Effect.forEach(
-				[...unselected],
-				([id, task]) =>
-					Effect.map(
-						select(state, task, options),
-						(selection) => [id, selection] as const,
-					),
-				{ concurrency: options.concurrency },
-			);
-			for (const [id, selection] of selected) selections.set(id, selection);
+			const pending = unsettled(run, frontier);
+			yield* selectWave(run, pending, selections);
 
 			const next: Array<Task> = [];
 
 			// Merged serially, in the order the edges were found, so what is recorded
 			// does not depend on which request finished first.
-			for (const task of pending) {
-				const id = taskId(task);
-				const selection = selections.get(id);
-				if (selection === undefined || settled.has(id)) continue;
-
-				if (selection._tag === "Unresolved") {
-					// The pair already failed for an optional edge. A required one fails
-					// the run with that answer, and the registry is not asked again.
-					if (task.optional) continue;
-					return yield* Effect.fail(selection.error);
-				}
-
-				const { registry } = selection;
-				const kept = keptFor(task, selection.manifests, options);
-				if (kept.length === 0) continue;
-				settled.add(id);
-
-				for (const manifest of kept) {
-					const { ecosystem } = task;
-					const pkg = { ecosystem, name: manifest.name, version: manifest.version };
-					const key = keyOf(pkg);
-					const added = recordResolved(
-						state.resolved,
-						key,
-						{ ...pkg, manifest, registry },
-						task.reason,
-					);
-
-					if (added) {
-						yield* Progress.emit({
-							_tag: "PackageResolved",
-							...Progress.packageFields(pkg, options.ecosystems),
-							resolvedCount: state.resolved.size,
-							pendingCount: next.length,
-						});
-
-						if (manifest.deprecated !== undefined && manifest.deprecated !== "") {
-							const printed = formatPackage(pkg, options.ecosystems);
-							addWarning(state, {
-								from: printed,
-								message: `${printed} is deprecated: ${manifest.deprecated}`,
-							});
-						}
-					}
-
-					// Expand regardless of whether the package is new. A package resolved
-					// during an earlier walk still has to contribute its subtree to
-					// *this* walk's closure; `expanded` stops that from looping.
-					discovered.add(key);
-					const node = nodeKey(key, task.features);
-					if (!expanded.has(node)) {
-						expanded.add(node);
-						next.push(...edgesFor(state, ecosystem, manifest, task.features, options));
-					}
-				}
+			for (const task of unsettled(run, pending)) {
+				const selection = selections.get(taskId(task));
+				if (selection !== undefined) yield* mergeTask(run, task, selection, next);
 			}
 
 			frontier = next;
+			// Once nothing is left to walk, each package more than one selector
+			// reached may need one more version, whose edges are walked in turn.
+			if (frontier.length === 0) {
+				frontier = yield* Effect.fromResult(
+					settleWalk(state, run.demands, run.emitted, environment, options),
+				);
+			}
 		}
 
-		return [...discovered];
+		for (const [key, pkg] of run.staged) state.resolved.set(key, pkg);
+		return [...run.discovered];
 	});
 
 /** What fetching and selecting one pair came to, shared by every edge that asks for it. */
@@ -554,6 +1155,7 @@ const keptFor = (
 const select = (
 	state: WalkState,
 	task: Task,
+	environment: string | undefined,
 	options: ResolveOptions,
 ): Effect.Effect<Selection, BundlerError, Registries> =>
 	Effect.gen(function* () {
@@ -567,6 +1169,7 @@ const select = (
 			ecosystem.selectVersions(packument, task.selector, {
 				all: false,
 				includePrerelease: options.includePrerelease,
+				environment,
 			}),
 		).pipe(Effect.mapError(namingRegistry(answer)));
 
@@ -578,9 +1181,11 @@ const select = (
 		return selection;
 	}).pipe(
 		Effect.catch((error) => {
-			// A required edge that cannot be resolved is fatal. An optional one is
-			// recorded and skipped.
-			if (!task.optional) return Effect.fail(error);
+			// A required edge that cannot be resolved is fatal, unless whether it
+			// counts waits on the walk settling. An optional one is recorded and
+			// skipped.
+			if (!task.optional && !defers(task, error, options)) return Effect.fail(error);
+			if (!task.optional) return Effect.succeed<Selection>({ _tag: "Unresolved", error });
 			const prefix =
 				task.ecosystem === options.ecosystems.default.id ? "" : `${task.ecosystem}:`;
 			return Effect.sync((): Selection => {
@@ -594,6 +1199,185 @@ const select = (
 		}),
 	);
 
+/**
+ * The environments of its ecosystem a spec applies in: those its condition
+ * can hold in. Fails with `InvalidSpecError` when there are none.
+ */
+const environmentsFor = (
+	spec: PackageSpec,
+	rules: Ecosystem,
+): Result.Result<ReadonlyArray<string | undefined>, InvalidSpecError> => {
+	const { condition } = spec;
+	const all = rules.environments();
+	const environments = all.filter(
+		(environment) => condition === undefined || rules.conditionHolds(condition, environment),
+	);
+	return environments.length > 0
+		? Result.succeed(environments)
+		: Result.fail(
+				new InvalidSpecError(
+					spec.raw,
+					`it applies in none of the environments the run resolves for: ${all.join(", ")}`,
+				),
+			);
+};
+
+/**
+ * Walks one version of a root in one environment. Where `fallible`, a
+ * failure that environment decides is warned about and returned, so the
+ * caller leaves the environment out for the root; any other fails the run.
+ */
+const walkRoot = (
+	state: WalkState,
+	spec: PackageSpec,
+	ecosystem: string,
+	version: string,
+	environment: string | undefined,
+	fallible: boolean,
+	options: ResolveOptions,
+): Effect.Effect<
+	Result.Result<ReadonlyArray<PackageKey>, BundlerError>,
+	BundlerError,
+	Registries | Progress.Progress
+> =>
+	Effect.gen(function* () {
+		const seed: Task = {
+			ecosystem,
+			name: spec.name,
+			selector: { _tag: "Exact", version },
+			features: spec.features ?? [],
+			reason: { _tag: "Root", spec: formatSpec(spec, options.ecosystems) },
+			optional: false,
+		};
+		const walked = yield* Effect.result(walk(state, [seed], environment, options));
+		if (Result.isSuccess(walked)) return walked;
+		if (!fallible || !dependsOnEnvironment(walked.failure)) {
+			return yield* Effect.fail(walked.failure);
+		}
+		const printed = formatPackage({ ecosystem, name: spec.name, version }, options.ecosystems);
+		addWarning(state, {
+			from: printed,
+			message: `${printed} is not bundled for ${environment}: ${walked.failure.message}`,
+		});
+		return walked;
+	});
+
+/**
+ * A root's resolution from the closure each of its versions has in the
+ * environments it was walked in. With several, the versions are merged into
+ * one order, best first, since each environment listed its own.
+ */
+const rootResolution = (
+	spec: PackageSpec,
+	ecosystem: string,
+	closures: ReadonlyMap<string, ReadonlySet<PackageKey>>,
+	merged: boolean,
+	options: ResolveOptions,
+): RootResolution => {
+	const rules = ecosystemOf(ecosystem, options.ecosystems);
+	const versions = merged
+		? [...closures.keys()].toSorted((a, b) => rules.compareVersions(b, a))
+		: [...closures.keys()];
+	return {
+		spec,
+		ecosystem,
+		versions,
+		closures: new Map(
+			versions.map((version) => [version, Array.from(closures.get(version) ?? [])]),
+		),
+		closure: [...new Set([...closures.values()].flatMap((closure) => Array.from(closure)))],
+	};
+};
+
+/** What resolving a root in one environment came to: each version's closure, and the first failure kept. */
+type EnvironmentOutcome = {
+	readonly closures: ReadonlyMap<string, ReadonlyArray<PackageKey>>;
+	readonly failure: BundlerError | undefined;
+};
+
+/**
+ * Selects a root's versions for one environment and walks each there. Where
+ * `fallible`, a failure that environment decides is returned rather than
+ * failing the run, so the caller can leave the environment out for the root.
+ */
+const resolveInEnvironment = (
+	state: WalkState,
+	spec: PackageSpec,
+	answer: RegistryAnswer,
+	environment: string | undefined,
+	fallible: boolean,
+	options: ResolveOptions,
+): Effect.Effect<EnvironmentOutcome, BundlerError, Registries | Progress.Progress> =>
+	Effect.gen(function* () {
+		const ecosystem = specEcosystem(spec, options.ecosystems);
+		const rules = ecosystemOf(ecosystem, options.ecosystems);
+		const selected = rules.selectVersions(answer.packument, spec.selector, {
+			all: options.allVersions,
+			maxVersions: positiveOrUndefined(options.maxVersions),
+			includePrerelease: options.includePrerelease,
+			environment,
+		});
+		if (Result.isFailure(selected)) {
+			const failure = namingRegistry(answer)(selected.failure);
+			if (!fallible) return yield* Effect.fail(failure);
+			return { closures: new Map(), failure };
+		}
+
+		const closures = new Map<string, ReadonlyArray<PackageKey>>();
+		let failure: BundlerError | undefined;
+		for (const version of selected.success) {
+			const walked = yield* walkRoot(
+				state,
+				spec,
+				ecosystem,
+				version,
+				environment,
+				fallible,
+				options,
+			);
+			if (Result.isSuccess(walked)) closures.set(version, walked.success);
+			else failure ??= walked.failure;
+		}
+		return { closures, failure };
+	});
+
+/**
+ * Resolves one spec: its versions selected for each environment it applies
+ * in, and each walked there. One with a single environment fails as soon as
+ * anything does. With several, an environment the root cannot be resolved in
+ * is left out for it, and the root fails only when it is resolved in none.
+ */
+const resolveRoot = (
+	state: WalkState,
+	spec: PackageSpec,
+	options: ResolveOptions,
+): Effect.Effect<RootResolution, BundlerError, Registries | Progress.Progress> =>
+	Effect.gen(function* () {
+		const ecosystem = specEcosystem(spec, options.ecosystems);
+		const rules = ecosystemOf(ecosystem, options.ecosystems);
+		const environments = yield* Effect.fromResult(environmentsFor(spec, rules));
+		const answer = yield* getPackument(state, ecosystem, spec.name, options);
+		const fallible = environments.length > 1;
+		let failure: BundlerError | undefined;
+		const closures = new Map<string, Set<PackageKey>>();
+		for (const environment of environments) {
+			const outcome = yield* resolveInEnvironment(
+				state,
+				spec,
+				answer,
+				environment,
+				fallible,
+				options,
+			);
+			failure ??= outcome.failure;
+			for (const [version, keys] of outcome.closures) {
+				closures.set(version, new Set([...(closures.get(version) ?? []), ...keys]));
+			}
+		}
+		if (closures.size === 0 && failure !== undefined) return yield* Effect.fail(failure);
+		return rootResolution(spec, ecosystem, closures, fallible, options);
+	});
+
 /* -------------------------------------------------------------------------- */
 /* Entry point                                                                */
 /* -------------------------------------------------------------------------- */
@@ -603,7 +1387,18 @@ const select = (
  *
  * Each selected root *version* is walked separately so `per-spec` layout has an
  * exact closure per tarball, while all walks share one cache, so a package
- * reached from twenty roots is fetched once.
+ * reached from twenty roots is fetched once. A root is walked in each of its
+ * ecosystem's environments its condition holds in, with its versions
+ * selected for each, best first across them. Where there are several, one
+ * no version of the root installs in is skipped, and one its walk cannot be
+ * completed in, because no version of a dependency installs there or none
+ * satisfies every dependency on a package, is left out for that root with a
+ * warning. The root fails only when it is resolved in none of them.
+ *
+ * Fails with `InvalidSpecError` for a spec whose condition holds in none of
+ * its ecosystem's environments, and with `VersionConflictError` when an
+ * ecosystem that installs one version finds no version satisfying the
+ * required dependencies on a package.
  */
 export const resolve = (
 	specs: ReadonlyArray<PackageSpec>,
@@ -646,46 +1441,7 @@ export const resolveBeside = (
 		const state = makeWalkState(base, answers);
 		const roots: Array<RootResolution> = [];
 
-		for (const spec of specs) {
-			const ecosystem = specEcosystem(spec, options.ecosystems);
-			const answer = yield* getPackument(state, ecosystem, spec.name, options);
-
-			const versions = yield* Effect.fromResult(
-				ecosystemOf(ecosystem, options.ecosystems).selectVersions(
-					answer.packument,
-					spec.selector,
-					{
-						all: options.allVersions,
-						maxVersions: positiveOrUndefined(options.maxVersions),
-						includePrerelease: options.includePrerelease,
-					},
-				),
-			).pipe(Effect.mapError(namingRegistry(answer)));
-
-			const closures = new Map<string, ReadonlyArray<PackageKey>>();
-			const union = new Set<PackageKey>();
-
-			for (const version of versions) {
-				const closure = yield* walk(
-					state,
-					[
-						{
-							ecosystem,
-							name: spec.name,
-							selector: { _tag: "Exact", version },
-							features: spec.features ?? [],
-							reason: { _tag: "Root", spec: formatSpec(spec, options.ecosystems) },
-							optional: false,
-						},
-					],
-					options,
-				);
-				closures.set(version, closure);
-				for (const key of closure) union.add(key);
-			}
-
-			roots.push({ spec, ecosystem, versions, closures, closure: [...union] });
-		}
+		for (const spec of specs) roots.push(yield* resolveRoot(state, spec, options));
 
 		return {
 			roots: [...roots, ...base.roots],

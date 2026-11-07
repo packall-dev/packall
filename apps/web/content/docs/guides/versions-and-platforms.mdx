@@ -1,6 +1,6 @@
 ---
 title: Versions and platforms
-description: Bundle every version matching a range, and the native binaries the target machine needs.
+description: Bundle every version matching a range, the native binaries the target machine needs, and the Python interpreters it runs.
 ---
 
 ## Every version matching a range
@@ -60,6 +60,52 @@ To skip optional dependencies entirely:
 ```bash
 packall esbuild --no-optional
 ```
+
+## Python interpreters
+
+pip installs one version of each project into an interpreter, and which version fits depends on
+the interpreter: a release can require a newer Python than the target has, and a dependency can
+apply only on some versions. So a PyPI bundle is resolved once for each interpreter it installs
+into, and holds what each of them needs. One bundle can carry `numpy` 2.0 for Python 3.9 and a
+newer release for 3.13.
+
+**Without `--python`, that is every Python from 3.8 to 3.15.** The run says so before it starts.
+Name the interpreters the target has to keep the bundle to what they need. `pypib` is the command
+that bundles from PyPI alone, and `packall -e pypi` takes the same flags:
+
+```bash
+pypib numpy --python 3.12
+pypib numpy --python 3.10-3.13
+packall -e pypi numpy --python 3.11,3.12
+```
+
+`--python all` is the default. A version stands for any implementation of it. A tag such as `cp312` means CPython alone, so a
+dependency only PyPy needs is left out. Commas, spaces and a repeated `--python` all work, as they
+do for `--platform`.
+
+A spec is bundled for each interpreter one of its versions installs on, and is left out without a
+word for the others, so `pypib numpy==2.2.6 --python 3.9,3.12` bundles for 3.12 alone. A spec can
+also carry an environment marker, which limits the interpreters it is bundled for:
+
+```bash
+pypib "tomli; python_version < '3.11'"
+```
+
+A spec that installs on none of the interpreters fails the run, and so does one whose marker holds
+on none of them.
+
+`--all-versions` and `--max-versions` apply to each interpreter on its own.
+
+Within one interpreter, a project several packages depend on gets the best match for each of them
+and the newest version that satisfies all of them, since pip will install only one. A dependency
+of a version pip would not install there does not count. When no version satisfies every
+dependency that is required, the run says which ones disagree. If another interpreter can still
+take the spec, the run leaves out the one with the conflict and warns; otherwise it fails. Pin one
+of the packages that ask to a version whose dependency the others accept, or leave that
+interpreter out with `--python`. Dependencies that only some platforms install, and versions
+whose choices go round in a circle, are warned about rather than failing the run.
+
+`--platform` does not narrow PyPI's files yet, and every file of a selected version is bundled.
 
 ## Peer dependencies
 

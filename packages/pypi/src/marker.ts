@@ -1,7 +1,7 @@
 import type { Cursor } from "./cursor.js";
 import { take, WHITESPACE_RE } from "./cursor.js";
 import { normalizeName } from "./names.js";
-import { parseSpecifier, satisfies } from "./versions.js";
+import { parseSpecifier, releasesOfSeries, satisfies } from "./versions.js";
 
 /**
  * What a marker is evaluated against, by variable: `python_version`,
@@ -159,18 +159,58 @@ const textComparisonByOperator = {
 } as const satisfies Record<Operator, (left: string, right: string) => boolean | undefined>;
 
 /**
+ * A comparison of a full version, `variable`, where the environment knows
+ * only `python_version`: the answer every release of that series gives, or
+ * `undefined` when they differ.
+ */
+const compareInSeries = (
+	comparison: Comparison,
+	environment: MarkerEnvironment,
+	variable: string,
+	series: string,
+): boolean | undefined => {
+	// `in` and `not in` look for text inside text, which no handful of releases
+	// can stand for, so the environment decides them.
+	if (comparison.operator === "in" || comparison.operator === "not in") return undefined;
+	const named = [comparison.left, comparison.right].flatMap((operand) =>
+		operand._tag === "Value" ? operand.value : [],
+	);
+	const answers = new Set(
+		releasesOfSeries(series, named).map((release) =>
+			compare(comparison, { ...environment, [variable]: release }),
+		),
+	);
+	return answers.size === 1 ? [...answers][0] : undefined;
+};
+
+/**
+ * The series a full version `variable` is known to by `environment`, when
+ * that is all it knows of it: `python_full_version`, and
+ * `implementation_version` under CPython, whose version it is.
+ */
+const seriesOf = (variable: string, environment: MarkerEnvironment): string | undefined => {
+	const fullVersion =
+		variable === "python_full_version" ||
+		(variable === "implementation_version" && environment["implementation_name"] === "cpython");
+	return fullVersion && environment[variable] === undefined
+		? environment["python_version"]
+		: undefined;
+};
+
+/**
  * One comparison, or `undefined` when it cannot tell: the variable is not in
  * `environment`, or the comparison has no meaning, as between two strings or
- * two variables.
+ * two variables. A full version `environment` knows only by its series is
+ * answered when every release of that series answers it alike.
  */
-const compare = (
-	{ left, operator, right }: Comparison,
-	environment: MarkerEnvironment,
-): boolean | undefined => {
+const compare = (comparison: Comparison, environment: MarkerEnvironment): boolean | undefined => {
+	const { left, operator, right } = comparison;
 	const [variable, ...others] = [left, right].flatMap((operand) =>
 		operand._tag === "Variable" ? operand.name : [],
 	);
 	if (variable === undefined || others.length > 0) return undefined;
+	const series = seriesOf(variable, environment);
+	if (series !== undefined) return compareInSeries(comparison, environment, variable, series);
 	const valueOf = (operand: Operand) =>
 		operand._tag === "Value" ? operand.value : environment[operand.name];
 	const leftValue = valueOf(left);

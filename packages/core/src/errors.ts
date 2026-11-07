@@ -11,6 +11,7 @@ export type BundlerError =
 	| PackageNotFoundError
 	| VersionNotFoundError
 	| NoMatchingVersionsError
+	| VersionConflictError
 	| RegistryResponseError
 	| AuthenticationError
 	| IntegrityError
@@ -265,7 +266,10 @@ export class VersionNotFoundError extends BundlerErrorBase {
 	}
 }
 
-/** A range (or dist-tag) matched nothing that is actually published. */
+/**
+ * A range (or dist-tag) matched nothing that is actually published, or
+ * nothing that installs in the environment it was asked for.
+ */
 export class NoMatchingVersionsError extends BundlerErrorBase {
 	readonly _tag = "NoMatchingVersionsError" as const;
 	readonly packageName: string;
@@ -273,21 +277,70 @@ export class NoMatchingVersionsError extends BundlerErrorBase {
 	readonly available: ReadonlyArray<string>;
 	/** The registry whose versions these are, when the package had more than one to ask. */
 	readonly registry: string | undefined;
+	/**
+	 * The environment no version installs in, as its ecosystem names it, when
+	 * versions that satisfy the selector are published for others.
+	 */
+	readonly environment: string | undefined;
 	constructor(
 		packageName: string,
 		selector: string,
 		available: ReadonlyArray<string>,
 		registry?: string,
+		environment?: string,
 	) {
 		const tail = available.slice(-5).join(", ");
+		const forEnvironment = environment === undefined ? "" : ` for ${environment}`;
 		super(
-			`No published version of ${packageName}${onRegistry(registry)} satisfies "${selector}".` +
+			`No published version of ${packageName}${onRegistry(registry)} satisfies "${selector}"${forEnvironment}.` +
 				(tail.length > 0 ? ` Most recent published versions: ${tail}` : ""),
 		);
 		this.packageName = packageName;
 		this.selector = selector;
 		this.available = available;
 		this.registry = registry;
+		this.environment = environment;
+	}
+}
+
+/** One dependency on a package, as `VersionConflictError` names it. */
+export type ConflictingDemand = {
+	/** Who asks: a package as the run prints it, or a root's spec. */
+	readonly from: string;
+	/** What it asks for, as the package's ecosystem writes a spec. */
+	readonly asks: string;
+	/** The version that satisfies it best. */
+	readonly best: string;
+};
+
+/**
+ * No one version of a package satisfies every dependency on it in an
+ * environment whose installer holds one version of each package.
+ */
+export class VersionConflictError extends BundlerErrorBase {
+	readonly _tag = "VersionConflictError" as const;
+	/** The package, as the run prints its name. */
+	readonly packageName: string;
+	/** The environment, as its ecosystem names it, or `undefined` for no one environment. */
+	readonly environment: string | undefined;
+	/** Each required dependency on the package, with what it asks for and its best match. */
+	readonly demands: ReadonlyArray<ConflictingDemand>;
+	constructor(
+		packageName: string,
+		environment: string | undefined,
+		demands: ReadonlyArray<ConflictingDemand>,
+	) {
+		const listed = demands
+			.map((demand) => `${demand.from} needs ${demand.asks} (best ${demand.best})`)
+			.join("; ");
+		const where = environment === undefined ? "" : ` for ${environment}`;
+		super(
+			`No version of ${packageName} satisfies every dependency on it${where}: ${listed}. ` +
+				"Pin one of the packages that ask to a version whose dependency the others accept.",
+		);
+		this.packageName = packageName;
+		this.environment = environment;
+		this.demands = demands;
 	}
 }
 

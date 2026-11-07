@@ -15,6 +15,7 @@ export {
 	RegistryResponseUnavailableError,
 	RegistryUnreachableError,
 	UnrecognizedInputFileError,
+	VersionConflictError,
 	VersionNotFoundError,
 } from "./errors.js";
 

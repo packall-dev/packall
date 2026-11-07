@@ -1,7 +1,10 @@
-export type { PypiManifestEntry } from "./ecosystem.js";
+export type { PypiEcosystemOptions, PypiManifestEntry } from "./ecosystem.js";
 export { PypiEcosystem } from "./ecosystem.js";
 
 export { isProjectName, normalizeName } from "./names.js";
+
+export type { PythonTarget } from "./python.js";
+export { parsePythonTargets, PYTHON_VERSIONS } from "./python.js";
 
 export type { PypiEdgeMetadata } from "./metadata/core-metadata.js";
 

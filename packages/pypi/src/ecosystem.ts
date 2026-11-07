@@ -25,13 +25,17 @@ import { evaluateMarker, parseMarker } from "./marker.js";
 import type { PypiEdgeMetadata } from "./metadata/core-metadata.js";
 import { normalizeName } from "./names.js";
 import type { PypiManifest, PypiPackageMetadata, PypiPackument } from "./project-page.js";
+import type { PythonTarget } from "./python.js";
+import { environmentName, markerEnvironmentOf, parsePythonTargets } from "./python.js";
 import { parseSpec } from "./spec.js";
 import {
+	admitsSeries,
 	compareVersions,
 	isPrerelease,
 	parseSpecifier,
 	pinsOneVersion,
 	pinsVersion,
+	satisfies,
 	selectMatching,
 } from "./versions.js";
 
@@ -41,20 +45,43 @@ export type PypiManifestEntry = {
 	readonly hashes: Readonly<Record<string, string>>;
 };
 
-// No interpreter or platform is chosen for a run yet, so a marker knows only
-// which extras were asked for.
-const ENVIRONMENT: MarkerEnvironment = {};
+/** How `PypiEcosystem` is built for a run. */
+export type PypiEcosystemOptions = {
+	/**
+	 * The interpreters the bundle installs into, as `parsePythonTargets` reads
+	 * `--python`. Absent, every one of `PYTHON_VERSIONS`.
+	 */
+	readonly python?: ReadonlyArray<PythonTarget> | undefined;
+};
 
-/** Whether an edge's marker holds for a package asked for with `extras`, or `undefined` when the environment decides. */
+/** One environment the run resolves for, by the name `environments` gives it. */
+type Environment = {
+	readonly python: PythonTarget;
+	readonly markers: MarkerEnvironment;
+};
+
+// What a marker knows where no environment is chosen, as for a lockfile's
+// graph: only which extras were asked for.
+const NO_ENVIRONMENT: MarkerEnvironment = {};
+
+/** Whether a marker holds in `markers` for a package asked for with `extras`, or `undefined` when the environment decides. */
 const markerHolds = (
-	edge: Edge<PypiEdgeMetadata>,
+	marker: string | undefined,
+	markers: MarkerEnvironment,
 	extras: ReadonlyArray<string>,
 ): boolean | undefined => {
-	const { marker } = edge.metadata;
 	if (marker === undefined) return true;
 	const read = parseMarker(marker);
-	return read === undefined ? undefined : evaluateMarker(read, ENVIRONMENT, extras);
+	return read === undefined ? undefined : evaluateMarker(read, markers, extras);
 };
+
+/** Whether one of a version's files installs on `python`, by the `requires-python` the page gives each. */
+const installsOn = (manifest: PypiManifest, python: PythonTarget): boolean =>
+	manifest.metadata.requiresPython.some((requires) => {
+		// An unreadable value admits every interpreter, as pip ignores it.
+		const specifier = requires === "" ? undefined : parseSpecifier(requires);
+		return specifier === undefined || admitsSeries(specifier, python.version);
+	});
 
 const withExtras = (name: string, extras: ReadonlyArray<string>): string =>
 	extras.length === 0 ? name : `${name}[${extras.join(",")}]`;
@@ -67,17 +94,19 @@ const notYanked = (packument: PypiPackument): ReadonlyArray<string> =>
 		manifest.metadata.yanked ? [] : version,
 	);
 
-/** The versions a specifier or a bare name selects, newest first. */
+/** The versions a specifier or a bare name selects among `listed`, newest first. */
 const selectSpecified = (
 	packument: PypiPackument,
+	listed: ReadonlyArray<string>,
 	selector: Exclude<Selector, { readonly _tag: "Exact" }>,
 	selection: VersionSelection,
 ): ReadonlyArray<string> => {
 	const specifier = parseSpecifier(selector._tag === "Range" ? selector.range : "");
 	if (specifier === undefined) return [];
 	const heldBack = selector._tag === "Tag" && !selection.includePrerelease;
-	const candidates = notYanked(packument).filter(
-		(version) => !heldBack || !isPrerelease(version),
+	const live = new Set(notYanked(packument));
+	const candidates = listed.filter(
+		(version) => live.has(version) && (!heldBack || !isPrerelease(version)),
 	);
 	const spellingsOf = (version: string) =>
 		packument.versions[version]?.metadata.spellings ?? [version];
@@ -89,12 +118,7 @@ const selectSpecified = (
 	);
 	const matches =
 		unyanked.length === 0 && pinsOneVersion(specifier)
-			? selectMatching(
-					Object.keys(packument.versions),
-					specifier,
-					selection.includePrerelease,
-					spellingsOf,
-				)
+			? selectMatching(listed, specifier, selection.includePrerelease, spellingsOf)
 			: unyanked;
 	return selection.all && selector._tag === "Range"
 		? matches.slice(0, selection.maxVersions)
@@ -105,17 +129,24 @@ const selectSpecified = (
  * PyPI's rules for specs, versions, dependencies and a bundle's files, for
  * composing into a router with `makeEcosystems`.
  *
- * A spec is a project's name, with its extras if any and with or without a
- * PEP 440 specifier, and takes every file the index lists for the version it
- * selects. A specifier takes its newest release that is not yanked, and a
- * prerelease only where PEP 440 admits one.
+ * A spec is a project's name, with its extras if any, with or without a PEP
+ * 440 specifier, and with an environment marker if any, and takes every file
+ * the index lists for the version it selects. A specifier takes its newest
+ * release that is not yanked, and a prerelease only where PEP 440 admits one.
+ *
+ * A bundle installs into each interpreter of `options.python`, and each is an
+ * environment resolved on its own, in which an installation holds one version
+ * of each project. A version is selected for an interpreter only when one of
+ * its files' `requires-python` admits some release of that series.
  *
  * A dependency's environment marker is evaluated with the extras its package
- * was asked for, by a spec or a dependency, and with no interpreter or
- * platform chosen. One that cannot hold is not followed, and one that holds
- * in every environment is required. One the environment decides is
- * followed, and the run carries on without it when it cannot be resolved. It
- * reads no input file.
+ * was asked for, by a spec or a dependency, and with what the interpreter
+ * tells: its series, and its implementation for a `cp` tag. No platform is
+ * chosen. One that cannot hold is not followed, and one that holds wherever
+ * the interpreter runs is required. One the platform decides is followed,
+ * and the walk carries on without it when it cannot be resolved. A spec's
+ * marker decides the interpreters the spec is resolved for, in the same way.
+ * It reads no input file.
  */
 export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetadata> {
 	/** PyPI's id, for code that names the ecosystem without building one. */
@@ -124,6 +155,38 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 	readonly id = PypiEcosystem.id;
 
 	readonly lockfiles: ReadonlyArray<LockfileName> = [];
+
+	/** An interpreter's environment holds one version of each project. */
+	override readonly installsOneVersion = true;
+
+	readonly #python: ReadonlyArray<PythonTarget>;
+	readonly #environments: ReadonlyMap<string, Environment>;
+
+	constructor(options: PypiEcosystemOptions = {}) {
+		super();
+		this.#python = options.python ?? Result.getOrThrow(parsePythonTargets([]));
+		this.#environments = new Map(
+			this.#python.map((python) => [
+				environmentName(python),
+				{ python, markers: markerEnvironmentOf(python) },
+			]),
+		);
+	}
+
+	/** One for each interpreter, newest first: `Python 3.12`, or `CPython 3.12` for a `cp` tag. */
+	override environments(): ReadonlyArray<string> {
+		return [...this.#environments.keys()];
+	}
+
+	/** Whether a spec's marker can hold on the environment's interpreter. */
+	override conditionHolds(condition: string, environment: string | undefined): boolean {
+		return markerHolds(condition, this.#markersIn(environment), []) !== false;
+	}
+
+	#markersIn(environment: string | undefined): MarkerEnvironment {
+		const known = environment === undefined ? undefined : this.#environments.get(environment);
+		return known?.markers ?? NO_ENVIRONMENT;
+	}
 
 	parseSpec(text: string): Result.Result<PackageSpec, InvalidSpecError> {
 		return parseSpec(text);
@@ -135,18 +198,25 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 
 	/**
 	 * A version as `requests==2.32.3`, a specifier after the name, `idna<4,>=2.5`,
-	 * and a bare name alone, each with its extras after the name:
-	 * `requests[socks]>=2.31`.
+	 * and a bare name alone, each with its extras after the name,
+	 * `requests[socks]>=2.31`, and its marker after a semicolon:
+	 * `tomli>=1.1; python_version < "3.11"`.
 	 */
-	formatSpec(name: string, selector: Selector, extras: ReadonlyArray<string>): string {
+	formatSpec(
+		name: string,
+		selector: Selector,
+		extras: ReadonlyArray<string>,
+		marker: string | undefined,
+	): string {
 		const asked = withExtras(name, extras);
+		const when = marker === undefined ? "" : `; ${marker}`;
 		switch (selector._tag) {
 			case "Exact":
-				return `${asked}==${selector.version}`;
+				return `${asked}==${selector.version}${when}`;
 			case "Range":
-				return `${asked}${selector.range}`;
+				return `${asked}${selector.range}${when}`;
 			case "Tag":
-				return asked;
+				return `${asked}${when}`;
 		}
 	}
 
@@ -169,9 +239,13 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 	 * A bare name takes the newest final release that is not yanked, or a
 	 * prerelease when `selection` admits them, and never expands.
 	 *
+	 * In an environment, a specifier and a bare name select only among the
+	 * versions that install on its interpreter.
+	 *
 	 * Fails with `VersionNotFoundError` when no version has an `Exact` key,
 	 * and with `NoMatchingVersionsError` when no version satisfies a
-	 * specifier.
+	 * specifier, naming the environment when versions that satisfy it install
+	 * only on other interpreters.
 	 */
 	selectVersions(
 		packument: PypiPackument,
@@ -187,16 +261,30 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 					);
 		}
 
-		const selected = selectSpecified(packument, selector, selection);
-		return selected.length > 0
-			? Result.succeed(selected)
-			: Result.fail(
-					new NoMatchingVersionsError(
-						packument.name,
-						formatSelector(selector),
-						available,
-					),
-				);
+		const { environment } = selection;
+		const python =
+			environment === undefined ? undefined : this.#environments.get(environment)?.python;
+		const fitting =
+			python === undefined
+				? available
+				: available.filter((version) => {
+						const manifest = packument.versions[version];
+						return manifest !== undefined && installsOn(manifest, python);
+					});
+		const selected = selectSpecified(packument, fitting, selector, selection);
+		if (selected.length > 0) return Result.succeed(selected);
+		const elsewhere =
+			fitting.length < available.length &&
+			selectSpecified(packument, available, selector, selection).length > 0;
+		return Result.fail(
+			new NoMatchingVersionsError(
+				packument.name,
+				formatSelector(selector),
+				available,
+				undefined,
+				elsewhere ? environment : undefined,
+			),
+		);
 	}
 
 	/** A bare name names every version, and a pin the versions PEP 440 calls equal to it. */
@@ -221,14 +309,64 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 		];
 	}
 
-	/** Every dependency whose marker can hold for a package asked for with `extras`. */
-	followsEdge(edge: Edge<PypiEdgeMetadata>, extras: ReadonlyArray<string>): boolean {
-		return markerHolds(edge, extras) !== false;
+	/**
+	 * The versions every one of `selectors` admits together, best first: the
+	 * specifiers joined into one set, so PEP 440's prerelease rule is applied to
+	 * the set, as pip applies it to the requirements on one project. An exact
+	 * selector keeps its version only where every specifier admits it.
+	 */
+	override sharedVersions(
+		packument: PypiPackument,
+		selectors: ReadonlyArray<Selector>,
+		selection: VersionSelection,
+	): ReadonlyArray<string> {
+		if (selectors.some((selector) => selector._tag === "Tag")) {
+			return super.sharedVersions(packument, selectors, selection);
+		}
+		const exact = new Set(
+			selectors.flatMap((selector) => (selector._tag === "Exact" ? selector.version : [])),
+		);
+		const range = selectors
+			.flatMap((selector) => (selector._tag === "Range" ? selector.range : []))
+			.join(",");
+		if (exact.size > 1) return [];
+		const [pinned] = exact;
+		if (pinned !== undefined) {
+			const specifier = parseSpecifier(range);
+			const spellings = packument.versions[pinned]?.metadata.spellings;
+			return specifier !== undefined &&
+				spellings !== undefined &&
+				satisfies(pinned, specifier, spellings)
+				? [pinned]
+				: [];
+		}
+		const selected = this.selectVersions(
+			packument,
+			{ _tag: "Range", range },
+			{ ...selection, all: true, maxVersions: undefined },
+		);
+		return Result.isSuccess(selected) ? selected.success : [];
 	}
 
-	/** A dependency whose marker holds for a package asked for with `extras`, in every environment. */
-	override requiresEdge(edge: Edge<PypiEdgeMetadata>, extras: ReadonlyArray<string>): boolean {
-		return markerHolds(edge, extras) === true;
+	/** Every dependency whose marker can hold for a package asked for with `extras` in `environment`. */
+	followsEdge(
+		edge: Edge<PypiEdgeMetadata>,
+		extras: ReadonlyArray<string>,
+		environment: string | undefined,
+	): boolean {
+		return markerHolds(edge.metadata.marker, this.#markersIn(environment), extras) !== false;
+	}
+
+	/**
+	 * A dependency whose marker holds for a package asked for with `extras` in
+	 * `environment`, wherever its interpreter runs.
+	 */
+	override requiresEdge(
+		edge: Edge<PypiEdgeMetadata>,
+		extras: ReadonlyArray<string>,
+		environment: string | undefined,
+	): boolean {
+		return markerHolds(edge.metadata.marker, this.#markersIn(environment), extras) === true;
 	}
 
 	/**
@@ -258,8 +396,9 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 		return [];
 	}
 
-	manifestOptions(): Readonly<Record<string, never>> {
-		return {};
+	/** The interpreters the bundle installs into, under `python`, each as it was asked for. */
+	manifestOptions(): { readonly python: ReadonlyArray<string> } {
+		return { python: this.#python.map((python) => python.asked) };
 	}
 
 	/** The project's directory, by its normalized name, and the file's own name: `requests/<file>`. */

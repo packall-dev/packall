@@ -313,3 +313,37 @@ export const selectMatching = (
 		includePrerelease || namesPrerelease(specifier) || finals.length === 0 ? matching : finals;
 	return selected.toSorted((a, b) => compareVersions(b, a));
 };
+
+/**
+ * The final releases of `series` that stand for all of them against the
+ * versions in `named`: for `3.9`, x.y.0, each patch of 3.9 that `named` holds
+ * and those on either side of it, and one past the highest. A comparison with
+ * any of `named` gives every answer it can give over the series on one of
+ * these. Text PEP 440 cannot read names no patch.
+ */
+export const releasesOfSeries = (
+	series: string,
+	named: ReadonlyArray<string>,
+): ReadonlyArray<string> => {
+	const parts = series.split(".").map(Number);
+	const patches = new Set([0]);
+	for (const text of named) {
+		const release = read(text)?.release ?? [];
+		const patch = release[parts.length];
+		if (patch === undefined || !parts.every((part, index) => release[index] === part)) continue;
+		for (const near of [patch - 1, patch, patch + 1]) if (near >= 0) patches.add(near);
+	}
+	patches.add(Math.max(...patches) + 1);
+	return [...patches].map((patch) => `${series}.${patch}`);
+};
+
+/** The versions a specifier's clauses name, as text. */
+const namedBy = (specifier: Specifier): ReadonlyArray<string> =>
+	specifier.map((clause) => {
+		if (clause._tag === "Identity") return clause.text;
+		return (clause._tag === "Prefix" ? clause.prefix : clause.version).public;
+	});
+
+/** Whether some final release in `series` satisfies `specifier`: for `3.9`, any 3.9.x. */
+export const admitsSeries = (specifier: Specifier, series: string): boolean =>
+	releasesOfSeries(series, namedBy(specifier)).some((release) => satisfies(release, specifier));
