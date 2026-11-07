@@ -62,7 +62,7 @@ warning. A direct reference,
 
 The main entry exports `PypiEcosystem`, PyPI's `Ecosystem` for `@packall/core`, and the backend:
 `make` and `layer` build a `Registry` that reads PEP 691 JSON project pages, configured by
-`PypiRegistryOptions`, whose `headers` go on every request, from the host's `HttpClient` and `Crypto`. `parseProjectPage` reads one page
+`PypiRegistryOptions`, whose `headers` go on every request, from the host's `HttpClient` and `Digest`. `parseProjectPage` reads one page
 into a `ProjectPage`: a `Packument` whose versions carry `PypiPackageMetadata`, the files the page
 reports a `.metadata` file for, with that file's digests, and the size the page gives each file. An
 edge carries its extras, marker and direct reference as `PypiEdgeMetadata`. `normalizeName` and

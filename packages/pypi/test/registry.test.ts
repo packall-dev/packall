@@ -20,9 +20,9 @@ const WHEEL =
 const WHEEL_NAME = "requests-2.32.3-py3-none-any.whl";
 const SDIST_NAME = "requests-2.32.3.tar.gz";
 
-/** The backend `options` configure, with Node's `Crypto`. */
+/** The backend `options` configure, with Node's `Digest`. */
 const makeBackend = (options: PypiRegistryOptions) =>
-	Effect.provide(make(options), NodeCrypto.layer);
+	Effect.provide(make(options), NodeCrypto.layerDigest);
 
 const MOVED = "https://cdn.test/simple/demo/";
 const MOVED_FILE = "https://cdn.test/files/demo-1.0.tar.gz";

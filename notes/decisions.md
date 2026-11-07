@@ -19,7 +19,7 @@ it is recorded as _"X, revised from Y"_ rather than as X alone.
 | 3   | Flag metadata                 | **Declarative descriptors in `@packall/cli-core`**, revised from `core` — which has no business knowing about `--no-optional`. The CLI builds Effect `Flag`s from them; the web app builds controls and the reference page renders from the same data                                                                                                                                                                                                                                                                                                                                                                                |
 | 4   | Interactive prompts           | **Carried, in the terminal**, revised twice from "not supported". `Prompt.Environment` is `FileSystem \| Path \| Terminal` — no `process`, no raw mode — so the gap was routing rather than capability: a prompt takes the keyboard from the line editor for its duration, as a foreground process does                                                                                                                                                                                                                                                                                                                              |
 | 5   | Browser-only code             | **Lives in the web app, and is _only layers_.** The web app runs `@packall/cli` itself rather than reassembling the engine                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| 6   | Hashing                       | **`effect/Crypto`**, revised from a `Hasher` service of our own — Effect already ships that service. See below                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| 6   | Hashing                       | **Effect's `Digest`**, revised from a `Hasher` service of our own — Effect already ships that service. See below                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | 7   | Multi-artifact downloads      | **A `download [--zip <name>] <path>…` command, plus a panel that runs it.** The shell has files, so getting one out is a command like any other, and the panel runs that same command rather than saving files a second way. Revised twice from "no zip": first for bulk downloads, then to let a _folder_ be an argument to `--zip` — a browser saves files, so a folder can only leave as an archive, and `--zip` is where the name for one already comes from. Bare `download bundles/` still refuses, because without `--zip` there is no archive to put anything in. Still no folder picker — `--out` already makes directories |
 | 8   | `--registry` / `--npmrc`      | **Composable, and attempted.** An uploaded `.npmrc` is parsed client-side so private registries can be reached where they permit it. No credential _fields_ — the file is the only input                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | 9   | Runner route                  | `/run`, with query-parameter share links through TanStack Router's own typed search params. Only `--registry` and `--registry-fallback` are withheld; the three file flags travel with a caveat, and `--out` travels plainly                                                                                                                                                                                                                                                                                                                                                                                                         |
@@ -73,26 +73,29 @@ PAX support was a hard requirement of the browser implementation because of the 
 name field, and the scoped-package test in `packages/core/test/bundle.test.ts` runs against
 it for the reason recorded in [traps.md](traps.md).
 
-## Hashing: `effect/Crypto` rather than a service of our own
+## Hashing: Effect's `Digest` rather than a service of our own
 
-Decision 6 was withdrawn because Effect already ships the service it proposed to invent.
-`effect/Crypto`'s `DigestAlgorithm` is `"SHA-1" | "SHA-256" | "SHA-384" | "SHA-512"` —
-**exactly** `integrity.ts`'s supported set, and exactly what WebCrypto implements. The fit is
-not approximate.
+Decision 6 was withdrawn because Effect already ships the service it proposed to invent. It
+was `effect/Crypto` until Effect 4.1 replaced that module with `effect/crypto/Digest`.
+`integrity.ts` supports SHA-1, SHA-256, SHA-384 and SHA-512, which are `Digest`'s algorithms
+other than MD5, and exactly what WebCrypto implements.
 
-Node needs no wiring: `NodeServices.layer`, which `node/main.ts` already provides, includes
-`NodeCrypto.layer`. The browser layer is about eight lines over `globalThis.crypto.subtle`,
-via `Crypto.make` — Effect core ships no web layer, and `make` exists precisely for this.
+Each host provides it beside its other platform services: `node/main.ts` adds
+`NodeCrypto.layerDigest`, which `NodeServices.layer` does not include, and the browser runner
+provides `Digest.layerWebCrypto`, which reads `globalThis.crypto.subtle`.
 
 The cost is the ripple: `digest` returns an `Effect`, so `digestOf` and `hexDigestOf` are
-effectful and `verify` carries `Crypto` in its requirements, which reaches `download.ts`.
+effectful and `verify` carries `Digest` in its requirements, which reaches `download.ts`.
 That is the shape of a built-in rather than of an abstraction we invented, which is the
-whole argument. Base64 and hex encoding stay ours, since `digest` returns raw bytes.
+whole argument. `digest` has no error channel, so neither do they. Without `crypto.subtle`,
+WebCrypto's layer still builds and a digest dies when it runs, so a run starts and then fails.
+`digestOf` encodes the bytes with `effect/encoding/Base64`, and `hexDigestOf` takes hex from
+`digestHex`.
 
 **SRI parsing stays local rather than taking `ssri`.** The subset npm actually emits is
 `algorithm-base64`, space-separated, and reading it is a `split` and a table lookup. The
-supported-algorithm list is the same four keys `Crypto` offers, so a token naming anything
-else is simply dropped. `ssri` would be a dependency for a regex.
+supported-algorithm list is four keys, so a token naming anything else is simply dropped.
+`ssri` would be a dependency for a regex.
 
 ## The flag surface is data, not reflection
 

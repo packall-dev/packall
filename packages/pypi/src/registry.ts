@@ -1,5 +1,5 @@
 import type { NonEmptyReadonlyArray } from "effect/Array";
-import * as Crypto from "effect/Crypto";
+import * as Digest from "effect/crypto/Digest";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
@@ -158,9 +158,9 @@ const isUnanswered = (error: BundlerError): boolean =>
  */
 export const make = (
 	options: PypiRegistryOptions = {},
-): Effect.Effect<PypiRegistryService, never, HttpClient.HttpClient | Crypto.Crypto> =>
+): Effect.Effect<PypiRegistryService, never, HttpClient.HttpClient | Digest.Digest> =>
 	Effect.gen(function* () {
-		const crypto = yield* Crypto.Crypto;
+		const digest = yield* Digest.Digest;
 		// File hosts, and indexes that proxy one, answer with redirects. Effect's
 		// implementation drops `authorization` when one crosses origins.
 		const client = HttpClient.followRedirects(yield* HttpClient.HttpClient);
@@ -365,8 +365,7 @@ export const make = (
 			filename: string,
 		) =>
 			verifyIntegrity(bytes, hashes).pipe(
-				Effect.provideService(Crypto.Crypto, crypto),
-				Effect.orDie,
+				Effect.provideService(Digest.Digest, digest),
 				Effect.flatMap((result) =>
 					result._tag === "Mismatch"
 						? Effect.fail(
@@ -497,9 +496,9 @@ export const make = (
 /**
  * Provides `Registry` backed by Simple API indexes.
  *
- * Requires an `HttpClient` and `Crypto`, which the host supplies.
+ * Requires an `HttpClient` and `Digest`, which the host supplies.
  */
 export const layer = (
 	options: PypiRegistryOptions = {},
-): Layer.Layer<Registry, never, HttpClient.HttpClient | Crypto.Crypto> =>
+): Layer.Layer<Registry, never, HttpClient.HttpClient | Digest.Digest> =>
 	Layer.effect(Registry)(make(options));

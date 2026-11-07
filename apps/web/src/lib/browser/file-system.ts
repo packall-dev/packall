@@ -245,7 +245,7 @@ const toFileInfo = (info: {
 	mtime: Option.some(info.mtime),
 	atime: Option.none(),
 	birthtime: Option.none(),
-	dev: 0,
+	dev: 0n,
 	ino: Option.none(),
 	mode: info.mode,
 	nlink: Option.none(),

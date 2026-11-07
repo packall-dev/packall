@@ -69,7 +69,7 @@ describe("a run's registries", () => {
 							writeFile: () => Effect.void,
 						}),
 						Path.layer,
-						NodeCrypto.layer,
+						NodeCrypto.layerDigest,
 					),
 				),
 			);

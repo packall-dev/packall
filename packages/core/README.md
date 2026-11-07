@@ -188,7 +188,8 @@ const program = Effect.gen(function* () {
 ```
 
 In practice, compose the program with an Effect layer that provides `Registries`, built
-with `layerRegistries`, `Progress`, and the archive backend. The public API also exposes `plan`, `resolve`,
+with `layerRegistries`, `Progress`, the archive backend, `FileSystem` and `Path`, and a `Digest`,
+such as `NodeCrypto.layerDigest` from `@effect/platform-node`. The public API also exposes `plan`, `resolve`,
 `resolveLocked`, `bundleLocked`, `readInputFile`, `readSpecFile`, and manifest helpers for
 applications that need more control than `bundle` provides.
 

@@ -174,6 +174,14 @@ export const layerTerminal = (options: TerminalOptions): Layer.Layer<Terminal.Te
 		Terminal.make({
 			columns: Effect.succeed(options.columns),
 			rows: Effect.succeed(options.rows),
+			// One size, the one the run started with: the renderer reads the width
+			// once per run, so a resize during it has nothing to update.
+			size: Effect.gen(function* () {
+				const queue = yield* Queue.sliding<Terminal.Size, Cause.Done>(1);
+				Queue.offerUnsafe(queue, { columns: options.columns, rows: options.rows });
+				yield* Effect.addFinalizer(() => Effect.sync(() => Queue.endUnsafe(queue)));
+				return queue;
+			}),
 			readLine: Effect.fail(new Terminal.QuitError()),
 			readInput: Effect.gen(function* () {
 				const queue = yield* Queue.make<Terminal.UserInput, Cause.Done>();

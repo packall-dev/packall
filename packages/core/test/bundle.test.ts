@@ -17,7 +17,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { NodeServices } from "@effect/platform-node";
+import { NodeCrypto, NodeServices } from "@effect/platform-node";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
@@ -110,6 +110,7 @@ const bundleEffect = (
 				progress,
 				layerArchiver,
 				NodeServices.layer,
+				NodeCrypto.layerDigest,
 				layerFileSystem,
 			),
 		),
@@ -256,6 +257,7 @@ describe("bundle — specs beside a lockfile", () => {
 						Progress.layerSilent,
 						layerArchiver,
 						NodeServices.layer,
+						NodeCrypto.layerDigest,
 						layerFileSystem,
 					),
 				),

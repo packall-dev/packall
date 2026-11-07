@@ -918,7 +918,7 @@ Every piece satisfies NFR-2: no `node:` module and no `process` on any main entr
 | Simple API HTML                                   | regular expression over anchors and `data-*` attributes           | ✅                                    |
 | Download                                          | `fetch`; CORS `*` on pypi.org                                     | ✅                                    |
 | Ranged METADATA read, ranged size probe           | `Range`; `Content-Range` exposed on pypi.org                      | ✅ pypi.org; private indexes to check |
-| SHA-256 verification                              | `effect/Crypto`                                                   | ✅                                    |
+| SHA-256 verification                              | `effect/crypto/Digest`                                            | ✅                                    |
 | TOML                                              | `smol-toml`, pure JS                                              | ✅ new dependency in `core`           |
 | ZIP entry read                                    | `DecompressionStream('deflate-raw')` + a central-directory reader | ✅ new code                           |
 | `.tar.gz` read (sdist `PKG-INFO`)                 | `modern-tar` + `DecompressionStream`, already present             | ✅                                    |

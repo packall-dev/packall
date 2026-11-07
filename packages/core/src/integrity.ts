@@ -1,24 +1,22 @@
-import * as Crypto from "effect/Crypto";
+import * as Digest from "effect/crypto/Digest";
 import * as Effect from "effect/Effect";
 import * as Base64 from "effect/encoding/Base64";
-import * as Hex from "effect/encoding/Hex";
-import type { PlatformError } from "effect/PlatformError";
 
 import { HashEncoding } from "./enums/hash-encoding.js";
 import type { DistHash } from "./registry.js";
 
 /**
- * The digests this module computes, mapped to what `Crypto.digest` calls them.
+ * The digests this module computes, mapped to the `Digest` algorithm of each.
  *
  * Doubles as the supported-algorithm list: a hash whose algorithm is not a key
  * here is one we cannot check.
  */
 const digestAlgorithmByName = {
-	sha512: "SHA-512",
-	sha384: "SHA-384",
-	sha256: "SHA-256",
-	sha1: "SHA-1",
-} as const satisfies Record<string, Crypto.DigestAlgorithm>;
+	sha512: Digest.sha512,
+	sha384: Digest.sha384,
+	sha256: Digest.sha256,
+	sha1: Digest.sha1,
+} as const satisfies Record<string, Digest.Algorithm>;
 
 /** An algorithm this module can verify against. */
 export type IntegrityAlgorithm = keyof typeof digestAlgorithmByName;
@@ -26,28 +24,21 @@ export type IntegrityAlgorithm = keyof typeof digestAlgorithmByName;
 const isSupported = (algorithm: string): algorithm is IntegrityAlgorithm =>
 	Object.hasOwn(digestAlgorithmByName, algorithm);
 
-const digestBytes = (
-	data: Uint8Array,
-	algorithm: IntegrityAlgorithm,
-): Effect.Effect<Uint8Array, PlatformError, Crypto.Crypto> =>
-	Effect.gen(function* () {
-		const crypto = yield* Crypto.Crypto;
-		return yield* crypto.digest(digestAlgorithmByName[algorithm], data);
-	});
-
 /** Computes the base64 digest of some bytes under one algorithm. */
 export const digestOf = (
 	data: Uint8Array,
 	algorithm: IntegrityAlgorithm,
-): Effect.Effect<string, PlatformError, Crypto.Crypto> =>
-	Effect.map(digestBytes(data, algorithm), Base64.encode);
+): Effect.Effect<string, never, Digest.Digest> =>
+	Digest.Digest.use((digest) =>
+		Effect.map(digest.digest(digestAlgorithmByName[algorithm], data), Base64.encode),
+	);
 
 /** Computes the lower-case hex digest of some bytes under one algorithm. */
 export const hexDigestOf = (
 	data: Uint8Array,
 	algorithm: IntegrityAlgorithm,
-): Effect.Effect<string, PlatformError, Crypto.Crypto> =>
-	Effect.map(digestBytes(data, algorithm), Hex.encode);
+): Effect.Effect<string, never, Digest.Digest> =>
+	Digest.Digest.use((digest) => digest.digestHex(digestAlgorithmByName[algorithm], data));
 
 /** Result of checking a download. */
 export type VerificationResult =
@@ -106,7 +97,7 @@ const strongest = (
 export const verify = (
 	data: Uint8Array,
 	hashes: ReadonlyArray<DistHash>,
-): Effect.Effect<VerificationResult, PlatformError, Crypto.Crypto> =>
+): Effect.Effect<VerificationResult, never, Digest.Digest> =>
 	Effect.gen(function* () {
 		if (hashes.length === 0) {
 			return { _tag: "Unverifiable", reason: "no checksum supplied for verification" };

@@ -722,7 +722,7 @@ the transport types, for both backends to use.
 - **A sidecar is checked against the sha256 the page gives for it, and an sdist against its own,
   before either is read.** A mismatch fails the run with `IntegrityError`, as a download's does, so
   the dependencies read are those of the bytes the bundle verifies. The backend takes the host's
-  `Crypto` for it, which every host already provides for downloads.
+  `Digest` for it, which every host already provides for downloads.
 - **An sdist's `PKG-INFO` counts only when PEP 643 makes it binding:** `Metadata-Version` 2.2 or
   a later 2.x, with `Requires-Dist` not named in `Dynamic`. `cryptography`'s sdist `PKG-INFO` is 2.4 and
   declares nothing dynamic, so it is read; `requests`' is 2.1, so it is not.

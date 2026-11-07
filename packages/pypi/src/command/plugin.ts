@@ -1,4 +1,4 @@
-import * as Crypto from "effect/Crypto";
+import * as Digest from "effect/crypto/Digest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Result from "effect/Result";
@@ -100,7 +100,8 @@ const unaskedWarning = (index: string, first: string): string =>
  * it only with `--registry-fallback`. `https://pypi.org/simple/` without any.
  * `--python` names the interpreters a bundle installs into, every one of
  * `PYTHON_VERSIONS` without it. The host supplies `Transport`, which opens the
- * connection.
+ * connection, and `Digest`, which checks a sidecar or an sdist against the digest
+ * the index gives for it, where it gives one, before it is read.
  */
 export const pypiPlugin = definePlugin({
 	id,
@@ -126,7 +127,7 @@ export const pypiPlugin = definePlugin({
 			const indexes = yield* parseIndexes(registries);
 			const [first, ...rest] = indexes;
 			const transport = yield* Transport;
-			const crypto = yield* Crypto.Crypto;
+			const digest = yield* Digest.Digest;
 
 			return {
 				warnings:
@@ -145,7 +146,7 @@ export const pypiPlugin = definePlugin({
 					Layer.provide(
 						transport.layerFor({ requestTimeoutMs: config.timeout, tls: strictTls }),
 					),
-					Layer.provide(Layer.succeed(Crypto.Crypto)(crypto)),
+					Layer.provide(Layer.succeed(Digest.Digest)(digest)),
 				),
 			};
 		}),
