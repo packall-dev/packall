@@ -100,7 +100,8 @@ const unaskedWarning = (index: string, first: string): string =>
  * it only with `--registry-fallback`. `https://pypi.org/simple/` without any.
  * `--python` names the interpreters a bundle installs into, every one of
  * `PYTHON_VERSIONS` without it. The host supplies `Transport`, which opens the
- * connection, and `Digest`, which checks a sidecar or an sdist before it is read.
+ * connection, and `Digest`, which checks a sidecar or an sdist against the digest
+ * the index gives for it, where it gives one, before it is read.
  */
 export const pypiPlugin = definePlugin({
 	id,
