@@ -179,6 +179,7 @@ export const layerTerminal = (options: TerminalOptions): Layer.Layer<Terminal.Te
 			size: Effect.gen(function* () {
 				const queue = yield* Queue.sliding<Terminal.Size, Cause.Done>(1);
 				Queue.offerUnsafe(queue, { columns: options.columns, rows: options.rows });
+				yield* Effect.addFinalizer(() => Effect.sync(() => Queue.endUnsafe(queue)));
 				return queue;
 			}),
 			readLine: Effect.fail(new Terminal.QuitError()),

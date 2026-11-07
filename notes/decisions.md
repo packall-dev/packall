@@ -87,8 +87,9 @@ provides `Digest.layerWebCrypto`, which reads `globalThis.crypto.subtle`.
 The cost is the ripple: `digest` returns an `Effect`, so `digestOf` and `hexDigestOf` are
 effectful and `verify` carries `Digest` in its requirements, which reaches `download.ts`.
 That is the shape of a built-in rather than of an abstraction we invented, which is the
-whole argument. `digest` cannot fail, so neither can they. Base64 encoding stays ours; hex
-comes from `digestHex`.
+whole argument. `digest` has no error channel, so neither do they; without `crypto.subtle`,
+WebCrypto's layer dies. `digestOf` encodes the bytes with `effect/encoding/Base64`, and
+`hexDigestOf` takes hex from `digestHex`.
 
 **SRI parsing stays local rather than taking `ssri`.** The subset npm actually emits is
 `algorithm-base64`, space-separated, and reading it is a `split` and a table lookup. The
