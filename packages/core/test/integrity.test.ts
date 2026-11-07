@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 
 import { NodeCrypto } from "@effect/platform-node";
-import type * as Crypto from "effect/Crypto";
+import type * as Digest from "effect/crypto/Digest";
 import * as Effect from "effect/Effect";
 import { describe, expect, it } from "vitest";
 
@@ -31,8 +31,8 @@ const hex = (algorithm: string): DistHash => ({
  * tests is that what we compute agrees with `node:crypto`, which a fake would
  * assume rather than establish.
  */
-const run = <A, E>(effect: Effect.Effect<A, E, Crypto.Crypto>): Promise<A> =>
-	Effect.runPromise(Effect.provide(effect, NodeCrypto.layer));
+const run = <A, E>(effect: Effect.Effect<A, E, Digest.Digest>): Promise<A> =>
+	Effect.runPromise(Effect.provide(effect, NodeCrypto.layerDigest));
 
 describe("verify", () => {
 	it.each([

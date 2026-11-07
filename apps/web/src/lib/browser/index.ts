@@ -1,5 +1,6 @@
 import * as Cause from "effect/Cause";
 import { CliError, Command } from "effect/cli";
+import * as Digest from "effect/crypto/Digest";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
@@ -13,7 +14,6 @@ import { newIssueUrl } from "@/lib/new-issue-url";
 import { layerArchiver } from "./archiver.js";
 import type { ConsoleOptions } from "./console.js";
 import { layerConsole, layerStdio, layerTty } from "./console.js";
-import { layerCrypto } from "./crypto.js";
 import type { FileSystemOptions } from "./file-system.js";
 import { layerFileSystem } from "./file-system.js";
 import { layerPath } from "./path.js";
@@ -96,7 +96,7 @@ const layers = (options: RunOptions) => {
 	return Layer.mergeAll(
 		path,
 		layerFileSystem(options.fileSystem, { cwd: options.cwd, onWrite: options.onWrite }),
-		layerCrypto,
+		Digest.layerWebCrypto,
 		layerArchiver,
 		layerTransport,
 		layerTerminal({

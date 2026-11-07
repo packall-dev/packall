@@ -383,7 +383,7 @@ Importing `@packall/npm/command` or `@packall/pypi/command`, or the main entry o
 `@packall/npm`, `@packall/pypi`, `@packall/cli-core` or `@packall/cli`, must pull in no `node:` module and no `process`. Platform
 code lives behind a `/node` subpath. The engine reaches the
 outside world only through services — `Registries`, `Progress`, `Archiver`, `FileSystem`,
-`Path`, `Crypto`, `Tty`, `Transport`, `Npmrc` — so the platform lives at the edges.
+`Path`, `Digest`, `Tty`, `Transport`, `Npmrc` — so the platform lives at the edges.
 
 Enforced rather than remembered: `apps/web`'s tsconfig sets `types: ["vite/client"]`, so
 reaching for `process` there is a compile error, and the built client bundle contains zero

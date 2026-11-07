@@ -3,7 +3,7 @@ import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { NodePath, NodeServices } from "@effect/platform-node";
+import { NodeCrypto, NodePath, NodeServices } from "@effect/platform-node";
 import { Command } from "effect/cli";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
@@ -68,6 +68,7 @@ const pypib = async (
 		Effect.provide(
 			Layer.mergeAll(
 				NodeServices.layer,
+				NodeCrypto.layerDigest,
 				layerArchiver,
 				Layer.succeed(Tty)({
 					isInteractive: false,

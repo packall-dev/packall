@@ -1,4 +1,4 @@
-import { NodeRuntime, NodeServices } from "@effect/platform-node";
+import { NodeCrypto, NodeRuntime, NodeServices } from "@effect/platform-node";
 import { Command } from "effect/cli";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -18,7 +18,7 @@ import { layerTty } from "./tty.js";
 //
 // This list and `host` are the entire difference between the CLI and the
 // browser running the identical command.
-const platform = Layer.mergeAll(NodeServices.layer, layerArchiver);
+const platform = Layer.mergeAll(NodeServices.layer, NodeCrypto.layerDigest, layerArchiver);
 
 /**
  * Runs `command` against this process: its arguments, its terminal, its signals.

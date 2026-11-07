@@ -18,7 +18,9 @@ const verify = (
 	data: Uint8Array,
 	dist: { readonly integrity?: string; readonly shasum?: string },
 ): Promise<VerificationResult> =>
-	Effect.runPromise(Effect.provide(verifyIntegrity(data, distHashes(dist)), NodeCrypto.layer));
+	Effect.runPromise(
+		Effect.provide(verifyIntegrity(data, distHashes(dist)), NodeCrypto.layerDigest),
+	);
 
 describe("parseIntegrity", () => {
 	it("parses a single hash", () => {

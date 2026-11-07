@@ -1,4 +1,4 @@
-import type * as Crypto from "effect/Crypto";
+import type * as Digest from "effect/crypto/Digest";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
@@ -109,7 +109,7 @@ type BundleEnv =
 	| Progress.Progress
 	| FileSystem.FileSystem
 	| Path.Path
-	| Crypto.Crypto
+	| Digest.Digest
 	| Archiver;
 
 type EmitInput = {

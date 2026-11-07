@@ -1,4 +1,4 @@
-import { NodePath, NodeServices } from "@effect/platform-node";
+import { NodeCrypto, NodePath, NodeServices } from "@effect/platform-node";
 import { Command } from "effect/cli";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
@@ -44,7 +44,15 @@ export const printedBy = async <Requirements>(
 	await Command.runWith(command, { version: "test" })(argv).pipe(
 		Effect.ignore,
 		Effect.provideService(Console.Console, capturing),
-		Effect.provide(Layer.mergeAll(NodeServices.layer, layerArchiver, tty, services)),
+		Effect.provide(
+			Layer.mergeAll(
+				NodeServices.layer,
+				NodeCrypto.layerDigest,
+				layerArchiver,
+				tty,
+				services,
+			),
+		),
 		Effect.runPromise,
 	);
 

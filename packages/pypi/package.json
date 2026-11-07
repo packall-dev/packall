@@ -84,13 +84,13 @@
 		"@renovatebot/pep440": "^5.0.1"
 	},
 	"devDependencies": {
-		"@effect/platform-node": "4.0.0",
-		"@effect/vitest": "4.0.0",
-		"effect": "4.0.0",
+		"@effect/platform-node": "4.1.2",
+		"@effect/vitest": "4.1.2",
+		"effect": "4.1.2",
 		"modern-tar": "^0.8.4"
 	},
 	"peerDependencies": {
-		"effect": "~4.0.0"
+		"effect": "~4.1.2"
 	},
 	"engines": {
 		"node": "^22.22.2 || ^24.15 || >=26"

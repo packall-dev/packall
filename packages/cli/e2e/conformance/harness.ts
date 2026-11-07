@@ -2,7 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { NodePath, NodeServices } from "@effect/platform-node";
+import { NodeCrypto, NodePath, NodeServices } from "@effect/platform-node";
 import { Command } from "effect/cli";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -109,6 +109,7 @@ export const runCase = async (
 				Effect.provide(
 					Layer.mergeAll(
 						NodeServices.layer,
+						NodeCrypto.layerDigest,
 						layerArchiver,
 						layerReplayTransport(requests),
 						layerNpmrc,

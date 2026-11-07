@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-import { NodeServices } from "@effect/platform-node";
+import { NodeCrypto, NodeServices } from "@effect/platform-node";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -102,6 +102,7 @@ const run = (published: PublishedDist, verifyIntegrity: boolean) => {
 					layerCallbackProgress(onEvent),
 					layerArchiver,
 					NodeServices.layer,
+					NodeCrypto.layerDigest,
 				),
 			),
 		),
