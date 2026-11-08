@@ -37,8 +37,7 @@ export const layerArchiver: Layer.Layer<Archiver> = Layer.succeed(Archiver)({
 
 /**
  * `CompressionStream` is the only gzip a page has, and it takes no level — so
- * `--gzip-level` is accepted and has no effect here. Reporting that on every
- * archive would be noise; it is stated once, in the docs.
+ * `gzipLevel` is accepted and has no effect here.
  *
  * It is also why an archive from this layer is not byte-identical to one from
  * the Node layer. The tar inside is the same, but two gzip implementations

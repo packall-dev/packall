@@ -54,11 +54,14 @@ was invisible until something other than Node provided the filesystem. The stati
 pulled node-tar into its module graph whether or not it was called.
 
 `Archiver` is tagged like `Registry` and `Progress` and carries the original signature
-unchanged. Both layers now write the same tar: `streamTar` walks the entries through the
-injected `FileSystem` and encodes them with Effect's `Tar.encode`, whose defaults (mode 0644
-or 0755, uid and gid 0, an mtime at the epoch) make the output byte-identical for identical
-input. The layers differ only in gzip: zlib at `--gzip-level` on Node, `CompressionStream`
-in a page, which takes no level. That closes the hole above on Node as well. The `ArchiveStarted` /
+unchanged. **One tar writer for both layers, revised from node-tar on Node and `modern-tar`
+in a page,** so that Node reads the staging tree through `FileSystem` too and closes the hole
+above there as well. `streamTar` walks the entries through the injected `FileSystem` and
+encodes them with Effect's `Tar.encode`, whose defaults (mode 0644 or 0755, uid and gid 0, an
+mtime at the epoch) make the tar byte-identical for identical input. The layers differ only in
+gzip: zlib at `gzipLevel` on Node, with the header's OS byte set to "unknown" so the archive
+does not depend on the system that packed it, and `CompressionStream` in a page, which takes
+no level. The `ArchiveStarted` /
 `ArchiveCompleted` progress events are emitted by `createArchive`, outside both
 implementations, so a new backend reports identically without having to remember to.
 

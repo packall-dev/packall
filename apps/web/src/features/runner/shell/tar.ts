@@ -54,8 +54,9 @@ export const readTar = async (bytes: Uint8Array): Promise<ReadonlyArray<TarEntry
 };
 
 /**
- * The epoch, and fixed ownership, exactly as `layerArchiver` uses: `Tar.file`'s
- * defaults.
+ * A tar of `entries`, gzipped when `isCompressed`. Every entry has `Tar.file`'s
+ * fixed metadata, as `layerArchiver`'s do: mode 0644, uid and gid 0, and an
+ * mtime at the epoch.
  *
  * A tar's mtime is metadata about the machine that packed it rather than about
  * anything inside, so a bundle whose bytes change every time it is built cannot

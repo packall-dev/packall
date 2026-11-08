@@ -506,9 +506,9 @@ one numeric value in a dependency block costs that edge and not the block.
 
 **NFR-11 — Archives are byte-reproducible.** ✅
 Entries sorted at every level; uid, gid, mtime and mode fixed. The same input packs to the
-same bytes on the same backend. The Node and browser archivers each write correct,
-reproducible tar, but the gzip around it comes from two implementations, so an archive built
-in the browser does not byte-match one built on Node — and diffing the two says nothing about
+same bytes on the same backend, on any operating system. The Node and browser archivers write
+the same tar, but the gzip around it comes from two implementations, so an archive built in
+the browser does not byte-match one built on Node — and diffing the two says nothing about
 either.
 
 **NFR-12 — Windows is a first-class target.** ⚠️

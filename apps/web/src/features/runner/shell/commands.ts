@@ -133,8 +133,8 @@ const ZIP_OPTION = "--zip";
  * looked at *in the page that wrote it*: `just-bash` has a `tar` and it refuses
  * to run in a browser, and the compression commands this terminal leaves out
  * are left out because they are built on `node:zlib`. Neither was ever about
- * the algorithm — `modern-tar` is already here, packing the archives on the way
- * out, and gzip is a browser API. See `tar.ts`.
+ * the algorithm — Effect's `Tar` is already here, packing the archives on the
+ * way out, and gzip is a browser API. See `tar.ts`.
  */
 const TAR = "tar";
 

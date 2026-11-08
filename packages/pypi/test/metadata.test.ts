@@ -289,8 +289,9 @@ describe("readPkgInfo", () => {
 				Tar.file("PaxHeader", record),
 				Tar.file("demo-1.0/PKG-INFO", new Uint8Array(72)),
 			]);
-			// The encoder writes no PAX record of its own making, so the first entry is
-			// written as a file and its type set to `x` here.
+			// `Tar.encode` refuses a `size` record of the caller's, so the record is
+			// written as a file and its type set to `x` here. That leaves its checksum
+			// stale, which the reader under test does not check.
 			tar.set(new TextEncoder().encode("x"), 156);
 			// The file's own header, a block past the record's, gives 46 bytes, in octal.
 			tar.set(new TextEncoder().encode("00000000056\0"), 1024 + 124);

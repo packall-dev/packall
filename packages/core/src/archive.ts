@@ -60,10 +60,12 @@ export class Archiver extends Context.Service<Archiver, Archiver.Service>()(
  *
  * Each entry is a name in `cwd`, and a directory is written with everything
  * under it, sorted at every level, so the same tree gives the same bytes on
- * every platform. Modes, ownership and timestamps are tar's fixed defaults:
- * 0644 for a file, 0755 for a directory, uid and gid 0, and an mtime at the
- * epoch. A file is always written whole, never as a link to another entry.
- * Bodies stream from `FileSystem.stream`, one file at a time.
+ * every platform. Modes, ownership and timestamps are `Tar.encode`'s fixed
+ * defaults: 0644 for a file, 0755 for a directory, uid and gid 0, and an mtime
+ * at the epoch. A file is always written whole, never as a link to another
+ * entry, and a symbolic link is followed. Bodies stream from
+ * `FileSystem.stream`, one file at a time. `outPath` only names the archive in
+ * the `ArchiveError` an encoding failure becomes.
  */
 export const streamTar = (
 	options: Pick<CreateArchiveOptions, "cwd" | "entries" | "outPath">,

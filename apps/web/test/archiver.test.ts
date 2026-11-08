@@ -15,6 +15,7 @@
  */
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import { isPlatformError } from "effect/PlatformError";
 import { InMemoryFs } from "just-bash/browser";
 import { describe, expect, it } from "vitest";
 
@@ -119,6 +120,24 @@ describe("layerArchiver", () => {
 		const backwards = await pack({ [`${STAGE}/b.tgz`]: "b", [`${STAGE}/a.tgz`]: "a" });
 
 		expect(forwards.archive).toEqual(backwards.archive);
+	});
+
+	// The tar reaches `CompressionStream` through a web stream, and the failure
+	// that stopped it has to come out the other side as itself.
+	it("fails with the filesystem's error for an entry that is not there", async () => {
+		const error = await Effect.runPromise(
+			Effect.gen(function* () {
+				const archiver = yield* Archiver;
+				return yield* archiver.create({ cwd: STAGE, entries: ["missing"], outPath: OUT });
+			}).pipe(
+				Effect.provide(
+					Layer.mergeAll(layerArchiver, layerFileSystem(new InMemoryFs(), { cwd: "/" })),
+				),
+				Effect.flip,
+			),
+		);
+
+		expect(isPlatformError(error)).toBe(true);
 	});
 
 	it("reports where it wrote and how big it is", async () => {
