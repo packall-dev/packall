@@ -283,7 +283,7 @@ is registered but cannot run is worse than one that is absent.
 to it. `just-bash`'s own refuses to run in a browser, which had left the page unable to
 open the one format it produces. What kept `gunzip` out was `node:zlib` rather than
 compression: a browser has had `CompressionStream` and `DecompressionStream` for years,
-and `modern-tar` already packs every bundle on the way out — so nothing was missing but a
+and Effect's `Tar` already packs every bundle on the way out — so nothing was missing but a
 command built on the right things.
 
 **FR-W4.1 — A bundle can be opened where it was written.** ✅
@@ -580,7 +580,8 @@ tests** — every test passes, and the noise is the whole problem. It did not re
 because an intermittent failure nobody can trigger is worse to "fix" speculatively than to
 leave named: a change that makes it stop appearing for a week is indistinguishable from one
 that does nothing. Anybody picking this up should start from what is _different_ about the
-parallel run rather than from the tar call.
+parallel run rather than from the tar call. node-tar has since been replaced by `Tar.encode`
+and zlib, and whether the error recurs is not yet known.
 
 ---
 

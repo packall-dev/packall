@@ -1,18 +1,13 @@
 /**
- * The browser tar writer, against the failure that has already happened once.
+ * The browser packing layer, against the failure that has already happened once.
  *
- * `packages/core/src/node/archiver.ts` documents at length why scoped packages
- * broke `node-tar`: a leading `@` in a file list means "splice in that other
+ * A tar writer once read a leading `@` in its file list as "splice in that other
  * archive", so `@esbuild` silently became `esbuild` — the unscoped package
- * sitting right next to it — and scoped tarballs went missing from bundles
- * that reported success. Nobody would find out until an install failed behind
- * a firewall.
- *
- * That was a different library with a different convention, and this writer
- * cannot repeat it in the same way. It can repeat it in *some* way, which is
- * why the plan said the browser layer must be held to the same test rather
- * than argued to be safe. So: pack a scoped tree, unpack it, and check the
- * names came back.
+ * sitting right next to it — and scoped tarballs went missing from bundles that
+ * reported success. Nobody would find out until an install failed behind a
+ * firewall. `streamTar` walks the tree itself rather than handing a writer a
+ * list, but a layer is held to the test rather than argued to be safe: pack a
+ * scoped tree, read it back, and check the names came back.
  *
  * The rest is reproducibility, which is the other thing a bundle is judged on
  * — a security team diffing two builds of the same input needs them to be the
@@ -21,10 +16,10 @@
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { InMemoryFs } from "just-bash/browser";
-import { unpackTar } from "modern-tar";
 import { describe, expect, it } from "vitest";
 
 import { Archiver } from "@packall/core";
+import { readTar } from "../src/features/runner/shell/tar";
 import { layerArchiver } from "../src/lib/browser/archiver";
 import { layerFileSystem } from "../src/lib/browser/file-system";
 
@@ -65,14 +60,8 @@ const pack = async (files: Record<string, string>) => {
 };
 
 /** The archive's entry names, in the order they were written. */
-const namesIn = async (archive: Uint8Array): Promise<ReadonlyArray<string>> => {
-	const stream = new Blob([archive.slice()])
-		.stream()
-		.pipeThrough(new DecompressionStream("gzip"));
-	const tar = await new Response(stream).arrayBuffer();
-
-	return (await unpackTar(tar)).map((entry) => entry.header.name);
-};
+const namesIn = async (archive: Uint8Array): Promise<ReadonlyArray<string>> =>
+	(await readTar(archive)).map((entry) => entry.path);
 
 describe("layerArchiver", () => {
 	it("keeps a scoped package's `@` in the entry name", async () => {
@@ -108,12 +97,9 @@ describe("layerArchiver", () => {
 	it("round-trips content unchanged", async () => {
 		const { archive } = await pack({ [`${STAGE}/notes.txt`]: "hello" });
 
-		const stream = new Blob([archive.slice()])
-			.stream()
-			.pipeThrough(new DecompressionStream("gzip"));
-		const entries = await unpackTar(await new Response(stream).arrayBuffer());
+		const entries = await readTar(archive);
 
-		expect(new TextDecoder().decode(entries[0]?.data)).toBe("hello");
+		expect(new TextDecoder().decode(entries[0]?.bytes)).toBe("hello");
 	});
 
 	it("produces the same bytes for the same input", async () => {

@@ -23,7 +23,6 @@ import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Result from "effect/Result";
-import { list } from "tar";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { bundle, bundleLocked, plan, summarize } from "../src/bundle.js";
@@ -43,6 +42,7 @@ import {
 	type FakeRegistryOptions,
 } from "./fake-registry.js";
 import { lockedTree } from "./locked-tree.js";
+import { readTar } from "./read-tar.js";
 
 let workDir: string;
 let stagingRoot: string;
@@ -129,11 +129,8 @@ const runBundle = (
 const stagingEntries = (): ReadonlyArray<string> => readdirSync(stagingRoot);
 
 /** Entry names inside a tarball. */
-const entriesOf = async (tarballPath: string): Promise<Array<string>> => {
-	const found: Array<string> = [];
-	await list({ file: tarballPath, onReadEntry: (entry) => found.push(entry.path) });
-	return found.toSorted();
-};
+const entriesOf = async (tarballPath: string): Promise<Array<string>> =>
+	(await readTar(tarballPath)).map((entry) => entry.path).toSorted();
 
 /* -------------------------------------------------------------------------- */
 

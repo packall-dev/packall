@@ -921,7 +921,7 @@ Every piece satisfies NFR-2: no `node:` module and no `process` on any main entr
 | SHA-256 verification                              | `effect/crypto/Digest`                                            | ✅                                    |
 | TOML                                              | `smol-toml`, pure JS                                              | ✅ new dependency in `core`           |
 | ZIP entry read                                    | `DecompressionStream('deflate-raw')` + a central-directory reader | ✅ new code                           |
-| `.tar.gz` read (sdist `PKG-INFO`)                 | `modern-tar` + `DecompressionStream`, already present             | ✅                                    |
+| `.tar.gz` read (sdist `PKG-INFO`)                 | A header reader of its own + `DecompressionStream`                | ✅                                    |
 | PEP 440                                           | `@renovatebot/pep440`                                             | ✅ checked: no `node:`, no `process`  |
 | PEP 508 markers, wheel tags, `simple/` generation | pure logic                                                        | ✅                                    |
 | `pip.conf` / `.netrc` discovery                   | `@packall/pypi/node`; the browser parses a handed file            | ✅                                    |

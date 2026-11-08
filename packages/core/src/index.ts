@@ -111,7 +111,7 @@ export { digestOf, hexDigestOf, verify as verifyIntegrity } from "./integrity.js
 // here — it pulls in `node-tar`, so reaching it has to be an explicit import of
 // `@packall/core/node`.
 export type { ArchiveResult, CreateArchiveOptions } from "./archive.js";
-export { Archiver, createArchive } from "./archive.js";
+export { Archiver, createArchive, streamTar } from "./archive.js";
 
 export {
 	importGuide,

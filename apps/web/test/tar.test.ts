@@ -5,7 +5,7 @@
  * page could write one and had no way to open it: `just-bash` ships a `tar` that
  * refuses to run in a browser, and the compression commands this terminal leaves
  * out are left out because they are built on `node:zlib`. What this uses instead
- * is what the page already carries — `modern-tar`, which packs the bundles on
+ * is what the page already carries — Effect's `Tar`, which packs the bundles on
  * the way out, and `CompressionStream`.
  *
  * The archive under test is built the way `layerArchiver` builds one — the real
@@ -13,10 +13,10 @@
  * nothing about the bundles this reads.
  */
 import { Bash } from "just-bash/browser";
-import { packTar } from "modern-tar";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { shellCommands } from "../src/features/runner/shell/commands";
+import { createTar } from "../src/features/runner/shell/tar";
 
 const HOME = "/home/user";
 
@@ -55,18 +55,14 @@ let bundle: Uint8Array;
 let plain: Uint8Array;
 
 beforeAll(async () => {
-	const entries = [
-		{
-			header: { name: "package/package.json", size: 20, type: "file" as const },
-			body: '{"name":"is-odd"}\n\n\n'.slice(0, 20),
-		},
-		{
-			header: { name: "package/index.js", size: 18, type: "file" as const },
-			body: "module.exports=1;\n",
-		},
-	];
-
-	plain = await packTar(entries);
+	const encoder = new TextEncoder();
+	plain = await createTar(
+		[
+			{ path: "package/package.json", bytes: encoder.encode('{"name":"is-odd"}\n\n\n') },
+			{ path: "package/index.js", bytes: encoder.encode("module.exports=1;\n") },
+		],
+		false,
+	);
 	bundle = new Uint8Array(
 		await new Response(
 			new Blob([plain as BlobPart]).stream().pipeThrough(new CompressionStream("gzip")),
@@ -129,9 +125,10 @@ describe("tar", () => {
 	});
 
 	it("refuses an entry that would climb out of the destination", async () => {
-		const escaping = await packTar([
-			{ header: { name: "../escaped.txt", size: 4, type: "file" as const }, body: "nope" },
-		]);
+		const escaping = await createTar(
+			[{ path: "../escaped.txt", bytes: new TextEncoder().encode("nope") }],
+			false,
+		);
 		const shell = shellWith({ [`${HOME}/escape.tar`]: escaping });
 		const result = await shell.run("tar -xf escape.tar -C out");
 

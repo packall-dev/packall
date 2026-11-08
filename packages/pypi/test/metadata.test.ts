@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { packTar } from "modern-tar";
+import * as Tar from "effect/encoding/Tar";
+import * as Stream from "effect/Stream";
 
 import { readCoreMetadata } from "../src/metadata/core-metadata.js";
 import { readPkgInfo } from "../src/metadata/sdist.js";
@@ -210,16 +211,17 @@ describe("readZipEntry", () => {
 	);
 });
 
+/** A tar of `entries`, in order. */
+const tarOfEntries = (entries: ReadonlyArray<Tar.Entry>) =>
+	Stream.fromIterable(entries).pipe(
+		Stream.pipeThroughChannel(Tar.encode()),
+		Stream.runCollect,
+		Effect.map((chunks) => new Uint8Array(Buffer.concat(chunks))),
+	);
+
 /** A tar holding a file at each name of `sizes`, of that many zero bytes, in order. */
 const tarOf = (sizes: Record<string, number>) =>
-	Effect.promise(() =>
-		packTar(
-			Object.entries(sizes).map(([name, size]) => ({
-				header: { name, size, type: "file" as const },
-				body: new Uint8Array(size),
-			})),
-		),
-	);
+	tarOfEntries(Object.entries(sizes).map(([name, size]) => Tar.file(name, new Uint8Array(size))));
 
 /** `parts` one after another, gzipped. */
 const gzipped = (...parts: ReadonlyArray<Uint8Array<ArrayBuffer>>) =>
@@ -283,18 +285,13 @@ describe("readPkgInfo", () => {
 	it.effect("reads the size a PAX record gives over the one its header gives", () =>
 		Effect.gen(function* () {
 			const record = new TextEncoder().encode("11 size=72\n");
-			const tar = yield* Effect.promise(() =>
-				packTar([
-					{
-						header: { name: "PaxHeader", size: record.length, type: "pax-header" },
-						body: record,
-					},
-					{
-						header: { name: "demo-1.0/PKG-INFO", size: 72, type: "file" },
-						body: new Uint8Array(72),
-					},
-				]),
-			);
+			const tar = yield* tarOfEntries([
+				Tar.file("PaxHeader", record),
+				Tar.file("demo-1.0/PKG-INFO", new Uint8Array(72)),
+			]);
+			// The encoder writes no PAX record of its own making, so the first entry is
+			// written as a file and its type set to `x` here.
+			tar.set(new TextEncoder().encode("x"), 156);
 			// The file's own header, a block past the record's, gives 46 bytes, in octal.
 			tar.set(new TextEncoder().encode("00000000056\0"), 1024 + 124);
 			const entry = yield* readPkgInfo("demo-1.0.tar.gz", yield* gzipped(tar));

@@ -4,6 +4,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import { BadArgument, PlatformError } from "effect/PlatformError";
+import * as Stream from "effect/Stream";
 import type { IFileSystem } from "just-bash/browser";
 
 /** Where temporary staging trees go, out of the way of anything a user typed. */
@@ -152,6 +153,10 @@ const make = (backing: IFileSystem, options: FileSystemOptions): FileSystem.File
 			),
 
 		readFile: (path) => attempt("readFile", at(path), () => backing.readFileBuffer(at(path))),
+
+		// The backing store holds each file whole, so its stream is one chunk.
+		stream: (path) =>
+			Stream.fromEffect(attempt("stream", at(path), () => backing.readFileBuffer(at(path)))),
 
 		readFileString: (path) =>
 			attempt("readFileString", at(path), () => backing.readFile(at(path))),
