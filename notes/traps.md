@@ -688,5 +688,4 @@ change.
 roughly one run in three, as an unhandled rejection outside the tests. Every test passes; the
 noise is the problem. Recorded in full under [requirements.md](requirements.md)'s _Known
 gaps_, including what has already been ruled out — start from what is different about the
-parallel run rather than from the archiver. node-tar is gone, and the archiver gzips with zlib
-directly; whether the error recurs is not yet known.
+parallel run rather than from the archiver.

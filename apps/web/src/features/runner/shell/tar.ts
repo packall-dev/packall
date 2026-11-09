@@ -54,14 +54,9 @@ export const readTar = async (bytes: Uint8Array): Promise<ReadonlyArray<TarEntry
 };
 
 /**
- * A tar of `entries`, gzipped when `isCompressed`. Every entry has `Tar.file`'s
- * fixed metadata, as `layerArchiver`'s do: mode 0644, uid and gid 0, and an
- * mtime at the epoch.
- *
- * A tar's mtime is metadata about the machine that packed it rather than about
- * anything inside, so a bundle whose bytes change every time it is built cannot
- * be checked against the one somebody else built. That argument does not stop
- * applying because a person typed the command instead of the tool.
+ * A tar of `entries`, gzipped when `isCompressed`. Entries take `Tar.file`'s fixed
+ * metadata (mode 0644, uid and gid 0, mtime at the epoch), so the same input packs to
+ * the same bytes.
  */
 export const createTar = async (
 	entries: ReadonlyArray<{ path: string; bytes: Uint8Array }>,

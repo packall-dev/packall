@@ -15,15 +15,17 @@ const createArchive = (
 		const fileSystem = yield* FileSystem.FileSystem;
 		const tar = yield* Stream.toReadableStreamEffect(streamTar(options));
 
-		const bytes = yield* Effect.tryPromise({
-			try: () => gzip(tar),
+		// Read as a stream rather than awaited, so interrupting the archive cancels
+		// the gzip and the tar behind it.
+		const bytes = yield* Stream.fromReadableStream({
+			evaluate: () => gzip(tar),
 			// A failure inside the tar reaches here as the error the stream was
 			// failed with, so the typed one is kept.
-			catch: (cause) =>
+			onError: (cause) =>
 				cause instanceof ArchiveError || isPlatformError(cause)
 					? cause
 					: new ArchiveError(options.outPath, describe(cause), { cause }),
-		});
+		}).pipe(Stream.mkUint8Array);
 
 		yield* fileSystem.writeFile(options.outPath, bytes);
 
@@ -43,7 +45,7 @@ export const layerArchiver: Layer.Layer<Archiver> = Layer.succeed(Archiver)({
  * the Node layer. The tar inside is the same, but two gzip implementations
  * produce different compressed bytes.
  */
-const gzip = async (tar: ReadableStream<Uint8Array>): Promise<Uint8Array> => {
+const gzip = (tar: ReadableStream<Uint8Array>): ReadableStream<Uint8Array> => {
 	// `CompressionStream` takes `ArrayBufferView<ArrayBuffer>`, and the tar's
 	// chunks are typed `ArrayBufferLike`, which admits `SharedArrayBuffer`. None
 	// can be one: they come from the encoder's own buffers and from file reads,
@@ -51,9 +53,7 @@ const gzip = async (tar: ReadableStream<Uint8Array>): Promise<Uint8Array> => {
 	// rejects the stream.
 	// oxlint-disable-next-line typescript/consistent-type-assertions
 	const bytes = tar as ReadableStream<Uint8Array<ArrayBuffer>>;
-	const compressed = bytes.pipeThrough(new CompressionStream("gzip"));
-
-	return new Uint8Array(await new Response(compressed).arrayBuffer());
+	return bytes.pipeThrough(new CompressionStream("gzip"));
 };
 
 const describe = (cause: unknown): string =>

@@ -5,6 +5,7 @@ import * as Stream from "effect/Stream";
 
 import { readCoreMetadata } from "../src/metadata/core-metadata.js";
 import { readPkgInfo } from "../src/metadata/sdist.js";
+import { readTarEntry } from "../src/metadata/tar.js";
 import type { ByteRange, Slice } from "../src/metadata/zip.js";
 import { readZipEntry } from "../src/metadata/zip.js";
 import { parseRequirement } from "../src/requirement.js";
@@ -277,8 +278,15 @@ describe("readPkgInfo", () => {
 				[`${"d".repeat(length)}/PKG-INFO`]: 3,
 			});
 			const entry = yield* readPkgInfo("demo-1.0.tar.gz", sdist);
+			// The whole name, as the USTAR prefix (120) or a PAX record (200, 300)
+			// carries it, read back by the hand-written reader.
+			const named = yield* readTarEntry(
+				new Blob([sdist]).stream().pipeThrough(new DecompressionStream("gzip")),
+				(name) => name === `${"d".repeat(length)}/PKG-INFO`,
+			);
 
-			expect(entry._tag === "Found" && entry.bytes.length).toBe(3);
+			expect.soft(entry._tag === "Found" && entry.bytes.length).toBe(3);
+			expect.soft(named._tag).toBe("Found");
 		}),
 	);
 

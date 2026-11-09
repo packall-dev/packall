@@ -13,9 +13,14 @@
  * — a security team diffing two builds of the same input needs them to be the
  * same bytes.
  */
+import * as ByteSize from "effect/ByteSize";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import { isPlatformError } from "effect/PlatformError";
+import * as Stream from "effect/Stream";
 import { InMemoryFs } from "just-bash/browser";
 import { describe, expect, it } from "vitest";
 
@@ -26,6 +31,23 @@ import { layerFileSystem } from "../src/lib/browser/file-system";
 
 const STAGE = "/stage";
 const OUT = "/bundle.tgz";
+/** What `stat` says of every path in the interruption test: a one-byte file. */
+const ONE_BYTE_FILE: FileSystem.File.Info = {
+	type: "File",
+	mtime: Option.none(),
+	atime: Option.none(),
+	birthtime: Option.none(),
+	dev: 0n,
+	ino: Option.none(),
+	mode: 0o644,
+	nlink: Option.none(),
+	uid: Option.none(),
+	gid: Option.none(),
+	rdev: Option.none(),
+	size: ByteSize.bytes(1),
+	blksize: Option.none(),
+	blocks: Option.none(),
+};
 
 /** Stages a tree, packs its top-level entries, and reads the archive back. */
 const pack = async (files: Record<string, string>) => {
@@ -138,6 +160,45 @@ describe("layerArchiver", () => {
 		);
 
 		expect(isPlatformError(error)).toBe(true);
+	});
+
+	// The tar is read behind a web stream, and interrupting the archive has to
+	// reach it: a cancelled run must not go on reading the staging tree.
+	it("stops reading the tree when the archive is interrupted", async () => {
+		const log: Array<string> = [];
+		let markStarted: (() => void) | undefined;
+		const started = new Promise<void>((resolve) => {
+			markStarted = resolve;
+		});
+		const fileSystem = FileSystem.makeNoop({
+			stat: () => Effect.succeed(ONE_BYTE_FILE),
+			// `a` never finishes; `b` should never be opened.
+			stream: (path) =>
+				path.endsWith("/a")
+					? Stream.never.pipe(
+							Stream.onStart(Effect.sync(() => markStarted?.())),
+							Stream.ensuring(Effect.sync(() => log.push("closed a"))),
+						)
+					: Stream.fromEffect(Effect.sync(() => log.push(`opened ${path}`))).pipe(
+							Stream.map(() => new Uint8Array(1)),
+						),
+		});
+
+		const fiber = Effect.runFork(
+			Effect.gen(function* () {
+				const archiver = yield* Archiver;
+				return yield* archiver.create({ cwd: STAGE, entries: ["a", "b"], outPath: OUT });
+			}).pipe(
+				Effect.provide(layerArchiver),
+				Effect.provideService(FileSystem.FileSystem, fileSystem),
+			),
+		);
+		await started;
+		await Effect.runPromise(Fiber.interrupt(fiber));
+		// Give a reader that outlived the interruption the chance to open `b`.
+		await new Promise((resolve) => setTimeout(resolve, 50));
+
+		expect(log).toEqual(["closed a"]);
 	});
 
 	it("reports where it wrote and how big it is", async () => {

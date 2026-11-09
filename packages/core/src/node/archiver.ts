@@ -12,10 +12,10 @@ import type { ArchiveResult, CreateArchiveOptions } from "../archive.js";
 import { Archiver, streamTar } from "../archive.js";
 import { ArchiveError } from "../errors.js";
 
-/** Where a gzip header names the operating system that wrote it. */
+/** Index of the OS byte in a gzip header. */
 const OS_BYTE = 9;
 
-/** "Unknown", which keeps the archive the same whichever system packed it. */
+/** The "unknown" OS code, RFC 1952. */
 const UNKNOWN_OS = 255;
 
 /**

@@ -7,7 +7,6 @@ import { BadArgument, PlatformError } from "effect/PlatformError";
 import * as Stream from "effect/Stream";
 import type { IFileSystem } from "just-bash/browser";
 
-/** A byte size as a number, for slicing. */
 const sizeOf = (input: ByteSize.Input): number => Number(ByteSize.fromInputUnsafe(input));
 
 /** Where temporary staging trees go, out of the way of anything a user typed. */
@@ -157,8 +156,7 @@ const make = (backing: IFileSystem, options: FileSystemOptions): FileSystem.File
 
 		readFile: (path) => attempt("readFile", at(path), () => backing.readFileBuffer(at(path))),
 
-		// The backing store holds each file whole, so its stream is one chunk:
-		// the range asked for, read whole.
+		// The backing store holds each file whole, so the stream is one chunk, sliced to the range.
 		stream: (path, range) =>
 			Stream.fromEffect(
 				attempt("stream", at(path), () => backing.readFileBuffer(at(path))).pipe(
