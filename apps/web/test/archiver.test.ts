@@ -31,8 +31,8 @@ import { layerFileSystem } from "../src/lib/browser/file-system";
 
 const STAGE = "/stage";
 const OUT = "/bundle.tgz";
-/** What `stat` says of every path in the interruption test: a one-byte file. */
-const ONE_BYTE_FILE: FileSystem.File.Info = {
+/** What `stat` says of every path in the interruption test: a file too big to read whole, so it streams. */
+const LARGE_FILE: FileSystem.File.Info = {
 	type: "File",
 	mtime: Option.none(),
 	atime: Option.none(),
@@ -44,7 +44,7 @@ const ONE_BYTE_FILE: FileSystem.File.Info = {
 	uid: Option.none(),
 	gid: Option.none(),
 	rdev: Option.none(),
-	size: ByteSize.bytes(1),
+	size: ByteSize.mebibytes(2),
 	blksize: Option.none(),
 	blocks: Option.none(),
 };
@@ -171,7 +171,7 @@ describe("layerArchiver", () => {
 			markStarted = resolve;
 		});
 		const fileSystem = FileSystem.makeNoop({
-			stat: () => Effect.succeed(ONE_BYTE_FILE),
+			stat: () => Effect.succeed(LARGE_FILE),
 			// `a` never finishes; `b` should never be opened.
 			stream: (path) =>
 				path.endsWith("/a")

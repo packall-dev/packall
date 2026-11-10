@@ -200,6 +200,24 @@ describe("archiver — the archive is the tree, in one order", () => {
 		expect(scoped.length).toBeGreaterThan(100);
 		expect(await entriesOf(outPath)).toContain(`File ${scoped}`);
 	});
+
+	// Small files are read ahead and a big one streams; both kinds have to land
+	// in order, each with its own bytes.
+	it("keeps order and content across files read whole and streamed", async () => {
+		const big = "b".repeat(3 * 1024 * 1024);
+		const cwd = tree({ "a.tgz": "a", "b.tgz": big, "c.tgz": "c", "d.tgz": "d" });
+		const outPath = join(workDir, "bundle.tgz");
+		await pack(cwd, ["a.tgz", "b.tgz", "c.tgz", "d.tgz"], outPath);
+
+		const entries = await readTar(outPath);
+
+		expect(entries.map(({ path, bytes }) => [path, new TextDecoder().decode(bytes)])).toEqual([
+			["a.tgz", "a"],
+			["b.tgz", big],
+			["c.tgz", "c"],
+			["d.tgz", "d"],
+		]);
+	});
 });
 
 describe("archiver — gzip level and failures", () => {
