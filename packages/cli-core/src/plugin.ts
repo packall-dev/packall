@@ -108,8 +108,9 @@ export type EcosystemPlugin<
 	 * Whether a `--platform` value the shared vocabulary has no word for is a
 	 * platform this ecosystem names in its own, such as a wheel tag. The run
 	 * hands such a value to every ecosystem in `PlatformFilter`'s `raw`, and
-	 * refuses one no plugin of the command reads. `help.platformTag` gives an
-	 * example of one. Absent, the ecosystem reads none.
+	 * refuses one no plugin of the command reads. `value` arrives trimmed and
+	 * lowercased. `help.platformTag` gives an example of one. Absent, the
+	 * ecosystem reads none.
 	 */
 	readonly readsPlatform?: ((value: string) => boolean) | undefined;
 	/** The ecosystem's rules, with the options this run's flags give them. */

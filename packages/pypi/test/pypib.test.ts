@@ -378,6 +378,32 @@ describe("pypib", () => {
 		]);
 	});
 
+	it("keeps only the wheels a wheel platform tag in --platform installs", async () => {
+		const { printed } = await pypib(
+			[
+				"numpy==2.2.6",
+				"--python",
+				"cp312",
+				"--platform",
+				"manylinux_2_28_x86_64",
+				"--dry-run",
+				"--json",
+			],
+			withoutSdists(recorded("numpy")),
+			[],
+		);
+		const summary = JSON.parse(printed.slice(printed.indexOf("{")));
+
+		expect(summary.packages).toMatchObject([
+			{
+				name: "numpy",
+				tarball: expect.stringMatching(
+					/\/numpy-2\.2\.6-cp312-cp312-manylinux_2_17_x86_64\.manylinux2014_x86_64\.whl$/,
+				),
+			},
+		]);
+	});
+
 	it("takes a wheel platform tag as --platform, and repeats it in the command to run again", async () => {
 		const { printed } = await pypib(
 			[

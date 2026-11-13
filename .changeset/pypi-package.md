@@ -13,12 +13,12 @@ pypib requests==2.32.3 --layout flat
 the newest final release that is not yanked, or a prerelease under `--include-prerelease`. A spec is
 a PEP 508 requirement, so it may name extras, `requests[socks]==2.32.3`, whose dependencies are then
 bundled too, and its specifier may be in parentheses. A spec's environment marker,
-`"tomli; python_version < '3.11'"`, limits the interpreters it is bundled for. A direct reference, `name @ url`, is refused, since no index serves it, and
-`requests@2.32.3` suggests `requests==2.32.3`. It bundles the files the index
-lists for the version selected that install on the bundle's interpreters and platforms, the wheels
-whose tags fit and the sdist, each under the name the index served it as, and checks each against
-the sha256 the index published. It
-refuses `--file`. Its `--registry` values are Simple API indexes: the first is asked, the next
+`"tomli; python_version < '3.11'"`, limits the interpreters it is bundled for. A direct reference,
+`name @ url`, is refused, since no index serves it, and `requests@2.32.3` suggests
+`requests==2.32.3`. It bundles the files the index lists for the version selected that install on
+the bundle's interpreters and platforms, the wheels whose tags fit and the sdist, each under the
+name the index served it as, and checks each against the sha256 the index published. It refuses
+`--file`. Its `--registry` values are Simple API indexes: the first is asked, the next
 only with `--registry-fallback`, and `https://pypi.org/simple/` without any. `pypib`'s entry file
 is published as `@packall/pypi/bin/pypib`.
 
@@ -43,12 +43,14 @@ A bundle installs into each interpreter `--python` names, `3.12`, `3.11,3.12`, `
 `cp312` for CPython alone, and into every Python from 3.8 to 3.15 without it. The run says which
 before it starts, and the manifest records them under `options.python`. `--platform` names the
 platforms by the names it takes for npm, `linux-x64`, `linux-x64-musl`, `win32` or `darwin-arm64`,
-or by a wheel's own platform tag, `manylinux_2_28_x86_64`, which it reads as pip reads its
-`--platform`, and the manifest records them under `options.platforms`. Each interpreter is resolved
-on its own: a version is selected for it only when one of its files installs there, by the file's
-own `requires-python` and, for a wheel, by its tags, so a release with no wheel for the target gives
-way to an older one with one, and a bundle can hold one version of a project for Python 3.9 and
-another for 3.13, and a spec no version of which installs on an interpreter is not bundled for it. Within one interpreter a project several dependencies reach also gets the newest version that
+or by a wheel's own platform tag, `manylinux_2_28_x86_64`, which it reads as the machine that tag
+names, and the manifest records them under `options.platforms`. Each interpreter is resolved on its
+own: a version is selected for it only when one of its files installs there, by the file's own
+`requires-python` and, for a wheel, by its tags. An sdist installs on every platform, so a release
+that publishes wheels alone, none of them for the target, gives way to an older one. A bundle can
+hold one version of a project for Python 3.9 and another for 3.13, and a spec no version of which
+installs on an interpreter is not bundled for it. Within one interpreter a project several
+dependencies reach also gets the newest version that
 satisfies all of them, read as one specifier set, beside each one's best match. A dependency of a
 version pip would not install there does not count. When no version satisfies the ones that are
 required, the spec is not bundled for that interpreter, with a warning naming each and its best
@@ -57,8 +59,8 @@ platforms install, and choices that go round in a circle, warn rather than fail.
 
 A dependency's environment marker is evaluated as PEP 508 says, with the extras its package was
 asked for, by a spec or by another dependency, and with what the interpreter tells: its version, its
-patch releases where all of them answer alike, and its implementation for a `cp` tag. No platform is
-chosen yet. A dependency whose marker cannot hold there, such as `extra == 'socks'` when no spec or
+patch releases where all of them answer alike, and its implementation for a `cp` tag. `--platform`
+narrows files, not markers: a marker on the platform is not decided yet. A dependency whose marker cannot hold there, such as `extra == 'socks'` when no spec or
 dependency asks for `socks`, is not followed. One whose marker holds on every platform is required.
 One the platform decides is followed, and the run carries on without it when it cannot be
 resolved. A `Requires-Dist` line whose marker does not read is not a requirement, and is skipped without a

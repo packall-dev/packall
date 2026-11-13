@@ -20,22 +20,21 @@ and the sdist. It follows each package's dependencies, read from its wheel's met
 sdist's `PKG-INFO`, with the ones its extras ask for. It reads no input file.
 
 A bundle installs into each interpreter `--python` names, `3.12`, `3.11,3.12`, `3.10-3.13` or
-`cp312`, and into
-every Python from 3.8 to 3.15 without it. `--platform` names the platforms, `linux-x64` or
-`win32` as for npm, or a wheel's own platform tag, `manylinux_2_28_x86_64`, read as pip reads its
-`--platform`. Each interpreter is resolved on its own: a version is selected for it only when one
-of its files installs there, by its own `requires-python` and, for a wheel, its tags, so a bundle
-can hold one version
-of a project for 3.9 and another for 3.13, and a spec no version of which installs on an
-interpreter is not bundled for it. Within one interpreter, where pip installs one version of
+`cp312`, and into every Python from 3.8 to 3.15 without it. `--platform` names the platforms,
+`linux-x64` or `win32` as for npm, or a wheel's own platform tag, `manylinux_2_28_x86_64`, read as
+the machine that tag names. Each interpreter is resolved on its own: a version is selected for it
+only when one of its files installs there, by the file's own `requires-python` and, for a wheel,
+its tags, so a bundle can hold one version of a project for 3.9 and another for 3.13, and a spec no
+version of which installs on an interpreter is not bundled for it. Within one interpreter, where pip installs one version of
 each project, a project several dependencies reach also gets the newest version that satisfies all
 of them. When none satisfies the ones that are required, that interpreter is left out for the spec,
 with a warning, and the run fails when the spec is left out of every one.
 
 A marker is evaluated with the extras asked for and with what the interpreter tells: its version,
-and its implementation for a `cp` tag. No platform is chosen yet. A dependency whose marker cannot
-hold there, such as `extra == 'socks'` when nothing asks for `socks`, is left out. One whose marker
-the platform decides is bundled, and the run carries on without it when it cannot be resolved. A
+and its implementation for a `cp` tag. `--platform` narrows files, not markers: a marker on the
+platform is not decided yet. A dependency whose marker cannot hold there, such as
+`extra == 'socks'` when nothing asks for `socks`, is left out. One whose marker the platform
+decides is bundled, and the run carries on without it when it cannot be resolved. A
 spec's marker decides the interpreters the spec is resolved for in the same way. A direct reference,
 `name @ url`, which no index serves, is refused as a spec, and a dependency that is one is named in a
 warning and skipped.

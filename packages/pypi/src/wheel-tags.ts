@@ -32,8 +32,8 @@ export const wheelTags = (filename: string): ReadonlyArray<WheelTag> | undefined
 };
 
 const PYTHON_TAG_RE = /^(py|cp|pp)(\d)(\d*)$/;
-const CPYTHON_ABI_RE = /^cp(\d)(\d+)[a-z]*$/;
-const PYPY_ABI_RE = /^pypy\d+_pp\d+$/;
+const CPYTHON_ABI_RE = /^cp(\d+)[a-z]*$/;
+const PYPY_ABI_RE = /^pypy(\d+)_pp\d+$/;
 
 /**
  * Whether a tag's interpreter and ABI install on `python`, as pip's
@@ -41,6 +41,10 @@ const PYPY_ABI_RE = /^pypy\d+_pp\d+$/;
  * `cpXY` with its own ABI or none, `cpXY-abi3` from `cpXY` on, and `ppXY` on
  * PyPy of the series. A `cp` tag only installs on CPython and a `pp` tag only
  * on PyPy, so `pp` never fits a target that names CPython alone.
+ *
+ * A free-threaded `cp313t` wheel fits CPython 3.13, where pip on the default
+ * build would not install it: `--python` cannot name a free-threaded build,
+ * so its wheels are kept rather than left out of every bundle.
  */
 export const fitsPython = (tag: WheelTag, python: PythonTarget): boolean => {
 	const [, kind, major = "", minor = ""] = PYTHON_TAG_RE.exec(tag.python) ?? [];
@@ -53,10 +57,12 @@ export const fitsPython = (tag: WheelTag, python: PythonTarget): boolean => {
 		case "cp":
 			if (tag.abi === "abi3") return minor !== "" && Number(minor) <= Number(wantedMinor);
 			if (tag.abi === "none") return sameSeries;
-			return sameSeries && CPYTHON_ABI_RE.test(tag.abi);
+			return sameSeries && CPYTHON_ABI_RE.exec(tag.abi)?.[1] === `${major}${minor}`;
 		default:
 			return (
-				!python.cpython && sameSeries && (tag.abi === "none" || PYPY_ABI_RE.test(tag.abi))
+				!python.cpython &&
+				sameSeries &&
+				(tag.abi === "none" || PYPY_ABI_RE.exec(tag.abi)?.[1] === `${major}${minor}`)
 			);
 	}
 };
@@ -91,11 +97,11 @@ const CPUS_BY_MACOS_ARCH: Readonly<Record<string, ReadonlyArray<string> | undefi
 	universal2: ["x64", "arm64"],
 	intel: ["x64", "ia32"],
 	fat64: ["x64"],
+	fat32: ["x64", "ia32"],
 	fat3: ["x64", "ia32"],
 	universal: ["x64", "ia32"],
 	i386: ["ia32"],
 	fat: ["ia32"],
-	fat32: ["ia32"],
 };
 
 const WINDOWS: Readonly<Record<string, string | undefined>> = {
@@ -104,34 +110,49 @@ const WINDOWS: Readonly<Record<string, string | undefined>> = {
 	win_arm64: "arm64",
 };
 
-const MANYLINUX_RE = /^manylinux(?:1|2010|2014|_\d+_\d+)_([a-z0-9_]+)$/;
-const MUSLLINUX_RE = /^musllinux_\d+_\d+_([a-z0-9_]+)$/;
-const LINUX_RE = /^linux_([a-z0-9_]+)$/;
-const MACOS_RE = /^macosx_\d+_\d+_([a-z0-9_]+)$/;
-const ANDROID_RE = /^android_\d+_([a-z0-9_]+)$/;
-
-const linuxOf = (arch: string | undefined, libc: "glibc" | "musl"): ReadPlatform | undefined => {
-	const cpu = arch === undefined ? undefined : CPU_BY_ARCH[arch];
-	return cpu === undefined ? undefined : { os: "linux", cpus: [cpu], libc };
+/** A family of wheel platform tags: its pattern, whose group is the architecture, and what one names. */
+type PlatformFamily = {
+	readonly pattern: RegExp;
+	readonly read: (arch: string) => ReadPlatform | undefined;
 };
+
+const linuxOf =
+	(libc: "glibc" | "musl") =>
+	(arch: string): ReadPlatform | undefined => {
+		const cpu = CPU_BY_ARCH[arch];
+		return cpu === undefined ? undefined : { os: "linux", cpus: [cpu], libc };
+	};
+
+const PLATFORM_FAMILIES: ReadonlyArray<PlatformFamily> = [
+	{ pattern: /^manylinux(?:1|2010|2014|_\d+_\d+)_([a-z0-9_]+)$/, read: linuxOf("glibc") },
+	{ pattern: /^musllinux_\d+_\d+_([a-z0-9_]+)$/, read: linuxOf("musl") },
+	// A plain `linux_*` wheel is built against the builder's own glibc.
+	{ pattern: /^linux_([a-z0-9_]+)$/, read: linuxOf("glibc") },
+	{
+		pattern: /^macosx_\d+_\d+_([a-z0-9_]+)$/,
+		read: (arch) => {
+			const cpus = CPUS_BY_MACOS_ARCH[arch];
+			return cpus === undefined ? undefined : { os: "darwin", cpus };
+		},
+	},
+	{
+		pattern: /^android_\d+_([a-z0-9_]+)$/,
+		read: (arch) => {
+			const cpu = CPU_BY_ARCH[arch];
+			return cpu === undefined ? undefined : { os: "android", cpus: [cpu] };
+		},
+	},
+];
 
 /** What a wheel platform tag names in the shared vocabulary, or `undefined` for one it has no word for. */
 const readPlatform = (tag: string): ReadPlatform | undefined => {
 	const windows = WINDOWS[tag];
 	if (windows !== undefined) return { os: "win32", cpus: [windows] };
-	const manylinux = MANYLINUX_RE.exec(tag);
-	if (manylinux !== null) return linuxOf(manylinux[1], "glibc");
-	const musllinux = MUSLLINUX_RE.exec(tag);
-	if (musllinux !== null) return linuxOf(musllinux[1], "musl");
-	// A plain `linux_*` wheel is built against the builder's own glibc.
-	const linux = LINUX_RE.exec(tag);
-	if (linux !== null) return linuxOf(linux[1], "glibc");
-	const macos = MACOS_RE.exec(tag);
-	const cpus = macos === null ? undefined : CPUS_BY_MACOS_ARCH[macos[1] ?? ""];
-	if (cpus !== undefined) return { os: "darwin", cpus };
-	const android = ANDROID_RE.exec(tag);
-	const cpu = android === null ? undefined : CPU_BY_ARCH[android[1] ?? ""];
-	return cpu === undefined ? undefined : { os: "android", cpus: [cpu] };
+	for (const family of PLATFORM_FAMILIES) {
+		const arch = family.pattern.exec(tag)?.[1];
+		if (arch !== undefined) return family.read(arch);
+	}
+	return undefined;
 };
 
 const fitsTarget = (read: ReadPlatform, target: PlatformTarget): boolean =>
@@ -178,29 +199,32 @@ const notNewer = (a: ReadonlyArray<number>, b: ReadonlyArray<number>): boolean =
 	return true;
 };
 
-/** The macOS wheel architectures a machine of one architecture installs. */
+/** The macOS wheel architectures a machine of one architecture installs, as pip's compatible tags list them. */
 const MACOS_INSTALLS: Readonly<Record<string, ReadonlyArray<string> | undefined>> = {
 	arm64: ["arm64", "universal2"],
-	x86_64: ["x86_64", "intel", "fat64", "fat3", "universal2", "universal"],
-	i386: ["i386", "intel", "fat", "fat3", "fat32", "universal"],
+	x86_64: ["x86_64", "intel", "fat64", "fat32", "universal2", "universal"],
+	i386: ["i386", "intel", "fat32", "fat", "universal"],
 };
 
 /**
- * Whether a wheel built for `platform` installs on the machine `--platform`
- * names by a raw tag, `wanted`, as pip reads its own `--platform`: the same tag,
- * or one of the same family and architecture that asks for no newer glibc, musl,
+ * Whether a wheel built for `platform` installs on the machine a raw tag,
+ * `wanted`, names, as pip running there would install it: the same tag, or one
+ * of the same family and architecture that asks for no newer glibc, musl,
  * macOS or Android API level. A macOS machine also installs a universal wheel
- * that holds its architecture.
+ * that holds its architecture. From macOS 11 a release is a major version, so
+ * a wheel for `macosx_14_2` fits only a `macosx_14_2` machine.
  */
 const fitsRawTag = (platform: string, wanted: string): boolean => {
 	if (platform === wanted) return true;
 	const have = versionedPlatform(platform);
 	const want = versionedPlatform(wanted);
 	if (have === undefined || want === undefined || have.family !== want.family) return false;
-	const arch =
-		have.family === "macosx"
-			? (MACOS_INSTALLS[want.arch] ?? [want.arch]).includes(have.arch)
-			: have.arch === want.arch;
+	const macos = have.family === "macosx";
+	const arch = macos
+		? (MACOS_INSTALLS[want.arch] ?? [want.arch]).includes(have.arch)
+		: have.arch === want.arch;
+	const [major = 0, minor = 0] = have.version;
+	if (macos && major >= 11 && minor !== 0) return false;
 	return arch && notNewer(have.version, want.version);
 };
 
@@ -209,7 +233,7 @@ const fitsRawTag = (platform: string, wanted: string): boolean => {
  * names. `any` installs everywhere. A shared target, `linux-x64`, takes every
  * tag of its OS, architecture and libc, so `linux-x64` takes manylinux,
  * musllinux and plain `linux_x86_64` wheels and `linux-x64-musl` musllinux
- * alone. A raw wheel tag takes what pip would install there. A filter with
+ * alone. A raw wheel tag takes what pip on that machine would install. A filter with
  * no shared target and no wheel tag, whose values are all another
  * ecosystem's, narrows nothing.
  */
@@ -241,8 +265,12 @@ const RAW_TAG_RE =
 	/^(?:win32|win_amd64|win_arm64|(?:manylinux(?:1|2010|2014|_\d+_\d+)|musllinux_\d+_\d+|linux|macosx_\d+_\d+|android_\d+)_[a-z0-9_]+)$/;
 
 /**
- * Whether a `--platform` value is a wheel platform tag, which PyPI reads as
- * pip's `--platform` does: `manylinux_2_28_x86_64`, `manylinux2014_aarch64`,
- * `musllinux_1_2_x86_64`, `win_amd64`, `macosx_14_0_arm64`.
+ * Whether a `--platform` value is a wheel platform tag for an architecture
+ * PyPI knows, which it reads as the machine the tag names:
+ * `manylinux_2_28_x86_64`, `manylinux2014_aarch64`, `musllinux_1_2_x86_64`,
+ * `win_amd64`, `macosx_14_0_arm64`. A tag for an architecture it does not
+ * know, such as `linux_x64`, is not one, so a misspelling is refused rather
+ * than matching no wheel.
  */
-export const isWheelPlatformTag = (value: string): boolean => RAW_TAG_RE.test(value);
+export const isWheelPlatformTag = (value: string): boolean =>
+	RAW_TAG_RE.test(value) && readPlatform(value) !== undefined;

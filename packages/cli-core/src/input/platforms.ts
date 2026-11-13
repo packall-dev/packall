@@ -29,19 +29,17 @@ export const parsePlatforms = (
 ): Effect.Effect<PlatformFilter, Error> =>
 	Effect.gen(function* () {
 		const targets: Array<PlatformTarget> = [];
-		const raw: Array<string> = [];
+		const raw = new Set<string>();
 		const invalid: Array<string> = [];
-		for (const input of inputs) {
-			for (const piece of input.split(/[,\s]+/)) {
-				const trimmed = piece.trim();
-				if (trimmed.length === 0) continue;
-				const target = parsePlatformTarget(trimmed);
-				const own = trimmed.toLowerCase();
-				if (target !== null) targets.push(target);
-				else if (plugins.some((plugin) => plugin.readsPlatform?.(own) === true)) {
-					if (!raw.includes(own)) raw.push(own);
-				} else invalid.push(trimmed);
-			}
+		const pieces = inputs
+			.flatMap((input) => input.split(/[,\s]+/))
+			.filter((piece) => piece !== "");
+		for (const piece of pieces) {
+			const target = parsePlatformTarget(piece);
+			const own = piece.toLowerCase();
+			if (target !== null) targets.push(target);
+			else if (plugins.some((plugin) => plugin.readsPlatform?.(own) === true)) raw.add(own);
+			else invalid.push(piece);
 		}
 
 		if (invalid.length > 0) {
@@ -57,7 +55,7 @@ export const parsePlatforms = (
 			);
 		}
 
-		return targets.length === 0 && raw.length === 0
+		return targets.length === 0 && raw.size === 0
 			? allPlatforms
-			: platformTargets(targets, raw);
+			: platformTargets(targets, [...raw]);
 	});

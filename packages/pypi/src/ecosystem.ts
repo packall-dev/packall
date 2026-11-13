@@ -164,8 +164,7 @@ const selectSpecified = (
  * composing into a router with `makeEcosystems`.
  *
  * A spec is a project's name, with its extras if any, with or without a PEP
- * 440 specifier, and with an environment marker if any, and takes every file
- * the index lists for the version it selects. A specifier takes its newest
+ * 440 specifier, and with an environment marker if any. A specifier takes its newest
  * release that is not yanked, and a prerelease only where PEP 440 admits one.
  *
  * A bundle installs into each interpreter of `options.python`, and each is an
@@ -174,13 +173,15 @@ const selectSpecified = (
  * its files installs there, as pip has it: its own `requires-python` admits
  * some release of that series, and a wheel's tags name the interpreter, its
  * ABI and one of the platforms of `options.platforms`. An sdist installs on
- * every platform. A bundle holds the files of a version that install in one
- * of the environments it was selected for.
+ * every platform, so a release with one is selected whatever its wheels are
+ * built for. A bundle holds the files of a version that install in one of the
+ * environments it was selected for.
  *
  * A dependency's environment marker is evaluated with the extras its package
  * was asked for, by a spec or a dependency, and with what the interpreter
- * tells: its series, and its implementation for a `cp` tag. No platform is
- * chosen. One that cannot hold is not followed, and one that holds wherever
+ * tells: its series, and its implementation for a `cp` tag. A marker on the
+ * platform is not decided, even under `options.platforms`, which narrows
+ * files and not markers. One that cannot hold is not followed, and one that holds wherever
  * the interpreter runs is required. One the platform decides is followed,
  * and the walk carries on without it when it cannot be resolved. A spec's
  * marker decides the interpreters the spec is resolved for, in the same way.

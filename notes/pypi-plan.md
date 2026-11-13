@@ -1158,29 +1158,39 @@ before any of them:
   with none would leave the bundle short of it.
 - **PyPI selects a version for an environment only when one of its files installs there,** as pip
   considers only compatible files: the file's own `requires-python` admits the interpreter, and a
-  wheel's tags fit it and the platforms. So a release with no wheel for the target gives way to an
-  older one, and one with no file there fails naming the environment and the platforms:
-  `for Python 3.12 on linux-riscv64`. An sdist installs everywhere, and stays bundled until item 22.
-  A page's `requires-python` is now kept per file, by URL, where item 15 kept the values per
-  version.
-- **Interpreter tags follow pip's compatible tags.** `pyX` and `pyXY` up to the series take no ABI,
-  `cpXY` takes its own ABI or none, `abi3` takes `cpXY` from `XY` on, and `ppXY` takes PyPy alone,
-  so `cp312` never takes a PyPy wheel. A free-threaded `cp313t` wheel is CPython 3.13's.
-- **`--platform` keeps the wheels § 2.3 of the spec lists,** a plain `linux_x86_64` with the glibc
-  ones, and `android-arm64` too. A wheel whose name does not read is kept rather than guessed at.
+  wheel's tags fit it and the platforms. An sdist installs everywhere and stays bundled until item
+  22, so only a release that publishes wheels alone, none of them for the target, gives way to an
+  older one. One with no file there fails naming the environment and the platforms:
+  `for Python 3.12 on linux-riscv64`. A page's `requires-python` is kept per file, by URL, since a
+  file installs only where its own admits the interpreter.
+- **Interpreter tags follow pip's compatible tags, with one exception.** `pyX` and `pyXY` up to the
+  series take no ABI, `cpXY` takes its own ABI or none, `abi3` takes `cpXY` from `XY` on, and `ppXY`
+  takes PyPy alone, so `cp312` never takes a PyPy wheel. A free-threaded `cp313t` wheel counts as
+  CPython 3.13's, which pip on the default build would not install: `--python` cannot name a
+  free-threaded build, and leaving its wheels out would leave them out of every bundle.
+- **`--platform` keeps the wheels § 2.3 of the spec lists,** plain `linux_x86_64` and
+  `linux_aarch64` with the glibc ones, and `android-<cpu>` keeps `android_*` wheels. A wheel whose
+  name does not read is kept rather than guessed at. `win32` stays the shared name for every
+  Windows architecture, so the wheel tag `win32` is reached as `win32-ia32`.
 - **A raw wheel tag is a `--platform` value the PyPI plugin reads, carried as `PlatformFilter`'s
   `raw`.** `core` parses the shared vocabulary and names no ecosystem, so a plugin's `readsPlatform`
-  claims what it cannot read, and a value no plugin claims is refused, naming the plugin's example
-  through `EcosystemHelp.platformTag`. A tag reads as pip's `--platform` does: the same tag, or one
-  of its family and architecture asking for no newer glibc, musl, macOS or Android API, and on
-  macOS a universal wheel holding the architecture. An ecosystem that reads none of the values
+  claims the values `core` cannot read. A value no plugin claims is refused, naming the plugin's
+  example through `EcosystemHelp.platformTag`, and so is a tag for an architecture PyPI does not
+  know, so `linux_x64` is not taken for a tag that matches nothing. A tag reads as the machine it
+  names, as pip running there would install: the same tag, or one of its family and architecture
+  asking for no newer glibc, musl, macOS or Android API, and on macOS a universal wheel holding the
+  architecture. pip's own `--platform` widens only `manylinux2010`, `manylinux2014` and macOS
+  tags, which leaves a PEP 600 tag matching itself alone. An ecosystem that reads none of the values
   given narrows nothing, so in `packall esbuild pypi:numpy --platform manylinux_2_28_x86_64` npm
-  keeps every binary.
+  keeps every binary, and a run with no package of the ecosystem that reads a value warns that it is
+  not used, as it does for `--registry`.
 - **PyPI's manifest options record `platforms`** as npm's do, from the same filter, so the merged
   block holds one value.
+- **A package with no environment beside one with some is resolved for no one environment,** so a
+  lockfile's package a spec also reaches keeps every file the lockfile's graph would.
 - **`numpy` 2.2.6's first wheel's sidecar is recorded,** so a `pypib numpy` run against the fake
-  index resolves. The tests show narrowing through `--json`: without the sdist, `--python 3.12
---platform linux-x64-musl` leaves one file, which the summary names as the package's `tarball`.
+  index resolves. The tests show narrowing through `--json`: without the sdist, a run narrowed to one
+  interpreter and one platform leaves one file, which the summary names as the package's `tarball`.
 
 ### Phase 4 — make it complete
 

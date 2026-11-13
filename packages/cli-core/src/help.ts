@@ -96,8 +96,8 @@ export const platformTagsOf = (ecosystems: ReadonlyArray<HelpSource>): ReadonlyA
 export const platformDescription = (ecosystems: CommandHelp): string => {
 	const tags = platformTagsOf(ecosystems);
 	return (
-		"Platforms to bundle for. An OS alone takes every arch: win32,linux · linux-x64 · linux-x64-musl" +
-		(tags.length === 0 ? "" : `, or ${anyOf(tags)}`) +
+		"Platforms to bundle for: win32,linux (every arch) · linux-x64 · linux-x64-musl" +
+		tags.map((tag) => ` · ${tag}`).join("") +
 		" (default: all)"
 	);
 };

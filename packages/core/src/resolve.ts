@@ -53,9 +53,9 @@ export type ResolvedPackage = {
 	/**
 	 * The environments the package was resolved in, each one of its
 	 * ecosystem's `environments()`. Absent where it was resolved for no one
-	 * environment, as a lockfile's packages are and an ecosystem with one
-	 * environment's. `manifest.dists` holds the files the ecosystem keeps for
-	 * them.
+	 * environment, as a lockfile's packages are, and those of an ecosystem with
+	 * a single environment. `manifest.dists` holds the files the ecosystem
+	 * keeps for them.
 	 */
 	readonly environments?: ReadonlyArray<string> | undefined;
 };
@@ -160,8 +160,9 @@ export const recordResolved = (
 		: [...existing.reasons, reason];
 	const environments = mergeEnvironments(existing.environments, pkg.environments);
 	if (reasons !== existing.reasons || environments !== existing.environments) {
+		const { environments: _held, ...rest } = existing;
 		resolved.set(key, {
-			...existing,
+			...rest,
 			reasons,
 			...(environments === undefined ? {} : { environments }),
 		});
@@ -169,13 +170,18 @@ export const recordResolved = (
 	return false;
 };
 
-/** `held` with each of `more` it lacks, or `held` itself when it lacks none. */
+/**
+ * `held` with each of `more` it lacks, or `held` itself when it lacks none.
+ * Either one absent stands for no one environment, which takes in every
+ * environment, so the merge is absent too.
+ */
 const mergeEnvironments = (
 	held: ReadonlyArray<string> | undefined,
 	more: ReadonlyArray<string> | undefined,
 ): ReadonlyArray<string> | undefined => {
-	const added = (more ?? []).filter((environment) => !(held ?? []).includes(environment));
-	return added.length === 0 ? held : [...(held ?? []), ...added];
+	if (held === undefined || more === undefined) return undefined;
+	const added = more.filter((environment) => !held.includes(environment));
+	return added.length === 0 ? held : [...held, ...added];
 };
 
 const hasReason = (reasons: ReadonlyArray<Reason>, candidate: Reason): boolean =>

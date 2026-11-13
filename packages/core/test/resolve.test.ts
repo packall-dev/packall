@@ -20,7 +20,8 @@ import {
 import { defaultResolveOptions, type ResolveOptions } from "../src/options.js";
 import * as Progress from "../src/progress.js";
 import type { Registries } from "../src/registry.js";
-import { keyOf, resolve } from "../src/resolve.js";
+import type { ResolvedPackage } from "../src/resolve.js";
+import { keyOf, recordResolved, resolve } from "../src/resolve.js";
 import { defined } from "./defined.js";
 import { FakeEcosystem, fakeEcosystems, fakeEcosystemsWith, parseSpec } from "./fake-ecosystem.js";
 import {
@@ -695,6 +696,51 @@ const inEnvironments = (environments: ReadonlyArray<string>, oneVersion = false)
 
 /** As `inEnvironments`, for an ecosystem whose installations hold one version of each package. */
 const inOne = (environments: ReadonlyArray<string>) => inEnvironments(environments, true);
+
+describe("recordResolved — environments", () => {
+	const base: Omit<ResolvedPackage, "reasons"> = {
+		ecosystem: "fake",
+		name: "lib",
+		version: "1.0.0",
+		manifest: {
+			name: "lib",
+			version: "1.0.0",
+			edges: [],
+			metadata: {},
+			dists: [{ tarball: "t", filename: "f", hashes: [] }],
+		},
+		registry: "r",
+	};
+	const reason = { _tag: "Root", spec: "lib" } as const;
+	const merged = (
+		first: ReadonlyArray<string> | undefined,
+		second: ReadonlyArray<string> | undefined,
+	) => {
+		const resolved = new Map<string, ResolvedPackage>();
+		recordResolved(
+			resolved,
+			"k",
+			{ ...base, ...(first === undefined ? {} : { environments: first }) },
+			reason,
+		);
+		recordResolved(
+			resolved,
+			"k",
+			{ ...base, ...(second === undefined ? {} : { environments: second }) },
+			reason,
+		);
+		return resolved.get("k")?.environments;
+	};
+
+	it.each([
+		[["a"], ["b"], ["a", "b"]],
+		[["a"], ["a"], ["a"]],
+		[undefined, ["b"], undefined],
+		[["a"], undefined, undefined],
+	] as const)("merges %j with %j as %j", (first, second, expected) => {
+		expect(merged(first, second)).toEqual(expected);
+	});
+});
 
 describe("resolve — environments", () => {
 	it("walks a root in each environment and bundles the union", async () => {
