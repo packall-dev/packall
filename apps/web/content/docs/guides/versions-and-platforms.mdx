@@ -138,10 +138,11 @@ macOS 14 machine on Apple silicon installs. In a `packall` run that bundles from
 tag narrows nothing of npm's.
 
 A version is chosen for an interpreter only when one of its files installs there. An sdist is not
-tied to a platform, so a release with one is still chosen when it has no wheel for the target, and
-its sdist is what gets bundled for it. A release with no wheel for the target and no sdist that
-fits the interpreter's `requires-python` gives way to an older one, as pip does. When no release of a package has a file that
-installs there, the run says so, naming the interpreter and the platforms.
+tied to a platform, so a release whose sdist's `requires-python` admits the interpreter is still
+chosen when it has no wheel for the target, and its sdist is what gets bundled for it. A release
+with no wheel for the target and no such sdist gives way to an older one, as pip does. When no
+release of a package has a file that installs there, the run says so, naming the interpreter and
+the platforms.
 
 ## Peer dependencies
 
