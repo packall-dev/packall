@@ -1208,6 +1208,65 @@ for a package whose files are all left out names the environments and not the pl
 `core` does not know them, though PyPI's selection makes that path a guard. A macOS 11 or later
 wheel with a minor version, `macosx_14_2_arm64`, fits only a raw tag that names the same release.
 
+**Item 16b settled how an environment gains a platform and how the default interpreters narrow.**
+
+- **An environment carries a platform only under `--platform`,** as settled before 16a. Each
+  platform PyPI reads, a shared target or a wheel platform tag, becomes an environment with each
+  interpreter, `Python 3.12 on linux-x64`, newest interpreter first and platforms in the order
+  given. A filter PyPI reads none of leaves one environment per interpreter. An environment
+  narrows files to its own platform, and its markers know `sys_platform`, `platform_system`,
+  `os_name` and `platform_machine` where every machine of that target gives one answer:
+  `platform_machine` is left out for an OS alone, for 32-bit ARM and x86 Linux, which report
+  several spellings, and for a macOS universal tag. Android is `android` from Python 3.13 and
+  `linux` before. A marker on what the environment does not tell stays undecided, so it is followed
+  and optional, as item 15 has every platform marker. Since an environment's name carries its
+  platform, a message naming it names the platform, which closes 16a's second gap.
+- **The default narrows per spec through `Ecosystem.settleEnvironments`,** which core calls once a
+  root has been walked in every environment, handing it each environment's closure as
+  `EnvironmentClosure`s. It returns the environments to leave out with a reason each, as
+  `LeftOutEnvironment`s, and by default none, so npm moves nothing. When it would leave out all of
+  them, core keeps them all and warns with every reason. A root's versions and closure come from
+  the environments kept. After every root, a package records only the environments some root kept
+  it in, and one no root kept leaves the bundle, with the warnings it raised and the reasons it gave
+  other packages. `plan` does it, so a program gets the bundle `packall` gets.
+- **PyPI's rule is the strict one.** Without `--python`, an interpreter is left out for a spec when,
+  in one of its environments, a version of the spec's closure publishes a wheel whose ABI is not
+  `none` or whose platform is not `any`, and none of its wheels installs there. Every platform
+  environment of that interpreter goes with it. `--python all` names the interpreters, so it
+  narrows nothing. The reason reads `numpy==2.2.6 publishes compiled wheels, and none for Python
+3.14`, from the first environment found.
+- **The command to run again names no interpreter the default kept,** with no code of its own: the
+  echo only repeats flags the user gave. A test pins it.
+- **The manifest records what was kept and where it came from.** `Ecosystem.manifestOptions` takes
+  the environments the run's roots of that ecosystem are bundled for, so PyPI writes the kept
+  interpreters under `options.python` and `options.pythonFrom` as `--python` or `default`. Each
+  root lists its own under `roots[].environments`, which `RootResolution.environments` carries.
+  Both are absent for npm, so no conformance case moved.
+- **`metadataFiles(manifest, environment)` reads, first, the wheels that install in the
+  environment,** then the other wheels, then the sdists. A stricter order, the sdist before another
+  interpreter's wheel, would download a whole sdist for each compiled package on an interpreter it
+  has no wheel for, such as 3.15 in a default run, which the narrowing then leaves out. YL chose the
+  wheel order on 2026-11-13. A compiled package now reads one sidecar per interpreter it has wheels
+  for, where it read one in all. Five more numpy 2.2.6 sidecars are recorded for the tests.
+- **Against pypi.org on 2026-11-13,** `packall -e pypi numpy==2.2.6 --dry-run` resolved one package
+  and printed `packall --ecosystem pypi numpy==2.2.6` to run again. `markupsafe==2.1.5 --layout
+flat` kept Python 3.8 to 3.12, since it publishes no `cp313` wheel, bundled 51 of its files, and
+  recorded `"python": ["3.12", "3.11", "3.10", "3.9", "3.8"]`, `"pythonFrom": "default"` and the
+  five environments on its root. `click==8.1.7 --python 3.12` bundled colorama, which it needs on
+  `platform_system == "Windows"`, under `--platform win32` and `--platform linux-x64,win32`, and
+  without `--platform`, and left it out under `--platform linux-x64`.
+- **The walk changed, so it was timed.** `react-scripts@5.0.1 --dry-run`, 1,350 packages from npmjs,
+  took 54.7, 50.6 and 48.1 s on this item's walk and 53.0, 50.1 and 45.7 s on `next`'s, run
+  alternately on 2026-11-13.
+
+Six gaps are this item's own. Where no wheel of a version installs in an environment, its edges come
+from another wheel rather than the sdist that would be installed. The rule is per spec, not per
+version, so under `--all-versions` one old version without wheels for an interpreter drops that
+interpreter for every version of the spec. Warnings a left-out walk raised stay when they name a
+package that is kept. A reason given for a platform environment names the first one found, not each.
+Progress counts packages a later settlement leaves out. Under `--platform` a run walks once per
+interpreter and platform, so `--platform linux-x64,win32` doubles the walks of a default run.
+
 ### Phase 4 — make it complete
 
 | #   | Lands                                                                                                     |

@@ -1488,19 +1488,28 @@ const resolveRoot = (
 		if (resolved.size === 0 && failure !== undefined) return yield* Effect.fail(failure);
 
 		const kept = settleEnvironments(state, spec, rules, resolved, options);
-		const closures = new Map<string, Set<PackageKey>>();
-		const held = new Map<PackageKey, Set<string | undefined>>();
-		for (const environment of kept) {
-			for (const [version, keys] of resolved.get(environment) ?? []) {
-				closures.set(version, new Set([...(closures.get(version) ?? []), ...keys]));
-				for (const key of keys) held.set(key, new Set(held.get(key)).add(environment));
-			}
-		}
+		const { closures, held } = keptClosures(resolved, kept);
 		return {
 			root: rootResolution(spec, ecosystem, closures, kept, fallible, options),
 			held,
 		};
 	});
+
+/**
+ * Each version's closure across the environments of `resolved` that are
+ * `kept`, and each package of them with the environments it was kept in.
+ */
+const keptClosures = (resolved: ClosuresByEnvironment, kept: ReadonlyArray<string | undefined>) => {
+	const closures = new Map<string, Set<PackageKey>>();
+	const held = new Map<PackageKey, Set<string | undefined>>();
+	for (const environment of kept) {
+		for (const [version, keys] of resolved.get(environment) ?? []) {
+			closures.set(version, new Set([...(closures.get(version) ?? []), ...keys]));
+			for (const key of keys) held.set(key, new Set(held.get(key)).add(environment));
+		}
+	}
+	return { closures, held };
+};
 
 /**
  * `pkg` with only the environments of `kept`, and without the reasons a

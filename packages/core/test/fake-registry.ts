@@ -303,20 +303,11 @@ export const makeFakeRegistry = (
 						);
 					}
 					const spec = catalogs[registry]?.[manifest.name]?.[manifest.version];
-					if (spec?.perFile !== true) {
-						return Effect.succeed({ _tag: "Read", edges: manifest.edges });
-					}
-					const file = filesOf(manifest.name, manifest.version, spec).find(
-						(published) => published.filename === dist.filename,
+					return Effect.succeed(
+						spec?.perFile === true
+							? fileMetadataOf(manifest, dist, spec)
+							: { _tag: "Read", edges: manifest.edges },
 					);
-					if (file?.unreadable !== undefined) {
-						return Effect.succeed({ _tag: "Unknown", reason: file.unreadable });
-					}
-					const edges =
-						file?.dependencies === undefined
-							? edgesOf(spec)
-							: edgesIn(file.dependencies, "prod");
-					return Effect.succeed({ _tag: "Read", edges });
 				}),
 			),
 
@@ -359,6 +350,21 @@ export const layerFakeRegistry = (
 	catalog: Catalog,
 	options: FakeRegistryOptions = {},
 ): Layer.Layer<Registries> => layerServing(makeFakeRegistry(catalog, options).service);
+
+/** What one file of a version that publishes its edges per file says about them. */
+const fileMetadataOf = (
+	manifest: PackageManifest,
+	dist: PackageDist,
+	spec: VersionSpec,
+): FileMetadata => {
+	const file = filesOf(manifest.name, manifest.version, spec).find(
+		(published) => published.filename === dist.filename,
+	);
+	if (file?.unreadable !== undefined) return { _tag: "Unknown", reason: file.unreadable };
+	const edges =
+		file?.dependencies === undefined ? edgesOf(spec) : edgesIn(file.dependencies, "prod");
+	return { _tag: "Read", edges };
+};
 
 /** A version's edges, in the order its blocks list them. */
 const edgesOf = (spec: VersionSpec): ReadonlyArray<Edge<undefined>> => [
