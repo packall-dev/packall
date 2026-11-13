@@ -14,9 +14,10 @@ the newest final release that is not yanked, or a prerelease under `--include-pr
 a PEP 508 requirement, so it may name extras, `requests[socks]==2.32.3`, whose dependencies are then
 bundled too, and its specifier may be in parentheses. A spec's environment marker,
 `"tomli; python_version < '3.11'"`, limits the interpreters it is bundled for. A direct reference, `name @ url`, is refused, since no index serves it, and
-`requests@2.32.3` suggests `requests==2.32.3`. It bundles every file the index
-lists for the version selected, wheels and sdists, each under
-the name the index served it as, and checks each against the sha256 the index published. It
+`requests@2.32.3` suggests `requests==2.32.3`. It bundles the files the index
+lists for the version selected that install on the bundle's interpreters and platforms, the wheels
+whose tags fit and the sdist, each under the name the index served it as, and checks each against
+the sha256 the index published. It
 refuses `--file`. Its `--registry` values are Simple API indexes: the first is asked, the next
 only with `--registry-fallback`, and `https://pypi.org/simple/` without any. `pypib`'s entry file
 is published as `@packall/pypi/bin/pypib`.
@@ -40,10 +41,14 @@ digits outside its local part, or one PEP 440 cannot read, is selected only by a
 
 A bundle installs into each interpreter `--python` names, `3.12`, `3.11,3.12`, `3.10-3.13`, or
 `cp312` for CPython alone, and into every Python from 3.8 to 3.15 without it. The run says which
-before it starts, and the manifest records them under `options.python`. Each interpreter is resolved
-on its own: a version is selected for it only when one of its files' `requires-python` admits some
-release of that series, so a bundle can hold one version of a project for Python 3.9 and another for
-3.13, and a spec no version of which installs on an interpreter is not bundled for it. Within one interpreter a project several dependencies reach also gets the newest version that
+before it starts, and the manifest records them under `options.python`. `--platform` names the
+platforms by the names it takes for npm, `linux-x64`, `linux-x64-musl`, `win32` or `darwin-arm64`,
+or by a wheel's own platform tag, `manylinux_2_28_x86_64`, which it reads as pip reads its
+`--platform`, and the manifest records them under `options.platforms`. Each interpreter is resolved
+on its own: a version is selected for it only when one of its files installs there, by the file's
+own `requires-python` and, for a wheel, by its tags, so a release with no wheel for the target gives
+way to an older one with one, and a bundle can hold one version of a project for Python 3.9 and
+another for 3.13, and a spec no version of which installs on an interpreter is not bundled for it. Within one interpreter a project several dependencies reach also gets the newest version that
 satisfies all of them, read as one specifier set, beside each one's best match. A dependency of a
 version pip would not install there does not count. When no version satisfies the ones that are
 required, the spec is not bundled for that interpreter, with a warning naming each and its best
@@ -67,7 +72,8 @@ into a `ProjectPage`: a `Packument` whose versions carry `PypiPackageMetadata`, 
 reports a `.metadata` file for, with that file's digests, and the size the page gives each file. An
 edge carries its extras, marker and direct reference as `PypiEdgeMetadata`. `normalizeName` and
 `isProjectName` apply PEP 503's and PEP 508's rules for a project name. `parsePythonTargets` reads
-`--python` into the `PythonTarget`s `PypiEcosystemOptions.python` takes, and `PYTHON_VERSIONS` lists
-the interpreters a bundle installs into without it. `@packall/pypi/command`
+`--python` into the `PythonTarget`s `PypiEcosystemOptions.python` takes,
+`PypiEcosystemOptions.platforms` takes `--platform` as `@packall/core` reads it, and
+`PYTHON_VERSIONS` lists the interpreters a bundle installs into without it. `@packall/pypi/command`
 exports `pypiPlugin`, PyPI's plugin for `@packall/cli-core`'s `makeBundleCommand`, and
 `pypibCommand`.

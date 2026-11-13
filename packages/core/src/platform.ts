@@ -13,17 +13,30 @@ export type PlatformTarget = {
  * whatever it is published for.
  *
  * - `All` — narrow nothing (the default).
- * - `Targets` — the targets an ecosystem's rules narrow to.
+ * - `Targets` — the targets an ecosystem's rules narrow to. `raw` holds the
+ *   values the shared vocabulary has no word for, which an ecosystem of the
+ *   run reads as its own, such as a wheel tag. An ecosystem reads the ones it
+ *   knows. One that knows none of them narrows by `targets` alone, and by
+ *   nothing when `targets` is empty.
  */
 export type PlatformFilter =
 	| { readonly _tag: "All" }
-	| { readonly _tag: "Targets"; readonly targets: ReadonlyArray<PlatformTarget> };
+	| {
+			readonly _tag: "Targets";
+			readonly targets: ReadonlyArray<PlatformTarget>;
+			readonly raw?: ReadonlyArray<string> | undefined;
+	  };
 
 export const allPlatforms: PlatformFilter = { _tag: "All" };
 
-export const platformTargets = (targets: ReadonlyArray<PlatformTarget>): PlatformFilter => ({
+/** A filter for `targets`, and for `raw` values an ecosystem reads as its own. */
+export const platformTargets = (
+	targets: ReadonlyArray<PlatformTarget>,
+	raw: ReadonlyArray<string> = [],
+): PlatformFilter => ({
 	_tag: "Targets",
 	targets,
+	...(raw.length === 0 ? {} : { raw }),
 });
 
 /**
@@ -96,9 +109,10 @@ export const parsePlatformTarget = (input: string): PlatformTarget | null => {
 /** Renders a filter for the manifest and for `--dry-run` output. */
 export const formatPlatformFilter = (filter: PlatformFilter): string => {
 	if (filter._tag === "All") return "all";
-	return filter.targets
-		.map((target) =>
+	return [
+		...filter.targets.map((target) =>
 			[target.os, target.cpu, target.libc].filter((part) => part !== undefined).join("-"),
-		)
-		.join(",");
+		),
+		...(filter.raw ?? []),
+	].join(",");
 };

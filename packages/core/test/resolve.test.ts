@@ -747,6 +747,64 @@ describe("resolve — environments", () => {
 		expect.soft(names(resolution.packages)).toEqual(["lib@1.0.0", "lib@2.0.0"]);
 	});
 
+	it("records the environments each package was resolved in, and bundles the files its ecosystem keeps for them", async () => {
+		const catalog: Catalog = {
+			app: { "1.0.0": { dependencies: { lib: "in:current@1.0.0" } } },
+			lib: {
+				"1.0.0": {
+					files: [
+						{ filename: "lib-1.0.0.current.tgz" },
+						{ filename: "lib-1.0.0.legacy.tgz" },
+						{ filename: "lib-1.0.0.tgz" },
+					],
+				},
+			},
+		};
+		const resolution = await run(
+			resolve([parseSpec("app@1.0.0")], inEnvironments(["current", "legacy"])),
+			catalog,
+		);
+		const [app, lib] = resolution.packages;
+
+		expect.soft(app?.environments).toEqual(["current", "legacy"]);
+		expect.soft(lib?.environments).toEqual(["current"]);
+		expect
+			.soft(lib?.manifest.dists.map((dist) => dist.filename))
+			.toEqual(["lib-1.0.0.current.tgz", "lib-1.0.0.tgz"]);
+		expect.soft(resolution.warnings).toEqual([]);
+	});
+
+	it("bundles every file of a package its ecosystem keeps none of, and says so", async () => {
+		const catalog: Catalog = {
+			app: { "1.0.0": { dependencies: { lib: "in:current@1.0.0" } } },
+			lib: { "1.0.0": { files: [{ filename: "lib-1.0.0.legacy.tgz" }] } },
+		};
+		const resolution = await run(
+			resolve([parseSpec("app@1.0.0")], inEnvironments(["current", "legacy"])),
+			catalog,
+		);
+
+		expect
+			.soft(resolution.packages[1]?.manifest.dists.map((dist) => dist.filename))
+			.toEqual(["lib-1.0.0.legacy.tgz"]);
+		expect.soft(resolution.warnings).toEqual([
+			{
+				from: "lib@1.0.0",
+				message:
+					"lib@1.0.0 publishes no file for current, so every file it publishes is bundled.",
+			},
+		]);
+	});
+
+	it("records no environment for a package of an ecosystem with one", async () => {
+		const resolution = await run(resolve([parseSpec("app@1.0.0")], opts()), {
+			app: { "1.0.0": { dependencies: { lib: "1.0.0" } } },
+			lib: { "1.0.0": {} },
+		});
+
+		expect(resolution.packages.map((pkg) => pkg.environments)).toEqual([undefined, undefined]);
+	});
+
 	it("lists a root's versions best first, whichever environment selected each", async () => {
 		const catalog: Catalog = {
 			lib: {

@@ -49,10 +49,12 @@ export const matchesTarget = (constraints: NpmConstraints, target: PlatformTarge
 /**
  * Should this package be included, given the active filter?
  *
- * Under `All` this is unconditionally `true` — that is the whole point.
+ * Under `All` this is unconditionally `true` — that is the whole point. So it
+ * is when every value given was another ecosystem's own, such as a wheel tag,
+ * which names no target npm reads.
  */
 export const isIncluded = (constraints: NpmConstraints, filter: PlatformFilter): boolean => {
-	if (filter._tag === "All") return true;
+	if (filter._tag === "All" || filter.targets.length === 0) return true;
 	return filter.targets.some((target) => matchesTarget(constraints, target));
 };
 

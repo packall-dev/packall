@@ -13,6 +13,7 @@ import type { CommandHelp } from "./help.js";
 import {
 	fileDescription,
 	lockfileDescription,
+	platformDescription,
 	prefixedPackage,
 	prodDescription,
 	specsDescription,
@@ -150,216 +151,217 @@ const fileDescriptorsFor = (help: CommandHelp) =>
 	}) as const satisfies FlagDescriptors;
 
 /** The flags every ecosystem reads that are listed after `--lockfile`. */
-const runDescriptors = {
-	// `Flag.Directory` resolves a value that was actually typed to an absolute
-	// path before the handler sees it. The *default* is not resolved — a default
-	// short-circuits the primitive — so `.` arrives as `.`, and both routes end
-	// up echoing the way you typed them.
-	out: {
-		name: "out",
-		alias: "o",
-		metavar: "DIR",
-		description: "Directory to write bundles into (default: the current directory)",
-		group: FlagGroup.Output,
-		type: { _tag: "Directory", default: "." },
-	},
-	layout: {
-		name: "layout",
-		description:
-			"per-spec: one tarball per package (default) · single: one deduplicated tarball · " +
-			"dir: unpacked tree · flat: one directory of tarballs, no nesting",
-		group: FlagGroup.Output,
-		type: { _tag: "Choice", choices: Layouts },
-	},
-	// Optional rather than defaulted, because absence and the number 20 mean
-	// different things. Left alone, the run *asks* at 20. Given a number, the
-	// question has already been answered — switch at that many archives and say
-	// so, which is what somebody scripting this wants. `0` declines both.
-	layoutThreshold: {
-		name: "layout-threshold",
-		metavar: "N",
-		description:
-			`Switch to --layout single above N archives, or at 2x duplication, without asking. ` +
-			`Omit to be asked instead at ${DEFAULT_LAYOUT_PROMPT_THRESHOLD}; pass 0 to neither ask nor switch`,
-		group: FlagGroup.Output,
-		type: { _tag: "Integer", default: undefined },
-	},
-	archiveName: {
-		name: "archive-name",
-		metavar: "NAME",
-		description: "Base name for the archive in --layout single",
-		group: FlagGroup.Output,
-		type: { _tag: "Text", default: undefined },
-		dependsOn: { flag: "layout", value: "single" },
-	},
-	allVersions: {
-		name: "all-versions",
-		description: "Bundle every published version matching a range, not just the best match",
-		group: FlagGroup.Selection,
-		type: { _tag: "Boolean", default: false },
-	},
-	maxVersions: {
-		name: "max-versions",
-		metavar: "N",
-		description: "With --all-versions, keep at most the N newest matching versions",
-		group: FlagGroup.Selection,
-		type: { _tag: "Integer", default: undefined },
-		dependsOn: { flag: "all-versions", value: true },
-	},
-	includePrerelease: {
-		name: "include-prerelease",
-		description: "Let prereleases satisfy ranges",
-		group: FlagGroup.Selection,
-		type: { _tag: "Boolean", default: false },
-	},
-	// Repeatable, and each occurrence may itself list several targets. PowerShell
-	// parses an unquoted `a,b` as an array literal and joins it with a space when
-	// handing it to a native command, so `--platform win32,linux` arrives as the
-	// single argument "win32 linux" — hence separators are commas *or* whitespace,
-	// and `--platform win32 --platform linux` works too.
-	platform: {
-		name: "platform",
-		metavar: "LIST",
-		description:
-			"Restrict optional deps to these platforms. An OS alone takes every arch: win32,linux · linux-x64 · linux-x64-musl (default: all)",
-		group: FlagGroup.Selection,
-		type: { _tag: "TextList" },
-	},
-	// One list for every ecosystem, split by the prefix a spec takes. What
-	// follows the prefix is the ecosystem's own to read.
-	registry: {
-		name: "registry",
-		alias: "r",
-		metavar: "REGISTRY",
-		description:
-			"A registry to fetch from in place of the default one. Takes an ecosystem prefix as a spec does: npm:https://mirror.example. " +
-			"For npm, @scope=URL is asked first for that scope, and *=URL or all=URL for every other package, with your .npmrc registries left out. Repeatable (default: your .npmrc)",
-		group: FlagGroup.Registry,
-		type: { _tag: "TextList" },
-	},
-	// Off by default because a name missing from a private registry would be
-	// asked of the next one, which may be public.
-	registryFallback: {
-		name: "registry-fallback",
-		description:
-			"Ask a package's next registry when one does not know the package. Off by default, so only the first is asked",
-		group: FlagGroup.Registry,
-		type: { _tag: "Boolean", default: false },
-	},
-	// The one deadline in the tool: connect, preflight and each request are all
-	// bounded by it. It bounds how long the registry may stay *silent*, not how
-	// long a download may take — the response body is read outside the ceiling —
-	// so ten seconds is long enough for a slow registry and short enough that a
-	// dead one is reported while somebody is still watching.
-	timeout: {
-		name: "timeout",
-		metavar: "MS",
-		description:
-			"Ceiling on every network wait: connecting, the preflight check, and each request. Prevents an unreachable registry hanging the run",
-		group: FlagGroup.Registry,
-		type: { _tag: "Integer", default: 10_000 },
-	},
-	retries: {
-		name: "retries",
-		metavar: "N",
-		description: "Retries for transient failures (5xx, 429, dropped connections)",
-		group: FlagGroup.Registry,
-		type: { _tag: "Integer", default: 3 },
-	},
-	concurrency: {
-		name: "concurrency",
-		alias: "c",
-		metavar: "N",
-		description: "Simultaneous registry requests",
-		group: FlagGroup.Registry,
-		type: { _tag: "Integer", default: 10 },
-	},
-	dryRun: {
-		name: "dry-run",
-		description: "Resolve and report what would be bundled, downloading nothing",
-		group: FlagGroup.Other,
-		type: { _tag: "Boolean", default: false },
-	},
-	verify: {
-		name: "verify",
-		description: "Check every tarball against the registry's checksum",
-		group: FlagGroup.Other,
-		type: { _tag: "Boolean", default: true },
-	},
-	// Two flags rather than one overloaded flag. A Flag.orElse union of
-	// boolean | specs under a single name cannot work in Effect v4: Flag.Boolean
-	// never fails, so absent parses as false and is indistinguishable from
-	// --no-force; and with the string branch first, a value-less --force is a
-	// hard parse error orElse will not recover. Splitting the names avoids both,
-	// and costs nothing -- the policies were never really one value.
-	//
-	// The absent default is what makes absent distinguishable from --no-force,
-	// which is what keeps the default at prompt rather than silently refusing.
-	force: {
-		name: "force",
-		description:
-			"Replace any existing output file. --no-force refuses instead. Omit to be asked per file",
-		group: FlagGroup.Output,
-		type: { _tag: "Boolean", default: undefined },
-	},
-	// Composes with --force rather than overriding it: these are always
-	// replaced, and --force governs everything else. So --no-force --force-spec
-	// tsdown means "refuse, except tsdown".
-	//
-	// No value here is reserved, so a package really called prompt, true or
-	// false can be named -- all three exist on npm.
-	forceSpec: {
-		name: "force-spec",
-		metavar: "SPEC",
-		description:
-			"Always replace these specs, whatever --force says about the rest, e.g. --force-spec tsdown esbuild@0.21.5",
-		group: FlagGroup.Output,
-		type: { _tag: "TextList" },
-	},
-	printAbsolutePath: {
-		name: "print-absolute-path",
-		description: "Report full paths instead of ones relative to the current directory",
-		group: FlagGroup.Output,
-		type: { _tag: "Boolean", default: false },
-	},
-	json: {
-		name: "json",
-		description: "Emit a machine-readable summary on stdout",
-		group: FlagGroup.Output,
-		type: { _tag: "Boolean", default: false },
-	},
-	quiet: {
-		name: "quiet",
-		alias: "q",
-		description: "Only report warnings and errors",
-		group: FlagGroup.Other,
-		type: { _tag: "Boolean", default: false },
-	},
-	interactive: {
-		name: "interactive",
-		alias: "i",
-		description:
-			"Choose from what the resolution actually found — platforms, layout — instead of guessing flags up front",
-		group: FlagGroup.Other,
-		type: { _tag: "Boolean", default: false },
-	},
-	yes: {
-		name: "yes",
-		alias: "y",
-		description: "Never prompt; take the default for any question",
-		group: FlagGroup.Other,
-		type: { _tag: "Boolean", default: false },
-	},
-} as const satisfies FlagDescriptors;
+const runDescriptorsFor = (help: CommandHelp) =>
+	({
+		// `Flag.Directory` resolves a value that was actually typed to an absolute
+		// path before the handler sees it. The *default* is not resolved — a default
+		// short-circuits the primitive — so `.` arrives as `.`, and both routes end
+		// up echoing the way you typed them.
+		out: {
+			name: "out",
+			alias: "o",
+			metavar: "DIR",
+			description: "Directory to write bundles into (default: the current directory)",
+			group: FlagGroup.Output,
+			type: { _tag: "Directory", default: "." },
+		},
+		layout: {
+			name: "layout",
+			description:
+				"per-spec: one tarball per package (default) · single: one deduplicated tarball · " +
+				"dir: unpacked tree · flat: one directory of tarballs, no nesting",
+			group: FlagGroup.Output,
+			type: { _tag: "Choice", choices: Layouts },
+		},
+		// Optional rather than defaulted, because absence and the number 20 mean
+		// different things. Left alone, the run *asks* at 20. Given a number, the
+		// question has already been answered — switch at that many archives and say
+		// so, which is what somebody scripting this wants. `0` declines both.
+		layoutThreshold: {
+			name: "layout-threshold",
+			metavar: "N",
+			description:
+				`Switch to --layout single above N archives, or at 2x duplication, without asking. ` +
+				`Omit to be asked instead at ${DEFAULT_LAYOUT_PROMPT_THRESHOLD}; pass 0 to neither ask nor switch`,
+			group: FlagGroup.Output,
+			type: { _tag: "Integer", default: undefined },
+		},
+		archiveName: {
+			name: "archive-name",
+			metavar: "NAME",
+			description: "Base name for the archive in --layout single",
+			group: FlagGroup.Output,
+			type: { _tag: "Text", default: undefined },
+			dependsOn: { flag: "layout", value: "single" },
+		},
+		allVersions: {
+			name: "all-versions",
+			description: "Bundle every published version matching a range, not just the best match",
+			group: FlagGroup.Selection,
+			type: { _tag: "Boolean", default: false },
+		},
+		maxVersions: {
+			name: "max-versions",
+			metavar: "N",
+			description: "With --all-versions, keep at most the N newest matching versions",
+			group: FlagGroup.Selection,
+			type: { _tag: "Integer", default: undefined },
+			dependsOn: { flag: "all-versions", value: true },
+		},
+		includePrerelease: {
+			name: "include-prerelease",
+			description: "Let prereleases satisfy ranges",
+			group: FlagGroup.Selection,
+			type: { _tag: "Boolean", default: false },
+		},
+		// Repeatable, and each occurrence may itself list several targets. PowerShell
+		// parses an unquoted `a,b` as an array literal and joins it with a space when
+		// handing it to a native command, so `--platform win32,linux` arrives as the
+		// single argument "win32 linux" — hence separators are commas *or* whitespace,
+		// and `--platform win32 --platform linux` works too.
+		platform: {
+			name: "platform",
+			metavar: "LIST",
+			description: platformDescription(help),
+			group: FlagGroup.Selection,
+			type: { _tag: "TextList" },
+		},
+		// One list for every ecosystem, split by the prefix a spec takes. What
+		// follows the prefix is the ecosystem's own to read.
+		registry: {
+			name: "registry",
+			alias: "r",
+			metavar: "REGISTRY",
+			description:
+				"A registry to fetch from in place of the default one. Takes an ecosystem prefix as a spec does: npm:https://mirror.example. " +
+				"For npm, @scope=URL is asked first for that scope, and *=URL or all=URL for every other package, with your .npmrc registries left out. Repeatable (default: your .npmrc)",
+			group: FlagGroup.Registry,
+			type: { _tag: "TextList" },
+		},
+		// Off by default because a name missing from a private registry would be
+		// asked of the next one, which may be public.
+		registryFallback: {
+			name: "registry-fallback",
+			description:
+				"Ask a package's next registry when one does not know the package. Off by default, so only the first is asked",
+			group: FlagGroup.Registry,
+			type: { _tag: "Boolean", default: false },
+		},
+		// The one deadline in the tool: connect, preflight and each request are all
+		// bounded by it. It bounds how long the registry may stay *silent*, not how
+		// long a download may take — the response body is read outside the ceiling —
+		// so ten seconds is long enough for a slow registry and short enough that a
+		// dead one is reported while somebody is still watching.
+		timeout: {
+			name: "timeout",
+			metavar: "MS",
+			description:
+				"Ceiling on every network wait: connecting, the preflight check, and each request. Prevents an unreachable registry hanging the run",
+			group: FlagGroup.Registry,
+			type: { _tag: "Integer", default: 10_000 },
+		},
+		retries: {
+			name: "retries",
+			metavar: "N",
+			description: "Retries for transient failures (5xx, 429, dropped connections)",
+			group: FlagGroup.Registry,
+			type: { _tag: "Integer", default: 3 },
+		},
+		concurrency: {
+			name: "concurrency",
+			alias: "c",
+			metavar: "N",
+			description: "Simultaneous registry requests",
+			group: FlagGroup.Registry,
+			type: { _tag: "Integer", default: 10 },
+		},
+		dryRun: {
+			name: "dry-run",
+			description: "Resolve and report what would be bundled, downloading nothing",
+			group: FlagGroup.Other,
+			type: { _tag: "Boolean", default: false },
+		},
+		verify: {
+			name: "verify",
+			description: "Check every tarball against the registry's checksum",
+			group: FlagGroup.Other,
+			type: { _tag: "Boolean", default: true },
+		},
+		// Two flags rather than one overloaded flag. A Flag.orElse union of
+		// boolean | specs under a single name cannot work in Effect v4: Flag.Boolean
+		// never fails, so absent parses as false and is indistinguishable from
+		// --no-force; and with the string branch first, a value-less --force is a
+		// hard parse error orElse will not recover. Splitting the names avoids both,
+		// and costs nothing -- the policies were never really one value.
+		//
+		// The absent default is what makes absent distinguishable from --no-force,
+		// which is what keeps the default at prompt rather than silently refusing.
+		force: {
+			name: "force",
+			description:
+				"Replace any existing output file. --no-force refuses instead. Omit to be asked per file",
+			group: FlagGroup.Output,
+			type: { _tag: "Boolean", default: undefined },
+		},
+		// Composes with --force rather than overriding it: these are always
+		// replaced, and --force governs everything else. So --no-force --force-spec
+		// tsdown means "refuse, except tsdown".
+		//
+		// No value here is reserved, so a package really called prompt, true or
+		// false can be named -- all three exist on npm.
+		forceSpec: {
+			name: "force-spec",
+			metavar: "SPEC",
+			description:
+				"Always replace these specs, whatever --force says about the rest, e.g. --force-spec tsdown esbuild@0.21.5",
+			group: FlagGroup.Output,
+			type: { _tag: "TextList" },
+		},
+		printAbsolutePath: {
+			name: "print-absolute-path",
+			description: "Report full paths instead of ones relative to the current directory",
+			group: FlagGroup.Output,
+			type: { _tag: "Boolean", default: false },
+		},
+		json: {
+			name: "json",
+			description: "Emit a machine-readable summary on stdout",
+			group: FlagGroup.Output,
+			type: { _tag: "Boolean", default: false },
+		},
+		quiet: {
+			name: "quiet",
+			alias: "q",
+			description: "Only report warnings and errors",
+			group: FlagGroup.Other,
+			type: { _tag: "Boolean", default: false },
+		},
+		interactive: {
+			name: "interactive",
+			alias: "i",
+			description:
+				"Choose from what the resolution actually found — platforms, layout — instead of guessing flags up front",
+			group: FlagGroup.Other,
+			type: { _tag: "Boolean", default: false },
+		},
+		yes: {
+			name: "yes",
+			alias: "y",
+			description: "Never prompt; take the default for any question",
+			group: FlagGroup.Other,
+			type: { _tag: "Boolean", default: false },
+		},
+	}) as const satisfies FlagDescriptors;
 
 /**
  * The flags every ecosystem reads, whichever ecosystems a command has. What
- * `--file`, `--prod` and `--lockfile` say they read comes from `help`.
+ * `--file`, `--prod` and `--lockfile` say they read, and the platform tags
+ * `--platform` takes, come from `help`.
  */
 export const sharedDescriptorsFor = (help: CommandHelp) => ({
 	...specDescriptors,
 	...fileDescriptorsFor(help),
-	...runDescriptors,
+	...runDescriptorsFor(help),
 });
 
 /** The flags every ecosystem reads, each with its own type. */

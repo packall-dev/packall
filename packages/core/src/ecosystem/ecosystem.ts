@@ -279,6 +279,20 @@ export abstract class Ecosystem<EdgeMetadata = unknown, PackageMetadata = unknow
 	): ReadonlyArray<PackageDist>;
 
 	/**
+	 * The files of a version that a bundle holds. `environments` are the ones
+	 * of `environments()` the version was resolved in, or `[undefined]` where
+	 * it was resolved for no one environment, as a lockfile's packages are. By
+	 * default every file. When none is kept, the bundle holds every file and
+	 * the run warns, so a version is never bundled without one.
+	 */
+	bundledFiles(
+		manifest: PackageManifest<EdgeMetadata, PackageMetadata>,
+		_environments: ReadonlyArray<string | undefined>,
+	): ReadonlyArray<PackageDist> {
+		return manifest.dists;
+	}
+
+	/**
 	 * Whether this run follows an edge. One it does not follow is never
 	 * resolved. `features` are the ones the edge's package was asked for with,
 	 * by a spec or by the edge that reached it. A package asked for with other

@@ -15,11 +15,11 @@ export type PypiPackageMetadata = {
 	/** Each spelling the version's file names use, which `===` compares against. */
 	readonly spellings: ReadonlyArray<string>;
 	/**
-	 * The `requires-python` of each of its files, each value once, and the
-	 * empty string for a file the page gives none. The version installs on an
-	 * interpreter when one of them admits it.
+	 * The `requires-python` of each of its files, by the file's URL, and the
+	 * empty string for a file the page gives none. A file installs on an
+	 * interpreter only when its own admits it.
 	 */
-	readonly requiresPython: ReadonlyArray<string>;
+	readonly requiresPython: Readonly<Record<string, string>>;
 };
 
 /**
@@ -118,7 +118,9 @@ const manifestsOf = (
 				metadata: {
 					yanked: group.every((file) => file.yanked),
 					spellings: [...new Set(group.map((file) => file.spelling))],
-					requiresPython: [...new Set(group.map((file) => file.requiresPython))],
+					requiresPython: Object.fromEntries(
+						group.map((file) => [file.dist.tarball, file.requiresPython]),
+					),
 				},
 				dists: [first, ...rest],
 			};
@@ -155,8 +157,8 @@ export type ProjectPage = {
  *
  * The project's name is the page's own, normalized, and a version is listed
  * only when it has a file. A version is yanked when every one of its files is.
- * The page carries no tags and no dependencies. A version keeps the
- * `requires-python` each of its files gives. `sidecars` holds the URL of
+ * The page carries no dependencies. A version keeps the `requires-python`
+ * each of its files gives, by the file's URL. `sidecars` holds the URL of
  * each file whose `core-metadata`, or `dist-info-metadata`, reports one, with
  * the digests it gives, each read as a hex digest, and `sizes` the length of
  * each file whose `size` the page gives.

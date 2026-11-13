@@ -97,7 +97,7 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 			primary.help,
 		);
 		const specs = input.specs;
-		const platforms = yield* parsePlatforms(config.platform);
+		const platforms = yield* parsePlatforms(config.platform, command.ecosystems);
 
 		// Each ecosystem the input names fetches from a registry backend of its
 		// own, and only those backends are built. A lockfile's packages are the

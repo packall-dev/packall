@@ -14,14 +14,18 @@ pypib requests==2.32.3 --layout flat
 
 `pypib` reads a PEP 508 requirement: a project's name, its extras if any, a PEP 440 specifier and an
 environment marker if any, `requests[socks]>=2.31,<3`, or no specifier for the newest final release
-that is not yanked. It bundles every file the index lists for the version selected, each under the
-name the index served it as. It follows each package's dependencies, read from its wheel's metadata
-or its sdist's `PKG-INFO`, with the ones its extras ask for. It reads no input file.
+that is not yanked. It bundles the files of the version selected that install on the bundle's
+interpreters and platforms, each under the name the index served it as: the wheels whose tags fit,
+and the sdist. It follows each package's dependencies, read from its wheel's metadata or its
+sdist's `PKG-INFO`, with the ones its extras ask for. It reads no input file.
 
 A bundle installs into each interpreter `--python` names, `3.12`, `3.11,3.12`, `3.10-3.13` or
 `cp312`, and into
-every Python from 3.8 to 3.15 without it. Each interpreter is resolved on its own: a version is
-selected for it only when its files' `requires-python` admits it, so a bundle can hold one version
+every Python from 3.8 to 3.15 without it. `--platform` names the platforms, `linux-x64` or
+`win32` as for npm, or a wheel's own platform tag, `manylinux_2_28_x86_64`, read as pip reads its
+`--platform`. Each interpreter is resolved on its own: a version is selected for it only when one
+of its files installs there, by its own `requires-python` and, for a wheel, its tags, so a bundle
+can hold one version
 of a project for 3.9 and another for 3.13, and a spec no version of which installs on an
 interpreter is not bundled for it. Within one interpreter, where pip installs one version of
 each project, a project several dependencies reach also gets the newest version that satisfies all
