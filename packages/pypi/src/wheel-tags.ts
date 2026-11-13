@@ -40,7 +40,8 @@ const PYPY_ABI_RE = /^pypy(\d+)_pp\d+$/;
  * compatible tags have them: `pyX` and `pyXY` up to the series with no ABI,
  * `cpXY` with its own ABI or none, `cpXY-abi3` from `cpXY` on, and `ppXY` on
  * PyPy of the series. A `cp` tag only installs on CPython and a `pp` tag only
- * on PyPy, so `pp` never fits a target that names CPython alone.
+ * on PyPy, so `pp` never fits a target that names CPython alone. `pp3-none-any`
+ * fits every PyPy release.
  *
  * A free-threaded `cp313t` wheel fits CPython 3.13, where pip on the default
  * build would not install it: `--python` cannot name a free-threaded build,
@@ -59,8 +60,10 @@ export const fitsPython = (tag: WheelTag, python: PythonTarget): boolean => {
 			if (tag.abi === "none") return sameSeries;
 			return sameSeries && CPYTHON_ABI_RE.exec(tag.abi)?.[1] === `${major}${minor}`;
 		default:
+			if (python.cpython) return false;
+			// `pp3-none-any` is PyPy's own wheel for any of its releases.
+			if (minor === "") return tag.abi === "none" && tag.platform === "any";
 			return (
-				!python.cpython &&
 				sameSeries &&
 				(tag.abi === "none" || PYPY_ABI_RE.exec(tag.abi)?.[1] === `${major}${minor}`)
 			);
@@ -210,14 +213,18 @@ const MACOS_INSTALLS: Readonly<Record<string, ReadonlyArray<string> | undefined>
  * Whether a wheel built for `platform` installs on the machine a raw tag,
  * `wanted`, names, as pip running there would install it: the same tag, or one
  * of the same family and architecture that asks for no newer glibc, musl,
- * macOS or Android API level. A macOS machine also installs a universal wheel
- * that holds its architecture. From macOS 11 a release is a major version, so
+ * macOS or Android API level. A manylinux or musllinux machine also installs a
+ * plain `linux_*` wheel of its architecture, and a macOS machine a universal
+ * wheel that holds its architecture. From macOS 11 a release is a major version, so
  * a wheel for `macosx_14_2` fits only a `macosx_14_2` machine.
  */
 const fitsRawTag = (platform: string, wanted: string): boolean => {
 	if (platform === wanted) return true;
-	const have = versionedPlatform(platform);
 	const want = versionedPlatform(wanted);
+	// A manylinux or musllinux machine also installs a wheel built on Linux
+	// for its own architecture.
+	if (platform === `linux_${want?.arch}` && want?.family.endsWith("linux") === true) return true;
+	const have = versionedPlatform(platform);
 	if (have === undefined || want === undefined || have.family !== want.family) return false;
 	const macos = have.family === "macosx";
 	const arch = macos

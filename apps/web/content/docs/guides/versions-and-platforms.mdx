@@ -129,7 +129,8 @@ pypib numpy --python 3.12 --platform linux-x64
 | `darwin-arm64`   | `macosx_*_arm64`, `macosx_*_universal2`                     |
 | `darwin-x64`     | `macosx_*_x86_64`, `macosx_*_universal2`                    |
 
-A pure-Python wheel installs everywhere and is always kept. `win32` is the shared name for every
+A pure-Python wheel is not tied to a platform, so `--platform` never leaves it out, though its
+Python tag and `requires-python` still have to fit an interpreter. `win32` is the shared name for every
 Windows architecture; `win32-ia32` keeps the 32-bit wheels alone. `--platform` also takes a wheel's
 own platform tag, which it reads as the machine that tag names: `manylinux_2_28_x86_64` keeps every
 manylinux wheel for x86-64 that asks for glibc 2.28 or older, and `macosx_14_0_arm64` every wheel a

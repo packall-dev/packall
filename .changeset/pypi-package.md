@@ -46,10 +46,10 @@ platforms by the names it takes for npm, `linux-x64`, `linux-x64-musl`, `win32` 
 or by a wheel's own platform tag, `manylinux_2_28_x86_64`, which it reads as the machine that tag
 names, and the manifest records them under `options.platforms`. Each interpreter is resolved on its
 own: a version is selected for it only when one of its files installs there, by the file's own
-`requires-python` and, for a wheel, by its tags. An sdist installs on every platform, so a release
-that publishes wheels alone, none of them for the target, gives way to an older one. A bundle can
-hold one version of a project for Python 3.9 and another for 3.13, and a spec no version of which
-installs on an interpreter is not bundled for it. Within one interpreter a project several
+`requires-python` and, for a wheel, by its tags. An sdist counts as installing on every platform,
+though building it there may not succeed, so a release that publishes wheels alone, none of them for
+the target, gives way to an older one. A bundle can hold one version of a project for Python 3.9 and
+another for 3.13, and a spec no version of which installs on an interpreter is not bundled for it. Within one interpreter a project several
 dependencies reach also gets the newest version that
 satisfies all of them, read as one specifier set, beside each one's best match. A dependency of a
 version pip would not install there does not count. When no version satisfies the ones that are

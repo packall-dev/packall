@@ -16,7 +16,8 @@ pypib requests==2.32.3 --layout flat
 environment marker if any, `requests[socks]>=2.31,<3`, or no specifier for the newest final release
 that is not yanked. It bundles the files of the version selected that install on the bundle's
 interpreters and platforms, each under the name the index served it as: the wheels whose tags fit,
-and the sdist. It follows each package's dependencies, read from its wheel's metadata or its
+and the sdist. A wheel whose name does not read as a wheel's is kept rather than guessed at, and a
+version none of whose files fit is bundled whole, with a warning. It follows each package's dependencies, read from its wheel's metadata or its
 sdist's `PKG-INFO`, with the ones its extras ask for. It reads no input file.
 
 A bundle installs into each interpreter `--python` names, `3.12`, `3.11,3.12`, `3.10-3.13` or
