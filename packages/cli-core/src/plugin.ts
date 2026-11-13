@@ -104,6 +104,15 @@ export type EcosystemPlugin<
 	 * `--prod` and `--lockfile` say they read.
 	 */
 	readonly help: EcosystemHelp;
+	/**
+	 * Whether a `--platform` value the shared vocabulary has no word for is a
+	 * platform this ecosystem names in its own, such as a wheel tag. The run
+	 * hands such a value to every ecosystem in `PlatformFilter`'s `raw`, and
+	 * refuses one no plugin of the command reads. `value` arrives trimmed and
+	 * lowercased. `help.platformTag` gives an example of one. Absent, the
+	 * ecosystem reads none.
+	 */
+	readonly readsPlatform?: ((value: string) => boolean) | undefined;
 	/** The ecosystem's rules, with the options this run's flags give them. */
 	readonly ecosystem: (run: PluginRun) => Ecosystem;
 	/** How long the registry's preflight check may take under `--timeout`. */
@@ -124,7 +133,7 @@ export type EcosystemPlugin<
 export const definePlugin = <const Descriptors extends FlagDescriptors, Requirements = never>(
 	plugin: Pick<
 		EcosystemPlugin<Descriptors>,
-		"id" | "descriptors" | "help" | "preflightTimeoutMs"
+		"id" | "descriptors" | "help" | "readsPlatform" | "preflightTimeoutMs"
 	> & {
 		readonly ecosystem: (run: OwnRun<Descriptors>) => Ecosystem;
 		readonly backend: (
@@ -142,6 +151,7 @@ export const definePlugin = <const Descriptors extends FlagDescriptors, Requirem
 		id: plugin.id,
 		descriptors: plugin.descriptors,
 		help: plugin.help,
+		readsPlatform: plugin.readsPlatform,
 		preflightTimeoutMs: plugin.preflightTimeoutMs,
 		ecosystem: (run) => plugin.ecosystem(own(run)),
 		backend: (run) => plugin.backend(own(run)),

@@ -220,6 +220,19 @@ describe("a run with npm and PyPI specs", () => {
 			);
 	});
 
+	it("says a wheel tag in --platform is not used by a run with no PyPI spec", async () => {
+		const { printed } = await run(bundleCommand, [
+			"ms",
+			"--platform",
+			"manylinux_2_28_x86_64",
+			"--dry-run",
+		]);
+
+		expect(printed).toContain(
+			"warning: --platform manylinux_2_28_x86_64 is not used: this run bundles no pypi package.",
+		);
+	});
+
 	it("refuses a PyPI --registry value that is not an index URL, before asking anything", async () => {
 		const { printed, requests } = await run(bundleCommand, [
 			"pypi:demo==1.0",

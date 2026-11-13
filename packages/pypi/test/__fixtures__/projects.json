@@ -7,7 +7,7 @@
 	"numpy": {
 		"versions": ["2.2.6"],
 		"files": [],
-		"metadata": []
+		"metadata": ["numpy-2.2.6-cp310-cp310-macosx_10_9_x86_64.whl"]
 	},
 	"cryptography": {
 		"versions": ["45.0.7"],

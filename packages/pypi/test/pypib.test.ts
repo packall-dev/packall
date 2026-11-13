@@ -19,7 +19,7 @@ import { pypibCommand } from "../src/command/pypib.js";
 import { DEFAULT_INDEX } from "../src/registry.js";
 import type { Project } from "./fake-index.js";
 import { makeFakeIndex } from "./fake-index.js";
-import { recorded, servable, withoutWheels } from "./fixtures.js";
+import { recorded, servable, withoutSdists, withoutWheels } from "./fixtures.js";
 
 const WHEEL = "requests-2.32.3-py3-none-any.whl";
 const SDIST = "requests-2.32.3.tar.gz";
@@ -349,6 +349,99 @@ describe("pypib", () => {
 		expect(printed).toContain(
 			"it applies in none of the environments the run resolves for: Python 3.12",
 		);
+	});
+
+	it("keeps only the wheels that install on --python and --platform", async () => {
+		const { printed } = await pypib(
+			[
+				"numpy==2.2.6",
+				"--python",
+				"3.12",
+				"--platform",
+				"linux-x64-musl",
+				"--dry-run",
+				"--json",
+			],
+			withoutSdists(recorded("numpy")),
+			[],
+		);
+		const summary = JSON.parse(printed.slice(printed.indexOf("{")));
+
+		expect(summary.packages).toMatchObject([
+			{
+				name: "numpy",
+				version: "2.2.6",
+				tarball: expect.stringMatching(
+					/\/numpy-2\.2\.6-cp312-cp312-musllinux_1_2_x86_64\.whl$/,
+				),
+			},
+		]);
+	});
+
+	it("keeps only the wheels a wheel platform tag in --platform installs", async () => {
+		const { printed } = await pypib(
+			[
+				"numpy==2.2.6",
+				"--python",
+				"cp312",
+				"--platform",
+				"manylinux_2_28_x86_64",
+				"--dry-run",
+				"--json",
+			],
+			withoutSdists(recorded("numpy")),
+			[],
+		);
+		const summary = JSON.parse(printed.slice(printed.indexOf("{")));
+
+		expect(summary.packages).toMatchObject([
+			{
+				name: "numpy",
+				tarball: expect.stringMatching(
+					/\/numpy-2\.2\.6-cp312-cp312-manylinux_2_17_x86_64\.manylinux2014_x86_64\.whl$/,
+				),
+			},
+		]);
+	});
+
+	it("takes a wheel platform tag as --platform, and repeats it in the command to run again", async () => {
+		const { printed } = await pypib(
+			[
+				"numpy==2.2.6",
+				"--python",
+				"3.12",
+				"--platform",
+				"manylinux_2_28_x86_64",
+				"--dry-run",
+			],
+			recorded("numpy"),
+			[],
+		);
+
+		expect.soft(printed).toContain("numpy → 2.2.6");
+		expect
+			.soft(printed)
+			.toContain("pypib numpy==2.2.6 --platform manylinux_2_28_x86_64 --python 3.12");
+	});
+
+	it("fails naming the platform when no file of a version installs there", async () => {
+		const { printed } = await pypib(
+			["numpy==2.2.6", "--python", "3.12", "--platform", "linux-riscv64"],
+			withoutSdists(recorded("numpy")),
+			[],
+		);
+
+		expect(printed).toContain(
+			'No published version of numpy satisfies "==2.2.6" for Python 3.12 on linux-riscv64.',
+		);
+	});
+
+	it("refuses a --platform value that is neither a platform nor a wheel tag, naming both forms", async () => {
+		const { printed, log } = await pypib(["requests==2.32.3", "--platform", "manylinux"]);
+
+		expect.soft(printed).toContain("Unrecognised --platform value(s): manylinux");
+		expect.soft(printed).toContain("Or a PyPI platform tag: manylinux_2_28_x86_64");
+		expect.soft(log).toEqual([]);
 	});
 
 	it("refuses --file, saying Python input files are not supported yet", async () => {

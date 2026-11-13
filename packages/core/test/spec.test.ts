@@ -202,6 +202,7 @@ describe("an ecosystem from elsewhere", () => {
 			sharedVersions: (...args) => rules.sharedVersions(...args),
 			namesVersion: (...args) => rules.namesVersion(...args),
 			metadataFiles: (...args) => rules.metadataFiles(...args),
+			bundledFiles: (...args) => rules.bundledFiles(...args),
 			followsEdge: (...args) => rules.followsEdge(...args),
 			requiresEdge: (...args) => rules.requiresEdge(...args),
 			edgeTarget: (...args) => rules.edgeTarget(...args),

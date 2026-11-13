@@ -15,6 +15,7 @@ import { PypiEcosystem } from "../ecosystem.js";
 import type { PythonTarget } from "../python.js";
 import { parsePythonTargets, PYTHON_VERSIONS } from "../python.js";
 import { layer, normalizeIndex } from "../registry.js";
+import { isWheelPlatformTag } from "../wheel-tags.js";
 
 const { id } = PypiEcosystem;
 
@@ -99,7 +100,8 @@ const unaskedWarning = (index: string, first: string): string =>
  * Its `--registry` values are the indexes to ask: the first, and the ones after
  * it only with `--registry-fallback`. `https://pypi.org/simple/` without any.
  * `--python` names the interpreters a bundle installs into, every one of
- * `PYTHON_VERSIONS` without it. The host supplies `Transport`, which opens the
+ * `PYTHON_VERSIONS` without it, and `--platform` the platforms, which it also
+ * takes as wheel platform tags. The host supplies `Transport`, which opens the
  * connection, and `Digest`, which checks a sidecar or an sdist against the digest
  * the index gives for it, where it gives one, before it is read.
  */
@@ -113,12 +115,15 @@ export const pypiPlugin = definePlugin({
 		manifest: "pyproject.toml",
 		lockfileFormats: [],
 		prod: "skip development dependency groups",
+		platformTag: "manylinux_2_28_x86_64",
 	},
+	readsPlatform: isWheelPlatformTag,
 	// A value that names no interpreter is refused when the backend is built,
 	// which a run that bundles from PyPI always does first.
-	ecosystem: ({ flags }) =>
+	ecosystem: ({ flags, platforms }) =>
 		new PypiEcosystem({
 			python: Result.getOrElse(parsePythonTargets(flags.python), () => undefined),
+			platforms,
 		}),
 	preflightTimeoutMs: connectTimeoutFor,
 	backend: ({ config, flags, registries }) =>

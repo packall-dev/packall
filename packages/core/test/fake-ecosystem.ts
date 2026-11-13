@@ -291,6 +291,21 @@ export class FakeEcosystem extends Ecosystem<undefined, FakeMetadata> {
 		return manifest.dists;
 	}
 
+	/**
+	 * A file named for one of the ecosystem's environments, `lib-1.0.0.legacy.tgz`,
+	 * only where the version was resolved in that one, and any other file always.
+	 */
+	override bundledFiles(
+		manifest: FakeManifest,
+		environments: ReadonlyArray<string | undefined>,
+	): ReadonlyArray<PackageDist> {
+		const known = this.options.environments ?? [];
+		return manifest.dists.filter((dist) => {
+			const named = known.find((environment) => dist.filename.includes(`.${environment}.`));
+			return named === undefined || environments.includes(named);
+		});
+	}
+
 	followsEdge(
 		edge: Edge<undefined>,
 		features: ReadonlyArray<string>,

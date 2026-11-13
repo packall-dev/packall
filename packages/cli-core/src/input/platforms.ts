@@ -2,6 +2,11 @@ import * as Effect from "effect/Effect";
 
 import type { PlatformFilter, PlatformTarget } from "@packall/core";
 import { allPlatforms, parsePlatformTarget, platformTargets } from "@packall/core";
+import { platformTagsOf } from "../help.js";
+import type { EcosystemPlugin } from "../plugin.js";
+
+/** What reading `--platform` needs of each of a command's plugins. */
+type PlatformReader = Pick<EcosystemPlugin, "id" | "help" | "readsPlatform">;
 
 /**
  * Parses `--platform win32,linux`, `--platform "win32 linux"`, and
@@ -13,33 +18,44 @@ import { allPlatforms, parsePlatformTarget, platformTargets } from "@packall/cor
  * command. Accepting that costs nothing — no platform token contains a space —
  * and it means the obvious command works in the shell most of these users are
  * sitting in, rather than failing with a confusing quoting error.
+ *
+ * A value the shared vocabulary has no word for is kept, lowercased, in the
+ * filter's `raw` when one of `plugins` reads it as a platform of its own, such
+ * as PyPI's wheel tags, and refused otherwise.
  */
 export const parsePlatforms = (
 	inputs: ReadonlyArray<string>,
+	plugins: ReadonlyArray<PlatformReader> = [],
 ): Effect.Effect<PlatformFilter, Error> =>
 	Effect.gen(function* () {
 		const targets: Array<PlatformTarget> = [];
+		const raw = new Set<string>();
 		const invalid: Array<string> = [];
-		for (const input of inputs) {
-			for (const piece of input.split(/[,\s]+/)) {
-				const trimmed = piece.trim();
-				if (trimmed.length === 0) continue;
-				const target = parsePlatformTarget(trimmed);
-				if (target === null) invalid.push(trimmed);
-				else targets.push(target);
-			}
+		const pieces = inputs
+			.flatMap((input) => input.split(/[,\s]+/))
+			.filter((piece) => piece !== "");
+		for (const piece of pieces) {
+			const target = parsePlatformTarget(piece);
+			const own = piece.toLowerCase();
+			if (target !== null) targets.push(target);
+			else if (plugins.some((plugin) => plugin.readsPlatform?.(own) === true)) raw.add(own);
+			else invalid.push(piece);
 		}
 
 		if (invalid.length > 0) {
+			const tags = platformTagsOf(plugins);
 			return yield* Effect.fail(
 				new Error(
 					`Unrecognised --platform value(s): ${invalid.join(", ")}\n` +
 						"  Expected <os>[-<cpu>][-<libc>], where <os> is one of aix, android, cygwin,\n" +
 						"  darwin, freebsd, haiku, linux, netbsd, openbsd, sunos, win32.\n" +
-						"  e.g. win32,linux (every arch) · linux-x64 · darwin-arm64 · linux-x64-musl",
+						"  e.g. win32,linux (every arch) · linux-x64 · darwin-arm64 · linux-x64-musl" +
+						tags.map((tag) => `\n  Or ${tag}`).join(""),
 				),
 			);
 		}
 
-		return targets.length === 0 ? allPlatforms : platformTargets(targets);
+		return targets.length === 0 && raw.size === 0
+			? allPlatforms
+			: platformTargets(targets, [...raw]);
 	});

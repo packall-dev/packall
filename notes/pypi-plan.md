@@ -1124,6 +1124,90 @@ files narrow by wheel tag, and `requires-python` could narrow them too, which th
 same place. `metadataFiles` can take the environment, so a version's edges come from the file pip
 would install there. The default narrows to the interpreters whose wheels a closure publishes.
 
+**Item 16 lands as three merge requests, settled on 2026-11-13.** No Linear issue tracks it: YL-86
+has no "Ecosystems #16" among its sub-issues. 16a narrows a version's files by wheel tag and gives
+PyPI `--platform`. 16b gives an environment a platform and narrows the default interpreters. 16c
+brings the size threshold for every ecosystem, with size probing. Three questions were settled
+before any of them:
+
+- **An environment carries a platform only under `--platform`.** Without it there is one
+  environment per interpreter and a marker on the platform is left to the environment, as item 15
+  has it, so a default run walks no more than it did. Walking every interpreter on a fixed set of
+  platforms would make conflicts exact everywhere at five times the walks.
+- **The default interpreters narrow per root, after the walks.** Without `--python`, an
+  interpreter is left out for a root when a package in its closure there publishes compiled wheels
+  and none for that interpreter, and every interpreter is kept, with a warning, when that would
+  leave none. A hook on the seam decides it in `core`, so a program that calls `plan` gets the
+  bundle `packall` gets. The command printed to run again does not name the interpreters chosen,
+  as it does not pin a bare spec, and the manifest records them and where they came from. Keeping
+  every interpreter a compiled wheel names would keep 3.14 for one package's `cp314` wheel while
+  another holds only its sdist there.
+- **npm's sizes are bounded before they are probed.** A packument gives a tarball's `unpackedSize`
+  and `fileCount`, not its compressed size, and the two bound it. Only a bound that crosses the
+  threshold is probed, with `bytes=0-0`. `registry.npmjs.org` answers that with `Content-Range`,
+  measured on 2026-11-13, but exposes no header to a page, so the browser runner uses the bound and
+  says so. Three platform packages were 2.4 to 2.9 times their tarball unpacked.
+
+**Item 16a settled how a version's files narrow.**
+
+- **`Ecosystem.bundledFiles(manifest, environments)` says which files of a version a bundle holds,**
+  given the environments it was resolved in, which `ResolvedPackage.environments` records. It
+  defaults to every file, so npm moves no conformance case. The engine applies it once a
+  resolution is complete, to every package, a lockfile's too, for which `environments` is
+  `[undefined]`. A package it keeps no file of keeps every file, with a warning, since a package
+  with none would leave the bundle short of it.
+- **PyPI selects a version for an environment only when one of its files installs there,** as pip
+  considers only compatible files: the file's own `requires-python` admits the interpreter, and a
+  wheel's tags fit it and the platforms. An sdist counts as installing on every platform where its
+  own `requires-python` admits the interpreter, and stays bundled until item 22. So a release gives
+  way to an older one only when none of its files installs there: no wheel fits, and it has no sdist
+  or its sdist's `requires-python` refuses the interpreter. A package no release of which has a file
+  there fails naming the environment and the platforms: `for Python 3.12 on linux-riscv64`. A page's `requires-python` is kept per file, by URL, since a
+  file installs only where its own admits the interpreter.
+- **Interpreter tags follow pip's compatible tags, with one exception.** `pyX` and `pyXY` up to the
+  series take no ABI, `cpXY` takes its own ABI or none, `abi3` takes `cpXY` from `XY` on, and `ppXY`
+  takes PyPy alone, so `cp312` never takes a PyPy wheel. A free-threaded `cp313t` wheel counts as
+  CPython 3.13's, which pip on the default build would not install: `--python` cannot name a
+  free-threaded build, and leaving its wheels out would leave them out of every bundle. For the
+  same reason PEP 803's `abi3t` takes `cpXY` from `XY` on, as `abi3` does. A macOS `fat3` wheel
+  holds x86_64 and i386, as packaging spells it since it corrected `fat32`.
+- **`--platform` keeps the wheels § 2.3 of the spec lists,** plain `linux_x86_64` and
+  `linux_aarch64` with the glibc ones, and `android-<cpu>` keeps `android_*` wheels. A wheel whose
+  name does not read is kept rather than guessed at. `win32` stays the shared name for every
+  Windows architecture, so the wheel tag `win32` is reached as `win32-ia32`.
+- **A raw wheel tag is a `--platform` value the PyPI plugin reads, carried as `PlatformFilter`'s
+  `raw`.** `core` parses the shared vocabulary and names no ecosystem, so a plugin's `readsPlatform`
+  claims the values `core` cannot read. A value no plugin claims is refused, naming the plugin's
+  example through `EcosystemHelp.platformTag`, and so is a tag for an architecture PyPI does not
+  know, so `linux_x64` is not taken for a tag that matches nothing. A tag reads as the machine it
+  names, as pip running there would install: the same tag, or one of its family and architecture
+  asking for no newer glibc, musl, macOS or Android API, and on macOS a universal wheel holding the
+  architecture. pip's own `--platform` widens only `manylinux2010`, `manylinux2014` and macOS
+  tags, which leaves a PEP 600 tag matching itself alone. An ecosystem that reads none of the values
+  given narrows nothing, so in `packall esbuild pypi:numpy --platform manylinux_2_28_x86_64` npm
+  keeps every binary, and a run with no package of the ecosystem that reads a value warns that it is
+  not used, as it does for `--registry`.
+- **PyPI's manifest options record `platforms`** as npm's do, from the same filter, so the merged
+  block holds one value.
+- **A package with no environment beside one with some is resolved for no one environment,** so a
+  lockfile's package a spec also reaches keeps every file the lockfile's graph would.
+- **`numpy` 2.2.6's first wheel's sidecar is recorded,** so a `pypib numpy` run against the fake
+  index resolves. The tests show narrowing through `--json`: without the sdist, a run narrowed to one
+  interpreter and one platform leaves one file, which the summary names as the package's `tarball`.
+- **Against pypi.org on 2026-11-13,** `packall -e pypi numpy==2.2.6 --python 3.12 --platform
+linux-x64` bundled 3 of numpy's 55 files: the manylinux and musllinux `cp312` x86-64 wheels and the
+  sdist, 55 MB. `cryptography==45.0.7 --python 3.12 --platform manylinux_2_28_aarch64` kept its
+  `cp37-abi3` and `cp311-abi3` manylinux aarch64 wheels and left out the musllinux ones.
+- **The walk changed, so it was timed.** `react-scripts@5.0.1 --dry-run`, 1,348 packages from npmjs,
+  took 50.4, 56.1 and 59.0 s on this item's walk and 50.0, 57.6 and 57.5 s on `next`'s, run
+  alternately on 2026-11-13.
+
+Three gaps are this item's own. A version's edges still come from the first file `metadataFiles`
+names, which may be a wheel the bundle leaves out, until 16b hands it the environment. The warning
+for a package whose files are all left out names the environments and not the platforms, since
+`core` does not know them, though PyPI's selection makes that path a guard. A macOS 11 or later
+wheel with a minor version, `macosx_14_2_arm64`, fits only a raw tag that names the same release.
+
 ### Phase 4 — make it complete
 
 | #   | Lands                                                                                                     |

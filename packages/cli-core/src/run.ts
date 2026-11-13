@@ -97,7 +97,7 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 			primary.help,
 		);
 		const specs = input.specs;
-		const platforms = yield* parsePlatforms(config.platform);
+		const platforms = yield* parsePlatforms(config.platform, command.ecosystems);
 
 		// Each ecosystem the input names fetches from a registry backend of its
 		// own, and only those backends are built. A lockfile's packages are the
@@ -116,11 +116,24 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 			const shown = redactCredentials(value);
 			return { text, shown, id: ecosystem?.id ?? primary.id };
 		});
-		const unused = registries.flatMap(({ id, shown }) =>
+		const unusedRegistries = registries.flatMap(({ id, shown }) =>
 			referenced.has(id)
 				? []
 				: `--registry ${shown} is not used: this run bundles no ${id} package.`,
 		);
+		// A platform only another ecosystem reads narrows nothing in a run that
+		// bundles none of that ecosystem's packages.
+		const unusedPlatforms = (platforms._tag === "All" ? [] : (platforms.raw ?? [])).flatMap(
+			(value) => {
+				const readers = command.ecosystems.filter(
+					(plugin) => plugin.readsPlatform?.(value) === true,
+				);
+				return readers.some((plugin) => referenced.has(plugin.id))
+					? []
+					: `--platform ${value} is not used: this run bundles no ${readers.map((plugin) => plugin.id).join(" or ")} package.`;
+			},
+		);
+		const unused = [...unusedRegistries, ...unusedPlatforms];
 
 		const backends = yield* Effect.forEach(used, (plugin) =>
 			Effect.map(

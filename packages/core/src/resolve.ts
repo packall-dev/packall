@@ -50,6 +50,14 @@ export type ResolvedPackage = {
 	/** The registry `manifest` came from, which serves the package's files. */
 	readonly registry: string;
 	readonly reasons: ReadonlyArray<Reason>;
+	/**
+	 * The environments the package was resolved in, each one of its
+	 * ecosystem's `environments()`. Absent where it was resolved for no one
+	 * environment, as a lockfile's packages are, and those of an ecosystem with
+	 * a single environment. `manifest.dists` holds the files the ecosystem
+	 * keeps for them.
+	 */
+	readonly environments?: ReadonlyArray<string> | undefined;
 };
 
 /** Something we could not include, reported rather than thrown. */
@@ -147,10 +155,33 @@ export const recordResolved = (
 		resolved.set(key, { ...pkg, reasons: [reason] });
 		return true;
 	}
-	if (!hasReason(existing.reasons, reason)) {
-		resolved.set(key, { ...existing, reasons: [...existing.reasons, reason] });
+	const reasons = hasReason(existing.reasons, reason)
+		? existing.reasons
+		: [...existing.reasons, reason];
+	const environments = mergeEnvironments(existing.environments, pkg.environments);
+	if (reasons !== existing.reasons || environments !== existing.environments) {
+		const { environments: _held, ...rest } = existing;
+		resolved.set(key, {
+			...rest,
+			reasons,
+			...(environments === undefined ? {} : { environments }),
+		});
 	}
 	return false;
+};
+
+/**
+ * `held` with each of `more` it lacks, or `held` itself when it lacks none.
+ * Either one absent stands for no one environment, which takes in every
+ * environment, so the merge is absent too.
+ */
+const mergeEnvironments = (
+	held: ReadonlyArray<string> | undefined,
+	more: ReadonlyArray<string> | undefined,
+): ReadonlyArray<string> | undefined => {
+	if (held === undefined || more === undefined) return undefined;
+	const added = more.filter((environment) => !held.includes(environment));
+	return added.length === 0 ? held : [...held, ...added];
 };
 
 const hasReason = (reasons: ReadonlyArray<Reason>, candidate: Reason): boolean =>
@@ -992,7 +1023,17 @@ const mergeTask = (
 			const { ecosystem } = task;
 			const pkg = { ecosystem, name: manifest.name, version: manifest.version };
 			const key = keyOf(pkg);
-			if (stage(state, run.staged, key, { ...pkg, manifest, registry }, task.reason)) {
+			const environments =
+				run.environment === undefined ? {} : { environments: [run.environment] };
+			if (
+				stage(
+					state,
+					run.staged,
+					key,
+					{ ...pkg, manifest, registry, ...environments },
+					task.reason,
+				)
+			) {
 				run.fresh += 1;
 				yield* Progress.emit({
 					_tag: "PackageResolved",
@@ -1378,6 +1419,35 @@ const resolveRoot = (
 		return rootResolution(spec, ecosystem, closures, fallible, options);
 	});
 
+/**
+ * A package with the files its ecosystem keeps for the environments it was
+ * resolved in. One none of whose files is kept keeps every file, and the run
+ * warns, since a package with no file would leave the bundle short of it.
+ */
+const withBundledFiles = (
+	state: WalkState,
+	pkg: ResolvedPackage,
+	options: ResolveOptions,
+): ResolvedPackage => {
+	const ecosystem = ecosystemOf(pkg.ecosystem, options.ecosystems);
+	const kept = ecosystem.bundledFiles(pkg.manifest, pkg.environments ?? [undefined]);
+	const [first, ...rest] = kept;
+	if (first === undefined) {
+		const printed = formatPackage(pkg, options.ecosystems);
+		const where =
+			pkg.environments === undefined
+				? "the platforms the run targets"
+				: pkg.environments.join(", ");
+		addWarning(state, {
+			from: printed,
+			message: `${printed} publishes no file for ${where}, so every file it publishes is bundled.`,
+		});
+		return pkg;
+	}
+	if (kept.length === pkg.manifest.dists.length) return pkg;
+	return { ...pkg, manifest: { ...pkg.manifest, dists: [first, ...rest] } };
+};
+
 /* -------------------------------------------------------------------------- */
 /* Entry point                                                                */
 /* -------------------------------------------------------------------------- */
@@ -1443,9 +1513,12 @@ export const resolveBeside = (
 
 		for (const spec of specs) roots.push(yield* resolveRoot(state, spec, options));
 
+		const packages = [...state.resolved.values()].map((pkg) =>
+			withBundledFiles(state, pkg, options),
+		);
 		return {
 			roots: [...roots, ...base.roots],
-			packages: [...state.resolved.values()].toSorted(compareResolved(options.ecosystems)),
+			packages: packages.toSorted(compareResolved(options.ecosystems)),
 			warnings: state.warnings,
 		};
 	});

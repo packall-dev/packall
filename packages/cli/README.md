@@ -62,7 +62,7 @@ verified by default; `--no-verify` is an explicit opt-out.
 | `--out DIR`        | Choose the output directory.                             |
 | `--layout KIND`    | Write `per-spec`, `single`, `dir`, or `flat` output.     |
 | `--all-versions`   | Bundle every published version matching a range.         |
-| `--platform LIST`  | Restrict optional dependencies to selected platforms.    |
+| `--platform LIST`  | Choose the platforms to bundle for.                      |
 | `--registry URL`   | Replace the default registry. Repeatable.                |
 | `--dry-run`        | Resolve and report without downloading.                  |
 | `--force`          | Replace existing output files.                           |

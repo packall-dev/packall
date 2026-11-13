@@ -20,7 +20,8 @@ import {
 import { defaultResolveOptions, type ResolveOptions } from "../src/options.js";
 import * as Progress from "../src/progress.js";
 import type { Registries } from "../src/registry.js";
-import { keyOf, resolve } from "../src/resolve.js";
+import type { ResolvedPackage } from "../src/resolve.js";
+import { keyOf, recordResolved, resolve } from "../src/resolve.js";
 import { defined } from "./defined.js";
 import { FakeEcosystem, fakeEcosystems, fakeEcosystemsWith, parseSpec } from "./fake-ecosystem.js";
 import {
@@ -696,6 +697,51 @@ const inEnvironments = (environments: ReadonlyArray<string>, oneVersion = false)
 /** As `inEnvironments`, for an ecosystem whose installations hold one version of each package. */
 const inOne = (environments: ReadonlyArray<string>) => inEnvironments(environments, true);
 
+describe("recordResolved — environments", () => {
+	const base: Omit<ResolvedPackage, "reasons"> = {
+		ecosystem: "fake",
+		name: "lib",
+		version: "1.0.0",
+		manifest: {
+			name: "lib",
+			version: "1.0.0",
+			edges: [],
+			metadata: {},
+			dists: [{ tarball: "t", filename: "f", hashes: [] }],
+		},
+		registry: "r",
+	};
+	const reason = { _tag: "Root", spec: "lib" } as const;
+	const merged = (
+		first: ReadonlyArray<string> | undefined,
+		second: ReadonlyArray<string> | undefined,
+	) => {
+		const resolved = new Map<string, ResolvedPackage>();
+		recordResolved(
+			resolved,
+			"k",
+			{ ...base, ...(first === undefined ? {} : { environments: first }) },
+			reason,
+		);
+		recordResolved(
+			resolved,
+			"k",
+			{ ...base, ...(second === undefined ? {} : { environments: second }) },
+			reason,
+		);
+		return resolved.get("k")?.environments;
+	};
+
+	it.each([
+		[["a"], ["b"], ["a", "b"]],
+		[["a"], ["a"], ["a"]],
+		[undefined, ["b"], undefined],
+		[["a"], undefined, undefined],
+	] as const)("merges %j with %j as %j", (first, second, expected) => {
+		expect(merged(first, second)).toEqual(expected);
+	});
+});
+
 describe("resolve — environments", () => {
 	it("walks a root in each environment and bundles the union", async () => {
 		const catalog: Catalog = {
@@ -745,6 +791,64 @@ describe("resolve — environments", () => {
 		expect.soft(root.versions).toEqual(["2.0.0", "1.0.0"]);
 		expect.soft([...root.closures.keys()]).toEqual(["2.0.0", "1.0.0"]);
 		expect.soft(names(resolution.packages)).toEqual(["lib@1.0.0", "lib@2.0.0"]);
+	});
+
+	it("records the environments each package was resolved in, and bundles the files its ecosystem keeps for them", async () => {
+		const catalog: Catalog = {
+			app: { "1.0.0": { dependencies: { lib: "in:current@1.0.0" } } },
+			lib: {
+				"1.0.0": {
+					files: [
+						{ filename: "lib-1.0.0.current.tgz" },
+						{ filename: "lib-1.0.0.legacy.tgz" },
+						{ filename: "lib-1.0.0.tgz" },
+					],
+				},
+			},
+		};
+		const resolution = await run(
+			resolve([parseSpec("app@1.0.0")], inEnvironments(["current", "legacy"])),
+			catalog,
+		);
+		const [app, lib] = resolution.packages;
+
+		expect.soft(app?.environments).toEqual(["current", "legacy"]);
+		expect.soft(lib?.environments).toEqual(["current"]);
+		expect
+			.soft(lib?.manifest.dists.map((dist) => dist.filename))
+			.toEqual(["lib-1.0.0.current.tgz", "lib-1.0.0.tgz"]);
+		expect.soft(resolution.warnings).toEqual([]);
+	});
+
+	it("bundles every file of a package its ecosystem keeps none of, and says so", async () => {
+		const catalog: Catalog = {
+			app: { "1.0.0": { dependencies: { lib: "in:current@1.0.0" } } },
+			lib: { "1.0.0": { files: [{ filename: "lib-1.0.0.legacy.tgz" }] } },
+		};
+		const resolution = await run(
+			resolve([parseSpec("app@1.0.0")], inEnvironments(["current", "legacy"])),
+			catalog,
+		);
+
+		expect
+			.soft(resolution.packages[1]?.manifest.dists.map((dist) => dist.filename))
+			.toEqual(["lib-1.0.0.legacy.tgz"]);
+		expect.soft(resolution.warnings).toEqual([
+			{
+				from: "lib@1.0.0",
+				message:
+					"lib@1.0.0 publishes no file for current, so every file it publishes is bundled.",
+			},
+		]);
+	});
+
+	it("records no environment for a package of an ecosystem with one", async () => {
+		const resolution = await run(resolve([parseSpec("app@1.0.0")], opts()), {
+			app: { "1.0.0": { dependencies: { lib: "1.0.0" } } },
+			lib: { "1.0.0": {} },
+		});
+
+		expect(resolution.packages.map((pkg) => pkg.environments)).toEqual([undefined, undefined]);
 	});
 
 	it("lists a root's versions best first, whichever environment selected each", async () => {

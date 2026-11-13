@@ -196,7 +196,7 @@ describe("parseProjectPage", () => {
 		expect.soft(Object.keys(result.packument.versions)).toHaveLength(5);
 	});
 
-	it("keeps each requires-python a version's files give once, and none as empty", () => {
+	it("keeps the requires-python each file gives by its URL, and none as empty", () => {
 		const result = parseProjectPage(
 			page([
 				file("requests-1.0-py3-none-any.whl", { "requires-python": " >=3.8 " }),
@@ -208,10 +208,14 @@ describe("parseProjectPage", () => {
 		);
 		if (result._tag !== "Read") throw new Error(`not read: ${result._tag}`);
 
-		expect
-			.soft(result.packument.versions["1.0"]?.metadata.requiresPython)
-			.toEqual([">=3.8", ""]);
-		expect.soft(result.packument.versions["2.0"]?.metadata.requiresPython).toEqual([""]);
+		expect.soft(result.packument.versions["1.0"]?.metadata.requiresPython).toEqual({
+			"https://files.example/requests-1.0-py3-none-any.whl": ">=3.8",
+			"https://files.example/requests-1.0.tar.gz": ">=3.8",
+			"https://files.example/requests-1.0.zip": "",
+		});
+		expect.soft(result.packument.versions["2.0"]?.metadata.requiresPython).toEqual({
+			"https://files.example/requests-2.0.tar.gz": "",
+		});
 	});
 
 	it("leaves out a file it cannot name, download or place", () => {

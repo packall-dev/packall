@@ -61,4 +61,14 @@ describe("isIncluded", () => {
 		]);
 		expect(isIncluded({ os: ["darwin"], cpu: ["arm64"] }, filter)).toBe(true);
 	});
+
+	it("keeps everything when every value given was another ecosystem's own", () => {
+		const filter = platformTargets([], ["manylinux_2_28_x86_64"]);
+		expect(isIncluded({ os: ["win32"], cpu: ["ia32"] }, filter)).toBe(true);
+	});
+
+	it("narrows by the shared targets beside another ecosystem's values", () => {
+		const filter = platformTargets([{ os: "linux", cpu: "x64" }], ["manylinux_2_28_x86_64"]);
+		expect(isIncluded({ os: ["win32"], cpu: ["ia32"] }, filter)).toBe(false);
+	});
 });

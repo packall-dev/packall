@@ -30,6 +30,7 @@ import { makeEcosystems } from "@packall/core";
 import type { NpmDist } from "@packall/npm";
 import { NpmEcosystem } from "@packall/npm";
 import { npmPlugin } from "@packall/npm/command";
+import { pypiPlugin } from "@packall/pypi/command";
 
 const npm = new NpmEcosystem();
 
@@ -278,6 +279,30 @@ describe("parsePlatforms", () => {
 		await expect(
 			runEffect(parsePlatforms(["linux-x64,nonsense,also-bad-here-too"])),
 		).rejects.toThrow(/nonsense/);
+	});
+
+	it("keeps a value a plugin reads as its own beside the shared targets, lowercased, once", async () => {
+		expect(
+			await runEffect(
+				parsePlatforms(
+					["linux-x64,Manylinux_2_28_x86_64", "manylinux_2_28_x86_64"],
+					[npmPlugin, pypiPlugin],
+				),
+			),
+		).toEqual({
+			_tag: "Targets",
+			targets: [{ os: "linux", cpu: "x64" }],
+			raw: ["manylinux_2_28_x86_64"],
+		});
+	});
+
+	it("refuses a wheel tag when no plugin reads one, and names the tags a plugin reads", async () => {
+		await expect(
+			runEffect(parsePlatforms(["manylinux_2_28_x86_64"], [npmPlugin])),
+		).rejects.toThrow("Unrecognised --platform value(s): manylinux_2_28_x86_64\n");
+		await expect(
+			runEffect(parsePlatforms(["nonsense"], [npmPlugin, pypiPlugin])),
+		).rejects.toThrow("Or a PyPI platform tag: manylinux_2_28_x86_64");
 	});
 });
 

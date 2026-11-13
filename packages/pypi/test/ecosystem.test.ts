@@ -2,7 +2,7 @@ import * as Result from "effect/Result";
 import { describe, expect, it } from "vitest";
 
 import type { Edge, PackageDist, Selector, VersionSelection } from "@packall/core";
-import { HashEncoding, Layout } from "@packall/core";
+import { HashEncoding, Layout, parsePlatformTarget, platformTargets } from "@packall/core";
 import { PypiEcosystem } from "../src/ecosystem.js";
 import type { PypiEdgeMetadata } from "../src/metadata/core-metadata.js";
 import type { PypiManifest, PypiPackument } from "../src/project-page.js";
@@ -26,7 +26,7 @@ const manifest = (version: string, yanked = false): PypiManifest => ({
 	name: "requests",
 	version,
 	edges: [],
-	metadata: { yanked, spellings: [version], requiresPython: [""] },
+	metadata: { yanked, spellings: [version], requiresPython: {} },
 	dists: [wheel],
 });
 
@@ -494,7 +494,11 @@ describe("environments", () => {
 	const fitting = (version: string, requiresPython: string): PypiManifest => ({
 		...manifest(version),
 		name: "numpy",
-		metadata: { yanked: false, spellings: [version], requiresPython: [requiresPython] },
+		metadata: {
+			yanked: false,
+			spellings: [version],
+			requiresPython: { [wheel.tarball]: requiresPython },
+		},
 	});
 	const numpy: PypiPackument = {
 		name: "numpy",
@@ -521,7 +525,9 @@ describe("environments", () => {
 
 	it("holds one version of each project, and records the interpreters as asked for", () => {
 		expect.soft(interpreters.installsOneVersion).toBe(true);
-		expect.soft(interpreters.manifestOptions()).toEqual({ python: ["3.12", "cp39"] });
+		expect
+			.soft(interpreters.manifestOptions())
+			.toEqual({ python: ["3.12", "cp39"], platforms: "all" });
 	});
 
 	it.each([
@@ -564,8 +570,12 @@ describe("environments", () => {
 					metadata: {
 						yanked: false,
 						spellings: ["3.0.0"],
-						requiresPython: [">=4", "not a specifier"],
+						requiresPython: {
+							[wheel.tarball]: ">=4",
+							[sdist.tarball]: "not a specifier",
+						},
 					},
+					dists: [wheel, sdist],
 				},
 			},
 		};
@@ -645,6 +655,122 @@ describe("readInputFile", () => {
 
 		expect(Result.isFailure(result) && result.failure.message).toContain(
 			"Python input files are not supported yet",
+		);
+	});
+});
+
+/** A file of numpy 2.2.6 under `filename`. */
+const numpyFile = (filename: string): PackageDist => ({
+	tarball: `https://files.example/${filename}`,
+	filename,
+	hashes: [],
+});
+
+const filenames = (dists: ReadonlyArray<PackageDist>) => dists.map((dist) => dist.filename);
+
+describe("wheel tags and platforms", () => {
+	const files = [
+		"numpy-2.2.6-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+		"numpy-2.2.6-cp312-cp312-win_amd64.whl",
+		"numpy-2.2.6-cp313-cp313-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+		"numpy-2.2.6-pp310-pypy310_pp73-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+		"numpy-2.2.6.tar.gz",
+	].map(numpyFile);
+	const [linux312, windows312, linux313, pypyLinux, numpySdist] = files;
+	/** numpy 2.2.6 with `files`, each needing Python 3.10 or later unless `requires` says otherwise. */
+	const numpy = (
+		dists: ReadonlyArray<PackageDist> = files,
+		requires: Readonly<Record<string, string>> = {},
+	): PypiManifest => ({
+		name: "numpy",
+		version: "2.2.6",
+		edges: [],
+		metadata: {
+			yanked: false,
+			spellings: ["2.2.6"],
+			requiresPython: Object.fromEntries(
+				dists.map((dist) => [dist.tarball, requires[dist.filename] ?? ">=3.10"]),
+			),
+		},
+		dists: [dists[0] ?? wheel, ...dists.slice(1)],
+	});
+	const targeting = (python: ReadonlyArray<string>, ...platforms: ReadonlyArray<string>) =>
+		new PypiEcosystem({
+			python: targets(...python),
+			platforms: platformTargets(
+				platforms.flatMap((value) => parsePlatformTarget(value) ?? []),
+				platforms.filter((value) => parsePlatformTarget(value) === null),
+			),
+		});
+	it.each([
+		[["3.12"], ["linux-x64"], ["Python 3.12"], [linux312, numpySdist]],
+		[["3.12"], ["win32"], ["Python 3.12"], [windows312, numpySdist]],
+		[
+			["3.12", "3.13"],
+			["linux-x64"],
+			["Python 3.12", "Python 3.13"],
+			[linux312, linux313, numpySdist],
+		],
+		[["3.10"], ["linux-x64"], ["Python 3.10"], [pypyLinux, numpySdist]],
+		[["cp310"], ["linux-x64"], ["CPython 3.10"], [numpySdist]],
+		[["3.12"], ["linux-arm64"], ["Python 3.12"], [numpySdist]],
+		[["3.12"], ["manylinux_2_28_x86_64"], ["Python 3.12"], [linux312, numpySdist]],
+		[["3.12"], ["linux-x64"], [undefined], [linux312, linux313, pypyLinux, numpySdist]],
+	] as const)(
+		"for --python %j --platform %j, bundles in %j only the files that install there",
+		(python, platforms, environments, kept) => {
+			expect(
+				filenames(targeting(python, ...platforms).bundledFiles(numpy(), environments)),
+			).toEqual(filenames(kept.flatMap((dist) => dist ?? [])));
+		},
+	);
+
+	it("bundles every file a platform-less, interpreter-less environment takes", () => {
+		expect(filenames(pypi.bundledFiles(numpy(), [undefined]))).toEqual(filenames(files));
+	});
+
+	it("leaves out a file whose own requires-python refuses every interpreter it was resolved for", () => {
+		const strict = numpy(files, { "numpy-2.2.6.tar.gz": ">=3.13" });
+
+		expect(filenames(targeting(["3.12"]).bundledFiles(strict, ["Python 3.12"]))).toEqual(
+			filenames([linux312, windows312].flatMap((dist) => dist ?? [])),
+		);
+	});
+
+	it("selects only a version with a file that installs on the platforms the run targets", () => {
+		const wheelsOnly: PypiPackument = {
+			name: "numpy",
+			distTags: {},
+			versions: {
+				"2.2.6": numpy([linux312, windows312].flatMap((dist) => dist ?? [])),
+			},
+		};
+		const selected = (ecosystem: PypiEcosystem) =>
+			ecosystem.selectVersions(
+				wheelsOnly,
+				{ _tag: "Range", range: ">=2" },
+				{ all: false, includePrerelease: false, environment: "Python 3.12" },
+			);
+
+		expect.soft(selected(targeting(["3.12"], "win32"))).toEqual(Result.succeed(["2.2.6"]));
+		const refused = selected(targeting(["3.12"], "darwin-arm64"));
+		expect
+			.soft(Result.isFailure(refused) && refused.failure.message)
+			.toBe(
+				'No published version of numpy satisfies ">=2" for Python 3.12 on darwin-arm64. Most recent published versions: 2.2.6',
+			);
+	});
+
+	it("names the platforms a version's wheels are built for", () => {
+		expect(pypi.platformsOf(numpy())).toEqual(["linux-x64", "win32-x64"]);
+	});
+
+	it("records the platforms in the manifest as npm does", () => {
+		expect(targeting(["3.12"], "linux-x64", "manylinux_2_28_x86_64").manifestOptions()).toEqual(
+			{
+				python: ["3.12"],
+				platforms: "linux-x64,manylinux_2_28_x86_64",
+			},
 		);
 	});
 });

@@ -18,6 +18,12 @@ export type EcosystemHelp = {
 	readonly lockfileFormats: ReadonlyArray<string>;
 	/** What `--prod` leaves out of the manifest, as an instruction: `skip devDependencies`. */
 	readonly prod: string;
+	/**
+	 * A platform as the ecosystem names it in a vocabulary of its own, which
+	 * `--platform` takes beside the shared one: `manylinux_2_28_x86_64`.
+	 * Absent for an ecosystem with none.
+	 */
+	readonly platformTag?: string | undefined;
 };
 
 /** An ecosystem's id, and what help says about it. */
@@ -79,6 +85,21 @@ export const lockfileDescription = (ecosystems: CommandHelp): string => {
 		...(formats.length === 0 ? [] : [`${anyOf(formats)} requires that one`]),
 		"or pass a path",
 	].join(" · ");
+};
+
+/** `a PyPI platform tag: manylinux_2_28_x86_64` for each ecosystem with a vocabulary of its own. */
+export const platformTagsOf = (ecosystems: ReadonlyArray<HelpSource>): ReadonlyArray<string> =>
+	ecosystems.flatMap(({ help: own }) =>
+		own.platformTag === undefined ? [] : `a ${own.name} platform tag: ${own.platformTag}`,
+	);
+
+export const platformDescription = (ecosystems: CommandHelp): string => {
+	const tags = platformTagsOf(ecosystems);
+	return (
+		"Platforms to bundle for: win32,linux (every arch) · linux-x64 · linux-x64-musl" +
+		tags.map((tag) => ` · ${tag}`).join("") +
+		" (default: all)"
+	);
 };
 
 /** The files `--file` reads for one ecosystem, as its refusal of any other names them. */

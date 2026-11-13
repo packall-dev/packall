@@ -51,3 +51,7 @@ export const withSize = (project: Project, filename: string, size: number): Proj
 /** `project` with a page that lists no wheel, so each version is read from its sdist. */
 export const withoutWheels = (project: Project): Project =>
 	editFiles(project, (file) => (file.filename.endsWith(".whl") ? undefined : file));
+
+/** `project` with a page that lists no sdist, so each version is installed from its wheels alone. */
+export const withoutSdists = (project: Project): Project =>
+	editFiles(project, (file) => (file.filename.endsWith(".whl") ? file : undefined));
