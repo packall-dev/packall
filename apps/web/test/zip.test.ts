@@ -1,3 +1,4 @@
+import { isZipError } from "effect/encoding/Zip";
 import { describe, expect, it } from "vitest";
 
 import { createZip } from "../src/features/runner/shell/zip";
@@ -25,8 +26,8 @@ const storedEntries = (zip: Uint8Array): ReadonlyMap<string, string> => {
 };
 
 describe("createZip", () => {
-	it("keeps each artifact's folder path", () => {
-		const zip = createZip([
+	it("keeps each artifact's folder path", async () => {
+		const zip = await createZip([
 			{ path: "react/@19.2.8.tgz", bytes: text("react") },
 			{ path: "bundle/react/@19.2.8.tgz", bytes: text("bundle") },
 			{ path: "IMPORT.md", bytes: text("guide") },
@@ -47,5 +48,25 @@ describe("createZip", () => {
 				["bundle-manifest.json", "manifest"],
 			]),
 		);
+	});
+
+	it("writes the same bytes for the same entries", async () => {
+		const entries = [{ path: "a/b.tgz", bytes: text("b") }];
+
+		expect(await createZip(entries)).toEqual(await createZip(entries));
+	});
+
+	it("writes a Windows-style path with forward slashes", async () => {
+		const zip = await createZip([{ path: "a\\b.tgz", bytes: text("b") }]);
+
+		expect(storedEntries(zip)).toEqual(new Map([["a/b.tgz", "b"]]));
+	});
+
+	it("fails with a ZipError for a path it refuses", async () => {
+		const error: unknown = await createZip([{ path: "/etc/passwd", bytes: text("x") }]).catch(
+			(cause: unknown) => cause,
+		);
+
+		expect(isZipError(error)).toBe(true);
 	});
 });

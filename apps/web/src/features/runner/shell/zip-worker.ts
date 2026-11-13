@@ -2,13 +2,16 @@ import { createZip } from "./zip";
 
 type Entry = { readonly path: string; readonly bytes: Uint8Array };
 
+/** What `zip.worker.ts` sends back: the archive, or why there is none. */
+type Reply = { readonly zip: Uint8Array } | { readonly error: string };
+
 /** Builds a ZIP away from the UI thread, where checksumming large files cannot freeze the page. */
 export const createZipInWorker = (
 	entries: ReadonlyArray<Entry>,
 	signal?: AbortSignal,
 ): Promise<Uint8Array> => {
 	if (signal?.aborted === true) return Promise.reject(signal.reason);
-	if (typeof Worker === "undefined") return Promise.resolve(createZip(entries));
+	if (typeof Worker === "undefined") return createZip(entries);
 
 	return new Promise((resolve, reject) => {
 		const worker = new Worker(new URL("./zip.worker.ts", import.meta.url), {
@@ -23,9 +26,10 @@ export const createZipInWorker = (
 			reject(signal?.reason);
 		};
 
-		worker.addEventListener("message", (event: MessageEvent<Uint8Array>) => {
+		worker.addEventListener("message", (event: MessageEvent<Reply>) => {
 			finish();
-			resolve(event.data);
+			if ("zip" in event.data) resolve(event.data.zip);
+			else reject(new Error(event.data.error));
 		});
 		worker.addEventListener("error", (event) => {
 			finish();
