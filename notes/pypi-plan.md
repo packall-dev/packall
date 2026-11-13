@@ -1191,6 +1191,19 @@ before any of them:
 - **`numpy` 2.2.6's first wheel's sidecar is recorded,** so a `pypib numpy` run against the fake
   index resolves. The tests show narrowing through `--json`: without the sdist, a run narrowed to one
   interpreter and one platform leaves one file, which the summary names as the package's `tarball`.
+- **Against pypi.org on 2026-11-13,** `packall -e pypi numpy==2.2.6 --python 3.12 --platform
+linux-x64` bundled 3 of numpy's 55 files: the manylinux and musllinux `cp312` x86-64 wheels and the
+  sdist, 55 MB. `cryptography==45.0.7 --python 3.12 --platform manylinux_2_28_aarch64` kept its
+  `cp37-abi3` and `cp311-abi3` manylinux aarch64 wheels and left out the musllinux ones.
+- **The walk changed, so it was timed.** `react-scripts@5.0.1 --dry-run`, 1,348 packages from npmjs,
+  took 50.4, 56.1 and 59.0 s on this item's walk and 50.0, 57.6 and 57.5 s on `next`'s, run
+  alternately on 2026-11-13.
+
+Three gaps are this item's own. A version's edges still come from the first file `metadataFiles`
+names, which may be a wheel the bundle leaves out, until 16b hands it the environment. The warning
+for a package whose files are all left out names the environments and not the platforms, since
+`core` does not know them, though PyPI's selection makes that path a guard. A macOS 11 or later
+wheel with a minor version, `macosx_14_2_arm64`, fits only a raw tag that names the same release.
 
 ### Phase 4 — make it complete
 
