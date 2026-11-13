@@ -1159,9 +1159,10 @@ before any of them:
 - **PyPI selects a version for an environment only when one of its files installs there,** as pip
   considers only compatible files: the file's own `requires-python` admits the interpreter, and a
   wheel's tags fit it and the platforms. An sdist counts as installing on every platform where its
-  own `requires-python` admits the interpreter, and stays bundled until item 22, so only a release
-  that publishes wheels alone, none of them for the target, gives way to an older one. One with no file there fails naming the environment and the platforms:
-  `for Python 3.12 on linux-riscv64`. A page's `requires-python` is kept per file, by URL, since a
+  own `requires-python` admits the interpreter, and stays bundled until item 22. So a release gives
+  way to an older one only when none of its files installs there: no wheel fits, and it has no sdist
+  or its sdist's `requires-python` refuses the interpreter. A package no release of which has a file
+  there fails naming the environment and the platforms: `for Python 3.12 on linux-riscv64`. A page's `requires-python` is kept per file, by URL, since a
   file installs only where its own admits the interpreter.
 - **Interpreter tags follow pip's compatible tags, with one exception.** `pyX` and `pyXY` up to the
   series take no ABI, `cpXY` takes its own ABI or none, `abi3` takes `cpXY` from `XY` on, and `ppXY`
