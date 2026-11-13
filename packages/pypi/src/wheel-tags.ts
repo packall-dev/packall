@@ -269,6 +269,17 @@ export const platformsOfTag = (platform: string): ReadonlyArray<string> => {
 	return read.cpus.map((cpu) => `${read.os}-${cpu}${suffix}`);
 };
 
+/**
+ * The machines a wheel platform tag names, as shared targets: one for
+ * `manylinux_2_28_x86_64`, two for `macosx_11_0_universal2`, and none for
+ * `any` or a tag the shared vocabulary has no word for.
+ */
+export const targetsOfTag = (platform: string): ReadonlyArray<PlatformTarget> => {
+	const read = readPlatform(platform);
+	if (read === undefined) return [];
+	return read.cpus.map((cpu) => ({ os: read.os, cpu, libc: read.libc }));
+};
+
 const RAW_TAG_RE =
 	/^(?:win32|win_amd64|win_arm64|(?:manylinux(?:1|2010|2014|_\d+_\d+)|musllinux_\d+_\d+|linux|macosx_\d+_\d+|android_\d+)_[a-z0-9_]+)$/;
 

@@ -1,7 +1,8 @@
+import type { Ecosystem } from "./ecosystem/ecosystem.js";
 import { ecosystemOf, formatSpec } from "./ecosystem/ecosystems.js";
 import { bundlePath } from "./layout.js";
 import type { BundleOptions } from "./options.js";
-import type { PackageKey, Resolution, ResolvedPackage } from "./resolve.js";
+import type { PackageKey, Resolution, ResolvedPackage, RootResolution } from "./resolve.js";
 import { keyOf } from "./resolve.js";
 
 /** Schema version, bumped when the shape changes incompatibly. */
@@ -42,6 +43,8 @@ export type BundleManifest = {
 		readonly spec: string;
 		readonly versions: ReadonlyArray<string>;
 		readonly packageCount: number;
+		/** The environments the spec is bundled for, where its ecosystem names them: `Python 3.12`. */
+		readonly environments?: ReadonlyArray<string> | undefined;
 	}>;
 	/**
 	 * The options the run was made with. Each ecosystem in the run adds its own
@@ -70,19 +73,40 @@ const formatReasons = (pkg: ResolvedPackage): ReadonlyArray<string> =>
 	);
 
 /**
- * The options of every ecosystem a root resolved in, merged in root order. A
- * run with no roots has the default ecosystem's.
+ * The environments of `ecosystem` its roots are bundled for, in the order
+ * `environments()` lists them. A root that names none stands for every one.
+ */
+const environmentsOf = (
+	ecosystem: Ecosystem,
+	roots: ReadonlyArray<RootResolution>,
+): ReadonlyArray<string | undefined> => {
+	const all = ecosystem.environments();
+	const named = roots.map((root) => root.environments);
+	if (named.some((environments) => environments === undefined)) return all;
+	const held = new Set(named.flat());
+	return all.filter((environment) => environment !== undefined && held.has(environment));
+};
+
+/**
+ * The options of every ecosystem a root resolved in, merged in root order,
+ * each given the environments its roots are bundled for. A run with no roots
+ * has the default ecosystem's, for every environment it has.
  */
 const ecosystemOptions = (
 	resolution: Resolution,
 	options: BundleOptions,
 ): Readonly<Record<string, unknown>> => {
 	const ids = new Set(resolution.roots.map((root) => root.ecosystem));
-	if (ids.size === 0) return options.ecosystems.default.manifestOptions();
+	const { default: fallback } = options.ecosystems;
+	if (ids.size === 0) return fallback.manifestOptions(fallback.environments());
 
 	return Object.assign(
 		{},
-		...[...ids].map((id) => ecosystemOf(id, options.ecosystems).manifestOptions()),
+		...[...ids].map((id) => {
+			const ecosystem = ecosystemOf(id, options.ecosystems);
+			const roots = resolution.roots.filter((root) => root.ecosystem === id);
+			return ecosystem.manifestOptions(environmentsOf(ecosystem, roots));
+		}),
 	);
 };
 
@@ -131,6 +155,7 @@ export const buildManifest = (input: {
 			spec: formatSpec(root.spec, input.options.ecosystems),
 			versions: root.versions,
 			packageCount: root.closure.filter((key) => includedKeys.has(key)).length,
+			...(root.environments === undefined ? {} : { environments: root.environments }),
 		})),
 		options: {
 			layout: input.options.layout,

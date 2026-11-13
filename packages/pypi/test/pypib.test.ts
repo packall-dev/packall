@@ -19,9 +19,18 @@ import { pypibCommand } from "../src/command/pypib.js";
 import { DEFAULT_INDEX } from "../src/registry.js";
 import type { Project } from "./fake-index.js";
 import { makeFakeIndex } from "./fake-index.js";
-import { recorded, servable, withoutSdists, withoutWheels } from "./fixtures.js";
+import { recorded, servable, standingIn, withoutSdists, withoutWheels } from "./fixtures.js";
 
 const WHEEL = "requests-2.32.3-py3-none-any.whl";
+
+/** The files of numpy 2.2.6 a test serves: a macOS wheel for each of 3.10 to 3.13, and the sdist. */
+const NUMPY_FILES = [
+	"numpy-2.2.6-cp310-cp310-macosx_10_9_x86_64.whl",
+	"numpy-2.2.6-cp311-cp311-macosx_10_9_x86_64.whl",
+	"numpy-2.2.6-cp312-cp312-macosx_10_13_x86_64.whl",
+	"numpy-2.2.6-cp313-cp313-macosx_10_13_x86_64.whl",
+	"numpy-2.2.6.tar.gz",
+];
 const SDIST = "requests-2.32.3.tar.gz";
 
 /** requests' four dependencies, each at the one version recorded, served by its one wheel. */
@@ -283,7 +292,9 @@ describe("pypib", () => {
 
 		expect
 			.soft(printed)
-			.toContain("  python: 3.8–3.15, every interpreter (--python narrows it)");
+			.toContain(
+				"  python: 3.8–3.15, less those a spec's compiled wheels leave out (--python names them)",
+			);
 		// The recorded urllib3 needs Python 3.10, and the recorded idna 3.9.
 		expect
 			.soft(printed)
@@ -318,6 +329,68 @@ describe("pypib", () => {
 		const manifest = JSON.parse(await readFile(join(out, "bundle-manifest.json"), "utf8"));
 
 		expect(manifest.options).toMatchObject({ python: ["3.12"] });
+	});
+
+	it("keeps, without --python, only the interpreters a spec's compiled wheels serve, and records them and the default as their source", async () => {
+		const out = join(dir, "out");
+		const { printed } = await pypib(
+			["numpy==2.2.6", "--layout", "flat", "--out", out],
+			standingIn(recorded("numpy"), NUMPY_FILES),
+			[],
+		);
+		const manifest = JSON.parse(await readFile(join(out, "bundle-manifest.json"), "utf8"));
+
+		expect.soft(printed).not.toContain("warning:");
+		expect.soft(manifest.options).toMatchObject({
+			python: ["3.13", "3.12", "3.11", "3.10"],
+			pythonFrom: "default",
+		});
+		expect.soft(manifest.roots).toEqual([
+			{
+				spec: "numpy==2.2.6",
+				versions: ["2.2.6"],
+				packageCount: 1,
+				environments: ["Python 3.13", "Python 3.12", "Python 3.11", "Python 3.10"],
+			},
+		]);
+		expect
+			.soft((await readdir(out)).toSorted())
+			.toEqual([...NUMPY_FILES, "IMPORT.md", "bundle-manifest.json"].toSorted());
+	});
+
+	it("does not name the interpreters it kept in the command to run again", async () => {
+		const { printed } = await pypib(
+			["numpy==2.2.6", "--dry-run"],
+			standingIn(recorded("numpy"), NUMPY_FILES),
+			[],
+		);
+
+		expect.soft(printed).toContain("numpy → 2.2.6  (1 package in closure)");
+		expect.soft(printed).toMatch(/^\s*pypib numpy==2\.2\.6$/m);
+	});
+
+	it("records --python as the source of the interpreters it names", async () => {
+		const out = join(dir, "out");
+		await pypib(["requests==2.32.3", "--python", "3.12", "--layout", "flat", "--out", out]);
+		const manifest = JSON.parse(await readFile(join(out, "bundle-manifest.json"), "utf8"));
+
+		expect.soft(manifest.options).toMatchObject({ python: ["3.12"], pythonFrom: "--python" });
+		expect.soft(manifest.roots[0].environments).toEqual(["Python 3.12"]);
+	});
+
+	it("keeps every interpreter, and says why, when a spec's compiled wheels serve none of them", async () => {
+		const { printed } = await pypib(
+			["numpy==2.2.6", "--platform", "linux-riscv64", "--dry-run"],
+			standingIn(recorded("numpy"), NUMPY_FILES),
+			[],
+		);
+
+		expect
+			.soft(printed)
+			.toContain(
+				"warning: numpy==2.2.6 is bundled for every environment it was resolved in, though none suits every package it needs: numpy==2.2.6 publishes compiled wheels, and none for Python 3.15 on linux-riscv64;",
+			);
+		expect.soft(printed).toContain("numpy → 2.2.6  (1 package in closure)");
 	});
 
 	it("refuses a --python value that names no interpreter before asking the index", async () => {

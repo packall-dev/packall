@@ -25,7 +25,7 @@ const pypiDescriptors = {
 	python: {
 		name: "python",
 		metavar: "LIST",
-		description: `Interpreters to resolve for, each on its own: 3.12 · 3.11,3.12 · 3.10-3.13 · cp312 (CPython only) · all (default: all, ${PYTHON_VERSIONS.at(-1)} to ${PYTHON_VERSIONS[0]})`,
+		description: `Interpreters to resolve for, each on its own: 3.12 · 3.11,3.12 · 3.10-3.13 · cp312 (CPython only) · all (default: ${PYTHON_VERSIONS.at(-1)} to ${PYTHON_VERSIONS[0]}, less those a spec's compiled wheels leave out)`,
 		group: FlagGroup.Selection,
 		type: { _tag: "TextList" },
 		ecosystem: id,
@@ -51,7 +51,7 @@ const parsePython = (
 /** The line a run prints to say which interpreters it resolves for. */
 const pythonNote = (values: ReadonlyArray<string>, targets: ReadonlyArray<PythonTarget>): string =>
 	values.length === 0
-		? `python: ${PYTHON_VERSIONS.at(-1)}–${PYTHON_VERSIONS[0]}, every interpreter (--python narrows it)`
+		? `python: ${PYTHON_VERSIONS.at(-1)}–${PYTHON_VERSIONS[0]}, less those a spec's compiled wheels leave out (--python names them)`
 		: `python: ${targets.map((target) => target.asked).join(", ")}`;
 
 const isIndexUrl = (value: string): boolean =>
@@ -99,8 +99,9 @@ const unaskedWarning = (index: string, first: string): string =>
  *
  * Its `--registry` values are the indexes to ask: the first, and the ones after
  * it only with `--registry-fallback`. `https://pypi.org/simple/` without any.
- * `--python` names the interpreters a bundle installs into, every one of
- * `PYTHON_VERSIONS` without it, and `--platform` the platforms, which it also
+ * `--python` names the interpreters a bundle installs into. Without it, a spec
+ * installs into every one of `PYTHON_VERSIONS` its compiled wheels serve, as
+ * `PypiEcosystem` narrows them. `--platform` names the platforms, which it also
  * takes as wheel platform tags. The host supplies `Transport`, which opens the
  * connection, and `Digest`, which checks a sidecar or an sdist against the digest
  * the index gives for it, where it gives one, before it is read.
@@ -120,9 +121,14 @@ export const pypiPlugin = definePlugin({
 	readsPlatform: isWheelPlatformTag,
 	// A value that names no interpreter is refused when the backend is built,
 	// which a run that bundles from PyPI always does first.
+	// No `--python` leaves `python` absent, which is what lets the ecosystem
+	// narrow the interpreters for each spec.
 	ecosystem: ({ flags, platforms }) =>
 		new PypiEcosystem({
-			python: Result.getOrElse(parsePythonTargets(flags.python), () => undefined),
+			python:
+				flags.python.length === 0
+					? undefined
+					: Result.getOrElse(parsePythonTargets(flags.python), () => undefined),
 			platforms,
 		}),
 	preflightTimeoutMs: connectTimeoutFor,

@@ -459,7 +459,10 @@ describe("edges", () => {
 	});
 
 	it("reads a version's dependencies from its wheels first", () => {
-		const files = pypi.metadataFiles({ ...manifest("2.32.3"), dists: [sdist, wheel] });
+		const files = pypi.metadataFiles(
+			{ ...manifest("2.32.3"), dists: [sdist, wheel] },
+			undefined,
+		);
 
 		expect(files.map((dist) => dist.filename)).toEqual([wheel.filename, sdist.filename]);
 	});
@@ -525,9 +528,11 @@ describe("environments", () => {
 
 	it("holds one version of each project, and records the interpreters as asked for", () => {
 		expect.soft(interpreters.installsOneVersion).toBe(true);
-		expect
-			.soft(interpreters.manifestOptions())
-			.toEqual({ python: ["3.12", "cp39"], platforms: "all" });
+		expect.soft(interpreters.manifestOptions(interpreters.environments())).toEqual({
+			python: ["3.12", "cp39"],
+			pythonFrom: "--python",
+			platforms: "all",
+		});
 	});
 
 	it.each([
@@ -703,18 +708,24 @@ describe("wheel tags and platforms", () => {
 			),
 		});
 	it.each([
-		[["3.12"], ["linux-x64"], ["Python 3.12"], [linux312, numpySdist]],
-		[["3.12"], ["win32"], ["Python 3.12"], [windows312, numpySdist]],
+		[["3.12"], ["linux-x64"], ["Python 3.12 on linux-x64"], [linux312, numpySdist]],
+		[["3.12"], ["win32"], ["Python 3.12 on win32"], [windows312, numpySdist]],
 		[
 			["3.12", "3.13"],
 			["linux-x64"],
-			["Python 3.12", "Python 3.13"],
+			["Python 3.12 on linux-x64", "Python 3.13 on linux-x64"],
 			[linux312, linux313, numpySdist],
 		],
-		[["3.10"], ["linux-x64"], ["Python 3.10"], [pypyLinux, numpySdist]],
-		[["cp310"], ["linux-x64"], ["CPython 3.10"], [numpySdist]],
-		[["3.12"], ["linux-arm64"], ["Python 3.12"], [numpySdist]],
-		[["3.12"], ["manylinux_2_28_x86_64"], ["Python 3.12"], [linux312, numpySdist]],
+		[["3.12"], ["linux-x64", "win32"], ["Python 3.12 on win32"], [windows312, numpySdist]],
+		[["3.10"], ["linux-x64"], ["Python 3.10 on linux-x64"], [pypyLinux, numpySdist]],
+		[["cp310"], ["linux-x64"], ["CPython 3.10 on linux-x64"], [numpySdist]],
+		[["3.12"], ["linux-arm64"], ["Python 3.12 on linux-arm64"], [numpySdist]],
+		[
+			["3.12"],
+			["manylinux_2_28_x86_64"],
+			["Python 3.12 on manylinux_2_28_x86_64"],
+			[linux312, numpySdist],
+		],
 		[["3.12"], ["linux-x64"], [undefined], [linux312, linux313, pypyLinux, numpySdist]],
 	] as const)(
 		"for --python %j --platform %j, bundles in %j only the files that install there",
@@ -745,15 +756,15 @@ describe("wheel tags and platforms", () => {
 				"2.2.6": numpy([linux312, windows312].flatMap((dist) => dist ?? [])),
 			},
 		};
-		const selected = (ecosystem: PypiEcosystem) =>
-			ecosystem.selectVersions(
+		const selected = (platform: string) =>
+			targeting(["3.12"], platform).selectVersions(
 				wheelsOnly,
 				{ _tag: "Range", range: ">=2" },
-				{ all: false, includePrerelease: false, environment: "Python 3.12" },
+				{ all: false, includePrerelease: false, environment: `Python 3.12 on ${platform}` },
 			);
 
-		expect.soft(selected(targeting(["3.12"], "win32"))).toEqual(Result.succeed(["2.2.6"]));
-		const refused = selected(targeting(["3.12"], "darwin-arm64"));
+		expect.soft(selected("win32")).toEqual(Result.succeed(["2.2.6"]));
+		const refused = selected("darwin-arm64");
 		expect
 			.soft(Result.isFailure(refused) && refused.failure.message)
 			.toBe(
@@ -766,11 +777,189 @@ describe("wheel tags and platforms", () => {
 	});
 
 	it("records the platforms in the manifest as npm does", () => {
-		expect(targeting(["3.12"], "linux-x64", "manylinux_2_28_x86_64").manifestOptions()).toEqual(
-			{
-				python: ["3.12"],
-				platforms: "linux-x64,manylinux_2_28_x86_64",
-			},
-		);
+		const ecosystem = targeting(["3.12"], "linux-x64", "manylinux_2_28_x86_64");
+
+		expect(ecosystem.manifestOptions(ecosystem.environments())).toEqual({
+			python: ["3.12"],
+			pythonFrom: "--python",
+			platforms: "linux-x64,manylinux_2_28_x86_64",
+		});
 	});
+	it("is one environment for each interpreter on each platform, in the order given", () => {
+		expect(targeting(["3.13", "3.12"], "linux-x64", "win_amd64").environments()).toEqual([
+			"Python 3.13 on linux-x64",
+			"Python 3.13 on win_amd64",
+			"Python 3.12 on linux-x64",
+			"Python 3.12 on win_amd64",
+		]);
+	});
+
+	it("is one environment for each interpreter where no platform is PyPI's", () => {
+		expect(targeting(["3.12"], "not-a-wheel-tag").environments()).toEqual(["Python 3.12"]);
+	});
+
+	it.each([
+		["sys_platform == 'win32'", "win32-x64", true, true],
+		["sys_platform == 'win32'", "linux-x64", false, false],
+		["platform_system == 'Windows' and platform_machine == 'AMD64'", "win_amd64", true, true],
+		["os_name == 'nt'", "linux", false, false],
+		["platform_machine == 'aarch64'", "manylinux_2_28_aarch64", true, true],
+		["platform_machine == 'x86_64'", "linux", true, false],
+		["platform_machine == 'arm64'", "macosx_11_0_universal2", true, false],
+		["sys_platform == 'darwin'", "macosx_11_0_universal2", true, true],
+		["sys_platform == 'android'", "android-arm64", false, false],
+		["sys_platform == 'freebsd'", "freebsd-x64", true, false],
+	])(
+		"follows a dependency with the marker %j on %s for Python 3.12: %s, and requires it: %s",
+		(marker, platform, followed, required) => {
+			const ecosystem = targeting(["3.12"], platform);
+			const environment = `Python 3.12 on ${platform}`;
+
+			expect
+				.soft(ecosystem.followsEdge(edge("<4", { marker }), [], environment))
+				.toBe(followed);
+			expect
+				.soft(ecosystem.requiresEdge(edge("<4", { marker }), [], environment))
+				.toBe(required);
+		},
+	);
+
+	it.each([
+		["3.12", "linux"],
+		["3.13", "android"],
+	])("names Android's sys_platform on Python %s as %s", (python, name) => {
+		const ecosystem = targeting([python], "android-arm64");
+
+		expect(
+			ecosystem.conditionHolds(
+				`sys_platform == '${name}'`,
+				`Python ${python} on android-arm64`,
+			),
+		).toBe(true);
+	});
+
+	it.each([
+		[[], [linux312, windows312, linux313, pypyLinux, numpySdist]],
+		[["Python 3.12 on win32"], [windows312, linux312, linux313, pypyLinux, numpySdist]],
+		[["Python 3.13 on linux-x64"], [linux313, linux312, windows312, pypyLinux, numpySdist]],
+	] as const)(
+		"reads a version's dependencies in %j from the wheels that install there first",
+		(environment, order) => {
+			const ecosystem = targeting(["3.13", "3.12"], "linux-x64", "win32");
+
+			expect(filenames(ecosystem.metadataFiles(numpy(), environment[0]))).toEqual(
+				filenames(order.flatMap((dist) => dist ?? [])),
+			);
+		},
+	);
+});
+
+/** What `ecosystem` leaves out of a spec's environments, given what its closure holds in each. */
+const leftOut = (
+	ecosystem: PypiEcosystem,
+	closures: ReadonlyArray<readonly [string, ReadonlyArray<PypiManifest>]>,
+) =>
+	ecosystem.settleEnvironments(
+		closures.map(([environment, manifests]) => ({ environment, manifests })),
+	);
+
+describe("the interpreters a spec keeps", () => {
+	const sdistOf = (name: string): PackageDist => numpyFile(`${name}-1.0.tar.gz`);
+	/** A version of `name` with `wheels` and an sdist, each taking any Python 3. */
+	const project = (name: string, ...wheels: ReadonlyArray<string>): PypiManifest => {
+		const dists = [...wheels.map(numpyFile), sdistOf(name)];
+		return {
+			name,
+			version: "1.0",
+			edges: [],
+			metadata: { yanked: false, spellings: ["1.0"], requiresPython: {} },
+			dists: [dists[0] ?? wheel, ...dists.slice(1)],
+		};
+	};
+	const pure = project("pure", "pure-1.0-py3-none-any.whl");
+	const native = project(
+		"native",
+		"native-1.0-cp312-cp312-manylinux_2_17_x86_64.whl",
+		"native-1.0-cp312-cp312-win_amd64.whl",
+	);
+	const split = project(
+		"split",
+		"split-1.0-cp312-cp312-manylinux_2_17_x86_64.whl",
+		"split-1.0-cp313-cp313-win_amd64.whl",
+	);
+	const tool = project("tool", "tool-1.0-py3-none-manylinux_2_17_x86_64.whl");
+	const sdistOnly = project("sdist-only");
+
+	it.each([
+		["a pure-Python closure", [pure], []],
+		["a closure whose sdist-only package publishes no wheel", [pure, sdistOnly], []],
+		["a closure with compiled wheels for Python 3.12", [pure, native], ["Python 3.13"]],
+		["a closure with a platform wheel for any Python 3", [tool], []],
+	] as const)("leaves out for %s %j", (_, manifests, expected) => {
+		const environments = ["Python 3.13", "Python 3.12"];
+		const left = leftOut(
+			pypi,
+			environments.map((environment) => [environment, manifests]),
+		);
+
+		expect(left.map((each) => each.environment)).toEqual(expected);
+	});
+
+	it("says which package's wheels leave the interpreter out", () => {
+		expect(leftOut(pypi, [["Python 3.14", [native]]])).toEqual([
+			{
+				environment: "Python 3.14",
+				reason: "native==1.0 publishes compiled wheels, and none for Python 3.14",
+			},
+		]);
+	});
+
+	it("leaves out none of the interpreters --python names", () => {
+		const named = new PypiEcosystem({ python: targets("3.14", "3.12") });
+
+		expect(leftOut(named, [["Python 3.14", [native]]])).toEqual([]);
+	});
+
+	it("leaves out every platform of an interpreter one of them is not served on", () => {
+		const platforms = new PypiEcosystem({
+			platforms: platformTargets([
+				{ os: "linux", cpu: "x64" },
+				{ os: "win32", cpu: "x64" },
+			]),
+		});
+		const left = leftOut(platforms, [
+			["Python 3.13 on linux-x64", [split]],
+			["Python 3.13 on win32-x64", [split]],
+			["Python 3.12 on linux-x64", [split]],
+			["Python 3.12 on win32-x64", [pure]],
+		]);
+
+		expect(left).toEqual([
+			{
+				environment: "Python 3.13 on linux-x64",
+				reason: "split==1.0 publishes compiled wheels, and none for Python 3.13 on linux-x64",
+			},
+			{
+				environment: "Python 3.13 on win32-x64",
+				reason: "split==1.0 publishes compiled wheels, and none for Python 3.13 on linux-x64",
+			},
+		]);
+	});
+
+	it.each([
+		[
+			["Python 3.13", "Python 3.10"],
+			["3.13", "3.10"],
+		],
+		[[undefined], PYTHON_VERSIONS],
+	] as const)(
+		"records the interpreters %j kept, and that the default chose them",
+		(environments, python) => {
+			expect(pypi.manifestOptions(environments)).toEqual({
+				python,
+				pythonFrom: "default",
+				platforms: "all",
+			});
+		},
+	);
 });

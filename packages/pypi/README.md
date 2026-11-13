@@ -17,13 +17,21 @@ environment marker if any, `requests[socks]>=2.31,<3`, or no specifier for the n
 that is not yanked. It bundles the files of the version selected that install on the bundle's
 interpreters and platforms, each under the name the index served it as: the wheels whose tags fit,
 and the sdist. A wheel whose name does not read as a wheel's is kept rather than guessed at, and a
-version none of whose files fit is bundled whole, with a warning. It follows each package's dependencies, read from its wheel's metadata or its
-sdist's `PKG-INFO`, with the ones its extras ask for. It reads no input file.
+version none of whose files fit is bundled whole, with a warning. It follows each package's
+dependencies, with the ones its extras ask for, read from the metadata of a wheel that installs on
+the interpreter, or else of another wheel, or else from its sdist's `PKG-INFO`. It reads no input
+file.
 
 A bundle installs into each interpreter `--python` names, `3.12`, `3.11,3.12`, `3.10-3.13` or
-`cp312`, and into every Python from 3.8 to 3.15 without it. `--platform` names the platforms,
+`cp312`. Without it, a spec installs into each Python from 3.8 to 3.15 that its compiled wheels
+serve: an interpreter is left out for a spec when a package the spec needs there publishes wheels
+tied to an ABI or a platform and none for that interpreter, and a spec that would be left with none
+keeps them all, with a warning. The manifest records the interpreters under `options.python`, with
+`options.pythonFrom` saying whether `--python` named them or the default kept them, and each root's
+own under its `environments`. `--platform` names the platforms,
 `linux-x64` or `win32` as for npm, or a wheel's own platform tag, `manylinux_2_28_x86_64`, read as
-the machine that tag names. Each interpreter is resolved on its own: a version is selected for it
+the machine that tag names. Each interpreter is resolved on its own, and under `--platform` on each
+platform on its own: a version is selected for it
 only when one of its files installs there, by the file's own `requires-python` and, for a wheel,
 its tags, so a bundle can hold one version of a project for 3.9 and another for 3.13, and a spec no
 version of which installs on an interpreter is not bundled for it. Within one interpreter, where pip installs one version of
@@ -31,11 +39,13 @@ each project, a project several dependencies reach also gets the newest version 
 of them. When none satisfies the ones that are required, that interpreter is left out for the spec,
 with a warning, and the run fails when the spec is left out of every one.
 
-A marker is evaluated with the extras asked for and with what the interpreter tells: its version,
-and its implementation for a `cp` tag. `--platform` narrows files, not markers: a marker on the
-platform is not decided yet. A dependency whose marker cannot hold there, such as
-`extra == 'socks'` when nothing asks for `socks`, is left out. One whose marker the platform
-decides is bundled, and the run carries on without it when it cannot be resolved. A
+A marker is evaluated with the extras asked for and with what the environment tells: the
+interpreter's version, its implementation for a `cp` tag, and under `--platform` what the platform
+tells, such as `sys_platform`, `platform_system`, `os_name` and, where one spelling is all a
+machine reports, `platform_machine`. A dependency whose marker cannot hold there, such as
+`extra == 'socks'` when nothing asks for `socks`, is left out. One whose marker the environment
+does not decide, such as one on the platform without `--platform`, is bundled, and the run carries
+on without it when it cannot be resolved. A
 spec's marker decides the interpreters the spec is resolved for in the same way. A direct reference,
 `name @ url`, which no index serves, is refused as a spec, and a dependency that is one is named in a
 warning and skipped.

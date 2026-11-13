@@ -23,8 +23,9 @@ only with `--registry-fallback`, and `https://pypi.org/simple/` without any. `py
 is published as `@packall/pypi/bin/pypib`.
 
 `pypib` follows each package's `Requires-Dist`, so `pypib requests==2.32.3` bundles requests,
-certifi, charset-normalizer, idna and urllib3. A version's dependencies are read from the first of
-its files that can say, its wheels before its sdists. A wheel is read through the PEP 658
+certifi, charset-normalizer, idna and urllib3. A version's dependencies for an interpreter are read
+from the first of its files that can say: its wheels that install there, its other wheels, then its
+sdists. A wheel is read through the PEP 658
 `.metadata` file the index serves beside it, or else through byte-range requests for its
 `METADATA`, the first of which asks for no more of the file than the size the index gives. An sdist
 is read from its `PKG-INFO`, which counts only from `Metadata-Version` 2.2 and while `Requires-Dist` is not `Dynamic`. A `.metadata` file and a downloaded sdist are checked
@@ -40,12 +41,18 @@ digits outside its local part, or one PEP 440 cannot read, is selected only by a
 `===` takes letters, digits and `.!+_*-` only. `--force-spec` takes a bare name or a pin.
 
 A bundle installs into each interpreter `--python` names, `3.12`, `3.11,3.12`, `3.10-3.13`, or
-`cp312` for CPython alone, and into every Python from 3.8 to 3.15 without it. The run says which
-before it starts, and the manifest records them under `options.python`. `--platform` names the
+`cp312` for CPython alone. Without it, a spec installs into each Python from 3.8 to 3.15 that its
+compiled wheels serve: an interpreter is left out for a spec when a package the spec needs there
+publishes wheels tied to an ABI or a platform and none for that interpreter, and a spec that would
+be left with none keeps them all, with a warning. The run says which before it starts. The manifest
+records the interpreters kept under `options.python`, where they came from under
+`options.pythonFrom`, `--python` or `default`, and each spec's own under `roots[].environments`. The
+command printed to run again does not name the ones the default kept. `--platform` names the
 platforms by the names it takes for npm, `linux-x64`, `linux-x64-musl`, `win32` or `darwin-arm64`,
 or by a wheel's own platform tag, `manylinux_2_28_x86_64`, which it reads as the machine that tag
 names, and the manifest records them under `options.platforms`. Each interpreter is resolved on its
-own: a version is selected for it only when one of its files installs there, by the file's own
+own, and under `--platform` on each platform on its own, as `Python 3.12 on linux-x64`: a version
+is selected for it only when one of its files installs there, by the file's own
 `requires-python` and, for a wheel, by its tags. An sdist counts as installing on every platform,
 though building it there may not succeed, so a release gives way to an older one only when no wheel
 fits and it has no sdist whose `requires-python` admits the interpreter. A bundle can hold one version of a project for Python 3.9 and
@@ -54,16 +61,18 @@ dependencies reach also gets the newest version that
 satisfies all of them, read as one specifier set, beside each one's best match. A dependency of a
 version pip would not install there does not count. When no version satisfies the ones that are
 required, the spec is not bundled for that interpreter, with a warning naming each and its best
-match, and the run fails when the spec is bundled for no interpreter. Dependencies only some
-platforms install, and choices that go round in a circle, warn rather than fail.
+match, and the run fails when the spec is bundled for no interpreter. Choices that go round in a
+circle warn rather than fail, and so do dependencies only some platforms install, where
+`--platform` does not decide them.
 
 A dependency's environment marker is evaluated as PEP 508 says, with the extras its package was
-asked for, by a spec or by another dependency, and with what the interpreter tells: its version, its
-patch releases where all of them answer alike, and its implementation for a `cp` tag. `--platform`
-narrows files, not markers: a marker on the platform is not decided yet. A dependency whose marker cannot hold there, such as `extra == 'socks'` when no spec or
-dependency asks for `socks`, is not followed. One whose marker holds on every platform is required.
-One the platform decides is followed, and the run carries on without it when it cannot be
-resolved. A `Requires-Dist` line whose marker does not read is not a requirement, and is skipped without a
+asked for, by a spec or by another dependency, and with what the environment tells: the
+interpreter's version, its patch releases where all of them answer alike, its implementation for a
+`cp` tag, and under `--platform` the platform's `sys_platform`, `platform_system`, `os_name` and,
+where one spelling is all a machine reports, `platform_machine`. A dependency whose marker cannot
+hold there, such as `extra == 'socks'` when no spec or dependency asks for `socks`, is not
+followed. One whose marker holds wherever the environment runs is required. One the environment
+does not decide is followed, and the run carries on without it when it cannot be resolved. A `Requires-Dist` line whose marker does not read is not a requirement, and is skipped without a
 warning. A direct reference,
 `name @ url`, is named in a warning and skipped.
 

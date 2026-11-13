@@ -955,6 +955,133 @@ describe("resolve — environments", () => {
 	});
 });
 
+describe("resolve — the environments a root keeps", () => {
+	// `native` does not suit `legacy`, so a root that reaches it there leaves `legacy` out.
+	const catalog: Catalog = {
+		app: {
+			"1.0.0": {
+				dependencies: { native: "1.0.0", shim: "in:legacy@1.0.0", lib: "1.0.0" },
+			},
+		},
+		other: { "1.0.0": { dependencies: { lib: "1.0.0" } } },
+		native: { "1.0.0": { unsuited: ["legacy"] } },
+		shim: { "1.0.0": { deprecated: "use the platform's own" } },
+		lib: {
+			"1.0.0": {
+				dependencies: { helper: "in:legacy@1.0.0" },
+				files: [
+					{ filename: "lib-1.0.0.current.tgz" },
+					{ filename: "lib-1.0.0.legacy.tgz" },
+				],
+			},
+		},
+		helper: { "1.0.0": {} },
+	};
+	const environments = ["current", "legacy"];
+
+	it("drops for a root the environments its ecosystem leaves out, with what only they reached", async () => {
+		const resolution = await run(
+			resolve([parseSpec("app@1.0.0")], inEnvironments(environments)),
+			catalog,
+		);
+		const root = defined(resolution.roots[0]);
+
+		expect.soft(names(resolution.packages)).toEqual(["app@1.0.0", "lib@1.0.0", "native@1.0.0"]);
+		expect
+			.soft(root.closure.toSorted())
+			.toEqual(["fake:app@1.0.0", "fake:lib@1.0.0", "fake:native@1.0.0"]);
+		expect.soft(root.environments).toEqual(["current"]);
+		expect
+			.soft(resolution.packages.map((pkg) => pkg.environments))
+			.toEqual([["current"], ["current"], ["current"]]);
+		expect
+			.soft(resolution.packages[1]?.manifest.dists.map((dist) => dist.filename))
+			.toEqual(["lib-1.0.0.current.tgz"]);
+		expect.soft(resolution.warnings).toEqual([]);
+	});
+
+	it("keeps an environment one root drops where another root keeps it", async () => {
+		const resolution = await run(
+			resolve(
+				[parseSpec("app@1.0.0"), parseSpec("other@1.0.0")],
+				inEnvironments(environments),
+			),
+			catalog,
+		);
+		const lib = resolution.packages.find((pkg) => pkg.name === "lib");
+		const helper = resolution.packages.find((pkg) => pkg.name === "helper");
+
+		expect
+			.soft(resolution.roots.map((root) => root.environments))
+			.toEqual([["current"], ["current", "legacy"]]);
+		expect.soft(lib?.environments).toEqual(["current", "legacy"]);
+		expect.soft(lib?.reasons).toEqual([
+			{ _tag: "Edge", from: "app@1.0.0", label: "prod" },
+			{ _tag: "Edge", from: "other@1.0.0", label: "prod" },
+		]);
+		expect.soft(helper?.reasons).toEqual([{ _tag: "Edge", from: "lib@1.0.0", label: "prod" }]);
+		expect.soft(names(resolution.packages)).not.toContain("shim@1.0.0");
+	});
+
+	it("keeps every environment, and says why, when its ecosystem would leave out all of them", async () => {
+		const resolution = await run(
+			resolve([parseSpec("app@1.0.0")], inEnvironments(["legacy"])),
+			{
+				app: { "1.0.0": { dependencies: { native: "1.0.0" } } },
+				native: { "1.0.0": { unsuited: ["legacy"] } },
+			},
+		);
+
+		expect.soft(names(resolution.packages)).toEqual(["app@1.0.0", "native@1.0.0"]);
+		expect.soft(defined(resolution.roots[0]).environments).toEqual(["legacy"]);
+		expect.soft(resolution.warnings).toEqual([
+			{
+				from: "app@1.0.0",
+				message:
+					"app@1.0.0 is bundled for every environment it was resolved in, though none suits every package it needs: native@1.0.0 does not suit legacy.",
+			},
+		]);
+	});
+
+	it("records no environment for a root of an ecosystem with one", async () => {
+		const resolution = await run(resolve([parseSpec("app@1.0.0")], opts()), {
+			app: { "1.0.0": {} },
+		});
+
+		expect(defined(resolution.roots[0]).environments).toBeUndefined();
+	});
+
+	it("reads a version's edges in each environment from the file its ecosystem names first there", async () => {
+		const resolution = await run(
+			resolve([parseSpec("app@1.0.0")], inEnvironments(environments)),
+			{
+				app: {
+					"1.0.0": {
+						perFile: true,
+						files: [
+							{
+								filename: "app-1.0.0.current.tgz",
+								dependencies: { modern: "1.0.0" },
+							},
+							{
+								filename: "app-1.0.0.legacy.tgz",
+								dependencies: { backport: "1.0.0" },
+							},
+						],
+					},
+				},
+				modern: { "1.0.0": {} },
+				backport: { "1.0.0": {} },
+			},
+		);
+		const environmentsOf = (name: string) =>
+			resolution.packages.find((pkg) => pkg.name === name)?.environments;
+
+		expect.soft(environmentsOf("modern")).toEqual(["current"]);
+		expect.soft(environmentsOf("backport")).toEqual(["legacy"]);
+	});
+});
+
 describe("resolve — one version in an environment", () => {
 	// `a` and `b` both reach `lib`, and the one version both accept is neither's best match.
 	const catalog: Catalog = {

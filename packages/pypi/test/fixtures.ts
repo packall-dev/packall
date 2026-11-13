@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -55,3 +56,20 @@ export const withoutWheels = (project: Project): Project =>
 /** `project` with a page that lists no sdist, so each version is installed from its wheels alone. */
 export const withoutSdists = (project: Project): Project =>
 	editFiles(project, (file) => (file.filename.endsWith(".whl") ? file : undefined));
+
+/**
+ * `project` with a page that lists only `filenames`, each served as a few
+ * stand-in bytes under their own sha256, for a run that downloads files whose
+ * bytes were not recorded. Their sidecars are served as recorded.
+ */
+export const standingIn = (project: Project, filenames: ReadonlyArray<string>): Project => {
+	const files = new Map(project.files);
+	const edited = editFiles(project, (file) => {
+		if (!filenames.includes(file.filename)) return undefined;
+		const bytes = new TextEncoder().encode(`stand-in for ${file.filename}`);
+		files.set(file.filename, bytes);
+		const sha256 = createHash("sha256").update(bytes).digest("hex");
+		return { ...file, hashes: { sha256 }, size: bytes.length };
+	});
+	return { ...edited, files };
+};

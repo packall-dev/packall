@@ -10,9 +10,11 @@ import * as Result from "effect/Result";
 
 import type {
 	EdgeTarget,
+	EnvironmentClosure,
 	ImportGuideSection,
 	InputFileOptions,
 	InputFileResult,
+	LeftOutEnvironment,
 	VersionSelection,
 } from "../src/ecosystem/ecosystem.js";
 import { Ecosystem } from "../src/ecosystem/ecosystem.js";
@@ -31,12 +33,14 @@ import type { PackageSpec, Selector } from "../src/spec.js";
 import { formatSelector } from "../src/spec.js";
 
 /**
- * What a fake package carries: the platforms it is published for, and the
- * environments it installs in, when it names any.
+ * What a fake package carries: the platforms it is published for, the
+ * environments it installs in, when it names any, and those it does not suit
+ * though it installs there.
  */
 export type FakeMetadata = {
 	readonly platforms?: ReadonlyArray<string> | undefined;
 	readonly environments?: ReadonlyArray<string> | undefined;
+	readonly unsuited?: ReadonlyArray<string> | undefined;
 };
 
 type FakeManifest = PackageManifest<undefined, FakeMetadata>;
@@ -287,8 +291,33 @@ export class FakeEcosystem extends Ecosystem<undefined, FakeMetadata> {
 		return this.options.oldestFirst === true ? compare(b, a) : compare(a, b);
 	}
 
-	metadataFiles(manifest: FakeManifest): ReadonlyArray<PackageDist> {
-		return manifest.dists;
+	/** A file named for `environment`, `lib-1.0.0.legacy.tgz`, before the others. */
+	metadataFiles(
+		manifest: FakeManifest,
+		environment: string | undefined,
+	): ReadonlyArray<PackageDist> {
+		const named = (dist: PackageDist) =>
+			environment !== undefined && dist.filename.includes(`.${environment}.`);
+		return [...manifest.dists.filter(named), ...manifest.dists.filter((dist) => !named(dist))];
+	}
+
+	/** Leaves out each environment one of a root's packages does not suit there. */
+	override settleEnvironments(
+		closures: ReadonlyArray<EnvironmentClosure<undefined, FakeMetadata>>,
+	): ReadonlyArray<LeftOutEnvironment> {
+		return closures.flatMap(({ environment, manifests }) => {
+			const unsuited = manifests.find(
+				(manifest) =>
+					environment !== undefined &&
+					manifest.metadata.unsuited?.includes(environment) === true,
+			);
+			return environment === undefined || unsuited === undefined
+				? []
+				: {
+						environment,
+						reason: `${this.formatPackage(unsuited.name, unsuited.version)} does not suit ${environment}`,
+					};
+		});
 	}
 
 	/**
@@ -382,8 +411,15 @@ export class FakeEcosystem extends Ecosystem<undefined, FakeMetadata> {
 		return manifest.metadata.platforms ?? [];
 	}
 
-	manifestOptions(): Readonly<Record<string, unknown>> {
-		return { [`${this.id}Skips`]: this.options.skip ?? [] };
+	/** The labels it skips, and the environments its roots are bundled for where it has any. */
+	manifestOptions(
+		environments: ReadonlyArray<string | undefined>,
+	): Readonly<Record<string, unknown>> {
+		const named = environments.flatMap((environment) => environment ?? []);
+		return {
+			[`${this.id}Skips`]: this.options.skip ?? [],
+			...(named.length === 0 ? {} : { [`${this.id}Environments`]: named }),
+		};
 	}
 
 	/** A directory for each package, named for it: `app/app-1.0.0.tgz`. */

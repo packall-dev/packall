@@ -200,6 +200,7 @@ describe("an ecosystem from elsewhere", () => {
 			environments: () => rules.environments(),
 			conditionHolds: (...args) => rules.conditionHolds(...args),
 			sharedVersions: (...args) => rules.sharedVersions(...args),
+			settleEnvironments: (...args) => rules.settleEnvironments(...args),
 			namesVersion: (...args) => rules.namesVersion(...args),
 			metadataFiles: (...args) => rules.metadataFiles(...args),
 			bundledFiles: (...args) => rules.bundledFiles(...args),
@@ -213,7 +214,7 @@ describe("an ecosystem from elsewhere", () => {
 			fileSafeName: (...args) => rules.fileSafeName(...args),
 			importGuide: (...args) => rules.importGuide(...args),
 			manifestEntry: (...args) => rules.manifestEntry(...args),
-			manifestOptions: () => rules.manifestOptions(),
+			manifestOptions: (...args) => rules.manifestOptions(...args),
 		});
 		const { specs, errors } = parseSpecs(["a", "bad", "plain:bad"], ecosystems);
 		expect(specs.map((spec) => spec.name)).toEqual(["a"]);
