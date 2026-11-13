@@ -172,10 +172,11 @@ const selectSpecified = (
  * of each project. A version is selected for an interpreter only when one of
  * its files installs there, as pip has it: its own `requires-python` admits
  * some release of that series, and a wheel's tags name the interpreter, its
- * ABI and one of the platforms of `options.platforms`. An sdist counts on
- * every platform once its `requires-python` admits the interpreter, or when
- * it states none, though that does not promise it builds there. A bundle holds the files of a version that install in one of the
- * environments it was selected for.
+ * ABI and one of the platforms of `options.platforms`. A `requires-python`
+ * that is absent or does not read admits every interpreter. An sdist counts
+ * on every platform once its `requires-python` admits the interpreter, though
+ * that does not promise it builds there. A bundle holds the files of a
+ * version that install in one of the environments it was selected for.
  *
  * A dependency's environment marker is evaluated with the extras its package
  * was asked for, by a spec or a dependency, and with what the interpreter
