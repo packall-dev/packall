@@ -1,9 +1,11 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { packTar } from "modern-tar";
+import * as Tar from "effect/encoding/Tar";
+import * as Stream from "effect/Stream";
 
 import { readCoreMetadata } from "../src/metadata/core-metadata.js";
 import { readPkgInfo } from "../src/metadata/sdist.js";
+import { readTarEntry } from "../src/metadata/tar.js";
 import type { ByteRange, Slice } from "../src/metadata/zip.js";
 import { readZipEntry } from "../src/metadata/zip.js";
 import { parseRequirement } from "../src/requirement.js";
@@ -210,16 +212,17 @@ describe("readZipEntry", () => {
 	);
 });
 
+/** A tar of `entries`, in order. */
+const tarOfEntries = (entries: ReadonlyArray<Tar.Entry>) =>
+	Stream.fromIterable(entries).pipe(
+		Stream.pipeThroughChannel(Tar.encode()),
+		Stream.runCollect,
+		Effect.map((chunks) => new Uint8Array(Buffer.concat(chunks))),
+	);
+
 /** A tar holding a file at each name of `sizes`, of that many zero bytes, in order. */
 const tarOf = (sizes: Record<string, number>) =>
-	Effect.promise(() =>
-		packTar(
-			Object.entries(sizes).map(([name, size]) => ({
-				header: { name, size, type: "file" as const },
-				body: new Uint8Array(size),
-			})),
-		),
-	);
+	tarOfEntries(Object.entries(sizes).map(([name, size]) => Tar.file(name, new Uint8Array(size))));
 
 /** `parts` one after another, gzipped. */
 const gzipped = (...parts: ReadonlyArray<Uint8Array<ArrayBuffer>>) =>
@@ -275,26 +278,29 @@ describe("readPkgInfo", () => {
 				[`${"d".repeat(length)}/PKG-INFO`]: 3,
 			});
 			const entry = yield* readPkgInfo("demo-1.0.tar.gz", sdist);
+			// The whole name, as the USTAR prefix (120) or a PAX record (200, 300)
+			// carries it, read back by the hand-written reader.
+			const named = yield* readTarEntry(
+				new Blob([sdist]).stream().pipeThrough(new DecompressionStream("gzip")),
+				(name) => name === `${"d".repeat(length)}/PKG-INFO`,
+			);
 
-			expect(entry._tag === "Found" && entry.bytes.length).toBe(3);
+			expect.soft(entry._tag === "Found" && entry.bytes.length).toBe(3);
+			expect.soft(named._tag).toBe("Found");
 		}),
 	);
 
 	it.effect("reads the size a PAX record gives over the one its header gives", () =>
 		Effect.gen(function* () {
 			const record = new TextEncoder().encode("11 size=72\n");
-			const tar = yield* Effect.promise(() =>
-				packTar([
-					{
-						header: { name: "PaxHeader", size: record.length, type: "pax-header" },
-						body: record,
-					},
-					{
-						header: { name: "demo-1.0/PKG-INFO", size: 72, type: "file" },
-						body: new Uint8Array(72),
-					},
-				]),
-			);
+			const tar = yield* tarOfEntries([
+				Tar.file("PaxHeader", record),
+				Tar.file("demo-1.0/PKG-INFO", new Uint8Array(72)),
+			]);
+			// `Tar.encode` refuses a `size` record of the caller's, so the record is
+			// written as a file and its type set to `x` here. That leaves its checksum
+			// stale, which the reader under test does not check.
+			tar.set(new TextEncoder().encode("x"), 156);
 			// The file's own header, a block past the record's, gives 46 bytes, in octal.
 			tar.set(new TextEncoder().encode("00000000056\0"), 1024 + 124);
 			const entry = yield* readPkgInfo("demo-1.0.tar.gz", yield* gzipped(tar));

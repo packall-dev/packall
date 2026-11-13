@@ -1,4 +1,6 @@
-import { packTar, unpackTar } from "modern-tar";
+import * as Effect from "effect/Effect";
+import * as Tar from "effect/encoding/Tar";
+import * as Stream from "effect/Stream";
 
 export type TarEntry = {
 	/** The path as the archive records it, always with forward separators. */
@@ -23,61 +25,62 @@ const isGzip = (bytes: Uint8Array): boolean =>
 /** Every entry of a tarball, gzipped or not. */
 export const readTar = async (bytes: Uint8Array): Promise<ReadonlyArray<TarEntry>> => {
 	const tar = isGzip(bytes) ? await gunzip(bytes) : bytes;
-	const entries = await unpackTar(tar);
+	let read = 0;
 
-	// **A tar reader does not fail on something that is not a tar.** It reads
-	// headers until it finds none, and a file of prose has none from the start
-	// — so `unpackTar` hands back an empty list rather than throwing, and
-	// `tar -tf notes.txt` printed nothing and exited zero. That is a lie in the
-	// one direction that matters, so the empty case is checked here: a real
-	// archive with nothing in it is a run of zero bytes and nothing else, which
-	// is exactly what an end-of-archive marker is.
-	if (entries.length === 0 && tar.some((byte) => byte !== 0)) {
-		throw new Error("This does not look like a tar archive");
-	}
-
-	return entries.map((entry) => ({
-		path: entry.header.name,
-		bytes: entry.data ?? new Uint8Array(),
-		// A trailing separator is how tar writes a directory too, and some
-		// writers rely on that alone rather than on the type byte.
-		isDirectory: entry.header.type === "directory" || entry.header.name.endsWith("/"),
-	}));
+	return Effect.runPromise(
+		Stream.make(tar).pipe(
+			Stream.pipeThroughChannel(Tar.decode()),
+			// Each body is read before the next entry is pulled, as the decoder requires.
+			Stream.mapEffect(({ header, body }) =>
+				Effect.map(Stream.runCollect(body), (chunks): TarEntry => {
+					read += 1;
+					return {
+						path: header.path,
+						bytes: concat(chunks),
+						// A trailing separator is how tar writes a directory too, and some
+						// writers rely on that alone rather than on the type byte.
+						isDirectory: header.type === "Directory" || header.path.endsWith("/"),
+					};
+				}),
+			),
+			Stream.runCollect,
+			// A file of prose fails on its first header, so `tar -tf notes.txt` says
+			// what it is rather than how the first block failed to parse.
+			Effect.mapError((error) =>
+				read === 0 ? new Error("This does not look like a tar archive") : error,
+			),
+		),
+	);
 };
 
 /**
- * The epoch, and fixed ownership, exactly as `layerArchiver` uses.
- *
- * A tar's mtime is metadata about the machine that packed it rather than about
- * anything inside, so a bundle whose bytes change every time it is built cannot
- * be checked against the one somebody else built. That argument does not stop
- * applying because a person typed the command instead of the tool.
+ * A tar of `entries`, gzipped when `isCompressed`. Entries take `Tar.file`'s fixed
+ * metadata (mode 0644, uid and gid 0, mtime at the epoch), so the same input packs to
+ * the same bytes.
  */
-const FIXED_MTIME = new Date(0);
-const FILE_MODE = 0o644;
-
 export const createTar = async (
 	entries: ReadonlyArray<{ path: string; bytes: Uint8Array }>,
 	isCompressed: boolean,
 ): Promise<Uint8Array> => {
-	const tar = await packTar(
-		entries.map((entry) => ({
-			header: {
-				gid: 0,
-				gname: "",
-				mode: FILE_MODE,
-				mtime: FIXED_MTIME,
-				name: entry.path,
-				size: entry.bytes.length,
-				type: "file" as const,
-				uid: 0,
-				uname: "",
-			},
-			body: entry.bytes,
-		})),
+	const tar = await Effect.runPromise(
+		Stream.fromIterable(entries.map((entry) => Tar.file(entry.path, entry.bytes))).pipe(
+			Stream.pipeThroughChannel(Tar.encode()),
+			Stream.runCollect,
+			Effect.map(concat),
+		),
 	);
 
 	return isCompressed ? gzip(tar) : tar;
+};
+
+const concat = (chunks: ReadonlyArray<Uint8Array>): Uint8Array => {
+	const bytes = new Uint8Array(chunks.reduce((total, chunk) => total + chunk.length, 0));
+	let at = 0;
+	for (const chunk of chunks) {
+		bytes.set(chunk, at);
+		at += chunk.length;
+	}
+	return bytes;
 };
 
 const gzip = async (bytes: Uint8Array): Promise<Uint8Array> =>

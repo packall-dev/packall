@@ -4,7 +4,10 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import { BadArgument, PlatformError } from "effect/PlatformError";
+import * as Stream from "effect/Stream";
 import type { IFileSystem } from "just-bash/browser";
+
+const sizeOf = (input: ByteSize.Input): number => Number(ByteSize.fromInputUnsafe(input));
 
 /** Where temporary staging trees go, out of the way of anything a user typed. */
 const TEMP_ROOT = "/tmp";
@@ -152,6 +155,21 @@ const make = (backing: IFileSystem, options: FileSystemOptions): FileSystem.File
 			),
 
 		readFile: (path) => attempt("readFile", at(path), () => backing.readFileBuffer(at(path))),
+
+		// The backing store holds each file whole, so the stream is one chunk, sliced to the range.
+		stream: (path, range) =>
+			Stream.fromEffect(
+				attempt("stream", at(path), () => backing.readFileBuffer(at(path))).pipe(
+					Effect.map((bytes) => {
+						const start = range?.offset === undefined ? 0 : sizeOf(range.offset);
+						const length =
+							range?.bytesToRead === undefined
+								? bytes.length
+								: sizeOf(range.bytesToRead);
+						return bytes.subarray(start, start + length);
+					}),
+				),
+			),
 
 		readFileString: (path) =>
 			attempt("readFileString", at(path), () => backing.readFile(at(path))),

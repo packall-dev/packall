@@ -49,9 +49,8 @@ export const distPath = (name: string, dist: PackageDist): string => `${name}/-/
  * ambiguous by eye: `foo` at `bar-1.0.0`, or `foo-bar` at `1.0.0`?
  *
  * `@a/b-c` against `@a-b/c` still collides, so the engine checks before
- * downloading. The leading `@` is safe here in a way it is not inside an
- * archive: tar's splice convention applies to the entry list, which the
- * archiver guards with `./`. These are output paths, not entries.
+ * downloading. The leading `@` is safe here: these are output paths, and
+ * tar's splice convention only ever applied to a writer's entry list.
  */
 export const fileSafeName = (name: string, version: string): string => {
 	const { scope, bare } = splitName(name);

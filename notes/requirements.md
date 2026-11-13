@@ -283,7 +283,7 @@ is registered but cannot run is worse than one that is absent.
 to it. `just-bash`'s own refuses to run in a browser, which had left the page unable to
 open the one format it produces. What kept `gunzip` out was `node:zlib` rather than
 compression: a browser has had `CompressionStream` and `DecompressionStream` for years,
-and `modern-tar` already packs every bundle on the way out — so nothing was missing but a
+and Effect's `Tar` already packs every bundle on the way out — so nothing was missing but a
 command built on the right things.
 
 **FR-W4.1 — A bundle can be opened where it was written.** ✅
@@ -506,9 +506,9 @@ one numeric value in a dependency block costs that edge and not the block.
 
 **NFR-11 — Archives are byte-reproducible.** ✅
 Entries sorted at every level; uid, gid, mtime and mode fixed. The same input packs to the
-same bytes on the same backend. The Node and browser archivers each write correct,
-reproducible tar, but the gzip around it comes from two implementations, so an archive built
-in the browser does not byte-match one built on Node — and diffing the two says nothing about
+same bytes on the same backend, on any operating system. The Node and browser archivers write
+the same tar, but the gzip around it comes from two implementations, so an archive built in
+the browser does not byte-match one built on Node — and diffing the two says nothing about
 either.
 
 **NFR-12 — Windows is a first-class target.** ⚠️
@@ -580,7 +580,8 @@ tests** — every test passes, and the noise is the whole problem. It did not re
 because an intermittent failure nobody can trigger is worse to "fix" speculatively than to
 leave named: a change that makes it stop appearing for a week is indistinguishable from one
 that does nothing. Anybody picking this up should start from what is _different_ about the
-parallel run rather than from the tar call.
+parallel run rather than from the tar call. node-tar has since been replaced by `Tar.encode`
+and zlib, and whether the error recurs is not yet known.
 
 ---
 

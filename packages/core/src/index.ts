@@ -108,10 +108,10 @@ export type { IntegrityAlgorithm, VerificationResult } from "./integrity.js";
 export { digestOf, hexDigestOf, verify as verifyIntegrity } from "./integrity.js";
 
 // The packing backend. The Node implementation is deliberately *not* re-exported
-// here — it pulls in `node-tar`, so reaching it has to be an explicit import of
-// `@packall/core/node`.
+// here — it pulls in `node:zlib` and `node:stream`, so reaching it has to be an
+// explicit import of `@packall/core/node`.
 export type { ArchiveResult, CreateArchiveOptions } from "./archive.js";
-export { Archiver, createArchive } from "./archive.js";
+export { Archiver, createArchive, streamTar } from "./archive.js";
 
 export {
 	importGuide,

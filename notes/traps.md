@@ -35,9 +35,9 @@ of two ways:
 The second is the dangerous one. It produces a bundle that passes every check the tool makes
 and then fails to install behind the firewall, which is the one place it cannot be re-run.
 And since native bindings ship as scoped packages, it hit precisely what this tool exists to
-bundle. Entries are now `./`-prefixed, which the convention does not apply to, with
-`onWriteEntry` stripping the prefix back off so recorded names stay exactly the registry
-paths the manifest lists.
+bundle. `streamTar` now walks the tree itself and hands the encoder each path, so no
+file-list convention applies, and the scoped-package tests stay for any writer that
+replaces it.
 
 _In the name._ `@a/b` became `a-b`, so `@something/somewhat` and `something-somewhat` at one
 version were both `something-somewhat-1.0.0.tgz` — two different packages, one path. The
@@ -70,9 +70,9 @@ Every check the tool makes passed: the manifest listed both packages with their 
 integrity, because integrity is recorded from the packument and verified at download, long
 before packing. Like the `@` convention above, it fails where it cannot be re-run.
 
-The archiver now packs with a link cache that never remembers, so no entry is ever written as
-a link. Nothing is lost: one archive holds one file per package, so an alias in it could never
-be true. Linux inode numbers are unique, which is why CI never showed this — **a packing
+The archiver now writes every file whole: `streamTar` reads each through `FileSystem` and
+never writes a link entry. Nothing is lost: one archive holds one file per package, so an
+alias in it could never be true. Linux inode numbers are unique, which is why CI never showed this — **a packing
 defect can be platform-specific, so reproduce it where it was reported before believing a
 green pipeline.**
 
@@ -309,9 +309,9 @@ reason.
 
 ### tar entries are top-level _names_, not files
 
-`topLevelEntries` hands over the contents of the staging directory and `node-tar` walks the
-directories among them. The browser writer has to walk them itself; the symptom of not doing
-so is `EISDIR` from the first scoped package.
+`topLevelEntries` hands over the contents of the staging directory, and `streamTar` walks the
+directories among them. A writer that does not walk them reads a directory as a file; the
+symptom is `EISDIR` from the first scoped package.
 
 ### `run()` swallowed failures
 
@@ -688,4 +688,4 @@ change.
 roughly one run in three, as an unhandled rejection outside the tests. Every test passes; the
 noise is the problem. Recorded in full under [requirements.md](requirements.md)'s _Known
 gaps_, including what has already been ruled out — start from what is different about the
-parallel run rather than from the `tar.create` call.
+parallel run rather than from the archiver.

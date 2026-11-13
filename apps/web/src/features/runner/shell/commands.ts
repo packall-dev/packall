@@ -126,16 +126,7 @@ export const bashCommands = (): Array<CommandName> => [...BASH_COMMANDS];
 export const DOWNLOAD = "download";
 const ZIP_OPTION = "--zip";
 
-/**
- * `tar` — the format this tool writes, which the shell could not open.
- *
- * A bundle produced by a run in this page could be downloaded and could not be
- * looked at *in the page that wrote it*: `just-bash` has a `tar` and it refuses
- * to run in a browser, and the compression commands this terminal leaves out
- * are left out because they are built on `node:zlib`. Neither was ever about
- * the algorithm — `modern-tar` is already here, packing the archives on the way
- * out, and gzip is a browser API. See `tar.ts`.
- */
+/** `tar`, ours, because `just-bash`'s own refuses to run in a browser. See `tar.ts`. */
 const TAR = "tar";
 
 /**

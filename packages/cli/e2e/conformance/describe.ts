@@ -1,10 +1,12 @@
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdtemp, readdir, readFile, rm, stat } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readdir, readFile, stat } from "node:fs/promises";
 import { basename, join, relative, resolve, sep } from "node:path";
+import { gunzipSync } from "node:zlib";
 
-import { extract, list } from "tar";
+import * as Effect from "effect/Effect";
+import * as Tar from "effect/encoding/Tar";
+import * as Stream from "effect/Stream";
 
 import { ArtifactKind, MANIFEST_FILE, README_FILE } from "@packall/core";
 import type { RunOutput } from "./harness.js";
@@ -82,50 +84,41 @@ const describeBytes = (path: string, bytes: Uint8Array): FileDescription => {
  * What the bundle promises is the tree inside, which this reads back.
  */
 const describeArchive = async (path: string): Promise<ReadonlyArray<EntryDescription>> => {
-	// Two passes, and not for want of trying one. Reading an entry's body from
-	// the stream `list` hands out lost content intermittently — a real tarball
-	// recorded as zero bytes and the hash of nothing, roughly one run in ten,
-	// with and without `noResume`. Names come from the listing, which is exact
-	// and is what the entry names are read from; bytes come from an extraction,
-	// which is a file on disk either way.
-	const listed: Array<{ readonly path: string; readonly directory: boolean }> = [];
-	const aliased: Array<string> = [];
-	await list({
-		file: path,
-		onReadEntry: (entry) => {
-			listed.push({ path: entry.path, directory: entry.type === "Directory" });
-			// A bundle holds one file per package and nothing that stands in for
-			// another file. A hardlink entry would hand two packages the same bytes
-			// on extraction, which is worth failing loudly rather than recording.
-			if (entry.type === "Link" || entry.type === "SymbolicLink") {
-				aliased.push(`${entry.type} ${entry.path} -> ${entry.linkpath ?? "?"}`);
-			}
-		},
-	});
+	const read = await Effect.runPromise(
+		Stream.make(new Uint8Array(gunzipSync(await readFile(path)))).pipe(
+			Stream.pipeThroughChannel(Tar.decode()),
+			// Each body is read before the next entry is pulled, as the decoder requires.
+			Stream.mapEffect(({ header, body }) =>
+				Effect.map(Stream.runCollect(body), (chunks) => ({
+					header,
+					bytes: Buffer.concat(chunks),
+				})),
+			),
+			Stream.runCollect,
+		),
+	);
 
+	// A bundle holds one file per package and nothing that stands in for
+	// another file. A link entry would hand two packages the same bytes on
+	// extraction, which is worth failing loudly rather than recording.
+	const aliased = read.flatMap(({ header }) =>
+		header.type === "Hardlink" || header.type === "Symlink"
+			? [`${header.type} ${header.path} -> ${header.linkTarget ?? "?"}`]
+			: [],
+	);
 	if (aliased.length > 0) {
 		throw new Error(`${path} aliases entries: ${aliased.join(" | ")}`);
 	}
 
-	const dir = await mkdtemp(join(tmpdir(), "packall-archive-"));
-	try {
-		await extract({ file: path, cwd: dir });
+	const entries = read.map(({ header, bytes }): EntryDescription =>
+		// A directory carries no content, and its path is the whole of what it
+		// promises.
+		header.type === "Directory"
+			? { path: header.path, kind: "directory" }
+			: Object.assign({ path: header.path }, describeBytes(header.path, bytes)),
+	);
 
-		const entries = await Promise.all(
-			listed.map(async (entry): Promise<EntryDescription> => {
-				// A directory carries no content, and its path is the whole of what
-				// it promises.
-				if (entry.directory) return { path: entry.path, kind: "directory" };
-
-				const bytes = await readFile(join(dir, entry.path));
-				return Object.assign({ path: entry.path }, describeBytes(entry.path, bytes));
-			}),
-		);
-
-		return entries.toSorted((left, right) => left.path.localeCompare(right.path));
-	} finally {
-		await rm(dir, { recursive: true, force: true });
-	}
+	return entries.toSorted((left, right) => left.path.localeCompare(right.path));
 };
 
 /** A dry run writes nothing, so there may be no directory at all. */
