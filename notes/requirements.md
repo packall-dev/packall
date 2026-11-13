@@ -332,8 +332,8 @@ scrolls within itself; bulk actions act on what is **shown**.
 The bulk download takes an optional ZIP name. Named, it is one archive keeping each
 artifact's folder path, with the loose `IMPORT.md` and `bundle-manifest.json` carried
 alongside; unnamed, it is one download per artifact. Entries are stored rather than
-deflated — a tarball is already compressed, and recompressing a large bundle would be paid
-for on the main thread.
+deflated: a tarball is already compressed, so deflating it again would cost time and save
+nothing.
 
 **FR-W10 — Search is static.** ✅
 The index is a build-time JSON file queried in the browser. A site whose premise is that
