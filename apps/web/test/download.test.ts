@@ -142,6 +142,16 @@ describe("download", () => {
 		expect(shell.saved).toEqual([]);
 	});
 
+	// A ZIP entry cannot start with a drive letter, and a file in this shell can.
+	it("fails, naming the reason, for a file the archive cannot hold", async () => {
+		const shell = shellWith({ ...bundle, [`${HOME}/C:notes.txt`]: "drive" });
+		const result = await shell.run("download --zip out notes.txt C:notes.txt");
+
+		expect.soft(result.exitCode).toBe(1);
+		expect.soft(result.stderr).toContain("drive letter");
+		expect.soft(shell.saved).toEqual([]);
+	});
+
 	it("saves each file on its own when no archive is named", async () => {
 		const shell = shellWith(bundle);
 		const result = await shell.run("download bundles/react/*.tgz");

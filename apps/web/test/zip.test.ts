@@ -1,7 +1,8 @@
 import { isZipError } from "effect/encoding/Zip";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createZip } from "../src/features/runner/shell/zip";
+import { createZipInWorker } from "../src/features/runner/shell/zip-worker";
 
 const text = (value: string) => new TextEncoder().encode(value);
 
@@ -50,10 +51,15 @@ describe("createZip", () => {
 		);
 	});
 
-	it("writes the same bytes for the same entries", async () => {
-		const entries = [{ path: "a/b.tgz", bytes: text("b") }];
+	// Two builds of one bundle are compared byte for byte, so no entry may
+	// carry the time it was packed.
+	it("stamps every entry with the same fixed time", async () => {
+		const zip = await createZip([{ path: "a/b.tgz", bytes: text("b") }]);
+		const header = new DataView(zip.buffer, zip.byteOffset);
 
-		expect(await createZip(entries)).toEqual(await createZip(entries));
+		expect.soft(header.getUint16(8, true)).toBe(0); // stored
+		expect.soft(header.getUint16(10, true)).toBe(0); // DOS time 00:00:00
+		expect.soft(header.getUint16(12, true)).toBe(0x0021); // DOS date 1980-01-01
 	});
 
 	it("writes a Windows-style path with forward slashes", async () => {
@@ -62,11 +68,64 @@ describe("createZip", () => {
 		expect(storedEntries(zip)).toEqual(new Map([["a/b.tgz", "b"]]));
 	});
 
-	it("fails with a ZipError for a path it refuses", async () => {
-		const error: unknown = await createZip([{ path: "/etc/passwd", bytes: text("x") }]).catch(
-			(cause: unknown) => cause,
-		);
+	it("rejects with a ZipError for a path it refuses", async () => {
+		await expect(createZip([{ path: "C:x", bytes: text("x") }])).rejects.toSatisfy(isZipError);
+	});
+});
 
-		expect(isZipError(error)).toBe(true);
+/**
+ * A page and a worker that talk through events, as the real ones do, with the
+ * worker module loaded into this test's global scope.
+ */
+const withFakeWorker = async () => {
+	const workerScope = new EventTarget();
+	const page = new EventTarget();
+	vi.stubGlobal(
+		"self",
+		Object.assign(workerScope, {
+			postMessage: (data: unknown) =>
+				page.dispatchEvent(new MessageEvent("message", { data })),
+		}),
+	);
+	vi.stubGlobal(
+		"Worker",
+		class extends EventTarget {
+			constructor() {
+				super();
+				page.addEventListener("message", (event) =>
+					this.dispatchEvent(
+						new MessageEvent("message", { data: (event as MessageEvent).data }),
+					),
+				);
+			}
+			postMessage(data: unknown) {
+				workerScope.dispatchEvent(new MessageEvent("message", { data }));
+			}
+			terminate() {}
+		},
+	);
+	vi.resetModules();
+	await import("../src/features/runner/shell/zip.worker");
+};
+
+describe("createZipInWorker", () => {
+	afterEach(() => {
+		vi.unstubAllGlobals();
+	});
+
+	it("resolves with the archive the worker sends back", async () => {
+		await withFakeWorker();
+
+		const zip = await createZipInWorker([{ path: "a/b.tgz", bytes: text("b") }]);
+
+		expect(storedEntries(zip)).toEqual(new Map([["a/b.tgz", "b"]]));
+	});
+
+	it("rejects with the reason the worker sends back", async () => {
+		await withFakeWorker();
+
+		await expect(createZipInWorker([{ path: "C:x", bytes: text("x") }])).rejects.toThrow(
+			"drive letter",
+		);
 	});
 });
