@@ -1168,7 +1168,9 @@ before any of them:
   series take no ABI, `cpXY` takes its own ABI or none, `abi3` takes `cpXY` from `XY` on, and `ppXY`
   takes PyPy alone, so `cp312` never takes a PyPy wheel. A free-threaded `cp313t` wheel counts as
   CPython 3.13's, which pip on the default build would not install: `--python` cannot name a
-  free-threaded build, and leaving its wheels out would leave them out of every bundle.
+  free-threaded build, and leaving its wheels out would leave them out of every bundle. For the
+  same reason PEP 803's `abi3t` takes `cpXY` from `XY` on, as `abi3` does. A macOS `fat3` wheel
+  holds x86_64 and i386, as packaging spells it since it corrected `fat32`.
 - **`--platform` keeps the wheels § 2.3 of the spec lists,** plain `linux_x86_64` and
   `linux_aarch64` with the glibc ones, and `android-<cpu>` keeps `android_*` wheels. A wheel whose
   name does not read is kept rather than guessed at. `win32` stays the shared name for every

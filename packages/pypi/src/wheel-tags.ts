@@ -45,7 +45,8 @@ const PYPY_ABI_RE = /^pypy(\d+)_pp\d+$/;
  *
  * A free-threaded `cp313t` wheel fits CPython 3.13, where pip on the default
  * build would not install it: `--python` cannot name a free-threaded build,
- * so its wheels are kept rather than left out of every bundle.
+ * so its wheels are kept rather than left out of every bundle. For the same
+ * reason `cpXY-abi3t`, the free-threaded stable ABI, fits as `cpXY-abi3` does.
  */
 export const fitsPython = (tag: WheelTag, python: PythonTarget): boolean => {
 	const [, kind, major = "", minor = ""] = PYTHON_TAG_RE.exec(tag.python) ?? [];
@@ -56,7 +57,8 @@ export const fitsPython = (tag: WheelTag, python: PythonTarget): boolean => {
 		case "py":
 			return tag.abi === "none" && (minor === "" || Number(minor) <= Number(wantedMinor));
 		case "cp":
-			if (tag.abi === "abi3") return minor !== "" && Number(minor) <= Number(wantedMinor);
+			if (tag.abi === "abi3" || tag.abi === "abi3t")
+				return minor !== "" && Number(minor) <= Number(wantedMinor);
 			if (tag.abi === "none") return sameSeries;
 			return sameSeries && CPYTHON_ABI_RE.exec(tag.abi)?.[1] === `${major}${minor}`;
 		default:
@@ -100,7 +102,6 @@ const CPUS_BY_MACOS_ARCH: Readonly<Record<string, ReadonlyArray<string> | undefi
 	universal2: ["x64", "arm64"],
 	intel: ["x64", "ia32"],
 	fat64: ["x64"],
-	fat32: ["x64", "ia32"],
 	fat3: ["x64", "ia32"],
 	universal: ["x64", "ia32"],
 	i386: ["ia32"],
@@ -205,8 +206,8 @@ const notNewer = (a: ReadonlyArray<number>, b: ReadonlyArray<number>): boolean =
 /** The macOS wheel architectures a machine of one architecture installs, as pip's compatible tags list them. */
 const MACOS_INSTALLS: Readonly<Record<string, ReadonlyArray<string> | undefined>> = {
 	arm64: ["arm64", "universal2"],
-	x86_64: ["x86_64", "intel", "fat64", "fat32", "universal2", "universal"],
-	i386: ["i386", "intel", "fat32", "fat", "universal"],
+	x86_64: ["x86_64", "intel", "fat64", "fat3", "universal2", "universal"],
+	i386: ["i386", "intel", "fat3", "fat", "universal"],
 };
 
 /**
