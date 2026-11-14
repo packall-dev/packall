@@ -73,7 +73,7 @@ newer release for 3.13.
 serve.** An interpreter is left out for a spec when a package the spec needs there publishes wheels
 built for particular interpreters or platforms and none for that one, since pip would have to
 build that package from its sdist. `pypib numpy==2.2.6` is bundled for 3.10 to 3.13: 3.8 and 3.9
-are older than it supports, and it has no wheel for 3.14 or 3.15. A spec whose dependencies are all pure Python keeps every interpreter it was resolved for. The rule reads every version a spec selects, so under `--all-versions` one version without a wheel for an interpreter leaves that interpreter out for the whole spec, though a newer version has one. When the rule would leave a spec with none, it keeps every interpreter it was resolved for and the run warns. Name the interpreters with `--python` when the bundle must keep one. The
+are older than it supports, and it has no wheel for 3.14 or 3.15. A spec whose dependencies are all pure Python keeps every interpreter it was resolved for. Under `--all-versions`, the rule applies to each version a spec selects, so `numpy>=1.24` keeps 3.12 for the releases that publish `cp312` wheels and leaves it out for 1.24, which has none. When the rule would leave a version with none, it keeps every interpreter it was resolved for and the run warns. A run that leaves interpreters out for a spec says which, and why, after it resolves. Name the interpreters with `--python` when the bundle must keep one. The
 run says before it starts that it narrows the interpreters this way.
 
 Name the interpreters the target has to keep the bundle to what they need. `pypib` is the command
@@ -157,7 +157,10 @@ marker on something a platform name does not settle, such as `platform_machine` 
 `--platform linux`, is left undecided: the dependency is bundled, and a failure to resolve it is a
 warning. Without `--platform`, every marker on the platform is left undecided in the same way.
 Without `--python`, an interpreter a spec's wheels do not serve on one of the platforms is left out
-for that spec on all of them.
+for that spec on all of them. Without `--platform`, a dependency only another platform installs
+still counts, so a Windows-only dependency with no wheel for an interpreter leaves that interpreter
+out of a bundle for Linux too. Name the platform, `--platform linux-x64`, to leave that dependency
+out and keep the interpreter.
 
 A version is chosen for an interpreter only when one of its files installs there. An sdist is not
 tied to a platform, so a release whose sdist's `requires-python` admits the interpreter is still

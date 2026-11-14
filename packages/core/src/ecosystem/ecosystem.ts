@@ -101,15 +101,15 @@ export type EdgeTarget =
 	/** Something no registry serves, and why. */
 	| { readonly _tag: "Unsupported"; readonly reason: string };
 
-/** What one root's closure holds in one environment, as `Ecosystem.settleEnvironments` is handed it. */
+/** What one version of a root reaches in one environment, as `Ecosystem.settleEnvironments` is handed it. */
 export type EnvironmentClosure<EdgeMetadata = unknown, PackageMetadata = unknown> = {
-	/** One of the ecosystem's `environments()` the root was resolved in. */
+	/** One of the ecosystem's `environments()` the version was resolved in. */
 	readonly environment: string | undefined;
-	/** Every version the root's walks there reached, the root's own included. */
+	/** Every version the version's walk there reached, its own included. */
 	readonly manifests: ReadonlyArray<PackageManifest<EdgeMetadata, PackageMetadata>>;
 };
 
-/** An environment a bundle leaves out for one root, as `Ecosystem.settleEnvironments` returns it. */
+/** An environment a bundle leaves out for one version of a root, as `Ecosystem.settleEnvironments` returns it. */
 export type LeftOutEnvironment = {
 	readonly environment: string;
 	/** Why, as a clause the run prints: `numpy==2.2.6 publishes compiled wheels, and none for Python 3.14`. */
@@ -240,13 +240,14 @@ export abstract class Ecosystem<EdgeMetadata = unknown, PackageMetadata = unknow
 	}
 
 	/**
-	 * The environments a root was resolved in that the bundle leaves out for
-	 * it, each with why, given what the root's closure holds in each.
-	 * `closures` has one entry for each environment the root's walks completed
-	 * in. The engine asks once the root has been walked in all of them, and
-	 * the root's closure and versions then come from the rest alone. When
-	 * every environment would be left out, the root keeps them all, and the run
-	 * warns with each reason. By default none is left out.
+	 * The environments one version of a root was resolved in that the bundle
+	 * leaves it out of, each with why, given what the version's closure holds
+	 * in each. `closures` has one entry for each environment the version's
+	 * walks completed in. The engine asks once the root has been walked in all
+	 * of them, once for each of its versions, and takes each version's closure
+	 * from the rest alone. A version every environment would be left out of
+	 * keeps them all, and the run warns with each reason. By default none is
+	 * left out.
 	 */
 	settleEnvironments(
 		_closures: ReadonlyArray<EnvironmentClosure<EdgeMetadata, PackageMetadata>>,

@@ -1219,12 +1219,17 @@ wheel with a minor version, `macosx_14_2_arm64`, fits only a raw tag that names 
   `linux` before. A marker on what the environment does not tell stays undecided, so it is followed
   and optional, as item 15 has every platform marker. Since an environment's name carries its
   platform, a message naming it names the platform, which closes 16a's second gap. 16a's first gap closes with the wheel order below, but for a version with no wheel there.
-- **The default narrows per spec through `Ecosystem.settleEnvironments`,** which core calls once a
-  root has been walked in every environment, handing it each environment's closure as
-  `EnvironmentClosure`s. It returns the environments to leave out with a reason each, as
-  `LeftOutEnvironment`s, and by default none, so npm moves nothing. When it would leave out all of
-  them, core keeps every one and warns with every reason. A root's versions and closure come from
-  the environments kept. After every root, a package records only the environments some root kept
+- **The default narrows per version of a spec through `Ecosystem.settleEnvironments`,** which core
+  calls once a root has been walked in every environment, once for each of its versions, handing it
+  that version's closure in each environment as `EnvironmentClosure`s. It returns the environments
+  to leave out with a reason each, as `LeftOutEnvironment`s, and by default none, so npm moves
+  nothing. A version it would leave out of every one keeps them all, and core warns once for the
+  root with every reason. Each version's closure comes from the environments kept for it, and
+  `RootResolution.leftOut` lists those no version is kept in, with the first reason. The first
+  draft settled for the whole spec, so under `--all-versions` one old release without a wheel
+  dropped an interpreter for the newer ones that had them; YL chose per version on 2026-11-14,
+  after a UX/DX review, with the alternatives of leaving it and of not narrowing a spec with
+  several versions. After every root, a package records only the environments some root kept
   it in, and one no root kept leaves the bundle, with the warnings it raised and the reasons it gave
   other packages. `plan` does it, so a program gets the bundle `packall` gets.
 - **PyPI's rule is the strict one.** Without `--python`, an interpreter is left out for a spec when,
@@ -1233,6 +1238,20 @@ wheel with a minor version, `macosx_14_2_arm64`, fits only a raw tag that names 
   environment of that interpreter goes with it. `--python all` names the interpreters, so it
   narrows nothing. The reason reads `numpy==2.2.6 publishes compiled wheels, and none for Python
 3.14`, from the first environment found.
+- **The run says which interpreters it left out for each spec,** after it resolves, as
+  `numpy==2.2.6 is not bundled for Python 3.15, Python 3.14 (numpy==2.2.6 publishes compiled wheels,
+and none for Python 3.15); name the interpreters with --python to keep one, or the platforms with
+--platform to settle a marker on the platform.` `cli-core` builds the line from
+  `RootResolution.leftOut` and the plugin's `EcosystemHelp.keepEnvironment`, prints it above the
+  warnings, and leaves it out under `--quiet` and `--json`. YL chose a note over a warning and over
+  silence on 2026-11-14.
+- **A dependency the environment leaves undecided still counts.** Without `--platform`, a
+  Windows-only dependency with an sdist and no wheel for an interpreter drops that interpreter on
+  every platform. Counting only required edges would also exempt a marker such as
+  `platform_python_implementation != 'PyPy'` on a plain `Python 3.15`, and a bundle could then fail
+  offline building `cffi`. A missing interpreter is recorded and named; a failing install is not.
+  So the rule stays, and `--platform` is the remedy the note and the guide name; settled with YL on
+  2026-11-14.
 - **The command to run again names no interpreter the default kept,** with no code of its own: the
   echo only repeats flags the user gave. A test pins it.
 - **The manifest records what was kept and where it came from.** `Ecosystem.manifestOptions` takes
@@ -1251,18 +1270,16 @@ flat` kept Python 3.8 to 3.12, since it publishes no `cp313` wheel, bundled 51 o
   recorded `"python": ["3.12", "3.11", "3.10", "3.9", "3.8"]`, `"pythonFrom": "default"` and the
   five environments on its root. `click==8.1.7 --python 3.12` bundled colorama, which it needs on
   `platform_system == "Windows"`, under `--platform win32` and `--platform linux-x64,win32`, and
-  without `--platform`, and left it out under `--platform linux-x64`.
+  without `--platform`, and left it out under `--platform linux-x64`. On 2026-11-14, `"numpy>=1.24,<1.27" --all-versions --dry-run` selected 13 versions and printed that the spec is not bundled for Python 3.15, 3.14 and 3.13, which no 1.24 to 1.26 release has wheels for.
 - **The walk changed, so it was timed.** `react-scripts@5.0.1 --dry-run`, 1,350 packages from npmjs,
   took 54.7, 50.6 and 48.1 s on this item's walk and 53.0, 50.1 and 45.7 s on `next`'s, run
   alternately on 2026-11-13.
 
 Nine gaps are this item's own. Where no wheel of a version installs in an environment, its edges come
-from another wheel rather than the sdist that would be installed. The rule is per spec, not per
-version, so under `--all-versions` one old version without wheels for an interpreter drops that
-interpreter for every version of the spec. Warnings a left-out walk raised stay when they name a
+from another wheel rather than the sdist that would be installed. Warnings a left-out walk raised stay when they name a
 package that is kept. A reason given for a platform environment names the first one found, not each.
 Progress counts packages a later settlement leaves out. Under `--platform` a run walks once per
-interpreter and platform, so `--platform linux-x64,win32` doubles the walks of a default run. The rule reads every package a spec's closure holds, a dependency the environment leaves undecided included, so without `--platform` a Windows-only dependency that publishes an sdist and no wheel for an interpreter drops that interpreter on every platform. A warning without a package to name, such as an optional dependency skipped only in a left-out walk, stays. A version of a spec that resolved only in left-out environments leaves the spec without a word, under `--all-versions`. In the manifest, `options.python` under `--python` lists the interpreters some spec was bundled for, not every one the flag named.
+interpreter and platform, so `--platform linux-x64,win32` doubles the walks of a default run. A warning without a package to name, such as an optional dependency skipped only in a left-out walk, stays. `roots[].environments` is the union over a spec's versions, so under `--all-versions` the manifest does not say which version is bundled for which interpreter, until manifest v2. The note names only the environments no version kept. In the manifest, `options.python` under `--python` lists the interpreters some spec was bundled for, not every one the flag named.
 
 ### Phase 4 — make it complete
 

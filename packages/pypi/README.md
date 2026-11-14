@@ -22,9 +22,11 @@ dependencies, with the ones its extras ask for, read from the metadata of a whee
 file.
 
 A bundle installs into each interpreter `--python` names, `3.12`, `3.11,3.12`, `3.10-3.13` or
-`cp312`. Without it, a spec installs into each Python from 3.8 to 3.15 that its compiled wheels
-serve: an interpreter is left out for a spec when a package the spec needs there publishes wheels
-tied to an ABI or a platform and none that installs on that interpreter, and a spec that would be left with none keeps every interpreter it was resolved for, with a warning. The manifest records the interpreters under `options.python`, with
+`cp312`. Without it, each version of a spec installs into each Python from 3.8 to 3.15 that its
+compiled wheels serve: an interpreter is left out for it when a package it needs there publishes
+wheels tied to an ABI or a platform and none that installs on that interpreter, and a version that
+would be left with none keeps every interpreter it was resolved for, with a warning. The run says
+which interpreters it left out for each spec, and why. The manifest records the interpreters under `options.python`, with
 `options.pythonFrom` saying whether `--python` named them or the default kept them, and each root's
 own under its `environments`. `--platform` names the platforms,
 `linux-x64` or `win32` as for npm, or a wheel's own platform tag, `manylinux_2_28_x86_64`, read as

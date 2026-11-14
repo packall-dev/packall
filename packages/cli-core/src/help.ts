@@ -24,6 +24,12 @@ export type EcosystemHelp = {
 	 * Absent for an ecosystem with none.
 	 */
 	readonly platformTag?: string | undefined;
+	/**
+	 * How to keep an environment a run left out for a spec, as an instruction
+	 * that ends a sentence: `name the interpreters with --python to keep one`.
+	 * Absent for an ecosystem that leaves none out.
+	 */
+	readonly keepEnvironment?: string | undefined;
 };
 
 /** An ecosystem's id, and what help says about it. */

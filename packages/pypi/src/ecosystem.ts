@@ -231,11 +231,11 @@ const selectSpecified = (
  * builds there. A bundle holds the files of a version that install in one of
  * the environments it was selected for.
  *
- * Without `options.python`, a spec keeps only the interpreters its compiled
- * wheels serve: an interpreter is left out for a spec when a version its
- * closure holds there publishes wheels tied to an ABI or a platform and none
- * that installs there. When that would leave out every interpreter, the spec
- * keeps them all.
+ * Without `options.python`, each version of a spec keeps only the
+ * interpreters its compiled wheels serve: an interpreter is left out for it
+ * when a version its closure holds there publishes wheels tied to an ABI or a
+ * platform and none that installs there. A version that would be left with no
+ * interpreter keeps every one it was resolved for.
  *
  * A dependency's environment marker is evaluated with the extras its package
  * was asked for, by a spec or a dependency, and with what the environment
@@ -303,7 +303,7 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 
 	/**
 	 * Without `options.python`, every environment of an interpreter a version
-	 * of the spec's closure does not serve: one that publishes wheels tied to
+	 * of the closure does not serve: one that publishes wheels tied to
 	 * an ABI or a platform, in one of the interpreter's environments, and none
 	 * that installs there. With it, none.
 	 */

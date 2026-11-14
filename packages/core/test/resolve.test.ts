@@ -992,6 +992,9 @@ describe("resolve — the environments a root keeps", () => {
 			.toEqual(["fake:app@1.0.0", "fake:lib@1.0.0", "fake:native@1.0.0"]);
 		expect.soft(root.environments).toEqual(["current"]);
 		expect
+			.soft(root.leftOut)
+			.toEqual([{ environment: "legacy", reason: "native@1.0.0 does not suit legacy" }]);
+		expect
 			.soft(resolution.packages.map((pkg) => pkg.environments))
 			.toEqual([["current"], ["current"], ["current"]]);
 		expect
@@ -1062,6 +1065,64 @@ describe("resolve — the environments a root keeps", () => {
 			.soft(resolution.packages.find((pkg) => pkg.name === "lib")?.reasons)
 			.toEqual([{ _tag: "Edge", from: "app@1.0.0", label: "prod" }]);
 		expect.soft(names(resolution.packages)).not.toContain("shim@1.0.0");
+	});
+
+	describe("for each version of a root", () => {
+		const every = (versions: Catalog, resolvedIn: ReadonlyArray<string>) =>
+			run(
+				resolve(
+					[parseSpec("lib@*")],
+					opts({
+						ecosystems: fakeEcosystemsWith({ environments: resolvedIn }),
+						allVersions: true,
+					}),
+				),
+				versions,
+			);
+
+		it("drops an environment only for the versions it does not suit", async () => {
+			const resolution = await every(
+				{ lib: { "1.0.0": { unsuited: ["legacy"] }, "2.0.0": {} } },
+				["current", "legacy"],
+			);
+			const root = defined(resolution.roots[0]);
+
+			expect.soft(root.environments).toEqual(["current", "legacy"]);
+			expect.soft(root.leftOut).toBeUndefined();
+			expect.soft(resolution.packages.map((pkg) => [pkg.version, pkg.environments])).toEqual([
+				["1.0.0", ["current"]],
+				["2.0.0", ["current", "legacy"]],
+			]);
+		});
+
+		it("leaves an environment out of the root when no version suits it", async () => {
+			const resolution = await every(
+				{ lib: { "1.0.0": { unsuited: ["legacy"] }, "2.0.0": { unsuited: ["legacy"] } } },
+				["current", "legacy"],
+			);
+			const root = defined(resolution.roots[0]);
+
+			expect.soft(root.environments).toEqual(["current"]);
+			expect
+				.soft(root.leftOut)
+				.toEqual([{ environment: "legacy", reason: "lib@2.0.0 does not suit legacy" }]);
+		});
+
+		it("warns once for the versions that suit none, keeping each everywhere", async () => {
+			const resolution = await every(
+				{ lib: { "1.0.0": { unsuited: ["legacy"] }, "2.0.0": { unsuited: ["legacy"] } } },
+				["legacy"],
+			);
+
+			expect.soft(names(resolution.packages)).toEqual(["lib@1.0.0", "lib@2.0.0"]);
+			expect.soft(resolution.warnings).toEqual([
+				{
+					from: "lib@*",
+					message:
+						"lib@* is bundled at 2.0.0 and 1.0.0 for every environment those versions were resolved in, though none suits every package they need: lib@2.0.0 does not suit legacy; lib@1.0.0 does not suit legacy.",
+				},
+			]);
+		});
 	});
 
 	it("records no environment for a root of an ecosystem with one", async () => {

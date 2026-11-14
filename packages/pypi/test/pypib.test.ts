@@ -369,6 +369,26 @@ describe("pypib", () => {
 		expect.soft(printed).toMatch(/^\s*pypib numpy==2\.2\.6$/m);
 	});
 
+	it.each([
+		[[], true],
+		[["--quiet"], false],
+	])(
+		"says which interpreters it left out for a spec, and how to keep one, unless %j",
+		async (flags, said) => {
+			const { printed } = await pypib(
+				["numpy==2.2.6", "--dry-run", ...flags],
+				standingIn(recorded("numpy"), NUMPY_FILES),
+				[],
+			);
+
+			expect(
+				printed.includes(
+					"numpy==2.2.6 is not bundled for Python 3.15, Python 3.14 (numpy==2.2.6 publishes compiled wheels, and none for Python 3.15); name the interpreters with --python to keep one, or the platforms with --platform to settle a marker on the platform.",
+				),
+			).toBe(said);
+		},
+	);
+
 	it("narrows nothing under --python all, which names every interpreter", async () => {
 		const { printed } = await pypib(
 			["numpy==2.2.6", "--python", "all", "--dry-run"],
