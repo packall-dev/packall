@@ -89,9 +89,9 @@ type Environment = {
 };
 
 /**
- * Each platform of `filter` that PyPI reads, as a filter of its own, in the
- * order given, with the shared targets it stands for: a shared target and a
- * wheel platform tag. None for a filter that narrows nothing of PyPI's.
+ * Each platform of `filter` that PyPI reads, as a filter of its own, with the
+ * shared targets it stands for: each shared target in the order given, then
+ * each wheel platform tag. None for a filter that narrows nothing of PyPI's.
  */
 const platformsRead = (
 	filter: PlatformFilter,
@@ -294,7 +294,8 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 	/**
 	 * One for each interpreter, newest first: `Python 3.12`, or `CPython 3.12`
 	 * for a `cp` tag. Under `options.platforms`, one for each interpreter on
-	 * each platform, in the order given: `Python 3.12 on linux-x64`.
+	 * each platform, the shared targets in the order given and then the wheel
+	 * platform tags: `Python 3.12 on linux-x64`.
 	 */
 	override environments(): ReadonlyArray<string> {
 		return [...this.#environments.keys()];

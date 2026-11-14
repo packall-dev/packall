@@ -801,7 +801,10 @@ describe("wheel tags and platforms", () => {
 	it.each([
 		["sys_platform == 'win32'", "win32-x64", true, true],
 		["sys_platform == 'win32'", "linux-x64", false, false],
-		["platform_system == 'Windows' and platform_machine == 'AMD64'", "win_amd64", true, true],
+		["platform_system == 'Windows' and os_name == 'nt'", "win_amd64", true, true],
+		["platform_machine == 'AMD64'", "win32-x64", true, false],
+		["platform_machine == 'arm64'", "darwin-arm64", true, true],
+		["platform_machine == 'armv7l'", "linux-arm", true, false],
 		["os_name == 'nt'", "linux", false, false],
 		["platform_machine == 'aarch64'", "manylinux_2_28_aarch64", true, true],
 		["platform_machine == 'x86_64'", "linux", true, false],
@@ -889,13 +892,15 @@ describe("the interpreters a spec keeps", () => {
 	);
 	const tool = project("tool", "tool-1.0-py3-none-manylinux_2_17_x86_64.whl");
 	const sdistOnly = project("sdist-only");
+	const stable = project("stable", "stable-1.0-cp38-abi3-manylinux_2_17_x86_64.whl");
 
 	it.each([
-		["a pure-Python closure", [pure], []],
-		["a closure whose sdist-only package publishes no wheel", [pure, sdistOnly], []],
-		["a closure with compiled wheels for Python 3.12", [pure, native], ["Python 3.13"]],
-		["a closure with a platform wheel for any Python 3", [tool], []],
-	] as const)("leaves out for %s %j", (_, manifests, expected) => {
+		["a pure-Python closure", [], [pure]],
+		["a closure whose sdist-only package publishes no wheel", [], [pure, sdistOnly]],
+		["a closure with compiled wheels for Python 3.12", ["Python 3.13"], [pure, native]],
+		["a closure with a platform wheel for any Python 3", [], [tool]],
+		["a closure with an abi3 wheel from Python 3.8", [], [stable]],
+	] as const)("leaves out for %s: %j", (_, expected, manifests) => {
 		const environments = ["Python 3.13", "Python 3.12"];
 		const left = leftOut(
 			pypi,

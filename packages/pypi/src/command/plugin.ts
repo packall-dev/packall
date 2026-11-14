@@ -25,7 +25,7 @@ const pypiDescriptors = {
 	python: {
 		name: "python",
 		metavar: "LIST",
-		description: `Interpreters to resolve for, each on its own: 3.12 · 3.11,3.12 · 3.10-3.13 · cp312 (CPython only) · all (default: ${PYTHON_VERSIONS.at(-1)} to ${PYTHON_VERSIONS[0]}, less those a spec's compiled wheels leave out)`,
+		description: `Interpreters to resolve for, each on its own: 3.12 · 3.11,3.12 · 3.10-3.13 · cp312 (CPython only) · all (default: ${PYTHON_VERSIONS.at(-1)} to ${PYTHON_VERSIONS[0]}, less those a spec's compiled wheels do not serve)`,
 		group: FlagGroup.Selection,
 		type: { _tag: "TextList" },
 		ecosystem: id,
@@ -51,7 +51,7 @@ const parsePython = (
 /** The line a run prints to say which interpreters it resolves for. */
 const pythonNote = (values: ReadonlyArray<string>, targets: ReadonlyArray<PythonTarget>): string =>
 	values.length === 0
-		? `python: ${PYTHON_VERSIONS.at(-1)}–${PYTHON_VERSIONS[0]}, less those a spec's compiled wheels leave out (--python names them)`
+		? `python: ${PYTHON_VERSIONS.at(-1)}–${PYTHON_VERSIONS[0]}, less those a spec's compiled wheels do not serve (--python names them)`
 		: `python: ${targets.map((target) => target.asked).join(", ")}`;
 
 const isIndexUrl = (value: string): boolean =>
@@ -119,12 +119,12 @@ export const pypiPlugin = definePlugin({
 		platformTag: "manylinux_2_28_x86_64",
 	},
 	readsPlatform: isWheelPlatformTag,
-	// A value that names no interpreter is refused when the backend is built,
-	// which a run that bundles from PyPI always does first.
-	// No `--python` leaves `python` absent, which is what lets the ecosystem
-	// narrow the interpreters for each spec.
 	ecosystem: ({ flags, platforms }) =>
 		new PypiEcosystem({
+			// No `--python` leaves `python` absent, which is what lets the ecosystem
+			// narrow the interpreters for each spec. A value that names no
+			// interpreter is refused when the backend is built, which a run that
+			// bundles from PyPI always does first.
 			python:
 				flags.python.length === 0
 					? undefined

@@ -1430,7 +1430,7 @@ const settleEnvironments = (
 	const kept = environments.filter(
 		(environment) => environment === undefined || !left.has(environment),
 	);
-	if (kept.length > 0) return kept;
+	if (kept.length > 0 || dropped.length === 0) return kept;
 	const printed = formatSpec(spec, options.ecosystems);
 	const reasons = [...new Set(dropped.map((each) => each.reason))];
 	addWarning(state, {

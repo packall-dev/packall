@@ -293,7 +293,7 @@ describe("pypib", () => {
 		expect
 			.soft(printed)
 			.toContain(
-				"  python: 3.8–3.15, less those a spec's compiled wheels leave out (--python names them)",
+				"  python: 3.8–3.15, less those a spec's compiled wheels do not serve (--python names them)",
 			);
 		// The recorded urllib3 needs Python 3.10, and the recorded idna 3.9.
 		expect
@@ -367,6 +367,18 @@ describe("pypib", () => {
 
 		expect.soft(printed).toContain("numpy → 2.2.6  (1 package in closure)");
 		expect.soft(printed).toMatch(/^\s*pypib numpy==2\.2\.6$/m);
+	});
+
+	it("narrows nothing under --python all, which names every interpreter", async () => {
+		const { printed } = await pypib(
+			["numpy==2.2.6", "--python", "all", "--dry-run"],
+			standingIn(recorded("numpy"), NUMPY_FILES),
+			[],
+		);
+
+		expect.soft(printed).toContain("  python: 3.15, 3.14, 3.13, 3.12, 3.11, 3.10, 3.9, 3.8");
+		expect.soft(printed).not.toContain("warning:");
+		expect.soft(printed).toContain("pypib numpy==2.2.6 --python all");
 	});
 
 	it("records --python as the source of the interpreters it names", async () => {

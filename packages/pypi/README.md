@@ -18,15 +18,13 @@ that is not yanked. It bundles the files of the version selected that install on
 interpreters and platforms, each under the name the index served it as: the wheels whose tags fit,
 and the sdist. A wheel whose name does not read as a wheel's is kept rather than guessed at, and a
 version none of whose files fit is bundled whole, with a warning. It follows each package's
-dependencies, with the ones its extras ask for, read from the metadata of a wheel that installs on
-the interpreter, or else of another wheel, or else from its sdist's `PKG-INFO`. It reads no input
+dependencies, with the ones its extras ask for, read from the metadata of a wheel that installs in the environment, its interpreter and under `--platform` its platform, or else of another wheel, or else from its sdist's `PKG-INFO`. It reads no input
 file.
 
 A bundle installs into each interpreter `--python` names, `3.12`, `3.11,3.12`, `3.10-3.13` or
 `cp312`. Without it, a spec installs into each Python from 3.8 to 3.15 that its compiled wheels
 serve: an interpreter is left out for a spec when a package the spec needs there publishes wheels
-tied to an ABI or a platform and none for that interpreter, and a spec that would be left with none
-keeps them all, with a warning. The manifest records the interpreters under `options.python`, with
+tied to an ABI or a platform and none that installs on that interpreter, and a spec that would be left with none keeps every interpreter it was resolved for, with a warning. The manifest records the interpreters under `options.python`, with
 `options.pythonFrom` saying whether `--python` named them or the default kept them, and each root's
 own under its `environments`. `--platform` names the platforms,
 `linux-x64` or `win32` as for npm, or a wheel's own platform tag, `manylinux_2_28_x86_64`, read as

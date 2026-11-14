@@ -1043,6 +1043,27 @@ describe("resolve — the environments a root keeps", () => {
 		]);
 	});
 
+	it("drops a reason a package gave that only a left-out environment reached", async () => {
+		const resolution = await run(
+			resolve([parseSpec("app@1.0.0")], inEnvironments(environments)),
+			{
+				app: {
+					"1.0.0": {
+						dependencies: { native: "1.0.0", shim: "in:legacy@1.0.0", lib: "1.0.0" },
+					},
+				},
+				native: { "1.0.0": { unsuited: ["legacy"] } },
+				shim: { "1.0.0": { dependencies: { lib: "1.0.0" } } },
+				lib: { "1.0.0": {} },
+			},
+		);
+
+		expect
+			.soft(resolution.packages.find((pkg) => pkg.name === "lib")?.reasons)
+			.toEqual([{ _tag: "Edge", from: "app@1.0.0", label: "prod" }]);
+		expect.soft(names(resolution.packages)).not.toContain("shim@1.0.0");
+	});
+
 	it("records no environment for a root of an ecosystem with one", async () => {
 		const resolution = await run(resolve([parseSpec("app@1.0.0")], opts()), {
 			app: { "1.0.0": {} },

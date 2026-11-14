@@ -6,7 +6,7 @@
 resolved in, given the versions its closure holds in each as `EnvironmentClosure`s. It returns each
 environment it leaves out with a reason, as a `LeftOutEnvironment`. The engine asks once the root
 has been walked in every environment, and takes the root's versions and closure from the rest. When
-it would leave out every one, the root keeps them all and the run warns with each reason. By default
+it would leave out every one, the root keeps every one and the run warns with each reason. By default
 none is left out, so npm resolves as before. A package then records only the environments a root
 kept it in, and one no root kept leaves the bundle, with the warnings it raised and the reasons it
 gave. `RootResolution.environments` and the manifest's `roots[].environments` name the environments

@@ -43,8 +43,7 @@ digits outside its local part, or one PEP 440 cannot read, is selected only by a
 A bundle installs into each interpreter `--python` names, `3.12`, `3.11,3.12`, `3.10-3.13`, or
 `cp312` for CPython alone. Without it, a spec installs into each Python from 3.8 to 3.15 that its
 compiled wheels serve: an interpreter is left out for a spec when a package the spec needs there
-publishes wheels tied to an ABI or a platform and none for that interpreter, and a spec that would
-be left with none keeps them all, with a warning. The run says which before it starts. The manifest
+publishes wheels tied to an ABI or a platform and none that installs on that interpreter, on the platform under `--platform`, and a spec that would be left with none keeps every interpreter it was resolved for, with a warning. The run says which before it starts. The manifest
 records the interpreters kept under `options.python`, where they came from under
 `options.pythonFrom`, `--python` or `default`, and each spec's own under `roots[].environments`. The
 command printed to run again does not name the ones the default kept. `--platform` names the

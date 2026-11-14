@@ -73,8 +73,7 @@ newer release for 3.13.
 serve.** An interpreter is left out for a spec when a package the spec needs there publishes wheels
 built for particular interpreters or platforms and none for that one, since pip would have to
 build that package from its sdist. `pypib numpy==2.2.6` is bundled for 3.10 to 3.13: 3.8 and 3.9
-are older than it supports, and it has no wheel for 3.14 or 3.15. A pure-Python spec keeps every
-interpreter. When the rule would leave a spec with none, it keeps them all and the run warns. The
+are older than it supports, and it has no wheel for 3.14 or 3.15. A spec whose dependencies are all pure Python keeps every interpreter it was resolved for. When the rule would leave a spec with none, it keeps every interpreter it was resolved for and the run warns. The
 run says before it starts that it narrows the interpreters this way.
 
 Name the interpreters the target has to keep the bundle to what they need. `pypib` is the command

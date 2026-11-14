@@ -28,7 +28,9 @@ const PLATFORM_SYSTEM_BY_OS: Readonly<Record<string, string | undefined>> = {
 /**
  * `platform.machine()` for an OS and an architecture, where one spelling is
  * all a machine of that kind reports. A 32-bit ARM or x86 Linux reports one
- * of several, `armv7l` or `i686`, so it is left out.
+ * of several, `armv7l` or `i686`, so it is left out. Windows reports the
+ * host's processor, not the interpreter's, so a 32-bit Python on 64-bit
+ * Windows says `AMD64`, and Windows is left out too.
  */
 const MACHINE_BY_OS_AND_CPU: Readonly<
 	Record<string, Readonly<Record<string, string | undefined>> | undefined>
@@ -42,7 +44,6 @@ const MACHINE_BY_OS_AND_CPU: Readonly<
 	},
 	android: { x64: "x86_64", arm64: "aarch64" },
 	darwin: { x64: "x86_64", arm64: "arm64" },
-	win32: { x64: "AMD64", arm64: "ARM64", ia32: "x86" },
 };
 
 /** What markers know of one platform target on `python`. */

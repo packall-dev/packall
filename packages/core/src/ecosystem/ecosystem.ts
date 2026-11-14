@@ -112,7 +112,7 @@ export type EnvironmentClosure<EdgeMetadata = unknown, PackageMetadata = unknown
 /** An environment a bundle leaves out for one root, as `Ecosystem.settleEnvironments` returns it. */
 export type LeftOutEnvironment = {
 	readonly environment: string;
-	/** Why, as a clause the run prints: `numpy==2.2.6 publishes no wheel for Python 3.14`. */
+	/** Why, as a clause the run prints: `numpy==2.2.6 publishes compiled wheels, and none for Python 3.14`. */
 	readonly reason: string;
 };
 
@@ -382,7 +382,8 @@ export abstract class Ecosystem<EdgeMetadata = unknown, PackageMetadata = unknow
 	 * This ecosystem's part of the options block in a bundle's manifest: the
 	 * options it was built with, under the keys it writes them as.
 	 * `environments` are the ones of `environments()` the run's roots of this
-	 * ecosystem were resolved in, or all of them in a run with none.
+	 * ecosystem are bundled for, once `settleEnvironments` has left some out,
+	 * or all of them where a root names none or the run has no roots.
 	 */
 	abstract manifestOptions(
 		environments: ReadonlyArray<string | undefined>,
