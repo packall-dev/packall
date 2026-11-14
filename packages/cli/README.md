@@ -1,5 +1,3 @@
-| `--platform-threshold MB` | Refuse a bundle with more platform-specific files than this. |
-
 # @packall/cli
 
 Bundle npm packages and their complete dependency closure into tarballs that can be
@@ -55,20 +53,21 @@ verified by default; `--no-verify` is an explicit opt-out.
 
 ## Main options
 
-| Option             | Purpose                                                  |
-| ------------------ | -------------------------------------------------------- |
-| `--file PATH`      | Read a `package.json` or a lockfile.                     |
-| `--spec-file PATH` | Read specs from a text file, one per line. Repeatable.   |
-| `--prod`           | Exclude `devDependencies` when reading a `package.json`. |
-| `--lockfile MODE`  | Detect, disable, require, or select a lockfile.          |
-| `--out DIR`        | Choose the output directory.                             |
-| `--layout KIND`    | Write `per-spec`, `single`, `dir`, or `flat` output.     |
-| `--all-versions`   | Bundle every published version matching a range.         |
-| `--platform LIST`  | Choose the platforms to bundle for.                      |
-| `--registry URL`   | Replace the default registry. Repeatable.                |
-| `--dry-run`        | Resolve and report without downloading.                  |
-| `--force`          | Replace existing output files.                           |
-| `--yes`            | Never prompt; use defaults.                              |
+| Option                    | Purpose                                                    |
+| ------------------------- | ---------------------------------------------------------- |
+| `--file PATH`             | Read a `package.json` or a lockfile.                       |
+| `--spec-file PATH`        | Read specs from a text file, one per line. Repeatable.     |
+| `--prod`                  | Exclude `devDependencies` when reading a `package.json`.   |
+| `--lockfile MODE`         | Detect, disable, require, or select a lockfile.            |
+| `--out DIR`               | Choose the output directory.                               |
+| `--layout KIND`           | Write `per-spec`, `single`, `dir`, or `flat` output.       |
+| `--all-versions`          | Bundle every published version matching a range.           |
+| `--platform LIST`         | Choose the platforms to bundle for.                        |
+| `--platform-threshold MB` | Refuse a bundle whose platform-specific files exceed this. |
+| `--registry URL`          | Replace the default registry. Repeatable.                  |
+| `--dry-run`               | Resolve and report without downloading.                    |
+| `--force`                 | Replace existing output files.                             |
+| `--yes`                   | Never prompt; use defaults.                                |
 
 Every flag and its default is listed in the [options reference](https://packall.vercel.app/docs/reference/cli).
 For workflows, see the [packall documentation](https://packall.vercel.app/docs), and for the

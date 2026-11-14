@@ -318,6 +318,19 @@ export class NpmEcosystem extends Ecosystem<NpmEdgeMetadata, NpmConstraints> {
 	}
 
 	/**
+	 * The platforms the version declares, each with `-musl` where its `libc`
+	 * names musl alone, so a musl build counts under a musl platform, as
+	 * `--platform linux-x64-musl` keeps it.
+	 */
+	override filePlatforms(manifest: NpmManifest): ReadonlyArray<string> {
+		const libc = (manifest.metadata.libc ?? []).map((value) => value.trim().toLowerCase());
+		const musl = libc.length === 1 && libc[0] === "musl";
+		return this.platformsOf(manifest).map((platform) =>
+			musl && platform.startsWith("linux") ? `${platform}-musl` : platform,
+		);
+	}
+
+	/**
 	 * The tarball's size at most, from the `unpackedSize` and `fileCount` its
 	 * packument gives: its tar archive stored without compression. None where
 	 * the packument leaves out either.

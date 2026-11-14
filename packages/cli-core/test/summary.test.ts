@@ -53,6 +53,7 @@ describe("platformWarning", () => {
 		files: 3,
 		bytes: 833 * MB,
 		exactBytes: 833 * MB,
+		exact: true,
 		bounded: [],
 		unknown: 0,
 		ecosystems: ["pypi"],
@@ -83,7 +84,7 @@ describe("platformWarning", () => {
 
 	it("says a dry run would hold it, and why some sizes are bounds", () => {
 		expect(
-			platformWarning(files({ bounded: ["npm"], exactBytes: 0, unknown: 1 }), {
+			platformWarning(files({ bounded: ["npm"], exactBytes: 0, unknown: 1, exact: false }), {
 				...input,
 				dryRun: true,
 				narrowings: [],
@@ -100,7 +101,12 @@ describe("platformWarning", () => {
 	it("warns of a limit crossed only by upper bounds", () => {
 		expect(
 			platformWarning(
-				files({ thresholdGiven: true, bounded: ["npm"], exactBytes: 200 * MB }),
+				files({
+					thresholdGiven: true,
+					bounded: ["npm"],
+					exactBytes: 200 * MB,
+					exact: false,
+				}),
 				input,
 			),
 		).toBe(

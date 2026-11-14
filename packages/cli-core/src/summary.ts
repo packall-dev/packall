@@ -318,7 +318,7 @@ export const platformWarning = (
 ): string | undefined => {
 	if (files === undefined || !files.exceeded) return undefined;
 	const holds = input.dryRun ? "would hold" : "holds";
-	const amount = sized(files.bytes, files.bounded.length === 0);
+	const amount = sized(files.bytes, files.exact);
 	if (files.thresholdGiven) {
 		return (
 			`the bundle ${holds} ${amount} of platform-specific files, over the ${files.threshold} MB ` +
@@ -494,7 +494,10 @@ const platformFilesJson = (files: PlatformFiles | undefined) =>
 		: {
 				platformFiles: {
 					bytes: files.bytes,
-					exact: files.bounded.length === 0,
+					exact: files.exact,
+					exactBytes: files.exactBytes,
+					bounded: files.bounded,
+					unknown: files.unknown,
 					files: files.files,
 					threshold: { mb: files.threshold, given: files.thresholdGiven },
 					platforms: files.platforms,

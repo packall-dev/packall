@@ -349,6 +349,9 @@ export class VersionConflictError extends BundlerErrorBase {
 	}
 }
 
+/** `text` with its first letter in upper case. */
+const capitalized = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
+
 /** At most this many platforms are named as fitting the limit. */
 const FITTING_SHOWN = 4;
 
@@ -392,18 +395,22 @@ export class PlatformThresholdError extends BundlerErrorBase {
 	readonly files: PlatformFiles;
 	readonly narrowings: ReadonlyArray<string>;
 	constructor(files: PlatformFiles, narrowings: ReadonlyArray<string> = []) {
-		const exact = files.bounded.length === 0;
-		const amount = exact
+		const amount = files.exact
 			? formatBytes(files.bytes)
 			: `at least ${formatBytes(files.exactBytes)}`;
-		const across =
-			files.platforms.length === 1 ? "1 platform" : `${files.platforms.length} platforms`;
-		const remedies = ["Narrow it with --platform", ...narrowings];
+		const several = files.platforms.length > 1;
+		// With one platform left, naming platforms narrows nothing further.
+		const remedies = [...(several ? ["narrow it with --platform"] : []), ...narrowings];
+		const close =
+			remedies.length === 0
+				? "Raise --platform-threshold."
+				: capitalized(`${remedies.join(", ")}, or raise --platform-threshold.`);
 		super(
-			`the bundle would hold ${amount} of platform-specific files for ${across}, ` +
+			`the bundle would hold ${amount} of platform-specific files for ` +
+				`${several ? `${files.platforms.length} platforms` : "1 platform"}, ` +
 				`over the ${files.threshold} MB that --platform-threshold allows.` +
-				fittingPlatforms(files, files.threshold * MEGABYTE) +
-				` ${remedies.join(", ")}, or raise --platform-threshold.`,
+				(several ? fittingPlatforms(files, files.threshold * MEGABYTE) : "") +
+				` ${close}`,
 		);
 		this.files = files;
 		this.narrowings = narrowings;

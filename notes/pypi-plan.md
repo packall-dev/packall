@@ -1287,6 +1287,8 @@ interpreter and platform, so `--platform linux-x64,win32` doubles the walks of a
   a platform for. By default that is the version's `platformsOf`, so npm counts a package with an
   `os` or `cpu`. PyPI counts a wheel whose tags name a platform. A pure-Python wheel, an sdist and a
   package built for no platform are not counted, since naming platforms cannot make them smaller.
+  npm's `filePlatforms` adds `-musl` to a package whose `libc` names musl alone, so a musl build
+  counts under `linux-x64-musl`.
   Every bundled file counts once, whichever versions and roots reach it.
 - **`plan` and `planLocked` measure, so a program gets the decision `packall` gets.**
   `BundleOptions.platformThreshold` is in megabytes. Absent, the resolution is measured against
@@ -1309,11 +1311,11 @@ interpreter and platform, so `--platform linux-x64,win32` doubles the walks of a
   and the npm plugin passes it as `probeSizes`, so a page sends no request whose answer it cannot
   read. Its sizes are bounds, and its messages say "up to".
 - **A limit is never applied to an upper bound.** When only bounds cross a given threshold, the run
-  warns rather than refuses. YL chose this on 2026-11-14, after a UX/DX review, over refusing on the
+  warns rather than refuses. YL chose this on 2026-11-14 over refusing on the
   bound, which would refuse a bundle that fits.
 - **The question is the platform question, with sizes.** Without a threshold, over 250 MB, on a
   terminal that can ask, the run offers each platform with what the bundle would hold with it alone.
-  It is asked under `--dry-run` too, as `--interactive`'s platform question was; YL chose that on
+  Ctrl-C at it keeps every platform and the warning. It is asked under `--dry-run` too, as `--interactive`'s platform question was; YL chose that on
   2026-11-14. Under `--interactive` the two are one question. Nothing is asked once `--platform`
   names the platforms, under `--yes` or `--json`, or with fewer than two platforms. Selecting none or
   all keeps every platform, and narrowing plans again with those platforms and echoes them.
@@ -1323,9 +1325,13 @@ interpreter and platform, so `--platform linux-x64,win32` doubles the walks of a
   bound and how many files had none. No warning follows the question, or `--platform`.
 - **The refusal names the platforms that fit alone,** the four largest and how many more, or the
   smallest when none fits, then `--platform`, the ecosystems' narrowings and raising the threshold.
+  With one platform left, it names neither the platforms nor `--platform`. A negative threshold is
+  refused before the run starts.
   `cli-core` adds the narrowings with `PlatformThresholdError.withNarrowings`. A given threshold is
   echoed in the command to run again, and the default never is.
-- **`--json` gains `platformFiles` once the threshold is exceeded,** so no conformance case moves.
+- **`--json` gains `platformFiles` once the threshold is exceeded,** with the total, the part known,
+  the ecosystems counted at a bound, the files with no size and each platform's share, so no
+  conformance case moves.
   The warning joins `warnings`. `--platform-threshold` joins the share link's allow-list.
 - **No conformance recording moved.** Every case's bounds stay under 250 MB, so no case asks a size.
 - **Against npmjs and pypi.org on 2026-11-14,** `@anthropic-ai/claude-code --dry-run --yes` probed 8
@@ -1336,15 +1342,22 @@ interpreter and platform, so `--platform linux-x64,win32` doubles the walks of a
   `--python`. With `--python 3.12 --platform-threshold 100` it refused at 130 MB. The bound held
   over four tarballs measured on npmjs: `@esbuild/linux-x64`, `@next/swc-linux-x64-gnu`,
   `@rspack/binding-linux-x64-gnu` and `typescript`.
+- **In the browser runner on 2026-11-14,** `esbuild@0.28.2 --verify --yes` bundled 115 MB and
+  warned at up to 298 MB, counted from its bounds. `-e pypi numpy==2.2.6 --verify
+--platform-threshold 100` refused at 714 MB from the sizes pypi.org gives, and
+  `-e pypi markupsafe==2.1.5 --python 3.12 --platform linux-x64 --verify` bundled 79 KB.
 - **The plan step changed, so it was timed.** `react-scripts@5.0.1 --dry-run`, 1,349 packages from
   npmjs, took 53.8, 53.8 and 47.4 s on this item and 53.1, 47.7 and 49.1 s on `next`'s, run
   alternately on 2026-11-14. This item probed 21 files there, TypeScript 7's 20 native binaries and
   `fsevents`, whose bounds come to about 560 MB, and found them under 250 MB.
 
-Six gaps are this item's own. The question offers platforms and not interpreters, which the spec's
+These gaps are this item's own. The question offers platforms and not interpreters, which the spec's
 `linux-x64 · cp312,cp313` row has, and marks no platform as this machine. A refusal under `--json`
 is text on stderr, as every failure is, and carries no `platformFiles`. An npm package naming an
-OS and no libc counts under no musl platform. The browser runner counts every npm platform package
+OS and no libc counts under no musl platform. A `--platform` holding only another ecosystem's raw
+values, such as a wheel tag, silences the warning and the question for npm too in a mixed run. A
+question answered with every platform leaves the command to run again without a flag that says so,
+so the next run asks or warns again. The browser runner counts every npm platform package
 at its bound, which is 2.4 to 2.9 times its tarball for a binary. A registry that ignores `Range`
 holds a connection open with an unread body until the run ends, and PyPI's backend reads that body
 whole.

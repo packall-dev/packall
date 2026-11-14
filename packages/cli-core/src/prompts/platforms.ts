@@ -51,7 +51,11 @@ const asksAboutSize = (files: PlatformFiles | undefined, config: Config): boolea
  * Whether the platform question is put: the size or `--interactive` asks it,
  * something can be asked, and `--platform` has not named the platforms.
  */
-const asksPlatforms = (config: Config, aboutSize: boolean, interactive: boolean): boolean =>
+export const asksPlatforms = (
+	config: Pick<Config, "interactive" | "yes" | "json" | "platform">,
+	aboutSize: boolean,
+	interactive: boolean,
+): boolean =>
 	(config.interactive || aboutSize) &&
 	interactive &&
 	!config.yes &&
@@ -59,7 +63,7 @@ const asksPlatforms = (config: Config, aboutSize: boolean, interactive: boolean)
 	config.platform.length === 0;
 
 const sizeQuestion = (files: PlatformFiles): string =>
-	`This bundle would hold ${sized(files.bytes, files.bounded.length === 0)} of ` +
+	`This bundle would hold ${sized(files.bytes, files.exact)} of ` +
 	`platform-specific files for ${files.platforms.length} platforms, over ${files.threshold} MB. ` +
 	`Keep which platforms? (none keeps every one)`;
 
@@ -82,7 +86,7 @@ const platformChoices = (
 };
 
 /** The filter for the platforms chosen, or `current` where none or every one was. */
-const narrowedTo = (
+export const narrowedTo = (
 	chosen: ReadonlyArray<string>,
 	available: ReadonlyArray<string>,
 	current: PlatformFilter,
@@ -132,7 +136,18 @@ export const choosePlatforms = (
 						: `${available.length} platforms are present in this closure. Bundle which?`,
 				choices: platformChoices(available, measured),
 			}),
-		).pipe(Effect.orElseSucceed((): Array<string> => []));
+		).pipe(
+			Effect.map(Option.some),
+			// Ctrl-C, or no terminal after all, declines the question: the run
+			// carries on with every platform, and still warns about their size.
+			Effect.orElseSucceed(() => Option.none<Array<string>>()),
+		);
 
-		return { platforms: narrowedTo(chosen, available, current), askedAboutSize: aboutSize };
+		return Option.match(chosen, {
+			onNone: () => unasked,
+			onSome: (picked) => ({
+				platforms: narrowedTo(picked, available, current),
+				askedAboutSize: aboutSize,
+			}),
+		});
 	});

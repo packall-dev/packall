@@ -180,6 +180,7 @@ const measurePlatformFiles = (
 				),
 			],
 			unknown: unknownOf(files).length,
+			exact: files.every((file) => file.size !== undefined),
 			ecosystems: [...new Set(files.map((file) => file.pkg.ecosystem))],
 			platforms: byPlatform(files),
 			threshold,

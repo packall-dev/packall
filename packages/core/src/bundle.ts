@@ -217,7 +217,8 @@ export const withLayout = <T extends BundleOptions>(options: T, layout: Layout):
  *
  * The resolution's platform-specific files are then measured against the
  * size threshold, as `options.platformThreshold` describes, and `plan` fails
- * with `PlatformThresholdError` when they exceed a threshold the run gave.
+ * with `PlatformThresholdError` when, even at the least they can be, they
+ * exceed a threshold the run gave.
  */
 export const plan = (
 	specs: ReadonlyArray<PackageSpec>,
@@ -231,8 +232,8 @@ export const plan = (
 /**
  * The lockfile counterpart of `plan`.
  *
- * Same preflight, same size threshold, same `Resolution` out; the difference is entirely in how the
- * package set is arrived at. Kept as a separate entry point rather than an
+ * Same preflight, same size threshold, same `Resolution` out; the difference
+ * is entirely in how the package set is arrived at. Kept as a separate entry point rather than an
  * option on `plan` because the two take genuinely different inputs — a set of
  * specs to satisfy versus a graph to reproduce — and blurring that is how a
  * "pinned" run quietly starts resolving ranges again.

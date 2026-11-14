@@ -139,6 +139,8 @@ export type FakeRegistryOptions = {
 	 * cannot be asked.
 	 */
 	readonly probedSizes?: Record<string, number>;
+	/** File names whose size the registry fails to give, as an unreachable host. */
+	readonly probeFails?: ReadonlyArray<string>;
 };
 
 /** Records what the registry was asked for, so tests can assert on caching. */
@@ -351,9 +353,16 @@ export const makeFakeRegistry = (
 			? {}
 			: {
 					size: (_manifest: PackageManifest, dist: PackageDist) =>
-						Effect.sync(() => {
+						Effect.suspend(() => {
 							log.probed.push(dist.filename);
-							return options.probedSizes?.[dist.filename];
+							return options.probeFails?.includes(dist.filename) === true
+								? Effect.fail(
+										new RegistryUnreachableError(
+											registryUrl,
+											"connection reset",
+										),
+									)
+								: Effect.succeed(options.probedSizes?.[dist.filename]);
 						}),
 				}),
 	};

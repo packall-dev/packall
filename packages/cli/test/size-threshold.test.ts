@@ -70,7 +70,11 @@ const projectPage = () =>
 	);
 
 /** Runs `argv`, answering a one-byte range on a binary's tarball with its length. */
-const run = async (argv: ReadonlyArray<string>, command = bundleCommand) => {
+const run = async (
+	argv: ReadonlyArray<string>,
+	command = bundleCommand,
+	readsEveryHeader = true,
+) => {
 	const ranges: Array<string> = [];
 	const client = HttpClient.make((request, url) => {
 		const range = request.headers["range"];
@@ -105,7 +109,7 @@ const run = async (argv: ReadonlyArray<string>, command = bundleCommand) => {
 			Layer.succeed(Transport)({
 				layerFor: () => Layer.succeed(HttpClient.HttpClient)(client),
 				canProbeRoot: false,
-				readsEveryHeader: true,
+				readsEveryHeader,
 				failureVisibility: TransportFailureVisibility.Detailed,
 			}),
 		),
@@ -165,6 +169,9 @@ describe("the size threshold", () => {
 		expect.soft(json.platformFiles).toEqual({
 			bytes: 270 * MB,
 			exact: true,
+			exactBytes: 270 * MB,
+			bounded: [],
+			unknown: 0,
 			files: 2,
 			threshold: { mb: 250, given: false },
 			platforms: [
@@ -183,5 +190,29 @@ describe("the size threshold", () => {
 		expect(printed).toContain(
 			"Narrow it with --platform, name fewer interpreters with --python, or raise --platform-threshold.",
 		);
+	});
+
+	it("asks no size where a response's headers cannot be read, and counts each binary at its bound", async () => {
+		const { printed, ranges } = await run(
+			["app@1.0.0", "--dry-run", "--yes"],
+			bundleCommand,
+			false,
+		);
+		expect.soft(ranges).toEqual([]);
+		expect.soft(printed).not.toContain("Measuring");
+		expect.soft(printed).toContain("warning: the bundle would hold up to 700 MB");
+	});
+
+	it("refuses a negative threshold", async () => {
+		const { printed, ranges } = await run([
+			"app@1.0.0",
+			"--dry-run",
+			"--platform-threshold",
+			"-5",
+		]);
+		expect
+			.soft(printed)
+			.toContain("--platform-threshold takes a number of megabytes, 0 or more");
+		expect.soft(ranges).toEqual([]);
 	});
 });

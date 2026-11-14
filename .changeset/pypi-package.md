@@ -90,6 +90,6 @@ exports `pypiPlugin`, PyPI's plugin for `@packall/cli-core`'s `makeBundleCommand
 
 A wheel built for a platform counts toward the size threshold, under each platform its tags name,
 as `PypiEcosystem.filePlatforms` gives them, at the size its page gives. The backend's `size` asks
-for a file its page gives no size, with a one-byte ranged request. A file's `size` is its dist's.
+for a file its page gives no size, with a one-byte ranged request. The size a project page gives a file becomes its dist's `size`.
 A refusal over `--platform-threshold`, and the warning over the default, suggest naming fewer
 interpreters with `--python`.

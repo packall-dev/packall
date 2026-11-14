@@ -2,13 +2,17 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
-import { plan } from "../src/bundle.js";
+import { plan, planLocked } from "../src/bundle.js";
+import { Phase } from "../src/enums/phase.js";
 import { PlatformThresholdError } from "../src/errors.js";
 import { defaultBundleOptions } from "../src/options.js";
+import type { PlatformFiles } from "../src/platform-files.js";
+import type { ProgressEvent } from "../src/progress.js";
 import * as Progress from "../src/progress.js";
 import { fakeEcosystems, parseSpec } from "./fake-ecosystem.js";
 import type { Catalog, FakeRegistryOptions } from "./fake-registry.js";
 import { layerServing, makeFakeRegistry } from "./fake-registry.js";
+import { lockedTree } from "./locked-tree.js";
 
 const MB = 1_000_000;
 
@@ -206,4 +210,148 @@ describe("a platform's share of the files", () => {
 				]);
 			}),
 	);
+});
+
+describe("measuring", () => {
+	it.effect(
+		"announces the phase only when some registry can be asked, counting those files",
+		() =>
+			Effect.gen(function* () {
+				const phases = (registryOptions: FakeRegistryOptions) =>
+					Effect.gen(function* () {
+						const events: Array<ProgressEvent> = [];
+						const registry = makeFakeRegistry(
+							catalog({
+								linux: { unpackedSize: 200 * MB },
+								darwin: { unpackedSize: 200 * MB },
+								win: { size: 1 * MB },
+							}),
+							registryOptions,
+						);
+						yield* plan([parseSpec("app@1.0.0")], {
+							...defaultBundleOptions,
+							ecosystems: fakeEcosystems,
+							outDir: "out",
+						}).pipe(
+							Effect.provide(
+								Layer.merge(
+									layerServing(registry.service),
+									Progress.layerCallback((event) => events.push(event)),
+								),
+							),
+						);
+						return events.filter(
+							(event) =>
+								(event._tag === "PhaseStarted" ||
+									event._tag === "PhaseCompleted") &&
+								event.phase === Phase.Measure,
+						);
+					});
+				expect.soft(yield* phases({})).toEqual([]);
+				expect.soft(yield* phases({ probedSizes: {} })).toEqual([
+					{ _tag: "PhaseStarted", phase: Phase.Measure, total: 2 },
+					{ _tag: "PhaseCompleted", phase: Phase.Measure },
+				]);
+			}),
+	);
+
+	it.effect("keeps a file's bound when asking its size fails", () =>
+		Effect.gen(function* () {
+			const bounded = {
+				linux: { unpackedSize: 200 * MB },
+				darwin: { unpackedSize: 200 * MB },
+				win: { size: 1 * MB },
+			};
+			const { resolution } = yield* planned(bounded, undefined, {
+				probedSizes: { "bin-darwin-1.0.0.tgz": 5 * MB },
+				probeFails: ["bin-linux-1.0.0.tgz"],
+			});
+			expect.soft(resolution.platformFiles?.bytes).toBe(206 * MB);
+			expect.soft(resolution.platformFiles?.exact).toBe(false);
+		}),
+	);
+
+	it.effect("measures a lockfile's packages, and refuses them over a limit", () =>
+		Effect.gen(function* () {
+			const pinned = lockedTree({
+				roots: [{ prod: "app@1.0.0", specifier: "1.0.0" }],
+				packages: {
+					"app@1.0.0": [
+						"util@1.0.0",
+						{ optional: "bin-linux@1.0.0" },
+						{ optional: "bin-darwin@1.0.0" },
+						{ optional: "bin-win@1.0.0" },
+					],
+					"util@1.0.0": [],
+					"bin-linux@1.0.0": [],
+					"bin-darwin@1.0.0": [],
+					"bin-win@1.0.0": [],
+				},
+			});
+			const registry = makeFakeRegistry(catalog(exact));
+			const error = yield* Effect.flip(
+				planLocked(pinned, {
+					...defaultBundleOptions,
+					ecosystems: fakeEcosystems,
+					outDir: "out",
+					platformThreshold: 95,
+				}).pipe(
+					Effect.provide(
+						Layer.merge(layerServing(registry.service), Progress.layerSilent),
+					),
+				),
+			);
+			expect(error).toBeInstanceOf(PlatformThresholdError);
+		}),
+	);
+});
+
+describe("the refusal", () => {
+	const files = (over: Partial<PlatformFiles>): PlatformFiles => ({
+		files: 6,
+		bytes: 600 * MB,
+		exactBytes: 600 * MB,
+		exact: true,
+		bounded: [],
+		unknown: 0,
+		ecosystems: ["fake"],
+		platforms: ["a", "b", "c", "d", "e", "f"].map((name, at) => ({
+			platform: `linux-${name}`,
+			bytes: (at + 1) * 10 * MB,
+			exact: true,
+		})),
+		threshold: 100,
+		thresholdGiven: true,
+		exceeded: true,
+		...over,
+	});
+
+	it("says how much is known when some sizes are bounds, and how many more platforms fit", () => {
+		expect(
+			new PlatformThresholdError(
+				files({ exact: false, bounded: ["fake"], exactBytes: 150 * MB }),
+			).message,
+		).toBe(
+			"the bundle would hold at least 150 MB of platform-specific files for 6 platforms, over the " +
+				"100 MB that --platform-threshold allows. Each of these fits alone: linux-f (60 MB), " +
+				"linux-e (50 MB), linux-d (40 MB), linux-c (30 MB) and 2 more. Narrow it with --platform, " +
+				"or raise --platform-threshold.",
+		);
+	});
+
+	it.each([
+		[[], "Raise --platform-threshold."],
+		[
+			["name fewer interpreters with --python"],
+			"Name fewer interpreters with --python, or raise --platform-threshold.",
+		],
+	])("with one platform left, names no platform and ends %j", (narrowings, close) => {
+		const one = files({
+			platforms: [{ platform: "linux-x64", bytes: 600 * MB, exact: true }],
+		});
+		expect(new PlatformThresholdError(one, narrowings).message).toBe(
+			"the bundle would hold 600 MB of platform-specific files for 1 platform, over the 100 MB " +
+				`that --platform-threshold allows. ${close}`,
+		);
+	});
 });

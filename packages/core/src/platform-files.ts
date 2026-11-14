@@ -31,6 +31,8 @@ export type PlatformFiles = {
 	readonly bytes: number;
 	/** The part of `bytes` known exactly: the least the files can come to. */
 	readonly exactBytes: number;
+	/** Whether every file's size is known, so `bytes` is neither a bound nor short of a file. */
+	readonly exact: boolean;
 	/** The ids of the ecosystems whose files were counted at an upper bound. */
 	readonly bounded: ReadonlyArray<string>;
 	/** How many files have neither a size nor a bound, and count as nothing. */

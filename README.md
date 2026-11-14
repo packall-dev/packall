@@ -77,7 +77,7 @@ packall tsdown --platform win32 --platform linux        # every Windows and Linu
 packall tsdown --platform linux-x64-musl                # narrower: one arch, one libc
 ```
 
-**Every platform has a size limit.** When the platform-specific files come to more than 250 MB, packall asks which platforms to keep. Where it can't ask, it keeps them all and warns. `--platform-threshold N` makes N a limit that refuses the bundle before anything downloads, even under `--yes`. `0` removes it. See [the size threshold](https://packall.vercel.app/docs/guides/versions-and-platforms#the-size-threshold).
+**Platform-specific files have a size threshold.** When the platform-specific files come to more than 250 MB, packall asks which platforms to keep. Where it can't ask, it keeps them all and warns. `--platform-threshold N` makes N a limit that refuses the bundle before anything downloads, even under `--yes`. `0` removes it. See [the size threshold](https://packall.vercel.app/docs/guides/versions-and-platforms#the-size-threshold).
 
 **Non-optional peer dependencies are followed**, because npm 7+ auto-installs them and will reach for the network if they're missing. `--no-peer` turns that off. See [Versions and platforms](https://packall.vercel.app/docs/guides/versions-and-platforms).
 

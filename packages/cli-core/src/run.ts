@@ -108,6 +108,15 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 		);
 		const specs = input.specs;
 		const platforms = yield* parsePlatforms(config.platform, command.ecosystems);
+		const threshold = Option.getOrUndefined(config.platformThreshold);
+		if (threshold !== undefined && threshold < 0) {
+			return yield* Effect.fail(
+				new Error(
+					`--platform-threshold takes a number of megabytes, 0 or more, and was given ${threshold}. ` +
+						"Pass 0 to keep every platform without a limit.",
+				),
+			);
+		}
 
 		// Each ecosystem the input names fetches from a registry backend of its
 		// own, and only those backends are built. A lockfile's packages are the

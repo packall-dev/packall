@@ -79,7 +79,7 @@ naming platforms can't make them smaller. Every version a run selects counts, so
 A number you pass is a limit rather than an answer to the question, so `--yes` doesn't
 lift it. The refusal comes before anything is downloaded:
 
-```
+```text
 Platform threshold: the bundle would hold 1.3 GB of platform-specific files for 6 platforms,
 over the 400 MB that --platform-threshold allows. Each of these fits alone: linux-arm64
 (332 MB), linux-x64 (331 MB), win32-x64 (172 MB), win32-arm64 (166 MB) and 2 more. Narrow it
@@ -90,11 +90,11 @@ A platform's size counts every file that would stay with only that platform name
 two platforms share is counted under both, and the sizes don't add up to the total. With PyPI
 wheels in the bundle, the message also suggests naming fewer interpreters with `--python`.
 The question offers platforms only. Once `--platform` names the platforms, nothing is asked and
-nothing is warned. A limit you pass still applies.
+the default threshold doesn't warn. A limit you pass still applies.
 
 An npm packument gives a tarball's unpacked size and file count but not its own size, so packall
 works out the most each tarball can be. It asks the registry for the real size, with a
-one-byte request per tarball, only when those upper bounds cross the threshold. The browser
+one-byte request per tarball, only when those upper bounds cross the threshold, or a tarball has no bound. The browser
 runner can't read the registry's answer, so it counts each npm tarball at its upper bound, and
 its messages say "up to". A limit is never applied to an upper bound: when only upper bounds
 cross it, the run warns instead of refusing.

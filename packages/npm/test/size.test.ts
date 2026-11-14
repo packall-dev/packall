@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import type { PackageManifest } from "@packall/core";
 import { allPlatforms } from "@packall/core";
 import { NpmEcosystem } from "../src/ecosystem.js";
+import type { NpmManifest } from "../src/packument.js";
 import { make } from "../src/registry.js";
 import { tarballSizeBound } from "../src/tarball-size.js";
 
@@ -114,5 +115,29 @@ describe("the size probe", () => {
 		const { sizes, ranges } = await probe(() => new Response("x", { status: 206 }), false);
 		expect.soft(sizes).toEqual([undefined]);
 		expect.soft(ranges).toEqual([]);
+	});
+});
+
+describe("filePlatforms", () => {
+	const ecosystem = new NpmEcosystem({
+		optional: true,
+		peer: true,
+		dev: false,
+		platforms: allPlatforms,
+	});
+	const withLibc = (libc: ReadonlyArray<string> | undefined): NpmManifest => ({
+		...manifest,
+		edges: [],
+		metadata: { os: ["linux"], cpu: ["x64"], libc },
+	});
+
+	it.each([
+		["musl alone", ["musl"], ["linux-x64-musl"]],
+		["glibc alone", ["glibc"], ["linux-x64"]],
+		["no libc", undefined, ["linux-x64"]],
+		["both", ["glibc", "musl"], ["linux-x64"]],
+	])("names a package whose libc is %s", (_case, libc, platforms) => {
+		const built = withLibc(libc);
+		expect(ecosystem.filePlatforms(built)).toEqual(platforms);
 	});
 });
