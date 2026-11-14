@@ -83,7 +83,7 @@ export type RootResolution = {
 	readonly versions: ReadonlyArray<string>;
 	/**
 	 * Closure per selected version, keyed by version: the union of its
-	 * closure in each environment it was resolved in. Drives `per-spec` layout.
+	 * closure in each environment the version is kept in. Drives `per-spec` layout.
 	 */
 	readonly closures: ReadonlyMap<string, ReadonlyArray<PackageKey>>;
 	/** Union of every per-version closure. */
