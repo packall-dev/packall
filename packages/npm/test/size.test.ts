@@ -142,13 +142,15 @@ describe("filePlatforms", () => {
 	});
 });
 
+/** A ranged answer whose body never starts. */
+const stalled = () =>
+	new Response(new ReadableStream({ start: () => {} }), {
+		status: 206,
+		headers: { "content-range": "bytes 0-0/9" },
+	});
+
 describe("a size probe whose body never starts", () => {
 	it("answers from its headers within the request timeout", async () => {
-		const stalled = () =>
-			new Response(new ReadableStream({ start: () => {} }), {
-				status: 206,
-				headers: { "content-range": "bytes 0-0/9" },
-			});
 		const size = await Effect.runPromise(
 			make({ skipPreflight: true, requestTimeoutMs: 50 }).pipe(
 				Effect.flatMap((registry) =>
