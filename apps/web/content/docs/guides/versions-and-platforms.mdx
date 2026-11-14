@@ -73,7 +73,7 @@ newer release for 3.13.
 serve.** An interpreter is left out for a spec when a package the spec needs there publishes wheels
 built for particular interpreters or platforms and none for that one, since pip would have to
 build that package from its sdist. `pypib numpy==2.2.6` is bundled for 3.10 to 3.13: 3.8 and 3.9
-are older than it supports, and it has no wheel for 3.14 or 3.15. A spec whose dependencies are all pure Python keeps every interpreter it was resolved for. When the rule would leave a spec with none, it keeps every interpreter it was resolved for and the run warns. The
+are older than it supports, and it has no wheel for 3.14 or 3.15. A spec whose dependencies are all pure Python keeps every interpreter it was resolved for. The rule reads every version a spec selects, so under `--all-versions` one version without a wheel for an interpreter leaves that interpreter out for the whole spec, though a newer version has one. When the rule would leave a spec with none, it keeps every interpreter it was resolved for and the run warns. Name the interpreters with `--python` when the bundle must keep one. The
 run says before it starts that it narrows the interpreters this way.
 
 Name the interpreters the target has to keep the bundle to what they need. `pypib` is the command
@@ -85,8 +85,7 @@ pypib numpy --python 3.10-3.13
 packall -e pypi numpy --python 3.11,3.12
 ```
 
-An interpreter `--python` names is never left out for missing wheels, and `--python all` keeps
-every one from 3.8 to 3.15. A version stands for any implementation of it. A tag such as `cp312`
+An interpreter `--python` names is never left out for missing wheels, and `--python all` resolves for every one from 3.8 to 3.15 without leaving any out for that reason. A spec is still bundled only for the interpreters one of its versions installs on, so `pypib numpy==2.2.6 --python all` leaves out 3.8 and 3.9. A version stands for any implementation of it. A tag such as `cp312`
 means CPython alone, so a dependency only PyPy needs is left out. Commas, spaces and a repeated
 `--python` all work, as they do for `--platform`.
 
