@@ -1,3 +1,5 @@
+| `--platform-threshold MB` | Refuse a bundle with more platform-specific files than this. |
+
 # @packall/cli
 
 Bundle npm packages and their complete dependency closure into tarballs that can be

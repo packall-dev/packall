@@ -87,3 +87,9 @@ edge carries its extras, marker and direct reference as `PypiEdgeMetadata`. `nor
 `PYTHON_VERSIONS` lists the interpreters a bundle installs into without it. `@packall/pypi/command`
 exports `pypiPlugin`, PyPI's plugin for `@packall/cli-core`'s `makeBundleCommand`, and
 `pypibCommand`.
+
+A wheel built for a platform counts toward the size threshold, under each platform its tags name,
+as `PypiEcosystem.filePlatforms` gives them, at the size its page gives. The backend's `size` asks
+for a file its page gives no size, with a one-byte ranged request. A file's `size` is its dist's.
+A refusal over `--platform-threshold`, and the warning over the default, suggest naming fewer
+interpreters with `--python`.

@@ -1281,6 +1281,74 @@ package that is kept. A reason given for a platform environment names the first 
 Progress counts packages a later settlement leaves out. Under `--platform` a run walks once per
 interpreter and platform, so `--platform linux-x64,win32` doubles the walks of a default run. A warning without a package to name, such as an optional dependency skipped only in a left-out walk, stays. `roots[].environments` is the union over a spec's versions, so under `--all-versions` the manifest does not say which version is bundled for which interpreter, until manifest v2. The note names only the environments no version kept. In the manifest, `options.python` under `--python` lists the interpreters some spec was bundled for, not every one the flag named.
 
+**Item 16c settled the size threshold for every ecosystem.**
+
+- **What counts is a platform-specific file,** one `Ecosystem.filePlatforms(manifest, dist)` names
+  a platform for. By default that is the version's `platformsOf`, so npm counts a package with an
+  `os` or `cpu`. PyPI counts a wheel whose tags name a platform. A pure-Python wheel, an sdist and a
+  package built for no platform are not counted, since naming platforms cannot make them smaller.
+  Every bundled file counts once, whichever versions and roots reach it.
+- **`plan` and `planLocked` measure, so a program gets the decision `packall` gets.**
+  `BundleOptions.platformThreshold` is in megabytes. Absent, the resolution is measured against
+  `DEFAULT_PLATFORM_THRESHOLD`, 250, and nothing fails. Given, it is a limit, and `plan` fails with
+  `PlatformThresholdError` when the files exceed it even at the least they can be. `0` measures
+  nothing. `Resolution.platformFiles` holds the total, the part known exactly, the ecosystems
+  counted at a bound, and, for each platform, what the bundle would hold with only it named. A file
+  of `linux`, with no architecture, counts under `linux-x64`. A file of `linux-x64` counts under no
+  `linux-x64-musl`, since a manylinux wheel is spelled without its libc.
+- **A size comes from `PackageDist.size`, else `Ecosystem.sizeBound`, else `Registry.Service.size`.**
+  PyPI's page gives `size`. npm's `sizeBound` is the tarball stored without compression: the
+  unpacked size, 2 × 1,536 + 511 bytes of tar headers and padding per file, a 10,240-byte end, 5
+  bytes per 65,535 of deflate's stored blocks and 1 KB of gzip frame. The registry is asked,
+  through the optional `size`, only when the bounds cross the threshold or a file has neither, once
+  per file and run, and a failure leaves the bound. npm asks with `Range: bytes=0-0` and reads
+  `Content-Range`, or a whole answer's `Content-Length` without reading its body. PyPI asks the same
+  way for a file its page gives no size. The measurement is the `measure` phase, which the progress
+  line names only when it asks.
+- **The browser runner does not probe npm.** `Transport.Service.readsEveryHeader` is false there,
+  and the npm plugin passes it as `probeSizes`, so a page sends no request whose answer it cannot
+  read. Its sizes are bounds, and its messages say "up to".
+- **A limit is never applied to an upper bound.** When only bounds cross a given threshold, the run
+  warns rather than refuses. YL chose this on 2026-11-14, after a UX/DX review, over refusing on the
+  bound, which would refuse a bundle that fits.
+- **The question is the platform question, with sizes.** Without a threshold, over 250 MB, on a
+  terminal that can ask, the run offers each platform with what the bundle would hold with it alone.
+  It is asked under `--dry-run` too, as `--interactive`'s platform question was; YL chose that on
+  2026-11-14. Under `--interactive` the two are one question. Nothing is asked once `--platform`
+  names the platforms, under `--yes` or `--json`, or with fewer than two platforms. Selecting none or
+  all keeps every platform, and narrowing plans again with those platforms and echoes them.
+- **Where nothing can be asked, the run warns,** naming `--platform`, each ecosystem's
+  `EcosystemHelp.narrowEnvironments` for the ecosystems with platform-specific files, PyPI's
+  `name fewer interpreters with --python`, and `--platform-threshold 0`. It says why a size is a
+  bound and how many files had none. No warning follows the question, or `--platform`.
+- **The refusal names the platforms that fit alone,** the four largest and how many more, or the
+  smallest when none fits, then `--platform`, the ecosystems' narrowings and raising the threshold.
+  `cli-core` adds the narrowings with `PlatformThresholdError.withNarrowings`. A given threshold is
+  echoed in the command to run again, and the default never is.
+- **`--json` gains `platformFiles` once the threshold is exceeded,** so no conformance case moves.
+  The warning joins `warnings`. `--platform-threshold` joins the share link's allow-list.
+- **No conformance recording moved.** Every case's bounds stay under 250 MB, so no case asks a size.
+- **Against npmjs and pypi.org on 2026-11-14,** `@anthropic-ai/claude-code --dry-run --yes` probed 8
+  binaries and warned at 1.3 GB for 6 platforms. `--platform-threshold 400` refused, naming
+  linux-arm64 (332 MB) and linux-x64 (331 MB) first, and exited 1. `--platform linux-x64` printed no
+  warning. `esbuild --dry-run` probed its 26 binaries, whose bounds cross 250 MB, and found them
+  under it. `-e pypi numpy==2.2.6 --dry-run --yes` warned at 714 MB for 8 platforms, naming
+  `--python`. With `--python 3.12 --platform-threshold 100` it refused at 130 MB. The bound held
+  over four tarballs measured on npmjs: `@esbuild/linux-x64`, `@next/swc-linux-x64-gnu`,
+  `@rspack/binding-linux-x64-gnu` and `typescript`.
+- **The plan step changed, so it was timed.** `react-scripts@5.0.1 --dry-run`, 1,349 packages from
+  npmjs, took 53.8, 53.8 and 47.4 s on this item and 53.1, 47.7 and 49.1 s on `next`'s, run
+  alternately on 2026-11-14. This item probed 21 files there, TypeScript 7's 20 native binaries and
+  `fsevents`, whose bounds come to about 560 MB, and found them under 250 MB.
+
+Six gaps are this item's own. The question offers platforms and not interpreters, which the spec's
+`linux-x64 · cp312,cp313` row has, and marks no platform as this machine. A refusal under `--json`
+is text on stderr, as every failure is, and carries no `platformFiles`. An npm package naming an
+OS and no libc counts under no musl platform. The browser runner counts every npm platform package
+at its bound, which is 2.4 to 2.9 times its tarball for a binary. A registry that ignores `Range`
+holds a connection open with an unread body until the run ends, and PyPI's backend reads that body
+whole.
+
 ### Phase 4 — make it complete
 
 | #   | Lands                                                                                                     |
@@ -1338,10 +1406,11 @@ the second announcement.
 | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
 | Do private indexes expose `Content-Range` to a page (size probing in `/run`)?                                                                                         | item 21          |
 | Do devpi and Artifactory serve PEP 691 JSON?                                                                                                                          | item 21          |
-| npm packuments carry no compressed tarball size; confirm the size probe covers npm platform packages                                                                  | item 16          |
 | A Node 22 CI job, so the lower `engines` bound is tested                                                                                                              | item 7 follow-up |
 | Does `effect/Graph` hold the resolution more simply than the package list, with the same `tree`? A throwaway branch answers it and reports its timings beside today's | before item 6d   |
 | The catch-all's spelling: `*=` needs quoting in zsh and `all=` does not; both may be accepted                                                                         | item 6g          |
+
+**Whether the size probe covers npm platform packages is answered: it does, from `Content-Range`, and only where their bounds cross the threshold.** § 7 under item 16c has the measurements.
 
 **Whether `@renovatebot/pep440` handles prereleases, local versions, `===`, `==1.*` and `~=` as PEP
 440 says is answered: it reads and orders them correctly and matches several wrongly.** § 7 under

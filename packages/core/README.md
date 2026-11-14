@@ -27,6 +27,9 @@ operations:
 - `packument(name, registry)` reads package metadata and published versions from one of them.
 - `download(manifest, dist, registry)` returns the bytes of one file from `manifest.dists`, from
   the registry whose `packument` returned the manifest.
+- `size(manifest, dist, registry)`, which is optional, says how large a file is without
+  downloading it. The engine asks only for a platform-specific file whose packument gives no
+  `size`, and only when the size threshold needs that.
 
 The engine asks the first candidate. With `registryFallback` on, it asks the next when one fails
 with `PackageNotFoundError`, and no other failure moves on.
@@ -56,17 +59,19 @@ holding several is searched.
 The engine walks the graph and asks the ecosystem at each node. Every package and edge goes back
 to the ecosystem its package names:
 
-| Method                                         | Answers                                                    |
-| ---------------------------------------------- | ---------------------------------------------------------- |
-| `selectVersions(packument, selector, options)` | which published versions a selector names, best first      |
-| `compareVersions(a, b)`                        | how two versions order, which also orders the output       |
-| `followsEdge(edge, features)`                  | whether the run follows an edge at all                     |
-| `requiresEdge(edge, features)`                 | whether a followed edge that cannot be resolved stops it   |
-| `edgeTarget(edge)`                             | the package and selector an edge's requirement names       |
-| `includes(edge, manifest)`                     | whether the package an edge led to is kept for the targets |
-| `platformsOf(manifest)`                        | the platforms a version is published for                   |
-| `settleEnvironments(closures)`                 | which environments a root's closure leaves out, and why    |
-| `manifestOptions(environments)`                | its keys in the options block of `bundle-manifest.json`    |
+| Method                                         | Answers                                                                       |
+| ---------------------------------------------- | ----------------------------------------------------------------------------- |
+| `selectVersions(packument, selector, options)` | which published versions a selector names, best first                         |
+| `compareVersions(a, b)`                        | how two versions order, which also orders the output                          |
+| `followsEdge(edge, features)`                  | whether the run follows an edge at all                                        |
+| `requiresEdge(edge, features)`                 | whether a followed edge that cannot be resolved stops it                      |
+| `edgeTarget(edge)`                             | the package and selector an edge's requirement names                          |
+| `includes(edge, manifest)`                     | whether the package an edge led to is kept for the targets                    |
+| `platformsOf(manifest)`                        | the platforms a version is published for                                      |
+| `filePlatforms(manifest, dist)`                | the platforms one file is built for, which the size threshold counts it under |
+| `sizeBound(dist)`                              | the most bytes a file can be when its packument gives no size                 |
+| `settleEnvironments(closures)`                 | which environments a root's closure leaves out, and why                       |
+| `manifestOptions(environments)`                | its keys in the options block of `bundle-manifest.json`                       |
 
 An ecosystem's own options, such as which edges it follows and which platforms it keeps, belong
 to its instance. The engine's options hold none of them.
@@ -193,6 +198,11 @@ with `layerRegistries`, `Progress`, the archive backend, `FileSystem` and `Path`
 such as `NodeCrypto.layerDigest` from `@effect/platform-node`. The public API also exposes `plan`, `resolve`,
 `resolveLocked`, `bundleLocked`, `readInputFile`, `readSpecFile`, and manifest helpers for
 applications that need more control than `bundle` provides.
+
+`plan` and `planLocked` add up the resolution's platform-specific files as `platformFiles`,
+measured against `platformThreshold` in megabytes, or 250 when that is absent. Given, it is a
+limit: `plan` fails with `PlatformThresholdError` when the files exceed it even at the least they
+can be. `0` measures nothing.
 
 See the [packall documentation](https://packall.vercel.app/docs) and the
 [`@packall/core` API reference](https://packall.vercel.app/docs/api/core) for the full

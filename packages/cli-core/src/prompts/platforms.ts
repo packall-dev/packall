@@ -5,6 +5,7 @@ import * as Option from "effect/Option";
 
 import type {
 	Ecosystems,
+	PlatformBytes,
 	PlatformFiles,
 	PlatformFilter,
 	PlatformTarget,
@@ -40,16 +41,58 @@ export type PlatformChoice = {
 };
 
 /**
- * Whether the size threshold asks: it was not given, the platform-specific
- * files exceed the default, and nobody has named the platforms already.
+ * Whether the size threshold asks: it was not given, and the
+ * platform-specific files exceed the default.
  */
 const asksAboutSize = (files: PlatformFiles | undefined, config: Config): boolean =>
 	files !== undefined && files.exceeded && Option.isNone(config.platformThreshold);
+
+/**
+ * Whether the platform question is put: the size or `--interactive` asks it,
+ * something can be asked, and `--platform` has not named the platforms.
+ */
+const asksPlatforms = (config: Config, aboutSize: boolean, interactive: boolean): boolean =>
+	(config.interactive || aboutSize) &&
+	interactive &&
+	!config.yes &&
+	!config.json &&
+	config.platform.length === 0;
 
 const sizeQuestion = (files: PlatformFiles): string =>
 	`This bundle would hold ${sized(files.bytes, files.bounded.length === 0)} of ` +
 	`platform-specific files for ${files.platforms.length} platforms, over ${files.threshold} MB. ` +
 	`Keep which platforms? (none keeps every one)`;
+
+/** Each platform as a choice, with what the bundle would hold with it alone where that was measured. */
+const platformChoices = (
+	available: ReadonlyArray<string>,
+	measured: ReadonlyArray<PlatformBytes>,
+): Array<Prompt.SelectChoice<string>> => {
+	const width = Math.max(...available.map((platform) => platform.length));
+	return available.map((platform) => {
+		const size = measured.find((each) => each.platform === platform);
+		return {
+			title:
+				size === undefined
+					? platform
+					: `${platform.padEnd(width)}  ${sized(size.bytes, size.exact)}`,
+			value: platform,
+		};
+	});
+};
+
+/** The filter for the platforms chosen, or `current` where none or every one was. */
+const narrowedTo = (
+	chosen: ReadonlyArray<string>,
+	available: ReadonlyArray<string>,
+	current: PlatformFilter,
+): PlatformFilter => {
+	if (chosen.length === 0 || chosen.length === available.length) return current;
+	const targets: ReadonlyArray<PlatformTarget> = chosen.flatMap(
+		(platform) => parsePlatformTarget(platform) ?? [],
+	);
+	return targets.length === 0 ? current : platformTargets(targets);
+};
 
 /**
  * Offers the platforms this resolution contains, and narrows to the chosen set.
@@ -72,14 +115,7 @@ export const choosePlatforms = (
 		const unasked: PlatformChoice = { platforms: current, askedAboutSize: false };
 		const files = resolution.platformFiles;
 		const aboutSize = asksAboutSize(files, config);
-		const ask =
-			(config.interactive || aboutSize) &&
-			interactive &&
-			!config.yes &&
-			!config.json &&
-			config.platform.length === 0;
-
-		if (!ask) return unasked;
+		if (!asksPlatforms(config, aboutSize, interactive)) return unasked;
 
 		const measured = files?.platforms ?? [];
 		const available =
@@ -88,40 +124,15 @@ export const choosePlatforms = (
 				: availablePlatforms(resolution, ecosystems);
 		if (available.length < 2) return unasked;
 
-		const width = Math.max(...available.map((platform) => platform.length));
-		const choices = available.map((platform) => {
-			const size = measured.find((each) => each.platform === platform);
-			return {
-				title:
-					size === undefined
-						? platform
-						: `${platform.padEnd(width)}  ${sized(size.bytes, size.exact)}`,
-				value: platform,
-			};
-		});
-
 		const chosen = yield* Prompt.run(
 			Prompt.MultiSelect<string>({
 				message:
 					aboutSize && files !== undefined
 						? sizeQuestion(files)
 						: `${available.length} platforms are present in this closure. Bundle which?`,
-				choices,
+				choices: platformChoices(available, measured),
 			}),
 		).pipe(Effect.orElseSucceed((): Array<string> => []));
-		const askedAboutSize = aboutSize;
 
-		// Nothing picked, or everything picked: both mean "do not narrow".
-		if (chosen.length === 0 || chosen.length === available.length) {
-			return { platforms: current, askedAboutSize };
-		}
-
-		const targets: ReadonlyArray<PlatformTarget> = chosen.flatMap(
-			(platform) => parsePlatformTarget(platform) ?? [],
-		);
-
-		return {
-			platforms: targets.length === 0 ? current : platformTargets(targets),
-			askedAboutSize,
-		};
+		return { platforms: narrowedTo(chosen, available, current), askedAboutSize: aboutSize };
 	});
