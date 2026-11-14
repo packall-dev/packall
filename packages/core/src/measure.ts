@@ -30,6 +30,14 @@ type ThresholdOptions = {
 	readonly platformThreshold?: number | undefined;
 };
 
+/** Whether two parts of a platform agree, an absent one agreeing with any. */
+const agree = (a: string | undefined, b: string | undefined): boolean =>
+	a === undefined || b === undefined || a === b;
+
+/** The files of `files` with neither a size nor a bound. */
+const unknownOf = (files: ReadonlyArray<MeasuredFile>): ReadonlyArray<MeasuredFile> =>
+	files.filter((file) => file.size === undefined && file.bound === undefined);
+
 /**
  * Whether a file built for `file` is kept when the bundle is narrowed to
  * `chosen`, both as `--platform` spells them. A part one of them leaves out,
@@ -40,8 +48,6 @@ const fitsPlatform = (file: string, chosen: string): boolean => {
 	const built = parsePlatformTarget(file);
 	const target = parsePlatformTarget(chosen);
 	if (built === null || target === null || built.os !== target.os) return false;
-	const agree = (a: string | undefined, b: string | undefined) =>
-		a === undefined || b === undefined || a === b;
 	return agree(built.cpu, target.cpu) && agree(built.libc, target.libc);
 };
 
@@ -142,10 +148,8 @@ const measurePlatformFiles = (
 		const limit = threshold * MEGABYTE;
 
 		const listed = platformSpecificFiles(resolution, options.ecosystems);
-		const unknown = (files: ReadonlyArray<MeasuredFile>) =>
-			files.filter((file) => file.size === undefined && file.bound === undefined);
 		const files =
-			total(listed).bytes > limit || unknown(listed).length > 0
+			total(listed).bytes > limit || unknownOf(listed).length > 0
 				? yield* probed(listed, Math.max(1, options.concurrency))
 				: listed;
 
@@ -163,7 +167,7 @@ const measurePlatformFiles = (
 					),
 				),
 			],
-			unknown: unknown(files).length,
+			unknown: unknownOf(files).length,
 			ecosystems: [...new Set(files.map((file) => file.pkg.ecosystem))],
 			platforms: byPlatform(files),
 			threshold,

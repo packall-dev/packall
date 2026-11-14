@@ -776,6 +776,15 @@ describe("wheel tags and platforms", () => {
 		expect(pypi.platformsOf(numpy())).toEqual(["linux-x64", "win32-x64"]);
 	});
 
+	it.each([
+		["numpy-2.2.6-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", ["linux-x64"]],
+		["numpy-2.2.6-cp312-cp312-win_amd64.whl", ["win32-x64"]],
+		["numpy-2.2.6-py3-none-any.whl", []],
+		["numpy-2.2.6.tar.gz", []],
+	])("names the platforms %s is built for", (filename, platforms) => {
+		expect(pypi.filePlatforms(numpy(), numpyFile(filename))).toEqual(platforms);
+	});
+
 	it("records the platforms in the manifest as npm does", () => {
 		const ecosystem = targeting(["3.12"], "linux-x64", "manylinux_2_28_x86_64");
 

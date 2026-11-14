@@ -411,6 +411,11 @@ export class FakeEcosystem extends Ecosystem<undefined, FakeMetadata> {
 		return manifest.metadata.platforms ?? [];
 	}
 
+	/** The unpacked size the packument gives, taken as the most the file can be. */
+	override sizeBound(dist: PackageDist): number | undefined {
+		return dist.unpackedSize;
+	}
+
 	/** The labels it skips, and the environments its roots are bundled for where it has any. */
 	manifestOptions(
 		environments: ReadonlyArray<string | undefined>,

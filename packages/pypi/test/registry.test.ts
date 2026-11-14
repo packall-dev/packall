@@ -674,3 +674,37 @@ describe("the PyPI backend", () => {
 			}),
 	);
 });
+
+describe("the size of a file", () => {
+	const sizeOf = (project: Project, filename: string) =>
+		Effect.gen(function* () {
+			const { service, log } = yield* backend({}, [project]);
+			const manifest = (yield* service.packument("requests", INDEX)).versions["2.32.3"];
+			const dist = manifest?.dists.find((file) => file.filename === filename);
+			if (manifest === undefined || dist === undefined || service.size === undefined)
+				throw new Error(`${filename} is not on the page`);
+			const size = yield* service.size(manifest, dist, INDEX);
+			return { size, given: dist.size, log: log.slice(1), url: dist.tarball };
+		});
+
+	it.effect("is the page's, with nothing asked", () =>
+		Effect.gen(function* () {
+			const { size, given, log } = yield* sizeOf(recorded("requests"), WHEEL_NAME);
+			expect.soft(size).toBe(64_928);
+			expect.soft(given).toBe(64_928);
+			expect.soft(log).toEqual([]);
+		}),
+	);
+
+	it.effect("is read from a one-byte range where the page gives none", () =>
+		Effect.gen(function* () {
+			const { size, given, log, url } = yield* sizeOf(
+				withoutSizes(recorded("requests")),
+				WHEEL_NAME,
+			);
+			expect.soft(given).toBeUndefined();
+			expect.soft(size).toBe(64_928);
+			expect.soft(log).toEqual([`${url} bytes=0-0`]);
+		}),
+	);
+});
