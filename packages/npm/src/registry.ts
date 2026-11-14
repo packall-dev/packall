@@ -381,7 +381,6 @@ export const make = (
 			registry: string,
 		): Effect.Effect<number | undefined, BundlerError> =>
 			Effect.gen(function* () {
-				if (options.probeSizes === false) return undefined;
 				const url = tarballUrl(
 					manifest,
 					dist,
@@ -444,7 +443,8 @@ export const make = (
 			packument,
 			metadata: edgesOfManifest,
 			download,
-			size,
+			// Left out where it cannot be read, so the engine asks nothing.
+			size: options.probeSizes === false ? undefined : size,
 		};
 	});
 

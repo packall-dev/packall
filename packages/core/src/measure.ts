@@ -8,7 +8,7 @@ import type { PlatformBytes, PlatformFiles } from "./platform-files.js";
 import { DEFAULT_PLATFORM_THRESHOLD, MEGABYTE } from "./platform-files.js";
 import { parsePlatformTarget } from "./platform.js";
 import * as Progress from "./progress.js";
-import type { PackageDist, Registries } from "./registry.js";
+import type { PackageDist, Registries, Registry } from "./registry.js";
 import { registryFor } from "./registry.js";
 import type { Resolution, ResolvedPackage } from "./resolve.js";
 
@@ -79,27 +79,34 @@ const platformSpecificFiles = (
 	});
 };
 
-/** The registry's answer for each file without a known size, or the file as it was. */
+/**
+ * The registry's answer for each file without a known size, or the file as it
+ * was. The phase is announced only when some registry can be asked.
+ */
 const probed = (
 	files: ReadonlyArray<MeasuredFile>,
 	concurrency: number,
 ): Effect.Effect<ReadonlyArray<MeasuredFile>, never, Registries | Progress.Progress> =>
 	Effect.gen(function* () {
-		const unsized = files.filter((file) => file.size === undefined).length;
-		if (unsized === 0) return files;
-		yield* Progress.emit({ _tag: "PhaseStarted", phase: Phase.Measure, total: unsized });
+		// Each file with no size, beside its registry's way of asking, where it has one.
+		const askable = new Map<MeasuredFile, NonNullable<Registry.Service["size"]>>();
+		for (const file of files) {
+			const { size } = yield* registryFor(file.pkg.ecosystem);
+			if (file.size === undefined && size !== undefined) askable.set(file, size);
+		}
+		if (askable.size === 0) return files;
+		yield* Progress.emit({ _tag: "PhaseStarted", phase: Phase.Measure, total: askable.size });
 		const answered = yield* Effect.forEach(
 			files,
-			(file) =>
-				Effect.gen(function* () {
-					if (file.size !== undefined) return file;
-					const registry = yield* registryFor(file.pkg.ecosystem);
-					if (registry.size === undefined) return file;
-					const size = yield* registry
-						.size(file.pkg.manifest, file.dist, file.pkg.registry)
-						.pipe(Effect.orElseSucceed(() => undefined));
-					return size === undefined ? file : { ...file, size };
-				}),
+			(file) => {
+				const ask = askable.get(file);
+				return ask === undefined
+					? Effect.succeed(file)
+					: ask(file.pkg.manifest, file.dist, file.pkg.registry).pipe(
+							Effect.orElseSucceed(() => undefined),
+							Effect.map((size) => (size === undefined ? file : { ...file, size })),
+						);
+			},
 			{ concurrency },
 		);
 		yield* Progress.emit({ _tag: "PhaseCompleted", phase: Phase.Measure });
