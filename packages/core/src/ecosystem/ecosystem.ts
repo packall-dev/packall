@@ -101,6 +101,21 @@ export type EdgeTarget =
 	/** Something no registry serves, and why. */
 	| { readonly _tag: "Unsupported"; readonly reason: string };
 
+/** What one version of a root reaches in one environment, as `Ecosystem.settleEnvironments` is handed it. */
+export type EnvironmentClosure<EdgeMetadata = unknown, PackageMetadata = unknown> = {
+	/** One of the ecosystem's `environments()` the version was resolved in. */
+	readonly environment: string | undefined;
+	/** Every version the version's walk there reached, its own included. */
+	readonly manifests: ReadonlyArray<PackageManifest<EdgeMetadata, PackageMetadata>>;
+};
+
+/** An environment a bundle leaves out for one version of a root, as `Ecosystem.settleEnvironments` returns it. */
+export type LeftOutEnvironment = {
+	readonly environment: string;
+	/** Why, as a clause the run prints: `numpy==2.2.6 publishes compiled wheels, and none for Python 3.14`. */
+	readonly reason: string;
+};
+
 /** One ecosystem's part of the import guide a bundle ships with, as Markdown. */
 export type ImportGuideSection = {
 	/** What the bundle holds and how its files are laid out. It opens the guide. */
@@ -225,6 +240,22 @@ export abstract class Ecosystem<EdgeMetadata = unknown, PackageMetadata = unknow
 	}
 
 	/**
+	 * The environments one version of a root was resolved in that the bundle
+	 * leaves it out of, each with why, given what the version's closure holds
+	 * in each. `closures` has one entry for each environment the version's
+	 * walks completed in. The engine asks once the root has been walked in all
+	 * of them, once for each of its versions, and takes each version's closure
+	 * from the rest alone. A version every environment would be left out of
+	 * keeps them all, and the run warns with each reason. By default none is
+	 * left out.
+	 */
+	settleEnvironments(
+		_closures: ReadonlyArray<EnvironmentClosure<EdgeMetadata, PackageMetadata>>,
+	): ReadonlyArray<LeftOutEnvironment> {
+		return [];
+	}
+
+	/**
 	 * Whether a spec's `condition` lets it apply in `environment`, one of
 	 * `environments`. A spec is resolved only in the environments its
 	 * condition holds in. By default every condition holds everywhere.
@@ -269,13 +300,16 @@ export abstract class Ecosystem<EdgeMetadata = unknown, PackageMetadata = unknow
 	}
 
 	/**
-	 * The files of a version to read its dependencies from, in the order to try
-	 * them. The engine asks the registry for each in turn, and the first it can
-	 * read gives the version's edges. A version none of them describes is
+	 * The files of a version to read its dependencies from in `environment`, in
+	 * the order to try them. `environment` is one of `environments()`, or
+	 * `undefined` where the version is walked for no one environment. The
+	 * engine asks the registry for each in turn, and the first it can read
+	 * gives the version's edges there. A version none of them describes is
 	 * walked with no edges, and the run warns about it.
 	 */
 	abstract metadataFiles(
 		manifest: PackageManifest<EdgeMetadata, PackageMetadata>,
+		environment: string | undefined,
 	): ReadonlyArray<PackageDist>;
 
 	/**
@@ -348,8 +382,13 @@ export abstract class Ecosystem<EdgeMetadata = unknown, PackageMetadata = unknow
 	/**
 	 * This ecosystem's part of the options block in a bundle's manifest: the
 	 * options it was built with, under the keys it writes them as.
+	 * `environments` are the ones of `environments()` the run's roots of this
+	 * ecosystem are bundled for, once `settleEnvironments` has left some out,
+	 * or all of them where a root names none or the run has no roots.
 	 */
-	abstract manifestOptions(): Readonly<Record<string, unknown>>;
+	abstract manifestOptions(
+		environments: ReadonlyArray<string | undefined>,
+	): Readonly<Record<string, unknown>>;
 
 	/**
 	 * Where a file sits in a tree laid out the way this ecosystem's registries

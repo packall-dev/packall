@@ -3,13 +3,16 @@ import * as Result from "effect/Result";
 import type {
 	Edge,
 	EdgeTarget,
+	EnvironmentClosure,
 	ImportGuideSection,
 	InvalidSpecError,
 	Layout,
+	LeftOutEnvironment,
 	LockfileName,
 	PackageDist,
 	PackageSpec,
 	PlatformFilter,
+	PlatformTarget,
 	Selector,
 	VersionSelection,
 } from "@packall/core";
@@ -20,6 +23,7 @@ import {
 	formatSelector,
 	InvalidInputFileError,
 	NoMatchingVersionsError,
+	platformTargets,
 	VersionNotFoundError,
 } from "@packall/core";
 import { importGuideSection } from "./import-guide.js";
@@ -27,6 +31,7 @@ import type { MarkerEnvironment } from "./marker.js";
 import { evaluateMarker, parseMarker } from "./marker.js";
 import type { PypiEdgeMetadata } from "./metadata/core-metadata.js";
 import { normalizeName } from "./names.js";
+import { platformMarkersOf } from "./platform-markers.js";
 import type { PypiManifest, PypiPackageMetadata, PypiPackument } from "./project-page.js";
 import type { PythonTarget } from "./python.js";
 import { environmentName, markerEnvironmentOf, parsePythonTargets } from "./python.js";
@@ -41,7 +46,14 @@ import {
 	satisfies,
 	selectMatching,
 } from "./versions.js";
-import { fitsPlatforms, fitsPython, platformsOfTag, wheelTags } from "./wheel-tags.js";
+import {
+	fitsPlatforms,
+	fitsPython,
+	isWheelPlatformTag,
+	platformsOfTag,
+	targetsOfTag,
+	wheelTags,
+} from "./wheel-tags.js";
 
 /** PyPI's keys in a file's entry in a bundle's manifest. */
 export type PypiManifestEntry = {
@@ -53,7 +65,8 @@ export type PypiManifestEntry = {
 export type PypiEcosystemOptions = {
 	/**
 	 * The interpreters the bundle installs into, as `parsePythonTargets` reads
-	 * `--python`. Absent, every one of `PYTHON_VERSIONS`.
+	 * `--python`. Absent, every one of `PYTHON_VERSIONS`, and for each spec
+	 * only those its compiled wheels serve, as `settleEnvironments` decides.
 	 */
 	readonly python?: ReadonlyArray<PythonTarget> | undefined;
 	/**
@@ -67,8 +80,37 @@ export type PypiEcosystemOptions = {
 /** One environment the run resolves for, by the name `environments` gives it. */
 type Environment = {
 	readonly python: PythonTarget;
+	/**
+	 * The platforms its files install on: one of those the run targets, which
+	 * its name says, or every one the run targets where it reads none.
+	 */
+	readonly platforms: PlatformFilter;
 	readonly markers: MarkerEnvironment;
 };
+
+/**
+ * Each platform of `filter` that PyPI reads, as a filter of its own, with the
+ * shared targets it stands for: each shared target in the order given, then
+ * each wheel platform tag. None for a filter that narrows nothing of PyPI's.
+ */
+const platformsRead = (
+	filter: PlatformFilter,
+): ReadonlyArray<{
+	readonly filter: PlatformFilter;
+	readonly targets: ReadonlyArray<PlatformTarget>;
+}> =>
+	filter._tag === "All"
+		? []
+		: [
+				...filter.targets.map((target) => ({
+					filter: platformTargets([target]),
+					targets: [target],
+				})),
+				...(filter.raw ?? []).filter(isWheelPlatformTag).map((tag) => ({
+					filter: platformTargets([], [tag]),
+					targets: targetsOfTag(tag),
+				})),
+			];
 
 // What a marker knows where no environment is chosen, as for a lockfile's
 // graph: only which extras were asked for.
@@ -122,6 +164,14 @@ const withExtras = (name: string, extras: ReadonlyArray<string>): string =>
 
 const isWheel = (dist: PackageDist): boolean => dist.filename.toLowerCase().endsWith(".whl");
 
+/** Whether a version publishes a wheel tied to an interpreter's ABI or to a platform. */
+const publishesCompiledWheels = (manifest: PypiManifest): boolean =>
+	manifest.dists.some((dist) =>
+		(wheelTags(dist.filename) ?? []).some(
+			(tag) => tag.abi !== "none" || tag.platform !== "any",
+		),
+	);
+
 /** The versions a page lists that are not yanked. */
 const notYanked = (packument: PypiPackument): ReadonlyArray<string> =>
 	Object.entries(packument.versions).flatMap(([version, manifest]) =>
@@ -169,24 +219,34 @@ const selectSpecified = (
  *
  * A bundle installs into each interpreter of `options.python`, and each is an
  * environment resolved on its own, in which an installation holds one version
- * of each project. A version is selected for an interpreter only when one of
- * its files installs there, as pip has it: its own `requires-python` admits
- * some release of that series, and a wheel's tags name the interpreter, its
- * ABI and one of the platforms of `options.platforms`. A `requires-python`
- * that is absent or does not read admits every interpreter. An sdist counts
- * on every platform once its `requires-python` admits the interpreter, though
- * that does not promise it builds there. A bundle holds the files of a
- * version that install in one of the environments it was selected for.
+ * of each project. Under `options.platforms`, each interpreter is an
+ * environment on each platform it names, `Python 3.12 on linux-x64`. A
+ * version is selected for an environment only when one of its files installs
+ * there, as pip has it: its own `requires-python` admits some release of that
+ * series, and a wheel's tags name the interpreter, its ABI and the
+ * environment's platform, or one of `options.platforms` where the
+ * environment names none. A `requires-python` that is absent or does not
+ * read admits every interpreter. An sdist counts on every platform once its
+ * `requires-python` admits the interpreter, though that does not promise it
+ * builds there. A bundle holds the files of a version that install in one of
+ * the environments it was selected for.
+ *
+ * Without `options.python`, each version of a spec keeps only the
+ * interpreters its compiled wheels serve: an interpreter is left out for it
+ * when a version its closure holds there publishes wheels tied to an ABI or a
+ * platform and none that installs there. A version that would be left with no
+ * interpreter keeps every one it was resolved for.
  *
  * A dependency's environment marker is evaluated with the extras its package
- * was asked for, by a spec or a dependency, and with what the interpreter
- * tells: its series, and its implementation for a `cp` tag. A marker on the
- * platform is not decided, even under `options.platforms`, which narrows
- * files and not markers. One that cannot hold is not followed, and one that holds wherever
- * the interpreter runs is required. One the platform decides is followed,
- * and the walk carries on without it when it cannot be resolved. A spec's
- * marker decides the interpreters the spec is resolved for, in the same way.
- * It reads no input file.
+ * was asked for, by a spec or a dependency, and with what the environment
+ * tells: the interpreter's series, its implementation for a `cp` tag, and
+ * under `options.platforms` what the platform tells, such as `sys_platform`
+ * and `os_name`. A marker on what the environment does not tell is not
+ * decided. One that cannot hold is not followed, and one that holds wherever
+ * the environment runs is required. One the environment does not decide is
+ * followed, and the walk carries on without it when it cannot be resolved. A
+ * spec's marker decides the environments the spec is resolved for, in the
+ * same way. It reads no input file.
  */
 export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetadata> {
 	/** PyPI's id, for code that names the ecosystem without building one. */
@@ -200,24 +260,84 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 	override readonly installsOneVersion = true;
 
 	readonly #python: ReadonlyArray<PythonTarget>;
+	/** Whether `options.python` named the interpreters, which then are never narrowed. */
+	readonly #pythonGiven: boolean;
 	readonly #platforms: PlatformFilter;
 	readonly #environments: ReadonlyMap<string, Environment>;
 
 	constructor(options: PypiEcosystemOptions = {}) {
 		super();
 		this.#python = options.python ?? Result.getOrThrow(parsePythonTargets([]));
+		this.#pythonGiven = options.python !== undefined;
 		this.#platforms = options.platforms ?? allPlatforms;
+		const platforms = platformsRead(this.#platforms);
 		this.#environments = new Map(
-			this.#python.map((python) => [
-				environmentName(python),
-				{ python, markers: markerEnvironmentOf(python) },
-			]),
+			this.#python.flatMap((python): ReadonlyArray<readonly [string, Environment]> => {
+				const markers = markerEnvironmentOf(python);
+				if (platforms.length === 0) {
+					return [
+						[environmentName(python), { python, platforms: this.#platforms, markers }],
+					];
+				}
+				return platforms.map(({ filter, targets }) => [
+					`${environmentName(python)} on ${formatPlatformFilter(filter)}`,
+					{
+						python,
+						platforms: filter,
+						markers: { ...markers, ...platformMarkersOf(targets, python) },
+					},
+				]);
+			}),
 		);
 	}
 
-	/** One for each interpreter, newest first: `Python 3.12`, or `CPython 3.12` for a `cp` tag. */
+	/**
+	 * One for each interpreter, newest first: `Python 3.12`, or `CPython 3.12`
+	 * for a `cp` tag. Under `options.platforms`, one for each interpreter on
+	 * each platform, the shared targets in the order given and then the wheel
+	 * platform tags: `Python 3.12 on linux-x64`.
+	 */
 	override environments(): ReadonlyArray<string> {
 		return [...this.#environments.keys()];
+	}
+
+	/**
+	 * Without `options.python`, every environment of an interpreter a version
+	 * of the closure does not serve: one that publishes wheels tied to
+	 * an ABI or a platform, in one of the interpreter's environments, and none
+	 * that installs there. With it, none.
+	 */
+	override settleEnvironments(
+		closures: ReadonlyArray<EnvironmentClosure<PypiEdgeMetadata, PypiPackageMetadata>>,
+	): ReadonlyArray<LeftOutEnvironment> {
+		if (this.#pythonGiven) return [];
+		const unserved = new Map<string, string>();
+		for (const { environment, manifests } of closures) {
+			const known =
+				environment === undefined ? undefined : this.#environments.get(environment);
+			if (known === undefined || unserved.has(known.python.version)) continue;
+			const lacking = manifests.find(
+				(manifest) =>
+					publishesCompiledWheels(manifest) &&
+					!manifest.dists.some(
+						(dist) =>
+							isWheel(dist) &&
+							fileInstalls(manifest, dist, known.python, known.platforms),
+					),
+			);
+			if (lacking !== undefined) {
+				unserved.set(
+					known.python.version,
+					`${this.formatPackage(lacking.name, lacking.version)} publishes compiled wheels, and none for ${environment}`,
+				);
+			}
+		}
+		return closures.flatMap(({ environment }) => {
+			const known =
+				environment === undefined ? undefined : this.#environments.get(environment);
+			const reason = known === undefined ? undefined : unserved.get(known.python.version);
+			return environment === undefined || reason === undefined ? [] : { environment, reason };
+		});
 	}
 
 	/** Whether a spec's marker can hold on the environment's interpreter. */
@@ -225,17 +345,31 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 		return markerHolds(condition, this.#markersIn(environment), []) !== false;
 	}
 
-	/** Whether one of a version's files installs on `python`, or on some interpreter where it is `undefined`. */
-	#installs(manifest: PypiManifest, python: PythonTarget | undefined): boolean {
-		return manifest.dists.some((dist) => fileInstalls(manifest, dist, python, this.#platforms));
+	/**
+	 * The interpreter and the platforms of `environment`, or, where it is
+	 * `undefined`, no one interpreter and every platform the run targets.
+	 */
+	#fitOf(environment: string | undefined): {
+		readonly python: PythonTarget | undefined;
+		readonly platforms: PlatformFilter;
+	} {
+		const known = environment === undefined ? undefined : this.#environments.get(environment);
+		return known ?? { python: undefined, platforms: this.#platforms };
 	}
 
-	/** What a message calls `environment` with the platforms the run targets: `Python 3.12 on linux-x64`. */
+	/** Whether one of a version's files installs in `environment`. */
+	#installs(manifest: PypiManifest, environment: string | undefined): boolean {
+		const { python, platforms } = this.#fitOf(environment);
+		return manifest.dists.some((dist) => fileInstalls(manifest, dist, python, platforms));
+	}
+
+	/**
+	 * What a message calls `environment`, which names its platform where it
+	 * has one, or with no environment the platforms the run targets.
+	 */
 	#where(environment: string | undefined): string | undefined {
-		const platforms =
-			this.#platforms._tag === "All" ? undefined : formatPlatformFilter(this.#platforms);
-		if (environment === undefined || platforms === undefined) return environment ?? platforms;
-		return `${environment} on ${platforms}`;
+		if (environment !== undefined) return environment;
+		return this.#platforms._tag === "All" ? undefined : formatPlatformFilter(this.#platforms);
 	}
 
 	#markersIn(environment: string | undefined): MarkerEnvironment {
@@ -295,8 +429,9 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 	 * prerelease when `selection` admits them, and never expands.
 	 *
 	 * A specifier and a bare name select only among the versions with a file
-	 * that installs on the environment's interpreter, or on some interpreter
-	 * without one, and on one of the platforms the run targets.
+	 * that installs in the environment: on its interpreter, or on some
+	 * interpreter without one, and on its platform, or on one of the platforms
+	 * the run targets where it names none.
 	 *
 	 * Fails with `VersionNotFoundError` when no version has an `Exact` key,
 	 * and with `NoMatchingVersionsError` when no version satisfies a
@@ -318,14 +453,13 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 		}
 
 		const { environment } = selection;
-		const python =
-			environment === undefined ? undefined : this.#environments.get(environment)?.python;
+		const fit = this.#fitOf(environment);
 		const fitting =
-			python === undefined && this.#platforms._tag === "All"
+			fit.python === undefined && fit.platforms._tag === "All"
 				? available
 				: available.filter((version) => {
 						const manifest = packument.versions[version];
-						return manifest !== undefined && this.#installs(manifest, python);
+						return manifest !== undefined && this.#installs(manifest, environment);
 					});
 		const selected = selectSpecified(packument, fitting, selector, selection);
 		if (selected.length > 0) return Result.succeed(selected);
@@ -357,29 +491,40 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 		return compareVersions(a, b);
 	}
 
-	/** Wheels first, in the page's order, then the rest. A wheel's metadata is the cheapest to read. */
-	metadataFiles(manifest: PypiManifest): ReadonlyArray<PackageDist> {
+	/**
+	 * The wheels that install in `environment` first, then the other wheels,
+	 * then the rest, each in the page's order. Where no wheel installs there,
+	 * another wheel's dependencies stand in for the sdist's, since reading an
+	 * sdist downloads the whole of it.
+	 */
+	metadataFiles(
+		manifest: PypiManifest,
+		environment: string | undefined,
+	): ReadonlyArray<PackageDist> {
+		const { python, platforms } = this.#fitOf(environment);
+		const fits = (dist: PackageDist) => fileInstalls(manifest, dist, python, platforms);
+		const wheels = manifest.dists.filter(isWheel);
 		return [
-			...manifest.dists.filter(isWheel),
+			...wheels.filter(fits),
+			...wheels.filter((dist) => !fits(dist)),
 			...manifest.dists.filter((dist) => !isWheel(dist)),
 		];
 	}
 
 	/**
-	 * The files that install in one of `environments`, on one of the platforms
-	 * the run targets: a wheel whose tags fit, and an sdist, each only where its
+	 * The files that install in one of `environments`, each on its interpreter
+	 * and platform: a wheel whose tags fit, and an sdist, each only where its
 	 * `requires-python` admits the interpreter. Where `environments` holds
-	 * `undefined`, a file that installs on some interpreter is kept.
+	 * `undefined`, a file that installs on some interpreter, on one of the
+	 * platforms the run targets, is kept.
 	 */
 	override bundledFiles(
 		manifest: PypiManifest,
 		environments: ReadonlyArray<string | undefined>,
 	): ReadonlyArray<PackageDist> {
-		const pythons = environments.map((environment) =>
-			environment === undefined ? undefined : this.#environments.get(environment)?.python,
-		);
+		const fits = environments.map((environment) => this.#fitOf(environment));
 		return manifest.dists.filter((dist) =>
-			pythons.some((python) => fileInstalls(manifest, dist, python, this.#platforms)),
+			fits.some(({ python, platforms }) => fileInstalls(manifest, dist, python, platforms)),
 		);
 	}
 
@@ -480,15 +625,31 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 	}
 
 	/**
-	 * The interpreters the bundle installs into, under `python`, each as it was
-	 * asked for, and the platforms, under `platforms`, as npm writes them.
+	 * The interpreters of `environments` the bundle installs into, under
+	 * `python`, each as it was asked for; under `pythonFrom`, `--python` where
+	 * `options.python` named them and `default` where they are what the
+	 * default kept; and the platforms, under `platforms`, as npm writes them.
+	 * An environment that is `undefined` stands for every interpreter.
 	 */
-	manifestOptions(): {
+	manifestOptions(environments: ReadonlyArray<string | undefined>): {
 		readonly python: ReadonlyArray<string>;
+		readonly pythonFrom: "--python" | "default";
 		readonly platforms: string;
 	} {
+		const every = environments.includes(undefined);
+		const held = new Set(
+			environments.flatMap(
+				(environment) =>
+					(environment === undefined
+						? undefined
+						: this.#environments.get(environment)?.python.version) ?? [],
+			),
+		);
 		return {
-			python: this.#python.map((python) => python.asked),
+			python: this.#python.flatMap((python) =>
+				every || held.has(python.version) ? python.asked : [],
+			),
+			pythonFrom: this.#pythonGiven ? "--python" : "default",
 			platforms: formatPlatformFilter(this.#platforms),
 		};
 	}

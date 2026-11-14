@@ -50,6 +50,8 @@ type FileSpec = {
 	 * Absent means it answers with the version's edges.
 	 */
 	readonly unreadable?: string | undefined;
+	/** Under `perFile`, the edges labelled `prod` this file declares, in place of the version's. */
+	readonly dependencies?: Record<string, string> | undefined;
 };
 
 /**
@@ -67,6 +69,8 @@ type VersionSpec = {
 	readonly platforms?: ReadonlyArray<string>;
 	/** The environments the version installs in. Absent means every one. */
 	readonly environments?: ReadonlyArray<string>;
+	/** The environments the version installs in and does not suit, which a fake ecosystem leaves out. */
+	readonly unsuited?: ReadonlyArray<string>;
 	readonly deprecated?: string;
 	/** The file name the registry serves the tarball under. Defaults to `<bare>-<version>.tgz`. */
 	readonly filename?: string;
@@ -212,7 +216,11 @@ export const makeFakeRegistry = (
 				name,
 				version,
 				edges: spec.perFile === true ? [] : edgesOf(spec),
-				metadata: { platforms: spec.platforms, environments: spec.environments },
+				metadata: {
+					platforms: spec.platforms,
+					environments: spec.environments,
+					unsuited: spec.unsuited,
+				},
 				deprecated: spec.deprecated,
 				dists: Arr.map(filesOf(name, version, spec), (file) => ({
 					tarball: spec.tarball ?? `${registry}${name}/${file.filename}`,
@@ -295,16 +303,10 @@ export const makeFakeRegistry = (
 						);
 					}
 					const spec = catalogs[registry]?.[manifest.name]?.[manifest.version];
-					if (spec?.perFile !== true) {
-						return Effect.succeed({ _tag: "Read", edges: manifest.edges });
-					}
-					const unreadable = filesOf(manifest.name, manifest.version, spec).find(
-						(file) => file.filename === dist.filename,
-					)?.unreadable;
 					return Effect.succeed(
-						unreadable === undefined
-							? { _tag: "Read", edges: edgesOf(spec) }
-							: { _tag: "Unknown", reason: unreadable },
+						spec?.perFile === true
+							? fileMetadataOf(manifest, dist, spec)
+							: { _tag: "Read", edges: manifest.edges },
 					);
 				}),
 			),
@@ -348,6 +350,21 @@ export const layerFakeRegistry = (
 	catalog: Catalog,
 	options: FakeRegistryOptions = {},
 ): Layer.Layer<Registries> => layerServing(makeFakeRegistry(catalog, options).service);
+
+/** What one file of a version that publishes its edges per file says about them. */
+const fileMetadataOf = (
+	manifest: PackageManifest,
+	dist: PackageDist,
+	spec: VersionSpec,
+): FileMetadata => {
+	const file = filesOf(manifest.name, manifest.version, spec).find(
+		(published) => published.filename === dist.filename,
+	);
+	if (file?.unreadable !== undefined) return { _tag: "Unknown", reason: file.unreadable };
+	const edges =
+		file?.dependencies === undefined ? edgesOf(spec) : edgesIn(file.dependencies, "prod");
+	return { _tag: "Read", edges };
+};
 
 /** A version's edges, in the order its blocks list them. */
 const edgesOf = (spec: VersionSpec): ReadonlyArray<Edge<undefined>> => [

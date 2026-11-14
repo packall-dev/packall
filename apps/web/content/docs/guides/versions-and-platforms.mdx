@@ -69,7 +69,13 @@ apply only on some versions. So a PyPI bundle is resolved once for each interpre
 into, and holds what each of them needs. One bundle can carry `numpy` 2.0 for Python 3.9 and a
 newer release for 3.13.
 
-**Without `--python`, that is every Python from 3.8 to 3.15.** The run says so before it starts.
+**Without `--python`, a spec is bundled for each Python from 3.8 to 3.15 that its compiled wheels
+serve.** An interpreter is left out for a spec when a package the spec needs there publishes wheels
+built for particular interpreters or platforms and none for that one, since pip would have to
+build that package from its sdist. `pypib numpy==2.2.6` is bundled for 3.10 to 3.13: 3.8 and 3.9
+are older than it supports, and it has no wheel for 3.14 or 3.15. A spec whose dependencies are all pure Python keeps every interpreter it was resolved for. Under `--all-versions`, the rule applies to each version a spec selects, so `numpy>=1.24` keeps 3.12 for the releases that publish `cp312` wheels and leaves it out for 1.24, which has none. When the rule would leave a version with none, it keeps every interpreter it was resolved for and the run warns. A run that leaves interpreters out for a spec says which, and why, after it resolves. Name the interpreters with `--python` when the bundle must keep one. The
+run says before it starts that it narrows the interpreters this way.
+
 Name the interpreters the target has to keep the bundle to what they need. `pypib` is the command
 that bundles from PyPI alone, and `packall -e pypi` takes the same flags:
 
@@ -79,9 +85,15 @@ pypib numpy --python 3.10-3.13
 packall -e pypi numpy --python 3.11,3.12
 ```
 
-`--python all` is the default. A version stands for any implementation of it. A tag such as `cp312` means CPython alone, so a
-dependency only PyPy needs is left out. Commas, spaces and a repeated `--python` all work, as they
-do for `--platform`.
+An interpreter `--python` names is never left out for missing wheels, and `--python all` resolves for every one from 3.8 to 3.15 without leaving any out for that reason. A spec is still bundled only for the interpreters one of its versions installs on, so `pypib numpy==2.2.6 --python all` leaves out 3.8 and 3.9. A version stands for any implementation of it. A tag such as `cp312`
+means CPython alone, so a dependency only PyPy needs is left out. Commas, spaces and a repeated
+`--python` all work, as they do for `--platform`.
+
+`bundle-manifest.json` records the interpreters under `options.python`, and `options.pythonFrom`
+says whether `--python` named them or the default kept them. Each spec under `roots` lists the
+interpreters it is bundled for as its `environments`. The command a run prints to run again does
+not name the interpreters the default kept, so running it again chooses afresh, as it does for a
+range.
 
 A spec is bundled for each interpreter one of its versions installs on, and is left out without a
 word for the others, so `pypib numpy==2.2.6 --python 3.9,3.12` bundles for 3.12 alone. A spec can
@@ -102,8 +114,9 @@ of a version pip would not install there does not count. When no version satisfi
 dependency that is required, the run says which ones disagree. If another interpreter can still
 take the spec, the run leaves out the one with the conflict and warns; otherwise it fails. Pin one
 of the packages that ask to a version whose dependency the others accept, or leave that
-interpreter out with `--python`. Dependencies that only some platforms install, and versions
-whose choices go round in a circle, are warned about rather than failing the run.
+interpreter out with `--python`. Versions whose choices go round in a circle are warned about
+rather than failing the run, and so are dependencies only some platforms install, unless
+`--platform` names the platforms, as the next section says.
 
 ## Python wheels
 
@@ -136,6 +149,18 @@ own platform tag, which it reads as the machine that tag names: `manylinux_2_28_
 manylinux wheel for x86-64 that asks for glibc 2.28 or older, and `macosx_14_0_arm64` every wheel a
 macOS 14 machine on Apple silicon installs. In a `packall` run that bundles from npm too, a wheel
 tag narrows nothing of npm's.
+
+Under `--platform`, each interpreter is resolved on each platform as an environment of its own,
+`Python 3.12 on linux-x64`, so a dependency's marker on the platform is decided there:
+`pywin32; sys_platform == 'win32'` is bundled and required on Windows and left out on Linux. A
+marker on something a platform name does not settle, such as `platform_machine` under
+`--platform linux`, is left undecided: the dependency is bundled, and a failure to resolve it is a
+warning. Without `--platform`, every marker on the platform is left undecided in the same way.
+Without `--python`, an interpreter a spec's wheels do not serve on one of the platforms is left out
+for that spec on all of them. Without `--platform`, a dependency only another platform installs
+still counts, so a Windows-only dependency with no wheel for an interpreter leaves that interpreter
+out of a bundle for Linux too. Name the platform, `--platform linux-x64`, to leave that dependency
+out and keep the interpreter.
 
 A version is chosen for an interpreter only when one of its files installs there. An sdist is not
 tied to a platform, so a release whose sdist's `requires-python` admits the interpreter is still

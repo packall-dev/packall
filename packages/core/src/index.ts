@@ -44,9 +44,11 @@ export { dedupeSpecs, formatSelector } from "./spec.js";
 
 export type {
 	EdgeTarget,
+	EnvironmentClosure,
 	ImportGuideSection,
 	InputFileOptions,
 	InputFileResult,
+	LeftOutEnvironment,
 	LockfileName,
 	VersionSelection,
 } from "./ecosystem/ecosystem.js";

@@ -4,7 +4,7 @@ import * as Result from "effect/Result";
 
 import type { RegistryAnswer } from "./candidates.js";
 import { askRegistries, namingRegistry } from "./candidates.js";
-import type { Ecosystem } from "./ecosystem/ecosystem.js";
+import type { Ecosystem, LeftOutEnvironment } from "./ecosystem/ecosystem.js";
 import type { Ecosystems } from "./ecosystem/ecosystems.js";
 import { ecosystemOf, formatPackage, formatSpec, specEcosystem } from "./ecosystem/ecosystems.js";
 import { Phase } from "./enums/phase.js";
@@ -83,11 +83,23 @@ export type RootResolution = {
 	readonly versions: ReadonlyArray<string>;
 	/**
 	 * Closure per selected version, keyed by version: the union of its
-	 * closure in each environment it was resolved in. Drives `per-spec` layout.
+	 * closure in each environment the version is kept in. Drives `per-spec` layout.
 	 */
 	readonly closures: ReadonlyMap<string, ReadonlyArray<PackageKey>>;
 	/** Union of every per-version closure. */
 	readonly closure: ReadonlyArray<PackageKey>;
+	/**
+	 * The environments of its ecosystem the bundle holds the spec for: those
+	 * it was resolved in, less those `Ecosystem.settleEnvironments` left out.
+	 * Absent for an ecosystem with one environment, `undefined`.
+	 */
+	readonly environments?: ReadonlyArray<string> | undefined;
+	/**
+	 * The environments the spec was resolved in that the bundle holds it for
+	 * none of its versions, as `Ecosystem.settleEnvironments` left them out,
+	 * each with the first reason given. Absent when none was left out.
+	 */
+	readonly leftOut?: ReadonlyArray<LeftOutEnvironment> | undefined;
 };
 
 /** The complete result of resolving every requested spec. */
@@ -334,21 +346,27 @@ const fileMetadata = (
 	});
 
 /**
- * `manifest` with the edges its files declare: those of the first file its
- * ecosystem names that the registry can read. A version none of them
- * describes keeps no edges, with a warning naming each file and why.
+ * `manifest` with the edges its files declare in `environment`: those of the
+ * first file its ecosystem names there that the registry can read. A version
+ * none of them describes keeps no edges, with a warning naming each file and
+ * why.
  */
 const withEdges = (
 	state: WalkState,
 	ecosystemId: string,
 	manifest: PackageManifest,
 	registry: string,
+	environment: string | undefined,
 	options: ResolveOptions,
 ): Effect.Effect<PackageManifest, BundlerError, Registries> =>
 	Effect.gen(function* () {
 		const backend = yield* registryFor(ecosystemId);
 		const unread: Array<string> = [];
-		for (const dist of ecosystemOf(ecosystemId, options.ecosystems).metadataFiles(manifest)) {
+		const files = ecosystemOf(ecosystemId, options.ecosystems).metadataFiles(
+			manifest,
+			environment,
+		);
+		for (const dist of files) {
 			const metadata = yield* fileMetadata(
 				state,
 				ecosystemId,
@@ -1216,7 +1234,8 @@ const select = (
 
 		const manifests = yield* Effect.forEach(
 			versions.flatMap((version) => packument.versions[version] ?? []),
-			(manifest) => withEdges(state, task.ecosystem, manifest, answer.registry, options),
+			(manifest) =>
+				withEdges(state, task.ecosystem, manifest, answer.registry, environment, options),
 		);
 		const selection: Selection = { _tag: "Selected", manifests, registry: answer.registry };
 		return selection;
@@ -1305,13 +1324,15 @@ const walkRoot = (
 
 /**
  * A root's resolution from the closure each of its versions has in the
- * environments it was walked in. With several, the versions are merged into
- * one order, best first, since each environment listed its own.
+ * environments it was walked in and kept. With several, the versions are
+ * merged into one order, best first, since each environment listed its own.
  */
 const rootResolution = (
 	spec: PackageSpec,
 	ecosystem: string,
 	closures: ReadonlyMap<string, ReadonlySet<PackageKey>>,
+	environments: ReadonlyArray<string | undefined>,
+	notKept: ReadonlyArray<LeftOutEnvironment>,
 	merged: boolean,
 	options: ResolveOptions,
 ): RootResolution => {
@@ -1319,6 +1340,7 @@ const rootResolution = (
 	const versions = merged
 		? [...closures.keys()].toSorted((a, b) => rules.compareVersions(b, a))
 		: [...closures.keys()];
+	const named = environments.flatMap((environment) => environment ?? []);
 	return {
 		spec,
 		ecosystem,
@@ -1327,6 +1349,8 @@ const rootResolution = (
 			versions.map((version) => [version, Array.from(closures.get(version) ?? [])]),
 		),
 		closure: [...new Set([...closures.values()].flatMap((closure) => Array.from(closure)))],
+		...(named.length === 0 ? {} : { environments: named }),
+		...(notKept.length === 0 ? {} : { leftOut: notKept }),
 	};
 };
 
@@ -1382,17 +1406,136 @@ const resolveInEnvironment = (
 		return { closures, failure };
 	});
 
+/** Each version's closure, by version, in each environment a root was resolved in. */
+type ClosuresByEnvironment = ReadonlyMap<
+	string | undefined,
+	ReadonlyMap<string, ReadonlyArray<PackageKey>>
+>;
+
+/** Which environments the bundle keeps a root's versions in. */
+type Settlement = {
+	/** For each version, the environments the bundle keeps it in. */
+	readonly kept: ReadonlyMap<string, ReadonlyArray<string | undefined>>;
+	/** The environments the root was resolved in that no version is kept in, each with its first reason. */
+	readonly notKept: ReadonlyArray<LeftOutEnvironment>;
+};
+
+/** `a`, `a and b`, `a, b and c`. */
+const listed = (items: ReadonlyArray<string>): string =>
+	items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
+
+/** The environments `where` one version of a root is kept in, and those its ecosystem left out of it. */
+const settleVersion = (
+	state: WalkState,
+	rules: Ecosystem,
+	resolved: ClosuresByEnvironment,
+	version: string,
+): {
+	readonly where: ReadonlyArray<string | undefined>;
+	readonly suited: ReadonlyArray<string | undefined>;
+	readonly dropped: ReadonlyArray<LeftOutEnvironment>;
+} => {
+	const where = [...resolved.keys()].filter((environment) =>
+		resolved.get(environment)?.has(version),
+	);
+	const dropped = rules.settleEnvironments(
+		where.map((environment) => ({
+			environment,
+			manifests: (resolved.get(environment)?.get(version) ?? []).flatMap(
+				(key) => state.resolved.get(key)?.manifest ?? [],
+			),
+		})),
+	);
+	const left = new Set(dropped.map((each) => each.environment));
+	const suited = where.filter(
+		(environment) => environment === undefined || !left.has(environment),
+	);
+	return { where, suited, dropped };
+};
+
+/** Warns that `unsuited`, of a root's `versions`, are kept everywhere though none suits them, and why. */
+const warnUnsuited = (
+	state: WalkState,
+	spec: PackageSpec,
+	versions: ReadonlyArray<string>,
+	unsuited: ReadonlyArray<string>,
+	reasons: ReadonlySet<string>,
+	options: ResolveOptions,
+): void => {
+	const printed = formatSpec(spec, options.ecosystems);
+	const one = unsuited.length === 1;
+	const which =
+		versions.length === 1
+			? `${printed} is bundled for every environment it was resolved in, though none suits every package it needs`
+			: `${printed} is bundled at ${listed(unsuited)} for every environment ${one ? "that version was" : "those versions were"} resolved in, though none suits every package ${one ? "it needs" : "they need"}`;
+	addWarning(state, { from: printed, message: `${which}: ${[...reasons].join("; ")}.` });
+};
+
+/**
+ * Which environments of `resolved` the bundle keeps each of a root's
+ * versions in: those its ecosystem's `settleEnvironments` does not leave out
+ * for that version's closure. A version it would leave out of every one keeps
+ * them all, and the run warns once for the root with each reason.
+ */
+const settleEnvironments = (
+	state: WalkState,
+	spec: PackageSpec,
+	rules: Ecosystem,
+	resolved: ClosuresByEnvironment,
+	options: ResolveOptions,
+): Settlement => {
+	const environments = [...resolved.keys()];
+	const versions = [
+		...new Set(environments.flatMap((each) => [...(resolved.get(each)?.keys() ?? [])])),
+	];
+	const kept = new Map<string, ReadonlyArray<string | undefined>>();
+	const reasons = new Map<string, string>();
+	const unsuited: Array<string> = [];
+	const unsuitedReasons = new Set<string>();
+	for (const version of versions) {
+		const { where, suited, dropped } = settleVersion(state, rules, resolved, version);
+		for (const each of dropped) {
+			if (!reasons.has(each.environment)) reasons.set(each.environment, each.reason);
+		}
+		const keepsSome = suited.length > 0 || dropped.length === 0;
+		kept.set(version, keepsSome ? suited : where);
+		if (keepsSome) continue;
+		unsuited.push(version);
+		for (const each of dropped) unsuitedReasons.add(each.reason);
+	}
+	if (unsuited.length > 0)
+		warnUnsuited(state, spec, versions, unsuited, unsuitedReasons, options);
+	const anywhere = new Set([...kept.values()].flat());
+	return {
+		kept,
+		notKept: environments.flatMap((environment) =>
+			environment === undefined || anywhere.has(environment)
+				? []
+				: { environment, reason: reasons.get(environment) ?? "" },
+		),
+	};
+};
+
+/** What resolving one spec came to. */
+type RootOutcome = {
+	readonly root: RootResolution;
+	/** Each package of the root's closure, by key, with the environments it was kept in for the root. */
+	readonly held: ReadonlyMap<PackageKey, ReadonlySet<string | undefined>>;
+};
+
 /**
  * Resolves one spec: its versions selected for each environment it applies
  * in, and each walked there. One with a single environment fails as soon as
  * anything does. With several, an environment the root cannot be resolved in
  * is left out for it, and the root fails only when it is resolved in none.
+ * Of the rest, its ecosystem's `settleEnvironments` decides which the bundle
+ * keeps for it.
  */
 const resolveRoot = (
 	state: WalkState,
 	spec: PackageSpec,
 	options: ResolveOptions,
-): Effect.Effect<RootResolution, BundlerError, Registries | Progress.Progress> =>
+): Effect.Effect<RootOutcome, BundlerError, Registries | Progress.Progress> =>
 	Effect.gen(function* () {
 		const ecosystem = specEcosystem(spec, options.ecosystems);
 		const rules = ecosystemOf(ecosystem, options.ecosystems);
@@ -1400,7 +1543,10 @@ const resolveRoot = (
 		const answer = yield* getPackument(state, ecosystem, spec.name, options);
 		const fallible = environments.length > 1;
 		let failure: BundlerError | undefined;
-		const closures = new Map<string, Set<PackageKey>>();
+		const resolved = new Map<
+			string | undefined,
+			ReadonlyMap<string, ReadonlyArray<PackageKey>>
+		>();
 		for (const environment of environments) {
 			const outcome = yield* resolveInEnvironment(
 				state,
@@ -1411,13 +1557,89 @@ const resolveRoot = (
 				options,
 			);
 			failure ??= outcome.failure;
-			for (const [version, keys] of outcome.closures) {
-				closures.set(version, new Set([...(closures.get(version) ?? []), ...keys]));
-			}
+			if (outcome.closures.size > 0) resolved.set(environment, outcome.closures);
 		}
-		if (closures.size === 0 && failure !== undefined) return yield* Effect.fail(failure);
-		return rootResolution(spec, ecosystem, closures, fallible, options);
+		if (resolved.size === 0 && failure !== undefined) return yield* Effect.fail(failure);
+
+		const { kept, notKept } = settleEnvironments(state, spec, rules, resolved, options);
+		const { closures, held } = keptClosures(resolved, kept);
+		const bundledFor = [...resolved.keys()].filter((environment) =>
+			[...kept.values()].some((each) => each.includes(environment)),
+		);
+		return {
+			root: rootResolution(spec, ecosystem, closures, bundledFor, notKept, fallible, options),
+			held,
+		};
 	});
+
+/**
+ * Each version's closure across the environments of `resolved` it is kept
+ * in, and each package of them with the environments it was kept in.
+ */
+const keptClosures = (
+	resolved: ClosuresByEnvironment,
+	kept: ReadonlyMap<string, ReadonlyArray<string | undefined>>,
+) => {
+	const closures = new Map<string, Set<PackageKey>>();
+	const held = new Map<PackageKey, Set<string | undefined>>();
+	for (const [version, environments] of kept) {
+		for (const environment of environments) {
+			const keys = resolved.get(environment)?.get(version) ?? [];
+			closures.set(version, new Set([...(closures.get(version) ?? []), ...keys]));
+			for (const key of keys) held.set(key, new Set(held.get(key)).add(environment));
+		}
+	}
+	return { closures, held };
+};
+
+/**
+ * `pkg` with only the environments of `kept`, and without the reasons a
+ * package that is `gone` gave, so long as it keeps one.
+ */
+const settledPackage = (
+	pkg: ResolvedPackage,
+	kept: ReadonlySet<string | undefined>,
+	gone: ReadonlySet<string>,
+): ResolvedPackage => {
+	const environments = pkg.environments?.filter((environment) => kept.has(environment));
+	const reasons = pkg.reasons.filter(
+		(reason) => reason._tag === "Root" || !gone.has(reason.from),
+	);
+	const sameEnvironments =
+		environments === undefined || environments.length === pkg.environments?.length;
+	const sameReasons = reasons.length === pkg.reasons.length || reasons.length === 0;
+	if (sameEnvironments && sameReasons) return pkg;
+	return {
+		...pkg,
+		...(sameEnvironments ? {} : { environments }),
+		...(sameReasons ? {} : { reasons }),
+	};
+};
+
+/**
+ * `state`'s packages once each root has kept the environments it settled
+ * on, and the printed names of those that are gone. A package records only
+ * the environments a root kept it in, and one no root kept is gone. `base`
+ * is kept as it is.
+ */
+const settledPackages = (
+	state: WalkState,
+	held: ReadonlyMap<PackageKey, ReadonlySet<string | undefined>>,
+	base: ReadonlySet<PackageKey>,
+	options: ResolveOptions,
+): { readonly packages: ReadonlyArray<ResolvedPackage>; readonly gone: ReadonlySet<string> } => {
+	const gone = new Set<string>();
+	for (const [key, pkg] of state.resolved) {
+		if (!base.has(key) && !held.has(key)) gone.add(formatPackage(pkg, options.ecosystems));
+	}
+	const packages: Array<ResolvedPackage> = [];
+	for (const [key, pkg] of state.resolved) {
+		const kept = held.get(key);
+		if (base.has(key)) packages.push(pkg);
+		else if (kept !== undefined) packages.push(settledPackage(pkg, kept, gone));
+	}
+	return { packages, gone };
+};
 
 /**
  * A package with the files its ecosystem keeps for the environments it was
@@ -1463,7 +1685,10 @@ const withBundledFiles = (
  * no version of the root installs in is skipped, and one its walk cannot be
  * completed in, because no version of a dependency installs there or none
  * satisfies every dependency on a package, is left out for that root with a
- * warning. The root fails only when it is resolved in none of them.
+ * warning. The root fails only when it is resolved in none of them. Of the
+ * environments it resolves in, those its ecosystem's `settleEnvironments`
+ * leaves out are dropped for it once it has been walked in all of them, and
+ * the bundle keeps a package only where some root kept it.
  *
  * Fails with `InvalidSpecError` for a spec whose condition holds in none of
  * its ecosystem's environments, and with `VersionConflictError` when an
@@ -1510,15 +1735,23 @@ export const resolveBeside = (
 	Effect.gen(function* () {
 		const state = makeWalkState(base, answers);
 		const roots: Array<RootResolution> = [];
+		const held = new Map<PackageKey, Set<string | undefined>>();
 
-		for (const spec of specs) roots.push(yield* resolveRoot(state, spec, options));
+		for (const spec of specs) {
+			const outcome = yield* resolveRoot(state, spec, options);
+			roots.push(outcome.root);
+			for (const [key, environments] of outcome.held) {
+				held.set(key, new Set([...(held.get(key) ?? []), ...environments]));
+			}
+		}
 
-		const packages = [...state.resolved.values()].map((pkg) =>
-			withBundledFiles(state, pkg, options),
-		);
+		const settled = settledPackages(state, held, new Set(base.packages.map(keyOf)), options);
+		const packages = settled.packages.map((pkg) => withBundledFiles(state, pkg, options));
 		return {
 			roots: [...roots, ...base.roots],
 			packages: packages.toSorted(compareResolved(options.ecosystems)),
-			warnings: state.warnings,
+			warnings: state.warnings.filter(
+				(warning) => warning.from === undefined || !settled.gone.has(warning.from),
+			),
 		};
 	});

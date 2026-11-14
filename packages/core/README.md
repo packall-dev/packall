@@ -65,7 +65,8 @@ to the ecosystem its package names:
 | `edgeTarget(edge)`                             | the package and selector an edge's requirement names       |
 | `includes(edge, manifest)`                     | whether the package an edge led to is kept for the targets |
 | `platformsOf(manifest)`                        | the platforms a version is published for                   |
-| `manifestOptions()`                            | its keys in the options block of `bundle-manifest.json`    |
+| `settleEnvironments(closures)`                 | which environments a root's closure leaves out, and why    |
+| `manifestOptions(environments)`                | its keys in the options block of `bundle-manifest.json`    |
 
 An ecosystem's own options, such as which edges it follows and which platforms it keeps, belong
 to its instance. The engine's options hold none of them.

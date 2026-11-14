@@ -1,7 +1,7 @@
 import * as Option from "effect/Option";
 
-import type { BundleContext, BundleResult } from "@packall/core";
-import { ecosystemOf, formatPackage, indexPackages, Layout } from "@packall/core";
+import type { BundleContext, BundleResult, Ecosystems, RootResolution } from "@packall/core";
+import { ecosystemOf, formatPackage, formatSpec, indexPackages, Layout } from "@packall/core";
 import { cliConfig } from "./configs/cli.config.js";
 import type { FlagDescriptor, FlagDescriptors, FlagType } from "./descriptors.js";
 import { specDescriptor } from "./descriptors.js";
@@ -19,6 +19,8 @@ export type TextInput = {
 	readonly tty: Tty.Service;
 	readonly elapsedMs: number;
 	readonly warnings: ReadonlyArray<string>;
+	/** Lines that say what the run chose, printed above the warnings unless `quiet`. */
+	readonly notes?: ReadonlyArray<string> | undefined;
 	readonly quiet: boolean;
 	/** Print resolved absolute paths instead of ones relative to the cwd. */
 	readonly absolutePaths?: boolean | undefined;
@@ -240,6 +242,33 @@ const echoedCommands = (echo: CommandEcho, tty: Tty.Service): ReadonlyArray<stri
 		? [equivalentCommand(echo, tty)]
 		: [equivalentCommand(echo, tty), equivalentCommand({ ...echo, ...echo.companion }, tty)];
 
+/**
+ * A line for each root its ecosystem left environments out for, naming them
+ * with the first reason given, and ending with that ecosystem's
+ * `keepEnvironment`, from `keepBy`, where it has one.
+ */
+export const leftOutNotes = (
+	roots: ReadonlyArray<RootResolution>,
+	ecosystems: Ecosystems,
+	keepBy: ReadonlyMap<string, string>,
+): ReadonlyArray<string> =>
+	roots.flatMap((root) => {
+		const [first] = root.leftOut ?? [];
+		if (first === undefined || root.leftOut === undefined) return [];
+		const where = root.leftOut.map((each) => each.environment).join(", ");
+		const keep = keepBy.get(root.ecosystem);
+		return (
+			`${formatSpec(root.spec, ecosystems)} is not bundled for ${where} (${first.reason})` +
+			(keep === undefined ? "." : `; ${keep}.`)
+		);
+	});
+
+/** `input.notes` as the summary prints them, after a blank line, or nothing under `quiet`. */
+const noteLines = (input: TextInput): ReadonlyArray<string> =>
+	input.quiet || input.notes === undefined || input.notes.length === 0
+		? []
+		: ["", ...input.notes.map((note) => `  ${note}`)];
+
 /** The human-readable summary. */
 export const toText = (input: TextInput): string => {
 	const lines: Array<string> = [];
@@ -277,6 +306,8 @@ export const toText = (input: TextInput): string => {
 			);
 		}
 	}
+
+	lines.push(...noteLines(input));
 
 	const uniqueWarnings = [...new Set(input.warnings)];
 	if (uniqueWarnings.length > 0) {

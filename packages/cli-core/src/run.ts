@@ -29,7 +29,14 @@ import { chooseLayout } from "./prompts/layout.js";
 import { resolveOverwrites, parseForce } from "./prompts/overwrite.js";
 import { choosePlatforms } from "./prompts/platforms.js";
 import { ProgressRenderer } from "./renderer.js";
-import { flagArguments, formatError, relativeToCwd, toJson, toText } from "./summary.js";
+import {
+	flagArguments,
+	formatError,
+	leftOutNotes,
+	relativeToCwd,
+	toJson,
+	toText,
+} from "./summary.js";
 import { Tty } from "./tty.js";
 
 /**
@@ -242,6 +249,17 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 						...renderer.collectedWarnings,
 						...result.resolution.warnings.map((warning) => warning.message),
 					],
+					notes: leftOutNotes(
+						result.resolution.roots,
+						settled.ecosystems,
+						new Map(
+							command.ecosystems.flatMap((plugin) =>
+								plugin.help.keepEnvironment === undefined
+									? []
+									: [[plugin.id, plugin.help.keepEnvironment] as const],
+							),
+						),
+					),
 					quiet: config.quiet,
 					absolutePaths: config.printAbsolutePath,
 					pinnedBy:

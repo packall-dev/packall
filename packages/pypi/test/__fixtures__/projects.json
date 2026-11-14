@@ -7,7 +7,14 @@
 	"numpy": {
 		"versions": ["2.2.6"],
 		"files": [],
-		"metadata": ["numpy-2.2.6-cp310-cp310-macosx_10_9_x86_64.whl"]
+		"metadata": [
+			"numpy-2.2.6-cp310-cp310-macosx_10_9_x86_64.whl",
+			"numpy-2.2.6-cp311-cp311-macosx_10_9_x86_64.whl",
+			"numpy-2.2.6-cp312-cp312-macosx_10_13_x86_64.whl",
+			"numpy-2.2.6-cp313-cp313-macosx_10_13_x86_64.whl",
+			"numpy-2.2.6-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+			"numpy-2.2.6-cp312-cp312-musllinux_1_2_x86_64.whl"
+		]
 	},
 	"cryptography": {
 		"versions": ["45.0.7"],
