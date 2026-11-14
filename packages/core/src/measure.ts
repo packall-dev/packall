@@ -40,15 +40,19 @@ const unknownOf = (files: ReadonlyArray<MeasuredFile>): ReadonlyArray<MeasuredFi
 
 /**
  * Whether a file built for `file` is kept when the bundle is narrowed to
- * `chosen`, both as `--platform` spells them. A part one of them leaves out,
- * such as the architecture of `linux`, matches any.
+ * `chosen`, both as `--platform` spells them. An architecture either leaves
+ * out, as `linux` does, matches any. A libc only `chosen` may leave out:
+ * `linux-x64` is how a glibc-only file is spelled, which `linux-x64-musl`
+ * does not keep.
  */
 const fitsPlatform = (file: string, chosen: string): boolean => {
 	if (file === chosen) return true;
 	const built = parsePlatformTarget(file);
 	const target = parsePlatformTarget(chosen);
 	if (built === null || target === null || built.os !== target.os) return false;
-	return agree(built.cpu, target.cpu) && agree(built.libc, target.libc);
+	return (
+		agree(built.cpu, target.cpu) && (target.libc === undefined || built.libc === target.libc)
+	);
 };
 
 /** The files of `resolution` its ecosystems name a platform for, each once. */
@@ -82,6 +86,7 @@ const probed = (
 ): Effect.Effect<ReadonlyArray<MeasuredFile>, never, Registries | Progress.Progress> =>
 	Effect.gen(function* () {
 		const unsized = files.filter((file) => file.size === undefined).length;
+		if (unsized === 0) return files;
 		yield* Progress.emit({ _tag: "PhaseStarted", phase: Phase.Measure, total: unsized });
 		const answered = yield* Effect.forEach(
 			files,

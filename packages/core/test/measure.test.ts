@@ -174,3 +174,36 @@ describe("the size threshold", () => {
 		}),
 	);
 });
+
+describe("a platform's share of the files", () => {
+	it.effect(
+		"counts an architecture left out as any, and a libc only where the platform leaves it out",
+		() =>
+			Effect.gen(function* () {
+				const registry = makeFakeRegistry({
+					app: {
+						"1.0.0": {
+							optionalDependencies: { any: "1.0.0", gnu: "1.0.0", musl: "1.0.0" },
+						},
+					},
+					any: { "1.0.0": { platforms: ["linux"], size: 1 * MB } },
+					gnu: { "1.0.0": { platforms: ["linux-x64"], size: 10 * MB } },
+					musl: { "1.0.0": { platforms: ["linux-x64-musl"], size: 100 * MB } },
+				});
+				const resolution = yield* plan([parseSpec("app@1.0.0")], {
+					...defaultBundleOptions,
+					ecosystems: fakeEcosystems,
+					outDir: "out",
+				}).pipe(
+					Effect.provide(
+						Layer.merge(layerServing(registry.service), Progress.layerSilent),
+					),
+				);
+				expect(resolution.platformFiles?.platforms).toEqual([
+					{ platform: "linux", bytes: 111 * MB, exact: true },
+					{ platform: "linux-x64", bytes: 111 * MB, exact: true },
+					{ platform: "linux-x64-musl", bytes: 100 * MB, exact: true },
+				]);
+			}),
+	);
+});
