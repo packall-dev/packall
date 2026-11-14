@@ -708,3 +708,37 @@ describe("the size of a file", () => {
 		}),
 	);
 });
+
+describe("a size probe whose body never starts", () => {
+	// On the live clock: the timeout that ends the wait is real time.
+	it.live("answers from its headers within the request timeout", () =>
+		Effect.gen(function* () {
+			const filename = "demo-1.0-cp312-cp312-win_amd64.whl";
+			const client = HttpClient.make((request) =>
+				Effect.succeed(
+					HttpClientResponse.fromWeb(
+						request,
+						new Response(new ReadableStream({ start: () => {} }), {
+							status: 206,
+							headers: { "content-range": "bytes 0-0/9" },
+						}),
+					),
+				),
+			);
+			const service = yield* makeBackend({
+				indexes: [INDEX],
+				retries: 0,
+				requestTimeoutMs: 50,
+			}).pipe(Effect.provideService(HttpClient.HttpClient, client));
+			const dist = { tarball: `https://files.test/${filename}`, filename, hashes: [] };
+			const size = yield* (
+				service.size?.(
+					{ name: "demo", version: "1.0", edges: [], metadata: {}, dists: [dist] },
+					dist,
+					INDEX,
+				) ?? Effect.succeed(undefined)
+			);
+			expect(size).toBe(9);
+		}),
+	);
+});

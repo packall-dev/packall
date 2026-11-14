@@ -368,11 +368,11 @@ const fittingPlatforms = (files: PlatformFiles, limit: number): string => {
 	if (fitting.length === 0) {
 		const [smallest] = measured.toSorted((a, b) => a.bytes - b.bytes);
 		if (smallest === undefined) return "";
-		// An upper bound over the limit does not show the platform is.
-		const verdict = smallest.exact
-			? "No single platform fits"
-			: "No single platform is known to fit";
-		return ` ${verdict}; the smallest, ${smallest.platform}, would hold ${formatSize(smallest.bytes, smallest)}.`;
+		// An upper bound over the limit does not show a platform is over it, so
+		// with one among them neither the verdict nor the smallest is settled.
+		return files.platforms.every((platform) => platform.exact)
+			? ` No single platform fits; the smallest, ${smallest.platform}, would hold ${formatSize(smallest.bytes, smallest)}.`
+			: ` No single platform is known to fit; the smallest reported, ${smallest.platform}, would hold ${formatSize(smallest.bytes, smallest)}.`;
 	}
 	const shown = fitting
 		.slice(0, FITTING_SHOWN)

@@ -141,3 +141,24 @@ describe("filePlatforms", () => {
 		expect(ecosystem.filePlatforms(built)).toEqual(platforms);
 	});
 });
+
+describe("a size probe whose body never starts", () => {
+	it("answers from its headers within the request timeout", async () => {
+		const stalled = () =>
+			new Response(new ReadableStream({ start: () => {} }), {
+				status: 206,
+				headers: { "content-range": "bytes 0-0/9" },
+			});
+		const size = await Effect.runPromise(
+			make({ skipPreflight: true, requestTimeoutMs: 50 }).pipe(
+				Effect.flatMap((registry) =>
+					registry.size === undefined
+						? Effect.succeed(undefined)
+						: registry.size(manifest, manifest.dists[0], REGISTRY),
+				),
+				Effect.provideService(HttpClient.HttpClient, clientFor(stalled, [])),
+			),
+		);
+		expect(size).toBe(9);
+	});
+});

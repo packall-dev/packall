@@ -371,7 +371,7 @@ describe("the refusal's advice under uncertainty", () => {
 		exceeded: true,
 	};
 
-	it("says no platform is known to fit when the smallest is a bound", () => {
+	it("says no platform is known to fit while any platform's size is a bound", () => {
 		const files: PlatformFiles = {
 			...base,
 			bytes: 320 * MB,
@@ -383,7 +383,7 @@ describe("the refusal's advice under uncertainty", () => {
 			],
 		};
 		expect(new PlatformThresholdError(files).message).toContain(
-			"No single platform fits; the smallest, linux-x64, would hold 120 MB.",
+			"No single platform is known to fit; the smallest reported, linux-x64, would hold 120 MB.",
 		);
 		const bound: PlatformFiles = {
 			...files,
@@ -393,7 +393,7 @@ describe("the refusal's advice under uncertainty", () => {
 			],
 		};
 		expect(new PlatformThresholdError(bound).message).toContain(
-			"No single platform is known to fit; the smallest, win32-x64, would hold up to 110 MB.",
+			"No single platform is known to fit; the smallest reported, win32-x64, would hold up to 110 MB.",
 		);
 	});
 

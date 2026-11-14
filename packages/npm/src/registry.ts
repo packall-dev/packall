@@ -1,3 +1,4 @@
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import type * as HttpClientResponse from "effect/http/HttpClientResponse";
@@ -394,7 +395,7 @@ export const make = (
 					range: "bytes=0-0",
 				});
 				const length = lengthOf(response);
-				yield* release(response);
+				yield* release(response, requestTimeout);
 				sizes.set(url, length);
 				return length;
 			});
@@ -454,9 +455,19 @@ export const make = (
  * Reads no more than the first chunk of `response`'s body and stops, which
  * releases its connection without downloading the rest: the one byte of a
  * ranged answer, or the start of a whole file from a host that ignores `Range`.
+ * A body that does not start within `timeoutMs` is abandoned, since a
+ * request's own timeout ends once its headers arrive.
  */
-const release = (response: HttpClientResponse.HttpClientResponse): Effect.Effect<void> =>
-	response.stream.pipe(Stream.take(1), Stream.runDrain, Effect.ignore);
+const release = (
+	response: HttpClientResponse.HttpClientResponse,
+	timeoutMs: number,
+): Effect.Effect<void> =>
+	response.stream.pipe(
+		Stream.take(1),
+		Stream.runDrain,
+		Effect.timeoutOption(Duration.millis(timeoutMs)),
+		Effect.ignore,
+	);
 
 /** The total a `Content-Range` names: `4741809` in `bytes 0-0/4741809`. */
 const CONTENT_RANGE_TOTAL_RE = /^bytes\s+\d+-\d+\/(\d+)$/i;
