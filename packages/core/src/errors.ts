@@ -1,3 +1,7 @@
+import type { PlatformFiles } from "./platform-files.js";
+import { MEGABYTE } from "./platform-files.js";
+import { formatBytes } from "./utils/format-bytes.js";
+
 /** Discriminant union of every failure the bundler can produce. */
 export type BundlerError =
 	| InvalidSpecError
@@ -12,6 +16,7 @@ export type BundlerError =
 	| VersionNotFoundError
 	| NoMatchingVersionsError
 	| VersionConflictError
+	| PlatformThresholdError
 	| RegistryResponseError
 	| AuthenticationError
 	| IntegrityError
@@ -341,6 +346,72 @@ export class VersionConflictError extends BundlerErrorBase {
 		this.packageName = packageName;
 		this.environment = environment;
 		this.demands = demands;
+	}
+}
+
+/** At most this many platforms are named as fitting the limit. */
+const FITTING_SHOWN = 4;
+
+/** `833 MB`, or `up to 833 MB` where a bound is part of it. */
+const sized = (bytes: number, exact: boolean): string =>
+	`${exact ? "" : "up to "}${formatBytes(bytes)}`;
+
+/**
+ * The platforms of `files` that fit within `limit` bytes alone, largest
+ * first, as a sentence names them, or the smallest when none does.
+ */
+const fittingPlatforms = (files: PlatformFiles, limit: number): string => {
+	const fitting = files.platforms
+		.filter((platform) => platform.bytes <= limit)
+		.toSorted((a, b) => b.bytes - a.bytes || a.platform.localeCompare(b.platform));
+	if (fitting.length === 0) {
+		const [smallest] = files.platforms.toSorted((a, b) => a.bytes - b.bytes);
+		return smallest === undefined
+			? ""
+			: ` No single platform fits; the smallest, ${smallest.platform}, would hold ${sized(smallest.bytes, smallest.exact)}.`;
+	}
+	const shown = fitting
+		.slice(0, FITTING_SHOWN)
+		.map((platform) => `${platform.platform} (${sized(platform.bytes, platform.exact)})`);
+	const more = fitting.length - shown.length;
+	const listed = more > 0 ? `${shown.join(", ")} and ${more} more` : shown.join(", ");
+	return ` ${fitting.length === 1 ? "This one fits" : "Each of these fits"} alone: ${listed}.`;
+};
+
+/**
+ * The bundle's platform-specific files come to more than the size threshold
+ * the run gave allows, even at the least they can be.
+ *
+ * Raised before anything is downloaded, naming the platforms that would fit
+ * alone. `narrowings` are further ways to narrow the bundle, each a clause
+ * naming a flag: `name fewer interpreters with --python`.
+ */
+export class PlatformThresholdError extends BundlerErrorBase {
+	readonly _tag = "PlatformThresholdError" as const;
+	/** What was measured, the threshold included. */
+	readonly files: PlatformFiles;
+	readonly narrowings: ReadonlyArray<string>;
+	constructor(files: PlatformFiles, narrowings: ReadonlyArray<string> = []) {
+		const exact = files.bounded.length === 0;
+		const amount = exact
+			? formatBytes(files.bytes)
+			: `at least ${formatBytes(files.exactBytes)}`;
+		const across =
+			files.platforms.length === 1 ? "1 platform" : `${files.platforms.length} platforms`;
+		const remedies = ["Narrow it with --platform", ...narrowings];
+		super(
+			`the bundle would hold ${amount} of platform-specific files for ${across}, ` +
+				`over the ${files.threshold} MB that --platform-threshold allows.` +
+				fittingPlatforms(files, files.threshold * MEGABYTE) +
+				` ${remedies.join(", ")}, or raise --platform-threshold.`,
+		);
+		this.files = files;
+		this.narrowings = narrowings;
+	}
+
+	/** The same refusal, naming `narrowings` beside `--platform` too. */
+	withNarrowings(narrowings: ReadonlyArray<string>): PlatformThresholdError {
+		return new PlatformThresholdError(this.files, [...this.narrowings, ...narrowings]);
 	}
 }
 

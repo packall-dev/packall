@@ -1,0 +1,194 @@
+import * as Effect from "effect/Effect";
+
+import type { Ecosystems } from "./ecosystem/ecosystems.js";
+import { ecosystemOf } from "./ecosystem/ecosystems.js";
+import { Phase } from "./enums/phase.js";
+import { PlatformThresholdError } from "./errors.js";
+import type { PlatformBytes, PlatformFiles } from "./platform-files.js";
+import { DEFAULT_PLATFORM_THRESHOLD, MEGABYTE } from "./platform-files.js";
+import { parsePlatformTarget } from "./platform.js";
+import * as Progress from "./progress.js";
+import type { PackageDist, Registries } from "./registry.js";
+import { registryFor } from "./registry.js";
+import type { Resolution, ResolvedPackage } from "./resolve.js";
+
+/** One platform-specific file of a resolution, with what is known of its size. */
+type MeasuredFile = {
+	readonly pkg: ResolvedPackage;
+	readonly dist: PackageDist;
+	readonly platforms: ReadonlyArray<string>;
+	/** Its length, where the packument or the registry gave it. */
+	readonly size: number | undefined;
+	/** The most it can be, where only that is known. */
+	readonly bound: number | undefined;
+};
+
+/** What the options say about the size threshold. */
+type ThresholdOptions = {
+	readonly ecosystems: Ecosystems;
+	readonly concurrency: number;
+	readonly platformThreshold?: number | undefined;
+};
+
+/**
+ * Whether a file built for `file` is kept when the bundle is narrowed to
+ * `chosen`, both as `--platform` spells them. A part one of them leaves out,
+ * such as the architecture of `linux`, matches any.
+ */
+const fitsPlatform = (file: string, chosen: string): boolean => {
+	if (file === chosen) return true;
+	const built = parsePlatformTarget(file);
+	const target = parsePlatformTarget(chosen);
+	if (built === null || target === null || built.os !== target.os) return false;
+	const agree = (a: string | undefined, b: string | undefined) =>
+		a === undefined || b === undefined || a === b;
+	return agree(built.cpu, target.cpu) && agree(built.libc, target.libc);
+};
+
+/** The files of `resolution` its ecosystems name a platform for, each once. */
+const platformSpecificFiles = (
+	resolution: Resolution,
+	ecosystems: Ecosystems,
+): ReadonlyArray<MeasuredFile> => {
+	const seen = new Set<string>();
+	return resolution.packages.flatMap((pkg) => {
+		const ecosystem = ecosystemOf(pkg.ecosystem, ecosystems);
+		return pkg.manifest.dists.flatMap((dist) => {
+			const platforms = ecosystem.filePlatforms(pkg.manifest, dist);
+			const key = `${pkg.ecosystem} ${dist.tarball}`;
+			if (platforms.length === 0 || seen.has(key)) return [];
+			seen.add(key);
+			return {
+				pkg,
+				dist,
+				platforms,
+				size: dist.size,
+				bound: dist.size === undefined ? ecosystem.sizeBound(dist) : undefined,
+			};
+		});
+	});
+};
+
+/** The registry's answer for each file without a known size, or the file as it was. */
+const probed = (
+	files: ReadonlyArray<MeasuredFile>,
+	concurrency: number,
+): Effect.Effect<ReadonlyArray<MeasuredFile>, never, Registries | Progress.Progress> =>
+	Effect.gen(function* () {
+		const unsized = files.filter((file) => file.size === undefined).length;
+		yield* Progress.emit({ _tag: "PhaseStarted", phase: Phase.Measure, total: unsized });
+		const answered = yield* Effect.forEach(
+			files,
+			(file) =>
+				Effect.gen(function* () {
+					if (file.size !== undefined) return file;
+					const registry = yield* registryFor(file.pkg.ecosystem);
+					if (registry.size === undefined) return file;
+					const size = yield* registry
+						.size(file.pkg.manifest, file.dist, file.pkg.registry)
+						.pipe(Effect.orElseSucceed(() => undefined));
+					return size === undefined ? file : { ...file, size };
+				}),
+			{ concurrency },
+		);
+		yield* Progress.emit({ _tag: "PhaseCompleted", phase: Phase.Measure });
+		return answered;
+	});
+
+/**
+ * What `files` come to, a file without a size counted at its bound;
+ * `exactBytes`, with it counted as nothing; and whether every one has a size.
+ */
+const total = (files: ReadonlyArray<MeasuredFile>) => {
+	let bytes = 0;
+	let exactBytes = 0;
+	let exact = true;
+	for (const file of files) {
+		if (file.size !== undefined) {
+			bytes += file.size;
+			exactBytes += file.size;
+		} else {
+			bytes += file.bound ?? 0;
+			exact = false;
+		}
+	}
+	return { bytes, exactBytes, exact };
+};
+
+/** Each platform a file names, with what the files built for it come to. */
+const byPlatform = (files: ReadonlyArray<MeasuredFile>): ReadonlyArray<PlatformBytes> =>
+	[...new Set(files.flatMap((file) => file.platforms))].toSorted().map((platform) => {
+		const { bytes, exact } = total(
+			files.filter((file) => file.platforms.some((built) => fitsPlatform(built, platform))),
+		);
+		return { platform, bytes, exact };
+	});
+
+/**
+ * Measures the platform-specific files of `resolution` against the size
+ * threshold `options` gives, or `DEFAULT_PLATFORM_THRESHOLD` where it gives
+ * none. A file counts at its `size`, or at its ecosystem's `sizeBound`. When
+ * those cross the threshold, or a file has neither, the registry is asked the
+ * size of each file that has no `size`. `undefined` when the threshold is `0`,
+ * which measures nothing.
+ */
+const measurePlatformFiles = (
+	resolution: Resolution,
+	options: ThresholdOptions,
+): Effect.Effect<PlatformFiles | undefined, never, Registries | Progress.Progress> =>
+	Effect.gen(function* () {
+		const threshold = options.platformThreshold ?? DEFAULT_PLATFORM_THRESHOLD;
+		if (threshold <= 0) return undefined;
+		const limit = threshold * MEGABYTE;
+
+		const listed = platformSpecificFiles(resolution, options.ecosystems);
+		const unknown = (files: ReadonlyArray<MeasuredFile>) =>
+			files.filter((file) => file.size === undefined && file.bound === undefined);
+		const files =
+			total(listed).bytes > limit || unknown(listed).length > 0
+				? yield* probed(listed, Math.max(1, options.concurrency))
+				: listed;
+
+		const { bytes, exactBytes } = total(files);
+		return {
+			files: files.length,
+			bytes,
+			exactBytes,
+			bounded: [
+				...new Set(
+					files.flatMap((file) =>
+						file.size === undefined && file.bound !== undefined
+							? file.pkg.ecosystem
+							: [],
+					),
+				),
+			],
+			unknown: unknown(files).length,
+			ecosystems: [...new Set(files.map((file) => file.pkg.ecosystem))],
+			platforms: byPlatform(files),
+			threshold,
+			thresholdGiven: options.platformThreshold !== undefined,
+			exceeded: bytes > limit,
+		};
+	});
+
+/**
+ * `resolution` with its platform-specific files measured, as `plan` returns
+ * it. Fails with `PlatformThresholdError` when the run gave a threshold and
+ * the files come to more than it allows even at the least they can be.
+ */
+export const withPlatformFiles = (
+	resolution: Resolution,
+	options: ThresholdOptions,
+): Effect.Effect<Resolution, PlatformThresholdError, Registries | Progress.Progress> =>
+	Effect.gen(function* () {
+		const platformFiles = yield* measurePlatformFiles(resolution, options);
+		if (platformFiles === undefined) return resolution;
+		if (
+			platformFiles.thresholdGiven &&
+			platformFiles.exactBytes > platformFiles.threshold * MEGABYTE
+		) {
+			return yield* Effect.fail(new PlatformThresholdError(platformFiles));
+		}
+		return { ...resolution, platformFiles };
+	});

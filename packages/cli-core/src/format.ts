@@ -1,19 +1,10 @@
 import * as Duration from "effect/Duration";
 import * as Redacted from "effect/Redacted";
 
+import { formatBytes } from "@packall/core";
+
 /** `1536` -> `"1.5 KB"`. Decimal units, because that is what registries report. */
-export const bytes = (value: number): string => {
-	if (!Number.isFinite(value) || value < 0) return "?";
-	if (value < 1000) return `${value} B`;
-	const units = ["KB", "MB", "GB", "TB"];
-	let scaled = value / 1000;
-	let unit = 0;
-	while (scaled >= 1000 && unit < units.length - 1) {
-		scaled /= 1000;
-		unit += 1;
-	}
-	return `${scaled < 10 ? scaled.toFixed(1) : Math.round(scaled)} ${units[unit]}`;
-};
+export const bytes = formatBytes;
 
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
@@ -132,3 +123,7 @@ export const redactCredentials = (value: string): string => {
 	);
 	return holdsCredentials(redacted) ? String(Redacted.make(value)) : redacted;
 };
+
+/** `833 MB`, or `up to 833 MB` where an upper bound is part of it. */
+export const sized = (value: number, exact: boolean): string =>
+	`${exact ? "" : "up to "}${bytes(value)}`;

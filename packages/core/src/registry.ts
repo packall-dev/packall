@@ -31,6 +31,8 @@ export type PackageDist = {
 	 * means to be checked. A file with none is reported as unverified.
 	 */
 	readonly hashes: ReadonlyArray<DistHash>;
+	/** The file's length in bytes, where the registry gives it. */
+	readonly size?: number | undefined;
 	readonly unpackedSize?: number | undefined;
 	readonly fileCount?: number | undefined;
 };
@@ -164,6 +166,22 @@ export declare namespace Registry {
 			dist: PackageDist,
 			registry: string,
 		) => Effect.Effect<Uint8Array, BundlerError>;
+
+		/**
+		 * The length in bytes of a file whose `size` the packument does not give,
+		 * asked of the registry without downloading the file, or `undefined` when
+		 * the registry does not say. `dist`, `manifest` and `registry` are as
+		 * `download` takes them. The engine asks only about a platform-specific
+		 * file, when the bundle's size threshold needs it, and treats a failure
+		 * as no answer. Absent, the engine never asks.
+		 */
+		readonly size?:
+			| ((
+					manifest: PackageManifest,
+					dist: PackageDist,
+					registry: string,
+			  ) => Effect.Effect<number | undefined, BundlerError>)
+			| undefined;
 	};
 }
 

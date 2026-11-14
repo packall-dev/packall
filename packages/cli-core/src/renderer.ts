@@ -259,6 +259,9 @@ export class ProgressRenderer {
 			case Phases.Resolve:
 				this.log(`Resolving ${pluralize(total ?? 0, "spec")}…`);
 				break;
+			case Phases.Measure:
+				this.log(`Measuring ${pluralize(total ?? 0, "platform-specific file")}…`);
+				break;
 			case Phases.Download:
 				this.log(`Downloading ${pluralize(total ?? 0, "package")}…`);
 				break;
@@ -396,6 +399,7 @@ const DEFAULT_TICK_INTERVAL = 90;
 const ANIMATED_PHASES: ReadonlySet<Phase> = new Set([
 	Phases.Preflight,
 	Phases.Resolve,
+	Phases.Measure,
 	Phases.Download,
 	Phases.Archive,
 ]);
@@ -403,6 +407,7 @@ const ANIMATED_PHASES: ReadonlySet<Phase> = new Set([
 /** What a phase is doing, for the phases with no per-item detail to show. */
 const labelByPhase: Partial<Record<Phase, string>> = {
 	[Phases.Preflight]: "checking the registry",
+	[Phases.Measure]: "measuring platform-specific files",
 	[Phases.Archive]: "packaging",
 };
 

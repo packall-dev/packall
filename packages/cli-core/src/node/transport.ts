@@ -54,5 +54,6 @@ const layerFor = ({
 export const layerTransport: Layer.Layer<Transport> = Layer.succeed(Transport)({
 	layerFor,
 	canProbeRoot: true,
+	readsEveryHeader: true,
 	failureVisibility: TransportFailureVisibility.Detailed,
 });

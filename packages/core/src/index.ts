@@ -10,6 +10,7 @@ export {
 	LockfileOutOfDateError,
 	NoMatchingVersionsError,
 	OutputError,
+	PlatformThresholdError,
 	PackageNotFoundError,
 	RegistryResponseError,
 	RegistryResponseUnavailableError,
@@ -26,6 +27,7 @@ export { Phase } from "./enums/phase.js";
 
 export type { ValueOf } from "./types/value-of.js";
 export { isRecord } from "./utils/is-record.js";
+export { formatBytes } from "./utils/format-bytes.js";
 
 // The tolerant decoders every boundary that reads untrusted JSON is built from:
 // registry responses, manifests and lockfiles.
@@ -72,6 +74,9 @@ export {
 	parsePlatformTarget,
 	platformTargets,
 } from "./platform.js";
+
+export type { PlatformBytes, PlatformFiles } from "./platform-files.js";
+export { DEFAULT_PLATFORM_THRESHOLD } from "./platform-files.js";
 
 export type { BundleOptions, ResolveOptions } from "./options.js";
 export { defaultBundleOptions, defaultResolveOptions } from "./options.js";

@@ -123,6 +123,9 @@ const rangeHeader = (range: ByteRange): string =>
 /** Where a 206 answer's bytes start, from `Content-Range: bytes 100-199/1000`. */
 const CONTENT_RANGE_RE = /^bytes\s+(\d+)-\d+\/(?:\d+|\*)$/i;
 
+/** A file's whole length, from `Content-Range: bytes 0-0/1000`. */
+const CONTENT_RANGE_TOTAL_RE = /^bytes\s+\d+-\d+\/(\d+)$/i;
+
 /** Reads a core metadata file found in an archive, or says why it was not found. */
 const fromEntry = (
 	entry: ZipEntry,
@@ -450,6 +453,35 @@ export const make = (
 		): Effect.Effect<Uint8Array, BundlerError> =>
 			Effect.map(fetchBytes(dist.tarball, registry, manifest.name), ({ bytes }) => bytes);
 
+		/**
+		 * A file's length, from the page where it gives one, and otherwise from
+		 * the `Content-Range` of a one-byte ranged request, or the length of a
+		 * whole answer from a host that ignores `Range`.
+		 */
+		const size = (
+			manifest: PackageManifest,
+			dist: PackageDist,
+			registry: string,
+		): Effect.Effect<number | undefined, BundlerError> =>
+			Effect.gen(function* () {
+				const known = dist.size ?? sizes.get(dist.tarball);
+				if (known !== undefined) return known;
+				const { response, bytes } = yield* fetchBytes(
+					dist.tarball.replace(/#.*$/, ""),
+					registry,
+					manifest.name,
+					{ _tag: "Span", start: 0, end: 0 },
+				);
+				const [, total] =
+					response.status === 206
+						? (CONTENT_RANGE_TOTAL_RE.exec(response.headers["content-range"] ?? "") ??
+							[])
+						: [undefined, String(bytes.length)];
+				const length = total === undefined ? undefined : Number(total);
+				if (length !== undefined) sizes.set(dist.tarball, length);
+				return length;
+			});
+
 		// Any HTTP answer shows the host is reachable. HEAD keeps the check cheap
 		// on an index whose root page lists every project it holds.
 		const preflight: Effect.Effect<void, BundlerError> =
@@ -490,6 +522,7 @@ export const make = (
 			packument,
 			metadata,
 			download,
+			size,
 		};
 	});
 

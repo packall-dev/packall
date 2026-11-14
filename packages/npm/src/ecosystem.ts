@@ -38,6 +38,7 @@ import { formatByLockfileName } from "./lockfile/names.js";
 import type { NpmDist, NpmManifest, NpmPackument } from "./packument.js";
 import type { NpmConstraints } from "./platform.js";
 import { declaredPlatforms, isIncluded } from "./platform.js";
+import { tarballSizeBound } from "./tarball-size.js";
 import { compareVersions, selectVersions } from "./versions.js";
 
 const MAX_NAME_LENGTH = 214;
@@ -314,6 +315,17 @@ export class NpmEcosystem extends Ecosystem<NpmEdgeMetadata, NpmConstraints> {
 	 */
 	platformsOf(manifest: NpmManifest): ReadonlyArray<string> {
 		return this.options.optional ? declaredPlatforms(manifest.metadata) : [];
+	}
+
+	/**
+	 * The tarball's size at most, from the `unpackedSize` and `fileCount` its
+	 * packument gives: its tar archive stored without compression. None where
+	 * the packument leaves out either.
+	 */
+	override sizeBound(dist: PackageDist): number | undefined {
+		return dist.unpackedSize === undefined || dist.fileCount === undefined
+			? undefined
+			: tarballSizeBound(dist.unpackedSize, dist.fileCount);
 	}
 
 	manifestOptions(): NpmManifestOptions {

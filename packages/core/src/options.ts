@@ -60,6 +60,15 @@ export type BundleOptions = ResolveOptions & {
 	 * escape hatch exists only for registries that serve broken metadata.
 	 */
 	readonly verifyIntegrity: boolean;
+	/**
+	 * The most megabytes (10⁶ bytes) of platform-specific files the bundle may
+	 * hold, as `--platform-threshold` takes it. Given, `plan` fails with
+	 * `PlatformThresholdError` when the files come to more even at the least
+	 * they can be, and `0` sets no limit and measures nothing. Absent, the
+	 * resolution is measured against `DEFAULT_PLATFORM_THRESHOLD` and nothing
+	 * fails. Either way, the resolution's `platformFiles` says what was measured.
+	 */
+	readonly platformThreshold?: number | undefined;
 	/** Overwrite existing files in `outDir` instead of refusing. */
 	readonly force: boolean;
 	/**

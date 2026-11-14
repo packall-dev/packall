@@ -111,6 +111,7 @@ export const sharedFlagsFor = (sharedDescriptors: SharedDescriptors) =>
 		maxVersions: integerOptionalFlag(sharedDescriptors.maxVersions),
 		includePrerelease: booleanFlag(sharedDescriptors.includePrerelease),
 		platform: textListFlag(sharedDescriptors.platform),
+		platformThreshold: integerOptionalFlag(sharedDescriptors.platformThreshold),
 		registry: textListFlag(sharedDescriptors.registry),
 		registryFallback: booleanFlag(sharedDescriptors.registryFallback),
 		timeout: integerFlag(sharedDescriptors.timeout),

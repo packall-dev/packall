@@ -93,6 +93,7 @@ const pypib = async (
 				Layer.succeed(Transport)({
 					layerFor: () => Layer.succeed(HttpClient.HttpClient)(index.client),
 					canProbeRoot: true,
+					readsEveryHeader: true,
 					failureVisibility: TransportFailureVisibility.Detailed,
 				}),
 			),

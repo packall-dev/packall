@@ -120,6 +120,7 @@ export const pypiPlugin = definePlugin({
 		platformTag: "manylinux_2_28_x86_64",
 		keepEnvironment:
 			"name the interpreters with --python to keep one, or the platforms with --platform to settle a marker on the platform",
+		narrowEnvironments: "name fewer interpreters with --python",
 	},
 	readsPlatform: isWheelPlatformTag,
 	ecosystem: ({ flags, platforms }) =>

@@ -93,6 +93,7 @@ const run = async (
 			Layer.succeed(Transport)({
 				layerFor: () => Layer.succeed(HttpClient.HttpClient)(client),
 				canProbeRoot: false,
+				readsEveryHeader: true,
 				failureVisibility: TransportFailureVisibility.Detailed,
 			}),
 		),
