@@ -1,5 +1,5 @@
 import type { PlatformFiles } from "./platform-files.js";
-import { MEGABYTE } from "./platform-files.js";
+import { formatSize, MEGABYTE } from "./platform-files.js";
 import { formatBytes } from "./utils/format-bytes.js";
 
 /** Discriminant union of every failure the bundler can produce. */
@@ -355,27 +355,28 @@ const capitalized = (text: string): string => text.charAt(0).toUpperCase() + tex
 /** At most this many platforms are named as fitting the limit. */
 const FITTING_SHOWN = 4;
 
-/** `833 MB`, or `up to 833 MB` where a bound is part of it. */
-const sized = (bytes: number, exact: boolean): string =>
-	`${exact ? "" : "up to "}${formatBytes(bytes)}`;
-
 /**
- * The platforms of `files` that fit within `limit` bytes alone, largest
- * first, as a sentence names them, or the smallest when none does.
+ * The platforms of `files` known to fit within `limit` bytes alone, largest
+ * first, as a sentence names them, or the smallest when none is. A platform
+ * some of whose files have no size at all is never named, since it may not fit.
  */
 const fittingPlatforms = (files: PlatformFiles, limit: number): string => {
-	const fitting = files.platforms
+	const measured = files.platforms.filter((platform) => platform.complete);
+	const fitting = measured
 		.filter((platform) => platform.bytes <= limit)
 		.toSorted((a, b) => b.bytes - a.bytes || a.platform.localeCompare(b.platform));
 	if (fitting.length === 0) {
-		const [smallest] = files.platforms.toSorted((a, b) => a.bytes - b.bytes);
-		return smallest === undefined
-			? ""
-			: ` No single platform fits; the smallest, ${smallest.platform}, would hold ${sized(smallest.bytes, smallest.exact)}.`;
+		const [smallest] = measured.toSorted((a, b) => a.bytes - b.bytes);
+		if (smallest === undefined) return "";
+		// An upper bound over the limit does not show the platform is.
+		const verdict = smallest.exact
+			? "No single platform fits"
+			: "No single platform is known to fit";
+		return ` ${verdict}; the smallest, ${smallest.platform}, would hold ${formatSize(smallest.bytes, smallest)}.`;
 	}
 	const shown = fitting
 		.slice(0, FITTING_SHOWN)
-		.map((platform) => `${platform.platform} (${sized(platform.bytes, platform.exact)})`);
+		.map((platform) => `${platform.platform} (${formatSize(platform.bytes, platform)})`);
 	const more = fitting.length - shown.length;
 	const listed = more > 0 ? `${shown.join(", ")} and ${more} more` : shown.join(", ");
 	return ` ${fitting.length === 1 ? "This one fits" : "Each of these fits"} alone: ${listed}.`;

@@ -3,6 +3,7 @@ import * as HttpClient from "effect/http/HttpClient";
 import type * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
+import * as Stream from "effect/Stream";
 
 import type { BundlerError, FileMetadata, PackageDist, PackageManifest } from "@packall/core";
 import {
@@ -373,7 +374,7 @@ export const make = (
 		/**
 		 * A tarball's length, from the `Content-Range` of a one-byte ranged
 		 * request, or the `Content-Length` of a whole answer from a registry
-		 * that ignores `Range`, whose body is never read.
+		 * that ignores `Range`, reading no more of the body than its first chunk.
 		 */
 		const size = (
 			manifest: PackageManifest,
@@ -393,6 +394,7 @@ export const make = (
 					range: "bytes=0-0",
 				});
 				const length = lengthOf(response);
+				yield* release(response);
 				sizes.set(url, length);
 				return length;
 			});
@@ -447,6 +449,14 @@ export const make = (
 			size: options.probeSizes === false ? undefined : size,
 		};
 	});
+
+/**
+ * Reads no more than the first chunk of `response`'s body and stops, which
+ * releases its connection without downloading the rest: the one byte of a
+ * ranged answer, or the start of a whole file from a host that ignores `Range`.
+ */
+const release = (response: HttpClientResponse.HttpClientResponse): Effect.Effect<void> =>
+	response.stream.pipe(Stream.take(1), Stream.runDrain, Effect.ignore);
 
 /** The total a `Content-Range` names: `4741809` in `bytes 0-0/4741809`. */
 const CONTENT_RANGE_TOTAL_RE = /^bytes\s+\d+-\d+\/(\d+)$/i;

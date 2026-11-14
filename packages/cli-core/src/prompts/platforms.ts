@@ -11,9 +11,8 @@ import type {
 	PlatformTarget,
 	Resolution,
 } from "@packall/core";
-import { ecosystemOf, parsePlatformTarget, platformTargets } from "@packall/core";
+import { ecosystemOf, formatSize, parsePlatformTarget, platformTargets } from "@packall/core";
 import type { Config } from "../config.js";
-import { sized } from "../format.js";
 
 /**
  * The platforms the resolved packages are published for, as each package's
@@ -63,7 +62,7 @@ export const asksPlatforms = (
 	config.platform.length === 0;
 
 const sizeQuestion = (files: PlatformFiles): string =>
-	`This bundle would hold ${sized(files.bytes, files.exact)} of ` +
+	`This bundle would hold ${formatSize(files.bytes, files)} of ` +
 	`platform-specific files for ${files.platforms.length} platforms, over ${files.threshold} MB. ` +
 	`Keep which platforms? (none keeps every one)`;
 
@@ -79,7 +78,7 @@ const platformChoices = (
 			title:
 				size === undefined
 					? platform
-					: `${platform.padEnd(width)}  ${sized(size.bytes, size.exact)}`,
+					: `${platform.padEnd(width)}  ${formatSize(size.bytes, size)}`,
 			value: platform,
 		};
 	});

@@ -11,5 +11,5 @@ exceed it even at the least they can be. `0` measures nothing.
 `Ecosystem.filePlatforms(manifest, dist)` names the platforms one file is built for, by default the
 version's `platformsOf`, and `Ecosystem.sizeBound(dist)` gives the most bytes a file can be, by
 default none. `PackageDist.size` is a file's length where the registry gives it, and the optional
-`Registry.Service.size` asks it for one it does not give. `formatBytes` renders a byte count, and
-`Phase.Measure` is the phase in which the registries are asked.
+`Registry.Service.size` asks it for one it does not give. `formatBytes` renders a byte count, `formatSize` a size that may be an upper
+bound or short of files with no size, and `Phase.Measure` is the phase in which the registries are asked.

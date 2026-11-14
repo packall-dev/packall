@@ -7,12 +7,19 @@ import type {
 	PlatformFiles,
 	RootResolution,
 } from "@packall/core";
-import { ecosystemOf, formatPackage, formatSpec, indexPackages, Layout } from "@packall/core";
+import {
+	ecosystemOf,
+	formatPackage,
+	formatSize,
+	formatSpec,
+	indexPackages,
+	Layout,
+} from "@packall/core";
 import { cliConfig } from "./configs/cli.config.js";
 import type { FlagDescriptor, FlagDescriptors, FlagType } from "./descriptors.js";
 import { specDescriptor } from "./descriptors.js";
 import { ForceMode } from "./enums/force-mode.js";
-import { bytes as formatBytes, duration, pluralize, sized } from "./format.js";
+import { bytes as formatBytes, duration, pluralize } from "./format.js";
 import type { Tty } from "./tty.js";
 
 /** How many warnings to print before collapsing the rest into a count. */
@@ -192,14 +199,7 @@ export const equivalentCommand = (echo: CommandEcho, tty: Tty.Service): string =
 	if (echo.layout !== Layout.PerSpec) parts.push("--layout", echo.layout);
 	const out = relativeToCwd(echo.outDir, tty);
 	if (out !== ".") parts.push("--out", quoteArgument(out));
-	if (echo.platforms !== "all") parts.push("--platform", quoteArgument(echo.platforms));
-	if (echo.platformThreshold !== undefined) {
-		parts.push("--platform-threshold", String(echo.platformThreshold));
-	}
-	parts.push(...(echo.ecosystemFlags ?? []));
-	if (echo.allVersions) parts.push("--all-versions");
-	if (echo.maxVersions !== undefined) parts.push("--max-versions", String(echo.maxVersions));
-	if (echo.includePrerelease) parts.push("--include-prerelease");
+	parts.push(...selectionArguments(echo));
 	if (!echo.verify) parts.push("--no-verify");
 	if (echo.force === ForceMode.All) parts.push("--force");
 	if (echo.force === ForceMode.None) parts.push("--no-force");
@@ -212,6 +212,18 @@ export const equivalentCommand = (echo: CommandEcho, tty: Tty.Service): string =
 
 	return parts.join(" ");
 };
+
+/** The arguments that reproduce which platforms and versions `echo`'s run selected. */
+const selectionArguments = (echo: CommandEcho): ReadonlyArray<string> => [
+	...(echo.platforms === "all" ? [] : ["--platform", quoteArgument(echo.platforms)]),
+	...(echo.platformThreshold === undefined
+		? []
+		: ["--platform-threshold", String(echo.platformThreshold)]),
+	...(echo.ecosystemFlags ?? []),
+	...(echo.allVersions ? ["--all-versions"] : []),
+	...(echo.maxVersions === undefined ? [] : ["--max-versions", String(echo.maxVersions)]),
+	...(echo.includePrerelease ? ["--include-prerelease"] : []),
+];
 
 const PATH_TYPES: ReadonlySet<FlagType["_tag"]> = new Set(["File", "FileList", "Directory"]);
 
@@ -318,7 +330,7 @@ export const platformWarning = (
 ): string | undefined => {
 	if (files === undefined || !files.exceeded) return undefined;
 	const holds = input.dryRun ? "would hold" : "holds";
-	const amount = sized(files.bytes, files.exact);
+	const amount = formatSize(files.bytes, files);
 	if (files.thresholdGiven) {
 		return (
 			`the bundle ${holds} ${amount} of platform-specific files, over the ${files.threshold} MB ` +
@@ -495,6 +507,7 @@ const platformFilesJson = (files: PlatformFiles | undefined) =>
 				platformFiles: {
 					bytes: files.bytes,
 					exact: files.exact,
+					complete: files.complete,
 					exactBytes: files.exactBytes,
 					bounded: files.bounded,
 					unknown: files.unknown,

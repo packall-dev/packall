@@ -6,6 +6,7 @@ import * as HttpClient from "effect/http/HttpClient";
 import type * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as Layer from "effect/Layer";
 import * as Schedule from "effect/Schedule";
+import * as Stream from "effect/Stream";
 
 import type {
 	BundlerError,
@@ -122,6 +123,14 @@ const rangeHeader = (range: ByteRange): string =>
 
 /** Where a 206 answer's bytes start, from `Content-Range: bytes 100-199/1000`. */
 const CONTENT_RANGE_RE = /^bytes\s+(\d+)-\d+\/(?:\d+|\*)$/i;
+
+/**
+ * Reads no more than the first chunk of `response`'s body and stops, which
+ * releases its connection without downloading the rest: the one byte of a
+ * ranged answer, or the start of a whole file from a host that ignores `Range`.
+ */
+const release = (response: HttpClientResponse.HttpClientResponse): Effect.Effect<void> =>
+	response.stream.pipe(Stream.take(1), Stream.runDrain, Effect.ignore);
 
 /** A file's whole length, from `Content-Range: bytes 0-0/1000`. */
 const CONTENT_RANGE_TOTAL_RE = /^bytes\s+\d+-\d+\/(\d+)$/i;
@@ -455,8 +464,9 @@ export const make = (
 
 		/**
 		 * A file's length, from the page where it gives one, and otherwise from
-		 * the `Content-Range` of a one-byte ranged request, or the length of a
-		 * whole answer from a host that ignores `Range`.
+		 * the `Content-Range` of a one-byte ranged request, or the `Content-Length`
+		 * of a whole answer from a host that ignores `Range`, whose body is not read
+		 * past its first chunk.
 		 */
 		const size = (
 			manifest: PackageManifest,
@@ -466,19 +476,24 @@ export const make = (
 			Effect.gen(function* () {
 				const known = dist.size ?? sizes.get(dist.tarball);
 				if (known !== undefined) return known;
-				const { response, bytes } = yield* fetchBytes(
+				const response = yield* get(
 					dist.tarball.replace(/#.*$/, ""),
 					registry,
+					"application/octet-stream, */*",
 					manifest.name,
 					{ _tag: "Span", start: 0, end: 0 },
-				);
+				).pipe(Effect.retry({ while: isTransient, schedule: retry }));
 				const [, total] =
 					response.status === 206
 						? (CONTENT_RANGE_TOTAL_RE.exec(response.headers["content-range"] ?? "") ??
 							[])
-						: [undefined, String(bytes.length)];
-				const length = total === undefined ? undefined : Number(total);
-				if (length !== undefined) sizes.set(dist.tarball, length);
+						: [undefined, response.headers["content-length"]];
+				yield* release(response);
+				const length = Number(total);
+				if (total === undefined || total === "" || !Number.isSafeInteger(length)) {
+					return undefined;
+				}
+				sizes.set(dist.tarball, length);
 				return length;
 			});
 

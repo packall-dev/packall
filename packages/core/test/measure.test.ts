@@ -70,9 +70,9 @@ describe("the size threshold", () => {
 			expect.soft(files?.thresholdGiven).toBe(false);
 			expect.soft(files?.exceeded).toBe(true);
 			expect.soft(files?.platforms).toEqual([
-				{ platform: "darwin-arm64", bytes: 90 * MB, exact: true },
-				{ platform: "linux-x64", bytes: 100 * MB, exact: true },
-				{ platform: "win32-x64", bytes: 80 * MB, exact: true },
+				{ platform: "darwin-arm64", bytes: 90 * MB, exact: true, complete: true },
+				{ platform: "linux-x64", bytes: 100 * MB, exact: true, complete: true },
+				{ platform: "win32-x64", bytes: 80 * MB, exact: true, complete: true },
 			]);
 			expect.soft(log.probed).toEqual([]);
 		}),
@@ -115,6 +115,7 @@ describe("the size threshold", () => {
 					platform: "darwin-arm64",
 					bytes: 200 * MB,
 					exact: false,
+					complete: true,
 				});
 			}),
 	);
@@ -204,9 +205,9 @@ describe("a platform's share of the files", () => {
 					),
 				);
 				expect(resolution.platformFiles?.platforms).toEqual([
-					{ platform: "linux", bytes: 111 * MB, exact: true },
-					{ platform: "linux-x64", bytes: 111 * MB, exact: true },
-					{ platform: "linux-x64-musl", bytes: 100 * MB, exact: true },
+					{ platform: "linux", bytes: 111 * MB, exact: true, complete: true },
+					{ platform: "linux-x64", bytes: 111 * MB, exact: true, complete: true },
+					{ platform: "linux-x64-musl", bytes: 100 * MB, exact: true, complete: true },
 				]);
 			}),
 	);
@@ -312,6 +313,7 @@ describe("the refusal", () => {
 		bytes: 600 * MB,
 		exactBytes: 600 * MB,
 		exact: true,
+		complete: true,
 		bounded: [],
 		unknown: 0,
 		ecosystems: ["fake"],
@@ -319,6 +321,7 @@ describe("the refusal", () => {
 			platform: `linux-${name}`,
 			bytes: (at + 1) * 10 * MB,
 			exact: true,
+			complete: true,
 		})),
 		threshold: 100,
 		thresholdGiven: true,
@@ -347,11 +350,90 @@ describe("the refusal", () => {
 		],
 	])("with one platform left, names no platform and ends %j", (narrowings, close) => {
 		const one = files({
-			platforms: [{ platform: "linux-x64", bytes: 600 * MB, exact: true }],
+			platforms: [{ platform: "linux-x64", bytes: 600 * MB, exact: true, complete: true }],
 		});
 		expect(new PlatformThresholdError(one, narrowings).message).toBe(
 			"the bundle would hold 600 MB of platform-specific files for 1 platform, over the 100 MB " +
 				`that --platform-threshold allows. ${close}`,
 		);
 	});
+});
+
+describe("the refusal's advice under uncertainty", () => {
+	const base = {
+		files: 2,
+		exactBytes: 120 * MB,
+		bounded: ["fake"],
+		unknown: 0,
+		ecosystems: ["fake"],
+		threshold: 100,
+		thresholdGiven: true,
+		exceeded: true,
+	};
+
+	it("says no platform is known to fit when the smallest is a bound", () => {
+		const files: PlatformFiles = {
+			...base,
+			bytes: 320 * MB,
+			exact: false,
+			complete: true,
+			platforms: [
+				{ platform: "linux-x64", bytes: 120 * MB, exact: true, complete: true },
+				{ platform: "win32-x64", bytes: 200 * MB, exact: false, complete: true },
+			],
+		};
+		expect(new PlatformThresholdError(files).message).toContain(
+			"No single platform fits; the smallest, linux-x64, would hold 120 MB.",
+		);
+		const bound: PlatformFiles = {
+			...files,
+			platforms: [
+				{ platform: "linux-x64", bytes: 150 * MB, exact: true, complete: true },
+				{ platform: "win32-x64", bytes: 110 * MB, exact: false, complete: true },
+			],
+		};
+		expect(new PlatformThresholdError(bound).message).toContain(
+			"No single platform is known to fit; the smallest, win32-x64, would hold up to 110 MB.",
+		);
+	});
+
+	it("names no platform some of whose files have no size", () => {
+		const files: PlatformFiles = {
+			...base,
+			bytes: 120 * MB,
+			exact: false,
+			complete: false,
+			bounded: [],
+			unknown: 1,
+			platforms: [
+				{ platform: "linux-x64", bytes: 120 * MB, exact: true, complete: true },
+				{ platform: "win32-x64", bytes: 0, exact: false, complete: false },
+			],
+		};
+		expect(new PlatformThresholdError(files).message).not.toContain("win32-x64");
+	});
+});
+
+describe("a file two versions share", () => {
+	it.effect("counts once, under the platforms either names", () =>
+		Effect.gen(function* () {
+			const shared = "https://fake.registry.test/bin/bin.tgz";
+			const registry = makeFakeRegistry({
+				app: { "1.0.0": { optionalDependencies: { a: "1.0.0", b: "1.0.0" } } },
+				a: { "1.0.0": { platforms: ["linux-x64"], size: 10 * MB, tarball: shared } },
+				b: { "1.0.0": { platforms: ["win32-x64"], size: 10 * MB, tarball: shared } },
+			});
+			const resolution = yield* plan([parseSpec("app@1.0.0")], {
+				...defaultBundleOptions,
+				ecosystems: fakeEcosystems,
+				outDir: "out",
+			}).pipe(
+				Effect.provide(Layer.merge(layerServing(registry.service), Progress.layerSilent)),
+			);
+			expect.soft(resolution.platformFiles?.files).toBe(1);
+			expect
+				.soft(resolution.platformFiles?.platforms.map((each) => each.platform))
+				.toEqual(["linux-x64", "win32-x64"]);
+		}),
+	);
 });

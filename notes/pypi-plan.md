@@ -1304,9 +1304,12 @@ interpreter and platform, so `--platform linux-x64,win32` doubles the walks of a
   bytes per 65,535 of deflate's stored blocks and 1 KB of gzip frame. The registry is asked,
   through the optional `size`, only when the bounds cross the threshold or a file has neither, once
   per file and run, and a failure leaves the bound. npm asks with `Range: bytes=0-0` and reads
-  `Content-Range`, or a whole answer's `Content-Length` without reading its body. PyPI asks the same
-  way for a file its page gives no size. The measurement is the `measure` phase, which the progress
-  line names only when it asks.
+  `Content-Range`, or a whole answer's `Content-Length`, reading no more of the body than its first chunk. PyPI
+  asks the same way for a file its page gives no size. The measurement is the `measure` phase, which the progress
+  line names only when it asks. A size with an upper bound in it reads "up to", and one short of a
+  file with no size reads "(some sizes unknown)". The refusal names only platforms whose every
+  file has a size or a bound, and says none is known to fit when the smallest is a bound. A file two
+  versions share keeps the platforms both name.
 - **The browser runner does not probe npm.** `Transport.Service.readsEveryHeader` is false there,
   and the npm plugin passes it as `probeSizes`, so a page sends no request whose answer it cannot
   read. Its sizes are bounds, and its messages say "up to".
@@ -1358,9 +1361,8 @@ OS and no libc counts under no musl platform. A `--platform` holding only anothe
 values, such as a wheel tag, silences the warning and the question for npm too in a mixed run. A
 question answered with every platform leaves the command to run again without a flag that says so,
 so the next run asks or warns again. The browser runner counts every npm platform package
-at its bound, which is 2.4 to 2.9 times its tarball for a binary. A registry that ignores `Range`
-holds a connection open with an unread body until the run ends, and PyPI's backend reads that body
-whole.
+at its bound, which is 2.4 to 2.9 times its tarball for a binary. A host that ignores `Range`
+sends the start of a whole file before a probe stops reading it.
 
 ### Phase 4 — make it complete
 

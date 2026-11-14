@@ -55,28 +55,37 @@ const fitsPlatform = (file: string, chosen: string): boolean => {
 	);
 };
 
-/** The files of `resolution` its ecosystems name a platform for, each once. */
+/**
+ * The files of `resolution` its ecosystems name a platform for, each once.
+ * A file two versions share keeps the platforms either names.
+ */
 const platformSpecificFiles = (
 	resolution: Resolution,
 	ecosystems: Ecosystems,
 ): ReadonlyArray<MeasuredFile> => {
-	const seen = new Set<string>();
-	return resolution.packages.flatMap((pkg) => {
+	const byKey = new Map<string, MeasuredFile>();
+	for (const pkg of resolution.packages) {
 		const ecosystem = ecosystemOf(pkg.ecosystem, ecosystems);
-		return pkg.manifest.dists.flatMap((dist) => {
+		for (const dist of pkg.manifest.dists) {
 			const platforms = ecosystem.filePlatforms(pkg.manifest, dist);
+			if (platforms.length === 0) continue;
 			const key = `${pkg.ecosystem} ${dist.tarball}`;
-			if (platforms.length === 0 || seen.has(key)) return [];
-			seen.add(key);
-			return {
-				pkg,
-				dist,
-				platforms,
-				size: dist.size,
-				bound: dist.size === undefined ? ecosystem.sizeBound(dist) : undefined,
-			};
-		});
-	});
+			const known = byKey.get(key);
+			byKey.set(
+				key,
+				known === undefined
+					? {
+							pkg,
+							dist,
+							platforms,
+							size: dist.size,
+							bound: dist.size === undefined ? ecosystem.sizeBound(dist) : undefined,
+						}
+					: { ...known, platforms: [...new Set([...known.platforms, ...platforms])] },
+			);
+		}
+	}
+	return [...byKey.values()];
 };
 
 /**
@@ -115,31 +124,31 @@ const probed = (
 
 /**
  * What `files` come to, a file without a size counted at its bound;
- * `exactBytes`, with it counted as nothing; and whether every one has a size.
+ * `exactBytes`, with it counted as nothing; whether every one has a size;
+ * and whether every one has a size or a bound.
  */
 const total = (files: ReadonlyArray<MeasuredFile>) => {
 	let bytes = 0;
 	let exactBytes = 0;
-	let exact = true;
 	for (const file of files) {
-		if (file.size !== undefined) {
-			bytes += file.size;
-			exactBytes += file.size;
-		} else {
-			bytes += file.bound ?? 0;
-			exact = false;
-		}
+		bytes += file.size ?? file.bound ?? 0;
+		exactBytes += file.size ?? 0;
 	}
-	return { bytes, exactBytes, exact };
+	return {
+		bytes,
+		exactBytes,
+		exact: files.every((file) => file.size !== undefined),
+		complete: unknownOf(files).length === 0,
+	};
 };
 
 /** Each platform a file names, with what the files built for it come to. */
 const byPlatform = (files: ReadonlyArray<MeasuredFile>): ReadonlyArray<PlatformBytes> =>
 	[...new Set(files.flatMap((file) => file.platforms))].toSorted().map((platform) => {
-		const { bytes, exact } = total(
+		const { bytes, exact, complete } = total(
 			files.filter((file) => file.platforms.some((built) => fitsPlatform(built, platform))),
 		);
-		return { platform, bytes, exact };
+		return { platform, bytes, exact, complete };
 	});
 
 /**
@@ -165,7 +174,7 @@ const measurePlatformFiles = (
 				? yield* probed(listed, Math.max(1, options.concurrency))
 				: listed;
 
-		const { bytes, exactBytes } = total(files);
+		const { bytes, exactBytes, exact, complete } = total(files);
 		return {
 			files: files.length,
 			bytes,
@@ -180,7 +189,8 @@ const measurePlatformFiles = (
 				),
 			],
 			unknown: unknownOf(files).length,
-			exact: files.every((file) => file.size !== undefined),
+			exact,
+			complete,
 			ecosystems: [...new Set(files.map((file) => file.pkg.ecosystem))],
 			platforms: byPlatform(files),
 			threshold,

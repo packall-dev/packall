@@ -1,3 +1,5 @@
+import { formatBytes } from "./utils/format-bytes.js";
+
 /** The size threshold, in megabytes, that a run naming none is measured against. */
 export const DEFAULT_PLATFORM_THRESHOLD = 250;
 
@@ -13,8 +15,10 @@ export type PlatformBytes = {
 	 * counts under each, so the platforms' bytes do not add up to the total.
 	 */
 	readonly bytes: number;
-	/** Whether every file counted has a known size, rather than an upper bound. */
+	/** Whether every file counted has a known size. */
 	readonly exact: boolean;
+	/** Whether every file counted has a size or an upper bound, so `bytes` is short of none. */
+	readonly complete: boolean;
 };
 
 /**
@@ -33,6 +37,8 @@ export type PlatformFiles = {
 	readonly exactBytes: number;
 	/** Whether every file's size is known, so `bytes` is neither a bound nor short of a file. */
 	readonly exact: boolean;
+	/** Whether every file has a size or an upper bound, so `bytes` is short of none. */
+	readonly complete: boolean;
 	/** The ids of the ecosystems whose files were counted at an upper bound. */
 	readonly bounded: ReadonlyArray<string>;
 	/** How many files have neither a size nor a bound, and count as nothing. */
@@ -47,4 +53,19 @@ export type PlatformFiles = {
 	readonly thresholdGiven: boolean;
 	/** Whether `bytes` is over the threshold. */
 	readonly exceeded: boolean;
+};
+
+/**
+ * A size as the run prints it: `833 MB` where every file's size is known,
+ * `up to 833 MB` where some are upper bounds, and `833 MB (some sizes
+ * unknown)` where some files have neither, so the total may be larger.
+ */
+export const formatSize = (
+	bytes: number,
+	known: { readonly exact: boolean; readonly complete: boolean },
+): string => {
+	if (known.exact) return formatBytes(bytes);
+	return known.complete
+		? `up to ${formatBytes(bytes)}`
+		: `${formatBytes(bytes)} (some sizes unknown)`;
 };

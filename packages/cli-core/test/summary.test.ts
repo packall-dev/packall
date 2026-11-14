@@ -54,12 +54,13 @@ describe("platformWarning", () => {
 		bytes: 833 * MB,
 		exactBytes: 833 * MB,
 		exact: true,
+		complete: true,
 		bounded: [],
 		unknown: 0,
 		ecosystems: ["pypi"],
 		platforms: [
-			{ platform: "linux-x64", bytes: 300 * MB, exact: true },
-			{ platform: "win32-x64", bytes: 533 * MB, exact: true },
+			{ platform: "linux-x64", bytes: 300 * MB, exact: true, complete: true },
+			{ platform: "win32-x64", bytes: 533 * MB, exact: true, complete: true },
 		],
 		threshold: 250,
 		thresholdGiven: false,
@@ -84,13 +85,37 @@ describe("platformWarning", () => {
 
 	it("says a dry run would hold it, and why some sizes are bounds", () => {
 		expect(
-			platformWarning(files({ bounded: ["npm"], exactBytes: 0, unknown: 1, exact: false }), {
+			platformWarning(files({ bounded: ["npm"], exactBytes: 0, exact: false }), {
 				...input,
 				dryRun: true,
 				narrowings: [],
 			}),
 		).toBe(
 			"the bundle would hold up to 833 MB of platform-specific files for 2 platforms, over the 250 MB " +
+				"--platform-threshold default. Keep only the platforms you need with --platform, or pass " +
+				"--platform-threshold 0 to keep every platform without this warning. npm sizes are upper " +
+				"bounds: the registry did not let this run read how large some files are.",
+		);
+	});
+
+	it("claims no upper bound where some files have no size", () => {
+		expect(
+			platformWarning(
+				files({
+					bounded: ["npm"],
+					exactBytes: 0,
+					unknown: 1,
+					exact: false,
+					complete: false,
+				}),
+				{
+					...input,
+					dryRun: true,
+					narrowings: [],
+				},
+			),
+		).toBe(
+			"the bundle would hold 833 MB (some sizes unknown) of platform-specific files for 2 platforms, over the 250 MB " +
 				"--platform-threshold default. Keep only the platforms you need with --platform, or pass " +
 				"--platform-threshold 0 to keep every platform without this warning. npm sizes are upper " +
 				"bounds: the registry did not let this run read how large some files are. 1 file had no " +
@@ -106,6 +131,7 @@ describe("platformWarning", () => {
 					bounded: ["npm"],
 					exactBytes: 200 * MB,
 					exact: false,
+					complete: true,
 				}),
 				input,
 			),

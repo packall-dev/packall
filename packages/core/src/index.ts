@@ -76,7 +76,7 @@ export {
 } from "./platform.js";
 
 export type { PlatformBytes, PlatformFiles } from "./platform-files.js";
-export { DEFAULT_PLATFORM_THRESHOLD } from "./platform-files.js";
+export { DEFAULT_PLATFORM_THRESHOLD, formatSize } from "./platform-files.js";
 
 export type { BundleOptions, ResolveOptions } from "./options.js";
 export { defaultBundleOptions, defaultResolveOptions } from "./options.js";

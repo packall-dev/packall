@@ -123,7 +123,3 @@ export const redactCredentials = (value: string): string => {
 	);
 	return holdsCredentials(redacted) ? String(Redacted.make(value)) : redacted;
 };
-
-/** `833 MB`, or `up to 833 MB` where an upper bound is part of it. */
-export const sized = (value: number, exact: boolean): string =>
-	`${exact ? "" : "up to "}${bytes(value)}`;

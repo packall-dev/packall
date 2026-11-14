@@ -169,14 +169,15 @@ describe("the size threshold", () => {
 		expect.soft(json.platformFiles).toEqual({
 			bytes: 270 * MB,
 			exact: true,
+			complete: true,
 			exactBytes: 270 * MB,
 			bounded: [],
 			unknown: 0,
 			files: 2,
 			threshold: { mb: 250, given: false },
 			platforms: [
-				{ platform: "linux-x64", bytes: 150 * MB, exact: true },
-				{ platform: "win32-x64", bytes: 120 * MB, exact: true },
+				{ platform: "linux-x64", bytes: 150 * MB, exact: true, complete: true },
+				{ platform: "win32-x64", bytes: 120 * MB, exact: true, complete: true },
 			],
 		});
 		expect.soft(json.warnings).toHaveLength(1);

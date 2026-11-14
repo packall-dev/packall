@@ -28,10 +28,12 @@ packall --file package.json --yes --platform-threshold 500
 ```
 
 Over the limit, the run exits `1` before downloading anything, and names the platforms that
-would fit alone. `--yes` answers questions, and a limit isn't one, so it still applies. To keep
-every platform without the warning, pass `--platform-threshold 0`. To bundle less, name the
-platforms with `--platform`. [Versions and platforms](/docs/guides/versions-and-platforms#the-size-threshold)
-shows how the files are counted.
+would fit alone. It refuses on sizes it knows: when a registry gives only an upper bound for some
+files and only those bounds cross the limit, it warns instead. `--yes` answers questions, and a
+limit isn't one, so it still applies. To keep every platform without the warning, pass
+`--platform-threshold 0`. To bundle less, name the platforms with `--platform`.
+[Versions and platforms](/docs/guides/versions-and-platforms#the-size-threshold) shows how the
+files are counted.
 
 ## Reproduce a bundle exactly
 
