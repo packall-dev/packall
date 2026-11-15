@@ -268,6 +268,8 @@ export const make = (
 		const sidecars = new Map<string, ReadonlyArray<DistHash>>();
 		// The length of each file whose page gives one, by URL.
 		const sizes = new Map<string, number>();
+		// The files a probe got no size for, by URL, so a plan run again does not ask again.
+		const unanswered = new Set<string>();
 
 		const packument = (
 			packageName: string,
@@ -486,6 +488,7 @@ export const make = (
 			Effect.gen(function* () {
 				const known = dist.size ?? sizes.get(dist.tarball);
 				if (known !== undefined) return known;
+				if (unanswered.has(dist.tarball)) return undefined;
 				const response = yield* get(
 					dist.tarball.replace(/#.*$/, ""),
 					registry,
@@ -501,6 +504,7 @@ export const make = (
 				yield* release(response, requestTimeoutMs);
 				const length = Number(total);
 				if (total === undefined || total === "" || !Number.isSafeInteger(length)) {
+					unanswered.add(dist.tarball);
 					return undefined;
 				}
 				sizes.set(dist.tarball, length);

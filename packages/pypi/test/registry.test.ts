@@ -9,7 +9,7 @@ import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as Queue from "effect/Queue";
 import { TestClock } from "effect/testing";
 
-import type { FileMetadata } from "@packall/core";
+import type { FileMetadata, PackageManifest } from "@packall/core";
 import type { PypiEdgeMetadata } from "../src/metadata/core-metadata.js";
 import type { PypiRegistryOptions } from "../src/registry.js";
 import { DEFAULT_INDEX, make, SIMPLE_JSON } from "../src/registry.js";
@@ -745,5 +745,41 @@ describe("a size probe whose body never starts", () => {
 			),
 		);
 		expect(size).toBe(9);
+	});
+});
+
+describe("a size probe that gets no size", () => {
+	it("asks once for a file however often it is asked about", async () => {
+		const filename = "demo-1.0-cp312-cp312-win_amd64.whl";
+		const asked: Array<string> = [];
+		// A ranged answer whose Content-Range a page cannot read.
+		const client = HttpClient.make((request, url) => {
+			asked.push(url.href);
+			return Effect.succeed(
+				HttpClientResponse.fromWeb(request, new Response("x", { status: 206 })),
+			);
+		});
+		const dist = { tarball: `https://files.test/${filename}`, filename, hashes: [] };
+		const manifest: PackageManifest = {
+			name: "demo",
+			version: "1.0",
+			edges: [],
+			metadata: {},
+			dists: [dist],
+		};
+		const sizes = await Effect.runPromise(
+			makeBackend({ indexes: [INDEX], retries: 0 }).pipe(
+				Effect.flatMap((service) =>
+					Effect.forEach([1, 2], () =>
+						service.size === undefined
+							? Effect.succeed(undefined)
+							: service.size(manifest, dist, INDEX),
+					),
+				),
+				Effect.provideService(HttpClient.HttpClient, client),
+			),
+		);
+		expect.soft(sizes).toEqual([undefined, undefined]);
+		expect.soft(asked).toEqual([dist.tarball]);
 	});
 });
