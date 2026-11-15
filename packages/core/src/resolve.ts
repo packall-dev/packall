@@ -101,6 +101,12 @@ export type RootResolution = {
 	 * each with the first reason given. Absent when none was left out.
 	 */
 	readonly leftOut?: ReadonlyArray<LeftOutEnvironment> | undefined;
+	/**
+	 * The project's edge to the package, for a root a lockfile pins. Its
+	 * ecosystem judges what narrowing to a platform does to the root, as it
+	 * judges any edge. Absent for a root a spec named, which narrowing keeps.
+	 */
+	readonly edge?: Edge | undefined;
 };
 
 /** The complete result of resolving every requested spec. */

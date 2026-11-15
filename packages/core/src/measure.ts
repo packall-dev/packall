@@ -1,14 +1,14 @@
 import * as Effect from "effect/Effect";
 
 import type { Ecosystems } from "./ecosystem/ecosystems.js";
-import { ecosystemOf, formatPackage } from "./ecosystem/ecosystems.js";
+import { ecosystemOf, formatPackage, formatSpec } from "./ecosystem/ecosystems.js";
 import { Phase } from "./enums/phase.js";
 import { PlatformThresholdError } from "./errors.js";
 import type { PlatformBytes, PlatformFiles } from "./platform-files.js";
 import { DEFAULT_PLATFORM_THRESHOLD, MEGABYTE } from "./platform-files.js";
 import { parsePlatformTarget } from "./platform.js";
 import * as Progress from "./progress.js";
-import type { PackageDist, Registries, Registry } from "./registry.js";
+import type { Edge, PackageDist, Registries, Registry } from "./registry.js";
 import { registryFor } from "./registry.js";
 import type { PackageKey, Resolution, ResolvedPackage } from "./resolve.js";
 import { keyOf } from "./resolve.js";
@@ -30,7 +30,7 @@ type MeasuredFile = {
 
 /** How one package was reached: by a spec, or by an edge of another package. */
 type Arrival =
-	| { readonly _tag: "Root" }
+	| { readonly _tag: "Root"; readonly narrows: boolean }
 	| { readonly _tag: "Edge"; readonly from: PackageKey; readonly narrows: boolean };
 
 /** The platforms each package's files are built for, and how each was reached. */
@@ -72,15 +72,41 @@ const fitsPlatform = (file: string, chosen: string): boolean => {
 };
 
 /**
+ * Whether `edge` of `parent` leads to `pkg`: its target names it, which
+ * for an alias is not the edge's own name.
+ */
+const leadsTo = (
+	edge: Edge,
+	parent: ResolvedPackage,
+	pkg: ResolvedPackage,
+	ecosystems: Ecosystems,
+): boolean => {
+	const target = ecosystemOf(parent.ecosystem, ecosystems).edgeTarget(edge);
+	return target._tag === "Registry" && target.name === pkg.name;
+};
+
+/**
  * How each package of `resolution` was reached. An edge narrows when its
  * ecosystem's `narrowsAlong` says narrowing leaves out the package it leads
- * to. A reason whose package or edge cannot be found counts as reached by a
- * spec, so a narrowing is never promised to leave out a package it may keep.
+ * to, and a root narrows when every root naming it came from a lockfile
+ * whose edge to it narrows. A reason whose package or edge cannot be found
+ * counts as reached by a spec, so a narrowing is never promised to leave out
+ * a package it may keep.
  */
 const graphOf = (resolution: Resolution, ecosystems: Ecosystems): Graph => {
 	const byPrinted = new Map(
 		resolution.packages.map((pkg) => [formatPackage(pkg, ecosystems), pkg]),
 	);
+	// Each root's spec as its reasons print it, and whether narrowing may leave it out.
+	const rootNarrows = new Map<string, boolean>();
+	for (const root of resolution.roots) {
+		const printed = formatSpec(root.spec, ecosystems);
+		const narrows =
+			root.edge !== undefined &&
+			ecosystemOf(root.ecosystem, ecosystems).narrowsAlong(root.edge);
+		rootNarrows.set(printed, (rootNarrows.get(printed) ?? true) && narrows);
+	}
+	const unconditional: Arrival = { _tag: "Root", narrows: false };
 	const platforms = new Map<PackageKey, ReadonlyArray<string>>();
 	const arrivals = new Map<PackageKey, ReadonlyArray<Arrival>>();
 	for (const pkg of resolution.packages) {
@@ -93,13 +119,14 @@ const graphOf = (resolution: Resolution, ecosystems: Ecosystems): Graph => {
 		arrivals.set(
 			keyOf(pkg),
 			pkg.reasons.map((reason): Arrival => {
-				if (reason._tag === "Root") return { _tag: "Root" };
+				if (reason._tag === "Root")
+					return { _tag: "Root", narrows: rootNarrows.get(reason.spec) ?? false };
 				const parent = byPrinted.get(reason.from);
 				const edge = parent?.manifest.edges.find(
-					(each) => each.name === pkg.name && each.label === reason.label,
+					(each) => each.label === reason.label && leadsTo(each, parent, pkg, ecosystems),
 				);
 				return parent === undefined || edge === undefined
-					? { _tag: "Root" }
+					? unconditional
 					: {
 							_tag: "Edge",
 							from: keyOf(parent),
@@ -112,9 +139,9 @@ const graphOf = (resolution: Resolution, ecosystems: Ecosystems): Graph => {
 };
 
 /**
- * The packages a bundle narrowed to `platform` keeps: a spec's, and each one
- * an edge of a kept package reaches, unless the edge narrows and the package
- * is built only for other platforms.
+ * The packages a bundle narrowed to `platform` keeps: each root, and each
+ * package an edge of a kept package reaches, unless the root or edge narrows
+ * and the package is built only for other platforms.
  */
 const keptFor = (platform: string, graph: Graph): ReadonlySet<PackageKey> => {
 	const fits = (key: PackageKey) => {
@@ -129,8 +156,8 @@ const keptFor = (platform: string, graph: Graph): ReadonlySet<PackageKey> => {
 			if (kept.has(key)) continue;
 			const reached = arrivals.some(
 				(arrival) =>
-					arrival._tag === "Root" ||
-					(kept.has(arrival.from) && (!arrival.narrows || fits(key))),
+					(arrival._tag === "Root" || kept.has(arrival.from)) &&
+					(!arrival.narrows || fits(key)),
 			);
 			if (reached) {
 				kept.add(key);

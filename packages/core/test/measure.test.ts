@@ -4,6 +4,7 @@ import * as Layer from "effect/Layer";
 import * as Result from "effect/Result";
 
 import { plan, planLocked } from "../src/bundle.js";
+import type { Ecosystems } from "../src/ecosystem/ecosystems.js";
 import { makeEcosystems, parseSpec as parseRouted } from "../src/ecosystem/ecosystems.js";
 import { Phase } from "../src/enums/phase.js";
 import { PlatformThresholdError } from "../src/errors.js";
@@ -11,7 +12,7 @@ import { defaultBundleOptions } from "../src/options.js";
 import type { PlatformFiles } from "../src/platform-files.js";
 import type { ProgressEvent } from "../src/progress.js";
 import * as Progress from "../src/progress.js";
-import { FakeEcosystem, fakeEcosystems, parseSpec } from "./fake-ecosystem.js";
+import { FakeEcosystem, fakeEcosystems, fakeEcosystemsWith, parseSpec } from "./fake-ecosystem.js";
 import type { Catalog, FakeRegistryOptions } from "./fake-registry.js";
 import { layerServing, makeFakeRegistry } from "./fake-registry.js";
 import { lockedTree } from "./locked-tree.js";
@@ -570,5 +571,103 @@ describe("what a narrowing would hold", () => {
 			expect.soft(error).toBeInstanceOf(PlatformThresholdError);
 			expect.soft(error.message).toContain("would hold 120 MB");
 		}),
+	);
+});
+
+/** The catalog of the narrowing cases: an optional Linux parent whose Linux child is 120 MB, and a 10 MB Windows binary. */
+const parentAndChild = (childEdge: Readonly<Record<string, string>>): Catalog => ({
+	app: { "1.0.0": { optionalDependencies: { "linux-parent": "1.0.0", win: "1.0.0" } } },
+	"linux-parent": {
+		"1.0.0": {
+			platforms: ["linux-x64"],
+			size: 1 * MB,
+			dependencies: childEdge,
+		},
+	},
+	"linux-child": { "1.0.0": { platforms: ["linux-x64"], size: 120 * MB } },
+	win: { "1.0.0": { platforms: ["win32-x64"], size: 10 * MB } },
+});
+
+/** What a plan of `published` holds of each platform, and what the plan narrowed to it holds. */
+const advertisedAndNarrowed = (
+	published: Catalog,
+	planFor: (ecosystems: Ecosystems) => ReturnType<typeof plan>,
+) =>
+	Effect.gen(function* () {
+		const run = (ecosystems: Ecosystems) =>
+			planFor(ecosystems).pipe(
+				Effect.provide(
+					Layer.merge(
+						layerServing(makeFakeRegistry(published).service),
+						Progress.layerSilent,
+					),
+				),
+			);
+		const whole = yield* run(fakeEcosystems);
+		const advertised = whole.platformFiles?.platforms ?? [];
+		const narrowed = yield* Effect.forEach(advertised, ({ platform }) =>
+			run(fakeEcosystemsWith({ platforms: [platform] })).pipe(
+				Effect.map((resolution) => ({ platform, bytes: resolution.platformFiles?.bytes })),
+			),
+		);
+		return {
+			advertised: advertised.map(({ platform, bytes }) => ({ platform, bytes })),
+			narrowed,
+		};
+	});
+
+describe("what a narrowing would hold, against the narrowed plan", () => {
+	it.effect("follows an alias to the package it names", () =>
+		Effect.gen(function* () {
+			const { advertised, narrowed } = yield* advertisedAndNarrowed(
+				parentAndChild({ child: "alias:linux-child@1.0.0" }),
+				(ecosystems) =>
+					plan([parseSpec("app@1.0.0")], {
+						...defaultBundleOptions,
+						ecosystems,
+						outDir: "out",
+					}),
+			);
+			expect.soft(advertised).toEqual([
+				{ platform: "linux-x64", bytes: 121 * MB },
+				{ platform: "win32-x64", bytes: 10 * MB },
+			]);
+			expect.soft(narrowed).toEqual(advertised);
+		}),
+	);
+
+	it.effect(
+		"leaves out a lockfile's optional root as narrowing does, and keeps a required one",
+		() =>
+			Effect.gen(function* () {
+				const pinned = lockedTree({
+					roots: [
+						{ optional: "linux-parent@1.0.0", specifier: "1.0.0" },
+						{ optional: "win@1.0.0", specifier: "1.0.0" },
+						{ prod: "util@1.0.0", specifier: "1.0.0" },
+					],
+					packages: {
+						"linux-parent@1.0.0": ["linux-child@1.0.0"],
+						"linux-child@1.0.0": [],
+						"win@1.0.0": [],
+						"util@1.0.0": [],
+					},
+				});
+				const published: Catalog = {
+					...parentAndChild({ "linux-child": "1.0.0" }),
+					util: { "1.0.0": { platforms: ["darwin-arm64"], size: 5 * MB } },
+				};
+				const { advertised, narrowed } = yield* advertisedAndNarrowed(
+					published,
+					(ecosystems) =>
+						planLocked(pinned, { ...defaultBundleOptions, ecosystems, outDir: "out" }),
+				);
+				expect.soft(advertised).toEqual([
+					{ platform: "darwin-arm64", bytes: 5 * MB },
+					{ platform: "linux-x64", bytes: 126 * MB },
+					{ platform: "win32-x64", bytes: 15 * MB },
+				]);
+				expect.soft(narrowed).toEqual(advertised);
+			}),
 	);
 });
