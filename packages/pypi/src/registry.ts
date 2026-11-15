@@ -145,6 +145,21 @@ const release = (
 /** A file's whole length, from `Content-Range: bytes 0-0/1000`. */
 const CONTENT_RANGE_TOTAL_RE = /^bytes\s+\d+-\d+\/(\d+)$/i;
 
+/**
+ * A file's whole length, from a ranged answer's `Content-Range` or a whole
+ * answer's `Content-Length`, where the one it has gives it.
+ */
+const lengthOf = (response: HttpClientResponse.HttpClientResponse): number | undefined => {
+	const [, total] =
+		response.status === 206
+			? (CONTENT_RANGE_TOTAL_RE.exec(response.headers["content-range"] ?? "") ?? [])
+			: [undefined, response.headers["content-length"]];
+	const length = Number(total);
+	return total === undefined || total === "" || !Number.isSafeInteger(length)
+		? undefined
+		: length;
+};
+
 /** Reads a core metadata file found in an archive, or says why it was not found. */
 const fromEntry = (
 	entry: ZipEntry,
@@ -496,18 +511,10 @@ export const make = (
 					manifest.name,
 					{ _tag: "Span", start: 0, end: 0 },
 				).pipe(Effect.retry({ while: isTransient, schedule: retry }));
-				const [, total] =
-					response.status === 206
-						? (CONTENT_RANGE_TOTAL_RE.exec(response.headers["content-range"] ?? "") ??
-							[])
-						: [undefined, response.headers["content-length"]];
+				const length = lengthOf(response);
 				yield* release(response, requestTimeoutMs);
-				const length = Number(total);
-				if (total === undefined || total === "" || !Number.isSafeInteger(length)) {
-					unanswered.add(dist.tarball);
-					return undefined;
-				}
-				sizes.set(dist.tarball, length);
+				if (length === undefined) unanswered.add(dist.tarball);
+				else sizes.set(dist.tarball, length);
 				return length;
 			});
 
