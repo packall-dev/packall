@@ -1,3 +1,6 @@
+import { randomBytes } from "node:crypto";
+import { gzipSync } from "node:zlib";
+
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
@@ -35,7 +38,22 @@ describe("tarballSizeBound", () => {
 		expect(tarballSizeBound(unpackedSize, fileCount)).toBeGreaterThanOrEqual(length);
 	});
 
-	it("is the ecosystem's bound only where the packument gives both numbers", () => {
+	// Random bytes do not compress, which is where gzip stores the input and its
+	// framing costs the most. The archive stands in as the bytes plus a header
+	// and the end-of-archive blocks.
+	it.each([
+		["stored", { level: 0 }],
+		["the fastest level", { level: 1 }],
+		["the default level", { level: 6 }],
+		["the best level", { level: 9 }],
+		["the smallest buffer", { level: 6, memLevel: 1 }],
+	] as const)("holds incompressible data gzipped at %s", (_case, options) => {
+		const size = 4 * 1024 * 1024;
+		const archive = Buffer.concat([randomBytes(size), Buffer.alloc(512 + 10_240)]);
+		expect(tarballSizeBound(size, 1)).toBeGreaterThanOrEqual(gzipSync(archive, options).length);
+	});
+
+	it("is the ecosystem's bound only where the packument gives both numbers, as counts", () => {
 		const ecosystem = new NpmEcosystem({
 			optional: true,
 			peer: true,
@@ -48,6 +66,15 @@ describe("tarballSizeBound", () => {
 			.toBe(tarballSizeBound(10, 1));
 		expect.soft(ecosystem.sizeBound({ ...dist, unpackedSize: 10 })).toBeUndefined();
 		expect.soft(ecosystem.sizeBound(dist)).toBeUndefined();
+		expect
+			.soft(ecosystem.sizeBound({ ...dist, unpackedSize: -1e9, fileCount: 1 }))
+			.toBeUndefined();
+		expect
+			.soft(ecosystem.sizeBound({ ...dist, unpackedSize: 10, fileCount: 1.5 }))
+			.toBeUndefined();
+		expect
+			.soft(ecosystem.sizeBound({ ...dist, unpackedSize: Number.NaN, fileCount: 1 }))
+			.toBeUndefined();
 	});
 });
 

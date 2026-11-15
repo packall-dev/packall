@@ -416,6 +416,15 @@ export class FakeEcosystem extends Ecosystem<undefined, FakeMetadata> {
 		return dist.unpackedSize;
 	}
 
+	/** A required package stays whatever the platforms, as `includes` keeps it. */
+	override staysOffPlatform(
+		_manifest: FakeManifest,
+		_dist: PackageDist,
+		required: boolean,
+	): boolean {
+		return required;
+	}
+
 	/** The labels it skips, and the environments its roots are bundled for where it has any. */
 	manifestOptions(
 		environments: ReadonlyArray<string | undefined>,

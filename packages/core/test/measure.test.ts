@@ -1,15 +1,17 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Result from "effect/Result";
 
 import { plan, planLocked } from "../src/bundle.js";
+import { makeEcosystems, parseSpec as parseRouted } from "../src/ecosystem/ecosystems.js";
 import { Phase } from "../src/enums/phase.js";
 import { PlatformThresholdError } from "../src/errors.js";
 import { defaultBundleOptions } from "../src/options.js";
 import type { PlatformFiles } from "../src/platform-files.js";
 import type { ProgressEvent } from "../src/progress.js";
 import * as Progress from "../src/progress.js";
-import { fakeEcosystems, parseSpec } from "./fake-ecosystem.js";
+import { FakeEcosystem, fakeEcosystems, parseSpec } from "./fake-ecosystem.js";
 import type { Catalog, FakeRegistryOptions } from "./fake-registry.js";
 import { layerServing, makeFakeRegistry } from "./fake-registry.js";
 import { lockedTree } from "./locked-tree.js";
@@ -434,6 +436,105 @@ describe("a file two versions share", () => {
 			expect
 				.soft(resolution.platformFiles?.platforms.map((each) => each.platform))
 				.toEqual(["linux-x64", "win32-x64"]);
+		}),
+	);
+});
+
+/** `app@1.0.0` planned against `published`, with `platformThreshold`. */
+const planWith = (published: Catalog, platformThreshold?: number) => {
+	const registry = makeFakeRegistry(published);
+	return plan([parseSpec("app@1.0.0")], {
+		...defaultBundleOptions,
+		ecosystems: fakeEcosystems,
+		outDir: "out",
+		platformThreshold,
+	}).pipe(Effect.provide(Layer.merge(layerServing(registry.service), Progress.layerSilent)));
+};
+
+describe("what a narrowing would hold", () => {
+	it.effect(
+		"counts a required platform file under every platform, so no platform is offered as fitting",
+		() =>
+			Effect.gen(function* () {
+				const published: Catalog = {
+					app: {
+						"1.0.0": {
+							dependencies: { "bin-linux": "1.0.0" },
+							optionalDependencies: { "bin-win": "1.0.0" },
+						},
+					},
+					"bin-linux": { "1.0.0": { platforms: ["linux-x64"], size: 120 * MB } },
+					"bin-win": { "1.0.0": { platforms: ["win32-x64"], size: 10 * MB } },
+				};
+				const resolution = yield* planWith(published);
+				expect.soft(resolution.platformFiles?.platforms).toEqual([
+					{ platform: "linux-x64", bytes: 120 * MB, exact: true, complete: true },
+					{ platform: "win32-x64", bytes: 130 * MB, exact: true, complete: true },
+				]);
+				const error = yield* Effect.flip(planWith(published, 100));
+				expect
+					.soft(error.message)
+					.toContain("No single platform fits; the smallest, linux-x64");
+			}),
+	);
+
+	it.effect("counts a requested platform package under every platform", () =>
+		Effect.gen(function* () {
+			const registry = makeFakeRegistry({
+				"bin-linux": { "1.0.0": { platforms: ["linux-x64"], size: 120 * MB } },
+				"bin-win": { "1.0.0": { platforms: ["win32-x64"], size: 10 * MB } },
+			});
+			const resolution = yield* plan(
+				[parseSpec("bin-linux@1.0.0"), parseSpec("bin-win@1.0.0")],
+				{
+					...defaultBundleOptions,
+					ecosystems: fakeEcosystems,
+					outDir: "out",
+				},
+			).pipe(
+				Effect.provide(Layer.merge(layerServing(registry.service), Progress.layerSilent)),
+			);
+			expect(resolution.platformFiles?.platforms.map((each) => each.bytes)).toEqual([
+				130 * MB,
+				130 * MB,
+			]);
+		}),
+	);
+
+	it.effect.each([
+		["at the limit, keeps the bundle", 270, false],
+		["one megabyte under it, refuses", 269, true],
+	] as const)("with the files exactly %s", ([_case, limit, refused]) =>
+		Effect.gen(function* () {
+			const outcome = yield* Effect.result(planned(exact, limit));
+			expect(Result.isFailure(outcome)).toBe(refused);
+		}),
+	);
+
+	it.effect("adds up two ecosystems' files, each under the limit alone, against one limit", () =>
+		Effect.gen(function* () {
+			const ecosystems = makeEcosystems(new FakeEcosystem("fake"), [
+				new FakeEcosystem("other"),
+			]);
+			const registry = makeFakeRegistry({
+				app: { "1.0.0": { optionalDependencies: { bin: "1.0.0" } } },
+				bin: { "1.0.0": { platforms: ["linux-x64"], size: 60 * MB } },
+			});
+			const error = yield* Effect.flip(
+				plan(
+					[
+						Result.getOrThrow(parseRouted("app@1.0.0", ecosystems)),
+						Result.getOrThrow(parseRouted("other:app@1.0.0", ecosystems)),
+					],
+					{ ...defaultBundleOptions, ecosystems, outDir: "out", platformThreshold: 100 },
+				).pipe(
+					Effect.provide(
+						Layer.merge(layerServing(registry.service), Progress.layerSilent),
+					),
+				),
+			);
+			expect.soft(error).toBeInstanceOf(PlatformThresholdError);
+			expect.soft(error.message).toContain("would hold 120 MB");
 		}),
 	);
 });

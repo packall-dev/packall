@@ -1288,7 +1288,11 @@ interpreter and platform, so `--platform linux-x64,win32` doubles the walks of a
   `os` or `cpu`. PyPI counts a wheel whose tags name a platform. A pure-Python wheel, an sdist and a
   package built for no platform are not counted, since naming platforms cannot make them smaller.
   npm's `filePlatforms` adds `-musl` to a package whose `libc` names musl alone, so a musl build
-  counts under `linux-x64-musl`.
+  counts under `linux-x64-musl`. A file `Ecosystem.staysOffPlatform` says stays whatever the
+  platforms counts under every platform, so what the run says a narrowing would hold is what it
+  holds: npm says so of a required package, a root or one some reason reaches through an edge
+  that is not `optional`, and PyPI of none, since it narrows a package's wheels rather than the
+  package. A reason whose edge cannot be found counts as required.
   Every bundled file counts once, whichever versions and roots reach it.
 - **`plan` and `planLocked` measure, so a program gets the decision `packall` gets.**
   `BundleOptions.platformThreshold` is in megabytes. Absent, the resolution is measured against
@@ -1299,9 +1303,11 @@ interpreter and platform, so `--platform linux-x64,win32` doubles the walks of a
   of `linux`, with no architecture, counts under `linux-x64`. A file of `linux-x64` counts under no
   `linux-x64-musl`, since a manylinux wheel is spelled without its libc.
 - **A size comes from `PackageDist.size`, else `Ecosystem.sizeBound`, else `Registry.Service.size`.**
-  PyPI's page gives `size`. npm's `sizeBound` is the tarball stored without compression: the
-  unpacked size, 2 × 1,536 + 511 bytes of tar headers and padding per file, a 10,240-byte end, 5
-  bytes per 65,535 of deflate's stored blocks and 1 KB of gzip frame. The registry is asked,
+  PyPI's page gives `size`. npm's `sizeBound` is the tar archive, its unpacked size, 2 × 1,536 + 511 bytes of headers and
+  padding per file and a 10,240-byte end, plus one byte in eight, deflate's fixed Huffman codes at
+  their worst, and 1 KB of gzip frame. zlib measured at about one byte in 3,300 at its defaults
+  and one in 25 at its smallest buffer on incompressible data, so a bound of 1 in 65,535 for stored
+  blocks, as the first draft had, fell short. The registry is asked,
   through the optional `size`, only when the bounds cross the threshold or a file has neither, once
   per file and run, and a failure leaves the bound. npm asks with `Range: bytes=0-0` and reads
   `Content-Range`, or a whole answer's `Content-Length`, reading no more of the body than its first chunk. PyPI
@@ -1346,7 +1352,7 @@ interpreter and platform, so `--platform linux-x64,win32` doubles the walks of a
   over four tarballs measured on npmjs: `@esbuild/linux-x64`, `@next/swc-linux-x64-gnu`,
   `@rspack/binding-linux-x64-gnu` and `typescript`.
 - **In the browser runner on 2026-11-14,** `esbuild@0.28.2 --verify --yes` bundled 115 MB and
-  warned at up to 298 MB, counted from its bounds. `-e pypi numpy==2.2.6 --verify
+  warned at up to 298 MB, counted from the first draft's bounds. `-e pypi numpy==2.2.6 --verify
 --platform-threshold 100` refused at 714 MB from the sizes pypi.org gives, and
   `-e pypi markupsafe==2.1.5 --python 3.12 --platform linux-x64 --verify` bundled 79 KB.
 - **The plan step changed, so it was timed.** `react-scripts@5.0.1 --dry-run`, 1,349 packages from
@@ -1361,7 +1367,7 @@ OS and no libc counts under no musl platform. A `--platform` holding only anothe
 values, such as a wheel tag, silences the warning and the question for npm too in a mixed run. A
 question answered with every platform leaves the command to run again without a flag that says so,
 so the next run asks or warns again. The browser runner counts every npm platform package
-at its bound, which is 2.4 to 2.9 times its tarball for a binary. A host that ignores `Range`
+at its bound, which is about 2.7 to 3.3 times its tarball for a binary. A host that ignores `Range`
 sends the start of a whole file before a probe stops reading it.
 
 ### Phase 4 — make it complete

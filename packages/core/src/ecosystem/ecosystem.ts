@@ -404,6 +404,21 @@ export abstract class Ecosystem<EdgeMetadata = unknown, PackageMetadata = unknow
 	}
 
 	/**
+	 * Whether a platform-specific file stays in a bundle narrowed to platforms
+	 * it is not built for. `required` says whether its version is a root, or
+	 * is reached through an edge that is not `optional`. The size threshold
+	 * counts a file that stays under every platform, so what it says a
+	 * narrowing would hold is what the narrowing holds. By default none stays.
+	 */
+	staysOffPlatform(
+		_manifest: PackageManifest<EdgeMetadata, PackageMetadata>,
+		_dist: PackageDist,
+		_required: boolean,
+	): boolean {
+		return false;
+	}
+
+	/**
 	 * This ecosystem's part of the options block in a bundle's manifest: the
 	 * options it was built with, under the keys it writes them as.
 	 * `environments` are the ones of `environments()` the run's roots of this

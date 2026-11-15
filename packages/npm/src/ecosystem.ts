@@ -206,6 +206,10 @@ export const defaultNpmEcosystemOptions: NpmEcosystemOptions = {
  * Its `parseSpec` also parses a single npm spec on its own:
  * `new NpmEcosystem().parseSpec("react@18.2.0")`.
  */
+/** Whether `value` is a count: a whole number, zero or more, that arithmetic keeps exact. */
+const isCount = (value: number | undefined): value is number =>
+	value !== undefined && Number.isSafeInteger(value) && value >= 0;
+
 export class NpmEcosystem extends Ecosystem<NpmEdgeMetadata, NpmConstraints> {
 	/** npm's id, for code that names the ecosystem without building one. */
 	static readonly id = "npm";
@@ -332,13 +336,28 @@ export class NpmEcosystem extends Ecosystem<NpmEdgeMetadata, NpmConstraints> {
 
 	/**
 	 * The tarball's size at most, from the `unpackedSize` and `fileCount` its
-	 * packument gives: its tar archive stored without compression. None where
-	 * the packument leaves out either.
+	 * packument gives. None where the packument leaves out either, or gives one
+	 * that is not a whole number of bytes or files.
 	 */
 	override sizeBound(dist: PackageDist): number | undefined {
-		return dist.unpackedSize === undefined || dist.fileCount === undefined
-			? undefined
-			: tarballSizeBound(dist.unpackedSize, dist.fileCount);
+		const { unpackedSize, fileCount } = dist;
+		// A packument is untrusted, and a negative or fractional count is no
+		// size at all: such a file is asked about rather than bounded.
+		return isCount(unpackedSize) && isCount(fileCount)
+			? tarballSizeBound(unpackedSize, fileCount)
+			: undefined;
+	}
+
+	/**
+	 * A required package stays whatever platforms the run targets, since only
+	 * an optional dependency is narrowed, so its tarball counts under each.
+	 */
+	override staysOffPlatform(
+		_manifest: NpmManifest,
+		_dist: PackageDist,
+		required: boolean,
+	): boolean {
+		return required;
 	}
 
 	manifestOptions(): NpmManifestOptions {

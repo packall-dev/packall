@@ -211,6 +211,7 @@ describe("an ecosystem from elsewhere", () => {
 			platformsOf: (...args) => rules.platformsOf(...args),
 			filePlatforms: (...args) => rules.filePlatforms(...args),
 			sizeBound: (...args) => rules.sizeBound(...args),
+			staysOffPlatform: (...args) => rules.staysOffPlatform(...args),
 			treePath: (...args) => rules.treePath(...args),
 			flatFileName: (...args) => rules.flatFileName(...args),
 			fileSafeName: (...args) => rules.fileSafeName(...args),

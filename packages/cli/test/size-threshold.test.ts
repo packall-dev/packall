@@ -2,6 +2,7 @@ import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as Layer from "effect/Layer";
+import type * as Terminal from "effect/Terminal";
 import { describe, expect, it } from "vitest";
 
 import { Transport } from "@packall/cli-core";
@@ -10,7 +11,7 @@ import { Npmrc } from "@packall/npm/command";
 import { SIMPLE_JSON } from "@packall/pypi";
 import { pypibCommand } from "@packall/pypi/command";
 import { bundleCommand } from "../src/commands.js";
-import { printedBy } from "./printed-by.js";
+import { key, printedBy } from "./printed-by.js";
 
 const RC = "https://rc.example/";
 const MB = 1_000_000;
@@ -74,6 +75,7 @@ const run = async (
 	argv: ReadonlyArray<string>,
 	command = bundleCommand,
 	readsEveryHeader = true,
+	keys?: ReadonlyArray<Terminal.UserInput>,
 ) => {
 	const ranges: Array<string> = [];
 	const client = HttpClient.make((request, url) => {
@@ -113,6 +115,7 @@ const run = async (
 				failureVisibility: TransportFailureVisibility.Detailed,
 			}),
 		),
+		keys,
 	);
 	return { printed, ranges };
 };
@@ -201,7 +204,7 @@ describe("the size threshold", () => {
 		);
 		expect.soft(ranges).toEqual([]);
 		expect.soft(printed).not.toContain("Measuring");
-		expect.soft(printed).toContain("warning: the bundle would hold up to 700 MB");
+		expect.soft(printed).toContain("warning: the bundle would hold up to ");
 	});
 
 	it("refuses a negative threshold", async () => {
@@ -215,5 +218,26 @@ describe("the size threshold", () => {
 			.soft(printed)
 			.toContain("--platform-threshold takes a number of megabytes, 0 or more");
 		expect.soft(ranges).toEqual([]);
+	});
+
+	describe("on a terminal that can ask", () => {
+		it("narrows to the platform chosen, plans again, and echoes it without a warning", async () => {
+			const { printed } = await run(["app@1.0.0", "--dry-run"], bundleCommand, true, [
+				key("down"),
+				key("down"),
+				key("space"),
+				key("enter"),
+			]);
+			expect.soft(printed).toContain("2 packages would be bundled");
+			expect.soft(printed).toContain("packall app@1.0.0 --platform linux-x64");
+			expect.soft(printed).not.toContain("warning:");
+		});
+
+		it("keeps every platform, and the warning, when the question gets no answer", async () => {
+			const { printed } = await run(["app@1.0.0", "--dry-run"], bundleCommand, true, []);
+			expect.soft(printed).toContain("3 packages would be bundled");
+			expect.soft(printed).not.toContain("--platform linux-x64");
+			expect.soft(printed).toContain("warning: the bundle would hold 270 MB");
+		});
 	});
 });

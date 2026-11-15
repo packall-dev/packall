@@ -11,7 +11,8 @@ export type PlatformBytes = {
 	/** The platform, as `--platform` spells it: `linux-x64`. */
 	readonly platform: string;
 	/**
-	 * The bytes of the files built for it. A file several platforms share
+	 * The bytes of the files built for it, and of those that stay whatever
+	 * platforms the bundle is narrowed to. A file several platforms share
 	 * counts under each, so the platforms' bytes do not add up to the total.
 	 */
 	readonly bytes: number;

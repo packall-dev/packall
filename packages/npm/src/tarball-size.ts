@@ -9,18 +9,24 @@ const PER_FILE = 2 * (512 + 1024) + 511;
 /** The two zero blocks that end a tar archive, padded to a 10,240-byte record. */
 const END_OF_ARCHIVE = 10_240;
 
-/** The most input deflate holds in one stored block, which costs 5 bytes of header. */
-const STORED_BLOCK = 65_535;
-
-/** gzip's header and trailer, with room for the optional fields a compressor may write. */
+/**
+ * gzip's header and trailer, with room for the optional fields a compressor
+ * may write.
+ */
 const GZIP_FRAME = 1024;
 
 /**
  * The most bytes a gzipped tarball of `fileCount` files, `unpackedSize` bytes
- * in all, can be: its tar archive stored without compression. A packument
- * gives these two numbers for a version and not the tarball's own size.
+ * in all, can be. A packument gives these two numbers for a version and not
+ * the tarball's own size.
+ *
+ * Input that does not compress comes out larger than it went in. Deflate's
+ * fixed Huffman codes take at most nine bits a byte, one byte in eight more,
+ * and zlib, which npm, pnpm and yarn pack with, codes a block with those or
+ * with cheaper ones, so it stays under that bound: about one byte in 3,300
+ * more at its defaults, and one in 25 at its smallest buffer.
  */
 export const tarballSizeBound = (unpackedSize: number, fileCount: number): number => {
 	const tar = unpackedSize + fileCount * PER_FILE + END_OF_ARCHIVE;
-	return tar + Math.ceil(tar / STORED_BLOCK) * 5 + GZIP_FRAME;
+	return tar + Math.ceil(tar / 8) + GZIP_FRAME;
 };

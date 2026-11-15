@@ -1,7 +1,7 @@
 import * as Effect from "effect/Effect";
 
 import type { Ecosystems } from "./ecosystem/ecosystems.js";
-import { ecosystemOf } from "./ecosystem/ecosystems.js";
+import { ecosystemOf, formatPackage } from "./ecosystem/ecosystems.js";
 import { Phase } from "./enums/phase.js";
 import { PlatformThresholdError } from "./errors.js";
 import type { PlatformBytes, PlatformFiles } from "./platform-files.js";
@@ -10,7 +10,8 @@ import { parsePlatformTarget } from "./platform.js";
 import * as Progress from "./progress.js";
 import type { PackageDist, Registries, Registry } from "./registry.js";
 import { registryFor } from "./registry.js";
-import type { Resolution, ResolvedPackage } from "./resolve.js";
+import type { PackageKey, Resolution, ResolvedPackage } from "./resolve.js";
+import { keyOf } from "./resolve.js";
 
 /** One platform-specific file of a resolution, with what is known of its size. */
 type MeasuredFile = {
@@ -21,6 +22,8 @@ type MeasuredFile = {
 	readonly size: number | undefined;
 	/** The most it can be, where only that is known. */
 	readonly bound: number | undefined;
+	/** Whether it stays whatever platforms the bundle is narrowed to. */
+	readonly stays: boolean;
 };
 
 /** What the options say about the size threshold. */
@@ -56,6 +59,36 @@ const fitsPlatform = (file: string, chosen: string): boolean => {
 };
 
 /**
+ * The keys of the packages of `resolution` that are required: a root, or a
+ * package some reason reaches through an edge that is not `optional`. A
+ * reason whose edge cannot be found counts as required, so a narrowing is
+ * never promised to drop a package it may keep.
+ */
+const requiredPackages = (
+	resolution: Resolution,
+	ecosystems: Ecosystems,
+): ReadonlySet<PackageKey> => {
+	const byPrinted = new Map(
+		resolution.packages.map((pkg) => [formatPackage(pkg, ecosystems), pkg]),
+	);
+	return new Set(
+		resolution.packages.flatMap((pkg) =>
+			pkg.reasons.some((reason) => {
+				if (reason._tag === "Root") return true;
+				const edge = byPrinted
+					.get(reason.from)
+					?.manifest.edges.find(
+						(each) => each.name === pkg.name && each.label === reason.label,
+					);
+				return edge === undefined || !edge.optional;
+			})
+				? keyOf(pkg)
+				: [],
+		),
+	);
+};
+
+/**
  * The files of `resolution` its ecosystems name a platform for, each once.
  * A file two versions share keeps the platforms either names.
  */
@@ -64,6 +97,7 @@ const platformSpecificFiles = (
 	ecosystems: Ecosystems,
 ): ReadonlyArray<MeasuredFile> => {
 	const byKey = new Map<string, MeasuredFile>();
+	const required = requiredPackages(resolution, ecosystems);
 	for (const pkg of resolution.packages) {
 		const ecosystem = ecosystemOf(pkg.ecosystem, ecosystems);
 		for (const dist of pkg.manifest.dists) {
@@ -80,8 +114,23 @@ const platformSpecificFiles = (
 							platforms,
 							size: dist.size,
 							bound: dist.size === undefined ? ecosystem.sizeBound(dist) : undefined,
+							stays: ecosystem.staysOffPlatform(
+								pkg.manifest,
+								dist,
+								required.has(keyOf(pkg)),
+							),
 						}
-					: { ...known, platforms: [...new Set([...known.platforms, ...platforms])] },
+					: {
+							...known,
+							platforms: [...new Set([...known.platforms, ...platforms])],
+							stays:
+								known.stays ||
+								ecosystem.staysOffPlatform(
+									pkg.manifest,
+									dist,
+									required.has(keyOf(pkg)),
+								),
+						},
 			);
 		}
 	}
@@ -146,7 +195,10 @@ const total = (files: ReadonlyArray<MeasuredFile>) => {
 const byPlatform = (files: ReadonlyArray<MeasuredFile>): ReadonlyArray<PlatformBytes> =>
 	[...new Set(files.flatMap((file) => file.platforms))].toSorted().map((platform) => {
 		const { bytes, exact, complete } = total(
-			files.filter((file) => file.platforms.some((built) => fitsPlatform(built, platform))),
+			files.filter(
+				(file) =>
+					file.stays || file.platforms.some((built) => fitsPlatform(built, platform)),
+			),
 		);
 		return { platform, bytes, exact, complete };
 	});
