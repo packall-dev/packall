@@ -1287,14 +1287,17 @@ interpreter and platform, so `--platform linux-x64,win32` doubles the walks of a
   a platform for. By default that is the version's `platformsOf`, so npm counts a package with an
   `os` or `cpu`. PyPI counts a wheel whose tags name a platform. A pure-Python wheel, an sdist and a
   package built for no platform are not counted, since naming platforms cannot make them smaller.
-  npm's `filePlatforms` adds `-musl` to a package whose `libc` names musl alone, so a musl build
-  counts under `linux-x64-musl`. What a platform's narrowing would hold is
+  npm's `filePlatforms` spells a Linux platform as each libc the package's `libc` allows: `linux-x64`
+  for glibc, `linux-x64-musl` for musl, and both where it names neither or both, so a file counts
+  under each platform `--platform` keeps it for. What a platform's narrowing would hold is
   worked out by walking from the roots: an edge leads to a kept package unless
   `Ecosystem.narrowsAlong` says narrowing leaves out the package it leads to and that package is
   built only for other platforms, and a kept package's file counts when it is built for the platform
   or `Ecosystem.staysOffPlatform` says it stays. npm narrows along optional edges and keeps a kept
   version's tarball; PyPI narrows along none and keeps no wheel off its platform, since it narrows
-  a package's wheels rather than the package. A reason whose edge cannot be found counts as a root.
+  a package's wheels rather than the package. A reason whose edge the parent's manifest does not declare, as a lockfile may pin, is an edge
+  that does not narrow, and one whose parent cannot be found counts as a root. An alias is followed
+  to the package it names, and a lockfile's optional root narrows as its planning narrows it.
   Every bundled file counts once, whichever versions and roots reach it.
 - **`plan` and `planLocked` measure, so a program gets the decision `packall` gets.**
   `BundleOptions.platformThreshold` is in megabytes. Absent, the resolution is measured against
@@ -1365,8 +1368,7 @@ interpreter and platform, so `--platform linux-x64,win32` doubles the walks of a
 
 These gaps are this item's own. The question offers platforms and not interpreters, which the spec's
 `linux-x64 · cp312,cp313` row has, and marks no platform as this machine. A refusal under `--json`
-is text on stderr, as every failure is, and carries no `platformFiles`. An npm package naming an
-OS and no libc counts under no musl platform. A `--platform` holding only another ecosystem's raw
+is text on stderr, as every failure is, and carries no `platformFiles`. A `--platform` holding only another ecosystem's raw
 values, such as a wheel tag, silences the warning and the question for npm too in a mixed run. A
 question answered with every platform leaves the command to run again without a flag that says so,
 so the next run asks or warns again. The browser runner counts every npm platform package

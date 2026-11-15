@@ -37,7 +37,7 @@ import { describeError } from "./lockfile/json.js";
 import { formatByLockfileName } from "./lockfile/names.js";
 import type { NpmDist, NpmManifest, NpmPackument } from "./packument.js";
 import type { NpmConstraints } from "./platform.js";
-import { declaredPlatforms, isIncluded } from "./platform.js";
+import { declaredPlatforms, isIncluded, matchesTarget } from "./platform.js";
 import { tarballSizeBound } from "./tarball-size.js";
 import { compareVersions, selectVersions } from "./versions.js";
 
@@ -322,15 +322,20 @@ export class NpmEcosystem extends Ecosystem<NpmEdgeMetadata, NpmConstraints> {
 	}
 
 	/**
-	 * The platforms the version declares, each with `-musl` where its `libc`
-	 * names musl alone, so a musl build counts under a musl platform, as
-	 * `--platform linux-x64-musl` keeps it.
+	 * The platforms the version declares, a Linux one as each libc its `libc`
+	 * allows spells it: `linux-x64` for glibc and `linux-x64-musl` for musl,
+	 * both where it names neither or both. So a file counts under each
+	 * platform `--platform` keeps it for.
 	 */
 	override filePlatforms(manifest: NpmManifest): ReadonlyArray<string> {
-		const libc = (manifest.metadata.libc ?? []).map((value) => value.trim().toLowerCase());
-		const musl = libc.length === 1 && libc[0] === "musl";
-		return this.platformsOf(manifest).map((platform) =>
-			musl && platform.startsWith("linux") ? `${platform}-musl` : platform,
+		const { libc } = manifest.metadata;
+		const glibc = matchesTarget({ libc }, { os: "linux", libc: "glibc" });
+		const musl = matchesTarget({ libc }, { os: "linux", libc: "musl" });
+		const spellings = [...(glibc || !musl ? [""] : []), ...(musl ? ["-musl"] : [])];
+		return this.platformsOf(manifest).flatMap((platform) =>
+			platform.startsWith("linux")
+				? spellings.map((spelling) => `${platform}${spelling}`)
+				: [platform],
 		);
 	}
 

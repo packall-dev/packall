@@ -176,8 +176,9 @@ describe("filePlatforms", () => {
 	it.each([
 		["musl alone", ["musl"], ["linux-x64-musl"]],
 		["glibc alone", ["glibc"], ["linux-x64"]],
-		["no libc", undefined, ["linux-x64"]],
-		["both", ["glibc", "musl"], ["linux-x64"]],
+		["no libc", undefined, ["linux-x64", "linux-x64-musl"]],
+		["both", ["glibc", "musl"], ["linux-x64", "linux-x64-musl"]],
+		["anything but glibc", ["!glibc"], ["linux-x64-musl"]],
 	])("names a package whose libc is %s", (_case, libc, platforms) => {
 		const built = withLibc(libc);
 		expect(ecosystem.filePlatforms(built)).toEqual(platforms);

@@ -89,9 +89,10 @@ const leadsTo = (
  * How each package of `resolution` was reached. An edge narrows when its
  * ecosystem's `narrowsAlong` says narrowing leaves out the package it leads
  * to, and a root narrows when every root naming it came from a lockfile
- * whose edge to it narrows. A reason whose package or edge cannot be found
- * counts as reached by a spec, so a narrowing is never promised to leave out
- * a package it may keep.
+ * whose edge to it narrows. A reason whose edge the parent's manifest does
+ * not declare, as a lockfile may pin, is an edge that does not narrow, and
+ * one whose parent cannot be found counts as reached by a spec, so a
+ * narrowing is never promised to leave out a package it may keep.
  */
 const graphOf = (resolution: Resolution, ecosystems: Ecosystems): Graph => {
 	const byPrinted = new Map(
@@ -125,13 +126,14 @@ const graphOf = (resolution: Resolution, ecosystems: Ecosystems): Graph => {
 				const edge = parent?.manifest.edges.find(
 					(each) => each.label === reason.label && leadsTo(each, parent, pkg, ecosystems),
 				);
-				return parent === undefined || edge === undefined
-					? unconditional
-					: {
-							_tag: "Edge",
-							from: keyOf(parent),
-							narrows: ecosystemOf(parent.ecosystem, ecosystems).narrowsAlong(edge),
-						};
+				if (parent === undefined) return unconditional;
+				return {
+					_tag: "Edge",
+					from: keyOf(parent),
+					narrows:
+						edge !== undefined &&
+						ecosystemOf(parent.ecosystem, ecosystems).narrowsAlong(edge),
+				};
 			}),
 		);
 	}
@@ -267,21 +269,36 @@ const total = (files: ReadonlyArray<MeasuredFile>) => {
  * the files: those of the packages it keeps that are built for it, or that
  * stay whatever the platforms.
  */
+/**
+ * Whether `platform`, one `file` is built for, has a row of its own: a
+ * platform naming a libc is listed only for a file not also built for it
+ * without one, so a file that installs on every libc adds no row per libc.
+ */
+const hasRow = (platform: string, file: MeasuredFile): boolean => {
+	const target = parsePlatformTarget(platform);
+	if (target?.libc === undefined) return true;
+	const anyLibc = [target.os, target.cpu].filter((part) => part !== undefined).join("-");
+	return !file.platforms.includes(anyLibc);
+};
+
 const byPlatform = (
 	files: ReadonlyArray<MeasuredFile>,
 	graph: Graph,
 ): ReadonlyArray<PlatformBytes> =>
-	[...new Set(files.flatMap((file) => file.platforms))].toSorted().map((platform) => {
-		const kept = keptFor(platform, graph);
-		const { bytes, exact, complete } = total(
-			files.filter(
-				(file) =>
-					file.owners.some((owner) => kept.has(owner)) &&
-					(file.stays || file.platforms.some((built) => fitsPlatform(built, platform))),
-			),
-		);
-		return { platform, bytes, exact, complete };
-	});
+	[...new Set(files.flatMap((file) => file.platforms.filter((built) => hasRow(built, file))))]
+		.toSorted()
+		.map((platform) => {
+			const kept = keptFor(platform, graph);
+			const { bytes, exact, complete } = total(
+				files.filter(
+					(file) =>
+						file.owners.some((owner) => kept.has(owner)) &&
+						(file.stays ||
+							file.platforms.some((built) => fitsPlatform(built, platform))),
+				),
+			);
+			return { platform, bytes, exact, complete };
+		});
 
 /**
  * Measures the platform-specific files of `resolution` against the size

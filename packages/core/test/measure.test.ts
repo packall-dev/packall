@@ -670,4 +670,52 @@ describe("what a narrowing would hold, against the narrowed plan", () => {
 				expect.soft(narrowed).toEqual(advertised);
 			}),
 	);
+
+	it.effect(
+		"keeps a lockfile's edge its registry manifest does not declare with its parent",
+		() =>
+			Effect.gen(function* () {
+				const pinned = lockedTree({
+					roots: [{ prod: "app@1.0.0", specifier: "1.0.0" }],
+					packages: {
+						"app@1.0.0": [
+							{ optional: "linux-parent@1.0.0" },
+							{ optional: "win@1.0.0" },
+						],
+						"linux-parent@1.0.0": ["linux-child@1.0.0"],
+						"linux-child@1.0.0": [],
+						"win@1.0.0": [],
+					},
+				});
+				const published = parentAndChild({});
+				const { advertised, narrowed } = yield* advertisedAndNarrowed(
+					published,
+					(ecosystems) =>
+						planLocked(pinned, { ...defaultBundleOptions, ecosystems, outDir: "out" }),
+				);
+				expect.soft(advertised).toEqual([
+					{ platform: "linux-x64", bytes: 121 * MB },
+					{ platform: "win32-x64", bytes: 10 * MB },
+				]);
+				expect.soft(narrowed).toEqual(advertised);
+			}),
+	);
+
+	it.effect(
+		"counts a file built for every libc under a libc's platform, without a row of its own",
+		() =>
+			Effect.gen(function* () {
+				const resolution = yield* planWith({
+					app: { "1.0.0": { optionalDependencies: { any: "1.0.0", musl: "1.0.0" } } },
+					any: {
+						"1.0.0": { platforms: ["linux-x64", "linux-x64-musl"], size: 120 * MB },
+					},
+					musl: { "1.0.0": { platforms: ["linux-x64-musl"], size: 10 * MB } },
+				});
+				expect(resolution.platformFiles?.platforms).toEqual([
+					{ platform: "linux-x64", bytes: 130 * MB, exact: true, complete: true },
+					{ platform: "linux-x64-musl", bytes: 130 * MB, exact: true, complete: true },
+				]);
+			}),
+	);
 });
