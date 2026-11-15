@@ -233,7 +233,7 @@ const runDescriptorsFor = (help: CommandHelp) =>
 			name: "platform-threshold",
 			metavar: "MB",
 			description:
-				`Refuse a bundle holding more than MB megabytes of platform-specific files, naming the platforms that fit. ` +
+				`Refuse a bundle whose platform-specific files are known to exceed MB megabytes, naming the platforms that fit; upper bounds alone only warn. ` +
 				`Omit to be asked which platforms to keep above ${DEFAULT_PLATFORM_THRESHOLD} MB, or warned where nothing can be asked; pass 0 for no limit and no warning`,
 			group: FlagGroup.Selection,
 			type: { _tag: "Integer", default: undefined },
