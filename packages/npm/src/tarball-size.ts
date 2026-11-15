@@ -21,12 +21,14 @@ const GZIP_FRAME = 1024;
  * the tarball's own size.
  *
  * Input that does not compress comes out larger than it went in. Deflate's
- * fixed Huffman codes take at most nine bits a byte, one byte in eight more,
- * and zlib, which npm, pnpm and yarn pack with, codes a block with those or
- * with cheaper ones, so it stays under that bound: about one byte in 3,300
- * more at its defaults, and one in 25 at its smallest buffer.
+ * fixed Huffman codes take at most nine bits a byte, and each block they code
+ * adds ten bits more, so blocks as short as a small buffer makes them add up.
+ * zlib, which npm, pnpm and yarn pack with, codes a block with those codes or
+ * cheaper ones, and bounds its fixed-code output by one byte in 8, 256 and
+ * 512 more, plus 4; that is the bound here. In practice it comes to about one
+ * byte in 3,300 more at its defaults, and one in 25 at its smallest buffer.
  */
 export const tarballSizeBound = (unpackedSize: number, fileCount: number): number => {
 	const tar = unpackedSize + fileCount * PER_FILE + END_OF_ARCHIVE;
-	return tar + Math.ceil(tar / 8) + GZIP_FRAME;
+	return tar + Math.ceil(tar / 8) + Math.ceil(tar / 256) + Math.ceil(tar / 512) + 4 + GZIP_FRAME;
 };

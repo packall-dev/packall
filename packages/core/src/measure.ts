@@ -22,8 +22,21 @@ type MeasuredFile = {
 	readonly size: number | undefined;
 	/** The most it can be, where only that is known. */
 	readonly bound: number | undefined;
-	/** Whether it stays whatever platforms the bundle is narrowed to. */
+	/** The packages whose file it is, by key: one, or several versions sharing it. */
+	readonly owners: ReadonlyArray<PackageKey>;
+	/** Whether it stays in a bundle narrowed to other platforms, so long as an owner does. */
 	readonly stays: boolean;
+};
+
+/** How one package was reached: by a spec, or by an edge of another package. */
+type Arrival =
+	| { readonly _tag: "Root" }
+	| { readonly _tag: "Edge"; readonly from: PackageKey; readonly narrows: boolean };
+
+/** The platforms each package's files are built for, and how each was reached. */
+type Graph = {
+	readonly platforms: ReadonlyMap<PackageKey, ReadonlyArray<string>>;
+	readonly arrivals: ReadonlyMap<PackageKey, ReadonlyArray<Arrival>>;
 };
 
 /** What the options say about the size threshold. */
@@ -59,33 +72,73 @@ const fitsPlatform = (file: string, chosen: string): boolean => {
 };
 
 /**
- * The keys of the packages of `resolution` that are required: a root, or a
- * package some reason reaches through an edge that is not `optional`. A
- * reason whose edge cannot be found counts as required, so a narrowing is
- * never promised to drop a package it may keep.
+ * How each package of `resolution` was reached. An edge narrows when its
+ * ecosystem's `narrowsAlong` says narrowing leaves out the package it leads
+ * to. A reason whose package or edge cannot be found counts as reached by a
+ * spec, so a narrowing is never promised to leave out a package it may keep.
  */
-const requiredPackages = (
-	resolution: Resolution,
-	ecosystems: Ecosystems,
-): ReadonlySet<PackageKey> => {
+const graphOf = (resolution: Resolution, ecosystems: Ecosystems): Graph => {
 	const byPrinted = new Map(
 		resolution.packages.map((pkg) => [formatPackage(pkg, ecosystems), pkg]),
 	);
-	return new Set(
-		resolution.packages.flatMap((pkg) =>
-			pkg.reasons.some((reason) => {
-				if (reason._tag === "Root") return true;
-				const edge = byPrinted
-					.get(reason.from)
-					?.manifest.edges.find(
-						(each) => each.name === pkg.name && each.label === reason.label,
-					);
-				return edge === undefined || !edge.optional;
-			})
-				? keyOf(pkg)
-				: [],
-		),
-	);
+	const platforms = new Map<PackageKey, ReadonlyArray<string>>();
+	const arrivals = new Map<PackageKey, ReadonlyArray<Arrival>>();
+	for (const pkg of resolution.packages) {
+		const ecosystem = ecosystemOf(pkg.ecosystem, ecosystems);
+		platforms.set(keyOf(pkg), [
+			...new Set(
+				pkg.manifest.dists.flatMap((dist) => ecosystem.filePlatforms(pkg.manifest, dist)),
+			),
+		]);
+		arrivals.set(
+			keyOf(pkg),
+			pkg.reasons.map((reason): Arrival => {
+				if (reason._tag === "Root") return { _tag: "Root" };
+				const parent = byPrinted.get(reason.from);
+				const edge = parent?.manifest.edges.find(
+					(each) => each.name === pkg.name && each.label === reason.label,
+				);
+				return parent === undefined || edge === undefined
+					? { _tag: "Root" }
+					: {
+							_tag: "Edge",
+							from: keyOf(parent),
+							narrows: ecosystemOf(parent.ecosystem, ecosystems).narrowsAlong(edge),
+						};
+			}),
+		);
+	}
+	return { platforms, arrivals };
+};
+
+/**
+ * The packages a bundle narrowed to `platform` keeps: a spec's, and each one
+ * an edge of a kept package reaches, unless the edge narrows and the package
+ * is built only for other platforms.
+ */
+const keptFor = (platform: string, graph: Graph): ReadonlySet<PackageKey> => {
+	const fits = (key: PackageKey) => {
+		const built = graph.platforms.get(key) ?? [];
+		return built.length === 0 || built.some((each) => fitsPlatform(each, platform));
+	};
+	const kept = new Set<PackageKey>();
+	let grew = true;
+	while (grew) {
+		grew = false;
+		for (const [key, arrivals] of graph.arrivals) {
+			if (kept.has(key)) continue;
+			const reached = arrivals.some(
+				(arrival) =>
+					arrival._tag === "Root" ||
+					(kept.has(arrival.from) && (!arrival.narrows || fits(key))),
+			);
+			if (reached) {
+				kept.add(key);
+				grew = true;
+			}
+		}
+	}
+	return kept;
 };
 
 /**
@@ -97,7 +150,6 @@ const platformSpecificFiles = (
 	ecosystems: Ecosystems,
 ): ReadonlyArray<MeasuredFile> => {
 	const byKey = new Map<string, MeasuredFile>();
-	const required = requiredPackages(resolution, ecosystems);
 	for (const pkg of resolution.packages) {
 		const ecosystem = ecosystemOf(pkg.ecosystem, ecosystems);
 		for (const dist of pkg.manifest.dists) {
@@ -114,22 +166,14 @@ const platformSpecificFiles = (
 							platforms,
 							size: dist.size,
 							bound: dist.size === undefined ? ecosystem.sizeBound(dist) : undefined,
-							stays: ecosystem.staysOffPlatform(
-								pkg.manifest,
-								dist,
-								required.has(keyOf(pkg)),
-							),
+							owners: [keyOf(pkg)],
+							stays: ecosystem.staysOffPlatform(pkg.manifest, dist),
 						}
 					: {
 							...known,
 							platforms: [...new Set([...known.platforms, ...platforms])],
-							stays:
-								known.stays ||
-								ecosystem.staysOffPlatform(
-									pkg.manifest,
-									dist,
-									required.has(keyOf(pkg)),
-								),
+							owners: [...known.owners, keyOf(pkg)],
+							stays: known.stays || ecosystem.staysOffPlatform(pkg.manifest, dist),
 						},
 			);
 		}
@@ -191,13 +235,22 @@ const total = (files: ReadonlyArray<MeasuredFile>) => {
 	};
 };
 
-/** Each platform a file names, with what the files built for it come to. */
-const byPlatform = (files: ReadonlyArray<MeasuredFile>): ReadonlyArray<PlatformBytes> =>
+/**
+ * Each platform a file names, with what a bundle narrowed to it would hold of
+ * the files: those of the packages it keeps that are built for it, or that
+ * stay whatever the platforms.
+ */
+const byPlatform = (
+	files: ReadonlyArray<MeasuredFile>,
+	graph: Graph,
+): ReadonlyArray<PlatformBytes> =>
 	[...new Set(files.flatMap((file) => file.platforms))].toSorted().map((platform) => {
+		const kept = keptFor(platform, graph);
 		const { bytes, exact, complete } = total(
 			files.filter(
 				(file) =>
-					file.stays || file.platforms.some((built) => fitsPlatform(built, platform)),
+					file.owners.some((owner) => kept.has(owner)) &&
+					(file.stays || file.platforms.some((built) => fitsPlatform(built, platform))),
 			),
 		);
 		return { platform, bytes, exact, complete };
@@ -244,7 +297,7 @@ const measurePlatformFiles = (
 			exact,
 			complete,
 			ecosystems: [...new Set(files.map((file) => file.pkg.ecosystem))],
-			platforms: byPlatform(files),
+			platforms: byPlatform(files, graphOf(resolution, options.ecosystems)),
 			threshold,
 			thresholdGiven: options.platformThreshold !== undefined,
 			exceeded: bytes > limit,

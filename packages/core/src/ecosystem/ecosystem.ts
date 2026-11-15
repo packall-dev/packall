@@ -404,16 +404,25 @@ export abstract class Ecosystem<EdgeMetadata = unknown, PackageMetadata = unknow
 	}
 
 	/**
+	 * Whether narrowing the run's platforms leaves out the package `edge` leads
+	 * to when that package is built only for other platforms, as `includes`
+	 * decides. The size threshold reads it to tell what a bundle narrowed to one
+	 * platform would hold. By default no: a narrowing leaves out files, as
+	 * `bundledFiles` does, and never a package.
+	 */
+	narrowsAlong(_edge: Edge<EdgeMetadata>): boolean {
+		return false;
+	}
+
+	/**
 	 * Whether a platform-specific file stays in a bundle narrowed to platforms
-	 * it is not built for. `required` says whether its version is a root, or
-	 * is reached through an edge that is not `optional`. The size threshold
-	 * counts a file that stays under every platform, so what it says a
-	 * narrowing would hold is what the narrowing holds. By default none stays.
+	 * it is not built for, so long as its package does. The size threshold
+	 * counts it under every platform whose narrowing keeps the package. By
+	 * default none stays.
 	 */
 	staysOffPlatform(
 		_manifest: PackageManifest<EdgeMetadata, PackageMetadata>,
 		_dist: PackageDist,
-		_required: boolean,
 	): boolean {
 		return false;
 	}

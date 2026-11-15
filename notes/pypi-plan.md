@@ -1288,11 +1288,13 @@ interpreter and platform, so `--platform linux-x64,win32` doubles the walks of a
   `os` or `cpu`. PyPI counts a wheel whose tags name a platform. A pure-Python wheel, an sdist and a
   package built for no platform are not counted, since naming platforms cannot make them smaller.
   npm's `filePlatforms` adds `-musl` to a package whose `libc` names musl alone, so a musl build
-  counts under `linux-x64-musl`. A file `Ecosystem.staysOffPlatform` says stays whatever the
-  platforms counts under every platform, so what the run says a narrowing would hold is what it
-  holds: npm says so of a required package, a root or one some reason reaches through an edge
-  that is not `optional`, and PyPI of none, since it narrows a package's wheels rather than the
-  package. A reason whose edge cannot be found counts as required.
+  counts under `linux-x64-musl`. What a platform's narrowing would hold is
+  worked out by walking from the roots: an edge leads to a kept package unless
+  `Ecosystem.narrowsAlong` says narrowing leaves out the package it leads to and that package is
+  built only for other platforms, and a kept package's file counts when it is built for the platform
+  or `Ecosystem.staysOffPlatform` says it stays. npm narrows along optional edges and keeps a kept
+  version's tarball; PyPI narrows along none and keeps no wheel off its platform, since it narrows
+  a package's wheels rather than the package. A reason whose edge cannot be found counts as a root.
   Every bundled file counts once, whichever versions and roots reach it.
 - **`plan` and `planLocked` measure, so a program gets the decision `packall` gets.**
   `BundleOptions.platformThreshold` is in megabytes. Absent, the resolution is measured against
@@ -1304,10 +1306,11 @@ interpreter and platform, so `--platform linux-x64,win32` doubles the walks of a
   `linux-x64-musl`, since a manylinux wheel is spelled without its libc.
 - **A size comes from `PackageDist.size`, else `Ecosystem.sizeBound`, else `Registry.Service.size`.**
   PyPI's page gives `size`. npm's `sizeBound` is the tar archive, its unpacked size, 2 × 1,536 + 511 bytes of headers and
-  padding per file and a 10,240-byte end, plus one byte in eight, deflate's fixed Huffman codes at
-  their worst, and 1 KB of gzip frame. zlib measured at about one byte in 3,300 at its defaults
+  padding per file and a 10,240-byte end, plus zlib's own bound on its fixed-code output, one byte
+  in 8, 256 and 512 more and 4, and 1 KB of gzip frame. zlib measured at about one byte in 3,300 at its defaults
   and one in 25 at its smallest buffer on incompressible data, so a bound of 1 in 65,535 for stored
-  blocks, as the first draft had, fell short. The registry is asked,
+  blocks, as the first draft had, fell short, and so did one in eight alone, which left out each
+  fixed block's framing. The registry is asked,
   through the optional `size`, only when the bounds cross the threshold or a file has neither, once
   per file and run, and a failure leaves the bound. npm asks with `Range: bytes=0-0` and reads
   `Content-Range`, or a whole answer's `Content-Length`, reading no more of the body than its first chunk. PyPI

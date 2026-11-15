@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { gzipSync } from "node:zlib";
+import { constants, gzipSync } from "node:zlib";
 
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
@@ -51,6 +51,21 @@ describe("tarballSizeBound", () => {
 		const size = 4 * 1024 * 1024;
 		const archive = Buffer.concat([randomBytes(size), Buffer.alloc(512 + 10_240)]);
 		expect(tarballSizeBound(size, 1)).toBeGreaterThanOrEqual(gzipSync(archive, options).length);
+	});
+
+	// Bytes from 144 up take nine bits each in deflate's fixed codes, the most
+	// any byte costs, and a small buffer cuts them into short blocks, each with
+	// framing of its own: the worst case the bound has to hold.
+	it.each([
+		["the smallest window and buffer", { windowBits: 9, memLevel: 1 }],
+		["a small window and buffer", { windowBits: 9, memLevel: 4 }],
+		["the defaults", {}],
+	] as const)("holds bytes costly to code in fixed codes, with %s", (_case, options) => {
+		const size = 4 * 1024 * 1024;
+		const costly = Buffer.from(randomBytes(size).map((byte) => 144 + (byte % 112)));
+		const archive = Buffer.concat([costly, Buffer.alloc(512 + 10_240)]);
+		const gzipped = gzipSync(archive, { ...options, level: 6, strategy: constants.Z_FIXED });
+		expect(tarballSizeBound(size, 1)).toBeGreaterThanOrEqual(gzipped.length);
 	});
 
 	it("is the ecosystem's bound only where the packument gives both numbers, as counts", () => {

@@ -478,6 +478,32 @@ describe("what a narrowing would hold", () => {
 			}),
 	);
 
+	it.effect("leaves out what an optional ancestor takes with it, as narrowing does", () =>
+		Effect.gen(function* () {
+			const published: Catalog = {
+				app: {
+					"1.0.0": { optionalDependencies: { "linux-parent": "1.0.0", win: "1.0.0" } },
+				},
+				"linux-parent": {
+					"1.0.0": {
+						platforms: ["linux-x64"],
+						size: 1 * MB,
+						dependencies: { "linux-child": "1.0.0" },
+					},
+				},
+				"linux-child": { "1.0.0": { platforms: ["linux-x64"], size: 120 * MB } },
+				win: { "1.0.0": { platforms: ["win32-x64"], size: 10 * MB } },
+			};
+			const resolution = yield* planWith(published);
+			expect.soft(resolution.platformFiles?.platforms).toEqual([
+				{ platform: "linux-x64", bytes: 121 * MB, exact: true, complete: true },
+				{ platform: "win32-x64", bytes: 10 * MB, exact: true, complete: true },
+			]);
+			const error = yield* Effect.flip(planWith(published, 100));
+			expect.soft(error.message).toContain("This one fits alone: win32-x64 (10 MB).");
+		}),
+	);
+
 	it.effect("counts a requested platform package under every platform", () =>
 		Effect.gen(function* () {
 			const registry = makeFakeRegistry({
@@ -502,11 +528,19 @@ describe("what a narrowing would hold", () => {
 	);
 
 	it.effect.each([
-		["at the limit, keeps the bundle", 270, false],
-		["one megabyte under it, refuses", 269, true],
-	] as const)("with the files exactly %s", ([_case, limit, refused]) =>
+		["exactly at the limit keeps the bundle", 100 * MB, false],
+		["one byte over the limit refuses it", 100 * MB + 1, true],
+	] as const)("files %s", ([_case, size, refused]) =>
 		Effect.gen(function* () {
-			const outcome = yield* Effect.result(planned(exact, limit));
+			const outcome = yield* Effect.result(
+				planWith(
+					{
+						app: { "1.0.0": { optionalDependencies: { bin: "1.0.0" } } },
+						bin: { "1.0.0": { platforms: ["linux-x64"], size } },
+					},
+					100,
+				),
+			);
 			expect(Result.isFailure(outcome)).toBe(refused);
 		}),
 	);

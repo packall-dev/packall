@@ -199,6 +199,10 @@ export const defaultNpmEcosystemOptions: NpmEcosystemOptions = {
 	platforms: allPlatforms,
 };
 
+/** Whether `value` is a count: a whole number, zero or more, that arithmetic keeps exact. */
+const isCount = (value: number | undefined): value is number =>
+	value !== undefined && Number.isSafeInteger(value) && value >= 0;
+
 /**
  * npm's rules for specs, input files, versions, edges, platforms and a
  * bundle's files, for composing into a router with `makeEcosystems`.
@@ -206,10 +210,6 @@ export const defaultNpmEcosystemOptions: NpmEcosystemOptions = {
  * Its `parseSpec` also parses a single npm spec on its own:
  * `new NpmEcosystem().parseSpec("react@18.2.0")`.
  */
-/** Whether `value` is a count: a whole number, zero or more, that arithmetic keeps exact. */
-const isCount = (value: number | undefined): value is number =>
-	value !== undefined && Number.isSafeInteger(value) && value >= 0;
-
 export class NpmEcosystem extends Ecosystem<NpmEdgeMetadata, NpmConstraints> {
 	/** npm's id, for code that names the ecosystem without building one. */
 	static readonly id = "npm";
@@ -348,16 +348,14 @@ export class NpmEcosystem extends Ecosystem<NpmEdgeMetadata, NpmConstraints> {
 			: undefined;
 	}
 
-	/**
-	 * A required package stays whatever platforms the run targets, since only
-	 * an optional dependency is narrowed, so its tarball counts under each.
-	 */
-	override staysOffPlatform(
-		_manifest: NpmManifest,
-		_dist: PackageDist,
-		required: boolean,
-	): boolean {
-		return required;
+	/** Narrowing leaves out a package only along an optional edge, as `includes` does. */
+	override narrowsAlong(edge: Edge<NpmEdgeMetadata>): boolean {
+		return edge.metadata.kind === EdgeKind.Optional;
+	}
+
+	/** A version's one tarball stays wherever the version does. */
+	override staysOffPlatform(): boolean {
+		return true;
 	}
 
 	manifestOptions(): NpmManifestOptions {
