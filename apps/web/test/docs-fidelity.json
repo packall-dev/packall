@@ -41,7 +41,8 @@
 		"web/0.4.3/index.mdx": {
 			"originalPath": "0.6.0/changelog/web.mdx",
 			"originalSha256": "fb00c32137c94732b45958b7b1835d9d657458cfe3fa0bbe0ec1f40aafc99c3b",
-			"contentSha256": "fb00c32137c94732b45958b7b1835d9d657458cfe3fa0bbe0ec1f40aafc99c3b"
+			"contentSha256": "b226f9a75feeae60f3ded17db6fe0cf800042ce642583f77cb255868d960271f",
+			"correction": "Restored two separating spaces verified against pre-setup apps/web/CHANGELOG.md"
 		},
 		"cli/0.6.0/guides/ci.mdx": {
 			"originalPath": "0.6.0/guides/ci.mdx",

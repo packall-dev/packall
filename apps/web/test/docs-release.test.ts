@@ -7,6 +7,7 @@ import { afterEach, expect, it } from "vitest";
 import { captureDocs } from "../scripts/capture-docs";
 import { nextApiDirectory } from "../scripts/next-docs";
 import type { PackageEditions } from "../src/features/docs/versions";
+import { editionLink } from "../src/features/docs/versions";
 
 const temporary: string[] = [];
 afterEach(() => {
@@ -96,4 +97,25 @@ it("rejects capture with cross-package next links before writing a snapshot", ()
 	put(join(web, "content/package-editions.json"), JSON.stringify(catalog));
 	expect(() => captureDocs(web, "cli")).toThrow("Pin core to a released edition");
 	expect(existsSync(join(web, "content/docs/cli/1.7.0"))).toBe(false);
+});
+
+it("pins trailing-slash package links even after that package releases a new default", () => {
+	const { web, next } = fixture();
+	put(join(next, "guide.mdx"), "[Core](/docs/core/?view=api#node)\n");
+	captureDocs(web, "cli");
+	const file = join(web, "content/docs/cli/1.7.0/guide.mdx");
+	const captured = readFileSync(file, "utf8");
+	expect(captured).toBe("[Core](/docs/core/2.4.1?view=api#node)\n");
+	const updated: PackageEditions = JSON.parse(
+		readFileSync(join(web, "content/package-editions.json"), "utf8"),
+	);
+	const core = updated.core;
+	if (!core) throw new Error("Missing core fixture");
+	core.default = "3.0.0";
+	core.editions["3.0.0"] = { links: {} };
+	put(join(web, "content/package-editions.json"), JSON.stringify(updated));
+	const href = /\]\((.*?)\)/.exec(captured)?.[1];
+	if (!href) throw new Error("Missing captured link");
+	expect(editionLink(href, "/docs/cli/1.7.0", updated)).toBe(href);
+	expect(readFileSync(file, "utf8")).toBe(captured);
 });

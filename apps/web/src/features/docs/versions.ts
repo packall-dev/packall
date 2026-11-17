@@ -19,8 +19,9 @@ export function editionLink(
 	context = "/docs",
 	packages: PackageEditions = catalog,
 ): string {
-	const pathname = href.split(/[?#]/)[0] ?? href;
-	const suffix = href.slice(pathname.length);
+	const rawPathname = href.split(/[?#]/)[0] ?? href;
+	const pathname = rawPathname.replace(/\/+$/, "");
+	const suffix = href.slice(rawPathname.length);
 	const fragment = href.includes("#") ? href.slice(href.indexOf("#")) : "";
 	const alias = legacy[pathname + fragment] ?? legacy[pathname];
 	if (alias && "path" in alias) return alias.path + suffix;
@@ -41,6 +42,10 @@ export function editionLink(
 
 export function stableDocsPath(path: string, packages: PackageEditions = catalog): string {
 	return editionLink(path, "/docs", packages);
+}
+
+export function hasLegacyFragments(pathname: string): boolean {
+	return Object.keys(legacy).some((path) => path.startsWith(`${pathname}#`));
 }
 
 export function docsTag(path: string): string {

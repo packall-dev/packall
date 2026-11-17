@@ -18,6 +18,15 @@ import {
 } from "../src/features/docs/versions";
 import fidelity from "./docs-fidelity.json";
 
+it("retains the original word spacing in the pre-setup website changelog", () => {
+	const text = readFileSync(
+		new URL("../content/docs/web/0.4.3/index.mdx", import.meta.url),
+		"utf8",
+	);
+	expect(text).toContain("flat` write them loose");
+	expect(text).toContain("and `IMPORT.md` is the file");
+});
+
 const packages: PackageEditions = {
 	cli: {
 		default: "1.7.0",

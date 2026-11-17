@@ -1,26 +1,20 @@
-import { createFileRoute, notFound, redirect } from "@tanstack/react-router";
+import { createFileRoute, notFound, useNavigate, useRouterState } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { useFumadocsLoader } from "fumadocs-core/source/client";
 import { DocsBody, DocsDescription, DocsPage, DocsTitle } from "fumadocs-ui/layouts/docs/page";
 
-import { Suspense, use } from "react";
+import { Suspense, use, useEffect } from "react";
 
 import { appConfig } from "@/configs/app.config";
 import { docs, PageFeedback, source, useMDXComponents } from "@/features/docs";
-import { stableDocsPath } from "@/features/docs/versions";
+import { canonicalizeDocsEntry, docsEntrySlugs } from "@/features/docs/entry";
 import { DocsFrame } from "@/layouts/docs";
 import { LINK_PREVIEWS_PATH, seo } from "@/lib/seo";
 
 export const Route = createFileRoute("/docs/$")({
 	component: Page,
-	loader: async ({ params, location }) => {
-		const requested = location.pathname.replace(/\/$/, "");
-		const stable = stableDocsPath(requested);
-		if (stable !== requested)
-			throw redirect({
-				href: `${stable}${location.searchStr}${location.hash ? `#${location.hash}` : ""}`,
-			});
-		const slugs = params._splat?.split("/") ?? [];
+	loader: async ({ location }) => {
+		const slugs = docsEntrySlugs(location);
 		const data = await serverLoader({ data: slugs });
 		await docs.getPage(data.path)?.preload();
 		return data;
@@ -91,6 +85,11 @@ function Content(props: ContentProps) {
 
 function Page() {
 	const { path, pageTree } = useFumadocsLoader(Route.useLoaderData());
+	const location = useRouterState({ select: (state) => state.location });
+	const navigate = useNavigate();
+	useEffect(() => {
+		void canonicalizeDocsEntry(location, navigate);
+	}, [location, navigate]);
 
 	return (
 		<DocsFrame tree={pageTree}>

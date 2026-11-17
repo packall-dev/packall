@@ -33,6 +33,11 @@ Both dropdowns are rendered by Fumadocs, without a custom selector.
 and page. Unqualified old paths use that package's default. Old package-qualified API paths redirect to the exact relocated package snapshot. The
 unreleased global and main edition paths are removed. Queries and fragments survive redirects.
 
+For an entry with fragment-specific ownership, HTTP renders its generic fallback without
+redirecting the legacy pathname. After hydration the browser resolves its full URL, including
+the fragment, before navigating to the owning package. This avoids losing the section's
+ownership when a static request cannot send its fragment to the server.
+
 Inside a package edition, an unqualified link to the same package keeps the current edition.
 A cross-package link uses the target version recorded in the source edition's `links` map,
 or the target package's own default if no association is recorded. It never copies the source
