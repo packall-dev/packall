@@ -6,7 +6,6 @@ import {
 } from "@tanstack/react-router";
 import { expect, it } from "vitest";
 
-import editions from "../content/package-editions.json" with { type: "json" };
 import { canonicalizeDocsEntry, docsEntrySlugs } from "../src/features/docs/entry";
 
 function routerAt(href: string) {
@@ -24,13 +23,13 @@ function routerAt(href: string) {
 	});
 }
 
-it("opens the catalog-defined stable CLI documentation directly from /docs", async () => {
+it("opens unversioned general documentation without assigning a package edition", async () => {
 	const router = routerAt("/docs/?from=navigation#where-to-go-next");
 	await router.load();
-	expect(router.state.location.pathname).toBe(`/docs/cli/${editions.cli.default}`);
+	expect(router.state.location.pathname).toBe("/docs/");
 	expect(router.state.location.searchStr).toBe("?from=navigation");
 	expect(router.state.location.hash).toBe("where-to-go-next");
-	expect(router.state.matches.at(-1)?.loaderData).toBe(`cli/${editions.cli.default}`);
+	expect(router.state.matches.at(-1)?.loaderData).toBe("");
 });
 
 it.each(["run-the-command-itself", "present-the-command-surface"])(

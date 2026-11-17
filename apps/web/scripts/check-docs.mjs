@@ -72,7 +72,6 @@ for (const path of paths) {
 }
 for (const [pkg, config] of Object.entries(editions)) {
 	const entries = [`docs/${pkg}/${config.default}/index.html`];
-	if (pkg === "cli") entries.push("docs/index.html");
 	for (const entry of entries) {
 		const html = readFileSync(new URL(entry, output), "utf8");
 		const buttons = [...html.matchAll(/<button\b[^>]*>[\s\S]*?<\/button>/g)].map(
@@ -127,8 +126,29 @@ assert(
 	"Stale main docs output",
 );
 const index = readFileSync(new URL("api/search", output), "utf8");
+const general = readFileSync(new URL("docs/index.html", output), "utf8");
+assert(general.includes("What is packall?"), "General introduction missing");
+for (const pkg of Object.keys(editions)) {
+	assert(general.includes(`href="/docs/${pkg}"`), `Missing native package navigation: ${pkg}`);
+}
+assert(
+	!/<button\b[^>]*>\s*\d+\.\d+\.\d+\s*<\/button>/.test(general),
+	"General docs have a version selector",
+);
 globalThis.fetch = async () =>
 	new Response(index, { headers: { "Content-Type": "application/json" } });
+const generalResults = await staticClient({
+	from: "https://docs.test/general",
+	tag: "general",
+}).search("restricted network");
+assert(
+	generalResults.some((result) => result.url === "/docs"),
+	"General search missing introduction",
+);
+assert(
+	generalResults.every((result) => !/^\/docs\/[^/]+\/\d/.test(result.url)),
+	"Package results in general search",
+);
 const queries = Object.entries(editions).flatMap(([pkg, config]) =>
 	Object.keys(config.editions).map((version) => ({ pkg, version })),
 );

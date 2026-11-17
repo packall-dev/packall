@@ -20,9 +20,10 @@ snapshots. After the approved sync to next, populate next roots from that branch
 Release capture copies a complete package next edition to its own manifest semver, freezes
 flags/includes/links, and leaves next editable. See the edition workflow below.
 
-`/docs` opens CLI's catalog-defined stable documentation with both native dropdowns visible.
+`/docs` opens an unversioned product introduction with native package navigation.
 `/docs/<package>` resolves that package's own default, and `/run` is the browser runner.
-Package and version choices come from native metadata; there is no separate package-list page.
+Inside a package, native package and version dropdowns use its independent editions.
+Choices come from native metadata; there is no separate package-list page or global version.
 
 ## Checks
 

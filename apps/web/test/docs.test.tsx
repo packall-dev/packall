@@ -78,8 +78,10 @@ function metadata(path: string) {
 	);
 }
 
-it("opens /docs inside both native groups using the actual catalog and root metadata", () => {
-	const files: VirtualFile[] = [];
+it("keeps general docs unversioned and exposes both native groups inside packages", () => {
+	const files: VirtualFile[] = [
+		{ type: "page", path: "index.mdx", data: { title: "What is packall?" } },
+	];
 	for (const [pkg, config] of Object.entries(editions)) {
 		files.push({ type: "meta", path: `${pkg}/meta.json`, data: metadata(pkg) });
 		files.push({ type: "page", path: `${pkg}/index.mdx`, data: { title: pkg } });
@@ -93,15 +95,16 @@ it("opens /docs inside both native groups using the actual catalog and root meta
 		}
 	}
 	const destination = stableDocsPath("/docs");
-	expect(destination).toBe(`/docs/cli/${editions.cli.default}`);
-	const groups = groupsAt(files, destination);
+	expect(destination).toBe("/docs");
+	expect(groupsAt(files, destination)).toEqual([]);
+	const groups = groupsAt(files, stableDocsPath("/docs/cli"));
 	expect(groups?.map((group) => group.active?.root)).toEqual(["package", "version"]);
 	expect(groups?.[0]?.active?.name).toBe("@packall/cli");
 	expect(groups?.[1]?.active?.name).toBe(editions.cli.default);
 });
 
 it("resolves package defaults independently and preserves explicit historical links", () => {
-	expect(stableDocsPath("/docs", packages)).toBe("/docs/cli/1.7.0");
+	expect(stableDocsPath("/docs", packages)).toBe("/docs");
 	expect(stableDocsPath("/docs/cli", packages)).toBe("/docs/cli/1.7.0");
 	expect(stableDocsPath("/docs/api/core/node?x=1#layers", packages)).toBe(
 		"/docs/core/2.4.1/api/node?x=1#layers",
@@ -132,7 +135,7 @@ it("releasing CLI cannot change core defaults, URLs, cross-links or history", ()
 	cli.default = "1.8.0";
 	cli.editions["1.8.0"] = { links: { core: "2.4.1" } };
 	expect(stableDocsPath("/docs/cli", updated)).toBe("/docs/cli/1.8.0");
-	expect(stableDocsPath("/docs", updated)).toBe("/docs/cli/1.8.0");
+	expect(stableDocsPath("/docs", updated)).toBe("/docs");
 	expect(stableDocsPath("/docs/core", updated)).toBe(stableDocsPath("/docs/core", packages));
 	expect(updated.core).toEqual(packages.core);
 	expect(editionLink("/docs/reference/cli", "/docs/core/2.3.0", updated)).toBe(

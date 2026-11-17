@@ -1,4 +1,6 @@
+import { usePathname } from "fumadocs-core/framework";
 import { DocsLayout } from "fumadocs-ui/layouts/docs";
+import { getLayoutTabs } from "fumadocs-ui/layouts/shared";
 import type { BaseLayoutProps } from "fumadocs-ui/layouts/shared";
 
 import type { ComponentProps, PropsWithChildren } from "react";
@@ -38,9 +40,16 @@ type Props = {
 
 export function DocsFrame(props: PropsWithChildren<Props>) {
 	const { tree, children } = props;
+	const pathname = usePathname();
+	const tabs =
+		pathname.split("/").filter(Boolean).length < 3
+			? getLayoutTabs(tree).flatMap((tab) =>
+					tab.$folder?.root === "package" ? { url: tab.url, title: tab.title } : [],
+				)
+			: undefined;
 
 	return (
-		<DocsLayout {...baseOptions()} tree={tree}>
+		<DocsLayout {...baseOptions()} tree={tree} tabs={tabs} tabMode={tabs ? "top" : "auto"}>
 			{children}
 		</DocsLayout>
 	);

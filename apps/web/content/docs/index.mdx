@@ -1,0 +1,38 @@
+---
+title: What is packall?
+description: Carry npm packages and their dependencies into a restricted network.
+---
+
+packall bundles npm packages with their dependency closure so you can transfer them to a
+network that cannot reach the public registry. Use it when an air gap, firewall or review
+process separates the machine that downloads packages from the machines that install them.
+
+## From connected machine to restricted network
+
+Choose the packages on a connected machine, create a bundle, then carry it through your
+review and transfer process. Import the bundle into the destination registry so projects
+inside the restricted network can install their dependencies there.
+
+The bundle's manifest records what was collected. Keep it with the transferred artifacts
+when reviewing the contents or investigating an installation later.
+
+## How the tools fit together
+
+The command-line tool is the usual starting point for collecting packages. The
+[browser runner](/run) lets you try the command-line workflow without installing it.
+Applications can also use the engine directly, with a registry backend supplying package
+metadata and downloads.
+
+This product overview is unversioned. Installation commands, supported flags, output
+formats and APIs belong to each package's documentation, whose version selector applies
+only to that package. Choose a package from the navigation to read its reference.
+
+## Choose a workflow
+
+For a first transfer, follow [getting started](/docs/getting-started). To collect dependencies
+for a project, use the [file-input guide](/docs/guides/from-a-file). For automation, consult
+the [CI guide](/docs/guides/ci). These links resolve to the owning package's stable edition.
+
+For an application that needs to control resolution or bundling itself, start with
+[engine integration](/docs/api). Package-specific behavior and code examples stay in that
+reference so they can be read against the version you use.

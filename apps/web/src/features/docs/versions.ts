@@ -22,7 +22,6 @@ export function editionLink(
 	const rawPathname = href.split(/[?#]/)[0] ?? href;
 	const pathname = rawPathname.replace(/\/+$/, "");
 	const suffix = href.slice(rawPathname.length);
-	if (pathname === "/docs") return editionLink(`/docs/cli${suffix}`, "/docs", packages);
 	const fragment = href.includes("#") ? href.slice(href.indexOf("#")) : "";
 	const alias = legacy[pathname + fragment] ?? legacy[pathname];
 	if (alias && "path" in alias) return alias.path + suffix;
