@@ -5,7 +5,9 @@
 Documentation versions belong to packages, never to the site as a whole. The current
 matching package versions are coincidental and must not be used to couple their docs.
 
-- `/docs` is an unversioned package directory. General material can live outside package roots.
+- `/docs` opens CLI's catalog-defined stable edition directly, with native package and version
+  dropdowns already visible. There is no separately maintained package-list landing page.
+  General material can live outside package roots.
 - `/docs/cli/<semver>/` owns command usage, flags, JSON output, behavior guides and troubleshooting.
 - `/docs/core/<semver>/` owns the engine API and integration guidance.
 - `/docs/registry-npm/<semver>/` owns npm backend APIs and its history.

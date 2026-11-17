@@ -4,11 +4,13 @@ import { readFileSync } from "node:fs";
 import { FrameworkProvider } from "fumadocs-core/framework";
 import type { VirtualFile } from "fumadocs-core/source";
 import { loader } from "fumadocs-core/source";
+import { metaSchema } from "fumadocs-core/source/schema";
 import { TreeContextProvider, useTabsGroups } from "fumadocs-ui/contexts/tree";
 import { getLayoutTabs } from "fumadocs-ui/layouts/shared";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
 
+import editions from "../content/package-editions.json" with { type: "json" };
 import type { PackageEditions } from "../src/features/docs/versions";
 import {
 	stableDocsPath,
@@ -43,8 +45,63 @@ const packages: PackageEditions = {
 	},
 };
 
+function groupsAt(files: readonly VirtualFile[], pathname: string) {
+	const tree = loader({
+		baseUrl: "/docs",
+		source: { files: [...files] },
+		pageTree: { transformers: [packageNavigation] },
+	}).getPageTree();
+	const captured: ReturnType<typeof useTabsGroups>[] = [];
+	function Capture() {
+		captured.push(useTabsGroups(getLayoutTabs(tree)));
+		return null;
+	}
+	renderToStaticMarkup(
+		<FrameworkProvider
+			usePathname={() => pathname}
+			useParams={() => ({})}
+			useRouter={() => ({ push: () => {}, refresh: () => {} })}
+		>
+			<TreeContextProvider tree={tree}>
+				<Capture />
+			</TreeContextProvider>
+		</FrameworkProvider>,
+	);
+	return captured[0];
+}
+
+function metadata(path: string) {
+	return metaSchema.parse(
+		JSON.parse(
+			readFileSync(new URL(`../content/docs/${path}/meta.json`, import.meta.url), "utf8"),
+		),
+	);
+}
+
+it("opens /docs inside both native groups using the actual catalog and root metadata", () => {
+	const files: VirtualFile[] = [];
+	for (const [pkg, config] of Object.entries(editions)) {
+		files.push({ type: "meta", path: `${pkg}/meta.json`, data: metadata(pkg) });
+		files.push({ type: "page", path: `${pkg}/index.mdx`, data: { title: pkg } });
+		for (const version of Object.keys(config.editions)) {
+			files.push({
+				type: "meta",
+				path: `${pkg}/${version}/meta.json`,
+				data: metadata(`${pkg}/${version}`),
+			});
+			files.push({ type: "page", path: `${pkg}/${version}/index.mdx`, data: { title: pkg } });
+		}
+	}
+	const destination = stableDocsPath("/docs");
+	expect(destination).toBe(`/docs/cli/${editions.cli.default}`);
+	const groups = groupsAt(files, destination);
+	expect(groups?.map((group) => group.active?.root)).toEqual(["package", "version"]);
+	expect(groups?.[0]?.active?.name).toBe("@packall/cli");
+	expect(groups?.[1]?.active?.name).toBe(editions.cli.default);
+});
+
 it("resolves package defaults independently and preserves explicit historical links", () => {
-	expect(stableDocsPath("/docs", packages)).toBe("/docs");
+	expect(stableDocsPath("/docs", packages)).toBe("/docs/cli/1.7.0");
 	expect(stableDocsPath("/docs/cli", packages)).toBe("/docs/cli/1.7.0");
 	expect(stableDocsPath("/docs/api/core/node?x=1#layers", packages)).toBe(
 		"/docs/core/2.4.1/api/node?x=1#layers",
@@ -75,6 +132,7 @@ it("releasing CLI cannot change core defaults, URLs, cross-links or history", ()
 	cli.default = "1.8.0";
 	cli.editions["1.8.0"] = { links: { core: "2.4.1" } };
 	expect(stableDocsPath("/docs/cli", updated)).toBe("/docs/cli/1.8.0");
+	expect(stableDocsPath("/docs", updated)).toBe("/docs/cli/1.8.0");
 	expect(stableDocsPath("/docs/core", updated)).toBe(stableDocsPath("/docs/core", packages));
 	expect(updated.core).toEqual(packages.core);
 	expect(editionLink("/docs/reference/cli", "/docs/core/2.3.0", updated)).toBe(
@@ -108,28 +166,7 @@ it.each(["cli", "core"])(
 		}
 		const selected = packages[name];
 		if (!selected) throw new Error("Missing package");
-		const tree = loader({
-			baseUrl: "/docs",
-			source: { files },
-			pageTree: { transformers: [packageNavigation] },
-		}).getPageTree();
-		const captured: ReturnType<typeof useTabsGroups>[] = [];
-		function Capture() {
-			captured.push(useTabsGroups(getLayoutTabs(tree)));
-			return null;
-		}
-		renderToStaticMarkup(
-			<FrameworkProvider
-				usePathname={() => `/docs/${name}/${selected.default}/api/node`}
-				useParams={() => ({})}
-				useRouter={() => ({ push: () => {}, refresh: () => {} })}
-			>
-				<TreeContextProvider tree={tree}>
-					<Capture />
-				</TreeContextProvider>
-			</FrameworkProvider>,
-		);
-		const groups = captured[0];
+		const groups = groupsAt(files, `/docs/${name}/${selected.default}/api/node`);
 		expect(groups?.map((group) => group.active?.root)).toEqual(["package", "version"]);
 		expect(groups?.[0]?.options.map((option) => option.url).toSorted()).toEqual([
 			"/docs/cli",

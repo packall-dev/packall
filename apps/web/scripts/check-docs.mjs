@@ -8,6 +8,7 @@ import editions from "../content/package-editions.json" with { type: "json" };
 import { legacyDocsPaths, stableDocsPath } from "../src/features/docs/versions.ts";
 
 for (const [pkg, config] of Object.entries(editions)) {
+	assert.notEqual(config.default, "next", `Default must be a released semver: ${pkg}`);
 	assert(Object.hasOwn(config.editions, config.default), `Missing default edition: ${pkg}`);
 	for (const [version, edition] of Object.entries(config.editions)) {
 		assert(
@@ -39,6 +40,7 @@ const paths = pages.map((file) =>
 		.replace(/(?:^|\/)index$/, "")}`.replace(/\/$/, ""),
 );
 for (const path of [
+	"/docs",
 	...paths,
 	...legacyDocsPaths,
 	...Object.keys(editions).map((pkg) => `/docs/${pkg}`),
@@ -60,18 +62,22 @@ for (const file of pages) {
 	}
 }
 for (const [pkg, config] of Object.entries(editions)) {
-	const html = readFileSync(new URL(`docs/${pkg}/${config.default}/index.html`, output), "utf8");
-	const buttons = [...html.matchAll(/<button\b[^>]*>[\s\S]*?<\/button>/g)].map(
-		(match) => match[0],
-	);
-	assert(
-		buttons.some((button) => button.replace(/<[^>]*>/g, "").trim() === `@packall/${pkg}`),
-		`Missing native package dropdown: ${pkg}`,
-	);
-	assert(
-		buttons.some((button) => button.replace(/<[^>]*>/g, "").trim() === config.default),
-		`Missing native version dropdown: ${pkg}`,
-	);
+	const entries = [`docs/${pkg}/${config.default}/index.html`];
+	if (pkg === "cli") entries.push("docs/index.html");
+	for (const entry of entries) {
+		const html = readFileSync(new URL(entry, output), "utf8");
+		const buttons = [...html.matchAll(/<button\b[^>]*>[\s\S]*?<\/button>/g)].map(
+			(match) => match[0],
+		);
+		assert(
+			buttons.some((button) => button.replace(/<[^>]*>/g, "").trim() === `@packall/${pkg}`),
+			`Missing native package dropdown: ${entry}`,
+		);
+		assert(
+			buttons.some((button) => button.replace(/<[^>]*>/g, "").trim() === config.default),
+			`Missing native version dropdown: ${entry}`,
+		);
+	}
 }
 for (const [pkg, config] of Object.entries(editions)) {
 	const folders = readdirSync(new URL(`${pkg}/`, docs), { withFileTypes: true })
