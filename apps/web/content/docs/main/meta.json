@@ -1,0 +1,13 @@
+{
+	"pages": [
+		"index",
+		"getting-started",
+		"guides",
+		"reference",
+		"troubleshooting",
+		"api",
+		"changelog"
+	],
+	"title": "Main (working)",
+	"root": "release"
+}

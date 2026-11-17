@@ -5,7 +5,7 @@
 		"docs:gen": {
 			"dependsOn": ["^build"],
 			"inputs": ["scripts/**", "package.json"],
-			"outputs": ["content/docs/api/*/**"]
+			"outputs": ["content/docs/api/*/main/**"]
 		},
 		"previews:gen": {
 			"dependsOn": ["^build"],
@@ -16,6 +16,7 @@
 			"dependsOn": ["^build", "docs:gen", "previews:gen"],
 			"env": [
 				"ENV_STYLES_ENV",
+				"VERCEL",
 				"VERCEL_BRANCH_URL",
 				"VERCEL_ENV",
 				"VERCEL_GIT_COMMIT_REF",
@@ -28,6 +29,7 @@
 			"dependsOn": ["^build", "docs:gen", "previews:gen"],
 			"env": [
 				"ENV_STYLES_ENV",
+				"VERCEL",
 				"VERCEL_BRANCH_URL",
 				"VERCEL_ENV",
 				"VERCEL_GIT_COMMIT_REF",

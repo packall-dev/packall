@@ -1,0 +1,33 @@
+{
+	"base": "ebbd347eff1c9f3157cc23dca7ec7c9dc9403f1d",
+	"files": {
+		"0.6.0/getting-started.mdx": "c14c56e62d4102ff0b8aa41406663a837becabe134c516e86a219aad77be3445",
+		"0.6.0/index.mdx": "aa366762e4c721e99fa93deb21e54f8e219aa92abe0b9880aa62dbda99ba2d4f",
+		"0.6.0/meta.json": "3121f62902291eb2feb2d5efd1508e67e57a953c5d7eb348fc7baa2410daa74d",
+		"0.6.0/troubleshooting.mdx": "e8231312a28c7c8f1aa2bee0006087d99f16538482d5e4f126a8961b1e93dfa5",
+		"0.6.0/versions.json": "526327a16a94833fd236b79263529a7efd0fba20f7207987bb3359a736b9c55f",
+		"0.6.0/api/index.mdx": "db6a4f286aa1ec5b1f123ea44bcc91da421b7840c254ca2a72305371e5c9df87",
+		"0.6.0/changelog/cli.mdx": "a41535f0244ff426710f09499debf63eeaa80cab270b9c2b8716f0982f1ad57c",
+		"0.6.0/changelog/core.mdx": "ddee454c1df7467eb1d83ef7e28578b07ab6c7f73c59bbcc6ff235a9a1c88f90",
+		"0.6.0/changelog/registry-npm.mdx": "7fec4b4193b3246b64d654381ae76e8ba4e648f507936f6f6d54a02be9468998",
+		"0.6.0/changelog/web.mdx": "fb00c32137c94732b45958b7b1835d9d657458cfe3fa0bbe0ec1f40aafc99c3b",
+		"0.6.0/guides/ci.mdx": "63604de877ec58643603b3075b656272d131460a3b37bd3d1812bddd5c66829a",
+		"0.6.0/guides/from-a-file.mdx": "7751e1040ee46990a2652706fefb603ac18811e29ddb5cd3a1d340faee25e974",
+		"0.6.0/guides/importing.mdx": "3edbc1a34284adef91bd2fdc4229c2d757ca930585b61762c7f8c6f7da989844",
+		"0.6.0/guides/layouts.mdx": "bac08feb261bae930ec534cf98acad23432857020df4166c0ae4816ce6cbcac3",
+		"0.6.0/guides/meta.json": "38253eb5c841c8c9f5b958b3c23d63c34925796388f2044634a643406cbb2088",
+		"0.6.0/guides/private-registries.mdx": "8bc7a537fd1377e93763d394008b9e676a34ec05f7c2b1ec33f3eb925fa0c595",
+		"0.6.0/guides/versions-and-platforms.mdx": "0ac16e143fdf8d7fd046f0e6ccda00d9c00f6b9b79990543bb6da1d90bc989ea",
+		"0.6.0/reference/cli.mdx": "875ab60e202b4b29288d3a51bcf4bc8a497c867fd677695cb88980c80486dfd2",
+		"0.6.0/reference/json.mdx": "0a134404b574cf94cdeaeb2885c26c0a3bd06b79d32796fbb15285a1be048c3d",
+		"api/cli/0.6.0/index.mdx": "7c61375acff71eee729d5d798d2a9b0da537eb788afb0ed95f0fc6705ae03e69",
+		"api/cli/0.6.0/meta.json": "f7a056a39b1514d0d4f1d88759c13cf865999247acde96ca61297bd2eed5cac2",
+		"api/cli/0.6.0/node.mdx": "bf1be6dbb996f148c67ffd9829ab0007a46d3440a92250af1329c478085bdb0d",
+		"api/core/0.6.0/index.mdx": "d7996485ef6a0e3f724bc10e89e775ea8193ce520bb20d95d2096ea47d021fdb",
+		"api/core/0.6.0/meta.json": "f7a056a39b1514d0d4f1d88759c13cf865999247acde96ca61297bd2eed5cac2",
+		"api/core/0.6.0/node.mdx": "bd3adfd3881f7f499d601ff288c3174020982aee79de361dd9736c7cbed3ef17",
+		"api/registry-npm/0.6.0/index.mdx": "713929551a6b4a79ff1209e33e38118c9dea43caeeb648108db7eba7849a07f2",
+		"api/registry-npm/0.6.0/meta.json": "f7a056a39b1514d0d4f1d88759c13cf865999247acde96ca61297bd2eed5cac2",
+		"api/registry-npm/0.6.0/node.mdx": "1deaac0ffbccb1e7c1672a4e221490b1c3ffff7e01b99d4ffc37dfc67f1cbda5"
+	}
+}

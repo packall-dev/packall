@@ -1,10 +1,17 @@
-import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
+import {
+	useRouterState,
+	createRootRoute,
+	HeadContent,
+	Outlet,
+	Scripts,
+} from "@tanstack/react-router";
 import { RootProvider } from "fumadocs-ui/provider/tanstack";
 import { Toaster } from "sonner";
 
 import type { PropsWithChildren } from "react";
 
 import { iconLinks } from "@/configs/icons.config";
+import { docsTag, stableDocsPath } from "@/features/docs/versions";
 import { AnalyticsScript } from "@/lib/analytics";
 import { TooltipProvider } from "@/ui/components/tooltip";
 
@@ -37,6 +44,7 @@ function RootComponent() {
 
 function RootDocument(props: PropsWithChildren) {
 	const { children } = props;
+	const pathname = useRouterState({ select: (state) => state.location.pathname });
 
 	return (
 		// `suppressHydrationWarning` because the theme is applied to <html> before
@@ -54,7 +62,18 @@ function RootDocument(props: PropsWithChildren) {
 					 * pages are static; the search box should not be the one
 					 * thing on the site that needs a server.
 					 */}
-					<RootProvider search={{ options: { type: "static" } }}>
+					<RootProvider
+						search={{
+							options: {
+								type: "static",
+								defaultTag: docsTag(
+									stableDocsPath(
+										pathname.startsWith("/docs") ? pathname : "/docs",
+									),
+								),
+							},
+						}}
+					>
 						{children}
 						<Toaster richColors position={"bottom-right"} theme={"system"} />
 					</RootProvider>

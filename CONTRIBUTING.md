@@ -37,6 +37,10 @@ the diff: the formatter also sorts imports.
 notice, including changes to exported symbols' doc comments, which appear in the generated API
 reference on the site. Changes that only touch tests, notes or repository metadata need none.
 
+For a documentation release, follow [the edition workflow](notes/documentation.md#versioned-editions).
+Working references stay generated; numbered editions preserve the released source, flags and
+changelogs and are committed. Capture them before changing the corresponding source again.
+
 ## Working on the code
 
 `pnpm run dev` serves the docs site and the browser runner. `pnpm run cli` rebuilds `@packall/cli` and runs

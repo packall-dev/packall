@@ -1,4 +1,4 @@
-import { createFileRoute, notFound } from "@tanstack/react-router";
+import { createFileRoute, notFound, redirect } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { useFumadocsLoader } from "fumadocs-core/source/client";
 import { DocsBody, DocsDescription, DocsPage, DocsTitle } from "fumadocs-ui/layouts/docs/page";
@@ -7,12 +7,16 @@ import { Suspense, use } from "react";
 
 import { appConfig } from "@/configs/app.config";
 import { docs, PageFeedback, source, useMDXComponents } from "@/features/docs";
+import { stableDocsPath } from "@/features/docs/versions";
 import { DocsFrame } from "@/layouts/docs";
 import { LINK_PREVIEWS_PATH, seo } from "@/lib/seo";
 
 export const Route = createFileRoute("/docs/$")({
 	component: Page,
 	loader: async ({ params }) => {
+		const requested = `/docs${params._splat ? `/${params._splat}` : ""}`;
+		const stable = stableDocsPath(requested);
+		if (stable !== requested) throw redirect({ href: stable });
 		const slugs = params._splat?.split("/") ?? [];
 		const data = await serverLoader({ data: slugs });
 		await docs.getPage(data.path)?.preload();
@@ -71,7 +75,12 @@ function Content(props: ContentProps) {
 				</>
 			)}
 			<DocsBody>
-				<MDX components={useMDXComponents()} />
+				<MDX
+					components={useMDXComponents(
+						undefined,
+						`/docs/${path.replace(/\.mdx?$/, "").replace(/\/index$/, "")}`,
+					)}
+				/>
 			</DocsBody>
 		</DocsPage>
 	);

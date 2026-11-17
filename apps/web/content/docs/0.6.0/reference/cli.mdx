@@ -1,0 +1,336 @@
+---
+title: Options
+description: Every flag, grouped the way --help groups them.
+---
+
+```
+packall [flags] <spec...>
+```
+
+Everything below is also available as `packall --help`, and as controls in the
+[browser runner](/run) — all three are read from the same declaration, so they cannot
+describe different tools.
+
+## Specs
+
+A spec is a package name with an optional selector, exactly as `npm install` takes it:
+
+| Spec              | Resolves to                     |
+| ----------------- | ------------------------------- |
+| `lodash`          | the latest published version    |
+| `react@19.2.8`    | that exact version              |
+| `@babel/core@^7`  | the best match for the range    |
+| `typescript@next` | whatever the dist-tag points at |
+
+Quote anything with a `^` or a leading `@`. PowerShell reads a bare `@` as an operator,
+so `packall @babel/core` is a parse error there.
+
+Specs can come from a file instead — see [Bundle from a file](/docs/0.6.0/guides/from-a-file).
+
+## Input
+
+Where the list of packages comes from.
+
+<div className="not-prose my-6 divide-y divide-fd-border rounded-lg border">
+	<div className="grid gap-1 p-4 sm:grid-cols-[16rem_1fr] sm:gap-6">
+		<div>
+			<code className="text-sm font-medium">--file, -f PATH</code>
+		</div>
+		<div className="text-sm text-fd-muted-foreground">
+			Read specs from a file: a package.json (bundles its dependencies), a lockfile (bundles
+			the versions it pins), or one spec per line with # and // comments. Detected by content,
+			not extension
+		</div>
+	</div>
+	<div className="grid gap-1 p-4 sm:grid-cols-[16rem_1fr] sm:gap-6">
+		<div>
+			<code className="text-sm font-medium">--prod</code>
+			<p className="mt-1 text-xs text-fd-muted-foreground">Requires --file</p>
+		</div>
+		<div className="text-sm text-fd-muted-foreground">
+			With --file &lt;package.json&gt;, skip devDependencies
+			<span className="text-fd-foreground"> (default: false)</span>
+		</div>
+	</div>
+	<div className="grid gap-1 p-4 sm:grid-cols-[16rem_1fr] sm:gap-6">
+		<div>
+			<code className="text-sm font-medium">--lockfile MODE</code>
+		</div>
+		<div className="text-sm text-fd-muted-foreground">
+			With --file &lt;package.json&gt;: detect finds a sibling lockfile (default) · off never
+			does · npm, pnpm or bun requires that one · or pass a path
+			<span className="text-fd-foreground"> (default: detect)</span>
+		</div>
+	</div>
+</div>
+
+## Output
+
+Where bundles are written and what shape they take. `--layout` is the one most runs
+care about; see [Output layouts](/docs/0.6.0/guides/layouts).
+
+<div className="not-prose my-6 divide-y divide-fd-border rounded-lg border">
+	<div className="grid gap-1 p-4 sm:grid-cols-[16rem_1fr] sm:gap-6">
+		<div>
+			<code className="text-sm font-medium">--out, -o DIR</code>
+		</div>
+		<div className="text-sm text-fd-muted-foreground">
+			Directory to write bundles into (default: the current directory)
+			<span className="text-fd-foreground"> (default: .)</span>
+		</div>
+	</div>
+	<div className="grid gap-1 p-4 sm:grid-cols-[16rem_1fr] sm:gap-6">
+		<div>
+			<code className="text-sm font-medium">--layout</code>
+		</div>
+		<div className="text-sm text-fd-muted-foreground">
+			per-spec: one tarball per package (default) · single: one deduplicated tarball · dir:
+			unpacked tree · flat: one directory of tarballs, no nesting
+			<span className="text-fd-foreground"> (per-spec · single · dir · flat)</span>
+		</div>
+	</div>
+	<div className="grid gap-1 p-4 sm:grid-cols-[16rem_1fr] sm:gap-6">
+		<div>
+			<code className="text-sm font-medium">--layout-threshold N</code>
+		</div>
+		<div className="text-sm text-fd-muted-foreground">
+			Switch to --layout single above N archives, or at 2x duplication, without asking. Omit
+			to be asked instead at 20; pass 0 to neither ask nor switch
+		</div>
+	</div>
+	<div className="grid gap-1 p-4 sm:grid-cols-[16rem_1fr] sm:gap-6">
+		<div>
+			<code className="text-sm font-medium">--archive-name NAME</code>
+			<p className="mt-1 text-xs text-fd-muted-foreground">Requires --layout single</p>
+		</div>
+		<div className="text-sm text-fd-muted-foreground">
+			Base name for the archive in --layout single
+		</div>
+	</div>
+	<div className="grid gap-1 p-4 sm:grid-cols-[16rem_1fr] sm:gap-6">
+		<div>
+			<code className="text-sm font-medium">--force</code>
+		</div>
+		<div className="text-sm text-fd-muted-foreground">
+			Replace any existing output file. --no-force refuses instead. Omit to be asked per file
+		</div>
+	</div>
+	<div className="grid gap-1 p-4 sm:grid-cols-[16rem_1fr] sm:gap-6">
+		<div>
+			<code className="text-sm font-medium">--force-spec SPEC</code>
+		</div>
+		<div className="text-sm text-fd-muted-foreground">
+			Always replace these specs, whatever --force says about the rest, e.g. --force-spec
+			tsdown esbuild@0.21.5
+		</div>
+	</div>
+	<div className="grid gap-1 p-4 sm:grid-cols-[16rem_1fr] sm:gap-6">
+		<div>
+			<code className="text-sm font-medium">--print-absolute-path</code>
+		</div>
+		<div className="text-sm text-fd-muted-foreground">
+			Report full paths instead of ones relative to the current directory
+			<span className="text-fd-foreground"> (default: false)</span>
+		</div>
+	</div>
+	<div className="grid gap-1 p-4 sm:grid-cols-[16rem_1fr] sm:gap-6">
+		<div>
+			<code className="text-sm font-medium">--json</code>
+		</div>
+		<div className="text-sm text-fd-muted-foreground">
+			Emit a machine-readable summary on stdout
+			<span className="text-fd-foreground"> (default: false)</span>
+		</div>
+	</div>
+</div>
+
+## Selection
+
+Which versions and which platforms end up in the closure. The defaults are chosen so
+the bundle installs on a machine that is not yours — see
+[Versions and platforms](/docs/0.6.0/guides/versions-and-platforms) for why.
+
+<div className="not-prose my-6 divide-y divide-fd-border rounded-lg border">
+	<div className="grid gap-1 p-4 sm:grid-cols-[16rem_1fr] sm:gap-6">
+		<div>
+			<code className="text-sm font-medium">--all-versions</code>
+		</div>
+		<div className="text-sm text-fd-muted-foreground">
+			Bundle every published version matching a range, not just the best match
+			<span className="text-fd-foreground"> (default: false)</span>
+		</div>
+	</div>
+	<div className="grid gap-1 p-4 sm:grid-cols-[16rem_1fr] sm:gap-6">
+		<div>
+			<code className="text-sm font-medium">--max-versions N</code>
+			<p className="mt-1 text-xs text-fd-muted-foreground">Requires --all-versions true</p>
+		</div>
+		<div className="text-sm text-fd-muted-foreground">
+			With --all-versions, keep at most the N newest matching versions
+		</div>
+	</div>
+	<div className="grid gap-1 p-4 sm:grid-cols-[16rem_1fr] sm:gap-6">
+		<div>
+			<code className="text-sm font-medium">--include-prerelease</code>
+		</div>
+		<div className="text-sm text-fd-muted-foreground">
+			Let prereleases satisfy ranges
+			<span className="text-fd-foreground"> (default: false)</span>
+		</div>
+	</div>
+	<div className="grid gap-1 p-4 sm:grid-cols-[16rem_1fr] sm:gap-6">
+		<div>
+			<code className="text-sm font-medium">--optional</code>
+		</div>
+		<div className="text-sm text-fd-muted-foreground">
+			Follow optionalDependencies. On by default — this is where per-platform native binaries
+			live<span className="text-fd-foreground"> (default: true)</span>
+		</div>
+	</div>
+	<div className="grid gap-1 p-4 sm:grid-cols-[16rem_1fr] sm:gap-6">
+		<div>
+			<code className="text-sm font-medium">--peer</code>
+		</div>
+		<div className="text-sm text-fd-muted-foreground">
+			Follow non-optional peerDependencies
+			<span className="text-fd-foreground"> (default: true)</span>
+		</div>
+	</div>
+	<div className="grid gap-1 p-4 sm:grid-cols-[16rem_1fr] sm:gap-6">
+		<div>
+			<code className="text-sm font-medium">--platform LIST</code>
+		</div>
+		<div className="text-sm text-fd-muted-foreground">
+			Restrict optional deps to these platforms. An OS alone takes every arch: win32,linux ·
+			linux-x64 · linux-x64-musl (default: all)
+		</div>
+	</div>
+</div>
+
+## Registry
+
+Where packages are fetched from, and how patiently. See
+[Private registries](/docs/0.6.0/guides/private-registries).
+
+<div className="not-prose my-6 divide-y divide-fd-border rounded-lg border">
+	<div className="grid gap-1 p-4 sm:grid-cols-[16rem_1fr] sm:gap-6">
+		<div>
+			<code className="text-sm font-medium">--registry, -r URL</code>
+		</div>
+		<div className="text-sm text-fd-muted-foreground">
+			Registry to fetch from. Outranks every other source, including npm_config_registry
+			(default: your .npmrc)
+		</div>
+	</div>
+	<div className="grid gap-1 p-4 sm:grid-cols-[16rem_1fr] sm:gap-6">
+		<div>
+			<code className="text-sm font-medium">--npmrc PATH</code>
+		</div>
+		<div className="text-sm text-fd-muted-foreground">
+			Explicit .npmrc to read registries and credentials from. npm_config_registry in the
+			environment still outranks its registry= line
+		</div>
+	</div>
+	<div className="grid gap-1 p-4 sm:grid-cols-[16rem_1fr] sm:gap-6">
+		<div>
+			<code className="text-sm font-medium">--rewrite-tarball-host</code>
+		</div>
+		<div className="text-sm text-fd-muted-foreground">
+			Fetch tarballs from --registry rather than the URL the registry returned
+			<span className="text-fd-foreground"> (default: false)</span>
+		</div>
+	</div>
+	<div className="grid gap-1 p-4 sm:grid-cols-[16rem_1fr] sm:gap-6">
+		<div>
+			<code className="text-sm font-medium">--timeout MS</code>
+		</div>
+		<div className="text-sm text-fd-muted-foreground">
+			Ceiling on every network wait: connecting, the preflight check, and each request.
+			Prevents an unreachable registry hanging the run
+			<span className="text-fd-foreground"> (default: 10000)</span>
+		</div>
+	</div>
+	<div className="grid gap-1 p-4 sm:grid-cols-[16rem_1fr] sm:gap-6">
+		<div>
+			<code className="text-sm font-medium">--retries N</code>
+		</div>
+		<div className="text-sm text-fd-muted-foreground">
+			Retries for transient failures (5xx, 429, dropped connections)
+			<span className="text-fd-foreground"> (default: 3)</span>
+		</div>
+	</div>
+	<div className="grid gap-1 p-4 sm:grid-cols-[16rem_1fr] sm:gap-6">
+		<div>
+			<code className="text-sm font-medium">--concurrency, -c N</code>
+		</div>
+		<div className="text-sm text-fd-muted-foreground">
+			Simultaneous registry requests<span className="text-fd-foreground"> (default: 10)</span>
+		</div>
+	</div>
+</div>
+
+## Other
+
+<div className="not-prose my-6 divide-y divide-fd-border rounded-lg border">
+	<div className="grid gap-1 p-4 sm:grid-cols-[16rem_1fr] sm:gap-6">
+		<div>
+			<code className="text-sm font-medium">--dry-run</code>
+		</div>
+		<div className="text-sm text-fd-muted-foreground">
+			Resolve and report what would be bundled, downloading nothing
+			<span className="text-fd-foreground"> (default: false)</span>
+		</div>
+	</div>
+	<div className="grid gap-1 p-4 sm:grid-cols-[16rem_1fr] sm:gap-6">
+		<div>
+			<code className="text-sm font-medium">--verify</code>
+		</div>
+		<div className="text-sm text-fd-muted-foreground">
+			Check every tarball against the registry&#x27;s checksum
+			<span className="text-fd-foreground"> (default: true)</span>
+		</div>
+	</div>
+	<div className="grid gap-1 p-4 sm:grid-cols-[16rem_1fr] sm:gap-6">
+		<div>
+			<code className="text-sm font-medium">--quiet, -q</code>
+		</div>
+		<div className="text-sm text-fd-muted-foreground">
+			Only report warnings and errors
+			<span className="text-fd-foreground"> (default: false)</span>
+		</div>
+	</div>
+	<div className="grid gap-1 p-4 sm:grid-cols-[16rem_1fr] sm:gap-6">
+		<div>
+			<code className="text-sm font-medium">--interactive, -i</code>
+		</div>
+		<div className="text-sm text-fd-muted-foreground">
+			Choose from what the resolution actually found — platforms, layout — instead of guessing
+			flags up front<span className="text-fd-foreground"> (default: false)</span>
+		</div>
+	</div>
+	<div className="grid gap-1 p-4 sm:grid-cols-[16rem_1fr] sm:gap-6">
+		<div>
+			<code className="text-sm font-medium">--yes, -y</code>
+		</div>
+		<div className="text-sm text-fd-muted-foreground">
+			Never prompt; take the default for any question
+			<span className="text-fd-foreground"> (default: false)</span>
+		</div>
+	</div>
+</div>
+
+## Global flags
+
+| Flag                                  |                                    |
+| ------------------------------------- | ---------------------------------- |
+| `--help`, `-h`                        | Show help and exit `0`.            |
+| `--version`, `-v`                     | Show the version and exit `0`.     |
+| `--wizard`                            | Build the command through prompts. |
+| `--completions <bash\|zsh\|fish\|sh>` | Print a shell completion script.   |
+| `--log-level <level>`                 | Minimum log level.                 |
+
+## Exit codes
+
+`0` on success, including a dry run that wrote nothing. `1` on any failure — a bad flag,
+an unreachable registry, a package that does not exist, an integrity mismatch, or a
+refused overwrite.

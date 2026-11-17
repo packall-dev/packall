@@ -13,6 +13,8 @@ import { shellCommands } from "../src/features/runner/shell/commands";
 import { runEvent } from "../src/features/runner/shell/usage";
 import { RunOutcome } from "../src/lib/browser";
 
+vi.mock("../src/configs/analytics.config", () => ({ analyticsConfig: { enabled: true } }));
+
 const completed = { outcome: RunOutcome.Completed, exitCode: 0, hasRun: true };
 const failed = { ...completed, exitCode: 1 };
 

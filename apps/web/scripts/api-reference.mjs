@@ -79,18 +79,29 @@ try {
 	// Each package's folder is rebuilt rather than written over, so a subpath
 	// that stops existing stops having a page — an orphan here is a documented
 	// export that is not exported any more, which is worse than a missing one.
-	// `index.mdx` beside them is authored and is not ours to remove.
+	// Released version folders must survive regeneration.
 	await Promise.all(
-		packages.map((pkg) => fs.rm(path.join(outDir, pkg.slug), { recursive: true, force: true })),
+		packages.map((pkg) =>
+			fs.rm(path.join(outDir, pkg.slug, "main"), { recursive: true, force: true }),
+		),
 	);
 	await fs.mkdir(outDir, { recursive: true });
+	await Promise.all(
+		packages.map(async (pkg) => {
+			await fs.mkdir(path.join(outDir, pkg.slug, "main"), { recursive: true });
+			await fs.writeFile(
+				path.join(outDir, pkg.slug, "main/meta.json"),
+				JSON.stringify({ title: `Main (${pkg.version})`, root: "package-version" }),
+			);
+		}),
+	);
 
 	// Collected in sequence because every package shares one type-checker
 	// session, then written together because the files do not.
 	const pages = [];
 
 	for (const pkg of packages) {
-		const dir = path.join(outDir, pkg.slug);
+		const dir = path.join(outDir, pkg.slug, "main");
 
 		pages.push({
 			file: path.join(dir, "index.mdx"),
@@ -155,6 +166,7 @@ async function readPackage(dir) {
 	}
 
 	return {
+		version: manifest.version,
 		slug: manifest.name.split("/").at(-1),
 		specifier: main.specifier,
 		description: manifest.description,

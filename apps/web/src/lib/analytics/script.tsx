@@ -9,7 +9,7 @@ import { analyticsConfig } from "@/configs/analytics.config";
  */
 export function AnalyticsScript() {
 	const { websiteId, tag, scriptSrc } = analyticsConfig;
-	if (!websiteId) return null;
+	if (!analyticsConfig.enabled || !websiteId) return null;
 
 	// Rendered in the document rather than returned from a route's `head`,
 	// which replaced the element on every navigation. Each replacement ran the
