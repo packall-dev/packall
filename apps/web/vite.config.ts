@@ -10,7 +10,7 @@ import { nitro } from "nitro/vite";
 import { defineConfig, loadEnv } from "vite";
 
 import { analyticsDeployment } from "./src/configs/analytics-deployment.ts";
-import { stableDocsPath } from "./src/features/docs/versions.ts";
+import { legacyDocsPaths } from "./src/features/docs/versions.ts";
 
 /**
  * Where env.style writes the tinted favicon. Not exported by the package, so it
@@ -96,23 +96,18 @@ export default defineConfig(({ mode }) => {
 				pages: [
 					{ path: "/api/search" },
 					{ path: "/docs" },
+					...legacyDocsPaths.map((path) => ({ path })),
 					...readdirSync(new URL("./content/docs", import.meta.url), { recursive: true })
 						.filter(
 							(file): file is string =>
 								typeof file === "string" && /\.mdx?$/.test(file),
 						)
-						.flatMap((file) => {
-							const path = `/docs/${file
+						.map((file) => ({
+							path: `/docs/${file
 								.replaceAll("\\", "/")
 								.replace(/\.mdx?$/, "")
-								.replace(/\/index$/, "")}`;
-							const legacy = path
-								.replace(/(\/docs\/api\/[^/]+)\/[^/]+/, "$1")
-								.replace(/^\/docs\/\d[^/]*/, "/docs");
-							return path !== legacy && stableDocsPath(legacy) === path
-								? [{ path }, { path: legacy }]
-								: [{ path }];
-						}),
+								.replace(/(?:^|\/)index$/, "")}`.replace(/\/$/, ""),
+						})),
 				],
 			}),
 			nitro(),

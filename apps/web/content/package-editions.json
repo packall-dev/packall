@@ -1,0 +1,54 @@
+{
+	"cli": {
+		"default": "0.6.0",
+		"editions": {
+			"0.6.0": {
+				"links": {
+					"cli": "0.6.0",
+					"core": "0.6.0",
+					"registry-npm": "0.6.0",
+					"web": "0.4.3"
+				}
+			}
+		}
+	},
+	"core": {
+		"default": "0.6.0",
+		"editions": {
+			"0.6.0": {
+				"links": {
+					"cli": "0.6.0",
+					"core": "0.6.0",
+					"registry-npm": "0.6.0",
+					"web": "0.4.3"
+				}
+			}
+		}
+	},
+	"registry-npm": {
+		"default": "0.6.0",
+		"editions": {
+			"0.6.0": {
+				"links": {
+					"cli": "0.6.0",
+					"core": "0.6.0",
+					"registry-npm": "0.6.0",
+					"web": "0.4.3"
+				}
+			}
+		}
+	},
+	"web": {
+		"default": "0.4.3",
+		"editions": {
+			"0.4.3": {
+				"links": {
+					"cli": "0.6.0",
+					"core": "0.6.0",
+					"registry-npm": "0.6.0",
+					"web": "0.4.3"
+				}
+			}
+		}
+	}
+}

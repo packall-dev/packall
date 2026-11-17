@@ -3,6 +3,8 @@ import { pageSchema } from "fumadocs-core/source/schema";
 import { defineDocs } from "fumadocs-mdx/macro";
 import { z } from "zod";
 
+import { packageNavigation } from "./versions";
+
 const DOCS_ROUTE = "/docs";
 
 export const docs = defineDocs({
@@ -18,4 +20,5 @@ export const docs = defineDocs({
 export const source = loader({
 	source: docs.toFumadocsSource(),
 	baseUrl: DOCS_ROUTE,
+	pageTree: { transformers: [packageNavigation] },
 });

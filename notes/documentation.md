@@ -1,233 +1,123 @@
 # Documentation
 
-How the docs on the site are organised, what generates what, and the decisions that
-are easy to undo by accident.
+## Versioned editions
 
-## The rest of `notes/`
+Documentation versions belong to packages, never to the site as a whole. The current
+matching package versions are coincidental and must not be used to couple their docs.
 
-Four documents, each answering one question. This is the whole of the project's permanent
-documentation. At the repository root, `README.md` introduces the project, `CONTRIBUTING.md`,
-`SECURITY.md` and `CODE_OF_CONDUCT.md` are for contributors, and everything else is tooling.
+- `/docs` is an unversioned package directory. General material can live outside package roots.
+- `/docs/cli/<semver>/` owns command usage, flags, JSON output, behavior guides and troubleshooting.
+- `/docs/core/<semver>/` owns the engine API and integration guidance.
+- `/docs/registry-npm/<semver>/` owns npm backend APIs and its history.
+- `/docs/web/<semver>/` owns website release history.
 
-| Note                               | Answers                                                |
-| ---------------------------------- | ------------------------------------------------------ |
-| [requirements.md](requirements.md) | What must this do, and what must hold?                 |
-| [decisions.md](decisions.md)       | What was settled, and what was the alternative?        |
-| [traps.md](traps.md)               | What cost a day to find, and must not be rediscovered? |
-| documentation.md                   | How are the docs organised, and what generates what?   |
+Each package's default, edition list and recorded cross-package links are declared independently
+in `apps/web/content/package-editions.json`. Edition keys are exact released semvers. The only
+permitted temporary working edition is `next`; none is populated by this main MR. There are no
+`main` editions or aliases. Updating CLI's default or adding a CLI edition must not change core's
+default, available versions, history, or recorded dependency links.
 
-## The four surfaces
+Fumadocs folders have nested typed roots: package folders use `root: "package"`, and their
+edition folders use `root: "version"`. Each package has an index so native Fumadocs emits the
+outer package dropdown. Its URL resolves to that package's default. The inner dropdown lists
+only that package's editions and preserves the relative page when switching versions.
 
-| Surface       | Answers                          | Where                           |
-| ------------- | -------------------------------- | ------------------------------- |
-| Guides        | how and why to do something      | `content/docs/main/*`           |
-| `/run`        | what it does when you run it     | the browser runner              |
-| API reference | what is exposed programmatically | `content/docs/api/*/main/*`     |
-| Changelog     | what changed in each release     | `content/docs/main/changelog/*` |
+The page-tree transformer removes file-path projection references from package roots only,
+after construction. Otherwise native projection would silently copy a coincidentally equal
+version into another package. Version roots keep their references and native page projection.
+Both dropdowns are rendered by Fumadocs, without a custom selector.
 
-The first three follow **learn → try → integrate**. Their pages link in that direction:
-a guide names the command, `/run` is where you can try one, and the API page shows the
-same thing from code.
+## Links, search and static output
 
-**Examples are not runnable, deliberately.** An earlier revision gave every example a
-Run button that opened it in `/run`, with the link parsed back out of the command text so
-the two could not drift. It was removed: the docs point at the runner, and the runner
-takes a pasted command. `features/runner/parse.ts` and its test went with it — nothing
-else needed a command-line reader.
+`content/legacy-docs.json` explicitly assigns each supported old path to its owning package
+and page. Unqualified old paths use that package's default. Old package-qualified API paths redirect to the exact relocated package snapshot. The
+unreleased global and main edition paths are removed. Queries and fragments survive redirects.
+
+Inside a package edition, an unqualified link to the same package keeps the current edition.
+A cross-package link uses the target version recorded in the source edition's `links` map,
+or the target package's own default if no association is recorded. It never copies the source
+semver. Explicit semver URLs remain exact. Frozen snapshots qualify their links at capture time.
+
+Search tags are `<package>/<edition>`; general pages use `general`. All editions share a static
+index fetched once on first search. Results filter by the selected package edition; transfer size
+still grows with history. `/api/search`, every MDX page, package defaults and legacy aliases are
+explicitly prerendered. Queries and fragments are excluded from prerender crawling.
+
+`pnpm --filter @packall/web run docs:check` checks static pages, legacy aliases, internal docs
+links, both native dropdowns, and real queries against every package edition in the built index.
+Run it after `pnpm run build --filter=@packall/web`.
 
 ## Nothing is stated twice
 
-Three things are declared once and read everywhere. Each has a generator or a component
-rather than a copy, because a second copy is the one that goes stale.
+Flags come from `packages/cli/src/descriptors.ts`, APIs from package barrels, names and source
+versions from manifests, and changelogs from Changesets. Semver snapshots deliberately record
+those facts at release time instead of reading today's source.
 
-| Fact                                       | Source of truth                                | Read by                                                                   |
-| ------------------------------------------ | ---------------------------------------------- | ------------------------------------------------------------------------- |
-| The flag surface                           | `packages/cli/src/descriptors.ts`              | the parser, the runner's controls, and `<Flags>` on `/docs/reference/cli` |
-| The public API                             | each package's barrel (`index.ts`)             | `scripts/api-reference.mjs` → `content/docs/api/*/main/**`                |
-| A package's name, description and subpaths | its manifest: `name`, `description`, `exports` | `scripts/api-reference.mjs`, and npm                                      |
-| Release history                            | each workspace's `CHANGELOG.md`                | `<include>` in `content/docs/main/changelog/*`                            |
+`docs:gen` validates manifests and subpath descriptions for all packages. For each package
+with a `next` catalog entry and authored `next/meta.json` and `next/index.mdx`, it regenerates
+`content/docs/<package>/next/api/` through TypeScript 7's type checker. Those API directories
+alone are gitignored. Authored next pages, root metadata and catalog entries are committed.
+A new subpath needs a description in `scripts/api-reference.mjs`; unknown subpaths fail.
+Generation runs on each invocation rather than restoring generated next files from cache.
+Run it again after changing public source or TSDoc during a development session.
 
-A subpath's own page description has no manifest field, so the generator keeps those in a
-small map and fails on a subpath the map does not cover. The generator reads source
-rather than what `exports` points at, and finds a subpath's entry through the
-`@packall/dev.src` condition tsdown writes beside each `default`. An export without that
-condition, such as `./package.json`, is not a module and gets no page, and neither does an
-executable such as `./bin`.
+On this main MR no next edition is configured or populated. Generation validates exports and
+writes zero pages; production serves committed semver snapshots. It creates no candidate tree
+or main edition. After main merge, release success and approved main-to-next sync, populate
+each affected package's next root from that branch's actual content and add its next catalog
+entry. Generation then becomes active only for those packages. Deployment branch detection
+does not activate it.
 
-## Working API references are generated, and not committed
+## Historical fidelity
 
-`scripts/api-reference.mjs` is turbo's `docs:gen` task, and `dev` and `build` both
-depend on it, so the pages are always present and always current. It is a task rather
-than a `&&` in front of the two scripts so that turbo knows it ran, what it read and what
-it wrote — a second `dev` after a `build` skips it, and a changed TSDoc comment does not.
-The working package folders are gitignored — committing them would keep a second copy of the source in step by
-hand. `turbo run docs:gen` runs it alone.
+Semver editions are committed and immutable. Flags are static rendered markup and includes
+are expanded. Numbered folders are excluded from routine formatting to avoid rewriting history.
 
-**A package is a folder and its subpath exports sit inside it**, the way they sit inside
-its `package.json`: `@packall/core/node` under `@packall/core` rather than beside it.
-Nothing declares that. Fumadocs names a folder from its `index.mdx` and makes that page
-the folder's own link, so the structure falls out of the file layout.
+The first snapshots preserve main at `ebbd347eff1c9f3157cc23dca7ec7c9dc9403f1d`, before setup
+or the web version bump. CLI/core/registry-npm were each 0.6.0 and web was 0.4.3. They were
+relocated into their owning package roots. The fidelity fixture retains original paths/digests
+and content digests that normalize documentation URLs only, so relocation cannot hide changed
+prose, flags, signatures or release notes. The recorded predecessor commit permits audit of the
+URL migration. The original mixed integration page is partitioned between core and CLI; the
+fidelity test reconstructs it in order before checking its digest. Navigation metadata is separate from historical content.
 
-The authored overview is `content/docs/main/api.mdx`. The generator removes only each
-package's `main/` folder; numbered API editions remain untouched.
+## Releasing one package's complete next edition
 
-## Changelog
+1. Finish that package's source and next guides. Follow CONTRIBUTING's changeset/version commit
+   rules; the package's own bumped manifest supplies the target exact semver.
+2. Run `pnpm exec turbo run docs:gen --filter=@packall/web` in the release checkout to refresh
+   configured next APIs. Pin the releasing package's next `links` map to exact released editions
+   of other packages it documents. Cross-package next links cannot become historical dependencies.
+3. Run `pnpm --filter @packall/web exec tsx scripts/capture-docs.tsx <package>`. It copies that
+   package's complete next tree, generated APIs and assets included, to its manifest semver.
+   It expands includes, renders Flags from that checkout, qualifies links, records file digests,
+   and sets only this package's default. It refuses to overwrite an existing edition.
+4. Next remains configured and editable, with its live includes/Flags and API generation target.
+   Continue development there. No other package's catalog or history changes; releasing CLI does
+   not manufacture a matching core edition.
+5. Run verify, zero-warning lint, generation, production build and docs:check. Review and commit
+   the snapshot and catalog change. Snapshot digests detect later drift.
 
-`content/docs/main/changelog/` has one small MDX page per workspace. Fumadocs derives the
-folder's navigation from those pages. Each uses `<include>` to read its `CHANGELOG.md`
-during the build. Changesets owns those files, so a version bump reaches the docs without
-a second copy of its notes. The included file starts with a package heading, so these
-pages set `hidePageHeader: true` to avoid rendering another title and description.
+## Next is held
 
-## `meta.json` only where it buys something
+After approved main merge, main release success and main-to-next sync, a separate next-branch
+change may populate each affected package's `next` edition from that branch's actual content.
+Each package gets its own `next` catalog entry, recorded cross-package links and version root.
+Do not copy main's docs into next as a substitute for next source, or create main editions.
+Do not create a version commit on next; follow the existing ecosystems release policy when
+cutting its release branch. Capture into a semver happens in that release checkout.
 
-Fumadocs derives the tree from the file layout: a folder with `index.mdx` is named from
-that page and links to it, as the API reference does. Without an index, the changelog
-folder groups its pages by name. What Fumadocs cannot derive is **order** — the default
-is the index first, then pages alphabetically, then folders alphabetically.
+## Analytics
 
-Working guide navigation uses two ordering files:
+Docs edition names do not control analytics. Umami requires an actual Vercel deployment,
+`VERCEL_GIT_COMMIT_REF` exactly `main` or `next`, and a nonempty website ID. Script loading and
+custom events share the gate. Tags distinguish main and next. URL queries and fragments remain
+excluded; feature previews and local runs send no pageviews or events.
 
-| File                                 | Why                                                                                                                                             |
-| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `content/docs/main/meta.json`        | Introduction → Getting started → Guides → Reference → Troubleshooting → API reference → Changelog. Alphabetically, Troubleshooting lands third. |
-| `content/docs/main/guides/meta.json` | The guides are a progression, not a list. Alphabetically `ci` comes first, which is the last thing a new reader wants.                          |
+## Repository notes
 
-`reference/` and the API folders have none, because alphabetical is already the order
-they want. Adding one anywhere else should have a reason of the same kind.
-
-## What the generator walks
-
-- **The barrel is the public API.** The generator walks each package's `index.ts` exports
-  rather than the source tree, so a module that is merely reachable does not appear. The
-  barrel does not say so about itself: it is a rule of the repository, recorded in
-  [requirements.md](requirements.md) § NFR-3, not a line of prose per package.
-- **It uses the TypeScript already installed** (`typescript/unstable/sync`, TS 7's own
-  API) rather than a second toolchain. See below for why not `@effect/docgen`.
-
-## `@effect/docgen`, evaluated and not adopted
-
-It is the obvious candidate and it does not fit yet:
-
-- It requires `@since` on **every** public export and errors otherwise. There are none
-  in this repo, so adopting it means tagging ~150 exports first.
-- It peer-depends on `typescript@^5`; this repo is on TypeScript 7.
-- Its markdown layout is the Effect website's, and would need converting to Fumadocs
-  MDX regardless.
-
-What it is genuinely better at is **type-checking `@example` blocks**, which is what
-makes "every example compiles" a fact rather than a hope. There is one `@example` in the
-repo today (`core/src/registry.ts`), so there is nothing yet for it to check.
-
-The sequence, if it is wanted: add `@since` across the public API, write `@example`
-blocks worth checking, then run docgen in CI as the checker. That is a change to
-`packages/*`, not to the site, and it is not part of the docs work.
-
-## Prerendering
-
-Two things in `vite.config.ts` are load-bearing and read as arbitrary:
-
-- **`crawlLinks` needs a link to follow.** Automatic discovery skips parameterised
-  routes, and the docs are one catch-all, so the crawler finds them by following the
-  navigation from `/`.
-- **The prerender `filter` drops query strings and fragments.** A fragment names a place
-  on a page, not a page, and the crawler reads each as one to render. It mattered most
-  for `/run`, where the query _is_ the command: rendering those wrote whichever came last
-  into the static HTML, so a visitor arriving with no query was served somebody else's
-  command until hydration corrected it. The docs no longer link into `/run?…`, but the
-  guard is what makes that safe rather than lucky.
-
-## Search
-
-A static index rather than a route: `/api/search` answers with the whole index and the
-querying happens in the browser, so a purely static host does not ship a dead search box.
-It is named in `prerender.pages` because nothing links to it and the crawler would never
-find it. The index includes every edition and is fetched once when the dialog first opens.
-Generated API references supply most of its text. As editions accumulate, consider excluding
-or truncating API text in the indexer if transfer size becomes a problem; edition tags filter
-results, not the download. Measure from a real `vite build`; `vite dev` recomputes the index
-per request.
-
-**The client wiring is on a deprecation path, knowingly.** `staticGET()` is first-class,
-but `RootProvider`'s `search={{ options: { type: "static" } }}` is marked `@deprecated` in
-`DefaultSearchDialogProps`, and `ClientPreset` says to pass `client: staticClient(…)`
-instead. There is no middle option — `DefaultSearchDialog` takes no `client` prop, so the
-alternative is supplying a whole `SearchDialog` built on
-`useDocsSearch({ client: staticClient() })` and owning its markup as Fumadocs' own moves
-on. The deprecated prop does the recommended thing internally, lazily:
-
-```js
-if (type === "static")
-	client = use(import("fumadocs-core/search/client/orama-static")).staticClient({
-		from: api,
-		locale,
-		tag,
-	});
-```
-
-So it is one line now against a contained component swap later, rather than a custom
-dialog maintained from today. Revisit when the prop is actually removed.
-
-## Versioned editions
-
-The first release preserves main at `ebbd347eff1c9f3157cc23dca7ec7c9dc9403f1d`, before
-this setup or its web version bump. Guides and CLI reference share edition `0.6.0`, the
-CLI manifest version. API editions use each package's own manifest version independently.
-`content/docs/0.6.0/versions.json` records that association. It is also the explicit stable
-mapping used by legacy `/docs` and `/docs/api/<package>` links, including subpaths.
-
-Fumadocs 16.15.5 supports typed roots. Guide edition folders are siblings with
-`root: "release"`; each package's API editions have `root: "package-version"` beneath
-that package. Each package folder is itself a `root: true` boundary, so Fumadocs
-collects version choices only inside the selected package. Without that boundary, it
-recursively groups equally typed versions from every package. The built-in selectors project
-the current page to the same relative path in the selected edition, falling back to its index. No custom version selector is needed.
-`main` is the working edition. There is no `next` content in this setup.
-
-Released MDX is committed. Its changelog includes have been expanded, its `<Flags>`
-components rendered to static markup, and its API pages captured from the pre-setup
-generator. Working guides still read live descriptors and changelogs. Historical pages
-must never import current descriptors or include current changelogs. The fidelity test
-hashes the frozen files; update that baseline only to correct an audited snapshot error. Numbered snapshots are excluded
-from routine formatting, like the source changelogs, so formatter updates cannot rewrite them.
-
-Internal MDX anchors and cards resolve within the current working or released edition.
-Explicitly versioned links remain versioned. Search uses the current guide edition or
-package API edition as its tag, so another edition cannot replace the requested results.
-The build enumerates every MDX page and its stable legacy aliases for prerendering;
-link crawling alone cannot guarantee that an older edition remains reachable.
-
-### Preparing another release
-
-1. Finish the source and documentation changes and run `docs:gen`. Keep the existing
-   released folders untouched. Apply the normal changeset and version commit workflow.
-2. Copy the working guide edition into the new CLI version folder. Expand every changelog
-   include from that release's checkout and materialize every Flags group from that release's
-   descriptors. Keep the original descriptions, defaults, choices and dependencies.
-3. Copy each generated package `main/` into its manifest version folder if that version
-   does not exist. If it exists, compare the bytes and investigate any difference rather
-   than overwriting it. Set numbered roots' titles to their versions and keep their root types.
-4. Write that guide edition's `versions.json` from the package manifests. Qualify its internal
-   guide links with the guide edition and API links with the recorded package versions.
-   Point stable resolution at the new manifest only when that release becomes stable.
-5. Add fidelity hashes for the new files. Run verify, docs generation and a production build;
-   run `pnpm --filter @packall/web run docs:check` to check every edition in static output
-   and query the built search index with edition filters. Check legacy aliases too.
-
-### Populating next after this setup
-
-This work is held until the main MR merges, main's release job succeeds, and main has been
-synced into next. Branch from that synced next, then populate `content/docs/next/` from
-next's actual guides, CLI descriptors and changelogs. Generate APIs from next's source into
-its own working folders. Add the `next` root and link/search context alongside `main`.
-Do not copy main's working docs into next as a substitute for next's content, or add a
-version commit on next. Follow the existing ecosystems release policy for freezing its
-first stable edition. The main MR is usable without this later step.
-
-## Analytics deployments
-
-Umami loads only when Vercel identifies a deployment, `VERCEL_GIT_COMMIT_REF` is exactly
-`main` or `next`, and `VITE_UMAMI_WEBSITE_ID` is nonempty. Environment names do not grant
-permission: a production deployment of a feature branch is still denied. Both automatic
-pageviews and custom events use this gate. Tags are `main` and `next`, independent of the
-production/preview label. Query strings and fragments remain excluded from tracker URLs.
+`requirements.md` defines requirements; `decisions.md` records settled choices; `traps.md` records
+costly bugs; this document owns documentation generation and edition workflow. API source doc
+comments are consumer contracts and never point to notes. The barrel defines the public API.
+`@effect/docgen` is not used: it requires pervasive @since tags and a TypeScript 5 peer dependency,
+while this project uses TypeScript 7. Type-checking future @example blocks can be evaluated separately.

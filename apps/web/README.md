@@ -12,12 +12,16 @@ From the repository root:
 pnpm run dev --filter @packall/web
 ```
 
-`dev` and `build` both depend on turbo's `docs:gen`, which regenerates the API reference
-working pages under `content/docs/api/*/main/` from each package's barrel. Working API pages are gitignored, so the
-task is how they get there. `turbo run docs:gen` runs it alone.
+`dev` and `build` depend on turbo's `docs:gen`. It validates each package's exports and
+regenerates APIs in its configured `content/docs/<package>/next/api/`. Those API folders
+are gitignored; authored next pages and metadata are committed. With no next roots
+configured on main, generation writes nothing and the build serves committed semver
+snapshots. After the approved sync to next, populate next roots from that branch's source.
+Release capture copies a complete package next edition to its own manifest semver, freezes
+flags/includes/links, and leaves next editable. See the edition workflow below.
 
-The site is served at the Vite development URL: the documentation under `/docs`, the
-generated API reference under `/docs/api`, and the interactive runner at `/run`.
+`/docs` lists packages, `/docs/<package>` resolves that package's own default, and `/run`
+is the browser runner. Native package and version dropdowns keep package versions independent.
 
 ## Checks
 

@@ -1,102 +1,109 @@
 import { createHash } from "node:crypto";
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 
 import { FrameworkProvider } from "fumadocs-core/framework";
-import { findProjection } from "fumadocs-core/page-tree";
 import type { VirtualFile } from "fumadocs-core/source";
 import { loader } from "fumadocs-core/source";
-import { metaSchema } from "fumadocs-core/source/schema";
 import { TreeContextProvider, useTabsGroups } from "fumadocs-ui/contexts/tree";
 import { getLayoutTabs } from "fumadocs-ui/layouts/shared";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
 
-import { stableDocsPath, editionLink, docsTag } from "../src/features/docs/versions";
+import type { PackageEditions } from "../src/features/docs/versions";
+import {
+	stableDocsPath,
+	editionLink,
+	docsTag,
+	packageNavigation,
+} from "../src/features/docs/versions";
 import fidelity from "./docs-fidelity.json";
 
-it("resolves legacy URLs explicitly and preserves qualified versions", () => {
-	expect(stableDocsPath("/docs")).toBe("/docs/0.6.0");
-	expect(stableDocsPath("/docs/api/core/node?find=test#layers")).toBe(
-		"/docs/api/core/0.6.0/node?find=test#layers",
-	);
-	expect(stableDocsPath("/docs/guides/ci")).toBe("/docs/0.6.0/guides/ci");
-	expect(stableDocsPath("/docs/api/core/node")).toBe("/docs/api/core/0.6.0/node");
-	expect(stableDocsPath("/docs/api/core/0.5.0/node")).toBe("/docs/api/core/0.5.0/node");
-	expect(editionLink("/docs/reference/cli#output", "/docs/main/guides/ci")).toBe(
-		"/docs/main/reference/cli#output",
-	);
-	expect(editionLink("/docs/api/cli#flags", "/docs/main/api")).toBe("/docs/api/cli/main#flags");
-	expect(editionLink("/run?file=private#output", "/docs/main")).toBe("/run?file=private#output");
-	expect(docsTag("/docs/api/core/0.6.0/node")).toBe("api/core/0.6.0");
-	expect(docsTag("/docs/main/reference/cli")).toBe("main");
-});
-it("uses native Fumadocs roots to project the same page between editions", () => {
-	const source = loader({
-		baseUrl: "/docs",
-		source: {
-			files: ["main", "0.6.0"].flatMap((version) => [
-				{
-					type: "meta" as const,
-					path: `${version}/meta.json`,
-					data: { root: "release", title: version },
-				},
-				{
-					type: "page" as const,
-					path: `${version}/guide.mdx`,
-					data: { title: "Guide" },
-				},
-			]),
+const packages: PackageEditions = {
+	cli: {
+		default: "1.7.0",
+		editions: { "1.7.0": { links: { core: "2.4.1" } }, "1.6.2": { links: { core: "2.3.0" } } },
+	},
+	core: {
+		default: "2.4.1",
+		editions: {
+			"2.4.1": { links: { cli: "1.7.0" } },
+			"2.3.0": { links: { cli: "1.6.2" } },
+			"2.0.0": { links: { cli: "1.6.2" } },
+			"1.7.0": { links: { cli: "1.6.2" } },
 		},
-	});
-	const folders = source.getPageTree().children.filter((node) => node.type === "folder");
-	const from = folders.find((node) => node.name === "main");
-	const to = folders.find((node) => node.name === "0.6.0");
-	if (!from || !to) throw new Error("Missing native version roots");
-	const page = from.children.find((node) => node.type === "page");
-	if (!page || page.type !== "page") throw new Error("Missing page");
-	expect(findProjection(from, to, page)?.url).toBe("/docs/0.6.0/guide");
-});
-it("keeps the pre-setup release bytes immutable and free of live includes or Flags", () => {
-	const root = new URL("../content/docs/", import.meta.url);
-	for (const [path, hash] of Object.entries(fidelity.files)) {
-		const text = readFileSync(new URL(path, root), "utf8").replaceAll("\r\n", "\n");
-		expect(createHash("sha256").update(text).digest("hex")).toBe(hash);
-		expect(text).not.toMatch(/<include>|<Flags\s/);
-	}
-	expect(fidelity.base).toBe("ebbd347eff1c9f3157cc23dca7ec7c9dc9403f1d");
-	expect(readdirSync(new URL("0.6.0/", root))).toContain("versions.json");
-});
+	},
+};
 
-it.each(["core", "cli", "registry-npm"])(
-	"keeps %s API version choices within its package",
+it("resolves package defaults independently and preserves explicit historical links", () => {
+	expect(stableDocsPath("/docs", packages)).toBe("/docs");
+	expect(stableDocsPath("/docs/cli", packages)).toBe("/docs/cli/1.7.0");
+	expect(stableDocsPath("/docs/api/core/node?x=1#layers", packages)).toBe(
+		"/docs/core/2.4.1/api/node?x=1#layers",
+	);
+	expect(editionLink("/docs/api/core/node", "/docs/cli/1.6.2/reference/cli", packages)).toBe(
+		"/docs/core/2.3.0/api/node",
+	);
+	expect(editionLink("/docs/reference/cli", "/docs/cli/1.6.2/guides/ci", packages)).toBe(
+		"/docs/cli/1.6.2/reference/cli",
+	);
+	expect(editionLink("/docs/core/2.0.0/api/node", "/docs/cli/1.6.2", packages)).toBe(
+		"/docs/core/2.0.0/api/node",
+	);
+	expect(editionLink("/run?private#output", "/docs/cli/1.6.2", packages)).toBe(
+		"/run?private#output",
+	);
+	expect(stableDocsPath("/docs/main", packages)).toBe("/docs/main");
+	expect(docsTag("/docs/core/2.4.1/api/node")).toBe("core/2.4.1");
+	expect(docsTag("/docs")).toBe("general");
+	expect(editionLink("/docs/api#run-the-command-itself", "/docs/core/2.3.0", packages)).toBe(
+		"/docs/cli/1.6.2/integration#run-the-command-itself",
+	);
+});
+it("releasing CLI cannot change core defaults, URLs, cross-links or history", () => {
+	const updated = structuredClone(packages);
+	const cli = updated.cli;
+	if (!cli) throw new Error("Missing CLI");
+	cli.default = "1.8.0";
+	cli.editions["1.8.0"] = { links: { core: "2.4.1" } };
+	expect(stableDocsPath("/docs/cli", updated)).toBe("/docs/cli/1.8.0");
+	expect(stableDocsPath("/docs/core", updated)).toBe(stableDocsPath("/docs/core", packages));
+	expect(updated.core).toEqual(packages.core);
+	expect(editionLink("/docs/reference/cli", "/docs/core/2.3.0", updated)).toBe(
+		"/docs/cli/1.6.2/reference/cli",
+	);
+});
+it.each(["cli", "core"])(
+	"renders native package then version groups with independent %s versions",
 	(name) => {
 		const files: VirtualFile[] = [];
-		for (const pkg of ["core", "cli", "registry-npm"]) {
-			const meta = (file: string) =>
-				metaSchema.parse(
-					JSON.parse(
-						readFileSync(
-							new URL(`../content/docs/api/${pkg}/${file}`, import.meta.url),
-							"utf8",
-						),
-					),
-				);
-			files.push({ type: "meta", path: `api/${pkg}/meta.json`, data: meta("meta.json") });
-			for (const version of ["0.6.0", "main"]) {
+		for (const [pkg, config] of Object.entries(packages)) {
+			files.push({
+				type: "meta",
+				path: `${pkg}/meta.json`,
+				data: { root: "package", title: pkg },
+			});
+			files.push({ type: "page", path: `${pkg}/index.mdx`, data: { title: pkg } });
+			for (const version of Object.keys(config.editions)) {
 				files.push({
 					type: "meta",
-					path: `api/${pkg}/${version}/meta.json`,
-					data: { ...meta("0.6.0/meta.json"), title: version },
+					path: `${pkg}/${version}/meta.json`,
+					data: { root: "version", title: version },
 				});
-				for (const page of ["index", "node"])
+				for (const page of ["index", "api/node"])
 					files.push({
 						type: "page",
-						path: `api/${pkg}/${version}/${page}.mdx`,
+						path: `${pkg}/${version}/${page}.mdx`,
 						data: { title: page },
 					});
 			}
 		}
-		const tree = loader({ baseUrl: "/docs", source: { files } }).getPageTree();
+		const selected = packages[name];
+		if (!selected) throw new Error("Missing package");
+		const tree = loader({
+			baseUrl: "/docs",
+			source: { files },
+			pageTree: { transformers: [packageNavigation] },
+		}).getPageTree();
 		const captured: ReturnType<typeof useTabsGroups>[] = [];
 		function Capture() {
 			captured.push(useTabsGroups(getLayoutTabs(tree)));
@@ -104,7 +111,7 @@ it.each(["core", "cli", "registry-npm"])(
 		}
 		renderToStaticMarkup(
 			<FrameworkProvider
-				usePathname={() => `/docs/api/${name}/0.6.0/node`}
+				usePathname={() => `/docs/${name}/${selected.default}/api/node`}
 				useParams={() => ({})}
 				useRouter={() => ({ push: () => {}, refresh: () => {} })}
 			>
@@ -113,10 +120,40 @@ it.each(["core", "cli", "registry-npm"])(
 				</TreeContextProvider>
 			</FrameworkProvider>,
 		);
-		const versions = captured[0]?.find((group) => group.active?.root === "package-version");
-		expect(versions?.options.map((option) => option.url)).toEqual([
-			`/docs/api/${name}/0.6.0/node`,
-			`/docs/api/${name}/main/node`,
+		const groups = captured[0];
+		expect(groups?.map((group) => group.active?.root)).toEqual(["package", "version"]);
+		expect(groups?.[0]?.options.map((option) => option.url).toSorted()).toEqual([
+			"/docs/cli",
+			"/docs/core",
 		]);
+		expect(groups?.[1]?.options.map((option) => option.url).toSorted()).toEqual(
+			Object.keys(selected.editions)
+				.map((version) => `/docs/${name}/${version}/api/node`)
+				.toSorted(),
+		);
 	},
 );
+it("preserves every pre-setup snapshot's content through URL-only relocation", () => {
+	for (const [path, record] of Object.entries(fidelity.files)) {
+		let text = readFileSync(
+			new URL(`../content/docs/${path}`, import.meta.url),
+			"utf8",
+		).replaceAll("\r\n", "\n");
+		if ("continuation" in record) {
+			const continuation = readFileSync(
+				new URL(`../content/docs/${record.continuation}`, import.meta.url),
+				"utf8",
+			)
+				.replaceAll("\r\n", "\n")
+				.replace(/^---[\s\S]*?---\n\n/, "");
+			text = text.replace(
+				"## A different registry",
+				continuation + "\n## A different registry",
+			);
+		}
+		const relocated = text.replace(/\/docs(?:\/[\w./-]*)?/g, "/docs/LINK");
+		expect(createHash("sha256").update(relocated).digest("hex")).toBe(record.contentSha256);
+		expect(text).not.toMatch(/<include>|<Flags\s/);
+	}
+	expect(fidelity.base).toBe("ebbd347eff1c9f3157cc23dca7ec7c9dc9403f1d");
+});

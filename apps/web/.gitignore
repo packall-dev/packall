@@ -3,4 +3,7 @@
 .tanstack/
 
 # Active API output is source-derived; released API editions are committed.
-/content/docs/api/*/main/
+/content/docs/*/next/api/
+
+# Obsolete local artifacts from the initial setup; no generator writes here.
+/generated/

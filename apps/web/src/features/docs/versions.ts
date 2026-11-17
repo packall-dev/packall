@@ -1,36 +1,60 @@
-import versions from "../../../content/docs/0.6.0/versions.json" with { type: "json" };
+import { visit } from "fumadocs-core/page-tree";
+import type { Root } from "fumadocs-core/page-tree";
 
-const stableEdition = versions.guides;
+import aliases from "../../../content/legacy-docs.json" with { type: "json" };
+import editions from "../../../content/package-editions.json" with { type: "json" };
 
-export function stableDocsPath(path: string): string {
-	const [first, name, version] =
-		path
-			.split(/[?#]/)[0]
-			?.replace(/^\/docs\/?/, "")
-			.split("/") ?? [];
-	if (first === "main" || first === "next" || /^\d/.test(first ?? "")) return path;
-	if (first === "api" && name && Object.hasOwn(versions.packages, name)) {
-		if (version === "main" || version === "next" || /^\d/.test(version ?? "")) return path;
-		const packageVersion = Object.entries(versions.packages).find(([key]) => key === name)?.[1];
-		return path.replace(`/api/${name}`, `/api/${name}/${packageVersion}`);
-	}
-	return path.replace(/^\/docs/, `/docs/${stableEdition}`);
+export type PackageEditions = Record<
+	string,
+	{ default: string; editions: Record<string, { links: Record<string, string> }> }
+>;
+const catalog: PackageEditions = editions;
+const legacy: Record<string, { path: string } | { package: string; page: string }> = aliases;
+export const legacyDocsPaths = [
+	...new Set(Object.keys(legacy).map((path) => path.split("#")[0] ?? path)),
+];
+
+export function editionLink(
+	href: string,
+	context = "/docs",
+	packages: PackageEditions = catalog,
+): string {
+	const pathname = href.split(/[?#]/)[0] ?? href;
+	const suffix = href.slice(pathname.length);
+	const fragment = href.includes("#") ? href.slice(href.indexOf("#")) : "";
+	const alias = legacy[pathname + fragment] ?? legacy[pathname];
+	if (alias && "path" in alias) return alias.path + suffix;
+	const target =
+		alias && "package" in alias
+			? alias
+			: { package: pathname.replace(/^\/docs\//, ""), page: "" };
+	const pkg = Object.hasOwn(packages, target.package) ? packages[target.package] : undefined;
+	if (!pkg) return href;
+	const [, , owner, edition] = context.split("/");
+	const version =
+		owner === target.package && edition
+			? edition
+			: (packages[owner ?? ""]?.editions[edition ?? ""]?.links[target.package] ??
+				pkg.default);
+	return `/docs/${target.package}/${version}${target.page ? `/${target.page}` : ""}${suffix}`;
+}
+
+export function stableDocsPath(path: string, packages: PackageEditions = catalog): string {
+	return editionLink(path, "/docs", packages);
 }
 
 export function docsTag(path: string): string {
-	const segments = path.split("/").filter(Boolean);
-	return segments[1] === "api" ? segments.slice(1, 4).join("/") : (segments[1] ?? stableEdition);
+	const [, , pkg, version] = path.split("/");
+	return pkg && version ? `${pkg}/${version}` : "general";
 }
 
-export function editionLink(href: string, path: string): string {
-	if (!/^\/docs(?:[/?#]|$)/.test(href)) return href;
-	const stable = stableDocsPath(href);
-	if (stable === href) return href;
-	if (path.startsWith("/docs/main") || /^\/docs\/api\/[^/]+\/main(?:\/|$)/.test(path)) {
-		return stable
-			.replace(`/docs/${stableEdition}`, "/docs/main")
-			.replace(/(\/docs\/api\/[^/]+)\/[^/#?]+/, "$1/main");
-	}
-	const edition = /^\/docs\/(\d[^/]*)(?:\/|$)/.exec(path)?.[1];
-	return edition ? stable.replace(`/docs/${stableEdition}`, `/docs/${edition}`) : stable;
-}
+export const packageNavigation = {
+	root(tree: Root) {
+		// Package choices use their own defaults; projection is only valid between
+		// versions of the same package, even when packages share a version number.
+		visit(tree, (node) => {
+			if (node.type === "folder" && node.root === "package") delete node.$ref;
+		});
+		return tree;
+	},
+};

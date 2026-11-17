@@ -1,0 +1,112 @@
+{
+	"/docs/getting-started": {
+		"package": "cli",
+		"page": "getting-started"
+	},
+	"/docs/troubleshooting": {
+		"package": "cli",
+		"page": "troubleshooting"
+	},
+	"/docs/api": {
+		"package": "core",
+		"page": "integration"
+	},
+	"/docs/changelog/cli": {
+		"package": "cli",
+		"page": "changelog"
+	},
+	"/docs/changelog/core": {
+		"package": "core",
+		"page": "changelog"
+	},
+	"/docs/changelog/registry-npm": {
+		"package": "registry-npm",
+		"page": "changelog"
+	},
+	"/docs/changelog/web": {
+		"package": "web",
+		"page": ""
+	},
+	"/docs/guides/ci": {
+		"package": "cli",
+		"page": "guides/ci"
+	},
+	"/docs/guides/from-a-file": {
+		"package": "cli",
+		"page": "guides/from-a-file"
+	},
+	"/docs/guides/importing": {
+		"package": "cli",
+		"page": "guides/importing"
+	},
+	"/docs/guides/layouts": {
+		"package": "cli",
+		"page": "guides/layouts"
+	},
+	"/docs/guides/private-registries": {
+		"package": "cli",
+		"page": "guides/private-registries"
+	},
+	"/docs/guides/versions-and-platforms": {
+		"package": "cli",
+		"page": "guides/versions-and-platforms"
+	},
+	"/docs/reference/cli": {
+		"package": "cli",
+		"page": "reference/cli"
+	},
+	"/docs/reference/json": {
+		"package": "cli",
+		"page": "reference/json"
+	},
+	"/docs/api/cli": {
+		"package": "cli",
+		"page": "api"
+	},
+	"/docs/api/cli/0.6.0": {
+		"path": "/docs/cli/0.6.0/api"
+	},
+	"/docs/api/cli/node": {
+		"package": "cli",
+		"page": "api/node"
+	},
+	"/docs/api/cli/0.6.0/node": {
+		"path": "/docs/cli/0.6.0/api/node"
+	},
+	"/docs/api/core": {
+		"package": "core",
+		"page": "api"
+	},
+	"/docs/api/core/0.6.0": {
+		"path": "/docs/core/0.6.0/api"
+	},
+	"/docs/api/core/node": {
+		"package": "core",
+		"page": "api/node"
+	},
+	"/docs/api/core/0.6.0/node": {
+		"path": "/docs/core/0.6.0/api/node"
+	},
+	"/docs/api/registry-npm": {
+		"package": "registry-npm",
+		"page": "api"
+	},
+	"/docs/api/registry-npm/0.6.0": {
+		"path": "/docs/registry-npm/0.6.0/api"
+	},
+	"/docs/api/registry-npm/node": {
+		"package": "registry-npm",
+		"page": "api/node"
+	},
+	"/docs/api/registry-npm/0.6.0/node": {
+		"path": "/docs/registry-npm/0.6.0/api/node"
+	},
+	"/docs/api#run-the-command-itself": {
+		"package": "cli",
+		"page": "integration"
+	},
+	"/docs/api#present-the-command-surface": {
+		"package": "cli",
+		"page": "integration"
+	}
+}

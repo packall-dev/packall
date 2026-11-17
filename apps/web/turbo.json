@@ -2,10 +2,22 @@
 	"$schema": "https://turbo.build/schema.json",
 	"extends": ["//"],
 	"tasks": {
+		"check": {
+			"inputs": ["$TURBO_EXTENDS$", "scripts/**", "content/**"]
+		},
+		"test": {
+			"inputs": ["$TURBO_EXTENDS$", "scripts/**", "content/**"]
+		},
 		"docs:gen": {
 			"dependsOn": ["^build"],
-			"inputs": ["scripts/**", "package.json"],
-			"outputs": ["content/docs/api/*/main/**"]
+			"cache": false,
+			"inputs": [
+				"scripts/**",
+				"package.json",
+				"content/package-editions.json",
+				"content/docs/*/next/meta.json"
+			],
+			"outputs": []
 		},
 		"previews:gen": {
 			"dependsOn": ["^build"],

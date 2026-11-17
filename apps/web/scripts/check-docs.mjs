@@ -1,50 +1,135 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 
 import { staticClient } from "fumadocs-core/search/client/orama-static";
 
+import editions from "../content/package-editions.json" with { type: "json" };
+import { legacyDocsPaths, stableDocsPath } from "../src/features/docs/versions.ts";
+
+for (const [pkg, config] of Object.entries(editions)) {
+	assert(Object.hasOwn(config.editions, config.default), `Missing default edition: ${pkg}`);
+	for (const [version, edition] of Object.entries(config.editions)) {
+		assert(
+			version === "next" || /^\d+\.\d+\.\d+(?:-[\w.-]+)?(?:\+[\w.-]+)?$/.test(version),
+			`Invalid package edition: ${pkg}/${version}`,
+		);
+		for (const [target, exact] of Object.entries(edition.links)) {
+			const targetConfig = Object.entries(editions).find(([name]) => name === target)?.[1];
+			assert(
+				targetConfig && Object.hasOwn(targetConfig.editions, exact),
+				`Unknown cross-package edition: ${pkg}/${version} -> ${target}/${exact}`,
+			);
+		}
+	}
+}
 const docs = new URL("../content/docs/", import.meta.url);
 const output = new URL("../.output/public/", import.meta.url);
+assert(
+	!readdirSync(docs, { withFileTypes: true }).some(
+		(entry) => entry.isDirectory() && (entry.name === "main" || /^\d/.test(entry.name)),
+	),
+	"Global or main documentation edition",
+);
 const pages = readdirSync(docs, { recursive: true }).filter((file) => /\.mdx?$/.test(file));
+const paths = pages.map((file) =>
+	`/docs/${file
+		.replaceAll("\\", "/")
+		.replace(/\.mdx?$/, "")
+		.replace(/(?:^|\/)index$/, "")}`.replace(/\/$/, ""),
+);
+for (const path of [
+	...paths,
+	...legacyDocsPaths,
+	...Object.keys(editions).map((pkg) => `/docs/${pkg}`),
+]) {
+	assert(
+		existsSync(new URL(`${path.slice(1)}/index.html`, output)),
+		`Missing prerender: ${path}`,
+	);
+	assert(!path.split("/").includes("main"), `Working main edition: ${path}`);
+}
 for (const file of pages) {
-	const path = `docs/${file
-		.replaceAll("\\", "/")
-		.replace(/\.mdx?$/, "")
-		.replace(/\/index$/, "")}`;
-	assert(existsSync(new URL(`${path}/index.html`, output)), `Missing prerender: ${path}`);
+	const text = readFileSync(new URL(file.replaceAll("\\", "/"), docs), "utf8");
+	for (const match of text.matchAll(/(?:\]\(|\bhref=["'])(\/docs(?:\/[\w./-]*)?)/g)) {
+		const target = stableDocsPath(match[1]);
+		assert(
+			existsSync(new URL(`${target.slice(1)}/index.html`, output)),
+			`Broken documentation link in ${file}: ${target}`,
+		);
+	}
 }
-for (const file of pages.filter(
-	(entry) => entry.startsWith("0.6.0") || /api[\\/][^\\/]+[\\/]0\.6\.0/.test(entry),
-)) {
-	const legacy = `docs/${file
-		.replaceAll("\\", "/")
-		.replace(/\.mdx?$/, "")
-		.replace(/\/index$/, "")
-		.replace(/^0\.6\.0\/?/, "")
-		.replace("/0.6.0", "")}`.replace(/\/$/, "");
-	assert(existsSync(new URL(`${legacy}/index.html`, output)), `Missing legacy route: ${legacy}`);
+for (const [pkg, config] of Object.entries(editions)) {
+	const html = readFileSync(new URL(`docs/${pkg}/${config.default}/index.html`, output), "utf8");
+	const buttons = [...html.matchAll(/<button\b[^>]*>[\s\S]*?<\/button>/g)].map(
+		(match) => match[0],
+	);
+	assert(
+		buttons.some((button) => button.replace(/<[^>]*>/g, "").trim() === `@packall/${pkg}`),
+		`Missing native package dropdown: ${pkg}`,
+	);
+	assert(
+		buttons.some((button) => button.replace(/<[^>]*>/g, "").trim() === config.default),
+		`Missing native version dropdown: ${pkg}`,
+	);
 }
+for (const [pkg, config] of Object.entries(editions)) {
+	const folders = readdirSync(new URL(`${pkg}/`, docs), { withFileTypes: true })
+		.filter((entry) => entry.isDirectory())
+		.map((entry) => entry.name);
+	assert.deepEqual(
+		folders.toSorted(),
+		Object.keys(config.editions).toSorted(),
+		`Catalog/folder mismatch: ${pkg}`,
+	);
+	assert.equal(
+		JSON.parse(readFileSync(new URL(`${pkg}/meta.json`, docs), "utf8")).root,
+		"package",
+	);
+	for (const version of folders) {
+		assert.equal(
+			JSON.parse(readFileSync(new URL(`${pkg}/${version}/meta.json`, docs), "utf8")).root,
+			"version",
+		);
+		const snapshot = new URL(`${pkg}/${version}/snapshot.json`, docs);
+		if (existsSync(snapshot)) {
+			for (const [file, hash] of Object.entries(JSON.parse(readFileSync(snapshot, "utf8")))) {
+				assert.equal(
+					createHash("sha256")
+						.update(readFileSync(new URL(`${pkg}/${version}/${file}`, docs)))
+						.digest("hex"),
+					hash,
+					`Snapshot drift: ${pkg}/${version}/${file}`,
+				);
+			}
+		}
+	}
+}
+assert(
+	!readdirSync(output, { recursive: true }).some((file) =>
+		/(?:^|[\\/])docs[\\/].*(?:^|[\\/])main(?:[\\/]|$)/.test(file),
+	),
+	"Stale main docs output",
+);
 const index = readFileSync(new URL("api/search", output), "utf8");
 globalThis.fetch = async () =>
 	new Response(index, { headers: { "Content-Type": "application/json" } });
+const queries = Object.entries(editions).flatMap(([pkg, config]) =>
+	Object.keys(config.editions).map((version) => ({ pkg, version })),
+);
 await Promise.all(
-	[
-		["0.6.0", "Introduction", "/docs/0.6.0"],
-		["main", "Introduction", "/docs/main"],
-		...["core", "registry-npm", "cli"].flatMap((name) =>
-			["main", "0.6.0"].map((version) => [
-				`api/${name}/${version}`,
-				name,
-				`/docs/api/${name}/${version}`,
-			]),
-		),
-	].map(async ([tag, query, prefix]) => {
-		const results = await staticClient({ from: `https://docs.test/${tag}`, tag }).search(query);
-		assert(results.length > 0, `Empty search results: ${tag}`);
+	queries.map(async ({ pkg, version }) => {
+		const tag = `${pkg}/${version}`;
+		const results = await staticClient({ from: `https://docs.test/${tag}`, tag }).search(
+			pkg === "web" ? "Changes" : pkg === "cli" ? "Options" : pkg,
+		);
+		assert(results.length > 0, `Empty search: ${tag}`);
 		assert(
-			results.every((result) => result.url.startsWith(prefix)),
-			`Search escaped edition: ${tag}`,
+			results.every((result) => result.url.startsWith(`/docs/${pkg}/${version}`)),
+			`Cross-package search: ${tag}`,
 		);
 	}),
 );
-console.log(`Verified ${pages.length} prerendered pages and 8 scoped static search queries.`);
+console.log(
+	`Verified ${pages.length} pages, ${legacyDocsPaths.length} legacy paths and ${queries.length} independent package search contexts.`,
+);

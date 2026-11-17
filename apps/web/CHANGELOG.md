@@ -4,7 +4,7 @@
 
 ### Patch Changes
 
-- 816c554: Preserve released documentation with native version selectors and independent package API editions. Restrict analytics to main and next deployments with a website ID.
+- 816c554: Preserve independent per-package documentation releases with native package and version selectors, exact-semver snapshots and package-scoped search. Restrict analytics to main and next deployments with a website ID.
 
 ## 0.4.3
 

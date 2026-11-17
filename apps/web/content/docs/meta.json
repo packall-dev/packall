@@ -1,1 +1,1 @@
-{ "pages": ["main", "0.6.0", "api"] }
+{ "pages": ["index", "cli", "core", "registry-npm", "web"] }
