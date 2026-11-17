@@ -13,10 +13,13 @@ import { LINK_PREVIEWS_PATH, seo } from "@/lib/seo";
 
 export const Route = createFileRoute("/docs/$")({
 	component: Page,
-	loader: async ({ params }) => {
-		const requested = `/docs${params._splat ? `/${params._splat}` : ""}`;
+	loader: async ({ params, location }) => {
+		const requested = location.pathname.replace(/\/$/, "");
 		const stable = stableDocsPath(requested);
-		if (stable !== requested) throw redirect({ href: stable });
+		if (stable !== requested)
+			throw redirect({
+				href: `${stable}${location.searchStr}${location.hash ? `#${location.hash}` : ""}`,
+			});
 		const slugs = params._splat?.split("/") ?? [];
 		const data = await serverLoader({ data: slugs });
 		await docs.getPage(data.path)?.preload();

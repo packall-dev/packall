@@ -142,13 +142,11 @@ Two things in `vite.config.ts` are load-bearing and read as arbitrary:
 A static index rather than a route: `/api/search` answers with the whole index and the
 querying happens in the browser, so a purely static host does not ship a dead search box.
 It is named in `prerender.pages` because nothing links to it and the crawler would never
-find it. The index is close to a megabyte uncompressed and a fifth of that gzipped, fetched
-once when the dialog first opens — and **roughly two-thirds of the indexed text is the
-generated API reference**, outweighing every authored page put together, because every
-export's name, signature and TSDoc is searchable text. The lever, if it ever needs one, is
-excluding or truncating the generated reference in the indexer rather than anything about
-the authored pages. Re-measure from a real `vite build`; `vite dev` recomputes the index per
-request, which looks like a slow static index and is not.
+find it. The index includes every edition and is fetched once when the dialog first opens.
+Generated API references supply most of its text. As editions accumulate, consider excluding
+or truncating API text in the indexer if transfer size becomes a problem; edition tags filter
+results, not the download. Measure from a real `vite build`; `vite dev` recomputes the index
+per request.
 
 **The client wiring is on a deprecation path, knowingly.** `staticGET()` is first-class,
 but `RootProvider`'s `search={{ options: { type: "static" } }}` is marked `@deprecated` in

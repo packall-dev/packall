@@ -1,4 +1,4 @@
-import versions from "../../../content/docs/0.6.0/versions.json";
+import versions from "../../../content/docs/0.6.0/versions.json" with { type: "json" };
 
 const stableEdition = versions.guides;
 

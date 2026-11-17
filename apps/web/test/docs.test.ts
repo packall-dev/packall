@@ -10,6 +10,9 @@ import fidelity from "./docs-fidelity.json";
 
 it("resolves legacy URLs explicitly and preserves qualified versions", () => {
 	expect(stableDocsPath("/docs")).toBe("/docs/0.6.0");
+	expect(stableDocsPath("/docs/api/core/node?find=test#layers")).toBe(
+		"/docs/api/core/0.6.0/node?find=test#layers",
+	);
 	expect(stableDocsPath("/docs/guides/ci")).toBe("/docs/0.6.0/guides/ci");
 	expect(stableDocsPath("/docs/api/core/node")).toBe("/docs/api/core/0.6.0/node");
 	expect(stableDocsPath("/docs/api/core/0.5.0/node")).toBe("/docs/api/core/0.5.0/node");
