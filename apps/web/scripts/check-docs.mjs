@@ -61,6 +61,15 @@ for (const file of pages) {
 		);
 	}
 }
+for (const path of paths) {
+	const html = readFileSync(new URL(`${path.slice(1)}/index.html`, output), "utf8");
+	assert(
+		/<a\b(?=[^>]*href="\/docs")(?=[^>]*data-active="true")(?=[^>]*aria-current="page")[^>]*>/.test(
+			html,
+		),
+		`Docs navigation must stay active: ${path}`,
+	);
+}
 for (const [pkg, config] of Object.entries(editions)) {
 	const entries = [`docs/${pkg}/${config.default}/index.html`];
 	if (pkg === "cli") entries.push("docs/index.html");

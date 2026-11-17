@@ -1,4 +1,3 @@
-import { useRouterState } from "@tanstack/react-router";
 import { DocsLayout } from "fumadocs-ui/layouts/docs";
 import type { BaseLayoutProps } from "fumadocs-ui/layouts/shared";
 
@@ -6,11 +5,10 @@ import type { ComponentProps, PropsWithChildren } from "react";
 
 import { appConfig } from "@/configs/app.config";
 import { Logo } from "@/design/logo";
-import { editionLink } from "@/features/docs/versions";
 import { Gitlab } from "@/ui/components/svgs/gitlab";
 
 /** Chrome shared by every Fumadocs layout. */
-function baseOptions(path: string): BaseLayoutProps {
+function baseOptions(): BaseLayoutProps {
 	return {
 		nav: {
 			title: <Logo />,
@@ -19,7 +17,7 @@ function baseOptions(path: string): BaseLayoutProps {
 		// page under it keeps the link marked, `url` on the runner because there
 		// is only the one page.
 		links: [
-			{ text: "Docs", url: editionLink("/docs", path), active: "nested-url" },
+			{ text: "Docs", url: "/docs", active: "nested-url" },
 			{ text: "Run it", url: "/run", active: "url" },
 			// Not `githubUrl`, which Fumadocs always draws as the GitHub logo.
 			{
@@ -40,10 +38,9 @@ type Props = {
 
 export function DocsFrame(props: PropsWithChildren<Props>) {
 	const { tree, children } = props;
-	const path = useRouterState({ select: (state) => state.location.pathname });
 
 	return (
-		<DocsLayout {...baseOptions(path)} tree={tree}>
+		<DocsLayout {...baseOptions()} tree={tree}>
 			{children}
 		</DocsLayout>
 	);
