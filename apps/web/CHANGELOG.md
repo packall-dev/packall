@@ -1,5 +1,11 @@
 # @packall/web
 
+## 0.4.4
+
+### Patch Changes
+
+- 816c554: Preserve released documentation with native version selectors and independent package API editions. Restrict analytics to main and next deployments with a website ID.
+
 ## 0.4.3
 
 ### Patch Changes
