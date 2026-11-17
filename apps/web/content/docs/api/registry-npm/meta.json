@@ -1,1 +1,1 @@
-{ "title": "@packall/registry-npm" }
+{ "title": "@packall/registry-npm", "root": true }

@@ -1,8 +1,14 @@
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 
+import { FrameworkProvider } from "fumadocs-core/framework";
 import { findProjection } from "fumadocs-core/page-tree";
+import type { VirtualFile } from "fumadocs-core/source";
 import { loader } from "fumadocs-core/source";
+import { metaSchema } from "fumadocs-core/source/schema";
+import { TreeContextProvider, useTabsGroups } from "fumadocs-ui/contexts/tree";
+import { getLayoutTabs } from "fumadocs-ui/layouts/shared";
+import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
 
 import { stableDocsPath, editionLink, docsTag } from "../src/features/docs/versions";
@@ -60,3 +66,57 @@ it("keeps the pre-setup release bytes immutable and free of live includes or Fla
 	expect(fidelity.base).toBe("ebbd347eff1c9f3157cc23dca7ec7c9dc9403f1d");
 	expect(readdirSync(new URL("0.6.0/", root))).toContain("versions.json");
 });
+
+it.each(["core", "cli", "registry-npm"])(
+	"keeps %s API version choices within its package",
+	(name) => {
+		const files: VirtualFile[] = [];
+		for (const pkg of ["core", "cli", "registry-npm"]) {
+			const meta = (file: string) =>
+				metaSchema.parse(
+					JSON.parse(
+						readFileSync(
+							new URL(`../content/docs/api/${pkg}/${file}`, import.meta.url),
+							"utf8",
+						),
+					),
+				);
+			files.push({ type: "meta", path: `api/${pkg}/meta.json`, data: meta("meta.json") });
+			for (const version of ["0.6.0", "main"]) {
+				files.push({
+					type: "meta",
+					path: `api/${pkg}/${version}/meta.json`,
+					data: { ...meta("0.6.0/meta.json"), title: version },
+				});
+				for (const page of ["index", "node"])
+					files.push({
+						type: "page",
+						path: `api/${pkg}/${version}/${page}.mdx`,
+						data: { title: page },
+					});
+			}
+		}
+		const tree = loader({ baseUrl: "/docs", source: { files } }).getPageTree();
+		const captured: ReturnType<typeof useTabsGroups>[] = [];
+		function Capture() {
+			captured.push(useTabsGroups(getLayoutTabs(tree)));
+			return null;
+		}
+		renderToStaticMarkup(
+			<FrameworkProvider
+				usePathname={() => `/docs/api/${name}/0.6.0/node`}
+				useParams={() => ({})}
+				useRouter={() => ({ push: () => {}, refresh: () => {} })}
+			>
+				<TreeContextProvider tree={tree}>
+					<Capture />
+				</TreeContextProvider>
+			</FrameworkProvider>,
+		);
+		const versions = captured[0]?.find((group) => group.active?.root === "package-version");
+		expect(versions?.options.map((option) => option.url)).toEqual([
+			`/docs/api/${name}/0.6.0/node`,
+			`/docs/api/${name}/main/node`,
+		]);
+	},
+);

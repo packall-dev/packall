@@ -178,8 +178,10 @@ mapping used by legacy `/docs` and `/docs/api/<package>` links, including subpat
 
 Fumadocs 16.15.5 supports typed roots. Guide edition folders are siblings with
 `root: "release"`; each package's API editions have `root: "package-version"` beneath
-that package. The built-in selectors project the current page to the same relative path
-in the selected edition, falling back to its index. No custom version selector is needed.
+that package. Each package folder is itself a `root: true` boundary, so Fumadocs
+collects version choices only inside the selected package. Without that boundary, it
+recursively groups equally typed versions from every package. The built-in selectors project
+the current page to the same relative path in the selected edition, falling back to its index. No custom version selector is needed.
 `main` is the working edition. There is no `next` content in this setup.
 
 Released MDX is committed. Its changelog includes have been expanded, its `<Flags>`
