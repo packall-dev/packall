@@ -17,7 +17,7 @@
 	},
 	"/docs/changelog/web": {
 		"package": "web",
-		"page": ""
+		"page": "changelog"
 	},
 	"/docs/reference/cli": {
 		"package": "cli",

@@ -23,7 +23,7 @@ import fidelity from "./docs-fidelity.json";
 
 it("retains the original word spacing in the pre-setup website changelog", () => {
 	const text = readFileSync(
-		new URL("../content/docs/web/0.4.3/index.mdx", import.meta.url),
+		new URL("../content/docs/web/0.4.3/changelog.mdx", import.meta.url),
 		"utf8",
 	);
 	expect(text).toContain("flat` write them loose");

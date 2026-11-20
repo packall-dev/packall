@@ -23,7 +23,7 @@
 			"originalSha256": "7fec4b4193b3246b64d654381ae76e8ba4e648f507936f6f6d54a02be9468998",
 			"contentSha256": "35eab65aa765970d24c6751e8c14447c7b9a3f35be0f4437cda998a1f86eefc3"
 		},
-		"web/0.4.3/index.mdx": {
+		"web/0.4.3/changelog.mdx": {
 			"originalPath": "0.6.0/changelog/web.mdx",
 			"originalSha256": "fb00c32137c94732b45958b7b1835d9d657458cfe3fa0bbe0ec1f40aafc99c3b",
 			"contentSha256": "8f73a8567c52d3dbcb19a8979ef29ba603354ae93d9cf5e2cc21dbe041454df2",

@@ -135,6 +135,10 @@ const general = readFileSync(new URL("docs/index.html", output), "utf8");
 assert(general.includes("Introduction"), "General introduction missing");
 for (const pkg of Object.keys(editions)) {
 	assert(general.includes(`href="/docs/${pkg}"`), `Missing native package navigation: ${pkg}`);
+	assert(
+		general.includes(`href="/docs/${pkg}/${editions[pkg].default}"`),
+		`General sidebar must link straight to the default edition: ${pkg}`,
+	);
 }
 assert(
 	!/<button\b[^>]*>\s*\d+\.\d+\.\d+\s*<\/button>/.test(general),

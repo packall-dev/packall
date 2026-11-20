@@ -8,8 +8,8 @@ matching package versions are coincidental and must not be used to couple their 
 - `/docs` holds the unversioned general docs: the introduction, getting started, the guides
   and troubleshooting. They describe the workflow the command and the browser runner share,
   are edited in place, and are never captured into a package edition. The sidebar lists them
-  above a "Packages" separator, under which native tree navigation exposes each package
-  without a separate package list. General docs have no package edition and search their own
+  above a "Packages" separator, under which each package is one link to its default edition;
+  the layout flattens the package folders there, so no separate package list is maintained. General docs have no package edition and search their own
   `general` context.
 - A package scope shows both native dropdowns and a "General docs" link back to `/docs`. Its
   sidebar holds what changes with that package's version: an overview, reference, integration,
