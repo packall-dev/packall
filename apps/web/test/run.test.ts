@@ -1,0 +1,67 @@
+import { InMemoryFs } from "just-bash/browser";
+import { afterEach, expect, it, vi } from "vitest";
+
+import { run } from "../src/lib/browser";
+
+const HOME = "/home/user";
+const TARBALL = "https://registry.npmjs.org/tiny/-/tiny-1.0.0.tgz";
+
+/** A registry holding one package, `tiny@1.0.0`, whose tarball is `size` bytes. */
+const registry = (size: number): typeof globalThis.fetch => {
+	const packument = {
+		name: "tiny",
+		"dist-tags": { latest: "1.0.0" },
+		versions: { "1.0.0": { name: "tiny", version: "1.0.0", dist: { tarball: TARBALL } } },
+	};
+
+	return (input) => {
+		const url = input instanceof Request ? input.url : String(input);
+		return Promise.resolve(
+			url === TARBALL
+				? new Response(new Uint8Array(size))
+				: new Response(JSON.stringify(packument), {
+						headers: { "content-type": "application/json" },
+					}),
+		);
+	};
+};
+
+afterEach(() => {
+	vi.unstubAllGlobals();
+});
+
+/** Runs `packall tiny --layout single --yes` in a filesystem of `capacity` bytes. */
+const runTiny = async (capacity: number) => {
+	vi.stubGlobal("fetch", registry(1_000));
+	const fileSystem = new InMemoryFs(undefined, { maxTotalBytes: capacity });
+	await fileSystem.mkdir(HOME, { recursive: true });
+	let printed = "";
+
+	const result = await run({
+		args: ["tiny", "--layout", "single", "--yes"],
+		fileSystem,
+		cwd: HOME,
+		columns: 80,
+		rows: 24,
+		input: { acquire: () => () => {} },
+		write: (text) => void (printed += text),
+		writeOut: () => {},
+	});
+
+	return { exitCode: result.exitCode, printed };
+};
+
+it("says what to do after a run that filled the tab's filesystem", async () => {
+	const { exitCode, printed } = await runTiny(1_500);
+
+	expect.soft(exitCode).toBe(1);
+	expect.soft(printed).toContain("Out of room in this tab");
+	expect.soft(printed).toContain("npx @packall/cli tiny --layout single --yes");
+});
+
+it("says nothing of the kind after a run that fits", async () => {
+	const { exitCode, printed } = await runTiny(1_000_000);
+
+	expect.soft(exitCode).toBe(0);
+	expect.soft(printed).not.toContain("Out of room in this tab");
+});

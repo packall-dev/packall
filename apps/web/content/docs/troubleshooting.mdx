@@ -148,21 +148,32 @@ single, or bundle them into separate --out directories.
 The run refuses **before downloading** and names both specs rather than letting one land
 on the other. `--layout single` writes one archive and has no per-spec names to collide.
 
-## It runs out of memory in the browser
+## It runs out of room in the browser
 
 ```
-ENOSPC: in-memory filesystem byte limit exceeded
+Out of room in this tab
+This run ran out of room, or stopped because it was about to.
 ```
 
-The [browser runner](/run) holds everything in the tab. `--layout single` packs each
-package once instead of once per spec, which is usually enough:
+The [browser runner](/run) keeps a run's downloads and the bundle made from them in the tab
+at the same time, in a filesystem of fixed size. Every layout writes a second copy of the
+downloads before it finishes, and that copy is usually about as large as the downloads, so a
+run usually needs less than half of the filesystem for its downloads. The runner stops
+downloading at that point, and the message names the filesystem's size and that half. Bundles
+from earlier runs stay in the filesystem and take room from the next one. A `per-spec` run needs
+more room still, because each archive repeats the packages it shares with the others;
+`--layout single` packs each package once.
+
+Platform binaries are often most of a large bundle. `--platform win32,linux` takes every
+architecture of both; naming the ones you need can halve the download:
 
 ```bash
-packall --file package.json --layout single
+packall typescript turbo --layout single --platform linux-x64,win32-x64
 ```
 
-For a manifest large enough that no layout makes it fit, run the command on your own
-machine. There is no such ceiling there.
+Splitting the packages over several runs also works, with one bundle for each. Download each
+bundle and then delete it, with `rm` or **Delete** in the Artifacts panel, before you start the
+next run. Or run the command on your own machine, which writes to disk and has no such ceiling.
 
 ## A package is missing from the bundle
 

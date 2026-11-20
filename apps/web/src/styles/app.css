@@ -167,6 +167,8 @@
 	--terminal-dim: oklch(0.52 0.018 260);
 	--terminal-accent: oklch(0.52 0.14 155);
 	--terminal-danger: oklch(0.52 0.2 25);
+	--terminal-warning: oklch(0.52 0.12 70);
+	--terminal-info: oklch(0.5 0.1 220);
 
 	/* What sits *on* the accent when it is a fill rather than text. */
 	--terminal-on-accent: oklch(0.99 0.003 260);
@@ -183,6 +185,8 @@
 	--terminal-dim: oklch(0.68 0.015 260);
 	--terminal-accent: oklch(0.78 0.16 155);
 	--terminal-danger: oklch(0.68 0.19 25);
+	--terminal-warning: oklch(0.82 0.15 85);
+	--terminal-info: oklch(0.78 0.11 215);
 
 	--terminal-on-accent: oklch(0.16 0.01 260);
 
@@ -236,6 +240,16 @@
 	 */
 	--term-color-1: var(--terminal-danger);
 	--term-color-9: var(--terminal-danger);
+
+	/*
+	 * Yellow and cyan, which the runner's capacity guidance uses for its heading
+	 * and actions. wterm's defaults have the same problem as its red: its yellow
+	 * is close to invisible on the light screen.
+	 */
+	--term-color-3: var(--terminal-warning);
+	--term-color-11: var(--terminal-warning);
+	--term-color-6: var(--terminal-info);
+	--term-color-14: var(--terminal-info);
 
 	--term-font-family: var(--font-mono);
 	--term-line-height: 1.35;
