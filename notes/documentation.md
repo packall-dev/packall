@@ -44,10 +44,6 @@ For `/docs/api`, HTTP responses render its default owner (`/docs/core/versions/<
 
 Search tags are `<package>/<edition>` and `<package>` for versioned pages (plus `latest` on each package's default released edition), `latest`, `<package>`, and all of that package's editions for unversioned package pages (so changelogs stay searchable in every scope), and `general` plus `latest` for general docs. General pages default to `latest`, package-root pages default to `<package>`, and versioned pages default to `<package>/<edition>`. `/api/search` attaches scope-aware breadcrumbs (such as `General`, `@packall/<package>`, and `@packall/<package> > <edition>`) so cross-scope results remain distinguishable. Static search index generation skips bare `/docs/<package>` redirect paths. `allowClear: true` and scope tags in `RootProvider` let visitors switch or clear filters to search all editions including `next`.
 
-`pnpm --filter @packall/web run docs:check` checks disk structure, prerendered HTML, internal
-links, deferred fragment entries, native dropdowns, changelog anchors, and static search queries.
-Run it after `pnpm --filter @packall/web run build`.
-
 ## Nothing is stated twice
 
 Flags come from `packages/cli/src/descriptors.ts`, APIs from package barrels, names and source
@@ -80,7 +76,7 @@ time, and numbered `versions/[0-9]*/**` directories are excluded from `.oxfmtrc.
    editions for any cross-package `versions/next` target), sets the changelog anchor link in
    `meta.json`, and refuses to overwrite an existing version directory. `versions/next` stays
    editable for ongoing work.
-4. Run `pnpm run verify`, zero-warning `pnpm run lint`, `docs:gen`, `build`, and `docs:check`,
+4. Run `pnpm run verify`, zero-warning `pnpm run lint`, `docs:gen`, and `build`,
    then review and commit the captured snapshot.
 
 ## Analytics
