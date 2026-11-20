@@ -68,7 +68,20 @@ export type RunResult = {
 	 * error — and nothing was bundled.
 	 */
 	readonly hasRun: boolean;
+	/** Why the run failed. Absent when it did not fail, or when nothing said why. */
+	readonly failure?: RunFailure | undefined;
 };
+
+/**
+ * Why a run failed, as far as analytics may know: the failing error's `_tag`,
+ * never its message.
+ *
+ * `handled` is false for a failure that escaped the command, which printed
+ * nothing of its own.
+ */
+export type RunFailure =
+	| { readonly handled: true; readonly tag: string | undefined }
+	| { readonly handled: false };
 
 /** Killed by SIGINT, which is what Ctrl-C is. */
 const INTERRUPTED = 130;
@@ -168,5 +181,10 @@ export const run = async (options: RunOptions): Promise<RunResult> => {
 		`\nThis looks like a bug in packall. Report it: ${newIssueUrl({ template: "bug" })}\n`,
 	);
 
-	return { outcome: RunOutcome.Completed, exitCode: MISUSED, hasRun };
+	return {
+		outcome: RunOutcome.Completed,
+		exitCode: MISUSED,
+		hasRun,
+		failure: { handled: false },
+	};
 };

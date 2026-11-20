@@ -6,7 +6,7 @@ import { displayArgv } from "../command";
 import type { Artifact } from "./artifacts";
 import type { TarEntry } from "./tar";
 import { createTar, readTar } from "./tar";
-import { countDownload, countRun } from "./usage";
+import { countDownload, countRun, DownloadKind } from "./usage";
 import { createZipInWorker } from "./zip-worker";
 
 /**
@@ -492,13 +492,13 @@ const downloadCommand = (options: CommandOptions): Command => ({
 			const download = createZipInWorker(entries, options.signal());
 			options.onDownloadPending?.(download);
 			options.onDownload(name, await download);
-			countDownload();
+			countDownload(DownloadKind.Zip);
 			return { stdout: "", stderr: "", exitCode: 0 };
 		}
 
 		const found = requested.flatMap((entry) => ("error" in entry ? [] : [entry]));
 		for (const entry of found) options.onDownload(entry.path, entry.bytes);
-		if (found.length > 0) countDownload();
+		if (found.length > 0) countDownload(DownloadKind.File);
 
 		return { stdout: "", stderr, exitCode: failed ? 1 : 0 };
 	},

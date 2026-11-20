@@ -50,12 +50,20 @@ function PrivacyRoute() {
 								</li>
 								<li>
 									<Strong>A run in the runner:</Strong> whether it succeeded,
-									failed or was interrupted, and which <Code>--layout</Code> it
-									asked for. Help, the version and a command line packall rejects
-									are not runs, and are not counted.
+									failed or was interrupted, which <Code>--layout</Code> it asked
+									for, and whether it read a file you attached. Help, the version
+									and a command line packall rejects are not runs, and are not
+									counted.
 								</li>
 								<li>
-									<Strong>A download from the runner:</Strong> that one happened.
+									<Strong>Why a run failed:</Strong> one word from a fixed list,
+									such as <Code>auth</Code>, <Code>not-found</Code> or{" "}
+									<Code>unreachable</Code>, or <Code>unknown</Code> when the
+									failure names no kind. The error message itself is never sent.
+								</li>
+								<li>
+									<Strong>A download from the runner:</Strong> that one happened,
+									and whether it was separate files or one ZIP.
 								</li>
 							</ul>
 							<p>Each one also says which deployment of the site it came from.</p>
@@ -64,9 +72,9 @@ function PrivacyRoute() {
 						<Section title={"What is never sent"}>
 							<p>
 								Package names and versions, any other flag or its value, file names
-								or contents, registry addresses, credentials, or anything else typed
-								into the terminal. Files you attach to the runner never leave the
-								tab.
+								or contents, error messages, registry addresses, credentials, or
+								anything else typed into the terminal. Files you attach to the
+								runner never leave the tab.
 							</p>
 						</Section>
 

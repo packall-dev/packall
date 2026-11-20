@@ -1,9 +1,10 @@
 /**
  * What a run in the runner is counted as.
  *
- * The event is an allow-list: an outcome and a layout, each from a fixed
- * vocabulary. The case that matters most is the last one — a value typed after
- * `--layout` that is not a layout never reaches the event as typed.
+ * The event is an allow-list: an outcome, a failure reason, an input kind and a
+ * layout, each from a fixed vocabulary. The cases that matter most say what
+ * never reaches the event: a value typed after `--layout` that is not a
+ * layout, the path given to `--file`, and a failure that names no kind.
  */
 import { Bash } from "just-bash/browser";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -13,6 +14,7 @@ import { runEvent } from "../src/features/runner/shell/usage";
 import { RunOutcome } from "../src/lib/browser";
 
 const completed = { outcome: RunOutcome.Completed, exitCode: 0, hasRun: true };
+const failed = { ...completed, exitCode: 1 };
 
 describe("runEvent", () => {
 	it("tells a success, a failure and an interruption apart", () => {
@@ -30,6 +32,59 @@ describe("runEvent", () => {
 
 	it("says a run that did not ask for a layout left it at its default", () => {
 		expect(runEvent(["react@19.2.8"], completed).layout).toBe("default");
+	});
+
+	it.each([
+		["InvalidSpecError", "input"],
+		["LockfileOutOfDateError", "lockfile"],
+		["RegistryUnreachableError", "unreachable"],
+		["RegistryResponseUnavailableError", "opaque"],
+		["RegistryResponseError", "bad-response"],
+		["AuthenticationError", "auth"],
+		["NoMatchingVersionsError", "not-found"],
+		["IntegrityError", "integrity"],
+		["OutputError", "output"],
+		["PlatformError", "output"],
+	])("names a failure tagged %s as %s", (tag, reason) => {
+		expect(runEvent([], { ...failed, failure: { handled: true, tag } }).reason).toBe(reason);
+	});
+
+	it("calls a reported failure with no tag untagged", () => {
+		expect(runEvent([], { ...failed, failure: { handled: true, tag: undefined } }).reason).toBe(
+			"untagged",
+		);
+	});
+
+	it.each([
+		["a tag with no reason yet", { handled: true, tag: "SomethingNewError" } as const],
+		["a failure nothing reported", undefined],
+	])("calls %s unknown", (_, failure) => {
+		expect(runEvent([], { ...failed, failure }).reason).toBe("unknown");
+	});
+
+	it("calls a failure that escaped the command unexpected", () => {
+		expect(runEvent([], { ...failed, failure: { handled: false } }).reason).toBe("unexpected");
+	});
+
+	it("gives no reason to a run that did not fail", () => {
+		expect.soft(runEvent([], completed)).not.toHaveProperty("reason");
+		expect
+			.soft(runEvent([], { outcome: RunOutcome.Interrupted, exitCode: 130, hasRun: true }))
+			.not.toHaveProperty("reason");
+	});
+
+	it.each([[["--file", "package.json"]], [["-f", "package.json"]], [["--file=package.json"]]])(
+		"says a run with %j read a file, and not which",
+		(args) => {
+			const event = runEvent(args, completed);
+
+			expect.soft(event.input).toBe("file");
+			expect.soft(JSON.stringify(event)).not.toContain("package.json");
+		},
+	);
+
+	it("says a run without --file had its specs typed", () => {
+		expect(runEvent(["react", "--layout", "flat"], completed).input).toBe("typed");
 	});
 
 	it("never sends a layout value that is not a layout", () => {
