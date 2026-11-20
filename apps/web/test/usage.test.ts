@@ -35,6 +35,7 @@ describe("runEvent", () => {
 	});
 
 	it.each([
+		["InputError", "input"],
 		["InvalidSpecError", "input"],
 		["LockfileOutOfDateError", "lockfile"],
 		["RegistryUnreachableError", "unreachable"],
@@ -98,7 +99,13 @@ const HOME = "/home/user";
 /** A shell with the runner's commands, and the events it counts. */
 const countingShell = () => {
 	const events: Array<string> = [];
-	vi.stubGlobal("umami", { track: (event: string) => events.push(event) });
+	const reasons: Array<unknown> = [];
+	vi.stubGlobal("umami", {
+		track: (event: string, data?: { readonly reason?: unknown }) => {
+			events.push(event);
+			reasons.push(data?.reason);
+		},
+	});
 
 	const bash = new Bash({ cwd: HOME, env: { HOME, PWD: HOME } });
 	for (const command of shellCommands({
@@ -113,7 +120,11 @@ const countingShell = () => {
 		bash.registerCommand(command);
 	}
 
-	return { events, run: (line: string) => bash.exec(line, { cwd: HOME, env: { PWD: HOME } }) };
+	return {
+		events,
+		reasons,
+		run: (line: string) => bash.exec(line, { cwd: HOME, env: { PWD: HOME } }),
+	};
 };
 
 describe("a run, as counted", () => {
@@ -139,5 +150,16 @@ describe("a run, as counted", () => {
 
 		expect(result.exitCode).not.toBe(0);
 		expect(shell.events).toEqual(["run"]);
+	});
+
+	it.each([
+		// No specs: the handler fails with the CLI's own `InputError`.
+		["packall --dry-run", "input"],
+		["echo '{' > package.json; packall --dry-run --file package.json", "input"],
+	])("says why `%s` failed, as %s", async (line, reason) => {
+		const shell = countingShell();
+		await shell.run(line);
+
+		expect(shell.reasons).toEqual([reason]);
 	});
 });

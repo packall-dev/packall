@@ -15,6 +15,7 @@ import {
 import type { Config } from "../config.js";
 import { relativeToCwd } from "../summary.js";
 import { Tty } from "../tty.js";
+import { InputError } from "./input-error.js";
 
 /** What `--lockfile` was asked for. */
 export type LockfilePolicy =
@@ -217,7 +218,7 @@ export const pinFromLockfile = (
 
 		if (parsed.kind !== InputFileKind.Lockfile || parsed.lockfile === undefined) {
 			return yield* Effect.fail(
-				new Error(
+				new InputError(
 					`${relativeToCwd(chosen.path, tty)} is not a lockfile — it parsed as ${parsed.kind}.\n` +
 						"  Pass --lockfile off, or point --lockfile at a package-lock.json, pnpm-lock.yaml or bun.lock.",
 				),
@@ -271,9 +272,9 @@ const notFoundError = (
 	policy: LockfilePolicy,
 	packageJsonPath: string,
 	tty: Tty.Service,
-): Error | null => {
+): InputError | null => {
 	if (policy._tag === "Manager") {
-		return new Error(
+		return new InputError(
 			`--lockfile ${policy.format} was given, but no ${policy.format} lockfile sits beside ` +
 				`${relativeToCwd(packageJsonPath, tty)} or above it.\n` +
 				`  Looked for: ${lockfileNamesFor(policy.format).join(", ")}\n` +
@@ -281,7 +282,7 @@ const notFoundError = (
 		);
 	}
 	if (policy._tag === "Path") {
-		return new Error(`Lockfile not found: ${relativeToCwd(policy.path, tty)}`);
+		return new InputError(`Lockfile not found: ${relativeToCwd(policy.path, tty)}`);
 	}
 	return null;
 };
@@ -314,7 +315,7 @@ const chooseLockfile = (
 		if (!ask) {
 			if (candidates.length === 1) return first;
 			return yield* Effect.fail(
-				new Error(
+				new InputError(
 					`${candidates.length} lockfiles sit beside ${relativeToCwd(packageJsonPath, tty)}:\n` +
 						candidates
 							.map((candidate) => `    ${relativeToCwd(candidate.path, tty)}`)

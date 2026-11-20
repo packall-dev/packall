@@ -1,6 +1,7 @@
 export { bundleCommand, cli } from "./command.js";
 export type { Config } from "./config.js";
 export { VERSION } from "./constants.js";
+export { FailureReporter } from "./failure-reporter.js";
 
 // The command surface as data, for anything that presents it rather than parses
 // it — documentation, or a form that composes a command. The parser is built
@@ -27,6 +28,7 @@ export type { LockfileCandidate, LockfilePolicy, PinnedLockfile } from "./input/
 export { importerPath, lockfileCandidates, parseLockfilePolicy } from "./input/lockfile.js";
 export { parsePlatforms } from "./input/platforms.js";
 export type { ResolvedInput } from "./input/specs.js";
+export { InputError } from "./input/input-error.js";
 export { collectInput, specsWithLockfileError } from "./input/specs.js";
 
 export type { LayoutDecision, LayoutInput } from "./prompts/layout.js";

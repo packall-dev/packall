@@ -2,6 +2,7 @@ import * as Effect from "effect/Effect";
 
 import type { PlatformFilter, PlatformTarget } from "@packall/core";
 import { allPlatforms, parsePlatformTarget, platformTargets } from "@packall/core";
+import { InputError } from "./input-error.js";
 
 /**
  * Parses `--platform win32,linux`, `--platform "win32 linux"`, and
@@ -32,7 +33,7 @@ export const parsePlatforms = (
 
 		if (invalid.length > 0) {
 			return yield* Effect.fail(
-				new Error(
+				new InputError(
 					`Unrecognised --platform value(s): ${invalid.join(", ")}\n` +
 						"  Expected <os>[-<cpu>][-<libc>], where <os> is one of aix, android, cygwin,\n" +
 						"  darwin, freebsd, haiku, linux, netbsd, openbsd, sunos, win32.\n" +

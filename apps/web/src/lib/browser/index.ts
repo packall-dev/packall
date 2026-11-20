@@ -5,7 +5,7 @@ import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import type { IFileSystem } from "just-bash/browser";
 
-import { bundleCommand, VERSION } from "@packall/cli";
+import { bundleCommand, FailureReporter, VERSION } from "@packall/cli";
 import type { ValueOf } from "@packall/core";
 import { newIssueUrl } from "@/lib/new-issue-url";
 import { layerArchiver } from "./archiver.js";
@@ -119,6 +119,12 @@ const layers = (options: RunOptions) => {
 	);
 };
 
+/** The error's own `_tag`, or `undefined` when it carries none. */
+const tagOf = (error: unknown): string | undefined => {
+	if (typeof error !== "object" || error === null || !("_tag" in error)) return undefined;
+	return typeof error._tag === "string" ? error._tag : undefined;
+};
+
 /**
  * Runs `packall` with the given arguments.
  *
@@ -130,6 +136,7 @@ const layers = (options: RunOptions) => {
 export const run = async (options: RunOptions): Promise<RunResult> => {
 	let requestedExitCode = 0;
 	let hasRun = false;
+	let failure: RunFailure | undefined;
 
 	// Runs just before the handler, which the framework's own answers never
 	// reach, so it tells a bundle from a help screen without reading argv.
@@ -143,12 +150,16 @@ export const run = async (options: RunOptions): Promise<RunResult> => {
 	const exit = await Effect.runPromiseExit(
 		Command.runWith(command, { version: VERSION })(options.args).pipe(
 			Effect.provide(layers({ ...options, onExit: (code) => (requestedExitCode = code) })),
+			// Keeps the tag and lets go of the error, so its message goes no further.
+			Effect.provideService(FailureReporter, (error) => {
+				failure = { handled: true, tag: tagOf(error) };
+			}),
 		),
 		{ signal: options.signal },
 	);
 
 	if (Exit.isSuccess(exit)) {
-		return { outcome: RunOutcome.Completed, exitCode: requestedExitCode, hasRun };
+		return { outcome: RunOutcome.Completed, exitCode: requestedExitCode, hasRun, failure };
 	}
 
 	// Ctrl-C, and nothing to report: the run ended because somebody ended it.

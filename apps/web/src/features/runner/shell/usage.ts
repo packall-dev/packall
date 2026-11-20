@@ -1,5 +1,6 @@
 import type * as PlatformError from "effect/PlatformError";
 
+import type { InputError } from "@packall/cli";
 import { descriptors } from "@packall/cli";
 import type { BundlerError, ValueOf } from "@packall/core";
 import { Layouts } from "@packall/core";
@@ -37,9 +38,10 @@ type FailureReason = ValueOf<typeof FailureReason>;
  * The tags a reason is known for. A tagged error outside these unions is not
  * checked here, and counts as `unknown` until it is added.
  */
-type KnownTag = BundlerError["_tag"] | PlatformError.PlatformError["_tag"];
+type KnownTag = BundlerError["_tag"] | InputError["_tag"] | PlatformError.PlatformError["_tag"];
 
 const reasonByTag = {
+	InputError: FailureReason.Input,
 	InvalidSpecError: FailureReason.Input,
 	InvalidInputFileError: FailureReason.Input,
 	LockfileError: FailureReason.Lockfile,

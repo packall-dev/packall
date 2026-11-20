@@ -16,6 +16,7 @@ import { layer as npmRegistryLayer, preflightTimeoutFor } from "@packall/registr
 import type { Config } from "./config.js";
 import { VERSION } from "./constants.js";
 import { ForceMode } from "./enums/force-mode.js";
+import { FailureReporter } from "./failure-reporter.js";
 import { parsePlatforms } from "./input/platforms.js";
 import { collectInput } from "./input/specs.js";
 import { Npmrc } from "./npmrc.js";
@@ -212,6 +213,10 @@ export const run = (config: Config) => {
 			Effect.gen(function* () {
 				const tty = yield* Tty;
 				tty.write(`\n${formatError(error)}\n`);
+				const report = yield* FailureReporter;
+				yield* Effect.ignore(
+					Effect.try({ try: () => report(error), catch: () => undefined }),
+				);
 				tty.exit(1);
 			}),
 		),

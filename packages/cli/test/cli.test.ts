@@ -7,6 +7,7 @@ import * as Path from "effect/Path";
 import { describe, expect, it } from "vitest";
 
 import type { BundleContext, BundleResult, Resolution, ResolvedPackage } from "@packall/core";
+import { InputError } from "../src/input/input-error.js";
 import { importerPath, lockfileCandidates, parseLockfilePolicy } from "../src/input/lockfile.js";
 import { parsePlatforms } from "../src/input/platforms.js";
 import { specsWithLockfileError } from "../src/input/specs.js";
@@ -459,6 +460,12 @@ describe("Summary.formatError", () => {
 		expect(
 			Summary.formatError(new OutputError("Output error at /out: directory not empty")),
 		).toBe("Output error at /out: directory not empty");
+	});
+
+	it("prefixes the command's own input errors with Input", () => {
+		expect(Summary.formatError(new InputError("Nothing to bundle."))).toBe(
+			"Input: Nothing to bundle.",
+		);
 	});
 
 	it("handles a plain error", () => {
