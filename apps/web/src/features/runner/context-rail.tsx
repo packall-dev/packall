@@ -5,6 +5,7 @@ import { MorphIcon } from "morphicons/react";
 import type { KeyboardEvent, ReactNode, RefObject } from "react";
 import { Fragment, useEffect, useId, useRef, useState } from "react";
 
+import { Button } from "@/ui/components/button";
 import { Input } from "@/ui/components/input";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui/components/tooltip";
 import { Artifacts } from "./artifact-view";
@@ -165,6 +166,8 @@ function Packages(props: PackagesProps) {
 
 	const messageId = useId();
 
+	const inputRef = useRef<HTMLInputElement>(null);
+
 	// The spec the last Enter was refused for, and which refusal it was. Both
 	// layouts mount a `Packages` and each keeps its own: the one somebody typed
 	// into is the one that answers.
@@ -195,12 +198,38 @@ function Packages(props: PackagesProps) {
 		event.currentTarget.value = "";
 	}
 
+	function handleClear() {
+		onChange([]);
+
+		// The button disables itself once the list is empty, which would drop focus
+		// to the page. The input is where somebody goes on to add the next package.
+		inputRef.current?.focus();
+	}
+
 	return (
 		<section>
-			<SectionLabel icon={Package}>Packages</SectionLabel>
+			<SectionLabel
+				icon={Package}
+				trailing={
+					<Button
+						aria-label={"Clear packages"}
+						className={"text-terminal-dim hover:text-terminal-ink"}
+						disabled={specs.length === 0}
+						size={"icon-xs"}
+						title={"Clear packages"}
+						variant={"ghost"}
+						onClick={handleClear}
+					>
+						<X aria-hidden className={"size-3.5"} />
+					</Button>
+				}
+			>
+				Packages
+			</SectionLabel>
 
 			<div className={"mt-3"}>
 				<Input
+					ref={inputRef}
 					aria-describedby={duplicate === undefined ? undefined : messageId}
 					aria-invalid={duplicate !== undefined}
 					className={"w-full"}
