@@ -1,4 +1,4 @@
-import { descriptors } from "@packall/cli";
+import { descriptors, flagDescriptors } from "@packall/cli";
 import { Layouts } from "@packall/core";
 import { track } from "@/lib/analytics";
 import type { RunFailure, RunResult } from "@/lib/browser";
@@ -9,11 +9,14 @@ import { isKnownTag, reasonByTag } from "./mappers/reason-by-tag";
 
 const LAYOUT_FLAG = `--${descriptors.layout.name}`;
 
-/** `--file` in every spelling the parser takes. Its value is never read. */
-const FILE_FLAGS: ReadonlyArray<string> = [
-	`--${descriptors.file.name}`,
-	`-${descriptors.file.alias}`,
-];
+const FILE_FLAG = `--${descriptors.file.name}`;
+
+/** The one-letter flags that take no value, so another can follow them in a group like `-qf`. */
+const SWITCH_ALIASES: ReadonlySet<string> = new Set(
+	flagDescriptors.flatMap(({ alias, type }) =>
+		type._tag === "Boolean" && alias?.length === 1 ? [alias] : [],
+	),
+);
 
 /** Counts a `packall` run, but not a help screen, a version or a usage error. */
 export function countRun(args: ReadonlyArray<string>, result: RunResult) {
@@ -61,10 +64,23 @@ function reasonFor(failure: RunFailure | undefined): FailureReason {
 	return isKnownTag(failure.tag) ? reasonByTag[failure.tag] : FailureReason.Unknown;
 }
 
+/** Whether `--file` was given, in any spelling the parser takes. Its value is never read. */
 function readsFile(args: ReadonlyArray<string>) {
-	return args.some((arg) =>
-		FILE_FLAGS.some((flag) => arg === flag || arg.startsWith(`${flag}=`)),
+	return args.some(
+		(arg) => arg === FILE_FLAG || arg.startsWith(`${FILE_FLAG}=`) || groupHasFile(arg),
 	);
+}
+
+/** Whether a group of short flags, such as `-f`, `-qf` or `-fpackage.json`, includes `-f`. */
+function groupHasFile(arg: string) {
+	if (!arg.startsWith("-") || arg.startsWith("--")) return false;
+
+	for (const letter of arg.slice(1)) {
+		if (letter === descriptors.file.alias) return true;
+		if (!SWITCH_ALIASES.has(letter)) return false;
+	}
+
+	return false;
 }
 
 /** The flag as typed rather than the layout the run settled on, which a prompt can change. */

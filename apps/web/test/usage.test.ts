@@ -74,19 +74,26 @@ describe("runEvent", () => {
 			.not.toHaveProperty("reason");
 	});
 
-	it.each([[["--file", "package.json"]], [["-f", "package.json"]], [["--file=package.json"]]])(
-		"says a run with %j read a file, and not which",
-		(args) => {
-			const event = runEvent(args, completed);
+	it.each([
+		[["--file", "package.json"]],
+		[["-f", "package.json"]],
+		[["--file=package.json"]],
+		[["-qf", "package.json"]],
+		[["-yqf", "package.json"]],
+		[["-fpackage.json"]],
+	])("says a run with %j read a file, and not which", (args) => {
+		const event = runEvent(args, completed);
 
-			expect.soft(event.input).toBe("file");
-			expect.soft(JSON.stringify(event)).not.toContain("package.json");
+		expect.soft(event.input).toBe("file");
+		expect.soft(JSON.stringify(event)).not.toContain("package.json");
+	});
+
+	it.each([[["react", "--layout", "flat"]], [["-q", "react"]], [["-ofoo", "react"]]])(
+		"says a run with %j had its specs typed",
+		(args) => {
+			expect(runEvent(args, completed).input).toBe("typed");
 		},
 	);
-
-	it("says a run without --file had its specs typed", () => {
-		expect(runEvent(["react", "--layout", "flat"], completed).input).toBe("typed");
-	});
 
 	it("never sends a layout value that is not a layout", () => {
 		expect(runEvent(["--layout", "@acme/private"], completed).layout).toBe("invalid");
@@ -97,19 +104,21 @@ describe("runEvent", () => {
 const HOME = "/home/user";
 
 /** A shell with the runner's commands, and the events it counts. */
-const countingShell = () => {
+const countingShell = (write: (text: string) => void = () => {}) => {
 	const events: Array<string> = [];
 	const reasons: Array<unknown> = [];
+	const inputs: Array<unknown> = [];
 	vi.stubGlobal("umami", {
-		track: (event: string, data?: { readonly reason?: unknown }) => {
+		track: (event: string, data?: { readonly reason?: unknown; readonly input?: unknown }) => {
 			events.push(event);
 			reasons.push(data?.reason);
+			inputs.push(data?.input);
 		},
 	});
 
 	const bash = new Bash({ cwd: HOME, env: { HOME, PWD: HOME } });
 	for (const command of shellCommands({
-		write: () => {},
+		write,
 		columns: () => 80,
 		rows: () => 24,
 		input: { acquire: () => () => {} },
@@ -123,6 +132,7 @@ const countingShell = () => {
 	return {
 		events,
 		reasons,
+		inputs,
 		run: (line: string) => bash.exec(line, { cwd: HOME, env: { PWD: HOME } }),
 	};
 };
@@ -161,5 +171,25 @@ describe("a run, as counted", () => {
 		await shell.run(line);
 
 		expect(shell.reasons).toEqual([reason]);
+	});
+
+	it("calls a failure that escaped the command unexpected", async () => {
+		// The first write throws inside the handler, which no error type covers.
+		let broken = true;
+		const shell = countingShell(() => {
+			if (!broken) return;
+			broken = false;
+			throw new Error("the terminal went away");
+		});
+		await shell.run("packall --dry-run");
+
+		expect(shell.reasons).toEqual(["unexpected"]);
+	});
+
+	it("says a run that read a file through grouped short flags read a file", async () => {
+		const shell = countingShell();
+		await shell.run("echo '{}' > package.json; packall --dry-run -qf package.json");
+
+		expect(shell.inputs).toEqual(["file"]);
 	});
 });

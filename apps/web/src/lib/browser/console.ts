@@ -26,7 +26,7 @@ export type ConsoleOptions = {
 	 * The exit code the handler asked for, so the shell's `$?` is the CLI's, and
 	 * the error's `_tag` if it has one.
 	 */
-	readonly onExit?: ((code: number, tag: string | undefined) => void) | undefined;
+	readonly onExit?: ((code: number, tag?: string) => void) | undefined;
 };
 
 /** What this host calls itself. Not one of npm's `os` values, and not meant to be. */
