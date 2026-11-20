@@ -23,7 +23,7 @@ import type * as Scope from "effect/Scope";
 import { InMemoryFs } from "just-bash/browser";
 import { describe, expect, it } from "vitest";
 
-import { layerFileSystem } from "../src/lib/browser/file-system";
+import { fullGuidance, layerFileSystem } from "../src/lib/browser/file-system";
 
 const HOME = "/home/user";
 
@@ -237,27 +237,87 @@ describe("what is reported as an artifact", () => {
  * workstation does not.
  */
 describe("the ceiling", () => {
-	it("reports a full filesystem in terms of what to do about it", async () => {
-		const backing = new InMemoryFs(undefined, { maxTotalBytes: 16 });
+	/** A filesystem of `capacity` bytes, with what the layer reports about it. */
+	const ceiling = (capacity: number) => {
+		const backing = new InMemoryFs(undefined, { maxTotalBytes: capacity });
+		let fullCount = 0;
+		const layer = layerFileSystem(backing, {
+			cwd: HOME,
+			capacityBytes: capacity,
+			onFull: () => (fullCount += 1),
+		});
 
-		const failure = await Effect.runPromise(
-			Effect.gen(function* () {
-				const fileSystem = yield* FileSystem.FileSystem;
-				return yield* fileSystem.writeFileString("bundle.tgz", "x".repeat(64));
-			}).pipe(
-				Effect.provide(layerFileSystem(backing, { cwd: HOME })),
-				Effect.scoped,
-				Effect.flip,
-			),
+		const fail = (
+			use: (
+				fileSystem: FileSystem.FileSystem,
+			) => Effect.Effect<unknown, unknown, FileSystem.FileSystem | Scope.Scope>,
+		) =>
+			Effect.runPromise(
+				Effect.gen(function* () {
+					return yield* use(yield* FileSystem.FileSystem);
+				}).pipe(Effect.provide(layer), Effect.scoped, Effect.flip),
+			);
+
+		return { backing, layer, fail, fullCount: () => fullCount };
+	};
+
+	it("reports a full filesystem without naming the implementation", async () => {
+		const { fail, fullCount } = ceiling(16);
+
+		const failure = await fail((fileSystem) =>
+			fileSystem.writeFileString("bundle.tgz", "x".repeat(64)),
 		);
 
-		const message = String(failure);
+		expect.soft(String(failure)).not.toContain("ENOSPC");
+		expect.soft(String(failure)).toContain("this tab's 16 B filesystem is full");
+		expect.soft(fullCount()).toBe(1);
+	});
 
-		// The filesystem says `ENOSPC: in-memory filesystem byte limit exceeded
-		// (16 bytes)`, which names an implementation this page mentions nowhere
-		// else and does not say that one more flag would have fitted.
-		expect(message).not.toContain("ENOSPC");
-		expect(message).toContain("--layout single");
-		expect(message).toContain("run the same command on your machine");
+	it("stops a download once a second copy of the downloads could not fit", async () => {
+		const { backing, fail, fullCount } = ceiling(100);
+		let staging = "";
+
+		const failure = await fail((fileSystem) =>
+			Effect.gen(function* () {
+				staging = yield* fileSystem.makeTempDirectoryScoped({ prefix: "packall-" });
+				yield* fileSystem.writeFile(`${staging}/a.tgz`, new Uint8Array(40));
+				yield* fileSystem.writeFile(`${staging}/b.tgz`, new Uint8Array(20));
+			}),
+		);
+
+		// 60 bytes would have fitted once, but not alongside the copy every
+		// layout writes before staging is released.
+		expect.soft(String(failure)).toContain("this run has downloaded 40 B");
+		expect.soft(fullCount()).toBe(1);
+		expect.soft(await backing.exists(`${staging}/b.tgz`)).toBe(false);
+	});
+
+	it("lets a run finish when the downloads fit twice", async () => {
+		const { backing, layer, fullCount } = ceiling(100);
+
+		await Effect.runPromise(
+			Effect.gen(function* () {
+				const fileSystem = yield* FileSystem.FileSystem;
+				const staging = yield* fileSystem.makeTempDirectoryScoped({ prefix: "packall-" });
+				yield* fileSystem.writeFile(`${staging}/a.tgz`, new Uint8Array(50));
+				yield* fileSystem.copy(staging, "out");
+			}).pipe(Effect.provide(layer), Effect.scoped),
+		);
+
+		expect.soft(await backing.exists(`${HOME}/out/a.tgz`)).toBe(true);
+		expect.soft(fullCount()).toBe(0);
+	});
+});
+
+describe("what a full run is told", () => {
+	const guidance = fullGuidance(["effect", "@effect/tsgo", "--platform", "win,linux"], 2e9);
+
+	it.each([
+		"about 1.0 GB",
+		"--platform",
+		"several runs",
+		'npx @packall/cli effect "@effect/tsgo" --platform "win,linux"',
+	])("names %s", (expected) => {
+		expect(guidance).toContain(expected);
 	});
 });

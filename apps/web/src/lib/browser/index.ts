@@ -13,7 +13,7 @@ import type { ConsoleOptions } from "./console.js";
 import { layerConsole, layerStdio, layerTty } from "./console.js";
 import { layerCrypto } from "./crypto.js";
 import type { FileSystemOptions } from "./file-system.js";
-import { layerFileSystem } from "./file-system.js";
+import { fullGuidance, layerFileSystem } from "./file-system.js";
 import { layerPath } from "./path.js";
 import type { TerminalInput } from "./services.js";
 import { layerChildProcessSpawner, layerNpmrc, layerTerminal, layerTransport } from "./services.js";
@@ -24,7 +24,8 @@ export { HOME, relativeToHome, resolveFromHome, ROOT_MARK, shortenHome } from ".
 export type { InputSink, TerminalInput, TerminalKey } from "./services.js";
 
 export type RunOptions = ConsoleOptions &
-	FileSystemOptions & {
+	// `run` answers a full filesystem itself, against the figure the shell gave `just-bash`.
+	Omit<FileSystemOptions, "onFull" | "capacityBytes"> & {
 		/** The terminal's filesystem. The command reads and writes this tree and no other. */
 		readonly fileSystem: IFileSystem;
 		/** Rows on the screen, beside the columns `ConsoleOptions` already carries. */
@@ -95,12 +96,16 @@ const MISUSED = 1;
  * resolves against the shell's `cwd`, so `--out ./bundles` lands beside
  * whatever you were looking at rather than at a virtual root.
  */
-const layers = (options: RunOptions) => {
+const layers = (options: RunOptions & Pick<FileSystemOptions, "onFull">) => {
 	const path = layerPath(() => options.cwd);
 
 	return Layer.mergeAll(
 		path,
-		layerFileSystem(options.fileSystem, { cwd: options.cwd, onWrite: options.onWrite }),
+		layerFileSystem(options.fileSystem, {
+			cwd: options.cwd,
+			onWrite: options.onWrite,
+			onFull: options.onFull,
+		}),
 		layerCrypto,
 		layerArchiver,
 		layerTransport,
@@ -130,6 +135,7 @@ export const run = async (options: RunOptions): Promise<RunResult> => {
 	let requestedExitCode = 0;
 	let hasRun = false;
 	let failure: RunFailure | undefined;
+	let isFull = false;
 
 	// Runs just before the handler, which the framework's own answers never
 	// reach, so it tells a bundle from a help screen without reading argv.
@@ -149,11 +155,20 @@ export const run = async (options: RunOptions): Promise<RunResult> => {
 						requestedExitCode = code;
 						if (code !== 0) failure = { handled: true, tag };
 					},
+					onFull: () => (isFull = true),
 				}),
 			),
 		),
 		{ signal: options.signal },
 	);
+
+	// The command has printed the error it failed with, which during a download
+	// names the file it could not write and nothing else. What to do about it
+	// follows, unless the run was interrupted, in which case nothing was printed.
+	const isInterrupted = Exit.isFailure(exit) && Cause.hasInterrupts(exit.cause);
+	if (isFull && !isInterrupted) {
+		options.write(fullGuidance(options.args));
+	}
 
 	if (Exit.isSuccess(exit)) {
 		return { outcome: RunOutcome.Completed, exitCode: requestedExitCode, hasRun, failure };
