@@ -8,14 +8,19 @@ import {
 import { RootProvider } from "fumadocs-ui/provider/tanstack";
 import { Toaster } from "sonner";
 
+import { lazy } from "react";
 import type { PropsWithChildren } from "react";
 
 import { iconLinks } from "@/configs/icons.config";
-import { docsTag, stableDocsPath } from "@/features/docs/versions";
+import { searchTagsForPath } from "@/features/docs/versions";
 import { AnalyticsScript } from "@/lib/analytics";
 import { TooltipProvider } from "@/ui/components/tooltip";
 
 import appCss from "@/styles/app.css?url";
+
+const DocsSearchDialog = lazy(() =>
+	import("@/features/docs/search-dialog").then((mod) => ({ default: mod.DocsSearchDialog })),
+);
 
 export const Route = createRootRoute({
 	head: () => ({
@@ -45,6 +50,9 @@ function RootComponent() {
 function RootDocument(props: PropsWithChildren) {
 	const { children } = props;
 	const pathname = useRouterState({ select: (state) => state.location.pathname });
+	const { defaultTag, tags } = searchTagsForPath(
+		pathname.startsWith("/docs") ? pathname : "/docs",
+	);
 
 	return (
 		// `suppressHydrationWarning` because the theme is applied to <html> before
@@ -64,13 +72,12 @@ function RootDocument(props: PropsWithChildren) {
 					 */}
 					<RootProvider
 						search={{
+							SearchDialog: DocsSearchDialog,
+							preload: false,
 							options: {
-								type: "static",
-								defaultTag: docsTag(
-									stableDocsPath(
-										pathname.startsWith("/docs") ? pathname : "/docs",
-									),
-								),
+								defaultTag,
+								tags,
+								allowClear: true,
 							},
 						}}
 					>

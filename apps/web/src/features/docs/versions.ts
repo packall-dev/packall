@@ -1,62 +1,308 @@
 import { visit } from "fumadocs-core/page-tree";
-import type { Root } from "fumadocs-core/page-tree";
+import type { Folder, Node, Root } from "fumadocs-core/page-tree";
 
-import aliases from "../../../content/legacy-docs.json" with { type: "json" };
-import editions from "../../../content/package-editions.json" with { type: "json" };
+export const SEMVER_RE = /^\d+\.\d+\.\d+(?:-[\da-zA-Z.-]+)?(?:\+[\da-zA-Z.-]+)?$/;
+const SEMVER_PARTS_RE = /^(\d+)\.(\d+)\.(\d+)(?:-([\da-zA-Z.-]+))?(?:\+[\da-zA-Z.-]+)?$/;
 
-export type PackageEditions = Record<
-	string,
-	{ default: string; editions: Record<string, { links: Record<string, string> }> }
->;
-const catalog: PackageEditions = editions;
-const legacy: Record<string, { path: string } | { package: string; page: string }> = aliases;
+type RedirectTarget =
+	| { readonly path: string }
+	| { readonly pkg: string; readonly versioned: string };
+
+const legacyRedirects: Readonly<Record<string, RedirectTarget>> = {
+	"/docs/api": { pkg: "core", versioned: "integration" },
+	"/docs/api#run-the-command-itself": { pkg: "cli", versioned: "integration" },
+	"/docs/api#present-the-command-surface": { pkg: "cli", versioned: "integration" },
+	"/docs/changelog/cli": { path: "/docs/cli/changelog" },
+	"/docs/changelog/core": { path: "/docs/core/changelog" },
+	"/docs/changelog/registry-npm": { path: "/docs/registry-npm/changelog" },
+	"/docs/changelog/web": { path: "/docs/web/changelog" },
+	"/docs/reference/cli": { pkg: "cli", versioned: "reference/cli" },
+	"/docs/reference/json": { pkg: "cli", versioned: "reference/json" },
+	"/docs/api/cli": { pkg: "cli", versioned: "api" },
+	"/docs/api/cli/node": { pkg: "cli", versioned: "api/node" },
+	"/docs/api/core": { pkg: "core", versioned: "api" },
+	"/docs/api/core/node": { pkg: "core", versioned: "api/node" },
+	"/docs/api/registry-npm": { pkg: "registry-npm", versioned: "api" },
+	"/docs/api/registry-npm/node": { pkg: "registry-npm", versioned: "api/node" },
+};
+
 export const legacyDocsPaths = [
-	...new Set(Object.keys(legacy).map((path) => path.split("#")[0] ?? path)),
+	...new Set(Object.keys(legacyRedirects).map((path) => path.split("#")[0] ?? path)),
 ];
 
-export function editionLink(
-	href: string,
-	context = "/docs",
-	packages: PackageEditions = catalog,
-): string {
-	const rawPathname = href.split(/[?#]/)[0] ?? href;
-	const pathname = rawPathname.replace(/\/+$/, "");
-	const suffix = href.slice(rawPathname.length);
-	const fragment = href.includes("#") ? href.slice(href.indexOf("#")) : "";
-	const alias = legacy[pathname + fragment] ?? legacy[pathname];
-	if (alias && "path" in alias) return alias.path + suffix;
-	const target =
-		alias && "package" in alias
-			? alias
-			: { package: pathname.replace(/^\/docs\//, ""), page: "" };
-	const pkg = Object.hasOwn(packages, target.package) ? packages[target.package] : undefined;
-	if (!pkg) return href;
-	const [, , owner, edition] = context.split("/");
-	const version =
-		owner === target.package && edition
-			? edition
-			: (packages[owner ?? ""]?.editions[edition ?? ""]?.links[target.package] ??
-				pkg.default);
-	return `/docs/${target.package}/${version}${target.page ? `/${target.page}` : ""}${suffix}`;
+type SemverParts = {
+	readonly major: number;
+	readonly minor: number;
+	readonly patch: number;
+	readonly prerelease: string | undefined;
+};
+
+function parseSemver(version: string): SemverParts | undefined {
+	const match = SEMVER_PARTS_RE.exec(version);
+	if (!match) return undefined;
+	return {
+		major: Number(match[1]),
+		minor: Number(match[2]),
+		patch: Number(match[3]),
+		prerelease: match[4],
+	};
 }
 
-export function stableDocsPath(path: string, packages: PackageEditions = catalog): string {
-	return editionLink(path, "/docs", packages);
+function compareIdentifier(partA: string, partB: string): number {
+	const numA = /^\d+$/.test(partA);
+	const numB = /^\d+$/.test(partB);
+	if (numA && numB) return Number(partB) - Number(partA);
+	if (numA !== numB) return numA ? 1 : -1;
+	return partA < partB ? 1 : -1;
+}
+
+function comparePrerelease(preA: string | undefined, preB: string | undefined): number {
+	if (preA === preB) return 0;
+	if (!preA) return -1;
+	if (!preB) return 1;
+	const segsA = preA.split(".");
+	const segsB = preB.split(".");
+	const maxLen = Math.max(segsA.length, segsB.length);
+	for (let i = 0; i < maxLen; i += 1) {
+		const partA = segsA[i];
+		const partB = segsB[i];
+		if (partA === partB) continue;
+		if (partA === undefined) return 1;
+		if (partB === undefined) return -1;
+		return compareIdentifier(partA, partB);
+	}
+	return 0;
+}
+
+function compareNonSemver(a: string, b: string): number {
+	if (a === "next") return 1;
+	if (b === "next") return -1;
+	return a.localeCompare(b);
+}
+
+/** Sorts released semver strings newest-first, placing `next` after released versions. */
+export function compareVersions(a: string, b: string): number {
+	if (a === b) return 0;
+	const parsedA = parseSemver(a);
+	const parsedB = parseSemver(b);
+	if (!parsedA || !parsedB) {
+		return !parsedA && !parsedB ? compareNonSemver(a, b) : !parsedA ? 1 : -1;
+	}
+	const diff =
+		parsedB.major - parsedA.major ||
+		parsedB.minor - parsedA.minor ||
+		parsedB.patch - parsedA.patch;
+	return diff !== 0 ? diff : comparePrerelease(parsedA.prerelease, parsedB.prerelease);
+}
+
+/** Returns the newest released semver in `versions`, or falls back to the first sorted entry. */
+export function defaultEdition(versions: readonly string[]): string | undefined {
+	if (versions.length === 0) return undefined;
+	const released = versions
+		.filter((version) => SEMVER_RE.test(version))
+		.toSorted(compareVersions);
+	if (released[0] !== undefined) return released[0];
+	return versions.toSorted(compareVersions)[0];
+}
+
+/** Formats a changelog version heading as a Fumadocs anchor ID (e.g. `0.6.0` -> `060`). */
+export function versionAnchor(version: string): string {
+	return version
+		.toLowerCase()
+		.replace(/[^a-z0-9-\s]/g, "")
+		.replace(/\s+/g, "-");
 }
 
 export function hasLegacyFragments(pathname: string): boolean {
-	return Object.keys(legacy).some((path) => path.startsWith(`${pathname}#`));
+	const clean = pathname.replace(/\/+$/, "");
+	return Object.keys(legacyRedirects).some((key) => key.startsWith(`${clean}#`));
 }
 
-/** The package whose versioned documentation `path` is in, or `undefined` for general docs. */
-export function docsPackage(path: string, packages: PackageEditions = catalog): string | undefined {
-	const [, docs, pkg] = path.split(/[?#]/)[0]?.split("/") ?? [];
-	return docs === "docs" && pkg && Object.hasOwn(packages, pkg) ? pkg : undefined;
+function firstPageUrl(nodes: readonly Node[]): string | undefined {
+	for (const node of nodes) {
+		if (node.type === "page") return node.url;
+		if (node.type === "folder") {
+			if (node.index) return node.index.url;
+			const nested = firstPageUrl(node.children);
+			if (nested) return nested;
+		}
+	}
+	return undefined;
 }
 
-export function docsTag(path: string, packages: PackageEditions = catalog): string {
-	const [, , pkg, version] = path.split("/");
-	return pkg && version && docsPackage(path, packages) ? `${pkg}/${version}` : "general";
+/** Extracts the package directory slug from a package root folder. */
+export function packageSlugFromFolder(folder: Folder): string | undefined {
+	const sampleUrl = folder.index?.url ?? firstPageUrl(folder.children);
+	if (sampleUrl) {
+		const [, docs, pkg] = sampleUrl.split(/[?#]/)[0]?.split("/") ?? [];
+		if (docs === "docs" && pkg) return pkg;
+	}
+	if (folder.$id) {
+		const stripped = folder.$id.includes(":")
+			? folder.$id.slice(folder.$id.lastIndexOf(":") + 1)
+			: folder.$id;
+		const firstSegment = stripped.split("/")[0];
+		if (firstSegment) return firstSegment;
+	}
+	return undefined;
+}
+
+/** Extracts the version directory slug from a version root folder. */
+export function versionFromFolder(folder: Folder): string | undefined {
+	const sampleUrl = folder.index?.url ?? firstPageUrl(folder.children);
+	if (sampleUrl) {
+		const match = /^\/docs\/[^/]+\/version\/([^/#?]+)/.exec(sampleUrl);
+		if (match?.[1]) return match[1];
+	}
+	if (folder.$id) {
+		const stripped = folder.$id.includes(":")
+			? folder.$id.slice(folder.$id.lastIndexOf(":") + 1)
+			: folder.$id;
+		const parts = stripped.split("/");
+		const last = parts.at(-1);
+		if (last) return last;
+	}
+	return undefined;
+}
+
+function collectVersionFolders(nodes: readonly Node[]): Folder[] {
+	const found: Folder[] = [];
+	for (const node of nodes) {
+		if (node.type !== "folder") continue;
+		if (node.root === "version") {
+			found.push(node);
+			continue;
+		}
+		found.push(...collectVersionFolders(node.children));
+	}
+	return found;
+}
+
+/** Collects every package's available version slugs from a Fumadocs page tree, sorted newest-first. */
+export function packageVersionsFromTree(tree: Root): Record<string, string[]> {
+	const result: Record<string, string[]> = {};
+	visit(tree, (node) => {
+		if (node.type !== "folder" || node.root !== "package") return;
+		const pkg = packageSlugFromFolder(node);
+		if (!pkg) return;
+		const versions = collectVersionFolders(node.children)
+			.map(versionFromFolder)
+			.filter((version): version is string => version !== undefined);
+		result[pkg] = [...new Set(versions)].toSorted(compareVersions);
+	});
+	return result;
+}
+
+/** Derives each package's default released edition from a Fumadocs page tree. */
+export function packageDefaultsFromTree(tree: Root): Record<string, string> {
+	const versionsByPackage = packageVersionsFromTree(tree);
+	const defaults: Record<string, string> = {};
+	for (const [pkg, versions] of Object.entries(versionsByPackage)) {
+		const fallback = defaultEdition(versions);
+		if (fallback) defaults[pkg] = fallback;
+	}
+	return defaults;
+}
+
+function resolveLegacyAlias(
+	alias: RedirectTarget,
+	suffix: string,
+	defaults: Readonly<Record<string, string>>,
+): string | undefined {
+	if ("path" in alias) return `${alias.path}${suffix}`;
+	const version = Object.hasOwn(defaults, alias.pkg) ? defaults[alias.pkg] : undefined;
+	return version
+		? `/docs/${alias.pkg}/version/${version}/${alias.versioned}${suffix}`
+		: undefined;
+}
+
+/** Resolves legacy aliases and bare `/docs/<package>` entries to their canonical versioned URLs. */
+export function resolveLegacyOrPackagePath(
+	href: string,
+	defaults: Readonly<Record<string, string>>,
+): string {
+	const rawPathname = href.split(/[?#]/)[0] ?? href;
+	const pathname = rawPathname.replace(/\/+$/, "");
+	if (pathname !== "/docs" && !pathname.startsWith("/docs/")) return href;
+
+	const suffix = href.slice(rawPathname.length);
+	const fragment = href.includes("#") ? href.slice(href.indexOf("#")) : "";
+	const alias = legacyRedirects[pathname + fragment] ?? legacyRedirects[pathname];
+	if (alias) return resolveLegacyAlias(alias, suffix, defaults) ?? href;
+
+	const segments = pathname.slice("/docs/".length).split("/");
+	const pkg = segments.length === 1 ? segments[0] : undefined;
+	if (pkg && Object.hasOwn(defaults, pkg)) {
+		return `/docs/${pkg}/version/${defaults[pkg]}${suffix}`;
+	}
+	return href;
+}
+
+export type DocsScope =
+	| { readonly kind: "general" }
+	| { readonly kind: "package-root"; readonly pkg: string }
+	| { readonly kind: "package-version"; readonly pkg: string; readonly version: string };
+
+/** Classifies a documentation URL into general, package-root, or package-version layout scope. */
+export function docsScope(path: string, packageSlugs?: ReadonlySet<string>): DocsScope {
+	const clean = path.split(/[?#]/)[0]?.replace(/\/+$/, "") ?? "";
+	const segments = clean.split("/").filter(Boolean);
+	if (segments[0] !== "docs") return { kind: "general" };
+	const pkg = segments[1];
+	if (!pkg) return { kind: "general" };
+	if (packageSlugs && !packageSlugs.has(pkg)) return { kind: "general" };
+	if (segments[2] === "version" && segments[3]) {
+		return { kind: "package-version", pkg, version: segments[3] };
+	}
+	if (packageSlugs || segments[2] === "changelog") {
+		return { kind: "package-root", pkg };
+	}
+	return { kind: "general" };
+}
+
+export function docsTag(path: string, packageSlugs?: ReadonlySet<string>): string {
+	const scope = docsScope(path, packageSlugs);
+	if (scope.kind === "package-version") return `${scope.pkg}/${scope.version}`;
+	if (scope.kind === "package-root") return scope.pkg;
+	return "general";
+}
+
+export type SearchTagOption = {
+	readonly name: string;
+	readonly value: string;
+};
+
+export function searchTagsForPath(pathname: string): {
+	readonly defaultTag: string;
+	readonly tags: Array<SearchTagOption>;
+} {
+	const scope = docsScope(pathname);
+	if (scope.kind === "package-version") {
+		return {
+			defaultTag: `${scope.pkg}/${scope.version}`,
+			tags: [
+				{
+					name: `@packall/${scope.pkg} ${scope.version}`,
+					value: `${scope.pkg}/${scope.version}`,
+				},
+				{ name: `@packall/${scope.pkg}`, value: scope.pkg },
+				{ name: "General", value: "general" },
+			],
+		};
+	}
+	if (scope.kind === "package-root") {
+		return {
+			defaultTag: scope.pkg,
+			tags: [
+				{ name: `@packall/${scope.pkg}`, value: scope.pkg },
+				{ name: "General", value: "general" },
+			],
+		};
+	}
+	return {
+		defaultTag: "general",
+		tags: [{ name: "General", value: "general" }],
+	};
 }
 
 export const packageNavigation = {
@@ -64,7 +310,25 @@ export const packageNavigation = {
 		// Package choices use their own defaults; projection is only valid between
 		// versions of the same package, even when packages share a version number.
 		visit(tree, (node) => {
-			if (node.type === "folder" && node.root === "package") delete node.$ref;
+			if (node.type !== "folder" || node.root !== "package") return;
+			delete node.$ref;
+			for (const child of node.children) {
+				if (child.type !== "folder") continue;
+				const versions = child.children.filter(
+					(item): item is Folder => item.type === "folder" && item.root === "version",
+				);
+				if (versions.length === 0) continue;
+				const others = child.children.filter(
+					(item) => !(item.type === "folder" && item.root === "version"),
+				);
+				versions.sort((a, b) =>
+					compareVersions(
+						versionFromFolder(a) ?? a.$id ?? "",
+						versionFromFolder(b) ?? b.$id ?? "",
+					),
+				);
+				child.children = [...versions, ...others];
+			}
 		});
 		return tree;
 	},

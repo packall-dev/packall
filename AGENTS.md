@@ -80,13 +80,14 @@ what you are testing.** `pnpm run` exports `npm_config_registry`, which outranks
 `pnpm run cli` silently uses npmjs no matter what `.npmrc` says. Run
 `node ./packages/cli/dist/bin.js …` for those. See [traps.md](notes/traps.md).
 
-**Working API references are generated and gitignored** under each configured package's
-`apps/web/content/docs/<package>/next/api/`. With no next roots configured on main,
-generation validates exports but writes no pages. Served editions are independent package
-semvers plus optional next only, never a global version or a main edition. Semver snapshots
-are committed and immutable. Before changing editions, read `notes/documentation.md` §
-"Versioned editions". Release capture freezes a package's complete next edition, including
-generated APIs, flags and includes, while next remains editable.
+**Working API references are generated and gitignored** under each package's
+`apps/web/content/docs/<package>/version/next/api/`. Generation validates exports and writes API
+pages for every package with a `version/next/meta.json` root. Served editions are independent
+package semvers plus `next` under `<package>/version/<edition>`, alongside unversioned package
+pages such as `<package>/changelog.mdx`. Semver snapshots are committed and immutable. Before
+changing editions, read `notes/documentation.md` § "Versioned editions". Release capture copies a
+package's `version/next` tree to `version/<semver>`, freezes flags and includes, rewrites `next`
+links, and leaves `version/next` editable.
 
 **A new subpath export needs an entry in `subpathDescriptions`** in that script, or `docs:gen`
 fails. `verify` does not run `docs:gen`, so after changing `exports` run

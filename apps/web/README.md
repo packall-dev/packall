@@ -1,8 +1,8 @@
 # Packall web app
 
 The web app contains the documentation site and the browser runner. `/run` runs the
-workspace's own `@packall/cli` with browser-provided layers — same parser, same handler,
-same summary — rather than reimplementing the bundler.
+workspace's own `@packall/cli` with browser-provided layers (same parser, same handler,
+same summary) rather than reimplementing the bundler.
 
 ## Development
 
@@ -13,17 +13,17 @@ pnpm run dev --filter @packall/web
 ```
 
 `dev` and `build` depend on turbo's `docs:gen`. It validates each package's exports and
-regenerates APIs in its configured `content/docs/<package>/next/api/`. Those API folders
-are gitignored; authored next pages and metadata are committed. With no next roots
-configured on main, generation writes nothing and the build serves committed semver
-snapshots. After the approved sync to next, populate next roots from that branch's source.
-Release capture copies a complete package next edition to its own manifest semver, freezes
-flags/includes/links, and leaves next editable. See the edition workflow below.
+regenerates APIs under `content/docs/<package>/version/next/api/`. Those API folders are
+gitignored; authored `version/next` pages and package metadata are committed. Release capture
+copies a package's `version/next` directory to `version/<semver>`, freezes `<Flags />` and
+`<include>` directives, pins `version/next` links, and leaves `version/next` editable. See the
+edition workflow below.
 
-`/docs` opens an unversioned product introduction with native package navigation.
-`/docs/<package>` resolves that package's own default, and `/run` is the browser runner.
-Inside a package, native package and version dropdowns use its independent editions.
-Choices come from native metadata; there is no separate package-list page or global version.
+`/docs` opens the unversioned general docs with sidebar navigation to each package's versions
+and changelog. `/docs/<package>` redirects to that package's newest released version,
+`/docs/<package>/changelog` holds shared release notes across all versions, and `/run` is the
+browser runner. Inside a package version, Fumadocs renders the package and version dropdowns
+from the folder tree.
 
 ## Checks
 

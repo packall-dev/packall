@@ -1,16 +1,12 @@
+import { existsSync } from "node:fs";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { API, NodeBuilderFlags, SignatureKind, SymbolFlags } from "typescript/unstable/sync";
 
-import { nextApiDirectory } from "./next-docs.ts";
-
 const webRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = path.resolve(webRoot, "../..");
-const catalog = JSON.parse(
-	await fs.readFile(path.join(webRoot, "content/package-editions.json"), "utf8"),
-);
 
 /** The `exports` condition that names each entry point's source file. */
 const [sourceCondition] = JSON.parse(
@@ -66,8 +62,11 @@ const api = new API({ cwd: repoRoot });
 
 try {
 	const packages = (await Promise.all(packageDirs.map(readPackage))).flatMap((pkg) => {
-		const directory = nextApiDirectory(webRoot, pkg.slug, catalog);
-		return directory ? Object.assign(pkg, { directory }) : [];
+		const nextMeta = path.join(webRoot, "content/docs", pkg.slug, "version/next/meta.json");
+		if (!existsSync(nextMeta)) return [];
+		return Object.assign(pkg, {
+			directory: path.join(webRoot, "content/docs", pkg.slug, "version/next/api"),
+		});
 	});
 
 	// Each package's folder is rebuilt rather than written over, so a subpath

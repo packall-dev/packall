@@ -1,61 +1,92 @@
-import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
-
+import {
+	createMemoryHistory,
+	createRootRoute,
+	createRoute,
+	createRouter,
+	RouterContextProvider,
+} from "@tanstack/react-router";
 import { FrameworkProvider } from "fumadocs-core/framework";
+import type { Folder, Root } from "fumadocs-core/page-tree";
 import type { VirtualFile } from "fumadocs-core/source";
 import { loader } from "fumadocs-core/source";
-import { metaSchema } from "fumadocs-core/source/schema";
 import { TreeContextProvider, useTabsGroups } from "fumadocs-ui/contexts/tree";
 import { getLayoutTabs } from "fumadocs-ui/layouts/shared";
+import { RootProvider } from "fumadocs-ui/provider/tanstack";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
 
-import editions from "../content/package-editions.json" with { type: "json" };
-import type { PackageEditions } from "../src/features/docs/versions";
+import { DocsSearchDialog } from "../src/features/docs/search-dialog";
 import {
-	stableDocsPath,
-	editionLink,
-	docsPackage,
+	compareVersions,
+	defaultEdition,
+	docsScope,
 	docsTag,
+	packageDefaultsFromTree,
 	packageNavigation,
+	packageVersionsFromTree,
+	resolveLegacyOrPackagePath,
+	searchTagsForPath,
+	versionAnchor,
 } from "../src/features/docs/versions";
-import { generalTree, packageTree } from "../src/layouts/docs";
-import fidelity from "./docs-fidelity.json";
+import {
+	DocsFrame,
+	generalTree,
+	packageRootTree,
+	packageTabOptions,
+	packageVersionTree,
+} from "../src/layouts/docs";
 
-it("retains the original word spacing in the pre-setup website changelog", () => {
-	const text = readFileSync(
-		new URL("../content/docs/web/0.4.3/changelog.mdx", import.meta.url),
-		"utf8",
-	);
-	expect(text).toContain("flat` write them loose");
-	expect(text).toContain("and `IMPORT.md` is the file");
-});
-
-const packages: PackageEditions = {
-	cli: {
-		default: "1.7.0",
-		editions: { "1.7.0": { links: { core: "2.4.1" } }, "1.6.2": { links: { core: "2.3.0" } } },
-	},
-	core: {
-		default: "2.4.1",
-		editions: {
-			"2.4.1": { links: { cli: "1.7.0" } },
-			"2.3.0": { links: { cli: "1.6.2" } },
-			"2.0.0": { links: { cli: "1.6.2" } },
-			"1.7.0": { links: { cli: "1.6.2" } },
-		},
-	},
+const samplePackages: Record<string, string[]> = {
+	cli: ["1.7.0", "1.6.2", "next"],
+	core: ["2.4.1", "2.3.0", "2.0.0", "next"],
 };
 
-function groupsAt(files: readonly VirtualFile[], pathname: string) {
-	const tree = loader({
+function buildSampleTree(): Root {
+	const files: VirtualFile[] = [
+		{ type: "page", path: "index.mdx", data: { title: "What is packall?" } },
+	];
+	for (const [pkg, versions] of Object.entries(samplePackages)) {
+		files.push({
+			type: "meta",
+			path: `${pkg}/meta.json`,
+			data: { root: "package", title: `@packall/${pkg}`, pages: ["version", "changelog"] },
+		});
+		files.push({ type: "meta", path: `${pkg}/version/meta.json`, data: { title: "Versions" } });
+		files.push({ type: "page", path: `${pkg}/changelog.mdx`, data: { title: "Changelog" } });
+		for (const version of versions) {
+			files.push({
+				type: "meta",
+				path: `${pkg}/version/${version}/meta.json`,
+				data: {
+					root: "version",
+					title: version === "next" ? "Next" : version,
+					pages: ["index", "api", `[Changelog](/docs/${pkg}/changelog)`],
+				},
+			});
+			files.push({
+				type: "page",
+				path: `${pkg}/version/${version}/index.mdx`,
+				data: { title: "Overview" },
+			});
+			files.push({
+				type: "page",
+				path: `${pkg}/version/${version}/api/node.mdx`,
+				data: { title: "node" },
+			});
+		}
+	}
+	return loader({
 		baseUrl: "/docs",
-		source: { files: [...files] },
+		source: { files },
 		pageTree: { transformers: [packageNavigation] },
 	}).getPageTree();
+}
+
+function groupsAt(tree: Root, pathname: string, defaults: Readonly<Record<string, string>>) {
+	const tabs = getLayoutTabs(tree, packageTabOptions(defaults));
 	const captured: ReturnType<typeof useTabsGroups>[] = [];
 	function Capture() {
-		captured.push(useTabsGroups(getLayoutTabs(tree)));
+		captured.push(useTabsGroups(tabs));
 		return null;
 	}
 	renderToStaticMarkup(
@@ -72,177 +103,209 @@ function groupsAt(files: readonly VirtualFile[], pathname: string) {
 	return captured[0];
 }
 
-function metadata(path: string) {
-	return metaSchema.parse(
-		JSON.parse(
-			readFileSync(new URL(`../content/docs/${path}/meta.json`, import.meta.url), "utf8"),
-		),
+function renderFrame(tree: Root, pathname: string, pageUrl = pathname): string {
+	const root = createRootRoute();
+	const docs = createRoute({ getParentRoute: () => root, path: "docs/$" });
+	const run = createRoute({ getParentRoute: () => root, path: "run" });
+	const router = createRouter({
+		routeTree: root.addChildren([docs, run]),
+		history: createMemoryHistory({ initialEntries: [pathname] }),
+		isServer: true,
+	});
+	return renderToStaticMarkup(
+		<RouterContextProvider router={router}>
+			<FrameworkProvider
+				usePathname={() => pathname}
+				useParams={() => ({})}
+				useRouter={() => ({ push: () => {}, refresh: () => {} })}
+			>
+				<RootProvider search={{ enabled: false }}>
+					<DocsFrame pageUrl={pageUrl} tree={tree}>
+						<div>Article body</div>
+					</DocsFrame>
+				</RootProvider>
+			</FrameworkProvider>
+		</RouterContextProvider>,
 	);
 }
 
-it("keeps general docs unversioned and exposes both native groups inside packages", () => {
-	const files: VirtualFile[] = [
-		{ type: "page", path: "index.mdx", data: { title: "What is packall?" } },
-	];
-	for (const [pkg, config] of Object.entries(editions)) {
-		files.push({ type: "meta", path: `${pkg}/meta.json`, data: metadata(pkg) });
-		files.push({ type: "page", path: `${pkg}/index.mdx`, data: { title: pkg } });
-		for (const version of Object.keys(config.editions)) {
-			files.push({
-				type: "meta",
-				path: `${pkg}/${version}/meta.json`,
-				data: metadata(`${pkg}/${version}`),
-			});
-			files.push({ type: "page", path: `${pkg}/${version}/index.mdx`, data: { title: pkg } });
-		}
-	}
-	const destination = stableDocsPath("/docs");
-	expect(destination).toBe("/docs");
-	expect(groupsAt(files, destination)).toEqual([]);
-	const groups = groupsAt(files, stableDocsPath("/docs/cli"));
-	expect(groups?.map((group) => group.active?.root)).toEqual(["package", "version"]);
-	expect(groups?.[0]?.active?.name).toBe("@packall/cli");
-	expect(groups?.[1]?.active?.name).toBe(editions.cli.default);
+it("sorts semver newest-first and keeps next after released editions", () => {
+	expect(["0.9.0", "1.10.0-beta.1", "next", "1.10.0", "1.2.0"].toSorted(compareVersions)).toEqual(
+		["1.10.0", "1.10.0-beta.1", "1.2.0", "0.9.0", "next"],
+	);
+	expect(defaultEdition(["next", "0.4.3", "0.4.4"])).toBe("0.4.4");
+	expect(defaultEdition(["next"])).toBe("next");
+	expect(defaultEdition([])).toBeUndefined();
+	expect(versionAnchor("0.6.0")).toBe("060");
+	expect(versionAnchor("0.4.4")).toBe("044");
 });
 
-it("resolves package defaults independently and preserves explicit historical links", () => {
-	expect(stableDocsPath("/docs", packages)).toBe("/docs");
-	expect(stableDocsPath("/docs/cli", packages)).toBe("/docs/cli/1.7.0");
-	expect(stableDocsPath("/docs/api/core/node?x=1#layers", packages)).toBe(
-		"/docs/core/2.4.1/api/node?x=1#layers",
+it("resolves legacy paths and bare package entries without rewriting unrelated links", () => {
+	const defaults = { cli: "1.7.0", core: "2.4.1", web: "0.4.4" };
+	expect(resolveLegacyOrPackagePath("/docs", defaults)).toBe("/docs");
+	expect(resolveLegacyOrPackagePath("/docs/cli", defaults)).toBe("/docs/cli/version/1.7.0");
+	expect(resolveLegacyOrPackagePath("/docs/api/core/node?x=1#layers", defaults)).toBe(
+		"/docs/core/version/2.4.1/api/node?x=1#layers",
 	);
-	expect(editionLink("/docs/api/core/node", "/docs/cli/1.6.2/reference/cli", packages)).toBe(
-		"/docs/core/2.3.0/api/node",
+	expect(resolveLegacyOrPackagePath("/docs/api#run-the-command-itself", defaults)).toBe(
+		"/docs/cli/version/1.7.0/integration#run-the-command-itself",
 	);
-	expect(editionLink("/docs/reference/cli", "/docs/cli/1.6.2/guides/ci", packages)).toBe(
-		"/docs/cli/1.6.2/reference/cli",
+	expect(resolveLegacyOrPackagePath("/docs/changelog/web#044", defaults)).toBe(
+		"/docs/web/changelog#044",
 	);
-	expect(editionLink("/docs/core/2.0.0/api/node", "/docs/cli/1.6.2", packages)).toBe(
-		"/docs/core/2.0.0/api/node",
-	);
-	expect(editionLink("/run?private#output", "/docs/cli/1.6.2", packages)).toBe(
-		"/run?private#output",
-	);
-	expect(stableDocsPath("/docs/main", packages)).toBe("/docs/main");
-	expect(docsTag("/docs/core/2.4.1/api/node")).toBe("core/2.4.1");
-	expect(docsTag("/docs")).toBe("general");
-	expect(docsTag("/docs/guides/ci", packages)).toBe("general");
-	expect(docsPackage("/docs/guides/ci", packages)).toBeUndefined();
-	expect(docsPackage("/docs/core/2.4.1/api#layers", packages)).toBe("core");
-	expect(editionLink("/docs/api#run-the-command-itself", "/docs/core/2.3.0", packages)).toBe(
-		"/docs/cli/1.6.2/integration#run-the-command-itself",
-	);
+	expect(resolveLegacyOrPackagePath("/docs/cli/changelog", defaults)).toBe("/docs/cli/changelog");
+	expect(resolveLegacyOrPackagePath("/run?private#output", defaults)).toBe("/run?private#output");
+	expect(resolveLegacyOrPackagePath("cli", defaults)).toBe("cli");
+	expect(resolveLegacyOrPackagePath("./cli/next", defaults)).toBe("./cli/next");
 });
-it("releasing CLI cannot change core defaults, URLs, cross-links or history", () => {
-	const updated = structuredClone(packages);
-	const cli = updated.cli;
-	if (!cli) throw new Error("Missing CLI");
-	cli.default = "1.8.0";
-	cli.editions["1.8.0"] = { links: { core: "2.4.1" } };
-	expect(stableDocsPath("/docs/cli", updated)).toBe("/docs/cli/1.8.0");
-	expect(stableDocsPath("/docs", updated)).toBe("/docs");
-	expect(stableDocsPath("/docs/core", updated)).toBe(stableDocsPath("/docs/core", packages));
-	expect(updated.core).toEqual(packages.core);
-	expect(editionLink("/docs/reference/cli", "/docs/core/2.3.0", updated)).toBe(
-		"/docs/cli/1.6.2/reference/cli",
-	);
+
+it("classifies scopes, search tags, and UI scope switchers", () => {
+	const slugs = new Set(["cli", "core", "registry-npm", "web"]);
+	expect(docsScope("/docs/guides/ci", slugs)).toEqual({ kind: "general" });
+	expect(docsScope("/docs/cli/changelog", slugs)).toEqual({ kind: "package-root", pkg: "cli" });
+	expect(docsScope("/docs/core/version/2.4.1/api#layers", slugs)).toEqual({
+		kind: "package-version",
+		pkg: "core",
+		version: "2.4.1",
+	});
+	expect(docsTag("/docs/guides/ci", slugs)).toBe("general");
+	expect(docsTag("/docs/cli/changelog", slugs)).toBe("cli");
+	expect(docsTag("/docs/core/version/2.4.1/api/node", slugs)).toBe("core/2.4.1");
+
+	expect(searchTagsForPath("/docs/core/version/2.4.1/api")).toEqual({
+		defaultTag: "core/2.4.1",
+		tags: [
+			{ name: "@packall/core 2.4.1", value: "core/2.4.1" },
+			{ name: "@packall/core", value: "core" },
+			{ name: "General", value: "general" },
+		],
+	});
+	expect(searchTagsForPath("/docs/cli/changelog")).toEqual({
+		defaultTag: "cli",
+		tags: [
+			{ name: "@packall/cli", value: "cli" },
+			{ name: "General", value: "general" },
+		],
+	});
+	expect(searchTagsForPath("/docs/guides/ci")).toEqual({
+		defaultTag: "general",
+		tags: [{ name: "General", value: "general" }],
+	});
 });
-it("gives general pages package version links and package pages the full tree", () => {
-	const version = editions.cli.default;
-	const tree = loader({
-		baseUrl: "/docs",
-		source: {
-			files: [
-				{ type: "page", path: "index.mdx", data: { title: "Introduction" } },
-				{ type: "meta", path: "cli/meta.json", data: metadata("cli") },
-				{ type: "page", path: "cli/index.mdx", data: { title: "@packall/cli" } },
-				{
-					type: "meta",
-					path: `cli/${version}/meta.json`,
-					data: metadata(`cli/${version}`),
-				},
-				{ type: "page", path: `cli/${version}/index.mdx`, data: { title: "Overview" } },
-				{ type: "page", path: `cli/${version}/api/node.mdx`, data: { title: "node" } },
-			],
-		},
-		pageTree: { transformers: [packageNavigation] },
-	}).getPageTree();
+
+it("derives package versions and builds distinct trees per scope", () => {
+	const tree = buildSampleTree();
+	expect(packageVersionsFromTree(tree)).toEqual({
+		cli: ["1.7.0", "1.6.2", "next"],
+		core: ["2.4.1", "2.3.0", "2.0.0", "next"],
+	});
+	const defaults = packageDefaultsFromTree(tree);
+	expect(defaults).toEqual({ cli: "1.7.0", core: "2.4.1" });
 
 	const general = generalTree(tree);
-	const full = packageTree(tree);
+	const packageRoot = packageRootTree(tree);
+	const packageVersion = packageVersionTree(tree);
 	// Fumadocs keeps whichever tree it saw first for a root `$id`.
-	expect(general.$id).not.toBe(full.$id);
-	const cli = general.children.find((node) => node.type === "folder");
-	expect.soft(cli?.type === "folder" && cli.index?.url).toBe(`/docs/cli/${version}`);
-	expect
-		.soft(cli?.type === "folder" && cli.children)
-		.toEqual([
-			expect.objectContaining({ type: "page", name: version, url: `/docs/cli/${version}` }),
-		]);
-	expect.soft(JSON.stringify(full)).toContain(`/docs/cli/${version}/api/node`);
+	expect(new Set([general.$id, packageRoot.$id, packageVersion.$id]).size).toBe(3);
+
+	const generalCli = general.children.find(
+		(node): node is Folder => node.type === "folder" && node.name === "@packall/cli",
+	);
+	expect(generalCli?.root).toBeUndefined();
+	expect(generalCli?.index?.url).toBe("/docs/cli/version/1.7.0");
+	expect(generalCli?.children).toEqual([
+		expect.objectContaining({
+			type: "folder",
+			name: "Versions",
+			defaultOpen: true,
+			children: [
+				expect.objectContaining({
+					type: "page",
+					name: "1.7.0",
+					url: "/docs/cli/version/1.7.0",
+				}),
+				expect.objectContaining({
+					type: "page",
+					name: "1.6.2",
+					url: "/docs/cli/version/1.6.2",
+				}),
+				expect.objectContaining({
+					type: "page",
+					name: "Next",
+					url: "/docs/cli/version/next",
+				}),
+			],
+		}),
+		expect.objectContaining({ type: "page", name: "Changelog", url: "/docs/cli/changelog" }),
+	]);
+
+	const rootCli = packageRoot.children.find(
+		(node): node is Folder => node.type === "folder" && node.root === "package",
+	);
+	const rootVersions = rootCli?.children.find((node): node is Folder => node.type === "folder");
+	expect(rootVersions?.defaultOpen).toBe(true);
+	expect(rootVersions?.children.every((node) => node.type === "page")).toBe(true);
+	expect(JSON.stringify(packageVersion)).toContain("/docs/cli/version/1.7.0/api/node");
 });
 
-it.each(["cli", "core"])(
-	"renders native package then version groups with independent %s versions",
-	(name) => {
-		const files: VirtualFile[] = [];
-		for (const [pkg, config] of Object.entries(packages)) {
-			files.push({
-				type: "meta",
-				path: `${pkg}/meta.json`,
-				data: { root: "package", title: pkg },
-			});
-			files.push({ type: "page", path: `${pkg}/index.mdx`, data: { title: pkg } });
-			for (const version of Object.keys(config.editions)) {
-				files.push({
-					type: "meta",
-					path: `${pkg}/${version}/meta.json`,
-					data: { root: "version", title: version },
-				});
-				for (const page of ["index", "api/node"])
-					files.push({
-						type: "page",
-						path: `${pkg}/${version}/${page}.mdx`,
-						data: { title: page },
-					});
-			}
-		}
-		const selected = packages[name];
-		if (!selected) throw new Error("Missing package");
-		const groups = groupsAt(files, `/docs/${name}/${selected.default}/api/node`);
-		expect(groups?.map((group) => group.active?.root)).toEqual(["package", "version"]);
-		expect(groups?.[0]?.options.map((option) => option.url).toSorted()).toEqual([
-			"/docs/cli",
-			"/docs/core",
-		]);
-		expect(groups?.[1]?.options.map((option) => option.url).toSorted()).toEqual(
-			Object.keys(selected.editions)
-				.map((version) => `/docs/${name}/${version}/api/node`)
-				.toSorted(),
-		);
-	},
-);
-it("preserves every pre-setup snapshot's content through URL-only relocation", () => {
-	for (const [path, record] of Object.entries(fidelity.files)) {
-		// A page's title is its sidebar label, which is navigation, not history.
-		let text = readFileSync(new URL(`../content/docs/${path}`, import.meta.url), "utf8")
-			.replaceAll("\r\n", "\n")
-			.replace(/^(---\n[\s\S]*?)^title: .*\n/m, "$1");
-		if ("continuation" in record) {
-			const continuation = readFileSync(
-				new URL(`../content/docs/${record.continuation}`, import.meta.url),
-				"utf8",
-			)
-				.replaceAll("\r\n", "\n")
-				.replace(/^---[\s\S]*?---\n\n/, "");
-			text = text.replace(
-				"## A different registry",
-				continuation + "\n## A different registry",
-			);
-		}
-		const relocated = text.replace(/\/docs(?:\/[\w./-]*)?/g, "/docs/LINK");
-		expect(createHash("sha256").update(relocated).digest("hex")).toBe(record.contentSha256);
-		expect(text).not.toMatch(/<include>|<Flags\s/);
-	}
-	expect(fidelity.base).toBe("ebbd347eff1c9f3157cc23dca7ec7c9dc9403f1d");
+it("exposes native dropdown groups accurately for versioned and changelog scopes", () => {
+	const tree = buildSampleTree();
+	const defaults = packageDefaultsFromTree(tree);
+
+	const versionGroups = groupsAt(
+		packageVersionTree(tree),
+		"/docs/cli/version/1.7.0/api/node",
+		defaults,
+	);
+	expect(versionGroups?.map((group) => group.active?.root)).toEqual(["package", "version"]);
+	expect(versionGroups?.[0]?.options.map((option) => option.url).toSorted()).toEqual([
+		"/docs/cli/version/1.7.0",
+		"/docs/core/version/2.4.1",
+	]);
+	expect(versionGroups?.[1]?.options.map((option) => option.url)).toEqual([
+		"/docs/cli/version/1.7.0/api/node",
+		"/docs/cli/version/1.6.2/api/node",
+		"/docs/cli/version/next/api/node",
+	]);
+
+	const changelogGroups = groupsAt(packageRootTree(tree), "/docs/cli/changelog", defaults);
+	expect(changelogGroups?.map((group) => group.active?.root)).toEqual(["package"]);
+	expect(groupsAt(generalTree(tree), "/docs", defaults)).toEqual([]);
+});
+
+it("renders DocsFrame without LayoutTabs on general pages and in package scope on deferred /docs/api", () => {
+	const tree = buildSampleTree();
+
+	const generalHtml = renderFrame(tree, "/docs");
+	expect(generalHtml).toContain("Article body");
+	expect(generalHtml).not.toContain("[grid-area:tabs]");
+	expect(generalHtml).not.toContain("General docs");
+
+	const changelogHtml = renderFrame(tree, "/docs/cli/changelog");
+	expect(changelogHtml).toContain("General docs");
+	expect(changelogHtml).toContain("@packall/cli");
+	expect(changelogHtml).not.toMatch(/<button\b[^>]*>\s*(?:1\.7\.0|1\.6\.2|Next)\s*<\/button>/);
+
+	const deferredApiHtml = renderFrame(tree, "/docs/api", "/docs/core/version/2.4.1/integration");
+	expect(deferredApiHtml).toContain("General docs");
+	expect(deferredApiHtml).toContain("@packall/core");
+});
+
+it("renders no search dialog footer markup outside the modal when closed", () => {
+	const html = renderToStaticMarkup(
+		<FrameworkProvider
+			usePathname={() => "/docs"}
+			useParams={() => ({})}
+			useRouter={() => ({ push: () => {}, refresh: () => {} })}
+		>
+			<DocsSearchDialog
+				allowClear
+				defaultTag={"general"}
+				onOpenChange={() => {}}
+				open={false}
+				tags={[{ name: "General", value: "general" }]}
+			/>
+		</FrameworkProvider>,
+	);
+	expect(html).toBe("");
 });

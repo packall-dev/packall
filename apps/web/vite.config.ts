@@ -1,4 +1,4 @@
-import { readdirSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 
 import babel from "@rolldown/plugin-babel";
 import tailwindcss from "@tailwindcss/vite";
@@ -95,8 +95,22 @@ export default defineConfig(({ mode }) => {
 				// never finds. Named here so it becomes a file like every page does.
 				pages: [
 					{ path: "/api/search" },
-					{ path: "/docs" },
 					...legacyDocsPaths.map((path) => ({ path })),
+					...readdirSync(new URL("./content/docs", import.meta.url), {
+						withFileTypes: true,
+					})
+						.filter((entry) => {
+							if (!entry.isDirectory()) return false;
+							const meta = new URL(
+								`./content/docs/${entry.name}/meta.json`,
+								import.meta.url,
+							);
+							return (
+								existsSync(meta) &&
+								JSON.parse(readFileSync(meta, "utf8")).root === "package"
+							);
+						})
+						.map((entry) => ({ path: `/docs/${entry.name}` })),
 					...readdirSync(new URL("./content/docs", import.meta.url), { recursive: true })
 						.filter(
 							(file): file is string =>

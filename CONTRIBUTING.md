@@ -38,8 +38,10 @@ notice, including changes to exported symbols' doc comments, which appear in the
 reference on the site. Changes that only touch tests, notes or repository metadata need none.
 
 For a documentation release, follow [the edition workflow](notes/documentation.md#versioned-editions).
-API candidates stay generated; each package owns its semver snapshots, flags and changelogs.
-Only temporary next editions are allowed alongside semvers, and there is no global docs version. Capture them before changing the corresponding source again.
+Each package keeps a shared changelog under `<package>/changelog.mdx` and independent versioned
+snapshots under `<package>/version/<semver>/`, alongside a live `version/next/` edition whose
+API pages stay generated. Run release capture in the release checkout before changing that
+package's source again.
 
 ## Working on the code
 

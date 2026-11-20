@@ -4,7 +4,7 @@
 
 ### Patch Changes
 
-- 816c554: Preserve independent per-package documentation releases with native package and version selectors, exact-semver snapshots and package-scoped search. Restrict analytics to main and next deployments with a website ID.
+- 816c554: Version documentation per package (`<package>/version/<semver>`), keep general guides unversioned under `/docs`, share package changelogs at `<package>/changelog`, expose scope switching in static search, and gate Umami analytics to `main` and `next` Vercel deployments with a website ID.
 
 ## 0.4.3
 
@@ -21,7 +21,7 @@
 
 ### Patch Changes
 
-- 29ff199: Update TanStack Start to 1.168.60, which fixes a reflected XSS in server-function responses (CVE-2026-102989, GHSA-qx66-fv34-fjm8).
+- 29ff199: Update TanStack Start to 1.168.60 for a security fix.
 
 ## 0.4.1
 

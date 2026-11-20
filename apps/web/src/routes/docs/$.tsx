@@ -1,4 +1,10 @@
-import { createFileRoute, notFound, useNavigate, useRouterState } from "@tanstack/react-router";
+import {
+	createFileRoute,
+	notFound,
+	redirect,
+	useNavigate,
+	useRouterState,
+} from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { useFumadocsLoader } from "fumadocs-core/source/client";
 import { DocsBody, DocsDescription, DocsPage, DocsTitle } from "fumadocs-ui/layouts/docs/page";
@@ -7,15 +13,23 @@ import { Suspense, use, useEffect } from "react";
 
 import { appConfig } from "@/configs/app.config";
 import { docs, PageFeedback, source, useMDXComponents } from "@/features/docs";
-import { canonicalizeDocsEntry, docsEntrySlugs } from "@/features/docs/entry";
+import { canonicalizeDocsEntry, resolveDocsEntry } from "@/features/docs/entry";
+import type { DocsLocation } from "@/features/docs/entry";
+import { packageDefaultsFromTree } from "@/features/docs/versions";
 import { DocsFrame } from "@/layouts/docs";
 import { LINK_PREVIEWS_PATH, seo } from "@/lib/seo";
 
 export const Route = createFileRoute("/docs/$")({
 	component: Page,
 	loader: async ({ location }) => {
-		const slugs = docsEntrySlugs(location);
-		const data = await serverLoader({ data: slugs });
+		const data = await serverLoader({
+			data: {
+				pathname: location.pathname,
+				searchStr: location.searchStr,
+				hash: location.hash,
+			},
+		});
+		if ("redirectTo" in data) throw redirect({ href: data.redirectTo, replace: true });
 		await docs.getPage(data.path)?.preload();
 		return data;
 	},
@@ -25,23 +39,33 @@ export const Route = createFileRoute("/docs/$")({
 				? `${loaderData.title} | ${appConfig.name} docs`
 				: `${appConfig.name} documentation`,
 			description: loaderData?.description ?? `Documentation for ${appConfig.name}.`,
-			path: match.pathname,
+			path: loaderData?.canonicalPath ?? match.pathname,
 			image: `${LINK_PREVIEWS_PATH}/docs.png`,
 			imageAlt: `${appConfig.name} documentation: Bundle npm for restricted networks`,
 		}),
 });
 
 const serverLoader = createServerFn({ method: "GET" })
-	.validator((slugs: Array<string>) => slugs)
-	.handler(async ({ data: slugs }) => {
-		const page = source.getPage(slugs);
+	.validator((location: DocsLocation) => location)
+	.handler(async ({ data: location }) => {
+		const tree = source.getPageTree();
+		const defaults = packageDefaultsFromTree(tree);
+		const entry = resolveDocsEntry(location, defaults);
+		if (entry.kind === "redirect") {
+			return { redirectTo: entry.href };
+		}
+
+		const page = source.getPage(entry.slugs);
 		if (!page) throw notFound();
 
 		return {
 			path: page.path,
+			canonicalPath: entry.canonicalPath,
 			title: page.data.title,
 			description: page.data.description ?? "Documentation for packall.",
-			pageTree: await source.serializePageTree(source.getPageTree()),
+			pageTree: await source.serializePageTree(tree),
+			defaults,
+			canonicalize: entry.canonicalize,
 		};
 	});
 
@@ -72,27 +96,25 @@ function Content(props: ContentProps) {
 				</>
 			)}
 			<DocsBody>
-				<MDX
-					components={useMDXComponents(
-						undefined,
-						`/docs/${path.replace(/\.mdx?$/, "").replace(/\/index$/, "")}`,
-					)}
-				/>
+				<MDX components={useMDXComponents()} />
 			</DocsBody>
 		</DocsPage>
 	);
 }
 
 function Page() {
-	const { path, pageTree } = useFumadocsLoader(Route.useLoaderData());
+	const { path, canonicalPath, pageTree, defaults, canonicalize } = useFumadocsLoader(
+		Route.useLoaderData(),
+	);
 	const location = useRouterState({ select: (state) => state.location });
 	const navigate = useNavigate();
 	useEffect(() => {
-		void canonicalizeDocsEntry(location, navigate);
-	}, [location, navigate]);
+		if (!canonicalize) return;
+		void canonicalizeDocsEntry(location, navigate, defaults);
+	}, [canonicalize, defaults, location, navigate]);
 
 	return (
-		<DocsFrame tree={pageTree}>
+		<DocsFrame pageUrl={canonicalPath} tree={pageTree}>
 			<Suspense>
 				<Content path={path} />
 			</Suspense>

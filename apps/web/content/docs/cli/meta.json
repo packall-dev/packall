@@ -1,1 +1,5 @@
-{ "title": "@packall/cli", "root": "package" }
+{
+	"title": "@packall/cli",
+	"root": "package",
+	"pages": ["version", "changelog"]
+}

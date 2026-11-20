@@ -11,12 +11,7 @@
 		"docs:gen": {
 			"dependsOn": ["^build"],
 			"cache": false,
-			"inputs": [
-				"scripts/**",
-				"package.json",
-				"content/package-editions.json",
-				"content/docs/*/next/meta.json"
-			],
+			"inputs": ["scripts/**", "package.json", "content/docs/*/version/next/meta.json"],
 			"outputs": []
 		},
 		"previews:gen": {

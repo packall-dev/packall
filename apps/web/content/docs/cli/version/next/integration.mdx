@@ -1,0 +1,53 @@
+---
+title: Integration
+description: Run the packall CLI or read its flag definitions from your own code.
+---
+
+## Run the command itself
+
+If you want the CLI's behaviour rather than the engine's (the same parser, flags,
+prompts, progress and summary), run the command with an argv array:
+
+```ts
+import { NodeServices } from "@effect/platform-node";
+import { Command } from "effect/cli";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+
+import { bundleCommand } from "@packall/cli";
+import { layerNpmrc, layerTransport, layerTty } from "@packall/cli/node";
+import { layerArchiver } from "@packall/core/node";
+
+const platform = Layer.mergeAll(NodeServices.layer, layerArchiver);
+const run = Command.runWith(bundleCommand, { version: "1.0.0" });
+
+await run(["ms@2.1.3", "--dry-run"]).pipe(
+	Effect.provide(
+		Layer.mergeAll(
+			platform,
+			layerNpmrc,
+			layerTransport,
+			layerTty.pipe(Layer.provide(platform)),
+		),
+	),
+	Effect.runPromise,
+);
+```
+
+Swapping those Node layers for browser ones is the entire difference between `packall` in
+a terminal and `packall` in [a tab](/run).
+
+## Present the command surface
+
+`descriptors` exposes each flag as data: name, alias, metavar, description, default,
+group, and which flags depend on which. The parser is built from it, so anything that
+reads it cannot describe a different tool. The [options reference](/docs/cli/version/next/reference/cli)
+and the runner's controls are both generated from it.
+
+```ts
+import { descriptors } from "@packall/cli";
+
+descriptors.layout;
+// { name: "layout", description: "per-spec: …", group: "output",
+//   type: { _tag: "Choice", choices: ["per-spec", "single", "dir"] } }
+```
