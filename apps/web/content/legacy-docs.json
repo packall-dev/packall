@@ -1,12 +1,4 @@
 {
-	"/docs/getting-started": {
-		"package": "cli",
-		"page": "getting-started"
-	},
-	"/docs/troubleshooting": {
-		"package": "cli",
-		"page": "troubleshooting"
-	},
 	"/docs/api": {
 		"package": "core",
 		"page": "integration"
@@ -26,30 +18,6 @@
 	"/docs/changelog/web": {
 		"package": "web",
 		"page": ""
-	},
-	"/docs/guides/ci": {
-		"package": "cli",
-		"page": "guides/ci"
-	},
-	"/docs/guides/from-a-file": {
-		"package": "cli",
-		"page": "guides/from-a-file"
-	},
-	"/docs/guides/importing": {
-		"package": "cli",
-		"page": "guides/importing"
-	},
-	"/docs/guides/layouts": {
-		"package": "cli",
-		"page": "guides/layouts"
-	},
-	"/docs/guides/private-registries": {
-		"package": "cli",
-		"page": "guides/private-registries"
-	},
-	"/docs/guides/versions-and-platforms": {
-		"package": "cli",
-		"page": "guides/versions-and-platforms"
 	},
 	"/docs/reference/cli": {
 		"package": "cli",

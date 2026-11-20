@@ -1,38 +1,70 @@
 ---
-title: What is packall?
-description: Carry npm packages and their dependencies into a restricted network.
+title: Introduction
+description: Bundle npm packages and their complete dependency closure into tarballs you can carry across an air gap.
 ---
 
-packall bundles npm packages with their dependency closure so you can transfer them to a
-network that cannot reach the public registry. Use it when an air gap, firewall or review
-process separates the machine that downloads packages from the machines that install them.
+`packall` downloads a package **and everything it depends on**, and writes the lot as
+tarballs you can carry onto a restricted network and import into a registry there.
 
-## From connected machine to restricted network
+```bash
+packall react@19.2.8
+```
 
-Choose the packages on a connected machine, create a bundle, then carry it through your
-review and transfer process. Import the bundle into the destination registry so projects
-inside the restricted network can install their dependencies there.
+That produces `react@19.2.8.tgz`, laid out exactly the way a registry serves it — so
+importing needs no path rewriting. Ask for something with a dependency tree and the whole
+tree comes with it:
 
-The bundle's manifest records what was collected. Keep it with the transferred artifacts
-when reviewing the contents or investigating an installation later.
+```bash
+packall react-dom@19.2.8
+```
 
-## How the tools fit together
+`react-dom@19.2.8.tgz` holds `react-dom`, `react` and `scheduler`.
 
-The command-line tool is the usual starting point for collecting packages. The
-[browser runner](/run) lets you try the command-line workflow without installing it.
-Applications can also use the engine directly, with a registry backend supplying package
-metadata and downloads.
+## When you need this
 
-This product overview is unversioned. Installation commands, supported flags, output
-formats and APIs belong to each package's documentation, whose version selector applies
-only to that package. Choose a package from the navigation to read its reference.
+You are behind a firewall, an air gap, or a review process, and `npm install` cannot
+reach the internet. Somebody has to get the packages in.
 
-## Choose a workflow
+`npm pack` gives you one package without its dependencies. Downloading tarballs by hand
+means walking the dependency graph yourself. `packall` walks it for you, verifies every
+checksum, and records what it did in a manifest a security review can read.
 
-For a first transfer, follow [getting started](/docs/getting-started). To collect dependencies
-for a project, use the [file-input guide](/docs/guides/from-a-file). For automation, consult
-the [CI guide](/docs/guides/ci). These links resolve to the owning package's stable edition.
+## Install
 
-For an application that needs to control resolution or bundling itself, start with
-[engine integration](/docs/api). Package-specific behavior and code examples stay in that
-reference so they can be read against the version you use.
+```bash
+npm i -g @packall/cli
+```
+
+This installs two names for the same tool: `packall`, and `npmb` as a shorter alias.
+The docs use `packall` throughout.
+
+To run it once without installing:
+
+```bash
+npx @packall/cli react@19.2.8
+```
+
+## Try it without installing anything
+
+[`/run`](/run) is a real terminal running the real CLI, in a browser tab. Paste any
+command from these docs into it. Nothing is installed, nothing is uploaded, and the
+bundles it produces are downloadable.
+
+It is the fastest way to see what a command does before you commit to it.
+
+## Where to go next
+
+<Cards>
+	<Card href="/docs/getting-started" title="Getting started">
+		Bundle a package, look at what came out, import it.
+	</Card>
+	<Card href="/docs/guides/from-a-file" title="Bundle a whole project">
+		Point it at a `package.json` or a lockfile.
+	</Card>
+	<Card href="/docs/reference/cli" title="Options">
+		Every flag, grouped the way `--help` groups them.
+	</Card>
+	<Card href="/docs/api" title="Integration">
+		Use the engine from your own code.
+	</Card>
+</Cards>

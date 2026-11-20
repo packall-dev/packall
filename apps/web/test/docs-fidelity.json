@@ -2,117 +2,72 @@
 	"base": "ebbd347eff1c9f3157cc23dca7ec7c9dc9403f1d",
 	"relocatedFrom": "3dc8eb963d251d684daae98fab3bd4489e13da7b",
 	"files": {
-		"cli/0.6.0/getting-started.mdx": {
-			"originalPath": "0.6.0/getting-started.mdx",
-			"originalSha256": "c14c56e62d4102ff0b8aa41406663a837becabe134c516e86a219aad77be3445",
-			"contentSha256": "97c664ba663f306b5bbde0da7a33144537588ed4de06212cb26fcbd40a72ed60"
-		},
-		"cli/0.6.0/index.mdx": {
-			"originalPath": "0.6.0/index.mdx",
-			"originalSha256": "aa366762e4c721e99fa93deb21e54f8e219aa92abe0b9880aa62dbda99ba2d4f",
-			"contentSha256": "31eee98c1eb1020e83fc4a19e04d074fb764627b15fa5173bc9a03eae75113d9"
-		},
-		"cli/0.6.0/troubleshooting.mdx": {
-			"originalPath": "0.6.0/troubleshooting.mdx",
-			"originalSha256": "e8231312a28c7c8f1aa2bee0006087d99f16538482d5e4f126a8961b1e93dfa5",
-			"contentSha256": "ab9f91e0141e6f638d7095a56091d1bf1fc5df7fc4dac5accf51fd8dc9f9352a"
-		},
 		"core/0.6.0/integration.mdx": {
 			"originalPath": "0.6.0/api/index.mdx",
 			"originalSha256": "db6a4f286aa1ec5b1f123ea44bcc91da421b7840c254ca2a72305371e5c9df87",
-			"contentSha256": "c61495325d77dac45f8afea324c439d6efcd73455ded6eb2d5751cf003e8f3db",
+			"contentSha256": "60f400dbf1dac96130fa163c820eecf4108721ac82663edaf89eda467518267f",
 			"continuation": "cli/0.6.0/integration.mdx"
 		},
 		"cli/0.6.0/changelog.mdx": {
 			"originalPath": "0.6.0/changelog/cli.mdx",
 			"originalSha256": "a41535f0244ff426710f09499debf63eeaa80cab270b9c2b8716f0982f1ad57c",
-			"contentSha256": "0924dcdf5a529ff283d41e52a3f579745f1d3de6e0029392fb875ae4d362970a"
+			"contentSha256": "b261c3d02d4049301a41b4bacd7aa00bc8eecb9c6bc2d0c7ea1ebeb4ceff6301"
 		},
 		"core/0.6.0/changelog.mdx": {
 			"originalPath": "0.6.0/changelog/core.mdx",
 			"originalSha256": "ddee454c1df7467eb1d83ef7e28578b07ab6c7f73c59bbcc6ff235a9a1c88f90",
-			"contentSha256": "49b5567f77dafd7da7d9c317c78510f435c4a39ed89cb91f0ea04bf713e6a5b0"
+			"contentSha256": "18754fc2a5d609e7ba564c863bfd1616b62e5cdbc1aa10f1e517fe9ca17c4daa"
 		},
 		"registry-npm/0.6.0/changelog.mdx": {
 			"originalPath": "0.6.0/changelog/registry-npm.mdx",
 			"originalSha256": "7fec4b4193b3246b64d654381ae76e8ba4e648f507936f6f6d54a02be9468998",
-			"contentSha256": "3c22116972024c12253baf3515a227a38e815bc02ee572e354a57ed3cf31af9f"
+			"contentSha256": "35eab65aa765970d24c6751e8c14447c7b9a3f35be0f4437cda998a1f86eefc3"
 		},
 		"web/0.4.3/index.mdx": {
 			"originalPath": "0.6.0/changelog/web.mdx",
 			"originalSha256": "fb00c32137c94732b45958b7b1835d9d657458cfe3fa0bbe0ec1f40aafc99c3b",
-			"contentSha256": "b226f9a75feeae60f3ded17db6fe0cf800042ce642583f77cb255868d960271f",
+			"contentSha256": "8f73a8567c52d3dbcb19a8979ef29ba603354ae93d9cf5e2cc21dbe041454df2",
 			"correction": "Restored two separating spaces verified against pre-setup apps/web/CHANGELOG.md"
-		},
-		"cli/0.6.0/guides/ci.mdx": {
-			"originalPath": "0.6.0/guides/ci.mdx",
-			"originalSha256": "63604de877ec58643603b3075b656272d131460a3b37bd3d1812bddd5c66829a",
-			"contentSha256": "1f7f3038828a66b9da9c3a75cf7e9ae68ed81a0b2dccd146c715d467e270fb7e"
-		},
-		"cli/0.6.0/guides/from-a-file.mdx": {
-			"originalPath": "0.6.0/guides/from-a-file.mdx",
-			"originalSha256": "7751e1040ee46990a2652706fefb603ac18811e29ddb5cd3a1d340faee25e974",
-			"contentSha256": "7751e1040ee46990a2652706fefb603ac18811e29ddb5cd3a1d340faee25e974"
-		},
-		"cli/0.6.0/guides/importing.mdx": {
-			"originalPath": "0.6.0/guides/importing.mdx",
-			"originalSha256": "3edbc1a34284adef91bd2fdc4229c2d757ca930585b61762c7f8c6f7da989844",
-			"contentSha256": "3edbc1a34284adef91bd2fdc4229c2d757ca930585b61762c7f8c6f7da989844"
-		},
-		"cli/0.6.0/guides/layouts.mdx": {
-			"originalPath": "0.6.0/guides/layouts.mdx",
-			"originalSha256": "bac08feb261bae930ec534cf98acad23432857020df4166c0ae4816ce6cbcac3",
-			"contentSha256": "bac08feb261bae930ec534cf98acad23432857020df4166c0ae4816ce6cbcac3"
-		},
-		"cli/0.6.0/guides/private-registries.mdx": {
-			"originalPath": "0.6.0/guides/private-registries.mdx",
-			"originalSha256": "8bc7a537fd1377e93763d394008b9e676a34ec05f7c2b1ec33f3eb925fa0c595",
-			"contentSha256": "8bc7a537fd1377e93763d394008b9e676a34ec05f7c2b1ec33f3eb925fa0c595"
-		},
-		"cli/0.6.0/guides/versions-and-platforms.mdx": {
-			"originalPath": "0.6.0/guides/versions-and-platforms.mdx",
-			"originalSha256": "0ac16e143fdf8d7fd046f0e6ccda00d9c00f6b9b79990543bb6da1d90bc989ea",
-			"contentSha256": "0ac16e143fdf8d7fd046f0e6ccda00d9c00f6b9b79990543bb6da1d90bc989ea"
 		},
 		"cli/0.6.0/reference/cli.mdx": {
 			"originalPath": "0.6.0/reference/cli.mdx",
 			"originalSha256": "875ab60e202b4b29288d3a51bcf4bc8a497c867fd677695cb88980c80486dfd2",
-			"contentSha256": "a0bc216a20d0016006173a597a9b59567d6a8346f1a7e38a763da68f8e070272"
+			"contentSha256": "83208fdae87f8a26ddf07cbcfc8c4782003e2172ddca2b846874b6d183708956"
 		},
 		"cli/0.6.0/reference/json.mdx": {
 			"originalPath": "0.6.0/reference/json.mdx",
 			"originalSha256": "0a134404b574cf94cdeaeb2885c26c0a3bd06b79d32796fbb15285a1be048c3d",
-			"contentSha256": "090429b6c18f63117b40895b9c455f39f5cf79ef331195779935b6d8728dc66a"
+			"contentSha256": "034a57f0c95a0a86d3416fd2c7a7b80563676e7144a4d2002581974309bda3ea"
 		},
 		"cli/0.6.0/api/index.mdx": {
 			"originalPath": "api/cli/0.6.0/index.mdx",
 			"originalSha256": "7c61375acff71eee729d5d798d2a9b0da537eb788afb0ed95f0fc6705ae03e69",
-			"contentSha256": "7c61375acff71eee729d5d798d2a9b0da537eb788afb0ed95f0fc6705ae03e69"
+			"contentSha256": "91b895d4f506d481b5067306cb80bf6c202a030d38b467012d20a84e40aadaaf"
 		},
 		"cli/0.6.0/api/node.mdx": {
 			"originalPath": "api/cli/0.6.0/node.mdx",
 			"originalSha256": "bf1be6dbb996f148c67ffd9829ab0007a46d3440a92250af1329c478085bdb0d",
-			"contentSha256": "bf1be6dbb996f148c67ffd9829ab0007a46d3440a92250af1329c478085bdb0d"
+			"contentSha256": "833aada5629ae3f3210185868e77c6d8cd1a2bdeac97944bc34f77ba93bbab06"
 		},
 		"core/0.6.0/api/index.mdx": {
 			"originalPath": "api/core/0.6.0/index.mdx",
 			"originalSha256": "d7996485ef6a0e3f724bc10e89e775ea8193ce520bb20d95d2096ea47d021fdb",
-			"contentSha256": "d7996485ef6a0e3f724bc10e89e775ea8193ce520bb20d95d2096ea47d021fdb"
+			"contentSha256": "ee32e7111aa2ee5d39920c76916329c5127c4fdb8373cfbd949194dc871b1e32"
 		},
 		"core/0.6.0/api/node.mdx": {
 			"originalPath": "api/core/0.6.0/node.mdx",
 			"originalSha256": "bd3adfd3881f7f499d601ff288c3174020982aee79de361dd9736c7cbed3ef17",
-			"contentSha256": "bd3adfd3881f7f499d601ff288c3174020982aee79de361dd9736c7cbed3ef17"
+			"contentSha256": "fc74f9e713d05bb1a8df123677a02cee76e1025d6a6c080fb758202e63b47310"
 		},
 		"registry-npm/0.6.0/api/index.mdx": {
 			"originalPath": "api/registry-npm/0.6.0/index.mdx",
 			"originalSha256": "713929551a6b4a79ff1209e33e38118c9dea43caeeb648108db7eba7849a07f2",
-			"contentSha256": "713929551a6b4a79ff1209e33e38118c9dea43caeeb648108db7eba7849a07f2"
+			"contentSha256": "b1a7b6b02de9ba994f92eeaa502da8ccdfb32bbde4717952515fbeded0be62c1"
 		},
 		"registry-npm/0.6.0/api/node.mdx": {
 			"originalPath": "api/registry-npm/0.6.0/node.mdx",
 			"originalSha256": "1deaac0ffbccb1e7c1672a4e221490b1c3ffff7e01b99d4ffc37dfc67f1cbda5",
-			"contentSha256": "1deaac0ffbccb1e7c1672a4e221490b1c3ffff7e01b99d4ffc37dfc67f1cbda5"
+			"contentSha256": "74635f2075fb40901fbcaeebe9af9f776e8f838d6174dda7d4862936080d1e79"
 		}
 	}
 }

@@ -5,13 +5,17 @@
 Documentation versions belong to packages, never to the site as a whole. The current
 matching package versions are coincidental and must not be used to couple their docs.
 
-- `/docs` is the unversioned product introduction: use cases, transfer workflow and how the
-  tools fit together. Native tree navigation exposes packages without a separate package list.
-  Both native dropdowns appear inside package scopes; general docs have no package edition.
-  General search uses its own `general` context. Installation, flags, behavior and APIs stay
-  in their owning package editions. Historical introductions remain immutable snapshots;
-  new general prose is maintained here rather than copied into future package editions.
-- `/docs/cli/<semver>/` owns command usage, flags, JSON output, behavior guides and troubleshooting.
+- `/docs` holds the unversioned general docs: the introduction, getting started, the guides
+  and troubleshooting. They describe the workflow the command and the browser runner share,
+  are edited in place, and are never captured into a package edition. The sidebar lists them
+  above a "Packages" separator, under which native tree navigation exposes each package
+  without a separate package list. General docs have no package edition and search their own
+  `general` context.
+- A package scope shows both native dropdowns and a "General docs" link back to `/docs`. Its
+  sidebar holds what changes with that package's version: an overview, reference, integration,
+  "API reference" and "Changelog". Labels name the section, not the package, because the
+  package dropdown already names it.
+- `/docs/cli/<semver>/` owns the flag reference, JSON output and the command's integration API.
 - `/docs/core/<semver>/` owns the engine API and integration guidance.
 - `/docs/registry-npm/<semver>/` owns npm backend APIs and its history.
 - `/docs/web/<semver>/` owns website release history.
@@ -90,6 +94,9 @@ and content digests that normalize documentation URLs only, so relocation cannot
 prose, flags, signatures or release notes. The recorded predecessor commit permits audit of the
 URL migration. The original mixed integration page is partitioned between core and CLI; the
 fidelity test reconstructs it in order before checking its digest. Navigation metadata is separate from historical content.
+A page's frontmatter title is its sidebar label, so the digest leaves it out. The introduction,
+getting started, guides and troubleshooting became general docs and left the fixture; the
+recorded predecessor commit still holds their originals.
 
 ## Releasing one package's complete next edition
 

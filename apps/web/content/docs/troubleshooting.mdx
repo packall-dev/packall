@@ -39,7 +39,7 @@ Nothing is wrong with your network here, and checking the VPN will not show othe
 Any code naming a certificate — `UNABLE_TO_GET_ISSUER_CERT_LOCALLY`,
 `SELF_SIGNED_CERT_IN_CHAIN`, `DEPTH_ZERO_SELF_SIGNED_CERT` — means the chain the registry
 presented does not lead back to a CA this machine trusts. See
-[Private registries](/docs/cli/0.6.0/guides/private-registries#certificates).
+[Private registries](/docs/guides/private-registries#certificates).
 
 ### …and the host named is not the one you configured
 
@@ -55,7 +55,7 @@ produces `Package "x" was not found on https://registry.npmjs.org/` when the net
 reach npm.
 
 `--registry` outranks everything, including the environment. The full order is in
-[Private registries](/docs/cli/0.6.0/guides/private-registries#which-registry-actually-gets-used).
+[Private registries](/docs/guides/private-registries#which-registry-actually-gets-used).
 
 ### …because a proxy stands in the way
 

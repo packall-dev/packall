@@ -15,6 +15,7 @@ import type { PackageEditions } from "../src/features/docs/versions";
 import {
 	stableDocsPath,
 	editionLink,
+	docsPackage,
 	docsTag,
 	packageNavigation,
 } from "../src/features/docs/versions";
@@ -124,6 +125,9 @@ it("resolves package defaults independently and preserves explicit historical li
 	expect(stableDocsPath("/docs/main", packages)).toBe("/docs/main");
 	expect(docsTag("/docs/core/2.4.1/api/node")).toBe("core/2.4.1");
 	expect(docsTag("/docs")).toBe("general");
+	expect(docsTag("/docs/guides/ci", packages)).toBe("general");
+	expect(docsPackage("/docs/guides/ci", packages)).toBeUndefined();
+	expect(docsPackage("/docs/core/2.4.1/api#layers", packages)).toBe("core");
 	expect(editionLink("/docs/api#run-the-command-itself", "/docs/core/2.3.0", packages)).toBe(
 		"/docs/cli/1.6.2/integration#run-the-command-itself",
 	);
@@ -184,10 +188,10 @@ it.each(["cli", "core"])(
 );
 it("preserves every pre-setup snapshot's content through URL-only relocation", () => {
 	for (const [path, record] of Object.entries(fidelity.files)) {
-		let text = readFileSync(
-			new URL(`../content/docs/${path}`, import.meta.url),
-			"utf8",
-		).replaceAll("\r\n", "\n");
+		// A page's title is its sidebar label, which is navigation, not history.
+		let text = readFileSync(new URL(`../content/docs/${path}`, import.meta.url), "utf8")
+			.replaceAll("\r\n", "\n")
+			.replace(/^(---\n[\s\S]*?)^title: .*\n/m, "$1");
 		if ("continuation" in record) {
 			const continuation = readFileSync(
 				new URL(`../content/docs/${record.continuation}`, import.meta.url),

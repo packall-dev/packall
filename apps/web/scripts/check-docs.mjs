@@ -5,7 +5,7 @@ import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { staticClient } from "fumadocs-core/search/client/orama-static";
 
 import editions from "../content/package-editions.json" with { type: "json" };
-import { legacyDocsPaths, stableDocsPath } from "../src/features/docs/versions.ts";
+import { docsPackage, legacyDocsPaths, stableDocsPath } from "../src/features/docs/versions.ts";
 
 for (const [pkg, config] of Object.entries(editions)) {
 	assert.notEqual(config.default, "next", `Default must be a released semver: ${pkg}`);
@@ -63,6 +63,11 @@ for (const file of pages) {
 }
 for (const path of paths) {
 	const html = readFileSync(new URL(`${path.slice(1)}/index.html`, output), "utf8");
+	assert.equal(
+		/<a\b[^>]*href="\/docs"[^>]*>(?:(?!<\/a>)[\s\S])*General docs/.test(html),
+		docsPackage(path) !== undefined,
+		`General docs link must appear exactly in package scopes: ${path}`,
+	);
 	assert(
 		/<a\b(?=[^>]*href="\/docs")(?=[^>]*data-active="true")(?=[^>]*aria-current="page")[^>]*>/.test(
 			html,
@@ -127,7 +132,7 @@ assert(
 );
 const index = readFileSync(new URL("api/search", output), "utf8");
 const general = readFileSync(new URL("docs/index.html", output), "utf8");
-assert(general.includes("What is packall?"), "General introduction missing");
+assert(general.includes("Introduction"), "General introduction missing");
 for (const pkg of Object.keys(editions)) {
 	assert(general.includes(`href="/docs/${pkg}"`), `Missing native package navigation: ${pkg}`);
 }

@@ -1,12 +1,15 @@
+import { Link } from "@tanstack/react-router";
 import { usePathname } from "fumadocs-core/framework";
 import { DocsLayout } from "fumadocs-ui/layouts/docs";
 import { getLayoutTabs } from "fumadocs-ui/layouts/shared";
 import type { BaseLayoutProps } from "fumadocs-ui/layouts/shared";
+import { ArrowLeft } from "lucide-react";
 
 import type { ComponentProps, PropsWithChildren } from "react";
 
 import { appConfig } from "@/configs/app.config";
 import { Logo } from "@/design/logo";
+import { docsPackage } from "@/features/docs/versions";
 import { Gitlab } from "@/ui/components/svgs/gitlab";
 
 /** Chrome shared by every Fumadocs layout. */
@@ -41,16 +44,39 @@ type Props = {
 export function DocsFrame(props: PropsWithChildren<Props>) {
 	const { tree, children } = props;
 	const pathname = usePathname();
-	const tabs =
-		pathname.split("/").filter(Boolean).length < 3
-			? getLayoutTabs(tree).flatMap((tab) =>
-					tab.$folder?.root === "package" ? { url: tab.url, title: tab.title } : [],
-				)
-			: undefined;
+	const inPackage = docsPackage(pathname) !== undefined;
+	// General pages offer every package as a tab; inside one, the sidebar's own
+	// package and version dropdowns take over.
+	const tabs = inPackage
+		? undefined
+		: getLayoutTabs(tree).flatMap((tab) =>
+				tab.$folder?.root === "package" ? { url: tab.url, title: tab.title } : [],
+			);
 
 	return (
-		<DocsLayout {...baseOptions()} tree={tree} tabs={tabs} tabMode={tabs ? "top" : "auto"}>
+		<DocsLayout
+			{...baseOptions()}
+			tree={tree}
+			tabs={tabs}
+			tabMode={tabs ? "top" : "auto"}
+			sidebar={{ banner: inPackage ? <GeneralDocsLink /> : undefined }}
+		>
 			{children}
 		</DocsLayout>
+	);
+}
+
+function GeneralDocsLink() {
+	return (
+		<Link
+			className={
+				"inline-flex items-center gap-2 text-sm text-fd-muted-foreground transition-colors hover:text-fd-accent-foreground"
+			}
+			params={{ _splat: "" }}
+			to={"/docs/$"}
+		>
+			<ArrowLeft aria-hidden className={"size-4"} />
+			General docs
+		</Link>
 	);
 }

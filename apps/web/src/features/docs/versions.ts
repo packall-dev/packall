@@ -48,9 +48,15 @@ export function hasLegacyFragments(pathname: string): boolean {
 	return Object.keys(legacy).some((path) => path.startsWith(`${pathname}#`));
 }
 
-export function docsTag(path: string): string {
+/** The package whose versioned documentation `path` is in, or `undefined` for general docs. */
+export function docsPackage(path: string, packages: PackageEditions = catalog): string | undefined {
+	const [, docs, pkg] = path.split(/[?#]/)[0]?.split("/") ?? [];
+	return docs === "docs" && pkg && Object.hasOwn(packages, pkg) ? pkg : undefined;
+}
+
+export function docsTag(path: string, packages: PackageEditions = catalog): string {
 	const [, , pkg, version] = path.split("/");
-	return pkg && version ? `${pkg}/${version}` : "general";
+	return pkg && version && docsPackage(path, packages) ? `${pkg}/${version}` : "general";
 }
 
 export const packageNavigation = {

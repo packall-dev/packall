@@ -32,6 +32,16 @@ it("opens unversioned general documentation without assigning a package edition"
 	expect(router.state.matches.at(-1)?.loaderData).toBe("");
 });
 
+it.each(["getting-started", "guides/ci", "troubleshooting"])(
+	"serves general page %s unversioned",
+	async (page) => {
+		const router = routerAt(`/docs/${page}`);
+		await router.load();
+		expect(router.state.location.pathname).toBe(`/docs/${page}`);
+		expect(router.state.matches.at(-1)?.loaderData).toBe(page);
+	},
+);
+
 it.each(["run-the-command-itself", "present-the-command-surface"])(
 	"redirects direct legacy entry #%s to its owning CLI page",
 	async (hash) => {
