@@ -177,8 +177,8 @@ function Packages(props: PackagesProps) {
 		const entry = event.currentTarget.value.trim();
 		if (entry.length === 0) return;
 
-		// The text stays in the box and so does focus: a spec refused for matching
-		// is often one edit away from the one that is wanted, such as another version.
+		// Text and focus stay: a refused spec is often one edit from the wanted
+		// one, such as another version.
 		if (specs.includes(entry)) return refuse(entry);
 
 		forgive();
@@ -189,8 +189,8 @@ function Packages(props: PackagesProps) {
 	function handleClear() {
 		onChange([]);
 
-		// The button disables itself once the list is empty, which would drop focus
-		// to the page. The input is where somebody goes on to add the next package.
+		// The button disables itself when the list empties, which would drop focus
+		// to the page. Send it to the input, where the next package goes.
 		inputRef.current?.focus();
 	}
 
@@ -248,12 +248,11 @@ function Packages(props: PackagesProps) {
 type Refusal = { entry: string; attempt: number };
 
 /**
- * The spec the last Enter was refused for, and which refusal it was.
+ * The spec the last Enter was refused for, and how many refusals there have been.
  *
- * Both layouts mount a `Packages` and each keeps its own: the one somebody
- * typed into is the one that answers. `duplicate` is derived from `specs`
- * rather than cleared in step with it, so that removing the chip or pressing
- * Clear takes the message away without either having to know it.
+ * Each layout mounts its own `Packages` with its own refusal, so the input that
+ * was typed into is the one that answers. `duplicate` is derived from `specs`,
+ * so removing the chip or pressing Clear hides the message with no extra code.
  */
 function useDuplicateRefusal(specs: ReadonlyArray<string>) {
 	const [refusal, setRefusal] = useState<Refusal | undefined>(undefined);
@@ -276,10 +275,9 @@ type DuplicateNoticeProps = {
 /**
  * Says a spec is already in the list.
  *
- * In the tree before there is anything to say, because a live region announces
- * a change to one that already exists and is not reliably announced when it
- * appears with its text. The `key` replaces the line on every refused Enter, so
- * pressing it again is heard again rather than being a change to nothing.
+ * The live region is always in the tree: screen readers announce changes to a
+ * region that exists, and may miss one that appears with its text. The `key`
+ * replaces the line on each refused Enter, so a repeat is announced again.
  */
 function DuplicateNotice(props: DuplicateNoticeProps) {
 	const { id, refusal } = props;
