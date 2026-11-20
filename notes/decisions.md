@@ -296,3 +296,114 @@ Effect rather than being re-implemented.
 
 It is not a repository default. Every optional field is already written `?: T | undefined`,
 so the distinction it draws would cost churn without buying anything.
+
+## Timing tests: virtual time for backoff, signals for readiness
+
+This applies to `next` at `d835c52`: Effect `4.1.2`, `@effect/vitest` `4.1.2` and Vitest 5.
+One retry test is converted; the rest is proposed. No production timing code changes.
+
+A wait in a test means one of three things, and each has its own tool:
+
+- **Elapsed time** that the code under test measures with Effect's `Clock`: backoff and
+  deadlines. `TestClock.adjust` advances it. `it.effect` provides a fresh `TestClock` per test.
+- **Readiness**: a guess that work has reached some point. A `Deferred` that the work
+  completes when it gets there replaces the guess.
+- **Host timers** that Effect's clock does not drive: Undici's connect timer, `setInterval`,
+  `setTimeout`, `Date.now`, sockets and browser timers. These stay live or get an injected
+  time source.
+
+### Which waits to change
+
+| Location                                                                              | What the wait means                                                    | Treatment                                                                                                                                                          |
+| ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `npm/test/retry.test.ts`, "retries until it succeeds" and "gives up after maxRetries" | Elapsed backoff, shrunk to a jittered 1–2 ms policy                    | `it.effect`, pinned `Random`, a realistic policy, a forked operation and `TestClock.adjust` across each delay. A `Deferred` in `onRetry` marks entry into backoff. |
+| The four `scheduleFor` tests and `delaysOf`                                           | Schedule decisions, with no sleeping                                   | Keep. `Schedule.toStep` already checks doubling, cap, jitter and exhaustion without time passing.                                                                  |
+| `core/test/bundle.test.ts`, interrupted mid-download, `setTimeout(100)`               | Readiness: guessing that staging exists and a download is running      | Await a download-started `Deferred` before inspecting staging and interrupting.                                                                                    |
+| `core/test/fake-registry.ts`, `downloadDelayMs: 2_000`                                | Holding a download open until the interrupt, not a two-second transfer | Replace with an optional gate effect that `download` runs after recording the call. That test is its only user.                                                    |
+| `npm/src/timeouts.ts`, `withTimeout`                                                  | Elapsed time before the response head                                  | New `TestClock` race tests. Current tests cover only the connect and preflight value calculations.                                                                 |
+| `pypi/src/registry.ts`, `retry` schedule and `timeoutOrElse`                          | Elapsed backoff (400 ms doubling) and the request ceiling              | New `TestClock` tests. Every existing test builds the backend with `retries: 0` and none reaches the ceiling, so neither path has coverage.                        |
+| `cli-core/test/renderer.test.ts`, injected `now`, `advance` and `tick`                | Controlled elapsed time and animation frames                           | Keep. The harness already avoids timers, and `TestClock` cannot drive the default `setInterval`.                                                                   |
+| `apps/web/test/archiver.test.ts`, `setTimeout(50)` after the interrupt                | Absence: giving a reader that outlived the interrupt time to open `b`  | Keep live. No signal can prove that something did not happen; the pause bounds how long the test looks.                                                            |
+| CLI and web tests that assert a timeout flag or an interrupted outcome                | Values and classification, with no waits                               | Keep.                                                                                                                                                              |
+
+For the cancellation test, pass the fake registry a gate such as
+`Deferred.succeed(started, undefined).pipe(Effect.andThen(Deferred.await(release)))`, with
+`release` never completed. The test becomes `it.live`, so the Node filesystem layers keep
+the live clock; it forks the bundle with `Effect.forkChild`, awaits `started`, checks that
+staging exists, then awaits `Fiber.interrupt` and checks that staging is gone. The fork
+belongs to the test, so a failed assertion interrupts it too. Neither advancing time nor
+yielding to the scheduler proves that asynchronous filesystem work has reached the download.
+
+### Representative conversion
+
+`npm/test/retry.test.ts`, "reports each retry so a pause never looks like a hang", now runs
+under `it.effect` with two `Deferred` signals. It pins full jitter to 1 and uses a 100 ms
+base delay with a 200 ms cap. Before each sleep it checks the error, attempt and reported
+delay; it checks that the call count holds at 99 ms and advances the last millisecond, then
+repeats at 199 + 1 ms and joins the successful third attempt. That is 300 ms of virtual time.
+The earlier test checked only the final attempt list, under live 1–2 ms delays.
+
+`onRetry` runs before the sleep is registered, so the test must await the signal before it
+advances. `TestClock.adjust` yields to fibers already sleeping, but it does not wait for I/O.
+Vitest's own timeout stays the watchdog for a missing signal or a missing advance; advancing
+1 ms short makes the join hang until that timeout fires, which confirms the clock is virtual.
+
+`@effect/vitest` became a dev dependency of `@packall/npm`, the third package to use it after
+`@packall/core` and `@packall/pypi`. Nothing a consumer installs changes.
+
+### Scope and order
+
+1. Convert the other two sleeping retry tests, keeping their success and last-error
+   assertions. Add one test that interrupts during backoff: await entry into backoff,
+   interrupt, advance past the remaining delay, and assert that no attempt or notification
+   follows.
+2. Add `npm/test/timeouts.test.ts` with four cases: success before the deadline, failure
+   before the deadline, a pending request at the deadline minus 1 ms and then at it, and
+   interruption while pending. `Deferred`s settle the request; an `ensuring` finalizer proves
+   the loser was interrupted. After early completion or cancellation, advance past the
+   deadline and check that the timeout callback never ran. The early-failure case joins
+   without advancing, which catches a change from `raceFirst` to `race`.
+3. Add two `pypi/test/registry.test.ts` cases with `retries: 2`: a 503 that recovers on the
+   third request after 400 + 800 ms of virtual time, and a request that never answers and
+   fails with `RegistryUnreachableError` at `requestTimeoutMs`. The fake `HttpClient` already
+   takes a function, so a `Deferred` can hold a response open.
+4. Convert the bundle cancellation test and replace `downloadDelayMs` with the gate. Do not
+   put a virtual clock under the bundle suite or its Node layers.
+
+That is three existing tests converted, one fake-registry option replaced, and eight new tests
+across `npm`, `pypi` and `core`: five files including the demonstration. Leave pure tests and
+unrelated `runPromise` calls alone. Estimated effort is about one engineering day with review
+and full verification. Live transport coverage is separate work.
+
+### Setup and runtime estimates
+
+`it.effect` removes the `Effect.runPromise` wrapper and the explicit `TestClock.layer()`;
+those were four lines in the demonstration. The test still grew from 16 to 47 lines, because
+it now has two signals and four boundary checks. Expect the other retry conversions to grow
+the same way, the cancellation test to stay about the same size, and no shared helper until
+the same setup repeats.
+
+Five separate Vitest runs per variant on Windows, read from the JSON reporter's per-test
+duration, put the original notification test at 0.9–25.4 ms (median 13.2) and the conversion
+at 6.1–11.0 ms (median 7.6). Samples this small and this noisy support no speedup claim; the
+original slept only 2–4 ms. The real saving is the bundle cancellation test's fixed 100 ms
+pause, about 100 ms per uncached `core` run. Parallel workers and Turbo cache hits shrink that
+further at suite level. The gain that matters is determinism: assertions at exact boundaries,
+and timeout tests that cover a ten-second ceiling without waiting ten seconds.
+
+### Host timing that stays live
+
+`TestClock` replaces Effect's `Clock` and nothing else. The Undici dispatcher's connect
+ceiling, and process exit after an unanswered connection, need a live test against a local
+fixture that withholds the handshake, with an outside watchdog on process exit. A public
+blackhole address would make the test depend on the network it runs on. Effect interruption
+alone does not show that the socket closed, so request abort also needs a live test against a
+local server. Neither has timing coverage today.
+
+The renderer's `setInterval` needs one small Node test for `.unref()` and event-loop exit,
+and a browser test for numeric timer handles and disposal; frame and ETA assertions stay in the
+injected harness. `cli-core/src/run.ts` reads `Date.now` for summaries: keep asserting a
+nonnegative elapsed value, or inject the time source if an exact value is ever needed. The web
+runner's `setTimeout(2000)` copy feedback belongs to DOM tests, which can use Vitest's fake
+timers. Do not turn host fake timers on around Effect or Node networking; two independent fake
+clocks would hide what the live tests exist to show.

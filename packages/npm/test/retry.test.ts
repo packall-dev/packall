@@ -1,9 +1,12 @@
+import { describe, expect, it } from "@effect/vitest";
+import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
 import * as Random from "effect/Random";
 import * as Schedule from "effect/Schedule";
-import { describe, expect, it } from "vitest";
+import { TestClock } from "effect/testing";
 
 import type { RetryPolicy } from "../src/retry.js";
 import { defaultRetryPolicy, noRetry, retrying, scheduleFor } from "../src/retry.js";
@@ -139,22 +142,53 @@ describe("retrying", () => {
 		expect(calls).toBe(1);
 	});
 
-	it("reports each retry so a pause never looks like a hang", async () => {
-		const seen: Array<number> = [];
-		let calls = 0;
-		const effect = Effect.suspend(() => {
-			calls += 1;
-			return calls < 3 ? Effect.fail("boom") : Effect.succeed("ok");
-		});
-		await Effect.runPromise(
-			retrying(effect, {
-				policy: transientPolicy,
+	it.effect("reports each retry so a pause never looks like a hang", () =>
+		Effect.gen(function* () {
+			const firstRetry = yield* Deferred.make<void>();
+			const secondRetry = yield* Deferred.make<void>();
+			const seen: Array<{ error: string; attempt: number; delayMs: number }> = [];
+			let calls = 0;
+			const effect = Effect.suspend(() => {
+				calls += 1;
+				return calls < 3 ? Effect.fail("boom") : Effect.succeed("ok");
+			});
+			const fiber = yield* retrying(effect, {
+				policy: { maxRetries: 3, baseDelayMs: 100, maxDelayMs: 200 },
 				isTransient: () => true,
-				onRetry: (_error, attempt) => Effect.sync(() => void seen.push(attempt)),
+				onRetry: (error, attempt, delayMs) =>
+					Effect.gen(function* () {
+						seen.push({ error, attempt, delayMs });
+						yield* Deferred.succeed(
+							attempt === 1 ? firstRetry : secondRetry,
+							undefined,
+						);
+					}),
+			}).pipe(Effect.forkChild);
+
+			yield* Deferred.await(firstRetry);
+			expect(calls).toBe(1);
+			expect(seen).toEqual([{ error: "boom", attempt: 1, delayMs: 100 }]);
+			yield* TestClock.adjust(99);
+			expect(calls).toBe(1);
+			yield* TestClock.adjust(1);
+			yield* Deferred.await(secondRetry);
+			expect(calls).toBe(2);
+			expect(seen).toEqual([
+				{ error: "boom", attempt: 1, delayMs: 100 },
+				{ error: "boom", attempt: 2, delayMs: 200 },
+			]);
+			yield* TestClock.adjust(199);
+			expect(calls).toBe(2);
+			yield* TestClock.adjust(1);
+			expect(yield* Fiber.join(fiber)).toBe("ok");
+			expect(calls).toBe(3);
+		}).pipe(
+			Effect.provideService(Random.Random, {
+				nextIntUnsafe: () => 0,
+				nextDoubleUnsafe: () => 1,
 			}),
-		);
-		expect(seen).toEqual([1, 2]);
-	});
+		),
+	);
 
 	it("ships a sane default policy", () => {
 		expect(defaultRetryPolicy.maxRetries).toBeGreaterThan(0);
