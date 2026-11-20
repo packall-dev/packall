@@ -1,8 +1,11 @@
+import { describe, expect, it } from "@effect/vitest";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as Result from "effect/Result";
-import { describe, expect, it } from "vitest";
+import { TestClock } from "effect/testing";
 
 import type { BundlerError, Resolution } from "@packall/core";
 import {
@@ -117,7 +120,8 @@ describe("unaskedEntries", () => {
 /** One request, as the fake client saw it. */
 type Seen = { readonly url: string; readonly authorization: string | undefined };
 
-type Answer = Response | "hangs";
+/** A response, or an effect the client runs in place of answering, such as one that never settles. */
+type Answer = Response | Effect.Effect<never>;
 
 const published = (versions: ReadonlyArray<string>): Response =>
 	Response.json({
@@ -137,11 +141,13 @@ const published = (versions: ReadonlyArray<string>): Response =>
 
 const PACKUMENT = "@acme%2fui";
 
+const REQUEST_TIMEOUT_MS = 10_000;
+
 /**
  * Runs `effect` against a backend built from `options`, whose requests are
  * answered from `answers` by URL. A URL with no answer is a 404.
  */
-const against = async <A>(
+const running = <A>(
 	effect: Effect.Effect<A, BundlerError, Registries>,
 	options: NpmRegistryOptions,
 	answers: Readonly<Record<string, () => Answer>>,
@@ -151,34 +157,38 @@ const against = async <A>(
 		seen.push({ url: url.href, authorization: request.headers["authorization"] });
 		const answer = answers[url.href]?.() ?? new Response(null, { status: 404 });
 
-		return answer === "hangs"
-			? Effect.never
-			: Effect.succeed(HttpClientResponse.fromWeb(request, answer));
+		return answer instanceof Response
+			? Effect.succeed(HttpClientResponse.fromWeb(request, answer))
+			: answer;
 	});
 
-	const result = await Effect.runPromise(
-		Effect.result(effect).pipe(
-			Effect.provide(
-				layerRegistries({
-					[NpmEcosystem.id]: layer({
-						...options,
-						skipPreflight: true,
-						retry: noRetry,
-						requestTimeoutMs: 50,
-					}),
+	return Effect.result(effect).pipe(
+		Effect.provide(
+			layerRegistries({
+				[NpmEcosystem.id]: layer({
+					...options,
+					skipPreflight: true,
+					retry: noRetry,
+					requestTimeoutMs: REQUEST_TIMEOUT_MS,
 				}),
-			),
-			Effect.provideService(HttpClient.HttpClient, client),
+			}),
 		),
+		Effect.provideService(HttpClient.HttpClient, client),
+		Effect.map((result) => ({
+			value: Result.getOrUndefined(result),
+			failure: Result.isFailure(result) ? result.failure : undefined,
+			urls: seen.map((request) => request.url),
+			seen,
+		})),
 	);
-
-	return {
-		value: Result.getOrUndefined(result),
-		failure: Result.isFailure(result) ? result.failure : undefined,
-		urls: seen.map((request) => request.url),
-		seen,
-	};
 };
+
+/** `running`, for a test that needs no clock. */
+const against = <A>(
+	effect: Effect.Effect<A, BundlerError, Registries>,
+	options: NpmRegistryOptions,
+	answers: Readonly<Record<string, () => Answer>>,
+) => Effect.runPromise(running(effect, options, answers));
 
 const ecosystems = makeEcosystems(new NpmEcosystem());
 
@@ -235,15 +245,14 @@ describe("the npm backend's registries", () => {
 	});
 
 	it.each([
-		["a 401", (): Answer => new Response(null, { status: 401 }), AuthenticationError],
-		["a 405", (): Answer => new Response(null, { status: 405 }), RegistryResponseError],
-		["a timeout", (): Answer => "hangs", RegistryUnreachableError],
-	] as const)("stops on %s under a fallback", async (_name, answer, expected) => {
+		["a 401", 401, AuthenticationError],
+		["a 405", 405, RegistryResponseError],
+	] as const)("stops on %s under a fallback", async (_name, status, expected) => {
 		const { failure, urls } = await against(
 			resolving("@acme/ui", true),
 			{ registries },
 			{
-				[`${ACME}${PACKUMENT}`]: answer,
+				[`${ACME}${PACKUMENT}`]: () => new Response(null, { status }),
 				[`${ACME_2}${PACKUMENT}`]: () => published(["1.0.0"]),
 			},
 		);
@@ -251,6 +260,28 @@ describe("the npm backend's registries", () => {
 		expect.soft(failure).toBeInstanceOf(expected);
 		expect.soft(urls).toEqual([`${ACME}${PACKUMENT}`]);
 	});
+
+	it.effect("stops on a timeout under a fallback", () =>
+		Effect.gen(function* () {
+			const asked = yield* Deferred.make<void>();
+			const fiber = yield* running(
+				resolving("@acme/ui", true),
+				{ registries },
+				{
+					[`${ACME}${PACKUMENT}`]: () =>
+						Deferred.succeed(asked, undefined).pipe(Effect.andThen(Effect.never)),
+					[`${ACME_2}${PACKUMENT}`]: () => published(["1.0.0"]),
+				},
+			).pipe(Effect.forkChild);
+
+			yield* Deferred.await(asked);
+			yield* TestClock.adjust(REQUEST_TIMEOUT_MS);
+			const { failure, urls } = yield* Fiber.join(fiber);
+
+			expect.soft(failure).toBeInstanceOf(RegistryUnreachableError);
+			expect.soft(urls).toEqual([`${ACME}${PACKUMENT}`]);
+		}),
+	);
 
 	it("reports a 405 with its status, as a response it cannot use", async () => {
 		const { failure } = await against(

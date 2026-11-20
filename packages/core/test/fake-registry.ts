@@ -13,7 +13,6 @@ import { createHash } from "node:crypto";
 
 import * as Arr from "effect/Array";
 import type { NonEmptyReadonlyArray } from "effect/Array";
-import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
@@ -126,10 +125,10 @@ export type FakeRegistryOptions = {
 	/** Make `preflight` fail, as it would with no network. */
 	readonly preflightFails?: boolean;
 	/**
-	 * Delay every download, so a test can interrupt a run that is genuinely
-	 * in flight rather than one that has already finished.
+	 * Runs before every download returns its bytes, so a test can hold a run
+	 * inside the download phase until it interrupts it.
 	 */
-	readonly downloadDelayMs?: number;
+	readonly downloadGate?: Effect.Effect<void>;
 };
 
 /** Records what the registry was asked for, so tests can assert on caching. */
@@ -329,12 +328,9 @@ export const makeFakeRegistry = (
 							);
 				const content = file?.content ?? tarballContent(manifest.name, manifest.version);
 				const bytes = Effect.succeed(new TextEncoder().encode(content));
-				return options.downloadDelayMs === undefined
+				return options.downloadGate === undefined
 					? bytes
-					: Effect.flatMap(
-							Effect.sleep(Duration.millis(options.downloadDelayMs)),
-							() => bytes,
-						);
+					: Effect.andThen(options.downloadGate, bytes);
 			}),
 	};
 
