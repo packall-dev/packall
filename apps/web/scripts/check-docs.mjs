@@ -44,8 +44,8 @@ for (const pkg of packageDirs) {
 		`Unexpected obsolete package index stub: ${pkg}/index.mdx`,
 	);
 
-	const versionDir = new URL(`${pkg}/version/`, docs);
-	assert(existsSync(versionDir), `Missing versions container: ${pkg}/version`);
+	const versionDir = new URL(`${pkg}/versions/`, docs);
+	assert(existsSync(versionDir), `Missing versions container: ${pkg}/versions`);
 	const versions = readdirSync(versionDir, { withFileTypes: true })
 		.filter((entry) => entry.isDirectory())
 		.map((entry) => entry.name);
@@ -57,7 +57,7 @@ for (const pkg of packageDirs) {
 			`Invalid package edition: ${pkg}/${version}`,
 		);
 		assert.equal(
-			JSON.parse(readFileSync(new URL(`${pkg}/version/${version}/meta.json`, docs), "utf8"))
+			JSON.parse(readFileSync(new URL(`${pkg}/versions/${version}/meta.json`, docs), "utf8"))
 				.root,
 			"version",
 		);
@@ -96,17 +96,31 @@ function stripCode(text) {
 	return text.replace(/```[\s\S]*?```/g, "").replace(/`[^`\n]+`/g, "");
 }
 
+function assertValidCrossPackageNext(file, rawHref, ownerPkg) {
+	const cleanPath = rawHref.replace(/[?#].*$/, "").replace(/\/+$/, "");
+	const scope = docsScope(cleanPath, packageSlugs);
+	if (scope.kind === "general" || scope.pkg === ownerPkg) return;
+	const allowed = new Set([`/docs/${scope.pkg}/changelog`, `/docs/${scope.pkg}/versions/next`]);
+	assert(
+		allowed.has(cleanPath) || cleanPath.startsWith(`/docs/${scope.pkg}/versions/next/`),
+		`Cross-package link in ${file} must target versions/next or changelog, got ${rawHref}`,
+	);
+}
+
 for (const file of pages) {
-	const raw = readFileSync(new URL(file.replaceAll("\\", "/"), docs), "utf8");
+	const normalizedFile = file.replaceAll("\\", "/");
+	const nextOwner = /^([^/]+)\/versions\/next\//.exec(normalizedFile)?.[1];
+	const raw = readFileSync(new URL(normalizedFile, docs), "utf8");
 	const stripped = stripCode(raw);
 	for (const match of stripped.matchAll(
 		/(?:\]\(\s*|\bhref=["'])(\/docs(?:\/[\w./-]*)?(?:\?[^"')\s#]*)?(?:#[^"')\s]*)?)/g,
 	)) {
+		if (nextOwner) assertValidCrossPackageNext(normalizedFile, match[1], nextOwner);
 		const target = resolveLegacyOrPackagePath(match[1], defaults);
 		const targetPath = (target.split(/[?#]/)[0] ?? target).replace(/\/+$/, "");
 		assert(
 			existsSync(new URL(`${targetPath.slice(1)}/index.html`, output)),
-			`Broken documentation link in ${file}: ${targetPath}`,
+			`Broken documentation link in ${normalizedFile}: ${targetPath}`,
 		);
 	}
 }
@@ -128,7 +142,7 @@ for (const path of paths) {
 
 for (const [pkg, info] of Object.entries(packages)) {
 	const defaultHtml = readFileSync(
-		new URL(`docs/${pkg}/version/${info.default}/index.html`, output),
+		new URL(`docs/${pkg}/versions/${info.default}/index.html`, output),
 		"utf8",
 	);
 	const buttons = [...defaultHtml.matchAll(/<button\b[^>]*>[\s\S]*?<\/button>/g)].map(
@@ -179,7 +193,7 @@ assert(
 );
 assert(
 	new RegExp(
-		`<link\\b(?=[^>]*rel="canonical")(?=[^>]*href="[^"]*/docs/core/version/${packages.core.default}/integration")[^>]*>`,
+		`<link\\b(?=[^>]*rel="canonical")(?=[^>]*href="[^"]*/docs/core/versions/${packages.core.default}/integration")[^>]*>`,
 	).test(apiHtml),
 	"Deferred /docs/api must emit canonical link for core integration page",
 );
@@ -188,7 +202,7 @@ const general = readFileSync(new URL("docs/index.html", output), "utf8");
 assert(general.includes("Introduction"), "General introduction missing");
 for (const [pkg, info] of Object.entries(packages)) {
 	assert(
-		general.includes(`href="/docs/${pkg}/version/${info.default}"`),
+		general.includes(`href="/docs/${pkg}/versions/${info.default}"`),
 		`General sidebar must link straight to default edition: ${pkg}`,
 	);
 	assert(
@@ -197,10 +211,21 @@ for (const [pkg, info] of Object.entries(packages)) {
 	);
 }
 assert(
+	general.includes('href="/docs/changelog"'),
+	"General sidebar missing website changelog link",
+);
+assert(
 	!/<button\b[^>]*>\s*(?:\d+\.\d+\.\d+|Next)\s*<\/button>/.test(general),
 	"General docs have a version selector",
 );
 assert(!general.includes("[grid-area:tabs]"), "General docs must not render top LayoutTabs bar");
+
+const websiteChangelogHtml = readFileSync(new URL("docs/changelog/index.html", output), "utf8");
+assert(websiteChangelogHtml.includes('id="044"'), "Missing website changelog anchor #044");
+assert(
+	!/<button\b[^>]*>\s*(?:\d+\.\d+\.\d+|Next)\s*<\/button>/.test(websiteChangelogHtml),
+	"Website changelog must not render a version selector button",
+);
 
 const index = readFileSync(new URL("api/search", output), "utf8");
 for (const pkg of packageDirs) {
@@ -217,52 +242,104 @@ const generalResults = await staticClient({
 	from: "https://docs.test/general",
 	tag: "general",
 }).search("restricted network");
-assert(
-	generalResults.some((result) => result.url === "/docs"),
-	"General search missing introduction",
-);
+const introHit = generalResults.find((result) => result.type === "page" && result.url === "/docs");
+assert(introHit, "General search missing introduction");
+assert.deepEqual(introHit.breadcrumbs, ["General"], "General search intro missing breadcrumbs");
 assert(
 	generalResults.every((result) => docsScope(result.url, packageSlugs).kind === "general"),
 	"Package results leaked into general search",
 );
 
+const websiteChangelogResults = await staticClient({
+	from: "https://docs.test/general-changelog",
+	tag: "general",
+}).search("0.4.4");
+const websiteChangelogHit = websiteChangelogResults.find(
+	(result) => result.type === "page" && result.url === "/docs/changelog",
+);
+assert(websiteChangelogHit, "General search missing website changelog");
+assert.deepEqual(
+	websiteChangelogHit.breadcrumbs,
+	["General"],
+	"Website changelog search hit missing General breadcrumb",
+);
+
+const allResults = await staticClient({ from: "https://docs.test/all" }).search("0.6.0");
+const allCliChangelogHit = allResults.find(
+	(result) => result.type === "page" && result.url === "/docs/cli/changelog",
+);
+assert(allCliChangelogHit, "Unfiltered search missing CLI changelog");
+assert.deepEqual(
+	allCliChangelogHit.breadcrumbs,
+	["@packall/cli"],
+	"Unfiltered changelog search hit missing package breadcrumb",
+);
+const allCliOverviewHit = allResults.find(
+	(result) =>
+		result.type === "page" && result.url === `/docs/cli/versions/${packages.cli.default}`,
+);
+assert(allCliOverviewHit, "Unfiltered search missing CLI default overview");
+assert.deepEqual(
+	allCliOverviewHit.breadcrumbs,
+	["@packall/cli", packages.cli.default],
+	"Unfiltered overview search hit missing package and version breadcrumbs",
+);
+
+function assertEditionBreadcrumbs(result, pkg, version) {
+	const versionLabel = version === "next" ? "Next" : version;
+	assert.deepEqual(
+		result.breadcrumbs?.slice(0, 2),
+		[`@packall/${pkg}`, versionLabel],
+		`Missing scope breadcrumbs on ${result.url}`,
+	);
+}
+
+function isInEdition(urlPath, pkg, version) {
+	const editionPrefix = `/docs/${pkg}/versions/${version}`;
+	return urlPath === editionPrefix || urlPath.startsWith(`${editionPrefix}/`);
+}
+
+function verifyVersionHit(result, pkg, version) {
+	const [urlPath] = result.url.split("#");
+	const inEdition = isInEdition(urlPath, pkg, version);
+	assert(
+		inEdition || urlPath === `/docs/${pkg}/changelog`,
+		`Cross-package or wrong-version search result: ${pkg}/${version}`,
+	);
+	if (result.type === "page" && inEdition) assertEditionBreadcrumbs(result, pkg, version);
+}
+
+async function verifyVersionSearch({ pkg, version }) {
+	const tag = `${pkg}/${version}`;
+	const results = await staticClient({ from: `https://docs.test/${tag}`, tag }).search(
+		pkg === "cli" ? "Options" : pkg,
+	);
+	assert(results.length > 0, `Empty search: ${tag}`);
+	for (const result of results) verifyVersionHit(result, pkg, version);
+}
+
+async function verifyChangelogSearch(pkg) {
+	const results = await staticClient({ from: `https://docs.test/${pkg}`, tag: pkg }).search(
+		"Changelog",
+	);
+	const changelogHit = results.find(
+		(result) =>
+			result.type === "page" &&
+			(result.url.split("#")[0] ?? result.url) === `/docs/${pkg}/changelog`,
+	);
+	assert(changelogHit, `Package tag search missing changelog: ${pkg}`);
+	assert.deepEqual(
+		changelogHit.breadcrumbs,
+		[`@packall/${pkg}`],
+		`Package changelog search hit missing package breadcrumb: ${pkg}`,
+	);
+}
+
 const queries = Object.entries(packages).flatMap(([pkg, info]) =>
 	info.versions.map((version) => ({ pkg, version })),
 );
-await Promise.all(
-	queries.map(async ({ pkg, version }) => {
-		const tag = `${pkg}/${version}`;
-		const results = await staticClient({ from: `https://docs.test/${tag}`, tag }).search(
-			pkg === "web" ? "browser" : pkg === "cli" ? "Options" : pkg,
-		);
-		assert(results.length > 0, `Empty search: ${tag}`);
-		assert(
-			results.every((result) => {
-				const urlPath = result.url.split("#")[0] ?? result.url;
-				return (
-					urlPath === `/docs/${pkg}/version/${version}` ||
-					urlPath.startsWith(`/docs/${pkg}/version/${version}/`) ||
-					urlPath === `/docs/${pkg}/changelog`
-				);
-			}),
-			`Cross-package or wrong-version search result: ${tag}`,
-		);
-	}),
-);
-
-await Promise.all(
-	packageDirs.map(async (pkg) => {
-		const results = await staticClient({ from: `https://docs.test/${pkg}`, tag: pkg }).search(
-			"Changelog",
-		);
-		assert(
-			results.some(
-				(result) => (result.url.split("#")[0] ?? result.url) === `/docs/${pkg}/changelog`,
-			),
-			`Package tag search missing changelog: ${pkg}`,
-		);
-	}),
-);
+await Promise.all(queries.map(verifyVersionSearch));
+await Promise.all(packageDirs.map(verifyChangelogSearch));
 
 console.log(
 	`Verified ${pages.length} pages, ${legacyDocsPaths.length} legacy paths and ${queries.length} independent package search contexts.`,

@@ -1,3 +1,11 @@
 {
-	"pages": ["index", "getting-started", "guides", "troubleshooting", "---Packages---", "..."]
+	"pages": [
+		"index",
+		"getting-started",
+		"guides",
+		"troubleshooting",
+		"changelog",
+		"---Packages---",
+		"..."
+	]
 }

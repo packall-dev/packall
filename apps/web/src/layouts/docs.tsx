@@ -105,7 +105,7 @@ export function packageTabOptions(
 			const pkg = packageSlugFromFolder(node);
 			const version = pkg ? defaults[pkg] : undefined;
 			if (!pkg || !version) return option;
-			return { ...option, url: `/docs/${pkg}/version/${version}` };
+			return { ...option, url: `/docs/${pkg}/versions/${version}` };
 		},
 	};
 }
@@ -164,31 +164,34 @@ function collectNestedVersionEntries(
 }
 
 function flattenPackageChildren(node: Folder, prefix: string): Array<Node> {
-	const children: Array<Node> = [];
+	const versionNodes: Array<Node> = [];
+	const otherNodes: Array<Node> = [];
 	for (const child of node.children) {
 		if (child.type === "folder") {
 			const links = versionPageLinks([child], prefix);
 			if (links.length > 0 && child.root !== "version") {
-				children.push({
+				versionNodes.push({
 					type: "folder",
 					$id: `${prefix}:${child.$id}`,
 					name: child.name,
 					defaultOpen: true,
 					children: links,
 				});
-				continue;
+			} else if (links.length > 0) {
+				versionNodes.push(...links);
+			} else {
+				otherNodes.push({ ...child, $id: `${prefix}:${child.$id}` });
 			}
-			children.push(...links);
 			continue;
 		}
-		children.push({ ...child, $id: `${prefix}:${child.$id}` });
+		otherNodes.push({ ...child, $id: `${prefix}:${child.$id}` });
 	}
-	return children;
+	return [...versionNodes, ...otherNodes];
 }
 
 /**
  * The tree unversioned package pages (such as a package changelog) show: keeps
- * package roots so the package dropdown stays visible, and flattens `version/`
+ * package roots so the package dropdown stays visible, and flattens `versions/`
  * subfolders into direct links so version subtrees stay collapsed.
  */
 export function packageRootTree(tree: Root): Root {

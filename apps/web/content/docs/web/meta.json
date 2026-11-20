@@ -1,5 +1,0 @@
-{
-	"title": "@packall/web",
-	"root": "package",
-	"pages": ["version", "changelog"]
-}

@@ -38,17 +38,17 @@ function rewriteVersionLinks(
 	released: Readonly<Record<string, string>>,
 ): string {
 	const rewriteTarget = (href: string): string => {
-		const match = /^\/docs\/([^/?#]+)\/version\/next([/?#].*)?$/.exec(href);
+		const match = /^\/docs\/([^/?#]+)\/versions\/next([/?#].*)?$/.exec(href);
 		if (!match) return href;
 		const owner = match[1];
 		if (!owner) return href;
 		const suffix = match[2] ?? "";
-		if (owner === pkg) return `/docs/${pkg}/version/${version}${suffix}`;
+		if (owner === pkg) return `/docs/${pkg}/versions/${version}${suffix}`;
 		const exact = Object.hasOwn(released, owner) ? released[owner] : undefined;
 		if (!exact) {
 			throw new Error(`Missing released edition for ${owner} referenced from ${pkg}`);
 		}
-		return `/docs/${owner}/version/${exact}${suffix}`;
+		return `/docs/${owner}/versions/${exact}${suffix}`;
 	};
 
 	const tokenPattern =
@@ -77,10 +77,7 @@ function rewriteVersionLinks(
 }
 
 function manifestVersion(webRoot: string, pkg: string): string {
-	const manifest =
-		pkg === "web"
-			? join(webRoot, "package.json")
-			: resolve(webRoot, "../../packages", pkg, "package.json");
+	const manifest = resolve(webRoot, "../../packages", pkg, "package.json");
 	const { version } = JSON.parse(readFileSync(manifest, "utf8"));
 	if (typeof version !== "string" || !SEMVER_RE.test(version)) {
 		throw new Error("Manifest must have an exact semver");
@@ -97,7 +94,7 @@ function releasedDefaultsFromDisk(webRoot: string): Record<string, string> {
 		if (!existsSync(metaPath)) continue;
 		const meta = JSON.parse(readFileSync(metaPath, "utf8"));
 		if (meta.root !== "package") continue;
-		const versionDir = join(docsRoot, entry.name, "version");
+		const versionDir = join(docsRoot, entry.name, "versions");
 		if (!existsSync(versionDir)) continue;
 		const versions = readdirSync(versionDir, { withFileTypes: true })
 			.filter((dir) => dir.isDirectory() && SEMVER_RE.test(dir.name))
@@ -110,14 +107,14 @@ function releasedDefaultsFromDisk(webRoot: string): Record<string, string> {
 
 function prepareCapture(webRoot: string, pkg: string) {
 	if (!/^[a-z][a-z0-9-]*$/.test(pkg)) throw new Error("Expected a package directory name");
-	const source = join(webRoot, "content/docs", pkg, "version/next");
+	const source = join(webRoot, "content/docs", pkg, "versions/next");
 	if (!existsSync(join(source, "meta.json"))) {
-		throw new Error(`Missing ${pkg}/version/next directory`);
+		throw new Error(`Missing ${pkg}/versions/next directory`);
 	}
 	const version = manifestVersion(webRoot, pkg);
-	const target = join(webRoot, "content/docs", pkg, "version", version);
+	const target = join(webRoot, "content/docs", pkg, "versions", version);
 	if (existsSync(target)) {
-		throw new Error(`Refusing to overwrite ${pkg}/version/${version}`);
+		throw new Error(`Refusing to overwrite ${pkg}/versions/${version}`);
 	}
 	const released = releasedDefaultsFromDisk(webRoot);
 	return { source, target, version, released };

@@ -38,18 +38,18 @@ function fixture() {
 		JSON.stringify({ root: "package", title: "@packall/core" }),
 	);
 	put(
-		join(web, "content/docs/core/version/2.4.1/meta.json"),
+		join(web, "content/docs/core/versions/2.4.1/meta.json"),
 		JSON.stringify({ root: "version", title: "2.4.1" }),
 	);
-	put(join(web, "content/docs/core/version/2.4.1/index.mdx"), "Released core\n");
+	put(join(web, "content/docs/core/versions/2.4.1/index.mdx"), "Released core\n");
 
-	const next = join(web, "content/docs/cli/version/next");
+	const next = join(web, "content/docs/cli/versions/next");
 	put(
 		join(next, "meta.json"),
 		JSON.stringify({
 			title: "Next",
 			root: "version",
-			pages: ["index", "api", "[Changelog](/docs/cli/changelog)"],
+			pages: ["...", "[Changelog](/docs/cli/changelog)"],
 		}),
 	);
 	put(join(next, "api/index.mdx"), "Generated CLI API\n");
@@ -65,40 +65,40 @@ title: CLI
 
 <include>${relative(next, snippet)}</include>
 
-[Core](/docs/core/version/next/api/node?from=cli#layers)
+[Core](/docs/core/versions/next/api/node?from=cli#layers)
 
-[Self](/docs/cli/version/next/api#run)
+[Self](/docs/cli/versions/next/api#run)
 
-Inline \`[Stay](/docs/cli/version/next/api)\`
+Inline \`[Stay](/docs/cli/versions/next/api)\`
 
 \`\`\`md
-[Code](/docs/cli/version/next/api)
+[Code](/docs/cli/versions/next/api)
 \`\`\`
 `,
 	);
 	return { web, next, snippet };
 }
 
-it("captures version/next to manifest semver, freezes Flags/includes, pins next links, and keeps next editable", () => {
+it("captures versions/next to manifest semver, freezes Flags/includes, pins next links, and keeps next editable", () => {
 	const { web, next, snippet } = fixture();
 	expect(captureDocs(web, "cli")).toBe("1.7.0");
 
-	const edition = join(web, "content/docs/cli/version/1.7.0");
+	const edition = join(web, "content/docs/cli/versions/1.7.0");
 	const page = readFileSync(join(edition, "index.mdx"), "utf8");
 	expect(page).toContain("--file");
 	expect(page).toContain("className=");
 	expect(page).not.toContain(' class="');
 	expect(page).toContain("Original included note");
 	expect(page).not.toMatch(/<Flags\b|<include\b/);
-	expect(page).toContain("[Core](/docs/core/version/2.4.1/api/node?from=cli#layers)");
-	expect(page).toContain("[Self](/docs/cli/version/1.7.0/api#run)");
-	expect(page).toContain("Inline `[Stay](/docs/cli/version/next/api)`");
-	expect(page).toContain("[Code](/docs/cli/version/next/api)");
+	expect(page).toContain("[Core](/docs/core/versions/2.4.1/api/node?from=cli#layers)");
+	expect(page).toContain("[Self](/docs/cli/versions/1.7.0/api#run)");
+	expect(page).toContain("Inline `[Stay](/docs/cli/versions/next/api)`");
+	expect(page).toContain("[Code](/docs/cli/versions/next/api)");
 
 	const meta = JSON.parse(readFileSync(join(edition, "meta.json"), "utf8"));
 	expect(meta.title).toBe("1.7.0");
 	expect(meta.root).toBe("version");
-	expect(meta.pages).toEqual(["index", "api", "[Changelog](/docs/cli/changelog#170)"]);
+	expect(meta.pages).toEqual(["...", "[Changelog](/docs/cli/changelog#170)"]);
 
 	expect(readFileSync(join(edition, "api/index.mdx"), "utf8")).toBe(
 		readFileSync(join(next, "api/index.mdx"), "utf8"),
@@ -113,16 +113,16 @@ it("captures version/next to manifest semver, freezes Flags/includes, pins next 
 	expect(() => captureDocs(web, "cli")).toThrow("Refusing to overwrite");
 });
 
-it("rejects capture when a cross-package version/next link targets an unreleased package", () => {
+it("rejects capture when a cross-package versions/next link targets an unreleased package", () => {
 	const { web, next } = fixture();
 	put(
-		join(web, "content/docs/web/meta.json"),
-		JSON.stringify({ root: "package", title: "@packall/web" }),
+		join(web, "content/docs/registry-npm/meta.json"),
+		JSON.stringify({ root: "package", title: "@packall/registry-npm" }),
 	);
 	put(
-		join(web, "content/docs/web/version/next/meta.json"),
+		join(web, "content/docs/registry-npm/versions/next/meta.json"),
 		JSON.stringify({ root: "version", title: "Next" }),
 	);
-	put(join(next, "guide.mdx"), "[Web](/docs/web/version/next)\n");
-	expect(() => captureDocs(web, "cli")).toThrow("Missing released edition for web");
+	put(join(next, "guide.mdx"), "[Registry](/docs/registry-npm/versions/next)\n");
+	expect(() => captureDocs(web, "cli")).toThrow("Missing released edition for registry-npm");
 });

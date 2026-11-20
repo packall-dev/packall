@@ -1,5 +1,4 @@
 {
 	"title": "@packall/registry-npm",
-	"root": "package",
-	"pages": ["version", "changelog"]
+	"root": "package"
 }

@@ -62,10 +62,10 @@ const api = new API({ cwd: repoRoot });
 
 try {
 	const packages = (await Promise.all(packageDirs.map(readPackage))).flatMap((pkg) => {
-		const nextMeta = path.join(webRoot, "content/docs", pkg.slug, "version/next/meta.json");
+		const nextMeta = path.join(webRoot, "content/docs", pkg.slug, "versions/next/meta.json");
 		if (!existsSync(nextMeta)) return [];
 		return Object.assign(pkg, {
-			directory: path.join(webRoot, "content/docs", pkg.slug, "version/next/api"),
+			directory: path.join(webRoot, "content/docs", pkg.slug, "versions/next/api"),
 		});
 	});
 

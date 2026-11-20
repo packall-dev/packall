@@ -1,5 +1,0 @@
-{
-	"title": "Next",
-	"root": "version",
-	"pages": ["index", "integration", "api", "[Changelog](/docs/core/changelog)"]
-}

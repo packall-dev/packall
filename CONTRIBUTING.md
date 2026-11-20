@@ -39,7 +39,7 @@ reference on the site. Changes that only touch tests, notes or repository metada
 
 For a documentation release, follow [the edition workflow](notes/documentation.md#versioned-editions).
 Each package keeps a shared changelog under `<package>/changelog.mdx` and independent versioned
-snapshots under `<package>/version/<semver>/`, alongside a live `version/next/` edition whose
+snapshots under `<package>/versions/<semver>/`, alongside a live `versions/next/` edition whose
 API pages stay generated. Run release capture in the release checkout before changing that
 package's source again.
 

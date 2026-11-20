@@ -15,7 +15,7 @@ const legacyRedirects: Readonly<Record<string, RedirectTarget>> = {
 	"/docs/changelog/cli": { path: "/docs/cli/changelog" },
 	"/docs/changelog/core": { path: "/docs/core/changelog" },
 	"/docs/changelog/registry-npm": { path: "/docs/registry-npm/changelog" },
-	"/docs/changelog/web": { path: "/docs/web/changelog" },
+	"/docs/changelog/web": { path: "/docs/changelog" },
 	"/docs/reference/cli": { pkg: "cli", versioned: "reference/cli" },
 	"/docs/reference/json": { pkg: "cli", versioned: "reference/json" },
 	"/docs/api/cli": { pkg: "cli", versioned: "api" },
@@ -151,7 +151,7 @@ export function packageSlugFromFolder(folder: Folder): string | undefined {
 export function versionFromFolder(folder: Folder): string | undefined {
 	const sampleUrl = folder.index?.url ?? firstPageUrl(folder.children);
 	if (sampleUrl) {
-		const match = /^\/docs\/[^/]+\/version\/([^/#?]+)/.exec(sampleUrl);
+		const match = /^\/docs\/[^/]+\/versions\/([^/#?]+)/.exec(sampleUrl);
 		if (match?.[1]) return match[1];
 	}
 	if (folder.$id) {
@@ -212,7 +212,7 @@ function resolveLegacyAlias(
 	if ("path" in alias) return `${alias.path}${suffix}`;
 	const version = Object.hasOwn(defaults, alias.pkg) ? defaults[alias.pkg] : undefined;
 	return version
-		? `/docs/${alias.pkg}/version/${version}/${alias.versioned}${suffix}`
+		? `/docs/${alias.pkg}/versions/${version}/${alias.versioned}${suffix}`
 		: undefined;
 }
 
@@ -233,7 +233,7 @@ export function resolveLegacyOrPackagePath(
 	const segments = pathname.slice("/docs/".length).split("/");
 	const pkg = segments.length === 1 ? segments[0] : undefined;
 	if (pkg && Object.hasOwn(defaults, pkg)) {
-		return `/docs/${pkg}/version/${defaults[pkg]}${suffix}`;
+		return `/docs/${pkg}/versions/${defaults[pkg]}${suffix}`;
 	}
 	return href;
 }
@@ -251,7 +251,7 @@ export function docsScope(path: string, packageSlugs?: ReadonlySet<string>): Doc
 	const pkg = segments[1];
 	if (!pkg) return { kind: "general" };
 	if (packageSlugs && !packageSlugs.has(pkg)) return { kind: "general" };
-	if (segments[2] === "version" && segments[3]) {
+	if (segments[2] === "versions" && segments[3]) {
 		return { kind: "package-version", pkg, version: segments[3] };
 	}
 	if (packageSlugs || segments[2] === "changelog") {
@@ -303,6 +303,91 @@ export function searchTagsForPath(pathname: string): {
 		defaultTag: "general",
 		tags: [{ name: "General", value: "general" }],
 	};
+}
+
+function folderLabel(folder: Folder, fallback: string): string {
+	return typeof folder.name === "string" && folder.name.length > 0 ? folder.name : fallback;
+}
+
+function folderLabels(folders: readonly Folder[]): string[] {
+	const labels: string[] = [];
+	for (const folder of folders) {
+		if (typeof folder.name === "string" && folder.name.length > 0) {
+			labels.push(folder.name);
+		}
+	}
+	return labels;
+}
+
+function matchFolderNode(node: Node, targetUrl: string): Folder[] | undefined {
+	if (node.type !== "folder" || node.root) return undefined;
+	if (node.index?.url === targetUrl) {
+		return node.index.name === node.name ? [] : [node];
+	}
+	const nested = findPageFolders(node.children, targetUrl);
+	return nested ? [node, ...nested] : undefined;
+}
+
+function findPageFolders(nodes: readonly Node[], targetUrl: string): Folder[] | undefined {
+	for (const node of nodes) {
+		if (node.type === "page" && node.url === targetUrl) return [];
+		const matched = matchFolderNode(node, targetUrl);
+		if (matched) return matched;
+	}
+	return undefined;
+}
+
+function findPackageFolder(tree: Root, pkg: string): Folder | undefined {
+	let matched: Folder | undefined;
+	visit(tree, (node) => {
+		if (matched || node.type !== "folder" || node.root !== "package") return;
+		if (packageSlugFromFolder(node) === pkg) matched = node;
+	});
+	return matched;
+}
+
+function packageVersionBreadcrumbs(
+	pkgFolder: Folder | undefined,
+	pkgLabel: string,
+	version: string,
+	cleanUrl: string,
+): string[] {
+	const versionFolder = pkgFolder
+		? collectVersionFolders(pkgFolder.children).find(
+				(folder) => versionFromFolder(folder) === version,
+			)
+		: undefined;
+	const defaultVersionLabel = version === "next" ? "Next" : version;
+	const versionLabel = versionFolder
+		? folderLabel(versionFolder, defaultVersionLabel)
+		: defaultVersionLabel;
+	const inner =
+		versionFolder && versionFolder.index?.url !== cleanUrl
+			? (findPageFolders(versionFolder.children, cleanUrl) ?? [])
+			: [];
+	return [pkgLabel, versionLabel, ...folderLabels(inner)];
+}
+
+/** Builds scope-aware breadcrumb segments (`General` or `@packall/<pkg>` + edition + section). */
+export function searchBreadcrumbs(
+	url: string,
+	tree: Root,
+	packageSlugs?: ReadonlySet<string>,
+): string[] {
+	const cleanUrl = url.split(/[?#]/)[0]?.replace(/\/+$/, "") || "/";
+	const scope = docsScope(cleanUrl, packageSlugs);
+	if (scope.kind === "general") {
+		return ["General", ...folderLabels(findPageFolders(tree.children, cleanUrl) ?? [])];
+	}
+	const pkgFolder = findPackageFolder(tree, scope.pkg);
+	const pkgLabel = pkgFolder
+		? folderLabel(pkgFolder, `@packall/${scope.pkg}`)
+		: `@packall/${scope.pkg}`;
+	if (scope.kind === "package-root") {
+		const inner = pkgFolder ? (findPageFolders(pkgFolder.children, cleanUrl) ?? []) : [];
+		return [pkgLabel, ...folderLabels(inner)];
+	}
+	return packageVersionBreadcrumbs(pkgFolder, pkgLabel, scope.version, cleanUrl);
 }
 
 export const packageNavigation = {

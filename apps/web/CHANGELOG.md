@@ -4,7 +4,7 @@
 
 ### Patch Changes
 
-- 816c554: Version documentation per package (`<package>/version/<semver>`), keep general guides unversioned under `/docs`, share package changelogs at `<package>/changelog`, expose scope switching in static search, and gate Umami analytics to `main` and `next` Vercel deployments with a website ID.
+- 816c554: Version documentation per package (`<package>/versions/<semver>`), keep general guides and the website changelog unversioned under `/docs`, share package changelogs at `<package>/changelog`, and expose scope switching and breadcrumbs in static search.
 
 ## 0.4.3
 

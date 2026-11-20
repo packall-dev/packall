@@ -1,6 +1,6 @@
 ---
 title: Overview
-description: The registry-agnostic engine behind packall, version 0.6.0.
+description: The registry-agnostic engine behind packall.
 ---
 
 `@packall/core` resolves package specs, walks their dependency closures, verifies downloads
@@ -11,7 +11,7 @@ your own program rather than a command someone runs.
 ## Install
 
 ```bash
-npm i @packall/core@0.6.0 effect
+npm i @packall/core effect
 ```
 
 `effect` is a peer dependency. The main entry point is browser-safe; the Node archive layer
@@ -27,8 +27,7 @@ A `Registry` provides three operations:
 
 The engine does the rest: resolution, lockfile pinning, platform filtering, integrity
 verification, progress, manifests, layouts and archive planning.
-[`@packall/registry-npm`](/docs/registry-npm/version/0.6.0) is the backend for npm-compatible
-registries.
+[`@packall/registry-npm`](/docs/registry-npm/versions/next) is the backend for npm-compatible registries.
 
 ## Bundle from code
 

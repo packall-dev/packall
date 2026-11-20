@@ -12,7 +12,6 @@ const sampleDefaults = {
 	cli: "1.7.0",
 	core: "2.4.1",
 	"registry-npm": "1.2.0",
-	web: "0.4.4",
 };
 
 function routerAt(href: string) {
@@ -39,7 +38,7 @@ it("opens unversioned general documentation without assigning a package edition"
 	expect(router.state.matches.at(-1)?.loaderData).toBe("");
 });
 
-it.each(["getting-started", "guides/ci", "troubleshooting"])(
+it.each(["getting-started", "guides/ci", "troubleshooting", "changelog"])(
 	"serves general page %s unversioned",
 	async (page) => {
 		const router = routerAt(`/docs/${page}`);
@@ -52,13 +51,13 @@ it.each(["getting-started", "guides/ci", "troubleshooting"])(
 it("redirects bare package entry and shared changelog aliases cleanly", async () => {
 	const cliRouter = routerAt("/docs/cli?from=nav");
 	await cliRouter.load();
-	expect(cliRouter.state.location.pathname).toBe("/docs/cli/version/1.7.0");
+	expect(cliRouter.state.location.pathname).toBe("/docs/cli/versions/1.7.0");
 	expect(cliRouter.state.location.searchStr).toBe("?from=nav");
-	expect(cliRouter.state.matches.at(-1)?.loaderData).toBe("cli/version/1.7.0");
+	expect(cliRouter.state.matches.at(-1)?.loaderData).toBe("cli/versions/1.7.0");
 
 	const changelogAliasRouter = routerAt("/docs/changelog/web#044");
 	await changelogAliasRouter.load();
-	expect(changelogAliasRouter.state.location.pathname).toBe("/docs/web/changelog");
+	expect(changelogAliasRouter.state.location.pathname).toBe("/docs/changelog");
 	expect(changelogAliasRouter.state.location.hash).toBe("044");
 
 	const sharedChangelogRouter = routerAt("/docs/cli/changelog#170");
@@ -72,10 +71,10 @@ it.each(["run-the-command-itself", "present-the-command-surface"])(
 	async (hash) => {
 		const router = routerAt(`/docs/api?from=bookmark#${hash}`);
 		await router.load();
-		expect(router.state.location.pathname).toBe("/docs/cli/version/1.7.0/integration");
+		expect(router.state.location.pathname).toBe("/docs/cli/versions/1.7.0/integration");
 		expect(router.state.location.searchStr).toBe("?from=bookmark");
 		expect(router.state.location.hash).toBe(hash);
-		expect(router.state.matches.at(-1)?.loaderData).toBe("cli/version/1.7.0/integration");
+		expect(router.state.matches.at(-1)?.loaderData).toBe("cli/versions/1.7.0/integration");
 	},
 );
 
@@ -85,16 +84,16 @@ it.each(["run-the-command-itself", "present-the-command-surface"])(
 		const router = routerAt("/docs/api?from=static");
 		await router.load();
 		expect(router.state.location.pathname).toBe("/docs/api");
-		expect(router.state.matches.at(-1)?.loaderData).toBe("core/version/2.4.1/integration");
+		expect(router.state.matches.at(-1)?.loaderData).toBe("core/versions/2.4.1/integration");
 		await canonicalizeDocsEntry(
 			{ ...router.state.location, hash },
 			(options) => router.navigate(options),
 			sampleDefaults,
 		);
-		expect(router.state.location.pathname).toBe("/docs/cli/version/1.7.0/integration");
+		expect(router.state.location.pathname).toBe("/docs/cli/versions/1.7.0/integration");
 		expect(router.state.location.hash).toBe(hash);
 		expect(router.state.location.searchStr).toBe("?from=static");
-		expect(router.state.matches.at(-1)?.loaderData).toBe("cli/version/1.7.0/integration");
+		expect(router.state.matches.at(-1)?.loaderData).toBe("cli/versions/1.7.0/integration");
 	},
 );
 
@@ -106,7 +105,7 @@ it("canonicalizes the generic browser entry without a fragment and stops redirec
 		(options) => router.navigate(options),
 		sampleDefaults,
 	);
-	expect(router.state.location.pathname).toBe("/docs/core/version/2.4.1/integration");
+	expect(router.state.location.pathname).toBe("/docs/core/versions/2.4.1/integration");
 	expect(
 		canonicalizeDocsEntry(
 			router.state.location,
@@ -119,7 +118,7 @@ it("canonicalizes the generic browser entry without a fragment and stops redirec
 it("keeps a core-owned section on the core integration page", async () => {
 	const router = routerAt("/docs/api?from=bookmark#follow-the-progress");
 	await router.load();
-	expect(router.state.location.pathname).toBe("/docs/core/version/2.4.1/integration");
+	expect(router.state.location.pathname).toBe("/docs/core/versions/2.4.1/integration");
 	expect(router.state.location.hash).toBe("follow-the-progress");
-	expect(router.state.matches.at(-1)?.loaderData).toBe("core/version/2.4.1/integration");
+	expect(router.state.matches.at(-1)?.loaderData).toBe("core/versions/2.4.1/integration");
 });

@@ -1,10 +1,14 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { getBreadcrumbItems } from "fumadocs-core/breadcrumb";
 import { createSearchAPI } from "fumadocs-core/search/server";
 import type { AdvancedIndex } from "fumadocs-core/search/server";
 
 import { source } from "@/features/docs";
-import { docsScope, docsTag, packageVersionsFromTree } from "@/features/docs/versions";
+import {
+	docsScope,
+	docsTag,
+	packageVersionsFromTree,
+	searchBreadcrumbs,
+} from "@/features/docs/versions";
 
 const server = createSearchAPI("advanced", {
 	language: "english",
@@ -31,9 +35,7 @@ const server = createSearchAPI("advanced", {
 								),
 							]
 						: docsTag(page.url, packageSlugs);
-				const breadcrumbs = getBreadcrumbItems(page.url, tree)
-					.map((item) => (typeof item.name === "string" ? item.name : ""))
-					.filter(Boolean);
+				const breadcrumbs = searchBreadcrumbs(page.url, tree, packageSlugs);
 				const loaded = await page.data.load();
 
 				return {

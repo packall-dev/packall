@@ -3,4 +3,4 @@
 .tanstack/
 
 # Active API output is source-derived; released API editions are committed.
-/content/docs/*/version/next/api/
+/content/docs/*/versions/next/api/
