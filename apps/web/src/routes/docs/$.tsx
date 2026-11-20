@@ -35,11 +35,17 @@ export const Route = createFileRoute("/docs/$")({
 	},
 	head: ({ loaderData, match }) =>
 		seo({
-			title: loaderData
-				? `${loaderData.title} | ${appConfig.name} docs`
-				: `${appConfig.name} documentation`,
-			description: loaderData?.description ?? `Documentation for ${appConfig.name}.`,
-			path: loaderData?.canonicalPath ?? match.pathname,
+			...(loaderData
+				? {
+						title: `${loaderData.title} | ${appConfig.name} docs`,
+						description: loaderData.description,
+						path: loaderData.canonicalPath,
+					}
+				: {
+						title: `${appConfig.name} documentation`,
+						description: `Documentation for ${appConfig.name}.`,
+						path: match.pathname,
+					}),
 			image: `${LINK_PREVIEWS_PATH}/docs.png`,
 			imageAlt: `${appConfig.name} documentation: Bundle npm for restricted networks`,
 		}),
