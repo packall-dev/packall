@@ -19,6 +19,7 @@ import {
 	docsTag,
 	packageNavigation,
 } from "../src/features/docs/versions";
+import { generalTree, packageTree } from "../src/layouts/docs";
 import fidelity from "./docs-fidelity.json";
 
 it("retains the original word spacing in the pre-setup website changelog", () => {
@@ -146,6 +147,41 @@ it("releasing CLI cannot change core defaults, URLs, cross-links or history", ()
 		"/docs/cli/1.6.2/reference/cli",
 	);
 });
+it("gives general pages package version links and package pages the full tree", () => {
+	const version = editions.cli.default;
+	const tree = loader({
+		baseUrl: "/docs",
+		source: {
+			files: [
+				{ type: "page", path: "index.mdx", data: { title: "Introduction" } },
+				{ type: "meta", path: "cli/meta.json", data: metadata("cli") },
+				{ type: "page", path: "cli/index.mdx", data: { title: "@packall/cli" } },
+				{
+					type: "meta",
+					path: `cli/${version}/meta.json`,
+					data: metadata(`cli/${version}`),
+				},
+				{ type: "page", path: `cli/${version}/index.mdx`, data: { title: "Overview" } },
+				{ type: "page", path: `cli/${version}/api/node.mdx`, data: { title: "node" } },
+			],
+		},
+		pageTree: { transformers: [packageNavigation] },
+	}).getPageTree();
+
+	const general = generalTree(tree);
+	const full = packageTree(tree);
+	// Fumadocs keeps whichever tree it saw first for a root `$id`.
+	expect(general.$id).not.toBe(full.$id);
+	const cli = general.children.find((node) => node.type === "folder");
+	expect.soft(cli?.type === "folder" && cli.index?.url).toBe(`/docs/cli/${version}`);
+	expect
+		.soft(cli?.type === "folder" && cli.children)
+		.toEqual([
+			expect.objectContaining({ type: "page", name: version, url: `/docs/cli/${version}` }),
+		]);
+	expect.soft(JSON.stringify(full)).toContain(`/docs/cli/${version}/api/node`);
+});
+
 it.each(["cli", "core"])(
 	"renders native package then version groups with independent %s versions",
 	(name) => {

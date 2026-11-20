@@ -50,45 +50,76 @@ export function DocsFrame(props: PropsWithChildren<Props>) {
 	// Inside a package, the sidebar's own package and version dropdowns take over.
 	if (inPackage)
 		return (
-			<DocsLayout {...baseOptions()} tree={tree} sidebar={{ banner: <GeneralDocsLink /> }}>
+			<DocsLayout
+				{...baseOptions()}
+				tree={packageTree(tree)}
+				sidebar={{ banner: <GeneralDocsLink /> }}
+			>
 				{children}
 			</DocsLayout>
 		);
 
-	// General pages offer every package as a tab. In the sidebar, a package's name
-	// opens its default edition and expands to one link per version. Left as is,
-	// it would list its own landing page under its name and nest every page of
-	// every version below that.
-	const packages = getLayoutTabs(tree).filter((tab) => tab.$folder?.root === "package");
-	const general: Root = {
-		...tree,
-		children: tree.children.map((node) => {
-			const tab = packages.find((candidate) => candidate.$folder === node);
-			if (!tab || node.type !== "folder") return node;
-			return {
-				type: "folder",
-				$id: node.$id,
-				name: node.name,
-				root: node.root,
-				index: { type: "page", name: node.name, url: stableDocsPath(tab.url) },
-				children: node.children.flatMap((version) => {
-					const url = version.type === "folder" ? editionUrl(version) : undefined;
-					return url ? { type: "page", $id: version.$id, name: version.name, url } : [];
-				}),
-			};
-		}),
-	};
-
 	return (
 		<DocsLayout
 			{...baseOptions()}
-			tree={general}
-			tabs={packages.map((tab) => ({ url: tab.url, title: tab.title }))}
+			tree={generalTree(tree)}
+			tabs={packageTabs(tree).map((tab) => ({ url: tab.url, title: tab.title }))}
 			tabMode={"top"}
 		>
 			{children}
 		</DocsLayout>
 	);
+}
+
+// Fumadocs caches the tree it was first given under the root's `$id`, so the
+// package and general trees need different ones: sharing it keeps the general
+// sidebar, without the API pages or the version dropdown, after navigating
+// into a package.
+const PACKAGE_TREE_ID = "packages";
+const GENERAL_TREE_ID = "general";
+
+function packageTabs(tree: Root) {
+	return getLayoutTabs(tree).filter((tab) => tab.$folder?.root === "package");
+}
+
+/** The full tree, as package pages show it. */
+export function packageTree(tree: Root): Root {
+	return { ...tree, $id: PACKAGE_TREE_ID };
+}
+
+/**
+ * The tree general pages show. A package's name opens its default edition and
+ * expands to one link per version. Left as is, it would list its own landing
+ * page under its name and nest every page of every version below that.
+ */
+export function generalTree(tree: Root): Root {
+	const packages = packageTabs(tree);
+	return {
+		...tree,
+		$id: GENERAL_TREE_ID,
+		children: tree.children.map((node) => {
+			const tab = packages.find((candidate) => candidate.$folder === node);
+			if (!tab || node.type !== "folder") return node;
+			return {
+				type: "folder",
+				$id: `${GENERAL_TREE_ID}:${node.$id}`,
+				name: node.name,
+				root: node.root,
+				index: { type: "page", name: node.name, url: stableDocsPath(tab.url) },
+				children: node.children.flatMap((version) => {
+					const url = version.type === "folder" ? editionUrl(version) : undefined;
+					return url
+						? {
+								type: "page",
+								$id: `${GENERAL_TREE_ID}:${version.$id}`,
+								name: version.name,
+								url,
+							}
+						: [];
+				}),
+			};
+		}),
+	};
 }
 
 /** A version folder's landing page: its index, or the first page it lists. */
