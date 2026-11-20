@@ -314,8 +314,10 @@ describe("what a full run is told", () => {
 
 	it.each([
 		"half of the tab's 2.0 GB",
+		"about 1.0 GB",
 		"--platform",
 		"several runs",
+		"deleting it",
 		"npx @packall/cli effect '@effect/tsgo' --platform 'win,linux'",
 	])("names %s", (expected) => {
 		expect(guidance).toContain(expected);

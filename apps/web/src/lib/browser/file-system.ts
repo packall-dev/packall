@@ -27,8 +27,9 @@ const TEMP_ROOT = "/tmp";
  * Doubled rather than removed, and the reason is what happens on the other
  * side of it. A ceiling produces an error naming the way out; no ceiling
  * produces a tab whose allocator gives out, which is a page that vanishes with
- * nothing written anywhere. This number is the largest run that can still fail
- * in words.
+ * nothing written anywhere. The ceiling bounds this filesystem, not the tab's
+ * memory: an archive is built in buffers outside it, so a tab short of memory
+ * can still give out on a run below it.
  *
  * Exported because the shell hands the same figure to `just-bash`, and two
  * copies of a number are one edit away from disagreeing.
@@ -326,8 +327,9 @@ const suffix = (): string => globalThis.crypto.randomUUID().slice(0, 8);
  * The figures are this tab's: the filesystem's size is a number this page
  * chose. The ways out are the ones that change that arithmetic. Platform
  * binaries are often most of a large bundle, so narrowing `--platform` comes
- * first; splitting the specs makes each run smaller; and a workstation writes
- * to disk, where none of this applies.
+ * first. Splitting the specs makes each run smaller, but only once the last
+ * bundle is deleted, because finished bundles stay in the filesystem. A
+ * workstation writes to disk, where none of this applies.
  */
 export const fullGuidance = (
 	args: ReadonlyArray<string>,
@@ -342,10 +344,12 @@ export const fullGuidance = (
 		"",
 		"This run ran out of room in this tab, or stopped because it was about to. A run",
 		"here usually needs room for its downloads twice over, once for the files and once",
-		`for the bundle, so it stops once they pass half of the tab's ${formatBytes(capacityBytes)}.`,
+		`for the bundle, so it stops once they pass half of the tab's ${formatBytes(capacityBytes)},`,
+		`about ${formatBytes(capacityBytes / 2)}. Bundles from earlier runs count against it too.`,
 		"",
 		"  - Narrow --platform to the architectures you need, e.g. linux-x64,win32-x64",
-		"  - Split the packages across several runs",
+		"  - Split the packages across several runs, downloading each bundle and then",
+		"    deleting it (rm, or Delete in the Artifacts panel) before the next run",
 		"  - Or run the same command on your machine, in bash, zsh or PowerShell:",
 		command,
 		"",

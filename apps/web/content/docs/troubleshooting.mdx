@@ -158,8 +158,9 @@ The [browser runner](/run) keeps a run's downloads and the bundle made from them
 at the same time, in a filesystem of fixed size. Every layout writes a second copy of the
 downloads before it finishes, and that copy is usually about as large as the downloads, so a
 run usually needs less than half of the filesystem for its downloads. The runner stops
-downloading at that point, and the message names both figures. A `per-spec` run needs more
-room still, because each archive repeats the packages it shares with the others;
+downloading at that point, and the message names the filesystem's size and that half. Bundles
+from earlier runs stay in the filesystem and take room from the next one. A `per-spec` run needs
+more room still, because each archive repeats the packages it shares with the others;
 `--layout single` packs each package once.
 
 Platform binaries are often most of a large bundle. `--platform win32,linux` takes every
@@ -169,8 +170,9 @@ architecture of both; naming the ones you need can halve the download:
 packall typescript turbo --layout single --platform linux-x64,win32-x64
 ```
 
-Splitting the packages over several runs also works, with one bundle for each. Or run the
-command on your own machine, which writes to disk and has no such ceiling.
+Splitting the packages over several runs also works, with one bundle for each. Download each
+bundle and then delete it, with `rm` or **Delete** in the Artifacts panel, before you start the
+next run. Or run the command on your own machine, which writes to disk and has no such ceiling.
 
 ## A package is missing from the bundle
 
