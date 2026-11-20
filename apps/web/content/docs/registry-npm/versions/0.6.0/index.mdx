@@ -1,0 +1,45 @@
+---
+title: Overview
+description: The npm-protocol registry backend for @packall/core.
+---
+
+`@packall/registry-npm` implements the engine's `Registry` service over the npm registry
+protocol. It works with the public npm registry and with npm-compatible registries such as
+Artifactory, Nexus, Verdaccio and GitHub Packages.
+
+## Install
+
+```bash
+npm i @packall/registry-npm@0.6.0 @packall/core@0.6.0 effect
+```
+
+## Provide the backend
+
+```ts
+import { layer as npmRegistry } from "@packall/registry-npm";
+
+const registry = npmRegistry({
+	registry: "https://registry.example/",
+	requestTimeoutMs: 10_000,
+	rewriteTarballHost: false,
+});
+```
+
+Set `rewriteTarballHost: true` when a proxy returns tarball URLs on a host or path that the
+configured registry should replace. By default it uses the URL in the packument.
+
+The backend runs a bounded preflight check, applies request and preflight timeouts, and
+caches packuments for the run. It retries with capped exponential backoff and jitter, but
+only transient network errors, HTTP 5xx and HTTP 429. Authentication errors, missing
+packages and integrity failures fail at once.
+
+## `.npmrc` and credentials
+
+`parseNpmrc` reads configuration you already have as text. The `/node` entry point loads
+project and user `.npmrc` files in npm's precedence order. Per-scope registries, bearer
+tokens, pre-encoded basic auth and `username`/`_password` are supported, and secrets stay
+redacted until the authorization header is built.
+
+`parseNpmrc` and the Node loader read `strict-ssl`, `cafile` and `ca` without applying them:
+TLS belongs to whatever opens the socket. `tlsConfigFor` reports what was configured, and
+`resolveTls` in `@packall/registry-npm/node` does the same with `cafile` read from disk.

@@ -1,8 +1,8 @@
 # Packall web app
 
 The web app contains the documentation site and the browser runner. `/run` runs the
-workspace's own `@packall/cli` with browser-provided layers — same parser, same handler,
-same summary — rather than reimplementing the bundler.
+workspace's own `@packall/cli` with browser-provided layers (same parser, same handler,
+same summary) rather than reimplementing the bundler.
 
 ## Development
 
@@ -12,12 +12,18 @@ From the repository root:
 pnpm run dev --filter @packall/web
 ```
 
-`dev` and `build` both depend on turbo's `docs:gen`, which regenerates the API reference
-pages under `content/docs/api/` from each package's barrel. They are gitignored, so the
-task is how they get there. `turbo run docs:gen` runs it alone.
+`dev` and `build` depend on turbo's `docs:gen`. It validates each package's exports and
+regenerates APIs under `content/docs/<package>/versions/next/api/`. Those API folders are
+gitignored; authored `versions/next` pages and package metadata are committed. Release capture
+copies a package's `versions/next` directory to `versions/<semver>`, freezes `<Flags />` and
+`<include>` directives, pins `versions/next` links, and leaves `versions/next` editable. See the
+edition workflow below.
 
-The site is served at the Vite development URL: the documentation under `/docs`, the
-generated API reference under `/docs/api`, and the interactive runner at `/run`.
+`/docs` opens the unversioned general docs with sidebar navigation to each package's versions
+and changelog. `/docs/<package>` redirects to that package's newest released version,
+`/docs/<package>/changelog` holds shared release notes across all versions, and `/run` is the
+browser runner. Inside a package version, Fumadocs renders the package and version dropdowns
+from the folder tree.
 
 ## Checks
 
@@ -26,3 +32,5 @@ pnpm run check --filter @packall/web
 pnpm run test --filter @packall/web
 pnpm run build --filter @packall/web
 ```
+
+Released editions are committed snapshots. See [the edition workflow](../../notes/documentation.md#versioned-editions) before freezing or changing one.

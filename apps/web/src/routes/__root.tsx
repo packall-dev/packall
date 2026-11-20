@@ -1,14 +1,26 @@
-import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
+import {
+	useRouterState,
+	createRootRoute,
+	HeadContent,
+	Outlet,
+	Scripts,
+} from "@tanstack/react-router";
 import { RootProvider } from "fumadocs-ui/provider/tanstack";
 import { Toaster } from "sonner";
 
+import { lazy } from "react";
 import type { PropsWithChildren } from "react";
 
 import { iconLinks } from "@/configs/icons.config";
+import { searchTagsForPath } from "@/features/docs/versions";
 import { AnalyticsScript } from "@/lib/analytics";
 import { TooltipProvider } from "@/ui/components/tooltip";
 
 import appCss from "@/styles/app.css?url";
+
+const DocsSearchDialog = lazy(() =>
+	import("@/features/docs/search-dialog").then((mod) => ({ default: mod.DocsSearchDialog })),
+);
 
 export const Route = createRootRoute({
 	head: () => ({
@@ -37,6 +49,10 @@ function RootComponent() {
 
 function RootDocument(props: PropsWithChildren) {
 	const { children } = props;
+	const pathname = useRouterState({ select: (state) => state.location.pathname });
+	const { defaultTag, tags } = searchTagsForPath(
+		pathname.startsWith("/docs") ? pathname : "/docs",
+	);
 
 	return (
 		// `suppressHydrationWarning` because the theme is applied to <html> before
@@ -54,7 +70,17 @@ function RootDocument(props: PropsWithChildren) {
 					 * pages are static; the search box should not be the one
 					 * thing on the site that needs a server.
 					 */}
-					<RootProvider search={{ options: { type: "static" } }}>
+					<RootProvider
+						search={{
+							SearchDialog: DocsSearchDialog,
+							preload: false,
+							options: {
+								defaultTag,
+								tags,
+								allowClear: true,
+							},
+						}}
+					>
 						{children}
 						<Toaster richColors position={"bottom-right"} theme={"system"} />
 					</RootProvider>

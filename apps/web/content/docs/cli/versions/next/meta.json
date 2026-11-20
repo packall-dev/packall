@@ -1,0 +1,5 @@
+{
+	"title": "Next",
+	"root": "version",
+	"pages": ["...", "[Changelog](/docs/cli/changelog)"]
+}

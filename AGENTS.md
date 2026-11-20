@@ -80,10 +80,14 @@ what you are testing.** `pnpm run` exports `npm_config_registry`, which outranks
 `pnpm run cli` silently uses npmjs no matter what `.npmrc` says. Run
 `node ./packages/cli/dist/bin.js …` for those. See [traps.md](notes/traps.md).
 
-**The API reference is generated and gitignored.** `apps/web/scripts/api-reference.mjs` is
-turbo's `docs:gen`, which `dev` and `build` depend on. It walks each package's barrel through
-the type checker and reads each `package.json` for the name, description and `exports`. Leave
-`content/docs/api/` uncommitted and unedited.
+**Working API references are generated and gitignored** under each package's
+`apps/web/content/docs/<package>/versions/next/api/`. Generation validates exports and writes API
+pages for every package with a `versions/next/meta.json` root. Served editions are independent
+package semvers plus `next` under `<package>/versions/<edition>`, alongside unversioned package
+pages such as `<package>/changelog.mdx`. Semver snapshots are committed and immutable. Before
+changing editions, read `notes/documentation.md` § "Versioned editions". Release capture copies a
+package's `versions/next` tree to `versions/<semver>`, freezes flags and includes, rewrites `next`
+links, and leaves `versions/next` editable.
 
 **A new subpath export needs an entry in `subpathDescriptions`** in that script, or `docs:gen`
 fails. `verify` does not run `docs:gen`, so after changing `exports` run

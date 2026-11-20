@@ -64,6 +64,7 @@
 		"packages/core/test/input-file.test.ts",
 		".agents/skills/**",
 		".claude/**",
-		"pnpm-lock.yaml"
+		"pnpm-lock.yaml",
+		"apps/web/content/docs/*/versions/[0-9]*/**"
 	]
 }

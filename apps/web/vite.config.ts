@@ -1,3 +1,5 @@
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+
 import babel from "@rolldown/plugin-babel";
 import tailwindcss from "@tailwindcss/vite";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
@@ -6,6 +8,9 @@ import { envStyle } from "env.style/vite";
 import { fumadocsMdx } from "fumadocs-mdx/vite";
 import { nitro } from "nitro/vite";
 import { defineConfig, loadEnv } from "vite";
+
+import { analyticsDeployment } from "./src/configs/analytics-deployment.ts";
+import { legacyDocsPaths } from "./src/features/docs/versions.ts";
 
 /**
  * Where env.style writes the tinted favicon. Not exported by the package, so it
@@ -53,12 +58,7 @@ export default defineConfig(({ mode }) => {
 	// of one branch gets the same tag. The SHA is `VERCEL_GIT_COMMIT_SHA`.
 	const branch = env.VERCEL_GIT_COMMIT_REF ?? "local";
 
-	// Which deployment a page view or event came from, so a branch's preview
-	// can be read apart from production. Cut to fifty characters because that
-	// is Umami's column, and a longer tag loses the event.
-	const analyticsTag = (
-		environment === "production" ? environment : `${environment}:${branch}`
-	).slice(0, 50);
+	const analytics = analyticsDeployment(branch, env.VERCEL === "1", env.VITE_UMAMI_WEBSITE_ID);
 
 	return {
 		resolve: {
@@ -70,7 +70,8 @@ export default defineConfig(({ mode }) => {
 		// — so that rewrite never runs and the link has to be chosen on this side.
 		// `configs/icons.config.ts` is what reads this.
 		define: {
-			"import.meta.env.VITE_ANALYTICS_TAG": JSON.stringify(analyticsTag),
+			"import.meta.env.VITE_ANALYTICS_ENABLED": JSON.stringify(analytics.enabled),
+			"import.meta.env.VITE_ANALYTICS_TAG": JSON.stringify(analytics.tag),
 			"import.meta.env.VITE_SITE_URL": JSON.stringify(siteUrl),
 			"import.meta.env.VITE_TINTED_ICON_HREF": JSON.stringify(tinted ? tintedIconHref : ""),
 		},
@@ -92,7 +93,36 @@ export default defineConfig(({ mode }) => {
 				},
 				// The search index, which nothing links to and the crawler therefore
 				// never finds. Named here so it becomes a file like every page does.
-				pages: [{ path: "/api/search" }],
+				pages: [
+					{ path: "/api/search" },
+					...legacyDocsPaths.map((path) => ({ path })),
+					...readdirSync(new URL("./content/docs", import.meta.url), {
+						withFileTypes: true,
+					})
+						.filter((entry) => {
+							if (!entry.isDirectory()) return false;
+							const meta = new URL(
+								`./content/docs/${entry.name}/meta.json`,
+								import.meta.url,
+							);
+							return (
+								existsSync(meta) &&
+								JSON.parse(readFileSync(meta, "utf8")).root === "package"
+							);
+						})
+						.map((entry) => ({ path: `/docs/${entry.name}` })),
+					...readdirSync(new URL("./content/docs", import.meta.url), { recursive: true })
+						.filter(
+							(file): file is string =>
+								typeof file === "string" && /\.mdx?$/.test(file),
+						)
+						.map((file) => ({
+							path: `/docs/${file
+								.replaceAll("\\", "/")
+								.replace(/\.mdx?$/, "")
+								.replace(/(?:^|\/)index$/, "")}`.replace(/\/$/, ""),
+						})),
+				],
 			}),
 			nitro(),
 			react(),

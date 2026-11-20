@@ -1,171 +1,95 @@
 # Documentation
 
-How the docs on the site are organised, what generates what, and the decisions that
-are easy to undo by accident.
+## Versioned editions
 
-## The rest of `notes/`
+Documentation versions belong to packages, never to the site as a whole. Current matching
+package versions are coincidental and must not couple their docs.
 
-Four documents, each answering one question. This is the whole of the project's permanent
-documentation. At the repository root, `README.md` introduces the project, `CONTRIBUTING.md`,
-`SECURITY.md` and `CODE_OF_CONDUCT.md` are for contributors, and everything else is tooling.
+- `/docs` holds the unversioned general docs: introduction, getting started, guides,
+  troubleshooting, and the website changelog. They describe the workflow shared by the CLI and the
+  browser runner, are edited in place, and are never captured into a package edition. The sidebar
+  lists them above a `Packages` separator, under which each package folder opens its newest
+  released edition and expands to its versions plus its unversioned changelog.
+- Package layouts are derived directly from `content/docs/<package>/meta.json` (`root: "package"`
+  without a manual `pages` list), `content/docs/<package>/versions/` (auto-titled `Versions`),
+  and `content/docs/<package>/versions/<edition>/meta.json` (`root: "version"`, using `"..."` to
+  auto-discover pages before the `[Changelog](...)` link). Each package's newest released semver
+  (ignoring `next`) is its default landing edition.
+- Unversioned package files sit directly under `<package>/`, such as `<package>/changelog.mdx`,
+  which includes the package's `CHANGELOG.md` once for all versions. Viewing a package changelog
+  keeps the `@packall/<pkg>` package switcher and `General docs` link while keeping `Versions`
+  links collapsed to one link per version.
+- Viewing a version under `/docs/<package>/versions/<edition>/` renders both native dropdowns
+  (package switcher and version switcher) and links `Changelog` to
+  `/docs/<package>/changelog#<version-anchor>` (or `/docs/<package>/changelog` on `next`).
+- `/docs/cli/versions/<edition>/` owns the flag reference, JSON output, integration guide, and
+  CLI API reference.
+- `/docs/core/versions/<edition>/` owns the engine integration guide and API reference.
+- `/docs/registry-npm/versions/<edition>/` owns the npm backend overview and API reference.
 
-| Note                               | Answers                                                |
-| ---------------------------------- | ------------------------------------------------------ |
-| [requirements.md](requirements.md) | What must this do, and what must hold?                 |
-| [decisions.md](decisions.md)       | What was settled, and what was the alternative?        |
-| [traps.md](traps.md)               | What cost a day to find, and must not be rediscovered? |
-| documentation.md                   | How are the docs organised, and what generates what?   |
+`packageNavigation` removes file-path projection references (`$ref`) from package root folders
+so switching packages opens that package's default edition instead of projecting across
+packages, places the `Versions` folder (`defaultOpen: true`) ahead of shared package files
+such as `Changelog`, and sorts version folders newest-first with `next` listed after released
+semvers. Inside `DocsFrame`, versioned package pages pass the canonical tree while general
+and unversioned package pages pass `collapsedVersionsTree` (with a distinct root `$id` so
+Fumadocs' `TreeContextProvider` swaps sidebars reliably on client transitions), letting
+Fumadocs hide/show dropdowns natively from the active path.
 
-## The four surfaces
+## Links, search and static output
 
-| Surface       | Answers                          | Where                      |
-| ------------- | -------------------------------- | -------------------------- |
-| Guides        | how and why to do something      | `content/docs/*`           |
-| `/run`        | what it does when you run it     | the browser runner         |
-| API reference | what is exposed programmatically | `content/docs/api/*`       |
-| Changelog     | what changed in each release     | `content/docs/changelog/*` |
+`apps/web/src/features/docs/versions.ts` maintains the legacy path redirects preserved from pre-versioned docs (such as `/docs/api`, `/docs/reference/cli`, `/docs/api/cli`, `/docs/changelog/web`) plus bare `/docs/<package>` redirects to the newest released version. Unqualified links outside `/docs/` are left untouched.
 
-The first three follow **learn → try → integrate**. Their pages link in that direction:
-a guide names the command, `/run` is where you can try one, and the API page shows the
-same thing from code.
+For `/docs/api`, HTTP responses render its default owner (`/docs/core/versions/<default>/integration`) with a canonical `<link>` and emit `canonicalize: true`. After hydration, browsers holding a fragment (such as `#run-the-command-itself` or `#present-the-command-surface`) redirect client-side to the CLI integration page with that fragment preserved.
 
-**Examples are not runnable, deliberately.** An earlier revision gave every example a
-Run button that opened it in `/run`, with the link parsed back out of the command text so
-the two could not drift. It was removed: the docs point at the runner, and the runner
-takes a pasted command. `features/runner/parse.ts` and its test went with it — nothing
-else needed a command-line reader.
+Search tags are `<package>/<edition>` and `<package>` for versioned pages (plus `latest` on each package's default released edition), `latest`, `<package>`, and all of that package's editions for unversioned package pages (so changelogs stay searchable in every scope), and `general` plus `latest` for general docs. General pages default to `latest`, package-root pages default to `<package>`, and versioned pages default to `<package>/<edition>`. `/api/search` attaches scope-aware breadcrumbs (such as `General`, `@packall/<package>`, and `@packall/<package> > <edition>`) so cross-scope results remain distinguishable. Static search index generation skips bare `/docs/<package>` redirect paths. `allowClear: true` and scope tags in `RootProvider` let visitors switch or clear filters to search all editions including `next`.
 
 ## Nothing is stated twice
 
-Three things are declared once and read everywhere. Each has a generator or a component
-rather than a copy, because a second copy is the one that goes stale.
+Flags come from `packages/cli/src/descriptors.ts`, APIs from package barrels, names and source
+versions from manifests, and changelogs from Changesets. Semver snapshots record flags,
+includes, and resolved `versions/next` links at release time instead of reading live source.
 
-| Fact                                       | Source of truth                                | Read by                                                                   |
-| ------------------------------------------ | ---------------------------------------------- | ------------------------------------------------------------------------- |
-| The flag surface                           | `packages/cli/src/descriptors.ts`              | the parser, the runner's controls, and `<Flags>` on `/docs/reference/cli` |
-| The public API                             | each package's barrel (`index.ts`)             | `scripts/api-reference.mjs` → `content/docs/api/**`                       |
-| A package's name, description and subpaths | its manifest: `name`, `description`, `exports` | `scripts/api-reference.mjs`, and npm                                      |
-| Release history                            | each workspace's `CHANGELOG.md`                | `<include>` in `content/docs/changelog/*`                                 |
+`docs:gen` validates manifests and subpath descriptions for all packages and regenerates
+`content/docs/<package>/versions/next/api/` via TypeScript 7 for every package with a
+`versions/next/meta.json`. Those `versions/next/api/` directories are gitignored; authored
+`versions/next` pages and released semver snapshots under `versions/<semver>/` are committed.
+A new subpath needs a description in `apps/web/scripts/api-reference.mjs`, or `docs:gen` fails.
 
-A subpath's own page description has no manifest field, so the generator keeps those in a
-small map and fails on a subpath the map does not cover. The generator reads source
-rather than what `exports` points at, and finds a subpath's entry through the
-`@packall/dev.src` condition tsdown writes beside each `default`. An export without that
-condition, such as `./package.json`, is not a module and gets no page, and neither does an
-executable such as `./bin`.
+## Historical fidelity
 
-## The API reference is generated, and not committed
+Released semver editions under `content/docs/<package>/versions/<semver>/` are committed and
+immutable. `<Flags />` and `<include>` tags are expanded to static MDX/markup at release capture
+time, and numbered `versions/[0-9]*/**` directories are excluded from `.oxfmtrc.json` formatting.
 
-`scripts/api-reference.mjs` is turbo's `docs:gen` task, and `dev` and `build` both
-depend on it, so the pages are always present and always current. It is a task rather
-than a `&&` in front of the two scripts so that turbo knows it ran, what it read and what
-it wrote — a second `dev` after a `build` skips it, and a changed TSDoc comment does not.
-They are gitignored — committing them would keep a second copy of the source in step by
-hand. `turbo run docs:gen` runs it alone.
+## Releasing one package's complete next edition
 
-**A package is a folder and its subpath exports sit inside it**, the way they sit inside
-its `package.json`: `@packall/core/node` under `@packall/core` rather than beside it.
-Nothing declares that. Fumadocs names a folder from its `index.mdx` and makes that page
-the folder's own link, so the structure falls out of the file layout.
+1. Finish the package's source changes and author edits under `content/docs/<package>/versions/next/`.
+   Cross-package links from `versions/next/` point at `/docs/<other>/versions/next...` (or
+   `/docs/<other>/changelog`) until release capture pins them. Follow `CONTRIBUTING.md`'s
+   changeset and version rules so the package's `package.json` holds the target exact semver.
+2. Run `pnpm exec turbo run docs:gen --filter=@packall/web` in the release checkout to refresh
+   `content/docs/<package>/versions/next/api/`.
+3. Run `pnpm --filter @packall/web exec tsx scripts/capture-docs.tsx <package>`. It copies
+   `content/docs/<package>/versions/next` to `content/docs/<package>/versions/<semver>`, freezes
+   `<include>` and `<Flags />`, pins `/docs/<pkg>/versions/next` links (requiring released
+   editions for any cross-package `versions/next` target), sets the changelog anchor link in
+   `meta.json`, and refuses to overwrite an existing version directory. `versions/next` stays
+   editable for ongoing work.
+4. Run `pnpm run verify`, zero-warning `pnpm run lint`, `docs:gen`, and `build`,
+   then review and commit the captured snapshot.
 
-`content/docs/api/index.mdx` is the one authored file in there, and the generator removes
-only the package folders around it.
+## Analytics
 
-## Changelog
+Docs edition names do not control analytics. Umami requires a Vercel deployment,
+`VERCEL_GIT_COMMIT_REF` equal to `main` or `next`, and a nonempty website ID. Script loading
+and custom events share the gate. Tags distinguish `main` and `next`. URL queries and
+fragments stay excluded; feature previews and local runs send no pageviews or events.
 
-`content/docs/changelog/` has one small MDX page per workspace. Fumadocs derives the
-folder's navigation from those pages. Each uses `<include>` to read its `CHANGELOG.md`
-during the build. Changesets owns those files, so a version bump reaches the docs without
-a second copy of its notes. The included file starts with a package heading, so these
-pages set `hidePageHeader: true` to avoid rendering another title and description.
+## Repository notes
 
-## `meta.json` only where it buys something
-
-Fumadocs derives the tree from the file layout: a folder with `index.mdx` is named from
-that page and links to it, as the API reference does. Without an index, the changelog
-folder groups its pages by name. What Fumadocs cannot derive is **order** — the default
-is the index first, then pages alphabetically, then folders alphabetically.
-
-So there are exactly two, and both exist only for order:
-
-| File                            | Why                                                                                                                                             |
-| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `content/docs/meta.json`        | Introduction → Getting started → Guides → Reference → Troubleshooting → API reference → Changelog. Alphabetically, Troubleshooting lands third. |
-| `content/docs/guides/meta.json` | The guides are a progression, not a list. Alphabetically `ci` comes first, which is the last thing a new reader wants.                          |
-
-`reference/` and the API folders have none, because alphabetical is already the order
-they want. Adding one anywhere else should have a reason of the same kind.
-
-## What the generator walks
-
-- **The barrel is the public API.** The generator walks each package's `index.ts` exports
-  rather than the source tree, so a module that is merely reachable does not appear. The
-  barrel does not say so about itself: it is a rule of the repository, recorded in
-  [requirements.md](requirements.md) § NFR-3, not a line of prose per package.
-- **It uses the TypeScript already installed** (`typescript/unstable/sync`, TS 7's own
-  API) rather than a second toolchain. See below for why not `@effect/docgen`.
-
-## `@effect/docgen`, evaluated and not adopted
-
-It is the obvious candidate and it does not fit yet:
-
-- It requires `@since` on **every** public export and errors otherwise. There are none
-  in this repo, so adopting it means tagging ~150 exports first.
-- It peer-depends on `typescript@^5`; this repo is on TypeScript 7.
-- Its markdown layout is the Effect website's, and would need converting to Fumadocs
-  MDX regardless.
-
-What it is genuinely better at is **type-checking `@example` blocks**, which is what
-makes "every example compiles" a fact rather than a hope. There is one `@example` in the
-repo today (`core/src/registry.ts`), so there is nothing yet for it to check.
-
-The sequence, if it is wanted: add `@since` across the public API, write `@example`
-blocks worth checking, then run docgen in CI as the checker. That is a change to
-`packages/*`, not to the site, and it is not part of the docs work.
-
-## Prerendering
-
-Two things in `vite.config.ts` are load-bearing and read as arbitrary:
-
-- **`crawlLinks` needs a link to follow.** Automatic discovery skips parameterised
-  routes, and the docs are one catch-all, so the crawler finds them by following the
-  navigation from `/`.
-- **The prerender `filter` drops query strings and fragments.** A fragment names a place
-  on a page, not a page, and the crawler reads each as one to render. It mattered most
-  for `/run`, where the query _is_ the command: rendering those wrote whichever came last
-  into the static HTML, so a visitor arriving with no query was served somebody else's
-  command until hydration corrected it. The docs no longer link into `/run?…`, but the
-  guard is what makes that safe rather than lucky.
-
-## Search
-
-A static index rather than a route: `/api/search` answers with the whole index and the
-querying happens in the browser, so a purely static host does not ship a dead search box.
-It is named in `prerender.pages` because nothing links to it and the crawler would never
-find it. The index is close to a megabyte uncompressed and a fifth of that gzipped, fetched
-once when the dialog first opens — and **roughly two-thirds of the indexed text is the
-generated API reference**, outweighing every authored page put together, because every
-export's name, signature and TSDoc is searchable text. The lever, if it ever needs one, is
-excluding or truncating the generated reference in the indexer rather than anything about
-the authored pages. Re-measure from a real `vite build`; `vite dev` recomputes the index per
-request, which looks like a slow static index and is not.
-
-**The client wiring is on a deprecation path, knowingly.** `staticGET()` is first-class,
-but `RootProvider`'s `search={{ options: { type: "static" } }}` is marked `@deprecated` in
-`DefaultSearchDialogProps`, and `ClientPreset` says to pass `client: staticClient(…)`
-instead. There is no middle option — `DefaultSearchDialog` takes no `client` prop, so the
-alternative is supplying a whole `SearchDialog` built on
-`useDocsSearch({ client: staticClient() })` and owning its markup as Fumadocs' own moves
-on. The deprecated prop does the recommended thing internally, lazily:
-
-```js
-if (type === "static")
-	client = use(import("fumadocs-core/search/client/orama-static")).staticClient({
-		from: api,
-		locale,
-		tag,
-	});
-```
-
-So it is one line now against a contained component swap later, rather than a custom
-dialog maintained from today. Revisit when the prop is actually removed.
+`requirements.md` defines requirements; `decisions.md` records settled choices; `traps.md` records
+costly bugs; this document owns documentation generation and edition workflow. API source doc
+comments are consumer contracts and never point to notes. The barrel defines the public API.
+`@effect/docgen` is not used because it requires pervasive `@since` tags and a TypeScript 5 peer
+dependency, while this project uses TypeScript 7.

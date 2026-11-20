@@ -16,6 +16,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { shellCommands } from "../src/features/runner/shell/commands";
 
+vi.mock("../src/configs/analytics.config", () => ({ analyticsConfig: { enabled: true } }));
+
 const HOME = "/home/user";
 
 type Saved = { readonly name: string; readonly bytes: Uint8Array };
