@@ -2,8 +2,8 @@ import { Clipboard, ClipboardCheck, ClipboardX } from "lucide";
 import { Check, Flag, Link2, Package, Play, RotateCcw, SquareTerminal, X, Zap } from "lucide-react";
 import { MorphIcon } from "morphicons/react";
 
-import type { ReactNode, RefObject } from "react";
-import { Fragment, useEffect, useRef, useState } from "react";
+import type { KeyboardEvent, ReactNode, RefObject } from "react";
+import { Fragment, useEffect, useId, useRef, useState } from "react";
 
 import { Input } from "@/ui/components/input";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui/components/tooltip";
@@ -163,26 +163,71 @@ type PackagesProps = {
 function Packages(props: PackagesProps) {
 	const { specs, onChange } = props;
 
+	const messageId = useId();
+
+	// The spec the last Enter was refused for, and which refusal it was. Both
+	// layouts mount a `Packages` and each keeps its own: the one somebody typed
+	// into is the one that answers.
+	const [refusal, setRefusal] = useState<{ entry: string; attempt: number } | undefined>(
+		undefined,
+	);
+
+	// Derived rather than cleared in step with `specs`, so that removing the chip
+	// or pressing Clear takes the message away without either having to know it.
+	const duplicate = refusal !== undefined && specs.includes(refusal.entry) ? refusal : undefined;
+
+	function handleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+		if (event.key !== "Enter") return;
+		event.preventDefault();
+
+		const entry = event.currentTarget.value.trim();
+		if (entry.length === 0) return;
+
+		// The text stays in the box and so does focus: a spec refused for matching
+		// is often one edit away from the one that is wanted, such as another version.
+		if (specs.includes(entry)) {
+			setRefusal((previous) => ({ entry, attempt: (previous?.attempt ?? 0) + 1 }));
+			return;
+		}
+
+		setRefusal(undefined);
+		onChange([...specs, entry]);
+		event.currentTarget.value = "";
+	}
+
 	return (
 		<section>
 			<SectionLabel icon={Package}>Packages</SectionLabel>
 
 			<div className={"mt-3"}>
 				<Input
+					aria-describedby={duplicate === undefined ? undefined : messageId}
+					aria-invalid={duplicate !== undefined}
 					className={"w-full"}
 					placeholder={"lodash, react@19.2.8…"}
 					type={"text"}
-					onKeyDown={(event) => {
-						if (event.key !== "Enter") return;
-						event.preventDefault();
-
-						const entry = event.currentTarget.value.trim();
-						if (entry.length === 0 || specs.includes(entry)) return;
-
-						onChange([...specs, entry]);
-						event.currentTarget.value = "";
-					}}
+					onChange={() => setRefusal(undefined)}
+					onKeyDown={handleKeyDown}
 				/>
+
+				{/*
+				 * In the tree before there is anything to say, because a live region
+				 * announces a change to one that already exists and is not reliably
+				 * announced when it appears with its text. The `key` replaces the
+				 * line on every refused Enter, so pressing it again is heard again
+				 * rather than being a change to nothing.
+				 */}
+				<p
+					className={"text-xs text-pretty text-destructive"}
+					id={messageId}
+					role={"status"}
+				>
+					{duplicate === undefined ? null : (
+						<span key={duplicate.attempt} className={"mt-2 block break-words"}>
+							{`${duplicate.entry} is already in the list.`}
+						</span>
+					)}
+				</p>
 
 				{specs.length === 0 ? null : (
 					<div className={"mt-2 flex flex-wrap items-center gap-1"}>
