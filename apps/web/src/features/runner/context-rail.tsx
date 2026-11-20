@@ -2,9 +2,10 @@ import { Clipboard, ClipboardCheck, ClipboardX } from "lucide";
 import { Check, Flag, Link2, Package, Play, RotateCcw, SquareTerminal, X, Zap } from "lucide-react";
 import { MorphIcon } from "morphicons/react";
 
-import type { ReactNode, RefObject } from "react";
-import { Fragment, useEffect, useRef, useState } from "react";
+import type { KeyboardEvent, ReactNode, RefObject } from "react";
+import { Fragment, useEffect, useId, useRef, useState } from "react";
 
+import { Button } from "@/ui/components/button";
 import { Input } from "@/ui/components/input";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui/components/tooltip";
 import { Artifacts } from "./artifact-view";
@@ -163,26 +164,70 @@ type PackagesProps = {
 function Packages(props: PackagesProps) {
 	const { specs, onChange } = props;
 
+	const messageId = useId();
+
+	const inputRef = useRef<HTMLInputElement>(null);
+
+	const { duplicate, refuse, forgive } = useDuplicateRefusal(specs);
+
+	function handleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+		if (event.key !== "Enter") return;
+		event.preventDefault();
+
+		const entry = event.currentTarget.value.trim();
+		if (entry.length === 0) return;
+
+		// Text and focus stay: a refused spec is often one edit from the wanted
+		// one, such as another version.
+		if (specs.includes(entry)) return refuse(entry);
+
+		forgive();
+		onChange([...specs, entry]);
+		event.currentTarget.value = "";
+	}
+
+	function handleClear() {
+		onChange([]);
+
+		// The button disables itself when the list empties, which would drop focus
+		// to the page. Send it to the input, where the next package goes.
+		inputRef.current?.focus();
+	}
+
 	return (
 		<section>
-			<SectionLabel icon={Package}>Packages</SectionLabel>
+			<SectionLabel
+				icon={Package}
+				trailing={
+					<Button
+						aria-label={"Clear packages"}
+						className={"text-terminal-dim hover:text-terminal-ink"}
+						disabled={specs.length === 0}
+						size={"icon-xs"}
+						title={"Clear packages"}
+						variant={"ghost"}
+						onClick={handleClear}
+					>
+						<X aria-hidden className={"size-3.5"} />
+					</Button>
+				}
+			>
+				Packages
+			</SectionLabel>
 
 			<div className={"mt-3"}>
 				<Input
+					ref={inputRef}
+					aria-describedby={duplicate === undefined ? undefined : messageId}
+					aria-invalid={duplicate !== undefined}
 					className={"w-full"}
 					placeholder={"lodash, react@19.2.8…"}
 					type={"text"}
-					onKeyDown={(event) => {
-						if (event.key !== "Enter") return;
-						event.preventDefault();
-
-						const entry = event.currentTarget.value.trim();
-						if (entry.length === 0 || specs.includes(entry)) return;
-
-						onChange([...specs, entry]);
-						event.currentTarget.value = "";
-					}}
+					onChange={forgive}
+					onKeyDown={handleKeyDown}
 				/>
+
+				<DuplicateNotice id={messageId} refusal={duplicate} />
 
 				{specs.length === 0 ? null : (
 					<div className={"mt-2 flex flex-wrap items-center gap-1"}>
@@ -197,6 +242,69 @@ function Packages(props: PackagesProps) {
 				)}
 			</div>
 		</section>
+	);
+}
+
+type Refusal = { entry: string; attempt: number };
+
+/**
+ * The spec the last Enter was refused for, and how many refusals there have been.
+ *
+ * Each layout mounts its own `Packages` with its own refusal, so the input that
+ * was typed into is the one that answers. The refusal ends when its spec leaves
+ * `specs`, whichever layout removed it, so adding the spec again later does not
+ * bring the old notice back.
+ */
+function useDuplicateRefusal(specs: ReadonlyArray<string>) {
+	const [refusal, setRefusal] = useState<Refusal | undefined>(undefined);
+
+	const duplicate = stillRefused(refusal, specs);
+
+	// Reset during render, which React allows for a component's own state: an
+	// effect would paint one frame with the stale notice first.
+	if (duplicate !== refusal) setRefusal(duplicate);
+
+	return {
+		duplicate,
+		refuse: (entry: string) => setRefusal((previous) => nextRefusal(previous, entry)),
+		forgive: () => setRefusal(undefined),
+	};
+}
+
+const stillRefused = (
+	refusal: Refusal | undefined,
+	specs: ReadonlyArray<string>,
+): Refusal | undefined =>
+	refusal !== undefined && specs.includes(refusal.entry) ? refusal : undefined;
+
+const nextRefusal = (previous: Refusal | undefined, entry: string): Refusal => ({
+	entry,
+	attempt: (previous?.attempt ?? 0) + 1,
+});
+
+type DuplicateNoticeProps = {
+	id: string;
+	refusal: Refusal | undefined;
+};
+
+/**
+ * Says a spec is already in the list.
+ *
+ * The live region is always in the tree: screen readers announce changes to a
+ * region that exists, and may miss one that appears with its text. The `key`
+ * replaces the line on each refused Enter, so a repeat is announced again.
+ */
+function DuplicateNotice(props: DuplicateNoticeProps) {
+	const { id, refusal } = props;
+
+	return (
+		<p className={"text-xs text-pretty text-destructive"} id={id} role={"status"}>
+			{refusal === undefined ? null : (
+				<span key={refusal.attempt} className={"mt-2 block break-words"}>
+					{`${refusal.entry} is already in the list.`}
+				</span>
+			)}
+		</p>
 	);
 }
 
