@@ -47,10 +47,10 @@ export declare namespace Tty {
 		/** Writes to the data stream, which `--json` keeps clean. */
 		readonly writeOut: (text: string) => void;
 		/**
-		 * Reports a failed run, with the `_tag` of the error that failed it when
-		 * that error carries one. The error's message never reaches the host.
+		 * Reports a failed run, with the `_tag` of the error that failed it, or
+		 * `undefined` when that error has none.
 		 */
-		readonly exit: (code: number, tag?: string) => void;
+		readonly exit: (code: number, tag: string | undefined) => void;
 		/** Where the command was run, for rendering paths as they were typed. */
 		readonly cwd: string;
 		/**

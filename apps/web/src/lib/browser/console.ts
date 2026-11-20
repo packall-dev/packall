@@ -24,9 +24,9 @@ export type ConsoleOptions = {
 	readonly cwd: string;
 	/**
 	 * The exit code the handler asked for, so the shell's `$?` is the CLI's, and
-	 * the tag of the error that failed the run when it has one.
+	 * the tag of the error that failed the run, or `undefined` when it has none.
 	 */
-	readonly onExit?: ((code: number, tag?: string) => void) | undefined;
+	readonly onExit?: ((code: number, tag: string | undefined) => void) | undefined;
 };
 
 /** What this host calls itself. Not one of npm's `os` values, and not meant to be. */
@@ -110,7 +110,7 @@ export const layerTty = (options: ConsoleOptions): Layer.Layer<Tty, never, Path.
 				columns: options.columns,
 				write: options.write,
 				writeOut: options.writeOut,
-				exit: (code: number, tag?: string) => options.onExit?.(code, tag),
+				exit: (code, tag) => options.onExit?.(code, tag),
 				cwd: options.cwd,
 				path,
 			};

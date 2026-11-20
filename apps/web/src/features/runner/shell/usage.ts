@@ -1,12 +1,11 @@
-import type * as PlatformError from "effect/PlatformError";
-
-import type { InputError } from "@packall/cli";
 import { descriptors } from "@packall/cli";
-import type { BundlerError, ValueOf } from "@packall/core";
 import { Layouts } from "@packall/core";
 import { track } from "@/lib/analytics";
 import type { RunFailure, RunResult } from "@/lib/browser";
 import { RunOutcome } from "@/lib/browser";
+import type { DownloadKind } from "./enums/download-kind";
+import { FailureReason } from "./enums/failure-reason";
+import { isKnownTag, reasonByTag } from "./mappers/reason-by-tag";
 
 const LAYOUT_FLAG = `--${descriptors.layout.name}`;
 
@@ -15,58 +14,6 @@ const FILE_FLAGS: ReadonlyArray<string> = [
 	`--${descriptors.file.name}`,
 	`-${descriptors.file.alias}`,
 ];
-
-/** Why a failed run failed, in as few words as tell the fixes apart. */
-const FailureReason = {
-	Input: "input",
-	Lockfile: "lockfile",
-	Unreachable: "unreachable",
-	Opaque: "opaque",
-	BadResponse: "bad-response",
-	Auth: "auth",
-	NotFound: "not-found",
-	Integrity: "integrity",
-	Output: "output",
-	Unexpected: "unexpected",
-	Untagged: "untagged",
-	Unknown: "unknown",
-} as const;
-
-type FailureReason = ValueOf<typeof FailureReason>;
-
-/**
- * The tags a reason is known for. A tagged error outside these unions is not
- * checked here, and counts as `unknown` until it is added.
- */
-type KnownTag = BundlerError["_tag"] | InputError["_tag"] | PlatformError.PlatformError["_tag"];
-
-const reasonByTag = {
-	InputError: FailureReason.Input,
-	InvalidSpecError: FailureReason.Input,
-	InvalidInputFileError: FailureReason.Input,
-	LockfileError: FailureReason.Lockfile,
-	LockfileIncompleteError: FailureReason.Lockfile,
-	LockfileOutOfDateError: FailureReason.Lockfile,
-	RegistryUnreachableError: FailureReason.Unreachable,
-	RegistryResponseUnavailableError: FailureReason.Opaque,
-	RegistryResponseError: FailureReason.BadResponse,
-	AuthenticationError: FailureReason.Auth,
-	PackageNotFoundError: FailureReason.NotFound,
-	VersionNotFoundError: FailureReason.NotFound,
-	NoMatchingVersionsError: FailureReason.NotFound,
-	IntegrityError: FailureReason.Integrity,
-	ArchiveError: FailureReason.Output,
-	OutputError: FailureReason.Output,
-	PlatformError: FailureReason.Output,
-} as const satisfies Record<KnownTag, FailureReason>;
-
-/** How a download reached the browser: files one by one, or packed into a ZIP. */
-export const DownloadKind = {
-	File: "file",
-	Zip: "zip",
-} as const;
-
-export type DownloadKind = ValueOf<typeof DownloadKind>;
 
 /** Counts a `packall` run, but not a help screen, a version or a usage error. */
 export function countRun(args: ReadonlyArray<string>, result: RunResult) {
@@ -112,10 +59,6 @@ function reasonFor(failure: RunFailure | undefined): FailureReason {
 	if (failure.tag === undefined) return FailureReason.Untagged;
 
 	return isKnownTag(failure.tag) ? reasonByTag[failure.tag] : FailureReason.Unknown;
-}
-
-function isKnownTag(tag: string): tag is KnownTag {
-	return Object.hasOwn(reasonByTag, tag);
 }
 
 function readsFile(args: ReadonlyArray<string>) {

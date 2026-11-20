@@ -1,10 +1,4 @@
-/**
- * The command line or the files it names cannot make a run: no specs, specs
- * that do not parse, a `--platform` value that names no platform, or no single
- * lockfile to pin to.
- *
- * Its message says what to change, and is printed as `Input: <message>`.
- */
+/** The command line, or a file it names, cannot make a run. */
 export class InputError extends Error {
 	readonly _tag = "InputError" as const;
 

@@ -4,9 +4,10 @@ import type { TerminalInput, Writer } from "@/lib/browser";
 import { HOME, run, RunOutcome } from "@/lib/browser";
 import { displayArgv } from "../command";
 import type { Artifact } from "./artifacts";
+import { DownloadKind } from "./enums/download-kind";
 import type { TarEntry } from "./tar";
 import { createTar, readTar } from "./tar";
-import { countDownload, countRun, DownloadKind } from "./usage";
+import { countDownload, countRun } from "./usage";
 import { createZipInWorker } from "./zip-worker";
 
 /**
