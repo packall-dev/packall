@@ -66,7 +66,10 @@ export function DocsFrame(props: PropsWithChildren<Props>) {
 			const tab = packages.find((candidate) => candidate.$folder === node);
 			if (!tab || node.type !== "folder") return node;
 			return {
-				...node,
+				type: "folder",
+				$id: node.$id,
+				name: node.name,
+				root: node.root,
 				index: { type: "page", name: node.name, url: stableDocsPath(tab.url) },
 				children: node.children.flatMap((version) => {
 					const url = version.type === "folder" ? editionUrl(version) : undefined;
