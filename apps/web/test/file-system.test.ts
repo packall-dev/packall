@@ -337,10 +337,15 @@ describe("what a full run is told", () => {
 		);
 	});
 
-	it("describes the command instead of printing one it cannot quote", () => {
-		const text = fullGuidance(["--file", "it's.json"], 2e9);
+	// An apostrophe, PowerShell's typographic single quotes, and anything else
+	// outside printable ASCII could end the quoting and start a second command.
+	it.each(["it's.json", "a‘b", "a’;Write-Output PROBE;’", "a‚b", "a‛b", "a\nb", "café.json"])(
+		"describes the command instead of quoting %j",
+		(argument) => {
+			const text = fullGuidance(["--file", argument], 2e9);
 
-		expect.soft(text).not.toContain("it's.json");
-		expect.soft(text).toContain("with the arguments you gave here");
-	});
+			expect.soft(text).not.toContain(argument);
+			expect.soft(text).toContain("with the arguments you gave here");
+		},
+	);
 });

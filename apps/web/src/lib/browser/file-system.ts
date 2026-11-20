@@ -355,15 +355,20 @@ export const fullGuidance = (
 /** An argument that needs no quoting in bash, zsh or PowerShell. */
 const BARE_ARGUMENT = /^[\w./:=+-]+$/;
 
+/** Printable ASCII other than the apostrophe, which single quotes keep literal in all three. */
+const QUOTABLE_ARGUMENT = /^[\x20-\x26\x28-\x7e]*$/;
+
 /**
  * `argument` as bash, zsh and PowerShell all read it back literally, or
  * `undefined` where no one spelling does.
  *
  * Single quotes turn off every expansion in all three, so `$HOME`, `$(…)` and
- * backticks stay as typed. An argument that holds a single quote has no such
- * spelling, because the three escape it differently.
+ * backticks stay as typed. Only printable ASCII is quoted: PowerShell also
+ * ends a single-quoted string at the typographic quotes U+2018 to U+201B, and
+ * the apostrophe is escaped differently in each shell. An argument holding
+ * anything else gets no spelling, so a copied line cannot run a second command.
  */
 const shellArgument = (argument: string): string | undefined => {
 	if (BARE_ARGUMENT.test(argument)) return argument;
-	return argument.includes("'") ? undefined : `'${argument}'`;
+	return QUOTABLE_ARGUMENT.test(argument) ? `'${argument}'` : undefined;
 };
