@@ -44,8 +44,10 @@ const shellWith = (files: Record<string, string>) => {
 
 /** The events a command counts, through a stand-in for the tracker. */
 const counting = () => {
-	const events: Array<string> = [];
-	vi.stubGlobal("umami", { track: (event: string) => events.push(event) });
+	const events: Array<unknown> = [];
+	vi.stubGlobal("umami", {
+		track: (event: string, data?: object) => events.push({ event, ...data }),
+	});
 	return events;
 };
 
@@ -159,12 +161,15 @@ describe("download, as counted", () => {
 		vi.unstubAllGlobals();
 	});
 
-	it("counts one download however many files it hands over", async () => {
+	it("counts one download however many files it hands over, as files or one ZIP", async () => {
 		const events = counting();
 		await shellWith(bundle).run("download bundles/react/*.tgz");
 		await shellWith(bundle).run("download --zip bundles bundles");
 
-		expect(events).toEqual(["download", "download"]);
+		expect(events).toEqual([
+			{ event: "download", kind: "file" },
+			{ event: "download", kind: "zip" },
+		]);
 	});
 
 	it("counts nothing when nothing was handed over", async () => {

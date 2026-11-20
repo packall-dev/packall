@@ -68,7 +68,19 @@ export type RunResult = {
 	 * error — and nothing was bundled.
 	 */
 	readonly hasRun: boolean;
+	/** Why the run failed. Absent if it did not, or if nothing said why. */
+	readonly failure?: RunFailure | undefined;
 };
+
+/**
+ * Why a run failed: the error's `_tag`, never its message.
+ *
+ * `handled` is false when the failure escaped the command instead of being
+ * reported by it.
+ */
+export type RunFailure =
+	| { readonly handled: true; readonly tag: string | undefined }
+	| { readonly handled: false };
 
 /** Killed by SIGINT, which is what Ctrl-C is. */
 const INTERRUPTED = 130;
@@ -117,6 +129,7 @@ const layers = (options: RunOptions) => {
 export const run = async (options: RunOptions): Promise<RunResult> => {
 	let requestedExitCode = 0;
 	let hasRun = false;
+	let failure: RunFailure | undefined;
 
 	// Runs just before the handler, which the framework's own answers never
 	// reach, so it tells a bundle from a help screen without reading argv.
@@ -129,13 +142,21 @@ export const run = async (options: RunOptions): Promise<RunResult> => {
 
 	const exit = await Effect.runPromiseExit(
 		Command.runWith(command, { version: VERSION })(options.args).pipe(
-			Effect.provide(layers({ ...options, onExit: (code) => (requestedExitCode = code) })),
+			Effect.provide(
+				layers({
+					...options,
+					onExit: (code, tag) => {
+						requestedExitCode = code;
+						if (code !== 0) failure = { handled: true, tag };
+					},
+				}),
+			),
 		),
 		{ signal: options.signal },
 	);
 
 	if (Exit.isSuccess(exit)) {
-		return { outcome: RunOutcome.Completed, exitCode: requestedExitCode, hasRun };
+		return { outcome: RunOutcome.Completed, exitCode: requestedExitCode, hasRun, failure };
 	}
 
 	// Ctrl-C, and nothing to report: the run ended because somebody ended it.
@@ -168,5 +189,10 @@ export const run = async (options: RunOptions): Promise<RunResult> => {
 		`\nThis looks like a bug in packall. Report it: ${newIssueUrl({ template: "bug" })}\n`,
 	);
 
-	return { outcome: RunOutcome.Completed, exitCode: MISUSED, hasRun };
+	return {
+		outcome: RunOutcome.Completed,
+		exitCode: MISUSED,
+		hasRun,
+		failure: { handled: false },
+	};
 };

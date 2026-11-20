@@ -23,7 +23,7 @@ import { chooseLayout } from "./prompts/layout.js";
 import { resolveOverwrites, parseForce } from "./prompts/overwrite.js";
 import { choosePlatforms } from "./prompts/platforms.js";
 import { ProgressRenderer } from "./renderer.js";
-import { formatError, relativeToCwd, toJson, toText } from "./summary.js";
+import { errorTag, formatError, relativeToCwd, toJson, toText } from "./summary.js";
 import { Transport } from "./transport.js";
 import { Tty } from "./tty.js";
 
@@ -212,7 +212,7 @@ export const run = (config: Config) => {
 			Effect.gen(function* () {
 				const tty = yield* Tty;
 				tty.write(`\n${formatError(error)}\n`);
-				tty.exit(1);
+				tty.exit(1, errorTag(error));
 			}),
 		),
 	);

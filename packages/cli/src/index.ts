@@ -27,6 +27,7 @@ export type { LockfileCandidate, LockfilePolicy, PinnedLockfile } from "./input/
 export { importerPath, lockfileCandidates, parseLockfilePolicy } from "./input/lockfile.js";
 export { parsePlatforms } from "./input/platforms.js";
 export type { ResolvedInput } from "./input/specs.js";
+export { InputError } from "./input/input-error.js";
 export { collectInput, specsWithLockfileError } from "./input/specs.js";
 
 export type { LayoutDecision, LayoutInput } from "./prompts/layout.js";

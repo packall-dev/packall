@@ -9,6 +9,7 @@ import type { Config } from "../config.js";
 import { pluralize } from "../format.js";
 import { quoteArgument, relativeToCwd } from "../summary.js";
 import { Tty } from "../tty.js";
+import { InputError } from "./input-error.js";
 import { pinFromLockfile } from "./lockfile.js";
 
 /** What the run will bundle, once `--file` and `--lockfile` have been settled. */
@@ -43,7 +44,7 @@ export const collectInput = (
 			const { specs, errors } = parseSpecs(config.specs);
 			if (errors.length > 0) {
 				return yield* Effect.fail(
-					new Error(
+					new InputError(
 						`${errors.length} invalid spec(s):\n` +
 							errors.map((error) => `    ${error.message}`).join("\n"),
 					),
@@ -99,7 +100,7 @@ export const collectInput = (
 
 		if (collected.length === 0) {
 			return yield* Effect.fail(
-				new Error(
+				new InputError(
 					"Nothing to bundle.\n" +
 						"  Pass one or more specs:  npmb react@18 lodash\n" +
 						"  or point at a file:      npmb --file package.json\n" +
@@ -128,7 +129,7 @@ export const specsWithLockfileError = (
 	lockfilePath: string | undefined,
 	filePath: string | undefined,
 	tty: Tty.Service,
-): Error => {
+): InputError => {
 	const specs = config.specs.map(quoteArgument).join(" ");
 	const out = relativeToCwd(config.out, tty);
 	const separately = `packall ${out === "." ? "" : `--out ${quoteArgument(out)} `}${specs}`;
@@ -161,7 +162,7 @@ export const specsWithLockfileError = (
 	const subject =
 		config.specs.length === 1 ? specs : `those ${pluralize(config.specs.length, "spec")}`;
 
-	return new Error(
+	return new InputError(
 		"Cannot combine specs with a lockfile.\n" +
 			`  ${relativeToCwd(lockfilePath ?? "The lockfile", tty)} pins a complete dependency graph, ` +
 			`so resolving ${subject}\n` +

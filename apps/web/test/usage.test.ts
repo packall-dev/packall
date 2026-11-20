@@ -1,9 +1,10 @@
 /**
  * What a run in the runner is counted as.
  *
- * The event is an allow-list: an outcome and a layout, each from a fixed
- * vocabulary. The case that matters most is the last one — a value typed after
- * `--layout` that is not a layout never reaches the event as typed.
+ * The event is an allow-list: an outcome, a failure reason, an input kind and a
+ * layout, each from a fixed vocabulary. The cases that matter most say what
+ * never reaches the event: a value typed after `--layout` that is not a
+ * layout, the path given to `--file`, and a failure that names no kind.
  */
 import { Bash } from "just-bash/browser";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -13,6 +14,7 @@ import { runEvent } from "../src/features/runner/shell/usage";
 import { RunOutcome } from "../src/lib/browser";
 
 const completed = { outcome: RunOutcome.Completed, exitCode: 0, hasRun: true };
+const failed = { ...completed, exitCode: 1 };
 
 describe("runEvent", () => {
 	it("tells a success, a failure and an interruption apart", () => {
@@ -32,6 +34,67 @@ describe("runEvent", () => {
 		expect(runEvent(["react@19.2.8"], completed).layout).toBe("default");
 	});
 
+	it.each([
+		["InputError", "input"],
+		["InvalidSpecError", "input"],
+		["LockfileOutOfDateError", "lockfile"],
+		["RegistryUnreachableError", "unreachable"],
+		["RegistryResponseUnavailableError", "opaque"],
+		["RegistryResponseError", "bad-response"],
+		["AuthenticationError", "auth"],
+		["NoMatchingVersionsError", "not-found"],
+		["IntegrityError", "integrity"],
+		["OutputError", "output"],
+		["PlatformError", "output"],
+	])("names a failure tagged %s as %s", (tag, reason) => {
+		expect(runEvent([], { ...failed, failure: { handled: true, tag } }).reason).toBe(reason);
+	});
+
+	it("calls a reported failure with no tag untagged", () => {
+		expect(runEvent([], { ...failed, failure: { handled: true, tag: undefined } }).reason).toBe(
+			"untagged",
+		);
+	});
+
+	it.each([
+		["a tag with no reason yet", { handled: true, tag: "SomethingNewError" } as const],
+		["a failure nothing reported", undefined],
+	])("calls %s unknown", (_, failure) => {
+		expect(runEvent([], { ...failed, failure }).reason).toBe("unknown");
+	});
+
+	it("calls a failure that escaped the command unexpected", () => {
+		expect(runEvent([], { ...failed, failure: { handled: false } }).reason).toBe("unexpected");
+	});
+
+	it("gives no reason to a run that did not fail", () => {
+		expect.soft(runEvent([], completed)).not.toHaveProperty("reason");
+		expect
+			.soft(runEvent([], { outcome: RunOutcome.Interrupted, exitCode: 130, hasRun: true }))
+			.not.toHaveProperty("reason");
+	});
+
+	it.each([
+		[["--file", "package.json"]],
+		[["-f", "package.json"]],
+		[["--file=package.json"]],
+		[["-qf", "package.json"]],
+		[["-yqf", "package.json"]],
+		[["-fpackage.json"]],
+	])("says a run with %j read a file, and not which", (args) => {
+		const event = runEvent(args, completed);
+
+		expect.soft(event.input).toBe("file");
+		expect.soft(JSON.stringify(event)).not.toContain("package.json");
+	});
+
+	it.each([[["react", "--layout", "flat"]], [["-q", "react"]], [["-ofoo", "react"]]])(
+		"says a run with %j had its specs typed",
+		(args) => {
+			expect(runEvent(args, completed).input).toBe("typed");
+		},
+	);
+
 	it("never sends a layout value that is not a layout", () => {
 		expect(runEvent(["--layout", "@acme/private"], completed).layout).toBe("invalid");
 		expect(runEvent(["--layout"], completed).layout).toBe("invalid");
@@ -41,13 +104,21 @@ describe("runEvent", () => {
 const HOME = "/home/user";
 
 /** A shell with the runner's commands, and the events it counts. */
-const countingShell = () => {
+const countingShell = (write: (text: string) => void = () => {}) => {
 	const events: Array<string> = [];
-	vi.stubGlobal("umami", { track: (event: string) => events.push(event) });
+	const reasons: Array<unknown> = [];
+	const inputs: Array<unknown> = [];
+	vi.stubGlobal("umami", {
+		track: (event: string, data?: { readonly reason?: unknown; readonly input?: unknown }) => {
+			events.push(event);
+			reasons.push(data?.reason);
+			inputs.push(data?.input);
+		},
+	});
 
 	const bash = new Bash({ cwd: HOME, env: { HOME, PWD: HOME } });
 	for (const command of shellCommands({
-		write: () => {},
+		write,
 		columns: () => 80,
 		rows: () => 24,
 		input: { acquire: () => () => {} },
@@ -58,7 +129,12 @@ const countingShell = () => {
 		bash.registerCommand(command);
 	}
 
-	return { events, run: (line: string) => bash.exec(line, { cwd: HOME, env: { PWD: HOME } }) };
+	return {
+		events,
+		reasons,
+		inputs,
+		run: (line: string) => bash.exec(line, { cwd: HOME, env: { PWD: HOME } }),
+	};
 };
 
 describe("a run, as counted", () => {
@@ -84,5 +160,36 @@ describe("a run, as counted", () => {
 
 		expect(result.exitCode).not.toBe(0);
 		expect(shell.events).toEqual(["run"]);
+	});
+
+	it.each([
+		// No specs: the handler fails with the CLI's own `InputError`.
+		["packall --dry-run", "input"],
+		["echo '{' > package.json; packall --dry-run --file package.json", "input"],
+	])("says why `%s` failed, as %s", async (line, reason) => {
+		const shell = countingShell();
+		await shell.run(line);
+
+		expect(shell.reasons).toEqual([reason]);
+	});
+
+	it("calls a failure that escaped the command unexpected", async () => {
+		// The first write throws inside the handler, which no error type covers.
+		let broken = true;
+		const shell = countingShell(() => {
+			if (!broken) return;
+			broken = false;
+			throw new Error("the terminal went away");
+		});
+		await shell.run("packall --dry-run");
+
+		expect(shell.reasons).toEqual(["unexpected"]);
+	});
+
+	it("says a run that read a file through grouped short flags read a file", async () => {
+		const shell = countingShell();
+		await shell.run("echo '{}' > package.json; packall --dry-run -qf package.json");
+
+		expect(shell.inputs).toEqual(["file"]);
 	});
 });
