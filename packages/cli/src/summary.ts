@@ -324,9 +324,14 @@ export const formatError = (error: unknown): string => {
  * of ours are told apart by what is actually there.
  */
 const taggedPrefix = (error: Error): string => {
-	if (!("_tag" in error)) return "Error";
-	const tag = error._tag;
-	return typeof tag === "string" ? humanizeTag(tag) : "Error";
+	const tag = errorTag(error);
+	return tag === undefined ? "Error" : humanizeTag(tag);
+};
+
+/** The error's own `_tag`, or `undefined` when it carries none. */
+export const errorTag = (error: unknown): string | undefined => {
+	if (typeof error !== "object" || error === null || !("_tag" in error)) return undefined;
+	return typeof error._tag === "string" ? error._tag : undefined;
 };
 
 const startsWithPrefix = (message: string, prefix: string): boolean =>

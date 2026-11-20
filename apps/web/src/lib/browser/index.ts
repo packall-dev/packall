@@ -5,7 +5,7 @@ import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import type { IFileSystem } from "just-bash/browser";
 
-import { bundleCommand, FailureReporter, VERSION } from "@packall/cli";
+import { bundleCommand, VERSION } from "@packall/cli";
 import type { ValueOf } from "@packall/core";
 import { newIssueUrl } from "@/lib/new-issue-url";
 import { layerArchiver } from "./archiver.js";
@@ -119,12 +119,6 @@ const layers = (options: RunOptions) => {
 	);
 };
 
-/** The error's own `_tag`, or `undefined` when it carries none. */
-const tagOf = (error: unknown): string | undefined => {
-	if (typeof error !== "object" || error === null || !("_tag" in error)) return undefined;
-	return typeof error._tag === "string" ? error._tag : undefined;
-};
-
 /**
  * Runs `packall` with the given arguments.
  *
@@ -149,11 +143,15 @@ export const run = async (options: RunOptions): Promise<RunResult> => {
 
 	const exit = await Effect.runPromiseExit(
 		Command.runWith(command, { version: VERSION })(options.args).pipe(
-			Effect.provide(layers({ ...options, onExit: (code) => (requestedExitCode = code) })),
-			// Keeps the tag and lets go of the error, so its message goes no further.
-			Effect.provideService(FailureReporter, (error) => {
-				failure = { handled: true, tag: tagOf(error) };
-			}),
+			Effect.provide(
+				layers({
+					...options,
+					onExit: (code, tag) => {
+						requestedExitCode = code;
+						if (code !== 0) failure = { handled: true, tag };
+					},
+				}),
+			),
 		),
 		{ signal: options.signal },
 	);
