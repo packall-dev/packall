@@ -331,8 +331,10 @@ const suffix = (): string => globalThis.crypto.randomUUID().slice(0, 8);
  * bundle is deleted, because finished bundles stay in the filesystem. A
  * workstation writes to disk, where none of this applies.
  *
- * Colour marks the parts: a yellow heading, cyan actions and green commands.
- * The text reads the same with the escape codes stripped.
+ * Colour marks the parts: a yellow heading, cyan actions and bold commands.
+ * The commands stay in the normal foreground, not green, which the prompt's
+ * `user@guest` already uses. The text reads the same with the escape codes
+ * stripped.
  */
 export const fullGuidance = (
 	args: ReadonlyArray<string>,
@@ -340,7 +342,7 @@ export const fullGuidance = (
 ): string => {
 	const quoted = args.map(shellArgument);
 	const command = quoted.every((argument) => argument !== undefined)
-		? green(["npx @packall/cli", ...quoted].join(" "))
+		? bold(["npx @packall/cli", ...quoted].join(" "))
 		: "npx @packall/cli, with the arguments you gave here";
 
 	return [
@@ -353,7 +355,7 @@ export const fullGuidance = (
 		"once for the bundle. Bundles from earlier runs take room too.",
 		"",
 		cyan("Use fewer platforms"),
-		`  ${green("--platform linux-x64,win32-x64")}`,
+		`  ${bold("--platform linux-x64,win32-x64")}`,
 		"",
 		cyan("Split into smaller runs"),
 		"  Download each bundle, then delete it (rm, or Delete in the Artifacts panel)",
@@ -370,7 +372,7 @@ const yellow = (text: string): string => `\u001b[1;33m${text}\u001b[0m`;
 
 const cyan = (text: string): string => `\u001b[36m${text}\u001b[0m`;
 
-const green = (text: string): string => `\u001b[32m${text}\u001b[0m`;
+const bold = (text: string): string => `\u001b[1m${text}\u001b[0m`;
 
 /** An argument that needs no quoting in bash, zsh or PowerShell. */
 const BARE_ARGUMENT = /^[\w./:=+-]+$/;

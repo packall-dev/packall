@@ -330,8 +330,8 @@ describe("what a full run is told", () => {
 	it.each([
 		["the heading", "\u001b[1;33mOut of room in this tab\u001b[0m"],
 		["an action", "\u001b[36mSplit into smaller runs\u001b[0m"],
-		["the command", "\u001b[32mnpx @packall/cli effect"],
-	])("colours %s", (_part, styled) => {
+		["the command", "\u001b[1mnpx @packall/cli effect"],
+	])("styles %s", (_part, styled) => {
 		expect(guidance).toContain(styled);
 	});
 
