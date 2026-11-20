@@ -2,4 +2,5 @@
 "@packall/web": patch
 ---
 
-Redesign the site's Open Graph link preview images (`home.png`, `run.png` and `docs.png`) so each surface has its own layout and route heading.
+A link to the home page, the runner or the docs now previews with an image of its own when it is
+shared in chat or on social media, headed with the part of the site it leads to.
