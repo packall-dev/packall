@@ -330,6 +330,9 @@ const suffix = (): string => globalThis.crypto.randomUUID().slice(0, 8);
  * first. Splitting the specs makes each run smaller, but only once the last
  * bundle is deleted, because finished bundles stay in the filesystem. A
  * workstation writes to disk, where none of this applies.
+ *
+ * Colour marks the parts: a yellow heading, cyan actions and green commands.
+ * The text reads the same with the escape codes stripped.
  */
 export const fullGuidance = (
 	args: ReadonlyArray<string>,
@@ -337,24 +340,37 @@ export const fullGuidance = (
 ): string => {
 	const quoted = args.map(shellArgument);
 	const command = quoted.every((argument) => argument !== undefined)
-		? ["      npx @packall/cli", ...quoted].join(" ")
-		: "      npx @packall/cli, with the arguments you gave here";
+		? green(["npx @packall/cli", ...quoted].join(" "))
+		: "npx @packall/cli, with the arguments you gave here";
 
 	return [
 		"",
-		"This run ran out of room in this tab, or stopped because it was about to. A run",
-		"here usually needs room for its downloads twice over, once for the files and once",
-		`for the bundle, so it stops once they pass half of the tab's ${formatBytes(capacityBytes)},`,
-		`about ${formatBytes(capacityBytes / 2)}. Bundles from earlier runs count against it too.`,
+		yellow("Out of room in this tab"),
+		"This run ran out of room, or stopped because it was about to.",
 		"",
-		"  - Narrow --platform to the architectures you need, e.g. linux-x64,win32-x64",
-		"  - Split the packages across several runs, downloading each bundle and then",
-		"    deleting it (rm, or Delete in the Artifacts panel) before the next run",
-		"  - Or run the same command on your machine, in bash, zsh or PowerShell:",
-		command,
+		`Tab filesystem: ${formatBytes(capacityBytes)} · Download cutoff: about ${formatBytes(capacityBytes / 2)}`,
+		"A run usually needs room for its downloads twice over, once for the files and",
+		"once for the bundle. Bundles from earlier runs take room too.",
+		"",
+		cyan("Use fewer platforms"),
+		`  ${green("--platform linux-x64,win32-x64")}`,
+		"",
+		cyan("Split into smaller runs"),
+		"  Download each bundle, then delete it (rm, or Delete in the Artifacts panel)",
+		"  before the next run.",
+		"",
+		`${cyan("Run locally")} in bash, zsh or PowerShell`,
+		`  ${command}`,
 		"",
 	].join("\n");
 };
+
+/** Bold yellow, the terminal's warning colour. */
+const yellow = (text: string): string => `\u001b[1;33m${text}\u001b[0m`;
+
+const cyan = (text: string): string => `\u001b[36m${text}\u001b[0m`;
+
+const green = (text: string): string => `\u001b[32m${text}\u001b[0m`;
 
 /** An argument that needs no quoting in bash, zsh or PowerShell. */
 const BARE_ARGUMENT = /^[\w./:=+-]+$/;

@@ -311,16 +311,28 @@ describe("the ceiling", () => {
 
 describe("what a full run is told", () => {
 	const guidance = fullGuidance(["effect", "@effect/tsgo", "--platform", "win,linux"], 2e9);
+	// oxlint-disable-next-line no-control-regex
+	const plain = guidance.replace(/\u001b\[[\d;]*m/g, "");
 
 	it.each([
-		"half of the tab's 2.0 GB",
-		"about 1.0 GB",
-		"--platform",
-		"several runs",
-		"deleting it",
+		"Tab filesystem: 2.0 GB",
+		"Download cutoff: about 1.0 GB",
+		"usually needs room for its downloads twice over",
+		"Bundles from earlier runs take room too",
+		"--platform linux-x64,win32-x64",
+		"Split into smaller runs",
+		"Download each bundle, then delete it",
 		"npx @packall/cli effect '@effect/tsgo' --platform 'win,linux'",
-	])("names %s", (expected) => {
-		expect(guidance).toContain(expected);
+	])("names %s, with or without colour", (expected) => {
+		expect(plain).toContain(expected);
+	});
+
+	it.each([
+		["the heading", "\u001b[1;33mOut of room in this tab\u001b[0m"],
+		["an action", "\u001b[36mSplit into smaller runs\u001b[0m"],
+		["the command", "\u001b[32mnpx @packall/cli effect"],
+	])("colours %s", (_part, styled) => {
+		expect(guidance).toContain(styled);
 	});
 
 	// Copied into a shell, each of these has to arrive as typed: nothing
