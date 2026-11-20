@@ -168,16 +168,7 @@ function Packages(props: PackagesProps) {
 
 	const inputRef = useRef<HTMLInputElement>(null);
 
-	// The spec the last Enter was refused for, and which refusal it was. Both
-	// layouts mount a `Packages` and each keeps its own: the one somebody typed
-	// into is the one that answers.
-	const [refusal, setRefusal] = useState<{ entry: string; attempt: number } | undefined>(
-		undefined,
-	);
-
-	// Derived rather than cleared in step with `specs`, so that removing the chip
-	// or pressing Clear takes the message away without either having to know it.
-	const duplicate = refusal !== undefined && specs.includes(refusal.entry) ? refusal : undefined;
+	const { duplicate, refuse, forgive } = useDuplicateRefusal(specs);
 
 	function handleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
 		if (event.key !== "Enter") return;
@@ -188,12 +179,9 @@ function Packages(props: PackagesProps) {
 
 		// The text stays in the box and so does focus: a spec refused for matching
 		// is often one edit away from the one that is wanted, such as another version.
-		if (specs.includes(entry)) {
-			setRefusal((previous) => ({ entry, attempt: (previous?.attempt ?? 0) + 1 }));
-			return;
-		}
+		if (specs.includes(entry)) return refuse(entry);
 
-		setRefusal(undefined);
+		forgive();
 		onChange([...specs, entry]);
 		event.currentTarget.value = "";
 	}
@@ -235,28 +223,11 @@ function Packages(props: PackagesProps) {
 					className={"w-full"}
 					placeholder={"lodash, react@19.2.8…"}
 					type={"text"}
-					onChange={() => setRefusal(undefined)}
+					onChange={forgive}
 					onKeyDown={handleKeyDown}
 				/>
 
-				{/*
-				 * In the tree before there is anything to say, because a live region
-				 * announces a change to one that already exists and is not reliably
-				 * announced when it appears with its text. The `key` replaces the
-				 * line on every refused Enter, so pressing it again is heard again
-				 * rather than being a change to nothing.
-				 */}
-				<p
-					className={"text-xs text-pretty text-destructive"}
-					id={messageId}
-					role={"status"}
-				>
-					{duplicate === undefined ? null : (
-						<span key={duplicate.attempt} className={"mt-2 block break-words"}>
-							{`${duplicate.entry} is already in the list.`}
-						</span>
-					)}
-				</p>
+				<DuplicateNotice id={messageId} refusal={duplicate} />
 
 				{specs.length === 0 ? null : (
 					<div className={"mt-2 flex flex-wrap items-center gap-1"}>
@@ -271,6 +242,56 @@ function Packages(props: PackagesProps) {
 				)}
 			</div>
 		</section>
+	);
+}
+
+type Refusal = { entry: string; attempt: number };
+
+/**
+ * The spec the last Enter was refused for, and which refusal it was.
+ *
+ * Both layouts mount a `Packages` and each keeps its own: the one somebody
+ * typed into is the one that answers. `duplicate` is derived from `specs`
+ * rather than cleared in step with it, so that removing the chip or pressing
+ * Clear takes the message away without either having to know it.
+ */
+function useDuplicateRefusal(specs: ReadonlyArray<string>) {
+	const [refusal, setRefusal] = useState<Refusal | undefined>(undefined);
+
+	const duplicate = refusal !== undefined && specs.includes(refusal.entry) ? refusal : undefined;
+
+	return {
+		duplicate,
+		refuse: (entry: string) =>
+			setRefusal((previous) => ({ entry, attempt: (previous?.attempt ?? 0) + 1 })),
+		forgive: () => setRefusal(undefined),
+	};
+}
+
+type DuplicateNoticeProps = {
+	id: string;
+	refusal: Refusal | undefined;
+};
+
+/**
+ * Says a spec is already in the list.
+ *
+ * In the tree before there is anything to say, because a live region announces
+ * a change to one that already exists and is not reliably announced when it
+ * appears with its text. The `key` replaces the line on every refused Enter, so
+ * pressing it again is heard again rather than being a change to nothing.
+ */
+function DuplicateNotice(props: DuplicateNoticeProps) {
+	const { id, refusal } = props;
+
+	return (
+		<p className={"text-xs text-pretty text-destructive"} id={id} role={"status"}>
+			{refusal === undefined ? null : (
+				<span key={refusal.attempt} className={"mt-2 block break-words"}>
+					{`${refusal.entry} is already in the list.`}
+				</span>
+			)}
+		</p>
 	);
 }
 
