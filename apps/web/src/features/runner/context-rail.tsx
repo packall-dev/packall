@@ -251,21 +251,36 @@ type Refusal = { entry: string; attempt: number };
  * The spec the last Enter was refused for, and how many refusals there have been.
  *
  * Each layout mounts its own `Packages` with its own refusal, so the input that
- * was typed into is the one that answers. `duplicate` is derived from `specs`,
- * so removing the chip or pressing Clear hides the message with no extra code.
+ * was typed into is the one that answers. The refusal ends when its spec leaves
+ * `specs`, whichever layout removed it, so adding the spec again later does not
+ * bring the old notice back.
  */
 function useDuplicateRefusal(specs: ReadonlyArray<string>) {
 	const [refusal, setRefusal] = useState<Refusal | undefined>(undefined);
 
-	const duplicate = refusal !== undefined && specs.includes(refusal.entry) ? refusal : undefined;
+	const duplicate = stillRefused(refusal, specs);
+
+	// Reset during render, which React allows for a component's own state: an
+	// effect would paint one frame with the stale notice first.
+	if (duplicate !== refusal) setRefusal(duplicate);
 
 	return {
 		duplicate,
-		refuse: (entry: string) =>
-			setRefusal((previous) => ({ entry, attempt: (previous?.attempt ?? 0) + 1 })),
+		refuse: (entry: string) => setRefusal((previous) => nextRefusal(previous, entry)),
 		forgive: () => setRefusal(undefined),
 	};
 }
+
+const stillRefused = (
+	refusal: Refusal | undefined,
+	specs: ReadonlyArray<string>,
+): Refusal | undefined =>
+	refusal !== undefined && specs.includes(refusal.entry) ? refusal : undefined;
+
+const nextRefusal = (previous: Refusal | undefined, entry: string): Refusal => ({
+	entry,
+	attempt: (previous?.attempt ?? 0) + 1,
+});
 
 type DuplicateNoticeProps = {
 	id: string;
