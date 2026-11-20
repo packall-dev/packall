@@ -313,11 +313,34 @@ describe("what a full run is told", () => {
 	const guidance = fullGuidance(["effect", "@effect/tsgo", "--platform", "win,linux"], 2e9);
 
 	it.each([
-		"about 1.0 GB",
+		"half of the tab's 2.0 GB",
 		"--platform",
 		"several runs",
-		'npx @packall/cli effect "@effect/tsgo" --platform "win,linux"',
+		"npx @packall/cli effect '@effect/tsgo' --platform 'win,linux'",
 	])("names %s", (expected) => {
 		expect(guidance).toContain(expected);
+	});
+
+	// Copied into a shell, each of these has to arrive as typed: nothing
+	// expanded, substituted or split.
+	it.each([
+		["$HOME", "'$HOME'"],
+		["my $project.json", "'my $project.json'"],
+		["$(whoami)", "'$(whoami)'"],
+		["`whoami`", "'`whoami`'"],
+		['a"b', `'a"b'`],
+		["a;b|c&d", "'a;b|c&d'"],
+		["", "''"],
+	])("quotes %j literally", (argument, quoted) => {
+		expect(fullGuidance(["--file", argument], 2e9)).toContain(
+			`npx @packall/cli --file ${quoted}`,
+		);
+	});
+
+	it("describes the command instead of printing one it cannot quote", () => {
+		const text = fullGuidance(["--file", "it's.json"], 2e9);
+
+		expect.soft(text).not.toContain("it's.json");
+		expect.soft(text).toContain("with the arguments you gave here");
 	});
 });

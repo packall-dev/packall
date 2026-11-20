@@ -55,7 +55,7 @@ it("says what to do after a run that filled the tab's filesystem", async () => {
 	const { exitCode, printed } = await runTiny(1_500);
 
 	expect.soft(exitCode).toBe(1);
-	expect.soft(printed).toContain("too large to finish in this tab");
+	expect.soft(printed).toContain("ran out of room in this tab");
 	expect.soft(printed).toContain("npx @packall/cli tiny --layout single --yes");
 });
 
@@ -63,5 +63,5 @@ it("says nothing of the kind after a run that fits", async () => {
 	const { exitCode, printed } = await runTiny(1_000_000);
 
 	expect.soft(exitCode).toBe(0);
-	expect.soft(printed).not.toContain("too large to finish in this tab");
+	expect.soft(printed).not.toContain("ran out of room in this tab");
 });

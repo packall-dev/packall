@@ -6,7 +6,7 @@ import * as Option from "effect/Option";
 import { BadArgument, PlatformError } from "effect/PlatformError";
 import type { IFileSystem } from "just-bash/browser";
 
-import { bytes as formatBytes, quoteArgument } from "@packall/cli";
+import { bytes as formatBytes } from "@packall/cli";
 
 /** Where temporary staging trees go, out of the way of anything a user typed. */
 const TEMP_ROOT = "/tmp";
@@ -18,9 +18,11 @@ const TEMP_ROOT = "/tmp";
  * keeps the downloaded files in a staging tree until the run ends and writes a
  * second copy beside them: the archive for `single` and `per-spec`, and a
  * recursive copy out of staging for `dir` and `flat`. Hard links share bytes
- * here and copies do not, so a run needs room for its downloads twice over, and
- * `per-spec` needs more, because each root's archive repeats what it shares
- * with the others.
+ * here and copies do not. A copy is exactly as large as the downloads, and an
+ * archive of compressed tarballs is about as large, so a run usually needs room
+ * for its downloads twice over. `per-spec` needs more, because each root's
+ * archive repeats what it shares with the others. A tarball that was barely
+ * compressed can shrink in an archive, so `single` can occasionally need less.
  *
  * Doubled rather than removed, and the reason is what happens on the other
  * side of it. A ceiling produces an error naming the way out; no ceiling
@@ -130,13 +132,14 @@ const make = (backing: IFileSystem, options: FileSystemOptions): FileSystem.File
 		});
 
 	/**
-	 * Writes `data` to `path`, refusing a staged write once the downloads could
-	 * not fit a second time.
+	 * Writes `data` to `path`, refusing a staged write once the downloads pass
+	 * half of the filesystem.
 	 *
-	 * Every layout writes a copy of its downloads before staging is released, so
-	 * a run whose downloads pass half of the filesystem cannot finish. Stopping
-	 * here saves the rest of the download and, for a layout that archives, the
-	 * archive's buffers, which are the largest allocation a run makes.
+	 * Past that point a run almost always fails when it writes its second copy
+	 * (see `CAPACITY_BYTES`), so this stops it early. That saves the rest of the
+	 * download and, for a layout that archives, the archive's buffers, which are
+	 * the largest allocation a run makes. It is a cutoff, not proof: an archive
+	 * of barely compressed tarballs might have fitted.
 	 */
 	const write = (method: string, path: string, data: Uint8Array | string) =>
 		Effect.gen(function* () {
@@ -153,8 +156,8 @@ const make = (backing: IFileSystem, options: FileSystemOptions): FileSystem.File
 					return yield* Effect.fail(
 						failure(
 							method,
-							`this run has downloaded ${formatBytes(stagedBytes)}, and finishing needs room ` +
-								`for a second copy that this tab's ${formatBytes(capacity)} filesystem does not have`,
+							`this run has downloaded ${formatBytes(stagedBytes)}, and finishing usually needs ` +
+								`room for a second copy, more than this tab's ${formatBytes(capacity)} filesystem holds`,
 						),
 					);
 				}
@@ -317,29 +320,50 @@ const toFileInfo = (info: {
 const suffix = (): string => globalThis.crypto.randomUUID().slice(0, 8);
 
 /**
- * What to do about a run that ran out of room, printed after the error it
- * failed with.
+ * What to do about a run that ran out of room, or stopped because it was about
+ * to, printed after the error it failed with.
  *
  * The figures are this tab's: the filesystem's size is a number this page
- * chose, and a run fits when its downloads take at most half of it. The ways
- * out are the ones that change that arithmetic. Platform binaries are often
- * most of a large bundle, so narrowing `--platform` comes first; splitting the
- * specs makes each run smaller; and a workstation writes to disk, where none of
- * this applies.
+ * chose. The ways out are the ones that change that arithmetic. Platform
+ * binaries are often most of a large bundle, so narrowing `--platform` comes
+ * first; splitting the specs makes each run smaller; and a workstation writes
+ * to disk, where none of this applies.
  */
 export const fullGuidance = (
 	args: ReadonlyArray<string>,
 	capacityBytes: number = CAPACITY_BYTES,
-): string =>
-	[
+): string => {
+	const quoted = args.map(shellArgument);
+	const command = quoted.every((argument) => argument !== undefined)
+		? ["      npx @packall/cli", ...quoted].join(" ")
+		: "      npx @packall/cli, with the arguments you gave here";
+
+	return [
 		"",
-		"This bundle is too large to finish in this tab. A run here holds its downloads",
-		"and the bundle made from them in this tab at once, so the downloads can take at",
-		`most half of the tab's ${formatBytes(capacityBytes)}, about ${formatBytes(capacityBytes / 2)}.`,
+		"This run ran out of room in this tab, or stopped because it was about to. A run",
+		"here usually needs room for its downloads twice over, once for the files and once",
+		`for the bundle, so it stops once they pass half of the tab's ${formatBytes(capacityBytes)}.`,
 		"",
 		"  - Narrow --platform to the architectures you need, e.g. linux-x64,win32-x64",
 		"  - Split the packages across several runs",
-		"  - Or run the same command on your machine:",
-		`      ${["npx @packall/cli", ...args.map(quoteArgument)].join(" ")}`,
+		"  - Or run the same command on your machine, in bash, zsh or PowerShell:",
+		command,
 		"",
 	].join("\n");
+};
+
+/** An argument that needs no quoting in bash, zsh or PowerShell. */
+const BARE_ARGUMENT = /^[\w./:=+-]+$/;
+
+/**
+ * `argument` as bash, zsh and PowerShell all read it back literally, or
+ * `undefined` where no one spelling does.
+ *
+ * Single quotes turn off every expansion in all three, so `$HOME`, `$(…)` and
+ * backticks stay as typed. An argument that holds a single quote has no such
+ * spelling, because the three escape it differently.
+ */
+const shellArgument = (argument: string): string | undefined => {
+	if (BARE_ARGUMENT.test(argument)) return argument;
+	return argument.includes("'") ? undefined : `'${argument}'`;
+};

@@ -151,15 +151,16 @@ on the other. `--layout single` writes one archive and has no per-spec names to 
 ## It runs out of room in the browser
 
 ```
-This bundle is too large to finish in this tab.
+This run ran out of room in this tab, or stopped because it was about to.
 ```
 
 The [browser runner](/run) keeps a run's downloads and the bundle made from them in the tab
 at the same time, in a filesystem of fixed size. Every layout writes a second copy of the
-downloads before it finishes, so a run fits only while its downloads take up less than half
-of that filesystem, and the message names both figures. Past that point the runner stops
-downloading. A `per-spec` run needs more room still, because each archive repeats the packages
-it shares with the others; `--layout single` packs each package once.
+downloads before it finishes, and that copy is usually about as large as the downloads, so a
+run usually needs less than half of the filesystem for its downloads. The runner stops
+downloading at that point, and the message names both figures. A `per-spec` run needs more
+room still, because each archive repeats the packages it shares with the others;
+`--layout single` packs each package once.
 
 Platform binaries are often most of a large bundle. `--platform win32,linux` takes every
 architecture of both; naming the ones you need can halve the download:
