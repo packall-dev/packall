@@ -26,12 +26,12 @@ export function countDownload(kind: DownloadKind) {
 }
 
 /**
- * What a run is counted as: how it ended and why it failed, whether it read
- * an attached file, and the layout that was asked for.
+ * What a run is counted as: how it ended, why it failed, whether it read an
+ * attached file, and the layout it asked for.
  *
- * Every value comes from a fixed vocabulary, so nothing typed on the command
- * line reaches the event unless it names a layout. `--file` counts by its
- * presence, and a failure by its error's tag; neither's text is read.
+ * Every value comes from a fixed list, so nothing typed reaches the event
+ * unless it names a layout. Only whether `--file` was given and the error's tag
+ * are read, never the path or the message.
  */
 export function runEvent(args: ReadonlyArray<string>, result: RunResult) {
 	const outcome = outcomeOf(result);
@@ -50,8 +50,8 @@ function outcomeOf(result: RunResult) {
 }
 
 /**
- * A failure nothing reported, or one whose tag has no reason yet, is
- * `unknown`. A reported error with no tag at all is `untagged`.
+ * `unknown` when nothing reported the failure or its tag has no reason yet,
+ * and `untagged` when the reported error has no tag.
  */
 function reasonFor(failure: RunFailure | undefined): FailureReason {
 	if (failure === undefined) return FailureReason.Unknown;

@@ -328,7 +328,7 @@ const taggedPrefix = (error: Error): string => {
 	return tag === undefined ? "Error" : humanizeTag(tag);
 };
 
-/** The error's own `_tag`, or `undefined` when it carries none. */
+/** The error's `_tag`, if it has one. */
 export const errorTag = (error: unknown): string | undefined => {
 	if (typeof error !== "object" || error === null || !("_tag" in error)) return undefined;
 	return typeof error._tag === "string" ? error._tag : undefined;

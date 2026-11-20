@@ -68,16 +68,15 @@ export type RunResult = {
 	 * error — and nothing was bundled.
 	 */
 	readonly hasRun: boolean;
-	/** Why the run failed. Absent when it did not fail, or when nothing said why. */
+	/** Why the run failed. Absent if it did not, or if nothing said why. */
 	readonly failure?: RunFailure | undefined;
 };
 
 /**
- * Why a run failed, as far as analytics may know: the failing error's `_tag`,
- * never its message.
+ * Why a run failed: the error's `_tag`, never its message.
  *
- * `handled` is false for a failure that escaped the command, which printed
- * nothing of its own.
+ * `handled` is false when the failure escaped the command instead of being
+ * reported by it.
  */
 export type RunFailure =
 	| { readonly handled: true; readonly tag: string | undefined }

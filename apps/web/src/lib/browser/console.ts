@@ -24,7 +24,7 @@ export type ConsoleOptions = {
 	readonly cwd: string;
 	/**
 	 * The exit code the handler asked for, so the shell's `$?` is the CLI's, and
-	 * the tag of the error that failed the run, or `undefined` when it has none.
+	 * the error's `_tag` if it has one.
 	 */
 	readonly onExit?: ((code: number, tag: string | undefined) => void) | undefined;
 };

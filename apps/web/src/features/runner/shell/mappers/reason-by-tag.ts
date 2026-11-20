@@ -4,10 +4,7 @@ import type { InputError } from "@packall/cli";
 import type { BundlerError } from "@packall/core";
 import { FailureReason } from "../enums/failure-reason";
 
-/**
- * The tags a reason is known for. A tagged error outside these unions is not
- * checked here, and counts as `unknown` until it is added.
- */
+/** Every tag with a reason. Any other tag counts as `unknown` until it is added here. */
 export type KnownTag =
 	| BundlerError["_tag"]
 	| InputError["_tag"]
