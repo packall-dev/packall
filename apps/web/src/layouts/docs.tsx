@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { usePathname } from "fumadocs-core/framework";
-import type { Root } from "fumadocs-core/page-tree";
+import type { Folder, Root } from "fumadocs-core/page-tree";
 import { DocsLayout } from "fumadocs-ui/layouts/docs";
 import { getLayoutTabs } from "fumadocs-ui/layouts/shared";
 import type { BaseLayoutProps } from "fumadocs-ui/layouts/shared";
@@ -55,17 +55,24 @@ export function DocsFrame(props: PropsWithChildren<Props>) {
 			</DocsLayout>
 		);
 
-	// General pages offer every package as a tab, and list each one in the sidebar
-	// as a single link to its default edition. Expanded, a package folder would
-	// show its own landing page and every version folder beneath its name.
+	// General pages offer every package as a tab. In the sidebar, a package's name
+	// opens its default edition and expands to one link per version. Left as is,
+	// it would list its own landing page under its name and nest every page of
+	// every version below that.
 	const packages = getLayoutTabs(tree).filter((tab) => tab.$folder?.root === "package");
 	const general: Root = {
 		...tree,
 		children: tree.children.map((node) => {
 			const tab = packages.find((candidate) => candidate.$folder === node);
-			return tab
-				? { type: "page", $id: node.$id, name: tab.title, url: stableDocsPath(tab.url) }
-				: node;
+			if (!tab || node.type !== "folder") return node;
+			return {
+				...node,
+				index: { type: "page", name: node.name, url: stableDocsPath(tab.url) },
+				children: node.children.flatMap((version) => {
+					const url = version.type === "folder" ? editionUrl(version) : undefined;
+					return url ? { type: "page", $id: version.$id, name: version.name, url } : [];
+				}),
+			};
 		}),
 	};
 
@@ -79,6 +86,12 @@ export function DocsFrame(props: PropsWithChildren<Props>) {
 			{children}
 		</DocsLayout>
 	);
+}
+
+/** A version folder's landing page: its index, or the first page it lists. */
+function editionUrl(folder: Folder): string | undefined {
+	if (folder.root !== "version") return undefined;
+	return folder.index?.url ?? folder.children.find((child) => child.type === "page")?.url;
 }
 
 function GeneralDocsLink() {
