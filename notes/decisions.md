@@ -314,17 +314,18 @@ A wait in a test means one of three things, and each has its own tool:
 
 ### Which waits to change
 
-| Location                                                                              | What the wait means                                                    | Treatment                                                                                                                                                          |
-| ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `npm/test/retry.test.ts`, "retries until it succeeds" and "gives up after maxRetries" | Elapsed backoff, shrunk to a jittered 1–2 ms policy                    | `it.effect`, pinned `Random`, a realistic policy, a forked operation and `TestClock.adjust` across each delay. A `Deferred` in `onRetry` marks entry into backoff. |
-| The four `scheduleFor` tests and `delaysOf`                                           | Schedule decisions, with no sleeping                                   | Keep. `Schedule.toStep` already checks doubling, cap, jitter and exhaustion without time passing.                                                                  |
-| `core/test/bundle.test.ts`, interrupted mid-download, `setTimeout(100)`               | Readiness: guessing that staging exists and a download is running      | Await a download-started `Deferred` before inspecting staging and interrupting.                                                                                    |
-| `core/test/fake-registry.ts`, `downloadDelayMs: 2_000`                                | Holding a download open until the interrupt, not a two-second transfer | Replace with an optional gate effect that `download` runs after recording the call. That test is its only user.                                                    |
-| `npm/src/timeouts.ts`, `withTimeout`                                                  | Elapsed time before the response head                                  | New `TestClock` race tests. Current tests cover only the connect and preflight value calculations.                                                                 |
-| `pypi/src/registry.ts`, `retry` schedule and `timeoutOrElse`                          | Elapsed backoff (400 ms doubling) and the request ceiling              | New `TestClock` tests. Every existing test builds the backend with `retries: 0` and none reaches the ceiling, so neither path has coverage.                        |
-| `cli-core/test/renderer.test.ts`, injected `now`, `advance` and `tick`                | Controlled elapsed time and animation frames                           | Keep. The harness already avoids timers, and `TestClock` cannot drive the default `setInterval`.                                                                   |
-| `apps/web/test/archiver.test.ts`, `setTimeout(50)` after the interrupt                | Absence: giving a reader that outlived the interrupt time to open `b`  | Keep live. No signal can prove that something did not happen; the pause bounds how long the test looks.                                                            |
-| CLI and web tests that assert a timeout flag or an interrupted outcome                | Values and classification, with no waits                               | Keep.                                                                                                                                                              |
+| Location                                                                                     | What the wait means                                                    | Treatment                                                                                                                                                          |
+| -------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `npm/test/retry.test.ts`, "retries until it succeeds" and "gives up after maxRetries"        | Elapsed backoff, shrunk to a jittered 1–2 ms policy                    | `it.effect`, pinned `Random`, a realistic policy, a forked operation and `TestClock.adjust` across each delay. A `Deferred` in `onRetry` marks entry into backoff. |
+| The four `scheduleFor` tests and `delaysOf`                                                  | Schedule decisions, with no sleeping                                   | Keep. `Schedule.toStep` already checks doubling, cap, jitter and exhaustion without time passing.                                                                  |
+| `core/test/bundle.test.ts`, interrupted mid-download, `setTimeout(100)`                      | Readiness: guessing that staging exists and a download is running      | Await a download-started `Deferred` before inspecting staging and interrupting.                                                                                    |
+| `core/test/fake-registry.ts`, `downloadDelayMs: 2_000`                                       | Holding a download open until the interrupt, not a two-second transfer | Replace with an optional gate effect that `download` runs after recording the call. That test is its only user.                                                    |
+| `npm/src/timeouts.ts`, `withTimeout`                                                         | Elapsed time before the response head                                  | New `TestClock` race tests. `registry.test.ts` covers only the connect and preflight value calculations.                                                           |
+| `npm/test/registries.test.ts`, "stops on a timeout under a fallback", `requestTimeoutMs: 50` | Elapsed time: a live 50 ms ceiling on an answer that is `Effect.never` | Run the `against` helper under `it.effect`, fork it, and advance `TestClock` to the ceiling. The 401 and 405 rows of the same `it.each` need no clock.             |
+| `pypi/src/registry.ts`, `retry` schedule and `timeoutOrElse`                                 | Elapsed backoff (400 ms doubling) and the request ceiling              | New `TestClock` tests. Every existing test builds the backend with `retries: 0` and none reaches the ceiling, so neither path has coverage.                        |
+| `cli-core/test/renderer.test.ts`, injected `now`, `advance` and `tick`                       | Controlled elapsed time and animation frames                           | Keep. The harness already avoids timers, and `TestClock` cannot drive the default `setInterval`.                                                                   |
+| `apps/web/test/archiver.test.ts`, `setTimeout(50)` after the interrupt                       | Absence: giving a reader that outlived the interrupt time to open `b`  | Keep live. No signal can prove that something did not happen; the pause bounds how long the test looks.                                                            |
+| CLI and web tests that assert a timeout flag or an interrupted outcome                       | Values and classification, with no waits                               | Keep.                                                                                                                                                              |
 
 For the cancellation test, pass the fake registry a gate such as
 `Deferred.succeed(started, undefined).pipe(Effect.andThen(Deferred.await(release)))`, with
@@ -367,11 +368,15 @@ Vitest's own timeout stays the watchdog for a missing signal or a missing advanc
    third request after 400 + 800 ms of virtual time, and a request that never answers and
    fails with `RegistryUnreachableError` at `requestTimeoutMs`. The fake `HttpClient` already
    takes a function, so a `Deferred` can hold a response open.
-4. Convert the bundle cancellation test and replace `downloadDelayMs` with the gate. Do not
+4. Convert the fallback timeout case in `npm/test/registries.test.ts`. The answer never
+   settles, so advancing to `requestTimeoutMs` needs no signal, but the advance must wait
+   until the request has reached the client; await a `Deferred` that the fake client
+   completes when asked.
+5. Convert the bundle cancellation test and replace `downloadDelayMs` with the gate. Do not
    put a virtual clock under the bundle suite or its Node layers.
 
-That is three existing tests converted, one fake-registry option replaced, and eight new tests
-across `npm`, `pypi` and `core`: five files including the demonstration. Leave pure tests and
+That is four existing tests converted, one fake-registry option replaced, and eight new tests
+across `npm`, `pypi` and `core`: six files including the demonstration. Leave pure tests and
 unrelated `runPromise` calls alone. Estimated effort is about one engineering day with review
 and full verification. Live transport coverage is separate work.
 
@@ -387,7 +392,8 @@ Five separate Vitest runs per variant on Windows, read from the JSON reporter's 
 duration, put the original notification test at 0.9–25.4 ms (median 13.2) and the conversion
 at 6.1–11.0 ms (median 7.6). Samples this small and this noisy support no speedup claim; the
 original slept only 2–4 ms. The real saving is the bundle cancellation test's fixed 100 ms
-pause, about 100 ms per uncached `core` run. Parallel workers and Turbo cache hits shrink that
+pause, about 100 ms per uncached `core` run, and the fallback timeout case's 50 ms in `npm`.
+Parallel workers and Turbo cache hits shrink that
 further at suite level. The gain that matters is determinism: assertions at exact boundaries,
 and timeout tests that cover a ten-second ceiling without waiting ten seconds.
 
