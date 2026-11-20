@@ -4,10 +4,10 @@ import type { AdvancedIndex } from "fumadocs-core/search/server";
 
 import { source } from "@/features/docs";
 import {
-	docsScope,
-	docsTag,
+	packageDefaultsFromTree,
 	packageVersionsFromTree,
 	searchBreadcrumbs,
+	searchIndexTags,
 } from "@/features/docs/versions";
 
 const server = createSearchAPI("advanced", {
@@ -15,6 +15,7 @@ const server = createSearchAPI("advanced", {
 	indexes: async () => {
 		const tree = source.getPageTree();
 		const versionsByPackage = packageVersionsFromTree(tree);
+		const defaults = packageDefaultsFromTree(tree);
 		const packageSlugs = new Set(Object.keys(versionsByPackage));
 
 		// Skip bare `/docs/<package>` stub pages if any exist so package searches
@@ -25,16 +26,7 @@ const server = createSearchAPI("advanced", {
 
 		return Promise.all(
 			pages.map(async (page): Promise<AdvancedIndex> => {
-				const scope = docsScope(page.url, packageSlugs);
-				const tag =
-					scope.kind === "package-root"
-						? [
-								scope.pkg,
-								...(versionsByPackage[scope.pkg] ?? []).map(
-									(v) => `${scope.pkg}/${v}`,
-								),
-							]
-						: docsTag(page.url, packageSlugs);
+				const tag = searchIndexTags(page.url, versionsByPackage, defaults);
 				const breadcrumbs = searchBreadcrumbs(page.url, tree, packageSlugs);
 				const loaded = await page.data.load();
 

@@ -10,9 +10,8 @@
 		},
 		"docs:gen": {
 			"dependsOn": ["^build"],
-			"cache": false,
 			"inputs": ["scripts/**", "package.json", "content/docs/*/versions/next/meta.json"],
-			"outputs": []
+			"outputs": ["content/docs/*/versions/next/api/**"]
 		},
 		"previews:gen": {
 			"dependsOn": ["^build"],

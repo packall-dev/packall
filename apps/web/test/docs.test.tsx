@@ -20,22 +20,16 @@ import {
 	compareVersions,
 	defaultEdition,
 	docsScope,
-	docsTag,
 	packageDefaultsFromTree,
 	packageNavigation,
 	packageVersionsFromTree,
 	resolveLegacyOrPackagePath,
 	searchBreadcrumbs,
+	searchIndexTags,
 	searchTagsForPath,
 	versionAnchor,
 } from "../src/features/docs/versions";
-import {
-	DocsFrame,
-	generalTree,
-	packageRootTree,
-	packageTabOptions,
-	packageVersionTree,
-} from "../src/layouts/docs";
+import { collapsedVersionsTree, DocsFrame, packageTabOptions } from "../src/layouts/docs";
 
 const samplePackages: Record<string, string[]> = {
 	cli: ["1.7.0", "1.6.2", "next"],
@@ -74,7 +68,7 @@ function buildSampleTree(): Root {
 			files.push({
 				type: "meta",
 				path: `${pkg}/versions/${version}/api/meta.json`,
-				data: { title: "API reference" },
+				data: { title: "API Reference" },
 			});
 			files.push({
 				type: "page",
@@ -182,16 +176,36 @@ it("classifies scopes, search tags, and UI scope switchers", () => {
 		pkg: "core",
 		version: "2.4.1",
 	});
-	expect(docsTag("/docs/guides/ci", slugs)).toBe("general");
-	expect(docsTag("/docs/changelog", slugs)).toBe("general");
-	expect(docsTag("/docs/cli/changelog", slugs)).toBe("cli");
-	expect(docsTag("/docs/core/versions/2.4.1/api/node", slugs)).toBe("core/2.4.1");
+	const versionsByPackage = { cli: ["1.7.0", "1.6.2", "next"], core: ["2.4.1", "2.3.0", "next"] };
+	const defaults = { cli: "1.7.0", core: "2.4.1" };
+	expect(searchIndexTags("/docs/guides/ci", versionsByPackage, defaults)).toEqual([
+		"general",
+		"latest",
+	]);
+	expect(searchIndexTags("/docs/changelog", versionsByPackage, defaults)).toEqual([
+		"general",
+		"latest",
+	]);
+	expect(searchIndexTags("/docs/cli/changelog", versionsByPackage, defaults)).toEqual([
+		"latest",
+		"cli",
+		"cli/1.7.0",
+		"cli/1.6.2",
+		"cli/next",
+	]);
+	expect(
+		searchIndexTags("/docs/core/versions/2.4.1/api/node", versionsByPackage, defaults),
+	).toEqual(["core/2.4.1", "core", "latest"]);
+	expect(
+		searchIndexTags("/docs/core/versions/next/api/node", versionsByPackage, defaults),
+	).toEqual(["core/next", "core"]);
 
 	expect(searchTagsForPath("/docs/core/versions/2.4.1/api")).toEqual({
 		defaultTag: "core/2.4.1",
 		tags: [
 			{ name: "@packall/core 2.4.1", value: "core/2.4.1" },
 			{ name: "@packall/core", value: "core" },
+			{ name: "Latest", value: "latest" },
 			{ name: "General", value: "general" },
 		],
 	});
@@ -199,16 +213,23 @@ it("classifies scopes, search tags, and UI scope switchers", () => {
 		defaultTag: "cli",
 		tags: [
 			{ name: "@packall/cli", value: "cli" },
+			{ name: "Latest", value: "latest" },
 			{ name: "General", value: "general" },
 		],
 	});
 	expect(searchTagsForPath("/docs/changelog")).toEqual({
-		defaultTag: "general",
-		tags: [{ name: "General", value: "general" }],
+		defaultTag: "latest",
+		tags: [
+			{ name: "Latest", value: "latest" },
+			{ name: "General", value: "general" },
+		],
 	});
 	expect(searchTagsForPath("/docs/guides/ci")).toEqual({
-		defaultTag: "general",
-		tags: [{ name: "General", value: "general" }],
+		defaultTag: "latest",
+		tags: [
+			{ name: "Latest", value: "latest" },
+			{ name: "General", value: "general" },
+		],
 	});
 });
 
@@ -226,16 +247,16 @@ it("builds scope-aware search breadcrumbs for general, package-root, and version
 	expect(searchBreadcrumbs("/docs/cli/versions/1.7.0/api", tree, slugs)).toEqual([
 		"@packall/cli",
 		"1.7.0",
-		"API reference",
+		"API Reference",
 	]);
 	expect(searchBreadcrumbs("/docs/cli/versions/next/api/node", tree, slugs)).toEqual([
 		"@packall/cli",
 		"Next",
-		"API reference",
+		"API Reference",
 	]);
 });
 
-it("derives package versions and builds distinct trees per scope", () => {
+it("derives package versions and builds distinct canonical and collapsed overview trees", () => {
 	const tree = buildSampleTree();
 	expect(packageVersionsFromTree(tree)).toEqual({
 		cli: ["1.7.0", "1.6.2", "next"],
@@ -244,18 +265,17 @@ it("derives package versions and builds distinct trees per scope", () => {
 	const defaults = packageDefaultsFromTree(tree);
 	expect(defaults).toEqual({ cli: "1.7.0", core: "2.4.1" });
 
-	const general = generalTree(tree);
-	const packageRoot = packageRootTree(tree);
-	const packageVersion = packageVersionTree(tree);
+	const overview = collapsedVersionsTree(tree, defaults);
 	// Fumadocs keeps whichever tree it saw first for a root `$id`.
-	expect(new Set([general.$id, packageRoot.$id, packageVersion.$id]).size).toBe(3);
+	expect(tree.$id).toBeTruthy();
+	expect(overview.$id).not.toBe(tree.$id);
 
-	const generalCli = general.children.find(
+	const overviewCli = overview.children.find(
 		(node): node is Folder => node.type === "folder" && node.name === "@packall/cli",
 	);
-	expect(generalCli?.root).toBeUndefined();
-	expect(generalCli?.index?.url).toBe("/docs/cli/versions/1.7.0");
-	expect(generalCli?.children).toEqual([
+	expect(overviewCli?.root).toBe("package");
+	expect(overviewCli?.index?.url).toBe("/docs/cli/versions/1.7.0");
+	expect(overviewCli?.children).toEqual([
 		expect.objectContaining({
 			type: "folder",
 			name: "Versions",
@@ -281,24 +301,25 @@ it("derives package versions and builds distinct trees per scope", () => {
 		expect.objectContaining({ type: "page", name: "Changelog", url: "/docs/cli/changelog" }),
 	]);
 
-	const rootCli = packageRoot.children.find(
-		(node): node is Folder => node.type === "folder" && node.root === "package",
+	const rawCli = tree.children.find(
+		(node): node is Folder => node.type === "folder" && node.name === "@packall/cli",
 	);
-	const rootVersions = rootCli?.children.find((node): node is Folder => node.type === "folder");
-	expect(rootVersions?.defaultOpen).toBe(true);
-	expect(rootVersions?.children.every((node) => node.type === "page")).toBe(true);
-	expect(JSON.stringify(packageVersion)).toContain("/docs/cli/versions/1.7.0/api/node");
+	expect(rawCli?.index).toBeUndefined();
+	expect(rawCli?.children[0]).toMatchObject({
+		type: "folder",
+		name: "Versions",
+		defaultOpen: true,
+	});
+	expect(rawCli?.children[1]).toMatchObject({ type: "page", url: "/docs/cli/changelog" });
+	expect(JSON.stringify(tree)).toContain("/docs/cli/versions/1.7.0/api/node");
 });
 
-it("exposes native dropdown groups accurately for versioned and changelog scopes", () => {
+it("exposes native dropdown groups accurately for versioned, changelog, and general scopes", () => {
 	const tree = buildSampleTree();
 	const defaults = packageDefaultsFromTree(tree);
+	const overview = collapsedVersionsTree(tree, defaults);
 
-	const versionGroups = groupsAt(
-		packageVersionTree(tree),
-		"/docs/cli/versions/1.7.0/api/node",
-		defaults,
-	);
+	const versionGroups = groupsAt(tree, "/docs/cli/versions/1.7.0/api/node", defaults);
 	expect(versionGroups?.map((group) => group.active?.root)).toEqual(["package", "version"]);
 	expect(versionGroups?.[0]?.options.map((option) => option.url).toSorted()).toEqual([
 		"/docs/cli/versions/1.7.0",
@@ -310,23 +331,34 @@ it("exposes native dropdown groups accurately for versioned and changelog scopes
 		"/docs/cli/versions/next/api/node",
 	]);
 
-	const changelogGroups = groupsAt(packageRootTree(tree), "/docs/cli/changelog", defaults);
+	const changelogGroups = groupsAt(overview, "/docs/cli/changelog", defaults);
 	expect(changelogGroups?.map((group) => group.active?.root)).toEqual(["package"]);
-	expect(groupsAt(generalTree(tree), "/docs", defaults)).toEqual([]);
+	expect(groupsAt(overview, "/docs", defaults)).toEqual([]);
 });
 
-it("renders DocsFrame without LayoutTabs on general pages and in package scope on deferred /docs/api", () => {
+it("renders DocsFrame natively across general, changelog, versioned, and deferred scopes", () => {
 	const tree = buildSampleTree();
 
 	const generalHtml = renderFrame(tree, "/docs");
 	expect(generalHtml).toContain("Article body");
+	expect(generalHtml).toContain('href="/docs/cli/versions/1.7.0"');
 	expect(generalHtml).not.toContain("[grid-area:tabs]");
 	expect(generalHtml).not.toContain("General docs");
+	expect(generalHtml).not.toContain("/docs/cli/versions/1.7.0/api/node");
 
 	const changelogHtml = renderFrame(tree, "/docs/cli/changelog");
 	expect(changelogHtml).toContain("General docs");
 	expect(changelogHtml).toContain("@packall/cli");
+	expect(changelogHtml).toContain('href="/docs/cli/versions/1.7.0"');
+	expect(changelogHtml).toContain('href="/docs/cli/changelog"');
 	expect(changelogHtml).not.toMatch(/<button\b[^>]*>\s*(?:1\.7\.0|1\.6\.2|Next)\s*<\/button>/);
+	expect(changelogHtml).not.toContain("/docs/cli/versions/1.7.0/api/node");
+
+	const versionHtml = renderFrame(tree, "/docs/cli/versions/1.7.0/api/node");
+	expect(versionHtml).toContain("General docs");
+	expect(versionHtml).toContain("@packall/cli");
+	expect(versionHtml).toContain("1.7.0");
+	expect(versionHtml).toContain("/docs/cli/versions/1.7.0/api/node");
 
 	const deferredApiHtml = renderFrame(tree, "/docs/api", "/docs/core/versions/2.4.1/integration");
 	expect(deferredApiHtml).toContain("General docs");
@@ -342,10 +374,13 @@ it("renders no search dialog footer markup outside the modal when closed", () =>
 		>
 			<DocsSearchDialog
 				allowClear
-				defaultTag={"general"}
+				defaultTag={"latest"}
 				onOpenChange={() => {}}
 				open={false}
-				tags={[{ name: "General", value: "general" }]}
+				tags={[
+					{ name: "Latest", value: "latest" },
+					{ name: "General", value: "general" },
+				]}
 			/>
 		</FrameworkProvider>,
 	);

@@ -81,7 +81,7 @@ try {
 			await fs.mkdir(pkg.directory, { recursive: true });
 			await fs.writeFile(
 				path.join(pkg.directory, "meta.json"),
-				JSON.stringify({ title: "API reference" }),
+				JSON.stringify({ title: "API Reference" }),
 			);
 		}),
 	);

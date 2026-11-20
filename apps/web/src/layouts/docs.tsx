@@ -10,12 +10,9 @@ import type { ComponentProps, PropsWithChildren } from "react";
 import { appConfig } from "@/configs/app.config";
 import { Logo } from "@/design/logo";
 import {
-	compareVersions,
-	defaultEdition,
 	docsScope,
 	packageDefaultsFromTree,
 	packageSlugFromFolder,
-	versionFromFolder,
 } from "@/features/docs/versions";
 import { Gitlab } from "@/ui/components/svgs/gitlab";
 
@@ -53,48 +50,24 @@ export function DocsFrame(props: PropsWithChildren<Props>) {
 	const { tree, pageUrl, children } = props;
 	const pathname = usePathname();
 	const defaults = packageDefaultsFromTree(tree);
-	const packageSlugs = new Set(Object.keys(defaults));
-	const scope = docsScope(pageUrl ?? pathname, packageSlugs);
-
-	if (scope.kind === "package-root") {
-		return (
-			<DocsLayout
-				{...baseOptions()}
-				sidebar={{ banner: <GeneralDocsLink /> }}
-				tabs={packageTabOptions(defaults)}
-				tree={packageRootTree(tree)}
-			>
-				{children}
-			</DocsLayout>
-		);
-	}
-
-	if (scope.kind === "package-version") {
-		return (
-			<DocsLayout
-				{...baseOptions()}
-				sidebar={{ banner: <GeneralDocsLink /> }}
-				tabs={packageTabOptions(defaults)}
-				tree={packageVersionTree(tree)}
-			>
-				{children}
-			</DocsLayout>
-		);
-	}
+	const scope = docsScope(pageUrl ?? pathname, new Set(Object.keys(defaults)));
+	const inPackage = scope.kind !== "general";
 
 	return (
-		<DocsLayout {...baseOptions()} tabs={false} tree={generalTree(tree)}>
+		<DocsLayout
+			{...baseOptions()}
+			sidebar={inPackage ? { banner: <GeneralDocsLink /> } : undefined}
+			tabs={packageTabOptions(defaults)}
+			tree={scope.kind === "package-version" ? tree : collapsedVersionsTree(tree, defaults)}
+		>
 			{children}
 		</DocsLayout>
 	);
 }
 
-// Fumadocs caches the tree it was first given under the root's `$id`, so general,
-// package-root, and package-version views need distinct root `$id`s to swap
-// sidebars cleanly across client transitions.
-const PACKAGE_VERSION_TREE_ID = "package-version";
-const PACKAGE_ROOT_TREE_ID = "package-root";
-const GENERAL_TREE_ID = "general";
+// Fumadocs caches the tree it was first given under the root's `$id`, so the
+// overview/changelog view uses a distinct `$id` from the canonical versioned tree.
+const OVERVIEW_TREE_ID = "docs-overview";
 
 export function packageTabOptions(
 	defaults: Readonly<Record<string, string>>,
@@ -110,138 +83,68 @@ export function packageTabOptions(
 	};
 }
 
-/** The full tree, as versioned package pages show it. */
-export function packageVersionTree(tree: Root): Root {
-	return { ...tree, $id: PACKAGE_VERSION_TREE_ID };
-}
-
-function editionUrl(folder: Folder): string | undefined {
-	if (folder.root !== "version") return undefined;
-	return (
+function versionLink(folder: Folder): Item | undefined {
+	const url =
 		folder.index?.url ??
-		folder.children.find((child): child is Item => child.type === "page")?.url
-	);
-}
-
-function versionPageLinks(nodes: readonly Node[], prefix: string): Array<Item> {
-	const entries: Array<{ version: string; node: Folder; url: string }> = [];
-	for (const node of nodes) {
-		if (node.type !== "folder") continue;
-		if (node.root === "version") {
-			const url = editionUrl(node);
-			const version = versionFromFolder(node);
-			if (url && version) entries.push({ version, node, url });
-			continue;
-		}
-		for (const nested of collectNestedVersionEntries(node.children)) {
-			entries.push(nested);
-		}
-	}
-	entries.sort((a, b) => compareVersions(a.version, b.version));
-	return entries.map(({ node, url }) => ({
-		type: "page",
-		$id: `${prefix}:${node.$id}`,
-		name: node.name,
-		url,
-	}));
-}
-
-function collectNestedVersionEntries(
-	nodes: readonly Node[],
-): Array<{ version: string; node: Folder; url: string }> {
-	const entries: Array<{ version: string; node: Folder; url: string }> = [];
-	for (const node of nodes) {
-		if (node.type !== "folder") continue;
-		if (node.root === "version") {
-			const url = editionUrl(node);
-			const version = versionFromFolder(node);
-			if (url && version) entries.push({ version, node, url });
-			continue;
-		}
-		entries.push(...collectNestedVersionEntries(node.children));
-	}
-	return entries;
-}
-
-function flattenPackageChildren(node: Folder, prefix: string): Array<Node> {
-	const versionNodes: Array<Node> = [];
-	const otherNodes: Array<Node> = [];
-	for (const child of node.children) {
-		if (child.type === "folder") {
-			const links = versionPageLinks([child], prefix);
-			if (links.length > 0 && child.root !== "version") {
-				versionNodes.push({
-					type: "folder",
-					$id: `${prefix}:${child.$id}`,
-					name: child.name,
-					defaultOpen: true,
-					children: links,
-				});
-			} else if (links.length > 0) {
-				versionNodes.push(...links);
-			} else {
-				otherNodes.push({ ...child, $id: `${prefix}:${child.$id}` });
-			}
-			continue;
-		}
-		otherNodes.push({ ...child, $id: `${prefix}:${child.$id}` });
-	}
-	return [...versionNodes, ...otherNodes];
-}
-
-/**
- * The tree unversioned package pages (such as a package changelog) show: keeps
- * package roots so the package dropdown stays visible, and flattens `versions/`
- * subfolders into direct links so version subtrees stay collapsed.
- */
-export function packageRootTree(tree: Root): Root {
+		folder.children.find((child): child is Item => child.type === "page")?.url;
+	if (!url) return undefined;
 	return {
-		...tree,
-		$id: PACKAGE_ROOT_TREE_ID,
-		children: tree.children.map((node) => {
-			if (node.type !== "folder" || node.root !== "package") return node;
-			return {
-				...node,
-				$id: `${PACKAGE_ROOT_TREE_ID}:${node.$id}`,
-				children: flattenPackageChildren(node, PACKAGE_ROOT_TREE_ID),
-			};
-		}),
+		type: "page",
+		$id: `overview:${folder.$id}`,
+		name: folder.name,
+		url,
 	};
 }
 
-/**
- * The tree general pages show. Each package becomes an expandable folder whose
- * heading opens its default edition and lists a `Versions` group separately
- * from shared unversioned package pages such as its changelog.
- */
-export function generalTree(tree: Root): Root {
+function packageIndex(folder: Folder, url: string): Item {
+	return {
+		type: "page",
+		$id: `overview:${folder.$id}:index`,
+		name: folder.name,
+		url,
+	};
+}
+
+function collapseVersions(nodes: readonly Node[]): Array<Node> {
+	const collapsed: Array<Node> = [];
+	for (const node of nodes) {
+		if (node.type === "folder" && node.root === "version") {
+			const link = versionLink(node);
+			if (link) collapsed.push(link);
+			continue;
+		}
+		if (node.type === "folder") {
+			collapsed.push({
+				...node,
+				$id: `overview:${node.$id}`,
+				children: collapseVersions(node.children),
+			});
+			continue;
+		}
+		collapsed.push({ ...node, $id: `overview:${node.$id}` });
+	}
+	return collapsed;
+}
+
+/** Collapses `root: "version"` subtrees into direct links and makes package headings clickable. */
+export function collapsedVersionsTree(
+	tree: Root,
+	defaults: Readonly<Record<string, string>>,
+): Root {
 	return {
 		...tree,
-		$id: GENERAL_TREE_ID,
+		$id: OVERVIEW_TREE_ID,
 		children: tree.children.map((node) => {
 			if (node.type !== "folder" || node.root !== "package") return node;
-			const versionEntries = collectNestedVersionEntries(node.children).toSorted((a, b) =>
-				compareVersions(a.version, b.version),
-			);
-			const defaultVer = defaultEdition(versionEntries.map((entry) => entry.version));
-			const defaultUrl =
-				versionEntries.find((entry) => entry.version === defaultVer)?.url ??
-				versionEntries[0]?.url;
-			const { root: _root, ...rest } = node;
+			const pkg = packageSlugFromFolder(node);
+			const defaultVer = pkg ? defaults[pkg] : undefined;
 			return {
-				...rest,
-				$id: `${GENERAL_TREE_ID}:${node.$id}`,
-				...(defaultUrl
-					? {
-							index: {
-								type: "page",
-								$id: `${GENERAL_TREE_ID}:${node.$id}:index`,
-								name: node.name,
-								url: defaultUrl,
-							},
-						}
+				...node,
+				$id: `overview:${node.$id}`,
+				...(pkg && defaultVer
+					? { index: packageIndex(node, `/docs/${pkg}/versions/${defaultVer}`) }
 					: {}),
-				children: flattenPackageChildren(node, GENERAL_TREE_ID),
+				children: collapseVersions(node.children),
 			};
 		}),
 	};

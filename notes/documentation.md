@@ -29,9 +29,12 @@ package versions are coincidental and must not couple their docs.
 
 `packageNavigation` removes file-path projection references (`$ref`) from package root folders
 so switching packages opens that package's default edition instead of projecting across
-packages, and sorts version folders newest-first with `next` listed after released semvers.
-Inside `DocsFrame`, `general`, `package-root`, and `package-version` views use distinct root
-`$id` values so Fumadocs' `TreeContextProvider` swaps sidebars reliably on client transitions.
+packages, places the `Versions` folder (`defaultOpen: true`) ahead of shared package files
+such as `Changelog`, and sorts version folders newest-first with `next` listed after released
+semvers. Inside `DocsFrame`, versioned package pages pass the canonical tree while general
+and unversioned package pages pass `collapsedVersionsTree` (with a distinct root `$id` so
+Fumadocs' `TreeContextProvider` swaps sidebars reliably on client transitions), letting
+Fumadocs hide/show dropdowns natively from the active path.
 
 ## Links, search and static output
 
@@ -39,7 +42,7 @@ Inside `DocsFrame`, `general`, `package-root`, and `package-version` views use d
 
 For `/docs/api`, HTTP responses render its default owner (`/docs/core/versions/<default>/integration`) with a canonical `<link>` and emit `canonicalize: true`. After hydration, browsers holding a fragment (such as `#run-the-command-itself` or `#present-the-command-surface`) redirect client-side to the CLI integration page with that fragment preserved.
 
-Search tags are `<package>/<edition>` for versioned pages, `<package>` plus all of that package's editions for unversioned package pages (so changelogs are searchable within every version scope), and `general` for general docs. `/api/search` attaches scope-aware breadcrumbs (such as `General`, `@packall/<package>`, and `@packall/<package> > <edition>`) so cross-scope results remain distinguishable. Static search index generation skips bare `/docs/<package>` redirect paths. `allowClear: true` and scope tags in `RootProvider` let visitors switch or widen search scopes.
+Search tags are `<package>/<edition>` and `<package>` for versioned pages (plus `latest` on each package's default released edition), `latest`, `<package>`, and all of that package's editions for unversioned package pages (so changelogs stay searchable in every scope), and `general` plus `latest` for general docs. General pages default to `latest`, package-root pages default to `<package>`, and versioned pages default to `<package>/<edition>`. `/api/search` attaches scope-aware breadcrumbs (such as `General`, `@packall/<package>`, and `@packall/<package> > <edition>`) so cross-scope results remain distinguishable. Static search index generation skips bare `/docs/<package>` redirect paths. `allowClear: true` and scope tags in `RootProvider` let visitors switch or clear filters to search all editions including `next`.
 
 `pnpm --filter @packall/web run docs:check` checks disk structure, prerendered HTML, internal
 links, deferred fragment entries, native dropdowns, changelog anchors, and static search queries.

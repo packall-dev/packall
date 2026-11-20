@@ -148,7 +148,7 @@ export function packageSlugFromFolder(folder: Folder): string | undefined {
 }
 
 /** Extracts the version directory slug from a version root folder. */
-export function versionFromFolder(folder: Folder): string | undefined {
+function versionFromFolder(folder: Folder): string | undefined {
 	const sampleUrl = folder.index?.url ?? firstPageUrl(folder.children);
 	if (sampleUrl) {
 		const match = /^\/docs\/[^/]+\/versions\/([^/#?]+)/.exec(sampleUrl);
@@ -260,11 +260,23 @@ export function docsScope(path: string, packageSlugs?: ReadonlySet<string>): Doc
 	return { kind: "general" };
 }
 
-export function docsTag(path: string, packageSlugs?: ReadonlySet<string>): string {
-	const scope = docsScope(path, packageSlugs);
-	if (scope.kind === "package-version") return `${scope.pkg}/${scope.version}`;
-	if (scope.kind === "package-root") return scope.pkg;
-	return "general";
+export function searchIndexTags(
+	path: string,
+	versionsByPackage: Readonly<Record<string, readonly string[]>>,
+	defaults: Readonly<Record<string, string>>,
+): string[] {
+	const scope = docsScope(path, new Set(Object.keys(versionsByPackage)));
+	if (scope.kind === "general") return ["general", "latest"];
+	if (scope.kind === "package-root") {
+		return [
+			"latest",
+			scope.pkg,
+			...(versionsByPackage[scope.pkg] ?? []).map((v) => `${scope.pkg}/${v}`),
+		];
+	}
+	const tags = [`${scope.pkg}/${scope.version}`, scope.pkg];
+	if (defaults[scope.pkg] === scope.version) tags.push("latest");
+	return tags;
 }
 
 export type SearchTagOption = {
@@ -286,6 +298,7 @@ export function searchTagsForPath(pathname: string): {
 					value: `${scope.pkg}/${scope.version}`,
 				},
 				{ name: `@packall/${scope.pkg}`, value: scope.pkg },
+				{ name: "Latest", value: "latest" },
 				{ name: "General", value: "general" },
 			],
 		};
@@ -295,13 +308,17 @@ export function searchTagsForPath(pathname: string): {
 			defaultTag: scope.pkg,
 			tags: [
 				{ name: `@packall/${scope.pkg}`, value: scope.pkg },
+				{ name: "Latest", value: "latest" },
 				{ name: "General", value: "general" },
 			],
 		};
 	}
 	return {
-		defaultTag: "general",
-		tags: [{ name: "General", value: "general" }],
+		defaultTag: "latest",
+		tags: [
+			{ name: "Latest", value: "latest" },
+			{ name: "General", value: "general" },
+		],
 	};
 }
 
@@ -390,30 +407,46 @@ export function searchBreadcrumbs(
 	return packageVersionBreadcrumbs(pkgFolder, pkgLabel, scope.version, cleanUrl);
 }
 
+function orderPackageChildren(node: Folder): void {
+	const versionContainers: Node[] = [];
+	const otherNodes: Node[] = [];
+	for (const child of node.children) {
+		if (child.type !== "folder") {
+			otherNodes.push(child);
+			continue;
+		}
+		const versions = child.children.filter(
+			(item): item is Folder => item.type === "folder" && item.root === "version",
+		);
+		if (versions.length === 0) {
+			otherNodes.push(child);
+			continue;
+		}
+		const others = child.children.filter(
+			(item) => !(item.type === "folder" && item.root === "version"),
+		);
+		versions.sort((a, b) =>
+			compareVersions(
+				versionFromFolder(a) ?? a.$id ?? "",
+				versionFromFolder(b) ?? b.$id ?? "",
+			),
+		);
+		child.defaultOpen = true;
+		child.children = [...versions, ...others];
+		versionContainers.push(child);
+	}
+	node.children = [...versionContainers, ...otherNodes];
+}
+
 export const packageNavigation = {
 	root(tree: Root) {
+		tree.$id ??= "docs";
 		// Package choices use their own defaults; projection is only valid between
 		// versions of the same package, even when packages share a version number.
 		visit(tree, (node) => {
 			if (node.type !== "folder" || node.root !== "package") return;
 			delete node.$ref;
-			for (const child of node.children) {
-				if (child.type !== "folder") continue;
-				const versions = child.children.filter(
-					(item): item is Folder => item.type === "folder" && item.root === "version",
-				);
-				if (versions.length === 0) continue;
-				const others = child.children.filter(
-					(item) => !(item.type === "folder" && item.root === "version"),
-				);
-				versions.sort((a, b) =>
-					compareVersions(
-						versionFromFolder(a) ?? a.$id ?? "",
-						versionFromFolder(b) ?? b.$id ?? "",
-					),
-				);
-				child.children = [...versions, ...others];
-			}
+			orderPackageChildren(node);
 		});
 		return tree;
 	},

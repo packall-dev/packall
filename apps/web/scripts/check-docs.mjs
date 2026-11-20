@@ -221,7 +221,7 @@ assert(
 assert(!general.includes("[grid-area:tabs]"), "General docs must not render top LayoutTabs bar");
 
 const websiteChangelogHtml = readFileSync(new URL("docs/changelog/index.html", output), "utf8");
-assert(websiteChangelogHtml.includes('id="044"'), "Missing website changelog anchor #044");
+assert(websiteChangelogHtml.includes('id="043"'), "Missing website changelog anchor #043");
 assert(
 	!/<button\b[^>]*>\s*(?:\d+\.\d+\.\d+|Next)\s*<\/button>/.test(websiteChangelogHtml),
 	"Website changelog must not render a version selector button",
@@ -253,7 +253,7 @@ assert(
 const websiteChangelogResults = await staticClient({
 	from: "https://docs.test/general-changelog",
 	tag: "general",
-}).search("0.4.4");
+}).search("0.4.3");
 const websiteChangelogHit = websiteChangelogResults.find(
 	(result) => result.type === "page" && result.url === "/docs/changelog",
 );
@@ -262,6 +262,35 @@ assert.deepEqual(
 	websiteChangelogHit.breadcrumbs,
 	["General"],
 	"Website changelog search hit missing General breadcrumb",
+);
+
+const latestResults = await staticClient({
+	from: "https://docs.test/latest",
+	tag: "latest",
+}).search("restricted network");
+const latestIntroHit = latestResults.find(
+	(result) => result.type === "page" && result.url === "/docs",
+);
+assert(latestIntroHit, "Latest search missing introduction");
+assert.deepEqual(
+	latestIntroHit.breadcrumbs,
+	["General"],
+	"Latest search intro missing breadcrumbs",
+);
+
+const latestCliResults = await staticClient({
+	from: "https://docs.test/latest-cli",
+	tag: "latest",
+}).search("Options");
+const latestCliOptionsHit = latestCliResults.find(
+	(result) =>
+		result.type === "page" &&
+		result.url === `/docs/cli/versions/${packages.cli.default}/reference/cli`,
+);
+assert(latestCliOptionsHit, "Latest search missing CLI default options reference");
+assert(
+	latestCliResults.every((result) => !result.url.includes("/versions/next")),
+	"Unreleased next edition leaked into latest search",
 );
 
 const allResults = await staticClient({ from: "https://docs.test/all" }).search("0.6.0");
@@ -335,11 +364,29 @@ async function verifyChangelogSearch(pkg) {
 	);
 }
 
+async function verifyPackageVersionHits(pkg) {
+	const results = await staticClient({ from: `https://docs.test/${pkg}-pkg`, tag: pkg }).search(
+		pkg === "cli" ? "Options" : pkg,
+	);
+	assert(
+		results.some((result) => result.url.startsWith(`/docs/${pkg}/versions/`)),
+		`Package tag search missing versioned pages: ${pkg}`,
+	);
+	assert(
+		results.every((result) => {
+			const scope = docsScope(result.url, packageSlugs);
+			return scope.kind !== "general" && scope.pkg === pkg;
+		}),
+		`Cross-package or general hit leaked into package tag search: ${pkg}`,
+	);
+}
+
 const queries = Object.entries(packages).flatMap(([pkg, info]) =>
 	info.versions.map((version) => ({ pkg, version })),
 );
 await Promise.all(queries.map(verifyVersionSearch));
 await Promise.all(packageDirs.map(verifyChangelogSearch));
+await Promise.all(packageDirs.map(verifyPackageVersionHits));
 
 console.log(
 	`Verified ${pages.length} pages, ${legacyDocsPaths.length} legacy paths and ${queries.length} independent package search contexts.`,
