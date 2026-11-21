@@ -18,6 +18,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { NodeCrypto, NodeServices } from "@effect/platform-node";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
@@ -965,14 +966,28 @@ describe("bundle — the working directory is never touched", () => {
 	// `child.kill("SIGINT")` there maps to `TerminateProcess`, which runs no
 	// handler at all.
 	it("removes its staging directory when the run is interrupted mid-download", async () => {
-		const fiber = Effect.runFork(bundleEffect(["app@1.0.0"], {}, { downloadDelayMs: 2_000 }));
+		await Effect.runPromise(
+			Effect.gen(function* () {
+				const downloading = yield* Deferred.make<void>();
+				// Never completed: every download stays in flight until the interrupt.
+				const release = yield* Deferred.make<void>();
+				const fiber = yield* bundleEffect(
+					["app@1.0.0"],
+					{},
+					{
+						downloadGate: Deferred.succeed(downloading, undefined).pipe(
+							Effect.andThen(Deferred.await(release)),
+						),
+					},
+				).pipe(Effect.forkChild);
 
-		// Long enough to be inside the download phase, well short of the delay.
-		await new Promise((resolve) => setTimeout(resolve, 100));
-		expect(stagingEntries()).toHaveLength(1);
+				yield* Deferred.await(downloading);
+				expect(stagingEntries()).toHaveLength(1);
 
-		await Effect.runPromise(Fiber.interrupt(fiber));
-		expect(stagingEntries()).toEqual([]);
+				yield* Fiber.interrupt(fiber);
+				expect(stagingEntries()).toEqual([]);
+			}),
+		);
 	});
 });
 

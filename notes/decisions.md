@@ -296,3 +296,70 @@ Effect rather than being re-implemented.
 
 It is not a repository default. Every optional field is already written `?: T | undefined`,
 so the distinction it draws would cost churn without buying anything.
+
+## Timing tests: virtual time for backoff, signals for readiness
+
+A wait in a test means one of three things, and each has its own tool:
+
+- **Elapsed time** that the code under test measures with Effect's `Clock`: backoff and
+  deadlines. `TestClock.adjust` advances it, and `it.effect` provides a fresh `TestClock` per
+  test.
+- **Readiness**: a guess that work has reached some point. A `Deferred` (or a `Queue`, for a
+  sequence of events) that the work completes when it gets there replaces the guess.
+- **Host timers** that Effect's clock does not drive: Undici's connect timer, `setInterval`,
+  `setTimeout`, `Date.now`, sockets and browser timers. These stay live or get an injected
+  time source.
+
+The alternative was the state before: real sleeps shrunk to a few milliseconds, and pauses long
+enough that the work had probably arrived. Those tests could not check a boundary, a backoff
+had to be made unrealistically short to keep the suite fast, and a slow machine could fail
+them.
+
+### Where it applies
+
+| Test                                                                 | Wait                                     | Now                                                                                                          |
+| -------------------------------------------------------------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `npm/test/retry.test.ts`, the `retrying` tests that back off         | Backoff, once a jittered 1–2 ms policy   | A 100 ms policy with jitter pinned to its ceiling; each retry is taken from a `Queue` and its delay advanced |
+| `npm/test/timeouts.test.ts`                                          | The `withTimeout` ceiling                | Four `TestClock` cases, including a failure that must not wait out the ceiling                               |
+| `npm/test/registries.test.ts`, "stops on a timeout under a fallback" | A live 50 ms request ceiling             | The fake client signals when asked; the test advances the 10 s default                                       |
+| `pypi/test/registry.test.ts`, retry and timeout                      | Untested: every test used `retries: 0`   | A 503 retried after 400 and 800 ms, and a request ceiling reached                                            |
+| `core/test/bundle.test.ts`, interrupted mid-download                 | `setTimeout(100)`, guessing at readiness | The fake registry's `downloadGate` signals that a download is in flight                                      |
+
+The bundle test needs no clock at all, only the signal: neither advancing time nor yielding to
+the scheduler proves that asynchronous filesystem work has reached the download. Its run is
+forked from one parent Effect, so a failed assertion interrupts it too.
+
+Two rules hold in every converted test. A test awaits a signal before it advances the clock,
+because `onRetry` and the fake client run before the sleep they precede is registered, and
+`TestClock.adjust` does not wait for I/O. And Vitest's own timeout stays the watchdog: a missing
+signal, or an advance one millisecond short, hangs the test until it fires. Each conversion was
+checked that way, by advancing too little or by restoring `race` in place of `raceFirst`.
+
+`scheduleFor` is also tested as a property: `it.effect.prop` generates policies from Schemas and
+checks that each delay stays within its backoff and the cap. A generated input suits a pure
+function with an invariant; a sequence of events in time is still better written out.
+
+### Cost
+
+The converted tests are longer: the notification test went from 16 to about 25 lines, because
+it now checks each boundary. `it.effect` took away the `Effect.runPromise` wrapper and the
+explicit `TestClock.layer()`. The bundle test fell from about 126 ms to about 30 ms; the retry
+tests slept only a few milliseconds before, and show no measurable change. What the change buys
+is determinism, and timeout tests that cover a ten-second ceiling without waiting for it.
+
+### Host timing that stays live
+
+`TestClock` replaces Effect's `Clock` and nothing else. The Undici dispatcher's connect ceiling,
+and process exit after an unanswered connection, need a live test against a local fixture that
+withholds the handshake, with an outside watchdog on process exit. Effect interruption alone does
+not show that a socket closed, so request abort needs a live test against a local server too.
+Neither has timing coverage yet.
+
+`cli-core/test/renderer.test.ts` already drives frames and ETA through an injected `now` and
+`tick`; the default `setInterval` and its `.unref()` would need a small Node test of its own.
+`cli-core/src/run.ts` reads `Date.now` for summaries, and its tests assert only a nonnegative
+elapsed value. `apps/web/test/archiver.test.ts` pauses 50 ms after an interrupt to show that a
+reader does _not_ open a file; no signal can prove an absence, so that pause stays. The web
+runner's two-second copy feedback belongs to DOM tests, which can use Vitest's fake timers. Host
+fake timers stay off around Effect and Node networking, where two independent fake clocks would
+hide what the live tests exist to show.

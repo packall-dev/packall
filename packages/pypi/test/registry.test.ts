@@ -1,9 +1,13 @@
 import { NodeCrypto } from "@effect/platform-node";
 import { describe, expect, it } from "@effect/vitest";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientError from "effect/http/HttpClientError";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
+import * as Queue from "effect/Queue";
+import { TestClock } from "effect/testing";
 
 import type { FileMetadata } from "@packall/core";
 import type { PypiEdgeMetadata } from "../src/metadata/core-metadata.js";
@@ -537,6 +541,77 @@ describe("the PyPI backend", () => {
 			yield* Effect.flip(service.packument("requests", INDEX));
 
 			expect(asked).toEqual([`${INDEX}requests/`]);
+		}),
+	);
+
+	it.effect("retries a 503 after 400 ms and then 800 ms, and reads the page it gets", () =>
+		Effect.gen(function* () {
+			const index = makeFakeIndex([recorded("requests")]);
+			const asked = yield* Queue.unbounded<void>();
+			let requests = 0;
+			const service = yield* makeBackend({ indexes: [INDEX], retries: 2 }).pipe(
+				Effect.provideService(
+					HttpClient.HttpClient,
+					HttpClient.make((request) => {
+						requests += 1;
+						return Queue.offer(asked, undefined).pipe(
+							Effect.andThen(
+								requests <= 2
+									? Effect.succeed(
+											HttpClientResponse.fromWeb(
+												request,
+												new Response(null, { status: 503 }),
+											),
+										)
+									: index.client.execute(request),
+							),
+						);
+					}),
+				),
+			);
+			const fiber = yield* service.packument("requests", INDEX).pipe(Effect.forkChild);
+
+			for (const delayMs of [400, 800]) {
+				yield* Queue.take(asked);
+				yield* TestClock.adjust(delayMs - 1);
+				expect(yield* Queue.size(asked)).toBe(0);
+				yield* TestClock.adjust(1);
+			}
+			yield* Queue.take(asked);
+
+			expect(Object.keys((yield* Fiber.join(fiber)).versions)).toContain("2.32.3");
+			expect(requests).toBe(3);
+		}),
+	);
+
+	it.effect("gives up on an index that never answers once the request timeout passes", () =>
+		Effect.gen(function* () {
+			const asked = yield* Deferred.make<void>();
+			const service = yield* makeBackend({
+				indexes: [INDEX],
+				retries: 0,
+				requestTimeoutMs: 5_000,
+			}).pipe(
+				Effect.provideService(
+					HttpClient.HttpClient,
+					HttpClient.make(() =>
+						Deferred.succeed(asked, undefined).pipe(Effect.andThen(Effect.never)),
+					),
+				),
+			);
+			const fiber = yield* service
+				.packument("requests", INDEX)
+				.pipe(Effect.flip, Effect.forkChild);
+
+			yield* Deferred.await(asked);
+			yield* TestClock.adjust(4_999);
+			expect(fiber.pollUnsafe()).toBeUndefined();
+			yield* TestClock.adjust(1);
+
+			expect(yield* Fiber.join(fiber)).toMatchObject({
+				_tag: "RegistryUnreachableError",
+				timeoutMs: 5_000,
+			});
 		}),
 	);
 
