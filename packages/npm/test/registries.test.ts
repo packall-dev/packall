@@ -34,6 +34,7 @@ import {
 import type { NpmRegistryOptions } from "../src/registry.js";
 import { layer } from "../src/registry.js";
 import { noRetry } from "../src/retry.js";
+import { DEFAULT_REQUEST_TIMEOUT } from "../src/timeouts.js";
 import { defined } from "./defined.js";
 
 const MIRROR = "https://mirror.example/";
@@ -141,8 +142,6 @@ const published = (versions: ReadonlyArray<string>): Response =>
 
 const PACKUMENT = "@acme%2fui";
 
-const REQUEST_TIMEOUT_MS = 10_000;
-
 /**
  * Runs `effect` against a backend built from `options`, whose requests are
  * answered from `answers` by URL. A URL with no answer is a 404.
@@ -169,7 +168,6 @@ const running = <A>(
 					...options,
 					skipPreflight: true,
 					retry: noRetry,
-					requestTimeoutMs: REQUEST_TIMEOUT_MS,
 				}),
 			}),
 		),
@@ -275,7 +273,7 @@ describe("the npm backend's registries", () => {
 			).pipe(Effect.forkChild);
 
 			yield* Deferred.await(asked);
-			yield* TestClock.adjust(REQUEST_TIMEOUT_MS);
+			yield* TestClock.adjust(DEFAULT_REQUEST_TIMEOUT);
 			const { failure, urls } = yield* Fiber.join(fiber);
 
 			expect.soft(failure).toBeInstanceOf(RegistryUnreachableError);

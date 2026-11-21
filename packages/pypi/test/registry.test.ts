@@ -604,7 +604,9 @@ describe("the PyPI backend", () => {
 				.pipe(Effect.flip, Effect.forkChild);
 
 			yield* Deferred.await(asked);
-			yield* TestClock.adjust(5_000);
+			yield* TestClock.adjust(4_999);
+			expect(fiber.pollUnsafe()).toBeUndefined();
+			yield* TestClock.adjust(1);
 
 			expect(yield* Fiber.join(fiber)).toMatchObject({
 				_tag: "RegistryUnreachableError",
