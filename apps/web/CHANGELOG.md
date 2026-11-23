@@ -1,5 +1,30 @@
 # @packall/web
 
+## 0.5.0
+
+### Minor Changes
+
+- 347a422: Version package docs by release alongside `next` and per-package changelogs, while general guides
+  stay under `/docs`. Search filters by version and shows breadcrumbs on results. Old doc links
+  redirect.
+
+### Patch Changes
+
+- 13379a3: Stop browser runs once downloads pass half of the tab's 2.1 GB filesystem instead of failing at the
+  end. Out-of-space errors now suggest narrowing `--platform`, splitting runs, or running locally with
+  `npx` rather than `--layout single`.
+- 6069b43: Submitting a package already in the Packages list now shows an accessible notice beside the input
+  instead of ignoring it, and keeps the text in the field. A Clear packages button empties the list.
+- 90e00be: Redesign the link preview images for the home page, runner and docs. Each now has its own layout and
+  heading.
+- cd166ef: Runner analytics now record a failure reason from a fixed list, whether a run read an attached file,
+  and whether a download was separate files or a ZIP. The runner never sends error messages, file
+  names or paths, and `/privacy` describes what it counts.
+- Updated dependencies [f108bbc]
+  - @packall/cli@0.6.1
+  - @packall/core@0.6.1
+  - @packall/registry-npm@0.6.1
+
 ## 0.4.3
 
 ### Patch Changes
