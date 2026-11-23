@@ -4,28 +4,22 @@
 
 ### Minor Changes
 
-- 347a422: Each package now has versioned docs at `/docs/<package>/versions/<version>`, `next` for unreleased
-  changes, and a changelog at `/docs/<package>/changelog`. Getting started, guides, troubleshooting
-  and the site changelog stay under `/docs`. Search starts in the version you are reading and can
-  switch to the whole package, latest docs or general guides. Results show breadcrumbs. Old doc links
-  redirect to the new pages.
+- 347a422: Version package docs by release alongside `next` and per-package changelogs, while general guides
+  stay under `/docs`. Search filters by version and shows breadcrumbs on results. Old doc links
+  redirect.
 
 ### Patch Changes
 
-- 13379a3: A run in the browser runner stops downloading once its downloads pass half of the tab's 2.1 GB
-  filesystem. Every layout writes a second copy of the downloads before it finishes, and that copy is
-  usually about as large as they are, so such a run would almost always fail at the end. When a run
-  stops there, or fills the filesystem, the runner says how much the tab holds and offers three ways
-  out: narrow `--platform`, split the packages across several runs and delete each finished bundle
-  before the next, or run the same command on your machine with `npx`, quoted so bash, zsh and
-  PowerShell read every argument literally. The message no longer suggests `--layout single` to a run
-  that already uses it.
-- 6069b43: Pressing Enter on a package already in the Packages list now says so, in text beside the field that
-  screen readers announce, instead of doing nothing. The text stays in the input. A Clear packages
-  button at the end of the Packages heading empties the list.
+- 13379a3: Stop browser runs once downloads pass half of the tab's 2.1 GB filesystem instead of failing at the
+  end. Out-of-space errors now suggest narrowing `--platform`, splitting runs, or running locally with
+  `npx` rather than `--layout single`.
+- 6069b43: Submitting a package already in the Packages list now shows an accessible notice beside the input
+  instead of ignoring it, and keeps the text in the field. A Clear packages button empties the list.
 - 90e00be: Redesign the link preview images for the home page, runner and docs. Each now has its own layout and
   heading.
-- cd166ef: The runner's usage counts now say why a run failed, as one word from a fixed list such as `auth`, `not-found` or `unreachable`, with `unknown` when the failure names no kind. They also say whether the run read an attached file and whether a download was separate files or one ZIP. Error messages, file names and paths are never sent. The privacy page lists each new value.
+- cd166ef: Runner analytics now record a failure reason from a fixed list, whether a run read an attached file,
+  and whether a download was separate files or a ZIP. The runner never sends error messages, file
+  names or paths, and `/privacy` describes what it counts.
 - Updated dependencies [f108bbc]
   - @packall/cli@0.6.1
   - @packall/core@0.6.1
