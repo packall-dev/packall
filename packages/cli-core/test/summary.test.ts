@@ -16,9 +16,16 @@ describe("quoteArgument", () => {
 		["https://npm.example/$team/", "'https://npm.example/$team/'"],
 		["a`b", "'a`b'"],
 		['say "$x"', `'say "$x"'`],
+	])("writes %s as %s", (argument, written) => {
+		expect(quoteArgument(argument)).toBe(written);
+	});
+
+	// No one quoting keeps both a single quote and `$` literal in bash and PowerShell alike, so
+	// the shell still expands these. This pins the known limit; it is not the output we want.
+	it.each([
 		["it's $x", `"it's $x"`],
 		["team’s $x", '"team’s $x"'],
-	])("writes %s as %s", (argument, written) => {
+	])("leaves %s expandable, as %s", (argument, written) => {
 		expect(quoteArgument(argument)).toBe(written);
 	});
 });
