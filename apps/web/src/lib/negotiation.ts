@@ -87,20 +87,21 @@ export async function negotiate(negotiation: Negotiation): Promise<Response> {
 
 	const url = new URL(request.url);
 	const representation = await represent(url);
+	// HEAD gets the headers GET would, and no body.
+	const inMarkdown = (body: string, status: number) =>
+		markdownResponse(request.method === "HEAD" ? null : body, status, markdown.mediaType);
 	switch (representation.kind) {
 		case "markdown":
-			return markdownResponse(representation.body, 200, markdown.mediaType);
+			return inMarkdown(representation.body, 200);
 		case "redirect":
 			return new Response(null, {
 				status: 307,
 				headers: { location: representation.href, vary: "Accept" },
 			});
 		case "missing":
-			return markdownResponse(notFoundMarkdown(url), 404, markdown.mediaType);
+			return inMarkdown(notFoundMarkdown(url), 404);
 		case "html-only":
-			return html > 0
-				? asHtml()
-				: markdownResponse(htmlOnlyMarkdown(url), 406, markdown.mediaType);
+			return html > 0 ? asHtml() : inMarkdown(htmlOnlyMarkdown(url), 406);
 	}
 }
 
@@ -112,7 +113,7 @@ function acceptingHtml(request: Request) {
 	return new Request(request, { headers });
 }
 
-function markdownResponse(body: string, status: number, mediaType: string) {
+function markdownResponse(body: string | null, status: number, mediaType: string) {
 	return new Response(body, {
 		status,
 		headers: { "content-type": `${mediaType}; charset=utf-8`, vary: "Accept" },

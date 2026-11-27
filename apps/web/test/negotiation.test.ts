@@ -156,3 +156,26 @@ it("sends non-GET requests to the renderer as they came", async () => {
 
 	expect(rendered).toStrictEqual(["text/markdown"]);
 });
+
+it.each([
+	[page, 200],
+	[{ kind: "missing" }, 404],
+	[{ kind: "html-only" }, 406],
+] as const)(
+	"answers HEAD for %o with the GET status and headers and no body",
+	async (representation, status) => {
+		const response = await negotiate({
+			request: new Request("https://packall.test/", {
+				method: "HEAD",
+				headers: { accept: "text/markdown" },
+			}),
+			represent: async () => representation,
+			render: async () => new Response(""),
+		});
+
+		expect.soft(response.status).toBe(status);
+		expect.soft(response.headers.get("content-type")).toBe("text/markdown; charset=utf-8");
+		expect.soft(response.headers.get("vary")).toBe("Accept");
+		expect.soft(response.body).toBeNull();
+	},
+);
