@@ -2,48 +2,73 @@ stages:
     - validate
     - release
 
+# The pnpm store, kept between pipelines until `pnpm-lock.yaml` changes. Only
+# `validate` uploads it; every other job reads it.
+.pnpm-store: &pnpm-store
+    key:
+        files:
+            - pnpm-lock.yaml
+    paths:
+        - .pnpm-store
+    policy: pull
+
 default:
     image: node:24.18.0
+    cache: *pnpm-store
     before_script:
         - corepack enable
-        - pnpm install --frozen-lockfile
+        - pnpm install --frozen-lockfile --prefer-offline --store-dir .pnpm-store
 
+# Knip is advisory: its findings exit with 3, which marks the job with a warning
+# and blocks nothing. `verify` is forced to 1 so a failure there can never pass
+# as a warning.
 validate:
     stage: validate
+    cache:
+        <<: *pnpm-store
+        policy: pull-push
+    allow_failure:
+        exit_codes: [3]
     rules:
         - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
         - if: "$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH"
         - if: '$CI_COMMIT_BRANCH == "next"'
     script:
-        - pnpm verify
+        - pnpm run verify || exit 1
+        - pnpm run knip || exit 3
 
 # Installs the packed packages with npm into an empty directory and starts the CLI,
-# on each Node line the published package supports.
+# on the lowest Node version of each line `engines` accepts. A merge request runs
+# it only when it changes what gets packed or how it is installed.
 install-smoke:
     stage: validate
     image: node:$NODE_VERSION
     parallel:
         matrix:
-            # `22` and `24` are the newest release of each line, so the exact
-            # versions are what run the lower bounds of `engines`.
-            - NODE_VERSION: ["22.22.2", "22", "24.15.0", "24"]
+            - NODE_VERSION: ["22.22.2", "24.15.0"]
     rules:
         - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+          changes:
+              - packages/**/*
+              - package.json
+              - pnpm-lock.yaml
+              - pnpm-workspace.yaml
+              - scripts/install-smoke.mjs
+              - .gitlab-ci.yml
         - if: "$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH"
         - if: '$CI_COMMIT_BRANCH == "next"'
     script:
         - pnpm run install-smoke
 
-# Advisory: a failure marks the job with a warning and blocks nothing after it.
-knip:
-    stage: validate
-    allow_failure: true
+# The same, on the newest release of each line, after a merge.
+install-smoke-latest:
+    extends: install-smoke
+    parallel:
+        matrix:
+            - NODE_VERSION: ["22", "24"]
     rules:
-        - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
         - if: "$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH"
         - if: '$CI_COMMIT_BRANCH == "next"'
-    script:
-        - pnpm run knip
 
 # Advisory, and only on merge requests: the audit reports what the merge request
 # introduces, measured against the merge base with its target branch.

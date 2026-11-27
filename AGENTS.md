@@ -44,8 +44,8 @@ rotate. Tagging is left to the step above, which is why the script passes `--no-
 
 **`next` publishes nothing; the ecosystems release ships from it once, to `latest`.** It is cut from
 `main`, carries `.changeset/pre.json` with the tag `beta`, and every ecosystems merge request
-targets it; `main` keeps releasing stable versions and is merged into `next` regularly. `validate`,
-`install-smoke`, `knip` and `release` all run on a push to `next`. **No `pnpm run version` commit
+targets it; `main` keeps releasing stable versions and is merged into `next` regularly. `validate`
+(Knip included), `install-smoke` and `release` all run on a push to `next`. **No `pnpm run version` commit
 lands on `next`:** the versions in the tree are the ones the registry already has, so `release` is a
 no-op, and a version commit would publish a `-beta.N` prerelease under the `beta` dist-tag. A
 package new to `next` has a version the registry does not have, so it carries `"private": true`,
