@@ -125,12 +125,14 @@ export const relativeToCwd = (target: string, tty: Tty.Service): string => {
  *
  * An argument holding `$` or a backtick goes in single quotes, since bash and
  * PowerShell both expand those inside double quotes: `"https://npm.example/$team/"`
- * pastes as `https://npm.example//`. One that also holds `'` stays in double quotes.
+ * pastes as `https://npm.example//`. One that also holds a single quote stays in
+ * double quotes, where the shell still expands it. PowerShell reads `‘`, `’`, `‚` and `‛`
+ * as single quotes too.
  */
 export const quoteArgument = (argument: string): string =>
 	/^[\w.@/^~=-]+$/.test(argument) && !argument.startsWith("@")
 		? argument
-		: /[$`]/.test(argument) && !argument.includes("'")
+		: /[$`]/.test(argument) && !/['\u2018-\u201B]/.test(argument)
 			? `'${argument}'`
 			: `"${argument.replace(/"/g, '\\"')}"`;
 

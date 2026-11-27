@@ -17,6 +17,7 @@ describe("quoteArgument", () => {
 		["a`b", "'a`b'"],
 		['say "$x"', `'say "$x"'`],
 		["it's $x", `"it's $x"`],
+		["team’s $x", '"team’s $x"'],
 	])("writes %s as %s", (argument, written) => {
 		expect(quoteArgument(argument)).toBe(written);
 	});
