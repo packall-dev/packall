@@ -268,7 +268,7 @@ describe("generated versions", () => {
 		({ a, b, c }) => {
 			const [x, y, z] = [normalForm(a), normalForm(b), normalForm(c)] as const;
 
-			expect(sign(compareVersions(x, y))).toBe(-sign(compareVersions(y, x)));
+			expect(sign(compareVersions(x, y))).toBe(sign(-compareVersions(y, x)));
 			expect(compareVersions(x, y) === 0).toBe(versionIdentity(x) === versionIdentity(y));
 			for (const [p, q, r] of [
 				[x, y, z],
