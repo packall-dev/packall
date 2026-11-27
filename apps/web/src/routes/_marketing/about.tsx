@@ -22,7 +22,7 @@ function AboutRoute() {
 		<ProsePage
 			title={"About packall"}
 			lead={
-				"packall bundles npm packages and everything they depend on into verified tarballs, so a network that cannot reach the public registry can still install them."
+				"packall bundles npm packages and everything they depend on into tarballs, so a network that cannot reach the public registry can still install them."
 			}
 		>
 			<ProseSection title={"What it does"}>
@@ -30,8 +30,10 @@ function AboutRoute() {
 					You name the packages, or point it at a <Code>package.json</Code>, a lockfile or
 					a list of approved specs. packall resolves each one and its complete dependency
 					closure, downloads every tarball once, and checks each against the checksum the
-					registry advertised. It writes bundles laid out the way a registry serves them,
-					so they import into Artifactory, Nexus or Verdaccio without path rewriting.
+					registry advertised. A package whose registry advertised no usable checksum is
+					still bundled, and the run reports it as unverified. It writes bundles laid out
+					the way a registry serves them, so they import into Artifactory, Nexus or
+					Verdaccio without path rewriting.
 				</p>
 				<p>
 					Each bundle carries <Code>bundle-manifest.json</Code>, which records every

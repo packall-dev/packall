@@ -69,6 +69,12 @@ describe("llmsTxt", () => {
 		expect.soft(text).toContain(`/docs/registry-npm/versions/${editions["registry-npm"]}/api`);
 	});
 
+	it("names the editions it links and how to check them against npm", () => {
+		expect.soft(text).toContain(`@packall/cli ${editions.cli}`);
+		expect.soft(text).toContain("`npm view @packall/cli version`");
+		expect.soft(text).not.toContain("current release");
+	});
+
 	it("ends with the documentation index it was given", () => {
 		expect(text.trimEnd().endsWith("- [Introduction](https://packall.example/docs)")).toBe(
 			true,
