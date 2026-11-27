@@ -6,7 +6,7 @@ export type IssueTemplate = "bug" | "docs" | "feature";
 type NewIssue = {
 	readonly template?: IssueTemplate;
 	readonly title?: string;
-	/** Visible only to the project's maintainers, for security reports. */
+	/** Visible only to people with sufficient project permissions, for security reports. */
 	readonly confidential?: boolean;
 };
 

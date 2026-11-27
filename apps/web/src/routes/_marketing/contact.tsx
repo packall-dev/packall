@@ -73,8 +73,8 @@ function ContactRoute() {
 					<ExternalLink href={newIssueUrl({ confidential: true })}>
 						confidential issue
 					</ExternalLink>
-					, which only the project's maintainers can read. Check that{" "}
-					<ProseStrong>This issue is confidential</ProseStrong> is ticked before you
+					, which is visible only to people with sufficient project permissions. Check
+					that <ProseStrong>This issue is confidential</ProseStrong> is ticked before you
 					submit, and never report one in a public issue or merge request. The{" "}
 					<ExternalLink href={`${appConfig.source.url}/-/blob/main/SECURITY.md`}>
 						security policy

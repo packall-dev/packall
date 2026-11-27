@@ -9,8 +9,8 @@ Security fixes go into the latest published `0.x` release of `@packall/cli`, `@p
 
 Open a [confidential issue](https://gitlab.com/yl-packall/packall/-/issues/new?issue[confidential]=true)
 on GitLab. Check that **This issue is confidential** is ticked before you submit, so the report is
-visible only to the project's maintainers. Please do not report vulnerabilities in public issues
-or merge requests.
+visible only to people with sufficient project permissions. Please do not report vulnerabilities
+in public issues or merge requests.
 
 Include what you can of:
 
