@@ -4,6 +4,7 @@ import type { AdvancedIndex } from "fumadocs-core/search/server";
 
 import { source } from "@/features/docs";
 import {
+	indexablePages,
 	packageDefaultsFromTree,
 	packageVersionsFromTree,
 	searchBreadcrumbs,
@@ -17,12 +18,7 @@ const server = createSearchAPI("advanced", {
 		const versionsByPackage = packageVersionsFromTree(tree);
 		const defaults = packageDefaultsFromTree(tree);
 		const packageSlugs = new Set(Object.keys(versionsByPackage));
-
-		// Skip bare `/docs/<package>` stub pages if any exist so package searches
-		// land on real content rather than redirect entries.
-		const pages = source
-			.getPages()
-			.filter((page) => !(page.slugs.length === 1 && packageSlugs.has(page.slugs[0] ?? "")));
+		const pages = indexablePages(source.getPages(), packageSlugs);
 
 		return Promise.all(
 			pages.map(async (page): Promise<AdvancedIndex> => {

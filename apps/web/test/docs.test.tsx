@@ -19,6 +19,7 @@ import { DocsSearchDialog } from "../src/features/docs/search-dialog";
 import {
 	compareVersions,
 	defaultEdition,
+	docsPageTitle,
 	docsScope,
 	packageDefaultsFromTree,
 	packageNavigation,
@@ -231,6 +232,17 @@ it("classifies scopes, search tags, and UI scope switchers", () => {
 			{ name: "General", value: "general" },
 		],
 	});
+});
+
+it.each([
+	["Getting started", "/docs/getting-started", "Getting started"],
+	["Changelog", "/docs/changelog", "Changelog"],
+	["Changelog", "/docs/cli/changelog", "Changelog · @packall/cli"],
+	["Overview", "/docs/cli/versions/1.7.0", "Overview · @packall/cli 1.7.0"],
+	["node", "/docs/core/versions/next/api/node", "node · @packall/core next"],
+	["@packall/cli", "/docs/cli/versions/1.7.0/api", "@packall/cli 1.7.0"],
+])("titles %s at %s as %s", (title, path, expected) => {
+	expect(docsPageTitle(title, path)).toBe(expected);
 });
 
 it("builds scope-aware search breadcrumbs for general, package-root, and versioned pages", () => {
