@@ -58,7 +58,7 @@ describe("llmsTxt", () => {
 	const text = llmsTxt({ url, docsIndex: "- [Introduction](https://packall.example/docs)" });
 
 	it("names no version, so a release leaves it unchanged", () => {
-		expect(text).not.toMatch(/d+.d+.d+/);
+		expect(text).not.toMatch(/\b\d+\.\d+\.\d+\b/);
 	});
 
 	it.each(["/run", "/about", "/contact", "/privacy"])("links %s on the site", (path) => {
