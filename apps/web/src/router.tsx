@@ -15,11 +15,3 @@ export function getRouter() {
 		stringifySearch,
 	});
 }
-
-declare module "@tanstack/react-router" {
-	// oxlint-disable-next-line typescript/consistent-type-definitions -- declaration merging needs an interface
-	interface StaticDataRouteOption {
-		/** `false` keeps a page that renders out of `/sitemap.xml`. */
-		sitemap?: false;
-	}
-}

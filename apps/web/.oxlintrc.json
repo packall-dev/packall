@@ -28,6 +28,15 @@
 			}
 		},
 		{
+			// Declaration merging, such as adding a field to a library's route options, only works
+			// on an interface, and only in a module, which a bare `export {}` makes the file.
+			"files": ["src/**/*.d.ts"],
+			"rules": {
+				"typescript/consistent-type-definitions": "off",
+				"unicorn/require-module-specifiers": "off"
+			}
+		},
+		{
 			// Vendored shadcn output. Editing it to satisfy a rule would be
 			// reverted by the next `shadcn add`, and would bury the genuine local
 			// edits — see the LOCAL CHANGE markers — under style corrections.
