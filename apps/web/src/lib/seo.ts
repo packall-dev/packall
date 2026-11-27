@@ -10,12 +10,14 @@ type Options = {
 	imageAlt: string;
 	/** A schema.org object, written into the page as JSON-LD. */
 	structuredData?: Record<string, unknown>;
+	/** Linked as the page's `text/markdown` alternate. */
+	markdownPath?: string;
 };
 
 const siteUrl: string = import.meta.env.VITE_SITE_URL || appConfig.url;
 
 export function seo(options: Options) {
-	const { title, description, path, image, imageAlt, structuredData } = options;
+	const { title, description, path, image, imageAlt, structuredData, markdownPath } = options;
 	const url = absoluteUrl(path);
 	const imageUrl = absoluteUrl(image);
 
@@ -40,7 +42,12 @@ export function seo(options: Options) {
 			{ name: "twitter:image:alt", content: imageAlt },
 			...(structuredData ? [{ "script:ld+json": structuredData }] : []),
 		],
-		links: [{ rel: "canonical", href: url }],
+		links: [
+			{ rel: "canonical", href: url },
+			...(markdownPath
+				? [{ rel: "alternate", type: "text/markdown", href: absoluteUrl(markdownPath) }]
+				: []),
+		],
 	};
 }
 

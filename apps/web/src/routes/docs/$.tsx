@@ -7,7 +7,13 @@ import {
 } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { useFumadocsLoader } from "fumadocs-core/source/client";
-import { DocsBody, DocsDescription, DocsPage, DocsTitle } from "fumadocs-ui/layouts/docs/page";
+import {
+	DocsBody,
+	DocsDescription,
+	DocsPage,
+	DocsTitle,
+	MarkdownCopyButton,
+} from "fumadocs-ui/layouts/docs/page";
 
 import { Suspense, use, useEffect } from "react";
 
@@ -17,6 +23,7 @@ import { canonicalizeDocsEntry, resolveDocsEntry } from "@/features/docs/entry";
 import type { DocsLocation } from "@/features/docs/entry";
 import { docsPageTitle, packageDefaultsFromTree } from "@/features/docs/versions";
 import { DocsFrame } from "@/layouts/docs";
+import { markdownPath } from "@/lib/markdown";
 import { LINK_PREVIEWS_PATH, seo } from "@/lib/seo";
 
 export const Route = createFileRoute("/docs/$")({
@@ -40,6 +47,7 @@ export const Route = createFileRoute("/docs/$")({
 						title: `${docsPageTitle(loaderData.title, loaderData.canonicalPath)} | ${appConfig.name} docs`,
 						description: loaderData.description,
 						path: loaderData.canonicalPath,
+						markdownPath: markdownPath(loaderData.canonicalPath),
 					}
 				: {
 						title: `${appConfig.name} documentation`,
@@ -77,17 +85,18 @@ const serverLoader = createServerFn({ method: "GET" })
 
 type ContentProps = {
 	path: string;
+	canonicalPath: string;
 };
 
 function Content(props: ContentProps) {
-	const { path } = props;
+	const { path, canonicalPath } = props;
 
 	const page = docs.getPage(path);
 	if (!page) throw new Error(`unknown page: ${path}`);
 
 	const { toc } = use(page.load());
 	const MDX = page.body;
-	const feedback = <PageFeedback title={page.title} />;
+	const feedback = <PageFeedback key={canonicalPath} path={canonicalPath} title={page.title} />;
 
 	return (
 		<DocsPage
@@ -98,9 +107,12 @@ function Content(props: ContentProps) {
 			{!page.hidePageHeader && (
 				<>
 					<DocsTitle>{page.title}</DocsTitle>
-					<DocsDescription>{page.description}</DocsDescription>
+					<DocsDescription className={"mb-0"}>{page.description}</DocsDescription>
 				</>
 			)}
+			<div className={"flex flex-row items-center gap-2 border-b pb-6"}>
+				<MarkdownCopyButton markdownUrl={markdownPath(canonicalPath)} />
+			</div>
 			<DocsBody>
 				<MDX components={useMDXComponents()} />
 			</DocsBody>
@@ -122,7 +134,7 @@ function Page() {
 	return (
 		<DocsFrame pageUrl={canonicalPath} tree={pageTree}>
 			<Suspense>
-				<Content path={path} />
+				<Content canonicalPath={canonicalPath} path={path} />
 			</Suspense>
 		</DocsFrame>
 	);

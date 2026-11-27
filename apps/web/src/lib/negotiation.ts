@@ -105,6 +105,34 @@ export async function negotiate(negotiation: Negotiation): Promise<Response> {
 	}
 }
 
+type MarkdownFile = {
+	readonly request: Request;
+	readonly representation: Representation;
+	/** The Markdown file of a redirect's target page. */
+	readonly fileOf: (pagePath: string) => string;
+};
+
+/** Answers a request for a page's `.md`. A page with no Markdown form gets a 404, never HTML. */
+export function markdownFile(file: MarkdownFile): Response {
+	const { request, representation, fileOf } = file;
+	const url = new URL(request.url);
+	const body = (text: string) => (request.method === "HEAD" ? null : text);
+	switch (representation.kind) {
+		case "markdown":
+			return markdownResponse(body(representation.body), 200, "text/markdown");
+		case "redirect": {
+			const target = new URL(representation.href, url);
+			return new Response(null, {
+				status: 307,
+				headers: { location: `${fileOf(target.pathname)}${target.search}` },
+			});
+		}
+		case "missing":
+		case "html-only":
+			return markdownResponse(body(notFoundMarkdown(url)), 404, "text/markdown");
+	}
+}
+
 // The router answers only requests that name `text/html` or `*/*`, reads no
 // weights, and matches case-sensitively, so the decision is made here.
 function acceptingHtml(request: Request) {

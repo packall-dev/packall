@@ -47,8 +47,11 @@ Search tags are `<package>/<edition>` and `<package>` for versioned pages (plus 
 A request whose `Accept` prefers `text/markdown` or `text/x-markdown` to HTML gets Markdown at the
 same URL, typed as the Markdown type it weighed highest, and a tie goes to Markdown. HTML takes
 its weight from the most specific range that matches it, and Markdown counts only where a range
-names it. Docs pages send Fumadocs' processed Markdown (`includeProcessedMarkdown`). `/` sends
-the docs introduction followed by the landing page's questions. A missing page is still a 404,
+names it. Docs pages send Fumadocs' processed Markdown (`includeProcessedMarkdown`) under front
+matter giving the title, description, canonical `url` and `docs_index`, the `llms.txt` that lists
+the page. A page outside its package's latest release also gets `latest_url`, the link its edition
+banner shows: the same page in the latest release, or that edition's overview when it has no such
+page. `editionNotice` in `features/docs/versions.ts` derives both from the page tree. `/` sends the docs introduction followed by the landing page's questions. A missing page is still a 404,
 with a Markdown body that links to `/docs`. A page with no Markdown form, such as `/run`, sends
 its HTML, or a 406 in Markdown when the request refuses HTML. Frozen editions carry their flag
 tables as rendered HTML, and the Markdown keeps that HTML.
@@ -58,6 +61,12 @@ of the filesystem: one adds `Vary: Accept` to every page, and one sends any requ
 Markdown to the server function. There, the server entry `apps/web/src/server.ts` weighs the
 header before the router sees it. When HTML is the answer, the router is handed `Accept: text/html`,
 because its own check reads no weights, is case-sensitive, and refuses `text/*`. Server functions and server routes such as `/api/search` bypass negotiation and reach the router unchanged.
+
+The same Markdown is a file at the page's URL plus `.md`, and `/index.md` for `/`, for agents that
+cannot set `Accept`. Each page links its file as a `text/markdown` alternate, and docs pages carry
+Fumadocs' Copy Markdown button. A file is prerendered for every docs page; any other `.md` path
+reaches `apps/web/src/server.ts`, which redirects as the page would and answers 404 where the page
+has no Markdown form.
 
 ## Nothing is stated twice
 
@@ -74,7 +83,8 @@ A new subpath needs a description in `apps/web/scripts/api-reference.mjs`, or `d
 ## Discovery files
 
 `/sitemap.xml`, `/robots.txt` and `/llms.txt` are server routes under `apps/web/src/routes/`,
-prerendered to static files through the `pages` list in `vite.config.ts`.
+prerendered to static files through the `pages` list in `vite.config.ts`, as are the `.md` files
+and each edition's `llms.txt` and `llms-full.txt`, which `apps/web/src/server.ts` answers.
 
 - The sitemap lists every route in the router that renders a page and has no path parameters,
   then every page `source.getPages()` returns, without bare `/docs/<package>` redirects. New
@@ -82,9 +92,12 @@ prerendered to static files through the `pages` list in `vite.config.ts`.
   but should stay out sets `staticData: { sitemap: false }`, as `/run/configure` does. Legacy
   redirects are not pages of either kind.
 - `llms.txt` is a short description in `features/discovery/llms-txt.ts` (what packall is, when to
-  use it, its interfaces) followed by the index Fumadocs' `llms()` builds from the page tree. The
-  description names no versions, flags or examples, so a release does not change it; the index
-  carries every link. Fumadocs' `llms-full.txt` and per-page Markdown are not served.
+  use it, its interfaces) followed by the index Fumadocs' `llms()` builds from the page tree,
+  configured in `features/docs/llms.ts`. The description names no versions, flags or examples, so a
+  release does not change it; the index carries every link, each to a page's `.md`. Each package
+  edition is one link to its own `/docs/<package>/versions/<edition>/llms.txt`, which lists its
+  pages, and `llms-full.txt` beside it holds them all. There is no site-wide `llms-full.txt`,
+  because every edition repeats most of the one before it.
 - Canonical URLs, the sitemap and `llms.txt` are absolute against `VITE_SITE_URL`, or
   `appConfig.url` when a build has none.
 

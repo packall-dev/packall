@@ -9,8 +9,10 @@ import type { ComponentProps, PropsWithChildren } from "react";
 
 import { appConfig } from "@/configs/app.config";
 import { Logo } from "@/design/logo";
+import { EditionBanner } from "@/features/docs/edition-banner";
 import {
 	docsScope,
+	editionNotice,
 	packageDefaultsFromTree,
 	packageSlugFromFolder,
 } from "@/features/docs/versions";
@@ -52,16 +54,22 @@ export function DocsFrame(props: PropsWithChildren<Props>) {
 	const defaults = packageDefaultsFromTree(tree);
 	const scope = docsScope(pageUrl ?? pathname, new Set(Object.keys(defaults)));
 	const inPackage = scope.kind !== "general";
+	const notice = editionNotice(pageUrl ?? pathname, tree, defaults);
 
 	return (
-		<DocsLayout
-			{...baseOptions()}
-			sidebar={inPackage ? { banner: <GeneralDocsLink /> } : undefined}
-			tabs={packageTabOptions(defaults)}
-			tree={scope.kind === "package-version" ? tree : collapsedVersionsTree(tree, defaults)}
-		>
-			{children}
-		</DocsLayout>
+		<>
+			{notice && <EditionBanner notice={notice} />}
+			<DocsLayout
+				{...baseOptions()}
+				sidebar={inPackage ? { banner: <GeneralDocsLink /> } : undefined}
+				tabs={packageTabOptions(defaults)}
+				tree={
+					scope.kind === "package-version" ? tree : collapsedVersionsTree(tree, defaults)
+				}
+			>
+				{children}
+			</DocsLayout>
+		</>
 	);
 }
 

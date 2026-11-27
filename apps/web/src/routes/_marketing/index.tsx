@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 
 import { appConfig } from "@/configs/app.config";
 import { softwareApplication } from "@/features/discovery";
+import { markdownPath } from "@/lib/markdown";
 import { absoluteUrl, LINK_PREVIEWS_PATH, seo } from "@/lib/seo";
 import { LandingPage } from "@/pages/landing";
 
@@ -15,5 +16,6 @@ export const Route = createFileRoute("/_marketing/")({
 			image: `${LINK_PREVIEWS_PATH}/home.png`,
 			imageAlt: `${appConfig.name}: Carry npm packages across an air gap`,
 			structuredData: softwareApplication(absoluteUrl),
+			markdownPath: markdownPath("/"),
 		}),
 });

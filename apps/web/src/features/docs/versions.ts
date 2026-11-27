@@ -476,3 +476,46 @@ export const packageNavigation = {
 		return tree;
 	},
 };
+
+function pageUrls(nodes: readonly Node[], urls = new Set<string>()): Set<string> {
+	for (const node of nodes) {
+		if (node.type === "page") urls.add(node.url);
+		if (node.type !== "folder") continue;
+		if (node.index) urls.add(node.index.url);
+		pageUrls(node.children, urls);
+	}
+	return urls;
+}
+
+export type EditionNotice = {
+	readonly kind: "unreleased" | "outdated";
+	readonly pkg: string;
+	readonly version: string;
+	readonly latest: string;
+	/** The same page in the latest edition, or that edition's overview when it has no such page. */
+	readonly href: string;
+};
+
+/** What a page in an edition other than its package's latest release says about that release. */
+export function editionNotice(
+	path: string,
+	tree: Root,
+	defaults: Readonly<Record<string, string>>,
+): EditionNotice | undefined {
+	const scope = docsScope(path);
+	if (scope.kind !== "package-version") return undefined;
+	const { pkg, version } = scope;
+	const latest = Object.hasOwn(defaults, pkg) ? defaults[pkg] : undefined;
+	if (latest === undefined || latest === version) return undefined;
+
+	const edition = (name: string) => `/docs/${pkg}/versions/${name}`;
+	const clean = path.split(/[?#]/)[0]?.replace(/\/+$/, "") ?? "";
+	const samePage = edition(latest) + clean.slice(edition(version).length);
+	return {
+		kind: version === "next" ? "unreleased" : "outdated",
+		pkg,
+		version,
+		latest,
+		href: pageUrls(tree.children).has(samePage) ? samePage : edition(latest),
+	};
+}
