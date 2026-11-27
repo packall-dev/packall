@@ -2,8 +2,17 @@ import type { Folder, Item, Node, Root } from "fumadocs-core/page-tree";
 import { llms } from "fumadocs-core/source";
 import type { LoaderConfig, LoaderOutput } from "fumadocs-core/source";
 
+import { markdownPath } from "@/lib/markdown";
 import { absoluteUrl } from "@/lib/seo";
 import { docsScope, packageDefaultsFromTree } from "./versions";
+
+// Fumadocs points page links at their `.md` but leaves a link a `meta.json`
+// writes, such as an edition's changelog, at its HTML.
+function markdownUrl(url: string): string {
+	if (!url.startsWith("/docs") || /\.(?:md|txt)$/.test(url.split("#")[0] ?? url)) return url;
+	const [path = url, hash] = url.split("#");
+	return hash === undefined ? markdownPath(path) : `${markdownPath(path)}#${hash}`;
+}
 
 function overview(node: Node | Root): Item | undefined {
 	if (node.type !== "folder" || node.root !== "version") return undefined;
@@ -55,7 +64,7 @@ export function docsLlmsOf<C extends LoaderConfig>(
 	return llms(docs, {
 		renderName,
 		renderDescription,
-		renderUrl: (item) => absoluteUrl(item.url),
+		renderUrl: (item) => absoluteUrl(markdownUrl(item.url)),
 		renderPage,
 		section: (folder) => (folder.root === "version" ? { collapse: true } : false),
 	});

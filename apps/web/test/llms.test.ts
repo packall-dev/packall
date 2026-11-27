@@ -19,7 +19,11 @@ function sampleDocs() {
 			{
 				type: "meta",
 				path: `cli/versions/${version}/meta.json`,
-				data: { root: "version", title: version === "next" ? "Next" : version },
+				data: {
+					root: "version",
+					title: version === "next" ? "Next" : version,
+					pages: ["...", "[Changelog](/docs/cli/changelog#170)"],
+				},
 			},
 			{
 				type: "page",
@@ -72,6 +76,12 @@ it("an edition's llms.txt is named for it and links its pages' Markdown files", 
 		.soft(text)
 		.toContain(`[Integration](${absoluteUrl("/docs/cli/versions/1.6.2/integration.md")})`);
 	expect.soft(text).not.toContain("1.7.0");
+});
+
+it("an edition's llms.txt links a meta.json link's Markdown", async () => {
+	expect(await served("/docs/cli/versions/1.6.2/llms.txt")).toContain(
+		`[Changelog](${absoluteUrl("/docs/cli/changelog.md")}#170)`,
+	);
 });
 
 it("an edition's llms-full.txt holds each of its pages", async () => {

@@ -96,7 +96,7 @@ function Content(props: ContentProps) {
 
 	const { toc } = use(page.load());
 	const MDX = page.body;
-	const feedback = <PageFeedback path={canonicalPath} title={page.title} />;
+	const feedback = <PageFeedback key={canonicalPath} path={canonicalPath} title={page.title} />;
 
 	return (
 		<DocsPage
