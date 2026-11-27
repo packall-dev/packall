@@ -1,5 +1,27 @@
-/** The pages outside the docs that a sitemap lists. Runner state lives in the query, so `/run` is listed bare. */
-export const SITE_PATHS = ["/", "/run", "/about", "/contact", "/privacy"] as const;
+/** The parts of a router route the sitemap reads. */
+type RouteNode = {
+	readonly fullPath: string;
+	readonly options: { readonly component?: unknown; readonly staticData?: { sitemap?: false } };
+	readonly children?: readonly RouteNode[];
+};
+
+/**
+ * Every page path in a route tree: routes that render a component, have no path parameters and
+ * do not set `staticData.sitemap` to `false`. Server-only routes, such as this sitemap, render
+ * nothing and are left out.
+ */
+export function pagePaths(root: RouteNode): string[] {
+	const paths = new Set<string>();
+	const visit = (route: RouteNode) => {
+		const { fullPath, options } = route;
+		if (options.component && options.staticData?.sitemap !== false && !fullPath.includes("$")) {
+			paths.add(fullPath);
+		}
+		for (const child of route.children ?? []) visit(child);
+	};
+	visit(root);
+	return [...paths];
+}
 
 /** A sitemap listing each of `urls` once, in the order given. */
 export function sitemapXml(urls: Iterable<string>): string {

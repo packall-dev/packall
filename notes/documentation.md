@@ -61,15 +61,15 @@ A new subpath needs a description in `apps/web/scripts/api-reference.mjs`, or `d
 `/sitemap.xml`, `/robots.txt` and `/llms.txt` are server routes under `apps/web/src/routes/`,
 prerendered to static files through the `pages` list in `vite.config.ts`.
 
-- The sitemap lists `SITE_PATHS` in `features/discovery/sitemap.ts` and every page
-  `source.getPages()` returns, without bare `/docs/<package>` redirects. Docs pages, generated
-  API pages and new editions join it on their own; a page outside `/docs` has to be added to
-  `SITE_PATHS`. Legacy redirects and `/run/configure` stay out.
-- `llms.txt` is hand-written guidance in `features/discovery/llms-txt.ts` (when to use packall,
-  interfaces, examples, limitations) followed by the index Fumadocs' `llms()` builds from the
-  page tree. Its curated package links point at `PUBLISHED_EDITION`, the newest release npm has
-  published, because the site's default edition can be ahead of npm. Bump it once a release is on
-  npm; `test/discovery.test.ts` fails if its pages are missing. Fumadocs' `llms-full.txt` and per-page Markdown are not served.
+- The sitemap lists every route in the router that renders a page and has no path parameters,
+  then every page `source.getPages()` returns, without bare `/docs/<package>` redirects. New
+  routes, docs pages, generated API pages and editions join it on their own. A route that renders
+  but should stay out sets `staticData: { sitemap: false }`, as `/run/configure` does. Legacy
+  redirects are not pages of either kind.
+- `llms.txt` is a short description in `features/discovery/llms-txt.ts` (what packall is, when to
+  use it, its interfaces) followed by the index Fumadocs' `llms()` builds from the page tree. The
+  description names no versions, flags or examples, so a release does not change it; the index
+  carries every link. Fumadocs' `llms-full.txt` and per-page Markdown are not served.
 - Canonical URLs, the sitemap and `llms.txt` are absolute against `VITE_SITE_URL`, or
   `appConfig.url` when a build has none.
 
