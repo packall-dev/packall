@@ -44,6 +44,18 @@ For `/docs/api`, HTTP responses render its default owner (`/docs/core/versions/<
 
 Search tags are `<package>/<edition>` and `<package>` for versioned pages (plus `latest` on each package's default released edition), `latest`, `<package>`, and all of that package's editions for unversioned package pages (so changelogs stay searchable in every scope), and `general` plus `latest` for general docs. General pages default to `latest`, package-root pages default to `<package>`, and versioned pages default to `<package>/<edition>`. `/api/search` attaches scope-aware breadcrumbs (such as `General`, `@packall/<package>`, and `@packall/<package> > <edition>`) so cross-scope results remain distinguishable. Static search index generation skips bare `/docs/<package>` redirect paths. `allowClear: true` and scope tags in `RootProvider` let visitors switch or clear filters to search all editions including `next`.
 
+A request whose `Accept` prefers `text/markdown` or `text/x-markdown` to HTML gets Markdown at the
+same URL, and a tie goes to Markdown. Docs pages send Fumadocs' processed Markdown
+(`includeProcessedMarkdown`). `/` sends the docs introduction followed by the landing page's
+questions. A missing page is still a 404, with a Markdown body that links to `/docs`. A page with
+no Markdown form, such as `/run`, sends its HTML, or a 406 in Markdown when the request accepts no
+HTML. Frozen editions carry their flag tables as rendered HTML, and the Markdown keeps that HTML.
+
+The pages are static files on Vercel, so `apps/web/vite.config.ts` puts two Vercel routes ahead
+of the filesystem: one adds `Vary: Accept` to every page, and one sends any request that names
+Markdown to the server function. There, the request middleware in `apps/web/src/start.ts` weighs
+the header and answers in either form.
+
 ## Nothing is stated twice
 
 Flags come from `packages/cli/src/descriptors.ts`, APIs from package barrels, names and source
