@@ -10,7 +10,7 @@ type Options = {
 	imageAlt: string;
 	/** A schema.org object, written into the page as JSON-LD. */
 	structuredData?: Record<string, unknown>;
-	/** The path of the page's Markdown file, linked as its `text/markdown` alternate. */
+	/** Linked as the page's `text/markdown` alternate. */
 	markdownPath?: string;
 };
 

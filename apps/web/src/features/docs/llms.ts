@@ -5,22 +5,19 @@ import type { LoaderConfig, LoaderOutput } from "fumadocs-core/source";
 import { absoluteUrl } from "@/lib/seo";
 import { docsScope, packageDefaultsFromTree } from "./versions";
 
-/** An edition's overview: its index page, or its first page when it has no index. */
 function overview(node: Node | Root): Item | undefined {
 	if (node.type !== "folder" || node.root !== "version") return undefined;
 	return node.index ?? node.children.find((child): child is Item => child.type === "page");
 }
 
 /**
- * The files `docs` offers agents: `/llms.txt`, each page's `.md`, and for each package edition an
- * `llms.txt` of its pages and an `llms-full.txt` holding all of them. The site's `llms.txt` lists
- * each edition as one link, so it stays short however many editions there are.
+ * The `llms.txt` files and page Markdown of `docs`. `/llms.txt` links each package edition once, to
+ * the edition's own `llms.txt` and `llms-full.txt`.
  */
 export function docsLlmsOf<C extends LoaderConfig>(
 	docs: LoaderOutput<C>,
 	renderPage: (page: C["page"]) => Promise<string>,
 ) {
-	/** `@packall/cli 0.6.1 (latest)` for a version folder, or `undefined` for any other node. */
 	const editionName = (node: Node | Root): string | undefined => {
 		const page = overview(node);
 		const scope = page ? docsScope(page.url) : undefined;
@@ -31,8 +28,7 @@ export function docsLlmsOf<C extends LoaderConfig>(
 		return latest ? `${name} (latest)` : name;
 	};
 
-	// Replacing `renderName` replaces Fumadocs' default for every node, so the
-	// default is restated here for the nodes that are not editions.
+	// Setting `renderName` drops Fumadocs' default for every node, so it is restated here.
 	const renderName = (node: Node | Root): string => {
 		const edition = editionName(node);
 		if (edition) return edition;
@@ -46,7 +42,6 @@ export function docsLlmsOf<C extends LoaderConfig>(
 		return typeof node.name === "string" ? node.name : "";
 	};
 
-	// An edition has no description of its own, so it takes its overview page's.
 	const renderDescription = (node: Root | Folder | Item): string => {
 		const page = overview(node);
 		if (page) return docs.getNodePage(page)?.data.description ?? "";

@@ -107,16 +107,12 @@ export async function negotiate(negotiation: Negotiation): Promise<Response> {
 
 type MarkdownFile = {
 	readonly request: Request;
-	/** What the page the file belongs to offers in Markdown. */
 	readonly representation: Representation;
-	/** The path of the Markdown file for a page path, where a redirect sends the request. */
+	/** The Markdown file of a redirect's target page. */
 	readonly fileOf: (pagePath: string) => string;
 };
 
-/**
- * Answers a request for a page's Markdown file, such as `/docs/ci.md`. Unlike negotiation, it never
- * answers in HTML: a page with no Markdown form has no file, and gets a 404.
- */
+/** Answers a request for a page's `.md`. A page with no Markdown form gets a 404, never HTML. */
 export function markdownFile(file: MarkdownFile): Response {
 	const { request, representation, fileOf } = file;
 	const url = new URL(request.url);

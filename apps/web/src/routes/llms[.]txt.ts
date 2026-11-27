@@ -10,7 +10,7 @@ export const Route = createFileRoute("/llms.txt")({
 			GET: async () => {
 				const index = await (await docsLlms.serve("/llms.txt"))?.text();
 				if (index === undefined) throw new Error("the docs have no llms.txt index");
-				// Fumadocs heads the index with the docs' own title, which this file replaces.
+				// `llmsTxt` writes its own heading in place of Fumadocs'.
 				const docsIndex = index.slice(index.indexOf("\n") + 1).trim();
 
 				return new Response(llmsTxt({ url: absoluteUrl, docsIndex }), {

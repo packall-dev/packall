@@ -181,7 +181,6 @@ it.each([
 	},
 );
 
-/** Answers a request for the Markdown file at `path` with `representation`. */
 const file = (representation: Representation, method = "GET", path = "/docs/ci.md") =>
 	markdownFile({
 		request: new Request(`https://packall.test${path}`, { method }),

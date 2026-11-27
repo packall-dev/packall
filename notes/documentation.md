@@ -94,8 +94,8 @@ and each edition's `llms.txt` and `llms-full.txt`, which `apps/web/src/server.ts
   configured in `features/docs/llms.ts`. The description names no versions, flags or examples, so a
   release does not change it; the index carries every link, each to a page's `.md`. Each package
   edition is one link to its own `/docs/<package>/versions/<edition>/llms.txt`, which lists its
-  pages, and `llms-full.txt` beside it holds them all. A site-wide `llms-full.txt` is not served:
-  every edition repeats most of the one before it.
+  pages, and `llms-full.txt` beside it holds them all. There is no site-wide `llms-full.txt`,
+  because every edition repeats most of the one before it.
 - Canonical URLs, the sitemap and `llms.txt` are absolute against `VITE_SITE_URL`, or
   `appConfig.url` when a build has none.
 

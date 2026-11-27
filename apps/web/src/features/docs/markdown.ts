@@ -9,7 +9,6 @@ import { docsScope, packageDefaultsFromTree } from "./versions";
 
 type DocsPage = InferPageType<typeof source>;
 
-/** The `llms.txt` that lists the page at `url`: its package edition's, or the site's. */
 export function docsIndexPath(url: string): string {
 	const scope = docsScope(url);
 	return scope.kind === "package-version"
@@ -17,7 +16,6 @@ export function docsIndexPath(url: string): string {
 		: "/llms.txt";
 }
 
-/** A docs page as Markdown, headed by front matter that names its canonical URL and its index. */
 export async function pageMarkdown(page: DocsPage): Promise<string> {
 	const { title, description } = page.data;
 	const header = frontMatter({

@@ -38,10 +38,7 @@ async function represent(url: URL): Promise<Representation> {
 	return matchedRoute(pathname) ? { kind: "html-only" } : { kind: "missing" };
 }
 
-/**
- * The answer to a request for a file written for agents: a page's `.md`, or an edition's
- * `llms.txt` or `llms-full.txt`. `undefined` when the request is for neither.
- */
+/** Answers a page's `.md`, or an edition's `llms.txt` or `llms-full.txt`. */
 async function agentFile(request: Request): Promise<Response | undefined> {
 	if (!["GET", "HEAD"].includes(request.method)) return undefined;
 	const url = new URL(request.url);

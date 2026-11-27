@@ -5,7 +5,6 @@ import { useState } from "react";
 import { track } from "@/lib/analytics";
 import { newIssueUrl } from "@/lib/new-issue-url";
 
-/** A reader's answer to whether a page helped. */
 const Opinion = {
 	Helpful: "helpful",
 	NotHelpful: "not-helpful",
@@ -18,7 +17,6 @@ const linkClassName =
 
 type Props = {
 	title: string;
-	/** The page's canonical path, which the count is recorded against. */
 	path: string;
 };
 
