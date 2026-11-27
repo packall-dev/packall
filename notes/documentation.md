@@ -57,7 +57,7 @@ The pages are static files on Vercel, so `apps/web/vite.config.ts` puts two Verc
 of the filesystem: one adds `Vary: Accept` to every page, and one sends any request that names
 Markdown to the server function. There, the server entry `apps/web/src/server.ts` weighs the
 header before the router sees it. When HTML is the answer, the router is handed `Accept: text/html`,
-because its own check reads no weights, is case-sensitive, and refuses `text/*`.
+because its own check reads no weights, is case-sensitive, and refuses `text/*`. Server functions and server routes such as `/api/search` bypass negotiation and reach the router unchanged.
 
 ## Nothing is stated twice
 
