@@ -238,6 +238,19 @@ export function resolveLegacyOrPackagePath(
 	return href;
 }
 
+/**
+ * `pages` without any at a bare `/docs/<package>` path, which redirects to the package's default
+ * edition, so search results and the sitemap list real content only.
+ */
+export function indexablePages<Page extends { readonly slugs: readonly string[] }>(
+	pages: readonly Page[],
+	packageSlugs: ReadonlySet<string>,
+): Page[] {
+	return pages.filter(
+		(page) => !(page.slugs.length === 1 && packageSlugs.has(page.slugs[0] ?? "")),
+	);
+}
+
 export type DocsScope =
 	| { readonly kind: "general" }
 	| { readonly kind: "package-root"; readonly pkg: string }
@@ -277,6 +290,18 @@ export function searchIndexTags(
 	const tags = [`${scope.pkg}/${scope.version}`, scope.pkg];
 	if (defaults[scope.pkg] === scope.version) tags.push("latest");
 	return tags;
+}
+
+/**
+ * A page title that names the package and edition it documents, so `Overview` under the CLI's
+ * 0.6.1 edition reads `Overview · @packall/cli 0.6.1`. General pages keep their title.
+ */
+export function docsPageTitle(title: string, path: string): string {
+	const scope = docsScope(path);
+	if (scope.kind === "general") return title;
+	const pkg = `@packall/${scope.pkg}`;
+	const label = scope.kind === "package-version" ? `${pkg} ${scope.version}` : pkg;
+	return title.startsWith(pkg) ? `${label}${title.slice(pkg.length)}` : `${title} · ${label}`;
 }
 
 export type SearchTagOption = {

@@ -15,7 +15,7 @@ import { appConfig } from "@/configs/app.config";
 import { docs, PageFeedback, source, useMDXComponents } from "@/features/docs";
 import { canonicalizeDocsEntry, resolveDocsEntry } from "@/features/docs/entry";
 import type { DocsLocation } from "@/features/docs/entry";
-import { packageDefaultsFromTree } from "@/features/docs/versions";
+import { docsPageTitle, packageDefaultsFromTree } from "@/features/docs/versions";
 import { DocsFrame } from "@/layouts/docs";
 import { LINK_PREVIEWS_PATH, seo } from "@/lib/seo";
 
@@ -37,7 +37,7 @@ export const Route = createFileRoute("/docs/$")({
 		seo({
 			...(loaderData
 				? {
-						title: `${loaderData.title} | ${appConfig.name} docs`,
+						title: `${docsPageTitle(loaderData.title, loaderData.canonicalPath)} | ${appConfig.name} docs`,
 						description: loaderData.description,
 						path: loaderData.canonicalPath,
 					}

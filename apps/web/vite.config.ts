@@ -91,10 +91,14 @@ export default defineConfig(({ mode }) => {
 					// was served somebody else's command until hydration corrected it.
 					filter: (page) => !page.path.includes("?") && !page.path.includes("#"),
 				},
-				// The search index, which nothing links to and the crawler therefore
-				// never finds. Named here so it becomes a file like every page does.
+				// The search index and the discovery files, which nothing links to and
+				// the crawler therefore never finds. Named here so each becomes a file
+				// like every page does.
 				pages: [
 					{ path: "/api/search" },
+					{ path: "/sitemap.xml" },
+					{ path: "/robots.txt" },
+					{ path: "/llms.txt" },
 					...legacyDocsPaths.map((path) => ({ path })),
 					...readdirSync(new URL("./content/docs", import.meta.url), {
 						withFileTypes: true,

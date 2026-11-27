@@ -11,6 +11,7 @@ import { Toaster } from "sonner";
 import { lazy } from "react";
 import type { PropsWithChildren } from "react";
 
+import { appConfig } from "@/configs/app.config";
 import { iconLinks } from "@/configs/icons.config";
 import { searchTagsForPath } from "@/features/docs/versions";
 import { AnalyticsScript } from "@/lib/analytics";
@@ -27,12 +28,8 @@ export const Route = createRootRoute({
 		meta: [
 			{ charSet: "utf-8" },
 			{ name: "viewport", content: "width=device-width, initial-scale=1" },
-			{ title: "packall" },
-			{
-				name: "description",
-				content:
-					"Bundle npm packages and their complete dependency closure into tarballs you can carry across an air gap.",
-			},
+			{ title: appConfig.name },
+			{ name: "description", content: appConfig.description },
 		],
 		links: [{ rel: "stylesheet", href: appCss }, ...iconLinks],
 	}),

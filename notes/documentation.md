@@ -56,6 +56,22 @@ includes, and resolved `versions/next` links at release time instead of reading 
 `versions/next` pages and released semver snapshots under `versions/<semver>/` are committed.
 A new subpath needs a description in `apps/web/scripts/api-reference.mjs`, or `docs:gen` fails.
 
+## Discovery files
+
+`/sitemap.xml`, `/robots.txt` and `/llms.txt` are server routes under `apps/web/src/routes/`,
+prerendered to static files through the `pages` list in `vite.config.ts`.
+
+- The sitemap lists `SITE_PATHS` in `features/discovery/sitemap.ts` and every page
+  `source.getPages()` returns, without bare `/docs/<package>` redirects. Docs pages, generated
+  API pages and new editions join it on their own; a page outside `/docs` has to be added to
+  `SITE_PATHS`. Legacy redirects and `/run/configure` stay out.
+- `llms.txt` is hand-written guidance in `features/discovery/llms-txt.ts` (when to use packall,
+  interfaces, examples, limitations) followed by the index Fumadocs' `llms()` builds from the
+  page tree. Its package links resolve to each package's default edition, and the build throws if
+  a package has none. Fumadocs' `llms-full.txt` and per-page Markdown are not served.
+- Canonical URLs, the sitemap and `llms.txt` are absolute against `VITE_SITE_URL`, or
+  `appConfig.url` when a build has none.
+
 ## Historical fidelity
 
 Released semver editions under `content/docs/<package>/versions/<semver>/` are committed and
