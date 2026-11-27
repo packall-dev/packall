@@ -1,5 +1,5 @@
-/** The media types a request can name to ask for Markdown. */
-const markdownMediaTypes = new Set(["text/markdown", "text/x-markdown"]);
+/** The Markdown media types, in the order a tie between them is broken. */
+const markdownMediaTypes = ["text/markdown", "text/x-markdown"];
 
 type MediaRange = { readonly type: string; readonly subtype: string; readonly quality: number };
 
@@ -36,18 +36,17 @@ function htmlQuality(ranges: readonly MediaRange[]) {
 }
 
 /**
- * The weights `accept` gives Markdown and HTML. Markdown counts only where a
- * range names a Markdown type: a wildcard accepts HTML just as much.
+ * The Markdown type `ranges` weigh highest, and its weight. Only a range that
+ * names a Markdown type counts: a wildcard accepts HTML just as much.
  */
-function weights(accept: string | null) {
-	const ranges = parseAccept(accept ?? "*/*");
-	const markdown = Math.max(
-		0,
-		...ranges
-			.filter(({ type, subtype }) => markdownMediaTypes.has(`${type}/${subtype}`))
-			.map((range) => range.quality),
-	);
-	return { markdown, html: htmlQuality(ranges) };
+function markdownChoice(ranges: readonly MediaRange[]) {
+	let best = { mediaType: "", weight: 0 };
+	for (const mediaType of markdownMediaTypes) {
+		const named = ranges.filter((range) => `${range.type}/${range.subtype}` === mediaType);
+		const weight = named.length === 0 ? 0 : Math.min(...named.map((range) => range.quality));
+		if (weight > best.weight) best = { mediaType, weight };
+	}
+	return best;
 }
 
 /** What a URL has to offer a request that prefers Markdown. */
@@ -60,57 +59,63 @@ export type Representation =
 type Negotiation = {
 	readonly request: Request;
 	readonly represent: (url: URL) => Promise<Representation>;
-	readonly next: () => Promise<Response>;
+	/** Renders the HTML. Called with `Accept: text/html` whenever HTML is the answer. */
+	readonly render: (request: Request) => Promise<Response>;
 };
 
 /**
- * Answers a request with Markdown when its `Accept` header prefers Markdown to
- * HTML, and with `next()` otherwise. A tie goes to Markdown. Every response it
- * returns carries `Vary: Accept`, so a cache keeps the two forms of one URL apart.
+ * Answers a request that names a Markdown type with Markdown when it weighs
+ * Markdown at least as high as HTML, and with HTML otherwise. A request that
+ * names no Markdown type goes to `render` as it came. Every response carries
+ * `Vary: Accept`, so a cache keeps the two forms of one URL apart.
  */
 export async function negotiate(negotiation: Negotiation): Promise<Response> {
-	const { request, represent, next } = negotiation;
+	const { request, represent, render } = negotiation;
+	const ranges = parseAccept(request.headers.get("accept") ?? "");
+	const markdown = markdownChoice(ranges);
+	const named = ranges.some((range) =>
+		markdownMediaTypes.includes(`${range.type}/${range.subtype}`),
+	);
+	if (!named || !["GET", "HEAD"].includes(request.method)) {
+		return varyOnAccept(await render(request));
+	}
+
+	const html = htmlQuality(ranges);
+	// With neither form acceptable, the header is disregarded and HTML sent.
+	const asHtml = async () => varyOnAccept(await render(acceptingHtml(request)));
+	if (markdown.weight === 0 || markdown.weight < html) return asHtml();
+
 	const url = new URL(request.url);
-	const { markdown, html } = weights(request.headers.get("accept"));
-
-	if (markdown > 0 && markdown >= html) return inMarkdown(url, await represent(url), next);
-
-	const response = await next();
-	// The router refuses a request that names neither `text/html` nor `*/*`,
-	// such as one that reaches HTML only through `text/*`.
-	if (response.status !== 406 || markdown === 0) return varyOnAccept(response);
-	return inMarkdown(url, await represent(url), () => Promise.resolve(response));
-}
-
-async function inMarkdown(
-	url: URL,
-	representation: Representation,
-	next: () => Promise<Response>,
-): Promise<Response> {
+	const representation = await represent(url);
 	switch (representation.kind) {
 		case "markdown":
-			return markdownResponse(representation.body, 200);
+			return markdownResponse(representation.body, 200, markdown.mediaType);
 		case "redirect":
 			return new Response(null, {
 				status: 307,
 				headers: { location: representation.href, vary: "Accept" },
 			});
 		case "missing":
-			return markdownResponse(notFoundMarkdown(url), 404);
-		case "html-only": {
-			const response = await next();
-			// The router answers 406 when the request accepts no HTML it recognises.
-			return response.status === 406
-				? markdownResponse(htmlOnlyMarkdown(url), 406)
-				: varyOnAccept(response);
-		}
+			return markdownResponse(notFoundMarkdown(url), 404, markdown.mediaType);
+		case "html-only":
+			return html > 0
+				? asHtml()
+				: markdownResponse(htmlOnlyMarkdown(url), 406, markdown.mediaType);
 	}
 }
 
-function markdownResponse(body: string, status: number) {
+// The router answers only requests that name `text/html` or `*/*`, reads no
+// weights, and matches case-sensitively, so the decision is made here.
+function acceptingHtml(request: Request) {
+	const headers = new Headers(request.headers);
+	headers.set("accept", "text/html");
+	return new Request(request, { headers });
+}
+
+function markdownResponse(body: string, status: number, mediaType: string) {
 	return new Response(body, {
 		status,
-		headers: { "content-type": "text/markdown; charset=utf-8", vary: "Accept" },
+		headers: { "content-type": `${mediaType}; charset=utf-8`, vary: "Accept" },
 	});
 }
 

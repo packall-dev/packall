@@ -3,43 +3,46 @@ import { describe, expect, it } from "vitest";
 import { negotiate } from "../src/lib/negotiation";
 import type { Representation } from "../src/lib/negotiation";
 
-const html = () =>
-	Promise.resolve(new Response("<html></html>", { headers: { "content-type": "text/html" } }));
-
-function request(accept: string, path = "/") {
-	return new Request(`https://packall.test${path}`, { headers: { accept } });
-}
-
-function answer(accept: string, representation: Representation, next = html()) {
-	return negotiate({
-		request: request(accept),
-		represent: async () => representation,
-		next: () => next,
-	});
-}
-
 const page = { kind: "markdown", body: "# packall" } as const;
+
+/** Negotiates a request for `path`, recording the Accept header each render receives. */
+async function answer(accept: string, representation: Representation, path = "/") {
+	const rendered: string[] = [];
+	const response = await negotiate({
+		request: new Request(`https://packall.test${path}`, { headers: { accept } }),
+		represent: async () => representation,
+		render: async (request) => {
+			rendered.push(request.headers.get("accept") ?? "");
+			return new Response("<html></html>", { headers: { "content-type": "text/html" } });
+		},
+	});
+	return { response, rendered };
+}
 
 describe("which form a request gets", () => {
 	it.each([
 		["text/markdown", "text/markdown; charset=utf-8"],
-		["text/x-markdown", "text/markdown; charset=utf-8"],
+		["text/x-markdown", "text/x-markdown; charset=utf-8"],
+		["Text/Markdown", "text/markdown; charset=utf-8"],
 		["text/html", "text/html"],
 		["*/*", "text/html"],
+		["text/*", "text/html"],
 		["text/plain", "text/html"],
 		["text/markdown;q=0.5, text/html", "text/html"],
 		["text/html;q=0.5, text/markdown", "text/markdown; charset=utf-8"],
 		["text/markdown, text/html", "text/markdown; charset=utf-8"],
 		["text/html, text/markdown", "text/markdown; charset=utf-8"],
 		["text/markdown;q=0, text/html", "text/html"],
-		["Text/Markdown", "text/markdown; charset=utf-8"],
-		["text/*", "text/html"],
 		["text/markdown;q=0.5, text/*", "text/html"],
+		["Text/HTML;q=0.9, text/markdown;q=0.5", "text/html"],
 		["text/html;q=0.1, text/*;q=0.9, text/markdown;q=0.8", "text/markdown; charset=utf-8"],
 		["text/html;q=0, text/*, text/markdown;q=0.5", "text/markdown; charset=utf-8"],
 		["*/*;q=0.1, text/markdown;q=0.2", "text/markdown; charset=utf-8"],
+		["text/markdown;q=0, text/x-markdown;q=0.5, text/*", "text/html"],
+		["text/markdown;q=0, text/x-markdown;q=0.5", "text/x-markdown; charset=utf-8"],
+		["text/markdown;q=0.5, text/x-markdown", "text/x-markdown; charset=utf-8"],
 	])("answers Accept: %s with %s", async (accept, contentType) => {
-		const response = await answer(accept, page);
+		const { response } = await answer(accept, page);
 
 		expect.soft(response.status).toBe(200);
 		expect.soft(response.headers.get("content-type")).toBe(contentType);
@@ -47,21 +50,52 @@ describe("which form a request gets", () => {
 	});
 });
 
+describe("what the renderer is asked for", () => {
+	it.each(["text/html", "*/*", "text/*", "application/json"])(
+		"passes Accept: %s on untouched when it names no Markdown type",
+		async (accept) => {
+			const { rendered } = await answer(accept, page);
+
+			expect(rendered).toStrictEqual([accept]);
+		},
+	);
+
+	it.each([
+		"text/markdown;q=0.5, text/*",
+		"Text/HTML;q=0.9, text/markdown;q=0.5",
+		"text/markdown;q=0, text/*",
+	])("asks for plain HTML when HTML wins over Accept: %s", async (accept) => {
+		const { rendered } = await answer(accept, page);
+
+		expect(rendered).toStrictEqual(["text/html"]);
+	});
+
+	it("asks for plain HTML when the request accepts neither form", async () => {
+		const { response, rendered } = await answer("text/markdown;q=0, text/html;q=0", page);
+
+		expect.soft(rendered).toStrictEqual(["text/html"]);
+		expect.soft(response.headers.get("vary")).toBe("Accept");
+	});
+});
+
 it("adds Accept to a Vary header the HTML already has", async () => {
-	const next = Promise.resolve(new Response("", { headers: { vary: "Sec-Fetch-Dest" } }));
-	const response = await answer("text/html", page, next);
+	const response = await negotiate({
+		request: new Request("https://packall.test/", { headers: { accept: "text/html" } }),
+		represent: async () => page,
+		render: async () => new Response("", { headers: { vary: "Sec-Fetch-Dest" } }),
+	});
 
 	expect(response.headers.get("vary")).toBe("Sec-Fetch-Dest, Accept");
 });
 
 it("sends the Markdown body", async () => {
-	const response = await answer("text/markdown", page);
+	const { response } = await answer("text/markdown", page);
 
 	expect(await response.text()).toBe("# packall");
 });
 
 it("redirects where the HTML redirects", async () => {
-	const response = await answer("text/markdown", {
+	const { response } = await answer("text/markdown", {
 		kind: "redirect",
 		href: "/docs/cli/versions/1.0.0",
 	});
@@ -72,39 +106,53 @@ it("redirects where the HTML redirects", async () => {
 });
 
 it("answers a missing page with 404 and a Markdown link to the docs", async () => {
-	const response = await negotiate({
-		request: request("text/markdown", "/nope"),
-		represent: async () => ({ kind: "missing" }),
-		next: html,
-	});
+	const { response } = await answer("text/markdown", { kind: "missing" }, "/nope");
 
 	expect.soft(response.status).toBe(404);
 	expect.soft(response.headers.get("content-type")).toBe("text/markdown; charset=utf-8");
 	expect.soft(await response.text()).toContain("[Documentation](https://packall.test/docs)");
 });
 
+it("leaves a missing page to the HTML renderer when HTML wins", async () => {
+	const { rendered } = await answer("text/markdown;q=0, text/*", { kind: "missing" }, "/nope");
+
+	expect(rendered).toStrictEqual(["text/html"]);
+});
+
 it("serves the HTML of a page with no Markdown form when the request accepts HTML", async () => {
-	const response = await answer("text/markdown, text/html;q=0.5", { kind: "html-only" });
+	const { response, rendered } = await answer("text/markdown, text/html;q=0.5", {
+		kind: "html-only",
+	});
 
-	expect.soft(response.status).toBe(200);
-	expect.soft(response.headers.get("content-type")).toBe("text/html");
+	expect.soft(rendered).toStrictEqual(["text/html"]);
 	expect.soft(response.headers.get("vary")).toBe("Accept");
 });
 
-it("explains in Markdown when the router refuses a request that accepts no HTML", async () => {
-	const refused = Promise.resolve(Response.json({ error: "Only HTML" }, { status: 406 }));
-	const response = await answer("text/markdown", { kind: "html-only" }, refused);
+it.each(["text/markdown", "text/html;q=0, text/markdown"])(
+	"refuses a page with no Markdown form in Markdown for Accept: %s",
+	async (accept) => {
+		const { response, rendered } = await answer(accept, { kind: "html-only" }, "/run");
 
-	expect.soft(response.status).toBe(406);
-	expect.soft(response.headers.get("content-type")).toBe("text/markdown; charset=utf-8");
-	expect.soft(await response.text()).toContain("Accept: text/html");
-});
+		expect.soft(rendered).toStrictEqual([]);
+		expect.soft(response.status).toBe(406);
+		expect.soft(response.headers.get("content-type")).toBe("text/markdown; charset=utf-8");
+		expect.soft(await response.text()).toContain("Accept: text/html");
+	},
+);
 
-it("sends Markdown when HTML wins but the router refuses the request", async () => {
-	const refused = Promise.resolve(Response.json({ error: "Only HTML" }, { status: 406 }));
-	const response = await answer("text/markdown;q=0.5, text/*", page, refused);
+it("sends non-GET requests to the renderer as they came", async () => {
+	const rendered: string[] = [];
+	await negotiate({
+		request: new Request("https://packall.test/", {
+			method: "POST",
+			headers: { accept: "text/markdown" },
+		}),
+		represent: async () => page,
+		render: async (request) => {
+			rendered.push(request.headers.get("accept") ?? "");
+			return new Response("");
+		},
+	});
 
-	expect.soft(response.status).toBe(200);
-	expect.soft(response.headers.get("content-type")).toBe("text/markdown; charset=utf-8");
-	expect.soft(response.headers.get("vary")).toBe("Accept");
+	expect(rendered).toStrictEqual(["text/markdown"]);
 });

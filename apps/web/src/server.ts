@@ -1,16 +1,10 @@
-import { createCsrfMiddleware, createMiddleware, createStart } from "@tanstack/react-start";
+import handler, { createServerEntry } from "@tanstack/react-start/server-entry";
 
 import { docsRepresentation } from "@/features/docs/markdown";
 import { negotiate } from "@/lib/negotiation";
 import type { Representation } from "@/lib/negotiation";
 import { landingMarkdown } from "@/pages/landing/markdown";
 import { getRouter } from "./router";
-
-// Registering a start instance replaces the router's default request
-// middleware, so the CSRF check on server functions is restated here.
-const csrfMiddleware = createCsrfMiddleware({
-	filter: (ctx) => ctx.handlerType === "serverFn",
-});
 
 let router: ReturnType<typeof getRouter> | undefined;
 
@@ -24,11 +18,13 @@ async function represent(url: URL): Promise<Representation> {
 	return found ? { kind: "html-only" } : { kind: "missing" };
 }
 
-const markdownMiddleware = createMiddleware().server(async ({ request, next, handlerType }) => {
-	if (handlerType !== "router") return next();
-	return negotiate({ request, represent, next: async () => (await next()).response });
+// The server entry is found by its default export.
+// oxlint-disable-next-line import/no-default-export
+export default createServerEntry({
+	fetch: (request, options) =>
+		negotiate({
+			request,
+			represent,
+			render: async (rendered) => handler.fetch(rendered, options),
+		}),
 });
-
-export const startInstance = createStart(() => ({
-	requestMiddleware: [csrfMiddleware, markdownMiddleware],
-}));
