@@ -1,8 +1,11 @@
-/** The parts of a router route the sitemap reads. */
+/**
+ * The parts of a router route the sitemap reads. `children` is `unknown` because a route's type
+ * leaves out the children the generated route tree attaches to it.
+ */
 type RouteNode = {
 	readonly fullPath: string;
 	readonly options: { readonly component?: unknown; readonly staticData?: { sitemap?: false } };
-	readonly children?: readonly RouteNode[];
+	readonly children?: unknown;
 };
 
 /**
@@ -17,7 +20,7 @@ export function pagePaths(root: RouteNode): string[] {
 		if (options.component && options.staticData?.sitemap !== false && !fullPath.includes("$")) {
 			paths.add(fullPath);
 		}
-		for (const child of route.children ?? []) visit(child);
+		if (Array.isArray(route.children)) for (const child of route.children) visit(child);
 	};
 	visit(root);
 	return [...paths];

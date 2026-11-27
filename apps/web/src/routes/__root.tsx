@@ -36,6 +36,8 @@ export const Route = createRootRoute({
 	component: RootComponent,
 });
 
+export { Route as rootRoute };
+
 function RootComponent() {
 	return (
 		<RootDocument>
