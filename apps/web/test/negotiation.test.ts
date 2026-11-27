@@ -32,6 +32,12 @@ describe("which form a request gets", () => {
 		["text/markdown, text/html", "text/markdown; charset=utf-8"],
 		["text/html, text/markdown", "text/markdown; charset=utf-8"],
 		["text/markdown;q=0, text/html", "text/html"],
+		["Text/Markdown", "text/markdown; charset=utf-8"],
+		["text/*", "text/html"],
+		["text/markdown;q=0.5, text/*", "text/html"],
+		["text/html;q=0.1, text/*;q=0.9, text/markdown;q=0.8", "text/markdown; charset=utf-8"],
+		["text/html;q=0, text/*, text/markdown;q=0.5", "text/markdown; charset=utf-8"],
+		["*/*;q=0.1, text/markdown;q=0.2", "text/markdown; charset=utf-8"],
 	])("answers Accept: %s with %s", async (accept, contentType) => {
 		const response = await answer(accept, page);
 
@@ -92,4 +98,13 @@ it("explains in Markdown when the router refuses a request that accepts no HTML"
 	expect.soft(response.status).toBe(406);
 	expect.soft(response.headers.get("content-type")).toBe("text/markdown; charset=utf-8");
 	expect.soft(await response.text()).toContain("Accept: text/html");
+});
+
+it("sends Markdown when HTML wins but the router refuses the request", async () => {
+	const refused = Promise.resolve(Response.json({ error: "Only HTML" }, { status: 406 }));
+	const response = await answer("text/markdown;q=0.5, text/*", page, refused);
+
+	expect.soft(response.status).toBe(200);
+	expect.soft(response.headers.get("content-type")).toBe("text/markdown; charset=utf-8");
+	expect.soft(response.headers.get("vary")).toBe("Accept");
 });

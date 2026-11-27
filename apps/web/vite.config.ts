@@ -29,6 +29,13 @@ const iconTileColor = "#0f1218";
 const pagePaths = String.raw`^/(?!assets/|api/)(?!.*\.[A-Za-z][A-Za-z0-9]*$).*$`;
 
 /**
+ * `pattern` matching its letters in either case. Media types are
+ * case-insensitive, and the pattern has to work without regex flags.
+ */
+const caseless = (pattern: string) =>
+	pattern.replaceAll(/[a-z]/g, (letter) => `[${letter}${letter.toUpperCase()}]`);
+
+/**
  * Vercel routes, placed ahead of the ones Nitro writes. The prerendered pages
  * are served as static HTML before any function runs, so a request that names
  * Markdown in `Accept` is sent to the server function, whose request
@@ -40,7 +47,7 @@ const markdownRoutes = [
 	{ src: pagePaths, headers: { Vary: "Accept" }, continue: true },
 	{
 		src: pagePaths,
-		has: [{ type: "header", key: "accept", value: String.raw`.*text/(?:x-)?markdown.*` }],
+		has: [{ type: "header", key: "accept", value: `.*${caseless("text/(?:x-)?markdown")}.*` }],
 		dest: "/__server",
 	},
 ];

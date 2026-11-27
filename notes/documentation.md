@@ -45,7 +45,10 @@ For `/docs/api`, HTTP responses render its default owner (`/docs/core/versions/<
 Search tags are `<package>/<edition>` and `<package>` for versioned pages (plus `latest` on each package's default released edition), `latest`, `<package>`, and all of that package's editions for unversioned package pages (so changelogs stay searchable in every scope), and `general` plus `latest` for general docs. General pages default to `latest`, package-root pages default to `<package>`, and versioned pages default to `<package>/<edition>`. `/api/search` attaches scope-aware breadcrumbs (such as `General`, `@packall/<package>`, and `@packall/<package> > <edition>`) so cross-scope results remain distinguishable. Static search index generation skips bare `/docs/<package>` redirect paths. `allowClear: true` and scope tags in `RootProvider` let visitors switch or clear filters to search all editions including `next`.
 
 A request whose `Accept` prefers `text/markdown` or `text/x-markdown` to HTML gets Markdown at the
-same URL, and a tie goes to Markdown. Docs pages send Fumadocs' processed Markdown
+same URL, and a tie goes to Markdown. Each form takes its weight from the most specific range that
+matches it, and Markdown counts only where a range names it. The router refuses requests that name
+neither `text/html` nor `*/*`, so when HTML wins through `text/*` alone, Markdown is sent instead.
+Docs pages send Fumadocs' processed Markdown
 (`includeProcessedMarkdown`). `/` sends the docs introduction followed by the landing page's
 questions. A missing page is still a 404, with a Markdown body that links to `/docs`. A page with
 no Markdown form, such as `/run`, sends its HTML, or a 406 in Markdown when the request accepts no
