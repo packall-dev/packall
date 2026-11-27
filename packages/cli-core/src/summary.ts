@@ -122,11 +122,19 @@ export const relativeToCwd = (target: string, tty: Tty.Service): string => {
  *
  * An argument holding `<`, `>` or `*` is quoted too, since a shell reads them as
  * a redirect or a glob: `pypib requests>=2.31` unquoted writes a file named `=2.31`.
+ *
+ * An argument holding `$` or a backtick goes in single quotes, since bash and
+ * PowerShell both expand those inside double quotes: `"https://npm.example/$team/"`
+ * pastes as `https://npm.example//`. One that also holds a single quote stays in
+ * double quotes, where the shell still expands it. PowerShell reads `‘`, `’`, `‚` and `‛`
+ * as single quotes too.
  */
 export const quoteArgument = (argument: string): string =>
 	/^[\w.@/^~=-]+$/.test(argument) && !argument.startsWith("@")
 		? argument
-		: `"${argument.replace(/"/g, '\\"')}"`;
+		: /[$`]/.test(argument) && !/['\u2018-\u201B]/.test(argument)
+			? `'${argument}'`
+			: `"${argument.replace(/"/g, '\\"')}"`;
 
 /**
  * A spec as a command-line argument. One that starts with `-` would be read as
