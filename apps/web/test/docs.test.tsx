@@ -398,3 +398,18 @@ it("renders no search dialog footer markup outside the modal when closed", () =>
 	);
 	expect(html).toBe("");
 });
+
+it.each([
+	["/docs/cli/versions/next", true],
+	["/docs/cli/versions/1.7.0", false],
+	["/docs/cli/changelog", false],
+	["/docs", false],
+])("on %s, shows the unreleased banner: %s", (pathname, shown) => {
+	const html = renderFrame(buildSampleTree(), pathname);
+
+	expect(html.includes("not released yet")).toBe(shown);
+});
+
+it("links the unreleased banner to the package's released docs", () => {
+	expect(renderFrame(buildSampleTree(), "/docs/cli/versions/next")).toContain('href="/docs/cli"');
+});

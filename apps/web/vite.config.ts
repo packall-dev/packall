@@ -128,8 +128,6 @@ export default defineConfig(({ mode }) => {
 			"import.meta.env.VITE_ANALYTICS_TAG": JSON.stringify(analytics.tag),
 			"import.meta.env.VITE_SITE_URL": JSON.stringify(siteUrl),
 			"import.meta.env.VITE_TINTED_ICON_HREF": JSON.stringify(tinted ? tintedIconHref : ""),
-			// `next` is deployed from the branch the next release is built on.
-			"import.meta.env.VITE_UNRELEASED": JSON.stringify(branch === "next"),
 		},
 		plugins: [
 			fumadocsMdx(),

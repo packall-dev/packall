@@ -13,7 +13,6 @@ import type { PropsWithChildren } from "react";
 
 import { appConfig } from "@/configs/app.config";
 import { iconLinks } from "@/configs/icons.config";
-import { UnreleasedBanner } from "@/features/docs/unreleased-banner";
 import { searchTagsForPath } from "@/features/docs/versions";
 import { AnalyticsScript } from "@/lib/analytics";
 import { TooltipProvider } from "@/ui/components/tooltip";
@@ -81,7 +80,6 @@ function RootDocument(props: PropsWithChildren) {
 							},
 						}}
 					>
-						<UnreleasedBanner />
 						{children}
 						<Toaster richColors position={"bottom-right"} theme={"system"} />
 					</RootProvider>

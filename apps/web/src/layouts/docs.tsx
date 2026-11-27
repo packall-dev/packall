@@ -9,6 +9,7 @@ import type { ComponentProps, PropsWithChildren } from "react";
 
 import { appConfig } from "@/configs/app.config";
 import { Logo } from "@/design/logo";
+import { UnreleasedBanner } from "@/features/docs/unreleased-banner";
 import {
 	docsScope,
 	packageDefaultsFromTree,
@@ -54,14 +55,21 @@ export function DocsFrame(props: PropsWithChildren<Props>) {
 	const inPackage = scope.kind !== "general";
 
 	return (
-		<DocsLayout
-			{...baseOptions()}
-			sidebar={inPackage ? { banner: <GeneralDocsLink /> } : undefined}
-			tabs={packageTabOptions(defaults)}
-			tree={scope.kind === "package-version" ? tree : collapsedVersionsTree(tree, defaults)}
-		>
-			{children}
-		</DocsLayout>
+		<>
+			{scope.kind === "package-version" && scope.version === "next" && (
+				<UnreleasedBanner pkg={scope.pkg} />
+			)}
+			<DocsLayout
+				{...baseOptions()}
+				sidebar={inPackage ? { banner: <GeneralDocsLink /> } : undefined}
+				tabs={packageTabOptions(defaults)}
+				tree={
+					scope.kind === "package-version" ? tree : collapsedVersionsTree(tree, defaults)
+				}
+			>
+				{children}
+			</DocsLayout>
+		</>
 	);
 }
 
