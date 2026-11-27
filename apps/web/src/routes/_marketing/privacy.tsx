@@ -21,7 +21,9 @@ function PrivacyRoute() {
 	return (
 		<ProsePage
 			title={"Privacy"}
-			lead={"This site counts visits, runs and downloads. It never sees what you run."}
+			lead={
+				"This site counts visits, runs, downloads, and whether a docs page helped. It never sees what you run."
+			}
 		>
 			<ProseSection title={"What is counted"}>
 				<ul className={"list-disc space-y-2 pl-5"}>
@@ -50,6 +52,10 @@ function PrivacyRoute() {
 					<li>
 						<ProseStrong>A download from the runner:</ProseStrong> that one happened,
 						and whether it was separate files or one ZIP.
+					</li>
+					<li>
+						<ProseStrong>An answer to "Was this page helpful?":</ProseStrong> yes or no,
+						and the path of the docs page it was asked on.
 					</li>
 				</ul>
 				<p>Each one also says which deployment of the site it came from.</p>

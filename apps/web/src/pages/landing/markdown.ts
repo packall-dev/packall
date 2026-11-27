@@ -1,5 +1,7 @@
 import { appConfig } from "@/configs/app.config";
 import { source } from "@/features/docs";
+import { frontMatter } from "@/lib/markdown";
+import { absoluteUrl } from "@/lib/seo";
 import { questions } from "./questions";
 
 /**
@@ -11,8 +13,14 @@ export async function landingMarkdown() {
 	if (!introduction) throw new Error("the docs have no introduction page");
 
 	const answers = questions.map(({ question, answer }) => `### ${question}\n\n${answer}`);
+	const header = frontMatter({
+		title: appConfig.name,
+		description: appConfig.description,
+		url: absoluteUrl("/"),
+		docs_index: absoluteUrl("/llms.txt"),
+	});
 	return [
-		`# ${appConfig.name}`,
+		`${header}\n# ${appConfig.name}`,
 		`> ${introduction.data.description}`,
 		await introduction.data.getText("processed"),
 		"## Questions",

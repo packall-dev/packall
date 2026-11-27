@@ -52,6 +52,29 @@ const markdownRoutes = [
 	},
 ];
 
+const docsDir = new URL("./content/docs/", import.meta.url);
+
+/** The URL of every docs page, from the `.md` and `.mdx` files under `content/docs`. */
+const docsPagePaths = readdirSync(docsDir, { recursive: true })
+	.filter((file): file is string => typeof file === "string" && /\.mdx?$/.test(file))
+	.map((file) =>
+		`/docs/${file
+			.replaceAll("\\", "/")
+			.replace(/\.mdx?$/, "")
+			.replace(/(?:^|\/)index$/, "")}`.replace(/\/$/, ""),
+	);
+
+/** The URL of every package edition: `/docs/<package>/versions/<version>`. */
+const editionPaths = readdirSync(docsDir, { withFileTypes: true })
+	.filter(
+		(entry) => entry.isDirectory() && existsSync(new URL(`${entry.name}/versions/`, docsDir)),
+	)
+	.flatMap((entry) =>
+		readdirSync(new URL(`${entry.name}/versions/`, docsDir), { withFileTypes: true })
+			.filter((version) => version.isDirectory())
+			.map((version) => `/docs/${entry.name}/versions/${version.name}`),
+	);
+
 export default defineConfig(({ mode }) => {
 	// `loadEnv` rather than `process.env`, because this file is type-checked
 	// without the Node globals — see `types` in tsconfig.json. The empty prefix is
@@ -105,6 +128,8 @@ export default defineConfig(({ mode }) => {
 			"import.meta.env.VITE_ANALYTICS_TAG": JSON.stringify(analytics.tag),
 			"import.meta.env.VITE_SITE_URL": JSON.stringify(siteUrl),
 			"import.meta.env.VITE_TINTED_ICON_HREF": JSON.stringify(tinted ? tintedIconHref : ""),
+			// `next` is deployed from the branch the next release is built on.
+			"import.meta.env.VITE_UNRELEASED": JSON.stringify(branch === "next"),
 		},
 		plugins: [
 			fumadocsMdx(),
@@ -146,17 +171,15 @@ export default defineConfig(({ mode }) => {
 							);
 						})
 						.map((entry) => ({ path: `/docs/${entry.name}` })),
-					...readdirSync(new URL("./content/docs", import.meta.url), { recursive: true })
-						.filter(
-							(file): file is string =>
-								typeof file === "string" && /\.mdx?$/.test(file),
-						)
-						.map((file) => ({
-							path: `/docs/${file
-								.replaceAll("\\", "/")
-								.replace(/\.mdx?$/, "")
-								.replace(/(?:^|\/)index$/, "")}`.replace(/\/$/, ""),
-						})),
+					...docsPagePaths.map((path) => ({ path })),
+					// Each page's Markdown file, and each package edition's index and
+					// full text, which are linked from `/llms.txt` rather than from pages.
+					{ path: "/index.md" },
+					...docsPagePaths.map((path) => ({ path: `${path}.md` })),
+					...editionPaths.flatMap((edition) => [
+						{ path: `${edition}/llms.txt` },
+						{ path: `${edition}/llms-full.txt` },
+					]),
 				],
 			}),
 			nitro({ vercel: { config: { version: 3, routes: markdownRoutes } } }),

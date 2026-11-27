@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { negotiate } from "../src/lib/negotiation";
+import { markdownPath } from "../src/lib/markdown";
+import { markdownFile, negotiate } from "../src/lib/negotiation";
 import type { Representation } from "../src/lib/negotiation";
 
 const page = { kind: "markdown", body: "# packall" } as const;
@@ -179,3 +180,46 @@ it.each([
 		expect.soft(response.body).toBeNull();
 	},
 );
+
+/** Answers a request for the Markdown file at `path` with `representation`. */
+const file = (representation: Representation, method = "GET", path = "/docs/ci.md") =>
+	markdownFile({
+		request: new Request(`https://packall.test${path}`, { method }),
+		representation,
+		fileOf: markdownPath,
+	});
+
+describe("markdownFile", () => {
+	it("sends the Markdown body as text/markdown", async () => {
+		const response = file(page);
+
+		expect.soft(response.status).toBe(200);
+		expect.soft(response.headers.get("content-type")).toBe("text/markdown; charset=utf-8");
+		expect.soft(await response.text()).toBe("# packall");
+	});
+
+	it("sends HEAD the headers and no body", async () => {
+		const response = file(page, "HEAD");
+
+		expect.soft(response.status).toBe(200);
+		expect.soft(await response.text()).toBe("");
+	});
+
+	it("redirects to the Markdown file of the page the HTML redirects to", () => {
+		const response = file(
+			{ kind: "redirect", href: "/docs/cli/versions/1.0.0?tab=a" },
+			"GET",
+			"/docs/cli.md",
+		);
+
+		expect.soft(response.status).toBe(307);
+		expect.soft(response.headers.get("location")).toBe("/docs/cli/versions/1.0.0.md?tab=a");
+	});
+
+	it.each(["missing", "html-only"] as const)("answers a %s page with 404", async (kind) => {
+		const response = file({ kind }, "GET", "/run.md");
+
+		expect.soft(response.status).toBe(404);
+		expect.soft(await response.text()).toContain("Nothing is published at `/run.md`");
+	});
+});
