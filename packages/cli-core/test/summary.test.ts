@@ -13,6 +13,10 @@ describe("quoteArgument", () => {
 		["requests==2.*", '"requests==2.*"'],
 		["@babel/core", '"@babel/core"'],
 		['a"b', '"a\\"b"'],
+		["https://npm.example/$team/", "'https://npm.example/$team/'"],
+		["a`b", "'a`b'"],
+		['say "$x"', `'say "$x"'`],
+		["it's $x", `"it's $x"`],
 	])("writes %s as %s", (argument, written) => {
 		expect(quoteArgument(argument)).toBe(written);
 	});
