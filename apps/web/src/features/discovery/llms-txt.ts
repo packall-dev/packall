@@ -3,28 +3,27 @@ import { appConfig } from "@/configs/app.config";
 type Options = {
 	/** Turns a site path into the absolute URL the file links to. */
 	readonly url: (path: string) => string;
-	/** Each package's default documentation edition, keyed by package directory. */
-	readonly editions: Readonly<Record<string, string>>;
 	/** The documentation index, one Markdown list item per line. */
 	readonly docsIndex: string;
 };
+
+/**
+ * The newest release of the `@packall/*` packages that npm has published, whose documentation
+ * edition the curated links point at. The packages share one version. The site's default edition
+ * can be ahead of npm, so this is set by hand once a release is published.
+ */
+export const PUBLISHED_EDITION = "0.6.0";
 
 const link = (title: string, href: string, about: string) => `- [${title}](${href}): ${about}`;
 
 /**
  * The `/llms.txt` file: what packall is for, when to reach for it, and links an agent can act
  * on, followed by the documentation index.
- *
- * Throws when `editions` lacks a package the file links to, so a build fails instead of
- * publishing a link to a page that does not exist.
  */
 export function llmsTxt(options: Options): string {
-	const { url, editions, docsIndex } = options;
-	const edition = (pkg: string, rest = "") => {
-		const version = editions[pkg];
-		if (version === undefined) throw new Error(`no documentation edition for ${pkg}`);
-		return url(`/docs/${pkg}/versions/${version}${rest}`);
-	};
+	const { url, docsIndex } = options;
+	const edition = (pkg: string, rest = "") =>
+		url(`/docs/${pkg}/versions/${PUBLISHED_EDITION}${rest}`);
 
 	return [
 		`# ${appConfig.name}`,
@@ -73,7 +72,7 @@ export function llmsTxt(options: Options): string {
 		"",
 		"## Start here",
 		"",
-		`Package links point at the newest documented edition of each package: @packall/cli ${editions.cli}, @packall/core ${editions.core} and @packall/registry-npm ${editions["registry-npm"]}. During a release the docs can be ahead of npm, so check \`npm view @packall/cli version\`; if it is older, use that version's pages in the index under Documentation.`,
+		`Package links point at ${PUBLISHED_EDITION}, the release npm installs. The index under Documentation lists every edition, including \`next\` for unreleased changes.`,
 		"",
 		link(
 			"Getting started",

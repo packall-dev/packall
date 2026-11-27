@@ -67,8 +67,9 @@ prerendered to static files through the `pages` list in `vite.config.ts`.
   `SITE_PATHS`. Legacy redirects and `/run/configure` stay out.
 - `llms.txt` is hand-written guidance in `features/discovery/llms-txt.ts` (when to use packall,
   interfaces, examples, limitations) followed by the index Fumadocs' `llms()` builds from the
-  page tree. Its package links resolve to each package's default edition, and the build throws if
-  a package has none. Fumadocs' `llms-full.txt` and per-page Markdown are not served.
+  page tree. Its curated package links point at `PUBLISHED_EDITION`, the newest release npm has
+  published, because the site's default edition can be ahead of npm. Bump it once a release is on
+  npm; `test/discovery.test.ts` fails if its pages are missing. Fumadocs' `llms-full.txt` and per-page Markdown are not served.
 - Canonical URLs, the sitemap and `llms.txt` are absolute against `VITE_SITE_URL`, or
   `appConfig.url` when a build has none.
 

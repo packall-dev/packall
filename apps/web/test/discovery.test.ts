@@ -1,23 +1,18 @@
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync } from "node:fs";
 
 import { describe, expect, it } from "vitest";
 
-import { llmsTxt, robotsTxt, sitemapXml, softwareApplication } from "../src/features/discovery";
-import { defaultEdition } from "../src/features/docs/versions";
+import {
+	llmsTxt,
+	PUBLISHED_EDITION,
+	robotsTxt,
+	sitemapXml,
+	softwareApplication,
+} from "../src/features/discovery";
 
 const origin = "https://packall.example";
 const url = (path: string) => new URL(path, origin).href;
 const content = new URL("../content/docs/", import.meta.url);
-
-/** Each package's newest released edition, read from the committed docs the way the site reads them. */
-function committedEditions(): Record<string, string> {
-	const editions: Record<string, string> = {};
-	for (const pkg of ["cli", "core", "registry-npm"]) {
-		const version = defaultEdition(readdirSync(new URL(`${pkg}/versions/`, content)));
-		if (version !== undefined) editions[pkg] = version;
-	}
-	return editions;
-}
 
 describe("sitemapXml", () => {
 	it("lists each URL once, in order, escaped", () => {
@@ -43,10 +38,8 @@ it("robotsTxt allows every crawler and names the sitemap", () => {
 });
 
 describe("llmsTxt", () => {
-	const editions = committedEditions();
 	const text = llmsTxt({
 		url,
-		editions,
 		docsIndex: "- [Introduction](https://packall.example/docs)",
 	});
 	const docsLinks = [...text.matchAll(/\]\(https:\/\/packall\.example(\/docs[^)]*)\)/g)].map(
@@ -63,15 +56,16 @@ describe("llmsTxt", () => {
 		}
 	});
 
-	it("points package links at each package's newest released edition", () => {
-		expect.soft(text).toContain(`/docs/cli/versions/${editions.cli}/reference/cli`);
-		expect.soft(text).toContain(`/docs/core/versions/${editions.core}/api`);
-		expect.soft(text).toContain(`/docs/registry-npm/versions/${editions["registry-npm"]}/api`);
+	it.each([
+		"cli/versions/{v}/reference/cli",
+		"core/versions/{v}/api",
+		"registry-npm/versions/{v}/api",
+	])("points %s at the published edition", (path) => {
+		expect(docsLinks).toContain(`/docs/${path.replace("{v}", PUBLISHED_EDITION)}`);
 	});
 
-	it("names the editions it links and how to check them against npm", () => {
-		expect.soft(text).toContain(`@packall/cli ${editions.cli}`);
-		expect.soft(text).toContain("`npm view @packall/cli version`");
+	it("says which edition it links", () => {
+		expect.soft(text).toContain(`Package links point at ${PUBLISHED_EDITION}`);
 		expect.soft(text).not.toContain("current release");
 	});
 
@@ -79,10 +73,6 @@ describe("llmsTxt", () => {
 		expect(text.trimEnd().endsWith("- [Introduction](https://packall.example/docs)")).toBe(
 			true,
 		);
-	});
-
-	it("refuses to link an edition it was not given", () => {
-		expect(() => llmsTxt({ url, editions: {}, docsIndex: "" })).toThrow("cli");
 	});
 });
 
