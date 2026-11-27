@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "@effect/vitest";
+import * as Schema from "effect/Schema";
 
 import {
 	compareVersions,
@@ -165,4 +166,122 @@ describe("pinsOneVersion", () => {
 	])("%j: %s", (text, pins) => {
 		expect(pinsOneVersion(specifier(text))).toBe(pins);
 	});
+});
+
+const upTo = (maximum: number) => Schema.Int.check(Schema.isBetween({ minimum: 0, maximum }));
+
+/** A version's parts, from which its normal form and its other spellings are written. */
+const Parts = Schema.Struct({
+	epoch: upTo(2),
+	release: Schema.Array(upTo(12)).check(Schema.isMinLength(1), Schema.isMaxLength(4)),
+	pre: Schema.UndefinedOr(Schema.Tuple([Schema.Literals(["a", "b", "rc"]), upTo(3)])),
+	post: Schema.UndefinedOr(upTo(3)),
+	dev: Schema.UndefinedOr(upTo(3)),
+	local: Schema.UndefinedOr(
+		Schema.Array(Schema.Union([upTo(20), Schema.Literals(["abc", "ubuntu", "x"])])).check(
+			Schema.isMinLength(1),
+			Schema.isMaxLength(3),
+		),
+	),
+});
+type Parts = typeof Parts.Type;
+
+/** The choices PEP 440 allows in writing a version that do not change which version it is. */
+const Spelling = Schema.Struct({
+	prefix: Schema.Boolean,
+	upper: Schema.Boolean,
+	padded: Schema.Boolean,
+	preWord: upTo(3),
+	preSeparator: Schema.Literals(["", ".", "-", "_"]),
+	preNumberSeparator: Schema.Literals(["", ".", "-", "_"]),
+	omitPreZero: Schema.Boolean,
+	post: Schema.Literals([".post", "-post", "_post", "post", ".rev", "-r", "-"]),
+	dev: Schema.Literals([".dev", "-dev", "_dev", "dev"]),
+	localSeparator: Schema.Literals([".", "-", "_"]),
+});
+
+const PRE_WORDS = { a: ["a", "alpha"], b: ["b", "beta"], rc: ["rc", "c", "pre", "preview"] };
+
+/** `parts` in PEP 440's normal form. */
+const normalForm = ({ epoch, release, pre, post, dev, local }: Parts): string =>
+	[
+		epoch === 0 ? "" : `${epoch}!`,
+		release.join("."),
+		pre === undefined ? "" : `${pre[0]}${pre[1]}`,
+		post === undefined ? "" : `.post${post}`,
+		dev === undefined ? "" : `.dev${dev}`,
+		local === undefined ? "" : `+${local.join(".")}`,
+	].join("");
+
+/** `parts` written another way PEP 440 allows. */
+const spelled = (parts: Parts, spelling: typeof Spelling.Type): string => {
+	const { epoch, release, pre, post, dev, local } = parts;
+	const preText = (() => {
+		if (pre === undefined) return "";
+		const words = PRE_WORDS[pre[0]];
+		const word = `${spelling.preSeparator}${words[spelling.preWord % words.length]}`;
+		// After a pre-release with no number, `-0` would be read as that number, not as a post release.
+		const omitsZero =
+			spelling.omitPreZero && pre[1] === 0 && !(post !== undefined && spelling.post === "-");
+		return omitsZero ? word : `${word}${spelling.preNumberSeparator}${pre[1]}`;
+	})();
+	const text = [
+		spelling.prefix ? "v" : "",
+		epoch === 0 ? "" : `${epoch}!`,
+		release
+			.map((segment, index) => (spelling.padded && index === 0 ? `0${segment}` : segment))
+			.join("."),
+		preText,
+		post === undefined ? "" : `${spelling.post}${post}`,
+		dev === undefined ? "" : `${spelling.dev}${dev}`,
+		local === undefined ? "" : `+${local.join(spelling.localSeparator)}`,
+	].join("");
+	return spelling.upper ? text.toUpperCase() : text;
+};
+
+const sign = (order: number): number => Math.sign(order) + 0;
+
+describe("generated versions", () => {
+	it.prop("are already in normal form when written in it", { parts: Parts }, ({ parts }) => {
+		const text = normalForm(parts);
+
+		expect(isVersion(text)).toBe(true);
+		expect(normalizeVersion(text)).toBe(text);
+	});
+
+	it.prop(
+		"read as one version however PEP 440 lets them be spelled",
+		{ parts: Parts, spelling: Spelling },
+		({ parts, spelling }) => {
+			const normal = normalForm(parts);
+			const other = spelled(parts, spelling);
+
+			expect(normalizeVersion(other)).toBe(normal);
+			expect(versionIdentity(other)).toBe(versionIdentity(normal));
+			expect(compareVersions(other, normal)).toBe(0);
+		},
+	);
+
+	it.prop(
+		"order consistently: reversed, in a chain, and equal exactly when they share a key",
+		{ a: Parts, b: Parts, c: Parts },
+		({ a, b, c }) => {
+			const [x, y, z] = [normalForm(a), normalForm(b), normalForm(c)] as const;
+
+			expect(sign(compareVersions(x, y))).toBe(sign(-compareVersions(y, x)));
+			expect(compareVersions(x, y) === 0).toBe(versionIdentity(x) === versionIdentity(y));
+			for (const [p, q, r] of [
+				[x, y, z],
+				[x, z, y],
+				[y, x, z],
+				[y, z, x],
+				[z, x, y],
+				[z, y, x],
+			] as const) {
+				if (compareVersions(p, q) <= 0 && compareVersions(q, r) <= 0) {
+					expect(compareVersions(p, r)).toBeLessThanOrEqual(0);
+				}
+			}
+		},
+	);
 });

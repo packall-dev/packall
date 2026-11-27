@@ -5,6 +5,7 @@ import * as Fiber from "effect/Fiber";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import { TestClock } from "effect/testing";
 
 import type { BundlerError, Resolution } from "@packall/core";
@@ -67,6 +68,27 @@ describe("parseRegistryEntry", () => {
 	])("refuses %s", (text, reason) => {
 		expect(parseRegistryEntry(text)).toEqual(Result.fail(expect.stringContaining(reason)));
 	});
+
+	it.prop(
+		"reads back what formatRegistryEntry writes",
+		{
+			target: Schema.Literals(["", "*", "all", "@acme", "@my-org"]),
+			space: Schema.Literals(["", " "]),
+			protocol: Schema.Literals(["http", "https"]),
+			host: Schema.Literals(["mirror.example", "npm.acme.example:8443", "127.0.0.1"]),
+			path: Schema.Array(Schema.Literals(["npm", "a=b", "-", "_api", "v1"])).check(
+				Schema.isMaxLength(3),
+			),
+			slashes: Schema.Literals(["", "/", "//"]),
+		},
+		({ target, space, protocol, host, path, slashes }) => {
+			const url = [`${protocol}://${host}`, ...path].join("/") + slashes;
+			const text = target === "" ? url : `${target}${space}=${space}${url}`;
+			const read = Result.getOrThrow(parseRegistryEntry(text));
+
+			expect(parseRegistryEntry(formatRegistryEntry(read))).toEqual(Result.succeed(read));
+		},
+	);
 });
 
 describe("registryCandidates", () => {
