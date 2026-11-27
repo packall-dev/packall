@@ -5,7 +5,7 @@ import type { Representation } from "@/lib/negotiation";
 import { absoluteUrl } from "@/lib/seo";
 import { resolveDocsEntry } from "./entry";
 import { source } from "./source";
-import { docsScope, packageDefaultsFromTree } from "./versions";
+import { docsScope, editionNotice, packageDefaultsFromTree } from "./versions";
 
 type DocsPage = InferPageType<typeof source>;
 
@@ -18,10 +18,13 @@ export function docsIndexPath(url: string): string {
 
 export async function pageMarkdown(page: DocsPage): Promise<string> {
 	const { title, description } = page.data;
+	const tree = source.getPageTree();
+	const notice = editionNotice(page.url, tree, packageDefaultsFromTree(tree));
 	const header = frontMatter({
 		title,
 		...(description ? { description } : {}),
 		url: absoluteUrl(page.url),
+		...(notice ? { latest_url: absoluteUrl(notice.href) } : {}),
 		docs_index: absoluteUrl(docsIndexPath(page.url)),
 	});
 	return `${header}\n# ${title}\n\n${await page.data.getText("processed")}`;

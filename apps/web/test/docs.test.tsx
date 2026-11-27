@@ -13,7 +13,7 @@ import { TreeContextProvider, useTabsGroups } from "fumadocs-ui/contexts/tree";
 import { getLayoutTabs } from "fumadocs-ui/layouts/shared";
 import { RootProvider } from "fumadocs-ui/provider/tanstack";
 import { renderToStaticMarkup } from "react-dom/server";
-import { expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import { DocsSearchDialog } from "../src/features/docs/search-dialog";
 import {
@@ -21,6 +21,7 @@ import {
 	defaultEdition,
 	docsPageTitle,
 	docsScope,
+	editionNotice,
 	packageDefaultsFromTree,
 	packageNavigation,
 	packageVersionsFromTree,
@@ -399,17 +400,39 @@ it("renders no search dialog footer markup outside the modal when closed", () =>
 	expect(html).toBe("");
 });
 
+describe("editionNotice", () => {
+	const tree = buildSampleTree();
+	const defaults = packageDefaultsFromTree(tree);
+
+	it.each([
+		["/docs/cli/versions/1.6.2/api/node", "outdated", "/docs/cli/versions/1.7.0/api/node"],
+		["/docs/cli/versions/next/api", "unreleased", "/docs/cli/versions/1.7.0/api"],
+		["/docs/cli/versions/1.6.2/removed", "outdated", "/docs/cli/versions/1.7.0"],
+	])("on %s, is %s and links %s", (path, kind, href) => {
+		expect(editionNotice(path, tree, defaults)).toMatchObject({ kind, latest: "1.7.0", href });
+	});
+
+	it.each(["/docs/cli/versions/1.7.0/api", "/docs/cli/changelog", "/docs/guides/ci"])(
+		"says nothing on %s",
+		(path) => {
+			expect(editionNotice(path, tree, defaults)).toBeUndefined();
+		},
+	);
+});
+
 it.each([
-	["/docs/cli/versions/next", true],
-	["/docs/cli/versions/1.7.0", false],
-	["/docs/cli/changelog", false],
-	["/docs", false],
-])("on %s, shows the unreleased banner: %s", (pathname, shown) => {
+	["/docs/cli/versions/next", "This edition documents changes that are not released yet."],
+	["/docs/core/versions/2.3.0", "This is the documentation for @packall/core 2.3.0."],
+])("on %s, the banner says %s", (pathname, text) => {
 	const html = renderFrame(buildSampleTree(), pathname);
 
-	expect(html.includes("not released yet")).toBe(shown);
+	expect.soft(html).toContain(text);
+	expect.soft(html).toContain("the latest release");
 });
 
-it("links the unreleased banner to the package's released docs", () => {
-	expect(renderFrame(buildSampleTree(), "/docs/cli/versions/next")).toContain('href="/docs/cli"');
-});
+it.each(["/docs/cli/versions/1.7.0", "/docs/cli/changelog", "/docs"])(
+	"shows no edition banner on %s",
+	(pathname) => {
+		expect(renderFrame(buildSampleTree(), pathname)).not.toContain("the latest release");
+	},
+);

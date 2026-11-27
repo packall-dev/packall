@@ -49,7 +49,9 @@ same URL, typed as the Markdown type it weighed highest, and a tie goes to Markd
 its weight from the most specific range that matches it, and Markdown counts only where a range
 names it. Docs pages send Fumadocs' processed Markdown (`includeProcessedMarkdown`) under front
 matter giving the title, description, canonical `url` and `docs_index`, the `llms.txt` that lists
-the page. `/` sends the docs introduction followed by the landing page's questions. A missing page is still a 404,
+the page. A page outside its package's latest release also gets `latest_url`, the link its edition
+banner shows: the same page in the latest release, or that edition's overview when it has no such
+page. `editionNotice` in `features/docs/versions.ts` derives both from the page tree. `/` sends the docs introduction followed by the landing page's questions. A missing page is still a 404,
 with a Markdown body that links to `/docs`. A page with no Markdown form, such as `/run`, sends
 its HTML, or a 406 in Markdown when the request refuses HTML. Frozen editions carry their flag
 tables as rendered HTML, and the Markdown keeps that HTML.
