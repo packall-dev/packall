@@ -67,6 +67,7 @@
 		"packages/cli/e2e/conformance/snapshots/**",
 		".agents/skills/**",
 		".claude/**",
-		"pnpm-lock.yaml"
+		"pnpm-lock.yaml",
+		"apps/web/content/docs/*/versions/[0-9]*/**"
 	]
 }

@@ -7,6 +7,8 @@ import { BadArgument, PlatformError } from "effect/PlatformError";
 import * as Stream from "effect/Stream";
 import type { IFileSystem } from "just-bash/browser";
 
+import { bytes as formatBytes } from "@packall/cli-core";
+
 const sizeOf = (input: ByteSize.Input): number => Number(ByteSize.fromInputUnsafe(input));
 
 /** Where temporary staging trees go, out of the way of anything a user typed. */
@@ -15,20 +17,25 @@ const TEMP_ROOT = "/tmp";
 /**
  * How much this filesystem may hold, which is a number somebody has to choose.
  *
- * `just-bash` defaults to 1 GiB and it is genuinely reachable: `per-spec`
- * writes one archive per root, so a `--file package.json` run with thirty
- * dependencies packs thirty archives — the closure is downloaded once and
- * hard-linked, which costs nothing here because the in-memory filesystem
- * shares the bytes, but each *archive* is new bytes and there is one per root.
+ * `just-bash` defaults to 1 GiB and it is genuinely reachable. Every layout
+ * keeps the downloaded files in a staging tree until the run ends and writes a
+ * second copy beside them: the archive for `single` and `per-spec`, and a
+ * recursive copy out of staging for `dir` and `flat`. Hard links share bytes
+ * here and copies do not. A copy is exactly as large as the downloads, and an
+ * archive of compressed tarballs is about as large, so a run usually needs room
+ * for its downloads twice over. `per-spec` needs more, because each root's
+ * archive repeats what it shares with the others. A tarball that was barely
+ * compressed can shrink in an archive, so `single` can occasionally need less.
  *
  * Doubled rather than removed, and the reason is what happens on the other
  * side of it. A ceiling produces an error naming the way out; no ceiling
  * produces a tab whose allocator gives out, which is a page that vanishes with
- * nothing written anywhere. This number is the largest run that can still fail
- * in words.
+ * nothing written anywhere. The ceiling bounds this filesystem, not the tab's
+ * memory: an archive is built in buffers outside it, so a tab short of memory
+ * can still give out on a run below it.
  *
- * Exported because the message that reports hitting it names the figure, and
- * two copies of a number are one edit away from disagreeing.
+ * Exported because the shell hands the same figure to `just-bash`, and two
+ * copies of a number are one edit away from disagreeing.
  */
 export const CAPACITY_BYTES = 2 * 1024 * 1024 * 1024;
 
@@ -57,7 +64,21 @@ export type FileSystemOptions = {
 	 * though the tool had made it is worse than offering nothing.
 	 */
 	readonly onWrite?: ((path: string) => void) | undefined;
+	/**
+	 * Called when the run fails for want of room: the filesystem is full, or its
+	 * downloads have passed the point where a second copy of them could fit.
+	 *
+	 * A callback rather than a message alone, because the engine wraps a failed
+	 * download in an error of its own that keeps the path and drops the cause.
+	 * Whoever runs the command prints what to do about it once the run ends.
+	 */
+	readonly onFull?: (() => void) | undefined;
+	/** How much the backing filesystem holds. `CAPACITY_BYTES` unless a test says otherwise. */
+	readonly capacityBytes?: number | undefined;
 };
+
+const failure = (method: string, description: string) =>
+	new PlatformError(new BadArgument({ module: "FileSystem", method, description }));
 
 export const layerFileSystem = (
 	backing: IFileSystem,
@@ -93,17 +114,62 @@ const make = (backing: IFileSystem, options: FileSystemOptions): FileSystem.File
 		options.onWrite(path);
 	};
 
+	const capacity = options.capacityBytes ?? CAPACITY_BYTES;
+
+	/** Bytes written into this run's staging trees, which is what it downloaded. */
+	let stagedBytes = 0;
+
 	const attempt = <A>(method: string, path: string, run: () => Promise<A>) =>
 		Effect.tryPromise({
 			try: run,
-			catch: (cause) =>
-				new PlatformError(
-					new BadArgument({
-						module: "FileSystem",
-						method,
-						description: describe(cause, path),
-					}),
-				),
+			catch: (cause) => {
+				const message =
+					cause instanceof Error ? cause.message : `${path}: ${String(cause)}`;
+				if (!message.includes("ENOSPC")) return failure(method, message);
+
+				options.onFull?.();
+				// What arrives is `ENOSPC: in-memory filesystem byte limit exceeded
+				// (2147483648 bytes)`, which names an implementation this page
+				// mentions nowhere else.
+				return failure(method, `this tab's ${formatBytes(capacity)} filesystem is full`);
+			},
+		});
+
+	/**
+	 * Writes `data` to `path`, refusing a staged write once the downloads pass
+	 * half of the filesystem.
+	 *
+	 * Past that point a run almost always fails when it writes its second copy
+	 * (see `CAPACITY_BYTES`), so this stops it early. That saves the rest of the
+	 * download and, for a layout that archives, the archive's buffers, which are
+	 * the largest allocation a run makes. It is a cutoff, not proof: an archive
+	 * of barely compressed tarballs might have fitted.
+	 */
+	const write = (method: string, path: string, data: Uint8Array | string) =>
+		Effect.gen(function* () {
+			const resolved = at(path);
+			const staged = isStaged(resolved);
+
+			if (staged) {
+				const size =
+					typeof data === "string"
+						? new TextEncoder().encode(data).byteLength
+						: data.byteLength;
+				if ((stagedBytes + size) * 2 > capacity) {
+					options.onFull?.();
+					return yield* Effect.fail(
+						failure(
+							method,
+							`this run has downloaded ${formatBytes(stagedBytes)}, and finishing usually needs ` +
+								`room for a second copy, more than this tab's ${formatBytes(capacity)} filesystem holds`,
+						),
+					);
+				}
+				stagedBytes += size;
+			}
+
+			yield* attempt(method, resolved, () => backing.writeFile(resolved, data));
+			recordWrite(resolved);
 		});
 
 	/**
@@ -190,15 +256,9 @@ const make = (backing: IFileSystem, options: FileSystemOptions): FileSystem.File
 				return Effect.ignore(remove(path, true, true));
 			}),
 
-		writeFile: (path, data) =>
-			attempt("writeFile", at(path), () => backing.writeFile(at(path), data)).pipe(
-				Effect.tap(() => Effect.sync(() => recordWrite(at(path)))),
-			),
+		writeFile: (path, data) => write("writeFile", path, data),
 
-		writeFileString: (path, data) =>
-			attempt("writeFileString", at(path), () => backing.writeFile(at(path), data)).pipe(
-				Effect.tap(() => Effect.sync(() => recordWrite(at(path)))),
-			),
+		writeFileString: (path, data) => write("writeFileString", path, data),
 
 		copyFile: (fromPath, toPath) =>
 			attempt("copyFile", at(toPath), () => backing.cp(at(fromPath), at(toPath))).pipe(
@@ -278,28 +338,86 @@ const toFileInfo = (info: {
 /** Enough randomness that two runs in one tab cannot collide. */
 const suffix = (): string => globalThis.crypto.randomUUID().slice(0, 8);
 
-const describe = (cause: unknown, path: string): string => {
-	const message = cause instanceof Error ? cause.message : `${path}: ${String(cause)}`;
-
-	return message.includes("ENOSPC") ? outOfRoom : message;
+/** How a program that ran in the tab is run on a workstation. */
+const LOCAL_RUNNERS: Readonly<Record<string, string>> = {
+	packall: "npx @packall/cli",
+	npmb: "npx --package @packall/npm npmb",
+	pypib: "npx --package @packall/pypi pypib",
 };
 
 /**
- * Running out of room, said in terms somebody can act on.
+ * What to do about a run that ran out of room, or stopped because it was about
+ * to, printed after the error it failed with.
  *
- * What arrives from the filesystem is
- * `ENOSPC: in-memory filesystem byte limit exceeded (2147483648 bytes)`, which
- * is true and useless: it names an implementation this page never mentions
- * anywhere else, and it does not say that the same command with one more flag
- * would have fitted. `per-spec` is the layout that fills a tab — one archive
- * per root, each holding its whole closure — and `single` is one archive
- * holding each package once, which is usually a fraction of the size.
+ * The figures are this tab's: the filesystem's size is a number this page
+ * chose. The ways out are the ones that change that arithmetic. Platform
+ * binaries are often most of a large bundle, so narrowing `--platform` comes
+ * first. Splitting the specs makes each run smaller, but only once the last
+ * bundle is deleted, because finished bundles stay in the filesystem. A
+ * workstation writes to disk, where none of this applies.
  *
- * The other way out is named too, because for a large enough `package.json`
- * there is no flag that makes it fit in a browser, and a message that only
- * offers something that will not work is worse than one that admits it.
+ * Colour marks the parts: a yellow heading, cyan actions and bold commands.
+ * The commands stay in the normal foreground, not green, which the prompt's
+ * `user@guest` already uses. The text reads the same with the escape codes
+ * stripped.
  */
-const outOfRoom =
-	`this tab's filesystem is full (${Math.round(CAPACITY_BYTES / 1024 / 1024 / 1024)} GB). ` +
-	"A per-spec run writes one archive per package and can outgrow it — try --layout single, " +
-	"which packs one archive with each package once, or run the same command on your machine.";
+export const fullGuidance = (
+	program: string,
+	args: ReadonlyArray<string>,
+	capacityBytes: number = CAPACITY_BYTES,
+): string => {
+	const runner = LOCAL_RUNNERS[program] ?? program;
+	const quoted = args.map(shellArgument);
+	const command = quoted.every((argument) => argument !== undefined)
+		? bold([runner, ...quoted].join(" "))
+		: `${runner}, with the arguments you gave here`;
+
+	return [
+		"",
+		yellow("Out of room in this tab"),
+		"This run ran out of room, or stopped because it was about to.",
+		"",
+		`Tab filesystem: ${formatBytes(capacityBytes)} · Download cutoff: about ${formatBytes(capacityBytes / 2)}`,
+		"A run usually needs room for its downloads twice over, once for the files and",
+		"once for the bundle. Bundles from earlier runs take room too.",
+		"",
+		cyan("Use fewer platforms"),
+		`  ${bold("--platform linux-x64,win32-x64")}`,
+		"",
+		cyan("Split into smaller runs"),
+		"  Download each bundle, then delete it (rm, or Delete in the Artifacts panel)",
+		"  before the next run.",
+		"",
+		`${cyan("Run locally")} in bash, zsh or PowerShell`,
+		`  ${command}`,
+		"",
+	].join("\n");
+};
+
+/** Bold yellow, the terminal's warning colour. */
+const yellow = (text: string): string => `\u001b[1;33m${text}\u001b[0m`;
+
+const cyan = (text: string): string => `\u001b[36m${text}\u001b[0m`;
+
+const bold = (text: string): string => `\u001b[1m${text}\u001b[0m`;
+
+/** An argument that needs no quoting in bash, zsh or PowerShell. */
+const BARE_ARGUMENT = /^[\w./:=+-]+$/;
+
+/** Printable ASCII other than the apostrophe, which single quotes keep literal in all three. */
+const QUOTABLE_ARGUMENT = /^[\x20-\x26\x28-\x7e]*$/;
+
+/**
+ * `argument` as bash, zsh and PowerShell all read it back literally, or
+ * `undefined` where no one spelling does.
+ *
+ * Single quotes turn off every expansion in all three, so `$HOME`, `$(…)` and
+ * backticks stay as typed. Only printable ASCII is quoted: PowerShell also
+ * ends a single-quoted string at the typographic quotes U+2018 to U+201B, and
+ * the apostrophe is escaped differently in each shell. An argument holding
+ * anything else gets no spelling, so a copied line cannot run a second command.
+ */
+const shellArgument = (argument: string): string | undefined => {
+	if (BARE_ARGUMENT.test(argument)) return argument;
+	return QUOTABLE_ARGUMENT.test(argument) ? `'${argument}'` : undefined;
+};

@@ -4,6 +4,7 @@ import { ConfigurePanel } from "@/features/runner";
 
 export const Route = createFileRoute("/run/configure")({
 	component: Configure,
+	staticData: { sitemap: false },
 });
 
 /**

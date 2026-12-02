@@ -31,17 +31,37 @@ checksum, and records what it did in a manifest a security review can read.
 
 ## Install
 
-```bash
+```bash tab="npm"
 npm i -g @packall/cli
+```
+
+```bash tab="pnpm"
+pnpm add -g @packall/cli
+```
+
+```bash tab="bun"
+bun add -g @packall/cli
 ```
 
 This installs `packall`. `npm i -g @packall/npm` installs `npmb`, which bundles npm packages
 only and has no `--ecosystem` flag. The docs use `packall` throughout.
 
-To run it once without installing:
+Yarn 2 and later have no global install. To run it once without installing:
 
-```bash
+```bash tab="npm"
 npx @packall/cli react@19.2.8
+```
+
+```bash tab="pnpm"
+pnpm --package=@packall/cli dlx packall react@19.2.8
+```
+
+```bash tab="yarn"
+yarn dlx -p @packall/cli packall react@19.2.8
+```
+
+```bash tab="bun"
+bunx @packall/cli react@19.2.8
 ```
 
 ## Try it without installing anything
@@ -64,7 +84,7 @@ It is the fastest way to see what a command does before you commit to it.
 	<Card href="/docs/reference/cli" title="Options">
 		Every flag, grouped the way `--help` groups them.
 	</Card>
-	<Card href="/docs/api" title="API reference">
+	<Card href="/docs/api" title="Integration">
 		Use the engine from your own code.
 	</Card>
 </Cards>

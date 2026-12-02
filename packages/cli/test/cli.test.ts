@@ -16,6 +16,7 @@ import {
 	equivalentCommand,
 	formatError,
 	importerPath,
+	InputError,
 	lockfileCandidates,
 	parseForce,
 	parseLockfilePolicy,
@@ -635,6 +636,10 @@ describe("formatError", () => {
 		expect(formatError(new OutputError("Output error at /out: directory not empty"))).toBe(
 			"Output error at /out: directory not empty",
 		);
+	});
+
+	it("prefixes the command's own input errors with Input", () => {
+		expect(formatError(new InputError("Nothing to bundle."))).toBe("Input: Nothing to bundle.");
 	});
 
 	it("handles a plain error", () => {

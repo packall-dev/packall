@@ -47,6 +47,7 @@ export { OverwriteAnswer } from "./enums/overwrite-answer.js";
 
 export type { LockfileCandidate, LockfilePolicy, PinnedLockfile } from "./input/lockfile.js";
 export { importerPath, lockfileCandidates, parseLockfilePolicy } from "./input/lockfile.js";
+export { InputError } from "./input/input-error.js";
 export { parsePlatforms } from "./input/platforms.js";
 export type { ResolvedInput } from "./input/specs.js";
 export { collectInput } from "./input/specs.js";

@@ -22,8 +22,11 @@ export type ConsoleOptions = {
 	readonly columns: number;
 	/** The shell's working directory, which paths are reported relative to. */
 	readonly cwd: string;
-	/** The exit code the handler asked for, so the shell's `$?` is the CLI's. */
-	readonly onExit?: ((code: number) => void) | undefined;
+	/**
+	 * The exit code the handler asked for, so the shell's `$?` is the CLI's, and
+	 * the error's `_tag` if it has one.
+	 */
+	readonly onExit?: ((code: number, tag?: string) => void) | undefined;
 };
 
 /** What this host calls itself. Not one of npm's `os` values, and not meant to be. */
@@ -107,7 +110,7 @@ export const layerTty = (options: ConsoleOptions): Layer.Layer<Tty, never, Path.
 				columns: options.columns,
 				write: options.write,
 				writeOut: options.writeOut,
-				exit: (code: number) => options.onExit?.(code),
+				exit: (code, tag) => options.onExit?.(code, tag),
 				cwd: options.cwd,
 				path,
 			};

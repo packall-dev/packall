@@ -6,6 +6,7 @@ import * as Result from "effect/Result";
 import {
 	definePlugin,
 	FlagGroup,
+	InputError,
 	redactCredentials,
 	Transport,
 	USER_AGENT,
@@ -67,7 +68,7 @@ export const npmDescriptors = {
  */
 const parseRegistries = (
 	values: ReadonlyArray<string>,
-): Effect.Effect<ReadonlyArray<RegistryEntry>, Error> => {
+): Effect.Effect<ReadonlyArray<RegistryEntry>, InputError> => {
 	const entries: Array<RegistryEntry> = [];
 	const invalid: Array<string> = [];
 	for (const value of values) {
@@ -88,7 +89,7 @@ const parseRegistries = (
 	return invalid.length === 0
 		? Effect.succeed(entries)
 		: Effect.fail(
-				new Error(
+				new InputError(
 					`Unrecognised --registry value(s) for ${id}:\n${invalid.join("\n")}\n` +
 						"  Expected a URL, @scope=<url> for one scope, or *=<url> for every other package.\n" +
 						`  e.g. https://mirror.example · ${id}:@acme=https://npm.acme.example · ${id}:all=https://mirror.example`,

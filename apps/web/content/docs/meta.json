@@ -3,9 +3,9 @@
 		"index",
 		"getting-started",
 		"guides",
-		"reference",
 		"troubleshooting",
-		"api",
-		"changelog"
+		"changelog",
+		"---Packages---",
+		"..."
 	]
 }

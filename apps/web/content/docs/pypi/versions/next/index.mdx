@@ -1,0 +1,33 @@
+---
+title: Overview
+description: PyPI for packall, and the pypib command.
+---
+
+`@packall/pypi` is PyPI for packall. It implements the engine's `Registry` service over PyPI's
+Simple API in PEP 691 JSON, and PyPI's `Ecosystem`: its spec syntax and its rules for versions,
+dependencies and a bundle's files.
+
+The package also installs `pypib`, a command that bundles PyPI packages only.
+
+```bash
+pypib requests==2.32.3 --layout flat
+```
+
+## What a run bundles
+
+`pypib` reads a PEP 508 requirement, such as `requests[socks]>=2.31,<3`. For the version it
+selects, it bundles the wheels whose tags fit the bundle's interpreters and platforms, and the
+sdist. It follows each package's dependencies, with the ones its extras ask for, read from a
+wheel's metadata or, failing that, the sdist's `PKG-INFO`. It reads no input file.
+
+`--python` names the interpreters a bundle installs into, such as `3.12`, `3.11,3.12`,
+`3.10-3.13` or `cp312`. `--platform` names the platforms, as for npm, or a wheel's own platform
+tag such as `manylinux_2_28_x86_64`. Each interpreter, and under `--platform` each platform, is
+resolved on its own.
+
+## PyPI in a command
+
+`@packall/pypi/command` holds what a packall command needs from PyPI: `pypiPlugin` and
+`pypibCommand`. The main entry point loads nothing from `@packall/cli-core`, so a program that
+only talks to an index does not load the CLI. The main entry point loads in a browser, and code
+that needs Node is under `@packall/pypi/node`.

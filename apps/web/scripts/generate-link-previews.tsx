@@ -1,57 +1,43 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 
 import { render } from "takumi-js";
 
+import type { ReactElement } from "react";
+
 type Preview = {
 	file: string;
-	section: string;
-	title: string;
-	description: string;
-	command: string;
-	result: string;
-};
-
-type PreviewCardProps = {
-	logo: string;
-	preview: Preview;
+	element: ReactElement;
 };
 
 const outputDirectory = new URL("../public/link-previews/", import.meta.url);
-const logoBytes = await readFile(new URL("../public/favicon.svg", import.meta.url));
-const logoSrc = `data:image/svg+xml;base64,${logoBytes.toString("base64")}`;
+
+const accentCrateSrc = crateDataUri("#4fd589", 2);
+const darkCrateSrc = crateDataUri("#0c0e14", 2.2);
+const watermarkCrateSrc = crateDataUri("#172320", 1.2);
+
+const docsChapters = [
+	{ number: "01", label: "Guides" },
+	{ number: "02", label: "CLI Flags" },
+	{ number: "03", label: "API References" },
+] as const;
 
 const previews = [
-	{
-		file: "home.png",
-		section: "HOME",
-		title: "Carry npm packages across an air gap",
-		description: "One command. Every dependency. Verified tarballs.",
-		command: "$ packall react-dom@19.2.8",
-		result: "3 verified tarballs",
-	},
-	{
-		file: "run.png",
-		section: "RUNNER",
-		title: "Run packall in your browser",
-		description: "The real CLI, a temporary filesystem, and downloadable tarballs.",
-		command: "$ packall tsdown --platform win32 --platform linux --dry-run",
-		result: "win32 + linux · dry run",
-	},
-	{
-		file: "docs.png",
-		section: "DOCS",
-		title: "Bundle npm for restricted networks",
-		description: "Guides, CLI reference, and the full TypeScript API.",
-		command: "$ packall --help",
-		result: "Guides · reference · API",
-	},
+	{ file: "home.png", element: <HomePreview /> },
+	{ file: "run.png", element: <RunPreview /> },
+	{ file: "docs.png", element: <DocsPreview /> },
 ] satisfies readonly Preview[];
 
 await mkdir(outputDirectory, { recursive: true });
 await Promise.all(previews.map(generatePreview));
 
+function crateDataUri(stroke: string, strokeWidth: number) {
+	const svg = `<svg width="160" height="160" viewBox="0 0 24 24" fill="none" stroke="${stroke}" stroke-width="${String(strokeWidth)}" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg"><path d="M12 2 20.66 7 20.66 17 12 22 3.34 17 3.34 7Z"/><path d="M12 12 3.34 7M12 12 20.66 7M12 12v10"/></svg>`;
+
+	return `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`;
+}
+
 async function generatePreview(preview: Preview) {
-	const image = await render(<PreviewCard logo={logoSrc} preview={preview} />, {
+	const image = await render(preview.element, {
 		width: 1200,
 		height: 630,
 		format: "png",
@@ -60,55 +46,188 @@ async function generatePreview(preview: Preview) {
 	await writeFile(new URL(preview.file, outputDirectory), image);
 }
 
-function PreviewCard(props: PreviewCardProps) {
-	const { logo, preview } = props;
-
+function HomePreview() {
 	return (
 		<div
 			tw={
-				"relative flex h-full w-full flex-col justify-between overflow-hidden bg-[#0f1218] px-16 py-12 text-[#edf2f7]"
+				"relative flex h-full w-full flex-col justify-between overflow-hidden bg-[#0c0e14] p-20 text-[#e5e8f0]"
 			}
+			style={{ fontFamily: "Geist" }}
+		>
+			<img
+				alt={""}
+				height={500}
+				tw={"absolute -right-24 -bottom-24"}
+				width={500}
+				src={watermarkCrateSrc}
+			/>
+
+			<div tw={"relative flex items-center justify-between"}>
+				<div tw={"flex items-center gap-5"}>
+					<img alt={""} height={68} width={68} src={accentCrateSrc} />
+					<span
+						tw={"text-6xl font-medium tracking-tight text-[#e5e8f0]"}
+						style={{ fontFamily: "Geist Mono" }}
+					>
+						packall
+					</span>
+				</div>
+
+				<div
+					tw={
+						"rounded-full border border-[#2e3340] bg-[#07080c] px-6 py-2.5 text-xl text-[#949bab]"
+					}
+					style={{ fontFamily: "Geist Mono" }}
+				>
+					npm, behind a firewall
+				</div>
+			</div>
+
+			<div tw={"relative flex flex-col gap-7"}>
+				<div tw={"flex flex-col gap-2"}>
+					<div tw={"text-7xl font-bold leading-none tracking-tight text-[#e5e8f0]"}>
+						Carry npm packages
+					</div>
+					<div tw={"text-7xl font-bold leading-none tracking-tight text-[#4fd589]"}>
+						across an air gap.
+					</div>
+				</div>
+
+				<div
+					tw={
+						"flex items-center self-start rounded-lg border border-[#2e3340] bg-[#07080c] px-6 py-3.5 text-2xl text-[#e5e8f0]"
+					}
+					style={{ fontFamily: "Geist Mono" }}
+				>
+					<span tw={"mr-3 text-[#4fd589]"}>$</span>
+					<span>packall react@19.2.8</span>
+				</div>
+			</div>
+		</div>
+	);
+}
+
+function RunPreview() {
+	return (
+		<div
+			tw={"flex h-full w-full flex-col bg-[#0c0e14] p-12 text-[#e5e8f0]"}
 			style={{ fontFamily: "Geist" }}
 		>
 			<div
 				tw={
-					"absolute -top-64 -right-24 h-[480px] w-[480px] rotate-45 border border-[#20392d]"
+					"relative flex h-full w-full flex-col justify-between overflow-hidden rounded-2xl border-2 border-[#4fd589] bg-[#07080c]"
 				}
-			/>
-			<div tw={"absolute -top-40 -right-8 h-80 w-80 rotate-45 border border-[#20392d]"} />
+			>
+				<img
+					alt={""}
+					height={440}
+					tw={"absolute -right-24 -bottom-24"}
+					width={440}
+					src={watermarkCrateSrc}
+				/>
 
-			<div tw={"relative flex items-center justify-between"}>
-				<div tw={"flex items-center gap-4"}>
-					<img alt={""} height={52} width={52} src={logo} />
-					<div tw={"text-3xl font-bold tracking-tight"}>packall</div>
-				</div>
 				<div
 					tw={
-						"rounded-lg border border-[#345345] px-4 py-2 text-lg font-bold tracking-widest text-[#4fd589]"
+						"relative flex items-center justify-between bg-[#4fd589] px-10 py-5 text-[#0c0e14]"
+					}
+					style={{ fontFamily: "Geist Mono" }}
+				>
+					<div tw={"flex items-center gap-4"}>
+						<img alt={""} height={42} width={42} src={darkCrateSrc} />
+						<span tw={"text-3xl font-bold tracking-tight"}>packall</span>
+						<span tw={"ml-2 text-xl font-semibold opacity-75"}>user@guest:~</span>
+					</div>
+					<div
+						tw={
+							"rounded-full bg-[#0c0e14] px-6 py-2 text-xl font-medium text-[#4fd589]"
+						}
+					>
+						live shell · no install
+					</div>
+				</div>
+
+				<div tw={"relative flex flex-1 flex-col justify-center gap-6 px-12"}>
+					<div
+						tw={"flex items-center text-8xl font-bold tracking-tight text-[#e5e8f0]"}
+						style={{ fontFamily: "Geist Mono" }}
+					>
+						<span tw={"mr-6 text-[#4fd589]"}>$</span>
+						<span>/run</span>
+						<div tw={"ml-5 h-20 w-10 bg-[#4fd589]"} />
+					</div>
+
+					<div tw={"text-5xl font-semibold tracking-tight text-[#949bab]"}>
+						Run the real CLI in your browser.
+					</div>
+				</div>
+			</div>
+		</div>
+	);
+}
+
+function DocsPreview() {
+	return (
+		<div
+			tw={
+				"relative flex h-full w-full flex-col justify-between overflow-hidden bg-[#101916] text-[#e5e8f0]"
+			}
+			style={{ fontFamily: "Geist" }}
+		>
+			<img
+				alt={""}
+				height={480}
+				tw={"absolute -right-28 -bottom-24"}
+				width={480}
+				src={watermarkCrateSrc}
+			/>
+
+			<div
+				tw={
+					"relative flex items-center justify-between border-b-2 border-[#4fd589] bg-[#13261d] px-16 py-8"
+				}
+				style={{ fontFamily: "Geist Mono" }}
+			>
+				<div tw={"flex items-center gap-4"}>
+					<img alt={""} height={48} width={48} src={accentCrateSrc} />
+					<span tw={"text-4xl font-medium tracking-tight text-[#e5e8f0]"}>packall</span>
+				</div>
+
+				<div
+					tw={
+						"rounded-full border border-[#345345] bg-[#0c0e14] px-6 py-2 text-xl text-[#4fd589]"
 					}
 				>
-					{preview.section}
+					reference &amp; guides
 				</div>
 			</div>
 
-			<div tw={"relative flex flex-col gap-4"}>
+			<div tw={"relative flex flex-1 flex-col justify-center gap-5 px-16"}>
 				<div
-					tw={"max-w-[980px] text-6xl font-bold leading-none tracking-tight text-balance"}
+					tw={"text-8xl font-bold tracking-tight text-[#e5e8f0]"}
+					style={{ fontFamily: "Geist Mono" }}
 				>
-					{preview.title}
+					<span tw={"text-[#4fd589]"}>/</span>docs
 				</div>
-				<div tw={"max-w-[940px] text-2xl leading-8 text-[#aeb8c5]"}>
-					{preview.description}
+
+				<div tw={"text-5xl font-semibold tracking-tight text-[#949bab]"}>
+					Guides, CLI flags, and API References.
 				</div>
 			</div>
 
 			<div
 				tw={
-					"relative flex items-center justify-between gap-8 rounded-lg border border-[#29333f] bg-[#0b0e13] px-6 py-4 text-lg"
+					"relative flex items-center gap-10 border-t border-[#263830] px-16 py-7 text-2xl"
 				}
+				style={{ fontFamily: "Geist Mono" }}
 			>
-				<div tw={"text-[#d9e1e9]"}>{preview.command}</div>
-				<div tw={"whitespace-nowrap text-[#4fd589]"}>{preview.result}</div>
+				{docsChapters.map((chapter) => (
+					<div key={chapter.number} tw={"flex items-center gap-3"}>
+						<span tw={"font-bold text-[#4fd589]"}>{chapter.number}</span>
+						<span tw={"font-semibold text-[#e5e8f0]"} style={{ fontFamily: "Geist" }}>
+							{chapter.label}
+						</span>
+					</div>
+				))}
 			</div>
 		</div>
 	);

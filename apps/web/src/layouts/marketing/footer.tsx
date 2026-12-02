@@ -37,6 +37,22 @@ export function Footer() {
 							className={
 								"transition-colors duration-700 ease-fluid hover:text-terminal-ink"
 							}
+							to={"/about"}
+						>
+							About
+						</Link>
+						<Link
+							className={
+								"transition-colors duration-700 ease-fluid hover:text-terminal-ink"
+							}
+							to={"/contact"}
+						>
+							Contact
+						</Link>
+						<Link
+							className={
+								"transition-colors duration-700 ease-fluid hover:text-terminal-ink"
+							}
 							to={"/privacy"}
 						>
 							Privacy

@@ -1,16 +1,4 @@
-/**
- * Generates the API reference pages from the packages' public exports.
- *
- * The source of truth is each package's barrel: what it re-exports is the
- * public API, and everything else is an implementation detail no matter how
- * reachable it is. Signatures and documentation come from the type checker, so
- * a renamed parameter or a reworded TSDoc comment reaches the site by running
- * this rather than by somebody remembering.
- *
- * It writes no `meta.json`. Fumadocs names a folder from its `index.mdx` and
- * makes that page the folder's own link, so a package folder with its subpaths
- * beside the index produces the navigation without being told.
- */
+import { existsSync } from "node:fs";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -19,7 +7,6 @@ import { API, NodeBuilderFlags, SignatureKind, SymbolFlags } from "typescript/un
 
 const webRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = path.resolve(webRoot, "../..");
-const outDir = path.join(webRoot, "content/docs/api");
 
 /** The `exports` condition that names each entry point's source file. */
 const [sourceCondition] = JSON.parse(
@@ -84,23 +71,37 @@ function quote(text) {
 const api = new API({ cwd: repoRoot });
 
 try {
-	const packages = await Promise.all(packageDirs.map(readPackage));
+	const packages = (await Promise.all(packageDirs.map(readPackage))).flatMap((pkg) => {
+		const nextMeta = path.join(webRoot, "content/docs", pkg.slug, "versions/next/meta.json");
+		if (!existsSync(nextMeta)) return [];
+		return Object.assign(pkg, {
+			directory: path.join(webRoot, "content/docs", pkg.slug, "versions/next/api"),
+		});
+	});
 
 	// Each package's folder is rebuilt rather than written over, so a subpath
 	// that stops existing stops having a page — an orphan here is a documented
 	// export that is not exported any more, which is worse than a missing one.
-	// `index.mdx` beside them is authored and is not ours to remove.
+	// Only configured next/api folders are regenerated; semver folders are never targets.
 	await Promise.all(
-		packages.map((pkg) => fs.rm(path.join(outDir, pkg.slug), { recursive: true, force: true })),
+		packages.map((pkg) => fs.rm(pkg.directory, { recursive: true, force: true })),
 	);
-	await fs.mkdir(outDir, { recursive: true });
+	await Promise.all(
+		packages.map(async (pkg) => {
+			await fs.mkdir(pkg.directory, { recursive: true });
+			await fs.writeFile(
+				path.join(pkg.directory, "meta.json"),
+				JSON.stringify({ title: "API Reference" }),
+			);
+		}),
+	);
 
 	// Collected in sequence because every package shares one type-checker
 	// session, then written together because the files do not.
 	const pages = [];
 
 	for (const pkg of packages) {
-		const dir = path.join(outDir, pkg.slug);
+		const dir = pkg.directory;
 
 		pages.push({
 			file: path.join(dir, "index.mdx"),
@@ -130,7 +131,7 @@ try {
 		}),
 	);
 
-	console.log(`api-reference: wrote ${pages.length} files to content/docs/api`);
+	console.log(`api-reference: wrote ${pages.length} files to configured package next editions`);
 } finally {
 	api.close();
 }
@@ -165,6 +166,7 @@ async function readPackage(dir) {
 	}
 
 	return {
+		version: manifest.version,
 		slug: manifest.name.split("/").at(-1),
 		specifier: main.specifier,
 		description: manifest.description,

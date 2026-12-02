@@ -1,5 +1,56 @@
 # @packall/web
 
+## 0.6.0
+
+### Minor Changes
+
+- 3ab0344: Publish `/sitemap.xml`, `/robots.txt` and `/llms.txt`, add About and Contact pages, and describe
+  packall to search engines with SoftwareApplication structured data. `/llms.txt` links each package
+  edition's own `llms.txt`, which lists that edition's pages, and an `llms-full.txt` beside it holds
+  them all. Versioned docs pages now name their package and edition in the page title.
+- caccf51: The home page and every docs page are available as Markdown, at the page's URL plus `.md`
+  (`/index.md` for the home page) and at the same URL for a request whose `Accept` prefers
+  `text/markdown`. Pages link the file as a `text/markdown` alternate, and docs pages have a Copy
+  Markdown button. The Markdown opens with front matter that gives the page's canonical URL and the
+  `llms.txt` that lists it. Every page sends `Vary: Accept`. A missing page still returns 404, with a
+  Markdown body that links to the docs when Markdown is requested.
+
+### Patch Changes
+
+- ca4107d: A page in a package edition other than its latest release shows a banner that says which edition it
+  is, or that `next` is unreleased, and links the same page in the latest release. The page's
+  Markdown gives that link as `latest_url` in its front matter.
+- faaf145: Install commands have a tab for each of npm, pnpm, yarn and bun, each in that tool's own form. The
+  global install leaves out Yarn, which has no global install from version 2 on.
+- faaf145: The output layouts guide draws the `dir` and `flat` layouts as file trees.
+- faaf145: Docs pages ask whether they helped. Answers are counted in Umami with the page's path, and
+  `/privacy` lists them.
+
+## 0.5.0
+
+### Minor Changes
+
+- 347a422: Version package docs by release alongside `next` and per-package changelogs, while general guides
+  stay under `/docs`. Search filters by version and shows breadcrumbs on results. Old doc links
+  redirect.
+
+### Patch Changes
+
+- 13379a3: Stop browser runs once downloads pass half of the tab's 2.1 GB filesystem instead of failing at the
+  end. Out-of-space errors now suggest narrowing `--platform`, splitting runs, or running locally with
+  `npx` rather than `--layout single`.
+- 6069b43: Submitting a package already in the Packages list now shows an accessible notice beside the input
+  instead of ignoring it, and keeps the text in the field. A Clear packages button empties the list.
+- 90e00be: Redesign the link preview images for the home page, runner and docs. Each now has its own layout and
+  heading.
+- cd166ef: Runner analytics now record a failure reason from a fixed list, whether a run read an attached file,
+  and whether a download was separate files or a ZIP. The runner never sends error messages, file
+  names or paths, and `/privacy` describes what it counts.
+- Updated dependencies [f108bbc]
+  - @packall/cli@0.6.1
+  - @packall/core@0.6.1
+  - @packall/registry-npm@0.6.1
+
 ## 0.4.3
 
 ### Patch Changes
@@ -15,7 +66,7 @@
 
 ### Patch Changes
 
-- 29ff199: Update TanStack Start to 1.168.60, which fixes a reflected XSS in server-function responses (CVE-2026-102989, GHSA-qx66-fv34-fjm8).
+- 29ff199: Update TanStack Start to 1.168.60 for a security fix.
 
 ## 0.4.1
 

@@ -6,6 +6,7 @@ import * as Result from "effect/Result";
 import {
 	definePlugin,
 	FlagGroup,
+	InputError,
 	redactCredentials,
 	Transport,
 	USER_AGENT,
@@ -35,12 +36,12 @@ const pypiDescriptors = {
 /** Reads `--python`, failing naming each value that names no interpreter. */
 const parsePython = (
 	values: ReadonlyArray<string>,
-): Effect.Effect<ReadonlyArray<PythonTarget>, Error> => {
+): Effect.Effect<ReadonlyArray<PythonTarget>, InputError> => {
 	const read = parsePythonTargets(values);
 	return Result.isSuccess(read)
 		? Effect.succeed(read.success)
 		: Effect.fail(
-				new Error(
+				new InputError(
 					`Unrecognised --python value(s): ${read.failure.join(", ")}\n` +
 						"  Expected a Python version, a range of them, a CPython tag, or all.\n" +
 						"  e.g. 3.12 · 3.11,3.12 · 3.10-3.13 · cp312 · all",
@@ -74,13 +75,13 @@ const refusalOf = (value: string): ReadonlyArray<string> => {
  */
 const parseIndexes = (
 	values: ReadonlyArray<string>,
-): Effect.Effect<ReadonlyArray<string>, Error> => {
+): Effect.Effect<ReadonlyArray<string>, InputError> => {
 	const invalid = values.flatMap(refusalOf);
 
 	return invalid.length === 0
 		? Effect.succeed(values.map(normalizeIndex))
 		: Effect.fail(
-				new Error(
+				new InputError(
 					`Unrecognised --registry value(s) for ${id}:\n${invalid.join("\n")}\n` +
 						"  Expected the URL of a Simple API index.\n" +
 						`  e.g. ${id}:https://pypi.example/simple/`,
