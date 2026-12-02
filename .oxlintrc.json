@@ -68,7 +68,14 @@
 		// `@effect/vitest`'s test blocks, which the rule does not know by name.
 		"vitest/no-standalone-expect": [
 			"error",
-			{ "additionalTestBlockFunctions": ["it.effect", "it.effect.each", "it.effect.prop"] }
+			{
+				"additionalTestBlockFunctions": [
+					"it.effect",
+					"it.effect.each",
+					"it.effect.prop",
+					"it.prop"
+				]
+			}
 		]
 	},
 	"overrides": [
