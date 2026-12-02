@@ -159,6 +159,9 @@ it("resolves legacy paths and bare package entries without rewriting unrelated l
 	expect(resolveLegacyOrPackagePath("/docs/api#run-the-command-itself", defaults)).toBe(
 		"/docs/cli/versions/1.7.0/integration#run-the-command-itself",
 	);
+	expect(resolveLegacyOrPackagePath("/docs/api#build-a-command-of-your-own", defaults)).toBe(
+		"/docs/cli/versions/next/integration#build-a-command-of-your-own",
+	);
 	expect(resolveLegacyOrPackagePath("/docs/changelog/web#044", defaults)).toBe(
 		"/docs/changelog#044",
 	);

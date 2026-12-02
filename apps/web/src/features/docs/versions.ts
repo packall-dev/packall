@@ -6,13 +6,22 @@ const SEMVER_PARTS_RE = /^(\d+)\.(\d+)\.(\d+)(?:-([\da-zA-Z.-]+))?(?:\+[\da-zA-Z
 
 type RedirectTarget =
 	| { readonly path: string }
-	| { readonly pkg: string; readonly versioned: string };
+	| {
+			readonly pkg: string;
+			readonly versioned: string;
+			/** An edition to redirect to instead of the package's default. */
+			readonly version?: string;
+	  };
 
 const legacyRedirects: Readonly<Record<string, RedirectTarget>> = {
 	"/docs/api": { pkg: "core", versioned: "integration" },
 	"/docs/api#run-the-command-itself": { pkg: "cli", versioned: "integration" },
 	"/docs/api#present-the-command-surface": { pkg: "cli", versioned: "integration" },
-	"/docs/api#build-a-command-of-your-own": { pkg: "cli", versioned: "integration" },
+	"/docs/api#build-a-command-of-your-own": {
+		pkg: "cli",
+		versioned: "integration",
+		version: "next",
+	},
 	"/docs/changelog/cli": { path: "/docs/cli/changelog" },
 	"/docs/changelog/cli-core": { path: "/docs/cli-core/changelog" },
 	"/docs/changelog/core": { path: "/docs/core/changelog" },
@@ -222,7 +231,8 @@ function resolveLegacyAlias(
 	defaults: Readonly<Record<string, string>>,
 ): string | undefined {
 	if ("path" in alias) return `${alias.path}${suffix}`;
-	const version = Object.hasOwn(defaults, alias.pkg) ? defaults[alias.pkg] : undefined;
+	const version =
+		alias.version ?? (Object.hasOwn(defaults, alias.pkg) ? defaults[alias.pkg] : undefined);
 	return version
 		? `/docs/${alias.pkg}/versions/${version}/${alias.versioned}${suffix}`
 		: undefined;
