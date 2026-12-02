@@ -111,6 +111,8 @@ describe("runEvent", () => {
 		[["-qf", "package.json"]],
 		[["-yqf", "package.json"]],
 		[["-fpackage.json"]],
+		[["--spec-file", "package.json"]],
+		[["--specs-file=package.json"]],
 	])("says a run with %j read a file, and not which", (args) => {
 		const event = runEvent(bundleCommand, args, completed);
 

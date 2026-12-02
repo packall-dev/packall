@@ -9,7 +9,12 @@ import { isKnownTag, reasonByTag } from "./mappers/reason-by-tag";
 
 const LAYOUT_FLAG = `--${descriptors.layout.name}`;
 
-const FILE_FLAG = `--${descriptors.file.name}`;
+/** The long flags that read a file of input: `--file`, and `--spec-file` in either spelling. */
+const FILE_FLAGS = [
+	descriptors.file.name,
+	descriptors.specFile.name,
+	descriptors.specFile.alias,
+].map((name) => `--${name}`);
 
 /** The one-letter flags that take no value, so another can follow them in a group like `-qf`. */
 const SWITCH_ALIASES: ReadonlySet<string> = new Set(
@@ -66,10 +71,15 @@ function reasonFor(failure: RunFailure | undefined): FailureReason {
 	return isKnownTag(failure.tag) ? reasonByTag[failure.tag] : FailureReason.Unknown;
 }
 
-/** Whether `--file` was given, in any spelling the parser takes. Its value is never read. */
+/**
+ * Whether `--file` or `--spec-file` was given, in any spelling the parser takes. Its value is
+ * never read.
+ */
 function readsFile(args: ReadonlyArray<string>) {
 	return args.some(
-		(arg) => arg === FILE_FLAG || arg.startsWith(`${FILE_FLAG}=`) || groupHasFile(arg),
+		(arg) =>
+			FILE_FLAGS.some((flag) => arg === flag || arg.startsWith(`${flag}=`)) ||
+			groupHasFile(arg),
 	);
 }
 
