@@ -11,6 +11,7 @@ import type { EcosystemHelp } from "../help.js";
 import { inputFilesOf } from "../help.js";
 import { quoteArgument, relativeToCwd } from "../summary.js";
 import { Tty } from "../tty.js";
+import { InputError } from "./input-error.js";
 import { pinFromLockfile } from "./lockfile.js";
 
 /** What the run will bundle, once `--file` and `--lockfile` have been settled. */
@@ -100,7 +101,7 @@ export const collectInput = (
 		if (collected.length === 0) {
 			const { name } = program;
 			return yield* Effect.fail(
-				new Error(
+				new InputError(
 					"Nothing to bundle.\n" +
 						`  Pass one or more specs:  ${name} react@18 lodash\n` +
 						`  or point at a file:      ${name} --file package.json\n` +
@@ -123,12 +124,12 @@ export const collectInput = (
 const parseTyped = (
 	raws: ReadonlyArray<string>,
 	ecosystems: Ecosystems,
-): Effect.Effect<ReadonlyArray<PackageSpec>, Error> => {
+): Effect.Effect<ReadonlyArray<PackageSpec>, InputError> => {
 	const { specs, errors } = parseSpecs(raws, ecosystems);
 	if (errors.length === 0) return Effect.succeed(specs);
 
 	return Effect.fail(
-		new Error(
+		new InputError(
 			`${errors.length} invalid spec(s):\n` +
 				errors.map((error) => `    ${error.message}`).join("\n"),
 		),
@@ -144,16 +145,16 @@ const unrecognizedFileError = (
 	program: Program,
 	help: EcosystemHelp,
 	tty: Tty.Service,
-): Error => {
+): InputError => {
 	const shown = quoteArgument(relativeToCwd(filePath, tty));
 
-	return new Error(
+	return new InputError(
 		`--file reads ${inputFilesOf(help)}, and ${shown} is neither.\n` +
 			`  Read a list of specs with --spec-file:  ${program.name} --spec-file ${shown}`,
 	);
 };
 
-const failWith = (error: Error | undefined): Effect.Effect<void, Error> =>
+const failWith = (error: InputError | undefined): Effect.Effect<void, InputError> =>
 	error === undefined ? Effect.void : Effect.fail(error);
 
 /**
@@ -168,14 +169,14 @@ const failWith = (error: Error | undefined): Effect.Effect<void, Error> =>
 export const foreignSpecsError = (
 	specs: ReadonlyArray<PackageSpec>,
 	program: Program,
-): Error | undefined => {
+): InputError | undefined => {
 	if (program.ecosystem === undefined) return undefined;
 
 	const foreign = specs.filter((spec) => spec.ecosystem !== undefined);
 	if (foreign.length === 0) return undefined;
 
 	const raws = foreign.map((spec) => spec.raw);
-	return new Error(
+	return new InputError(
 		`${program.name} bundles ${program.ecosystem} packages only, and ` +
 			`${raws.length === 1 ? "this spec names" : "these specs name"} another ecosystem:\n` +
 			raws.map((raw) => `    ${raw}`).join("\n") +

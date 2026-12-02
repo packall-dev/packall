@@ -2,6 +2,5 @@
 .nitro/
 .tanstack/
 
-#? Docs API reference
-/content/docs/api/*
-!/content/docs/api/index.mdx
+# Active API output is source-derived; released API editions are committed.
+/content/docs/*/versions/next/api/

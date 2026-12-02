@@ -2,10 +2,16 @@
 	"$schema": "https://turbo.build/schema.json",
 	"extends": ["//"],
 	"tasks": {
+		"check": {
+			"inputs": ["$TURBO_EXTENDS$", "scripts/**", "content/**"]
+		},
+		"test": {
+			"inputs": ["$TURBO_EXTENDS$", "scripts/**", "content/**"]
+		},
 		"docs:gen": {
 			"dependsOn": ["^build"],
-			"inputs": ["scripts/**", "package.json"],
-			"outputs": ["content/docs/api/*/**"]
+			"inputs": ["scripts/**", "package.json", "content/docs/*/versions/next/meta.json"],
+			"outputs": ["content/docs/*/versions/next/api/**"]
 		},
 		"previews:gen": {
 			"dependsOn": ["^build"],
@@ -16,6 +22,7 @@
 			"dependsOn": ["^build", "docs:gen", "previews:gen"],
 			"env": [
 				"ENV_STYLES_ENV",
+				"VERCEL",
 				"VERCEL_BRANCH_URL",
 				"VERCEL_ENV",
 				"VERCEL_GIT_COMMIT_REF",
@@ -28,6 +35,7 @@
 			"dependsOn": ["^build", "docs:gen", "previews:gen"],
 			"env": [
 				"ENV_STYLES_ENV",
+				"VERCEL",
 				"VERCEL_BRANCH_URL",
 				"VERCEL_ENV",
 				"VERCEL_GIT_COMMIT_REF",

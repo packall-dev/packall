@@ -1,0 +1,80 @@
+---
+title: Overview
+description: npm for packall, and the npmb command.
+---
+
+`@packall/npm` is npm for packall. It implements the engine's `Registry` service over the npm
+registry protocol, and npm's `Ecosystem`: its spec syntax, its `package.json` and lockfile
+readers, and its rules for versions, dependencies and platforms. The backend works with the
+public npm registry and with npm-compatible registries such as Artifactory, Nexus, Verdaccio
+and GitHub Packages.
+
+The package also installs `npmb`, a command that bundles npm packages only.
+
+## Install
+
+For the `npmb` command:
+
+```bash tab="npm"
+npm i -g @packall/npm
+```
+
+```bash tab="pnpm"
+pnpm add -g @packall/npm
+```
+
+```bash tab="bun"
+bun add -g @packall/npm
+```
+
+For the library:
+
+```npm
+npm i @packall/npm @packall/core effect
+```
+
+This package was published as `@packall/registry-npm` up to 0.6.1. Replace
+`@packall/registry-npm` with `@packall/npm` in imports and `package.json`. Every export of `.`
+and `/node` keeps its name.
+
+## Provide the backend
+
+```ts
+import { layerRegistries } from "@packall/core";
+import { layer as npmRegistry, NpmEcosystem } from "@packall/npm";
+
+const registries = layerRegistries({
+	[NpmEcosystem.id]: npmRegistry({
+		registries: [{ _tag: "Default", url: "https://registry.example/" }],
+		requestTimeoutMs: 10_000,
+		rewriteTarballHost: false,
+	}),
+});
+```
+
+Set `rewriteTarballHost: true` when a proxy returns tarball URLs on a host or path that the
+registry that answered for the package should replace. By default it uses the URL in the
+packument.
+
+The backend runs a bounded preflight check, applies request and preflight timeouts, and
+caches packuments for the run. It retries with capped exponential backoff and jitter, but
+only transient network errors, HTTP 5xx and HTTP 429. Authentication errors, missing
+packages and integrity failures fail at once.
+
+## `.npmrc` and credentials
+
+`parseNpmrc` reads configuration you already have as text. The `/node` entry point loads
+project and user `.npmrc` files in npm's precedence order. Per-scope registries, bearer
+tokens, pre-encoded basic auth and `username`/`_password` are supported, and secrets stay
+redacted until the authorization header is built.
+
+`parseNpmrc` and the Node loader read `strict-ssl`, `cafile` and `ca` without applying them:
+TLS belongs to whatever opens the socket. `tlsConfigFor` reports what was configured, and
+`resolveTls` in `@packall/npm/node` does the same with `cafile` read from disk.
+
+## npm in a command
+
+`@packall/npm/command` holds what a packall command needs from npm: `npmPlugin`, its flags as
+`npmDescriptors`, the `Npmrc` service its backend asks the host for, and `npmbCommand`. The
+main entry point and `/node` load nothing from `@packall/cli-core`, so a program that only
+talks to a registry does not load the CLI.

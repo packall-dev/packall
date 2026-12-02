@@ -1,6 +1,6 @@
 {
 	"name": "@packall/cli-core",
-	"version": "0.6.0",
+	"version": "0.6.1",
 	"private": true,
 	"description": "What every packall command shares: the command factory, flag descriptors, input, prompts, progress rendering and summaries.",
 	"keywords": [

@@ -1,0 +1,140 @@
+---
+title: Integration
+description: Use the engine, or the command itself, from your own code.
+---
+
+Everything the CLI does is available as a library. Use it when bundling is a step inside
+something else: a release pipeline, an internal tool, or a service that prepares offline
+artifacts on request.
+
+The packages are built on [Effect](https://effect.website): the engine reaches the
+outside world only through services, which is what lets the same code run in Node and in
+[a browser tab](/run).
+
+## Which package
+
+| Package                                                 |                                                                                                                     |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| [`@packall/core`](/docs/core/versions/next/api)         | The engine. Resolution, download, verification, layout, archiving. Knows nothing about npm.                         |
+| [`@packall/npm`](/docs/npm/versions/next/api)           | The npm-protocol backend, `.npmrc` parsing and credentials, and the `npmb` command.                                 |
+| [`@packall/pypi`](/docs/pypi/versions/next/api)         | The Simple API backend for PyPI, PyPI's rules, and the `pypib` command.                                             |
+| [`@packall/cli-core`](/docs/cli-core/versions/next/api) | What every command shares: the command factory, flag descriptors, the progress renderer and the summary formatters. |
+| [`@packall/cli`](/docs/cli/versions/next/api)           | The `packall` command, built from every ecosystem's plugin.                                                         |
+
+`core`, `npm` and `cli-core` each have a `/node` entry point holding the parts that need a
+real machine: a tar writer, a socket, a terminal, an `.npmrc` on disk. Importing a main entry
+point pulls in no `node:` module, which is what keeps it usable in a browser. npm's command is
+under `@packall/npm/command` and PyPI's under `@packall/pypi/command`, so a program that only
+fetches from a registry loads no CLI code.
+
+```npm
+npm i @packall/core @packall/npm
+```
+
+## Bundle something
+
+`bundle` resolves, downloads, verifies and packages. It needs a registry backend for each
+ecosystem, keyed by the ecosystem's id, a progress sink, an archiver, a `Digest` to check
+checksums with, and Node's filesystem services.
+
+```ts
+import { NodeCrypto, NodeHttpClient, NodeServices } from "@effect/platform-node";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Result from "effect/Result";
+
+import {
+	bundle,
+	defaultBundleOptions,
+	layerRegistries,
+	layerSilentProgress,
+	makeEcosystems,
+} from "@packall/core";
+import { layerArchiver } from "@packall/core/node";
+import { layer as layerRegistry, NpmEcosystem } from "@packall/npm";
+
+const npm = new NpmEcosystem();
+const ecosystems = makeEcosystems(npm);
+const registries = layerRegistries({
+	[npm.id]: layerRegistry().pipe(Layer.provide(NodeHttpClient.layerUndici)),
+});
+
+const program = bundle([Result.getOrThrow(npm.parseSpec("ms@2.1.3"))], {
+	...defaultBundleOptions,
+	ecosystems,
+	outDir: "./bundles",
+	toolVersion: "1.0.0",
+});
+
+const result = await program.pipe(
+	Effect.provide(
+		Layer.mergeAll(
+			registries,
+			layerSilentProgress,
+			layerArchiver,
+			NodeServices.layer,
+			NodeCrypto.layerDigest,
+		),
+	),
+	Effect.runPromise,
+);
+
+console.log(result.artifacts);
+// [{ kind: "archive", path: "bundles/ms@2.1.3.tgz", bytes: 4486, packageCount: 1, … }]
+```
+
+Signatures and options are in the [`@packall/core` reference](/docs/core/versions/next/api):
+[`bundle`](/docs/core/versions/next/api#bundle), [`BundleOptions`](/docs/core/versions/next/api#bundleoptions),
+[`BundleResult`](/docs/core/versions/next/api#bundleresult).
+
+## Resolve without downloading
+
+`plan` stops after resolution, so you can inspect what a run would pull before committing
+to it. It needs only the registries and a progress sink, with no filesystem at all.
+
+```ts
+import { defaultBundleOptions, layerSilentProgress, plan, summarize } from "@packall/core";
+
+const resolution = await plan([Result.getOrThrow(npm.parseSpec("react-dom@19.2.8"))], {
+	...defaultBundleOptions,
+	ecosystems,
+	outDir: ".",
+}).pipe(Effect.provide(Layer.mergeAll(registries, layerSilentProgress)), Effect.runPromise);
+
+resolution.packages.map((pkg) => `${pkg.name}@${pkg.version}`);
+// ["react@19.2.8", "react-dom@19.2.8", "scheduler@0.27.0"]
+
+summarize(resolution);
+// { uniquePackages: 3, perSpecArchives: 1, perSpecEntries: 3 }
+```
+
+Pass the resolution to [`bundleResolved`](/docs/core/versions/next/api#bundleresolved) to carry on.
+
+## Follow the progress
+
+`layerSilentProgress` discards events. To report them, take a callback:
+
+```ts
+import { layerCallbackProgress } from "@packall/core";
+
+const progress = layerCallbackProgress((event) => {
+	console.log(event._tag, event);
+});
+```
+
+Every event is in [`ProgressEvent`](/docs/core/versions/next/api#progressevent). The CLI's own
+renderer (spinner, bar, byte totals, ETA) is [`ProgressRenderer`](/docs/cli-core/versions/next/api#progressrenderer)
+and is platform-neutral: it takes `write`, `columns` and a ticker as options, so it can
+drive a terminal, a log file or a browser.
+
+## A different registry
+
+`Registry` is a service with five operations: `candidates`, `preflight`, `packument`,
+`metadata`, `download`. Supporting a registry that does not speak the npm protocol means
+implementing that interface and nothing else; everything downstream is written against it. A
+run reaches each ecosystem's backend through [`Registries`](/docs/core/versions/next/api#registries),
+which [`layerRegistries`](/docs/core/versions/next/api#layerregistries) builds from one `Registry`
+layer for each ecosystem.
+
+See [`Registry`](/docs/core/versions/next/api#registry) and
+[`Registry.Service`](/docs/core/versions/next/api#registryservice).

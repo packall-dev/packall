@@ -1,6 +1,6 @@
 {
 	"name": "@packall/registry-npm",
-	"version": "0.6.0",
+	"version": "0.6.1",
 	"description": "Deprecated: renamed to @packall/npm, which this package re-exports.",
 	"keywords": [
 		"deprecated",

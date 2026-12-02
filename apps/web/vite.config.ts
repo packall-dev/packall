@@ -1,3 +1,5 @@
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+
 import babel from "@rolldown/plugin-babel";
 import tailwindcss from "@tailwindcss/vite";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
@@ -7,6 +9,9 @@ import { fumadocsMdx } from "fumadocs-mdx/vite";
 import { nitro } from "nitro/vite";
 import { defineConfig, loadEnv } from "vite";
 
+import { analyticsDeployment } from "./src/configs/analytics-deployment.ts";
+import { legacyDocsPaths } from "./src/features/docs/versions.ts";
+
 /**
  * Where env.style writes the tinted favicon. Not exported by the package, so it
  * is restated here; it is also the URL its dev middleware answers on.
@@ -15,6 +20,58 @@ const tintedIconHref = "/__envstyle/icon.png";
 
 /** The tile in `public/favicon.svg`, which the tint has to leave alone. */
 const iconTileColor = "#0f1218";
+
+/**
+ * Every page except files under `/assets/` and `/api/`, and anything ending in
+ * a file extension. A version segment such as `0.6.1` ends in a digit, which
+ * is not an extension.
+ */
+const pagePaths = String.raw`^/(?!assets/|api/)(?!.*\.[A-Za-z][A-Za-z0-9]*$).*$`;
+
+/**
+ * `pattern` matching its letters in either case. Media types are
+ * case-insensitive, and the pattern has to work without regex flags.
+ */
+const caseless = (pattern: string) =>
+	pattern.replaceAll(/[a-z]/g, (letter) => `[${letter}${letter.toUpperCase()}]`);
+
+/**
+ * Vercel routes, placed ahead of the ones Nitro writes. The prerendered pages
+ * are served as static HTML before any function runs, so a request that names
+ * Markdown in `Accept` is sent to the server function, whose request
+ * middleware weighs the header and answers in Markdown or HTML. `/__server` is
+ * the name Nitro gives that function. A route literal would fail the type
+ * check: Nitro's type for these routes leaves out `has`.
+ */
+const markdownRoutes = [
+	{ src: pagePaths, headers: { Vary: "Accept" }, continue: true },
+	{
+		src: pagePaths,
+		has: [{ type: "header", key: "accept", value: `.*${caseless("text/(?:x-)?markdown")}.*` }],
+		dest: "/__server",
+	},
+];
+
+const docsDir = new URL("./content/docs/", import.meta.url);
+
+const docsPagePaths = readdirSync(docsDir, { recursive: true })
+	.filter((file): file is string => typeof file === "string" && /\.mdx?$/.test(file))
+	.map((file) =>
+		`/docs/${file
+			.replaceAll("\\", "/")
+			.replace(/\.mdx?$/, "")
+			.replace(/(?:^|\/)index$/, "")}`.replace(/\/$/, ""),
+	);
+
+const editionPaths = readdirSync(docsDir, { withFileTypes: true })
+	.filter(
+		(entry) => entry.isDirectory() && existsSync(new URL(`${entry.name}/versions/`, docsDir)),
+	)
+	.flatMap((entry) =>
+		readdirSync(new URL(`${entry.name}/versions/`, docsDir), { withFileTypes: true })
+			.filter((version) => version.isDirectory())
+			.map((version) => `/docs/${entry.name}/versions/${version.name}`),
+	);
 
 export default defineConfig(({ mode }) => {
 	// `loadEnv` rather than `process.env`, because this file is type-checked
@@ -53,12 +110,7 @@ export default defineConfig(({ mode }) => {
 	// of one branch gets the same tag. The SHA is `VERCEL_GIT_COMMIT_SHA`.
 	const branch = env.VERCEL_GIT_COMMIT_REF ?? "local";
 
-	// Which deployment a page view or event came from, so a branch's preview
-	// can be read apart from production. Cut to fifty characters because that
-	// is Umami's column, and a longer tag loses the event.
-	const analyticsTag = (
-		environment === "production" ? environment : `${environment}:${branch}`
-	).slice(0, 50);
+	const analytics = analyticsDeployment(branch, env.VERCEL === "1", env.VITE_UMAMI_WEBSITE_ID);
 
 	return {
 		resolve: {
@@ -70,7 +122,8 @@ export default defineConfig(({ mode }) => {
 		// — so that rewrite never runs and the link has to be chosen on this side.
 		// `configs/icons.config.ts` is what reads this.
 		define: {
-			"import.meta.env.VITE_ANALYTICS_TAG": JSON.stringify(analyticsTag),
+			"import.meta.env.VITE_ANALYTICS_ENABLED": JSON.stringify(analytics.enabled),
+			"import.meta.env.VITE_ANALYTICS_TAG": JSON.stringify(analytics.tag),
 			"import.meta.env.VITE_SITE_URL": JSON.stringify(siteUrl),
 			"import.meta.env.VITE_TINTED_ICON_HREF": JSON.stringify(tinted ? tintedIconHref : ""),
 		},
@@ -90,11 +143,40 @@ export default defineConfig(({ mode }) => {
 					// was served somebody else's command until hydration corrected it.
 					filter: (page) => !page.path.includes("?") && !page.path.includes("#"),
 				},
-				// The search index, which nothing links to and the crawler therefore
-				// never finds. Named here so it becomes a file like every page does.
-				pages: [{ path: "/api/search" }],
+				// The search index and the discovery files, which nothing links to and
+				// the crawler therefore never finds. Named here so each becomes a file
+				// like every page does.
+				pages: [
+					{ path: "/api/search" },
+					{ path: "/sitemap.xml" },
+					{ path: "/robots.txt" },
+					{ path: "/llms.txt" },
+					...legacyDocsPaths.map((path) => ({ path })),
+					...readdirSync(new URL("./content/docs", import.meta.url), {
+						withFileTypes: true,
+					})
+						.filter((entry) => {
+							if (!entry.isDirectory()) return false;
+							const meta = new URL(
+								`./content/docs/${entry.name}/meta.json`,
+								import.meta.url,
+							);
+							return (
+								existsSync(meta) &&
+								JSON.parse(readFileSync(meta, "utf8")).root === "package"
+							);
+						})
+						.map((entry) => ({ path: `/docs/${entry.name}` })),
+					...docsPagePaths.map((path) => ({ path })),
+					{ path: "/index.md" },
+					...docsPagePaths.map((path) => ({ path: `${path}.md` })),
+					...editionPaths.flatMap((edition) => [
+						{ path: `${edition}/llms.txt` },
+						{ path: `${edition}/llms-full.txt` },
+					]),
+				],
 			}),
-			nitro(),
+			nitro({ vercel: { config: { version: 3, routes: markdownRoutes } } }),
 			react(),
 			babel({ presets: [reactCompilerPreset()] }),
 			tailwindcss(),

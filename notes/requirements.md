@@ -442,8 +442,9 @@ added, rather than depending on somebody remembering the rule.
 
 **NFR-6 — Every error is actionable without a stack trace.** ✅
 The primary consumer is somebody staring at a terminal on a locked-down network trying to
-work out why a download did not happen. An error names the way out where one exists — the
-browser's memory ceiling names `--layout single` and running locally. When a browser exposes
+work out why a download did not happen. An error names the way out where one exists — a run
+that outgrows the browser's filesystem names narrowing `--platform`, splitting the packages
+after deleting earlier bundles, and running the same command locally. When a browser exposes
 no response, the error must name the ambiguity: missing package, browser policy, or network
 failure. It must not claim the registry is unreachable or infer a status the browser hid.
 
@@ -519,11 +520,20 @@ of `win32,linux`.
 _Known gap:_ signal **delivery** on Windows is untested. The cleanup itself is tested on all
 three paths including interruption mid-download; what is untested is the OS half.
 
-**NFR-13 — The browser's memory ceiling must fail legibly.** ✅
-2 GB, chosen here rather than inherited. A cap is what makes a failure legible — past it the
-tab's allocator gives out instead, which is a page that vanishes having written nothing.
-Measured against this site's own manifest: 28 specs, 806 packages, 396 MB downloaded;
+**NFR-13 — The browser's memory ceiling must fail legibly.** ⚠️
+The tab's filesystem holds 2 GB, chosen here rather than inherited. A cap is what makes a
+failure legible — past it the tab's allocator gives out instead, which is a page that vanishes
+having written nothing. Every layout keeps a run's downloads and writes a second copy before it
+finishes, usually about as large, so a run stops downloading once its downloads pass half the
+filesystem. That is a conservative cutoff, not proof: an archive of barely compressed tarballs
+can be smaller. A run that stops there, or fills the filesystem, ends with an error and the
+ways out. Measured against this site's own manifest: 28 specs, 806 packages, 396 MB downloaded;
 `single` peaks around 791 MB, `per-spec` around 1.17 GB.
+
+_Known gap:_ the filesystem cap does not bound the tab's memory. An archive is built in buffers
+outside the filesystem's accounting, peaking around three times a run's downloads, and
+`download --zip` copies the files several times over, so a tab short of memory can still give
+out below the cap.
 
 **NFR-14 — The terminal renders to the DOM.** ✅
 So text selection, copy/paste, browser find and accessibility work natively. That was the

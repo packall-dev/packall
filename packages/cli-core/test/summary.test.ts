@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { quoteArgument } from "../src/summary.js";
+import { errorTag, quoteArgument } from "../src/summary.js";
 
 describe("quoteArgument", () => {
 	it.each([
@@ -27,5 +27,21 @@ describe("quoteArgument", () => {
 		["team’s $x", '"team’s $x"'],
 	])("leaves %s expandable, as %s", (argument, written) => {
 		expect(quoteArgument(argument)).toBe(written);
+	});
+});
+
+describe("errorTag", () => {
+	it.each([
+		[
+			"a tagged error",
+			Object.assign(new Error("boom"), { _tag: "OutputError" }),
+			"OutputError",
+		],
+		["a plain error", new Error("boom"), undefined],
+		["a non-string tag", Object.assign(new Error("boom"), { _tag: 7 }), undefined],
+		["a thrown string", "boom", undefined],
+		["null", null, undefined],
+	])("reads %s", (_, error, tag) => {
+		expect(errorTag(error)).toBe(tag);
 	});
 });

@@ -15,7 +15,7 @@ import { layerArchiver } from "./archiver.js";
 import type { ConsoleOptions } from "./console.js";
 import { layerConsole, layerStdio, layerTty } from "./console.js";
 import type { FileSystemOptions } from "./file-system.js";
-import { layerFileSystem } from "./file-system.js";
+import { fullGuidance, layerFileSystem } from "./file-system.js";
 import { layerPath } from "./path.js";
 import type { TerminalInput } from "./services.js";
 import { layerChildProcessSpawner, layerNpmrc, layerTerminal, layerTransport } from "./services.js";
@@ -29,7 +29,8 @@ export type { InputSink, TerminalInput, TerminalKey } from "./services.js";
 export type RunnerCommand = BundleCommand<Npmrc | Transport>;
 
 export type RunOptions = ConsoleOptions &
-	FileSystemOptions & {
+	// `run` answers a full filesystem itself, against the figure the shell gave `just-bash`.
+	Omit<FileSystemOptions, "onFull" | "capacityBytes"> & {
 		/** The command to run, which prints its own name wherever it prints a command. */
 		readonly command: RunnerCommand;
 		/** The terminal's filesystem. The command reads and writes this tree and no other. */
@@ -75,7 +76,19 @@ export type RunResult = {
 	 * error — and nothing was bundled.
 	 */
 	readonly hasRun: boolean;
+	/** Why the run failed. Absent if it did not, or if nothing said why. */
+	readonly failure?: RunFailure | undefined;
 };
+
+/**
+ * Why a run failed: the error's `_tag`, never its message.
+ *
+ * `handled` is false when the failure escaped the command instead of being
+ * reported by it.
+ */
+export type RunFailure =
+	| { readonly handled: true; readonly tag: string | undefined }
+	| { readonly handled: false };
 
 /** Killed by SIGINT, which is what Ctrl-C is. */
 const INTERRUPTED = 130;
@@ -90,12 +103,16 @@ const MISUSED = 1;
  * resolves against the shell's `cwd`, so `--out ./bundles` lands beside
  * whatever you were looking at rather than at a virtual root.
  */
-const layers = (options: RunOptions) => {
+const layers = (options: RunOptions & Pick<FileSystemOptions, "onFull">) => {
 	const path = layerPath(() => options.cwd);
 
 	return Layer.mergeAll(
 		path,
-		layerFileSystem(options.fileSystem, { cwd: options.cwd, onWrite: options.onWrite }),
+		layerFileSystem(options.fileSystem, {
+			cwd: options.cwd,
+			onWrite: options.onWrite,
+			onFull: options.onFull,
+		}),
 		Digest.layerWebCrypto,
 		layerArchiver,
 		layerTransport,
@@ -124,6 +141,8 @@ const layers = (options: RunOptions) => {
 export const run = async (options: RunOptions): Promise<RunResult> => {
 	let requestedExitCode = 0;
 	let hasRun = false;
+	let failure: RunFailure | undefined;
+	let isFull = false;
 
 	// Runs just before the handler, which the framework's own answers never
 	// reach, so it tells a bundle from a help screen without reading argv.
@@ -136,13 +155,30 @@ export const run = async (options: RunOptions): Promise<RunResult> => {
 
 	const exit = await Effect.runPromiseExit(
 		Command.runWith(command, { version: VERSION })(options.args).pipe(
-			Effect.provide(layers({ ...options, onExit: (code) => (requestedExitCode = code) })),
+			Effect.provide(
+				layers({
+					...options,
+					onExit: (code, tag) => {
+						requestedExitCode = code;
+						if (code !== 0) failure = { handled: true, tag };
+					},
+					onFull: () => (isFull = true),
+				}),
+			),
 		),
 		{ signal: options.signal },
 	);
 
+	// The command has printed the error it failed with, which during a download
+	// names the file it could not write and nothing else. What to do about it
+	// follows, unless the run was interrupted, in which case nothing was printed.
+	const isInterrupted = Exit.isFailure(exit) && Cause.hasInterrupts(exit.cause);
+	if (isFull && !isInterrupted) {
+		options.write(fullGuidance(options.command.name, options.args));
+	}
+
 	if (Exit.isSuccess(exit)) {
-		return { outcome: RunOutcome.Completed, exitCode: requestedExitCode, hasRun };
+		return { outcome: RunOutcome.Completed, exitCode: requestedExitCode, hasRun, failure };
 	}
 
 	// Ctrl-C, and nothing to report: the run ended because somebody ended it.
@@ -175,5 +211,10 @@ export const run = async (options: RunOptions): Promise<RunResult> => {
 		`\nThis looks like a bug in packall. Report it: ${newIssueUrl({ template: "bug" })}\n`,
 	);
 
-	return { outcome: RunOutcome.Completed, exitCode: MISUSED, hasRun };
+	return {
+		outcome: RunOutcome.Completed,
+		exitCode: MISUSED,
+		hasRun,
+		failure: { handled: false },
+	};
 };

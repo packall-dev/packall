@@ -46,6 +46,20 @@ Three packages rather than four: `react` is in there once.
 packall react@19.2.8 --layout dir --out ./bundles
 ```
 
+<Files>
+	<Folder name="bundles" defaultOpen>
+		<File name="IMPORT.md" />
+		<File name="bundle-manifest.json" />
+		<Folder name="react" defaultOpen>
+			<Folder name="-" defaultOpen>
+				<File name="react-19.2.8.tgz" />
+			</Folder>
+		</Folder>
+	</Folder>
+</Files>
+
+Each tarball sits at the path the registry serves it from, `<name>/-/<file>.tgz`.
+
 **`flat`** — every tarball in one directory, nothing nested. No archive step. For tooling
 that globs `*.tgz` rather than walking a registry tree.
 
@@ -53,14 +67,15 @@ that globs `*.tgz` rather than walking a registry tree.
 packall react@19.2.8 react-dom@19.2.8 --layout flat --out ./bundles
 ```
 
-```
-./bundles/
-  IMPORT.md
-  bundle-manifest.json
-  react-dom@19.2.8.tgz
-  react@19.2.8.tgz
-  scheduler@0.27.0.tgz
-```
+<Files>
+	<Folder name="bundles" defaultOpen>
+		<File name="IMPORT.md" />
+		<File name="bundle-manifest.json" />
+		<File name="react-dom@19.2.8.tgz" />
+		<File name="react@19.2.8.tgz" />
+		<File name="scheduler@0.27.0.tgz" />
+	</Folder>
+</Files>
 
 File names keep the scope — `@types/node` is `@types-node@20.11.0.tgz`, not
 `node-20.11.0.tgz`. Dropping it, as the registry file name does, would put `@types/node`

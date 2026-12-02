@@ -133,6 +133,12 @@ require one, that is the point to stop and say so in the merge request.
 notice, including changes to exported symbols' doc comments, which appear in the generated API
 reference on the site. Changes that only touch tests, notes or repository metadata need none.
 
+For a documentation release, follow [the edition workflow](notes/documentation.md#versioned-editions).
+Each package keeps a shared changelog under `<package>/changelog.mdx` and independent versioned
+snapshots under `<package>/versions/<semver>/`, alongside a live `versions/next/` edition whose
+API pages stay generated. Run release capture in the release checkout before changing that
+package's source again.
+
 ## Working on the code
 
 `pnpm run dev` serves the docs site and the browser runner. `pnpm run cli` rebuilds `@packall/cli` and runs

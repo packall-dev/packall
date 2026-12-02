@@ -4,6 +4,7 @@ import type { PlatformFilter, PlatformTarget } from "@packall/core";
 import { allPlatforms, parsePlatformTarget, platformTargets } from "@packall/core";
 import { platformTagsOf } from "../help.js";
 import type { EcosystemPlugin } from "../plugin.js";
+import { InputError } from "./input-error.js";
 
 /** What reading `--platform` needs of each of a command's plugins. */
 type PlatformReader = Pick<EcosystemPlugin, "id" | "help" | "readsPlatform">;
@@ -45,7 +46,7 @@ export const parsePlatforms = (
 		if (invalid.length > 0) {
 			const tags = platformTagsOf(plugins);
 			return yield* Effect.fail(
-				new Error(
+				new InputError(
 					`Unrecognised --platform value(s): ${invalid.join(", ")}\n` +
 						"  Expected <os>[-<cpu>][-<libc>], where <os> is one of aix, android, cygwin,\n" +
 						"  darwin, freebsd, haiku, linux, netbsd, openbsd, sunos, win32.\n" +

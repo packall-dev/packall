@@ -1,5 +1,15 @@
 # @packall/cli
 
+## 0.6.1
+
+### Patch Changes
+
+- f108bbc: Invalid specs, `--platform` values, and lockfile inputs now fail with the exported `InputError` and
+  print with an `Input:` prefix instead of `Error:`. `Tty.exit` now receives the failing error's `_tag`
+  as an optional second argument.
+- @packall/core@0.6.1
+  - @packall/registry-npm@0.6.1
+
 ## 0.6.0
 
 ### Minor Changes

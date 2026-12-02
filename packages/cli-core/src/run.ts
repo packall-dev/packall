@@ -30,6 +30,7 @@ import { resolveOverwrites, parseForce } from "./prompts/overwrite.js";
 import { choosePlatforms } from "./prompts/platforms.js";
 import { ProgressRenderer } from "./renderer.js";
 import {
+	errorTag,
 	flagArguments,
 	formatError,
 	leftOutNotes,
@@ -322,7 +323,7 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 			Effect.gen(function* () {
 				const tty = yield* Tty;
 				tty.write(`\n${formatError(error)}\n`);
-				tty.exit(1);
+				tty.exit(1, errorTag(error));
 			}),
 		),
 	);
