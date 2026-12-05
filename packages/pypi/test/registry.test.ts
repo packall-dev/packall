@@ -9,7 +9,7 @@ import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as Queue from "effect/Queue";
 import { TestClock } from "effect/testing";
 
-import type { FileMetadata } from "@packall/core";
+import type { FileMetadata, PackageManifest } from "@packall/core";
 import type { PypiEdgeMetadata } from "../src/metadata/core-metadata.js";
 import type { PypiRegistryOptions } from "../src/registry.js";
 import { DEFAULT_INDEX, make, SIMPLE_JSON } from "../src/registry.js";
@@ -673,4 +673,113 @@ describe("the PyPI backend", () => {
 				expect.soft(downloaded).toEqual(bytes);
 			}),
 	);
+});
+
+describe("the size of a file", () => {
+	const sizeOf = (project: Project, filename: string) =>
+		Effect.gen(function* () {
+			const { service, log } = yield* backend({}, [project]);
+			const manifest = (yield* service.packument("requests", INDEX)).versions["2.32.3"];
+			const dist = manifest?.dists.find((file) => file.filename === filename);
+			if (manifest === undefined || dist === undefined || service.size === undefined)
+				throw new Error(`${filename} is not on the page`);
+			const size = yield* service.size(manifest, dist, INDEX);
+			return { size, given: dist.size, log: log.slice(1), url: dist.tarball };
+		});
+
+	it.effect("is the page's, with nothing asked", () =>
+		Effect.gen(function* () {
+			const { size, given, log } = yield* sizeOf(recorded("requests"), WHEEL_NAME);
+			expect.soft(size).toBe(64_928);
+			expect.soft(given).toBe(64_928);
+			expect.soft(log).toEqual([]);
+		}),
+	);
+
+	it.effect("is read from a one-byte range where the page gives none", () =>
+		Effect.gen(function* () {
+			const { size, given, log, url } = yield* sizeOf(
+				withoutSizes(recorded("requests")),
+				WHEEL_NAME,
+			);
+			expect.soft(given).toBeUndefined();
+			expect.soft(size).toBe(64_928);
+			expect.soft(log).toEqual([`${url} bytes=0-0`]);
+		}),
+	);
+});
+
+describe("a size probe whose body never starts", () => {
+	// Run on the live clock: the timeout that ends the wait is real time.
+	it("answers from its headers within the request timeout", async () => {
+		const filename = "demo-1.0-cp312-cp312-win_amd64.whl";
+		const client = HttpClient.make((request) =>
+			Effect.succeed(
+				HttpClientResponse.fromWeb(
+					request,
+					new Response(new ReadableStream({ start: () => {} }), {
+						status: 206,
+						headers: { "content-range": "bytes 0-0/9" },
+					}),
+				),
+			),
+		);
+		const dist = { tarball: `https://files.test/${filename}`, filename, hashes: [] };
+		const size = await Effect.runPromise(
+			makeBackend({ indexes: [INDEX], retries: 0, requestTimeoutMs: 50 }).pipe(
+				Effect.flatMap(
+					(service) =>
+						service.size?.(
+							{
+								name: "demo",
+								version: "1.0",
+								edges: [],
+								metadata: {},
+								dists: [dist],
+							},
+							dist,
+							INDEX,
+						) ?? Effect.succeed(undefined),
+				),
+				Effect.provideService(HttpClient.HttpClient, client),
+			),
+		);
+		expect(size).toBe(9);
+	});
+});
+
+describe("a size probe that gets no size", () => {
+	it("asks once for a file however often it is asked about", async () => {
+		const filename = "demo-1.0-cp312-cp312-win_amd64.whl";
+		const asked: Array<string> = [];
+		// A ranged answer whose Content-Range a page cannot read.
+		const client = HttpClient.make((request, url) => {
+			asked.push(url.href);
+			return Effect.succeed(
+				HttpClientResponse.fromWeb(request, new Response("x", { status: 206 })),
+			);
+		});
+		const dist = { tarball: `https://files.test/${filename}`, filename, hashes: [] };
+		const manifest: PackageManifest = {
+			name: "demo",
+			version: "1.0",
+			edges: [],
+			metadata: {},
+			dists: [dist],
+		};
+		const sizes = await Effect.runPromise(
+			makeBackend({ indexes: [INDEX], retries: 0 }).pipe(
+				Effect.flatMap((service) =>
+					Effect.forEach([1, 2], () =>
+						service.size === undefined
+							? Effect.succeed(undefined)
+							: service.size(manifest, dist, INDEX),
+					),
+				),
+				Effect.provideService(HttpClient.HttpClient, client),
+			),
+		);
+		expect.soft(sizes).toEqual([undefined, undefined]);
+		expect.soft(asked).toEqual([dist.tarball]);
+	});
 });

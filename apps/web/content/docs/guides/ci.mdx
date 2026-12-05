@@ -17,6 +17,24 @@ which is worth doing in a script that might one day be run by hand.
 
 `--quiet` keeps warnings and errors and drops everything else.
 
+## Hold the bundle to a size
+
+A bundle that takes in every platform can grow past what you meant to carry across. Without a
+flag, a CI run that goes over 250 MB of platform-specific files keeps them all and warns. To
+make that a failure, give the limit:
+
+```bash
+packall --file package.json --yes --platform-threshold 500
+```
+
+Over the limit, the run exits `1` before downloading anything, and names the platforms that
+would fit alone. It refuses on sizes it knows: when a registry gives only an upper bound for some
+files and only those bounds cross the limit, it warns instead. `--yes` answers questions, and a
+limit isn't one, so it still applies. To keep every platform without the warning, pass
+`--platform-threshold 0`. To bundle less, name the platforms with `--platform`.
+[Versions and platforms](/docs/guides/versions-and-platforms#the-size-threshold) shows how the
+files are counted.
+
 ## Reproduce a bundle exactly
 
 Every interactive or dry run ends by printing the command that reproduces it

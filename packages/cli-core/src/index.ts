@@ -56,6 +56,7 @@ export type { LayoutDecision, LayoutInput } from "./prompts/layout.js";
 export { chooseLayout, decideLayout } from "./prompts/layout.js";
 export type { ForcePolicy, OverwritePlan } from "./prompts/overwrite.js";
 export { parseForce, resolveOverwrites } from "./prompts/overwrite.js";
+export type { PlatformChoice } from "./prompts/platforms.js";
 export { availablePlatforms, choosePlatforms } from "./prompts/platforms.js";
 
 // `ProgressRenderer.Options` and `ProgressRenderer.Ticker` travel with the

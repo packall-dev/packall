@@ -1,3 +1,7 @@
+import type { PlatformFiles } from "./platform-files.js";
+import { formatSize, MEGABYTE } from "./platform-files.js";
+import { formatBytes } from "./utils/format-bytes.js";
+
 /** Discriminant union of every failure the bundler can produce. */
 export type BundlerError =
 	| InvalidSpecError
@@ -12,6 +16,7 @@ export type BundlerError =
 	| VersionNotFoundError
 	| NoMatchingVersionsError
 	| VersionConflictError
+	| PlatformThresholdError
 	| RegistryResponseError
 	| AuthenticationError
 	| IntegrityError
@@ -341,6 +346,80 @@ export class VersionConflictError extends BundlerErrorBase {
 		this.packageName = packageName;
 		this.environment = environment;
 		this.demands = demands;
+	}
+}
+
+/** `text` with its first letter in upper case. */
+const capitalized = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
+
+/** At most this many platforms are named as fitting the limit. */
+const FITTING_SHOWN = 4;
+
+/**
+ * The platforms of `files` known to fit within `limit` bytes alone, largest
+ * first, as a sentence names them, or the smallest when none is. A platform
+ * some of whose files have no size at all is never named, since it may not fit.
+ */
+const fittingPlatforms = (files: PlatformFiles, limit: number): string => {
+	const measured = files.platforms.filter((platform) => platform.complete);
+	const fitting = measured
+		.filter((platform) => platform.bytes <= limit)
+		.toSorted((a, b) => b.bytes - a.bytes || a.platform.localeCompare(b.platform));
+	if (fitting.length === 0) {
+		const [smallest] = measured.toSorted((a, b) => a.bytes - b.bytes);
+		if (smallest === undefined) return "";
+		// An upper bound over the limit does not show a platform is over it, so
+		// with one among them neither the verdict nor the smallest is settled.
+		return files.platforms.every((platform) => platform.exact)
+			? ` No single platform fits; the smallest, ${smallest.platform}, would hold ${formatSize(smallest.bytes, smallest)}.`
+			: ` No single platform is known to fit; the smallest reported, ${smallest.platform}, would hold ${formatSize(smallest.bytes, smallest)}.`;
+	}
+	const shown = fitting
+		.slice(0, FITTING_SHOWN)
+		.map((platform) => `${platform.platform} (${formatSize(platform.bytes, platform)})`);
+	const more = fitting.length - shown.length;
+	const listed = more > 0 ? `${shown.join(", ")} and ${more} more` : shown.join(", ");
+	return ` ${fitting.length === 1 ? "This one fits" : "Each of these fits"} alone: ${listed}.`;
+};
+
+/**
+ * The bundle's platform-specific files come to more than the size threshold
+ * the run gave allows, even at the least they can be.
+ *
+ * Raised before anything is downloaded, naming the platforms that would fit
+ * alone. `narrowings` are further ways to narrow the bundle, each a clause
+ * naming a flag: `name fewer interpreters with --python`.
+ */
+export class PlatformThresholdError extends BundlerErrorBase {
+	readonly _tag = "PlatformThresholdError" as const;
+	/** What was measured, the threshold included. */
+	readonly files: PlatformFiles;
+	readonly narrowings: ReadonlyArray<string>;
+	constructor(files: PlatformFiles, narrowings: ReadonlyArray<string> = []) {
+		const amount = files.exact
+			? formatBytes(files.bytes)
+			: `at least ${formatBytes(files.exactBytes)}`;
+		const several = files.platforms.length > 1;
+		// With one platform left, naming platforms narrows nothing further.
+		const remedies = [...(several ? ["narrow it with --platform"] : []), ...narrowings];
+		const close =
+			remedies.length === 0
+				? "Raise --platform-threshold."
+				: capitalized(`${remedies.join(", ")}, or raise --platform-threshold.`);
+		super(
+			`the bundle would hold ${amount} of platform-specific files for ` +
+				`${several ? `${files.platforms.length} platforms` : "1 platform"}, ` +
+				`over the ${files.threshold} MB that --platform-threshold allows.` +
+				(several ? fittingPlatforms(files, files.threshold * MEGABYTE) : "") +
+				` ${close}`,
+		);
+		this.files = files;
+		this.narrowings = narrowings;
+	}
+
+	/** The same refusal, naming `narrowings` beside `--platform` too. */
+	withNarrowings(narrowings: ReadonlyArray<string>): PlatformThresholdError {
+		return new PlatformThresholdError(this.files, [...this.narrowings, ...narrowings]);
 	}
 }
 

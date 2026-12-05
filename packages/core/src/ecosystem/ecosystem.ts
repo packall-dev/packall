@@ -380,6 +380,54 @@ export abstract class Ecosystem<EdgeMetadata = unknown, PackageMetadata = unknow
 	): ReadonlyArray<string>;
 
 	/**
+	 * The platforms one file of a version is built for, as `platformsOf` spells
+	 * them. A file that names one is platform-specific, and its bytes count
+	 * toward the bundle's size threshold under each platform it names. By
+	 * default, the platforms of its version.
+	 */
+	filePlatforms(
+		manifest: PackageManifest<EdgeMetadata, PackageMetadata>,
+		_dist: PackageDist,
+	): ReadonlyArray<string> {
+		return this.platformsOf(manifest);
+	}
+
+	/**
+	 * The most bytes a file can be, worked out from what the packument says of
+	 * it, for a file whose `size` the packument does not give. The engine
+	 * counts a file at this bound until the registry is asked its size, and
+	 * asks only when the bounds cross the bundle's size threshold. By default
+	 * there is none, and a file without a `size` is always asked about.
+	 */
+	sizeBound(_dist: PackageDist): number | undefined {
+		return undefined;
+	}
+
+	/**
+	 * Whether narrowing the run's platforms leaves out the package `edge` leads
+	 * to when that package is built only for other platforms, as `includes`
+	 * decides. The size threshold reads it to tell what a bundle narrowed to one
+	 * platform would hold. By default no: a narrowing leaves out files, as
+	 * `bundledFiles` does, and never a package.
+	 */
+	narrowsAlong(_edge: Edge<EdgeMetadata>): boolean {
+		return false;
+	}
+
+	/**
+	 * Whether a platform-specific file stays in a bundle narrowed to platforms
+	 * it is not built for, so long as its package does. The size threshold
+	 * counts it under every platform whose narrowing keeps the package. By
+	 * default none stays.
+	 */
+	staysOffPlatform(
+		_manifest: PackageManifest<EdgeMetadata, PackageMetadata>,
+		_dist: PackageDist,
+	): boolean {
+		return false;
+	}
+
+	/**
 	 * This ecosystem's part of the options block in a bundle's manifest: the
 	 * options it was built with, under the keys it writes them as.
 	 * `environments` are the ones of `environments()` the run's roots of this

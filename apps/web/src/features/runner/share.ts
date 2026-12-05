@@ -47,6 +47,7 @@ const isSharedByFlag = {
 	optional: true,
 	peer: true,
 	platform: true,
+	platformThreshold: true,
 	python: true,
 	registry: false,
 	registryFallback: false,

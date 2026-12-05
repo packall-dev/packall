@@ -79,6 +79,10 @@ type VersionSpec = {
 	readonly content?: string;
 	/** Publish with a deliberately wrong checksum, to test verification. */
 	readonly corruptIntegrity?: boolean;
+	/** The tarball's length, as the packument gives it. */
+	readonly size?: number;
+	/** What the packument says the tarball unpacks to, which a fake ecosystem takes as its size bound. */
+	readonly unpackedSize?: number;
 	/** Publish with no checksum at all. */
 	readonly noIntegrity?: boolean;
 	/**
@@ -129,6 +133,14 @@ export type FakeRegistryOptions = {
 	 * inside the download phase until it interrupts it.
 	 */
 	readonly downloadGate?: Effect.Effect<void>;
+	/**
+	 * What the registry answers when asked a file's size, by file name. A
+	 * file not named answers that it does not know. Absent, the registry
+	 * cannot be asked.
+	 */
+	readonly probedSizes?: Record<string, number>;
+	/** File names whose size the registry fails to give, as an unreachable host. */
+	readonly probeFails?: ReadonlyArray<string>;
 };
 
 /** Records what the registry was asked for, so tests can assert on caching. */
@@ -141,6 +153,8 @@ export type CallLog = {
 	readonly served: Array<string>;
 	/** Each metadata request, by the file's name. */
 	readonly metadata: Array<string>;
+	/** Each size the registry was asked, by the file's name. */
+	readonly probed: Array<string>;
 };
 
 const tarballContent = (name: string, version: string): string => `fake-tarball:${name}@${version}`;
@@ -184,6 +198,7 @@ export const makeFakeRegistry = (
 		asked: [],
 		served: [],
 		metadata: [],
+		probed: [],
 	};
 	const remainingFailures = new Map<string, number>(Object.entries(options.failTimes ?? {}));
 	const remainingAbsences = new Map<string, number>(Object.entries(options.absentTimes ?? {}));
@@ -224,6 +239,8 @@ export const makeFakeRegistry = (
 				dists: Arr.map(filesOf(name, version, spec), (file) => ({
 					tarball: spec.tarball ?? `${registry}${name}/${file.filename}`,
 					filename: file.filename,
+					...(spec.size === undefined ? {} : { size: spec.size }),
+					...(spec.unpackedSize === undefined ? {} : { unpackedSize: spec.unpackedSize }),
 					hashes:
 						file.noIntegrity === true
 							? []
@@ -332,6 +349,22 @@ export const makeFakeRegistry = (
 					? bytes
 					: Effect.andThen(options.downloadGate, bytes);
 			}),
+		...(options.probedSizes === undefined
+			? {}
+			: {
+					size: (_manifest: PackageManifest, dist: PackageDist) =>
+						Effect.suspend(() => {
+							log.probed.push(dist.filename);
+							return options.probeFails?.includes(dist.filename) === true
+								? Effect.fail(
+										new RegistryUnreachableError(
+											registryUrl,
+											"connection reset",
+										),
+									)
+								: Effect.succeed(options.probedSizes?.[dist.filename]);
+						}),
+				}),
 	};
 
 	return { service, log };

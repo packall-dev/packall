@@ -250,24 +250,11 @@ export class ProgressRenderer {
 
 	private announcePhase(phase: Phase, total: number | undefined): void {
 		if (this.options.quiet) return;
-		switch (phase) {
-			case Phases.Preflight:
-				// Interactively this is the live line's job — it says the same thing
-				// and counts, so printing both would be saying it twice.
-				if (!this.options.interactive) this.log("Checking registry…");
-				break;
-			case Phases.Resolve:
-				this.log(`Resolving ${pluralize(total ?? 0, "spec")}…`);
-				break;
-			case Phases.Download:
-				this.log(`Downloading ${pluralize(total ?? 0, "package")}…`);
-				break;
-			case Phases.Archive:
-				this.log("Packaging…");
-				break;
-			default:
-				break;
-		}
+		// Interactively the preflight is the live line's job — it says the same
+		// thing and counts, so printing both would be saying it twice.
+		if (phase === Phases.Preflight && this.options.interactive) return;
+		const announce = announcementByPhase[phase];
+		if (announce !== undefined) this.log(announce(total ?? 0));
 	}
 
 	private summarizePhase(phase: Phase): void {
@@ -396,13 +383,24 @@ const DEFAULT_TICK_INTERVAL = 90;
 const ANIMATED_PHASES: ReadonlySet<Phase> = new Set([
 	Phases.Preflight,
 	Phases.Resolve,
+	Phases.Measure,
 	Phases.Download,
 	Phases.Archive,
 ]);
 
+/** The line a phase starts with, given how many items it has, for the phases that print one. */
+const announcementByPhase: Partial<Record<Phase, (total: number) => string>> = {
+	[Phases.Preflight]: () => "Checking registry…",
+	[Phases.Resolve]: (total) => `Resolving ${pluralize(total, "spec")}…`,
+	[Phases.Measure]: (total) => `Measuring ${pluralize(total, "platform-specific file")}…`,
+	[Phases.Download]: (total) => `Downloading ${pluralize(total, "package")}…`,
+	[Phases.Archive]: () => "Packaging…",
+};
+
 /** What a phase is doing, for the phases with no per-item detail to show. */
 const labelByPhase: Partial<Record<Phase, string>> = {
 	[Phases.Preflight]: "checking the registry",
+	[Phases.Measure]: "measuring platform-specific files",
 	[Phases.Archive]: "packaging",
 };
 

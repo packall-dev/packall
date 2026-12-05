@@ -133,6 +133,7 @@ export const layerReplayTransport = (log: Array<string>): Layer.Layer<Transport>
 		return {
 			layerFor: () => Layer.succeed(HttpClient.HttpClient)(client),
 			canProbeRoot: false,
+			readsEveryHeader: true,
 			failureVisibility: TransportFailureVisibility.Detailed,
 		};
 	});

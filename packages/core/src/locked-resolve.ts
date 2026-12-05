@@ -129,6 +129,7 @@ export const resolveLocked = (
 				versions: [root.version],
 				closures: new Map([[root.version, closure]]),
 				closure,
+				edge: root,
 			});
 		}
 

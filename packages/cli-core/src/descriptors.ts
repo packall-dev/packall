@@ -7,7 +7,7 @@
  * sit on any single descriptor, because it is what decides each default
  * relative to all the others.
  */
-import { Layouts } from "@packall/core";
+import { DEFAULT_PLATFORM_THRESHOLD, Layouts } from "@packall/core";
 import type { ValueOf } from "@packall/core";
 import type { CommandHelp } from "./help.js";
 import {
@@ -225,6 +225,18 @@ const runDescriptorsFor = (help: CommandHelp) =>
 			description: platformDescription(help),
 			group: FlagGroup.Selection,
 			type: { _tag: "TextList" },
+		},
+		// Mirrors `--layout-threshold`: omitted, the run asks, or warns where it
+		// cannot ask; given, the number is a limit, and `--yes` answers questions,
+		// not limits.
+		platformThreshold: {
+			name: "platform-threshold",
+			metavar: "MB",
+			description:
+				`Refuse a bundle whose platform-specific files are known to exceed MB megabytes, naming the platforms that fit; upper bounds alone only warn. ` +
+				`Omit to be asked which platforms to keep above ${DEFAULT_PLATFORM_THRESHOLD} MB, or warned where nothing can be asked; pass 0 for no limit and no warning`,
+			group: FlagGroup.Selection,
+			type: { _tag: "Integer", default: undefined },
 		},
 		// One list for every ecosystem, split by the prefix a spec takes. What
 		// follows the prefix is the ecosystem's own to read.

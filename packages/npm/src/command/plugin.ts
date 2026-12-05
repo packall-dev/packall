@@ -158,6 +158,7 @@ export const npmPlugin = definePlugin({
 					headers: { "user-agent": USER_AGENT },
 					rewriteTarballHost: flags.rewriteTarballHost,
 					skipPreflight: !transport.canProbeRoot,
+					probeSizes: transport.readsEveryHeader,
 					transportFailureVisibility: transport.failureVisibility,
 				}).pipe(
 					Layer.provide(

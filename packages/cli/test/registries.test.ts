@@ -64,6 +64,7 @@ const dryRun = async (argv: ReadonlyArray<string>, without: ReadonlyArray<string
 			Layer.succeed(Transport)({
 				layerFor: () => Layer.succeed(HttpClient.HttpClient)(client),
 				canProbeRoot: false,
+				readsEveryHeader: true,
 				failureVisibility: TransportFailureVisibility.Detailed,
 			}),
 		),

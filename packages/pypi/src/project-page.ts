@@ -88,7 +88,12 @@ const readFile = (raw: unknown, project: string, pageUrl: string): ListedFile | 
 		sidecar: sidecarHashes(sidecar),
 		size,
 		requiresPython,
-		dist: { tarball: new URL(url, pageUrl).href, filename, hashes: hashesOf(hashes) },
+		dist: {
+			tarball: new URL(url, pageUrl).href,
+			filename,
+			hashes: hashesOf(hashes),
+			...(size === undefined ? {} : { size }),
+		},
 	};
 };
 
@@ -153,7 +158,8 @@ export type ProjectPage = {
  * page. A file whose name is neither a wheel nor an sdist is left out, and so
  * is one whose name holds a path separator, and an entry missing its name or a
  * URL that can be read. Each of a file's hashes is read as a hex digest, which
- * its download is verified against.
+ * its download is verified against, and its `size`, where the page gives one,
+ * is its dist's.
  *
  * The project's name is the page's own, normalized, and a version is listed
  * only when it has a file. A version is yanked when every one of its files is.

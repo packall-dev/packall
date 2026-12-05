@@ -28,6 +28,7 @@ import type { LockedResolveOptions } from "./locked-resolve.js";
 import { resolveLocked } from "./locked-resolve.js";
 import type { LockedTree } from "./lockfile/types.js";
 import { buildManifest, serializeManifest } from "./manifest.js";
+import { withPlatformFiles } from "./measure.js";
 import type { BundleOptions } from "./options.js";
 import * as Progress from "./progress.js";
 import type { Registries, Registry } from "./registry.js";
@@ -213,6 +214,11 @@ export const withLayout = <T extends BundleOptions>(options: T, layout: Layout):
  * how many archives — and act on it before any bytes move. The CLI uses this to
  * offer a different layout when a run turns out to be much larger than
  * expected.
+ *
+ * The resolution's platform-specific files are then measured against the
+ * size threshold, as `options.platformThreshold` describes, and `plan` fails
+ * with `PlatformThresholdError` when, even at the least they can be, they
+ * exceed a threshold the run gave.
  */
 export const plan = (
 	specs: ReadonlyArray<PackageSpec>,
@@ -220,14 +226,14 @@ export const plan = (
 ): Effect.Effect<Resolution, BundlerError, Registries | Progress.Progress> =>
 	Effect.gen(function* () {
 		yield* preflight(specs.map((spec) => specEcosystem(spec, options.ecosystems)));
-		return yield* resolve(specs, options);
+		return yield* withPlatformFiles(yield* resolve(specs, options), options);
 	});
 
 /**
  * The lockfile counterpart of `plan`.
  *
- * Same preflight, same `Resolution` out; the difference is entirely in how the
- * package set is arrived at. Kept as a separate entry point rather than an
+ * Same preflight, same size threshold, same `Resolution` out; the difference
+ * is entirely in how the package set is arrived at. Kept as a separate entry point rather than an
  * option on `plan` because the two take genuinely different inputs — a set of
  * specs to satisfy versus a graph to reproduce — and blurring that is how a
  * "pinned" run quietly starts resolving ranges again.
@@ -246,7 +252,7 @@ export const planLocked = (
 			options.ecosystems.default.id,
 			...specs.map((spec) => specEcosystem(spec, options.ecosystems)),
 		]);
-		return yield* resolveLocked(lockfile, options);
+		return yield* withPlatformFiles(yield* resolveLocked(lockfile, options), options);
 	});
 
 /**

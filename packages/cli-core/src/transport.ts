@@ -46,6 +46,14 @@ export declare namespace Transport {
 		 * and every request is bounded anyway.
 		 */
 		readonly canProbeRoot: boolean;
+		/**
+		 * Whether every header of a response can be read.
+		 *
+		 * True on Node. False in a browser, which hands a page only the headers
+		 * the server exposes, and `registry.npmjs.org` exposes none, so the
+		 * `Content-Range` a size probe reads never arrives there.
+		 */
+		readonly readsEveryHeader: boolean;
 		/** How much diagnostic information survives when a request rejects. */
 		readonly failureVisibility: TransportFailureVisibility;
 	};

@@ -61,6 +61,8 @@ export const layerTransport: Layer.Layer<Transport> = Layer.succeed(Transport)({
 			Layer.provideMerge(Layer.succeed(HttpClient.TracerPropagationEnabled)(false)),
 		),
 	canProbeRoot: false,
+	// `registry.npmjs.org` exposes no header to a page, `Content-Range` included.
+	readsEveryHeader: false,
 	// A rejected fetch may hide an HTTP response; see notes/traps.md.
 	failureVisibility: TransportFailureVisibility.Opaque,
 });

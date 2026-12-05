@@ -30,6 +30,12 @@ export type EcosystemHelp = {
 	 * Absent for an ecosystem that leaves none out.
 	 */
 	readonly keepEnvironment?: string | undefined;
+	/**
+	 * How to make a bundle smaller than `--platform` alone can, as a clause the
+	 * size threshold's messages list beside it: `name fewer interpreters with
+	 * --python`. Absent for an ecosystem with no other way.
+	 */
+	readonly narrowEnvironments?: string | undefined;
 };
 
 /** An ecosystem's id, and what help says about it. */

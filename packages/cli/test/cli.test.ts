@@ -852,6 +852,7 @@ describe("collectInput", () => {
 			rewriteTarballHost: false,
 		},
 		platform: [],
+		platformThreshold: Option.none(),
 		registry: [],
 		registryFallback: false,
 		timeout: 10_000,

@@ -1,8 +1,10 @@
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import type * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
+import * as Stream from "effect/Stream";
 
 import type { BundlerError, FileMetadata, PackageDist, PackageManifest } from "@packall/core";
 import {
@@ -64,6 +66,13 @@ export type NpmRegistryOptions = {
 	 * some Artifactory remote-repository configurations do.
 	 */
 	readonly rewriteTarballHost?: boolean | undefined;
+	/**
+	 * Ask the registry a tarball's size, with a one-byte ranged request, when
+	 * the size threshold needs it. On by default. Turn it off where the answer's
+	 * `Content-Range` cannot be read, as a page cannot read it from
+	 * `registry.npmjs.org`, and the run counts each tarball at its bound.
+	 */
+	readonly probeSizes?: boolean | undefined;
 	/** Skip the preflight check. Only useful in tests. */
 	readonly skipPreflight?: boolean | undefined;
 	/** Information available when the HTTP client rejects without yielding a response. */
@@ -212,43 +221,62 @@ export const make = (
 			url: string,
 			registry: string,
 			accept: string,
-			context: { readonly packageName?: string | undefined },
+			context: {
+				readonly packageName?: string | undefined;
+				readonly range?: string | undefined;
+			},
 		): Effect.Effect<HttpClientResponse.HttpClientResponse, BundlerError> =>
 			withTimeout(
-				client.get(url, { headers: headersFor(registry, accept) }).pipe(
-					Effect.mapError((cause): BundlerError =>
-						context.packageName === undefined
-							? unreachable(registry, cause)
-							: requestFailure(registry, context.packageName, cause),
-					),
-					Effect.flatMap(
-						(
-							response,
-						): Effect.Effect<HttpClientResponse.HttpClientResponse, BundlerError> => {
-							const status = response.status;
-
-							// Only a 404 says the registry does not know the package, which
-							// is what lets a fallback ask the next one. A 405 refuses the
-							// request and says nothing about the name.
-							if (status === 404 && context.packageName !== undefined) {
-								return Effect.fail(
-									new PackageNotFoundError(context.packageName, registry),
-								);
-							}
-							if (status === 401 || status === 403) {
-								return Effect.fail(
-									new AuthenticationError(registry, status, context.packageName),
-								);
-							}
-							if (status < 200 || status >= 300) {
-								return Effect.fail(
-									new RegistryResponseError(url, `HTTP ${status}`, { status }),
-								);
-							}
-							return Effect.succeed(response);
+				client
+					.get(url, {
+						headers: {
+							...headersFor(registry, accept),
+							...(context.range === undefined ? {} : { range: context.range }),
 						},
+					})
+					.pipe(
+						Effect.mapError((cause): BundlerError =>
+							context.packageName === undefined
+								? unreachable(registry, cause)
+								: requestFailure(registry, context.packageName, cause),
+						),
+						Effect.flatMap(
+							(
+								response,
+							): Effect.Effect<
+								HttpClientResponse.HttpClientResponse,
+								BundlerError
+							> => {
+								const status = response.status;
+
+								// Only a 404 says the registry does not know the package, which
+								// is what lets a fallback ask the next one. A 405 refuses the
+								// request and says nothing about the name.
+								if (status === 404 && context.packageName !== undefined) {
+									return Effect.fail(
+										new PackageNotFoundError(context.packageName, registry),
+									);
+								}
+								if (status === 401 || status === 403) {
+									return Effect.fail(
+										new AuthenticationError(
+											registry,
+											status,
+											context.packageName,
+										),
+									);
+								}
+								if (status < 200 || status >= 300) {
+									return Effect.fail(
+										new RegistryResponseError(url, `HTTP ${status}`, {
+											status,
+										}),
+									);
+								}
+								return Effect.succeed(response);
+							},
+						),
 					),
-				),
 				requestTimeout,
 				() =>
 					new RegistryUnreachableError(
@@ -341,6 +369,37 @@ export const make = (
 				);
 			});
 
+		// By URL, so a tarball is asked about once however often a run is planned.
+		const sizes = new Map<string, number | undefined>();
+
+		/**
+		 * A tarball's length, from the `Content-Range` of a one-byte ranged
+		 * request, or the `Content-Length` of a whole answer from a registry
+		 * that ignores `Range`, reading no more of the body than its first chunk.
+		 */
+		const size = (
+			manifest: PackageManifest,
+			dist: PackageDist,
+			registry: string,
+		): Effect.Effect<number | undefined, BundlerError> =>
+			Effect.gen(function* () {
+				const url = tarballUrl(
+					manifest,
+					dist,
+					registry,
+					options.rewriteTarballHost === true,
+				);
+				if (sizes.has(url)) return sizes.get(url);
+				const response = yield* get(url, registry, TARBALL_ACCEPT, {
+					packageName: manifest.name,
+					range: "bytes=0-0",
+				});
+				const length = lengthOf(response);
+				yield* release(response, requestTimeout);
+				sizes.set(url, length);
+				return length;
+			});
+
 		/**
 		 * Liveness check.
 		 *
@@ -387,8 +446,43 @@ export const make = (
 			packument,
 			metadata: edgesOfManifest,
 			download,
+			// Left out where it cannot be read, so the engine asks nothing.
+			size: options.probeSizes === false ? undefined : size,
 		};
 	});
+
+/**
+ * Reads no more than the first chunk of `response`'s body and stops, which
+ * releases its connection without downloading the rest: the one byte of a
+ * ranged answer, or the start of a whole file from a host that ignores `Range`.
+ * A body that does not start within `timeoutMs` is abandoned, since a
+ * request's own timeout ends once its headers arrive.
+ */
+const release = (
+	response: HttpClientResponse.HttpClientResponse,
+	timeoutMs: number,
+): Effect.Effect<void> =>
+	response.stream.pipe(
+		Stream.take(1),
+		Stream.runDrain,
+		Effect.timeoutOption(Duration.millis(timeoutMs)),
+		Effect.ignore,
+	);
+
+/** The total a `Content-Range` names: `4741809` in `bytes 0-0/4741809`. */
+const CONTENT_RANGE_TOTAL_RE = /^bytes\s+\d+-\d+\/(\d+)$/i;
+
+/** The file's whole length, as a ranged or a whole answer gives it, where it gives one. */
+const lengthOf = (response: HttpClientResponse.HttpClientResponse): number | undefined => {
+	const [, total] =
+		response.status === 206
+			? (CONTENT_RANGE_TOTAL_RE.exec(response.headers["content-range"] ?? "") ?? [])
+			: [undefined, response.headers["content-length"]];
+	const length = Number(total);
+	return total === undefined || total === "" || !Number.isSafeInteger(length)
+		? undefined
+		: length;
+};
 
 /** A packument lists every version's dependencies, so a file adds nothing to them. */
 const edgesOfManifest = (manifest: PackageManifest): Effect.Effect<FileMetadata> =>

@@ -13,6 +13,7 @@ import {
 	layerRegistries,
 	makeEcosystems,
 	plan,
+	PlatformThresholdError,
 	planLocked,
 	specEcosystem,
 	splitEcosystemPrefix,
@@ -34,6 +35,7 @@ import {
 	flagArguments,
 	formatError,
 	leftOutNotes,
+	platformWarning,
 	relativeToCwd,
 	toJson,
 	toText,
@@ -106,6 +108,15 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 		);
 		const specs = input.specs;
 		const platforms = yield* parsePlatforms(config.platform, command.ecosystems);
+		const threshold = Option.getOrUndefined(config.platformThreshold);
+		if (threshold !== undefined && threshold < 0) {
+			return yield* Effect.fail(
+				new Error(
+					`--platform-threshold takes a number of megabytes, 0 or more, and was given ${threshold}. ` +
+						"Pass 0 to keep every platform without a limit.",
+				),
+			);
+		}
 
 		// Each ecosystem the input names fetches from a registry backend of its
 		// own, and only those backends are built. A lockfile's packages are the
@@ -175,6 +186,7 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 			archiveName: Option.getOrUndefined(config.archiveName),
 			dryRun: config.dryRun,
 			verifyIntegrity: config.verify,
+			platformThreshold: Option.getOrUndefined(config.platformThreshold),
 			// Settled properly by `resolveOverwrites` once the resolution is known;
 			// this is only the starting point.
 			force: parseForce(config.force, config.forceSpec).global === ForceMode.All,
@@ -196,6 +208,7 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 		// declined, and the echoed command reproduces the wrong run.
 		let settled: BundleContext = options;
 		let settledPlatforms = platforms;
+		let askedAboutSize = false;
 
 		// One entry point for both graphs, so the platform re-plan below rebuilds
 		// the lockfile's and the specs' together, and the pinned one stays pinned.
@@ -221,9 +234,12 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 				options.ecosystems,
 				canPrompt,
 			);
-			settledPlatforms = chosen;
+			settledPlatforms = chosen.platforms;
+			askedAboutSize = chosen.askedAboutSize;
 			const narrowed =
-				chosen === platforms ? options : { ...options, ecosystems: ecosystemsFor(chosen) };
+				chosen.platforms === platforms
+					? options
+					: { ...options, ecosystems: ecosystemsFor(chosen.platforms) };
 			const resolution = narrowed === options ? first : yield* runPlan(narrowed);
 
 			const layout = yield* chooseLayout(resolution, config, narrowed.layout, canPrompt);
@@ -235,9 +251,17 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 
 		renderer.finish();
 
+		const sizeWarning = platformWarning(result.resolution.platformFiles, {
+			dryRun: settled.dryRun,
+			platformGiven: config.platform.length > 0,
+			askedAboutSize,
+			narrowings: narrowingsFor(command, result.resolution.platformFiles?.ecosystems ?? []),
+		});
+		const runWarnings = sizeWarning === undefined ? [] : [sizeWarning];
+
 		yield* Effect.sync(() => {
 			if (config.json) {
-				tty.writeOut(`${toJson(result, settled, Date.now() - startedAt)}\n`);
+				tty.writeOut(`${toJson(result, settled, Date.now() - startedAt, runWarnings)}\n`);
 				return;
 			}
 			tty.write(
@@ -249,6 +273,7 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 					warnings: [
 						...renderer.collectedWarnings,
 						...result.resolution.warnings.map((warning) => warning.message),
+						...runWarnings,
 					],
 					notes: leftOutNotes(
 						result.resolution.roots,
@@ -297,6 +322,7 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 						layout: settled.layout,
 						outDir: settled.outDir,
 						platforms: formatPlatformFilter(settledPlatforms),
+						platformThreshold: Option.getOrUndefined(config.platformThreshold),
 						ecosystemFlags: flagArguments(
 							ownedDescriptors(command),
 							config.ecosystemFlags,
@@ -322,12 +348,30 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 		Effect.catch((error) =>
 			Effect.gen(function* () {
 				const tty = yield* Tty;
-				tty.write(`\n${formatError(error)}\n`);
-				tty.exit(1, errorTag(error));
+				// A refusal names the narrowings beside `--platform` that only the
+				// plugins know.
+				const shown =
+					error instanceof PlatformThresholdError
+						? error.withNarrowings(narrowingsFor(command, error.files.ecosystems))
+						: error;
+				tty.write(`\n${formatError(shown)}\n`);
+				tty.exit(1, errorTag(shown));
 			}),
 		),
 	);
 };
+
+/**
+ * The ways to narrow a bundle beside `--platform` that the plugins of
+ * `ecosystems`, ids of the run's, offer, each a clause naming a flag.
+ */
+const narrowingsFor = <Requirements>(
+	command: BundleCommandInput<Requirements>,
+	ecosystems: ReadonlyArray<string>,
+): ReadonlyArray<string> =>
+	command.ecosystems.flatMap((plugin) =>
+		ecosystems.includes(plugin.id) ? (plugin.help.narrowEnvironments ?? []) : [],
+	);
 
 /**
  * What `--lockfile` should say in the reproducible command.

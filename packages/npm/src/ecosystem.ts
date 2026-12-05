@@ -37,7 +37,8 @@ import { describeError } from "./lockfile/json.js";
 import { formatByLockfileName } from "./lockfile/names.js";
 import type { NpmDist, NpmManifest, NpmPackument } from "./packument.js";
 import type { NpmConstraints } from "./platform.js";
-import { declaredPlatforms, isIncluded } from "./platform.js";
+import { declaredPlatforms, isIncluded, matchesTarget } from "./platform.js";
+import { tarballSizeBound } from "./tarball-size.js";
 import { compareVersions, selectVersions } from "./versions.js";
 
 const MAX_NAME_LENGTH = 214;
@@ -198,6 +199,10 @@ export const defaultNpmEcosystemOptions: NpmEcosystemOptions = {
 	platforms: allPlatforms,
 };
 
+/** Whether `value` is a count: a whole number, zero or more, that arithmetic keeps exact. */
+const isCount = (value: number | undefined): value is number =>
+	value !== undefined && Number.isSafeInteger(value) && value >= 0;
+
 /**
  * npm's rules for specs, input files, versions, edges, platforms and a
  * bundle's files, for composing into a router with `makeEcosystems`.
@@ -314,6 +319,48 @@ export class NpmEcosystem extends Ecosystem<NpmEdgeMetadata, NpmConstraints> {
 	 */
 	platformsOf(manifest: NpmManifest): ReadonlyArray<string> {
 		return this.options.optional ? declaredPlatforms(manifest.metadata) : [];
+	}
+
+	/**
+	 * The platforms the version declares, a Linux one as each libc its `libc`
+	 * allows spells it: `linux-x64` for glibc and `linux-x64-musl` for musl,
+	 * both where it names neither or both. So a file counts under each
+	 * platform `--platform` keeps it for.
+	 */
+	override filePlatforms(manifest: NpmManifest): ReadonlyArray<string> {
+		const { libc } = manifest.metadata;
+		const glibc = matchesTarget({ libc }, { os: "linux", libc: "glibc" });
+		const musl = matchesTarget({ libc }, { os: "linux", libc: "musl" });
+		const spellings = [...(glibc || !musl ? [""] : []), ...(musl ? ["-musl"] : [])];
+		return this.platformsOf(manifest).flatMap((platform) =>
+			platform.startsWith("linux")
+				? spellings.map((spelling) => `${platform}${spelling}`)
+				: [platform],
+		);
+	}
+
+	/**
+	 * The tarball's size at most, from the `unpackedSize` and `fileCount` its
+	 * packument gives. None where the packument leaves out either, or gives one
+	 * that is not a whole number of bytes or files.
+	 */
+	override sizeBound(dist: PackageDist): number | undefined {
+		const { unpackedSize, fileCount } = dist;
+		// A packument is untrusted, and a negative or fractional count is no
+		// size at all: such a file is asked about rather than bounded.
+		return isCount(unpackedSize) && isCount(fileCount)
+			? tarballSizeBound(unpackedSize, fileCount)
+			: undefined;
+	}
+
+	/** Narrowing leaves out a package only along an optional edge, as `includes` does. */
+	override narrowsAlong(edge: Edge<NpmEdgeMetadata>): boolean {
+		return edge.metadata.kind === EdgeKind.Optional;
+	}
+
+	/** A version's one tarball stays wherever the version does. */
+	override staysOffPlatform(): boolean {
+		return true;
 	}
 
 	manifestOptions(): NpmManifestOptions {

@@ -1,7 +1,20 @@
 import * as Option from "effect/Option";
 
-import type { BundleContext, BundleResult, Ecosystems, RootResolution } from "@packall/core";
-import { ecosystemOf, formatPackage, formatSpec, indexPackages, Layout } from "@packall/core";
+import type {
+	BundleContext,
+	BundleResult,
+	Ecosystems,
+	PlatformFiles,
+	RootResolution,
+} from "@packall/core";
+import {
+	ecosystemOf,
+	formatPackage,
+	formatSize,
+	formatSpec,
+	indexPackages,
+	Layout,
+} from "@packall/core";
 import { cliConfig } from "./configs/cli.config.js";
 import type { FlagDescriptor, FlagDescriptors, FlagType } from "./descriptors.js";
 import { specDescriptor } from "./descriptors.js";
@@ -68,6 +81,8 @@ export type CommandEcho = {
 	readonly outDir: string;
 	/** As `formatPlatformFilter` renders it — `"all"` when unrestricted. */
 	readonly platforms: string;
+	/** `--platform-threshold`, where the run gave it. A limit carries over; the default does not. */
+	readonly platformThreshold?: number | undefined;
 	/** The ecosystems' own flags, as `flagArguments` writes the ones a run changed. */
 	readonly ecosystemFlags?: ReadonlyArray<string> | undefined;
 	readonly allVersions: boolean;
@@ -184,11 +199,7 @@ export const equivalentCommand = (echo: CommandEcho, tty: Tty.Service): string =
 	if (echo.layout !== Layout.PerSpec) parts.push("--layout", echo.layout);
 	const out = relativeToCwd(echo.outDir, tty);
 	if (out !== ".") parts.push("--out", quoteArgument(out));
-	if (echo.platforms !== "all") parts.push("--platform", quoteArgument(echo.platforms));
-	parts.push(...(echo.ecosystemFlags ?? []));
-	if (echo.allVersions) parts.push("--all-versions");
-	if (echo.maxVersions !== undefined) parts.push("--max-versions", String(echo.maxVersions));
-	if (echo.includePrerelease) parts.push("--include-prerelease");
+	parts.push(...selectionArguments(echo));
 	if (!echo.verify) parts.push("--no-verify");
 	if (echo.force === ForceMode.All) parts.push("--force");
 	if (echo.force === ForceMode.None) parts.push("--no-force");
@@ -201,6 +212,18 @@ export const equivalentCommand = (echo: CommandEcho, tty: Tty.Service): string =
 
 	return parts.join(" ");
 };
+
+/** The arguments that reproduce which platforms and versions `echo`'s run selected. */
+const selectionArguments = (echo: CommandEcho): ReadonlyArray<string> => [
+	...(echo.platforms === "all" ? [] : ["--platform", quoteArgument(echo.platforms)]),
+	...(echo.platformThreshold === undefined
+		? []
+		: ["--platform-threshold", String(echo.platformThreshold)]),
+	...(echo.ecosystemFlags ?? []),
+	...(echo.allVersions ? ["--all-versions"] : []),
+	...(echo.maxVersions === undefined ? [] : ["--max-versions", String(echo.maxVersions)]),
+	...(echo.includePrerelease ? ["--include-prerelease"] : []),
+];
 
 const PATH_TYPES: ReadonlySet<FlagType["_tag"]> = new Set(["File", "FileList", "Directory"]);
 
@@ -270,6 +293,59 @@ export const leftOutNotes = (
 			(keep === undefined ? "." : `; ${keep}.`)
 		);
 	});
+
+/** What decides whether the size threshold warns, past what was measured. */
+export type PlatformWarningInput = {
+	readonly dryRun: boolean;
+	/** Whether `--platform` named the platforms, which answers the question the warning asks. */
+	readonly platformGiven: boolean;
+	readonly askedAboutSize: boolean;
+	/** Further ways to narrow the bundle, each a clause naming a flag: `name fewer interpreters with --python`. */
+	readonly narrowings: ReadonlyArray<string>;
+};
+
+/** Why some sizes are only upper bounds, and how many files have none, as sentences. */
+const sizeCaveats = (files: PlatformFiles): string => {
+	const bounded =
+		files.bounded.length === 0
+			? ""
+			: ` ${files.bounded.join(" and ")} sizes are upper bounds: the registry did not let this run read how large some files are.`;
+	const unknown =
+		files.unknown === 0
+			? ""
+			: ` ${pluralize(files.unknown, "file")} had no size and counted as nothing.`;
+	return bounded + unknown;
+};
+
+/**
+ * The size threshold's warning, or nothing where it has none to give.
+ *
+ * Without a threshold, the bundle exceeded the default and nobody was asked
+ * or had named the platforms. With one, the bundle exceeded it only on the
+ * strength of upper bounds, which a limit is not applied to.
+ */
+export const platformWarning = (
+	files: PlatformFiles | undefined,
+	input: PlatformWarningInput,
+): string | undefined => {
+	if (files === undefined || !files.exceeded) return undefined;
+	const holds = input.dryRun ? "would hold" : "holds";
+	const amount = formatSize(files.bytes, files);
+	if (files.thresholdGiven) {
+		return (
+			`the bundle ${holds} ${amount} of platform-specific files, over the ${files.threshold} MB ` +
+			`that --platform-threshold allows, and ${formatBytes(files.exactBytes)} of it is known; ` +
+			`the limit is not applied to upper bounds.${sizeCaveats(files)}`
+		);
+	}
+	if (input.askedAboutSize || input.platformGiven) return undefined;
+	const remedies = ["Keep only the platforms you need with --platform", ...input.narrowings];
+	return (
+		`the bundle ${holds} ${amount} of platform-specific files for ${pluralize(files.platforms.length, "platform")}, ` +
+		`over the ${files.threshold} MB --platform-threshold default. ${remedies.join(", ")}, ` +
+		`or pass --platform-threshold 0 to keep every platform without this warning.${sizeCaveats(files)}`
+	);
+};
 
 /** `input.notes` as the summary prints them, after a blank line, or nothing under `quiet`. */
 const noteLines = (input: TextInput): ReadonlyArray<string> =>
@@ -420,8 +496,37 @@ const printedUnverified = (result: BundleResult, options: BundleContext): Readon
 	});
 };
 
-/** The machine-readable summary. */
-export const toJson = (result: BundleResult, options: BundleContext, elapsedMs: number): string =>
+/**
+ * The size threshold's measurement, as `--json` reports it once the
+ * platform-specific files exceed the threshold, and nothing before.
+ */
+const platformFilesJson = (files: PlatformFiles | undefined) =>
+	files === undefined || !files.exceeded
+		? {}
+		: {
+				platformFiles: {
+					bytes: files.bytes,
+					exact: files.exact,
+					complete: files.complete,
+					exactBytes: files.exactBytes,
+					bounded: files.bounded,
+					unknown: files.unknown,
+					files: files.files,
+					threshold: { mb: files.threshold, given: files.thresholdGiven },
+					platforms: files.platforms,
+				},
+			};
+
+/**
+ * The machine-readable summary. `warnings` are the run's own, printed after
+ * the resolution's.
+ */
+export const toJson = (
+	result: BundleResult,
+	options: BundleContext,
+	elapsedMs: number,
+	warnings: ReadonlyArray<string> = [],
+): string =>
 	JSON.stringify(
 		{
 			ok: true,
@@ -463,7 +568,11 @@ export const toJson = (result: BundleResult, options: BundleContext, elapsedMs: 
 				};
 			}),
 			unverified: printedUnverified(result, options),
-			warnings: result.resolution.warnings.map((warning) => warning.message),
+			warnings: [
+				...result.resolution.warnings.map((warning) => warning.message),
+				...warnings,
+			],
+			...platformFilesJson(result.resolution.platformFiles),
 		},
 		null,
 		2,

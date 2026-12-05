@@ -411,6 +411,21 @@ export class FakeEcosystem extends Ecosystem<undefined, FakeMetadata> {
 		return manifest.metadata.platforms ?? [];
 	}
 
+	/** The unpacked size the packument gives, taken as the most the file can be. */
+	override sizeBound(dist: PackageDist): number | undefined {
+		return dist.unpackedSize;
+	}
+
+	/** Narrowing leaves out a package along an optional edge, as `includes` does. */
+	override narrowsAlong(edge: Edge<undefined>): boolean {
+		return edge.optional;
+	}
+
+	/** A file stays wherever its version does. */
+	override staysOffPlatform(): boolean {
+		return true;
+	}
+
 	/** The labels it skips, and the environments its roots are bundled for where it has any. */
 	manifestOptions(
 		environments: ReadonlyArray<string | undefined>,

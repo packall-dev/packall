@@ -194,6 +194,17 @@ describe("parseProjectPage", () => {
 			["https://files.example/requests-1.0.tar.gz", 0],
 		]);
 		expect.soft(Object.keys(result.packument.versions)).toHaveLength(5);
+		expect
+			.soft(Object.values(result.packument.versions).flatMap((version) => version.dists))
+			.toEqual(
+				expect.arrayContaining([
+					expect.objectContaining({
+						filename: "requests-1.0-py3-none-any.whl",
+						size: 64_928,
+					}),
+					expect.not.objectContaining({ size: expect.anything() }),
+				]),
+			);
 	});
 
 	it("keeps the requires-python each file gives by its URL, and none as empty", () => {

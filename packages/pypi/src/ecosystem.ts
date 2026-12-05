@@ -618,10 +618,20 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 	 * none.
 	 */
 	platformsOf(manifest: PypiManifest): ReadonlyArray<string> {
-		const named = manifest.dists.flatMap((dist) =>
-			(wheelTags(dist.filename) ?? []).flatMap((tag) => platformsOfTag(tag.platform)),
-		);
-		return [...new Set(named)];
+		return [...new Set(manifest.dists.flatMap((dist) => this.filePlatforms(manifest, dist)))];
+	}
+
+	/**
+	 * The platforms one file is built for, spelled as `platformsOf` spells
+	 * them: those its wheel tags name. A pure-Python wheel and an sdist name
+	 * none.
+	 */
+	override filePlatforms(_manifest: PypiManifest, dist: PackageDist): ReadonlyArray<string> {
+		return [
+			...new Set(
+				(wheelTags(dist.filename) ?? []).flatMap((tag) => platformsOfTag(tag.platform)),
+			),
+		];
 	}
 
 	/**

@@ -11,6 +11,7 @@ import { Phase } from "./enums/phase.js";
 import type { BundlerError } from "./errors.js";
 import { InvalidSpecError, VersionConflictError } from "./errors.js";
 import type { ResolveOptions } from "./options.js";
+import type { PlatformFiles } from "./platform-files.js";
 import * as Progress from "./progress.js";
 import type {
 	Edge,
@@ -100,6 +101,12 @@ export type RootResolution = {
 	 * each with the first reason given. Absent when none was left out.
 	 */
 	readonly leftOut?: ReadonlyArray<LeftOutEnvironment> | undefined;
+	/**
+	 * The project's edge to the package, for a root a lockfile pins. Its
+	 * ecosystem judges what narrowing to a platform does to the root, as it
+	 * judges any edge. Absent for a root a spec named, which narrowing keeps.
+	 */
+	readonly edge?: Edge | undefined;
 };
 
 /** The complete result of resolving every requested spec. */
@@ -111,6 +118,12 @@ export type Resolution = {
 	 */
 	readonly packages: ReadonlyArray<ResolvedPackage>;
 	readonly warnings: ReadonlyArray<ResolutionWarning>;
+	/**
+	 * The platform-specific files of `packages`, measured against the size
+	 * threshold, as `plan` sets it. Absent from a resolution `plan` did not
+	 * return, and where the threshold was `0`.
+	 */
+	readonly platformFiles?: PlatformFiles | undefined;
 };
 
 /** One pending item on the BFS frontier. */
