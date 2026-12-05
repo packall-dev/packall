@@ -269,25 +269,27 @@ const total = (files: ReadonlyArray<MeasuredFile>) => {
  * the files: those of the packages it keeps that are built for it, or that
  * stay whatever the platforms.
  */
-/**
- * Whether `platform`, one `file` is built for, has a row of its own: a
- * platform naming a libc is listed only for a file not also built for it
- * without one, so a file that installs on every libc adds no row per libc.
- */
-const hasRow = (platform: string, file: MeasuredFile): boolean => {
+/** `platform` without its libc, or `undefined` when it names none. */
+const withoutLibc = (platform: string): string | undefined => {
 	const target = parsePlatformTarget(platform);
-	if (target?.libc === undefined) return true;
-	const anyLibc = [target.os, target.cpu].filter((part) => part !== undefined).join("-");
-	return !file.platforms.includes(anyLibc);
+	return target?.libc === undefined
+		? undefined
+		: [target.os, target.cpu].filter((part) => part !== undefined).join("-");
 };
 
+/**
+ * What a bundle narrowed to each platform a file is built for would hold. A
+ * platform naming a libc is left out where narrowing to it holds just what
+ * narrowing to the platform without one holds, so files built for every libc
+ * add no row per libc.
+ */
 const byPlatform = (
 	files: ReadonlyArray<MeasuredFile>,
 	graph: Graph,
-): ReadonlyArray<PlatformBytes> =>
-	[...new Set(files.flatMap((file) => file.platforms.filter((built) => hasRow(built, file))))]
+): ReadonlyArray<PlatformBytes> => {
+	const rows = [...new Set(files.flatMap((file) => file.platforms))]
 		.toSorted()
-		.map((platform) => {
+		.map((platform): PlatformBytes => {
 			const kept = keptFor(platform, graph);
 			const { bytes, exact, complete } = total(
 				files.filter(
@@ -299,6 +301,16 @@ const byPlatform = (
 			);
 			return { platform, bytes, exact, complete };
 		});
+	return rows.filter((row) => {
+		const anyLibc = rows.find((other) => other.platform === withoutLibc(row.platform));
+		return (
+			anyLibc === undefined ||
+			anyLibc.bytes !== row.bytes ||
+			anyLibc.exact !== row.exact ||
+			anyLibc.complete !== row.complete
+		);
+	});
+};
 
 /**
  * Measures the platform-specific files of `resolution` against the size

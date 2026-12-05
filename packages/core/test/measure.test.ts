@@ -701,21 +701,47 @@ describe("what a narrowing would hold, against the narrowed plan", () => {
 			}),
 	);
 
-	it.effect(
-		"counts a file built for every libc under a libc's platform, without a row of its own",
-		() =>
-			Effect.gen(function* () {
-				const resolution = yield* planWith({
-					app: { "1.0.0": { optionalDependencies: { any: "1.0.0", musl: "1.0.0" } } },
-					any: {
-						"1.0.0": { platforms: ["linux-x64", "linux-x64-musl"], size: 120 * MB },
+	it.effect("lists no libc's platform that holds just what the platform without one holds", () =>
+		Effect.gen(function* () {
+			const resolution = yield* planWith({
+				app: { "1.0.0": { optionalDependencies: { any: "1.0.0", musl: "1.0.0" } } },
+				any: { "1.0.0": { platforms: ["linux-x64", "linux-x64-musl"], size: 120 * MB } },
+				musl: { "1.0.0": { platforms: ["linux-x64-musl"], size: 10 * MB } },
+			});
+			expect(resolution.platformFiles?.platforms).toEqual([
+				{ platform: "linux-x64", bytes: 130 * MB, exact: true, complete: true },
+			]);
+		}),
+	);
+
+	it.effect("lists a libc's platform that holds less, though its file is shared", () =>
+		Effect.gen(function* () {
+			const shared = "https://fake.registry.test/bin/bin.tgz";
+			const { advertised, narrowed } = yield* advertisedAndNarrowed(
+				{
+					app: {
+						"1.0.0": {
+							optionalDependencies: { musl: "1.0.0", gnu: "1.0.0", big: "1.0.0" },
+						},
 					},
-					musl: { "1.0.0": { platforms: ["linux-x64-musl"], size: 10 * MB } },
-				});
-				expect(resolution.platformFiles?.platforms).toEqual([
-					{ platform: "linux-x64", bytes: 130 * MB, exact: true, complete: true },
-					{ platform: "linux-x64-musl", bytes: 130 * MB, exact: true, complete: true },
-				]);
-			}),
+					musl: {
+						"1.0.0": { platforms: ["linux-x64-musl"], size: 120 * MB, tarball: shared },
+					},
+					gnu: { "1.0.0": { platforms: ["linux-x64"], size: 120 * MB, tarball: shared } },
+					big: { "1.0.0": { platforms: ["linux-x64"], size: 200 * MB } },
+				},
+				(ecosystems) =>
+					plan([parseSpec("app@1.0.0")], {
+						...defaultBundleOptions,
+						ecosystems,
+						outDir: "out",
+					}),
+			);
+			expect.soft(advertised).toEqual([
+				{ platform: "linux-x64", bytes: 320 * MB },
+				{ platform: "linux-x64-musl", bytes: 120 * MB },
+			]);
+			expect.soft(narrowed).toEqual(advertised);
+		}),
 	);
 });
