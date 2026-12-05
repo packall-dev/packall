@@ -15,6 +15,7 @@ export const reasonByTag = {
 	InvalidSpecError: FailureReason.Input,
 	InvalidInputFileError: FailureReason.Input,
 	UnrecognizedInputFileError: FailureReason.Input,
+	PlatformThresholdError: FailureReason.Input,
 	LockfileError: FailureReason.Lockfile,
 	LockfileIncompleteError: FailureReason.Lockfile,
 	LockfileOutOfDateError: FailureReason.Lockfile,
