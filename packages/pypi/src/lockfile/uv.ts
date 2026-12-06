@@ -54,10 +54,11 @@ type Graph = {
 /**
  * Reads a `uv.lock`, already parsed from TOML.
  *
- * The roots are the dependencies of the projects on disk, every extra of each
- * included, and its development groups with `includeDev`. A dependency on
+ * The roots are the dependencies of the projects on disk, with each project's
+ * extras, and with `includeDev` its development groups. A dependency on
  * another project on disk, such as a workspace member, is followed through to
- * that project's dependencies. A registry project's edges are its
+ * that project's dependencies, and so is one on a project from git, a path or
+ * a URL, which is named in a warning. A registry project's edges are its
  * dependencies and those of each extra the lock asks for it with.
  */
 export const parseUvLock = (
@@ -144,7 +145,7 @@ const packagesOf = (
 		packages.set(lockedKey(name, version), {
 			name,
 			version,
-			dependencies: edgesOf(graph, `${name}==${version}`, lists, new Set()),
+			dependencies: edgesOf(graph, `${name}==${version}`, lists, new Set(), DIRECT),
 		});
 	}
 	return packages;
@@ -182,7 +183,8 @@ const rootsOf = (
 			Object.keys(member["optional-dependencies"] ?? {}),
 			includeDev,
 		);
-		for (const edge of edgesOf(graph, member.name, lists, new Set([member]))) {
+		const visited = new Set(lists.map((list) => listKey(member, list)));
+		for (const edge of edgesOf(graph, member.name, lists, visited, DIRECT)) {
 			const key = lockedKey(edge.name, edge.version);
 			if (!roots.has(key)) roots.set(key, edge);
 		}
@@ -190,18 +192,33 @@ const rootsOf = (
 	return [...roots.values()];
 };
 
+/** What the path to a dependency list asks of the edges in it. */
+type Via = { readonly marker: string | undefined; readonly optional: boolean };
+
+const DIRECT: Via = { marker: undefined, optional: false };
+
+/** Identifies one list of one project, so a project reached twice is followed once per list. */
+const listKey = (pkg: UvPackage, list: DependencyList): string =>
+	`${pkg.name}@${pkg.version ?? ""} ${list.label}`;
+
+/** Both markers, where both are given. */
+const bothMarkers = (a: string | undefined, b: string | undefined): string | undefined =>
+	a === undefined ? b : b === undefined ? a : `(${a}) and (${b})`;
+
 /**
  * The edges of `lists`, out of the project `from` names. A dependency on a
- * project on disk is followed through to that project's own, once.
+ * project no index serves is followed through to that project's own, each of
+ * its lists once, and keeps the marker and optionality of the path to it.
  */
 const edgesOf = (
 	graph: Graph,
 	from: string,
 	lists: ReadonlyArray<DependencyList>,
-	visited: Set<UvPackage>,
+	visited: Set<string>,
+	via: Via,
 ): ReadonlyArray<LockedEdge<PypiEdgeMetadata>> =>
 	lists.flatMap((list) =>
-		list.entries.flatMap((entry) => edgesTo(graph, from, list, entry, visited)),
+		list.entries.flatMap((entry) => edgesTo(graph, from, list, entry, visited, via)),
 	);
 
 const edgesTo = (
@@ -209,37 +226,42 @@ const edgesTo = (
 	from: string,
 	list: DependencyList,
 	entry: UvDependency,
-	visited: Set<UvPackage>,
+	visited: Set<string>,
+	via: Via,
 ): ReadonlyArray<LockedEdge<PypiEdgeMetadata>> => {
 	const target = targetOf(graph, entry);
 	if (target === undefined) {
 		graph.incomplete.add(`${from} → ${entry.name}`);
 		return [];
 	}
-	if (isLocal(target)) {
-		if (visited.has(target)) return [];
-		visited.add(target);
-		return edgesOf(graph, from, listsOf(target, entry.extra ?? [], false), visited);
-	}
+	const marker = bothMarkers(via.marker, entry.marker);
+	const optional = via.optional || list.optional;
 	const { version } = target;
-	if (sourceKind(target) !== "registry" || version === undefined) {
+	if (sourceKind(target) === "registry" && version !== undefined) {
+		return [
+			{
+				name: normalizeName(target.name),
+				version,
+				requirement: version,
+				optional: optional || marker !== undefined,
+				label: list.label,
+				metadata: { extras: entry.extra ?? [], marker, url: undefined },
+			},
+		];
+	}
+	if (!isLocal(target)) {
 		graph.warnings.add(
 			`${target.name} is pinned from ${sourceKind(target)}, which no index serves — not bundled`,
 		);
-		return [];
 	}
-	return [
-		{
-			name: normalizeName(target.name),
-			version,
-			requirement: version,
-			optional: list.optional || entry.marker !== undefined,
-			label: list.label,
-			metadata: { extras: entry.extra ?? [], marker: entry.marker, url: undefined },
-		},
-	];
+	const unvisited = listsOf(target, entry.extra ?? [], false).filter((each) => {
+		const key = listKey(target, each);
+		if (visited.has(key)) return false;
+		visited.add(key);
+		return true;
+	});
+	return edgesOf(graph, from, unvisited, visited, { marker, optional });
 };
-
 /**
  * A project's dependencies, those of each of `extras`, and with `dev` its
  * development groups. An extra's and a group's edges are optional, as the

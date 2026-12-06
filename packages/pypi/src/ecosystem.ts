@@ -81,7 +81,7 @@ export type PypiEcosystemOptions = {
 	 * every platform.
 	 */
 	readonly platforms?: PlatformFilter | undefined;
-	/** Whether a lock's development groups are bundled. On by default. */
+	/** Whether a `uv.lock`'s development groups are bundled. On by default. */
 	readonly dev?: boolean | undefined;
 };
 
@@ -264,7 +264,8 @@ const selectSpecified = (
  * the environment runs is required. One the environment does not decide is
  * followed, and the walk carries on without it when it cannot be resolved. A
  * spec's marker decides the environments the spec is resolved for, in the
- * same way. It reads no input file.
+ * same way. Its input files are a `pylock.toml`, a `uv.lock`, and a
+ * `pyproject.toml`, which bundles through the lock beside it or above it.
  */
 export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetadata> {
 	/** PyPI's id, for code that names the ecosystem without building one. */

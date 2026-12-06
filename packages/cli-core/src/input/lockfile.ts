@@ -7,6 +7,7 @@ import * as Path from "effect/Path";
 import type { Ecosystem, Ecosystems, LockedTree, PackageSpec } from "@packall/core";
 import { InputFileKind, readInputFile } from "@packall/core";
 import type { Config } from "../config.js";
+import { anyOf } from "../help.js";
 import { relativeToCwd } from "../summary.js";
 import { Tty } from "../tty.js";
 import { InputError } from "./input-error.js";
@@ -180,7 +181,7 @@ export const pinFromLockfile = (
 		);
 
 		if (present.length === 0) {
-			const failure = notFoundError(policy, packageJsonPath, tty, ecosystem);
+			const failure = notFoundError(policy, packageJsonPath, tty, ecosystem, lockOnly);
 			if (failure !== null) return yield* Effect.fail(failure);
 			if (lockOnly) return yield* unpinned("none sits beside it or above it");
 
@@ -195,7 +196,14 @@ export const pinFromLockfile = (
 			return null;
 		}
 
-		const chosen = yield* chooseLockfile(present, config, packageJsonPath, interactive, tty);
+		const chosen = yield* chooseLockfile(
+			present,
+			config,
+			packageJsonPath,
+			interactive,
+			tty,
+			lockOnly,
+		);
 		if (chosen === null) return yield* unpinned("none was chosen");
 
 		const parsed = yield* readInputFile(chosen.path, ecosystems, {
@@ -230,7 +238,7 @@ export const pinFromLockfile = (
 			return yield* Effect.fail(
 				new InputError(
 					`${relativeToCwd(chosen.path, tty)} is not a lockfile — it parsed as ${parsed.kind}.\n` +
-						`  Pass --lockfile off, or point --lockfile at a ${lockfileNames(ecosystem).join(", ")}.`,
+						`  Pass --lockfile off, or point --lockfile at a ${anyOf(lockfileNames(ecosystem))}.`,
 				),
 			);
 		}
@@ -282,6 +290,7 @@ const notFoundError = (
 	packageJsonPath: string,
 	tty: Tty.Service,
 	ecosystem: Ecosystem,
+	lockOnly: boolean,
 ): InputError | null => {
 	if (policy._tag === "Manager") {
 		const names = ecosystem.lockfiles.flatMap((lockfile) =>
@@ -291,7 +300,9 @@ const notFoundError = (
 			`--lockfile ${policy.format} was given, but no ${policy.format} lockfile sits beside ` +
 				`${relativeToCwd(packageJsonPath, tty)} or above it.\n` +
 				`  Looked for: ${names.join(", ")}\n` +
-				"  Run the install to create one, or pass --lockfile off to resolve ranges fresh.",
+				(lockOnly
+					? "  Run the install to create one."
+					: "  Run the install to create one, or pass --lockfile off to resolve ranges fresh."),
 		);
 	}
 	if (policy._tag === "Path") {
@@ -338,6 +349,7 @@ const chooseLockfile = (
 	packageJsonPath: string,
 	interactive: boolean,
 	tty: Tty.Service,
+	lockOnly: boolean,
 ): Effect.Effect<LockfileCandidate | null, Error, Command.Environment> =>
 	Effect.gen(function* () {
 		const first = candidates[0];
@@ -354,29 +366,32 @@ const chooseLockfile = (
 							.map((candidate) => `    ${relativeToCwd(candidate.path, tty)}`)
 							.join("\n") +
 						"\n  Choosing between them is a guess. Name one with --lockfile " +
-						`${candidates.flatMap((candidate) => candidate.format ?? []).join("|")}, or pass --lockfile off.`,
+						`${candidates.flatMap((candidate) => candidate.format ?? []).join("|")}${lockOnly ? "." : ", or pass --lockfile off."}`,
 				),
 			);
 		}
 
+		const manifest = tty.path.basename(packageJsonPath);
+		const fresh = {
+			title: "Resolve the version ranges fresh",
+			value: null,
+			description:
+				"Takes the newest version matching each range, as if there were no lockfile.",
+		};
 		return yield* Prompt.run(
 			Prompt.Select<LockfileCandidate | null>({
 				message:
 					candidates.length === 1
-						? `${relativeToCwd(first.path, tty)} sits beside this package.json. Bundle the versions it pins?`
-						: `${candidates.length} lockfiles sit beside this package.json. Which pins this bundle?`,
+						? `${relativeToCwd(first.path, tty)} sits beside this ${manifest}. Bundle the versions it pins?`
+						: `${candidates.length} lockfiles sit beside this ${manifest}. Which pins this bundle?`,
 				choices: [
 					...candidates.map((candidate) => ({
 						title: `${relativeToCwd(candidate.path, tty)} — the exact versions ${pinnedBy(candidate)}`,
 						value: candidate,
 						description: "Reproduces the install this lockfile records.",
 					})),
-					{
-						title: "Resolve the version ranges fresh",
-						value: null,
-						description:
-							"Takes the newest version matching each range, as if there were no lockfile.",
-					},
+					// A manifest read only through its lockfile has no ranges to resolve.
+					...(lockOnly ? [] : [fresh]),
 				],
 			}),
 		).pipe(

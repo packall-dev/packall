@@ -1388,7 +1388,8 @@ sends the start of a whole file before a probe stops reading it.
 
 **Item 17 settled how PyPI reads a lock.** YL chose the scope on 2026-12-06: `pylock.toml` and
 `uv.lock`, the two locks the release cannot ship without, in one merge request; a `pyproject.toml`
-read only as far as finding its lock; and `requires-python` left to item 18.
+read only as far as finding its lock; and `requires-python` left to item 18. No Linear issue tracks it: YL-86 has no "Ecosystems #17"
+among its sub-issues.
 
 - **A lock is read by content, through `smol-toml`,** which has no dependencies and loads in a
   browser. A top-level `lock-version` is a `pylock.toml`; a numeric `version` beside `[[package]]`
@@ -1402,9 +1403,11 @@ read only as far as finding its lock; and `requires-python` left to item 18.
 - **A `uv.lock`'s roots are the dependencies of its projects on disk,** the `editable`, `virtual`
   and `directory` sources, with each extra, and each development group unless `--prod` is given.
   A dependency on another project on disk is followed through to that project's dependencies, so a
-  member's dependency on a sibling member bundles the sibling's. A registry project's edges are its
+  member's dependency on a sibling member bundles the sibling's, under the marker of the edge to it
+  and once for each of its extras asked for. A project from `git`, `url` or `path` is a warning and
+  followed through the same way, so its dependencies an index serves are bundled. A registry project's edges are its
   dependencies and those of each extra anything in the lock asks it for. A dependency the lock does
-  not pin is `incomplete`, and a project from `git`, `url` or `path` is a warning. Walking up to a
+  not pin is `incomplete`. Walking up to a
   workspace root's lock scopes the roots to the member at the importer path, and a lock with no
   member there does not cover the manifest.
 - **A lock's graph, resolved for no one environment, installs in each environment the run resolves
@@ -1415,9 +1418,10 @@ read only as far as finding its lock; and `requires-python` left to item 18.
   moved with it. Without `--python`, the environments are every interpreter from 3.8 to 3.15.
 - **`--file pyproject.toml` bundles only through its lock.** It reads as a manifest with no specs,
   and cli-core fails such a manifest when `--lockfile detect` finds no lock, when the lock it finds
-  does not cover the manifest, when the question picks none, or under `--lockfile off`. The names
-  in `[project].dependencies` without a marker are its `required`, so a lock missing one fails as
-  a `package.json` does. Its kind is `InputFileKind.PackageJson` until item 18 reads manifests.
+  does not cover the manifest, or under `--lockfile off`, and neither the question nor a refusal
+  offers resolving ranges fresh. The names in `[project].dependencies` with no marker, no direct
+  reference and no `[tool.uv.sources]` entry are its `required`, so a lock missing one fails as a
+  `package.json` does, saying the manifest declares it. Its kind is `InputFileKind.PackageJson` until item 18 reads manifests.
 - **`PypiEcosystem.lockfiles` is `pylock.toml`, then `uv.lock`,** and `--lockfile` takes `pylock`
   and `uv`. Both beside a manifest are refused, naming each. The refusal of a `--lockfile` path that
   is not a lock names the default ecosystem's lockfiles, which removes one of the four npm-isms
@@ -1443,6 +1447,10 @@ artifact per package. A lock's index is not read; the run's `--registry` decides
 version is matched to an index's spelling of it exactly. `poetry.lock`, `pdm.lock` and
 `Pipfile.lock` are cuttable and unread, and `Pipfile.lock` still reads as no file PyPI knows.
 `requires-python` does not narrow the default interpreters, which item 18 takes for every input.
+An edge uv marks with a conflict, `extra == 'extra-3-app-cpu'`, is never followed, since a lock's
+graph is walked with no extras, so a project with `[tool.uv] conflicts` loses those packages without
+a warning. The interactive question names a Python lock's tool as having installed it: "the exact
+versions pylock installed".
 
 ### Phase 5 — surface, a release blocker
 

@@ -10,8 +10,9 @@ of specs. `--lockfile` can name a lockfile too, to pin the run of a `package.jso
 
 `--file` tells its two kinds of file apart by content, not by name, so `--file deps.json`
 works when `deps.json` holds a `package.json`. It checks for a lockfile first, and reads a
-file that starts with `{` as a `package.json`. Any other file is an error, and the error
-names `--spec-file`.
+file that starts with `{` as a `package.json`. For PyPI, it reads TOML the same way: a
+`pylock.toml`, a `uv.lock` or a `pyproject.toml`, whatever the file is called. Any other file
+is an error, and the error names `--spec-file`.
 
 ## A project's dependencies
 
@@ -89,7 +90,7 @@ The nearest level wins, so a package with its own lockfile is never overruled by
 root's.
 
 If the lockfile found further up does not cover that package at all, detection says so
-and resolves ranges instead. Asked for explicitly, with a manager or a path, it is an
+and resolves ranges instead, except for a `pyproject.toml`, which then fails. Asked for explicitly, with a manager or a path, it is an
 error instead, and the error lists the members the file does record.
 
 ## A Python project
@@ -106,8 +107,9 @@ out, and so is every wheel that does not install there. Without them, the bundle
 Python from 3.8 to 3.15 installs, on any platform.
 
 A `uv.lock` bundles the dependencies of each project in it, with every extra and every
-development group. `--prod` leaves out the development groups. A `pylock.toml` holds no
-development groups unless it was written with them, and bundles every package it lists.
+development group, and `--prod` leaves out the development groups. A `pylock.toml` bundles
+every package it lists, and `--prod` does not change it, so write it without the groups you
+do not want.
 
 `--file pyproject.toml` pins the run to the `pylock.toml` or `uv.lock` beside it, or the nearest
 one above it, as a `package.json` finds its lockfile. From a workspace member, a `uv.lock` at the
@@ -125,8 +127,9 @@ locks is refused rather than guessed at. Detection finds `pylock.toml` only; pas
 
 <Callout type="info">
 	A `pyproject.toml`'s own dependency ranges are not read yet, so it bundles only through a lock.
-	With no lock found, or under `--lockfile off`, the run fails and names the locks it looked for.
-	A dependency in `[project].dependencies` that the lock does not pin fails the run too.
+	With no lock found, a lock that does not cover it, or under `--lockfile off`, the run fails and
+	names the locks it looked for. A dependency in `[project].dependencies` with no marker that the
+	lock does not pin fails the run too.
 </Callout>
 
 A package pinned from version control, a directory or a URL is named in a warning and skipped,

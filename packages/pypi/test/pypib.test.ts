@@ -655,7 +655,7 @@ describe("pypib --file with a lock", () => {
 		const file = await write("pyproject.toml", PYPROJECT);
 		const { printed } = await pypib(["--file", file, "--dry-run"]);
 
-		expect(printed).toContain("Name one with --lockfile pylock|uv, or pass --lockfile off.");
+		expect(printed).toContain("Name one with --lockfile pylock|uv.\n");
 	});
 
 	it("names a dependency the pyproject.toml declares and the lock does not pin", async () => {

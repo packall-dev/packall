@@ -21,6 +21,7 @@ const edgeTo = (
 	label: REQUIRES_LABEL,
 	metadata: { extras: [], marker, url: undefined },
 });
+
 /** Where a package no index serves comes from, or nothing for one an index serves. */
 const unindexedSource = (pkg: PylockPackage): string | undefined => {
 	if (pkg.vcs !== undefined) return "version control";

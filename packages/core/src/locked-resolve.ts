@@ -206,7 +206,7 @@ const findGaps = (
 			return new LockfileIncompleteError(
 				lock.path,
 				missing,
-				`the package.json declares ${missing.length} ` +
+				`the manifest declares ${missing.length} ` +
 					`dependenc${missing.length === 1 ? "y" : "ies"} it does not pin`,
 				remedy,
 			);

@@ -252,7 +252,87 @@ describe("uv.lock", () => {
 	});
 });
 
+describe("uv.lock, through projects no index serves", () => {
+	const LOCK = `
+version = 1
+
+[[package]]
+name = "app"
+version = "0.1.0"
+source = { editable = "packages/app" }
+dependencies = [
+    { name = "lib", marker = "sys_platform == 'win32'" },
+    { name = "gitdep" },
+]
+
+[package.dev-dependencies]
+dev = [{ name = "lib", extra = ["x"] }]
+
+[[package]]
+name = "lib"
+version = "0.1.0"
+source = { editable = "packages/lib" }
+dependencies = [{ name = "colorama", marker = "python_version >= '3.9'" }]
+
+[package.optional-dependencies]
+x = [{ name = "rich" }]
+
+[[package]]
+name = "gitdep"
+version = "1.0.0"
+source = { git = "https://git.example/gitdep.git" }
+dependencies = [{ name = "idna" }]
+
+[[package]]
+name = "colorama"
+version = "0.4.6"
+source = { registry = "https://pypi.org/simple" }
+
+[[package]]
+name = "rich"
+version = "13.0.0"
+source = { registry = "https://pypi.org/simple" }
+
+[[package]]
+name = "idna"
+version = "3.20"
+source = { registry = "https://pypi.org/simple" }
+`;
+	const roots = lockOf("uv.lock", LOCK, { importer: "packages/app" }).roots;
+	const root = (name: string) => roots.find((each) => each.name === name);
+
+	it("keeps the marker of the edge to a member on the member's dependencies", () => {
+		expect
+			.soft(root("colorama")?.metadata.marker)
+			.toBe("(sys_platform == 'win32') and (python_version >= '3.9')");
+		expect.soft(root("colorama")?.optional).toBe(true);
+	});
+
+	it("follows a member again for an extra it was not yet followed for", () => {
+		expect(root("rich")?.label).toBe("extra x");
+	});
+
+	it("follows a project from git through to its dependencies an index serves, with a warning", () => {
+		expect.soft(root("idna")?.version).toBe("3.20");
+		expect
+			.soft(lockOf("uv.lock", LOCK).warnings)
+			.toEqual(["gitdep is pinned from git, which no index serves — not bundled"]);
+	});
+});
 describe("other input files", () => {
+	it("requires no dependency with a marker, a direct reference or a uv source of its own", () => {
+		const result = read(
+			"pyproject.toml",
+			[
+				"[project]",
+				'dependencies = ["requests", "lib", "tool @ git+https://git.example/tool.git"]',
+				"[tool.uv.sources]",
+				"lib = { workspace = true }",
+			].join("\n"),
+		);
+
+		expect(Result.isSuccess(result) && result.success.required).toEqual(["requests"]);
+	});
 	it("reads a pyproject.toml as a manifest with no specs, requiring each dependency without a marker", () => {
 		const result = read(
 			"pyproject.toml",

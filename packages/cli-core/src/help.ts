@@ -45,7 +45,7 @@ export type HelpSource = { readonly id: string; readonly help: EcosystemHelp };
 export type CommandHelp = readonly [HelpSource, ...ReadonlyArray<HelpSource>];
 
 /** `a`, `a or b`, `a, b or c`: a list as a sentence offers a choice from it. */
-const anyOf = (items: ReadonlyArray<string>): string =>
+export const anyOf = (items: ReadonlyArray<string>): string =>
 	items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} or ${items.at(-1)}`;
 
 /** `a`, `a and b`, `a, b and c`. */

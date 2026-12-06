@@ -11,6 +11,7 @@ import {
 import { parsePylock } from "./lockfile/pylock.js";
 import { parseUvLock } from "./lockfile/uv.js";
 import type { PypiEdgeMetadata } from "./metadata/core-metadata.js";
+import { normalizeName } from "./names.js";
 import { parseRequirement } from "./requirement.js";
 import { decodePyproject } from "./schemas/locks.js";
 
@@ -105,15 +106,17 @@ const fromLockfile = (
 /**
  * A `pyproject.toml` names no specs until its ranges are read, so it bundles
  * only through a lock. `required` holds the names of `[project].dependencies`
- * without a marker, which every lock of the project pins.
+ * that every lock of the project pins from an index: those without a marker,
+ * a direct reference or a uv source of their own.
  */
 const fromPyproject = (document: Record<string, unknown>): InputFileResult<PypiEdgeMetadata> => {
-	const dependencies = Option.getOrUndefined(decodePyproject(document))?.project?.dependencies;
-	const required = (dependencies ?? []).flatMap((line) => {
+	const pyproject = Option.getOrUndefined(decodePyproject(document));
+	const sources = new Set(Object.keys(pyproject?.tool?.uv?.sources ?? {}).map(normalizeName));
+	const required = (pyproject?.project?.dependencies ?? []).flatMap((line) => {
 		const requirement = parseRequirement(line);
-		return requirement === undefined || requirement.marker !== undefined
-			? []
-			: requirement.name;
+		if (requirement === undefined) return [];
+		const { name, marker, url } = requirement;
+		return marker !== undefined || url !== undefined || sources.has(name) ? [] : name;
 	});
 	return { kind: InputFileKind.PackageJson, specs: [], warnings: [], required };
 };

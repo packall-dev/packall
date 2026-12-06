@@ -62,9 +62,19 @@ const PylockSchema = Schema.Struct({
 	packages: Schema.Array(PylockPackageSchema),
 });
 
-/** The part of a `pyproject.toml` a lock is checked against. */
+/**
+ * The part of a `pyproject.toml` a lock is checked against: its dependencies,
+ * and the projects uv takes from somewhere other than an index.
+ */
 const PyprojectSchema = Schema.Struct({
 	project: tolerant(Schema.Struct({ dependencies: tolerant(StringArraySchema) })),
+	tool: tolerant(
+		Schema.Struct({
+			uv: tolerant(
+				Schema.Struct({ sources: tolerant(Schema.Record(Schema.String, Schema.Unknown)) }),
+			),
+		}),
+	),
 });
 
 export type UvDependency = typeof UvDependencySchema.Type;
