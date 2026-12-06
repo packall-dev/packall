@@ -18,7 +18,8 @@ pypib requests==2.32.3 --layout flat
 `pypib` reads a PEP 508 requirement, such as `requests[socks]>=2.31,<3`. For the version it
 selects, it bundles the wheels whose tags fit the bundle's interpreters and platforms, and the
 sdist. It follows each package's dependencies, with the ones its extras ask for, read from a
-wheel's metadata or, failing that, the sdist's `PKG-INFO`. It reads no input file.
+wheel's metadata or, failing that, the sdist's `PKG-INFO`. With `--file`, it reads a `pylock.toml` or a `uv.lock`, or a `pyproject.toml`
+through the lock beside it or above it.
 
 `--python` names the interpreters a bundle installs into, such as `3.12`, `3.11,3.12`,
 `3.10-3.13` or `cp312`. `--platform` names the platforms, as for npm, or a wheel's own platform

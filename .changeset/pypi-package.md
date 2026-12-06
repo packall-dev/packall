@@ -17,8 +17,7 @@ bundled too, and its specifier may be in parentheses. A spec's environment marke
 `name @ url`, is refused, since no index serves it, and `requests@2.32.3` suggests
 `requests==2.32.3`. It bundles the files the index lists for the version selected that install on
 the bundle's interpreters and platforms, the wheels whose tags fit and the sdist, each under the
-name the index served it as, and checks each against the sha256 the index published. It refuses
-`--file`. Its `--registry` values are Simple API indexes: the first is asked, the next
+name the index served it as, and checks each against the sha256 the index published. Its `--registry` values are Simple API indexes: the first is asked, the next
 only with `--registry-fallback`, and `https://pypi.org/simple/` without any. `pypib`'s entry file
 is published as `@packall/pypi/bin/pypib`.
 
@@ -93,3 +92,16 @@ as `PypiEcosystem.filePlatforms` gives them, at the size its page gives. The bac
 for a file its page gives no size, with a one-byte ranged request. The size a project page gives a file becomes its dist's `size`.
 A refusal over `--platform-threshold`, and the warning over the default, suggest naming fewer
 interpreters with `--python`.
+
+`--file` reads a PEP 751 `pylock.toml` and a `uv.lock`, by content, and bundles the versions they
+pin. A `pylock.toml`'s every package is a root, with its marker. A `uv.lock`'s roots are the
+dependencies of its projects on disk, each extra and, unless `--prod` is given, each development
+group, and a dependency on a workspace member is followed to the member's own. A package pinned
+from version control, a directory or a URL is named in a warning and skipped. `--file
+pyproject.toml` finds the `pylock.toml` or `uv.lock` beside it or in a directory above it, takes a
+workspace member's dependencies alone from a `uv.lock` above it, and fails when it finds none or
+both, or under `--lockfile off`, since its own ranges are not read yet. A lock missing one of the
+`[project].dependencies` without a marker fails the run. `--lockfile` takes `pylock` and `uv`. A
+lock's markers are evaluated, and its wheels kept, for the interpreters and platforms the run
+resolves for. A `poetry.lock` or a `pdm.lock` is refused, naming the locks that are read.
+`PypiEcosystemOptions.dev` turns off a lock's development groups.
