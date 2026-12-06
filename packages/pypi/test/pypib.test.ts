@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
-import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import { NodeCrypto, NodePath, NodeServices } from "@effect/platform-node";
 import { Command } from "effect/cli";
@@ -549,10 +549,124 @@ describe("pypib", () => {
 		expect.soft(printed).toContain("Or a PyPI platform tag: manylinux_2_28_x86_64");
 		expect.soft(log).toEqual([]);
 	});
+});
 
-	it("refuses --file, saying Python input files are not supported yet", async () => {
-		const { printed } = await pypib(["--file", import.meta.filename, "--dry-run"]);
+const PINS = [["requests", "2.32.3"], ...DEPENDENCIES.map(([name, version]) => [name, version])];
 
-		expect(printed).toContain("Python input files are not supported yet");
+const pylock = (pins: ReadonlyArray<ReadonlyArray<string>>): string =>
+	`lock-version = "1.0"\ncreated-by = "test"\n` +
+	pins
+		.map(([name, version]) => `\n[[packages]]\nname = "${name}"\nversion = "${version}"\n`)
+		.join("");
+
+const registryPackage = ([name, version]: ReadonlyArray<string>, dependencies = ""): string =>
+	`\n[[package]]\nname = "${name}"\nversion = "${version}"\nsource = { registry = "https://pypi.org/simple" }\n${dependencies}`;
+
+/** A uv workspace whose member at `packages/app` depends on requests. */
+const UV_LOCK =
+	`version = 1\n\n[[package]]\nname = "app"\nversion = "0.1.0"\nsource = { editable = "packages/app" }\ndependencies = [{ name = "requests" }]\n` +
+	registryPackage(
+		["requests", "2.32.3"],
+		`dependencies = [${DEPENDENCIES.map(([name]) => `{ name = "${name}" }`).join(", ")}]\n`,
+	) +
+	DEPENDENCIES.map((pin) => registryPackage(pin)).join("");
+
+const PYPROJECT = `[project]\nname = "app"\nversion = "0.1.0"\ndependencies = ["requests>=2"]\n`;
+
+const bundled = (printed: string): ReadonlyArray<string> =>
+	JSON.parse(printed.slice(printed.indexOf("{")))
+		.packages.map(
+			(entry: { name: string; version: string }) => `${entry.name}==${entry.version}`,
+		)
+		.toSorted();
+
+const PINNED = PINS.map(([name, version]) => `${name}==${version}`).toSorted();
+
+describe("pypib --file with a lock", () => {
+	/** Writes `content` at `relative` under the test's directory, and returns its path. */
+	const write = async (relative: string, content: string): Promise<string> => {
+		const path = join(dir, relative);
+		await mkdir(dirname(path), { recursive: true });
+		await writeFile(path, content);
+		return path;
+	};
+
+	it("bundles the versions a pylock.toml pins, asking each project's page and no metadata", async () => {
+		const file = await write("pylock.toml", pylock(PINS));
+		const { printed, log } = await pypib(["--file", file, "--dry-run", "--json"]);
+
+		expect.soft(bundled(printed)).toEqual(PINNED);
+		expect
+			.soft(log.toSorted())
+			.toEqual(
+				[DEFAULT_INDEX, ...PINS.map(([name]) => `${DEFAULT_INDEX}${name}/`)].toSorted(),
+			);
+	});
+
+	it("keeps only a lock's wheels that install on --python and --platform", async () => {
+		const file = await write("pylock.toml", pylock([["numpy", "2.2.6"]]));
+		const { printed } = await pypib(
+			[
+				"--file",
+				file,
+				"--python",
+				"3.12",
+				"--platform",
+				"linux-x64-musl",
+				"--dry-run",
+				"--json",
+			],
+			withoutSdists(recorded("numpy")),
+			[],
+		);
+
+		expect(JSON.parse(printed.slice(printed.indexOf("{"))).packages).toMatchObject([
+			{
+				name: "numpy",
+				tarball: expect.stringMatching(
+					/\/numpy-2\.2\.6-cp312-cp312-musllinux_1_2_x86_64\.whl$/,
+				),
+			},
+		]);
+	});
+
+	it("finds the uv.lock above a workspace member's pyproject.toml, and bundles that member's dependencies", async () => {
+		await write("uv.lock", UV_LOCK);
+		const file = await write("packages/app/pyproject.toml", PYPROJECT);
+		const { printed } = await pypib(["--file", file, "--dry-run", "--json"]);
+
+		expect(bundled(printed)).toEqual(PINNED);
+	});
+
+	it.each([
+		[[], "is read only through a lockfile, and none sits beside it or above it"],
+		[["--lockfile", "off"], "is read only through a lockfile, and --lockfile off was given"],
+	])("refuses a pyproject.toml no lock pins, with %j", async (flags, message) => {
+		const file = await write("pyproject.toml", PYPROJECT);
+		const { printed, log } = await pypib(["--file", file, ...flags, "--dry-run"]);
+
+		expect.soft(printed).toContain(message);
+		expect.soft(log).toEqual([]);
+	});
+
+	it("refuses to choose between a pylock.toml and a uv.lock beside a pyproject.toml", async () => {
+		await write("pylock.toml", pylock(PINS));
+		await write("uv.lock", UV_LOCK);
+		const file = await write("pyproject.toml", PYPROJECT);
+		const { printed } = await pypib(["--file", file, "--dry-run"]);
+
+		expect(printed).toContain("Name one with --lockfile pylock|uv, or pass --lockfile off.");
+	});
+
+	it("names a dependency the pyproject.toml declares and the lock does not pin", async () => {
+		await write("pylock.toml", pylock(PINS));
+		const file = await write(
+			"pyproject.toml",
+			PYPROJECT.replace(`["requests>=2"]`, `["requests>=2", "rich"]`),
+		);
+		const { printed } = await pypib(["--file", file, "--dry-run"]);
+
+		expect.soft(printed).toContain("declares 1 dependency it does not pin");
+		expect.soft(printed).toContain("Write it again with test, which wrote it.");
 	});
 });

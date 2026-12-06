@@ -13,6 +13,7 @@ import {
 } from "@packall/cli-core";
 import { connectTimeoutFor, strictTls } from "@packall/core";
 import { PypiEcosystem } from "../ecosystem.js";
+import { LockfileFormat } from "../enums/lockfile-format.js";
 import type { PythonTarget } from "../python.js";
 import { parsePythonTargets, PYTHON_VERSIONS } from "../python.js";
 import { layer, normalizeIndex } from "../registry.js";
@@ -115,7 +116,7 @@ export const pypiPlugin = definePlugin({
 		specs: ["requests==2.32.3", "numpy==2.2.6"],
 		package: "requests==2.32.3",
 		manifest: "pyproject.toml",
-		lockfileFormats: [],
+		lockfileFormats: Object.values(LockfileFormat),
 		prod: "skip development dependency groups",
 		platformTag: "manylinux_2_28_x86_64",
 		keepEnvironment:
@@ -123,7 +124,7 @@ export const pypiPlugin = definePlugin({
 		narrowEnvironments: "name fewer interpreters with --python",
 	},
 	readsPlatform: isWheelPlatformTag,
-	ecosystem: ({ flags, platforms }) =>
+	ecosystem: ({ config, flags, platforms }) =>
 		new PypiEcosystem({
 			// No `--python` leaves `python` absent, which is what lets the ecosystem
 			// narrow the interpreters for each spec. A value that names no
@@ -134,6 +135,7 @@ export const pypiPlugin = definePlugin({
 					? undefined
 					: Result.getOrElse(parsePythonTargets(flags.python), () => undefined),
 			platforms,
+			dev: !config.prod,
 		}),
 	preflightTimeoutMs: connectTimeoutFor,
 	backend: ({ config, flags, registries }) =>

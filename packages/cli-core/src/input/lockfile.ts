@@ -148,13 +148,15 @@ export const lockfileCandidates = (
  * Settles which lockfile — if any — pins this run.
  *
  * Returns `null` for "resolve the ranges fresh", which is what `--lockfile off`
- * asks for and what happens when a project simply has no lockfile.
+ * asks for and what happens when a project simply has no lockfile. With
+ * `lockOnly`, for a manifest whose ranges are not read, either fails instead.
  */
 export const pinFromLockfile = (
 	config: Config,
 	packageJsonPath: string,
 	interactive: boolean,
 	ecosystems: Ecosystems,
+	lockOnly = false,
 ): Effect.Effect<
 	PinnedLockfile | null,
 	Error,
@@ -166,7 +168,11 @@ export const pinFromLockfile = (
 		// `--file` belongs to the default ecosystem, and so does its lockfile.
 		const ecosystem = ecosystems.default;
 		const policy = parseLockfilePolicy(config.lockfile, ecosystem);
-		if (policy._tag === "Off") return null;
+		const unpinned = (why: string) =>
+			lockOnly
+				? Effect.fail(lockOnlyError(packageJsonPath, why, tty, ecosystem))
+				: Effect.succeed(null);
+		if (policy._tag === "Off") return yield* unpinned("--lockfile off was given");
 
 		const present = yield* presentCandidates(
 			lockfileCandidates(policy, path.dirname(packageJsonPath), path, ecosystem),
@@ -176,6 +182,7 @@ export const pinFromLockfile = (
 		if (present.length === 0) {
 			const failure = notFoundError(policy, packageJsonPath, tty, ecosystem);
 			if (failure !== null) return yield* Effect.fail(failure);
+			if (lockOnly) return yield* unpinned("none sits beside it or above it");
 
 			// Detect, and there is simply nothing to detect. Said out loud, because
 			// "which versions did this bundle actually get" is the question this
@@ -189,7 +196,7 @@ export const pinFromLockfile = (
 		}
 
 		const chosen = yield* chooseLockfile(present, config, packageJsonPath, interactive, tty);
-		if (chosen === null) return null;
+		if (chosen === null) return yield* unpinned("none was chosen");
 
 		const parsed = yield* readInputFile(chosen.path, ecosystems, {
 			// Only scope when the file was found by walking up. A sibling lockfile
@@ -209,6 +216,9 @@ export const pinFromLockfile = (
 		);
 
 		if (parsed === null) {
+			if (lockOnly) {
+				return yield* unpinned(`${relativeToCwd(chosen.path, tty)} does not cover it`);
+			}
 			tty.write(
 				`  note: ${relativeToCwd(chosen.path, tty)} does not cover ` +
 					`${relativeToCwd(packageJsonPath, tty)} — resolving version ranges fresh.\n`,
@@ -220,7 +230,7 @@ export const pinFromLockfile = (
 			return yield* Effect.fail(
 				new InputError(
 					`${relativeToCwd(chosen.path, tty)} is not a lockfile — it parsed as ${parsed.kind}.\n` +
-						"  Pass --lockfile off, or point --lockfile at a package-lock.json, pnpm-lock.yaml or bun.lock.",
+						`  Pass --lockfile off, or point --lockfile at a ${lockfileNames(ecosystem).join(", ")}.`,
 				),
 			);
 		}
@@ -289,6 +299,22 @@ const notFoundError = (
 	}
 	return null;
 };
+
+const lockfileNames = (ecosystem: Ecosystem): ReadonlyArray<string> =>
+	ecosystem.lockfiles.map((lockfile) => lockfile.name);
+
+/** Why a manifest read only through a lockfile has nothing to bundle. */
+const lockOnlyError = (
+	manifestPath: string,
+	why: string,
+	tty: Tty.Service,
+	ecosystem: Ecosystem,
+): InputError =>
+	new InputError(
+		`${relativeToCwd(manifestPath, tty)} is read only through a lockfile, and ${why}.\n` +
+			`  Looked for: ${lockfileNames(ecosystem).join(", ")}\n` +
+			"  Lock the project, or pass its lockfile with --file or --lockfile <path>.",
+	);
 
 /** Whose versions a candidate holds, to finish "the exact versions …". */
 const pinnedBy = (candidate: LockfileCandidate): string =>

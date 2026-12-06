@@ -186,7 +186,8 @@ const findGaps = (
 	roots: ReadonlyArray<LockedRoot>,
 	declared: ReadonlyArray<string> | undefined,
 ): LockfileIncompleteError | null => {
-	const remedy = `Run \`${lock.format} install\` to bring the lockfile up to date.`;
+	const remedy =
+		lock.refresh ?? `Run \`${lock.format} install\` to bring the lockfile up to date.`;
 
 	// A dependency added to package.json without re-running the install. The
 	// commonest way the two drift, and the cheapest to detect.

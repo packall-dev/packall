@@ -49,4 +49,10 @@ export type LockedTree<Metadata = unknown> = {
 	 * two must not be confused.
 	 */
 	readonly incomplete: ReadonlyArray<string>;
+	/**
+	 * How to bring the file up to date, as a sentence an error prints:
+	 * "Run `uv lock` to bring the lockfile up to date." Absent, it says to run
+	 * `<format> install`.
+	 */
+	readonly refresh?: string | undefined;
 };

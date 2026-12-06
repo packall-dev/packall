@@ -81,7 +81,8 @@
 	"dependencies": {
 		"@packall/cli-core": "workspace:*",
 		"@packall/core": "workspace:*",
-		"@renovatebot/pep440": "^5.0.1"
+		"@renovatebot/pep440": "^5.0.1",
+		"smol-toml": "^1.8.0"
 	},
 	"devDependencies": {
 		"@effect/platform-node": "4.1.2",

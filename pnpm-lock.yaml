@@ -267,6 +267,9 @@ importers:
       '@renovatebot/pep440':
         specifier: ^5.0.1
         version: 5.0.1
+      smol-toml:
+        specifier: ^1.8.0
+        version: 1.8.0
     devDependencies:
       '@effect/platform-node':
         specifier: 4.1.2

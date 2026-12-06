@@ -1,0 +1,316 @@
+import * as Result from "effect/Result";
+import { describe, expect, it } from "vitest";
+
+import type { InputFileOptions, LockedEdge } from "@packall/core";
+import { platformTargets } from "@packall/core";
+import { PypiEcosystem } from "../src/ecosystem.js";
+import type { PypiEdgeMetadata } from "../src/metadata/core-metadata.js";
+import { parsePythonTargets } from "../src/python.js";
+
+const read = (
+	filePath: string,
+	content: string,
+	options: InputFileOptions = {},
+	ecosystem = new PypiEcosystem(),
+) => ecosystem.readInputFile(filePath, content, options);
+
+const lockOf = (filePath: string, content: string, options: InputFileOptions = {}, dev = true) => {
+	const result = read(filePath, content, options, new PypiEcosystem({ dev }));
+	if (Result.isFailure(result)) throw result.failure;
+	if (result.success.lockfile === undefined) throw new Error(`${filePath} read as no lock`);
+	return result.success.lockfile;
+};
+
+const failureOf = (filePath: string, content: string, options: InputFileOptions = {}) => {
+	const result = read(filePath, content, options);
+	return Result.isFailure(result) ? result.failure : undefined;
+};
+
+const pinned = (edges: ReadonlyArray<LockedEdge<PypiEdgeMetadata>>) =>
+	edges.map((edge) => `${edge.name}==${edge.version}`);
+
+const PYLOCK = `
+lock-version = "1.0"
+created-by = "uv"
+requires-python = ">=3.10"
+
+[[packages]]
+name = "Requests"
+version = "2.32.3"
+dependencies = [{ name = "idna" }]
+wheels = [{ name = "requests-2.32.3-py3-none-any.whl", hashes = { sha256 = "aa" } }]
+
+[[packages]]
+name = "idna"
+version = "3.20"
+wheels = [{ name = "idna-3.20-py3-none-any.whl", hashes = { sha256 = "bb" } }]
+
+[[packages]]
+name = "colorama"
+version = "0.4.6"
+marker = "sys_platform == 'win32'"
+wheels = [{ name = "colorama-0.4.6-py2.py3-none-any.whl", hashes = { sha256 = "cc" } }]
+
+[[packages]]
+name = "tool"
+vcs = { type = "git", url = "https://git.example/tool.git", commit-id = "abc" }
+`;
+
+const UV_LOCK = `
+version = 1
+revision = 2
+requires-python = ">=3.10"
+
+[manifest]
+members = ["app", "lib"]
+
+[[package]]
+name = "app"
+version = "0.1.0"
+source = { editable = "packages/app" }
+dependencies = [
+    { name = "lib" },
+    { name = "requests", extra = ["socks"] },
+]
+
+[package.optional-dependencies]
+fast = [{ name = "orjson" }]
+
+[package.dev-dependencies]
+dev = [{ name = "pytest" }]
+
+[[package]]
+name = "lib"
+version = "0.1.0"
+source = { editable = "packages/lib" }
+dependencies = [
+    { name = "numpy", version = "1.26.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "numpy", version = "2.2.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "vendored" },
+]
+
+[[package]]
+name = "requests"
+version = "2.32.3"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [{ name = "idna" }]
+
+[package.optional-dependencies]
+socks = [{ name = "pysocks" }]
+security = [{ name = "missing" }]
+
+[[package]]
+name = "idna"
+version = "3.20"
+source = { registry = "https://pypi.org/simple" }
+
+[[package]]
+name = "pysocks"
+version = "1.7.1"
+source = { registry = "https://pypi.org/simple" }
+
+[[package]]
+name = "orjson"
+version = "3.10.0"
+source = { registry = "https://pypi.org/simple" }
+
+[[package]]
+name = "pytest"
+version = "8.3.0"
+source = { registry = "https://pypi.org/simple" }
+
+[[package]]
+name = "numpy"
+version = "1.26.4"
+source = { registry = "https://pypi.org/simple" }
+
+[[package]]
+name = "numpy"
+version = "2.2.6"
+source = { registry = "https://pypi.org/simple" }
+
+[[package]]
+name = "vendored"
+version = "1.0.0"
+source = { git = "https://git.example/vendored.git?rev=main#abc" }
+`;
+
+describe("pylock.toml", () => {
+	it("makes every package an index serves a root, with its marker, and warns about the rest", () => {
+		const lock = lockOf("pylock.toml", PYLOCK);
+
+		expect.soft(lock.format).toBe("pylock");
+		expect
+			.soft(pinned(lock.roots))
+			.toEqual(["requests==2.32.3", "idna==3.20", "colorama==0.4.6"]);
+		expect.soft(lock.roots.map((root) => [root.optional, root.metadata.marker])).toEqual([
+			[false, undefined],
+			[false, undefined],
+			[true, "sys_platform == 'win32'"],
+		]);
+		expect
+			.soft(pinned(lock.packages.get("requests@2.32.3")?.dependencies ?? []))
+			.toEqual(["idna==3.20"]);
+		expect
+			.soft(lock.warnings)
+			.toEqual(["tool is pinned from version control, which no index serves — not bundled"]);
+		expect.soft(lock.refresh).toBe("Write it again with uv, which wrote it.");
+	});
+
+	it("is read by its content, whatever its name", () => {
+		expect(lockOf("pylock.dev.toml", PYLOCK).format).toBe("pylock");
+	});
+
+	it("refuses a lock-version other than 1.x", () => {
+		expect(
+			failureOf("pylock.toml", `lock-version = "2.0"\npackages = []\n`)?.message,
+		).toContain("lock-version 2.0 is not one packall reads");
+	});
+});
+
+describe("uv.lock", () => {
+	it("takes the roots from every project on disk, through workspace members, with each extra and development group", () => {
+		const lock = lockOf("uv.lock", UV_LOCK);
+
+		expect.soft(lock.format).toBe("uv");
+		expect
+			.soft(pinned(lock.roots).toSorted())
+			.toEqual(
+				[
+					"numpy==1.26.4",
+					"numpy==2.2.6",
+					"orjson==3.10.0",
+					"pytest==8.3.0",
+					"requests==2.32.3",
+				].toSorted(),
+			);
+		expect
+			.soft(lock.roots.map((root) => [root.name, root.label, root.optional]).toSorted())
+			.toEqual(
+				[
+					["numpy", "requires", true],
+					["numpy", "requires", true],
+					["orjson", "extra fast", true],
+					["pytest", "group dev", true],
+					["requests", "requires", false],
+				].toSorted(),
+			);
+		expect
+			.soft(lock.warnings)
+			.toEqual(["vendored is pinned from git, which no index serves — not bundled"]);
+		expect.soft(lock.refresh).toBe("Run `uv lock` to bring the lockfile up to date.");
+	});
+
+	it("follows a registry project's dependencies and those of the extras the lock asks it for", () => {
+		const lock = lockOf("uv.lock", UV_LOCK);
+
+		expect
+			.soft(pinned(lock.packages.get("requests@2.32.3")?.dependencies ?? []))
+			.toEqual(["idna==3.20", "pysocks==1.7.1"]);
+		expect.soft(lock.incomplete).toEqual([]);
+	});
+
+	it.each([
+		[
+			"packages/app",
+			[
+				"numpy==1.26.4",
+				"numpy==2.2.6",
+				"orjson==3.10.0",
+				"pytest==8.3.0",
+				"requests==2.32.3",
+			],
+		],
+		["./packages/lib/", ["numpy==1.26.4", "numpy==2.2.6"]],
+	])("takes the roots of the member at %j alone", (importer, roots) => {
+		expect(pinned(lockOf("uv.lock", UV_LOCK, { importer }).roots).toSorted()).toEqual(roots);
+	});
+
+	it("leaves out development groups without dev", () => {
+		expect(pinned(lockOf("uv.lock", UV_LOCK, {}, false).roots)).not.toContain("pytest==8.3.0");
+	});
+
+	it.each([
+		[UV_LOCK, "packages/other", "it names no workspace member at packages/other"],
+		["version = 1\npackage = []\n", undefined, "it names no project on disk"],
+	])("refuses a lock with no project at the importer: %#", (content, importer, message) => {
+		expect(failureOf("uv.lock", content, { importer })?.message).toContain(message);
+	});
+
+	it("reports a dependency the lock does not pin", () => {
+		const content = UV_LOCK.replace(
+			'{ name = "idna" }]',
+			'{ name = "idna" }, { name = "gone" }]',
+		);
+		expect(lockOf("uv.lock", content).incomplete).toEqual(["requests==2.32.3 → gone"]);
+	});
+
+	it("refuses a version other than 1", () => {
+		expect(failureOf("uv.lock", `version = 2\npackage = []\n`)?.message).toContain(
+			"version 2 is not one packall reads",
+		);
+	});
+});
+
+describe("other input files", () => {
+	it("reads a pyproject.toml as a manifest with no specs, requiring each dependency without a marker", () => {
+		const result = read(
+			"pyproject.toml",
+			`[project]\nname = "app"\ndependencies = ["Requests>=2", "colorama; sys_platform == 'win32'"]\n`,
+		);
+
+		expect(Result.isSuccess(result) && result.success).toEqual({
+			kind: "package.json",
+			specs: [],
+			warnings: [],
+			required: ["requests"],
+		});
+	});
+
+	it.each([
+		[
+			"poetry.lock",
+			`[[package]]\nname = "a"\n\n[metadata]\nlock-version = "2.0"\n`,
+			"a poetry.lock",
+		],
+		["pdm.lock", `[[package]]\nname = "a"\n\n[metadata]\nlock_version = "4.5"\n`, "a pdm.lock"],
+		["broken.toml", 'name = "a\n', "not valid TOML"],
+		["empty.toml", "  \n", "file is empty"],
+	])("refuses %s", (filePath, content, message) => {
+		expect(failureOf(filePath, content)?.message).toContain(message);
+	});
+
+	it.each([
+		["requirements.txt", "requests==2.32.3\n"],
+		["settings.toml", `[server]\nport = 1\n`],
+	])("does not recognise %s", (filePath, content) => {
+		expect(failureOf(filePath, content)?._tag).toBe("UnrecognizedInputFileError");
+	});
+});
+
+const edge = (marker: string | undefined): LockedEdge<PypiEdgeMetadata> => ({
+	name: "numpy",
+	version: "1.26.4",
+	requirement: "1.26.4",
+	optional: true,
+	label: "requires",
+	metadata: { extras: [], marker, url: undefined },
+});
+
+describe("a lock's graph, resolved for no one environment", () => {
+	const python = Result.getOrThrow(parsePythonTargets(["3.12"]));
+	const ecosystem = new PypiEcosystem({
+		python,
+		platforms: platformTargets([{ os: "linux", cpu: "x64" }]),
+	});
+
+	it.each([
+		["python_full_version < '3.12'", false],
+		["python_full_version >= '3.12'", true],
+		["sys_platform == 'win32'", false],
+		["'dev' in dependency_groups", true],
+		[undefined, true],
+	])("follows an edge marked %j as the run's environments decide: %j", (marker, follows) => {
+		expect(ecosystem.followsEdge(edge(marker), [], undefined)).toBe(follows);
+	});
+});

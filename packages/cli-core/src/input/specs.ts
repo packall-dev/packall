@@ -78,7 +78,15 @@ export const collectInput = (
 				lockfilePath = filePath;
 			} else if (parsed.kind === InputFileKind.PackageJson) {
 				detectionRan = true;
-				const pinned = yield* pinFromLockfile(config, filePath, interactive, ecosystems);
+				// A manifest that names no specs is one whose ranges are not read,
+				// which bundles only through its lockfile.
+				const pinned = yield* pinFromLockfile(
+					config,
+					filePath,
+					interactive,
+					ecosystems,
+					parsed.specs.length === 0,
+				);
 				if (pinned !== null) {
 					lockfile = pinned.lockfile;
 					lockfilePath = pinned.path;
