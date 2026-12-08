@@ -500,11 +500,11 @@ describe("uv.lock, what the selected roots reach", () => {
 			],
 		],
 		[
-			"the one fork a narrow specifier admits",
+			"the one fork a narrow specifier admits, still under its marker",
 			'{ name = "idna", specifier = "==3.11" }',
 			[
 				["idna==3.10", "python_full_version < '3.12'"],
-				["idna==3.11", undefined],
+				["idna==3.11", "python_full_version >= '3.12'"],
 			],
 		],
 	])("pins a workspace root's group requirement to %s", (_, requirement, roots) => {
@@ -516,6 +516,14 @@ describe("uv.lock, what the selected roots reach", () => {
 			.toEqual(roots);
 	});
 
+	it("reports a workspace root's group requirement that no locked version satisfies", () => {
+		const lock = lockOf(
+			"uv.lock",
+			uvLock(rootGroup('{ name = "ruff", specifier = ">=2" }'), [["ruff", REGISTRY]]),
+		);
+
+		expect(lock.incomplete).toEqual(["the workspace root → ruff"]);
+	});
 	it("follows the extras a workspace root's group asks for", () => {
 		const lock = lockOf(
 			"uv.lock",

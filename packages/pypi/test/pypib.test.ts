@@ -724,6 +724,23 @@ describe("pypib --file with a lock", () => {
 		expect(printed).toContain("declares 1 dependency it does not pin:\n    ruff\n");
 	});
 
+	it("names a dependency the pyproject.toml declares that a uv.lock pins only where the run does not reach", async () => {
+		await write(
+			"uv.lock",
+			UV_LOCK.replace(
+				'dependencies = [{ name = "requests" }, { name = "shared" }]',
+				`dependencies = [{ name = "requests" }, { name = "shared" }, { name = "ruff", marker = "sys_platform == 'win32'" }]`,
+			) + registryPackage(["ruff", "0.15.0"]),
+		);
+		const file = await write(
+			"packages/app/pyproject.toml",
+			PYPROJECT.replace(`["requests>=2"]`, `["requests>=2", "ruff"]`),
+		);
+		const { printed } = await pypib(["--file", file, "--platform", "linux-x64", "--dry-run"]);
+
+		expect(printed).toContain("declares 1 dependency it does not pin:\n    ruff\n");
+	});
+
 	it("does not offer --lockfile off for a lock passed by itself", async () => {
 		const file = await write(
 			"uv.lock",

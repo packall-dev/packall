@@ -1417,8 +1417,8 @@ among its sub-issues.
   lock's `packages`, and the gaps, warnings and unbundled projects reading them found, are those
   the roots reach, so another member's gap does not fail this one. A workspace root's group
   requirement records a specifier, not a version: it pins each version the specifier admits, under
-  that version's `resolution-markers` where there are several, and the extras it asks for are
-  followed. One version of a project from two indexes is refused, since the run reads one.
+  that version's `resolution-markers`, a lock that pins none is `incomplete`, and the extras it
+  asks for are followed. One version of a project from two indexes is refused, since the run reads one.
 - **Each path through a project on disk is followed,** a cycle ending where a path meets a list it
   already holds, and edges to one package along several paths merge into one: its marker is either
   path's, it is optional only if every path is, and it asks for every extra any path asks for. A

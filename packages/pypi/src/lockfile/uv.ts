@@ -169,9 +169,7 @@ const targetsOf = (graph: Graph, entry: Entry): ReadonlyArray<UvPackage> => {
 			(source === undefined || sameSource(candidate.source, source)) &&
 			(version === undefined || candidate.version === version),
 	);
-	if (candidates.length <= 1 || entry.specifier === undefined) {
-		return candidates.length === 1 ? candidates : [];
-	}
+	if (entry.specifier === undefined) return candidates.length === 1 ? candidates : [];
 	const specifier = parseSpecifier(entry.specifier);
 	return specifier === undefined
 		? []
@@ -362,7 +360,12 @@ const edgesOf = (
 			const optional = via.optional || list.optional;
 			return targets.flatMap((target) =>
 				edgesTo(graph, from, list, entry, target, visited, {
-					marker: targets.length > 1 ? bothMarkers(marker, forkMarker(target)) : marker,
+					// A requirement names no version, so the version uv chose holds
+					// only where the lock resolved it.
+					marker:
+						entry.specifier === undefined
+							? marker
+							: bothMarkers(marker, forkMarker(target)),
 					optional,
 				}),
 			);
