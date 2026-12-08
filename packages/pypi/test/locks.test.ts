@@ -558,6 +558,26 @@ describe("uv.lock, what the selected roots reach", () => {
 			.toEqual(["helper is pinned from git, which no index serves — not bundled"]);
 	});
 
+	it.each([
+		["leaves out an extra only another member asks for", { importer: "a" }, []],
+		["follows an extra a selected member asks for", {}, ["foo==1.0.0 → gone"]],
+	])("%s", (_, options, incomplete) => {
+		const lock = lockOf(
+			"uv.lock",
+			uvLock(`[manifest]\nmembers = ["a", "b"]`, [
+				["a", `source = { editable = "a" }\ndependencies = [{ name = "foo" }]`],
+				[
+					"b",
+					`source = { editable = "b" }\ndependencies = [{ name = "foo", extra = ["x"] }]`,
+				],
+				["foo", `${REGISTRY}\n\n[package.optional-dependencies]\nx = [{ name = "gone" }]`],
+			]),
+			options,
+		);
+
+		expect(lock.incomplete).toEqual(incomplete);
+	});
+
 	it("names a project no index serves that a registry package reaches", () => {
 		expect(lockOf("uv.lock", TWO_MEMBERS, { importer: "a" }).unbundled).toEqual(["helper"]);
 	});

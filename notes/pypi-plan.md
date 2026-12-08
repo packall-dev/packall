@@ -1410,7 +1410,8 @@ among its sub-issues.
   member's dependency on a sibling member bundles the sibling's, under the marker of the edge to it
   and once for each of its extras asked for. A project from `git`, `url` or `path` is a warning and
   followed through the same way, so its dependencies an index serves are bundled. A registry project's edges are its
-  dependencies and those of each extra anything in the lock asks it for. A dependency the lock does
+  dependencies and those of each extra that what the roots reach asks of it, so an extra only another
+  member asks for is not followed. A dependency the lock does
   not pin is `incomplete`. A dependency's `source`, which uv writes when the lock holds two projects
   of one name, picks between them. Walking up to a workspace root's lock scopes the roots to the
   member at the importer path, and a lock with no member there does not cover the manifest. The

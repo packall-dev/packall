@@ -102,8 +102,8 @@ type Pinned = { readonly pkg: LockedPackage<PypiEdgeMetadata>; readonly found: F
  * disk, such as a member, is followed through to that project's
  * dependencies, and so is one on a project from git, a path or a URL, which
  * is named in a warning. A registry project's edges are its dependencies and
- * those of each extra the lock asks for it with. The packages, and what
- * reading them found, are those the roots reach.
+ * those of each extra that what the roots reach asks of it. The packages, and
+ * what reading them found, are those the roots reach.
  */
 export const parseUvLock = (
 	path: string,
@@ -122,7 +122,7 @@ export const parseUvLock = (
 	const origins = originsOf(path, lock, options);
 	const atRoots = nothingFound();
 	const roots = rootsOf({ byName, found: atRoots }, origins);
-	const reached = reachedFrom(roots, packagesOf(path, byName, all, origins));
+	const reached = closureOf(path, byName, all, roots);
 	const found = [atRoots, ...[...reached.values()].map((each) => each.found)];
 	const every = (pick: (each: Found) => Set<string>) => [
 		...new Set(found.flatMap((each) => Array.from(pick(each)))),
@@ -179,32 +179,52 @@ const targetsOf = (graph: Graph, entry: Entry): ReadonlyArray<UvPackage> => {
 			);
 };
 
-/** The extras anything in the lock, or a workspace root's group, asks of each project. */
-const extrasAskedOf = (
-	byName: Graph["byName"],
-	all: ReadonlyArray<UvPackage>,
-	origins: ReadonlyArray<Origin>,
-): ReadonlyMap<UvPackage, ReadonlySet<string>> => {
-	const graph: Graph = { byName, found: nothingFound() };
-	const lists = [
-		...all.flatMap((pkg) =>
-			listsOf(pkg, Object.keys(pkg["optional-dependencies"] ?? {}), true),
-		),
-		...origins.flatMap((origin) => origin.lists),
-	];
-	const asked = new Map<UvPackage, Set<string>>();
-	for (const entry of lists.flatMap((list) => list.entries)) {
-		for (const target of targetsOf(graph, entry)) {
-			const extras = asked.get(target) ?? new Set();
-			for (const extra of entry.extra ?? []) extras.add(extra);
-			asked.set(target, extras);
-		}
+/** The extras `edges` ask of each package they reach, by its key. */
+const extrasOn = (
+	edges: ReadonlyArray<LockedEdge<PypiEdgeMetadata>>,
+): ReadonlyMap<string, ReadonlySet<string>> => {
+	const asked = new Map<string, Set<string>>();
+	for (const edge of edges) {
+		const key = lockedKey(edge.name, edge.version);
+		const extras = asked.get(key) ?? new Set();
+		for (const extra of edge.metadata.extras) extras.add(extra);
+		asked.set(key, extras);
 	}
 	return asked;
 };
 
+/** Each package and its extras, as one string, to tell when asking for extras has settled. */
+const askedText = (asked: ReadonlyMap<string, ReadonlySet<string>>): string =>
+	[...asked]
+		.map(([key, extras]) => `${key}[${[...extras].toSorted().join(",")}]`)
+		.toSorted()
+		.join(" ");
+
 /**
- * Every registry project the lock pins, with its edges. Two projects of one
+ * The registry packages `roots` reach, each with the extras that what they
+ * reach asks of it. An extra can reach a package that asks another extra, so
+ * this reads the lock again until the extras asked settle.
+ */
+const closureOf = (
+	path: string,
+	byName: Graph["byName"],
+	all: ReadonlyArray<UvPackage>,
+	roots: ReadonlyArray<LockedRoot<PypiEdgeMetadata>>,
+): ReadonlyMap<string, Pinned> => {
+	let asked = extrasOn(roots);
+	for (;;) {
+		const reached = reachedFrom(roots, packagesOf(path, byName, all, asked));
+		const next = extrasOn([
+			...roots,
+			...[...reached.values()].flatMap((each) => each.pkg.dependencies),
+		]);
+		if (askedText(next) === askedText(asked)) return reached;
+		asked = next;
+	}
+};
+/**
+ * Every registry project the lock pins, with its edges and those of the extras
+ * `asked` asks of it. Two projects of one
  * name and version from different indexes are refused: the run reads one
  * index, so it cannot tell which files the lock means.
  */
@@ -212,9 +232,8 @@ const packagesOf = (
 	path: string,
 	byName: Graph["byName"],
 	all: ReadonlyArray<UvPackage>,
-	origins: ReadonlyArray<Origin>,
+	asked: ReadonlyMap<string, ReadonlySet<string>>,
 ): ReadonlyMap<string, Pinned> => {
-	const extrasAsked = extrasAskedOf(byName, all, origins);
 	const packages = new Map<string, Pinned>();
 	for (const pkg of all) {
 		const { version } = pkg;
@@ -228,7 +247,7 @@ const packagesOf = (
 			);
 		}
 		const graph: Graph = { byName, found: nothingFound() };
-		const lists = listsOf(pkg, [...(extrasAsked.get(pkg) ?? [])], false);
+		const lists = listsOf(pkg, [...(asked.get(key) ?? [])], false);
 		const from = `${name}==${version}`;
 		packages.set(key, {
 			pkg: {
