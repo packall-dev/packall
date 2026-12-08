@@ -75,13 +75,14 @@ type Origin = {
 type Found = {
 	readonly warnings: Set<string>;
 	readonly incomplete: Set<string>;
-	readonly unbundled: Set<string>;
+	/** The edges to projects no index serves, which are not bundled. */
+	readonly unbundled: Array<LockedEdge<PypiEdgeMetadata>>;
 };
 
 const nothingFound = (): Found => ({
 	warnings: new Set(),
 	incomplete: new Set(),
-	unbundled: new Set(),
+	unbundled: [],
 });
 
 /** A lock's projects by name, and where reading the current edges reports what it finds. */
@@ -138,7 +139,12 @@ export const parseUvLock = (
 		warnings: every((each) => each.warnings),
 		incomplete: every((each) => each.incomplete),
 		refresh: "Run `uv lock` to bring the lockfile up to date.",
-		unbundled: every((each) => each.unbundled),
+		unbundled: [
+			...mergeEdges(atRoots.unbundled).map((edge) => ({ edge })),
+			...[...reached].flatMap(([from, each]) =>
+				mergeEdges(each.found.unbundled).map((edge) => ({ from, edge })),
+			),
+		],
 	};
 };
 
@@ -318,12 +324,19 @@ const memberOrigin = (member: UvPackage, includeDev: boolean): Origin => {
 const workspaceOrigin = (lock: UvLock): ReadonlyArray<Origin> => {
 	const groups = Object.entries(lock.manifest?.["dependency-groups"] ?? {});
 	if (groups.length === 0) return [];
+	// An override replaces every requirement on its project, the group's too.
+	const overrides = new Map(
+		(lock.manifest?.overrides ?? []).map((override) => [
+			normalizeName(override.name),
+			override.specifier ?? "",
+		]),
+	);
 	const lists = groups.map(([group, requirements]) => ({
 		label: `group ${group}`,
 		optional: true,
 		entries: requirements.map(({ name, specifier, marker, extras }) => ({
 			name,
-			specifier: specifier ?? "",
+			specifier: overrides.get(normalizeName(name)) ?? specifier ?? "",
 			marker,
 			extra: extras,
 		})),
@@ -374,7 +387,12 @@ const edgesOf = (
 	lists.flatMap((list) =>
 		list.entries.flatMap((entry) => {
 			const targets = targetsOf(graph, entry);
-			if (targets.length === 0) graph.found.incomplete.add(`${from} → ${entry.name}`);
+			// A requirement with a marker may hold in no environment the lock was
+			// resolved for, so a lock that pins nothing for it is not partial.
+			const unresolved = entry.specifier !== undefined && entry.marker !== undefined;
+			if (targets.length === 0 && !unresolved) {
+				graph.found.incomplete.add(`${from} → ${entry.name}`);
+			}
 			const marker = bothMarkers(via.marker, entry.marker);
 			const optional = via.optional || list.optional;
 			return targets.flatMap((target) =>
@@ -402,20 +420,17 @@ const edgesTo = (
 	via: Via,
 ): ReadonlyArray<LockedEdge<PypiEdgeMetadata>> => {
 	const { marker, optional } = via;
-	const { version } = target;
-	if (isRegistry(target) && version !== undefined) {
-		return [
-			{
-				name: normalizeName(target.name),
-				version,
-				requirement: version,
-				optional: optional || marker !== undefined,
-				label: list.label,
-				metadata: { extras: entry.extra ?? [], marker, url: undefined },
-			},
-		];
-	}
-	graph.found.unbundled.add(normalizeName(target.name));
+	const version = target.version ?? "";
+	const edge: LockedEdge<PypiEdgeMetadata> = {
+		name: normalizeName(target.name),
+		version,
+		requirement: version,
+		optional: optional || marker !== undefined,
+		label: list.label,
+		metadata: { extras: entry.extra ?? [], marker, url: undefined },
+	};
+	if (isRegistry(target) && target.version !== undefined) return [edge];
+	graph.found.unbundled.push(edge);
 	if (!isLocal(target)) {
 		graph.found.warnings.add(
 			`${target.name} is pinned from ${sourceKind(target.source)}, which no index serves — not bundled`,

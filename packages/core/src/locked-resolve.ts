@@ -192,8 +192,9 @@ const findGaps = (
 	lock: LockedTree,
 	roots: ReadonlyArray<LockedRoot>,
 	reachable: ReadonlySet<string>,
-	{ declared, resolvesFresh }: LockedResolveOptions,
+	options: LockedResolveOptions,
 ): LockfileIncompleteError | null => {
+	const { declared, resolvesFresh } = options;
 	const remedy =
 		lock.refresh ?? `Run \`${lock.format} install\` to bring the lockfile up to date.`;
 	const incomplete = (missing: ReadonlyArray<string>, detail: string) =>
@@ -207,7 +208,7 @@ const findGaps = (
 	// entry — pnpm's importers omit peers, npm's `packages[""]` includes them —
 	// and a package the roots reach will be in the bundle either way.
 	if (declared !== undefined && declared.length > 0) {
-		const locked = pinnedNames(lock, roots, reachable);
+		const locked = pinnedNames(lock, roots, reachable, options);
 		const missing = declared.filter((name) => !locked.has(name));
 		if (missing.length > 0) {
 			return incomplete(
@@ -235,11 +236,21 @@ const pinnedNames = (
 	lock: LockedTree,
 	roots: ReadonlyArray<LockedRoot>,
 	reachable: ReadonlySet<string>,
+	options: LockedResolveOptions,
 ): ReadonlySet<string> => {
-	const names = new Set<string>([...roots.map((root) => root.name), ...(lock.unbundled ?? [])]);
+	const names = new Set<string>(roots.map((root) => root.name));
 	for (const key of reachable) {
 		const pkg = lock.packages.get(key);
 		if (pkg !== undefined) names.add(pkg.name);
+	}
+	for (const { from, edge } of lock.unbundled ?? []) {
+		const reached = from === undefined || reachable.has(from);
+		if (
+			reached &&
+			options.ecosystems.default.followsEdge(edge, LOCKED_FEATURES, LOCKED_ENVIRONMENT)
+		) {
+			names.add(edge.name);
+		}
 	}
 	return names;
 };

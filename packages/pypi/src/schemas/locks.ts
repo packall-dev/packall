@@ -24,11 +24,13 @@ const UvRequirementSchema = Schema.Struct({
 });
 
 /**
- * A workspace's `[manifest]`: the names of its members, and the development
- * groups of a workspace root that is not a project itself.
+ * A workspace's `[manifest]`: the names of its members, the development
+ * groups of a workspace root that is not a project itself, and the
+ * requirements `override-dependencies` puts in place of any other.
  */
 const UvManifestSchema = Schema.Struct({
 	members: Schema.optional(Schema.Array(Schema.String)),
+	overrides: Schema.optional(Schema.Array(UvRequirementSchema)),
 	"dependency-groups": Schema.optional(
 		Schema.Record(Schema.String, Schema.Array(UvRequirementSchema)),
 	),
@@ -63,6 +65,7 @@ const UvLockSchema = Schema.Struct({
 const PylockDependencySchema = Schema.Struct({
 	name: Schema.optional(Schema.String),
 	version: Schema.optional(Schema.String),
+	marker: Schema.optional(Schema.String),
 });
 
 /**

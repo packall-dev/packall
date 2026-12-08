@@ -322,7 +322,7 @@ source = { registry = "https://pypi.org/simple" }
 	});
 
 	it("names the projects no index serves that the roots reach", () => {
-		expect(app.unbundled?.toSorted()).toEqual(["gitdep", "lib"]);
+		expect(app.unbundled?.map((pin) => pin.edge.name).toSorted()).toEqual(["gitdep", "lib"]);
 	});
 
 	it("follows a member again for an extra it was not yet followed for", () => {
@@ -524,6 +524,27 @@ describe("uv.lock, what the selected roots reach", () => {
 
 		expect(lock.incomplete).toEqual(["the workspace root → ruff"]);
 	});
+	it.each([
+		[
+			"a requirement an override replaces",
+			`[manifest]\nmembers = ["app"]\noverrides = [{ name = "ruff", specifier = "==1.0.0" }]\n\n[manifest.dependency-groups]\ndev = [{ name = "ruff", specifier = "==0.9.0" }]`,
+		],
+		[
+			"a requirement with a marker the lock pins nothing for",
+			rootGroup(`{ name = "ruff", specifier = ">=2", marker = "sys_platform == 'linux'" }`),
+		],
+	])("does not report %s as missing", (_, manifest) => {
+		const lock = lockOf(
+			"uv.lock",
+			uvLock(manifest, [
+				["app", `source = { editable = "app" }`],
+				["ruff", REGISTRY],
+			]),
+		);
+
+		expect(lock.incomplete).toEqual([]);
+	});
+
 	it("follows the extras a workspace root's group asks for", () => {
 		const lock = lockOf(
 			"uv.lock",
@@ -579,7 +600,9 @@ describe("uv.lock, what the selected roots reach", () => {
 	});
 
 	it("names a project no index serves that a registry package reaches", () => {
-		expect(lockOf("uv.lock", TWO_MEMBERS, { importer: "a" }).unbundled).toEqual(["helper"]);
+		expect(lockOf("uv.lock", TWO_MEMBERS, { importer: "a" }).unbundled).toMatchObject([
+			{ from: "foo@1.0.0", edge: { name: "helper" } },
+		]);
 	});
 
 	it("refuses one version of a project from two indexes", () => {
@@ -610,6 +633,48 @@ describe("pylock.toml, one version in several entries", () => {
 			.toBe(`(sys_platform == '${first}') or (sys_platform == '${second}')`);
 	});
 });
+describe("pylock.toml, a dependency of one of several entries", () => {
+	const LOCK = `lock-version = "1.0"
+
+[[packages]]
+name = "foo"
+version = "1.0"
+marker = "sys_platform == 'win32'"
+dependencies = [{ name = "bar", marker = "sys_platform == 'win32'" }]
+
+[[packages]]
+name = "foo"
+version = "1.0"
+marker = "sys_platform == 'linux'"
+dependencies = [{ name = "helper" }]
+
+[[packages]]
+name = "helper"
+version = "1.0"
+
+[[packages]]
+name = "bar"
+version = "1.0"
+marker = "sys_platform == 'win32'"
+
+[[packages]]
+name = "bar"
+version = "2.0"
+marker = "sys_platform == 'linux'"
+`;
+	const edges = lockOf("pylock.toml", LOCK).packages.get("foo@1.0")?.dependencies ?? [];
+
+	it("keeps the marker of the entry the edge leaves", () => {
+		expect(edges.find((edge) => edge.name === "helper")?.metadata.marker).toBe(
+			"sys_platform == 'linux'",
+		);
+	});
+
+	it("picks the entry a dependency's marker names", () => {
+		expect(pinned(edges).toSorted()).toEqual(["bar==1.0", "helper==1.0"]);
+	});
+});
+
 describe("other input files", () => {
 	it("requires no dependency with a marker, a direct reference or a uv source of its own", () => {
 		const result = read(

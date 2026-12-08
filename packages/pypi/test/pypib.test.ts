@@ -742,20 +742,23 @@ describe("pypib --file with a lock", () => {
 	});
 
 	it.each([
-		["win32", "linux", ["linux-x64"], 2],
-		["linux", "win32", ["linux-x64"], 2],
-		["win32", "linux", ["linux-x64", "win32-x64"], 3],
-		["linux", "win32", ["linux-x64", "win32-x64"], 3],
+		["win32", "linux", ["linux-x64"], true, 2],
+		["linux", "win32", ["linux-x64"], true, 2],
+		["win32", "linux", ["linux-x64", "win32-x64"], true, 3],
+		["linux", "win32", ["linux-x64", "win32-x64"], true, 3],
+		["win32", "linux", ["linux-x64"], false, 2],
+		["linux", "win32", ["linux-x64"], false, 2],
 	])(
-		"gives a per-spec artifact the dependencies of every entry of one version, %s's first, on %j",
-		async (first, second, platforms, closureSize) => {
+		"gives a per-spec artifact the dependencies of every entry of one version, %s's first, on %j, helpers marked: %s",
+		async (first, second, platforms, marked, closureSize) => {
 			const helperOf: Record<string, string> = { win32: "idna", linux: "certifi" };
 			const entry = (os: string) => {
 				const helper = helperOf[os];
 				const version = DEPENDENCIES.find(([name]) => name === helper)?.[1];
 				return (
 					`\n[[packages]]\nname = "requests"\nversion = "2.32.3"\nmarker = "sys_platform == '${os}'"\ndependencies = [{ name = "${helper}" }]\n` +
-					`\n[[packages]]\nname = "${helper}"\nversion = "${version}"\nmarker = "sys_platform == '${os}'"\n`
+					`\n[[packages]]\nname = "${helper}"\nversion = "${version}"\n` +
+					(marked ? `marker = "sys_platform == '${os}'"\n` : "")
 				);
 			};
 			const file = await write(
@@ -779,6 +782,22 @@ describe("pypib --file with a lock", () => {
 		},
 	);
 
+	it("names a workspace member the pyproject.toml declares that the uv.lock reaches only where the run does not", async () => {
+		await write(
+			"uv.lock",
+			UV_LOCK.replace(
+				'dependencies = [{ name = "requests" }, { name = "shared" }]',
+				`dependencies = [{ name = "requests" }, { name = "shared", marker = "sys_platform == 'win32'" }]`,
+			),
+		);
+		const file = await write(
+			"packages/app/pyproject.toml",
+			PYPROJECT.replace(`["requests>=2"]`, `["requests>=2", "shared"]`),
+		);
+		const { printed } = await pypib(["--file", file, "--platform", "linux-x64", "--dry-run"]);
+
+		expect(printed).toContain("declares 1 dependency it does not pin:\n    shared\n");
+	});
 	it("does not offer --lockfile off for a lock passed by itself", async () => {
 		const file = await write(
 			"uv.lock",

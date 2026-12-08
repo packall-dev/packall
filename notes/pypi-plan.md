@@ -1418,20 +1418,23 @@ among its sub-issues.
   lock's `packages`, and the gaps, warnings and unbundled projects reading them found, are those
   the roots reach, so another member's gap does not fail this one. A workspace root's group
   requirement records a specifier, not a version: it pins each version the specifier admits, under
-  that version's `resolution-markers`, a lock that pins none is `incomplete`, and the extras it
-  asks for are followed. One version of a project from two indexes is refused, since the run reads one.
+  that version's `resolution-markers`, under `[manifest].overrides`'s specifier where an override
+  replaces it, a lock that pins none is `incomplete` unless the requirement has a marker, and the
+  extras it asks for are followed. One version of a project from two indexes is refused, since the run reads one.
 - **Each path through a project on disk is followed,** a cycle ending where a path meets a list it
   already holds, and edges to one package along several paths merge into one: its marker is either
   path's, it is optional only if every path is, and it asks for every extra any path asks for. A
   `pylock.toml`'s entries of one version, which PEP 751 allows with different markers, share one
-  package and the dependencies of all of them.
+  package and the dependencies of all of them, each edge under the marker of the entry it leaves
+  and of the one it reaches; a dependency's own `marker` picks between entries of one name.
 - **The drift check in `core` reads what the run reaches,** the roots `followsEdge` keeps and what
   they reach through the edges it follows, where it read every package the file pins. A declared
   dependency the lock pins only under a marker no environment of the run holds, or only for another
   member, fails.
-- **`LockedTree.unbundled` names the projects no index serves that the roots reach,** a member or a
-  `git` project in a `uv.lock` and every `vcs`, `directory` or `archive` package in a `pylock.toml`.
-  The drift check counts them as pinned, so a member that inherits `{ workspace = true }` from the
+- **`LockedTree.unbundled` holds the edges to projects no index serves that the roots reach,** a
+  member or a `git` project in a `uv.lock` and every `vcs`, `directory` or `archive` package in a
+  `pylock.toml`, each with the package it leaves, if any. The drift check counts one as pinned where
+  the run reaches that package and follows the edge, so a member that inherits `{ workspace = true }` from the
   root's `[tool.uv.sources]`, which its own `pyproject.toml` does not show, has not drifted.
 - **A lock's graph, resolved for no one environment, installs in each environment the run resolves
   for.** `core` still walks it once with `undefined`. PyPI's `followsEdge` follows an edge whose
