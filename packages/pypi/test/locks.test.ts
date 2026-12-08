@@ -256,6 +256,9 @@ describe("uv.lock, through projects no index serves", () => {
 	const LOCK = `
 version = 1
 
+[manifest]
+members = ["app", "lib"]
+
 [[package]]
 name = "app"
 version = "0.1.0"
@@ -298,14 +301,28 @@ name = "idna"
 version = "3.20"
 source = { registry = "https://pypi.org/simple" }
 `;
-	const roots = lockOf("uv.lock", LOCK, { importer: "packages/app" }).roots;
-	const root = (name: string) => roots.find((each) => each.name === name);
+	const app = lockOf("uv.lock", LOCK, { importer: "packages/app" });
+	const root = (name: string) => app.roots.find((each) => each.name === name);
 
 	it("keeps the marker of the edge to a member on the member's dependencies", () => {
+		const colorama = lockOf("uv.lock", LOCK, { importer: "packages/app" }, false).roots.find(
+			(each) => each.name === "colorama",
+		);
+
 		expect
-			.soft(root("colorama")?.metadata.marker)
+			.soft(colorama?.metadata.marker)
 			.toBe("(sys_platform == 'win32') and (python_version >= '3.9')");
-		expect.soft(root("colorama")?.optional).toBe(true);
+		expect.soft(colorama?.optional).toBe(true);
+	});
+
+	it("gives a package two paths reach the marker of either", () => {
+		expect(root("colorama")?.metadata.marker).toBe(
+			"((sys_platform == 'win32') and (python_version >= '3.9')) or (python_version >= '3.9')",
+		);
+	});
+
+	it("names the projects no index serves that the roots reach", () => {
+		expect(app.unbundled?.toSorted()).toEqual(["gitdep", "lib"]);
 	});
 
 	it("follows a member again for an extra it was not yet followed for", () => {
@@ -319,6 +336,135 @@ source = { registry = "https://pypi.org/simple" }
 			.toEqual(["gitdep is pinned from git, which no index serves — not bundled"]);
 	});
 });
+
+/** A uv.lock of `packages` alone: name, then the TOML lines after its name. */
+const uvLock = (manifest: string, packages: ReadonlyArray<readonly [string, string]>): string =>
+	`version = 1\n${manifest}\n` +
+	packages.map(([name, rest]) => `\n[[package]]\nname = "${name}"\n${rest}\n`).join("");
+
+const REGISTRY = `version = "1.0.0"\nsource = { registry = "https://pypi.org/simple" }`;
+
+describe("uv.lock, through several paths to one package", () => {
+	it("merges the roots of two members into one, unconditional where either is", () => {
+		const lock = lockOf(
+			"uv.lock",
+			uvLock(`[manifest]\nmembers = ["a", "b"]`, [
+				[
+					"a",
+					`source = { editable = "a" }\ndependencies = [{ name = "foo", marker = "sys_platform == 'win32'", extra = ["x"] }]`,
+				],
+				["b", `source = { editable = "b" }\ndependencies = [{ name = "foo" }]`],
+				["foo", REGISTRY],
+			]),
+		);
+
+		expect
+			.soft(lock.roots.map((root) => [root.name, root.optional, root.metadata.marker]))
+			.toEqual([["foo", false, undefined]]);
+		expect.soft(lock.roots[0]?.metadata.extras).toEqual(["x"]);
+	});
+
+	it("follows a project again along a second path, so neither path's packages are lost", () => {
+		const lock = lockOf(
+			"uv.lock",
+			uvLock("", [
+				[
+					"app",
+					`source = { virtual = "." }\ndependencies = [{ name = "left", marker = "sys_platform == 'win32'" }, { name = "right", marker = "sys_platform == 'linux'" }]`,
+				],
+				[
+					"left",
+					`source = { git = "https://git.example/left" }\ndependencies = [{ name = "helper" }]`,
+				],
+				[
+					"right",
+					`source = { git = "https://git.example/right" }\ndependencies = [{ name = "helper" }]`,
+				],
+				[
+					"helper",
+					`source = { git = "https://git.example/helper" }\ndependencies = [{ name = "leaf" }]`,
+				],
+				["leaf", REGISTRY],
+			]),
+		);
+
+		expect(lock.roots.map((root) => root.metadata.marker)).toEqual([
+			"(sys_platform == 'win32') or (sys_platform == 'linux')",
+		]);
+	});
+
+	it("tells two projects of one name and version apart by the source a dependency names", () => {
+		const lock = lockOf(
+			"uv.lock",
+			uvLock("", [
+				[
+					"app",
+					`source = { virtual = "." }\ndependencies = [{ name = "foo", version = "1.0.0", source = { git = "https://git.example/foo" } }]`,
+				],
+				["foo", REGISTRY],
+				[
+					"foo",
+					`version = "1.0.0"\nsource = { git = "https://git.example/foo" }\ndependencies = [{ name = "bar" }]`,
+				],
+				["bar", REGISTRY],
+			]),
+		);
+
+		expect(pinned(lock.roots)).toEqual(["bar==1.0.0"]);
+	});
+
+	it("keeps only the packages the selected member reaches", () => {
+		const lock = lockOf("uv.lock", UV_LOCK, { importer: "packages/lib" });
+
+		expect([...lock.packages.keys()].toSorted()).toEqual(["numpy@1.26.4", "numpy@2.2.6"]);
+	});
+});
+
+describe("uv.lock, choosing the projects whose dependencies are the roots", () => {
+	const GROUPS = `[manifest]\nmembers = ["app"]\n\n[manifest.dependency-groups]\ndev = [{ name = "ruff", specifier = ">=0.15" }]`;
+	const WORKSPACE = uvLock(GROUPS, [
+		["app", `source = { editable = "packages/app" }\ndependencies = [{ name = "foo" }]`],
+		["foo", REGISTRY],
+		["ruff", REGISTRY],
+	]);
+
+	it.each([
+		["every member, and the root's groups", {}, true, ["foo==1.0.0", "ruff==1.0.0"]],
+		["without the root's groups under --prod", {}, false, ["foo==1.0.0"]],
+		["the member at the importer alone", { importer: "packages/app" }, true, ["foo==1.0.0"]],
+	])("takes %s", (_, options, dev, roots) => {
+		expect(pinned(lockOf("uv.lock", WORKSPACE, options, dev).roots).toSorted()).toEqual(roots);
+	});
+
+	it("reads a workspace whose root has groups and no project", () => {
+		const lock = lockOf("uv.lock", uvLock(GROUPS, [["ruff", REGISTRY]]));
+
+		expect(pinned(lock.roots)).toEqual(["ruff==1.0.0"]);
+	});
+
+	it("leaves out a path project only a development group asks for under --prod", () => {
+		const lock = lockOf(
+			"uv.lock",
+			uvLock("", [
+				[
+					"app",
+					`source = { editable = "." }\ndependencies = [{ name = "idna" }]\n\n[package.dev-dependencies]\ndev = [{ name = "dev-helper" }]`,
+				],
+				[
+					"dev-helper",
+					`source = { directory = "dev-helper" }\ndependencies = [{ name = "rich" }]`,
+				],
+				["idna", REGISTRY],
+				["rich", REGISTRY],
+			]),
+			{},
+			false,
+		);
+
+		expect(pinned(lock.roots)).toEqual(["idna==1.0.0"]);
+	});
+});
+
 describe("other input files", () => {
 	it("requires no dependency with a marker, a direct reference or a uv source of its own", () => {
 		const result = read(

@@ -235,10 +235,13 @@ export const pinFromLockfile = (
 		}
 
 		if (parsed.kind !== InputFileKind.Lockfile || parsed.lockfile === undefined) {
+			const names = anyOf(lockfileNames(ecosystem));
 			return yield* Effect.fail(
 				new InputError(
 					`${relativeToCwd(chosen.path, tty)} is not a lockfile — it parsed as ${parsed.kind}.\n` +
-						`  Pass --lockfile off, or point --lockfile at a ${anyOf(lockfileNames(ecosystem))}.`,
+						(lockOnly
+							? `  Point --lockfile at a ${names}.`
+							: `  Pass --lockfile off, or point --lockfile at a ${names}.`),
 				),
 			);
 		}

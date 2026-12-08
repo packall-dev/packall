@@ -562,9 +562,16 @@ const pylock = (pins: ReadonlyArray<ReadonlyArray<string>>): string =>
 const registryPackage = ([name, version]: ReadonlyArray<string>, dependencies = ""): string =>
 	`\n[[package]]\nname = "${name}"\nversion = "${version}"\nsource = { registry = "https://pypi.org/simple" }\n${dependencies}`;
 
-/** A uv workspace whose member at `packages/app` depends on requests. */
+/**
+ * A uv workspace whose member at `packages/app` depends on requests and on the
+ * member `shared`. The member `other` depends on six, which no test serves.
+ */
 const UV_LOCK =
-	`version = 1\n\n[[package]]\nname = "app"\nversion = "0.1.0"\nsource = { editable = "packages/app" }\ndependencies = [{ name = "requests" }]\n` +
+	`version = 1\n\n[manifest]\nmembers = ["app", "other", "shared"]\n` +
+	`\n[[package]]\nname = "app"\nversion = "0.1.0"\nsource = { editable = "packages/app" }\ndependencies = [{ name = "requests" }, { name = "shared" }]\n` +
+	`\n[[package]]\nname = "shared"\nversion = "0.1.0"\nsource = { editable = "packages/shared" }\n` +
+	`\n[[package]]\nname = "other"\nversion = "0.1.0"\nsource = { editable = "packages/other" }\ndependencies = [{ name = "six" }]\n` +
+	registryPackage(["six", "1.17.0"]) +
 	registryPackage(
 		["requests", "2.32.3"],
 		`dependencies = [${DEPENDENCIES.map(([name]) => `{ name = "${name}" }`).join(", ")}]\n`,
@@ -632,10 +639,24 @@ describe("pypib --file with a lock", () => {
 
 	it("finds the uv.lock above a workspace member's pyproject.toml, and bundles that member's dependencies", async () => {
 		await write("uv.lock", UV_LOCK);
-		const file = await write("packages/app/pyproject.toml", PYPROJECT);
+		// `shared` takes its workspace source from the root's pyproject.toml, which
+		// this one does not see; the lock pins it from disk.
+		const file = await write(
+			"packages/app/pyproject.toml",
+			PYPROJECT.replace(`["requests>=2"]`, `["requests>=2", "shared"]`),
+		);
 		const { printed } = await pypib(["--file", file, "--dry-run", "--json"]);
 
 		expect(bundled(printed)).toEqual(PINNED);
+	});
+
+	it("refuses a --lockfile that is not a lock, without offering --lockfile off", async () => {
+		const other = await write("other/pyproject.toml", PYPROJECT);
+		const file = await write("pyproject.toml", PYPROJECT);
+		const { printed } = await pypib(["--file", file, "--lockfile", other, "--dry-run"]);
+
+		expect.soft(printed).toContain("Point --lockfile at a pylock.toml or uv.lock.");
+		expect.soft(printed).not.toContain("--lockfile off");
 	});
 
 	it.each([
@@ -668,5 +689,17 @@ describe("pypib --file with a lock", () => {
 
 		expect.soft(printed).toContain("declares 1 dependency it does not pin");
 		expect.soft(printed).toContain("Write it again with test, which wrote it.");
+		expect.soft(printed).not.toContain("--lockfile off");
+	});
+
+	it("names a dependency the pyproject.toml declares that the lock pins only for another member", async () => {
+		await write("uv.lock", UV_LOCK);
+		const file = await write(
+			"packages/app/pyproject.toml",
+			PYPROJECT.replace(`["requests>=2"]`, `["requests>=2", "six"]`),
+		);
+		const { printed } = await pypib(["--file", file, "--dry-run"]);
+
+		expect(printed).toContain("declares 1 dependency it does not pin:\n    six\n");
 	});
 });

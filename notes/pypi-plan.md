@@ -1400,16 +1400,29 @@ among its sub-issues.
   need not say which packages the project asked for. Its `dependencies`, where given, become edges.
   A package from `vcs`, `directory` or `archive`, or with no `version`, is a warning. A
   `lock-version` other than `1.x` is refused.
-- **A `uv.lock`'s roots are the dependencies of its projects on disk,** the `editable`, `virtual`
-  and `directory` sources, with each extra, and each development group unless `--prod` is given.
+- **A `uv.lock`'s roots are the dependencies of its workspace members,** the projects
+  `[manifest].members` names, or without a `[manifest]` the project at the lock's own path, with
+  each extra, and each development group unless `--prod` is given. The groups
+  `[manifest.dependency-groups]` records for a workspace root that is not a project are roots too,
+  unless `--prod` is given or the lock is scoped to a member. A path project only a group asks for is
+  followed through that group, so `--prod` leaves it out, as `uv export --no-dev` does.
   A dependency on another project on disk is followed through to that project's dependencies, so a
   member's dependency on a sibling member bundles the sibling's, under the marker of the edge to it
   and once for each of its extras asked for. A project from `git`, `url` or `path` is a warning and
   followed through the same way, so its dependencies an index serves are bundled. A registry project's edges are its
   dependencies and those of each extra anything in the lock asks it for. A dependency the lock does
-  not pin is `incomplete`. Walking up to a
-  workspace root's lock scopes the roots to the member at the importer path, and a lock with no
-  member there does not cover the manifest.
+  not pin is `incomplete`. A dependency's `source`, which uv writes when the lock holds two projects
+  of one name, picks between them. Walking up to a workspace root's lock scopes the roots to the
+  member at the importer path, and a lock with no member there does not cover the manifest. The
+  lock's `packages` are those the roots reach, so a declared dependency only another member pins
+  fails the drift check.
+- **Each path through a project on disk is followed,** a cycle ending where a path meets a list it
+  already holds, and edges to one package along several paths merge into one: its marker is either
+  path's, it is optional only if every path is, and it asks for every extra any path asks for.
+- **`LockedTree.unbundled` names the projects no index serves that the roots reach,** a member or a
+  `git` project in a `uv.lock` and every `vcs`, `directory` or `archive` package in a `pylock.toml`.
+  The drift check counts them as pinned, so a member that inherits `{ workspace = true }` from the
+  root's `[tool.uv.sources]`, which its own `pyproject.toml` does not show, has not drifted.
 - **A lock's graph, resolved for no one environment, installs in each environment the run resolves
   for.** `core` still walks it once with `undefined`. PyPI's `followsEdge` follows an edge whose
   marker can hold in one of its environments, and `bundledFiles` keeps a file that installs in one,
@@ -1422,6 +1435,8 @@ among its sub-issues.
   offers resolving ranges fresh. The names in `[project].dependencies` with no marker, no direct
   reference and no `[tool.uv.sources]` entry are its `required`, so a lock missing one fails as a
   `package.json` does, saying the manifest declares it. Its kind is `InputFileKind.PackageJson` until item 18 reads manifests.
+  `LockedResolveOptions.resolvesFresh` is false for it, so the incomplete-lock error does not
+  suggest `--lockfile off`, and nor does the refusal of a `--lockfile` path that is not a lock.
 - **`PypiEcosystem.lockfiles` is `pylock.toml`, then `uv.lock`,** and `--lockfile` takes `pylock`
   and `uv`. Both beside a manifest are refused, naming each. The refusal of a `--lockfile` path that
   is not a lock names the default ecosystem's lockfiles, which removes one of the four npm-isms
@@ -1449,7 +1464,7 @@ version is matched to an index's spelling of it exactly. `poetry.lock`, `pdm.loc
 `requires-python` does not narrow the default interpreters, which item 18 takes for every input.
 An edge uv marks with a conflict, `extra == 'extra-3-app-cpu'`, is never followed, since a lock's
 graph is walked with no extras, so a project with `[tool.uv] conflicts` loses those packages without
-a warning. The interactive question names a Python lock's tool as having installed it: "the exact
+a warning; the guide says so. The interactive question names a Python lock's tool as having installed it: "the exact
 versions pylock installed".
 
 ### Phase 5 — surface, a release blocker

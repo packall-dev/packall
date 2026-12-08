@@ -106,10 +106,14 @@ bundle holds. A package or dependency whose environment marker cannot hold on an
 out, and so is every wheel that does not install there. Without them, the bundle keeps what any
 Python from 3.8 to 3.15 installs, on any platform.
 
-A `uv.lock` bundles the dependencies of each project in it, with every extra and every
-development group, and `--prod` leaves out the development groups. A `pylock.toml` bundles
-every package it lists, and `--prod` does not change it, so write it without the groups you
-do not want.
+A `uv.lock` bundles the dependencies of each workspace member, with every extra and every
+development group, and the groups of a workspace root that is not a project. `--prod` leaves out
+the development groups, and what only they reach. A `pylock.toml` bundles every package it lists,
+and `--prod` does not change it, so write it without the groups you do not want.
+
+uv can lock extras or groups that conflict with each other, and marks what each of them needs
+with a marker such as `extra == 'extra-3-app-cpu'`. packall does not follow those markers, so a
+package only one side of a conflict needs is left out, without a warning.
 
 `--file pyproject.toml` pins the run to the `pylock.toml` or `uv.lock` beside it, or the nearest
 one above it, as a `package.json` finds its lockfile. From a workspace member, a `uv.lock` at the
@@ -122,8 +126,8 @@ $ pypib --file ./packages/app/pyproject.toml
 ```
 
 `--lockfile` takes `pylock` and `uv` beside `detect`, `off` and a path. A directory holding both
-locks is refused rather than guessed at. Detection finds `pylock.toml` only; pass a named
-`pylock.<name>.toml` with `--file` or `--lockfile <path>`.
+locks is refused rather than guessed at. Detection finds a `pylock.toml`, not a named
+`pylock.<name>.toml`; pass one of those with `--file` or `--lockfile <path>`.
 
 <Callout type="info">
 	A `pyproject.toml`'s own dependency ranges are not read yet, so it bundles only through a lock.

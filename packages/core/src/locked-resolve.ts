@@ -43,6 +43,12 @@ export type LockedResolveOptions = ResolveOptions & {
 	 */
 	readonly declared?: ReadonlyArray<string> | undefined;
 	/**
+	 * Whether the manifest's version ranges can be resolved instead of the
+	 * lockfile. When false, a `LockfileIncompleteError` does not suggest
+	 * `--lockfile off`. True by default.
+	 */
+	readonly resolvesFresh?: boolean | undefined;
+	/**
 	 * Specs to bundle beside the lockfile's graph.
 	 *
 	 * The lockfile pins none of them. Each resolves as it would in a run of its
@@ -73,7 +79,7 @@ export const resolveLocked = (
 			total: roots.length + specs.length,
 		});
 
-		const gap = findGaps(lock, roots, options.declared);
+		const gap = findGaps(lock, roots, options);
 		if (gap !== null) return yield* Effect.fail(gap);
 
 		// Everything the lockfile can reach, before the platform filter has had a
@@ -184,10 +190,12 @@ const selectRoots = (lock: LockedTree, options: LockedResolveOptions): ReadonlyA
 const findGaps = (
 	lock: LockedTree,
 	roots: ReadonlyArray<LockedRoot>,
-	declared: ReadonlyArray<string> | undefined,
+	{ declared, resolvesFresh }: LockedResolveOptions,
 ): LockfileIncompleteError | null => {
 	const remedy =
 		lock.refresh ?? `Run \`${lock.format} install\` to bring the lockfile up to date.`;
+	const incomplete = (missing: ReadonlyArray<string>, detail: string) =>
+		new LockfileIncompleteError(lock.path, missing, detail, remedy, resolvesFresh ?? true);
 
 	// A dependency added to package.json without re-running the install. The
 	// commonest way the two drift, and the cheapest to detect.
@@ -200,27 +208,24 @@ const findGaps = (
 		const locked = new Set<string>();
 		for (const pkg of lock.packages.values()) locked.add(pkg.name);
 		for (const root of roots) locked.add(root.name);
+		for (const name of lock.unbundled ?? []) locked.add(name);
 
 		const missing = declared.filter((name) => !locked.has(name));
 		if (missing.length > 0) {
-			return new LockfileIncompleteError(
-				lock.path,
+			return incomplete(
 				missing,
 				`the manifest declares ${missing.length} ` +
 					`dependenc${missing.length === 1 ? "y" : "ies"} it does not pin`,
-				remedy,
 			);
 		}
 	}
 
 	// A required edge inside the file pointing at nothing the file pins.
 	if (lock.incomplete.length > 0) {
-		return new LockfileIncompleteError(
-			lock.path,
+		return incomplete(
 			lock.incomplete,
 			`${lock.incomplete.length} required ` +
 				`dependenc${lock.incomplete.length === 1 ? "y is" : "ies are"} not pinned`,
-			remedy,
 		);
 	}
 

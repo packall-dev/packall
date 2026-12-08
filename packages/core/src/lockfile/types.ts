@@ -55,4 +55,10 @@ export type LockedTree<Metadata = unknown> = {
 	 * `<format> install`.
 	 */
 	readonly refresh?: string | undefined;
+	/**
+	 * Names of the projects the roots reach that the registry does not serve,
+	 * such as a workspace member or a project from git. They are not bundled,
+	 * and a manifest that declares one of them has not drifted from the file.
+	 */
+	readonly unbundled?: ReadonlyArray<string> | undefined;
 };

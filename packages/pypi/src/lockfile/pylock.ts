@@ -56,12 +56,11 @@ export const parsePylock = (path: string, document: unknown): LockedTree<PypiEdg
 			? { ...pkg, name: normalizeName(pkg.name), version: pkg.version }
 			: [],
 	);
-	const warnings = lock.packages.flatMap((pkg) => {
-		const source = unindexedSource(pkg);
-		return source === undefined
-			? []
-			: `${pkg.name} is pinned from ${source}, which no index serves — not bundled`;
-	});
+	const unindexed = lock.packages.filter((pkg) => unindexedSource(pkg) !== undefined);
+	const warnings = unindexed.map(
+		(pkg) =>
+			`${pkg.name} is pinned from ${unindexedSource(pkg)}, which no index serves — not bundled`,
+	);
 
 	const packages = new Map<string, LockedPackage<PypiEdgeMetadata>>();
 	for (const pkg of indexed) {
@@ -101,5 +100,6 @@ export const parsePylock = (path: string, document: unknown): LockedTree<PypiEdg
 			createdBy === undefined
 				? "Write it again with the tool that wrote it."
 				: `Write it again with ${createdBy}, which wrote it.`,
+		unbundled: unindexed.map((pkg) => normalizeName(pkg.name)),
 	};
 };

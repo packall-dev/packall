@@ -3,15 +3,34 @@ import * as Schema from "effect/Schema";
 import { StringArraySchema, tolerant } from "@packall/core";
 
 /**
- * One entry of a `uv.lock` dependency list. `version` is written only where
- * the lock holds several versions of the project, and `extra` names the
- * extras the dependency is asked for with.
+ * One entry of a `uv.lock` dependency list. `version` and `source` are written
+ * only where the lock holds several projects of that name, and `extra` names
+ * the extras the dependency is asked for with.
  */
 const UvDependencySchema = Schema.Struct({
 	name: Schema.NonEmptyString,
 	version: Schema.optional(Schema.String),
+	source: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
 	marker: Schema.optional(Schema.String),
 	extra: Schema.optional(Schema.Array(Schema.String)),
+});
+
+/** One requirement of a workspace root that is not a project, as `[manifest]` records it. */
+const UvRequirementSchema = Schema.Struct({
+	name: Schema.NonEmptyString,
+	marker: Schema.optional(Schema.String),
+	extras: Schema.optional(Schema.Array(Schema.String)),
+});
+
+/**
+ * A workspace's `[manifest]`: the names of its members, and the development
+ * groups of a workspace root that is not a project itself.
+ */
+const UvManifestSchema = Schema.Struct({
+	members: Schema.optional(Schema.Array(Schema.String)),
+	"dependency-groups": Schema.optional(
+		Schema.Record(Schema.String, Schema.Array(UvRequirementSchema)),
+	),
 });
 
 const UvDependencyGroupsSchema = Schema.Record(Schema.String, Schema.Array(UvDependencySchema));
@@ -32,6 +51,7 @@ const UvPackageSchema = Schema.Struct({
 
 const UvLockSchema = Schema.Struct({
 	version: Schema.Number,
+	manifest: Schema.optional(UvManifestSchema),
 	package: Schema.optional(Schema.Array(UvPackageSchema)),
 });
 
@@ -77,8 +97,8 @@ const PyprojectSchema = Schema.Struct({
 	),
 });
 
-export type UvDependency = typeof UvDependencySchema.Type;
 export type UvPackage = typeof UvPackageSchema.Type;
+export type UvLock = typeof UvLockSchema.Type;
 export type PylockPackage = typeof PylockPackageSchema.Type;
 
 export const decodeUvLock = Schema.decodeUnknownResult(UvLockSchema);

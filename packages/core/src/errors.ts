@@ -98,17 +98,22 @@ export class LockfileIncompleteError extends BundlerErrorBase {
 	readonly _tag = "LockfileIncompleteError" as const;
 	readonly path: string;
 	readonly missing: ReadonlyArray<string>;
-	constructor(path: string, missing: ReadonlyArray<string>, detail: string, remedy: string) {
+	constructor(
+		path: string,
+		missing: ReadonlyArray<string>,
+		detail: string,
+		remedy: string,
+		resolvesFresh = true,
+	) {
 		const shown = missing
 			.slice(0, 10)
 			.map((entry) => `    ${entry}`)
 			.join("\n");
 		const rest = missing.length > 10 ? `\n    … and ${missing.length - 10} more` : "";
-		super(
-			`${path} is incomplete — ${detail}:\n${shown}${rest}\n` +
-				`  ${remedy}\n` +
-				`  Or pass --lockfile off to resolve version ranges fresh instead.`,
-		);
+		const fresh = resolvesFresh
+			? `\n  Or pass --lockfile off to resolve version ranges fresh instead.`
+			: "";
+		super(`${path} is incomplete — ${detail}:\n${shown}${rest}\n  ${remedy}${fresh}`);
 		this.path = path;
 		this.missing = missing;
 	}
