@@ -741,6 +741,44 @@ describe("pypib --file with a lock", () => {
 		expect(printed).toContain("declares 1 dependency it does not pin:\n    ruff\n");
 	});
 
+	it.each([
+		["win32", "linux", ["linux-x64"], 2],
+		["linux", "win32", ["linux-x64"], 2],
+		["win32", "linux", ["linux-x64", "win32-x64"], 3],
+		["linux", "win32", ["linux-x64", "win32-x64"], 3],
+	])(
+		"gives a per-spec artifact the dependencies of every entry of one version, %s's first, on %j",
+		async (first, second, platforms, closureSize) => {
+			const helperOf: Record<string, string> = { win32: "idna", linux: "certifi" };
+			const entry = (os: string) => {
+				const helper = helperOf[os];
+				const version = DEPENDENCIES.find(([name]) => name === helper)?.[1];
+				return (
+					`\n[[packages]]\nname = "requests"\nversion = "2.32.3"\nmarker = "sys_platform == '${os}'"\ndependencies = [{ name = "${helper}" }]\n` +
+					`\n[[packages]]\nname = "${helper}"\nversion = "${version}"\nmarker = "sys_platform == '${os}'"\n`
+				);
+			};
+			const file = await write(
+				"pylock.toml",
+				`lock-version = "1.0"\n${entry(first)}${entry(second)}`,
+			);
+			const { printed } = await pypib([
+				"--file",
+				file,
+				...platforms.flatMap((platform) => ["--platform", platform]),
+				"--layout",
+				"per-spec",
+				"--dry-run",
+				"--json",
+			]);
+			const { roots } = JSON.parse(printed.slice(printed.indexOf("{")));
+
+			expect(
+				roots.find((root: { name: string }) => root.name === "requests")?.closureSize,
+			).toBe(closureSize);
+		},
+	);
+
 	it("does not offer --lockfile off for a lock passed by itself", async () => {
 		const file = await write(
 			"uv.lock",
