@@ -1414,11 +1414,20 @@ among its sub-issues.
   not pin is `incomplete`. A dependency's `source`, which uv writes when the lock holds two projects
   of one name, picks between them. Walking up to a workspace root's lock scopes the roots to the
   member at the importer path, and a lock with no member there does not cover the manifest. The
-  lock's `packages` are those the roots reach, so a declared dependency only another member pins
-  fails the drift check.
+  lock's `packages`, and the gaps, warnings and unbundled projects reading them found, are those
+  the roots reach, so another member's gap does not fail this one. A workspace root's group
+  requirement records a specifier, not a version: it pins each version the specifier admits, under
+  that version's `resolution-markers` where there are several, and the extras it asks for are
+  followed. One version of a project from two indexes is refused, since the run reads one.
 - **Each path through a project on disk is followed,** a cycle ending where a path meets a list it
   already holds, and edges to one package along several paths merge into one: its marker is either
-  path's, it is optional only if every path is, and it asks for every extra any path asks for.
+  path's, it is optional only if every path is, and it asks for every extra any path asks for. A
+  `pylock.toml`'s entries of one version, which PEP 751 allows with different markers, share one
+  package and the dependencies of all of them.
+- **The drift check in `core` reads what the run reaches,** the roots `followsEdge` keeps and what
+  they reach through the edges it follows, where it read every package the file pins. A declared
+  dependency the lock pins only under a marker no environment of the run holds, or only for another
+  member, fails.
 - **`LockedTree.unbundled` names the projects no index serves that the roots reach,** a member or a
   `git` project in a `uv.lock` and every `vcs`, `directory` or `archive` package in a `pylock.toml`.
   The drift check counts them as pinned, so a member that inherits `{ workspace = true }` from the
@@ -1435,8 +1444,11 @@ among its sub-issues.
   offers resolving ranges fresh. The names in `[project].dependencies` with no marker, no direct
   reference and no `[tool.uv.sources]` entry are its `required`, so a lock missing one fails as a
   `package.json` does, saying the manifest declares it. Its kind is `InputFileKind.PackageJson` until item 18 reads manifests.
-  `LockedResolveOptions.resolvesFresh` is false for it, so the incomplete-lock error does not
-  suggest `--lockfile off`, and nor does the refusal of a `--lockfile` path that is not a lock.
+  `LockedResolveOptions.resolvesFresh` is true only for a manifest that names specs, so for it, and
+  for a lockfile passed with `--file`, neither the incomplete-lock error nor the out-of-date error
+  suggests `--lockfile off`; nor does the refusal of a `--lockfile` path that is not a lock. A lock
+  that fails to read above such a manifest fails with its own error, not as one that does not cover
+  it.
 - **`PypiEcosystem.lockfiles` is `pylock.toml`, then `uv.lock`,** and `--lockfile` takes `pylock`
   and `uv`. Both beside a manifest are refused, naming each. The refusal of a `--lockfile` path that
   is not a lock names the default ecosystem's lockfiles, which removes one of the four npm-isms

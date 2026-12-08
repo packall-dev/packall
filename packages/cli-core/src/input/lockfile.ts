@@ -169,11 +169,11 @@ export const pinFromLockfile = (
 		// `--file` belongs to the default ecosystem, and so does its lockfile.
 		const ecosystem = ecosystems.default;
 		const policy = parseLockfilePolicy(config.lockfile, ecosystem);
-		const unpinned = (why: string) =>
+		const unpinned = (why: string, searched = true) =>
 			lockOnly
-				? Effect.fail(lockOnlyError(packageJsonPath, why, tty, ecosystem))
+				? Effect.fail(lockOnlyError(packageJsonPath, why, searched, tty, ecosystem))
 				: Effect.succeed(null);
-		if (policy._tag === "Off") return yield* unpinned("--lockfile off was given");
+		if (policy._tag === "Off") return yield* unpinned("--lockfile off was given", false);
 
 		const present = yield* presentCandidates(
 			lockfileCandidates(policy, path.dirname(packageJsonPath), path, ecosystem),
@@ -215,18 +215,16 @@ export const pinFromLockfile = (
 			// A lockfile further up the tree that turns out not to cover this
 			// package is not an error under detection — it belongs to a different
 			// project, and resolving ranges is the honest fallback. Asked for
-			// explicitly, it stays an error.
+			// explicitly, or with no ranges to fall back to, it stays an error,
+			// which says what is wrong with the file.
 			Effect.catch((error) =>
-				policy._tag === "Detect" && chosen.importer !== "."
+				policy._tag === "Detect" && chosen.importer !== "." && !lockOnly
 					? Effect.succeed(null)
 					: Effect.fail(error),
 			),
 		);
 
 		if (parsed === null) {
-			if (lockOnly) {
-				return yield* unpinned(`${relativeToCwd(chosen.path, tty)} does not cover it`);
-			}
 			tty.write(
 				`  note: ${relativeToCwd(chosen.path, tty)} does not cover ` +
 					`${relativeToCwd(packageJsonPath, tty)} — resolving version ranges fresh.\n`,
@@ -317,16 +315,20 @@ const notFoundError = (
 const lockfileNames = (ecosystem: Ecosystem): ReadonlyArray<string> =>
 	ecosystem.lockfiles.map((lockfile) => lockfile.name);
 
-/** Why a manifest read only through a lockfile has nothing to bundle. */
+/**
+ * Why a manifest read only through a lockfile has nothing to bundle. `searched`
+ * says whether the lockfiles were looked for.
+ */
 const lockOnlyError = (
 	manifestPath: string,
 	why: string,
+	searched: boolean,
 	tty: Tty.Service,
 	ecosystem: Ecosystem,
 ): InputError =>
 	new InputError(
 		`${relativeToCwd(manifestPath, tty)} is read only through a lockfile, and ${why}.\n` +
-			`  Looked for: ${lockfileNames(ecosystem).join(", ")}\n` +
+			`  ${searched ? "Looked for" : "Lockfiles it reads"}: ${lockfileNames(ecosystem).join(", ")}\n` +
 			"  Lock the project, or pass its lockfile with --file or --lockfile <path>.",
 	);
 

@@ -8,6 +8,7 @@ import { REQUIRES_LABEL } from "../metadata/core-metadata.js";
 import { normalizeName } from "../names.js";
 import type { PylockPackage } from "../schemas/locks.js";
 import { decodePylock } from "../schemas/locks.js";
+import { mergeEdges } from "./edges.js";
 
 /** The edge to a pinned package, which holds where `marker` does. */
 const edgeTo = (
@@ -62,29 +63,33 @@ export const parsePylock = (path: string, document: unknown): LockedTree<PypiEdg
 			`${pkg.name} is pinned from ${unindexedSource(pkg)}, which no index serves — not bundled`,
 	);
 
+	// PEP 751 lets one version appear in several entries, each with its own
+	// marker and dependencies, so the entries of one version share a package.
 	const packages = new Map<string, LockedPackage<PypiEdgeMetadata>>();
 	for (const pkg of indexed) {
 		const dependencies = (pkg.dependencies ?? []).flatMap((dependency) => {
 			// A dependency names its package by any key the package has, so one
 			// named by its source alone is not matched; it is a root either way.
 			const name = dependency.name === undefined ? undefined : normalizeName(dependency.name);
-			const matches = indexed.filter(
-				(candidate) =>
-					candidate.name === name &&
-					(dependency.version === undefined || candidate.version === dependency.version),
-			);
-			const [target] = matches;
-			return target === undefined || matches.length > 1 ? [] : edgeTo(target, target.marker);
+			return indexed
+				.filter(
+					(candidate) =>
+						candidate.name === name &&
+						(dependency.version === undefined ||
+							candidate.version === dependency.version),
+				)
+				.map((target) => edgeTo(target, target.marker));
 		});
-		packages.set(lockedKey(pkg.name, pkg.version), {
+		const key = lockedKey(pkg.name, pkg.version);
+		packages.set(key, {
 			name: pkg.name,
 			version: pkg.version,
-			dependencies,
+			dependencies: mergeEdges([...(packages.get(key)?.dependencies ?? []), ...dependencies]),
 		});
 	}
 
-	const roots: ReadonlyArray<LockedRoot<PypiEdgeMetadata>> = indexed.map((pkg) =>
-		edgeTo(pkg, pkg.marker),
+	const roots: ReadonlyArray<LockedRoot<PypiEdgeMetadata>> = mergeEdges(
+		indexed.map((pkg) => edgeTo(pkg, pkg.marker)),
 	);
 	const createdBy = lock["created-by"];
 

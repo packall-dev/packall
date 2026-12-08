@@ -43,9 +43,10 @@ export type LockedResolveOptions = ResolveOptions & {
 	 */
 	readonly declared?: ReadonlyArray<string> | undefined;
 	/**
-	 * Whether the manifest's version ranges can be resolved instead of the
-	 * lockfile. When false, a `LockfileIncompleteError` does not suggest
-	 * `--lockfile off`. True by default.
+	 * Whether the input has version ranges to resolve instead of the lockfile,
+	 * as a manifest does and a lockfile passed by itself does not. When false,
+	 * neither a `LockfileIncompleteError` nor a `LockfileOutOfDateError`
+	 * suggests `--lockfile off`. True by default.
 	 */
 	readonly resolvesFresh?: boolean | undefined;
 	/**
@@ -79,12 +80,12 @@ export const resolveLocked = (
 			total: roots.length + specs.length,
 		});
 
-		const gap = findGaps(lock, roots, options);
-		if (gap !== null) return yield* Effect.fail(gap);
-
 		// Everything the lockfile can reach, before the platform filter has had a
 		// say. Cheap — no network at all — and it is what decides the fetch list.
 		const reachable = reachableKeys(lock, roots, options);
+
+		const gap = findGaps(lock, roots, reachable, options);
+		if (gap !== null) return yield* Effect.fail(gap);
 		// Nothing here re-resolves a range. Handing these versions to `Resolve.walk`
 		// instead would answer every *transitive* range with whatever is newest
 		// today, so a lockfile pinning `tslib@2.6.0` would still gain a 2.8.1 that
@@ -190,6 +191,7 @@ const selectRoots = (lock: LockedTree, options: LockedResolveOptions): ReadonlyA
 const findGaps = (
 	lock: LockedTree,
 	roots: ReadonlyArray<LockedRoot>,
+	reachable: ReadonlySet<string>,
 	{ declared, resolvesFresh }: LockedResolveOptions,
 ): LockfileIncompleteError | null => {
 	const remedy =
@@ -200,16 +202,12 @@ const findGaps = (
 	// A dependency added to package.json without re-running the install. The
 	// commonest way the two drift, and the cheapest to detect.
 	//
-	// Checked against everything the file pins rather than against its roots,
-	// because the managers disagree about which blocks appear in the root entry —
-	// pnpm's importers omit peers, npm's `packages[""]` includes them — and a
-	// package that is pinned somewhere will be in the bundle either way.
+	// Checked against everything the roots reach rather than against the roots
+	// alone, because the managers disagree about which blocks appear in the root
+	// entry — pnpm's importers omit peers, npm's `packages[""]` includes them —
+	// and a package the roots reach will be in the bundle either way.
 	if (declared !== undefined && declared.length > 0) {
-		const locked = new Set<string>();
-		for (const pkg of lock.packages.values()) locked.add(pkg.name);
-		for (const root of roots) locked.add(root.name);
-		for (const name of lock.unbundled ?? []) locked.add(name);
-
+		const locked = pinnedNames(lock, roots, reachable);
 		const missing = declared.filter((name) => !locked.has(name));
 		if (missing.length > 0) {
 			return incomplete(
@@ -230,6 +228,20 @@ const findGaps = (
 	}
 
 	return null;
+};
+
+/** The names the run will bundle from the lockfile, and those it pins without bundling. */
+const pinnedNames = (
+	lock: LockedTree,
+	roots: ReadonlyArray<LockedRoot>,
+	reachable: ReadonlySet<string>,
+): ReadonlySet<string> => {
+	const names = new Set<string>([...roots.map((root) => root.name), ...(lock.unbundled ?? [])]);
+	for (const key of reachable) {
+		const pkg = lock.packages.get(key);
+		if (pkg !== undefined) names.add(pkg.name);
+	}
+	return names;
 };
 
 /* -------------------------------------------------------------------------- */
@@ -368,7 +380,12 @@ const fetchManifests = (
 		const [first] = missing;
 		if (first !== undefined) {
 			return yield* Effect.fail(
-				new LockfileOutOfDateError(lock.path, first.registry, missing),
+				new LockfileOutOfDateError(
+					lock.path,
+					first.registry,
+					missing,
+					options.resolvesFresh ?? true,
+				),
 			);
 		}
 

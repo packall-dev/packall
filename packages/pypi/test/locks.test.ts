@@ -465,6 +465,123 @@ describe("uv.lock, choosing the projects whose dependencies are the roots", () =
 	});
 });
 
+/** A workspace whose root is not a project, with one development-group requirement. */
+const rootGroup = (requirement: string) =>
+	`[manifest]\nmembers = ["app"]\n\n[manifest.dependency-groups]\ndev = [${requirement}]`;
+
+/** A pylock.toml entry for foo 1.0 on `os`, and the helper it depends on there. */
+const fooOn = (os: string) =>
+	`\n[[packages]]\nname = "foo"\nversion = "1.0"\nmarker = "sys_platform == '${os}'"\ndependencies = [{ name = "${os}-helper" }]\n` +
+	`\n[[packages]]\nname = "${os}-helper"\nversion = "1.0"\nmarker = "sys_platform == '${os}'"\n`;
+
+describe("uv.lock, what the selected roots reach", () => {
+	const FORKS: ReadonlyArray<readonly [string, string]> = [
+		[
+			"app",
+			`source = { editable = "app" }\ndependencies = [{ name = "idna", version = "3.10", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" }]`,
+		],
+		[
+			"idna",
+			`version = "3.10"\nsource = { registry = "https://pypi.org/simple" }\nresolution-markers = ["python_full_version < '3.12'"]`,
+		],
+		[
+			"idna",
+			`version = "3.11"\nsource = { registry = "https://pypi.org/simple" }\nresolution-markers = ["python_full_version >= '3.12'"]`,
+		],
+	];
+
+	it.each([
+		[
+			"each fork a broad specifier admits, under the fork's marker",
+			'{ name = "idna", specifier = ">=3" }',
+			[
+				["idna==3.10", "python_full_version < '3.12'"],
+				["idna==3.11", "python_full_version >= '3.12'"],
+			],
+		],
+		[
+			"the one fork a narrow specifier admits",
+			'{ name = "idna", specifier = "==3.11" }',
+			[
+				["idna==3.10", "python_full_version < '3.12'"],
+				["idna==3.11", undefined],
+			],
+		],
+	])("pins a workspace root's group requirement to %s", (_, requirement, roots) => {
+		const lock = lockOf("uv.lock", uvLock(rootGroup(requirement), FORKS));
+
+		expect.soft(lock.incomplete).toEqual([]);
+		expect
+			.soft(lock.roots.map((root) => [`${root.name}==${root.version}`, root.metadata.marker]))
+			.toEqual(roots);
+	});
+
+	it("follows the extras a workspace root's group asks for", () => {
+		const lock = lockOf(
+			"uv.lock",
+			uvLock(rootGroup('{ name = "requests", specifier = "==1.0.0", extras = ["socks"] }'), [
+				[
+					"requests",
+					`${REGISTRY}\n\n[package.optional-dependencies]\nsocks = [{ name = "pysocks" }]`,
+				],
+				["pysocks", REGISTRY],
+			]),
+		);
+
+		expect(pinned(lock.packages.get("requests@1.0.0")?.dependencies ?? [])).toEqual([
+			"pysocks==1.0.0",
+		]);
+	});
+
+	const TWO_MEMBERS = uvLock(`[manifest]\nmembers = ["a", "b"]`, [
+		["a", `source = { editable = "a" }\ndependencies = [{ name = "foo" }]`],
+		["b", `source = { editable = "b" }\ndependencies = [{ name = "bar" }]`],
+		["foo", `${REGISTRY}\ndependencies = [{ name = "helper" }]`],
+		["helper", `version = "1.0.0"\nsource = { git = "https://git.example/helper" }`],
+		["bar", `${REGISTRY}\ndependencies = [{ name = "gone" }]`],
+	]);
+
+	it("reports only the gaps and warnings of what the selected member reaches", () => {
+		const lock = lockOf("uv.lock", TWO_MEMBERS, { importer: "a" });
+
+		expect.soft(lock.incomplete).toEqual([]);
+		expect
+			.soft(lock.warnings)
+			.toEqual(["helper is pinned from git, which no index serves — not bundled"]);
+	});
+
+	it("names a project no index serves that a registry package reaches", () => {
+		expect(lockOf("uv.lock", TWO_MEMBERS, { importer: "a" }).unbundled).toEqual(["helper"]);
+	});
+
+	it("refuses one version of a project from two indexes", () => {
+		const content = uvLock("", [
+			["app", `source = { virtual = "." }\ndependencies = [{ name = "foo" }]`],
+			["foo", REGISTRY],
+			["foo", `version = "1.0.0"\nsource = { registry = "https://other.example/simple" }`],
+		]);
+
+		expect(failureOf("uv.lock", content)?.message).toContain(
+			"it pins foo 1.0.0 from two indexes, and packall reads one",
+		);
+	});
+});
+
+describe("pylock.toml, one version in several entries", () => {
+	it.each([
+		["win32", "linux"],
+		["linux", "win32"],
+	])("keeps the dependencies of every entry, %s's first", (first, second) => {
+		const lock = lockOf("pylock.toml", `lock-version = "1.0"\n${fooOn(first)}${fooOn(second)}`);
+
+		expect
+			.soft(pinned(lock.packages.get("foo@1.0")?.dependencies ?? []).toSorted())
+			.toEqual(["linux-helper==1.0", "win32-helper==1.0"]);
+		expect
+			.soft(lock.roots.find((root) => root.name === "foo")?.metadata.marker)
+			.toBe(`(sys_platform == '${first}') or (sys_platform == '${second}')`);
+	});
+});
 describe("other input files", () => {
 	it("requires no dependency with a marker, a direct reference or a uv source of its own", () => {
 		const result = read(

@@ -132,8 +132,9 @@ locks is refused rather than guessed at. Detection finds a `pylock.toml`, not a 
 <Callout type="info">
 	A `pyproject.toml`'s own dependency ranges are not read yet, so it bundles only through a lock.
 	With no lock found, a lock that does not cover it, or under `--lockfile off`, the run fails and
-	names the locks it looked for. A dependency in `[project].dependencies` with no marker that the
-	lock does not pin fails the run too.
+	names the locks it looked for. A dependency in `[project].dependencies` with no marker fails the
+	run too when the lock does not pin it for this project, or pins it only under a marker that
+	holds on none of `--python` and `--platform`.
 </Callout>
 
 A package pinned from version control, a directory or a URL is named in a warning and skipped,

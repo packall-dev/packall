@@ -8,6 +8,8 @@ import { REQUIRES_LABEL } from "../metadata/core-metadata.js";
 import { normalizeName } from "../names.js";
 import type { UvLock, UvPackage } from "../schemas/locks.js";
 import { decodeUvLock } from "../schemas/locks.js";
+import { parseSpecifier, satisfies } from "../versions.js";
+import { bothMarkers, mergeEdges } from "./edges.js";
 
 /** How a `uv.lock` is read. */
 export type UvLockOptions = {
@@ -41,11 +43,16 @@ const localPath = (pkg: UvPackage): string | undefined => {
 	return typeof path === "string" ? cleanPath(path) : undefined;
 };
 
-/** One dependency as a list holds it: a project's entry, or a workspace root's requirement. */
+/**
+ * One dependency as a list holds it. A project's entry names a version and a
+ * source where the lock holds several projects of the name; a workspace
+ * root's requirement has a `specifier` instead.
+ */
 type Entry = {
 	readonly name: string;
 	readonly version?: string | undefined;
 	readonly source?: Source | undefined;
+	readonly specifier?: string | undefined;
 	readonly marker?: string | undefined;
 	readonly extra?: ReadonlyArray<string> | undefined;
 };
@@ -64,14 +71,27 @@ type Origin = {
 	readonly visited: ReadonlySet<string>;
 };
 
-/** A lock's projects by name, and what reading its edges found. */
-type Graph = {
-	readonly byName: ReadonlyMap<string, ReadonlyArray<UvPackage>>;
+/** What reading some edges found: warnings, dependencies the lock does not pin, and projects no index serves. */
+type Found = {
 	readonly warnings: Set<string>;
 	readonly incomplete: Set<string>;
-	/** Set while the roots are read: the projects no index serves that they reach. */
-	readonly unbundled?: Set<string>;
+	readonly unbundled: Set<string>;
 };
+
+const nothingFound = (): Found => ({
+	warnings: new Set(),
+	incomplete: new Set(),
+	unbundled: new Set(),
+});
+
+/** A lock's projects by name, and where reading the current edges reports what it finds. */
+type Graph = {
+	readonly byName: ReadonlyMap<string, ReadonlyArray<UvPackage>>;
+	readonly found: Found;
+};
+
+/** A registry project's locked package, and what reading its edges found. */
+type Pinned = { readonly pkg: LockedPackage<PypiEdgeMetadata>; readonly found: Found };
 
 /**
  * Reads a `uv.lock`, already parsed from TOML.
@@ -82,7 +102,8 @@ type Graph = {
  * disk, such as a member, is followed through to that project's
  * dependencies, and so is one on a project from git, a path or a URL, which
  * is named in a warning. A registry project's edges are its dependencies and
- * those of each extra the lock asks for it with.
+ * those of each extra the lock asks for it with. The packages, and what
+ * reading them found, are those the roots reach.
  */
 export const parseUvLock = (
 	path: string,
@@ -97,22 +118,27 @@ export const parseUvLock = (
 	}
 
 	const all = lock.package ?? [];
-	const graph: Graph = { byName: indexByName(all), warnings: new Set(), incomplete: new Set() };
-	const unbundled = new Set<string>();
-	const roots = rootsOf({ ...graph, unbundled }, originsOf(path, lock, options));
-	const packages = reachedFrom(roots, packagesOf(graph, all));
+	const byName = indexByName(all);
+	const origins = originsOf(path, lock, options);
+	const atRoots = nothingFound();
+	const roots = rootsOf({ byName, found: atRoots }, origins);
+	const reached = reachedFrom(roots, packagesOf(path, byName, all, origins));
+	const found = [atRoots, ...[...reached.values()].map((each) => each.found)];
+	const every = (pick: (each: Found) => Set<string>) => [
+		...new Set(found.flatMap((each) => Array.from(pick(each)))),
+	];
 
 	return {
 		format: LockfileFormat.Uv,
 		lockfileVersion: String(lock.version),
 		path,
 		importer: options.importer,
-		packages,
+		packages: new Map([...reached].map(([key, each]) => [key, each.pkg])),
 		roots,
-		warnings: [...graph.warnings],
-		incomplete: [...graph.incomplete],
+		warnings: every((each) => each.warnings),
+		incomplete: every((each) => each.incomplete),
 		refresh: "Run `uv lock` to bring the lockfile up to date.",
-		unbundled: [...unbundled],
+		unbundled: every((each) => each.unbundled),
 	};
 };
 
@@ -133,30 +159,44 @@ const sameSource = (a: Source, b: Source): boolean => {
 };
 
 /**
- * The project a dependency names. uv writes its version and source only
- * where the lock holds several projects of that name.
+ * The projects a dependency names: the one its version and source pick, or
+ * for a workspace root's requirement, each version its specifier admits.
  */
-const targetOf = (graph: Graph, entry: Entry): UvPackage | undefined => {
+const targetsOf = (graph: Graph, entry: Entry): ReadonlyArray<UvPackage> => {
 	const { source, version } = entry;
 	const candidates = (graph.byName.get(normalizeName(entry.name)) ?? []).filter(
 		(candidate) =>
 			(source === undefined || sameSource(candidate.source, source)) &&
 			(version === undefined || candidate.version === version),
 	);
-	return candidates.length === 1 ? candidates[0] : undefined;
+	if (candidates.length <= 1 || entry.specifier === undefined) {
+		return candidates.length === 1 ? candidates : [];
+	}
+	const specifier = parseSpecifier(entry.specifier);
+	return specifier === undefined
+		? []
+		: candidates.filter(
+				(candidate) =>
+					candidate.version !== undefined && satisfies(candidate.version, specifier),
+			);
 };
 
-/** The extras anything in the lock asks of each project. */
+/** The extras anything in the lock, or a workspace root's group, asks of each project. */
 const extrasAskedOf = (
-	graph: Graph,
+	byName: Graph["byName"],
 	all: ReadonlyArray<UvPackage>,
+	origins: ReadonlyArray<Origin>,
 ): ReadonlyMap<UvPackage, ReadonlySet<string>> => {
+	const graph: Graph = { byName, found: nothingFound() };
+	const lists = [
+		...all.flatMap((pkg) =>
+			listsOf(pkg, Object.keys(pkg["optional-dependencies"] ?? {}), true),
+		),
+		...origins.flatMap((origin) => origin.lists),
+	];
 	const asked = new Map<UvPackage, Set<string>>();
-	for (const pkg of all) {
-		const lists = listsOf(pkg, Object.keys(pkg["optional-dependencies"] ?? {}), true);
-		for (const entry of lists.flatMap((list) => list.entries)) {
-			const target = targetOf(graph, entry);
-			if (target === undefined) continue;
+	for (const entry of lists.flatMap((list) => list.entries)) {
+		for (const target of targetsOf(graph, entry)) {
 			const extras = asked.get(target) ?? new Set();
 			for (const extra of entry.extra ?? []) extras.add(extra);
 			asked.set(target, extras);
@@ -165,24 +205,40 @@ const extrasAskedOf = (
 	return asked;
 };
 
-/** Every registry project the lock pins, with its edges. */
+/**
+ * Every registry project the lock pins, with its edges. Two projects of one
+ * name and version from different indexes are refused: the run reads one
+ * index, so it cannot tell which files the lock means.
+ */
 const packagesOf = (
-	graph: Graph,
+	path: string,
+	byName: Graph["byName"],
 	all: ReadonlyArray<UvPackage>,
-): ReadonlyMap<string, LockedPackage<PypiEdgeMetadata>> => {
-	const extrasAsked = extrasAskedOf(graph, all);
-	const packages = new Map<string, LockedPackage<PypiEdgeMetadata>>();
+	origins: ReadonlyArray<Origin>,
+): ReadonlyMap<string, Pinned> => {
+	const extrasAsked = extrasAskedOf(byName, all, origins);
+	const packages = new Map<string, Pinned>();
 	for (const pkg of all) {
 		const { version } = pkg;
 		if (!isRegistry(pkg) || version === undefined) continue;
 		const name = normalizeName(pkg.name);
+		const key = lockedKey(name, version);
+		if (packages.has(key)) {
+			throw new LockfileError(
+				path,
+				`it pins ${name} ${version} from two indexes, and packall reads one`,
+			);
+		}
+		const graph: Graph = { byName, found: nothingFound() };
 		const lists = listsOf(pkg, [...(extrasAsked.get(pkg) ?? [])], false);
-		packages.set(lockedKey(name, version), {
-			name,
-			version,
-			dependencies: mergeEdges(
-				edgesOf(graph, `${name}==${version}`, lists, new Set(), DIRECT),
-			),
+		const from = `${name}==${version}`;
+		packages.set(key, {
+			pkg: {
+				name,
+				version,
+				dependencies: mergeEdges(edgesOf(graph, from, lists, new Set(), DIRECT)),
+			},
+			found: graph.found,
 		});
 	}
 	return packages;
@@ -191,15 +247,15 @@ const packagesOf = (
 /** The packages `roots` reach, so a package only another member needs is left out. */
 const reachedFrom = (
 	roots: ReadonlyArray<LockedRoot<PypiEdgeMetadata>>,
-	packages: ReadonlyMap<string, LockedPackage<PypiEdgeMetadata>>,
-): ReadonlyMap<string, LockedPackage<PypiEdgeMetadata>> => {
-	const reached = new Map<string, LockedPackage<PypiEdgeMetadata>>();
+	packages: ReadonlyMap<string, Pinned>,
+): ReadonlyMap<string, Pinned> => {
+	const reached = new Map<string, Pinned>();
 	const queue = roots.map((root) => lockedKey(root.name, root.version));
 	for (let key = queue.pop(); key !== undefined; key = queue.pop()) {
-		const pkg = packages.get(key);
-		if (pkg === undefined || reached.has(key)) continue;
-		reached.set(key, pkg);
-		queue.push(...pkg.dependencies.map((edge) => lockedKey(edge.name, edge.version)));
+		const pinned = packages.get(key);
+		if (pinned === undefined || reached.has(key)) continue;
+		reached.set(key, pinned);
+		queue.push(...pinned.pkg.dependencies.map((edge) => lockedKey(edge.name, edge.version)));
 	}
 	return reached;
 };
@@ -248,7 +304,12 @@ const workspaceOrigin = (lock: UvLock): ReadonlyArray<Origin> => {
 	const lists = groups.map(([group, requirements]) => ({
 		label: `group ${group}`,
 		optional: true,
-		entries: requirements.map(({ name, marker, extras }) => ({ name, marker, extra: extras })),
+		entries: requirements.map(({ name, specifier, marker, extras }) => ({
+			name,
+			specifier: specifier ?? "",
+			marker,
+			extra: extras,
+		})),
 	}));
 	return [{ name: "the workspace root", lists, visited: new Set() }];
 };
@@ -264,42 +325,6 @@ const rootsOf = (
 		),
 	);
 
-/** Either of two markers. An edge with none holds everywhere, and so does the merge. */
-const eitherMarker = (a: string | undefined, b: string | undefined): string | undefined =>
-	a === undefined || b === undefined ? undefined : a === b ? a : `(${a}) or (${b})`;
-
-/**
- * One edge to each package, where several paths reach it. The merged edge
- * holds where any of them does, is optional only if all of them are, and asks
- * for every extra any of them asks for.
- */
-const mergeEdges = (
-	edges: ReadonlyArray<LockedEdge<PypiEdgeMetadata>>,
-): ReadonlyArray<LockedEdge<PypiEdgeMetadata>> => {
-	const merged = new Map<string, LockedEdge<PypiEdgeMetadata>>();
-	for (const edge of edges) {
-		const key = lockedKey(edge.name, edge.version);
-		const seen = merged.get(key);
-		merged.set(
-			key,
-			seen === undefined
-				? edge
-				: {
-						...seen,
-						optional: seen.optional && edge.optional,
-						metadata: {
-							...seen.metadata,
-							extras: [
-								...new Set([...seen.metadata.extras, ...edge.metadata.extras]),
-							],
-							marker: eitherMarker(seen.metadata.marker, edge.metadata.marker),
-						},
-					},
-		);
-	}
-	return [...merged.values()];
-};
-
 /** What the path to a dependency list asks of the edges in it. */
 type Via = { readonly marker: string | undefined; readonly optional: boolean };
 
@@ -309,9 +334,11 @@ const DIRECT: Via = { marker: undefined, optional: false };
 const listKey = (pkg: UvPackage, list: DependencyList): string =>
 	`${pkg.name}@${pkg.version ?? ""} ${list.label}`;
 
-/** Both markers, where both are given. */
-const bothMarkers = (a: string | undefined, b: string | undefined): string | undefined =>
-	a === undefined ? b : b === undefined ? a : `(${a}) and (${b})`;
+/** Where one of several versions of a project installs, as its `resolution-markers` say. */
+const forkMarker = (pkg: UvPackage): string | undefined => {
+	const markers = pkg["resolution-markers"] ?? [];
+	return markers.length <= 1 ? markers[0] : markers.map((marker) => `(${marker})`).join(" or ");
+};
 
 /**
  * The edges of `lists`, out of the project `from` names. A dependency on a
@@ -328,24 +355,31 @@ const edgesOf = (
 	via: Via,
 ): ReadonlyArray<LockedEdge<PypiEdgeMetadata>> =>
 	lists.flatMap((list) =>
-		list.entries.flatMap((entry) => edgesTo(graph, from, list, entry, visited, via)),
+		list.entries.flatMap((entry) => {
+			const targets = targetsOf(graph, entry);
+			if (targets.length === 0) graph.found.incomplete.add(`${from} → ${entry.name}`);
+			const marker = bothMarkers(via.marker, entry.marker);
+			const optional = via.optional || list.optional;
+			return targets.flatMap((target) =>
+				edgesTo(graph, from, list, entry, target, visited, {
+					marker: targets.length > 1 ? bothMarkers(marker, forkMarker(target)) : marker,
+					optional,
+				}),
+			);
+		}),
 	);
 
+/** The edge to `target`, or for a project no index serves, the edges through it. */
 const edgesTo = (
 	graph: Graph,
 	from: string,
 	list: DependencyList,
 	entry: Entry,
+	target: UvPackage,
 	visited: ReadonlySet<string>,
 	via: Via,
 ): ReadonlyArray<LockedEdge<PypiEdgeMetadata>> => {
-	const target = targetOf(graph, entry);
-	if (target === undefined) {
-		graph.incomplete.add(`${from} → ${entry.name}`);
-		return [];
-	}
-	const marker = bothMarkers(via.marker, entry.marker);
-	const optional = via.optional || list.optional;
+	const { marker, optional } = via;
 	const { version } = target;
 	if (isRegistry(target) && version !== undefined) {
 		return [
@@ -359,9 +393,9 @@ const edgesTo = (
 			},
 		];
 	}
-	graph.unbundled?.add(normalizeName(target.name));
+	graph.found.unbundled.add(normalizeName(target.name));
 	if (!isLocal(target)) {
-		graph.warnings.add(
+		graph.found.warnings.add(
 			`${target.name} is pinned from ${sourceKind(target.source)}, which no index serves — not bundled`,
 		);
 	}
@@ -369,7 +403,7 @@ const edgesTo = (
 		(each) => !visited.has(listKey(target, each)),
 	);
 	const path = new Set([...visited, ...unvisited.map((each) => listKey(target, each))]);
-	return edgesOf(graph, from, unvisited, path, { marker, optional });
+	return edgesOf(graph, from, unvisited, path, via);
 };
 
 /**

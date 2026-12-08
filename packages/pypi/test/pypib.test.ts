@@ -660,8 +660,14 @@ describe("pypib --file with a lock", () => {
 	});
 
 	it.each([
-		[[], "is read only through a lockfile, and none sits beside it or above it"],
-		[["--lockfile", "off"], "is read only through a lockfile, and --lockfile off was given"],
+		[
+			[],
+			"is read only through a lockfile, and none sits beside it or above it.\n  Looked for: pylock.toml, uv.lock\n",
+		],
+		[
+			["--lockfile", "off"],
+			"is read only through a lockfile, and --lockfile off was given.\n  Lockfiles it reads: pylock.toml, uv.lock\n",
+		],
 	])("refuses a pyproject.toml no lock pins, with %j", async (flags, message) => {
 		const file = await write("pyproject.toml", PYPROJECT);
 		const { printed, log } = await pypib(["--file", file, ...flags, "--dry-run"]);
@@ -701,5 +707,43 @@ describe("pypib --file with a lock", () => {
 		const { printed } = await pypib(["--file", file, "--dry-run"]);
 
 		expect(printed).toContain("declares 1 dependency it does not pin:\n    six\n");
+	});
+
+	it("names a dependency the pyproject.toml declares that the lock pins only where the run does not reach", async () => {
+		await write(
+			"pylock.toml",
+			pylock(PINS) +
+				`\n[[packages]]\nname = "ruff"\nversion = "0.15.0"\nmarker = "sys_platform == 'win32'"\n`,
+		);
+		const file = await write(
+			"pyproject.toml",
+			PYPROJECT.replace(`["requests>=2"]`, `["requests>=2", "ruff"]`),
+		);
+		const { printed } = await pypib(["--file", file, "--platform", "linux-x64", "--dry-run"]);
+
+		expect(printed).toContain("declares 1 dependency it does not pin:\n    ruff\n");
+	});
+
+	it("does not offer --lockfile off for a lock passed by itself", async () => {
+		const file = await write(
+			"uv.lock",
+			UV_LOCK.replace(
+				'dependencies = [{ name = "six" }]',
+				'dependencies = [{ name = "gone" }]',
+			),
+		);
+		const { printed } = await pypib(["--file", file, "--dry-run"]);
+
+		expect.soft(printed).toContain("other → gone");
+		expect.soft(printed).not.toContain("--lockfile off");
+	});
+
+	it("says what is wrong with a lock above a pyproject.toml read only through it", async () => {
+		await write("uv.lock", "version = 1\npackage = [\n");
+		const file = await write("packages/app/pyproject.toml", PYPROJECT);
+		const { printed } = await pypib(["--file", file, "--dry-run"]);
+
+		expect.soft(printed).toContain("not valid TOML");
+		expect.soft(printed).not.toContain("does not cover");
 	});
 });

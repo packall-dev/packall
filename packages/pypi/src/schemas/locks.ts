@@ -18,6 +18,7 @@ const UvDependencySchema = Schema.Struct({
 /** One requirement of a workspace root that is not a project, as `[manifest]` records it. */
 const UvRequirementSchema = Schema.Struct({
 	name: Schema.NonEmptyString,
+	specifier: Schema.optional(Schema.String),
 	marker: Schema.optional(Schema.String),
 	extras: Schema.optional(Schema.Array(Schema.String)),
 });
@@ -38,12 +39,15 @@ const UvDependencyGroupsSchema = Schema.Record(Schema.String, Schema.Array(UvDep
 /**
  * One `[[package]]` of a `uv.lock`. `source` has one key, which says where the
  * project comes from: `registry`, `editable`, `virtual`, `directory`, `path`,
- * `git` or `url`. A project on disk may have no `version`.
+ * `git` or `url`. A project on disk may have no `version`. Where the lock
+ * holds several versions of a project, `resolution-markers` says where each
+ * one installs.
  */
 const UvPackageSchema = Schema.Struct({
 	name: Schema.NonEmptyString,
 	version: Schema.optional(Schema.String),
 	source: Schema.Record(Schema.String, Schema.Unknown),
+	"resolution-markers": Schema.optional(Schema.Array(Schema.String)),
 	dependencies: Schema.optional(Schema.Array(UvDependencySchema)),
 	"optional-dependencies": Schema.optional(UvDependencyGroupsSchema),
 	"dev-dependencies": Schema.optional(UvDependencyGroupsSchema),

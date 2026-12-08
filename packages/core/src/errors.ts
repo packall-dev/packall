@@ -147,6 +147,7 @@ export class LockfileOutOfDateError extends BundlerErrorBase {
 			/** The registry that answered for the package. Absent means `registry`. */
 			readonly registry?: string | undefined;
 		}>,
+		resolvesFresh = true,
 	) {
 		const elsewhere = (entry: { readonly registry?: string | undefined }): string =>
 			entry.registry === undefined || entry.registry === registry
@@ -163,8 +164,10 @@ export class LockfileOutOfDateError extends BundlerErrorBase {
 		super(
 			`${path} pins ${missing.length} version${missing.length === 1 ? "" : "s"} ` +
 				`that ${registry} does not serve:\n${shown}${rest}\n` +
-				`  Refresh the lockfile against this registry, or pass --lockfile off to\n` +
-				`  resolve version ranges fresh instead.`,
+				(resolvesFresh
+					? `  Refresh the lockfile against this registry, or pass --lockfile off to\n` +
+						`  resolve version ranges fresh instead.`
+					: `  Refresh the lockfile against this registry.`),
 		);
 		this.path = path;
 		this.registry = registry;

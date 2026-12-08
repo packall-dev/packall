@@ -29,8 +29,12 @@ export type ResolvedInput = {
 	readonly lockfilePath?: string | undefined;
 	/** Names the accompanying package.json declares, cross-checked against it. */
 	readonly declared?: ReadonlyArray<string> | undefined;
-	/** Whether the file names no specs, so it bundles only through `lockfile`. */
-	readonly lockOnly?: boolean | undefined;
+	/**
+	 * Whether `--lockfile off` would resolve the file's version ranges instead
+	 * of `lockfile`: true for a manifest that names specs, false for a lockfile
+	 * passed by itself and for a manifest read only through its lockfile.
+	 */
+	readonly resolvesFresh?: boolean | undefined;
 	/**
 	 * Whether detection had something to decide.
 	 *
@@ -62,7 +66,7 @@ export const collectInput = (
 		let lockfilePath: string | undefined;
 		let declared: ReadonlyArray<string> | undefined;
 		let detectionRan = false;
-		let lockOnly = false;
+		let resolvesFresh = false;
 		let fromFile: ReadonlyArray<PackageSpec> = [];
 
 		if (filePath !== undefined) {
@@ -83,7 +87,8 @@ export const collectInput = (
 				detectionRan = true;
 				// A manifest that names no specs is one whose ranges are not read,
 				// which bundles only through its lockfile.
-				lockOnly = parsed.specs.length === 0;
+				const lockOnly = parsed.specs.length === 0;
+				resolvesFresh = !lockOnly;
 				const pinned = yield* pinFromLockfile(
 					config,
 					filePath,
@@ -128,7 +133,7 @@ export const collectInput = (
 			lockfile,
 			lockfilePath,
 			declared,
-			lockOnly,
+			resolvesFresh,
 			detectionRan,
 		};
 	});
