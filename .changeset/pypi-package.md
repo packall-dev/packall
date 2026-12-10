@@ -105,7 +105,8 @@ workspace member's dependencies alone from a `uv.lock` above it, and fails when 
 lock missing one of the `[project].dependencies` without a marker, a direct reference or a
 `[tool.uv.sources]` entry fails the run. With no lock, a `pyproject.toml` resolves its own ranges:
 `[project].dependencies`, every extra, every group in `[dependency-groups]` unless `--prod` is
-given, and `[build-system].requires`. One with no dependencies of its own, such as a workspace
+given, and `[build-system].requires`, with a warning for the dependencies `[project].dynamic`
+leaves to the build backend. One with no dependencies of its own, such as a workspace
 root, fails without a lock, or under `--lockfile off`. `--lockfile` takes `pylock` and `uv`. A
 lock's markers are evaluated, and its wheels kept, for the interpreters and platforms the run
 resolves for. Without `--python`, the `requires-python` of a `pyproject.toml`, a `pylock.toml` or
@@ -117,7 +118,8 @@ requirement on each line, with `-r` adding another file's requirements and `-c` 
 versions of every package the run reaches, each relative to the file that names it. A file whose
 every requirement is pinned with `==` and `--hash` reads as a lock with no edges, and a package's
 files are kept only where their sha256 is one its line lists. `-e`, a path, a URL, a direct
-reference and the index options are warnings. No lockfile pins a requirements file, so
+reference and the index options are warnings. A list of specs written `name@1.0` is not read as one.
+No lockfile pins a requirements file, so
 `--lockfile` with a manager or a path is refused.
 
 A `poetry.lock` or a `pdm.lock` is refused, naming the locks that are read. A `Pipfile`, a

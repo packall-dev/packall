@@ -20,7 +20,7 @@ import { parsePylock } from "./lockfile/pylock.js";
 import { parseUvLock } from "./lockfile/uv.js";
 import type { PypiEdgeMetadata } from "./metadata/core-metadata.js";
 import { REQUIRES_LABEL } from "./metadata/core-metadata.js";
-import { normalizeName } from "./names.js";
+import { formatPin, normalizeName } from "./names.js";
 import type { Requirement } from "./requirement.js";
 import { parseRequirement } from "./requirement.js";
 import type { RequirementLine } from "./requirements-file.js";
@@ -37,8 +37,11 @@ export type PypiInputFileOptions = InputFileOptions & {
 	readonly includeDev: boolean;
 };
 
-/** A file name that says its content is TOML, so a parse failure is the file's fault. */
-const TOML_NAME_RE = /(?:\.toml|\.lock)$/i;
+/**
+ * A file name that says its content is TOML, so a parse failure is the file's
+ * fault. Any other `.lock` may be a requirements file.
+ */
+const TOML_NAME_RE = /(?:\.toml|(?:^|[\\/])(?:uv|poetry|pdm)\.lock)$/i;
 
 /** What a lock of requirements pinned with `==` and `--hash` calls its tool. */
 const REQUIREMENTS_FORMAT = "requirements";
@@ -69,9 +72,9 @@ const requiresPythonOf = (document: Record<string, unknown>): string | undefined
  * `pyproject.toml`, or any other text as a requirements file.
  *
  * Throws `UnrecognizedInputFileError` for JSON that is not a `Pipfile.lock`,
- * for TOML in a `.toml` or `.lock` file that is none of them, and for text no
- * line of which reads. Throws `InvalidInputFileError` for an empty file, for a
- * `.toml` or `.lock` file that is not TOML, for a `poetry.lock`, a `pdm.lock`,
+ * for TOML in a `.toml` file or a uv, Poetry or PDM lock that is none of them,
+ * and for text no line of which reads. Throws `InvalidInputFileError` for an
+ * empty file, for a `.toml` file or one of those locks that is not TOML, for a `poetry.lock`, a `pdm.lock`,
  * a `Pipfile`, a `Pipfile.lock`, Python code such as a `setup.py`, and a
  * `pyproject.toml` whose dependencies only Poetry declares, each naming what
  * to pass instead, and for a requirements file with a line that does not read
@@ -251,6 +254,15 @@ const whyNotBundled = (
 	return undefined;
 };
 
+/** A warning for each table of dependencies `[project].dynamic` leaves to the build backend. */
+const dynamicWarnings = (dynamic: ReadonlyArray<string>): Array<string> =>
+	["dependencies", "optional-dependencies"].flatMap((field) =>
+		dynamic.includes(field)
+			? `[project].dynamic: the build backend fills ${field}, which packall does not run — ` +
+				"not bundled. Pass the project's lock, or the file the backend reads them from."
+			: [],
+	);
+
 /** Whether Poetry declares the project's dependencies and PEP 621 does not. */
 const declaredByPoetry = (pyproject: Pyproject | undefined): boolean =>
 	pyproject?.project?.dependencies === undefined &&
@@ -267,7 +279,8 @@ const declaredByPoetry = (pyproject: Pyproject | undefined): boolean =>
  *
  * `required` holds the names of `[project].dependencies` that every lock of
  * the project pins from an index: those without a marker, a direct reference
- * or a uv source of their own.
+ * or a uv source of their own. A table `[project].dynamic` names is filled by
+ * the build backend, which is not run, so it is a warning.
  */
 const fromPyproject = (
 	filePath: string,
@@ -288,7 +301,7 @@ const fromPyproject = (
 	const { sourced, unindexed } = sourcesOf(pyproject);
 
 	const specs: Array<PackageSpec> = [];
-	const warnings: Array<string> = [];
+	const warnings = dynamicWarnings(project?.dynamic ?? []);
 	for (const [table, lines] of rootTablesOf(pyproject, options.includeDev)) {
 		for (const line of lines) {
 			const requirement = parseRequirement(line);
@@ -385,7 +398,7 @@ const fromPinnedRequirements = (
 	}));
 	const hashes = new Map<string, ReadonlyArray<string>>();
 	for (const { line, version } of pins) {
-		const key = `${line.requirement.name}==${version}`;
+		const key = formatPin(line.requirement.name, version);
 		hashes.set(key, [...new Set([...(hashes.get(key) ?? []), ...line.hashes])]);
 	}
 	const lockfile: LockedTree<PypiEdgeMetadata> = {

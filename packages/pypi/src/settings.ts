@@ -1,10 +1,12 @@
-import type { PypiEcosystemOptions } from "./ecosystem.js";
-
-/** What an input file says that changes how `PypiEcosystem` resolves the run. */
-export type PypiFileOptions = Pick<
-	PypiEcosystemOptions,
-	"requiresPython" | "constraints" | "hashes"
->;
+/**
+ * What an input file says that changes how `PypiEcosystem` resolves the run:
+ * the options of `PypiEcosystemOptions` of the same names.
+ */
+export type PypiFileOptions = {
+	readonly requiresPython?: string | undefined;
+	readonly constraints?: ReadonlyArray<string> | undefined;
+	readonly hashes?: ReadonlyMap<string, ReadonlyArray<string>> | undefined;
+};
 
 /**
  * An input file's `settings`, as PyPI's reader gives them and its plugin takes

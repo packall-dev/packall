@@ -36,7 +36,7 @@ import { parseInputFile } from "./input-file.js";
 import type { MarkerEnvironment } from "./marker.js";
 import { evaluateMarker, parseMarker } from "./marker.js";
 import type { PypiEdgeMetadata } from "./metadata/core-metadata.js";
-import { normalizeName } from "./names.js";
+import { formatPin, normalizeName } from "./names.js";
 import { platformMarkersOf } from "./platform-markers.js";
 import type { PypiManifest, PypiPackageMetadata, PypiPackument } from "./project-page.js";
 import type { PythonTarget } from "./python.js";
@@ -495,7 +495,7 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 	}
 
 	formatPackage(name: string, version: string): string {
-		return `${name}==${version}`;
+		return formatPin(name, version);
 	}
 
 	/**

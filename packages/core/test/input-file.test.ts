@@ -24,6 +24,7 @@ const files: Readonly<Record<string, string>> = {
 	"dir/more/two.txt": "-r one.txt",
 	"/abs.txt": "alpha",
 	"dir/broken.txt": "-r gone.txt",
+	"dir/self.txt": "-r self.txt",
 };
 
 const fileSystem = Layer.merge(
@@ -51,7 +52,11 @@ describe("readInputFile", () => {
 
 		expect.soft(result.specs.map((spec) => spec.name)).toEqual(["alpha", "beta"]);
 		expect.soft(main.files).toEqual([
-			{ filePath: "deps.fake", content: "alpha@1.2.3\nbeta", options: { importer: "member" } },
+			{
+				filePath: "deps.fake",
+				content: "alpha@1.2.3\nbeta",
+				options: { importer: "member", included: expect.any(Function) },
+			},
 		]);
 		expect.soft(other.files).toEqual([]);
 	});
@@ -101,6 +106,20 @@ describe("readInputFile", () => {
 		expect.soft(included?.("dir/top.txt", "unread.txt")).toBeUndefined();
 		expect.soft(included?.("dir/more/one.txt", "../top.txt")?.path).toBe("dir/top.txt");
 		expect.soft(main.files.map((file) => file.filePath)).toEqual(["dir/top.txt"]);
+	});
+
+	it("finds a file that includes only itself", async () => {
+		const main = new IncludingEcosystem("main");
+		await Effect.runPromise(
+			readInputFile("dir/self.txt", makeEcosystems(main, []), {}).pipe(
+				Effect.provide(fileSystem),
+				Effect.ignore,
+			),
+		);
+
+		expect(main.files[0]?.options.included?.("dir/self.txt", "self.txt")?.path).toBe(
+			"dir/self.txt",
+		);
 	});
 
 	it("fails naming an included file that is missing", async () => {

@@ -1,4 +1,4 @@
-import type { IncludedFile } from "@packall/core";
+import type { InputFileOptions } from "@packall/core";
 import { InvalidInputFileError, UnrecognizedInputFileError } from "@packall/core";
 import type { Requirement } from "./requirement.js";
 import { parseRequirement } from "./requirement.js";
@@ -36,7 +36,8 @@ const linesOf = (file: string, content: string): ReadonlyArray<Line> => {
 	let start = 1;
 	for (const [index, raw] of content.split(/\r?\n/).entries()) {
 		if (pending === "") start = index + 1;
-		if (raw.endsWith("\\")) {
+		// A comment line is never continued, even when it ends in `\`.
+		if (raw.endsWith("\\") && !/^\s*#/.test(raw)) {
 			pending += raw.slice(0, -1);
 			continue;
 		}
@@ -101,6 +102,9 @@ type Read =
 	| { readonly _tag: "Skip" }
 	| { readonly _tag: "Unreadable" };
 
+// `name@1.0` with no URL after the `@`, or `@scope/name`.
+const FOREIGN_SPEC_RE = /^(?:@|[^\s@:]+@[^\s:]*$)/;
+
 const where = (line: Line): string => `${line.file}:${line.number}`;
 
 const readOption = (line: Line): Read => {
@@ -161,25 +165,30 @@ const readLine = (line: Line): Read =>
  * options and `--require-hashes`. A line ending in `\` goes on on the next,
  * and `#` starts a comment at the start of a line or after whitespace. `-r`
  * adds a file's requirements, and `-c` a file whose every line is a
- * constraint, each found through `included` and each read once.
+ * constraint, each found through `included` and each read once as each.
+ * A file `-c` includes adds constraints with its own `-c` lines and
+ * requirements with its `-r` lines.
  *
  * An editable install, a path, a URL, a direct reference and an index option
  * are warnings, and so is any other option.
  *
  * Throws `UnrecognizedInputFileError` when no line reads, and
  * `InvalidInputFileError` naming the first line that does not when some do,
- * or naming a file it includes that was not read.
+ * or naming a file it includes that was not read. A line of the file itself
+ * written `name@1.0`, with no URL after the `@`, or starting with `@`, is a
+ * spec no requirements file holds, so a file with one is not recognised.
  */
 export const readRequirementsFile = (
 	filePath: string,
 	content: string,
-	included: ((from: string, path: string) => IncludedFile | undefined) | undefined,
+	included: InputFileOptions["included"],
 ): RequirementsFile => {
 	const requirements: Array<RequirementLine> = [];
 	const constraints: Array<RequirementLine> = [];
 	const warnings: Array<string> = [];
 	const unreadable: Array<Line> = [];
-	const seen = new Set([filePath]);
+	// A file is read once as requirements and once as constraints at most.
+	const seen = new Set([`-r ${filePath}`]);
 	let read = 0;
 
 	const include = (line: Line, path: string, asConstraints: boolean): void => {
@@ -190,8 +199,9 @@ export const readRequirementsFile = (
 				`${where(line)} includes ${path}, which was not read`,
 			);
 		}
-		if (seen.has(found.path)) return;
-		seen.add(found.path);
+		const key = `${asConstraints ? "-c" : "-r"} ${found.path}`;
+		if (seen.has(key)) return;
+		seen.add(key);
 		readFile(found.path, found.content, asConstraints);
 	};
 
@@ -205,7 +215,7 @@ export const readRequirementsFile = (
 				(asConstraints ? constraints : requirements).push(result.line);
 			}
 			if (result._tag === "Include") {
-				include(line, result.path, asConstraints || result.constraints);
+				include(line, result.path, result.constraints);
 			}
 		}
 	}
@@ -213,7 +223,10 @@ export const readRequirementsFile = (
 	readFile(filePath, content, false);
 	const [first] = unreadable;
 	if (first !== undefined) {
-		if (read === 0) throw new UnrecognizedInputFileError(filePath);
+		const foreign = unreadable.some(
+			(line) => line.file === filePath && FOREIGN_SPEC_RE.test(line.text),
+		);
+		if (read === 0 || foreign) throw new UnrecognizedInputFileError(filePath);
 		throw new InvalidInputFileError(
 			filePath,
 			`${where(first)}: "${first.text}" is not a requirement`,

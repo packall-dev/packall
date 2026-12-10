@@ -146,6 +146,9 @@ locks is refused rather than guessed at. Detection finds a `pylock.toml`, not a 
 A package pinned from version control, a directory or a URL is named in a warning and skipped,
 since no index serves it.
 
+Dependencies that `[project].dynamic` leaves to the build backend bundle only through a lock, since
+packall does not run the backend. Without one, a warning names them.
+
 Without `--python`, a project's `requires-python` narrows the interpreters, in a
 `pyproject.toml`, a `pylock.toml` or a `uv.lock`, and the run says so:
 

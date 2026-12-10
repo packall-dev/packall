@@ -91,7 +91,7 @@ const PylockSchema = Schema.Struct({
 
 /**
  * The parts of a `pyproject.toml` packall reads: its PEP 621 dependencies,
- * extras and `requires-python`, its PEP 735 development groups, its build
+ * extras, `requires-python` and the fields its build backend fills, its PEP 735 development groups, its build
  * requirements, the projects uv takes from somewhere other than an index, and
  * whether Poetry declares its dependencies. A group holds requirements and
  * `{ include-group = "…" }` tables, kept unread.
@@ -103,6 +103,7 @@ const PyprojectSchema = Schema.Struct({
 			dependencies: tolerant(StringArraySchema),
 			"optional-dependencies": tolerant(Schema.Record(Schema.String, StringArraySchema)),
 			"requires-python": tolerant(Schema.String),
+			dynamic: tolerant(StringArraySchema),
 		}),
 	),
 	"dependency-groups": tolerant(Schema.Record(Schema.String, StringArraySchema)),

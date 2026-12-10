@@ -953,6 +953,8 @@ describe("collectInput", () => {
 		["requirements.txt", true],
 		["pyproject.toml", true],
 		["settings.toml", false],
+		["approved.txt", false],
+		["extra.txt", false],
 	])("refuses %s under npm, naming PyPI where PyPI reads it: %j", async (file, named) => {
 		const message = await collect(
 			{ ...config, file: Option.some(file) },

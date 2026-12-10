@@ -92,14 +92,10 @@ export const readInputFile = (
 		const content = yield* readInputContent(filePath);
 		const ecosystem = ecosystems.default;
 		const included = yield* readIncluded(filePath, content, ecosystem);
-		const withIncluded: InputFileOptions =
-			included.size === 1
-				? options
-				: {
-						...options,
-						included: (from, written) =>
-							included.get(includedPath(from, written, path)),
-					};
+		const withIncluded: InputFileOptions = {
+			...options,
+			included: (from, written) => included.get(includedPath(from, written, path)),
+		};
 		return yield* Effect.fromResult(ecosystem.readInputFile(filePath, content, withIncluded));
 	});
 

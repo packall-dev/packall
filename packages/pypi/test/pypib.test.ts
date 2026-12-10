@@ -855,6 +855,21 @@ describe("pypib --file with a lock", () => {
 		expect.soft(printed).not.toContain("--lockfile off");
 	});
 
+	it.each([
+		["the lock's", PYPROJECT, ">=3.12"],
+		[
+			"the pyproject.toml's over the lock's",
+			PYPROJECT.replace("dependencies", 'requires-python = ">=3.11"\ndependencies'),
+			">=3.11",
+		],
+	])("narrows the default interpreters to %s requires-python", async (_, pyproject, from) => {
+		await write("pylock.toml", `requires-python = ">=3.12"\n${pylock(PINS)}`);
+		const file = await write("pyproject.toml", pyproject);
+		const { printed } = await pypib(["--file", file, "--dry-run"]);
+
+		expect(printed).toContain(`from requires-python ${from},`);
+	});
+
 	it("says what is wrong with a lock above a pyproject.toml read only through it", async () => {
 		await write("uv.lock", "version = 1\npackage = [\n");
 		const file = await write("packages/app/pyproject.toml", WORKSPACE_ROOT);
@@ -947,13 +962,27 @@ describe("pypib --file with a manifest", () => {
 		expect.soft(log).toEqual([]);
 	});
 
-	it("narrows the default interpreters to a pyproject.toml's requires-python, and says so", async () => {
+	it("resolves a requirements file, not the lock beside it", async () => {
+		await write("pylock.toml", pylock(PINS));
+		const file = await write("requirements.txt", "idna==3.20\n");
+		const { printed } = await pypib(["--file", file, "--dry-run", "--json"]);
+
+		expect(bundled(printed)).toEqual(["idna==3.20"]);
+	});
+
+	it("narrows the default interpreters to a pyproject.toml's requires-python, says so, and records it", async () => {
+		const out = join(dir, "out");
 		const file = await write(
 			"pyproject.toml",
 			PYPROJECT.replace("dependencies", 'requires-python = ">=3.11"\ndependencies'),
 		);
-		const { printed } = await pypib(["--file", file, "--dry-run"]);
+		const { printed } = await pypib(["--file", file, "--layout", "flat", "--out", out]);
+		const manifest = JSON.parse(await readFile(join(out, "bundle-manifest.json"), "utf8"));
 
-		expect(printed).toContain("python: 3.11–3.15 from requires-python >=3.11,");
+		expect.soft(printed).toContain("python: 3.11–3.15 from requires-python >=3.11,");
+		expect.soft(manifest.options.pythonFrom).toBe("requires-python");
+		expect
+			.soft(manifest.options.python.toSorted())
+			.toEqual(["3.11", "3.12", "3.13", "3.14", "3.15"]);
 	});
 });
