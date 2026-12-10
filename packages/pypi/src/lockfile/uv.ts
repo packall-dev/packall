@@ -325,24 +325,23 @@ const workspaceOrigin = (lock: UvLock): ReadonlyArray<Origin> => {
 	const groups = Object.entries(lock.manifest?.["dependency-groups"] ?? {});
 	if (groups.length === 0) return [];
 	// The overrides on a project replace every requirement on it, the group's
-	// too, and each holds where its own marker does.
-	const overrides = new Map<string, Array<{ specifier?: string; marker?: string }>>();
+	// too. Where each version installs is what the lock resolved, in the
+	// version's `resolution-markers`, not the override's marker.
+	const overrides = new Map<string, Array<string | undefined>>();
 	for (const override of lock.manifest?.overrides ?? []) {
 		const name = normalizeName(override.name);
-		overrides.set(name, [...(overrides.get(name) ?? []), override]);
+		overrides.set(name, [...(overrides.get(name) ?? []), override.specifier]);
 	}
 	const lists = groups.map(([group, requirements]) => ({
 		label: `group ${group}`,
 		optional: true,
 		entries: requirements.flatMap(({ name, specifier, marker, extras }) =>
-			(overrides.get(normalizeName(name)) ?? [{ specifier, marker: undefined }]).map(
-				(override) => ({
-					name,
-					specifier: override.specifier ?? "",
-					marker: bothMarkers(marker, override.marker),
-					extra: extras,
-				}),
-			),
+			(overrides.get(normalizeName(name)) ?? [specifier]).map((replaced) => ({
+				name,
+				specifier: replaced ?? "",
+				marker,
+				extra: extras,
+			})),
 		),
 	}));
 	return [{ name: "the workspace root", lists, visited: new Set() }];

@@ -545,29 +545,37 @@ describe("uv.lock, what the selected roots reach", () => {
 		expect(lock.incomplete).toEqual([]);
 	});
 
-	it("pins a group requirement to each override, under the override's marker", () => {
+	it.each([
+		[
+			"each override, under the fork it resolved to",
+			`overrides = [{ name = "idna", specifier = "==3.10", marker = "python_full_version < '3.12'" }, { name = "idna", specifier = "==3.11", marker = "python_full_version >= '3.12'" }]`,
+			FORKS.slice(1),
+			[
+				["idna==3.10", "python_full_version < '3.12'"],
+				["idna==3.11", "python_full_version >= '3.12'"],
+			],
+		],
+		[
+			"a marked override everywhere the lock resolved it",
+			`overrides = [{ name = "idna", specifier = "==3.11", marker = "python_full_version >= '3.13'" }]`,
+			[
+				["idna", `version = "3.11"\nsource = { registry = "https://pypi.org/simple" }`],
+			] as const,
+			[["idna==3.11", undefined]],
+		],
+	])("pins a group requirement to %s", (_, overrides, packages, roots) => {
 		const lock = lockOf(
 			"uv.lock",
 			uvLock(
-				`[manifest]\nmembers = ["app"]\noverrides = [{ name = "idna", specifier = "==3.10", marker = "python_full_version < '3.12'" }, { name = "idna", specifier = "==3.11", marker = "python_full_version >= '3.12'" }]\n\n[manifest.dependency-groups]\ndev = [{ name = "idna" }]`,
-				FORKS,
+				`[manifest]\nmembers = ["app"]\n${overrides}\n\n[manifest.dependency-groups]\ndev = [{ name = "idna", specifier = "==3.10" }]`,
+				[["app", `source = { editable = "app" }`], ...packages],
 			),
 		);
 
 		expect.soft(lock.incomplete).toEqual([]);
 		expect
 			.soft(lock.roots.map((root) => [`${root.name}==${root.version}`, root.metadata.marker]))
-			.toEqual([
-				// The app member's own requirement on idna 3.10 merges in.
-				[
-					"idna==3.10",
-					"(python_full_version < '3.12') or ((python_full_version < '3.12') and (python_full_version < '3.12'))",
-				],
-				[
-					"idna==3.11",
-					"(python_full_version >= '3.12') and (python_full_version >= '3.12')",
-				],
-			]);
+			.toEqual(roots);
 	});
 
 	it("follows the extras a workspace root's group asks for", () => {
