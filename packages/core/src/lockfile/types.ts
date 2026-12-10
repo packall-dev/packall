@@ -23,6 +23,16 @@ export type LockedRoot<Metadata = unknown> = LockedEdge<Metadata> & {
 	readonly specifier?: string | undefined;
 };
 
+/**
+ * A project a lockfile pins from somewhere the registry does not serve. The
+ * run reaches it where it reaches `from`, the key of the locked package the
+ * edge leaves, or the roots when `from` is absent, and follows `edge`.
+ */
+export type UnbundledPin<Metadata = unknown> = {
+	readonly from?: string | undefined;
+	readonly edge: LockedEdge<Metadata>;
+};
+
 /** A whole lockfile, flattened. `Metadata` is what its ecosystem keeps on each edge. */
 export type LockedTree<Metadata = unknown> = {
 	/** The tool that wrote the file, as its ecosystem names it: `npm`, `pnpm`. */
@@ -49,4 +59,16 @@ export type LockedTree<Metadata = unknown> = {
 	 * two must not be confused.
 	 */
 	readonly incomplete: ReadonlyArray<string>;
+	/**
+	 * How to bring the file up to date, as the sentence a
+	 * `LockfileIncompleteError` prints. Absent, it says to run
+	 * `<format> install`.
+	 */
+	readonly refresh?: string | undefined;
+	/**
+	 * The projects the roots reach that the registry does not serve, such as a
+	 * workspace member or a project from git. They are not bundled, and a
+	 * manifest that declares one the run reaches has not drifted from the file.
+	 */
+	readonly unbundled?: ReadonlyArray<UnbundledPin<Metadata>> | undefined;
 };

@@ -1386,6 +1386,105 @@ sends the start of a whole file before a probe stops reading it.
 | 21  | The HTML index fallback                                                                                   |
 | 22  | sdists, the build-backend warning, `--no-sdist`                                                           |
 
+**Item 17 settled how PyPI reads a lock.** YL chose the scope on 2026-12-06: `pylock.toml` and
+`uv.lock`, the two locks the release cannot ship without, in one merge request; a `pyproject.toml`
+read only as far as finding its lock; and `requires-python` left to item 18. No Linear issue tracks it: YL-86 has no "Ecosystems #17"
+among its sub-issues.
+
+- **A lock is read by content, through `smol-toml`,** which has no dependencies and loads in a
+  browser. A top-level `lock-version` is a `pylock.toml`; a numeric `version` beside `[[package]]`
+  is a `uv.lock`; `[metadata]` beside `[[package]]` is a `poetry.lock` or a `pdm.lock`, refused by
+  name; `[project]`, `[build-system]`, `[tool]` or `[dependency-groups]` is a `pyproject.toml`. A
+  `.toml` or `.lock` file that is not TOML fails as invalid, and any other file is unrecognised.
+- **A `pylock.toml`'s every package an index serves is a root,** with its `marker`, since PEP 751
+  need not say which packages the project asked for. Its `dependencies`, where given, become edges.
+  A package from `vcs`, `directory` or `archive`, or with no `version`, is a warning. A
+  `lock-version` other than `1.x` is refused.
+- **A `uv.lock`'s roots are the dependencies of its workspace members,** the projects
+  `[manifest].members` names, or without a `[manifest]` the project at the lock's own path, with
+  each extra, and each development group unless `--prod` is given. The groups
+  `[manifest.dependency-groups]` records for a workspace root that is not a project are roots too,
+  unless `--prod` is given or the lock is scoped to a member. A path project only a group asks for is
+  followed through that group, so `--prod` leaves it out, as `uv export --no-dev` does.
+  A dependency on another project on disk is followed through to that project's dependencies, so a
+  member's dependency on a sibling member bundles the sibling's, under the marker of the edge to it
+  and once for each of its extras asked for. A project from `git`, `url` or `path` is a warning and
+  followed through the same way, so its dependencies an index serves are bundled. A registry project's edges are its
+  dependencies and those of each extra that what the roots reach asks of it, so an extra only another
+  member asks for is not followed. A dependency the lock does
+  not pin is `incomplete`. A dependency's `source`, which uv writes when the lock holds two projects
+  of one name, picks between them. Walking up to a workspace root's lock scopes the roots to the
+  member at the importer path, and a lock with no member there does not cover the manifest. The
+  lock's `packages`, and the gaps, warnings and unbundled projects reading them found, are those
+  the roots reach, so another member's gap does not fail this one. A workspace root's group
+  requirement records a specifier, not a version: it pins each version the specifier admits, under
+  that version's `resolution-markers`. Where `[manifest].overrides` names the project, each override
+  replaces the requirement's specifier. Where a version installs is still its `resolution-markers`,
+  not the override's marker, since uv installs the pin wherever the lock resolved it. An override for an environment the lock
+  did not resolve pins nothing and is not missing while another override is pinned. A lock that pins none is `incomplete` unless the requirement has a marker, and the
+  extras it asks for are followed. One version of a project from two indexes is refused, since the run reads one.
+- **Each path through a project on disk is followed,** a cycle ending where a path meets a list it
+  already holds, and edges to one package along several paths merge into one: its marker is either
+  path's, it is optional only if every path is, and it asks for every extra any path asks for. A
+  `pylock.toml`'s entries of one version, which PEP 751 allows with different markers, share one
+  package and the dependencies of all of them, each edge under the marker of the entry it leaves
+  and of the one it reaches; a dependency's own `marker` picks between entries of one name.
+- **The drift check in `core` reads what the run reaches,** the roots `followsEdge` keeps and what
+  they reach through the edges it follows, where it read every package the file pins. A declared
+  dependency the lock pins only under a marker no environment of the run holds, or only for another
+  member, fails.
+- **`LockedTree.unbundled` holds the edges to projects no index serves that the roots reach,** a
+  member or a `git` project in a `uv.lock` and every `vcs`, `directory` or `archive` package in a
+  `pylock.toml`, each with the package it leaves, if any. The drift check counts one as pinned where
+  the run reaches that package and follows the edge, so a member that inherits `{ workspace = true }` from the
+  root's `[tool.uv.sources]`, which its own `pyproject.toml` does not show, has not drifted.
+- **A lock's graph, resolved for no one environment, installs in each environment the run resolves
+  for.** `core` still walks it once with `undefined`. PyPI's `followsEdge` follows an edge whose
+  marker can hold in one of its environments, and `bundledFiles` keeps a file that installs in one,
+  so `--python 3.12 --platform linux-x64` drops a `uv.lock`'s numpy fork for Python 3.10 and every
+  wheel but 3.12's on Linux. The test of `bundledFiles` for `[undefined]` under `--python 3.12`
+  moved with it. Without `--python`, the environments are every interpreter from 3.8 to 3.15.
+- **`--file pyproject.toml` bundles only through its lock.** It reads as a manifest with no specs,
+  and cli-core fails such a manifest when `--lockfile detect` finds no lock, when the lock it finds
+  does not cover the manifest, or under `--lockfile off`, and neither the question nor a refusal
+  offers resolving ranges fresh. The names in `[project].dependencies` with no marker, no direct
+  reference and no `[tool.uv.sources]` entry are its `required`, so a lock missing one fails as a
+  `package.json` does, saying the manifest declares it. Its kind is `InputFileKind.PackageJson` until item 18 reads manifests.
+  `LockedResolveOptions.resolvesFresh` is true only for a manifest that names specs, so for it, and
+  for a lockfile passed with `--file`, neither the incomplete-lock error nor the out-of-date error
+  suggests `--lockfile off`; nor does the refusal of a `--lockfile` path that is not a lock. A lock
+  that fails to read above such a manifest fails with its own error, not as one that does not cover
+  it.
+- **`PypiEcosystem.lockfiles` is `pylock.toml`, then `uv.lock`,** and `--lockfile` takes `pylock`
+  and `uv`. Both beside a manifest are refused, naming each. The refusal of a `--lockfile` path that
+  is not a lock names the default ecosystem's lockfiles, which removes one of the four npm-isms
+  item 6i listed.
+- **`LockedTree.refresh` is the sentence a `LockfileIncompleteError` prints,** so a `uv.lock` says
+  to run `uv lock` and a `pylock.toml` names the tool in its `created-by`. Without it, `core` says
+  to run `<format> install`, as before.
+- **No conformance recording moved,** and the walk in `core` did not change, so nothing was timed.
+- **Against pypi.org on 2026-12-06,** a uv 0.13.13 workspace whose member depends on
+  `requests[socks]==2.32.3`, `numpy>=1.26` and `colorama` on Windows, with an extra and a dev group,
+  locked 21 packages with three numpy versions. `pypib --file packages/app/pyproject.toml --python
+3.12 --platform linux-x64` found the root `uv.lock`, scoped it to the member, and bundled 13
+  packages, 69 MB, without colorama, the 3.10 and 3.11 backports or the older numpys. The same lock
+  with no flags resolved 19 packages, every numpy among them. `uv export --format pylock.toml` of
+  it, run with `--python 3.12 --platform linux-x64`, resolved 12 packages in 2 s and warned that the
+  member, pinned from a directory, was not bundled.
+
+These gaps are this item's own. `--lockfile detect` finds `pylock.toml` and not a named
+`pylock.<name>.toml`, which `--file` and a `--lockfile` path still read. `--prod` leaves a
+`pylock.toml` whole: its development groups are markers on `dependency_groups`, which no
+environment decides. A `pylock.toml` names every package as a root, so `per-spec` writes one
+artifact per package. A lock's index is not read; the run's `--registry` decides. A lock's
+version is matched to an index's spelling of it exactly. `poetry.lock`, `pdm.lock` and
+`Pipfile.lock` are cuttable and unread, and `Pipfile.lock` still reads as no file PyPI knows.
+`requires-python` does not narrow the default interpreters, which item 18 takes for every input.
+An edge uv marks with a conflict, `extra == 'extra-3-app-cpu'`, is never followed, since a lock's
+graph is walked with no extras, so a project with `[tool.uv] conflicts` loses those packages without
+a warning; the guide says so. The interactive question names a Python lock's tool as having installed it: "the exact
+versions pylock installed".
+
 ### Phase 5 — surface, a release blocker
 
 | #   | Lands                                                                                                                                          |

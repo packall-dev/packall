@@ -98,17 +98,22 @@ export class LockfileIncompleteError extends BundlerErrorBase {
 	readonly _tag = "LockfileIncompleteError" as const;
 	readonly path: string;
 	readonly missing: ReadonlyArray<string>;
-	constructor(path: string, missing: ReadonlyArray<string>, detail: string, remedy: string) {
+	constructor(
+		path: string,
+		missing: ReadonlyArray<string>,
+		detail: string,
+		remedy: string,
+		resolvesFresh = true,
+	) {
 		const shown = missing
 			.slice(0, 10)
 			.map((entry) => `    ${entry}`)
 			.join("\n");
 		const rest = missing.length > 10 ? `\n    … and ${missing.length - 10} more` : "";
-		super(
-			`${path} is incomplete — ${detail}:\n${shown}${rest}\n` +
-				`  ${remedy}\n` +
-				`  Or pass --lockfile off to resolve version ranges fresh instead.`,
-		);
+		const fresh = resolvesFresh
+			? `\n  Or pass --lockfile off to resolve version ranges fresh instead.`
+			: "";
+		super(`${path} is incomplete — ${detail}:\n${shown}${rest}\n  ${remedy}${fresh}`);
 		this.path = path;
 		this.missing = missing;
 	}
@@ -142,6 +147,7 @@ export class LockfileOutOfDateError extends BundlerErrorBase {
 			/** The registry that answered for the package. Absent means `registry`. */
 			readonly registry?: string | undefined;
 		}>,
+		resolvesFresh = true,
 	) {
 		const elsewhere = (entry: { readonly registry?: string | undefined }): string =>
 			entry.registry === undefined || entry.registry === registry
@@ -158,8 +164,10 @@ export class LockfileOutOfDateError extends BundlerErrorBase {
 		super(
 			`${path} pins ${missing.length} version${missing.length === 1 ? "" : "s"} ` +
 				`that ${registry} does not serve:\n${shown}${rest}\n` +
-				`  Refresh the lockfile against this registry, or pass --lockfile off to\n` +
-				`  resolve version ranges fresh instead.`,
+				(resolvesFresh
+					? `  Refresh the lockfile against this registry, or pass --lockfile off to\n` +
+						`  resolve version ranges fresh instead.`
+					: `  Refresh the lockfile against this registry.`),
 		);
 		this.path = path;
 		this.registry = registry;

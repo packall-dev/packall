@@ -5,15 +5,19 @@ import type {
 	EdgeTarget,
 	EnvironmentClosure,
 	ImportGuideSection,
+	InputFileOptions,
+	InputFileResult,
 	InvalidSpecError,
 	Layout,
 	LeftOutEnvironment,
+	LockfileError,
 	LockfileName,
 	PackageDist,
 	PackageSpec,
 	PlatformFilter,
 	PlatformTarget,
 	Selector,
+	UnrecognizedInputFileError,
 	VersionSelection,
 } from "@packall/core";
 import {
@@ -26,7 +30,9 @@ import {
 	platformTargets,
 	VersionNotFoundError,
 } from "@packall/core";
+import { LockfileFormat } from "./enums/lockfile-format.js";
 import { importGuideSection } from "./import-guide.js";
+import { parseInputFile } from "./input-file.js";
 import type { MarkerEnvironment } from "./marker.js";
 import { evaluateMarker, parseMarker } from "./marker.js";
 import type { PypiEdgeMetadata } from "./metadata/core-metadata.js";
@@ -75,7 +81,19 @@ export type PypiEcosystemOptions = {
 	 * every platform.
 	 */
 	readonly platforms?: PlatformFilter | undefined;
+	/** Whether a `uv.lock`'s development groups are bundled. On by default. */
+	readonly dev?: boolean | undefined;
 };
+
+type InputFileError = InvalidInputFileError | UnrecognizedInputFileError | LockfileError;
+
+/** Whether a reader threw one of the failures it documents, which already names the file. */
+const isInputFileError = (error: unknown): error is InputFileError =>
+	error instanceof Error &&
+	"_tag" in error &&
+	(error._tag === "InvalidInputFileError" ||
+		error._tag === "UnrecognizedInputFileError" ||
+		error._tag === "LockfileError");
 
 /** One environment the run resolves for, by the name `environments` gives it. */
 type Environment = {
@@ -246,7 +264,8 @@ const selectSpecified = (
  * the environment runs is required. One the environment does not decide is
  * followed, and the walk carries on without it when it cannot be resolved. A
  * spec's marker decides the environments the spec is resolved for, in the
- * same way. It reads no input file.
+ * same way. Its input files are a `pylock.toml`, a `uv.lock`, and a
+ * `pyproject.toml`, which bundles through the lock beside it or above it.
  */
 export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetadata> {
 	/** PyPI's id, for code that names the ecosystem without building one. */
@@ -254,7 +273,11 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 
 	readonly id = PypiEcosystem.id;
 
-	readonly lockfiles: ReadonlyArray<LockfileName> = [];
+	/** `pylock.toml` first, as the standard lock. */
+	readonly lockfiles: ReadonlyArray<LockfileName> = [
+		{ name: "pylock.toml", format: LockfileFormat.Pylock },
+		{ name: "uv.lock", format: LockfileFormat.Uv },
+	];
 
 	/** An interpreter's environment holds one version of each project. */
 	override readonly installsOneVersion = true;
@@ -264,9 +287,11 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 	readonly #pythonGiven: boolean;
 	readonly #platforms: PlatformFilter;
 	readonly #environments: ReadonlyMap<string, Environment>;
+	readonly #dev: boolean;
 
 	constructor(options: PypiEcosystemOptions = {}) {
 		super();
+		this.#dev = options.dev ?? true;
 		this.#python = options.python ?? Result.getOrThrow(parsePythonTargets([]));
 		this.#pythonGiven = options.python !== undefined;
 		this.#platforms = options.platforms ?? allPlatforms;
@@ -409,11 +434,23 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 		}
 	}
 
-	/** Refuses every file: no Python input file is read yet. */
-	readInputFile(filePath: string): Result.Result<never, InvalidInputFileError> {
-		return Result.fail(
-			new InvalidInputFileError(filePath, "Python input files are not supported yet"),
-		);
+	/**
+	 * Reads a `pylock.toml` or a `uv.lock`, with its development groups unless
+	 * the `dev` option is off, or a `pyproject.toml`, which names no specs and
+	 * bundles only through the lock that pins it.
+	 */
+	readInputFile(
+		filePath: string,
+		content: string,
+		options: InputFileOptions,
+	): Result.Result<InputFileResult<PypiEdgeMetadata>, InputFileError> {
+		return Result.try({
+			try: () => parseInputFile(filePath, content, { ...options, includeDev: this.#dev }),
+			catch: (error) =>
+				isInputFileError(error)
+					? error
+					: new InvalidInputFileError(filePath, String(error), { cause: error }),
+		});
 	}
 
 	/**
@@ -514,15 +551,16 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 	/**
 	 * The files that install in one of `environments`, each on its interpreter
 	 * and platform: a wheel whose tags fit, and an sdist, each only where its
-	 * `requires-python` admits the interpreter. Where `environments` holds
-	 * `undefined`, a file that installs on some interpreter, on one of the
-	 * platforms the run targets, is kept.
+	 * `requires-python` admits the interpreter. `undefined`, as a lockfile's
+	 * package has, stands for every environment the run resolves for.
 	 */
 	override bundledFiles(
 		manifest: PypiManifest,
 		environments: ReadonlyArray<string | undefined>,
 	): ReadonlyArray<PackageDist> {
-		const fits = environments.map((environment) => this.#fitOf(environment));
+		const fits = environments.flatMap((environment) =>
+			environment === undefined ? [...this.#environments.values()] : this.#fitOf(environment),
+		);
 		return manifest.dists.filter((dist) =>
 			fits.some(({ python, platforms }) => fileInstalls(manifest, dist, python, platforms)),
 		);
@@ -567,13 +605,23 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 		return Result.isSuccess(selected) ? selected.success : [];
 	}
 
-	/** Every dependency whose marker can hold for a package asked for with `extras` in `environment`. */
+	/**
+	 * Every dependency whose marker can hold for a package asked for with
+	 * `extras` in `environment`, or, where it is `undefined`, as for a
+	 * lockfile's edges, in one of the environments the run resolves for.
+	 */
 	followsEdge(
 		edge: Edge<PypiEdgeMetadata>,
 		extras: ReadonlyArray<string>,
 		environment: string | undefined,
 	): boolean {
-		return markerHolds(edge.metadata.marker, this.#markersIn(environment), extras) !== false;
+		const { marker } = edge.metadata;
+		if (environment !== undefined) {
+			return markerHolds(marker, this.#markersIn(environment), extras) !== false;
+		}
+		return [...this.#environments.values()].some(
+			({ markers }) => markerHolds(marker, markers, extras) !== false,
+		);
 	}
 
 	/**

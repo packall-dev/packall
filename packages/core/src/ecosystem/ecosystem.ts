@@ -17,6 +17,10 @@ import type { PackageSpec, Selector } from "../spec.js";
 /** What an ecosystem read from an input file. `EdgeMetadata` is what it keeps on a lockfile's edges. */
 export type InputFileResult<EdgeMetadata = unknown> = {
 	readonly kind: InputFileKind;
+	/**
+	 * The specs the file names. A manifest that names none is read only through
+	 * its lockfile, so a run that finds no lockfile for it fails.
+	 */
 	readonly specs: ReadonlyArray<PackageSpec>;
 	/** Entries that were recognised but cannot be bundled from a registry. */
 	readonly warnings: ReadonlyArray<string>;

@@ -12,7 +12,7 @@ export type PypiEdgeMetadata = {
 };
 
 /** The label of every edge a `Requires-Dist` line gives. */
-const REQUIRES_LABEL = "requires";
+export const REQUIRES_LABEL = "requires";
 
 /** The fields of a core metadata file that say what a version depends on. */
 type CoreMetadata = {

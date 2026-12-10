@@ -654,16 +654,6 @@ describe("sharedVersions", () => {
 	});
 });
 
-describe("readInputFile", () => {
-	it("refuses every file, saying Python input files are not supported yet", () => {
-		const result = pypi.readInputFile("requirements.txt");
-
-		expect(Result.isFailure(result) && result.failure.message).toContain(
-			"Python input files are not supported yet",
-		);
-	});
-});
-
 /** A file of numpy 2.2.6 under `filename`. */
 const numpyFile = (filename: string): PackageDist => ({
 	tarball: `https://files.example/${filename}`,
@@ -726,7 +716,9 @@ describe("wheel tags and platforms", () => {
 			["Python 3.12 on manylinux_2_28_x86_64"],
 			[linux312, numpySdist],
 		],
-		[["3.12"], ["linux-x64"], [undefined], [linux312, linux313, pypyLinux, numpySdist]],
+		// A lockfile's package, resolved for no one environment, installs in each of the run's.
+		[["3.12"], ["linux-x64"], [undefined], [linux312, numpySdist]],
+		[["3.12", "3.13"], ["linux-x64"], [undefined], [linux312, linux313, numpySdist]],
 	] as const)(
 		"for --python %j --platform %j, bundles in %j only the files that install there",
 		(python, platforms, environments, kept) => {

@@ -1,16 +1,18 @@
 ---
 title: Bundle from a file
-description: Point --file at a package.json or a lockfile, and --spec-file at a list of approved packages.
+description: Point --file at a package.json, a pyproject.toml or a lockfile, and --spec-file at a list of approved packages.
 ---
 
 `--file` and `--spec-file` read what to bundle from a file. `--file` takes a `package.json`
-or a lockfile, and `--spec-file` takes a list of specs. `--lockfile` can name a lockfile
-too, to pin the run of a `package.json`.
+or a lockfile, or for PyPI a `pyproject.toml` or a Python lock, and `--spec-file` takes a list
+of specs. `--lockfile` can name a lockfile too, to pin the run of a `package.json` or a
+`pyproject.toml`.
 
 `--file` tells its two kinds of file apart by content, not by name, so `--file deps.json`
 works when `deps.json` holds a `package.json`. It checks for a lockfile first, and reads a
-file that starts with `{` as a `package.json`. Any other file is an error, and the error
-names `--spec-file`.
+file that starts with `{` as a `package.json`. For PyPI, it reads TOML the same way: a
+`pylock.toml`, a `uv.lock` or a `pyproject.toml`, whatever the file is called. Any other file
+is an error, and the error names `--spec-file`.
 
 ## A project's dependencies
 
@@ -88,8 +90,55 @@ The nearest level wins, so a package with its own lockfile is never overruled by
 root's.
 
 If the lockfile found further up does not cover that package at all, detection says so
-and resolves ranges instead. Asked for explicitly, with a manager or a path, it is an
+and resolves ranges instead, except for a `pyproject.toml`, which then fails. Asked for explicitly, with a manager or a path, it is an
 error instead, and the error lists the members the file does record.
+
+## A Python project
+
+`pypib`, or `packall -e pypi`, reads a Python lock: a PEP 751 `pylock.toml` or a `uv.lock`.
+
+```bash
+pypib --file pylock.toml --python 3.12 --platform linux-x64
+```
+
+A lock records versions, not interpreters, so `--python` and `--platform` still decide what the
+bundle holds. A package or dependency whose environment marker cannot hold on any of them is left
+out, and so is every wheel that does not install there. Without them, the bundle keeps what any
+Python from 3.8 to 3.15 installs, on any platform.
+
+A `uv.lock` bundles the dependencies of each workspace member, with every extra and every
+development group, and the groups of a workspace root that is not a project. `--prod` leaves out
+the development groups, and what only they reach. A `pylock.toml` bundles every package it lists,
+and `--prod` does not change it, so write it without the groups you do not want.
+
+uv can lock extras or groups that conflict with each other, and marks what each of them needs
+with a marker such as `extra == 'extra-3-app-cpu'`. packall does not follow those markers, so a
+package only one side of a conflict needs is left out, without a warning.
+
+`--file pyproject.toml` pins the run to the `pylock.toml` or `uv.lock` beside it, or the nearest
+one above it, as a `package.json` finds its lockfile. From a workspace member, a `uv.lock` at the
+workspace root gives that member's dependencies alone:
+
+```
+$ pypib --file ./packages/app/pyproject.toml
+
+  pinned by ./uv.lock (uv, lockfileVersion 1, workspace packages/app)
+```
+
+`--lockfile` takes `pylock` and `uv` beside `detect`, `off` and a path. A directory holding both
+locks is refused rather than guessed at. Detection finds a `pylock.toml`, not a named
+`pylock.<name>.toml`; pass one of those with `--file` or `--lockfile <path>`.
+
+<Callout type="info">
+	A `pyproject.toml`'s own dependency ranges are not read yet, so it bundles only through a lock.
+	With no lock found, a lock that does not cover it, or under `--lockfile off`, the run fails and
+	names the locks it looked for. A dependency in `[project].dependencies` with no marker fails the
+	run too when the lock does not pin it for this project, or pins it only under a marker that
+	holds on none of `--python` and `--platform`.
+</Callout>
+
+A package pinned from version control, a directory or a URL is named in a warning and skipped,
+since no index serves it. `poetry.lock` and `pdm.lock` are not read yet, and the error says so.
 
 ## A list of approved packages
 

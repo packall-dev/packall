@@ -218,6 +218,7 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 				: planLocked(input.lockfile, {
 						...current,
 						declared: input.declared,
+						resolvesFresh: input.resolvesFresh === true,
 						specs,
 					});
 

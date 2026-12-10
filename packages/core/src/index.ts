@@ -144,7 +144,13 @@ export { indexPackages, packageKey, resolve } from "./resolve.js";
 export type { LockedResolveOptions } from "./locked-resolve.js";
 export { resolveLocked } from "./locked-resolve.js";
 
-export type { LockedEdge, LockedPackage, LockedRoot, LockedTree } from "./lockfile/types.js";
+export type {
+	LockedEdge,
+	LockedPackage,
+	LockedRoot,
+	LockedTree,
+	UnbundledPin,
+} from "./lockfile/types.js";
 export { lockedKey } from "./lockfile/key.js";
 
 export { readInputFile } from "./input-file.js";
