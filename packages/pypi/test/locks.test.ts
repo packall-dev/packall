@@ -673,6 +673,20 @@ marker = "sys_platform == 'linux'"
 	it("picks the entry a dependency's marker names", () => {
 		expect(pinned(edges).toSorted()).toEqual(["bar==1.0", "helper==1.0"]);
 	});
+
+	it("picks between entries of one version by a dependency's marker, keeping that entry's marker", () => {
+		const lock = lockOf(
+			"pylock.toml",
+			`lock-version = "1.0"\n` +
+				`\n[[packages]]\nname = "app"\nversion = "1.0"\ndependencies = [{ name = "bar", version = "1.0", marker = "sys_platform == 'linux'" }]\n` +
+				`\n[[packages]]\nname = "bar"\nversion = "1.0"\nmarker = "sys_platform == 'win32'"\n` +
+				`\n[[packages]]\nname = "bar"\nversion = "1.0"\nmarker = "sys_platform == 'linux'"\n`,
+		);
+
+		expect(
+			lock.packages.get("app@1.0")?.dependencies.map((edge) => edge.metadata.marker),
+		).toEqual(["sys_platform == 'linux'"]);
+	});
 });
 
 describe("other input files", () => {

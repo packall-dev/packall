@@ -578,6 +578,24 @@ const UV_LOCK =
 	) +
 	DEPENDENCIES.map((pin) => registryPackage(pin)).join("");
 
+/**
+ * A pylock.toml with an entry of requests 2.32.3 on each of two systems, the
+ * Windows one depending on idna and the Linux one on certifi. `marked` gives
+ * each helper its entry's marker too.
+ */
+const requestsPerOs = (first: string, second: string, marked: boolean): string => {
+	const helperOf: Record<string, string> = { win32: "idna", linux: "certifi" };
+	const entry = (os: string) => {
+		const helper = helperOf[os];
+		const version = DEPENDENCIES.find(([name]) => name === helper)?.[1];
+		return (
+			`\n[[packages]]\nname = "requests"\nversion = "2.32.3"\nmarker = "sys_platform == '${os}'"\ndependencies = [{ name = "${helper}" }]\n` +
+			`\n[[packages]]\nname = "${helper}"\nversion = "${version}"\n` +
+			(marked ? `marker = "sys_platform == '${os}'"\n` : "")
+		);
+	};
+	return `lock-version = "1.0"\n${entry(first)}${entry(second)}`;
+};
 const PYPROJECT = `[project]\nname = "app"\nversion = "0.1.0"\ndependencies = ["requests>=2"]\n`;
 
 const bundled = (printed: string): ReadonlyArray<string> =>
@@ -751,20 +769,7 @@ describe("pypib --file with a lock", () => {
 	])(
 		"gives a per-spec artifact the dependencies of every entry of one version, %s's first, on %j, helpers marked: %s",
 		async (first, second, platforms, marked, closureSize) => {
-			const helperOf: Record<string, string> = { win32: "idna", linux: "certifi" };
-			const entry = (os: string) => {
-				const helper = helperOf[os];
-				const version = DEPENDENCIES.find(([name]) => name === helper)?.[1];
-				return (
-					`\n[[packages]]\nname = "requests"\nversion = "2.32.3"\nmarker = "sys_platform == '${os}'"\ndependencies = [{ name = "${helper}" }]\n` +
-					`\n[[packages]]\nname = "${helper}"\nversion = "${version}"\n` +
-					(marked ? `marker = "sys_platform == '${os}'"\n` : "")
-				);
-			};
-			const file = await write(
-				"pylock.toml",
-				`lock-version = "1.0"\n${entry(first)}${entry(second)}`,
-			);
+			const file = await write("pylock.toml", requestsPerOs(first, second, marked));
 			const { printed } = await pypib([
 				"--file",
 				file,
@@ -782,6 +787,39 @@ describe("pypib --file with a lock", () => {
 		},
 	);
 
+	it.each([
+		["win32", "linux", ["linux-x64"], ["certifi"]],
+		["linux", "win32", ["linux-x64"], ["certifi"]],
+		["win32", "linux", ["linux-x64", "win32-x64"], ["certifi", "idna"]],
+		["linux", "win32", ["linux-x64", "win32-x64"], ["certifi", "idna"]],
+	])(
+		"records requests as requiring only the unmarked helpers of its entries that install, %s's first, on %j",
+		async (first, second, platforms, required) => {
+			const file = await write("pylock.toml", requestsPerOs(first, second, false));
+			const out = join(dir, `out-${first}-${platforms.length}`);
+			await pypib([
+				"--file",
+				file,
+				...platforms.flatMap((platform) => ["--platform", platform]),
+				"--layout",
+				"flat",
+				"--out",
+				out,
+			]);
+			const { packages } = JSON.parse(
+				await readFile(join(out, "bundle-manifest.json"), "utf8"),
+			);
+
+			expect(
+				packages
+					.filter((entry: { reasons: ReadonlyArray<string> }) =>
+						entry.reasons.includes("requires:requests==2.32.3"),
+					)
+					.map((entry: { name: string }) => entry.name)
+					.toSorted(),
+			).toEqual(required);
+		},
+	);
 	it("names a workspace member the pyproject.toml declares that the uv.lock reaches only where the run does not", async () => {
 		await write(
 			"uv.lock",
