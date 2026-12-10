@@ -563,6 +563,14 @@ describe("uv.lock, what the selected roots reach", () => {
 			] as const,
 			[["idna==3.11", undefined]],
 		],
+		[
+			"the one override the lock resolved, without reporting the other",
+			`overrides = [{ name = "idna", specifier = "==3.10", marker = "sys_platform == 'linux'" }, { name = "idna", specifier = "==3.11", marker = "sys_platform == 'win32'" }]`,
+			[
+				["idna", `version = "3.11"\nsource = { registry = "https://pypi.org/simple" }`],
+			] as const,
+			[["idna==3.11", undefined]],
+		],
 	])("pins a group requirement to %s", (_, overrides, packages, roots) => {
 		const lock = lockOf(
 			"uv.lock",

@@ -46,13 +46,14 @@ const localPath = (pkg: UvPackage): string | undefined => {
 /**
  * One dependency as a list holds it. A project's entry names a version and a
  * source where the lock holds several projects of the name; a workspace
- * root's requirement has a `specifier` instead.
+ * root's requirement has `specifiers` instead: its own, or its overrides',
+ * any of which a pinned version may satisfy.
  */
 type Entry = {
 	readonly name: string;
 	readonly version?: string | undefined;
 	readonly source?: Source | undefined;
-	readonly specifier?: string | undefined;
+	readonly specifiers?: ReadonlyArray<string> | undefined;
 	readonly marker?: string | undefined;
 	readonly extra?: ReadonlyArray<string> | undefined;
 };
@@ -175,14 +176,14 @@ const targetsOf = (graph: Graph, entry: Entry): ReadonlyArray<UvPackage> => {
 			(source === undefined || sameSource(candidate.source, source)) &&
 			(version === undefined || candidate.version === version),
 	);
-	if (entry.specifier === undefined) return candidates.length === 1 ? candidates : [];
-	const specifier = parseSpecifier(entry.specifier);
-	return specifier === undefined
-		? []
-		: candidates.filter(
-				(candidate) =>
-					candidate.version !== undefined && satisfies(candidate.version, specifier),
-			);
+	if (entry.specifiers === undefined) return candidates.length === 1 ? candidates : [];
+	const specifiers = entry.specifiers
+		.map(parseSpecifier)
+		.filter((specifier) => specifier !== undefined);
+	return candidates.filter(
+		({ version: pinned }) =>
+			pinned !== undefined && specifiers.some((specifier) => satisfies(pinned, specifier)),
+	);
 };
 
 /** The extras `edges` ask of each package they reach, by its key. */
@@ -326,23 +327,22 @@ const workspaceOrigin = (lock: UvLock): ReadonlyArray<Origin> => {
 	if (groups.length === 0) return [];
 	// The overrides on a project replace every requirement on it, the group's
 	// too. Where each version installs is what the lock resolved, in the
-	// version's `resolution-markers`, not the override's marker.
-	const overrides = new Map<string, Array<string | undefined>>();
+	// version's `resolution-markers`, not the override's marker, and an override
+	// for an environment the lock did not resolve pins nothing.
+	const overrides = new Map<string, Array<string>>();
 	for (const override of lock.manifest?.overrides ?? []) {
 		const name = normalizeName(override.name);
-		overrides.set(name, [...(overrides.get(name) ?? []), override.specifier]);
+		overrides.set(name, [...(overrides.get(name) ?? []), override.specifier ?? ""]);
 	}
 	const lists = groups.map(([group, requirements]) => ({
 		label: `group ${group}`,
 		optional: true,
-		entries: requirements.flatMap(({ name, specifier, marker, extras }) =>
-			(overrides.get(normalizeName(name)) ?? [specifier]).map((replaced) => ({
-				name,
-				specifier: replaced ?? "",
-				marker,
-				extra: extras,
-			})),
-		),
+		entries: requirements.map(({ name, specifier, marker, extras }) => ({
+			name,
+			specifiers: overrides.get(normalizeName(name)) ?? [specifier ?? ""],
+			marker,
+			extra: extras,
+		})),
 	}));
 	return [{ name: "the workspace root", lists, visited: new Set() }];
 };
@@ -392,7 +392,7 @@ const edgesOf = (
 			const targets = targetsOf(graph, entry);
 			// A requirement with a marker may hold in no environment the lock was
 			// resolved for, so a lock that pins nothing for it is not partial.
-			const unresolved = entry.specifier !== undefined && entry.marker !== undefined;
+			const unresolved = entry.specifiers !== undefined && entry.marker !== undefined;
 			if (targets.length === 0 && !unresolved) {
 				graph.found.incomplete.add(`${from} → ${entry.name}`);
 			}
@@ -403,7 +403,7 @@ const edgesOf = (
 					// A requirement names no version, so the version uv chose holds
 					// only where the lock resolved it.
 					marker:
-						entry.specifier === undefined
+						entry.specifiers === undefined
 							? marker
 							: bothMarkers(marker, forkMarker(target)),
 					optional,

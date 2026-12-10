@@ -1420,7 +1420,8 @@ among its sub-issues.
   requirement records a specifier, not a version: it pins each version the specifier admits, under
   that version's `resolution-markers`. Where `[manifest].overrides` names the project, each override
   replaces the requirement's specifier. Where a version installs is still its `resolution-markers`,
-  not the override's marker, since uv installs the pin wherever the lock resolved it. A lock that pins none is `incomplete` unless the requirement has a marker, and the
+  not the override's marker, since uv installs the pin wherever the lock resolved it. An override for an environment the lock
+  did not resolve pins nothing and is not missing while another override is pinned. A lock that pins none is `incomplete` unless the requirement has a marker, and the
   extras it asks for are followed. One version of a project from two indexes is refused, since the run reads one.
 - **Each path through a project on disk is followed,** a cycle ending where a path meets a list it
   already holds, and edges to one package along several paths merge into one: its marker is either
