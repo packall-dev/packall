@@ -545,6 +545,31 @@ describe("uv.lock, what the selected roots reach", () => {
 		expect(lock.incomplete).toEqual([]);
 	});
 
+	it("pins a group requirement to each override, under the override's marker", () => {
+		const lock = lockOf(
+			"uv.lock",
+			uvLock(
+				`[manifest]\nmembers = ["app"]\noverrides = [{ name = "idna", specifier = "==3.10", marker = "python_full_version < '3.12'" }, { name = "idna", specifier = "==3.11", marker = "python_full_version >= '3.12'" }]\n\n[manifest.dependency-groups]\ndev = [{ name = "idna" }]`,
+				FORKS,
+			),
+		);
+
+		expect.soft(lock.incomplete).toEqual([]);
+		expect
+			.soft(lock.roots.map((root) => [`${root.name}==${root.version}`, root.metadata.marker]))
+			.toEqual([
+				// The app member's own requirement on idna 3.10 merges in.
+				[
+					"idna==3.10",
+					"(python_full_version < '3.12') or ((python_full_version < '3.12') and (python_full_version < '3.12'))",
+				],
+				[
+					"idna==3.11",
+					"(python_full_version >= '3.12') and (python_full_version >= '3.12')",
+				],
+			]);
+	});
+
 	it("follows the extras a workspace root's group asks for", () => {
 		const lock = lockOf(
 			"uv.lock",

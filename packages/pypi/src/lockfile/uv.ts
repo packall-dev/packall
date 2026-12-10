@@ -324,22 +324,26 @@ const memberOrigin = (member: UvPackage, includeDev: boolean): Origin => {
 const workspaceOrigin = (lock: UvLock): ReadonlyArray<Origin> => {
 	const groups = Object.entries(lock.manifest?.["dependency-groups"] ?? {});
 	if (groups.length === 0) return [];
-	// An override replaces every requirement on its project, the group's too.
-	const overrides = new Map(
-		(lock.manifest?.overrides ?? []).map((override) => [
-			normalizeName(override.name),
-			override.specifier ?? "",
-		]),
-	);
+	// The overrides on a project replace every requirement on it, the group's
+	// too, and each holds where its own marker does.
+	const overrides = new Map<string, Array<{ specifier?: string; marker?: string }>>();
+	for (const override of lock.manifest?.overrides ?? []) {
+		const name = normalizeName(override.name);
+		overrides.set(name, [...(overrides.get(name) ?? []), override]);
+	}
 	const lists = groups.map(([group, requirements]) => ({
 		label: `group ${group}`,
 		optional: true,
-		entries: requirements.map(({ name, specifier, marker, extras }) => ({
-			name,
-			specifier: overrides.get(normalizeName(name)) ?? specifier ?? "",
-			marker,
-			extra: extras,
-		})),
+		entries: requirements.flatMap(({ name, specifier, marker, extras }) =>
+			(overrides.get(normalizeName(name)) ?? [{ specifier, marker: undefined }]).map(
+				(override) => ({
+					name,
+					specifier: override.specifier ?? "",
+					marker: bothMarkers(marker, override.marker),
+					extra: extras,
+				}),
+			),
+		),
 	}));
 	return [{ name: "the workspace root", lists, visited: new Set() }];
 };
