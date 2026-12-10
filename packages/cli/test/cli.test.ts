@@ -27,7 +27,7 @@ import {
 	Tty,
 } from "@packall/cli-core";
 import type { BundleContext, BundleResult, Resolution, ResolvedPackage } from "@packall/core";
-import { makeEcosystems } from "@packall/core";
+import { allPlatforms, makeEcosystems } from "@packall/core";
 import type { NpmDist } from "@packall/npm";
 import { NpmEcosystem } from "@packall/npm";
 import { npmPlugin } from "@packall/npm/command";
@@ -873,6 +873,9 @@ describe("collectInput", () => {
 		"approved.txt": "react@18.2.0\nlodash # the good one\n",
 		"extra.txt": "ms@2.1.3\nreact@18.2.0\n",
 		"malformed.txt": "BAD NAME\n",
+		"requirements.txt": "requests==2.32.3\nidna>=3\n",
+		"pyproject.toml": '[tool.poetry.dependencies]\nrequests = "^2.31"\n',
+		"settings.toml": "[server]\nport = 1\n",
 		"package-lock.json": JSON.stringify({
 			lockfileVersion: 3,
 			packages: {
@@ -887,8 +890,8 @@ describe("collectInput", () => {
 		readFileString: (path) => Effect.succeed(files[path] ?? ""),
 	});
 
-	const collect = (input: Config) =>
-		collectInput(input, false, npmRun, npmPlugin.help).pipe(
+	const collect = (input: Config, ecosystems = npmRun) =>
+		collectInput(input, false, ecosystems, [npmPlugin, pypiPlugin]).pipe(
 			Effect.provide(
 				Layer.mergeAll(NodeServices.layer, Layer.succeed(Tty)(testTty()), fileSystem),
 			),
@@ -944,6 +947,30 @@ describe("collectInput", () => {
 		const input = await collect({ ...config, file: Option.some("package-lock.json") });
 		expect.soft(input.specs).toEqual([]);
 		expect.soft(input.lockfile?.roots.map((root) => root.name)).toEqual(["react"]);
+	});
+
+	it.each([
+		["requirements.txt", true],
+		["pyproject.toml", true],
+		["settings.toml", false],
+	])("refuses %s under npm, naming PyPI where PyPI reads it: %j", async (file, named) => {
+		const message = await collect(
+			{ ...config, file: Option.some(file) },
+			makeEcosystems(npm, [
+				pypiPlugin.ecosystem({
+					config: { ...config, ecosystemFlags: { ...config.ecosystemFlags, python: [] } },
+					platforms: allPlatforms,
+				}),
+			]),
+		).then(
+			() => "",
+			(error: Error) => error.message,
+		);
+		const hint = `Bundle it as a PyPI file:  packall -e pypi --file ${file}, or pypib --file ${file}`;
+
+		expect.soft(message).toContain(`packall --spec-file ${file}`);
+		expect.soft(message.includes(hint)).toBe(named);
+		expect.soft(message.includes("PyPI")).toBe(named);
 	});
 
 	it("reports a fault in a spec file the run can use", async () => {

@@ -153,7 +153,7 @@ const fromPackageJson = (
 		);
 	}
 
-	return { kind: InputFileKind.PackageJson, specs, warnings, required };
+	return { kind: InputFileKind.Manifest, specs, warnings, required };
 };
 
 /**

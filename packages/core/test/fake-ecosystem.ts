@@ -228,7 +228,7 @@ export class FakeEcosystem extends Ecosystem<undefined, FakeMetadata> {
 			specs.push(parsed.success);
 		}
 
-		return Result.succeed({ kind: InputFileKind.PackageJson, specs, warnings: [] });
+		return Result.succeed({ kind: InputFileKind.Manifest, specs, warnings: [] });
 	}
 
 	selectVersions(

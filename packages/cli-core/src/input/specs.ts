@@ -2,17 +2,24 @@ import type { Command } from "effect/cli";
 import * as Effect from "effect/Effect";
 import type * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
+import type * as Path from "effect/Path";
 
-import type { Ecosystems, LockedTree, PackageSpec } from "@packall/core";
-import { InputFileKind, parseSpecs, readInputFile, readSpecFile } from "@packall/core";
+import type { Ecosystems, InputFileOptions, LockedTree, PackageSpec } from "@packall/core";
+import {
+	InputFileKind,
+	makeEcosystems,
+	parseSpecs,
+	readInputFile,
+	readSpecFile,
+} from "@packall/core";
 import type { Config, Program } from "../config.js";
 import { cliConfig } from "../configs/cli.config.js";
-import type { EcosystemHelp } from "../help.js";
+import type { CommandHelp } from "../help.js";
 import { inputFilesOf } from "../help.js";
 import { quoteArgument, relativeToCwd } from "../summary.js";
 import { Tty } from "../tty.js";
 import { InputError } from "./input-error.js";
-import { pinFromLockfile } from "./lockfile.js";
+import { parseLockfilePolicy, pinFromLockfile } from "./lockfile.js";
 
 /** What the run will bundle, once `--file` and `--lockfile` have been settled. */
 export type ResolvedInput = {
@@ -43,19 +50,29 @@ export type ResolvedInput = {
 	 * pinning down with `--lockfile off` in the echoed command.
 	 */
 	readonly detectionRan?: boolean | undefined;
+	/**
+	 * What `--file`, or the lockfile that pins it, said that only the default
+	 * ecosystem reads: the file's own `settings`, else its lockfile's.
+	 */
+	readonly fileSettings?: unknown;
 };
 
 /**
  * Merges positional specs with those from `--spec-file` and `--file`, and
- * settles pinning. `ecosystems` parse the specs and read the file, and `help`
- * names the files the default ecosystem reads when `--file` is none of them.
+ * settles pinning. `ecosystems` parse the specs and read the file. `help`, the
+ * default ecosystem's first, names the files the default reads when `--file`
+ * is none of them, and the other ecosystems that read it.
  */
 export const collectInput = (
 	config: Config,
 	interactive: boolean,
 	ecosystems: Ecosystems,
-	help: EcosystemHelp,
-): Effect.Effect<ResolvedInput, Error, FileSystem.FileSystem | Command.Environment | Tty> =>
+	help: CommandHelp,
+): Effect.Effect<
+	ResolvedInput,
+	Error,
+	FileSystem.FileSystem | Path.Path | Command.Environment | Tty
+> =>
 	Effect.gen(function* () {
 		const tty = yield* Tty;
 		const { program = { name: cliConfig.name } } = config;
@@ -68,22 +85,28 @@ export const collectInput = (
 		let detectionRan = false;
 		let resolvesFresh = false;
 		let fromFile: ReadonlyArray<PackageSpec> = [];
+		let fileSettings: unknown;
 
 		if (filePath !== undefined) {
 			const parsed = yield* readInputFile(filePath, ecosystems, {}).pipe(
 				Effect.catchTag("UnrecognizedInputFileError", () =>
-					Effect.fail(unrecognizedFileError(filePath, program, help, tty)),
+					Effect.flatMap(readersOf(filePath, ecosystems, help), (readers) =>
+						Effect.fail(unrecognizedFileError(filePath, program, help, readers, tty)),
+					),
 				),
 			);
 			for (const warning of parsed.warnings) {
 				tty.write(`  warning: ${warning}\n`);
 			}
 			fromFile = parsed.specs;
+			fileSettings = parsed.settings;
 
 			if (parsed.kind === InputFileKind.Lockfile) {
 				lockfile = parsed.lockfile;
 				lockfilePath = filePath;
-			} else if (parsed.kind === InputFileKind.PackageJson) {
+			} else if (parsed.lockable === false) {
+				yield* failWith(unlockableError(config, filePath, help, tty, ecosystems));
+			} else if (parsed.kind === InputFileKind.Manifest) {
 				detectionRan = true;
 				// A manifest that names no specs is one whose ranges are not read,
 				// which bundles only through its lockfile.
@@ -103,6 +126,7 @@ export const collectInput = (
 					// The lockfile supersedes the ranges: its roots are the same
 					// dependencies, already pinned.
 					fromFile = pinned.specs;
+					fileSettings ??= pinned.settings;
 				}
 			}
 		}
@@ -135,6 +159,7 @@ export const collectInput = (
 			declared,
 			resolvesFresh,
 			detectionRan,
+			fileSettings,
 		};
 	});
 
@@ -154,21 +179,70 @@ const parseTyped = (
 	);
 };
 
+/** The other ecosystems of the command that read `filePath`, which a refusal names. */
+const readersOf = (
+	filePath: string,
+	ecosystems: Ecosystems,
+	[, ...others]: CommandHelp,
+): Effect.Effect<CommandHelp[number][], never, FileSystem.FileSystem | Path.Path> =>
+	Effect.filter(others, ({ id }) => {
+		const ecosystem = ecosystems.of(id);
+		if (ecosystem === undefined) return Effect.succeed(false);
+		const options: InputFileOptions = {};
+		// Read only to name the way out: a refusal that still names the file
+		// means the ecosystem knows it.
+		return readInputFile(filePath, makeEcosystems(ecosystem), options).pipe(
+			Effect.as(true),
+			Effect.catchTag("UnrecognizedInputFileError", () => Effect.succeed(false)),
+			Effect.orElseSucceed(() => true),
+		);
+	});
+
 /**
- * Refuses a `--file` that is neither of the files it reads. A list of specs is
- * the likely one, so the message gives the command that reads a list.
+ * Refuses a `--file` that is neither of the files the default ecosystem
+ * reads. A list of specs is the likely one, so the message gives the command
+ * that reads a list, and then each other ecosystem in `readers` that reads the
+ * file, with the command that bundles it.
  */
 const unrecognizedFileError = (
 	filePath: string,
 	program: Program,
-	help: EcosystemHelp,
+	[{ help: own }]: CommandHelp,
+	readers: ReadonlyArray<CommandHelp[number]>,
 	tty: Tty.Service,
 ): InputError => {
 	const shown = quoteArgument(relativeToCwd(filePath, tty));
 
 	return new InputError(
-		`--file reads ${inputFilesOf(help)}, and ${shown} is neither.\n` +
-			`  Read a list of specs with --spec-file:  ${program.name} --spec-file ${shown}`,
+		`--file reads ${inputFilesOf(own)}, and ${shown} is neither.\n` +
+			`  Read a list of specs with --spec-file:  ${program.name} --spec-file ${shown}` +
+			readers
+				.map(
+					({ id, help }) =>
+						`\n  Bundle it as a ${help.name} file:  ${cliConfig.name} -e ${id} --file ${shown}` +
+						(help.command === undefined ? "" : `, or ${help.command} --file ${shown}`),
+				)
+				.join(""),
+	);
+};
+
+/**
+ * Refuses a `--lockfile` that names a lockfile, or a manager's, for a file no
+ * lockfile pins. `undefined` when `--lockfile` asks nothing of the file.
+ */
+const unlockableError = (
+	config: Config,
+	filePath: string,
+	[{ help: own }]: CommandHelp,
+	tty: Tty.Service,
+	ecosystems: Ecosystems,
+): InputError | undefined => {
+	const policy = parseLockfilePolicy(config.lockfile, ecosystems.default);
+	if (policy._tag === "Off" || policy._tag === "Detect") return undefined;
+	return new InputError(
+		`--lockfile ${config.lockfile} pins a ${own.manifest}, and no lockfile pins ` +
+			`${relativeToCwd(filePath, tty)}.\n` +
+			"  Pass the lockfile itself with --file, or leave out --lockfile.",
 	);
 };
 

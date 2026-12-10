@@ -48,6 +48,7 @@ export type {
 	EdgeTarget,
 	EnvironmentClosure,
 	ImportGuideSection,
+	IncludedFile,
 	InputFileOptions,
 	InputFileResult,
 	LeftOutEnvironment,

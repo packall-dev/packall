@@ -597,6 +597,8 @@ const requestsPerOs = (first: string, second: string, marked: boolean): string =
 	return `lock-version = "1.0"\n${entry(first)}${entry(second)}`;
 };
 const PYPROJECT = `[project]\nname = "app"\nversion = "0.1.0"\ndependencies = ["requests>=2"]\n`;
+/** A workspace root's pyproject.toml, which names no dependency of its own. */
+const WORKSPACE_ROOT = `[project]\nname = "root"\nversion = "0.1.0"\n\n[tool.uv.workspace]\nmembers = ["packages/*"]\n`;
 
 const bundled = (printed: string): ReadonlyArray<string> =>
 	JSON.parse(printed.slice(printed.indexOf("{")))
@@ -670,7 +672,7 @@ describe("pypib --file with a lock", () => {
 
 	it("refuses a --lockfile that is not a lock, without offering --lockfile off", async () => {
 		const other = await write("other/pyproject.toml", PYPROJECT);
-		const file = await write("pyproject.toml", PYPROJECT);
+		const file = await write("pyproject.toml", WORKSPACE_ROOT);
 		const { printed } = await pypib(["--file", file, "--lockfile", other, "--dry-run"]);
 
 		expect.soft(printed).toContain("Point --lockfile at a pylock.toml or uv.lock.");
@@ -686,13 +688,16 @@ describe("pypib --file with a lock", () => {
 			["--lockfile", "off"],
 			"is read only through a lockfile, and --lockfile off was given.\n  Lockfiles it reads: pylock.toml, uv.lock\n",
 		],
-	])("refuses a pyproject.toml no lock pins, with %j", async (flags, message) => {
-		const file = await write("pyproject.toml", PYPROJECT);
-		const { printed, log } = await pypib(["--file", file, ...flags, "--dry-run"]);
+	])(
+		"refuses a pyproject.toml with no dependencies of its own that no lock pins, with %j",
+		async (flags, message) => {
+			const file = await write("pyproject.toml", WORKSPACE_ROOT);
+			const { printed, log } = await pypib(["--file", file, ...flags, "--dry-run"]);
 
-		expect.soft(printed).toContain(message);
-		expect.soft(log).toEqual([]);
-	});
+			expect.soft(printed).toContain(message);
+			expect.soft(log).toEqual([]);
+		},
+	);
 
 	it("refuses to choose between a pylock.toml and a uv.lock beside a pyproject.toml", async () => {
 		await write("pylock.toml", pylock(PINS));
@@ -700,7 +705,7 @@ describe("pypib --file with a lock", () => {
 		const file = await write("pyproject.toml", PYPROJECT);
 		const { printed } = await pypib(["--file", file, "--dry-run"]);
 
-		expect(printed).toContain("Name one with --lockfile pylock|uv.\n");
+		expect(printed).toContain("Name one with --lockfile pylock|uv, or pass --lockfile off.\n");
 	});
 
 	it("names a dependency the pyproject.toml declares and the lock does not pin", async () => {
@@ -713,7 +718,7 @@ describe("pypib --file with a lock", () => {
 
 		expect.soft(printed).toContain("declares 1 dependency it does not pin");
 		expect.soft(printed).toContain("Write it again with test, which wrote it.");
-		expect.soft(printed).not.toContain("--lockfile off");
+		expect.soft(printed).toContain("--lockfile off");
 	});
 
 	it("names a dependency the pyproject.toml declares that the lock pins only for another member", async () => {
@@ -852,10 +857,103 @@ describe("pypib --file with a lock", () => {
 
 	it("says what is wrong with a lock above a pyproject.toml read only through it", async () => {
 		await write("uv.lock", "version = 1\npackage = [\n");
-		const file = await write("packages/app/pyproject.toml", PYPROJECT);
+		const file = await write("packages/app/pyproject.toml", WORKSPACE_ROOT);
 		const { printed } = await pypib(["--file", file, "--dry-run"]);
 
 		expect.soft(printed).toContain("not valid TOML");
 		expect.soft(printed).not.toContain("does not cover");
+	});
+});
+
+/** The sha256 the recorded page of `name` gives `filename`. */
+const recordedSha256 = async (name: string, filename: string): Promise<string> => {
+	const page = await readFile(
+		new URL(`__fixtures__/${name}/index.json`, import.meta.url),
+		"utf8",
+	);
+	const {
+		files,
+	}: { readonly files: ReadonlyArray<{ filename: string; hashes: { sha256: string } }> } =
+		JSON.parse(page);
+	const file = files.find((entry) => entry.filename === filename);
+	if (file === undefined) throw new Error(`${filename} is not on ${name}'s page`);
+	return file.hashes.sha256;
+};
+
+/** What a `--json` run bundles, by file name. */
+const bundledFiles = (printed: string): ReadonlyArray<string> =>
+	JSON.parse(printed.slice(printed.indexOf("{")))
+		.packages.map((entry: { tarball: string }) =>
+			entry.tarball.slice(entry.tarball.lastIndexOf("/") + 1),
+		)
+		.toSorted();
+
+describe("pypib --file with a manifest", () => {
+	const write = async (relative: string, content: string): Promise<string> => {
+		const path = join(dir, relative);
+		await mkdir(dirname(path), { recursive: true });
+		await writeFile(path, content);
+		return path;
+	};
+
+	it.each([
+		["requirements.txt", "-r base/requests.in\n"],
+		["pyproject.toml", PYPROJECT.replace(`["requests>=2"]`, `["requests==2.32.3"]`)],
+	])("resolves the ranges of a %s no lock pins", async (name, content) => {
+		await write("base/requests.in", "requests==2.32.3  # pinned, with no hash\n");
+		const file = await write(name, content);
+		const { printed } = await pypib(["--file", file, "--dry-run", "--json"]);
+
+		expect(bundled(printed)).toEqual(PINNED);
+	});
+
+	it("names a file -r includes that is missing", async () => {
+		const file = await write("requirements.txt", "-r missing.txt\nrequests\n");
+		const { printed, log } = await pypib(["--file", file, "--dry-run"]);
+
+		expect.soft(printed).toContain("missing.txt: file does not exist");
+		expect.soft(log).toEqual([]);
+	});
+
+	it("narrows a requirement to its constraints", async () => {
+		await write("constraints.txt", "urllib3<2.8\n");
+		const file = await write("requirements.txt", "-c constraints.txt\nrequests==2.32.3\n");
+		const { printed } = await pypib(["--file", file, "--dry-run"]);
+
+		expect(printed).toContain('urllib3 satisfies "<3,>=1.21.1,<2.8"');
+	});
+
+	it("bundles what requirements pinned with == and --hash pin, keeping only the files they list", async () => {
+		const lines = await Promise.all(
+			[["requests", "2.32.3", WHEEL], ...DEPENDENCIES].map(
+				async ([name, version, filename]) =>
+					`${name}==${version} --hash=sha256:${await recordedSha256(name, filename)}`,
+			),
+		);
+		const file = await write("requirements.txt", `${lines.join("\n")}\n`);
+		const { printed, log } = await pypib(["--file", file, "--dry-run", "--json"]);
+
+		expect
+			.soft(bundledFiles(printed))
+			.toEqual([WHEEL, ...DEPENDENCIES.map(([, , filename]) => filename)].toSorted());
+		expect.soft(log.filter((url) => url.endsWith(".metadata"))).toEqual([]);
+	});
+
+	it("refuses --lockfile naming a lock for a requirements file", async () => {
+		const file = await write("requirements.txt", "requests\n");
+		const { printed, log } = await pypib(["--file", file, "--lockfile", "uv", "--dry-run"]);
+
+		expect.soft(printed).toContain("--lockfile uv pins a pyproject.toml, and no lockfile pins");
+		expect.soft(log).toEqual([]);
+	});
+
+	it("narrows the default interpreters to a pyproject.toml's requires-python, and says so", async () => {
+		const file = await write(
+			"pyproject.toml",
+			PYPROJECT.replace("dependencies", 'requires-python = ">=3.11"\ndependencies'),
+		);
+		const { printed } = await pypib(["--file", file, "--dry-run"]);
+
+		expect(printed).toContain("python: 3.11–3.15 from requires-python >=3.11,");
 	});
 });

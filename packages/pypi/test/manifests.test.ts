@@ -1,0 +1,448 @@
+import * as Result from "effect/Result";
+import { describe, expect, it } from "vitest";
+
+import type { IncludedFile, InputFileOptions, PackageDist } from "@packall/core";
+import { HashEncoding } from "@packall/core";
+import { PypiEcosystem } from "../src/ecosystem.js";
+import type { PypiManifest, PypiPackument } from "../src/project-page.js";
+import { parsePythonTargets, PYTHON_VERSIONS } from "../src/python.js";
+import { PypiFileSettings } from "../src/settings.js";
+
+const read = (
+	filePath: string,
+	content: string,
+	options: InputFileOptions = {},
+	ecosystem = new PypiEcosystem(),
+) => ecosystem.readInputFile(filePath, content, options);
+
+const resultOf = (filePath: string, content: string, options: InputFileOptions = {}) =>
+	Result.getOrThrow(read(filePath, content, options));
+
+const failureOf = (filePath: string, content: string, options: InputFileOptions = {}) => {
+	const result = read(filePath, content, options);
+	return Result.isFailure(result) ? result.failure : undefined;
+};
+
+const settingsOf = (settings: unknown) =>
+	settings instanceof PypiFileSettings ? settings.options : undefined;
+
+/**
+ * Finds the files of `files` by their path against the including file's
+ * directory, `..` aside, as the run finds the files it read.
+ */
+const including = (files: Readonly<Record<string, string>>): InputFileOptions => ({
+	included: (from: string, path: string): IncludedFile | undefined => {
+		const directory = from.includes("/") ? from.slice(0, from.lastIndexOf("/") + 1) : "";
+		const found = `${directory}${path}`;
+		const content = files[found];
+		return content === undefined ? undefined : { path: found, content };
+	},
+});
+
+describe("a requirements file", () => {
+	it.each([
+		["requests==2.32.3", "requests", { _tag: "Range", range: "==2.32.3" }],
+		["Requests [socks] >= 2.31", "requests", { _tag: "Range", range: ">=2.31" }],
+		["idna", "idna", { _tag: "Tag", tag: "latest" }],
+		["tomli>=1.1 ; python_version < '3.11'", "tomli", { _tag: "Range", range: ">=1.1" }],
+	])("reads %j as a spec of %s", (line, name, selector) => {
+		const [spec] = resultOf("requirements.txt", `${line}\n`).specs;
+
+		expect.soft(spec?.name).toBe(name);
+		expect.soft(spec?.selector).toEqual(selector);
+		expect.soft(spec?.raw).toBe(line);
+	});
+
+	it("reads a manifest no lockfile pins, with each line's extras and marker", () => {
+		const result = resultOf(
+			"deps.in",
+			"requests[socks]>=2.31; python_version >= '3.9'\nidna  # a comment\n",
+		);
+
+		expect.soft(result.kind).toBe("manifest");
+		expect.soft(result.lockable).toBe(false);
+		expect.soft(result.specs[0]).toMatchObject({
+			features: ["socks"],
+			condition: "python_version >= '3.9'",
+		});
+		expect.soft(result.specs.map((spec) => spec.name)).toEqual(["requests", "idna"]);
+	});
+
+	it("joins a line ending in a backslash to the next, and cuts a comment only after whitespace", () => {
+		const result = resultOf(
+			"requirements.txt",
+			[
+				"requests>=2.31,\\",
+				"    <3",
+				"# a whole line",
+				"pkg @ https://files.example/pkg-1.0-py3-none-any.whl#sha256=abc",
+			].join("\n"),
+		);
+
+		expect.soft(result.specs.map((spec) => spec.raw)).toEqual(["requests>=2.31,    <3"]);
+		expect
+			.soft(result.warnings)
+			.toEqual([
+				"requirements.txt:4: pkg @ https://files.example/pkg-1.0-py3-none-any.whl#sha256=abc is a direct reference, which no index serves — not bundled",
+			]);
+	});
+
+	it.each([
+		[
+			"-e .",
+			"requirements.txt:1: -e . is an editable install, which no index serves — not bundled",
+		],
+		[
+			"--index-url https://pypi.example/simple",
+			"requirements.txt:1: --index-url is not followed — --registry names the index",
+		],
+		[
+			"--extra-index-url=https://pypi.example/simple",
+			"requirements.txt:1: --extra-index-url is not followed — --registry names the index",
+		],
+		["-f ./wheels", "requirements.txt:1: -f is not followed — --registry names the index"],
+		[
+			"--no-index",
+			"requirements.txt:1: --no-index is not followed — --registry names the index",
+		],
+		[
+			"./vendor/pkg-1.0.tar.gz",
+			"requirements.txt:1: ./vendor/pkg-1.0.tar.gz is a path or a URL, which no index serves — not bundled",
+		],
+		[
+			"https://files.example/pkg-1.0-py3-none-any.whl",
+			"requirements.txt:1: https://files.example/pkg-1.0-py3-none-any.whl is a path or a URL, which no index serves — not bundled",
+		],
+		["--trusted-host pypi.example", "requirements.txt:1: --trusted-host is not read"],
+		["requests --config-settings key=value", undefined],
+	])("reads %j with a warning", (line, warning) => {
+		const result = resultOf("requirements.txt", `${line}\nidna\n`);
+
+		expect(result.warnings).toEqual(warning === undefined ? [] : [warning]);
+	});
+
+	it("adds the requirements -r includes, and takes -c's as constraints, each file once", () => {
+		const root = "-r base.txt\n-c constraints.txt\nrequests\n";
+		const result = resultOf(
+			"app/requirements.txt",
+			root,
+			including({
+				"app/requirements.txt": root,
+				"app/base.txt": "idna\n-r requirements.txt\n-r more/extra.txt\n",
+				"app/more/extra.txt": "certifi\n",
+				"app/constraints.txt": "urllib3<2\n-r pins.txt\n",
+				"app/pins.txt": "idna<4; python_version < '3.9'\n",
+			}),
+		);
+
+		expect.soft(result.specs.map((spec) => spec.name)).toEqual(["idna", "certifi", "requests"]);
+		expect
+			.soft(settingsOf(result.settings)?.constraints)
+			.toEqual(["urllib3<2", "idna<4; python_version < '3.9'"]);
+	});
+
+	it.each([
+		[
+			"a file it includes was not read",
+			"-r missing.txt\nidna\n",
+			"requirements.txt:1 includes missing.txt, which was not read",
+		],
+		[
+			"a line among requirements does not read",
+			"idna\nrequests ==\n",
+			'requirements.txt:2: "requests ==" is not a requirement',
+		],
+		["it holds only constraints", "-c constraints.txt\n", "it names no requirement to bundle"],
+		["it holds only warnings", "-e .\n", "it names no requirement to bundle"],
+		[
+			"it is a setup.py",
+			"from setuptools import setup\n\nsetup(name='app')\n",
+			"uv pip compile setup.py -o requirements.txt",
+		],
+	])("refuses a requirements file where %s", (_, content, message) => {
+		const failure = failureOf(
+			"requirements.txt",
+			content,
+			including({ "constraints.txt": "urllib3<2\n" }),
+		);
+
+		expect.soft(failure?._tag).toBe("InvalidInputFileError");
+		expect.soft(failure?.message).toContain(message);
+	});
+
+	it("reads a file whose every requirement is pinned with == and --hash as a lock with no edges", () => {
+		const result = resultOf(
+			"requirements.txt",
+			[
+				"requests==2.32.3 \\",
+				"    --hash=sha256:AAA \\",
+				"    --hash=sha256:bbb",
+				"colorama==0.4.6 --hash sha256:ccc ; sys_platform == 'win32'",
+			].join("\n"),
+		);
+
+		expect.soft(result.kind).toBe("lockfile");
+		expect
+			.soft(result.specs.map((spec) => spec.raw))
+			.toEqual(["requests==2.32.3", "colorama==0.4.6"]);
+		expect.soft(result.lockfile?.format).toBe("requirements");
+		expect.soft([...(result.lockfile?.packages.values() ?? [])]).toEqual([
+			{ name: "requests", version: "2.32.3", dependencies: [] },
+			{ name: "colorama", version: "0.4.6", dependencies: [] },
+		]);
+		expect
+			.soft(result.lockfile?.roots.map((root) => root.metadata.marker))
+			.toEqual([undefined, undefined]);
+		expect.soft(settingsOf(result.settings)?.hashes).toEqual(
+			new Map([
+				["requests==2.32.3", ["sha256:AAA", "sha256:bbb"]],
+				["colorama==0.4.6", ["sha256:ccc"]],
+			]),
+		);
+	});
+
+	it("reads a pinned line's marker before its options, onto its root", () => {
+		const result = resultOf(
+			"requirements.txt",
+			"colorama==0.4.6 ; sys_platform == 'win32' --hash=sha256:ccc\n",
+		);
+
+		expect.soft(result.kind).toBe("lockfile");
+		expect
+			.soft(result.lockfile?.roots.map((root) => root.metadata.marker))
+			.toEqual(["sys_platform == 'win32'"]);
+	});
+
+	it.each([
+		["a line has no hash", "requests==2.32.3 --hash=sha256:aaa\nidna==3.10\n"],
+		["a hashed line is a range", "requests>=2 --hash=sha256:aaa\n"],
+		["a hashed line pins a wildcard", "requests==2.* --hash=sha256:aaa\n"],
+	])("reads hashes as a manifest's, unchecked, where %s", (_, content) => {
+		const result = resultOf("requirements.txt", content);
+
+		expect.soft(result.kind).toBe("manifest");
+		expect
+			.soft(result.warnings.at(-1))
+			.toMatch(
+				/requirements list --hash, which is checked only when every requirement is pinned/,
+			);
+	});
+});
+
+describe("a pyproject.toml", () => {
+	const PYPROJECT = [
+		"[project]",
+		'name = "App"',
+		'requires-python = ">=3.11"',
+		'dependencies = ["requests>=2", "shared", "tool @ git+https://git.example/tool.git"]',
+		"[project.optional-dependencies]",
+		'socks = ["PySocks>=1.5.6"]',
+		'all = ["app[socks]"]',
+		"[dependency-groups]",
+		'dev = ["pytest>=8", { include-group = "lint" }]',
+		'lint = ["ruff"]',
+		"[build-system]",
+		'requires = ["hatchling"]',
+		"[tool.uv.sources]",
+		"shared = { workspace = true }",
+		'requests = { index = "mirror" }',
+	].join("\n");
+
+	it.each([
+		[true, ["requests", "pysocks", "pytest", "ruff", "hatchling"]],
+		[false, ["requests", "pysocks", "hatchling"]],
+	])(
+		"with development groups %j, bundles its dependencies, extras, groups and build requirements",
+		(dev, names) => {
+			const result = Result.getOrThrow(
+				read("pyproject.toml", PYPROJECT, {}, new PypiEcosystem({ dev })),
+			);
+
+			expect.soft(result.kind).toBe("manifest");
+			expect.soft(result.lockable).toBeUndefined();
+			expect.soft(result.specs.map((spec) => spec.name)).toEqual(names);
+			// Each has a source of its own, which a lock may pin from elsewhere.
+			expect.soft(result.required).toEqual([]);
+			expect.soft(settingsOf(result.settings)).toEqual({ requiresPython: ">=3.11" });
+		},
+	);
+
+	it("names each dependency no index serves", () => {
+		expect(resultOf("pyproject.toml", PYPROJECT).warnings).toEqual([
+			"[project].dependencies: shared comes from [tool.uv.sources], not an index — not bundled",
+			"[project].dependencies: tool @ git+https://git.example/tool.git is a direct reference, which no index serves — not bundled",
+		]);
+	});
+
+	it("reads [project] where Poetry declares dependencies too", () => {
+		const result = resultOf(
+			"pyproject.toml",
+			'[project]\nname = "app"\ndependencies = ["requests"]\n[tool.poetry.dependencies]\npython = "^3.11"\nidna = "^3"\n',
+		);
+
+		expect(result.specs.map((spec) => spec.name)).toEqual(["requests"]);
+	});
+
+	it.each([
+		[
+			"a Poetry project",
+			"pyproject.toml",
+			'[tool.poetry]\nname = "app"\n[tool.poetry.dependencies]\npython = "^3.11"\nrequests = "^2.31"\n',
+			"poetry export -f requirements.txt",
+		],
+		[
+			"a Pipfile",
+			"Pipfile",
+			'[[source]]\nurl = "https://pypi.org/simple"\n[packages]\nrequests = "*"\n',
+			"pipenv requirements --hash > requirements.txt",
+		],
+		[
+			"a Pipfile.lock",
+			"Pipfile.lock",
+			'{ "_meta": { "hash": {} }, "default": {}, "develop": {} }',
+			"pipenv requirements --hash > requirements.txt",
+		],
+	])("refuses %s, naming what to pass instead", (_, filePath, content, message) => {
+		const failure = failureOf(filePath, content);
+
+		expect.soft(failure?._tag).toBe("InvalidInputFileError");
+		expect.soft(failure?.message).toContain(message);
+	});
+});
+
+const EVERY_PYTHON = PYTHON_VERSIONS.map((version) => `Python ${version}`);
+
+describe("requires-python", () => {
+	it.each([
+		[
+			"a pylock.toml",
+			"pylock.toml",
+			'lock-version = "1.0"\nrequires-python = ">=3.10"\npackages = []\n',
+		],
+		[
+			"a uv.lock",
+			"uv.lock",
+			'version = 1\nrequires-python = ">=3.10"\n[[package]]\nname = "app"\nversion = "0.1.0"\nsource = { virtual = "." }\n',
+		],
+	])("is read from %s", (_, filePath, content) => {
+		expect(settingsOf(resultOf(filePath, content).settings)).toEqual({
+			requiresPython: ">=3.10",
+		});
+	});
+
+	it.each([
+		[{ requiresPython: ">=3.12, <3.14" }, ["Python 3.13", "Python 3.12"], "requires-python"],
+		[
+			{ requiresPython: ">=3.12", python: Result.getOrThrow(parsePythonTargets(["3.9"])) },
+			["Python 3.9"],
+			"--python",
+		],
+		[{ requiresPython: ">=4" }, EVERY_PYTHON, "default"],
+		[{ requiresPython: "not a specifier" }, EVERY_PYTHON, "default"],
+		[{ requiresPython: ">=3.8" }, EVERY_PYTHON, "default"],
+	])("narrows the default interpreters: %j", (options, environments, from) => {
+		const ecosystem = new PypiEcosystem(options);
+
+		expect.soft(ecosystem.environments()).toEqual(environments);
+		expect.soft(ecosystem.manifestOptions([undefined]).pythonFrom).toBe(from);
+	});
+});
+
+const dist = (filename: string, digest: string | undefined): PackageDist => ({
+	tarball: `https://files.example/${filename}`,
+	filename,
+	hashes:
+		digest === undefined ? [] : [{ algorithm: "sha256", digest, encoding: HashEncoding.Hex }],
+});
+
+const manifest = (
+	version: string,
+	dists: readonly [PackageDist, ...ReadonlyArray<PackageDist>],
+): PypiManifest => ({
+	name: "urllib3",
+	version,
+	edges: [],
+	metadata: { yanked: false, spellings: [version], requiresPython: {} },
+	dists,
+});
+
+const packument: PypiPackument = {
+	name: "urllib3",
+	distTags: {},
+	versions: Object.fromEntries(
+		["1.26.20", "2.2.3", "2.8.0"].map((version) => [
+			version,
+			manifest(version, [dist(`urllib3-${version}-py3-none-any.whl`, undefined)]),
+		]),
+	),
+};
+
+describe("constraints", () => {
+	const constrained = new PypiEcosystem({
+		python: Result.getOrThrow(parsePythonTargets(["3.8", "3.12"])),
+		constraints: [
+			"urllib3<2.5",
+			"urllib3<2; python_version < '3.9'",
+			"idna<3",
+			"pkg @ https://x/pkg.whl",
+		],
+	});
+
+	it.each([
+		[{ _tag: "Tag", tag: "latest" } as const, "Python 3.12", ["2.2.3"]],
+		[{ _tag: "Range", range: ">=1.26" } as const, "Python 3.12", ["2.2.3"]],
+		[{ _tag: "Range", range: ">=1.26" } as const, "Python 3.8", ["1.26.20"]],
+		[{ _tag: "Exact", version: "2.8.0" } as const, "Python 3.12", ["2.8.0"]],
+	])("narrow %j in %s", (selector, environment, versions) => {
+		const selected = constrained.selectVersions(packument, selector, {
+			all: false,
+			includePrerelease: false,
+			environment,
+		});
+
+		expect(Result.getOrThrow(selected)).toEqual(versions);
+	});
+
+	it("fail naming the specifier they leave", () => {
+		const selected = constrained.selectVersions(
+			packument,
+			{ _tag: "Range", range: ">=2.5" },
+			{ all: false, includePrerelease: false, environment: "Python 3.12" },
+		);
+
+		expect(Result.isFailure(selected) && selected.failure.message).toContain(">=2.5,<2.5");
+	});
+});
+
+describe("hashes", () => {
+	const pinned = new PypiEcosystem({
+		hashes: new Map([["urllib3==2.8.0", ["sha256:AAA", "md5:zzz"]]]),
+	});
+	const files: readonly [PackageDist, ...ReadonlyArray<PackageDist>] = [
+		dist("urllib3-2.8.0-py3-none-any.whl", "aaa"),
+		dist("urllib3-2.8.0.tar.gz", "bbb"),
+		dist("urllib3-2.8.0.zip", undefined),
+	];
+
+	it.each([
+		["2.8.0", ["urllib3-2.8.0-py3-none-any.whl", "urllib3-2.8.0.zip"]],
+		["2.2.3", files.map((file) => file.filename)],
+	])("keep only the listed files of a pinned version: %s", (version, kept) => {
+		expect(
+			pinned.bundledFiles(manifest(version, files), [undefined]).map((file) => file.filename),
+		).toEqual(kept);
+	});
+});
+
+describe("includedFiles", () => {
+	it.each([
+		["-r base.txt\n-c constraints.txt\nrequests\n", ["base.txt", "constraints.txt"]],
+		[
+			"--requirement=a.txt\n--constraint b.txt\n-rc.txt\n# -r commented.txt\n",
+			["a.txt", "b.txt", "c.txt"],
+		],
+		['[project]\ndependencies = ["requests"]\n', []],
+	])("names the files %j includes", (content, paths) => {
+		expect(new PypiEcosystem().includedFiles("requirements.txt", content)).toEqual(paths);
+	});
+});

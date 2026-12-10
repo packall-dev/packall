@@ -1485,6 +1485,64 @@ graph is walked with no extras, so a project with `[tool.uv] conflicts` loses th
 a warning; the guide says so. The interactive question names a Python lock's tool as having installed it: "the exact
 versions pylock installed".
 
+**Item 18 settled its scope on 2026-12-10.** YL chose `requirements.txt` and the PEP 621
+`pyproject.toml`, with the text-file and named-file errors, in one merge request. `setup.cfg` is
+cut to YL-184, which may land after the ecosystems release. No Linear issue tracks the item
+itself.
+
+- **A `requirements.txt` follows `-r` and `-c`,** each relative to the file that names it, and
+  stops where an include comes back to a file already read. `-r` adds its lines. `-c` narrows the
+  versions of every package the walk reaches that it names, not only the roots. `readInputFile`
+  gains a way to read a file beside the one given, so the seam changes.
+- **A `requirements.txt` whose every requirement is `==` with `--hash=` reads as a lock.** Each
+  line is a pinned package and a root, with its marker, as a `pylock.toml`'s are. Nothing is
+  resolved, and each file is checked against the hashes its line lists. One line without both
+  makes the whole file a manifest, whose lines resolve as specs.
+- **A requirements file's index lines are warnings.** `--index-url`, `--extra-index-url` and
+  `--find-links` are named and not followed, since `--registry` decides, as with a lock's index.
+  `-e` and a direct reference are named as entries no index serves.
+- **A `pyproject.toml` with no lock resolves its ranges,** as a `package.json` does. Its roots
+  are `[project].dependencies`, every extra in `[project.optional-dependencies]`, every group in
+  `[dependency-groups]` unless `--prod` is given, and `[build-system].requires`, so the project
+  builds offline. `--prod` keeps the build requirements.
+- **`requires-python` narrows the default interpreters** for a `pyproject.toml`, a `pylock.toml`
+  and a `uv.lock`. `--python` still overrides it, and the narrowing by compiled wheels still
+  applies within it. `.python-version`, step 1 of § 2.2 of the spec, stays a gap.
+- **A file's roots are still settled one at a time.** Two roots that need one project can bundle
+  two of its versions, where pip installs one. Extra versions do not stop an offline install, and
+  the walk change that would settle roots together belongs to an item of its own.
+- **A file's includes reach the ecosystem through `core`.** `Ecosystem.includedFiles` names the
+  files `-r` and `-c` lines include, and `readInputFile` reads each once, the file itself among
+  them, before the reader finds them by the path as written through `InputFileOptions.included`.
+  So an ecosystem's reader stays a pure function of text, and each host's `FileSystem` supplies the
+  includes. `readInputFile` now requires `Path`.
+- **What a file says that only its ecosystem reads travels as `InputFileResult.settings`.** PyPI's
+  are a `PypiFileSettings`, which its plugin tells from any other value with `instanceof` and spreads
+  into `PypiEcosystemOptions`: `requiresPython`, `constraints` and `hashes`. `cli-core` takes the
+  file's settings, else its lockfile's, and hands them to the default plugin's `ecosystem` and
+  `backend` as `PluginRun.fileSettings`. A constraint joins a specifier or a bare name in
+  `selectVersions` wherever its marker can hold, and a hash list narrows `bundledFiles`, so `core`
+  did not change for either.
+- **`InputFileKind.PackageJson` is `InputFileKind.Manifest`,** value `"manifest"`, and
+  `InputFileResult.lockable: false` keeps a requirements file out of lockfile detection.
+- **Content decides, in this order:** JSON, refused by name as a `Pipfile.lock` and otherwise
+  unrecognised; TOML, a lock, a `pyproject.toml` or a `Pipfile`; then text, Python code refused by
+  name and anything else read as requirements. A text file none of whose lines reads is
+  unrecognised, and one with some is invalid, naming the first line that is not.
+- **`packall --file` names PyPI where npm cannot read the file and PyPI can,** by asking the
+  command's other ecosystems to read it. Only "unrecognised" counts as not reading, so a file PyPI
+  refuses by name gets the hint too. `npmb` has no other ecosystem and names `--spec-file` alone.
+- **A hash-pinned lock's format is `requirements`,** and its summary line reads
+  `(requirements, lockfileVersion --hash)`.
+
+These gaps are this item's own. A file whose sha256 the index does not publish is kept under a hash
+pin, unverified. A line's version is matched to the index's spelling exactly, as a lock's is. A
+lock of hashed requirements has no edges, so `per-spec` writes one artifact per line. Environment
+variables in a requirements file are not expanded. `.python-version` is unread. A
+`[tool.uv.sources]` entry that names an index is bundled from `--registry`, as a lock's index is.
+A spec list given to `packall --file` can draw the PyPI hint when one of its lines reads as a
+requirement.
+
 ### Phase 5 — surface, a release blocker
 
 | #   | Lands                                                                                                                                          |

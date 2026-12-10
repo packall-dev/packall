@@ -1,18 +1,20 @@
 ---
 title: Bundle from a file
-description: Point --file at a package.json, a pyproject.toml or a lockfile, and --spec-file at a list of approved packages.
+description: Point --file at a package.json, a pyproject.toml, a requirements file or a lockfile, and --spec-file at a list of approved packages.
 ---
 
 `--file` and `--spec-file` read what to bundle from a file. `--file` takes a `package.json`
-or a lockfile, or for PyPI a `pyproject.toml` or a Python lock, and `--spec-file` takes a list
-of specs. `--lockfile` can name a lockfile too, to pin the run of a `package.json` or a
+or a lockfile, or for PyPI a `pyproject.toml`, a requirements file or a Python lock, and
+`--spec-file` takes a list of specs. `--lockfile` can name a lockfile too, to pin the run of a `package.json` or a
 `pyproject.toml`.
 
 `--file` tells its two kinds of file apart by content, not by name, so `--file deps.json`
 works when `deps.json` holds a `package.json`. It checks for a lockfile first, and reads a
 file that starts with `{` as a `package.json`. For PyPI, it reads TOML the same way: a
-`pylock.toml`, a `uv.lock` or a `pyproject.toml`, whatever the file is called. Any other file
-is an error, and the error names `--spec-file`.
+`pylock.toml`, a `uv.lock` or a `pyproject.toml`, whatever the file is called, and any other
+text as a requirements file, as pip's `-r` does. Any other file is an error, and the error names
+`--spec-file`. Under `packall`, a file npm cannot read and PyPI can is refused too, and the error
+names `-e pypi` and `pypib`.
 
 ## A project's dependencies
 
@@ -116,7 +118,11 @@ with a marker such as `extra == 'extra-3-app-cpu'`. packall does not follow thos
 package only one side of a conflict needs is left out, without a warning.
 
 `--file pyproject.toml` pins the run to the `pylock.toml` or `uv.lock` beside it, or the nearest
-one above it, as a `package.json` finds its lockfile. From a workspace member, a `uv.lock` at the
+one above it, as a `package.json` finds its lockfile. With no lock, it resolves its own ranges,
+as a `package.json` does: `[project].dependencies`, every extra, every group in
+`[dependency-groups]` unless `--prod` is given, and `[build-system].requires`, so the project
+builds behind the firewall. A dependency `[tool.uv.sources]` takes from git, a path or a workspace
+member is named in a warning and skipped. From a workspace member, a `uv.lock` at the
 workspace root gives that member's dependencies alone:
 
 ```
@@ -130,15 +136,55 @@ locks is refused rather than guessed at. Detection finds a `pylock.toml`, not a 
 `pylock.<name>.toml`; pass one of those with `--file` or `--lockfile <path>`.
 
 <Callout type="info">
-	A `pyproject.toml`'s own dependency ranges are not read yet, so it bundles only through a lock.
-	With no lock found, a lock that does not cover it, or under `--lockfile off`, the run fails and
-	names the locks it looked for. A dependency in `[project].dependencies` with no marker fails the
-	run too when the lock does not pin it for this project, or pins it only under a marker that
-	holds on none of `--python` and `--platform`.
+	A `pyproject.toml` with no dependencies of its own, such as a uv workspace root, bundles only
+	through a lock. With no lock found, a lock that does not cover it, or under `--lockfile off`,
+	the run fails and names the locks it looked for. A dependency in `[project].dependencies` with
+	no marker fails the run when the lock does not pin it for this project, or pins it only under a
+	marker that holds on none of `--python` and `--platform`.
 </Callout>
 
 A package pinned from version control, a directory or a URL is named in a warning and skipped,
-since no index serves it. `poetry.lock` and `pdm.lock` are not read yet, and the error says so.
+since no index serves it.
+
+Without `--python`, a project's `requires-python` narrows the interpreters, in a
+`pyproject.toml`, a `pylock.toml` or a `uv.lock`, and the run says so:
+
+```
+$ pypib --file pyproject.toml
+
+  python: 3.11–3.15 from requires-python >=3.11, less those a spec's compiled wheels do not serve (--python names them)
+```
+
+### A requirements file
+
+`pypib --file` reads any text file as a requirements file, whatever it is called:
+
+```bash
+pypib --file requirements.txt --python 3.12
+```
+
+Each line is a PEP 508 requirement, with its extras and its marker. `-r other.txt` adds another
+file's requirements, and `-c constraints.txt` narrows the versions of every package the run
+reaches that a constraint names, without adding any. Both are read relative to the file that names
+them. No lockfile pins a requirements file, so `--lockfile` with a manager or a path is refused.
+
+A file whose every requirement is pinned with `==` and `--hash`, as
+`uv pip compile --generate-hashes` writes one, is a lock: nothing is resolved, and each package
+keeps only the files whose sha256 the line lists. A file with a requirement missing either one
+resolves every line, and a warning says the hashes are not checked.
+
+`-e`, a path, a URL and a direct reference are named in a warning and skipped, since no index serves
+them. `--index-url`, `--extra-index-url`, `--find-links` and `--no-index` are named and not
+followed: `--registry` names the index.
+
+### Files packall names and does not read
+
+| File                                                       | What to pass instead                                                                |
+| ---------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `setup.py`, or any Python code                             | `uv pip compile setup.py -o requirements.txt`, or `[project]` in a `pyproject.toml` |
+| A `pyproject.toml` whose dependencies only Poetry declares | `poetry export -f requirements.txt -o requirements.txt`                             |
+| `Pipfile`, `Pipfile.lock`                                  | `pipenv requirements --hash > requirements.txt`                                     |
+| `poetry.lock`, `pdm.lock`                                  | A `pylock.toml` or a `uv.lock`                                                      |
 
 ## A list of approved packages
 

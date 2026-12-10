@@ -1,0 +1,223 @@
+import type { IncludedFile } from "@packall/core";
+import { InvalidInputFileError, UnrecognizedInputFileError } from "@packall/core";
+import type { Requirement } from "./requirement.js";
+import { parseRequirement } from "./requirement.js";
+import { parseSpecifier } from "./versions.js";
+
+/** One requirement a requirements file names, with the hashes its line lists. */
+export type RequirementLine = {
+	readonly requirement: Requirement;
+	/** The requirement as written, without the options after it. */
+	readonly raw: string;
+	/** Each `--hash` the line lists, as written: `sha256:…`. */
+	readonly hashes: ReadonlyArray<string>;
+};
+
+/** What a requirements file and the files it includes name. */
+export type RequirementsFile = {
+	/** The requirements of the file and of each file `-r` includes. */
+	readonly requirements: ReadonlyArray<RequirementLine>;
+	/** The requirements of each file `-c` includes, and of the files those include. */
+	readonly constraints: ReadonlyArray<RequirementLine>;
+	/** Entries read and not followed, each naming its file and line. */
+	readonly warnings: ReadonlyArray<string>;
+};
+
+/** One line after its continuations are joined and its comment is cut, with where it starts. */
+type Line = { readonly file: string; readonly number: number; readonly text: string };
+
+// pip's rule: `#` starts a comment at the start of a line or after
+// whitespace, so `pkg @ https://host/pkg.whl#sha256=…` keeps its fragment.
+const COMMENT_RE = /(?:^|\s+)#.*$/;
+
+const linesOf = (file: string, content: string): ReadonlyArray<Line> => {
+	const lines: Array<Line> = [];
+	let pending = "";
+	let start = 1;
+	for (const [index, raw] of content.split(/\r?\n/).entries()) {
+		if (pending === "") start = index + 1;
+		if (raw.endsWith("\\")) {
+			pending += raw.slice(0, -1);
+			continue;
+		}
+		const text = `${pending}${raw}`.replace(COMMENT_RE, "").trim();
+		pending = "";
+		if (text !== "") lines.push({ file, number: start, text });
+	}
+	const last = pending.replace(COMMENT_RE, "").trim();
+	if (last !== "") lines.push({ file, number: start, text: last });
+	return lines;
+};
+
+/** An option line split into its option and its value: `-r base.txt`, `--index-url=https://…`. */
+const optionOf = (text: string): { readonly option: string; readonly value: string } => {
+	if (!text.startsWith("--")) {
+		return { option: text.slice(0, 2), value: text.slice(2).replace(/^=?\s*/, "") };
+	}
+	const [, option = text, value = ""] = /^(--[^=\s]+)(?:=|\s+)?(.*)$/.exec(text) ?? [];
+	return { option, value: value.trim() };
+};
+
+const INCLUDES = new Set(["-r", "--requirement"]);
+const CONSTRAINTS = new Set(["-c", "--constraint"]);
+const EDITABLE = new Set(["-e", "--editable"]);
+const INDEXES = new Set([
+	"-i",
+	"--index-url",
+	"--extra-index-url",
+	"-f",
+	"--find-links",
+	"--no-index",
+]);
+// Options that change nothing a bundle holds.
+const QUIET = new Set(["--require-hashes", "--pre", "--prefer-binary"]);
+
+/** The files a requirements file includes with `-r` or `-c`, as written. */
+export const includedPaths = (content: string): ReadonlyArray<string> =>
+	linesOf("", content).flatMap(({ text }) => {
+		if (!text.startsWith("-")) return [];
+		const { option, value } = optionOf(text);
+		return (INCLUDES.has(option) || CONSTRAINTS.has(option)) && value !== "" ? value : [];
+	});
+
+// Where a requirement's own options start: whitespace, then a dash and a letter.
+const LINE_OPTIONS_RE = /\s+--?[A-Za-z]/;
+const HASH_RE = /--hash(?:=|\s+)(\S+)/g;
+const URL_START_RE = /^[a-z][a-z0-9+.-]*:\/\//i;
+const ARCHIVE_RE = /\.(?:whl|zip|tar\.gz|tar\.bz2|tgz)$/i;
+
+/** Whether a line names a file on disk or a URL, not a project. */
+const isPathOrUrl = (text: string): boolean =>
+	/^[.~/\\]/.test(text) ||
+	/^[A-Za-z]:[\\/]/.test(text) ||
+	URL_START_RE.test(text) ||
+	(ARCHIVE_RE.test(text) && !text.includes("@"));
+
+/** What reading one line gave: a requirement, a warning, a file to read, or nothing it can read. */
+type Read =
+	| { readonly _tag: "Requirement"; readonly line: RequirementLine }
+	| { readonly _tag: "Warning"; readonly warning: string }
+	| { readonly _tag: "Include"; readonly path: string; readonly constraints: boolean }
+	| { readonly _tag: "Skip" }
+	| { readonly _tag: "Unreadable" };
+
+const where = (line: Line): string => `${line.file}:${line.number}`;
+
+const readOption = (line: Line): Read => {
+	const { option, value } = optionOf(line.text);
+	if (INCLUDES.has(option) || CONSTRAINTS.has(option)) {
+		return value === ""
+			? { _tag: "Unreadable" }
+			: { _tag: "Include", path: value, constraints: CONSTRAINTS.has(option) };
+	}
+	if (EDITABLE.has(option)) {
+		return {
+			_tag: "Warning",
+			warning: `${where(line)}: ${option} ${value} is an editable install, which no index serves — not bundled`,
+		};
+	}
+	if (INDEXES.has(option)) {
+		return {
+			_tag: "Warning",
+			warning: `${where(line)}: ${option} is not followed — --registry names the index`,
+		};
+	}
+	if (QUIET.has(option)) return { _tag: "Skip" };
+	return { _tag: "Warning", warning: `${where(line)}: ${option} is not read` };
+};
+
+const readRequirement = (line: Line): Read => {
+	const optionsAt = line.text.search(LINE_OPTIONS_RE);
+	const raw = (optionsAt === -1 ? line.text : line.text.slice(0, optionsAt)).trim();
+	const options = optionsAt === -1 ? "" : line.text.slice(optionsAt);
+	if (isPathOrUrl(raw)) {
+		return {
+			_tag: "Warning",
+			warning: `${where(line)}: ${raw} is a path or a URL, which no index serves — not bundled`,
+		};
+	}
+	const requirement = parseRequirement(raw);
+	if (requirement === undefined || parseSpecifier(requirement.specifier) === undefined) {
+		return { _tag: "Unreadable" };
+	}
+	if (requirement.url !== undefined) {
+		return requirement.url.includes(":")
+			? {
+					_tag: "Warning",
+					warning: `${where(line)}: ${raw} is a direct reference, which no index serves — not bundled`,
+				}
+			: { _tag: "Unreadable" };
+	}
+	const hashes = [...options.matchAll(HASH_RE)].map(([, hash = ""]) => hash);
+	return { _tag: "Requirement", line: { requirement, raw, hashes } };
+};
+
+const readLine = (line: Line): Read =>
+	line.text.startsWith("-") ? readOption(line) : readRequirement(line);
+
+/**
+ * Reads a requirements file as pip does: one PEP 508 requirement on each line,
+ * with `--hash` after it, and the option lines `-r`, `-c`, `-e`, the index
+ * options and `--require-hashes`. A line ending in `\` goes on on the next,
+ * and `#` starts a comment at the start of a line or after whitespace. `-r`
+ * adds a file's requirements, and `-c` a file whose every line is a
+ * constraint, each found through `included` and each read once.
+ *
+ * An editable install, a path, a URL, a direct reference and an index option
+ * are warnings, and so is any other option.
+ *
+ * Throws `UnrecognizedInputFileError` when no line reads, and
+ * `InvalidInputFileError` naming the first line that does not when some do,
+ * or naming a file it includes that was not read.
+ */
+export const readRequirementsFile = (
+	filePath: string,
+	content: string,
+	included: ((from: string, path: string) => IncludedFile | undefined) | undefined,
+): RequirementsFile => {
+	const requirements: Array<RequirementLine> = [];
+	const constraints: Array<RequirementLine> = [];
+	const warnings: Array<string> = [];
+	const unreadable: Array<Line> = [];
+	const seen = new Set([filePath]);
+	let read = 0;
+
+	const include = (line: Line, path: string, asConstraints: boolean): void => {
+		const found = included?.(line.file, path);
+		if (found === undefined) {
+			throw new InvalidInputFileError(
+				filePath,
+				`${where(line)} includes ${path}, which was not read`,
+			);
+		}
+		if (seen.has(found.path)) return;
+		seen.add(found.path);
+		readFile(found.path, found.content, asConstraints);
+	};
+
+	function readFile(file: string, text: string, asConstraints: boolean): void {
+		for (const line of linesOf(file, text)) {
+			const result = readLine(line);
+			if (result._tag === "Unreadable") unreadable.push(line);
+			else read += 1;
+			if (result._tag === "Warning") warnings.push(result.warning);
+			if (result._tag === "Requirement") {
+				(asConstraints ? constraints : requirements).push(result.line);
+			}
+			if (result._tag === "Include") {
+				include(line, result.path, asConstraints || result.constraints);
+			}
+		}
+	}
+
+	readFile(filePath, content, false);
+	const [first] = unreadable;
+	if (first !== undefined) {
+		if (read === 0) throw new UnrecognizedInputFileError(filePath);
+		throw new InvalidInputFileError(
+			filePath,
+			`${where(first)}: "${first.text}" is not a requirement`,
+		);
+	}
+	return { requirements, constraints, warnings };
+};

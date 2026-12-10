@@ -69,12 +69,12 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 	// A spec with no prefix, and a lockfile's packages, belong to this plugin's
 	// ecosystem.
 	const primary = defaultPlugin(command, config.ecosystem);
-	const ecosystemsFor = (platforms: PlatformFilter) =>
+	const others = command.ecosystems.filter((plugin) => plugin !== primary);
+	// `fileSettings` is what `--file` said, which only the default reads.
+	const ecosystemsFor = (platforms: PlatformFilter, fileSettings?: unknown) =>
 		makeEcosystems(
-			primary.ecosystem({ config, platforms }),
-			command.ecosystems
-				.filter((plugin) => plugin !== primary)
-				.map((plugin) => plugin.ecosystem({ config, platforms })),
+			primary.ecosystem({ config, platforms, fileSettings }),
+			others.map((plugin) => plugin.ecosystem({ config, platforms })),
 		);
 
 	// Held outside the workflow so the failure path can reach it. The live
@@ -100,12 +100,11 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 		});
 		activeRenderer = renderer;
 
-		const input = yield* collectInput(
-			config,
-			canPrompt,
-			ecosystemsFor(allPlatforms),
-			primary.help,
-		);
+		const input = yield* collectInput(config, canPrompt, ecosystemsFor(allPlatforms), [
+			primary,
+			...others,
+		]);
+		const { fileSettings } = input;
 		const specs = input.specs;
 		const platforms = yield* parsePlatforms(config.platform, command.ecosystems);
 		const threshold = Option.getOrUndefined(config.platformThreshold);
@@ -159,6 +158,7 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 				plugin.backend({
 					config,
 					platforms,
+					...(plugin === primary ? { fileSettings } : {}),
 					registries: registries.flatMap(({ id, text }) =>
 						id === plugin.id ? text : [],
 					),
@@ -175,7 +175,7 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 		printBeforeWork(tty, config, backends, unused);
 
 		const options: BundleContext = {
-			ecosystems: ecosystemsFor(platforms),
+			ecosystems: ecosystemsFor(platforms, fileSettings),
 			allVersions: config.allVersions,
 			maxVersions: Option.getOrUndefined(config.maxVersions),
 			includePrerelease: config.includePrerelease,
@@ -240,7 +240,7 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 			const narrowed =
 				chosen.platforms === platforms
 					? options
-					: { ...options, ecosystems: ecosystemsFor(chosen.platforms) };
+					: { ...options, ecosystems: ecosystemsFor(chosen.platforms, fileSettings) };
 			const resolution = narrowed === options ? first : yield* runPlan(narrowed);
 
 			const layout = yield* chooseLayout(resolution, config, narrowed.layout, canPrompt);

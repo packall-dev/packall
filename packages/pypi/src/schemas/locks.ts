@@ -90,19 +90,38 @@ const PylockSchema = Schema.Struct({
 });
 
 /**
- * The part of a `pyproject.toml` a lock is checked against: its dependencies,
- * and the projects uv takes from somewhere other than an index.
+ * The parts of a `pyproject.toml` packall reads: its PEP 621 dependencies,
+ * extras and `requires-python`, its PEP 735 development groups, its build
+ * requirements, the projects uv takes from somewhere other than an index, and
+ * whether Poetry declares its dependencies. A group holds requirements and
+ * `{ include-group = "…" }` tables, kept unread.
  */
 const PyprojectSchema = Schema.Struct({
-	project: tolerant(Schema.Struct({ dependencies: tolerant(StringArraySchema) })),
+	project: tolerant(
+		Schema.Struct({
+			name: tolerant(Schema.String),
+			dependencies: tolerant(StringArraySchema),
+			"optional-dependencies": tolerant(Schema.Record(Schema.String, StringArraySchema)),
+			"requires-python": tolerant(Schema.String),
+		}),
+	),
+	"dependency-groups": tolerant(Schema.Record(Schema.String, StringArraySchema)),
+	"build-system": tolerant(Schema.Struct({ requires: tolerant(StringArraySchema) })),
 	tool: tolerant(
 		Schema.Struct({
 			uv: tolerant(
 				Schema.Struct({ sources: tolerant(Schema.Record(Schema.String, Schema.Unknown)) }),
 			),
+			poetry: tolerant(
+				Schema.Struct({
+					dependencies: tolerant(Schema.Record(Schema.String, Schema.Unknown)),
+				}),
+			),
 		}),
 	),
 });
+
+export type Pyproject = typeof PyprojectSchema.Type;
 
 export type UvPackage = typeof UvPackageSchema.Type;
 export type UvLock = typeof UvLockSchema.Type;

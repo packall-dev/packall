@@ -120,6 +120,7 @@ export const npmPlugin = definePlugin({
 	descriptors: npmDescriptors,
 	help: {
 		name: id,
+		command: "npmb",
 		specs: ["lodash", "react@18.2.0", "@babel/core@^7", "typescript@next"],
 		package: "react",
 		manifest: "package.json",
