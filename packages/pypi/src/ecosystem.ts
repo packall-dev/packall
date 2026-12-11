@@ -560,8 +560,8 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 	}
 
 	/** The files a requirements file's `-r` and `-c` lines include, as written. */
-	override includedFiles(filePath: string, content: string): ReadonlyArray<string> {
-		return includedFilesOf(filePath, content);
+	override includedFiles(_filePath: string, content: string): ReadonlyArray<string> {
+		return includedFilesOf(content);
 	}
 
 	/**
@@ -689,35 +689,45 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 	 * `requires-python` admits the interpreter. `undefined`, as a lockfile's
 	 * package has, stands for every environment the run resolves for. A
 	 * version `options.hashes` pins keeps only the files with a published
-	 * hash that one of its pinned hashes matches.
+	 * hash that a line pins in an environment where the file installs and
+	 * the line's marker can hold.
 	 */
 	override bundledFiles(
 		manifest: PypiManifest,
 		environments: ReadonlyArray<string | undefined>,
 	): ReadonlyArray<PackageDist> {
-		const accepted = this.#acceptedHashes(manifest, environments);
-		return this.#installing(manifest, environments).filter(
-			(dist) => accepted === undefined || hashAccepted(dist, accepted),
+		const pinned = this.#pinnedIn(manifest, environments);
+		if (pinned === undefined) return this.#installing(manifest, environments);
+		return manifest.dists.filter((dist) =>
+			pinned.some(
+				({ fit: { python, platforms }, accepted }) =>
+					fileInstalls(manifest, dist, python, platforms) && hashAccepted(dist, accepted),
+			),
 		);
 	}
 
 	/**
 	 * Why no file of a version `options.hashes` pins is bundled: none installs
-	 * where the run targets, or no hash the index publishes for those that do
-	 * matches a pinned one. A pinned version never falls back to every file.
+	 * where the run targets, no pinning line applies there, or no hash the
+	 * index publishes for a file matches one pinned where that file installs.
+	 * A pinned version never falls back to every file.
 	 */
 	override filesRefused(
 		manifest: PypiManifest,
 		environments: ReadonlyArray<string | undefined>,
 	): string | undefined {
-		const accepted = this.#acceptedHashes(manifest, environments);
-		if (accepted === undefined) return undefined;
-		const installing = this.#installing(manifest, environments);
-		if (installing.length === 0) {
+		const pinned = this.#pinnedIn(manifest, environments);
+		if (pinned === undefined || this.bundledFiles(manifest, environments).length > 0) {
+			return undefined;
+		}
+		if (this.#installing(manifest, environments).length === 0) {
 			return "none of its files installs where the run targets, and a version the input file pins with hashes is never bundled with all of them instead";
 		}
-		if (installing.some((dist) => hashAccepted(dist, accepted))) return undefined;
-		return `no hash the index publishes for its files matches one the input file pins (${[...accepted].join(", ")})`;
+		const accepted = new Set(pinned.flatMap((environment) => Array.from(environment.accepted)));
+		if (accepted.size === 0) {
+			return "no line of the input file that pins it with hashes applies where the run targets";
+		}
+		return `no hash the index publishes for its files matches one the input file pins where that file installs (${[...accepted].join(", ")})`;
 	}
 
 	/** The files of a version that install in one of `environments`. */
@@ -734,25 +744,37 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 	}
 
 	/**
-	 * The hashes the lines pinning a version allow in `environments`: those of
-	 * each line whose marker can hold in one, or of every line where none can.
+	 * For a version `options.hashes` pins, each environment `environments`
+	 * stands for, with the hashes of the lines whose marker can hold there.
 	 */
-	#acceptedHashes(
+	#pinnedIn(
 		manifest: PypiManifest,
 		environments: ReadonlyArray<string | undefined>,
-	): ReadonlySet<string> | undefined {
+	):
+		| ReadonlyArray<{
+				readonly fit: {
+					readonly python: PythonTarget | undefined;
+					readonly platforms: PlatformFilter;
+				};
+				readonly accepted: ReadonlySet<string>;
+		  }>
+		| undefined {
 		const pins = this.#hashes.get(this.formatPackage(manifest.name, manifest.version));
 		if (pins === undefined) return undefined;
-		const applying = pins.filter(({ marker }) =>
-			environments.some(
-				(environment) =>
-					environment === undefined ||
-					markerHolds(marker, this.#markersIn(environment), []) !== false,
-			),
+		const named = environments.flatMap((environment) =>
+			environment === undefined ? [...this.#environments.keys()] : environment,
 		);
-		return new Set(
-			(applying.length > 0 ? applying : pins).flatMap(({ hashes }) => Array.from(hashes)),
-		);
+		return named.map((environment) => {
+			const markers = this.#markersIn(environment);
+			return {
+				fit: this.#fitOf(environment),
+				accepted: new Set(
+					pins.flatMap(({ marker, hashes }) =>
+						markerHolds(marker, markers, []) === false ? [] : Array.from(hashes),
+					),
+				),
+			};
+		});
 	}
 
 	/**

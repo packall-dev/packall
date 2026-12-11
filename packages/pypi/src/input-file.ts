@@ -63,10 +63,12 @@ const readToml = (filePath: string, content: string): Record<string, unknown> | 
 
 /**
  * The files a requirements file includes with `-r` and `-c`, as written, and
- * none for JSON or TOML, whose text may hold such a line in a string.
+ * none for JSON or TOML, whose text may hold such a line in a string. The
+ * content decides, not the name, since a file `-r` names is requirements
+ * text whatever it is called.
  */
-export const includedFilesOf = (filePath: string, content: string): ReadonlyArray<string> => {
-	if (content.trim().startsWith("{") || TOML_NAME_RE.test(filePath)) return [];
+export const includedFilesOf = (content: string): ReadonlyArray<string> => {
+	if (content.trim().startsWith("{")) return [];
 	try {
 		parseToml(content);
 		return [];

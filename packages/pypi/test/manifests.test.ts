@@ -711,6 +711,46 @@ describe("hashes", () => {
 		);
 	});
 
+	it.each([
+		["a lock's environment", ["3.12"], [undefined]],
+		["each environment", ["3.10", "3.12"], ["Python 3.12", "Python 3.10"]],
+	])(
+		"allow a file's hash only where it installs and the pinning line's marker holds, in %s",
+		(_, versions, environments) => {
+			const paired: readonly [PackageDist, ...ReadonlyArray<PackageDist>] = [
+				dist("urllib3-2.8.0-cp312-cp312-any.whl", "aaa"),
+				dist(SDIST, "bbb"),
+			];
+			const ecosystem = new PypiEcosystem({
+				python: Result.getOrThrow(parsePythonTargets(versions)),
+				hashes: new Map([
+					[
+						"urllib3==2.8.0",
+						[
+							{ marker: "python_version < '3.11'", hashes: ["sha256:aaa"] },
+							{ marker: "python_version >= '3.11'", hashes: ["sha256:bbb"] },
+						],
+					],
+				]),
+			});
+
+			expect(
+				ecosystem
+					.bundledFiles(manifest("2.8.0", paired), environments)
+					.map((file) => file.filename),
+			).toEqual([SDIST]);
+		},
+	);
+
+	it("refuse a pinned version whose every pinning line's marker fails where the run targets", () => {
+		const reason = pinnedBy(["python_version < '3.11'", ["sha256:aaa"]]).filesRefused(
+			manifest("2.8.0", files),
+			[undefined],
+		);
+
+		expect(reason).toContain("no line of the input file that pins it with hashes applies");
+	});
+
 	it("refuse a pinned version none of whose files installs, rather than every file", () => {
 		const incompatible: readonly [PackageDist, ...ReadonlyArray<PackageDist>] = [
 			dist("urllib3-2.8.0-cp312-cp312-win_amd64.whl", "aaa"),
@@ -744,5 +784,11 @@ describe("includedFiles", () => {
 		['-r "deps folder/extra.txt"\nrequests\n', ["deps folder/extra.txt"]],
 	])("names the files %j includes", (content, paths) => {
 		expect(new PypiEcosystem().includedFiles("requirements.txt", content)).toEqual(paths);
+	});
+
+	it("names the files a requirements file with a TOML name includes, as `-r` reads it", () => {
+		expect(new PypiEcosystem().includedFiles("deps.toml", "-r nested.txt\nidna\n")).toEqual([
+			"nested.txt",
+		]);
 	});
 });

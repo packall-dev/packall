@@ -115,10 +115,12 @@ under `options.pythonFrom`.
 
 Any other text `--file` is given reads as a requirements file, whatever it is called: a PEP 508
 requirement on each line, with `-r` adding another file's requirements and `-c` narrowing the
-versions of every package the run reaches, each relative to the file that names it. A file whose
+versions of every package the run reaches, each relative to the file that names it, and read as
+requirements whatever it is called. A file whose
 every requirement is pinned with `==` and `--hash` reads as a lock with no edges, and a package's
-files are kept only where a hash the index publishes for them matches one its line lists, under
-the line's marker, and a version none of whose files matches fails the run. A pin with no sha256
+files are kept only where a hash the index publishes for them matches one its line lists, in an
+environment where the file installs and the line's marker holds, and a version none of whose files
+matches fails the run. A pin with no sha256
 hash, a malformed `--hash`, or a pin a constraint without a marker excludes is refused. A
 constraint whose marker a platform decides applies only under `--platform`, and a
 `requires-python` that admits no default interpreter is a warning. `-e`, a path, a URL, a direct
