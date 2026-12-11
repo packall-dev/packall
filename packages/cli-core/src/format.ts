@@ -121,3 +121,42 @@ export const redactCredentials = (value: string): string => {
 	);
 	return holdsCredentials(redacted) ? String(Redacted.make(value)) : redacted;
 };
+
+/**
+ * A URL in prose: a scheme, `//`, and everything up to a space or a quote.
+ * `<` and `>` may sit inside, where a user name was already redacted.
+ */
+const URL_IN_TEXT = /[a-z][a-z\d+.-]*:\/\/[^\s"'`]+/gi;
+
+/** Punctuation that ends a sentence, or brackets a URL, rather than being part of it. */
+const TRAILING_PUNCTUATION = /[.,;:!?)\]>]+$/;
+
+/**
+ * `url` without what can carry a secret: its user name and password, its query
+ * and its fragment, each shown as `<redacted>`. A URL with none of them is
+ * returned as given, and one that cannot be parsed is `<redacted>` whole.
+ */
+const redactUrl = (url: string): string => {
+	if (!URL.canParse(url)) return String(Redacted.make(url));
+	const parsed = new URL(url);
+	const hidden = String(Redacted.make(url));
+	const userinfo = parsed.username !== "" || parsed.password !== "";
+	if (!userinfo && parsed.search === "" && parsed.hash === "") return url;
+	return (
+		`${parsed.protocol}//${userinfo ? `${hidden}@` : ""}${parsed.host}${parsed.pathname}` +
+		(parsed.search === "" ? "" : `?${hidden}`) +
+		(parsed.hash === "" ? "" : `#${hidden}`)
+	);
+};
+
+/**
+ * `text` with every URL in it passed through the same redaction as a URL on
+ * its own: no user name, password, query or fragment survives. For a sentence,
+ * such as an error message, where `redactCredentials` would read too much as
+ * credentials.
+ */
+export const redactText = (text: string): string =>
+	text.replaceAll(URL_IN_TEXT, (match) => {
+		const trailing = TRAILING_PUNCTUATION.exec(match)?.[0] ?? "";
+		return `${redactUrl(match.slice(0, match.length - trailing.length))}${trailing}`;
+	});

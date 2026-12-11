@@ -74,6 +74,13 @@ artifact list. Dry-run previews and requested JSON results stay visible.
 
 ## Exit codes
 
-`0` on success, including a dry run that wrote nothing. `1` on any failure: a bad flag,
-an unreachable registry, a package that does not exist, an integrity mismatch, or a
-refused overwrite.
+`0` on success. That includes a dry run, a run that kept every existing output at the
+overwrite prompt and wrote nothing, and a run that skipped a file's requirement because its
+condition holds in none of the environments the run resolves for.
+
+`1` on any failure: a bad flag, an unreachable registry, a package that does not exist, an
+integrity mismatch, or a refused overwrite. A refused overwrite writes nothing. A write that
+fails while the bundle is being packaged can leave the artifacts written before it in place.
+
+With `--json`, a failure's last line on stderr names it. See
+[JSON output](/docs/reference/json#failures).

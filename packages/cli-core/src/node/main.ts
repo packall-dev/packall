@@ -6,6 +6,7 @@ import * as Layer from "effect/Layer";
 import { layerArchiver } from "@packall/core/node";
 import type { BundleCommand } from "../command.js";
 import { cliConfig } from "../configs/cli.config.js";
+import { layerPresenter } from "../presenter.js";
 import type { Transport } from "../transport.js";
 import { layerTransport } from "./transport.js";
 import { layerTty } from "./tty.js";
@@ -32,7 +33,12 @@ export const main = <Requirements>(
 ): void =>
 	Command.run(command, { version: cliConfig.version }).pipe(
 		Effect.provide(
-			Layer.mergeAll(platform, host, layerTransport, layerTty.pipe(Layer.provide(platform))),
+			Layer.mergeAll(
+				platform,
+				host,
+				layerTransport,
+				layerPresenter(process.argv.slice(2)),
+			).pipe(Layer.provideMerge(layerTty.pipe(Layer.provide(platform)))),
 		),
 		// `runMain` is what wires SIGINT and SIGTERM to fiber interruption, which is
 		// what closes the scope holding the staging directory. Without it, Ctrl-C

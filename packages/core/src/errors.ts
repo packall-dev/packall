@@ -1,3 +1,4 @@
+import { OutputProblem } from "./enums/output-problem.js";
 import type { PlatformFiles } from "./platform-files.js";
 import { formatSize, MEGABYTE } from "./platform-files.js";
 import { formatBytes } from "./utils/format-bytes.js";
@@ -541,9 +542,23 @@ export class ArchiveError extends BundlerErrorBase {
 export class OutputError extends BundlerErrorBase {
 	readonly _tag = "OutputError" as const;
 	readonly path: string;
-	constructor(path: string, detail: string, options?: { cause?: unknown }) {
+	/** Why the run stopped. `write` unless the constructor was told otherwise. */
+	readonly problem: OutputProblem;
+	/** The files, relative to `path`, that a refused run would have replaced. */
+	readonly existing: ReadonlyArray<string>;
+	constructor(
+		path: string,
+		detail: string,
+		options?: {
+			cause?: unknown;
+			problem?: OutputProblem;
+			existing?: ReadonlyArray<string>;
+		},
+	) {
 		super(`Output error at ${path}: ${detail}`, options);
 		this.path = path;
+		this.problem = options?.problem ?? OutputProblem.Write;
+		this.existing = options?.existing ?? [];
 	}
 }
 

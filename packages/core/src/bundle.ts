@@ -11,6 +11,7 @@ import { downloadAll } from "./download.js";
 import { ecosystemOf, formatPackage, formatSpec, specEcosystem } from "./ecosystem/ecosystems.js";
 import { ArtifactKind } from "./enums/artifact-kind.js";
 import { Layout } from "./enums/layout.js";
+import { OutputProblem } from "./enums/output-problem.js";
 import { Phase } from "./enums/phase.js";
 import type { BundlerError } from "./errors.js";
 import { OutputError } from "./errors.js";
@@ -909,6 +910,7 @@ const assertDistinctFlatNames = (
 				`two packages want the same file name — ${described}. \`flat\` layout has ` +
 					`only the file name to tell them apart. Use --layout dir to preserve ` +
 					`registry paths.`,
+				{ problem: OutputProblem.NameConflict },
 			),
 		);
 	});
@@ -982,6 +984,7 @@ const assertDistinctOutputs = (
 				options.outDir,
 				`two packages want the same archive name — ${described}. Use --layout ` +
 					`single, or bundle them into separate --out directories.`,
+				{ problem: OutputProblem.NameConflict },
 			),
 		);
 	});
@@ -1029,6 +1032,7 @@ const prepareOutputDir = (
 						`would overwrite ${clashes.length} existing file${clashes.length === 1 ? "" : "s"} ` +
 							`(${clashes.slice(0, 3).join(", ")}${clashes.length > 3 ? ", …" : ""}). ` +
 							`Pass --force true to replace ${clashes.length === 1 ? "it" : "them"}, or choose a different --out.`,
+						{ problem: OutputProblem.Exists, existing: clashes },
 					),
 				);
 			}

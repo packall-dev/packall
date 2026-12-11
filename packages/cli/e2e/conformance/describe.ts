@@ -378,18 +378,32 @@ const countRequests = (requests: ReadonlyArray<string>): Record<string, number> 
 };
 
 /**
- * `--json` without the fields it gained beside manifest v2, after checking
- * them: `ecosystem` on each root and package, and each package's `files`.
+ * `--json` without the fields it gained beside manifest v2 and with its run
+ * results, after checking them: `ecosystem` on each root and package, each
+ * package's `files`, each artifact's `status`, and `outcome`, `kept` and
+ * `skippedSpecs`.
  *
  * An npm package's one file repeats its `tarball` and `integrity`, and its
  * entry in every manifest the run wrote that holds the package. A dry run
- * downloads nothing, so its files have no `bytes`. Everything else `--json`
- * held stays and is compared as recorded.
+ * downloads nothing, so its files have no `bytes`. Every case writes into an
+ * empty directory and lists no conditional requirement, so each artifact was
+ * created, nothing was kept or skipped, and the outcome is `planned` for a
+ * dry run and `written` otherwise. Everything else `--json` held stays and is
+ * compared as recorded.
  */
 const withoutAdditions = <
 	Json extends {
 		readonly dryRun: boolean;
 		readonly layout: string;
+		readonly outcome: string;
+		readonly kept: ReadonlyArray<string>;
+		readonly skippedSpecs: ReadonlyArray<unknown>;
+		readonly artifacts: ReadonlyArray<{
+			readonly kind: ArtifactKind;
+			readonly path: string;
+			readonly bytes: number;
+			readonly status: string;
+		}>;
 		readonly roots: ReadonlyArray<{ readonly ecosystem: string; readonly raw: string }>;
 		readonly packages: ReadonlyArray<{
 			readonly ecosystem: string;
@@ -445,7 +459,19 @@ const withoutAdditions = <
 		return rest;
 	});
 
-	return { ...json, roots, packages };
+	const artifacts = json.artifacts.map((artifact) => {
+		const { status, ...rest } = artifact;
+		check(status === "created", `${artifact.path} was ${status}`);
+		return rest;
+	});
+
+	const { outcome, kept, skippedSpecs, ...rest } = json;
+	const expected = json.dryRun ? "planned" : "written";
+	check(outcome === expected, `the outcome is ${outcome}, not ${expected}`);
+	check(kept.length === 0, `kept ${kept.join(", ")}`);
+	check(skippedSpecs.length === 0, `skipped ${JSON.stringify(skippedSpecs)}`);
+
+	return { ...rest, roots, packages, artifacts };
 };
 
 /**

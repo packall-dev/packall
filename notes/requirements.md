@@ -250,6 +250,10 @@ killing the run.
 Prints the equivalent non-interactive command, so an exploratory run can be kept.
 
 **FR-18 — `--json` emits a machine-readable summary on stdout.** ✅
+The summary only gains fields. A failure writes nothing to stdout, and its last line on stderr
+is one JSON document with a stable `code`, a redacted message and a named context. A command
+line the parser refuses produces the same document. Nothing else reaches either stream, so a
+warning goes in the document and not on stderr.
 
 ---
 

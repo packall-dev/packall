@@ -25,6 +25,7 @@ export {
 export { ArtifactKind } from "./enums/artifact-kind.js";
 export { InputFileKind } from "./enums/input-file-kind.js";
 export { Layout, Layouts } from "./enums/layout.js";
+export { OutputProblem } from "./enums/output-problem.js";
 export { Phase } from "./enums/phase.js";
 
 export type { ValueOf } from "./types/value-of.js";

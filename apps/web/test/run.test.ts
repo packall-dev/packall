@@ -67,3 +67,50 @@ it("says nothing of the kind after a run that fits", async () => {
 	expect.soft(exitCode).toBe(0);
 	expect.soft(printed).not.toContain("Out of room in this tab");
 });
+
+/** Runs `packall` with `args`, which the parser refuses before anything is fetched. */
+const runRefused = async (args: ReadonlyArray<string>) => {
+	const fileSystem = new InMemoryFs();
+	await fileSystem.mkdir(HOME, { recursive: true });
+	let stdout = "";
+	let stderr = "";
+
+	const result = await run({
+		command: bundleCommand,
+		args,
+		fileSystem,
+		cwd: HOME,
+		columns: 80,
+		rows: 24,
+		input: { acquire: () => () => {} },
+		write: (text) => void (stderr += text),
+		writeOut: (text) => void (stdout += text),
+	});
+
+	return { ...result, stdout, stderr };
+};
+
+it("exits 1 for a flag the parser refuses, as the installed command does", async () => {
+	const { exitCode, hasRun, stdout, stderr } = await runRefused(["tiny", "--layout", "nonsense"]);
+
+	expect.soft(exitCode).toBe(1);
+	expect.soft(hasRun).toBe(false);
+	expect.soft(stdout).toContain("USAGE");
+	expect.soft(stderr).toContain('Invalid value for flag --layout: "nonsense"');
+});
+
+it("writes a refused flag under --json as one failure document on stderr", async () => {
+	const { exitCode, stdout, stderr } = await runRefused([
+		"tiny",
+		"--layout",
+		"nonsense",
+		"--json",
+	]);
+
+	expect.soft(exitCode).toBe(1);
+	expect.soft(stdout).toBe("");
+	expect.soft(JSON.parse(stderr)).toMatchObject({
+		ok: false,
+		error: { code: "invalid_value", context: { flag: "layout" } },
+	});
+});

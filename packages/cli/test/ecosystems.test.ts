@@ -10,6 +10,7 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
+import type * as Terminal from "effect/Terminal";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { Transport, USER_AGENT } from "@packall/cli-core";
@@ -18,7 +19,7 @@ import { Npmrc, npmbCommand } from "@packall/npm/command";
 import { DEFAULT_INDEX, SIMPLE_JSON } from "@packall/pypi";
 import { pypibCommand } from "@packall/pypi/command";
 import { bundleCommand } from "../src/commands.js";
-import { printedBy } from "./printed-by.js";
+import { key, streamsOf } from "./printed-by.js";
 
 const RC = "https://rc.example/";
 const MIRROR = "https://mirror.example/";
@@ -57,12 +58,14 @@ const packument = (name: string) =>
 	});
 
 /**
- * Runs `command` with `argv`. Every npm registry holds every name at 1.0.0,
- * and every PyPI index holds `demo` 1.0; the log names each URL asked for.
+ * Runs `command` with `argv`. Every npm registry holds every name at 1.0.0
+ * but `missing`, and every PyPI index holds `demo` 1.0; the log names each
+ * URL asked for. Given `keys`, the run can ask, and is typed them.
  */
 const run = async (
 	command: typeof bundleCommand | typeof pypibCommand | typeof npmbCommand,
 	argv: ReadonlyArray<string>,
+	keys?: ReadonlyArray<Terminal.UserInput>,
 ) => {
 	const requests: Array<string> = [];
 	const userAgents = new Set<string | undefined>();
@@ -75,12 +78,14 @@ const run = async (
 				? new Response(wheel)
 				: url.href === sidecarUrl
 					? new Response("Metadata-Version: 2.1\nName: demo\nVersion: 1.0\n")
-					: packument(url.pathname.slice(1));
+					: url.pathname === "/missing"
+						? new Response("Not Found", { status: 404 })
+						: packument(url.pathname.slice(1));
 
 		return Effect.succeed(HttpClientResponse.fromWeb(request, answer));
 	});
 
-	const printed = await printedBy(
+	const streams = await streamsOf(
 		command,
 		argv,
 		Layer.mergeAll(
@@ -100,9 +105,10 @@ const run = async (
 				failureVisibility: TransportFailureVisibility.Detailed,
 			}),
 		),
+		keys,
 	);
 
-	return { printed, requests, userAgents };
+	return { ...streams, requests, userAgents };
 };
 
 let dir = "";
@@ -726,5 +732,208 @@ describe("the output of a run with one ecosystem that is not the default", () =>
 		await run(bundleCommand, ["-e", "pypi", "npm:ms", "--out", out]);
 
 		expect(await readdir(out)).toEqual(["npm+ms@1.0.0.tgz"]);
+	});
+});
+
+/** The one line a failed `--json` run writes, read as the document it is. */
+const failureOf = (stderr: string) => {
+	const lines = stderr.split("\n").filter((line) => line !== "");
+	expect.soft(lines).toHaveLength(1);
+	return JSON.parse(lines.at(-1) ?? "null");
+};
+
+describe("what a script reads from a run", () => {
+	const specs = ["ms", "pypi:demo==1.0"];
+
+	it("writes one JSON document to stdout and nothing to stderr, and exits 0", async () => {
+		const out = join(dir, "out");
+		const { stdout, stderr, exits } = await run(bundleCommand, [
+			...specs,
+			"--out",
+			out,
+			"--json",
+		]);
+		const json = JSON.parse(stdout);
+
+		expect.soft(stderr).toBe("");
+		expect.soft(exits).toEqual([]);
+		expect.soft(json.outcome).toBe("written");
+		expect
+			.soft(json.roots.map((root: { ecosystem: string }) => root.ecosystem))
+			.toEqual(["npm", "pypi"]);
+		expect
+			.soft(json.artifacts.map((artifact: { status: string }) => artifact.status))
+			.toEqual(["created", "created"]);
+		expect.soft(json.kept).toEqual([]);
+		expect.soft(json.skippedSpecs).toEqual([]);
+	});
+
+	it("says a dry run planned its work and wrote nothing", async () => {
+		const { stdout, stderr } = await run(bundleCommand, [...specs, "--json", "--dry-run"]);
+		const json = JSON.parse(stdout);
+
+		expect.soft(stderr).toBe("");
+		expect.soft(json.outcome).toBe("planned");
+		expect.soft(json.artifacts).toEqual([]);
+	});
+
+	it("reports a warning known before the work in the document, not on stderr", async () => {
+		const { stdout, stderr } = await run(bundleCommand, [
+			"ms",
+			"--registry",
+			`pypi:${INDEX}`,
+			"--json",
+			"--dry-run",
+		]);
+
+		expect.soft(stderr).toBe("");
+		expect
+			.soft(JSON.parse(stdout).warnings)
+			.toContain(`--registry pypi:${INDEX} is not used: this run bundles no pypi package.`);
+	});
+
+	it("writes invalid input as one failure document on stderr, and exits 1", async () => {
+		const { stdout, stderr, exits } = await run(bundleCommand, ["--json"]);
+		const failure = failureOf(stderr);
+
+		expect.soft(stdout).toBe("");
+		expect.soft(exits).toEqual([[1, "InputError"]]);
+		expect.soft(failure).toMatchObject({ ok: false, error: { code: "input_invalid" } });
+		expect.soft(failure.error.message).toContain("Nothing to bundle.");
+		expect.soft(failure.warnings).toEqual([]);
+	});
+
+	it("writes a flag the parser refuses as a failure document, without the help", async () => {
+		const { stdout, stderr, failed } = await run(bundleCommand, [
+			"ms",
+			"--layout",
+			"nonsense",
+			"--json",
+		]);
+
+		expect.soft(stdout).toBe("");
+		expect.soft(failed).toBe(true);
+		expect.soft(failureOf(stderr)).toMatchObject({
+			ok: false,
+			error: { code: "invalid_value", context: { flag: "layout" } },
+		});
+	});
+
+	it("still prints the help and the error block for a refused flag without --json", async () => {
+		const { stdout, stderr, failed } = await run(bundleCommand, ["ms", "--layout", "nonsense"]);
+
+		expect.soft(stdout).toContain("USAGE");
+		expect.soft(stderr).toContain('Invalid value for flag --layout: "nonsense"');
+		expect.soft(failed).toBe(true);
+	});
+
+	it("writes a failure during the run as a document naming the package, and exits 1", async () => {
+		const { stdout, stderr, exits } = await run(bundleCommand, [
+			"missing",
+			"--json",
+			"--dry-run",
+		]);
+
+		expect.soft(stdout).toBe("");
+		expect.soft(exits).toEqual([[1, "PackageNotFoundError"]]);
+		expect.soft(failureOf(stderr)).toMatchObject({
+			error: { code: "package_not_found", context: { name: "missing" } },
+		});
+	});
+
+	it("prints a failure during the run as prose without --json", async () => {
+		const { stdout, stderr, exits } = await run(bundleCommand, ["missing", "--dry-run"]);
+
+		expect.soft(stdout).toBe("");
+		expect.soft(exits).toEqual([[1, "PackageNotFoundError"]]);
+		expect.soft(stderr).toContain("Package not found");
+	});
+
+	it("never writes an index URL's credentials into a failure document", async () => {
+		const { stderr } = await run(bundleCommand, [
+			"pypi:demo==1.0",
+			"--registry",
+			"pypi:https://user:FAKE_TOKEN@mirror.example/simple/?token=FAKE_QUERY",
+			"--json",
+			"--dry-run",
+		]);
+
+		expect.soft(failureOf(stderr).ok).toBe(false);
+		expect.soft(stderr).not.toContain("FAKE_TOKEN");
+		expect.soft(stderr).not.toContain("FAKE_QUERY");
+	});
+
+	it("marks an artifact that replaced an earlier one, and refuses to replace one unasked", async () => {
+		const out = join(dir, "out");
+		await run(bundleCommand, ["ms", "--out", out]);
+		const forced = await run(bundleCommand, ["ms", "--out", out, "--force", "--json"]);
+		const refused = await run(bundleCommand, ["ms", "--out", out, "--json"]);
+
+		expect.soft(JSON.parse(forced.stdout)).toMatchObject({
+			outcome: "written",
+			artifacts: [{ status: "replaced" }],
+		});
+		expect.soft(refused.stdout).toBe("");
+		expect.soft(refused.exits).toEqual([[1, "OutputError"]]);
+		expect.soft(failureOf(refused.stderr)).toMatchObject({
+			error: { code: "output_exists", context: { files: ["ms@1.0.0.tgz"] } },
+		});
+	});
+
+	it("says in the summary which artifact it replaced", async () => {
+		const out = join(dir, "out");
+		await run(bundleCommand, ["ms", "--out", out]);
+		const { stderr, exits } = await run(bundleCommand, ["ms", "--out", out, "--force"]);
+
+		expect.soft(exits).toEqual([]);
+		expect.soft(stderr).toContain("(1 package, replaced)");
+		expect.soft(stderr).toContain("1 artifact in");
+		expect.soft(stderr).toContain(", 1 replaced");
+	});
+
+	it("says a run that kept every existing output wrote nothing, and exits 0", async () => {
+		const out = join(dir, "out");
+		await run(bundleCommand, ["ms", "--out", out]);
+		// The second choice keeps the existing file.
+		const { stdout, stderr, exits } = await run(
+			bundleCommand,
+			["ms", "--out", out],
+			[key("down"), key("enter")],
+		);
+
+		expect.soft(stdout).toBe("");
+		expect.soft(exits).toEqual([]);
+		expect.soft(stderr).toContain("Nothing written: kept 1 existing file in");
+		expect.soft(stderr).toContain("ms@1.0.0.tgz");
+	});
+
+	it("lists a requirement whose condition holds nowhere as skipped", async () => {
+		const requirements = join(dir, "requirements.txt");
+		await writeFile(requirements, "demo==1.0\nbackport; python_version < '3.10'\n");
+		const { stdout, stderr, exits } = await run(bundleCommand, [
+			"npm:ms",
+			"--ecosystem",
+			"pypi",
+			"--file",
+			requirements,
+			"--python",
+			"3.12",
+			"--json",
+			"--dry-run",
+		]);
+		const json = JSON.parse(stdout);
+
+		expect.soft(stderr).toBe("");
+		expect.soft(exits).toEqual([]);
+		expect
+			.soft(json.roots.map((root: { raw: string }) => root.raw))
+			.toEqual(["npm:ms", "demo==1.0"]);
+		expect.soft(json.skippedSpecs).toEqual([
+			{
+				ecosystem: "pypi",
+				raw: "backport; python_version < '3.10'",
+				reason: "no-environment",
+			},
+		]);
 	});
 });

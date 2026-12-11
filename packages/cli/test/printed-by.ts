@@ -3,6 +3,7 @@ import type * as Cause from "effect/Cause";
 import { Command } from "effect/cli";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
@@ -10,7 +11,7 @@ import * as Queue from "effect/Queue";
 import * as Terminal from "effect/Terminal";
 
 import type { BundleCommand } from "@packall/cli-core";
-import { Tty } from "@packall/cli-core";
+import { layerPresenter, Tty } from "@packall/cli-core";
 import { layerArchiver } from "@packall/core/node";
 
 const nodePath = Effect.runSync(
@@ -51,6 +52,91 @@ const scriptedTerminal = (keys: ReadonlyArray<Terminal.UserInput>): Terminal.Ter
 		display: () => Effect.void,
 	});
 
+/** What a run wrote, stream by stream, and how it ended. */
+export type RunStreams = {
+	/** Both streams, interleaved as they were written, each write joined to the next by a newline. */
+	readonly printed: string;
+	readonly stdout: string;
+	readonly stderr: string;
+	/** Every call the command made to `Tty.exit`, as `[code, tag]`. */
+	readonly exits: ReadonlyArray<readonly [number, string | undefined]>;
+	/** Whether the run failed before or around the handler, as a host's exit code reads it. */
+	readonly failed: boolean;
+};
+
+/**
+ * Runs `command` with the host services `services`, as a host does: the
+ * parser's answers go through `layerPresenter`. Given `keys`, the host can
+ * ask, and its terminal is typed them.
+ */
+export const streamsOf = async <Requirements>(
+	command: BundleCommand<Requirements>,
+	argv: ReadonlyArray<string>,
+	services: Layer.Layer<Requirements>,
+	keys?: ReadonlyArray<Terminal.UserInput>,
+): Promise<RunStreams> => {
+	const lines: Array<string> = [];
+	const stdout: Array<string> = [];
+	const stderr: Array<string> = [];
+	const exits: Array<readonly [number, string | undefined]> = [];
+	const out = (text: string) => {
+		lines.push(text);
+		stdout.push(text);
+	};
+	const err = (text: string) => {
+		lines.push(text);
+		stderr.push(text);
+	};
+	// A console line ends in a newline on its stream, and not in `printed`.
+	const capturing: Console.Console = Object.assign(Object.create(globalThis.console), {
+		log: (...parts: ReadonlyArray<unknown>) => {
+			lines.push(parts.join(" "));
+			stdout.push(`${parts.join(" ")}\n`);
+		},
+		error: (...parts: ReadonlyArray<unknown>) => {
+			lines.push(parts.join(" "));
+			stderr.push(`${parts.join(" ")}\n`);
+		},
+	});
+	const tty = Layer.succeed(Tty)({
+		isInteractive: keys !== undefined,
+		canPrompt: keys !== undefined,
+		platform: process.platform,
+		columns: 80,
+		write: err,
+		writeOut: out,
+		exit: (code, tag) => void exits.push([code, tag]),
+		cwd: process.cwd(),
+		path: nodePath,
+	});
+
+	const exit = await Command.runWith(command, { version: "test" })(argv).pipe(
+		Effect.provideService(Console.Console, capturing),
+		Effect.provide(
+			Layer.mergeAll(
+				NodeServices.layer,
+				NodeCrypto.layerDigest,
+				layerArchiver,
+				tty,
+				layerPresenter(argv).pipe(Layer.provide(tty)),
+				services,
+				keys === undefined
+					? Layer.empty
+					: Layer.succeed(Terminal.Terminal)(scriptedTerminal(keys)),
+			),
+		),
+		Effect.runPromiseExit,
+	);
+
+	return {
+		printed: lines.join("\n"),
+		stdout: stdout.join(""),
+		stderr: stderr.join(""),
+		exits,
+		failed: Exit.isFailure(exit),
+	};
+};
+
 /**
  * Runs `command` with the host services `services` and returns what it
  * printed. Given `keys`, the host can ask, and its terminal is typed them.
@@ -60,41 +146,4 @@ export const printedBy = async <Requirements>(
 	argv: ReadonlyArray<string>,
 	services: Layer.Layer<Requirements>,
 	keys?: ReadonlyArray<Terminal.UserInput>,
-): Promise<string> => {
-	const lines: Array<string> = [];
-	const capturing: Console.Console = Object.assign(Object.create(globalThis.console), {
-		log: (...parts: ReadonlyArray<unknown>) => void lines.push(parts.join(" ")),
-		error: (...parts: ReadonlyArray<unknown>) => void lines.push(parts.join(" ")),
-	});
-	const tty = Layer.succeed(Tty)({
-		isInteractive: keys !== undefined,
-		canPrompt: keys !== undefined,
-		platform: process.platform,
-		columns: 80,
-		write: (text) => void lines.push(text),
-		writeOut: (text) => void lines.push(text),
-		exit: () => {},
-		cwd: process.cwd(),
-		path: nodePath,
-	});
-
-	await Command.runWith(command, { version: "test" })(argv).pipe(
-		Effect.ignore,
-		Effect.provideService(Console.Console, capturing),
-		Effect.provide(
-			Layer.mergeAll(
-				NodeServices.layer,
-				NodeCrypto.layerDigest,
-				layerArchiver,
-				tty,
-				services,
-				keys === undefined
-					? Layer.empty
-					: Layer.succeed(Terminal.Terminal)(scriptedTerminal(keys)),
-			),
-		),
-		Effect.runPromise,
-	);
-
-	return lines.join("\n");
-};
+): Promise<string> => (await streamsOf(command, argv, services, keys)).printed;

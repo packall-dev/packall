@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { redactCredentials } from "../src/format.js";
+import { redactCredentials, redactText } from "../src/format.js";
 
 describe("redactCredentials", () => {
 	it.each([
@@ -27,5 +27,30 @@ describe("redactCredentials", () => {
 		["@acme/ui=https://npm.acme.example", "@acme/ui=https://npm.acme.example"],
 	])("shows %s as %s", (text, shown) => {
 		expect(redactCredentials(text)).toBe(shown);
+	});
+});
+
+describe("redactText", () => {
+	it.each([
+		[
+			"Cannot reach https://mirror.example/simple/.",
+			"Cannot reach https://mirror.example/simple/.",
+		],
+		[
+			"Cannot reach https://user:token@mirror.example/simple/.",
+			"Cannot reach https://<redacted>@mirror.example/simple/.",
+		],
+		[
+			"got 500 from https://mirror.example/simple/?token=abc#frag, retrying",
+			"got 500 from https://mirror.example/simple/?<redacted>#<redacted>, retrying",
+		],
+		[
+			"https://<redacted>@mirror.example/simple/?token=abc: not supported",
+			"https://<redacted>@mirror.example/simple/?<redacted>: not supported",
+		],
+		["(see <https://user:pw@a.example/>)", "(see <https://<redacted>@a.example/>)"],
+		["no URL here", "no URL here"],
+	])("shows %j as %j", (text, shown) => {
+		expect(redactText(text)).toBe(shown);
 	});
 });
