@@ -225,23 +225,30 @@ const rules: ReadonlyArray<Rule> = [
 ];
 
 /** The code and context of an error the command-line parser raised. */
+// What a user typed can hold a URL, as a flag run into its value does:
+// `--registryhttps://user:token@host`.
 const parserFailure = (error: CliError.CliError): Pick<Failure, "code" | "context"> => {
 	switch (error._tag) {
 		case "UnrecognizedOption":
-			return { code: ErrorCode.UnknownFlag, context: { flag: error.option } };
+			return { code: ErrorCode.UnknownFlag, context: { flag: redactText(error.option) } };
 		case "DuplicateOption":
-			return { code: ErrorCode.DuplicateFlag, context: { flag: error.option } };
+			return { code: ErrorCode.DuplicateFlag, context: { flag: redactText(error.option) } };
 		case "MissingOption":
-			return { code: ErrorCode.MissingFlag, context: { flag: error.option } };
+			return { code: ErrorCode.MissingFlag, context: { flag: redactText(error.option) } };
 		case "MissingArgument":
-			return { code: ErrorCode.MissingArgument, context: { argument: error.argument } };
+			return {
+				code: ErrorCode.MissingArgument,
+				context: { argument: redactText(error.argument) },
+			};
 		case "UnexpectedArgument":
 			return { code: ErrorCode.UnexpectedArgument, context: {} };
 		case "InvalidValue":
 			return {
 				code: ErrorCode.InvalidValue,
 				context:
-					error.kind === "flag" ? { flag: error.option } : { argument: error.option },
+					error.kind === "flag"
+						? { flag: redactText(error.option) }
+						: { argument: redactText(error.option) },
 			};
 		case "UnknownSubcommand":
 			return { code: ErrorCode.UnknownCommand, context: {} };

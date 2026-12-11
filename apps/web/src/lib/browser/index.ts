@@ -7,7 +7,7 @@ import * as Layer from "effect/Layer";
 import type { IFileSystem } from "just-bash/browser";
 
 import type { BundleCommand, Transport } from "@packall/cli-core";
-import { ExitCode, exitCodeOf, layerPresenter, VERSION } from "@packall/cli-core";
+import { ExitCode, exitCodeOf, jsonRequested, layerPresenter, VERSION } from "@packall/cli-core";
 import type { ValueOf } from "@packall/core";
 import type { Npmrc } from "@packall/npm/command";
 import { newIssueUrl } from "@/lib/new-issue-url";
@@ -165,9 +165,10 @@ export const run = async (options: RunOptions): Promise<RunResult> => {
 
 	// The command has printed the error it failed with, which during a download
 	// names the file it could not write and nothing else. What to do about it
-	// follows, unless the run was interrupted, in which case nothing was printed.
+	// follows, unless the run was interrupted, in which case nothing was printed,
+	// or asked for JSON, whose failure document is the last line it writes.
 	const isInterrupted = Exit.isFailure(exit) && Cause.hasInterrupts(exit.cause);
-	if (isFull && !isInterrupted) {
+	if (isFull && !isInterrupted && !jsonRequested(options.args)) {
 		options.write(fullGuidance(options.command.name, options.args));
 	}
 

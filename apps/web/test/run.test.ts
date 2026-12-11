@@ -31,26 +31,30 @@ afterEach(() => {
 	vi.unstubAllGlobals();
 });
 
-/** Runs `packall tiny --layout single --yes` in a filesystem of `capacity` bytes. */
-const runTiny = async (capacity: number) => {
+/**
+ * Runs `packall tiny --layout single --yes`, and `flags`, in a filesystem of
+ * `capacity` bytes.
+ */
+const runTiny = async (capacity: number, flags: ReadonlyArray<string> = []) => {
 	vi.stubGlobal("fetch", registry(1_000));
 	const fileSystem = new InMemoryFs(undefined, { maxTotalBytes: capacity });
 	await fileSystem.mkdir(HOME, { recursive: true });
 	let printed = "";
+	let stdout = "";
 
 	const result = await run({
 		command: bundleCommand,
-		args: ["tiny", "--layout", "single", "--yes"],
+		args: ["tiny", "--layout", "single", "--yes", ...flags],
 		fileSystem,
 		cwd: HOME,
 		columns: 80,
 		rows: 24,
 		input: { acquire: () => () => {} },
 		write: (text) => void (printed += text),
-		writeOut: () => {},
+		writeOut: (text) => void (stdout += text),
 	});
 
-	return { exitCode: result.exitCode, printed };
+	return { exitCode: result.exitCode, printed, stdout };
 };
 
 it("says what to do after a run that filled the tab's filesystem", async () => {
@@ -59,6 +63,15 @@ it("says what to do after a run that filled the tab's filesystem", async () => {
 	expect.soft(exitCode).toBe(1);
 	expect.soft(printed).toContain("Out of room in this tab");
 	expect.soft(printed).toContain("npx @packall/cli tiny --layout single --yes");
+});
+
+it("writes a full filesystem under --json as the failure document alone", async () => {
+	const { exitCode, printed, stdout } = await runTiny(1_500, ["--json"]);
+
+	expect.soft(exitCode).toBe(1);
+	expect.soft(stdout).toBe("");
+	expect.soft(printed).not.toContain("Out of room in this tab");
+	expect.soft(JSON.parse(printed)).toMatchObject({ ok: false });
 });
 
 it("says nothing of the kind after a run that fits", async () => {

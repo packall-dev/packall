@@ -78,12 +78,16 @@ const INDEXES = new Set([
 // Options that change nothing a bundle holds.
 const QUIET = new Set(["--require-hashes", "--pre", "--prefer-binary"]);
 
-/** The files a requirements file includes with `-r` or `-c`, as written. */
+/**
+ * The files a requirements file includes with `-r` or `-c`, as written. A URL
+ * is not a file to read, and is left out.
+ */
 export const includedPaths = (content: string): ReadonlyArray<string> =>
 	linesOf("", content).flatMap(({ text }) => {
 		if (!text.startsWith("-")) return [];
 		const { option, value } = optionOf(text);
-		return (INCLUDES.has(option) || CONSTRAINTS.has(option)) && value !== "" ? value : [];
+		const includes = INCLUDES.has(option) || CONSTRAINTS.has(option);
+		return includes && value !== "" && !URL_START_RE.test(value) ? value : [];
 	});
 
 // Where a requirement's own options start: whitespace, then a dash and a letter.
@@ -215,6 +219,15 @@ export const readRequirementsFile = (
 	let read = 0;
 
 	const include = (line: Line, path: string, asConstraints: boolean): void => {
+		if (URL_START_RE.test(path)) {
+			// Its query can hold a token as well as its user name can.
+			const shown = withoutCredentials(path.replace(/[?#].*$/s, ""));
+			throw new InvalidInputFileError(
+				filePath,
+				`${where(line)} includes ${shown}, a URL, which is not fetched. ` +
+					"Download it and include the copy.",
+			);
+		}
 		const found = included?.(line.file, path);
 		if (found === undefined) {
 			throw new InvalidInputFileError(

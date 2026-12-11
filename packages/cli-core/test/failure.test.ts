@@ -154,6 +154,10 @@ describe("jsonRequested", () => {
 		[["ms"], false],
 		[["ms", "--json=true"], true],
 		[["ms", "--json=false"], false],
+		[["ms", "--json", "false", "--layout", "nonsense"], false],
+		[["ms", "--json", "no"], false],
+		[["ms", "--json", "true"], true],
+		[["--json", "ms"], true],
 		[["ms", "--json", "--no-json"], false],
 		[["ms", "--", "--json"], false],
 	])("reads %j as %s", (args, requested) => {

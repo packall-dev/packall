@@ -545,6 +545,22 @@ const emitSingle = (
 		];
 	});
 
+/**
+ * Removes from a staged tree each file `options.skipExisting` keeps, so that
+ * copying the tree into `outDir` leaves the existing file alone.
+ */
+const dropKept = (
+	dir: string,
+	options: BundleContext,
+): Effect.Effect<void, PlatformError, FileSystem.FileSystem | Path.Path> =>
+	Effect.gen(function* () {
+		const fs = yield* FileSystem.FileSystem;
+		const path = yield* Path.Path;
+		for (const file of options.skipExisting ?? []) {
+			yield* fs.remove(path.join(dir, ...file.split("/")), { force: true });
+		}
+	});
+
 /** The raw registry-layout tree, no archive. */
 const emitDirectory = (
 	input: EmitInput,
@@ -569,6 +585,7 @@ const emitDirectory = (
 		// The staging tree is about to be deleted with its scope, so this is a
 		// real copy rather than a move — `copy` also works across devices, which
 		// matters because the temp dir often lives on a different filesystem.
+		yield* dropKept(input.packagesDir, input.options);
 		yield* fs.copy(input.packagesDir, input.options.outDir, { overwrite: true }).pipe(
 			Effect.mapError(
 				(cause) =>
@@ -637,6 +654,7 @@ const emitFlat = (
 			sizes: input.report.sizes,
 		});
 
+		yield* dropKept(flatDir, input.options);
 		yield* fs.copy(flatDir, input.options.outDir, { overwrite: true }).pipe(
 			Effect.mapError(
 				(cause) =>
@@ -646,7 +664,8 @@ const emitFlat = (
 			),
 		);
 
-		// Flat reports each output file, including the manifest and import guide.
+		// Flat reports each output file, including the manifest and import guide
+		// unless the run kept the existing one.
 		const tarballs: ReadonlyArray<BundleArtifact> = input.resolution.packages.flatMap((pkg) => {
 			const sizes = input.report.sizes.get(keyOf(pkg));
 			return pkg.manifest.dists.map((dist, index) => ({
@@ -660,7 +679,10 @@ const emitFlat = (
 			}));
 		});
 
-		const summaries = yield* Effect.forEach([MANIFEST_FILE, README_FILE], (file) =>
+		const written = [MANIFEST_FILE, README_FILE].filter(
+			(file) => input.options.skipExisting?.has(file) !== true,
+		);
+		const summaries = yield* Effect.forEach(written, (file) =>
 			Effect.gen(function* () {
 				const info = yield* fs.stat(path.join(flatDir, file));
 				return {

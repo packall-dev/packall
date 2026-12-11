@@ -50,6 +50,13 @@ describe("redactText", () => {
 		],
 		["(see <https://user:pw@a.example/>)", "(see <https://<redacted>@a.example/>)"],
 		["no URL here", "no URL here"],
+		[
+			`Invalid spec "demo @ https://files.example/demo.whl?name=O'Reilly&token=FAKE_QUERY": no`,
+			`Invalid spec "demo @ https://files.example/demo.whl?<redacted>": no`,
+		],
+		["https://us'er:pa'ss@a.example/ failed", "https://<redacted>@a.example/ failed"],
+		["'https://u:p@a.example/'.", "'https://<redacted>@a.example/'."],
+		["`https://a.example/?t=1`", "`https://a.example/?<redacted>`"],
 	])("shows %j as %j", (text, shown) => {
 		expect(redactText(text)).toBe(shown);
 	});

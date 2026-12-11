@@ -105,6 +105,8 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 	// The warnings known before any work starts, which a failed `--json` run
 	// reports beside its error, as it cannot reach the summary that holds them.
 	let earlyWarnings: ReadonlyArray<string> = [];
+	// What the final plan warned about, which a failure while writing still reports.
+	let planWarnings: ReadonlyArray<string> = [];
 
 	return Effect.gen(function* () {
 		const tty = yield* Tty;
@@ -311,6 +313,7 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 					: { ...options, ecosystems: ecosystemsFor(chosen.platforms, fileSettings) };
 			const resolution = narrowed === options ? first : yield* runPlan(narrowed);
 			skippedLater = skippedIn(narrowed.ecosystems).filter((spec) => !skipped.includes(spec));
+			planWarnings = resolution.warnings.map((warning) => warning.message);
 
 			const layout = yield* chooseLayout(resolution, config, narrowed.layout, canPrompt);
 			settled = { ...narrowed, layout };
@@ -449,6 +452,7 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 						: error;
 				if (config.json) {
 					const warnings = [
+						...planWarnings,
 						...earlyWarnings,
 						...(activeRenderer?.collectedWarnings ?? []),
 					];

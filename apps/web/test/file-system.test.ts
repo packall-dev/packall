@@ -363,6 +363,18 @@ describe("what a full run is told", () => {
 		);
 	});
 
+	it("leaves a registry's credentials out of the command", () => {
+		const text = fullGuidance(
+			"packall",
+			["ms", "--registry", "https://user:FAKE_TOKEN@mirror.example/?token=FAKE_QUERY"],
+			2e9,
+		);
+
+		expect.soft(text).not.toContain("FAKE_TOKEN");
+		expect.soft(text).not.toContain("FAKE_QUERY");
+		expect.soft(text).toContain("--registry 'https://<redacted>@mirror.example/?<redacted>'");
+	});
+
 	// An apostrophe, PowerShell's typographic single quotes, and anything else
 	// outside printable ASCII could end the quoting and start a second command.
 	it.each(["it's.json", "a‘b", "a’;Write-Output PROBE;’", "a‚b", "a‛b", "a\nb", "café.json"])(

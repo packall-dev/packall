@@ -7,7 +7,7 @@ import { BadArgument, PlatformError } from "effect/PlatformError";
 import * as Stream from "effect/Stream";
 import type { IFileSystem } from "just-bash/browser";
 
-import { bytes as formatBytes } from "@packall/cli-core";
+import { bytes as formatBytes, redactText } from "@packall/cli-core";
 
 const sizeOf = (input: ByteSize.Input): number => Number(ByteSize.fromInputUnsafe(input));
 
@@ -353,7 +353,8 @@ const LOCAL_RUNNERS: Readonly<Record<string, string>> = {
  * binaries are often most of a large bundle, so narrowing `--platform` comes
  * first. Splitting the specs makes each run smaller, but only once the last
  * bundle is deleted, because finished bundles stay in the filesystem. A
- * workstation writes to disk, where none of this applies.
+ * workstation writes to disk, where none of this applies. A URL in the
+ * command loses its credentials, as it does in every error.
  *
  * Colour marks the parts: a yellow heading, cyan actions and bold commands.
  * The commands stay in the normal foreground, not green, which the prompt's
@@ -366,7 +367,7 @@ export const fullGuidance = (
 	capacityBytes: number = CAPACITY_BYTES,
 ): string => {
 	const runner = LOCAL_RUNNERS[program] ?? program;
-	const quoted = args.map(shellArgument);
+	const quoted = args.map((argument) => shellArgument(redactText(argument)));
 	const command = quoted.every((argument) => argument !== undefined)
 		? bold([runner, ...quoted].join(" "))
 		: `${runner}, with the arguments you gave here`;

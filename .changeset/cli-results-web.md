@@ -9,3 +9,7 @@ writes the failure document under `--json`. The API reference documents `describ
 `failureDocument`, `ErrorCode`, `ExitCode`, `exitCodeOf`, `layerPresenter`, `jsonRequested`,
 `RunOutputs`, `ArtifactStatus`, `Outcome`, `SkipReason`, `redactText`, `OutputProblem` and
 `bundlePath`.
+
+In `/run`, a run under `--json` that fills the tab's filesystem writes only the failure
+document, and the command the guidance suggests running locally leaves out a URL's credentials,
+query and fragment.

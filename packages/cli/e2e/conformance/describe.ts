@@ -8,6 +8,7 @@ import * as Effect from "effect/Effect";
 import * as Tar from "effect/encoding/Tar";
 import * as Stream from "effect/Stream";
 
+import { jsonRequested } from "@packall/cli-core";
 import type { BundleManifest, ManifestEntry, ManifestFile } from "@packall/core";
 import { ArtifactKind, MANIFEST_FILE, README_FILE } from "@packall/core";
 import type { RunOutput } from "./harness.js";
@@ -279,24 +280,33 @@ const walk = async (dir: string): Promise<ReadonlyArray<string>> => {
 	return found.toSorted();
 };
 
+/** The summary's count of what a run wrote: `  2 artifacts in ./out`. */
+const RECEIPT = /^ {2}(\d+) artifacts? in /;
+
 /**
  * A text run's stdout, checked and then dropped, as these snapshots recorded
  * none: one path for each artifact the run wrote, in the order and the form
  * the summary on stderr lists them, each a file the run wrote or `--out`
- * itself for `dir`, and as many as the summary counts.
+ * itself for `dir`, and as many as the summary counts. A run whose summary
+ * counts none, such as a dry run, prints nothing. The summary is frozen with
+ * the rest of stderr, so a run that stops printing its paths fails here.
  */
 const withoutArtifactPaths = (output: RunOutput, files: Files): null => {
+	const summary = output.stderr.split("\n");
+	const receipt = summary.findIndex((line) => RECEIPT.test(line));
+	const counted = receipt === -1 ? 0 : Number(RECEIPT.exec(summary[receipt] ?? "")?.[1]);
+	if (counted === 0) {
+		check(output.stdout === "", "stdout holds paths for a run that wrote nothing");
+		return null;
+	}
 	const printed = output.stdout.split("\n");
 	check(printed.pop() === "", "stdout does not end in a newline");
-	const summary = output.stderr.split("\n");
 	const done = summary.findIndex((line) => line.startsWith("Done in "));
-	const receipt = summary.findIndex((line) => /^ {2}\d+ artifacts? in /.test(line));
-	check(done !== -1 && receipt > done, "stdout holds paths, and stderr no summary of a run");
+	check(done !== -1 && receipt > done, "the summary counts artifacts before the run is done");
 	const listed = summary
 		.slice(done + 1, receipt)
 		.filter((line) => line.startsWith("  ") && !line.startsWith("  … and "))
 		.map((line) => line.trim().split("  ")[0]);
-	const counted = Number(/^ {2}(\d+) artifacts? in /.exec(summary[receipt] ?? "")?.[1]);
 	check(printed.length === counted, `stdout lists ${printed.length} paths of ${counted}`);
 	check(
 		JSON.stringify(printed.slice(0, listed.length)) === JSON.stringify(listed),
@@ -358,12 +368,11 @@ export const describeRun = async (
 
 	return {
 		requests: countRequests(output.requests),
-		stdout:
-			output.stdout === ""
+		stdout: !jsonRequested(output.args)
+			? withoutArtifactPaths(output, files)
+			: output.stdout === ""
 				? null
-				: output.stdout.startsWith("{")
-					? describeJson(output.stdout, output.outDir, files, manifests)
-					: withoutArtifactPaths(output, files),
+				: describeJson(output.stdout, output.outDir, files, manifests),
 		stderr: describeText(output.stderr, output.outDir, files),
 		tree,
 	};

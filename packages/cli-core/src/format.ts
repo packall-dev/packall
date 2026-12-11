@@ -123,13 +123,14 @@ export const redactCredentials = (value: string): string => {
 };
 
 /**
- * A URL in prose: a scheme, `//`, and everything up to a space or a quote.
- * `<` and `>` may sit inside, where a user name was already redacted.
+ * A URL in prose: a scheme, `//`, and everything up to a space. A quote may
+ * sit inside, as an apostrophe in a query does, so the match runs past it and
+ * redacts too much rather than too little.
  */
-const URL_IN_TEXT = /[a-z][a-z\d+.-]*:\/\/[^\s"'`]+/gi;
+const URL_IN_TEXT = /[a-z][a-z\d+.-]*:\/\/\S+/gi;
 
-/** Punctuation that ends a sentence, or brackets a URL, rather than being part of it. */
-const TRAILING_PUNCTUATION = /[.,;:!?)\]>]+$/;
+/** Punctuation and quotes that end a sentence, or bracket a URL, rather than being part of it. */
+const TRAILING_PUNCTUATION = /[.,;:!?)\]>"'`]+$/;
 
 /**
  * `url` without what can carry a secret: its user name and password, its query

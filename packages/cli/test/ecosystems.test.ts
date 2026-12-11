@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
@@ -53,13 +53,18 @@ const packument = (name: string) =>
 		name,
 		"dist-tags": { latest: "1.0.0" },
 		versions: {
-			"1.0.0": { name, version: "1.0.0", dist: { tarball: `${RC}${name}/-/x-1.0.0.tgz` } },
+			"1.0.0": {
+				name,
+				version: "1.0.0",
+				dist: { tarball: `${RC}${name}/-/x-1.0.0.tgz` },
+				...(name === "old" ? { deprecated: "use new" } : {}),
+			},
 		},
 	});
 
 /**
  * Runs `command` with `argv`. Every npm registry holds every name at 1.0.0
- * but `missing`, and every PyPI index holds `demo` 1.0; the log names each
+ * but `missing`, with `old` deprecated, and every PyPI index holds `demo` 1.0; the log names each
  * URL asked for. Given `keys`, the run can ask, and is typed them.
  */
 const run = async (
@@ -827,6 +832,21 @@ describe("what a script reads from a run", () => {
 		});
 	});
 
+	it.each([[["--json", "false"]], [["--json=false"]]])(
+		"prints the help and the error block for a refused flag with %j",
+		async (flags) => {
+			const { stdout, stderr } = await run(bundleCommand, [
+				"ms",
+				...flags,
+				"--layout",
+				"nonsense",
+			]);
+
+			expect.soft(stdout).toContain("USAGE");
+			expect.soft(stderr).toContain('Invalid value for flag --layout: "nonsense"');
+		},
+	);
+
 	it("still prints the help and the error block for a refused flag without --json", async () => {
 		const { stdout, stderr, failed } = await run(bundleCommand, ["ms", "--layout", "nonsense"]);
 
@@ -888,6 +908,17 @@ describe("what a script reads from a run", () => {
 		});
 	});
 
+	it("keeps what the plan warned about in the document of a run refused at writing", async () => {
+		const out = join(dir, "out");
+		await run(bundleCommand, ["old", "--out", out]);
+		const { stdout, stderr } = await run(bundleCommand, ["old", "--out", out, "--json"]);
+		const failure = failureOf(stderr);
+
+		expect.soft(stdout).toBe("");
+		expect.soft(failure.error.code).toBe("output_exists");
+		expect.soft(failure.warnings).toEqual([expect.stringContaining("is deprecated: use new")]);
+	});
+
 	it("marks a flat run's package file that was already there as replaced", async () => {
 		const out = join(dir, "out");
 		await run(bundleCommand, ["ms", "--layout", "flat", "--out", out]);
@@ -943,6 +974,28 @@ describe("what a script reads from a run", () => {
 		expect.soft(stderr).toContain("ms@1.0.0.tgz");
 	});
 
+	it.each(["flat", "dir"] as const)(
+		"leaves a kept file alone under %s, and reports it kept and not written",
+		async (layout) => {
+			const out = join(dir, "out");
+			await mkdir(out, { recursive: true });
+			await writeFile(join(out, "IMPORT.md"), "sentinel\n");
+			// The second choice keeps the existing file.
+			const { stdout, stderr, exits } = await run(
+				bundleCommand,
+				["ms", "--layout", layout, "--out", out],
+				[key("down"), key("enter")],
+			);
+
+			expect.soft(exits).toEqual([]);
+			expect.soft(await readFile(join(out, "IMPORT.md"), "utf8")).toBe("sentinel\n");
+			expect.soft(stdout).not.toBe("");
+			expect.soft(stdout).not.toContain("IMPORT.md");
+			expect.soft(stderr).toContain("kept 1 existing file, not rebuilt:");
+			expect.soft(stderr).not.toContain("replaced");
+		},
+	);
+
 	it("lists a requirement whose condition holds nowhere as skipped", async () => {
 		const requirements = join(dir, "requirements.txt");
 		await writeFile(requirements, "demo==1.0\nbackport; python_version < '3.10'\n");
@@ -971,6 +1024,28 @@ describe("what a script reads from a run", () => {
 				reason: "no-environment",
 			},
 		]);
+	});
+
+	it("says a run whose every requirement was skipped wrote nothing", async () => {
+		const requirements = join(dir, "requirements.txt");
+		await writeFile(requirements, "backport==1.0; python_version < '3.10'\n");
+		const { stdout, stderr, exits } = await run(pypibCommand, [
+			"--file",
+			requirements,
+			"--python",
+			"3.12",
+			"--out",
+			join(dir, "out"),
+			"--json",
+		]);
+		const json = JSON.parse(stdout);
+
+		expect.soft(stderr).toBe("");
+		expect.soft(exits).toEqual([]);
+		expect.soft(json.outcome).toBe("unchanged");
+		expect.soft(json.artifacts).toEqual([]);
+		expect.soft(json.kept).toEqual([]);
+		expect.soft(json.skippedSpecs).toHaveLength(1);
 	});
 
 	it("never writes the credentials of a file's URL into the document", async () => {
@@ -1004,5 +1079,53 @@ describe("what a script reads from a run", () => {
 				reason: "no-environment",
 			},
 		]);
+	});
+
+	it("never writes the credentials of a URL a file includes into the document", async () => {
+		const requirements = join(dir, "requirements.txt");
+		await writeFile(
+			requirements,
+			"-r https://user:FAKE_TOKEN@mirror.example/other.txt?token=FAKE_QUERY\ndemo==1.0\n",
+		);
+		const { stdout, stderr, exits } = await run(pypibCommand, [
+			"--file",
+			requirements,
+			"--json",
+		]);
+
+		expect.soft(stdout).toBe("");
+		expect.soft(exits).toEqual([[1, "InvalidInputFileError"]]);
+		expect.soft(failureOf(stderr)).toMatchObject({ error: { code: "input_file_invalid" } });
+		expect.soft(stderr).not.toContain("FAKE_TOKEN");
+		expect.soft(stderr).not.toContain("FAKE_QUERY");
+	});
+
+	it("redacts all of a query that holds an apostrophe, in a failure and in a warning", async () => {
+		const url = "https://user:FAKE_TOKEN@files.example/demo.whl?name=O'Reilly&token=FAKE_QUERY";
+		const refused = await run(pypibCommand, [`demo @ ${url}`, "--json", "--dry-run"]);
+		const requirements = join(dir, "requirements.txt");
+		await writeFile(requirements, `demo==1.0\n${url}\n`);
+		const warned = await run(pypibCommand, ["--file", requirements, "--json", "--dry-run"]);
+
+		expect.soft(refused.stdout).toBe("");
+		expect.soft(failureOf(refused.stderr).ok).toBe(false);
+		expect.soft(warned.stderr).toBe("");
+		expect.soft(JSON.parse(warned.stdout).warnings.join("\n")).toContain("files.example");
+		for (const text of [refused.stderr, warned.stdout]) {
+			expect.soft(text).not.toContain("FAKE_TOKEN");
+			expect.soft(text).not.toContain("FAKE_QUERY");
+		}
+	});
+
+	it("never writes the credentials of a flag run into its URL into the document", async () => {
+		const { stdout, stderr } = await run(bundleCommand, [
+			"ms",
+			"--registryhttps://user:FAKE_TOKEN@mirror.example",
+			"--json",
+		]);
+
+		expect.soft(stdout).toBe("");
+		expect.soft(failureOf(stderr)).toMatchObject({ error: { code: "unknown_flag" } });
+		expect.soft(stderr).not.toContain("FAKE_TOKEN");
 	});
 });

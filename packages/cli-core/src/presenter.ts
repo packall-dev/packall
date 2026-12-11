@@ -6,20 +6,23 @@ import { describeFailure, failureDocument } from "./failure.js";
 import { redactText } from "./format.js";
 import { Tty } from "./tty.js";
 
-/** The values `--json=<value>` reads as off. */
+/** The values a boolean flag reads as off. */
 const OFF = new Set(["false", "no", "off", "0", "n"]);
 
 /**
  * Whether `args` ask for `--json`, read the way the parser reads a boolean
- * flag: the last of `--json`, `--json=<value>` and `--no-json` wins, and
- * nothing after `--` is a flag. Read from the arguments themselves because a
- * run that fails to parse has no parsed flags to ask.
+ * flag: the last of `--json`, `--json <value>`, `--json=<value>` and
+ * `--no-json` wins, and nothing after `--` is a flag. `--json` followed by
+ * `false`, `no`, `off`, `0` or `n` is off, as the parser takes that argument
+ * as its value.
+ * Read from the arguments themselves because a run that fails to parse has no
+ * parsed flags to ask.
  */
 export const jsonRequested = (args: ReadonlyArray<string>): boolean => {
 	let requested = false;
-	for (const arg of args) {
+	for (const [index, arg] of args.entries()) {
 		if (arg === "--") break;
-		if (arg === "--json") requested = true;
+		if (arg === "--json") requested = !OFF.has(args[index + 1] ?? "");
 		else if (arg === "--no-json") requested = false;
 		else if (arg.startsWith("--json=")) {
 			requested = !OFF.has(arg.slice("--json=".length).toLowerCase());
