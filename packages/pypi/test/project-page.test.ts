@@ -1,9 +1,10 @@
 import * as Result from "effect/Result";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { HashEncoding } from "@packall/core";
 import { PypiEcosystem } from "../src/ecosystem.js";
 import { versionOfFile } from "../src/files.js";
+import * as names from "../src/names.js";
 import { parseProjectPage } from "../src/project-page.js";
 import { recorded } from "./fixtures.js";
 
@@ -32,12 +33,29 @@ describe("versionOfFile", () => {
 		["python-dateutil", "python-dateutil-2.9.0.tar.gz", "2.9.0"],
 		["python-dateutil", "python_dateutil-2.9.0.post0.tar.gz", "2.9.0.post0"],
 		["zope.interface", "zope.interface-7.0.zip", "7.0"],
+		["Foo.Bar_Baz", "FOO-._--bar__Baz-1.0-RC1+CPU.TAR.GZ", "1.0-RC1+CPU"],
+		["demo", "demo--1.zip", "-1"],
+		["demo_", "demo--1.zip", "1"],
+		["-demo", "-demo-1.zip", undefined],
+		["demo", "demo_-1.zip", undefined],
+		["demo", "demoextra-1.zip", undefined],
 		["requests", "requests-2.32.3.egg", undefined],
 		["requests", "other-1.0.tar.gz", undefined],
 		["requests", "requests-.tar.gz", undefined],
 	])("reads the version of %s in %s as %s", (project, filename, version) => {
 		expect(versionOfFile(project, filename)).toBe(version);
 	});
+
+	it.each(["demo", `${"x-".repeat(511)}other`])(
+		"bounds the text normalized across all dashes in an sdist name",
+		(project) => {
+			const filename = `${"x-".repeat(512)}1.tar.gz`;
+			using normalize = vi.spyOn(names, "normalizeName");
+			expect(versionOfFile(project, filename)).toBeUndefined();
+			const normalized = normalize.mock.calls.reduce((sum, [name]) => sum + name.length, 0);
+			expect(normalized).toBeLessThanOrEqual(project.length + filename.length);
+		},
+	);
 });
 
 describe("parseProjectPage", () => {

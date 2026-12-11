@@ -18,14 +18,22 @@ export const versionOfFile = (project: string, filename: string): string | undef
 	}
 
 	const stem = filename.replace(SDIST_RE, "");
-	if (stem === filename) return undefined;
+	if (stem === filename || stem.startsWith("-")) return undefined;
 
+	// Each dash in the normalized name consumes one separator run. Checking
+	// every growing prefix instead makes a file with many dashes quadratic.
 	const wanted = normalizeName(project);
-	for (let dash = stem.indexOf("-"); dash > 0; dash = stem.indexOf("-", dash + 1)) {
-		if (normalizeName(stem.slice(0, dash)) === wanted) {
-			const version = stem.slice(dash + 1);
-			return version.length === 0 ? undefined : version;
-		}
+	const separators = /[-_.]+/g;
+	let start = 0;
+	for (const dash of wanted.matchAll(/-/g)) {
+		const run = separators.exec(stem);
+		if (run === null) return undefined;
+		// A trailing separator can share its run with the version delimiter.
+		start = dash.index === wanted.length - 1 ? run.index + 1 : separators.lastIndex;
 	}
-	return undefined;
+
+	const dash = stem.indexOf("-", start);
+	if (dash < 0 || normalizeName(stem.slice(0, dash)) !== wanted) return undefined;
+	const version = stem.slice(dash + 1);
+	return version.length === 0 ? undefined : version;
 };
