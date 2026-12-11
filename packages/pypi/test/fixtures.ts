@@ -7,15 +7,24 @@ import type { Project } from "./fake-index.js";
 
 const fixtureDir = fileURLToPath(new URL("__fixtures__/", import.meta.url));
 
-/** A project as `scripts/record-index.mjs` recorded it from pypi.org. */
+const PAGES = new Set(["index.json", "index.html"]);
+
+/** A project as `scripts/record-index.mjs` recorded it from pypi.org, with its JSON page. */
 export const recorded = (name: string): Project => {
 	const dir = join(fixtureDir, name);
 	const files = new Map<string, Uint8Array<ArrayBuffer>>();
 	for (const file of readdirSync(dir)) {
-		if (file !== "index.json") files.set(file, new Uint8Array(readFileSync(join(dir, file))));
+		if (!PAGES.has(file)) files.set(file, new Uint8Array(readFileSync(join(dir, file))));
 	}
 	return { page: readFileSync(join(dir, "index.json"), "utf8"), files };
 };
+
+/** A recorded project served from an index that speaks only PEP 503 HTML, with pypi.org's HTML page. */
+export const recordedHtml = (name: string): Project => ({
+	...recorded(name),
+	name,
+	page: readFileSync(join(fixtureDir, name, "index.html"), "utf8"),
+});
 
 type PageFile = Record<string, unknown> & { readonly filename: string };
 

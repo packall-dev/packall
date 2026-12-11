@@ -19,7 +19,8 @@ bundled too, and its specifier may be in parentheses. A spec's environment marke
 the bundle's interpreters and platforms, the wheels whose tags fit and the sdist, each under the
 name the index served it as. With verification enabled, it checks each file that has a supported
 digest from the index. Its
-`--registry` values are Simple API indexes: the first is asked, the next
+`--registry` values are Simple API indexes, read in PEP 691 JSON or in the PEP 503 HTML an index
+serves instead: the first is asked, the next
 only with `--registry-fallback`, and `https://pypi.org/simple/` without any. `pypib`'s entry file
 is published as `@packall/pypi/bin/pypib`.
 
@@ -28,7 +29,8 @@ certifi, charset-normalizer, idna and urllib3. A version's dependencies for an i
 from the first of its files that can say: its wheels that install there, its other wheels, then its
 sdists. A wheel is read through the PEP 658
 `.metadata` file the index serves beside it, or else through byte-range requests for its
-`METADATA`, the first of which asks for no more of the file than the size the index gives. An sdist
+`METADATA`, the first of which asks for no more of the file than it holds, by the size the
+index gives or, where it gives none, the size the file's host reports. An sdist
 is read from its `PKG-INFO`, which counts only from `Metadata-Version` 2.2 and while `Requires-Dist` is not `Dynamic`. A `.metadata` file and a downloaded sdist are checked
 against the sha256 the index gives for them before they are read. A version none of whose files can
 say is bundled with a warning that its dependencies were not.
@@ -85,9 +87,10 @@ package as PyPI writes it, `requests==2.32.3.tgz`. The bundle's `IMPORT.md` give
 for its layout.
 
 The main entry exports `PypiEcosystem`, PyPI's `Ecosystem` for `@packall/core`, and the backend:
-`make` and `layer` build a `Registry` that reads PEP 691 JSON project pages, configured by
+`make` and `layer` build a `Registry` that reads project pages in PEP 691 JSON or PEP 503 HTML,
+asking for JSON first, configured by
 `PypiRegistryOptions`, from the host's `HttpClient` and `Digest`. The backend sets its own
-`Accept` and `Range` headers. `parseProjectPage` reads one page
+`Accept` and `Range` headers. `parseProjectPage` reads one JSON page
 into a `ProjectPage`: a `Packument` whose versions carry `PypiPackageMetadata`, the files the page
 reports a `.metadata` file for, with that file's digests, and the size the page gives each file. An
 edge carries its extras, marker and direct reference as `PypiEdgeMetadata`. `normalizeName` and

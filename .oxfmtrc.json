@@ -65,6 +65,8 @@
 		// Written by the conformance suite and compared byte for byte; the
 		// formatter would rewrite them into a shape the next run does not produce.
 		"packages/cli/e2e/conformance/snapshots/**",
+		// An index's own HTML page, served byte for byte by the fake Simple API index.
+		"packages/pypi/test/__fixtures__/**/*.html",
 		".agents/skills/**",
 		".claude/**",
 		"pnpm-lock.yaml",

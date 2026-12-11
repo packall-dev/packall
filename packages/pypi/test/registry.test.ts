@@ -15,7 +15,14 @@ import type { PypiRegistryOptions } from "../src/registry.js";
 import { DEFAULT_INDEX, make, SIMPLE_JSON } from "../src/registry.js";
 import type { Project } from "./fake-index.js";
 import { makeFakeIndex } from "./fake-index.js";
-import { recorded, servable, withoutSidecars, withoutSizes, withSize } from "./fixtures.js";
+import {
+	recorded,
+	recordedHtml,
+	servable,
+	withoutSidecars,
+	withoutSizes,
+	withSize,
+} from "./fixtures.js";
 
 const INDEX = "https://pypi.test/simple/";
 const WHEEL =
@@ -28,19 +35,52 @@ const SDIST_NAME = "requests-2.32.3.tar.gz";
 const makeBackend = (options: PypiRegistryOptions) =>
 	Effect.provide(make(options), NodeCrypto.layerDigest);
 
+/** The `Accept` the Simple API spec's own client sends for a project's page. */
+const PAGE_ACCEPT =
+	"application/vnd.pypi.simple.v1+json, application/vnd.pypi.simple.v1+html;q=0.2, text/html;q=0.01";
+
+/**
+ * Whether the Fetch standard lets a page send `value` as `Accept` without a
+ * preflight: at most 128 bytes, none a control byte but tab, nor one of
+ * `"():<>?@[\]{}` or DEL.
+ */
+const isCorsSafelistedAccept = (value: string): boolean =>
+	value.length <= 128 &&
+	[...value].every((char) => {
+		const code = char.charCodeAt(0);
+		return (code >= 0x20 || code === 0x09) && code !== 0x7f && !'"():<>?@[\\]{}'.includes(char);
+	});
+
 const MOVED = "https://cdn.test/simple/demo/";
 const MOVED_FILE = "https://cdn.test/files/demo-1.0.tar.gz";
 
-/** The page of `demo`, listing its one file by a URL relative to the page. */
-const movedPage = () =>
-	new Response(
-		JSON.stringify({
-			meta: { "api-version": "1.1" },
-			name: "demo",
-			files: [{ filename: "demo-1.0.tar.gz", url: "../../files/demo-1.0.tar.gz" }],
-		}),
-		{ headers: { "content-type": SIMPLE_JSON } },
-	);
+/** The page of `demo` in `format`, listing its one file by a URL relative to the page. */
+const movedPage = (format: "JSON" | "HTML") => () =>
+	format === "JSON"
+		? new Response(
+				JSON.stringify({
+					meta: { "api-version": "1.1" },
+					name: "demo",
+					files: [{ filename: "demo-1.0.tar.gz", url: "../../files/demo-1.0.tar.gz" }],
+				}),
+				{ headers: { "content-type": SIMPLE_JSON } },
+			)
+		: new Response(
+				'<!DOCTYPE html><html><body><a href="../../files/demo-1.0.tar.gz">demo-1.0.tar.gz</a></body></html>',
+				{ headers: { "content-type": "application/vnd.pypi.simple.v1+html" } },
+			);
+
+/** `project`'s HTML page without the sidecars it reports. */
+const htmlWithoutSidecars = (project: Project): Project => ({
+	...project,
+	page: project.page.replaceAll(/ data-(?:core|dist-info)-metadata="[^"]*"/g, ""),
+});
+
+/** An HTML page served as `text/html`, with `meta` in its head. */
+const htmlPage = (body: string, meta = "") =>
+	new Response(`<!DOCTYPE html><html><head>${meta}</head><body>${body}</body></html>`, {
+		headers: { "content-type": "text/html; charset=utf-8" },
+	});
 
 /** A backend asking the fake index, with no retries, and the log of what it fetched. */
 const backend = (
@@ -122,13 +162,18 @@ describe("the PyPI backend", () => {
 		}),
 	);
 
-	it.effect("fails with PackageNotFoundError for a project the index does not have", () =>
-		Effect.gen(function* () {
-			const { service } = yield* backend();
-			const error = yield* Effect.flip(service.packument("nothing-here", INDEX));
+	it.effect.each([
+		["JSON", recorded],
+		["HTML", recordedHtml],
+	] as const)(
+		"fails with PackageNotFoundError for a project an index serving %s does not have",
+		([, project]) =>
+			Effect.gen(function* () {
+				const { service } = yield* backend({}, [project("requests")]);
+				const error = yield* Effect.flip(service.packument("nothing-here", INDEX));
 
-			expect(error).toMatchObject({ _tag: "PackageNotFoundError", registry: INDEX });
-		}),
+				expect(error).toMatchObject({ _tag: "PackageNotFoundError", registry: INDEX });
+			}),
 	);
 
 	it.effect.each([
@@ -191,7 +236,7 @@ describe("the PyPI backend", () => {
 				const metadata = yield* service.metadata(manifest, manifest.dists[0], INDEX);
 
 				expect.soft(edgesOf(metadata)).toEqual(REQUESTS_EDGES);
-				expect.soft(seen[0]?.[0]).toBe(SIMPLE_JSON);
+				expect.soft(seen[0]?.[0]).toBe(PAGE_ACCEPT);
 				expect.soft(seen.map(([, range]) => range)).toEqual([undefined, "bytes=-64928"]);
 			}),
 		);
@@ -256,22 +301,58 @@ describe("the PyPI backend", () => {
 			}),
 		);
 
-		it.effect(
-			"cannot say from a wheel shorter than its end's longest comment, without its size",
-			() =>
+		it.effect.each([
+			["a JSON page", withoutSizes(withoutSidecars(recorded("requests")))],
+			["an HTML page", htmlWithoutSidecars(recordedHtml("requests"))],
+		] as const)(
+			"ask the host for a wheel's size where %s gives none, then for no more of its end than it holds",
+			([, project]) =>
 				Effect.gen(function* () {
 					const { metadata, log } = yield* metadataOf(
-						withoutSizes(withoutSidecars(recorded("requests"))),
+						project,
 						"requests",
 						"2.32.3",
 						WHEEL_NAME,
 					);
 
+					expect.soft(edgesOf(metadata)).toEqual(REQUESTS_EDGES);
+					expect.soft(log).toEqual([`${WHEEL} bytes=0-0`, `${WHEEL} bytes=-64928`]);
+				}),
+		);
+
+		// A browser reads a 206 this way from a host that does not expose
+		// `Content-Range`, so the size probe gets nothing.
+		it.effect(
+			"cannot say from a wheel shorter than its end's longest comment when the host gives no size",
+			() =>
+				Effect.gen(function* () {
+					const index = makeFakeIndex([htmlWithoutSidecars(recordedHtml("requests"))]);
+					const service = yield* makeBackend({ indexes: [INDEX], retries: 0 }).pipe(
+						Effect.provideService(
+							HttpClient.HttpClient,
+							HttpClient.make((request) =>
+								request.headers["range"] === "bytes=0-0"
+									? Effect.succeed(
+											HttpClientResponse.fromWeb(
+												request,
+												new Response("x", { status: 206 }),
+											),
+										)
+									: index.client.execute(request),
+							),
+						),
+					);
+					const manifest = (yield* service.packument("requests", INDEX)).versions[
+						"2.32.3"
+					];
+					if (manifest === undefined) throw new Error("2.32.3 is not on the page");
+					const metadata = yield* service.metadata(manifest, manifest.dists[0], INDEX);
+
 					expect.soft(metadata).toEqual({
 						_tag: "Unknown",
 						reason: `Unexpected response from ${WHEEL}: HTTP 416`,
 					});
-					expect.soft(log).toEqual([`${WHEEL} bytes=-65557`]);
+					expect.soft(index.log.slice(1)).toEqual([`${WHEEL} bytes=-65557`]);
 				}),
 		);
 
@@ -495,9 +576,22 @@ describe("the PyPI backend", () => {
 
 	it.effect.each([
 		[
-			"an HTML page",
-			() => new Response("<html></html>", { headers: { "content-type": "text/html" } }),
-			"the index answered with text/html, and only PEP 691 JSON is read",
+			"a media type it does not read",
+			() =>
+				new Response("requests-2.32.3.tar.gz", {
+					headers: { "content-type": "text/plain" },
+				}),
+			"the index answered with text/plain, and only PEP 691 JSON and PEP 503 HTML are read",
+		],
+		[
+			"an HTML page of a newer repository version",
+			() => htmlPage("", '<meta name="pypi:repository-version" content="2.0">'),
+			"the page is Simple API 2.0, and only 1.x is read",
+		],
+		[
+			"an HTML body that holds no element",
+			() => new Response("Not Found", { headers: { "content-type": "text/html" } }),
+			"response is not a PEP 503 project page",
 		],
 		[
 			"a newer API version",
@@ -519,29 +613,31 @@ describe("the PyPI backend", () => {
 			expect(error.message).toContain(said);
 		}),
 	);
-	it.effect("asks an index that answers with HTML once, retries or not", () =>
-		Effect.gen(function* () {
-			const asked: Array<string> = [];
-			const service = yield* makeBackend({ indexes: [INDEX], retries: 3 }).pipe(
-				Effect.provideService(
-					HttpClient.HttpClient,
-					HttpClient.make((request, url) => {
-						asked.push(url.href);
-						return Effect.succeed(
-							HttpClientResponse.fromWeb(
-								request,
-								new Response("<html></html>", {
-									headers: { "content-type": "text/html" },
-								}),
-							),
-						);
-					}),
-				),
-			);
-			yield* Effect.flip(service.packument("requests", INDEX));
+	it.effect(
+		"asks an index that answers with a media type it does not read once, retries or not",
+		() =>
+			Effect.gen(function* () {
+				const asked: Array<string> = [];
+				const service = yield* makeBackend({ indexes: [INDEX], retries: 3 }).pipe(
+					Effect.provideService(
+						HttpClient.HttpClient,
+						HttpClient.make((request, url) => {
+							asked.push(url.href);
+							return Effect.succeed(
+								HttpClientResponse.fromWeb(
+									request,
+									new Response("<html></html>", {
+										headers: { "content-type": "text/plain" },
+									}),
+								),
+							);
+						}),
+					),
+				);
+				yield* Effect.flip(service.packument("requests", INDEX));
 
-			expect(asked).toEqual([`${INDEX}requests/`]);
-		}),
+				expect(asked).toEqual([`${INDEX}requests/`]);
+			}),
 	);
 
 	it.effect("retries a 503 after 400 ms and then 800 ms, and reads the page it gets", () =>
@@ -615,32 +711,36 @@ describe("the PyPI backend", () => {
 		}),
 	);
 
-	it.effect.each([
-		// Effect follows the redirect, and the moved page is asked for itself.
-		[
-			"Effect",
-			(): Record<string, () => Response> => ({
-				[`${INDEX}demo/`]: () =>
-					new Response(null, { status: 301, headers: { location: MOVED } }),
-				[MOVED]: movedPage,
-			}),
-			[`${INDEX}demo/`, MOVED, MOVED_FILE],
-		],
-		// `fetch` follows it, and answers the first request with the moved page.
-		[
-			"fetch",
-			(): Record<string, () => Response> => ({
-				[`${INDEX}demo/`]: () => {
-					const response = movedPage();
-					Object.defineProperty(response, "url", { value: MOVED });
-					return response;
-				},
-			}),
-			[`${INDEX}demo/`, MOVED_FILE],
-		],
-	] as const)(
-		"reads a relative file URL against the page a redirect moved to, when %s follows it",
-		([, pages, expected]) =>
+	it.effect.each(
+		(["JSON", "HTML"] as const).flatMap((format) => [
+			// Effect follows the redirect, and the moved page is asked for itself.
+			[
+				`a ${format} page`,
+				"Effect",
+				(): Record<string, () => Response> => ({
+					[`${INDEX}demo/`]: () =>
+						new Response(null, { status: 301, headers: { location: MOVED } }),
+					[MOVED]: movedPage(format),
+				}),
+				[`${INDEX}demo/`, MOVED, MOVED_FILE],
+			] as const,
+			// `fetch` follows it, and answers the first request with the moved page.
+			[
+				`a ${format} page`,
+				"fetch",
+				(): Record<string, () => Response> => ({
+					[`${INDEX}demo/`]: () => {
+						const response = movedPage(format)();
+						Object.defineProperty(response, "url", { value: MOVED });
+						return response;
+					},
+				}),
+				[`${INDEX}demo/`, MOVED_FILE],
+			] as const,
+		]),
+	)(
+		"reads a relative file URL in %s against the page a redirect moved to, when %s follows it",
+		([, , pages, expected]) =>
 			Effect.gen(function* () {
 				const bytes = new TextEncoder().encode("an sdist");
 				const routes: Record<string, () => Response> = {
@@ -675,6 +775,81 @@ describe("the PyPI backend", () => {
 	);
 });
 
+describe("an index that serves HTML", () => {
+	it.effect(
+		"reads a project from an index that serves only HTML, and a wheel's dependencies from the sidecar it reports",
+		() =>
+			Effect.gen(function* () {
+				const { service, log } = yield* backend({}, [recordedHtml("requests")]);
+				const manifest = (yield* service.packument("Requests", INDEX)).versions["2.32.3"];
+				if (manifest === undefined) throw new Error("2.32.3 is not on the page");
+				const metadata = yield* service.metadata(manifest, manifest.dists[0], INDEX);
+
+				expect
+					.soft(manifest.dists.map((dist) => [dist.filename, dist.tarball, dist.size]))
+					.toEqual([
+						[WHEEL_NAME, WHEEL, undefined],
+						[
+							SDIST_NAME,
+							expect.stringMatching(/\/requests-2\.32\.3\.tar\.gz$/),
+							undefined,
+						],
+					]);
+				expect.soft(edgesOf(metadata)).toEqual(REQUESTS_EDGES);
+				expect.soft(log).toEqual([`${INDEX}requests/`, `${WHEEL}.metadata`]);
+			}),
+	);
+
+	it.effect("reads an HTML page served as text/html, whatever its parameters", () =>
+		Effect.gen(function* () {
+			const service = yield* answering(() =>
+				htmlPage(
+					'<a href="https://files.test/demo-1.0.tar.gz#sha256=ab12" data-requires-python="&gt;=3.9">demo-1.0.tar.gz</a>',
+				),
+			);
+			const manifest = (yield* service.packument("demo", INDEX)).versions["1.0"];
+
+			expect.soft(manifest?.dists).toEqual([
+				{
+					tarball: "https://files.test/demo-1.0.tar.gz",
+					filename: "demo-1.0.tar.gz",
+					hashes: [{ algorithm: "sha256", digest: "ab12", encoding: "hex" }],
+				},
+			]);
+			expect.soft(manifest?.metadata.requiresPython).toEqual({
+				"https://files.test/demo-1.0.tar.gz": ">=3.9",
+			});
+		}),
+	);
+
+	it.effect.each([
+		["JSON", recorded],
+		["HTML", recordedHtml],
+	] as const)(
+		"asks an index serving %s for a page with the spec's Accept, which a browser sends without a preflight",
+		([, project]) =>
+			Effect.gen(function* () {
+				const index = makeFakeIndex([project("requests")]);
+				const accepts: Array<string | undefined> = [];
+				const service = yield* makeBackend({ indexes: [INDEX], retries: 0 }).pipe(
+					Effect.provideService(
+						HttpClient.HttpClient,
+						HttpClient.make((request) => {
+							accepts.push(request.headers["accept"]);
+							return index.client.execute(request);
+						}),
+					),
+				);
+				const { versions } = yield* service.packument("requests", INDEX);
+				const [accept = ""] = accepts;
+
+				expect.soft(Object.keys(versions)).toEqual(["2.32.3"]);
+				expect.soft(accept).toBe(PAGE_ACCEPT);
+				expect.soft(isCorsSafelistedAccept(accept)).toBe(true);
+			}),
+	);
+});
+
 describe("the size of a file", () => {
 	const sizeOf = (project: Project, filename: string) =>
 		Effect.gen(function* () {
@@ -693,6 +868,15 @@ describe("the size of a file", () => {
 			expect.soft(size).toBe(64_928);
 			expect.soft(given).toBe(64_928);
 			expect.soft(log).toEqual([]);
+		}),
+	);
+
+	it.effect("is read from a one-byte range for a file an HTML page lists", () =>
+		Effect.gen(function* () {
+			const { size, given, log } = yield* sizeOf(recordedHtml("requests"), WHEEL_NAME);
+			expect.soft(given).toBeUndefined();
+			expect.soft(size).toBe(64_928);
+			expect.soft(log).toEqual([`${WHEEL} bytes=0-0`]);
 		}),
 	);
 

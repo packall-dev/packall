@@ -375,8 +375,8 @@ means implementing that interface and nothing else.
 
 `@packall/npm` implements it for the plain npm registry protocol — which is what Artifactory,
 Nexus, Verdaccio, GitHub Packages and registry.npmjs.org all serve, so one backend covers every
-npm registry this tool has been pointed at. `@packall/pypi` implements it for PEP 691 Simple API
-indexes.
+npm registry this tool has been pointed at. `@packall/pypi` implements it for Simple API indexes,
+in PEP 691 JSON or PEP 503 HTML.
 
 **NFR-2 — Main entry points must stay browser-safe.** ✅
 Importing `@packall/npm/command` or `@packall/pypi/command`, or the main entry of `@packall/core`,
