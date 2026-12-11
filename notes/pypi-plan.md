@@ -1519,10 +1519,13 @@ itself.
 - **What a file says that only its ecosystem reads travels as `InputFileResult.settings`.** PyPI's
   are a `PypiFileSettings`, which its plugin tells from any other value with `instanceof` and spreads
   into `PypiEcosystemOptions`: `requiresPython`, `constraints` and `hashes`. `cli-core` takes the
-  file's settings, else its lockfile's, and hands them to the default plugin's `ecosystem` and
-  `backend` as `PluginRun.fileSettings`. A constraint joins a specifier or a bare name in
-  `selectVersions` wherever its marker can hold, and a hash list narrows `bundledFiles`, so `core`
-  did not change for either.
+  file's settings, then its lockfile's, and hands them to the default plugin's `ecosystem` and
+  `backend` as `PluginRun.fileSettings`; the plugin takes each option from the first that sets it.
+  A constraint joins a specifier or a bare name in `selectVersions` where its marker holds. One
+  whose marker only a platform decides applies only under a `--platform` naming that platform, and
+  the run warns of it otherwise. A hash list narrows `bundledFiles` to files with a published hash
+  it matches, and `Ecosystem.filesRefused` lets `core` fail with `FilesRefusedError` when that
+  leaves none, rather than bundling every file.
 - **`InputFileKind.PackageJson` is `InputFileKind.Manifest`,** value `"manifest"`, and
   `InputFileResult.lockable: false` keeps a requirements file out of lockfile detection.
 - **Content decides, in this order:** JSON, refused by name as a `Pipfile.lock` and otherwise
@@ -1535,12 +1538,12 @@ itself.
 - **A hash-pinned lock's format is `requirements`,** and its summary line reads
   `(requirements, lockfileVersion --hash)`.
 
-These gaps are this item's own. A file whose sha256 the index does not publish is kept under a hash
-pin, unverified. A line's version is matched to the index's spelling exactly, as a lock's is. A
+These gaps are this item's own. A constraint with a marker is not checked against a hash pin, and
+the run warns of one that excludes a pin. A line's version is matched to the index's spelling exactly, as a lock's is. A
 lock of hashed requirements has no edges, so `per-spec` writes one artifact per line. Environment
 variables in a requirements file are not expanded. `.python-version` is unread. A
 `[tool.uv.sources]` entry that names an index is bundled from `--registry`, as a lock's index is.
-A spec list given to `packall --file` can draw the PyPI hint when one of its lines reads as a
+A spec list given to `packall --file` can draw the PyPI hint when every line reads as a
 requirement.
 
 ### Phase 5 — surface, a release blocker

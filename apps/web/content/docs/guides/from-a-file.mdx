@@ -174,13 +174,15 @@ them. No lockfile pins a requirements file, so `--lockfile` with a manager or a 
 A file whose every requirement is pinned with `==` and `--hash`, as
 `uv pip compile --generate-hashes` writes one, is a lock: nothing is resolved, and each package
 keeps only the files with a hash the index publishes that matches one its line lists. Each line
-needs a sha256 hash, the one an index publishes. A file the index publishes no hash for, in any
-algorithm the line uses, is kept unverified. A constraint without a marker that excludes a pin
-fails the run; one with a marker is named in a warning. A file with a
+needs a sha256 hash, the one an index publishes, and a version none of whose files matches fails
+the run. A constraint without a marker that excludes a pin fails the run; one with a marker is
+named in a warning. A file with a
 requirement missing either one resolves every line, and a warning says the hashes are not checked.
 
 A requirement whose marker holds for none of the interpreters and platforms the run resolves for
-is skipped, and the run says so.
+is skipped, and the run says so. A constraint whose marker names a platform, such as
+`sys_platform == 'win32'`, applies only when `--platform` names the platforms; without it, the run
+warns that the constraint is not applied.
 
 `-e`, a path, a URL and a direct reference are named in a warning and skipped, since no index serves
 them. `--index-url`, `--extra-index-url`, `--find-links` and `--no-index` are named and not

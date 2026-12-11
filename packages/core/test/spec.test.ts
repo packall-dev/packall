@@ -195,6 +195,7 @@ describe("an ecosystem from elsewhere", () => {
 			lockfiles: [],
 			readInputFile: (filePath) => Result.fail(new UnrecognizedInputFileError(filePath)),
 			includedFiles: () => [],
+			filesRefused: () => undefined,
 			selectVersions: (...args) => rules.selectVersions(...args),
 			compareVersions: (...args) => rules.compareVersions(...args),
 			installsOneVersion: false,

@@ -108,8 +108,8 @@ export type PypiEcosystemOptions = {
 	 * `formatPackage` writes it, `requests==2.32.3`: for each line that pins
 	 * it, its marker and its hashes, each as `algorithm:digest`. A file is
 	 * bundled only where one of the hashes of a line whose marker can hold
-	 * matches it, unless the index publishes it no hash of an algorithm they
-	 * use.
+	 * matches a hash the index publishes for it, and a version none of whose
+	 * files matches fails the run.
 	 */
 	readonly hashes?:
 		| ReadonlyMap<
@@ -161,16 +161,11 @@ const pythonOf = (
 /** One line's hashes, lowercased, under its marker. */
 type Pin = { readonly marker: string | undefined; readonly hashes: ReadonlySet<string> };
 
-/** Whether one of a file's published hashes is in `accepted`, or none is of an algorithm it uses. */
-const hashAccepted = (dist: PackageDist, accepted: ReadonlySet<string>): boolean => {
-	const algorithms = new Set([...accepted].map((hash) => hash.split(":")[0]));
-	const comparable = dist.hashes.flatMap(({ algorithm, digest }) =>
-		algorithms.has(algorithm.toLowerCase())
-			? `${algorithm.toLowerCase()}:${digest.toLowerCase()}`
-			: [],
+/** Whether one of the hashes the index publishes for a file is in `accepted`. */
+const hashAccepted = (dist: PackageDist, accepted: ReadonlySet<string>): boolean =>
+	dist.hashes.some(({ algorithm, digest }) =>
+		accepted.has(`${algorithm.toLowerCase()}:${digest.toLowerCase()}`),
 	);
-	return comparable.length === 0 || comparable.some((hash) => accepted.has(hash));
-};
 
 type InputFileError = InvalidInputFileError | UnrecognizedInputFileError | LockfileError;
 
@@ -693,23 +688,49 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 	 * and platform: a wheel whose tags fit, and an sdist, each only where its
 	 * `requires-python` admits the interpreter. `undefined`, as a lockfile's
 	 * package has, stands for every environment the run resolves for. A
-	 * version `options.hashes` pins keeps only the files whose sha256 the
-	 * index does not publish or the list holds.
+	 * version `options.hashes` pins keeps only the files with a published
+	 * hash that one of its pinned hashes matches.
 	 */
 	override bundledFiles(
+		manifest: PypiManifest,
+		environments: ReadonlyArray<string | undefined>,
+	): ReadonlyArray<PackageDist> {
+		const accepted = this.#acceptedHashes(manifest, environments);
+		return this.#installing(manifest, environments).filter(
+			(dist) => accepted === undefined || hashAccepted(dist, accepted),
+		);
+	}
+
+	/**
+	 * Why no file of a version `options.hashes` pins is bundled where some
+	 * install: no hash the index publishes for them matches a pinned one.
+	 */
+	override filesRefused(
+		manifest: PypiManifest,
+		environments: ReadonlyArray<string | undefined>,
+	): string | undefined {
+		const accepted = this.#acceptedHashes(manifest, environments);
+		const installing = this.#installing(manifest, environments);
+		if (
+			accepted === undefined ||
+			installing.length === 0 ||
+			installing.some((dist) => hashAccepted(dist, accepted))
+		) {
+			return undefined;
+		}
+		return `no hash the index publishes for its files matches one the input file pins (${[...accepted].join(", ")})`;
+	}
+
+	/** The files of a version that install in one of `environments`. */
+	#installing(
 		manifest: PypiManifest,
 		environments: ReadonlyArray<string | undefined>,
 	): ReadonlyArray<PackageDist> {
 		const fits = environments.flatMap((environment) =>
 			environment === undefined ? [...this.#environments.values()] : this.#fitOf(environment),
 		);
-		const accepted = this.#acceptedHashes(manifest, environments);
-		return manifest.dists.filter(
-			(dist) =>
-				(accepted === undefined || hashAccepted(dist, accepted)) &&
-				fits.some(({ python, platforms }) =>
-					fileInstalls(manifest, dist, python, platforms),
-				),
+		return manifest.dists.filter((dist) =>
+			fits.some(({ python, platforms }) => fileInstalls(manifest, dist, python, platforms)),
 		);
 	}
 

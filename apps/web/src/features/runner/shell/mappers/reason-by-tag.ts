@@ -28,6 +28,7 @@ export const reasonByTag = {
 	NoMatchingVersionsError: FailureReason.NotFound,
 	VersionConflictError: FailureReason.Conflict,
 	IntegrityError: FailureReason.Integrity,
+	FilesRefusedError: FailureReason.Integrity,
 	ArchiveError: FailureReason.Output,
 	OutputError: FailureReason.Output,
 	PlatformError: FailureReason.Output,

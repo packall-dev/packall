@@ -123,6 +123,10 @@ describe("a requirements file", () => {
 			"requirements.txt:1: private @ https://<redacted>@files.example/private.whl is a direct reference, which no index serves — not bundled",
 		],
 		[
+			"-e https://user:a secret@git.example/app.git",
+			"requirements.txt:1: -e https://<redacted>@git.example/app.git is an editable install, which no index serves — not bundled",
+		],
+		[
 			"-e git+https://token@git.example/app.git#egg=app",
 			"requirements.txt:1: -e git+https://<redacted>@git.example/app.git#egg=app is an editable install, which no index serves — not bundled",
 		],
@@ -242,9 +246,9 @@ describe("a requirements file", () => {
 				"requirements.txt",
 				[
 					"requests==2.32.3 \\",
-					"    --hash=sha256:AAA \\",
-					"    --hash=sha256:bbb",
-					"colorama==0.4.6 --hash sha256:ccc ; sys_platform == 'win32'",
+					"    --hash=sha256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA \\",
+					"    --hash=sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+					"colorama==0.4.6 --hash sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc ; sys_platform == 'win32'",
 				].join(end),
 			);
 
@@ -265,9 +269,27 @@ describe("a requirements file", () => {
 				new Map([
 					[
 						"requests==2.32.3",
-						[{ marker: undefined, hashes: ["sha256:AAA", "sha256:bbb"] }],
+						[
+							{
+								marker: undefined,
+								hashes: [
+									"sha256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+									"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+								],
+							},
+						],
 					],
-					["colorama==0.4.6", [{ marker: undefined, hashes: ["sha256:ccc"] }]],
+					[
+						"colorama==0.4.6",
+						[
+							{
+								marker: undefined,
+								hashes: [
+									"sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+								],
+							},
+						],
+					],
 				]),
 			);
 		},
@@ -277,14 +299,20 @@ describe("a requirements file", () => {
 		const result = resultOf(
 			"requirements.txt",
 			[
-				"demo==1.0 ; python_version < '3.11' --hash=sha256:aaa",
-				"demo==1.0 ; python_version >= '3.11' --hash=sha256:bbb",
+				"demo==1.0 ; python_version < '3.11' --hash=sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+				"demo==1.0 ; python_version >= '3.11' --hash=sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
 			].join("\n"),
 		);
 
 		expect(settingsOf(result.settings)?.hashes?.get("demo==1.0")).toEqual([
-			{ marker: "python_version < '3.11'", hashes: ["sha256:aaa"] },
-			{ marker: "python_version >= '3.11'", hashes: ["sha256:bbb"] },
+			{
+				marker: "python_version < '3.11'",
+				hashes: ["sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"],
+			},
+			{
+				marker: "python_version >= '3.11'",
+				hashes: ["sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"],
+			},
 		]);
 	});
 
@@ -298,7 +326,7 @@ describe("a requirements file", () => {
 	])("reads hash pins against a constraint that %s them", (_, constraint, message) => {
 		const result = read(
 			"requirements.txt",
-			"-c constraints.txt\nidna==3.10 --hash=sha256:abc\n",
+			"-c constraints.txt\nidna==3.10 --hash=sha256:abcdabcdabcdabcdabcdabcdabcdabcdabcdabcdabcdabcdabcdabcdabcdabcd\n",
 			including({ "constraints.txt": constraint }),
 		);
 
@@ -310,7 +338,7 @@ describe("a requirements file", () => {
 	it("warns of a constraint with a marker that excludes a hash pin", () => {
 		const result = resultOf(
 			"requirements.txt",
-			"-c constraints.txt\nidna==3.10 --hash=sha256:abc\n",
+			"-c constraints.txt\nidna==3.10 --hash=sha256:abcdabcdabcdabcdabcdabcdabcdabcdabcdabcdabcdabcdabcdabcdabcdabcd\n",
 			including({ "constraints.txt": "idna<3; python_version < '3.9'\n" }),
 		);
 
@@ -319,8 +347,22 @@ describe("a requirements file", () => {
 		]);
 	});
 
+	it.each(["sha256:", "sha256:xyz", `md5:${"a".repeat(32)}`])(
+		"refuses the malformed hash %s",
+		(hash) => {
+			expect(failureOf("requirements.txt", `idna==3.10 --hash=${hash}\n`)?.message).toContain(
+				`requirements.txt:1: --hash ${hash} is not a sha256, sha384 or sha512 digest in hex`,
+			);
+		},
+	);
+
 	it("refuses a hash pin that lists no sha256 hash", () => {
-		expect(failureOf("requirements.txt", "demo==1.0 --hash=sha512:fff\n")?.message).toContain(
+		expect(
+			failureOf(
+				"requirements.txt",
+				"demo==1.0 --hash=sha512:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\n",
+			)?.message,
+		).toContain(
 			"demo==1.0 lists no sha256 --hash, the hash an index publishes, so its files cannot be checked",
 		);
 	});
@@ -328,7 +370,7 @@ describe("a requirements file", () => {
 	it("reads a pinned line's marker before its options, onto its root", () => {
 		const result = resultOf(
 			"requirements.txt",
-			"colorama==0.4.6 ; sys_platform == 'win32' --hash=sha256:ccc\n",
+			"colorama==0.4.6 ; sys_platform == 'win32' --hash=sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\n",
 		);
 
 		expect.soft(result.kind).toBe("lockfile");
@@ -338,9 +380,18 @@ describe("a requirements file", () => {
 	});
 
 	it.each([
-		["a line has no hash", "requests==2.32.3 --hash=sha256:aaa\nidna==3.10\n"],
-		["a hashed line is a range", "requests>=2 --hash=sha256:aaa\n"],
-		["a hashed line pins a wildcard", "requests==2.* --hash=sha256:aaa\n"],
+		[
+			"a line has no hash",
+			"requests==2.32.3 --hash=sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nidna==3.10\n",
+		],
+		[
+			"a hashed line is a range",
+			"requests>=2 --hash=sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n",
+		],
+		[
+			"a hashed line pins a wildcard",
+			"requests==2.* --hash=sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n",
+		],
 	])("reads hashes as a manifest's, unchecked, where %s", (_, content) => {
 		const result = resultOf("requirements.txt", content);
 
@@ -606,20 +657,15 @@ describe("hashes", () => {
 		});
 
 	it.each([
-		[
-			"a sha256 it lists",
-			pinnedBy([undefined, ["sha256:AAA", "md5:zzz"]]),
-			"2.8.0",
-			[WHEEL, ZIP],
-		],
+		["a sha256 it lists", pinnedBy([undefined, ["sha256:AAA", "md5:zzz"]]), "2.8.0", [WHEEL]],
 		[
 			"a version it does not pin",
 			pinnedBy([undefined, ["sha256:aaa"]]),
 			"2.2.3",
 			[WHEEL, SDIST, ZIP],
 		],
-		["a sha512 it lists", pinnedBy([undefined, ["sha512:FFF"]]), "2.8.0", [WHEEL, SDIST, ZIP]],
-		["a sha512 it does not list", pinnedBy([undefined, ["sha512:000"]]), "2.8.0", [SDIST, ZIP]],
+		["a sha512 it lists", pinnedBy([undefined, ["sha512:FFF"]]), "2.8.0", [WHEEL]],
+		["a sha512 it does not list", pinnedBy([undefined, ["sha512:000"]]), "2.8.0", []],
 		[
 			"a hash of the line whose marker holds",
 			pinnedBy(
@@ -627,7 +673,7 @@ describe("hashes", () => {
 				["python_version >= '3.11'", ["sha256:bbb"]],
 			),
 			"2.8.0",
-			[SDIST, ZIP],
+			[SDIST],
 		],
 	])("keep the files of a pinned version that match %s", (_, ecosystem, version, kept) => {
 		expect(
@@ -635,6 +681,18 @@ describe("hashes", () => {
 				.bundledFiles(manifest(version, files), ["Python 3.12"])
 				.map((file) => file.filename),
 		).toEqual(kept);
+	});
+
+	it.each([
+		["no file matches", pinnedBy([undefined, ["sha256:000"]]), "2.8.0", true],
+		["a file matches", pinnedBy([undefined, ["sha256:aaa"]]), "2.8.0", false],
+		["the version is not pinned", pinnedBy([undefined, ["sha256:000"]]), "2.2.3", false],
+	])("refuse a pinned version's files where %s", (_, ecosystem, version, refused) => {
+		const reason = ecosystem.filesRefused(manifest(version, files), ["Python 3.12"]);
+
+		expect(reason?.includes("no hash the index publishes for its files matches") ?? false).toBe(
+			refused,
+		);
 	});
 });
 

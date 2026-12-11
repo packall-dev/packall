@@ -2,7 +2,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 
-import type { BundleContext, PlatformFilter } from "@packall/core";
+import type { BundleContext, Ecosystems, PlatformFilter } from "@packall/core";
 import {
 	allPlatforms,
 	bundleResolved,
@@ -109,18 +109,24 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 		const runEcosystems = ecosystemsFor(platforms, fileSettings);
 		// A requirement a file lists applies only where its condition can hold,
 		// and is skipped where it holds in none of the run's environments.
-		const skipped = input.fromFile.filter((spec) => {
-			const { condition } = spec;
-			if (condition === undefined) return false;
-			const rules = runEcosystems.of(specEcosystem(spec, runEcosystems));
-			return (
-				rules !== undefined &&
-				!rules
-					.environments()
-					.some((environment) => rules.conditionHolds(condition, environment))
-			);
-		});
-		const specs = input.specs.filter((spec) => !skipped.includes(spec));
+		const skippedIn = (ecosystems: Ecosystems) =>
+			input.fromFile.filter((spec) => {
+				const { condition } = spec;
+				if (condition === undefined) return false;
+				const rules = ecosystems.of(specEcosystem(spec, ecosystems));
+				return (
+					rules !== undefined &&
+					!rules
+						.environments()
+						.some((environment) => rules.conditionHolds(condition, environment))
+				);
+			});
+		const applyingIn = (ecosystems: Ecosystems) => {
+			const skippedThere = skippedIn(ecosystems);
+			return input.specs.filter((spec) => !skippedThere.includes(spec));
+		};
+		const skipped = skippedIn(runEcosystems);
+		const specs = applyingIn(runEcosystems);
 		const threshold = Option.getOrUndefined(config.platformThreshold);
 		if (threshold !== undefined && threshold < 0) {
 			return yield* Effect.fail(
@@ -231,14 +237,15 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 
 		// One entry point for both graphs, so the platform re-plan below rebuilds
 		// the lockfile's and the specs' together, and the pinned one stays pinned.
+		// The platforms a prompt settles on can leave out more of a file's specs.
 		const runPlan = (current: BundleContext) =>
 			input.lockfile === undefined
-				? plan(specs, current)
+				? plan(applyingIn(current.ecosystems), current)
 				: planLocked(input.lockfile, {
 						...current,
 						declared: input.declared,
 						resolvesFresh: input.resolvesFresh === true,
-						specs,
+						specs: applyingIn(current.ecosystems),
 					});
 
 		const result = yield* Effect.gen(function* () {

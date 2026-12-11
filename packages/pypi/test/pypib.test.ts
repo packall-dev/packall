@@ -930,6 +930,28 @@ describe("pypib --file with a manifest", () => {
 		expect.soft(log).toEqual([]);
 	});
 
+	it("fails naming a hash-pinned version none of whose files matches its hashes", async () => {
+		const file = await write(
+			"requirements.txt",
+			`requests==2.32.3 --hash=sha256:${"0".repeat(64)}\n`,
+		);
+		const { printed } = await pypib(["--file", file, "--dry-run"]);
+
+		expect(printed).toContain(
+			"No file of requests==2.32.3 can be bundled: no hash the index publishes for its files matches one the input file pins",
+		);
+	});
+
+	it("warns that a constraint a platform decides is not applied without --platform", async () => {
+		await write("constraints.txt", "urllib3<2.8; sys_platform == 'win32'\n");
+		const file = await write("requirements.txt", "-c constraints.txt\nrequests==2.32.3\n");
+		const { printed } = await pypib(["--file", file, "--dry-run"]);
+
+		expect(printed).toContain(
+			"warning: constraint urllib3<2.8; sys_platform == 'win32' applies only where --platform names the platforms its marker decides — not applied",
+		);
+	});
+
 	it("narrows a requirement to its constraints", async () => {
 		await write("constraints.txt", "urllib3<2.8\n");
 		const file = await write("requirements.txt", "-c constraints.txt\nrequests==2.32.3\n");
@@ -956,7 +978,7 @@ describe("pypib --file with a manifest", () => {
 
 	it.each([
 		["ranges", "requests\n"],
-		["hash pins", "requests==2.32.3 --hash=sha256:abc\n"],
+		["hash pins", `requests==2.32.3 --hash=sha256:${"a".repeat(64)}\n`],
 	])("refuses --lockfile naming a lock for a requirements file of %s", async (_, content) => {
 		const file = await write("requirements.txt", content);
 		const { printed, log } = await pypib(["--file", file, "--lockfile", "uv", "--dry-run"]);
@@ -1021,7 +1043,7 @@ describe("pypib --file with a manifest", () => {
 		const { printed } = await pypib(["--file", file, "--dry-run"]);
 
 		expect(printed).toContain(
-			"python: 3.8–3.15, since requires-python >=4 admits none of them,",
+			"warning: requires-python >=4 admits none of Python 3.8–3.15, so the run resolves for all of them. Pass --python to name the interpreters.",
 		);
 	});
 

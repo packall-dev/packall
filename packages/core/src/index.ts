@@ -3,6 +3,7 @@ export {
 	ArchiveError,
 	AuthenticationError,
 	IntegrityError,
+	FilesRefusedError,
 	InvalidInputFileError,
 	InvalidSpecError,
 	LockfileError,

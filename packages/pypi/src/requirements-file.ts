@@ -64,7 +64,7 @@ const optionOf = (text: string): { readonly option: string; readonly value: stri
 
 /** `text` with the user and password of each URL in it masked, for a warning the terminal prints. */
 export const withoutCredentials = (text: string): string =>
-	text.replaceAll(/(\/\/)[^/@\s]+@/g, "$1<redacted>@");
+	text.replaceAll(/(\/\/)[^/]*@/g, "$1<redacted>@");
 
 const INCLUDES = new Set(["-r", "--requirement"]);
 const CONSTRAINTS = new Set(["-c", "--constraint"]);
@@ -92,6 +92,7 @@ export const includedPaths = (content: string): ReadonlyArray<string> =>
 const LINE_OPTIONS_RE = /\s+--?[A-Za-z]/;
 const HASH_RE = /--hash(?:=|\s+)(\S+)/g;
 const LINE_OPTION_RE = /(?:^|\s)(--?[A-Za-z][\w-]*)/g;
+const HASH_DIGEST_RE = /^(?:sha256:[0-9a-f]{64}|sha384:[0-9a-f]{96}|sha512:[0-9a-f]{128})$/i;
 const URL_START_RE = /^[a-z][a-z0-9+.-]*:\/\//i;
 const ARCHIVE_RE = /\.(?:whl|zip|tar\.gz|tar\.bz2|tgz)$/i;
 
@@ -165,6 +166,13 @@ const readRequirement = (line: Line): Read => {
 			: { _tag: "Unreadable" };
 	}
 	const hashes = [...options.matchAll(HASH_RE)].map(([, hash = ""]) => hash);
+	const malformed = hashes.find((hash) => !HASH_DIGEST_RE.test(hash));
+	if (malformed !== undefined) {
+		throw new InvalidInputFileError(
+			line.file,
+			`${where(line)}: --hash ${malformed} is not a sha256, sha384 or sha512 digest in hex`,
+		);
+	}
 	const unread = [...options.matchAll(LINE_OPTION_RE)].flatMap(([, option = ""]) =>
 		option === "--hash" ? [] : `${where(line)}: ${option} is not read`,
 	);
@@ -191,7 +199,8 @@ const readLine = (line: Line): Read =>
  *
  * Throws `UnrecognizedInputFileError` when no line reads, and
  * `InvalidInputFileError` naming the first line that does not when some do,
- * or naming a file it includes that was not read. A line of the file itself
+ * a `--hash` that is not a sha256, sha384 or sha512 digest in hex, or a file
+ * it includes that was not read. A line of the file itself
  * written `name@1.0`, with no URL after the `@`, or starting with `@`, is a
  * spec no requirements file holds, so a file with one is not recognised.
  */

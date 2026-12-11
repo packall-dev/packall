@@ -118,8 +118,10 @@ requirement on each line, with `-r` adding another file's requirements and `-c` 
 versions of every package the run reaches, each relative to the file that names it. A file whose
 every requirement is pinned with `==` and `--hash` reads as a lock with no edges, and a package's
 files are kept only where a hash the index publishes for them matches one its line lists, under
-the line's marker. A pin with no sha256 hash, or one a constraint without a marker excludes, is
-refused. `-e`, a path, a URL, a direct
+the line's marker, and a version none of whose files matches fails the run. A pin with no sha256
+hash, a malformed `--hash`, or a pin a constraint without a marker excludes is refused. A
+constraint whose marker a platform decides applies only under `--platform`, and a
+`requires-python` that admits no default interpreter is a warning. `-e`, a path, a URL, a direct
 reference, the index options and any other option are warnings, with a URL's credentials masked.
 A requirement whose marker holds for none of the run's environments is skipped, with a note. A list of specs written `name@1.0` is not read as one.
 No lockfile pins a requirements file, so

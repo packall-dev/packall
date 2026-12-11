@@ -322,7 +322,8 @@ export class FakeEcosystem extends Ecosystem<undefined, FakeMetadata> {
 
 	/**
 	 * A file named for one of the ecosystem's environments, `lib-1.0.0.legacy.tgz`,
-	 * only where the version was resolved in that one, and any other file always.
+	 * only where the version was resolved in that one, any other file always,
+	 * and a file named `.refused.` never.
 	 */
 	override bundledFiles(
 		manifest: FakeManifest,
@@ -331,8 +332,19 @@ export class FakeEcosystem extends Ecosystem<undefined, FakeMetadata> {
 		const known = this.options.environments ?? [];
 		return manifest.dists.filter((dist) => {
 			const named = known.find((environment) => dist.filename.includes(`.${environment}.`));
-			return named === undefined || environments.includes(named);
+			return (
+				!dist.filename.includes(".refused.") &&
+				(named === undefined || environments.includes(named))
+			);
 		});
+	}
+
+	/** Refuses a version whose every file is named `.refused.`. */
+	override filesRefused(manifest: FakeManifest): string | undefined {
+		return manifest.dists.length > 0 &&
+			manifest.dists.every((dist) => dist.filename.includes(".refused."))
+			? "its files are refused"
+			: undefined;
 	}
 
 	followsEdge(

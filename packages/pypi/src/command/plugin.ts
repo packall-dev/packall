@@ -11,6 +11,7 @@ import {
 	Transport,
 	USER_AGENT,
 } from "@packall/cli-core";
+import type { PlatformFilter } from "@packall/core";
 import { connectTimeoutFor, strictTls } from "@packall/core";
 import { PypiEcosystem } from "../ecosystem.js";
 import { LockfileFormat } from "../enums/lockfile-format.js";
@@ -78,12 +79,40 @@ const pythonNote = (
 	const admitted = pythonTargetsAdmitted(requiresPython)?.map((target) => target.version);
 	const narrowed = admitted !== undefined && admitted.length > 0;
 	const series = narrowed ? admitted : PYTHON_VERSIONS;
-	const from = narrowed
-		? ` from requires-python ${requiresPython}`
-		: admitted === undefined
-			? ""
-			: `, since requires-python ${requiresPython} admits none of them`;
+	const from = narrowed ? ` from requires-python ${requiresPython}` : "";
 	return `python: ${series.at(-1)}–${series[0]}${from}, less those a spec's compiled wheels do not serve (--python names them)`;
+};
+
+// The marker variables a platform decides.
+const PLATFORM_MARKER_RE =
+	/\b(?:sys_platform|platform_system|platform_machine|os_name|platform_release|platform_version)\b/;
+
+/**
+ * What a file said that the run cannot honour as asked: a `requires-python`
+ * that admits none of the default interpreters, without `--python`, and each
+ * constraint whose marker only a platform decides, without `--platform`.
+ */
+const fileWarnings = (
+	options: PypiFileOptions,
+	python: ReadonlyArray<string>,
+	platforms: PlatformFilter,
+): ReadonlyArray<string> => {
+	const { requiresPython, constraints = [] } = options;
+	const none = python.length === 0 && pythonTargetsAdmitted(requiresPython)?.length === 0;
+	return [
+		...(none
+			? [
+					`requires-python ${requiresPython} admits none of Python ${PYTHON_VERSIONS.at(-1)}–${PYTHON_VERSIONS[0]}, so the run resolves for all of them. Pass --python to name the interpreters.`,
+				]
+			: []),
+		...(platforms._tag === "All"
+			? constraints.flatMap((constraint) =>
+					PLATFORM_MARKER_RE.test(constraint)
+						? `constraint ${constraint} applies only where --platform names the platforms its marker decides — not applied`
+						: [],
+				)
+			: []),
+	];
 };
 
 const isIndexUrl = (value: string): boolean =>
@@ -171,7 +200,7 @@ export const pypiPlugin = definePlugin({
 			dev: !config.prod,
 		}),
 	preflightTimeoutMs: connectTimeoutFor,
-	backend: ({ config, flags, registries, fileSettings }) =>
+	backend: ({ config, flags, registries, fileSettings, platforms }) =>
 		Effect.gen(function* () {
 			const python = yield* parsePython(flags.python);
 			const indexes = yield* parseIndexes(registries);
@@ -179,14 +208,15 @@ export const pypiPlugin = definePlugin({
 			const transport = yield* Transport;
 			const digest = yield* Digest.Digest;
 
+			const fileOptions = fileOptionsOf(fileSettings);
 			return {
-				warnings:
-					first === undefined || config.registryFallback
+				warnings: [
+					...(first === undefined || config.registryFallback
 						? []
-						: rest.map((index) => unaskedWarning(index, first)),
-				notes: [
-					pythonNote(flags.python, python, fileOptionsOf(fileSettings).requiresPython),
+						: rest.map((index) => unaskedWarning(index, first))),
+					...fileWarnings(fileOptions, flags.python, platforms),
 				],
+				notes: [pythonNote(flags.python, python, fileOptions.requiresPython)],
 				layer: layer({
 					indexes,
 					requestTimeoutMs: config.timeout,

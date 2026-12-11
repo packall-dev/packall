@@ -355,14 +355,29 @@ export abstract class Ecosystem<EdgeMetadata = unknown, PackageMetadata = unknow
 	 * The files of a version that a bundle holds. `environments` are the ones
 	 * of `environments()` the version was resolved in, or `[undefined]` where
 	 * it was resolved for no one environment, as a lockfile's packages are. By
-	 * default every file. When none is kept, the bundle holds every file and
-	 * the run warns, so a version is never bundled without one.
+	 * default every file. When none is kept and `filesRefused` gives no reason,
+	 * the bundle holds every file and the run warns, so a version is never
+	 * bundled without one.
 	 */
 	bundledFiles(
 		manifest: PackageManifest<EdgeMetadata, PackageMetadata>,
 		_environments: ReadonlyArray<string | undefined>,
 	): ReadonlyArray<PackageDist> {
 		return manifest.dists;
+	}
+
+	/**
+	 * Why `bundledFiles` kept none of a version's files, when the version has
+	 * files for `environments` that the ecosystem will not bundle, such as
+	 * files no pinned hash matches. The run then fails with
+	 * `FilesRefusedError` giving the reason. By default `undefined`, for a
+	 * version with no file for `environments`.
+	 */
+	filesRefused(
+		_manifest: PackageManifest<EdgeMetadata, PackageMetadata>,
+		_environments: ReadonlyArray<string | undefined>,
+	): string | undefined {
+		return undefined;
 	}
 
 	/**
