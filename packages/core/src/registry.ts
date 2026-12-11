@@ -113,7 +113,10 @@ export declare namespace Registry {
 		 */
 		readonly candidates: (packageName: string) => NonEmptyReadonlyArray<string>;
 
-		/** A bounded liveness check run once per backend before resolution. */
+		/**
+		 * A bounded liveness check. Each execution of `plan` or `planLocked`
+		 * runs it once per backend it uses, before resolution.
+		 */
 		readonly preflight: Effect.Effect<void, BundlerError>;
 
 		/**

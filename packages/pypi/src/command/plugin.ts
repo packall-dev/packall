@@ -58,7 +58,6 @@ const parsePython = (
  */
 const fileOptionsOf = (fileSettings: ReadonlyArray<unknown> = []): PypiFileOptions => {
 	const said = fileSettings.flatMap((settings) =>
-		// Other ecosystems supply their own settings in the same list.
 		settings instanceof PypiFileSettings ? settings.options : [],
 	);
 	return {
