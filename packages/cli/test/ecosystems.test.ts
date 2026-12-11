@@ -559,8 +559,9 @@ describe("the output of a run with npm and PyPI packages", () => {
 			expect.soft(printed).toContain("Done in ");
 			expect.soft(printed).toContain(`2 artifacts in ${out}`);
 			expect.soft(printed.includes("Resolving ")).toBe(verbose);
+			const listing = verbose ? printed.slice(printed.indexOf("Done in ")) : printed;
 			for (const archive of archives) {
-				expect.soft(printed.includes(archive)).toBe(verbose);
+				expect.soft(listing.includes(archive)).toBe(verbose);
 			}
 		},
 	);
