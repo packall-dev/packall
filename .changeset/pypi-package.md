@@ -117,13 +117,15 @@ Any other text `--file` is given reads as a requirements file, whatever it is ca
 requirement on each line, with `-r` adding another file's requirements and `-c` narrowing the
 versions of every package the run reaches, each relative to the file that names it. A file whose
 every requirement is pinned with `==` and `--hash` reads as a lock with no edges, and a package's
-files are kept only where their sha256 is one its line lists. `-e`, a path, a URL, a direct
-reference and the index options are warnings. A list of specs written `name@1.0` is not read as one.
+files are kept only where a hash the index publishes for them matches one its line lists, under
+the line's marker. `-e`, a path, a URL, a direct
+reference, the index options and any other option are warnings, with a URL's credentials masked.
+A requirement whose marker holds for none of the run's environments is skipped, with a note. A list of specs written `name@1.0` is not read as one.
 No lockfile pins a requirements file, so
 `--lockfile` with a manager or a path is refused.
 
 A `poetry.lock` or a `pdm.lock` is refused, naming the locks that are read. A `Pipfile`, a
-`Pipfile.lock`, Python code such as a `setup.py`, and a `pyproject.toml` whose dependencies only
+`Pipfile.lock`, Python code or a `.py` file such as a `setup.py`, and a `pyproject.toml` whose dependencies only
 Poetry declares are refused, each naming the command that writes a file `pypib` reads.
 `PypiEcosystemOptions.dev` turns off the development groups of a `uv.lock` or a `pyproject.toml`.
 `PypiEcosystemOptions.requiresPython`, `constraints` and `hashes` take what a file says, and

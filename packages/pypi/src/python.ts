@@ -115,8 +115,8 @@ export const markerEnvironmentOf = (python: PythonTarget): MarkerEnvironment => 
 
 /**
  * The series of `PYTHON_VERSIONS` a project's `requires-python` admits, newest
- * first, or `undefined` where it narrows nothing: absent, unreadable, or
- * admitting every series or none.
+ * first, none if it admits none of them, or `undefined` where it narrows
+ * nothing: absent, unreadable, or admitting every series.
  */
 export const pythonTargetsAdmitted = (
 	requiresPython: string | undefined,
@@ -127,7 +127,7 @@ export const pythonTargetsAdmitted = (
 			: parseSpecifier(requiresPython.replaceAll(/\s+/g, ""));
 	if (specifier === undefined) return undefined;
 	const admitted = PYTHON_VERSIONS.filter((version) => admitsSeries(specifier, version));
-	return admitted.length === 0 || admitted.length === PYTHON_VERSIONS.length
+	return admitted.length === PYTHON_VERSIONS.length
 		? undefined
 		: admitted.map((version) => target(version, version));
 };

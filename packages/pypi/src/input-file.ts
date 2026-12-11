@@ -24,12 +24,12 @@ import { formatPin, normalizeName } from "./names.js";
 import type { Requirement } from "./requirement.js";
 import { parseRequirement } from "./requirement.js";
 import type { RequirementLine } from "./requirements-file.js";
-import { readRequirementsFile } from "./requirements-file.js";
+import { includedPaths, readRequirementsFile, withoutCredentials } from "./requirements-file.js";
 import type { Pyproject } from "./schemas/locks.js";
 import { decodePyproject } from "./schemas/locks.js";
 import type { PypiFileOptions } from "./settings.js";
 import { settingsOf } from "./settings.js";
-import { parseSpecifier } from "./versions.js";
+import { parseSpecifier, satisfies } from "./versions.js";
 
 /** How PyPI reads an input file. */
 export type PypiInputFileOptions = InputFileOptions & {
@@ -61,6 +61,20 @@ const readToml = (filePath: string, content: string): Record<string, unknown> | 
 	}
 };
 
+/**
+ * The files a requirements file includes with `-r` and `-c`, as written, and
+ * none for JSON or TOML, whose text may hold such a line in a string.
+ */
+export const includedFilesOf = (filePath: string, content: string): ReadonlyArray<string> => {
+	if (content.trim().startsWith("{") || TOML_NAME_RE.test(filePath)) return [];
+	try {
+		parseToml(content);
+		return [];
+	} catch {
+		return includedPaths(content);
+	}
+};
+
 /** A TOML document's `requires-python`, where it is text. */
 const requiresPythonOf = (document: Record<string, unknown>): string | undefined => {
 	const value = document["requires-python"];
@@ -75,7 +89,7 @@ const requiresPythonOf = (document: Record<string, unknown>): string | undefined
  * for TOML in a `.toml` file or a uv, Poetry or PDM lock that is none of them,
  * and for text no line of which reads. Throws `InvalidInputFileError` for an
  * empty file, for a `.toml` file or one of those locks that is not TOML, for a `poetry.lock`, a `pdm.lock`,
- * a `Pipfile`, a `Pipfile.lock`, Python code such as a `setup.py`, and a
+ * a `Pipfile`, a `Pipfile.lock`, Python code or a `.py` file, and a
  * `pyproject.toml` whose dependencies only Poetry declares, each naming what
  * to pass instead, and for a requirements file with a line that does not read
  * or nothing to bundle. Throws `LockfileError` for a lock that cannot be read.
@@ -306,8 +320,9 @@ const fromPyproject = (
 		for (const line of lines) {
 			const requirement = parseRequirement(line);
 			const why = whyNotBundled(requirement, unindexed);
-			if (why !== undefined) warnings.push(`${table}: ${line.trim()} ${why} — not bundled`);
-			else if (requirement !== undefined && requirement.name !== self) {
+			if (why !== undefined) {
+				warnings.push(`${table}: ${withoutCredentials(line.trim())} ${why} — not bundled`);
+			} else if (requirement !== undefined && requirement.name !== self) {
 				specs.push(specOf(requirement, line.trim()));
 			}
 		}
@@ -331,7 +346,7 @@ const fromText = (
 	content: string,
 	options: PypiInputFileOptions,
 ): InputFileResult<PypiEdgeMetadata> => {
-	if (PYTHON_CODE_RE.test(content)) {
+	if (PYTHON_CODE_RE.test(content) || /\.py$/i.test(filePath)) {
 		throw new InvalidInputFileError(
 			filePath,
 			"Python code, such as a setup.py, which packall will not run. Declare the " +
@@ -348,7 +363,7 @@ const fromText = (
 		throw new InvalidInputFileError(filePath, "it names no requirement to bundle");
 	}
 	if (requirements.every(pinnedVersion)) {
-		return fromPinnedRequirements(filePath, requirements, warnings);
+		return fromPinnedRequirements(filePath, requirements, constraints, warnings);
 	}
 	const hashed = requirements.filter(({ hashes }) => hashes.length > 0).length;
 	return {
@@ -374,20 +389,49 @@ const PINNED_RE = /^==(?!=)([^,*]+)$/;
 const pinnedVersion = ({ requirement, hashes }: RequirementLine): string | undefined =>
 	hashes.length === 0 ? undefined : PINNED_RE.exec(requirement.specifier)?.[1];
 
+/** Refuses a pin that a constraint without a marker excludes. */
+const checkConstraints = (
+	filePath: string,
+	pins: ReadonlyArray<{ readonly line: RequirementLine; readonly version: string }>,
+	constraints: ReadonlyArray<RequirementLine>,
+): void => {
+	for (const { line, version } of pins) {
+		const excluding = constraints.find(({ requirement }) => {
+			const specifier = parseSpecifier(requirement.specifier);
+			return (
+				requirement.name === line.requirement.name &&
+				requirement.marker === undefined &&
+				specifier !== undefined &&
+				!satisfies(version, specifier)
+			);
+		});
+		if (excluding !== undefined) {
+			throw new InvalidInputFileError(
+				filePath,
+				`${line.raw} is pinned to a version the constraint ${excluding.raw} excludes`,
+			);
+		}
+	}
+};
+
 /**
  * A requirements file whose every requirement is pinned with `==` and
  * `--hash` is a lock with no edges: each line is a root, with its marker, and
- * its files are kept only where the index's sha256 for them is one it lists.
+ * its files are kept only where a hash of a line whose marker can hold
+ * matches them. No lockfile pins it in turn. A constraint without a marker
+ * that excludes a pin fails the read.
  */
 const fromPinnedRequirements = (
 	filePath: string,
 	requirements: ReadonlyArray<RequirementLine>,
+	constraints: ReadonlyArray<RequirementLine>,
 	warnings: ReadonlyArray<string>,
 ): InputFileResult<PypiEdgeMetadata> => {
 	const pins = requirements.flatMap((line) => {
 		const version = pinnedVersion(line);
 		return version === undefined ? [] : { line, version };
 	});
+	checkConstraints(filePath, pins, constraints);
 	const edges = pins.map(({ line: { requirement }, version }): LockedEdge<PypiEdgeMetadata> => ({
 		name: requirement.name,
 		version,
@@ -396,10 +440,17 @@ const fromPinnedRequirements = (
 		label: REQUIRES_LABEL,
 		metadata: { extras: requirement.extras, marker: requirement.marker, url: undefined },
 	}));
-	const hashes = new Map<string, ReadonlyArray<string>>();
+	const hashes = new Map<
+		string,
+		ReadonlyArray<{
+			readonly marker: string | undefined;
+			readonly hashes: ReadonlyArray<string>;
+		}>
+	>();
 	for (const { line, version } of pins) {
 		const key = formatPin(line.requirement.name, version);
-		hashes.set(key, [...new Set([...(hashes.get(key) ?? []), ...line.hashes])]);
+		const pin = { marker: line.requirement.marker, hashes: line.hashes };
+		hashes.set(key, [...(hashes.get(key) ?? []), pin]);
 	}
 	const lockfile: LockedTree<PypiEdgeMetadata> = {
 		format: REQUIREMENTS_FORMAT,
@@ -416,5 +467,5 @@ const fromPinnedRequirements = (
 		incomplete: [],
 		refresh: "Compile it again with the tool that wrote it.",
 	};
-	return fromLockfile(lockfile, { hashes });
+	return { ...fromLockfile(lockfile, { hashes }), lockable: false };
 };

@@ -5,7 +5,15 @@
 export type PypiFileOptions = {
 	readonly requiresPython?: string | undefined;
 	readonly constraints?: ReadonlyArray<string> | undefined;
-	readonly hashes?: ReadonlyMap<string, ReadonlyArray<string>> | undefined;
+	readonly hashes?:
+		| ReadonlyMap<
+				string,
+				ReadonlyArray<{
+					readonly marker: string | undefined;
+					readonly hashes: ReadonlyArray<string>;
+				}>
+		  >
+		| undefined;
 };
 
 /**

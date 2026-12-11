@@ -52,9 +52,21 @@ const parsePython = (
 			);
 };
 
-/** What `--file` said that changes how PyPI resolves the run, where PyPI read it. */
-const fileOptionsOf = (fileSettings: unknown): PypiFileOptions =>
-	fileSettings instanceof PypiFileSettings ? fileSettings.options : {};
+/**
+ * What `--file`, and then the lockfile that pins it, said that changes how PyPI
+ * resolves the run, where PyPI read them. Each option is the first one says.
+ */
+const fileOptionsOf = (fileSettings: ReadonlyArray<unknown> = []): PypiFileOptions => {
+	const said = fileSettings.flatMap((settings) =>
+		settings instanceof PypiFileSettings ? settings.options : [],
+	);
+	return {
+		requiresPython: said.find((options) => options.requiresPython !== undefined)
+			?.requiresPython,
+		constraints: said.find((options) => options.constraints !== undefined)?.constraints,
+		hashes: said.find((options) => options.hashes !== undefined)?.hashes,
+	};
+};
 
 /** The line a run prints to say which interpreters it resolves for. */
 const pythonNote = (
@@ -64,8 +76,13 @@ const pythonNote = (
 ): string => {
 	if (values.length > 0) return `python: ${targets.map((target) => target.asked).join(", ")}`;
 	const admitted = pythonTargetsAdmitted(requiresPython)?.map((target) => target.version);
-	const series = admitted ?? PYTHON_VERSIONS;
-	const from = admitted === undefined ? "" : ` from requires-python ${requiresPython}`;
+	const narrowed = admitted !== undefined && admitted.length > 0;
+	const series = narrowed ? admitted : PYTHON_VERSIONS;
+	const from = narrowed
+		? ` from requires-python ${requiresPython}`
+		: admitted === undefined
+			? ""
+			: `, since requires-python ${requiresPython} admits none of them`;
 	return `python: ${series.at(-1)}–${series[0]}${from}, less those a spec's compiled wheels do not serve (--python names them)`;
 };
 

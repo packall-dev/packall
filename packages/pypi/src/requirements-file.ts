@@ -50,14 +50,21 @@ const linesOf = (file: string, content: string): ReadonlyArray<Line> => {
 	return lines;
 };
 
+/** A value without the quotes around it: `"deps folder/extra.txt"`. */
+const unquoted = (value: string): string => value.replace(/^(["'])(.*)\1$/, "$2");
+
 /** An option line split into its option and its value: `-r base.txt`, `--index-url=https://…`. */
 const optionOf = (text: string): { readonly option: string; readonly value: string } => {
 	if (!text.startsWith("--")) {
-		return { option: text.slice(0, 2), value: text.slice(2).replace(/^=?\s*/, "") };
+		return { option: text.slice(0, 2), value: unquoted(text.slice(2).replace(/^=?\s*/, "")) };
 	}
 	const [, option = text, value = ""] = /^(--[^=\s]+)(?:=|\s+)?(.*)$/.exec(text) ?? [];
-	return { option, value: value.trim() };
+	return { option, value: unquoted(value.trim()) };
 };
+
+/** `text` with the user and password of each URL in it masked, for a warning the terminal prints. */
+export const withoutCredentials = (text: string): string =>
+	text.replaceAll(/(\/\/)[^/@\s]+@/g, "$1<redacted>@");
 
 const INCLUDES = new Set(["-r", "--requirement"]);
 const CONSTRAINTS = new Set(["-c", "--constraint"]);
@@ -84,6 +91,7 @@ export const includedPaths = (content: string): ReadonlyArray<string> =>
 // Where a requirement's own options start: whitespace, then a dash and a letter.
 const LINE_OPTIONS_RE = /\s+--?[A-Za-z]/;
 const HASH_RE = /--hash(?:=|\s+)(\S+)/g;
+const LINE_OPTION_RE = /(?:^|\s)(--?[A-Za-z][\w-]*)/g;
 const URL_START_RE = /^[a-z][a-z0-9+.-]*:\/\//i;
 const ARCHIVE_RE = /\.(?:whl|zip|tar\.gz|tar\.bz2|tgz)$/i;
 
@@ -96,14 +104,18 @@ const isPathOrUrl = (text: string): boolean =>
 
 /** What reading one line gave: a requirement, a warning, a file to read, or nothing it can read. */
 type Read =
-	| { readonly _tag: "Requirement"; readonly line: RequirementLine }
+	| {
+			readonly _tag: "Requirement";
+			readonly line: RequirementLine;
+			readonly warnings: ReadonlyArray<string>;
+	  }
 	| { readonly _tag: "Warning"; readonly warning: string }
 	| { readonly _tag: "Include"; readonly path: string; readonly constraints: boolean }
 	| { readonly _tag: "Skip" }
 	| { readonly _tag: "Unreadable" };
 
 // `name@1.0` with no URL after the `@`, or `@scope/name`.
-const FOREIGN_SPEC_RE = /^(?:@|[^\s@:]+@[^\s:]*$)/;
+const FOREIGN_SPEC_RE = /^(?:@|[^\s@:]+@[^\s:]*(?:\s|$))/;
 
 const where = (line: Line): string => `${line.file}:${line.number}`;
 
@@ -117,7 +129,7 @@ const readOption = (line: Line): Read => {
 	if (EDITABLE.has(option)) {
 		return {
 			_tag: "Warning",
-			warning: `${where(line)}: ${option} ${value} is an editable install, which no index serves — not bundled`,
+			warning: `${where(line)}: ${option} ${withoutCredentials(value)} is an editable install, which no index serves — not bundled`,
 		};
 	}
 	if (INDEXES.has(option)) {
@@ -137,7 +149,7 @@ const readRequirement = (line: Line): Read => {
 	if (isPathOrUrl(raw)) {
 		return {
 			_tag: "Warning",
-			warning: `${where(line)}: ${raw} is a path or a URL, which no index serves — not bundled`,
+			warning: `${where(line)}: ${withoutCredentials(raw)} is a path or a URL, which no index serves — not bundled`,
 		};
 	}
 	const requirement = parseRequirement(raw);
@@ -148,12 +160,15 @@ const readRequirement = (line: Line): Read => {
 		return requirement.url.includes(":")
 			? {
 					_tag: "Warning",
-					warning: `${where(line)}: ${raw} is a direct reference, which no index serves — not bundled`,
+					warning: `${where(line)}: ${withoutCredentials(raw)} is a direct reference, which no index serves — not bundled`,
 				}
 			: { _tag: "Unreadable" };
 	}
 	const hashes = [...options.matchAll(HASH_RE)].map(([, hash = ""]) => hash);
-	return { _tag: "Requirement", line: { requirement, raw, hashes } };
+	const unread = [...options.matchAll(LINE_OPTION_RE)].flatMap(([, option = ""]) =>
+		option === "--hash" ? [] : `${where(line)}: ${option} is not read`,
+	);
+	return { _tag: "Requirement", line: { requirement, raw, hashes }, warnings: unread };
 };
 
 const readLine = (line: Line): Read =>
@@ -170,7 +185,9 @@ const readLine = (line: Line): Read =>
  * requirements with its `-r` lines.
  *
  * An editable install, a path, a URL, a direct reference and an index option
- * are warnings, and so is any other option.
+ * are warnings, with the credentials of a URL masked, and so is any other
+ * option, on a line of its own or after a requirement. A path `-r` or `-c`
+ * names may be quoted.
  *
  * Throws `UnrecognizedInputFileError` when no line reads, and
  * `InvalidInputFileError` naming the first line that does not when some do,
@@ -213,6 +230,7 @@ export const readRequirementsFile = (
 			if (result._tag === "Warning") warnings.push(result.warning);
 			if (result._tag === "Requirement") {
 				(asConstraints ? constraints : requirements).push(result.line);
+				warnings.push(...result.warnings);
 			}
 			if (result._tag === "Include") {
 				include(line, result.path, result.constraints);

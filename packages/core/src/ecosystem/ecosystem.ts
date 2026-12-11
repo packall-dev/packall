@@ -42,8 +42,9 @@ export type InputFileResult<EdgeMetadata = unknown> = {
 	 */
 	readonly required?: ReadonlyArray<string> | undefined;
 	/**
-	 * Whether a lockfile beside the manifest, or above it, can pin it, so the
-	 * run looks for one. Absent, it can. Not read for a lockfile.
+	 * Whether a lockfile beside the file, or above it, can pin it, so the run
+	 * looks for one, and `--lockfile` may name one. Absent, it can, unless the
+	 * file is a lockfile itself.
 	 */
 	readonly lockable?: boolean | undefined;
 	/**

@@ -114,7 +114,18 @@ describe("a requirements file", () => {
 			"requirements.txt:1: https://files.example/pkg-1.0-py3-none-any.whl is a path or a URL, which no index serves — not bundled",
 		],
 		["--trusted-host pypi.example", "requirements.txt:1: --trusted-host is not read"],
-		["requests --config-settings key=value", undefined],
+		[
+			"requests --config-settings key=value",
+			"requirements.txt:1: --config-settings is not read",
+		],
+		[
+			"private @ https://user:secret@files.example/private.whl",
+			"requirements.txt:1: private @ https://<redacted>@files.example/private.whl is a direct reference, which no index serves — not bundled",
+		],
+		[
+			"-e git+https://token@git.example/app.git#egg=app",
+			"requirements.txt:1: -e git+https://<redacted>@git.example/app.git#egg=app is an editable install, which no index serves — not bundled",
+		],
 	])("reads %j with a warning", (line, warning) => {
 		const result = resultOf("requirements.txt", `${line}\nidna\n`);
 
@@ -181,6 +192,7 @@ describe("a requirements file", () => {
 	it.each([
 		["a list of specs pinned with @", "react@18.2.0\nlodash\n"],
 		["a list of scoped specs", "@types/node\nlodash\n"],
+		["a list of specs with a review comment", "lodash\nreact@^18 // approved\n"],
 	])("does not recognise %s", (_, content) => {
 		expect(failureOf("approved.txt", content)?._tag).toBe("UnrecognizedInputFileError");
 	});
@@ -214,6 +226,12 @@ describe("a requirements file", () => {
 		expect.soft(failure?.message).toContain(message);
 	});
 
+	it("refuses a .py file by name, whatever it holds", () => {
+		expect(failureOf("setup.py", "print('hello')\n")?.message).toContain(
+			"uv pip compile setup.py -o requirements.txt",
+		);
+	});
+
 	it.each([
 		["LF", "\n"],
 		["CRLF", "\r\n"],
@@ -242,14 +260,53 @@ describe("a requirements file", () => {
 			expect
 				.soft(result.lockfile?.roots.map((root) => root.metadata.marker))
 				.toEqual([undefined, undefined]);
+			expect.soft(result.lockable).toBe(false);
 			expect.soft(settingsOf(result.settings)?.hashes).toEqual(
 				new Map([
-					["requests==2.32.3", ["sha256:AAA", "sha256:bbb"]],
-					["colorama==0.4.6", ["sha256:ccc"]],
+					[
+						"requests==2.32.3",
+						[{ marker: undefined, hashes: ["sha256:AAA", "sha256:bbb"] }],
+					],
+					["colorama==0.4.6", [{ marker: undefined, hashes: ["sha256:ccc"] }]],
 				]),
 			);
 		},
 	);
+
+	it("keeps each pinned line's hashes under its marker", () => {
+		const result = resultOf(
+			"requirements.txt",
+			[
+				"demo==1.0 ; python_version < '3.11' --hash=sha256:aaa",
+				"demo==1.0 ; python_version >= '3.11' --hash=sha256:bbb",
+			].join("\n"),
+		);
+
+		expect(settingsOf(result.settings)?.hashes?.get("demo==1.0")).toEqual([
+			{ marker: "python_version < '3.11'", hashes: ["sha256:aaa"] },
+			{ marker: "python_version >= '3.11'", hashes: ["sha256:bbb"] },
+		]);
+	});
+
+	it.each([
+		[
+			"excludes",
+			"idna<3\n",
+			"idna==3.10 is pinned to a version the constraint idna<3 excludes",
+		],
+		["admits", "idna>=3\n", undefined],
+		["excludes under a marker", "idna<3; python_version < '3.9'\n", undefined],
+	])("reads hash pins against a constraint that %s them", (_, constraint, message) => {
+		const result = read(
+			"requirements.txt",
+			"-c constraints.txt\nidna==3.10 --hash=sha256:abc\n",
+			including({ "constraints.txt": constraint }),
+		);
+
+		const failure = Result.isFailure(result) ? result.failure.message : undefined;
+
+		expect(failure?.includes(message ?? "") ?? false).toBe(message !== undefined);
+	});
 
 	it("reads a pinned line's marker before its options, onto its root", () => {
 		const result = resultOf(
@@ -467,6 +524,33 @@ describe("constraints", () => {
 		expect(Result.getOrThrow(selected)).toEqual(versions);
 	});
 
+	it("leave a bare name one version under all", () => {
+		const selected = constrained.selectVersions(
+			packument,
+			{ _tag: "Tag", tag: "latest" },
+			{ all: true, includePrerelease: false, environment: "Python 3.12" },
+		);
+
+		expect(Result.getOrThrow(selected)).toEqual(["2.2.3"]);
+	});
+
+	it("apply none whose marker the environment does not decide", () => {
+		const byPlatform = new PypiEcosystem({
+			python: Result.getOrThrow(parsePythonTargets(["3.12"])),
+			constraints: [
+				"urllib3==1.26.20; sys_platform == 'win32'",
+				"urllib3==2.2.3; sys_platform == 'linux'",
+			],
+		});
+		const selected = byPlatform.selectVersions(
+			packument,
+			{ _tag: "Range", range: ">=1" },
+			{ all: false, includePrerelease: false, environment: "Python 3.12" },
+		);
+
+		expect(Result.getOrThrow(selected)).toEqual(["2.8.0"]);
+	});
+
 	it("fail naming the specifier they leave", () => {
 		const selected = constrained.selectVersions(
 			packument,
@@ -479,21 +563,60 @@ describe("constraints", () => {
 });
 
 describe("hashes", () => {
-	const pinned = new PypiEcosystem({
-		hashes: new Map([["urllib3==2.8.0", ["sha256:AAA", "md5:zzz"]]]),
-	});
+	const WHEEL = "urllib3-2.8.0-py3-none-any.whl";
+	const SDIST = "urllib3-2.8.0.tar.gz";
+	const ZIP = "urllib3-2.8.0.zip";
 	const files: readonly [PackageDist, ...ReadonlyArray<PackageDist>] = [
-		dist("urllib3-2.8.0-py3-none-any.whl", "aaa"),
-		dist("urllib3-2.8.0.tar.gz", "bbb"),
-		dist("urllib3-2.8.0.zip", undefined),
+		{
+			...dist(WHEEL, "aaa"),
+			hashes: [
+				{ algorithm: "sha256", digest: "aaa", encoding: HashEncoding.Hex },
+				{ algorithm: "sha512", digest: "fff", encoding: HashEncoding.Hex },
+			],
+		},
+		dist(SDIST, "bbb"),
+		dist(ZIP, undefined),
 	];
+	const python = Result.getOrThrow(parsePythonTargets(["3.12"]));
+	const pinnedBy = (
+		...pins: ReadonlyArray<readonly [string | undefined, ReadonlyArray<string>]>
+	) =>
+		new PypiEcosystem({
+			python,
+			hashes: new Map([
+				["urllib3==2.8.0", pins.map(([marker, hashes]) => ({ marker, hashes }))],
+			]),
+		});
 
 	it.each([
-		["2.8.0", ["urllib3-2.8.0-py3-none-any.whl", "urllib3-2.8.0.zip"]],
-		["2.2.3", files.map((file) => file.filename)],
-	])("keep only the listed files of a pinned version: %s", (version, kept) => {
+		[
+			"a sha256 it lists",
+			pinnedBy([undefined, ["sha256:AAA", "md5:zzz"]]),
+			"2.8.0",
+			[WHEEL, ZIP],
+		],
+		[
+			"a version it does not pin",
+			pinnedBy([undefined, ["sha256:aaa"]]),
+			"2.2.3",
+			[WHEEL, SDIST, ZIP],
+		],
+		["a sha512 it lists", pinnedBy([undefined, ["sha512:FFF"]]), "2.8.0", [WHEEL, SDIST, ZIP]],
+		["a sha512 it does not list", pinnedBy([undefined, ["sha512:000"]]), "2.8.0", [SDIST, ZIP]],
+		[
+			"a hash of the line whose marker holds",
+			pinnedBy(
+				["python_version < '3.11'", ["sha256:aaa"]],
+				["python_version >= '3.11'", ["sha256:bbb"]],
+			),
+			"2.8.0",
+			[SDIST, ZIP],
+		],
+	])("keep the files of a pinned version that match %s", (_, ecosystem, version, kept) => {
 		expect(
-			pinned.bundledFiles(manifest(version, files), [undefined]).map((file) => file.filename),
+			ecosystem
+				.bundledFiles(manifest(version, files), ["Python 3.12"])
+				.map((file) => file.filename),
 		).toEqual(kept);
 	});
 });
@@ -506,6 +629,8 @@ describe("includedFiles", () => {
 			["a.txt", "b.txt", "c.txt"],
 		],
 		['[project]\ndependencies = ["requests"]\n', []],
+		['[tool.example]\nnote = """\n-r docs/example.txt\n"""\n', []],
+		['-r "deps folder/extra.txt"\nrequests\n', ["deps folder/extra.txt"]],
 	])("names the files %j includes", (content, paths) => {
 		expect(new PypiEcosystem().includedFiles("requirements.txt", content)).toEqual(paths);
 	});

@@ -50,11 +50,11 @@ export type PluginRun = {
 	/** `--platform`, parsed once for every ecosystem. */
 	readonly platforms: PlatformFilter;
 	/**
-	 * What `--file`, and the lockfile that pins it, said that only this
-	 * ecosystem reads, as its `readInputFile` gave it in `settings`. Absent for
-	 * an ecosystem that did not read the file, and before the file is read.
+	 * What `--file`, and then the lockfile that pins it, said that only this
+	 * ecosystem reads, as its `readInputFile` gave each in `settings`. Absent
+	 * for an ecosystem that did not read the file, and before the file is read.
 	 */
-	readonly fileSettings?: unknown;
+	readonly fileSettings?: ReadonlyArray<unknown> | undefined;
 };
 
 /** What a plugin is handed to build its registry backend. */

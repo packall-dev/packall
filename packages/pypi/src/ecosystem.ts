@@ -32,7 +32,7 @@ import {
 } from "@packall/core";
 import { LockfileFormat } from "./enums/lockfile-format.js";
 import { importGuideSection } from "./import-guide.js";
-import { parseInputFile } from "./input-file.js";
+import { includedFilesOf, parseInputFile } from "./input-file.js";
 import type { MarkerEnvironment } from "./marker.js";
 import { evaluateMarker, parseMarker } from "./marker.js";
 import type { PypiEdgeMetadata } from "./metadata/core-metadata.js";
@@ -47,7 +47,6 @@ import {
 	pythonTargetsAdmitted,
 } from "./python.js";
 import { parseRequirement } from "./requirement.js";
-import { includedPaths } from "./requirements-file.js";
 import { parseSpec } from "./spec.js";
 import {
 	admitsSeries,
@@ -101,17 +100,26 @@ export type PypiEcosystemOptions = {
 	readonly requiresPython?: string | undefined;
 	/**
 	 * PEP 508 requirements that narrow the versions of every project they
-	 * name, wherever their markers can hold, as a requirements file's `-c`
-	 * does. A constraint adds no project to the bundle.
+	 * name, wherever their markers hold, as a requirements file's `-c` does. A constraint adds no project to the bundle.
 	 */
 	readonly constraints?: ReadonlyArray<string> | undefined;
 	/**
 	 * The hashes a version's files must have, by the version as
-	 * `formatPackage` writes it, `requests==2.32.3`, each as
-	 * `algorithm:digest`. A file whose sha256 the index publishes and the
-	 * list does not hold is not bundled.
+	 * `formatPackage` writes it, `requests==2.32.3`: for each line that pins
+	 * it, its marker and its hashes, each as `algorithm:digest`. A file is
+	 * bundled only where one of the hashes of a line whose marker can hold
+	 * matches it, unless the index publishes it no hash of an algorithm they
+	 * use.
 	 */
-	readonly hashes?: ReadonlyMap<string, ReadonlyArray<string>> | undefined;
+	readonly hashes?:
+		| ReadonlyMap<
+				string,
+				ReadonlyArray<{
+					readonly marker: string | undefined;
+					readonly hashes: ReadonlyArray<string>;
+				}>
+		  >
+		| undefined;
 };
 
 /** Where the interpreters a run resolves for come from, as a bundle's manifest records it. */
@@ -145,18 +153,23 @@ const pythonOf = (
 ): { readonly python: ReadonlyArray<PythonTarget>; readonly from: PythonFrom } => {
 	if (options.python !== undefined) return { python: options.python, from: "--python" };
 	const admitted = pythonTargetsAdmitted(options.requiresPython);
-	return admitted === undefined
+	return admitted === undefined || admitted.length === 0
 		? { python: Result.getOrThrow(parsePythonTargets([])), from: "default" }
 		: { python: admitted, from: "requires-python" };
 };
 
-/** The sha256 digests of `hashes`, lowercased, or `undefined` when it lists none. */
-const sha256sOf = (hashes: ReadonlyArray<string>): ReadonlySet<string> | undefined => {
-	const digests = hashes.flatMap((hash) => {
-		const [algorithm = "", digest = ""] = hash.split(":");
-		return algorithm.toLowerCase() === "sha256" ? digest.toLowerCase() : [];
-	});
-	return digests.length === 0 ? undefined : new Set(digests);
+/** One line's hashes, lowercased, under its marker. */
+type Pin = { readonly marker: string | undefined; readonly hashes: ReadonlySet<string> };
+
+/** Whether one of a file's published hashes is in `accepted`, or none is of an algorithm it uses. */
+const hashAccepted = (dist: PackageDist, accepted: ReadonlySet<string>): boolean => {
+	const algorithms = new Set([...accepted].map((hash) => hash.split(":")[0]));
+	const comparable = dist.hashes.flatMap(({ algorithm, digest }) =>
+		algorithms.has(algorithm.toLowerCase())
+			? `${algorithm.toLowerCase()}:${digest.toLowerCase()}`
+			: [],
+	);
+	return comparable.length === 0 || comparable.some((hash) => accepted.has(hash));
 };
 
 type InputFileError = InvalidInputFileError | UnrecognizedInputFileError | LockfileError;
@@ -362,8 +375,8 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 	readonly #pythonGiven: boolean;
 	readonly #pythonFrom: PythonFrom;
 	readonly #constraints: ReadonlyArray<Constraint>;
-	/** The sha256 digests each pinned version's files may have, by `formatPackage`. */
-	readonly #hashes: ReadonlyMap<string, ReadonlySet<string>>;
+	/** The lines that pin each version with hashes, by `formatPackage`. */
+	readonly #hashes: ReadonlyMap<string, ReadonlyArray<Pin>>;
 	readonly #platforms: PlatformFilter;
 	readonly #environments: ReadonlyMap<string, Environment>;
 	readonly #dev: boolean;
@@ -377,10 +390,13 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 		this.#pythonFrom = from;
 		this.#constraints = constraintsOf(options.constraints ?? []);
 		this.#hashes = new Map(
-			[...(options.hashes ?? [])].flatMap(([key, hashes]) => {
-				const digests = sha256sOf(hashes);
-				return digests === undefined ? [] : [[key, digests] as const];
-			}),
+			[...(options.hashes ?? [])].map(([key, pins]) => [
+				key,
+				pins.map(({ marker, hashes }) => ({
+					marker,
+					hashes: new Set(hashes.map((hash) => hash.toLowerCase())),
+				})),
+			]),
 		);
 		this.#platforms = options.platforms ?? allPlatforms;
 		const platforms = platformsRead(this.#platforms);
@@ -549,20 +565,21 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 	}
 
 	/** The files a requirements file's `-r` and `-c` lines include, as written. */
-	override includedFiles(_filePath: string, content: string): ReadonlyArray<string> {
-		return includedPaths(content);
+	override includedFiles(filePath: string, content: string): ReadonlyArray<string> {
+		return includedFilesOf(filePath, content);
 	}
 
 	/**
 	 * The specifier `selector` sets with the constraints on `name` whose markers
-	 * can hold in `environment`, or `selector` itself where none applies or it
-	 * is `Exact`.
+	 * hold in `environment`, or `selector` itself where none applies or it is
+	 * `Exact`. A marker the environment does not decide, such as a platform's
+	 * where the run names none, applies no constraint.
 	 */
 	#constrained(name: string, selector: Selector, environment: string | undefined): Selector {
 		if (selector._tag === "Exact") return selector;
 		const markers = this.#markersIn(environment);
 		const clauses = this.#constraints.flatMap((constraint) =>
-			constraint.name === name && markerHolds(constraint.marker, markers, []) !== false
+			constraint.name === name && markerHolds(constraint.marker, markers, []) === true
 				? constraint.specifier
 				: [],
 		);
@@ -587,8 +604,8 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 	 * that installs in the environment: on its interpreter, or on some
 	 * interpreter without one, and on its platform, or on one of the platforms
 	 * the run targets where it names none. Each of `options.constraints` on the
-	 * project whose marker can hold in the environment narrows a specifier or a
-	 * bare name further.
+	 * project whose marker holds in the environment narrows a specifier or a
+	 * bare name further, and a bare name still takes one version.
 	 *
 	 * Fails with `VersionNotFoundError` when no version has an `Exact` key,
 	 * and with `NoMatchingVersionsError` when no version satisfies a
@@ -619,11 +636,13 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 						const manifest = packument.versions[version];
 						return manifest !== undefined && this.#installs(manifest, environment);
 					});
-		const selected = selectSpecified(packument, fitting, selector, selection);
+		// A bare name narrowed by a constraint still takes one version.
+		const within = asked._tag === "Range" ? selection : { ...selection, all: false };
+		const selected = selectSpecified(packument, fitting, selector, within);
 		if (selected.length > 0) return Result.succeed(selected);
 		const elsewhere =
 			fitting.length < available.length &&
-			selectSpecified(packument, available, selector, selection).length > 0;
+			selectSpecified(packument, available, selector, within).length > 0;
 		return Result.fail(
 			new NoMatchingVersionsError(
 				packument.name,
@@ -684,18 +703,36 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 		const fits = environments.flatMap((environment) =>
 			environment === undefined ? [...this.#environments.values()] : this.#fitOf(environment),
 		);
-		const pinned = this.#hashes.get(this.formatPackage(manifest.name, manifest.version));
-		return manifest.dists.filter((dist) => {
-			const sha256 = dist.hashes.find((hash) => hash.algorithm === "sha256")?.digest;
-			return (
-				(pinned === undefined ||
-					sha256 === undefined ||
-					pinned.has(sha256.toLowerCase())) &&
+		const accepted = this.#acceptedHashes(manifest, environments);
+		return manifest.dists.filter(
+			(dist) =>
+				(accepted === undefined || hashAccepted(dist, accepted)) &&
 				fits.some(({ python, platforms }) =>
 					fileInstalls(manifest, dist, python, platforms),
-				)
-			);
-		});
+				),
+		);
+	}
+
+	/**
+	 * The hashes the lines pinning a version allow in `environments`: those of
+	 * each line whose marker can hold in one, or of every line where none can.
+	 */
+	#acceptedHashes(
+		manifest: PypiManifest,
+		environments: ReadonlyArray<string | undefined>,
+	): ReadonlySet<string> | undefined {
+		const pins = this.#hashes.get(this.formatPackage(manifest.name, manifest.version));
+		if (pins === undefined) return undefined;
+		const applying = pins.filter(({ marker }) =>
+			environments.some(
+				(environment) =>
+					environment === undefined ||
+					markerHolds(marker, this.#markersIn(environment), []) !== false,
+			),
+		);
+		return new Set(
+			(applying.length > 0 ? applying : pins).flatMap(({ hashes }) => Array.from(hashes)),
+		);
 	}
 
 	/**

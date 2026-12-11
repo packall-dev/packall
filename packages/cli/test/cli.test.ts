@@ -876,6 +876,8 @@ describe("collectInput", () => {
 		"requirements.txt": "requests==2.32.3\nidna>=3\n",
 		"pyproject.toml": '[tool.poetry.dependencies]\nrequests = "^2.31"\n',
 		"settings.toml": "[server]\nport = 1\n",
+		"markers.txt":
+			"requests>=2; sys_platform == 'linux'\nrequests>=2; sys_platform == 'win32'\n",
 		"package-lock.json": JSON.stringify({
 			lockfileVersion: 3,
 			packages: {
@@ -941,6 +943,22 @@ describe("collectInput", () => {
 			.soft(input.specs.map((spec) => spec.raw))
 			.toEqual(["ms@2.1.3", "react@18.2.0", "lodash"]);
 		expect.soft(input.lockfile?.roots.map((root) => root.name)).toEqual(["react"]);
+	});
+
+	it("keeps two of a file's requirements that differ only in their markers", async () => {
+		const pypi = pypiPlugin.ecosystem({
+			config: { ...config, ecosystemFlags: { ...config.ecosystemFlags, python: [] } },
+			platforms: allPlatforms,
+		});
+		const input = await collect(
+			{ ...config, file: Option.some("markers.txt") },
+			makeEcosystems(pypi, [npm]),
+		);
+
+		expect(input.specs.map((spec) => spec.condition)).toEqual([
+			"sys_platform == 'linux'",
+			"sys_platform == 'win32'",
+		]);
 	});
 
 	it("leaves a lockfile on its own with no specs to resolve", async () => {

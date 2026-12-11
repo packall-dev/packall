@@ -71,7 +71,7 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 	const primary = defaultPlugin(command, config.ecosystem);
 	const others = command.ecosystems.filter((plugin) => plugin !== primary);
 	// `fileSettings` is what `--file` said, which only the default reads.
-	const ecosystemsFor = (platforms: PlatformFilter, fileSettings?: unknown) =>
+	const ecosystemsFor = (platforms: PlatformFilter, fileSettings?: ReadonlyArray<unknown>) =>
 		makeEcosystems(
 			primary.ecosystem({ config, platforms, fileSettings }),
 			others.map((plugin) => plugin.ecosystem({ config, platforms })),
@@ -105,8 +105,22 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 			...others,
 		]);
 		const { fileSettings } = input;
-		const specs = input.specs;
 		const platforms = yield* parsePlatforms(config.platform, command.ecosystems);
+		const runEcosystems = ecosystemsFor(platforms, fileSettings);
+		// A requirement a file lists applies only where its condition can hold,
+		// and is skipped where it holds in none of the run's environments.
+		const skipped = input.fromFile.filter((spec) => {
+			const { condition } = spec;
+			if (condition === undefined) return false;
+			const rules = runEcosystems.of(specEcosystem(spec, runEcosystems));
+			return (
+				rules !== undefined &&
+				!rules
+					.environments()
+					.some((environment) => rules.conditionHolds(condition, environment))
+			);
+		});
+		const specs = input.specs.filter((spec) => !skipped.includes(spec));
 		const threshold = Option.getOrUndefined(config.platformThreshold);
 		if (threshold !== undefined && threshold < 0) {
 			return yield* Effect.fail(
@@ -173,9 +187,14 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 		// seconds from now — which never reaches a summary. Nothing is drawing yet,
 		// so this cannot interleave with the progress line.
 		printBeforeWork(tty, config, backends, unused);
+		for (const spec of skipped) {
+			tty.write(
+				`  note: ${spec.raw} applies in none of the environments the run resolves for — skipped\n`,
+			);
+		}
 
 		const options: BundleContext = {
-			ecosystems: ecosystemsFor(platforms, fileSettings),
+			ecosystems: runEcosystems,
 			allVersions: config.allVersions,
 			maxVersions: Option.getOrUndefined(config.maxVersions),
 			includePrerelease: config.includePrerelease,

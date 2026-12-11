@@ -954,12 +954,75 @@ describe("pypib --file with a manifest", () => {
 		expect.soft(log.filter((url) => url.endsWith(".metadata"))).toEqual([]);
 	});
 
-	it("refuses --lockfile naming a lock for a requirements file", async () => {
-		const file = await write("requirements.txt", "requests\n");
+	it.each([
+		["ranges", "requests\n"],
+		["hash pins", "requests==2.32.3 --hash=sha256:abc\n"],
+	])("refuses --lockfile naming a lock for a requirements file of %s", async (_, content) => {
+		const file = await write("requirements.txt", content);
 		const { printed, log } = await pypib(["--file", file, "--lockfile", "uv", "--dry-run"]);
 
 		expect.soft(printed).toContain("--lockfile uv pins a pyproject.toml, and no lockfile pins");
 		expect.soft(log).toEqual([]);
+	});
+
+	it("skips a requirement whose marker holds for none of the interpreters, and says so", async () => {
+		const file = await write(
+			"requirements.txt",
+			"requests==2.32.3\nbackport; python_version < '3.10'\n",
+		);
+		const { printed } = await pypib([
+			"--file",
+			file,
+			"--python",
+			"3.12",
+			"--dry-run",
+			"--json",
+		]);
+
+		expect
+			.soft(printed)
+			.toContain(
+				"note: backport; python_version < '3.10' applies in none of the environments the run resolves for — skipped",
+			);
+		expect.soft(bundled(printed)).toEqual(PINNED);
+	});
+
+	it("keeps a hash-pinned lock's hashes beside a pyproject.toml's requires-python", async () => {
+		const lines = await Promise.all(
+			[["requests", "2.32.3", WHEEL], ...DEPENDENCIES].map(
+				async ([name, version, filename]) =>
+					`${name}==${version} --hash=sha256:${await recordedSha256(name, filename)}`,
+			),
+		);
+		const lock = await write("pins.txt", `${lines.join("\n")}\n`);
+		const file = await write(
+			"pyproject.toml",
+			PYPROJECT.replace("dependencies", 'requires-python = ">=3.11"\ndependencies'),
+		);
+		const { printed } = await pypib([
+			"--file",
+			file,
+			"--lockfile",
+			lock,
+			"--dry-run",
+			"--json",
+		]);
+
+		expect(bundledFiles(printed)).toEqual(
+			[WHEEL, ...DEPENDENCIES.map(([, , filename]) => filename)].toSorted(),
+		);
+	});
+
+	it("says when requires-python admits none of the default interpreters", async () => {
+		const file = await write(
+			"pyproject.toml",
+			PYPROJECT.replace("dependencies", 'requires-python = ">=4"\ndependencies'),
+		);
+		const { printed } = await pypib(["--file", file, "--dry-run"]);
+
+		expect(printed).toContain(
+			"python: 3.8–3.15, since requires-python >=4 admits none of them,",
+		);
 	});
 
 	it("resolves a requirements file, not the lock beside it", async () => {

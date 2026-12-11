@@ -51,10 +51,12 @@ export type ResolvedInput = {
 	 */
 	readonly detectionRan?: boolean | undefined;
 	/**
-	 * What `--file`, or the lockfile that pins it, said that only the default
-	 * ecosystem reads: the file's own `settings`, else its lockfile's.
+	 * What `--file`, and the lockfile that pins it, said that only the default
+	 * ecosystem reads: the file's own `settings`, then its lockfile's.
 	 */
-	readonly fileSettings?: unknown;
+	readonly fileSettings: ReadonlyArray<unknown>;
+	/** The specs of `specs` the file supplied. */
+	readonly fromFile: ReadonlyArray<PackageSpec>;
 };
 
 /**
@@ -85,7 +87,7 @@ export const collectInput = (
 		let detectionRan = false;
 		let resolvesFresh = false;
 		let fromFile: ReadonlyArray<PackageSpec> = [];
-		let fileSettings: unknown;
+		let fileSettings: ReadonlyArray<unknown> = [];
 
 		if (filePath !== undefined) {
 			const parsed = yield* readInputFile(filePath, ecosystems, {}).pipe(
@@ -99,14 +101,15 @@ export const collectInput = (
 				tty.write(`  warning: ${warning}\n`);
 			}
 			fromFile = parsed.specs;
-			fileSettings = parsed.settings;
+			fileSettings = parsed.settings === undefined ? [] : [parsed.settings];
 
+			if (parsed.lockable === false) {
+				yield* failWith(unlockableError(config, filePath, help, tty, ecosystems));
+			}
 			if (parsed.kind === InputFileKind.Lockfile) {
 				lockfile = parsed.lockfile;
 				lockfilePath = filePath;
-			} else if (parsed.lockable === false) {
-				yield* failWith(unlockableError(config, filePath, help, tty, ecosystems));
-			} else if (parsed.kind === InputFileKind.Manifest) {
+			} else if (parsed.kind === InputFileKind.Manifest && parsed.lockable !== false) {
 				detectionRan = true;
 				// A manifest that names no specs is one whose ranges are not read,
 				// which bundles only through its lockfile.
@@ -126,7 +129,9 @@ export const collectInput = (
 					// The lockfile supersedes the ranges: its roots are the same
 					// dependencies, already pinned.
 					fromFile = pinned.specs;
-					fileSettings ??= pinned.settings;
+					if (pinned.settings !== undefined) {
+						fileSettings = [...fileSettings, pinned.settings];
+					}
 				}
 			}
 		}
@@ -151,8 +156,10 @@ export const collectInput = (
 			);
 		}
 
+		const specs = dedupe(lockfile === undefined ? collected : given);
 		return {
-			specs: dedupe(lockfile === undefined ? collected : given),
+			specs,
+			fromFile: specs.filter((spec) => fromFile.includes(spec)),
 			typed,
 			lockfile,
 			lockfilePath,
@@ -282,7 +289,7 @@ const dedupe = (specs: ReadonlyArray<PackageSpec>): ReadonlyArray<PackageSpec> =
 	const out: Array<PackageSpec> = [];
 	for (const spec of specs) {
 		const features = [...new Set(spec.features)].toSorted();
-		const key = `${spec.ecosystem ?? ""}|${spec.name}|${features.join(",")}|${JSON.stringify(spec.selector)}`;
+		const key = `${spec.ecosystem ?? ""}|${spec.name}|${features.join(",")}|${JSON.stringify(spec.selector)}|${spec.condition ?? ""}`;
 		if (seen.has(key)) continue;
 		seen.add(key);
 		out.push(spec);
