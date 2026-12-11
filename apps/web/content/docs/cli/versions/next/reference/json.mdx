@@ -87,10 +87,11 @@ only known sizes, `bounded` lists the ecosystem IDs that contributed upper bound
 counts files with neither a size nor a bound. `files` counts all platform-specific files.
 `exact` means all sizes are known, and `complete` means every file has a size or an upper bound.
 
-`threshold.mb` is the threshold in megabytes, and `threshold.given` records whether you passed
-it explicitly. Each entry in `platforms` has a `platform`, `bytes`, `exact` and `complete` for
-the platform-specific files the bundle would keep with that platform alone. A file can count
-under more than one platform.
+`threshold.mb` is the threshold in megabytes. `threshold.source` is `explicit` when you passed
+`--platform-threshold` and `default` when you did not, the same values `bundle-manifest.json`
+records in `options.platformThreshold`. Each entry in `platforms` has a `platform`, `bytes`,
+`exact` and `complete` for the platform-specific files the bundle would keep with that platform
+alone. A file can count under more than one platform.
 
 ## Package files
 
@@ -99,6 +100,9 @@ Each entry in a package's `files` is the entry the bundle's manifest records for
 supplied, under the keys its ecosystem uses. npm records `integrity` and `shasum`; PyPI records
 `hashes`, keyed by algorithm, and a wheel's `tags`. A run that downloads the file adds its `bytes`,
 and a dry run leaves them out.
+
+A file's `url` follows the manifest's rule: it has no user name or password, and is `<redacted>` when
+it cannot be parsed as a URL. A package's `tarball` is the URL as advertised.
 
 ## Failures
 

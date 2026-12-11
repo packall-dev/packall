@@ -242,11 +242,33 @@ describe("buildManifest — version 2", () => {
 			.toBe("https://private.registry.test/files/app-1.0.0.tgz");
 	});
 
+	it("writes <redacted> for a registry or file URL that does not parse", () => {
+		const unparsed = "https://user:secret@[private.registry.test/";
+		const app = pkg("fake", "app", unparsed);
+		const manifest = manifestOf({ roots: [root("app@1.0.0", [app])], packages: [app] });
+
+		expect.soft(manifest.packages[0]?.registry).toBe("<redacted>");
+		expect.soft(manifest.packages[0]?.files[0]?.url).toBe("<redacted>");
+		expect.soft(JSON.stringify(manifest)).not.toContain("secret");
+	});
+
+	it("compares the raw URLs to decide whether a package names its registry", () => {
+		const secret = "https://user:secret@private.registry.test/";
+		const app = pkg("fake", "app", secret);
+		const manifest = manifestOf({
+			roots: [root("app@1.0.0", [app])],
+			packages: [app],
+			registries: new Map([["fake", "https://private.registry.test/"]]),
+		});
+
+		expect(manifest.packages[0]?.registry).toBe("https://private.registry.test/");
+	});
+
 	it.each([
-		[undefined, { mb: 250, given: false }],
-		[250, { mb: 250, given: true }],
-		[0, { mb: 0, given: true }],
-	])("records a --platform-threshold of %s as %j", (platformThreshold, expected) => {
+		[undefined, { mb: 250, source: "default" }],
+		[250, { mb: 250, source: "explicit" }],
+		[0, { mb: 0, source: "explicit" }],
+	])("records a platformThreshold option of %s as %j", (platformThreshold, expected) => {
 		const manifest = manifestOf({ roots: [], options: { platformThreshold } });
 
 		expect(manifest.options.platformThreshold).toStrictEqual(expected);

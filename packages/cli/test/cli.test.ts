@@ -602,6 +602,68 @@ describe("toJson", () => {
 		]);
 	});
 
+	it.each([
+		["https://user:secret@r/react.tgz", "https://r/react.tgz"],
+		["https://user:secret@[r/react.tgz", "<redacted>"],
+	])(
+		"writes a file's url %s as %s, and leaves the legacy tarball as advertised",
+		(tarball, url) => {
+			const run = result({
+				resolution: resolutionOf([
+					{
+						ecosystem: "npm",
+						name: "react",
+						version: "18.2.0",
+						manifest: {
+							name: "react",
+							version: "18.2.0",
+							edges: [],
+							metadata: {},
+							dists: [{ ...reactDist, tarball }],
+						},
+						registry: "https://registry.npmjs.org/",
+						reasons: [{ _tag: "Root", spec: "react@18.2.0" }],
+					},
+				]),
+			});
+			const [pkg] = JSON.parse(toJson(run, options, 12_000)).packages;
+
+			expect.soft(pkg.files[0].url).toBe(url);
+			expect.soft(pkg.tarball).toBe(tarball);
+		},
+	);
+
+	it.each([
+		[false, "default"],
+		[true, "explicit"],
+	])("reports thresholdGiven %s as the threshold's source %s", (thresholdGiven, source) => {
+		const base = result();
+		const run = result({
+			resolution: {
+				...base.resolution,
+				platformFiles: {
+					files: 2,
+					bytes: 300_000_000,
+					exactBytes: 300_000_000,
+					exact: true,
+					complete: true,
+					bounded: [],
+					unknown: 0,
+					ecosystems: ["npm"],
+					platforms: [],
+					threshold: 250,
+					thresholdGiven,
+					exceeded: true,
+				},
+			},
+		});
+
+		expect(JSON.parse(toJson(run, options, 12_000)).platformFiles.threshold).toStrictEqual({
+			mb: 250,
+			source,
+		});
+	});
+
 	it("lists unverified packages as the run prints them, not by key", () => {
 		const parsed = JSON.parse(
 			toJson(result({ unverified: ["npm:react@18.2.0"] }), options, 12_000),

@@ -528,7 +528,10 @@ const platformFilesJson = (files: PlatformFiles | undefined) =>
 					bounded: files.bounded,
 					unknown: files.unknown,
 					files: files.files,
-					threshold: { mb: files.threshold, given: files.thresholdGiven },
+					threshold: {
+						mb: files.threshold,
+						source: files.thresholdGiven ? "explicit" : "default",
+					},
 					platforms: files.platforms,
 				},
 			};

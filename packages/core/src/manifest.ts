@@ -19,7 +19,7 @@ export type ManifestFile = {
 	readonly path: string;
 	/**
 	 * The registry's advertised file URL, before any rewrite or redirect, with
-	 * no user name or password.
+	 * no user name or password. `<redacted>` when it does not parse as a URL.
 	 */
 	readonly url: string;
 	/** Actual size on disk, in bytes. Absent before the file is downloaded. */
@@ -41,7 +41,8 @@ export type ManifestEntry = {
 	/**
 	 * The registry that answered for the package, present only when it is not
 	 * the one `registries` names for the package's ecosystem. It carries no
-	 * user name or password.
+	 * user name or password, and is `<redacted>` when it does not parse as a
+	 * URL.
 	 */
 	readonly registry?: string | undefined;
 	/** Human-readable justifications: `root:react@18.2.0`, `prod:scheduler@0.23.0`. */
@@ -56,7 +57,7 @@ export type BundleManifest = {
 	/**
 	 * A registry for each ecosystem in the run, by ecosystem id: the first one
 	 * on the list of that ecosystem's first root, with no user name or
-	 * password.
+	 * password. A URL that does not parse is `<redacted>`.
 	 */
 	readonly registries: Readonly<Record<string, { readonly url: string }>>;
 	/** Requested specs formatted in their ecosystems' syntax, with prefixes for non-default ecosystems. */
@@ -77,11 +78,14 @@ export type BundleManifest = {
 		readonly layout: string;
 		/**
 		 * The megabytes of platform-specific files the bundle was measured
-		 * against, and whether the run gave them as `--platform-threshold`,
-		 * which makes them a limit. `DEFAULT_PLATFORM_THRESHOLD` where it gave
-		 * none. `0` measures nothing.
+		 * against. `source` is `explicit` when the run's options set them, as
+		 * `--platform-threshold` does, which makes them a limit, and `default`
+		 * for `DEFAULT_PLATFORM_THRESHOLD`. `0` measures nothing.
 		 */
-		readonly platformThreshold: { readonly mb: number; readonly given: boolean };
+		readonly platformThreshold: {
+			readonly mb: number;
+			readonly source: "default" | "explicit";
+		};
 		readonly allVersions: boolean;
 		readonly includePrerelease: boolean;
 		readonly integrityVerified: boolean;
@@ -98,10 +102,11 @@ export type BundleManifest = {
 
 /**
  * `url` without the user name and password it carries, so a bundle does not
- * hold a registry's credentials. A URL with none is returned as it was.
+ * hold a registry's credentials. A URL with none is returned as it was, and
+ * one that does not parse, whose credentials cannot be found, as `<redacted>`.
  */
 const withoutCredentials = (url: string): string => {
-	if (!URL.canParse(url)) return url;
+	if (!URL.canParse(url)) return "<redacted>";
 	const parsed = new URL(url);
 	if (parsed.username === "" && parsed.password === "") return url;
 	parsed.username = "";
@@ -114,7 +119,7 @@ const thresholdOption = (
 	options: BundleOptions,
 ): BundleManifest["options"]["platformThreshold"] => ({
 	mb: options.platformThreshold ?? DEFAULT_PLATFORM_THRESHOLD,
-	given: options.platformThreshold !== undefined,
+	source: options.platformThreshold === undefined ? "default" : "explicit",
 });
 
 /** Renders a package's reasons into short, greppable strings. */

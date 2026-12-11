@@ -51,10 +51,9 @@ ecosystems, use `pypi/simple/` for `--index-url` or `pypi/` for `--find-links`.
 ## The manifest
 
 `bundle-manifest.json` is manifest version 2 (`"manifestVersion": 2`). It has one entry for each
-package, which lists its files. Each file records its
-name, its path in the bundle, its advertised URL, its downloaded size and any checksums the registry
-supplied. An npm package has one file. A PyPI version can have several, and each wheel also records
-its tags. This entry is for npm:
+package, which lists its files. Each file records its name, its path in the bundle, its advertised
+URL, its downloaded size and any checksums the registry supplied. An npm package has one file. A
+PyPI version can have several, and each wheel also records its tags. This entry is for npm:
 
 ```json
 {
@@ -85,6 +84,17 @@ package that another registry answered for names that registry in its own `regis
 registry or [registry fallback](/docs/guides/private-registries#more-than-one-registry) can cause.
 With `--rewrite-tarball-host`, the npm download can also use a different URL from the one recorded
 for the file.
+
+`options.platformThreshold` records the size threshold for platform-specific files that the run
+measured against, such as `{ "mb": 250, "source": "default" }`. `source` is `explicit` when the run
+set the threshold, with `--platform-threshold` or the `platformThreshold` bundle option, even to
+`250` or `0`, and `default` when it did not.
+
+The manifest records no registry user name or password. packall removes them from the URL in each
+`registries` entry, in a package's `registry` and in each file's `url`, and writes `<redacted>` in
+place of any of these URLs that it cannot parse. Only the user name and password are removed: a
+token in a URL's path or query string is recorded as the registry gave it. Downloads still use the
+URLs as configured and advertised.
 
 ## Verifying after the crossing
 

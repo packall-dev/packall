@@ -188,7 +188,7 @@ describe("the size threshold", () => {
 			bounded: [],
 			unknown: 0,
 			files: 2,
-			threshold: { mb: 250, given: false },
+			threshold: { mb: 250, source: "default" },
 			platforms: [
 				{ platform: "linux-x64", bytes: 150 * MB, exact: true, complete: true },
 				{ platform: "win32-x64", bytes: 120 * MB, exact: true, complete: true },

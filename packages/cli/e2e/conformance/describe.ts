@@ -142,7 +142,7 @@ const asVersion1 = (manifest: BundleManifest) => {
 	const npm = registry.url;
 	const { platformThreshold, ...options } = manifest.options;
 	check(
-		JSON.stringify(platformThreshold) === JSON.stringify({ mb: 250, given: false }),
+		JSON.stringify(platformThreshold) === JSON.stringify({ mb: 250, source: "default" }),
 		`platformThreshold ${JSON.stringify(platformThreshold)}`,
 	);
 

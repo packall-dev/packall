@@ -12,8 +12,11 @@
   the first registry on the list of that ecosystem's first root. A package that another registry
   answered for, through a scoped registry or `registryFallback`, names it in its own `registry`.
 - `options.platformThreshold` records the size threshold the bundle was measured against as
-  `{ mb, given }`.
-- Registry and file URLs in the manifest carry no user name or password.
+  `{ mb, source }`. `source` is `"explicit"` when the run's options set the threshold, from
+  `--platform-threshold` or `BundleOptions.platformThreshold`, and `"default"` when they did not.
+- The URLs in `registries`, a package's `registry` and each file's `url` carry no user name or
+  password. A URL that cannot be parsed is written as `<redacted>`. Other parts of a URL, such as
+  its query string, are recorded as they were.
 - The engine writes a file's `filename`, `path`, `url` and `bytes`. An ecosystem's
   `manifestEntry` can no longer replace them.
 
