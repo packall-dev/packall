@@ -702,22 +702,21 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 	}
 
 	/**
-	 * Why no file of a version `options.hashes` pins is bundled where some
-	 * install: no hash the index publishes for them matches a pinned one.
+	 * Why no file of a version `options.hashes` pins is bundled: none installs
+	 * where the run targets, or no hash the index publishes for those that do
+	 * matches a pinned one. A pinned version never falls back to every file.
 	 */
 	override filesRefused(
 		manifest: PypiManifest,
 		environments: ReadonlyArray<string | undefined>,
 	): string | undefined {
 		const accepted = this.#acceptedHashes(manifest, environments);
+		if (accepted === undefined) return undefined;
 		const installing = this.#installing(manifest, environments);
-		if (
-			accepted === undefined ||
-			installing.length === 0 ||
-			installing.some((dist) => hashAccepted(dist, accepted))
-		) {
-			return undefined;
+		if (installing.length === 0) {
+			return "none of its files installs where the run targets, and a version the input file pins with hashes is never bundled with all of them instead";
 		}
+		if (installing.some((dist) => hashAccepted(dist, accepted))) return undefined;
 		return `no hash the index publishes for its files matches one the input file pins (${[...accepted].join(", ")})`;
 	}
 

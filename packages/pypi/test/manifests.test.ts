@@ -2,7 +2,7 @@ import * as Result from "effect/Result";
 import { describe, expect, it } from "vitest";
 
 import type { IncludedFile, InputFileOptions, PackageDist } from "@packall/core";
-import { HashEncoding } from "@packall/core";
+import { HashEncoding, parsePlatformTarget, platformTargets } from "@packall/core";
 import { PypiEcosystem } from "../src/ecosystem.js";
 import type { PypiManifest, PypiPackument } from "../src/project-page.js";
 import { parsePythonTargets, PYTHON_VERSIONS } from "../src/python.js";
@@ -121,6 +121,10 @@ describe("a requirements file", () => {
 		[
 			"private @ https://user:secret@files.example/private.whl",
 			"requirements.txt:1: private @ https://<redacted>@files.example/private.whl is a direct reference, which no index serves — not bundled",
+		],
+		[
+			"-e https://user:p@ss word@git.example/app.git",
+			"requirements.txt:1: -e https://<redacted>@git.example/app.git is an editable install, which no index serves — not bundled",
 		],
 		[
 			"-e https://user:a secret@git.example/app.git",
@@ -693,6 +697,26 @@ describe("hashes", () => {
 		expect(reason?.includes("no hash the index publishes for its files matches") ?? false).toBe(
 			refused,
 		);
+	});
+
+	it("refuse a pinned version none of whose files installs, rather than every file", () => {
+		const incompatible: readonly [PackageDist, ...ReadonlyArray<PackageDist>] = [
+			dist("urllib3-2.8.0-cp312-cp312-win_amd64.whl", "aaa"),
+		];
+		const ecosystem = new PypiEcosystem({
+			python: Result.getOrThrow(parsePythonTargets(["3.12"])),
+			platforms: platformTargets(
+				["linux-x64"].flatMap((value) => parsePlatformTarget(value) ?? []),
+				[],
+			),
+			hashes: new Map([["urllib3==2.8.0", [{ marker: undefined, hashes: ["sha256:aaa"] }]]]),
+		});
+		const pinned = manifest("2.8.0", incompatible);
+
+		expect.soft(ecosystem.bundledFiles(pinned, [undefined])).toEqual([]);
+		expect
+			.soft(ecosystem.filesRefused(pinned, [undefined]))
+			.toContain("none of its files installs");
 	});
 });
 
