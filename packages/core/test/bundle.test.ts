@@ -33,6 +33,7 @@ import { IntegrityError, OutputError } from "../src/errors.js";
 import { layerArchiver } from "../src/node/index.js";
 import { defaultBundleOptions, type BundleOptions } from "../src/options.js";
 import * as Progress from "../src/progress.js";
+import { layerRegistries, Registry, type Registries } from "../src/registry.js";
 import { defined } from "./defined.js";
 import { FakeEcosystem, fakeEcosystems, parseSpec } from "./fake-ecosystem.js";
 import {
@@ -86,11 +87,10 @@ const layerFileSystem = Layer.effect(
 	),
 ).pipe(Layer.provide(NodeServices.layer));
 
-const bundleEffect = (
+const bundleWithRegistries = (
 	specs: ReadonlyArray<string>,
-	overrides: Partial<BundleOptions> = {},
-	registryOptions: FakeRegistryOptions = {},
-	registryCatalog: Catalog = catalog,
+	overrides: Partial<BundleOptions>,
+	registries: Layer.Layer<Registries>,
 	progress: Layer.Layer<Progress.Progress> = Progress.layerSilent,
 ): Effect.Effect<BundleResult, unknown, never> => {
 	const options: BundleContext = {
@@ -107,7 +107,7 @@ const bundleEffect = (
 	return bundle(parsed, options).pipe(
 		Effect.provide(
 			Layer.mergeAll(
-				layerFakeRegistry(registryCatalog, registryOptions),
+				registries,
 				progress,
 				layerArchiver,
 				NodeServices.layer,
@@ -117,6 +117,20 @@ const bundleEffect = (
 		),
 	);
 };
+
+const bundleEffect = (
+	specs: ReadonlyArray<string>,
+	overrides: Partial<BundleOptions> = {},
+	registryOptions: FakeRegistryOptions = {},
+	registryCatalog: Catalog = catalog,
+	progress?: Layer.Layer<Progress.Progress>,
+) =>
+	bundleWithRegistries(
+		specs,
+		overrides,
+		layerFakeRegistry(registryCatalog, registryOptions),
+		progress,
+	);
 
 const runBundle = (
 	specs: ReadonlyArray<string>,
@@ -132,6 +146,14 @@ const stagingEntries = (): ReadonlyArray<string> => readdirSync(stagingRoot);
 /** Entry names inside a tarball. */
 const entriesOf = async (tarballPath: string): Promise<Array<string>> =>
 	(await readTar(tarballPath)).map((entry) => entry.path).toSorted();
+
+const packedTarballs = async (archive: string) =>
+	(await readTar(archive))
+		.flatMap(({ type, path, bytes }) => (path.endsWith(".tgz") ? [{ type, path, bytes }] : []))
+		.toSorted((a, b) => a.path.localeCompare(b.path));
+
+const servingApp = (content: string) =>
+	Layer.succeed(Registry)(makeFakeRegistry({ app: { "1.0.0": { content } } }).service);
 
 /* -------------------------------------------------------------------------- */
 
@@ -613,6 +635,52 @@ describe("bundle — two ecosystems", () => {
 
 	const readManifest = (): Record<string, any> =>
 		JSON.parse(readFileSync(join(workDir, "out", "bundle-manifest.json"), "utf8"));
+
+	describe("when both ecosystems serve app-1.0.0.tgz with different bytes", () => {
+		const run = (layout: BundleOptions["layout"]) => {
+			const registries = layerRegistries({
+				fake: servingApp("from fake"),
+				shelved: servingApp("from shelved"),
+			});
+			return Effect.runPromise(
+				bundleWithRegistries(specs, { layout, ecosystems }, registries),
+			);
+		};
+
+		const nested = "app/app-1.0.0.tgz";
+		const fake = Buffer.from("from fake");
+		const shelved = Buffer.from("from shelved");
+
+		it.each([
+			["dir", nested],
+			["flat", "app@1.0.0.tgz"],
+		] as const)(
+			"writes each ecosystem's bytes to its own directory under %s",
+			async (layout, file) => {
+				await run(layout);
+				expect(readFileSync(join(workDir, "out", "fake", file))).toEqual(fake);
+				expect(readFileSync(join(workDir, "out", "shelved", file))).toEqual(shelved);
+			},
+		);
+
+		it("keeps each ecosystem's bytes under its own path in the single archive", async () => {
+			const result = await run("single");
+			expect(await packedTarballs(defined(result.artifacts[0]).path)).toEqual([
+				{ type: "File", path: `fake/${nested}`, bytes: fake },
+				{ type: "File", path: `shelved/${nested}`, bytes: shelved },
+			]);
+		});
+
+		it("packs each ecosystem's bytes into its own per-spec archive", async () => {
+			await run("per-spec");
+			expect(await packedTarballs(join(workDir, "out", "app@1.0.0.tgz"))).toEqual([
+				{ type: "File", path: nested, bytes: fake },
+			]);
+			expect(await packedTarballs(join(workDir, "out", "shelved+app@1.0.0.tgz"))).toEqual([
+				{ type: "File", path: nested, bytes: shelved },
+			]);
+		});
+	});
 
 	it("stores each ecosystem's tree in a directory named for its id, the default's included", async () => {
 		await runBundle(specs, { layout: "dir", ecosystems });
