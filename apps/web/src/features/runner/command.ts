@@ -176,8 +176,8 @@ export const toDisplay = (state: CommandState): string => displayArgv(toArgv(sta
  * identically to the block above it — the two being the same command is the
  * point of showing both.
  */
-export const displayArgv = (argv: ReadonlyArray<string>): string =>
-	["packall", ...argv.map(quoteArgument)].join(" ");
+export const displayArgv = (argv: ReadonlyArray<string>, program = "packall"): string =>
+	[program, ...argv.map(quoteArgument)].join(" ");
 
 /**
  * Whether a flag has anything to say right now.

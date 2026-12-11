@@ -411,8 +411,14 @@ export function ControlRow(props: RowProps) {
 			 * word of a name that wraps. As flex items beside it they sat at the
 			 * far edge of the box, which a wrapped name fills.
 			 */}
-			<div className={`text-balance ${isDisabled || isInactive ? "opacity-40" : ""}`}>
-				<code className={"text-sm text-terminal-accent"}>
+			{/*
+			 * An inactive flag stays editable, so only its name is muted, to the
+			 * theme's readable grey. The hints beside it are what explain why.
+			 */}
+			<div className={`text-balance ${isDisabled ? "opacity-40" : ""}`}>
+				<code
+					className={`text-sm ${isInactive ? "text-terminal-dim" : "text-terminal-accent"}`}
+				>
 					<span className={"whitespace-nowrap"}>{`--${descriptor.name}`}</span>
 					{descriptor.alias === undefined ? null : (
 						<span className={"text-terminal-dim"}>
@@ -497,21 +503,22 @@ function EcosystemTag(props: EcosystemTagProps) {
 const describe = (descriptor: FlagDescriptor, isInactive: boolean): string =>
 	[
 		descriptor.description,
-		...ecosystemNote(descriptor.ecosystem, isInactive),
+		...ecosystemNote(descriptor, isInactive),
 		...dependencyNote(descriptor.dependsOn),
 	].join("\n\n");
 
-const ecosystemNote = (
-	ecosystem: string | undefined,
-	isInactive: boolean,
-): ReadonlyArray<string> => {
+const ecosystemNote = (descriptor: FlagDescriptor, isInactive: boolean): ReadonlyArray<string> => {
+	const { ecosystem, type } = descriptor;
 	if (ecosystem === undefined) return [];
 	if (!isInactive) return [`Only applies to ${ecosystem} packages`];
 
-	return [
+	const note =
 		`Only applies to ${ecosystem} packages, and this command bundles none. ` +
-			"It stays in the command and the link, where it does nothing.",
-	];
+		"It stays in the command and the link, and changes nothing that is bundled.";
+	const namesFile = (type._tag === "File" || type._tag === "FileList") && type.mustExist;
+
+	// The parser still checks the path before any backend runs.
+	return namesFile ? [`${note} A file it names must still exist, or the run stops.`] : [note];
 };
 
 const dependencyNote = (dependency: FlagDescriptor["dependsOn"]): ReadonlyArray<string> => {

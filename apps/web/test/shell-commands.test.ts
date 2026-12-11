@@ -1,12 +1,13 @@
 import { Bash } from "just-bash/browser";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import type { CommandOptions } from "../src/features/runner/shell/commands";
 import { shellCommands } from "../src/features/runner/shell/commands";
 
 const HOME = "/home/user";
 
 /** A shell with the runner's commands, returning everything a line printed. */
-const shell = () => {
+const shell = (onArtifacts: CommandOptions["onArtifacts"] = () => {}) => {
 	let written = "";
 
 	const bash = new Bash({ cwd: HOME, env: { HOME, PWD: HOME } });
@@ -15,7 +16,7 @@ const shell = () => {
 		columns: () => 80,
 		rows: () => 24,
 		input: { acquire: () => () => {} },
-		onArtifacts: () => {},
+		onArtifacts,
 		onDownload: () => {},
 		signal: () => undefined,
 	})) {
@@ -90,8 +91,11 @@ describe("the CLI's commands in the terminal", () => {
 
 	it("reaches PyPI the same way under pypib and packall -e pypi", async () => {
 		const requests: Array<string> = [];
+		const commands = new Set<string>();
 		vi.stubGlobal("fetch", await simpleIndex(requests));
-		const run = shell();
+		const run = shell((artifacts) => {
+			for (const artifact of artifacts) commands.add(artifact.command);
+		});
 
 		const fixed = await run("pypib demo==1.0 --layout flat --out a --yes");
 		const fixedRequests = requests.splice(0);
@@ -102,6 +106,12 @@ describe("the CLI's commands in the terminal", () => {
 		expect.soft(fixedRequests).toEqual(requests);
 		expect.soft(requests).toContain(`GET ${WHEEL}`);
 		expect.soft(listed.printed.trim().split("\n")).toHaveLength(2);
+		expect
+			.soft([...commands])
+			.toEqual([
+				"pypib demo==1.0 --layout flat --out a --yes",
+				"packall -e pypi demo==1.0 --layout flat --out b --yes",
+			]);
 	});
 
 	it.each([

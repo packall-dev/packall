@@ -320,7 +320,7 @@ const runPackall = async (
 	// somebody — it fails at the far end of an air gap, which is the one
 	// place nobody can debug it.
 	if (result.outcome === RunOutcome.Completed && produced.length > 0) {
-		options.onArtifacts(await describeArtifacts(produced, args, context));
+		options.onArtifacts(await describeArtifacts(produced, [command.name, ...args], context));
 	}
 
 	// `stderr` is empty because it has already been written. A registered
@@ -349,15 +349,18 @@ const runPackall = async (
  * was written and then removed is not an artifact, and a directory is not one
  * either — both are ordinary in a `--layout dir` run.
  *
+ * The arguments start with the program's name, so each artifact records the
+ * command as it was typed.
+ *
  * Exported for its own test: the rule about what counts is worth pinning
  * without booting a terminal to get at it.
  */
 export const describeArtifacts = async (
 	paths: ReadonlyArray<string>,
-	args: ReadonlyArray<string>,
+	[program, ...args]: ReadonlyArray<string>,
 	context: ResolvedCommandContext,
 ): Promise<ReadonlyArray<Artifact>> => {
-	const command = displayArgv(args);
+	const command = displayArgv(args, program);
 	const at = new Date();
 
 	const stats = await Promise.all(
