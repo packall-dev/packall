@@ -287,6 +287,30 @@ const declaredByPoetry = (pyproject: Pyproject | undefined): boolean =>
 	);
 
 /**
+ * The specs a table of a `pyproject.toml` lists, less the project's own
+ * name, and a warning for each line no index serves.
+ */
+const specsOfTable = (
+	table: string,
+	lines: ReadonlyArray<string>,
+	self: string | undefined,
+	unindexed: ReadonlySet<string>,
+): { readonly specs: ReadonlyArray<PackageSpec>; readonly warnings: ReadonlyArray<string> } => {
+	const specs: Array<PackageSpec> = [];
+	const warnings: Array<string> = [];
+	for (const line of lines) {
+		const requirement = parseRequirement(line);
+		const why = whyNotBundled(requirement, unindexed);
+		if (why !== undefined) {
+			warnings.push(`${table}: ${withoutCredentials(line.trim())} ${why} — not bundled`);
+		} else if (requirement !== undefined && requirement.name !== self) {
+			specs.push(specOf(requirement, line.trim()));
+		}
+	}
+	return { specs, warnings };
+};
+
+/**
  * A `pyproject.toml`'s roots are its `[project].dependencies`, every extra in
  * `[project.optional-dependencies]`, every group in `[dependency-groups]`
  * unless `includeDev` is off, and `[build-system].requires`, so the project
@@ -319,15 +343,9 @@ const fromPyproject = (
 	const specs: Array<PackageSpec> = [];
 	const warnings = dynamicWarnings(project?.dynamic ?? []);
 	for (const [table, lines] of rootTablesOf(pyproject, options.includeDev)) {
-		for (const line of lines) {
-			const requirement = parseRequirement(line);
-			const why = whyNotBundled(requirement, unindexed);
-			if (why !== undefined) {
-				warnings.push(`${table}: ${withoutCredentials(line.trim())} ${why} — not bundled`);
-			} else if (requirement !== undefined && requirement.name !== self) {
-				specs.push(specOf(requirement, line.trim()));
-			}
-		}
+		const read = specsOfTable(table, lines, self, unindexed);
+		specs.push(...read.specs);
+		warnings.push(...read.warnings);
 	}
 
 	return {
