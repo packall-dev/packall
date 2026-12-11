@@ -60,6 +60,7 @@ describe("a run's registries", () => {
 				concurrency: 1,
 				verifyIntegrity: false,
 				ecosystems,
+				nested: true,
 			}).pipe(
 				Effect.provide(
 					Layer.mergeAll(
@@ -78,6 +79,48 @@ describe("a run's registries", () => {
 			expect.soft(other.asked).toEqual(["https://other.example/ app"]);
 			expect.soft(fake.served).toEqual(["https://fake.example/ app@1.0.0"]);
 			expect.soft(other.served).toEqual(["https://other.example/ app@2.0.0"]);
+		}),
+	);
+
+	it.effect("stages one file name, served by two ecosystems at one version, at two paths", () =>
+		Effect.gen(function* () {
+			const serving = (registryUrl: string) =>
+				backendOf(makeFakeRegistry({ app: { "1.0.0": {} } }, { registryUrl }).service);
+			const layer = Layer.mergeAll(
+				layerRegistries({
+					fake: serving("https://fake.example/"),
+					other: serving("https://other.example/"),
+				}),
+				Progress.layerSilent,
+			);
+			const written: Array<string> = [];
+			const resolution = yield* plan(
+				[parseSpec("app@1.0.0"), parseSpec("other:app@1.0.0")],
+				options,
+			).pipe(Effect.provide(layer));
+			yield* downloadAll(resolution.packages, "out", {
+				concurrency: 1,
+				verifyIntegrity: false,
+				ecosystems,
+				nested: true,
+			}).pipe(
+				Effect.provide(
+					Layer.mergeAll(
+						layer,
+						FileSystem.layerNoop({
+							makeDirectory: () => Effect.void,
+							writeFile: (path) => Effect.sync(() => void written.push(path)),
+						}),
+						Path.layer,
+						NodeCrypto.layerDigest,
+					),
+				),
+			);
+
+			expect(written.toSorted()).toEqual([
+				"out/fake/app/app-1.0.0.tgz",
+				"out/other/app/app-1.0.0.tgz",
+			]);
 		}),
 	);
 

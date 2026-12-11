@@ -1,6 +1,6 @@
 import type { Ecosystem } from "./ecosystem/ecosystem.js";
 import { ecosystemOf, formatSpec } from "./ecosystem/ecosystems.js";
-import { bundlePath } from "./layout.js";
+import { bundlePath, nestsByEcosystem } from "./layout.js";
 import type { BundleOptions } from "./options.js";
 import type { PackageKey, Resolution, ResolvedPackage, RootResolution } from "./resolve.js";
 import { keyOf } from "./resolve.js";
@@ -127,13 +127,14 @@ export const buildManifest = (input: {
 }): BundleManifest => {
 	const includedKeys = new Set(input.included.map(keyOf));
 
+	const nested = nestsByEcosystem(input.included);
 	const packages: ReadonlyArray<ManifestEntry> = input.included.flatMap((pkg) => {
 		const sizes = input.sizes.get(keyOf(pkg));
 		const reasons = formatReasons(pkg);
 		return pkg.manifest.dists.map((dist, index) => ({
 			name: pkg.name,
 			version: pkg.version,
-			path: bundlePath(input.options.layout, pkg, dist, input.options.ecosystems),
+			path: bundlePath(input.options.layout, pkg, dist, input.options.ecosystems, nested),
 			tarball: dist.tarball,
 			...ecosystemOf(pkg.ecosystem, input.options.ecosystems).manifestEntry(dist),
 			bytes: sizes?.[index],

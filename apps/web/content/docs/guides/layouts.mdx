@@ -83,6 +83,94 @@ and `node` on the same file and lose one of them. Nothing reads the name on the 
 in: `npm publish` takes a package's name and version from the `package.json` inside the
 tarball, and the tarballs here are the registry's own, unmodified.
 
+## PyPI
+
+A PyPI file keeps the name the index served it under, in every layout: pip reads a wheel's name
+to decide where it installs.
+
+**`flat`** puts every file in one directory, which pip installs from with
+`pip install --no-index --find-links ./bundles <package>`.
+
+**`dir`**, **`single`** and **`per-spec`** hold a PEP 503 index, which pip installs from with
+`--index-url`. Every link in it is relative, so the index works wherever the directory is
+placed. A link carries the file's sha256, or failing that another digest pip checks, where the
+index published one, and pip checks each file against it as it installs.
+
+```bash
+pypib requests==2.32.3 --layout dir --out ./bundles
+PIP_CONFIG_FILE=/dev/null pip install --isolated --index-url file:///<absolute-path>/bundles/simple/ requests
+```
+
+The empty configuration and `--isolated` keep pip from asking any extra index the machine is
+configured with. In PowerShell, set `$env:PIP_CONFIG_FILE = "nul"` instead of the prefix.
+
+<Files>
+	<Folder name="bundles" defaultOpen>
+		<File name="IMPORT.md" />
+		<File name="bundle-manifest.json" />
+		<Folder name="simple" defaultOpen>
+			<File name="index.html" />
+			<Folder name="certifi">
+				<File name="index.html" />
+			</Folder>
+			<Folder name="charset-normalizer">
+				<File name="index.html" />
+			</Folder>
+			<Folder name="idna">
+				<File name="index.html" />
+			</Folder>
+			<Folder name="requests" defaultOpen>
+				<File name="index.html" />
+				<File name="requests-2.32.3-py3-none-any.whl" />
+				<File name="requests-2.32.3.tar.gz" />
+			</Folder>
+			<Folder name="urllib3">
+				<File name="index.html" />
+			</Folder>
+		</Folder>
+	</Folder>
+</Files>
+
+Each project's directory holds its page and its files, as `requests` does. A `per-spec` archive
+is named for its package as PyPI writes it: `requests==2.32.3.tgz`.
+
+## Runs with more than one ecosystem
+
+A run that bundles packages from more than one ecosystem gives each its own directory under
+`dir`, `single` and `flat`, the default ecosystem's included, so an npm package called `pypi`
+cannot land in PyPI's files. `IMPORT.md` has a section for each directory.
+
+```bash
+packall react@19.2.8 pypi:requests==2.32.3 --layout dir --out ./bundles
+```
+
+<Files>
+	<Folder name="bundles" defaultOpen>
+		<File name="IMPORT.md" />
+		<File name="bundle-manifest.json" />
+		<Folder name="npm" defaultOpen>
+			<Folder name="react">
+				<Folder name="-">
+					<File name="react-19.2.8.tgz" />
+				</Folder>
+			</Folder>
+		</Folder>
+		<Folder name="pypi" defaultOpen>
+			<Folder name="simple">
+				<File name="index.html" />
+			</Folder>
+		</Folder>
+	</Folder>
+</Files>
+
+`per-spec` archives stay side by side, each named for its package as the run prints it. A
+package from an ecosystem other than the default prints with the ecosystem's id, and its archive
+name has `+` where the printed name has `:`, since Windows does not allow a colon in a file name:
+`react@19.2.8.tgz` and `pypi+requests==2.32.3.tgz`.
+
+`--dry-run` lists what such a run would write at the top of `--out`, before anything is
+downloaded.
+
 ## Being asked
 
 Leave `--layout` off and you are asked once, but only when it would matter: more than

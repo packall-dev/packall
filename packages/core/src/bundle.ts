@@ -8,17 +8,19 @@ import type { Scope } from "effect/Scope";
 import type { Archiver } from "./archive.js";
 import { createArchive } from "./archive.js";
 import { downloadAll } from "./download.js";
-import type { ImportGuideSection } from "./ecosystem/ecosystem.js";
 import { ecosystemOf, formatPackage, formatSpec, specEcosystem } from "./ecosystem/ecosystems.js";
 import { ArtifactKind } from "./enums/artifact-kind.js";
 import { Layout } from "./enums/layout.js";
 import { Phase } from "./enums/phase.js";
 import type { BundlerError } from "./errors.js";
 import { OutputError } from "./errors.js";
+import type { PlacedGuideSection } from "./layout.js";
 import {
 	bundlePath,
 	importGuide,
+	indexFiles,
 	MANIFEST_FILE,
+	nestsByEcosystem,
 	perSpecArchiveName,
 	README_FILE,
 	singleArchiveName,
@@ -117,6 +119,8 @@ type EmitInput = {
 	readonly resolution: Resolution;
 	readonly options: BundleContext;
 	readonly packagesDir: string;
+	/** Whether the run holds more than one ecosystem, so `packagesDir` keeps each one's files apart. */
+	readonly nested: boolean;
 	readonly report: { readonly sizes: ReadonlyMap<PackageKey, ReadonlyArray<number>> };
 	readonly registryInfo: { readonly kind: string; readonly url: string };
 };
@@ -352,6 +356,44 @@ export const plannedOutputs = (
 	}));
 };
 
+/**
+ * The entries a run writes at the top of `outDir`, sorted, known before
+ * anything is downloaded. A directory's name ends in `/`. An archive in
+ * `options.skipExisting` is not written, and not listed.
+ *
+ * In a run that holds more than one ecosystem, `dir` and `flat` write a
+ * directory for each, `single` one archive holding those directories, and
+ * `per-spec` an archive for each root, side by side.
+ */
+export const outputEntries = (
+	resolution: Resolution,
+	options: BundleContext,
+): ReadonlyArray<string> => {
+	if (options.layout === Layout.PerSpec || options.layout === Layout.Single) {
+		const files = plannedOutputs(resolution, options).map((planned) => planned.file);
+		return [
+			...new Set(files.filter((file) => options.skipExisting?.has(file) !== true)),
+		].toSorted();
+	}
+
+	const nested = nestsByEcosystem(resolution.packages);
+	const paths = resolution.packages.flatMap((pkg) =>
+		pkg.manifest.dists.map((dist) =>
+			bundlePath(options.layout, pkg, dist, options.ecosystems, nested),
+		),
+	);
+	if (options.layout === Layout.Dir) {
+		paths.push(...indexFiles(resolution.packages, options.ecosystems).map((file) => file.path));
+	}
+
+	const entries = new Set([MANIFEST_FILE, README_FILE]);
+	for (const path of paths) {
+		const slash = path.indexOf("/");
+		entries.add(slash === -1 ? path : path.slice(0, slash + 1));
+	}
+	return [...entries].toSorted();
+};
+
 const runBundle = (
 	resolution: Resolution,
 	options: BundleContext,
@@ -369,10 +411,14 @@ const runBundle = (
 		const packagesDir = path.join(staging, "packages");
 		yield* fs.makeDirectory(packagesDir, { recursive: true });
 
+		// Staged under each ecosystem's id in a mixed run, whatever the layout,
+		// so two ecosystems that serve one file name never share a path.
+		const nested = nestsByEcosystem(resolution.packages);
 		const report = yield* downloadAll(resolution.packages, packagesDir, {
 			concurrency: options.concurrency,
 			verifyIntegrity: options.verifyIntegrity,
 			ecosystems: options.ecosystems,
+			nested,
 		});
 
 		yield* Progress.emit({ _tag: "PhaseStarted", phase: Phase.Archive });
@@ -388,6 +434,7 @@ const runBundle = (
 			resolution,
 			options,
 			packagesDir,
+			nested,
 			report,
 			registryInfo: { kind: registry.kind, url: headerRegistry },
 		};
@@ -446,6 +493,7 @@ const emitSingle = (
 		// Declined at the prompt, and it is the run's only output.
 		if (input.options.skipExisting?.has(archiveName) === true) return [];
 
+		yield* writeIndexFiles(input.packagesDir, input.resolution.packages, input.options);
 		yield* writeBundleMetadata({
 			dir: input.packagesDir,
 			resolution: input.resolution,
@@ -484,6 +532,7 @@ const emitDirectory = (
 	Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;
 
+		yield* writeIndexFiles(input.packagesDir, input.resolution.packages, input.options);
 		yield* writeBundleMetadata({
 			dir: input.packagesDir,
 			resolution: input.resolution,
@@ -543,11 +592,15 @@ const emitFlat = (
 
 		for (const pkg of input.resolution.packages) {
 			for (const dist of pkg.manifest.dists) {
-				const parts = treePath(pkg, dist, ecosystems).split("/");
-				yield* linkOrCopy(
-					path.join(input.packagesDir, ...parts),
-					path.join(flatDir, bundlePath(Layout.Flat, pkg, dist, ecosystems)),
+				const parts = treePath(pkg, dist, ecosystems, input.nested).split("/");
+				const target = path.join(
+					flatDir,
+					...bundlePath(Layout.Flat, pkg, dist, ecosystems, input.nested).split("/"),
 				);
+				if (input.nested) {
+					yield* fs.makeDirectory(path.dirname(target), { recursive: true });
+				}
+				yield* linkOrCopy(path.join(input.packagesDir, ...parts), target);
 			}
 		}
 
@@ -587,7 +640,7 @@ const emitFlat = (
 				kind: ArtifactKind.Archive,
 				path: path.join(
 					input.options.outDir,
-					bundlePath(Layout.Flat, pkg, dist, ecosystems),
+					...bundlePath(Layout.Flat, pkg, dist, ecosystems, input.nested).split("/"),
 				),
 				bytes: sizes?.[index] ?? 0,
 				packageCount: 1,
@@ -642,19 +695,29 @@ const emitPerSpec = (
 			if (input.options.skipExisting?.has(archiveName) === true) continue;
 
 			const included = includedPackages(index, closure);
+			// The archive keeps each ecosystem apart only when it holds more than
+			// one, whatever the run's staging tree does.
+			const nested = nestsByEcosystem(included);
 
 			const rootDir = path.join(staging, "roots", String(counter++));
 			yield* fs.makeDirectory(rootDir, { recursive: true });
 
 			for (const pkg of included) {
 				for (const dist of pkg.manifest.dists) {
-					const parts = treePath(pkg, dist, ecosystems).split("/");
-					const source = path.join(input.packagesDir, ...parts);
-					const target = path.join(rootDir, ...parts);
+					const source = path.join(
+						input.packagesDir,
+						...treePath(pkg, dist, ecosystems, input.nested).split("/"),
+					);
+					const target = path.join(
+						rootDir,
+						...treePath(pkg, dist, ecosystems, nested).split("/"),
+					);
 					yield* fs.makeDirectory(path.dirname(target), { recursive: true });
 					yield* linkOrCopy(source, target);
 				}
 			}
+
+			yield* writeIndexFiles(rootDir, included, input.options);
 
 			yield* writeBundleMetadata({
 				dir: rootDir,
@@ -716,21 +779,45 @@ const linkOrCopy = (
 
 /**
  * The import guide's sections: one from each ecosystem with a package in the
- * bundle, counting its own. A bundle that holds no package has the default
+ * bundle, counting its own, and naming its directory when the bundle keeps
+ * each ecosystem's apart. A bundle that holds no package has the default
  * ecosystem's.
  */
 const guideSections = (
 	included: ReadonlyArray<ResolvedPackage>,
 	options: BundleContext,
-): ReadonlyArray<ImportGuideSection> => {
+): ReadonlyArray<PlacedGuideSection> => {
 	const counts = new Map<string, number>();
 	for (const pkg of included) counts.set(pkg.ecosystem, (counts.get(pkg.ecosystem) ?? 0) + 1);
 	if (counts.size === 0) return [options.ecosystems.default.importGuide(options.layout, 0)];
 
-	return [...counts].map(([id, count]) =>
-		ecosystemOf(id, options.ecosystems).importGuide(options.layout, count),
-	);
+	const nested = counts.size > 1;
+	return [...counts].map(([id, count]) => {
+		const directory = nested ? id : undefined;
+		const section = ecosystemOf(id, options.ecosystems).importGuide(
+			options.layout,
+			count,
+			directory,
+		);
+		return { contents: section.contents, instructions: section.instructions, directory };
+	});
 };
+
+/** Writes the files each ecosystem keeps beside the packages of a tree, such as an index. */
+const writeIndexFiles = (
+	dir: string,
+	packages: ReadonlyArray<ResolvedPackage>,
+	options: BundleContext,
+): Effect.Effect<void, PlatformError, FileSystem.FileSystem | Path.Path> =>
+	Effect.gen(function* () {
+		const fs = yield* FileSystem.FileSystem;
+		const path = yield* Path.Path;
+		for (const file of indexFiles(packages, options.ecosystems)) {
+			const target = path.join(dir, ...file.path.split("/"));
+			yield* fs.makeDirectory(path.dirname(target), { recursive: true });
+			yield* fs.writeFileString(target, file.contents);
+		}
+	});
 
 /** Writes the manifest and import guide into a staging directory. */
 const writeBundleMetadata = (input: {
@@ -792,11 +879,12 @@ const assertDistinctFlatNames = (
 	Effect.gen(function* () {
 		if (options.layout !== Layout.Flat) return;
 
+		const nested = nestsByEcosystem(resolution.packages);
 		const owners = new Map<string, Array<string>>();
 		for (const pkg of resolution.packages) {
 			const printed = formatPackage(pkg, options.ecosystems);
 			for (const dist of pkg.manifest.dists) {
-				const file = bundlePath(Layout.Flat, pkg, dist, options.ecosystems);
+				const file = bundlePath(Layout.Flat, pkg, dist, options.ecosystems, nested);
 				const claimed = owners.get(file);
 
 				if (claimed === undefined) owners.set(file, [printed]);

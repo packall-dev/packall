@@ -5,6 +5,7 @@ import type {
 	EdgeTarget,
 	EnvironmentClosure,
 	ImportGuideSection,
+	IndexFile,
 	InputFileOptions,
 	InputFileResult,
 	InvalidSpecError,
@@ -36,7 +37,7 @@ import { includedFilesOf, parseInputFile } from "./input-file.js";
 import type { MarkerEnvironment } from "./marker.js";
 import { evaluateMarker, parseMarker } from "./marker.js";
 import type { PypiEdgeMetadata } from "./metadata/core-metadata.js";
-import { formatPin, normalizeName } from "./names.js";
+import { formatPin } from "./names.js";
 import { platformMarkersOf } from "./platform-markers.js";
 import type { PypiManifest, PypiPackageMetadata, PypiPackument } from "./project-page.js";
 import type { PythonTarget } from "./python.js";
@@ -47,6 +48,7 @@ import {
 	pythonTargetsAdmitted,
 } from "./python.js";
 import { parseRequirement } from "./requirement.js";
+import { simpleIndex, simplePath } from "./simple-index.js";
 import { parseSpec } from "./spec.js";
 import {
 	admitsSeries,
@@ -924,9 +926,17 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 		};
 	}
 
-	/** The project's directory, by its normalized name, and the file's own name: `requests/<file>`. */
+	/**
+	 * The file's place in a PEP 503 index, under the name the index served it
+	 * as and beside its project's page: `simple/requests/<file>`.
+	 */
 	treePath(name: string, dist: PackageDist): string {
-		return `${normalizeName(name)}/${dist.filename}`;
+		return simplePath(name, dist);
+	}
+
+	/** The index's pages, each linking with relative URLs and each file's sha256. */
+	override indexFiles(manifests: ReadonlyArray<PypiManifest>): ReadonlyArray<IndexFile> {
+		return simpleIndex(manifests);
 	}
 
 	/**
@@ -942,9 +952,9 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 		return this.formatPackage(name, version);
 	}
 
-	/** How pip installs the files, in `flat` from one directory and otherwise from one per project. */
-	importGuide(layout: Layout, packageCount: number): ImportGuideSection {
-		return importGuideSection(layout, packageCount);
+	/** How pip installs the files, in `flat` from their one directory and otherwise from the index. */
+	importGuide(layout: Layout, packageCount: number, directory?: string): ImportGuideSection {
+		return importGuideSection(layout, packageCount, directory);
 	}
 
 	/** The file's digests, as the index published them. */

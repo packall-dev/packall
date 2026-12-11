@@ -75,6 +75,14 @@ does not decide is followed, and the run carries on without it when it cannot be
 warning. A direct reference,
 `name @ url`, is named in a warning and skipped.
 
+`--layout flat` writes every file into one directory, for `pip install --no-index --find-links`.
+Every other layout holds a PEP 503 index under `simple/`, for `pip install --index-url`: a page
+for each project beside its files, and a root page linking each project's, every link relative
+and carrying the file's `requires-python` and its sha256, or another digest pip checks, where the
+index published one. A `per-spec` archive is named for its
+package as PyPI writes it, `requests==2.32.3.tgz`. The bundle's `IMPORT.md` gives the pip command
+for its layout.
+
 The main entry exports `PypiEcosystem`, PyPI's `Ecosystem` for `@packall/core`, and the backend:
 `make` and `layer` build a `Registry` that reads PEP 691 JSON project pages, configured by
 `PypiRegistryOptions`, whose `headers` go on every request, from the host's `HttpClient` and `Digest`. `parseProjectPage` reads one page

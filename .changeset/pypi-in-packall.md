@@ -19,3 +19,11 @@ warning: --registry pypi:https://pypi.example/simple/ is not used: this run bund
 `--force-spec` names an archive of its own ecosystem only, and reads a version in that ecosystem's
 syntax. In a run whose default is npm, `--force-spec requests` replaces npm's `requests` archive
 and leaves PyPI's alone, which `--force-spec pypi:requests==2.32.3` names.
+
+A run that bundles packages from both writes each ecosystem's files into a directory named for
+it under `--layout dir`, `single` and `flat`, npm's included: `npm/` and `pypi/`, with
+`IMPORT.md` and `bundle-manifest.json` beside them, and a section of `IMPORT.md` for each. Its
+`per-spec` archives stay side by side, and a package of an ecosystem other than the default is
+named for it as printed, with `+` for the colon a Windows file name cannot hold:
+`pypi+requests==2.32.3.tgz`. Its `--dry-run` lists what it would write at the top of `--out`. A
+run with npm packages alone writes what it did.

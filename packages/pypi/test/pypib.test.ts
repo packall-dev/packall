@@ -1,15 +1,20 @@
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { gunzipSync } from "node:zlib";
 
 import { NodeCrypto, NodePath, NodeServices } from "@effect/platform-node";
 import { Command } from "effect/cli";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
+import * as Tar from "effect/encoding/Tar";
 import * as HttpClient from "effect/http/HttpClient";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
+import * as Stream from "effect/Stream";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { Transport, Tty } from "@packall/cli-core";
@@ -104,7 +109,21 @@ const pypib = async (
 	return { printed: lines.join("\n"), log: index.log };
 };
 
+/** The interpreter the offline install runs, and whether it has pip. */
+const PYTHON = process.platform === "win32" ? "python" : "python3";
+const hasPip = spawnSync(PYTHON, ["-m", "pip", "--version"], { encoding: "utf8" }).status === 0;
+
 const sha256 = (bytes: Uint8Array): string => createHash("sha256").update(bytes).digest("hex");
+
+/** The path of each entry in the gzipped tar at `path`. */
+const tarEntries = async (path: string): Promise<ReadonlyArray<string>> =>
+	Effect.runPromise(
+		Stream.make(new Uint8Array(gunzipSync(await readFile(path)))).pipe(
+			Stream.pipeThroughChannel(Tar.decode()),
+			Stream.mapEffect(({ header, body }) => Effect.as(Stream.runDrain(body), header.path)),
+			Stream.runCollect,
+		),
+	);
 
 /** The URL a page lists for one of its files. */
 const urlOf = (page: string, filename: string): string => {
@@ -172,6 +191,127 @@ describe("pypib", () => {
 					file.filename,
 					{ sha256: sha256(file.bytes ?? new Uint8Array()) },
 					file.reasons,
+				]),
+			);
+	}, 30_000);
+
+	it("requests==2.32.3 --layout dir writes a simple/ index whose every link reaches a file it wrote, carrying the file's sha256", async () => {
+		const out = join(dir, "out");
+		await pypib(["requests==2.32.3", "--layout", "dir", "--out", out]);
+		const projects = ["certifi", "charset-normalizer", "idna", "requests", "urllib3"];
+		const manifest = JSON.parse(await readFile(join(out, "bundle-manifest.json"), "utf8"));
+		const pages = await Promise.all(
+			projects.map(async (project) => ({
+				project,
+				page: await readFile(join(out, "simple", project, "index.html"), "utf8"),
+			})),
+		);
+		const links = pages.flatMap(({ project, page }) =>
+			[...page.matchAll(/href="([^"#]*)#sha256=([0-9a-f]{64})"/g)].map((match) => ({
+				path: `simple/${project}/${decodeURIComponent(match[1] ?? "")}`,
+				digest: match[2],
+			})),
+		);
+
+		expect
+			.soft((await readdir(out)).toSorted())
+			.toEqual(["IMPORT.md", "bundle-manifest.json", "simple"]);
+		expect
+			.soft((await readdir(join(out, "simple"))).toSorted())
+			.toEqual(["index.html", ...projects].toSorted());
+		expect
+			.soft(
+				[
+					...(await readFile(join(out, "simple", "index.html"), "utf8")).matchAll(
+						/href="([^"]*)"/g,
+					),
+				].map((match) => match[1]),
+			)
+			.toEqual(projects.map((project) => `${project}/`));
+		expect
+			.soft(links.map((link) => link.path).toSorted())
+			.toEqual(manifest.packages.map((entry: { path: string }) => entry.path).toSorted());
+		expect
+			.soft(
+				await Promise.all(
+					links.map(async (link) => sha256(await readFile(join(out, link.path)))),
+				),
+			)
+			.toEqual(links.map((link) => link.digest));
+		expect
+			.soft(await readFile(join(out, "IMPORT.md"), "utf8"))
+			.toContain(
+				"PIP_CONFIG_FILE=/dev/null pip install --isolated --index-url file:///<absolute-path>/bundle/simple/ <package>",
+			);
+	}, 30_000);
+
+	// pip itself reads the index: from a file URL, and from nothing else.
+	it.skipIf(!hasPip)(
+		"writes a simple/ index pip installs requests==2.32.3 and its dependencies from, offline",
+		async () => {
+			const out = join(dir, "out");
+			const target = join(dir, "site");
+			await pypib(["requests==2.32.3", "--layout", "dir", "--out", out]);
+			const installed = spawnSync(
+				PYTHON,
+				[
+					"-m",
+					"pip",
+					"install",
+					"--isolated",
+					"--no-input",
+					"--disable-pip-version-check",
+					"--no-cache-dir",
+					"--only-binary",
+					":all:",
+					"--index-url",
+					`${pathToFileURL(join(out, "simple")).href}/`,
+					"--target",
+					target,
+					"requests==2.32.3",
+				],
+				{
+					encoding: "utf8",
+					timeout: 120_000,
+					// No configuration file either, so no index this machine is
+					// configured with can serve a file the bundle should.
+					env: {
+						...process.env,
+						PIP_CONFIG_FILE: process.platform === "win32" ? "nul" : "/dev/null",
+					},
+				},
+			);
+
+			expect.soft(installed.status, installed.stderr).toBe(0);
+			expect
+				.soft((await readdir(target)).filter((name) => !name.includes(".")).toSorted())
+				.toEqual(
+					expect.arrayContaining([
+						"certifi",
+						"charset_normalizer",
+						"idna",
+						"requests",
+						"urllib3",
+					]),
+				);
+		},
+		150_000,
+	);
+
+	it("names a per-spec archive for the spec as PyPI prints it, holding the simple/ index", async () => {
+		const out = join(dir, "out");
+		await pypib(["requests==2.32.3", "--out", out]);
+		const entries = await tarEntries(join(out, "requests==2.32.3.tgz"));
+
+		expect.soft(await readdir(out)).toEqual(["requests==2.32.3.tgz"]);
+		expect
+			.soft(entries)
+			.toEqual(
+				expect.arrayContaining([
+					"simple/index.html",
+					"simple/requests/index.html",
+					`simple/requests/${WHEEL}`,
+					`simple/idna/${DEPENDENCIES[2][2]}`,
 				]),
 			);
 	}, 30_000);

@@ -149,8 +149,19 @@ export type LeftOutEnvironment = {
 export type ImportGuideSection = {
 	/** What the bundle holds and how its files are laid out. It opens the guide. */
 	readonly contents: string;
-	/** How to import the files, under headings of its own. It closes the guide. */
+	/**
+	 * How to import the files, under headings of its own. It closes the guide.
+	 * Each heading starts a line with `#`, and in a bundle that keeps each
+	 * ecosystem's files apart the engine moves it one level down.
+	 */
 	readonly instructions: string;
+};
+
+/** A file an ecosystem writes beside its packages in a tree, such as an index an installer reads. */
+export type IndexFile = {
+	/** Where it sits, as `Ecosystem.treePath` places a package's files: `simple/index.html`. */
+	readonly path: string;
+	readonly contents: string;
 };
 
 /**
@@ -513,10 +524,27 @@ export abstract class Ecosystem<EdgeMetadata = unknown, PackageMetadata = unknow
 	abstract fileSafeName(name: string, version: string): string;
 
 	/**
-	 * This ecosystem's part of the import guide, for a bundle in `layout`
-	 * holding `packageCount` of its packages.
+	 * The files a tree of `manifests` needs beside their files for an installer
+	 * to find them, such as an index with relative links. Every layout but
+	 * `flat` writes them. None by default.
 	 */
-	abstract importGuide(layout: Layout, packageCount: number): ImportGuideSection;
+	indexFiles(
+		_manifests: ReadonlyArray<PackageManifest<EdgeMetadata, PackageMetadata>>,
+	): ReadonlyArray<IndexFile> {
+		return [];
+	}
+
+	/**
+	 * This ecosystem's part of the import guide, for a bundle in `layout`
+	 * holding `packageCount` of its packages. `directory` is where the bundle
+	 * keeps them, as a path from its root, when that is not the root itself:
+	 * `pypi` in a bundle that also holds another ecosystem's packages.
+	 */
+	abstract importGuide(
+		layout: Layout,
+		packageCount: number,
+		directory?: string,
+	): ImportGuideSection;
 
 	/**
 	 * This ecosystem's part of a package's entry in a bundle's manifest: what it

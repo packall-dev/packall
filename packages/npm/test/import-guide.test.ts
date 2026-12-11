@@ -83,4 +83,37 @@ describe("NpmEcosystem.importGuide", () => {
 	it("describes the flat directory, not the registry tree, under flat", () => {
 		expect(guideFor(Layout.Flat, 3)).toBe(flatGuide);
 	});
+
+	/** The tree guide's instructions, with its commands against `bundle/npm`. */
+	const nestedTree = treeGuide
+		.slice(treeGuide.indexOf("## JFrog Artifactory"))
+		.replace('"bundle/(**)"', '"bundle/npm/(**)"')
+		.replace("find ./bundle ", "find ./bundle/npm ")
+		.trimEnd();
+
+	it.each([Layout.PerSpec, Layout.Single])(
+		"makes ./bundle, unpacks into it and writes the tree's commands against the directory the bundle keeps npm's tarballs in, under %s",
+		(layout) => {
+			expect(npm.importGuide(layout, 3, "npm").instructions).toBe(
+				nestedTree.replace(
+					"    tar -xzf <this-bundle>.tgz -C ./bundle\n",
+					"    mkdir bundle\n    tar -xzf <this-bundle>.tgz -C ./bundle\n",
+				),
+			);
+		},
+	);
+
+	it("uploads the nested tree a dir bundle already holds, with nothing to unpack", () => {
+		expect(npm.importGuide(Layout.Dir, 3, "npm").instructions).toBe(
+			nestedTree
+				.replace("Unpack, then upload", "Upload")
+				.replace("    tar -xzf <this-bundle>.tgz -C ./bundle\n", ""),
+		);
+	});
+
+	it("writes the flat directory's commands against the directory the bundle keeps npm's tarballs in", () => {
+		expect(npm.importGuide(Layout.Flat, 3, "npm").instructions).toContain(
+			'for f in npm/*.tgz; do npm publish --registry <url> "$f"; done',
+		);
+	});
 });

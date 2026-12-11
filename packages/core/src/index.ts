@@ -50,6 +50,7 @@ export type {
 	EnvironmentClosure,
 	ImportGuideSection,
 	IncludedFile,
+	IndexFile,
 	InputFileOptions,
 	InputFileResult,
 	LeftOutEnvironment,
@@ -122,9 +123,11 @@ export { digestOf, hexDigestOf, verify as verifyIntegrity } from "./integrity.js
 export type { ArchiveResult, CreateArchiveOptions } from "./archive.js";
 export { Archiver, createArchive, streamTar } from "./archive.js";
 
+export type { PlacedGuideSection } from "./layout.js";
 export {
 	importGuide,
 	MANIFEST_FILE,
+	nestsByEcosystem,
 	perSpecArchiveName,
 	README_FILE,
 	singleArchiveName,
@@ -169,6 +172,7 @@ export {
 	bundle,
 	bundleLocked,
 	bundleResolved,
+	outputEntries,
 	plan,
 	planLocked,
 	plannedOutputs,

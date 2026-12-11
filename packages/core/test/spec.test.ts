@@ -218,6 +218,7 @@ describe("an ecosystem from elsewhere", () => {
 			treePath: (...args) => rules.treePath(...args),
 			flatFileName: (...args) => rules.flatFileName(...args),
 			fileSafeName: (...args) => rules.fileSafeName(...args),
+			indexFiles: (...args) => rules.indexFiles(...args),
 			importGuide: (...args) => rules.importGuide(...args),
 			manifestEntry: (...args) => rules.manifestEntry(...args),
 			manifestOptions: (...args) => rules.manifestOptions(...args),
