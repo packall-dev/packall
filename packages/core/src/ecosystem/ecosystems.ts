@@ -85,6 +85,22 @@ export const formatSpec = (spec: PackageSpec, ecosystems: Ecosystems): string =>
 };
 
 /**
+ * The id a spec's prefix names: the text before its first `:`, when
+ * `isKnown` takes it for an ecosystem's id. `pypi:requests` names `pypi`, and
+ * `workspace:*` names none.
+ */
+export const prefixedEcosystemId = (
+	raw: string,
+	isKnown: (id: string) => boolean,
+): string | undefined => {
+	const colon = raw.indexOf(":");
+	if (colon <= 0) return undefined;
+
+	const id = raw.slice(0, colon);
+	return isKnown(id) ? id : undefined;
+};
+
+/**
  * Splits off a leading ecosystem prefix: `npm:react` is npm's `react`.
  *
  * Only the first `:` counts, and only when the text before it is the id of an
@@ -97,12 +113,12 @@ export const splitEcosystemPrefix = (
 	raw: string,
 	ecosystems: Ecosystems,
 ): { readonly ecosystem: Ecosystem | undefined; readonly text: string } => {
-	const colon = raw.indexOf(":");
-	const ecosystem = colon > 0 ? ecosystems.of(raw.slice(0, colon)) : undefined;
+	const id = prefixedEcosystemId(raw, (candidate) => ecosystems.of(candidate) !== undefined);
+	const ecosystem = id === undefined ? undefined : ecosystems.of(id);
 
-	return ecosystem === undefined
+	return id === undefined || ecosystem === undefined
 		? { ecosystem: undefined, text: raw }
-		: { ecosystem, text: raw.slice(colon + 1) };
+		: { ecosystem, text: raw.slice(id.length + 1) };
 };
 
 /**

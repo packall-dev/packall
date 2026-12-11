@@ -20,10 +20,9 @@ const textOf = (value: unknown): string | undefined => {
  * list — costs that parameter and not the link. What survives is text, or a
  * list of text, which is what a query string actually contains.
  *
- * Back to text, too, for what the router's parser *guessed*: `timeout=10000`
- * arrives as a number and `verify=false` as a boolean. The flag descriptors
- * decide what a parameter means, and `timeout=1e4` or `layout=010` are where the
- * guess and the flag's own parser disagree.
+ * Back to text, too, for a number or a boolean a caller put in a search object:
+ * the flag descriptors decide what a parameter means, so a value reaches them
+ * as the text a URL would carry.
  */
 const SearchValuesSchema = Schema.Record(Schema.String, Schema.Unknown).pipe(
 	Schema.decodeTo(
@@ -48,6 +47,25 @@ const SearchValuesSchema = Schema.Record(Schema.String, Schema.Unknown).pipe(
 		},
 	),
 );
+
+/**
+ * `parseSearch`, as the router wants it.
+ *
+ * Every value stays the text it was. The router's default reads `3.10` as JSON
+ * and hands on the number 3.1, and `--python 3.1` is a different interpreter.
+ * A key given twice becomes a list, as `?spec=` is.
+ */
+export const parseSearch = (query: string): SearchValues => {
+	const params = new URLSearchParams(query);
+
+	return Object.fromEntries(
+		Array.from(new Set(params.keys()), (key) => {
+			const values = params.getAll(key);
+
+			return [key, values.length === 1 ? (params.get(key) ?? "") : values];
+		}),
+	);
+};
 
 /**
  * `validateSearch`, as a route wants it.
@@ -84,10 +102,9 @@ const encode = (text: string): string =>
 /**
  * The query string a set of parameters composes to, including the leading `?`.
  *
- * Ours rather than the router's, for one reason each way: the router's encoder
- * holds a single value per key — it is `URLSearchParams.set` — so a repeated
- * `spec` cannot be written at all, and what it does write is escaped past
- * reading. Its *parser* handles both, which is why only this half is replaced.
+ * Ours rather than the router's: the router's encoder holds a single value per
+ * key — it is `URLSearchParams.set` — so a repeated `spec` cannot be written at
+ * all, and what it does write is escaped past reading.
  */
 export const toQueryString = (search: SearchValues): string => {
 	const parts: Array<string> = [];

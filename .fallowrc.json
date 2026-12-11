@@ -67,7 +67,10 @@
 			{ "from": "cli-core-node", "allow": ["cli-core", "core", "core-node"] },
 			{ "from": "cli", "allow": ["cli-core", "core", "npm-command", "pypi-command"] },
 			{ "from": "cli-node", "allow": ["cli", "cli-core-node", "npm-node", "pypi-node"] },
-			{ "from": "web", "allow": ["cli", "cli-core", "core", "npm", "npm-command", "pypi"] }
+			{
+				"from": "web",
+				"allow": ["cli", "cli-core", "core", "npm", "npm-command", "pypi", "pypi-command"]
+			}
 		]
 	}
 }

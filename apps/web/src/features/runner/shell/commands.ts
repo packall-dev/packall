@@ -2,6 +2,7 @@ import type { Command, CommandName, ExecResult, ResolvedCommandContext } from "j
 
 import { bundleCommand } from "@packall/cli";
 import { npmbCommand } from "@packall/npm/command";
+import { pypibCommand } from "@packall/pypi/command";
 import type { RunnerCommand, TerminalInput, Writer } from "@/lib/browser";
 import { HOME, run, RunOutcome } from "@/lib/browser";
 import { displayArgv } from "../command";
@@ -162,7 +163,9 @@ export type CommandOptions = {
 };
 
 export const shellCommands = (options: CommandOptions): ReadonlyArray<Command> => [
-	...[bundleCommand, npmbCommand].map((command) => packallCommand(command, options)),
+	...[bundleCommand, npmbCommand, pypibCommand].map((command) =>
+		packallCommand(command, options),
+	),
 	{
 		name: ABOUT,
 		execute: (_args, context) => runPackall(bundleCommand, ["--help"], context, options),
@@ -317,7 +320,7 @@ const runPackall = async (
 	// somebody — it fails at the far end of an air gap, which is the one
 	// place nobody can debug it.
 	if (result.outcome === RunOutcome.Completed && produced.length > 0) {
-		options.onArtifacts(await describeArtifacts(produced, args, context));
+		options.onArtifacts(await describeArtifacts(produced, [command.name, ...args], context));
 	}
 
 	// `stderr` is empty because it has already been written. A registered
@@ -346,15 +349,18 @@ const runPackall = async (
  * was written and then removed is not an artifact, and a directory is not one
  * either — both are ordinary in a `--layout dir` run.
  *
+ * The arguments start with the program's name, so each artifact records the
+ * command as it was typed.
+ *
  * Exported for its own test: the rule about what counts is worth pinning
  * without booting a terminal to get at it.
  */
 export const describeArtifacts = async (
 	paths: ReadonlyArray<string>,
-	args: ReadonlyArray<string>,
+	[program, ...args]: ReadonlyArray<string>,
 	context: ResolvedCommandContext,
 ): Promise<ReadonlyArray<Artifact>> => {
-	const command = displayArgv(args);
+	const command = displayArgv(args, program);
 	const at = new Date();
 
 	const stats = await Promise.all(

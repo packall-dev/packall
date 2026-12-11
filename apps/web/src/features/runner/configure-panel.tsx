@@ -2,7 +2,7 @@ import { SlidersHorizontal } from "lucide-react";
 
 import { FlagGroup } from "@packall/cli-core";
 import { SectionLabel } from "./chrome";
-import { flagEntries, isEnabled } from "./command";
+import { appliesIn, flagEntries, isEnabled } from "./command";
 import { ControlRow, FlagControl } from "./controls";
 import { controlByFlag } from "./flag-controls";
 import { useWorkspace } from "./workspace";
@@ -17,7 +17,7 @@ const groups = [
 ] as const;
 
 export function ConfigurePanel() {
-	const { form, values, flags, group, setGroup, attach } = useWorkspace();
+	const { form, values, flags, ecosystems, group, setGroup, attach } = useWorkspace();
 
 	const setKeys = new Set(flags.map((flag) => flag.key));
 	const active = groups.find((entry) => entry.group === group) ?? groups[0];
@@ -74,7 +74,11 @@ export function ConfigurePanel() {
 						return (
 							<form.Field key={key} name={key}>
 								{(field) => (
-									<ControlRow descriptor={descriptor} isDisabled={isDisabled}>
+									<ControlRow
+										descriptor={descriptor}
+										isDisabled={isDisabled}
+										isInactive={!appliesIn(descriptor, ecosystems)}
+									>
 										<Control
 											descriptor={descriptor}
 											isDisabled={isDisabled}

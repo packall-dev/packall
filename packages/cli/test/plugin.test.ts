@@ -17,6 +17,8 @@ import {
 	flagArguments,
 	FlagGroup,
 	makeBundleCommand,
+	namedEcosystem,
+	usedEcosystems,
 } from "@packall/cli-core";
 import type { Ecosystem } from "@packall/core";
 import { Registry, RegistryUnreachableError } from "@packall/core";
@@ -495,6 +497,35 @@ describe("descriptorsFor", () => {
 		expect(() =>
 			descriptorsFor({ name: "both", default: "left", ecosystems: [left, clashing] }),
 		).toThrow("two flags");
+	});
+});
+
+describe("usedEcosystems", () => {
+	const { input } = plugins();
+	const [left] = input.ecosystems;
+	const fixed = { name: "one", ecosystems: [left] } as const satisfies BundleCommandInput;
+
+	it.each([
+		["a bare spec", input, undefined, ["x"], false, ["left"]],
+		["a bare spec under --ecosystem", input, "right", ["x"], false, ["right"]],
+		["a prefixed spec alone", input, undefined, ["right:x"], false, ["right"]],
+		["a mixed run", input, undefined, ["x", "right:x"], false, ["left", "right"]],
+		["no spec", input, "right", [], false, ["right"]],
+		["a lockfile and a prefixed spec", input, undefined, ["right:x"], true, ["right", "left"]],
+		[
+			"another ecosystem's prefix under a fixed command",
+			fixed,
+			undefined,
+			["right:x"],
+			false,
+			["left"],
+		],
+	] as const)("reads %s", (_case, command, chosen, specs, readsLockfile, expected) => {
+		const named = specs.map((spec) => namedEcosystem(command, spec));
+
+		expect([
+			...usedEcosystems(command, Option.fromUndefinedOr(chosen), named, readsLockfile),
+		]).toEqual(expected);
 	});
 });
 

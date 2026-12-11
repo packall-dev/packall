@@ -41,8 +41,8 @@ function PrivacyRoute() {
 						<ProseStrong>A run in the runner:</ProseStrong> the command's name, whether
 						it succeeded, failed or was interrupted, which <Code>--layout</Code> it
 						asked for, and whether it included an input-file flag. The name is{" "}
-						<Code>packall</Code> or <Code>npmb</Code>. Help, the version and a rejected
-						command line are not runs, and are not counted.
+						<Code>packall</Code>, <Code>npmb</Code> or <Code>pypib</Code>. Help, the
+						version and a rejected command line are not runs, and are not counted.
 					</li>
 					<li>
 						<ProseStrong>Why a run failed:</ProseStrong> one word from a fixed list,
