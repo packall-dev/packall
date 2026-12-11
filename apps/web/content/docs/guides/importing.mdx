@@ -50,7 +50,8 @@ ecosystems, use `pypi/simple/` for `--index-url` or `pypi/` for `--find-links`.
 
 ## The manifest
 
-`bundle-manifest.json` has one entry for each package, which lists its files. Each file records its
+`bundle-manifest.json` is manifest version 2 (`"manifestVersion": 2`). It has one entry for each
+package, which lists its files. Each file records its
 name, its path in the bundle, its advertised URL, its downloaded size and any checksums the registry
 supplied. An npm package has one file. A PyPI version can have several, and each wheel also records
 its tags. This entry is for npm:

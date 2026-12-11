@@ -14,6 +14,8 @@
 - `options.platformThreshold` records the size threshold the bundle was measured against as
   `{ mb, given }`.
 - Registry and file URLs in the manifest carry no user name or password.
+- The engine writes a file's `filename`, `path`, `url` and `bytes`. An ecosystem's
+  `manifestEntry` can no longer replace them.
 
 `buildManifest` takes `registries`, a map from ecosystem id to URL, in place of `registry`.
 `packageFiles` returns each package's files as a bundle's manifest records them, and

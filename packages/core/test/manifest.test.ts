@@ -296,4 +296,35 @@ describe("packageFiles", () => {
 			)
 			.toStrictEqual([undefined, undefined]);
 	});
+
+	it("keeps the engine's file fields when an ecosystem's manifestEntry writes the same keys", () => {
+		class Clashing extends FakeEcosystem {
+			override manifestEntry(file: PackageDist): Readonly<Record<string, unknown>> {
+				return {
+					filename: 1,
+					path: "elsewhere",
+					url: "mirror",
+					bytes: 0,
+					...super.manifestEntry(file),
+				};
+			}
+		}
+		const clashing = makeEcosystems(new Clashing("fake"), [new FakeEcosystem("shelved")]);
+
+		const files = packageFiles(
+			resolution,
+			options({ ecosystems: clashing }),
+			new Map([[keyOf(app), [3]]]),
+		);
+
+		expect(files.get(keyOf(app))).toStrictEqual([
+			{
+				filename: "app-1.0.0.tgz",
+				path: "fake/app/app-1.0.0.tgz",
+				url: `${FAKE}files/app-1.0.0.tgz`,
+				fakeChecksums: ["sha256:d"],
+				bytes: 3,
+			},
+		]);
+	});
 });

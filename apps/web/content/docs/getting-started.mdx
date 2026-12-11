@@ -86,8 +86,10 @@ bundle-manifest.json
 IMPORT.md
 ```
 
-`bundle-manifest.json` lists every package with its version, integrity string, source
-URL, size and the reason it is there — `root:react-dom@19.2.8`, `prod:scheduler@0.27.0`.
+`bundle-manifest.json` lists every package with its version, the reason it is there —
+`root:react-dom@19.2.8`, `prod:scheduler@0.27.0` — and its files. Each file records its path in
+the bundle, source URL, integrity string and size.
+[The manifest](/docs/guides/importing#the-manifest) shows an entry.
 `IMPORT.md` is a short crib sheet for the import step, generated with the bundle.
 
 ## Import it

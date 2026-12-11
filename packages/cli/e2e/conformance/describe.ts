@@ -65,20 +65,40 @@ const check: (holds: boolean, message: string) => asserts holds = (holds, messag
 const sameKeys = (actual: object, expected: ReadonlyArray<string>): boolean =>
 	JSON.stringify(Object.keys(actual)) === JSON.stringify(expected);
 
-/** The last segment of a file's URL, which is its name in an npm registry. */
-const lastSegment = (url: string): string =>
-	decodeURIComponent(url.slice(url.lastIndexOf("/") + 1));
+/** The name npm gives a version's tarball: the package's name without its scope, and the version. */
+const npmFilename = (name: string, version: string): string =>
+	`${name.slice(name.lastIndexOf("/") + 1)}-${version}.tgz`;
 
 /**
- * One npm file as manifest v2 and `--json` write it, checked against the
- * fields it repeats: an npm file is named for the last segment of its URL,
- * and comes from the registry that answered for its package. What remains
- * past `filename`, `path`, `url` and `bytes` is the ecosystem's own.
+ * Where a bundle of one ecosystem in `layout` keeps npm's tarball: the
+ * registry's own path, or in `flat` the name with its scope's `/` as `-`.
  */
-const splitFile = (file: ManifestFile, registry: string) => {
+const npmPath = (name: string, version: string, layout: string): string =>
+	layout === "flat"
+		? `${name.replace("/", "-")}@${version}.tgz`
+		: `${name}/-/${npmFilename(name, version)}`;
+
+/**
+ * One npm file as manifest v2 and `--json` write it, checked in full: its keys,
+ * in order, and the name and path the package's identity and the layout give
+ * it. Every replayed file carries an `integrity` and no `shasum`, and only a
+ * downloaded one has `bytes`. The URL and checksum are left to the frozen
+ * comparison they are mapped onto.
+ */
+const splitFile = (
+	file: ManifestFile,
+	pkg: { readonly name: string; readonly version: string },
+	layout: string,
+	downloaded: boolean,
+) => {
 	const { filename, path, url, bytes, ...digests } = file;
-	check(url.startsWith(registry), `${url} is not from ${registry}`);
-	check(filename === lastSegment(url), `${filename} is not the name ${url} serves`);
+	const named = `${pkg.name}@${pkg.version}`;
+	check(
+		sameKeys(file, ["filename", "path", "url", "integrity", ...(downloaded ? ["bytes"] : [])]),
+		`${named}'s file keys ${Object.keys(file).join(", ")}`,
+	);
+	check(filename === npmFilename(pkg.name, pkg.version), `${named}'s file is named ${filename}`);
+	check(path === npmPath(pkg.name, pkg.version, layout), `${named}'s file is at ${path}`);
 	return { path, url, bytes, digests };
 };
 
@@ -147,7 +167,7 @@ const asVersion1 = (manifest: BundleManifest) => {
 			`${entry.name} has ${entry.files.length} files`,
 		);
 
-		const { path, url, bytes, digests } = splitFile(file, entry.registry ?? npm);
+		const { path, url, bytes, digests } = splitFile(file, entry, options.layout, true);
 		return {
 			name: entry.name,
 			version: entry.version,
@@ -369,6 +389,7 @@ const countRequests = (requests: ReadonlyArray<string>): Record<string, number> 
 const withoutAdditions = <
 	Json extends {
 		readonly dryRun: boolean;
+		readonly layout: string;
 		readonly roots: ReadonlyArray<{ readonly ecosystem: string; readonly raw: string }>;
 		readonly packages: ReadonlyArray<{
 			readonly ecosystem: string;
@@ -399,7 +420,7 @@ const withoutAdditions = <
 			`${named} has ${files.length} files in --json`,
 		);
 
-		const { url, bytes, digests } = splitFile(file, "https://");
+		const { url, digests } = splitFile(file, pkg, json.layout, !json.dryRun);
 		check(url === pkg.tarball, `${named}'s file is ${url}, its tarball ${pkg.tarball}`);
 		check(
 			(digests["integrity"] ?? null) === pkg.integrity,
@@ -414,11 +435,7 @@ const withoutAdditions = <
 					entry.version === pkg.version,
 			),
 		);
-		if (json.dryRun === true) {
-			check(bytes === undefined, `${named} has bytes in a dry run`);
-		} else {
-			check(recorded.length > 0, `no manifest holds ${named}`);
-		}
+		check(json.dryRun || recorded.length > 0, `no manifest holds ${named}`);
 		for (const entry of recorded) {
 			check(
 				JSON.stringify(entry.files) === JSON.stringify(files),

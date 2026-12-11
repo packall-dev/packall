@@ -540,8 +540,10 @@ export abstract class Ecosystem<EdgeMetadata = unknown, PackageMetadata = unknow
 	): ImportGuideSection;
 
 	/**
-	 * This ecosystem's part of a package's entry in a bundle's manifest: what it
-	 * records about the file, under the keys it writes them as.
+	 * This ecosystem's part of a file's entry in a bundle's manifest: what it
+	 * records about the file, under the keys it writes them as. The engine
+	 * writes `filename`, `path`, `url` and `bytes` itself and ignores those keys
+	 * here.
 	 */
 	abstract manifestEntry(dist: PackageDist): Readonly<Record<string, unknown>>;
 }

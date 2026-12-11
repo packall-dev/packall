@@ -161,6 +161,9 @@ const ecosystemOptions = (
 	);
 };
 
+/** The keys of a file that the engine writes, whatever an ecosystem's `manifestEntry` returns. */
+const ENGINE_FILE_KEYS: ReadonlySet<string> = new Set(["filename", "path", "url", "bytes"]);
+
 /**
  * The files of `pkg`, in the order of its `dists`. `nested` says whether the
  * bundle puts each ecosystem under a directory of its own, and `sizes` holds
@@ -178,7 +181,11 @@ const filesOf = (
 		filename: dist.filename,
 		path: bundlePath(layout, pkg, dist, ecosystems, nested),
 		url: withoutCredentials(dist.tarball),
-		...ecosystem.manifestEntry(dist),
+		...Object.fromEntries(
+			Object.entries(ecosystem.manifestEntry(dist)).filter(
+				([key]) => !ENGINE_FILE_KEYS.has(key),
+			),
+		),
 		bytes: sizes?.[index],
 	}));
 };

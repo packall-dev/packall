@@ -566,25 +566,20 @@ export const toJson = (
 			})),
 			artifacts: result.artifacts,
 			packages: result.resolution.packages.map((pkg) => {
-				const ecosystem = ecosystemOf(pkg.ecosystem, options.ecosystems);
-				const files = pkg.manifest.dists.map((dist) => {
-					// The same string the bundle's manifest records for the file.
-					const { integrity } = ecosystem.manifestEntry(dist);
-					return {
-						integrity: typeof integrity === "string" ? integrity : null,
-						tarball: dist.tarball,
-					};
-				});
+				const files =
+					filesByKey.get(packageKey(pkg.ecosystem, pkg.name, pkg.version)) ?? [];
 				// One pair of fields cannot describe several files, so a package
 				// with more than one has `null` in both.
 				const only = files.length === 1 ? files[0] : undefined;
+				const integrity = only?.["integrity"];
+				const [dist] = pkg.manifest.dists;
 				return {
 					ecosystem: pkg.ecosystem,
 					name: pkg.name,
 					version: pkg.version,
-					integrity: only?.integrity ?? null,
-					tarball: only?.tarball ?? null,
-					files: filesByKey.get(packageKey(pkg.ecosystem, pkg.name, pkg.version)) ?? [],
+					integrity: typeof integrity === "string" ? integrity : null,
+					tarball: only === undefined || dist === undefined ? null : dist.tarball,
+					files,
 				};
 			}),
 			unverified: printedUnverified(result, options),
