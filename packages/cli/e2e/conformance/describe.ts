@@ -8,6 +8,7 @@ import * as Effect from "effect/Effect";
 import * as Tar from "effect/encoding/Tar";
 import * as Stream from "effect/Stream";
 
+import type { BundleManifest, ManifestEntry, ManifestFile } from "@packall/core";
 import { ArtifactKind, MANIFEST_FILE, README_FILE } from "@packall/core";
 import type { RunOutput } from "./harness.js";
 
@@ -55,12 +56,149 @@ const TOOL = "<version>";
 /** Stands in for a byte count gzip decides. See {@link normalizeJson}. */
 const BYTES = "<bytes>";
 
-const normalizeManifest = (text: string): unknown => {
-	const manifest = JSON.parse(text);
+/** Fails the case, naming what in the new output did not hold. */
+const check: (holds: boolean, message: string) => asserts holds = (holds, message) => {
+	if (!holds) throw new Error(`conformance: ${message}`);
+};
+
+/** Whether `actual` holds exactly the keys of `expected`, in its order. */
+const sameKeys = (actual: object, expected: ReadonlyArray<string>): boolean =>
+	JSON.stringify(Object.keys(actual)) === JSON.stringify(expected);
+
+/** The name npm gives a version's tarball: the package's name without its scope, and the version. */
+const npmFilename = (name: string, version: string): string =>
+	`${name.slice(name.lastIndexOf("/") + 1)}-${version}.tgz`;
+
+/**
+ * Where a bundle of one ecosystem in `layout` keeps npm's tarball: the
+ * registry's own path, or in `flat` the name with its scope's `/` as `-`.
+ */
+const npmPath = (name: string, version: string, layout: string): string =>
+	layout === "flat"
+		? `${name.replace("/", "-")}@${version}.tgz`
+		: `${name}/-/${npmFilename(name, version)}`;
+
+/**
+ * One npm file as manifest v2 and `--json` write it, checked in full: its keys,
+ * in order, and the name and path the package's identity and the layout give
+ * it. Every replayed file carries an `integrity` and no `shasum`, and only a
+ * downloaded one has `bytes`. The URL and checksum are left to the frozen
+ * comparison they are mapped onto.
+ */
+const splitFile = (
+	file: ManifestFile,
+	pkg: { readonly name: string; readonly version: string },
+	layout: string,
+	downloaded: boolean,
+) => {
+	const { filename, path, url, bytes, ...digests } = file;
+	const named = `${pkg.name}@${pkg.version}`;
+	check(
+		sameKeys(file, ["filename", "path", "url", "integrity", ...(downloaded ? ["bytes"] : [])]),
+		`${named}'s file keys ${Object.keys(file).join(", ")}`,
+	);
+	check(filename === npmFilename(pkg.name, pkg.version), `${named}'s file is named ${filename}`);
+	check(path === npmPath(pkg.name, pkg.version, layout), `${named}'s file is at ${path}`);
+	return { path, url, bytes, digests };
+};
+
+/** The keys a v2 manifest holds, in order. */
+const MANIFEST_KEYS = [
+	"manifestVersion",
+	"tool",
+	"createdAt",
+	"registries",
+	"requested",
+	"roots",
+	"options",
+	"packages",
+	"warnings",
+	"totals",
+];
+
+/**
+ * Manifest v2, written back as the v1 these snapshots recorded, after checking
+ * what v2 added.
+ *
+ * Version 2 changed the shape and kept every npm fact, so the facts are
+ * compared as strictly as before: each file's path, URL, checksum and size,
+ * each package's reasons, the registry, the options and the totals. What v2
+ * added is checked here, by name, and is the only thing dropped: the version
+ * number, each package's `ecosystem`, its files grouped under it with their
+ * `filename`, a `registry` on a package another registry answered for, and
+ * `options.platformThreshold`. An npm package has one file, so it maps onto
+ * the one v1 entry.
+ */
+const asVersion1 = (manifest: BundleManifest) => {
+	check(manifest.manifestVersion === 2, `manifest version ${manifest.manifestVersion}`);
+	check(sameKeys(manifest, MANIFEST_KEYS), `manifest keys ${Object.keys(manifest).join(", ")}`);
+	const { npm: registry, ...others } = manifest.registries;
+	check(
+		registry !== undefined && Object.keys(others).length === 0,
+		"registries other than npm's",
+	);
+	check(sameKeys(registry, ["url"]), "npm's registry entry is not { url }");
+
+	const npm = registry.url;
+	const { platformThreshold, ...options } = manifest.options;
+	check(
+		JSON.stringify(platformThreshold) === JSON.stringify({ mb: 250, source: "default" }),
+		`platformThreshold ${JSON.stringify(platformThreshold)}`,
+	);
+
+	const packages = manifest.packages.map((entry: ManifestEntry) => {
+		const answered = "registry" in entry;
+		check(
+			sameKeys(entry, [
+				"ecosystem",
+				"name",
+				"version",
+				...(answered ? ["registry"] : []),
+				"reasons",
+				"files",
+			]),
+			`package keys ${Object.keys(entry).join(", ")}`,
+		);
+		check(entry.ecosystem === "npm", `${entry.name} is in ${entry.ecosystem}`);
+		check(!answered || entry.registry !== npm, `${entry.name} names npm's registry again`);
+		const [file] = entry.files;
+		check(
+			file !== undefined && entry.files.length === 1,
+			`${entry.name} has ${entry.files.length} files`,
+		);
+
+		const { path, url, bytes, digests } = splitFile(file, entry, options.layout, true);
+		return {
+			name: entry.name,
+			version: entry.version,
+			path,
+			tarball: url,
+			...digests,
+			bytes,
+			reasons: entry.reasons,
+		};
+	});
+
 	return {
-		...manifest,
+		manifestVersion: 1,
+		tool: manifest.tool,
+		createdAt: manifest.createdAt,
+		registry: { kind: "npm", url: npm },
+		requested: manifest.requested,
+		roots: manifest.roots,
+		options,
+		packages,
+		warnings: manifest.warnings,
+		totals: manifest.totals,
+	};
+};
+
+const normalizeManifest = (manifest: BundleManifest): unknown => {
+	const recorded = asVersion1(manifest);
+	return {
+		...recorded,
 		createdAt: NOW,
-		tool: { ...manifest.tool, version: TOOL },
+		tool: { ...recorded.tool, version: TOOL },
 	};
 };
 
@@ -68,10 +206,16 @@ const normalizeManifest = (text: string): unknown => {
 const normalizeGuide = (text: string): string =>
 	text.replace(/^Created .* by packall .*$/mu, `Created ${NOW} by packall ${TOOL}.`);
 
-const describeBytes = (path: string, bytes: Uint8Array): FileDescription => {
+/** Every manifest the run wrote, loose or inside an archive, as it wrote it. */
+type Manifests = Array<BundleManifest>;
+
+const describeBytes = (path: string, bytes: Uint8Array, manifests: Manifests): FileDescription => {
 	const text = () => new TextDecoder().decode(bytes);
-	if (path.endsWith(MANIFEST_FILE))
-		return { kind: "manifest", manifest: normalizeManifest(text()) };
+	if (path.endsWith(MANIFEST_FILE)) {
+		const manifest: BundleManifest = JSON.parse(text());
+		manifests.push(manifest);
+		return { kind: "manifest", manifest: normalizeManifest(manifest) };
+	}
 	if (path.endsWith(README_FILE)) return { kind: "guide", text: normalizeGuide(text()) };
 	return { kind: "file", bytes: bytes.byteLength, sha256: sha256(bytes) };
 };
@@ -83,7 +227,10 @@ const describeBytes = (path: string, bytes: Uint8Array): FileDescription => {
  * input differently, so the file's hash would be a test of the compressor.
  * What the bundle promises is the tree inside, which this reads back.
  */
-const describeArchive = async (path: string): Promise<ReadonlyArray<EntryDescription>> => {
+const describeArchive = async (
+	path: string,
+	manifests: Manifests,
+): Promise<ReadonlyArray<EntryDescription>> => {
 	const read = await Effect.runPromise(
 		Stream.make(new Uint8Array(gunzipSync(await readFile(path)))).pipe(
 			Stream.pipeThroughChannel(Tar.decode()),
@@ -115,7 +262,7 @@ const describeArchive = async (path: string): Promise<ReadonlyArray<EntryDescrip
 		// promises.
 		header.type === "Directory"
 			? { path: header.path, kind: "directory" }
-			: Object.assign({ path: header.path }, describeBytes(header.path, bytes)),
+			: Object.assign({ path: header.path }, describeBytes(header.path, bytes, manifests)),
 	);
 
 	return entries.toSorted((left, right) => left.path.localeCompare(right.path));
@@ -147,6 +294,7 @@ export const describeRun = async (
 	readonly tree: Record<string, FileDescription>;
 }> => {
 	const files = new Map<string, { readonly bytes: number; readonly gzip: boolean }>();
+	const manifests: Manifests = [];
 	const described = await Promise.all(
 		(await walk(output.outDir)).map(async (path) => {
 			const key = relative(output.outDir, path).split(sep).join("/");
@@ -168,8 +316,8 @@ export const describeRun = async (
 			files.set(path, { bytes: bytes.byteLength, gzip });
 
 			const description: FileDescription = gzip
-				? { kind: "archive", entries: await describeArchive(path) }
-				: describeBytes(path, bytes);
+				? { kind: "archive", entries: await describeArchive(path, manifests) }
+				: describeBytes(path, bytes, manifests);
 			return [key, description] as const;
 		}),
 	);
@@ -177,7 +325,10 @@ export const describeRun = async (
 
 	return {
 		requests: countRequests(output.requests),
-		stdout: output.stdout === "" ? null : describeJson(output.stdout, output.outDir, files),
+		stdout:
+			output.stdout === ""
+				? null
+				: describeJson(output.stdout, output.outDir, files, manifests),
 		stderr: describeText(output.stderr, output.outDir, files),
 		tree,
 	};
@@ -227,6 +378,77 @@ const countRequests = (requests: ReadonlyArray<string>): Record<string, number> 
 };
 
 /**
+ * `--json` without the fields it gained beside manifest v2, after checking
+ * them: `ecosystem` on each root and package, and each package's `files`.
+ *
+ * An npm package's one file repeats its `tarball` and `integrity`, and its
+ * entry in every manifest the run wrote that holds the package. A dry run
+ * downloads nothing, so its files have no `bytes`. Everything else `--json`
+ * held stays and is compared as recorded.
+ */
+const withoutAdditions = <
+	Json extends {
+		readonly dryRun: boolean;
+		readonly layout: string;
+		readonly roots: ReadonlyArray<{ readonly ecosystem: string; readonly raw: string }>;
+		readonly packages: ReadonlyArray<{
+			readonly ecosystem: string;
+			readonly name: string;
+			readonly version: string;
+			readonly integrity: string | null;
+			readonly tarball: string | null;
+			readonly files: ReadonlyArray<ManifestFile>;
+		}>;
+	},
+>(
+	json: Json,
+	manifests: Manifests,
+) => {
+	const roots = json.roots.map((root) => {
+		const { ecosystem, ...rest } = root;
+		check(ecosystem === "npm", `root ${root.raw} is in ${ecosystem}`);
+		return rest;
+	});
+
+	const packages = json.packages.map((pkg) => {
+		const { ecosystem, files, ...rest } = pkg;
+		const named = `${pkg.name}@${pkg.version}`;
+		const [file] = files;
+		check(ecosystem === "npm", `${named} is in ${ecosystem}`);
+		check(
+			file !== undefined && files.length === 1,
+			`${named} has ${files.length} files in --json`,
+		);
+
+		const { url, digests } = splitFile(file, pkg, json.layout, !json.dryRun);
+		check(url === pkg.tarball, `${named}'s file is ${url}, its tarball ${pkg.tarball}`);
+		check(
+			(digests["integrity"] ?? null) === pkg.integrity,
+			`${named}'s file has integrity ${String(digests["integrity"])}, the package ${pkg.integrity}`,
+		);
+
+		const recorded = manifests.flatMap((manifest) =>
+			manifest.packages.filter(
+				(entry) =>
+					entry.ecosystem === ecosystem &&
+					entry.name === pkg.name &&
+					entry.version === pkg.version,
+			),
+		);
+		check(json.dryRun || recorded.length > 0, `no manifest holds ${named}`);
+		for (const entry of recorded) {
+			check(
+				JSON.stringify(entry.files) === JSON.stringify(files),
+				`${named}'s files in --json are not the manifest's`,
+			);
+		}
+		return rest;
+	});
+
+	return { ...json, roots, packages };
+};
+
+/**
  * `--json`, checked against the files it describes and then stripped of the two
  * figures the run decides rather than the input.
  *
@@ -237,8 +459,13 @@ const countRequests = (requests: ReadonlyArray<string>): Record<string, number> 
  * unchecked left the contract open: reporting a wrong file name and a negative
  * length for every artifact passed all 29 cases.
  */
-const describeJson = (text: string, outDir: string, files: Files): unknown => {
-	const json = JSON.parse(text);
+const describeJson = (
+	text: string,
+	outDir: string,
+	files: Files,
+	manifests: Manifests,
+): unknown => {
+	const json = withoutAdditions(JSON.parse(text), manifests);
 	const artifacts: ReadonlyArray<{
 		readonly kind: ArtifactKind;
 		readonly path: string;

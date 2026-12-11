@@ -16,6 +16,8 @@ import {
 	Layout,
 	nestsByEcosystem,
 	outputEntries,
+	packageFiles,
+	packageKey,
 } from "@packall/core";
 import { cliConfig } from "./configs/cli.config.js";
 import type { FlagDescriptor, FlagDescriptors, FlagType } from "./descriptors.js";
@@ -526,7 +528,10 @@ const platformFilesJson = (files: PlatformFiles | undefined) =>
 					bounded: files.bounded,
 					unknown: files.unknown,
 					files: files.files,
-					threshold: { mb: files.threshold, given: files.thresholdGiven },
+					threshold: {
+						mb: files.threshold,
+						source: files.thresholdGiven ? "explicit" : "default",
+					},
 					platforms: files.platforms,
 				},
 			};
@@ -540,8 +545,9 @@ export const toJson = (
 	options: BundleContext,
 	elapsedMs: number,
 	warnings: ReadonlyArray<string> = [],
-): string =>
-	JSON.stringify(
+): string => {
+	const filesByKey = packageFiles(result.resolution, options, result.sizes);
+	return JSON.stringify(
 		{
 			ok: true,
 			dryRun: result.dryRun,
@@ -555,6 +561,7 @@ export const toJson = (
 				artifactBytes: result.artifacts.reduce((sum, artifact) => sum + artifact.bytes, 0),
 			},
 			roots: result.resolution.roots.map((root) => ({
+				ecosystem: root.ecosystem,
 				name: root.spec.name,
 				raw: root.spec.raw,
 				versions: root.versions,
@@ -562,23 +569,20 @@ export const toJson = (
 			})),
 			artifacts: result.artifacts,
 			packages: result.resolution.packages.map((pkg) => {
-				const ecosystem = ecosystemOf(pkg.ecosystem, options.ecosystems);
-				const files = pkg.manifest.dists.map((dist) => {
-					// The same string the bundle's manifest records for the file.
-					const { integrity } = ecosystem.manifestEntry(dist);
-					return {
-						integrity: typeof integrity === "string" ? integrity : null,
-						tarball: dist.tarball,
-					};
-				});
+				const files =
+					filesByKey.get(packageKey(pkg.ecosystem, pkg.name, pkg.version)) ?? [];
 				// One pair of fields cannot describe several files, so a package
 				// with more than one has `null` in both.
 				const only = files.length === 1 ? files[0] : undefined;
+				const integrity = only?.["integrity"];
+				const [dist] = pkg.manifest.dists;
 				return {
+					ecosystem: pkg.ecosystem,
 					name: pkg.name,
 					version: pkg.version,
-					integrity: only?.integrity ?? null,
-					tarball: only?.tarball ?? null,
+					integrity: typeof integrity === "string" ? integrity : null,
+					tarball: only === undefined || dist === undefined ? null : dist.tarball,
+					files,
 				};
 			}),
 			unverified: printedUnverified(result, options),
@@ -591,6 +595,7 @@ export const toJson = (
 		null,
 		2,
 	);
+};
 
 /**
  * Renders a failure.

@@ -430,6 +430,27 @@ const archived = async (path: string): Promise<ReadonlyArray<string>> =>
 		.flat()
 		.toSorted();
 
+/** The `--json` a run printed, without the lines before it. */
+const jsonOf = (printed: string) => JSON.parse(printed.slice(printed.indexOf("{")));
+
+/** The manifest in the gzipped tar at `path`, parsed. */
+const archivedManifest = async (path: string) => {
+	const texts = await Effect.runPromise(
+		Stream.make(new Uint8Array(gunzipSync(await readFile(path)))).pipe(
+			Stream.pipeThroughChannel(Tar.decode()),
+			Stream.mapEffect(({ header, body }) =>
+				Effect.map(Stream.runCollect(body), (chunks) =>
+					header.path === "bundle-manifest.json"
+						? [new TextDecoder().decode(Buffer.concat(chunks))]
+						: [],
+				),
+			),
+			Stream.runCollect,
+		),
+	);
+	return JSON.parse(texts.flat().join(""));
+};
+
 /** The lines a dry run prints under "Would write in", trimmed. */
 const plannedEntries = (printed: string): ReadonlyArray<string> => {
 	const lines = printed.split("\n");
@@ -470,7 +491,11 @@ describe("the output of a run with npm and PyPI packages", () => {
 		const guide = await readFile(join(out, "IMPORT.md"), "utf8");
 
 		expect
-			.soft(manifest.packages.map((entry: { path: string }) => entry.path))
+			.soft(
+				manifest.packages.flatMap((entry: { files: ReadonlyArray<{ path: string }> }) =>
+					entry.files.map((file) => file.path),
+				),
+			)
 			.toEqual(["npm/ms/-/ms-1.0.0.tgz", `pypi/simple/demo/${WHEEL}`]);
 		expect
 			.soft(guide)
@@ -527,6 +552,112 @@ describe("the output of a run with npm and PyPI packages", () => {
 
 			expect.soft(printed).toContain("Would write in");
 			expect.soft(plannedEntries(printed)).toEqual(top);
+		},
+	);
+});
+
+describe("the manifest and --json of a run with npm and PyPI packages", () => {
+	const specs = ["ms", "pypi:demo==1.0"];
+	const sha256 = createHash("sha256").update(wheel).digest("hex");
+
+	it("keys the registries by ecosystem, and writes one entry for each package with its files", async () => {
+		const out = join(dir, "out");
+		await run(bundleCommand, [...specs, "--layout", "dir", "--out", out]);
+		const manifest = JSON.parse(await readFile(join(out, "bundle-manifest.json"), "utf8"));
+
+		expect.soft(manifest.manifestVersion).toBe(2);
+		expect.soft(manifest.registries).toStrictEqual({
+			npm: { url: RC },
+			pypi: { url: DEFAULT_INDEX },
+		});
+		expect.soft(manifest.packages).toStrictEqual([
+			{
+				ecosystem: "npm",
+				name: "ms",
+				version: "1.0.0",
+				reasons: ["root:ms@latest"],
+				files: [
+					{
+						filename: "ms-1.0.0.tgz",
+						path: "npm/ms/-/ms-1.0.0.tgz",
+						url: `${RC}ms/-/x-1.0.0.tgz`,
+						bytes: expect.any(Number),
+					},
+				],
+			},
+			{
+				ecosystem: "pypi",
+				name: "demo",
+				version: "1.0",
+				reasons: ["root:pypi:demo==1.0"],
+				files: [
+					{
+						filename: WHEEL,
+						path: `pypi/simple/demo/${WHEEL}`,
+						url: wheelUrl,
+						hashes: { sha256 },
+						tags: ["py3-none-any"],
+						bytes: wheel.byteLength,
+					},
+				],
+			},
+		]);
+		expect.soft(manifest.totals.packages).toBe(2);
+	});
+
+	it.each(["dir", "single", "flat", "per-spec"] as const)(
+		"lists in --json under %s the files the manifest records, and their bytes only once downloaded",
+		async (layout) => {
+			const out = join(dir, "out");
+			const dry = jsonOf(
+				(await run(bundleCommand, [...specs, "--layout", layout, "--json", "--dry-run"]))
+					.printed,
+			);
+			const actual = jsonOf(
+				(await run(bundleCommand, [...specs, "--layout", layout, "--out", out, "--json"]))
+					.printed,
+			);
+			const manifests =
+				layout === "per-spec"
+					? [
+							await archivedManifest(join(out, "ms@1.0.0.tgz")),
+							await archivedManifest(join(out, "pypi+demo==1.0.tgz")),
+						]
+					: layout === "single"
+						? [await archivedManifest(join(out, "bundle.tgz"))]
+						: [JSON.parse(await readFile(join(out, "bundle-manifest.json"), "utf8"))];
+
+			expect
+				.soft(actual.roots.map((root: { ecosystem: string }) => root.ecosystem))
+				.toEqual(["npm", "pypi"]);
+			expect
+				.soft(
+					actual.packages.map(
+						(pkg: { ecosystem: string; tarball: string; integrity: string | null }) => [
+							pkg.ecosystem,
+							pkg.tarball,
+							pkg.integrity,
+						],
+					),
+				)
+				.toEqual([
+					["npm", `${RC}ms/-/x-1.0.0.tgz`, null],
+					["pypi", wheelUrl, null],
+				]);
+			expect
+				.soft(actual.packages.map((pkg: { files: unknown }) => pkg.files))
+				.toStrictEqual(
+					manifests.flatMap((manifest) =>
+						manifest.packages.map((entry: { files: unknown }) => entry.files),
+					),
+				);
+			expect
+				.soft(dry.packages.map((pkg: { files: unknown }) => pkg.files))
+				.toStrictEqual(
+					actual.packages.map((pkg: { files: ReadonlyArray<Record<string, unknown>> }) =>
+						pkg.files.map(({ bytes: _, ...file }) => file),
+					),
+				);
 		},
 	);
 });

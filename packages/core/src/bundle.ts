@@ -63,6 +63,11 @@ export type BundleResult = {
 	readonly unverified: ReadonlyArray<PackageKey>;
 	/** How many files of each package in `unverified` have an empty `hashes`. */
 	readonly unverifiedFiles: ReadonlyMap<PackageKey, number>;
+	/**
+	 * Bytes on disk of each package's files, by package key, in the order of
+	 * its `dists`. Absent from a dry run, which downloads nothing.
+	 */
+	readonly sizes?: ReadonlyMap<PackageKey, ReadonlyArray<number>> | undefined;
 	readonly dryRun: boolean;
 };
 
@@ -122,7 +127,8 @@ type EmitInput = {
 	/** Whether the run holds more than one ecosystem, so `packagesDir` keeps each one's files apart. */
 	readonly nested: boolean;
 	readonly report: { readonly sizes: ReadonlyMap<PackageKey, ReadonlyArray<number>> };
-	readonly registryInfo: { readonly kind: string; readonly url: string };
+	/** The registry the manifest names for each ecosystem, by ecosystem id. */
+	readonly registries: ReadonlyMap<string, string>;
 };
 
 /** One archive `per-spec` layout will write: a root, at one of its versions. */
@@ -393,6 +399,30 @@ export const outputEntries = (
 	return [...entries].toSorted();
 };
 
+/**
+ * The registry the manifest names for each ecosystem a root resolved in, in
+ * root order: the first one on the list of that ecosystem's first root. A run
+ * with no roots names the default ecosystem's first registry.
+ */
+const manifestRegistries = (
+	resolution: Resolution,
+	options: BundleContext,
+): Effect.Effect<ReadonlyMap<string, string>, never, Registries> =>
+	Effect.gen(function* () {
+		const firstNames = new Map<string, string>();
+		for (const root of resolution.roots) {
+			if (!firstNames.has(root.ecosystem)) firstNames.set(root.ecosystem, root.spec.name);
+		}
+		if (firstNames.size === 0) firstNames.set(options.ecosystems.default.id, "");
+
+		const registries = new Map<string, string>();
+		for (const [ecosystem, name] of firstNames) {
+			const [first] = (yield* registryFor(ecosystem)).candidates(name);
+			registries.set(ecosystem, first);
+		}
+		return registries;
+	});
+
 const runBundle = (
 	resolution: Resolution,
 	options: BundleContext,
@@ -422,20 +452,13 @@ const runBundle = (
 
 		yield* Progress.emit({ _tag: "PhaseStarted", phase: Phase.Archive });
 
-		// The manifest names one registry: the first one on the list of the
-		// first package asked for. Other packages may have come from another,
-		// or from another ecosystem's.
-		const [firstRoot] = resolution.roots;
-		const registry = yield* registryFor(firstRoot?.ecosystem ?? options.ecosystems.default.id);
-		const [headerRegistry] = registry.candidates(firstRoot?.spec.name ?? "");
-
 		const input: EmitInput = {
 			resolution,
 			options,
 			packagesDir,
 			nested,
 			report,
-			registryInfo: { kind: registry.kind, url: headerRegistry },
+			registries: yield* manifestRegistries(resolution, options),
 		};
 
 		const artifacts = yield* emit(input, staging);
@@ -449,6 +472,7 @@ const runBundle = (
 			downloadedBytes: report.totalBytes,
 			unverified: report.unverified,
 			unverifiedFiles: report.unverifiedFiles,
+			sizes: report.sizes,
 			dryRun: false,
 		};
 	});
@@ -498,7 +522,7 @@ const emitSingle = (
 			resolution: input.resolution,
 			included: input.resolution.packages,
 			options: input.options,
-			registryInfo: input.registryInfo,
+			registries: input.registries,
 			sizes: input.report.sizes,
 		});
 
@@ -537,7 +561,7 @@ const emitDirectory = (
 			resolution: input.resolution,
 			included: input.resolution.packages,
 			options: input.options,
-			registryInfo: input.registryInfo,
+			registries: input.registries,
 			sizes: input.report.sizes,
 		});
 
@@ -608,7 +632,7 @@ const emitFlat = (
 			resolution: input.resolution,
 			included: input.resolution.packages,
 			options: input.options,
-			registryInfo: input.registryInfo,
+			registries: input.registries,
 			sizes: input.report.sizes,
 		});
 
@@ -715,7 +739,7 @@ const emitPerSpec = (
 				},
 				included,
 				options: input.options,
-				registryInfo: input.registryInfo,
+				registries: input.registries,
 				sizes: input.report.sizes,
 			});
 
@@ -812,7 +836,7 @@ const writeBundleMetadata = (input: {
 	readonly resolution: Resolution;
 	readonly included: ReadonlyArray<ResolvedPackage>;
 	readonly options: BundleContext;
-	readonly registryInfo: { readonly kind: string; readonly url: string };
+	readonly registries: ReadonlyMap<string, string>;
 	readonly sizes: ReadonlyMap<PackageKey, ReadonlyArray<number>>;
 }): Effect.Effect<void, PlatformError, FileSystem.FileSystem | Path.Path> =>
 	Effect.gen(function* () {
@@ -824,7 +848,7 @@ const writeBundleMetadata = (input: {
 			resolution: input.resolution,
 			included: input.included,
 			options: input.options,
-			registry: input.registryInfo,
+			registries: input.registries,
 			toolVersion: input.options.toolVersion,
 			sizes: input.sizes,
 			createdAt,

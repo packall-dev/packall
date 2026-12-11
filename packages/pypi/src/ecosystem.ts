@@ -73,6 +73,11 @@ import {
 export type PypiManifestEntry = {
 	/** Each digest the index published for the file, by algorithm: `{ sha256: "…" }`. */
 	readonly hashes: Readonly<Record<string, string>>;
+	/**
+	 * A wheel's tags as its file name spells them, each compressed tag set
+	 * expanded: `["py2-none-any", "py3-none-any"]`. Absent for any other file.
+	 */
+	readonly tags?: ReadonlyArray<string> | undefined;
 };
 
 export type PypiEcosystemOptions = {
@@ -946,10 +951,14 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 		return importGuideSection(layout, packageCount, directory);
 	}
 
-	/** The file's digests, as the index published them. */
+	/** The file's digests, as the index published them, and a wheel's tags. */
 	manifestEntry(dist: PackageDist): PypiManifestEntry {
+		const tags = wheelTags(dist.filename);
 		return {
 			hashes: Object.fromEntries(dist.hashes.map((hash) => [hash.algorithm, hash.digest])),
+			...(tags === undefined
+				? {}
+				: { tags: tags.map((tag) => `${tag.python}-${tag.abi}-${tag.platform}`) }),
 		};
 	}
 }

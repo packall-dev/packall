@@ -27,14 +27,32 @@ packall ms@2.1.3 --dry-run --json
 		"artifacts": 0,
 		"artifactBytes": 0
 	},
-	"roots": [{ "name": "ms", "raw": "ms@2.1.3", "versions": ["2.1.3"], "closureSize": 1 }],
+	"roots": [
+		{
+			"ecosystem": "npm",
+			"name": "ms",
+			"raw": "ms@2.1.3",
+			"versions": ["2.1.3"],
+			"closureSize": 1
+		}
+	],
 	"artifacts": [],
 	"packages": [
 		{
+			"ecosystem": "npm",
 			"name": "ms",
 			"version": "2.1.3",
 			"integrity": "sha512-6Flzub…",
-			"tarball": "https://registry.npmjs.org/ms/-/ms-2.1.3.tgz"
+			"tarball": "https://registry.npmjs.org/ms/-/ms-2.1.3.tgz",
+			"files": [
+				{
+					"filename": "ms-2.1.3.tgz",
+					"path": "ms/-/ms-2.1.3.tgz",
+					"url": "https://registry.npmjs.org/ms/-/ms-2.1.3.tgz",
+					"integrity": "sha512-6Flzub…",
+					"shasum": "574c8138ce1d2b5861f0b44579dbadd60c6615b2"
+				}
+			]
 		}
 	],
 	"unverified": [],
@@ -44,18 +62,18 @@ packall ms@2.1.3 --dry-run --json
 
 ## Fields
 
-| Field              |                                                                                                                                                                            |
-| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ok`               | Always `true`. A failed run writes nothing to stdout and exits `1`.                                                                                                        |
-| `dryRun`           | Whether the run used `--dry-run`.                                                                                                                                          |
-| `outDir`, `layout` | The options the run used.                                                                                                                                                  |
-| `totals`           | Package count, bytes downloaded, artifact count, total artifact bytes.                                                                                                     |
-| `roots`            | One entry per requested spec: the name, the spec as written, the versions it resolved to, and the size of its closure.                                                     |
-| `artifacts`        | The files written — `kind`, `path`, `bytes`, `packageCount`, and the `spec`/`version` for `per-spec`. Empty on a dry run.                                                  |
-| `packages`         | Every package in the closure. A package with one file has its `tarball` URL and its `integrity` string, if any. For a package with multiple files, both fields are `null`. |
-| `unverified`       | Packages with a downloaded file for which the backend supplied no checksum. With multiple files, the entry gives the count, for example `demo@1.0.0 (1/3)`.                |
-| `warnings`         | Anything the run reported but did not fail on — skipped `workspace:` entries, unreachable optional platforms.                                                              |
-| `platformFiles`    | Size measurement included when the run's platform-specific files exceed the threshold. See below.                                                                          |
+| Field              |                                                                                                                                                                                                                |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ok`               | Always `true`. A failed run writes nothing to stdout and exits `1`.                                                                                                                                            |
+| `dryRun`           | Whether the run used `--dry-run`.                                                                                                                                                                              |
+| `outDir`, `layout` | The options the run used.                                                                                                                                                                                      |
+| `totals`           | Package count, bytes downloaded, artifact count, total artifact bytes.                                                                                                                                         |
+| `roots`            | One entry per requested spec: its ecosystem, the name, the spec as written, the versions it resolved to, and the size of its closure.                                                                          |
+| `artifacts`        | The files written — `kind`, `path`, `bytes`, `packageCount`, and the `spec`/`version` for `per-spec`. Empty on a dry run.                                                                                      |
+| `packages`         | Every package in the closure, with its ecosystem and its `files`. A package with one file has its `tarball` URL and its `integrity` string, if any. For a package with multiple files, both fields are `null`. |
+| `unverified`       | Packages with a downloaded file for which the backend supplied no checksum. With multiple files, the entry gives the count, for example `demo@1.0.0 (1/3)`.                                                    |
+| `warnings`         | Anything the run reported but did not fail on — skipped `workspace:` entries, unreachable optional platforms.                                                                                                  |
+| `platformFiles`    | Size measurement included when the run's platform-specific files exceed the threshold. See below.                                                                                                              |
 
 <Callout type="info">
 	`--json` implies `--quiet` and turns off prompting, so a run with `--json` never blocks and
@@ -69,10 +87,22 @@ only known sizes, `bounded` lists the ecosystem IDs that contributed upper bound
 counts files with neither a size nor a bound. `files` counts all platform-specific files.
 `exact` means all sizes are known, and `complete` means every file has a size or an upper bound.
 
-`threshold.mb` is the threshold in megabytes, and `threshold.given` records whether you passed
-it explicitly. Each entry in `platforms` has a `platform`, `bytes`, `exact` and `complete` for
-the platform-specific files the bundle would keep with that platform alone. A file can count
-under more than one platform.
+`threshold.mb` is the threshold in megabytes. `threshold.source` is `explicit` when you passed
+`--platform-threshold` and `default` when you did not, the same values `bundle-manifest.json`
+records in `options.platformThreshold`. Each entry in `platforms` has a `platform`, `bytes`,
+`exact` and `complete` for the platform-specific files the bundle would keep with that platform
+alone. A file can count under more than one platform.
+
+## Package files
+
+Each entry in a package's `files` is the entry the bundle's manifest records for that file: its
+`filename`, its `path` in the bundle, its advertised `url`, and the checksums its registry
+supplied, under the keys its ecosystem uses. npm records `integrity` and `shasum`; PyPI records
+`hashes`, keyed by algorithm, and a wheel's `tags`. A run that downloads the file adds its `bytes`,
+and a dry run leaves them out.
+
+A file's `url` follows the manifest's rule: it has no user name or password, and is `<redacted>` when
+it cannot be parsed as a URL. A package's `tarball` is the URL as advertised.
 
 ## Failures
 

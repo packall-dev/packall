@@ -180,7 +180,7 @@ describe("downloading a file whose integrity cannot be checked", () => {
 		const result = await run(given.published, true);
 
 		expect(result.manifest).toMatchObject({
-			packages: [{ name: "demo", ...given.published }],
+			packages: [{ name: "demo", files: [given.published] }],
 		});
 	});
 });

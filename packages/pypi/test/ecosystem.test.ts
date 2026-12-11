@@ -484,8 +484,15 @@ describe("files", () => {
 		]);
 	});
 
-	it("records the file's digests by algorithm", () => {
-		expect(pypi.manifestEntry(wheel)).toEqual({ hashes: { sha256: "70761cfe" } });
+	it.each([
+		[wheel.filename, { hashes: { sha256: "70761cfe" }, tags: ["py3-none-any"] }],
+		[
+			"six-1.16.0-py2.py3-none-any.whl",
+			{ hashes: { sha256: "70761cfe" }, tags: ["py2-none-any", "py3-none-any"] },
+		],
+		[sdist.filename, { hashes: { sha256: "70761cfe" } }],
+	])("records the digests of %s by algorithm, and a wheel's tags", (filename, entry) => {
+		expect(pypi.manifestEntry({ ...wheel, filename })).toStrictEqual(entry);
 	});
 
 	it.each([

@@ -567,12 +567,101 @@ describe("toJson", () => {
 			artifactBytes: 2_500_000,
 		});
 		expect(parsed.roots[0]).toEqual({
+			ecosystem: "npm",
 			name: "react",
 			raw: "react@18.2.0",
 			versions: ["18.2.0"],
 			closureSize: 2,
 		});
 		expect(parsed.packages[0].integrity).toBe("sha512-abc");
+	});
+
+	it.each([
+		["a run", result({ sizes: new Map([["npm:react@18.2.0", [2_400_000]]]) }), 2_400_000],
+		["a dry run", result({ dryRun: true, artifacts: [], downloadedBytes: 0 }), undefined],
+	])("lists each package's files in %s, beside its tarball and integrity", (_, run, bytes) => {
+		const parsed = JSON.parse(toJson(run, options, 12_000));
+
+		expect(parsed.packages).toStrictEqual([
+			{
+				ecosystem: "npm",
+				name: "react",
+				version: "18.2.0",
+				integrity: "sha512-abc",
+				tarball: "https://r/react.tgz",
+				files: [
+					{
+						filename: "react-18.2.0.tgz",
+						path: "react/-/react-18.2.0.tgz",
+						url: "https://r/react.tgz",
+						integrity: "sha512-abc",
+						...(bytes === undefined ? {} : { bytes }),
+					},
+				],
+			},
+		]);
+	});
+
+	it.each([
+		["https://user:secret@r/react.tgz", "https://r/react.tgz"],
+		["https://user:secret@[r/react.tgz", "<redacted>"],
+	])(
+		"writes a file's url %s as %s, and leaves the legacy tarball as advertised",
+		(tarball, url) => {
+			const run = result({
+				resolution: resolutionOf([
+					{
+						ecosystem: "npm",
+						name: "react",
+						version: "18.2.0",
+						manifest: {
+							name: "react",
+							version: "18.2.0",
+							edges: [],
+							metadata: {},
+							dists: [{ ...reactDist, tarball }],
+						},
+						registry: "https://registry.npmjs.org/",
+						reasons: [{ _tag: "Root", spec: "react@18.2.0" }],
+					},
+				]),
+			});
+			const [pkg] = JSON.parse(toJson(run, options, 12_000)).packages;
+
+			expect.soft(pkg.files[0].url).toBe(url);
+			expect.soft(pkg.tarball).toBe(tarball);
+		},
+	);
+
+	it.each([
+		[false, "default"],
+		[true, "explicit"],
+	])("reports thresholdGiven %s as the threshold's source %s", (thresholdGiven, source) => {
+		const base = result();
+		const run = result({
+			resolution: {
+				...base.resolution,
+				platformFiles: {
+					files: 2,
+					bytes: 300_000_000,
+					exactBytes: 300_000_000,
+					exact: true,
+					complete: true,
+					bounded: [],
+					unknown: 0,
+					ecosystems: ["npm"],
+					platforms: [],
+					threshold: 250,
+					thresholdGiven,
+					exceeded: true,
+				},
+			},
+		});
+
+		expect(JSON.parse(toJson(run, options, 12_000)).platformFiles.threshold).toStrictEqual({
+			mb: 250,
+			source,
+		});
 	});
 
 	it("lists unverified packages as the run prints them, not by key", () => {
@@ -610,9 +699,25 @@ describe("toJson", () => {
 		});
 		const parsed = JSON.parse(toJson(several, options, 12_000));
 
-		expect
-			.soft(parsed.packages)
-			.toEqual([{ name: "react", version: "18.2.0", integrity: null, tarball: null }]);
+		expect.soft(parsed.packages).toEqual([
+			{
+				ecosystem: "npm",
+				name: "react",
+				version: "18.2.0",
+				integrity: null,
+				tarball: null,
+				files: [
+					expect.objectContaining({
+						url: "https://r/react.tgz",
+						integrity: "sha512-abc",
+					}),
+					expect.objectContaining({
+						url: "https://r/react.whl",
+						integrity: "sha512-abc",
+					}),
+				],
+			},
+		]);
 		expect.soft(parsed.totals.packages).toBe(1);
 		expect.soft(parsed.unverified).toEqual(["react@18.2.0 (1/2)"]);
 	});
