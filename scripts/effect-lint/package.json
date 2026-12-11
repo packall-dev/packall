@@ -1,0 +1,9 @@
+{
+	"name": "@packall/effect-lint",
+	"private": true,
+	"devDependencies": {
+		"@effect/tsgo": "0.76.2",
+		"oxlint": "1.97.0",
+		"oxlint-tsgolint": "7.0.2009"
+	}
+}

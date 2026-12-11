@@ -4,6 +4,14 @@
 	// on the same line, e.g. `@knipignore Read by the docs generator`.
 	"tags": ["-knipignore"],
 	"workspaces": {
+		".": {
+			// Plugin identifier read by Effect's native language server.
+			"ignoreDependencies": ["@effect/language-service"],
+		},
+		"scripts/effect-lint": {
+			// The Effect wrapper resolves these pinned binaries from this workspace.
+			"ignoreDependencies": ["oxlint", "oxlint-tsgolint"],
+		},
 		"packages/cli-core": {
 			// Never imported. Listed to pin the version `@effect/platform-node` resolves
 			// from its prerelease caret range, which otherwise admits one built against a
