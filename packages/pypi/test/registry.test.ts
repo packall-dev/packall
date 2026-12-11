@@ -320,6 +320,39 @@ describe("the PyPI backend", () => {
 				}),
 		);
 
+		it.effect("read a wheel's end when its host refuses the size probe", () =>
+			Effect.gen(function* () {
+				const filename = "urllib3-2.8.0-py3-none-any.whl";
+				const index = makeFakeIndex([withoutSizes(withoutSidecars(servable("urllib3")))]);
+				const asked: Array<string> = [];
+				const service = yield* makeBackend({ indexes: [INDEX], retries: 0 }).pipe(
+					Effect.provideService(
+						HttpClient.HttpClient,
+						HttpClient.make((request) => {
+							const range = request.headers["range"];
+							if (range !== undefined) asked.push(range);
+							return range === "bytes=0-0"
+								? Effect.succeed(
+										HttpClientResponse.fromWeb(
+											request,
+											new Response(null, { status: 416 }),
+										),
+									)
+								: index.client.execute(request);
+						}),
+					),
+				);
+				const manifest = (yield* service.packument("urllib3", INDEX)).versions["2.8.0"];
+				const dist = manifest?.dists.find((file) => file.filename === filename);
+				if (manifest === undefined || dist === undefined)
+					throw new Error(`${filename} is not on the page`);
+				const metadata = yield* service.metadata(manifest, dist, INDEX);
+
+				expect.soft(edgesOf(metadata)).toContainEqual(["h2", "<5,>=4", "extra == 'h2'"]);
+				expect.soft(asked).toEqual(["bytes=0-0", "bytes=-65557"]);
+			}),
+		);
+
 		// A browser reads a 206 this way from a host that does not expose
 		// `Content-Range`, so the size probe gets nothing.
 		it.effect(

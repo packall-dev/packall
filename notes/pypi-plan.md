@@ -1626,17 +1626,20 @@ Two things were not observed. No private index was reached: m.devpi.net, the pub
 answered 402 on 2026-12-11, and `releases.jfrog.io` serves no public PyPI repository, so whether
 devpi and Artifactory serve PEP 691 JSON, and expose `Content-Range` to a page, stays open in § 8.
 The backend needs neither: it reads either format, and a size it cannot read is unknown. No
-browser was run. In one, an HTML index works as far as its CORS headers allow: the page needs
-`access-control-allow-origin`, and the size probe and a ranged read send `Range`, which needs a
-preflight the host allows and an exposed `Content-Range`. Where a host does not expose it, a 206
-names no range, so the size is unknown, and a small wheel without a sidecar is read from its sdist,
-as before; a test holds that path.
+browser was run. In one, an HTML index works as far as its CORS headers allow. The page needs
+`access-control-allow-origin`. The size probe's `bytes=0-0` is a CORS-safelisted `Range`, so it
+sends no preflight; a wheel's suffix read, `bytes=-65557`, is not, and needs a preflight the host
+allows. Either answer is usable only where the host exposes `Content-Range`. Where it does not, a
+206 names no range, so the size is unknown, the suffix read goes on without one, and a small wheel
+without a sidecar is read from its sdist, as before; a test holds that path. A browser that rejects
+a request outright takes the transport's failure path instead.
 
 These gaps are this item's own. An anchor's text is not checked against its URL. A repository
 version newer than 1.x's last minor is not warned of, as the spec asks, in either format. A login
 page an index serves as `text/html` with a 200 reads as a project with no versions, as pip reads
 it. A named reference other than the six is left undecoded. A wheel without a sidecar on a page
-without sizes costs one request more. PEP 708's tracks and alternate locations, PEP 740's
+without sizes costs one request more. The contents of a `<template>`, which HTML keeps out of the
+document, are read as if they were in it, so a `<base>` or an anchor inside one counts. PEP 708's tracks and alternate locations, PEP 740's
 provenance and PEP 792's project status are read in neither format.
 
 ### Phase 5 — surface, a release blocker

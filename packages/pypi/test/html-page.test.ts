@@ -220,6 +220,15 @@ describe("readHtmlPage", () => {
 		expect.soft(versions["3.0"]?.dists[0].tarball).toBe(`${FILES}/demo-3.0.tar.gz`);
 	});
 
+	it.each(["constructor", "__proto__", "toString"])(
+		"reads past an element named %s, which no raw-text rule names",
+		(name) => {
+			const html = page([`<${name}>x</${name}>`, anchor(`${FILES}/demo-1.0.tar.gz`)]);
+
+			expect(urls(html)).toEqual({ "demo-1.0.tar.gz": `${FILES}/demo-1.0.tar.gz` });
+		},
+	);
+
 	it("leaves out what links to no file of the project", () => {
 		const html = page([
 			'<a name="top">top</a>',

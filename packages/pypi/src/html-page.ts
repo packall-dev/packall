@@ -9,12 +9,12 @@ const ATTRIBUTE_RE = /[\s/]*(?:([^\s/>][^\s/>=]*)(?:\s*=\s*("[^"]*"|'[^']*'|[^\s
 const QUOTED_RE = /^(["']).*\1$/s;
 
 /** Elements whose content is text up to their own end tag, so a `<a` inside is not a link. */
-const RAW_TEXT_END_RE: Readonly<Record<string, RegExp>> = {
-	script: /<\/script[\s/>]/giu,
-	style: /<\/style[\s/>]/giu,
-	textarea: /<\/textarea[\s/>]/giu,
-	title: /<\/title[\s/>]/giu,
-};
+const RAW_TEXT_END_RE: ReadonlyMap<string, RegExp> = new Map([
+	["script", /<\/script[\s/>]/giu],
+	["style", /<\/style[\s/>]/giu],
+	["textarea", /<\/textarea[\s/>]/giu],
+	["title", /<\/title[\s/>]/giu],
+]);
 
 const REFERENCE_RE = /&(?:#(\d+)|#[xX]([0-9A-Fa-f]+)|(amp|lt|gt|quot|apos|nbsp));/g;
 const NAMED_REFERENCES: Readonly<Record<string, string>> = {
@@ -99,7 +99,7 @@ const nextStartTag = (html: string, from: number): number => {
 
 /** Where the content of a `name` element that starts at `from` ends: its end tag for raw text, or else `from`. */
 const contentEnd = (html: string, name: string, from: number): number => {
-	const endTag = RAW_TEXT_END_RE[name];
+	const endTag = RAW_TEXT_END_RE.get(name);
 	if (endTag === undefined) return from;
 	endTag.lastIndex = from;
 	return endTag.exec(html)?.index ?? html.length;

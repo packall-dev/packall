@@ -541,8 +541,13 @@ export const make = (
 						// with 416, where RFC 9110 serves the whole file, and sends no
 						// CORS headers with it, so a browser sees only a failed fetch.
 						// A page that gives no size, as an HTML page never does, leaves
-						// the host to say it.
-						tailLengthFor(yield* size(manifest, dist, registry)),
+						// the host to say it. A host that refuses the probe may still
+						// serve the end, so the read goes on without a size.
+						tailLengthFor(
+							yield* size(manifest, dist, registry).pipe(
+								Effect.catchIf(isUnanswered, () => Effect.succeed(undefined)),
+							),
+						),
 					);
 					return fromEntry(entry, "METADATA", source);
 				}
