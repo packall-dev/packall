@@ -64,8 +64,8 @@ const optionOf = (text: string): { readonly option: string; readonly value: stri
 
 /** `text` with the user and password of each URL in it masked, for a warning the terminal prints. */
 export const withoutCredentials = (text: string): string =>
-	// A URL parser takes `\\` for `//`, so the credentials after either are masked.
-	text.replaceAll(/([\\/]{2})[^/]*@/g, "$1<redacted>@");
+	// A URL parser takes any run of `/` and `\`, or none, after a scheme.
+	text.replaceAll(/(\b[a-z][a-z0-9+.-]*:[\\/]*)[^/]*@/gi, "$1<redacted>@");
 
 const INCLUDES = new Set(["-r", "--requirement"]);
 const CONSTRAINTS = new Set(["-c", "--constraint"]);
