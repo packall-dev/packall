@@ -7,7 +7,7 @@ import * as Layer from "effect/Layer";
 import type { IFileSystem } from "just-bash/browser";
 
 import type { BundleCommand, Transport } from "@packall/cli-core";
-import { layerPresenter, VERSION } from "@packall/cli-core";
+import { ExitCode, exitCodeOf, layerPresenter, VERSION } from "@packall/cli-core";
 import type { ValueOf } from "@packall/core";
 import type { Npmrc } from "@packall/npm/command";
 import { newIssueUrl } from "@/lib/new-issue-url";
@@ -87,12 +87,6 @@ export type RunResult = {
 export type RunFailure =
 	| { readonly handled: true; readonly tag: string | undefined }
 	| { readonly handled: false };
-
-/** Killed by SIGINT, which is what Ctrl-C is. */
-const INTERRUPTED = 130;
-
-/** A usage error: the framework has already printed the help and the reason. */
-const MISUSED = 1;
 
 /**
  * Every service the command needs, in its browser form.
@@ -183,7 +177,7 @@ export const run = async (options: RunOptions): Promise<RunResult> => {
 
 	// Ctrl-C, and nothing to report: the run ended because somebody ended it.
 	if (Cause.hasInterrupts(exit.cause)) {
-		return { outcome: RunOutcome.Interrupted, exitCode: INTERRUPTED, hasRun };
+		return { outcome: RunOutcome.Interrupted, exitCode: ExitCode.Interrupted, hasRun };
 	}
 
 	// `--help` and a bad flag both arrive here as *failures*, having already
@@ -192,15 +186,10 @@ export const run = async (options: RunOptions): Promise<RunResult> => {
 	// can choose an exit code. Printing the cause as well is what put a second
 	// copy of the help on screen — verified against the Node build, where
 	// `--help` writes 45 lines to stdout, nothing to stderr, and exits zero,
-	// and a bad flag exits one. A `ShowHelp` that carries errors is a bad flag.
+	// and a bad flag exits two. A `ShowHelp` that carries errors is a bad flag.
 	const error = Cause.squash(exit.cause);
 	if (CliError.isCliError(error)) {
-		const helpOnly = error._tag === "ShowHelp" && error.errors.length === 0;
-		return {
-			outcome: RunOutcome.Completed,
-			exitCode: helpOnly ? 0 : MISUSED,
-			hasRun,
-		};
+		return { outcome: RunOutcome.Completed, exitCode: exitCodeOf(error), hasRun };
 	}
 
 	// What is left is a failure *before* the handler that the framework had no
@@ -215,7 +204,7 @@ export const run = async (options: RunOptions): Promise<RunResult> => {
 
 	return {
 		outcome: RunOutcome.Completed,
-		exitCode: MISUSED,
+		exitCode: ExitCode.Failure,
 		hasRun,
 		failure: { handled: false },
 	};

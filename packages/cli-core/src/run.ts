@@ -2,7 +2,13 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 
-import type { BundleContext, Ecosystems, PackageSpec, PlatformFilter } from "@packall/core";
+import type {
+	BundleContext,
+	BundleResult,
+	Ecosystems,
+	PackageSpec,
+	PlatformFilter,
+} from "@packall/core";
 import {
 	allPlatforms,
 	bundleResolved,
@@ -21,7 +27,7 @@ import {
 import type { Config } from "./config.js";
 import { cliConfig } from "./configs/cli.config.js";
 import { ForceMode } from "./enums/force-mode.js";
-import { describeFailure, failureDocument } from "./failure.js";
+import { describeFailure, exitCodeOf, failureDocument } from "./failure.js";
 import { redactCredentials, redactText } from "./format.js";
 import { InputError } from "./input/input-error.js";
 import { parsePlatforms } from "./input/platforms.js";
@@ -41,6 +47,7 @@ import {
 	leftOutNotes,
 	platformWarning,
 	relativeToCwd,
+	shownPath,
 	toJson,
 	toText,
 } from "./summary.js";
@@ -62,6 +69,16 @@ const printBeforeWork = (
 	if (config.quiet) return;
 	for (const note of backends.flatMap((backend) => backend.notes ?? [])) {
 		tty.write(`  ${note}\n`);
+	}
+};
+
+/**
+ * Writes the result of a run to stdout: the path of each artifact it wrote or
+ * replaced, one to a line. Kept outputs and a dry run's plan are not results.
+ */
+const printArtifactPaths = (tty: Tty.Service, result: BundleResult, absolute: boolean): void => {
+	for (const artifact of result.artifacts) {
+		tty.writeOut(`${shownPath(artifact.path, tty, absolute)}\n`);
 	}
 };
 
@@ -107,10 +124,16 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 		});
 		activeRenderer = renderer;
 
-		const input = yield* collectInput(config, canPrompt, ecosystemsFor(allPlatforms), [
-			primary,
-			...others,
-		]);
+		// Under `--json` the files' warnings go in the document, not on stderr.
+		const inputWarnings: Array<string> = [];
+		earlyWarnings = inputWarnings;
+		const input = yield* collectInput(
+			config,
+			canPrompt,
+			ecosystemsFor(allPlatforms),
+			[primary, ...others],
+			config.json ? (warning) => void inputWarnings.push(warning) : undefined,
+		);
 		const { fileSettings } = input;
 		const platforms = yield* parsePlatforms(config.platform, command.ecosystems);
 		const runEcosystems = ecosystemsFor(platforms, fileSettings);
@@ -201,8 +224,9 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 		// and the run they affect most is the one that dies at the preflight two
 		// seconds from now — which never reaches a summary. Nothing is drawing yet,
 		// so this cannot interleave with the progress line.
-		earlyWarnings = [...backends.flatMap((backend) => backend.warnings), ...unused];
-		printBeforeWork(tty, config, backends, earlyWarnings);
+		const configured = [...backends.flatMap((backend) => backend.warnings), ...unused];
+		earlyWarnings = [...inputWarnings, ...configured];
+		printBeforeWork(tty, config, backends, configured);
 		const noteSkipped = (skippedSpecs: ReadonlyArray<PackageSpec>) => {
 			if (config.json) return;
 			for (const spec of skippedSpecs) {
@@ -408,6 +432,7 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 					},
 				}),
 			);
+			printArtifactPaths(tty, result, config.printAbsolutePath);
 		});
 	}).pipe(
 		Effect.ensuring(Effect.sync(() => activeRenderer?.finish())),
@@ -431,7 +456,7 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 				} else {
 					tty.write(`\n${formatError(shown)}\n`);
 				}
-				tty.exit(1, errorTag(shown));
+				tty.exit(exitCodeOf(shown), errorTag(shown));
 			}),
 		),
 	);

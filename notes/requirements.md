@@ -486,11 +486,14 @@ what it looks like:
   test-writing one, which is why writing more unit tests has never moved it much.
 
 **NFR-8 — Stream discipline.** ✅
-Everything human-readable goes to **stderr**, leaving stdout clean for `--json`. The help
-document goes to `Console.log`, the `ERROR` block after a bad flag to `Console.error` —
+Everything human-readable goes to **stderr**, leaving stdout for results: the `--json`
+document, or one path for each artifact a run created or replaced, which `--quiet` keeps. The
+help document goes to `Console.log`, the `ERROR` block after a bad flag to `Console.error` —
 sending both to one stream either hides the complaint or puts it inside `> help.txt`.
 `exit` sets an exit code rather than killing the process, so pending writes still flush —
-killing it truncates the very error message that explains what went wrong.
+killing it truncates the very error message that explains what went wrong. A command line or
+input that cannot start a run exits `2`, any other failure `1`, Ctrl-C `130`, and the browser
+runner exits with the same codes.
 
 **NFR-9 — Each package is downloaded exactly once.** ✅
 No matter how many bundles it ends up in. Per-spec archives are assembled by hard-linking

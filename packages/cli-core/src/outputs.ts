@@ -9,7 +9,14 @@ import type {
 	Resolution,
 	ValueOf,
 } from "@packall/core";
-import { ArtifactKind, Layout, MANIFEST_FILE, packageFiles, plannedOutputs } from "@packall/core";
+import {
+	ArtifactKind,
+	bundlePath,
+	Layout,
+	MANIFEST_FILE,
+	nestsByEcosystem,
+	plannedOutputs,
+} from "@packall/core";
 
 /** What a run did to one artifact it wrote. */
 export const ArtifactStatus = {
@@ -66,14 +73,19 @@ export const noOutputs: RunOutputs = { replaced: new Set(), kept: [], skippedSpe
  * overwrite policy guards and, in `flat`, every package file, since those are
  * artifacts too. Separated by `/`.
  */
-const candidates = (resolution: Resolution, options: BundleContext): ReadonlyArray<string> => [
-	...plannedOutputs(resolution, options).map((planned) => planned.file),
-	...(options.layout === Layout.Flat
-		? [...packageFiles(resolution, options).values()].flatMap((files) =>
-				files.map((file) => file.path),
-			)
-		: []),
-];
+const candidates = (resolution: Resolution, options: BundleContext): ReadonlyArray<string> => {
+	const planned = plannedOutputs(resolution, options).map((output) => output.file);
+	if (options.layout !== Layout.Flat) return planned;
+	const nested = nestsByEcosystem(resolution.packages);
+	return [
+		...planned,
+		...resolution.packages.flatMap((pkg) =>
+			pkg.manifest.dists.map((dist) =>
+				bundlePath(Layout.Flat, pkg, dist, options.ecosystems, nested),
+			),
+		),
+	];
+};
 
 /**
  * Which of the files a run is about to write are already in its output

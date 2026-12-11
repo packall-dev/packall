@@ -113,7 +113,8 @@ it cannot be parsed as a URL. A package's `tarball` is the URL as advertised.
 
 ## Failures
 
-A failed run writes nothing to stdout and exits non-zero. Its last line on stderr is one JSON
+A failed run writes nothing to stdout and exits `1`, or `2` when the command line cannot start a
+run. See [Exit codes](/docs/reference/cli#exit-codes). Its last line on stderr is one JSON
 document. A command line the parser refuses produces the same document, and no help.
 
 ```bash
@@ -140,19 +141,20 @@ code. `warnings` holds what the run had warned about before it failed.
 Every URL in the document loses its user name, password, query and fragment, each shown as
 `<redacted>`. A path is shown as the text summary shows it.
 
-| Code                                                                                                                            | What failed                                                           |
-| ------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| `unknown_flag`, `duplicate_flag`, `missing_flag`, `missing_argument`, `unexpected_argument`, `invalid_value`, `unknown_command` | The command line could not be parsed.                                 |
-| `input_invalid`, `invalid_spec`, `input_file_invalid`                                                                           | Nothing to bundle, a spec that does not parse, or an unreadable file. |
-| `lockfile_invalid`, `lockfile_incomplete`, `lockfile_out_of_date`                                                               | The lockfile cannot pin the run.                                      |
-| `registry_unreachable`, `registry_unavailable`, `registry_response_invalid`, `authentication_failed`                            | A registry could not be reached, read or authenticated with.          |
-| `package_not_found`, `version_not_found`, `no_matching_versions`, `version_conflict`                                            | Resolution found no version to bundle.                                |
-| `platform_threshold_exceeded`                                                                                                   | The bundle is over `--platform-threshold`.                            |
-| `integrity_mismatch`, `files_refused`, `files_missing`                                                                          | A package's files failed verification or cannot be bundled.           |
-| `output_exists`                                                                                                                 | Outputs already exist and nothing allowed replacing them.             |
-| `output_name_conflict`                                                                                                          | Two outputs of the run would have the same name.                      |
-| `output_failed`, `filesystem_failed`                                                                                            | Writing the bundle, or reading or writing a file, failed.             |
-| `internal`                                                                                                                      | Anything else. Please report it.                                      |
+| Code                                                                                                                            | What failed                                                                                    | Exit |
+| ------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- | ---- |
+| `unknown_flag`, `duplicate_flag`, `missing_flag`, `missing_argument`, `unexpected_argument`, `invalid_value`, `unknown_command` | The command line could not be parsed.                                                          | `2`  |
+| `input_invalid`, `invalid_spec`                                                                                                 | The input cannot start a run: nothing to bundle, a spec that does not parse, a bad flag value. | `2`  |
+| `input_file_invalid`                                                                                                            | An input file cannot be read as its kind.                                                      | `1`  |
+| `lockfile_invalid`, `lockfile_incomplete`, `lockfile_out_of_date`                                                               | The lockfile cannot pin the run.                                                               | `1`  |
+| `registry_unreachable`, `registry_unavailable`, `registry_response_invalid`, `authentication_failed`                            | A registry could not be reached, read or authenticated with.                                   | `1`  |
+| `package_not_found`, `version_not_found`, `no_matching_versions`, `version_conflict`                                            | Resolution found no version to bundle.                                                         | `1`  |
+| `platform_threshold_exceeded`                                                                                                   | The bundle is over `--platform-threshold`.                                                     | `1`  |
+| `integrity_mismatch`, `files_refused`, `files_missing`                                                                          | A package's files failed verification or cannot be bundled.                                    | `1`  |
+| `output_exists`                                                                                                                 | Outputs already exist and nothing allowed replacing them.                                      | `1`  |
+| `output_name_conflict`                                                                                                          | Two outputs of the run would have the same name.                                               | `1`  |
+| `output_failed`, `filesystem_failed`                                                                                            | Writing the bundle, or reading or writing a file, failed.                                      | `1`  |
+| `internal`                                                                                                                      | Anything else. Please report it.                                                               | `1`  |
 
 A run refuses before it downloads anything when an output already exists, so `output_exists`
 leaves `--out` as it was. A write that fails while the bundle is being packaged, such as a full

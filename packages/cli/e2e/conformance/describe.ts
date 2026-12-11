@@ -280,6 +280,39 @@ const walk = async (dir: string): Promise<ReadonlyArray<string>> => {
 };
 
 /**
+ * A text run's stdout, checked and then dropped, as these snapshots recorded
+ * none: one path for each artifact the run wrote, in the order and the form
+ * the summary on stderr lists them, each a file the run wrote or `--out`
+ * itself for `dir`, and as many as the summary counts.
+ */
+const withoutArtifactPaths = (output: RunOutput, files: Files): null => {
+	const printed = output.stdout.split("\n");
+	check(printed.pop() === "", "stdout does not end in a newline");
+	const summary = output.stderr.split("\n");
+	const done = summary.findIndex((line) => line.startsWith("Done in "));
+	const receipt = summary.findIndex((line) => /^ {2}\d+ artifacts? in /.test(line));
+	check(done !== -1 && receipt > done, "stdout holds paths, and stderr no summary of a run");
+	const listed = summary
+		.slice(done + 1, receipt)
+		.filter((line) => line.startsWith("  ") && !line.startsWith("  … and "))
+		.map((line) => line.trim().split("  ")[0]);
+	const counted = Number(/^ {2}(\d+) artifacts? in /.exec(summary[receipt] ?? "")?.[1]);
+	check(printed.length === counted, `stdout lists ${printed.length} paths of ${counted}`);
+	check(
+		JSON.stringify(printed.slice(0, listed.length)) === JSON.stringify(listed),
+		`stdout lists ${printed.join(", ")}, the summary ${listed.join(", ")}`,
+	);
+	for (const shown of printed) {
+		const target = resolve(output.outDir, "..", shown);
+		check(
+			target === output.outDir || files.has(target),
+			`stdout names ${shown}, which the run did not write`,
+		);
+	}
+	return null;
+};
+
+/**
  * The whole of what a run produced, as one comparable value.
  *
  * Paths are relative and posix-separated so a snapshot recorded on one host
@@ -328,7 +361,9 @@ export const describeRun = async (
 		stdout:
 			output.stdout === ""
 				? null
-				: describeJson(output.stdout, output.outDir, files, manifests),
+				: output.stdout.startsWith("{")
+					? describeJson(output.stdout, output.outDir, files, manifests)
+					: withoutArtifactPaths(output, files),
 		stderr: describeText(output.stderr, output.outDir, files),
 		tree,
 	};

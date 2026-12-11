@@ -11,7 +11,7 @@ import {
 	OutputProblem,
 	PackageNotFoundError,
 } from "@packall/core";
-import { describeFailure, failureDocument } from "../src/failure.js";
+import { describeFailure, exitCodeOf, failureDocument } from "../src/failure.js";
 import { InputError } from "../src/input/input-error.js";
 import { jsonRequested } from "../src/presenter.js";
 import type { Tty } from "../src/tty.js";
@@ -102,6 +102,29 @@ describe("describeFailure", () => {
 		expect
 			.soft(failure.message)
 			.toBe("Cannot reach https://<redacted>@npm.example/?<redacted>.");
+	});
+});
+
+describe("exitCodeOf", () => {
+	const refused = new CliError.UnrecognizedOption({ option: "--bogus", suggestions: [] });
+
+	it.each([
+		["the help alone", new CliError.ShowHelp({ commandPath: ["packall"], errors: [] }), 0],
+		[
+			"a refused flag",
+			new CliError.ShowHelp({ commandPath: ["packall"], errors: [refused] }),
+			2,
+		],
+		["input that names nothing", new InputError("Nothing to bundle."), 2],
+		["a spec that does not parse", new InvalidSpecError("pypi:@@@", "it names no project"), 2],
+		[
+			"a package the registry lacks",
+			new PackageNotFoundError("missing", "https://npm.example/", []),
+			1,
+		],
+		["anything else", new Error("boom"), 1],
+	])("is the exit code of %s", (_, error, code) => {
+		expect(exitCodeOf(error)).toBe(code);
 	});
 });
 

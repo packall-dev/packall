@@ -150,13 +150,16 @@ export const lockfileCandidates = (
  * Returns `null` for "resolve the ranges fresh", which is what `--lockfile off`
  * asks for and what happens when a project simply has no lockfile. With
  * `lockOnly`, for a manifest whose ranges are not read, either fails instead.
+ * `warn` receives each warning the lockfile raises. Under `--json` the notes
+ * about the search are not printed.
  */
 export const pinFromLockfile = (
 	config: Config,
 	packageJsonPath: string,
 	interactive: boolean,
 	ecosystems: Ecosystems,
-	lockOnly = false,
+	lockOnly: boolean,
+	warn: (warning: string) => void,
 ): Effect.Effect<
 	PinnedLockfile | null,
 	Error,
@@ -168,6 +171,10 @@ export const pinFromLockfile = (
 		// `--file` belongs to the default ecosystem, and so does its lockfile.
 		const ecosystem = ecosystems.default;
 		const policy = parseLockfilePolicy(config.lockfile, ecosystem);
+		// Under `--json` the document is all a run writes.
+		const note = (text: string) => {
+			if (!config.json) tty.write(text);
+		};
 		const unpinned = (why: string, searched = true) =>
 			lockOnly
 				? Effect.fail(lockOnlyError(packageJsonPath, why, searched, tty, ecosystem))
@@ -187,7 +194,7 @@ export const pinFromLockfile = (
 			// Detect, and there is simply nothing to detect. Said out loud, because
 			// "which versions did this bundle actually get" is the question this
 			// whole flag exists to answer.
-			tty.write(
+			note(
 				`  note: no lockfile beside ${relativeToCwd(packageJsonPath, tty)} or above it — ` +
 					"resolving version ranges fresh.\n" +
 					"        Pass --lockfile <path> to pin, or --lockfile off to silence this.\n",
@@ -224,7 +231,7 @@ export const pinFromLockfile = (
 		);
 
 		if (parsed === null) {
-			tty.write(
+			note(
 				`  note: ${relativeToCwd(chosen.path, tty)} does not cover ` +
 					`${relativeToCwd(packageJsonPath, tty)} — resolving version ranges fresh.\n`,
 			);
@@ -243,9 +250,7 @@ export const pinFromLockfile = (
 			);
 		}
 
-		for (const warning of parsed.lockfile.warnings) {
-			tty.write(`  warning: ${warning}\n`);
-		}
+		for (const warning of parsed.lockfile.warnings) warn(warning);
 
 		return {
 			lockfile: parsed.lockfile,

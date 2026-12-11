@@ -134,6 +134,17 @@ export const relativeToCwd = (target: string, tty: Tty.Service): string => {
 };
 
 /**
+ * `target` as the summary and stdout show it: relative to where the command
+ * was run, as `relativeToCwd` writes it, or resolved when `absolute`.
+ *
+ * Relative is how the paths were typed, it is shorter, and it stays true if
+ * the line is pasted into a script alongside the command.
+ * `--print-absolute-path` opts out for logs read somewhere else entirely.
+ */
+export const shownPath = (target: string, tty: Tty.Service, absolute: boolean): string =>
+	absolute ? tty.path.resolve(target) : relativeToCwd(target, tty);
+
+/**
  * Shell-quotes an argument.
  *
  * Specs beginning with `@` are quoted unconditionally: PowerShell reads a
@@ -435,14 +446,8 @@ export const toText = (input: TextInput): string => {
 	const lines: Array<string> = [];
 	const { result } = input;
 
-	// Paths are shown relative to where the command was run: that is how they
-	// were typed, it is shorter, and it stays true if the line is pasted into a
-	// script alongside the command.  opts back out for
-	// logs that will be read somewhere else entirely.
 	const show = (target: string): string =>
-		input.absolutePaths === true
-			? input.tty.path.resolve(target)
-			: relativeToCwd(target, input.tty);
+		shownPath(target, input.tty, input.absolutePaths === true);
 
 	// Stated before anything else, because "which versions did I actually get"
 	// is the question a pinned run exists to answer, and the answer is different

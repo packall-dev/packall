@@ -555,17 +555,18 @@ describe("the output of a run with npm and PyPI packages", () => {
 		[[], true],
 		[["--quiet"], false],
 	])(
-		"writes both per-spec archives and reports their destination with %j",
+		"writes both per-spec archives and prints their paths on stdout with %j",
 		async (flags, verbose) => {
 			const out = join(dir, "out");
-			const { printed } = await run(bundleCommand, [...specs, "--out", out, ...flags]);
+			const { stdout, stderr } = await run(bundleCommand, [...specs, "--out", out, ...flags]);
 
 			const archives = ["ms@1.0.0.tgz", "pypi+demo==1.0.tgz"];
 			expect.soft(await readdir(out)).toEqual(archives);
-			expect.soft(printed).toContain("Done in ");
-			expect.soft(printed).toContain(`2 artifacts in ${out}`);
-			expect.soft(printed.includes("Resolving ")).toBe(verbose);
-			const listing = verbose ? printed.slice(printed.indexOf("Done in ")) : printed;
+			expect.soft(stdout).toBe(archives.map((archive) => `${join(out, archive)}\n`).join(""));
+			expect.soft(stderr).toContain("Done in ");
+			expect.soft(stderr).toContain(`2 artifacts in ${out}`);
+			expect.soft(stderr.includes("Resolving ")).toBe(verbose);
+			const [, listing = ""] = stderr.split("Done in ");
 			for (const archive of archives) {
 				expect.soft(listing.includes(archive)).toBe(verbose);
 			}
@@ -768,6 +769,13 @@ describe("what a script reads from a run", () => {
 		expect.soft(json.skippedSpecs).toEqual([]);
 	});
 
+	it("prints no paths on stdout for a dry run", async () => {
+		const { stdout, stderr } = await run(bundleCommand, [...specs, "--dry-run"]);
+
+		expect.soft(stdout).toBe("");
+		expect.soft(stderr).toContain("Would write in");
+	});
+
 	it("says a dry run planned its work and wrote nothing", async () => {
 		const { stdout, stderr } = await run(bundleCommand, [...specs, "--json", "--dry-run"]);
 		const json = JSON.parse(stdout);
@@ -792,12 +800,12 @@ describe("what a script reads from a run", () => {
 			.toContain(`--registry pypi:${INDEX} is not used: this run bundles no pypi package.`);
 	});
 
-	it("writes invalid input as one failure document on stderr, and exits 1", async () => {
+	it("writes invalid input as one failure document on stderr, and exits 2", async () => {
 		const { stdout, stderr, exits } = await run(bundleCommand, ["--json"]);
 		const failure = failureOf(stderr);
 
 		expect.soft(stdout).toBe("");
-		expect.soft(exits).toEqual([[1, "InputError"]]);
+		expect.soft(exits).toEqual([[2, "InputError"]]);
 		expect.soft(failure).toMatchObject({ ok: false, error: { code: "input_invalid" } });
 		expect.soft(failure.error.message).toContain("Nothing to bundle.");
 		expect.soft(failure.warnings).toEqual([]);
@@ -880,12 +888,40 @@ describe("what a script reads from a run", () => {
 		});
 	});
 
+	it("marks a flat run's package file that was already there as replaced", async () => {
+		const out = join(dir, "out");
+		await run(bundleCommand, ["ms", "--layout", "flat", "--out", out]);
+		await rm(join(out, "bundle-manifest.json"));
+		await rm(join(out, "IMPORT.md"));
+		const { stdout } = await run(bundleCommand, [
+			"ms",
+			"--layout",
+			"flat",
+			"--out",
+			out,
+			"--json",
+		]);
+		const statuses = Object.fromEntries(
+			JSON.parse(stdout).artifacts.map((artifact: { path: string; status: string }) => [
+				artifact.path.slice(out.length + 1),
+				artifact.status,
+			]),
+		);
+
+		expect(statuses).toEqual({
+			"ms@1.0.0.tgz": "replaced",
+			"bundle-manifest.json": "created",
+			"IMPORT.md": "created",
+		});
+	});
+
 	it("says in the summary which artifact it replaced", async () => {
 		const out = join(dir, "out");
 		await run(bundleCommand, ["ms", "--out", out]);
-		const { stderr, exits } = await run(bundleCommand, ["ms", "--out", out, "--force"]);
+		const { stdout, stderr, exits } = await run(bundleCommand, ["ms", "--out", out, "--force"]);
 
 		expect.soft(exits).toEqual([]);
+		expect.soft(stdout).toBe(`${join(out, "ms@1.0.0.tgz")}\n`);
 		expect.soft(stderr).toContain("(1 package, replaced)");
 		expect.soft(stderr).toContain("1 artifact in");
 		expect.soft(stderr).toContain(", 1 replaced");
@@ -932,6 +968,39 @@ describe("what a script reads from a run", () => {
 			{
 				ecosystem: "pypi",
 				raw: "backport; python_version < '3.10'",
+				reason: "no-environment",
+			},
+		]);
+	});
+
+	it("never writes the credentials of a file's URL into the document", async () => {
+		const requirements = join(dir, "requirements.txt");
+		await writeFile(
+			requirements,
+			[
+				"demo==1.0",
+				"backport==1.0; python_version < '3.10'",
+				"https://user:FAKE_TOKEN@files.example/extra-1.0-py3-none-any.whl",
+				"",
+			].join("\n"),
+		);
+		const { stdout, stderr } = await run(pypibCommand, [
+			"--file",
+			requirements,
+			"--python",
+			"3.12",
+			"--json",
+			"--dry-run",
+		]);
+		const json = JSON.parse(stdout);
+
+		expect.soft(stderr).toBe("");
+		expect.soft(stdout).not.toContain("FAKE_TOKEN");
+		expect.soft(json.warnings.join("\n")).toContain("files.example");
+		expect.soft(json.skippedSpecs).toEqual([
+			{
+				ecosystem: "pypi",
+				raw: "backport==1.0; python_version < '3.10'",
 				reason: "no-environment",
 			},
 		]);

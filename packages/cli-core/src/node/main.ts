@@ -1,11 +1,12 @@
 import { NodeCrypto, NodeRuntime, NodeServices } from "@effect/platform-node";
-import { Command } from "effect/cli";
+import { CliError, Command } from "effect/cli";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
 import { layerArchiver } from "@packall/core/node";
 import type { BundleCommand } from "../command.js";
 import { cliConfig } from "../configs/cli.config.js";
+import { exitCodeOf } from "../failure.js";
 import { layerPresenter } from "../presenter.js";
 import type { Transport } from "../transport.js";
 import { layerTransport } from "./transport.js";
@@ -32,6 +33,13 @@ export const main = <Requirements>(
 	host: Layer.Layer<Requirements>,
 ): void =>
 	Command.run(command, { version: cliConfig.version }).pipe(
+		// The parser has printed the help and the reason by the time it fails;
+		// what is left to decide is the exit code.
+		Effect.catchIf(CliError.isCliError, (error) =>
+			Effect.sync(() => {
+				process.exitCode = exitCodeOf(error);
+			}),
+		),
 		Effect.provide(
 			Layer.mergeAll(
 				platform,

@@ -4,6 +4,15 @@
 "@packall/pypi": minor
 ---
 
+A `packall`, `npmb` or `pypib` run that writes its bundle prints one line on stdout for each
+artifact it created or replaced, in the order the summary lists them, and keeps them under
+`--quiet`. A dry run, a kept file and a `--json` run print no path. Earlier releases wrote nothing
+to stdout without `--json`, so a script that captures stdout now receives the paths.
+
+A command line that cannot start a run exits `2`: an unknown flag or command, a bad flag value, a
+spec that does not parse, nothing to bundle, or a missing or ambiguous lockfile. Earlier releases
+exited `1` for these. Every other failure still exits `1`.
+
 A failed `packall`, `npmb` or `pypib` run under `--json` writes one line of JSON as the last
 line of stderr, and still nothing to stdout. The line holds `ok: false`, an `error` with a
 stable `code`, its `message` and a `context` of named facts, and the run's `warnings`. A command
@@ -13,8 +22,8 @@ user name, password, query and fragment.
 `--json` gains `outcome`, which is `written`, `unchanged` or `planned`, a `status` of `created` or
 `replaced` on each artifact, `kept` for the outputs a run left in place at the overwrite prompt,
 and `skippedSpecs` for a file's requirements whose condition holds in none of the run's
-environments. Its `warnings` now include a `--registry` or `--platform` no package used and what
-a registry's configuration warned about. Under `--json`, these no longer reach stderr. Every
+environments. Its `warnings` now include a `--registry` or `--platform` no package used, what
+a registry's configuration warned about, and what an input file or lockfile warned about. Under `--json`, these no longer reach stderr. Every
 other field is unchanged.
 
 The text summary marks an artifact that replaced an existing file, lists the files kept at the

@@ -90,10 +90,10 @@ const runRefused = async (args: ReadonlyArray<string>) => {
 	return { ...result, stdout, stderr };
 };
 
-it("exits 1 for a flag the parser refuses, as the installed command does", async () => {
+it("exits 2 for a flag the parser refuses, as the installed command does", async () => {
 	const { exitCode, hasRun, stdout, stderr } = await runRefused(["tiny", "--layout", "nonsense"]);
 
-	expect.soft(exitCode).toBe(1);
+	expect.soft(exitCode).toBe(2);
 	expect.soft(hasRun).toBe(false);
 	expect.soft(stdout).toContain("USAGE");
 	expect.soft(stderr).toContain('Invalid value for flag --layout: "nonsense"');
@@ -107,7 +107,7 @@ it("writes a refused flag under --json as one failure document on stderr", async
 		"--json",
 	]);
 
-	expect.soft(exitCode).toBe(1);
+	expect.soft(exitCode).toBe(2);
 	expect.soft(stdout).toBe("");
 	expect.soft(JSON.parse(stderr)).toMatchObject({
 		ok: false,

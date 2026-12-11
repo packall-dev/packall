@@ -130,6 +130,7 @@ export { Archiver, createArchive, streamTar } from "./archive.js";
 
 export type { PlacedGuideSection } from "./layout.js";
 export {
+	bundlePath,
 	importGuide,
 	MANIFEST_FILE,
 	nestsByEcosystem,

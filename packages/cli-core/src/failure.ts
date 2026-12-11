@@ -66,6 +66,36 @@ export const ErrorCode = {
 
 export type ErrorCode = ValueOf<typeof ErrorCode>;
 
+/** How a run ends, as its process's exit code. */
+export const ExitCode = {
+	Success: 0,
+	/** The run could not do what it was asked: a registry, a package, a file. */
+	Failure: 1,
+	/** The command line, or a spec, could not make a run. */
+	Usage: 2,
+	/** Ctrl-C stopped the run. */
+	Interrupted: 130,
+} as const;
+
+export type ExitCode = ValueOf<typeof ExitCode>;
+
+/**
+ * The exit code of a run that failed with `error`: `Usage` for a command line
+ * the parser refused, for input that names nothing to bundle and for a spec
+ * that does not parse, `Failure` for anything else. The parser's answer that
+ * only shows the help is `Success`.
+ */
+export const exitCodeOf = (error: unknown): ExitCode => {
+	if (CliError.isCliError(error)) {
+		return error._tag === "ShowHelp" && error.errors.length === 0
+			? ExitCode.Success
+			: ExitCode.Usage;
+	}
+	return error instanceof InputError || error instanceof InvalidSpecError
+		? ExitCode.Usage
+		: ExitCode.Failure;
+};
+
 /** A value `context` may hold. */
 type ContextValue = string | number | ReadonlyArray<string>;
 

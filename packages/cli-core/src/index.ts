@@ -46,7 +46,7 @@ export {
 } from "./plugin.js";
 
 export type { Failure } from "./failure.js";
-export { describeFailure, ErrorCode, failureDocument } from "./failure.js";
+export { describeFailure, ErrorCode, ExitCode, exitCodeOf, failureDocument } from "./failure.js";
 export type { RunOutputs, SkippedSpec } from "./outputs.js";
 export { ArtifactStatus, Outcome, SkipReason } from "./outputs.js";
 export { jsonRequested, layerPresenter } from "./presenter.js";
