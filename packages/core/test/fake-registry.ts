@@ -24,6 +24,7 @@ import {
 	RegistryUnreachableError,
 } from "../src/errors.js";
 import type {
+	BuildRequirements,
 	DistHash,
 	Edge,
 	FileMetadata,
@@ -141,6 +142,12 @@ export type FakeRegistryOptions = {
 	readonly probedSizes?: Record<string, number>;
 	/** File names whose size the registry fails to give, as an unreachable host. */
 	readonly probeFails?: ReadonlyArray<string>;
+	/**
+	 * What the registry reads of what building a file needs, by file name, or
+	 * `"unreachable"` where asking fails. A file not named has no
+	 * requirements. Absent, the registry cannot be asked.
+	 */
+	readonly buildRequirements?: Record<string, BuildRequirements | "unreachable">;
 };
 
 /** Records what the registry was asked for, so tests can assert on caching. */
@@ -349,6 +356,24 @@ export const makeFakeRegistry = (
 					? bytes
 					: Effect.andThen(options.downloadGate, bytes);
 			}),
+		...(options.buildRequirements === undefined
+			? {}
+			: {
+					buildRequirements: (_manifest: PackageManifest, dist: PackageDist) =>
+						Effect.suspend(() => {
+							const read = options.buildRequirements?.[dist.filename];
+							return read === "unreachable"
+								? Effect.fail(
+										new RegistryUnreachableError(
+											registryUrl,
+											"connection reset",
+										),
+									)
+								: Effect.succeed<BuildRequirements>(
+										read ?? { _tag: "Read", requirements: [] },
+									);
+						}),
+				}),
 		...(options.probedSizes === undefined
 			? {}
 			: {

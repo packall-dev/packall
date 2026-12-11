@@ -92,6 +92,13 @@ export type FileMetadata<EdgeMetadata = unknown> =
 	/** The file cannot say without being built, or not in a form the backend reads, and why. */
 	| { readonly _tag: "Unknown"; readonly reason: string };
 
+/** What building a file needs, as the file itself declares it. */
+export type BuildRequirements =
+	/** Each requirement in the ecosystem's own syntax, as the file writes it. */
+	| { readonly _tag: "Read"; readonly requirements: ReadonlyArray<string> }
+	/** The file does not say in a form the backend reads, or could not be fetched, and why. */
+	| { readonly _tag: "Unknown"; readonly reason: string };
+
 /** Everything the registry knows about one package. */
 export type Packument<EdgeMetadata = unknown, PackageMetadata = unknown> = {
 	readonly name: string;
@@ -160,6 +167,21 @@ export declare namespace Registry {
 			dist: PackageDist,
 			registry: string,
 		) => Effect.Effect<Uint8Array, BundlerError>;
+
+		/**
+		 * What building a file needs, read from the file. `dist`, `manifest` and
+		 * `registry` are as `download` takes them. The engine asks only about a
+		 * file its ecosystem's `builtFiles` names, to say in a warning what
+		 * installing it needs, and treats a failure as an `Unknown` answer.
+		 * Absent, the engine says the registry does not read them.
+		 */
+		readonly buildRequirements?:
+			| ((
+					manifest: PackageManifest,
+					dist: PackageDist,
+					registry: string,
+			  ) => Effect.Effect<BuildRequirements, BundlerError>)
+			| undefined;
 
 		/**
 		 * The length in bytes of a file whose `size` the packument does not give,

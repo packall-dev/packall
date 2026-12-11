@@ -674,12 +674,7 @@ describe("hashes", () => {
 
 	it.each([
 		["a sha256 it lists", pinnedBy([undefined, ["sha256:AAA", "md5:zzz"]]), "2.8.0", [WHEEL]],
-		[
-			"a version it does not pin",
-			pinnedBy([undefined, ["sha256:aaa"]]),
-			"2.2.3",
-			[WHEEL, SDIST, ZIP],
-		],
+		["a version it does not pin", pinnedBy([undefined, ["sha256:aaa"]]), "2.2.3", [WHEEL]],
 		["a sha512 it lists", pinnedBy([undefined, ["sha512:FFF"]]), "2.8.0", [WHEEL]],
 		["a sha512 it does not list", pinnedBy([undefined, ["sha512:000"]]), "2.8.0", []],
 		[

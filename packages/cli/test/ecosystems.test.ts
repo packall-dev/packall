@@ -186,6 +186,19 @@ describe("a run with npm and PyPI specs", () => {
 		expect.soft(lines).toContain('packall ms@latest "pypi:demo==1.0"');
 	});
 
+	it("hands --no-sdist to PyPI, whose wheel serves it, and repeats it to run again", async () => {
+		const { printed } = await run(bundleCommand, [
+			"ms",
+			"pypi:demo==1.0",
+			"--no-sdist",
+			"--dry-run",
+		]);
+		const lines = printed.split("\n").map((line) => line.trim());
+
+		expect.soft(lines).toContain("pypi:demo → 1.0  (1 package in closure)");
+		expect.soft(lines).toContain('packall ms@latest "pypi:demo==1.0" --no-sdist');
+	});
+
 	it.each([
 		[[MIRROR], [`${MIRROR}ms`, `${DEFAULT_INDEX}demo/`, sidecarUrl]],
 		[[`pypi:${INDEX}`], [`${RC}ms`, `${INDEX}demo/`, sidecarUrl]],

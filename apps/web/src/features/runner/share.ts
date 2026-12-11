@@ -31,6 +31,7 @@ const isSharedByFlag = {
 	platform: true,
 	platformThreshold: true,
 	python: true,
+	sdist: true,
 	// Keep private registry URLs out of links. Fallback depends on that list.
 	registry: false,
 	registryFallback: false,

@@ -9,6 +9,7 @@
 import * as Result from "effect/Result";
 
 import type {
+	BuiltFile,
 	EdgeTarget,
 	EnvironmentClosure,
 	ImportGuideSection,
@@ -338,6 +339,28 @@ export class FakeEcosystem extends Ecosystem<undefined, FakeMetadata> {
 				(named === undefined || environments.includes(named))
 			);
 		});
+	}
+
+	/** Says a version with a file named `.missing.` is short of its environments. */
+	override filesMissing(manifest: FakeManifest): string | undefined {
+		return manifest.dists.some((dist) => dist.filename.includes(".missing."))
+			? "a file is missing"
+			: undefined;
+	}
+
+	/** Each kept file named `.built.`, built in each named environment. */
+	override builtFiles(
+		manifest: FakeManifest,
+		environments: ReadonlyArray<string | undefined>,
+	): ReadonlyArray<BuiltFile> {
+		return manifest.dists.flatMap((dist) =>
+			dist.filename.includes(".built.")
+				? {
+						dist,
+						environments: environments.flatMap((environment) => environment ?? []),
+					}
+				: [],
+		);
 	}
 
 	/** Refuses a version whose every file is named `.refused.`. */

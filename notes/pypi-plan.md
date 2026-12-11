@@ -1642,6 +1642,52 @@ without sizes costs one request more. The contents of a `<template>`, which HTML
 document, are read as if they were in it, so a `<base>` or an anchor inside one counts. PEP 708's tracks and alternate locations, PEP 740's
 provenance and PEP 792's project status are read in neither format.
 
+**Item 22 settled when a bundle holds an sdist, and what it says about one.**
+
+- **A bundle holds a release's wheels for each environment, and its sdist only where none of
+  them serves CPython there.** `bundledFiles` picks per environment: the wheels that install,
+  and the first sdist that does where no such wheel installs on CPython. An environment that is
+  not `cp`-only is CPython by default, as pip is, so a PyPy wheel keeps the sdist for a plain
+  `Python 3.10`. Only `.tar.gz`, `.zip` and the other archives pip builds from count as sdists, so
+  an `.egg` or `.exe` is no longer bundled. A lock's package, resolved for no one environment,
+  picks for each environment the run resolves for. A hash-pinned version picks among the files
+  its hashes accept. Version selection, `metadataFiles` and `settleEnvironments` did not change,
+  so the walk and the interpreters kept are what they were.
+- **Each sdist kept is a warning naming its package, the environments it is for, and its
+  `[build-system].requires`.** Two seam members and a backend operation carry it.
+  `Ecosystem.builtFiles` names each kept file that is built where it installs, with its
+  environments; core asks the backend's optional `Registry.Service.buildRequirements` for each,
+  concurrently and after `bundledFiles`, and words the warning with `Ecosystem.builtFileWarning`.
+  A failure to ask, or a backend without the operation, is an `Unknown` answer whose first line
+  the warning carries. PyPI's backend downloads the sdist, checks it against the page's digest and
+  reads the `pyproject.toml` at its top. An sdist the walk downloaded for its `PKG-INFO` is read
+  then, so it is not downloaded twice for this. No `pyproject.toml`, or one without
+  `[build-system]`, is `setuptools>=40.8.0`, what pip builds with then; a table without
+  `requires`, TOML that does not parse, or an archive that does not read is `Unknown`, saying why.
+  The requirements are printed as written, each quoted, markers included. None is resolved or
+  bundled, and no build backend runs.
+- **`--no-sdist`, PyPI's own boolean flag `sdist`, default on, fails a version an sdist would
+  serve.** `Ecosystem.filesMissing` gives the reason, and core fails with `FilesMissingError`,
+  `<package> cannot be bundled: …`, naming the environments and the sdist and suggesting
+  `--python`, `--platform` or dropping the flag. It is asked for every package after
+  `bundledFiles`, and before core's fallback to every file, so a release with no wheel fails
+  rather than falling back. A release with no wheel says so. Selection is unchanged under the
+  flag, so it never moves a spec to an older release with wheels. The browser runner maps the
+  error to `input`. The manifest records `options.sdist`, the command to run again repeats
+  `--no-sdist`, and a shared link carries it.
+- **Bundles moved.** `requests==2.32.3` no longer holds its sdist beside its pure-Python wheel,
+  and the tests' `numpy==2.2.6` without `--python` holds the four macOS wheels they serve and no
+  sdist. `--python 3.12,3.14` adds numpy's sdist for 3.14, with a warning. No conformance recording moved: npm
+  keeps every file and names no built file.
+
+These gaps are this item's own. A run reads each kept sdist's build requirements under
+`--dry-run` too, which downloads it, and a real run downloads it again. A PyPy install with only
+CPython wheels for its series gets no sdist, since the environment counts as CPython. A lock run
+without `--python` resolves for every interpreter from 3.8 to 3.15, so a compiled package with no
+wheel for the newest warns, and fails under `--no-sdist`, until `--python` names the interpreters.
+Build requirements are not evaluated against the environment's markers, and a build backend's
+own dynamic requirements, which PEP 517 asks it for at build time, are not known.
+
 ### Phase 5 — surface, a release blocker
 
 | #   | Lands                                                                                                                                          |

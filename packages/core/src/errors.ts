@@ -21,6 +21,7 @@ export type BundlerError =
 	| AuthenticationError
 	| IntegrityError
 	| FilesRefusedError
+	| FilesMissingError
 	| ArchiveError
 	| OutputError;
 
@@ -502,6 +503,24 @@ export class FilesRefusedError extends BundlerErrorBase {
 	readonly reason: string;
 	constructor(packageName: string, version: string, printed: string, reason: string) {
 		super(`No file of ${printed} can be bundled: ${reason}`);
+		this.packageName = packageName;
+		this.version = version;
+		this.reason = reason;
+	}
+}
+
+/**
+ * The files an ecosystem kept of a version leave it short of an environment
+ * it was resolved in, as when only a kind of file the run's options leave
+ * out installs there.
+ */
+export class FilesMissingError extends BundlerErrorBase {
+	readonly _tag = "FilesMissingError" as const;
+	readonly packageName: string;
+	readonly version: string;
+	readonly reason: string;
+	constructor(packageName: string, version: string, printed: string, reason: string) {
+		super(`${printed} cannot be bundled: ${reason}`);
 		this.packageName = packageName;
 		this.version = version;
 		this.reason = reason;

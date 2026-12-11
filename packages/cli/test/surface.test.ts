@@ -57,6 +57,7 @@ describe("command surface — defaults", () => {
 		["includePrerelease", false],
 		["optional", true],
 		["peer", true],
+		["sdist", true],
 		["registryFallback", false],
 		["rewriteTarballHost", false],
 		["timeout", 10_000],
@@ -142,10 +143,11 @@ describe("command surface — aliases", () => {
 });
 
 describe("command surface — negation", () => {
-	// The three defaults that are on, and therefore the three that need a way off.
+	// The defaults that are on, and therefore the ones that need a way off.
 	it.each([
 		["--no-optional", "optional"],
 		["--no-peer", "peer"],
+		["--no-sdist", "sdist"],
 		["--no-verify", "verify"],
 	])("%s turns off --%s", async (negated, key) => {
 		expect(await valueOf(["ms", negated], key)).toBe(false);

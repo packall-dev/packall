@@ -202,10 +202,40 @@ out and keep the interpreter.
 
 A version is chosen for an interpreter only when one of its files installs there. An sdist is not
 tied to a platform, so a release whose sdist's `requires-python` admits the interpreter is still
-chosen when it has no wheel for the target, and its sdist is what gets bundled for it. A release
-with no wheel for the target and no such sdist gives way to an older one, as pip does. When no
-release of a package has a file that installs there, the run says so, naming the interpreter and
-the platforms.
+chosen when it has no wheel for the target. A release with no wheel for the target and no such
+sdist gives way to an older one, as pip does. When no release of a package has a file that
+installs there, the run says so, naming the interpreter and the platforms.
+
+## Python sdists
+
+A bundle holds a release's sdist only where none of its wheels serves an interpreter on a
+platform the run targets. A PyPy wheel does not count for a plain `3.12`, which pip runs as
+CPython. Where a wheel serves every target, the sdist is left out.
+
+An sdist in a bundle does not install offline on its own. pip builds it, and the build needs the
+packages its `pyproject.toml` lists under `[build-system].requires`, which the bundle does not
+hold, and often a compiler. So the run warns about each sdist it keeps, naming the targets it is
+for and those build requirements:
+
+```
+warning: numpy==2.2.6 has no wheel for Python 3.14, so its sdist numpy-2.2.6.tar.gz is bundled,
+and pip builds it to install it. The build needs "meson-python>=0.15.0", "Cython>=3.0.6", which
+packall does not bundle for it.
+```
+
+An sdist with no `pyproject.toml`, or no `[build-system]` table, is built with setuptools, and
+the warning names `setuptools>=40.8.0`. When its requirements cannot be read, the warning says
+why. Reading them downloads the sdist, also under `--dry-run`.
+
+`--no-sdist` keeps sdists out of the bundle. A run that would need one fails, naming the package,
+the interpreters and platforms no wheel serves, and the sdist:
+
+```bash
+pypib numpy==2.2.6 --python 3.12 --no-sdist
+```
+
+The rule applies to the packages a lock pins too, for each interpreter the run resolves for.
+`bundle-manifest.json` records the setting under `options.sdist`.
 
 ## Peer dependencies
 

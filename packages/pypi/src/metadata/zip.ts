@@ -45,6 +45,9 @@ const LOCAL_HEADER_LENGTH = 30;
 
 const unreadable = (reason: string): ZipEntry => ({ _tag: "Unreadable", reason });
 
+/** Why an archive gives no entry: it holds none of the name asked for. */
+export const NO_SUCH_ENTRY = "it holds no such entry";
+
 const view = (bytes: Uint8Array): DataView =>
 	new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 
@@ -211,7 +214,7 @@ export const readZipEntry = <E>(
 		const directory = yield* directoryOf(read, tail, end);
 		if (typeof directory === "string") return unreadable(directory);
 		const entry = findEntry(directory, matches);
-		if (entry === undefined) return unreadable("it holds no such entry");
+		if (entry === undefined) return unreadable(NO_SUCH_ENTRY);
 		if (entry.size > MAX_ENTRY_BYTES || entry.compressedSize > MAX_ENTRY_BYTES) {
 			return unreadable("the entry is too large to read");
 		}

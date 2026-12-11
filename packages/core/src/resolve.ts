@@ -9,11 +9,17 @@ import type { Ecosystems } from "./ecosystem/ecosystems.js";
 import { ecosystemOf, formatPackage, formatSpec, specEcosystem } from "./ecosystem/ecosystems.js";
 import { Phase } from "./enums/phase.js";
 import type { BundlerError } from "./errors.js";
-import { FilesRefusedError, InvalidSpecError, VersionConflictError } from "./errors.js";
+import {
+	FilesMissingError,
+	FilesRefusedError,
+	InvalidSpecError,
+	VersionConflictError,
+} from "./errors.js";
 import type { ResolveOptions } from "./options.js";
 import type { PlatformFiles } from "./platform-files.js";
 import * as Progress from "./progress.js";
 import type {
+	BuildRequirements,
 	Edge,
 	FileMetadata,
 	PackageDist,
@@ -1644,26 +1650,35 @@ const settledPackages = (
 /**
  * A package with the files its ecosystem keeps for the environments it was
  * resolved in. One none of whose files is kept fails where the ecosystem
- * refuses them, and otherwise keeps every file, and the run warns, since a
- * package with no file would leave the bundle short of it.
+ * refuses them. One whose kept files leave it short of an environment fails
+ * where the ecosystem says so. Otherwise one with no file kept keeps every
+ * file, and the run warns, since a package with no file would leave the
+ * bundle short of it.
  */
 const withBundledFiles = (
 	state: WalkState,
 	pkg: ResolvedPackage,
 	options: ResolveOptions,
-): Result.Result<ResolvedPackage, FilesRefusedError> => {
+): Result.Result<ResolvedPackage, FilesRefusedError | FilesMissingError> => {
 	const ecosystem = ecosystemOf(pkg.ecosystem, options.ecosystems);
 	const environments = pkg.environments ?? [undefined];
 	const kept = ecosystem.bundledFiles(pkg.manifest, environments);
+	const printed = formatPackage(pkg, options.ecosystems);
 	const [first, ...rest] = kept;
+	const refused =
+		first === undefined ? ecosystem.filesRefused(pkg.manifest, environments) : undefined;
+	if (refused !== undefined) {
+		return Result.fail(
+			new FilesRefusedError(pkg.manifest.name, pkg.manifest.version, printed, refused),
+		);
+	}
+	const missing = ecosystem.filesMissing(pkg.manifest, environments);
+	if (missing !== undefined) {
+		return Result.fail(
+			new FilesMissingError(pkg.manifest.name, pkg.manifest.version, printed, missing),
+		);
+	}
 	if (first === undefined) {
-		const printed = formatPackage(pkg, options.ecosystems);
-		const refused = ecosystem.filesRefused(pkg.manifest, environments);
-		if (refused !== undefined) {
-			return Result.fail(
-				new FilesRefusedError(pkg.manifest.name, pkg.manifest.version, printed, refused),
-			);
-		}
 		const where =
 			pkg.environments === undefined
 				? "the platforms the run targets"
@@ -1677,6 +1692,50 @@ const withBundledFiles = (
 	if (kept.length === pkg.manifest.dists.length) return Result.succeed(pkg);
 	return Result.succeed({ ...pkg, manifest: { ...pkg.manifest, dists: [first, ...rest] } });
 };
+
+/**
+ * A warning for each file of `packages` its ecosystem says is built where it
+ * is installed, saying what building it needs as its registry reads it. A
+ * registry that cannot read it, or cannot be asked, leaves that unknown, and
+ * the warning says why.
+ */
+const builtFileWarnings = (
+	packages: ReadonlyArray<ResolvedPackage>,
+	options: ResolveOptions,
+): Effect.Effect<ReadonlyArray<ResolutionWarning>, never, Registries> =>
+	Effect.forEach(
+		packages.flatMap((pkg) => {
+			const ecosystem = ecosystemOf(pkg.ecosystem, options.ecosystems);
+			return ecosystem
+				.builtFiles(pkg.manifest, pkg.environments ?? [undefined])
+				.map((file) => ({ pkg, ecosystem, file }));
+		}),
+		({ pkg, ecosystem, file }) =>
+			Effect.gen(function* () {
+				const read = (yield* registryFor(pkg.ecosystem)).buildRequirements;
+				const requirements: BuildRequirements =
+					read === undefined
+						? { _tag: "Unknown", reason: "its registry does not read them" }
+						: yield* read(pkg.manifest, file.dist, pkg.registry).pipe(
+								Effect.catch((error) =>
+									Effect.succeed<BuildRequirements>({
+										_tag: "Unknown",
+										// Its first line, which a warning can carry; the rest is advice for the run.
+										reason: (error.message.split("\n")[0] ?? "").replace(
+											/\.$/,
+											"",
+										),
+									}),
+								),
+							);
+				const printed = formatPackage(pkg, options.ecosystems);
+				return {
+					from: printed,
+					message: ecosystem.builtFileWarning(printed, pkg.manifest, file, requirements),
+				};
+			}),
+		{ concurrency: options.concurrency },
+	);
 
 /* -------------------------------------------------------------------------- */
 /* Entry point                                                                */
@@ -1757,6 +1816,9 @@ export const resolveBeside = (
 		const packages = yield* Effect.forEach(settled.packages, (pkg) =>
 			Effect.fromResult(withBundledFiles(state, pkg, options)),
 		);
+		for (const warning of yield* builtFileWarnings(packages, options)) {
+			addWarning(state, warning);
+		}
 		return {
 			roots: [...roots, ...base.roots],
 			packages: packages.toSorted(compareResolved(options.ecosystems)),

@@ -19,6 +19,7 @@ import {
 	recorded,
 	recordedHtml,
 	servable,
+	standingIn,
 	withoutSidecars,
 	withoutSizes,
 	withSize,
@@ -581,6 +582,105 @@ describe("the PyPI backend", () => {
 				expect(metadata).toEqual({
 					_tag: "Unknown",
 					reason: "its PKG-INFO is Metadata-Version 2.1, whose dependencies a build may change",
+				});
+			}),
+		);
+	});
+
+	describe("what building an sdist needs", () => {
+		const CRYPTOGRAPHY_SDIST = "cryptography-45.0.7.tar.gz";
+
+		/** What `project`'s backend reads of what building one of its files needs, after its metadata where `first` asks. */
+		const buildOf = (project: Project, name: string, filename: string, first = false) =>
+			Effect.gen(function* () {
+				const { service, log } = yield* backend({}, [project]);
+				const manifest = Object.values((yield* service.packument(name, INDEX)).versions)[0];
+				const dist = manifest?.dists.find((file) => file.filename === filename);
+				if (manifest === undefined || dist === undefined)
+					throw new Error(`${filename} is not on the page`);
+				if (first) yield* service.metadata(manifest, dist, INDEX);
+				const requirements = yield* service.buildRequirements(manifest, dist, INDEX);
+				return { requirements, log: log.slice(1), url: dist.tarball };
+			});
+
+		it.effect("is its pyproject.toml's [build-system].requires, as written", () =>
+			Effect.gen(function* () {
+				const { requirements, log, url } = yield* buildOf(
+					recorded("cryptography"),
+					"cryptography",
+					CRYPTOGRAPHY_SDIST,
+				);
+
+				expect.soft(requirements).toEqual({
+					_tag: "Read",
+					requirements: [
+						"maturin>=1.8.6,<2",
+						"cffi>=1.14; platform_python_implementation != 'PyPy'",
+						"setuptools!=74.0.0,!=74.1.0,!=74.1.1,!=74.1.2",
+					],
+				});
+				expect.soft(log).toEqual([url]);
+			}),
+		);
+
+		it.effect("is read from the download its metadata took, without another", () =>
+			Effect.gen(function* () {
+				const { requirements, log, url } = yield* buildOf(
+					recorded("cryptography"),
+					"cryptography",
+					CRYPTOGRAPHY_SDIST,
+					true,
+				);
+
+				expect.soft(requirements._tag).toBe("Read");
+				expect.soft(log).toEqual([url]);
+			}),
+		);
+
+		it.effect("is what pip builds with where a pyproject.toml has no [build-system]", () =>
+			Effect.gen(function* () {
+				const { requirements } = yield* buildOf(
+					recorded("requests"),
+					"requests",
+					SDIST_NAME,
+				);
+
+				expect(requirements).toEqual({
+					_tag: "Read",
+					requirements: ["setuptools>=40.8.0"],
+				});
+			}),
+		);
+
+		it.effect("is unknown, saying why, for an sdist that is not a readable archive", () =>
+			Effect.gen(function* () {
+				const { requirements } = yield* buildOf(
+					standingIn(recorded("cryptography"), [CRYPTOGRAPHY_SDIST]),
+					"cryptography",
+					CRYPTOGRAPHY_SDIST,
+				);
+
+				expect(requirements).toEqual({
+					_tag: "Unknown",
+					reason: "its pyproject.toml could not be read: it is not a readable .tar.gz",
+				});
+			}),
+		);
+
+		it.effect("fails for an sdist that does not match its page's sha256", () =>
+			Effect.gen(function* () {
+				const project = recorded("cryptography");
+				const tampered: Project = {
+					...project,
+					files: new Map([[CRYPTOGRAPHY_SDIST, new TextEncoder().encode("tampered")]]),
+				};
+				const error = yield* Effect.flip(
+					buildOf(tampered, "cryptography", CRYPTOGRAPHY_SDIST),
+				);
+
+				expect(error).toMatchObject({
+					_tag: "IntegrityError",
+					filename: CRYPTOGRAPHY_SDIST,
 				});
 			}),
 		);

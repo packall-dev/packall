@@ -3,6 +3,7 @@ export {
 	ArchiveError,
 	AuthenticationError,
 	IntegrityError,
+	FilesMissingError,
 	FilesRefusedError,
 	InvalidInputFileError,
 	InvalidSpecError,
@@ -46,6 +47,7 @@ export type { PackageSpec, Selector } from "./spec.js";
 export { dedupeSpecs, formatSelector } from "./spec.js";
 
 export type {
+	BuiltFile,
 	EdgeTarget,
 	EnvironmentClosure,
 	ImportGuideSection,
@@ -85,6 +87,7 @@ export type { BundleOptions, ResolveOptions } from "./options.js";
 export { defaultBundleOptions, defaultResolveOptions } from "./options.js";
 
 export type {
+	BuildRequirements,
 	DistHash,
 	Edge,
 	FileMetadata,

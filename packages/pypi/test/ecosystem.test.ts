@@ -560,6 +560,7 @@ describe("environments", () => {
 			python: ["3.12", "cp39"],
 			pythonFrom: "--python",
 			platforms: "all",
+			sdist: true,
 		});
 	});
 
@@ -726,27 +727,24 @@ describe("wheel tags and platforms", () => {
 			),
 		});
 	it.each([
-		[["3.12"], ["linux-x64"], ["Python 3.12 on linux-x64"], [linux312, numpySdist]],
-		[["3.12"], ["win32"], ["Python 3.12 on win32"], [windows312, numpySdist]],
+		[["3.12"], ["linux-x64"], ["Python 3.12 on linux-x64"], [linux312]],
+		[["3.12"], ["win32"], ["Python 3.12 on win32"], [windows312]],
 		[
 			["3.12", "3.13"],
 			["linux-x64"],
 			["Python 3.12 on linux-x64", "Python 3.13 on linux-x64"],
-			[linux312, linux313, numpySdist],
+			[linux312, linux313],
 		],
-		[["3.12"], ["linux-x64", "win32"], ["Python 3.12 on win32"], [windows312, numpySdist]],
+		[["3.12"], ["linux-x64", "win32"], ["Python 3.12 on win32"], [windows312]],
+		// A PyPy wheel does not serve CPython, which the sdist does.
 		[["3.10"], ["linux-x64"], ["Python 3.10 on linux-x64"], [pypyLinux, numpySdist]],
 		[["cp310"], ["linux-x64"], ["CPython 3.10 on linux-x64"], [numpySdist]],
 		[["3.12"], ["linux-arm64"], ["Python 3.12 on linux-arm64"], [numpySdist]],
-		[
-			["3.12"],
-			["manylinux_2_28_x86_64"],
-			["Python 3.12 on manylinux_2_28_x86_64"],
-			[linux312, numpySdist],
-		],
+		[["3.12"], ["manylinux_2_28_x86_64"], ["Python 3.12 on manylinux_2_28_x86_64"], [linux312]],
 		// A lockfile's package, resolved for no one environment, installs in each of the run's.
-		[["3.12"], ["linux-x64"], [undefined], [linux312, numpySdist]],
-		[["3.12", "3.13"], ["linux-x64"], [undefined], [linux312, linux313, numpySdist]],
+		[["3.12"], ["linux-x64"], [undefined], [linux312]],
+		[["3.12", "3.13"], ["linux-x64"], [undefined], [linux312, linux313]],
+		[["3.12", "3.14"], ["linux-x64"], [undefined], [linux312, numpySdist]],
 	] as const)(
 		"for --python %j --platform %j, bundles in %j only the files that install there",
 		(python, platforms, environments, kept) => {
@@ -766,6 +764,124 @@ describe("wheel tags and platforms", () => {
 		expect(filenames(targeting(["3.12"]).bundledFiles(strict, ["Python 3.12"]))).toEqual(
 			filenames([linux312, windows312].flatMap((dist) => dist ?? [])),
 		);
+	});
+
+	it("bundles a release with no wheel by its first sdist, and no .egg or other file pip does not install", () => {
+		const egg = numpyFile("numpy-2.2.6-py3.12.egg");
+		const zip = numpyFile("numpy-2.2.6.zip");
+		const sdistOnly = numpy([egg, numpySdist, zip].flatMap((dist) => dist ?? []));
+
+		expect(filenames(targeting(["3.12"]).bundledFiles(sdistOnly, ["Python 3.12"]))).toEqual([
+			"numpy-2.2.6.tar.gz",
+		]);
+	});
+
+	describe("without sdists", () => {
+		const noSdist = (python: ReadonlyArray<string>, ...platforms: ReadonlyArray<string>) =>
+			new PypiEcosystem({
+				python: targets(...python),
+				platforms: platformTargets(
+					platforms.flatMap((value) => parsePlatformTarget(value) ?? []),
+				),
+				sdist: false,
+			});
+
+		it("bundles the same wheels, and fails nothing, where a wheel serves every environment", () => {
+			const ecosystem = noSdist(["3.12", "3.13"], "linux-x64");
+			const environments = ecosystem.environments();
+
+			expect
+				.soft(filenames(ecosystem.bundledFiles(numpy(), environments)))
+				.toEqual(filenames([linux312, linux313].flatMap((dist) => dist ?? [])));
+			expect.soft(ecosystem.filesMissing(numpy(), environments)).toBeUndefined();
+			expect.soft(ecosystem.manifestOptions(environments)).toMatchObject({ sdist: false });
+		});
+
+		it("names each environment only the sdist would serve, and the sdist", () => {
+			const ecosystem = noSdist(["3.12", "3.14"], "linux-x64");
+
+			expect
+				.soft(filenames(ecosystem.bundledFiles(numpy(), [undefined])))
+				.toEqual(filenames([linux312].flatMap((dist) => dist ?? [])));
+			expect
+				.soft(ecosystem.filesMissing(numpy(), [undefined]))
+				.toBe(
+					"no wheel of it installs on Python 3.14 on linux-x64, and --no-sdist leaves out its sdist numpy-2.2.6.tar.gz, which pip would build there. " +
+						"Name the interpreters its wheels serve with --python, or the platforms with --platform, or drop --no-sdist.",
+				);
+		});
+
+		it("says a release that publishes no wheel cannot be bundled", () => {
+			const sdistOnly = numpy([numpySdist].flatMap((dist) => dist ?? []));
+
+			expect.soft(noSdist(["3.12"]).bundledFiles(sdistOnly, ["Python 3.12"])).toEqual([]);
+			expect
+				.soft(noSdist(["3.12"]).filesMissing(sdistOnly, ["Python 3.12"]))
+				.toBe(
+					"it publishes no wheel, and --no-sdist leaves out its sdist numpy-2.2.6.tar.gz, which pip would build.",
+				);
+		});
+	});
+
+	describe("an sdist bundled where no wheel installs", () => {
+		const ecosystem = targeting(["3.12", "3.14"], "linux-x64");
+		const sdistOnly = numpy([numpySdist].flatMap((dist) => dist ?? []));
+
+		it.each([
+			["numpy==2.2.6", numpy(), [undefined], ["Python 3.14 on linux-x64"]],
+			[
+				"a release with no wheel",
+				sdistOnly,
+				["Python 3.14 on linux-x64", "Python 3.12 on linux-x64"],
+				["Python 3.14 on linux-x64", "Python 3.12 on linux-x64"],
+			],
+		] as const)("is built, for %s, in %j", (_, version, environments, built) => {
+			const kept = numpy(ecosystem.bundledFiles(version, environments));
+
+			expect(ecosystem.builtFiles(kept, environments)).toEqual([
+				{ dist: numpySdist, environments: built },
+			]);
+		});
+
+		it("is not built where the bundle holds no sdist", () => {
+			const wheelsOnly = numpy([linux312].flatMap((dist) => dist ?? []));
+
+			expect(ecosystem.builtFiles(wheelsOnly, ["Python 3.12 on linux-x64"])).toEqual([]);
+		});
+
+		const file = { dist: numpySdist ?? wheel, environments: ["Python 3.14 on linux-x64"] };
+		it.each([
+			[
+				{ _tag: "Read", requirements: ["meson-python>=0.15.0", "Cython>=3.0.6"] },
+				'numpy==2.2.6 has no wheel for Python 3.14 on linux-x64, so its sdist numpy-2.2.6.tar.gz is bundled, and pip builds it to install it. The build needs "meson-python>=0.15.0", "Cython>=3.0.6", which packall does not bundle for it.',
+			],
+			[
+				{ _tag: "Read", requirements: [] },
+				"numpy==2.2.6 has no wheel for Python 3.14 on linux-x64, so its sdist numpy-2.2.6.tar.gz is bundled, and pip builds it to install it. It declares no build requirements.",
+			],
+			[
+				{ _tag: "Unknown", reason: "its pyproject.toml is not valid TOML" },
+				"numpy==2.2.6 has no wheel for Python 3.14 on linux-x64, so its sdist numpy-2.2.6.tar.gz is bundled, and pip builds it to install it. What the build needs, which packall does not bundle for it, could not be read: its pyproject.toml is not valid TOML.",
+			],
+		] as const)(
+			"is warned about with what its build needs, read as %j",
+			(requirements, warning) => {
+				expect(
+					ecosystem.builtFileWarning("numpy==2.2.6", numpy(), file, requirements),
+				).toBe(warning);
+			},
+		);
+
+		it("is warned about for a release with no wheel without naming each environment", () => {
+			expect(
+				ecosystem.builtFileWarning("numpy==2.2.6", sdistOnly, file, {
+					_tag: "Read",
+					requirements: ["setuptools>=40.8.0"],
+				}),
+			).toBe(
+				'numpy==2.2.6 has no wheel that installs where it is bundled, so its sdist numpy-2.2.6.tar.gz is bundled, and pip builds it to install it. The build needs "setuptools>=40.8.0", which packall does not bundle for it.',
+			);
+		});
 	});
 
 	it("selects only a version with a file that installs on the platforms the run targets", () => {
@@ -812,6 +928,7 @@ describe("wheel tags and platforms", () => {
 			python: ["3.12"],
 			pythonFrom: "--python",
 			platforms: "linux-x64,manylinux_2_28_x86_64",
+			sdist: true,
 		});
 	});
 	it("is one environment for each interpreter on each platform, in the order given", () => {
@@ -993,6 +1110,7 @@ describe("the interpreters a spec keeps", () => {
 				python,
 				pythonFrom: "default",
 				platforms: "all",
+				sdist: true,
 			});
 		},
 	);

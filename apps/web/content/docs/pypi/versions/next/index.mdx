@@ -18,9 +18,10 @@ pypib requests==2.32.3 --layout flat
 
 `pypib` reads PEP 508 requirements, including extras, version specifiers and markers. Quote
 requirements such as `'requests[socks]>=2.31,<3'` when passing them to a shell. The bundle
-keeps wheels and source distributions that fit its interpreters and platforms. The command
-reads dependencies from wheel metadata or from a source distribution's `PKG-INFO` when it
-can use it.
+keeps the wheels that fit its interpreters and platforms. It keeps a release's sdist only for an
+interpreter or platform none of its wheels serves, and warns, naming what pip needs to build it.
+`--no-sdist` fails the run instead. The command reads dependencies from wheel metadata or from a
+source distribution's `PKG-INFO` when it can use it.
 
 Pass `--file` a requirements file, `pyproject.toml`, `pylock.toml` or `uv.lock`. See
 [Bundle from a file](/docs/guides/from-a-file#a-python-project) for lock discovery and supported

@@ -13,6 +13,7 @@ import { describe, expect, it } from "vitest";
 
 import { makeEcosystems, parseSpec as parseRouted } from "../src/ecosystem/ecosystems.js";
 import {
+	FilesMissingError,
 	FilesRefusedError,
 	PackageNotFoundError,
 	RegistryUnreachableError,
@@ -857,6 +858,66 @@ describe("resolve — environments", () => {
 		expect
 			.soft(error.message)
 			.toBe("No file of lib@1.0.0 can be bundled: its files are refused");
+	});
+
+	it("fails on a package whose kept files its ecosystem says leave it short, giving the reason", async () => {
+		const catalog: Catalog = {
+			app: { "1.0.0": { dependencies: { lib: "1.0.0" } } },
+			lib: { "1.0.0": { files: [{ filename: "lib-1.0.0.missing.tgz" }] } },
+		};
+		const error = await run(
+			Effect.flip(resolve([parseSpec("app@1.0.0")], inEnvironments(["current"]))),
+			catalog,
+		);
+
+		expect.soft(error).toBeInstanceOf(FilesMissingError);
+		expect.soft(error.message).toBe("lib@1.0.0 cannot be bundled: a file is missing");
+	});
+
+	it("warns about each kept file that is built where it installs, with what its registry reads the build needs", async () => {
+		const catalog: Catalog = {
+			app: { "1.0.0": { dependencies: { lib: "1.0.0", other: "1.0.0" } } },
+			lib: {
+				"1.0.0": {
+					files: [{ filename: "lib-1.0.0.built.tgz" }, { filename: "lib-1.0.0.tgz" }],
+				},
+			},
+			other: { "1.0.0": { files: [{ filename: "other-1.0.0.built.tgz" }] } },
+		};
+		const resolution = await run(
+			resolve([parseSpec("app@1.0.0")], inEnvironments(["current"])),
+			catalog,
+			{
+				buildRequirements: {
+					"lib-1.0.0.built.tgz": { _tag: "Read", requirements: ["tool@^1", "helper@*"] },
+					"other-1.0.0.built.tgz": "unreachable",
+				},
+			},
+		);
+
+		expect(resolution.warnings).toEqual([
+			{
+				from: "lib@1.0.0",
+				message:
+					"lib-1.0.0.built.tgz of lib@1.0.0 is built when it is installed. What building it needs is not bundled: tool@^1, helper@*.",
+			},
+			{
+				from: "other@1.0.0",
+				message:
+					"other-1.0.0.built.tgz of other@1.0.0 is built when it is installed. What building it needs is not bundled: unknown (Cannot reach registry https://fake.registry.test/: connection reset).",
+			},
+		]);
+	});
+
+	it("says a registry that cannot read what a build needs does not", async () => {
+		const resolution = await run(
+			resolve([parseSpec("lib@1.0.0")], inEnvironments(["current"])),
+			{ lib: { "1.0.0": { files: [{ filename: "lib-1.0.0.built.tgz" }] } } },
+		);
+
+		expect(resolution.warnings.map((warning) => warning.message)).toEqual([
+			"lib-1.0.0.built.tgz of lib@1.0.0 is built when it is installed. What building it needs is not bundled: unknown (its registry does not read them).",
+		]);
 	});
 
 	it("records no environment for a package of an ecosystem with one", async () => {
