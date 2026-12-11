@@ -227,14 +227,15 @@ An sdist with no `pyproject.toml`, or no `[build-system]` table, is built with s
 the warning names `setuptools>=40.8.0`. When its requirements cannot be read, the warning says
 why. Reading them downloads the sdist, also under `--dry-run`.
 
-`--no-sdist` keeps sdists out of the bundle. A run that would need one fails, naming the package,
-the interpreters and platforms no wheel serves, and the sdist:
+`--no-sdist` keeps sdists out of the bundle. A run where no wheel of a package serves a target
+fails, naming the package, the interpreters and platforms no wheel serves, and the sdist:
 
 ```bash
 pypib numpy==2.2.6 --python 3.12 --no-sdist
 ```
 
-The rule applies to the packages a lock pins too, for each interpreter the run resolves for.
+The rule applies to the packages a lock pins too, for each interpreter and platform where the
+lock's markers install them.
 `bundle-manifest.json` records the setting under `options.sdist`.
 
 ## Peer dependencies

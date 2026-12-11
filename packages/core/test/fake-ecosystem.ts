@@ -381,7 +381,9 @@ export class FakeEcosystem extends Ecosystem<undefined, FakeMetadata> {
 		const gate = prefixed(edge.requirement, "only:");
 		if (gate !== undefined && !features.includes(gate.value)) return false;
 		const place = prefixed(edge.requirement, "in:");
-		if (place !== undefined && place.value !== environment) return false;
+		// For no one environment, as a lockfile is followed, it holds in any of them.
+		if (place !== undefined && environment !== undefined && place.value !== environment)
+			return false;
 		return this.options.skip?.includes(edge.label) !== true;
 	}
 

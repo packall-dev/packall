@@ -285,21 +285,25 @@ type Fit = {
 };
 
 /**
- * The wheels of `dists` that install in `fit`, and the first sdist that
- * does where none of those wheels installs on CPython there. An interpreter
- * that is not CPython alone is CPython by default, as pip is, so a PyPy wheel
- * does not stand in for it.
+ * The wheels of `dists` that install in `fit`, whether one of them installs
+ * on CPython there, and where none does, the first sdist that installs there.
+ * An interpreter that is not CPython alone is CPython by default, as pip is,
+ * so a PyPy wheel does not stand in for it.
  */
 const filesFor = (
 	manifest: PypiManifest,
 	dists: ReadonlyArray<PackageDist>,
 	{ python, platforms }: Fit,
-): { readonly wheels: ReadonlyArray<PackageDist>; readonly sdist: PackageDist | undefined } => {
+): {
+	readonly wheels: ReadonlyArray<PackageDist>;
+	readonly served: boolean;
+	readonly sdist: PackageDist | undefined;
+} => {
 	const fitting = dists.filter((dist) => fileInstalls(manifest, dist, python, platforms));
 	const wheels = fitting.filter(isWheel);
 	const cpython = python === undefined ? undefined : { ...python, cpython: true };
 	const served = wheels.some((dist) => fileInstalls(manifest, dist, cpython, platforms));
-	return { wheels, sdist: served ? undefined : fitting.find(isSdist) };
+	return { wheels, served, sdist: served ? undefined : fitting.find(isSdist) };
 };
 
 /** Whether a version publishes a wheel tied to an interpreter's ABI or to a platform. */
@@ -733,8 +737,8 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 	 * For each environment one of `environments` stands for, with its name and
 	 * where its files install, the files it may hold: every file, or for a
 	 * version `options.hashes` pins, those with a published hash that a line
-	 * whose marker can hold there pins. `undefined`, as a lockfile's package
-	 * has, stands for every environment the run resolves for.
+	 * whose marker can hold there pins. `undefined` stands for every
+	 * environment the run resolves for.
 	 */
 	#candidates(
 		manifest: PypiManifest,
@@ -790,11 +794,11 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 	/**
 	 * The files to bundle for `environments`, each on its interpreter and
 	 * platform: the wheels whose tags fit, and where none of them installs on
-	 * CPython, one sdist, unless `options.sdist` is off. A file installs only where its
-	 * `requires-python` admits the interpreter. `undefined`, as a lockfile's
-	 * package has, stands for every environment the run resolves for. A
-	 * version `options.hashes` pins chooses among the files with a published
-	 * hash that a line pins where the line's marker can hold.
+	 * CPython, one sdist, unless `options.sdist` is off. A file installs only
+	 * where its `requires-python` admits the interpreter. `undefined` stands
+	 * for every environment the run resolves for. A version `options.hashes`
+	 * pins chooses among the files with a published hash that a line pins
+	 * where the line's marker can hold.
 	 */
 	override bundledFiles(
 		manifest: PypiManifest,
@@ -839,8 +843,8 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 	}
 
 	/**
-	 * With `options.sdist` off, the environments of `environments` that only
-	 * an sdist would serve, naming the sdist.
+	 * With `options.sdist` off, the environments of `environments` where no
+	 * wheel installs on CPython, naming the sdist that would serve them.
 	 */
 	override filesMissing(
 		manifest: PypiManifest,
@@ -848,32 +852,34 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 	): string | undefined {
 		if (this.#sdist) return undefined;
 		const lacking = this.#candidates(manifest, environments).flatMap(({ name, fit, dists }) => {
-			const { sdist } = filesFor(manifest, dists, fit);
-			return sdist === undefined ? [] : { name, sdist };
+			const { served, sdist } = filesFor(manifest, dists, fit);
+			return served ? [] : { name, sdist };
 		});
-		const [first] = lacking;
-		if (first === undefined) return undefined;
-		const sdists = [...new Set(lacking.map(({ sdist }) => sdist.filename))].join(", ");
-		if (!manifest.dists.some(isWheel)) {
-			return `it publishes no wheel, and --no-sdist leaves out its sdist ${sdists}, which pip would build.`;
-		}
-		return (
-			`no wheel of it installs on ${lacking.map(({ name }) => name).join(", ")}, and --no-sdist leaves out its sdist ${sdists}, which pip would build there. ` +
-			"Name the interpreters its wheels serve with --python, or the platforms with --platform, or drop --no-sdist."
-		);
+		if (lacking.length === 0) return undefined;
+		const sdists = [...new Set(lacking.flatMap(({ sdist }) => sdist?.filename ?? []))];
+		const leftOut =
+			sdists.length === 0
+				? ""
+				: `, and --no-sdist leaves out its sdist ${sdists.join(", ")}, which pip would build`;
+		if (!manifest.dists.some(isWheel)) return `it publishes no wheel${leftOut}.`;
+		const where = lacking.map(({ name }) => name).join(", ");
+		const there = leftOut === "" ? "" : `${leftOut} there`;
+		const drop = leftOut === "" ? "" : ", or drop --no-sdist";
+		return `no wheel of it installs on ${where}${there}. Name the interpreters its wheels serve with --python, or the platforms with --platform${drop}.`;
 	}
 
 	/**
 	 * Each sdist of `manifest` that serves an environment of `environments`
-	 * no wheel of `manifest` serves, with those environments.
+	 * no wheel of `manifest` serves, with those environments. A version
+	 * `options.hashes` pins chooses among the files pinned in each.
 	 */
 	override builtFiles(
 		manifest: PypiManifest,
 		environments: ReadonlyArray<string | undefined>,
 	): ReadonlyArray<BuiltFile> {
 		const where = new Map<PackageDist, Array<string>>();
-		for (const name of this.#named(environments)) {
-			const { sdist } = filesFor(manifest, manifest.dists, this.#fitOf(name));
+		for (const { name, fit, dists } of this.#candidates(manifest, environments)) {
+			const { sdist } = filesFor(manifest, dists, fit);
 			if (sdist !== undefined) where.set(sdist, [...(where.get(sdist) ?? []), name]);
 		}
 		return [...where].map(([dist, named]) => ({ dist, environments: named }));

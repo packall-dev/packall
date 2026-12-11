@@ -7,4 +7,5 @@ that names its build requirements, and `--no-sdist`. The PyPI overview says the 
 The options reference lists `--no-sdist`, and a shared runner link carries it. The browser runner
 reports `FilesMissingError` as an input failure. The API reference documents
 `Ecosystem.builtFiles`, `builtFileWarning`, `filesMissing`, `BuiltFile`, `BuildRequirements`,
-`Registry.Service.buildRequirements`, `FilesMissingError` and `PypiEcosystemOptions.sdist`.
+`Registry.Service.buildRequirements`, `FilesMissingError` and `PypiEcosystemOptions.sdist`, and
+that a lockfile's package is resolved in each environment whose edges reach it.

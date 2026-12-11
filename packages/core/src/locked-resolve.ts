@@ -26,7 +26,8 @@ import type { PackageSpec } from "./spec.js";
 // Locked resolution asks for no features. An ecosystem whose edges depend on
 // them answers for that when it reads its lockfiles.
 const LOCKED_FEATURES: ReadonlyArray<string> = [];
-// A lockfile's graph is followed once, for no one environment.
+// What a lockfile reaches is followed for no one environment, which takes in
+// every environment the run resolves for. `reachedIn` then follows it in each.
 const LOCKED_ENVIRONMENT = undefined;
 
 type LockedManifest = Pick<ResolvedPackage, "manifest" | "registry">;
@@ -103,6 +104,7 @@ export const resolveLocked = (
 		};
 
 		const rootResolutions: Array<RootResolution> = [];
+		const environments = reachedIn(lock, roots, manifests, ecosystem);
 
 		for (const root of roots) {
 			const key = lockedKey(root.name, root.version);
@@ -125,6 +127,7 @@ export const resolveLocked = (
 				seed: key,
 				rootSpec: formatSpec(spec, options.ecosystems),
 				resolved,
+				environments,
 				addWarning,
 			});
 
@@ -426,6 +429,7 @@ const walkLocked = (input: {
 	readonly seed: string;
 	readonly rootSpec: string;
 	readonly resolved: Map<PackageKey, ResolvedPackage>;
+	readonly environments: ReadonlyMap<string, ReadonlyArray<string>> | undefined;
 	readonly addWarning: (warning: ResolutionWarning) => void;
 }): ReadonlyArray<PackageKey> => {
 	const { ecosystems } = input.options;
@@ -449,7 +453,13 @@ const walkLocked = (input: {
 			version: locked.version,
 		};
 		const key = keyOf(pkg);
-		recordResolved(input.resolved, key, { ...pkg, ...fetched }, next.reason);
+		const environments = input.environments?.get(next.key);
+		recordResolved(
+			input.resolved,
+			key,
+			{ ...pkg, ...fetched, ...(environments === undefined ? {} : { environments }) },
+			next.reason,
+		);
 
 		if (closure.has(key)) continue;
 		closure.add(key);
@@ -479,6 +489,41 @@ const walkLocked = (input: {
 	}
 
 	return [...closure];
+};
+
+/**
+ * By lockfile key, the environments in which `roots` reach each package,
+ * following in each only the edges that hold there. A package no one
+ * environment reaches has no entry. `undefined` where the ecosystem has one
+ * environment for all.
+ */
+const reachedIn = (
+	lock: LockedTree,
+	roots: ReadonlyArray<LockedRoot>,
+	manifests: ReadonlyMap<string, LockedManifest>,
+	ecosystem: Ecosystem,
+): ReadonlyMap<string, ReadonlyArray<string>> | undefined => {
+	const all = ecosystem.environments();
+	const named = all.flatMap((environment) => environment ?? []);
+	if (named.length < all.length) return undefined;
+	const reached = new Map<string, Array<string>>();
+	for (const environment of named) {
+		const follows = (edge: LockedEdge) =>
+			ecosystem.followsEdge(edge, LOCKED_FEATURES, environment) &&
+			includes(ecosystem, manifests, edge);
+		const seen = new Set<string>();
+		const queue = roots.filter(follows).map((root) => lockedKey(root.name, root.version));
+		while (queue.length > 0) {
+			const key = queue.pop();
+			if (key === undefined || seen.has(key)) continue;
+			seen.add(key);
+			reached.set(key, [...(reached.get(key) ?? []), environment]);
+			for (const edge of lock.packages.get(key)?.dependencies ?? []) {
+				if (follows(edge)) queue.push(lockedKey(edge.name, edge.version));
+			}
+		}
+	}
+	return reached;
 };
 
 /** Whether the ecosystem keeps the package a locked edge pins, for the run's platforms. */

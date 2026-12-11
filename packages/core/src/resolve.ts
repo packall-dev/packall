@@ -58,10 +58,11 @@ export type ResolvedPackage = {
 	readonly reasons: ReadonlyArray<Reason>;
 	/**
 	 * The environments the package was resolved in, each one of its
-	 * ecosystem's `environments()`. Absent where it was resolved for no one
-	 * environment, as a lockfile's packages are, and those of an ecosystem with
-	 * a single environment. `manifest.dists` holds the files the ecosystem
-	 * keeps for them.
+	 * ecosystem's `environments()`. A lockfile's package is resolved in each
+	 * environment whose edges reach it. Absent where it was resolved for no one
+	 * environment: in an ecosystem with a single environment, and for a
+	 * lockfile's package that no one environment's edges reach.
+	 * `manifest.dists` holds the files the ecosystem keeps for them.
 	 */
 	readonly environments?: ReadonlyArray<string> | undefined;
 };

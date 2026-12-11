@@ -1649,9 +1649,11 @@ provenance and PEP 792's project status are read in neither format.
   and the first sdist that does where no such wheel installs on CPython. An environment that is
   not `cp`-only is CPython by default, as pip is, so a PyPy wheel keeps the sdist for a plain
   `Python 3.10`. Only `.tar.gz`, `.zip` and the other archives pip builds from count as sdists, so
-  an `.egg` or `.exe` is no longer bundled. A lock's package, resolved for no one environment,
-  picks for each environment the run resolves for. A hash-pinned version picks among the files
-  its hashes accept. Version selection, `metadataFiles` and `settleEnvironments` did not change,
+  an `.egg` or `.exe` is no longer bundled. A lock's package picks for each environment whose
+  edges reach it: core's locked walk follows the lock once more in each environment, so a marker
+  that leaves a package out of one also leaves it out of the files picked there. A hash-pinned
+  version picks, in each environment, among the files the lines whose markers hold there accept,
+  and `builtFiles` reads the same choice. Version selection, `metadataFiles` and `settleEnvironments` did not change,
   so the walk and the interpreters kept are what they were.
 - **Each sdist kept is a warning naming its package, the environments it is for, and its
   `[build-system].requires`.** Two seam members and a backend operation carry it.
@@ -1666,12 +1668,13 @@ provenance and PEP 792's project status are read in neither format.
   `requires`, TOML that does not parse, or an archive that does not read is `Unknown`, saying why.
   The requirements are printed as written, each quoted, markers included. None is resolved or
   bundled, and no build backend runs.
-- **`--no-sdist`, PyPI's own boolean flag `sdist`, default on, fails a version an sdist would
-  serve.** `Ecosystem.filesMissing` gives the reason, and core fails with `FilesMissingError`,
+- **`--no-sdist`, PyPI's own boolean flag `sdist`, default on, fails a version no wheel serves
+  in an environment it is bundled for, whether or not an sdist would.** `Ecosystem.filesMissing` gives the reason, and core fails with `FilesMissingError`,
   `<package> cannot be bundled: …`, naming the environments and the sdist and suggesting
   `--python`, `--platform` or dropping the flag. It is asked for every package after
-  `bundledFiles`, and before core's fallback to every file, so a release with no wheel fails
-  rather than falling back. A release with no wheel says so. Selection is unchanged under the
+  `bundledFiles`, and before core's fallback to every file, so a release with no wheel, or a
+  lock's version none of whose files installs on an interpreter, fails rather than falling back.
+  Without the flag, that fallback and its warning are unchanged. A release with no wheel says so. Selection is unchanged under the
   flag, so it never moves a spec to an older release with wheels. The browser runner maps the
   error to `input`. The manifest records `options.sdist`, the command to run again repeats
   `--no-sdist`, and a shared link carries it.

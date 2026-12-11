@@ -1398,5 +1398,78 @@ describe("pypib and sdists", () => {
 					"numpy==2.2.6 cannot be bundled: no wheel of it installs on Python 3.14, and --no-sdist leaves out its sdist numpy-2.2.6.tar.gz",
 				);
 		});
+
+		it("keeps a lock's package out of the environments its marker leaves out under --no-sdist", async () => {
+			const path = join(dir, "pylock.toml");
+			await writeFile(
+				path,
+				`${pylock([["numpy", "2.2.6"]])}marker = "sys_platform == 'darwin'"\n`,
+			);
+			const { printed } = await pypib(
+				[
+					"--file",
+					path,
+					"--python",
+					"3.12",
+					"--platform",
+					"darwin-x64,win32-x64",
+					"--no-sdist",
+					"--dry-run",
+					"--json",
+				],
+				numpy(),
+				[],
+			);
+			const summary = summaryOf(printed);
+
+			expect
+				.soft(summary.packages[0].files.map((file: { filename: string }) => file.filename))
+				.toEqual([NUMPY_312]);
+			expect.soft(summary.warnings).toEqual([]);
+		});
+
+		it("fails a lock under --no-sdist where no file installs, rather than bundling every one", async () => {
+			const { printed } = await pypib(
+				["--file", await lockOf(), "--python", "3.9", "--no-sdist", "--dry-run"],
+				numpy(),
+				[],
+			);
+
+			expect
+				.soft(oneLine(printed))
+				.toContain(
+					"numpy==2.2.6 cannot be bundled: no wheel of it installs on Python 3.9. Name the interpreters its wheels serve with --python",
+				);
+			expect.soft(printed).not.toContain("every file it publishes is bundled");
+		});
+	});
+
+	it("warns of an sdist that the hashes pinned for one interpreter choose over the wheel pinned for another", async () => {
+		const file = join(dir, "requirements.txt");
+		await writeFile(
+			file,
+			`requests==2.32.3 ; python_version == "3.12" --hash=sha256:${await recordedSha256("requests", WHEEL)}\n` +
+				`requests==2.32.3 ; python_version == "3.13" --hash=sha256:${await recordedSha256("requests", SDIST)}\n`,
+		);
+		const { printed } = await pypib([
+			"--file",
+			file,
+			"--python",
+			"3.12,3.13",
+			"--dry-run",
+			"--json",
+		]);
+		const summary = summaryOf(printed);
+
+		expect
+			.soft(summary.packages[0].files.map((each: { filename: string }) => each.filename))
+			.toEqual([WHEEL, SDIST]);
+		expect
+			.soft(summary.warnings)
+			.toEqual([
+				expect.stringContaining(
+					`requests==2.32.3 has no wheel for Python 3.13, so its sdist ${SDIST} is bundled`,
+				),
+			]);
 	});
 });

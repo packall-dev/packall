@@ -15,3 +15,7 @@ a version whose kept files leave an environment without one that installs there.
 - `Ecosystem.filesMissing(manifest, environments)` says why the files `bundledFiles` keeps leave
   a version short of an environment, and the run fails with `FilesMissingError`:
   `<package> cannot be bundled: <reason>`. By default it says nothing.
+- `resolveLocked` follows a lockfile's edges once in each of the ecosystem's environments as
+  well, and gives each package `ResolvedPackage.environments`: those whose edges reach it. A
+  marker that leaves a package out of an environment then leaves that environment out of the
+  files `bundledFiles` keeps. An ecosystem with one environment for all, as npm has, is unchanged.

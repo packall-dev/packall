@@ -18,6 +18,7 @@ import { resolveLocked, type LockedResolveOptions } from "../src/locked-resolve.
 import { defaultResolveOptions } from "../src/options.js";
 import * as Progress from "../src/progress.js";
 import type { Registries } from "../src/registry.js";
+import type { Resolution } from "../src/resolve.js";
 import { FakeEcosystem, fakeEcosystems, fakeEcosystemsWith, parseSpec } from "./fake-ecosystem.js";
 import {
 	layerFakeRegistry,
@@ -46,6 +47,9 @@ const opts = (overrides: Partial<LockedResolveOptions> = {}): LockedResolveOptio
 
 const names = (packages: ReadonlyArray<{ name: string; version: string }>): Array<string> =>
 	packages.map((pkg) => `${pkg.name}@${pkg.version}`).toSorted();
+
+const environmentsOf = (resolution: Resolution) =>
+	Object.fromEntries(resolution.packages.map((pkg) => [pkg.name, pkg.environments]));
 
 /* -------------------------------------------------------------------------- */
 
@@ -250,6 +254,68 @@ describe("resolveLocked — optional and platform narrowing", () => {
 			catalog,
 		);
 		expect(names(resolution.packages)).toEqual(["app@1.0.0"]);
+	});
+});
+
+/* -------------------------------------------------------------------------- */
+
+describe("resolveLocked — environments", () => {
+	const catalog: Catalog = {
+		app: { "1.0.0": {} },
+		native: { "1.0.0": {} },
+		shim: { "1.0.0": {} },
+		lib: { "1.0.0": {} },
+	};
+	const tree = lockedTree({
+		roots: [{ prod: "app@1.0.0", specifier: "^1.0.0" }],
+		packages: {
+			"app@1.0.0": ["native@1.0.0", "shim@1.0.0"],
+			"native@1.0.0": [],
+			"shim@1.0.0": ["lib@1.0.0"],
+			"lib@1.0.0": [],
+		},
+	});
+	// app's edge to shim holds only in legacy, as a marker would.
+	const pinned = {
+		...tree,
+		packages: new Map(
+			[...tree.packages].map(([key, pkg]) => [
+				key,
+				{
+					...pkg,
+					dependencies: pkg.dependencies.map((edge) =>
+						edge.name === "shim" ? { ...edge, requirement: "in:legacy@1.0.0" } : edge,
+					),
+				},
+			]),
+		),
+	};
+	it("records the environments whose edges reach each package", async () => {
+		const resolution = await run(
+			resolveLocked(
+				pinned,
+				opts({ ecosystems: fakeEcosystemsWith({ environments: ["current", "legacy"] }) }),
+			),
+			catalog,
+		);
+
+		expect(environmentsOf(resolution)).toEqual({
+			app: ["current", "legacy"],
+			native: ["current", "legacy"],
+			shim: ["legacy"],
+			lib: ["legacy"],
+		});
+	});
+
+	it("records none where the ecosystem has one environment for all", async () => {
+		const resolution = await run(resolveLocked(tree, opts()), catalog);
+
+		expect(environmentsOf(resolution)).toEqual({
+			app: undefined,
+			native: undefined,
+			shim: undefined,
+			lib: undefined,
+		});
 	});
 });
 

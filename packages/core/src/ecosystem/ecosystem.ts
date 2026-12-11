@@ -373,10 +373,10 @@ export abstract class Ecosystem<EdgeMetadata = unknown, PackageMetadata = unknow
 	/**
 	 * The files of a version that a bundle holds. `environments` are the ones
 	 * of `environments()` the version was resolved in, or `[undefined]` where
-	 * it was resolved for no one environment, as a lockfile's packages are. By
-	 * default every file. When none is kept and `filesRefused` gives no reason,
-	 * the bundle holds every file and the run warns, so a version is never
-	 * bundled without one.
+	 * it was resolved for no one environment. A lockfile's package is resolved
+	 * in each environment whose edges reach it. By default every file. When
+	 * none is kept and `filesRefused` gives no reason, the bundle holds every
+	 * file and the run warns, so a version is never bundled without one.
 	 */
 	bundledFiles(
 		manifest: PackageManifest<EdgeMetadata, PackageMetadata>,
@@ -449,8 +449,8 @@ export abstract class Ecosystem<EdgeMetadata = unknown, PackageMetadata = unknow
 	 * resolved. `features` are the ones the edge's package was asked for with,
 	 * by a spec or by the edge that reached it. A package asked for with other
 	 * features is asked about again, with those. `environment` is the one of
-	 * `environments` the walk is in, `undefined` where the run follows the edge
-	 * for no one environment, as it does a lockfile's.
+	 * `environments` the walk is in, or `undefined` where the run asks whether
+	 * a lockfile's edge holds in any of them.
 	 */
 	abstract followsEdge(
 		edge: Edge<EdgeMetadata>,
