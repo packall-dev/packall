@@ -1,9 +1,3 @@
-// Installs each package below into an empty directory of its own with npm,
-// beside only the packages it depends on, imports each of its entry points and
-// starts every command in its `bin`. So the dependency ranges a consumer
-// resolves are what gets tested, and so is each package installed without the
-// others. The workspace runs against `pnpm-lock.yaml`, which pins versions a
-// fresh install does not get.
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -54,6 +48,7 @@ try {
 		mkdirSync(project, { recursive: true });
 		writeFileSync(join(project, "package.json"), JSON.stringify({ private: true }));
 		const files = names.map((each) => tarballs.get(each));
+		// A clean npm install exercises the dependency ranges consumers resolve.
 		// With `--engine-strict` a dependency whose `engines` rejects this Node fails
 		// the install, where npm would otherwise warn and carry on.
 		run("npm", ["install", "--engine-strict", "--no-audit", "--no-fund", ...files], project);

@@ -18,13 +18,15 @@ archive support is available explicitly from `@packall/core/node`.
 
 Implement or provide a `Registry` for each ecosystem when embedding the engine, and hand the
 backends over together with `layerRegistries({ [ecosystem.id]: backendLayer })`. The engine
-fetches each package from its own ecosystem's backend. A registry backend supplies four
+fetches each package from its own ecosystem's backend. A registry backend supplies five required
 operations:
 
 - `preflight` checks that the registry is reachable.
 - `candidates(name)` lists the registries to ask for a package, in order. A backend with one
   registry returns it alone.
 - `packument(name, registry)` reads package metadata and published versions from one of them.
+- `metadata(manifest, dist, registry)` reports the version's dependencies, reading them from
+  the specified file when the registry publishes them per file.
 - `download(manifest, dist, registry)` returns the bytes of one file from `manifest.dists`, from
   the registry whose `packument` returned the manifest.
 - `size(manifest, dist, registry)`, which is optional, says how large a file is without
@@ -183,8 +185,6 @@ class PinnedEcosystem extends Ecosystem {
 const ecosystems = makeEcosystems(new PinnedEcosystem());
 
 const program = Effect.gen(function* () {
-	// The surrounding Effect runtime provides Registries, Progress, filesystem,
-	// crypto, and the Node archive layer.
 	const spec = yield* Effect.fromResult(parseSpec("react@18.2.0", ecosystems));
 	return yield* bundle([spec], {
 		...defaultBundleOptions,

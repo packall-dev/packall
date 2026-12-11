@@ -25,13 +25,11 @@ type ControlProps = ValueProps & {
 	descriptor: FlagDescriptor;
 };
 
-/** What a flag's row hands its control. */
 export type FlagControlProps = ControlProps & {
 	/** Takes a file the control attached, for the terminal to be handed with the command. */
 	onAttach: (file: AttachedFile | undefined) => void;
 };
 
-/** The control a flag's declared type implies. */
 export function FlagControl(props: FlagControlProps) {
 	const { descriptor, value, isDisabled, onChange, onAttach } = props;
 

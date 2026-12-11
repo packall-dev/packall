@@ -82,9 +82,7 @@ export type InputFileOptions = {
 	readonly included?: ((from: string, path: string) => IncludedFile | undefined) | undefined;
 };
 
-/** One file name an ecosystem's lockfiles are written under. */
 export type LockfileName = {
-	/** The file name: `package-lock.json`. */
 	readonly name: string;
 	/**
 	 * The tool that writes the file, which is also the `--lockfile` value that
@@ -93,7 +91,6 @@ export type LockfileName = {
 	readonly format: string;
 };
 
-/** How a selector is narrowed to versions. */
 export type VersionSelection = {
 	/** Take every version a range admits, and not only the best. */
 	readonly all: boolean;
@@ -114,7 +111,6 @@ export type VersionSelection = {
 	readonly environment?: string | undefined;
 };
 
-/** What an edge points at, once its ecosystem has read the requirement. */
 export type EdgeTarget =
 	/**
 	 * A package a registry serves. `name` is the edge's own unless the
@@ -225,9 +221,8 @@ export abstract class Ecosystem<EdgeMetadata = unknown, PackageMetadata = unknow
 	): string;
 
 	/**
-	 * Reads the content of an input file: one of this ecosystem's manifests or
-	 * lockfiles. The content decides which, and `filePath` only names the file
-	 * in an error.
+	 * The ecosystem may use `filePath` to recognise or interpret the content
+	 * and to identify the file in diagnostics.
 	 *
 	 * Fails with `UnrecognizedInputFileError` when the content is no file this
 	 * ecosystem reads. Fails with `InvalidInputFileError` when the run cannot
@@ -419,7 +414,6 @@ export abstract class Ecosystem<EdgeMetadata = unknown, PackageMetadata = unknow
 		return !edge.optional;
 	}
 
-	/** Reads an edge's requirement as the package and selector to resolve. */
 	abstract edgeTarget(edge: Edge<EdgeMetadata>): EdgeTarget;
 
 	/**
@@ -458,11 +452,10 @@ export abstract class Ecosystem<EdgeMetadata = unknown, PackageMetadata = unknow
 	}
 
 	/**
-	 * The most bytes a file can be, worked out from what the packument says of
-	 * it, for a file whose `size` the packument does not give. The engine
-	 * counts a file at this bound until the registry is asked its size, and
-	 * asks only when the bounds cross the bundle's size threshold. By default
-	 * there is none, and a file without a `size` is always asked about.
+	 * An upper bound in bytes for a file whose packument gives no `size`.
+	 * When the platform size threshold needs a more precise measurement, the
+	 * engine can ask the registry for the actual size. By default there is no
+	 * upper bound.
 	 */
 	sizeBound(_dist: PackageDist): number | undefined {
 		return undefined;

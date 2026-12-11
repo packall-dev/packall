@@ -1,7 +1,6 @@
-// Records the packuments the conformance suite replays, and is the only thing
-// in this repository that talks to npmjs. Run it to add a package to the replay
-// set, never to absorb a change in what the tool produces: CONTRIBUTING says
-// what to do instead, and why re-fetching moves closures on its own.
+// Fetches from npmjs to record the packuments the conformance suite replays.
+// Run it to add a package to the replay set. See CONTRIBUTING.md before changing
+// any recorded expectation: re-fetching can move a floating range.
 //
 // Each packument is trimmed to the versions the suite's `packages.json` lists,
 // and a version already recorded is kept as it is. A floating range in one of

@@ -2,7 +2,6 @@ import { isRecord } from "@packall/core";
 import { LockfileFormat } from "../enums/lockfile-format.js";
 import { tryParseJsonc } from "./json.js";
 
-/** What a blob of file content turned out to be. */
 export type LockfileDetection =
 	| { readonly _tag: "Supported"; readonly format: LockfileFormat }
 	/**
@@ -41,7 +40,6 @@ export const detectLockfile = (content: string): LockfileDetection => {
 
 	if (trimmed.startsWith("{")) return detectJsonLockfile(trimmed);
 
-	// pnpm is the only YAML one, and it always declares its version first.
 	if (/^lockfileVersion:/m.test(trimmed) || /^(importers|snapshots):/m.test(trimmed)) {
 		return { _tag: "Supported", format: LockfileFormat.Pnpm };
 	}

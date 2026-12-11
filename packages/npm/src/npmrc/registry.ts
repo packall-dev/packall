@@ -17,14 +17,12 @@ export const scopeOf = (packageName: string): string | undefined => {
 	return slash === -1 ? packageName : packageName.slice(0, slash);
 };
 
-/** The registry a `@scope:registry` entry gives a package, when its scope has one. */
 export const scopedRegistry = (config: NpmrcConfig, packageName: string): string | undefined => {
 	const scope = scopeOf(packageName);
 	const scoped = scope === undefined ? undefined : config.entries.get(`${scope}:registry`);
 	return scoped !== undefined && scoped.length > 0 ? normalizeRegistry(scoped) : undefined;
 };
 
-/** The registry for a package, honouring `@scope:registry` entries. */
 export const registryForPackage = (
 	config: NpmrcConfig,
 	packageName: string,

@@ -154,7 +154,6 @@ function useWorkspaceValue(
 		form.setFieldValue(key, defaultValues[key]);
 	}
 
-	/** Registers a packages input, for `focusSpecs` to find. */
 	function specsInputRef(input: HTMLInputElement) {
 		specsInputs.current.add(input);
 

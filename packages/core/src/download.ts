@@ -143,9 +143,8 @@ export const downloadAll = (
 					);
 					const bytes = files.reduce((sum, file) => sum + file.bytes, 0);
 
-					// Counting here rather than inside the concurrent body would be
-					// wrong; each fiber increments as it finishes, which is what makes
-					// the progress counter monotonic.
+					// Count the package when its last file finishes so the progress
+					// counter reflects completions even when fibers finish out of order.
 					completed += 1;
 					yield* Progress.emit({
 						_tag: "DownloadCompleted",

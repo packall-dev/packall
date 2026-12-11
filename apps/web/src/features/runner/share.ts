@@ -10,28 +10,10 @@ import { toQueryString, toSearchValues } from "@/lib/router";
 import type { CommandState, FlagKey, FlagValue, FlagValues } from "./command";
 import { defaultValues, flagEntries } from "./command";
 
-/**
- * Which flags travel in a link.
- *
- * `satisfies Record<FlagKey, boolean>` is what makes this an allow-list rather
- * than a list: it has to name every flag, so a new one cannot arrive already
- * shareable, and it cannot be forgotten either — the compiler asks.
- *
- * `--registry` is withheld. Everything else is a property of the bundle
- * somebody wants; a registry is a property of the network they are on, and a
- * link that carries an internal host to whoever it is forwarded to is telling
- * them something about an infrastructure rather than about a command. The flag
- * is still there to type, in the terminal or on the machine that has it.
- *
- * `--registry-fallback` is withheld with it, because a link cannot carry the
- * list the flag applies to.
- *
- * `--spec` is excluded too, because its values already travel as `?spec=`: the
- * form keeps every spec in one list, so the flag has no value of its own to
- * carry. Leaving it out withholds nothing.
- */
+// Require an explicit share decision for every new flag.
 const isSharedByFlag = {
 	ecosystem: true,
+	// The form's package list already travels as repeated `?spec=` parameters.
 	spec: false,
 	specFile: true,
 	file: true,
@@ -49,6 +31,7 @@ const isSharedByFlag = {
 	platform: true,
 	platformThreshold: true,
 	python: true,
+	// Keep private registry URLs out of links. Fallback depends on that list.
 	registry: false,
 	registryFallback: false,
 	npmrc: true,
@@ -121,10 +104,8 @@ const isDefault = (key: FlagKey, value: FlagValue): boolean =>
  * schema over a value has no say in what that value is called.
  */
 
-/** One key and its value or values, or nothing when the flag has nothing to say. */
 type Parameter = { readonly name: string; readonly value: string | ReadonlyArray<string> };
 
-/** A list flag's entries, without the ones still empty. */
 const presentIn = (value: FlagValue): ReadonlyArray<string> => {
 	const items: ReadonlyArray<string> = Array.isArray(value) ? value : [];
 
@@ -230,7 +211,6 @@ const TextListText = Schema.String.pipe(
 /** Anything a text flag would take, which is anything that is not nothing. */
 const Text = Schema.String.check(Schema.isMinLength(1));
 
-/** What a parameter's occurrences read as, or nothing when they read as nothing. */
 type Reader = (raw: ReadonlyArray<string>) => FlagValue | undefined;
 
 const readWith = <A extends FlagValue>(schema: Schema.Codec<A, string>): Reader => {

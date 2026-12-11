@@ -1,6 +1,6 @@
 ---
 title: Importing a bundle
-description: What is inside a bundle, and how to get it into Artifactory, Nexus or Verdaccio.
+description: Import npm tarballs into a registry or install PyPI packages with pip.
 ---
 
 ## What is inside
@@ -12,32 +12,46 @@ bundle-manifest.json
 IMPORT.md
 ```
 
-That path structure is exactly what every `dist.tarball` URL npm publishes looks like,
-which is why the same tree imports into Artifactory, Nexus and Verdaccio without
-translation.
+The paths match the npm registry layout. Before running either import command below, extract the
+archive into a fresh directory:
+
+```bash
+mkdir ./bundle
+tar -xzf react-dom@19.2.8.tgz -C ./bundle
+```
+
+For `--layout dir`, use your output directory in place of `./bundle`. Point the npm upload
+commands at `./bundle/npm` only if the extracted archive or output directory itself contains
+both ecosystems. For an npm archive from `--layout per-spec`, use the extraction root even
+when the same run also bundles PyPI packages.
 
 ## Artifactory
 
-Unpack, then upload the tree into a **local npm** repository:
+Upload the tree into a **local npm** repository:
 
 ```bash
-tar -xzf react-dom@19.2.8.tgz -C ./bundle
 jf rt upload "bundle/(**)" "npm-local/{1}" --flat=false
 ```
 
 ## Verdaccio, Nexus, or any npm registry
 
-Publish each tarball individually:
+Replace the example registry URL with your destination and publish each tarball individually:
 
 ```bash
-find ./bundle -name '*.tgz' -exec npm publish --registry <url> {} \;
+find ./bundle -name '*.tgz' -exec npm publish --registry https://npm.example/ {} \;
 ```
+
+## PyPI
+
+Point pip's `--index-url` at the bundle's `simple/` index, or point `--find-links` at
+the output directory for a flat bundle. If the archive or output directory holds both
+ecosystems, use `pypi/simple/` for `--index-url` or `pypi/` for `--find-links`.
+[Output layouts](/docs/guides/layouts#pypi) shows both commands.
 
 ## The manifest
 
-`bundle-manifest.json` is the audit trail a security review will ask for. Every package
-carries its integrity string, the URL it came from, its size, and **why it is in the
-bundle**:
+`bundle-manifest.json` records each file's path, advertised URL, downloaded size and any checksums the
+registry supplied. A PyPI version with several files has one entry per file. This entry is for npm:
 
 ```json
 {
@@ -56,19 +70,18 @@ bundle**:
 `prod:scheduler@0.27.0`, `optional:esbuild@0.21.5` — so "why is this here" has an answer
 that does not require re-running anything.
 
-The manifest header records a registry, the options the run used, and the tool version that
-produced it. The registry is the first one on the list for the first package you asked for.
-With [more than one registry](/docs/guides/private-registries#more-than-one-registry) a package
-may have come from another, and the manifest does not yet say which.
+The manifest header records the run's options, tool version, and the first registry candidate
+for the first requested package. With
+[registry fallback](/docs/guides/private-registries#more-than-one-registry), another registry may
+have answered the metadata request. With `--rewrite-tarball-host`, the npm download can also use
+a different URL from the one recorded for the file.
 
 ## Verifying after the crossing
 
-Every tarball was checked against the registry's checksum at download time. To check the
-bundle again on the far side, the integrity strings are all in the manifest:
+With verification enabled, packall checks each download against a usable checksum when the
+registry provides one. To verify the files again after transfer, hash each file at its recorded
+`path` using the algorithm in its manifest entry and compare the digest. npm entries can record
+base64 digests in `integrity` or a hexadecimal SHA-1 digest in `shasum`. PyPI entries record
+the index's digests in `hashes`, keyed by algorithm.
 
-```bash
-node -e "const m=require('./bundle/bundle-manifest.json');console.log(m.packages.length+' packages')"
-```
-
-Each bundle also ships an `IMPORT.md` with these commands filled in for the bundle it
-sits in.
+Each bundle ships an `IMPORT.md` with instructions for its layout.

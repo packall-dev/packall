@@ -30,7 +30,6 @@ import { defaultRetryPolicy, retrying } from "./retry.js";
 import { DEFAULT_REQUEST_TIMEOUT, preflightTimeoutFor, withTimeout } from "./timeouts.js";
 import { describeTransport, transportHint } from "./transport-failure.js";
 
-/** Configuration for the npm registry backend. */
 export type NpmRegistryOptions = {
 	/**
 	 * Registries named for this run, ahead of anything in `.npmrc`. A `Scope`
@@ -41,14 +40,9 @@ export type NpmRegistryOptions = {
 	readonly registries?: ReadonlyArray<RegistryEntry> | undefined;
 	/** Parsed `.npmrc` contents, used for per-scope registries and credentials. */
 	readonly npmrc?: NpmrcConfig | undefined;
-	/**
-	 * Ceiling on a single request.
-	 *
-	 * This is the fix for hanging forever: without it, a request through a dead
-	 * proxy sits on an open socket indefinitely.
-	 */
+	/** Deadline for response headers, in milliseconds. Defaults to 10,000. */
 	readonly requestTimeoutMs?: number | undefined;
-	/** Shorter ceiling on the preflight check, so a dead network is reported quickly. */
+	/** Defaults to the lower of `requestTimeoutMs` and the default preflight ceiling. */
 	readonly preflightTimeoutMs?: number | undefined;
 	readonly retry?: RetryPolicy | undefined;
 	/**
@@ -58,12 +52,9 @@ export type NpmRegistryOptions = {
 	 */
 	readonly headers?: Readonly<Record<string, string>> | undefined;
 	/**
-	 * Rewrite tarball URLs to the host of the registry that answered for the
-	 * package.
-	 *
-	 * Off by default — the URL the registry hands back is normally correct. Turn
-	 * it on when a proxy returns upstream URLs it will not itself serve, which
-	 * some Artifactory remote-repository configurations do.
+	 * Derive tarball URLs from the answering registry's base URL and the
+	 * package's name and version. Off by default. Useful when a proxy advertises
+	 * URLs its clients cannot use, even when those URLs share its origin.
 	 */
 	readonly rewriteTarballHost?: boolean | undefined;
 	/**
@@ -73,7 +64,7 @@ export type NpmRegistryOptions = {
 	 * `registry.npmjs.org`, and the run counts each tarball at its bound.
 	 */
 	readonly probeSizes?: boolean | undefined;
-	/** Skip the preflight check. Only useful in tests. */
+	/** Disable the root probe when the host cannot distinguish a rejected root request from an unreachable registry. */
 	readonly skipPreflight?: boolean | undefined;
 	/** Information available when the HTTP client rejects without yielding a response. */
 	readonly transportFailureVisibility?: TransportFailureVisibility | undefined;
@@ -107,26 +98,8 @@ export const isTransient = (error: BundlerError): boolean => {
 };
 
 /**
- * Works out where to fetch a tarball from.
- *
- * Two modes, and the rule is total — there are no special cases:
- *
- * - **off (default):** use `dist.tarball`, the URL the registry gave us,
- *   verbatim. It is normally right, and it is the only thing that knows where
- *   a registry keeps a file it serves from somewhere other than the standard
- *   path.
- * - **on:** derive the URL from the registry that answered for the package and
- *   the package's own identity, ignoring what the registry returned. This is what
- *   `--rewrite-tarball-host` means, and it is the whole reason the flag exists.
- *
- * An earlier version short-circuited when the returned URL shared an *origin*
- * with the registry, on the theory that it was "already pointing at us". That
- * was backwards: same host with a different path — Artifactory handing back
- * `/npm-remote-cache/…` when you configured `/npm-remote/` — is precisely the
- * case somebody turns this flag on to fix, and it was the one case the
- * short-circuit silently skipped.
- *
- * Rewriting is idempotent: a URL that is already canonical maps to itself.
+ * Uses the advertised URL verbatim unless rewriting is enabled. Rewriting
+ * uses the answering registry's base path, even when the origins match.
  */
 export const tarballUrl = (
 	manifest: Pick<PackageManifest, "name" | "version">,
@@ -149,7 +122,6 @@ export type NpmRegistryService = Omit<Registry.Service, "packument"> & {
 	) => Effect.Effect<NpmPackument, BundlerError>;
 };
 
-/** Builds the registry service. */
 export const make = (
 	options: NpmRegistryOptions = {},
 ): Effect.Effect<NpmRegistryService, never, HttpClient.HttpClient> =>
@@ -190,7 +162,6 @@ export const make = (
 				? new RegistryResponseUnavailableError(registry, packageName, { cause })
 				: unreachable(registry, cause);
 
-		/** Headers for a request against a given registry, including auth. */
 		const headersFor = (registry: string, accept: string): Record<string, string> => {
 			const headers: Record<string, string> = {
 				accept,
@@ -400,13 +371,6 @@ export const make = (
 				return length;
 			});
 
-		/**
-		 * Liveness check.
-		 *
-		 * A single cheap request with a bounded timeout, run before anything else.
-		 * Its only job is to turn "no network" into a ten-second error naming the
-		 * host instead of an unbounded wait.
-		 */
 		const preflight: Effect.Effect<void, BundlerError> =
 			options.skipPreflight === true
 				? Effect.void
@@ -416,10 +380,8 @@ export const make = (
 								unreachable(baseRegistry, cause),
 							),
 							Effect.flatMap((response) =>
-								// Any HTTP answer proves the host is reachable. A 404 on the
-								// registry root is normal for several registries, and an auth
-								// failure is a configuration problem we would rather report
-								// against the first real request, with the package name.
+								// Some registries return 404 at the root. Report auth failures on
+								// the package request, where the error can name the package.
 								response.status >= 500
 									? Effect.fail(
 											new RegistryUnreachableError(

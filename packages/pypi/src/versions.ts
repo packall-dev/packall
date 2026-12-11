@@ -1,7 +1,6 @@
 import type { Pep440Version } from "@renovatebot/pep440";
 import * as Pep440 from "@renovatebot/pep440";
 
-/** One clause of a specifier set, read. */
 type Clause =
 	/** `===`: the candidate's text, whether or not it is a PEP 440 version. */
 	| { readonly _tag: "Identity"; readonly text: string }
@@ -337,7 +336,6 @@ export const releasesOfSeries = (
 	return [...patches].map((patch) => `${series}.${patch}`);
 };
 
-/** The versions a specifier's clauses name, as text. */
 const namedBy = (specifier: Specifier): ReadonlyArray<string> =>
 	specifier.map((clause) => {
 		if (clause._tag === "Identity") return clause.text;

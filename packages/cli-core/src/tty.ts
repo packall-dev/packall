@@ -2,7 +2,6 @@ import * as Context from "effect/Context";
 import type * as Path from "effect/Path";
 
 export declare namespace Tty {
-	/** The host the CLI is attached to. */
 	export type Service = {
 		/**
 		 * Whether to draw in place.
@@ -48,7 +47,6 @@ export declare namespace Tty {
 		readonly writeOut: (text: string) => void;
 		/** Reports a failed run, with the error's `_tag` if it has one. */
 		readonly exit: (code: number, tag?: string) => void;
-		/** Where the command was run, for rendering paths as they were typed. */
 		readonly cwd: string;
 		/**
 		 * Path semantics for this host. Windows-aware on Node, posix in a browser.
@@ -62,7 +60,6 @@ export declare namespace Tty {
 	};
 }
 
-/** Service tag for the host. */
 export class Tty extends Context.Service<Tty, Tty.Service>()("@packall/cli-core/Tty") {}
 
 /**

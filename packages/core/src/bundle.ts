@@ -129,7 +129,6 @@ type EmitInput = {
 type PerSpecTarget = {
 	readonly root: RootResolution;
 	readonly version: string;
-	/** Every package the archive holds. */
 	readonly closure: ReadonlyArray<PackageKey>;
 };
 
@@ -622,18 +621,7 @@ const emitFlat = (
 			),
 		);
 
-		// One artifact per file, not one for the directory.
-		//
-		// `dir` reports its tree as a single artifact because the tree is the
-		// unit: the paths are what make it importable, so half of it is worth
-		// nothing. Flat has no paths to preserve and every file stands on its
-		// own — `npm publish` takes them one at a time, in any order. Reporting
-		// one artifact there contradicted the directory it had just written, and
-		// the run said "1 artifact" over 56 files.
-		//
-		// The manifest and the import guide are counted too: under this layout
-		// they are loose files the run produced, and a count that omitted them
-		// would not match what `ls` shows.
+		// Flat reports each output file, including the manifest and import guide.
 		const tarballs: ReadonlyArray<BundleArtifact> = input.resolution.packages.flatMap((pkg) => {
 			const sizes = input.report.sizes.get(keyOf(pkg));
 			return pkg.manifest.dists.map((dist, index) => ({
@@ -803,7 +791,6 @@ const guideSections = (
 	});
 };
 
-/** Writes the files each ecosystem keeps beside the packages of a tree, such as an index. */
 const writeIndexFiles = (
 	dir: string,
 	packages: ReadonlyArray<ResolvedPackage>,
@@ -864,14 +851,6 @@ const topLevelEntries = (
 		return entries.toSorted();
 	});
 
-/**
- * `assertDistinctOutputs`, over package files instead of archives.
- *
- * `flat` is the only layout with nothing but a file name to tell two packages
- * apart — everywhere else a file keeps the directory its ecosystem's tree
- * gives it. An ecosystem's flat names rule out the collisions it can, and this
- * catches whichever pair is left.
- */
 const assertDistinctFlatNames = (
 	resolution: Resolution,
 	options: BundleContext,
@@ -884,6 +863,7 @@ const assertDistinctFlatNames = (
 		for (const pkg of resolution.packages) {
 			const printed = formatPackage(pkg, options.ecosystems);
 			for (const dist of pkg.manifest.dists) {
+				// A mixed bundle can reuse a basename across ecosystem directories.
 				const file = bundlePath(Layout.Flat, pkg, dist, options.ecosystems, nested);
 				const claimed = owners.get(file);
 

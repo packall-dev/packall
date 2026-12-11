@@ -11,7 +11,6 @@ import type { Ecosystem } from "./ecosystem.js";
 export type Ecosystems = {
 	/** The ecosystem of a spec that does not name one. */
 	readonly default: Ecosystem;
-	/** The ecosystem with this id, when the run has one. */
 	readonly of: (id: string) => Ecosystem | undefined;
 };
 

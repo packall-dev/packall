@@ -1,11 +1,8 @@
 import type { AttachedFile } from "./shell/session";
 
-/** What a pick needs of a browser `File`. */
 type Readable = Pick<File, "name" | "text">;
 
 /**
- * Reads picked files for a control that attaches them by name.
- *
  * The newest pick of a name that could be read is the one that stays,
  * whichever read finishes first: `read` leaves out a file when a later call
  * has already returned one of that name, and a file that could not be read.

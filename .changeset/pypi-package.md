@@ -9,7 +9,7 @@ bundles PyPI packages only.
 pypib requests==2.32.3 --layout flat
 ```
 
-`pypib` reads a project's name with a PEP 440 specifier, `requests>=2.31,<3`, or without one for
+`pypib` reads a project's name with a PEP 440 specifier, such as `'requests>=2.31,<3'`, or without one for
 the newest final release that is not yanked, or a prerelease under `--include-prerelease`. A spec is
 a PEP 508 requirement, so it may name extras, `requests[socks]==2.32.3`, whose dependencies are then
 bundled too, and its specifier may be in parentheses. A spec's environment marker,
@@ -17,7 +17,8 @@ bundled too, and its specifier may be in parentheses. A spec's environment marke
 `name @ url`, is refused, since no index serves it, and `requests@2.32.3` suggests
 `requests==2.32.3`. It bundles the files the index lists for the version selected that install on
 the bundle's interpreters and platforms, the wheels whose tags fit and the sdist, each under the
-name the index served it as, and checks each against the sha256 the index published. Its
+name the index served it as. With verification enabled, it checks each file that has a supported
+digest from the index. Its
 `--registry` values are Simple API indexes: the first is asked, the next
 only with `--registry-fallback`, and `https://pypi.org/simple/` without any. `pypib`'s entry file
 is published as `@packall/pypi/bin/pypib`.
@@ -85,7 +86,8 @@ for its layout.
 
 The main entry exports `PypiEcosystem`, PyPI's `Ecosystem` for `@packall/core`, and the backend:
 `make` and `layer` build a `Registry` that reads PEP 691 JSON project pages, configured by
-`PypiRegistryOptions`, whose `headers` go on every request, from the host's `HttpClient` and `Digest`. `parseProjectPage` reads one page
+`PypiRegistryOptions`, from the host's `HttpClient` and `Digest`. The backend sets its own
+`Accept` and `Range` headers. `parseProjectPage` reads one page
 into a `ProjectPage`: a `Packument` whose versions carry `PypiPackageMetadata`, the files the page
 reports a `.metadata` file for, with that file's digests, and the size the page gives each file. An
 edge carries its extras, marker and direct reference as `PypiEdgeMetadata`. `normalizeName` and
@@ -102,7 +104,7 @@ for a file its page gives no size, with a one-byte ranged request. The size a pr
 A refusal over `--platform-threshold`, and the warning over the default, suggest naming fewer
 interpreters with `--python`.
 
-`--file` reads a PEP 751 `pylock.toml` and a `uv.lock`, by content, and bundles the versions they
+`--file` reads a PEP 751 `pylock.toml` or a `uv.lock` by content and bundles the versions they
 pin. A `pylock.toml`'s every package is a root, with its marker. A `uv.lock`'s roots are the
 dependencies of its projects on disk, each extra and, unless `--prod` is given, each development
 group, and a dependency on a workspace member, or on a project from git, a path or a URL, is
@@ -121,10 +123,9 @@ resolves for. Without `--python`, the `requires-python` of a `pyproject.toml`, a
 a `uv.lock` narrows the interpreters, the run says so, and the manifest records `requires-python`
 under `options.pythonFrom`.
 
-Any other text `--file` is given reads as a requirements file, whatever it is called: a PEP 508
-requirement on each line, with `-r` adding another file's requirements and `-c` narrowing the
-versions of every package the run reaches, each relative to the file that names it, and read as
-requirements whatever it is called. A file whose
+A requirements file can have any name. It holds one PEP 508 requirement per line. `-r` adds
+another file's requirements and `-c` narrows the versions of packages already in the closure.
+Both paths are relative to the file that names them. A file whose
 every requirement is pinned with `==` and `--hash` reads as a lock with no edges, and a package's
 files are kept only where a hash the index publishes for them matches one its line lists, in an
 environment where the file installs and the line's marker holds, and a version none of whose files

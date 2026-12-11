@@ -8,7 +8,6 @@ import { normalizeName } from "./names.js";
 import { decodeProjectFile, decodeProjectPage } from "./schemas/project-page.js";
 import { normalizeVersion, versionIdentity } from "./versions.js";
 
-/** What PyPI keeps on a version. */
 export type PypiPackageMetadata = {
 	/** Whether every file of the version is yanked, so only a pin of that version selects it (PEP 592). */
 	readonly yanked: boolean;
@@ -31,14 +30,12 @@ export type PypiManifest = PackageManifest<PypiEdgeMetadata, PypiPackageMetadata
 /** A PyPI project, as its Simple API page lists it. */
 export type PypiPackument = Packument<PypiEdgeMetadata, PypiPackageMetadata>;
 
-/** Why a project page could not be read. */
 export type ProjectPageProblem =
 	/** The body is not a PEP 691 page. */
 	| { readonly _tag: "Malformed" }
 	/** The page is written in a major version of the API this reader does not know. */
 	| { readonly _tag: "UnsupportedVersion"; readonly version: string };
 
-/** One file a page lists, as the packument keeps it. */
 type ListedFile = {
 	readonly version: string;
 	/** The version as the file's name spells it. */
@@ -134,7 +131,6 @@ const manifestsOf = (
 	);
 };
 
-/** A project page, read. */
 export type ProjectPage = {
 	readonly _tag: "Read";
 	readonly packument: PypiPackument;

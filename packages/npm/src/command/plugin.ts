@@ -21,7 +21,6 @@ import { preflightTimeoutFor } from "../timeouts.js";
 
 const { id } = NpmEcosystem;
 
-/** The flags only npm reads. */
 export const npmDescriptors = {
 	optional: {
 		name: "optional",
@@ -97,7 +96,6 @@ const parseRegistries = (
 			);
 };
 
-/** Says that a `--registry` value can never be asked, and what would change that. */
 const unaskedWarning = ({ entry, behind }: UnaskedEntry): string => {
 	const written = `--registry ${formatRegistryEntry(entry)} is never asked`;
 

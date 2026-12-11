@@ -48,7 +48,6 @@ const overridden = (overrides: Overrides, type: string, record: Uint8Array): Ove
 	return { name, size };
 };
 
-/** The length of a body of `size` bytes with its padding to a whole block. */
 const padded = (size: number): number => Math.ceil(size / BLOCK) * BLOCK;
 
 /** Reads a stream in pieces of the length asked for, failing where the stream does. */
@@ -94,7 +93,6 @@ const piecesOf = (reader: ReadableStreamDefaultReader<Uint8Array>) => {
 
 type Pieces = ReturnType<typeof piecesOf>;
 
-/** One entry's header, with what any GNU or PAX record before it says, or where the archive stops. */
 type Header =
 	| {
 			readonly _tag: "Entry";
@@ -111,7 +109,6 @@ const TRUNCATED = unreadable("the archive ends inside an entry");
 
 const NO_SIZE = unreadable("a tar header gives no size it can read");
 
-/** An entry's header of `type`, with what `overrides` says of it. */
 const entryOf = (block: Uint8Array, type: string, overrides: Overrides): Header => {
 	const size = overrides.size ?? sizeOf(block);
 	return size === undefined
@@ -139,7 +136,6 @@ const readHeader = (
 		: { _tag: "Record", type, size };
 };
 
-/** The next entry's header, read through the records that say what it is. */
 const nextHeader = (pieces: Pieces) =>
 	Effect.gen(function* () {
 		let overrides: Overrides = {};
@@ -152,7 +148,6 @@ const nextHeader = (pieces: Pieces) =>
 		}
 	});
 
-/** The body of an entry of `size` bytes, read whole. */
 const bodyOf = (pieces: Pieces, size: number): Effect.Effect<ZipEntry, string> =>
 	Effect.map(pieces.take(size), (body) =>
 		body === undefined ? TRUNCATED : { _tag: "Found", bytes: body },

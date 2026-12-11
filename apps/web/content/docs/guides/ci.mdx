@@ -1,6 +1,6 @@
 ---
 title: Running in CI
-description: Non-interactive runs, machine-readable output, and reproducing a bundle exactly.
+description: Non-interactive runs, size limits, machine-readable output, and repeating a run.
 ---
 
 ## Never block
@@ -27,7 +27,7 @@ make that a failure, give the limit:
 packall --file package.json --yes --platform-threshold 500
 ```
 
-Over the limit, the run exits `1` before downloading anything, and names the platforms that
+Over the limit, the run exits `1` before assembling the bundle, and names the platforms that
 would fit alone. It refuses on sizes it knows: when a registry gives only an upper bound for some
 files and only those bounds cross the limit, it warns instead. `--yes` answers questions, and a
 limit isn't one, so it still applies. To keep every platform without the warning, pass
@@ -35,10 +35,11 @@ limit isn't one, so it still applies. To keep every platform without the warning
 [Versions and platforms](/docs/guides/versions-and-platforms#the-size-threshold) shows how the
 files are counted.
 
-## Reproduce a bundle exactly
+<span id="reproduce-a-bundle-exactly" />
 
-Every interactive or dry run ends by printing the command that reproduces it
-non-interactively:
+## Rerun after a dry run
+
+The text summary from `--dry-run` prints a command with the selected options and input paths:
 
 ```
   Re-run without --dry-run to fetch them:
@@ -46,10 +47,9 @@ non-interactively:
     packall react@19.2.8 --layout single --platform linux
 ```
 
-Only non-default values are printed, so the line stays short enough to paste. When a
-lockfile pinned the run, the echoed command names it **by path** rather than saying
-`detect` — so the CI job reproduces _that_ bundle, not whatever lockfile happens to sit
-beside the `package.json` there.
+When a lockfile pins the run, the command uses its path. Use the same file contents in CI
+to keep the same pins. Specs resolved outside a lockfile can select different versions
+on a later run.
 
 ## Machine-readable output
 

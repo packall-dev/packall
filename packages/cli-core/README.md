@@ -1,16 +1,15 @@
 # @packall/cli-core
 
-What every packall command shares. `packall` in
-[`@packall/cli`](https://www.npmjs.com/package/@packall/cli) and `npmb` in
-[`@packall/npm`](https://www.npmjs.com/package/@packall/npm) are both built from it, so they
-take the same flags apart from `--ecosystem`, ask the same questions and print the same summary.
-
-To bundle packages, install one of those two. This package is for building a command.
+Build a command with the same parser, prompts and summaries as
+[`packall`](https://www.npmjs.com/package/@packall/cli), `npmb` and `pypib`.
+The plugins you supply determine which ecosystems and ecosystem-specific flags the command accepts.
 
 ## Install
 
+The npm example below uses the plugin from `@packall/npm`.
+
 ```bash
-npm install @packall/cli-core @packall/core effect
+npm install @packall/cli-core @packall/core @packall/npm effect
 ```
 
 ## Build a command

@@ -2,7 +2,6 @@ import semver from "semver";
 
 import type { Selector } from "@packall/core";
 
-/** What a dependency edge points at. */
 export type DependencyTarget =
 	/** A normal registry dependency. `name` may differ from the key under an alias. */
 	| {

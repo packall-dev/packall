@@ -9,10 +9,7 @@ file, if any. Unless the bundle was made with --no-verify, each file with a sha2
 sha384, sha512 or sha1 digest was checked against it at download time, and each
 file with none of those was reported as unverified.`;
 
-/**
- * Runs pip with no configuration file and no `PIP_` variables, so an extra
- * index the machine is configured with is never asked.
- */
+// Ignore pip configuration files and environment settings that can add indexes.
 const PIP = "PIP_CONFIG_FILE=/dev/null pip install --isolated";
 
 /**

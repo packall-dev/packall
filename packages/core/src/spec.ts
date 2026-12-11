@@ -1,17 +1,21 @@
-/** How a spec narrows down which version(s) of a package we want. */
+/** The owning ecosystem interprets version strings, range syntax, and tag names. */
 export type Selector =
-	/** An exact, fully-qualified version: `react@18.2.0`. */
+	/** A single version identifier, as in `react@18.2.0` or a pinned lockfile entry. */
 	| { readonly _tag: "Exact"; readonly version: string }
-	/** A semver range: `react@^18`, `react@>=17 <19`, `react@*`. */
+	/**
+	 * A constraint in the ecosystem's version syntax, such as `^18` in
+	 * `react@^18` or `<4,>=2.5` in `idna<4,>=2.5`. PyPI also reads `==`
+	 * specifiers as ranges because they can match more than one version.
+	 */
 	| { readonly _tag: "Range"; readonly range: string }
-	/** A dist-tag: `react@latest`, `typescript@next`. */
+	/** A named selection, such as npm's `next` tag or PyPI's `latest` for a bare project name. */
 	| { readonly _tag: "Tag"; readonly tag: string };
 
 /** A parsed, validated package spec. */
 export type PackageSpec = {
-	/** The npm package name, including scope. */
+	/** The name in the ecosystem's lookup form, such as `@scope/name` or a normalized PyPI project name. */
 	readonly name: string;
-	/** What the user asked for after the `@`. */
+	/** The ecosystem supplies its default selection when the spec omits a version constraint or tag. */
 	readonly selector: Selector;
 	/**
 	 * What the spec asks of the package beyond a version, as its ecosystem names
@@ -36,8 +40,8 @@ export type PackageSpec = {
 	 */
 	readonly ecosystem?: string | undefined;
 	/**
-	 * The string the spec was parsed from, prefix included, exactly as it was
-	 * given. Kept for error messages and the manifest.
+	 * The input as supplied, including any ecosystem prefix, for diagnostics.
+	 * Manifests record the formatted spec.
 	 */
 	readonly raw: string;
 };

@@ -21,7 +21,6 @@ import { Tty } from "../tty.js";
 import { InputError } from "./input-error.js";
 import { parseLockfilePolicy, pinFromLockfile } from "./lockfile.js";
 
-/** What the run will bundle, once `--file` and `--lockfile` have been settled. */
 export type ResolvedInput = {
 	/**
 	 * The specs to resolve. Under a lockfile these are the ones given as
@@ -32,9 +31,8 @@ export type ResolvedInput = {
 	readonly typed: ReadonlyArray<PackageSpec>;
 	/** Set when a lockfile pins the file. It pins none of `specs`. */
 	readonly lockfile?: LockedTree | undefined;
-	/** Echoed path of the lockfile in force, for the reproducible command. */
 	readonly lockfilePath?: string | undefined;
-	/** Names the accompanying package.json declares, cross-checked against it. */
+	/** Names declared by the accompanying manifest and checked against the lockfile. */
 	readonly declared?: ReadonlyArray<string> | undefined;
 	/**
 	 * Whether `--lockfile off` would resolve the file's version ranges instead
@@ -42,13 +40,7 @@ export type ResolvedInput = {
 	 * passed by itself and for a manifest read only through its lockfile.
 	 */
 	readonly resolvesFresh?: boolean | undefined;
-	/**
-	 * Whether detection had something to decide.
-	 *
-	 * Only true for a `--file package.json`: that is the one input where a
-	 * lockfile could have applied and did not, which is the only case worth
-	 * pinning down with `--lockfile off` in the echoed command.
-	 */
+	/** Set for a lockable manifest. Without a pin, the echoed command uses `--lockfile off`. */
 	readonly detectionRan?: boolean | undefined;
 	/**
 	 * What `--file`, and the lockfile that pins it, said that only the default

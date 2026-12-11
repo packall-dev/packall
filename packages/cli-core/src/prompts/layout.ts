@@ -14,7 +14,6 @@ const DUPLICATION_PROMPT_RATIO = 2;
 
 /** What to do about the layout, once the resolution is known. */
 export type LayoutDecision =
-	/** Leave it as it is. */
 	| { readonly _tag: "Keep" }
 	/** Ask, because nobody has said what they want. */
 	| { readonly _tag: "Ask" }

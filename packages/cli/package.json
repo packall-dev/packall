@@ -1,7 +1,7 @@
 {
 	"name": "@packall/cli",
 	"version": "0.6.1",
-	"description": "Bundle npm packages and their full dependency closure into tarballs you can import into a registry behind a restricted network.",
+	"description": "Bundle npm and PyPI packages with their dependencies for installation on a restricted network.",
 	"keywords": [
 		"airgap",
 		"artifactory",

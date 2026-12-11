@@ -15,9 +15,9 @@ export const MANIFEST_VERSION = 1;
 export type ManifestEntry = {
 	readonly name: string;
 	readonly version: string;
-	/** Path of this tarball inside the bundle. */
+	/** File path relative to the bundle root. */
 	readonly path: string;
-	/** The URL it was downloaded from. */
+	/** The registry's advertised file URL, before any rewrite or redirect. */
 	readonly tarball: string;
 	/** Actual size on disk, in bytes. */
 	readonly bytes?: number | undefined;
@@ -36,7 +36,7 @@ export type BundleManifest = {
 	readonly tool: { readonly name: string; readonly version: string };
 	readonly createdAt: string;
 	readonly registry: { readonly kind: string; readonly url: string };
-	/** What the user asked for, verbatim. */
+	/** Requested specs formatted in their ecosystems' syntax, with prefixes for non-default ecosystems. */
 	readonly requested: ReadonlyArray<string>;
 	/** What each request expanded to. */
 	readonly roots: ReadonlyArray<{

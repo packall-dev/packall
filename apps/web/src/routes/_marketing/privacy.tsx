@@ -40,7 +40,7 @@ function PrivacyRoute() {
 					<li>
 						<ProseStrong>A run in the runner:</ProseStrong> the command's name, whether
 						it succeeded, failed or was interrupted, which <Code>--layout</Code> it
-						asked for, and whether it read a file you attached. The name is{" "}
+						asked for, and whether it included an input-file flag. The name is{" "}
 						<Code>packall</Code> or <Code>npmb</Code>. Help, the version and a rejected
 						command line are not runs, and are not counted.
 					</li>
@@ -79,11 +79,11 @@ function PrivacyRoute() {
 				</p>
 			</ProseSection>
 
-			<ProseSection title={"The CLI sends nothing"}>
+			<ProseSection title={"Installed commands"}>
 				<p>
-					Neither <Code>@packall/cli</Code> nor <Code>@packall/npm</Code> has telemetry.
-					They talk to the registries you point them at, and to the hosts those registries
-					name for a package's files, and nowhere else.
+					The installed <Code>packall</Code>, <Code>npmb</Code> and <Code>pypib</Code>{" "}
+					commands collect no telemetry. They make requests to package registries and the
+					hosts that serve their package files.
 				</p>
 			</ProseSection>
 		</ProsePage>

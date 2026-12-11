@@ -7,7 +7,6 @@ import { detectLockfile } from "./detect.js";
 import { parseNpmLockfile } from "./npm.js";
 import { parsePnpmLockfile } from "./pnpm.js";
 
-/** Options for reading a lockfile. */
 export type LockfileParseOptions = {
 	/**
 	 * Which workspace member's dependencies become the roots, as a path relative

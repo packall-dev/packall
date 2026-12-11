@@ -1,7 +1,6 @@
 # @packall/cli
 
-Bundle npm packages and their complete dependency closure into tarballs that can be
-carried across an air gap and imported into a restricted registry.
+Bundle npm and PyPI packages with their dependencies for installation on a restricted network.
 
 ## Install
 
@@ -23,10 +22,13 @@ npx @packall/cli react@18.2.0
 # Bundle one package and everything it needs
 packall react@18.2.0
 
+# Bundle a PyPI package for Python 3.12
+packall -e pypi requests==2.32.3 --python 3.12
+
 # Bundle several roots with a shared, deduplicated download
 packall react@18.2.0 react-dom@18.2.0 lodash
 
-# Preview resolution without downloading
+# Preview resolution without writing a bundle
 packall --dry-run --file package.json
 
 # Bundle a package.json, including development dependencies by default
@@ -42,11 +44,12 @@ packall --file pnpm-lock.yaml
 packall --spec-file packages.txt
 ```
 
-Input can be package specs, a `package.json`, npm/pnpm/bun lockfile, or a text file with
-one spec per line. Use `--out` to choose the output directory, `--layout` to choose
+For npm, `--file` reads a `package.json` or an npm, pnpm or bun lockfile. With `-e pypi`, it
+reads requirements files, `pyproject.toml`, `pylock.toml` or `uv.lock`. Use `--spec-file`
+for a list of specs, one per line. Use `--out` to choose the output directory, `--layout` to choose
 `per-spec`, `single`, `dir`, or `flat`, and `--json` for machine-readable output.
 
-The registry options cover `.npmrc` credentials and per-scope registries, a repeatable
+The npm registry options cover `.npmrc` credentials and per-scope registries, a repeatable
 `--registry` that can name a scope or every package, `--registry-fallback`, `--timeout`,
 transient-only `--retries`, `--concurrency`, and `--rewrite-tarball-host`. Integrity is
 verified by default; `--no-verify` is an explicit opt-out.
@@ -55,9 +58,11 @@ verified by default; `--no-verify` is an explicit opt-out.
 
 | Option                    | Purpose                                                                                               |
 | ------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `--file PATH`             | Read a `package.json` or a lockfile.                                                                  |
+| `--ecosystem ID`          | Choose the ecosystem for unprefixed specs and `--file`. Defaults to npm.                              |
+| `--file PATH`             | Read a manifest, lockfile or Python requirements file in the default ecosystem.                       |
 | `--spec-file PATH`        | Read specs from a text file, one per line. Repeatable.                                                |
-| `--prod`                  | Exclude `devDependencies` when reading a `package.json`.                                              |
+| `--prod`                  | Exclude npm dev dependencies or Python development groups where the input supports them.              |
+| `--python LIST`           | Resolve PyPI packages for the listed interpreters.                                                    |
 | `--lockfile MODE`         | Detect, disable, require, or select a lockfile.                                                       |
 | `--out DIR`               | Choose the output directory.                                                                          |
 | `--layout KIND`           | Write `per-spec`, `single`, `dir`, or `flat` output.                                                  |
@@ -65,7 +70,7 @@ verified by default; `--no-verify` is an explicit opt-out.
 | `--platform LIST`         | Choose the platforms to bundle for.                                                                   |
 | `--platform-threshold MB` | Refuse a bundle whose platform-specific files are known to exceed this; upper bounds alone only warn. |
 | `--registry URL`          | Replace the default registry. Repeatable.                                                             |
-| `--dry-run`               | Resolve and report without downloading.                                                               |
+| `--dry-run`               | Resolve and report without writing a bundle.                                                          |
 | `--force`                 | Replace existing output files.                                                                        |
 | `--yes`                   | Never prompt; use defaults.                                                                           |
 

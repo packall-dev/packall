@@ -75,7 +75,6 @@ export type PypiManifestEntry = {
 	readonly hashes: Readonly<Record<string, string>>;
 };
 
-/** How `PypiEcosystem` is built for a run. */
 export type PypiEcosystemOptions = {
 	/**
 	 * The interpreters the bundle installs into, as `parsePythonTargets` reads
@@ -95,9 +94,9 @@ export type PypiEcosystemOptions = {
 	 */
 	readonly dev?: boolean | undefined;
 	/**
-	 * The project's `requires-python`, which keeps of `PYTHON_VERSIONS` the
-	 * series it admits where `python` is absent. One that does not read, or
-	 * admits every series or none, keeps them all.
+	 * Without explicit `python` targets, narrow `PYTHON_VERSIONS` to the series
+	 * this specifier admits. Use all defaults if it is missing, invalid, or
+	 * matches none of them.
 	 */
 	readonly requiresPython?: string | undefined;
 	/**
@@ -124,10 +123,8 @@ export type PypiEcosystemOptions = {
 		| undefined;
 };
 
-/** Where the interpreters a run resolves for come from, as a bundle's manifest records it. */
 type PythonFrom = "--python" | "requires-python" | "default";
 
-/** A constraint on one project, wherever its marker can hold. */
 type Constraint = {
 	readonly name: string;
 	readonly specifier: string;
@@ -149,7 +146,6 @@ const constraintsOf = (texts: ReadonlyArray<string>): ReadonlyArray<Constraint> 
 				};
 	});
 
-/** The interpreters `options` name or narrow to, and where they come from. */
 const pythonOf = (
 	options: PypiEcosystemOptions,
 ): { readonly python: ReadonlyArray<PythonTarget>; readonly from: PythonFrom } => {
@@ -163,7 +159,6 @@ const pythonOf = (
 /** One line's hashes, lowercased, under its marker. */
 type Pin = { readonly marker: string | undefined; readonly hashes: ReadonlySet<string> };
 
-/** Whether one of the hashes the index publishes for a file is in `accepted`. */
 const hashAccepted = (dist: PackageDist, accepted: ReadonlySet<string>): boolean =>
 	dist.hashes.some(({ algorithm, digest }) =>
 		accepted.has(`${algorithm.toLowerCase()}:${digest.toLowerCase()}`),
@@ -171,7 +166,6 @@ const hashAccepted = (dist: PackageDist, accepted: ReadonlySet<string>): boolean
 
 type InputFileError = InvalidInputFileError | UnrecognizedInputFileError | LockfileError;
 
-/** Whether a reader threw one of the failures it documents, which already names the file. */
 const isInputFileError = (error: unknown): error is InputFileError =>
 	error instanceof Error &&
 	"_tag" in error &&
@@ -179,7 +173,6 @@ const isInputFileError = (error: unknown): error is InputFileError =>
 		error._tag === "UnrecognizedInputFileError" ||
 		error._tag === "LockfileError");
 
-/** One environment the run resolves for, by the name `environments` gives it. */
 type Environment = {
 	readonly python: PythonTarget;
 	/**
@@ -218,7 +211,7 @@ const platformsRead = (
 // graph: only which extras were asked for.
 const NO_ENVIRONMENT: MarkerEnvironment = {};
 
-/** Whether a marker holds in `markers` for a package asked for with `extras`, or `undefined` when the environment decides. */
+/** A missing marker passes. An unreadable marker or an undecidable comparison yields `undefined`. */
 const markerHolds = (
 	marker: string | undefined,
 	markers: MarkerEnvironment,
@@ -274,7 +267,6 @@ const publishesCompiledWheels = (manifest: PypiManifest): boolean =>
 		),
 	);
 
-/** The versions a page lists that are not yanked. */
 const notYanked = (packument: PypiPackument): ReadonlyArray<string> =>
 	Object.entries(packument.versions).flatMap(([version, manifest]) =>
 		manifest.metadata.yanked ? [] : version,
@@ -353,7 +345,6 @@ const selectSpecified = (
  * else resolves its ranges, and any text as a requirements file.
  */
 export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetadata> {
-	/** PyPI's id, for code that names the ecosystem without building one. */
 	static readonly id = "pypi";
 
 	readonly id = PypiEcosystem.id;
@@ -483,7 +474,6 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 		return known ?? { python: undefined, platforms: this.#platforms };
 	}
 
-	/** Whether one of a version's files installs in `environment`. */
 	#installs(manifest: PypiManifest, environment: string | undefined): boolean {
 		const { python, platforms } = this.#fitOf(environment);
 		return manifest.dists.some((dist) => fileInstalls(manifest, dist, python, platforms));
@@ -732,7 +722,6 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 		return `no hash the index publishes for its files matches one the input file pins where that file installs (${[...accepted].join(", ")})`;
 	}
 
-	/** The files of a version that install in one of `environments`. */
 	#installing(
 		manifest: PypiManifest,
 		environments: ReadonlyArray<string | undefined>,
@@ -934,7 +923,7 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 		return simplePath(name, dist);
 	}
 
-	/** The index's pages, each linking with relative URLs and each file's sha256. */
+	/** Relative links let the index move with the bundle. A file link includes a digest when pip can use one. */
 	override indexFiles(manifests: ReadonlyArray<PypiManifest>): ReadonlyArray<IndexFile> {
 		return simpleIndex(manifests);
 	}

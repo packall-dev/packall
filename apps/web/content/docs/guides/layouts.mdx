@@ -168,8 +168,8 @@ package from an ecosystem other than the default prints with the ecosystem's id,
 name has `+` where the printed name has `:`, since Windows does not allow a colon in a file name:
 `react@19.2.8.tgz` and `pypi+requests==2.32.3.tgz`.
 
-`--dry-run` lists what such a run would write at the top of `--out`, before anything is
-downloaded.
+`--dry-run` lists what such a run would write at the top of `--out`. Resolving PyPI dependencies
+can fetch wheel metadata or read a source distribution even during a dry run.
 
 ## Being asked
 

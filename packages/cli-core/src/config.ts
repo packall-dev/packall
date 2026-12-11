@@ -2,7 +2,6 @@ import type * as Option from "effect/Option";
 
 import type { Layout } from "@packall/core";
 
-/** A command name the package installs, and the ecosystem that command is fixed to. */
 export type Program = {
 	/** The name as it is typed, and as every printed command repeats it. */
 	readonly name: string;

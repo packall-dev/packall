@@ -19,14 +19,12 @@ default:
         - corepack enable
         - pnpm install --frozen-lockfile --prefer-offline --store-dir .pnpm-store
 
-# Knip is advisory: its findings exit with 3, which marks the job with a warning
-# and blocks nothing. `verify` is forced to 1 so a failure there can never pass
-# as a warning.
 validate:
     stage: validate
     cache:
         <<: *pnpm-store
         policy: pull-push
+    # Reserve the advisory exit code for Knip. Verification failures always exit 1.
     allow_failure:
         exit_codes: [3]
     rules:
@@ -98,7 +96,8 @@ release:
             aud: sigstore
     rules:
         - if: "$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH"
-        # The prerelease line: changesets pre mode publishes it under the `beta` tag.
+        # This job checks the release workflow on next. Its package versions are already published,
+        # and new packages stay private until the ecosystems release.
         - if: '$CI_COMMIT_BRANCH == "next"'
     script:
         # Versions are bumped and pushed by hand; this only publishes what the

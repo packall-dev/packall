@@ -34,13 +34,8 @@ export function countDownload(kind: DownloadKind) {
 }
 
 /**
- * What a run is counted as: the command that ran, how it ended, why it failed,
- * whether it read an attached file, and the layout it asked for.
- *
- * Every value comes from a fixed list, so nothing typed reaches the event
- * unless it names a command the terminal registers or a layout. Only whether
- * `--file` was given and the error's tag are read, never the path or the
- * message.
+ * Keep event values on fixed lists. For file input, record only whether a
+ * file flag was supplied. For errors, derive the reason from the tag.
  */
 export function runEvent(command: RunnerCommand, args: ReadonlyArray<string>, result: RunResult) {
 	const outcome = outcomeOf(result);

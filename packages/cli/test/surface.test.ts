@@ -1,16 +1,3 @@
-/**
- * What the command surface actually is.
- *
- * Every other test in this package exercises a helper. Nothing exercised the
- * flags themselves — so a renamed flag, a dropped alias or a flipped default
- * would pass `check` and `test` and be discovered by somebody running the wrong
- * command against a corporate registry.
- *
- * These assertions go through the real parser rather than inspecting the `Flag`
- * values, because what matters is not how a flag is declared but what
- * `packall --foo` produces. That also makes the file a safety net for changing
- * *how* the flags are declared, which is exactly what it is here for.
- */
 import { resolve } from "node:path";
 
 import { NodeServices } from "@effect/platform-node";

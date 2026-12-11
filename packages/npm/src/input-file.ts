@@ -12,7 +12,6 @@ import { parseLockfile } from "./lockfile/parse.js";
 import type { PackageJson } from "./schemas/package-json.js";
 import { decodePackageJson } from "./schemas/package-json.js";
 
-/** How npm reads an input file. */
 export type NpmInputFileOptions = InputFileOptions & {
 	/**
 	 * Include `devDependencies`.

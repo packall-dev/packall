@@ -7,7 +7,6 @@ export type Entry = {
 	readonly bytes: Uint8Array;
 };
 
-/** What `zip.worker.ts` sends back: the archive, or why there is none. */
 export type Reply = { readonly zip: Uint8Array } | { readonly error: string };
 
 /**

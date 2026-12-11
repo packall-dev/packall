@@ -12,14 +12,12 @@ import { relativeToCwd } from "../summary.js";
 import { Tty } from "../tty.js";
 import { InputError } from "./input-error.js";
 
-/** What `--lockfile` was asked for. */
 export type LockfilePolicy =
 	| { readonly _tag: "Off" }
 	| { readonly _tag: "Detect" }
 	| { readonly _tag: "Manager"; readonly format: string }
 	| { readonly _tag: "Path"; readonly path: string };
 
-/** A lockfile found for a package.json. */
 export type LockfileCandidate = {
 	readonly path: string;
 	/**
@@ -36,7 +34,6 @@ export type LockfileCandidate = {
 	readonly importer: string;
 };
 
-/** A settled pin: the graph, where it came from, and the roots it names. */
 export type PinnedLockfile = {
 	readonly lockfile: LockedTree;
 	readonly path: string;

@@ -338,7 +338,6 @@ const toFileInfo = (info: {
 /** Enough randomness that two runs in one tab cannot collide. */
 const suffix = (): string => globalThis.crypto.randomUUID().slice(0, 8);
 
-/** How a program that ran in the tab is run on a workstation. */
 const LOCAL_RUNNERS: Readonly<Record<string, string>> = {
 	packall: "npx @packall/cli",
 	npmb: "npx --package @packall/npm npmb",

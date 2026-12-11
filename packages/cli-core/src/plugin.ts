@@ -18,7 +18,6 @@ type Defaulted<Default, Value> = [Default] extends [Value]
 		? Option.Option<Value>
 		: Value | Option.Option<Value>;
 
-/** What a flag parses to, from its descriptor's type. */
 export type FlagValue<Type extends FlagType> = Type extends {
 	readonly _tag: "Boolean";
 	readonly default: infer Default;
@@ -38,12 +37,10 @@ export type FlagValue<Type extends FlagType> = Type extends {
 							>
 						: string;
 
-/** The parsed value of every flag in `Descriptors`, under the same keys. */
 export type FlagValues<Descriptors extends FlagDescriptors> = {
 	readonly [Key in keyof Descriptors]: FlagValue<Descriptors[Key]["type"]>;
 };
 
-/** What a plugin is handed for one run. */
 export type PluginRun = {
 	/** The flags every ecosystem reads, and the values of the ones each owns. */
 	readonly config: Config;
@@ -57,7 +54,6 @@ export type PluginRun = {
 	readonly fileSettings?: ReadonlyArray<unknown> | undefined;
 };
 
-/** What a plugin is handed to build its registry backend. */
 export type BackendRun = PluginRun & {
 	/**
 	 * The `--registry` values that are this ecosystem's, in the order given,
@@ -69,7 +65,6 @@ export type BackendRun = PluginRun & {
 
 /** A run as `definePlugin` hands it on, with the plugin's own flags typed. */
 export type OwnRun<Descriptors extends FlagDescriptors, Run extends PluginRun = PluginRun> = Run & {
-	/** The plugin's own flags, keyed as its descriptors are. */
 	readonly flags: FlagValues<Descriptors>;
 };
 
@@ -212,7 +207,6 @@ type UnionToIntersection<Union> = (
 	? Intersection
 	: never;
 
-/** The flags of the command `Input` builds, each with its own type. */
 export type CommandDescriptors<Input extends BundleCommandInput<unknown>> = (Input extends {
 	readonly default: string;
 }
@@ -221,7 +215,6 @@ export type CommandDescriptors<Input extends BundleCommandInput<unknown>> = (Inp
 	SharedDescriptors &
 	UnionToIntersection<Input["ecosystems"][number]["descriptors"]>;
 
-/** The flags the plugins of `input` own, by key. */
 export const ownedDescriptors = (input: BundleCommandInput<unknown>): FlagDescriptors => {
 	const owned: Record<string, FlagDescriptors[string]> = {};
 	for (const plugin of input.ecosystems) Object.assign(owned, plugin.descriptors);

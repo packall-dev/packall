@@ -99,6 +99,5 @@ export const readInputFile = (
 		return yield* Effect.fromResult(ecosystem.readInputFile(filePath, content, withIncluded));
 	});
 
-/** An error's message, or the value itself as text when it is not an error. */
 export const describeError = (error: unknown): string =>
 	error instanceof Error ? error.message : String(error);

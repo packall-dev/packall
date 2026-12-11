@@ -16,7 +16,6 @@ export type ProgressEvent =
 	/** The resolver discovered a package that has to be included. */
 	| {
 			readonly _tag: "PackageResolved";
-			/** The id of the package's ecosystem. */
 			readonly ecosystem: string;
 			readonly name: string;
 			readonly version: string;
@@ -27,20 +26,18 @@ export type ProgressEvent =
 			/** Packages still queued for resolution. */
 			readonly pendingCount: number;
 	  }
-	/** A tarball download started. */
+	/** Emitted once before downloading the package's files. */
 	| {
 			readonly _tag: "DownloadStarted";
-			/** The id of the package's ecosystem. */
 			readonly ecosystem: string;
 			readonly name: string;
 			readonly version: string;
 			/** The package as the run prints it: `formatPackage` applied to it. */
 			readonly label: string;
 	  }
-	/** A tarball download finished. */
+	/** Emitted after every file of the package has been downloaded and staged. */
 	| {
 			readonly _tag: "DownloadCompleted";
-			/** The id of the package's ecosystem. */
 			readonly ecosystem: string;
 			readonly name: string;
 			readonly version: string;
@@ -53,7 +50,6 @@ export type ProgressEvent =
 	/** A download failed and will be retried. */
 	| {
 			readonly _tag: "DownloadRetrying";
-			/** The id of the package's ecosystem. */
 			readonly ecosystem: string;
 			readonly name: string;
 			readonly version: string;

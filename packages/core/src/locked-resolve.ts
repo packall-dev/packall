@@ -29,10 +29,8 @@ const LOCKED_FEATURES: ReadonlyArray<string> = [];
 // A lockfile's graph is followed once, for no one environment.
 const LOCKED_ENVIRONMENT = undefined;
 
-/** A pinned version as its registry publishes it, and which registry that is. */
 type LockedManifest = Pick<ResolvedPackage, "manifest" | "registry">;
 
-/** Options for a lockfile-pinned resolution. */
 export type LockedResolveOptions = ResolveOptions & {
 	/**
 	 * Direct dependency names declared by the accompanying package.json.

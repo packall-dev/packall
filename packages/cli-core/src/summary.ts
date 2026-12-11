@@ -33,7 +33,6 @@ const MAX_ENTRIES_SHOWN = 20;
 export type TextInput = {
 	readonly result: BundleResult;
 	readonly options: BundleContext;
-	/** The host, for rendering paths the way they were typed. */
 	readonly tty: Tty.Service;
 	readonly elapsedMs: number;
 	readonly warnings: ReadonlyArray<string>;
@@ -42,13 +41,11 @@ export type TextInput = {
 	readonly quiet: boolean;
 	/** Print resolved absolute paths instead of ones relative to the cwd. */
 	readonly absolutePaths?: boolean | undefined;
-	/** When present, the run prints the command that reproduces it. */
+	/** Supplies the command printed in a text dry-run summary. */
 	readonly echo?: CommandEcho | undefined;
-	/** Set when a lockfile pinned this run, and reported because it changes the answer. */
 	readonly pinnedBy?: PinnedBy | undefined;
 };
 
-/** The lockfile a run was pinned to. */
 export type PinnedBy = {
 	readonly path: string;
 	readonly format: string;
@@ -59,7 +56,6 @@ export type PinnedBy = {
 	readonly unpinnedSpecs?: number | undefined;
 };
 
-/** Everything needed to reconstruct the command that produced this run. */
 export type CommandEcho = {
 	/** The name the command was typed under. Absent means `packall`. */
 	readonly program?: string | undefined;
@@ -80,7 +76,7 @@ export type CommandEcho = {
 	readonly prod?: boolean | undefined;
 	/** Path of the lockfile that pinned the run, when one did. */
 	readonly lockfile?: string | undefined;
-	/** True when detection ran against a package.json and pinned nothing. */
+	/** Echoes `--lockfile off` when a lockable manifest was resolved without a pin. */
 	readonly skipLockfile?: boolean | undefined;
 	readonly layout: Layout;
 	readonly outDir: string;
@@ -163,21 +159,15 @@ export const quoteArgument = (argument: string): string =>
 export const specArgument = (spec: string): string =>
 	spec.startsWith("-") ? `--${specDescriptor.name}=${spec}` : spec;
 
-/** Every `--registry` as it was typed, and `--registry-fallback` when it was on. */
 const registryArguments = (echo: CommandEcho): ReadonlyArray<string> => [
 	...(echo.registries ?? []).flatMap((registry) => ["--registry", quoteArgument(registry)]),
 	...(echo.registryFallback === true ? ["--registry-fallback"] : []),
 ];
 
 /**
- * The command that reproduces this run non-interactively.
- *
- * Printed after anything was decided by a prompt, and on every `--dry-run`.
- * Exploring is how you find the right flags; this is what lets you keep them —
- * paste it into a script, a ticket, or a CI job and get the identical bundle
- * without answering a single question.
- *
- * Only non-default values are emitted, so the line stays short enough to read.
+ * Builds the rerun command shown in the text dry-run summary.
+ * The command names a detected lockfile by path. Specs outside the lockfile
+ * are resolved again, so ranges and tags can select different versions.
  */
 export const equivalentCommand = (echo: CommandEcho, tty: Tty.Service): string => {
 	// A file can carry fifty specs; echoing its path keeps the line readable
@@ -218,7 +208,6 @@ export const equivalentCommand = (echo: CommandEcho, tty: Tty.Service): string =
 	return parts.join(" ");
 };
 
-/** The arguments that reproduce which platforms and versions `echo`'s run selected. */
 const selectionArguments = (echo: CommandEcho): ReadonlyArray<string> => [
 	...(echo.platforms === "all" ? [] : ["--platform", quoteArgument(echo.platforms)]),
 	...(echo.platformThreshold === undefined
@@ -299,7 +288,6 @@ export const leftOutNotes = (
 		);
 	});
 
-/** What decides whether the size threshold warns, past what was measured. */
 export type PlatformWarningInput = {
 	readonly dryRun: boolean;
 	/** Whether `--platform` named the platforms, which answers the question the warning asks. */
@@ -379,7 +367,6 @@ const plannedEntryLines = (
 	];
 };
 
-/** The human-readable summary. */
 export const toText = (input: TextInput): string => {
 	const lines: Array<string> = [];
 	const { result } = input;
@@ -637,7 +624,6 @@ const taggedPrefix = (error: Error): string => {
 	return tag === undefined ? "Error" : humanizeTag(tag);
 };
 
-/** The error's `_tag`, if it has one. */
 export const errorTag = (error: unknown): string | undefined => {
 	if (typeof error !== "object" || error === null || !("_tag" in error)) return undefined;
 	return typeof error._tag === "string" ? error._tag : undefined;

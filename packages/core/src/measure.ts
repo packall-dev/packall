@@ -33,13 +33,11 @@ type Arrival =
 	| { readonly _tag: "Root"; readonly narrows: boolean }
 	| { readonly _tag: "Edge"; readonly from: PackageKey; readonly narrows: boolean };
 
-/** The platforms each package's files are built for, and how each was reached. */
 type Graph = {
 	readonly platforms: ReadonlyMap<PackageKey, ReadonlyArray<string>>;
 	readonly arrivals: ReadonlyMap<PackageKey, ReadonlyArray<Arrival>>;
 };
 
-/** What the options say about the size threshold. */
 type ThresholdOptions = {
 	readonly ecosystems: Ecosystems;
 	readonly concurrency: number;
@@ -50,7 +48,6 @@ type ThresholdOptions = {
 const agree = (a: string | undefined, b: string | undefined): boolean =>
 	a === undefined || b === undefined || a === b;
 
-/** The files of `files` with neither a size nor a bound. */
 const unknownOf = (files: ReadonlyArray<MeasuredFile>): ReadonlyArray<MeasuredFile> =>
 	files.filter((file) => file.size === undefined && file.bound === undefined);
 

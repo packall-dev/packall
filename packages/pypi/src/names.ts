@@ -2,7 +2,6 @@
 // and `-` allowed between them.
 const PROJECT_NAME_RE = /^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$/i;
 
-/** Whether `name` is a valid PyPI project name. */
 export const isProjectName = (name: string): boolean => PROJECT_NAME_RE.test(name);
 
 /**

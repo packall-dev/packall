@@ -3,16 +3,14 @@ title: Overview
 description: What every packall command shares.
 ---
 
-`@packall/cli-core` is what every packall command shares. `packall` in `@packall/cli` and `npmb`
-in `@packall/npm` are both built from it, so they take the same flags apart from `--ecosystem`,
-ask the same questions and print the same summary.
-
-To bundle packages, install one of those two. This package is for building a command.
+`@packall/cli-core` builds commands with the same parser, prompts and summaries as
+`packall`, `npmb` and `pypib`. The plugins you supply determine which ecosystems and
+ecosystem-specific flags the command accepts.
 
 ## Install
 
 ```npm
-npm i @packall/cli-core @packall/core effect
+npm i @packall/cli-core @packall/core @packall/npm effect
 ```
 
 ## Build a command

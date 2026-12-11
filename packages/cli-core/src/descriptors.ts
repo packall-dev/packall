@@ -84,7 +84,6 @@ export type FlagDescriptors = Readonly<Record<string, FlagDescriptor>>;
 export const formatAlias = (alias: string): string =>
 	alias.length === 1 ? `-${alias}` : `--${alias}`;
 
-/** The positional specs, as every command names them. */
 export const specsDescriptor = { name: "spec", metavar: "SPEC" } as const;
 
 /** The positional specs of a command, with the examples `help` gives for them. */
@@ -168,8 +167,8 @@ const runDescriptorsFor = (help: CommandHelp) =>
 		layout: {
 			name: "layout",
 			description:
-				"per-spec: one tarball per package (default) · single: one deduplicated tarball · " +
-				"dir: unpacked tree · flat: one directory of tarballs, no nesting",
+				"per-spec: separate archives (default) · single: one deduplicated archive · " +
+				"dir: unpacked tree · flat: one directory of files per ecosystem",
 			group: FlagGroup.Output,
 			type: { _tag: "Choice", choices: Layouts },
 		},
@@ -289,13 +288,13 @@ const runDescriptorsFor = (help: CommandHelp) =>
 		},
 		dryRun: {
 			name: "dry-run",
-			description: "Resolve and report what would be bundled, downloading nothing",
+			description: "Resolve and report what would be bundled without writing a bundle",
 			group: FlagGroup.Other,
 			type: { _tag: "Boolean", default: false },
 		},
 		verify: {
 			name: "verify",
-			description: "Check every tarball against the registry's checksum",
+			description: "Check downloaded files against supported checksums from their registries",
 			group: FlagGroup.Other,
 			type: { _tag: "Boolean", default: true },
 		},
@@ -376,7 +375,6 @@ export const sharedDescriptorsFor = (help: CommandHelp) => ({
 	...runDescriptorsFor(help),
 });
 
-/** The flags every ecosystem reads, each with its own type. */
 export type SharedDescriptors = ReturnType<typeof sharedDescriptorsFor>;
 
 /**

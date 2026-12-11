@@ -25,7 +25,6 @@ export type NpmManifest = PackageManifest<NpmEdgeMetadata, NpmConstraints> & {
 	readonly dists: NonEmptyReadonlyArray<NpmDist>;
 };
 
-/** Everything the registry knows about one npm package, with the same metadata. */
 export type NpmPackument = Omit<Packument<NpmEdgeMetadata, NpmConstraints>, "versions"> & {
 	readonly versions: Readonly<Record<string, NpmManifest>>;
 };
