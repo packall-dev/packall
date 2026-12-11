@@ -356,6 +356,7 @@ describe("what a full run is told", () => {
 		["`whoami`", "'`whoami`'"],
 		['a"b', `'a"b'`],
 		["a;b|c&d", "'a;b|c&d'"],
+		["npm:ms@2", "'npm:ms@2'"],
 		["", "''"],
 	])("quotes %j literally", (argument, quoted) => {
 		expect(fullGuidance("packall", ["--file", argument], 2e9)).toContain(

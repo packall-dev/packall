@@ -15,4 +15,6 @@ receives each warning an input file or lockfile raises in place of printing it.
 
 `toJson` takes the `RunOutputs` a run produced and writes `outcome`, each artifact's
 `ArtifactStatus`, `kept` and `skippedSpecs`. `toText` takes them as `outputs`. `redactText`
-redacts every URL in a sentence.
+redacts URLs in a sentence. `redactCredentials` also masks a registry URL's query and fragment.
+When the parser rejects a URL passed to `--file` or `--spec-file`, both text and JSON diagnostics
+omit the URL and its normalized path.

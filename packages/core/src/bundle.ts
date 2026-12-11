@@ -335,6 +335,11 @@ export const bundleResolved = (
 		return yield* Effect.scoped(runBundle(resolution, options));
 	});
 
+const metadataFiles = [MANIFEST_FILE, README_FILE];
+
+const writtenMetadata = (options: BundleContext) =>
+	metadataFiles.filter((file) => options.skipExisting?.has(file) !== true);
+
 /**
  * The files a run will write.
  *
@@ -346,7 +351,7 @@ export const plannedOutputs = (
 	options: BundleContext,
 ): ReadonlyArray<PlannedOutput> => {
 	if (options.layout === Layout.Dir || options.layout === Layout.Flat) {
-		return [{ file: MANIFEST_FILE }, { file: README_FILE }];
+		return metadataFiles.map((file) => ({ file }));
 	}
 	if (options.layout === Layout.Single) {
 		return [{ file: singleArchiveName(options.archiveName ?? "bundle") }];
@@ -364,8 +369,8 @@ export const plannedOutputs = (
 
 /**
  * The entries a run writes at the top of `outDir`, sorted, known before
- * anything is downloaded. A directory's name ends in `/`. An archive in
- * `options.skipExisting` is not written, and not listed.
+ * anything is downloaded. A directory's name ends in `/`. The list omits
+ * archives and metadata files kept by `options.skipExisting`.
  *
  * In a run that holds more than one ecosystem, `dir` and `flat` write a
  * directory for each, `single` one archive holding those directories, and
@@ -392,7 +397,7 @@ export const outputEntries = (
 		paths.push(...indexFiles(resolution.packages, options.ecosystems).map((file) => file.path));
 	}
 
-	const entries = new Set([MANIFEST_FILE, README_FILE]);
+	const entries = new Set(writtenMetadata(options));
 	for (const path of paths) {
 		const slash = path.indexOf("/");
 		entries.add(slash === -1 ? path : path.slice(0, slash + 1));
@@ -546,8 +551,10 @@ const emitSingle = (
 	});
 
 /**
- * Removes from a staged tree each file `options.skipExisting` keeps, so that
- * copying the tree into `outDir` leaves the existing file alone.
+ * Removes from a staged `dir` or `flat` tree the manifest and the import
+ * guide where `options.skipExisting` keeps them, so that copying the tree into
+ * `outDir` leaves the existing file alone. No other name in `skipExisting`
+ * removes anything.
  */
 const dropKept = (
 	dir: string,
@@ -556,8 +563,10 @@ const dropKept = (
 	Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
-		for (const file of options.skipExisting ?? []) {
-			yield* fs.remove(path.join(dir, ...file.split("/")), { force: true });
+		for (const file of metadataFiles) {
+			if (options.skipExisting?.has(file) === true) {
+				yield* fs.remove(path.join(dir, file), { force: true });
+			}
 		}
 	});
 
@@ -586,6 +595,8 @@ const emitDirectory = (
 		// real copy rather than a move — `copy` also works across devices, which
 		// matters because the temp dir often lives on a different filesystem.
 		yield* dropKept(input.packagesDir, input.options);
+		// With every package skipped and both files kept there is nothing to write.
+		if ((yield* fs.readDirectory(input.packagesDir)).length === 0) return [];
 		yield* fs.copy(input.packagesDir, input.options.outDir, { overwrite: true }).pipe(
 			Effect.mapError(
 				(cause) =>
@@ -679,10 +690,7 @@ const emitFlat = (
 			}));
 		});
 
-		const written = [MANIFEST_FILE, README_FILE].filter(
-			(file) => input.options.skipExisting?.has(file) !== true,
-		);
-		const summaries = yield* Effect.forEach(written, (file) =>
+		const summaries = yield* Effect.forEach(writtenMetadata(input.options), (file) =>
 			Effect.gen(function* () {
 				const info = yield* fs.stat(path.join(flatDir, file));
 				return {

@@ -105,7 +105,8 @@ const holdsCredentials = (text: string): boolean =>
  * `npm:@acme=https://<redacted>@npm.acme.example/`.
  *
  * Read as text rather than parsed as a URL, so a URL inside a `--registry`
- * selector, or inside a value that is not a URL at all, is redacted too. A
+ * selector, or inside a value that is not a URL at all, is redacted too.
+ * A URL's query and fragment are masked through the end of the value. A
  * value the URL parser would still find credentials in is shown as
  * `<redacted>` whole. Pass the value alone: in a sentence, everything from a
  * scheme to a later `@` reads as credentials.
@@ -119,15 +120,18 @@ export const redactCredentials = (value: string): string => {
 		/([a-z][a-z\d+.-]*:[/\\]*)([^/\\?#]+)@/gi,
 		(_match, start: string, userinfo: string) => `${start}${Redacted.make(userinfo)}@`,
 	);
-	return holdsCredentials(redacted) ? String(Redacted.make(value)) : redacted;
+	if (holdsCredentials(redacted)) return String(Redacted.make(value));
+	if (redacted.search(SCHEME) === -1) return redacted;
+	return redacted.replace(/([?#]).*$/s, `$1${Redacted.make(value)}`);
 };
 
 /**
- * A URL in prose: a scheme, `//`, and everything up to a space. A quote may
+ * A path diagnostic can collapse HTTP's double slash to one slash or
+ * backslash. Match those spellings without matching drive letters. A quote may
  * sit inside, as an apostrophe in a query does, so the match runs past it and
  * redacts too much rather than too little.
  */
-const URL_IN_TEXT = /[a-z][a-z\d+.-]*:\/\/\S+/gi;
+const URL_IN_TEXT = /(?:[a-z][a-z\d+.-]*:\/\/|https?:[/\\]+)\S+/gi;
 
 /** Punctuation and quotes that end a sentence, or bracket a URL, rather than being part of it. */
 const TRAILING_PUNCTUATION = /[.,;:!?)\]>"'`]+$/;

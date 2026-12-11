@@ -7,7 +7,7 @@ import { BadArgument, PlatformError } from "effect/PlatformError";
 import * as Stream from "effect/Stream";
 import type { IFileSystem } from "just-bash/browser";
 
-import { bytes as formatBytes, redactText } from "@packall/cli-core";
+import { bytes as formatBytes, redactCredentials } from "@packall/cli-core";
 
 const sizeOf = (input: ByteSize.Input): number => Number(ByteSize.fromInputUnsafe(input));
 
@@ -367,7 +367,7 @@ export const fullGuidance = (
 	capacityBytes: number = CAPACITY_BYTES,
 ): string => {
 	const runner = LOCAL_RUNNERS[program] ?? program;
-	const quoted = args.map((argument) => shellArgument(redactText(argument)));
+	const quoted = args.map(shellArgument);
 	const command = quoted.every((argument) => argument !== undefined)
 		? bold([runner, ...quoted].join(" "))
 		: `${runner}, with the arguments you gave here`;
@@ -418,6 +418,8 @@ const QUOTABLE_ARGUMENT = /^[\x20-\x26\x28-\x7e]*$/;
  * anything else gets no spelling, so a copied line cannot run a second command.
  */
 const shellArgument = (argument: string): string | undefined => {
-	if (BARE_ARGUMENT.test(argument)) return argument;
-	return QUOTABLE_ARGUMENT.test(argument) ? `'${argument}'` : undefined;
+	if (!QUOTABLE_ARGUMENT.test(argument)) return;
+	// A qualified package such as npm:ms@2 is not URL userinfo.
+	const shown = /https?:|:[/\\]/i.test(argument) ? redactCredentials(argument) : argument;
+	return BARE_ARGUMENT.test(shown) ? shown : `'${shown}'`;
 };

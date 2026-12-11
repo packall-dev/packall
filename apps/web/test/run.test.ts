@@ -65,12 +65,27 @@ it("says what to do after a run that filled the tab's filesystem", async () => {
 	expect.soft(printed).toContain("npx @packall/cli tiny --layout single --yes");
 });
 
+const unusedRegistry = [
+	"--registry",
+	"pypi:https:/user:FAKE_TOKEN@mirror.example/simple/?token=FAKE_QUERY#FAKE_FRAGMENT",
+];
+
+it("keeps registry secrets out of the capacity warning and local command", async () => {
+	const { exitCode, printed, stdout } = await runTiny(1_500, unusedRegistry);
+
+	expect.soft(exitCode).toBe(1);
+	expect.soft(stdout).toBe("");
+	expect.soft(printed).toContain("Out of room in this tab");
+	expect.soft(printed).not.toContain("FAKE_");
+});
+
 it("writes a full filesystem under --json as the failure document alone", async () => {
-	const { exitCode, printed, stdout } = await runTiny(1_500, ["--json"]);
+	const { exitCode, printed, stdout } = await runTiny(1_500, ["--json", ...unusedRegistry]);
 
 	expect.soft(exitCode).toBe(1);
 	expect.soft(stdout).toBe("");
 	expect.soft(printed).not.toContain("Out of room in this tab");
+	expect.soft(printed).not.toContain("FAKE_");
 	expect.soft(JSON.parse(printed)).toMatchObject({ ok: false });
 });
 
@@ -110,6 +125,28 @@ it("exits 2 for a flag the parser refuses, as the installed command does", async
 	expect.soft(hasRun).toBe(false);
 	expect.soft(stdout).toContain("USAGE");
 	expect.soft(stderr).toContain('Invalid value for flag --layout: "nonsense"');
+});
+
+it.each(["--file", "--spec-file"])("redacts the normalized path in a refused %s", async (flag) => {
+	const url = "https://user:FAKE_TOKEN@mirror.example/pkg.json?token=FAKE_QUERY#FAKE_FRAGMENT";
+	const { exitCode, stdout, stderr } = await runRefused(["--json", flag, url]);
+
+	expect.soft(exitCode).toBe(2);
+	expect.soft(stdout).toBe("");
+	expect.soft(JSON.parse(stderr)).toMatchObject({ ok: false, error: { code: "invalid_value" } });
+	expect.soft(stderr).not.toContain("FAKE_");
+});
+
+it("omits both URL copies from the parser's text diagnostic", async () => {
+	const { exitCode, stdout, stderr } = await runRefused([
+		"--file",
+		"https://user:FAKE_TOKEN with spaces@mirror.example/pkg.json?q=value FAKE_QUERY",
+	]);
+
+	expect.soft(exitCode).toBe(2);
+	expect.soft(stdout).toContain("USAGE");
+	expect.soft(stderr).toContain("a local file path");
+	expect.soft(stdout + stderr).not.toContain("FAKE_");
 });
 
 it("writes a refused flag under --json as one failure document on stderr", async () => {

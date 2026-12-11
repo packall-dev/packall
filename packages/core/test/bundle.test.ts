@@ -500,6 +500,27 @@ describe("bundle — dir layout", () => {
  * globs `*.tgz` rather than walking a registry tree.
  */
 describe("bundle — flat layout", () => {
+	it("keeps only planned metadata when given a per-spec skip list", async () => {
+		const options: BundleContext = {
+			...defaultBundleOptions,
+			ecosystems: fakeEcosystems,
+			layout: "flat",
+			outDir: join(workDir, "out"),
+			toolVersion: "test",
+			concurrency: 4,
+			skipExisting: new Set(["app@1.0.0.tgz", "IMPORT.md"]),
+		};
+		const result = await runBundle(["app@1.0.0"], options);
+		const written = readdirSync(options.outDir).toSorted();
+
+		expect.soft(written).toContain("app@1.0.0.tgz");
+		expect.soft(written).not.toContain("IMPORT.md");
+		expect.soft(outputEntries(result.resolution, options)).toEqual(written);
+		expect
+			.soft(result.artifacts.map((artifact) => artifact.path).toSorted())
+			.toEqual(written.map((file) => join(options.outDir, file)));
+	});
+
 	it("writes every tarball into one directory", async () => {
 		await runBundle(["app@1.0.0"], { layout: "flat" });
 

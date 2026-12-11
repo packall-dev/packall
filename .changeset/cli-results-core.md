@@ -8,5 +8,5 @@ name, and `write` otherwise. A run refused for `exists` lists those outputs in `
 
 `bundlePath` is exported: the path of one file within a bundle, as the manifest records it.
 
-A `dir` or `flat` run leaves alone each file in `skipExisting` and does not report it as an
-artifact, as `skipExisting` describes. It used to replace the existing manifest or import guide.
+For `dir` and `flat`, `skipExisting` applies only to the manifest and import guide.
+`outputEntries` omits kept files. A run that writes nothing returns no artifacts.

@@ -1,4 +1,4 @@
-import { CliOutput } from "effect/cli";
+import { CliError, CliOutput } from "effect/cli";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
@@ -31,22 +31,44 @@ export const jsonRequested = (args: ReadonlyArray<string>): boolean => {
 	return requested;
 };
 
+// A file error repeats the argument as an absolute path. Normalization can
+// change separators or remove whole segments, so omit both copies of a URL.
+const safeDiagnostic = (error: CliError.NonShowHelpErrors) => {
+	if (
+		error._tag !== "InvalidValue" ||
+		(error.option !== "file" && error.option !== "spec-file") ||
+		!/(?:https?:|[a-z][a-z\d+.-]+:[/\\])/i.test(error.value)
+	) {
+		return error;
+	}
+	return new CliError.InvalidValue({
+		kind: error.kind,
+		option: error.option,
+		value: "<redacted>",
+		expected: "a local file path",
+	});
+};
+
 /**
  * Presents the parser's answers to `args`. A run that asked for `--json` and
  * could not be parsed writes one failure document to stderr instead of the
- * help and its error block. Everything else is presented as Effect's CLI
- * presents it.
+ * help and its error block. Both formats omit URLs passed to `--file` or
+ * `--spec-file` when the parser rejects them.
  */
 export const layerPresenter = (args: ReadonlyArray<string>): Layer.Layer<never, never, Tty> =>
 	Layer.effect(CliOutput.Presenter)(
 		Effect.map(Tty, (tty) => ({
 			present: (event) => {
-				if (event._tag !== "InvalidInvocation" || !jsonRequested(args)) {
+				if (event._tag !== "InvalidInvocation") {
 					return CliOutput.defaultPresenter.present(event);
 				}
-				const [first] = event.errors;
+				const errors = event.errors.map(safeDiagnostic);
+				if (!jsonRequested(args)) {
+					return CliOutput.defaultPresenter.present({ ...event, errors });
+				}
+				const [first] = errors;
 				const failure = describeFailure(first, tty);
-				const message = event.errors.map((error) => redactText(error.message)).join("\n");
+				const message = errors.map((error) => redactText(error.message)).join("\n");
 				return Effect.sync(() =>
 					tty.write(`${failureDocument({ ...failure, message }, [])}\n`),
 				);

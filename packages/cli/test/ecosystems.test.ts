@@ -996,6 +996,34 @@ describe("what a script reads from a run", () => {
 		},
 	);
 
+	it.each(["flat", "dir"])(
+		"reports no writes under %s when all inputs and outputs are skipped",
+		async (layout) => {
+			const requirements = join(dir, "requirements.txt");
+			await writeFile(requirements, "backport; python_version < '3.10'\n");
+			const out = join(dir, "out");
+			await mkdir(out);
+			const files = ["IMPORT.md", "bundle-manifest.json"];
+			await Promise.all(files.map((file) => writeFile(join(out, file), file)));
+
+			const { stdout, stderr, exits } = await run(
+				pypibCommand,
+				["--file", requirements, "--python", "3.12", "--layout", layout, "--out", out],
+				[key("down"), key("enter")],
+			);
+
+			expect.soft(exits).toEqual([]);
+			expect.soft(stdout).toBe("");
+			expect.soft(stderr).toContain("Nothing written");
+			expect.soft(stderr).not.toContain("replaced");
+			expect.soft((await readdir(out)).toSorted()).toEqual(files);
+			const contents = await Promise.all(
+				files.map((file) => readFile(join(out, file), "utf8")),
+			);
+			expect.soft(contents).toEqual(files);
+		},
+	);
+
 	it("lists a requirement whose condition holds nowhere as skipped", async () => {
 		const requirements = join(dir, "requirements.txt");
 		await writeFile(requirements, "demo==1.0\nbackport; python_version < '3.10'\n");
@@ -1116,6 +1144,26 @@ describe("what a script reads from a run", () => {
 			expect.soft(text).not.toContain("FAKE_QUERY");
 		}
 	});
+
+	it.each(["file", "spec-file"])(
+		"redacts both copies of a URL rejected by --%s",
+		async (flag) => {
+			const { stdout, stderr, failed, requests } = await run(bundleCommand, [
+				"--json",
+				`--${flag}`,
+				"https://user:FAKE_TOKEN@mirror.example/pkg.json?token=FAKE_QUERY#FAKE_FRAGMENT",
+			]);
+
+			expect.soft(failed).toBe(true);
+			expect.soft(requests).toEqual([]);
+			expect.soft(stdout).toBe("");
+			expect.soft(JSON.parse(stderr)).toMatchObject({
+				ok: false,
+				error: { code: "invalid_value", context: { flag } },
+			});
+			expect.soft(stderr).not.toContain("FAKE_");
+		},
+	);
 
 	it("never writes the credentials of a flag run into its URL into the document", async () => {
 		const { stdout, stderr } = await run(bundleCommand, [

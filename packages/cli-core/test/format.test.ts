@@ -21,6 +21,10 @@ describe("redactCredentials", () => {
 		["https://us er:token@mirror.example/", "https://<redacted>@mirror.example/"],
 		["https:\\\\user:token@mirror.example/", "https:\\\\<redacted>@mirror.example/"],
 		["https:/user:token@mirror.example/", "https:/<redacted>@mirror.example/"],
+		[
+			"pypi:https:/user:token@mirror.example/?a=b c#frag",
+			"pypi:https:/<redacted>@mirror.example/?<redacted>",
+		],
 		["https:user:token@mirror.example/", "https:<redacted>@mirror.example/"],
 		["https://user:token with space@mirror.example/", "https://<redacted>@mirror.example/"],
 		["https://user:token@mirror.example:bad/", "https://<redacted>@mirror.example:bad/"],
@@ -50,6 +54,14 @@ describe("redactText", () => {
 		],
 		["(see <https://user:pw@a.example/>)", "(see <https://<redacted>@a.example/>)"],
 		["no URL here", "no URL here"],
+		[
+			"/tmp/https:/user:pw@a.example/file?q=1",
+			"/tmp/https://<redacted>@a.example/file?<redacted>",
+		],
+		[
+			"C:\\tmp\\https:\\user:pw@a.example\\file#secret",
+			"C:\\tmp\\https://<redacted>@a.example/file#<redacted>",
+		],
 		[
 			`Invalid spec "demo @ https://files.example/demo.whl?name=O'Reilly&token=FAKE_QUERY": no`,
 			`Invalid spec "demo @ https://files.example/demo.whl?<redacted>": no`,
