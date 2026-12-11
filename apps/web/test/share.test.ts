@@ -221,6 +221,34 @@ describe("a link, opened", () => {
 		expect(toDisplay(restore(state))).toBe(toDisplay(state));
 	});
 
+	it("restores a PyPI command, and a flag that does nothing in it", () => {
+		const state = stateOf(["requests==2.32.3", "npm:ms@2.1.3"], {
+			ecosystem: "pypi",
+			layout: "flat",
+			python: ["3.12", "3.13"],
+			sdist: false,
+			platformThreshold: 50,
+			optional: false,
+		});
+
+		expect.soft(toSearch(state)).toEqual({
+			spec: ["requests==2.32.3", "npm:ms@2.1.3"],
+			ecosystem: "pypi",
+			layout: "flat",
+			python: "3.12,3.13",
+			"no-sdist": "",
+			"platform-threshold": "50",
+			"no-optional": "",
+		});
+		expect.soft(restore(state)).toEqual(state);
+	});
+
+	it("restores a flag of an ecosystem the command does not bundle from", () => {
+		const state = stateOf(["react"], { python: ["3.12"], sdist: false });
+
+		expect(restore(state)).toEqual(state);
+	});
+
 	it("restores a command carrying nothing at all", () => {
 		expect(restore(stateOf([]))).toEqual(stateOf([]));
 	});

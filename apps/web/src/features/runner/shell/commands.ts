@@ -2,6 +2,7 @@ import type { Command, CommandName, ExecResult, ResolvedCommandContext } from "j
 
 import { bundleCommand } from "@packall/cli";
 import { npmbCommand } from "@packall/npm/command";
+import { pypibCommand } from "@packall/pypi/command";
 import type { RunnerCommand, TerminalInput, Writer } from "@/lib/browser";
 import { HOME, run, RunOutcome } from "@/lib/browser";
 import { displayArgv } from "../command";
@@ -162,7 +163,9 @@ export type CommandOptions = {
 };
 
 export const shellCommands = (options: CommandOptions): ReadonlyArray<Command> => [
-	...[bundleCommand, npmbCommand].map((command) => packallCommand(command, options)),
+	...[bundleCommand, npmbCommand, pypibCommand].map((command) =>
+		packallCommand(command, options),
+	),
 	{
 		name: ABOUT,
 		execute: (_args, context) => runPackall(bundleCommand, ["--help"], context, options),

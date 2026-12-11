@@ -4,20 +4,24 @@ import type { ReactNode } from "react";
 
 import { Button } from "@/ui/components/button";
 import type { FlagKey } from "./command";
+import { lockfileModesOf } from "./command";
 import type { FlagControlProps } from "./controls";
 import { FileControl } from "./file-control";
 import { useWorkspace } from "./workspace";
 
-// The form offers the npm modes. The command also accepts Python lockfile modes.
-const LOCKFILE_MODES = ["detect", "off", "npm", "pnpm", "bun"] as const;
-
+/**
+ * Offers the modes of the ecosystem `--file` belongs to. The command reads
+ * another ecosystem's mode as a path, so the control shows it as one.
+ */
 function LockfileControl(props: FlagControlProps) {
 	const { value, isDisabled, onChange, onAttach } = props;
+
+	const { values } = useWorkspace();
 
 	return (
 		<FileControl
 			isDisabled={isDisabled}
-			modes={LOCKFILE_MODES}
+			modes={lockfileModesOf(values)}
 			value={typeof value === "string" ? value : undefined}
 			onChange={(path, file) => {
 				onChange(path);

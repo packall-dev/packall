@@ -37,7 +37,13 @@ export type {
 	RegistryBackend,
 	RequirementsOf,
 } from "./plugin.js";
-export { definePlugin, descriptorsFor } from "./plugin.js";
+export {
+	defaultPlugin,
+	definePlugin,
+	descriptorsFor,
+	namedEcosystem,
+	usedEcosystems,
+} from "./plugin.js";
 
 export { Transport } from "./transport.js";
 export { announcePlatform, Tty } from "./tty.js";

@@ -45,6 +45,18 @@ with relative links, for `pip install --index-url`. A link carries the file's di
 index published one pip checks.
 [Output layouts](/docs/guides/layouts#pypi) shows both.
 
+## In the browser runner
+
+The [browser runner](/run) has `pypib`, and runs `packall -e pypi` through the same backend.
+pypi.org and its file host let a page fetch from them, so both bundle from the tab. The runner's
+form writes `packall` commands. It dims `--python` and `--no-sdist` while the command bundles no
+PyPI package, and npm's own flags while it bundles no npm package. A dimmed flag stays in the
+command and in a shared link, where it does nothing. Under `--ecosystem pypi`, `--lockfile` offers
+`pylock` and `uv`.
+
+Neither `pypib` nor the runner reads a `pip.conf` or a `.netrc`, and an index URL with
+credentials is refused, so an index that needs a login is not supported yet.
+
 ## PyPI in a command
 
 `@packall/pypi/command` holds what a packall command needs from PyPI: `pypiPlugin` and

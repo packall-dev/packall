@@ -1,2 +1,2 @@
 export { cli } from "./cli.js";
-export { bundleCommand, descriptors, flagDescriptors } from "./commands.js";
+export { bundleCommand, bundleCommandInput, descriptors, flagDescriptors } from "./commands.js";

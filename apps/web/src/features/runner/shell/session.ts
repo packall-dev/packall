@@ -52,15 +52,16 @@ const BANNER: ReadonlyArray<string> = [
 	green("| .__/ \\__,_|\\___| |_|\\_\\__,_|_|_|"),
 	green("|_|"),
 	"",
-	"Bundle npm packages and their whole dependency closure into tarballs you",
-	"can carry across an air gap. This is the published CLI, running in your",
-	"tab: no server, and no file you attach ever leaves it.",
+	"Bundle npm and PyPI packages and their whole dependency closure into",
+	"archives you can carry across an air gap. This is the published CLI,",
+	"running in your tab: no server, and no file you attach ever leaves it.",
 	"",
 	`version: ${VERSION}`,
 	"",
-	"Commands: packall, npmb, about, download <path>, tar — and a real",
-	"          bash: ls, cat, echo, mkdir, pipes and redirects all work.",
+	"Commands: packall, npmb, pypib, about, download <path>, tar — and a",
+	"          real bash: ls, cat, echo, mkdir, pipes and redirects all work.",
 	"Try: packall -f package.json --dry-run · ls · cat package.json | head -20",
+	"     pypib requests==2.32.3 --dry-run",
 ];
 
 export type SessionOptions = {

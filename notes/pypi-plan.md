@@ -1704,6 +1704,46 @@ own dynamic requirements, which PEP 517 asks it for at build time, are not known
 | 25  | `--experimental` and `--experimental-strict` in `cli-core`; `packall` gates PyPI; `pypib`'s notice; `experimental` in `--json`; the docs badge |
 | 26  | The blog route, the migration guide from 0.5, the release announcement                                                                         |
 
+**Item 23 settled what `/run` does with PyPI.**
+
+- **`pypib` is registered in the runner beside `packall` and `npmb`,** from
+  `@packall/pypi/command`, and reaches PyPI through `pypiPlugin` and the page's `Transport`, as
+  `packall -e pypi` does. A test runs both against one stubbed Simple API and finds the same
+  requests and the same files. The welcome lists it and suggests
+  `pypib requests==2.32.3 --dry-run`. The privacy page names it among the commands a counted run
+  can name.
+- **Which ecosystems a command bundles from is decided in one place.** `usedEcosystems` in
+  `cli-core` takes the ecosystem each spec names, `--ecosystem` or a fixed command's own for the
+  rest, and adds the default for a lockfile or an empty run. `run` builds its backends from it.
+  A spec's prefix is read by `prefixedEcosystemId`, the rule `splitEcosystemPrefix` follows, so
+  the form reads `pypi:requests` without an `Ecosystem` to hand. The form counts `--file` as a
+  spec of the default ecosystem, and with a `--spec-file` it cannot tell, so it dims nothing.
+- **A flag one ecosystem owns is soft-disabled while the command bundles nothing from it.** Its
+  row is tagged with the ecosystem's id and dims, and the control stays usable, so `--python` can
+  be set before the PyPI spec is typed. The value stays in the form, the command and the link,
+  where the CLI accepts it and does nothing. A `dependsOn` flag is still disabled outright.
+- **The share-link allow-list needed nothing new.** `ecosystem`, `spec-file`, `python`,
+  `platform-threshold` and `no-sdist` already travelled, and `spec`, `registry` and
+  `registry-fallback` were already withheld. A link with an npm command reads as before, and one
+  carrying a soft-disabled flag round-trips.
+- **Long aliases already rendered with two dashes,** through `formatAlias`, in the form and the
+  docs: `--spec-file, --specs-file`.
+- **Attachments needed nothing new for PyPI's input files.** The file controls take any file and
+  read it in the page under its own name, and `--file` reads `pyproject.toml`, a requirements file,
+  `pylock.toml` and `uv.lock` by content through the page's filesystem. `--lockfile` offers the
+  modes of the ecosystem `--file` belongs to: `pylock` and `uv` under `--ecosystem pypi`. Another
+  ecosystem's mode left set shows as a path, which is what the CLI reads it as.
+- **What ran, on 2026-12-11,** in a local Chromium against the production build:
+  `pypib requests==2.32.3 --layout flat --yes` resolved nine packages from pypi.org and wrote
+  179 wheels with no warnings, and `packall -e pypi` with the same spec wrote the same 181 files.
+  The form dimmed `--python` and `--sdist` for `react`, and npm's flags under `--ecosystem pypi`.
+
+Two gaps are this item's own. FR-W6's `pip.conf` and `.netrc`, and NFR-5's `Redacted` set for
+them, wait on the backend: PyPI reads neither, and refuses an index URL with credentials, so the
+runner has nothing to attach them to and no auth or discovery was added for it. The `next`
+preview, YL-126's measure of done, was not run, since it sits behind Vercel's login; Firefox and
+Safari were not tried.
+
 **Item 23b starts with a question.** Effect's CLI adds `--log-level` to every command and applies
 it to whatever goes through Effect's logger. packall prints its warnings, progress and summary
 through the `Tty` service, which the flag does not reach. Before any handling of its own, the item

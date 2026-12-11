@@ -1,6 +1,14 @@
-import { descriptors } from "@packall/cli";
+import * as Option from "effect/Option";
+
+import { bundleCommandInput, descriptors } from "@packall/cli";
 import type { FlagDescriptor } from "@packall/cli-core";
-import { quoteArgument, specArgument } from "@packall/cli-core";
+import {
+	defaultPlugin,
+	namedEcosystem,
+	quoteArgument,
+	specArgument,
+	usedEcosystems,
+} from "@packall/cli-core";
 
 type Descriptors = typeof descriptors;
 
@@ -187,6 +195,49 @@ export const isEnabled = (descriptor: FlagDescriptor, values: FlagValues): boole
 	const current = values[controller[0]];
 	return dependency.value === undefined ? isPresent(current) : current === dependency.value;
 };
+
+/**
+ * The ids of the ecosystems the command bundles from, as its run decides
+ * them, or `undefined` while a `--spec-file` is given: its lines may name any
+ * ecosystem, and the form does not read them.
+ */
+export const ecosystemsOf = (state: CommandState): ReadonlySet<string> | undefined => {
+	const { values } = state;
+	if (values.specFile.length > 0) return undefined;
+
+	const specs = [...state.specs, ...values.spec].filter((spec) => spec.length > 0);
+	const named = specs.map((spec) => namedEcosystem(bundleCommandInput, spec));
+	// `--file` holds specs of the default ecosystem, or its lockfile.
+	if (isPresent(values.file)) named.push(undefined);
+
+	return usedEcosystems(
+		bundleCommandInput,
+		Option.fromUndefinedOr(values.ecosystem),
+		named,
+		false,
+	);
+};
+
+/**
+ * Whether a flag acts in a run that bundles from `ecosystems`. A flag one
+ * ecosystem owns does nothing in a run without that ecosystem. It stays in the
+ * command and the link, where the CLI accepts it.
+ */
+export const appliesIn = (
+	descriptor: FlagDescriptor,
+	ecosystems: ReadonlySet<string> | undefined,
+): boolean =>
+	descriptor.ecosystem === undefined ||
+	ecosystems === undefined ||
+	ecosystems.has(descriptor.ecosystem);
+
+/** The `--lockfile` modes the ecosystem `--file` belongs to reads. */
+export const lockfileModesOf = (values: FlagValues): ReadonlyArray<string> => [
+	"detect",
+	"off",
+	...defaultPlugin<unknown>(bundleCommandInput, Option.fromUndefinedOr(values.ecosystem)).help
+		.lockfileFormats,
+];
 
 const isPresent = (value: unknown): boolean => {
 	if (value === undefined || value === "") return false;

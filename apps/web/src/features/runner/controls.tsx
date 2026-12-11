@@ -384,6 +384,8 @@ export function Chip(props: ChipProps) {
 type RowProps = {
 	descriptor: FlagDescriptor;
 	isDisabled: boolean;
+	/** Set when the command bundles nothing from the flag's ecosystem. The control stays usable. */
+	isInactive: boolean;
 	children: ReactNode;
 };
 
@@ -396,7 +398,7 @@ type RowProps = {
  * read in the terminal on the same page.
  */
 export function ControlRow(props: RowProps) {
-	const { descriptor, isDisabled, children } = props;
+	const { descriptor, isDisabled, isInactive, children } = props;
 
 	return (
 		<div
@@ -409,7 +411,7 @@ export function ControlRow(props: RowProps) {
 			 * word of a name that wraps. As flex items beside it they sat at the
 			 * far edge of the box, which a wrapped name fills.
 			 */}
-			<div className={`text-balance ${isDisabled ? "opacity-40" : ""}`}>
+			<div className={`text-balance ${isDisabled || isInactive ? "opacity-40" : ""}`}>
 				<code className={"text-sm text-terminal-accent"}>
 					<span className={"whitespace-nowrap"}>{`--${descriptor.name}`}</span>
 					{descriptor.alias === undefined ? null : (
@@ -421,58 +423,107 @@ export function ControlRow(props: RowProps) {
 						</span>
 					)}
 				</code>
+				<EcosystemTag ecosystem={descriptor.ecosystem} />
 				<HintIcon
 					glyph={"i"}
-					label={describe(descriptor)}
+					label={describe(descriptor, isInactive)}
 					tone={
 						"border-terminal-line text-terminal-dim " +
 						"hover:border-terminal-accent hover:text-terminal-accent"
 					}
 				/>
-				{/*
-				 * A caveat gets its own marker rather than another paragraph
-				 * inside the description, so that the flags which behave
-				 * differently here are *visible* while scanning the list —
-				 * which is the question somebody has — instead of being a
-				 * difference you could only find by opening all twenty-eight
-				 * tooltips. The sentences live in `share.ts`, because they are
-				 * facts about sharing.
-				 */}
-				{caveatByName.get(descriptor.name) === undefined ? null : (
-					<HintIcon
-						glyph={"!"}
-						label={caveatByName.get(descriptor.name) ?? ""}
-						// Two ambers, because one cannot be read on both papers:
-						// 400 disappears into a white background and 600 goes
-						// muddy on a near-black one.
-						tone={
-							"border-amber-600/40 text-amber-600 hover:border-amber-600 " +
-							"dark:border-amber-400/40 dark:text-amber-400 dark:hover:border-amber-400"
-						}
-					/>
-				)}
+				<CaveatIcon name={descriptor.name} />
 			</div>
 			<div className={"flex items-center"}>{children}</div>
 		</div>
 	);
 }
 
+type CaveatIconProps = {
+	name: string;
+};
+
+/**
+ * A caveat gets its own marker rather than another paragraph inside the
+ * description, so that the flags which behave differently here are *visible*
+ * while scanning the list — which is the question somebody has — instead of
+ * being a difference you could only find by opening all twenty-eight tooltips.
+ * The sentences live in `share.ts`, because they are facts about sharing.
+ */
+function CaveatIcon(props: CaveatIconProps) {
+	const { name } = props;
+
+	const caveat = caveatByName.get(name);
+	if (caveat === undefined) return null;
+
+	return (
+		<HintIcon
+			glyph={"!"}
+			label={caveat}
+			// Two ambers, because one cannot be read on both papers:
+			// 400 disappears into a white background and 600 goes
+			// muddy on a near-black one.
+			tone={
+				"border-amber-600/40 text-amber-600 hover:border-amber-600 " +
+				"dark:border-amber-400/40 dark:text-amber-400 dark:hover:border-amber-400"
+			}
+		/>
+	);
+}
+
+type EcosystemTagProps = {
+	ecosystem: string | undefined;
+};
+
+/** The ecosystem that owns a flag, beside its name. */
+function EcosystemTag(props: EcosystemTagProps) {
+	const { ecosystem } = props;
+
+	if (ecosystem === undefined) return null;
+
+	return (
+		<span
+			className={
+				"ml-1.5 rounded border border-terminal-line px-1 align-middle font-mono " +
+				"text-[10px] text-terminal-dim"
+			}
+		>
+			{ecosystem}
+		</span>
+	);
+}
+
 /** The description, plus what the flag's own text cannot know. */
-const describe = (descriptor: FlagDescriptor): string => {
-	const lines = [descriptor.description];
+const describe = (descriptor: FlagDescriptor, isInactive: boolean): string =>
+	[
+		descriptor.description,
+		...ecosystemNote(descriptor.ecosystem, isInactive),
+		...dependencyNote(descriptor.dependsOn),
+	].join("\n\n");
 
-	const dependency = descriptor.dependsOn;
-	if (dependency !== undefined) {
-		// `true` is how a boolean dependency is written in the descriptor, but
-		// "--all-versions true" is not how anybody types it.
-		lines.push(
-			dependency.value === undefined || dependency.value === true
-				? `Only applies with --${dependency.flag}`
-				: `Only applies with --${dependency.flag} ${String(dependency.value)}`,
-		);
-	}
+const ecosystemNote = (
+	ecosystem: string | undefined,
+	isInactive: boolean,
+): ReadonlyArray<string> => {
+	if (ecosystem === undefined) return [];
+	if (!isInactive) return [`Only applies to ${ecosystem} packages`];
 
-	return lines.join("\n\n");
+	return [
+		`Only applies to ${ecosystem} packages, and this command bundles none. ` +
+			"It stays in the command and the link, where it does nothing.",
+	];
+};
+
+const dependencyNote = (dependency: FlagDescriptor["dependsOn"]): ReadonlyArray<string> => {
+	if (dependency === undefined) return [];
+
+	// `true` is how a boolean dependency is written in the descriptor, but
+	// "--all-versions true" is not how anybody types it.
+	return [
+		dependency.value === undefined || dependency.value === true
+			? `Only applies with --${dependency.flag}`
+			: `Only applies with --${dependency.flag} ${String(dependency.value)}`,
+	];
 };
 
 type HintProps = {
