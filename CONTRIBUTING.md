@@ -80,7 +80,7 @@ node packages/cli/scripts/record-registry.mjs
 pnpm exec oxfmt packages/cli/e2e/conformance/__fixtures__/registry
 ```
 
-That script is the only thing here that talks to npmjs. It fetches only a version no fixture file
+The suite itself makes no requests to npmjs. The recording script fetches only a version no fixture file
 holds, and writes every recorded version back as it was. The suite replays the recorded versions
 and nothing else, so a range resolves among them and a version published since cannot move a case.
 Listing another version of a recorded package widens that set for every case: with `react@18.3.1`

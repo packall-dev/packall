@@ -21,14 +21,14 @@ outside world only through services, which is what lets the same code run in Nod
 | [`@packall/cli-core`](/docs/cli-core/versions/next/api) | What every command shares: the command factory, flag descriptors, the progress renderer and the summary formatters. |
 | [`@packall/cli`](/docs/cli/versions/next/api)           | The `packall` command, built from every ecosystem's plugin.                                                         |
 
-`core`, `npm` and `cli-core` each have a `/node` entry point holding the parts that need a
+`core`, `npm`, `pypi` and `cli-core` each have a `/node` entry point holding the parts that need a
 real machine: a tar writer, a socket, a terminal, an `.npmrc` on disk. Importing a main entry
 point pulls in no `node:` module, which is what keeps it usable in a browser. npm's command is
 under `@packall/npm/command` and PyPI's under `@packall/pypi/command`, so a program that only
 fetches from a registry loads no CLI code.
 
 ```npm
-npm i @packall/core @packall/npm
+npm i @packall/core @packall/npm effect@~4.1.2 @effect/platform-node@4.1.2
 ```
 
 ## Bundle something
@@ -129,10 +129,10 @@ drive a terminal, a log file or a browser.
 
 ## A different registry
 
-`Registry` is a service with five operations: `candidates`, `preflight`, `packument`,
-`metadata`, `download`. Supporting a registry that does not speak the npm protocol means
-implementing that interface and nothing else; everything downstream is written against it. A
-run reaches each ecosystem's backend through [`Registries`](/docs/core/versions/next/api#registries),
+`Registry` requires `candidates`, `preflight`, `packument`, `metadata` and `download`, with an
+optional `size` operation. Implement the service to connect a different registry. For a new
+ecosystem, also extend `Ecosystem` to supply its rules. A run reaches each backend through
+[`Registries`](/docs/core/versions/next/api#registries),
 which [`layerRegistries`](/docs/core/versions/next/api#layerregistries) builds from one `Registry`
 layer for each ecosystem.
 

@@ -173,11 +173,8 @@ const registryArguments = (echo: CommandEcho): ReadonlyArray<string> => [
  * The command that reproduces this run non-interactively.
  *
  * Printed after anything was decided by a prompt, and on every `--dry-run`.
- * Exploring is how you find the right flags; this is what lets you keep them —
- * paste it into a script, a ticket, or a CI job and get the identical bundle
- * without answering a single question.
- *
- * Only non-default values are emitted, so the line stays short enough to read.
+ * It reuses the selected options and input paths. Specs outside a lockfile
+ * are resolved again, so ranges and tags can select different versions.
  */
 export const equivalentCommand = (echo: CommandEcho, tty: Tty.Service): string => {
 	// A file can carry fifty specs; echoing its path keeps the line readable

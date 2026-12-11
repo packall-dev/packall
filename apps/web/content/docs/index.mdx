@@ -1,10 +1,10 @@
 ---
 title: Introduction
-description: Bundle npm packages and their complete dependency closure into tarballs you can carry across an air gap.
+description: Bundle npm and PyPI packages with their dependencies for installation on a restricted network.
 ---
 
-`packall` downloads a package **and everything it depends on**, and writes the lot as
-tarballs you can carry onto a restricted network and import into a registry there.
+`packall` resolves npm and PyPI packages and their dependencies, then writes a bundle you
+can carry onto a restricted network.
 
 ```bash
 packall react@19.2.8
@@ -19,6 +19,14 @@ packall react-dom@19.2.8
 ```
 
 `react-dom@19.2.8.tgz` holds `react-dom`, `react` and `scheduler`.
+
+For PyPI, choose the ecosystem and optionally name the target interpreter:
+
+```bash
+packall -e pypi requests==2.32.3 --python 3.12
+```
+
+Install from the [bundle's local index or flat directory](/docs/guides/layouts#pypi) with pip.
 
 ## When you need this
 

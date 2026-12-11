@@ -5,8 +5,8 @@ description: The registry-agnostic engine behind packall.
 
 `@packall/core` resolves package specs, walks their dependency closures, verifies downloads
 and writes registry-shaped bundles. It knows nothing about how a registry speaks HTTP, or about
-any one ecosystem's rules: an ecosystem package supplies those through the `Ecosystem` interface
-and the `Registry` service. Use it when bundling is a step inside
+any one ecosystem's rules. An ecosystem package extends `Ecosystem` and provides the `Registry`
+service. Use the engine when bundling is a step inside
 your own program rather than a command someone runs.
 
 ## Install
@@ -20,7 +20,7 @@ is in `@packall/core/node`.
 
 ## The registry boundary
 
-A `Registry` provides five operations:
+A `Registry` provides five required operations:
 
 - `candidates(name)` lists the registries to ask for a package, in order.
 - `preflight` checks that the registry is reachable.
@@ -28,6 +28,9 @@ A `Registry` provides five operations:
 - `metadata(manifest, dist, registry)` reads what one file says about its version's
   dependencies.
 - `download(manifest, dist, registry)` returns the bytes of one file.
+
+A backend can also implement `size(manifest, dist, registry)` to measure a file for the
+platform size threshold without downloading it.
 
 A run reaches each ecosystem's backend through `Registries`, which `layerRegistries` builds from
 one `Registry` layer for each ecosystem.
@@ -55,6 +58,6 @@ const program = bundle([Result.getOrThrow(parseSpec("react@18.2.0", ecosystems))
 });
 ```
 
-Provide `Registries`, `Progress`, a filesystem, `Path`, crypto and the archive layer from your
-Effect runtime. `plan`, `resolve`, `resolveLocked` and `bundleLocked` give finer control than
-`bundle`, alongside parsers for input files, lockfiles and manifests.
+Provide `Registries`, `Progress`, `FileSystem`, `Path`, `Digest` and the archive layer from your
+Effect runtime. The [integration example](/docs/core/versions/next/integration#bundle-something)
+shows how to supply those layers on Node.

@@ -68,18 +68,9 @@ const unique = (items: ReadonlyArray<string>): ReadonlyArray<string> => [...new 
 const manifestsOf = (ecosystems: CommandHelp): ReadonlyArray<string> =>
 	unique(ecosystems.map((ecosystem) => ecosystem.help.manifest));
 
-/**
- * What the tool is for, in one line, at the top of `--help`.
- *
- * The same sentence as the README's opening, because both answer the same
- * question and two versions of it would drift.
- * "Complete dependency closure" is the load-bearing part: what sets the tool
- * apart from packing one package is that it follows the graph.
- */
 export const commandDescription = (ecosystems: CommandHelp): string =>
-	`Bundle ${allOf(ecosystems.map((ecosystem) => ecosystem.help.name))} packages and their complete ` +
-	"dependency closure into tarballs you can carry " +
-	"across an air gap and import into a registry on a restricted network.";
+	`Bundle ${allOf(ecosystems.map((ecosystem) => ecosystem.help.name))} packages with their dependencies ` +
+	"for installation on a restricted network.";
 
 /** A package of an ecosystem as a spec names it from any other: `npm:react`. */
 export const prefixedPackage = ({ id, help }: HelpSource): string => `${id}:${help.package}`;
@@ -93,10 +84,10 @@ export const specsDescription = ([first, ...others]: CommandHelp): string =>
 
 export const fileDescription = (ecosystems: CommandHelp): string => {
 	const texts = unique(ecosystems.flatMap((ecosystem) => ecosystem.help.textFormat ?? []));
+	const inputs = [...manifestsOf(ecosystems), ...texts, "lockfile"];
 	return (
-		`Read specs from a file: ${anyOf([...manifestsOf(ecosystems), ...texts].map((manifest) => `a ${manifest}`))} ` +
-		"(bundles its dependencies) or a lockfile (bundles the versions it pins). " +
-		"Detected by content, not extension"
+		"Read package inputs for the default ecosystem. Supported inputs include " +
+		`${anyOf(inputs.map((file) => `a ${file}`))}. A lockfile pins versions`
 	);
 };
 
@@ -107,7 +98,7 @@ export const lockfileDescription = (ecosystems: CommandHelp): string => {
 	const formats = unique(ecosystems.flatMap((ecosystem) => ecosystem.help.lockfileFormats));
 
 	return [
-		`With --file <${manifestsOf(ecosystems).join("|")}>: detect finds a sibling lockfile (default)`,
+		`With --file <${manifestsOf(ecosystems).join("|")}>: detect looks beside the manifest and in parent directories (default)`,
 		"off never does",
 		...(formats.length === 0 ? [] : [`${anyOf(formats)} requires that one`]),
 		"or pass a path",

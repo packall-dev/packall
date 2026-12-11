@@ -98,7 +98,8 @@ release:
             aud: sigstore
     rules:
         - if: "$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH"
-        # The prerelease line: changesets pre mode publishes it under the `beta` tag.
+        # This job checks the release workflow on next. Its package versions are already published,
+        # and new packages stay private until the ecosystems release.
         - if: '$CI_COMMIT_BRANCH == "next"'
     script:
         # Versions are bumped and pushed by hand; this only publishes what the

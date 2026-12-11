@@ -9,27 +9,33 @@ The package also installs `pypib`, a command that bundles PyPI packages only.
 from every ecosystem packall supports.
 
 ```bash
+npm install -g @packall/pypi
 pypib requests==2.32.3 --layout flat
 ```
 
-`pypib` reads a PEP 508 requirement: a project's name, its extras if any, a PEP 440 specifier and an
-environment marker if any, `requests[socks]>=2.31,<3`, or no specifier for the newest final release
-that is not yanked. It bundles the files of the version selected that install on the bundle's
-interpreters and platforms, each under the name the index served it as: the wheels whose tags fit,
-and the sdist. A wheel whose name does not read as a wheel's is kept rather than guessed at, and a
-version none of whose files fit is bundled whole, with a warning. It follows each package's
-dependencies, with the ones its extras ask for, read from the metadata of a wheel that installs in the environment, its interpreter and under `--platform` its platform, or else of another wheel, or else from its sdist's `PKG-INFO`. With `--file`, it reads a
-`pylock.toml` or a `uv.lock`, a `pyproject.toml`, through the lock beside it or above it or else
-by its own ranges, or any text as a requirements file.
+`pypib` reads PEP 508 requirements, including extras, version specifiers and markers. Quote
+requirements such as `'requests[socks]>=2.31,<3'` when passing them to a shell. A bare name
+selects the newest final release that has not been yanked. `--include-prerelease` also lets
+prereleases qualify.
 
-A bundle installs into each interpreter `--python` names, `3.12`, `3.11,3.12`, `3.10-3.13` or
-`cp312`. Without it, each version of a spec installs into each Python from 3.8 to 3.15 that its
+The bundle keeps the published filenames of wheels and source distributions. It filters the
+files by the selected interpreters and platforms, keeps a wheel with unrecognised tags, and warns
+if it has to keep every file of a selected version because none fit. It reads dependencies,
+including extras, from a compatible wheel's metadata when available. It then tries other wheels
+and finally source distributions with usable `PKG-INFO`.
+
+Pass `--file` a requirements file, `pyproject.toml`, `pylock.toml` or `uv.lock`. For a
+`pyproject.toml`, the command looks for locks beside it and in parent directories before
+resolving ranges.
+
+Use `--python` to target interpreters, for example `3.12`, `3.11,3.12`, `3.10-3.13` or
+`cp312`. Without it, each version of a spec is bundled for each Python from 3.8 to 3.15 that its
 compiled wheels serve: an interpreter is left out for it when a package it needs there publishes
 wheels tied to an ABI or a platform and none that installs on that interpreter, and a version that
 would be left with none keeps every interpreter it was resolved for, with a warning. The run says
 which interpreters it left out for each spec, and why. The manifest records the interpreters under `options.python`, with
-`options.pythonFrom` saying whether `--python` named them or the default kept them, and each root's
-own under its `environments`. `--platform` names the platforms,
+`options.pythonFrom` saying whether they came from `--python`, `requires-python` or the default.
+Each root also lists its own `environments`. `--platform` names the platforms,
 `linux-x64` or `win32` as for npm, or a wheel's own platform tag, `manylinux_2_28_x86_64`, read as
 the machine that tag names. Each interpreter is resolved on its own, and under `--platform` on each
 platform on its own: a version is selected for it

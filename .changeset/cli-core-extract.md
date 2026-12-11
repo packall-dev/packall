@@ -1,14 +1,11 @@
 ---
 "@packall/cli": minor
-"@packall/cli-core": minor
 ---
 
 **Breaking for library consumers: the library half of `@packall/cli` is a new package,
 `@packall/cli-core`.** It holds what every command shares: the command factory, the flag
 descriptors, input, prompts, the progress renderer and the summary. `@packall/cli` keeps
-`packall`'s own values: `bundleCommand`, `descriptors`, `flagDescriptors` and `cli`. It depends on
-`@packall/cli-core` and `@packall/npm`, in place of `@packall/core`, `@packall/registry-npm` and
-the `@effect/platform-node` packages.
+`packall`'s own values: `bundleCommand`, `descriptors`, `flagDescriptors` and `cli`.
 
 Import every other export of `@packall/cli` from `@packall/cli-core`, under the same name: `Config`,
 `Tty`, `Transport`, `collectInput`, `ProgressRenderer`, `toText`, `toJson`, `VERSION` and the rest.

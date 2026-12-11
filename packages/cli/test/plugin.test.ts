@@ -207,7 +207,9 @@ describe("a command built from two plugins", () => {
 			.soft(help)
 			.toContain("Packages to bundle: left-kit, left-kit==2.0, right:right-core");
 		expect.soft(help).toContain("as in left:left-core");
-		expect.soft(help).toContain("a left.toml or a right.toml (bundles its dependencies)");
+		expect
+			.soft(help)
+			.toContain("Supported inputs include a left.toml, a right.toml or a lockfile");
 		expect
 			.soft(help)
 			.toContain(
@@ -364,18 +366,14 @@ describe("a command built from one plugin", () => {
 	it("prints that plugin's description, example specs and file names", async () => {
 		const help = await runWith(fixed().input, ["--help"]);
 
-		expect.soft(help).toContain("Bundle right packages and their complete dependency closure");
+		expect.soft(help).toContain("Bundle right packages with their dependencies");
 		expect.soft(help).toContain("Packages to bundle: right-kit, right-kit==2.0 (optional)");
-		expect
-			.soft(help)
-			.toContain(
-				"Read specs from a file: a right.toml (bundles its dependencies) or a lockfile",
-			);
+		expect.soft(help).toContain("Supported inputs include a right.toml or a lockfile");
 		expect.soft(help).toContain("With --file <right.toml>, skip right extras");
 		expect
 			.soft(help)
 			.toContain(
-				"With --file <right.toml>: detect finds a sibling lockfile (default) · off never does · rightlock requires that one · or pass a path",
+				"With --file <right.toml>: detect looks beside the manifest and in parent directories (default) · off never does · rightlock requires that one · or pass a path",
 			);
 		expect.soft(help).not.toMatch(/Bundle npm|package\.json|devDependencies|lodash|--npmrc/);
 	});
