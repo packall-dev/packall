@@ -343,7 +343,8 @@ const runDescriptorsFor = (help: CommandHelp) =>
 		quiet: {
 			name: "quiet",
 			alias: "q",
-			description: "Only report warnings and errors",
+			description:
+				"Hide progress and the final artifact list. Keep the summary, warnings and errors.",
 			group: FlagGroup.Other,
 			type: { _tag: "Boolean", default: false },
 		},

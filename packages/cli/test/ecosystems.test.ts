@@ -237,17 +237,23 @@ describe("a run with npm and PyPI specs", () => {
 			);
 	});
 
-	it("says a wheel tag in --platform is not used by a run with no PyPI spec", async () => {
+	it("keeps the unused wheel tag warning and dry-run preview under --quiet --log-level error", async () => {
 		const { printed } = await run(bundleCommand, [
 			"ms",
 			"--platform",
 			"manylinux_2_28_x86_64",
 			"--dry-run",
+			"--quiet",
+			"--log-level",
+			"error",
 		]);
 
-		expect(printed).toContain(
-			"warning: --platform manylinux_2_28_x86_64 is not used: this run bundles no pypi package.",
-		);
+		expect
+			.soft(printed)
+			.toContain(
+				"warning: --platform manylinux_2_28_x86_64 is not used: this run bundles no pypi package.",
+			);
+		expect.soft(printed).toContain("ms → 1.0.0  (1 package in closure)");
 	});
 
 	it("refuses a PyPI --registry value that is not an index URL, before asking anything", async () => {
@@ -539,11 +545,29 @@ describe("the output of a run with npm and PyPI packages", () => {
 		]);
 	});
 
-	it("writes per-spec archives side by side, each named for its root as printed, with + for the colon", async () => {
-		const out = join(dir, "out");
-		await run(bundleCommand, [...specs, "--out", out]);
+	it.each([
+		[[], true],
+		[["--quiet"], false],
+	])(
+		"writes both per-spec archives and reports their destination with %j",
+		async (flags, verbose) => {
+			const out = join(dir, "out");
+			const { printed } = await run(bundleCommand, [...specs, "--out", out, ...flags]);
 
-		expect(await readdir(out)).toEqual(["ms@1.0.0.tgz", "pypi+demo==1.0.tgz"]);
+			const archives = ["ms@1.0.0.tgz", "pypi+demo==1.0.tgz"];
+			expect.soft(await readdir(out)).toEqual(archives);
+			expect.soft(printed).toContain("Done in ");
+			expect.soft(printed).toContain(`2 artifacts in ${out}`);
+			expect.soft(printed.includes("Resolving ")).toBe(verbose);
+			for (const archive of archives) {
+				expect.soft(printed.includes(archive)).toBe(verbose);
+			}
+		},
+	);
+
+	it("keeps the requested JSON result under --quiet", async () => {
+		const { printed } = await run(bundleCommand, [...specs, "--quiet", "--json", "--dry-run"]);
+		expect(jsonOf(printed)).toMatchObject({ ok: true, dryRun: true, totals: { packages: 2 } });
 	});
 
 	it.each(["per-spec", "single", "dir", "flat"] as const)(

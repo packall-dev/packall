@@ -7,9 +7,8 @@ description: Every flag, grouped the way --help groups them.
 packall [flags] <spec...>
 ```
 
-Everything below is also available as `packall --help`, and as controls in the
-[browser runner](/run): all three are read from the same declaration, so they cannot
-describe different tools.
+Run `packall --help` for the full list of flags. The [browser runner](/run) uses the
+same descriptions for its controls.
 
 ## Specs
 
@@ -68,6 +67,10 @@ Where packages are fetched from, and how patiently. See
 | `--wizard`                            | Build the command through prompts. |
 | `--completions <bash\|zsh\|fish\|sh>` | Print a shell completion script.   |
 | `--log-level <level>`                 | Minimum log level.                 |
+
+`--log-level` filters only logs. Even at `--log-level error`, packall still shows bundle
+warnings, prompts, progress and results. Use `--quiet` to hide progress and the final
+artifact list. Dry-run previews and requested JSON results stay visible.
 
 ## Exit codes
 

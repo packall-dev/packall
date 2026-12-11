@@ -1699,7 +1699,7 @@ own dynamic requirements, which PEP 517 asks it for at build time, are not known
 | #   | Lands                                                                                                                                          |
 | --- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
 | 23  | `/run`: `pypib`, share-link allow-list, soft-disable, long aliases, attachments                                                                |
-| 23b | `--log-level` and `--quiet` govern everything the CLI prints                                                                                   |
+| 23b | Correct the shared `--quiet` help and test which output stays visible                                                                          |
 | 24  | Docs, READMEs, the "two names" sites; fold these notes into the permanent ones                                                                 |
 | 25  | `--experimental` and `--experimental-strict` in `cli-core`; `packall` gates PyPI; `pypib`'s notice; `experimental` in `--json`; the docs badge |
 | 26  | The blog route, the migration guide from 0.5, the release announcement                                                                         |
@@ -1744,11 +1744,10 @@ runner has nothing to attach them to and no auth or discovery was added for it. 
 preview, YL-126's measure of done, was not run, since it sits behind Vercel's login; Firefox and
 Safari were not tried.
 
-**Item 23b starts with a question.** Effect's CLI adds `--log-level` to every command and applies
-it to whatever goes through Effect's logger. packall prints its warnings, progress and summary
-through the `Tty` service, which the flag does not reach. Before any handling of its own, the item
-checks whether Effect's logger or `Console` can carry that output and be swapped for the browser
-runner. It lands late, once the warnings the ecosystems add are known.
+**Item 23b keeps log filtering separate from CLI output.** Effect's `--log-level` filters only
+logs. Progress, prompts, warnings, errors and results stay on their existing streams.
+`--quiet` hides progress and the final artifact list. The summary and destination, dry-run
+previews, requested JSON results, warnings and errors remain visible.
 
 ### The release
 
