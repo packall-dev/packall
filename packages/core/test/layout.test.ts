@@ -6,15 +6,17 @@ import { Layout } from "../src/enums/layout.js";
 import {
 	bundlePath,
 	importGuide,
+	indexFiles,
+	nestsByEcosystem,
 	perSpecArchiveName,
 	singleArchiveName,
 	treePath,
 } from "../src/layout.js";
-import type { PackageDist } from "../src/registry.js";
+import type { PackageDist, PackageManifest } from "../src/registry.js";
 import { FakeEcosystem } from "./fake-ecosystem.js";
 
-const main = new FakeEcosystem("main");
-const shelved = new FakeEcosystem("shelved", { shelf: "shelf" });
+const main = new FakeEcosystem("main", { indexed: true });
+const shelved = new FakeEcosystem("shelved");
 const ecosystems = makeEcosystems(main, [shelved]);
 
 const dist: PackageDist = {
@@ -32,9 +34,16 @@ describe("archive names", () => {
 		expect.soft(singleArchiveName("q3-deps")).toBe("q3-deps.tgz");
 	});
 
-	it("names a per-spec archive as the root's ecosystem does, under the archive's own extension", () => {
+	it("names a per-spec archive for the root as it prints, with + for the colon after an id", () => {
 		expect.soft(perSpecArchiveName(inMain, ecosystems)).toBe("@scope-pkg@1.0.0.tgz");
-		expect.soft(perSpecArchiveName(inShelved, ecosystems)).toBe("shelf+@scope-pkg@1.0.0.tgz");
+		expect.soft(perSpecArchiveName(inShelved, ecosystems)).toBe("shelved+@scope-pkg@1.0.0.tgz");
+	});
+
+	it("names the default's root with no id, whichever ecosystem is the default", () => {
+		const shelvedFirst = makeEcosystems(shelved, [main]);
+
+		expect.soft(perSpecArchiveName(inMain, shelvedFirst)).toBe("main+@scope-pkg@1.0.0.tgz");
+		expect.soft(perSpecArchiveName(inShelved, shelvedFirst)).toBe("@scope-pkg@1.0.0.tgz");
 	});
 
 	it("throws for a root whose ecosystem the run does not have", () => {
@@ -44,28 +53,80 @@ describe("archive names", () => {
 	});
 });
 
+describe("nestsByEcosystem", () => {
+	it.each([
+		[[], false],
+		[[inMain], false],
+		[[inMain, { ...inMain, name: "other" }], false],
+		[[inMain, inShelved], true],
+	])("for %j is %s", (packages, nests) => {
+		expect(nestsByEcosystem(packages)).toBe(nests);
+	});
+});
+
 describe("treePath", () => {
 	it("asks the package's ecosystem where the file sits", () => {
 		expect.soft(treePath(inMain, dist, ecosystems)).toBe("@scope/pkg/pkg-1.0.0.whl");
-		expect.soft(treePath(inShelved, dist, ecosystems)).toBe("shelf/@scope/pkg/pkg-1.0.0.whl");
+		expect.soft(treePath(inShelved, dist, ecosystems)).toBe("@scope/pkg/pkg-1.0.0.whl");
+	});
+
+	it("puts the file under its ecosystem's id in a nested tree", () => {
+		expect.soft(treePath(inMain, dist, ecosystems, true)).toBe("main/@scope/pkg/pkg-1.0.0.whl");
+		expect
+			.soft(treePath(inShelved, dist, ecosystems, true))
+			.toBe("shelved/@scope/pkg/pkg-1.0.0.whl");
 	});
 });
 
 describe("bundlePath", () => {
 	it.each([Layout.PerSpec, Layout.Single, Layout.Dir])("is the tree path under %s", (layout) => {
-		expect
-			.soft(bundlePath(layout, inMain, dist, ecosystems))
-			.toBe(treePath(inMain, dist, ecosystems));
-		expect
-			.soft(bundlePath(layout, inShelved, dist, ecosystems))
-			.toBe(treePath(inShelved, dist, ecosystems));
+		for (const nested of [false, true]) {
+			expect
+				.soft(bundlePath(layout, inMain, dist, ecosystems, nested))
+				.toBe(treePath(inMain, dist, ecosystems, nested));
+			expect
+				.soft(bundlePath(layout, inShelved, dist, ecosystems, nested))
+				.toBe(treePath(inShelved, dist, ecosystems, nested));
+		}
 	});
 
 	it("is the name the package's ecosystem gives the file under flat", () => {
 		expect.soft(bundlePath(Layout.Flat, inMain, dist, ecosystems)).toBe("@scope-pkg@1.0.0.whl");
 		expect
 			.soft(bundlePath(Layout.Flat, inShelved, dist, ecosystems))
-			.toBe("shelf+@scope-pkg@1.0.0.whl");
+			.toBe("@scope-pkg@1.0.0.whl");
+	});
+
+	it("puts that name under the ecosystem's id under flat, nested", () => {
+		expect
+			.soft(bundlePath(Layout.Flat, inMain, dist, ecosystems, true))
+			.toBe("main/@scope-pkg@1.0.0.whl");
+		expect
+			.soft(bundlePath(Layout.Flat, inShelved, dist, ecosystems, true))
+			.toBe("shelved/@scope-pkg@1.0.0.whl");
+	});
+});
+
+describe("indexFiles", () => {
+	const manifest = (name: string): PackageManifest => ({
+		name,
+		version: "1.0.0",
+		edges: [],
+		metadata: undefined,
+		dists: [dist],
+	});
+	const pkg = (ecosystem: string, name: string) => ({ ecosystem, manifest: manifest(name) });
+
+	it("places an ecosystem's index at the root of a tree it has alone", () => {
+		expect(indexFiles([pkg("main", "a"), pkg("main", "b")], ecosystems)).toEqual([
+			{ path: "index.txt", contents: "a@1.0.0\nb@1.0.0\n" },
+		]);
+	});
+
+	it("places it under the ecosystem's id, with only its own packages, in a tree with another's", () => {
+		expect(indexFiles([pkg("main", "a"), pkg("shelved", "b")], ecosystems)).toEqual([
+			{ path: "main/index.txt", contents: "a@1.0.0\n" },
+		]);
 	});
 });
 
@@ -84,7 +145,7 @@ describe("importGuide", () => {
 				"",
 				"## Importing from main",
 				"",
-				"Copy the files across.",
+				"Copy ./. across.",
 				"",
 			].join("\n"),
 		);
@@ -103,9 +164,39 @@ describe("importGuide", () => {
 			"Created 2026-01-02T03:04:05.000Z by packall 1.2.3.\n" +
 				"See bundle-manifest.json for the full list with checksums.",
 			"## Importing from main",
-			"Copy the files across.",
+			"Copy ./. across.",
 			"## Importing from shelved",
-			"Copy the files across.\n",
+			"Copy ./. across.\n",
+		]);
+	});
+
+	it("names each placed section's directory, and puts its instructions a level down beneath it", () => {
+		const guide = importGuide({
+			sections: [
+				{ ...main.importGuide(Layout.Dir, 2, "main"), directory: "main" },
+				{
+					contents: "1 shelved package(s).",
+					instructions: "## Importing\n\n    # not a heading\n\n### Checking\n\nLook.",
+					directory: "shelved",
+				},
+			],
+			...stamp,
+		});
+
+		expect(guide.split("\n\n")).toEqual([
+			"# Importing this bundle",
+			"`main/`: 2 main package(s), laid out as dir.",
+			"`shelved/`: 1 shelved package(s).",
+			"Created 2026-01-02T03:04:05.000Z by packall 1.2.3.\n" +
+				"See bundle-manifest.json for the full list with checksums.",
+			"## main/",
+			"### Importing from main",
+			"Copy ./main across.",
+			"## shelved/",
+			"### Importing",
+			"    # not a heading",
+			"#### Checking",
+			"Look.\n",
 		]);
 	});
 });

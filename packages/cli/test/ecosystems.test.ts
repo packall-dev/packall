@@ -2,11 +2,14 @@ import { createHash } from "node:crypto";
 import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { gunzipSync } from "node:zlib";
 
 import * as Effect from "effect/Effect";
+import * as Tar from "effect/encoding/Tar";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as Layer from "effect/Layer";
+import * as Stream from "effect/Stream";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { Transport, USER_AGENT } from "@packall/cli-core";
@@ -337,7 +340,11 @@ describe("a run with npm and PyPI specs", () => {
 		"with %s as the default, takes the %s archive as named by --force-spec %s: %s",
 		async (defaultId, existing, force, replaced) => {
 			const out = join(dir, "out");
-			const archives = { npm: "demo@1.0.0.tgz", pypi: "demo==1.0.tgz" };
+			// The root of the ecosystem that is not the default prints, and is named, with its id.
+			const archives =
+				defaultId === "npm"
+					? { npm: "demo@1.0.0.tgz", pypi: "pypi+demo==1.0.tgz" }
+					: { npm: "npm+demo@1.0.0.tgz", pypi: "demo==1.0.tgz" };
 			const argv =
 				defaultId === "npm"
 					? ["demo@1.0.0", "pypi:demo==1.0"]
@@ -391,4 +398,163 @@ describe("a run with npm and PyPI specs", () => {
 			expect.soft(printed).not.toContain("FAKE_TOKEN");
 		},
 	);
+});
+
+/** Every path under `root`, relative to it and separated by `/`, a directory's ending in `/`. */
+const tree = async (root: string): Promise<ReadonlyArray<string>> =>
+	(await readdir(root, { recursive: true, withFileTypes: true }))
+		.map((entry) => {
+			const path = join(entry.parentPath, entry.name)
+				.slice(root.length + 1)
+				.replaceAll("\\", "/");
+			return entry.isDirectory() ? `${path}/` : path;
+		})
+		.toSorted();
+
+/** The path of each file in the gzipped tar at `path`, sorted. */
+const archived = async (path: string): Promise<ReadonlyArray<string>> =>
+	(
+		await Effect.runPromise(
+			Stream.make(new Uint8Array(gunzipSync(await readFile(path)))).pipe(
+				Stream.pipeThroughChannel(Tar.decode()),
+				Stream.mapEffect(({ header, body }) =>
+					Effect.as(
+						Stream.runDrain(body),
+						header.type === "Directory" ? [] : [header.path],
+					),
+				),
+				Stream.runCollect,
+			),
+		)
+	)
+		.flat()
+		.toSorted();
+
+/** The lines a dry run prints under "Would write in", trimmed. */
+const plannedEntries = (printed: string): ReadonlyArray<string> => {
+	const lines = printed.split("\n");
+	const start = lines.findIndex((line) => line.trim().startsWith("Would write in"));
+	if (start === -1) return [];
+	const end = lines.findIndex((line, index) => index > start && line.trim() === "");
+	return lines.slice(start + 1, end).map((line) => line.trim());
+};
+
+describe("the output of a run with npm and PyPI packages", () => {
+	const specs = ["ms", "pypi:demo==1.0"];
+
+	it.each(["dir", "single"] as const)(
+		"nests each ecosystem's tree, the default's included, in a directory named for it under %s",
+		async (layout) => {
+			const out = join(dir, "out");
+			await run(bundleCommand, [...specs, "--layout", layout, "--out", out]);
+			const files =
+				layout === "dir"
+					? (await tree(out)).filter((path) => !path.endsWith("/"))
+					: await archived(join(out, "bundle.tgz"));
+
+			expect(files).toEqual([
+				"IMPORT.md",
+				"bundle-manifest.json",
+				"npm/ms/-/ms-1.0.0.tgz",
+				`pypi/simple/demo/${WHEEL}`,
+				"pypi/simple/demo/index.html",
+				"pypi/simple/index.html",
+			]);
+		},
+	);
+
+	it("records each file at its nested path, and writes a guide section for each ecosystem under its directory", async () => {
+		const out = join(dir, "out");
+		await run(bundleCommand, [...specs, "--layout", "dir", "--out", out]);
+		const manifest = JSON.parse(await readFile(join(out, "bundle-manifest.json"), "utf8"));
+		const guide = await readFile(join(out, "IMPORT.md"), "utf8");
+
+		expect
+			.soft(manifest.packages.map((entry: { path: string }) => entry.path))
+			.toEqual(["npm/ms/-/ms-1.0.0.tgz", `pypi/simple/demo/${WHEEL}`]);
+		expect
+			.soft(guide)
+			.toContain("`npm/`: 1 package tarball(s), laid out exactly as an npm registry");
+		expect.soft(guide).toContain("`pypi/`: 1 PyPI package(s) in a PEP 503 index");
+		expect.soft(guide).toContain("## npm/\n\n### JFrog Artifactory");
+		expect.soft(guide).toContain('jf rt upload "bundle/npm/(**)"');
+		expect.soft(guide).toContain("## pypi/\n\n### pip");
+		expect
+			.soft(guide)
+			.toContain(
+				"pip install --index-url file:///<absolute-path>/bundle/pypi/simple/ <package>",
+			);
+	});
+
+	it("nests each ecosystem's flat files in a directory named for it", async () => {
+		const out = join(dir, "out");
+		await run(bundleCommand, [...specs, "--layout", "flat", "--out", out]);
+
+		expect(await tree(out)).toEqual([
+			"IMPORT.md",
+			"bundle-manifest.json",
+			"npm/",
+			"npm/ms@1.0.0.tgz",
+			"pypi/",
+			`pypi/${WHEEL}`,
+		]);
+	});
+
+	it("writes per-spec archives side by side, each named for its root as printed, with + for the colon", async () => {
+		const out = join(dir, "out");
+		await run(bundleCommand, [...specs, "--out", out]);
+
+		expect(await readdir(out)).toEqual(["ms@1.0.0.tgz", "pypi+demo==1.0.tgz"]);
+	});
+
+	it.each(["per-spec", "single", "dir", "flat"] as const)(
+		"shows under --dry-run the entries a run then writes, under %s",
+		async (layout) => {
+			const out = join(dir, "out");
+			const { printed } = await run(bundleCommand, [
+				...specs,
+				"--layout",
+				layout,
+				"--out",
+				out,
+				"--dry-run",
+			]);
+			await run(bundleCommand, [...specs, "--layout", layout, "--out", out]);
+			const top = (await readdir(out, { withFileTypes: true }))
+				.map((entry) => (entry.isDirectory() ? `${entry.name}/` : entry.name))
+				.toSorted();
+
+			expect.soft(printed).toContain("Would write in");
+			expect.soft(plannedEntries(printed)).toEqual(top);
+		},
+	);
+});
+
+describe("the output of a run with one ecosystem that is not the default", () => {
+	it("does not nest, and names a per-spec archive for the root as printed", async () => {
+		const out = join(dir, "out");
+		const { printed } = await run(bundleCommand, ["pypi:demo==1.0", "--dry-run"]);
+		await run(bundleCommand, ["pypi:demo==1.0", "--out", out]);
+
+		expect.soft(printed).not.toContain("Would write in");
+		expect.soft(await readdir(out)).toEqual(["pypi+demo==1.0.tgz"]);
+	});
+
+	it("keeps the simple/ index at the root of a dir", async () => {
+		const out = join(dir, "out");
+		await run(bundleCommand, ["pypi:demo==1.0", "--layout", "dir", "--out", out]);
+
+		expect((await readdir(out)).toSorted()).toEqual([
+			"IMPORT.md",
+			"bundle-manifest.json",
+			"simple",
+		]);
+	});
+
+	it("names an npm root with its id when PyPI is the default", async () => {
+		const out = join(dir, "out");
+		await run(bundleCommand, ["-e", "pypi", "npm:ms", "--out", out]);
+
+		expect(await readdir(out)).toEqual(["npm+ms@1.0.0.tgz"]);
+	});
 });

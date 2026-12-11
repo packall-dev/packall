@@ -14,6 +14,8 @@ import {
 	formatSpec,
 	indexPackages,
 	Layout,
+	nestsByEcosystem,
+	outputEntries,
 } from "@packall/core";
 import { cliConfig } from "./configs/cli.config.js";
 import type { FlagDescriptor, FlagDescriptors, FlagType } from "./descriptors.js";
@@ -24,6 +26,9 @@ import type { Tty } from "./tty.js";
 
 /** How many warnings to print before collapsing the rest into a count. */
 const MAX_WARNINGS_SHOWN = 8;
+
+/** How many of the entries a dry run would write to print before collapsing the rest into a count. */
+const MAX_ENTRIES_SHOWN = 20;
 
 export type TextInput = {
 	readonly result: BundleResult;
@@ -353,6 +358,27 @@ const noteLines = (input: TextInput): ReadonlyArray<string> =>
 		? []
 		: ["", ...input.notes.map((note) => `  ${note}`)];
 
+/**
+ * What a dry run would write at the top of `--out`, after a blank line, for
+ * a run with more than one ecosystem: its shape is one a single-ecosystem run
+ * never has, so it is shown before anything is written. Nothing otherwise.
+ */
+const plannedEntryLines = (
+	result: BundleResult,
+	options: BundleContext,
+	show: (target: string) => string,
+): ReadonlyArray<string> => {
+	if (!nestsByEcosystem(result.resolution.packages)) return [];
+	const entries = outputEntries(result.resolution, options);
+	const more = entries.length - MAX_ENTRIES_SHOWN;
+	return [
+		"",
+		`  Would write in ${show(options.outDir)}:`,
+		...entries.slice(0, MAX_ENTRIES_SHOWN).map((entry) => `    ${entry}`),
+		...(more > 0 ? [`    … and ${more} more`] : []),
+	];
+};
+
 /** The human-readable summary. */
 export const toText = (input: TextInput): string => {
 	const lines: Array<string> = [];
@@ -422,6 +448,7 @@ export const toText = (input: TextInput): string => {
 					: `${ecosystem.id}:${root.spec.name}`;
 			lines.push(`  ${name} → ${versions}  (${pluralize(count, "package")} in closure)`);
 		}
+		lines.push(...plannedEntryLines(result, input.options, show));
 		lines.push("");
 		if (input.echo !== undefined) {
 			lines.push(`  Re-run without --dry-run to fetch them:`);

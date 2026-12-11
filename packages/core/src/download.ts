@@ -34,8 +34,9 @@ export type DownloadReport = {
 
 /**
  * Downloads every file of every package into `destDir`, laid out the way a
- * registry serves them. Progress counts packages, and a package is complete
- * when its last file is written.
+ * registry serves them, under a directory for each ecosystem when `nested`.
+ * Progress counts packages, and a package is complete when its last file is
+ * written.
  *
  * `verifyIntegrity` defaulting to on is deliberate: a corrupt tarball that
  * makes it into a corporate registry is far more expensive than a failed run.
@@ -47,6 +48,7 @@ export const downloadAll = (
 		readonly concurrency: number;
 		readonly verifyIntegrity: boolean;
 		readonly ecosystems: Ecosystems;
+		readonly nested: boolean;
 	},
 ): Effect.Effect<
 	DownloadReport,
@@ -92,7 +94,7 @@ export const downloadAll = (
 					}
 				}
 
-				const relative = treePath(pkg, dist, options.ecosystems);
+				const relative = treePath(pkg, dist, options.ecosystems, options.nested);
 				const target = path.join(destDir, ...relative.split("/"));
 
 				yield* fs

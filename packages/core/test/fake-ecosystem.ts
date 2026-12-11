@@ -12,6 +12,7 @@ import type {
 	EdgeTarget,
 	EnvironmentClosure,
 	ImportGuideSection,
+	IndexFile,
 	InputFileOptions,
 	InputFileResult,
 	LeftOutEnvironment,
@@ -118,8 +119,8 @@ export type FakeEcosystemOptions = {
 	readonly platforms?: ReadonlyArray<string>;
 	/** Order versions backwards, so the oldest is the best match and sorts last. */
 	readonly oldestFirst?: boolean;
-	/** A directory every tree path sits under, and a prefix on every file-safe name. */
-	readonly shelf?: string;
+	/** Writes an `index.txt` at the root of its tree, naming each package it holds. */
+	readonly indexed?: boolean;
 	/** What a printed package puts between its name and version, `@` when absent. */
 	readonly separator?: string;
 	/** Labels of the edges whose failure to resolve is warned about, beside `optional` ones. */
@@ -451,8 +452,16 @@ export class FakeEcosystem extends Ecosystem<undefined, FakeMetadata> {
 
 	/** A directory for each package, named for it: `app/app-1.0.0.tgz`. */
 	treePath(name: string, dist: PackageDist): string {
-		const { shelf } = this.options;
-		return `${shelf === undefined ? "" : `${shelf}/`}${name}/${dist.filename}`;
+		return `${name}/${dist.filename}`;
+	}
+
+	/** `index.txt`, naming each package a line, when `indexed`. */
+	override indexFiles(manifests: ReadonlyArray<FakeManifest>): ReadonlyArray<IndexFile> {
+		if (this.options.indexed !== true) return [];
+		const lines = manifests.map((manifest) =>
+			this.formatPackage(manifest.name, manifest.version),
+		);
+		return [{ path: "index.txt", contents: `${lines.join("\n")}\n` }];
 	}
 
 	/** The file-safe name under the extension the registry served the file with. */
@@ -462,14 +471,13 @@ export class FakeEcosystem extends Ecosystem<undefined, FakeMetadata> {
 
 	/** Every `/` in the name becomes `-`, so `@a/b-c` and `@a-b/c` share one. */
 	fileSafeName(name: string, version: string): string {
-		const { shelf } = this.options;
-		return `${shelf === undefined ? "" : `${shelf}+`}${name.replaceAll("/", "-")}@${version}`;
+		return `${name.replaceAll("/", "-")}@${version}`;
 	}
 
-	importGuide(layout: Layout, packageCount: number): ImportGuideSection {
+	importGuide(layout: Layout, packageCount: number, directory?: string): ImportGuideSection {
 		return {
 			contents: `${packageCount} ${this.id} package(s), laid out as ${layout}.`,
-			instructions: `## Importing from ${this.id}\n\nCopy the files across.`,
+			instructions: `## Importing from ${this.id}\n\nCopy ./${directory ?? "."} across.`,
 		};
 	}
 

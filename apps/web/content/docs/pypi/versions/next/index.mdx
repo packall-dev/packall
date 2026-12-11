@@ -27,6 +27,13 @@ by its own ranges, or any text as a requirements file.
 tag such as `manylinux_2_28_x86_64`. Each interpreter, and under `--platform` each platform, is
 resolved on its own.
 
+## What a bundle holds
+
+Every file keeps the name the index served it under. `--layout flat` puts them in one directory
+for `pip install --no-index --find-links`. Every other layout holds a PEP 503 `simple/` index
+with relative links and each file's sha256, for `pip install --index-url`.
+[Output layouts](/docs/guides/layouts#pypi) shows both.
+
 ## PyPI in a command
 
 `@packall/pypi/command` holds what a packall command needs from PyPI: `pypiPlugin` and

@@ -83,4 +83,24 @@ describe("NpmEcosystem.importGuide", () => {
 	it("describes the flat directory, not the registry tree, under flat", () => {
 		expect(guideFor(Layout.Flat, 3)).toBe(flatGuide);
 	});
+
+	it("writes the tree's commands against the directory the bundle keeps npm's tarballs in", () => {
+		const { instructions } = npm.importGuide(Layout.Dir, 3, "npm");
+
+		expect
+			.soft(instructions)
+			.toBe(
+				treeGuide
+					.slice(treeGuide.indexOf("## JFrog Artifactory"))
+					.replace('"bundle/(**)"', '"bundle/npm/(**)"')
+					.replace("find ./bundle ", "find ./bundle/npm ")
+					.trimEnd(),
+			);
+	});
+
+	it("writes the flat directory's commands against the directory the bundle keeps npm's tarballs in", () => {
+		expect(npm.importGuide(Layout.Flat, 3, "npm").instructions).toContain(
+			'for f in npm/*.tgz; do npm publish --registry <url> "$f"; done',
+		);
+	});
 });

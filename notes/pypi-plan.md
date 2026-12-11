@@ -1546,6 +1546,36 @@ variables in a requirements file are not expanded. `.python-version` is unread. 
 A spec list given to `packall --file` can draw the PyPI hint when every line reads as a
 requirement.
 
+**Item 19 settled how a bundle is laid out.** No Linear issue tracks it.
+
+- **PyPI's tree is a PEP 503 `simple/` index.** `treePath` places a file at
+  `simple/<normalized-name>/<file>`, under the name the index served it as, and
+  `Ecosystem.indexFiles(manifests)`, empty by default, writes the root page and a page for each
+  project. Every link is relative and carries the file's sha256, or another hex digest where the
+  index gave none, and its `requires-python`. `flat` writes no index.
+- **`core` nests a tree by ecosystem exactly when it holds more than one,** through
+  `nestsByEcosystem`. `dir`, `single` and `flat` put each ecosystem's files under its id, the
+  default's included, and the manifest records the nested paths. A `per-spec` archive holds one
+  root's closure, which is one ecosystem's, so it does not nest. Downloads are staged under each
+  ecosystem's id in a mixed run whatever the layout, so two ecosystems serving one file name never
+  share a staging path.
+- **A `per-spec` archive is named for its root as printed,** with `+` for the `:` after an id:
+  `pypi+requests==2.32.3.tgz`. The prefix follows the print rule, so `packall
+pypi:requests==2.32.3` names it so, and `pypib` writes `requests==2.32.3.tgz`. The archive-name
+  and flat-name collision checks run over the new names before anything is downloaded.
+- **`Ecosystem.importGuide` takes the directory its files sit in,** and writes its commands
+  against it. In a nested guide `core` opens each section's contents with the directory and puts
+  its instructions beneath a heading naming it, with their headings one level down.
+- **A mixed run's `--dry-run` lists what it would write at the top of `--out`,** from
+  `outputEntries`, which a test holds to what the run then writes. A single-ecosystem dry run
+  prints as it did, and `--json` gains nothing until item 20.
+
+These gaps are this item's own. The guide does not say how to upload files into a PyPI
+repository such as Artifactory. A `dir` run into an `--out` that already holds a PyPI bundle
+replaces each project page it writes, so a version the earlier run wrote stays on disk and leaves
+the page; `--force` or the prompt already guards the manifest and the guide beside it. The index
+does not mark a yanked version.
+
 ### Phase 5 — surface, a release blocker
 
 | #   | Lands                                                                                                                                          |

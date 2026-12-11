@@ -26,7 +26,7 @@ import * as Layer from "effect/Layer";
 import * as Result from "effect/Result";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { bundle, bundleLocked, plan, summarize } from "../src/bundle.js";
+import { bundle, bundleLocked, outputEntries, plan, summarize } from "../src/bundle.js";
 import type { BundleContext, BundleResult } from "../src/bundle.js";
 import { makeEcosystems, parseSpec as parseRouted } from "../src/ecosystem/ecosystems.js";
 import { IntegrityError, OutputError } from "../src/errors.js";
@@ -607,54 +607,72 @@ describe("bundle — flat layout", () => {
 });
 
 describe("bundle — two ecosystems", () => {
-	const ecosystems = makeEcosystems(new FakeEcosystem("fake"), [
-		new FakeEcosystem("shelved", { shelf: "shelf" }),
-	]);
+	const ecosystems = makeEcosystems(new FakeEcosystem("fake"), [new FakeEcosystem("shelved")]);
 	const specs = ["app@1.0.0", "shelved:app@1.0.0"];
 	const names = ["app", "lib", "util"];
 
 	const readManifest = (): Record<string, any> =>
 		JSON.parse(readFileSync(join(workDir, "out", "bundle-manifest.json"), "utf8"));
 
-	it("stores each file where its own ecosystem's tree places it", async () => {
+	it("stores each ecosystem's tree in a directory named for its id, the default's included", async () => {
 		await runBundle(specs, { layout: "dir", ecosystems });
 
+		expect
+			.soft(readdirSync(join(workDir, "out")).toSorted())
+			.toEqual(["IMPORT.md", "bundle-manifest.json", "fake", "shelved"]);
 		for (const name of names) {
-			expect.soft(readdirSync(join(workDir, "out", name))).toEqual([`${name}-1.0.0.tgz`]);
 			expect
-				.soft(readdirSync(join(workDir, "out", "shelf", name)))
+				.soft(readdirSync(join(workDir, "out", "fake", name)))
+				.toEqual([`${name}-1.0.0.tgz`]);
+			expect
+				.soft(readdirSync(join(workDir, "out", "shelved", name)))
 				.toEqual([`${name}-1.0.0.tgz`]);
 		}
 		expect
 			.soft(readManifest().packages.map((entry: any) => entry.path))
 			.toEqual([
-				...names.map((name) => `${name}/${name}-1.0.0.tgz`),
-				...names.map((name) => `shelf/${name}/${name}-1.0.0.tgz`),
+				...names.map((name) => `fake/${name}/${name}-1.0.0.tgz`),
+				...names.map((name) => `shelved/${name}/${name}-1.0.0.tgz`),
 			]);
 	});
 
-	it("packs both trees into a single archive", async () => {
+	it("packs both nested trees into a single archive", async () => {
 		const result = await runBundle(specs, { layout: "single", ecosystems });
 
 		expect(await entriesOf(defined(result.artifacts[0]).path)).toEqual(
-			expect.arrayContaining(["app/app-1.0.0.tgz", "shelf/app/app-1.0.0.tgz"]),
+			expect.arrayContaining([
+				"IMPORT.md",
+				"bundle-manifest.json",
+				"fake/app/app-1.0.0.tgz",
+				"shelved/app/app-1.0.0.tgz",
+			]),
 		);
 	});
 
-	it("names each flat file as its own ecosystem does", async () => {
-		await runBundle(specs, { layout: "flat", ecosystems });
+	it("keeps each ecosystem's flat files in its own directory, so one file name does not collide", async () => {
+		const result = await runBundle(specs, { layout: "flat", ecosystems });
 		const flat = [
-			...names.map((name) => `${name}@1.0.0.tgz`),
-			...names.map((name) => `shelf+${name}@1.0.0.tgz`),
+			...names.map((name) => `fake/${name}@1.0.0.tgz`),
+			...names.map((name) => `shelved/${name}@1.0.0.tgz`),
 		];
 
-		expect
-			.soft(readdirSync(join(workDir, "out")).filter((file) => file.endsWith(".tgz")))
-			.toEqual(flat.toSorted());
+		for (const id of ["fake", "shelved"]) {
+			expect
+				.soft(readdirSync(join(workDir, "out", id)))
+				.toEqual(names.map((name) => `${name}@1.0.0.tgz`));
+		}
 		expect.soft(readManifest().packages.map((entry: any) => entry.path)).toEqual(flat);
+		expect
+			.soft(
+				result.artifacts
+					.filter((artifact) => artifact.packageCount === 1)
+					.map((artifact) => artifact.path),
+			)
+			.toEqual(flat.map((file) => join(workDir, "out", ...file.split("/"))));
+		expect.soft(result.artifacts.every((artifact) => existsSync(artifact.path))).toBe(true);
 	});
 
-	it("names each per-spec archive as its root's ecosystem does, and fills it from that tree", async () => {
+	it("names each per-spec archive for its root as printed, side by side, and fills it from that root's own tree", async () => {
 		const result = await runBundle(specs, { ecosystems });
 		const packed = async (archive: string): Promise<ReadonlyArray<string>> => {
 			const artifact = result.artifacts.find((candidate) => candidate.path.endsWith(archive));
@@ -662,13 +680,15 @@ describe("bundle — two ecosystems", () => {
 			return entries.filter((entry) => entry.endsWith(".tgz"));
 		};
 
-		expect.soft(result.artifacts).toHaveLength(2);
+		expect
+			.soft(readdirSync(join(workDir, "out")).toSorted())
+			.toEqual(["app@1.0.0.tgz", "shelved+app@1.0.0.tgz"]);
 		expect
 			.soft(await packed(join("out", "app@1.0.0.tgz")))
 			.toEqual(names.map((name) => `${name}/${name}-1.0.0.tgz`));
 		expect
-			.soft(await packed("shelf+app@1.0.0.tgz"))
-			.toEqual(names.map((name) => `shelf/${name}/${name}-1.0.0.tgz`));
+			.soft(await packed("shelved+app@1.0.0.tgz"))
+			.toEqual(names.map((name) => `${name}/${name}-1.0.0.tgz`));
 	});
 
 	it("records each file in the manifest under its own ecosystem's keys", async () => {
@@ -715,14 +735,121 @@ describe("bundle — two ecosystems", () => {
 		);
 	});
 
-	it("writes a section of the import guide for each ecosystem, counting its own packages", async () => {
+	it("writes a section of the import guide for each ecosystem, under its directory, counting its own packages", async () => {
 		await runBundle([...specs, "other@1.0.0"], { layout: "dir", ecosystems });
 		const guide = readFileSync(join(workDir, "out", "IMPORT.md"), "utf8");
 
-		expect.soft(guide).toContain("4 fake package(s), laid out as dir.");
-		expect.soft(guide).toContain("3 shelved package(s), laid out as dir.");
-		expect.soft(guide).toContain("## Importing from fake");
-		expect.soft(guide).toContain("## Importing from shelved");
+		expect.soft(guide).toContain("`fake/`: 4 fake package(s), laid out as dir.");
+		expect.soft(guide).toContain("`shelved/`: 3 shelved package(s), laid out as dir.");
+		expect.soft(guide).toContain("## fake/\n\n### Importing from fake\n\nCopy ./fake across.");
+		expect
+			.soft(guide)
+			.toContain("## shelved/\n\n### Importing from shelved\n\nCopy ./shelved across.");
+	});
+
+	describe("with an index beside each tree", () => {
+		const indexed = makeEcosystems(new FakeEcosystem("fake", { indexed: true }), [
+			new FakeEcosystem("shelved", { indexed: true }),
+		]);
+		const listing = names.map((name) => `${name}@1.0.0`).join("\n");
+
+		it.each(["dir", "single"] as const)(
+			"writes each ecosystem's index into its own directory under %s",
+			async (layout) => {
+				const result = await runBundle(specs, { layout, ecosystems: indexed });
+				const read =
+					layout === "dir"
+						? (path: string) => readFileSync(join(workDir, "out", path), "utf8")
+						: await (async () => {
+								const entries = await readTar(defined(result.artifacts[0]).path);
+								return (path: string) =>
+									new TextDecoder().decode(
+										entries.find((entry) => entry.path === path)?.bytes,
+									);
+							})();
+
+				expect.soft(read("fake/index.txt")).toBe(`${listing}\n`);
+				expect.soft(read("shelved/index.txt")).toBe(`${listing}\n`);
+			},
+		);
+
+		it("writes a root's index at the root of its per-spec archive", async () => {
+			const result = await runBundle(specs, { ecosystems: indexed });
+
+			const archives = await Promise.all(
+				result.artifacts.map((artifact) => entriesOf(artifact.path)),
+			);
+
+			expect(archives.map((entries) => entries.includes("index.txt"))).toEqual([true, true]);
+		});
+
+		it("writes no index under flat", async () => {
+			await runBundle(specs, { layout: "flat", ecosystems: indexed });
+
+			expect(readdirSync(join(workDir, "out", "fake"))).not.toContain("index.txt");
+		});
+	});
+
+	describe("the entries a dry run plans", () => {
+		it.each(["per-spec", "single", "dir", "flat"] as const)(
+			"are the entries a run writes, under %s",
+			async (layout) => {
+				const dry = await runBundle(specs, { layout, ecosystems, dryRun: true });
+				const options = {
+					...defaultBundleOptions,
+					ecosystems,
+					layout,
+					outDir: "",
+					toolVersion: "test",
+					concurrency: 4,
+				};
+				await runBundle(specs, { layout, ecosystems });
+				const written = readdirSync(join(workDir, "out"), { withFileTypes: true }).map(
+					(entry) => (entry.isDirectory() ? `${entry.name}/` : entry.name),
+				);
+
+				expect(outputEntries(dry.resolution, options)).toEqual(written.toSorted());
+			},
+		);
+	});
+
+	describe("when a prefixed archive name is another root's name", () => {
+		const prefixed: Catalog = { ...catalog, "shelved+app": { "1.0.0": {} } };
+
+		it("refuses before anything is downloaded, and names both", async () => {
+			const failure = await Effect.runPromise(
+				bundleEffect(
+					["shelved+app@1.0.0", "shelved:app@1.0.0"],
+					{ ecosystems },
+					{},
+					prefixed,
+				).pipe(Effect.flip),
+			);
+
+			expect.soft(failure).toBeInstanceOf(OutputError);
+			expect
+				.soft(String(failure))
+				.toContain(
+					"shelved+app@1.0.0 and shelved:app@1.0.0 would both be shelved+app@1.0.0.tgz",
+				);
+			expect.soft(readdirSync(workDir)).not.toContain("out");
+		});
+	});
+});
+
+describe("bundle — one ecosystem with an index", () => {
+	it("writes the index at the root of the tree, with no directory for the ecosystem", async () => {
+		await runBundle(["app@1.0.0"], {
+			layout: "dir",
+			ecosystems: makeEcosystems(new FakeEcosystem("fake", { indexed: true })),
+		});
+
+		expect
+			.soft(readdirSync(join(workDir, "out")).toSorted())
+			.toEqual(["IMPORT.md", "app", "bundle-manifest.json", "index.txt", "lib", "util"]);
+		expect
+			.soft(readFileSync(join(workDir, "out", "index.txt"), "utf8"))
+			.toBe("app@1.0.0\nlib@1.0.0\nutil@1.0.0\n");
 	});
 });
 

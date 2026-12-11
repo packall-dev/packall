@@ -394,8 +394,8 @@ export class NpmEcosystem extends Ecosystem<NpmEdgeMetadata, NpmConstraints> {
 	 * How to load the tarballs into Artifactory or publish them to a registry.
 	 * `flat` has its own text, because a flat directory is not a registry tree.
 	 */
-	importGuide(layout: Layout, packageCount: number): ImportGuideSection {
-		return importGuideSection(layout, packageCount);
+	importGuide(layout: Layout, packageCount: number, directory?: string): ImportGuideSection {
+		return importGuideSection(layout, packageCount, directory);
 	}
 
 	/** `integrity` and `shasum`, each as the packument published it. */

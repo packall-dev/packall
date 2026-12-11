@@ -473,18 +473,33 @@ describe("files", () => {
 		expect(pypi.flatFileName("requests", "2.32.3", wheel)).toBe(wheel.filename);
 	});
 
-	it("places a file under its project's normalized name in a tree", () => {
-		expect(pypi.treePath("Foo.Bar_Baz", wheel)).toBe(`foo-bar-baz/${wheel.filename}`);
+	it("places a file in its project's directory of the simple/ index, by its normalized name", () => {
+		expect(pypi.treePath("Foo.Bar_Baz", wheel)).toBe(`simple/foo-bar-baz/${wheel.filename}`);
+	});
+
+	it("writes the index's pages beside the files of a tree", () => {
+		expect(pypi.indexFiles([manifest("2.32.3")]).map((file) => file.path)).toEqual([
+			"simple/index.html",
+			"simple/requests/index.html",
+		]);
 	});
 
 	it("records the file's digests by algorithm", () => {
 		expect(pypi.manifestEntry(wheel)).toEqual({ hashes: { sha256: "70761cfe" } });
 	});
 
-	it.each([Layout.Flat, Layout.Dir])("tells pip how to install %s", (layout) => {
+	it.each([
+		[Layout.Flat, "pip install --no-index --find-links ./bundle <package>"],
+		[Layout.Dir, "pip install --index-url file:///<absolute-path>/bundle/simple/ <package>"],
+		[Layout.Single, "pip install --index-url file:///<absolute-path>/bundle/simple/ <package>"],
+		[
+			Layout.PerSpec,
+			"pip install --index-url file:///<absolute-path>/bundle/simple/ <package>",
+		],
+	])("tells pip how to install %s", (layout, command) => {
 		const { instructions } = pypi.importGuide(layout, 1);
 
-		expect(instructions).toContain("pip install --no-index --find-links");
+		expect(instructions).toContain(command);
 	});
 });
 
