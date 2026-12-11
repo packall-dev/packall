@@ -133,8 +133,8 @@ export {
 	singleArchiveName,
 } from "./layout.js";
 
-export type { BundleManifest, ManifestEntry } from "./manifest.js";
-export { buildManifest, MANIFEST_VERSION, serializeManifest } from "./manifest.js";
+export type { BundleManifest, ManifestEntry, ManifestFile } from "./manifest.js";
+export { buildManifest, MANIFEST_VERSION, packageFiles, serializeManifest } from "./manifest.js";
 
 export type {
 	PackageKey,

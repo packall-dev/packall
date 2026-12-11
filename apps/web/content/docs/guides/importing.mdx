@@ -50,19 +50,27 @@ ecosystems, use `pypi/simple/` for `--index-url` or `pypi/` for `--find-links`.
 
 ## The manifest
 
-`bundle-manifest.json` records each file's path, advertised URL, downloaded size and any checksums the
-registry supplied. A PyPI version with several files has one entry per file. This entry is for npm:
+`bundle-manifest.json` has one entry for each package, which lists its files. Each file records its
+name, its path in the bundle, its advertised URL, its downloaded size and any checksums the registry
+supplied. An npm package has one file. A PyPI version can have several, and each wheel also records
+its tags. This entry is for npm:
 
 ```json
 {
+	"ecosystem": "npm",
 	"name": "ms",
 	"version": "2.1.3",
-	"path": "ms/-/ms-2.1.3.tgz",
-	"tarball": "https://registry.npmjs.org/ms/-/ms-2.1.3.tgz",
-	"integrity": "sha512-6Flzub…",
-	"shasum": "574c8138ce1d2b5861f0b44579dbadd60c6615b2",
-	"bytes": 2967,
-	"reasons": ["root:ms@2.1.3"]
+	"reasons": ["root:ms@2.1.3"],
+	"files": [
+		{
+			"filename": "ms-2.1.3.tgz",
+			"path": "ms/-/ms-2.1.3.tgz",
+			"url": "https://registry.npmjs.org/ms/-/ms-2.1.3.tgz",
+			"integrity": "sha512-6Flzub…",
+			"shasum": "574c8138ce1d2b5861f0b44579dbadd60c6615b2",
+			"bytes": 2967
+		}
+	]
 }
 ```
 
@@ -70,17 +78,18 @@ registry supplied. A PyPI version with several files has one entry per file. Thi
 `prod:scheduler@0.27.0`, `optional:esbuild@0.21.5` — so "why is this here" has an answer
 that does not require re-running anything.
 
-The manifest header records the run's options, tool version, and the first registry candidate
-for the first requested package. With
-[registry fallback](/docs/guides/private-registries#more-than-one-registry), another registry may
-have answered the metadata request. With `--rewrite-tarball-host`, the npm download can also use
-a different URL from the one recorded for the file.
+The manifest header records the run's options and tool version. `registries` names one registry
+for each ecosystem: the first registry candidate for that ecosystem's first requested package. A
+package that another registry answered for names that registry in its own `registry`, as a scoped
+registry or [registry fallback](/docs/guides/private-registries#more-than-one-registry) can cause.
+With `--rewrite-tarball-host`, the npm download can also use a different URL from the one recorded
+for the file.
 
 ## Verifying after the crossing
 
 With verification enabled, packall checks each download against a usable checksum when the
 registry provides one. To verify the files again after transfer, hash each file at its recorded
-`path` using the algorithm in its manifest entry and compare the digest. npm entries can record
+`path` using the algorithm its manifest entry records and compare the digest. npm entries can record
 base64 digests in `integrity` or a hexadecimal SHA-1 digest in `shasum`. PyPI entries record
 the index's digests in `hashes`, keyed by algorithm.
 

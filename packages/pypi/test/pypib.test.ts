@@ -172,17 +172,34 @@ describe("pypib", () => {
 		expect
 			.soft(await Promise.all(written.map((file) => readFile(join(out, file.filename)))))
 			.toEqual(written.map((file) => Buffer.from(file.bytes ?? [])));
-		expect.soft(manifest.registry).toEqual({ kind: "pypi", url: DEFAULT_INDEX });
+		expect.soft(manifest.registries).toEqual({ pypi: { url: DEFAULT_INDEX } });
 		expect.soft(manifest.requested).toEqual(["requests==2.32.3"]);
 		expect
 			.soft(
-				manifest.packages.map((entry: Record<string, unknown>) => [
-					entry["name"],
-					entry["version"],
-					entry["path"],
-					entry["hashes"],
-					entry["reasons"],
-				]),
+				manifest.packages.find((entry: { name: string }) => entry.name === "requests")
+					.files,
+			)
+			.toEqual([
+				expect.objectContaining({ filename: WHEEL, tags: ["py3-none-any"] }),
+				expect.not.objectContaining({ tags: expect.anything() }),
+			]);
+		expect
+			.soft(
+				manifest.packages.flatMap(
+					(entry: {
+						name: string;
+						version: string;
+						reasons: ReadonlyArray<string>;
+						files: ReadonlyArray<{ path: string; hashes: unknown }>;
+					}) =>
+						entry.files.map((file) => [
+							entry.name,
+							entry.version,
+							file.path,
+							file.hashes,
+							entry.reasons,
+						]),
+				),
 			)
 			.toEqual(
 				written.map((file) => [
@@ -230,7 +247,13 @@ describe("pypib", () => {
 			.toEqual(projects.map((project) => `${project}/`));
 		expect
 			.soft(links.map((link) => link.path).toSorted())
-			.toEqual(manifest.packages.map((entry: { path: string }) => entry.path).toSorted());
+			.toEqual(
+				manifest.packages
+					.flatMap((entry: { files: ReadonlyArray<{ path: string }> }) =>
+						entry.files.map((file) => file.path),
+					)
+					.toSorted(),
+			);
 		expect
 			.soft(
 				await Promise.all(

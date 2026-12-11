@@ -79,3 +79,87 @@ describe("conformance — specs beside a pinned file", () => {
 		});
 	});
 });
+
+const readManifest = async (outDir: string) =>
+	JSON.parse(await readFile(join(outDir, "bundle-manifest.json"), "utf8"));
+
+describe("conformance — manifest v2", () => {
+	const fixtures = join(import.meta.dirname, "conformance", "__fixtures__");
+
+	// The `.npmrc` sends `@types` to its own registry, and `csstype` stays with
+	// npmjs, so the package that names a registry is the one npmjs answered for.
+	it("names the registry of npm's first root, and the one that answered on a package it did not serve", async () => {
+		const args = [
+			"@types/react@18.2.0",
+			"--npmrc",
+			join(fixtures, "scoped-registry.npmrc"),
+			"--layout",
+			"dir",
+		];
+		await runCase(args, async (output) => {
+			const manifest = await readManifest(output.outDir);
+
+			expect.soft(manifest.registries).toStrictEqual({
+				npm: { url: "https://types.registry.test/" },
+			});
+			expect
+				.soft(
+					manifest.packages.map((entry: Record<string, any>) => [
+						entry.name,
+						entry.registry,
+						entry.files.map((file: Record<string, any>) => file.url),
+					]),
+				)
+				.toStrictEqual([
+					[
+						"@types/prop-types",
+						undefined,
+						["https://types.registry.test/@types/prop-types/-/prop-types-15.7.15.tgz"],
+					],
+					[
+						"@types/react",
+						undefined,
+						["https://types.registry.test/@types/react/-/react-18.2.0.tgz"],
+					],
+					[
+						"@types/scheduler",
+						undefined,
+						["https://types.registry.test/@types/scheduler/-/scheduler-0.28.0.tgz"],
+					],
+					[
+						"csstype",
+						"https://registry.npmjs.org/",
+						["https://registry.npmjs.org/csstype/-/csstype-3.2.3.tgz"],
+					],
+				]);
+		});
+	});
+
+	it("writes a lockfile's packages one entry each, with their files at the paths written", async () => {
+		const args = ["--file", join(fixtures, "project", "package.json"), "--layout", "flat"];
+		await runCase(args, async (output) => {
+			const manifest = await readManifest(output.outDir);
+			const written = new Set(await readdir(output.outDir));
+
+			expect.soft(manifest.registries).toStrictEqual({
+				npm: { url: "https://registry.npmjs.org/" },
+			});
+			expect
+				.soft(manifest.packages.map((entry: Record<string, any>) => entry.ecosystem))
+				.toStrictEqual(manifest.packages.map(() => "npm"));
+			expect
+				.soft(manifest.packages.some((entry: Record<string, any>) => "registry" in entry))
+				.toBe(false);
+			expect
+				.soft(
+					manifest.packages
+						.flatMap((entry: Record<string, any>) =>
+							entry.files.map((file: Record<string, any>) => file.path),
+						)
+						.every((path: string) => written.has(path)),
+				)
+				.toBe(true);
+			expect.soft(manifest.totals.packages).toBe(manifest.packages.length);
+		});
+	});
+});

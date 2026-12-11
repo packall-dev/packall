@@ -539,8 +539,8 @@ describe("bundle — flat layout", () => {
 		) as Record<string, any>;
 
 		const util = manifest.packages.find((p: any) => p.name === "util");
-		expect(util.path).toBe("util@1.0.0.tgz");
-		expect(readdirSync(join(workDir, "out"))).toContain(util.path);
+		expect(util.files[0].path).toBe("util@1.0.0.tgz");
+		expect(readdirSync(join(workDir, "out"))).toContain(util.files[0].path);
 	});
 
 	/**
@@ -629,7 +629,11 @@ describe("bundle — two ecosystems", () => {
 				.toEqual([`${name}-1.0.0.tgz`]);
 		}
 		expect
-			.soft(readManifest().packages.map((entry: any) => entry.path))
+			.soft(
+				readManifest().packages.flatMap((entry: any) =>
+					entry.files.map((file: any) => file.path),
+				),
+			)
 			.toEqual([
 				...names.map((name) => `fake/${name}/${name}-1.0.0.tgz`),
 				...names.map((name) => `shelved/${name}/${name}-1.0.0.tgz`),
@@ -661,7 +665,13 @@ describe("bundle — two ecosystems", () => {
 				.soft(readdirSync(join(workDir, "out", id)))
 				.toEqual(names.map((name) => `${name}@1.0.0.tgz`));
 		}
-		expect.soft(readManifest().packages.map((entry: any) => entry.path)).toEqual(flat);
+		expect
+			.soft(
+				readManifest().packages.flatMap((entry: any) =>
+					entry.files.map((file: any) => file.path),
+				),
+			)
+			.toEqual(flat);
 		expect
 			.soft(
 				result.artifacts
@@ -695,12 +705,13 @@ describe("bundle — two ecosystems", () => {
 		await runBundle(specs, { layout: "dir", ecosystems });
 
 		expect(
-			readManifest().packages.map((entry: any) =>
-				Object.keys(entry).filter((key) => key.endsWith("Checksums")),
-			),
+			readManifest().packages.map((entry: any) => [
+				entry.ecosystem,
+				Object.keys(entry.files[0]).filter((key) => key.endsWith("Checksums")),
+			]),
 		).toEqual([
-			...names.map(() => ["fakeChecksums"]),
-			...names.map(() => ["shelvedChecksums"]),
+			...names.map(() => ["fake", ["fakeChecksums"]]),
+			...names.map(() => ["shelved", ["shelvedChecksums"]]),
 		]);
 	});
 
@@ -882,14 +893,15 @@ describe("bundle — the manifest", () => {
 		expect(manifest.totals.packages).toBe(3);
 
 		const util = manifest.packages.find((p: any) => p.name === "util");
-		expect(util.path).toBe("util/util-1.0.0.tgz");
-		expect(util.fakeChecksums).toEqual([expect.stringMatching(/^sha512:/)]);
+		expect(util.files[0].path).toBe("util/util-1.0.0.tgz");
+		expect(util.files[0].fakeChecksums).toEqual([expect.stringMatching(/^sha512:/)]);
 		expect(util.reasons).toEqual(["prod:lib@1.0.0"]);
 
 		// The ecosystem's own options sit between the layout and the run's.
 		expect(Object.keys(manifest.options)).toEqual([
 			"layout",
 			"fakeSkips",
+			"platformThreshold",
 			"allVersions",
 			"includePrerelease",
 			"integrityVerified",
@@ -905,7 +917,104 @@ describe("bundle — the manifest", () => {
 		) as Record<string, any>;
 
 		expect(readdirSync(join(workDir, "out", "app"))).toEqual(["app-1.0.0-build.tgz"]);
-		expect(defined(manifest.packages[0]).path).toBe("app/app-1.0.0-build.tgz");
+		expect(defined(manifest.packages[0]).files).toEqual([
+			expect.objectContaining({
+				filename: "app-1.0.0-build.tgz",
+				path: "app/app-1.0.0-build.tgz",
+			}),
+		]);
+	});
+});
+
+describe("bundle — the registry that answered", () => {
+	const SECOND = "https://second.test/";
+	const mirrors: Catalog = { private: { "1.0.0": { content: "second's" } } };
+
+	const readManifest = (): Record<string, any> =>
+		JSON.parse(readFileSync(join(workDir, "out", "bundle-manifest.json"), "utf8"));
+
+	it("names the fallback registry on the package it served, and only there", async () => {
+		const result = await runBundle(
+			["app@1.0.0", "private@1.0.0"],
+			{ layout: "dir", registryFallback: true },
+			{ mirrors: { [SECOND]: mirrors } },
+		);
+		const manifest = readManifest();
+
+		expect.soft(manifest.registries).toEqual({ fake: { url: "https://fake.registry.test/" } });
+		expect
+			.soft(
+				manifest.packages.map((entry: any) => [
+					entry.name,
+					entry.registry,
+					entry.files[0].url,
+				]),
+			)
+			.toEqual([
+				["app", undefined, "https://fake.registry.test/app/app-1.0.0.tgz"],
+				["lib", undefined, "https://fake.registry.test/lib/lib-1.0.0.tgz"],
+				["private", SECOND, `${SECOND}private/private-1.0.0.tgz`],
+				["util", undefined, "https://fake.registry.test/util/util-1.0.0.tgz"],
+			]);
+		expect
+			.soft(result.sizes?.get("fake:private@1.0.0"))
+			.toEqual([manifest.packages[2].files[0].bytes]);
+	});
+
+	it("names the first root's registry for its ecosystem, even when another answered", async () => {
+		await runBundle(
+			["private@1.0.0", "app@1.0.0"],
+			{ layout: "dir", registryFallback: true },
+			{ mirrors: { [SECOND]: mirrors } },
+		);
+
+		expect(readManifest().registries).toEqual({ fake: { url: "https://fake.registry.test/" } });
+	});
+
+	it("names the registry that answered for a package a lockfile pins", async () => {
+		const pinned = lockedTree({
+			roots: [
+				{ prod: "app@1.0.0", specifier: "^1.0.0" },
+				{ prod: "private@1.0.0", specifier: "1.0.0" },
+			],
+			packages: {
+				"app@1.0.0": ["lib@1.0.0"],
+				"lib@1.0.0": ["util@1.0.0"],
+				"util@1.0.0": [],
+				"private@1.0.0": [],
+			},
+		});
+		const { service } = makeFakeRegistry(catalog, { mirrors: { [SECOND]: mirrors } });
+		await Effect.runPromise(
+			bundleLocked(pinned, {
+				...defaultBundleOptions,
+				ecosystems: fakeEcosystems,
+				layout: "dir",
+				outDir: join(workDir, "out"),
+				toolVersion: "test",
+				registryFallback: true,
+			}).pipe(
+				Effect.provide(
+					Layer.mergeAll(
+						layerServing(service),
+						Progress.layerSilent,
+						layerArchiver,
+						NodeServices.layer,
+						NodeCrypto.layerDigest,
+						layerFileSystem,
+					),
+				),
+			),
+		);
+		const manifest = readManifest();
+
+		expect.soft(manifest.packages.map((entry: any) => [entry.name, entry.registry])).toEqual([
+			["app", undefined],
+			["lib", undefined],
+			["private", SECOND],
+			["util", undefined],
+		]);
+		expect.soft(manifest.totals.packages).toBe(4);
 	});
 });
 
@@ -1007,7 +1116,11 @@ describe("bundle — a package with several files", () => {
 			)
 			.toEqual(flat.map((file, index) => ({ file, bytes: sizes[index] })));
 		expect
-			.soft(readManifest().packages.map((entry: any) => entry.path))
+			.soft(
+				readManifest().packages.flatMap((entry: any) =>
+					entry.files.map((file: any) => file.path),
+				),
+			)
 			.toEqual([...flat, "util@1.0.0.tgz"]);
 	});
 
@@ -1021,28 +1134,27 @@ describe("bundle — a package with several files", () => {
 		);
 	});
 
-	it("records an entry for each file in the manifest, and counts the package once", async () => {
+	it("records one entry for the package with each of its files, and counts it once", async () => {
 		await run({ layout: "dir" });
 		const manifest = readManifest();
 		const kit = manifest.packages.filter((entry: any) => entry.name === "kit");
+		const files = defined(kit[0]).files;
 
+		expect.soft(kit).toHaveLength(1);
 		expect
-			.soft(kit.map((entry: any) => entry.path))
+			.soft(files.map((file: any) => file.path))
 			.toEqual(["kit/kit-1.0.0.tgz", "kit/kit-1.0.0.whl", "kit/kit-1.0.0.egg"]);
 		expect
-			.soft(kit.map((entry: any) => entry.tarball))
+			.soft(files.map((file: any) => file.url))
 			.toEqual([
 				"https://fake.registry.test/kit/kit-1.0.0.tgz",
 				"https://fake.registry.test/kit/kit-1.0.0.whl",
 				"https://fake.registry.test/kit/kit-1.0.0.egg",
 			]);
-		expect.soft(kit.map((entry: any) => entry.fakeChecksums.length)).toEqual([1, 1, 0]);
-		expect.soft(kit.map((entry: any) => entry.bytes)).toEqual(sizes);
-		expect.soft(kit.map((entry: any) => entry.version)).toEqual(["1.0.0", "1.0.0", "1.0.0"]);
-		expect
-			.soft(kit.map((entry: any) => entry.reasons))
-			.toEqual([["root:kit@1.0.0"], ["root:kit@1.0.0"], ["root:kit@1.0.0"]]);
-		expect.soft(manifest.packages).toHaveLength(4);
+		expect.soft(files.map((file: any) => file.fakeChecksums.length)).toEqual([1, 1, 0]);
+		expect.soft(files.map((file: any) => file.bytes)).toEqual(sizes);
+		expect.soft(defined(kit[0]).reasons).toEqual(["root:kit@1.0.0"]);
+		expect.soft(manifest.packages).toHaveLength(2);
 		expect.soft(manifest.totals.packages).toBe(2);
 		expect.soft(manifest.roots[0].packageCount).toBe(2);
 	});

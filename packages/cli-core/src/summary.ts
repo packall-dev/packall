@@ -16,6 +16,8 @@ import {
 	Layout,
 	nestsByEcosystem,
 	outputEntries,
+	packageFiles,
+	packageKey,
 } from "@packall/core";
 import { cliConfig } from "./configs/cli.config.js";
 import type { FlagDescriptor, FlagDescriptors, FlagType } from "./descriptors.js";
@@ -540,8 +542,9 @@ export const toJson = (
 	options: BundleContext,
 	elapsedMs: number,
 	warnings: ReadonlyArray<string> = [],
-): string =>
-	JSON.stringify(
+): string => {
+	const filesByKey = packageFiles(result.resolution, options, result.sizes);
+	return JSON.stringify(
 		{
 			ok: true,
 			dryRun: result.dryRun,
@@ -555,6 +558,7 @@ export const toJson = (
 				artifactBytes: result.artifacts.reduce((sum, artifact) => sum + artifact.bytes, 0),
 			},
 			roots: result.resolution.roots.map((root) => ({
+				ecosystem: root.ecosystem,
 				name: root.spec.name,
 				raw: root.spec.raw,
 				versions: root.versions,
@@ -575,10 +579,12 @@ export const toJson = (
 				// with more than one has `null` in both.
 				const only = files.length === 1 ? files[0] : undefined;
 				return {
+					ecosystem: pkg.ecosystem,
 					name: pkg.name,
 					version: pkg.version,
 					integrity: only?.integrity ?? null,
 					tarball: only?.tarball ?? null,
+					files: filesByKey.get(packageKey(pkg.ecosystem, pkg.name, pkg.version)) ?? [],
 				};
 			}),
 			unverified: printedUnverified(result, options),
@@ -591,6 +597,7 @@ export const toJson = (
 		null,
 		2,
 	);
+};
 
 /**
  * Renders a failure.

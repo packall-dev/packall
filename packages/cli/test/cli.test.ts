@@ -567,12 +567,39 @@ describe("toJson", () => {
 			artifactBytes: 2_500_000,
 		});
 		expect(parsed.roots[0]).toEqual({
+			ecosystem: "npm",
 			name: "react",
 			raw: "react@18.2.0",
 			versions: ["18.2.0"],
 			closureSize: 2,
 		});
 		expect(parsed.packages[0].integrity).toBe("sha512-abc");
+	});
+
+	it.each([
+		["a run", result({ sizes: new Map([["npm:react@18.2.0", [2_400_000]]]) }), 2_400_000],
+		["a dry run", result({ dryRun: true, artifacts: [], downloadedBytes: 0 }), undefined],
+	])("lists each package's files in %s, beside its tarball and integrity", (_, run, bytes) => {
+		const parsed = JSON.parse(toJson(run, options, 12_000));
+
+		expect(parsed.packages).toStrictEqual([
+			{
+				ecosystem: "npm",
+				name: "react",
+				version: "18.2.0",
+				integrity: "sha512-abc",
+				tarball: "https://r/react.tgz",
+				files: [
+					{
+						filename: "react-18.2.0.tgz",
+						path: "react/-/react-18.2.0.tgz",
+						url: "https://r/react.tgz",
+						integrity: "sha512-abc",
+						...(bytes === undefined ? {} : { bytes }),
+					},
+				],
+			},
+		]);
 	});
 
 	it("lists unverified packages as the run prints them, not by key", () => {
@@ -610,9 +637,25 @@ describe("toJson", () => {
 		});
 		const parsed = JSON.parse(toJson(several, options, 12_000));
 
-		expect
-			.soft(parsed.packages)
-			.toEqual([{ name: "react", version: "18.2.0", integrity: null, tarball: null }]);
+		expect.soft(parsed.packages).toEqual([
+			{
+				ecosystem: "npm",
+				name: "react",
+				version: "18.2.0",
+				integrity: null,
+				tarball: null,
+				files: [
+					expect.objectContaining({
+						url: "https://r/react.tgz",
+						integrity: "sha512-abc",
+					}),
+					expect.objectContaining({
+						url: "https://r/react.whl",
+						integrity: "sha512-abc",
+					}),
+				],
+			},
+		]);
 		expect.soft(parsed.totals.packages).toBe(1);
 		expect.soft(parsed.unverified).toEqual(["react@18.2.0 (1/2)"]);
 	});

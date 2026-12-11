@@ -103,7 +103,7 @@ export type Packument<EdgeMetadata = unknown, PackageMetadata = unknown> = {
 export declare namespace Registry {
 	/** The set of operations a registry backend has to provide. */
 	export type Service = {
-		/** Short identifier for the manifest and for error messages, e.g. `"npm"`. */
+		/** Short identifier for the backend, e.g. `"npm"`. */
 		readonly kind: string;
 
 		/**
