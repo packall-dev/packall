@@ -1428,6 +1428,34 @@ describe("pypib and sdists", () => {
 			expect.soft(summary.warnings).toEqual([]);
 		});
 
+		it("adds to a lock's package only the interpreters a spec beside it settles on", async () => {
+			const path = join(dir, "pylock.toml");
+			await writeFile(
+				path,
+				`${pylock([["numpy", "2.2.6"]])}marker = "python_version == '3.12'"\n`,
+			);
+			const { printed } = await pypib(
+				[
+					"--file",
+					path,
+					"numpy==2.2.6",
+					"--platform",
+					"darwin-x64",
+					"--no-sdist",
+					"--dry-run",
+					"--json",
+				],
+				numpy(),
+				[],
+			);
+			const summary = summaryOf(printed);
+
+			expect
+				.soft(summary.packages[0].files.map((file: { filename: string }) => file.filename))
+				.toEqual(NUMPY_WHEELS);
+			expect.soft(printed).not.toContain("cannot be bundled");
+		});
+
 		it("fails a lock under --no-sdist where no file installs, rather than bundling every one", async () => {
 			const { printed } = await pypib(
 				["--file", await lockOf(), "--python", "3.9", "--no-sdist", "--dry-run"],

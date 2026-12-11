@@ -15,6 +15,7 @@ import { describe, expect, it } from "vitest";
 import { makeEcosystems } from "../src/ecosystem/ecosystems.js";
 import { LockfileIncompleteError, LockfileOutOfDateError } from "../src/errors.js";
 import { resolveLocked, type LockedResolveOptions } from "../src/locked-resolve.js";
+import type { LockedEdge, LockedTree } from "../src/lockfile/types.js";
 import { defaultResolveOptions } from "../src/options.js";
 import * as Progress from "../src/progress.js";
 import type { Registries } from "../src/registry.js";
@@ -47,6 +48,26 @@ const opts = (overrides: Partial<LockedResolveOptions> = {}): LockedResolveOptio
 
 const names = (packages: ReadonlyArray<{ name: string; version: string }>): Array<string> =>
 	packages.map((pkg) => `${pkg.name}@${pkg.version}`).toSorted();
+
+/** `tree` with each edge and root to a package of `only` followed only in the environment named. */
+const scoped = (tree: LockedTree, only: Readonly<Record<string, string>>): LockedTree => {
+	const scope = <Edge extends LockedEdge>(edge: Edge): Edge => {
+		const environment = only[edge.name];
+		return environment === undefined
+			? edge
+			: { ...edge, requirement: `in:${environment}@${edge.version}` };
+	};
+	return {
+		...tree,
+		roots: tree.roots.map(scope),
+		packages: new Map(
+			[...tree.packages].map(([key, pkg]) => [
+				key,
+				{ ...pkg, dependencies: pkg.dependencies.map(scope) },
+			]),
+		),
+	};
+};
 
 const environmentsOf = (resolution: Resolution) =>
 	Object.fromEntries(resolution.packages.map((pkg) => [pkg.name, pkg.environments]));
@@ -276,28 +297,12 @@ describe("resolveLocked — environments", () => {
 		},
 	});
 	// app's edge to shim holds only in legacy, as a marker would.
-	const pinned = {
-		...tree,
-		packages: new Map(
-			[...tree.packages].map(([key, pkg]) => [
-				key,
-				{
-					...pkg,
-					dependencies: pkg.dependencies.map((edge) =>
-						edge.name === "shim" ? { ...edge, requirement: "in:legacy@1.0.0" } : edge,
-					),
-				},
-			]),
-		),
-	};
+	const pinned = scoped(tree, { shim: "legacy" });
+	const inEach = (environments: ReadonlyArray<string>) =>
+		opts({ ecosystems: fakeEcosystemsWith({ environments }) });
+
 	it("records the environments whose edges reach each package", async () => {
-		const resolution = await run(
-			resolveLocked(
-				pinned,
-				opts({ ecosystems: fakeEcosystemsWith({ environments: ["current", "legacy"] }) }),
-			),
-			catalog,
-		);
+		const resolution = await run(resolveLocked(pinned, inEach(["current", "legacy"])), catalog);
 
 		expect(environmentsOf(resolution)).toEqual({
 			app: ["current", "legacy"],
@@ -305,6 +310,52 @@ describe("resolveLocked — environments", () => {
 			shim: ["legacy"],
 			lib: ["legacy"],
 		});
+	});
+
+	it("leaves out a package no one environment follows the edges to", async () => {
+		// shim is reached only in current, and lib from it only in legacy.
+		const resolution = await run(
+			resolveLocked(
+				scoped(tree, { shim: "current", lib: "legacy" }),
+				inEach(["current", "legacy"]),
+			),
+			catalog,
+		);
+
+		expect
+			.soft(names(resolution.packages))
+			.toEqual(["app@1.0.0", "native@1.0.0", "shim@1.0.0"]);
+		expect.soft(environmentsOf(resolution)).toEqual({
+			app: ["current", "legacy"],
+			native: ["current", "legacy"],
+			shim: ["current"],
+		});
+	});
+
+	it("adds to a package the lock pins only the environments a spec beside it settles on", async () => {
+		const resolution = await run(
+			resolveLocked(
+				scoped(
+					lockedTree({
+						roots: [{ prod: "shim@1.0.0", specifier: "^1.0.0" }],
+						packages: { "shim@1.0.0": [] },
+					}),
+					{ shim: "current" },
+				),
+				{
+					...inEach(["current", "legacy", "other"]),
+					specs: [parseSpec("app@1.0.0")],
+				},
+			),
+			{
+				...catalog,
+				app: { "1.0.0": { dependencies: { native: "1.0.0", shim: "1.0.0" } } },
+				// app settles on current and other.
+				native: { "1.0.0": { unsuited: ["legacy"] } },
+			},
+		);
+
+		expect(environmentsOf(resolution)).toMatchObject({ shim: ["current", "other"] });
 	});
 
 	it("records none where the ecosystem has one environment for all", async () => {

@@ -1651,7 +1651,10 @@ provenance and PEP 792's project status are read in neither format.
   `Python 3.10`. Only `.tar.gz`, `.zip` and the other archives pip builds from count as sdists, so
   an `.egg` or `.exe` is no longer bundled. A lock's package picks for each environment whose
   edges reach it: core's locked walk follows the lock once more in each environment, so a marker
-  that leaves a package out of one also leaves it out of the files picked there. A hash-pinned
+  that leaves a package out of one also leaves it out of the files picked there. A package no one
+  environment reaches, though each edge to it holds somewhere, is not bundled. A package a spec
+  beside the lock also reaches gains only the environments the spec settles on, not every one its
+  walk tried. A hash-pinned
   version picks, in each environment, among the files the lines whose markers hold there accept,
   and `builtFiles` reads the same choice. Version selection, `metadataFiles` and `settleEnvironments` did not change,
   so the walk and the interpreters kept are what they were.

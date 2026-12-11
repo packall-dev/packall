@@ -119,6 +119,7 @@ export const resolveLocked = (
 			// A root is narrowed by platform as an edge is: the ecosystem decides
 			// with the root and the package it pins.
 			if (!includes(ecosystem, manifests, root)) continue;
+			if (environments !== undefined && !environments.has(key)) continue;
 
 			const closure = walkLocked({
 				lock,
@@ -484,6 +485,9 @@ const walkLocked = (input: {
 				continue;
 			}
 
+			// Each edge to it may hold somewhere, yet no one environment follows them all.
+			if (input.environments !== undefined && !input.environments.has(target)) continue;
+
 			queue.push({ key: target, reason: { _tag: "Edge", from, label: edge.label } });
 		}
 	}
@@ -493,9 +497,9 @@ const walkLocked = (input: {
 
 /**
  * By lockfile key, the environments in which `roots` reach each package,
- * following in each only the edges that hold there. A package no one
- * environment reaches has no entry. `undefined` where the ecosystem has one
- * environment for all.
+ * following in each only the edges that can hold there. A package no one
+ * environment reaches has no entry, and the walk leaves it out. `undefined`
+ * where the ecosystem has one environment for all.
  */
 const reachedIn = (
 	lock: LockedTree,

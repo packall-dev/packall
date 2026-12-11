@@ -60,8 +60,7 @@ export type ResolvedPackage = {
 	 * The environments the package was resolved in, each one of its
 	 * ecosystem's `environments()`. A lockfile's package is resolved in each
 	 * environment whose edges reach it. Absent where it was resolved for no one
-	 * environment: in an ecosystem with a single environment, and for a
-	 * lockfile's package that no one environment's edges reach.
+	 * environment, as in an ecosystem with a single environment.
 	 * `manifest.dists` holds the files the ecosystem keeps for them.
 	 */
 	readonly environments?: ReadonlyArray<string> | undefined;
@@ -1624,15 +1623,36 @@ const settledPackage = (
 };
 
 /**
+ * A package of `base` with the environments `base` gave it and those a root
+ * kept it in, `kept`. An environment a walk tried and no root kept is not
+ * among them.
+ */
+const settledBase = (
+	pkg: ResolvedPackage,
+	original: ResolvedPackage,
+	kept: ReadonlySet<string | undefined> = new Set(),
+): ResolvedPackage => {
+	const environments = kept.has(undefined)
+		? undefined
+		: mergeEnvironments(
+				original.environments,
+				[...kept].flatMap((each) => each ?? []),
+			);
+	if (environments === pkg.environments) return pkg;
+	const { environments: _tried, ...rest } = pkg;
+	return environments === undefined ? rest : { ...rest, environments };
+};
+
+/**
  * `state`'s packages once each root has kept the environments it settled
  * on, and the printed names of those that are gone. A package records only
- * the environments a root kept it in, and one no root kept is gone. `base`
- * is kept as it is.
+ * the environments a root kept it in, and one no root kept is gone. A
+ * package of `base` stays, with its own environments and those a root kept.
  */
 const settledPackages = (
 	state: WalkState,
 	held: ReadonlyMap<PackageKey, ReadonlySet<string | undefined>>,
-	base: ReadonlySet<PackageKey>,
+	base: ReadonlyMap<PackageKey, ResolvedPackage>,
 	options: ResolveOptions,
 ): { readonly packages: ReadonlyArray<ResolvedPackage>; readonly gone: ReadonlySet<string> } => {
 	const gone = new Set<string>();
@@ -1642,7 +1662,8 @@ const settledPackages = (
 	const packages: Array<ResolvedPackage> = [];
 	for (const [key, pkg] of state.resolved) {
 		const kept = held.get(key);
-		if (base.has(key)) packages.push(pkg);
+		const original = base.get(key);
+		if (original !== undefined) packages.push(settledBase(pkg, original, kept));
 		else if (kept !== undefined) packages.push(settledPackage(pkg, kept, gone));
 	}
 	return { packages, gone };
@@ -1813,7 +1834,12 @@ export const resolveBeside = (
 			}
 		}
 
-		const settled = settledPackages(state, held, new Set(base.packages.map(keyOf)), options);
+		const settled = settledPackages(
+			state,
+			held,
+			new Map(base.packages.map((pkg) => [keyOf(pkg), pkg])),
+			options,
+		);
 		const packages = yield* Effect.forEach(settled.packages, (pkg) =>
 			Effect.fromResult(withBundledFiles(state, pkg, options)),
 		);
