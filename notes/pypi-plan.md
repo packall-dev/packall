@@ -1551,8 +1551,10 @@ requirement.
 - **PyPI's tree is a PEP 503 `simple/` index.** `treePath` places a file at
   `simple/<normalized-name>/<file>`, under the name the index served it as, and
   `Ecosystem.indexFiles(manifests)`, empty by default, writes the root page and a page for each
-  project. Every link is relative and carries the file's sha256, or another hex digest where the
-  index gave none, and its `requires-python`. `flat` writes no index.
+  project. Every link is relative and carries the file's sha256, or else the strongest other digest
+  pip reads, where the index published one, and its `requires-python`. pip ignores a fragment
+  naming any other algorithm. The guide runs pip with `PIP_CONFIG_FILE` set to the null device and
+  `--isolated`, so an extra index the machine is configured with is never asked. `flat` writes no index.
 - **`core` nests a tree by ecosystem exactly when it holds more than one,** through
   `nestsByEcosystem`. `dir`, `single` and `flat` put each ecosystem's files under its id, the
   default's included, and the manifest records the nested paths. A `per-spec` archive holds one

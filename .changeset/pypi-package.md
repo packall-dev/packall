@@ -78,7 +78,8 @@ warning. A direct reference,
 `--layout flat` writes every file into one directory, for `pip install --no-index --find-links`.
 Every other layout holds a PEP 503 index under `simple/`, for `pip install --index-url`: a page
 for each project beside its files, and a root page linking each project's, every link relative
-and carrying the file's sha256 and its `requires-python`. A `per-spec` archive is named for its
+and carrying the file's `requires-python` and its sha256, or another digest pip checks, where the
+index published one. A `per-spec` archive is named for its
 package as PyPI writes it, `requests==2.32.3.tgz`. The bundle's `IMPORT.md` gives the pip command
 for its layout.
 

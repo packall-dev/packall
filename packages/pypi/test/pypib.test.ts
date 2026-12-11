@@ -240,7 +240,9 @@ describe("pypib", () => {
 			.toEqual(links.map((link) => link.digest));
 		expect
 			.soft(await readFile(join(out, "IMPORT.md"), "utf8"))
-			.toContain("pip install --index-url file:///<absolute-path>/bundle/simple/ <package>");
+			.toContain(
+				"PIP_CONFIG_FILE=/dev/null pip install --isolated --index-url file:///<absolute-path>/bundle/simple/ <package>",
+			);
 	}, 30_000);
 
 	// pip itself reads the index: from a file URL, and from nothing else.
@@ -268,7 +270,16 @@ describe("pypib", () => {
 					target,
 					"requests==2.32.3",
 				],
-				{ encoding: "utf8", timeout: 120_000 },
+				{
+					encoding: "utf8",
+					timeout: 120_000,
+					// No configuration file either, so no index this machine is
+					// configured with can serve a file the bundle should.
+					env: {
+						...process.env,
+						PIP_CONFIG_FILE: process.platform === "win32" ? "nul" : "/dev/null",
+					},
+				},
 			);
 
 			expect.soft(installed.status, installed.stderr).toBe(0);

@@ -38,11 +38,21 @@ const page = (title: string, links: ReadonlyArray<string>): string =>
 		"",
 	].join("\n");
 
-/** The fragment a link carries for pip to check the file against: its sha256, or else another hex digest. */
+/**
+ * The algorithms pip reads from a link's fragment, in the order one is
+ * chosen: sha256 first, as PEP 503 asks, then the strongest of the rest.
+ * pip ignores a fragment naming any other, so the file would go unchecked.
+ */
+const FRAGMENT_ALGORITHMS = ["sha256", "sha512", "sha384", "sha224", "sha1", "md5"];
+
+/** The fragment a link carries for pip to check the file against, or none where no hex digest is one pip reads. */
 const hashFragment = (hashes: ReadonlyArray<DistHash>): string => {
 	const hex = hashes.filter((hash) => hash.encoding === HashEncoding.Hex);
-	const hash = hex.find((each) => each.algorithm === "sha256") ?? hex[0];
-	return hash === undefined ? "" : `#${hash.algorithm}=${hash.digest}`;
+	for (const algorithm of FRAGMENT_ALGORITHMS) {
+		const hash = hex.find((each) => each.algorithm === algorithm);
+		if (hash !== undefined) return `#${algorithm}=${hash.digest}`;
+	}
+	return "";
 };
 
 /** A project page's link to one file, relative to the page. */

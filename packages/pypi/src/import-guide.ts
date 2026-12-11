@@ -4,8 +4,15 @@ import { SIMPLE_DIRECTORY } from "./simple-index.js";
 
 const VERIFYING = `## Verifying before import
 
-Every entry in ${MANIFEST_FILE} carries the sha256 the index published for its
-file, and each file was checked against it at download time.`;
+Every entry in ${MANIFEST_FILE} carries the digests the index published for its
+file, if any. Unless the bundle was made with --no-verify, each file with one was
+checked against it at download time.`;
+
+/**
+ * Runs pip with no configuration file and no `PIP_` variables, so an extra
+ * index the machine is configured with is never asked.
+ */
+const PIP = "PIP_CONFIG_FILE=/dev/null pip install --isolated";
 
 /**
  * PyPI's part of the import guide written into each bundle.
@@ -55,15 +62,19 @@ served it as, beside its project's page:
     ${SIMPLE_DIRECTORY}/<normalized-name>/<file>`,
 	instructions: `## pip
 
-${archived ? "Unpack, then install" : "Install"} from the index. pip reads it from a file URL, which takes an
-absolute path:
+${archived ? "Unpack, then install" : "Install"} from the index alone. pip reads it from a file URL, which takes an
+absolute path. With no configuration file and --isolated, pip asks no other index
+it is configured with:
 
-${archived ? "    tar -xzf <this-bundle>.tgz -C ./bundle\n" : ""}    pip install --index-url file:///<absolute-path>/${root}/${SIMPLE_DIRECTORY}/ <package>
+${archived ? "    mkdir bundle\n    tar -xzf <this-bundle>.tgz -C ./bundle\n" : ""}    ${PIP} --index-url file:///<absolute-path>/${root}/${SIMPLE_DIRECTORY}/ <package>
+
+In PowerShell, run \`$env:PIP_CONFIG_FILE = "nul"\` first, then the command without
+\`PIP_CONFIG_FILE=/dev/null\`.
 
 Every link in the index is relative, so it also works from any web server:
 
     python -m http.server --directory ./${root} 8000
-    pip install --index-url http://<host>:8000/${SIMPLE_DIRECTORY}/ <package>
+    ${PIP} --index-url http://<host>:8000/${SIMPLE_DIRECTORY}/ <package>
 
 ${VERIFYING}`,
 });

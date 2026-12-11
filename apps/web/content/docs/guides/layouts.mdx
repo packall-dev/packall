@@ -92,13 +92,17 @@ to decide where it installs.
 `pip install --no-index --find-links ./bundles <package>`.
 
 **`dir`**, **`single`** and **`per-spec`** hold a PEP 503 index, which pip installs from with
-`--index-url`. Every link in it is relative and carries the file's sha256, so the index works
-wherever the directory is placed, and pip checks each file it installs.
+`--index-url`. Every link in it is relative, so the index works wherever the directory is
+placed. A link carries the file's sha256, or failing that another digest pip checks, where the
+index published one, and pip checks each file against it as it installs.
 
 ```bash
 pypib requests==2.32.3 --layout dir --out ./bundles
-pip install --index-url file:///<absolute-path>/bundles/simple/ requests
+PIP_CONFIG_FILE=/dev/null pip install --isolated --index-url file:///<absolute-path>/bundles/simple/ requests
 ```
+
+The empty configuration and `--isolated` keep pip from asking any extra index the machine is
+configured with. In PowerShell, set `$env:PIP_CONFIG_FILE = "nul"` instead of the prefix.
 
 <Files>
 	<Folder name="bundles" defaultOpen>

@@ -358,7 +358,8 @@ export const plannedOutputs = (
 
 /**
  * The entries a run writes at the top of `outDir`, sorted, known before
- * anything is downloaded. A directory's name ends in `/`.
+ * anything is downloaded. A directory's name ends in `/`. An archive in
+ * `options.skipExisting` is not written, and not listed.
  *
  * In a run that holds more than one ecosystem, `dir` and `flat` write a
  * directory for each, `single` one archive holding those directories, and
@@ -369,8 +370,9 @@ export const outputEntries = (
 	options: BundleContext,
 ): ReadonlyArray<string> => {
 	if (options.layout === Layout.PerSpec || options.layout === Layout.Single) {
+		const files = plannedOutputs(resolution, options).map((planned) => planned.file);
 		return [
-			...new Set(plannedOutputs(resolution, options).map((planned) => planned.file)),
+			...new Set(files.filter((file) => options.skipExisting?.has(file) !== true)),
 		].toSorted();
 	}
 

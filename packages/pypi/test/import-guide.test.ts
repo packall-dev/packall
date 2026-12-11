@@ -5,20 +5,25 @@ import { importGuideSection } from "../src/import-guide.js";
 
 const indexInstructions = (archived: boolean, root: string): string => `## pip
 
-${archived ? "Unpack, then install" : "Install"} from the index. pip reads it from a file URL, which takes an
-absolute path:
+${archived ? "Unpack, then install" : "Install"} from the index alone. pip reads it from a file URL, which takes an
+absolute path. With no configuration file and --isolated, pip asks no other index
+it is configured with:
 
-${archived ? "    tar -xzf <this-bundle>.tgz -C ./bundle\n" : ""}    pip install --index-url file:///<absolute-path>/${root}/simple/ <package>
+${archived ? "    mkdir bundle\n    tar -xzf <this-bundle>.tgz -C ./bundle\n" : ""}    PIP_CONFIG_FILE=/dev/null pip install --isolated --index-url file:///<absolute-path>/${root}/simple/ <package>
+
+In PowerShell, run \`$env:PIP_CONFIG_FILE = "nul"\` first, then the command without
+\`PIP_CONFIG_FILE=/dev/null\`.
 
 Every link in the index is relative, so it also works from any web server:
 
     python -m http.server --directory ./${root} 8000
-    pip install --index-url http://<host>:8000/simple/ <package>
+    PIP_CONFIG_FILE=/dev/null pip install --isolated --index-url http://<host>:8000/simple/ <package>
 
 ## Verifying before import
 
-Every entry in bundle-manifest.json carries the sha256 the index published for its
-file, and each file was checked against it at download time.`;
+Every entry in bundle-manifest.json carries the digests the index published for its
+file, if any. Unless the bundle was made with --no-verify, each file with one was
+checked against it at download time.`;
 
 describe("importGuideSection", () => {
 	it("describes the simple/ index", () => {

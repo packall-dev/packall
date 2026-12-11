@@ -811,6 +811,23 @@ describe("bundle — two ecosystems", () => {
 				expect(outputEntries(dry.resolution, options)).toEqual(written.toSorted());
 			},
 		);
+
+		it("leave out an archive the run was told to skip", async () => {
+			const dry = await runBundle(specs, { ecosystems, dryRun: true });
+			const skipExisting = new Set(["app@1.0.0.tgz"]);
+			await runBundle(specs, { ecosystems, skipExisting });
+			const options = {
+				...defaultBundleOptions,
+				ecosystems,
+				outDir: "",
+				toolVersion: "test",
+				concurrency: 4,
+				skipExisting,
+			};
+
+			expect.soft(outputEntries(dry.resolution, options)).toEqual(["shelved+app@1.0.0.tgz"]);
+			expect.soft(readdirSync(join(workDir, "out"))).toEqual(["shelved+app@1.0.0.tgz"]);
+		});
 	});
 
 	describe("when a prefixed archive name is another root's name", () => {

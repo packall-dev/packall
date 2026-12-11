@@ -490,11 +490,17 @@ describe("files", () => {
 
 	it.each([
 		[Layout.Flat, "pip install --no-index --find-links ./bundle <package>"],
-		[Layout.Dir, "pip install --index-url file:///<absolute-path>/bundle/simple/ <package>"],
-		[Layout.Single, "pip install --index-url file:///<absolute-path>/bundle/simple/ <package>"],
+		[
+			Layout.Dir,
+			"PIP_CONFIG_FILE=/dev/null pip install --isolated --index-url file:///<absolute-path>/bundle/simple/ <package>",
+		],
+		[
+			Layout.Single,
+			"PIP_CONFIG_FILE=/dev/null pip install --isolated --index-url file:///<absolute-path>/bundle/simple/ <package>",
+		],
 		[
 			Layout.PerSpec,
-			"pip install --index-url file:///<absolute-path>/bundle/simple/ <package>",
+			"PIP_CONFIG_FILE=/dev/null pip install --isolated --index-url file:///<absolute-path>/bundle/simple/ <package>",
 		],
 	])("tells pip how to install %s", (layout, command) => {
 		const { instructions } = pypi.importGuide(layout, 1);

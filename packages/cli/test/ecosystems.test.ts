@@ -478,11 +478,12 @@ describe("the output of a run with npm and PyPI packages", () => {
 		expect.soft(guide).toContain("`pypi/`: 1 PyPI package(s) in a PEP 503 index");
 		expect.soft(guide).toContain("## npm/\n\n### JFrog Artifactory");
 		expect.soft(guide).toContain('jf rt upload "bundle/npm/(**)"');
+		expect.soft(guide).not.toContain("tar -xzf");
 		expect.soft(guide).toContain("## pypi/\n\n### pip");
 		expect
 			.soft(guide)
 			.toContain(
-				"pip install --index-url file:///<absolute-path>/bundle/pypi/simple/ <package>",
+				"PIP_CONFIG_FILE=/dev/null pip install --isolated --index-url file:///<absolute-path>/bundle/pypi/simple/ <package>",
 			);
 	});
 

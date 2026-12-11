@@ -123,6 +123,14 @@ describe("simpleIndex", () => {
 			"#sha256=aa",
 		],
 		[[{ algorithm: "sha512", digest: "bb", encoding: HashEncoding.Hex }], "#sha512=bb"],
+		[
+			[
+				{ algorithm: "blake2b", digest: "dd", encoding: HashEncoding.Hex },
+				{ algorithm: "sha512", digest: "bb", encoding: HashEncoding.Hex },
+			],
+			"#sha512=bb",
+		],
+		[[{ algorithm: "blake2b", digest: "dd", encoding: HashEncoding.Hex }], ""],
 		[[{ algorithm: "sha512", digest: "u+/=", encoding: HashEncoding.Base64 }], ""],
 		[[], ""],
 	] as const)("links a file with hashes %j by the fragment %j", (hashes, fragment) => {
