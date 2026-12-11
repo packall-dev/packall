@@ -367,11 +367,11 @@ export abstract class Ecosystem<EdgeMetadata = unknown, PackageMetadata = unknow
 	}
 
 	/**
-	 * Why `bundledFiles` kept none of a version's files, when the version has
-	 * files for `environments` that the ecosystem will not bundle, such as
-	 * files no pinned hash matches. The run then fails with
-	 * `FilesRefusedError` giving the reason. By default `undefined`, for a
-	 * version with no file for `environments`.
+	 * Why a version `bundledFiles` kept no file of must not fall back to every
+	 * file, such as one pinned by hash where no file installs in
+	 * `environments`, or none that does matches a pinned hash. The run then
+	 * fails with `FilesRefusedError` giving the reason. By default
+	 * `undefined`, which keeps the fallback.
 	 */
 	filesRefused(
 		_manifest: PackageManifest<EdgeMetadata, PackageMetadata>,

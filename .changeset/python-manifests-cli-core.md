@@ -7,7 +7,7 @@ from the lockfile that pins it, when the run builds that ecosystem and its backe
 returns them as `ResolvedInput.fileSettings`, with the specs the file supplied as
 `ResolvedInput.fromFile`, and `pinFromLockfile` the lockfile's as `PinnedLockfile.settings`. A
 spec a file supplies whose condition holds in none of the run's environments is skipped with a
-note, and two specs that differ only in their condition are both kept.
+note, including one the platforms chosen at the prompt leave out, and two specs that differ only in their condition are both kept.
 
 A `--file` the default ecosystem does not read is refused as before, and the refusal also names
 each other ecosystem of the command that reads it, with `-e <id>` and the command

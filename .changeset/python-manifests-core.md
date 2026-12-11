@@ -13,6 +13,6 @@ fails naming an included file that is missing, and now requires `Path`.
 `InputFileResult.lockable` says whether a lockfile can pin a manifest, and
 `InputFileResult.settings` carries what the file says that only its ecosystem reads.
 
-`Ecosystem.filesRefused` says why none of a version's files may be bundled where some install, as
-when none matches a pinned hash. The run then fails with the new `FilesRefusedError` instead of
-bundling every file.
+`Ecosystem.filesRefused` says why a version `bundledFiles` kept no file of must not fall back to
+every file, as when none installs where the run targets or none that does matches a pinned hash.
+The run then fails with the new `FilesRefusedError` instead of bundling every file.

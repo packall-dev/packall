@@ -1,3 +1,7 @@
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
@@ -52,13 +56,16 @@ const WHEELS = [
 	"demo-1.0-cp312-cp312-win_amd64.whl",
 ];
 
-/** `demo` 1.0 with two compiled wheels of 200 MB each, whose sidecars name no dependency. */
-const projectPage = () =>
+/**
+ * `demo` 1.0 with two compiled wheels of 200 MB each, or `name` 1.0 with
+ * `wheels`, whose sidecars name no dependency.
+ */
+const projectPage = (name = "demo", wheels: ReadonlyArray<string> = WHEELS) =>
 	new Response(
 		JSON.stringify({
 			meta: { "api-version": "1.1" },
-			name: "demo",
-			files: WHEELS.map((filename) => ({
+			name,
+			files: wheels.map((filename) => ({
 				filename,
 				url: `https://files.example/${filename}`,
 				hashes: {},
@@ -84,14 +91,18 @@ const run = async (
 		const binary = Object.entries(binaries).find(([name]) => url.href === tarballOf(name))?.[1];
 		const answer = url.href.endsWith("/demo/")
 			? projectPage()
-			: url.href.endsWith(".metadata")
-				? new Response("Metadata-Version: 2.1\nName: demo\nVersion: 1.0\n")
-				: binary !== undefined
-					? new Response("x", {
-							status: 206,
-							headers: { "content-range": `bytes 0-0/${binary.length}` },
-						})
-					: npmPackument(url.pathname.slice(1));
+			: url.href.endsWith("/winonly/")
+				? projectPage("winonly", ["winonly-1.0-py3-none-win_amd64.whl"])
+				: url.href.endsWith(".metadata")
+					? new Response(
+							`Metadata-Version: 2.1\nName: ${url.pathname.slice(1).split("-")[0]}\nVersion: 1.0\n`,
+						)
+					: binary !== undefined
+						? new Response("x", {
+								status: 206,
+								headers: { "content-range": `bytes 0-0/${binary.length}` },
+							})
+						: npmPackument(url.pathname.slice(1));
 		return Effect.succeed(HttpClientResponse.fromWeb(request, answer));
 	});
 
@@ -231,6 +242,29 @@ describe("the size threshold", () => {
 			expect.soft(printed).toContain("2 packages would be bundled");
 			expect.soft(printed).toContain("packall app@1.0.0 --platform linux-x64");
 			expect.soft(printed).not.toContain("warning:");
+		});
+
+		it("says which of a file's requirements the platform chosen leaves out", async () => {
+			const dir = await mkdtemp(join(tmpdir(), "packall-size-threshold-"));
+			try {
+				const file = join(dir, "requirements.txt");
+				await writeFile(file, "demo==1.0\nwinonly==1.0; sys_platform == 'win32'\n");
+				const { printed } = await run(
+					["--file", file, "--python", "3.12", "--dry-run"],
+					pypibCommand,
+					true,
+					[key("down"), key("down"), key("space"), key("enter")],
+				);
+
+				expect.soft(printed).toContain("--platform linux-x64");
+				expect
+					.soft(printed)
+					.toContain(
+						"note: winonly==1.0; sys_platform == 'win32' applies in none of the environments the run resolves for — skipped",
+					);
+			} finally {
+				await rm(dir, { recursive: true, force: true });
+			}
 		});
 
 		it("keeps every platform, and the warning, when the question gets no answer", async () => {

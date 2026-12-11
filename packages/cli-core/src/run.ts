@@ -2,7 +2,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 
-import type { BundleContext, Ecosystems, PlatformFilter } from "@packall/core";
+import type { BundleContext, Ecosystems, PackageSpec, PlatformFilter } from "@packall/core";
 import {
 	allPlatforms,
 	bundleResolved,
@@ -193,11 +193,14 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 		// seconds from now — which never reaches a summary. Nothing is drawing yet,
 		// so this cannot interleave with the progress line.
 		printBeforeWork(tty, config, backends, unused);
-		for (const spec of skipped) {
-			tty.write(
-				`  note: ${spec.raw} applies in none of the environments the run resolves for — skipped\n`,
-			);
-		}
+		const noteSkipped = (skippedSpecs: ReadonlyArray<PackageSpec>) => {
+			for (const spec of skippedSpecs) {
+				tty.write(
+					`  note: ${spec.raw} applies in none of the environments the run resolves for — skipped\n`,
+				);
+			}
+		};
+		noteSkipped(skipped);
 
 		const options: BundleContext = {
 			ecosystems: runEcosystems,
@@ -234,6 +237,8 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 		let settled: BundleContext = options;
 		let settledPlatforms = platforms;
 		let askedAboutSize = false;
+		// The requirements the platforms a prompt settles on leave out as well.
+		let skippedLater: ReadonlyArray<PackageSpec> = [];
 
 		// One entry point for both graphs, so the platform re-plan below rebuilds
 		// the lockfile's and the specs' together, and the pinned one stays pinned.
@@ -268,6 +273,7 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 					? options
 					: { ...options, ecosystems: ecosystemsFor(chosen.platforms, fileSettings) };
 			const resolution = narrowed === options ? first : yield* runPlan(narrowed);
+			skippedLater = skippedIn(narrowed.ecosystems).filter((spec) => !skipped.includes(spec));
 
 			const layout = yield* chooseLayout(resolution, config, narrowed.layout, canPrompt);
 			settled = { ...narrowed, layout };
@@ -277,6 +283,7 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 		}).pipe(Effect.provide(infrastructure));
 
 		renderer.finish();
+		noteSkipped(skippedLater);
 
 		const sizeWarning = platformWarning(result.resolution.platformFiles, {
 			dryRun: settled.dryRun,
