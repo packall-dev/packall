@@ -170,10 +170,8 @@ const registryArguments = (echo: CommandEcho): ReadonlyArray<string> => [
 ];
 
 /**
- * The command that reproduces this run non-interactively.
- *
- * Printed after anything was decided by a prompt, and on every `--dry-run`.
- * It reuses the selected options and input paths. Specs outside a lockfile
+ * Builds the rerun command shown in the text dry-run summary.
+ * The command names a detected lockfile by path. Specs outside the lockfile
  * are resolved again, so ranges and tags can select different versions.
  */
 export const equivalentCommand = (echo: CommandEcho, tty: Tty.Service): string => {

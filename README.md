@@ -87,7 +87,7 @@ packall tsdown --platform linux-x64-musl                # narrower: one arch, on
 
 **`--file package.json` includes devDependencies.** If you're pointing this at a package.json, you're almost certainly trying to make that project buildable behind the firewall, and a project without its dev tooling doesn't build. `--prod` excludes them.
 
-**The nearest supported lockfile pins the package.json.** The search starts beside the manifest and climbs to its parent directories. The run reports which lockfile it used or that it found none. `--lockfile off` restores range resolution. See [Bundle from a file](https://packall.vercel.app/docs/guides/from-a-file).
+**By default, packall looks beside `package.json` and then in parent directories for a lockfile.** It reports which file pinned the run. If it finds no lockfile or the ancestor lockfile it finds does not cover the workspace member, packall reports that and resolves ranges fresh. `--lockfile off` skips the search. See [Bundle from a file](https://packall.vercel.app/docs/guides/from-a-file).
 
 **Integrity is verified** against the checksum the registry advertised, and a mismatch fails the run rather than warning. `--no-verify` exists but there's rarely a good reason.
 

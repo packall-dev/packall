@@ -20,8 +20,10 @@ mkdir ./bundle
 tar -xzf react-dom@19.2.8.tgz -C ./bundle
 ```
 
-For `--layout dir`, use your output directory in place of `./bundle`. If the bundle contains
-both npm and PyPI packages, use the `npm/` subdirectory for npm uploads.
+For `--layout dir`, use your output directory in place of `./bundle`. Point the npm upload
+commands at `./bundle/npm` only if the extracted archive or output directory itself contains
+both ecosystems. For an npm archive from `--layout per-spec`, use the extraction root even
+when the same run also bundles PyPI packages.
 
 ## Artifactory
 
@@ -41,7 +43,9 @@ find ./bundle -name '*.tgz' -exec npm publish --registry https://npm.example/ {}
 
 ## PyPI
 
-Use pip with the bundle's `simple/` index or with `--find-links` for a flat bundle.
+Point pip's `--index-url` at the bundle's `simple/` index, or point `--find-links` at
+the output directory for a flat bundle. If the archive or output directory holds both
+ecosystems, use `pypi/simple/` for `--index-url` or `pypi/` for `--find-links`.
 [Output layouts](/docs/guides/layouts#pypi) shows both commands.
 
 ## The manifest
