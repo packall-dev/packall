@@ -9,6 +9,7 @@
 import * as Result from "effect/Result";
 
 import type {
+	BuiltFile,
 	EdgeTarget,
 	EnvironmentClosure,
 	ImportGuideSection,
@@ -340,6 +341,28 @@ export class FakeEcosystem extends Ecosystem<undefined, FakeMetadata> {
 		});
 	}
 
+	/** Says a version with a file named `.missing.` is short of its environments. */
+	override filesMissing(manifest: FakeManifest): string | undefined {
+		return manifest.dists.some((dist) => dist.filename.includes(".missing."))
+			? "a file is missing"
+			: undefined;
+	}
+
+	/** Each kept file named `.built.`, built in each named environment. */
+	override builtFiles(
+		manifest: FakeManifest,
+		environments: ReadonlyArray<string | undefined>,
+	): ReadonlyArray<BuiltFile> {
+		return manifest.dists.flatMap((dist) =>
+			dist.filename.includes(".built.")
+				? {
+						dist,
+						environments: environments.flatMap((environment) => environment ?? []),
+					}
+				: [],
+		);
+	}
+
 	/** Refuses a version whose every file is named `.refused.`. */
 	override filesRefused(manifest: FakeManifest): string | undefined {
 		return manifest.dists.length > 0 &&
@@ -358,7 +381,9 @@ export class FakeEcosystem extends Ecosystem<undefined, FakeMetadata> {
 		const gate = prefixed(edge.requirement, "only:");
 		if (gate !== undefined && !features.includes(gate.value)) return false;
 		const place = prefixed(edge.requirement, "in:");
-		if (place !== undefined && place.value !== environment) return false;
+		// For no one environment, as a lockfile is followed, it holds in any of them.
+		if (place !== undefined && environment !== undefined && place.value !== environment)
+			return false;
 		return this.options.skip?.includes(edge.label) !== true;
 	}
 

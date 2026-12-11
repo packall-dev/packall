@@ -1,7 +1,7 @@
 import * as Effect from "effect/Effect";
 
 import type { ZipEntry } from "./zip.js";
-import { MAX_ENTRY_BYTES } from "./zip.js";
+import { MAX_ENTRY_BYTES, NO_SUCH_ENTRY } from "./zip.js";
 
 const BLOCK = 512;
 
@@ -160,9 +160,7 @@ const findEntry = (pieces: Pieces, matches: (name: string) => boolean) =>
 		while (true) {
 			const header: Header = yield* nextHeader(pieces);
 			if (header._tag === "End") {
-				return unreadable(
-					tooLarge ? "the entry is too large to read" : "it holds no such entry",
-				);
+				return unreadable(tooLarge ? "the entry is too large to read" : NO_SUCH_ENTRY);
 			}
 			if (header._tag === "Unreadable") return header;
 			const wanted = FILE_TYPES.has(header.type) && matches(header.name);

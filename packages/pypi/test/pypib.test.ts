@@ -36,6 +36,7 @@ const NUMPY_FILES = [
 	"numpy-2.2.6-cp313-cp313-macosx_10_13_x86_64.whl",
 	"numpy-2.2.6.tar.gz",
 ];
+const NUMPY_WHEELS = NUMPY_FILES.filter((filename) => filename.endsWith(".whl"));
 const SDIST = "requests-2.32.3.tar.gz";
 
 /** requests' four dependencies, each at the one version recorded, served by its one wheel. */
@@ -137,7 +138,7 @@ const urlOf = (page: string, filename: string): string => {
 describe("pypib", () => {
 	// The first run loads the command, and beside every other package's tests
 	// that alone can outlast the default timeout.
-	it("requests==2.32.3 --layout flat writes each file of requests and its dependencies under the name the index served it as, checked against its sha256", async () => {
+	it("requests==2.32.3 --layout flat writes each wheel of requests and its dependencies under the name the index served it as, checked against its sha256, and no sdist", async () => {
 		const out = join(dir, "out");
 		const { printed } = await pypib(["requests==2.32.3", "--layout", "flat", "--out", out]);
 		const manifest = JSON.parse(await readFile(join(out, "bundle-manifest.json"), "utf8"));
@@ -150,13 +151,13 @@ describe("pypib", () => {
 				bytes: recorded(name).files.get(filename),
 				reasons: ["requires:requests==2.32.3"],
 			})),
-			...[WHEEL, SDIST].map((filename) => ({
+			{
 				name: "requests",
 				version: "2.32.3",
-				filename,
-				bytes: requests.get(filename),
+				filename: WHEEL,
+				bytes: requests.get(WHEEL),
 				reasons: ["root:requests==2.32.3"],
-			})),
+			},
 		].toSorted((a, b) => (a.name === b.name ? 0 : a.name < b.name ? -1 : 1));
 
 		expect.soft(printed).not.toContain("could not be verified");
@@ -179,10 +180,8 @@ describe("pypib", () => {
 				manifest.packages.find((entry: { name: string }) => entry.name === "requests")
 					.files,
 			)
-			.toEqual([
-				expect.objectContaining({ filename: WHEEL, tags: ["py3-none-any"] }),
-				expect.not.objectContaining({ tags: expect.anything() }),
-			]);
+			.toEqual([expect.objectContaining({ filename: WHEEL, tags: ["py3-none-any"] })]);
+		expect.soft(printed).not.toContain("sdist");
 		expect
 			.soft(
 				manifest.packages.flatMap(
@@ -519,7 +518,7 @@ describe("pypib", () => {
 		]);
 		expect
 			.soft((await readdir(out)).toSorted())
-			.toEqual([...NUMPY_FILES, "IMPORT.md", "bundle-manifest.json"].toSorted());
+			.toEqual([...NUMPY_WHEELS, "IMPORT.md", "bundle-manifest.json"].toSorted());
 	});
 
 	it("does not name the interpreters it kept in the command to run again", async () => {
@@ -561,7 +560,7 @@ describe("pypib", () => {
 		);
 
 		expect.soft(printed).toContain("  python: 3.15, 3.14, 3.13, 3.12, 3.11, 3.10, 3.9, 3.8");
-		expect.soft(printed).not.toContain("warning:");
+		expect.soft(printed).not.toContain("is not bundled for");
 		expect.soft(printed).toContain("pypib numpy==2.2.6 --python all");
 	});
 
@@ -1232,5 +1231,273 @@ describe("pypib --file with a manifest", () => {
 		expect
 			.soft(manifest.options.python.toSorted())
 			.toEqual(["3.11", "3.12", "3.13", "3.14", "3.15"]);
+	});
+});
+
+const oneLine = (printed: string) => printed.replaceAll(/\s+/g, " ");
+const summaryOf = (printed: string) => JSON.parse(printed.slice(printed.indexOf("{")));
+
+describe("pypib and sdists", () => {
+	const NUMPY_SDIST = "numpy-2.2.6.tar.gz";
+	const NUMPY_312 = "numpy-2.2.6-cp312-cp312-macosx_10_13_x86_64.whl";
+	const numpy = () => standingIn(recorded("numpy"), NUMPY_FILES);
+	const SDIST_FOR_314 =
+		"numpy==2.2.6 has no wheel for Python 3.14, so its sdist numpy-2.2.6.tar.gz is bundled, and pip builds it to install it. " +
+		"What the build needs, which packall does not bundle for it, could not be read: its pyproject.toml could not be read: it is not a readable .tar.gz.";
+
+	it("bundles a version's sdist only for the interpreters none of its wheels serves, and warns naming them", async () => {
+		const out = join(dir, "out");
+		const { printed } = await pypib(
+			["numpy==2.2.6", "--python", "3.12,3.14", "--layout", "flat", "--out", out],
+			numpy(),
+			[],
+		);
+		const manifest = JSON.parse(await readFile(join(out, "bundle-manifest.json"), "utf8"));
+
+		expect
+			.soft((await readdir(out)).toSorted())
+			.toEqual([NUMPY_312, NUMPY_SDIST, "IMPORT.md", "bundle-manifest.json"].toSorted());
+		expect.soft(oneLine(printed)).toContain(`warning: ${SDIST_FOR_314}`);
+		expect.soft(manifest.options).toMatchObject({ python: ["3.14", "3.12"], sdist: true });
+	});
+
+	it("lists the warning under --json, with the sdist among the package's files", async () => {
+		const { printed } = await pypib(
+			["numpy==2.2.6", "--python", "3.12,3.14", "--dry-run", "--json"],
+			numpy(),
+			[],
+		);
+		const summary = summaryOf(printed);
+
+		expect.soft(summary.warnings).toEqual([SDIST_FOR_314]);
+		expect
+			.soft(summary.packages[0].files.map((file: { filename: string }) => file.filename))
+			.toEqual([NUMPY_312, NUMPY_SDIST]);
+	});
+
+	it("bundles a release that publishes no wheel by its sdist, and names its [build-system].requires", async () => {
+		const { printed } = await pypib(
+			["cryptography==45.0.7", "--python", "3.12", "--dry-run", "--json"],
+			servable("cryptography"),
+			[],
+		);
+		const summary = summaryOf(printed);
+
+		expect.soft(summary.packages).toMatchObject([
+			{
+				name: "cryptography",
+				tarball: expect.stringMatching(/\/cryptography-45\.0\.7\.tar\.gz$/),
+			},
+		]);
+		expect
+			.soft(summary.warnings)
+			.toContain(
+				"cryptography==45.0.7 has no wheel that installs where it is bundled, so its sdist cryptography-45.0.7.tar.gz is bundled, and pip builds it to install it. " +
+					'The build needs "maturin>=1.8.6,<2", "cffi>=1.14; platform_python_implementation != \'PyPy\'", "setuptools!=74.0.0,!=74.1.0,!=74.1.1,!=74.1.2", which packall does not bundle for it.',
+			);
+	});
+
+	it("keeps a run whose every interpreter a wheel serves under --no-sdist, records it, and repeats it to run again", async () => {
+		const out = join(dir, "out");
+		const { printed } = await pypib(
+			["numpy==2.2.6", "--python", "3.12", "--no-sdist", "--layout", "flat", "--out", out],
+			numpy(),
+			[],
+		);
+		const manifest = JSON.parse(await readFile(join(out, "bundle-manifest.json"), "utf8"));
+
+		expect.soft(printed).not.toContain("warning:");
+		expect
+			.soft((await readdir(out)).toSorted())
+			.toEqual([NUMPY_312, "IMPORT.md", "bundle-manifest.json"].toSorted());
+		expect.soft(manifest.options).toMatchObject({ sdist: false });
+		expect
+			.soft(
+				(
+					await pypib(
+						["numpy==2.2.6", "--python", "3.12", "--no-sdist", "--dry-run"],
+						numpy(),
+						[],
+					)
+				).printed,
+			)
+			.toContain("pypib numpy==2.2.6 --python 3.12 --no-sdist");
+	});
+
+	it("fails under --no-sdist naming the package, the interpreters no wheel serves and the sdist, downloading nothing", async () => {
+		const { printed, log } = await pypib(
+			["numpy==2.2.6", "--python", "3.12,3.14", "--no-sdist", "--out", join(dir, "out")],
+			numpy(),
+			[],
+		);
+
+		expect
+			.soft(oneLine(printed))
+			.toContain(
+				"numpy==2.2.6 cannot be bundled: no wheel of it installs on Python 3.14, and --no-sdist leaves out its sdist numpy-2.2.6.tar.gz, which pip would build there. " +
+					"Name the interpreters its wheels serve with --python, or the platforms with --platform, or drop --no-sdist.",
+			);
+		expect.soft(log.some((url) => url.includes(NUMPY_SDIST))).toBe(false);
+	});
+
+	it("fails under --no-sdist for a release that publishes no wheel", async () => {
+		const { printed } = await pypib(
+			["cryptography==45.0.7", "--python", "3.12", "--no-sdist", "--dry-run"],
+			servable("cryptography"),
+			[],
+		);
+
+		expect
+			.soft(oneLine(printed))
+			.toContain(
+				"cryptography==45.0.7 cannot be bundled: it publishes no wheel, and --no-sdist leaves out its sdist cryptography-45.0.7.tar.gz, which pip would build.",
+			);
+	});
+
+	describe("with a lock", () => {
+		const lockOf = async (): Promise<string> => {
+			const path = join(dir, "pylock.toml");
+			await writeFile(path, pylock([["numpy", "2.2.6"]]));
+			return path;
+		};
+
+		it.each([
+			[["--python", "3.12"], [NUMPY_312], []],
+			[["--python", "3.12,3.14"], [NUMPY_312, NUMPY_SDIST], [SDIST_FOR_314]],
+		])(
+			"bundles a lock's sdist only where no wheel serves the interpreters of %j",
+			async (flags, files, warnings) => {
+				const { printed } = await pypib(
+					["--file", await lockOf(), ...flags, "--dry-run", "--json"],
+					numpy(),
+					[],
+				);
+				const summary = summaryOf(printed);
+
+				expect
+					.soft(
+						summary.packages[0].files.map(
+							(file: { filename: string }) => file.filename,
+						),
+					)
+					.toEqual(files);
+				expect.soft(summary.warnings).toEqual(warnings);
+			},
+		);
+
+		it("fails a lock under --no-sdist where no wheel serves an interpreter", async () => {
+			const { printed } = await pypib(
+				["--file", await lockOf(), "--python", "3.12,3.14", "--no-sdist", "--dry-run"],
+				numpy(),
+				[],
+			);
+
+			expect
+				.soft(oneLine(printed))
+				.toContain(
+					"numpy==2.2.6 cannot be bundled: no wheel of it installs on Python 3.14, and --no-sdist leaves out its sdist numpy-2.2.6.tar.gz",
+				);
+		});
+
+		it("keeps a lock's package out of the environments its marker leaves out under --no-sdist", async () => {
+			const path = join(dir, "pylock.toml");
+			await writeFile(
+				path,
+				`${pylock([["numpy", "2.2.6"]])}marker = "sys_platform == 'darwin'"\n`,
+			);
+			const { printed } = await pypib(
+				[
+					"--file",
+					path,
+					"--python",
+					"3.12",
+					"--platform",
+					"darwin-x64,win32-x64",
+					"--no-sdist",
+					"--dry-run",
+					"--json",
+				],
+				numpy(),
+				[],
+			);
+			const summary = summaryOf(printed);
+
+			expect
+				.soft(summary.packages[0].files.map((file: { filename: string }) => file.filename))
+				.toEqual([NUMPY_312]);
+			expect.soft(summary.warnings).toEqual([]);
+		});
+
+		it("adds to a lock's package only the interpreters a spec beside it settles on", async () => {
+			const path = join(dir, "pylock.toml");
+			await writeFile(
+				path,
+				`${pylock([["numpy", "2.2.6"]])}marker = "python_version == '3.12'"\n`,
+			);
+			const { printed } = await pypib(
+				[
+					"--file",
+					path,
+					"numpy==2.2.6",
+					"--platform",
+					"darwin-x64",
+					"--no-sdist",
+					"--dry-run",
+					"--json",
+				],
+				numpy(),
+				[],
+			);
+			const summary = summaryOf(printed);
+
+			expect
+				.soft(summary.packages[0].files.map((file: { filename: string }) => file.filename))
+				.toEqual(NUMPY_WHEELS);
+			expect.soft(printed).not.toContain("cannot be bundled");
+		});
+
+		it("fails a lock under --no-sdist where no file installs, rather than bundling every one", async () => {
+			const { printed } = await pypib(
+				["--file", await lockOf(), "--python", "3.9", "--no-sdist", "--dry-run"],
+				numpy(),
+				[],
+			);
+
+			expect
+				.soft(oneLine(printed))
+				.toContain(
+					"numpy==2.2.6 cannot be bundled: no wheel of it installs on Python 3.9. Name the interpreters its wheels serve with --python",
+				);
+			expect.soft(printed).not.toContain("every file it publishes is bundled");
+		});
+	});
+
+	it("warns of an sdist that the hashes pinned for one interpreter choose over the wheel pinned for another", async () => {
+		const file = join(dir, "requirements.txt");
+		await writeFile(
+			file,
+			`requests==2.32.3 ; python_version == "3.12" --hash=sha256:${await recordedSha256("requests", WHEEL)}\n` +
+				`requests==2.32.3 ; python_version == "3.13" --hash=sha256:${await recordedSha256("requests", SDIST)}\n`,
+		);
+		const { printed } = await pypib([
+			"--file",
+			file,
+			"--python",
+			"3.12,3.13",
+			"--dry-run",
+			"--json",
+		]);
+		const summary = summaryOf(printed);
+
+		expect
+			.soft(summary.packages[0].files.map((each: { filename: string }) => each.filename))
+			.toEqual([WHEEL, SDIST]);
+		expect
+			.soft(summary.warnings)
+			.toEqual([
+				expect.stringContaining(
+					`requests==2.32.3 has no wheel for Python 3.13, so its sdist ${SDIST} is bundled`,
+				),
+			]);
 	});
 });

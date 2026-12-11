@@ -11,8 +11,21 @@ import type {
 	VersionNotFoundError,
 } from "../errors.js";
 import type { LockedTree } from "../lockfile/types.js";
-import type { Edge, PackageDist, PackageManifest, Packument } from "../registry.js";
+import type {
+	BuildRequirements,
+	Edge,
+	PackageDist,
+	PackageManifest,
+	Packument,
+} from "../registry.js";
 import type { PackageSpec, Selector } from "../spec.js";
+
+/** A file a bundle holds that is built where it is installed. */
+export type BuiltFile = {
+	readonly dist: PackageDist;
+	/** The environments the bundle holds it for, each one of `Ecosystem.environments()`. */
+	readonly environments: ReadonlyArray<string>;
+};
 
 /** What an ecosystem read from an input file. `EdgeMetadata` is what it keeps on a lockfile's edges. */
 export type InputFileResult<EdgeMetadata = unknown> = {
@@ -360,10 +373,10 @@ export abstract class Ecosystem<EdgeMetadata = unknown, PackageMetadata = unknow
 	/**
 	 * The files of a version that a bundle holds. `environments` are the ones
 	 * of `environments()` the version was resolved in, or `[undefined]` where
-	 * it was resolved for no one environment, as a lockfile's packages are. By
-	 * default every file. When none is kept and `filesRefused` gives no reason,
-	 * the bundle holds every file and the run warns, so a version is never
-	 * bundled without one.
+	 * it was resolved for no one environment. A lockfile's package is resolved
+	 * in each environment whose edges reach it. By default every file. When
+	 * none is kept and `filesRefused` gives no reason, the bundle holds every
+	 * file and the run warns, so a version is never bundled without one.
 	 */
 	bundledFiles(
 		manifest: PackageManifest<EdgeMetadata, PackageMetadata>,
@@ -387,12 +400,57 @@ export abstract class Ecosystem<EdgeMetadata = unknown, PackageMetadata = unknow
 	}
 
 	/**
+	 * Why the files `bundledFiles` keeps for `environments` leave a version
+	 * short of one of them, such as one where only a kind of file the run's
+	 * options leave out installs. The run then fails with `FilesMissingError`
+	 * giving the reason. By default `undefined`.
+	 */
+	filesMissing(
+		_manifest: PackageManifest<EdgeMetadata, PackageMetadata>,
+		_environments: ReadonlyArray<string | undefined>,
+	): string | undefined {
+		return undefined;
+	}
+
+	/**
+	 * The files of a version that are built where they are installed, each
+	 * with the environments it is bundled for. `manifest.dists` are the files
+	 * `bundledFiles` kept, and `environments` are as it takes them. The run
+	 * asks the registry's `buildRequirements` for each and warns in the words
+	 * of `builtFileWarning`. By default none.
+	 */
+	builtFiles(
+		_manifest: PackageManifest<EdgeMetadata, PackageMetadata>,
+		_environments: ReadonlyArray<string | undefined>,
+	): ReadonlyArray<BuiltFile> {
+		return [];
+	}
+
+	/**
+	 * The warning for a file `builtFiles` named. `printed` is its package as
+	 * the run prints it, and `requirements` what the registry read of what
+	 * building it needs.
+	 */
+	builtFileWarning(
+		printed: string,
+		_manifest: PackageManifest<EdgeMetadata, PackageMetadata>,
+		file: BuiltFile,
+		requirements: BuildRequirements,
+	): string {
+		const needs =
+			requirements._tag === "Read"
+				? requirements.requirements.join(", ")
+				: `unknown (${requirements.reason})`;
+		return `${file.dist.filename} of ${printed} is built when it is installed. What building it needs is not bundled: ${needs}.`;
+	}
+
+	/**
 	 * Whether this run follows an edge. One it does not follow is never
 	 * resolved. `features` are the ones the edge's package was asked for with,
 	 * by a spec or by the edge that reached it. A package asked for with other
 	 * features is asked about again, with those. `environment` is the one of
-	 * `environments` the walk is in, `undefined` where the run follows the edge
-	 * for no one environment, as it does a lockfile's.
+	 * `environments` the walk is in, or `undefined` where the run asks whether
+	 * a lockfile's edge holds in any of them.
 	 */
 	abstract followsEdge(
 		edge: Edge<EdgeMetadata>,

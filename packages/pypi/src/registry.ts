@@ -10,6 +10,7 @@ import * as Schedule from "effect/Schedule";
 import * as Stream from "effect/Stream";
 
 import type {
+	BuildRequirements,
 	BundlerError,
 	DistHash,
 	FileMetadata,
@@ -29,9 +30,10 @@ import {
 	verifyIntegrity,
 } from "@packall/core";
 import { readHtmlPage } from "./html-page.js";
+import { buildRequirementsOf } from "./metadata/build-system.js";
 import type { PypiEdgeMetadata } from "./metadata/core-metadata.js";
 import { readCoreMetadata } from "./metadata/core-metadata.js";
-import { readPkgInfo } from "./metadata/sdist.js";
+import { readPkgInfo, readPyproject } from "./metadata/sdist.js";
 import type { ByteRange, ReadRange, Slice, ZipEntry } from "./metadata/zip.js";
 import { readZipEntry, tailLengthFor } from "./metadata/zip.js";
 import { normalizeName } from "./names.js";
@@ -85,7 +87,10 @@ export type PypiRegistryOptions = {
  * edges keep PyPI's own types, so they can be handed straight to
  * `PypiEcosystem`.
  */
-export type PypiRegistryService = Omit<Registry.Service, "packument" | "metadata"> & {
+export type PypiRegistryService = Omit<
+	Registry.Service,
+	"packument" | "metadata" | "buildRequirements"
+> & {
 	readonly packument: (
 		packageName: string,
 		registry: string,
@@ -95,6 +100,11 @@ export type PypiRegistryService = Omit<Registry.Service, "packument" | "metadata
 		dist: PackageDist,
 		registry: string,
 	) => Effect.Effect<FileMetadata<PypiEdgeMetadata>, BundlerError>;
+	readonly buildRequirements: (
+		manifest: PackageManifest,
+		dist: PackageDist,
+		registry: string,
+	) => Effect.Effect<BuildRequirements, BundlerError>;
 };
 
 /** Appends a trailing slash when missing so the project name can be appended. */
@@ -231,7 +241,8 @@ const isUnanswered = (error: BundlerError): boolean =>
  * page reports one, from a wheel's `METADATA` through byte-range requests, or
  * from an sdist's `PKG-INFO`. The first range asks for no more than the file
  * holds. Where the page gives no file sizes, as an HTML page never does,
- * `size` asks the file's host with a one-byte range.
+ * `size` asks the file's host with a one-byte range. An sdist's build
+ * requirements are read from the `pyproject.toml` at its top.
  *
  * A sidecar and a downloaded sdist are checked against the digests the page
  * gives for them before they are read, and a mismatch fails with
@@ -438,6 +449,15 @@ export const make = (
 					},
 				);
 
+		// What building each sdist needs, by URL, read from bytes already checked.
+		const builds = new Map<string, BuildRequirements>();
+		const rememberBuild = (dist: PackageDist, bytes: Uint8Array<ArrayBuffer>) =>
+			Effect.map(readPyproject(dist.filename, bytes), (entry) => {
+				const requirements = buildRequirementsOf(entry);
+				builds.set(dist.tarball, requirements);
+				return requirements;
+			});
+
 		/**
 		 * Fails with `IntegrityError` when `bytes` do not match `hashes`, the
 		 * digests the page gives for `filename` of `manifest`. Without one it can
@@ -554,6 +574,7 @@ export const make = (
 
 				const { bytes } = yield* fetchBytes(url, registry, manifest.name);
 				yield* checked(bytes, dist.hashes, manifest, dist.filename);
+				yield* rememberBuild(dist, bytes);
 				return fromEntry(yield* readPkgInfo(dist.filename, bytes), "PKG-INFO", source);
 			}).pipe(
 				Effect.catchIf(isUnanswered, (error) =>
@@ -563,6 +584,29 @@ export const make = (
 					}),
 				),
 			);
+
+		/**
+		 * What building an sdist needs, from the `[build-system].requires` of
+		 * the `pyproject.toml` at its top, once the downloaded file is checked
+		 * against the digests the page gives. An sdist the walk downloaded for
+		 * its `PKG-INFO` is not downloaded again.
+		 */
+		const buildRequirements = (
+			manifest: PackageManifest,
+			dist: PackageDist,
+			registry: string,
+		): Effect.Effect<BuildRequirements, BundlerError> =>
+			Effect.gen(function* () {
+				const known = builds.get(dist.tarball);
+				if (known !== undefined) return known;
+				const { bytes } = yield* fetchBytes(
+					dist.tarball.replace(/#.*$/, ""),
+					registry,
+					manifest.name,
+				);
+				yield* checked(bytes, dist.hashes, manifest, dist.filename);
+				return yield* rememberBuild(dist, bytes);
+			});
 
 		const download = (
 			manifest: PackageManifest,
@@ -610,6 +654,7 @@ export const make = (
 			preflight,
 			packument,
 			metadata,
+			buildRequirements,
 			download,
 			size,
 		};

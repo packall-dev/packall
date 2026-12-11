@@ -1,6 +1,8 @@
 import * as Result from "effect/Result";
 
 import type {
+	BuildRequirements,
+	BuiltFile,
 	Edge,
 	EdgeTarget,
 	EnvironmentClosure,
@@ -98,6 +100,12 @@ export type PypiEcosystemOptions = {
 	 * bundled. On by default.
 	 */
 	readonly dev?: boolean | undefined;
+	/**
+	 * Whether a version's sdist is bundled for an environment no wheel of it
+	 * installs in. On by default, with a warning that names what building it
+	 * needs. Off, such a version fails the run.
+	 */
+	readonly sdist?: boolean | undefined;
 	/**
 	 * Without explicit `python` targets, narrow `PYTHON_VERSIONS` to the series
 	 * this specifier admits. Use all defaults if it is missing, invalid, or
@@ -264,6 +272,40 @@ const withExtras = (name: string, extras: ReadonlyArray<string>): string =>
 
 const isWheel = (dist: PackageDist): boolean => dist.filename.toLowerCase().endsWith(".whl");
 
+// The archive formats pip builds from. An `.egg` or an `.exe` is neither a
+// wheel nor an sdist, and pip installs neither.
+const SDIST_RE = /\.(?:tar(?:\.(?:gz|bz2|xz|lz|lzma))?|tgz|tbz|txz|tlz|zip)$/i;
+
+const isSdist = (dist: PackageDist): boolean => SDIST_RE.test(dist.filename);
+
+/** Where a file may install: an interpreter, or every one where it is `undefined`, on some of `platforms`. */
+type Fit = {
+	readonly python: PythonTarget | undefined;
+	readonly platforms: PlatformFilter;
+};
+
+/**
+ * The wheels of `dists` that install in `fit`, whether one of them installs
+ * on CPython there, and where none does, the first sdist that installs there.
+ * An interpreter that is not CPython alone is CPython by default, as pip is,
+ * so a PyPy wheel does not stand in for it.
+ */
+const filesFor = (
+	manifest: PypiManifest,
+	dists: ReadonlyArray<PackageDist>,
+	{ python, platforms }: Fit,
+): {
+	readonly wheels: ReadonlyArray<PackageDist>;
+	readonly served: boolean;
+	readonly sdist: PackageDist | undefined;
+} => {
+	const fitting = dists.filter((dist) => fileInstalls(manifest, dist, python, platforms));
+	const wheels = fitting.filter(isWheel);
+	const cpython = python === undefined ? undefined : { ...python, cpython: true };
+	const served = wheels.some((dist) => fileInstalls(manifest, dist, cpython, platforms));
+	return { wheels, served, sdist: served ? undefined : fitting.find(isSdist) };
+};
+
 /** Whether a version publishes a wheel tied to an interpreter's ABI or to a platform. */
 const publishesCompiledWheels = (manifest: PypiManifest): boolean =>
 	manifest.dists.some((dist) =>
@@ -327,8 +369,9 @@ const selectSpecified = (
  * environment names none. A `requires-python` that is absent or does not
  * read admits every interpreter. An sdist counts on every platform once its
  * `requires-python` admits the interpreter, though that does not promise it
- * builds there. A bundle holds the files of a version that install in one of
- * the environments it was selected for.
+ * builds there. A bundle holds the wheels of a version that install in one
+ * of the environments it was selected for, and its sdist for an environment
+ * none of them serves on CPython, unless `options.sdist` is off.
  *
  * Without `options.python`, each version of a spec keeps only the
  * interpreters its compiled wheels serve: an interpreter is left out for it
@@ -373,10 +416,12 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 	readonly #platforms: PlatformFilter;
 	readonly #environments: ReadonlyMap<string, Environment>;
 	readonly #dev: boolean;
+	readonly #sdist: boolean;
 
 	constructor(options: PypiEcosystemOptions = {}) {
 		super();
 		this.#dev = options.dev ?? true;
+		this.#sdist = options.sdist ?? true;
 		const { python: interpreters, from } = pythonOf(options);
 		this.#python = interpreters;
 		this.#pythonGiven = from === "--python";
@@ -471,12 +516,20 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 	 * The interpreter and the platforms of `environment`, or, where it is
 	 * `undefined`, no one interpreter and every platform the run targets.
 	 */
-	#fitOf(environment: string | undefined): {
-		readonly python: PythonTarget | undefined;
-		readonly platforms: PlatformFilter;
-	} {
+	#fitOf(environment: string | undefined): Fit {
 		const known = environment === undefined ? undefined : this.#environments.get(environment);
 		return known ?? { python: undefined, platforms: this.#platforms };
+	}
+
+	/** The names `environments` stand for, `undefined` for every one the run resolves for. */
+	#named(environments: ReadonlyArray<string | undefined>): ReadonlyArray<string> {
+		return [
+			...new Set(
+				environments.flatMap((environment) =>
+					environment === undefined ? [...this.#environments.keys()] : environment,
+				),
+			),
+		];
 	}
 
 	#installs(manifest: PypiManifest, environment: string | undefined): boolean {
@@ -681,96 +734,179 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 	}
 
 	/**
-	 * The files that install in one of `environments`, each on its interpreter
-	 * and platform: a wheel whose tags fit, and an sdist, each only where its
-	 * `requires-python` admits the interpreter. `undefined`, as a lockfile's
-	 * package has, stands for every environment the run resolves for. A
-	 * version `options.hashes` pins keeps only the files with a published
-	 * hash that a line pins in an environment where the file installs and
-	 * the line's marker can hold.
+	 * For each environment one of `environments` stands for, with its name and
+	 * where its files install, the files it may hold: every file, or for a
+	 * version `options.hashes` pins, those with a published hash that a line
+	 * whose marker can hold there pins. `undefined` stands for every
+	 * environment the run resolves for.
+	 */
+	#candidates(
+		manifest: PypiManifest,
+		environments: ReadonlyArray<string | undefined>,
+	): ReadonlyArray<{
+		readonly name: string;
+		readonly fit: Fit;
+		readonly dists: ReadonlyArray<PackageDist>;
+	}> {
+		const pins = this.#hashes.get(this.formatPackage(manifest.name, manifest.version));
+		return this.#named(environments).map((name) => {
+			const fit = this.#fitOf(name);
+			if (pins === undefined) return { name, fit, dists: manifest.dists };
+			const accepted = this.#acceptedIn(pins, name);
+			return {
+				name,
+				fit,
+				dists: manifest.dists.filter((dist) => hashAccepted(dist, accepted)),
+			};
+		});
+	}
+
+	/** The hashes of the lines of `pins` whose marker can hold in `environment`. */
+	#acceptedIn(pins: ReadonlyArray<Pin>, environment: string): ReadonlySet<string> {
+		const markers = this.#markersIn(environment);
+		return new Set(
+			pins.flatMap(({ marker, hashes }) =>
+				markerHolds(marker, markers, []) === false ? [] : Array.from(hashes),
+			),
+		);
+	}
+
+	/**
+	 * The files `filesFor` picks in each of `environments`, with its sdist
+	 * where `sdist` allows it, in the page's order.
+	 */
+	#selected(
+		manifest: PypiManifest,
+		environments: ReadonlyArray<string | undefined>,
+		sdist: boolean,
+	): ReadonlyArray<PackageDist> {
+		const picked = new Set(
+			this.#candidates(manifest, environments).flatMap(({ fit, dists }) => {
+				const chosen = filesFor(manifest, dists, fit);
+				return sdist && chosen.sdist !== undefined
+					? chosen.wheels.concat(chosen.sdist)
+					: chosen.wheels;
+			}),
+		);
+		return manifest.dists.filter((dist) => picked.has(dist));
+	}
+
+	/**
+	 * The files to bundle for `environments`, each on its interpreter and
+	 * platform: the wheels whose tags fit, and where none of them installs on
+	 * CPython, one sdist, unless `options.sdist` is off. A file installs only
+	 * where its `requires-python` admits the interpreter. `undefined` stands
+	 * for every environment the run resolves for. A version `options.hashes`
+	 * pins chooses among the files with a published hash that a line pins
+	 * where the line's marker can hold.
 	 */
 	override bundledFiles(
 		manifest: PypiManifest,
 		environments: ReadonlyArray<string | undefined>,
 	): ReadonlyArray<PackageDist> {
-		const pinned = this.#pinnedIn(manifest, environments);
-		if (pinned === undefined) return this.#installing(manifest, environments);
-		return manifest.dists.filter((dist) =>
-			pinned.some(
-				({ fit: { python, platforms }, accepted }) =>
-					fileInstalls(manifest, dist, python, platforms) && hashAccepted(dist, accepted),
-			),
-		);
+		return this.#selected(manifest, environments, this.#sdist);
 	}
 
 	/**
 	 * Why no file of a version `options.hashes` pins is bundled: none installs
 	 * where the run targets, no pinning line applies there, or no hash the
 	 * index publishes for a file matches one pinned where that file installs.
-	 * A pinned version never falls back to every file.
+	 * A pinned version never falls back to every file. A pinned sdist that
+	 * `options.sdist` leaves out is for `filesMissing` to name.
 	 */
 	override filesRefused(
 		manifest: PypiManifest,
 		environments: ReadonlyArray<string | undefined>,
 	): string | undefined {
-		const pinned = this.#pinnedIn(manifest, environments);
-		if (pinned === undefined || this.bundledFiles(manifest, environments).length > 0) {
+		const pins = this.#hashes.get(this.formatPackage(manifest.name, manifest.version));
+		if (pins === undefined || this.#selected(manifest, environments, true).length > 0) {
 			return undefined;
 		}
-		if (this.#installing(manifest, environments).length === 0) {
+		if (!this.#installsIn(manifest, environments)) {
 			return "none of its files installs where the run targets, and a version the input file pins with hashes is never bundled with all of them instead";
 		}
-		const accepted = new Set(pinned.flatMap((environment) => Array.from(environment.accepted)));
+		const accepted = new Set(
+			this.#named(environments).flatMap((name) => Array.from(this.#acceptedIn(pins, name))),
+		);
 		if (accepted.size === 0) {
 			return "no line of the input file that pins it with hashes applies where the run targets";
 		}
 		return `no hash the index publishes for its files matches one the input file pins where that file installs (${[...accepted].join(", ")})`;
 	}
 
-	#installing(
-		manifest: PypiManifest,
-		environments: ReadonlyArray<string | undefined>,
-	): ReadonlyArray<PackageDist> {
-		const fits = environments.flatMap((environment) =>
-			environment === undefined ? [...this.#environments.values()] : this.#fitOf(environment),
-		);
-		return manifest.dists.filter((dist) =>
-			fits.some(({ python, platforms }) => fileInstalls(manifest, dist, python, platforms)),
-		);
+	/** Whether a file of `manifest` installs in one of `environments`, whatever its hashes. */
+	#installsIn(manifest: PypiManifest, environments: ReadonlyArray<string | undefined>): boolean {
+		return this.#named(environments).some((name) => {
+			const { python, platforms } = this.#fitOf(name);
+			return manifest.dists.some((dist) => fileInstalls(manifest, dist, python, platforms));
+		});
 	}
 
 	/**
-	 * For a version `options.hashes` pins, each environment `environments`
-	 * stands for, with the hashes of the lines whose marker can hold there.
+	 * With `options.sdist` off, the environments of `environments` where no
+	 * wheel installs on CPython, naming the sdist that would serve them.
 	 */
-	#pinnedIn(
+	override filesMissing(
 		manifest: PypiManifest,
 		environments: ReadonlyArray<string | undefined>,
-	):
-		| ReadonlyArray<{
-				readonly fit: {
-					readonly python: PythonTarget | undefined;
-					readonly platforms: PlatformFilter;
-				};
-				readonly accepted: ReadonlySet<string>;
-		  }>
-		| undefined {
-		const pins = this.#hashes.get(this.formatPackage(manifest.name, manifest.version));
-		if (pins === undefined) return undefined;
-		const named = environments.flatMap((environment) =>
-			environment === undefined ? [...this.#environments.keys()] : environment,
-		);
-		return named.map((environment) => {
-			const markers = this.#markersIn(environment);
-			return {
-				fit: this.#fitOf(environment),
-				accepted: new Set(
-					pins.flatMap(({ marker, hashes }) =>
-						markerHolds(marker, markers, []) === false ? [] : Array.from(hashes),
-					),
-				),
-			};
+	): string | undefined {
+		if (this.#sdist) return undefined;
+		const lacking = this.#candidates(manifest, environments).flatMap(({ name, fit, dists }) => {
+			const { served, sdist } = filesFor(manifest, dists, fit);
+			return served ? [] : { name, sdist };
 		});
+		if (lacking.length === 0) return undefined;
+		const sdists = [...new Set(lacking.flatMap(({ sdist }) => sdist?.filename ?? []))];
+		const leftOut =
+			sdists.length === 0
+				? ""
+				: `, and --no-sdist leaves out its sdist ${sdists.join(", ")}, which pip would build`;
+		if (!manifest.dists.some(isWheel)) return `it publishes no wheel${leftOut}.`;
+		const where = lacking.map(({ name }) => name).join(", ");
+		const there = leftOut === "" ? "" : `${leftOut} there`;
+		const drop = leftOut === "" ? "" : ", or drop --no-sdist";
+		return `no wheel of it installs on ${where}${there}. Name the interpreters its wheels serve with --python, or the platforms with --platform${drop}.`;
+	}
+
+	/**
+	 * Each sdist of `manifest` that serves an environment of `environments`
+	 * no wheel of `manifest` serves, with those environments. A version
+	 * `options.hashes` pins chooses among the files pinned in each.
+	 */
+	override builtFiles(
+		manifest: PypiManifest,
+		environments: ReadonlyArray<string | undefined>,
+	): ReadonlyArray<BuiltFile> {
+		const where = new Map<PackageDist, Array<string>>();
+		for (const { name, fit, dists } of this.#candidates(manifest, environments)) {
+			const { sdist } = filesFor(manifest, dists, fit);
+			if (sdist !== undefined) where.set(sdist, [...(where.get(sdist) ?? []), name]);
+		}
+		return [...where].map(([dist, named]) => ({ dist, environments: named }));
+	}
+
+	/**
+	 * That the package has no wheel for the environments `file` is bundled
+	 * for, so its sdist is, which pip builds to install it, with what the
+	 * build needs, which no bundle holds for it.
+	 */
+	override builtFileWarning(
+		printed: string,
+		manifest: PypiManifest,
+		file: BuiltFile,
+		requirements: BuildRequirements,
+	): string {
+		const lacks = manifest.dists.some(isWheel)
+			? `no wheel for ${file.environments.join(", ")}`
+			: "no wheel that installs where it is bundled";
+		const lead = `${printed} has ${lacks}, so its sdist ${file.dist.filename} is bundled, and pip builds it to install it.`;
+		if (requirements._tag === "Unknown") {
+			return `${lead} What the build needs, which packall does not bundle for it, could not be read: ${requirements.reason}.`;
+		}
+		if (requirements.requirements.length === 0)
+			return `${lead} It declares no build requirements.`;
+		const needs = requirements.requirements.map((requirement) => JSON.stringify(requirement));
+		return `${lead} The build needs ${needs.join(", ")}, which packall does not bundle for it.`;
 	}
 
 	/**
@@ -894,13 +1030,15 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 	 * `python`, each as it was asked for; under `pythonFrom`, `--python` where
 	 * `options.python` named them, `requires-python` where
 	 * `options.requiresPython` narrowed them, and `default` where they are
-	 * what the default kept; and the platforms, under `platforms`, as npm writes them.
+	 * what the default kept; the platforms, under `platforms`, as npm writes them;
+	 * and under `sdist` whether an sdist is bundled where no wheel installs.
 	 * An environment that is `undefined` stands for every interpreter.
 	 */
 	manifestOptions(environments: ReadonlyArray<string | undefined>): {
 		readonly python: ReadonlyArray<string>;
 		readonly pythonFrom: PythonFrom;
 		readonly platforms: string;
+		readonly sdist: boolean;
 	} {
 		const every = environments.includes(undefined);
 		const held = new Set(
@@ -917,6 +1055,7 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 			),
 			pythonFrom: this.#pythonFrom,
 			platforms: formatPlatformFilter(this.#platforms),
+			sdist: this.#sdist,
 		};
 	}
 

@@ -15,9 +15,8 @@ a PEP 508 requirement, so it may name extras, `requests[socks]==2.32.3`, whose d
 bundled too, and its specifier may be in parentheses. A spec's environment marker,
 `"tomli; python_version < '3.11'"`, limits the interpreters it is bundled for. A direct reference,
 `name @ url`, is refused, since no index serves it, and `requests@2.32.3` suggests
-`requests==2.32.3`. It bundles the files the index lists for the version selected that install on
-the bundle's interpreters and platforms, the wheels whose tags fit and the sdist, each under the
-name the index served it as. With verification enabled, it checks each file that has a supported
+`requests==2.32.3`. It bundles the wheels of the version selected whose tags fit the bundle's
+interpreters and platforms, each under the name the index served it as. With verification enabled, it checks each file that has a supported
 digest from the index. Its
 `--registry` values are Simple API indexes, read in PEP 691 JSON or in the PEP 503 HTML an index
 serves instead: the first is asked, the next
@@ -57,7 +56,13 @@ own, and under `--platform` on each platform on its own, as `Python 3.12 on linu
 is selected for it only when one of its files installs there, by the file's own
 `requires-python` and, for a wheel, by its tags. An sdist counts as installing on every platform,
 though building it there may not succeed, so a release gives way to an older one only when no wheel
-fits and it has no sdist whose `requires-python` admits the interpreter. A bundle can hold one version of a project for Python 3.9 and
+fits and it has no sdist whose `requires-python` admits the interpreter. A bundle holds a version's sdist only for an interpreter on a platform none of its wheels
+serves on CPython, and warns about each, naming the package, those interpreters and the sdist's
+`[build-system].requires`, or `setuptools>=40.8.0` for one that declares no build system, or why
+they could not be read. packall does not bundle them. `--no-sdist` fails such a run instead,
+naming the same, and the manifest records the choice under `options.sdist`.
+`PypiEcosystemOptions.sdist` is the option, and the backend's `buildRequirements` reads an
+sdist's build requirements, from the download its `PKG-INFO` took where it took one. A bundle can hold one version of a project for Python 3.9 and
 another for 3.13, and a spec no version of which installs on an interpreter is not bundled for it. Within one interpreter a project several
 dependencies reach also gets the newest version that
 satisfies all of them, read as one specifier set, beside each one's best match. A dependency of a

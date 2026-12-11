@@ -29,6 +29,7 @@ export const reasonByTag = {
 	VersionConflictError: FailureReason.Conflict,
 	IntegrityError: FailureReason.Integrity,
 	FilesRefusedError: FailureReason.Integrity,
+	FilesMissingError: FailureReason.Input,
 	ArchiveError: FailureReason.Output,
 	OutputError: FailureReason.Output,
 	PlatformError: FailureReason.Output,

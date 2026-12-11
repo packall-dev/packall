@@ -34,6 +34,14 @@ const pypiDescriptors = {
 		type: { _tag: "TextList" },
 		ecosystem: id,
 	},
+	sdist: {
+		name: "sdist",
+		description:
+			"Bundle a release's sdist where none of its wheels installs, with a warning naming what pip needs to build it. On by default; --no-sdist fails instead",
+		group: FlagGroup.Selection,
+		type: { _tag: "Boolean", default: true },
+		ecosystem: id,
+	},
 } as const;
 
 /** Reads `--python`, failing naming each value that names no interpreter. */
@@ -160,7 +168,8 @@ const unaskedWarning = (index: string, first: string): string =>
  * `--python` names the interpreters a bundle installs into. Without it, a spec
  * installs into every one of `PYTHON_VERSIONS` its compiled wheels serve, as
  * `PypiEcosystem` narrows them. `--platform` names the platforms, which it also
- * takes as wheel platform tags. The host supplies `Transport`, which opens the
+ * takes as wheel platform tags. `--no-sdist` fails a run that would bundle an
+ * sdist where no wheel installs. The host supplies `Transport`, which opens the
  * connection, and `Digest`, which checks a sidecar or an sdist against the digest
  * the index gives for it, where it gives one, before it is read.
  */
@@ -195,6 +204,7 @@ export const pypiPlugin = definePlugin({
 					: Result.getOrElse(parsePythonTargets(flags.python), () => undefined),
 			platforms,
 			dev: !config.prod,
+			sdist: flags.sdist,
 		}),
 	preflightTimeoutMs: connectTimeoutFor,
 	backend: ({ config, flags, registries, fileSettings, platforms }) =>

@@ -3,8 +3,9 @@ import * as Effect from "effect/Effect";
 import * as Tar from "effect/encoding/Tar";
 import * as Stream from "effect/Stream";
 
+import { buildRequirementsOf } from "../src/metadata/build-system.js";
 import { readCoreMetadata } from "../src/metadata/core-metadata.js";
-import { readPkgInfo } from "../src/metadata/sdist.js";
+import { readPkgInfo, readPyproject } from "../src/metadata/sdist.js";
 import { readTarEntry } from "../src/metadata/tar.js";
 import type { ByteRange, Slice } from "../src/metadata/zip.js";
 import { readZipEntry } from "../src/metadata/zip.js";
@@ -354,6 +355,81 @@ describe("readPkgInfo", () => {
 
 			expect.soft(yield* readPkgInfo("demo-1.0.tar.gz", tar)).toEqual(nothing);
 			expect.soft(yield* readPkgInfo("demo-1.0.zip", zip)).toEqual(nothing);
+		}),
+	);
+});
+
+const found = (text: string) => ({ _tag: "Found", bytes: new TextEncoder().encode(text) }) as const;
+
+describe("buildRequirementsOf", () => {
+	const SETUPTOOLS = { _tag: "Read", requirements: ["setuptools>=40.8.0"] };
+
+	it.each([
+		[
+			"a [build-system] table's requires",
+			found(
+				'[build-system]\nrequires = ["hatchling>=1.26"]\nbuild-backend = "hatchling.build"\n',
+			),
+			{ _tag: "Read", requirements: ["hatchling>=1.26"] },
+		],
+		[
+			"an empty requires",
+			found("[build-system]\nrequires = []\n"),
+			{ _tag: "Read", requirements: [] },
+		],
+		[
+			"a pyproject.toml without [build-system]",
+			found("[tool.black]\nline-length = 99\n"),
+			SETUPTOOLS,
+		],
+		[
+			"an sdist without a pyproject.toml",
+			{ _tag: "Unreadable", reason: "it holds no such entry" },
+			SETUPTOOLS,
+		],
+		[
+			"a [build-system] table without requires",
+			found('[build-system]\nbuild-backend = "setuptools.build_meta"\n'),
+			{
+				_tag: "Unknown",
+				reason: "its pyproject.toml's [build-system] table has no requires, which pip refuses",
+			},
+		],
+		[
+			"a requires that is not a list of strings",
+			found('[build-system]\nrequires = "setuptools"\n'),
+			{
+				_tag: "Unknown",
+				reason: "its pyproject.toml's [build-system].requires is not a list of strings",
+			},
+		],
+		[
+			"a pyproject.toml that is not TOML",
+			found("[build-system\n"),
+			{ _tag: "Unknown", reason: "its pyproject.toml is not valid TOML" },
+		],
+		[
+			"an archive that does not read",
+			{ _tag: "Unreadable", reason: "it is not a readable .tar.gz" },
+			{
+				_tag: "Unknown",
+				reason: "its pyproject.toml could not be read: it is not a readable .tar.gz",
+			},
+		],
+	] as const)("reads %s", (_, entry, requirements) => {
+		expect(buildRequirementsOf(entry)).toEqual(requirements);
+	});
+
+	it.effect("finds the pyproject.toml at an sdist's top, and no other", () =>
+		Effect.gen(function* () {
+			const nested = yield* gzippedTar({ "demo-1.0/docs/pyproject.toml": 10 });
+			const top = yield* gzippedTar({ "demo-1.0/pyproject.toml": 10 });
+
+			expect.soft(yield* readPyproject("demo-1.0.tar.gz", nested)).toEqual({
+				_tag: "Unreadable",
+				reason: "it holds no such entry",
+			});
+			expect.soft((yield* readPyproject("demo-1.0.tar.gz", top))._tag).toBe("Found");
 		}),
 	);
 });
