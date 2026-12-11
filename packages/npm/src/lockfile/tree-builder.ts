@@ -21,7 +21,6 @@ export const fieldByRootKind = {
 	[LockedRootKind.Peer]: "peerDependencies",
 } as const satisfies Record<LockedRootKind, string>;
 
-/** The edge of one kind that pins `name` to `version`. */
 export const lockedEdge = (
 	name: string,
 	version: string,
@@ -35,7 +34,6 @@ export const lockedEdge = (
 	metadata: { kind },
 });
 
-/** The root of one kind that pins `name` to `version`, which `specifier` asked for. */
 export const lockedRoot = (
 	name: string,
 	version: string,

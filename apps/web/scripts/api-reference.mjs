@@ -13,17 +13,6 @@ const [sourceCondition] = JSON.parse(
 	await fs.readFile(path.join(repoRoot, "tsconfig.base.json"), "utf8"),
 ).compilerOptions.customConditions;
 
-/**
- * The published packages, each with its subpath exports beneath it.
- *
- * A package is a folder and its main entry point is that folder's index, so
- * `@packall/core/node` sits under `@packall/core` in the navigation the way it
- * sits under it in `package.json` — rather than beside it, which is what a flat
- * page per entry point produced and read as six unrelated packages.
- *
- * Only the directories are listed. Name, description and entry points are read
- * from each `package.json`.
- */
 const packageDirs = [
 	"packages/core",
 	"packages/npm",

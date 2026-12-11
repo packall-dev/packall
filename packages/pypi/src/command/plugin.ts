@@ -24,7 +24,6 @@ import { isWheelPlatformTag } from "../wheel-tags.js";
 
 const { id } = PypiEcosystem;
 
-/** The flags only PyPI reads. */
 const pypiDescriptors = {
 	// Repeatable, with commas or whitespace between values, as `--platform` is.
 	python: {
@@ -59,6 +58,7 @@ const parsePython = (
  */
 const fileOptionsOf = (fileSettings: ReadonlyArray<unknown> = []): PypiFileOptions => {
 	const said = fileSettings.flatMap((settings) =>
+		// Other ecosystems supply their own settings in the same list.
 		settings instanceof PypiFileSettings ? settings.options : [],
 	);
 	return {
@@ -69,7 +69,6 @@ const fileOptionsOf = (fileSettings: ReadonlyArray<unknown> = []): PypiFileOptio
 	};
 };
 
-/** The line a run prints to say which interpreters it resolves for. */
 const pythonNote = (
 	values: ReadonlyArray<string>,
 	targets: ReadonlyArray<PythonTarget>,
@@ -149,7 +148,6 @@ const parseIndexes = (
 			);
 };
 
-/** Says that a `--registry` value can never be asked, and what would change that. */
 const unaskedWarning = (index: string, first: string): string =>
 	`--registry ${id}:${index} is never asked: ${first} is ahead of it. ` +
 	"Pass --registry-fallback to ask it for a package the first does not know.";

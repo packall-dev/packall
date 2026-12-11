@@ -84,7 +84,6 @@ export type FlagDescriptors = Readonly<Record<string, FlagDescriptor>>;
 export const formatAlias = (alias: string): string =>
 	alias.length === 1 ? `-${alias}` : `--${alias}`;
 
-/** The positional specs, as every command names them. */
 export const specsDescriptor = { name: "spec", metavar: "SPEC" } as const;
 
 /** The positional specs of a command, with the examples `help` gives for them. */
@@ -376,7 +375,6 @@ export const sharedDescriptorsFor = (help: CommandHelp) => ({
 	...runDescriptorsFor(help),
 });
 
-/** The flags every ecosystem reads, each with its own type. */
 export type SharedDescriptors = ReturnType<typeof sharedDescriptorsFor>;
 
 /**

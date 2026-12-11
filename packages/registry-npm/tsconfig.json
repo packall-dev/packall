@@ -1,6 +1,4 @@
 {
-	// Type-checking only: `pnpm check` / `tsc -p tsconfig.json`.
-	// Covers config files as well as src. Emits nothing.
 	"extends": "../../tsconfig.base.json",
 	"compilerOptions": {
 		"noEmit": true

@@ -17,7 +17,6 @@ export type ByteRange =
  */
 export type ReadRange<E = BundlerError> = (range: ByteRange) => Effect.Effect<Slice, E>;
 
-/** What looking for one entry of an archive came to. */
 export type ZipEntry =
 	| { readonly _tag: "Found"; readonly bytes: Uint8Array<ArrayBuffer> }
 	| { readonly _tag: "Unreadable"; readonly reason: string };
@@ -152,7 +151,6 @@ const directoryOf = <E>(read: ReadRange<E>, tail: Slice, end: number) =>
 		);
 	});
 
-/** The stored bytes of `entry`, or why they cannot be had. */
 const storedBytesOf = <E>(read: ReadRange<E>, tail: Slice, entry: CentralEntry) =>
 	Effect.gen(function* () {
 		// The local header repeats the name but may carry its own extra field, so
@@ -176,7 +174,6 @@ const storedBytesOf = <E>(read: ReadRange<E>, tail: Slice, entry: CentralEntry) 
 		);
 	});
 
-/** An entry's stored bytes, decompressed. */
 const decompress = (method: number, data: Uint8Array<ArrayBuffer>): Effect.Effect<ZipEntry> => {
 	switch (method) {
 		case 0:

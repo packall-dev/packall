@@ -31,7 +31,6 @@ import type { PypiFileOptions } from "./settings.js";
 import { settingsOf } from "./settings.js";
 import { parseSpecifier, satisfies } from "./versions.js";
 
-/** How PyPI reads an input file. */
 export type PypiInputFileOptions = InputFileOptions & {
 	/** Whether a lock's or a `pyproject.toml`'s development groups are bundled. */
 	readonly includeDev: boolean;
@@ -77,7 +76,6 @@ export const includedFilesOf = (content: string): ReadonlyArray<string> => {
 	}
 };
 
-/** A TOML document's `requires-python`, where it is text. */
 const requiresPythonOf = (document: Record<string, unknown>): string | undefined => {
 	const value = document["requires-python"];
 	return typeof value === "string" ? value : undefined;
@@ -195,7 +193,6 @@ const withSettings = (options: PypiFileOptions): { readonly settings?: unknown }
 	return settings === undefined ? {} : { settings };
 };
 
-/** A spec for a requirement, written as `raw`. */
 const specOf = (requirement: Requirement, raw: string): PackageSpec => ({
 	name: requirement.name,
 	selector:
@@ -257,7 +254,6 @@ const rootTablesOf = (
 	["[build-system].requires", pyproject?.["build-system"]?.requires ?? []],
 ];
 
-/** Why a `pyproject.toml`'s requirement is not bundled, or `undefined` for one that is. */
 const whyNotBundled = (
 	requirement: Requirement | undefined,
 	unindexed: ReadonlySet<string>,
@@ -279,7 +275,6 @@ const dynamicWarnings = (dynamic: ReadonlyArray<string>): Array<string> =>
 			: [],
 	);
 
-/** Whether Poetry declares the project's dependencies and PEP 621 does not. */
 const declaredByPoetry = (pyproject: Pyproject | undefined): boolean =>
 	pyproject?.project?.dependencies === undefined &&
 	Object.keys(pyproject?.tool?.poetry?.dependencies ?? {}).some(

@@ -8,10 +8,9 @@ import type { FlagControlProps } from "./controls";
 import { FileControl } from "./file-control";
 import { useWorkspace } from "./workspace";
 
-/** The modes `--lockfile` accepts, alongside a path. */
+// The form offers the npm modes. The command also accepts Python lockfile modes.
 const LOCKFILE_MODES = ["detect", "off", "npm", "pnpm", "bun"] as const;
 
-/** `--lockfile` takes a mode or a path, so it is a path control with modes beside it. */
 function LockfileControl(props: FlagControlProps) {
 	const { value, isDisabled, onChange, onAttach } = props;
 

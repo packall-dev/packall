@@ -18,8 +18,7 @@ export type PypiFileOptions = {
 
 /**
  * An input file's `settings`, as PyPI's reader gives them and its plugin takes
- * them back. A class, so the plugin tells its own settings from any other
- * value without a cast.
+ * them back.
  */
 export class PypiFileSettings {
 	readonly options: PypiFileOptions;

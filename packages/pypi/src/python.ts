@@ -3,7 +3,6 @@ import * as Result from "effect/Result";
 import type { MarkerEnvironment } from "./marker.js";
 import { admitsSeries, compareVersions, parseSpecifier } from "./versions.js";
 
-/** One interpreter a bundle installs into, as `--python` names it. */
 export type PythonTarget = {
 	/** As it was asked for, and as a bundle's manifest records it: `3.12`, `cp312`. */
 	readonly asked: string;
@@ -53,7 +52,6 @@ const rangeOf = (value: string): ReadonlyArray<PythonTarget> | undefined => {
 	});
 };
 
-/** The targets one `--python` value names, or `undefined` for one that names none. */
 const targetsOf = (value: string): ReadonlyArray<PythonTarget> | undefined => {
 	if (value.toLowerCase() === "all") {
 		return PYTHON_VERSIONS.map((version) => target(version, version));

@@ -68,7 +68,6 @@ export const validatePackageName = (name: string): string | null => {
 	return null;
 };
 
-/** The rules for `@scope/name`, past the ones every name shares. */
 const validateScopedName = (name: string): string | null => {
 	const slash = name.indexOf("/");
 	if (slash === -1) return "scoped name is missing the '/name' part";
@@ -137,7 +136,6 @@ const parseSelector = (raw: string, text: string): Result.Result<Selector, Inval
 
 type InputFileError = InvalidInputFileError | UnrecognizedInputFileError | LockfileError;
 
-/** Whether a reader threw one of the failures it documents, which already names the file. */
 const isInputFileError = (error: unknown): error is InputFileError =>
 	error instanceof Error &&
 	"_tag" in error &&
@@ -147,13 +145,11 @@ const isInputFileError = (error: unknown): error is InputFileError =>
 
 type SelectionError = VersionNotFoundError | NoMatchingVersionsError;
 
-/** Whether `selectVersions` threw one of the failures it documents. */
 const isSelectionError = (error: unknown): error is SelectionError =>
 	error instanceof Error &&
 	"_tag" in error &&
 	(error._tag === "VersionNotFoundError" || error._tag === "NoMatchingVersionsError");
 
-/** Which edges an npm run follows, and which platforms it keeps. */
 export type NpmEcosystemOptions = {
 	/**
 	 * Follow `optionalDependencies`. On by default — this is where per-platform
@@ -176,7 +172,6 @@ export type NpmEcosystemOptions = {
 	readonly platforms: PlatformFilter;
 };
 
-/** npm's keys in the options block of a bundle's manifest. */
 export type NpmManifestOptions = {
 	readonly optionalDependencies: boolean;
 	readonly peerDependencies: boolean;
@@ -211,7 +206,6 @@ const isCount = (value: number | undefined): value is number =>
  * `new NpmEcosystem().parseSpec("react@18.2.0")`.
  */
 export class NpmEcosystem extends Ecosystem<NpmEdgeMetadata, NpmConstraints> {
-	/** npm's id, for code that names the ecosystem without building one. */
 	static readonly id = "npm";
 
 	readonly id = NpmEcosystem.id;

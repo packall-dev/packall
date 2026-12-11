@@ -6,7 +6,6 @@ import type { Packument } from "./registry.js";
 import type { Registries } from "./registry.js";
 import { registryFor } from "./registry.js";
 
-/** A package's metadata, and the registry it came from. */
 export type RegistryAnswer = {
 	readonly packument: Packument;
 	/** The registry that knew the package. It serves every version the run takes. */

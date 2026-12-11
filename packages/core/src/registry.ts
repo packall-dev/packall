@@ -6,7 +6,6 @@ import * as Layer from "effect/Layer";
 import type { HashEncoding } from "./enums/hash-encoding.js";
 import type { BundlerError } from "./errors.js";
 
-/** One checksum a registry published for a file. */
 export type DistHash = {
 	/** The algorithm's name in lower case, with no hyphen: `sha512`. */
 	readonly algorithm: string;
@@ -15,7 +14,6 @@ export type DistHash = {
 	readonly encoding: HashEncoding;
 };
 
-/** One published file: where it lives, what it is called, and how to prove it arrived intact. */
 export type PackageDist = {
 	readonly tarball: string;
 	/**
@@ -90,7 +88,6 @@ export type PackageManifest<EdgeMetadata = unknown, PackageMetadata = unknown> =
 
 /** What one published file says about the dependencies of its version. */
 export type FileMetadata<EdgeMetadata = unknown> =
-	/** The version's edges, as the file declares them. */
 	| { readonly _tag: "Read"; readonly edges: ReadonlyArray<Edge<EdgeMetadata>> }
 	/** The file cannot say without being built, or not in a form the backend reads, and why. */
 	| { readonly _tag: "Unknown"; readonly reason: string };
@@ -100,7 +97,6 @@ export type Packument<EdgeMetadata = unknown, PackageMetadata = unknown> = {
 	readonly name: string;
 	/** `{ latest: "1.2.3", next: "2.0.0-beta.1" }` */
 	readonly distTags: Readonly<Record<string, string>>;
-	/** Every published version, keyed by version string. */
 	readonly versions: Readonly<Record<string, PackageManifest<EdgeMetadata, PackageMetadata>>>;
 };
 
@@ -117,12 +113,7 @@ export declare namespace Registry {
 		 */
 		readonly candidates: (packageName: string) => NonEmptyReadonlyArray<string>;
 
-		/**
-		 * Cheap liveness check, run once before any real work.
-		 *
-		 * This is what turns "hangs forever behind a dead VPN" into a five-second
-		 * error naming the host we could not reach.
-		 */
+		/** A bounded liveness check run once per backend before resolution. */
 		readonly preflight: Effect.Effect<void, BundlerError>;
 
 		/**
@@ -212,7 +203,6 @@ export class Registry extends Context.Service<Registry, Registry.Service>()(
 export declare namespace Registries {
 	/** The registry backends of a run, by the id of the ecosystem each serves. */
 	export type Service = {
-		/** The backend that fetches the packages of the ecosystem with this id, when the run has one. */
 		readonly of: (ecosystem: string) => Registry.Service | undefined;
 	};
 }

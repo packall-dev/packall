@@ -10,7 +10,6 @@ export type LockedEdge<Metadata = unknown> = Edge<Metadata> & {
 	readonly version: string;
 };
 
-/** One package pinned by a lockfile. */
 export type LockedPackage<Metadata = unknown> = {
 	readonly name: string;
 	readonly version: string;
@@ -45,7 +44,6 @@ export type LockedTree<Metadata = unknown> = {
 	readonly importer?: string | undefined;
 	/** Every pinned package, keyed by `name@version`. */
 	readonly packages: ReadonlyMap<string, LockedPackage<Metadata>>;
-	/** The project's direct dependencies. */
 	readonly roots: ReadonlyArray<LockedRoot<Metadata>>;
 	/** Entries that were recognised but cannot be fetched from a registry. */
 	readonly warnings: ReadonlyArray<string>;

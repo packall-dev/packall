@@ -16,6 +16,7 @@ import { emptyNpmrc, parseNpmrc, strictTls, TransportFailureVisibility } from "@
 import { Npmrc } from "@packall/npm/command";
 import type { Writer } from "./console.js";
 
+// A user-agent header can trigger a CORS preflight that the public registries reject.
 const withoutUserAgent = Layer.effect(HttpClient.HttpClient)(
 	Effect.gen(function* () {
 		const client = yield* HttpClient.HttpClient;
@@ -23,45 +24,17 @@ const withoutUserAgent = Layer.effect(HttpClient.HttpClient)(
 	}),
 );
 
-/**
- * `fetch`, which is the only transport a browser has.
- *
- * **Trace propagation is switched off, and it has to be.** `HttpClient`
- * propagates W3C trace context by default, adding `traceparent` and `b3`
- * headers to every request. Neither is CORS-safelisted, so their presence turns
- * a plain `GET` into a *preflighted* one — and `registry.npmjs.org` does not
- * answer the `OPTIONS` preflight, so every request fails with a bare "Failed to
- * fetch" that names nothing. The registry is reachable and the URL is right;
- * the headers are what it refuses.
- *
- * Worth knowing because the symptom points nowhere near the cause: the same
- * request without those two headers succeeds, which makes it look like the
- * transport rather than the tracer.
- *
- * It costs nothing here — there is no collector on the other end of a browser
- * tab to correlate spans with.
- *
- * **`user-agent` is dropped for the same reason.** Every command sets one, and it
- * is not CORS-safelisted either: a browser that sends it preflights the
- * request, and neither `registry.npmjs.org`, `pypi.org` nor
- * `files.pythonhosted.org` allows the header in its answer. Chromium already
- * leaves it out of a `fetch`, so a run there loses nothing it sent.
- *
- * The options are accepted and ignored, both of them, and for the same reason:
- * they configure a connection, and `fetch` does not let a page near one. On Node
- * `requestTimeoutMs` bounds the *connect* phase through the dispatcher, and
- * `tls` decides what the socket trusts; here there is only whole-request abort,
- * which the registry backend already applies, and the browser's own trust store,
- * which is not ours to argue with.
- */
+/** Uses the browser's trust store and leaves request deadlines to the registry backend. */
 export const layerTransport: Layer.Layer<Transport> = Layer.succeed(Transport)({
 	layerFor: () =>
 		withoutUserAgent.pipe(
 			Layer.provide(FetchHttpClient.layer),
+			// Trace headers trigger a CORS preflight. npmjs rejects it and fetch
+			// reports a generic failure before the registry receives the GET.
 			Layer.provideMerge(Layer.succeed(HttpClient.TracerPropagationEnabled)(false)),
 		),
 	canProbeRoot: false,
-	// `registry.npmjs.org` exposes no header to a page, `Content-Range` included.
+	// npmjs does not expose `Content-Range` to pages, so npm cannot probe tarball sizes.
 	readsEveryHeader: false,
 	// A rejected fetch may hide an HTTP response; see notes/traps.md.
 	failureVisibility: TransportFailureVisibility.Opaque,

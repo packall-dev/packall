@@ -9,9 +9,8 @@ const sdk = join(output, "effect-typescript");
 const target = dirname(getExePath());
 
 mkdirSync(output, { recursive: true });
-// A junction needs no administrator privileges on Windows. The SDK's standard
-// library files stay beside its compiler.
 if (lstatSync(sdk, { throwIfNoEntry: false })?.isSymbolicLink()) {
 	unlinkSync(sdk);
 }
+// A junction needs no administrator privileges on Windows and keeps the SDK together.
 symlinkSync(target, sdk, "junction");

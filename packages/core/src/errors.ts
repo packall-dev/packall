@@ -59,10 +59,7 @@ export class InvalidInputFileError extends BundlerErrorBase {
 	}
 }
 
-/**
- * An input file's content is neither a package.json nor a lockfile. A list of
- * specs is such a file, and `readSpecFile` reads it.
- */
+/** The selected ecosystem did not recognise the input. The caller can use this to suggest another reader. */
 export class UnrecognizedInputFileError extends BundlerErrorBase {
 	readonly _tag = "UnrecognizedInputFileError" as const;
 	readonly path: string;
@@ -358,7 +355,6 @@ export class VersionConflictError extends BundlerErrorBase {
 	}
 }
 
-/** `text` with its first letter in upper case. */
 const capitalized = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** At most this many platforms are named as fitting the limit. */
@@ -401,7 +397,6 @@ const fittingPlatforms = (files: PlatformFiles, limit: number): string => {
  */
 export class PlatformThresholdError extends BundlerErrorBase {
 	readonly _tag = "PlatformThresholdError" as const;
-	/** What was measured, the threshold included. */
 	readonly files: PlatformFiles;
 	readonly narrowings: ReadonlyArray<string>;
 	constructor(files: PlatformFiles, narrowings: ReadonlyArray<string> = []) {

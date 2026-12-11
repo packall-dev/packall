@@ -32,7 +32,6 @@ export const availablePlatforms = (
 	return [...found].toSorted();
 };
 
-/** What the platform question settled. */
 export type PlatformChoice = {
 	readonly platforms: PlatformFilter;
 	/** Whether the run asked about the bundle's size, which then needs no warning. */

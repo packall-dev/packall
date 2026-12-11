@@ -20,7 +20,6 @@ export declare namespace Transport {
 		readonly tls: TlsSettings;
 	};
 
-	/** The HTTP backend. */
 	export type Service = {
 		/**
 		 * A client whose waits are bounded by `requestTimeoutMs`, trusting what

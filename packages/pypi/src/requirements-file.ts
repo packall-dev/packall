@@ -4,7 +4,6 @@ import type { Requirement } from "./requirement.js";
 import { parseRequirement } from "./requirement.js";
 import { parseSpecifier } from "./versions.js";
 
-/** One requirement a requirements file names, with the hashes its line lists. */
 export type RequirementLine = {
 	readonly requirement: Requirement;
 	/** The requirement as written, without the options after it. */
@@ -13,7 +12,6 @@ export type RequirementLine = {
 	readonly hashes: ReadonlyArray<string>;
 };
 
-/** What a requirements file and the files it includes name. */
 export type RequirementsFile = {
 	/** The requirements of the file and of each file `-r` includes. */
 	readonly requirements: ReadonlyArray<RequirementLine>;
@@ -50,7 +48,6 @@ const linesOf = (file: string, content: string): ReadonlyArray<Line> => {
 	return lines;
 };
 
-/** A value without the quotes around it: `"deps folder/extra.txt"`. */
 const unquoted = (value: string): string => value.replace(/^(["'])(.*)\1$/, "$2");
 
 /** An option line split into its option and its value: `-r base.txt`, `--index-url=https://…`. */
@@ -104,7 +101,6 @@ const isPathOrUrl = (text: string): boolean =>
 	URL_START_RE.test(text) ||
 	(ARCHIVE_RE.test(text) && !text.includes("@"));
 
-/** What reading one line gave: a requirement, a warning, a file to read, or nothing it can read. */
 type Read =
 	| {
 			readonly _tag: "Requirement";

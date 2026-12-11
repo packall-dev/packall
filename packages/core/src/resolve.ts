@@ -43,12 +43,11 @@ export type PackageKey = string;
 
 /** One package, pinned to one version, with every reason it was pulled in. */
 export type ResolvedPackage = {
-	/** The id of the ecosystem the package came from. */
 	readonly ecosystem: string;
 	readonly name: string;
 	readonly version: string;
 	readonly manifest: PackageManifest;
-	/** The registry `manifest` came from, which serves the package's files. */
+	/** The registry that returned `manifest`. The file URLs can point elsewhere. */
 	readonly registry: string;
 	readonly reasons: ReadonlyArray<Reason>;
 	/**
@@ -153,14 +152,12 @@ type Task = {
 export const packageKey = (ecosystem: string, name: string, version: string): PackageKey =>
 	`${ecosystem}:${name}@${version}`;
 
-/** The key of a resolved package. */
 export const keyOf = (pkg: {
 	readonly ecosystem: string;
 	readonly name: string;
 	readonly version: string;
 }): PackageKey => packageKey(pkg.ecosystem, pkg.name, pkg.version);
 
-/** Index of a resolution by package key, for lookups during bundling. */
 export const indexPackages = (resolution: Resolution): ReadonlyMap<PackageKey, ResolvedPackage> =>
 	new Map(resolution.packages.map((pkg) => [keyOf(pkg), pkg]));
 
@@ -523,7 +520,6 @@ type Demand = {
 /** A demand that counts in an installation, and whether every edge on its path from a root is required. */
 type LiveDemand = { readonly demand: Demand; readonly required: boolean };
 
-/** ` for <environment>`, or nothing where the ecosystem names none. */
 const forEnvironment = (environment: string | undefined): string =>
 	environment === undefined ? "" : ` for ${environment}`;
 
@@ -569,7 +565,6 @@ const bestShared = (
 	})[0];
 };
 
-/** A demand as `VersionConflictError` names it. */
 const describeDemand = (ecosystem: Ecosystem, { task, versions }: Demand) => ({
 	from: task.reason._tag === "Root" ? task.reason.spec : task.reason.from,
 	asks: ecosystem.formatSpec(task.name, task.selector, task.features, undefined),
@@ -652,7 +647,6 @@ const requiredWhenReached = (
 const raises = (known: boolean | undefined, required: boolean): boolean =>
 	known === undefined || (known === false && required);
 
-/** What one package's counting demands come to. */
 type Judgement =
 	/** Fewer than two selectors ask, so each edge's best match is all it needs. */
 	| { readonly _tag: "Agreed" }
@@ -710,7 +704,6 @@ type Installation = {
 	readonly live: ReadonlyMap<Demand, boolean>;
 };
 
-/** Each package's counting demands under `live`, by `answerKey`. */
 const liveByPackage = (
 	demands: ReadonlyMap<string, ReadonlyArray<Demand>>,
 	live: ReadonlyMap<Demand, boolean>,
@@ -963,7 +956,6 @@ const stage = (
 	return recordResolved(staged, key, pkg, reason);
 };
 
-/** What one walk holds while it runs, beside the run's shared `state`. */
 type WalkRun = {
 	readonly state: WalkState;
 	readonly environment: string | undefined;
@@ -974,7 +966,6 @@ type WalkRun = {
 	 * for it. Recorded in `state` when the walk completes.
 	 */
 	readonly staged: Map<PackageKey, ResolvedPackage>;
-	/** How many packages this walk resolved that `state` did not hold. */
 	fresh: number;
 	/**
 	 * For an ecosystem that installs one version, every task that produced
@@ -1198,7 +1189,6 @@ type Selection =
 	| {
 			readonly _tag: "Selected";
 			readonly manifests: ReadonlyArray<PackageManifest>;
-			/** The registry the manifests came from. */
 			readonly registry: string;
 	  }
 	/** An optional edge could not resolve the pair. `error` is what a required edge raises. */
@@ -1425,9 +1415,7 @@ type ClosuresByEnvironment = ReadonlyMap<
 	ReadonlyMap<string, ReadonlyArray<PackageKey>>
 >;
 
-/** Which environments the bundle keeps a root's versions in. */
 type Settlement = {
-	/** For each version, the environments the bundle keeps it in. */
 	readonly kept: ReadonlyMap<string, ReadonlyArray<string | undefined>>;
 	/** The environments the root was resolved in that no version is kept in, each with its first reason. */
 	readonly notKept: ReadonlyArray<LeftOutEnvironment>;
@@ -1529,7 +1517,6 @@ const settleEnvironments = (
 	};
 };
 
-/** What resolving one spec came to. */
 type RootOutcome = {
 	readonly root: RootResolution;
 	/** Each package of the root's closure, by key, with the environments it was kept in for the root. */

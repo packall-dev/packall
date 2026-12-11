@@ -11,7 +11,6 @@ import { decodeUvLock } from "../schemas/locks.js";
 import { parseSpecifier, satisfies } from "../versions.js";
 import { bothMarkers, mergeEdges } from "./edges.js";
 
-/** How a `uv.lock` is read. */
 export type UvLockOptions = {
 	/**
 	 * The workspace member whose dependencies are the roots, as its path
@@ -58,7 +57,6 @@ type Entry = {
 	readonly extra?: ReadonlyArray<string> | undefined;
 };
 
-/** One dependency list, and the label its edges carry. */
 type DependencyList = {
 	readonly label: string;
 	readonly optional: boolean;
@@ -72,11 +70,9 @@ type Origin = {
 	readonly visited: ReadonlySet<string>;
 };
 
-/** What reading some edges found: warnings, dependencies the lock does not pin, and projects no index serves. */
 type Found = {
 	readonly warnings: Set<string>;
 	readonly incomplete: Set<string>;
-	/** The edges to projects no index serves, which are not bundled. */
 	readonly unbundled: Array<LockedEdge<PypiEdgeMetadata>>;
 };
 
@@ -92,7 +88,6 @@ type Graph = {
 	readonly found: Found;
 };
 
-/** A registry project's locked package, and what reading its edges found. */
 type Pinned = { readonly pkg: LockedPackage<PypiEdgeMetadata>; readonly found: Found };
 
 /**

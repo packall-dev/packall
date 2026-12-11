@@ -39,13 +39,11 @@ import { parseProjectPage } from "./project-page.js";
 /** The index a run asks when it names none. */
 export const DEFAULT_INDEX = "https://pypi.org/simple/";
 
-/** How long one request may take, in milliseconds, when the options name no ceiling. */
 const DEFAULT_REQUEST_TIMEOUT_MS = 10_000;
 
 /** The media type of a PEP 691 JSON page. */
 export const SIMPLE_JSON = "application/vnd.pypi.simple.v1+json";
 
-/** Configuration for the PyPI backend. */
 export type PypiRegistryOptions = {
 	/**
 	 * The Simple API indexes to ask for a project, in order. The engine asks
@@ -53,9 +51,9 @@ export type PypiRegistryOptions = {
 	 * Defaults to `DEFAULT_INDEX` alone.
 	 */
 	readonly indexes?: ReadonlyArray<string> | undefined;
-	/** Ceiling on a single request. */
+	/** Deadline for response headers, in milliseconds. Defaults to 10,000. */
 	readonly requestTimeoutMs?: number | undefined;
-	/** Shorter ceiling on the preflight check, so a dead network is reported quickly. */
+	/** Defaults to the lower of `requestTimeoutMs` and the default preflight ceiling. */
 	readonly preflightTimeoutMs?: number | undefined;
 	/** Attempts after the first for a failure worth repeating. Defaults to 3. */
 	readonly retries?: number | undefined;
@@ -90,7 +88,7 @@ export type PypiRegistryService = Omit<Registry.Service, "packument" | "metadata
 	) => Effect.Effect<FileMetadata<PypiEdgeMetadata>, BundlerError>;
 };
 
-/** `index` with the one trailing `/` a project's path is appended to. */
+/** Appends a trailing slash when missing so the project name can be appended. */
 export const normalizeIndex = (index: string): string =>
 	index.endsWith("/") ? index : `${index}/`;
 
@@ -117,7 +115,6 @@ const describe = (cause: unknown): string =>
 /** `METADATA` in a wheel: in its one `.dist-info` directory, at the top. */
 const WHEEL_METADATA_RE = /^[^/]+\.dist-info\/METADATA$/;
 
-/** `Range` for a `ByteRange`. */
 const rangeHeader = (range: ByteRange): string =>
 	range._tag === "Suffix" ? `bytes=-${range.length}` : `bytes=${range.start}-${range.end}`;
 

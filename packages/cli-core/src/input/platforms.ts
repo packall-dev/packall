@@ -6,7 +6,6 @@ import { platformTagsOf } from "../help.js";
 import type { EcosystemPlugin } from "../plugin.js";
 import { InputError } from "./input-error.js";
 
-/** What reading `--platform` needs of each of a command's plugins. */
 type PlatformReader = Pick<EcosystemPlugin, "id" | "help" | "readsPlatform">;
 
 /**

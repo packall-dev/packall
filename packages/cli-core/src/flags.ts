@@ -2,7 +2,6 @@ import { Argument, Flag } from "effect/cli";
 
 import type { FlagDescriptor, SharedDescriptors, specsDescriptorFor } from "./descriptors.js";
 
-/** The description, alias and metavar every flag shares. */
 const common =
 	<A>(descriptor: FlagDescriptor) =>
 	(flag: Flag.Flag<A>): Flag.Flag<A> => {
@@ -87,7 +86,6 @@ const directoryFlag = (descriptor: Descriptor<"Directory">): Flag.Flag<string> =
 		Flag.withDefault(descriptor.type.default),
 	);
 
-/** The parser for a command's positional specs. */
 export const specsArgumentFor = (descriptor: ReturnType<typeof specsDescriptorFor>) =>
 	Argument.String(descriptor.name).pipe(
 		Argument.withMetavar(descriptor.metavar),

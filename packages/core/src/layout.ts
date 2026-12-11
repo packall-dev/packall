@@ -4,7 +4,6 @@ import { ecosystemOf } from "./ecosystem/ecosystems.js";
 import { Layout } from "./enums/layout.js";
 import type { PackageDist, PackageManifest } from "./registry.js";
 
-/** A package at one version, and the ecosystem whose rules name its files. */
 type PackageIdentity = {
 	readonly ecosystem: string;
 	readonly name: string;
@@ -17,7 +16,6 @@ export const MANIFEST_FILE = "bundle-manifest.json";
 /** File name of the short import guide that ships inside every bundle. */
 export const README_FILE = "IMPORT.md";
 
-/** The extension of an archive the engine builds. */
 const ARCHIVE_EXTENSION = ".tgz";
 
 /**
@@ -34,7 +32,6 @@ export const nestsByEcosystem = (
 	packages: ReadonlyArray<{ readonly ecosystem: string }>,
 ): boolean => new Set(packages.map((pkg) => pkg.ecosystem)).size > 1;
 
-/** `path` under the directory named for `ecosystem` when `nested`, and as it is otherwise. */
 const placed = (ecosystem: string, path: string, nested: boolean): string =>
 	nested ? `${ecosystem}/${path}` : path;
 

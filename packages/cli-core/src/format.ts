@@ -48,7 +48,6 @@ const quantize = (ms: number): number => {
 export const seconds = (ms: number): string =>
 	`${Number.isFinite(ms) ? Math.max(0, Math.floor(ms / SECOND)) : 0}s`;
 
-/** `pluralize(1, "package")` -> `"1 package"`. */
 export const pluralize = (count: number, singular: string, plural = `${singular}s`): string =>
 	`${count} ${count === 1 ? singular : plural}`;
 
@@ -82,7 +81,6 @@ export const fit = (value: string, width: number): string => {
 	return value.length < width ? value.padEnd(width) : truncateStart(value, width);
 };
 
-/** Estimates remaining time from a completion rate. */
 export const eta = (completed: number, total: number, elapsedMs: number): string | undefined => {
 	if (completed <= 0 || total <= completed || elapsedMs <= 0) return;
 	const perItem = elapsedMs / completed;

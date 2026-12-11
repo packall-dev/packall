@@ -43,5 +43,4 @@ export declare namespace Npmrc {
 	};
 }
 
-/** Service tag for `.npmrc` resolution. */
 export class Npmrc extends Context.Service<Npmrc, Npmrc.Service>()("@packall/npm/Npmrc") {}

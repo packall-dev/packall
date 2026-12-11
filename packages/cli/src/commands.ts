@@ -9,7 +9,6 @@ const packall = {
 	default: npmPlugin.id,
 } as const;
 
-/** The root command: `packall`, which bundles from every ecosystem. */
 export const bundleCommand = makeBundleCommand(packall);
 
 /** The flags of `packall`, by the key each parsed value is read under. */

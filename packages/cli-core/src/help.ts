@@ -1,4 +1,3 @@
-/** What a command's `--help` and its refusals say about one ecosystem. */
 export type EcosystemHelp = {
 	/** The ecosystem as a sentence names it: `npm` in "Bundle npm packages". */
 	readonly name: string;
@@ -49,7 +48,6 @@ export type EcosystemHelp = {
 	readonly narrowEnvironments?: string | undefined;
 };
 
-/** An ecosystem's id, and what help says about it. */
 export type HelpSource = { readonly id: string; readonly help: EcosystemHelp };
 
 /** A command's ecosystems, the one a spec with no prefix belongs to first. */

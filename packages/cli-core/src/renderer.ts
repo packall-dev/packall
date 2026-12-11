@@ -61,7 +61,6 @@ type PhaseState = {
 	readonly current: string;
 };
 
-/** Consumes progress events and renders them. */
 export class ProgressRenderer {
 	private readonly options: Required<Omit<ProgressRenderer.Options, "write" | "now">> & {
 		readonly write: (text: string) => void;
@@ -82,7 +81,6 @@ export class ProgressRenderer {
 	private lineIsDirty = false;
 	/** Frames drawn by the timer; the spinner reads its glyph from this. */
 	private ticks = 0;
-	/** Set while the animation is running. */
 	private stopTicking: (() => void) | undefined;
 	private state: PhaseState = {
 		resolved: 0,
@@ -109,7 +107,6 @@ export class ProgressRenderer {
 		};
 	}
 
-	/** Everything collected but not yet shown. */
 	get collectedWarnings(): ReadonlyArray<string> {
 		return this.warnings;
 	}

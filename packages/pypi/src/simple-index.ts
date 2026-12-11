@@ -13,7 +13,6 @@ export const simplePath = (name: string, dist: PackageDist): string =>
 /** Orders two strings by code unit, the same on every host. */
 const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
-/** `text` with the characters HTML gives a meaning written as references. */
 const escaped = (text: string): string =>
 	text
 		.replaceAll("&", "&amp;")
@@ -55,7 +54,6 @@ const hashFragment = (hashes: ReadonlyArray<DistHash>): string => {
 	return "";
 };
 
-/** A project page's link to one file, relative to the page. */
 const fileLink = (manifest: PypiManifest, dist: PackageDist): string => {
 	const requiresPython = manifest.metadata.requiresPython[dist.tarball] ?? "";
 	const attribute =
@@ -65,10 +63,9 @@ const fileLink = (manifest: PypiManifest, dist: PackageDist): string => {
 };
 
 /**
- * A PEP 503 index of `manifests`: a root page linking each project's page,
- * and a page for each project linking its files, which sit beside it. Every
- * link is relative, so the index works wherever its directory is placed, and
- * each link to a file carries the file's sha256 and its `requires-python`.
+ * Links are relative so the PEP 503 index works from a directory or a web
+ * server. File links carry `requires-python` when supplied and the first
+ * supported digest, preferring SHA-256.
  */
 export const simpleIndex = (manifests: ReadonlyArray<PypiManifest>): ReadonlyArray<IndexFile> => {
 	const projects = new Map<string, Array<{ manifest: PypiManifest; dist: PackageDist }>>();

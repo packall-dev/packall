@@ -82,9 +82,7 @@ export type InputFileOptions = {
 	readonly included?: ((from: string, path: string) => IncludedFile | undefined) | undefined;
 };
 
-/** One file name an ecosystem's lockfiles are written under. */
 export type LockfileName = {
-	/** The file name: `package-lock.json`. */
 	readonly name: string;
 	/**
 	 * The tool that writes the file, which is also the `--lockfile` value that
@@ -93,7 +91,6 @@ export type LockfileName = {
 	readonly format: string;
 };
 
-/** How a selector is narrowed to versions. */
 export type VersionSelection = {
 	/** Take every version a range admits, and not only the best. */
 	readonly all: boolean;
@@ -114,7 +111,6 @@ export type VersionSelection = {
 	readonly environment?: string | undefined;
 };
 
-/** What an edge points at, once its ecosystem has read the requirement. */
 export type EdgeTarget =
 	/**
 	 * A package a registry serves. `name` is the edge's own unless the
@@ -418,7 +414,6 @@ export abstract class Ecosystem<EdgeMetadata = unknown, PackageMetadata = unknow
 		return !edge.optional;
 	}
 
-	/** Reads an edge's requirement as the package and selector to resolve. */
 	abstract edgeTarget(edge: Edge<EdgeMetadata>): EdgeTarget;
 
 	/**
