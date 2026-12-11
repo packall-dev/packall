@@ -123,6 +123,10 @@ describe("a requirements file", () => {
 			"requirements.txt:1: private @ https://<redacted>@files.example/private.whl is a direct reference, which no index serves — not bundled",
 		],
 		[
+			"-e https:\\\\user:dummy@git.example/app.git",
+			"requirements.txt:1: -e https:\\\\<redacted>@git.example/app.git is an editable install, which no index serves — not bundled",
+		],
+		[
 			"-e https://user:p@ss word@git.example/app.git",
 			"requirements.txt:1: -e https://<redacted>@git.example/app.git is an editable install, which no index serves — not bundled",
 		],
