@@ -16,6 +16,18 @@ pnpm install
 
 Run every command from the repository root, through pnpm.
 
+For Effect hovers, completions, navigation and refactors, run `pnpm run setup:editor` before opening
+the workspace in VS Code. Then install the recommended TypeScript 7 extension, open a TypeScript
+file, and accept the prompt to use the workspace SDK. If VS Code is already open, run
+**Developer: Reload Window** after setup.
+
+If VS Code saved the stock SDK path, restore `"js/ts.tsdk.path": "./out/effect-typescript"` in
+`.vscode/settings.json` and reload the window. To select the SDK manually, run
+**TypeScript: Select TypeScript Version…** and choose **Use Workspace Version** for `out/effect-typescript`.
+
+Run setup again after updating TypeScript or `@effect/tsgo`, then reload VS Code. Builds and type
+checks use the standard TypeScript compiler.
+
 ## Before you open a merge request
 
 ```bash
@@ -25,6 +37,10 @@ pnpm verify
 This runs `check`, `test`, `lint` and `fmt:check` in that order, stopping at the first failure,
 and it is the same command CI runs. Lint warnings do not fail it, but the tree has none, so do not
 add any.
+
+`pnpm run lint` runs the repository's stock Oxlint and the Effect rules. Run
+`pnpm run lint:effect` for just the Effect pass. The Oxc editor extension and `pnpm run lint:fix`
+use the stock lint configuration.
 
 If `fmt:check` fails, format only the files you changed with `pnpm exec oxfmt <path>…`, then read
 the diff: the formatter also sorts imports.
