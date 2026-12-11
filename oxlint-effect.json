@@ -1,0 +1,21 @@
+{
+	"$schema": "./scripts/effect-lint/node_modules/@effect/tsgo/oxlint-schema.json",
+	"plugins": ["effecttsgo"],
+	"options": {
+		"typeAware": true
+	},
+	// Select Effect rules explicitly. The stock pass owns category-based lint.
+	"categories": {
+		"correctness": "off"
+	},
+	"rules": {
+		"effecttsgo/floating-effect": "error",
+		"effecttsgo/floating-effect-in-vitest": "error",
+		"effecttsgo/lazy-effect": "warn",
+		"effecttsgo/lazy-promise-in-effect-sync": "warn",
+		"effecttsgo/missing-star-in-yield-effect-gen": "error",
+		"effecttsgo/return-effect-in-gen": "warn"
+	},
+	// Match the stock config's exclusions for agent tools and scratch checkouts.
+	"ignorePatterns": ["_/**", ".agents/**", ".claude/**"]
+}

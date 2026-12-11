@@ -21,6 +21,13 @@
 		"verbatimModuleSyntax": true,
 		"skipLibCheck": true,
 		"esModuleInterop": true,
-		"forceConsistentCasingInFileNames": true
+		"forceConsistentCasingInFileNames": true,
+		"plugins": [
+			{
+				"name": "@effect/language-service",
+				"diagnostics": false,
+				"allowedUnstableApis": ["effect/cli"]
+			}
+		]
 	}
 }
