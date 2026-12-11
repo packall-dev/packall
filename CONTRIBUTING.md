@@ -16,11 +16,17 @@ pnpm install
 
 Run every command from the repository root, through pnpm.
 
-For Effect hovers, completions, navigation and refactors in VS Code, install the recommended
-TypeScript 7 extension, run `pnpm run setup:editor`, then accept the prompt to use the workspace
-TypeScript version. Run the setup again after updating TypeScript or `@effect/tsgo` and reload the
-editor. The setup links the workspace Effect SDK under `out/`. Builds and type checks use the
-standard TypeScript compiler.
+For Effect hovers, completions, navigation and refactors, run `pnpm run setup:editor` before opening
+the workspace in VS Code. Then install the recommended TypeScript 7 extension, open a TypeScript
+file, and accept the prompt to use the workspace SDK. If VS Code is already open, run
+**Developer: Reload Window** after setup.
+
+If VS Code saved the stock SDK path, restore `"js/ts.tsdk.path": "./out/effect-typescript"` in
+`.vscode/settings.json` and reload the window. To select the SDK manually, run
+**TypeScript: Select TypeScript Version…** and choose **Use Workspace Version** for `out/effect-typescript`.
+
+Run setup again after updating TypeScript or `@effect/tsgo`, then reload VS Code. Builds and type
+checks use the standard TypeScript compiler.
 
 ## Before you open a merge request
 

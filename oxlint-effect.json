@@ -1,5 +1,5 @@
 {
-	"$schema": "./node_modules/@effect/tsgo/oxlint-schema.json",
+	"$schema": "./scripts/effect-lint/node_modules/@effect/tsgo/oxlint-schema.json",
 	"plugins": ["effecttsgo"],
 	"options": {
 		"typeAware": true
@@ -15,5 +15,7 @@
 		"effecttsgo/lazy-promise-in-effect-sync": "warn",
 		"effecttsgo/missing-star-in-yield-effect-gen": "error",
 		"effecttsgo/return-effect-in-gen": "warn"
-	}
+	},
+	// Match the stock config's exclusions for agent tools and scratch checkouts.
+	"ignorePatterns": ["_/**", ".agents/**", ".claude/**"]
 }

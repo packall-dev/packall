@@ -16,7 +16,7 @@ const { error, status } = spawnSync(
 		wrapper,
 		"oxlint",
 		"--config",
-		"oxlint.json",
+		join(root, "oxlint-effect.json"),
 		"--ignore-path",
 		join(root, ".gitignore"),
 		...process.argv.slice(2),
