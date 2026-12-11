@@ -1578,6 +1578,70 @@ replaces each project page it writes, so a version the earlier run wrote stays o
 the page; `--force` or the prompt already guards the manifest and the guide beside it. The index
 does not mark a yanked version.
 
+**Item 21 settled how the backend reads an index that serves HTML.**
+
+- **The backend asks for JSON first and reads HTML where the index answers with it.** It sends
+  the `Accept` the spec's own client sends,
+  `application/vnd.pypi.simple.v1+json, application/vnd.pypi.simple.v1+html;q=0.2, text/html;q=0.01`,
+  and reads the answer by its `Content-Type`: `v1+json` as PEP 691, `v1+html` and its alias
+  `text/html` as PEP 503, and any other type is refused, naming it. On 2026-12-11 pypi.org answered
+  that `Accept` with `v1+json`, `v1+html` alone with `v1+html`, and `text/html` alone with
+  `text/html`. The value is 96 bytes with no byte the Fetch standard calls CORS-unsafe, so a page
+  still asks for a project without a preflight, and a test holds the backend to both.
+- **An HTML page becomes the JSON page that lists the same files, and `parseProjectPage` reads
+  it,** so versions, spellings, yanked versions, `requires-python`, sidecars and file names follow
+  one path. An anchor with an `href` is a file, named by its URL's last segment, percent-decoded,
+  as pip and uv name it, not by the anchor's text, which the spec requires to match. Its URL is read
+  against the first `<base href>`, or else the URL that answered, so a redirect moves relative links
+  with the page. The fragment leaves the URL and becomes the file's hash where it names an algorithm
+  `hashlib` guarantees and a hex digest, so `#egg=` is not one. `data-requires-python`,
+  `data-yanked`, with a reason or without, and `data-core-metadata`, or `data-dist-info-metadata`
+  where it is absent, become their JSON keys. A `data-core-metadata` with no hash reports a sidecar
+  with no digests, and `false` reports none. The `pypi:repository-version` meta tag is the page's API
+  version, 1.0 without one, and a major other than 1 is refused, as JSON's is.
+- **Missing, empty and unreadable stay three answers.** A 404 is `PackageNotFoundError` in either
+  format. A page with no anchor to a file of the project is a project with no versions. A body that
+  holds no HTML element, empty or plain text, is "not a PEP 503 project page".
+- **The parser is the package's own, with no dependency,** so the main entry stays browser-safe and
+  the bundle carries no HTML library. It finds start tags as an HTML parser does: comments, doctypes
+  and end tags are skipped, and so is the text of `script`, `style`, `textarea` and `title`; names
+  are read in any case, a repeated attribute keeps its first value, and a value may be quoted either
+  way or bare. It decodes numeric references and `&amp;`, `&lt;`, `&gt;`, `&quot;`, `&apos;` and
+  `&nbsp;`, and leaves any other named reference as written.
+- **An HTML page gives no size, so the size probe answers for it.** `size` asks the file's host with
+  `bytes=0-0`, as item 16c's probe does for a JSON page without `size`. A wheel without a sidecar
+  now asks for its size the same way before its first ranged read, so that read asks for no more
+  than the file holds. That closes item 12's gap on Node and on any host that exposes
+  `Content-Range`: requests' 64,928-byte wheel, which got 416, is read in two requests. The size is
+  kept, so measuring the threshold does not ask again.
+- **The fixture is pypi.org's own HTML page for requests,** recorded on 2026-12-11 by
+  `record-index.mjs` for a project marked `"html": true` in `projects.json`, trimmed to the anchors
+  of 2.32.3 and otherwise byte for byte. A test reads it to the same versions, files, digests,
+  `requires-python` and sidecars as the JSON page, without sizes, and another reads back the
+  `simple/` page item 19 writes, at the URL it would be served from. The fake index serves an HTML
+  project as `v1+html`, or as `text/html` to a request that names only that, and 406 otherwise.
+- **No conformance recording moved,** and the walk did not change, so nothing was timed.
+
+Two things were not observed. No private index was reached: m.devpi.net, the public devpi,
+answered 402 on 2026-12-11, and `releases.jfrog.io` serves no public PyPI repository, so whether
+devpi and Artifactory serve PEP 691 JSON, and expose `Content-Range` to a page, stays open in § 8.
+The backend needs neither: it reads either format, and a size it cannot read is unknown. No
+browser was run. In one, an HTML index works as far as its CORS headers allow. The page needs
+`access-control-allow-origin`. The size probe's `bytes=0-0` is a CORS-safelisted `Range`, so it
+sends no preflight; a wheel's suffix read, `bytes=-65557`, is not, and needs a preflight the host
+allows. Either answer is usable only where the host exposes `Content-Range`. Where it does not, a
+206 names no range, so the size is unknown, the suffix read goes on without one, and a small wheel
+without a sidecar is read from its sdist, as before; a test holds that path. A browser that rejects
+a request outright takes the transport's failure path instead.
+
+These gaps are this item's own. An anchor's text is not checked against its URL. A repository
+version newer than 1.x's last minor is not warned of, as the spec asks, in either format. A login
+page an index serves as `text/html` with a 200 reads as a project with no versions, as pip reads
+it. A named reference other than the six is left undecoded. A wheel without a sidecar on a page
+without sizes costs one request more. The contents of a `<template>`, which HTML keeps out of the
+document, are read as if they were in it, so a `<base>` or an anchor inside one counts. PEP 708's tracks and alternate locations, PEP 740's
+provenance and PEP 792's project status are read in neither format.
+
 ### Phase 5 — surface, a release blocker
 
 | #   | Lands                                                                                                                                          |
@@ -1627,6 +1691,11 @@ the second announcement.
 | A Node 22 CI job, so the lower `engines` bound is tested                                                                                                              | item 7 follow-up |
 | Does `effect/Graph` hold the resolution more simply than the package list, with the same `tree`? A throwaway branch answers it and reports its timings beside today's | before item 6d   |
 | The catch-all's spelling: `*=` needs quoting in zsh and `all=` does not; both may be accepted                                                                         | item 6g          |
+
+**Whether private indexes expose `Content-Range` to a page, and whether devpi and Artifactory serve
+PEP 691 JSON, is not answered.** Item 21 reached neither: the public devpi answered 402 and no
+public Artifactory PyPI repository was found. The backend reads JSON or HTML, and counts a size it
+cannot read as unknown, so neither answer blocks a run. § 7 under item 21 has what was tried.
 
 **Whether the size probe covers npm platform packages is answered: it does, from `Content-Range`, and only where their bounds cross the threshold.** § 7 under item 16c has the measurements.
 

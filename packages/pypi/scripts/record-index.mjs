@@ -11,6 +11,10 @@
 // version keeps its recorded entries and `_last-serial`, so every hash in it
 // dates from the day its file was recorded.
 //
+// A project with `"html": true` also keeps the index's PEP 503 HTML page as
+// `index.html`, trimmed to the anchors of the listed versions and otherwise
+// byte for byte. It is recorded once: to add a version to it, delete it first.
+//
 // Format what it writes with `pnpm exec oxfmt packages/pypi/test/__fixtures__`.
 
 import { createHash } from "node:crypto";
@@ -21,6 +25,7 @@ import { fileURLToPath } from "node:url";
 
 const INDEX = "https://pypi.org/simple/";
 const ACCEPT = "application/vnd.pypi.simple.v1+json";
+const ACCEPT_HTML = "application/vnd.pypi.simple.v1+html";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixtureDir = join(here, "..", "test", "__fixtures__");
@@ -29,11 +34,12 @@ const wanted = JSON.parse(await readFile(join(fixtureDir, "projects.json"), "utf
 
 await Promise.all(Object.entries(wanted).map(([name, spec]) => record(name, spec)));
 
-async function record(name, { versions, files, metadata }) {
+async function record(name, { versions, files, metadata, html = false }) {
 	const dir = join(fixtureDir, name);
 	await mkdir(dir, { recursive: true });
 	const page = await recordPage(name, versions, join(dir, "index.json"));
 	await Promise.all([
+		...(html ? [recordHtmlPage(name, versions, join(dir, "index.html"))] : []),
 		...files.map(async (filename) => {
 			const entry = entryOf(page, name, filename);
 			await capture(join(dir, filename), entry.url, entry.hashes.sha256);
@@ -60,6 +66,20 @@ async function recordPage(name, versions, file) {
 	await writeFile(file, `${JSON.stringify(page, null, "\t")}\n`);
 	console.log(`${name}: ${missing.join(", ")}`);
 	return page;
+}
+
+/** The index's HTML page, with only the anchors of `versions`, unless it is recorded already. */
+async function recordHtmlPage(name, versions, file) {
+	if (existsSync(file)) return;
+	const response = await fetch(`${INDEX}${name}/`, { headers: { accept: ACCEPT_HTML } });
+	if (!response.ok) throw new Error(`${name}: HTTP ${response.status}`);
+	// The index writes each anchor on a line of its own.
+	const lines = (await response.text()).split("\n").filter((line) => {
+		const [, filename] = /^<a href="[^"#]*\/([^/"#]+)[#"]/.exec(line) ?? [];
+		return filename === undefined || versions.includes(versionOf(filename));
+	});
+	await writeFile(file, lines.join("\n"));
+	console.log(`${name}: index.html`);
 }
 
 function entryOf(page, name, filename) {

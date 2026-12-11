@@ -3,6 +3,7 @@ import * as Digest from "effect/crypto/Digest";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
+import type * as HttpClientError from "effect/http/HttpClientError";
 import type * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as Layer from "effect/Layer";
 import * as Schedule from "effect/Schedule";
@@ -27,6 +28,7 @@ import {
 	TransportFailureVisibility,
 	verifyIntegrity,
 } from "@packall/core";
+import { readHtmlPage } from "./html-page.js";
 import type { PypiEdgeMetadata } from "./metadata/core-metadata.js";
 import { readCoreMetadata } from "./metadata/core-metadata.js";
 import { readPkgInfo } from "./metadata/sdist.js";
@@ -43,6 +45,13 @@ const DEFAULT_REQUEST_TIMEOUT_MS = 10_000;
 
 /** The media type of a PEP 691 JSON page. */
 export const SIMPLE_JSON = "application/vnd.pypi.simple.v1+json";
+
+/** The media type of a PEP 503 HTML page. `text/html` is its alias. */
+const SIMPLE_HTML = "application/vnd.pypi.simple.v1+html";
+
+// The `Accept` the spec's own client sends. It stays a CORS-safelisted value, under 128 bytes
+// with no byte the Fetch standard calls unsafe, so a page asks for a project without a preflight.
+const PAGE_ACCEPT = `${SIMPLE_JSON}, ${SIMPLE_HTML};q=0.2, text/html;q=0.01`;
 
 export type PypiRegistryOptions = {
 	/**
@@ -104,6 +113,42 @@ const isTransient = (error: BundlerError): boolean => {
 			return false;
 	}
 };
+
+/** The Simple API's two formats for a project's page. */
+const PageFormat = { Json: "json", Html: "html" } as const;
+type PageFormat = (typeof PageFormat)[keyof typeof PageFormat];
+
+const specByFormat = {
+	[PageFormat.Json]: "PEP 691",
+	[PageFormat.Html]: "PEP 503",
+} as const satisfies Record<PageFormat, string>;
+
+/** Why a page's body could not be read, by its format. */
+const unreadableByFormat = {
+	[PageFormat.Json]: "response was not valid JSON",
+	[PageFormat.Html]: "could not read the response body",
+} as const satisfies Record<PageFormat, string>;
+
+/** The format a page's media type names, or `undefined` for one the backend does not read. */
+const formatOf = (type: string): PageFormat | undefined =>
+	type === SIMPLE_JSON
+		? PageFormat.Json
+		: type === SIMPLE_HTML || type === "text/html"
+			? PageFormat.Html
+			: undefined;
+
+/**
+ * `project`'s page in `format`, as the PEP 691 JSON `parseProjectPage` reads.
+ * A relative file URL in HTML is read against the page that answered.
+ */
+const readPage = (
+	response: HttpClientResponse.HttpClientResponse,
+	format: PageFormat,
+	project: string,
+): Effect.Effect<unknown, HttpClientError.HttpClientError> =>
+	format === PageFormat.Json
+		? response.json
+		: Effect.map(response.text, (html) => readHtmlPage(html, project, response.url));
 
 /** The first media type a `Content-Type` header names, without its parameters. */
 const mediaType = (response: HttpClientResponse.HttpClientResponse): string =>
@@ -177,13 +222,16 @@ const isUnanswered = (error: BundlerError): boolean =>
 	(error._tag === "RegistryResponseError" && !isTransient(error));
 
 /**
- * Builds the backend for Simple API indexes, spoken in PEP 691 JSON.
+ * Builds the backend for Simple API indexes.
  *
- * A project's page is fetched once per run and its files are downloaded from
- * the URLs it lists. A file's dependencies are read from its PEP 658 sidecar
- * where the page reports one, from a wheel's `METADATA` through byte-range
- * requests, or from an sdist's `PKG-INFO`. An index that answers with HTML is
- * refused, naming the media type it sent.
+ * A project's page is fetched once per run. The backend asks for PEP 691 JSON
+ * and reads PEP 503 HTML where the index answers with it, and refuses any
+ * other media type, naming it. A file is downloaded from the URL its page
+ * lists. A file's dependencies are read from its PEP 658 sidecar where the
+ * page reports one, from a wheel's `METADATA` through byte-range requests, or
+ * from an sdist's `PKG-INFO`. The first range asks for no more than the file
+ * holds. Where the page gives no file sizes, as an HTML page never does,
+ * `size` asks the file's host with a one-byte range.
  *
  * A sidecar and a downloaded sdist are checked against the digests the page
  * gives for them before they are read, and a mismatch fails with
@@ -294,24 +342,25 @@ export const make = (
 
 				// Only the request is repeated. A page the backend cannot read reads the
 				// same way however often it is fetched.
-				const response = yield* get(url, registry, SIMPLE_JSON, packageName).pipe(
+				const response = yield* get(url, registry, PAGE_ACCEPT, packageName).pipe(
 					Effect.retry({ while: isTransient, schedule: retry }),
 				);
 				const result = yield* Effect.gen(function* () {
 					const type = mediaType(response);
-					if (type !== SIMPLE_JSON) {
+					const format = formatOf(type);
+					if (format === undefined) {
 						return yield* Effect.fail(
 							new RegistryResponseError(
 								url,
-								`the index answered with ${type || "no media type"}, and only PEP 691 JSON is read`,
+								`the index answered with ${type || "no media type"}, and only PEP 691 JSON and PEP 503 HTML are read`,
 							),
 						);
 					}
 
-					const body = yield* response.json.pipe(
+					const body = yield* readPage(response, format, packageName).pipe(
 						Effect.mapError(
 							(cause): BundlerError =>
-								new RegistryResponseError(url, "response was not valid JSON", {
+								new RegistryResponseError(url, unreadableByFormat[format], {
 									cause,
 								}),
 						),
@@ -328,7 +377,7 @@ export const make = (
 							return yield* Effect.fail(
 								new RegistryResponseError(
 									url,
-									"response is not a PEP 691 project page",
+									`response is not a ${specByFormat[format]} project page`,
 								),
 							);
 						case "UnsupportedVersion":
@@ -418,6 +467,35 @@ export const make = (
 			);
 
 		/**
+		 * A file's length, from the page where it gives one, and otherwise from
+		 * the `Content-Range` of a one-byte ranged request, or the `Content-Length`
+		 * of a whole answer from a host that ignores `Range`, whose body is not read
+		 * past its first chunk.
+		 */
+		const size = (
+			manifest: PackageManifest,
+			dist: PackageDist,
+			registry: string,
+		): Effect.Effect<number | undefined, BundlerError> =>
+			Effect.gen(function* () {
+				const known = dist.size ?? sizes.get(dist.tarball);
+				if (known !== undefined) return known;
+				if (unanswered.has(dist.tarball)) return undefined;
+				const response = yield* get(
+					dist.tarball.replace(/#.*$/, ""),
+					registry,
+					"application/octet-stream, */*",
+					manifest.name,
+					{ _tag: "Span", start: 0, end: 0 },
+				).pipe(Effect.retry({ while: isTransient, schedule: retry }));
+				const length = lengthOf(response);
+				yield* release(response, requestTimeoutMs);
+				if (length === undefined) unanswered.add(dist.tarball);
+				else sizes.set(dist.tarball, length);
+				return length;
+			});
+
+		/**
 		 * What one file says about its version's dependencies, read the cheapest
 		 * way the index allows: its PEP 658 sidecar where the page reports one;
 		 * for a wheel without one, `METADATA` through a ranged read of its ZIP
@@ -462,7 +540,14 @@ export const make = (
 						// files.pythonhosted.org answers a suffix longer than the file
 						// with 416, where RFC 9110 serves the whole file, and sends no
 						// CORS headers with it, so a browser sees only a failed fetch.
-						tailLengthFor(sizes.get(dist.tarball)),
+						// A page that gives no size, as an HTML page never does, leaves
+						// the host to say it. A host that refuses the probe may still
+						// serve the end, so the read goes on without a size.
+						tailLengthFor(
+							yield* size(manifest, dist, registry).pipe(
+								Effect.catchIf(isUnanswered, () => Effect.succeed(undefined)),
+							),
+						),
 					);
 					return fromEntry(entry, "METADATA", source);
 				}
@@ -485,35 +570,6 @@ export const make = (
 			registry: string,
 		): Effect.Effect<Uint8Array, BundlerError> =>
 			Effect.map(fetchBytes(dist.tarball, registry, manifest.name), ({ bytes }) => bytes);
-
-		/**
-		 * A file's length, from the page where it gives one, and otherwise from
-		 * the `Content-Range` of a one-byte ranged request, or the `Content-Length`
-		 * of a whole answer from a host that ignores `Range`, whose body is not read
-		 * past its first chunk.
-		 */
-		const size = (
-			manifest: PackageManifest,
-			dist: PackageDist,
-			registry: string,
-		): Effect.Effect<number | undefined, BundlerError> =>
-			Effect.gen(function* () {
-				const known = dist.size ?? sizes.get(dist.tarball);
-				if (known !== undefined) return known;
-				if (unanswered.has(dist.tarball)) return undefined;
-				const response = yield* get(
-					dist.tarball.replace(/#.*$/, ""),
-					registry,
-					"application/octet-stream, */*",
-					manifest.name,
-					{ _tag: "Span", start: 0, end: 0 },
-				).pipe(Effect.retry({ while: isTransient, schedule: retry }));
-				const length = lengthOf(response);
-				yield* release(response, requestTimeoutMs);
-				if (length === undefined) unanswered.add(dist.tarball);
-				else sizes.set(dist.tarball, length);
-				return length;
-			});
 
 		// Any HTTP answer shows the host is reachable. HEAD keeps the check cheap
 		// on an index whose root page lists every project it holds.

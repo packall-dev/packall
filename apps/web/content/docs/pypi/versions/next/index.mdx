@@ -4,8 +4,8 @@ description: PyPI for packall, and the pypib command.
 ---
 
 `@packall/pypi` is PyPI for packall. It implements the engine's `Registry` service over PyPI's
-Simple API in PEP 691 JSON, and PyPI's `Ecosystem`: its spec syntax and its rules for versions,
-dependencies and a bundle's files.
+Simple API, and PyPI's `Ecosystem`: its spec syntax and its rules for versions, dependencies and a
+bundle's files.
 
 The package also installs `pypib`, a command that bundles PyPI packages only.
 
@@ -25,6 +25,11 @@ can use it.
 Pass `--file` a requirements file, `pyproject.toml`, `pylock.toml` or `uv.lock`. See
 [Bundle from a file](/docs/guides/from-a-file#a-python-project) for lock discovery and supported
 requirements syntax.
+
+`--registry pypi:<url>` names a Simple API index. The backend asks for PEP 691 JSON and reads the
+PEP 503 HTML pages an index serves instead. An HTML page gives no file sizes, so the size threshold
+asks each file's host for the size of a platform-specific wheel. In the browser runner, that works
+only where the host lets a page read `Content-Range`. Elsewhere the size is reported as unknown.
 
 `--python` names the interpreters to resolve for, such as `3.12`, `3.11,3.12`,
 `3.10-3.13` or `cp312`. `--platform` names the platforms, as for npm, or a wheel's own platform
