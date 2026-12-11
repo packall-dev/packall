@@ -41,6 +41,25 @@ export type InputFileResult<EdgeMetadata = unknown> = {
 	 * staleness check into a false alarm.
 	 */
 	readonly required?: ReadonlyArray<string> | undefined;
+	/**
+	 * Whether a lockfile beside the file, or above it, can pin it, so the run
+	 * looks for one, and `--lockfile` may name one. Absent, it can, unless the
+	 * file is a lockfile itself.
+	 */
+	readonly lockable?: boolean | undefined;
+	/**
+	 * What the file says that only its ecosystem reads, such as the
+	 * interpreters a Python project supports. A command hands it back to the
+	 * ecosystem it read the file for when it builds that ecosystem for the run.
+	 */
+	readonly settings?: unknown;
+};
+
+/** A file another input file includes, read for its ecosystem. */
+export type IncludedFile = {
+	/** Where it was read from: the path as written, against the including file's directory. */
+	readonly path: string;
+	readonly content: string;
 };
 
 /**
@@ -55,6 +74,12 @@ export type InputFileOptions = {
 	 * covers the whole repository, and only one member of it was asked for.
 	 */
 	readonly importer?: string | undefined;
+	/**
+	 * Finds a file that `from` includes by `path`, as written in `from`, or
+	 * `undefined` for one that was not read. The files read are the ones
+	 * `Ecosystem.includedFiles` names, and the ones they name in turn.
+	 */
+	readonly included?: ((from: string, path: string) => IncludedFile | undefined) | undefined;
 };
 
 /** One file name an ecosystem's lockfiles are written under. */
@@ -209,6 +234,16 @@ export abstract class Ecosystem<EdgeMetadata = unknown, PackageMetadata = unknow
 	>;
 
 	/**
+	 * The files an input file includes, each as its content writes it, relative
+	 * to the file's directory or absolute. The run reads them, and the ones they
+	 * include, before `readInputFile`, which finds them through
+	 * `options.included`. None by default.
+	 */
+	includedFiles(_filePath: string, _content: string): ReadonlyArray<string> {
+		return [];
+	}
+
+	/**
 	 * The versions of a package that a selector names, best first. A range
 	 * yields its one best match unless `selection.all` asks for every match.
 	 *
@@ -320,14 +355,29 @@ export abstract class Ecosystem<EdgeMetadata = unknown, PackageMetadata = unknow
 	 * The files of a version that a bundle holds. `environments` are the ones
 	 * of `environments()` the version was resolved in, or `[undefined]` where
 	 * it was resolved for no one environment, as a lockfile's packages are. By
-	 * default every file. When none is kept, the bundle holds every file and
-	 * the run warns, so a version is never bundled without one.
+	 * default every file. When none is kept and `filesRefused` gives no reason,
+	 * the bundle holds every file and the run warns, so a version is never
+	 * bundled without one.
 	 */
 	bundledFiles(
 		manifest: PackageManifest<EdgeMetadata, PackageMetadata>,
 		_environments: ReadonlyArray<string | undefined>,
 	): ReadonlyArray<PackageDist> {
 		return manifest.dists;
+	}
+
+	/**
+	 * Why a version `bundledFiles` kept no file of must not fall back to every
+	 * file, such as one pinned by hash where no file installs in
+	 * `environments`, or none that does matches a pinned hash. The run then
+	 * fails with `FilesRefusedError` giving the reason. By default
+	 * `undefined`, which keeps the fallback.
+	 */
+	filesRefused(
+		_manifest: PackageManifest<EdgeMetadata, PackageMetadata>,
+		_environments: ReadonlyArray<string | undefined>,
+	): string | undefined {
+		return undefined;
 	}
 
 	/**

@@ -1,7 +1,7 @@
 import * as Result from "effect/Result";
 
 import type { MarkerEnvironment } from "./marker.js";
-import { compareVersions } from "./versions.js";
+import { admitsSeries, compareVersions, parseSpecifier } from "./versions.js";
 
 /** One interpreter a bundle installs into, as `--python` names it. */
 export type PythonTarget = {
@@ -112,3 +112,22 @@ export const markerEnvironmentOf = (python: PythonTarget): MarkerEnvironment => 
 		? { implementation_name: "cpython", platform_python_implementation: "CPython" }
 		: {}),
 });
+
+/**
+ * The series of `PYTHON_VERSIONS` a project's `requires-python` admits, newest
+ * first, none if it admits none of them, or `undefined` where it narrows
+ * nothing: absent, unreadable, or admitting every series.
+ */
+export const pythonTargetsAdmitted = (
+	requiresPython: string | undefined,
+): ReadonlyArray<PythonTarget> | undefined => {
+	const specifier =
+		requiresPython === undefined || requiresPython.trim() === ""
+			? undefined
+			: parseSpecifier(requiresPython.replaceAll(/\s+/g, ""));
+	if (specifier === undefined) return undefined;
+	const admitted = PYTHON_VERSIONS.filter((version) => admitsSeries(specifier, version));
+	return admitted.length === PYTHON_VERSIONS.length
+		? undefined
+		: admitted.map((version) => target(version, version));
+};

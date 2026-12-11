@@ -9,8 +9,19 @@ export type EcosystemHelp = {
 	readonly specs: ReadonlyArray<string>;
 	/** A package's bare name, shown behind the ecosystem's prefix: `react` in `npm:react`. */
 	readonly package: string;
+	/**
+	 * The command that bundles this ecosystem alone, which a refusal names
+	 * where the file it was given is this ecosystem's: `pypib`. Absent for one
+	 * with none.
+	 */
+	readonly command?: string | undefined;
 	/** The file name of the manifest `--file` reads: `package.json`. */
 	readonly manifest: string;
+	/**
+	 * The ecosystem's text format, which `--file` reads whatever the file is
+	 * called: `requirements.txt`. Absent for an ecosystem with none.
+	 */
+	readonly textFormat?: string | undefined;
 	/**
 	 * The `--lockfile` values that each require one tool's lockfile, which are
 	 * the formats of the ecosystem's lockfiles: `npm`, `pnpm`, `bun`.
@@ -80,10 +91,14 @@ export const prefixedPackage = ({ id, help }: HelpSource): string => `${id}:${he
 export const specsDescription = ([first, ...others]: CommandHelp): string =>
 	`Packages to bundle: ${[...first.help.specs, ...others.map(prefixedPackage)].join(", ")}`;
 
-export const fileDescription = (ecosystems: CommandHelp): string =>
-	`Read specs from a file: ${anyOf(manifestsOf(ecosystems).map((manifest) => `a ${manifest}`))} ` +
-	"(bundles its dependencies) or a lockfile (bundles the versions it pins). " +
-	"Detected by content, not extension";
+export const fileDescription = (ecosystems: CommandHelp): string => {
+	const texts = unique(ecosystems.flatMap((ecosystem) => ecosystem.help.textFormat ?? []));
+	return (
+		`Read specs from a file: ${anyOf([...manifestsOf(ecosystems), ...texts].map((manifest) => `a ${manifest}`))} ` +
+		"(bundles its dependencies) or a lockfile (bundles the versions it pins). " +
+		"Detected by content, not extension"
+	);
+};
 
 export const prodDescription = (ecosystems: CommandHelp): string =>
 	ecosystems.map(({ help: own }) => `With --file <${own.manifest}>, ${own.prod}`).join(" · ");
@@ -116,4 +131,6 @@ export const platformDescription = (ecosystems: CommandHelp): string => {
 
 /** The files `--file` reads for one ecosystem, as its refusal of any other names them. */
 export const inputFilesOf = (ecosystem: EcosystemHelp): string =>
-	`a ${ecosystem.manifest} or a lockfile`;
+	ecosystem.textFormat === undefined
+		? `a ${ecosystem.manifest} or a lockfile`
+		: `a ${ecosystem.manifest}, a ${ecosystem.textFormat} or a lockfile`;

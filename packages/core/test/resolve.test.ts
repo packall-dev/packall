@@ -13,6 +13,7 @@ import { describe, expect, it } from "vitest";
 
 import { makeEcosystems, parseSpec as parseRouted } from "../src/ecosystem/ecosystems.js";
 import {
+	FilesRefusedError,
 	PackageNotFoundError,
 	RegistryUnreachableError,
 	VersionConflictError,
@@ -840,6 +841,22 @@ describe("resolve — environments", () => {
 					"lib@1.0.0 publishes no file for current, so every file it publishes is bundled.",
 			},
 		]);
+	});
+
+	it("fails on a package whose files its ecosystem refuses, giving the reason", async () => {
+		const catalog: Catalog = {
+			app: { "1.0.0": { dependencies: { lib: "1.0.0" } } },
+			lib: { "1.0.0": { files: [{ filename: "lib-1.0.0.refused.tgz" }] } },
+		};
+		const error = await run(
+			Effect.flip(resolve([parseSpec("app@1.0.0")], inEnvironments(["current"]))),
+			catalog,
+		);
+
+		expect.soft(error).toBeInstanceOf(FilesRefusedError);
+		expect
+			.soft(error.message)
+			.toBe("No file of lib@1.0.0 can be bundled: its files are refused");
 	});
 
 	it("records no environment for a package of an ecosystem with one", async () => {

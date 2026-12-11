@@ -2,7 +2,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 
-import type { BundleContext, PlatformFilter } from "@packall/core";
+import type { BundleContext, Ecosystems, PackageSpec, PlatformFilter } from "@packall/core";
 import {
 	allPlatforms,
 	bundleResolved,
@@ -69,12 +69,12 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 	// A spec with no prefix, and a lockfile's packages, belong to this plugin's
 	// ecosystem.
 	const primary = defaultPlugin(command, config.ecosystem);
-	const ecosystemsFor = (platforms: PlatformFilter) =>
+	const others = command.ecosystems.filter((plugin) => plugin !== primary);
+	// `fileSettings` is what `--file` said, which only the default reads.
+	const ecosystemsFor = (platforms: PlatformFilter, fileSettings?: ReadonlyArray<unknown>) =>
 		makeEcosystems(
-			primary.ecosystem({ config, platforms }),
-			command.ecosystems
-				.filter((plugin) => plugin !== primary)
-				.map((plugin) => plugin.ecosystem({ config, platforms })),
+			primary.ecosystem({ config, platforms, fileSettings }),
+			others.map((plugin) => plugin.ecosystem({ config, platforms })),
 		);
 
 	// Held outside the workflow so the failure path can reach it. The live
@@ -100,14 +100,33 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 		});
 		activeRenderer = renderer;
 
-		const input = yield* collectInput(
-			config,
-			canPrompt,
-			ecosystemsFor(allPlatforms),
-			primary.help,
-		);
-		const specs = input.specs;
+		const input = yield* collectInput(config, canPrompt, ecosystemsFor(allPlatforms), [
+			primary,
+			...others,
+		]);
+		const { fileSettings } = input;
 		const platforms = yield* parsePlatforms(config.platform, command.ecosystems);
+		const runEcosystems = ecosystemsFor(platforms, fileSettings);
+		// A requirement a file lists applies only where its condition can hold,
+		// and is skipped where it holds in none of the run's environments.
+		const skippedIn = (ecosystems: Ecosystems) =>
+			input.fromFile.filter((spec) => {
+				const { condition } = spec;
+				if (condition === undefined) return false;
+				const rules = ecosystems.of(specEcosystem(spec, ecosystems));
+				return (
+					rules !== undefined &&
+					!rules
+						.environments()
+						.some((environment) => rules.conditionHolds(condition, environment))
+				);
+			});
+		const applyingIn = (ecosystems: Ecosystems) => {
+			const skippedThere = skippedIn(ecosystems);
+			return input.specs.filter((spec) => !skippedThere.includes(spec));
+		};
+		const skipped = skippedIn(runEcosystems);
+		const specs = applyingIn(runEcosystems);
 		const threshold = Option.getOrUndefined(config.platformThreshold);
 		if (threshold !== undefined && threshold < 0) {
 			return yield* Effect.fail(
@@ -159,6 +178,7 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 				plugin.backend({
 					config,
 					platforms,
+					...(plugin === primary ? { fileSettings } : {}),
 					registries: registries.flatMap(({ id, text }) =>
 						id === plugin.id ? text : [],
 					),
@@ -173,9 +193,17 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 		// seconds from now — which never reaches a summary. Nothing is drawing yet,
 		// so this cannot interleave with the progress line.
 		printBeforeWork(tty, config, backends, unused);
+		const noteSkipped = (skippedSpecs: ReadonlyArray<PackageSpec>) => {
+			for (const spec of skippedSpecs) {
+				tty.write(
+					`  note: ${spec.raw} applies in none of the environments the run resolves for — skipped\n`,
+				);
+			}
+		};
+		noteSkipped(skipped);
 
 		const options: BundleContext = {
-			ecosystems: ecosystemsFor(platforms),
+			ecosystems: runEcosystems,
 			allVersions: config.allVersions,
 			maxVersions: Option.getOrUndefined(config.maxVersions),
 			includePrerelease: config.includePrerelease,
@@ -209,17 +237,20 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 		let settled: BundleContext = options;
 		let settledPlatforms = platforms;
 		let askedAboutSize = false;
+		// The requirements the platforms a prompt settles on leave out as well.
+		let skippedLater: ReadonlyArray<PackageSpec> = [];
 
 		// One entry point for both graphs, so the platform re-plan below rebuilds
 		// the lockfile's and the specs' together, and the pinned one stays pinned.
+		// The platforms a prompt settles on can leave out more of a file's specs.
 		const runPlan = (current: BundleContext) =>
 			input.lockfile === undefined
-				? plan(specs, current)
+				? plan(applyingIn(current.ecosystems), current)
 				: planLocked(input.lockfile, {
 						...current,
 						declared: input.declared,
 						resolvesFresh: input.resolvesFresh === true,
-						specs,
+						specs: applyingIn(current.ecosystems),
 					});
 
 		const result = yield* Effect.gen(function* () {
@@ -240,8 +271,9 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 			const narrowed =
 				chosen.platforms === platforms
 					? options
-					: { ...options, ecosystems: ecosystemsFor(chosen.platforms) };
+					: { ...options, ecosystems: ecosystemsFor(chosen.platforms, fileSettings) };
 			const resolution = narrowed === options ? first : yield* runPlan(narrowed);
+			skippedLater = skippedIn(narrowed.ecosystems).filter((spec) => !skipped.includes(spec));
 
 			const layout = yield* chooseLayout(resolution, config, narrowed.layout, canPrompt);
 			settled = { ...narrowed, layout };
@@ -251,6 +283,7 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 		}).pipe(Effect.provide(infrastructure));
 
 		renderer.finish();
+		noteSkipped(skippedLater);
 
 		const sizeWarning = platformWarning(result.resolution.platformFiles, {
 			dryRun: settled.dryRun,

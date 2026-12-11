@@ -20,6 +20,7 @@ export type BundlerError =
 	| RegistryResponseError
 	| AuthenticationError
 	| IntegrityError
+	| FilesRefusedError
 	| ArchiveError
 	| OutputError;
 
@@ -492,6 +493,23 @@ export class IntegrityError extends BundlerErrorBase {
 		this.expected = expected;
 		this.actual = actual;
 		this.filename = filename;
+	}
+}
+
+/**
+ * An ecosystem refused every file of a version that installs where the run
+ * targets, as when none matches a hash an input file pins for it.
+ */
+export class FilesRefusedError extends BundlerErrorBase {
+	readonly _tag = "FilesRefusedError" as const;
+	readonly packageName: string;
+	readonly version: string;
+	readonly reason: string;
+	constructor(packageName: string, version: string, printed: string, reason: string) {
+		super(`No file of ${printed} can be bundled: ${reason}`);
+		this.packageName = packageName;
+		this.version = version;
+		this.reason = reason;
 	}
 }
 

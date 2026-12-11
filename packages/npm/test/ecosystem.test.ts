@@ -224,7 +224,7 @@ describe("NpmEcosystem — input files", () => {
 
 	it("reads a package.json", () => {
 		const result = Result.getOrThrow(read(JSON.stringify({ dependencies: { react: "^18" } })));
-		expect.soft(result.kind).toBe("package.json");
+		expect.soft(result.kind).toBe("manifest");
 		expect.soft(result.specs.map((spec) => spec.raw)).toEqual(["react@^18"]);
 	});
 

@@ -32,15 +32,21 @@ import {
 } from "@packall/core";
 import { LockfileFormat } from "./enums/lockfile-format.js";
 import { importGuideSection } from "./import-guide.js";
-import { parseInputFile } from "./input-file.js";
+import { includedFilesOf, parseInputFile } from "./input-file.js";
 import type { MarkerEnvironment } from "./marker.js";
 import { evaluateMarker, parseMarker } from "./marker.js";
 import type { PypiEdgeMetadata } from "./metadata/core-metadata.js";
-import { normalizeName } from "./names.js";
+import { formatPin, normalizeName } from "./names.js";
 import { platformMarkersOf } from "./platform-markers.js";
 import type { PypiManifest, PypiPackageMetadata, PypiPackument } from "./project-page.js";
 import type { PythonTarget } from "./python.js";
-import { environmentName, markerEnvironmentOf, parsePythonTargets } from "./python.js";
+import {
+	environmentName,
+	markerEnvironmentOf,
+	parsePythonTargets,
+	pythonTargetsAdmitted,
+} from "./python.js";
+import { parseRequirement } from "./requirement.js";
 import { parseSpec } from "./spec.js";
 import {
 	admitsSeries,
@@ -81,9 +87,85 @@ export type PypiEcosystemOptions = {
 	 * every platform.
 	 */
 	readonly platforms?: PlatformFilter | undefined;
-	/** Whether a `uv.lock`'s development groups are bundled. On by default. */
+	/**
+	 * Whether the development groups of a `uv.lock` or a `pyproject.toml` are
+	 * bundled. On by default.
+	 */
 	readonly dev?: boolean | undefined;
+	/**
+	 * The project's `requires-python`, which keeps of `PYTHON_VERSIONS` the
+	 * series it admits where `python` is absent. One that does not read, or
+	 * admits every series or none, keeps them all.
+	 */
+	readonly requiresPython?: string | undefined;
+	/**
+	 * PEP 508 requirements that narrow the versions of every project they
+	 * name, wherever their markers hold, as a requirements file's `-c` does. A constraint adds no project to the bundle.
+	 */
+	readonly constraints?: ReadonlyArray<string> | undefined;
+	/**
+	 * The hashes a version's files must have, by the version as
+	 * `formatPackage` writes it, `requests==2.32.3`: for each line that pins
+	 * it, its marker and its hashes, each as `algorithm:digest`. A file is
+	 * bundled only where one of the hashes of a line whose marker can hold
+	 * matches a hash the index publishes for it, and a version none of whose
+	 * files matches fails the run.
+	 */
+	readonly hashes?:
+		| ReadonlyMap<
+				string,
+				ReadonlyArray<{
+					readonly marker: string | undefined;
+					readonly hashes: ReadonlyArray<string>;
+				}>
+		  >
+		| undefined;
 };
+
+/** Where the interpreters a run resolves for come from, as a bundle's manifest records it. */
+type PythonFrom = "--python" | "requires-python" | "default";
+
+/** A constraint on one project, wherever its marker can hold. */
+type Constraint = {
+	readonly name: string;
+	readonly specifier: string;
+	readonly marker: string | undefined;
+};
+
+/** The constraints of `texts` that narrow anything, each read as a PEP 508 requirement. */
+const constraintsOf = (texts: ReadonlyArray<string>): ReadonlyArray<Constraint> =>
+	texts.flatMap((text) => {
+		const requirement = parseRequirement(text);
+		return requirement === undefined ||
+			requirement.url !== undefined ||
+			requirement.specifier === ""
+			? []
+			: {
+					name: requirement.name,
+					specifier: requirement.specifier,
+					marker: requirement.marker,
+				};
+	});
+
+/** The interpreters `options` name or narrow to, and where they come from. */
+const pythonOf = (
+	options: PypiEcosystemOptions,
+): { readonly python: ReadonlyArray<PythonTarget>; readonly from: PythonFrom } => {
+	if (options.python !== undefined) return { python: options.python, from: "--python" };
+	const admitted = pythonTargetsAdmitted(options.requiresPython);
+	return admitted === undefined || admitted.length === 0
+		? { python: Result.getOrThrow(parsePythonTargets([])), from: "default" }
+		: { python: admitted, from: "requires-python" };
+};
+
+/** One line's hashes, lowercased, under its marker. */
+type Pin = { readonly marker: string | undefined; readonly hashes: ReadonlySet<string> };
+
+/** Whether one of the hashes the index publishes for a file is in `accepted`. */
+const hashAccepted = (dist: PackageDist, accepted: ReadonlySet<string>): boolean =>
+	dist.hashes.some(({ algorithm, digest }) =>
+		accepted.has(`${algorithm.toLowerCase()}:${digest.toLowerCase()}`),
+	);
 
 type InputFileError = InvalidInputFileError | UnrecognizedInputFileError | LockfileError;
 
@@ -264,8 +346,9 @@ const selectSpecified = (
  * the environment runs is required. One the environment does not decide is
  * followed, and the walk carries on without it when it cannot be resolved. A
  * spec's marker decides the environments the spec is resolved for, in the
- * same way. Its input files are a `pylock.toml`, a `uv.lock`, and a
- * `pyproject.toml`, which bundles through the lock beside it or above it.
+ * same way. Its input files are a `pylock.toml`, a `uv.lock`, a
+ * `pyproject.toml`, which bundles through the lock beside it or above it or
+ * else resolves its ranges, and any text as a requirements file.
  */
 export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetadata> {
 	/** PyPI's id, for code that names the ecosystem without building one. */
@@ -285,6 +368,10 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 	readonly #python: ReadonlyArray<PythonTarget>;
 	/** Whether `options.python` named the interpreters, which then are never narrowed. */
 	readonly #pythonGiven: boolean;
+	readonly #pythonFrom: PythonFrom;
+	readonly #constraints: ReadonlyArray<Constraint>;
+	/** The lines that pin each version with hashes, by `formatPackage`. */
+	readonly #hashes: ReadonlyMap<string, ReadonlyArray<Pin>>;
 	readonly #platforms: PlatformFilter;
 	readonly #environments: ReadonlyMap<string, Environment>;
 	readonly #dev: boolean;
@@ -292,8 +379,20 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 	constructor(options: PypiEcosystemOptions = {}) {
 		super();
 		this.#dev = options.dev ?? true;
-		this.#python = options.python ?? Result.getOrThrow(parsePythonTargets([]));
-		this.#pythonGiven = options.python !== undefined;
+		const { python: interpreters, from } = pythonOf(options);
+		this.#python = interpreters;
+		this.#pythonGiven = from === "--python";
+		this.#pythonFrom = from;
+		this.#constraints = constraintsOf(options.constraints ?? []);
+		this.#hashes = new Map(
+			[...(options.hashes ?? [])].map(([key, pins]) => [
+				key,
+				pins.map(({ marker, hashes }) => ({
+					marker,
+					hashes: new Set(hashes.map((hash) => hash.toLowerCase())),
+				})),
+			]),
+		);
 		this.#platforms = options.platforms ?? allPlatforms;
 		const platforms = platformsRead(this.#platforms);
 		this.#environments = new Map(
@@ -407,7 +506,7 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 	}
 
 	formatPackage(name: string, version: string): string {
-		return `${name}==${version}`;
+		return formatPin(name, version);
 	}
 
 	/**
@@ -435,9 +534,16 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 	}
 
 	/**
-	 * Reads a `pylock.toml` or a `uv.lock`, with its development groups unless
-	 * the `dev` option is off, or a `pyproject.toml`, which names no specs and
-	 * bundles only through the lock that pins it.
+	 * Reads a `pylock.toml` or a `uv.lock`; a `pyproject.toml`, which a lock
+	 * beside it or above it pins; or any other text as a requirements file,
+	 * which no lock pins, with the files its `-r` and `-c` lines include. Each
+	 * development group of a lock or a `pyproject.toml` is bundled unless the
+	 * `dev` option is off. A requirements file whose every requirement is
+	 * pinned with `==` and `--hash` reads as a lock.
+	 *
+	 * Its `settings` carry the file's `requires-python`, its constraints and
+	 * its hashes, which `options.requiresPython`, `options.constraints` and
+	 * `options.hashes` take back.
 	 */
 	readInputFile(
 		filePath: string,
@@ -451,6 +557,30 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 					? error
 					: new InvalidInputFileError(filePath, String(error), { cause: error }),
 		});
+	}
+
+	/** The files a requirements file's `-r` and `-c` lines include, as written. */
+	override includedFiles(_filePath: string, content: string): ReadonlyArray<string> {
+		return includedFilesOf(content);
+	}
+
+	/**
+	 * The specifier `selector` sets with the constraints on `name` whose markers
+	 * hold in `environment`, or `selector` itself where none applies or it is
+	 * `Exact`. A marker the environment does not decide, such as a platform's
+	 * where the run names none, applies no constraint.
+	 */
+	#constrained(name: string, selector: Selector, environment: string | undefined): Selector {
+		if (selector._tag === "Exact") return selector;
+		const markers = this.#markersIn(environment);
+		const clauses = this.#constraints.flatMap((constraint) =>
+			constraint.name === name && markerHolds(constraint.marker, markers, []) === true
+				? constraint.specifier
+				: [],
+		);
+		if (clauses.length === 0) return selector;
+		const own = selector._tag === "Range" ? [selector.range] : [];
+		return { _tag: "Range", range: [...own, ...clauses].join(",") };
 	}
 
 	/**
@@ -468,7 +598,9 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 	 * A specifier and a bare name select only among the versions with a file
 	 * that installs in the environment: on its interpreter, or on some
 	 * interpreter without one, and on its platform, or on one of the platforms
-	 * the run targets where it names none.
+	 * the run targets where it names none. Each of `options.constraints` on the
+	 * project whose marker holds in the environment narrows a specifier or a
+	 * bare name further, and a bare name still takes one version.
 	 *
 	 * Fails with `VersionNotFoundError` when no version has an `Exact` key,
 	 * and with `NoMatchingVersionsError` when no version satisfies a
@@ -477,9 +609,10 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 	 */
 	selectVersions(
 		packument: PypiPackument,
-		selector: Selector,
+		asked: Selector,
 		selection: VersionSelection,
 	): Result.Result<ReadonlyArray<string>, VersionNotFoundError | NoMatchingVersionsError> {
+		const selector = this.#constrained(packument.name, asked, selection.environment);
 		const available = Object.keys(packument.versions).toSorted(compareVersions);
 		if (selector._tag === "Exact") {
 			return Object.hasOwn(packument.versions, selector.version)
@@ -498,11 +631,13 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 						const manifest = packument.versions[version];
 						return manifest !== undefined && this.#installs(manifest, environment);
 					});
-		const selected = selectSpecified(packument, fitting, selector, selection);
+		// A bare name narrowed by a constraint still takes one version.
+		const within = asked._tag === "Range" ? selection : { ...selection, all: false };
+		const selected = selectSpecified(packument, fitting, selector, within);
 		if (selected.length > 0) return Result.succeed(selected);
 		const elsewhere =
 			fitting.length < available.length &&
-			selectSpecified(packument, available, selector, selection).length > 0;
+			selectSpecified(packument, available, selector, within).length > 0;
 		return Result.fail(
 			new NoMatchingVersionsError(
 				packument.name,
@@ -552,9 +687,51 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 	 * The files that install in one of `environments`, each on its interpreter
 	 * and platform: a wheel whose tags fit, and an sdist, each only where its
 	 * `requires-python` admits the interpreter. `undefined`, as a lockfile's
-	 * package has, stands for every environment the run resolves for.
+	 * package has, stands for every environment the run resolves for. A
+	 * version `options.hashes` pins keeps only the files with a published
+	 * hash that a line pins in an environment where the file installs and
+	 * the line's marker can hold.
 	 */
 	override bundledFiles(
+		manifest: PypiManifest,
+		environments: ReadonlyArray<string | undefined>,
+	): ReadonlyArray<PackageDist> {
+		const pinned = this.#pinnedIn(manifest, environments);
+		if (pinned === undefined) return this.#installing(manifest, environments);
+		return manifest.dists.filter((dist) =>
+			pinned.some(
+				({ fit: { python, platforms }, accepted }) =>
+					fileInstalls(manifest, dist, python, platforms) && hashAccepted(dist, accepted),
+			),
+		);
+	}
+
+	/**
+	 * Why no file of a version `options.hashes` pins is bundled: none installs
+	 * where the run targets, no pinning line applies there, or no hash the
+	 * index publishes for a file matches one pinned where that file installs.
+	 * A pinned version never falls back to every file.
+	 */
+	override filesRefused(
+		manifest: PypiManifest,
+		environments: ReadonlyArray<string | undefined>,
+	): string | undefined {
+		const pinned = this.#pinnedIn(manifest, environments);
+		if (pinned === undefined || this.bundledFiles(manifest, environments).length > 0) {
+			return undefined;
+		}
+		if (this.#installing(manifest, environments).length === 0) {
+			return "none of its files installs where the run targets, and a version the input file pins with hashes is never bundled with all of them instead";
+		}
+		const accepted = new Set(pinned.flatMap((environment) => Array.from(environment.accepted)));
+		if (accepted.size === 0) {
+			return "no line of the input file that pins it with hashes applies where the run targets";
+		}
+		return `no hash the index publishes for its files matches one the input file pins where that file installs (${[...accepted].join(", ")})`;
+	}
+
+	/** The files of a version that install in one of `environments`. */
+	#installing(
 		manifest: PypiManifest,
 		environments: ReadonlyArray<string | undefined>,
 	): ReadonlyArray<PackageDist> {
@@ -564,6 +741,40 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 		return manifest.dists.filter((dist) =>
 			fits.some(({ python, platforms }) => fileInstalls(manifest, dist, python, platforms)),
 		);
+	}
+
+	/**
+	 * For a version `options.hashes` pins, each environment `environments`
+	 * stands for, with the hashes of the lines whose marker can hold there.
+	 */
+	#pinnedIn(
+		manifest: PypiManifest,
+		environments: ReadonlyArray<string | undefined>,
+	):
+		| ReadonlyArray<{
+				readonly fit: {
+					readonly python: PythonTarget | undefined;
+					readonly platforms: PlatformFilter;
+				};
+				readonly accepted: ReadonlySet<string>;
+		  }>
+		| undefined {
+		const pins = this.#hashes.get(this.formatPackage(manifest.name, manifest.version));
+		if (pins === undefined) return undefined;
+		const named = environments.flatMap((environment) =>
+			environment === undefined ? [...this.#environments.keys()] : environment,
+		);
+		return named.map((environment) => {
+			const markers = this.#markersIn(environment);
+			return {
+				fit: this.#fitOf(environment),
+				accepted: new Set(
+					pins.flatMap(({ marker, hashes }) =>
+						markerHolds(marker, markers, []) === false ? [] : Array.from(hashes),
+					),
+				),
+			};
+		});
 	}
 
 	/**
@@ -685,13 +896,14 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 	/**
 	 * The interpreters of `environments` the bundle installs into, under
 	 * `python`, each as it was asked for; under `pythonFrom`, `--python` where
-	 * `options.python` named them and `default` where they are what the
-	 * default kept; and the platforms, under `platforms`, as npm writes them.
+	 * `options.python` named them, `requires-python` where
+	 * `options.requiresPython` narrowed them, and `default` where they are
+	 * what the default kept; and the platforms, under `platforms`, as npm writes them.
 	 * An environment that is `undefined` stands for every interpreter.
 	 */
 	manifestOptions(environments: ReadonlyArray<string | undefined>): {
 		readonly python: ReadonlyArray<string>;
-		readonly pythonFrom: "--python" | "default";
+		readonly pythonFrom: PythonFrom;
 		readonly platforms: string;
 	} {
 		const every = environments.includes(undefined);
@@ -707,7 +919,7 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 			python: this.#python.flatMap((python) =>
 				every || held.has(python.version) ? python.asked : [],
 			),
-			pythonFrom: this.#pythonGiven ? "--python" : "default",
+			pythonFrom: this.#pythonFrom,
 			platforms: formatPlatformFilter(this.#platforms),
 		};
 	}

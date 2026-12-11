@@ -744,15 +744,23 @@ describe("other input files", () => {
 
 		expect(Result.isSuccess(result) && result.success.required).toEqual(["requests"]);
 	});
-	it("reads a pyproject.toml as a manifest with no specs, requiring each dependency without a marker", () => {
+	it("reads a pyproject.toml as a manifest, requiring each dependency without a marker", () => {
 		const result = read(
 			"pyproject.toml",
 			`[project]\nname = "app"\ndependencies = ["Requests>=2", "colorama; sys_platform == 'win32'"]\n`,
 		);
 
 		expect(Result.isSuccess(result) && result.success).toEqual({
-			kind: "package.json",
-			specs: [],
+			kind: "manifest",
+			specs: [
+				{ name: "requests", selector: { _tag: "Range", range: ">=2" }, raw: "Requests>=2" },
+				{
+					name: "colorama",
+					selector: { _tag: "Tag", tag: "latest" },
+					condition: "sys_platform == 'win32'",
+					raw: "colorama; sys_platform == 'win32'",
+				},
+			],
 			warnings: [],
 			required: ["requests"],
 		});
@@ -772,8 +780,9 @@ describe("other input files", () => {
 	});
 
 	it.each([
-		["requirements.txt", "requests==2.32.3\n"],
 		["settings.toml", `[server]\nport = 1\n`],
+		["package.json", `{ "dependencies": { "react": "^19" } }`],
+		["notes.txt", "react@19\nnot a requirement\n"],
 	])("does not recognise %s", (filePath, content) => {
 		expect(failureOf(filePath, content)?._tag).toBe("UnrecognizedInputFileError");
 	});

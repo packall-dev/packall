@@ -9,7 +9,7 @@ import type { Ecosystems } from "./ecosystem/ecosystems.js";
 import { ecosystemOf, formatPackage, formatSpec, specEcosystem } from "./ecosystem/ecosystems.js";
 import { Phase } from "./enums/phase.js";
 import type { BundlerError } from "./errors.js";
-import { InvalidSpecError, VersionConflictError } from "./errors.js";
+import { FilesRefusedError, InvalidSpecError, VersionConflictError } from "./errors.js";
 import type { ResolveOptions } from "./options.js";
 import type { PlatformFiles } from "./platform-files.js";
 import * as Progress from "./progress.js";
@@ -1656,19 +1656,27 @@ const settledPackages = (
 
 /**
  * A package with the files its ecosystem keeps for the environments it was
- * resolved in. One none of whose files is kept keeps every file, and the run
- * warns, since a package with no file would leave the bundle short of it.
+ * resolved in. One none of whose files is kept fails where the ecosystem
+ * refuses them, and otherwise keeps every file, and the run warns, since a
+ * package with no file would leave the bundle short of it.
  */
 const withBundledFiles = (
 	state: WalkState,
 	pkg: ResolvedPackage,
 	options: ResolveOptions,
-): ResolvedPackage => {
+): Result.Result<ResolvedPackage, FilesRefusedError> => {
 	const ecosystem = ecosystemOf(pkg.ecosystem, options.ecosystems);
-	const kept = ecosystem.bundledFiles(pkg.manifest, pkg.environments ?? [undefined]);
+	const environments = pkg.environments ?? [undefined];
+	const kept = ecosystem.bundledFiles(pkg.manifest, environments);
 	const [first, ...rest] = kept;
 	if (first === undefined) {
 		const printed = formatPackage(pkg, options.ecosystems);
+		const refused = ecosystem.filesRefused(pkg.manifest, environments);
+		if (refused !== undefined) {
+			return Result.fail(
+				new FilesRefusedError(pkg.manifest.name, pkg.manifest.version, printed, refused),
+			);
+		}
 		const where =
 			pkg.environments === undefined
 				? "the platforms the run targets"
@@ -1677,10 +1685,10 @@ const withBundledFiles = (
 			from: printed,
 			message: `${printed} publishes no file for ${where}, so every file it publishes is bundled.`,
 		});
-		return pkg;
+		return Result.succeed(pkg);
 	}
-	if (kept.length === pkg.manifest.dists.length) return pkg;
-	return { ...pkg, manifest: { ...pkg.manifest, dists: [first, ...rest] } };
+	if (kept.length === pkg.manifest.dists.length) return Result.succeed(pkg);
+	return Result.succeed({ ...pkg, manifest: { ...pkg.manifest, dists: [first, ...rest] } });
 };
 
 /* -------------------------------------------------------------------------- */
@@ -1759,7 +1767,9 @@ export const resolveBeside = (
 		}
 
 		const settled = settledPackages(state, held, new Set(base.packages.map(keyOf)), options);
-		const packages = settled.packages.map((pkg) => withBundledFiles(state, pkg, options));
+		const packages = yield* Effect.forEach(settled.packages, (pkg) =>
+			Effect.fromResult(withBundledFiles(state, pkg, options)),
+		);
 		return {
 			roots: [...roots, ...base.roots],
 			packages: packages.toSorted(compareResolved(options.ecosystems)),

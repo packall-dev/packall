@@ -101,10 +101,37 @@ group, and a dependency on a workspace member, or on a project from git, a path 
 followed to that project's own. A package pinned
 from version control, a directory or a URL is named in a warning and skipped. `--file
 pyproject.toml` finds the `pylock.toml` or `uv.lock` beside it or in a directory above it, takes a
-workspace member's dependencies alone from a `uv.lock` above it, and fails when it finds none or
-both, or under `--lockfile off`, since its own ranges are not read yet. A lock missing one of the
-`[project].dependencies` without a marker, a direct reference or a `[tool.uv.sources]` entry
-fails the run. `--lockfile` takes `pylock` and `uv`. A
+workspace member's dependencies alone from a `uv.lock` above it, and fails when it finds both. A
+lock missing one of the `[project].dependencies` without a marker, a direct reference or a
+`[tool.uv.sources]` entry fails the run. With no lock, a `pyproject.toml` resolves its own ranges:
+`[project].dependencies`, every extra, every group in `[dependency-groups]` unless `--prod` is
+given, and `[build-system].requires`, with a warning for the dependencies `[project].dynamic`
+leaves to the build backend. One with no dependencies of its own, such as a workspace
+root, fails without a lock, or under `--lockfile off`. `--lockfile` takes `pylock` and `uv`. A
 lock's markers are evaluated, and its wheels kept, for the interpreters and platforms the run
-resolves for. A `poetry.lock` or a `pdm.lock` is refused, naming the locks that are read.
-`PypiEcosystemOptions.dev` turns off a `uv.lock`'s development groups.
+resolves for. Without `--python`, the `requires-python` of a `pyproject.toml`, a `pylock.toml` or
+a `uv.lock` narrows the interpreters, the run says so, and the manifest records `requires-python`
+under `options.pythonFrom`.
+
+Any other text `--file` is given reads as a requirements file, whatever it is called: a PEP 508
+requirement on each line, with `-r` adding another file's requirements and `-c` narrowing the
+versions of every package the run reaches, each relative to the file that names it, and read as
+requirements whatever it is called. A file whose
+every requirement is pinned with `==` and `--hash` reads as a lock with no edges, and a package's
+files are kept only where a hash the index publishes for them matches one its line lists, in an
+environment where the file installs and the line's marker holds, and a version none of whose files
+matches fails the run. A pin with no sha256
+hash, a malformed `--hash`, or a pin a constraint without a marker excludes is refused. A
+constraint whose marker a platform decides applies only under `--platform`, and a
+`requires-python` that admits no default interpreter is a warning. `-e`, a path, a URL, a direct
+reference, the index options and any other option are warnings, with a URL's credentials masked.
+A requirement whose marker holds for none of the run's environments is skipped, with a note. A list of specs written `name@1.0` is not read as one.
+No lockfile pins a requirements file, so
+`--lockfile` with a manager or a path is refused.
+
+A `poetry.lock` or a `pdm.lock` is refused, naming the locks that are read. A `Pipfile`, a
+`Pipfile.lock`, Python code or a `.py` file such as a `setup.py`, and a `pyproject.toml` whose dependencies only
+Poetry declares are refused, each naming the command that writes a file `pypib` reads.
+`PypiEcosystemOptions.dev` turns off the development groups of a `uv.lock` or a `pyproject.toml`.
+`PypiEcosystemOptions.requiresPython`, `constraints` and `hashes` take what a file says, and
+`PypiEcosystem.includedFiles` names the files a requirements file includes.

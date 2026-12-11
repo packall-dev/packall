@@ -19,7 +19,8 @@ interpreters and platforms, each under the name the index served it as: the whee
 and the sdist. A wheel whose name does not read as a wheel's is kept rather than guessed at, and a
 version none of whose files fit is bundled whole, with a warning. It follows each package's
 dependencies, with the ones its extras ask for, read from the metadata of a wheel that installs in the environment, its interpreter and under `--platform` its platform, or else of another wheel, or else from its sdist's `PKG-INFO`. With `--file`, it reads a
-`pylock.toml` or a `uv.lock`, or a `pyproject.toml` through the lock beside it or above it.
+`pylock.toml` or a `uv.lock`, a `pyproject.toml`, through the lock beside it or above it or else
+by its own ranges, or any text as a requirements file.
 
 A bundle installs into each interpreter `--python` names, `3.12`, `3.11,3.12`, `3.10-3.13` or
 `cp312`. Without it, each version of a spec installs into each Python from 3.8 to 3.15 that its

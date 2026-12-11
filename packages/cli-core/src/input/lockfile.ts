@@ -41,6 +41,8 @@ export type PinnedLockfile = {
 	readonly lockfile: LockedTree;
 	readonly path: string;
 	readonly specs: ReadonlyArray<PackageSpec>;
+	/** What the lockfile said that only its ecosystem reads. */
+	readonly settings?: unknown;
 };
 
 /**
@@ -236,7 +238,7 @@ export const pinFromLockfile = (
 			const names = anyOf(lockfileNames(ecosystem));
 			return yield* Effect.fail(
 				new InputError(
-					`${relativeToCwd(chosen.path, tty)} is not a lockfile — it parsed as ${parsed.kind}.\n` +
+					`${relativeToCwd(chosen.path, tty)} is not a lockfile — it reads as a ${parsed.kind}.\n` +
 						(lockOnly
 							? `  Point --lockfile at a ${names}.`
 							: `  Pass --lockfile off, or point --lockfile at a ${names}.`),
@@ -248,7 +250,12 @@ export const pinFromLockfile = (
 			tty.write(`  warning: ${warning}\n`);
 		}
 
-		return { lockfile: parsed.lockfile, path: chosen.path, specs: parsed.specs };
+		return {
+			lockfile: parsed.lockfile,
+			path: chosen.path,
+			specs: parsed.specs,
+			settings: parsed.settings,
+		};
 	});
 
 /**
