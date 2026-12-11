@@ -158,6 +158,9 @@ $ pypib --file pyproject.toml
   python: 3.11–3.15 from requires-python >=3.11, less those a spec's compiled wheels do not serve (--python names them)
 ```
 
+A `requires-python` that admits none of Python 3.8–3.15 narrows nothing: a warning says so, and
+the run resolves for all of them.
+
 ### A requirements file
 
 `pypib --file` reads any text file as a requirements file, whatever it is called:
