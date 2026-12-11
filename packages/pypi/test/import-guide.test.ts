@@ -22,8 +22,9 @@ Every link in the index is relative, so it also works from any web server:
 ## Verifying before import
 
 Every entry in bundle-manifest.json carries the digests the index published for its
-file, if any. Unless the bundle was made with --no-verify, each file with one was
-checked against it at download time.`;
+file, if any. Unless the bundle was made with --no-verify, each file with a sha256,
+sha384, sha512 or sha1 digest was checked against it at download time, and each
+file with none of those was reported as unverified.`;
 
 describe("importGuideSection", () => {
 	it("describes the simple/ index", () => {

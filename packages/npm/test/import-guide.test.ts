@@ -92,9 +92,14 @@ describe("NpmEcosystem.importGuide", () => {
 		.trimEnd();
 
 	it.each([Layout.PerSpec, Layout.Single])(
-		"writes the archived tree's commands against the directory the bundle keeps npm's tarballs in, under %s",
+		"makes ./bundle, unpacks into it and writes the tree's commands against the directory the bundle keeps npm's tarballs in, under %s",
 		(layout) => {
-			expect(npm.importGuide(layout, 3, "npm").instructions).toBe(nestedTree);
+			expect(npm.importGuide(layout, 3, "npm").instructions).toBe(
+				nestedTree.replace(
+					"    tar -xzf <this-bundle>.tgz -C ./bundle\n",
+					"    mkdir bundle\n    tar -xzf <this-bundle>.tgz -C ./bundle\n",
+				),
+			);
 		},
 	);
 

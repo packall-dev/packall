@@ -18,33 +18,41 @@ export const importGuideSection = (
 ): ImportGuideSection =>
 	layout === Layout.Flat
 		? flatSection(packageCount, directory)
-		: treeSection(
-				packageCount,
-				directory === undefined ? "bundle" : `bundle/${directory}`,
-				// A bundle that nests by ecosystem in `dir` is already the tree.
-				// Without a directory the text stays as it was for every layout.
-				directory === undefined || layout !== Layout.Dir,
-			);
+		: treeSection(packageCount, directory, layout);
+
+const UNPACK = "    tar -xzf <this-bundle>.tgz -C ./bundle\n";
 
 /**
- * The tree's text, where `tree` is the tree's path from the directory the
- * commands run in, and `archived` says whether it is unpacked first.
+ * The commands that unpack the bundle before its tree uploads. Without a
+ * directory the text stays as it was for every layout. A bundle that nests by
+ * ecosystem in `dir` is already the tree, and one in an archive has no
+ * `./bundle` to unpack into yet.
+ */
+const unpackLines = (layout: Layout, directory: string | undefined): string =>
+	directory === undefined ? UNPACK : layout === Layout.Dir ? "" : `    mkdir bundle\n${UNPACK}`;
+
+/**
+ * The tree's text, with its commands against the tree's path from the
+ * directory they run in.
  */
 const treeSection = (
 	packageCount: number,
-	tree: string,
-	archived: boolean,
-): ImportGuideSection => ({
-	contents: `${packageCount} package tarball(s), laid out exactly as an npm registry serves them:
+	directory: string | undefined,
+	layout: Layout,
+): ImportGuideSection => {
+	const tree = directory === undefined ? "bundle" : `bundle/${directory}`;
+	const unpack = unpackLines(layout, directory);
+	return {
+		contents: `${packageCount} package tarball(s), laid out exactly as an npm registry serves them:
 
     <package-name>/-/<file>.tgz
     @<scope>/<name>/-/<file>.tgz`,
-	instructions: `## JFrog Artifactory
+		instructions: `## JFrog Artifactory
 
-${archived ? "Unpack, then upload" : "Upload"} the tree into a **local npm** repository. The layout already
+${unpack === "" ? "Upload" : "Unpack, then upload"} the tree into a **local npm** repository. The layout already
 matches what Artifactory expects, so no path rewriting is needed:
 
-${archived ? "    tar -xzf <this-bundle>.tgz -C ./bundle\n" : ""}    jf rt upload "${tree}/(**)" "<npm-local-repo>/{1}" --flat=false
+${unpack}    jf rt upload "${tree}/(**)" "<npm-local-repo>/{1}" --flat=false
 
 ## Verdaccio / Nexus / any npm registry
 
@@ -58,7 +66,8 @@ Publish each tarball individually:
 
 Every entry in ${MANIFEST_FILE} carries the integrity string the source registry
 advertised, and each tarball was checked against it at download time.`,
-});
+	};
+};
 
 const flatSection = (packageCount: number, directory: string | undefined): ImportGuideSection => ({
 	contents: `${packageCount} package tarball(s), side by side in this one directory:

@@ -31,7 +31,8 @@ resolved on its own.
 
 Every file keeps the name the index served it under. `--layout flat` puts them in one directory
 for `pip install --no-index --find-links`. Every other layout holds a PEP 503 `simple/` index
-with relative links and each file's published digest, for `pip install --index-url`.
+with relative links, for `pip install --index-url`. A link carries the file's digest when the
+index published one pip checks.
 [Output layouts](/docs/guides/layouts#pypi) shows both.
 
 ## PyPI in a command

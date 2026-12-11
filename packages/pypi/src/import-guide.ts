@@ -5,8 +5,9 @@ import { SIMPLE_DIRECTORY } from "./simple-index.js";
 const VERIFYING = `## Verifying before import
 
 Every entry in ${MANIFEST_FILE} carries the digests the index published for its
-file, if any. Unless the bundle was made with --no-verify, each file with one was
-checked against it at download time.`;
+file, if any. Unless the bundle was made with --no-verify, each file with a sha256,
+sha384, sha512 or sha1 digest was checked against it at download time, and each
+file with none of those was reported as unverified.`;
 
 /**
  * Runs pip with no configuration file and no `PIP_` variables, so an extra
