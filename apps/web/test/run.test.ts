@@ -1,5 +1,5 @@
 import { InMemoryFs } from "just-bash/browser";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { bundleCommand } from "@packall/cli";
 import { run } from "../src/lib/browser";
@@ -127,27 +127,31 @@ it("exits 2 for a flag the parser refuses, as the installed command does", async
 	expect.soft(stderr).toContain('Invalid value for flag --layout: "nonsense"');
 });
 
-it.each(["--file", "--spec-file"])("redacts the normalized path in a refused %s", async (flag) => {
-	const url = "https://user:FAKE_TOKEN@mirror.example/pkg.json?token=FAKE_QUERY#FAKE_FRAGMENT";
-	const { exitCode, stdout, stderr } = await runRefused(["--json", flag, url]);
+describe.each(["--file", "-f", "--spec-file", "--specs-file", "--npmrc"])(
+	"URLs rejected by %s",
+	(flag) => {
+		it.each(["https", "http", "ftp"])(
+			"omits both copies of a %s URL in JSON and text",
+			async (scheme) => {
+				const url = `${scheme}://FAKE_USER:two FAKE_TOKEN@mirror.example/config?token=FAKE_QUERY#FAKE_FRAGMENT`;
+				const { exitCode, stdout, stderr } = await runRefused(["--json", flag, url]);
 
-	expect.soft(exitCode).toBe(2);
-	expect.soft(stdout).toBe("");
-	expect.soft(JSON.parse(stderr)).toMatchObject({ ok: false, error: { code: "invalid_value" } });
-	expect.soft(stderr).not.toContain("FAKE_");
-});
+				expect.soft(exitCode).toBe(2);
+				expect.soft(stdout).toBe("");
+				expect
+					.soft(JSON.parse(stderr))
+					.toMatchObject({ ok: false, error: { code: "invalid_value" } });
+				expect.soft(stderr).not.toContain("FAKE_");
 
-it("omits both URL copies from the parser's text diagnostic", async () => {
-	const { exitCode, stdout, stderr } = await runRefused([
-		"--file",
-		"https://user:FAKE_TOKEN with spaces@mirror.example/pkg.json?q=value FAKE_QUERY",
-	]);
-
-	expect.soft(exitCode).toBe(2);
-	expect.soft(stdout).toContain("USAGE");
-	expect.soft(stderr).toContain("a local file path");
-	expect.soft(stdout + stderr).not.toContain("FAKE_");
-});
+				const text = await runRefused([flag, url]);
+				expect.soft(text.exitCode).toBe(2);
+				expect.soft(text.stdout).toContain("USAGE");
+				expect.soft(text.stderr).toContain("a local file path");
+				expect.soft(text.stdout + text.stderr).not.toContain("FAKE_");
+			},
+		);
+	},
+);
 
 it("writes a refused flag under --json as one failure document on stderr", async () => {
 	const { exitCode, stdout, stderr } = await runRefused([

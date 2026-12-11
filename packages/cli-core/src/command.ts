@@ -2,6 +2,7 @@ import { Command } from "effect/cli";
 import * as Option from "effect/Option";
 
 import { toConfig } from "./config.js";
+import type { FlagDescriptors } from "./descriptors.js";
 import {
 	ecosystemDescriptor,
 	sharedDescriptorsFor,
@@ -12,6 +13,7 @@ import { choiceFlag, flagFor, sharedFlagsFor, specsArgumentFor } from "./flags.j
 import { commandDescription } from "./help.js";
 import type { BundleCommandInput, RequirementsOf } from "./plugin.js";
 import { descriptorsFor, helpOf, ownedDescriptors } from "./plugin.js";
+import { FileFlags } from "./presenter.js";
 import { run } from "./run.js";
 
 /**
@@ -38,7 +40,14 @@ export const makeBundleCommand = <const Input extends BundleCommandInput<unknown
 	// as one union. TypeScript infers that union from no parameter of its own.
 	input: Input & BundleCommandInput<RequirementsOf<Input>>,
 ) => {
-	const order = [SPECS_KEY, ...Object.keys(descriptorsFor(input))];
+	const descriptors: FlagDescriptors = descriptorsFor(input);
+	const order = [SPECS_KEY, ...Object.keys(descriptors)];
+	const fileFlags = new Set(
+		Object.values(descriptors).flatMap(({ name, type }) =>
+			type._tag === "File" || type._tag === "FileList" ? name : [],
+		),
+	);
+	const annotateFiles = Command.annotate(FileFlags, fileFlags);
 	const owned = ownedDescriptors(input);
 	const ownedKeys = Object.keys(owned);
 	const ownedFlags = Object.fromEntries(
@@ -60,7 +69,7 @@ export const makeBundleCommand = <const Input extends BundleCommandInput<unknown
 				toConfig({ ...parsed, ecosystem: Option.some(id) }, program, ownedKeys),
 				input,
 			),
-		).pipe(Command.withDescription(commandDescription(help)));
+		).pipe(Command.withDescription(commandDescription(help)), annotateFiles);
 	}
 
 	const ids = input.ecosystems.map((plugin) => plugin.id);
@@ -68,7 +77,7 @@ export const makeBundleCommand = <const Input extends BundleCommandInput<unknown
 
 	return Command.make(input.name, inOrder({ ...flags, ecosystem }, order), (parsed) =>
 		run<RequirementsOf<Input>>(toConfig(parsed, { name: input.name }, ownedKeys), input),
-	).pipe(Command.withDescription(commandDescription(help)));
+	).pipe(Command.withDescription(commandDescription(help)), annotateFiles);
 };
 
 /** A command `makeBundleCommand` builds from plugins that require `Requirements`. */

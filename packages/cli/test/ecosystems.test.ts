@@ -1145,25 +1145,43 @@ describe("what a script reads from a run", () => {
 		}
 	});
 
-	it.each(["file", "spec-file"])(
-		"redacts both copies of a URL rejected by --%s",
-		async (flag) => {
-			const { stdout, stderr, failed, requests } = await run(bundleCommand, [
-				"--json",
-				`--${flag}`,
-				"https://user:FAKE_TOKEN@mirror.example/pkg.json?token=FAKE_QUERY#FAKE_FRAGMENT",
-			]);
+	describe.each([
+		["--file", "file"],
+		["-f", "file"],
+		["--spec-file", "spec-file"],
+		["--specs-file", "spec-file"],
+		["--npmrc", "npmrc"],
+	])("URLs rejected by %s", (option, flag) => {
+		it.each(["https", "http", "ftp"])(
+			"omits both copies of a %s URL in JSON and text",
+			async (scheme) => {
+				const args = [
+					option,
+					`${scheme}://FAKE_USER:two FAKE_TOKEN@mirror.example/config?token=FAKE_QUERY#FAKE_FRAGMENT`,
+				];
+				const { stdout, stderr, failed, requests } = await run(bundleCommand, [
+					"--json",
+					...args,
+				]);
 
-			expect.soft(failed).toBe(true);
-			expect.soft(requests).toEqual([]);
-			expect.soft(stdout).toBe("");
-			expect.soft(JSON.parse(stderr)).toMatchObject({
-				ok: false,
-				error: { code: "invalid_value", context: { flag } },
-			});
-			expect.soft(stderr).not.toContain("FAKE_");
-		},
-	);
+				expect.soft(failed).toBe(true);
+				expect.soft(requests).toEqual([]);
+				expect.soft(stdout).toBe("");
+				expect.soft(JSON.parse(stderr)).toMatchObject({
+					ok: false,
+					error: { code: "invalid_value", context: { flag } },
+				});
+				expect.soft(stderr).not.toContain("FAKE_");
+
+				const text = await run(bundleCommand, args);
+				expect.soft(text.failed).toBe(true);
+				expect.soft(text.requests).toEqual([]);
+				expect.soft(text.stdout).toContain("USAGE");
+				expect.soft(text.stderr).toContain("a local file path");
+				expect.soft(text.printed).not.toContain("FAKE_");
+			},
+		);
+	});
 
 	it("never writes the credentials of a flag run into its URL into the document", async () => {
 		const { stdout, stderr } = await run(bundleCommand, [
