@@ -295,7 +295,6 @@ describe("a requirements file", () => {
 			"idna==3.10 is pinned to a version the constraint idna<3 excludes",
 		],
 		["admits", "idna>=3\n", undefined],
-		["excludes under a marker", "idna<3; python_version < '3.9'\n", undefined],
 	])("reads hash pins against a constraint that %s them", (_, constraint, message) => {
 		const result = read(
 			"requirements.txt",
@@ -306,6 +305,24 @@ describe("a requirements file", () => {
 		const failure = Result.isFailure(result) ? result.failure.message : undefined;
 
 		expect(failure?.includes(message ?? "") ?? false).toBe(message !== undefined);
+	});
+
+	it("warns of a constraint with a marker that excludes a hash pin", () => {
+		const result = resultOf(
+			"requirements.txt",
+			"-c constraints.txt\nidna==3.10 --hash=sha256:abc\n",
+			including({ "constraints.txt": "idna<3; python_version < '3.9'\n" }),
+		);
+
+		expect(result.warnings).toEqual([
+			"idna==3.10 is pinned to a version idna<3; python_version < '3.9' excludes where its marker holds, which a pin is not checked against",
+		]);
+	});
+
+	it("refuses a hash pin that lists no sha256 hash", () => {
+		expect(failureOf("requirements.txt", "demo==1.0 --hash=sha512:fff\n")?.message).toContain(
+			"demo==1.0 lists no sha256 --hash, the hash an index publishes, so its files cannot be checked",
+		);
 	});
 
 	it("reads a pinned line's marker before its options, onto its root", () => {

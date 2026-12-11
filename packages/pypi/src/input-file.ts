@@ -390,36 +390,51 @@ const pinnedVersion = ({ requirement, hashes }: RequirementLine): string | undef
 	hashes.length === 0 ? undefined : PINNED_RE.exec(requirement.specifier)?.[1];
 
 /** Refuses a pin that a constraint without a marker excludes. */
-const checkConstraints = (
+/**
+ * Refuses a pin that lists no sha256 hash, the one an index publishes, or that
+ * a constraint without a marker excludes, and warns of each constraint with a
+ * marker that excludes a pin where the marker holds.
+ */
+const checkPins = (
 	filePath: string,
 	pins: ReadonlyArray<{ readonly line: RequirementLine; readonly version: string }>,
 	constraints: ReadonlyArray<RequirementLine>,
-): void => {
-	for (const { line, version } of pins) {
-		const excluding = constraints.find(({ requirement }) => {
+): ReadonlyArray<string> =>
+	pins.flatMap(({ line, version }) => {
+		if (!line.hashes.some((hash) => hash.toLowerCase().startsWith("sha256:"))) {
+			throw new InvalidInputFileError(
+				filePath,
+				`${line.raw} lists no sha256 --hash, the hash an index publishes, so its files cannot be checked`,
+			);
+		}
+		const excluding = constraints.filter(({ requirement }) => {
 			const specifier = parseSpecifier(requirement.specifier);
 			return (
 				requirement.name === line.requirement.name &&
-				requirement.marker === undefined &&
 				specifier !== undefined &&
 				!satisfies(version, specifier)
 			);
 		});
-		if (excluding !== undefined) {
+		const unmarked = excluding.find(({ requirement }) => requirement.marker === undefined);
+		if (unmarked !== undefined) {
 			throw new InvalidInputFileError(
 				filePath,
-				`${line.raw} is pinned to a version the constraint ${excluding.raw} excludes`,
+				`${line.raw} is pinned to a version the constraint ${unmarked.raw} excludes`,
 			);
 		}
-	}
-};
+		return excluding.map(
+			({ raw }) =>
+				`${line.raw} is pinned to a version ${raw} excludes where its marker holds, which a pin is not checked against`,
+		);
+	});
 
 /**
  * A requirements file whose every requirement is pinned with `==` and
  * `--hash` is a lock with no edges: each line is a root, with its marker, and
  * its files are kept only where a hash of a line whose marker can hold
- * matches them. No lockfile pins it in turn. A constraint without a marker
- * that excludes a pin fails the read.
+ * matches them. No lockfile pins it in turn. A line with no sha256 hash, or
+ * a pin a constraint without a marker excludes, fails the read, and a
+ * constraint with a marker that excludes a pin is a warning.
  */
 const fromPinnedRequirements = (
 	filePath: string,
@@ -431,7 +446,7 @@ const fromPinnedRequirements = (
 		const version = pinnedVersion(line);
 		return version === undefined ? [] : { line, version };
 	});
-	checkConstraints(filePath, pins, constraints);
+	const excluded = checkPins(filePath, pins, constraints);
 	const edges = pins.map(({ line: { requirement }, version }): LockedEdge<PypiEdgeMetadata> => ({
 		name: requirement.name,
 		version,
@@ -463,7 +478,7 @@ const fromPinnedRequirements = (
 			]),
 		),
 		roots: mergeEdges(edges),
-		warnings,
+		warnings: [...warnings, ...excluded],
 		incomplete: [],
 		refresh: "Compile it again with the tool that wrote it.",
 	};
