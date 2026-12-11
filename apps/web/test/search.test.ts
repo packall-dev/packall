@@ -1,20 +1,16 @@
 /**
  * The two halves of a query string, and the seam between them.
  *
- * The writer is ours and the reader is the router's, so the test that matters
- * is not either one alone: it is that a link this app writes survives the
- * parser it will actually be read by. `defaultParseSearch` is imported from the
- * router rather than reimplemented here for exactly that reason — a copy of it
- * would agree with us forever, including while being wrong.
+ * The test that matters is not either half alone: it is that a link this app
+ * writes survives the reader the router is given.
  */
-import { defaultParseSearch } from "@tanstack/react-router";
 import { describe, expect, it } from "vitest";
 
-import { toQueryString, toSearchValues } from "../src/lib/router/search";
+import { parseSearch, toQueryString, toSearchValues } from "../src/lib/router/search";
 
 /** A link, all the way back to the parameters it was written from. */
 const roundTrip = (search: Record<string, string | ReadonlyArray<string>>) =>
-	toSearchValues(defaultParseSearch(toQueryString(search)));
+	toSearchValues(parseSearch(toQueryString(search)));
 
 describe("toQueryString", () => {
 	it("is nothing at all when there is nothing to say", () => {
@@ -63,7 +59,16 @@ describe("toSearchValues", () => {
 	});
 });
 
-describe("a link, through the router's own parser", () => {
+describe("parseSearch", () => {
+	it("collects a repeated key into a list, in order", () => {
+		expect(parseSearch("?spec=a&layout=flat&spec=b&spec=c")).toEqual({
+			spec: ["a", "b", "c"],
+			layout: "flat",
+		});
+	});
+});
+
+describe("a link, through the router's parser", () => {
 	it("arrives as the parameters it was written from", () => {
 		const search = {
 			spec: ["react@18.2.0", "@babel/core@^7"],
@@ -79,9 +84,14 @@ describe("a link, through the router's own parser", () => {
 	});
 
 	it("survives the values the parser is most tempted to reinterpret", () => {
-		// Every one of these is something qss turns into a non-string on the way
-		// in: a number, a boolean, and a leading zero that is not one.
-		const search = { timeout: "10000", "archive-name": "007", lockfile: "false" };
+		// Each of these reads as JSON: a number, a boolean, a leading zero, and
+		// a version whose trailing zero a number would lose.
+		const search = {
+			timeout: "10000",
+			"archive-name": "007",
+			lockfile: "false",
+			python: "3.10",
+		};
 
 		expect(roundTrip(search)).toEqual(search);
 	});

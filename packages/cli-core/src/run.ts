@@ -25,7 +25,7 @@ import { redactCredentials } from "./format.js";
 import { parsePlatforms } from "./input/platforms.js";
 import { collectInput } from "./input/specs.js";
 import type { BundleCommandInput, RegistryBackend } from "./plugin.js";
-import { defaultPlugin, ownedDescriptors } from "./plugin.js";
+import { defaultPlugin, ownedDescriptors, usedEcosystems } from "./plugin.js";
 import { chooseLayout } from "./prompts/layout.js";
 import { resolveOverwrites, parseForce } from "./prompts/overwrite.js";
 import { choosePlatforms } from "./prompts/platforms.js";
@@ -140,10 +140,12 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 		// Each ecosystem the input names fetches from a registry backend of its
 		// own, and only those backends are built. A lockfile's packages are the
 		// default's.
-		const referenced = new Set(
-			specs.map((spec) => specEcosystem(spec, ecosystemsFor(allPlatforms))),
+		const referenced = usedEcosystems(
+			command,
+			config.ecosystem,
+			specs.map((spec) => spec.ecosystem),
+			input.lockfile !== undefined,
 		);
-		if (input.lockfile !== undefined || referenced.size === 0) referenced.add(primary.id);
 		const used = command.ecosystems.filter((plugin) => referenced.has(plugin.id));
 
 		// A `--registry` value belongs to the ecosystem its prefix names, and to

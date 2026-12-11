@@ -52,12 +52,15 @@ describe("describeArtifacts", () => {
 
 	it("carries the command that produced them, so every file names its run", async () => {
 		const written = [`${HOME}/react@19.2.8.tgz`, `${HOME}/IMPORT.md`];
-		// The arguments, without the program name — `displayArgv` puts that on.
-		const artifacts = await describeArtifacts(written, ["react"], contextOf(written));
+		const artifacts = await describeArtifacts(
+			written,
+			["pypib", "demo==1.0"],
+			contextOf(written),
+		);
 
 		expect(artifacts.map((artifact) => artifact.command)).toEqual([
-			"packall react",
-			"packall react",
+			"pypib demo==1.0",
+			"pypib demo==1.0",
 		]);
 	});
 

@@ -3,6 +3,7 @@ import type * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 
 import type { Ecosystem, PlatformFilter, Registry } from "@packall/core";
+import { prefixedEcosystemId } from "@packall/core";
 import type { Config } from "./config.js";
 import type { FlagDescriptors, FlagType, SharedDescriptors } from "./descriptors.js";
 import { ecosystemDescriptor, mergeDescriptors, sharedDescriptorsFor } from "./descriptors.js";
@@ -259,6 +260,32 @@ export const defaultPlugin = <Requirements>(
 	const id = Option.getOrElse(chosen, () => input.default);
 
 	return input.ecosystems.find((plugin) => plugin.id === id) ?? first;
+};
+
+/** The id of the ecosystem of `input` that a spec as written names with its prefix. */
+export const namedEcosystem = (
+	input: BundleCommandInput<unknown>,
+	spec: string,
+): string | undefined =>
+	prefixedEcosystemId(spec, (id) => input.ecosystems.some((plugin) => plugin.id === id));
+
+/**
+ * The ids of the ecosystems a run of `input` bundles from. `specEcosystems`
+ * holds the ecosystem each spec names, or `undefined` for one that belongs to
+ * the default, which `chosen` (`--ecosystem`) picks. The default is used too
+ * when the run reads a lockfile, or when it has no spec.
+ */
+export const usedEcosystems = (
+	input: BundleCommandInput<unknown>,
+	chosen: Option.Option<string>,
+	specEcosystems: Iterable<string | undefined>,
+	readsLockfile: boolean,
+): ReadonlySet<string> => {
+	const fallback = defaultPlugin(input, chosen).id;
+	const used = new Set(Array.from(specEcosystems, (id) => id ?? fallback));
+	if (readsLockfile || used.size === 0) used.add(fallback);
+
+	return used;
 };
 
 /**

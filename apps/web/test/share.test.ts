@@ -8,13 +8,13 @@
  * promise the feature makes: whoever opens the link sees the command that was
  * copied, not one that resembles it.
  */
-import { defaultParseSearch } from "@tanstack/react-router";
+import { createMemoryHistory, createRootRoute, createRouter } from "@tanstack/react-router";
 import { describe, expect, it } from "vitest";
 
 import type { CommandState, FlagValues } from "../src/features/runner/command";
 import { defaultValues, toArgv, toDisplay } from "../src/features/runner/command";
 import { fromSearch, toSearch, toSearchString, validateSearch } from "../src/features/runner/share";
-import { toSearchValues } from "../src/lib/router/search";
+import { parseSearch, stringifySearch, toSearchValues } from "../src/lib/router/search";
 
 const stateOf = (specs: ReadonlyArray<string>, values: Partial<FlagValues> = {}): CommandState => ({
 	specs,
@@ -23,7 +23,7 @@ const stateOf = (specs: ReadonlyArray<string>, values: Partial<FlagValues> = {})
 
 /** A link, all the way back through the parser a browser will hand it to. */
 const restore = (state: CommandState) =>
-	fromSearch(toSearchValues(defaultParseSearch(toSearchString(state))));
+	fromSearch(toSearchValues(parseSearch(toSearchString(state))));
 
 describe("toSearch", () => {
 	it("is empty for a command nobody has composed yet", () => {
@@ -221,7 +221,66 @@ describe("a link, opened", () => {
 		expect(toDisplay(restore(state))).toBe(toDisplay(state));
 	});
 
+	it("restores a PyPI command, and a flag that does nothing in it", () => {
+		const state = stateOf(["requests==2.32.3", "npm:ms@2.1.3"], {
+			ecosystem: "pypi",
+			layout: "flat",
+			python: ["3.12", "3.13"],
+			sdist: false,
+			platformThreshold: 50,
+			optional: false,
+		});
+
+		expect.soft(toSearch(state)).toEqual({
+			spec: ["requests==2.32.3", "npm:ms@2.1.3"],
+			ecosystem: "pypi",
+			layout: "flat",
+			python: "3.12,3.13",
+			"no-sdist": "",
+			"platform-threshold": "50",
+			"no-optional": "",
+		});
+		expect.soft(restore(state)).toEqual(state);
+	});
+
+	it.each([
+		["a PyPI command", stateOf(["requests==2.32.3"], { ecosystem: "pypi", python: ["3.10"] })],
+		[
+			"a command that bundles no PyPI package",
+			stateOf(["react"], { python: ["3.10"], sdist: false }),
+		],
+	])("restores --python 3.10 in %s, not 3.1", (_name, state) => {
+		expect.soft(toSearchString(state)).toContain("python=3.10");
+		expect.soft(restore(state)).toEqual(state);
+	});
+
 	it("restores a command carrying nothing at all", () => {
 		expect(restore(stateOf([]))).toEqual(stateOf([]));
 	});
+});
+
+/** Where the router lands on `href`, configured as `src/router.tsx` configures it. */
+const opened = async (href: string) => {
+	const router = createRouter({
+		routeTree: createRootRoute({ validateSearch }),
+		history: createMemoryHistory({ initialEntries: [href] }),
+		parseSearch,
+		stringifySearch,
+		isServer: true,
+	});
+	await router.load();
+
+	return router.state.location;
+};
+
+describe("a link opened in the router", () => {
+	it.each(["?spec=react&python=3.10&no-sdist", "?spec=requests&ecosystem=pypi&python=3.10"])(
+		"keeps --python 3.10 from %s",
+		async (search) => {
+			const location = await opened(`/${search}`);
+
+			expect.soft(location.search).toMatchObject({ python: "3.10" });
+			expect.soft(location.searchStr).toBe(search);
+		},
+	);
 });

@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { bundleCommand } from "@packall/cli";
 import { npmbCommand } from "@packall/npm/command";
+import { pypibCommand } from "@packall/pypi/command";
 import { shellCommands } from "../src/features/runner/shell/commands";
 import { runEvent } from "../src/features/runner/shell/usage";
 import { RunOutcome } from "../src/lib/browser";
@@ -36,6 +37,7 @@ describe("runEvent", () => {
 	it.each([
 		["packall", bundleCommand],
 		["npmb", npmbCommand],
+		["pypib", pypibCommand],
 	])("records a run of %s under that name", (name, command) => {
 		expect(runEvent(command, [], completed).program).toBe(name);
 	});
@@ -210,8 +212,9 @@ describe("a run, as counted", () => {
 		const shell = countingShell();
 		await shell.run("packall --dry-run");
 		await shell.run("npmb --dry-run");
+		await shell.run("pypib --dry-run");
 
-		expect(shell.programs).toEqual(["packall", "npmb"]);
+		expect(shell.programs).toEqual(["packall", "npmb", "pypib"]);
 	});
 
 	it.each([

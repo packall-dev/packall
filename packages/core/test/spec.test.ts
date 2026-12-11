@@ -9,6 +9,7 @@ import {
 	makeEcosystems,
 	parseSpec,
 	parseSpecs,
+	prefixedEcosystemId,
 	splitEcosystemPrefix,
 } from "../src/ecosystem/ecosystems.js";
 import { UnrecognizedInputFileError } from "../src/errors.js";
@@ -111,6 +112,18 @@ describe("ecosystem prefixes", () => {
 		expect(Result.isFailure(parseSpec(input, ecosystems))).toBe(true);
 		expect(main.seen).toEqual([input]);
 		expect(other.seen).toEqual([]);
+	});
+
+	it.each([
+		["other:react", "other"],
+		["main:react", "main"],
+		["other:a:b", "other"],
+		["workspace:*", undefined],
+		["OTHER:react", undefined],
+		[":react", undefined],
+		["react", undefined],
+	])("reads %s as naming %s", (raw, id) => {
+		expect(prefixedEcosystemId(raw, (known) => ["main", "other"].includes(known))).toBe(id);
 	});
 
 	it("reports an invalid prefixed spec as typed, prefix included", () => {

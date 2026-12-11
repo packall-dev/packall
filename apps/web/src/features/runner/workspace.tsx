@@ -5,7 +5,7 @@ import { createContext, use, useEffect, useEffectEvent, useMemo, useRef, useStat
 
 import { FlagGroup } from "@packall/cli-core";
 import type { CommandState, FlagKey } from "./command";
-import { defaultValues, setFlags, toDisplay } from "./command";
+import { defaultValues, ecosystemsOf, setFlags, toDisplay } from "./command";
 import { toSearchString } from "./share";
 import { createArtifactStore } from "./shell/artifacts";
 import type { AttachedFile } from "./shell/session";
@@ -90,6 +90,7 @@ function useWorkspaceValue(
 	const display = toDisplay(state);
 	const search = toSearchString(state);
 	const flags = setFlags(state);
+	const ecosystems = ecosystemsOf(state);
 
 	// The command, sent out as text rather than as the object it is built from:
 	// `state` is a new object every render, and an effect that depended on it
@@ -200,6 +201,7 @@ function useWorkspaceValue(
 		display,
 		search,
 		flags,
+		ecosystems,
 		hasInput,
 		group,
 		setGroup,

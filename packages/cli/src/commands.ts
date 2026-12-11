@@ -3,16 +3,20 @@ import { cliConfig, descriptorsFor, makeBundleCommand } from "@packall/cli-core"
 import { npmPlugin } from "@packall/npm/command";
 import { pypiPlugin } from "@packall/pypi/command";
 
-const packall = {
+/**
+ * What `packall` is built from: npm's and PyPI's plugins, with npm the
+ * ecosystem of a spec that names none.
+ */
+export const bundleCommandInput = {
 	name: cliConfig.name,
 	ecosystems: [npmPlugin, pypiPlugin],
 	default: npmPlugin.id,
 } as const;
 
-export const bundleCommand = makeBundleCommand(packall);
+export const bundleCommand = makeBundleCommand(bundleCommandInput);
 
 /** The flags of `packall`, by the key each parsed value is read under. */
-export const descriptors = descriptorsFor(packall);
+export const descriptors = descriptorsFor(bundleCommandInput);
 
 /** Every flag of `packall`, in the order `--help` lists them. */
 export const flagDescriptors: ReadonlyArray<FlagDescriptor> = Object.values(descriptors);

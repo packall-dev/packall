@@ -68,6 +68,7 @@ export {
 	makeEcosystems,
 	parseSpec,
 	parseSpecs,
+	prefixedEcosystemId,
 	specEcosystem,
 	splitEcosystemPrefix,
 } from "./ecosystem/ecosystems.js";
