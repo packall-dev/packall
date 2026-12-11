@@ -35,7 +35,7 @@ export const questions: readonly Question[] = [
 	},
 	{
 		question: "How do I run it in CI?",
-		answer: "--yes takes every default, --json writes a summary to stdout, --quiet drops everything but warnings and errors.",
+		answer: "--yes takes every default and --json writes a summary to stdout. Use --quiet to hide progress and the final artifact list while keeping the summary, warnings and errors.",
 	},
 	{
 		question: "What does it cost?",

@@ -15,7 +15,8 @@ Behind a pipe or without a TTY the same thing happens automatically — the prog
 display drops to plain lines and prompts take their defaults. `--yes` makes it explicit,
 which is worth doing in a script that might one day be run by hand.
 
-`--quiet` keeps warnings and errors and drops everything else.
+`--quiet` hides progress and the final artifact list. You still see the summary, the
+destination, warnings and errors. A dry run still shows what would be bundled.
 
 ## Hold the bundle to a size
 
