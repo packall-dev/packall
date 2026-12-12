@@ -12,8 +12,13 @@ import { Tty } from "./tty.js";
 const OFF = new Set(["false", "no", "off", "0", "n"]);
 
 // Only the last flag in a short cluster can consume a value.
-const expandYes = (arg: string) =>
-	/^-[qi]*y[qi]/.test(arg) ? "--yes=true" : arg.replace(/^-[qi]*y(?==|$)/, "--yes");
+const expandYes = (arg: string) => {
+	if (arg.startsWith("--")) return arg.replace(/^--(no-)?y(?==|$)/, "--$1yes");
+	if (!arg.startsWith("-")) return arg;
+	const [cluster = ""] = arg.split("=", 1);
+	if (cluster.endsWith("y")) return `--yes${arg.slice(cluster.length)}`;
+	return cluster.includes("y") ? "--yes=true" : arg;
+};
 
 const requested = (args: ReadonlyArray<string>, name: string, fallback = false) => {
 	let value = fallback;
@@ -107,7 +112,11 @@ export const layerPresenter = (args: ReadonlyArray<string>): Layer.Layer<never, 
 						flag === GlobalFlag.Wizard ? wizard : flag,
 					),
 				}),
-				CliOutput.layer(CliOutput.defaultFormatter({ colors: colorHelp })),
+				CliOutput.layer({
+					...CliOutput.defaultFormatter({ colors: colorHelp }),
+					formatErrors: CliOutput.defaultFormatter({ colors: capabilities.canColor })
+						.formatErrors,
+				}),
 				Layer.succeed(Prompt.Theme)(Prompt.makeTheme({ colors: capabilities.canColor })),
 				Layer.succeed(CliOutput.Presenter)({
 					present: (event) => {

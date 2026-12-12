@@ -2,6 +2,7 @@ import { InMemoryFs } from "just-bash/browser";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { bundleCommand } from "@packall/cli";
+import { decodeKeys } from "../src/features/runner/shell/keys";
 import { run } from "../src/lib/browser";
 
 const HOME = "/home/user";
@@ -142,6 +143,9 @@ const runRefused = async (args: ReadonlyArray<string>) => {
 	await fileSystem.mkdir(HOME, { recursive: true });
 	let stdout = "";
 	let stderr = "";
+	const acquire = vi.fn<() => never>(() => {
+		throw new Error("Unexpected prompt");
+	});
 
 	const result = await run({
 		command: bundleCommand,
@@ -150,12 +154,12 @@ const runRefused = async (args: ReadonlyArray<string>) => {
 		cwd: HOME,
 		columns: 80,
 		rows: 24,
-		input: { acquire: () => () => {} },
+		input: { acquire },
 		write: (text) => void (stderr += text),
 		writeOut: (text) => void (stdout += text),
 	});
 
-	return { ...result, stdout, stderr };
+	return { ...result, stdout, stderr, acquire };
 };
 
 it("reports a broken keyboard as a failure rather than a cancellation", async () => {
@@ -193,14 +197,63 @@ it("shows help without starting a wizard or running the command", async () => {
 	expect.soft(result.hasRun).toBe(false);
 });
 
-it.each(["--non-interactive", "--yes", "-y", "-y=true", "-qy", "--dry-run", "--accessible"])(
-	"refuses the redraw-only wizard under %s",
-	async (flag) => {
-		const result = await runRefused(["--wizard", flag]);
-		expect.soft(result.exitCode).toBe(2);
-		expect.soft(result.hasRun).toBe(false);
-		expect.soft(result.stderr).toContain("Omit --wizard");
-		expect.soft(result.stderr).not.toContain("\u001b");
+it.each([
+	"--non-interactive",
+	"--yes",
+	"--y",
+	"--y=true",
+	"-y",
+	"-y=true",
+	"-qy",
+	"-yc 2",
+	"-y -c 2",
+	"-ys ms",
+	"-yc=2",
+	"--dry-run",
+	"--accessible",
+])("refuses the redraw-only wizard under %s", async (flag) => {
+	const result = await runRefused(["--wizard", ...flag.split(" ")]);
+	expect.soft(result.acquire).not.toHaveBeenCalled();
+	expect.soft(result.exitCode).toBe(2);
+	expect.soft(result.hasRun).toBe(false);
+	expect.soft(result.stderr).toContain("Omit --wizard");
+	expect.soft(result.stderr).not.toContain("\u001b[2K");
+});
+
+it.each([
+	{ args: ["--no-color"], env: {}, answer: "\t\r", hasRun: false },
+	{ args: [], env: { NO_COLOR: "1" }, answer: "\t\t\r", hasRun: true },
+])(
+	"shows the active wizard answer without color for $args $env",
+	async ({ args, env, answer, hasRun }) => {
+		let stderr = "";
+		let stdout = "";
+		const result = await run({
+			command: bundleCommand,
+			args: ["--wizard", "--concurrency", "0", ...args],
+			env,
+			fileSystem: new InMemoryFs(),
+			cwd: HOME,
+			columns: 80,
+			rows: 24,
+			input: {
+				acquire: (sink) => {
+					const keys = stderr.includes("Command ready") ? answer : "\r";
+					for (const key of decodeKeys(keys)) sink.key(key);
+					return () => {};
+				},
+			},
+			write: (text) => void (stderr += text),
+			writeOut: (text) => void (stdout += text),
+		});
+		const frames = stderr.split("Run this command?").slice(1);
+		expect.soft(frames[0]).toContain("> yes / no");
+		expect.soft(frames[1]).toContain("yes / > no");
+		expect.soft(frames.at(-1)).toContain(hasRun ? "> yes / no" : "yes / > no");
+		expect.soft(stderr).not.toMatch(/\[[\d;]*m/u);
+		expect.soft(stdout).toBe("");
+		expect.soft(result.hasRun).toBe(hasRun);
+		expect.soft(result.exitCode).toBe(hasRun ? 2 : 0);
 	},
 );
 

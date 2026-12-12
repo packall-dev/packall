@@ -1,5 +1,5 @@
 import * as Cause from "effect/Cause";
-import { CliOutput, Command } from "effect/cli";
+import { CliOutput, Command, Prompt } from "effect/cli";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -7,9 +7,21 @@ import * as Terminal from "effect/Terminal";
 
 import type { BundleCommand } from "./command.js";
 import { cliConfig } from "./configs/cli.config.js";
+import { redactCredentials } from "./format.js";
 import { layerPresenter } from "./presenter.js";
 import { inputEnded } from "./prompts/choice.js";
+import { unstyled, unstyledWizard } from "./prompts/focus.js";
 import { Tty } from "./tty.js";
+
+// Wizard previews shell-quote arguments containing spaces and escape an
+// apostrophe as '"'"'. Keep each URL together, including spaces in userinfo.
+const redactPreview = (text: string) =>
+	text.replaceAll(/'(?:'"'"'|[^'])*'|[^\s\p{Cc}]+/gu, (word) => {
+		if (!word.includes(":")) return word;
+		if (word.startsWith("'") && word.endsWith("'"))
+			return "'" + redactCredentials(word.slice(1, -1)) + "'";
+		return redactCredentials(word);
+	});
 
 /**
  * Runs a bundling command with the arguments following its name. Installs
@@ -36,8 +48,10 @@ export const runCommand = <Requirements>(
 		// The wizard catches QuitError and returns success. The input scope
 		// closes with the original exit before that catch runs.
 		let quit = false;
+		const theme = yield* Prompt.Theme;
 		const wizard = Terminal.make({
 			...display,
+			display: (frame) => display.display(theme.colors ? frame : unstyledWizard(frame)),
 			readInput: Effect.tap(terminal.readInput, () =>
 				Effect.addFinalizer((exit) =>
 					Effect.sync(() => {
@@ -53,10 +67,14 @@ export const runCommand = <Requirements>(
 		const console = yield* Console.Console;
 		const presenter = yield* CliOutput.Presenter;
 		const diagnostics: Console.Console = Object.assign(Object.create(console), {
-			log: (...parts: ReadonlyArray<unknown>) => console.error(...parts),
+			log: (...parts: ReadonlyArray<unknown>) => {
+				const text = redactPreview(parts.join(" "));
+				console.error(theme.colors ? text : unstyled(text));
+			},
 		});
 		yield* invoke.pipe(
 			Effect.provideService(Terminal.Terminal, wizard),
+			Effect.provideService(Prompt.Theme, { ...theme, colors: true }),
 			Effect.provideService(CliOutput.Presenter, {
 				present: (event) =>
 					Effect.provideService(presenter.present(event), Console.Console, console),

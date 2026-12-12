@@ -5,7 +5,7 @@ import type { Config } from "../config.js";
 import { InputError } from "./input-error.js";
 
 // Longer delays overflow a single Node timer and can expire almost immediately.
-const MAX_TIMEOUT_MS = 2_147_483_647;
+export const MAX_TIMEOUT_MS = 2_147_483_647;
 
 export const validateNumbers = (config: Config) => {
 	const limits = [

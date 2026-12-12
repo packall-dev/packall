@@ -230,6 +230,27 @@ describe("the size threshold", () => {
 	});
 
 	describe("on a terminal that can ask", () => {
+		it("marks the focused item without color and bundles the selected platform", async () => {
+			const dir = await mkdtemp(join(tmpdir(), "packall-platform-"));
+			try {
+				const { printed, prompts } = await run(
+					["app@1.0.0", "--out", dir, "--no-color"],
+					bundleCommand,
+					true,
+					[key("down"), key("down"), key("space"), key("enter")],
+				);
+				const frames = prompts.split("Keep which platforms?").slice(1);
+				expect.soft(frames[0]).toContain(">Select All");
+				expect.soft(frames[1]).toContain(">Inverse Selection");
+				expect.soft(frames[2]).toContain(">linux-x64");
+				expect.soft(prompts).not.toMatch(/\[[\d;]*m/u);
+				expect.soft(printed).toContain("bin-linux@1.0.0");
+				expect.soft(printed).not.toContain("bin-win@1.0.0");
+			} finally {
+				await rm(dir, { recursive: true, force: true });
+			}
+		});
+
 		it.each([{ flags: [] }, { flags: ["--accessible"] }])(
 			"does not select every platform on EOF with $flags",
 			async ({ flags }) => {

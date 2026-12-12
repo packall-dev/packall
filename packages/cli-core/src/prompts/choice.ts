@@ -5,6 +5,8 @@ import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Terminal from "effect/Terminal";
 
+import { unstyledMenu } from "./focus.js";
+
 type Question<A> = {
 	readonly message: string;
 	readonly choices: ReadonlyArray<Prompt.SelectChoice<A>>;
@@ -107,9 +109,13 @@ export const select = <A>(question: Question<A>) =>
 export const multiSelect = <A>(question: Question<A>) =>
 	Effect.gen(function* () {
 		const { canAnimate, canColor } = yield* TerminalCapabilities.TerminalCapabilities;
-		if (canAnimate)
-			return yield* Prompt.run(
-				Prompt.MultiSelect({ ...question, theme: { colors: canColor } }),
+		if (canAnimate) {
+			const menu = Prompt.run(
+				Prompt.MultiSelect({ ...question, theme: { colors: true } }),
 			).pipe(Effect.catchTag("QuitError", () => inputEnded));
+			return yield* canColor
+				? menu
+				: Effect.updateService(menu, Terminal.Terminal, unstyledMenu);
+		}
 		return (yield* numbered(question, true)).map((choice) => choice.value);
 	});

@@ -18,6 +18,7 @@ import {
 	prodDescription,
 	specsDescription,
 } from "./help.js";
+import { MAX_TIMEOUT_MS } from "./input/numbers.js";
 
 /**
  * Above this many archives, per-spec means importing a lot of separate
@@ -267,8 +268,7 @@ const runDescriptorsFor = (help: CommandHelp) =>
 		timeout: {
 			name: "timeout",
 			metavar: "MS",
-			description:
-				"Allow 1 to 2147483647 milliseconds for each connection, preflight check and request to respond",
+			description: `Allow 1 to ${MAX_TIMEOUT_MS} milliseconds for each connection, preflight check and request to respond`,
 			group: FlagGroup.Registry,
 			type: { _tag: "Integer", default: 10_000 },
 		},

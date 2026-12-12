@@ -121,6 +121,31 @@ describe("the CLI's commands in the terminal", () => {
 	);
 
 	const bundle = "pypib demo==1.0";
+	it.each(["--y=false", "-y false", "-qy=off", "-s=why", "-- -y"])(
+		"does not mistake %s for a request to skip questions",
+		async (flags) => {
+			const result = await shell(undefined, "\u0003")("packall --wizard " + flags);
+			expect.soft(result.exitCode).toBe(130);
+			expect.soft(result.stderr).toContain("Current command");
+		},
+	);
+	it.each([
+		"https://FAKE_USER:FAKE_SECRET@mirror.invalid/",
+		"npm:https://FAKE_USER:FAKE_SECRET@mirror.invalid/?key=FAKE_QUERY#FAKE_FRAGMENT",
+		"https://a b:FAKE_SECRET@mirror.invalid/",
+	])("redacts %s from the first wizard preview", async (registry) => {
+		const result = await shell(
+			undefined,
+			"\u0003",
+		)(`packall --wizard --registry '${registry}'`);
+		expect.soft(result.exitCode).toBe(130);
+		expect.soft(result.stdout).toBe("");
+		expect.soft(result.stderr).toContain("Current command");
+		expect.soft(result.stderr).toContain("<redacted>@mirror.invalid/");
+		expect.soft(result.stderr + result.stdout).not.toContain("FAKE_");
+		expect.soft(requests).toHaveLength(0);
+	});
+
 	it.each(["\u0003", "\u0004", "\u001b"])(
 		"cancels the wizard on %j without starting a bundle",
 		async (key) => {

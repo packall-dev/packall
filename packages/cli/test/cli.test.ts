@@ -1,11 +1,13 @@
 import { join, resolve } from "node:path";
 
-import { NodePath, NodeServices } from "@effect/platform-node";
+import { NodeCrypto, NodePath, NodeServices } from "@effect/platform-node";
+import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as Stdio from "effect/Stdio";
 import { describe, expect, it } from "vitest";
 
 import type { Config } from "@packall/cli-core";
@@ -26,12 +28,16 @@ import {
 	toText,
 	Tty,
 } from "@packall/cli-core";
+import { layerTransport } from "@packall/cli-core/node";
 import type { BundleContext, BundleResult, Resolution, ResolvedPackage } from "@packall/core";
 import { allPlatforms, makeEcosystems } from "@packall/core";
+import { layerArchiver } from "@packall/core/node";
 import type { NpmDist } from "@packall/npm";
 import { NpmEcosystem } from "@packall/npm";
 import { npmPlugin } from "@packall/npm/command";
+import { layerNpmrc } from "@packall/npm/node";
 import { pypiPlugin } from "@packall/pypi/command";
+import { cli } from "../src/cli.js";
 
 const npm = new NpmEcosystem();
 
@@ -80,6 +86,36 @@ const testTty = (
 		written,
 	};
 };
+
+it("guards the public cli wizard and styles help independently of redirected errors", async () => {
+	const tty = testTty();
+	const stdout: Array<string> = [];
+	const stderr: Array<string> = [];
+	const console: Console.Console = Object.assign(Object.create(globalThis.console), {
+		log: (text: string) => stdout.push(text),
+		error: (text: string) => stderr.push(text),
+	});
+	const failure = await cli.pipe(
+		Effect.provideService(Console.Console, console),
+		Effect.provide(Stdio.layerTest({ args: Effect.succeed(["--wizard"]) })),
+		Effect.provide(
+			Layer.mergeAll(
+				NodeServices.layer,
+				NodeCrypto.layerDigest,
+				layerArchiver,
+				layerNpmrc,
+				layerTransport,
+				Layer.succeed(Tty)({ ...tty, stdoutIsTerminal: true }),
+			),
+		),
+		Effect.flip,
+		Effect.runPromise,
+	);
+	expect.soft(failure._tag).toBe("ShowHelp");
+	expect.soft(stdout.join("")).toContain("\u001b[");
+	expect.soft(stderr.join("")).toContain("Omit --wizard");
+	expect.soft(stderr.join("")).not.toContain("\u001b");
+});
 
 /** A resolved package carrying only the platform fields under test. */
 const resolvedPackage = (
