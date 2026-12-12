@@ -65,6 +65,7 @@
 		"build": "tsdown",
 		"check": "tsc -p tsconfig.json",
 		"test": "vitest run",
+		"test:process": "vitest run --config e2e/vitest.config.ts",
 		"conformance": "vitest run e2e/conformance.test.ts"
 	},
 	"dependencies": {

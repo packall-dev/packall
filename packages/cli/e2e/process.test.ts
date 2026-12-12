@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { readdirSync } from "node:fs";
-import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -84,7 +84,7 @@ afterAll(() => {
 });
 
 beforeEach(async () => {
-	cwd = await mkdtemp(join(tmpdir(), "packall-process-"));
+	cwd = await realpath(await mkdtemp(join(tmpdir(), "packall-process-")));
 	requests.length = 0;
 });
 

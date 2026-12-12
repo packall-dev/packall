@@ -14,7 +14,7 @@ import {
 } from "@packall/core";
 import type { Config, Program } from "../config.js";
 import { cliConfig } from "../configs/cli.config.js";
-import { redactText } from "../format.js";
+import { redactSpecError, redactText } from "../format.js";
 import type { CommandHelp } from "../help.js";
 import { inputFilesOf } from "../help.js";
 import { quoteArgument, relativeToCwd } from "../summary.js";
@@ -186,7 +186,7 @@ const parseTyped = (
 	return Effect.fail(
 		new InputError(
 			`${errors.length} invalid spec(s):\n` +
-				errors.map((error) => `    ${error.message}`).join("\n"),
+				errors.map((error) => `    ${redactSpecError(error).message}`).join("\n"),
 		),
 	);
 };

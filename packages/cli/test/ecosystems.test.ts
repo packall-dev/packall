@@ -73,6 +73,7 @@ const run = async (
 	keys?: ReadonlyArray<Terminal.UserInput>,
 ) => {
 	const requests: Array<string> = [];
+	let configLoads = 0;
 	const userAgents = new Set<string | undefined>();
 	const client = HttpClient.make((request, url) => {
 		requests.push(url.href);
@@ -95,13 +96,15 @@ const run = async (
 		argv,
 		Layer.mergeAll(
 			Layer.succeed(Npmrc)({
-				load: () =>
-					Effect.succeed({
+				load: () => {
+					configLoads++;
+					return Effect.succeed({
 						config: parseNpmrc(`registry=${RC}`, {}),
 						sources: [],
 						tls: strictTls,
 						warnings: [],
-					}),
+					});
+				},
 			}),
 			Layer.succeed(Transport)({
 				layerFor: () => Layer.succeed(HttpClient.HttpClient)(client),
@@ -113,8 +116,18 @@ const run = async (
 		keys,
 	);
 
-	return { ...streams, requests, userAgents };
+	return { ...streams, requests, userAgents, configLoads };
 };
+
+it.each([bundleCommand, npmbCommand])(
+	"answers help and version without loading npm settings for %s",
+	async (command) => {
+		const help = await run(command, ["--help"]);
+		const version = await run(command, ["--version"]);
+		expect(help.configLoads).toBe(0);
+		expect(version.configLoads).toBe(0);
+	},
+);
 
 let dir = "";
 beforeEach(async () => {
@@ -1367,6 +1380,23 @@ describe("what a script reads from a run", () => {
 		expect.soft(failureOf(stderr)).toMatchObject({ error: { code: "input_file_invalid" } });
 		expect.soft(stderr).not.toContain("FAKE_TOKEN");
 		expect.soft(stderr).not.toContain("FAKE_QUERY");
+	});
+
+	it.each([
+		"demo @ https://first last:FAKE_TOKEN@files.example/a.whl?FAKE_QUERY",
+		"demo @ https://first:FAKE_TOKEN with spaces@files.example/a.whl?name=x y&FAKE_QUERY",
+	])("masks the whole rejected direct reference %s", async (spec) => {
+		const text = await run(pypibCommand, [spec, "--dry-run"]);
+		const json = await run(pypibCommand, [spec, "--dry-run", "--json"]);
+		for (const result of [text, json]) {
+			expect(result.exits).toEqual([[2, "InputError"]]);
+			expect(result.stdout).toBe("");
+			expect(result.stderr).toContain("files.example");
+			expect(result.printed).not.toContain("FAKE_");
+		}
+		expect(failureOf(json.stderr)).toMatchObject({
+			error: { code: "input_invalid", context: {} },
+		});
 	});
 
 	it("redacts all of a query that holds an apostrophe, in a failure and in a warning", async () => {

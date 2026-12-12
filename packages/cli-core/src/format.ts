@@ -1,7 +1,7 @@
 import * as Duration from "effect/Duration";
 import * as Redacted from "effect/Redacted";
 
-import { formatBytes } from "@packall/core";
+import { formatBytes, InvalidSpecError } from "@packall/core";
 
 /** `1536` -> `"1.5 KB"`. Decimal units, because that is what registries report. */
 export const bytes = formatBytes;
@@ -129,9 +129,23 @@ export const redactCredentials = (value: string): string => {
  * A path diagnostic can collapse HTTP's double slash to one slash or
  * backslash. Match those spellings without matching drive letters. A quote may
  * sit inside, as an apostrophe in a query does, so the match runs past it and
- * redacts too much rather than too little.
+ * redacts too much rather than too little. Userinfo can contain spaces,
+ * but a separate @scope or "@scope" after a URL starts a new value.
  */
-const URL_IN_TEXT = /(?:[a-z][a-z\d+.-]*:\/\/|https?:|(?<![/\\])ftp:)\S+/gi;
+const URL_IN_TEXT =
+	/(?:[a-z][a-z\d+.-]*:\/\/|https?:|(?<![/\\])ftp:)(?:[^/\\?#\r\n]*(?<![\s"'`])@)?\S+/gi;
+
+// A rejected spec still has its original boundaries here. Mask the whole
+// URL, including spaces in userinfo and queries, before JSON quoting it.
+export const redactSpecError = (error: InvalidSpecError): InvalidSpecError => {
+	const { spec, reason } = error;
+	const start = spec.search(URL_IN_TEXT);
+	if (start === -1) return error;
+	return new InvalidSpecError(
+		spec.slice(0, start) + redactCredentials(spec.slice(start)),
+		reason,
+	);
+};
 
 /** Punctuation and quotes that end a sentence, or bracket a URL, rather than being part of it. */
 const TRAILING_PUNCTUATION = /(?<!<redacted)[.,;:!?)\]>"'`]+$/;

@@ -37,6 +37,11 @@ describe("redactCredentials", () => {
 describe("redactText", () => {
 	it.each([
 		["ftp:mirror.example?secret", "ftp://mirror.example/?<redacted>"],
+		["https://mirror.example or @scope", "https://mirror.example or @scope"],
+		[
+			"demo @ https://first last:secret@files.example/a.whl?token (line 2)",
+			"demo @ https://<redacted>@files.example/a.whl?<redacted> (line 2)",
+		],
 		["https://a.example/?<redacted>.", "https://a.example/?<redacted>."],
 		["https://<redacted>@user:secret@a.example/", "https://<redacted>@a.example/"],
 		[
