@@ -1,8 +1,9 @@
 # Packall web app
 
 The web app contains the documentation site and the browser runner. `/run` runs the
-workspace's own `@packall/cli` with browser-provided layers (same parser, same handler,
-same summary) rather than reimplementing the bundler.
+workspace's `packall`, `npmb` and `pypib` commands with browser-provided layers.
+The form composes `packall` arguments. The terminal also runs the fixed commands from
+`@packall/npm/command` and `@packall/pypi/command`.
 
 ## Development
 

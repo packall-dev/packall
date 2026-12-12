@@ -22,7 +22,7 @@ function AboutRoute() {
 		<ProsePage
 			title={"About packall"}
 			lead={
-				"packall bundles npm packages and everything they depend on into tarballs, so a network that cannot reach the public registry can still install them."
+				"packall bundles npm and PyPI packages with their dependencies so you can install them on a restricted network."
 			}
 		>
 			<ProseSection title={"What it does"}>

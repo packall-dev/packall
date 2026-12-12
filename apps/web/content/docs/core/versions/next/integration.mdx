@@ -95,10 +95,11 @@ Signatures and options are in the [`@packall/core` reference](/docs/core/version
 ## Resolve without downloading
 
 `plan` stops after resolution, so you can inspect what a run would pull before committing
-to it. It needs only the registries and a progress sink, with no filesystem at all.
+to it. A backend may still download files for metadata, as on PyPI. Reuse the npm
+registries, imports and ecosystem router from the example above.
 
 ```ts
-import { defaultBundleOptions, layerSilentProgress, plan, summarize } from "@packall/core";
+import { plan, summarize } from "@packall/core";
 
 const resolution = await plan([Result.getOrThrow(parseSpec("react-dom@19.2.8", ecosystems))], {
 	...defaultBundleOptions,

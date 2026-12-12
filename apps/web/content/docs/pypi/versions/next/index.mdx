@@ -57,9 +57,17 @@ command and in a shared link, where it does nothing. Under `--ecosystem pypi`, `
 Neither `pypib` nor the runner reads a `pip.conf` or a `.netrc`, and an index URL with
 credentials is refused, so an index that needs a login is not supported yet.
 
+## Parse a requirement
+
+`new PypiEcosystem().parseSpec("requests==2.32.3")` accepts unprefixed input and returns
+a plain [`SpecParse`](/docs/core/versions/next/api#specparse). Read `spec` on `Parsed` or
+`reason` on `Invalid`. For input such as `pypi:requests==2.32.3`, use
+[core's `parseSpec`](/docs/core/versions/next/integration#bundle-something) with an
+ecosystem router. Its Effect `Result` retains the original spelling.
+
 ## PyPI in a command
 
 `@packall/pypi/command` holds what a packall command needs from PyPI: `pypiPlugin` and
 `pypibCommand`. The main entry point loads nothing from `@packall/cli-core`, so a program that
-only talks to an index does not load the CLI. The main entry point loads in a browser, and code
-that needs Node is under `@packall/pypi/node`.
+only talks to an index does not load the CLI. The main entry point loads in a browser, and
+`@packall/pypi/node` currently has no exports.

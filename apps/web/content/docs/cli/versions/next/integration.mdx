@@ -5,6 +5,12 @@ description: Run the packall CLI or read its flag definitions from your own code
 
 ## Run the command itself
 
+Install the packages used in the Node example together.
+
+```bash
+npm i @packall/cli @packall/cli-core @packall/core @packall/npm effect@4.1.2 @effect/platform-node@4.1.2
+```
+
 If you want the CLI's behaviour rather than the engine's (the same parser, flags,
 prompts, progress and summary), run the command with an argv array:
 
@@ -49,7 +55,7 @@ import { descriptors } from "@packall/cli";
 
 descriptors.layout;
 // { name: "layout", description: "per-spec: …", group: "output",
-//   type: { _tag: "Choice", choices: ["per-spec", "single", "dir"] } }
+//   type: { _tag: "Choice", choices: ["per-spec", "single", "dir", "flat"] } }
 ```
 
 ## Build a command of your own

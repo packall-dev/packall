@@ -18,7 +18,7 @@ npm install @packall/npm @packall/core effect   # the library
 
 This package was published as `@packall/registry-npm` up to 0.6.1. Replace `@packall/registry-npm`
 with `@packall/npm` in imports and `package.json`. Every export of `.` and `/node` keeps its name.
-`@packall/registry-npm` re-exports this package under the old name, and will be deprecated on npm.
+`@packall/registry-npm` re-exports this package under the old name, including its `/node` entry.
 
 ## npm in a command
 
@@ -46,6 +46,7 @@ takes a file's content and returns a `Result` holding the specs it names. It tel
 import * as Result from "effect/Result";
 import { NpmEcosystem } from "@packall/npm";
 
+const content = JSON.stringify({ dependencies: { ms: "2.1.3" } });
 const read = new NpmEcosystem().readInputFile("package.json", content, {});
 if (Result.isSuccess(read)) {
 	// read.success.specs holds one spec for each dependency.
@@ -124,7 +125,10 @@ entrypoint, is the same thing with `cafile` read from disk.
 
 ```ts
 import * as Effect from "effect/Effect";
+import { parseNpmrc } from "@packall/npm";
 import { resolveTls } from "@packall/npm/node";
+
+const npmrc = parseNpmrc("cafile=/etc/ssl/certs/corp-root-ca.pem", {});
 
 // Needs a FileSystem in context, since this is the variant that reads `cafile`.
 const program = Effect.gen(function* () {
@@ -163,7 +167,7 @@ should be replaced by the registry that answered for the package. The default us
 packument.
 
 See the [packall documentation](https://packall.vercel.app/docs) and the
-[`@packall/npm` API reference](https://packall.vercel.app/docs/api/npm)
+[`@packall/npm` API reference](https://packall.vercel.app/docs/npm/versions/next/api)
 for the complete API.
 
 ## License

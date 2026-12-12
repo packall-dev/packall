@@ -118,7 +118,7 @@ before sharing or displaying them.
 ## Failures
 
 A failed run writes nothing to stdout and exits `1`, or `2` when the command line cannot start a
-run. See [Exit codes](/docs/reference/cli#exit-codes). Its last line on stderr is one JSON
+run. See [Exit codes](/docs/cli/versions/next/reference/cli#exit-codes). Its last line on stderr is one JSON
 document. A command line the parser refuses produces the same document, and no help.
 
 ```bash
@@ -160,13 +160,14 @@ Every URL in the document loses its user name, password, query and fragment, eac
 | `output_failed`, `filesystem_failed`                                                                                            | Writing the bundle, or reading or writing a file, failed.                                      | `1`  |
 | `internal`                                                                                                                      | Anything else. Please report it.                                                               | `1`  |
 
-A run refuses before it downloads anything when an output already exists, so `output_exists`
-leaves `--out` as it was. A write that fails while the bundle is being packaged, such as a full
+A run stops before assembly when an output already exists, so `output_exists` leaves
+`--out` as it was. Resolution may already have fetched files for metadata. A write that fails while the bundle is being packaged, such as a full
 disk, can leave the artifacts written before it in place. The document names the failing path
 and does not list those artifacts.
 
-## The manifest is not this
+## Bundle manifest
 
 `bundle-manifest.json` inside each bundle is a different document with a different job:
-it travels with the bundle and records provenance for a security review. `--json` reports
+it travels with the bundle and records provenance for a security review. Version 2 uses
+a `registries` map keyed by ecosystem and a `files` list on every package, even for npm alone. `--json` reports
 on the run. See [Importing a bundle](/docs/guides/importing).

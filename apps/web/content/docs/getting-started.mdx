@@ -5,7 +5,8 @@ description: Bundle a package, look at what came out, and import it.
 
 ## Check before you download
 
-`--dry-run` resolves everything and reports what it found, without downloading a byte.
+`--dry-run` reports the selection without writing a bundle. Resolution needs registry
+metadata and can fetch files to read Python dependencies.
 
 ```bash
 packall react@19.2.8 --dry-run
@@ -24,8 +25,7 @@ Dry run — nothing downloaded. 1 package would be bundled:
     packall react@19.2.8
 ```
 
-Resolution is cheap and downloads are not, so this is the right first move against an
-unfamiliar dependency tree. You can copy the command at the end of the preview when
+You can copy the command at the end of the preview when
 the arguments work in Bash, PowerShell and Command Prompt. If an argument needs
 shell-specific quoting, follow the
 [manual rerun steps](/docs/cli/versions/next/reference/cli#interaction-and-presentation).
@@ -75,9 +75,27 @@ leading `@` so your shell leaves it alone.
 packall "@babel/core@^7" "typescript@next"
 ```
 
+## Bundle a Python package
+
+With [`pypib`](/docs/pypi/versions/next) installed, make a directory of files for Python 3.12.
+With `packall` installed, replace `pypib` with `packall -e pypi`.
+
+```bash
+pypib requests==2.32.3 --python 3.12 --layout flat --out ./wheels
+```
+
+Copy `wheels` to the target. From its parent directory, use the target's Python 3.12
+environment to install without consulting an index.
+
+```bash
+python -m pip install --no-index --find-links ./wheels requests==2.32.3
+```
+
+See [Choosing an ecosystem](/docs/guides/ecosystems) to add npm packages to the same run.
+
 ## What is inside
 
-A bundle is a tarball holding package tarballs, in exactly the layout every registry
+The default npm bundle is a tarball holding package tarballs, in exactly the layout every registry
 serves them from. Here is `react-dom@19.2.8.tgz` from the run above:
 
 ```
@@ -100,14 +118,15 @@ Unpack, then upload the tree into a local npm repository. Nothing needs rewritin
 because the paths already match what registries expect:
 
 ```bash
+mkdir ./bundle
 tar -xzf react-dom@19.2.8.tgz -C ./bundle
 jf rt upload "bundle/(**)" "npm-local/{1}" --flat=false
 ```
 
-For Verdaccio, Nexus, or any other npm registry, publish each tarball:
+For Verdaccio, Nexus, or any other npm registry, replace the example URL and publish each tarball.
 
 ```bash
-find ./bundle -name '*.tgz' -exec npm publish --registry <url> {} \;
+find ./bundle -name '*.tgz' -exec npm publish --registry https://npm.example/ {} \;
 ```
 
 See [Importing a bundle](/docs/guides/importing) for the details.

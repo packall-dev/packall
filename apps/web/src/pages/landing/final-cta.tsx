@@ -12,7 +12,7 @@ export function FinalCta() {
 							"heading-gradient max-w-[680px] text-4xl font-bold tracking-tight text-balance md:text-5xl"
 						}
 					>
-						Carry npm packages
+						Carry packages
 						<br className={"hidden md:block"} /> across an air gap
 					</h2>
 

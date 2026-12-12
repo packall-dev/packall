@@ -8,9 +8,8 @@ Bundle npm and PyPI packages with their dependencies for installation on a restr
 npm install -g @packall/cli
 ```
 
-The package installs `packall`. `npmb`, which bundles npm packages only and has no
-`--ecosystem` flag, is in [`@packall/npm`](https://www.npmjs.com/package/@packall/npm). For a
-one-off run:
+This installs `packall`. For a single ecosystem, `@packall/npm` installs `npmb` and
+`@packall/pypi` installs `pypib`. Neither takes `--ecosystem`. For a one-off npm run:
 
 ```bash
 npx @packall/cli react@18.2.0
@@ -24,6 +23,9 @@ packall react@18.2.0
 
 # Bundle a PyPI package for Python 3.12
 packall -e pypi requests==2.32.3 --python 3.12
+
+# Put npm and PyPI in separate directories under one output directory
+packall ms@2.1.3 pypi:requests==2.32.3 --python 3.12 --layout dir --out ./mixed
 
 # Bundle several roots with a shared, deduplicated download
 packall react@18.2.0 react-dom@18.2.0 lodash
@@ -44,6 +46,7 @@ packall --file pnpm-lock.yaml
 packall --spec-file packages.txt
 ```
 
+A [prefix](https://packall.vercel.app/docs/guides/ecosystems) selects an ecosystem for one spec.
 For npm, `--file` reads a `package.json` or an npm, pnpm or bun lockfile. With `-e pypi`, it
 reads requirements files, `pyproject.toml`, `pylock.toml` or `uv.lock`. Use `--spec-file`
 for a list of specs, one per line. Use `--out` to choose the output directory, `--layout` to choose
@@ -79,10 +82,10 @@ verified by default; `--no-verify` is an explicit opt-out.
 Enter keeps an existing file at an overwrite question. Ctrl-C, Escape or closing input
 during a question cancels the entire run with exit code 130.
 
-Every flag and its default is listed in the [options reference](https://packall.vercel.app/docs/reference/cli).
+Every flag and its default is listed in the [options reference](https://packall.vercel.app/docs/cli/versions/next/reference/cli).
 For workflows, see the [packall documentation](https://packall.vercel.app/docs), and for the
-programmatic API, the [`@packall/cli`](https://packall.vercel.app/docs/api/cli) and
-[`@packall/cli-core`](https://packall.vercel.app/docs/api/cli-core) API references.
+programmatic API, the [`@packall/cli`](https://packall.vercel.app/docs/cli/versions/next/api) and
+[`@packall/cli-core`](https://packall.vercel.app/docs/cli-core/versions/next/api) API references.
 
 ## License
 

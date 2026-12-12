@@ -1,0 +1,64 @@
+---
+title: Choosing an ecosystem
+description: Choose a command, route specs and files, and bundle npm and PyPI together.
+---
+
+These examples use the unreleased `next` commands. Use `packall` when you need both ecosystems. If you always work with one ecosystem,
+its own command accepts that ecosystem's specs and flags.
+
+| Command                              | Package         | Unprefixed specs and `--file` |
+| ------------------------------------ | --------------- | ----------------------------- |
+| [`packall`](/docs/cli/versions/next) | `@packall/cli`  | npm unless you pass `-e pypi` |
+| [`npmb`](/docs/npm/versions/next)    | `@packall/npm`  | npm                           |
+| [`pypib`](/docs/pypi/versions/next)  | `@packall/pypi` | PyPI                          |
+
+`npmb` and `pypib` accept their own prefix. Both reject `--ecosystem` and a spec from
+the other ecosystem. The [browser terminal](/run) runs all three. Its form builds a
+`packall` command and dims flags for ecosystems you haven't selected yet.
+
+## Choose a default
+
+These commands request the same Python package.
+
+```bash
+pypib requests==2.32.3 --python 3.12
+packall --ecosystem pypi requests==2.32.3 --python 3.12
+```
+
+The default also decides which reader opens `--file` and which ecosystem gets a bare
+`--registry` URL. A Python filename or a prefixed spec alongside the file cannot change
+that choice. Use `packall -e pypi --file pyproject.toml` for a Python project.
+
+## Mix packages
+
+```bash
+packall ms@2.1.3 pypi:requests==2.32.3 --python 3.12 --layout dir --out ./mixed
+```
+
+The prefix selects an ecosystem for one spec. At the first colon, a recognized id
+(`npm` or `pypi`) selects its parser. Otherwise the default parser receives the whole
+spec. With npm as the default, `ms` and `npm:ms` mean the same thing.
+
+Use the same spelling for `--spec` (`-s`), for each line of a [spec file](/docs/guides/from-a-file#a-list-of-approved-packages)
+and for a name or pin in `--force-spec`. Quote a requirement that contains shell operators.
+
+```bash
+packall -e pypi --spec "requests[socks]>=2.31,<3" -s npm:ms@2.1.3 --dry-run
+```
+
+For a PyPI pin, use `==`. In a Python requirement `@` introduces a direct URL, which
+packall cannot resolve through an index.
+
+## Find the files
+
+The first mixed command puts the npm tarball under `mixed/npm/` and the local Python
+index under `mixed/pypi/simple/`. [Shared trees](/docs/guides/layouts#runs-with-more-than-one-ecosystem)
+give both ecosystems a directory. With `per-spec`, each archive contains just its own
+tree. The archive names follow the package labels, with `+` replacing the prefix colon.
+For the same inputs with `--layout per-spec`, expect `ms@2.1.3.tgz` and
+`pypi+requests==2.32.3.tgz`.
+
+The default prints without a prefix. In the mixed directory example the labels are `ms@2.1.3`
+and `pypi:requests==2.32.3`. With `-e pypi`, npm packages get the prefix instead.
+A text dry run from a fixed command shows both that command and its `packall` equivalent
+when the arguments are [safe to copy](/docs/cli/versions/next/reference/cli#interaction-and-presentation).

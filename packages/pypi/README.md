@@ -1,7 +1,7 @@
 # @packall/pypi
 
 PyPI for packall. A `Registry` backend for `@packall/core` that speaks PyPI's Simple API in
-PEP 691 JSON, and PyPI's `Ecosystem`: its spec syntax and its rules for versions, dependencies and a
+PEP 691 JSON or PEP 503 HTML, and PyPI's `Ecosystem`: its spec syntax and its rules for versions, dependencies and a
 bundle's files.
 
 The package also installs `pypib`, a command that bundles PyPI packages only.
@@ -10,7 +10,7 @@ from every ecosystem packall supports.
 
 ```bash
 npm install -g @packall/pypi
-pypib requests==2.32.3 --layout flat
+pypib requests==2.32.3 --python 3.12 --layout flat --out ./wheels
 ```
 
 `pypib` reads PEP 508 requirements, including extras, version specifiers and markers. Quote
@@ -18,9 +18,13 @@ requirements such as `'requests[socks]>=2.31,<3'` when passing them to a shell. 
 selects the newest final release that has not been yanked. `--include-prerelease` also lets
 prereleases qualify.
 
-The bundle keeps the published filenames of wheels and source distributions. It filters the
-files by the selected interpreters and platforms, keeps a wheel with unrecognised tags, and warns
-if it has to keep every file of a selected version because none fit. It reads dependencies,
+Copy `wheels` to the target. In a Python 3.12 environment, run
+`python -m pip install --no-index --find-links ./wheels requests==2.32.3`.
+Other layouts include a local [Simple API index](https://packall.vercel.app/docs/guides/layouts#pypi).
+
+The bundle preserves filenames and keeps wheels for the selected interpreters and platforms.
+A target without a wheel can require an sdist. The command warns about build requirements,
+which you must supply separately. `--no-sdist` fails instead. It reads dependencies,
 including extras, from a compatible wheel's metadata when available. It then tries other wheels
 and finally source distributions with usable `PKG-INFO`.
 
@@ -61,6 +65,16 @@ Two limits on PEP 440 apply. A version with a number of more than 15 significant
 local part is selected only by a `===` that spells it, as is one PEP 440 cannot read. `===` takes
 letters, digits and `.!+_*-` only.
 
+## Indexes and specs
+
+`--registry` takes a Simple API URL. Use a mirror accessible without a login. The command
+rejects embedded credentials and does not discover settings from pip or uv.
+
+`new PypiEcosystem().parseSpec("requests==2.32.3")` returns a plain `SpecParse`.
+Check `_tag` for `Parsed` (with `spec`) or `Invalid` (with `reason`). For prefixed input,
+use [core's `parseSpec`](https://packall.vercel.app/docs/core/versions/next/integration#bundle-something)
+with an ecosystem router. It returns an Effect `Result`.
+
 ## PyPI in a command
 
 `@packall/pypi/command` is what a packall command needs from PyPI: `pypiPlugin` and
@@ -68,8 +82,7 @@ letters, digits and `.!+_*-` only.
 main entry point loads nothing from `@packall/cli-core`, so a program that only talks to an index
 does not load the CLI.
 
-The main entry point loads in a browser, and code that needs Node goes under
-`@packall/pypi/node`.
+The main entry point loads in a browser. `@packall/pypi/node` currently has no exports.
 
 ## License
 
