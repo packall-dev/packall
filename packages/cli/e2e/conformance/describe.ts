@@ -424,16 +424,17 @@ const countRequests = (requests: ReadonlyArray<string>): Record<string, number> 
 /**
  * `--json` without the fields it gained beside manifest v2 and with its run
  * results, after checking them: `ecosystem` on each root and package, each
- * package's `files`, each artifact's `status`, and `outcome`, `kept` and
- * `skippedSpecs`.
+ * package's `files`, each artifact's `status`, and `outcome`, `kept`,
+ * `skippedSpecs` and `experimental`.
  *
  * An npm package's one file repeats its `tarball` and `integrity`, and its
  * entry in every manifest the run wrote that holds the package. A dry run
  * downloads nothing, so its files have no `bytes`. Every case writes into an
- * empty directory and lists no conditional requirement, so each artifact was
- * created, nothing was kept or skipped, and the outcome is `planned` for a
- * dry run and `written` otherwise. Everything else `--json` held stays and is
- * compared as recorded.
+ * empty directory, lists no conditional requirement and enables no
+ * experimental feature, so each artifact was created, nothing was kept or
+ * skipped, nothing is listed in `experimental`, and the outcome is `planned`
+ * for a dry run and `written` otherwise. Everything else `--json` held stays
+ * and is compared as recorded.
  */
 const withoutAdditions = <
 	Json extends {
@@ -442,6 +443,7 @@ const withoutAdditions = <
 		readonly outcome: string;
 		readonly kept: ReadonlyArray<string>;
 		readonly skippedSpecs: ReadonlyArray<unknown>;
+		readonly experimental: ReadonlyArray<string>;
 		readonly artifacts: ReadonlyArray<{
 			readonly kind: ArtifactKind;
 			readonly path: string;
@@ -509,11 +511,12 @@ const withoutAdditions = <
 		return rest;
 	});
 
-	const { outcome, kept, skippedSpecs, ...rest } = json;
+	const { outcome, kept, skippedSpecs, experimental, ...rest } = json;
 	const expected = json.dryRun ? "planned" : "written";
 	check(outcome === expected, `the outcome is ${outcome}, not ${expected}`);
 	check(kept.length === 0, `kept ${kept.join(", ")}`);
 	check(skippedSpecs.length === 0, `skipped ${JSON.stringify(skippedSpecs)}`);
+	check(experimental.length === 0, `enabled ${experimental.join(", ")}`);
 
 	return { ...rest, roots, packages, artifacts };
 };

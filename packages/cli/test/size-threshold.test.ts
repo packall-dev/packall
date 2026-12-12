@@ -296,7 +296,7 @@ describe("the size threshold", () => {
 			},
 		);
 
-		it("says which of a file's requirements the platform chosen leaves out", async () => {
+		it("says which of a file's requirements the platform chosen leaves out, and once that PyPI is experimental", async () => {
 			const dir = await mkdtemp(join(tmpdir(), "packall-size-threshold-"));
 			try {
 				const file = join(dir, "requirements.txt");
@@ -314,6 +314,8 @@ describe("the size threshold", () => {
 					.toContain(
 						"note: winonly==1.0; sys_platform == 'win32' applies in none of the environments the run resolves for — skipped",
 					);
+				// The answer re-plans the run, which says nothing twice.
+				expect.soft(printed.split("PyPI support is experimental.")).toHaveLength(2);
 			} finally {
 				await rm(dir, { recursive: true, force: true });
 			}

@@ -1,6 +1,10 @@
 import type * as PlatformError from "effect/PlatformError";
 
-import type { InputError } from "@packall/cli-core";
+import type {
+	ExperimentalNotEnabledError,
+	InputError,
+	UnknownExperimentalError,
+} from "@packall/cli-core";
 import type { BundlerError } from "@packall/core";
 import { FailureReason } from "../enums/failure-reason";
 
@@ -8,10 +12,14 @@ import { FailureReason } from "../enums/failure-reason";
 export type KnownTag =
 	| BundlerError["_tag"]
 	| InputError["_tag"]
+	| ExperimentalNotEnabledError["_tag"]
+	| UnknownExperimentalError["_tag"]
 	| PlatformError.PlatformError["_tag"];
 
 export const reasonByTag = {
 	InputError: FailureReason.Input,
+	ExperimentalNotEnabledError: FailureReason.Input,
+	UnknownExperimentalError: FailureReason.Input,
 	InvalidSpecError: FailureReason.Input,
 	InvalidInputFileError: FailureReason.Input,
 	UnrecognizedInputFileError: FailureReason.Input,

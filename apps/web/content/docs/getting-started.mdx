@@ -78,7 +78,8 @@ packall "@babel/core@^7" "typescript@next"
 ## Bundle a Python package
 
 With [`pypib`](/docs/pypi/versions/next) installed, make a directory of files for Python 3.12.
-With `packall` installed, replace `pypib` with `packall -e pypi`.
+With `packall` installed, replace `pypib` with `packall --experimental pypi -e pypi`.
+PyPI support is [experimental](/docs/guides/ecosystems#pypi-is-experimental).
 
 ```bash
 pypib requests==2.32.3 --python 3.12 --layout flat --out ./wheels

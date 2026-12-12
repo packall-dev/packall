@@ -195,7 +195,7 @@ explains why, under "`npm_config_registry` outranks `--npmrc`".
 To exercise all three entry points after `pnpm run build:p`, run these from the repository root.
 
 ```bash
-node packages/cli/dist/bin/packall.js ms@2.1.3 pypi:requests==2.32.3 --dry-run
+node packages/cli/dist/bin/packall.js --experimental pypi ms@2.1.3 pypi:requests==2.32.3 --dry-run
 node packages/npm/dist/bin/npmb.js ms@2.1.3 --dry-run
 node packages/pypi/dist/bin/pypib.js requests==2.32.3 --python 3.12 --dry-run
 ```

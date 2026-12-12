@@ -6,7 +6,8 @@ bundle's files.
 
 The package also installs `pypib`, a command that bundles PyPI packages only.
 [`@packall/cli`](https://www.npmjs.com/package/@packall/cli) installs `packall`, which bundles
-from every ecosystem packall supports.
+from every ecosystem packall supports. PyPI support is experimental: `pypib` prints a notice on
+every run, and `packall` bundles from PyPI only with `--experimental pypi`.
 
 ```bash
 npm install -g @packall/pypi

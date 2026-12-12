@@ -14,7 +14,9 @@ same descriptions for its controls. On all three commands (`packall`, `npmb` and
 ## Specs
 
 A spec uses the syntax of its [ecosystem](/docs/guides/ecosystems). npm is the default.
-Use `-e pypi` for Python requirements or prefix individual specs as below.
+Use `-e pypi` for Python requirements or prefix individual specs as below. PyPI is
+[experimental](/docs/guides/ecosystems#pypi-is-experimental), so a run that bundles from it
+also needs `--experimental pypi`.
 
 | Spec                         | Resolves to                                  |
 | ---------------------------- | -------------------------------------------- |
@@ -31,7 +33,7 @@ Quote Python requirements with extras or comparisons too. In Bash, brackets can 
 filenames and `>` redirects output.
 
 ```bash
-packall "pypi:requests[socks]>=2.31"
+packall --experimental pypi "pypi:requests[socks]>=2.31"
 ```
 
 Specs can come from a file instead. See [Bundle from a file](/docs/guides/from-a-file).

@@ -31,8 +31,8 @@ This installs `packall`. For a fixed command, use [`npmb`](/docs/npm/versions/ne
 # One package and everything it needs
 packall react@18.2.0
 
-# A PyPI package for Python 3.12
-packall -e pypi requests==2.32.3 --python 3.12
+# A PyPI package for Python 3.12. PyPI is experimental, so it needs the flag
+packall --experimental pypi -e pypi requests==2.32.3 --python 3.12
 
 # Several roots, downloaded once and deduplicated
 packall react@18.2.0 react-dom@18.2.0 lodash

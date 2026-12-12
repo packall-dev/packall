@@ -55,6 +55,8 @@ describe("runEvent", () => {
 
 	it.each([
 		["InputError", "input"],
+		["ExperimentalNotEnabledError", "input"],
+		["UnknownExperimentalError", "input"],
 		["InvalidSpecError", "input"],
 		["UnrecognizedInputFileError", "input"],
 		["LockfileOutOfDateError", "lockfile"],

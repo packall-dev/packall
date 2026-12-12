@@ -21,11 +21,11 @@ npx @packall/cli react@18.2.0
 # Bundle one package and everything it needs
 packall react@18.2.0
 
-# Bundle a PyPI package for Python 3.12
-packall -e pypi requests==2.32.3 --python 3.12
+# Bundle a PyPI package for Python 3.12. PyPI is experimental, so it needs the flag
+packall --experimental pypi -e pypi requests==2.32.3 --python 3.12
 
 # Put npm and PyPI in separate directories under one output directory
-packall ms@2.1.3 pypi:requests==2.32.3 --python 3.12 --layout dir --out ./mixed
+packall --experimental pypi ms@2.1.3 pypi:requests==2.32.3 --python 3.12 --layout dir --out ./mixed
 
 # Bundle several roots with a shared, deduplicated download
 packall react@18.2.0 react-dom@18.2.0 lodash

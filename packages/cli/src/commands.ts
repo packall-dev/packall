@@ -5,12 +5,13 @@ import { pypiPlugin } from "@packall/pypi/command";
 
 /**
  * What `packall` is built from: npm's and PyPI's plugins, with npm the
- * ecosystem of a spec that names none.
+ * ecosystem of a spec that names none. PyPI is experimental.
  */
 export const bundleCommandInput = {
 	name: cliConfig.name,
 	ecosystems: [npmPlugin, pypiPlugin],
 	default: npmPlugin.id,
+	experimental: [pypiPlugin.id],
 } as const;
 
 export const bundleCommand = makeBundleCommand(bundleCommandInput);

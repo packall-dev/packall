@@ -142,7 +142,7 @@ A run that bundles packages from more than one ecosystem gives each its own dire
 cannot land in PyPI's files. `IMPORT.md` has a section for each directory.
 
 ```bash
-packall react@19.2.8 pypi:requests==2.32.3 --layout dir --out ./bundles
+packall --experimental pypi react@19.2.8 pypi:requests==2.32.3 --layout dir --out ./bundles
 ```
 
 <Files>

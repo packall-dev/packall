@@ -26,6 +26,7 @@ import {
 	VersionNotFoundError,
 } from "@packall/core";
 import { redactSpecError, redactText } from "./format.js";
+import { ExperimentalNotEnabledError, UnknownExperimentalError } from "./input/experimental.js";
 import { InputError } from "./input/input-error.js";
 import { relativeToCwd } from "./summary.js";
 import type { Tty } from "./tty.js";
@@ -40,6 +41,7 @@ export const ErrorCode = {
 	InvalidValue: "invalid_value",
 	UnknownCommand: "unknown_command",
 	InputInvalid: "input_invalid",
+	ExperimentalNotEnabled: "experimental_not_enabled",
 	InvalidSpec: "invalid_spec",
 	InputFileInvalid: "input_file_invalid",
 	LockfileInvalid: "lockfile_invalid",
@@ -81,8 +83,9 @@ export type ExitCode = ValueOf<typeof ExitCode>;
 
 /**
  * The exit code of a run that failed with `error`: `Usage` for a command line
- * the parser refused, for input that names nothing to bundle and for a spec
- * that does not parse, `Failure` for anything else. The parser's answer that
+ * the parser refused, for input that names nothing to bundle, for a spec
+ * that does not parse and for `--experimental` refusing a run, `Failure` for
+ * anything else. The parser's answer that
  * only shows the help is `Success`.
  */
 export const exitCodeOf = (error: unknown): ExitCode => {
@@ -91,7 +94,10 @@ export const exitCodeOf = (error: unknown): ExitCode => {
 			? ExitCode.Success
 			: ExitCode.Usage;
 	}
-	return error instanceof InputError || error instanceof InvalidSpecError
+	return error instanceof InputError ||
+		error instanceof InvalidSpecError ||
+		error instanceof ExperimentalNotEnabledError ||
+		error instanceof UnknownExperimentalError
 		? ExitCode.Usage
 		: ExitCode.Failure;
 };
@@ -222,6 +228,14 @@ const rules: ReadonlyArray<Rule> = [
 	})),
 	atPath(ArchiveError, ErrorCode.OutputFailed),
 	rule(InputError, () => ({ code: ErrorCode.InputInvalid, context: {} })),
+	rule(ExperimentalNotEnabledError, (error) => ({
+		code: ErrorCode.ExperimentalNotEnabled,
+		context: { features: error.features },
+	})),
+	rule(UnknownExperimentalError, () => ({
+		code: ErrorCode.InvalidValue,
+		context: { flag: "--experimental" },
+	})),
 ];
 
 /** The code and context of an error the command-line parser raised. */

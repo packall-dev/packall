@@ -243,6 +243,23 @@ describe("a link, opened", () => {
 		expect.soft(restore(state)).toEqual(state);
 	});
 
+	it("restores --experimental and --experimental-strict", () => {
+		const state = stateOf(["pypi:requests==2.32.3"], {
+			experimental: ["pypi"],
+			experimentalStrict: true,
+		});
+
+		expect.soft(toSearch(state)).toEqual({
+			spec: ["pypi:requests==2.32.3"],
+			experimental: "pypi",
+			"experimental-strict": "",
+		});
+		expect.soft(restore(state)).toEqual(state);
+		expect
+			.soft(toDisplay(restore(state)))
+			.toBe('packall "pypi:requests==2.32.3" --experimental pypi --experimental-strict');
+	});
+
 	it.each([
 		["a PyPI command", stateOf(["requests==2.32.3"], { ecosystem: "pypi", python: ["3.10"] })],
 		[
@@ -274,6 +291,14 @@ const opened = async (href: string) => {
 };
 
 describe("a link opened in the router", () => {
+	it("keeps --experimental pypi from a link", async () => {
+		const search = "?spec=requests&ecosystem=pypi&experimental=pypi";
+		const location = await opened(`/${search}`);
+
+		expect.soft(location.search).toMatchObject({ experimental: "pypi" });
+		expect.soft(location.searchStr).toBe(search);
+	});
+
 	it.each(["?spec=react&python=3.10&no-sdist", "?spec=requests&ecosystem=pypi&python=3.10"])(
 		"keeps --python 3.10 from %s",
 		async (search) => {

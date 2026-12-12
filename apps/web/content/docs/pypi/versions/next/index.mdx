@@ -9,6 +9,9 @@ bundle's files.
 
 The package also installs `pypib`, a command that bundles PyPI packages only.
 
+PyPI support is [experimental](/docs/guides/ecosystems#pypi-is-experimental). `pypib` prints a
+notice on every run, and `packall` bundles from PyPI only with `--experimental pypi`.
+
 ```bash
 npm install -g @packall/pypi
 pypib requests==2.32.3 --layout flat
@@ -47,7 +50,8 @@ index published one pip checks.
 
 ## In the browser runner
 
-The [browser runner](/run) has `pypib`, and runs `packall -e pypi` through the same backend.
+The [browser runner](/run) has `pypib`, and runs `packall --experimental pypi -e pypi` through the
+same backend.
 pypi.org and its file host let a page fetch from them, so both bundle from the tab. The runner's
 form writes `packall` commands. It dims `--python` and `--no-sdist` while the command bundles no
 PyPI package, and npm's own flags while it bundles no npm package. A dimmed flag stays in the

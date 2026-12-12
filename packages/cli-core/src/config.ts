@@ -43,6 +43,9 @@ export type Config = {
 	readonly platform: ReadonlyArray<string>;
 	/** Absent means "ask, or warn, at the default"; present is a limit `--yes` keeps. */
 	readonly platformThreshold: Option.Option<number>;
+	/** Every `--experimental`, as typed. Absent on a command without the flag. */
+	readonly experimental?: ReadonlyArray<string> | undefined;
+	readonly experimentalStrict?: boolean | undefined;
 	/** Every `--registry`, in the order given, ecosystem prefix included. */
 	readonly registry: ReadonlyArray<string>;
 	readonly registryFallback: boolean;
@@ -82,10 +85,12 @@ export const toConfig = (
 	program: Program,
 	owned: ReadonlyArray<string>,
 ): Config => {
-	const { spec, specs, ...rest } = parsed;
+	const { spec, specs, experimental, experimentalStrict, ...rest } = parsed;
 
 	return {
 		...rest,
+		// A fixed command can have plugin flags under either key.
+		...(program.ecosystem === undefined ? { experimental, experimentalStrict } : {}),
 		program,
 		specs: [...specs.flatMap((item) => (typeof item === "string" ? item : [])), ...spec],
 		ecosystemFlags: Object.fromEntries(owned.map((key) => [key, parsed[key]])),

@@ -5,8 +5,18 @@ import * as Option from "effect/Option";
 import type { Ecosystem, PlatformFilter, Registry } from "@packall/core";
 import { prefixedEcosystemId } from "@packall/core";
 import type { Config } from "./config.js";
-import type { FlagDescriptors, FlagType, SharedDescriptors } from "./descriptors.js";
-import { ecosystemDescriptor, mergeDescriptors, sharedDescriptorsFor } from "./descriptors.js";
+import type {
+	ExperimentalDescriptors,
+	FlagDescriptors,
+	FlagType,
+	SharedDescriptors,
+} from "./descriptors.js";
+import {
+	ecosystemDescriptor,
+	experimentalDescriptorsFor,
+	mergeDescriptors,
+	sharedDescriptorsFor,
+} from "./descriptors.js";
 import type { CommandHelp, EcosystemHelp } from "./help.js";
 
 /**
@@ -182,12 +192,23 @@ export type BundleCommandInput<Requirements = never> =
 			 * with the run's ecosystem named.
 			 */
 			readonly companion?: string | undefined;
+			/**
+			 * Whether the command's one ecosystem is experimental. Running the
+			 * command opts in to it: each run says the ecosystem is
+			 * experimental, and the companion's command enables it.
+			 */
+			readonly experimental?: boolean | undefined;
 			readonly ecosystems: readonly [Plugin<Requirements>];
 			readonly default?: undefined;
 	  }
 	| {
 			readonly name: string;
 			readonly companion?: string | undefined;
+			/**
+			 * The ids of the ecosystems a run bundles from only when
+			 * `--experimental` names them. Graduating one removes it here.
+			 */
+			readonly experimental?: ReadonlyArray<string> | undefined;
 			readonly ecosystems: readonly [
 				Plugin<Requirements>,
 				...ReadonlyArray<Plugin<Requirements>>,
@@ -211,7 +232,7 @@ type UnionToIntersection<Union> = (
 export type CommandDescriptors<Input extends BundleCommandInput<unknown>> = (Input extends {
 	readonly default: string;
 }
-	? { readonly ecosystem: ReturnType<typeof ecosystemDescriptor> }
+	? { readonly ecosystem: ReturnType<typeof ecosystemDescriptor> } & ExperimentalDescriptors
 	: unknown) &
 	SharedDescriptors &
 	UnionToIntersection<Input["ecosystems"][number]["descriptors"]>;
@@ -224,8 +245,8 @@ export const ownedDescriptors = (input: BundleCommandInput<unknown>): FlagDescri
 
 /**
  * The flag surface of the command `input` builds, in the order `--help` lists
- * it: `--ecosystem` when the command takes one, the shared flags, and each
- * plugin's own.
+ * it: `--ecosystem` when the command takes one, the shared flags, the
+ * experimental ones when it takes `--ecosystem`, and each plugin's own.
  *
  * Throws when `default` names no plugin, or when two flags share a name.
  */
@@ -244,12 +265,30 @@ export const descriptorsFor = <const Input extends BundleCommandInput<unknown>>(
 	let merged: FlagDescriptors =
 		input.default === undefined
 			? shared
-			: { ecosystem: ecosystemDescriptor(ids, help), ...shared };
+			: {
+					ecosystem: ecosystemDescriptor(ids, help),
+					...shared,
+					...experimentalDescriptorsFor(gatedEcosystems(input)),
+				};
 	for (const plugin of input.ecosystems) merged = mergeDescriptors(merged, plugin.descriptors);
 
 	// oxlint-disable-next-line typescript/consistent-type-assertions -- The plugins are a list of any length, which no type follows through the merge. Without the cast a caller loses each flag's own type.
 	return merged as CommandDescriptors<Input>;
 };
+
+/**
+ * The ecosystems a run of `input` bundles from only when `--experimental`
+ * names them. None for a fixed command, which has no `--experimental`.
+ */
+export const gatedEcosystems = (input: BundleCommandInput<unknown>): ReadonlyArray<string> =>
+	input.default === undefined ? [] : (input.experimental ?? []);
+
+/**
+ * The ecosystems a run of `input` was opted in to by running the command: a
+ * fixed command's own when it is experimental, and none for any other.
+ */
+export const invokedExperimental = (input: BundleCommandInput<unknown>): ReadonlyArray<string> =>
+	input.default === undefined && input.experimental === true ? [input.ecosystems[0].id] : [];
 
 /** The plugin a spec with no prefix belongs to: `--ecosystem`, or the command's default. */
 export const defaultPlugin = <Requirements>(

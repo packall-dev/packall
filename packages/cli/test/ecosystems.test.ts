@@ -22,6 +22,10 @@ import { bundleCommand } from "../src/commands.js";
 import { key, streamsOf } from "./printed-by.js";
 
 const RC = "https://rc.example/";
+const EXPERIMENTAL_PYPI = ["--experimental", "pypi"];
+/** What a run that bundles from PyPI says once. */
+const NOTICE =
+	"PyPI support is experimental. Check that the bundle installs offline before you rely on it.";
 const MIRROR = "https://mirror.example/";
 const INDEX = "https://pypi.example/simple/";
 
@@ -63,11 +67,11 @@ const packument = (name: string) =>
 	});
 
 /**
- * Runs `command` with `argv`. Every npm registry holds every name at 1.0.0
+ * Runs `command` with `argv` as typed. Every npm registry holds every name at 1.0.0
  * but `missing`, with `old` deprecated, and every PyPI index holds `demo` 1.0; the log names each
  * URL asked for. Given `keys`, the run can ask, and is typed them.
  */
-const run = async (
+const runAsTyped = async (
 	command: typeof bundleCommand | typeof pypibCommand | typeof npmbCommand,
 	argv: ReadonlyArray<string>,
 	keys?: ReadonlyArray<Terminal.UserInput>,
@@ -118,6 +122,16 @@ const run = async (
 
 	return { ...streams, requests, userAgents, configLoads };
 };
+
+/**
+ * Runs `command` as `runAsTyped` does, with `--experimental pypi` ahead of
+ * `argv` for `packall`, which bundles from PyPI only with it.
+ */
+const run = (
+	command: typeof bundleCommand | typeof pypibCommand | typeof npmbCommand,
+	argv: ReadonlyArray<string>,
+	keys?: ReadonlyArray<Terminal.UserInput>,
+) => runAsTyped(command, command === bundleCommand ? [...EXPERIMENTAL_PYPI, ...argv] : argv, keys);
 
 it.each([bundleCommand, npmbCommand])(
 	"answers help and version without loading npm settings for %s",
@@ -274,7 +288,7 @@ describe("a run with npm and PyPI specs", () => {
 
 		expect.soft(requests).toEqual([`${RC}ms`, `${DEFAULT_INDEX}demo/`, sidecarUrl]);
 		expect.soft(lines).toContain("pypi:demo → 1.0  (1 package in closure)");
-		expect.soft(lines).toContain('packall ms@latest "pypi:demo==1.0"');
+		expect.soft(lines).toContain('packall --experimental pypi ms@latest "pypi:demo==1.0"');
 	});
 
 	it("hands --no-sdist to PyPI, whose wheel serves it, and repeats it to run again", async () => {
@@ -287,7 +301,9 @@ describe("a run with npm and PyPI specs", () => {
 		const lines = printed.split("\n").map((line) => line.trim());
 
 		expect.soft(lines).toContain("pypi:demo → 1.0  (1 package in closure)");
-		expect.soft(lines).toContain('packall ms@latest "pypi:demo==1.0" --no-sdist');
+		expect
+			.soft(lines)
+			.toContain('packall --experimental pypi ms@latest "pypi:demo==1.0" --no-sdist');
 	});
 
 	it.each([
@@ -1035,7 +1051,7 @@ describe("what a script reads from a run", () => {
 
 	it.each([
 		[pypibCommand, [], "pypib"],
-		[bundleCommand, ["-e", "pypi"], "packall --ecosystem pypi"],
+		[bundleCommand, ["-e", "pypi"], "packall --experimental pypi --ecosystem pypi"],
 	] as const)("suggests PyPI inputs for %s with %j", async (command, args, prefix) => {
 		const { stdout, stderr, exits } = await run(command, args);
 		expect(stdout).toBe("");
@@ -1392,7 +1408,9 @@ describe("what a script reads from a run", () => {
 		expect.soft(json.artifacts).toEqual([]);
 		expect.soft(json.kept).toEqual([]);
 		expect.soft(json.skippedSpecs).toHaveLength(1);
+		expect.soft(json.warnings).toContain(NOTICE);
 		const text = await run(pypibCommand, ["--file", requirements, "--python", "3.12"]);
+		expect.soft(noticesIn(text.stderr)).toBe(1);
 		expect(text.stdout).toBe("");
 		expect(text.stderr).toContain("Nothing written in .");
 	});
@@ -1561,5 +1579,315 @@ describe("what a script reads from a run", () => {
 		expect.soft(text.stdout).toContain("USAGE");
 		expect.soft(text.stderr).toContain("<redacted>");
 		expect.soft(json.printed + text.printed).not.toContain("FAKE_");
+	});
+});
+
+/** How many times `text` holds the experimental notice. */
+const noticesIn = (text: string) => text.split(NOTICE).length - 1;
+
+describe("PyPI behind --experimental in packall", () => {
+	const write = async (name: string, content: string) => {
+		const path = join(dir, name);
+		await writeFile(path, content);
+		return path;
+	};
+
+	// Each way a run comes to bundle from PyPI.
+	const routes = [
+		["a prefixed spec", async () => ["pypi:demo==1.0"]],
+		["--ecosystem pypi", async () => ["-e", "pypi", "demo==1.0"]],
+		["npm and PyPI specs", async () => ["ms", "pypi:demo==1.0"]],
+		[
+			"a --spec-file line",
+			async () => ["--spec-file", await write("specs.txt", "pypi:demo==1.0\n")],
+		],
+		[
+			"a requirements file",
+			async () => ["-e", "pypi", "--file", await write("requirements.txt", "demo==1.0\n")],
+		],
+		[
+			"a pylock.toml",
+			async () => [
+				"-e",
+				"pypi",
+				"--file",
+				await write(
+					"pylock.toml",
+					'lock-version = "1.0"\ncreated-by = "test"\n\n[[packages]]\nname = "demo"\nversion = "1.0"\n',
+				),
+			],
+		],
+	] as const;
+
+	it.each(routes)("refuses %s without the flag, before any request", async (_, argv) => {
+		const args = await argv();
+		const text = await runAsTyped(bundleCommand, [...args, "--dry-run"]);
+		const json = await runAsTyped(bundleCommand, [...args, "--dry-run", "--json"]);
+
+		expect.soft(text.exits).toEqual([[2, "ExperimentalNotEnabledError"]]);
+		expect.soft(text.stdout).toBe("");
+		expect.soft(text.stderr).toContain("PyPI is experimental, and this run bundles from it.");
+		expect.soft(text.stderr).toContain("Pass --experimental pypi to bundle from PyPI.");
+		expect.soft(noticesIn(text.stderr)).toBe(0);
+		expect.soft(text.requests).toEqual([]);
+		expect.soft(json.exits).toEqual([[2, "ExperimentalNotEnabledError"]]);
+		expect.soft(json.stdout).toBe("");
+		expect.soft(failureOf(json.stderr)).toMatchObject({
+			ok: false,
+			error: { code: "experimental_not_enabled", context: { features: ["pypi"] } },
+			warnings: [],
+		});
+		expect.soft(json.requests).toEqual([]);
+	});
+
+	it.each(routes)("bundles %s with the flag, saying so once", async (_, argv) => {
+		const args = [...EXPERIMENTAL_PYPI, ...(await argv()), "--dry-run"];
+		const text = await runAsTyped(bundleCommand, args);
+		const quiet = await runAsTyped(bundleCommand, [...args, "--quiet"]);
+		const json = await runAsTyped(bundleCommand, [...args, "--json"]);
+		const document = JSON.parse(json.stdout);
+
+		expect.soft(text.exits).toEqual([]);
+		expect.soft(text.requests).toContain(`${DEFAULT_INDEX}demo/`);
+		expect.soft(noticesIn(text.stderr)).toBe(1);
+		expect.soft(text.stderr).toContain(`notice: ${NOTICE}`);
+		expect.soft(noticesIn(text.stdout)).toBe(0);
+		expect.soft(noticesIn(quiet.stderr)).toBe(1);
+		expect.soft(json.exits).toEqual([]);
+		expect.soft(json.stderr).toBe("");
+		expect.soft(document.experimental).toEqual(["pypi"]);
+		expect
+			.soft(document.warnings.filter((warning: string) => warning === NOTICE))
+			.toHaveLength(1);
+	});
+
+	it("puts the notice in a written --json run's warnings, and nothing on stderr", async () => {
+		const { stdout, stderr, exits } = await run(bundleCommand, [
+			"ms",
+			"pypi:demo==1.0",
+			"--out",
+			join(dir, "out"),
+			"--json",
+		]);
+
+		expect.soft(exits).toEqual([]);
+		expect.soft(stderr).toBe("");
+		expect.soft(noticesIn(JSON.stringify(JSON.parse(stdout).warnings))).toBe(1);
+	});
+
+	it("leaves the notice out of a failed --json run's document", async () => {
+		const { stderr, exits } = await run(bundleCommand, [
+			"pypi:demo==1.0",
+			"missing",
+			"--json",
+			"--dry-run",
+		]);
+
+		expect.soft(exits).toEqual([[1, "PackageNotFoundError"]]);
+		expect.soft(failureOf(stderr).warnings).toEqual([]);
+	});
+
+	it.each([
+		[[], []],
+		[EXPERIMENTAL_PYPI, ["pypi"]],
+	])("skips every requirement without a notice with %j", async (flags, experimental) => {
+		const raw = "backport==1.0; python_version < '3.10'";
+		const file = await write("requirements.txt", `${raw}\n`);
+		const args = [...flags, "-e", "pypi", "--file", file, "--python", "3.12", "--dry-run"];
+		const text = await runAsTyped(bundleCommand, args);
+		const json = await runAsTyped(bundleCommand, [...args, "--json"]);
+
+		expect.soft(text.exits).toEqual([]);
+		expect.soft(text.requests).toEqual([]);
+		expect.soft(text.stdout).toBe("");
+		expect.soft(text.stderr).toContain(`${raw} applies in none`);
+		expect.soft(text.stderr).not.toContain(NOTICE);
+		expect.soft(text.stderr).not.toContain("--experimental");
+		expect.soft(json.exits).toEqual([]);
+		expect.soft(json.requests).toEqual([]);
+		expect.soft(json.stderr).toBe("");
+		expect(JSON.parse(json.stdout)).toMatchObject({
+			roots: [],
+			skippedSpecs: [{ ecosystem: "pypi", raw, reason: "no-environment" }],
+			experimental,
+			warnings: [],
+		});
+	});
+
+	it("needs no flag for an npm spec under --ecosystem pypi", async () => {
+		const { stderr, exits } = await runAsTyped(bundleCommand, [
+			"-e",
+			"pypi",
+			"npm:ms",
+			"--dry-run",
+		]);
+
+		expect.soft(exits).toEqual([]);
+		expect.soft(noticesIn(stderr)).toBe(0);
+	});
+
+	it.each([
+		[[], []],
+		[EXPERIMENTAL_PYPI, ["pypi"]],
+	])(
+		"prints an npm run with %j as before, and lists %j in --json",
+		async (flags, experimental) => {
+			const text = await runAsTyped(bundleCommand, [...flags, "ms", "--dry-run"]);
+			const json = await runAsTyped(bundleCommand, [...flags, "ms", "--dry-run", "--json"]);
+			const lines = text.stderr.split("\n").map((line) => line.trim());
+
+			expect.soft(noticesIn(text.printed)).toBe(0);
+			expect.soft(lines).toContain("packall ms@latest");
+			expect.soft(json.stderr).toBe("");
+			expect.soft(JSON.parse(json.stdout)).toMatchObject({ experimental, warnings: [] });
+		},
+	);
+
+	it("echoes the flag in the command that reproduces the run, which runs as printed", async () => {
+		const first = await run(bundleCommand, ["-e", "pypi", "demo==1.0", "--dry-run"]);
+		const echoed = "packall --experimental pypi --ecosystem pypi demo==1.0";
+		const again = await runAsTyped(bundleCommand, [...echoed.split(" ").slice(1), "--dry-run"]);
+
+		expect.soft(first.stderr.split("\n").map((line) => line.trim())).toContain(echoed);
+		expect.soft(again.exits).toEqual([]);
+		expect.soft(again.requests).toEqual(first.requests);
+	});
+
+	it("warns on a name that is not experimental, and goes on", async () => {
+		const warning = "--experimental pypy enables nothing. Experimental in this version: pypi.";
+		const text = await runAsTyped(bundleCommand, ["--experimental", "pypy", "ms", "--dry-run"]);
+		const json = await runAsTyped(bundleCommand, [
+			"--experimental",
+			"pypi,pypy",
+			"pypi:demo==1.0",
+			"--dry-run",
+			"--json",
+		]);
+		const document = JSON.parse(json.stdout);
+
+		expect.soft(text.exits).toEqual([]);
+		expect.soft(text.stderr).toContain(`warning: ${warning}`);
+		expect.soft(json.exits).toEqual([]);
+		expect.soft(json.stderr).toBe("");
+		expect.soft(document.experimental).toEqual(["pypi"]);
+		expect.soft(document.warnings).toContain(warning);
+	});
+
+	it.each([false, true])(
+		"masks whole URLs in experimental diagnostics (strict: %s)",
+		async (strict) => {
+			const args = [
+				"--experimental",
+				"pypy  pypy",
+				"--experimental",
+				"https://USER_MARK:PASS_MARK@example.invalid/?key=QUERY_MARK,COMMA_MARK SPACE_MARK#FRAGMENT_MARK, pypi",
+				...(strict ? ["--experimental-strict"] : []),
+				"ms",
+				"--dry-run",
+			];
+			const text = await runAsTyped(bundleCommand, args);
+			const json = await runAsTyped(bundleCommand, [...args, "--json"]);
+			for (const result of [text, json]) {
+				expect.soft(result.printed).not.toContain("_MARK");
+				expect.soft(result.printed).toContain("<redacted>");
+				expect.soft(result.printed).toContain("pypy");
+				expect.soft(result.exits).toEqual(strict ? [[2, "UnknownExperimentalError"]] : []);
+			}
+			expect(strict ? json.stdout : json.stderr).toBe("");
+			const document = strict ? failureOf(json.stderr) : JSON.parse(json.stdout);
+			expect(document).toMatchObject(
+				strict ? { error: { code: "invalid_value" } } : { experimental: ["pypi"] },
+			);
+		},
+	);
+
+	it("refuses a name that is not experimental under --experimental-strict, before any request", async () => {
+		const args = ["--experimental", "pypy", "--experimental-strict", "ms", "--dry-run"];
+		const text = await runAsTyped(bundleCommand, args);
+		const json = await runAsTyped(bundleCommand, [...args, "--json"]);
+
+		expect.soft(text.exits).toEqual([[2, "UnknownExperimentalError"]]);
+		expect.soft(text.stderr).toContain("Unrecognised --experimental value(s): pypy");
+		expect.soft(text.requests).toEqual([]);
+		expect.soft(failureOf(json.stderr)).toMatchObject({
+			error: { code: "invalid_value", context: { flag: "--experimental" } },
+		});
+		expect.soft(json.requests).toEqual([]);
+	});
+
+	it("names the flag where it suggests packall for a PyPI file", async () => {
+		const file = await write("requirements.txt", "demo==1.0\n");
+		const { stderr, exits } = await runAsTyped(bundleCommand, ["--file", file]);
+
+		expect.soft(exits).toEqual([[2, "InputError"]]);
+		// A path that needs quoting, such as a Windows temporary one, is named in prose.
+		expect
+			.soft(stderr)
+			.toMatch(
+				/packall --experimental pypi -e pypi --file |packall with --experimental pypi, --ecosystem pypi/,
+			);
+	});
+
+	it("lists the flags in packall's help, and in neither fixed command's", async () => {
+		const packall = await runAsTyped(bundleCommand, ["--help"]);
+
+		expect.soft(packall.stdout).toContain("--experimental");
+		expect.soft(packall.stdout).toContain("Experimental in this version: pypi");
+		expect.soft(packall.stdout).toContain("--experimental-strict");
+		const fixed = await Promise.all(
+			[npmbCommand, pypibCommand].map((command) => runAsTyped(command, ["--help"])),
+		);
+		for (const help of fixed) {
+			expect.soft(help.stdout).not.toContain("--experimental");
+		}
+	});
+});
+
+describe("pypib, which is experimental", () => {
+	it("says so once in text, and in the document under --json", async () => {
+		const text = await run(pypibCommand, ["demo==1.0", "--dry-run"]);
+		const json = await run(pypibCommand, ["demo==1.0", "--dry-run", "--json"]);
+		const document = JSON.parse(json.stdout);
+
+		expect.soft(text.exits).toEqual([]);
+		expect.soft(noticesIn(text.stderr)).toBe(1);
+		expect.soft(noticesIn(text.stdout)).toBe(0);
+		expect.soft(json.stderr).toBe("");
+		expect.soft(document.warnings).toEqual([NOTICE]);
+		expect.soft(document.experimental).toEqual([]);
+	});
+
+	it("takes no --experimental", async () => {
+		const { stdout, stderr, failed } = await run(pypibCommand, [
+			"--experimental",
+			"pypi",
+			"demo==1.0",
+			"--json",
+		]);
+
+		expect.soft(failed).toBe(true);
+		expect.soft(stdout).toBe("");
+		expect.soft(failureOf(stderr)).toMatchObject({ error: { code: "unknown_flag" } });
+	});
+
+	it("prints a packall command that enables PyPI, which runs as printed", async () => {
+		const pypib = await run(pypibCommand, ["demo==1.0", "--dry-run"]);
+		const echoed = "packall --experimental pypi --ecosystem pypi demo==1.0";
+		const packall = await runAsTyped(bundleCommand, [
+			...echoed.split(" ").slice(1),
+			"--dry-run",
+		]);
+
+		expect.soft(pypib.stderr.split("\n").map((line) => line.trim())).toContain(echoed);
+		expect.soft(packall.exits).toEqual([]);
+		expect.soft(packall.requests).toEqual(pypib.requests);
+	});
+
+	it("leaves npmb as it was", async () => {
+		const { printed, exits } = await run(npmbCommand, ["ms", "--dry-run"]);
+
+		expect.soft(exits).toEqual([]);
+		expect.soft(noticesIn(printed)).toBe(0);
+		expect.soft(printed).not.toContain("--experimental");
 	});
 });

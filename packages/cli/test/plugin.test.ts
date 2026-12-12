@@ -365,6 +365,50 @@ describe("a command built from one plugin", () => {
 		expect(printed).toContain("rightb --file right.toml");
 	});
 
+	it.each([
+		[[], false],
+		[["--preview", "--strict-preview"], true],
+	] as const)(
+		"keeps experimental keys local to the fixed plugin with %j",
+		async (argv, enabled) => {
+			const preview = {
+				...leftDescriptors.alpha,
+				name: "preview",
+				type: { _tag: "Boolean", default: false },
+			} as const;
+			const seen: Calls["flags"] = [];
+			const plugin = definePlugin({
+				...plugins().input.ecosystems[0],
+				descriptors: {
+					experimental: preview,
+					experimentalStrict: { ...preview, name: "strict-preview" },
+				},
+				ecosystem: ({ flags, config }) => {
+					seen.push({
+						...flags,
+						host: config.experimental,
+						strict: config.experimentalStrict,
+					});
+					return ecosystemNamed("left");
+				},
+			});
+			const printed = await runWith({ name: "leftb", ecosystems: [plugin] }, [
+				...argv,
+				"x",
+				"--dry-run",
+				"--json",
+			]);
+
+			expect(seen[0]).toStrictEqual({
+				experimental: enabled,
+				experimentalStrict: enabled,
+				host: undefined,
+				strict: undefined,
+			});
+			expect(JSON.parse(printed)).toMatchObject({ experimental: [], warnings: [] });
+		},
+	);
+
 	it("prints that plugin's description, example specs and file names", async () => {
 		const help = await runWith(fixed().input, ["--help"]);
 

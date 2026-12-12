@@ -98,7 +98,7 @@ error instead, and the error lists the members the file does record.
 
 ## A Python project
 
-`pypib`, or `packall -e pypi`, reads a Python lock: a PEP 751 `pylock.toml` or a `uv.lock`.
+`pypib`, or `packall --experimental pypi -e pypi`, reads a Python lock: a PEP 751 `pylock.toml` or a `uv.lock`.
 
 ```bash
 pypib --file pylock.toml --python 3.12 --platform linux-x64
@@ -236,7 +236,7 @@ typescript@next
 ```
 
 ```bash
-packall --spec-file approved-packages.txt --out ./bundles
+packall --experimental pypi --spec-file approved-packages.txt --out ./bundles
 ```
 
 `#` and `//` comments are allowed, full-line or trailing, and blank lines are ignored.
@@ -245,7 +245,7 @@ A line that will not parse is reported with its line number. The file can have a
 You can pass the flag more than once, and add specs on the command line:
 
 ```bash
-packall --spec-file approved-packages.txt --spec-file extra.txt typescript@next
+packall --experimental pypi --spec-file approved-packages.txt --spec-file extra.txt typescript@next
 ```
 
 `--specs-file` is the same flag under a second name.
