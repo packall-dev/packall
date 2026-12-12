@@ -601,6 +601,8 @@ const platformFilesJson = (files: PlatformFiles | undefined) =>
 				},
 			};
 
+const onlyItem = <T>(items: readonly T[]) => (items.length === 1 ? items[0] : undefined);
+
 /**
  * The machine-readable summary. `warnings` are the run's own, printed after
  * the resolution's. `outputs` says what the run replaced, kept and skipped.
@@ -642,17 +644,15 @@ export const toJson = (
 			packages: result.resolution.packages.map((pkg) => {
 				const files =
 					filesByKey.get(packageKey(pkg.ecosystem, pkg.name, pkg.version)) ?? [];
-				// One pair of fields cannot describe several files, so a package
-				// with more than one has `null` in both.
-				const only = files.length === 1 ? files[0] : undefined;
-				const integrity = only?.["integrity"];
-				const [dist] = pkg.manifest.dists;
+				// The legacy fields are both null when a package has several files.
+				const integrity = onlyItem(files)?.["integrity"];
 				return {
 					ecosystem: pkg.ecosystem,
 					name: pkg.name,
 					version: pkg.version,
 					integrity: typeof integrity === "string" ? integrity : null,
-					tarball: only === undefined || dist === undefined ? null : dist.tarball,
+					// The legacy tarball keeps the registry URL. files[].url is redacted.
+					tarball: onlyItem(pkg.manifest.dists)?.tarball ?? null,
 					files,
 				};
 			}),
