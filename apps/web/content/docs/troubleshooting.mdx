@@ -10,7 +10,7 @@ the ones that need more than the message.
 
 ```
 Registry unreachable: Cannot reach registry https://registry.npmjs.org/: no response within 10000ms.
-  Check your network connection, VPN, and the proxy settings in your .npmrc.
+  Check your network connection, VPN, and whether the registry requires a proxy.
 ```
 
 The run checks the registry before resolving packages. `--timeout` limits the wait for
@@ -86,8 +86,8 @@ If reaching your registry requires a proxy, `npm install` will succeed where thi
 
 ## Registry rejected the request
 
-**For PyPI**, a 401 or 403 can include a misleading suggestion to add an npm token.
-The PyPI backend cannot use `.npmrc` or credentials in an index URL. Point `--registry`
+**For PyPI**, the command cannot use `.npmrc` or credentials in an index URL.
+If the index returns HTTP 401 or 403, point `--registry`
 at an approved [Simple API index](/docs/guides/private-registries#pypi-indexes) that
 allows access without authentication. In a run that defaults to npm, prefix the index
 URL with `pypi:`.

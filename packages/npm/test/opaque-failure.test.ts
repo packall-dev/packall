@@ -61,6 +61,8 @@ describe("a request failure with no readable response", () => {
 
 		expect(error._tag).toBe("RegistryUnreachableError");
 		expect(error.message).toContain("Failed to fetch");
+		expect(error.message).toContain("whether the registry requires a proxy");
+		expect(error.message).not.toContain(".npmrc");
 		expect(seen).toEqual([PACKUMENT]);
 	});
 

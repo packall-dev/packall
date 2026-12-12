@@ -214,7 +214,8 @@ export class RegistryUnreachableError extends BundlerErrorBase {
 	}
 }
 
-const NETWORK_HINT = "Check your network connection, VPN, and the proxy settings in your .npmrc.";
+const NETWORK_HINT =
+	"Check your network connection, VPN, and whether the registry requires a proxy.";
 
 /** No response was exposed, so neither an HTTP status nor a network failure can be claimed. */
 export class RegistryResponseUnavailableError extends BundlerErrorBase {
@@ -442,7 +443,7 @@ export class RegistryResponseError extends BundlerErrorBase {
 	}
 }
 
-/** 401/403 — almost always a missing or stale token in `.npmrc`. */
+/** The registry returned HTTP 401 or 403. The backend supplies any advice about access. */
 export class AuthenticationError extends BundlerErrorBase {
 	readonly _tag = "AuthenticationError" as const;
 	readonly registry: string;
@@ -450,9 +451,7 @@ export class AuthenticationError extends BundlerErrorBase {
 	constructor(registry: string, status: number, packageName?: string) {
 		super(
 			`Registry ${registry} rejected the request with HTTP ${status}` +
-				(packageName ? ` while fetching "${packageName}"` : "") +
-				`.\n  Add credentials to your .npmrc, e.g.\n` +
-				`    //${safeHost(registry)}/:_authToken=\${NPM_TOKEN}`,
+				(packageName ? ` while fetching "${packageName}".` : "."),
 		);
 		this.registry = registry;
 		this.status = status;
@@ -565,12 +564,3 @@ export class OutputError extends BundlerErrorBase {
 
 const onRegistry = (registry: string | undefined): string =>
 	registry === undefined ? "" : ` on ${registry}`;
-
-const safeHost = (registry: string): string => {
-	try {
-		const url = new URL(registry);
-		return url.host + url.pathname.replace(/\/+$/, "");
-	} catch {
-		return registry;
-	}
-};

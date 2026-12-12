@@ -308,9 +308,14 @@ export const make = (
 								return Effect.fail(new PackageNotFoundError(packageName, registry));
 							}
 							if (status === 401 || status === 403) {
-								return Effect.fail(
-									new AuthenticationError(registry, status, packageName),
+								const error = new AuthenticationError(
+									registry,
+									status,
+									packageName,
 								);
+								error.message +=
+									"\n  Use an approved Simple API index that allows access without authentication.";
+								return Effect.fail(error);
 							}
 							if (status < 200 || status >= 300) {
 								return Effect.fail(

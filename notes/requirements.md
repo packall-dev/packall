@@ -356,8 +356,8 @@ Today only explicit Simple API URLs and the public default work. Reject credenti
 index URL. Requirements-file index directives warn. Discovery, authentication and per-index
 trust remain open. See [Python input limits](#python-input-limits).
 
-A PyPI HTTP 401 or 403 raises the shared `AuthenticationError`. Its advice to add
-`${NPM_TOKEN}` to `.npmrc` applies only to npm. For PyPI, pass `--registry` an approved
+HTTP 401 and 403 raise the shared `AuthenticationError`. Each backend supplies its own
+advice. npm shows the registry's credential key in `.npmrc`. PyPI recommends an approved
 Simple API index that allows access without authentication.
 
 **FR-37 — A second registry needs explicit consent.** ✅
