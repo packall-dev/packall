@@ -247,6 +247,37 @@ describe("parseProjectPage", () => {
 		});
 	});
 
+	it("drops unsafe names before recording versions, sidecars or sizes", () => {
+		const controls = [
+			"\0",
+			"\t",
+			"\n",
+			"\r",
+			"\u001b",
+			"\u007f",
+			"\u009b",
+			"\u2028",
+			"\u2029",
+			"\u202e",
+		];
+		const result = parseProjectPage(
+			page(
+				controls.map((control) =>
+					file(`requests-1${control}.0.tar.gz`, {
+						"core-metadata": true,
+						size: 10,
+					}),
+				),
+			),
+			PAGE,
+		);
+		if (result._tag !== "Read") throw new Error(`not read: ${result._tag}`);
+
+		expect.soft(result.packument.versions).toEqual({});
+		expect.soft(result.sidecars.size).toBe(0);
+		expect.soft(result.sizes.size).toBe(0);
+	});
+
 	it("leaves out a file it cannot name, download or place", () => {
 		const result = parseProjectPage(
 			page([
