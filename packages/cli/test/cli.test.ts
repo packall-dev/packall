@@ -533,6 +533,16 @@ describe("equivalentCommand", () => {
 	});
 
 	it.each([
+		["-release", "--archive-name=-release"],
+		["--", "--archive-name=--"],
+		["release", "--archive-name release"],
+	])("preserves the archive name %s when rerunning", (archiveName, argument) => {
+		expect(equivalentCommand({ ...echo, layout: "single", archiveName }, testTty())).toBe(
+			`packall --file ./package.json --layout single ${argument}`,
+		);
+	});
+
+	it.each([
 		{ specs: ["demo@`echo FAKE`"] },
 		{ specFiles: ["./$FAKE config"] },
 		{ file: "./it's $FAKE" },

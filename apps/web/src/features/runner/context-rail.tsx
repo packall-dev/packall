@@ -394,14 +394,14 @@ export function CommandBlock() {
 						 * from a button that had not — and there was no way at
 						 * all to tell a *failed* copy from either.
 						 */}
-						<RailButton label={"Copy the command"} onClick={() => copy(display)}>
+						<RailButton label={"Copy the Bash command"} onClick={() => copy(display)}>
 							<MorphIcon icon={copyIcon[copyState]} className={"size-3"} />
 							{copyLabel[copyState]}
 						</RailButton>
 					</>
 				}
 			>
-				CLI command
+				Bash command
 			</SectionLabel>
 
 			<div className={"mt-3 rounded-lg border border-terminal-line bg-terminal-screen"}>

@@ -233,7 +233,8 @@ export const equivalentCommand = (echo: CommandEcho, tty: Tty.Service): string =
 		parts.push("--force-spec", echo.forceSpecs.join(","));
 	}
 	parts.push(...registryArguments(echo));
-	if (echo.archiveName !== undefined) parts.push("--archive-name", echo.archiveName);
+	if (echo.archiveName?.startsWith("-")) parts.push(`--archive-name=${echo.archiveName}`);
+	else if (echo.archiveName !== undefined) parts.push("--archive-name", echo.archiveName);
 
 	return portableCommand(echo.program ?? cliConfig.name, parts);
 };
