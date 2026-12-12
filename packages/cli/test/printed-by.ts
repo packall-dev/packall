@@ -31,25 +31,26 @@ export const key = (name: string): Terminal.UserInput => ({
 
 /**
  * A terminal that is typed `keys`, in order, then closes its input, as a
- * terminal does when the user ends the session, and shows nothing.
+ * terminal does when the user ends the session.
  */
-const scriptedTerminal = (keys: ReadonlyArray<Terminal.UserInput>): Terminal.Terminal =>
-	Terminal.make({
-		columns: Effect.succeed(80),
-		rows: Effect.succeed(24),
-		size: Effect.gen(function* () {
-			const queue = yield* Queue.unbounded<Terminal.Size, Cause.Done>();
-			yield* Queue.offer(queue, { columns: 80, rows: 24 });
-			return queue;
-		}),
-		readInput: Effect.gen(function* () {
-			const queue = yield* Queue.unbounded<Terminal.UserInput, Cause.Done>();
-			yield* Queue.offerAll(queue, keys);
-			yield* Queue.end(queue);
-			return queue;
-		}),
-		readLine: Effect.succeed(""),
-		display: () => Effect.void,
+const scriptedTerminal = (keys: ReadonlyArray<Terminal.UserInput>, prompts: Array<string>) =>
+	Effect.gen(function* () {
+		// Each prompt opens its own reader. Keep the remaining keys for the next one.
+		const input = yield* Queue.unbounded<Terminal.UserInput, Cause.Done>();
+		yield* Queue.offerAll(input, keys);
+		yield* Queue.end(input);
+		return Terminal.make({
+			columns: Effect.succeed(80),
+			rows: Effect.succeed(24),
+			size: Effect.gen(function* () {
+				const queue = yield* Queue.unbounded<Terminal.Size, Cause.Done>();
+				yield* Queue.offer(queue, { columns: 80, rows: 24 });
+				return queue;
+			}),
+			readInput: Effect.succeed(input),
+			readLine: Effect.succeed(""),
+			display: (text) => Effect.sync(() => void prompts.push(text)),
+		});
 	});
 
 /** What a run wrote, stream by stream, and how it ended. */
@@ -58,6 +59,7 @@ export type RunStreams = {
 	readonly printed: string;
 	readonly stdout: string;
 	readonly stderr: string;
+	readonly prompts: string;
 	/** Every call the command made to `Tty.exit`, as `[code, tag]`. */
 	readonly exits: ReadonlyArray<readonly [number, string | undefined]>;
 	/** Whether the run failed before or around the handler, as a host's exit code reads it. */
@@ -78,6 +80,7 @@ export const streamsOf = async <Requirements>(
 	const lines: Array<string> = [];
 	const stdout: Array<string> = [];
 	const stderr: Array<string> = [];
+	const prompts: Array<string> = [];
 	const exits: Array<readonly [number, string | undefined]> = [];
 	const out = (text: string) => {
 		lines.push(text);
@@ -122,7 +125,7 @@ export const streamsOf = async <Requirements>(
 				services,
 				keys === undefined
 					? Layer.empty
-					: Layer.succeed(Terminal.Terminal)(scriptedTerminal(keys)),
+					: Layer.effect(Terminal.Terminal)(scriptedTerminal(keys, prompts)),
 			),
 		),
 		Effect.runPromiseExit,
@@ -132,6 +135,7 @@ export const streamsOf = async <Requirements>(
 		printed: lines.join("\n"),
 		stdout: stdout.join(""),
 		stderr: stderr.join(""),
+		prompts: prompts.join(""),
 		exits,
 		failed: Exit.isFailure(exit),
 	};

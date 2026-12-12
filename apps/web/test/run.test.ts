@@ -130,10 +130,10 @@ it("exits 2 for a flag the parser refuses, as the installed command does", async
 describe.each(["--file", "-f", "--spec-file", "--specs-file", "--npmrc"])(
 	"URLs rejected by %s",
 	(flag) => {
-		it.each(["https", "http", "ftp"])(
+		it.each(["https://", "http://", "ftp://", "ftp:"])(
 			"omits both copies of a %s URL in JSON and text",
 			async (scheme) => {
-				const url = `${scheme}://FAKE_USER:two FAKE_TOKEN@mirror.example/config?token=FAKE_QUERY#FAKE_FRAGMENT`;
+				const url = `${scheme}FAKE_USER:two FAKE_TOKEN@mirror.example/config?token=FAKE_QUERY#FAKE_FRAGMENT`;
 				const { exitCode, stdout, stderr } = await runRefused(["--json", flag, url]);
 
 				expect.soft(exitCode).toBe(2);
@@ -150,6 +150,14 @@ describe.each(["--file", "-f", "--spec-file", "--specs-file", "--npmrc"])(
 				expect.soft(text.stdout + text.stderr).not.toContain("FAKE_");
 			},
 		);
+	},
+);
+
+it.each(["ftp:notes.txt", "config/ftp:notes@home.txt", "C:\\config\\user@home.txt"])(
+	"keeps the missing local file name %s in the diagnostic",
+	async (path) => {
+		const { stderr } = await runRefused(["--file", path]);
+		expect(stderr).toContain(path);
 	},
 );
 

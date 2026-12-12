@@ -29,9 +29,12 @@ other field is unchanged.
 The text summary marks an artifact that replaced an existing file, lists the files kept at the
 overwrite prompt, and says when a run kept every one and wrote nothing.
 
-Keeping an existing `bundle-manifest.json` or `IMPORT.md` at the overwrite prompt under
-`--layout dir` or `--layout flat` now leaves the file as it was. A requirements file that
-includes a URL with `-r` or `-c` fails with a message naming the URL without its user name,
-password or query, in place of looking for a file by that name. A `--json` failure while
+Under `--layout dir` or `--layout flat`, keeping `bundle-manifest.json` at the overwrite prompt
+skips the whole bundle, leaves the output directory unchanged and exits `0`. Keeping only
+`IMPORT.md` preserves the guide while the rest of the bundle is written.
+
+A requirements file that includes a URL with `-r` or `-c` fails with a message naming the URL
+without its user name, password or query, in place of looking for a file by that name.
+A `--json` failure while
 writing keeps what resolution warned about, such as a deprecated version. `--json false`, spaced,
 turns JSON off for a command line the parser refuses, as `--json=false` does.

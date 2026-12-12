@@ -974,8 +974,93 @@ describe("what a script reads from a run", () => {
 		expect.soft(stderr).toContain("ms@1.0.0.tgz");
 	});
 
+	it.each(["flat", "dir"])(
+		"keeping the manifest skips the whole %s bundle without asking about the guide",
+		async (layout) => {
+			const out = join(dir, "out");
+			const tarball = layout === "flat" ? "ms@1.0.0.tgz" : "ms/-/ms-1.0.0.tgz";
+			await mkdir(join(out, "ms", "-"), { recursive: true });
+			const files = ["bundle-manifest.json", "IMPORT.md", tarball, "ms/other.txt"];
+			await Promise.all(files.map((file) => writeFile(join(out, file), file)));
+			const before = await tree(out);
+
+			const result = await run(
+				bundleCommand,
+				["ms", "other", "--layout", layout, "--out", out],
+				[key("down"), key("enter")],
+			);
+
+			expect.soft(result.failed).toBe(false);
+			expect.soft(result.exits).toEqual([]);
+			expect.soft(result.prompts).toContain("Keep the manifest and skip this bundle");
+			expect.soft(result.prompts).not.toContain("IMPORT.md already exists");
+			expect.soft(result.requests.some((url) => url.endsWith(".tgz"))).toBe(false);
+			expect.soft(result.stdout).toBe("");
+			expect.soft(result.stderr).toContain("Nothing written");
+			expect.soft(result.stderr).toContain("bundle-manifest.json");
+			expect.soft(result.stderr).not.toContain("replaced");
+			expect.soft(await tree(out)).toEqual(before);
+			const after = await Promise.all(files.map((file) => readFile(join(out, file), "utf8")));
+			expect.soft(after).toEqual(files);
+		},
+	);
+
+	it.each(["flat", "dir"])(
+		"plans, refuses or replaces the %s manifest without prompting under --json",
+		async (layout) => {
+			const out = join(dir, "out");
+			await mkdir(out);
+			const manifest = join(out, "bundle-manifest.json");
+			await writeFile(manifest, "old manifest");
+			const args = ["ms", "--layout", layout, "--out", out, "--json"];
+			const dry = await run(bundleCommand, [...args, "--dry-run"], []);
+			const refused = await run(bundleCommand, args, []);
+
+			expect.soft(JSON.parse(dry.stdout)).toMatchObject({ outcome: "planned", kept: [] });
+			expect.soft(refused.stdout).toBe("");
+			expect.soft(refused.exits).toEqual([[1, "OutputError"]]);
+			expect.soft(failureOf(refused.stderr).error.code).toBe("output_exists");
+			expect.soft(await readFile(manifest, "utf8")).toBe("old manifest");
+
+			const forced = await run(bundleCommand, [...args, "--force"], []);
+			expect.soft(dry.prompts + refused.prompts + forced.prompts).toBe("");
+			expect.soft(JSON.parse(forced.stdout)).toMatchObject({
+				outcome: "written",
+				kept: [],
+				artifacts: expect.arrayContaining([
+					expect.objectContaining({ status: "replaced" }),
+				]),
+			});
+		},
+	);
+
+	it.each(["flat", "dir"])(
+		"can replace the %s manifest and still keep the guide",
+		async (layout) => {
+			const out = join(dir, "out");
+			await mkdir(out);
+			await writeFile(join(out, "bundle-manifest.json"), "old manifest");
+			await writeFile(join(out, "IMPORT.md"), "old guide");
+			const result = await run(
+				bundleCommand,
+				["ms", "--layout", layout, "--out", out],
+				[key("enter"), key("down"), key("enter")],
+			);
+
+			expect.soft(result.failed).toBe(false);
+			expect.soft(result.exits).toEqual([]);
+			expect.soft(result.prompts).toContain("IMPORT.md already exists");
+			expect.soft(result.stdout).not.toBe("");
+			expect.soft(result.stdout).not.toContain("IMPORT.md");
+			expect.soft(result.stderr).toContain("1 replaced");
+			expect.soft(await readFile(join(out, "IMPORT.md"), "utf8")).toBe("old guide");
+			const manifest = JSON.parse(await readFile(join(out, "bundle-manifest.json"), "utf8"));
+			expect.soft(manifest.packages).toHaveLength(1);
+		},
+	);
+
 	it.each(["flat", "dir"] as const)(
-		"leaves a kept file alone under %s, and reports it kept and not written",
+		"keeps only the import guide and writes the rest of the %s bundle",
 		async (layout) => {
 			const out = join(dir, "out");
 			await mkdir(out, { recursive: true });
@@ -989,6 +1074,9 @@ describe("what a script reads from a run", () => {
 
 			expect.soft(exits).toEqual([]);
 			expect.soft(await readFile(join(out, "IMPORT.md"), "utf8")).toBe("sentinel\n");
+			const files = await tree(out);
+			expect.soft(files).toContain("bundle-manifest.json");
+			expect.soft(files).toContain(layout === "flat" ? "ms@1.0.0.tgz" : "ms/-/ms-1.0.0.tgz");
 			expect.soft(stdout).not.toBe("");
 			expect.soft(stdout).not.toContain("IMPORT.md");
 			expect.soft(stderr).toContain("kept 1 existing file, not rebuilt:");
@@ -1152,12 +1240,12 @@ describe("what a script reads from a run", () => {
 		["--specs-file", "spec-file"],
 		["--npmrc", "npmrc"],
 	])("URLs rejected by %s", (option, flag) => {
-		it.each(["https", "http", "ftp"])(
+		it.each(["https://", "http://", "ftp://", "ftp:"])(
 			"omits both copies of a %s URL in JSON and text",
 			async (scheme) => {
 				const args = [
 					option,
-					`${scheme}://FAKE_USER:two FAKE_TOKEN@mirror.example/config?token=FAKE_QUERY#FAKE_FRAGMENT`,
+					`${scheme}FAKE_USER:two FAKE_TOKEN@mirror.example/config?token=FAKE_QUERY#FAKE_FRAGMENT`,
 				];
 				const { stdout, stderr, failed, requests } = await run(bundleCommand, [
 					"--json",

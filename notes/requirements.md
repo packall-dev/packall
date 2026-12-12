@@ -160,6 +160,11 @@ because the answer genuinely differs per file when refreshing one package in a d
 holding a dozen. "Always" switches the rest of the run. `--force-spec` names specs to
 replace regardless.
 
+For `dir` and `flat`, keeping `bundle-manifest.json` skips the whole bundle. The prompt
+states this consequence. The run asks no more overwrite questions, leaves the output tree
+untouched and exits successfully with no written paths. Keeping only `IMPORT.md` preserves
+the guide while the rest of the bundle is written.
+
 With nothing to ask _with_ — `--yes`, `--json`, or no TTY — this **falls back to refusing
 rather than overwriting**. Silently replacing a bundle somebody is about to carry through an
 airlock is not a good default for a machine.

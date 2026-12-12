@@ -8,5 +8,6 @@ name, and `write` otherwise. A run refused for `exists` lists those outputs in `
 
 `bundlePath` is exported: the path of one file within a bundle, as the manifest records it.
 
-For `dir` and `flat`, `skipExisting` applies only to the manifest and import guide.
-`outputEntries` omits kept files. A run that writes nothing returns no artifacts.
+For `dir` and `flat`, listing `bundle-manifest.json` in `skipExisting` skips the entire bundle
+before downloads or writes. Both `outputEntries` and the artifact list are empty. Listing
+only `IMPORT.md` preserves the guide while the rest of the bundle is written.

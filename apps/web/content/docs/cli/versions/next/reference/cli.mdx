@@ -95,6 +95,17 @@ Progress, prompts, warnings and the summary go to **stderr**. With `--json`, std
 Earlier releases wrote nothing to stdout without `--json`. A script that captures stdout, such
 as `out=$(packall ms)`, now receives the paths.
 
+### Keeping an existing bundle
+
+With `--layout dir` or `--layout flat`, choosing **Keep the manifest and skip this bundle**
+for `bundle-manifest.json` leaves the entire output directory unchanged. The command skips
+package downloads, asks no further overwrite questions, prints no paths and exits `0`.
+This keeps the manifest consistent with the files it describes.
+
+If you replace the manifest or there is no manifest yet, you can keep an existing `IMPORT.md`
+and still write the rest of the bundle. With `--json`, the command never prompts. A collision
+without permission to overwrite fails with `output_exists`.
+
 ## Exit codes
 
 `0` on success. That includes a dry run, a run that kept every existing output at the

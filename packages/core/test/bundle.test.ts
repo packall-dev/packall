@@ -1337,6 +1337,28 @@ describe("bundle — the working directory is never touched", () => {
 });
 
 describe("bundle — output directory safety", () => {
+	it.each(["dir", "flat"] as const)(
+		"skips all %s entries when the manifest is kept",
+		async (layout) => {
+			const options: BundleContext = {
+				...defaultBundleOptions,
+				ecosystems: fakeEcosystems,
+				layout,
+				outDir: join(workDir, "out"),
+				toolVersion: "test",
+				concurrency: 4,
+				skipExisting: new Set(["bundle-manifest.json"]),
+			};
+			const result = await runBundle(["app@1.0.0"], options);
+
+			expect.soft(result.dryRun).toBe(false);
+			expect.soft(result.downloadedBytes).toBe(0);
+			expect.soft(result.artifacts).toEqual([]);
+			expect.soft(outputEntries(result.resolution, options)).toEqual([]);
+			expect.soft(existsSync(options.outDir)).toBe(false);
+		},
+	);
+
 	it("refuses to overwrite an artifact it already wrote", async () => {
 		await runBundle(["app@1.0.0"]);
 		await expect(runBundle(["app@1.0.0"])).rejects.toThrow(OutputError);

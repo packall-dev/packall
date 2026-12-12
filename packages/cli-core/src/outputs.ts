@@ -32,7 +32,7 @@ export type ArtifactStatus = ValueOf<typeof ArtifactStatus>;
 export const Outcome = {
 	/** It wrote at least one artifact, new or over an old one. */
 	Written: "written",
-	/** It wrote nothing, because every output it planned was kept as it was. */
+	/** A successful run that wrote no artifacts, excluding dry runs. */
 	Unchanged: "unchanged",
 	/** A dry run: it resolved and wrote nothing. */
 	Planned: "planned",
@@ -74,6 +74,12 @@ export const noOutputs: RunOutputs = { replaced: new Set(), kept: [], skippedSpe
  * artifacts too. Separated by `/`.
  */
 const candidates = (resolution: Resolution, options: BundleContext): ReadonlyArray<string> => {
+	if (
+		(options.layout === Layout.Dir || options.layout === Layout.Flat) &&
+		options.skipExisting?.has(MANIFEST_FILE) === true
+	) {
+		return [];
+	}
 	const planned = plannedOutputs(resolution, options).map((output) => output.file);
 	if (options.layout !== Layout.Flat) return planned;
 	const nested = nestsByEcosystem(resolution.packages);

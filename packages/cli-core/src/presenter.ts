@@ -42,7 +42,7 @@ const safeDiagnostic = (error: CliError.NonShowHelpErrors, fileFlags: ReadonlySe
 	if (
 		error._tag !== "InvalidValue" ||
 		!fileFlags.has(error.option) ||
-		!/(?:https?:|[a-z][a-z\d+.-]+:[/\\])/i.test(error.value)
+		!/(?:https?:|^\s*ftp:[^/\\?#]+@|[a-z][a-z\d+.-]+:[/\\])/i.test(error.value)
 	) {
 		return error;
 	}

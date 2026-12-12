@@ -310,6 +310,15 @@ export const bundleLocked = (
 		return yield* bundleResolved(resolution, options);
 	});
 
+const metadataFiles = [MANIFEST_FILE, README_FILE];
+
+const keepsMetadata = (options: BundleContext, file: string) =>
+	(options.layout === Layout.Dir || options.layout === Layout.Flat) &&
+	options.skipExisting?.has(file) === true;
+
+const writtenMetadata = (options: BundleContext) =>
+	metadataFiles.filter((file) => !keepsMetadata(options, file));
+
 /**
  * Downloads and packages an already-computed resolution.
  *
@@ -322,23 +331,19 @@ export const bundleResolved = (
 	options: BundleContext,
 ): Effect.Effect<BundleResult, BundlerError | PlatformError, BundleEnv> =>
 	Effect.gen(function* () {
-		if (options.dryRun) {
+		// New packages would invalidate the manifest the caller chose to keep.
+		if (options.dryRun || keepsMetadata(options, MANIFEST_FILE)) {
 			return {
 				resolution,
 				artifacts: [],
 				downloadedBytes: 0,
 				unverified: [],
 				unverifiedFiles: new Map(),
-				dryRun: true,
+				dryRun: options.dryRun,
 			};
 		}
 		return yield* Effect.scoped(runBundle(resolution, options));
 	});
-
-const metadataFiles = [MANIFEST_FILE, README_FILE];
-
-const writtenMetadata = (options: BundleContext) =>
-	metadataFiles.filter((file) => options.skipExisting?.has(file) !== true);
 
 /**
  * The files a run will write.
@@ -370,7 +375,8 @@ export const plannedOutputs = (
 /**
  * The entries a run writes at the top of `outDir`, sorted, known before
  * anything is downloaded. A directory's name ends in `/`. The list omits
- * archives and metadata files kept by `options.skipExisting`.
+ * archives and metadata files kept by `options.skipExisting`. Keeping the
+ * manifest under `dir` or `flat` leaves the list empty.
  *
  * In a run that holds more than one ecosystem, `dir` and `flat` write a
  * directory for each, `single` one archive holding those directories, and
@@ -380,6 +386,7 @@ export const outputEntries = (
 	resolution: Resolution,
 	options: BundleContext,
 ): ReadonlyArray<string> => {
+	if (keepsMetadata(options, MANIFEST_FILE)) return [];
 	if (options.layout === Layout.PerSpec || options.layout === Layout.Single) {
 		const files = plannedOutputs(resolution, options).map((planned) => planned.file);
 		return [
@@ -550,26 +557,6 @@ const emitSingle = (
 		];
 	});
 
-/**
- * Removes from a staged `dir` or `flat` tree the manifest and the import
- * guide where `options.skipExisting` keeps them, so that copying the tree into
- * `outDir` leaves the existing file alone. No other name in `skipExisting`
- * removes anything.
- */
-const dropKept = (
-	dir: string,
-	options: BundleContext,
-): Effect.Effect<void, PlatformError, FileSystem.FileSystem | Path.Path> =>
-	Effect.gen(function* () {
-		const fs = yield* FileSystem.FileSystem;
-		const path = yield* Path.Path;
-		for (const file of metadataFiles) {
-			if (options.skipExisting?.has(file) === true) {
-				yield* fs.remove(path.join(dir, file), { force: true });
-			}
-		}
-	});
-
 /** The raw registry-layout tree, no archive. */
 const emitDirectory = (
 	input: EmitInput,
@@ -594,9 +581,6 @@ const emitDirectory = (
 		// The staging tree is about to be deleted with its scope, so this is a
 		// real copy rather than a move — `copy` also works across devices, which
 		// matters because the temp dir often lives on a different filesystem.
-		yield* dropKept(input.packagesDir, input.options);
-		// With every package skipped and both files kept there is nothing to write.
-		if ((yield* fs.readDirectory(input.packagesDir)).length === 0) return [];
 		yield* fs.copy(input.packagesDir, input.options.outDir, { overwrite: true }).pipe(
 			Effect.mapError(
 				(cause) =>
@@ -665,7 +649,6 @@ const emitFlat = (
 			sizes: input.report.sizes,
 		});
 
-		yield* dropKept(flatDir, input.options);
 		yield* fs.copy(flatDir, input.options.outDir, { overwrite: true }).pipe(
 			Effect.mapError(
 				(cause) =>
@@ -861,7 +844,7 @@ const writeIndexFiles = (
 		}
 	});
 
-/** Writes the manifest and import guide into a staging directory. */
+/** Stages the manifest and, unless kept, the import guide. */
 const writeBundleMetadata = (input: {
 	readonly dir: string;
 	readonly resolution: Resolution;
@@ -886,6 +869,7 @@ const writeBundleMetadata = (input: {
 		});
 
 		yield* fs.writeFileString(path.join(input.dir, MANIFEST_FILE), serializeManifest(manifest));
+		if (keepsMetadata(input.options, README_FILE)) return;
 		yield* fs.writeFileString(
 			path.join(input.dir, README_FILE),
 			importGuide({
