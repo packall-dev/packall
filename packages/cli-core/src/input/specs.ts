@@ -14,6 +14,7 @@ import {
 } from "@packall/core";
 import type { Config, Program } from "../config.js";
 import { cliConfig } from "../configs/cli.config.js";
+import { redactSpecError, redactText } from "../format.js";
 import type { CommandHelp } from "../help.js";
 import { inputFilesOf } from "../help.js";
 import { quoteArgument, relativeToCwd } from "../summary.js";
@@ -71,7 +72,8 @@ export const collectInput = (
 > =>
 	Effect.gen(function* () {
 		const tty = yield* Tty;
-		const report = warn ?? ((warning: string) => tty.write(`  warning: ${warning}\n`));
+		const report =
+			warn ?? ((warning: string) => tty.write(`  warning: ${redactText(warning)}\n`));
 		const { program = { name: cliConfig.name } } = config;
 		const typed = dedupe(yield* parseTyped(config.specs, ecosystems));
 
@@ -139,15 +141,7 @@ export const collectInput = (
 		yield* failWith(foreignSpecsError(collected, program));
 
 		if (collected.length === 0) {
-			const { name } = program;
-			return yield* Effect.fail(
-				new InputError(
-					"Nothing to bundle.\n" +
-						`  Pass one or more specs:  ${name} react@18 lodash\n` +
-						`  or point at a file:      ${name} --file package.json\n` +
-						`  See \`${name} --help\` for everything else.`,
-				),
-			);
+			return yield* Effect.fail(emptyInputError(config, program, help));
 		}
 
 		const specs = dedupe(lockfile === undefined ? collected : given);
@@ -164,6 +158,23 @@ export const collectInput = (
 		};
 	});
 
+const emptyInputError = (
+	config: Config,
+	{ name, ecosystem }: Program,
+	[{ id, help }]: CommandHelp,
+): InputError => {
+	const command =
+		ecosystem === undefined && Option.isSome(config.ecosystem)
+			? `${name} --ecosystem ${id}`
+			: name;
+	return new InputError(
+		"Nothing to bundle.\n" +
+			`  Pass one or more specs:  ${command} ${quoteArgument(help.package)}\n` +
+			`  or point at a file:      ${command} --file ${quoteArgument(help.manifest)}\n` +
+			`  See \`${name} --help\` for everything else.`,
+	);
+};
+
 /** The specs given as arguments, or a failure that names each one that is not a spec. */
 const parseTyped = (
 	raws: ReadonlyArray<string>,
@@ -175,7 +186,7 @@ const parseTyped = (
 	return Effect.fail(
 		new InputError(
 			`${errors.length} invalid spec(s):\n` +
-				errors.map((error) => `    ${error.message}`).join("\n"),
+				errors.map((error) => `    ${redactSpecError(error).message}`).join("\n"),
 		),
 	);
 };

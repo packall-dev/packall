@@ -73,6 +73,7 @@ const run = async (
 	keys?: ReadonlyArray<Terminal.UserInput>,
 ) => {
 	const requests: Array<string> = [];
+	let configLoads = 0;
 	const userAgents = new Set<string | undefined>();
 	const client = HttpClient.make((request, url) => {
 		requests.push(url.href);
@@ -95,13 +96,15 @@ const run = async (
 		argv,
 		Layer.mergeAll(
 			Layer.succeed(Npmrc)({
-				load: () =>
-					Effect.succeed({
+				load: () => {
+					configLoads++;
+					return Effect.succeed({
 						config: parseNpmrc(`registry=${RC}`, {}),
 						sources: [],
 						tls: strictTls,
 						warnings: [],
-					}),
+					});
+				},
 			}),
 			Layer.succeed(Transport)({
 				layerFor: () => Layer.succeed(HttpClient.HttpClient)(client),
@@ -113,8 +116,18 @@ const run = async (
 		keys,
 	);
 
-	return { ...streams, requests, userAgents };
+	return { ...streams, requests, userAgents, configLoads };
 };
+
+it.each([bundleCommand, npmbCommand])(
+	"answers help and version without loading npm settings for %s",
+	async (command) => {
+		const help = await run(command, ["--help"]);
+		const version = await run(command, ["--version"]);
+		expect(help.configLoads).toBe(0);
+		expect(version.configLoads).toBe(0);
+	},
+);
 
 let dir = "";
 beforeEach(async () => {
@@ -953,6 +966,17 @@ describe("what a script reads from a run", () => {
 		expect.soft(failure.warnings).toEqual([]);
 	});
 
+	it.each([
+		[pypibCommand, [], "pypib"],
+		[bundleCommand, ["-e", "pypi"], "packall --ecosystem pypi"],
+	] as const)("suggests PyPI inputs for %s with %j", async (command, args, prefix) => {
+		const { stdout, stderr, exits } = await run(command, args);
+		expect(stdout).toBe("");
+		expect(exits).toEqual([[2, "InputError"]]);
+		expect(stderr).toContain(prefix + " requests==2.32.3");
+		expect(stderr).toContain(prefix + " --file pyproject.toml");
+	});
+
 	it("writes a flag the parser refuses as a failure document, without the help", async () => {
 		const { stdout, stderr, failed } = await run(bundleCommand, [
 			"ms",
@@ -1301,6 +1325,9 @@ describe("what a script reads from a run", () => {
 		expect.soft(json.artifacts).toEqual([]);
 		expect.soft(json.kept).toEqual([]);
 		expect.soft(json.skippedSpecs).toHaveLength(1);
+		const text = await run(pypibCommand, ["--file", requirements, "--python", "3.12"]);
+		expect(text.stdout).toBe("");
+		expect(text.stderr).toContain("Nothing written in .");
 	});
 
 	it("never writes the credentials of a file's URL into the document", async () => {
@@ -1355,18 +1382,61 @@ describe("what a script reads from a run", () => {
 		expect.soft(stderr).not.toContain("FAKE_QUERY");
 	});
 
+	it.each([
+		{
+			source: "argv",
+			exit: [2, "InputError"],
+			details: ["files.example"],
+			error: { code: "input_invalid", context: {} },
+		},
+		{
+			source: "file",
+			exit: [1, "InvalidInputFileError"],
+			details: ["(line 1)", "(line 2)", "(line 3)"],
+			error: {
+				code: "input_file_invalid",
+				context: { path: expect.stringContaining("specs.txt") },
+			},
+		},
+	])(
+		"masks rejected URLs and their reasons from $source",
+		async ({ source, exit, details, error }) => {
+			const rejected = [
+				"demo @ https://first last:FAKE_TOKEN@files.example/a.whl?FAKE_QUERY",
+				"demo @ https://first:FAKE_TOKEN with spaces@files.example/a.whl?name=x y&FAKE_QUERY",
+				"https://FAKETOKEN@files.example/a.whl?FAKE_QUERY",
+			];
+			const file = join(dir, "specs.txt");
+			await writeFile(file, rejected.join("\n"));
+			const args = source === "file" ? ["--spec-file", file] : rejected;
+			const text = await run(pypibCommand, [...args, "--dry-run"]);
+			const json = await run(pypibCommand, [...args, "--dry-run", "--json"]);
+			for (const result of [text, json]) {
+				expect(result.exits).toEqual([exit]);
+				expect(result.stdout).toBe("");
+				expect(result.stderr).toContain("3 invalid spec(s)");
+				expect(result.printed).not.toContain("FAKE");
+				for (const detail of details) expect(result.stderr).toContain(detail);
+			}
+			expect(failureOf(json.stderr)).toMatchObject({ error });
+		},
+	);
+
 	it("redacts all of a query that holds an apostrophe, in a failure and in a warning", async () => {
 		const url = "https://user:FAKE_TOKEN@files.example/demo.whl?name=O'Reilly&token=FAKE_QUERY";
 		const refused = await run(pypibCommand, [`demo @ ${url}`, "--json", "--dry-run"]);
 		const requirements = join(dir, "requirements.txt");
 		await writeFile(requirements, `demo==1.0\n${url}\n`);
 		const warned = await run(pypibCommand, ["--file", requirements, "--json", "--dry-run"]);
+		const refusedText = await run(pypibCommand, [`demo @ ${url}`, "--dry-run"]);
+		const warnedText = await run(pypibCommand, ["--file", requirements, "--dry-run"]);
 
 		expect.soft(refused.stdout).toBe("");
 		expect.soft(failureOf(refused.stderr).ok).toBe(false);
 		expect.soft(warned.stderr).toBe("");
 		expect.soft(JSON.parse(warned.stdout).warnings.join("\n")).toContain("files.example");
-		for (const text of [refused.stderr, warned.stdout]) {
+		for (const text of [refused.stderr, warned.stdout, refusedText.stderr, warnedText.stderr]) {
+			expect.soft(text).toContain("files.example");
 			expect.soft(text).not.toContain("FAKE_TOKEN");
 			expect.soft(text).not.toContain("FAKE_QUERY");
 		}
@@ -1410,15 +1480,19 @@ describe("what a script reads from a run", () => {
 		);
 	});
 
-	it("never writes the credentials of a flag run into its URL into the document", async () => {
-		const { stdout, stderr } = await run(bundleCommand, [
-			"ms",
-			"--registryhttps://user:FAKE_TOKEN@mirror.example",
-			"--json",
-		]);
-
-		expect.soft(stdout).toBe("");
-		expect.soft(failureOf(stderr)).toMatchObject({ error: { code: "unknown_flag" } });
-		expect.soft(stderr).not.toContain("FAKE_TOKEN");
+	it.each([
+		[["--file", "ftp:mirror.example?token=FAKE_QUERY"], "invalid_value"],
+		[["--npmrc", "FTP:mirror.example#FAKE_FRAGMENT"], "invalid_value"],
+		[["--timeout", "https://user:FAKE_TOKEN@mirror.example/"], "invalid_value"],
+		[["--registryhttps://user:FAKE_TOKEN@mirror.example"], "unknown_flag"],
+		[["--registryftp:mirror.example?FAKE_QUERY"], "unknown_flag"],
+	] as const)("omits secrets from parser errors for %j", async (args, code) => {
+		const json = await run(bundleCommand, ["--json", ...args]);
+		expect.soft(json.stdout).toBe("");
+		expect.soft(failureOf(json.stderr)).toMatchObject({ error: { code } });
+		const text = await run(bundleCommand, args);
+		expect.soft(text.stdout).toContain("USAGE");
+		expect.soft(text.stderr).toContain("<redacted>");
+		expect.soft(json.printed + text.printed).not.toContain("FAKE_");
 	});
 });

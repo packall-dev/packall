@@ -67,10 +67,10 @@ const printBeforeWork = (
 	warnings: ReadonlyArray<string>,
 ): void => {
 	if (config.json) return;
-	for (const warning of warnings) tty.write(`  warning: ${warning}\n`);
+	for (const warning of warnings) tty.write(`  warning: ${redactText(warning)}\n`);
 	if (config.quiet) return;
 	for (const note of backends.flatMap((backend) => backend.notes ?? [])) {
-		tty.write(`  ${note}\n`);
+		tty.write(`  ${redactText(note)}\n`);
 	}
 };
 
@@ -460,7 +460,7 @@ const bundle = <Requirements>(
 					];
 					tty.write(`${failureDocument(describeFailure(shown, tty), warnings)}\n`);
 				} else {
-					tty.write(`\n${formatError(shown)}\n`);
+					tty.write(`\n${redactText(formatError(shown))}\n`);
 				}
 				tty.exit(exitCodeOf(shown), errorTag(shown));
 			}),

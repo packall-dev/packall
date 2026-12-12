@@ -320,6 +320,22 @@ it.each(["ftp:notes.txt", "config/ftp:notes@home.txt", "C:\\config\\user@home.tx
 	async (path) => {
 		const { stderr } = await runRefused(["--file", path]);
 		expect(stderr).toContain(path);
+		const json = await runRefused(["--file", path, "--json"]);
+		expect(JSON.parse(json.stderr).error.message).toContain(path);
+	},
+);
+
+it.each([[[]], [["--json"]]])(
+	"omits a slashless FTP query from file errors with %j",
+	async (args) => {
+		const { exitCode, stdout, stderr } = await runRefused([
+			"--file",
+			"ftp:mirror.example/config?FAKE_QUERY",
+			...args,
+		]);
+		expect(exitCode).toBe(2);
+		expect(stderr).toContain("a local file path");
+		expect(stdout + stderr).not.toContain("FAKE_QUERY");
 	},
 );
 

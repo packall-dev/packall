@@ -1,0 +1,13 @@
+{
+	"$schema": "https://turbo.build/schema.json",
+	"extends": ["//"],
+	"tasks": {
+		"test": {
+			"dependsOn": ["$TURBO_EXTENDS$", "test:process"]
+		},
+		"test:process": {
+			"dependsOn": ["build"],
+			"inputs": ["e2e/process.test.ts", "e2e/vitest.config.ts", "package.json"]
+		}
+	}
+}

@@ -1,6 +1,15 @@
 import type { Phase, ProgressEvent } from "@packall/core";
 import { Phase as Phases } from "@packall/core";
-import { bar, bytes as formatBytes, duration, eta, fit, pluralize, seconds } from "./format.js";
+import {
+	bar,
+	bytes as formatBytes,
+	duration,
+	eta,
+	fit,
+	pluralize,
+	redactText,
+	seconds,
+} from "./format.js";
 
 export declare namespace ProgressRenderer {
 	/**
@@ -177,7 +186,9 @@ export class ProgressRenderer {
 				// silent pause looks identical to a hang, which is the exact confusion
 				// this tool exists to remove.
 				this.endLine();
-				this.log(`  retrying ${event.label} (attempt ${event.attempt}) — ${event.reason}`);
+				this.log(
+					`  retrying ${event.label} (attempt ${event.attempt}) — ${redactText(event.reason)}`,
+				);
 				break;
 			}
 

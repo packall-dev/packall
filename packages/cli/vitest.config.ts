@@ -10,6 +10,8 @@ export default defineConfig({
 	test: {
 		name: "cli",
 		include: ["test/**/*.test.ts", "e2e/**/*.test.ts"],
+		// Turbo runs these against fresh binaries. Watch and coverage use source only.
+		exclude: ["e2e/process.test.ts"],
 		environment: "node",
 	},
 	ssr: {

@@ -361,8 +361,10 @@ describe("a command built from one plugin", () => {
 		expect.soft(order).toContain("depth");
 	});
 
-	it("answers to its own name", async () => {
-		expect(await runWith(fixed().input, [])).toContain("rightb --file package.json");
+	it("suggests its own package and manifest", async () => {
+		const printed = await runWith(fixed().input, []);
+		expect(printed).toContain("rightb right-core");
+		expect(printed).toContain("rightb --file right.toml");
 	});
 
 	it("prints that plugin's description, example specs and file names", async () => {

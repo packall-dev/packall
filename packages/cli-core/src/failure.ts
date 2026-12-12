@@ -25,7 +25,7 @@ import {
 	VersionConflictError,
 	VersionNotFoundError,
 } from "@packall/core";
-import { redactText } from "./format.js";
+import { redactSpecError, redactText } from "./format.js";
 import { InputError } from "./input/input-error.js";
 import { relativeToCwd } from "./summary.js";
 import type { Tty } from "./tty.js";
@@ -262,7 +262,8 @@ const parserFailure = (error: CliError.CliError): Pick<Failure, "code" | "contex
  * the facts a script can act on. A path is shown as the text summary shows
  * it, and a URL loses its credentials, query and fragment.
  */
-export const describeFailure = (error: unknown, tty: Tty.Service): Failure => {
+export const describeFailure = (cause: unknown, tty: Tty.Service): Failure => {
+	const error = cause instanceof InvalidSpecError ? redactSpecError(cause) : cause;
 	const message = redactText(error instanceof Error ? error.message : String(error));
 	if (CliError.isCliError(error)) return { ...parserFailure(error), message };
 	const path: ShowPath = (target) => relativeToCwd(target, tty);

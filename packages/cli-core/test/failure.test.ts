@@ -39,6 +39,19 @@ const tty: Tty.Service = {
 };
 
 describe("describeFailure", () => {
+	it("masks spaced credentials and queries in the whole spec failure", () => {
+		const raw =
+			"pypi:demo @ https://first last:FAKE_TOKEN@files.example/a.whl?name=x y&FAKE_QUERY";
+		const failure = describeFailure(
+			new InvalidSpecError(raw, '"https://FAKE_TOKEN" is invalid'),
+			tty,
+		);
+		expect(failure.context).toEqual({
+			spec: "pypi:demo @ https://<redacted>@files.example/a.whl?<redacted>",
+		});
+		expect(failureDocument(failure, [])).not.toContain("FAKE_");
+	});
+
 	it.each([
 		[new InputError("Nothing to bundle."), { code: "input_invalid", context: {} }],
 		[
