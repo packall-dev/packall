@@ -98,11 +98,11 @@ const parseRegistries = (
 };
 
 const unaskedWarning = ({ entry, behind }: UnaskedEntry): string => {
-	const written = `--registry ${formatRegistryEntry(entry)} is never asked`;
+	const written = `--registry ${redactCredentials(formatRegistryEntry(entry))} is never asked`;
 
 	return entry._tag === "Default" && behind._tag === "CatchAll"
-		? `${written}: ${formatRegistryEntry(behind)} replaces the default registry.`
-		: `${written}: ${behind.url} is ahead of it. ` +
+		? `${written}: ${redactCredentials(formatRegistryEntry(behind))} replaces the default registry.`
+		: `${written}: ${redactCredentials(behind.url)} is ahead of it. ` +
 				`Pass --registry-fallback to ask it for a package the first does not know.`;
 };
 

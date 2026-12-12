@@ -5,5 +5,5 @@
 "@packall/pypi": patch
 ---
 
-Text and JSON errors mask the full query and fragment of a registry URL even when a value
-contains spaces.
+Registry errors and warnings about skipped registries mask each URL's full query and
+fragment, even when a value contains spaces. This applies to both text and JSON output.

@@ -1044,6 +1044,61 @@ describe("what a script reads from a run", () => {
 			.toContain(`--registry pypi:${INDEX} is not used: this run bundles no pypi package.`);
 	});
 
+	it.each([
+		["npmb", npmbCommand, "ms", "", ""],
+		["npmb scope", npmbCommand, "@acme/ms", "@acme=", "@acme="],
+		["packall npm", bundleCommand, "ms", "npm:", ""],
+		["pypib", pypibCommand, "demo", "", "pypi:"],
+		["packall PyPI", bundleCommand, "pypi:demo", "pypi:", "pypi:"],
+	] as const)(
+		"%s masks both registries in the fallback warning",
+		async (_, command, spec, prefix, shown) => {
+			const first = "https://denied.example/";
+			const second = "https://second.example/";
+			const args = [
+				spec,
+				"--dry-run",
+				"--registry",
+				prefix + first + "?name=x y&token=FAKE_FIRST",
+				"--registry",
+				prefix + second + "?name=x y&token=FAKE_SECOND",
+			];
+			const text = await run(command, args);
+			const json = await run(command, [...args, "--json"]);
+			const warning =
+				`--registry ${shown}${second}?<redacted> is never asked: ${first}?<redacted> is ahead of it. ` +
+				"Pass --registry-fallback to ask it for a package the first does not know.";
+			expect.soft(text.stderr).toContain(warning);
+			const failure = failureOf(json.stderr);
+			expect.soft(failure.error.code).toBe("authentication_failed");
+			expect.soft(failure.warnings).toContain(warning);
+			for (const result of [text, json]) {
+				expect.soft(result.printed).not.toContain("FAKE_");
+				expect.soft(result.requests[0]).toContain(first + "?name=x%20y&token=FAKE_FIRST");
+				expect.soft(result.requests.join(" ")).not.toContain(second);
+			}
+		},
+	);
+
+	it("masks the npm catch-all that replaces the default even with fallback", async () => {
+		const result = await run(npmbCommand, [
+			"ms",
+			"--dry-run",
+			"--json",
+			"--registry-fallback",
+			"--registry",
+			"https://default.example/?name=x y&token=FAKE_DEFAULT",
+			"--registry",
+			"*=https://mirror.example/?name=x y&token=FAKE_MIRROR",
+		]);
+		expect.soft(result.printed).not.toContain("FAKE_");
+		expect
+			.soft(JSON.parse(result.stdout).warnings)
+			.toContain(
+				"--registry https://default.example/?<redacted> is never asked: *=https://mirror.example/?<redacted> replaces the default registry.",
+			);
+	});
+
 	it("writes invalid input as one failure document on stderr, and exits 2", async () => {
 		const { stdout, stderr, exits } = await run(bundleCommand, ["--json"]);
 		const failure = failureOf(stderr);

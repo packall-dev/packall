@@ -156,7 +156,7 @@ const parseIndexes = (
 };
 
 const unaskedWarning = (index: string, first: string): string =>
-	`--registry ${id}:${index} is never asked: ${first} is ahead of it. ` +
+	`--registry ${id}:${redactCredentials(index)} is never asked: ${redactCredentials(first)} is ahead of it. ` +
 	"Pass --registry-fallback to ask it for a package the first does not know.";
 
 /**
