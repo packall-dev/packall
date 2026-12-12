@@ -1139,15 +1139,15 @@ describe("bundle — a package with several files", () => {
 	const archive = "the archive";
 	const wheel = "the wheel, which is longer";
 	const loose = "the one with no checksum";
+	const pair = [
+		{ filename: "kit-1.0.0.tgz", content: archive },
+		{ filename: "kit-1.0.0.whl", content: wheel },
+	] as const;
 	const published: Catalog = {
 		kit: {
 			"1.0.0": {
 				dependencies: { util: "1.0.0" },
-				files: [
-					{ filename: "kit-1.0.0.tgz", content: archive },
-					{ filename: "kit-1.0.0.whl", content: wheel },
-					{ filename: "kit-1.0.0.egg", content: loose, noIntegrity: true },
-				],
+				files: [...pair, { filename: "kit-1.0.0.egg", content: loose, noIntegrity: true }],
 			},
 		},
 		util: { "1.0.0": {} },
@@ -1159,6 +1159,28 @@ describe("bundle — a package with several files", () => {
 
 	const readManifest = (): Record<string, any> =>
 		JSON.parse(readFileSync(join(workDir, "out", "bundle-manifest.json"), "utf8"));
+
+	it("downloads both files of one version and places them at their manifest paths", async () => {
+		const { service, log } = makeFakeRegistry({ kit: { "1.0.0": { files: pair } } });
+		await Effect.runPromise(
+			bundleWithRegistries(["kit@1.0.0"], { layout: "dir" }, layerServing(service)),
+		);
+
+		expect(log.downloads).toEqual(["kit@1.0.0", "kit@1.0.0"]);
+		expect(readManifest().packages).toMatchObject([
+			{
+				name: "kit",
+				version: "1.0.0",
+				files: pair.map(({ filename, content }) => ({
+					path: `kit/${filename}`,
+					bytes: content.length,
+				})),
+			},
+		]);
+		for (const { filename, content } of pair) {
+			expect(readFileSync(join(workDir, "out", "kit", filename), "utf8")).toBe(content);
+		}
+	});
 
 	it("stages each file with its own bytes", async () => {
 		await run({ layout: "dir" });
