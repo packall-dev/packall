@@ -953,6 +953,17 @@ describe("what a script reads from a run", () => {
 		expect.soft(failure.warnings).toEqual([]);
 	});
 
+	it.each([
+		[pypibCommand, [], "pypib"],
+		[bundleCommand, ["-e", "pypi"], "packall --ecosystem pypi"],
+	] as const)("suggests PyPI inputs for %s with %j", async (command, args, prefix) => {
+		const { stdout, stderr, exits } = await run(command, args);
+		expect(stdout).toBe("");
+		expect(exits).toEqual([[2, "InputError"]]);
+		expect(stderr).toContain(prefix + " requests==2.32.3");
+		expect(stderr).toContain(prefix + " --file pyproject.toml");
+	});
+
 	it("writes a flag the parser refuses as a failure document, without the help", async () => {
 		const { stdout, stderr, failed } = await run(bundleCommand, [
 			"ms",
@@ -1301,6 +1312,9 @@ describe("what a script reads from a run", () => {
 		expect.soft(json.artifacts).toEqual([]);
 		expect.soft(json.kept).toEqual([]);
 		expect.soft(json.skippedSpecs).toHaveLength(1);
+		const text = await run(pypibCommand, ["--file", requirements, "--python", "3.12"]);
+		expect(text.stdout).toBe("");
+		expect(text.stderr).toContain("Nothing written in .");
 	});
 
 	it("never writes the credentials of a file's URL into the document", async () => {
@@ -1361,12 +1375,15 @@ describe("what a script reads from a run", () => {
 		const requirements = join(dir, "requirements.txt");
 		await writeFile(requirements, `demo==1.0\n${url}\n`);
 		const warned = await run(pypibCommand, ["--file", requirements, "--json", "--dry-run"]);
+		const refusedText = await run(pypibCommand, [`demo @ ${url}`, "--dry-run"]);
+		const warnedText = await run(pypibCommand, ["--file", requirements, "--dry-run"]);
 
 		expect.soft(refused.stdout).toBe("");
 		expect.soft(failureOf(refused.stderr).ok).toBe(false);
 		expect.soft(warned.stderr).toBe("");
 		expect.soft(JSON.parse(warned.stdout).warnings.join("\n")).toContain("files.example");
-		for (const text of [refused.stderr, warned.stdout]) {
+		for (const text of [refused.stderr, warned.stdout, refusedText.stderr, warnedText.stderr]) {
+			expect.soft(text).toContain("files.example");
 			expect.soft(text).not.toContain("FAKE_TOKEN");
 			expect.soft(text).not.toContain("FAKE_QUERY");
 		}
@@ -1410,15 +1427,19 @@ describe("what a script reads from a run", () => {
 		);
 	});
 
-	it("never writes the credentials of a flag run into its URL into the document", async () => {
-		const { stdout, stderr } = await run(bundleCommand, [
-			"ms",
-			"--registryhttps://user:FAKE_TOKEN@mirror.example",
-			"--json",
-		]);
-
-		expect.soft(stdout).toBe("");
-		expect.soft(failureOf(stderr)).toMatchObject({ error: { code: "unknown_flag" } });
-		expect.soft(stderr).not.toContain("FAKE_TOKEN");
+	it.each([
+		[["--file", "ftp:mirror.example?token=FAKE_QUERY"], "invalid_value"],
+		[["--npmrc", "FTP:mirror.example#FAKE_FRAGMENT"], "invalid_value"],
+		[["--timeout", "https://user:FAKE_TOKEN@mirror.example/"], "invalid_value"],
+		[["--registryhttps://user:FAKE_TOKEN@mirror.example"], "unknown_flag"],
+		[["--registryftp:mirror.example?FAKE_QUERY"], "unknown_flag"],
+	] as const)("omits secrets from parser errors for %j", async (args, code) => {
+		const json = await run(bundleCommand, ["--json", ...args]);
+		expect.soft(json.stdout).toBe("");
+		expect.soft(failureOf(json.stderr)).toMatchObject({ error: { code } });
+		const text = await run(bundleCommand, args);
+		expect.soft(text.stdout).toContain("USAGE");
+		expect.soft(text.stderr).toContain("<redacted>");
+		expect.soft(json.printed + text.printed).not.toContain("FAKE_");
 	});
 });

@@ -8,7 +8,8 @@ packall [flags] <spec...>
 ```
 
 Run `packall --help` for the full list of flags. The [browser runner](/run) uses the
-same descriptions for its controls.
+same descriptions for its controls. On all three commands (`packall`, `npmb` and `pypib`),
+`--help` and `--version` work offline and print to stdout without reading registry settings.
 
 ## Specs
 
@@ -70,6 +71,10 @@ keeps prompts on stderr. A run never asks in CI (`CI` set to a nonempty value ot
 `--yes` or `--dry-run`. These rules also apply with `--interactive`. If more than one
 lockfile is found, name one with `--lockfile`.
 
+In the browser runner, an empty pipe or `< /dev/null` can still leave the keyboard available.
+Use `--non-interactive` to prevent questions. Diagnostics go directly to the browser terminal
+even with `2>`. Use the installed command to capture stderr.
+
 For a screen reader, use `--accessible`. Progress prints one line per milestone. Questions
 list numbered choices, with no redraws. Type one number or a comma-separated list of
 platforms such as `1,3`, then press Enter. An empty platform selection keeps all platforms.
@@ -83,15 +88,18 @@ All six options take safe integers. `--timeout` accepts 1 through 2147483647 mil
 automatic layout changes for `--layout-threshold`, or the size limit and warning for
 `--platform-threshold`. Negative values fail before a registry request or output write.
 
+`--timeout` limits how long a request waits for response headers. A download can take
+longer once the transfer starts. `--retries` limits retries for transient failures.
+
 ## Global flags
 
-| Flag                                  |                                                                                         |
-| ------------------------------------- | --------------------------------------------------------------------------------------- |
-| `--help`, `-h`                        | Show help and exit `0`.                                                                 |
-| `--version`, `-v`                     | Show the version and exit `0`.                                                          |
-| `--wizard`                            | Build a command through prompts. Requires an interactive terminal with redraws enabled. |
-| `--completions <bash\|zsh\|fish\|sh>` | Print a shell completion script.                                                        |
-| `--log-level <level>`                 | Minimum log level.                                                                      |
+| Flag                                                    |                                                                                         |
+| ------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `--help`, `-h`                                          | Show help and exit `0`.                                                                 |
+| `--version`, `-v`                                       | Show the version and exit `0`.                                                          |
+| `--wizard`                                              | Build a command through prompts. Requires an interactive terminal with redraws enabled. |
+| `--completions <bash\|zsh\|fish\|powershell\|sh\|pwsh>` | Print a shell completion script.                                                        |
+| `--log-level <level>`                                   | Minimum log level.                                                                      |
 
 `--log-level` filters only logs. Even at `--log-level error`, packall still shows bundle
 warnings, prompts, progress and results. Use `--quiet` to hide progress and the final
@@ -116,6 +124,10 @@ A path inside the current directory is relative to it. Any other path, and every
 directory. A dry run prints no path, and neither does a file kept at the overwrite prompt.
 Progress, prompts, warnings and the summary go to **stderr**. With `--json`, stdout holds the
 [JSON document](/docs/reference/json) and no paths.
+
+The summary names the output directory, counts replacements and lists any files you kept.
+If every requirement was skipped or you kept every output, check the summary before
+copying an older bundle. A successful exit can mean nothing was written.
 
 Earlier releases wrote nothing to stdout without `--json`. A script that captures stdout, such
 as `out=$(packall ms)`, now receives the paths.

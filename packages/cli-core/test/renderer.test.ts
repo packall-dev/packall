@@ -343,11 +343,12 @@ describe("ProgressRenderer — retries and warnings", () => {
 				_tag: "DownloadRetrying",
 				...npm("flaky", "1.0.0"),
 				attempt: 2,
-				reason: "connection reset",
+				reason: "connection reset for https://registry.example/file?token=FAKE_QUERY",
 			},
 		]);
 		expect(h.output()).toContain("retrying flaky@1.0.0 (attempt 2)");
 		expect(h.output()).toContain("connection reset");
+		expect(h.output()).not.toContain("FAKE_QUERY");
 	});
 
 	it("names the package in a retry by its label", () => {

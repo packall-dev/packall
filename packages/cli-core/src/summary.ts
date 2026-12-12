@@ -425,7 +425,8 @@ const receiptLines = (
 			? [`    … and ${kept.length - MAX_ENTRIES_SHOWN} more`]
 			: []),
 	];
-	if (result.artifacts.length === 0 && kept.length > 0) {
+	if (result.artifacts.length === 0) {
+		if (kept.length === 0) return [`  Nothing written in ${out}`];
 		return [
 			`  Nothing written: kept ${pluralize(kept.length, "existing file")} in ${out}`,
 			...keptFiles,
@@ -475,7 +476,7 @@ export const toText = (input: TextInput): string => {
 
 	lines.push(...noteLines(input));
 
-	const uniqueWarnings = [...new Set(input.warnings)];
+	const uniqueWarnings = [...new Set(input.warnings.map(redactText))];
 	if (uniqueWarnings.length > 0) {
 		lines.push("");
 		for (const warning of uniqueWarnings.slice(0, MAX_WARNINGS_SHOWN)) {

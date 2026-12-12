@@ -131,10 +131,10 @@ export const redactCredentials = (value: string): string => {
  * sit inside, as an apostrophe in a query does, so the match runs past it and
  * redacts too much rather than too little.
  */
-const URL_IN_TEXT = /(?:[a-z][a-z\d+.-]*:\/\/|https?:[/\\]+)\S+/gi;
+const URL_IN_TEXT = /(?:[a-z][a-z\d+.-]*:\/\/|https?:|(?<![/\\])ftp:)\S+/gi;
 
 /** Punctuation and quotes that end a sentence, or bracket a URL, rather than being part of it. */
-const TRAILING_PUNCTUATION = /[.,;:!?)\]>"'`]+$/;
+const TRAILING_PUNCTUATION = /(?<!<redacted)[.,;:!?)\]>"'`]+$/;
 
 /**
  * `url` without what can carry a secret: its user name and password, its query
@@ -163,5 +163,9 @@ const redactUrl = (url: string): string => {
 export const redactText = (text: string): string =>
 	text.replaceAll(URL_IN_TEXT, (match) => {
 		const trailing = TRAILING_PUNCTUATION.exec(match)?.[0] ?? "";
-		return `${redactUrl(match.slice(0, match.length - trailing.length))}${trailing}`;
+		const url = match.slice(0, match.length - trailing.length);
+		// A rejected registry can have a malformed port or a single slash.
+		// Keep the spelling the user needs to fix once its credentials are gone.
+		if (/^(?:https?|ftp):[/\\]*<redacted>@[^@?#]+$/i.test(url)) return match;
+		return `${redactUrl(url)}${trailing}`;
 	});

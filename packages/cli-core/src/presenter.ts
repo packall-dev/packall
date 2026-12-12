@@ -50,21 +50,25 @@ export const FileFlags = Context.Reference<ReadonlySet<string>>("@packall/cli-co
 	defaultValue: () => new Set(),
 });
 
-// A file error repeats the argument as an absolute path. Normalization can
-// change separators or remove whole segments, so omit both copies of a URL.
+// A slashless FTP URL can also be a local filename. Hide it when it carries
+// userinfo, a query or a fragment, while keeping names like ftp:notes.txt.
+const containsUrl = (value: string) =>
+	/(?:https?:|(?<![/\\])ftp:(?:[^/\\?#]+@|.*[?#])|[a-z][a-z\d+.-]+:[/\\])/i.test(
+		value.replaceAll(/[\t\n\r]/g, ""),
+	);
+
 const safeDiagnostic = (error: CliError.NonShowHelpErrors, fileFlags: ReadonlySet<string>) => {
-	if (
-		error._tag !== "InvalidValue" ||
-		!fileFlags.has(error.option) ||
-		!/(?:https?:|^\s*ftp:[^/\\?#]+@|[a-z][a-z\d+.-]+:[/\\])/i.test(error.value)
-	) {
-		return error;
+	if (error._tag === "UnrecognizedOption" && containsUrl(error.option)) {
+		return new CliError.UnrecognizedOption({ ...error, option: "<redacted>" });
 	}
+	if (error._tag !== "InvalidValue" || !containsUrl(error.value)) return error;
+	// File errors repeat the URL as an absolute path. Normalization can
+	// change separators or remove whole segments, so omit both copies.
 	return new CliError.InvalidValue({
 		kind: error.kind,
 		option: error.option,
 		value: "<redacted>",
-		expected: "a local file path",
+		expected: fileFlags.has(error.option) ? "a local file path" : redactText(error.expected),
 	});
 };
 

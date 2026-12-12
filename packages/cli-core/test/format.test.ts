@@ -36,6 +36,9 @@ describe("redactCredentials", () => {
 
 describe("redactText", () => {
 	it.each([
+		["ftp:mirror.example?secret", "ftp://mirror.example/?<redacted>"],
+		["https://a.example/?<redacted>.", "https://a.example/?<redacted>."],
+		["https://<redacted>@user:secret@a.example/", "https://<redacted>@a.example/"],
 		[
 			"Cannot reach https://mirror.example/simple/.",
 			"Cannot reach https://mirror.example/simple/.",

@@ -108,8 +108,10 @@ supplied, under the keys its ecosystem uses. npm records `integrity` and `shasum
 `hashes`, keyed by algorithm, and a wheel's `tags`. A run that downloads the file adds its `bytes`,
 and a dry run leaves them out.
 
-A file's `url` follows the manifest's rule: it has no user name or password, and is `<redacted>` when
-it cannot be parsed as a URL. A package's `tarball` is the URL as advertised.
+**Sanitize successful results before sharing them or saving them in public CI logs.**
+`packages[].tarball` preserves the URL as advertised, including any credentials or tokens.
+`packages[].files[].url` drops the user name and password and shows `<redacted>` for an
+unparseable URL. Its path and query can still contain tokens.
 
 ## Failures
 

@@ -257,13 +257,22 @@ gets a brief explanation on stderr. No tentative answers are applied. A submitte
 line accepts the displayed default. A terminal I/O failure exits `1`.
 
 **FR-17 — `--dry-run` resolves and reports without prompting or writing outputs.** ✅
-Prints the equivalent non-interactive command, so an exploratory run can be kept.
+The text preview prints the command to fetch the selection. It preserves the selected
+ecosystem and input paths. A rerun can prompt and resolve unpinned specs again.
+The receipt for a completed run names its destination and distinguishes newly written,
+replaced and kept files. A run that writes nothing says so. The tool cannot infer a
+destination registry for an import.
 
 **FR-18 — `--json` emits a machine-readable summary on stdout.** ✅
 The summary only gains fields. A failure writes nothing to stdout, and its last line on stderr
 is one JSON document with a stable `code`, a redacted message and a named context. A command
 line the parser refuses produces the same document. Nothing else reaches either stream, so a
 warning goes in the document and not on stderr.
+
+Success reports `outDir`, an outcome of `planned`, `written` or `unchanged`, and the
+artifacts actually written. `kept` and `skippedSpecs` report separate reasons for omissions.
+For compatibility, `packages[].tarball` retains the advertised URL. The file entries strip
+user information but can still carry tokens in a path or query. Treat results as sensitive.
 
 ---
 
@@ -287,6 +296,10 @@ Real resolution, download, verification and archives. Not a simulation: npm's re
 `echo`, `mkdir` — over a virtual filesystem, and `packall` is registered as an ordinary
 command. So `packall --help | head -20` and `packall ms@2.1.3 --out ./b && ls b` work, and
 none of them is a case the page handles.
+
+The shell gives a command the same input for an empty pipe, `< /dev/null` and an idle
+keyboard. It also gives no indication of `2>`. Diagnostics go straight to the terminal so
+live prompts work. Use `--non-interactive` to suppress questions in these cases.
 
 The command table is an **allow-list**. Out: what cannot work in a browser (`gzip`,
 `gunzip`, `zcat`, implemented on `node:zlib`), what nests a shell in a shell (`bash`, `sh`),
@@ -423,7 +436,9 @@ descriptors are not derived from the `Flag`s instead.
 Every request races a timeout, a preflight check runs before any real work, and the process
 exits when the run says it is done — the connect phase is bounded, because interrupting an
 Effect does not close a socket still mid-handshake and a pending socket keeps Node's event
-loop alive. There is one number to explain, and every wait is bounded by it.
+loop alive. The request deadline bounds the wait for response headers. It does not cap
+the transfer of a large package or the total duration of a run. Transient failures have
+a finite retry budget with backoff.
 
 "One number" is a constraint on the deadlines themselves, not just on the help text: the
 preflight ceiling, the connect timeout and the request timeout are derived from each other
@@ -466,8 +481,9 @@ failure. It must not claim the registry is unreachable or infer a status the bro
 The `Registry` seam lets the entire engine be exercised against an in-memory registry with
 no network and no fixtures on disk. The renderer takes `write`, `now` and its ticker as
 options, so every frame it would draw is assertable. Formatting is pure functions, so the
-exact bytes the CLI prints are assertable. Parsing never touches the network, so `--dry-run`
-and argument validation stay instant.
+exact bytes the CLI prints are assertable. Argument validation and help require no registry.
+A dry run still resolves packages. Process tests run the built commands against a loopback
+registry in isolated temporary directories and check both streams and the exit status together.
 
 Underneath that: **the engine emits structured progress events and never writes to a
 terminal.** That one separation is what lets the CLI draw a live TTY view, CI print plain
@@ -496,6 +512,10 @@ what it looks like:
   test-writing one, which is why writing more unit tests has never moved it much.
 
 **NFR-8 — Stream discipline.** ✅
+All three commands answer `--help` and `--version` offline on stdout before loading registry
+configuration or validating input files. An empty invocation suggests a spec and a manifest
+from the selected ecosystem.
+
 Everything human-readable goes to **stderr**, leaving stdout for results: the `--json`
 document, or one path for each artifact a run created or replaced, which `--quiet` keeps. The
 help document goes to `Console.log`, the `ERROR` block after a bad flag to `Console.error` —
@@ -504,6 +524,10 @@ sending both to one stream either hides the complaint or puts it inside `> help.
 killing it truncates the very error message that explains what went wrong. A command line or
 input that cannot start a run exits `2`, any other failure `1`, cancellation `130`, and the browser
 runner exits with the same codes.
+
+`--log-level` filters logs alone. `--quiet` hides progress and the artifact list on stderr,
+keeping warnings, errors, prompts, the receipt and requested results. Parser errors,
+warnings and retry diagnostics must mask URL credentials, queries and fragments.
 
 **NFR-9 — Each package is downloaded exactly once.** ✅
 No matter how many bundles it ends up in. Per-spec archives are assembled by hard-linking
