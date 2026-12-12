@@ -557,7 +557,7 @@ describe("flagArguments", () => {
 		]);
 	});
 
-	it("writes each changed flag the way it is typed", () => {
+	it("keeps each changed flag value unquoted until the whole command is checked", () => {
 		expect(
 			flagArguments(descriptors, {
 				alpha: false,
@@ -569,9 +569,9 @@ describe("flagArguments", () => {
 			"--depth",
 			"3",
 			"--mirror",
-			'"https://a.example"',
+			"https://a.example",
 			"--mirror",
-			'"https://b.example/a b"',
+			"https://b.example/a b",
 		]);
 	});
 });

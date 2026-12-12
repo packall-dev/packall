@@ -257,8 +257,12 @@ gets a brief explanation on stderr. No tentative answers are applied. A submitte
 line accepts the displayed default. A terminal I/O failure exits `1`.
 
 **FR-17 — `--dry-run` resolves and reports without prompting or writing outputs.** ✅
-The text preview prints the command to fetch the selection. It preserves the selected
-ecosystem and input paths. A rerun can prompt and resolve unpinned specs again.
+The text preview prints the command to fetch the selection when all arguments can be
+written literally for Bash, PowerShell and cmd. It preserves the selected ecosystem
+and input paths. If an argument needs shell-specific quoting, omit the whole suggestion,
+including its companion. Tell the user to repeat the same options without `--dry-run`
+and keep the reported lockfile or `--lockfile off` when applicable. A rerun can prompt
+and resolve unpinned specs again.
 The receipt for a completed run names its destination and distinguishes newly written,
 replaced and kept files. A run that writes nothing says so. The tool cannot infer a
 destination registry for an import.

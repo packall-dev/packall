@@ -532,6 +532,23 @@ describe("equivalentCommand", () => {
 		);
 	});
 
+	it.each([
+		{ specs: ["demo@`echo FAKE`"] },
+		{ specFiles: ["./$FAKE config"] },
+		{ file: "./it's $FAKE" },
+		{ lockfile: "./%FAKE%/lock" },
+		{ outDir: "./!FAKE!" },
+		{ archiveName: 'a"b' },
+		{ platforms: "a\nb" },
+		{ forceSpecs: ["a", "b”c"] },
+		{ registries: ["https://mirror.example/$(echo FAKE)"] },
+		{ registries: ["https://user:$FAKE@mirror.example/"] },
+		{ ecosystemFlags: ["--mirror", "a\\\\b"] },
+		{ outDir: "~/files" },
+	])("withholds the entire command for %j", (changes) => {
+		expect(equivalentCommand({ ...echo, ...changes }, testTty())).toBe("");
+	});
+
 	it("leaves the flag off when --file was the lockfile itself", () => {
 		expect(equivalentCommand({ ...echo, file: "./pnpm-lock.yaml" }, testTty())).toBe(
 			"packall --file ./pnpm-lock.yaml",
@@ -930,6 +947,31 @@ describe("a command under its own name", () => {
 		includePrerelease: false,
 		verify: true,
 	} as const;
+
+	it.each([
+		[{ lockfile: "./$FAKE lock" }, "reported lockfile"],
+		[{ skipLockfile: true }, "--lockfile off"],
+	] as const)("keeps the lockfile choice when omitting both commands for %j", (pin, hint) => {
+		const text = toText({
+			tty: testTty(),
+			result: result({ dryRun: true, artifacts: [] }),
+			options,
+			elapsedMs: 500,
+			warnings: [],
+			quiet: false,
+			echo: {
+				...echo,
+				...pin,
+				program: "npmb",
+				companion: { program: "packall", ecosystem: "npm" },
+				ecosystemFlags: ["--npmrc", "./$FAKE config"],
+			},
+		});
+		expect(text).not.toMatch(/^    (npmb|packall) /m);
+		expect(text).not.toContain("$FAKE");
+		expect(text).toContain("without --dry-run");
+		expect(text).toContain(hint);
+	});
 
 	const dryRun = (
 		program: string | undefined,

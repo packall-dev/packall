@@ -17,7 +17,7 @@ import { cliConfig } from "../configs/cli.config.js";
 import { redactSpecError, redactText } from "../format.js";
 import type { CommandHelp } from "../help.js";
 import { inputFilesOf } from "../help.js";
-import { quoteArgument, relativeToCwd } from "../summary.js";
+import { isPortableArgument, portableCommand, quoteArgument, relativeToCwd } from "../summary.js";
 import { Tty } from "../tty.js";
 import { InputError } from "./input-error.js";
 import { parseLockfilePolicy, pinFromLockfile } from "./lockfile.js";
@@ -163,14 +163,14 @@ const emptyInputError = (
 	{ name, ecosystem }: Program,
 	[{ id, help }]: CommandHelp,
 ): InputError => {
-	const command =
-		ecosystem === undefined && Option.isSome(config.ecosystem)
-			? `${name} --ecosystem ${id}`
-			: name;
+	const flags =
+		ecosystem === undefined && Option.isSome(config.ecosystem) ? ["--ecosystem", id] : [];
+	const spec = portableCommand(name, [...flags, help.package]);
+	const file = portableCommand(name, [...flags, "--file", help.manifest]);
 	return new InputError(
 		"Nothing to bundle.\n" +
-			`  Pass one or more specs:  ${command} ${quoteArgument(help.package)}\n` +
-			`  or point at a file:      ${command} --file ${quoteArgument(help.manifest)}\n` +
+			`  Pass one or more specs${spec ? `:  ${spec}` : ""}\n` +
+			`  or point at a file${file ? `:      ${file}` : " with --file"}\n` +
 			`  See \`${name} --help\` for everything else.`,
 	);
 };
@@ -223,7 +223,20 @@ const unrecognizedFileError = (
 	readers: ReadonlyArray<CommandHelp[number]>,
 	tty: Tty.Service,
 ): InputError => {
-	const shown = quoteArgument(relativeToCwd(filePath, tty));
+	const path = relativeToCwd(filePath, tty);
+	if (!isPortableArgument(path)) {
+		return new InputError(
+			`--file reads ${inputFilesOf(own)}. This path needs shell-specific quoting.\n` +
+				"  Read a list of specs by replacing --file with --spec-file." +
+				readers
+					.map(
+						({ id, help }) =>
+							`\n  For a ${help.name} file, use ${cliConfig.name} with --ecosystem ${id} and the same --file path.`,
+					)
+					.join(""),
+		);
+	}
+	const shown = quoteArgument(path);
 
 	return new InputError(
 		`--file reads ${inputFilesOf(own)}, and ${shown} is neither.\n` +
@@ -251,8 +264,11 @@ const unlockableError = (
 ): InputError | undefined => {
 	const policy = parseLockfilePolicy(config.lockfile, ecosystems.default);
 	if (policy._tag === "Off" || policy._tag === "Detect") return undefined;
+	const lock = isPortableArgument(config.lockfile)
+		? `--lockfile ${quoteArgument(config.lockfile)}`
+		: "The lockfile you named";
 	return new InputError(
-		`--lockfile ${config.lockfile} pins a ${own.manifest}, and no lockfile pins ` +
+		`${lock} pins a ${own.manifest}, and no lockfile pins ` +
 			`${relativeToCwd(filePath, tty)}.\n` +
 			"  Pass the lockfile itself with --file, or leave out --lockfile.",
 	);
@@ -280,12 +296,15 @@ export const foreignSpecsError = (
 	if (foreign.length === 0) return undefined;
 
 	const raws = foreign.map((spec) => spec.raw);
+	const command = portableCommand(cliConfig.name, raws);
+	const suggestion = command
+		? `:  ${command}`
+		: ". Pass the same specs using your shell's quoting.";
 	return new InputError(
 		`${program.name} bundles ${program.ecosystem} packages only, and ` +
 			`${raws.length === 1 ? "this spec names" : "these specs name"} another ecosystem:\n` +
 			raws.map((raw) => `    ${raw}`).join("\n") +
-			`\n  Bundle from several ecosystems with ${cliConfig.name}:  ` +
-			`${cliConfig.name} ${raws.map(quoteArgument).join(" ")}`,
+			`\n  Bundle from several ecosystems with ${cliConfig.name}${suggestion}`,
 	);
 };
 

@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { readdirSync } from "node:fs";
@@ -180,6 +180,74 @@ it.each(["packall", "npmb", "pypib"] as const)(
 		expect(await readdir(cwd)).toEqual([]);
 	},
 	2 * timeoutMs,
+);
+
+it(
+	"pastes a dry run into the host shell without changing the range or paths",
+	async () => {
+		const args = ["sample@^1", "--out", "./two words", "--npmrc", "./team & dev"];
+		await writeFile(join(cwd, "team & dev"), "");
+		const result = await run("packall", [...args, "--dry-run"]);
+		expect(result.status).toBe(0);
+		const line = result.stderr.match(/^    packall (.+)$/m)?.[1];
+		expect(line).toBeDefined();
+		await writeFile(
+			join(cwd, "argv.cjs"),
+			"console.log(JSON.stringify(process.argv.slice(2)))",
+		);
+		const command = `node argv.cjs ${line}`;
+		const options = { cwd, encoding: "utf8", timeout: childTimeoutMs } as const;
+		const outputs =
+			process.platform === "win32"
+				? [
+						spawnSync("cmd.exe", ["/d", "/s", "/c", `"${command}"`], {
+							...options,
+							windowsVerbatimArguments: true,
+						}),
+						spawnSync(
+							"powershell.exe",
+							[
+								"-NoProfile",
+								"-NonInteractive",
+								"-EncodedCommand",
+								Buffer.from(command, "utf16le").toString("base64"),
+							],
+							options,
+						),
+					]
+				: [spawnSync("bash", ["-c", command], options)];
+		for (const output of outputs) {
+			expect(output.status).toBe(0);
+			expect(output.stdout.trim()).toBe(JSON.stringify(args));
+		}
+	},
+	timeoutMs,
+);
+
+it(
+	"omits both commands when a plugin path would expand or split",
+	async () => {
+		await writeFile(join(cwd, "$FAKE config"), "");
+		const result = await run("npmb", ["sample", "--npmrc", "./$FAKE config", "--dry-run"]);
+		expect(result).toMatchObject({ status: 0, stdout: "" });
+		expect(result.stderr).toContain("without --dry-run");
+		expect(result.stderr).not.toMatch(/^    (npmb|packall) /m);
+		expect(result.stderr).not.toContain("$FAKE");
+	},
+	timeoutMs,
+);
+
+it(
+	"keeps the file advice without suggesting an expandable path",
+	async () => {
+		await writeFile(join(cwd, "it's $FAKE"), "demo\n");
+		const result = await run("packall", ["--file", "./it's $FAKE"]);
+		expect(result.status).not.toBe(0);
+		expect(result.stderr).toContain("--spec-file");
+		expect(result.stderr).toContain("PyPI");
+		expect(result.stderr).not.toMatch(/(?:packall|pypib) -/);
+	},
+	timeoutMs,
 );
 
 it(

@@ -432,7 +432,7 @@ const bundle = <Requirements>(
 						verify: settled.verifyIntegrity,
 						force: consent.global,
 						forceSpecs: consent.specs,
-						registries: registries.map(({ shown }) => shown),
+						registries: config.registry,
 						registryFallback: config.registryFallback,
 						archiveName: Option.getOrUndefined(config.archiveName),
 					},

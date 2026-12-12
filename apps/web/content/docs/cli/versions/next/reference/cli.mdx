@@ -22,8 +22,8 @@ A spec is a package name with an optional selector, exactly as `npm install` tak
 | `@babel/core@^7`  | the best match for the range    |
 | `typescript@next` | whatever the dist-tag points at |
 
-Quote anything with a `^` or a leading `@`. PowerShell reads a bare `@` as an operator,
-so `packall @babel/core` is a parse error there.
+Quote anything with a `^` or a leading `@`, as in `packall "react@^19" "@babel/core"`.
+Command Prompt removes a bare caret and PowerShell reads a leading `@` as an operator.
 
 Specs can come from a file instead. See [Bundle from a file](/docs/guides/from-a-file).
 
@@ -70,6 +70,16 @@ keeps prompts on stderr. A run never asks in CI (`CI` set to a nonempty value ot
 `0` or `false`), with redirected stdin or stderr, or under `--json`, `--non-interactive`,
 `--yes` or `--dry-run`. These rules also apply with `--interactive`. If more than one
 lockfile is found, name one with `--lockfile`.
+
+A text dry run prints a command to fetch the packages when the arguments work in Bash,
+PowerShell and Command Prompt. On Windows, use the command by name in each shell.
+Calling a `.cmd` file explicitly from PowerShell can lose quoting.
+
+If a path contains a dollar sign, backtick or percent sign, for example, the preview
+gives instructions instead. Recall your original command, remove `--dry-run` and keep
+the same options. For a manifest, pass the reported lockfile with `--lockfile` or
+use `--lockfile off` if the preview resolved ranges without one. A rerun can ask
+questions and select newer versions for unpinned specs.
 
 In the browser runner, an empty pipe or `< /dev/null` can still leave the keyboard available.
 Use `--non-interactive` to prevent questions. Diagnostics go directly to the browser terminal

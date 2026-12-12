@@ -23,7 +23,13 @@ import { cliConfig } from "./configs/cli.config.js";
 import type { FlagDescriptor, FlagDescriptors, FlagType } from "./descriptors.js";
 import { specDescriptor } from "./descriptors.js";
 import { ForceMode } from "./enums/force-mode.js";
-import { bytes as formatBytes, duration, pluralize, redactText } from "./format.js";
+import {
+	bytes as formatBytes,
+	duration,
+	pluralize,
+	redactCredentials,
+	redactText,
+} from "./format.js";
 import type { RunOutputs } from "./outputs.js";
 import { ArtifactStatus, noOutputs, outcomeOf } from "./outputs.js";
 import type { Tty } from "./tty.js";
@@ -90,7 +96,7 @@ export type CommandEcho = {
 	readonly platforms: string;
 	/** `--platform-threshold`, where the run gave it. A limit carries over; the default does not. */
 	readonly platformThreshold?: number | undefined;
-	/** The ecosystems' own flags, as `flagArguments` writes the ones a run changed. */
+	/** The ecosystems' own flags as unquoted argv, as returned by `flagArguments`. */
 	readonly ecosystemFlags?: ReadonlyArray<string> | undefined;
 	readonly allVersions: boolean;
 	readonly maxVersions?: number | undefined;
@@ -144,30 +150,32 @@ export const relativeToCwd = (target: string, tty: Tty.Service): string => {
 export const shownPath = (target: string, tty: Tty.Service, absolute: boolean): string =>
 	absolute ? tty.path.resolve(target) : relativeToCwd(target, tty);
 
+// Single quotes are literal characters in cmd. Even inside double quotes,
+// Bash and PowerShell expand $ and backticks, cmd expands % and can expand !,
+// and PowerShell accepts typographic double quotes as delimiters.
+export const isPortableArgument = (argument: string): boolean =>
+	argument.length > 0 && !/^~|=~|["$`%!\\\u201c-\u201f\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(argument);
+
 /**
- * Shell-quotes an argument.
- *
- * Specs beginning with `@` are quoted unconditionally: PowerShell reads a
- * leading `@` as the array/splat operator, so `npmb @babel/core` is a parse
- * error there. A quoted spec is correct in every shell involved, and a
- * copy-pasteable command that only works in bash is not much use to somebody
- * on Windows — which, for this tool, is most people.
- *
- * An argument holding `<`, `>` or `*` is quoted too, since a shell reads them as
- * a redirect or a glob: `pypib requests>=2.31` unquoted writes a file named `=2.31`.
- *
- * An argument holding `$` or a backtick goes in single quotes, since bash and
- * PowerShell both expand those inside double quotes: `"https://npm.example/$team/"`
- * pastes as `https://npm.example//`. One that also holds a single quote stays in
- * double quotes, where the shell still expands it. PowerShell reads `‘`, `’`, `‚` and `‛`
- * as single quotes too.
+ * Quotes one literal Bash word for the browser runner. The CLI only offers
+ * complete commands that also work in PowerShell and cmd. Use
+ * `equivalentCommand` for those suggestions.
  */
-export const quoteArgument = (argument: string): string =>
-	/^[\w.@/^~=-]+$/.test(argument) && !argument.startsWith("@")
+export const quoteArgument = (argument: string): string => {
+	// Bash joins adjacent strings. Quote the apostrophe separately to keep
+	// the rest literal even when it contains a dollar sign or backtick.
+	if (/[$`"\\]/.test(argument)) return `'${argument.replaceAll("'", `'"'"'`)}'`;
+	// A leading @ splats in PowerShell, cmd strips bare carets, and <, > and *
+	// redirect or glob in the shell.
+	return /^[\w.@/~=-]+$/.test(argument) && !/^[@~]|=~/.test(argument)
 		? argument
-		: /[$`]/.test(argument) && !/['\u2018-\u201B]/.test(argument)
-			? `'${argument}'`
-			: `"${argument.replace(/"/g, '\\"')}"`;
+		: `"${argument}"`;
+};
+
+export const portableCommand = (program: string, args: readonly string[]): string => {
+	if (!/^[\w.-]+$/.test(program) || !args.every(isPortableArgument)) return "";
+	return [program, ...args.map(quoteArgument)].join(" ");
+};
 
 /**
  * A spec as a command-line argument. One that starts with `-` would be read as
@@ -177,27 +185,21 @@ export const specArgument = (spec: string): string =>
 	spec.startsWith("-") ? `--${specDescriptor.name}=${spec}` : spec;
 
 const registryArguments = (echo: CommandEcho): ReadonlyArray<string> => [
-	...(echo.registries ?? []).flatMap((registry) => ["--registry", quoteArgument(registry)]),
+	...(echo.registries ?? []).flatMap((registry) => ["--registry", redactCredentials(registry)]),
 	...(echo.registryFallback === true ? ["--registry-fallback"] : []),
 ];
 
-/**
- * Builds the rerun command shown in the text dry-run summary.
- * The command names a detected lockfile by path. Specs outside the lockfile
- * are resolved again, so ranges and tags can select different versions.
- */
-export const equivalentCommand = (echo: CommandEcho, tty: Tty.Service): string => {
+const inputArguments = (echo: CommandEcho, tty: Tty.Service): string[] => {
 	// A file can carry fifty specs; echoing its path keeps the line readable
 	// and keeps it tracking the file if that changes.
-	const { program = cliConfig.name, specFiles = [] } = echo;
+	const { specFiles = [] } = echo;
 	const parts = [
-		program,
-		...(echo.ecosystem === undefined ? [] : ["--ecosystem", quoteArgument(echo.ecosystem)]),
-		...echo.specs.map((spec) => quoteArgument(specArgument(spec))),
-		...specFiles.flatMap((file) => ["--spec-file", quoteArgument(relativeToCwd(file, tty))]),
+		...(echo.ecosystem === undefined ? [] : ["--ecosystem", echo.ecosystem]),
+		...echo.specs.map(specArgument),
+		...specFiles.flatMap((file) => ["--spec-file", relativeToCwd(file, tty)]),
 	];
 	if (echo.file !== undefined) {
-		parts.push("--file", quoteArgument(relativeToCwd(echo.file, tty)));
+		parts.push("--file", relativeToCwd(echo.file, tty));
 		if (echo.prod === true) parts.push("--prod");
 	}
 
@@ -205,28 +207,39 @@ export const equivalentCommand = (echo: CommandEcho, tty: Tty.Service): string =
 	// reproduces the run somewhere else, where detection could find a different
 	// file or none at all. `off` is echoed for the same reason — a run that
 	// declined the lockfile has to keep declining it.
-	if (echo.lockfile !== undefined) parts.push("--lockfile", quoteArgument(echo.lockfile));
+	if (echo.lockfile !== undefined) parts.push("--lockfile", echo.lockfile);
 	else if (echo.skipLockfile === true) parts.push("--lockfile", "off");
+	return parts;
+};
 
+/**
+ * Returns the text dry-run command, or an empty string if an argument
+ * cannot be quoted portably across Bash, PowerShell and cmd.
+ * The command names a detected lockfile by path. Specs outside the lockfile
+ * are resolved again, so ranges and tags can select different versions.
+ */
+export const equivalentCommand = (echo: CommandEcho, tty: Tty.Service): string => {
+	// Redaction can hide shell syntax inside userinfo or a query.
+	if (echo.registries !== undefined && !echo.registries.every(isPortableArgument)) return "";
+	const parts = inputArguments(echo, tty);
 	if (echo.layout !== Layout.PerSpec) parts.push("--layout", echo.layout);
 	const out = relativeToCwd(echo.outDir, tty);
-	if (out !== ".") parts.push("--out", quoteArgument(out));
+	if (out !== ".") parts.push("--out", out);
 	parts.push(...selectionArguments(echo));
 	if (!echo.verify) parts.push("--no-verify");
 	if (echo.force === ForceMode.All) parts.push("--force");
 	if (echo.force === ForceMode.None) parts.push("--no-force");
 	if (echo.forceSpecs !== undefined && echo.forceSpecs.length > 0) {
-		parts.push("--force-spec", quoteArgument(echo.forceSpecs.join(",")));
+		parts.push("--force-spec", echo.forceSpecs.join(","));
 	}
 	parts.push(...registryArguments(echo));
-	if (echo.archiveName !== undefined)
-		parts.push("--archive-name", quoteArgument(echo.archiveName));
+	if (echo.archiveName !== undefined) parts.push("--archive-name", echo.archiveName);
 
-	return parts.join(" ");
+	return portableCommand(echo.program ?? cliConfig.name, parts);
 };
 
 const selectionArguments = (echo: CommandEcho): ReadonlyArray<string> => [
-	...(echo.platforms === "all" ? [] : ["--platform", quoteArgument(echo.platforms)]),
+	...(echo.platforms === "all" ? [] : ["--platform", echo.platforms]),
 	...(echo.platformThreshold === undefined
 		? []
 		: ["--platform-threshold", String(echo.platformThreshold)]),
@@ -247,11 +260,9 @@ const argumentsFor = (
 	const value = Option.isOption(parsed) ? Option.getOrUndefined(parsed) : parsed;
 	const fallback = "default" in descriptor.type ? descriptor.type.default : undefined;
 	const render = (item: unknown): string =>
-		quoteArgument(
-			tty !== undefined && PATH_TYPES.has(descriptor.type._tag)
-				? relativeToCwd(String(item), tty)
-				: String(item),
-		);
+		tty !== undefined && PATH_TYPES.has(descriptor.type._tag)
+			? relativeToCwd(String(item), tty)
+			: String(item);
 
 	if (value === undefined || value === fallback) return [];
 	if (typeof value === "boolean") return [value ? flag : `--no-${descriptor.name}`];
@@ -260,7 +271,8 @@ const argumentsFor = (
 };
 
 /**
- * The arguments that reproduce `values`, the parsed flags of `descriptors`.
+ * Unquoted argv for the parsed flags of `descriptors`. Pass the result to
+ * `equivalentCommand` as `ecosystemFlags` so it can check the entire command.
  * A flag left at its default is not written. Given `tty`, a path is written
  * relative to its working directory, as `relativeToCwd` renders it.
  */
@@ -274,15 +286,31 @@ export const flagArguments = (
 	);
 
 /**
- * The reproducing command as it was typed and, when the run has a companion,
- * as that command too. The companion's line always names the ecosystem: its
+ * How to repeat the run. The companion's line always names the ecosystem: its
  * default may differ from the one this run used, and the typed command may
  * have had no flag to say so.
  */
-const echoedCommands = (echo: CommandEcho, tty: Tty.Service): ReadonlyArray<string> =>
-	echo.companion === undefined
-		? [equivalentCommand(echo, tty)]
-		: [equivalentCommand(echo, tty), equivalentCommand({ ...echo, ...echo.companion }, tty)];
+const rerunLines = (echo: CommandEcho | undefined, tty: Tty.Service): ReadonlyArray<string> => {
+	if (echo === undefined) return ["  Re-run without --dry-run to fetch them."];
+	const commands = [equivalentCommand(echo, tty)];
+	if (echo.companion !== undefined)
+		commands.push(equivalentCommand({ ...echo, ...echo.companion }, tty));
+	if (!commands.includes("")) {
+		return [
+			"  Re-run without --dry-run to fetch them:",
+			"",
+			...commands.map((line) => `    ${line}`),
+		];
+	}
+	const lines = [
+		"  An argument needs shell-specific quoting.",
+		"  Re-run your original command without --dry-run, keeping the same options.",
+	];
+	if (echo.lockfile !== undefined) lines.push("  Pass the reported lockfile with --lockfile.");
+	else if (echo.skipLockfile === true)
+		lines.push("  Use --lockfile off to keep resolving ranges without a lockfile.");
+	return lines;
+};
 
 /**
  * A line for each root its ecosystem left environments out for, naming them
@@ -506,17 +534,7 @@ export const toText = (input: TextInput): string => {
 			lines.push(`  ${name} → ${versions}  (${pluralize(count, "package")} in closure)`);
 		}
 		lines.push(...plannedEntryLines(result, input.options, show));
-		lines.push("");
-		if (input.echo !== undefined) {
-			lines.push(`  Re-run without --dry-run to fetch them:`);
-			lines.push("");
-			for (const command of echoedCommands(input.echo, input.tty)) {
-				lines.push(`    ${command}`);
-			}
-		} else {
-			lines.push(`  Re-run without --dry-run to fetch them.`);
-		}
-		lines.push("");
+		lines.push("", ...rerunLines(input.echo, input.tty), "");
 		return `${lines.join("\n")}\n`;
 	}
 

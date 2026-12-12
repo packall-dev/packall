@@ -595,7 +595,13 @@ describe("pypib", () => {
 		expect.soft(log).toEqual([]);
 	});
 
-	it("resolves a spec with a marker only for the interpreters it holds on, and keeps the marker in the command to run again", async () => {
+	it("keeps a portable marker in the command to run again", async () => {
+		const spec = "requests==2.32.3; python_version >= '3.10'";
+		const { printed } = await pypib([spec, "--dry-run"]);
+		expect(printed).toContain('pypib "' + spec + '"');
+	});
+
+	it("resolves a marked spec but withholds a command containing double quotes", async () => {
 		const { printed } = await pypib([
 			'requests==2.32.3; python_version >= "3.10"',
 			"--dry-run",
@@ -603,7 +609,8 @@ describe("pypib", () => {
 
 		expect.soft(printed).not.toContain("is not bundled");
 		expect.soft(printed).toContain("requests → 2.32.3  (5 packages in closure)");
-		expect.soft(printed).toContain('pypib "requests==2.32.3; python_version >= \\"3.10\\""');
+		expect.soft(printed).toContain("without --dry-run");
+		expect.soft(printed).not.toMatch(/^    (pypib|packall) /m);
 	});
 
 	it("refuses a spec whose marker holds on none of the interpreters", async () => {
@@ -1147,6 +1154,13 @@ describe("pypib --file with a manifest", () => {
 
 		expect.soft(printed).toContain("--lockfile uv pins a pyproject.toml, and no lockfile pins");
 		expect.soft(log).toEqual([]);
+	});
+
+	it("keeps the lockfile advice without repeating an expandable argument", async () => {
+		const file = await write("requirements.txt", "requests\n");
+		const { printed } = await pypib(["--file", file, "--lockfile", "./$FAKE lock"]);
+		expect(printed).toContain("Pass the lockfile itself with --file");
+		expect(printed).not.toContain("$FAKE");
 	});
 
 	it("skips a requirement whose marker holds for none of the interpreters, and says so", async () => {

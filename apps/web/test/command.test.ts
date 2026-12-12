@@ -11,6 +11,7 @@
  * disagreeing is what a drift looks like.
  */
 
+import { Bash } from "just-bash/browser";
 import { describe, expect, it } from "vitest";
 
 import { descriptors } from "@packall/cli";
@@ -188,6 +189,22 @@ describe("toArgv", () => {
 });
 
 describe("toDisplay", () => {
+	it("passes the builder's literal arguments through the runner shell", async () => {
+		const bash = new Bash({ env: { FAKE: "expanded" } });
+		bash.registerCommand({
+			name: "packall",
+			execute: async (args) => ({ stdout: JSON.stringify(args), stderr: "", exitCode: 0 }),
+		});
+		const state = stateOf(["react@^19", "@demo/pkg@^1", "pypi:demo>=1"], {
+			npmrc: "./$FAKE config",
+			out: "./it's $FAKE `echo FAKE`",
+			archiveName: 'a"b\\c',
+			specFile: ["~/list", "a's $(echo FAKE)", "a\\\\b\\", "a&b", "team’s $FAKE"],
+		});
+		const result = await bash.exec(toDisplay(state));
+		expect(result.stdout).toBe(JSON.stringify(toArgv(state)));
+	});
+
 	it("prefixes the tool's own name", () => {
 		expect(toDisplay(stateOf(["lodash"]))).toBe("packall lodash");
 	});

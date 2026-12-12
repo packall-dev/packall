@@ -1,3 +1,4 @@
+import { Bash } from "just-bash/browser";
 import { describe, expect, it } from "vitest";
 
 import type { ArtifactNode } from "../src/features/runner/artifact-tree";
@@ -87,6 +88,15 @@ describe("the commands one row composes to", () => {
 		expect(renameCommandFor(node("a.tgz", false), "my bundle.tgz")).toBe(
 			'mv /home/user/a.tgz "/home/user/my bundle.tgz"',
 		);
+	});
+
+	it("renames the literal file even when both names contain shell syntax", async () => {
+		const from = "it's $FAKE.tgz";
+		const to = "it's `echo FAKE`.tgz";
+		const bash = new Bash({ files: { [`/home/user/${from}`]: "bundle" } });
+		const result = await bash.exec(renameCommandFor(node(from, false), to));
+		expect(result.exitCode).toBe(0);
+		expect(await bash.fs.readFile(`/home/user/${to}`)).toBe("bundle");
 	});
 
 	it("puts back the real separator on a path outside home", () => {
