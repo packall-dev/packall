@@ -1,6 +1,7 @@
 import { OutputProblem } from "./enums/output-problem.js";
 import type { PlatformFiles } from "./platform-files.js";
 import { formatSize, MEGABYTE } from "./platform-files.js";
+import { diagnosticText } from "./utils/diagnostic-text.js";
 import { formatBytes } from "./utils/format-bytes.js";
 
 /** Discriminant union of every failure the bundler can produce. */
@@ -481,7 +482,7 @@ export class IntegrityError extends BundlerErrorBase {
 	) {
 		super(
 			`Integrity check failed for ${filename === undefined ? "" : `${filename} of `}${packageName}@${version}.\n` +
-				`  expected: ${expected}\n` +
+				`  expected: ${diagnosticText(expected)}\n` +
 				`  actual:   ${actual}\n` +
 				`  The download was discarded. This is either corruption in transit or a tampered artifact.`,
 		);

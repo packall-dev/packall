@@ -112,6 +112,8 @@ and a dry run leaves them out.
 `packages[].tarball` preserves the URL as advertised, including any credentials or tokens.
 `packages[].files[].url` drops the user name and password and shows `<redacted>` for an
 unparseable URL. Its path and query can still contain tokens.
+File digests appear exactly as the registry supplied them, so treat them as untrusted
+before sharing or displaying them.
 
 ## Failures
 

@@ -1240,6 +1240,84 @@ describe("pypib --file with a manifest", () => {
 const oneLine = (printed: string) => printed.replaceAll(/\s+/g, " ");
 const summaryOf = (printed: string) => JSON.parse(printed.slice(printed.indexOf("{")));
 
+describe("pypib diagnostics from registry metadata", () => {
+	const argv = ["demo==1.0", "--python", "3.12"];
+	const url = "https://FAKE_USER:FAKE_SECRET@files.test/a?FAKE_QUERY#FAKE_FRAGMENT";
+	const redacted = "https://<redacted>@files.test/a?<redacted>#<redacted>";
+
+	it("keeps HTML API versions on one line and redacts URLs in text and JSON", async () => {
+		const project = {
+			name: "demo",
+			page: `<meta name="pypi:repository-version" content="2.0\u001b[2J\r\n ${url}">`,
+			files: new Map(),
+		};
+		const message = `Simple API 2.0\ufffd[2J\ufffd\ufffd ${redacted}, and only 1.x is read`;
+		const { printed } = await pypib(argv, project, []);
+		const json = await pypib([...argv, "--json"], project, []);
+
+		expect(printed).toContain(message);
+		expect(printed + json.printed).not.toContain("FAKE_");
+		expect(summaryOf(json.printed)).toMatchObject({
+			ok: false,
+			error: {
+				code: "registry_response_invalid",
+				message: expect.stringContaining(message),
+				context: { url: `${DEFAULT_INDEX}demo/` },
+			},
+		});
+	});
+
+	const checksumRun = async (algorithm: string) => {
+		const filename = "demo-1.0-py3-none-any.whl";
+		const file = {
+			filename,
+			url: `https://files.test/${filename}`,
+			hashes: { [algorithm]: `abc\u007f\u2029 ${url}` },
+			"core-metadata": true,
+		};
+		const project = {
+			page: JSON.stringify({
+				meta: { "api-version": "1.1" },
+				name: "demo",
+				files: [file],
+			}),
+			files: new Map([
+				[filename, new TextEncoder().encode("wheel")],
+				[`${filename}.metadata`, new TextEncoder().encode("Metadata-Version: 2.1\n")],
+			]),
+		};
+		const { printed } = await pypib([...argv, "--out", join(dir, "text")], project, []);
+		const json = await pypib([...argv, "--json", "--out", join(dir, "json")], project, []);
+		return { printed, json: json.printed, hashes: file.hashes };
+	};
+
+	it("redacts URLs in mismatch errors in text and JSON", async () => {
+		const { printed, json } = await checksumRun("sha256");
+		const message = `expected: sha256-abc\ufffd\ufffd ${redacted}`;
+		expect(printed).toContain(message);
+		expect(printed + json).not.toContain("FAKE_");
+		expect(summaryOf(json)).toMatchObject({
+			ok: false,
+			error: {
+				code: "integrity_mismatch",
+				message: expect.stringContaining(message),
+				context: { name: "demo", version: "1.0" },
+			},
+		});
+	});
+
+	it("redacts unsupported hash warnings but keeps published hashes in JSON file entries", async () => {
+		const { printed, json, hashes } = await checksumRun("md5\u009b");
+		const message = `no supported algorithm in "md5\ufffd-abc\ufffd\ufffd ${redacted}"`;
+		const summary = summaryOf(json);
+		expect(printed).toContain(message);
+		expect(printed + JSON.stringify(summary.warnings)).not.toContain("FAKE_");
+		expect(summary.ok).toBe(true);
+		expect(summary.warnings).toContainEqual(expect.stringContaining(message));
+		expect(summary.packages[0].files[0].hashes).toEqual(hashes);
+	});
+});
+
 describe("pypib diagnostics from index filenames", () => {
 	const safe = "demo-1.0-1é-py3-none-any.whl";
 	const argv = ["demo==1.0", "--python", "3.12"];

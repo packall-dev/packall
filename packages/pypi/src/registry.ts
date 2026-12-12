@@ -391,13 +391,18 @@ export const make = (
 									`response is not a ${specByFormat[format]} project page`,
 								),
 							);
-						case "UnsupportedVersion":
+						case "UnsupportedVersion": {
+							const version = page.version.replaceAll(
+								/[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]/gu,
+								"\ufffd",
+							);
 							return yield* Effect.fail(
 								new RegistryResponseError(
 									url,
-									`the page is Simple API ${page.version}, and only 1.x is read`,
+									`the page is Simple API ${version}, and only 1.x is read`,
 								),
 							);
+						}
 					}
 				});
 
