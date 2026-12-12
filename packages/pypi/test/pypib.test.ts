@@ -1242,16 +1242,20 @@ const summaryOf = (printed: string) => JSON.parse(printed.slice(printed.indexOf(
 
 describe("pypib diagnostics from registry metadata", () => {
 	const argv = ["demo==1.0", "--python", "3.12"];
-	const url = "https://FAKE_USER:FAKE_SECRET@files.test/a?FAKE_QUERY#FAKE_FRAGMENT";
-	const redacted = "https://<redacted>@files.test/a?<redacted>#<redacted>";
+	const urls =
+		"https://a.test/file\nhttps://FAKE_USER:FAKE_SECRET@files.test/a?FAKE_QUERY#FAKE_FRAGMENT " +
+		"https://FAKE_NAME:FAKE_\u001bPASSWORD\t@b.test/path?token=FAKE_\u009bKEY";
+	const redacted =
+		"https://a.test/file \ufffdhttps://<redacted>@files.test/a?<redacted>#<redacted> " +
+		"https://<redacted>@b.test/path?<redacted>";
 
 	it("keeps HTML API versions on one line and redacts URLs in text and JSON", async () => {
 		const project = {
 			name: "demo",
-			page: `<meta name="pypi:repository-version" content="2.0\u001b[2J\r\n ${url}">`,
+			page: `<meta name="pypi:repository-version" content="2.0\u001b[2J\r\n ${urls}">`,
 			files: new Map(),
 		};
-		const message = `Simple API 2.0\ufffd[2J\ufffd\ufffd ${redacted}, and only 1.x is read`;
+		const message = `Simple API 2.0\ufffd[2J \ufffd \ufffd ${redacted}, and only 1.x is read`;
 		const { printed } = await pypib(argv, project, []);
 		const json = await pypib([...argv, "--json"], project, []);
 
@@ -1267,13 +1271,14 @@ describe("pypib diagnostics from registry metadata", () => {
 		});
 	});
 
-	const checksumRun = async (algorithm: string) => {
+	const checksumRun = async (algorithm: string, sidecar = false) => {
 		const filename = "demo-1.0-py3-none-any.whl";
+		const hashes = { [algorithm]: `abc\u007f\u2029 ${urls}` };
 		const file = {
 			filename,
 			url: `https://files.test/${filename}`,
-			hashes: { [algorithm]: `abc\u007f\u2029 ${url}` },
-			"core-metadata": true,
+			hashes: sidecar ? {} : hashes,
+			"core-metadata": sidecar ? hashes : true,
 		};
 		const project = {
 			page: JSON.stringify({
@@ -1288,33 +1293,46 @@ describe("pypib diagnostics from registry metadata", () => {
 		};
 		const { printed } = await pypib([...argv, "--out", join(dir, "text")], project, []);
 		const json = await pypib([...argv, "--json", "--out", join(dir, "json")], project, []);
-		return { printed, json: json.printed, hashes: file.hashes };
+		return { printed, json: json.printed, hashes };
 	};
 
-	it("redacts URLs in mismatch errors in text and JSON", async () => {
-		const { printed, json } = await checksumRun("sha256");
-		const message = `expected: sha256-abc\ufffd\ufffd ${redacted}`;
-		expect(printed).toContain(message);
-		expect(printed + json).not.toContain("FAKE_");
-		expect(summaryOf(json)).toMatchObject({
-			ok: false,
-			error: {
-				code: "integrity_mismatch",
-				message: expect.stringContaining(message),
-				context: { name: "demo", version: "1.0" },
-			},
-		});
-	});
+	it.each(["wheel", "sidecar"])(
+		"redacts URLs in %s mismatch errors in text and JSON",
+		async (source) => {
+			const { printed, json } = await checksumRun("sha256", source === "sidecar");
+			const message = `expected: sha256-abc\ufffd \ufffd ${redacted}`;
+			expect(printed).toContain(message);
+			expect(printed + json).not.toContain("FAKE_");
+			expect(summaryOf(json)).toMatchObject({
+				ok: false,
+				error: {
+					code: "integrity_mismatch",
+					message: expect.stringContaining(message),
+					context: {
+						name: "demo",
+						version: "1.0",
+						...(source === "sidecar"
+							? { filename: "demo-1.0-py3-none-any.whl.metadata" }
+							: {}),
+					},
+				},
+			});
+		},
+	);
 
 	it("redacts unsupported hash warnings but keeps published hashes in JSON file entries", async () => {
 		const { printed, json, hashes } = await checksumRun("md5\u009b");
-		const message = `no supported algorithm in "md5\ufffd-abc\ufffd\ufffd ${redacted}"`;
+		const message = `no supported algorithm in "md5\ufffd-abc\ufffd \ufffd ${redacted}"`;
 		const summary = summaryOf(json);
 		expect(printed).toContain(message);
-		expect(printed + JSON.stringify(summary.warnings)).not.toContain("FAKE_");
+		const published = summary.packages[0].files[0].hashes;
+		const diagnostics = JSON.stringify(summary, (_, value: unknown) =>
+			value === published ? undefined : value,
+		);
+		expect(printed + diagnostics).not.toContain("FAKE_");
 		expect(summary.ok).toBe(true);
 		expect(summary.warnings).toContainEqual(expect.stringContaining(message));
-		expect(summary.packages[0].files[0].hashes).toEqual(hashes);
+		expect(published).toEqual(hashes);
 	});
 });
 

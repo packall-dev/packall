@@ -394,7 +394,8 @@ export const make = (
 						case "UnsupportedVersion": {
 							const version = page.version.replaceAll(
 								/[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]/gu,
-								"\ufffd",
+								// Keep URLs separate for redaction without leaving a space before @.
+								(control) => (/\s/u.test(control) ? " \ufffd" : "\ufffd"),
 							);
 							return yield* Effect.fail(
 								new RegistryResponseError(

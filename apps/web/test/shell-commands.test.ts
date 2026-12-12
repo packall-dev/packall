@@ -131,28 +131,51 @@ describe("the CLI's commands in the terminal", () => {
 	);
 
 	const bundle = "pypib demo==1.0";
+	const urls =
+		"https://a.test/file\nhttps://FAKE:FAKE_SECRET@b.test/file https://FAKE:FAKE_\u001bTOKEN\r@c.test/file";
+	const redacted =
+		"https://a.test/file \ufffdhttps://<redacted>@b.test/file https://<redacted>@c.test/file";
 	it.each([
-		["API version", { version: "2.\u001b[2J\r\né" }, 1, "Simple API 2.\ufffd[2J\ufffd\ufffdé"],
+		[
+			"API version",
+			{ version: `2.\u001b[2J\r\né ${urls}` },
+			1,
+			"Simple API 2.\ufffd[2J \ufffd \ufffdé",
+		],
 		[
 			"wheel",
-			{ hashes: { sha256: "ab\u009bH\u202ecd" } },
+			{ hashes: { sha256: `ab\u009bH\u202ecd ${urls}` } },
 			1,
 			"expected: sha256-ab\ufffdH\ufffdcd",
 		],
-		["sidecar", { metadata: { sha256: "x\u0007y" } }, 1, "expected: sha256-x\ufffdy"],
+		["sidecar", { metadata: { sha256: `x\u0007y ${urls}` } }, 1, "expected: sha256-x\ufffdy"],
 		[
 			"warning",
-			{ hashes: { "md5\u001b": "ab\u2028cd" } },
+			{ hashes: { "md5\u001b": `ab\u2028cd ${urls}` } },
 			0,
-			'no supported algorithm in "md5\ufffd-ab\ufffdcd"',
+			'no supported algorithm in "md5\ufffd-ab \ufffdcd',
 		],
 	] as const)(
 		"keeps registry controls out of the terminal (%s)",
-		async (_, overrides, status, message) => {
+		async (_source, overrides, status, message) => {
 			fetchIndex.mockImplementation(await simpleIndex(requests, overrides));
 			const result = await shell()(bundle);
 			expect.soft(result.exitCode).toBe(status);
-			expect(result.stderr).toContain(message);
+			expect(result.printed).not.toContain("FAKE");
+			expect(result.stderr).toContain(`${message} ${redacted}`);
+
+			const json = await shell()(`${bundle} --json`);
+			expect(json.exitCode).toBe(status);
+			const summary = JSON.parse(json.printed);
+			const hashes = summary.packages?.[0].files[0].hashes;
+			const diagnostics = JSON.stringify(summary, (_, value: unknown) =>
+				value === hashes ? undefined : value,
+			);
+			expect(diagnostics).not.toContain("FAKE");
+			expect(summary.error?.message ?? summary.warnings.join("\n")).toContain(
+				`${message} ${redacted}`,
+			);
+			expect(hashes).toEqual(status === 0 ? overrides.hashes : undefined);
 		},
 	);
 
