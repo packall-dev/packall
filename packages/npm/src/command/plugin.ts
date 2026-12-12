@@ -121,6 +121,8 @@ export const npmPlugin = definePlugin({
 		command: "npmb",
 		specs: ["lodash", "react@18.2.0", "@babel/core@^7", "typescript@next"],
 		package: "react",
+		registry:
+			"For npm, use @scope=URL first for that scope, or *=URL or all=URL to replace the registries in your .npmrc.",
 		manifest: "package.json",
 		lockfileFormats: Object.values(LockfileFormat),
 		prod: "skip devDependencies",

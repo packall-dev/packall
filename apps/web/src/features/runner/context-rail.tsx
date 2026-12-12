@@ -5,6 +5,7 @@ import { MorphIcon } from "morphicons/react";
 import type { KeyboardEvent, ReactNode, RefObject } from "react";
 import { Fragment, useEffect, useId, useRef, useState } from "react";
 
+import { descriptors } from "@packall/cli";
 import { Button } from "@/ui/components/button";
 import { Input } from "@/ui/components/input";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui/components/tooltip";
@@ -165,6 +166,8 @@ function Packages(props: PackagesProps) {
 	const { specs, onChange } = props;
 
 	const messageId = useId();
+	const routingId = useId();
+	const { routing } = descriptors.spec;
 
 	const { specsInputRef, focusSpecs } = useWorkspace();
 
@@ -218,8 +221,11 @@ function Packages(props: PackagesProps) {
 			<div className={"mt-3"}>
 				<Input
 					ref={specsInputRef}
-					aria-describedby={duplicate === undefined ? undefined : messageId}
+					aria-describedby={
+						duplicate === undefined ? routingId : `${routingId} ${messageId}`
+					}
 					aria-invalid={duplicate !== undefined}
+					aria-label={"Packages"}
 					className={"w-full"}
 					placeholder={"lodash, react@19.2.8…"}
 					type={"text"}
@@ -228,6 +234,14 @@ function Packages(props: PackagesProps) {
 				/>
 
 				<DuplicateNotice id={messageId} refusal={duplicate} />
+				<p
+					className={"mt-2 text-xs leading-relaxed text-pretty text-terminal-dim"}
+					id={routingId}
+				>
+					<span className={"font-mono text-terminal-ink"}>{routing.label}</span>
+					{" · "}
+					{routing.help}
+				</p>
 
 				{specs.length === 0 ? null : (
 					<div className={"mt-2 flex flex-wrap items-center gap-1"}>

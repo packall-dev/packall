@@ -155,6 +155,73 @@ const written = async (out: string) =>
 
 describe("every command", () => {
 	it.each([
+		[
+			"packall",
+			bundleCommand,
+			"Use {ecosystem}: as in npm:react or pypi:requests==2.32.3",
+			"npm",
+			"Unprefixed values use npm unless you set --ecosystem",
+		],
+		[
+			"npmb",
+			npmbCommand,
+			"Only the npm: prefix works, as in npm:react",
+			"npm",
+			"Unprefixed values still use npm",
+		],
+		[
+			"pypib",
+			pypibCommand,
+			"Only the pypi: prefix works, as in pypi:requests==2.32.3",
+			"pypi",
+			"Unprefixed values still use PyPI",
+		],
+	] as const)(
+		"%s marks only the inputs its parser routes",
+		async (_, command, example, id, fallback) => {
+			const { stdout } = await run(command, ["--help"]);
+			const marked = stdout.split("\n").filter((line) => line.includes("[Ecosystem prefix"));
+			expect(marked.map((line) => line.trim().split(/\s+/)[0])).toEqual([
+				"spec...",
+				"--spec,",
+				"--spec-file,",
+				"--registry,",
+				"--force-spec",
+			]);
+			expect(marked[0]).toContain(`${example}. ${fallback}`);
+			expect(marked[2]).toContain("[Ecosystem prefix per line]");
+			expect(marked[2]).toContain("never the file path");
+			expect(marked[3]).toContain(`${id}:https://mirror.example/`);
+		},
+	);
+
+	it.each([
+		["npmb", npmbCommand, /pypi:/],
+		["pypib", pypibCommand, /npm:|\.npmrc/],
+	] as const)("%s omits other ecosystems from help", async (_, command, foreign) => {
+		const { stdout } = await run(command, ["--help"]);
+		expect(stdout).not.toContain("--ecosystem");
+		expect(stdout).not.toMatch(foreign);
+	});
+
+	it.each([
+		["npmb", npmbCommand, "npm:ms", `npm:${MIRROR}`, `${MIRROR}ms`],
+		["pypib", pypibCommand, "pypi:demo==1.0", `pypi:${INDEX}`, `${INDEX}demo/`],
+	] as const)(
+		"%s accepts its own prefix on specs and registries",
+		async (_, command, spec, registry, url) => {
+			const { requests } = await run(command, [
+				"--spec",
+				spec,
+				"--registry",
+				registry,
+				"--dry-run",
+			]);
+			expect(requests).toContain(url);
+		},
+	);
+
+	it.each([
 		["packall", bundleCommand, ["demo@1.0.0"]],
 		["packall -e pypi", bundleCommand, ["-e", "pypi", "demo==1.0"]],
 		["npmb", npmbCommand, ["demo@1.0.0"]],
