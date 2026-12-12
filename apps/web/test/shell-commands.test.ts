@@ -297,6 +297,14 @@ describe("the CLI's commands in the terminal", () => {
 		expect.soft(result.stdout.trim()).toBe("demo==1.0.tgz");
 	});
 
+	it("refuses packall -e pypi without --experimental pypi, before any request", async () => {
+		const { exitCode, stderr } = await shell()("packall -e pypi demo==1.0 --dry-run");
+
+		expect.soft(exitCode).toBe(2);
+		expect.soft(stderr).toContain("Pass --experimental pypi to bundle from PyPI.");
+		expect.soft(requests).toEqual([]);
+	});
+
 	it("reaches PyPI the same way under pypib and packall -e pypi", async () => {
 		const commands = new Set<string>();
 		const run = shell((artifacts) => {
@@ -305,7 +313,9 @@ describe("the CLI's commands in the terminal", () => {
 
 		const fixed = await run("pypib demo==1.0 --layout flat --out a --yes");
 		const fixedRequests = requests.splice(0);
-		const chosen = await run("packall -e pypi demo==1.0 --layout flat --out b --yes");
+		const chosen = await run(
+			"packall --experimental pypi -e pypi demo==1.0 --layout flat --out b --yes",
+		);
 		const listed = await run("find a b -name '*.whl'");
 
 		expect.soft([fixed.exitCode, chosen.exitCode]).toEqual([0, 0]);
@@ -316,7 +326,7 @@ describe("the CLI's commands in the terminal", () => {
 			.soft([...commands])
 			.toEqual([
 				"pypib demo==1.0 --layout flat --out a --yes",
-				"packall -e pypi demo==1.0 --layout flat --out b --yes",
+				"packall --experimental pypi -e pypi demo==1.0 --layout flat --out b --yes",
 			]);
 	});
 

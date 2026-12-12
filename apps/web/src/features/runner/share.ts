@@ -52,6 +52,8 @@ const isSharedByFlag = {
 	accessible: true,
 	color: true,
 	yes: true,
+	experimental: true,
+	experimentalStrict: true,
 } as const satisfies Record<FlagKey, boolean>;
 
 /**
