@@ -35,4 +35,13 @@ describe("foreignSpecsError", () => {
 	it("leaves packall to bundle from any of them", () => {
 		expect(foreignSpecsError([own, foreign], { name: "packall" })).toBeUndefined();
 	});
+
+	it("explains how to switch commands when a spec cannot be pasted literally", () => {
+		const message = foreignSpecsError(
+			[foreign, { ...foreign, raw: "pypi:demo==$FAKE" }],
+			npmb,
+		)?.message;
+		expect(message).toContain("with packall");
+		expect(message).not.toContain('packall "pypi:requests"');
+	});
 });

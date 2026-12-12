@@ -177,9 +177,9 @@ export type BundleCommandInput<Requirements = never> =
 			/**
 			 * The name of a second command that reproduces any run of this
 			 * one, as `packall` does for `npmb`. It must take `--ecosystem`
-			 * and have every plugin this command has. A `--dry-run` prints
-			 * the reproducing command under this name too, with the run's
-			 * ecosystem named. Absent, it prints this command's alone.
+			 * and have every plugin this command has. When a dry run can
+			 * offer a portable command, it prints one under this name too,
+			 * with the run's ecosystem named.
 			 */
 			readonly companion?: string | undefined;
 			readonly ecosystems: readonly [Plugin<Requirements>];

@@ -41,13 +41,18 @@ files are counted.
 
 ## Rerun after a dry run
 
-The text summary from `--dry-run` prints a command with the selected options and input paths:
+When the arguments work in Bash, PowerShell and Command Prompt, the text summary from
+`--dry-run` prints a command with the selected options and input paths.
 
 ```
   Re-run without --dry-run to fetch them:
 
     packall react@19.2.8 --layout single --platform linux
 ```
+
+If an argument needs shell-specific quoting, the summary gives
+[manual rerun steps](/docs/cli/versions/next/reference/cli#interaction-and-presentation)
+instead. Remove `--dry-run` from your original command and keep the same options.
 
 When a lockfile pins the run, the command uses its path. Use the same file contents in CI
 to keep the same pins. Specs resolved outside a lockfile can select different versions

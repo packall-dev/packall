@@ -4,7 +4,7 @@ import { expect, it } from "vitest";
 import { descriptors } from "@packall/cli";
 import { defaultValues, flagEntries } from "../src/features/runner/command";
 import { ConfigurePanel } from "../src/features/runner/configure-panel";
-import { WorkspaceDetails } from "../src/features/runner/context-rail";
+import { CommandBlock, WorkspaceDetails } from "../src/features/runner/context-rail";
 import { ControlRow, FlagControl } from "../src/features/runner/controls";
 import { WorkspaceProvider } from "../src/features/runner/workspace";
 import { TooltipProvider } from "../src/ui/components/tooltip";
@@ -26,6 +26,18 @@ it("explains prefixes at the packages input and distinguishes spec lines from pa
 	expect(html.match(/>Ecosystem prefix</g)).toHaveLength(2);
 	expect(html).toContain(">Ecosystem prefix per line<");
 	expect(html).toContain("never the file path");
+});
+
+it("names Bash in the command heading and the copy button's accessible label", () => {
+	const html = renderToStaticMarkup(
+		<TooltipProvider>
+			<WorkspaceProvider>
+				<CommandBlock />
+			</WorkspaceProvider>
+		</TooltipProvider>,
+	);
+	expect(html).toContain("Bash command</h2>");
+	expect(html).toContain('aria-label="Copy the Bash command"');
 });
 
 it("marks the routed flags only", () => {

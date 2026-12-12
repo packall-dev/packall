@@ -107,8 +107,8 @@ export const defaultValues: FlagValues = fromEntriesOf(
 /**
  * The arguments a shell would hand the parser.
  *
- * Unquoted: nothing here passes through a shell, since `Command.runWith` takes
- * the array directly. Quoting is a display concern — see `toDisplay`.
+ * Run sends `toDisplay` through the tab's Bash interpreter, which must
+ * reconstruct this array before invoking the command.
  */
 export const toArgv = (state: CommandState): ReadonlyArray<string> => {
 	const argv: Array<string> = state.specs.flatMap((spec) =>
@@ -166,7 +166,6 @@ export const setFlags = (
 		return args.length === 0 ? [] : [{ key, label: args.join(" ") }];
 	});
 
-/** The command as somebody would type it, quoted for a real shell. */
 export const toDisplay = (state: CommandState): string => displayArgv(toArgv(state));
 
 /**
