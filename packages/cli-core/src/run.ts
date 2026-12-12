@@ -2,7 +2,13 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 
-import type { BundleContext, Ecosystems, PackageSpec, PlatformFilter } from "@packall/core";
+import type {
+	BundleContext,
+	BundleResult,
+	Ecosystems,
+	PackageSpec,
+	PlatformFilter,
+} from "@packall/core";
 import {
 	allPlatforms,
 	bundleResolved,
@@ -21,9 +27,13 @@ import {
 import type { Config } from "./config.js";
 import { cliConfig } from "./configs/cli.config.js";
 import { ForceMode } from "./enums/force-mode.js";
-import { redactCredentials } from "./format.js";
+import { describeFailure, exitCodeOf, failureDocument } from "./failure.js";
+import { redactCredentials, redactText } from "./format.js";
+import { InputError } from "./input/input-error.js";
 import { parsePlatforms } from "./input/platforms.js";
 import { collectInput } from "./input/specs.js";
+import type { RunOutputs } from "./outputs.js";
+import { existingOutputs, replacedArtifacts, SkipReason } from "./outputs.js";
 import type { BundleCommandInput, RegistryBackend } from "./plugin.js";
 import { defaultPlugin, ownedDescriptors, usedEcosystems } from "./plugin.js";
 import { chooseLayout } from "./prompts/layout.js";
@@ -37,6 +47,7 @@ import {
 	leftOutNotes,
 	platformWarning,
 	relativeToCwd,
+	shownPath,
 	toJson,
 	toText,
 } from "./summary.js";
@@ -44,20 +55,30 @@ import { Tty } from "./tty.js";
 
 /**
  * Writes what the backends learned while they were configured: each warning,
- * and each note unless the run is quiet or prints JSON.
+ * unless the run prints JSON, which reports them in its document, and each
+ * note unless the run is quiet or prints JSON.
  */
 const printBeforeWork = (
 	tty: Tty.Service,
 	config: Config,
 	backends: ReadonlyArray<RegistryBackend>,
-	unused: ReadonlyArray<string>,
+	warnings: ReadonlyArray<string>,
 ): void => {
-	for (const warning of [...backends.flatMap((backend) => backend.warnings), ...unused]) {
-		tty.write(`  warning: ${warning}\n`);
-	}
-	if (config.quiet || config.json) return;
+	if (config.json) return;
+	for (const warning of warnings) tty.write(`  warning: ${warning}\n`);
+	if (config.quiet) return;
 	for (const note of backends.flatMap((backend) => backend.notes ?? [])) {
 		tty.write(`  ${note}\n`);
+	}
+};
+
+/**
+ * Writes the result of a run to stdout: the path of each artifact it wrote or
+ * replaced, one to a line. Kept outputs and a dry run's plan are not results.
+ */
+const printArtifactPaths = (tty: Tty.Service, result: BundleResult, absolute: boolean): void => {
+	for (const artifact of result.artifacts) {
+		tty.writeOut(`${shownPath(artifact.path, tty, absolute)}\n`);
 	}
 };
 
@@ -81,6 +102,11 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 	// progress line has to be cleared and its timer stopped before an error is
 	// printed, or the animation repaints over the first line of the message.
 	let activeRenderer: ProgressRenderer | undefined;
+	// The warnings known before any work starts, which a failed `--json` run
+	// reports beside its error, as it cannot reach the summary that holds them.
+	let earlyWarnings: ReadonlyArray<string> = [];
+	// What the final plan warned about, which a failure while writing still reports.
+	let planWarnings: ReadonlyArray<string> = [];
 
 	return Effect.gen(function* () {
 		const tty = yield* Tty;
@@ -100,10 +126,16 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 		});
 		activeRenderer = renderer;
 
-		const input = yield* collectInput(config, canPrompt, ecosystemsFor(allPlatforms), [
-			primary,
-			...others,
-		]);
+		// Under `--json` the files' warnings go in the document, not on stderr.
+		const inputWarnings: Array<string> = [];
+		earlyWarnings = inputWarnings;
+		const input = yield* collectInput(
+			config,
+			canPrompt,
+			ecosystemsFor(allPlatforms),
+			[primary, ...others],
+			config.json ? (warning) => void inputWarnings.push(warning) : undefined,
+		);
 		const { fileSettings } = input;
 		const platforms = yield* parsePlatforms(config.platform, command.ecosystems);
 		const runEcosystems = ecosystemsFor(platforms, fileSettings);
@@ -130,7 +162,7 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 		const threshold = Option.getOrUndefined(config.platformThreshold);
 		if (threshold !== undefined && threshold < 0) {
 			return yield* Effect.fail(
-				new Error(
+				new InputError(
 					`--platform-threshold takes a number of megabytes, 0 or more, and was given ${threshold}. ` +
 						"Pass 0 to keep every platform without a limit.",
 				),
@@ -194,8 +226,11 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 		// and the run they affect most is the one that dies at the preflight two
 		// seconds from now — which never reaches a summary. Nothing is drawing yet,
 		// so this cannot interleave with the progress line.
-		printBeforeWork(tty, config, backends, unused);
+		const configured = [...backends.flatMap((backend) => backend.warnings), ...unused];
+		earlyWarnings = [...inputWarnings, ...configured];
+		printBeforeWork(tty, config, backends, configured);
 		const noteSkipped = (skippedSpecs: ReadonlyArray<PackageSpec>) => {
+			if (config.json) return;
 			for (const spec of skippedSpecs) {
 				tty.write(
 					`  note: ${spec.raw} applies in none of the environments the run resolves for — skipped\n`,
@@ -239,6 +274,8 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 		let settled: BundleContext = options;
 		let settledPlatforms = platforms;
 		let askedAboutSize = false;
+		// The files already in `--out` that this run writes, as paths under it.
+		let existing: ReadonlySet<string> = new Set();
 		// The requirements the platforms a prompt settles on leave out as well.
 		let skippedLater: ReadonlyArray<PackageSpec> = [];
 
@@ -276,11 +313,13 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 					: { ...options, ecosystems: ecosystemsFor(chosen.platforms, fileSettings) };
 			const resolution = narrowed === options ? first : yield* runPlan(narrowed);
 			skippedLater = skippedIn(narrowed.ecosystems).filter((spec) => !skipped.includes(spec));
+			planWarnings = resolution.warnings.map((warning) => warning.message);
 
 			const layout = yield* chooseLayout(resolution, config, narrowed.layout, canPrompt);
 			settled = { ...narrowed, layout };
 			const overwrite = yield* resolveOverwrites(resolution, settled, config, canPrompt);
 			settled = { ...settled, ...overwrite };
+			if (!settled.dryRun) existing = yield* existingOutputs(resolution, settled, tty.path);
 			return yield* bundleResolved(resolution, settled);
 		}).pipe(Effect.provide(infrastructure));
 
@@ -294,10 +333,29 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 			narrowings: narrowingsFor(command, result.resolution.platformFiles?.ecosystems ?? []),
 		});
 		const runWarnings = sizeWarning === undefined ? [] : [sizeWarning];
+		const outputs: RunOutputs = {
+			replaced: replacedArtifacts(result, settled.outDir, existing, tty.path),
+			kept: [...(settled.skipExisting ?? [])].map((file) =>
+				tty.path.join(settled.outDir, file),
+			),
+			skippedSpecs: [...skipped, ...skippedLater].map((spec) => ({
+				ecosystem: specEcosystem(spec, settled.ecosystems),
+				raw: redactText(spec.raw),
+				reason: SkipReason.NoEnvironment,
+			})),
+		};
 
 		yield* Effect.sync(() => {
 			if (config.json) {
-				tty.writeOut(`${toJson(result, settled, Date.now() - startedAt, runWarnings)}\n`);
+				tty.writeOut(
+					`${toJson(
+						result,
+						settled,
+						Date.now() - startedAt,
+						[...earlyWarnings, ...renderer.collectedWarnings, ...runWarnings],
+						outputs,
+					)}\n`,
+				);
 				return;
 			}
 			tty.write(
@@ -324,6 +382,7 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 					),
 					quiet: config.quiet,
 					absolutePaths: config.printAbsolutePath,
+					outputs,
 					pinnedBy:
 						input.lockfile === undefined || input.lockfilePath === undefined
 							? undefined
@@ -376,6 +435,7 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 					},
 				}),
 			);
+			printArtifactPaths(tty, result, config.printAbsolutePath);
 		});
 	}).pipe(
 		Effect.ensuring(Effect.sync(() => activeRenderer?.finish())),
@@ -390,8 +450,17 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 					error instanceof PlatformThresholdError
 						? error.withNarrowings(narrowingsFor(command, error.files.ecosystems))
 						: error;
-				tty.write(`\n${formatError(shown)}\n`);
-				tty.exit(1, errorTag(shown));
+				if (config.json) {
+					const warnings = [
+						...planWarnings,
+						...earlyWarnings,
+						...(activeRenderer?.collectedWarnings ?? []),
+					];
+					tty.write(`${failureDocument(describeFailure(shown, tty), warnings)}\n`);
+				} else {
+					tty.write(`\n${formatError(shown)}\n`);
+				}
+				tty.exit(exitCodeOf(shown), errorTag(shown));
 			}),
 		),
 	);

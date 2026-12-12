@@ -1,0 +1,166 @@
+import { NodePath } from "@effect/platform-node";
+import { CliError } from "effect/cli";
+import * as Effect from "effect/Effect";
+import * as Path from "effect/Path";
+import { describe, expect, it } from "vitest";
+
+import {
+	AuthenticationError,
+	InvalidSpecError,
+	OutputError,
+	OutputProblem,
+	PackageNotFoundError,
+} from "@packall/core";
+import { describeFailure, exitCodeOf, failureDocument } from "../src/failure.js";
+import { InputError } from "../src/input/input-error.js";
+import { jsonRequested } from "../src/presenter.js";
+import type { Tty } from "../src/tty.js";
+
+const path = Effect.runSync(
+	Effect.provide(
+		Effect.gen(function* () {
+			return yield* Path.Path;
+		}),
+		NodePath.layer,
+	),
+);
+const cwd = path.resolve("/work");
+
+const tty: Tty.Service = {
+	isInteractive: false,
+	canPrompt: false,
+	platform: "test",
+	columns: 80,
+	write: () => {},
+	writeOut: () => {},
+	exit: () => {},
+	cwd,
+	path,
+};
+
+describe("describeFailure", () => {
+	it.each([
+		[new InputError("Nothing to bundle."), { code: "input_invalid", context: {} }],
+		[
+			new InvalidSpecError("pypi:@@@", "it names no project"),
+			{ code: "invalid_spec", context: { spec: "pypi:@@@" } },
+		],
+		[
+			new PackageNotFoundError("missing", "https://user:pw@npm.example/", []),
+			{
+				code: "package_not_found",
+				context: { name: "missing", registry: "https://<redacted>@npm.example/" },
+			},
+		],
+		[
+			new AuthenticationError("https://npm.example/?token=abc", 401),
+			{
+				code: "authentication_failed",
+				context: { registry: "https://npm.example/?<redacted>", status: 401 },
+			},
+		],
+		[
+			new OutputError(path.join(cwd, "out"), "would overwrite", {
+				problem: OutputProblem.Exists,
+				existing: ["ms@1.0.0.tgz"],
+			}),
+			{ code: "output_exists", context: { path: "./out", files: ["ms@1.0.0.tgz"] } },
+		],
+		[
+			new OutputError(path.join(cwd, "out"), "two packages want the same file name", {
+				problem: OutputProblem.NameConflict,
+			}),
+			{ code: "output_name_conflict", context: { path: "./out" } },
+		],
+		[
+			new OutputError(path.join(cwd, "out"), "could not write tarball"),
+			{ code: "output_failed", context: { path: "./out" } },
+		],
+		[
+			new CliError.UnrecognizedOption({ option: "--bogus", suggestions: [] }),
+			{ code: "unknown_flag", context: { flag: "--bogus" } },
+		],
+		[
+			new CliError.InvalidValue({
+				option: "layout",
+				value: "nonsense",
+				expected: "per-spec",
+				kind: "flag",
+			}),
+			{ code: "invalid_value", context: { flag: "layout" } },
+		],
+		[new Error("boom"), { code: "internal", context: {} }],
+	])("names %s by a stable code and allow-listed context", (error, expected) => {
+		expect(describeFailure(error, tty)).toMatchObject(expected);
+	});
+
+	it("redacts every URL in the message", () => {
+		const failure = describeFailure(
+			new Error("Cannot reach https://user:FAKE_TOKEN@npm.example/?q=FAKE_QUERY."),
+			tty,
+		);
+		expect
+			.soft(failure.message)
+			.toBe("Cannot reach https://<redacted>@npm.example/?<redacted>.");
+	});
+});
+
+describe("exitCodeOf", () => {
+	const refused = new CliError.UnrecognizedOption({ option: "--bogus", suggestions: [] });
+
+	it.each([
+		["the help alone", new CliError.ShowHelp({ commandPath: ["packall"], errors: [] }), 0],
+		[
+			"a refused flag",
+			new CliError.ShowHelp({ commandPath: ["packall"], errors: [refused] }),
+			2,
+		],
+		["input that names nothing", new InputError("Nothing to bundle."), 2],
+		["a spec that does not parse", new InvalidSpecError("pypi:@@@", "it names no project"), 2],
+		[
+			"a package the registry lacks",
+			new PackageNotFoundError("missing", "https://npm.example/", []),
+			1,
+		],
+		["anything else", new Error("boom"), 1],
+	])("is the exit code of %s", (_, error, code) => {
+		expect(exitCodeOf(error)).toBe(code);
+	});
+});
+
+describe("failureDocument", () => {
+	it("is one line holding the failure and the redacted warnings, each once", () => {
+		const document = failureDocument(
+			{ code: "input_invalid", message: "Nothing to bundle.\n  Pass one.", context: {} },
+			["a warning", "a warning", "see https://u:p@x.example/"],
+		);
+
+		expect.soft(document.includes("\n")).toBe(false);
+		expect.soft(JSON.parse(document)).toEqual({
+			ok: false,
+			error: {
+				code: "input_invalid",
+				message: "Nothing to bundle.\n  Pass one.",
+				context: {},
+			},
+			warnings: ["a warning", "see https://<redacted>@x.example/"],
+		});
+	});
+});
+
+describe("jsonRequested", () => {
+	it.each([
+		[["ms", "--json"], true],
+		[["ms"], false],
+		[["ms", "--json=true"], true],
+		[["ms", "--json=false"], false],
+		[["ms", "--json", "false", "--layout", "nonsense"], false],
+		[["ms", "--json", "no"], false],
+		[["ms", "--json", "true"], true],
+		[["--json", "ms"], true],
+		[["ms", "--json", "--no-json"], false],
+		[["ms", "--", "--json"], false],
+	])("reads %j as %s", (args, requested) => {
+		expect(jsonRequested(args)).toBe(requested);
+	});
+});

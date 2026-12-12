@@ -54,8 +54,9 @@ on a later run.
 
 ## Machine-readable output
 
-`--json` writes a summary to stdout. Everything else keeps going to stderr, so
-redirecting stdout gives you clean JSON.
+`--json` writes a summary to stdout. A failed run writes nothing there, and its last line on
+stderr is one JSON document naming what failed, so redirecting stdout gives you clean JSON
+either way.
 
 ```bash
 packall --file package.json --yes --json > report.json

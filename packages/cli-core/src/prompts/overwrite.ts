@@ -6,7 +6,7 @@ import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 
 import type { BundleContext, Ecosystems, PlannedOutput, Resolution } from "@packall/core";
-import { plannedOutputs, splitEcosystemPrefix } from "@packall/core";
+import { MANIFEST_FILE, plannedOutputs, README_FILE, splitEcosystemPrefix } from "@packall/core";
 import type { Config } from "../config.js";
 import { ForceMode } from "../enums/force-mode.js";
 import { OverwriteAnswer } from "../enums/overwrite-answer.js";
@@ -136,6 +136,22 @@ export const forcesOutput = (
 	);
 };
 
+const keepChoice = (name: string) => {
+	if (name === MANIFEST_FILE) {
+		return {
+			title: "Keep the manifest and skip this bundle",
+			description: "Leave the entire output directory unchanged.",
+		};
+	}
+	return {
+		title: "Keep the existing file",
+		description:
+			name === README_FILE
+				? "Write the rest of the bundle and keep this import guide."
+				: "This bundle is not built; everything else still is.",
+	};
+};
+
 /**
  * Asks about each colliding file in turn.
  *
@@ -161,9 +177,8 @@ const askEach = (
 					choices: [
 						{ title: "Replace it", value: OverwriteAnswer.Overwrite },
 						{
-							title: "Keep the existing file",
+							...keepChoice(name),
 							value: OverwriteAnswer.Keep,
-							description: "This bundle is not built; everything else still is.",
 						},
 						{
 							title: "Replace this and all remaining",
@@ -180,6 +195,9 @@ const askEach = (
 
 			if (answer === OverwriteAnswer.Always) {
 				return { force: true, skipExisting: skip, overwrite };
+			}
+			if (answer === OverwriteAnswer.Keep && name === MANIFEST_FILE) {
+				return { force: false, skipExisting: new Set(files), overwrite };
 			}
 			if (answer === OverwriteAnswer.Keep) skip.add(name);
 			else overwrite.add(name);

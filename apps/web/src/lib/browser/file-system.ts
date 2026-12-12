@@ -7,7 +7,7 @@ import { BadArgument, PlatformError } from "effect/PlatformError";
 import * as Stream from "effect/Stream";
 import type { IFileSystem } from "just-bash/browser";
 
-import { bytes as formatBytes } from "@packall/cli-core";
+import { bytes as formatBytes, redactCredentials } from "@packall/cli-core";
 
 const sizeOf = (input: ByteSize.Input): number => Number(ByteSize.fromInputUnsafe(input));
 
@@ -353,7 +353,8 @@ const LOCAL_RUNNERS: Readonly<Record<string, string>> = {
  * binaries are often most of a large bundle, so narrowing `--platform` comes
  * first. Splitting the specs makes each run smaller, but only once the last
  * bundle is deleted, because finished bundles stay in the filesystem. A
- * workstation writes to disk, where none of this applies.
+ * workstation writes to disk, where none of this applies. A URL in the
+ * command loses its credentials, as it does in every error.
  *
  * Colour marks the parts: a yellow heading, cyan actions and bold commands.
  * The commands stay in the normal foreground, not green, which the prompt's
@@ -417,6 +418,8 @@ const QUOTABLE_ARGUMENT = /^[\x20-\x26\x28-\x7e]*$/;
  * anything else gets no spelling, so a copied line cannot run a second command.
  */
 const shellArgument = (argument: string): string | undefined => {
-	if (BARE_ARGUMENT.test(argument)) return argument;
-	return QUOTABLE_ARGUMENT.test(argument) ? `'${argument}'` : undefined;
+	if (!QUOTABLE_ARGUMENT.test(argument)) return;
+	// A qualified package such as npm:ms@2 is not URL userinfo.
+	const shown = /https?:|:[/\\]/i.test(argument) ? redactCredentials(argument) : argument;
+	return BARE_ARGUMENT.test(shown) ? shown : `'${shown}'`;
 };

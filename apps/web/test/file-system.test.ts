@@ -356,11 +356,24 @@ describe("what a full run is told", () => {
 		["`whoami`", "'`whoami`'"],
 		['a"b', `'a"b'`],
 		["a;b|c&d", "'a;b|c&d'"],
+		["npm:ms@2", "'npm:ms@2'"],
 		["", "''"],
 	])("quotes %j literally", (argument, quoted) => {
 		expect(fullGuidance("packall", ["--file", argument], 2e9)).toContain(
 			`npx @packall/cli --file ${quoted}`,
 		);
+	});
+
+	it("leaves a registry's credentials out of the command", () => {
+		const text = fullGuidance(
+			"packall",
+			["ms", "--registry", "https://user:FAKE_TOKEN@mirror.example/?token=FAKE_QUERY"],
+			2e9,
+		);
+
+		expect.soft(text).not.toContain("FAKE_TOKEN");
+		expect.soft(text).not.toContain("FAKE_QUERY");
+		expect.soft(text).toContain("--registry 'https://<redacted>@mirror.example/?<redacted>'");
 	});
 
 	// An apostrophe, PowerShell's typographic single quotes, and anything else

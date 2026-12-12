@@ -500,6 +500,27 @@ describe("bundle — dir layout", () => {
  * globs `*.tgz` rather than walking a registry tree.
  */
 describe("bundle — flat layout", () => {
+	it("keeps only planned metadata when given a per-spec skip list", async () => {
+		const options: BundleContext = {
+			...defaultBundleOptions,
+			ecosystems: fakeEcosystems,
+			layout: "flat",
+			outDir: join(workDir, "out"),
+			toolVersion: "test",
+			concurrency: 4,
+			skipExisting: new Set(["app@1.0.0.tgz", "IMPORT.md"]),
+		};
+		const result = await runBundle(["app@1.0.0"], options);
+		const written = readdirSync(options.outDir).toSorted();
+
+		expect.soft(written).toContain("app@1.0.0.tgz");
+		expect.soft(written).not.toContain("IMPORT.md");
+		expect.soft(outputEntries(result.resolution, options)).toEqual(written);
+		expect
+			.soft(result.artifacts.map((artifact) => artifact.path).toSorted())
+			.toEqual(written.map((file) => join(options.outDir, file)));
+	});
+
 	it("writes every tarball into one directory", async () => {
 		await runBundle(["app@1.0.0"], { layout: "flat" });
 
@@ -1316,6 +1337,28 @@ describe("bundle — the working directory is never touched", () => {
 });
 
 describe("bundle — output directory safety", () => {
+	it.each(["dir", "flat"] as const)(
+		"skips all %s entries when the manifest is kept",
+		async (layout) => {
+			const options: BundleContext = {
+				...defaultBundleOptions,
+				ecosystems: fakeEcosystems,
+				layout,
+				outDir: join(workDir, "out"),
+				toolVersion: "test",
+				concurrency: 4,
+				skipExisting: new Set(["bundle-manifest.json"]),
+			};
+			const result = await runBundle(["app@1.0.0"], options);
+
+			expect.soft(result.dryRun).toBe(false);
+			expect.soft(result.downloadedBytes).toBe(0);
+			expect.soft(result.artifacts).toEqual([]);
+			expect.soft(outputEntries(result.resolution, options)).toEqual([]);
+			expect.soft(existsSync(options.outDir)).toBe(false);
+		},
+	);
+
 	it("refuses to overwrite an artifact it already wrote", async () => {
 		await runBundle(["app@1.0.0"]);
 		await expect(runBundle(["app@1.0.0"])).rejects.toThrow(OutputError);

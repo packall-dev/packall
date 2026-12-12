@@ -55,13 +55,15 @@ export type ResolvedInput = {
  * Merges positional specs with those from `--spec-file` and `--file`, and
  * settles pinning. `ecosystems` parse the specs and read the file. `help`, the
  * default ecosystem's first, names the files the default reads when `--file`
- * is none of them, and the other ecosystems that read it.
+ * is none of them, and the other ecosystems that read it. `warn` receives
+ * each warning the files raise as it is read, and prints it by default.
  */
 export const collectInput = (
 	config: Config,
 	interactive: boolean,
 	ecosystems: Ecosystems,
 	help: CommandHelp,
+	warn?: (warning: string) => void,
 ): Effect.Effect<
 	ResolvedInput,
 	Error,
@@ -69,6 +71,7 @@ export const collectInput = (
 > =>
 	Effect.gen(function* () {
 		const tty = yield* Tty;
+		const report = warn ?? ((warning: string) => tty.write(`  warning: ${warning}\n`));
 		const { program = { name: cliConfig.name } } = config;
 		const typed = dedupe(yield* parseTyped(config.specs, ecosystems));
 
@@ -89,9 +92,7 @@ export const collectInput = (
 					),
 				),
 			);
-			for (const warning of parsed.warnings) {
-				tty.write(`  warning: ${warning}\n`);
-			}
+			for (const warning of parsed.warnings) report(warning);
 			fromFile = parsed.specs;
 			fileSettings = parsed.settings === undefined ? [] : [parsed.settings];
 
@@ -113,6 +114,7 @@ export const collectInput = (
 					interactive,
 					ecosystems,
 					lockOnly,
+					report,
 				);
 				if (pinned !== null) {
 					lockfile = pinned.lockfile;

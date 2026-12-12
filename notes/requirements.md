@@ -160,6 +160,11 @@ because the answer genuinely differs per file when refreshing one package in a d
 holding a dozen. "Always" switches the rest of the run. `--force-spec` names specs to
 replace regardless.
 
+For `dir` and `flat`, keeping `bundle-manifest.json` skips the whole bundle. The prompt
+states this consequence. The run asks no more overwrite questions, leaves the output tree
+untouched and exits successfully with no written paths. Keeping only `IMPORT.md` preserves
+the guide while the rest of the bundle is written.
+
 With nothing to ask _with_ — `--yes`, `--json`, or no TTY — this **falls back to refusing
 rather than overwriting**. Silently replacing a bundle somebody is about to carry through an
 airlock is not a good default for a machine.
@@ -250,6 +255,10 @@ killing the run.
 Prints the equivalent non-interactive command, so an exploratory run can be kept.
 
 **FR-18 — `--json` emits a machine-readable summary on stdout.** ✅
+The summary only gains fields. A failure writes nothing to stdout, and its last line on stderr
+is one JSON document with a stable `code`, a redacted message and a named context. A command
+line the parser refuses produces the same document. Nothing else reaches either stream, so a
+warning goes in the document and not on stderr.
 
 ---
 
@@ -482,11 +491,14 @@ what it looks like:
   test-writing one, which is why writing more unit tests has never moved it much.
 
 **NFR-8 — Stream discipline.** ✅
-Everything human-readable goes to **stderr**, leaving stdout clean for `--json`. The help
-document goes to `Console.log`, the `ERROR` block after a bad flag to `Console.error` —
+Everything human-readable goes to **stderr**, leaving stdout for results: the `--json`
+document, or one path for each artifact a run created or replaced, which `--quiet` keeps. The
+help document goes to `Console.log`, the `ERROR` block after a bad flag to `Console.error` —
 sending both to one stream either hides the complaint or puts it inside `> help.txt`.
 `exit` sets an exit code rather than killing the process, so pending writes still flush —
-killing it truncates the very error message that explains what went wrong.
+killing it truncates the very error message that explains what went wrong. A command line or
+input that cannot start a run exits `2`, any other failure `1`, Ctrl-C `130`, and the browser
+runner exits with the same codes.
 
 **NFR-9 — Each package is downloaded exactly once.** ✅
 No matter how many bundles it ends up in. Per-spec archives are assembled by hard-linking

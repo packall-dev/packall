@@ -70,10 +70,61 @@ Where packages are fetched from, and how patiently. See
 
 `--log-level` filters only logs. Even at `--log-level error`, packall still shows bundle
 warnings, prompts, progress and results. Use `--quiet` to hide progress and the final
-artifact list. Dry-run previews and requested JSON results stay visible.
+artifact list on stderr. Dry-run previews, the paths on stdout and requested JSON results stay
+visible.
+
+## Output
+
+A run that writes its bundle prints one line on **stdout** for each artifact it created or
+replaced, in the order the summary lists them:
+
+```bash
+packall ms@2.1.3 --out ./bundles
+```
+
+```
+./bundles/ms@2.1.3.tgz
+```
+
+A path inside the current directory is relative to it. Any other path, and every path under
+`--print-absolute-path`, is absolute. Under `--layout dir` the artifact is the `--out`
+directory. A dry run prints no path, and neither does a file kept at the overwrite prompt.
+Progress, prompts, warnings and the summary go to **stderr**. With `--json`, stdout holds the
+[JSON document](/docs/reference/json) and no paths.
+
+Earlier releases wrote nothing to stdout without `--json`. A script that captures stdout, such
+as `out=$(packall ms)`, now receives the paths.
+
+### Keeping an existing bundle
+
+With `--layout dir` or `--layout flat`, choosing **Keep the manifest and skip this bundle**
+for `bundle-manifest.json` leaves the entire output directory unchanged. The command skips
+package downloads, asks no further overwrite questions, prints no paths and exits `0`.
+This keeps the manifest consistent with the files it describes.
+
+If you replace the manifest or there is no manifest yet, you can keep an existing `IMPORT.md`
+and still write the rest of the bundle. With `--json`, the command never prompts. A collision
+without permission to overwrite fails with `output_exists`.
 
 ## Exit codes
 
-`0` on success, including a dry run that wrote nothing. `1` on any failure: a bad flag,
-an unreachable registry, a package that does not exist, an integrity mismatch, or a
-refused overwrite.
+`0` on success. That includes a dry run, a run that kept every existing output at the
+overwrite prompt and wrote nothing, and a run that skipped a file's requirement because its
+condition holds in none of the environments the run resolves for. `--help` and `--version`
+exit `0` too.
+
+`1` when the run fails: an unreachable registry, a package that does not exist, an integrity
+mismatch, an input file that cannot be read, or a refused overwrite. A refused overwrite writes
+nothing. A write that fails while the bundle is being packaged can leave the artifacts written
+before it in place.
+
+`2` when the command line cannot start a run: an unknown flag or command, a bad flag value, a
+spec that does not parse, nothing to bundle, or a lockfile the input names that is missing or
+ambiguous. Earlier releases exited `1` for these.
+
+`130` when Ctrl-C stops the run.
+
+The runner on this site exits with the same codes.
+
+With `--json`, a failure's last line on stderr names it. See
+[JSON output](/docs/reference/json#failures).

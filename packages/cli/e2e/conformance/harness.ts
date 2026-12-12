@@ -18,7 +18,9 @@ import { layerReplayTransport } from "./replay.js";
 
 /** What one run produced, before any of it is normalised. */
 export type RunOutput = {
-	/** `--json` and nothing else. */
+	/** The arguments the case ran with, before `--out`. */
+	readonly args: ReadonlyArray<string>;
+	/** The `--json` document, or the path of each artifact a text run wrote. */
 	readonly stdout: string;
 	/** Everything human-readable, including the summary. */
 	readonly stderr: string;
@@ -119,7 +121,7 @@ export const runCase = async (
 			),
 		);
 
-		await body({ ...out, outDir, requests });
+		await body({ ...out, args, outDir, requests });
 	} finally {
 		await rm(dir, { recursive: true, force: true });
 	}

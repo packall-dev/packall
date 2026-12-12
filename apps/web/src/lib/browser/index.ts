@@ -7,7 +7,7 @@ import * as Layer from "effect/Layer";
 import type { IFileSystem } from "just-bash/browser";
 
 import type { BundleCommand, Transport } from "@packall/cli-core";
-import { VERSION } from "@packall/cli-core";
+import { ExitCode, exitCodeOf, jsonRequested, layerPresenter, VERSION } from "@packall/cli-core";
 import type { ValueOf } from "@packall/core";
 import type { Npmrc } from "@packall/npm/command";
 import { newIssueUrl } from "@/lib/new-issue-url";
@@ -88,12 +88,6 @@ export type RunFailure =
 	| { readonly handled: true; readonly tag: string | undefined }
 	| { readonly handled: false };
 
-/** Killed by SIGINT, which is what Ctrl-C is. */
-const INTERRUPTED = 130;
-
-/** A usage error: the framework has already printed the help and the reason. */
-const MISUSED = 1;
-
 /**
  * Every service the command needs, in its browser form.
  *
@@ -103,6 +97,7 @@ const MISUSED = 1;
  */
 const layers = (options: RunOptions & Pick<FileSystemOptions, "onFull">) => {
 	const path = layerPath(() => options.cwd);
+	const tty = layerTty(options).pipe(Layer.provide(path));
 
 	return Layer.mergeAll(
 		path,
@@ -124,7 +119,8 @@ const layers = (options: RunOptions & Pick<FileSystemOptions, "onFull">) => {
 		layerNpmrc,
 		layerStdio(options),
 		layerConsole(options),
-		layerTty(options).pipe(Layer.provide(path)),
+		tty,
+		layerPresenter(options.args).pipe(Layer.provide(tty)),
 	);
 };
 
@@ -169,9 +165,10 @@ export const run = async (options: RunOptions): Promise<RunResult> => {
 
 	// The command has printed the error it failed with, which during a download
 	// names the file it could not write and nothing else. What to do about it
-	// follows, unless the run was interrupted, in which case nothing was printed.
+	// follows, unless the run was interrupted, in which case nothing was printed,
+	// or asked for JSON, whose failure document is the last line it writes.
 	const isInterrupted = Exit.isFailure(exit) && Cause.hasInterrupts(exit.cause);
-	if (isFull && !isInterrupted) {
+	if (isFull && !isInterrupted && !jsonRequested(options.args)) {
 		options.write(fullGuidance(options.command.name, options.args));
 	}
 
@@ -181,7 +178,7 @@ export const run = async (options: RunOptions): Promise<RunResult> => {
 
 	// Ctrl-C, and nothing to report: the run ended because somebody ended it.
 	if (Cause.hasInterrupts(exit.cause)) {
-		return { outcome: RunOutcome.Interrupted, exitCode: INTERRUPTED, hasRun };
+		return { outcome: RunOutcome.Interrupted, exitCode: ExitCode.Interrupted, hasRun };
 	}
 
 	// `--help` and a bad flag both arrive here as *failures*, having already
@@ -189,14 +186,11 @@ export const run = async (options: RunOptions): Promise<RunResult> => {
 	// `Console` and then re-fails with the same `ShowHelp` value so the caller
 	// can choose an exit code. Printing the cause as well is what put a second
 	// copy of the help on screen — verified against the Node build, where
-	// `--help` writes 45 lines to stdout, nothing to stderr, and exits zero.
+	// `--help` writes 45 lines to stdout, nothing to stderr, and exits zero,
+	// and a bad flag exits two. A `ShowHelp` that carries errors is a bad flag.
 	const error = Cause.squash(exit.cause);
 	if (CliError.isCliError(error)) {
-		return {
-			outcome: RunOutcome.Completed,
-			exitCode: error._tag === "ShowHelp" ? 0 : MISUSED,
-			hasRun,
-		};
+		return { outcome: RunOutcome.Completed, exitCode: exitCodeOf(error), hasRun };
 	}
 
 	// What is left is a failure *before* the handler that the framework had no
@@ -211,7 +205,7 @@ export const run = async (options: RunOptions): Promise<RunResult> => {
 
 	return {
 		outcome: RunOutcome.Completed,
-		exitCode: MISUSED,
+		exitCode: ExitCode.Failure,
 		hasRun,
 		failure: { handled: false },
 	};

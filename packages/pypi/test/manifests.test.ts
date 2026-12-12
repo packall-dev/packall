@@ -246,6 +246,22 @@ describe("a requirements file", () => {
 		expect.soft(failure?.message).toContain(message);
 	});
 
+	it.each(["-r", "-c"])("refuses a URL that %s includes, without its credentials", (option) => {
+		const failure = failureOf(
+			"requirements.txt",
+			`${option} https://user:FAKE_TOKEN@mirror.example/other.txt?token=FAKE_QUERY\nidna\n`,
+		);
+
+		expect.soft(failure?._tag).toBe("InvalidInputFileError");
+		expect
+			.soft(failure?.message)
+			.toContain(
+				"requirements.txt:1 includes https://<redacted>@mirror.example/other.txt, a URL, which is not fetched",
+			);
+		expect.soft(failure?.message).not.toContain("FAKE_TOKEN");
+		expect.soft(failure?.message).not.toContain("FAKE_QUERY");
+	});
+
 	it("refuses a .py file by name, whatever it holds", () => {
 		expect(failureOf("setup.py", "print('hello')\n")?.message).toContain(
 			"uv pip compile setup.py -o requirements.txt",
@@ -777,6 +793,7 @@ describe("includedFiles", () => {
 		['[project]\ndependencies = ["requests"]\n', []],
 		['[tool.example]\nnote = """\n-r docs/example.txt\n"""\n', []],
 		['-r "deps folder/extra.txt"\nrequests\n', ["deps folder/extra.txt"]],
+		["-r https://mirror.example/base.txt\n-c local.txt\n", ["local.txt"]],
 	])("names the files %j includes", (content, paths) => {
 		expect(new PypiEcosystem().includedFiles("requirements.txt", content)).toEqual(paths);
 	});

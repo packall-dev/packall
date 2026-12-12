@@ -105,7 +105,8 @@ const holdsCredentials = (text: string): boolean =>
  * `npm:@acme=https://<redacted>@npm.acme.example/`.
  *
  * Read as text rather than parsed as a URL, so a URL inside a `--registry`
- * selector, or inside a value that is not a URL at all, is redacted too. A
+ * selector, or inside a value that is not a URL at all, is redacted too.
+ * A URL's query and fragment are masked through the end of the value. A
  * value the URL parser would still find credentials in is shown as
  * `<redacted>` whole. Pass the value alone: in a sentence, everything from a
  * scheme to a later `@` reads as credentials.
@@ -119,5 +120,48 @@ export const redactCredentials = (value: string): string => {
 		/([a-z][a-z\d+.-]*:[/\\]*)([^/\\?#]+)@/gi,
 		(_match, start: string, userinfo: string) => `${start}${Redacted.make(userinfo)}@`,
 	);
-	return holdsCredentials(redacted) ? String(Redacted.make(value)) : redacted;
+	if (holdsCredentials(redacted)) return String(Redacted.make(value));
+	if (redacted.search(SCHEME) === -1) return redacted;
+	return redacted.replace(/([?#]).*$/s, `$1${Redacted.make(value)}`);
 };
+
+/**
+ * A path diagnostic can collapse HTTP's double slash to one slash or
+ * backslash. Match those spellings without matching drive letters. A quote may
+ * sit inside, as an apostrophe in a query does, so the match runs past it and
+ * redacts too much rather than too little.
+ */
+const URL_IN_TEXT = /(?:[a-z][a-z\d+.-]*:\/\/|https?:[/\\]+)\S+/gi;
+
+/** Punctuation and quotes that end a sentence, or bracket a URL, rather than being part of it. */
+const TRAILING_PUNCTUATION = /[.,;:!?)\]>"'`]+$/;
+
+/**
+ * `url` without what can carry a secret: its user name and password, its query
+ * and its fragment, each shown as `<redacted>`. A URL with none of them is
+ * returned as given, and one that cannot be parsed is `<redacted>` whole.
+ */
+const redactUrl = (url: string): string => {
+	if (!URL.canParse(url)) return String(Redacted.make(url));
+	const parsed = new URL(url);
+	const hidden = String(Redacted.make(url));
+	const userinfo = parsed.username !== "" || parsed.password !== "";
+	if (!userinfo && parsed.search === "" && parsed.hash === "") return url;
+	return (
+		`${parsed.protocol}//${userinfo ? `${hidden}@` : ""}${parsed.host}${parsed.pathname}` +
+		(parsed.search === "" ? "" : `?${hidden}`) +
+		(parsed.hash === "" ? "" : `#${hidden}`)
+	);
+};
+
+/**
+ * `text` with every URL in it passed through the same redaction as a URL on
+ * its own: no user name, password, query or fragment survives. For a sentence,
+ * such as an error message, where `redactCredentials` would read too much as
+ * credentials.
+ */
+export const redactText = (text: string): string =>
+	text.replaceAll(URL_IN_TEXT, (match) => {
+		const trailing = TRAILING_PUNCTUATION.exec(match)?.[0] ?? "";
+		return `${redactUrl(match.slice(0, match.length - trailing.length))}${trailing}`;
+	});

@@ -23,7 +23,9 @@ import { cliConfig } from "./configs/cli.config.js";
 import type { FlagDescriptor, FlagDescriptors, FlagType } from "./descriptors.js";
 import { specDescriptor } from "./descriptors.js";
 import { ForceMode } from "./enums/force-mode.js";
-import { bytes as formatBytes, duration, pluralize } from "./format.js";
+import { bytes as formatBytes, duration, pluralize, redactText } from "./format.js";
+import type { RunOutputs } from "./outputs.js";
+import { ArtifactStatus, noOutputs, outcomeOf } from "./outputs.js";
 import type { Tty } from "./tty.js";
 
 /** How many warnings to print before collapsing the rest into a count. */
@@ -46,6 +48,8 @@ export type TextInput = {
 	/** Supplies the command printed in a text dry-run summary. */
 	readonly echo?: CommandEcho | undefined;
 	readonly pinnedBy?: PinnedBy | undefined;
+	/** What the run replaced and kept. Absent means it did neither. */
+	readonly outputs?: RunOutputs | undefined;
 };
 
 export type PinnedBy = {
@@ -128,6 +132,17 @@ export const relativeToCwd = (target: string, tty: Tty.Service): string => {
 
 	return `./${rel.split(path.sep).join("/")}`;
 };
+
+/**
+ * `target` as the summary and stdout show it: relative to where the command
+ * was run, as `relativeToCwd` writes it, or resolved when `absolute`.
+ *
+ * Relative is how the paths were typed, it is shorter, and it stays true if
+ * the line is pasted into a script alongside the command.
+ * `--print-absolute-path` opts out for logs read somewhere else entirely.
+ */
+export const shownPath = (target: string, tty: Tty.Service, absolute: boolean): string =>
+	absolute ? tty.path.resolve(target) : relativeToCwd(target, tty);
 
 /**
  * Shell-quotes an argument.
@@ -369,18 +384,70 @@ const plannedEntryLines = (
 	];
 };
 
+/**
+ * One line for each artifact a run wrote, up to 20, with its size, how many
+ * packages it holds, and whether it replaced an existing file.
+ */
+const artifactLines = (
+	result: BundleResult,
+	outputs: RunOutputs,
+	show: (target: string) => string,
+): ReadonlyArray<string> => {
+	const lines = result.artifacts.slice(0, 20).map((artifact) => {
+		// The manifest and the import guide hold no packages, and "(0
+		// packages)" beside them reads as a fault rather than as a fact.
+		const notes = [
+			...(artifact.packageCount === 0 ? [] : [pluralize(artifact.packageCount, "package")]),
+			...(outputs.replaced.has(artifact.path) ? ["replaced"] : []),
+		];
+		const count = notes.length === 0 ? "" : `  (${notes.join(", ")})`;
+		return `  ${show(artifact.path)}  ${formatBytes(artifact.bytes)}${count}`;
+	});
+	return result.artifacts.length > 20
+		? [...lines, `  … and ${result.artifacts.length - 20} more`]
+		: lines;
+};
+
+/**
+ * What a run left in `--out`: how many artifacts it wrote and replaced, and
+ * the existing files it kept, or that it kept every one and wrote nothing.
+ */
+const receiptLines = (
+	result: BundleResult,
+	input: TextInput,
+	show: (target: string) => string,
+): ReadonlyArray<string> => {
+	const { replaced, kept } = input.outputs ?? noOutputs;
+	const out = show(input.options.outDir);
+	const keptFiles = [
+		...kept.slice(0, MAX_ENTRIES_SHOWN).map((file) => `    ${show(file)}`),
+		...(kept.length > MAX_ENTRIES_SHOWN
+			? [`    … and ${kept.length - MAX_ENTRIES_SHOWN} more`]
+			: []),
+	];
+	if (result.artifacts.length === 0 && kept.length > 0) {
+		return [
+			`  Nothing written: kept ${pluralize(kept.length, "existing file")} in ${out}`,
+			...keptFiles,
+		];
+	}
+	const totalOut = result.artifacts.reduce((sum, artifact) => sum + artifact.bytes, 0);
+	return [
+		`  ${pluralize(result.artifacts.length, "artifact")} in ${out} ` +
+			`(${formatBytes(totalOut)} total)` +
+			(replaced.size === 0 ? "" : `, ${replaced.size} replaced`),
+		...(kept.length === 0
+			? []
+			: [`  kept ${pluralize(kept.length, "existing file")}, not rebuilt:`, ...keptFiles]),
+	];
+};
+
 export const toText = (input: TextInput): string => {
 	const lines: Array<string> = [];
 	const { result } = input;
 
-	// Paths are shown relative to where the command was run: that is how they
-	// were typed, it is shorter, and it stays true if the line is pasted into a
-	// script alongside the command.  opts back out for
-	// logs that will be read somewhere else entirely.
 	const show = (target: string): string =>
-		input.absolutePaths === true
-			? input.tty.path.resolve(target)
-			: relativeToCwd(target, input.tty);
+		shownPath(target, input.tty, input.absolutePaths === true);
 
 	// Stated before anything else, because "which versions did I actually get"
 	// is the question a pinned run exists to answer, and the answer is different
@@ -452,8 +519,6 @@ export const toText = (input: TextInput): string => {
 		return `${lines.join("\n")}\n`;
 	}
 
-	const totalOut = result.artifacts.reduce((sum, artifact) => sum + artifact.bytes, 0);
-
 	lines.push("");
 	lines.push(
 		`Done in ${duration(input.elapsedMs)} — ` +
@@ -468,28 +533,8 @@ export const toText = (input: TextInput): string => {
 	}
 
 	lines.push("");
-	if (!input.quiet) {
-		for (const artifact of result.artifacts.slice(0, 20)) {
-			const label = show(artifact.path);
-			// The manifest and the import guide hold no packages, and "(0
-			// packages)" beside them reads as a fault rather than as a fact.
-			const count =
-				artifact.packageCount === 0
-					? ""
-					: `  (${pluralize(artifact.packageCount, "package")})`;
-			lines.push(`  ${label}  ${formatBytes(artifact.bytes)}${count}`);
-		}
-		if (result.artifacts.length > 20) {
-			lines.push(`  … and ${result.artifacts.length - 20} more`);
-		}
-		lines.push("");
-	}
-
-	lines.push(
-		`  ${pluralize(result.artifacts.length, "artifact")} in ${show(input.options.outDir)} ` +
-			`(${formatBytes(totalOut)} total)`,
-	);
-	lines.push("");
+	if (!input.quiet) lines.push(...artifactLines(result, input.outputs ?? noOutputs, show), "");
+	lines.push(...receiptLines(result, input, show), "");
 
 	return `${lines.join("\n")}\n`;
 };
@@ -538,13 +583,14 @@ const platformFilesJson = (files: PlatformFiles | undefined) =>
 
 /**
  * The machine-readable summary. `warnings` are the run's own, printed after
- * the resolution's.
+ * the resolution's. `outputs` says what the run replaced, kept and skipped.
  */
 export const toJson = (
 	result: BundleResult,
 	options: BundleContext,
 	elapsedMs: number,
 	warnings: ReadonlyArray<string> = [],
+	outputs: RunOutputs = noOutputs,
 ): string => {
 	const filesByKey = packageFiles(result.resolution, options, result.sizes);
 	return JSON.stringify(
@@ -567,7 +613,12 @@ export const toJson = (
 				versions: root.versions,
 				closureSize: root.closure.length,
 			})),
-			artifacts: result.artifacts,
+			artifacts: result.artifacts.map((artifact) => ({
+				...artifact,
+				status: outputs.replaced.has(artifact.path)
+					? ArtifactStatus.Replaced
+					: ArtifactStatus.Created,
+			})),
 			packages: result.resolution.packages.map((pkg) => {
 				const files =
 					filesByKey.get(packageKey(pkg.ecosystem, pkg.name, pkg.version)) ?? [];
@@ -587,10 +638,17 @@ export const toJson = (
 			}),
 			unverified: printedUnverified(result, options),
 			warnings: [
-				...result.resolution.warnings.map((warning) => warning.message),
-				...warnings,
+				...new Set(
+					[
+						...result.resolution.warnings.map((warning) => warning.message),
+						...warnings,
+					].map(redactText),
+				),
 			],
 			...platformFilesJson(result.resolution.platformFiles),
+			outcome: outcomeOf(result),
+			kept: outputs.kept,
+			skippedSpecs: outputs.skippedSpecs,
 		},
 		null,
 		2,

@@ -58,7 +58,7 @@ describe("a failed run, as the host hears it", () => {
 	it("exits once, with the failing error's tag and not its message", async () => {
 		const { printed, exits } = await failingRun();
 
-		expect.soft(exits).toEqual([[1, "InputError"]]);
+		expect.soft(exits).toEqual([[2, "InputError"]]);
 		expect.soft(printed).toContain("Input: Nothing to bundle.");
 	});
 });

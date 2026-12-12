@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { redactCredentials } from "../src/format.js";
+import { redactCredentials, redactText } from "../src/format.js";
 
 describe("redactCredentials", () => {
 	it.each([
@@ -21,11 +21,55 @@ describe("redactCredentials", () => {
 		["https://us er:token@mirror.example/", "https://<redacted>@mirror.example/"],
 		["https:\\\\user:token@mirror.example/", "https:\\\\<redacted>@mirror.example/"],
 		["https:/user:token@mirror.example/", "https:/<redacted>@mirror.example/"],
+		[
+			"pypi:https:/user:token@mirror.example/?a=b c#frag",
+			"pypi:https:/<redacted>@mirror.example/?<redacted>",
+		],
 		["https:user:token@mirror.example/", "https:<redacted>@mirror.example/"],
 		["https://user:token with space@mirror.example/", "https://<redacted>@mirror.example/"],
 		["https://user:token@mirror.example:bad/", "https://<redacted>@mirror.example:bad/"],
 		["@acme/ui=https://npm.acme.example", "@acme/ui=https://npm.acme.example"],
 	])("shows %s as %s", (text, shown) => {
 		expect(redactCredentials(text)).toBe(shown);
+	});
+});
+
+describe("redactText", () => {
+	it.each([
+		[
+			"Cannot reach https://mirror.example/simple/.",
+			"Cannot reach https://mirror.example/simple/.",
+		],
+		[
+			"Cannot reach https://user:token@mirror.example/simple/.",
+			"Cannot reach https://<redacted>@mirror.example/simple/.",
+		],
+		[
+			"got 500 from https://mirror.example/simple/?token=abc#frag, retrying",
+			"got 500 from https://mirror.example/simple/?<redacted>#<redacted>, retrying",
+		],
+		[
+			"https://<redacted>@mirror.example/simple/?token=abc: not supported",
+			"https://<redacted>@mirror.example/simple/?<redacted>: not supported",
+		],
+		["(see <https://user:pw@a.example/>)", "(see <https://<redacted>@a.example/>)"],
+		["no URL here", "no URL here"],
+		[
+			"/tmp/https:/user:pw@a.example/file?q=1",
+			"/tmp/https://<redacted>@a.example/file?<redacted>",
+		],
+		[
+			"C:\\tmp\\https:\\user:pw@a.example\\file#secret",
+			"C:\\tmp\\https://<redacted>@a.example/file#<redacted>",
+		],
+		[
+			`Invalid spec "demo @ https://files.example/demo.whl?name=O'Reilly&token=FAKE_QUERY": no`,
+			`Invalid spec "demo @ https://files.example/demo.whl?<redacted>": no`,
+		],
+		["https://us'er:pa'ss@a.example/ failed", "https://<redacted>@a.example/ failed"],
+		["'https://u:p@a.example/'.", "'https://<redacted>@a.example/'."],
+		["`https://a.example/?t=1`", "`https://a.example/?<redacted>`"],
+	])("shows %j as %j", (text, shown) => {
+		expect(redactText(text)).toBe(shown);
 	});
 });

@@ -11,6 +11,7 @@ import { downloadAll } from "./download.js";
 import { ecosystemOf, formatPackage, formatSpec, specEcosystem } from "./ecosystem/ecosystems.js";
 import { ArtifactKind } from "./enums/artifact-kind.js";
 import { Layout } from "./enums/layout.js";
+import { OutputProblem } from "./enums/output-problem.js";
 import { Phase } from "./enums/phase.js";
 import type { BundlerError } from "./errors.js";
 import { OutputError } from "./errors.js";
@@ -309,6 +310,15 @@ export const bundleLocked = (
 		return yield* bundleResolved(resolution, options);
 	});
 
+const metadataFiles = [MANIFEST_FILE, README_FILE];
+
+const keepsMetadata = (options: BundleContext, file: string) =>
+	(options.layout === Layout.Dir || options.layout === Layout.Flat) &&
+	options.skipExisting?.has(file) === true;
+
+const writtenMetadata = (options: BundleContext) =>
+	metadataFiles.filter((file) => !keepsMetadata(options, file));
+
 /**
  * Downloads and packages an already-computed resolution.
  *
@@ -321,14 +331,15 @@ export const bundleResolved = (
 	options: BundleContext,
 ): Effect.Effect<BundleResult, BundlerError | PlatformError, BundleEnv> =>
 	Effect.gen(function* () {
-		if (options.dryRun) {
+		// New packages would invalidate the manifest the caller chose to keep.
+		if (options.dryRun || keepsMetadata(options, MANIFEST_FILE)) {
 			return {
 				resolution,
 				artifacts: [],
 				downloadedBytes: 0,
 				unverified: [],
 				unverifiedFiles: new Map(),
-				dryRun: true,
+				dryRun: options.dryRun,
 			};
 		}
 		return yield* Effect.scoped(runBundle(resolution, options));
@@ -345,7 +356,7 @@ export const plannedOutputs = (
 	options: BundleContext,
 ): ReadonlyArray<PlannedOutput> => {
 	if (options.layout === Layout.Dir || options.layout === Layout.Flat) {
-		return [{ file: MANIFEST_FILE }, { file: README_FILE }];
+		return metadataFiles.map((file) => ({ file }));
 	}
 	if (options.layout === Layout.Single) {
 		return [{ file: singleArchiveName(options.archiveName ?? "bundle") }];
@@ -363,8 +374,9 @@ export const plannedOutputs = (
 
 /**
  * The entries a run writes at the top of `outDir`, sorted, known before
- * anything is downloaded. A directory's name ends in `/`. An archive in
- * `options.skipExisting` is not written, and not listed.
+ * anything is downloaded. A directory's name ends in `/`. The list omits
+ * archives and metadata files kept by `options.skipExisting`. Keeping the
+ * manifest under `dir` or `flat` leaves the list empty.
  *
  * In a run that holds more than one ecosystem, `dir` and `flat` write a
  * directory for each, `single` one archive holding those directories, and
@@ -374,6 +386,7 @@ export const outputEntries = (
 	resolution: Resolution,
 	options: BundleContext,
 ): ReadonlyArray<string> => {
+	if (keepsMetadata(options, MANIFEST_FILE)) return [];
 	if (options.layout === Layout.PerSpec || options.layout === Layout.Single) {
 		const files = plannedOutputs(resolution, options).map((planned) => planned.file);
 		return [
@@ -391,7 +404,7 @@ export const outputEntries = (
 		paths.push(...indexFiles(resolution.packages, options.ecosystems).map((file) => file.path));
 	}
 
-	const entries = new Set([MANIFEST_FILE, README_FILE]);
+	const entries = new Set(writtenMetadata(options));
 	for (const path of paths) {
 		const slash = path.indexOf("/");
 		entries.add(slash === -1 ? path : path.slice(0, slash + 1));
@@ -645,7 +658,8 @@ const emitFlat = (
 			),
 		);
 
-		// Flat reports each output file, including the manifest and import guide.
+		// Flat reports each output file, including the manifest and import guide
+		// unless the run kept the existing one.
 		const tarballs: ReadonlyArray<BundleArtifact> = input.resolution.packages.flatMap((pkg) => {
 			const sizes = input.report.sizes.get(keyOf(pkg));
 			return pkg.manifest.dists.map((dist, index) => ({
@@ -659,7 +673,7 @@ const emitFlat = (
 			}));
 		});
 
-		const summaries = yield* Effect.forEach([MANIFEST_FILE, README_FILE], (file) =>
+		const summaries = yield* Effect.forEach(writtenMetadata(input.options), (file) =>
 			Effect.gen(function* () {
 				const info = yield* fs.stat(path.join(flatDir, file));
 				return {
@@ -830,7 +844,7 @@ const writeIndexFiles = (
 		}
 	});
 
-/** Writes the manifest and import guide into a staging directory. */
+/** Stages the manifest and, unless kept, the import guide. */
 const writeBundleMetadata = (input: {
 	readonly dir: string;
 	readonly resolution: Resolution;
@@ -855,6 +869,7 @@ const writeBundleMetadata = (input: {
 		});
 
 		yield* fs.writeFileString(path.join(input.dir, MANIFEST_FILE), serializeManifest(manifest));
+		if (keepsMetadata(input.options, README_FILE)) return;
 		yield* fs.writeFileString(
 			path.join(input.dir, README_FILE),
 			importGuide({
@@ -909,6 +924,7 @@ const assertDistinctFlatNames = (
 				`two packages want the same file name — ${described}. \`flat\` layout has ` +
 					`only the file name to tell them apart. Use --layout dir to preserve ` +
 					`registry paths.`,
+				{ problem: OutputProblem.NameConflict },
 			),
 		);
 	});
@@ -982,6 +998,7 @@ const assertDistinctOutputs = (
 				options.outDir,
 				`two packages want the same archive name — ${described}. Use --layout ` +
 					`single, or bundle them into separate --out directories.`,
+				{ problem: OutputProblem.NameConflict },
 			),
 		);
 	});
@@ -1029,6 +1046,7 @@ const prepareOutputDir = (
 						`would overwrite ${clashes.length} existing file${clashes.length === 1 ? "" : "s"} ` +
 							`(${clashes.slice(0, 3).join(", ")}${clashes.length > 3 ? ", …" : ""}). ` +
 							`Pass --force true to replace ${clashes.length === 1 ? "it" : "them"}, or choose a different --out.`,
+						{ problem: OutputProblem.Exists, existing: clashes },
 					),
 				);
 			}

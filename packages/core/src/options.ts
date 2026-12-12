@@ -74,10 +74,10 @@ export type BundleOptions = ResolveOptions & {
 	/**
 	 * Planned output files to leave untouched, by file name.
 	 *
-	 * The engine never asks anything; deciding is the caller's job. The CLI's
-	 * `--force prompt` resolves its per-file answers into this set, so "keep the
-	 * existing one" means that artifact is simply not produced, and the rest of
-	 * the run continues.
+	 * For `dir` and `flat`, keeping `bundle-manifest.json` skips the whole
+	 * bundle before downloads or writes. Keeping only `IMPORT.md` leaves the
+	 * guide untouched and writes the rest. For `single` and `per-spec`, each
+	 * listed archive is skipped independently.
 	 */
 	readonly skipExisting?: ReadonlySet<string> | undefined;
 	/**

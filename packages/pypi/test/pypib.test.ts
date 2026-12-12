@@ -1154,21 +1154,24 @@ describe("pypib --file with a manifest", () => {
 			"requirements.txt",
 			"requests==2.32.3\nbackport; python_version < '3.10'\n",
 		);
-		const { printed } = await pypib([
-			"--file",
-			file,
-			"--python",
-			"3.12",
-			"--dry-run",
-			"--json",
-		]);
+		const argv = ["--file", file, "--python", "3.12", "--dry-run"];
+		const text = await pypib(argv);
+		const json = await pypib([...argv, "--json"]);
 
 		expect
-			.soft(printed)
+			.soft(text.printed)
 			.toContain(
 				"note: backport; python_version < '3.10' applies in none of the environments the run resolves for — skipped",
 			);
-		expect.soft(bundled(printed)).toEqual(PINNED);
+		expect.soft(json.printed).not.toContain("note:");
+		expect.soft(JSON.parse(json.printed).skippedSpecs).toEqual([
+			{
+				ecosystem: "pypi",
+				raw: "backport; python_version < '3.10'",
+				reason: "no-environment",
+			},
+		]);
+		expect.soft(bundled(json.printed)).toEqual(PINNED);
 	});
 
 	it("keeps a hash-pinned lock's hashes beside a pyproject.toml's requires-python", async () => {

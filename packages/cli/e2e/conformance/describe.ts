@@ -8,6 +8,7 @@ import * as Effect from "effect/Effect";
 import * as Tar from "effect/encoding/Tar";
 import * as Stream from "effect/Stream";
 
+import { jsonRequested } from "@packall/cli-core";
 import type { BundleManifest, ManifestEntry, ManifestFile } from "@packall/core";
 import { ArtifactKind, MANIFEST_FILE, README_FILE } from "@packall/core";
 import type { RunOutput } from "./harness.js";
@@ -279,6 +280,48 @@ const walk = async (dir: string): Promise<ReadonlyArray<string>> => {
 	return found.toSorted();
 };
 
+/** The summary's count of what a run wrote: `  2 artifacts in ./out`. */
+const RECEIPT = /^ {2}(\d+) artifacts? in /;
+
+/**
+ * A text run's stdout, checked and then dropped, as these snapshots recorded
+ * none: one path for each artifact the run wrote, in the order and the form
+ * the summary on stderr lists them, each a file the run wrote or `--out`
+ * itself for `dir`, and as many as the summary counts. A run whose summary
+ * counts none, such as a dry run, prints nothing. The summary is frozen with
+ * the rest of stderr, so a run that stops printing its paths fails here.
+ */
+const withoutArtifactPaths = (output: RunOutput, files: Files): null => {
+	const summary = output.stderr.split("\n");
+	const receipt = summary.findIndex((line) => RECEIPT.test(line));
+	const counted = receipt === -1 ? 0 : Number(RECEIPT.exec(summary[receipt] ?? "")?.[1]);
+	if (counted === 0) {
+		check(output.stdout === "", "stdout holds paths for a run that wrote nothing");
+		return null;
+	}
+	const printed = output.stdout.split("\n");
+	check(printed.pop() === "", "stdout does not end in a newline");
+	const done = summary.findIndex((line) => line.startsWith("Done in "));
+	check(done !== -1 && receipt > done, "the summary counts artifacts before the run is done");
+	const listed = summary
+		.slice(done + 1, receipt)
+		.filter((line) => line.startsWith("  ") && !line.startsWith("  … and "))
+		.map((line) => line.trim().split("  ")[0]);
+	check(printed.length === counted, `stdout lists ${printed.length} paths of ${counted}`);
+	check(
+		JSON.stringify(printed.slice(0, listed.length)) === JSON.stringify(listed),
+		`stdout lists ${printed.join(", ")}, the summary ${listed.join(", ")}`,
+	);
+	for (const shown of printed) {
+		const target = resolve(output.outDir, "..", shown);
+		check(
+			target === output.outDir || files.has(target),
+			`stdout names ${shown}, which the run did not write`,
+		);
+	}
+	return null;
+};
+
 /**
  * The whole of what a run produced, as one comparable value.
  *
@@ -325,8 +368,9 @@ export const describeRun = async (
 
 	return {
 		requests: countRequests(output.requests),
-		stdout:
-			output.stdout === ""
+		stdout: !jsonRequested(output.args)
+			? withoutArtifactPaths(output, files)
+			: output.stdout === ""
 				? null
 				: describeJson(output.stdout, output.outDir, files, manifests),
 		stderr: describeText(output.stderr, output.outDir, files),
@@ -378,18 +422,32 @@ const countRequests = (requests: ReadonlyArray<string>): Record<string, number> 
 };
 
 /**
- * `--json` without the fields it gained beside manifest v2, after checking
- * them: `ecosystem` on each root and package, and each package's `files`.
+ * `--json` without the fields it gained beside manifest v2 and with its run
+ * results, after checking them: `ecosystem` on each root and package, each
+ * package's `files`, each artifact's `status`, and `outcome`, `kept` and
+ * `skippedSpecs`.
  *
  * An npm package's one file repeats its `tarball` and `integrity`, and its
  * entry in every manifest the run wrote that holds the package. A dry run
- * downloads nothing, so its files have no `bytes`. Everything else `--json`
- * held stays and is compared as recorded.
+ * downloads nothing, so its files have no `bytes`. Every case writes into an
+ * empty directory and lists no conditional requirement, so each artifact was
+ * created, nothing was kept or skipped, and the outcome is `planned` for a
+ * dry run and `written` otherwise. Everything else `--json` held stays and is
+ * compared as recorded.
  */
 const withoutAdditions = <
 	Json extends {
 		readonly dryRun: boolean;
 		readonly layout: string;
+		readonly outcome: string;
+		readonly kept: ReadonlyArray<string>;
+		readonly skippedSpecs: ReadonlyArray<unknown>;
+		readonly artifacts: ReadonlyArray<{
+			readonly kind: ArtifactKind;
+			readonly path: string;
+			readonly bytes: number;
+			readonly status: string;
+		}>;
 		readonly roots: ReadonlyArray<{ readonly ecosystem: string; readonly raw: string }>;
 		readonly packages: ReadonlyArray<{
 			readonly ecosystem: string;
@@ -445,7 +503,19 @@ const withoutAdditions = <
 		return rest;
 	});
 
-	return { ...json, roots, packages };
+	const artifacts = json.artifacts.map((artifact) => {
+		const { status, ...rest } = artifact;
+		check(status === "created", `${artifact.path} was ${status}`);
+		return rest;
+	});
+
+	const { outcome, kept, skippedSpecs, ...rest } = json;
+	const expected = json.dryRun ? "planned" : "written";
+	check(outcome === expected, `the outcome is ${outcome}, not ${expected}`);
+	check(kept.length === 0, `kept ${kept.join(", ")}`);
+	check(skippedSpecs.length === 0, `skipped ${JSON.stringify(skippedSpecs)}`);
+
+	return { ...rest, roots, packages, artifacts };
 };
 
 /**
