@@ -94,6 +94,21 @@ export const specRouting = (ecosystems: CommandHelp) => {
 	);
 };
 
+export const forceSpecHelp = (ecosystems: CommandHelp) => {
+	const description =
+		"Always replace this spec, whatever --force says about the rest. Repeat the flag for each spec";
+	if (ecosystems.length === 1) return { description, routing: specRouting(ecosystems) };
+
+	const example = ecosystems
+		.slice(0, 2)
+		.map((source) => `--force-spec ${prefixedPackage(source)}`)
+		.join(" ");
+	return {
+		description: `${description}, e.g. ${example}`,
+		routing: valueRouting(ecosystems, "Prefix each spec separately."),
+	};
+};
+
 export const registryHelp = (ecosystems: CommandHelp) => {
 	const example = `${ecosystems[0].id}:https://mirror.example/`;
 	return {

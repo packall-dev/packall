@@ -55,5 +55,9 @@ it.each(["registry", "forceSpec"] as const)("describes the prefix on the --%s in
 	expect(html).toContain(">Ecosystem prefix<");
 	const description = html.match(/aria-description="([^"]+)"/)?.[1];
 	expect(description).toContain(descriptor.routing.help);
-	expect(description).toContain(key === "registry" ? "npm:https://mirror.example/" : "npm:react");
+	expect(description).toContain(
+		key === "registry"
+			? "npm:https://mirror.example/"
+			: "--force-spec npm:react --force-spec pypi:requests==2.32.3",
+	);
 });

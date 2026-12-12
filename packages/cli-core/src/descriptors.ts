@@ -12,6 +12,7 @@ import type { ValueOf } from "@packall/core";
 import type { CommandHelp } from "./help.js";
 import {
 	fileDescription,
+	forceSpecHelp,
 	lockfileDescription,
 	platformDescription,
 	prodDescription,
@@ -328,9 +329,7 @@ const runDescriptorsFor = (help: CommandHelp) =>
 		forceSpec: {
 			name: "force-spec",
 			metavar: "SPEC",
-			description:
-				"Always replace these specs, whatever --force says about the rest. Separate specs with commas or spaces.",
-			routing: specRouting(help),
+			...forceSpecHelp(help),
 			group: FlagGroup.Output,
 			type: { _tag: "TextList" },
 		},
