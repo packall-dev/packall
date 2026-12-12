@@ -175,6 +175,9 @@ It does not check the branch's pre mode ([YL-166](https://linear.app/yelev/issue
    below. Link the guide from the announcement and affected changelogs. Reconcile pending
    changesets against published history after the docs and review fixes
    ([YL-159](https://linear.app/yelev/issue/YL-159)). Keep published history intact.
+   Edition capture rewrites only the edition tree. Before publication, point package README
+   links at the corresponding released editions and verify them. Retire the temporary
+   `next` notices in the root README, docs home and ecosystem guide when the commands ship.
 5. Confirm the final public package list with YL. The owner sets up GitLab OIDC trusted
    publishing on npm for each new package, including any first-publication bootstrap
    ([YL-161](https://linear.app/yelev/issue/YL-161)). Keep new packages private on `next`.

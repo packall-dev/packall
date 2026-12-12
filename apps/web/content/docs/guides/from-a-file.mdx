@@ -176,14 +176,18 @@ file's requirements, and `-c constraints.txt` narrows the versions of every pack
 reaches that a constraint names, without adding any. Both are read relative to the file that names
 them. No lockfile pins a requirements file, so `--lockfile` with a manager or a path is refused.
 
-A file whose every requirement is pinned with `==` and `--hash`, as
-`uv pip compile --generate-hashes` writes one, is a lock: nothing is resolved, and each package
-keeps only the files with a hash the index publishes that matches one its line lists, where the
-file installs and the line's marker holds. Each line
-needs a sha256 hash, the one an index publishes, and a version none of whose files matches, or
-none of whose files installs where the run targets, fails the run. A constraint without a marker that excludes a pin fails the run; one with a marker is
-named in a warning. A file with a
-requirement missing either one resolves every line, and a warning says the hashes are not checked.
+If every requirement has an exact `==` pin and at least one `--hash`, packall treats
+the file as a lock. For example, `uv pip compile --generate-hashes` produces such a file.
+
+- Each pinned line must list a SHA-256 digest. It can also list SHA-384 and SHA-512 digests.
+- For each target, packall keeps compatible files when any hash the index advertises matches
+  one listed for that pin on an applicable line. A matching SHA-512 digest is enough even if
+  the SHA-256 entries differ. If no file matches and fits for a required pin, the run fails.
+- If a constraint excludes a pin, the run fails for an unconditional constraint and warns
+  for a constraint with a marker.
+
+If any requirement lacks an exact pin or a hash, packall resolves the file afresh and
+warns about any listed hashes it will skip.
 
 A requirement whose marker holds for none of the interpreters and platforms the run resolves for
 is skipped, and the run says so. A constraint whose marker names a platform, such as
@@ -194,9 +198,16 @@ warns that the constraint is not applied.
 them. `--index-url`, `--extra-index-url`, `--find-links` and `--no-index` are named and not
 followed: `--registry` names the index.
 
-A hashed list and a `pylock.toml` supply pins without dependency edges. With `per-spec`,
-each archive holds one pin. Choose `single`, `dir` or `flat` when the installer needs the
-whole set.
+### One archive per pin or the whole set
+
+With `--layout per-spec`, a fully pinned and hashed requirements file gives you one pin
+per archive. The same holds for a `pylock.toml` without dependency edges.
+
+When a `pylock.toml` lists `dependencies`, each archive also includes the packages its
+root reaches through those links for the selected targets. For example, if the lock lists
+`idna` as a dependency of `requests`, the Requests archive includes both pins. You also
+get a separate archive for `idna`. Choose `single`, `dir` or `flat` to keep the whole set
+together.
 
 ### Files packall names and does not read
 

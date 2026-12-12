@@ -13,8 +13,11 @@ Registry unreachable: Cannot reach registry https://registry.npmjs.org/: no resp
   Check your network connection, VPN, and the proxy settings in your .npmrc.
 ```
 
-The run checks the registry before doing anything, so this appears in the first seconds
-rather than after a long silence. Nothing waits longer than `--timeout`.
+The run checks the registry before resolving packages. `--timeout` limits the wait for
+response headers. A file transfer or a sequence of retries can take longer.
+
+The `.npmrc` settings below apply only to npm. For Python packages, check the
+[PyPI index URL](/docs/guides/private-registries#pypi-indexes).
 
 The detail after the colon is the failure as the socket reported it — `ENOTFOUND` is DNS,
 `ECONNREFUSED` is a host that answered and said no, a timeout is silence. Treat it as the
@@ -83,18 +86,26 @@ If reaching your registry requires a proxy, `npm install` will succeed where thi
 
 ## Registry rejected the request
 
+**For PyPI**, a 401 or 403 can include a misleading suggestion to add an npm token.
+The PyPI backend cannot use `.npmrc` or credentials in an index URL. Point `--registry`
+at an approved [Simple API index](/docs/guides/private-registries#pypi-indexes) that
+allows access without authentication. In a run that defaults to npm, prefix the index
+URL with `pypi:`.
+
+**For npm**, the message shows the credential key for the registry that refused the request.
+
 ```
 Authentication: Registry https://artifactory.corp/api/npm/ rejected the request with HTTP 401.
   Add credentials to your .npmrc, e.g.
     //artifactory.corp/api/npm/:_authToken=${NPM_TOKEN}
 ```
 
-The suggested line is the one to add. Two things catch people out:
+If you use a bearer token, check two things in `.npmrc`.
 
 - **`${NPM_TOKEN}` expands from your environment.** If the variable is not set, it
   expands to an empty string and you get a 401 explaining none of that.
-- **The key is scoped to a host and path.** A token registered against
-  `//artifactory.corp/:_authToken` does not apply to `//artifactory.corp/api/npm/`.
+- **The most specific matching path wins.** The key for `//artifactory.corp/api/npm/`
+  takes precedence over the host-wide key for `//artifactory.corp/`.
 
 ## No published version satisfies…
 
@@ -107,7 +118,7 @@ The range matched nothing. If you expected a prerelease to match, they are exclu
 unless you ask:
 
 ```bash
-packall react@^19 --include-prerelease
+packall "react@^19" --include-prerelease
 ```
 
 When the package had more than one registry to ask, the message names the one that answered:

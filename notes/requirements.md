@@ -126,10 +126,14 @@ lock. Check unconditional direct dependencies for drift against reachable pins.
 - Requirements include `-r` files and `-c` constraints relative to the containing file. Constraints
   narrow reachable packages without adding roots. Report skipped requirements and undecidable
   constraints. Warn about index directives and use the command's registry. With every line
-  pinned by `==` and hashed, treat the list as a lock. Require a matching advertised SHA-256
-  per pin and keep only matching files that fit. Partial hashes warn and the file resolves fresh.
-- Edgeless locks (pylock and hashed lists) give `per-spec` one archive per root. They cannot
-  reconstruct a project's individual closures. Use `single`, `dir` or `flat` for the whole set.
+  pinned by `==` and hashed, treat the list as a lock. Require a SHA-256 entry on each
+  pinned line. A file that fits a target qualifies if any digest the index advertises matches
+  one listed for that pin on a line applicable to the target. Partial hashes warn and the
+  file resolves fresh.
+- With `per-spec`, follow the dependency edges recorded in `pylock.toml`. Each root's
+  archive includes the pins it reaches for the selected targets. A pylock without edges
+  and a fully hashed requirements lock each give one pin per archive. Use `single`, `dir`
+  or `flat` for the whole set.
 - Refuse executable `setup.py` and name unsupported formats, including Poetry-only manifests
   and Pipfile. See [Python input limits](#python-input-limits).
 
@@ -351,6 +355,10 @@ registry and a working tool, not a stack trace.
 Today only explicit Simple API URLs and the public default work. Reject credentials in an
 index URL. Requirements-file index directives warn. Discovery, authentication and per-index
 trust remain open. See [Python input limits](#python-input-limits).
+
+A PyPI HTTP 401 or 403 raises the shared `AuthenticationError`. Its advice to add
+`${NPM_TOKEN}` to `.npmrc` applies only to npm. For PyPI, pass `--registry` an approved
+Simple API index that allows access without authentication.
 
 **FR-37 — A second registry needs explicit consent.** ✅
 Keep each ecosystem's candidates in order. Only `--registry-fallback` permits moving past
@@ -803,6 +811,10 @@ can survive discarded walks, and a shared choice or omission can have just one r
 reason. Root environments summarize the spec across versions. `options.python` reflects
 interpreters kept. A preview can show the same name for roots with different extras.
 `--force-spec` does not expand ranges.
+
+A fixed command passes a foreign prefix to its own parser. For example, `pypib npm:react`
+reports an invalid Python requirement without suggesting `packall`. `VersionNotFoundError`
+still prints a missing PyPI pin as `requests@9.9.9` even though its input uses `==`.
 
 Free-threaded `cp313t` and `abi3t` wheels can be included alongside standard builds. A
 plain series can count a CPython wheel as coverage when PyPy would need a source build.

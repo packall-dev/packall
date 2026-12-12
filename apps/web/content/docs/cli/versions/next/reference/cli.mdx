@@ -27,6 +27,12 @@ Use `-e pypi` for Python requirements or prefix individual specs as below.
 
 Quote anything with a `^` or a leading `@`, as in `packall "react@^19" "@babel/core"`.
 Command Prompt removes a bare caret and PowerShell reads a leading `@` as an operator.
+Quote Python requirements with extras or comparisons too. In Bash, brackets can match
+filenames and `>` redirects output.
+
+```bash
+packall "pypi:requests[socks]>=2.31"
+```
 
 Specs can come from a file instead. See [Bundle from a file](/docs/guides/from-a-file).
 
