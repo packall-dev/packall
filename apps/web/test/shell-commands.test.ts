@@ -59,19 +59,26 @@ const sha256 = async (text: string): Promise<string> => {
  * pypi.org's Simple API, holding `demo` 1.0 as one wheel with a `.metadata`
  * file and no dependencies. Every request is logged as the page sent it.
  */
-const simpleIndex = async (requests: Array<string>): Promise<typeof globalThis.fetch> => {
+const simpleIndex = async (
+	requests: Array<string>,
+	overrides: {
+		version?: string;
+		hashes?: Record<string, string>;
+		metadata?: Record<string, string>;
+	} = {},
+): Promise<typeof globalThis.fetch> => {
 	const wheel = "not a real wheel";
 	const metadata = "Metadata-Version: 2.1\nName: demo\nVersion: 1.0\n";
 	const page = {
-		meta: { "api-version": "1.1" },
+		meta: { "api-version": overrides.version ?? "1.1" },
 		name: "demo",
 		versions: ["1.0"],
 		files: [
 			{
 				filename: "demo-1.0-py3-none-any.whl",
 				url: WHEEL,
-				hashes: { sha256: await sha256(wheel) },
-				"core-metadata": { sha256: await sha256(metadata) },
+				hashes: overrides.hashes ?? { sha256: await sha256(wheel) },
+				"core-metadata": overrides.metadata ?? { sha256: await sha256(metadata) },
 				size: wheel.length,
 			},
 		],
@@ -95,9 +102,12 @@ const simpleIndex = async (requests: Array<string>): Promise<typeof globalThis.f
 
 describe("the CLI's commands in the terminal", () => {
 	const requests: Array<string> = [];
+	// Effect retains the first fetch function it sees, so swap its implementation.
+	const fetchIndex = vi.fn<typeof globalThis.fetch>();
 	beforeEach(async () => {
 		requests.length = 0;
-		vi.stubGlobal("fetch", await simpleIndex(requests));
+		fetchIndex.mockImplementation(await simpleIndex(requests));
+		vi.stubGlobal("fetch", fetchIndex);
 	});
 	afterEach(() => {
 		vi.unstubAllGlobals();
@@ -121,6 +131,64 @@ describe("the CLI's commands in the terminal", () => {
 	);
 
 	const bundle = "pypib demo==1.0";
+	const urls =
+		"https://a.test/file\nhttps://FAKE:FAKE_SECRET@b.test/file https://FAKE:FAKE_\u001bTOKEN\r@c.test/file";
+	const redacted =
+		"https://a.test/file \ufffdhttps://<redacted>@b.test/file https://<redacted>@c.test/file";
+	it.each([
+		[
+			"API version",
+			{ version: `2.\u001b[2J\r\né ${urls}` },
+			1,
+			"Simple API 2.\ufffd[2J \ufffd \ufffdé",
+		],
+		[
+			"wheel",
+			{ hashes: { sha256: `ab\u009bH\u202ecd ${urls}` } },
+			1,
+			"expected: sha256-ab\ufffdH\ufffdcd",
+		],
+		["sidecar", { metadata: { sha256: `x\u0007y ${urls}` } }, 1, "expected: sha256-x\ufffdy"],
+		[
+			"warning",
+			{ hashes: { "md5\u001b": `ab\u2028cd ${urls}` } },
+			0,
+			'no supported algorithm in "md5\ufffd-ab \ufffdcd',
+		],
+	] as const)(
+		"keeps registry controls out of the terminal (%s)",
+		async (_source, overrides, status, message) => {
+			fetchIndex.mockImplementation(await simpleIndex(requests, overrides));
+			const result = await shell()(bundle);
+			expect.soft(result.exitCode).toBe(status);
+			expect(result.printed).not.toContain("FAKE");
+			expect(result.stderr).toContain(`${message} ${redacted}`);
+
+			const json = await shell()(`${bundle} --json`);
+			expect(json.exitCode).toBe(status);
+			const summary = JSON.parse(json.printed);
+			const hashes = summary.packages?.[0].files[0].hashes;
+			const diagnostics = JSON.stringify(summary, (_, value: unknown) =>
+				value === hashes ? undefined : value,
+			);
+			expect(diagnostics).not.toContain("FAKE");
+			expect(summary.error?.message ?? summary.warnings.join("\n")).toContain(
+				`${message} ${redacted}`,
+			);
+			expect(hashes).toEqual(status === 0 ? overrides.hashes : undefined);
+		},
+	);
+
+	it("reads a sidecar with an unsupported hash without a warning", async () => {
+		fetchIndex.mockImplementation(
+			await simpleIndex(requests, { metadata: { "md5\u001b": "ab" } }),
+		);
+		const result = await shell()(bundle);
+		expect(result.exitCode).toBe(0);
+		expect(requests).toContain(`GET ${WHEEL}.metadata`);
+		expect(result.stderr).not.toContain("warning:");
+	});
+
 	it.each(["--y=false", "-y false", "-qy=off", "-s=why", "-- -y"])(
 		"does not mistake %s for a request to skip questions",
 		async (flags) => {

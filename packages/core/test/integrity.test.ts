@@ -6,6 +6,7 @@ import * as Effect from "effect/Effect";
 import { describe, expect, it } from "vitest";
 
 import { HashEncoding } from "../src/enums/hash-encoding.js";
+import { IntegrityError } from "../src/errors.js";
 import { digestOf, hexDigestOf, verify } from "../src/integrity.js";
 import type { DistHash } from "../src/registry.js";
 import { defined } from "./defined.js";
@@ -79,6 +80,20 @@ describe("verify", () => {
 				expected: "sha256-DEADBEEF",
 				actual: `sha256-${hex("sha256").digest}`,
 			});
+	});
+
+	it("compares and retains the original digest even when the message replaces controls", async () => {
+		const hash = hex("sha256");
+		const digest = hash.digest + "\u001b";
+		const result = await run(verify(bytes, [{ ...hash, digest }]));
+		if (result._tag !== "Mismatch") throw new Error("Expected a mismatch");
+
+		const error = new IntegrityError("demo", "1", result.expected, result.actual);
+		expect(error.expected).toBe(`sha256-${digest}`);
+		expect(error.actual).toBe(`sha256-${hash.digest}`);
+		expect(error.message).toContain(
+			`  expected: sha256-${hash.digest}\ufffd\n  actual:   ${error.actual}\n`,
+		);
 	});
 
 	it("checks only the strongest algorithm offered, wherever it is listed", async () => {

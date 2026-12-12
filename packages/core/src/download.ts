@@ -17,6 +17,7 @@ import type { Registries } from "./registry.js";
 import { registryFor } from "./registry.js";
 import type { PackageKey, ResolvedPackage } from "./resolve.js";
 import { keyOf } from "./resolve.js";
+import { diagnosticText } from "./utils/diagnostic-text.js";
 
 /** What a completed download run produced. */
 export type DownloadReport = {
@@ -89,7 +90,7 @@ export const downloadAll = (
 						const printed = formatPackage(pkg, options.ecosystems);
 						yield* Progress.emit({
 							_tag: "Warning",
-							message: `${alone ? printed : `${dist.filename} of ${printed}`} could not be verified (${result.reason})`,
+							message: `${alone ? printed : `${dist.filename} of ${printed}`} could not be verified (${diagnosticText(result.reason)})`,
 						});
 					}
 				}
