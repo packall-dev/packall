@@ -57,6 +57,9 @@ export type Config = {
 	readonly json: boolean;
 	readonly quiet: boolean;
 	readonly interactive: boolean;
+	readonly nonInteractive?: boolean | undefined;
+	readonly accessible?: boolean | undefined;
+	readonly color?: boolean | undefined;
 	readonly yes: boolean;
 };
 

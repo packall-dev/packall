@@ -69,6 +69,9 @@ describe("command surface — defaults", () => {
 		["json", false],
 		["quiet", false],
 		["interactive", false],
+		["nonInteractive", false],
+		["accessible", false],
+		["color", true],
 		["yes", false],
 	])("%s defaults to %s", async (key, expected) => {
 		expect(await valueOf(["ms"], key)).toBe(expected);

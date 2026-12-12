@@ -1,5 +1,4 @@
 import type { Command } from "effect/cli";
-import { Prompt } from "effect/cli";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 
@@ -8,6 +7,8 @@ import { Layout, summarize } from "@packall/core";
 import type { Config } from "../config.js";
 import { DEFAULT_LAYOUT_PROMPT_THRESHOLD } from "../descriptors.js";
 import { pluralize } from "../format.js";
+import { mayAsk } from "../modes.js";
+import { select } from "./choice.js";
 
 /** Duplication at or above which `single` is a materially smaller bundle. */
 const DUPLICATION_PROMPT_RATIO = 2;
@@ -25,6 +26,7 @@ export type LayoutInput = {
 	readonly yes: boolean;
 	readonly json: boolean;
 	readonly dryRun: boolean;
+	readonly nonInteractive?: boolean | undefined;
 	readonly interactive: boolean;
 	/**
 	 * `--layout-threshold`, when it was given.
@@ -75,8 +77,7 @@ export const decideLayout = (input: LayoutInput): LayoutDecision => {
 
 	// No threshold given, so the question has not been answered in advance and
 	// the only way to settle it is to ask — which needs somebody to ask.
-	if (input.yes || input.json || input.dryRun) return { _tag: "Keep" };
-	if (!input.interactive) return { _tag: "Keep" };
+	if (!mayAsk(input, input.interactive)) return { _tag: "Keep" };
 
 	return exceeds(input, DEFAULT_LAYOUT_PROMPT_THRESHOLD) ? { _tag: "Ask" } : { _tag: "Keep" };
 };
@@ -98,6 +99,7 @@ export const chooseLayout = (
 			yes: config.yes,
 			json: config.json,
 			dryRun: config.dryRun,
+			nonInteractive: config.nonInteractive,
 			interactive,
 			threshold: config.layoutThreshold,
 			perSpecArchives: summary.perSpecArchives,
@@ -110,41 +112,34 @@ export const chooseLayout = (
 
 		const duplication = summary.perSpecEntries / Math.max(1, summary.uniquePackages);
 
-		return yield* Prompt.run(
-			Prompt.Select<Layout>({
-				message:
-					`This will write ${pluralize(summary.perSpecArchives, "archive")} holding ` +
-					`${summary.perSpecEntries} entries in total, but only ` +
-					`${pluralize(summary.uniquePackages, "distinct package")} ` +
-					`(~${duplication.toFixed(1)}× duplication). How should it be laid out?`,
-				choices: [
-					{
-						title: `per-spec — ${summary.perSpecArchives} tarballs, import and roll back one at a time`,
-						value: Layout.PerSpec,
-						description:
-							"The default. Larger on disk, but each package stays independent.",
-					},
-					{
-						title: `single — one tarball, ${summary.uniquePackages} packages, deduplicated`,
-						value: Layout.Single,
-						description:
-							"Smallest output and one import step. All-or-nothing to roll back.",
-					},
-					{
-						title: "dir — unpacked tree, no archive",
-						value: Layout.Dir,
-						description: "For `jf rt upload` or rsync straight out of the directory.",
-					},
-					{
-						title: "flat — every tarball in one directory, no archive",
-						value: Layout.Flat,
-						description: "For tooling that globs `*.tgz` out of one directory.",
-					},
-				],
-			}),
-		).pipe(
-			// A prompt that fails — no real TTY after all, or Ctrl-C at the question —
-			// should not take the run down. Fall through to the default.
-			Effect.orElseSucceed(() => current),
-		);
+		return yield* select<Layout>({
+			message:
+				`This will write ${pluralize(summary.perSpecArchives, "archive")} holding ` +
+				`${summary.perSpecEntries} entries in total, but only ` +
+				`${pluralize(summary.uniquePackages, "distinct package")} ` +
+				`(~${duplication.toFixed(1)}× duplication). How should it be laid out?`,
+			choices: [
+				{
+					title: `per-spec — ${summary.perSpecArchives} tarballs, import and roll back one at a time`,
+					value: Layout.PerSpec,
+					description: "The default. Larger on disk, but each package stays independent.",
+				},
+				{
+					title: `single — one tarball, ${summary.uniquePackages} packages, deduplicated`,
+					value: Layout.Single,
+					description:
+						"Smallest output and one import step. All-or-nothing to roll back.",
+				},
+				{
+					title: "dir — unpacked tree, no archive",
+					value: Layout.Dir,
+					description: "For `jf rt upload` or rsync straight out of the directory.",
+				},
+				{
+					title: "flat — every tarball in one directory, no archive",
+					value: Layout.Flat,
+					description: "For tooling that globs `*.tgz` out of one directory.",
+				},
+			],
+		});
 	});

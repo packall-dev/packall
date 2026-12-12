@@ -1,5 +1,4 @@
 import type { Command } from "effect/cli";
-import { Prompt } from "effect/cli";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
@@ -8,6 +7,8 @@ import type { Ecosystem, Ecosystems, LockedTree, PackageSpec } from "@packall/co
 import { InputFileKind, readInputFile } from "@packall/core";
 import type { Config } from "../config.js";
 import { anyOf } from "../help.js";
+import { mayAsk } from "../modes.js";
+import { select } from "../prompts/choice.js";
 import { relativeToCwd } from "../summary.js";
 import { Tty } from "../tty.js";
 import { InputError } from "./input-error.js";
@@ -348,14 +349,9 @@ const pinnedBy = (candidate: LockfileCandidate): string =>
 /**
  * Asks which lockfile to pin to, when there is anything worth asking.
  *
- * Under `--interactive` this always asks, even with a single candidate, so the
- * echoed command comes out saying exactly which file was used rather than
- * `detect` — the point of the echo is that it reproduces the run somewhere with
- * a different directory next to it.
- *
- * Outside `--interactive`, one candidate is used and several are refused:
- * picking one for you is precisely the kind of guess this feature exists to
- * eliminate.
+ * With `--interactive` and a terminal that can ask, offer even a single
+ * candidate. Otherwise use the only candidate or require an explicit choice.
+ * The echoed command records which file was used.
  */
 const chooseLockfile = (
 	candidates: ReadonlyArray<LockfileCandidate>,
@@ -369,7 +365,7 @@ const chooseLockfile = (
 		const first = candidates[0];
 		if (first === undefined) return null;
 
-		const ask = config.interactive && interactive && !config.yes && !config.json;
+		const ask = config.interactive && mayAsk(config, interactive);
 
 		if (!ask) {
 			if (candidates.length === 1) return first;
@@ -392,25 +388,19 @@ const chooseLockfile = (
 			description:
 				"Takes the newest version matching each range, as if there were no lockfile.",
 		};
-		return yield* Prompt.run(
-			Prompt.Select<LockfileCandidate | null>({
-				message:
-					candidates.length === 1
-						? `${relativeToCwd(first.path, tty)} sits beside this ${manifest}. Bundle the versions it pins?`
-						: `${candidates.length} lockfiles sit beside this ${manifest}. Which pins this bundle?`,
-				choices: [
-					...candidates.map((candidate) => ({
-						title: `${relativeToCwd(candidate.path, tty)} — the exact versions ${pinnedBy(candidate)}`,
-						value: candidate,
-						description: "Reproduces the install this lockfile records.",
-					})),
-					// A manifest read only through its lockfile has no ranges to resolve.
-					...(lockOnly ? [] : [fresh]),
-				],
-			}),
-		).pipe(
-			// Ctrl-C at the question, or no real TTY after all. Pinning is the
-			// default this flag ships with, so it is also the safe fall-through.
-			Effect.orElseSucceed(() => first),
-		);
+		return yield* select<LockfileCandidate | null>({
+			message:
+				candidates.length === 1
+					? `${relativeToCwd(first.path, tty)} sits beside this ${manifest}. Bundle the versions it pins?`
+					: `${candidates.length} lockfiles sit beside this ${manifest}. Which pins this bundle?`,
+			choices: [
+				...candidates.map((candidate) => ({
+					title: `${relativeToCwd(candidate.path, tty)} — the exact versions ${pinnedBy(candidate)}`,
+					value: candidate,
+					description: "Reproduces the install this lockfile records.",
+				})),
+				// A manifest read only through its lockfile has no ranges to resolve.
+				...(lockOnly ? [] : [fresh]),
+			],
+		});
 	});

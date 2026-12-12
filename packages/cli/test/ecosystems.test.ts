@@ -748,7 +748,144 @@ const failureOf = (stderr: string) => {
 	return JSON.parse(lines.at(-1) ?? "null");
 };
 
+describe("before the first request", () => {
+	it.each([
+		["--timeout", "0"],
+		["--timeout", "2147483648"],
+		["--concurrency", "0"],
+		["-c", "-2"],
+		["--retries", "-1"],
+		["--max-versions", "0"],
+		["--layout-threshold", "-1"],
+		["--platform-threshold", "-1"],
+	])("refuses %s %s without creating an output", async (flag, value) => {
+		const result = await run(
+			bundleCommand,
+			["ms", "--json", "--out", join(dir, "out"), flag, value],
+			[],
+		);
+		expect.soft(result.exits).toEqual([[2, "InputError"]]);
+		expect.soft(result.stdout + result.prompts).toBe("");
+		expect
+			.soft(failureOf(result.stderr).error)
+			.toMatchObject({ code: "input_invalid", message: expect.stringContaining(value) });
+		expect.soft(result.requests).toEqual([]);
+		expect.soft(await readdir(dir)).toEqual([]);
+	});
+
+	it.each(["--dry-run", "--non-interactive", "--yes", "--json"])(
+		"never asks which lockfile under %s",
+		async (flag) => {
+			const file = join(dir, "package.json");
+			await writeFile(file, JSON.stringify({ dependencies: { ms: "*" } }));
+			await Promise.all(
+				["package-lock.json", "pnpm-lock.yaml"].map((name) =>
+					writeFile(join(dir, name), ""),
+				),
+			);
+			const result = await run(
+				bundleCommand,
+				["--file", file, "--out", dir, "--interactive", flag],
+				[],
+			);
+			expect.soft(result.exits).toEqual([[2, "InputError"]]);
+			expect.soft(result.prompts).toBe("");
+			expect.soft(result.stderr).toContain("2 lockfiles");
+			expect.soft(result.requests).toEqual([]);
+		},
+	);
+});
+
+describe.each([{ flags: [] }, { flags: ["--accessible"] }])(
+	"closing live input with $flags",
+	({ flags }) => {
+		it("does not start writing the default layout", async () => {
+			const specs = Array.from({ length: 21 }, (_, index) => `pkg-${index}`);
+			const result = await run(bundleCommand, [...specs, "--out", dir, ...flags], []);
+			expect.soft(result.interrupted).toBe(true);
+			expect.soft(result.prompts).toContain("How should it be laid out?");
+			expect.soft(result.stdout).toBe("");
+			expect.soft(result.requests.some((url) => url.endsWith(".tgz"))).toBe(false);
+			expect.soft(await readdir(dir)).toEqual([]);
+		});
+
+		it("does not choose among lockfiles", async () => {
+			const file = join(dir, "package.json");
+			await writeFile(file, JSON.stringify({ dependencies: { ms: "*" } }));
+			await Promise.all(
+				["package-lock.json", "pnpm-lock.yaml"].map((name) =>
+					writeFile(join(dir, name), ""),
+				),
+			);
+			const result = await run(
+				bundleCommand,
+				["--file", file, "--out", dir, "--interactive", ...flags],
+				[],
+			);
+			expect.soft(result.interrupted).toBe(true);
+			expect.soft(result.prompts).toContain("2 lockfiles");
+			expect.soft(result.prompts).toContain("Input ended");
+			expect.soft(result.stdout).toBe("");
+			expect.soft(result.exits).toEqual([]);
+			expect.soft(result.requests).toEqual([]);
+		});
+		it("does not apply an earlier replacement when the next answer is missing", async () => {
+			const files = ["ms@1.0.0.tgz", "other@1.0.0.tgz"];
+			await Promise.all(files.map((file) => writeFile(join(dir, file), "original")));
+			const result = await run(
+				bundleCommand,
+				["ms", "other", "--out", dir, ...flags],
+				[key(flags.length ? "2" : "down"), key("enter")],
+			);
+			expect.soft(result.interrupted).toBe(true);
+			expect.soft(result.prompts).toContain("(2 of 2)");
+			expect.soft(result.stdout).toBe("");
+			expect.soft(result.stderr).not.toContain("Nothing written");
+			expect.soft(result.requests.some((url) => url.endsWith(".tgz"))).toBe(false);
+			expect
+				.soft(await Promise.all(files.map((file) => readFile(join(dir, file), "utf8"))))
+				.toEqual(["original", "original"]);
+		});
+	},
+);
+
 describe("what a script reads from a run", () => {
+	it("does not replace or create files on a dry run even with --force", async () => {
+		const file = join(dir, "ms@1.0.0.tgz");
+		await writeFile(file, "existing");
+		const result = await run(
+			bundleCommand,
+			["ms", "other", "--interactive", "--dry-run", "--force", "--out", dir],
+			[],
+		);
+		expect.soft(result.prompts + result.stdout).toBe("");
+		expect.soft(result.exits).toEqual([]);
+		expect.soft(await readdir(dir)).toEqual(["ms@1.0.0.tgz"]);
+		expect.soft(await readFile(file, "utf8")).toBe("existing");
+	});
+
+	it.each(["--non-interactive", "--yes", "--json"])(
+		"%s never authorizes a replacement",
+		async (flag) => {
+			const file = join(dir, "ms@1.0.0.tgz");
+			await writeFile(file, "existing");
+			const args = ["ms", "--interactive", "--out", dir, flag];
+			const refused = await run(bundleCommand, args, []);
+			expect.soft(refused.exits).toEqual([[1, "OutputError"]]);
+			expect.soft(refused.prompts + refused.stdout).toBe("");
+			expect.soft(await readFile(file, "utf8")).toBe("existing");
+			const allowed = await run(
+				bundleCommand,
+				[...args, "--no-force", "--force-spec", "ms"],
+				[],
+			);
+			expect.soft(allowed.exits).toEqual([]);
+			expect.soft(allowed.prompts).toBe("");
+			expect.soft(allowed.stdout).toContain("ms@1.0.0.tgz");
+			expect.soft(await readFile(file, "utf8")).not.toBe("existing");
+		},
+	);
+
 	const specs = ["ms", "pypi:demo==1.0"];
 
 	it("writes one JSON document to stdout and nothing to stderr, and exits 0", async () => {
@@ -961,11 +1098,10 @@ describe("what a script reads from a run", () => {
 	it("says a run that kept every existing output wrote nothing, and exits 0", async () => {
 		const out = join(dir, "out");
 		await run(bundleCommand, ["ms", "--out", out]);
-		// The second choice keeps the existing file.
 		const { stdout, stderr, exits } = await run(
 			bundleCommand,
 			["ms", "--out", out],
-			[key("down"), key("enter")],
+			[key("enter")],
 		);
 
 		expect.soft(stdout).toBe("");
@@ -974,9 +1110,13 @@ describe("what a script reads from a run", () => {
 		expect.soft(stderr).toContain("ms@1.0.0.tgz");
 	});
 
-	it.each(["flat", "dir"])(
-		"keeping the manifest skips the whole %s bundle without asking about the guide",
-		async (layout) => {
+	const overwriteModes = ["dir", "flat"].flatMap((layout) => [
+		{ layout, flags: [], replace: key("down") },
+		{ layout, flags: ["--accessible"], replace: key("2") },
+	]);
+	it.each(overwriteModes)(
+		"Enter keeps the $layout manifest with $flags and skips the whole bundle",
+		async ({ layout, flags }) => {
 			const out = join(dir, "out");
 			const tarball = layout === "flat" ? "ms@1.0.0.tgz" : "ms/-/ms-1.0.0.tgz";
 			await mkdir(join(out, "ms", "-"), { recursive: true });
@@ -986,8 +1126,8 @@ describe("what a script reads from a run", () => {
 
 			const result = await run(
 				bundleCommand,
-				["ms", "other", "--layout", layout, "--out", out],
-				[key("down"), key("enter")],
+				["ms", "other", "--layout", layout, "--out", out, ...flags],
+				[key("enter")],
 			);
 
 			expect.soft(result.failed).toBe(false);
@@ -1034,17 +1174,17 @@ describe("what a script reads from a run", () => {
 		},
 	);
 
-	it.each(["flat", "dir"])(
-		"can replace the %s manifest and still keep the guide",
-		async (layout) => {
+	it.each(overwriteModes)(
+		"can replace the $layout manifest with $flags and still keep the guide",
+		async ({ layout, flags, replace }) => {
 			const out = join(dir, "out");
 			await mkdir(out);
 			await writeFile(join(out, "bundle-manifest.json"), "old manifest");
 			await writeFile(join(out, "IMPORT.md"), "old guide");
 			const result = await run(
 				bundleCommand,
-				["ms", "--layout", layout, "--out", out],
-				[key("enter"), key("down"), key("enter")],
+				["ms", "--layout", layout, "--out", out, ...flags],
+				[replace, key("enter"), key("enter")],
 			);
 
 			expect.soft(result.failed).toBe(false);
@@ -1065,11 +1205,10 @@ describe("what a script reads from a run", () => {
 			const out = join(dir, "out");
 			await mkdir(out, { recursive: true });
 			await writeFile(join(out, "IMPORT.md"), "sentinel\n");
-			// The second choice keeps the existing file.
 			const { stdout, stderr, exits } = await run(
 				bundleCommand,
 				["ms", "--layout", layout, "--out", out],
-				[key("down"), key("enter")],
+				[key("enter")],
 			);
 
 			expect.soft(exits).toEqual([]);
@@ -1097,7 +1236,7 @@ describe("what a script reads from a run", () => {
 			const { stdout, stderr, exits } = await run(
 				pypibCommand,
 				["--file", requirements, "--python", "3.12", "--layout", layout, "--out", out],
-				[key("down"), key("enter")],
+				[key("enter")],
 			);
 
 			expect.soft(exits).toEqual([]);

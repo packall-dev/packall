@@ -70,11 +70,11 @@ for a platform. Pure-JavaScript packages, pure-Python wheels and sdists don't co
 naming platforms can't make them smaller. Every version a run selects counts, so
 `--all-versions` over a range is held to the same number.
 
-|                              | A terminal that can ask                                         | `--yes`, `--json`, a pipe      |
-| ---------------------------- | --------------------------------------------------------------- | ------------------------------ |
-| **Omitted**                  | Over 250 MB, asks which platforms to keep, with each one's size | Keeps every platform and warns |
-| **`--platform-threshold N`** | Over N MB, refuses, naming the platforms that fit alone         | The same refusal               |
-| **`--platform-threshold 0`** | No limit, no question, no warning                               | The same                       |
+|                              | A terminal that can ask                                         | Without prompts, including dry runs |
+| ---------------------------- | --------------------------------------------------------------- | ----------------------------------- |
+| **Omitted**                  | Over 250 MB, asks which platforms to keep, with each one's size | Keeps every platform and warns      |
+| **`--platform-threshold N`** | Over N MB, refuses, naming the platforms that fit alone         | The same refusal                    |
+| **`--platform-threshold 0`** | No limit, no question, no warning                               | The same                            |
 
 A number you pass is a limit rather than an answer to the question, so `--yes` doesn't
 lift it. The refusal comes before the bundle is assembled:

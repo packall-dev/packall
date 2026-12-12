@@ -7,7 +7,7 @@ import * as Layer from "effect/Layer";
 import type { IFileSystem } from "just-bash/browser";
 
 import type { BundleCommand, Transport } from "@packall/cli-core";
-import { ExitCode, exitCodeOf, jsonRequested, layerPresenter, VERSION } from "@packall/cli-core";
+import { ExitCode, exitCodeOf, jsonRequested, runCommand } from "@packall/cli-core";
 import type { ValueOf } from "@packall/core";
 import type { Npmrc } from "@packall/npm/command";
 import { newIssueUrl } from "@/lib/new-issue-url";
@@ -46,8 +46,7 @@ export type RunOptions = ConsoleOptions &
  *
  * A command that failed still *completed*: it reported its own failure in the
  * CLI's vocabulary, which is a finished run whose outcome was an error.
- * Interruption is the one ending nothing was printed for, so it is the one the
- * terminal has to distinguish.
+ * An interrupted run can leave partial files the terminal must not offer for download.
  */
 export const RunOutcome = {
 	Completed: "completed",
@@ -120,17 +119,14 @@ const layers = (options: RunOptions & Pick<FileSystemOptions, "onFull">) => {
 		layerStdio(options),
 		layerConsole(options),
 		tty,
-		layerPresenter(options.args).pipe(Layer.provide(tty)),
 	);
 };
 
 /**
  * Runs `options.command` with the given arguments.
  *
- * The arguments are an array exactly as a shell would have split them — which
- * here they literally were, by `just-bash` — and they go to `Command.runWith`,
- * the same entry point the installed commands use minus the part that reads them from a
- * process.
+ * `just-bash` splits the command line. The resulting arguments go to
+ * `runCommand`, the same entry point the installed commands use.
  */
 export const run = async (options: RunOptions): Promise<RunResult> => {
 	let requestedExitCode = 0;
@@ -148,7 +144,7 @@ export const run = async (options: RunOptions): Promise<RunResult> => {
 	);
 
 	const exit = await Effect.runPromiseExit(
-		Command.runWith(command, { version: VERSION })(options.args).pipe(
+		runCommand(command, options.args).pipe(
 			Effect.provide(
 				layers({
 					...options,
@@ -165,8 +161,8 @@ export const run = async (options: RunOptions): Promise<RunResult> => {
 
 	// The command has printed the error it failed with, which during a download
 	// names the file it could not write and nothing else. What to do about it
-	// follows, unless the run was interrupted, in which case nothing was printed,
-	// or asked for JSON, whose failure document is the last line it writes.
+	// follows, unless the run was interrupted or asked for JSON, whose failure
+	// document is the last line it writes.
 	const isInterrupted = Exit.isFailure(exit) && Cause.hasInterrupts(exit.cause);
 	if (isFull && !isInterrupted && !jsonRequested(options.args)) {
 		options.write(fullGuidance(options.command.name, options.args));
@@ -176,7 +172,7 @@ export const run = async (options: RunOptions): Promise<RunResult> => {
 		return { outcome: RunOutcome.Completed, exitCode: requestedExitCode, hasRun, failure };
 	}
 
-	// Ctrl-C, and nothing to report: the run ended because somebody ended it.
+	// The prompt reports closed input itself.
 	if (Cause.hasInterrupts(exit.cause)) {
 		return { outcome: RunOutcome.Interrupted, exitCode: ExitCode.Interrupted, hasRun };
 	}

@@ -12,6 +12,8 @@ import { announcePlatform, Tty } from "@packall/cli-core";
 export type Writer = (text: string) => void;
 
 export type ConsoleOptions = {
+	readonly env?: Readonly<Record<string, string | undefined>> | undefined;
+	readonly stdinAvailable?: boolean | undefined;
 	/** Arguments, as they would follow `packall` on a command line. */
 	readonly args: ReadonlyArray<string>;
 	/** stderr — streamed to the screen as it is written. */
@@ -87,10 +89,7 @@ export const layerStdio = (options: ConsoleOptions): Layer.Layer<Stdio.Stdio> =>
  * code is kept, because it is the CLI's own answer to "did this work" and the
  * shell's `$?` should be that answer rather than a guess made outside it.
  *
- * `canPrompt` is the *other* question — may this stream be read from — and it
- * is true for the same reason: the session hands the keyboard to a prompt for
- * as long as one is on screen, so the CLI's questions are asked and answered
- * here exactly as they are at a workstation. See `layerTerminal`.
+ * A shell command with input of its own cannot borrow the keyboard.
  *
  * `platform` is what this host calls itself, and saying it is not decorative:
  * `announcePlatform` is what keeps those questions from throwing. See its own
@@ -105,7 +104,8 @@ export const layerTty = (options: ConsoleOptions): Layer.Layer<Tty, never, Path.
 
 			return {
 				isInteractive: true,
-				canPrompt: true,
+				canPrompt: options.stdinAvailable ?? true,
+				env: options.env,
 				platform: PLATFORM,
 				columns: options.columns,
 				write: options.write,

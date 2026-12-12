@@ -1,5 +1,4 @@
-import type { Command } from "effect/cli";
-import { Prompt } from "effect/cli";
+import type { Command, Prompt } from "effect/cli";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 
@@ -13,6 +12,8 @@ import type {
 } from "@packall/core";
 import { ecosystemOf, formatSize, parsePlatformTarget, platformTargets } from "@packall/core";
 import type { Config } from "../config.js";
+import { mayAsk } from "../modes.js";
+import { multiSelect } from "./choice.js";
 
 /**
  * The platforms the resolved packages are published for, as each package's
@@ -50,14 +51,12 @@ const asksAboutSize = (files: PlatformFiles | undefined, config: Config): boolea
  * something can be asked, and `--platform` has not named the platforms.
  */
 export const asksPlatforms = (
-	config: Pick<Config, "interactive" | "yes" | "json" | "platform">,
+	config: Pick<Config, "interactive" | "yes" | "json" | "platform" | "dryRun" | "nonInteractive">,
 	aboutSize: boolean,
 	interactive: boolean,
 ): boolean =>
 	(config.interactive || aboutSize) &&
-	interactive &&
-	!config.yes &&
-	!config.json &&
+	mayAsk(config, interactive) &&
 	config.platform.length === 0;
 
 const sizeQuestion = (files: PlatformFiles): string =>
@@ -102,9 +101,9 @@ export const narrowedTo = (
  * Asked when the platform-specific files exceed the size threshold's default
  * and no threshold was given, or when `--interactive` is on, each choice with
  * what the bundle would hold narrowed to it. Never when `--platform` was
- * given, under `--yes` or `--json`, where nothing can be asked, or when there
- * are fewer than two platforms to choose between. Answering with every
- * platform, or none, is the same as not narrowing.
+ * given, during a dry run, with prompts disabled, or when fewer than two
+ * platforms are available. Selecting every platform or none keeps the
+ * current filter.
  */
 export const choosePlatforms = (
 	resolution: Resolution,
@@ -126,26 +125,12 @@ export const choosePlatforms = (
 				: availablePlatforms(resolution, ecosystems);
 		if (available.length < 2) return unasked;
 
-		const chosen = yield* Prompt.run(
-			Prompt.MultiSelect<string>({
-				message:
-					aboutSize && files !== undefined
-						? sizeQuestion(files)
-						: `${available.length} platforms are present in this closure. Bundle which?`,
-				choices: platformChoices(available, measured),
-			}),
-		).pipe(
-			Effect.map(Option.some),
-			// Ctrl-C, or no terminal after all, declines the question: the run
-			// carries on with every platform, and still warns about their size.
-			Effect.orElseSucceed(() => Option.none<Array<string>>()),
-		);
-
-		return Option.match(chosen, {
-			onNone: () => unasked,
-			onSome: (picked) => ({
-				platforms: narrowedTo(picked, available, current),
-				askedAboutSize: aboutSize,
-			}),
+		const chosen = yield* multiSelect<string>({
+			message:
+				aboutSize && files !== undefined
+					? sizeQuestion(files)
+					: `${available.length} platforms are present in this closure. Bundle which?`,
+			choices: platformChoices(available, measured),
 		});
+		return { platforms: narrowedTo(chosen, available, current), askedAboutSize: aboutSize };
 	});

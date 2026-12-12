@@ -157,17 +157,16 @@ never touched.
 **FR-15 — Overwrite policy.** ✅
 `--force` replaces, `--no-force` refuses, and omitting it asks once per colliding file —
 because the answer genuinely differs per file when refreshing one package in a directory
-holding a dozen. "Always" switches the rest of the run. `--force-spec` names specs to
-replace regardless.
+holding a dozen. Enter keeps the existing file. Replacing it or all remaining files
+requires an explicit selection. `--force-spec` names specs to replace regardless.
 
 For `dir` and `flat`, keeping `bundle-manifest.json` skips the whole bundle. The prompt
 states this consequence. The run asks no more overwrite questions, leaves the output tree
 untouched and exits successfully with no written paths. Keeping only `IMPORT.md` preserves
 the guide while the rest of the bundle is written.
 
-With nothing to ask _with_ — `--yes`, `--json`, or no TTY — this **falls back to refusing
-rather than overwriting**. Silently replacing a bundle somebody is about to carry through an
-airlock is not a good default for a machine.
+Without prompts the command refuses a collision unless `--force` or `--force-spec` covers
+it. `--yes` keeps its original meaning of taking defaults.
 
 `--out` defaults to the current directory and guards the files a run would overwrite, not
 whether the directory is occupied, so an output directory can accumulate bundles.
@@ -228,9 +227,10 @@ registry and a working tool, not a stack trace.
 ### Reporting and interaction
 
 **FR-3 — Progress reporting in two modes.** ✅
-Chosen from whether stderr is a TTY: **interactive** is one line redrawn in place with a
-spinner, bar, counts, byte totals, elapsed clock and ETA; **plain** is one line per
-milestone, no control characters, safe to pipe into a CI log.
+A live line on stderr shows a spinner, counts, bytes, elapsed time and ETA. Plain
+progress writes one line per milestone. Use it for CI, redirected input or diagnostics,
+non-interactive runs, `TERM=dumb`, `--accessible` and terminals under 80 columns. Color
+is independent of motion. `--no-color` and nonempty `NO_COLOR` disable styling.
 
 The interactive line is redrawn **on a timer as well as on events**, because the waits worth
 reassuring somebody about are exactly the ones that emit no events — the preflight check
@@ -238,8 +238,11 @@ against a dead registry produces nothing at all for ten seconds. A still line is
 indistinguishable from a hung process.
 
 **FR-16 — The tool asks when the answer is not knowable in advance.** ✅
-Three questions, each asked only when it would matter:
+Questions need terminal stdin and stderr. Piped stdout can still carry a result while
+stderr shows questions. CI, JSON, dry runs, `--yes` and `--non-interactive` never ask.
+A terminal without redraws offers numbered choices. The wizard requires redraws.
 
+- **Lockfile**, under `--interactive` when the manifest has a lockfile candidate.
 - **Layout**, above `--layout-threshold` archives or at 2× duplication. Not gated behind
   `--interactive`. Passing `--layout-threshold N` switches at N without asking; omitting it
   asks at 20; `0` does neither.
@@ -248,10 +251,12 @@ Three questions, each asked only when it would matter:
 - **Overwrites**, per FR-15.
 
 Never prompt when the user was explicit, when nothing is listening, or when the saving would
-be negligible. Ctrl-C at a question **declines it and lets the run carry on** rather than
-killing the run.
+be negligible. At a live question, Ctrl-C, standalone Escape, explicit cancellation or
+end of input before submission stops the whole run with exit `130`. An ended input stream
+gets a brief explanation on stderr. No tentative answers are applied. A submitted empty
+line accepts the displayed default. A terminal I/O failure exits `1`.
 
-**FR-17 — `--dry-run` resolves and reports without downloading.** ✅
+**FR-17 — `--dry-run` resolves and reports without prompting or writing outputs.** ✅
 Prints the equivalent non-interactive command, so an exploratory run can be kept.
 
 **FR-18 — `--json` emits a machine-readable summary on stdout.** ✅
@@ -497,7 +502,7 @@ help document goes to `Console.log`, the `ERROR` block after a bad flag to `Cons
 sending both to one stream either hides the complaint or puts it inside `> help.txt`.
 `exit` sets an exit code rather than killing the process, so pending writes still flush —
 killing it truncates the very error message that explains what went wrong. A command line or
-input that cannot start a run exits `2`, any other failure `1`, Ctrl-C `130`, and the browser
+input that cannot start a run exits `2`, any other failure `1`, cancellation `130`, and the browser
 runner exits with the same codes.
 
 **NFR-9 — Each package is downloaded exactly once.** ✅

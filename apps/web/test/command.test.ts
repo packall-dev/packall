@@ -61,6 +61,9 @@ const startingValues: ReadonlyArray<[FlagKey, unknown]> = [
 	["json", false],
 	["quiet", false],
 	["interactive", false],
+	["nonInteractive", false],
+	["accessible", false],
+	["color", true],
 	["yes", false],
 ];
 

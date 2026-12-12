@@ -150,7 +150,7 @@ export const npmPlugin = definePlugin({
 					npmrc: loaded.config,
 					requestTimeoutMs: config.timeout,
 					retry: {
-						maxRetries: Math.max(0, config.retries),
+						maxRetries: config.retries,
 						baseDelayMs: 400,
 						maxDelayMs: 5_000,
 					},

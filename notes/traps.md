@@ -349,14 +349,17 @@ anything else exits 1.
 The help document goes to `log`, the `ERROR` block after a bad flag to `error`. Sending both
 to the screen hides the complaint; sending both to stdout puts it inside `> help.txt`.
 
-### A prompt that goes wrong looks exactly like a prompt that was declined
+### Ctrl-C at a prompt arrives as a key
 
-`Prompt.run` maps _every_ failure to `QuitError`, and both `chooseLayout` and
-`resolveOverwrites` answer that with `orElseSucceed` — deliberately, because Ctrl-C at a
-question should not take the run down. The consequence is that a `Terminal` layer that fails,
-or a queue nothing ever feeds, produces a run that quietly takes the default and says nothing
-at all. There is no error to read, which is why the key names are tested against bytes rather
-than eyeballed.
+Node's raw mode sends Ctrl-C as a key instead of a signal. NodeTerminal ends its key
+queue on Ctrl-C, Ctrl-D, standalone Escape or EOF. The browser terminal ends its queue on
+the same keys. Arrow keys arrive as one decoded sequence.
+
+`Prompt.run` reports an ended queue as `QuitError`. Taking a default on that path once
+silently picked the first of several lockfiles. Only a submitted answer can choose one.
+The built-in wizard catches `QuitError` and reports success, so the command observes the
+exit of the scoped input reader before the wizard handles it. A terminal defect, such as
+failure to acquire the keyboard, still fails the run.
 
 ### `UserInput.input` must be absent for a key that is not a character
 
@@ -366,9 +369,8 @@ the table is not.
 
 ### A prompt abandoned with Ctrl-C leaves its last frame on the screen
 
-The next line of output continues on the same row. That is Effect's own behaviour — the
-loop's `ensuring` shows the cursor and clears nothing — so it happens at a workstation too,
-and correcting it in the browser would make the page differ from the CLI.
+Effect's prompt loop restores the cursor without clearing the frame. Start the message
+about closed input on a new line so it does not run into the last question.
 
 ---
 

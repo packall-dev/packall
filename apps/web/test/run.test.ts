@@ -1,7 +1,8 @@
 import { InMemoryFs } from "just-bash/browser";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { bundleCommand } from "@packall/cli";
+import { decodeKeys } from "../src/features/runner/shell/keys";
 import { run } from "../src/lib/browser";
 
 const HOME = "/home/user";
@@ -27,6 +28,12 @@ const registry = (size: number): typeof globalThis.fetch => {
 	};
 };
 
+// Effect caches its default fetch reference. Forward each request to this test’s registry.
+let respond: typeof globalThis.fetch;
+const forward: typeof globalThis.fetch = (input, init) => respond(input, init);
+beforeEach(() => {
+	vi.stubGlobal("fetch", forward);
+});
 afterEach(() => {
 	vi.unstubAllGlobals();
 });
@@ -36,7 +43,7 @@ afterEach(() => {
  * `capacity` bytes.
  */
 const runTiny = async (capacity: number, flags: ReadonlyArray<string> = []) => {
-	vi.stubGlobal("fetch", registry(1_000));
+	respond = registry(1_000);
 	const fileSystem = new InMemoryFs(undefined, { maxTotalBytes: capacity });
 	await fileSystem.mkdir(HOME, { recursive: true });
 	let printed = "";
@@ -56,6 +63,40 @@ const runTiny = async (capacity: number, flags: ReadonlyArray<string> = []) => {
 
 	return { exitCode: result.exitCode, printed, stdout };
 };
+
+it("interrupts a download with exit 130 and releases its staging tree", async () => {
+	const controller = new AbortController();
+	const fileSystem = new InMemoryFs();
+	await fileSystem.mkdir(HOME, { recursive: true });
+	const fetch = registry(1000);
+	let staging: Array<string> = [];
+	respond = async (input, init) => {
+		const url = input instanceof Request ? input.url : String(input);
+		if (url === TARBALL) {
+			staging = await fileSystem.readdir("/tmp");
+			controller.abort();
+		}
+		return fetch(input, init);
+	};
+	let stdout = "";
+	const result = await run({
+		command: bundleCommand,
+		args: ["tiny"],
+		fileSystem,
+		cwd: HOME,
+		columns: 80,
+		rows: 24,
+		signal: controller.signal,
+		input: { acquire: () => () => {} },
+		write: () => {},
+		writeOut: (text) => void (stdout += text),
+	});
+	expect.soft(staging).toHaveLength(1);
+	expect.soft(result.exitCode).toBe(130);
+	expect.soft(stdout).toBe("");
+	expect.soft(await fileSystem.readdir("/tmp")).toEqual([]);
+	expect.soft(await fileSystem.readdir(HOME)).toEqual([]);
+});
 
 it("says what to do after a run that filled the tab's filesystem", async () => {
 	const { exitCode, printed } = await runTiny(1_500);
@@ -102,6 +143,9 @@ const runRefused = async (args: ReadonlyArray<string>) => {
 	await fileSystem.mkdir(HOME, { recursive: true });
 	let stdout = "";
 	let stderr = "";
+	const acquire = vi.fn<() => never>(() => {
+		throw new Error("Unexpected prompt");
+	});
 
 	const result = await run({
 		command: bundleCommand,
@@ -110,13 +154,131 @@ const runRefused = async (args: ReadonlyArray<string>) => {
 		cwd: HOME,
 		columns: 80,
 		rows: 24,
-		input: { acquire: () => () => {} },
+		input: { acquire },
 		write: (text) => void (stderr += text),
 		writeOut: (text) => void (stdout += text),
 	});
 
-	return { ...result, stdout, stderr };
+	return { ...result, stdout, stderr, acquire };
 };
+
+it("reports a broken keyboard as a failure rather than a cancellation", async () => {
+	const result = await run({
+		command: bundleCommand,
+		args: ["--wizard"],
+		fileSystem: new InMemoryFs(),
+		cwd: HOME,
+		columns: 100,
+		rows: 24,
+		input: {
+			acquire: () => {
+				throw new Error("Keyboard failed");
+			},
+		},
+		write: () => {},
+		writeOut: () => {},
+	});
+	expect.soft(result.exitCode).toBe(1);
+	expect.soft(result.hasRun).toBe(false);
+});
+
+it("keeps the version on stdout even with --wizard", async () => {
+	const result = await runRefused(["--wizard", "-v"]);
+	expect.soft(result.exitCode).toBe(0);
+	expect.soft(result.stdout).toMatch(/\d+\.\d+\.\d+/);
+	expect.soft(result.stderr).toBe("");
+});
+
+it("shows help without starting a wizard or running the command", async () => {
+	const result = await runRefused(["--wizard", "--help", "--json"]);
+	expect.soft(result.exitCode).toBe(0);
+	expect.soft(result.stdout).toContain("--wizard");
+	expect.soft(result.stderr).toBe("");
+	expect.soft(result.hasRun).toBe(false);
+});
+
+it.each([
+	"--non-interactive",
+	"--yes",
+	"--y",
+	"--y=true",
+	"-y",
+	"-y=true",
+	"-qy",
+	"-yc 2",
+	"-y -c 2",
+	"-ys ms",
+	"-yc=2",
+	"--dry-run",
+	"--accessible",
+])("refuses the redraw-only wizard under %s", async (flag) => {
+	const result = await runRefused(["--wizard", ...flag.split(" ")]);
+	expect.soft(result.acquire).not.toHaveBeenCalled();
+	expect.soft(result.exitCode).toBe(2);
+	expect.soft(result.hasRun).toBe(false);
+	expect.soft(result.stderr).toContain("Omit --wizard");
+	expect.soft(result.stderr).not.toContain("\u001b[2K");
+});
+
+it.each([
+	{ args: ["--no-color"], env: {}, answer: "\t\r", hasRun: false },
+	{ args: [], env: { NO_COLOR: "1" }, answer: "\t\t\r", hasRun: true },
+])(
+	"shows the active wizard answer without color for $args $env",
+	async ({ args, env, answer, hasRun }) => {
+		let stderr = "";
+		let stdout = "";
+		const result = await run({
+			command: bundleCommand,
+			args: ["--wizard", "--concurrency", "0", ...args],
+			env,
+			fileSystem: new InMemoryFs(),
+			cwd: HOME,
+			columns: 80,
+			rows: 24,
+			input: {
+				acquire: (sink) => {
+					const keys = stderr.includes("Command ready") ? answer : "\r";
+					for (const key of decodeKeys(keys)) sink.key(key);
+					return () => {};
+				},
+			},
+			write: (text) => void (stderr += text),
+			writeOut: (text) => void (stdout += text),
+		});
+		const frames = stderr.split("Run this command?").slice(1);
+		expect.soft(frames[0]).toContain("> yes / no");
+		expect.soft(frames[1]).toContain("yes / > no");
+		expect.soft(frames.at(-1)).toContain(hasRun ? "> yes / no" : "yes / > no");
+		expect.soft(stderr).not.toMatch(/\[[\d;]*m/u);
+		expect.soft(stdout).toBe("");
+		expect.soft(result.hasRun).toBe(hasRun);
+		expect.soft(result.exitCode).toBe(hasRun ? 2 : 0);
+	},
+);
+
+it("writes only the failure document when --json excludes the wizard", async () => {
+	const result = await runRefused(["--wizard", "--json"]);
+	expect.soft(result.exitCode).toBe(2);
+	expect.soft(result.stdout).toBe("");
+	expect.soft(JSON.parse(result.stderr)).toMatchObject({
+		ok: false,
+		error: { code: "invalid_value", message: expect.stringContaining("Omit --wizard") },
+	});
+});
+
+it.each(["0", "-1", "2147483648", "1.5", "9007199254740992", "NaN"])(
+	"rejects timeout %s before fetching",
+	async (value) => {
+		const fetch = vi.fn<typeof globalThis.fetch>();
+		respond = fetch;
+		const result = await runRefused(["tiny", "--json", "--timeout", value]);
+		expect.soft(result.exitCode).toBe(2);
+		expect.soft(result.stdout).toBe("");
+		expect.soft(JSON.parse(result.stderr).error.message).toContain("--timeout");
+		expect.soft(fetch).not.toHaveBeenCalled();
+	},
+);
 
 it("exits 2 for a flag the parser refuses, as the installed command does", async () => {
 	const { exitCode, hasRun, stdout, stderr } = await runRefused(["tiny", "--layout", "nonsense"]);

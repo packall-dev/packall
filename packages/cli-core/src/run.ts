@@ -1,3 +1,4 @@
+import { TerminalCapabilities } from "effect/cli";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -29,15 +30,16 @@ import { cliConfig } from "./configs/cli.config.js";
 import { ForceMode } from "./enums/force-mode.js";
 import { describeFailure, exitCodeOf, failureDocument } from "./failure.js";
 import { redactCredentials, redactText } from "./format.js";
-import { InputError } from "./input/input-error.js";
+import { validateNumbers } from "./input/numbers.js";
 import { parsePlatforms } from "./input/platforms.js";
 import { collectInput } from "./input/specs.js";
+import { resolveModes } from "./modes.js";
 import type { RunOutputs } from "./outputs.js";
 import { existingOutputs, replacedArtifacts, SkipReason } from "./outputs.js";
 import type { BundleCommandInput, RegistryBackend } from "./plugin.js";
 import { defaultPlugin, ownedDescriptors, usedEcosystems } from "./plugin.js";
 import { chooseLayout } from "./prompts/layout.js";
-import { resolveOverwrites, parseForce } from "./prompts/overwrite.js";
+import { planOverwrites, parseForce } from "./prompts/overwrite.js";
 import { choosePlatforms } from "./prompts/platforms.js";
 import { ProgressRenderer } from "./renderer.js";
 import {
@@ -86,7 +88,21 @@ const printArtifactPaths = (tty: Tty.Service, result: BundleResult, absolute: bo
  * Runs `command` with the flags in `config`. Its plugins supply each
  * ecosystem's rules and its registry backend.
  */
-export const run = <Requirements>(config: Config, command: BundleCommandInput<Requirements>) => {
+export const run = <Requirements>(config: Config, command: BundleCommandInput<Requirements>) =>
+	Effect.flatMap(Tty, (tty) => {
+		const modes = resolveModes(config, tty);
+		return bundle(config, command, tty, modes).pipe(
+			Effect.provideService(TerminalCapabilities.TerminalCapabilities, modes.capabilities),
+		);
+	});
+
+const bundle = <Requirements>(
+	config: Config,
+	command: BundleCommandInput<Requirements>,
+	tty: Tty.Service,
+	{ json, capabilities }: ReturnType<typeof resolveModes>,
+) => {
+	const consent = parseForce(config.force, config.forceSpec);
 	// A spec with no prefix, and a lockfile's packages, belong to this plugin's
 	// ecosystem.
 	const primary = defaultPlugin(command, config.ecosystem);
@@ -109,15 +125,11 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 	let planWarnings: ReadonlyArray<string> = [];
 
 	return Effect.gen(function* () {
-		const tty = yield* Tty;
-		// Two questions, not one. `interactive` is about the output stream — may
-		// the renderer repaint a line — and `canPrompt` is about the input one.
-		// A browser terminal answers yes and no; `< /dev/null` answers no and no.
-		const interactive = tty.isInteractive && !config.json;
-		const canPrompt = interactive && tty.canPrompt;
+		yield* validateNumbers(config);
+		const { canPrompt } = capabilities;
 		const renderer = new ProgressRenderer({
-			interactive,
-			quiet: config.quiet || config.json,
+			interactive: capabilities.canAnimate,
+			quiet: config.quiet || json,
 			write: tty.write,
 			columns: tty.columns,
 			// So the preflight line can count towards its deadline rather than just
@@ -134,7 +146,7 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 			canPrompt,
 			ecosystemsFor(allPlatforms),
 			[primary, ...others],
-			config.json ? (warning) => void inputWarnings.push(warning) : undefined,
+			json ? (warning) => void inputWarnings.push(warning) : undefined,
 		);
 		const { fileSettings } = input;
 		const platforms = yield* parsePlatforms(config.platform, command.ecosystems);
@@ -159,15 +171,6 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 		};
 		const skipped = skippedIn(runEcosystems);
 		const specs = applyingIn(runEcosystems);
-		const threshold = Option.getOrUndefined(config.platformThreshold);
-		if (threshold !== undefined && threshold < 0) {
-			return yield* Effect.fail(
-				new InputError(
-					`--platform-threshold takes a number of megabytes, 0 or more, and was given ${threshold}. ` +
-						"Pass 0 to keep every platform without a limit.",
-				),
-			);
-		}
 
 		// Each ecosystem the input names fetches from a registry backend of its
 		// own, and only those backends are built. A lockfile's packages are the
@@ -230,7 +233,7 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 		earlyWarnings = [...inputWarnings, ...configured];
 		printBeforeWork(tty, config, backends, configured);
 		const noteSkipped = (skippedSpecs: ReadonlyArray<PackageSpec>) => {
-			if (config.json) return;
+			if (json) return;
 			for (const spec of skippedSpecs) {
 				tty.write(
 					`  note: ${spec.raw} applies in none of the environments the run resolves for — skipped\n`,
@@ -244,7 +247,7 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 			allVersions: config.allVersions,
 			maxVersions: Option.getOrUndefined(config.maxVersions),
 			includePrerelease: config.includePrerelease,
-			concurrency: Math.max(1, config.concurrency),
+			concurrency: config.concurrency,
 			registryFallback: config.registryFallback,
 			layout: Option.getOrElse(config.layout, (): Layout => Layout.PerSpec),
 			outDir: config.out,
@@ -252,9 +255,9 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 			dryRun: config.dryRun,
 			verifyIntegrity: config.verify,
 			platformThreshold: Option.getOrUndefined(config.platformThreshold),
-			// Settled properly by `resolveOverwrites` once the resolution is known;
+			// Settled properly by `planOverwrites` once the resolution is known;
 			// this is only the starting point.
-			force: parseForce(config.force, config.forceSpec).global === ForceMode.All,
+			force: consent.global === ForceMode.All,
 			toolVersion: cliConfig.version,
 		};
 
@@ -317,7 +320,7 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 
 			const layout = yield* chooseLayout(resolution, config, narrowed.layout, canPrompt);
 			settled = { ...narrowed, layout };
-			const overwrite = yield* resolveOverwrites(resolution, settled, config, canPrompt);
+			const overwrite = yield* planOverwrites(resolution, settled, consent, canPrompt);
 			settled = { ...settled, ...overwrite };
 			if (!settled.dryRun) existing = yield* existingOutputs(resolution, settled, tty.path);
 			return yield* bundleResolved(resolution, settled);
@@ -346,7 +349,7 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 		};
 
 		yield* Effect.sync(() => {
-			if (config.json) {
+			if (json) {
 				tty.writeOut(
 					`${toJson(
 						result,
@@ -427,8 +430,8 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 						maxVersions: Option.getOrUndefined(config.maxVersions),
 						includePrerelease: settled.includePrerelease,
 						verify: settled.verifyIntegrity,
-						force: parseForce(config.force, config.forceSpec).global,
-						forceSpecs: parseForce(config.force, config.forceSpec).specs,
+						force: consent.global,
+						forceSpecs: consent.specs,
 						registries: registries.map(({ shown }) => shown),
 						registryFallback: config.registryFallback,
 						archiveName: Option.getOrUndefined(config.archiveName),
@@ -442,15 +445,14 @@ export const run = <Requirements>(config: Config, command: BundleCommandInput<Re
 		// Failures are reported in our own vocabulary rather than as a fiber dump.
 		// Somebody debugging a proxy at 6pm needs the host name, not a stack trace.
 		Effect.catch((error) =>
-			Effect.gen(function* () {
-				const tty = yield* Tty;
+			Effect.sync(() => {
 				// A refusal names the narrowings beside `--platform` that only the
 				// plugins know.
 				const shown =
 					error instanceof PlatformThresholdError
 						? error.withNarrowings(narrowingsFor(command, error.files.ecosystems))
 						: error;
-				if (config.json) {
+				if (json) {
 					const warnings = [
 						...planWarnings,
 						...earlyWarnings,

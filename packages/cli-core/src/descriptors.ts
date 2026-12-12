@@ -18,6 +18,7 @@ import {
 	prodDescription,
 	specsDescription,
 } from "./help.js";
+import { MAX_TIMEOUT_MS } from "./input/numbers.js";
 
 /**
  * Above this many archives, per-spec means importing a lot of separate
@@ -180,7 +181,7 @@ const runDescriptorsFor = (help: CommandHelp) =>
 			name: "layout-threshold",
 			metavar: "N",
 			description:
-				`Switch to --layout single above N archives, or at 2x duplication, without asking. ` +
+				`Switch to --layout single above N archives (N must be nonnegative), or at 2x duplication, without asking. ` +
 				`Omit to be asked instead at ${DEFAULT_LAYOUT_PROMPT_THRESHOLD}; pass 0 to neither ask nor switch`,
 			group: FlagGroup.Output,
 			type: { _tag: "Integer", default: undefined },
@@ -202,7 +203,8 @@ const runDescriptorsFor = (help: CommandHelp) =>
 		maxVersions: {
 			name: "max-versions",
 			metavar: "N",
-			description: "With --all-versions, keep at most the N newest matching versions",
+			description:
+				"With --all-versions, keep at most the N newest matching versions (at least 1)",
 			group: FlagGroup.Selection,
 			type: { _tag: "Integer", default: undefined },
 			dependsOn: { flag: "all-versions", value: true },
@@ -232,7 +234,7 @@ const runDescriptorsFor = (help: CommandHelp) =>
 			name: "platform-threshold",
 			metavar: "MB",
 			description:
-				`Refuse a bundle whose platform-specific files are known to exceed MB megabytes, naming the platforms that fit; upper bounds alone only warn. ` +
+				`Refuse a bundle whose platform-specific files are known to exceed MB megabytes (MB must be nonnegative), naming the platforms that fit; upper bounds alone only warn. ` +
 				`Omit to be asked which platforms to keep above ${DEFAULT_PLATFORM_THRESHOLD} MB, or warned where nothing can be asked; pass 0 for no limit and no warning`,
 			group: FlagGroup.Selection,
 			type: { _tag: "Integer", default: undefined },
@@ -266,15 +268,15 @@ const runDescriptorsFor = (help: CommandHelp) =>
 		timeout: {
 			name: "timeout",
 			metavar: "MS",
-			description:
-				"Ceiling on every network wait: connecting, the preflight check, and each request. Prevents an unreachable registry hanging the run",
+			description: `Allow 1 to ${MAX_TIMEOUT_MS} milliseconds for each connection, preflight check and request to respond`,
 			group: FlagGroup.Registry,
 			type: { _tag: "Integer", default: 10_000 },
 		},
 		retries: {
 			name: "retries",
 			metavar: "N",
-			description: "Retries for transient failures (5xx, 429, dropped connections)",
+			description:
+				"Retries for transient failures (5xx, 429, dropped connections). Use 0 or more",
 			group: FlagGroup.Registry,
 			type: { _tag: "Integer", default: 3 },
 		},
@@ -282,13 +284,13 @@ const runDescriptorsFor = (help: CommandHelp) =>
 			name: "concurrency",
 			alias: "c",
 			metavar: "N",
-			description: "Simultaneous registry requests",
+			description: "Simultaneous registry requests (at least 1)",
 			group: FlagGroup.Registry,
 			type: { _tag: "Integer", default: 10 },
 		},
 		dryRun: {
 			name: "dry-run",
-			description: "Resolve and report what would be bundled without writing a bundle",
+			description: "Resolve and report without prompting or writing a bundle",
 			group: FlagGroup.Other,
 			type: { _tag: "Boolean", default: false },
 		},
@@ -310,7 +312,7 @@ const runDescriptorsFor = (help: CommandHelp) =>
 		force: {
 			name: "force",
 			description:
-				"Replace any existing output file. --no-force refuses instead. Omit to be asked per file",
+				"Replace any existing output file. --no-force refuses. Omit to ask per file when possible",
 			group: FlagGroup.Output,
 			type: { _tag: "Boolean", default: undefined },
 		},
@@ -324,7 +326,7 @@ const runDescriptorsFor = (help: CommandHelp) =>
 			name: "force-spec",
 			metavar: "SPEC",
 			description:
-				"Always replace these specs, whatever --force says about the rest, e.g. --force-spec tsdown esbuild@0.21.5",
+				"Always replace these specs, whatever --force says about the rest, e.g. --force-spec tsdown,esbuild@0.21.5",
 			group: FlagGroup.Output,
 			type: { _tag: "TextList" },
 		},
@@ -351,15 +353,36 @@ const runDescriptorsFor = (help: CommandHelp) =>
 		interactive: {
 			name: "interactive",
 			alias: "i",
-			description:
-				"Choose from what the resolution actually found — platforms, layout — instead of guessing flags up front",
+			description: "Ask which lockfile and platforms to use when questions are available",
 			group: FlagGroup.Other,
 			type: { _tag: "Boolean", default: false },
+		},
+		nonInteractive: {
+			name: "non-interactive",
+			description:
+				"Never prompt. Existing files still need --force or --force-spec to replace them",
+			group: FlagGroup.Other,
+			type: { _tag: "Boolean", default: false },
+		},
+		accessible: {
+			name: "accessible",
+			description:
+				"Show plain progress lines and numbered choices without redrawing the screen",
+			group: FlagGroup.Other,
+			type: { _tag: "Boolean", default: false },
+		},
+		color: {
+			name: "color",
+			description:
+				"Use terminal colors where supported. --no-color removes styling and keeps animation",
+			group: FlagGroup.Other,
+			type: { _tag: "Boolean", default: true },
 		},
 		yes: {
 			name: "yes",
 			alias: "y",
-			description: "Never prompt; take the default for any question",
+			description:
+				"Take defaults without prompting, like --non-interactive. Grants no overwrite permission",
 			group: FlagGroup.Other,
 			type: { _tag: "Boolean", default: false },
 		},

@@ -73,7 +73,7 @@ export const ExitCode = {
 	Failure: 1,
 	/** The command line, or a spec, could not make a run. */
 	Usage: 2,
-	/** Ctrl-C stopped the run. */
+	/** The user cancelled the run or input ended during a question. */
 	Interrupted: 130,
 } as const;
 

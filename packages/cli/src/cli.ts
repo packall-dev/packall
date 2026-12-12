@@ -1,6 +1,9 @@
-import { Command } from "effect/cli";
+import * as Effect from "effect/Effect";
+import * as Stdio from "effect/Stdio";
 
-import { cliConfig } from "@packall/cli-core";
+import { runCommand } from "@packall/cli-core";
 import { bundleCommand } from "./commands.js";
 
-export const cli = Command.run(bundleCommand, { version: cliConfig.version });
+export const cli = Stdio.Stdio.use(({ args }) =>
+	Effect.flatMap(args, (argv) => runCommand(bundleCommand, argv)),
+);

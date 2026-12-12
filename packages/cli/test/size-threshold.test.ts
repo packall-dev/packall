@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -15,7 +15,7 @@ import { Npmrc } from "@packall/npm/command";
 import { SIMPLE_JSON } from "@packall/pypi";
 import { pypibCommand } from "@packall/pypi/command";
 import { bundleCommand } from "../src/commands.js";
-import { key, printedBy } from "./printed-by.js";
+import { key, streamsOf } from "./printed-by.js";
 
 const RC = "https://rc.example/";
 const MB = 1_000_000;
@@ -106,7 +106,7 @@ const run = async (
 		return Effect.succeed(HttpClientResponse.fromWeb(request, answer));
 	});
 
-	const printed = await printedBy(
+	const streams = await streamsOf(
 		command,
 		argv,
 		Layer.mergeAll(
@@ -128,7 +128,7 @@ const run = async (
 		),
 		keys,
 	);
-	return { printed, ranges };
+	return { ...streams, ranges };
 };
 
 describe("the size threshold", () => {
@@ -225,24 +225,76 @@ describe("the size threshold", () => {
 			"--platform-threshold",
 			"-5",
 		]);
-		expect
-			.soft(printed)
-			.toContain("--platform-threshold takes a number of megabytes, 0 or more");
+		expect.soft(printed).toContain("--platform-threshold takes an integer, 0 or more");
 		expect.soft(ranges).toEqual([]);
 	});
 
 	describe("on a terminal that can ask", () => {
-		it("narrows to the platform chosen, plans again, and echoes it without a warning", async () => {
-			const { printed } = await run(["app@1.0.0", "--dry-run"], bundleCommand, true, [
-				key("down"),
-				key("down"),
-				key("space"),
-				key("enter"),
-			]);
-			expect.soft(printed).toContain("2 packages would be bundled");
-			expect.soft(printed).toContain("packall app@1.0.0 --platform linux-x64");
-			expect.soft(printed).not.toContain("warning:");
+		it("marks the focused item without color and bundles the selected platform", async () => {
+			const dir = await mkdtemp(join(tmpdir(), "packall-platform-"));
+			try {
+				const { printed, prompts } = await run(
+					["app@1.0.0", "--out", dir, "--no-color"],
+					bundleCommand,
+					true,
+					[key("down"), key("down"), key("space"), key("enter")],
+				);
+				const frames = prompts.split("Keep which platforms?").slice(1);
+				expect.soft(frames[0]).toContain(">Select All");
+				expect.soft(frames[1]).toContain(">Inverse Selection");
+				expect.soft(frames[2]).toContain(">linux-x64");
+				expect.soft(prompts).not.toMatch(/\[[\d;]*m/u);
+				expect.soft(printed).toContain("bin-linux@1.0.0");
+				expect.soft(printed).not.toContain("bin-win@1.0.0");
+			} finally {
+				await rm(dir, { recursive: true, force: true });
+			}
 		});
+
+		it.each([{ flags: [] }, { flags: ["--accessible"] }])(
+			"does not select every platform on EOF with $flags",
+			async ({ flags }) => {
+				const dir = await mkdtemp(join(tmpdir(), "packall-platform-"));
+				try {
+					const result = await run(
+						["app@1.0.0", "--out", dir, ...flags],
+						bundleCommand,
+						true,
+						[],
+					);
+					expect.soft(result.interrupted).toBe(true);
+					expect.soft(result.prompts).toContain("Keep which platforms?");
+					expect.soft(result.stdout).toBe("");
+					expect.soft(await readdir(dir)).toEqual([]);
+				} finally {
+					await rm(dir, { recursive: true, force: true });
+				}
+			},
+		);
+
+		it.each([
+			{ flags: [], keys: [key("down"), key("down"), key("space"), key("enter")] },
+			{ flags: ["--accessible"], keys: [key("1"), key(","), key("1"), key("enter")] },
+		])(
+			"narrows to the platform chosen with $flags and bundles it without a warning",
+			async ({ flags, keys }) => {
+				const dir = await mkdtemp(join(tmpdir(), "packall-platform-"));
+				try {
+					const { printed, prompts } = await run(
+						["app@1.0.0", "--out", dir, ...flags],
+						bundleCommand,
+						true,
+						keys,
+					);
+					expect.soft(prompts).toContain("Keep which platforms?");
+					expect.soft(printed).toContain("2 packages,");
+					expect.soft(printed).not.toContain("warning: the bundle");
+					expect.soft(printed).toContain("bin-linux@1.0.0");
+				} finally {
+					await rm(dir, { recursive: true, force: true });
+				}
+			},
+		);
 
 		it("says which of a file's requirements the platform chosen leaves out", async () => {
 			const dir = await mkdtemp(join(tmpdir(), "packall-size-threshold-"));
@@ -250,13 +302,13 @@ describe("the size threshold", () => {
 				const file = join(dir, "requirements.txt");
 				await writeFile(file, "demo==1.0\nwinonly==1.0; sys_platform == 'win32'\n");
 				const { printed } = await run(
-					["--file", file, "--python", "3.12", "--dry-run"],
+					["--file", file, "--python", "3.12", "--out", dir],
 					pypibCommand,
 					true,
 					[key("down"), key("down"), key("space"), key("enter")],
 				);
 
-				expect.soft(printed).toContain("--platform linux-x64");
+				expect.soft(printed).toContain("1 package,");
 				expect
 					.soft(printed)
 					.toContain(
@@ -267,8 +319,14 @@ describe("the size threshold", () => {
 			}
 		});
 
-		it("keeps every platform, and the warning, when the question gets no answer", async () => {
-			const { printed } = await run(["app@1.0.0", "--dry-run"], bundleCommand, true, []);
+		it("keeps every platform and warns without asking on a dry run", async () => {
+			const { printed, prompts } = await run(
+				["app@1.0.0", "--dry-run", "--interactive"],
+				bundleCommand,
+				true,
+				[],
+			);
+			expect.soft(prompts).toBe("");
 			expect.soft(printed).toContain("3 packages would be bundled");
 			expect.soft(printed).not.toContain("--platform linux-x64");
 			expect.soft(printed).toContain("warning: the bundle would hold 270 MB");

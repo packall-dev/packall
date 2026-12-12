@@ -55,7 +55,9 @@ $ packall --file package.json
 | `npm` · `pnpm` · `bun` | Require that manager's lockfile; fail if it is not there.                           |
 | _a path_               | Use exactly that file.                                                              |
 
-Under `--interactive` you are asked whether to pin the run to the lockfile it found.
+When prompts are available, `--interactive` asks which lockfile to use. Without prompts,
+including on a dry run, a single detected lockfile pins the run. If several match, choose
+one with `--lockfile`.
 
 To bundle what a lockfile pins without a `package.json` beside it, pass the lockfile
 itself. No detection is involved:
