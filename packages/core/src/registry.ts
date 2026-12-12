@@ -26,7 +26,8 @@ export type PackageDist = {
 	/**
 	 * The checksums a download is checked against, of which the engine uses the
 	 * strongest it can compute. A backend lists only the ones its registry
-	 * means to be checked. A file with none is reported as unverified.
+	 * means to be checked. A file with no supported checksum counts as
+	 * unverified even when verification is off.
 	 */
 	readonly hashes: ReadonlyArray<DistHash>;
 	/** The file's length in bytes, where the registry gives it. */

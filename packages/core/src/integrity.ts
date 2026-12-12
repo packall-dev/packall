@@ -24,6 +24,9 @@ export type IntegrityAlgorithm = keyof typeof digestAlgorithmByName;
 const isSupported = (algorithm: string): algorithm is IntegrityAlgorithm =>
 	Object.hasOwn(digestAlgorithmByName, algorithm);
 
+export const hasSupportedHash = (hashes: ReadonlyArray<DistHash>): boolean =>
+	hashes.some(({ algorithm }) => isSupported(algorithm));
+
 /** Computes the base64 digest of some bytes under one algorithm. */
 export const digestOf = (
 	data: Uint8Array,

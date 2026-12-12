@@ -23,12 +23,9 @@ import { diagnosticText } from "./utils/diagnostic-text.js";
 export type DownloadReport = {
 	/** Bytes written for each package, by package key: one number for each of its files, in the order of `dists`. */
 	readonly sizes: ReadonlyMap<PackageKey, ReadonlyArray<number>>;
-	/**
-	 * Keys of the packages with a file whose `hashes` is empty. A file with
-	 * only checksums the engine cannot compute is not counted.
-	 */
+	/** One key per package with a file lacking a supported checksum, even when verification is off. */
 	readonly unverified: ReadonlyArray<PackageKey>;
-	/** How many files of each package in `unverified` have an empty `hashes`. */
+	/** Number of such files in each package in `unverified`. */
 	readonly unverifiedFiles: ReadonlyMap<PackageKey, number>;
 	readonly totalBytes: number;
 };
@@ -73,6 +70,7 @@ export const downloadAll = (
 				const registry = yield* registryFor(pkg.ecosystem);
 				const bytes = yield* registry.download(pkg.manifest, dist, pkg.registry);
 
+				let verifiable: boolean;
 				if (options.verifyIntegrity) {
 					const result = yield* Integrity.verify(bytes, dist.hashes);
 					if (result._tag === "Mismatch") {
@@ -86,6 +84,7 @@ export const downloadAll = (
 							),
 						);
 					}
+					verifiable = result._tag === "Verified";
 					if (result._tag === "Unverifiable") {
 						const printed = formatPackage(pkg, options.ecosystems);
 						yield* Progress.emit({
@@ -93,6 +92,8 @@ export const downloadAll = (
 							message: `${alone ? printed : `${dist.filename} of ${printed}`} could not be verified (${diagnosticText(result.reason)})`,
 						});
 					}
+				} else {
+					verifiable = Integrity.hasSupportedHash(dist.hashes);
 				}
 
 				const relative = treePath(pkg, dist, options.ecosystems, options.nested);
@@ -119,7 +120,7 @@ export const downloadAll = (
 						),
 					);
 
-				return { bytes: bytes.byteLength, verifiable: dist.hashes.length > 0 } as const;
+				return { bytes: bytes.byteLength, verifiable } as const;
 			});
 
 		let completed = 0;

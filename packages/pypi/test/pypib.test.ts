@@ -1334,6 +1334,52 @@ describe("pypib diagnostics from registry metadata", () => {
 		},
 	);
 
+	it.each([true, false])(
+		"lists one package with two of three wheels unverified when verify=%s",
+		async (verify) => {
+			const wheel = new TextEncoder().encode("wheel");
+			const metadata = new TextEncoder().encode("Metadata-Version: 2.1\n");
+			const files = new Map<string, Uint8Array<ArrayBuffer>>();
+			const published = [{}, { md5: "abc" }, { md5: "abc", sha256: sha256(wheel) }];
+			const wheels = published.map((hashes, index) => {
+				const filename = `demo-1.0-${index + 1}-py3-none-any.whl`;
+				files.set(filename, wheel);
+				files.set(`${filename}.metadata`, metadata);
+				return {
+					filename,
+					url: `https://files.test/${filename}`,
+					hashes,
+					"core-metadata": true,
+				};
+			});
+			const page = JSON.stringify({
+				meta: { "api-version": "1.1" },
+				name: "demo",
+				files: wheels,
+			});
+			const { printed } = await pypib(
+				[
+					...argv,
+					"--layout",
+					"flat",
+					"--out",
+					dir,
+					"--json",
+					...(verify ? [] : ["--no-verify"]),
+				],
+				{ page, files },
+				[],
+			);
+			const summary = summaryOf(printed);
+
+			expect.soft(summary.unverified).toEqual(["demo==1.0 (2/3)"]);
+			expect.soft(summary.warnings).toHaveLength(verify ? 2 : 0);
+			expect(
+				summary.packages[0].files.map((file: { hashes: unknown }) => file.hashes),
+			).toEqual(published);
+		},
+	);
+
 	it("redacts unsupported hash warnings but keeps published hashes in JSON file entries", async () => {
 		const { printed, json, hashes } = await checksumRun("md5\u009b");
 		const message = `no supported algorithm in "md5\ufffd-abc\ufffd \ufffd ${redacted}"`;
