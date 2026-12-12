@@ -1133,7 +1133,7 @@ describe("what a script reads from a run", () => {
 	] as const)(
 		"%s suggests an accessible Simple API index on a PyPI refusal",
 		async (_, command, spec, registry) => {
-			const args = [spec, "--registry", registry + "?token=FAKE_QUERY", "--dry-run"];
+			const args = [spec, "--registry", registry + "?name=x y&token=FAKE_QUERY", "--dry-run"];
 			const text = await run(command, args);
 			const json = await run(command, [...args, "--json"]);
 			const { error } = failureOf(json.stderr);
@@ -1144,6 +1144,7 @@ describe("what a script reads from a run", () => {
 			for (const result of [text, json]) {
 				expect.soft(result.exits).toEqual([[1, "AuthenticationError"]]);
 				expect.soft(result.requests).toHaveLength(1);
+				expect.soft(result.requests[0]).toContain("?name=x%20y&token=FAKE_QUERY");
 				expect.soft(result.printed).not.toMatch(/\.npmrc|NPM_TOKEN|FAKE_QUERY/);
 			}
 			expect
@@ -1154,19 +1155,29 @@ describe("what a script reads from a run", () => {
 	);
 
 	it("shows npm's path-specific token key without copying URL secrets", async () => {
-		const registry = "https://user:FAKE_TOKEN@denied.example/api/npm/?token=FAKE_QUERY";
-		const result = await run(npmbCommand, [
-			"ms",
-			"--registry",
-			registry,
-			"--dry-run",
-			"--json",
-		]);
-		const { error } = failureOf(result.stderr);
-		expect.soft(error.code).toBe("authentication_failed");
+		const registry =
+			"https://user:FAKE_TOKEN@denied.example/api/npm/?name=x y&token=FAKE_QUERY";
+		const args = ["ms", "--registry", registry, "--dry-run"];
+		const text = await run(npmbCommand, args);
+		const json = await run(npmbCommand, [...args, "--json"]);
+		const { error } = failureOf(json.stderr);
+		expect.soft(error).toMatchObject({
+			code: "authentication_failed",
+			context: {
+				status: 403,
+				registry: "https://<redacted>@denied.example/api/npm/?<redacted>",
+			},
+		});
+		expect
+			.soft(error.message)
+			.toContain('rejected the request with HTTP 403 while fetching "ms".');
 		expect.soft(error.message).toContain("Add credentials to your .npmrc");
 		expect.soft(error.message).toContain("//denied.example/api/npm/:_authToken=${NPM_TOKEN}");
-		expect.soft(result.printed).not.toContain("FAKE_");
+		expect.soft(text.stderr).toContain(error.message);
+		for (const result of [text, json]) {
+			expect.soft(result.requests[0]).toContain("?name=x%20y&token=FAKE_QUERY");
+			expect.soft(result.printed).not.toContain("FAKE_");
+		}
 	});
 
 	it("never writes an index URL's credentials into a failure document", async () => {

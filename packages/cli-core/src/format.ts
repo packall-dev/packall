@@ -157,7 +157,7 @@ const TRAILING_PUNCTUATION = /(?<!<redacted)[.,;:!?)\]>"'`]+$/;
  * and its fragment, each shown as `<redacted>`. A URL with none of them is
  * returned as given, and one that cannot be parsed is `<redacted>` whole.
  */
-const redactUrl = (url: string): string => {
+export const redactUrl = (url: string): string => {
 	if (!URL.canParse(url)) return String(Redacted.make(url));
 	const parsed = new URL(url);
 	const hidden = String(Redacted.make(url));
