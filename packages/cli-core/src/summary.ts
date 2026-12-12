@@ -689,11 +689,8 @@ export const toJson = (
 };
 
 /**
- * Renders a failure.
- *
- * Our own errors already carry a full, actionable message — including the
- * suggested `.npmrc` line for an auth failure and the host name for an
- * unreachable registry — so the job here is mostly to not get in the way.
+ * Preserves the backend's advice and prefixes the message with the human-readable
+ * error tag unless it already starts with that label.
  */
 export const formatError = (error: unknown): string => {
 	if (error instanceof Error) {

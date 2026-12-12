@@ -24,8 +24,17 @@ describe("matchesTarget", () => {
 		expect.soft(matchesTarget({ os: ["!linux"] }, linux)).toBe(false);
 	});
 
-	it("treats `any` as unconstrained", () => {
-		expect(matchesTarget({ os: ["any"] }, linux)).toBe(true);
+	it.each(["any", "*"])(
+		"stops at %s or a matching negation, whichever comes first",
+		(wildcard) => {
+			expect.soft(matchesTarget({ os: [wildcard] }, linux)).toBe(true);
+			expect.soft(matchesTarget({ os: [wildcard, "!linux"] }, linux)).toBe(true);
+			expect.soft(matchesTarget({ os: ["!linux", wildcard] }, linux)).toBe(false);
+		},
+	);
+
+	it("keeps checking for a negation after a positive match", () => {
+		expect(matchesTarget({ os: ["linux", " !LINUX "] }, linux)).toBe(false);
 	});
 
 	it("ignores libc when the target does not specify one", () => {

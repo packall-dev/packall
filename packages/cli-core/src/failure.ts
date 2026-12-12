@@ -25,7 +25,7 @@ import {
 	VersionConflictError,
 	VersionNotFoundError,
 } from "@packall/core";
-import { redactSpecError, redactText } from "./format.js";
+import { redactSpecError, redactText, redactUrl } from "./format.js";
 import { ExperimentalNotEnabledError, UnknownExperimentalError } from "./input/experimental.js";
 import { InputError } from "./input/input-error.js";
 import { relativeToCwd } from "./summary.js";
@@ -165,23 +165,23 @@ const rules: ReadonlyArray<Rule> = [
 	atPath(LockfileOutOfDateError, ErrorCode.LockfileOutOfDate),
 	rule(RegistryUnreachableError, (error) => ({
 		code: ErrorCode.RegistryUnreachable,
-		context: { registry: redactText(error.registry) },
+		context: { registry: redactUrl(error.registry) },
 	})),
 	rule(RegistryResponseUnavailableError, (error) => ({
 		code: ErrorCode.RegistryUnavailable,
-		context: { registry: redactText(error.registry), name: error.packageName },
+		context: { registry: redactUrl(error.registry), name: error.packageName },
 	})),
 	rule(RegistryResponseError, (error) => ({
 		code: ErrorCode.RegistryResponseInvalid,
-		context: defined({ url: redactText(error.url), status: error.status }),
+		context: defined({ url: redactUrl(error.url), status: error.status }),
 	})),
 	rule(AuthenticationError, (error) => ({
 		code: ErrorCode.AuthenticationFailed,
-		context: { registry: redactText(error.registry), status: error.status },
+		context: { registry: redactUrl(error.registry), status: error.status },
 	})),
 	rule(PackageNotFoundError, (error) => ({
 		code: ErrorCode.PackageNotFound,
-		context: { name: error.packageName, registry: redactText(error.registry) },
+		context: { name: error.packageName, registry: redactUrl(error.registry) },
 	})),
 	rule(VersionNotFoundError, (error) => ({
 		code: ErrorCode.VersionNotFound,
@@ -271,6 +271,36 @@ const parserFailure = (error: CliError.CliError): Pick<Failure, "code" | "contex
 	}
 };
 
+const failureUrls = (error: unknown): ReadonlyArray<string> => {
+	if (error instanceof RegistryResponseError) return [error.url];
+	if (error instanceof PackageNotFoundError) return error.asked;
+	if (error instanceof LockfileOutOfDateError) {
+		return [error.registry, ...error.missing.flatMap((pin) => pin.registry ?? [])];
+	}
+	for (const Class of [
+		AuthenticationError,
+		RegistryUnreachableError,
+		RegistryResponseUnavailableError,
+		VersionNotFoundError,
+		NoMatchingVersionsError,
+	]) {
+		if (error instanceof Class && error.registry !== undefined) return [error.registry];
+	}
+	return [];
+};
+
+export const redactFailureText = (error: unknown, text: string): string => {
+	// A space inside a query looks like the end of a URL in prose. Mask known
+	// URLs first, longest first in case one registry prefixes another.
+	const urls = new Set(failureUrls(error));
+	for (const url of [...urls].toSorted((a, b) => b.length - a.length)) {
+		if (url === "") continue;
+		const shown = redactUrl(url);
+		if (shown !== url) text = text.replaceAll(url, () => shown);
+	}
+	return redactText(text);
+};
+
 /**
  * `error` as `--json` reports it: a stable code, the message redacted, and
  * the facts a script can act on. A path is shown as the text summary shows
@@ -278,7 +308,10 @@ const parserFailure = (error: CliError.CliError): Pick<Failure, "code" | "contex
  */
 export const describeFailure = (cause: unknown, tty: Tty.Service): Failure => {
 	const error = cause instanceof InvalidSpecError ? redactSpecError(cause) : cause;
-	const message = redactText(error instanceof Error ? error.message : String(error));
+	const message = redactFailureText(
+		error,
+		error instanceof Error ? error.message : String(error),
+	);
 	if (CliError.isCliError(error)) return { ...parserFailure(error), message };
 	const path: ShowPath = (target) => relativeToCwd(target, tty);
 	for (const describe of rules) {

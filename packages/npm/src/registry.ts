@@ -17,7 +17,7 @@ import {
 	TransportFailureVisibility,
 } from "@packall/core";
 import { packagePath } from "./layout.js";
-import { authorizationHeader, credentialsFor } from "./npmrc/credentials.js";
+import { authorizationHeader, credentialsFor, nerfDart } from "./npmrc/credentials.js";
 import { emptyNpmrc } from "./npmrc/parse.js";
 import { normalizeRegistry } from "./npmrc/registry.js";
 import type { NpmrcConfig } from "./npmrc/types.js";
@@ -229,13 +229,15 @@ export const make = (
 									);
 								}
 								if (status === 401 || status === 403) {
-									return Effect.fail(
-										new AuthenticationError(
-											registry,
-											status,
-											context.packageName,
-										),
+									const error = new AuthenticationError(
+										registry,
+										status,
+										context.packageName,
 									);
+									error.message +=
+										"\n  Add credentials to your .npmrc, e.g.\n" +
+										`    ${nerfDart(registry)}:_authToken=\${NPM_TOKEN}`;
+									return Effect.fail(error);
 								}
 								if (status < 200 || status >= 300) {
 									return Effect.fail(

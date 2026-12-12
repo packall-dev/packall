@@ -10,6 +10,8 @@ import {
 	OutputError,
 	OutputProblem,
 	PackageNotFoundError,
+	RegistryResponseError,
+	RegistryUnreachableError,
 } from "@packall/core";
 import { describeFailure, exitCodeOf, failureDocument } from "../src/failure.js";
 import {
@@ -43,6 +45,31 @@ const tty: Tty.Service = {
 };
 
 describe("describeFailure", () => {
+	it("masks overlapping registry queries without dropping the next registry", () => {
+		const registry = "https://mirror.example/?name=a b";
+		const error = new PackageNotFoundError("missing", registry, [
+			registry + "&token=FAKE_QUERY",
+		]);
+		const failure = describeFailure(error, tty);
+		expect(failure.message).toBe(
+			'Package "missing" was not found on any of https://mirror.example/?<redacted>, https://mirror.example/?<redacted>',
+		);
+		expect(error.registry).toBe(registry);
+	});
+
+	it("keeps the diagnosis after a URL with a spaced fragment", () => {
+		const url = "https://mirror.example/simple/#a b FAKE_FRAGMENT";
+		const shown = "https://mirror.example/simple/#<redacted>";
+		expect(describeFailure(new RegistryResponseError(url, "HTTP 500"), tty)).toMatchObject({
+			context: { url: shown },
+			message: `Unexpected response from ${shown}: HTTP 500`,
+		});
+		expect(describeFailure(new RegistryUnreachableError(url, "reset"), tty)).toMatchObject({
+			context: { registry: shown },
+			message: expect.stringContaining(`Cannot reach registry ${shown}: reset.`),
+		});
+	});
+
 	it("masks spaced credentials and queries in the whole spec failure", () => {
 		const raw =
 			"pypi:demo @ https://first last:FAKE_TOKEN@files.example/a.whl?name=x y&FAKE_QUERY";

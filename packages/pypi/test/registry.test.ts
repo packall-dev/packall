@@ -837,10 +837,13 @@ describe("the PyPI backend", () => {
 			expect(fiber.pollUnsafe()).toBeUndefined();
 			yield* TestClock.adjust(1);
 
-			expect(yield* Fiber.join(fiber)).toMatchObject({
+			const error = yield* Fiber.join(fiber);
+			expect(error).toMatchObject({
 				_tag: "RegistryUnreachableError",
 				timeoutMs: 5_000,
 			});
+			expect(error.message).toContain("whether the registry requires a proxy");
+			expect(error.message).not.toContain(".npmrc");
 		}),
 	);
 

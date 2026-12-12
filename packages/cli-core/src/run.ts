@@ -28,7 +28,7 @@ import {
 import type { Config } from "./config.js";
 import { cliConfig } from "./configs/cli.config.js";
 import { ForceMode } from "./enums/force-mode.js";
-import { describeFailure, exitCodeOf, failureDocument } from "./failure.js";
+import { describeFailure, exitCodeOf, failureDocument, redactFailureText } from "./failure.js";
 import { redactCredentials, redactText } from "./format.js";
 import type { HelpSource } from "./help.js";
 import { experimentalNotice, notEnabledError, readExperimental } from "./input/experimental.js";
@@ -515,7 +515,7 @@ const bundle = <Requirements>(
 					];
 					tty.write(`${failureDocument(describeFailure(shown, tty), warnings)}\n`);
 				} else {
-					tty.write(`\n${redactText(formatError(shown))}\n`);
+					tty.write(`\n${redactFailureText(shown, formatError(shown))}\n`);
 				}
 				tty.exit(exitCodeOf(shown), errorTag(shown));
 			}),

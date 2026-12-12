@@ -68,7 +68,8 @@ const packument = (name: string) =>
 
 /**
  * Runs `command` with `argv` as typed. Every npm registry holds every name at 1.0.0
- * but `missing`, with `old` deprecated, and every PyPI index holds `demo` 1.0; the log names each
+ * but `missing`, with `old` deprecated, and every PyPI index holds `demo` 1.0.
+ * The host denied.example refuses every request with HTTP 403. The log names each
  * URL asked for. Given `keys`, the run can ask, and is typed them.
  */
 const runAsTyped = async (
@@ -82,6 +83,11 @@ const runAsTyped = async (
 	const client = HttpClient.make((request, url) => {
 		requests.push(url.href);
 		userAgents.add(request.headers["user-agent"]);
+		if (url.hostname === "denied.example") {
+			return Effect.succeed(
+				HttpClientResponse.fromWeb(request, new Response(null, { status: 403 })),
+			);
+		}
 		const answer = url.href.endsWith("/demo/")
 			? projectPage()
 			: url.href === wheelUrl
@@ -1038,6 +1044,61 @@ describe("what a script reads from a run", () => {
 			.toContain(`--registry pypi:${INDEX} is not used: this run bundles no pypi package.`);
 	});
 
+	it.each([
+		["npmb", npmbCommand, "ms", "", ""],
+		["npmb scope", npmbCommand, "@acme/ms", "@acme=", "@acme="],
+		["packall npm", bundleCommand, "ms", "npm:", ""],
+		["pypib", pypibCommand, "demo", "", "pypi:"],
+		["packall PyPI", bundleCommand, "pypi:demo", "pypi:", "pypi:"],
+	] as const)(
+		"%s masks both registries in the fallback warning",
+		async (_, command, spec, prefix, shown) => {
+			const first = "https://denied.example/";
+			const second = "https://second.example/";
+			const args = [
+				spec,
+				"--dry-run",
+				"--registry",
+				prefix + first + "?name=x y&token=FAKE_FIRST",
+				"--registry",
+				prefix + second + "?name=x y&token=FAKE_SECOND",
+			];
+			const text = await run(command, args);
+			const json = await run(command, [...args, "--json"]);
+			const warning =
+				`--registry ${shown}${second}?<redacted> is never asked: ${first}?<redacted> is ahead of it. ` +
+				"Pass --registry-fallback to ask it for a package the first does not know.";
+			expect.soft(text.stderr).toContain(warning);
+			const failure = failureOf(json.stderr);
+			expect.soft(failure.error.code).toBe("authentication_failed");
+			expect.soft(failure.warnings).toContain(warning);
+			for (const result of [text, json]) {
+				expect.soft(result.printed).not.toContain("FAKE_");
+				expect.soft(result.requests[0]).toContain(first + "?name=x%20y&token=FAKE_FIRST");
+				expect.soft(result.requests.join(" ")).not.toContain(second);
+			}
+		},
+	);
+
+	it("masks the npm catch-all that replaces the default even with fallback", async () => {
+		const result = await run(npmbCommand, [
+			"ms",
+			"--dry-run",
+			"--json",
+			"--registry-fallback",
+			"--registry",
+			"https://default.example/?name=x y&token=FAKE_DEFAULT",
+			"--registry",
+			"*=https://mirror.example/?name=x y&token=FAKE_MIRROR",
+		]);
+		expect.soft(result.printed).not.toContain("FAKE_");
+		expect
+			.soft(JSON.parse(result.stdout).warnings)
+			.toContain(
+				"--registry https://default.example/?<redacted> is never asked: *=https://mirror.example/?<redacted> replaces the default registry.",
+			);
+	});
+
 	it("writes invalid input as one failure document on stderr, and exits 2", async () => {
 		const { stdout, stderr, exits } = await run(bundleCommand, ["--json"]);
 		const failure = failureOf(stderr);
@@ -1119,6 +1180,59 @@ describe("what a script reads from a run", () => {
 		expect.soft(stdout).toBe("");
 		expect.soft(exits).toEqual([[1, "PackageNotFoundError"]]);
 		expect.soft(stderr).toContain("Package not found");
+	});
+
+	it.each([
+		["pypib", pypibCommand, "demo", "https://denied.example/simple/"],
+		["packall", bundleCommand, "pypi:demo", "pypi:https://denied.example/simple/"],
+	] as const)(
+		"%s suggests an accessible Simple API index on a PyPI refusal",
+		async (_, command, spec, registry) => {
+			const args = [spec, "--registry", registry + "?name=x y&token=FAKE_QUERY", "--dry-run"];
+			const text = await run(command, args);
+			const json = await run(command, [...args, "--json"]);
+			const { error } = failureOf(json.stderr);
+			expect.soft(error).toMatchObject({
+				code: "authentication_failed",
+				context: { status: 403, registry: "https://denied.example/simple/?<redacted>" },
+			});
+			for (const result of [text, json]) {
+				expect.soft(result.exits).toEqual([[1, "AuthenticationError"]]);
+				expect.soft(result.requests).toHaveLength(1);
+				expect.soft(result.requests[0]).toContain("?name=x%20y&token=FAKE_QUERY");
+				expect.soft(result.printed).not.toMatch(/\.npmrc|NPM_TOKEN|FAKE_QUERY/);
+			}
+			expect
+				.soft(error.message)
+				.toContain("Simple API index that allows access without authentication");
+			expect.soft(text.stderr).toContain(error.message);
+		},
+	);
+
+	it("shows npm's path-specific token key without copying URL secrets", async () => {
+		const registry =
+			"https://user:FAKE_TOKEN@denied.example/api/npm/?name=x y&token=FAKE_QUERY";
+		const args = ["ms", "--registry", registry, "--dry-run"];
+		const text = await run(npmbCommand, args);
+		const json = await run(npmbCommand, [...args, "--json"]);
+		const { error } = failureOf(json.stderr);
+		expect.soft(error).toMatchObject({
+			code: "authentication_failed",
+			context: {
+				status: 403,
+				registry: "https://<redacted>@denied.example/api/npm/?<redacted>",
+			},
+		});
+		expect
+			.soft(error.message)
+			.toContain('rejected the request with HTTP 403 while fetching "ms".');
+		expect.soft(error.message).toContain("Add credentials to your .npmrc");
+		expect.soft(error.message).toContain("//denied.example/api/npm/:_authToken=${NPM_TOKEN}");
+		expect.soft(text.stderr).toContain(error.message);
+		for (const result of [text, json]) {
+			expect.soft(result.requests[0]).toContain("?name=x%20y&token=FAKE_QUERY");
+			expect.soft(result.printed).not.toContain("FAKE_");
+		}
 	});
 
 	it("never writes an index URL's credentials into a failure document", async () => {

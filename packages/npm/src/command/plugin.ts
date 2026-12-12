@@ -17,6 +17,7 @@ import { Npmrc } from "../npmrc/service.js";
 import type { RegistryEntry, UnaskedEntry } from "../registries.js";
 import { formatRegistryEntry, parseRegistryEntry, unaskedEntries } from "../registries.js";
 import { layer } from "../registry.js";
+import { defaultRetryPolicy } from "../retry.js";
 import { preflightTimeoutFor } from "../timeouts.js";
 
 const { id } = NpmEcosystem;
@@ -97,11 +98,11 @@ const parseRegistries = (
 };
 
 const unaskedWarning = ({ entry, behind }: UnaskedEntry): string => {
-	const written = `--registry ${formatRegistryEntry(entry)} is never asked`;
+	const written = `--registry ${redactCredentials(formatRegistryEntry(entry))} is never asked`;
 
 	return entry._tag === "Default" && behind._tag === "CatchAll"
-		? `${written}: ${formatRegistryEntry(behind)} replaces the default registry.`
-		: `${written}: ${behind.url} is ahead of it. ` +
+		? `${written}: ${redactCredentials(formatRegistryEntry(behind))} replaces the default registry.`
+		: `${written}: ${redactCredentials(behind.url)} is ahead of it. ` +
 				`Pass --registry-fallback to ask it for a package the first does not know.`;
 };
 
@@ -151,11 +152,7 @@ export const npmPlugin = definePlugin({
 					registries: entries,
 					npmrc: loaded.config,
 					requestTimeoutMs: config.timeout,
-					retry: {
-						maxRetries: config.retries,
-						baseDelayMs: 400,
-						maxDelayMs: 5_000,
-					},
+					retry: { ...defaultRetryPolicy, maxRetries: config.retries },
 					headers: { "user-agent": USER_AGENT },
 					rewriteTarballHost: flags.rewriteTarballHost,
 					skipPreflight: !transport.canProbeRoot,
