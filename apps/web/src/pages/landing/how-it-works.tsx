@@ -5,7 +5,7 @@ const stages = [
 	{
 		command: "packall react-dom@19.2.8 --dry-run",
 		title: "Look first",
-		description: "Reports the whole tree without fetching a byte.",
+		description: "Reads registry metadata and reports the dependency tree.",
 	},
 	{
 		command: "packall react-dom@19.2.8 --out ./bundles",
@@ -13,7 +13,7 @@ const stages = [
 		description: "Downloaded once, checksum verified, packed with a manifest.",
 	},
 	{
-		command: "tar -xzf react-dom@19.2.8.tgz -C ./bundle",
+		command: "mkdir bundle && tar -xzf ./bundles/react-dom@19.2.8.tgz -C bundle",
 		title: "Carry it over",
 		description: "Unpack and upload into Artifactory, Nexus, Verdaccio or any npm registry.",
 	},

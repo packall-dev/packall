@@ -89,7 +89,7 @@ A PyPI file keeps the name the index served it under, in every layout: pip reads
 to decide where it installs.
 
 **`flat`** puts every file in one directory, which pip installs from with
-`pip install --no-index --find-links ./bundles <package>`.
+`python -m pip install --no-index --find-links ./bundles requests==2.32.3`.
 
 **`dir`**, **`single`** and **`per-spec`** hold a PEP 503 index, which pip installs from with
 `--index-url`. Every link in it is relative, so the index works wherever the directory is
@@ -97,12 +97,13 @@ placed. A link carries the file's sha256, or failing that another digest pip che
 index published one, and pip checks each file against it as it installs.
 
 ```bash
-pypib requests==2.32.3 --layout dir --out ./bundles
-PIP_CONFIG_FILE=/dev/null pip install --isolated --index-url file:///<absolute-path>/bundles/simple/ requests
+pypib requests==2.32.3 --python 3.12 --layout dir --out ./bundles
+PIP_CONFIG_FILE=/dev/null python -m pip install --isolated --index-url "file://$PWD/bundles/simple/" requests==2.32.3
 ```
 
 The empty configuration and `--isolated` keep pip from asking any extra index the machine is
-configured with. In PowerShell, set `$env:PIP_CONFIG_FILE = "nul"` instead of the prefix.
+configured with. The example uses Bash. In PowerShell, set `$env:PIP_CONFIG_FILE = "nul"`
+and use an absolute file URL such as `file:///C:/bundles/simple/`.
 
 <Files>
 	<Folder name="bundles" defaultOpen>
@@ -122,7 +123,6 @@ configured with. In PowerShell, set `$env:PIP_CONFIG_FILE = "nul"` instead of th
 			<Folder name="requests" defaultOpen>
 				<File name="index.html" />
 				<File name="requests-2.32.3-py3-none-any.whl" />
-				<File name="requests-2.32.3.tar.gz" />
 			</Folder>
 			<Folder name="urllib3">
 				<File name="index.html" />
@@ -131,6 +131,7 @@ configured with. In PowerShell, set `$env:PIP_CONFIG_FILE = "nul"` instead of th
 	</Folder>
 </Files>
 
+The tree shows a selection of projects. The Requests wheel covers the target, so its sdist is omitted.
 Each project's directory holds its page and its files, as `requests` does. A `per-spec` archive
 is named for its package as PyPI writes it: `requests==2.32.3.tgz`.
 

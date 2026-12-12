@@ -49,6 +49,33 @@ meet, so the run also refuses before downloading, naming both specs.
 **When touching archive naming, assume a collision exists until a test says otherwise.**
 Nothing in the suite packed a scoped package when the first of these shipped.
 
+### A wheel's name is part of its contents
+
+The scope fix above works because npm reads the package inside a tarball. pip reads the
+interpreter, ABI and platform from the filename. Keep that name even in `flat`. PEP 503
+folds runs of dots, underscores and hyphens to a hyphen and lowercases the project for
+lookup. A wheel for `charset-normalizer` can begin `charset_normalizer-`. Never derive one
+path component by rewriting the other.
+
+### A correct lookup can still stage the wrong package
+
+npm and PyPI both published `requests` at 0.2.0, 0.2.1, 0.2.2 and 0.3.0. A bare
+`name@version` key can therefore return the other registry's cached answer or overwrite
+its staged bytes. And `pypi` and `simple` are themselves npm names. Putting only the
+non-default ecosystem in a subdirectory leaves that directory open to a collision.
+
+### A source archive can need more downloads
+
+pip may need the PEP 517 backend before it can even ask for build dependencies. Reading
+the project's build requirements and reporting a kept sdist's requirements are different
+operations. A dry run can download a whole sdist for the latter.
+
+### A pin list cannot recover missing edges
+
+An edgeless lock can tell us every version to carry. It cannot say which roots need
+which transitive pins. Each entry becomes a root. Test offline installs against the
+combined tree before treating an individual archive as self-contained.
+
 ### The archive described the filesystem it was packed from, not its contents
 
 **One package's path held another package's bytes, in an archive that reported success.**
@@ -133,6 +160,42 @@ leads with.
 ---
 
 ## Networking and timeouts
+
+### A Simple API mirror need not have PyPI's per-version endpoint
+
+Use the project page. HTML and JSON share a file decoder. Resolve HTML links against the
+first base URL or the final response URL after redirects. Decode the URL basename, take
+the hash from the fragment and preserve Python requirements, yanks and sidecar attributes.
+Reject unknown major versions. A missing project, an empty project and an unreadable
+response are different outcomes. Only a missing package allows opt-in registry fallback.
+A timeout or a 401 treated as a miss could send every private name to a public registry.
+
+Try compatible wheels first, then other wheels and finally sdists. Share pending metadata
+reads by ecosystem, registry, manifest and file URL. Forget failures so a later request can
+try again. Use the first readable answer. An unknown answer records why the next file
+was tried. Propagate integrity failures.
+
+- Prefer a PEP 658 sidecar (`core-metadata` or `dist-info-metadata`). Verify advertised
+  hashes before reading it or a whole sdist. A partial wheel cannot be checked against
+  the whole file's digest.
+- Otherwise read the wheel's ZIP tail, central directory and `METADATA` by range. A host
+  may ignore the range. ZIP64 is unsupported. Bound extracted metadata to 16 MiB and
+  strip terminal controls from untrusted diagnostics.
+- Read `PKG-INFO` from supported tar or ZIP sdists. PEP 643 needs metadata 2.2 or later
+  within 2.x and a static `Requires-Dist`. An absent or unsupported metadata version,
+  including a login page masquerading as metadata, cannot establish a dependency list.
+
+### A range that works on Node can fail in a tab
+
+The public PyPI project and file hosts allow cross-origin reads. The file host accepts
+`Range` and exposes `Content-Range`. Neither allows a scripted `User-Agent`. The browser
+transport strips it. A suffix longer than the wheel can yield 416 without CORS headers,
+which looks like a network failure. Cap the 65,557-byte ZIP tail at the known size.
+
+Simple HTML never gives sizes. Probe with `bytes=0-0`, using the total in `Content-Range`
+or a full response's `Content-Length`. Cache misses too. A hidden header can leave a size
+unknown and a short wheel unreadable. npm hides the range total from a page, so the runner
+uses bounds there. See [the size threshold](decisions.md#the-size-threshold).
 
 ### `Effect.race` waits out a losing failure, which made every error take the full timeout
 
@@ -334,6 +397,19 @@ goes to devtools where nobody watching the page will see it. The browser provide
 with `log` and `error` redirected.
 
 ---
+
+## Input files
+
+`Pipfile.lock` is JSON and can reach npm's `package.json` reader. A PyPI hint on a
+recognition failure cannot correct a file already accepted as npm. Select the ecosystem
+before inspecting the contents. A requirements comment starts at the beginning of a line
+or after whitespace. Cutting at the first `#` loses `#sha256=` in a direct reference.
+Splitting a spec at `=` would likewise corrupt a version constraint.
+
+Keep own keys such as `__proto__` when building version maps. Versions beyond 15 significant
+digits in a public numeric component cannot safely be ordered as JavaScript numbers.
+Only literal `===` can select them or other unreadable versions, within its restricted
+alphabet of letters, digits and `.!+_*-`.
 
 ## The CLI's own output
 
@@ -551,6 +627,18 @@ appears broken, on text that is not on the screen.
 ---
 
 ## Toolchain
+
+### The shim hides the command name on Windows
+
+Two bin names pointing to one script give `process.argv[1]` the same value under Windows
+shims. Use separate entry files so help, errors, receipts and reruns use the invoked name.
+
+### Ecosystem implementations depend on method variance
+
+The router stores heterogeneous implementations as `Ecosystem`. A method accepting its
+own metadata type is assignable because TypeScript checks method parameters bivariantly.
+Changing methods to function-valued properties breaks that assignment. Route a package
+and its edges back to their originating implementation.
 
 ### `tsconfig.base.json` is plain JSON, without comments
 

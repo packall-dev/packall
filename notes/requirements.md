@@ -43,27 +43,46 @@ by somebody who cannot go back and fetch the missing package.
 
 **FR-1 — Multiple specs in one run.** ✅
 Any number of package specs bundle together with a single deduplicated dependency closure.
-Specs are `lodash`, `react@18.2.0`, `@babel/core@^7`, `typescript@next`.
+Specs can name different ecosystems, as in `packall npm:react@19 pypi:requests==2.32.3`.
+
+**FR-24 — Choose the ecosystem once or per spec.** ✅
+`packall` defaults to npm. `-e`, `--ecosystem` sets the default for unprefixed specs, `--file`
+and unqualified registry entries. A filename or its contents may prompt a hint but can never
+switch the ecosystem. `npmb` and `pypib` fix npm and PyPI respectively. Each accepts its own
+prefix and rejects the other ecosystem and `--ecosystem`.
+
+Split on the first colon only if the command knows the id before it. Pass the rest unchanged,
+or the whole string otherwise. Apply that rule to positional specs, repeatable `--spec` (`-s`),
+spec-list lines and `--force-spec`. A bare name or pin can name an output for replacement.
+PyPI reads PEP 508, including extras and markers. Use `==` for pins. `@` introduces a direct
+reference, which the command rejects as a root.
 
 **FR-2 — Range expansion.** ✅
 `--all-versions` expands a semver range to every published matching version, each as its own
 importable root. `--max-versions N` keeps the N newest. `--include-prerelease` lets
 prereleases satisfy ranges.
 
-**FR-6 — `--file` accepts two shapes, detected by content.** ✅
-A `package.json` (bundles its dependencies; `--prod` skips devDependencies) or a lockfile.
-Detection is by content rather than extension, so `--file deps.json` does the obvious thing. A
-lockfile is checked for first, because `package-lock.json` and `package.json` are both JSON
-objects and only the content distinguishes them. `--file` refuses anything else with an error
-that names `--spec-file`.
+On PyPI a bare name takes the newest non-yanked final release. `--include-prerelease` also
+admits prereleases there. A bare name never expands. A specifier can fall back to prereleases
+when no eligible final matches. Apply expansion and the cap per environment. Every selected
+version contributes its platform-specific files to FR-28.
 
-`--spec-file` reads a newline-delimited spec list with `#` and `//` comments. It takes a file of
-any name, repeats, and combines with `--file`. `--dry-run` echoes it as its path.
+**FR-6 — One project input per run.** ✅
+`--file` asks the default ecosystem to recognise a manifest or lock by content. npm tries
+locks before `package.json` since both can be JSON. `--prod` skips devDependencies. npm has
+no plain text format. PyPI also reads requirements in a text file of any name (FR-29).
+
+**FR-36 — Spec lists follow the command's grammar.** ✅
+`--spec-file` (also `--specs-file`) repeats, takes any filename and reads one spec per line
+with `#` and `//` comments. Prefix the line, never the path. Combine these specs with typed
+specs and a project. A lock pins only the project's graph (FR-7).
 
 **FR-7 — Lockfiles pin the whole graph.** ✅
 `package-lock.json` (v1–v3), `npm-shrinkwrap.json`, `pnpm-lock.yaml` (v5, v6, v9) and
 `bun.lock` bundle the exact versions they pin. `--lockfile` takes `detect` (default), `off`,
-`npm`, `pnpm`, `bun`, or a path.
+`npm`, `pnpm`, `bun`, or a path for npm. PyPI has `pylock` and `uv` in place of the npm
+formats. Detection walks up from a project to the nearest directory with locks. Several
+candidates need a choice. Select one explicitly when the command cannot ask.
 
 Pinning applies to **every edge, not only the roots**. A transitive edge re-resolved against
 the registry would grow a version CI never installed — lock `tslib` at 2.6.0, let something
@@ -85,9 +104,38 @@ member that went looking. Gaps fail the run and name every affected package.
 unparseable input.
 
 **FR-20 — Unfetchable dependency edges are classified, reported and skipped.** ✅
-Aliases, git URLs, tarball URLs, `file:` links and `workspace:` protocols cannot come from a
-registry. Each is classified and named rather than crashing the run or silently producing a
-bundle that will not install.
+npm follows `npm:` aliases under the target package name. It reports and skips unsupported
+edges such as git URLs, tarball URLs, `file:` links and `workspace:` protocols when resolving
+against a registry.
+
+PyPI also reports and skips editable installs, paths and direct references in requirements.
+When no file supplies usable static metadata, warn that the version may lack dependencies.
+
+**FR-29 — Python projects and locks.** ⚠️
+Resolve PEP 621 dependencies, extras, dependency groups (unless `--prod`) and build requirements
+from `pyproject.toml` without running code. A lock can supply dynamic dependencies. Warn about
+unread dynamic fields and non-index sources. A project without its own roots needs a covering
+lock. Check unconditional direct dependencies for drift against reachable pins.
+
+- A `uv.lock` supplies workspace members' dependencies, extras and development groups, including
+  root groups. Scope to the requesting member when applicable. `--prod` omits development groups.
+  Follow local projects through to their index dependencies, guard cycles and report unbundled
+  sources. A gap outside the selected graph cannot invalidate it.
+- A PEP 751 `pylock.toml` makes every index package a root subject to its marker. `--prod` cannot
+  remove groups here. Pass `pylock.<name>.toml` explicitly. Only the standard name is discovered.
+- Requirements include `-r` files and `-c` constraints relative to the containing file. Constraints
+  narrow reachable packages without adding roots. Report skipped requirements and undecidable
+  constraints. Warn about index directives and use the command's registry. With every line
+  pinned by `==` and hashed, treat the list as a lock. Require a SHA-256 entry on each
+  pinned line. A file that fits a target qualifies if any digest the index advertises matches
+  one listed for that pin on a line applicable to the target. Partial hashes warn and the
+  file resolves fresh.
+- With `per-spec`, follow the dependency edges recorded in `pylock.toml`. Each root's
+  archive includes the pins it reaches for the selected targets. A pylock without edges
+  and a fully hashed requirements lock each give one pin per archive. Use `single`, `dir`
+  or `flat` for the whole set.
+- Refuse executable `setup.py` and name unsupported formats, including Poetry-only manifests
+  and Pipfile. See [Python input limits](#python-input-limits).
 
 ### Resolution and selection
 
@@ -103,24 +151,92 @@ or `--platform linux-x64`. An OS on its own means every architecture for that OS
 separator because PowerShell turns an unquoted `win32,linux` into the single argument
 `"win32 linux"`.
 
+**FR-27 — Resolve for the destination.** ⚠️
+The CLI passes `--platform` once to all active ecosystems. Each translates it. Runtime version
+and artifact kind vary independently. PyPI owns `--python` and `--no-sdist`. Resolve each root
+per interpreter and, with named platforms, per interpreter and platform. Union the results.
+The host running packall need not match any of them.
+
+- `--python` accepts series, lists, inclusive ranges, CPython tags and `all`. Without it, start
+  with 3.8–3.15, narrowed by the input's `requires-python`. Warn and keep the range when that
+  would leave none. For each root version, drop a default interpreter across all platforms if
+  a version in its closure publishes compiled wheels but has no compatible wheel there.
+  If none would survive, keep the resolved set and warn. Explicit interpreters skip this pruning.
+- A release needs an eligible file by index `requires-python`, wheel tags or sdist. A root
+  can be absent where no version fits. Fail if a requested spec fits nowhere. A file requirement
+  whose marker holds nowhere can instead be reported as skipped.
+- Evaluate markers against known interpreter, platform and extra values. Skip false edges,
+  require true ones and try undecided edges with a warning on failure. Carry requested extras
+  along each path. A lock supplies the graph, with marker and file filtering for its targets.
+- Include each edge's best match and seek the newest version satisfying the installation's
+  combined demands within that root and environment. Name conflicting requirements. Warn and
+  omit a failed environment if another succeeds, fail the root if none do. See
+  [resolution decisions](decisions.md#resolving-for-many-environments).
+
+**FR-28 — Guard the cost of targeting many platforms.** ✅
+Count distinct platform-specific files across the run, including npm native siblings and
+platform wheels. Pure packages and sdists do not count. `plan` and `planLocked` measure before
+assembly. A platform's subtotal includes all files it would keep alone, so subtotals can overlap.
+
+| `--platform-threshold`   | With prompts                                                   | Without prompts, including dry runs |
+| ------------------------ | -------------------------------------------------------------- | ----------------------------------- |
+| Omitted, no `--platform` | Above 250 MB ask which platforms to keep, showing sizes        | Keep all and warn above 250 MB      |
+| Positive MB              | Refuse if known bytes exceed the limit, even with `--platform` | Same, even under `--yes`            |
+| `0`                      | Skip measurement                                               | Same                                |
+
+An explicit platform list suppresses the default question and warning. Upper bounds alone
+can warn but cannot trigger refusal. Report unknown sizes separately and suggest narrower
+platforms and, where applicable, fewer interpreters. See [size estimates](decisions.md#the-size-threshold).
+
 **FR-21 — Roots that resolve to one package are deduplicated.** ✅
 `react`, `react@latest` and `react@19.2.8` are three roots and one package. Deduplicated by
-name and resolved version at the roots only; packages inside an archive are already
-deduplicated by resolution. Keyed by name and version rather than by archive file name — see
+ecosystem, name and resolved version at the roots only; packages inside an archive are already
+deduplicated by resolution. Keyed by package identity rather than by archive file name — see
 FR-22, which pulls the opposite way.
 
 ### Output
 
 **FR-11 — Four output layouts.** ✅
 `per-spec` (default) writes one archive per distinct root; `single` writes one deduplicated
-archive; `dir` writes an unpacked tree; `flat` writes every tarball into one directory with
-nothing nested. `--archive-name` names the `single` archive.
+archive. `dir` writes an unpacked tree. `flat` writes one directory of files per ecosystem. `--archive-name` names the `single` archive.
 
 **FR-12 — Registry layout, so importing needs no path rewriting.** ✅
-Entries inside a bundle sit at `lodash/-/lodash-4.17.21.tgz` and
+npm entries inside a bundle sit at `lodash/-/lodash-4.17.21.tgz` and
 `@babel/core/-/core-7.24.0.tgz` — the path structure in every `dist.tarball` URL npm
 publishes. That is what makes one tree import into Artifactory, Nexus and Verdaccio without
 translation. A scoped package's file name drops the scope.
+
+**FR-26 — One version can have many files.** ✅
+A manifest carries `dists`. Select files for the union of targets, stage and verify each
+separately and report the package once. A wheel and an sdist can have different metadata.
+
+**FR-30 — A PyPI bundle is usable by pip.** ✅
+`flat` supports `--no-index --find-links`. Other layouts include a PEP 503 `simple/` index
+with a root page and per-project pages under normalized names. Links are relative, with the
+file's Python requirement and a digest pip understands where available.
+
+**FR-31 — Keep wheel filenames verbatim.** ✅
+pip reads compatibility from the filename. Preserve distribution names in every layout.
+Only the outer archive can take the root's display name (FR-22 and FR-23).
+
+**FR-32 — Warn when installation needs a build.** ⚠️
+Keep an sdist where wheels leave a target uncovered. Name the targets and the declared
+`[build-system].requires`, or explain why they could not be read. The default build requires
+`setuptools>=40.8.0`. An offline install may also need a compiler and dynamic dependencies.
+`--no-sdist` fails when a target would need the source distribution, including for locks.
+
+**FR-34 — Separate ecosystems in a shared tree.** ✅
+If a tree holds both ecosystems, nest each under its id, including the default, even in
+`flat`. Record those paths and give each ecosystem its own section in `IMPORT.md`. Stage files
+separately even when producing individual archives. Each `per-spec` archive holds one
+ecosystem and keeps its usual internal paths.
+
+**FR-35 — Qualify identity independently of display.** ✅
+Keys include the ecosystem in caches, closures, staging, verification and merged results.
+Expose the parts as data. A spec retains `raw` and can omit the default id. Print the id only
+off the default, including on transitive packages and in progress labels. Each ecosystem
+formats its own selectors and versions. In archive names replace the prefix colon with `+`,
+as in `pypi+requests==2.32.3.tgz`.
 
 **FR-22 — Per-spec archive names keep the scope, and collisions refuse.** ✅
 `@types/react@19.2.18` → `@types-react@19.2.18.tgz`. The scope's `@` **stays**, which makes
@@ -138,7 +254,7 @@ at `--layout single`. The check runs under `--force` too: that is permission to 
 was already in the directory, not to let one run overwrite itself.
 
 **FR-23 — `flat` layout keeps the scope in the file name.** ✅
-`flat` exists for tooling that globs `*.tgz` out of one directory rather than walking a
+For npm, `flat` exists for tooling that globs `*.tgz` out of one directory rather than walking a
 registry tree. With the directories gone the file name is all there is to tell two packages
 apart, and the registry file name drops the scope — `@types/node` and `node` would both be
 `node-20.0.0.tgz`, and the second would land on the first. So `flat` names files by the same
@@ -176,13 +292,24 @@ whether the directory is occupied, so an output directory can accumulate bundles
 registry somebody is usually required to answer "what exactly is in here and where did it
 come from" — the manifest answers that without unpacking a single tarball.
 
+Every layout uses `manifestVersion: 2`, including npm alone. Record `registries` by ecosystem,
+registry exceptions per package, one `files` list per package, reasons, root environments
+where applicable and options including `platformThreshold` and PyPI's interpreter selection.
+Record advertised file URLs without userinfo. Paths and queries can still be sensitive.
+
 ### Integrity and the network
 
-**FR-9 — Every tarball is checksum-verified before it is written.** ✅
+**FR-25 — Speak the Simple API directly.** ✅
+Request project pages as PEP 691 JSON with PEP 503 HTML fallback. Both feed the same reader.
+Use file metadata because a mirror need not serve PyPI's version JSON endpoint. A subprocess
+would require Python on Node and rule out FR-W2 and FR-W3.
+
+**FR-9 — Verify each file against the strongest supported checksum.** ⚠️
 A bundle is a supply-chain artifact imported wholesale into a corporate registry, so "the
 bytes I got are the bytes the registry promised" is the one property worth being strict
 about. A failed check **discards the download** rather than warning and carrying on.
-SHA-1, SHA-256, SHA-384 and SHA-512 — exactly what npm publishes. `--no-verify` opts out.
+Support SHA-1, SHA-256, SHA-384 and SHA-512. Warn and keep a file with no usable checksum.
+`--no-verify` opts out of download checks and warnings. Still count such files as unverified.
 
 **FR-4 — Nothing waits longer than `--timeout`.** ✅
 One number, defaulting to 10000 ms, bounds every wait: the connect phase, the preflight
@@ -194,7 +321,7 @@ download may take — the response body is read outside it — so a large tarbal
 link is unaffected.
 
 **FR-19 — Retries are limited to genuinely transient failures.** ✅
-Capped exponential backoff with full jitter, `--retries` deep. A 404 on a package name is a
+Use exponential backoff, `--retries` deep. npm caps it and adds full jitter. A 404 on a package name is a
 permanent answer; retrying it three times only makes a typo take twelve seconds to report.
 404s, authentication failures and integrity mismatches are never retried.
 
@@ -224,6 +351,21 @@ credentials and locating it reliably means shelling out to npm.
 Missing files are not an error. A developer with no `.npmrc` anywhere gets the public
 registry and a working tool, not a stack trace.
 
+**FR-33 — PyPI configuration and authentication.** ○
+Today only explicit Simple API URLs and the public default work. Reject credentials in an
+index URL. Requirements-file index directives warn. Discovery, authentication and per-index
+trust remain open. See [Python input limits](#python-input-limits).
+
+A PyPI HTTP 401 or 403 raises the shared `AuthenticationError`. Its advice to add
+`${NPM_TOKEN}` to `.npmrc` applies only to npm. For PyPI, pass `--registry` an approved
+Simple API index that allows access without authentication.
+
+**FR-37 — A second registry needs explicit consent.** ✅
+Keep each ecosystem's candidates in order. Only `--registry-fallback` permits moving past
+the first, only on a missing package. Never combine versions. A private miss sent to a
+public registry exposes the name and can select someone else's package. See
+[the candidate order](decisions.md#registry-order-and-fallback).
+
 ### Reporting and interaction
 
 **FR-3 — Progress reporting in two modes.** ✅
@@ -246,7 +388,7 @@ A terminal without redraws offers numbered choices. The wizard requires redraws.
 - **Layout**, above `--layout-threshold` archives or at 2× duplication. Not gated behind
   `--interactive`. Passing `--layout-threshold N` switches at N without asking; omitting it
   asks at 20; `0` does neither.
-- **Platforms**, under `--interactive`, from what the resolution actually contains — you
+- **Platforms**, above the default size threshold (FR-28) even without `--interactive`, or under `--interactive`, from what the resolution actually contains — you
   cannot know that `tsdown` ships eight platform bindings until something has resolved it.
 - **Overwrites**, per FR-15.
 
@@ -259,7 +401,8 @@ line accepts the displayed default. A terminal I/O failure exits `1`.
 **FR-17 — `--dry-run` resolves and reports without prompting or writing outputs.** ✅
 The text preview prints the command to fetch the selection when all arguments can be
 written literally for Bash, PowerShell and cmd. It preserves the selected ecosystem
-and input paths. If an argument needs shell-specific quoting, omit the whole suggestion,
+and input paths (including `--spec-file`), uses the invoked command and adds the equivalent
+`packall` invocation for a fixed command. If an argument needs shell-specific quoting, omit the whole suggestion,
 including its companion. Tell the user to repeat the same options without `--dry-run`
 and keep the reported lockfile or `--lockfile off` when applicable. A rerun can prompt
 and resolve unpinned specs again.
@@ -275,6 +418,8 @@ warning goes in the document and not on stderr.
 
 Success reports `outDir`, an outcome of `planned`, `written` or `unchanged`, and the
 artifacts actually written. `kept` and `skippedSpecs` report separate reasons for omissions.
+Packages report their ecosystem and files. Only a single-file package populates the legacy
+`tarball` and `integrity` fields when available. Both are null for multiple files.
 For compatibility, `packages[].tarball` retains the advertised URL. The file entries strip
 user information but can still carry tokens in a path or query. Treat results as sensitive.
 
@@ -297,8 +442,8 @@ Real resolution, download, verification and archives. Not a simulation: npm's re
 
 **FR-W4 — `/run` is a shell, not a form with a log panel.** ✅
 `just-bash` supplies a real bash — parser, expansions, pipelines, redirects, `ls`, `cat`,
-`echo`, `mkdir` — over a virtual filesystem, and `packall` is registered as an ordinary
-command. So `packall --help | head -20` and `packall ms@2.1.3 --out ./b && ls b` work, and
+`echo`, `mkdir` — over a virtual filesystem, and `packall`, `npmb` and `pypib` are registered as ordinary
+commands. So `packall --help | head -20` and `packall ms@2.1.3 --out ./b && ls b` work, and
 none of them is a case the page handles.
 
 The shell gives a command the same input for an empty pipe, `< /dev/null` and an idle
@@ -339,11 +484,18 @@ registry host is environment-specific data that should not leave the network it 
 Flags naming files travel with a caveat — the path travels, the file does not — because
 dropping them silently produces a link that runs a _different command_ than the one shared.
 
+The form emits `packall`. Share `ecosystem`, `spec-file`, `python`, `platform-threshold` and
+`no-sdist`. Repeated `?spec=` already carries the package list, so omit a second `--spec` flag.
+
 **FR-W6 — Attached files are read in the page.** ✅
-`package.json`, lockfiles, spec lists and `.npmrc` are parsed client-side. See NFR-5.
+npm and Python manifests, requirements, lockfiles, spec lists and `.npmrc` are parsed client-side. See NFR-5.
 
 **FR-W7 — Controls are generated from the CLI's own descriptors.** ✅
-All 32 flags. Controls are chosen by meaning rather than by type: a default-on boolean is a
+Use the composed descriptors, including long aliases such as `--specs-file`. Dim an inactive
+ecosystem's flags but keep their values editable and shareable subject to FR-W5. A spec list
+can name either ecosystem, so keep both active until its contents are known. Offer lock modes
+for the default ecosystem. A mode belonging to another ecosystem is a path.
+Controls are chosen by meaning rather than by type: a default-on boolean is a
 switch whose off position emits `--no-x`; `--force` is three-valued because absent means
 "ask", which is not `--no-force`; repeatable flags are chips. Dependencies disable rather
 than hide.
@@ -397,12 +549,15 @@ carries at its own contrast.
 ## Non-functional requirements
 
 **NFR-1 — Registry-agnosticism by construction, not by flag.** ✅
-`Registry` is a service with five operations — `candidates`, `preflight`, `packument`,
-`metadata`, `download` — and it is the **only** place in the engine that knows a registry
-exists. The engine
-reaches it through `Registries`, one `Registry` for each ecosystem in a run. Everything
-downstream is written against it. Supporting a registry that does not speak the npm protocol
-means implementing that interface and nothing else.
+The engine names no ecosystem. `Registries` supplies one `Registry` backend for each used
+ecosystem. Backends own `candidates`, `preflight`, `packument`, `metadata`, `download` and
+optionally `size`. A new protocol needs a backend. A new set of rules needs an `Ecosystem`.
+
+Core walks the graph, routes by id, carries opaque package and edge metadata and owns all
+cross-ecosystem concerns (FR-34 and FR-35). Each ecosystem parses its inputs, selects versions,
+interprets edges and environments and lays out its files independently. A plugin supplies its
+command flags and constructs the configured ecosystem and backend. Keep CLI imports out of
+backend entry points. See [the two boundaries](decisions.md#ecosystems-and-registries).
 
 `@packall/npm` implements it for the plain npm registry protocol — which is what Artifactory,
 Nexus, Verdaccio, GitHub Packages and registry.npmjs.org all serve, so one backend covers every
@@ -423,13 +578,13 @@ reaching for `process` there is a compile error, and the built client bundle con
 **NFR-3 — One implementation, so nothing can drift.** ✅
 Three facts are declared once and read everywhere:
 
-| Fact             | Source of truth                           | Read by                                     |
-| ---------------- | ----------------------------------------- | ------------------------------------------- |
-| The flag surface | `packages/cli-core/src/descriptors.ts`    | the parser, the runner's controls, the docs |
-| The public API   | each package's barrel                     | the API reference generator                 |
-| The tool itself  | `@packall/cli` and `@packall/npm/command` | the terminal and the browser alike          |
+| Fact             | Source of truth                                                    | Read by                                     |
+| ---------------- | ------------------------------------------------------------------ | ------------------------------------------- |
+| The flag surface | `cli-core` descriptors plus each plugin’s descriptors              | the parser, the runner's controls, the docs |
+| The public API   | each package's barrel                                              | the API reference generator                 |
+| The tool itself  | `@packall/cli`, `@packall/npm/command` and `@packall/pypi/command` | the terminal and the browser alike          |
 
-The third is the strongest form: the browser does not reuse pieces of the CLI, it _runs_ it.
+The third is the strongest form: the browser does not reuse pieces of the CLI, it _runs_ it. Hosts supply services and capabilities. They do not choose different bundle defaults.
 
 The flag surface is declared as **data rather than parser values**, so that presenting the
 surface — a docs page, a form that composes a command — needs no parser. Keeping the two
@@ -464,11 +619,9 @@ A permanent architectural constraint, not a policy statement:
 - Credentials are carried as `Redacted`, so an accidental log, a thrown error or a
   serialized state object prints `<redacted>`. They are redacted from terminal output, the
   echoed command and the summary, and wiped when the run ends.
-- Telemetry is an allow-list. A package name is logged only if **this run resolved it from
-  `registry.npmjs.org`** — "does this name exist publicly" is the wrong test, because a
-  private package can share a name with a public one and that is the shape of a
-  dependency-confusion attack. Roots only, typed only; file-sourced runs contribute a count
-  and nothing else.
+- Telemetry admits no package names, even for public npm or PyPI roots. Run events record
+  the command, outcome, requested layout, presence of a file flag and a classified failure
+  reason where applicable. Never send arguments or error text.
 
 The allow-lists are the point: the guarantee holds by construction as flags and events are
 added, rather than depending on somebody remembering the rule.
@@ -533,14 +686,14 @@ runner exits with the same codes.
 keeping warnings, errors, prompts, the receipt and requested results. Parser errors,
 warnings and retry diagnostics must mask URL credentials, queries and fragments.
 
-**NFR-9 — Each package is downloaded exactly once.** ✅
-No matter how many bundles it ends up in. Per-spec archives are assembled by hard-linking
-out of one shared download tree, so `per-spec` costs extra disk in the _output_, not extra
-network.
+**NFR-9 — Stage each selected file once.** ⚠️
+Share a download tree across roots and hard-link from it for individual archives. Metadata
+reads are separate. A host ignoring `Range` can return a whole wheel, and a kept sdist can
+be read for build requirements and downloaded again for staging.
 
 **NFR-10 — Tolerant decoding at every untrusted boundary.** ✅
-Registry responses, lockfiles and hand-edited `package.json` files all arrive as untyped
-JSON, and the rule at every one is the same: drop what cannot be understood, keep the rest.
+Simple API HTML and JSON, registry metadata, TOML, lockfiles and hand-edited manifests
+all cross an untrusted boundary, and the rule at every one is the same: drop what cannot be understood, keep the rest.
 A bundler that rejects a packument because one published version carries an unfamiliar field
 is useless against exactly the private registries it exists to serve. Where tolerance stops
 is also declared: a manifest with no tarball URL is not a manifest.
@@ -558,6 +711,7 @@ the browser does not byte-match one built on Node — and diffing the two says n
 either.
 
 **NFR-12 — Windows is a first-class target.** ⚠️
+Give each command its own executable entry. Windows shims obscure the invoked name.
 `NodeServices.layer` provides win32-aware path handling, so `C:\…` survives; the browser
 gets posix, which is correct for virtual paths. `--platform` accepts PowerShell's mangling
 of `win32,linux`.
@@ -575,6 +729,7 @@ can be smaller. A run that stops there, or fills the filesystem, ends with an er
 ways out. Measured against this site's own manifest: 28 specs, 806 packages, 396 MB downloaded;
 `single` peaks around 791 MB, `per-spec` around 1.17 GB.
 
+FR-28 cannot predict peak memory or refuse every oversized run before downloading.
 _Known gap:_ the filesystem cap does not bound the tab's memory. An archive is built in buffers
 outside the filesystem's accounting, peaking around three times a run's downloads, and
 `download --zip` copies the files several times over, so a tab short of memory can still give
@@ -585,8 +740,7 @@ So text selection, copy/paste, browser find and accessibility work natively. Tha
 whole objection to canvas-rendered emulators.
 
 **NFR-15 — Bundle-size budgets.** ⚠️
-`just-bash` is 1.2 MB, in a chunk only `/run` loads and only when a session boots — `/`'s
-graph is 15 chunks and does not include it. The terminal is 56.5 KB, route-split.
+`just-bash` loads only when a `/run` session boots. Keep the terminal route-split.
 
 **The shell's size is accepted, not outstanding.** It was carried as an open question for a
 while, and the answer is a judgement about the shell rather than about routing: the argument
@@ -595,19 +749,14 @@ without the page handling either as a case (FR-W4), and nothing smaller delivers
 already deferred to session boot and route-split, so there is no lever left short of giving
 up the real bash. Reopen only if FR-W4 is reopened.
 
-_Open — the search index._ It is the largest asset after the shell chunk, and the generated
-`/docs/api/*` pages are roughly **two-thirds of the indexed text** — they outweigh all eleven
-authored pages put together, which is the whole reason this is open rather than closed. It is
-fetched on first search rather than on load and parses in single-digit milliseconds, so the
-cost falls on whoever searches, not on page load. The lever is excluding or truncating the
-generated reference in the indexer, which trades searching the API surface for most of the
-index's size — worth pulling only if the index ever moves onto the load path.
+_Open — the search index._ The December 2026 ecosystems build produced a 3.7 MB
+search index. Generated API pages across editions account for about 35% of the indexed
+text. Search fetches it on first use. Truncating generated reference entries would reduce
+that cost at the expense of API search coverage.
 
-To re-measure rather than trust the above: build, then take the size of
-`dist/client/api/search` and the share of `docs.docs` entries whose `url` starts with
-`/docs/api`. Measure against `vite build` and **not** `vite dev`, which recomputes the index
-per request at several seconds cold and looks like a catastrophically slow static index when
-it is nothing of the kind.
+To remeasure, build the site and check `apps/web/.output/public/api/search`. Sum the UTF-8
+bytes of `content` across the values of `docs.docs`. Compare the share whose `page_id`
+contains `/versions/<edition>/api`. The dev server rebuilds the index on demand.
 
 **NFR-16 — The codebase follows its own documented standards.** ✅
 `codebase-structure`, `typescript-conventions`, `react-conventions` and `documentation`, in
@@ -623,9 +772,77 @@ Carried here so the requirements above are not read as a claim of completeness.
 | ------------------------------------------------------------------------- | -------- |
 | Signal delivery on Windows is untested                                    | NFR-12   |
 | Intermittent `Z_STREAM_ERROR` from node-tar under parallel turbo tasks    | NFR-7    |
-| Search index size — 962 KB, 64 % generated pages                          | NFR-15   |
+| Search index grows with every edition                                     | NFR-15   |
 | `run.ts`, the prompt modules and the Node layers are not unit-tested      | NFR-7    |
 | Effect's `cli`, `http` and `process` modules may break in a minor release | —        |
+
+### Python input limits
+
+- `.python-version` does not select interpreters. `setup.cfg` ([YL-184](https://linear.app/yelev/issue/YL-184)),
+  `poetry.lock`, `pdm.lock` and `Pipfile.lock` remain unread. Use an exported requirements
+  file. Never infer a graph from executable project code.
+- Locks use the run's index and exact version spelling. A uv source naming an index cannot
+  redirect a package. uv conflict markers referring to synthetic extras can silently exclude
+  dependencies. Lock walks do not activate extras, and `dependency_groups` may be undecidable.
+  A marked constraint cannot validate a hash pin. Requirements do not expand environment
+  variables. A text spec list mistaken for requirements can trigger a Python hint.
+- FR-33's pending design puts discovery in `/node`. Consider `PIP_INDEX_URL`, user
+  `pip.conf` (`$HOME/.config/pip/pip.conf` and `$HOME/.pip/pip.conf`), Windows
+  `%APPDATA%\pip\pip.ini`, `UV_DEFAULT_INDEX` and `[[tool.uv.index]]`. Treat extra indexes as
+  opt-in fallback candidates only. Map `cert` and `trusted-host` to transport TLS settings
+  and warn on unreadable certs. URL and `.netrc` credentials would require `Redacted` and
+  explicit file attachments in the browser under FR-W6 and NFR-5. Exclude native keyrings.
+  The PyPI Node entry stays empty in the meantime.
+
+### Resolution and reporting limits
+
+Each root settles independently, including roots read from one project. There is no
+cross-root consistency check or backtracking to an older parent. Cyclic choices can warn
+without settling. An ecosystem needing a different walk would need a new engine contract.
+Each extra platform multiplies interpreter walks. `--all-versions` can require metadata
+for every version, sometimes from several files.
+
+Selection uses the index's file requirements, without a second check of core metadata's
+`Requires-Python`. A different wheel can supply dependencies where only an sdist installs.
+Malformed `Requires-Dist` lines, including unsupported backslash escapes, can disappear.
+Where multiple targets were named, an incompatible one can be omitted. Whether to require
+every explicitly named target remains open. Counts can include work pruned later, warnings
+can survive discarded walks, and a shared choice or omission can have just one recorded
+reason. Root environments summarize the spec across versions. `options.python` reflects
+interpreters kept. A preview can show the same name for roots with different extras.
+`--force-spec` does not expand ranges.
+
+A fixed command passes a foreign prefix to its own parser. For example, `pypib npm:react`
+reports an invalid Python requirement without suggesting `packall`. `VersionNotFoundError`
+still prints a missing PyPI pin as `requests@9.9.9` even though its input uses `==`.
+
+Free-threaded `cp313t` and `abi3t` wheels can be included alongside standard builds. A
+plain series can count a CPython wheel as coverage when PyPy would need a source build.
+A macOS 11+ tag with a nonzero minor can require an exact raw target. Locks can retain
+targets without wheels, causing sdist warnings or `--no-sdist` failures. Build requirements
+are reported without evaluating their markers or bundling their closure. The backend can
+ask for more dependencies at build time.
+
+### Index and runner limits
+
+- An HTML login page returned with status 200 can look like an empty project. Anchor text
+  is unchecked, template contents can count and only a small entity vocabulary is decoded.
+  Newer 1.x minor versions get no warning. Tracks, alternate locations, provenance and
+  project status (PEPs 708, 740 and 792) are ignored.
+- An index written into an existing directory replaces project pages. Earlier files can
+  remain on disk without links. Yank status is not reproduced. The guide covers pip installs,
+  leaving repository-specific PyPI uploads to the operator.
+- Size prompts select platforms only, with no host marker. Selecting all can prompt again
+  on rerun. A raw wheel tag alone suppresses the default npm question in a mixed run even
+  though it cannot narrow npm. A browser may have only generous npm bounds. A host ignoring
+  a one-byte request can start sending the full file.
+- Verify JSON support and exposed `Content-Range` on private devpi and Artifactory instances.
+  Local Chromium exercised both PyPI commands. Firefox, Safari and the protected preview
+  remain unverified. Recheck NFR-15 as TOML, PEP 440 and archive readers enter the client.
+  PyPI's transport still reports the outer error and uses its own exponential retry schedule.
+  [YL-171](https://linear.app/yelev/issue/YL-171) tracks npm's plugin retry defaults.
+
+### Test infrastructure
 
 **The `Z_STREAM_ERROR`, in the detail somebody will want next time.** It surfaces roughly one
 run in three of a parallel `turbo run check test`, as an **unhandled rejection outside the

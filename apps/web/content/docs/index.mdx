@@ -34,10 +34,13 @@ You are behind a firewall, an air gap, or a review process, and `npm install` ca
 reach the internet. Somebody has to get the packages in.
 
 `npm pack` gives you one package without its dependencies. Downloading tarballs by hand
-means walking the dependency graph yourself. `packall` walks it for you, verifies every
-checksum, and records what it did in a manifest a security review can read.
+means walking the dependency graph yourself. `packall` walks it for you, checks downloads against supported
+checksums, and records what it did in a manifest a security review can read.
 
 ## Install
+
+These guides describe the `next` checkout. The latest npm release can differ. For a released
+CLI, use the [edition matching your installation](/docs/cli).
 
 ```bash tab="npm"
 npm i -g @packall/cli
@@ -51,8 +54,8 @@ pnpm add -g @packall/cli
 bun add -g @packall/cli
 ```
 
-This installs `packall`. `npm i -g @packall/npm` installs `npmb`, which bundles npm packages
-only and has no `--ecosystem` flag. The docs use `packall` throughout.
+This installs `packall`. The single-ecosystem commands come from separate packages.
+See [Choosing an ecosystem](/docs/guides/ecosystems) for `npmb`, `pypib` and mixed bundles.
 
 Yarn 2 and later have no global install. To run it once without installing:
 
@@ -74,8 +77,7 @@ bunx @packall/cli react@19.2.8
 
 ## Try it without installing anything
 
-[`/run`](/run) is a real terminal running the real CLI, in a browser tab. Paste any
-command from these docs into it. Nothing is installed, nothing is uploaded, and the
+[`/run`](/run) is a real terminal running the real CLI, in a browser tab. Try `packall`, `npmb` or `pypib` there. Nothing is installed, nothing is uploaded, and the
 bundles it produces are downloadable.
 
 It is the fastest way to see what a command does before you commit to it.
@@ -89,10 +91,10 @@ It is the fastest way to see what a command does before you commit to it.
 	<Card href="/docs/guides/from-a-file" title="Bundle a whole project">
 		Point it at a `package.json` or a lockfile.
 	</Card>
-	<Card href="/docs/reference/cli" title="Options">
+	<Card href="/docs/cli/versions/next/reference/cli" title="Options">
 		Every flag, grouped the way `--help` groups them.
 	</Card>
-	<Card href="/docs/api" title="Integration">
+	<Card href="/docs/core/versions/next/integration" title="Integration">
 		Use the engine from your own code.
 	</Card>
 </Cards>

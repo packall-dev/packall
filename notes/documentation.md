@@ -74,7 +74,7 @@ has no Markdown form.
 
 ## Nothing is stated twice
 
-Flags come from `packages/cli-core/src/descriptors.ts`, APIs from package barrels, names and source
+Flags come from `@packall/cli`’s composition of shared and plugin descriptors, APIs from package barrels, names and source
 versions from manifests, and changelogs from Changesets. Semver snapshots record flags,
 includes, and resolved `versions/next` links at release time instead of reading live source.
 
@@ -128,12 +128,115 @@ time, and numbered `versions/[0-9]*/**` directories are excluded from `.oxfmtrc.
 4. Run `pnpm run verify`, zero-warning `pnpm run lint`, `docs:gen`, and `build`,
    then review and commit the captured snapshot.
 
+## Ecosystems release
+
+This is the maintainer checklist for [PyPI support and multi-ecosystem bundling](https://linear.app/yelev/issue/YL-86).
+The [requirements and limits](requirements.md#known-gaps) describe `next`. The steps below
+are pending and require the release owner's decisions.
+
+### Keep next unpublished
+
+Target `next` for ecosystems work. Keep `.changeset/pre.json` in `beta` mode and never land
+a version commit there. CI runs `release` on pushes to `next`. Existing public versions must
+already be on npm and new packages (`@packall/npm`, `@packall/cli-core`, `@packall/pypi`)
+stay private. Wait for the stable `main` release to succeed before syncing it into `next`
+through a merge request. Otherwise an unpublished stable version can go out under `beta`.
+See [the branch procedure](../AGENTS.md#releasing).
+
+`scripts/release-guard.mjs` runs before Changesets publishes. For each public package with
+a private dependency or peer it checks the exact version on npm. An existing version is
+safe to skip. A missing version or an inconclusive registry lookup stops release. Check
+the dependency list or restore registry access before proceeding. Keep the guard in place.
+It does not check the branch's pre mode ([YL-166](https://linear.app/yelev/issue/YL-166)).
+
+### Before the release branch
+
+1. Finish the ecosystem work, including [YL-164](https://linear.app/yelev/issue/YL-164).
+   Its experimental controls are **planned**. The shared parser will take repeatable
+   `--experimental` and optional `--experimental-strict`. Unknown or graduated names warn,
+   or fail in strict mode. Keep the flag even with an empty feature list. `packall` will
+   declare PyPI experimental and refuse PyPI runs before resolution without opt-in.
+   Keep the plugin independent. Plan one notice on stderr for an opted-in PyPI run,
+   the same notice for `pypib` without a flag, and opt-in on its `packall` rerun.
+   Preserve machine output, with `experimental` listing enabled features (empty for
+   `pypib`). Update runner sharing, examples and PyPI page and API badges together.
+2. After item 25, get YL’s approval for the [ecosystems cleanup](https://linear.app/yelev/issue/YL-143) and complete it.
+   Then complete the separate [Harness Redesign](https://linear.app/yelev/issue/YL-207),
+   including the agreed implementation of the host, plugin SDK, settings and configuration.
+   Design alone does not unblock [post-implementation cleanup](https://linear.app/yelev/issue/YL-218).
+   Record the implementation revisions and get YL's approval for that pass.
+3. [YL-163](https://linear.app/yelev/issue/YL-163) follows that cleanup. Commands currently
+   report `cli-core`'s version and Changesets keeps the package versions together. Decouple
+   version reporting and bundle provenance before enabling independent releases. Then run
+   the [Gemini review](https://linear.app/yelev/issue/YL-200) and address accepted findings.
+4. Leave the blog, RSS, migration guide and announcement to
+   [release preparation](https://linear.app/yelev/issue/YL-106). Use the latest stable
+   release on `main` and the final package names and APIs. Recheck the migration inventory
+   below. Link the guide from the announcement and affected changelogs. Reconcile pending
+   changesets against published history after the docs and review fixes
+   ([YL-159](https://linear.app/yelev/issue/YL-159)). Keep published history intact.
+   Edition capture rewrites only the edition tree. Before publication, point package README
+   links at the corresponding released editions and verify them. Retire the temporary
+   `next` notices in the root README, docs home and ecosystem guide when the commands ship.
+5. Confirm the final public package list with YL. The owner sets up GitLab OIDC trusted
+   publishing on npm for each new package, including any first-publication bootstrap
+   ([YL-161](https://linear.app/yelev/issue/YL-161)). Keep new packages private on `next`.
+   Review [public preview](https://linear.app/yelev/issue/YL-204) feedback and offline trials
+   for [YL's publication decision](https://linear.app/yelev/issue/YL-205). Preview access
+   grants no authority to publish.
+
+Keep the size guard, conflict reporting, verbatim wheel names, integrity checks, sdist
+warnings, qualified keys and mixed-tree separation in the first release. The local
+`simple/` index and ranged ZIP reads were deferrable and are implemented. `setup.cfg`,
+`poetry.lock`, `pdm.lock` and `Pipfile.lock` can follow while PyPI remains experimental.
+
+### Migration inventory
+
+- CLI and runner links need the spec-list flag, ecosystem prefixes, fixed command installs,
+  registry precedence and fallback, the platform question and Node engine floor.
+- Check the `registry-npm` compatibility exports, command factory, plugin entry points,
+  retained `bundleCommand`, moved npm options and exports, plain adapter `SpecParse` versus
+  core `Result`, and manifest input kinds.
+- Cover ecosystem-qualified keys in closures and unverified results, `packageKey`, raw specs
+  and identity fields, `edges`, opaque metadata, `dist` to `dists`, registry routing and
+  per-file metadata and downloads. Separate additive CLI JSON changes from the mandatory
+  manifest v1 to v2 mapping for every ecosystem (registries, options and package files).
+
+### Publication and follow-up
+
+Only after approval, cut a release branch from `next`. On that branch exit pre mode
+(`pnpm exec changeset pre exit`), remove private flags for approved packages with publishing
+ready, and follow [the version procedure](../AGENTS.md#releasing) and
+[edition capture](#releasing-one-packages-complete-next-edition). Merge the release branch
+directly into `main` for one `latest` minor, numbered from the then-current stable release.
+Publish the announcement with the approved release.
+
+- [PyPI graduation](https://linear.app/yelev/issue/YL-165) waits for all deferrable features,
+  no open PyPI correctness bugs and several weeks of use. Remove the gate, notice and badges,
+  keep old opt-ins working with the unknown-name warning and publish the second announcement.
+- Package deprecations wait until the **full Harness Redesign is complete** and a published
+  release has shipped a working `@packall/registry-npm` shim. Verify that release and obtain
+  YL's approval before [npm deprecation and shim removal](https://linear.app/yelev/issue/YL-162).
+  This is a separate owner action after release. CI's trusted publisher cannot deprecate.
+
 ## Analytics
 
 Docs edition names do not control analytics. Umami requires a Vercel deployment,
 `VERCEL_GIT_COMMIT_REF` equal to `main` or `next`, and a nonempty website ID. Script loading
 and custom events share the gate. Tags distinguish `main` and `next`. URL queries and
 fragments stay excluded; feature previews and local runs send no pageviews or events.
+
+## Guide ownership
+
+[Choosing an ecosystem](../apps/web/content/docs/guides/ecosystems.mdx) owns command
+selection, prefixes and mixed examples. Link from getting started and the package overviews.
+The guides own input formats, targets, layout trees, imports, registries and CI. Keep
+machine output in the CLI edition and distinguish it from the manifest in the import guide.
+Test links against the built pages, including fragments. Keep `versions/next` links in
+authored package pages until capture. When a package has only `next`, check that its API
+is generated and reachable before documenting it. `@packall/web` must depend on each
+documented package so Turbo invalidates `docs:gen` when it changes. Describe subpaths
+including `/command` and `/node`. Binaries do not get API pages.
 
 ## Repository notes
 

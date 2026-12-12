@@ -20,8 +20,9 @@ pnpm add -g @packall/cli
 bun add -g @packall/cli
 ```
 
-This installs `packall`. `npmb`, which bundles npm packages only and has no `--ecosystem`
-flag, is in [`@packall/npm`](/docs/npm/versions/next). For a one-off run, use
+This installs `packall`. For a fixed command, use [`npmb`](/docs/npm/versions/next) or
+[`pypib`](/docs/pypi/versions/next). Only `packall` accepts `--ecosystem` and
+[mixed runs](/docs/guides/ecosystems). For a one-off run, use
 `npx @packall/cli react@18.2.0`.
 
 ## Common commands

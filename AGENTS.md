@@ -51,7 +51,7 @@ no-op, and a version commit would publish a `-beta.N` prerelease under the `beta
 package new to `next` has a version the registry does not have, so it carries `"private": true`,
 which `changeset publish` skips, until the release and its trusted publisher on npmjs.
 `scripts/release-guard.mjs` stops `release` before a public package that depends on a private one
-publishes. Once `notes/pypi-plan.md` § 7 "The release" is met, a release branch cut from `next`
+publishes. Once the [ecosystems release gates](notes/documentation.md#ecosystems-release) are met, a release branch cut from `next`
 takes `changeset pre exit` and the version commit and merges into `main` directly, for one `latest`
 release.
 
@@ -65,15 +65,15 @@ also needs a patch changeset for `@packall/web`, because the generated API refer
 
 ## Layout
 
-| Package                 | Owns                                                                                                                                                    |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `packages/core`         | The engine: resolution, closure walk, download, verification, layout, archiving. Knows nothing about npm                                                |
-| `packages/npm`          | The npm-protocol backend, npm's spec, `package.json` and lockfile readers, and npm's plugin and `npmb`                                                  |
-| `packages/pypi`         | PyPI's package, laid out as `npm` is: the Simple API backend, PyPI's `Ecosystem`, its plugin and `pypib`. `notes/pypi-plan.md` § 7 says what lands next |
-| `packages/registry-npm` | `npm`'s old name: re-exports `@packall/npm` and `/node` until the name is deprecated on npm                                                             |
-| `packages/cli-core`     | What every command shares: the command factory, flag descriptors, input, prompts, progress rendering, summaries                                         |
-| `packages/cli`          | `packall`, the command built from every ecosystem's plugin                                                                                              |
-| `apps/web`              | Docs site and browser runner. Supplies layers and runs the commands themselves                                                                          |
+| Package                 | Owns                                                                                                            |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `packages/core`         | The engine: resolution, closure walk, download, verification, layout, archiving. Knows nothing about npm        |
+| `packages/npm`          | The npm-protocol backend, npm's spec, `package.json` and lockfile readers, and npm's plugin and `npmb`          |
+| `packages/pypi`         | PyPI's package, laid out as `npm` is: the Simple API backend, PyPI's `Ecosystem`, its plugin and `pypib`        |
+| `packages/registry-npm` | `npm`'s old name: re-exports `@packall/npm` and `/node` until the name is deprecated on npm                     |
+| `packages/cli-core`     | What every command shares: the command factory, flag descriptors, input, prompts, progress rendering, summaries |
+| `packages/cli`          | `packall`, the command built from every ecosystem's plugin                                                      |
+| `apps/web`              | Docs site and browser runner. Supplies layers and runs the commands themselves                                  |
 
 The engine reaches a registry only through the `Registries` service, one `Registry` for each
 ecosystem, so engine tests run against the in-memory one in `packages/core/test/fake-registry.ts`.
@@ -166,7 +166,7 @@ drift rather than precedent:
 - `decisions.md` — what was settled, and what the alternative was.
 - `traps.md` — bugs that were expensive to find. **Read this before changing archive naming,
   timeouts, or anything in the terminal.**
-- `documentation.md` — how the docs are organised and what generates what.
+- [`documentation.md`](notes/documentation.md) — how the docs are organised, what generates them and the [ecosystems release gates](notes/documentation.md#ecosystems-release).
 
 **Comments follow four rules,** in `requirements.md` § "What lives here, and what lives in the
 source": doc comments are the public contract and never cite `notes/`; code comments sit on the
