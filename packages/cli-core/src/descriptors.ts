@@ -12,11 +12,13 @@ import type { ValueOf } from "@packall/core";
 import type { CommandHelp } from "./help.js";
 import {
 	fileDescription,
+	forceSpecHelp,
 	lockfileDescription,
 	platformDescription,
-	prefixedPackage,
 	prodDescription,
+	registryHelp,
 	specsDescription,
+	specRouting,
 } from "./help.js";
 import { MAX_TIMEOUT_MS } from "./input/numbers.js";
 
@@ -76,6 +78,8 @@ export type FlagDescriptor = {
 	readonly dependsOn?: FlagDependency | undefined;
 	/** The id of the ecosystem that owns the flag. Absent on a flag every ecosystem reads. */
 	readonly ecosystem?: string | undefined;
+	/** Where an ecosystem prefix goes, and how the command reads an unprefixed value. */
+	readonly routing?: { readonly label: string; readonly help: string } | undefined;
 };
 
 /** Flags by the key their parsed value is read under. */
@@ -103,20 +107,22 @@ export const specDescriptor = {
 } as const satisfies FlagDescriptor;
 
 /** The flags every ecosystem reads that are listed ahead of `--file`. */
-const specDescriptors = {
-	spec: specDescriptor,
-	// A list of specs is this tool's own format, so it has a flag of its own
-	// and `--file` is left to the files an ecosystem defines.
-	specFile: {
-		name: "spec-file",
-		alias: "specs-file",
-		metavar: "PATH",
-		description:
-			"Read specs from a text file: one per line, each exactly as a positional spec is, with # and // comments. Repeatable",
-		group: FlagGroup.Input,
-		type: { _tag: "FileList", mustExist: true },
-	},
-} as const satisfies FlagDescriptors;
+const specDescriptorsFor = (help: CommandHelp) =>
+	({
+		spec: { ...specDescriptor, routing: specRouting(help) },
+		// A list of specs is this tool's own format, so it has a flag of its own
+		// and `--file` is left to the files an ecosystem defines.
+		specFile: {
+			name: "spec-file",
+			alias: "specs-file",
+			metavar: "PATH",
+			description:
+				"Read one spec per line with # and // comments. Prefix specs only, never the file path. Repeatable",
+			routing: { ...specRouting(help), label: "Ecosystem prefix per line" },
+			group: FlagGroup.Input,
+			type: { _tag: "FileList", mustExist: true },
+		},
+	}) as const satisfies FlagDescriptors;
 
 /** `--file` and the flags that depend on it, which say what `help` gives them to say. */
 const fileDescriptorsFor = (help: CommandHelp) =>
@@ -245,9 +251,7 @@ const runDescriptorsFor = (help: CommandHelp) =>
 			name: "registry",
 			alias: "r",
 			metavar: "REGISTRY",
-			description:
-				"A registry to fetch from in place of the default one. Takes an ecosystem prefix as a spec does: npm:https://mirror.example. " +
-				"For npm, @scope=URL is asked first for that scope, and *=URL or all=URL for every other package, with your .npmrc registries left out. Repeatable (default: your .npmrc)",
+			...registryHelp(help),
 			group: FlagGroup.Registry,
 			type: { _tag: "TextList" },
 		},
@@ -325,8 +329,7 @@ const runDescriptorsFor = (help: CommandHelp) =>
 		forceSpec: {
 			name: "force-spec",
 			metavar: "SPEC",
-			description:
-				"Always replace these specs, whatever --force says about the rest, e.g. --force-spec tsdown,esbuild@0.21.5",
+			...forceSpecHelp(help),
 			group: FlagGroup.Output,
 			type: { _tag: "TextList" },
 		},
@@ -394,7 +397,7 @@ const runDescriptorsFor = (help: CommandHelp) =>
  * `--platform` takes, come from `help`.
  */
 export const sharedDescriptorsFor = (help: CommandHelp) => ({
-	...specDescriptors,
+	...specDescriptorsFor(help),
 	...fileDescriptorsFor(help),
 	...runDescriptorsFor(help),
 });
@@ -414,9 +417,8 @@ export const ecosystemDescriptor = <const Ids extends ReadonlyArray<string>>(
 		alias: "e",
 		metavar: "ID",
 		description:
-			"Ecosystem of specs that do not name one: " +
-			`${ids.map((id) => (id === fallback.id ? `${id} (default)` : id)).join(", ")}. ` +
-			`A spec can name its own with a prefix, as in ${prefixedPackage(fallback)}`,
+			"Choose the ecosystem for --file and for specs and registries without a prefix. " +
+			ids.map((id) => (id === fallback.id ? `${id} (default)` : id)).join(", "),
 		group: FlagGroup.Input,
 		type: { _tag: "Choice", choices: ids },
 	}) as const satisfies FlagDescriptor;

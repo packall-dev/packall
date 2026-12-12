@@ -205,10 +205,8 @@ describe("a command built from two plugins", () => {
 		const help = await runWith(plugins().input, ["--help"]);
 
 		expect.soft(help).toContain("Bundle left and right packages");
-		expect
-			.soft(help)
-			.toContain("Packages to bundle: left-kit, left-kit==2.0, right:right-core");
-		expect.soft(help).toContain("as in left:left-core");
+		expect.soft(help).toContain("Packages to bundle: left-kit, left-kit==2.0");
+		expect.soft(help).toContain("as in left:left-core or right:right-core");
 		expect
 			.soft(help)
 			.toContain("Supported inputs include a left.toml, a right.toml or a lockfile");

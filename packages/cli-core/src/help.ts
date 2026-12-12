@@ -8,6 +8,8 @@ export type EcosystemHelp = {
 	readonly specs: ReadonlyArray<string>;
 	/** A package's bare name, shown behind the ecosystem's prefix: `react` in `npm:react`. */
 	readonly package: string;
+	/** Extra forms of `--registry` this ecosystem accepts besides a URL. */
+	readonly registry?: string | undefined;
 	/**
 	 * The command that bundles this ecosystem alone, which a refusal names
 	 * where the file it was given is this ecosystem's: `pypib`. Absent for one
@@ -71,14 +73,60 @@ export const commandDescription = (ecosystems: CommandHelp): string =>
 	"for installation on a restricted network.";
 
 /** A package of an ecosystem as a spec names it from any other: `npm:react`. */
-export const prefixedPackage = ({ id, help }: HelpSource): string => `${id}:${help.package}`;
+const prefixedPackage = ({ id, help }: HelpSource): string => `${id}:${help.package}`;
+
+const valueRouting = (ecosystems: CommandHelp, prefix: string) => {
+	const [first] = ecosystems;
+	const fallback =
+		ecosystems.length === 1
+			? `Unprefixed values still use ${first.help.name}.`
+			: `Unprefixed values use ${first.id} unless you set --ecosystem.`;
+	return { label: "Ecosystem prefix", help: `${prefix} ${fallback}` };
+};
+
+export const specRouting = (ecosystems: CommandHelp) => {
+	const example = anyOf(ecosystems.map(prefixedPackage));
+	return valueRouting(
+		ecosystems,
+		ecosystems.length === 1
+			? `Only the ${ecosystems[0].id}: prefix works, as in ${example}.`
+			: `Use {ecosystem}: as in ${example}.`,
+	);
+};
+
+export const forceSpecHelp = (ecosystems: CommandHelp) => {
+	const description =
+		"Always replace this spec, whatever --force says about the rest. Repeat the flag for each spec";
+	if (ecosystems.length === 1) return { description, routing: specRouting(ecosystems) };
+
+	const example = ecosystems
+		.slice(0, 2)
+		.map((source) => `--force-spec ${prefixedPackage(source)}`)
+		.join(" ");
+	return {
+		description: `${description}, e.g. ${example}`,
+		routing: valueRouting(ecosystems, "Prefix each spec separately."),
+	};
+};
+
+export const registryHelp = (ecosystems: CommandHelp) => {
+	const example = `${ecosystems[0].id}:https://mirror.example/`;
+	return {
+		description: [
+			`Override the registry, e.g. ${example}. Repeatable.`,
+			...ecosystems.flatMap(({ help }) => help.registry ?? []),
+		].join(" "),
+		routing: valueRouting(ecosystems, "Put the prefix before the entire registry value."),
+	};
+};
 
 /**
- * What the positional argument takes: the default ecosystem's example specs,
- * then one package of each other ecosystem under its prefix.
+ * The positional argument introduces the prefix shared by the marked flags.
  */
-export const specsDescription = ([first, ...others]: CommandHelp): string =>
-	`Packages to bundle: ${[...first.help.specs, ...others.map(prefixedPackage)].join(", ")}`;
+export const specsDescription = (help: CommandHelp): string => {
+	const routing = specRouting(help);
+	return `[${routing.label}] ${routing.help} Packages to bundle: ${help[0].help.specs.join(", ")}`;
+};
 
 export const fileDescription = (ecosystems: CommandHelp): string => {
 	const texts = unique(ecosystems.flatMap((ecosystem) => ecosystem.help.textFormat ?? []));

@@ -59,10 +59,18 @@ export function FlagControl(props: FlagControlProps) {
 				/>
 			);
 		case "TextList":
-			return <ChipsControl value={value} isDisabled={isDisabled} onChange={onChange} />;
+			return (
+				<ChipsControl
+					descriptor={descriptor}
+					value={value}
+					isDisabled={isDisabled}
+					onChange={onChange}
+				/>
+			);
 		case "FileList":
 			return (
 				<FileListControl
+					descriptor={descriptor}
 					isDisabled={isDisabled}
 					value={value}
 					onAttach={onAttach}
@@ -228,8 +236,8 @@ function TextControl(props: TextProps) {
  * things rather than one string with separators inside it. Typing `win32,linux`
  * into a text box is how somebody discovers that PowerShell rewrites it.
  */
-function ChipsControl(props: ValueProps) {
-	const { value, isDisabled, onChange } = props;
+function ChipsControl(props: ControlProps) {
+	const { descriptor, value, isDisabled, onChange } = props;
 
 	const items: ReadonlyArray<string> = Array.isArray(value) ? value : [];
 
@@ -244,6 +252,10 @@ function ChipsControl(props: ValueProps) {
 				/>
 			))}
 			<Input
+				aria-description={
+					descriptor.routing === undefined ? undefined : describe(descriptor, false)
+				}
+				aria-label={`--${descriptor.name}`}
 				className={"w-28"}
 				disabled={isDisabled}
 				placeholder={"add…"}
@@ -263,7 +275,7 @@ function ChipsControl(props: ValueProps) {
 	);
 }
 
-type FileListProps = ValueProps & {
+type FileListProps = ControlProps & {
 	onAttach: (file: AttachedFile) => void;
 };
 
@@ -274,7 +286,7 @@ type FileListProps = ValueProps & {
  * name is the path the command reads.
  */
 function FileListControl(props: FileListProps) {
-	const { value, isDisabled, onChange, onAttach } = props;
+	const { descriptor, value, isDisabled, onChange, onAttach } = props;
 
 	const inputRef = useRef<HTMLInputElement>(null);
 
@@ -336,6 +348,7 @@ function FileListControl(props: FileListProps) {
 			/>
 
 			<Button
+				aria-description={describe(descriptor, false)}
 				disabled={isDisabled}
 				size={"sm"}
 				variant={"outline"}
@@ -439,6 +452,11 @@ export function ControlRow(props: RowProps) {
 					}
 				/>
 				<CaveatIcon name={descriptor.name} />
+				{descriptor.routing === undefined ? null : (
+					<span className={"mt-1 block font-mono text-xs text-terminal-dim"}>
+						{descriptor.routing.label}
+					</span>
+				)}
 			</div>
 			<div className={"flex items-center"}>{children}</div>
 		</div>
@@ -503,6 +521,7 @@ function EcosystemTag(props: EcosystemTagProps) {
 const describe = (descriptor: FlagDescriptor, isInactive: boolean): string =>
 	[
 		descriptor.description,
+		...(descriptor.routing === undefined ? [] : [descriptor.routing.help]),
 		...ecosystemNote(descriptor, isInactive),
 		...dependencyNote(descriptor.dependsOn),
 	].join("\n\n");

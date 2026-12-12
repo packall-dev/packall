@@ -5,7 +5,11 @@ import type { FlagDescriptor, SharedDescriptors, specsDescriptorFor } from "./de
 const common =
 	<A>(descriptor: FlagDescriptor) =>
 	(flag: Flag.Flag<A>): Flag.Flag<A> => {
-		let out = Flag.withDescription(flag, descriptor.description);
+		const { routing, description } = descriptor;
+		let out = Flag.withDescription(
+			flag,
+			routing === undefined ? description : `[${routing.label}] ${description}`,
+		);
 		if (descriptor.alias !== undefined) out = Flag.withAlias(out, descriptor.alias);
 		if (descriptor.metavar !== undefined) out = Flag.withMetavar(out, descriptor.metavar);
 		return out;

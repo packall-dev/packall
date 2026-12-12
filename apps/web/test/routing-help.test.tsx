@@ -1,0 +1,63 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { expect, it } from "vitest";
+
+import { descriptors } from "@packall/cli";
+import { defaultValues, flagEntries } from "../src/features/runner/command";
+import { ConfigurePanel } from "../src/features/runner/configure-panel";
+import { WorkspaceDetails } from "../src/features/runner/context-rail";
+import { ControlRow, FlagControl } from "../src/features/runner/controls";
+import { WorkspaceProvider } from "../src/features/runner/workspace";
+import { TooltipProvider } from "../src/ui/components/tooltip";
+
+it("explains prefixes at the packages input and distinguishes spec lines from paths", () => {
+	const html = renderToStaticMarkup(
+		<TooltipProvider>
+			<WorkspaceProvider>
+				<WorkspaceDetails />
+				<ConfigurePanel />
+			</WorkspaceProvider>
+		</TooltipProvider>,
+	);
+	const id = html.match(/aria-describedby="([^"]+)"[^>]*aria-label="Packages"/)?.[1];
+	expect(id).toBeDefined();
+	expect(html).toContain(`id="${id}"`);
+	expect(html).toContain("npm:react or pypi:requests==2.32.3");
+	expect(html).toContain("Unprefixed values use npm unless you set --ecosystem");
+	expect(html.match(/>Ecosystem prefix</g)).toHaveLength(2);
+	expect(html).toContain(">Ecosystem prefix per line<");
+	expect(html).toContain("never the file path");
+});
+
+it("marks the routed flags only", () => {
+	expect(flagEntries.flatMap(([key, flag]) => (flag.routing ? key : []))).toEqual([
+		"spec",
+		"specFile",
+		"registry",
+		"forceSpec",
+	]);
+});
+
+it.each(["registry", "forceSpec"] as const)("describes the prefix on the --%s input", (key) => {
+	const descriptor = descriptors[key];
+	const html = renderToStaticMarkup(
+		<TooltipProvider>
+			<ControlRow descriptor={descriptor} isDisabled={false} isInactive={false}>
+				<FlagControl
+					descriptor={descriptor}
+					isDisabled={false}
+					value={defaultValues[key]}
+					onAttach={() => {}}
+					onChange={() => {}}
+				/>
+			</ControlRow>
+		</TooltipProvider>,
+	);
+	expect(html).toContain(">Ecosystem prefix<");
+	const description = html.match(/aria-description="([^"]+)"/)?.[1];
+	expect(description).toContain(descriptor.routing.help);
+	expect(description).toContain(
+		key === "registry"
+			? "npm:https://mirror.example/"
+			: "--force-spec npm:react --force-spec pypi:requests==2.32.3",
+	);
+});

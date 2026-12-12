@@ -259,6 +259,14 @@ describe("command surface — per command", () => {
 		expect.soft(await helpOf(npmbCommand)).not.toContain("--ecosystem");
 	});
 
+	it("keeps both specs in the --force-spec help example out of the bundle inputs", async () => {
+		const example = "--force-spec npm:react --force-spec pypi:requests==2.32.3";
+		expect(await helpOf(bundleCommand)).toContain(example);
+		const parsed = await parse(["ms", ...example.split(" ")]);
+		expect(parsed["forceSpec"]).toEqual(["npm:react", "pypi:requests==2.32.3"]);
+		expect(parsed["specs"]).toEqual(["ms"]);
+	});
+
 	it.each([
 		["packall", bundleCommand],
 		["npmb", npmbCommand],
