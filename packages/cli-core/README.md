@@ -47,7 +47,7 @@ input readers, prompts and progress renderer a run uses; and `toText` and `toJso
 its summary. The main entry point imports no `node:` module, so a browser can run a command built
 from it with layers of its own.
 
-See the [`@packall/cli-core` API reference](https://packall.vercel.app/docs/api/cli-core) for the
+See the [`@packall/cli-core` API reference](https://packall.vercel.app/docs/cli-core/versions/next/api) for the
 complete API.
 
 ## License

@@ -13,14 +13,17 @@ same descriptions for its controls. On all three commands (`packall`, `npmb` and
 
 ## Specs
 
-A spec is a package name with an optional selector, exactly as `npm install` takes it:
+A spec uses the syntax of its [ecosystem](/docs/guides/ecosystems). npm is the default.
+Use `-e pypi` for Python requirements or prefix individual specs as below.
 
-| Spec              | Resolves to                     |
-| ----------------- | ------------------------------- |
-| `lodash`          | the latest published version    |
-| `react@19.2.8`    | that exact version              |
-| `@babel/core@^7`  | the best match for the range    |
-| `typescript@next` | whatever the dist-tag points at |
+| Spec                         | Resolves to                                  |
+| ---------------------------- | -------------------------------------------- |
+| `pypi:requests==2.32.3`      | that PyPI release                            |
+| `pypi:requests[socks]>=2.31` | a matching PyPI release with its socks extra |
+| `lodash`                     | the latest published version                 |
+| `react@19.2.8`               | that exact version                           |
+| `@babel/core@^7`             | the best match for the range                 |
+| `typescript@next`            | whatever the dist-tag points at              |
 
 Quote anything with a `^` or a leading `@`, as in `packall "react@^19" "@babel/core"`.
 Command Prompt removes a bare caret and PowerShell reads a leading `@` as an operator.
@@ -133,7 +136,7 @@ A path inside the current directory is relative to it. Any other path, and every
 `--print-absolute-path`, is absolute. Under `--layout dir` the artifact is the `--out`
 directory. A dry run prints no path, and neither does a file kept at the overwrite prompt.
 Progress, prompts, warnings and the summary go to **stderr**. With `--json`, stdout holds the
-[JSON document](/docs/reference/json) and no paths.
+[JSON document](/docs/cli/versions/next/reference/json) and no paths.
 
 The summary names the output directory, counts replacements and lists any files you kept.
 If every requirement was skipped or you kept every output, check the summary before
@@ -185,4 +188,4 @@ can remain. The command prints no result or JSON failure document.
 The runner on this site exits with the same codes.
 
 With `--json`, a failure's last line on stderr names it. See
-[JSON output](/docs/reference/json#failures).
+[JSON output](/docs/cli/versions/next/reference/json#failures).

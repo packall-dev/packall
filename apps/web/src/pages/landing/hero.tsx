@@ -20,7 +20,7 @@ export function Hero() {
 						"rounded-full border border-terminal-line px-3 py-1 font-mono text-xs text-terminal-dim"
 					}
 				>
-					npm, behind a firewall
+					npm and PyPI, behind a firewall
 				</p>
 
 				{/*
@@ -33,13 +33,13 @@ export function Hero() {
 						"heading-gradient mt-6 max-w-[680px] text-4xl font-bold tracking-tight text-balance md:text-6xl"
 					}
 				>
-					Carry npm packages
+					Carry packages
 					<br className={"hidden md:block"} /> across an air gap
 				</h1>
 
 				<p className={"mt-6 max-w-[680px] text-lg text-pretty text-terminal-dim"}>
-					One command. Every dependency it needs, checksum verified, in tarballs any
-					registry can import.
+					Bundle dependencies on a connected machine. Import npm tarballs into your
+					registry or install Python packages from a local index.
 				</p>
 
 				<Link
@@ -52,7 +52,7 @@ export function Hero() {
 				</Link>
 
 				<p className={"mt-3 text-sm text-terminal-dim"}>
-					MIT licensed. No account. <Code>--dry-run</Code> fetches nothing.
+					MIT licensed. No account. <Code>--dry-run</Code> previews the bundle.
 				</p>
 
 				{/* The proof signal, above the fold and made of real figures. */}

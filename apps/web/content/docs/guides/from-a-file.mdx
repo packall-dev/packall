@@ -104,7 +104,7 @@ error instead, and the error lists the members the file does record.
 pypib --file pylock.toml --python 3.12 --platform linux-x64
 ```
 
-A lock records versions, not interpreters, so `--python` and `--platform` still decide what the
+A lock pins versions, but `--python` and `--platform` still decide what the
 bundle holds. A package or dependency whose environment marker cannot hold on any of them is left
 out, and so is every wheel that does not install there. Without `--platform`, the run considers
 every platform. Without `--python`, the lock's `requires-python` can narrow the default range
@@ -122,8 +122,8 @@ package only one side of a conflict needs is left out, without a warning.
 `--file pyproject.toml` pins the run to the `pylock.toml` or `uv.lock` beside it, or the nearest
 one above it, as a `package.json` finds its lockfile. With no lock, it resolves its own ranges,
 as a `package.json` does: `[project].dependencies`, every extra, every group in
-`[dependency-groups]` unless `--prod` is given, and `[build-system].requires`, so the project
-builds behind the firewall. A dependency `[tool.uv.sources]` takes from git, a path or a workspace
+`[dependency-groups]` unless `--prod` is given, and `[build-system].requires`, for the project itself. A dependency that needs a source build can still need
+[other build tools](/docs/guides/versions-and-platforms#python-sdists). A dependency `[tool.uv.sources]` takes from git, a path or a workspace
 member is named in a warning and skipped. From a workspace member, a `uv.lock` at the
 workspace root gives that member's dependencies alone:
 
@@ -194,6 +194,10 @@ warns that the constraint is not applied.
 them. `--index-url`, `--extra-index-url`, `--find-links` and `--no-index` are named and not
 followed: `--registry` names the index.
 
+A hashed list and a `pylock.toml` supply pins without dependency edges. With `per-spec`,
+each archive holds one pin. Choose `single`, `dir` or `flat` when the installer needs the
+whole set.
+
 ### Files packall names and does not read
 
 | File                                                       | What to pass instead                                                                |
@@ -203,15 +207,18 @@ followed: `--registry` names the index.
 | `Pipfile`, `Pipfile.lock`                                  | `pipenv requirements --hash > requirements.txt`                                     |
 | `poetry.lock`, `pdm.lock`                                  | A `pylock.toml` or a `uv.lock`                                                      |
 
+A `setup.cfg` is also unsupported. Export its dependencies to a requirements file.
+
 ## A list of approved packages
 
 `--spec-file` reads a text file with one spec per line. Write each spec as you would type
-it on the command line:
+it on the command line, without shell quotes. A [prefix](/docs/guides/ecosystems#mix-packages) applies to one line.
 
 ```text title="approved-packages.txt"
 # What we are cleared to import this quarter
 ms@2.1.3
-semver@^7.6.0        // pinned by security review
+semver@^7.6.0        // approved range
+pypi:requests==2.32.3
 @babel/code-frame@^7
 
 typescript@next

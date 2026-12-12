@@ -43,6 +43,13 @@ find ./bundle -name '*.tgz' -exec npm publish --registry https://npm.example/ {}
 
 ## PyPI
 
+For the [mixed example](/docs/guides/ecosystems#mix-packages), copy `mixed` to the
+target and run this from its parent directory in Bash with Python 3.12.
+
+```bash
+PIP_CONFIG_FILE=/dev/null python -m pip install --isolated --index-url "file://$PWD/mixed/pypi/simple/" requests==2.32.3
+```
+
 Point pip's `--index-url` at the bundle's `simple/` index, or point `--find-links` at
 the output directory for a flat bundle. If the archive or output directory holds both
 ecosystems, use `pypi/simple/` for `--index-url` or `pypi/` for `--find-links`.

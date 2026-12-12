@@ -2,31 +2,50 @@
 
 Bundle npm and PyPI packages with their dependencies for installation on a restricted network.
 
-`packall` resolves each package you name, follows its dependencies, and downloads each file once. It checks downloads against the checksums the registry provides. An npm bundle can be imported into a registry, and a PyPI bundle can be installed with pip. Each bundle carries a manifest that records where its files came from and why they are there.
+`packall` resolves each package you name, follows its dependencies, and shares staged files across bundles. It checks downloads against the checksums the registry provides. An npm bundle can be imported into a registry, and a PyPI bundle can be installed with pip. Each bundle carries a manifest that records where its files came from and why they are there.
 
 ```bash
-packall react@18.2.0 lodash @babel/core@^7
+packall react@18.2.0 lodash "@babel/core@^7"
 ```
 
 - Any number of packages in one run, sharing one deduplicated download. `--all-versions` expands a range to every published version that matches it.
 - Reads a `package.json`, an npm, pnpm or bun lockfile (bundling the exact versions it pins), or a reviewable list of approved specs.
 - Reads Python requirements, `pyproject.toml`, `pylock.toml` and `uv.lock`.
 - Reads `.npmrc` the way npm does: per-scope registries, credentials and internal CAs.
-- A silent network fails with a named error. No wait lasts longer than `--timeout`.
+- A silent network fails with a named error. `--timeout` limits the wait for response headers.
 - Temporary files are removed on success, on failure and on Ctrl-C.
 - Live progress in a terminal, plain lines in CI, and `--json` for scripts. `--dry-run` shows what a command would bundle.
 
-The [documentation](https://packall.vercel.app/docs) covers every workflow, and you can try any command in the [browser runner](https://packall.vercel.app/run) without installing anything.
+The [documentation](https://packall.vercel.app/docs) covers every workflow, and you can try all three bundling commands in the [browser runner](https://packall.vercel.app/run) without installing anything.
 
 ## Install
+
+This checkout describes `next`. The npm commands below show the package names for the
+upcoming release. Until those packages are published, [run the local builds](CONTRIBUTING.md#working-on-the-code).
+Use the [released CLI docs](https://packall.vercel.app/docs/cli) with a published version.
 
 ```bash
 npm i -g @packall/cli   # then: packall …
 npm i -g @packall/npm   # npmb …, for npm alone
+npm i -g @packall/pypi  # pypib …, for PyPI alone
 npx @packall/cli react@18   # or one-shot
 ```
 
 ## Usage
+
+`packall` defaults to npm. `--ecosystem` (`-e`) chooses the default for specs and `--file`.
+Use `npm:` or `pypi:` on a spec to override it. Only `packall` mixes ecosystems.
+The fixed commands accept their own prefix and have no `--ecosystem` flag.
+
+```bash
+npmb ms@2.1.3 --dry-run
+pypib requests==2.32.3 --python 3.12 --layout flat --out ./wheels
+packall ms@2.1.3 pypi:requests==2.32.3 --python 3.12 --layout dir --out ./mixed
+```
+
+The last command writes `mixed/npm/` and `mixed/pypi/simple/` alongside a shared
+manifest and import guide. [Choosing an ecosystem](https://packall.vercel.app/docs/guides/ecosystems)
+covers prefixes and archive names.
 
 ```bash
 # One package and everything it needs
@@ -36,10 +55,10 @@ packall react@18.2.0
 packall -e pypi requests==2.32.3 --python 3.12
 
 # Several at once, sharing one deduplicated download
-packall react@18.2.0 react-dom@18.2.0 @babel/core@^7
+packall react@18.2.0 react-dom@18.2.0 "@babel/core@^7"
 
 # Every published 18.x, each as its own importable tarball
-packall --all-versions react@^18
+packall --all-versions "react@^18"
 
 # Everything a project depends on, dev tooling included
 packall --file package.json
@@ -57,7 +76,7 @@ packall --file pnpm-lock.yaml
 packall --dry-run --file package.json
 ```
 
-[Bundle from a file](https://packall.vercel.app/docs/guides/from-a-file) covers package.json files, lockfiles and spec lists. [Output layouts](https://packall.vercel.app/docs/guides/layouts) covers the four shapes a bundle can take. [Options](https://packall.vercel.app/docs/reference/cli) lists every flag.
+[Bundle from a file](https://packall.vercel.app/docs/guides/from-a-file) covers package.json files, lockfiles and spec lists. [Output layouts](https://packall.vercel.app/docs/guides/layouts) covers the four shapes a bundle can take. [Options](https://packall.vercel.app/docs/cli/versions/next/reference/cli) lists every flag.
 
 ## What an npm bundle holds
 
@@ -93,7 +112,7 @@ packall tsdown --platform linux-x64-musl                # narrower: one arch, on
 
 ## Registries
 
-`.npmrc` is read the way npm reads it, including per-scope registries, `_authToken`, `_auth` and `username`/`_password` credentials, and the TLS keys an internal CA needs. `--registry <url>` replaces the default registry, `--registry @scope=<url>` sends one scope elsewhere, and `--registry '*=<url>'` replaces every registry the file names. [Private registries](https://packall.vercel.app/docs/guides/private-registries) gives the precedence order, certificate setup, and why a run started from a package script can pick up a different registry.
+`.npmrc` is read the way npm reads it, including per-scope registries, `_authToken`, `_auth` and `username`/`_password` credentials, and the TLS keys an internal CA needs. `--registry <url>` replaces the default registry, `--registry npm:@scope=<url>` sends one scope elsewhere, and `--registry '*=<url>'` replaces every registry the file names. [Private registries](https://packall.vercel.app/docs/guides/private-registries) gives the precedence order, certificate setup, and why a run started from a package script can pick up a different registry.
 
 For PyPI, `--registry` takes the URL of a Simple API index. In a run that defaults to npm, use `--registry pypi:https://mirror.example/simple/` to configure the PyPI index.
 
@@ -107,6 +126,7 @@ packages/npm           npm. The npm-protocol backend, which implements core's
                        lockfiles; and npm's command plugin and the npmb command.
 packages/pypi          PyPI. The Simple API backend, PyPI's Ecosystem, its
                        command plugin and the pypib command.
+packages/registry-npm  compatibility exports of @packall/npm and its /node entry.
 packages/cli-core      what every command shares: argument parsing, input,
                        prompts, progress rendering, summaries.
 packages/cli           packall, the command built from every ecosystem.
@@ -114,7 +134,7 @@ apps/web               the docs site and the browser runner — `packall` compil
                        to nothing but layers, running in a tab.
 ```
 
-The engine reaches the outside world only through services, and a registry is one of them, so the engine is tested against an in-memory registry and the browser runner runs `@packall/cli` itself on browser implementations of the rest. [`notes/requirements.md`](notes/requirements.md) states the properties this rests on: § NFR-1 (registry-agnosticism), § NFR-2 (browser-safe entry points), § NFR-3 (one implementation) and § NFR-7 (testability).
+The engine reaches the outside world only through services, and a registry backend is one of them, so the engine is tested against an in-memory registry and the browser runner runs the three commands on browser implementations of the rest. [`notes/requirements.md`](notes/requirements.md) states the properties this rests on: § NFR-1 (registry-agnosticism), § NFR-2 (browser-safe entry points), § NFR-3 (one implementation) and § NFR-7 (testability).
 
 Built on [Effect v4](https://effect.website), TypeScript 7, tsdown, Turborepo, changesets, oxlint and Vitest.
 

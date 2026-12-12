@@ -61,11 +61,11 @@ on a later run.
 ## Machine-readable output
 
 `--json` writes a summary to stdout. A failed run writes nothing there, and its last line on
-stderr is one JSON document naming what failed, so redirecting stdout gives you clean JSON
-either way.
+stderr is one JSON document naming what failed, so check the exit code before reading the
+redirected report. On failure the report file is empty.
 
 ```bash
 packall --file package.json --yes --json > report.json
 ```
 
-See the [JSON output reference](/docs/reference/json) for the shape.
+See the [JSON output reference](/docs/cli/versions/next/reference/json) for the shape.

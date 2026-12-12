@@ -49,6 +49,10 @@ the diff: the formatter also sorts imports.
 `pnpm exec turbo run docs:gen --filter=@packall/web`: a new subpath needs a description in
 `apps/web/scripts/api-reference.mjs`, and the site build fails without one.
 
+For changes to the graph walk or ecosystem boundary, time the same large closure before
+and after and report both figures. For guide changes, check examples against the built
+commands and build the site with `pnpm run build --filter @packall/web`.
+
 ### The conformance snapshots
 
 `packages/cli/e2e/conformance` runs the real command over a table of pinned specs, against
@@ -145,9 +149,29 @@ involved:
 Reaching for either is the mistake this section exists to prevent. If an approved change seems to
 require one, that is the point to stop and say so in the merge request.
 
+### PyPI fixtures
+
+`packages/pypi/test/fake-index.ts` supplies an HTTP client so the real backend negotiates
+formats, follows sidecars and reads ranges without a network. A listed file with missing
+fixture bytes is a test setup error. To extend the index, add entries to
+`packages/pypi/test/__fixtures__/projects.json`, run `node packages/pypi/scripts/record-index.mjs`
+and format changed JSON only. Preserve recorded entries, serials and binary sidecar bytes.
+When changing the PEP 440, PEP 508 or environment tables, run the corresponding
+`check-*-table.py` in `packages/pypi/scripts` against Python's `packaging`. CI uses the
+recorded answers.
+
+### Changesets and release documentation
+
 **Add a changeset** with `pnpm run changeset` for any change a consumer of a published package would
 notice, including changes to exported symbols' doc comments, which appear in the generated API
 reference on the site. Changes that only touch tests, notes or repository metadata need none.
+
+On `next`, describe the final change since the latest stable release under the package names
+readers install. Put the comparison version in the merge request only. Each named package
+gets the entire body. Split different audiences, include both sides of an export move and
+attribute command changes to the package installing the command. Keep shim entries specific
+to the shim. Skip intermediate states that never shipped. See the
+[ecosystems release gates](notes/documentation.md#ecosystems-release).
 
 For a documentation release, follow [the edition workflow](notes/documentation.md#versioned-editions).
 Each package keeps a shared changelog under `<package>/changelog.mdx` and independent versioned
@@ -158,7 +182,7 @@ package's source again.
 ## Working on the code
 
 `pnpm run dev` serves the docs site and the browser runner. `pnpm run cli` rebuilds `@packall/cli` and runs
-it from source:
+the freshly built command:
 
 ```bash
 pnpm run cli --dry-run esbuild@0.21.5
@@ -168,14 +192,22 @@ pnpm run cli --dry-run esbuild@0.21.5
 is what you are testing, run `node ./packages/cli/dist/bin/packall.js` instead. [`notes/traps.md`](notes/traps.md)
 explains why, under "`npm_config_registry` outranks `--npmrc`".
 
+To exercise all three entry points after `pnpm run build:p`, run these from the repository root.
+
+```bash
+node packages/cli/dist/bin/packall.js ms@2.1.3 pypi:requests==2.32.3 --dry-run
+node packages/npm/dist/bin/npmb.js ms@2.1.3 --dry-run
+node packages/pypi/dist/bin/pypib.js requests==2.32.3 --python 3.12 --dry-run
+```
+
 The main entry of each package must stay importable in a browser: nothing that reaches for
 `node:*` or `process`. [`notes/requirements.md`](notes/requirements.md) § NFR-2 states the rule
 and where platform code goes instead.
 
 ## Where things are written down
 
-- [`notes/`](notes/) holds the permanent documentation: requirements, decisions, traps, and how
-  the docs are organised. Read `traps.md` before changing archive naming, timeouts or the
+- [`notes/`](notes/) holds the permanent [requirements](notes/requirements.md), [decisions](notes/decisions.md),
+  [traps](notes/traps.md) and [documentation workflow](notes/documentation.md). Read `traps.md` before changing archive naming, timeouts or the
   terminal.
 - [`.agents/skills/`](.agents/skills/) holds the coding conventions: TypeScript, React, codebase
   structure and documentation.

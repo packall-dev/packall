@@ -9,22 +9,31 @@ By default a range resolves to one version — the best match. `--all-versions` 
 to every published version that satisfies the range, each with its own closure:
 
 ```bash
-packall react@^19 --all-versions
+packall "react@^19" --all-versions
 ```
 
 This is what you want when the team behind the firewall needs room to move: they can
-install any 18.x without another trip across the air gap.
+install any matching 19.x without another trip across the air gap.
 
 It can be a lot of tarballs. `--max-versions` keeps the newest N:
 
 ```bash
-packall react@^19 --all-versions --max-versions 5
+packall "react@^19" --all-versions --max-versions 5
 ```
 
-Prereleases never satisfy a range unless you ask:
+For npm, use `--include-prerelease` to let ordinary ranges include prereleases.
 
 ```bash
-packall react@^19 --include-prerelease
+packall "react@^19" --include-prerelease
+```
+
+On PyPI, a bare name selects the newest non-yanked final release even with
+`--all-versions`. `--include-prerelease` admits prereleases for bare names too. A Python
+specifier can fall back to prereleases when no eligible final release matches. To take
+several versions, supply a range.
+
+```bash
+pypib "requests>=2.31,<3" --all-versions --max-versions 3 --python 3.12
 ```
 
 ## Native binaries
@@ -115,7 +124,7 @@ are older than it supports, and it has no wheel for 3.14 or 3.15. A spec whose d
 run says before it starts that it narrows the interpreters this way.
 
 Name the interpreters the target has to keep the bundle to what they need. `pypib` is the command
-that bundles from PyPI alone, and `packall -e pypi` takes the same flags:
+that bundles from PyPI alone, and `packall -e pypi` also accepts these targets.
 
 ```bash
 pypib numpy --python 3.12
@@ -128,7 +137,9 @@ means CPython alone, so a dependency only PyPy needs is left out. Commas, spaces
 `--python` all work, as they do for `--platform`.
 
 `bundle-manifest.json` records the interpreters under `options.python`, and `options.pythonFrom`
-says whether `--python` named them or the default kept them. Each spec under `roots` lists the
+says whether `--python` named them, the input supplied `requires-python`, or the default kept them.
+A [project or lock](/docs/guides/from-a-file#a-python-project) can narrow the default
+range before wheel selection. packall does not read `.python-version`. Each spec under `roots` lists the
 interpreters it is bundled for as its `environments`. The command a run prints to run again does
 not name the interpreters the default kept, so running it again chooses afresh, as it does for a
 range.
@@ -231,7 +242,7 @@ why. Reading them downloads the sdist, also under `--dry-run`.
 fails, naming the package, the interpreters and platforms no wheel serves, and the sdist:
 
 ```bash
-pypib numpy==2.2.6 --python 3.12 --no-sdist
+pypib numpy==2.2.6 --python 3.14 --no-sdist
 ```
 
 The rule applies to the packages a lock pins too, for each interpreter and platform where the

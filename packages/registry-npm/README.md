@@ -1,6 +1,6 @@
 # @packall/registry-npm
 
-**Deprecated: this package is now [`@packall/npm`](https://www.npmjs.com/package/@packall/npm).**
+**For new code use [`@packall/npm`](https://www.npmjs.com/package/@packall/npm).**
 
 This version re-exports `@packall/npm` and `@packall/npm/node`, so code that imports the old name
 keeps working while it moves. Replace the name in imports and in `package.json`:
@@ -10,8 +10,7 @@ npm uninstall @packall/registry-npm
 npm install @packall/npm
 ```
 
-It re-exports `@packall/npm` at the same version, so it gains what `@packall/npm` gains, and it
-will be deprecated on npm. New code should depend on `@packall/npm`.
+For the `npmb` command or the command plugin, install `@packall/npm` directly.
 
 ## License
 
