@@ -4,9 +4,7 @@
  * throws, so a test that reaches one fails rather than passing on a made-up
  * answer.
  */
-import * as Result from "effect/Result";
-
-import type { LockfileName, PackageSpec, Selector } from "@packall/core";
+import type { LockfileName, Selector, SpecParse } from "@packall/core";
 import { Ecosystem, formatSelector, makeEcosystems } from "@packall/core";
 
 const unused = (): never => {
@@ -20,15 +18,20 @@ export class StubEcosystem extends Ecosystem {
 		super();
 	}
 
-	parseSpec(text: string): Result.Result<PackageSpec> {
+	parseSpec(text: string): SpecParse {
+		if (text === "") return { _tag: "Invalid", reason: "spec is empty" };
 		const at = text.lastIndexOf("@");
-		return at > 0
-			? Result.succeed({
-					name: text.slice(0, at),
-					selector: { _tag: "Exact", version: text.slice(at + 1) },
-					raw: text,
-				})
-			: Result.succeed({ name: text, selector: { _tag: "Tag", tag: "latest" }, raw: text });
+		return {
+			_tag: "Parsed",
+			spec: {
+				name: at > 0 ? text.slice(0, at) : text,
+				selector:
+					at > 0
+						? { _tag: "Exact", version: text.slice(at + 1) }
+						: { _tag: "Tag", tag: "latest" },
+				raw: text,
+			},
+		};
 	}
 
 	formatPackage(name: string, version: string): string {

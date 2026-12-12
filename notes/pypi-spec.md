@@ -770,7 +770,7 @@ each, selected by data:
 ```ts
 abstract class Ecosystem<EdgeMetadata = unknown, PackageMetadata = unknown> {
 	abstract readonly id: string;
-	abstract parseSpec(text: string): Result.Result<PackageSpec, InvalidSpecError>;
+	abstract parseSpec(text: string): SpecParse;
 	abstract formatPackage(name: string, version: string): string;
 	// and a method for each rule below
 }
@@ -840,6 +840,15 @@ ecosystem.
 mixed run.
 
 ### The seam grows with its first real use
+
+**An ecosystem returns plain data from `parseSpec`.** Its `SpecParse` is either
+`{ _tag: "Parsed", spec }` or `{ _tag: "Invalid", reason }`. The parser sees only the text after
+a recognised prefix. It can return either object without constructing a core error or passing a
+value between copies of Effect. The router knows the full input, so it restores `raw` on success
+and constructs `InvalidSpecError` with the original input and the parser's reason on failure.
+
+Core's `parseSpec` returns Effect's `Result` so callers can pass it directly to `Effect.fromResult`.
+An ecosystem's `readInputFile` and `selectVersions` still return `Result`.
 
 **Phase 1** builds the router, `parseSpec` and the reader for `--file`, then moves the rules npm
 already has in `core` behind the seam. Nothing about those is a guess, and the conformance suite

@@ -1,4 +1,3 @@
-import * as Result from "effect/Result";
 import { describe, expect, it } from "vitest";
 
 import type { Ecosystem } from "../src/ecosystem/ecosystem.js";
@@ -12,14 +11,17 @@ import {
 	prefixedEcosystemId,
 	splitEcosystemPrefix,
 } from "../src/ecosystem/ecosystems.js";
-import { UnrecognizedInputFileError } from "../src/errors.js";
+import { InvalidSpecError } from "../src/errors.js";
 import type { PackageSpec } from "../src/spec.js";
 import { dedupeSpecs } from "../src/spec.js";
 import { defined } from "./defined.js";
 import { FakeEcosystem } from "./fake-ecosystem.js";
 
-const parse = (raw: string, ecosystems: Ecosystems): PackageSpec =>
-	Result.getOrThrow(parseSpec(raw, ecosystems));
+const parse = (raw: string, ecosystems: Ecosystems): PackageSpec => {
+	const parsed = parseSpec(raw, ecosystems);
+	if (parsed._tag === "Failure") throw parsed.failure;
+	return parsed.success;
+};
 
 /** A run with two ecosystems, `main` the default. */
 const twoEcosystems = (): {
@@ -80,7 +82,7 @@ describe("ecosystem prefixes", () => {
 	// reaches the parser exactly as given.
 	it("leaves whitespace on either side of a prefix where it is", () => {
 		const { main, other, ecosystems } = twoEcosystems();
-		expect(Result.isFailure(parseSpec(" other:react", ecosystems))).toBe(true);
+		expect(parseSpec(" other:react", ecosystems)._tag).toBe("Failure");
 		expect(main.seen).toEqual([" other:react"]);
 
 		const spec = parse("other:react@1.0.0  ", ecosystems);
@@ -109,7 +111,7 @@ describe("ecosystem prefixes", () => {
 			ecosystem: undefined,
 			text: input,
 		});
-		expect(Result.isFailure(parseSpec(input, ecosystems))).toBe(true);
+		expect(parseSpec(input, ecosystems)._tag).toBe("Failure");
 		expect(main.seen).toEqual([input]);
 		expect(other.seen).toEqual([]);
 	});
@@ -185,28 +187,25 @@ describe("formatPackage", () => {
 });
 
 describe("an ecosystem from elsewhere", () => {
-	it("works as a plain object, failing with another copy's error", () => {
+	it("routes a plain object parser and gives its failures the original input", () => {
 		const rules: Ecosystem = new FakeEcosystem("plain");
 		const ecosystems = makeEcosystems({
 			id: "plain",
 			parseSpec: (text) =>
 				text === "bad"
-					? Result.fail(
-							Object.assign(new Error("from another copy"), {
-								_tag: "InvalidSpecError" as const,
-								spec: text,
-								reason: "no",
-							}),
-						)
-					: Result.succeed({
-							name: text,
-							selector: { _tag: "Tag", tag: "latest" },
-							raw: text,
-						}),
+					? { _tag: "Invalid", reason: "no" }
+					: {
+							_tag: "Parsed",
+							spec: {
+								name: text,
+								selector: { _tag: "Tag", tag: "latest" },
+								raw: text,
+							},
+						},
 			formatPackage: (name, version) => `${name}@${version}`,
 			formatSpec: (...args) => rules.formatSpec(...args),
 			lockfiles: [],
-			readInputFile: (filePath) => Result.fail(new UnrecognizedInputFileError(filePath)),
+			readInputFile: (...args) => rules.readInputFile(...args),
 			includedFiles: () => [],
 			filesRefused: () => undefined,
 			filesMissing: () => undefined,
@@ -239,8 +238,12 @@ describe("an ecosystem from elsewhere", () => {
 			manifestEntry: (...args) => rules.manifestEntry(...args),
 			manifestOptions: (...args) => rules.manifestOptions(...args),
 		});
-		const { specs, errors } = parseSpecs(["a", "bad", "plain:bad"], ecosystems);
-		expect(specs.map((spec) => spec.name)).toEqual(["a"]);
+		const { specs, errors } = parseSpecs(["a", "plain:b", "bad", "plain:bad"], ecosystems);
+		expect(specs).toEqual([
+			{ name: "a", selector: { _tag: "Tag", tag: "latest" }, raw: "a" },
+			{ name: "b", selector: { _tag: "Tag", tag: "latest" }, raw: "plain:b" },
+		]);
+		for (const error of errors) expect(error).toBeInstanceOf(InvalidSpecError);
 		expect(errors.map((error) => error.spec)).toEqual(["bad", "plain:bad"]);
 		expect(errors.map((error) => error.message)).toEqual([
 			'Invalid package spec "bad": no',

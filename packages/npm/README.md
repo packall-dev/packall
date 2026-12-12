@@ -31,9 +31,10 @@ command of your own with `makeBundleCommand` from `@packall/cli-core`. `layerNpm
 ## Parse npm specs
 
 `NpmEcosystem` is npm's `Ecosystem` for `@packall/core`. An instance's `parseSpec` reads one spec,
-such as `react@18.2.0`, `@babel/core@^7` or `typescript@next`, into an Effect `Result`, and
-`makeEcosystems(new NpmEcosystem())` makes a router that `parseSpecs` uses to read `npm:` prefixes
-as well.
+such as `react@18.2.0`, `@babel/core@^7` or `typescript@next`. Check `_tag` on the returned
+`SpecParse`. A `Parsed` value holds the `spec` and an `Invalid` value gives the `reason`.
+To accept `npm:` prefixes too, pass `makeEcosystems(new NpmEcosystem())` to `@packall/core`'s
+`parseSpec`, which returns an Effect `Result`.
 
 ## Read a package.json or a lockfile
 

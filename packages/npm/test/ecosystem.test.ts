@@ -119,7 +119,17 @@ describe("parseSpec", () => {
 	});
 
 	it("keeps the input exactly as given in raw", () => {
-		expect(Result.getOrThrow(npmEcosystem.parseSpec("  react  ")).raw).toBe("  react  ");
+		expect(npmEcosystem.parseSpec("  react  ")).toEqual({
+			_tag: "Parsed",
+			spec: { name: "react", selector: { _tag: "Tag", tag: "latest" }, raw: "  react  " },
+		});
+	});
+
+	it("returns only the reason for an invalid selector", () => {
+		expect(npmEcosystem.parseSpec("react@!")).toEqual({
+			_tag: "Invalid",
+			reason: '"!" is not a valid version, semver range, or dist-tag',
+		});
 	});
 
 	it.each(["", "   ", "@", "UPPER@1.0.0", "foo@!!!"])("rejects %s", (input) => {

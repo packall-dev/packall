@@ -4,7 +4,6 @@ import type { InputFileKind } from "../enums/input-file-kind.js";
 import type { Layout } from "../enums/layout.js";
 import type {
 	InvalidInputFileError,
-	InvalidSpecError,
 	LockfileError,
 	NoMatchingVersionsError,
 	UnrecognizedInputFileError,
@@ -19,6 +18,16 @@ import type {
 	Packument,
 } from "../registry.js";
 import type { PackageSpec, Selector } from "../spec.js";
+
+/**
+ * The router supplies the full input, including any prefix, when it turns
+ * an invalid spec's reason into an `InvalidSpecError`.
+ *
+ * @since next
+ */
+export type SpecParse =
+	| { readonly _tag: "Parsed"; readonly spec: PackageSpec }
+	| { readonly _tag: "Invalid"; readonly reason: string };
 
 /** A file a bundle holds that is built where it is installed. */
 export type BuiltFile = {
@@ -209,10 +218,11 @@ export abstract class Ecosystem<EdgeMetadata = unknown, PackageMetadata = unknow
 
 	/**
 	 * Parses a spec written in this ecosystem's own syntax, with no prefix:
-	 * `react@^19`, never `npm:react@^19`. Fails with `InvalidSpecError` when
-	 * `text` is not a valid spec.
+	 * `react@^19`, never `npm:react@^19`. Return the text as `spec.raw` and leave
+	 * `spec.ecosystem` unset. For invalid input, return just the reason in
+	 * `Invalid` so the router can name the original spec.
 	 */
-	abstract parseSpec(text: string): Result.Result<PackageSpec, InvalidSpecError>;
+	abstract parseSpec(text: string): SpecParse;
 
 	/**
 	 * Writes a package at one version the way this ecosystem does, with no

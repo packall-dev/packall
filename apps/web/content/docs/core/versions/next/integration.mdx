@@ -49,6 +49,7 @@ import {
 	layerRegistries,
 	layerSilentProgress,
 	makeEcosystems,
+	parseSpec,
 } from "@packall/core";
 import { layerArchiver } from "@packall/core/node";
 import { layer as layerRegistry, NpmEcosystem } from "@packall/npm";
@@ -59,7 +60,7 @@ const registries = layerRegistries({
 	[npm.id]: layerRegistry().pipe(Layer.provide(NodeHttpClient.layerUndici)),
 });
 
-const program = bundle([Result.getOrThrow(npm.parseSpec("ms@2.1.3"))], {
+const program = bundle([Result.getOrThrow(parseSpec("ms@2.1.3", ecosystems))], {
 	...defaultBundleOptions,
 	ecosystems,
 	outDir: "./bundles",
@@ -83,6 +84,10 @@ console.log(result.artifacts);
 // [{ kind: "archive", path: "bundles/ms@2.1.3.tgz", bytes: 4486, packageCount: 1, … }]
 ```
 
+Use `parseSpec(text, ecosystems)` for an Effect `Result`. If you call `npm.parseSpec(text)`
+directly, omit the `npm:` prefix and check the returned [`SpecParse`](/docs/core/versions/next/api#specparse).
+Read `spec` when `_tag` is `"Parsed"` and `reason` when it is `"Invalid"`.
+
 Signatures and options are in the [`@packall/core` reference](/docs/core/versions/next/api):
 [`bundle`](/docs/core/versions/next/api#bundle), [`BundleOptions`](/docs/core/versions/next/api#bundleoptions),
 [`BundleResult`](/docs/core/versions/next/api#bundleresult).
@@ -95,7 +100,7 @@ to it. It needs only the registries and a progress sink, with no filesystem at a
 ```ts
 import { defaultBundleOptions, layerSilentProgress, plan, summarize } from "@packall/core";
 
-const resolution = await plan([Result.getOrThrow(npm.parseSpec("react-dom@19.2.8"))], {
+const resolution = await plan([Result.getOrThrow(parseSpec("react-dom@19.2.8", ecosystems))], {
 	...defaultBundleOptions,
 	ecosystems,
 	outDir: ".",

@@ -17,6 +17,7 @@ import type {
 	InputFileOptions,
 	InputFileResult,
 	LeftOutEnvironment,
+	SpecParse,
 	VersionSelection,
 } from "../src/ecosystem/ecosystem.js";
 import { Ecosystem } from "../src/ecosystem/ecosystem.js";
@@ -25,7 +26,6 @@ import { makeEcosystems, parseSpec as parseRouted } from "../src/ecosystem/ecosy
 import { InputFileKind } from "../src/enums/input-file-kind.js";
 import type { Layout } from "../src/enums/layout.js";
 import {
-	InvalidSpecError,
 	NoMatchingVersionsError,
 	UnrecognizedInputFileError,
 	VersionNotFoundError,
@@ -172,26 +172,29 @@ export class FakeEcosystem extends Ecosystem<undefined, FakeMetadata> {
 		return this.options.environments ?? super.environments();
 	}
 
-	parseSpec(text: string): Result.Result<PackageSpec, InvalidSpecError> {
+	parseSpec(text: string): SpecParse {
 		this.seen.push(text);
 		const [, asked = text, condition] = CONDITION_RE.exec(text) ?? [];
 		const input = asked.trim();
-		if (input.length === 0) return Result.fail(new InvalidSpecError(text, "spec is empty"));
+		if (input.length === 0) return { _tag: "Invalid", reason: "spec is empty" };
 
 		const at = input.lastIndexOf("@");
 		const named = at > 0 ? input.slice(0, at) : input;
 		const [, name = named, features] = FEATURES_RE.exec(named) ?? [];
 		if (/[:\s]/.test(name)) {
-			return Result.fail(new InvalidSpecError(text, "name is not a package name"));
+			return { _tag: "Invalid", reason: "name is not a package name" };
 		}
 
-		return Result.succeed({
-			name,
-			selector: selectorOf(at > 0 ? input.slice(at + 1) : ""),
-			...(features === undefined ? {} : { features: features.split(",") }),
-			...(condition === undefined ? {} : { condition }),
-			raw: text,
-		});
+		return {
+			_tag: "Parsed",
+			spec: {
+				name,
+				selector: selectorOf(at > 0 ? input.slice(at + 1) : ""),
+				...(features === undefined ? {} : { features: features.split(",") }),
+				...(condition === undefined ? {} : { condition }),
+				raw: text,
+			},
+		};
 	}
 
 	/** A spec written `<spec> if <environment>` applies in that environment alone. */
@@ -225,9 +228,9 @@ export class FakeEcosystem extends Ecosystem<undefined, FakeMetadata> {
 		const specs: Array<PackageSpec> = [];
 		for (const line of content.split("\n")) {
 			const parsed = this.parseSpec(line);
-			if (Result.isFailure(parsed))
+			if (parsed._tag === "Invalid")
 				return Result.fail(new UnrecognizedInputFileError(filePath));
-			specs.push(parsed.success);
+			specs.push(parsed.spec);
 		}
 
 		return Result.succeed({ kind: InputFileKind.Manifest, specs, warnings: [] });

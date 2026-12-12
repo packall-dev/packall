@@ -47,6 +47,11 @@ The specs you pass in are parsed by an ecosystem, not by the engine. An ecosyste
 a router. `parseSpec` and `parseSpecs` route each spec by its prefix, so `pinned:react@18.2.0`
 goes to the ecosystem whose id is `pinned`, and a spec with no prefix goes to the default.
 
+Implement `Ecosystem.parseSpec` with plain objects. Return `{ _tag: "Parsed", spec }` for a
+valid spec or `{ _tag: "Invalid", reason }` for an error. Core's `parseSpec(raw, ecosystems)`
+returns an Effect `Result` and keeps the entire input, prefix included, in `spec.raw` or
+`InvalidSpecError.spec`. The adapter's `readInputFile` and `selectVersions` also return `Result`.
+
 Each ecosystem also writes its own packages with `formatPackage`, and its specs with
 `formatSpec`. `formatPackage(pkg, ecosystems)` adds the ecosystem's prefix exactly when it is not
 the run's default, and the engine prints every package that way. `formatSpec(spec, ecosystems)`
@@ -89,16 +94,17 @@ import type {
 	Edge,
 	EdgeTarget,
 	InputFileResult,
-	PackageSpec,
+	PackageDist,
+	PackageManifest,
 	Packument,
 	Selector,
+	SpecParse,
 } from "@packall/core";
 import {
 	bundle,
 	defaultBundleOptions,
 	Ecosystem,
 	formatSelector,
-	InvalidSpecError,
 	makeEcosystems,
 	NoMatchingVersionsError,
 	parseSpec,
@@ -112,17 +118,16 @@ class PinnedEcosystem extends Ecosystem {
 	readonly id = "pinned";
 	readonly lockfiles = [];
 
-	parseSpec(text: string): Result.Result<PackageSpec, InvalidSpecError> {
+	parseSpec(text: string): SpecParse {
 		const at = text.lastIndexOf("@");
 		const version = text.slice(at + 1);
 		if (at <= 0 || !/^\d+\.\d+\.\d+$/.test(version)) {
-			return Result.fail(new InvalidSpecError(text, "expected name@x.y.z"));
+			return { _tag: "Invalid", reason: "expected name@x.y.z" };
 		}
-		return Result.succeed({
-			name: text.slice(0, at),
-			selector: { _tag: "Exact", version },
-			raw: text,
-		});
+		return {
+			_tag: "Parsed",
+			spec: { name: text.slice(0, at), selector: { _tag: "Exact", version }, raw: text },
+		};
 	}
 
 	formatPackage(name: string, version: string): string {
@@ -157,6 +162,10 @@ class PinnedEcosystem extends Ecosystem {
 		return a.localeCompare(b, undefined, { numeric: true });
 	}
 
+	metadataFiles(manifest: PackageManifest): ReadonlyArray<PackageDist> {
+		return manifest.dists;
+	}
+
 	followsEdge(): boolean {
 		return true;
 	}
@@ -175,6 +184,26 @@ class PinnedEcosystem extends Ecosystem {
 
 	platformsOf(): ReadonlyArray<string> {
 		return [];
+	}
+
+	treePath(name: string, dist: PackageDist): string {
+		return `pkg-${encodeURIComponent(name)}/${dist.filename}`;
+	}
+
+	flatFileName(_name: string, _version: string, dist: PackageDist): string {
+		return dist.filename;
+	}
+
+	fileSafeName(name: string, version: string): string {
+		return this.formatPackage(encodeURIComponent(name), version);
+	}
+
+	importGuide() {
+		return { contents: "Pinned packages", instructions: "Copy the files into your registry." };
+	}
+
+	manifestEntry(): Readonly<Record<string, unknown>> {
+		return {};
 	}
 
 	manifestOptions(): Readonly<Record<string, unknown>> {
