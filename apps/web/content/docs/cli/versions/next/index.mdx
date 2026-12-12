@@ -47,7 +47,13 @@ packall --file pnpm-lock.yaml
 ```
 
 `--out` chooses the output directory, `--layout` chooses `per-spec`, `single`, `dir` or
-`flat`, and `--json` writes a machine-readable result to stdout. `packall` verifies integrity
-by default. `--no-verify` turns it off. For npm, `--registry <url>` replaces the default
+`flat`, and `--json` writes a machine-readable result to stdout.
+
+By default, `packall` checks each download against its strongest supported checksum. A mismatch
+stops the run. If a file has no supported checksum, `packall` warns and keeps the file.
+`--no-verify` skips the checks and warnings. The summary still counts packages with at least
+one file that lacks a supported checksum.
+
+For npm, `--registry <url>` replaces the default
 registry and keeps per-scope registries and credentials from `.npmrc`. For PyPI, use a Simple
 API URL, with the `pypi:` prefix if the run defaults to npm.

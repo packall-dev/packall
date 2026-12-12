@@ -54,10 +54,9 @@ export type BundleOptions = ResolveOptions & {
 	/** Resolve and report, but download nothing and write nothing. */
 	readonly dryRun: boolean;
 	/**
-	 * Verify every tarball against the checksum the registry advertised.
-	 *
-	 * On by default and there is essentially no good reason to turn it off; the
-	 * escape hatch exists only for registries that serve broken metadata.
+	 * Check each download against its strongest supported checksum. On by
+	 * default. A mismatch fails the run. Disabling verification skips these
+	 * checks and warnings but still reports files without a supported checksum.
 	 */
 	readonly verifyIntegrity: boolean;
 	/**

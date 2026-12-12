@@ -548,7 +548,7 @@ export const toText = (input: TextInput): string => {
 
 	if (result.unverified.length > 0) {
 		lines.push(
-			`  ${pluralize(result.unverified.length, "package")} had no checksum to verify against.`,
+			`  ${pluralize(result.unverified.length, "package")} had at least one file without a supported checksum.`,
 		);
 	}
 
@@ -561,7 +561,7 @@ export const toText = (input: TextInput): string => {
 
 /**
  * The run's unverified packages, as it prints them. A package with several
- * files is followed by how many of them had no checksum: `demo@1.0.0 (1/3)`.
+ * files shows how many lacked a supported checksum, e.g. `demo@1.0.0 (1/3)`.
  */
 const printedUnverified = (result: BundleResult, options: BundleContext): ReadonlyArray<string> => {
 	const index = indexPackages(result.resolution);

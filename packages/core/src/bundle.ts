@@ -51,18 +51,23 @@ export type BundleArtifact = {
 	readonly version?: string | undefined;
 };
 
-/** The outcome of a bundle run. */
+/**
+ * `unverified` lists each package once if any downloaded file has no checksums
+ * or only unsupported algorithms. `unverifiedFiles` counts those files per
+ * package. Both fields report checksum availability even when `verifyIntegrity`
+ * is off. A dry run leaves both empty.
+ */
 export type BundleResult = {
 	readonly resolution: Resolution;
 	readonly artifacts: ReadonlyArray<BundleArtifact>;
 	/** Total bytes downloaded from the registry. */
 	readonly downloadedBytes: number;
 	/**
-	 * Keys of the packages with a file whose `hashes` is empty. A file with
-	 * only checksums the engine cannot compute is not counted.
+	 * Each package appears once if any downloaded file lacks a checksum under
+	 * a supported algorithm. Turning off `verifyIntegrity` leaves this list unchanged.
 	 */
 	readonly unverified: ReadonlyArray<PackageKey>;
-	/** How many files of each package in `unverified` have an empty `hashes`. */
+	/** Number of downloaded files without a supported checksum per package in `unverified`. */
 	readonly unverifiedFiles: ReadonlyMap<PackageKey, number>;
 	/**
 	 * Bytes on disk of each package's files, by package key, in the order of

@@ -500,7 +500,7 @@ describe("toText", () => {
 			warnings: [],
 			quiet: false,
 		});
-		expect(text).toContain("no checksum to verify against");
+		expect(text).toContain("1 package had at least one file without a supported checksum.");
 	});
 });
 
@@ -734,7 +734,7 @@ describe("toJson", () => {
 		expect(parsed.unverified).toEqual(["react@18.2.0"]);
 	});
 
-	it("records a package with several files once, and follows it by how many had no checksum", () => {
+	it("records a package once with the count of files lacking a supported checksum", () => {
 		const wheel: NpmDist = {
 			...reactDist,
 			tarball: "https://r/react.whl",

@@ -54,8 +54,9 @@ Done in 1s — 1 package, 25 KB downloaded.
   1 artifact in ./bundles (26 KB total)
 ```
 
-Every tarball is checked against the checksum the registry advertised before it goes in.
-A mismatch fails the run rather than warning.
+By default, packall checks each tarball against the strongest supported checksum the registry
+advertised. A mismatch fails the run. If no checksum uses a supported algorithm, packall
+warns and includes the tarball in the bundle.
 
 ## Bundle several at once
 

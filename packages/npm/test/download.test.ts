@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 
 import { NodeCrypto, NodeServices } from "@effect/platform-node";
+import * as Digest from "effect/crypto/Digest";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -12,6 +13,7 @@ import type { ProgressEvent, Registries } from "@packall/core";
 import {
 	bundle,
 	defaultBundleOptions,
+	IntegrityError,
 	layerCallbackProgress,
 	makeEcosystems,
 	PackageNotFoundError,
@@ -93,7 +95,13 @@ const run = (published: PublishedDist, verifyIntegrity: boolean) => {
 				yield* fs.readFileString(path.join(outDir, "bundle-manifest.json")),
 			);
 
-			return { warnings, unverified: result.unverified, written, manifest };
+			return {
+				warnings,
+				unverified: result.unverified,
+				unverifiedFiles: result.unverifiedFiles,
+				written,
+				manifest,
+			};
 		}).pipe(
 			Effect.scoped,
 			Effect.provide(
@@ -102,7 +110,8 @@ const run = (published: PublishedDist, verifyIntegrity: boolean) => {
 					layerCallbackProgress(onEvent),
 					layerArchiver,
 					NodeServices.layer,
-					NodeCrypto.layerDigest,
+					// An unexpected digest under --no-verify must fail the test.
+					verifyIntegrity ? NodeCrypto.layerDigest : Layer.mock(Digest.Digest, {}),
 				),
 			),
 		),
@@ -119,68 +128,63 @@ const unusable: ReadonlyArray<{
 	readonly title: string;
 	readonly published: PublishedDist;
 	readonly warning: string;
-	readonly unverified: ReadonlyArray<string>;
 }> = [
 	{
 		title: "a token with no algorithm",
 		published: { integrity: "notahash" },
 		warning: noChecksum,
-		unverified: ["npm:demo@1.0.0"],
 	},
 	{
 		title: "a token with no digest",
 		published: { integrity: "sha512-" },
 		warning: noChecksum,
-		unverified: ["npm:demo@1.0.0"],
 	},
 	{
 		title: "whitespace only",
 		published: { integrity: "   " },
 		warning: noChecksum,
-		unverified: ["npm:demo@1.0.0"],
 	},
 	{
 		title: "a malformed token beside a matching shasum",
 		published: { integrity: "notahash", shasum: sha1Hex },
 		warning: noChecksum,
-		unverified: ["npm:demo@1.0.0"],
 	},
 	{
 		title: "an unsupported token in odd case and spacing",
 		published: { integrity: "  MD5-abc  " },
 		warning: unsupported,
-		unverified: [],
 	},
 	{
 		title: "an unsupported token beside a malformed one",
 		published: { integrity: "md5-abc notahash" },
 		warning: unsupported,
-		unverified: [],
 	},
 ];
 
-describe("downloading a file whose integrity cannot be checked", () => {
-	it.each(unusable)("warns and writes the file: $title", async (given) => {
-		const result = await run(given.published, true);
+describe.each([true, false])("downloading with verifyIntegrity=%s", (verifyIntegrity) => {
+	it.each(unusable)("reports an unverified file: $title", async (given) => {
+		const result = await run(given.published, verifyIntegrity);
 
-		expect.soft(result.warnings).toEqual([given.warning]);
-		expect.soft(result.unverified).toEqual(given.unverified);
+		expect.soft(result.warnings).toEqual(verifyIntegrity ? [given.warning] : []);
+		expect.soft(result.unverified).toEqual(["npm:demo@1.0.0"]);
+		expect.soft([...result.unverifiedFiles]).toEqual([["npm:demo@1.0.0", 1]]);
 		expect.soft(result.written).toBe(content);
-	});
-
-	it.each(unusable)("says nothing under --no-verify: $title", async (given) => {
-		const result = await run(given.published, false);
-
-		expect.soft(result.warnings).toEqual([]);
-		expect.soft(result.unverified).toEqual(given.unverified);
-		expect.soft(result.written).toBe(content);
-	});
-
-	it.each(unusable)("records the fields as published: $title", async (given) => {
-		const result = await run(given.published, true);
-
 		expect(result.manifest).toMatchObject({
 			packages: [{ name: "demo", files: [given.published] }],
 		});
 	});
+
+	it("recognizes a supported checksum alongside an unsupported one", async () => {
+		const integrity = `md5-abc sha256-${createHash("sha256").update(bytes).digest("base64")}`;
+		const result = await run({ integrity }, verifyIntegrity);
+
+		expect.soft(result.warnings).toEqual([]);
+		expect.soft(result.unverified).toEqual([]);
+		expect.soft(result.unverifiedFiles.size).toBe(0);
+		expect(result.manifest).toMatchObject({ packages: [{ files: [{ integrity }] }] });
+	});
+});
+
+it("fails on a mismatched supported checksum alongside an unsupported one", async () => {
+	await expect(run({ integrity: "md5-abc sha256-AAAA" }, true)).rejects.toThrow(IntegrityError);
 });
