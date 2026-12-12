@@ -98,6 +98,17 @@ conditions and features, including extras, through the walk. It can report a rea
 the edge's label without knowing what it means. Only core sees other ecosystems when it
 merges results, prefixes labels, nests files and assembles `IMPORT.md`.
 
+Keep the registry fields that callers already supply. `PackageDist.tarball` holds the file
+URL for wheels and sdists too. Core uses it to identify files. npm alone uses the optional
+`unpackedSize` and `fileCount` to bound download size and reads `Packument.distTags` to
+resolve tags. PyPI supplies an empty tag map. Moving those fields would change the public
+types without removing any npm logic from the engine.
+
+Manifest v2 puts the URL in `files[].url`. Core reserves `filename`, `path`, `url` and
+`bytes` when it projects files for both the manifest and JSON output, ignoring any values
+an ecosystem supplies for those keys. This keeps checksums and wheel tags beside the file
+they describe without letting metadata replace its path or restore credentials to its URL.
+
 An adapter author can implement `parseSpec(text)` with a plain `SpecParse`, either
 `{ _tag: "Parsed", spec }` or `{ _tag: "Invalid", reason }`. Core's routed `parseSpec`
 owns the Effect `Result`, restores the original input including any prefix and constructs
@@ -131,6 +142,14 @@ platform are both useful. Different spellings of the same platform need translat
 For example, a future Maven adapter might see Netty's `linux-x86_64`, LWJGL's
 `natives-linux` and RocksDB's `linux64`. Raw tags let an adapter preserve distinctions the
 shared vocabulary cannot express.
+
+Share the target vocabulary and keep matching in each adapter. npm scans ordered lists
+on optional dependencies. The first matching negation or wildcard decides, so
+`["!linux", "*"]` excludes Linux and `["*", "!linux"]` accepts it. An omitted CPU or libc
+skips that list. `All` skips every list. Normalizing up front would allocate even for
+those skipped checks. PyPI instead checks each wheel's tags, including architecture
+families and minimum platform versions. Enumerate interactive choices separately.
+For example, npm's `!win32` admits Linux without naming it as a choice.
 
 ## Registry order and fallback
 

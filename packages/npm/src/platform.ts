@@ -11,8 +11,9 @@ export type NpmConstraints = {
  * npm's `os`/`cpu`/`libc` fields use a list of allowed values, where a leading
  * `!` negates. An empty or absent list means "no constraint".
  *
- * The semantics npm implements: if any negated entry matches, reject. Otherwise
- * if there are any positive entries, at least one must match.
+ * The first wildcard or matching negation decides. A matching positive
+ * still yields to a later negation. Without either shortcut, a list with
+ * positive entries requires at least one match.
  */
 const listAllows = (list: ReadonlyArray<string> | undefined, value: string): boolean => {
 	if (list === undefined || list.length === 0) return true;

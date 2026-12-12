@@ -389,6 +389,7 @@ describe("NpmEcosystem — the walk's rules", () => {
 
 	it.each([
 		[{ os: ["linux", "!win32", "any"], cpu: ["x64", "arm64"] }, ["linux-x64", "linux-arm64"]],
+		[{ os: ["*", " Linux "], cpu: ["!arm64", "any", "X64"], libc: ["musl"] }, ["linux-x64"]],
 		[{ os: ["darwin"] }, ["darwin"]],
 		[{ cpu: ["x64"] }, []],
 		[{}, []],
