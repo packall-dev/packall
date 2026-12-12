@@ -417,8 +417,8 @@ alphabet of letters, digits and `.!+_*-`.
 
 `Command.runWith` renders the help through `Console.log` and fails with the same `ShowHelp`
 value so the caller can choose an exit code. Pretty-printing that cause as well puts a
-**second** copy of the help on screen. `CliError.isCliError` is the test; `ShowHelp` exits 0,
-anything else exits 1.
+**second** copy of the help on screen. `CliError.isCliError` is the test; a `ShowHelp` with no
+errors exits 0, and any other parser error exits 2.
 
 ### `Console.log` and `Console.error` are different streams
 
