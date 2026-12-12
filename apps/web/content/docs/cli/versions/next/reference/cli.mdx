@@ -182,7 +182,8 @@ before it in place.
 
 `2` when the command line cannot start a run: an unknown flag or command, a bad flag value, a
 spec that does not parse, nothing to bundle, or a lockfile the input names that is missing or
-ambiguous. Earlier releases exited `1` for these.
+ambiguous. Earlier releases exited `1` for these. A run that bundles from an experimental
+ecosystem without `--experimental` naming it also exits `2`.
 
 `130` on cancellation. Ctrl-C stops the run during work or at a prompt. At a question,
 including in the wizard, pressing Escape or closing input before submitting an answer
