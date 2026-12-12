@@ -151,15 +151,12 @@ It does not check the branch's pre mode ([YL-166](https://linear.app/yelev/issue
 
 ### Before the release branch
 
-1. Finish the ecosystem work, including [YL-164](https://linear.app/yelev/issue/YL-164).
-   Its experimental controls are **planned**. The shared parser will take repeatable
-   `--experimental` and optional `--experimental-strict`. Unknown or graduated names warn,
-   or fail in strict mode. Keep the flag even with an empty feature list. `packall` will
-   declare PyPI experimental and refuse PyPI runs before resolution without opt-in.
-   Keep the plugin independent. Plan one notice on stderr for an opted-in PyPI run,
-   the same notice for `pypib` without a flag, and opt-in on its `packall` rerun.
-   Preserve machine output, with `experimental` listing enabled features (empty for
-   `pypib`). Update runner sharing, examples and PyPI page and API badges together.
+1. Finish the ecosystem work. [YL-164](https://linear.app/yelev/issue/YL-164) landed the
+   experimental controls: `packall` refuses a PyPI run before any registry work unless
+   `--experimental pypi` names it, `pypib` prints the notice on every run, and the docs badge
+   every `pypi` page. PyPI's experimental status is declared in three places, which graduation
+   changes together: `bundleCommandInput.experimental` in `@packall/cli`, `experimental: true`
+   on `pypibCommand`, and `experimentalPackages` in the web app's docs.
 2. After item 25, get YL’s approval for the [ecosystems cleanup](https://linear.app/yelev/issue/YL-143) and complete it.
    Then complete the separate [Harness Redesign](https://linear.app/yelev/issue/YL-207),
    including the agreed implementation of the host, plugin SDK, settings and configuration.

@@ -26,11 +26,11 @@ import {
 	splitEcosystemPrefix,
 } from "@packall/core";
 import type { Config } from "./config.js";
-import type { HelpSource } from "./help.js";
 import { cliConfig } from "./configs/cli.config.js";
 import { ForceMode } from "./enums/force-mode.js";
 import { describeFailure, exitCodeOf, failureDocument } from "./failure.js";
 import { redactCredentials, redactText } from "./format.js";
+import type { HelpSource } from "./help.js";
 import { experimentalNotice, notEnabledError, readExperimental } from "./input/experimental.js";
 import { validateNumbers } from "./input/numbers.js";
 import { parsePlatforms } from "./input/platforms.js";

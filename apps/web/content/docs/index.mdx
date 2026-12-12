@@ -20,10 +20,11 @@ packall react-dom@19.2.8
 
 `react-dom@19.2.8.tgz` holds `react-dom`, `react` and `scheduler`.
 
-For PyPI, choose the ecosystem and optionally name the target interpreter:
+For PyPI, which is [experimental](/docs/guides/ecosystems#pypi-is-experimental), enable it,
+choose the ecosystem and optionally name the target interpreter:
 
 ```bash
-packall -e pypi requests==2.32.3 --python 3.12
+packall --experimental pypi -e pypi requests==2.32.3 --python 3.12
 ```
 
 Install from the [bundle's local index or flat directory](/docs/guides/layouts#pypi) with pip.

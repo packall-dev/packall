@@ -21,10 +21,12 @@ import { appConfig } from "@/configs/app.config";
 import { docs, PageFeedback, source, useMDXComponents } from "@/features/docs";
 import { canonicalizeDocsEntry, resolveDocsEntry } from "@/features/docs/entry";
 import type { DocsLocation } from "@/features/docs/entry";
+import { isExperimentalPage } from "@/features/docs/experimental";
 import { docsPageTitle, packageDefaultsFromTree } from "@/features/docs/versions";
 import { DocsFrame } from "@/layouts/docs";
 import { markdownPath } from "@/lib/markdown";
 import { LINK_PREVIEWS_PATH, seo } from "@/lib/seo";
+import { Badge } from "@/ui/components/badge";
 
 export const Route = createFileRoute("/docs/$")({
 	component: Page,
@@ -112,6 +114,9 @@ function Content(props: ContentProps) {
 			)}
 			<div className={"flex flex-row items-center gap-2 border-b pb-6"}>
 				<MarkdownCopyButton markdownUrl={markdownPath(canonicalPath)} />
+				{isExperimentalPage(canonicalPath) && (
+					<Badge variant={"outline"}>Experimental</Badge>
+				)}
 			</div>
 			<DocsBody>
 				<MDX components={useMDXComponents()} />

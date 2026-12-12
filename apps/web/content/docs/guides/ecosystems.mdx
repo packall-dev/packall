@@ -16,23 +16,43 @@ its own command accepts that ecosystem's specs and flags.
 the other ecosystem. The [browser terminal](/run) runs all three. Its form builds a
 `packall` command and dims flags for ecosystems you haven't selected yet.
 
+## PyPI is experimental
+
+`packall` bundles from PyPI only when `--experimental pypi` is passed. Without it, a run
+that would bundle a PyPI package stops before it contacts a registry and names the flag.
+Check that a PyPI bundle installs offline before you take it into the restricted network.
+
+```bash
+packall -e pypi requests==2.32.3                       # refused: pass --experimental pypi
+packall --experimental pypi -e pypi requests==2.32.3   # bundles, with a notice
+```
+
+A run that bundles from PyPI prints one notice on stderr. Under `--json` the notice is
+in `warnings`, and [`experimental`](/docs/cli/versions/next/reference/json) lists what the
+flag enabled. `pypib` needs no flag: it prints the same notice on every run, and its
+`--dry-run` prints a `packall` command that passes `--experimental pypi`.
+
+`--experimental` is repeatable and takes only names that are experimental in the
+installed version. Any other name prints a warning and the run goes on, so a script keeps
+working after PyPI graduates. Add `--experimental-strict` to make that warning an error.
+
 ## Choose a default
 
 These commands request the same Python package.
 
 ```bash
 pypib requests==2.32.3 --python 3.12
-packall --ecosystem pypi requests==2.32.3 --python 3.12
+packall --experimental pypi --ecosystem pypi requests==2.32.3 --python 3.12
 ```
 
 The default also decides which reader opens `--file` and which ecosystem gets a bare
 `--registry` URL. A Python filename or a prefixed spec alongside the file cannot change
-that choice. Use `packall -e pypi --file pyproject.toml` for a Python project.
+that choice. Use `packall --experimental pypi -e pypi --file pyproject.toml` for a Python project.
 
 ## Mix packages
 
 ```bash
-packall ms@2.1.3 pypi:requests==2.32.3 --python 3.12 --layout dir --out ./mixed
+packall --experimental pypi ms@2.1.3 pypi:requests==2.32.3 --python 3.12 --layout dir --out ./mixed
 ```
 
 The prefix selects an ecosystem for one spec. At the first colon, a recognized id
@@ -43,7 +63,7 @@ Use the same spelling for `--spec` (`-s`), for each line of a [spec file](/docs/
 and for a name or pin in `--force-spec`. Quote a requirement that contains shell operators.
 
 ```bash
-packall -e pypi --spec "requests[socks]>=2.31,<3" -s npm:ms@2.1.3 --dry-run
+packall --experimental pypi -e pypi --spec "requests[socks]>=2.31,<3" -s npm:ms@2.1.3 --dry-run
 ```
 
 For a PyPI pin, use `==`. In a Python requirement `@` introduces a direct URL, which

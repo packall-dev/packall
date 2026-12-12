@@ -83,8 +83,11 @@ export const makeBundleCommand = <const Input extends BundleCommandInput<unknown
 	const ecosystem = choiceFlag(ecosystemDescriptor(ids, help));
 	const experimental = experimentalFlagsFor(experimentalDescriptorsFor(gatedEcosystems(input)));
 
-	return Command.make(input.name, inOrder({ ...flags, ...experimental, ecosystem }, order), (parsed) =>
-		run<RequirementsOf<Input>>(toConfig(parsed, { name: input.name }, ownedKeys), input),
+	return Command.make(
+		input.name,
+		inOrder({ ...flags, ...experimental, ecosystem }, order),
+		(parsed) =>
+			run<RequirementsOf<Input>>(toConfig(parsed, { name: input.name }, ownedKeys), input),
 	).pipe(Command.withDescription(commandDescription(help)), annotateFiles);
 };
 

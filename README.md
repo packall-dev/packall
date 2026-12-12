@@ -35,12 +35,14 @@ npx @packall/cli react@18   # or one-shot
 
 `packall` defaults to npm. `--ecosystem` (`-e`) chooses the default for specs and `--file`.
 Use `npm:` or `pypi:` on a spec to override it. Only `packall` mixes ecosystems.
-The fixed commands accept their own prefix and have no `--ecosystem` flag.
+The fixed commands accept their own prefix and have no `--ecosystem` flag. PyPI support is
+experimental: `packall` bundles from PyPI only with `--experimental pypi`, and `pypib` prints a
+notice on every run.
 
 ```bash
 npmb ms@2.1.3 --dry-run
 pypib requests==2.32.3 --python 3.12 --layout flat --out ./wheels
-packall ms@2.1.3 pypi:requests==2.32.3 --python 3.12 --layout dir --out ./mixed
+packall --experimental pypi ms@2.1.3 pypi:requests==2.32.3 --python 3.12 --layout dir --out ./mixed
 ```
 
 The last command writes `mixed/npm/` and `mixed/pypi/simple/` alongside a shared
@@ -52,7 +54,7 @@ covers prefixes and archive names.
 packall react@18.2.0
 
 # A PyPI package and its dependencies for Python 3.12
-packall -e pypi requests==2.32.3 --python 3.12
+packall --experimental pypi -e pypi requests==2.32.3 --python 3.12
 
 # Several at once, sharing one deduplicated download
 packall react@18.2.0 react-dom@18.2.0 "@babel/core@^7"

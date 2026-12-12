@@ -259,7 +259,9 @@ const unrecognizedFileError = (
 				.map(
 					({ id, help }) =>
 						`\n  Bundle it as a ${help.name} file:  ` +
-						[cliConfig.name, ...enabling(id, gated), "-e", id, "--file", shown].join(" ") +
+						[cliConfig.name, ...enabling(id, gated), "-e", id, "--file", shown].join(
+							" ",
+						) +
 						(help.command === undefined ? "" : `, or ${help.command} --file ${shown}`),
 				)
 				.join(""),

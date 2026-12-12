@@ -382,7 +382,9 @@ describe("pypib", () => {
 		expect.soft(lines).toContain("pypib requests==2.32.3 --layout flat");
 		expect
 			.soft(lines)
-			.toContain("packall --experimental pypi --ecosystem pypi requests==2.32.3 --layout flat");
+			.toContain(
+				"packall --experimental pypi --ecosystem pypi requests==2.32.3 --layout flat",
+			);
 	});
 
 	it("reads two spellings of one project as one spec, under its normalized name", async () => {
