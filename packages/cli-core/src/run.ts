@@ -214,8 +214,11 @@ const bundle = <Requirements>(
 		);
 		const used = command.ecosystems.filter((plugin) => referenced.has(plugin.id));
 
-		// Refused before any backend is built, so nothing reaches a registry.
-		const experimentalUsed = used.filter((plugin) => gated.includes(plugin.id));
+		// With every requirement skipped, the default backend has no work unless a lockfile supplies it.
+		const experimentalUsed =
+			specs.length === 0 && input.lockfile === undefined
+				? []
+				: used.filter((plugin) => gated.includes(plugin.id));
 		const missing = experimentalUsed.filter(
 			(plugin) => !experimental.enabled.includes(plugin.id),
 		);

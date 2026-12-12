@@ -13,4 +13,4 @@ the manifest carry no user name or password, and one that cannot be parsed is wr
 `<redacted>`.
 
 `--json` gains `ecosystem` on each root and package, and each package's `files`, as the manifest
-records them, URLs included. A dry run leaves out their `bytes`. Every other field is unchanged.
+records them, URLs included. A dry run leaves out their `bytes`.

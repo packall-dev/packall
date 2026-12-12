@@ -85,10 +85,12 @@ export const toConfig = (
 	program: Program,
 	owned: ReadonlyArray<string>,
 ): Config => {
-	const { spec, specs, ...rest } = parsed;
+	const { spec, specs, experimental, experimentalStrict, ...rest } = parsed;
 
 	return {
 		...rest,
+		// A fixed command can have plugin flags under either key.
+		...(program.ecosystem === undefined ? { experimental, experimentalStrict } : {}),
 		program,
 		specs: [...specs.flatMap((item) => (typeof item === "string" ? item : [])), ...spec],
 		ecosystemFlags: Object.fromEntries(owned.map((key) => [key, parsed[key]])),

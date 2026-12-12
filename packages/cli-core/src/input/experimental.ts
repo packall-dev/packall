@@ -1,5 +1,6 @@
 import * as Effect from "effect/Effect";
 
+import { redactCredentials } from "../format.js";
 import type { HelpSource } from "../help.js";
 import { allOf } from "../help.js";
 
@@ -42,6 +43,10 @@ const inThisVersion = (features: ReadonlyArray<string>): string =>
 		? "Nothing is experimental in this version."
 		: `Experimental in this version: ${features.join(", ")}.`;
 
+const namesOf = (values: ReadonlyArray<string>) => [
+	...new Set(values.flatMap((value) => value.split(/[,\s]+/)).filter((name) => name !== "")),
+];
+
 /**
  * Reads `--experimental`, whose values may also be separated by commas or
  * whitespace, against the command's experimental `features`. A name that is
@@ -52,10 +57,9 @@ export const readExperimental = (
 	features: ReadonlyArray<string>,
 	strict: boolean,
 ): Effect.Effect<ExperimentalChoice, UnknownExperimentalError> => {
-	const names = [
-		...new Set(values.flatMap((value) => value.split(/[,\s]+/)).filter((name) => name !== "")),
-	];
-	const unknown = names.filter((name) => !features.includes(name));
+	// Mask each argument before splitting diagnostics. A URL's query can contain commas and spaces.
+	const shown = values.map((value) => (value.includes(":") ? redactCredentials(value) : value));
+	const unknown = namesOf(shown).filter((name) => !features.includes(name));
 	if (strict && unknown.length > 0) {
 		return Effect.fail(
 			new UnknownExperimentalError(
@@ -66,7 +70,7 @@ export const readExperimental = (
 	}
 
 	return Effect.succeed({
-		enabled: names.filter((name) => features.includes(name)),
+		enabled: namesOf(values).filter((name) => features.includes(name)),
 		warnings: unknown.map(
 			(name) => `--experimental ${name} enables nothing. ${inThisVersion(features)}`,
 		),

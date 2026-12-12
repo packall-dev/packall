@@ -1408,7 +1408,9 @@ describe("what a script reads from a run", () => {
 		expect.soft(json.artifacts).toEqual([]);
 		expect.soft(json.kept).toEqual([]);
 		expect.soft(json.skippedSpecs).toHaveLength(1);
+		expect.soft(json.warnings).toContain(NOTICE);
 		const text = await run(pypibCommand, ["--file", requirements, "--python", "3.12"]);
+		expect.soft(noticesIn(text.stderr)).toBe(1);
 		expect(text.stdout).toBe("");
 		expect(text.stderr).toContain("Nothing written in .");
 	});
@@ -1685,6 +1687,33 @@ describe("PyPI behind --experimental in packall", () => {
 		expect.soft(failureOf(stderr).warnings).toEqual([]);
 	});
 
+	it.each([
+		[[], []],
+		[EXPERIMENTAL_PYPI, ["pypi"]],
+	])("skips every requirement without a notice with %j", async (flags, experimental) => {
+		const raw = "backport==1.0; python_version < '3.10'";
+		const file = await write("requirements.txt", `${raw}\n`);
+		const args = [...flags, "-e", "pypi", "--file", file, "--python", "3.12", "--dry-run"];
+		const text = await runAsTyped(bundleCommand, args);
+		const json = await runAsTyped(bundleCommand, [...args, "--json"]);
+
+		expect.soft(text.exits).toEqual([]);
+		expect.soft(text.requests).toEqual([]);
+		expect.soft(text.stdout).toBe("");
+		expect.soft(text.stderr).toContain(`${raw} applies in none`);
+		expect.soft(text.stderr).not.toContain(NOTICE);
+		expect.soft(text.stderr).not.toContain("--experimental");
+		expect.soft(json.exits).toEqual([]);
+		expect.soft(json.requests).toEqual([]);
+		expect.soft(json.stderr).toBe("");
+		expect(JSON.parse(json.stdout)).toMatchObject({
+			roots: [],
+			skippedSpecs: [{ ecosystem: "pypi", raw, reason: "no-environment" }],
+			experimental,
+			warnings: [],
+		});
+	});
+
 	it("needs no flag for an npm spec under --ecosystem pypi", async () => {
 		const { stderr, exits } = await runAsTyped(bundleCommand, [
 			"-e",
@@ -1743,6 +1772,34 @@ describe("PyPI behind --experimental in packall", () => {
 		expect.soft(document.experimental).toEqual(["pypi"]);
 		expect.soft(document.warnings).toContain(warning);
 	});
+
+	it.each([false, true])(
+		"masks whole URLs in experimental diagnostics (strict: %s)",
+		async (strict) => {
+			const args = [
+				"--experimental",
+				"pypy  pypy",
+				"--experimental",
+				"https://USER_MARK:PASS_MARK@example.invalid/?key=QUERY_MARK,COMMA_MARK SPACE_MARK#FRAGMENT_MARK, pypi",
+				...(strict ? ["--experimental-strict"] : []),
+				"ms",
+				"--dry-run",
+			];
+			const text = await runAsTyped(bundleCommand, args);
+			const json = await runAsTyped(bundleCommand, [...args, "--json"]);
+			for (const result of [text, json]) {
+				expect.soft(result.printed).not.toContain("_MARK");
+				expect.soft(result.printed).toContain("<redacted>");
+				expect.soft(result.printed).toContain("pypy");
+				expect.soft(result.exits).toEqual(strict ? [[2, "UnknownExperimentalError"]] : []);
+			}
+			expect(strict ? json.stdout : json.stderr).toBe("");
+			const document = strict ? failureOf(json.stderr) : JSON.parse(json.stdout);
+			expect(document).toMatchObject(
+				strict ? { error: { code: "invalid_value" } } : { experimental: ["pypi"] },
+			);
+		},
+	);
 
 	it("refuses a name that is not experimental under --experimental-strict, before any request", async () => {
 		const args = ["--experimental", "pypy", "--experimental-strict", "ms", "--dry-run"];

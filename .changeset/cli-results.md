@@ -23,8 +23,9 @@ user name, password, query and fragment.
 `replaced` on each artifact, `kept` for the outputs a run left in place at the overwrite prompt,
 and `skippedSpecs` for a file's requirements whose condition holds in none of the run's
 environments. Its `warnings` now include a `--registry` or `--platform` no package used, what
-a registry's configuration warned about, and what an input file or lockfile warned about. Under `--json`, these no longer reach stderr. Every
-other field is unchanged.
+a registry's configuration warned about, and what an input file or lockfile warned about. Under
+`--json`, these no longer reach stderr. The new `experimental` array lists the known features
+enabled with `--experimental` in `packall`. Both `npmb` and `pypib` return `experimental: []`.
 
 The text summary marks an artifact that replaced an existing file, lists the files kept at the
 overwrite prompt, and says when a run kept every one and wrote nothing.

@@ -2,7 +2,7 @@
 "@packall/cli": minor
 ---
 
-**`packall` bundles from PyPI.** `packall -e pypi requests==2.32.3` bundles what
+**`packall` bundles from PyPI.** `packall --experimental pypi -e pypi requests==2.32.3` bundles what
 `pypib requests==2.32.3` does, and `pypi:requests==2.32.3` names a PyPI package in a run whose
 default is npm. `--python` names the interpreters a PyPI bundle installs into. `@packall/pypi`'s
 changelog says what PyPI support covers so far.
