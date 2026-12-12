@@ -73,8 +73,8 @@ const readFile = (raw: unknown, project: string, pageUrl: string): ListedFile | 
 	const { filename, url, hashes = {}, yanked, size, ...rest } = file.value;
 	const requiresPython = rest["requires-python"]?.trim() ?? "";
 	const sidecar = rest["core-metadata"] ?? rest["dist-info-metadata"];
-	// The name becomes a path under the bundle, so it may name a file only.
-	if (/[/\\]/.test(filename)) return undefined;
+	// The name becomes a path in the bundle and appears in terminal errors and warnings.
+	if (/[/\\\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]/u.test(filename)) return undefined;
 	const version = versionOfFile(project, filename);
 	if (version === undefined || !URL.canParse(url, pageUrl)) return undefined;
 
@@ -150,12 +150,13 @@ export type ProjectPage = {
  * dist of that version in the order the page lists them. Spellings PEP 440 calls
  * equal are one version, under the normal form of the first one listed, so
  * `foo-1.0-RC1.tar.gz` and `foo-1.0rc1-py3-none-any.whl` are both `1.0rc1`. A
- * name PEP 440 cannot read is a version of its own, as spelled. A relative `url` is read against `pageUrl`, the URL that served the
- * page. A file whose name is neither a wheel nor an sdist is left out, and so
- * is one whose name holds a path separator, and an entry missing its name or a
- * URL that can be read. Each of a file's hashes is read as a hex digest, which
- * its download is verified against, and its `size`, where the page gives one,
- * is its dist's.
+ * name PEP 440 cannot read is a version of its own, as spelled.
+ *
+ * A relative `url` is read against `pageUrl`, the URL that served the page.
+ * Entries without a readable URL or a wheel or sdist filename are left out,
+ * as are filenames containing path separators, control characters, line or
+ * paragraph separators, or bidirectional controls. Each hash is a hex digest
+ * used to verify the download. A file's `size`, where given, is its dist's.
  *
  * The project's name is the page's own, normalized, and a version is listed
  * only when it has a file. A version is yanked when every one of its files is.

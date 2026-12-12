@@ -1240,6 +1240,72 @@ describe("pypib --file with a manifest", () => {
 const oneLine = (printed: string) => printed.replaceAll(/\s+/g, " ");
 const summaryOf = (printed: string) => JSON.parse(printed.slice(printed.indexOf("{")));
 
+describe("pypib diagnostics from index filenames", () => {
+	const safe = "demo-1.0-1é-py3-none-any.whl";
+	const argv = ["demo==1.0", "--python", "3.12"];
+
+	it("skips a wheel with terminal escapes and reports the remaining sidecar's integrity failure", async () => {
+		const filenames = ["demo-1.0-py3-none-any\u001b[2J\u001b[H.whl", safe];
+		const metadata = new TextEncoder().encode("Metadata-Version: 2.3\n");
+		const files = filenames.map((filename) => ({
+			filename,
+			url: `https://files.test/${encodeURIComponent(filename)}`,
+			"core-metadata": { sha256: "0".repeat(64) },
+		}));
+		const project = {
+			page: JSON.stringify({ meta: { "api-version": "1.0" }, name: "demo", files }),
+			files: new Map(
+				filenames.map((filename) => [`${filename}.metadata`, metadata] as const),
+			),
+		};
+		const { printed, log } = await pypib([...argv, "--dry-run"], project, []);
+
+		expect.soft(printed).not.toContain("\u001b");
+		expect.soft(printed).toContain(`Integrity check failed for ${safe}.metadata of demo@1.0`);
+		expect.soft(printed).toContain(sha256(metadata));
+		expect
+			.soft(log.filter((url) => url.endsWith(".metadata")))
+			.toEqual([`https://files.test/${encodeURIComponent(safe)}.metadata`]);
+
+		const json = await pypib([...argv, "--dry-run", "--json"], project, []);
+		expect(summaryOf(json.printed)).toMatchObject({
+			ok: false,
+			error: { code: "integrity_mismatch", context: { filename: `${safe}.metadata` } },
+		});
+	});
+
+	it("omits percent-decoded controls from HTML index warnings and keeps the readable filename", async () => {
+		const filenames = [
+			"demo-1.0-1\u009b2J-py3-none-any.whl",
+			safe,
+			"demo-1.0-py3-none-any.whl",
+		];
+		const out = join(dir, "out");
+		const files = new Map<string, Uint8Array<ArrayBuffer>>();
+		for (const name of filenames) {
+			files.set(name, new TextEncoder().encode(name));
+			files.set(`${name}.metadata`, new Uint8Array());
+		}
+		const project = {
+			name: "demo",
+			page: filenames
+				.map(
+					(name) =>
+						`<a href="${encodeURIComponent(name)}" data-core-metadata="true"></a>`,
+				)
+				.join(""),
+			files,
+		};
+		const { printed } = await pypib([...argv, "--layout", "flat", "--out", out], project, []);
+
+		expect.soft(printed).not.toContain("\u009b");
+		expect.soft(printed).toContain("warning: The dependencies of demo==1.0 could not be read");
+		expect.soft(printed).toContain(`${safe}: its core metadata names no Metadata-Version`);
+		expect.soft(printed).toContain(`warning: ${safe} of demo==1.0 could not be verified`);
+		expect(await readFile(join(out, safe), "utf8")).toBe(safe);
+	});
+});
+
 describe("pypib and sdists", () => {
 	const NUMPY_SDIST = "numpy-2.2.6.tar.gz";
 	const NUMPY_312 = "numpy-2.2.6-cp312-cp312-macosx_10_13_x86_64.whl";
