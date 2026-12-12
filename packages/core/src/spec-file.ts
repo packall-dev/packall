@@ -90,6 +90,11 @@ const formatSpecErrors = (
 	const details = errors.map((error) => {
 		const index = rawLines.findIndex((line) => stripComment(line).trim() === error.spec);
 		const where = index === -1 ? "" : ` (line ${index + 1})`;
+		// A URL can contain spaces, and the reason can repeat just its user
+		// name. Omit both while the original line boundary is still known.
+		if (/(?:https?:|ftp:|[a-z][a-z\d+.-]*:\/\/)/i.test(error.spec.replaceAll(/[\t\r]/g, ""))) {
+			return `    <redacted>${where}: use a package name from the registry instead of a URL`;
+		}
 		return `    ${error.spec}${where}: ${error.reason}`;
 	});
 	return `${errors.length} invalid spec(s):\n${details.join("\n")}`;

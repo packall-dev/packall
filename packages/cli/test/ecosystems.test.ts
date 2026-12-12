@@ -1383,21 +1383,44 @@ describe("what a script reads from a run", () => {
 	});
 
 	it.each([
-		"demo @ https://first last:FAKE_TOKEN@files.example/a.whl?FAKE_QUERY",
-		"demo @ https://first:FAKE_TOKEN with spaces@files.example/a.whl?name=x y&FAKE_QUERY",
-	])("masks the whole rejected direct reference %s", async (spec) => {
-		const text = await run(pypibCommand, [spec, "--dry-run"]);
-		const json = await run(pypibCommand, [spec, "--dry-run", "--json"]);
-		for (const result of [text, json]) {
-			expect(result.exits).toEqual([[2, "InputError"]]);
-			expect(result.stdout).toBe("");
-			expect(result.stderr).toContain("files.example");
-			expect(result.printed).not.toContain("FAKE_");
-		}
-		expect(failureOf(json.stderr)).toMatchObject({
+		{
+			source: "argv",
+			exit: [2, "InputError"],
+			details: ["files.example"],
 			error: { code: "input_invalid", context: {} },
-		});
-	});
+		},
+		{
+			source: "file",
+			exit: [1, "InvalidInputFileError"],
+			details: ["(line 1)", "(line 2)", "(line 3)"],
+			error: {
+				code: "input_file_invalid",
+				context: { path: expect.stringContaining("specs.txt") },
+			},
+		},
+	])(
+		"masks rejected URLs and their reasons from $source",
+		async ({ source, exit, details, error }) => {
+			const rejected = [
+				"demo @ https://first last:FAKE_TOKEN@files.example/a.whl?FAKE_QUERY",
+				"demo @ https://first:FAKE_TOKEN with spaces@files.example/a.whl?name=x y&FAKE_QUERY",
+				"https://FAKETOKEN@files.example/a.whl?FAKE_QUERY",
+			];
+			const file = join(dir, "specs.txt");
+			await writeFile(file, rejected.join("\n"));
+			const args = source === "file" ? ["--spec-file", file] : rejected;
+			const text = await run(pypibCommand, [...args, "--dry-run"]);
+			const json = await run(pypibCommand, [...args, "--dry-run", "--json"]);
+			for (const result of [text, json]) {
+				expect(result.exits).toEqual([exit]);
+				expect(result.stdout).toBe("");
+				expect(result.stderr).toContain("3 invalid spec(s)");
+				expect(result.printed).not.toContain("FAKE");
+				for (const detail of details) expect(result.stderr).toContain(detail);
+			}
+			expect(failureOf(json.stderr)).toMatchObject({ error });
+		},
+	);
 
 	it("redacts all of a query that holds an apostrophe, in a failure and in a warning", async () => {
 		const url = "https://user:FAKE_TOKEN@files.example/demo.whl?name=O'Reilly&token=FAKE_QUERY";

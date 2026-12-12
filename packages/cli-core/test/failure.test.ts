@@ -42,7 +42,10 @@ describe("describeFailure", () => {
 	it("masks spaced credentials and queries in the whole spec failure", () => {
 		const raw =
 			"pypi:demo @ https://first last:FAKE_TOKEN@files.example/a.whl?name=x y&FAKE_QUERY";
-		const failure = describeFailure(new InvalidSpecError(raw, "invalid requirement"), tty);
+		const failure = describeFailure(
+			new InvalidSpecError(raw, '"https://FAKE_TOKEN" is invalid'),
+			tty,
+		);
 		expect(failure.context).toEqual({
 			spec: "pypi:demo @ https://<redacted>@files.example/a.whl?<redacted>",
 		});

@@ -60,6 +60,12 @@ describe("parseSpecFile", () => {
 		expect.soft(message).toContain("line 4");
 	});
 
+	it("omits a whole rejected URL and keeps the line number", () => {
+		const input = "react\ndemo @ ftp:first last:FAKE_TOKEN@files.example?name=x y&FAKE_QUERY";
+		expect(() => parse(input)).toThrow(/<redacted> \(line 2\): use a package name/);
+		expect(() => parse(input)).not.toThrow(/FAKE_/);
+	});
+
 	it.each([
 		["", /empty/],
 		["# only a comment\n\n", /no package specs/],

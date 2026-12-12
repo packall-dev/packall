@@ -138,12 +138,14 @@ const URL_IN_TEXT =
 // A rejected spec still has its original boundaries here. Mask the whole
 // URL, including spaces in userinfo and queries, before JSON quoting it.
 export const redactSpecError = (error: InvalidSpecError): InvalidSpecError => {
-	const { spec, reason } = error;
+	const spec = error.spec.replaceAll(/[\t\r\n]/g, "");
 	const start = spec.search(URL_IN_TEXT);
 	if (start === -1) return error;
+	// The parser can echo only the part before @ as a project name. Once
+	// detached from the rest of the URL it looks like an ordinary host.
 	return new InvalidSpecError(
 		spec.slice(0, start) + redactCredentials(spec.slice(start)),
-		reason,
+		"use a package name from the registry instead of a URL",
 	);
 };
 
