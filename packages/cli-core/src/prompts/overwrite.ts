@@ -1,5 +1,4 @@
 import type { Command } from "effect/cli";
-import { Prompt } from "effect/cli";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
@@ -10,6 +9,8 @@ import { MANIFEST_FILE, plannedOutputs, README_FILE, splitEcosystemPrefix } from
 import type { Config } from "../config.js";
 import { ForceMode } from "../enums/force-mode.js";
 import { OverwriteAnswer } from "../enums/overwrite-answer.js";
+import { mayAsk } from "../modes.js";
+import { select } from "./choice.js";
 
 /** How `--force` was answered. */
 export type ForcePolicy = {
@@ -30,13 +31,6 @@ export type OverwritePlan = {
 };
 
 /**
- * Reads `--force`, which is deliberately overloaded.
- *
- * `true` / `false` / `prompt` are the whole-run policies. Anything else is read
- * as a spec: `--force tsdown esbuild@0.21.5` replaces exactly those two and
- * still asks about the rest, which is what you want in a directory holding a
- * dozen bundles when only one is stale.
- *
  * Separators are commas or whitespace, for the same PowerShell reason as
  * `--platform`.
  */
@@ -61,9 +55,21 @@ export const resolveOverwrites = (
 	options: BundleContext,
 	config: Config,
 	interactive: boolean,
+) =>
+	planOverwrites(
+		resolution,
+		options,
+		parseForce(config.force, config.forceSpec),
+		mayAsk(config, interactive),
+	);
+
+export const planOverwrites = (
+	resolution: Resolution,
+	options: BundleContext,
+	policy: ForcePolicy,
+	canPrompt: boolean,
 ): Effect.Effect<OverwritePlan, never, Command.Environment | FileSystem.FileSystem> =>
 	Effect.gen(function* () {
-		const policy = parseForce(config.force, config.forceSpec);
 		const empty: ReadonlySet<string> = new Set();
 
 		if (policy.global === ForceMode.All) {
@@ -100,7 +106,7 @@ export const resolveOverwrites = (
 		}
 
 		// Nothing left to ask about, or nothing to ask with.
-		if (rest.length === 0 || !interactive || config.yes || config.json) {
+		if (rest.length === 0 || !canPrompt) {
 			return { force: false, skipExisting: empty, overwrite };
 		}
 
@@ -168,30 +174,24 @@ const askEach = (
 		const overwrite = new Set(alreadyCleared);
 
 		for (const [index, name] of files.entries()) {
-			const answer = yield* Prompt.run(
-				Prompt.Select<OverwriteAnswer>({
-					message:
-						`${name} already exists in ${options.outDir}` +
-						(files.length > 1 ? ` (${index + 1} of ${files.length})` : "") +
-						". Replace it?",
-					choices: [
-						{ title: "Replace it", value: OverwriteAnswer.Overwrite },
-						{
-							...keepChoice(name),
-							value: OverwriteAnswer.Keep,
-						},
-						{
-							title: "Replace this and all remaining",
-							value: OverwriteAnswer.Always,
-							description: "Stop asking for the rest of this run.",
-						},
-					],
-				}),
-			).pipe(
-				// Ctrl-C at the question, or no real TTY after all. Keeping the
-				// existing file is the answer that destroys nothing.
-				Effect.orElseSucceed((): OverwriteAnswer => OverwriteAnswer.Keep),
-			);
+			const answer = yield* select<OverwriteAnswer>({
+				message:
+					`${name} already exists in ${options.outDir}` +
+					(files.length > 1 ? ` (${index + 1} of ${files.length})` : "") +
+					". Replace it?",
+				choices: [
+					{
+						...keepChoice(name),
+						value: OverwriteAnswer.Keep,
+					},
+					{ title: "Replace it", value: OverwriteAnswer.Overwrite },
+					{
+						title: "Replace this and all remaining",
+						value: OverwriteAnswer.Always,
+						description: "Stop asking for the rest of this run.",
+					},
+				],
+			});
 
 			if (answer === OverwriteAnswer.Always) {
 				return { force: true, skipExisting: skip, overwrite };

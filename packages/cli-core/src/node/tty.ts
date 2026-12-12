@@ -15,9 +15,11 @@ export const layerTty: Layer.Layer<Tty, never, Path.Path> = Layer.effect(Tty)(
 
 		return {
 			isInteractive: Boolean(process.stderr.isTTY),
+			stdoutIsTerminal: Boolean(process.stdout.isTTY),
+			env: process.env,
 			// stdin, not stderr: a prompt is read, and `packall … < list.txt` has
 			// a terminal to draw on and nothing to read from.
-			canPrompt: Boolean(process.stdin.isTTY),
+			canPrompt: Boolean(process.stdin.isTTY && process.stdin.readable),
 			platform: process.platform,
 			columns: process.stderr.columns ?? 80,
 			write: (text) => void process.stderr.write(text),

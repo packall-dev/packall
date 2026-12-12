@@ -58,15 +58,40 @@ Where packages are fetched from, and how patiently. See
 
 <Flags group="other" />
 
+## Interaction and presentation
+
+Use `--non-interactive` in scripts. The older `--yes` (`-y`) still takes defaults without
+asking. Neither flag authorizes overwriting a file. Use `--force` to replace every collision
+or repeat `--force-spec` for the packages you want to replace.
+
+Questions require a keyboard on stdin and a terminal on stderr. Redirecting stdout alone
+keeps prompts on stderr. A run never asks in CI (`CI` set to a nonempty value other than
+`0` or `false`), with redirected stdin or stderr, or under `--json`, `--non-interactive`,
+`--yes` or `--dry-run`. These rules also apply with `--interactive`. If more than one
+lockfile is found, name one with `--lockfile`.
+
+For a screen reader, use `--accessible`. Progress prints one line per milestone. Questions
+list numbered choices, with no redraws. Type one number or a comma-separated list of
+platforms such as `1,3`, then press Enter. An empty platform selection keeps all platforms.
+The same presentation applies under `TERM=dumb` and below 80 columns. To disable styles
+and keep the live progress line, pass `--no-color` or set a nonempty `NO_COLOR`.
+
+## Numeric limits
+
+All six options take safe integers. `--timeout` accepts 1 through 2147483647 milliseconds.
+`--concurrency` and `--max-versions` start at 1. Zero disables retries for `--retries`,
+automatic layout changes for `--layout-threshold`, or the size limit and warning for
+`--platform-threshold`. Negative values fail before a registry request or output write.
+
 ## Global flags
 
-| Flag                                  |                                    |
-| ------------------------------------- | ---------------------------------- |
-| `--help`, `-h`                        | Show help and exit `0`.            |
-| `--version`, `-v`                     | Show the version and exit `0`.     |
-| `--wizard`                            | Build the command through prompts. |
-| `--completions <bash\|zsh\|fish\|sh>` | Print a shell completion script.   |
-| `--log-level <level>`                 | Minimum log level.                 |
+| Flag                                  |                                                                                         |
+| ------------------------------------- | --------------------------------------------------------------------------------------- |
+| `--help`, `-h`                        | Show help and exit `0`.                                                                 |
+| `--version`, `-v`                     | Show the version and exit `0`.                                                          |
+| `--wizard`                            | Build a command through prompts. Requires an interactive terminal with redraws enabled. |
+| `--completions <bash\|zsh\|fish\|sh>` | Print a shell completion script.                                                        |
+| `--log-level <level>`                 | Minimum log level.                                                                      |
 
 `--log-level` filters only logs. Even at `--log-level error`, packall still shows bundle
 warnings, prompts, progress and results. Use `--quiet` to hide progress and the final
@@ -97,6 +122,10 @@ as `out=$(packall ms)`, now receives the paths.
 
 ### Keeping an existing bundle
 
+Press Enter at an overwrite question to keep the existing file. To replace it, select
+**Replace it** or **Replace this and all remaining**. In a numbered prompt these are
+choices `2` and `3`.
+
 With `--layout dir` or `--layout flat`, choosing **Keep the manifest and skip this bundle**
 for `bundle-manifest.json` leaves the entire output directory unchanged. The command skips
 package downloads, asks no further overwrite questions, prints no paths and exits `0`.
@@ -122,7 +151,14 @@ before it in place.
 spec that does not parse, nothing to bundle, or a lockfile the input names that is missing or
 ambiguous. Earlier releases exited `1` for these.
 
-`130` when Ctrl-C stops the run.
+`130` on cancellation. Ctrl-C stops the run during work or at a prompt. At a question,
+including in the wizard, pressing Escape or closing input before submitting an answer
+also cancels the entire run. In a numbered prompt you can type `cancel` and press Enter.
+Closing input never selects a default. The command writes a brief explanation to stderr
+and applies none of the answers. A keyboard I/O error exits `1`.
+
+Cancellation removes the temporary staging tree. Files already written to the destination
+can remain. The command prints no result or JSON failure document.
 
 The runner on this site exits with the same codes.
 

@@ -70,9 +70,14 @@ verified by default; `--no-verify` is an explicit opt-out.
 | `--platform LIST`         | Choose the platforms to bundle for.                                                                   |
 | `--platform-threshold MB` | Refuse a bundle whose platform-specific files are known to exceed this; upper bounds alone only warn. |
 | `--registry URL`          | Replace the default registry. Repeatable.                                                             |
-| `--dry-run`               | Resolve and report without writing a bundle.                                                          |
+| `--dry-run`               | Resolve and report without prompting or writing a bundle.                                             |
 | `--force`                 | Replace existing output files.                                                                        |
-| `--yes`                   | Never prompt; use defaults.                                                                           |
+| `--non-interactive`       | Take defaults without prompting. Existing files still need explicit overwrite permission.             |
+| `--accessible`            | Show numbered choices and plain progress lines without redraws.                                       |
+| `--yes`                   | Same behavior as `--non-interactive`.                                                                 |
+
+Enter keeps an existing file at an overwrite question. Ctrl-C, Escape or closing input
+during a question cancels the entire run with exit code 130.
 
 Every flag and its default is listed in the [options reference](https://packall.vercel.app/docs/reference/cli).
 For workflows, see the [packall documentation](https://packall.vercel.app/docs), and for the

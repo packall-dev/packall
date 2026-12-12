@@ -48,6 +48,9 @@ const isSharedByFlag = {
 	json: true,
 	quiet: true,
 	interactive: true,
+	nonInteractive: true,
+	accessible: true,
+	color: true,
 	yes: true,
 } as const satisfies Record<FlagKey, boolean>;
 

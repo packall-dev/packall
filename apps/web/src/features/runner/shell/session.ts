@@ -340,13 +340,8 @@ export const createSession = (options: SessionOptions): Session => {
 		feed: (data) => {
 			if (isDisposed) return;
 
-			// A prompt has the terminal, so it has the keys — including Ctrl-C,
-			// which at a question means "I am not answering this" rather than
-			// "abandon the line". The queue turns it into `QuitError` and the CLI
-			// answers that by taking the default it would take under a pipe,
-			// which is what happens at a workstation: raw mode means Ctrl-C at a
-			// prompt never becomes a signal. The run itself is still
-			// interruptible the moment the question is off the screen.
+			// In raw mode a prompt receives Ctrl-C as a key. Closing its input
+			// interrupts the run just as aborting the command does between prompts.
 			const sink = foreground;
 			if (sink !== undefined) {
 				for (const key of decodeKeys(data)) sink.key(key);

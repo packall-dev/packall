@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { allPlatforms, platformTargets } from "@packall/core";
 import { asksPlatforms, narrowedTo } from "../src/prompts/platforms.js";
 
-const config = { interactive: false, yes: false, json: false, platform: [] };
+const config = { interactive: false, yes: false, dryRun: false, json: false, platform: [] };
 
 describe("asksPlatforms", () => {
 	it.each([

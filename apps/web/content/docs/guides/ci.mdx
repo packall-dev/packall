@@ -5,15 +5,16 @@ description: Non-interactive runs, size limits, machine-readable output, and rep
 
 ## Never block
 
-`--yes` takes the default for every question, so nothing waits for a keypress:
+Use `--non-interactive` to take defaults without waiting for a keypress. The older `--yes`
+works the same way. Neither option gives permission to overwrite existing files.
 
 ```bash
-packall --file package.json --yes --out ./bundles
+packall --file package.json --non-interactive --out ./bundles
 ```
 
-Behind a pipe or without a TTY the same thing happens automatically — the progress
-display drops to plain lines and prompts take their defaults. `--yes` makes it explicit,
-which is worth doing in a script that might one day be run by hand.
+The command also skips questions in CI, when stdin or stderr is redirected, and for
+`--dry-run` and `--json`. Redirecting stdout alone leaves the keyboard available for
+questions. Pass `--force` only when you intend to replace every colliding output.
 
 `--quiet` hides progress and the final artifact list. You still see the summary, the
 destination, warnings and errors. A dry run still shows what would be bundled.

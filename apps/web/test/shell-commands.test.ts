@@ -1,21 +1,32 @@
 import { Bash } from "just-bash/browser";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { CommandOptions } from "../src/features/runner/shell/commands";
 import { shellCommands } from "../src/features/runner/shell/commands";
+import { decodeKeys } from "../src/features/runner/shell/keys";
 
 const HOME = "/home/user";
 
 /** A shell with the runner's commands, returning everything a line printed. */
-const shell = (onArtifacts: CommandOptions["onArtifacts"] = () => {}) => {
+const shell = (
+	onArtifacts: CommandOptions["onArtifacts"] = () => {},
+	answer?: string,
+	columns = 80,
+) => {
 	let written = "";
 
 	const bash = new Bash({ cwd: HOME, env: { HOME, PWD: HOME } });
 	for (const command of shellCommands({
 		write: (text) => void (written += text),
-		columns: () => 80,
+		columns: () => columns,
 		rows: () => 24,
-		input: { acquire: () => () => {} },
+		input: {
+			acquire: (sink) => {
+				if (answer === undefined) throw new Error("Unexpected prompt");
+				for (const key of decodeKeys(answer)) sink.key(key);
+				return () => {};
+			},
+		},
 		onArtifacts,
 		onDownload: () => {},
 		signal: () => undefined,
@@ -26,7 +37,12 @@ const shell = (onArtifacts: CommandOptions["onArtifacts"] = () => {}) => {
 	return async (line: string) => {
 		written = "";
 		const result = await bash.exec(line, { cwd: HOME, env: { PWD: HOME } });
-		return { exitCode: result.exitCode, printed: written + result.stdout };
+		return {
+			exitCode: result.exitCode,
+			printed: written + result.stdout,
+			stdout: result.stdout,
+			stderr: written,
+		};
 	};
 };
 
@@ -78,6 +94,11 @@ const simpleIndex = async (requests: Array<string>): Promise<typeof globalThis.f
 };
 
 describe("the CLI's commands in the terminal", () => {
+	const requests: Array<string> = [];
+	beforeEach(async () => {
+		requests.length = 0;
+		vi.stubGlobal("fetch", await simpleIndex(requests));
+	});
 	afterEach(() => {
 		vi.unstubAllGlobals();
 	});
@@ -89,10 +110,102 @@ describe("the CLI's commands in the terminal", () => {
 		expect.soft(printed).toContain(`${name} [flags]`);
 	});
 
+	it.each(["CI=1 ", "TERM=dumb ", "echo input | "])(
+		"refuses %spackall --wizard before asking",
+		async (prefix) => {
+			const result = await shell()(`${prefix}packall --wizard`);
+			expect.soft(result.exitCode).toBe(2);
+			expect.soft(result.stderr).toContain("Omit --wizard");
+			expect.soft(requests).toHaveLength(0);
+		},
+	);
+
+	const bundle = "pypib demo==1.0";
+	it.each(["\u0003", "\u0004", "\u001b"])(
+		"cancels the wizard on %j without starting a bundle",
+		async (key) => {
+			const result = await shell(undefined, key)("packall --wizard");
+			expect.soft(result.exitCode).toBe(130);
+			expect.soft(result.stdout).toBe("");
+			expect.soft(result.stderr).toContain("Ecosystem");
+			expect.soft(result.stderr).toContain("Input ended");
+			expect.soft(requests).toHaveLength(0);
+		},
+	);
+
+	describe.each(["", "--accessible"])("overwrite prompts with %s", (mode) => {
+		it("keeps the original on Enter", async () => {
+			const run = shell(undefined, "\r");
+			expect((await run("echo original > 'demo==1.0.tgz'")).exitCode).toBe(0);
+			const result = await run(bundle + " " + mode);
+			expect.soft(result.exitCode).toBe(0);
+			expect.soft(result.stdout).toBe("");
+			expect.soft(result.stderr).toContain("Nothing written");
+			expect.soft((await run("cat demo==1.0.tgz")).stdout.trim()).toBe("original");
+		});
+		it.each(["\u0003", "\u0004", "\u001b", ...(mode ? ["cancel\r", "2\u0004"] : [])])(
+			"cancels on %j before writing",
+			async (key) => {
+				const run = shell(undefined, key);
+				expect((await run("echo original > 'demo==1.0.tgz'")).exitCode).toBe(0);
+				const result = await run(bundle + " " + mode);
+				expect.soft(result.exitCode).toBe(130);
+				expect.soft(result.stdout).toBe("");
+				expect.soft(result.stderr).toContain("Replace it?");
+				expect.soft(result.stderr).not.toContain("Nothing written");
+				expect.soft(requests).not.toContain("GET " + WHEEL);
+				expect.soft((await run("cat demo==1.0.tgz")).stdout.trim()).toBe("original");
+			},
+		);
+	});
+	it.each(["CI=true pypib", "echo input | pypib", "pypib < package.txt"])(
+		"does not borrow the keyboard for %s",
+		async (start) => {
+			const run = shell();
+			await run("echo payload > package.txt");
+			expect((await run(bundle)).exitCode).toBe(0);
+			const result = await run(`${start} demo==1.0 --interactive`);
+			expect.soft(result.exitCode).toBe(1);
+			expect.soft(result.stdout).toBe("");
+			expect.soft(result.stderr).not.toContain("Replace it?");
+			expect.soft(result.stderr).not.toContain("\u001b");
+		},
+	);
+
+	it.each([
+		["TERM=dumb ", "", 100],
+		["", "--accessible", 100],
+		["", "", 32],
+	] as const)(
+		"offers numbered choices with %s%s at %i columns",
+		async (prefix, flags, columns) => {
+			const run = shell(undefined, "99\r3\r", columns);
+			expect((await run(bundle)).exitCode).toBe(0);
+			const result = await run(`${prefix}${bundle} ${flags} | cat`);
+			expect.soft(result.exitCode).toBe(0);
+			expect.soft(result.stdout.trim()).toBe("demo==1.0.tgz");
+			expect.soft(result.stderr).toContain("3. Replace this and all remaining");
+			expect.soft(result.stderr).toContain("Invalid choice");
+			expect.soft(result.stderr).toContain("1 replaced");
+			expect.soft(result.stderr).not.toContain("\u001b");
+		},
+	);
+
+	it.each([
+		["NO_COLOR=1 ", ""],
+		["", "--no-color"],
+	])("keeps a live prompt on stderr under %s%s with piped stdout", async (prefix, flags) => {
+		const run = shell(undefined, "\u001b[A\r");
+		await run(bundle);
+		const result = await run(`${prefix}${bundle} ${flags} | cat`);
+		expect.soft(result.stderr).toContain("\u001b[2K");
+		expect.soft(result.stderr).toContain("Replace it?");
+		expect.soft(result.stderr).not.toMatch(/\[[\d;]*m/u);
+		expect.soft(result.stdout.trim()).toBe("demo==1.0.tgz");
+	});
+
 	it("reaches PyPI the same way under pypib and packall -e pypi", async () => {
-		const requests: Array<string> = [];
 		const commands = new Set<string>();
-		vi.stubGlobal("fetch", await simpleIndex(requests));
 		const run = shell((artifacts) => {
 			for (const artifact of artifacts) commands.add(artifact.command);
 		});
@@ -121,7 +234,6 @@ describe("the CLI's commands in the terminal", () => {
 			'[project]\nname = "app"\nversion = "0.1"\ndependencies = ["demo==1.0"]\n',
 		],
 	])("bundles what a %s in the shell names", async (name, content) => {
-		vi.stubGlobal("fetch", await simpleIndex([]));
 		const run = shell();
 
 		await run(`printf '%s' '${content}' > ${name}`);

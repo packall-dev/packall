@@ -300,6 +300,8 @@ const runPackall = async (
 		command,
 		args,
 		fileSystem: context.fs,
+		env: context.exportedEnv,
+		stdinAvailable: !context.stdin && !context.fileDescriptors?.has(0),
 		cwd: context.cwd,
 		columns: options.columns(),
 		rows: options.rows(),

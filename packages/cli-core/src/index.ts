@@ -49,6 +49,7 @@ export type { Failure } from "./failure.js";
 export { describeFailure, ErrorCode, ExitCode, exitCodeOf, failureDocument } from "./failure.js";
 export type { RunOutputs, SkippedSpec } from "./outputs.js";
 export { ArtifactStatus, Outcome, SkipReason } from "./outputs.js";
+export { runCommand } from "./invocation.js";
 export { jsonRequested, layerPresenter } from "./presenter.js";
 
 export { Transport } from "./transport.js";

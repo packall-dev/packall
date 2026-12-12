@@ -123,6 +123,9 @@ export const sharedFlagsFor = (sharedDescriptors: SharedDescriptors) =>
 		json: booleanFlag(sharedDescriptors.json),
 		quiet: booleanFlag(sharedDescriptors.quiet),
 		interactive: booleanFlag(sharedDescriptors.interactive),
+		nonInteractive: booleanFlag(sharedDescriptors.nonInteractive),
+		accessible: booleanFlag(sharedDescriptors.accessible),
+		color: booleanFlag(sharedDescriptors.color),
 		yes: booleanFlag(sharedDescriptors.yes),
 	}) satisfies Record<keyof SharedDescriptors, Flag.Flag<unknown>>;
 

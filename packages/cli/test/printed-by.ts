@@ -1,5 +1,5 @@
 import { NodeCrypto, NodePath, NodeServices } from "@effect/platform-node";
-import type * as Cause from "effect/Cause";
+import * as Cause from "effect/Cause";
 import { Command } from "effect/cli";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
@@ -25,7 +25,7 @@ const nodePath = Effect.runSync(
 
 /** A key, as a terminal reports one pressed with no modifier. */
 export const key = (name: string): Terminal.UserInput => ({
-	input: Option.none(),
+	input: name.length === 1 ? Option.some(name) : Option.none(),
 	key: { name, ctrl: false, meta: false, shift: false },
 });
 
@@ -64,6 +64,7 @@ export type RunStreams = {
 	readonly exits: ReadonlyArray<readonly [number, string | undefined]>;
 	/** Whether the run failed before or around the handler, as a host's exit code reads it. */
 	readonly failed: boolean;
+	readonly interrupted: boolean;
 };
 
 /**
@@ -138,6 +139,7 @@ export const streamsOf = async <Requirements>(
 		prompts: prompts.join(""),
 		exits,
 		failed: Exit.isFailure(exit),
+		interrupted: Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause),
 	};
 };
 

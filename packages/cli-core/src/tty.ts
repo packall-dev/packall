@@ -3,31 +3,14 @@ import type * as Path from "effect/Path";
 
 export declare namespace Tty {
 	export type Service = {
-		/**
-		 * Whether to draw in place.
-		 *
-		 * False when output is piped, redirected or captured by CI — the renderer
-		 * then emits one line per milestone rather than repainting.
-		 */
+		/** Whether stderr is a terminal. Prompts and progress both use it. */
 		readonly isInteractive: boolean;
-		/**
-		 * Whether a question can be asked.
-		 *
-		 * Separate from `isInteractive`, which is about the *output* stream. On a
-		 * workstation the two coincide and one flag reasonably stood for both;
-		 * they are different properties of different streams, and two hosts have
-		 * now shown it:
-		 *
-		 * - `packall … < /dev/null` on a real terminal has a repaintable stderr
-		 *   and no stdin. Asking there hangs or fails on end-of-input.
-		 * - A browser terminal repaints beautifully and cannot yet be read from,
-		 *   because the page's line editor owns the keystrokes.
-		 *
-		 * The layout prompt is the one that made this matter: it is deliberately
-		 * *not* gated behind `--interactive`, so a large `--file` run reaches it
-		 * on any host that claims to be interactive.
-		 */
+		/** Whether stdin is a terminal available for questions. */
 		readonly canPrompt: boolean;
+		/** Whether stdout can show styled help, independently of stderr. */
+		readonly stdoutIsTerminal?: boolean | undefined;
+		/** The host's terminal settings. A browser shell supplies its own environment. */
+		readonly env?: Readonly<Record<string, string | undefined>> | undefined;
 		/**
 		 * What this host calls itself — `process.platform` on Node, `browser` in a
 		 * page.
