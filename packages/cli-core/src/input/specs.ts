@@ -57,7 +57,8 @@ export type ResolvedInput = {
  * settles pinning. `ecosystems` parse the specs and read the file. `help`, the
  * default ecosystem's first, names the files the default reads when `--file`
  * is none of them, and the other ecosystems that read it. `warn` receives
- * each warning the files raise as it is read, and prints it by default.
+ * each warning the files raise as it is read, and prints it by default. A
+ * command a refusal suggests enables each ecosystem of `gated` it bundles from.
  */
 export const collectInput = (
 	config: Config,
@@ -65,6 +66,7 @@ export const collectInput = (
 	ecosystems: Ecosystems,
 	help: CommandHelp,
 	warn?: (warning: string) => void,
+	gated: ReadonlyArray<string> = [],
 ): Effect.Effect<
 	ResolvedInput,
 	Error,
@@ -90,7 +92,9 @@ export const collectInput = (
 			const parsed = yield* readInputFile(filePath, ecosystems, {}).pipe(
 				Effect.catchTag("UnrecognizedInputFileError", () =>
 					Effect.flatMap(readersOf(filePath, ecosystems, help), (readers) =>
-						Effect.fail(unrecognizedFileError(filePath, program, help, readers, tty)),
+						Effect.fail(
+							unrecognizedFileError(filePath, program, help, readers, tty, gated),
+						),
 					),
 				),
 			);
@@ -141,7 +145,7 @@ export const collectInput = (
 		yield* failWith(foreignSpecsError(collected, program));
 
 		if (collected.length === 0) {
-			return yield* Effect.fail(emptyInputError(config, program, help));
+			return yield* Effect.fail(emptyInputError(config, program, help, gated));
 		}
 
 		const specs = dedupe(lockfile === undefined ? collected : given);
@@ -158,13 +162,20 @@ export const collectInput = (
 		};
 	});
 
+/** `--experimental id` where `gated` holds `id`, so a suggested command is not refused. */
+const enabling = (id: string, gated: ReadonlyArray<string>): ReadonlyArray<string> =>
+	gated.includes(id) ? ["--experimental", id] : [];
+
 const emptyInputError = (
 	config: Config,
 	{ name, ecosystem }: Program,
 	[{ id, help }]: CommandHelp,
+	gated: ReadonlyArray<string>,
 ): InputError => {
-	const flags =
-		ecosystem === undefined && Option.isSome(config.ecosystem) ? ["--ecosystem", id] : [];
+	const flags = [
+		...enabling(id, gated),
+		...(ecosystem === undefined && Option.isSome(config.ecosystem) ? ["--ecosystem", id] : []),
+	];
 	const spec = portableCommand(name, [...flags, help.package]);
 	const file = portableCommand(name, [...flags, "--file", help.manifest]);
 	return new InputError(
@@ -222,6 +233,7 @@ const unrecognizedFileError = (
 	[{ help: own }]: CommandHelp,
 	readers: ReadonlyArray<CommandHelp[number]>,
 	tty: Tty.Service,
+	gated: ReadonlyArray<string>,
 ): InputError => {
 	const path = relativeToCwd(filePath, tty);
 	if (!isPortableArgument(path)) {
@@ -231,7 +243,9 @@ const unrecognizedFileError = (
 				readers
 					.map(
 						({ id, help }) =>
-							`\n  For a ${help.name} file, use ${cliConfig.name} with --ecosystem ${id} and the same --file path.`,
+							`\n  For a ${help.name} file, use ${cliConfig.name} with ` +
+							(gated.includes(id) ? `--experimental ${id}, ` : "") +
+							`--ecosystem ${id} and the same --file path.`,
 					)
 					.join(""),
 		);
@@ -244,7 +258,8 @@ const unrecognizedFileError = (
 			readers
 				.map(
 					({ id, help }) =>
-						`\n  Bundle it as a ${help.name} file:  ${cliConfig.name} -e ${id} --file ${shown}` +
+						`\n  Bundle it as a ${help.name} file:  ` +
+						[cliConfig.name, ...enabling(id, gated), "-e", id, "--file", shown].join(" ") +
 						(help.command === undefined ? "" : `, or ${help.command} --file ${shown}`),
 				)
 				.join(""),

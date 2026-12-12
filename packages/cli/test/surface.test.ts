@@ -73,6 +73,7 @@ describe("command surface — defaults", () => {
 		["accessible", false],
 		["color", true],
 		["yes", false],
+		["experimentalStrict", false],
 	])("%s defaults to %s", async (key, expected) => {
 		expect(await valueOf(["ms"], key)).toBe(expected);
 	});
@@ -103,7 +104,7 @@ describe("command surface — defaults", () => {
 		expect(await valueOf(["ms"], key)).toBe(expected);
 	});
 
-	it.each([["platform"], ["forceSpec"], ["spec"], ["specFile"], ["registry"]])(
+	it.each([["platform"], ["forceSpec"], ["spec"], ["specFile"], ["registry"], ["experimental"]])(
 		"%s collects into an empty list",
 		async (key) => {
 			expect(await valueOf(["ms"], key)).toEqual([]);
@@ -282,5 +283,14 @@ describe("command surface — per command", () => {
 
 		await expect(parse(["ms", flag, "npm"], npmbCommand)).rejects.toThrow("Help requested");
 		await expect(parse(["ms", flag, "npm"])).resolves.toBeDefined();
+	});
+
+	it("collects every --experimental, and npmb takes none", async () => {
+		vi.spyOn(console, "log").mockImplementation(() => {});
+		vi.spyOn(console, "error").mockImplementation(() => {});
+		const argv = ["ms", "--experimental", "pypi", "--experimental", "other"];
+
+		expect.soft((await parse(argv))["experimental"]).toEqual(["pypi", "other"]);
+		await expect(parse(argv, npmbCommand)).rejects.toThrow("Help requested");
 	});
 });

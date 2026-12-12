@@ -1,6 +1,11 @@
 import { Argument, Flag } from "effect/cli";
 
-import type { FlagDescriptor, SharedDescriptors, specsDescriptorFor } from "./descriptors.js";
+import type {
+	ExperimentalDescriptors,
+	FlagDescriptor,
+	SharedDescriptors,
+	specsDescriptorFor,
+} from "./descriptors.js";
 
 const common =
 	<A>(descriptor: FlagDescriptor) =>
@@ -132,6 +137,12 @@ export const sharedFlagsFor = (sharedDescriptors: SharedDescriptors) =>
 		color: booleanFlag(sharedDescriptors.color),
 		yes: booleanFlag(sharedDescriptors.yes),
 	}) satisfies Record<keyof SharedDescriptors, Flag.Flag<unknown>>;
+
+/** The parsers for `--experimental` and `--experimental-strict`, under the same keys. */
+export const experimentalFlagsFor = (descriptors: ExperimentalDescriptors) => ({
+	experimental: textListFlag(descriptors.experimental),
+	experimentalStrict: booleanFlag(descriptors.experimentalStrict),
+});
 
 /**
  * The parser for any one flag, built from its descriptor.

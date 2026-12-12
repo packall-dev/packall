@@ -423,6 +423,36 @@ export const ecosystemDescriptor = <const Ids extends ReadonlyArray<string>>(
 		type: { _tag: "Choice", choices: ids },
 	}) as const satisfies FlagDescriptor;
 
+/**
+ * `--experimental` and `--experimental-strict` for a command whose
+ * experimental features are `features`. The command keeps both flags when
+ * `features` is empty.
+ */
+export const experimentalDescriptorsFor = (features: ReadonlyArray<string>) =>
+	({
+		experimental: {
+			name: "experimental",
+			metavar: "FEATURE",
+			description:
+				"Enable an experimental feature. Repeatable. " +
+				(features.length === 0
+					? "Nothing is experimental in this version"
+					: `Experimental in this version: ${features.join(", ")}`) +
+				". Any other name warns",
+			group: FlagGroup.Other,
+			type: { _tag: "TextList" },
+		},
+		experimentalStrict: {
+			name: "experimental-strict",
+			description:
+				"Fail when --experimental names a feature that is not experimental in this version",
+			group: FlagGroup.Other,
+			type: { _tag: "Boolean", default: false },
+		},
+	}) as const satisfies FlagDescriptors;
+
+export type ExperimentalDescriptors = ReturnType<typeof experimentalDescriptorsFor>;
+
 /** The key a command's positional specs are parsed under. */
 export const SPECS_KEY = "specs";
 

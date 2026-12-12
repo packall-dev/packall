@@ -60,7 +60,7 @@ export const anyOf = (items: ReadonlyArray<string>): string =>
 	items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} or ${items.at(-1)}`;
 
 /** `a`, `a and b`, `a, b and c`. */
-const allOf = (items: ReadonlyArray<string>): string =>
+export const allOf = (items: ReadonlyArray<string>): string =>
 	items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
 
 const unique = (items: ReadonlyArray<string>): ReadonlyArray<string> => [...new Set(items)];

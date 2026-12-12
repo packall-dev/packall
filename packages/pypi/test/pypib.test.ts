@@ -380,7 +380,9 @@ describe("pypib", () => {
 
 		expect.soft(lines).toContain("requests → 2.32.3  (5 packages in closure)");
 		expect.soft(lines).toContain("pypib requests==2.32.3 --layout flat");
-		expect.soft(lines).toContain("packall --ecosystem pypi requests==2.32.3 --layout flat");
+		expect
+			.soft(lines)
+			.toContain("packall --experimental pypi --ecosystem pypi requests==2.32.3 --layout flat");
 	});
 
 	it("reads two spellings of one project as one spec, under its normalized name", async () => {
@@ -1254,6 +1256,16 @@ describe("pypib --file with a manifest", () => {
 const oneLine = (printed: string) => printed.replaceAll(/\s+/g, " ");
 const summaryOf = (printed: string) => JSON.parse(printed.slice(printed.indexOf("{")));
 
+/** What every `pypib` run says once, as PyPI is experimental. */
+const NOTICE =
+	"PyPI support is experimental. Check that the bundle installs offline before you rely on it.";
+
+/** A summary's warnings but the notice, which it must hold once. */
+const ownWarnings = (summary: { readonly warnings: ReadonlyArray<string> }) => {
+	expect.soft(summary.warnings.filter((warning) => warning === NOTICE)).toHaveLength(1);
+	return summary.warnings.filter((warning) => warning !== NOTICE);
+};
+
 describe("pypib diagnostics from registry metadata", () => {
 	const argv = ["demo==1.0", "--python", "3.12"];
 	const urls =
@@ -1373,7 +1385,7 @@ describe("pypib diagnostics from registry metadata", () => {
 			const summary = summaryOf(printed);
 
 			expect.soft(summary.unverified).toEqual(["demo==1.0 (2/3)"]);
-			expect.soft(summary.warnings).toHaveLength(verify ? 2 : 0);
+			expect.soft(ownWarnings(summary)).toHaveLength(verify ? 2 : 0);
 			expect(
 				summary.packages[0].files.map((file: { hashes: unknown }) => file.hashes),
 			).toEqual(published);
@@ -1494,7 +1506,7 @@ describe("pypib and sdists", () => {
 		);
 		const summary = summaryOf(printed);
 
-		expect.soft(summary.warnings).toEqual([SDIST_FOR_314]);
+		expect.soft(ownWarnings(summary)).toEqual([SDIST_FOR_314]);
 		expect
 			.soft(summary.packages[0].files.map((file: { filename: string }) => file.filename))
 			.toEqual([NUMPY_312, NUMPY_SDIST]);
@@ -1606,7 +1618,7 @@ describe("pypib and sdists", () => {
 						),
 					)
 					.toEqual(files);
-				expect.soft(summary.warnings).toEqual(warnings);
+				expect.soft(ownWarnings(summary)).toEqual(warnings);
 			},
 		);
 
@@ -1650,7 +1662,7 @@ describe("pypib and sdists", () => {
 			expect
 				.soft(summary.packages[0].files.map((file: { filename: string }) => file.filename))
 				.toEqual([NUMPY_312]);
-			expect.soft(summary.warnings).toEqual([]);
+			expect.soft(ownWarnings(summary)).toEqual([]);
 		});
 
 		it("adds to a lock's package only the interpreters a spec beside it settles on", async () => {
@@ -1718,7 +1730,7 @@ describe("pypib and sdists", () => {
 			.soft(summary.packages[0].files.map((each: { filename: string }) => each.filename))
 			.toEqual([WHEEL, SDIST]);
 		expect
-			.soft(summary.warnings)
+			.soft(ownWarnings(summary))
 			.toEqual([
 				expect.stringContaining(
 					`requests==2.32.3 has no wheel for Python 3.13, so its sdist ${SDIST} is bundled`,

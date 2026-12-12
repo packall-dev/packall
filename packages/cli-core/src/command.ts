@@ -5,14 +5,21 @@ import { toConfig } from "./config.js";
 import type { FlagDescriptors } from "./descriptors.js";
 import {
 	ecosystemDescriptor,
+	experimentalDescriptorsFor,
 	sharedDescriptorsFor,
 	SPECS_KEY,
 	specsDescriptorFor,
 } from "./descriptors.js";
-import { choiceFlag, flagFor, sharedFlagsFor, specsArgumentFor } from "./flags.js";
+import {
+	choiceFlag,
+	experimentalFlagsFor,
+	flagFor,
+	sharedFlagsFor,
+	specsArgumentFor,
+} from "./flags.js";
 import { commandDescription } from "./help.js";
 import type { BundleCommandInput, RequirementsOf } from "./plugin.js";
-import { descriptorsFor, helpOf, ownedDescriptors } from "./plugin.js";
+import { descriptorsFor, gatedEcosystems, helpOf, ownedDescriptors } from "./plugin.js";
 import { FileFlags } from "./presenter.js";
 import { run } from "./run.js";
 
@@ -74,8 +81,9 @@ export const makeBundleCommand = <const Input extends BundleCommandInput<unknown
 
 	const ids = input.ecosystems.map((plugin) => plugin.id);
 	const ecosystem = choiceFlag(ecosystemDescriptor(ids, help));
+	const experimental = experimentalFlagsFor(experimentalDescriptorsFor(gatedEcosystems(input)));
 
-	return Command.make(input.name, inOrder({ ...flags, ecosystem }, order), (parsed) =>
+	return Command.make(input.name, inOrder({ ...flags, ...experimental, ecosystem }, order), (parsed) =>
 		run<RequirementsOf<Input>>(toConfig(parsed, { name: input.name }, ownedKeys), input),
 	).pipe(Command.withDescription(commandDescription(help)), annotateFiles);
 };

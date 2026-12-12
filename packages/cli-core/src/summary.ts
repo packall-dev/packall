@@ -72,11 +72,20 @@ export type CommandEcho = {
 	/** The name the command was typed under. Absent means `packall`. */
 	readonly program?: string | undefined;
 	/**
-	 * A second command that reproduces the run, and the ecosystem the run's
-	 * unprefixed specs belong to. Set, the reproducing command is printed
-	 * under this name too, always with `--ecosystem`.
+	 * A second command that reproduces the run, the ecosystem the run's
+	 * unprefixed specs belong to, and the experimental features it needs.
+	 * Set, the reproducing command is printed under this name too, always
+	 * with `--ecosystem`.
 	 */
-	readonly companion?: { readonly program: string; readonly ecosystem: string } | undefined;
+	readonly companion?:
+		| {
+				readonly program: string;
+				readonly ecosystem: string;
+				readonly experimental?: ReadonlyArray<string> | undefined;
+		  }
+		| undefined;
+	/** The experimental features the run bundled from, each echoed as `--experimental`. */
+	readonly experimental?: ReadonlyArray<string> | undefined;
 	/** `--ecosystem`, when the run named one other than the command's default. */
 	readonly ecosystem?: string | undefined;
 	/** The specs given as arguments. Those a file supplied are echoed as the file. */
@@ -192,8 +201,9 @@ const registryArguments = (echo: CommandEcho): ReadonlyArray<string> => [
 const inputArguments = (echo: CommandEcho, tty: Tty.Service): string[] => {
 	// A file can carry fifty specs; echoing its path keeps the line readable
 	// and keeps it tracking the file if that changes.
-	const { specFiles = [] } = echo;
+	const { specFiles = [], experimental = [] } = echo;
 	const parts = [
+		...experimental.flatMap((feature) => ["--experimental", feature]),
 		...(echo.ecosystem === undefined ? [] : ["--ecosystem", echo.ecosystem]),
 		...echo.specs.map(specArgument),
 		...specFiles.flatMap((file) => ["--spec-file", relativeToCwd(file, tty)]),
@@ -606,6 +616,7 @@ const onlyItem = <T>(items: readonly T[]) => (items.length === 1 ? items[0] : un
 /**
  * The machine-readable summary. `warnings` are the run's own, printed after
  * the resolution's. `outputs` says what the run replaced, kept and skipped.
+ * `experimental` lists the features `--experimental` enabled.
  */
 export const toJson = (
 	result: BundleResult,
@@ -613,6 +624,7 @@ export const toJson = (
 	elapsedMs: number,
 	warnings: ReadonlyArray<string> = [],
 	outputs: RunOutputs = noOutputs,
+	experimental: ReadonlyArray<string> = [],
 ): string => {
 	const filesByKey = packageFiles(result.resolution, options, result.sizes);
 	return JSON.stringify(
@@ -669,6 +681,7 @@ export const toJson = (
 			outcome: outcomeOf(result),
 			kept: outputs.kept,
 			skippedSpecs: outputs.skippedSpecs,
+			experimental,
 		},
 		null,
 		2,

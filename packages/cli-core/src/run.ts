@@ -26,10 +26,12 @@ import {
 	splitEcosystemPrefix,
 } from "@packall/core";
 import type { Config } from "./config.js";
+import type { HelpSource } from "./help.js";
 import { cliConfig } from "./configs/cli.config.js";
 import { ForceMode } from "./enums/force-mode.js";
 import { describeFailure, exitCodeOf, failureDocument } from "./failure.js";
 import { redactCredentials, redactText } from "./format.js";
+import { experimentalNotice, notEnabledError, readExperimental } from "./input/experimental.js";
 import { validateNumbers } from "./input/numbers.js";
 import { parsePlatforms } from "./input/platforms.js";
 import { collectInput } from "./input/specs.js";
@@ -37,7 +39,13 @@ import { resolveModes } from "./modes.js";
 import type { RunOutputs } from "./outputs.js";
 import { existingOutputs, replacedArtifacts, SkipReason } from "./outputs.js";
 import type { BundleCommandInput, RegistryBackend } from "./plugin.js";
-import { defaultPlugin, ownedDescriptors, usedEcosystems } from "./plugin.js";
+import {
+	defaultPlugin,
+	gatedEcosystems,
+	invokedExperimental,
+	ownedDescriptors,
+	usedEcosystems,
+} from "./plugin.js";
 import { chooseLayout } from "./prompts/layout.js";
 import { planOverwrites, parseForce } from "./prompts/overwrite.js";
 import { choosePlatforms } from "./prompts/platforms.js";
@@ -123,9 +131,34 @@ const bundle = <Requirements>(
 	let earlyWarnings: ReadonlyArray<string> = [];
 	// What the final plan warned about, which a failure while writing still reports.
 	let planWarnings: ReadonlyArray<string> = [];
+	const gated = gatedEcosystems(command);
 
 	return Effect.gen(function* () {
 		yield* validateNumbers(config);
+		const experimental = yield* readExperimental(
+			config.experimental ?? [],
+			gated,
+			config.experimentalStrict === true,
+		);
+		// Under `--json` the flag's and the files' warnings go in the document
+		// rather than on stderr.
+		const startWarnings: Array<string> = [];
+		earlyWarnings = startWarnings;
+		const warn = (warning: string) => {
+			if (json) startWarnings.push(warning);
+			else tty.write(`  warning: ${redactText(warning)}\n`);
+		};
+		// A notice is about the bundle, so a failed run's document leaves it out.
+		const notices: Array<string> = [];
+		const announce = (plugins: ReadonlyArray<HelpSource>) => {
+			for (const notice of plugins.map(experimentalNotice)) {
+				if (json) notices.push(notice);
+				else tty.write(`  notice: ${notice}\n`);
+			}
+		};
+		for (const warning of experimental.warnings) warn(warning);
+		const invoked = invokedExperimental(command);
+		announce(command.ecosystems.filter((plugin) => invoked.includes(plugin.id)));
 		const { canPrompt } = capabilities;
 		const renderer = new ProgressRenderer({
 			interactive: capabilities.canAnimate,
@@ -138,15 +171,13 @@ const bundle = <Requirements>(
 		});
 		activeRenderer = renderer;
 
-		// Under `--json` the files' warnings go in the document, not on stderr.
-		const inputWarnings: Array<string> = [];
-		earlyWarnings = inputWarnings;
 		const input = yield* collectInput(
 			config,
 			canPrompt,
 			ecosystemsFor(allPlatforms),
 			[primary, ...others],
-			json ? (warning) => void inputWarnings.push(warning) : undefined,
+			json ? (warning) => void startWarnings.push(warning) : undefined,
+			gated,
 		);
 		const { fileSettings } = input;
 		const platforms = yield* parsePlatforms(config.platform, command.ecosystems);
@@ -182,6 +213,14 @@ const bundle = <Requirements>(
 			input.lockfile !== undefined,
 		);
 		const used = command.ecosystems.filter((plugin) => referenced.has(plugin.id));
+
+		// Refused before any backend is built, so nothing reaches a registry.
+		const experimentalUsed = used.filter((plugin) => gated.includes(plugin.id));
+		const missing = experimentalUsed.filter(
+			(plugin) => !experimental.enabled.includes(plugin.id),
+		);
+		if (missing.length > 0) return yield* Effect.fail(notEnabledError(missing));
+		announce(experimentalUsed);
 
 		// A `--registry` value belongs to the ecosystem its prefix names, and to
 		// the run's default without one.
@@ -230,7 +269,7 @@ const bundle = <Requirements>(
 		// seconds from now — which never reaches a summary. Nothing is drawing yet,
 		// so this cannot interleave with the progress line.
 		const configured = [...backends.flatMap((backend) => backend.warnings), ...unused];
-		earlyWarnings = [...inputWarnings, ...configured];
+		earlyWarnings = [...startWarnings, ...configured];
 		printBeforeWork(tty, config, backends, configured);
 		const noteSkipped = (skippedSpecs: ReadonlyArray<PackageSpec>) => {
 			if (json) return;
@@ -355,8 +394,14 @@ const bundle = <Requirements>(
 						result,
 						settled,
 						Date.now() - startedAt,
-						[...earlyWarnings, ...renderer.collectedWarnings, ...runWarnings],
+						[
+							...notices,
+							...earlyWarnings,
+							...renderer.collectedWarnings,
+							...runWarnings,
+						],
 						outputs,
+						experimental.enabled,
 					)}\n`,
 				);
 				return;
@@ -401,7 +446,14 @@ const bundle = <Requirements>(
 						companion:
 							command.companion === undefined
 								? undefined
-								: { program: command.companion, ecosystem: primary.id },
+								: {
+										program: command.companion,
+										ecosystem: primary.id,
+										experimental: invokedExperimental(command),
+									},
+						// The features this run bundled from, which are all the
+						// echoed run needs.
+						experimental: experimentalUsed.map((plugin) => plugin.id),
 						// A fixed command has no flag to echo, and a mixed one needs
 						// it only when the run left its default.
 						ecosystem:

@@ -12,6 +12,10 @@ import {
 	PackageNotFoundError,
 } from "@packall/core";
 import { describeFailure, exitCodeOf, failureDocument } from "../src/failure.js";
+import {
+	ExperimentalNotEnabledError,
+	UnknownExperimentalError,
+} from "../src/input/experimental.js";
 import { InputError } from "../src/input/input-error.js";
 import { jsonRequested } from "../src/presenter.js";
 import type { Tty } from "../src/tty.js";
@@ -54,6 +58,14 @@ describe("describeFailure", () => {
 
 	it.each([
 		[new InputError("Nothing to bundle."), { code: "input_invalid", context: {} }],
+		[
+			new ExperimentalNotEnabledError(["pypi"], "PyPI is experimental"),
+			{ code: "experimental_not_enabled", context: { features: ["pypi"] } },
+		],
+		[
+			new UnknownExperimentalError(["pypy"], "Unrecognised --experimental value(s): pypy"),
+			{ code: "invalid_value", context: { flag: "--experimental" } },
+		],
 		[
 			new InvalidSpecError("pypi:@@@", "it names no project"),
 			{ code: "invalid_spec", context: { spec: "pypi:@@@" } },
@@ -130,6 +142,16 @@ describe("exitCodeOf", () => {
 		],
 		["input that names nothing", new InputError("Nothing to bundle."), 2],
 		["a spec that does not parse", new InvalidSpecError("pypi:@@@", "it names no project"), 2],
+		[
+			"a run --experimental did not enable",
+			new ExperimentalNotEnabledError(["pypi"], "PyPI is experimental"),
+			2,
+		],
+		[
+			"a name --experimental-strict refuses",
+			new UnknownExperimentalError(["pypy"], "Unrecognised --experimental value(s): pypy"),
+			2,
+		],
 		[
 			"a package the registry lacks",
 			new PackageNotFoundError("missing", "https://npm.example/", []),

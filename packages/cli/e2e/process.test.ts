@@ -268,6 +268,8 @@ it(
 	"reports both ecosystems and their actual destinations in one JSON result",
 	async () => {
 		const result = await run("packall", [
+			"--experimental",
+			"pypi",
 			"sample",
 			"pypi:demo==1.0",
 			"--registry",
@@ -285,6 +287,10 @@ it(
 			outcome: "written",
 			outDir,
 			totals: { artifacts: 2, packages: 2 },
+			experimental: ["pypi"],
+			warnings: expect.arrayContaining([
+				expect.stringContaining("PyPI support is experimental."),
+			]),
 			roots: expect.arrayContaining([
 				expect.objectContaining({ ecosystem: "npm" }),
 				expect.objectContaining({ ecosystem: "pypi" }),

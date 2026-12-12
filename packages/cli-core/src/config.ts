@@ -43,6 +43,9 @@ export type Config = {
 	readonly platform: ReadonlyArray<string>;
 	/** Absent means "ask, or warn, at the default"; present is a limit `--yes` keeps. */
 	readonly platformThreshold: Option.Option<number>;
+	/** Every `--experimental`, as typed. Absent on a command without the flag. */
+	readonly experimental?: ReadonlyArray<string> | undefined;
+	readonly experimentalStrict?: boolean | undefined;
 	/** Every `--registry`, in the order given, ecosystem prefix included. */
 	readonly registry: ReadonlyArray<string>;
 	readonly registryFallback: boolean;

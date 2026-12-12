@@ -576,6 +576,21 @@ describe("equivalentCommand", () => {
 		).toBe("packall --spec=-name@latest react@18.2.0");
 	});
 
+	it("echoes each experimental feature first, ahead of --ecosystem", () => {
+		expect(
+			equivalentCommand(
+				{
+					...echo,
+					file: undefined,
+					ecosystem: "pypi",
+					specs: ["requests==2.32.3"],
+					experimental: ["pypi"],
+				},
+				testTty(),
+			),
+		).toBe("packall --experimental pypi --ecosystem pypi requests==2.32.3");
+	});
+
 	it("echoes each --spec-file as its path, after the specs that were typed", () => {
 		expect(
 			equivalentCommand(
@@ -619,6 +634,13 @@ describe("equivalentCommand", () => {
 });
 
 describe("toJson", () => {
+	it("lists the features --experimental enabled, and none by default", () => {
+		const enabled = toJson(result(), options, 12_000, [], undefined, ["pypi"]);
+
+		expect.soft(JSON.parse(toJson(result(), options, 12_000)).experimental).toEqual([]);
+		expect.soft(JSON.parse(enabled).experimental).toEqual(["pypi"]);
+	});
+
 	it("emits a stable, parseable shape", () => {
 		const parsed = JSON.parse(toJson(result(), options, 12_000));
 		expect(parsed.ok).toBe(true);
@@ -1005,6 +1027,30 @@ describe("a command under its own name", () => {
 			.split("\n")
 			.filter((line) => line.includes("ms@2.1.3"))
 			.map((line) => line.trim());
+
+	it("echoes the companion of an experimental command with the flag that enables it", () => {
+		const lines = toText({
+			tty: testTty(),
+			result: result({ dryRun: true, artifacts: [] }),
+			options,
+			elapsedMs: 500,
+			warnings: [],
+			quiet: false,
+			echo: {
+				...echo,
+				program: "pypib",
+				companion: { program: "packall", ecosystem: "pypi", experimental: ["pypi"] },
+			},
+		})
+			.split("\n")
+			.filter((line) => line.includes("ms@2.1.3"))
+			.map((line) => line.trim());
+
+		expect(lines).toEqual([
+			"pypib ms@2.1.3",
+			"packall --experimental pypi --ecosystem pypi ms@2.1.3",
+		]);
+	});
 
 	it("echoes npmb as typed, then as the packall command it equals", () => {
 		expect(dryRun("npmb")).toEqual(["npmb ms@2.1.3", "packall --ecosystem npm ms@2.1.3"]);
