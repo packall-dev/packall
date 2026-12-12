@@ -12,9 +12,9 @@ import type {
 	LockfileName,
 	NoMatchingVersionsError,
 	PackageDist,
-	PackageSpec,
 	PlatformFilter,
 	Selector,
+	SpecParse,
 	UnrecognizedInputFileError,
 	VersionNotFoundError,
 	VersionSelection,
@@ -25,7 +25,6 @@ import {
 	formatPlatformFilter,
 	formatSelector,
 	InvalidInputFileError,
-	InvalidSpecError,
 } from "@packall/core";
 import { parseDependencyTarget } from "./dependency-range.js";
 import type { NpmEdgeMetadata } from "./enums/edge-kind.js";
@@ -87,9 +86,9 @@ const validateScopedName = (name: string): string | null => {
  * Splitting on `@` is the fiddly part: a scoped name *starts* with `@`, so we
  * look for the last `@` that is not at index 0.
  */
-const parseSpec = (raw: string): Result.Result<PackageSpec, InvalidSpecError> => {
+const parseSpec = (raw: string): SpecParse => {
 	const input = raw.trim();
-	if (input.length === 0) return Result.fail(new InvalidSpecError(raw, "spec is empty"));
+	if (input.length === 0) return { _tag: "Invalid", reason: "spec is empty" };
 
 	const at = input.lastIndexOf("@");
 	const hasSelector = at > 0;
@@ -97,41 +96,34 @@ const parseSpec = (raw: string): Result.Result<PackageSpec, InvalidSpecError> =>
 	const selectorText = hasSelector ? input.slice(at + 1) : "";
 
 	const nameProblem = validatePackageName(name);
-	if (nameProblem !== null) return Result.fail(new InvalidSpecError(raw, nameProblem));
+	if (nameProblem !== null) return { _tag: "Invalid", reason: nameProblem };
 
-	if (!hasSelector || selectorText.length === 0) {
-		return Result.succeed({ name, selector: { _tag: "Tag", tag: "latest" }, raw });
+	const selector = parseSelector(selectorText);
+	if (selector === undefined) {
+		return {
+			_tag: "Invalid",
+			reason: `"${selectorText}" is not a valid version, semver range, or dist-tag`,
+		};
 	}
-
-	return Result.map(parseSelector(raw, selectorText), (selector) => ({
-		name,
-		selector,
-		raw,
-	}));
+	return { _tag: "Parsed", spec: { name, selector, raw } };
 };
 
 /** Classifies the part after the `@` as an exact version, a range, or a dist-tag. */
-const parseSelector = (raw: string, text: string): Result.Result<Selector, InvalidSpecError> => {
+const parseSelector = (text: string): Selector | undefined => {
+	if (text === "") return { _tag: "Tag", tag: "latest" };
+
 	// `semver.valid` only accepts a complete `x.y.z`, which is exactly the
 	// "pin me to this one version" case.
 	const exact = semver.valid(text, { loose: false });
-	if (exact !== null) return Result.succeed({ _tag: "Exact", version: exact });
+	if (exact !== null) return { _tag: "Exact", version: exact };
 
 	if (semver.validRange(text, { loose: false }) !== null) {
-		return Result.succeed({ _tag: "Range", range: text });
+		return { _tag: "Range", range: text };
 	}
 
 	// Anything left has to be a dist-tag. Tags may not look like versions and
 	// may not contain characters that would break a registry URL.
-	if (!DIST_TAG_RE.test(text)) {
-		return Result.fail(
-			new InvalidSpecError(
-				raw,
-				`"${text}" is not a valid version, semver range, or dist-tag`,
-			),
-		);
-	}
-	return Result.succeed({ _tag: "Tag", tag: text });
+	return DIST_TAG_RE.test(text) ? { _tag: "Tag", tag: text } : undefined;
 };
 
 type InputFileError = InvalidInputFileError | UnrecognizedInputFileError | LockfileError;
@@ -222,7 +214,7 @@ export class NpmEcosystem extends Ecosystem<NpmEdgeMetadata, NpmConstraints> {
 		this.options = { ...defaultNpmEcosystemOptions, ...options };
 	}
 
-	parseSpec(text: string): Result.Result<PackageSpec, InvalidSpecError> {
+	parseSpec(text: string): SpecParse {
 		return parseSpec(text);
 	}
 

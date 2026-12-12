@@ -122,8 +122,13 @@ describe("parseProjectPage", () => {
 			PAGE,
 		);
 		if (result._tag !== "Read") throw new Error(`not read: ${result._tag}`);
+		const selectorOf = (text: string) => {
+			const parsed = pypi.parseSpec(text);
+			if (parsed._tag === "Invalid") throw new Error(parsed.reason);
+			return parsed.spec.selector;
+		};
 		const selecting = (text: string) => {
-			const { selector } = Result.getOrThrow(pypi.parseSpec(text));
+			const selector = selectorOf(text);
 			return pypi.selectVersions(result.packument, selector, {
 				all: false,
 				includePrerelease: false,
@@ -132,7 +137,7 @@ describe("parseProjectPage", () => {
 		const select = (text: string) => Result.getOrThrow(selecting(text));
 		// The spec that selected a version names its output for `--force-spec`.
 		const named = (text: string) => {
-			const { selector } = Result.getOrThrow(pypi.parseSpec(text));
+			const selector = selectorOf(text);
 			return select(text).every((version) => pypi.namesVersion(selector, version));
 		};
 

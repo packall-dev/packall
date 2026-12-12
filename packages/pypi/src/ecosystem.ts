@@ -10,16 +10,15 @@ import type {
 	IndexFile,
 	InputFileOptions,
 	InputFileResult,
-	InvalidSpecError,
 	Layout,
 	LeftOutEnvironment,
 	LockfileError,
 	LockfileName,
 	PackageDist,
-	PackageSpec,
 	PlatformFilter,
 	PlatformTarget,
 	Selector,
+	SpecParse,
 	UnrecognizedInputFileError,
 	VersionSelection,
 } from "@packall/core";
@@ -551,7 +550,7 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 		return known?.markers ?? NO_ENVIRONMENT;
 	}
 
-	parseSpec(text: string): Result.Result<PackageSpec, InvalidSpecError> {
+	parseSpec(text: string): SpecParse {
 		return parseSpec(text);
 	}
 

@@ -135,13 +135,12 @@ export const parseSpec = (
 	const { ecosystem, text } = splitEcosystemPrefix(raw, ecosystems);
 	const parsed = (ecosystem ?? ecosystems.default).parseSpec(text);
 
-	return Result.mapError(
-		Result.map(parsed, (spec) =>
-			ecosystem === undefined || ecosystem === ecosystems.default
-				? { ...spec, raw }
-				: { ...spec, ecosystem: ecosystem.id, raw },
-		),
-		(error) => new InvalidSpecError(raw, error.reason),
+	if (parsed._tag === "Invalid") return Result.fail(new InvalidSpecError(raw, parsed.reason));
+
+	return Result.succeed(
+		ecosystem === undefined || ecosystem === ecosystems.default
+			? { ...parsed.spec, raw }
+			: { ...parsed.spec, ecosystem: ecosystem.id, raw },
 	);
 };
 

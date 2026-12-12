@@ -1,6 +1,6 @@
-import * as Result from "effect/Result";
 import { describe, expect, it } from "vitest";
 
+import type { SpecParse } from "@packall/core";
 import { makeEcosystems } from "@packall/core";
 import { forcesOutput } from "../src/prompts/overwrite.js";
 import { StubEcosystem, stubMixedRun, stubRun } from "./stub-ecosystem.js";
@@ -15,7 +15,7 @@ describe("forcesOutput", () => {
 		},
 	);
 
-	it.each(["react@18.3.0", "npm:react@18.3.0", "lodash", "npm:lodash"])(
+	it.each(["react@18.3.0", "npm:react@18.3.0", "lodash", "npm:lodash", "npm:"])(
 		"does not name it with %s",
 		(spec) => {
 			expect(forcesOutput(spec, planned, stubRun)).toBe(false);
@@ -24,12 +24,15 @@ describe("forcesOutput", () => {
 
 	it("asks the ecosystem what a spec of the output's own name names", () => {
 		class NormalizingEcosystem extends StubEcosystem {
-			override parseSpec(text: string) {
-				return Result.succeed({
-					name: text.toLowerCase(),
-					selector: { _tag: "Tag", tag: "latest" } as const,
-					raw: text,
-				});
+			override parseSpec(text: string): SpecParse {
+				return {
+					_tag: "Parsed",
+					spec: {
+						name: text.toLowerCase(),
+						selector: { _tag: "Tag", tag: "latest" },
+						raw: text,
+					},
+				};
 			}
 
 			override namesVersion(): boolean {

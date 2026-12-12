@@ -9,7 +9,8 @@ calls and five that lay out a bundle. It also exports `makeEcosystems`, which co
 into a router, an `Ecosystems`.
 
 `parseSpec` and `parseSpecs` take that router as their second argument, and `parseSpec` returns an
-Effect `Result` rather than throwing. To parse an npm spec as `parseSpec(spec)` did, call
+Effect `Result`. An ecosystem's own `parseSpec` takes unprefixed text and returns a `SpecParse`,
+either `{ _tag: "Parsed", spec }` or `{ _tag: "Invalid", reason }`. To parse an npm spec directly, call
 `new NpmEcosystem().parseSpec(spec)` from `@packall/npm`. A spec's `raw` is now the input exactly
 as given. `splitEcosystemPrefix` and `specEcosystem` are exported, and `PackageSpec` gains
 `ecosystem`, set only when a spec names an ecosystem other than the run's default.

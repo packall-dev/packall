@@ -91,9 +91,10 @@ index published one. A `per-spec` archive is named for its
 package as PyPI writes it, `requests==2.32.3.tgz`. The bundle's `IMPORT.md` gives the pip command
 for its layout.
 
-The main entry exports `PypiEcosystem`, PyPI's `Ecosystem` for `@packall/core`, and the backend:
-`make` and `layer` build a `Registry` that reads project pages in PEP 691 JSON or PEP 503 HTML,
-asking for JSON first, configured by
+The main entry exports `PypiEcosystem`, PyPI's `Ecosystem` for `@packall/core`, and the backend.
+`new PypiEcosystem().parseSpec("requests==2.32.3")` returns a `SpecParse` with the parsed
+requirement or the reason it is invalid. `make` and `layer` build a `Registry` that reads project
+pages in PEP 691 JSON or PEP 503 HTML, asking for JSON first, configured by
 `PypiRegistryOptions`, from the host's `HttpClient` and `Digest`. The backend sets its own
 `Accept` and `Range` headers. `parseProjectPage` reads one JSON page
 into a `ProjectPage`: a `Packument` whose versions carry `PypiPackageMetadata`, the files the page

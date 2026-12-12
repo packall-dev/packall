@@ -58,6 +58,7 @@ export type {
 	InputFileResult,
 	LeftOutEnvironment,
 	LockfileName,
+	SpecParse,
 	VersionSelection,
 } from "./ecosystem/ecosystem.js";
 export { Ecosystem } from "./ecosystem/ecosystem.js";

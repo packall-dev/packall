@@ -10,6 +10,12 @@ import { parsePythonTargets, PYTHON_VERSIONS } from "../src/python.js";
 
 const pypi = new PypiEcosystem();
 
+const parse = (text: string) => {
+	const parsed = pypi.parseSpec(text);
+	if (parsed._tag === "Invalid") throw new Error(parsed.reason);
+	return parsed.spec;
+};
+
 const wheel: PackageDist = {
 	tarball: "https://files.example/requests-2.32.3-py3-none-any.whl",
 	filename: "requests-2.32.3-py3-none-any.whl",
@@ -73,7 +79,7 @@ describe("parseSpec", () => {
 		["requests==2.0-RC.1", "requests", "==2.0-RC.1"],
 		["requests==2.32.3,", "requests", "==2.32.3"],
 	])("reads the pin %j as %s at %s", (text, name, range) => {
-		const spec = Result.getOrThrow(pypi.parseSpec(text));
+		const spec = parse(text);
 
 		expect.soft(spec.name).toBe(name);
 		expect.soft(spec.selector).toEqual({ _tag: "Range", range });
@@ -92,11 +98,11 @@ describe("parseSpec", () => {
 		["requests (>=2.0)", ">=2.0"],
 		["requests ( >= 2.0 , < 3 , )", ">=2.0,<3"],
 	])("reads %j as the range %s", (text, range) => {
-		expect(Result.getOrThrow(pypi.parseSpec(text)).selector).toEqual({ _tag: "Range", range });
+		expect(parse(text).selector).toEqual({ _tag: "Range", range });
 	});
 
 	it("reads a bare name as the newest release", () => {
-		const spec = Result.getOrThrow(pypi.parseSpec("Requests"));
+		const spec = parse("Requests");
 
 		expect.soft(spec.name).toBe("requests");
 		expect.soft(spec.selector).toEqual({ _tag: "Tag", tag: "latest" });
@@ -111,7 +117,7 @@ describe("parseSpec", () => {
 		],
 		["requests[socks,SOCKS]", ["socks"], undefined],
 	])("reads %j with the extras %j", (text, features, range) => {
-		const spec = Result.getOrThrow(pypi.parseSpec(text));
+		const spec = parse(text);
 
 		expect.soft(spec.name).toBe("requests");
 		expect.soft(spec.features).toEqual(features);
@@ -127,11 +133,11 @@ describe("parseSpec", () => {
 		["requests [socks] ; sys_platform == 'win32' ", "sys_platform == 'win32'"],
 		["requests", undefined],
 	])("reads %j with the condition %j, its marker as written", (text, condition) => {
-		expect(Result.getOrThrow(pypi.parseSpec(text)).condition).toBe(condition);
+		expect(parse(text).condition).toBe(condition);
 	});
 
 	it("gives a spec without extras no features", () => {
-		expect(Result.getOrThrow(pypi.parseSpec("requests[]")).features).toBeUndefined();
+		expect(parse("requests[]").features).toBeUndefined();
 	});
 
 	it.each([
@@ -166,9 +172,7 @@ describe("parseSpec", () => {
 		["foo===`echo`", '"===`echo`" is not a PEP 440 version specifier'],
 		['foo===a"', '"===a"" is not a PEP 440 version specifier'],
 	])("refuses %j: %s", (text, reason) => {
-		const result = pypi.parseSpec(text);
-
-		expect(Result.isFailure(result) && result.failure.reason).toBe(reason);
+		expect(pypi.parseSpec(text)).toEqual({ _tag: "Invalid", reason });
 	});
 });
 
@@ -341,7 +345,7 @@ describe("selectVersions", () => {
 		["requests>=2", "2.32.3", false],
 		["requests==2.*", "2.32.3", false],
 	])("%s names version %s of an output: %s", (text, version, named) => {
-		const { selector } = Result.getOrThrow(pypi.parseSpec(text));
+		const { selector } = parse(text);
 
 		expect(pypi.namesVersion(selector, version)).toBe(named);
 	});

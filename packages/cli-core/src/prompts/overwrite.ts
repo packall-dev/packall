@@ -2,7 +2,6 @@ import type { Command } from "effect/cli";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
-import * as Result from "effect/Result";
 
 import type { BundleContext, Ecosystems, PlannedOutput, Resolution } from "@packall/core";
 import { MANIFEST_FILE, plannedOutputs, README_FILE, splitEcosystemPrefix } from "@packall/core";
@@ -135,10 +134,10 @@ export const forcesOutput = (
 	if (text === planned.name) return true;
 	const parsed = ecosystem.parseSpec(text);
 	return (
-		Result.isSuccess(parsed) &&
-		parsed.success.name === planned.name &&
+		parsed._tag === "Parsed" &&
+		parsed.spec.name === planned.name &&
 		planned.version !== undefined &&
-		ecosystem.namesVersion(parsed.success.selector, planned.version)
+		ecosystem.namesVersion(parsed.spec.selector, planned.version)
 	);
 };
 
