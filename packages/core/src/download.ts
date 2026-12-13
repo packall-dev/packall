@@ -10,6 +10,8 @@ import { Phase } from "./enums/phase.js";
 import type { BundlerError } from "./errors.js";
 import { IntegrityError, OutputError } from "./errors.js";
 import * as Integrity from "./integrity.js";
+import type { StagedFile } from "./inventory.js";
+import { enginePayloadId } from "./inventory.js";
 import { treePath } from "./layout.js";
 import * as Progress from "./progress.js";
 import type { PackageDist } from "./registry.js";
@@ -21,6 +23,7 @@ import { diagnosticText } from "./utils/diagnostic-text.js";
 
 /** What a completed download run produced. */
 export type DownloadReport = {
+	readonly staged: ReadonlyMap<string, StagedFile>;
 	/** Bytes written for each package, by package key: one number for each of its files, in the order of `dists`. */
 	readonly sizes: ReadonlyMap<PackageKey, ReadonlyArray<number>>;
 	/** One key per package with a file lacking a supported checksum, even when verification is off. */
@@ -70,30 +73,26 @@ export const downloadAll = (
 				const registry = yield* registryFor(pkg.ecosystem);
 				const bytes = yield* registry.download(pkg.manifest, dist, pkg.registry);
 
-				let verifiable: boolean;
-				if (options.verifyIntegrity) {
-					const result = yield* Integrity.verify(bytes, dist.hashes);
-					if (result._tag === "Mismatch") {
-						return yield* Effect.fail(
-							new IntegrityError(
-								pkg.name,
-								pkg.version,
-								result.expected,
-								result.actual,
-								alone ? undefined : dist.filename,
-							),
-						);
-					}
-					verifiable = result._tag === "Verified";
-					if (result._tag === "Unverifiable") {
-						const printed = formatPackage(pkg, options.ecosystems);
-						yield* Progress.emit({
-							_tag: "Warning",
-							message: `${alone ? printed : `${dist.filename} of ${printed}`} could not be verified (${diagnosticText(result.reason)})`,
-						});
-					}
-				} else {
-					verifiable = Integrity.hasSupportedHash(dist.hashes);
+				const verification = options.verifyIntegrity
+					? yield* Integrity.verifyWithEvidence(bytes, dist.hashes)
+					: ({ _tag: "Skipped" } as const);
+				if (verification._tag === "Mismatch") {
+					return yield* Effect.fail(
+						new IntegrityError(
+							pkg.name,
+							pkg.version,
+							verification.expected,
+							verification.actual,
+							alone ? undefined : dist.filename,
+						),
+					);
+				}
+				if (verification._tag === "Unverifiable") {
+					const printed = formatPackage(pkg, options.ecosystems);
+					yield* Progress.emit({
+						_tag: "Warning",
+						message: `${alone ? printed : `${dist.filename} of ${printed}`} could not be verified (${diagnosticText(verification.reason)})`,
+					});
 				}
 
 				const relative = treePath(pkg, dist, options.ecosystems, options.nested);
@@ -120,10 +119,16 @@ export const downloadAll = (
 						),
 					);
 
-				return { bytes: bytes.byteLength, verifiable } as const;
+				const file: StagedFile = { path: target, bytes: bytes.byteLength, verification };
+				const verifiable =
+					verification._tag === "Skipped"
+						? Integrity.hasSupportedHash(dist.hashes)
+						: verification._tag === "Verified";
+				return { file, verifiable };
 			});
 
 		let completed = 0;
+		const staged = new Map<string, StagedFile>();
 		const sizes = new Map<PackageKey, ReadonlyArray<number>>();
 		const unverified: Array<PackageKey> = [];
 		const unverifiedFiles = new Map<PackageKey, number>();
@@ -143,7 +148,7 @@ export const downloadAll = (
 					const files = yield* Effect.forEach(pkg.manifest.dists, (dist) =>
 						stage(pkg, dist),
 					);
-					const bytes = files.reduce((sum, file) => sum + file.bytes, 0);
+					const bytes = files.reduce((sum, { file }) => sum + file.bytes, 0);
 
 					// Count the package when its last file finishes so the progress
 					// counter reflects completions even when fibers finish out of order.
@@ -162,9 +167,12 @@ export const downloadAll = (
 		);
 
 		for (const result of results) {
+			for (const [index, { file }] of result.files.entries()) {
+				staged.set(enginePayloadId(result.key, index), file);
+			}
 			sizes.set(
 				result.key,
-				result.files.map((file) => file.bytes),
+				result.files.map(({ file }) => file.bytes),
 			);
 			totalBytes += result.bytes;
 
@@ -176,5 +184,5 @@ export const downloadAll = (
 
 		yield* Progress.emit({ _tag: "PhaseCompleted", phase: Phase.Download });
 
-		return { sizes, unverified, unverifiedFiles, totalBytes };
+		return { staged, sizes, unverified, unverifiedFiles, totalBytes };
 	});

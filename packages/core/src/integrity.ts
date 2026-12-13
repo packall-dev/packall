@@ -101,6 +101,20 @@ export const verify = (
 	data: Uint8Array,
 	hashes: ReadonlyArray<DistHash>,
 ): Effect.Effect<VerificationResult, never, Digest.Digest> =>
+	Effect.map(verifyWithEvidence(data, hashes), (result) =>
+		result._tag === "Verified"
+			? { _tag: "Verified", using: result.computed.algorithm }
+			: result,
+	);
+
+export type VerificationEvidence =
+	| Exclude<VerificationResult, { _tag: "Verified" }>
+	| { readonly _tag: "Verified"; readonly expected: DistHash; readonly computed: DistHash };
+
+export const verifyWithEvidence = (
+	data: Uint8Array,
+	hashes: ReadonlyArray<DistHash>,
+): Effect.Effect<VerificationEvidence, never, Digest.Digest> =>
 	Effect.gen(function* () {
 		if (hashes.length === 0) {
 			return { _tag: "Unverifiable", reason: "no checksum supplied for verification" };
@@ -120,7 +134,7 @@ export const verify = (
 			: yield* digestOf(data, best.algorithm);
 
 		return digestsEqual(actual, hex ? best.digest.toLowerCase() : best.digest)
-			? { _tag: "Verified", using: best.algorithm }
+			? { _tag: "Verified", expected: best, computed: { ...best, digest: actual } }
 			: {
 					_tag: "Mismatch",
 					expected: formatHash(best),

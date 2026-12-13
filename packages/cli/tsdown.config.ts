@@ -21,7 +21,7 @@ export default defineConfig({
 	clean: true,
 	sourcemap: true,
 	treeshake: true,
-	dts: { sourcemap: true },
+	dts: { sourcemap: true, tsconfig: "tsconfig.build.json" },
 	exports: {
 		devExports,
 		legacy: true,
