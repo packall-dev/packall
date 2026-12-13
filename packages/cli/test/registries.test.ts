@@ -6,9 +6,9 @@ import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as Layer from "effect/Layer";
 import { describe, expect, it } from "vitest";
 
-import { Transport } from "@packall/cli-core";
 import { parseNpmrc, strictTls, TransportFailureVisibility } from "@packall/npm";
 import { Npmrc } from "@packall/npm/command";
+import { Transport } from "@packall/plugin";
 import { bundleCommand } from "../src/commands.js";
 import { printedBy } from "./printed-by.js";
 

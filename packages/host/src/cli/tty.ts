@@ -34,8 +34,8 @@ export declare namespace Tty {
 		/**
 		 * Path semantics for this host. Windows-aware on Node, posix in a browser.
 		 *
-		 * Here rather than taken from `Path` separately so the formatting helpers
-		 * in `summary.ts` can stay ordinary functions. They are called from inside
+		 * Here rather than taken from `Path` separately so the summary's
+		 * formatting helpers can stay ordinary functions. They are called from inside
 		 * string-building loops, and making them effectful to fetch a path
 		 * implementation would put a `yield*` in the middle of a template literal.
 		 */
@@ -43,7 +43,7 @@ export declare namespace Tty {
 	};
 }
 
-export class Tty extends Context.Service<Tty, Tty.Service>()("@packall/cli-core/Tty") {}
+export class Tty extends Context.Service<Tty, Tty.Service>()("@packall/host/Tty") {}
 
 /**
  * The one reader of `process` that a service cannot be put in front of.

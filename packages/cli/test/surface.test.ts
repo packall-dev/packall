@@ -7,9 +7,10 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { BundleCommand, Transport } from "@packall/cli-core";
+import type { BundleCommand } from "@packall/cli-core";
 import type { Npmrc } from "@packall/npm/command";
 import { npmbCommand } from "@packall/npm/command";
+import type { Transport } from "@packall/plugin";
 import { bundleCommand } from "../src/commands.js";
 
 type Parsed = Record<string, unknown>;

@@ -1,9 +1,6 @@
 import type * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
-import * as FetchHttpClient from "effect/http/FetchHttpClient";
-import * as HttpClient from "effect/http/HttpClient";
-import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import { BadArgument, PlatformError } from "effect/PlatformError";
@@ -11,34 +8,9 @@ import * as ChildProcess from "effect/process/ChildProcessSpawner";
 import * as Queue from "effect/Queue";
 import * as Terminal from "effect/Terminal";
 
-import { Transport } from "@packall/cli-core";
-import { emptyNpmrc, parseNpmrc, strictTls, TransportFailureVisibility } from "@packall/npm";
+import { emptyNpmrc, parseNpmrc, strictTls } from "@packall/npm";
 import { Npmrc } from "@packall/npm/command";
 import type { Writer } from "./console.js";
-
-// A user-agent header can trigger a CORS preflight that the public registries reject.
-const withoutUserAgent = Layer.effect(HttpClient.HttpClient)(
-	Effect.gen(function* () {
-		const client = yield* HttpClient.HttpClient;
-		return HttpClient.mapRequest(client, HttpClientRequest.removeHeader("user-agent"));
-	}),
-);
-
-/** Uses the browser's trust store and leaves request deadlines to the registry backend. */
-export const layerTransport: Layer.Layer<Transport> = Layer.succeed(Transport)({
-	layerFor: () =>
-		withoutUserAgent.pipe(
-			Layer.provide(FetchHttpClient.layer),
-			// Trace headers trigger a CORS preflight. npmjs rejects it and fetch
-			// reports a generic failure before the registry receives the GET.
-			Layer.provideMerge(Layer.succeed(HttpClient.TracerPropagationEnabled)(false)),
-		),
-	canProbeRoot: false,
-	// npmjs does not expose `Content-Range` to pages, so npm cannot probe tarball sizes.
-	readsEveryHeader: false,
-	// A rejected fetch may hide an HTTP response; see notes/traps.md.
-	failureVisibility: TransportFailureVisibility.Opaque,
-});
 
 /**
  * The `.npmrc` in force.
@@ -70,7 +42,8 @@ export const layerNpmrc: Layer.Layer<Npmrc> = Layer.succeed(Npmrc)({
 			// `strict-ssl`, `ca` and `cafile` are read on a workstation and settle
 			// what the socket trusts. A tab has no socket to settle, so reporting
 			// them as resolved would be a claim about a connection this runner does
-			// not make — `layerTransport` above says the same thing from its end.
+			// not make — the transport from `@packall/host/browser` says the same thing
+			// from its end.
 			return {
 				config: parseNpmrc(content, {}),
 				sources: [explicitPath],

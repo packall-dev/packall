@@ -76,7 +76,9 @@
 	},
 	"devDependencies": {
 		"@effect/platform-node": "4.1.2",
-		"@packall/core": "workspace:*"
+		"@packall/core": "workspace:*",
+		"@packall/host": "workspace:*",
+		"@packall/plugin": "workspace:*"
 	},
 	"engines": {
 		"node": "^22.22.2 || ^24.15 || >=26"

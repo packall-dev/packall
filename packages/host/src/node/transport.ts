@@ -5,7 +5,7 @@ import type * as HttpClient from "effect/http/HttpClient";
 import * as Layer from "effect/Layer";
 
 import { connectTimeoutFor, TransportFailureVisibility } from "@packall/core";
-import { Transport } from "../transport.js";
+import { Transport } from "@packall/plugin";
 
 /**
  * `connect` is where TLS trust has to land.

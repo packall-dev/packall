@@ -25,11 +25,11 @@ import {
 	VersionConflictError,
 	VersionNotFoundError,
 } from "@packall/core";
+import type { Tty } from "@packall/host/cli";
 import { redactSpecError, redactText, redactUrl } from "./format.js";
 import { ExperimentalNotEnabledError, UnknownExperimentalError } from "./input/experimental.js";
 import { InputError } from "./input/input-error.js";
 import { relativeToCwd } from "./summary.js";
-import type { Tty } from "./tty.js";
 
 /** What failed, as `--json` names it. Each value is part of the public contract. */
 export const ErrorCode = {

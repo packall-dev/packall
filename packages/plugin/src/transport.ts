@@ -22,12 +22,17 @@ export declare namespace Transport {
 
 	export type Service = {
 		/**
-		 * A client whose waits are bounded by `requestTimeoutMs`, trusting what
-		 * `tls` says to trust.
+		 * A client for one backend's requests, built from the connection settings
+		 * in `options`.
 		 *
-		 * Implementations are expected to bound the *connect* phase too where the
-		 * platform allows it. `fetch` does not, so a browser bounds whole requests
-		 * and nothing finer; Node can and must — see `./node/transport.ts`.
+		 * The client puts no deadline on a request. A backend races each request
+		 * against `requestTimeoutMs` itself, as npm's and PyPI's registries do.
+		 *
+		 * Where the platform allows it, the client applies `tls` and bounds the
+		 * connect phase. On Node it stops connecting after the lower of
+		 * `requestTimeoutMs` and the default preflight ceiling. A browser's
+		 * `fetch` allows neither, so in a page both options are ignored and the
+		 * browser's own trust store applies.
 		 */
 		readonly layerFor: (options: Options) => Layer.Layer<HttpClient.HttpClient>;
 		/**
@@ -68,5 +73,5 @@ export declare namespace Transport {
  * and the handler makes one once it knows the number.
  */
 export class Transport extends Context.Service<Transport, Transport.Service>()(
-	"@packall/cli-core/Transport",
+	"@packall/plugin/Transport",
 ) {}

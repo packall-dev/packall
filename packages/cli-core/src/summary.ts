@@ -19,6 +19,7 @@ import {
 	packageFiles,
 	packageKey,
 } from "@packall/core";
+import type { Tty } from "@packall/host/cli";
 import { cliConfig } from "./configs/cli.config.js";
 import type { FlagDescriptor, FlagDescriptors, FlagType } from "./descriptors.js";
 import { specDescriptor } from "./descriptors.js";
@@ -32,7 +33,6 @@ import {
 } from "./format.js";
 import type { RunOutputs } from "./outputs.js";
 import { ArtifactStatus, noOutputs, outcomeOf } from "./outputs.js";
-import type { Tty } from "./tty.js";
 
 /** How many warnings to print before collapsing the rest into a count. */
 const MAX_WARNINGS_SHOWN = 8;

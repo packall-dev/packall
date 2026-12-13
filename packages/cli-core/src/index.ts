@@ -52,9 +52,6 @@ export { ArtifactStatus, Outcome, SkipReason } from "./outputs.js";
 export { runCommand } from "./invocation.js";
 export { jsonRequested, layerPresenter } from "./presenter.js";
 
-export { Transport } from "./transport.js";
-export { announcePlatform, Tty } from "./tty.js";
-
 export { ForceMode } from "./enums/force-mode.js";
 export { OverwriteAnswer } from "./enums/overwrite-answer.js";
 

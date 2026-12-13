@@ -138,7 +138,8 @@ are pending and require the release owner's decisions.
 
 Target `next` for ecosystems work. Keep `.changeset/pre.json` in `beta` mode and never land
 a version commit there. CI runs `release` on pushes to `next`. Existing public versions must
-already be on npm and new packages (`@packall/npm`, `@packall/cli-core`, `@packall/pypi`)
+already be on npm and new packages (`@packall/npm`, `@packall/cli-core`, `@packall/pypi`, `@packall/plugin`,
+`@packall/host`)
 stay private. Wait for the stable `main` release to succeed before syncing it into `next`
 through a merge request. Otherwise an unpublished stable version can go out under `beta`.
 See [the branch procedure](../AGENTS.md#releasing).

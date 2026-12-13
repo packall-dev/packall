@@ -1,0 +1,82 @@
+{
+	"name": "@packall/host",
+	"version": "0.6.1",
+	"private": true,
+	"description": "The layers a host supplies to packall's plugins, with browser, CLI and Node adapters under /browser, /cli and /node.",
+	"keywords": [
+		"airgap",
+		"bundle",
+		"cli",
+		"effect",
+		"offline"
+	],
+	"homepage": "https://packall.vercel.app",
+	"bugs": {
+		"url": "https://gitlab.com/yl-packall/packall/-/issues"
+	},
+	"license": "MIT",
+	"repository": {
+		"type": "git",
+		"url": "git+https://gitlab.com/yl-packall/packall.git",
+		"directory": "packages/host"
+	},
+	"files": [
+		"dist",
+		"src"
+	],
+	"type": "module",
+	"sideEffects": false,
+	"main": "./dist/index.js",
+	"module": "./dist/index.js",
+	"types": "./dist/index.d.ts",
+	"exports": {
+		".": {
+			"@packall/dev.src": "./src/index.ts",
+			"default": "./dist/index.js"
+		},
+		"./browser": {
+			"@packall/dev.src": "./src/browser/index.ts",
+			"default": "./dist/browser/index.js"
+		},
+		"./cli": {
+			"@packall/dev.src": "./src/cli/index.ts",
+			"default": "./dist/cli/index.js"
+		},
+		"./node": {
+			"@packall/dev.src": "./src/node/index.ts",
+			"default": "./dist/node/index.js"
+		},
+		"./package.json": "./package.json"
+	},
+	"publishConfig": {
+		"exports": {
+			".": "./dist/index.js",
+			"./browser": "./dist/browser/index.js",
+			"./cli": "./dist/cli/index.js",
+			"./node": "./dist/node/index.js",
+			"./package.json": "./package.json"
+		},
+		"access": "public"
+	},
+	"scripts": {
+		"build": "tsdown",
+		"check": "tsc -p tsconfig.json",
+		"test": "vitest run"
+	},
+	"dependencies": {
+		"@effect/platform-node": "4.1.2",
+		"@effect/platform-node-shared": "4.1.2",
+		"@packall/core": "workspace:*",
+		"@packall/plugin": "workspace:*"
+	},
+	"devDependencies": {
+		"effect": "4.1.2"
+	},
+	"peerDependencies": {
+		"effect": "~4.1.2"
+	},
+	"engines": {
+		"node": "^22.22.2 || ^24.15 || >=26"
+	},
+	"documentation": "https://packall.vercel.app/docs/host/versions/next"
+}

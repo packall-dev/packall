@@ -547,7 +547,7 @@ Fixed at the service, not in the bundler. `Tty.platform` is what the host calls 
 each host layer calls `announcePlatform` as it is built: Node finds the answer already
 there, a browser gets an object with that one property and nothing more. A `define` in
 `vite.config.ts` silences it too, and was rejected — it puts the answer where no reader of
-`@packall/cli-core` would look, and it is per-bundle, so the next embedder inherits the bug.
+`@packall/host` would look, and it is per-bundle, so the next embedder inherits the bug.
 
 While looking: `currentPlatform` in `@packall/core` read `process` from the _main_ entry,
 which the browser runner imports. Nothing called it, so it never fired. It lives behind

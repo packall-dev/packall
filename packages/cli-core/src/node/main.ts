@@ -4,12 +4,11 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
 import { layerArchiver } from "@packall/core/node";
+import { layerTransport, layerTty } from "@packall/host/node";
+import type { Transport } from "@packall/plugin";
 import type { BundleCommand } from "../command.js";
 import { exitCodeOf } from "../failure.js";
 import { runCommand } from "../invocation.js";
-import type { Transport } from "../transport.js";
-import { layerTransport } from "./transport.js";
-import { layerTty } from "./tty.js";
 
 // Everything platform-shaped, in one place. `Archiver` sits here rather than
 // with the registry because which tar writer packs the bundle is a property of

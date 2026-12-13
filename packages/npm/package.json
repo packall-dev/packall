@@ -80,6 +80,7 @@
 	"dependencies": {
 		"@packall/cli-core": "workspace:*",
 		"@packall/core": "workspace:*",
+		"@packall/plugin": "workspace:*",
 		"semver": "^7.7.2",
 		"yaml": "^2.8.1"
 	},

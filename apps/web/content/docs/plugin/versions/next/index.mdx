@@ -1,0 +1,41 @@
+---
+title: Overview
+description: What a packall plugin is written against.
+---
+
+`@packall/plugin` holds the service contracts a host supplies to every ecosystem's plugin. It
+depends on `@packall/core` and nothing that runs a command, so a plugin written against it loads
+no CLI code, and its main entry point imports no `node:` module.
+
+## Install
+
+```npm
+npm i @packall/plugin @packall/core effect
+```
+
+## Transport
+
+`Transport` opens the connections a registry backend makes. A plugin asks for it, and the host
+supplies it: `layerTransport` from `@packall/host/node` in a terminal, or from
+`@packall/host/browser` in a page.
+
+```ts
+import * as Effect from "effect/Effect";
+
+import { strictTls } from "@packall/core";
+import { Transport } from "@packall/plugin";
+
+const client = Effect.gen(function* () {
+	const transport = yield* Transport;
+	return transport.layerFor({ requestTimeoutMs: 30_000, tls: strictTls });
+});
+```
+
+`layerFor` returns a layer for Effect's `HttpClient`. The client puts no deadline on a request,
+so a backend races each request against its own, as npm's and PyPI's registries do with
+`requestTimeoutMs`. On Node, the transport applies `tls` and stops connecting after the lower of
+`requestTimeoutMs` and the default preflight ceiling. In a page, the transport ignores both
+options, and the browser's own trust store applies.
+
+The service also says what the connection can do: whether a bare `GET` of a registry's root works as a reachability probe, whether every
+response header can be read, and how much of a rejected request survives for a diagnostic.
