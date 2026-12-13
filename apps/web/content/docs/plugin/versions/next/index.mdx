@@ -88,23 +88,32 @@ replace one preset's choices with others. The preset's default carries over. Whe
 of the new choices, decoding reports it, so set a new default after the schema:
 
 ```ts
-preset.format.pipe(
+const packaging = {
+	format: Setting.String.pipe(
+		Setting.withSchema(Schema.Literals(["wheel", "sdist"])),
+		Setting.withDefault("sdist"),
+	),
+} satisfies Setting.Fields;
+
+const format = packaging.format.pipe(
 	Setting.withSchema(Schema.Literals(["wheel", "egg"])),
 	Setting.withDefault("egg"),
 );
 ```
 
-A list default is copied when it is set, so changing the array passed in changes no setting, and
-each decode receives a copy of its own. An
-element of `Setting.Array` has no default of its own and is not secret: a secret list is marked
-as a whole.
+Without the second `withDefault`, `format` would keep `"sdist"`, and decoding would report it.
+
+A list default is copied when it is set, so changing the array passed in changes no setting. Each
+decode gives the validator a fresh copy of the list, whether written or the default, so the plugin
+never shares an array with the caller or the setting. An element of `Setting.Array` has no default
+of its own and is not secret: a secret list is marked as a whole.
 
 `Setting.describe` lists the settings as a host shows them: each name, its kebab-case option, its
 serialized type, its help text and its default. It runs no validator, and it leaves out a secret
 setting's default. It fails with `SettingDefinitionError` when two names read as one option, such
 as `retryCount` and `retry-count`. `Setting.decode` checks the same, then fails with
-`SettingInputError` and every issue at once. A secret setting's issue says only that its value is
-invalid.
+`SettingInputError` and every issue at once. A secret setting's issue names only the setting and
+says only that its value is invalid.
 
 ## Run inputs
 

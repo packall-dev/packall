@@ -19,7 +19,7 @@ export type Hint = Scalar | { readonly type: "array"; readonly items: Scalar };
  * default kept through a later {@link withSchema} need not be one of the new
  * schema's choices, and decodes as an issue when it is not. A host never
  * shows a `Secret` setting's value: {@link describe} leaves out its default,
- * and an issue leaves out the validator's message.
+ * and an issue leaves out the validator's path and message.
  */
 export type Field<
 	Input = unknown,
@@ -71,15 +71,20 @@ type Fits<Kind, Input> = [Input] extends [never]
 /** What a stored default may be for a setting whose caller writes `Input`. */
 type FallbackOf<Input> = unknown extends Input ? unknown : KindOf<Input>;
 
-type IsAny<T> = 0 extends 1 & T ? true : false;
+/** Whether `T` is `any`, or a list whose elements are. */
+type HasAny<T> = 0 extends 1 & T
+	? true
+	: T extends ReadonlyArray<infer Element>
+		? HasAny<Element>
+		: false;
 
 /**
  * What a caller writes once a schema of `Input` validates a setting of
- * `Kind`. An `any` input is wider than the kind, and an input that admits
- * only an empty list keeps the list's element kind.
+ * `Kind`. An input that is `any`, or a list of `any`, is wider than the kind,
+ * and an input that admits only an empty list keeps the list's element kind.
  */
 type Narrowed<Kind, Input> =
-	IsAny<Input> extends true
+	HasAny<Input> extends true
 		? Kind
 		: [Input] extends [ReadonlyArray<never>]
 			? Kind
@@ -423,23 +428,26 @@ const decodeField = (
 	| { readonly issues: ReadonlyArray<Issue> }
 	| undefined
 > => {
-	// A list default is stored frozen, and a validator may hand back the array it is given.
-	const value =
-		explicit !== undefined
-			? explicit
-			: Array.isArray(field.fallback)
-				? Array.from(field.fallback)
-				: field.fallback;
-	if (value === undefined) return Effect.succeed(undefined);
+	const source = explicit === undefined ? field.fallback : explicit;
+	if (source === undefined) return Effect.succeed(undefined);
+	// A validator may hand back the list it is given, and the plugin may then change it, so it gets
+	// its own copy. `slice` keeps a hole in a sparse list for `Setting.Array` to report.
+	const value = Array.isArray(source) ? source.slice() : source;
 	const prefix = explicit === undefined ? "Invalid default: " : "";
+	// A validator may build a path or a message from the value, so a secret's one issue names only
+	// the setting.
+	const concealed = [{ path: [name], message: `${prefix}Invalid value` }];
 	return Effect.map(settle(field.schema["~standard"].validate(value)), (result) =>
 		result.issues === undefined
 			? result
 			: {
-					issues: (issuesOf(result) ?? invalid).map((issue) => ({
-						path: [name, ...(issue.path ?? []).map(segmentKey)],
-						message: prefix + (field.secret === true ? "Invalid value" : issue.message),
-					})),
+					issues:
+						field.secret === true
+							? concealed
+							: (issuesOf(result) ?? invalid).map((issue) => ({
+									path: [name, ...(issue.path ?? []).map(segmentKey)],
+									message: prefix + issue.message,
+								})),
 				},
 	);
 };
@@ -448,10 +456,11 @@ const decodeField = (
  * Decodes what a caller wrote for `fields`.
  *
  * A setting that is absent or `undefined` takes its default, and one without
- * a default is absent from the result. Every other value decodes, `false`,
- * `0` and `[]` included. Fails with every issue at once, including one for
- * each key `fields` does not declare. A secret setting's issue says only that
- * its value is invalid.
+ * a default is absent from the result, which has no prototype. Every other
+ * value decodes, `false`, `0` and `[]` included. A schema receives its own
+ * copy of a list. Fails with every issue at once, including one for each key
+ * `fields` does not declare. A secret setting has one issue, which names only
+ * the setting and says only that its value is invalid.
  */
 export const decode = <S extends Fields>(
 	fields: S,
@@ -469,7 +478,8 @@ export const decode = <S extends Fields>(
 		const issues: Array<Issue> = Object.keys(given).flatMap((key) =>
 			Object.hasOwn(fields, key) ? [] : [{ path: [key], message: "Unknown setting" }],
 		);
-		const decoded: Record<string, unknown> = {};
+		// Without a prototype, an omitted setting named `toString` reads as absent.
+		const decoded: Record<string, unknown> = Object.create(null);
 		for (const [name, field] of Object.entries(fields)) {
 			const result = yield* decodeField(
 				name,

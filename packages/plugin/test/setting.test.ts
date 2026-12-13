@@ -106,6 +106,15 @@ const sameList: StandardSchemaV1<Array<string>, Array<string>> = {
 	},
 };
 
+// Refuses every value, naming the value in its issue's path.
+const echoesPath: StandardSchemaV1<string, string> = {
+	"~standard": {
+		version: 1,
+		vendor: "example",
+		validate: (value) => ({ issues: [{ message: "Refused", path: [String(value)] }] }),
+	},
+};
+
 // Resolves through a plain thenable rather than a `Promise`.
 const thenable: StandardSchemaV1<string, string> = {
 	"~standard": {
@@ -398,6 +407,29 @@ describe("decode", () => {
 		}),
 	);
 
+	it.effect("leaves the validator's path out of a secret's issue", () =>
+		Effect.gen(function* () {
+			const fields = {
+				token: Setting.String.pipe(Setting.withSchema(echoesPath), Setting.secret),
+			};
+			const error = yield* Effect.flip(Setting.decode(fields, { token: "hunter2" }));
+			expect(error).toBeInstanceOf(Setting.SettingInputError);
+			if (!(error instanceof Setting.SettingInputError)) return;
+			expect.soft(error.issues).toEqual([{ path: ["token"], message: "Invalid value" }]);
+			expect.soft(error.message).not.toContain("hunter2");
+		}),
+	);
+
+	it.effect("leaves out an omitted setting named like an `Object` property", () =>
+		Effect.gen(function* () {
+			const fields = { constructor: Setting.String, toString: Setting.String };
+			const decoded = yield* Setting.decode(fields, {});
+			expect.soft(decoded.constructor).toBeUndefined();
+			expect.soft(decoded.toString).toBeUndefined();
+			expect.soft(Object.keys(decoded)).toEqual([]);
+		}),
+	);
+
 	it.effect("reports a default its schema refuses as the default's issue", () =>
 		Effect.gen(function* () {
 			const fields = { retryCount: Setting.NonNegativeInt.pipe(Setting.withDefault(-1)) };
@@ -577,6 +609,21 @@ describe("inherited defaults", () => {
 		// @ts-expect-error The list holds strings.
 		expectTypeOf(list.pipe(Setting.withSchema(numbers))).not.toBeNever();
 	});
+
+	it("keeps a list's element kind after a schema whose elements are `any`", () => {
+		const list = Setting.Array(Setting.String).pipe(
+			Setting.withDefault(["x"]),
+			Setting.withSchema(Schema.Array(Schema.Any)),
+		);
+		expectTypeOf(list.fallback).toEqualTypeOf<ReadonlyArray<string>>();
+		type Written = Setting.Inputs<{ list: typeof list }>;
+		expectTypeOf<Written>().toEqualTypeOf<{ readonly list?: ReadonlyArray<string> }>();
+		// @ts-expect-error The list holds strings.
+		expectTypeOf({ list: [42] } satisfies Written).not.toBeNever();
+		const numbers = Schema.Array(Schema.Number);
+		// @ts-expect-error The list holds strings.
+		expectTypeOf(list.pipe(Setting.withSchema(numbers))).not.toBeNever();
+	});
 });
 
 describe("failures without issues", () => {
@@ -626,6 +673,23 @@ describe("mutable list output", () => {
 			const [tags] = yield* Setting.describe(fields);
 			expect.soft(tags?.default).toEqual(["linux"]);
 			expect.soft(tags?.default).toSatisfy(Object.isFrozen);
+		}),
+	);
+
+	it.effect("gives a written list its own array, frozen or not", () =>
+		Effect.gen(function* () {
+			const fields = {
+				tags: Setting.Array(Setting.String).pipe(Setting.withSchema(sameList)),
+			};
+			const frozen = Object.freeze(["linux"]);
+			const fromFrozen = yield* Setting.decode(fields, { tags: frozen });
+			fromFrozen.tags?.push("windows");
+			const written = ["linux"];
+			const fromWritten = yield* Setting.decode(fields, { tags: written });
+			fromWritten.tags?.push("windows");
+			expect.soft(fromFrozen.tags).toEqual(["linux", "windows"]);
+			expect.soft(frozen).toEqual(["linux"]);
+			expect.soft(written).toEqual(["linux"]);
 		}),
 	);
 });
