@@ -59,11 +59,18 @@ type KindOf<I> = I extends string
 				? ReadonlyArray<KindOf<Element>>
 				: never;
 
-/** Whether a schema's input fits a setting of `Kind`: a narrower input of the same kind, or a wider one. */
+/**
+ * Whether a schema's input fits a setting of `Kind`: a narrower input of the
+ * same kind, or a wider one. A list counts as narrower only when each element
+ * fits once `any` is replaced, since `any` would let `[any, number]` pass as a
+ * list of strings.
+ */
 type Fits<Kind, Input> = [Input] extends [never]
 	? false
 	: [Input] extends [Kind]
-		? true
+		? [Narrowed<Kind, Input>] extends [Kind]
+			? true
+			: false
 		: [Kind] extends [Input]
 			? true
 			: false;

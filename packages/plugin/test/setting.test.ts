@@ -658,6 +658,48 @@ describe("inherited defaults", () => {
 		expectTypeOf({ list: [42] } satisfies Written).not.toBeNever();
 	});
 
+	it("refuses a list schema with another kind beside an `any` element", () => {
+		const list = Setting.Array(Setting.String).pipe(Setting.withDefault(["x"]));
+		const anyThenNumber = Schema.Tuple([Schema.Any, Schema.Number]);
+		const numberThenAny = Schema.Tuple([Schema.Number, Schema.Any]);
+		const anyThenNumbers = Schema.TupleWithRest(Schema.Tuple([Schema.Any]), [Schema.Number]);
+		const eitherNumber = Schema.Union([
+			Schema.Tuple([Schema.Any]),
+			Schema.Tuple([Schema.Number]),
+		]);
+		// @ts-expect-error The list holds strings.
+		expectTypeOf(list.pipe(Setting.withSchema(anyThenNumber))).not.toBeNever();
+		// @ts-expect-error The list holds strings.
+		expectTypeOf(list.pipe(Setting.withSchema(numberThenAny))).not.toBeNever();
+		// @ts-expect-error The list holds strings.
+		expectTypeOf(list.pipe(Setting.withSchema(anyThenNumbers))).not.toBeNever();
+		// @ts-expect-error The list holds strings.
+		expectTypeOf(list.pipe(Setting.withSchema(eitherNumber))).not.toBeNever();
+	});
+
+	it("narrows a list schema with a string beside an `any` element", () => {
+		const anyThenString = Schema.Tuple([Schema.Any, Schema.String]);
+		const anyThenLiteral = Schema.Tuple([Schema.Any, Schema.Literal("b")]);
+		const anyThenStrings = Schema.TupleWithRest(Schema.Tuple([Schema.Literal("a")]), [
+			Schema.Any,
+		]);
+		const pair = Setting.Array(Setting.String).pipe(Setting.withSchema(anyThenString));
+		const literal = Setting.Array(Setting.String).pipe(Setting.withSchema(anyThenLiteral));
+		const rest = Setting.Array(Setting.String).pipe(Setting.withSchema(anyThenStrings));
+		type Written = Setting.Inputs<{
+			pair: typeof pair;
+			literal: typeof literal;
+			rest: typeof rest;
+		}>;
+		expectTypeOf<Written>().toEqualTypeOf<{
+			readonly pair?: readonly [string, string];
+			readonly literal?: readonly [string, "b"];
+			readonly rest?: readonly ["a", ...string[]];
+		}>();
+		// @ts-expect-error The second element is "b".
+		expectTypeOf({ literal: ["x", "c"] } satisfies Written).not.toBeNever();
+	});
+
 	it("keeps the serialized type for a schema whose input is recursive", () => {
 		type Json =
 			| string
