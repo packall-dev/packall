@@ -83,7 +83,13 @@ export const downloadAll = (
 	Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
-		const paths = stagingPaths(options.plans, path.sep === "\\");
+		const paths = yield* Effect.try({
+			try: () => stagingPaths(options.plans, path.sep === "\\"),
+			catch: (cause) =>
+				cause instanceof OutputError
+					? cause
+					: new OutputError(destDir, "invalid staging paths", { cause }),
+		});
 
 		yield* Progress.emit({
 			_tag: "PhaseStarted",

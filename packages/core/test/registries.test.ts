@@ -10,6 +10,7 @@ import * as Result from "effect/Result";
 import { plan } from "../src/bundle.js";
 import { downloadAll } from "../src/download.js";
 import { makeEcosystems, parseSpec as parseRouted } from "../src/ecosystem/ecosystems.js";
+import { OutputError } from "../src/errors.js";
 import { planInventories } from "../src/inventory.js";
 import { defaultBundleOptions } from "../src/options.js";
 import * as Progress from "../src/progress.js";
@@ -50,6 +51,44 @@ const backends = (otherOptions: FakeRegistryOptions = {}) => {
 };
 
 describe("a run's registries", () => {
+	it.effect("reports a fixed engine payload in the typed error channel", () =>
+		Effect.gen(function* () {
+			const { layer } = backends();
+			const error = yield* downloadAll([], "out", {
+				...options,
+				plans: [
+					{
+						registration: "manager",
+						requests: [],
+						packages: [],
+						groups: [],
+						supportsManifestV2: false,
+						payloads: [
+							{
+								id: "lock",
+								filename: "lock",
+								source: { path: "lock" },
+								hashes: [],
+								placement: { _tag: "Fixed", groupId: "workspace" },
+							},
+						],
+					},
+				],
+			}).pipe(
+				Effect.flip,
+				Effect.provide(
+					Layer.mergeAll(
+						layer,
+						FileSystem.layerNoop({}),
+						Path.layer,
+						NodeCrypto.layerDigest,
+					),
+				),
+			);
+			expect(error).toBeInstanceOf(OutputError);
+		}),
+	);
+
 	it.effect("fetches each package from the backend of its own ecosystem", () =>
 		Effect.gen(function* () {
 			const { fake, other, layer } = backends();

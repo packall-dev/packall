@@ -85,21 +85,26 @@ const jointMembership = ({ groups, requests }: Inventory, layout: Layout) => {
 	const joint = new Set<number>();
 	const included = new Set<string>();
 	for (const group of groups) {
-		if (group.requestIds === undefined) continue;
+		const ids: readonly number[] | undefined = group.requestIds;
+		if (ids === undefined) continue;
+		if (ids.length === 0) throw invalid("empty joint request list");
 		if (layout === Layout.PerSpec) throw invalid("joint group cannot be split per spec");
 		included.add(group.id);
-		for (const id of group.requestIds) {
+		for (const id of ids) {
 			if (!requestIds.has(id)) throw invalid("unknown joint request");
 			joint.add(id);
 		}
 	}
-	if (
-		groups.length > 0 &&
-		requests.some(({ id, targets }) => targets.length === 0 && !joint.has(id))
-	) {
-		throw invalid("missing independent target");
-	}
+	if (groups.length > 0) checkJointTargets(requests, joint);
 	return included;
+};
+
+const checkJointTargets = (requests: readonly Request[], joint: ReadonlySet<number>) => {
+	for (const { id, targets } of requests) {
+		if (joint.has(id)) {
+			if (targets.length > 0) throw invalid("joint request has independent targets");
+		} else if (targets.length === 0) throw invalid("missing independent target");
+	}
 };
 
 const checkMembership = (

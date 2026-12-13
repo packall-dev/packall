@@ -97,6 +97,23 @@ describe("engine inventories", () => {
 		}),
 	);
 
+	it.effect("stages distinct payloads in separate slots for possible Unicode aliases", () =>
+		Effect.gen(function* () {
+			const { service } = makeFakeRegistry({
+				a: { "1.0.0": { files: [{ filename: "ß.whl" }, { filename: "ẞ.whl" }] } },
+			});
+			const { staged } = yield* stageInventories([parseSpec("a@1.0.0")], {
+				...defaultBundleOptions,
+				ecosystems: fakeEcosystems,
+				outDir: "out",
+			}).pipe(Effect.provide(layerServing(service)));
+			expect(defined(staged[0]).payloads.map(({ staged: file }) => file.path)).toEqual([
+				"stage/0",
+				"stage/1",
+			]);
+		}),
+	);
+
 	it("rejects a selected version with a missing closure or an unknown member", () => {
 		const root = {
 			ecosystem: "fake",
@@ -188,6 +205,11 @@ it("keeps a manager tree together without inventing package identities or per-re
 		groups: [{ id: "workspace", prefixable: false, files }],
 	};
 	expect(projectInventories([independent], "per-spec", false)[0]?.files).toHaveLength(2);
+	const overlap = { ...independent, groups: other.groups };
+	expect(() => projectInventories([overlap], "dir", false)).toThrow("independent targets");
+	const empty = structuredClone(other);
+	Reflect.set(defined(empty.groups[0]), "requestIds", []);
+	expect(() => projectInventories([empty], "single", false)).toThrow("empty joint");
 	expect.soft(completed.groups).toEqual(inventory.groups);
 	expect.soft(completed.payloads.map((payload) => payload.staged.bytes)).toEqual([15, 42]);
 	expect(completed.packages).toEqual([]);

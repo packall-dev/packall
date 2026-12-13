@@ -1609,6 +1609,35 @@ describe("bundle — projected destinations", () => {
 		expect(existsSync(join(workDir, "out"))).toBe(false);
 	});
 
+	it.each([
+		["file", ""],
+		["file", "child"],
+		["broken", ""],
+		["broken", "child"],
+	])("rejects a %s root before staging or downloading into %s", async (kind, child) => {
+		const out = join(workDir, "out");
+		if (kind === "file") writeFileSync(out, "keep");
+		else symlinkSync(join(workDir, "absent"), out, "junction");
+		const { service, log } = makeFakeRegistry(wheels);
+		await expect(
+			Effect.runPromise(
+				bundleWithRegistries(
+					specs,
+					{
+						outDir: join(out, child),
+						layout: "dir",
+						ecosystems,
+						force: true,
+					},
+					layerServing(service),
+				),
+			),
+		).rejects.toThrow(OutputError);
+		expect(log.downloads).toEqual([]);
+		expect(tempRequests).toBe(0);
+		expect(existsSync(join(workDir, "absent"))).toBe(false);
+	});
+
 	it("refuses a directory link under the output even with force", async () => {
 		const out = join(workDir, "out");
 		const outside = join(workDir, "outside");

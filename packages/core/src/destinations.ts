@@ -1,26 +1,34 @@
+import { regex } from "arkregex";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import type { PlatformError } from "effect/PlatformError";
 
 import { OutputProblem } from "./enums/output-problem.js";
 import { OutputError } from "./errors.js";
 import type { StagedFile } from "./inventory.js";
 
-const windowsDevice = /^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³]|conin\$|conout\$) *(?:\.|$)/i;
+const windowsDevice = regex(
+	"^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³]|conin\\$|conout\\$) *(?:\\.|$)",
+	"i",
+);
+const unsafeCharacters = regex("[\\\\\\p{Cc}\\p{Cs}]", "u");
+const drivePrefix = regex("^[a-z]:", "i");
+const windowsCharacters = regex('[<>:"|?*]|[. ]$');
 
 export const checkRelative = (relative: string, basename = false, windows = false): void => {
 	const parts = relative.split("/");
 	if (
 		(basename && parts.length !== 1) ||
-		/[\\\p{Cc}\p{Cs}]/u.test(relative) ||
+		unsafeCharacters.test(relative) ||
 		parts.some(
 			(part) =>
 				part === "" ||
 				part === "." ||
 				part === ".." ||
-				/^[a-z]:/i.test(part) ||
-				(windows && (/[<>:"|?*]|[. ]$/.test(part) || windowsDevice.test(part))),
+				drivePrefix.test(part) ||
+				(windows && (windowsCharacters.test(part) || windowsDevice.test(part))),
 		)
 	) {
 		throw new OutputError(
@@ -42,7 +50,8 @@ export const possibleAliases = (paths: readonly string[]) => {
 		let prefix = "";
 		for (const part of path.split("/")) {
 			prefix = prefix === "" ? part : `${prefix}/${part}`;
-			const key = prefix.normalize().toUpperCase().toLowerCase();
+			// Lowercase first so both ß and ẞ expand to SS before comparison.
+			const key = prefix.normalize().toLowerCase().toUpperCase().normalize();
 			const seen = spellings.get(key);
 			if (seen === undefined) spellings.set(key, new Set([prefix]));
 			else seen.add(prefix);
@@ -77,12 +86,7 @@ export const checkAliases = (directory: string, paths: readonly string[]) =>
 			if (candidates.length === 0) return;
 			const fs = yield* FileSystem.FileSystem;
 			const path = yield* Path.Path;
-			let parent = path.resolve(directory);
-			while (!(yield* fs.exists(parent))) {
-				const next = path.dirname(parent);
-				if (parent === next) return;
-				parent = next;
-			}
+			const parent = yield* existingDirectory(directory);
 			const scratch = yield* fs.makeTempDirectoryScoped({
 				directory: parent,
 				prefix: "packall-names-",
@@ -97,19 +101,84 @@ export const checkAliases = (directory: string, paths: readonly string[]) =>
 				}
 			}
 		}),
-	);
+	).pipe(Effect.mapError(asOutputError(directory)));
 
-// The browser filesystem provides stat and realPath, but its noop lstat
-// answers NotFound even for a file that exists.
-const inspect = (fs: FileSystem.FileSystem, file: string) =>
-	fs.lstat(file).pipe(
-		Effect.catch((error) => {
-			if (error.reason._tag !== "NotFound") return Effect.fail(error);
-			return Effect.flatMap(fs.exists(file), (exists) =>
-				exists ? fs.stat(file) : Effect.succeed(undefined),
-			);
-		}),
-	);
+const asOutputError = (directory: string) => (cause: PlatformError | OutputError) =>
+	cause instanceof OutputError
+		? cause
+		: new OutputError(directory, "could not inspect bundle paths", { cause });
+
+const linkInfo = (fs: FileSystem.FileSystem, file: string) =>
+	fs
+		.lstat(file)
+		.pipe(
+			Effect.catch((error) =>
+				error.reason._tag === "NotFound" ? Effect.succeed(undefined) : Effect.fail(error),
+			),
+		);
+
+// Keep relative paths relative. Only the filesystem knows the browser shell's cwd.
+const existingDirectory = (directory: string) =>
+	Effect.gen(function* () {
+		const fs = yield* FileSystem.FileSystem;
+		const path = yield* Path.Path;
+		let parent = path.normalize(directory);
+		let missing: string | undefined;
+		while (!(yield* fs.exists(parent))) {
+			const next = path.dirname(parent);
+			if (parent === next)
+				return yield* Effect.fail(
+					new OutputError(directory, "no existing output directory ancestor"),
+				);
+			missing = parent;
+			parent = next;
+		}
+		if ((yield* fs.stat(parent)).type !== "Directory") {
+			return yield* Effect.fail(new OutputError(parent, "expected an output directory"));
+		}
+		if (missing !== undefined) {
+			const dangling =
+				(yield* linkInfo(fs, parent)) === undefined
+					? (yield* fs.readDirectory(parent)).includes(path.basename(missing))
+					: (yield* linkInfo(fs, missing)) !== undefined;
+			if (dangling)
+				return yield* Effect.fail(new OutputError(missing, "broken output directory link"));
+		}
+		return parent;
+	});
+
+// The browser's noop lstat returns NotFound for every entry. Its stat and
+// exists follow links, but readDirectory still lists a dangling link.
+const inspectChildren = (fs: FileSystem.FileSystem, path: Path.Path, directory: string) =>
+	Effect.gen(function* () {
+		if ((yield* linkInfo(fs, directory)) !== undefined) {
+			return (file: string) => linkInfo(fs, file);
+		}
+		const root = yield* fs.realPath(directory);
+		const entries = new Map<string, Set<string>>();
+		return (file: string, relative: string) =>
+			Effect.gen(function* () {
+				if (yield* fs.exists(file)) {
+					const expected = path.join(root, relative);
+					if ((yield* fs.realPath(file)) !== expected) {
+						return yield* Effect.fail(
+							new OutputError(file, "unsafe existing destination"),
+						);
+					}
+					return yield* fs.stat(file);
+				}
+				const parent = path.dirname(file);
+				let names = entries.get(parent);
+				if (names === undefined) {
+					names = new Set(yield* fs.readDirectory(parent));
+					entries.set(parent, names);
+				}
+				if (names.has(path.basename(file))) {
+					return yield* Effect.fail(new OutputError(file, "broken destination link"));
+				}
+				return undefined;
+			});
+	});
 
 const safeDestination = (info: FileSystem.File.Info, file: boolean) =>
 	file
@@ -120,32 +189,38 @@ export const checkOutputTree = (directory: string, paths: readonly string[]) =>
 	Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
-		if (!(yield* fs.exists(directory))) return;
-		const checked = new Set<string>();
-		for (const relative of paths) {
-			let current = directory;
-			const parts = relative.split("/");
-			for (const [i, part] of parts.entries()) {
-				current = path.join(current, part);
-				if (checked.has(current)) continue;
-				checked.add(current);
-				const info = yield* inspect(fs, current);
-				if (info === undefined) break;
-				const file = i === parts.length - 1;
-				if (!safeDestination(info, file)) {
-					return yield* Effect.fail(
-						new OutputError(current, "unsafe existing destination"),
-					);
+		if ((yield* existingDirectory(directory)) !== path.normalize(directory)) return;
+		const inspect = yield* inspectChildren(fs, path, directory);
+		const checked = new Map<string, boolean>();
+		const checkPath = (relative: string) =>
+			Effect.gen(function* () {
+				let current = directory;
+				const parts = relative.split("/");
+				for (const [i, part] of parts.entries()) {
+					current = path.join(current, part);
+					const known = checked.get(current);
+					if (known === false) return;
+					if (known === true) continue;
+					const info = yield* inspect(current, parts.slice(0, i + 1).join("/"));
+					checked.set(current, info !== undefined);
+					if (info === undefined) return;
+					const file = i === parts.length - 1;
+					if (!safeDestination(info, file)) {
+						return yield* Effect.fail(
+							new OutputError(current, "unsafe existing destination"),
+						);
+					}
 				}
-			}
-		}
-	});
+			});
+		for (const relative of paths) yield* checkPath(relative);
+	}).pipe(Effect.mapError(asOutputError(directory)));
 
 const isOutside = (path: Path.Path, relative: string) =>
 	relative === "" ||
 	relative === ".." ||
 	relative.startsWith(`..${path.sep}`) ||
 	path.isAbsolute(relative);
+
 export const checkStagedFiles = (directory: string, files: Iterable<StagedFile>) =>
 	Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;
@@ -161,8 +236,8 @@ export const checkStagedFiles = (directory: string, files: Iterable<StagedFile>)
 					new OutputError(directory, "payload escapes staging or follows a link"),
 				);
 			}
-			const info = yield* inspect(fs, file.path);
-			if (info?.type !== "File" || Number(info.size) !== file.bytes) {
+			const info = (yield* linkInfo(fs, file.path)) ?? (yield* fs.stat(file.path));
+			if (info.type !== "File" || Number(info.size) !== file.bytes) {
 				return yield* Effect.fail(
 					new OutputError(
 						file.path,
@@ -171,4 +246,4 @@ export const checkStagedFiles = (directory: string, files: Iterable<StagedFile>)
 				);
 			}
 		}
-	});
+	}).pipe(Effect.mapError(asOutputError(directory)));
