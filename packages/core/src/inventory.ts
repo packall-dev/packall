@@ -5,7 +5,7 @@ import { ecosystemOf, formatSpec } from "./ecosystem/ecosystems.js";
 import type { VerificationEvidence } from "./integrity.js";
 import type { DistHash } from "./registry.js";
 import type { PackageKey, Reason, Resolution } from "./resolve.js";
-import { keyOf } from "./resolve.js";
+import { indexPackages, keyOf } from "./resolve.js";
 
 type Request = {
 	/** Position in the whole run, including requests for other registrations. */
@@ -96,16 +96,24 @@ export const planInventories = (
 		return entries;
 	};
 
+	const packagesById = indexPackages(resolution);
 	for (const [id, root] of resolution.roots.entries()) {
 		entriesFor(root.ecosystem).requests.push({
 			id,
 			spec: formatSpec(root.spec, ecosystems),
 			environments: root.environments,
-			targets: root.versions.map((version) => ({
-				name: root.spec.name,
-				version,
-				members: root.closures.get(version) ?? [],
-			})),
+			targets: root.versions.map((version) => {
+				const members = root.closures.get(version);
+				if (members === undefined) {
+					throw new Error(`Missing closure for request ${id} at ${version}`);
+				}
+				for (const member of members) {
+					if (packagesById.get(member)?.ecosystem !== root.ecosystem) {
+						throw new Error(`Unknown member ${member} of request ${id} at ${version}`);
+					}
+				}
+				return { name: root.spec.name, version, members };
+			}),
 		});
 	}
 
