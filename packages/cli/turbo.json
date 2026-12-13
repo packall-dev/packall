@@ -2,6 +2,9 @@
 	"$schema": "https://turbo.build/schema.json",
 	"extends": ["//"],
 	"tasks": {
+		"build": {
+			"inputs": ["$TURBO_EXTENDS$", "tsconfig.build.json"]
+		},
 		"test": {
 			"dependsOn": ["$TURBO_EXTENDS$", "test:process"]
 		},

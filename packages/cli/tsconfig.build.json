@@ -1,0 +1,5 @@
+{
+	"extends": "./tsconfig.json",
+	// Including CLI tests here emits declarations beside the core test helpers they import.
+	"include": ["src/**/*.ts"]
+}
