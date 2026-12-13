@@ -39,6 +39,7 @@
 			{ "name": "pypi-command", "patterns": ["packages/pypi/src/command/**"] },
 			{ "name": "pypi", "patterns": ["packages/pypi/src/**"] },
 			{ "name": "plugin", "patterns": ["packages/plugin/src/**"] },
+			{ "name": "host-browser", "patterns": ["packages/host/src/browser/**"] },
 			{ "name": "host-node", "patterns": ["packages/host/src/node/**"] },
 			{ "name": "host-cli", "patterns": ["packages/host/src/cli/**"] },
 			{ "name": "host", "patterns": ["packages/host/src/**"] },
@@ -53,8 +54,8 @@
 		// A main entry imports no `node` zone, which keeps it loadable in the
 		// browser runner.
 		// `plugin` imports no host: a plugin is written against its contracts
-		// alone. `host` and `host/cli` import no `node` zone, so the browser runner
-		// loads both.
+		// alone. The `host` root imports no runtime's adapter, and `host-browser`
+		// and `host-cli` import no `node` zone, so the browser runner loads both.
 		// `cli-core` imports no ecosystem: an ecosystem reaches a command as a
 		// plugin. An ecosystem's backend and its `node` layers import no CLI code,
 		// so a program that only fetches from a registry loads none.
@@ -72,6 +73,7 @@
 			{ "from": "registry-npm", "allow": ["npm", "npm-node"] },
 			{ "from": "plugin", "allow": ["core"] },
 			{ "from": "host", "allow": ["core", "plugin"] },
+			{ "from": "host-browser", "allow": ["core", "plugin"] },
 			{ "from": "host-cli", "allow": ["core", "plugin"] },
 			{ "from": "host-node", "allow": ["host-cli", "core", "core-node", "plugin"] },
 			{ "from": "cli-core", "allow": ["core", "host-cli", "plugin"] },
@@ -88,6 +90,7 @@
 					"cli-core",
 					"core",
 					"host",
+					"host-browser",
 					"host-cli",
 					"npm",
 					"npm-command",

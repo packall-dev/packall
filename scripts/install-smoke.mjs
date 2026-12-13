@@ -16,6 +16,22 @@ const installs = [
 	["core", "plugin", "host", "cli-core", "pypi"],
 ];
 
+// Provides each runtime's transport and looks the service up through
+// `@packall/plugin`, as a plugin does.
+const hostServices = `import * as Effect from "effect/Effect";
+import { layerTransport as browser } from "@packall/host/browser";
+import { Tty } from "@packall/host/cli";
+import { layerTransport as node } from "@packall/host/node";
+import { Transport } from "@packall/plugin";
+
+const lookup = (layer) =>
+	Effect.runSync(Effect.provide(Effect.gen(function* () { return yield* Transport; }), layer));
+if (lookup(browser).canProbeRoot !== false) throw new Error("the browser transport did not answer");
+if (lookup(node).canProbeRoot !== true) throw new Error("the Node transport did not answer");
+if (Transport.key !== "@packall/plugin/Transport") throw new Error(Transport.key);
+if (Tty.key !== "@packall/host/Tty") throw new Error(Tty.key);
+`;
+
 // The shell takes one command line, so a path with a space is quoted here.
 const commandLine = (command, args) =>
 	[command, ...args].map((arg) => (arg.includes(" ") ? `"${arg}"` : arg)).join(" ");
@@ -76,6 +92,16 @@ try {
 		process.stdout.write(
 			`every entry point of ${packageName} loads from a clean npm install\n`,
 		);
+
+		// Loading is not enough: a layer built under another key, or from a second
+		// copy of `@packall/plugin`, would load and still satisfy no plugin.
+		if (packageName === "@packall/host") {
+			writeFileSync(join(project, "services.mjs"), hostServices);
+			run("node", ["services.mjs"], project);
+			process.stdout.write(
+				"both packed transports supply the Transport a packed plugin asks for\n",
+			);
+		}
 
 		for (const [command, entry] of commands) {
 			const output = run("node", [join(installed, entry), "--version"], project);

@@ -33,7 +33,7 @@ import type { BundleContext, BundleResult, Resolution, ResolvedPackage } from "@
 import { allPlatforms, makeEcosystems } from "@packall/core";
 import { layerArchiver } from "@packall/core/node";
 import { Tty } from "@packall/host/cli";
-import { layerNodeTransport } from "@packall/host/node";
+import { layerTransport } from "@packall/host/node";
 import type { NpmDist } from "@packall/npm";
 import { NpmEcosystem } from "@packall/npm";
 import { npmPlugin } from "@packall/npm/command";
@@ -109,7 +109,7 @@ const runCli = async (
 				NodeCrypto.layerDigest,
 				layerArchiver,
 				layerNpmrc,
-				layerNodeTransport,
+				layerTransport,
 				Layer.succeed(Tty)({
 					...testTty(),
 					isInteractive: terminals.stderr,

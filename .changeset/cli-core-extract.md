@@ -18,6 +18,9 @@ exceptions:
 - `sharedFlagsFor` replaces `flags`, and `specsArgumentFor` replaces `specsArgument`.
 - `specsWithLockfileError` is gone.
 
-`@packall/cli/node` is gone. Import `layerTty` from `@packall/host/node`, and `layerNodeTransport`,
-which replaces `layerTransport`, from the same entry point. Import `layerNpmrc` from
-`@packall/npm/node`.
+`@packall/cli/node` is gone. Import `layerTransport` and `layerTty` from `@packall/host/node`, and
+`layerNpmrc` from `@packall/npm/node`.
+
+The service keys follow the packages: `@packall/cli/Tty` is `@packall/host/Tty`, and
+`@packall/cli/Transport` is `@packall/plugin/Transport`. A layer built for the old key satisfies
+neither service.

@@ -43,11 +43,7 @@ export declare namespace Tty {
 	};
 }
 
-export class Tty extends Context.Service<Tty, Tty.Service>()(
-	// Kept from when `@packall/cli-core` defined the service, so a host that
-	// provides it under this key still reaches every command.
-	"@packall/cli-core/Tty",
-) {}
+export class Tty extends Context.Service<Tty, Tty.Service>()("@packall/host/Tty") {}
 
 /**
  * The one reader of `process` that a service cannot be put in front of.

@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
 import { layerArchiver } from "@packall/core/node";
-import { layerNodeTransport, layerTty } from "@packall/host/node";
+import { layerTransport, layerTty } from "@packall/host/node";
 import type { Transport } from "@packall/plugin";
 import type { BundleCommand } from "../command.js";
 import { exitCodeOf } from "../failure.js";
@@ -39,12 +39,7 @@ export const main = <Requirements>(
 			}),
 		),
 		Effect.provide(
-			Layer.mergeAll(
-				platform,
-				host,
-				layerNodeTransport,
-				layerTty.pipe(Layer.provide(platform)),
-			),
+			Layer.mergeAll(platform, host, layerTransport, layerTty.pipe(Layer.provide(platform))),
 		),
 		// `runMain` is what wires SIGINT and SIGTERM to fiber interruption, which is
 		// what closes the scope holding the staging directory. Without it, Ctrl-C

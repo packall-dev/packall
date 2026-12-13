@@ -73,7 +73,5 @@ export declare namespace Transport {
  * and the handler makes one once it knows the number.
  */
 export class Transport extends Context.Service<Transport, Transport.Service>()(
-	// Kept from when `@packall/cli-core` defined the service, so a host that
-	// provides it under this key still satisfies every plugin.
-	"@packall/cli-core/Transport",
+	"@packall/plugin/Transport",
 ) {}

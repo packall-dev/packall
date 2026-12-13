@@ -16,8 +16,8 @@ npm i @packall/plugin @packall/core effect
 ## Transport
 
 `Transport` opens the connections a registry backend makes. A plugin asks for it, and the host
-supplies it: `layerNodeTransport` from `@packall/host/node` in a terminal, or
-`layerBrowserTransport` from `@packall/host` in a page.
+supplies it: `layerTransport` from `@packall/host/node` in a terminal, or from
+`@packall/host/browser` in a page.
 
 ```ts
 import * as Effect from "effect/Effect";
@@ -33,9 +33,9 @@ const client = Effect.gen(function* () {
 
 `layerFor` returns a layer for Effect's `HttpClient`. The client puts no deadline on a request,
 so a backend races each request against its own, as npm's and PyPI's registries do with
-`requestTimeoutMs`. On Node, `layerNodeTransport` applies `tls` and stops connecting after the
-lower of `requestTimeoutMs` and the default preflight ceiling. In a page, `layerBrowserTransport`
-ignores both options, and the browser's own trust store applies.
+`requestTimeoutMs`. On Node, the transport applies `tls` and stops connecting after the lower of
+`requestTimeoutMs` and the default preflight ceiling. In a page, the transport ignores both
+options, and the browser's own trust store applies.
 
 The service also says what the connection can do: whether a bare `GET` of a registry's root works as a reachability probe, whether every
 response header can be read, and how much of a rejected request survives for a diagnostic.

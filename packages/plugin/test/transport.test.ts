@@ -2,8 +2,8 @@ import { expect, it } from "vitest";
 
 import { Transport } from "../src/index.js";
 
-// A host that provides the service under its old key still satisfies a plugin
-// that asks for it here.
-it("keeps the service key the CLI first gave it", () => {
-	expect(Transport.key).toBe("@packall/cli-core/Transport");
+// The key is the service's identity: a layer built under another key satisfies
+// no plugin that asks for this one.
+it("names the service after the package that owns it", () => {
+	expect(Transport.key).toBe("@packall/plugin/Transport");
 });

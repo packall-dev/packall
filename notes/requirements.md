@@ -565,7 +565,8 @@ npm registry this tool has been pointed at. `@packall/pypi` implements it for Si
 in PEP 691 JSON or PEP 503 HTML.
 
 **NFR-2 — Main entry points must stay browser-safe.** ✅
-Importing `@packall/npm/command`, `@packall/pypi/command` or `@packall/host/cli`, or the main entry of
+Importing `@packall/npm/command`, `@packall/pypi/command`, `@packall/host/browser` or
+`@packall/host/cli`, or the main entry of
 `@packall/core`, `@packall/npm`, `@packall/pypi`, `@packall/plugin`, `@packall/host`,
 `@packall/cli-core` or `@packall/cli`, must pull in no `node:` module and no `process`. Platform
 code lives behind a `/node` subpath. The engine reaches the

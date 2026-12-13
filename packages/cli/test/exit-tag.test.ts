@@ -14,7 +14,7 @@ import { describe, expect, it } from "vitest";
 
 import { layerArchiver } from "@packall/core/node";
 import { Tty } from "@packall/host/cli";
-import { layerNodeTransport } from "@packall/host/node";
+import { layerTransport } from "@packall/host/node";
 import { layerNpmrc } from "@packall/npm/node";
 import { bundleCommand } from "../src/commands.js";
 
@@ -44,7 +44,7 @@ const failingRun = async () => {
 				NodeCrypto.layerDigest,
 				layerArchiver,
 				layerNpmrc,
-				layerNodeTransport,
+				layerTransport,
 				tty.pipe(Layer.provide(NodeServices.layer)),
 			),
 		),

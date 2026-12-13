@@ -9,7 +9,7 @@ const {
 } = baseTsConfig;
 
 export default defineConfig({
-	entry: ["src/index.ts", "src/cli/index.ts", "src/node/index.ts"],
+	entry: ["src/index.ts", "src/browser/index.ts", "src/cli/index.ts", "src/node/index.ts"],
 	format: ["esm"],
 	platform: "node",
 	target: "node22",

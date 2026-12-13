@@ -42,7 +42,8 @@ export const layerNpmrc: Layer.Layer<Npmrc> = Layer.succeed(Npmrc)({
 			// `strict-ssl`, `ca` and `cafile` are read on a workstation and settle
 			// what the socket trusts. A tab has no socket to settle, so reporting
 			// them as resolved would be a claim about a connection this runner does
-			// not make — `layerBrowserTransport` says the same thing from its end.
+			// not make — the transport from `@packall/host/browser` says the same thing
+			// from its end.
 			return {
 				config: parseNpmrc(content, {}),
 				sources: [explicitPath],

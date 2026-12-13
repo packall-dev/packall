@@ -19,7 +19,7 @@ const withoutUserAgent = Layer.effect(HttpClient.HttpClient)(
  * The `fetch`-backed HTTP backend for a page. Uses the browser's trust store
  * and leaves request deadlines to the registry backend.
  */
-export const layerBrowserTransport: Layer.Layer<Transport> = Layer.succeed(Transport)({
+export const layerTransport: Layer.Layer<Transport> = Layer.succeed(Transport)({
 	layerFor: () =>
 		withoutUserAgent.pipe(
 			Layer.provide(FetchHttpClient.layer),

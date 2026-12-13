@@ -2,7 +2,7 @@
 	"name": "@packall/host",
 	"version": "0.6.1",
 	"private": true,
-	"description": "What runs packall's plugins: the layers a host supplies them, with a CLI adapter under /cli and Node's under /node.",
+	"description": "The layers a host supplies to packall's plugins, with browser, CLI and Node adapters under /browser, /cli and /node.",
 	"keywords": [
 		"airgap",
 		"bundle",
@@ -34,6 +34,10 @@
 			"@packall/dev.src": "./src/index.ts",
 			"default": "./dist/index.js"
 		},
+		"./browser": {
+			"@packall/dev.src": "./src/browser/index.ts",
+			"default": "./dist/browser/index.js"
+		},
 		"./cli": {
 			"@packall/dev.src": "./src/cli/index.ts",
 			"default": "./dist/cli/index.js"
@@ -47,6 +51,7 @@
 	"publishConfig": {
 		"exports": {
 			".": "./dist/index.js",
+			"./browser": "./dist/browser/index.js",
 			"./cli": "./dist/cli/index.js",
 			"./node": "./dist/node/index.js",
 			"./package.json": "./package.json"
@@ -73,5 +78,5 @@
 	"engines": {
 		"node": "^22.22.2 || ^24.15 || >=26"
 	},
-	"documentation": "https://packall.vercel.app/docs/host/versions/next/api"
+	"documentation": "https://packall.vercel.app/docs/host/versions/next"
 }

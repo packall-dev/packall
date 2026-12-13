@@ -51,7 +51,7 @@ const layerFor = ({
 	);
 
 /** The undici-backed HTTP backend. */
-export const layerNodeTransport: Layer.Layer<Transport> = Layer.succeed(Transport)({
+export const layerTransport: Layer.Layer<Transport> = Layer.succeed(Transport)({
 	layerFor,
 	canProbeRoot: true,
 	readsEveryHeader: true,

@@ -9,7 +9,7 @@ import type { IFileSystem } from "just-bash/browser";
 import type { BundleCommand } from "@packall/cli-core";
 import { ExitCode, exitCodeOf, jsonRequested, runCommand } from "@packall/cli-core";
 import type { ValueOf } from "@packall/core";
-import { layerBrowserTransport } from "@packall/host";
+import { layerTransport } from "@packall/host/browser";
 import type { Npmrc } from "@packall/npm/command";
 import type { Transport } from "@packall/plugin";
 import { newIssueUrl } from "@/lib/new-issue-url";
@@ -109,7 +109,7 @@ const layers = (options: RunOptions & Pick<FileSystemOptions, "onFull">) => {
 		}),
 		Digest.layerWebCrypto,
 		layerArchiver,
-		layerBrowserTransport,
+		layerTransport,
 		layerTerminal({
 			write: options.write,
 			columns: options.columns,

@@ -6,13 +6,15 @@ description: The layers a packall host supplies to its plugins.
 `@packall/host` holds the layers a host supplies to packall's plugins. Each entry point is a
 boundary:
 
-| Entry point          | Holds                                                            | Loads in a browser |
-| -------------------- | ---------------------------------------------------------------- | ------------------ |
-| `@packall/host`      | `layerBrowserTransport`, the `fetch` transport for a page        | Yes                |
-| `@packall/host/cli`  | `Tty`, the service a command reads its terminal through          | Yes                |
-| `@packall/host/node` | `layerNodeTransport` and `layerTty`, for a socket and a terminal | No                 |
+| Entry point             | Holds                                                        | Loads in a browser |
+| ----------------------- | ------------------------------------------------------------ | ------------------ |
+| `@packall/host/browser` | `layerTransport`, the `fetch` transport for a page           | Yes                |
+| `@packall/host/cli`     | `Tty`, the service a command reads its terminal through      | Yes                |
+| `@packall/host/node`    | `layerTransport` and `layerTty`, for a socket and a terminal | No                 |
 
-The main entry point and `/cli` import no `node:` module.
+Each runtime's layers are named alike, and the entry point says which runtime they are for. The
+main entry point exports nothing yet, so importing it loads none of them. `/browser` and `/cli`
+import no `node:` module.
 
 ## Install
 
@@ -30,11 +32,11 @@ A host provides `Transport` and `Tty` once, for every plugin in the run. On Node
 import { NodeServices } from "@effect/platform-node";
 import * as Layer from "effect/Layer";
 
-import { layerNodeTransport, layerTty } from "@packall/host/node";
+import { layerTransport, layerTty } from "@packall/host/node";
 
-const host = Layer.mergeAll(layerNodeTransport, layerTty.pipe(Layer.provide(NodeServices.layer)));
+const host = Layer.mergeAll(layerTransport, layerTty.pipe(Layer.provide(NodeServices.layer)));
 ```
 
-In a page, `layerBrowserTransport` takes the place of `layerNodeTransport`. It uses the browser's
+In a page, `layerTransport` from `@packall/host/browser` takes the place of Node's. It uses the browser's
 trust store and sends no `user-agent` or trace headers, which would make a browser ask a registry
 for permission that public registries do not give.
