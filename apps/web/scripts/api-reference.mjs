@@ -199,14 +199,39 @@ function collect(projectPath, entry) {
 
 	return checker
 		.getExportsOfModule(moduleSymbol)
-		.map((exported) => describe(checker, exported))
+		.flatMap((exported) => entriesOf(checker, exported, exported.name))
 		.toSorted((left, right) => left.name.localeCompare(right.name));
 }
 
-/** One exported name, resolved through the barrel's `export { … }` alias. */
-function describe(checker, exported) {
-	const symbol =
-		(exported.flags & SymbolFlags.Alias) === 0 ? exported : checker.getAliasedSymbol(exported);
+/** The symbol an export names, resolved through the barrel's `export { … }` alias. */
+function resolved(checker, exported) {
+	return (exported.flags & SymbolFlags.Alias) === 0
+		? exported
+		: checker.getAliasedSymbol(exported);
+}
+
+/**
+ * The entries one export adds. A module re-exported as a namespace, with
+ * `export * as Name`, adds each of its exports as `Name.member`: printed
+ * whole, it is one `typeof import(…)` that names a path on the machine the
+ * reference was generated on.
+ */
+function entriesOf(checker, exported, name) {
+	const symbol = resolved(checker, exported);
+	if (
+		(symbol.flags & SymbolFlags.ValueModule) === 0 ||
+		(symbol.flags & SymbolFlags.Class) !== 0
+	) {
+		return [describe(checker, exported, name)];
+	}
+	return checker
+		.getExportsOfModule(symbol)
+		.flatMap((member) => entriesOf(checker, member, `${name}.${member.name}`));
+}
+
+/** One exported name, listed as `name`. */
+function describe(checker, exported, name) {
+	const symbol = resolved(checker, exported);
 
 	const isType = (symbol.flags & typeFlags) !== 0;
 	const isValue = (symbol.flags & SymbolFlags.Value) !== 0;
@@ -216,13 +241,13 @@ function describe(checker, exported) {
 	const value = isValue && !isClass ? stringifyValue(checker, symbol) : undefined;
 
 	return {
-		name: exported.name,
+		name,
 		kind: kindOf(checker, symbol),
 		documentation: checker.getDocumentationCommentOfSymbol(symbol),
 		tags: checker.getJsDocTagsOfSymbol(symbol),
 		signature: isClass
 			? classSignature(checker, symbol)
-			: signatureOf(exported.name, symbol, declared, value),
+			: signatureOf(name, symbol, declared, value),
 		members: isClass ? nestedTypes(checker, symbol) : [],
 	};
 }

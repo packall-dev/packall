@@ -8,13 +8,14 @@ boundary:
 
 | Entry point             | Holds                                                        | Loads in a browser |
 | ----------------------- | ------------------------------------------------------------ | ------------------ |
+| `@packall/host`         | `projectRunInputs`, which builds a plugin's inputs for a run | Yes                |
 | `@packall/host/browser` | `layerTransport`, the `fetch` transport for a page           | Yes                |
 | `@packall/host/cli`     | `Tty`, the service a command reads its terminal through      | Yes                |
 | `@packall/host/node`    | `layerTransport` and `layerTty`, for a socket and a terminal | No                 |
 
 Each runtime's layers are named alike, and the entry point says which runtime they are for. The
-main entry point exports nothing yet, so importing it loads none of them. `/browser` and `/cli`
-import no `node:` module.
+main entry point imports none of them, and neither it nor `/browser` or `/cli` imports a `node:`
+module.
 
 ## Install
 
@@ -40,3 +41,39 @@ const host = Layer.mergeAll(layerTransport, layerTty.pipe(Layer.provide(NodeServ
 In a page, `layerTransport` from `@packall/host/browser` takes the place of Node's. It uses the browser's
 trust store and sends no `user-agent` or trace headers, which would make a browser ask a registry
 for permission that public registries do not give.
+
+## Give a plugin its inputs
+
+`projectRunInputs`, from the main entry point, builds the `RunInputs` one registration's plugin
+receives. It decodes `options[registration]` against the plugin's settings and gives the plugin a
+frozen copy of the five harness options. Any other field of the object passed as `harness` is
+left out, so a host can pass its whole configuration:
+
+```ts
+import * as Effect from "effect/Effect";
+
+import { allPlatforms } from "@packall/core";
+import { projectRunInputs } from "@packall/host";
+import { Setting } from "@packall/plugin";
+
+const pypiSettings = { python: Setting.Array(Setting.String) } satisfies Setting.Fields;
+
+const inputs = Effect.gen(function* () {
+	const { harness, settings } = yield* projectRunInputs({
+		registration: "pypi",
+		settings: pypiSettings,
+		options: { pypi: { python: ["3.12"] }, npm: {} },
+		harness: {
+			prod: true,
+			platforms: allPlatforms,
+			requestTimeoutMs: 10_000,
+			retries: 3,
+			registryFallback: false,
+		},
+	});
+	return { harness, settings };
+});
+```
+
+The plugin never sees another registration's options. A key its settings do not declare is an
+issue, and a `SettingInputError` names the registration whose settings did not decode.
