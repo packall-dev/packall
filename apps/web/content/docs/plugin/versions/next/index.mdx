@@ -84,9 +84,18 @@ default is always present, and one without a default is absent when the caller l
 must be of the setting's serialized type, so a string setting takes a schema that decodes a string
 and not one that decodes a number. A narrower input narrows what a caller writes:
 `Schema.Literals(["wheel", "sdist"])` on a string setting accepts only those two. An override can
-replace one preset's choices with others.
+replace one preset's choices with others. The preset's default carries over. When it is not one
+of the new choices, decoding reports it, so set a new default after the schema:
 
-A list default is copied when it is set, so changing the array passed in changes no setting. An
+```ts
+preset.format.pipe(
+	Setting.withSchema(Schema.Literals(["wheel", "egg"])),
+	Setting.withDefault("egg"),
+);
+```
+
+A list default is copied when it is set, so changing the array passed in changes no setting, and
+each decode receives a copy of its own. An
 element of `Setting.Array` has no default of its own and is not secret: a secret list is marked
 as a whole.
 

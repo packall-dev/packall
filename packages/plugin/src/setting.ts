@@ -15,9 +15,11 @@ export type Hint = Scalar | { readonly type: "array"; readonly items: Scalar };
  *
  * `Input` is what a caller writes, and `Output` is what `schema` decodes it
  * to. A `Defaulted` setting has a `fallback`, so it is always present in
- * {@link Decoded}. A host never shows a `Secret` setting's value:
- * {@link describe} leaves out its default, and an issue leaves out the
- * validator's message.
+ * {@link Decoded}. `fallback` is typed by its serialized type alone: a
+ * default kept through a later {@link withSchema} need not be one of the new
+ * schema's choices, and decodes as an issue when it is not. A host never
+ * shows a `Secret` setting's value: {@link describe} leaves out its default,
+ * and an issue leaves out the validator's message.
  */
 export type Field<
 	Input = unknown,
@@ -28,7 +30,9 @@ export type Field<
 	readonly hint: Hint;
 	readonly schema: StandardSchemaV1<Input, Output>;
 	readonly description?: string | undefined;
-} & (Defaulted extends true ? { readonly fallback: Input } : { readonly fallback?: undefined }) &
+} & (Defaulted extends true
+		? { readonly fallback: FallbackOf<Input> }
+		: { readonly fallback?: undefined }) &
 	(Secret extends true ? { readonly secret: true } : { readonly secret?: false | undefined });
 
 /**
@@ -64,12 +68,26 @@ type Fits<Kind, Input> = [Input] extends [never]
 			? true
 			: false;
 
-/** What a caller writes once a schema of `Input` validates a setting of `Kind`. */
-type Narrowed<Kind, Input> = [Input] extends [Kind]
-	? Input extends ReadonlyArray<unknown>
-		? Readonly<Input>
-		: Input
-	: Kind;
+/** What a stored default may be for a setting whose caller writes `Input`. */
+type FallbackOf<Input> = unknown extends Input ? unknown : KindOf<Input>;
+
+type IsAny<T> = 0 extends 1 & T ? true : false;
+
+/**
+ * What a caller writes once a schema of `Input` validates a setting of
+ * `Kind`. An `any` input is wider than the kind, and an input that admits
+ * only an empty list keeps the list's element kind.
+ */
+type Narrowed<Kind, Input> =
+	IsAny<Input> extends true
+		? Kind
+		: [Input] extends [ReadonlyArray<never>]
+			? Kind
+			: [Input] extends [Kind]
+				? Input extends ReadonlyArray<unknown>
+					? Readonly<Input>
+					: Input
+				: Kind;
 
 /** What a caller writes for `S`. Every setting is optional, defaulted or not. */
 export type Inputs<S extends Fields> = { readonly [K in keyof S]?: InputOf<S[K]> };
@@ -176,16 +194,26 @@ export const NonNegativeInt: Field<number, number, false, false> = scalar(
 	Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
 );
 
+const invalid: ReadonlyArray<StandardSchemaV1.Issue> = [{ message: "Invalid value" }];
+
+// A failure may carry no issue, and still fails.
+const issuesOf = <Output>(
+	result: Result<Output>,
+): ReadonlyArray<StandardSchemaV1.Issue> | undefined =>
+	result.issues === undefined ? undefined : result.issues.length === 0 ? invalid : result.issues;
+
 function combine<Output>(results: ReadonlyArray<Result<Output>>): Result<ReadonlyArray<Output>> {
 	const issues = results.flatMap((result, index) =>
-		(result.issues ?? []).map((issue) => ({
+		(issuesOf(result) ?? []).map((issue) => ({
 			message: issue.message,
 			path: [index, ...(issue.path ?? [])],
 		})),
 	);
 	if (issues.length > 0) return { issues };
 	return {
-		value: Object.freeze(results.flatMap((result) => (result.issues ? [] : [result.value]))),
+		value: Object.freeze(
+			results.flatMap((result) => (result.issues === undefined ? [result.value] : [])),
+		),
 	};
 }
 
@@ -236,18 +264,22 @@ export const withDescription =
 		Object.freeze({ ...field, description });
 
 /**
- * Sets the serialized default, replacing any earlier one and its type. The
- * default decodes through the setting's schema, as a caller's input does. A
- * list is copied, so changing the array passed in changes no setting.
+ * Sets the serialized default, replacing any earlier one. The default decodes
+ * through the setting's schema, as a caller's input does. A list is copied,
+ * so changing the array passed in changes no setting. `undefined` is not a
+ * default: leave the default out instead.
  */
-export const withDefault =
-	<const Value>(fallback: Value) =>
-	<F extends Field>(
-		field: F & ([Value] extends [InputOf<F>] ? unknown : never),
+export const withDefault = <const Value>(fallback: Value) => {
+	if (fallback === undefined) {
+		throw new TypeError("Setting.withDefault takes a value; leave the default out for none");
+	}
+	const stored = Array.isArray(fallback) ? Object.freeze(Array.from(fallback)) : fallback;
+	return <F extends Field>(
+		field: F &
+			([Value] extends [InputOf<F>] ? (undefined extends Value ? never : unknown) : never),
 	): Field<InputOf<F>, OutputOf<F>, true, SecretOf<F>> =>
-		derive<Field<InputOf<F>, OutputOf<F>, true, SecretOf<F>>>(field, {
-			fallback: Array.isArray(fallback) ? Object.freeze(Array.from(fallback)) : fallback,
-		});
+		derive<Field<InputOf<F>, OutputOf<F>, true, SecretOf<F>>>(field, { fallback: stored });
+};
 
 /**
  * Replaces a setting's validator.
@@ -391,14 +423,20 @@ const decodeField = (
 	| { readonly issues: ReadonlyArray<Issue> }
 	| undefined
 > => {
-	const value = explicit === undefined ? field.fallback : explicit;
+	// A list default is stored frozen, and a validator may hand back the array it is given.
+	const value =
+		explicit !== undefined
+			? explicit
+			: Array.isArray(field.fallback)
+				? Array.from(field.fallback)
+				: field.fallback;
 	if (value === undefined) return Effect.succeed(undefined);
 	const prefix = explicit === undefined ? "Invalid default: " : "";
 	return Effect.map(settle(field.schema["~standard"].validate(value)), (result) =>
 		result.issues === undefined
 			? result
 			: {
-					issues: result.issues.map((issue) => ({
+					issues: (issuesOf(result) ?? invalid).map((issue) => ({
 						path: [name, ...(issue.path ?? []).map(segmentKey)],
 						message: prefix + (field.secret === true ? "Invalid value" : issue.message),
 					})),

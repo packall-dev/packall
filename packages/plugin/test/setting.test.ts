@@ -66,6 +66,72 @@ const otherRealm: StandardSchemaV1<string, string> = {
 	},
 };
 
+// Declares its input as `any`, as a validator written without types does.
+// oxlint-disable-next-line typescript/no-explicit-any -- The case under test is a validator typed with `any`.
+const anyInput: StandardSchemaV1<any, string> = {
+	"~standard": {
+		version: 1,
+		vendor: "example",
+		validate: (value) =>
+			typeof value === "string" ? { value } : { issues: [{ message: "Expected a string" }] },
+	},
+};
+
+// Accepts only an empty list.
+const emptyOnly: StandardSchemaV1<readonly [], readonly []> = {
+	"~standard": {
+		version: 1,
+		vendor: "example",
+		validate: (value) =>
+			Array.isArray(value) && value.length === 0
+				? { value: [] }
+				: { issues: [{ message: "Expected an empty list" }] },
+	},
+};
+
+// Fails without saying why, which the Standard Schema result type allows.
+const silentFailure: StandardSchemaV1<string, string> = {
+	"~standard": { version: 1, vendor: "example", validate: () => ({ issues: [] }) },
+};
+
+// Returns the array it was given, typed as mutable.
+const sameList: StandardSchemaV1<Array<string>, Array<string>> = {
+	"~standard": {
+		version: 1,
+		vendor: "example",
+		validate: (value) =>
+			Array.isArray(value) && value.every((entry) => typeof entry === "string")
+				? { value }
+				: { issues: [{ message: "Expected a list of strings" }] },
+	},
+};
+
+// Resolves through a plain thenable rather than a `Promise`.
+const thenable: StandardSchemaV1<string, string> = {
+	"~standard": {
+		version: 1,
+		vendor: "example",
+		validate: (value) =>
+			vm.runInNewContext("({ then: (resolve) => resolve({ value: value + '!' }) })", {
+				value,
+			}),
+	},
+};
+
+// Answers "b" asynchronously and every other element at once.
+const asyncForB: StandardSchemaV1<string, string> = {
+	"~standard": {
+		version: 1,
+		vendor: "example",
+		validate: (value) =>
+			typeof value !== "string"
+				? { issues: [{ message: "Expected a string" }] }
+				: value === "b"
+					? Promise.resolve({ value })
+					: { value },
+	},
+};
+
 const network = {
 	retryCount: Setting.NonNegativeInt.pipe(
 		Setting.withDefault(2),
@@ -163,11 +229,11 @@ describe("types", () => {
 	it("keeps a setting secret through the modifiers after it", () => {
 		const token = Setting.String.pipe(
 			Setting.secret,
-			Setting.withDefault("x"),
 			Setting.withSchema(Schema.NonEmptyString),
 			Setting.withDescription("Credential"),
 		);
 		expectTypeOf(token).toExtend<{ readonly secret: true }>();
+		expectTypeOf(token.pipe(Setting.withDefault("x"))).toExtend<{ readonly secret: true }>();
 		// @ts-expect-error A secret is the whole list, not one element.
 		expect(() => Setting.Array(token)).toThrow(TypeError);
 	});
@@ -381,6 +447,16 @@ describe("validators", () => {
 		}),
 	);
 
+	it.effect("decodes through a thenable and a list of sync and async results", () =>
+		Effect.gen(function* () {
+			const field = Setting.String.pipe(Setting.withSchema(thenable));
+			const list = Setting.Array(Setting.String.pipe(Setting.withSchema(asyncForB)));
+			expect(
+				yield* Setting.decode({ field, list }, { field: "x", list: ["a", "b", "a"] }),
+			).toEqual({ field: "x!", list: ["a", "b", "a"] });
+		}),
+	);
+
 	it.effect("decodes a hole in a sparse list as a missing element", () =>
 		Effect.gen(function* () {
 			const sparse: Array<string> = [];
@@ -428,6 +504,128 @@ describe("list defaults", () => {
 			const [platform] = yield* Setting.describe(fields);
 			expect.soft(platform?.default).toSatisfy(Object.isFrozen);
 			expect.soft(fields.platform.fallback).toSatisfy(Object.isFrozen);
+		}),
+	);
+});
+
+describe("inherited defaults", () => {
+	const preset = Setting.String.pipe(
+		Setting.withSchema(Schema.Literals(["a", "b"])),
+		Setting.withDefault("a"),
+	);
+
+	it("types an inherited default as what it may be once the choices change", () => {
+		const replaced = preset.pipe(Setting.withSchema(Schema.Literals(["c", "d"])));
+		expectTypeOf(replaced.fallback).toEqualTypeOf<string>();
+		// @ts-expect-error The inherited default need not be one of the new choices.
+		const stale: "c" | "d" = replaced.fallback;
+		expect(stale).toBe("a");
+	});
+
+	it.effect("fails when an inherited default is not one of the new choices", () =>
+		Effect.gen(function* () {
+			const fields = { format: preset.pipe(Setting.withSchema(Schema.Literals(["c", "d"]))) };
+			const error = yield* Effect.flip(Setting.decode(fields, {}));
+			expect(error).toBeInstanceOf(Setting.SettingInputError);
+			if (!(error instanceof Setting.SettingInputError)) return;
+			expect(error.issues[0]?.message).toMatch(/^Invalid default: /);
+		}),
+	);
+
+	it.effect("takes a default restated after the new choices", () =>
+		Effect.gen(function* () {
+			const fields = {
+				format: preset.pipe(
+					Setting.withSchema(Schema.Literals(["c", "d"])),
+					Setting.withDefault("c"),
+				),
+			} satisfies Setting.Fields;
+			expectTypeOf<Setting.Decoded<typeof fields>>().toEqualTypeOf<{
+				readonly format: "c" | "d";
+			}>();
+			expect(yield* Setting.decode(fields, {})).toEqual({ format: "c" });
+		}),
+	);
+
+	it("keeps the serialized type for a schema whose input is `any`", () => {
+		const fields = { opaque: Setting.String.pipe(Setting.withSchema(anyInput)) };
+		expectTypeOf<Setting.Inputs<typeof fields>>().toEqualTypeOf<{ readonly opaque?: string }>();
+	});
+
+	it("refuses `undefined` as a default", () => {
+		const opaque = Setting.String.pipe(Setting.withSchema(anyInput));
+		expect
+			.soft(() =>
+				// @ts-expect-error A default is a value; leave it out for none.
+				Setting.String.pipe(Setting.withDefault(undefined)),
+			)
+			.toThrow(TypeError);
+		expect
+			.soft(() =>
+				// @ts-expect-error A default is a value; leave it out for none.
+				opaque.pipe(Setting.withDefault(undefined)),
+			)
+			.toThrow(TypeError);
+	});
+
+	it("keeps a list's element kind after a schema that accepts only an empty list", () => {
+		const list = Setting.Array(Setting.String).pipe(Setting.withSchema(emptyOnly));
+		expectTypeOf<Setting.Inputs<{ list: typeof list }>>().toEqualTypeOf<{
+			readonly list?: ReadonlyArray<string>;
+		}>();
+		const numbers = Schema.Array(Schema.Number);
+		// @ts-expect-error The list holds strings.
+		expectTypeOf(list.pipe(Setting.withSchema(numbers))).not.toBeNever();
+	});
+});
+
+describe("failures without issues", () => {
+	it.effect("reports a setting and an element whose validator fails with no issue", () =>
+		Effect.gen(function* () {
+			const field = Setting.String.pipe(Setting.withSchema(silentFailure));
+			const error = yield* Effect.flip(
+				Setting.decode({ field, list: Setting.Array(field) }, { field: "x", list: ["y"] }),
+			);
+			expect(error).toHaveProperty("issues", [
+				{ path: ["field"], message: "Invalid value" },
+				{ path: ["list", 0], message: "Invalid value" },
+			]);
+		}),
+	);
+
+	it.effect("reports a default whose validator fails with no issue", () =>
+		Effect.gen(function* () {
+			const fields = {
+				field: Setting.String.pipe(
+					Setting.withSchema(silentFailure),
+					Setting.withDefault("x"),
+				),
+			};
+			const error = yield* Effect.flip(Setting.decode(fields, {}));
+			expect(error).toHaveProperty("issues", [
+				{ path: ["field"], message: "Invalid default: Invalid value" },
+			]);
+		}),
+	);
+});
+
+describe("mutable list output", () => {
+	it.effect("gives each decode its own array of a list default", () =>
+		Effect.gen(function* () {
+			const fields = {
+				tags: Setting.Array(Setting.String).pipe(
+					Setting.withSchema(sameList),
+					Setting.withDefault(["linux"]),
+				),
+			};
+			const first = yield* Setting.decode(fields, {});
+			first.tags.push("windows");
+			const second = yield* Setting.decode(fields, {});
+			expect.soft(first.tags).toEqual(["linux", "windows"]);
+			expect.soft(second.tags).toEqual(["linux"]);
+			const [tags] = yield* Setting.describe(fields);
+			expect.soft(tags?.default).toEqual(["linux"]);
+			expect.soft(tags?.default).toSatisfy(Object.isFrozen);
 		}),
 	);
 });

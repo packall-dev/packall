@@ -80,7 +80,10 @@ describe("projectRunInputs", () => {
 				...harness,
 				platforms: {
 					_tag: "Targets" as const,
-					targets: [{ os: "linux", cpu: "x64", note: "from a config file" }],
+					targets: [
+						{ os: "linux", cpu: "x64", note: "from a config file" },
+						{ os: "linux", libc: "musl" },
+					],
 					raw: ["manylinux_2_28_x86_64"],
 					resolve: () => "not cloneable",
 				},
@@ -99,12 +102,34 @@ describe("projectRunInputs", () => {
 				...harness,
 				platforms: {
 					_tag: "Targets",
-					targets: [{ os: "linux", cpu: "x64" }],
+					targets: [
+						{ os: "linux", cpu: "x64" },
+						{ os: "linux", libc: "musl" },
+					],
 					raw: ["manylinux_2_28_x86_64"],
 				},
 			});
-			expect.soft(inputs.harness.platforms).toSatisfy(Object.isFrozen);
+			const { platforms } = inputs.harness;
+			expect.soft(platforms).toSatisfy(Object.isFrozen);
+			if (platforms._tag !== "Targets") return;
+			expect.soft(platforms.targets).toSatisfy(Object.isFrozen);
+			expect.soft(platforms.targets[0]).toSatisfy(Object.isFrozen);
+			expect.soft(platforms.raw).toSatisfy(Object.isFrozen);
 			expect.soft(Object.isFrozen(config.platforms.raw)).toBe(false);
+		}),
+	);
+
+	it.effect("copies only the tag of every platform", () =>
+		Effect.gen(function* () {
+			const all = { _tag: "All" as const, resolve: () => "all" };
+			const inputs = yield* projectRunInputs({
+				registration: "pypi",
+				settings: pypi,
+				options,
+				harness: { ...harness, platforms: all },
+			});
+			expect.soft(inputs.harness.platforms).toStrictEqual({ _tag: "All" });
+			expect.soft(inputs.harness.platforms).toSatisfy(Object.isFrozen);
 		}),
 	);
 
