@@ -80,8 +80,15 @@ string `"025"` and decodes to the number 25. Every input is optional. A decoded 
 default is always present, and one without a default is absent when the caller leaves it out.
 `false`, `0` and `[]` decode as themselves.
 
-`withSchema` takes a Standard Schema validator or an Effect schema that needs no services. It must
-accept what the setting is written as, so a string setting takes a schema that decodes a string.
+`withSchema` takes a Standard Schema validator or an Effect schema that needs no services. Its input
+must be of the setting's serialized type, so a string setting takes a schema that decodes a string
+and not one that decodes a number. A narrower input narrows what a caller writes:
+`Schema.Literals(["wheel", "sdist"])` on a string setting accepts only those two. An override can
+replace one preset's choices with others.
+
+A list default is copied when it is set, so changing the array passed in changes no setting. An
+element of `Setting.Array` has no default of its own and is not secret: a secret list is marked
+as a whole.
 
 `Setting.describe` lists the settings as a host shows them: each name, its kebab-case option, its
 serialized type, its help text and its default. It runs no validator, and it leaves out a secret

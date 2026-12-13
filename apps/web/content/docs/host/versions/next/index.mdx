@@ -46,7 +46,8 @@ for permission that public registries do not give.
 
 `projectRunInputs`, from the main entry point, builds the `RunInputs` one registration's plugin
 receives. It decodes `options[registration]` against the plugin's settings and gives the plugin a
-frozen copy of the harness options:
+frozen copy of the five harness options. Any other field of the object passed as `harness` is
+left out, so a host can pass its whole configuration:
 
 ```ts
 import * as Effect from "effect/Effect";

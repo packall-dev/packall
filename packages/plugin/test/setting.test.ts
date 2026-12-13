@@ -1,3 +1,5 @@
+import * as vm from "node:vm";
+
 import { describe, expect, expectTypeOf, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -14,6 +16,53 @@ const pythonVersion: StandardSchemaV1<string, string> = {
 			typeof value === "string" && /^3\.\d+$/.test(value)
 				? { value }
 				: { issues: [{ message: "Use a Python version such as 3.12" }] },
+	},
+};
+
+// A Standard Schema validator whose input is a mutable array, as some libraries declare it.
+const mutableList: StandardSchemaV1<Array<string>, Array<string>> = {
+	"~standard": {
+		version: 1,
+		vendor: "example",
+		validate: (value) =>
+			Array.isArray(value) && value.every((entry) => typeof entry === "string")
+				? { value: value.map(String) }
+				: { issues: [{ message: "Expected a list of strings" }] },
+	},
+};
+
+// A validator that accepts any input and declares no narrower one.
+const anyString: StandardSchemaV1<unknown, string> = {
+	"~standard": {
+		version: 1,
+		vendor: "example",
+		validate: (value) =>
+			typeof value === "string" ? { value } : { issues: [{ message: "Expected a string" }] },
+	},
+};
+
+// A validator whose `validate` reads its own object, as a class instance's method does.
+class Prefixed {
+	readonly version = 1;
+	readonly vendor = "example";
+	readonly prefix = "v";
+	validate(value: unknown): StandardSchemaV1.Result<string> {
+		return typeof value === "string" && value.startsWith(this.prefix)
+			? { value }
+			: { issues: [{ message: `Expected ${this.prefix}…` }] };
+	}
+}
+const prefixed: StandardSchemaV1<string, string> = { "~standard": new Prefixed() };
+
+// A promise made in another realm is not an `instanceof` this realm's `Promise`.
+const otherRealm: StandardSchemaV1<string, string> = {
+	"~standard": {
+		version: 1,
+		vendor: "example",
+		validate: () =>
+			vm.runInNewContext(
+				"Promise.resolve({ issues: [{ message: 'Refused in another realm' }] })",
+			),
 	},
 };
 
@@ -103,7 +152,80 @@ describe("types", () => {
 				Setting.Array(Setting.String.pipe(Setting.withDefault("x"))),
 			)
 			.toThrow(TypeError);
-		expect.soft(() => Setting.Array(Setting.String.pipe(Setting.secret))).toThrow(TypeError);
+		expect
+			.soft(() =>
+				// @ts-expect-error A secret is the whole list, not one element.
+				Setting.Array(Setting.String.pipe(Setting.secret)),
+			)
+			.toThrow(TypeError);
+	});
+
+	it("keeps a setting secret through the modifiers after it", () => {
+		const token = Setting.String.pipe(
+			Setting.secret,
+			Setting.withDefault("x"),
+			Setting.withSchema(Schema.NonEmptyString),
+			Setting.withDescription("Credential"),
+		);
+		expectTypeOf(token).toExtend<{ readonly secret: true }>();
+		// @ts-expect-error A secret is the whole list, not one element.
+		expect(() => Setting.Array(token)).toThrow(TypeError);
+	});
+
+	it("narrows what a caller writes to a schema's narrower input of the same kind", () => {
+		const fields = {
+			format: Setting.String.pipe(Setting.withSchema(Schema.Literals(["wheel", "sdist"]))),
+			platforms: Setting.Array(Setting.String).pipe(
+				Setting.withSchema(Schema.NonEmptyArray(Schema.String)),
+			),
+			tags: Setting.Array(Setting.String).pipe(Setting.withSchema(mutableList)),
+			opaque: Setting.String.pipe(Setting.withSchema(anyString)),
+		} satisfies Setting.Fields;
+		expectTypeOf<Setting.Inputs<typeof fields>>().toEqualTypeOf<{
+			readonly format?: "wheel" | "sdist";
+			readonly platforms?: readonly [string, ...Array<string>];
+			readonly tags?: ReadonlyArray<string>;
+			readonly opaque?: string;
+		}>();
+		expectTypeOf<Setting.Decoded<typeof fields>>().toEqualTypeOf<{
+			readonly format?: "wheel" | "sdist";
+			readonly platforms?: readonly [string, ...Array<string>];
+			readonly tags?: Array<string>;
+			readonly opaque?: string;
+		}>();
+	});
+
+	it("lets an override replace a preset's choices with others of the same kind", () => {
+		const preset = {
+			format: Setting.String.pipe(
+				Setting.withSchema(Schema.Literals(["wheel", "sdist"])),
+				Setting.withDefault("wheel"),
+			),
+		} satisfies Setting.Fields;
+		const fields = {
+			...preset,
+			format: preset.format.pipe(Setting.withSchema(Schema.Literals(["wheel", "egg"]))),
+		} satisfies Setting.Fields;
+		expectTypeOf<Setting.Inputs<typeof fields>>().toEqualTypeOf<{
+			readonly format?: "wheel" | "egg";
+		}>();
+		expectTypeOf<Setting.Decoded<typeof fields>>().toEqualTypeOf<{
+			readonly format: "wheel" | "egg";
+		}>();
+	});
+
+	it("refuses a schema whose input is of another kind", () => {
+		// @ts-expect-error A string setting takes a schema that decodes a string.
+		expectTypeOf(Setting.String.pipe(Setting.withSchema(Schema.Number))).not.toBeNever();
+		const yes = Schema.Literals(["yes"]);
+		// @ts-expect-error A flag is written as a boolean.
+		expectTypeOf(Setting.Boolean.pipe(Setting.withSchema(yes))).not.toBeNever();
+		const list = Setting.Array(Setting.String);
+		// @ts-expect-error A list setting takes a schema that decodes a list.
+		expectTypeOf(list.pipe(Setting.withSchema(Schema.String))).not.toBeNever();
+		const format = Setting.String.pipe(Setting.withSchema(Schema.Literals(["wheel", "sdist"])));
+		// @ts-expect-error The default is one of the choices.
+		expectTypeOf(format.pipe(Setting.withDefault("egg"))).not.toBeNever();
 	});
 });
 
@@ -231,6 +353,82 @@ describe("decode", () => {
 					]),
 				);
 			}),
+	);
+});
+
+describe("validators", () => {
+	it.effect("calls a validator on its own `~standard` object, keeping its declared types", () =>
+		Effect.gen(function* () {
+			const field = Setting.String.pipe(Setting.withSchema(prefixed));
+			expect.soft(field.schema).toBe(prefixed);
+			expect.soft(yield* Setting.decode({ field }, { field: "v1" })).toEqual({ field: "v1" });
+			const error = yield* Effect.flip(Setting.decode({ field }, { field: "1" }));
+			expect
+				.soft(error)
+				.toHaveProperty("issues", [{ path: ["field"], message: "Expected v…" }]);
+		}),
+	);
+
+	it.effect("waits for a promise from another realm", () =>
+		Effect.gen(function* () {
+			const field = Setting.String.pipe(Setting.withSchema(otherRealm));
+			const fields = { field, list: Setting.Array(field) };
+			const error = yield* Effect.flip(Setting.decode(fields, { field: "x", list: ["y"] }));
+			expect(error).toHaveProperty("issues", [
+				{ path: ["field"], message: "Refused in another realm" },
+				{ path: ["list", 0], message: "Refused in another realm" },
+			]);
+		}),
+	);
+
+	it.effect("decodes a hole in a sparse list as a missing element", () =>
+		Effect.gen(function* () {
+			const sparse: Array<string> = [];
+			sparse[1] = "linux";
+			const error = yield* Effect.flip(Setting.decode(settings, { platform: sparse }));
+			expect(error).toBeInstanceOf(Setting.SettingInputError);
+			if (!(error instanceof Setting.SettingInputError)) return;
+			expect(error.issues.map((issue) => issue.path)).toEqual([["platform", 0]]);
+		}),
+	);
+
+	it.effect("refuses a sparse default", () =>
+		Effect.gen(function* () {
+			const sparse: Array<string> = [];
+			sparse[1] = "linux";
+			const fields = {
+				platform: Setting.Array(Setting.String).pipe(Setting.withDefault(sparse)),
+			};
+			expect(yield* Effect.flip(Setting.describe(fields))).toBeInstanceOf(
+				Setting.SettingDefinitionError,
+			);
+		}),
+	);
+});
+
+describe("list defaults", () => {
+	it.effect("copies a list default, so changing the array passed in changes no setting", () =>
+		Effect.gen(function* () {
+			const given = ["linux"];
+			const fields = {
+				platform: Setting.Array(Setting.String).pipe(Setting.withDefault(given)),
+			};
+			given.push("windows");
+			const [platform] = yield* Setting.describe(fields);
+			expect.soft(platform?.default).toEqual(["linux"]);
+			expect.soft(yield* Setting.decode(fields, {})).toEqual({ platform: ["linux"] });
+		}),
+	);
+
+	it.effect("shows a list default that cannot be changed", () =>
+		Effect.gen(function* () {
+			const fields = {
+				platform: Setting.Array(Setting.String).pipe(Setting.withDefault(["linux"])),
+			};
+			const [platform] = yield* Setting.describe(fields);
+			expect.soft(platform?.default).toSatisfy(Object.isFrozen);
+			expect.soft(fields.platform.fallback).toSatisfy(Object.isFrozen);
+		}),
 	);
 });
 

@@ -74,6 +74,40 @@ describe("projectRunInputs", () => {
 		}),
 	);
 
+	it.effect("copies only the declared harness options from a wider configuration", () =>
+		Effect.gen(function* () {
+			const config = {
+				...harness,
+				platforms: {
+					_tag: "Targets" as const,
+					targets: [{ os: "linux", cpu: "x64", note: "from a config file" }],
+					raw: ["manylinux_2_28_x86_64"],
+					resolve: () => "not cloneable",
+				},
+				out: "./bundle",
+				json: true,
+				onProgress: () => undefined,
+				layer: Effect.void,
+			};
+			const inputs = yield* projectRunInputs({
+				registration: "pypi",
+				settings: pypi,
+				options,
+				harness: config,
+			});
+			expect(inputs.harness).toStrictEqual({
+				...harness,
+				platforms: {
+					_tag: "Targets",
+					targets: [{ os: "linux", cpu: "x64" }],
+					raw: ["manylinux_2_28_x86_64"],
+				},
+			});
+			expect.soft(inputs.harness.platforms).toSatisfy(Object.isFrozen);
+			expect.soft(Object.isFrozen(config.platforms.raw)).toBe(false);
+		}),
+	);
+
 	it.effect.each(["uv", "constructor"])(
 		"takes the defaults of a registration %s has no options for",
 		(registration) =>
