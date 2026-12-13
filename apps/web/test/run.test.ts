@@ -137,8 +137,11 @@ it("says nothing of the kind after a run that fits", async () => {
 	expect.soft(printed).not.toContain("Out of room in this tab");
 });
 
-/** Runs `packall` with `args`, which the parser refuses before anything is fetched. */
-const runRefused = async (args: ReadonlyArray<string>) => {
+/**
+ * Runs `packall` with `args`, which the parser refuses before anything is
+ * fetched, in a terminal with the variables `env`.
+ */
+const runRefused = async (args: ReadonlyArray<string>, env?: Readonly<Record<string, string>>) => {
 	const fileSystem = new InMemoryFs();
 	await fileSystem.mkdir(HOME, { recursive: true });
 	let stdout = "";
@@ -150,6 +153,7 @@ const runRefused = async (args: ReadonlyArray<string>) => {
 	const result = await run({
 		command: bundleCommand,
 		args,
+		env,
 		fileSystem,
 		cwd: HOME,
 		columns: 80,
@@ -280,14 +284,36 @@ it.each(["0", "-1", "2147483648", "1.5", "9007199254740992", "NaN"])(
 	},
 );
 
-it("exits 2 for a flag the parser refuses, as the installed command does", async () => {
-	const { exitCode, hasRun, stdout, stderr } = await runRefused(["tiny", "--layout", "nonsense"]);
+/** How many times `text` holds `part`. */
+const count = (text: string, part: string) => text.split(part).length - 1;
 
-	expect.soft(exitCode).toBe(2);
-	expect.soft(hasRun).toBe(false);
-	expect.soft(stdout).toContain("USAGE");
-	expect.soft(stderr).toContain('Invalid value for flag --layout: "nonsense"');
-});
+/** Expects the help once and then one error block, all on stderr, with nothing on stdout. */
+const expectUsageOnStderr = ({ stdout, stderr }: { stdout: string; stderr: string }) => {
+	expect.soft(stdout).toBe("");
+	expect.soft(count(stderr, "USAGE")).toBe(1);
+	expect.soft(count(stderr, "ERROR")).toBe(1);
+	expect.soft(stderr.indexOf("USAGE")).toBeLessThan(stderr.indexOf("ERROR"));
+};
+
+it.each([
+	{ args: [], env: undefined, styled: true },
+	{ args: ["--no-color"], env: undefined, styled: false },
+	{ args: [], env: { NO_COLOR: "1" }, styled: false },
+])(
+	"exits 2 with the help and then the error on stderr for a refused flag with $args $env",
+	async ({ args, env, styled }) => {
+		const fetch = vi.fn<typeof globalThis.fetch>();
+		respond = fetch;
+		const result = await runRefused(["tiny", "--layout", "nonsense", ...args], env);
+
+		expect.soft(result.exitCode).toBe(2);
+		expect.soft(result.hasRun).toBe(false);
+		expectUsageOnStderr(result);
+		expect.soft(result.stderr).toContain('Invalid value for flag --layout: "nonsense"');
+		expect.soft(result.stderr.includes("\u001b[")).toBe(styled);
+		expect.soft(fetch).not.toHaveBeenCalled();
+	},
+);
 
 describe.each(["--file", "-f", "--spec-file", "--specs-file", "--npmrc"])(
 	"URLs rejected by %s",
@@ -307,7 +333,7 @@ describe.each(["--file", "-f", "--spec-file", "--specs-file", "--npmrc"])(
 
 				const text = await runRefused([flag, url]);
 				expect.soft(text.exitCode).toBe(2);
-				expect.soft(text.stdout).toContain("USAGE");
+				expectUsageOnStderr(text);
 				expect.soft(text.stderr).toContain("a local file path");
 				expect.soft(text.stdout + text.stderr).not.toContain("FAKE_");
 			},

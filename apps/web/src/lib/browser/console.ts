@@ -50,12 +50,10 @@ const sinkTo = (write: Writer): Sink.Sink<void, string | Uint8Array, never, neve
  * renderer reaches for `Console.log`, and a browser's default console sends
  * that to devtools where nobody watching the page will see it.
  *
- * `log` and `error` are kept apart, and the split is not cosmetic: the
- * framework prints the help document with `log` and the `ERROR` block that
- * follows a bad flag with `error`, which on a real terminal is the difference
- * between `packall --help > help.txt` capturing the help and capturing the
- * complaint as well. Verified against the Node build, which puts 45 lines on
- * stdout and three on stderr for `--nonsense`.
+ * `log` and `error` are kept apart, because they are stdout and stderr: a
+ * requested `--help` or `--version` goes to `log`, while a bad flag's help and
+ * the `ERROR` block after it go to `error`. So `packall --help > help.txt`
+ * captures the help, and `packall --nonsense > out.txt` captures nothing.
  *
  * Built on the real console rather than replacing it, so anything this project
  * does not care about still behaves normally while debugging.
