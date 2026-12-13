@@ -4,13 +4,16 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-// Each package tested, last, after the workspace packages it needs: each
-// ecosystem's package, `cli`, and `registry-npm`, which only re-exports `npm`.
+// Each package tested, last, after the workspace packages it needs: `plugin`,
+// `host`, each ecosystem's package, `cli`, and `registry-npm`, which only
+// re-exports `npm`.
 const installs = [
-	["core", "cli-core", "npm"],
-	["core", "cli-core", "npm", "pypi", "cli"],
-	["core", "cli-core", "npm", "registry-npm"],
-	["core", "cli-core", "pypi"],
+	["core", "plugin"],
+	["core", "plugin", "host"],
+	["core", "plugin", "host", "cli-core", "npm"],
+	["core", "plugin", "host", "cli-core", "npm", "pypi", "cli"],
+	["core", "plugin", "host", "cli-core", "npm", "registry-npm"],
+	["core", "plugin", "host", "cli-core", "pypi"],
 ];
 
 // The shell takes one command line, so a path with a space is quoted here.
