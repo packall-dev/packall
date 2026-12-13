@@ -39,3 +39,61 @@ options, and the browser's own trust store applies.
 
 The service also says what the connection can do: whether a bare `GET` of a registry's root works as a reachability probe, whether every
 response header can be read, and how much of a rejected request survives for a diagnostic.
+
+## Settings
+
+A plugin declares its settings with `Setting`. Each one starts from `Setting.String`,
+`Setting.Boolean`, `Setting.Int`, `Setting.NonNegativeInt` or `Setting.Array`, and takes a default,
+help text, a validator or the secret mark through `pipe`:
+
+```ts
+import * as Schema from "effect/Schema";
+
+import { Setting } from "@packall/plugin";
+
+const network = {
+	retryCount: Setting.NonNegativeInt.pipe(
+		Setting.withDefault(2),
+		Setting.withDescription("Retries after a failed request"),
+	),
+	verifyTls: Setting.Boolean.pipe(Setting.withDefault(true)),
+} satisfies Setting.Fields;
+
+const settings = {
+	...network,
+	retryCount: network.retryCount.pipe(Setting.withDefault(3)),
+	platform: Setting.Array(Setting.String).pipe(Setting.withDescription("Target platforms")),
+	sizeLimit: Setting.String.pipe(
+		Setting.withSchema(Schema.NumberFromString.check(Schema.isFinite())),
+	),
+	token: Setting.String.pipe(Setting.secret),
+} satisfies Setting.Fields;
+```
+
+`network` is a preset: an object of settings that another spreads into its own. Naming a key again
+replaces that setting. Piping the preset's setting, as `retryCount` does here, keeps its validator
+and help text and changes only the default. The preset itself keeps a default of 2.
+
+`Setting.Inputs<typeof settings>` is what a caller writes, and `Setting.Decoded<typeof settings>`
+is what the plugin receives. They differ where a schema transforms: `sizeLimit` is written as the
+string `"025"` and decodes to the number 25. Every input is optional. A decoded setting with a
+default is always present, and one without a default is absent when the caller leaves it out.
+`false`, `0` and `[]` decode as themselves.
+
+`withSchema` takes a Standard Schema validator or an Effect schema that needs no services. It must
+accept what the setting is written as, so a string setting takes a schema that decodes a string.
+
+`Setting.describe` lists the settings as a host shows them: each name, its kebab-case option, its
+serialized type, its help text and its default. It runs no validator, and it leaves out a secret
+setting's default. It fails with `SettingDefinitionError` when two names read as one option, such
+as `retryCount` and `retry-count`. `Setting.decode` checks the same, then fails with
+`SettingInputError` and every issue at once. A secret setting's issue says only that its value is
+invalid.
+
+## Run inputs
+
+A plugin receives two objects for a run, typed as `RunInputs`. `harness` holds the options a host
+shares with every plugin, as `HarnessOptions`: `prod`, `platforms`, `requestTimeoutMs`, `retries`
+and `registryFallback`. `settings` holds only the decoded settings of the plugin's own
+registration. A plugin may read a harness option, ignore it, or declare a setting of its own and
+combine the two.

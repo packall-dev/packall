@@ -261,6 +261,9 @@ importers:
         specifier: workspace:*
         version: link:../plugin
     devDependencies:
+      '@effect/vitest':
+        specifier: 4.1.2
+        version: 4.1.2(effect@4.1.2)(vitest@5.0.0)
       effect:
         specifier: 4.1.2
         version: 4.1.2
@@ -302,6 +305,9 @@ importers:
         specifier: workspace:*
         version: link:../core
     devDependencies:
+      '@effect/vitest':
+        specifier: 4.1.2
+        version: 4.1.2(effect@4.1.2)(vitest@5.0.0)
       effect:
         specifier: 4.1.2
         version: 4.1.2

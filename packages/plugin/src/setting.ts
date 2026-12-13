@@ -1,0 +1,384 @@
+import * as Effect from "effect/Effect";
+import * as Pipeable from "effect/Pipeable";
+import * as Schema from "effect/Schema";
+import type { StandardSchemaV1 } from "effect/StandardSchema";
+
+/** The serialized type of one value, as a command line, a form or a config file writes it. */
+export type Scalar = { readonly type: "string" | "boolean" | "integer" };
+
+/** What a setting's input is written as, known without running its validator. */
+export type Hint = Scalar | { readonly type: "array"; readonly items: Scalar };
+
+/**
+ * One setting a plugin declares.
+ *
+ * `Input` is what a caller writes, and `Output` is what `schema` decodes it
+ * to. A `Defaulted` setting has a `fallback`, so it is always present in
+ * {@link Decoded}.
+ */
+export type Field<
+	Input = unknown,
+	Output = unknown,
+	Defaulted extends boolean = boolean,
+> = Pipeable.Pipeable & {
+	readonly hint: Hint;
+	readonly schema: StandardSchemaV1<Input, Output>;
+	readonly description?: string | undefined;
+	/** A host never shows the value: {@link describe} leaves out the default, and an issue leaves out the validator's message. */
+	readonly secret?: boolean | undefined;
+} & (Defaulted extends true ? { readonly fallback: Input } : { readonly fallback?: undefined });
+
+/**
+ * A plugin's settings, keyed by name. A preset is a `Fields` object that
+ * another spreads into its own. Naming one of its keys again replaces that
+ * setting.
+ */
+export type Fields = { readonly [name: string]: Field };
+
+type Simplify<T> = { [K in keyof T]: T[K] } & {};
+type InputOf<F extends Field> = StandardSchemaV1.InferInput<F["schema"]>;
+type OutputOf<F extends Field> = StandardSchemaV1.InferOutput<F["schema"]>;
+type DefaultedOf<F extends Field> = F extends { readonly fallback: unknown } ? true : false;
+
+/** What a caller writes for `S`. Every setting is optional, defaulted or not. */
+export type Inputs<S extends Fields> = { readonly [K in keyof S]?: InputOf<S[K]> };
+
+/** What a plugin receives for `S`. A setting with a default is always present. */
+export type Decoded<S extends Fields> = Simplify<
+	{
+		readonly [K in keyof S as DefaultedOf<S[K]> extends true ? K : never]: OutputOf<S[K]>;
+	} & {
+		readonly [K in keyof S as DefaultedOf<S[K]> extends true ? never : K]?: OutputOf<S[K]>;
+	}
+>;
+
+/** A setting as a host shows it, read without running a validator. */
+export type Description = {
+	/** The key in {@link Fields}. */
+	readonly name: string;
+	/** `name` in kebab-case, unique among the plugin's settings. */
+	readonly option: string;
+	readonly hint: Hint;
+	readonly description?: string | undefined;
+	readonly secret: boolean;
+	/** The serialized default. Absent for a secret setting. */
+	readonly default?: unknown;
+};
+
+/** One reason an input did not decode. `path` starts with the setting's name. */
+export type Issue = {
+	readonly path: ReadonlyArray<PropertyKey>;
+	readonly message: string;
+};
+
+/** Settings no host can offer, such as two names that read as one option. */
+export class SettingDefinitionError extends Error {
+	readonly _tag = "SettingDefinitionError" as const;
+
+	constructor(
+		/** The settings at fault. */
+		readonly names: ReadonlyArray<string>,
+		message: string,
+	) {
+		super(message);
+		this.name = "SettingDefinitionError";
+	}
+}
+
+/** Input that a plugin's settings do not accept. */
+export class SettingInputError extends Error {
+	readonly _tag = "SettingInputError" as const;
+
+	constructor(
+		readonly issues: ReadonlyArray<Issue>,
+		/** The registration whose settings these are, when a host decoded them. */
+		readonly registration?: string | undefined,
+	) {
+		super(
+			[
+				registration === undefined
+					? "Invalid settings"
+					: `Invalid settings for ${registration}`,
+				...issues.map((issue) => `  ${formatPath(issue.path)}: ${issue.message}`),
+			].join("\n"),
+		);
+		this.name = "SettingInputError";
+	}
+}
+
+function formatPath(path: ReadonlyArray<PropertyKey>): string {
+	let text = "";
+	for (const key of path) {
+		if (typeof key === "number") text += `[${key}]`;
+		else text += text === "" ? String(key) : `.${String(key)}`;
+	}
+	return text === "" ? "(settings)" : text;
+}
+
+type Result<Output> = StandardSchemaV1.Result<Output>;
+
+const make = <Input, Output>(
+	hint: Hint,
+	schema: StandardSchemaV1<Input, Output>,
+): Field<Input, Output, false> => Object.freeze({ ...Pipeable.Prototype, hint, schema });
+
+const scalar = <T>(type: Scalar["type"], schema: Schema.ConstraintCodec<T, T, never, unknown>) =>
+	make({ type }, Schema.toStandardSchemaV1(schema));
+
+const text: Field<string, string, false> = scalar("string", Schema.String);
+const boolean: Field<boolean, boolean, false> = scalar("boolean", Schema.Boolean);
+
+/** An integer. `NaN` and the infinities do not decode. */
+export const Int: Field<number, number, false> = scalar("integer", Schema.Int);
+
+/** An integer of zero or more. */
+export const NonNegativeInt: Field<number, number, false> = scalar(
+	"integer",
+	Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+);
+
+function combine<Output>(results: ReadonlyArray<Result<Output>>): Result<ReadonlyArray<Output>> {
+	const issues = results.flatMap((result, index) =>
+		(result.issues ?? []).map((issue) => ({
+			message: issue.message,
+			path: [index, ...(issue.path ?? [])],
+		})),
+	);
+	if (issues.length > 0) return { issues };
+	return {
+		value: Object.freeze(results.flatMap((result) => (result.issues ? [] : [result.value]))),
+	};
+}
+
+/**
+ * A list of `item`, which a caller writes as an array. Each element decodes
+ * through `item`, and an issue's path starts with the element's index.
+ */
+function array<Input extends string | number | boolean, Output>(
+	item: Field<Input, Output, false>,
+): Field<ReadonlyArray<Input>, ReadonlyArray<Output>, false> {
+	if (item.hint.type === "array" || item.secret === true || item.fallback !== undefined) {
+		throw new TypeError(
+			"Setting.Array takes a scalar setting with no default that is not secret",
+		);
+	}
+	const validate = (
+		value: unknown,
+	): Result<ReadonlyArray<Output>> | Promise<Result<ReadonlyArray<Output>>> => {
+		if (!Array.isArray(value)) return { issues: [{ message: "Expected a list" }] };
+		const results = value.map((entry: unknown) => item.schema["~standard"].validate(entry));
+		const settled = results.flatMap((result) => (result instanceof Promise ? [] : [result]));
+		return settled.length === results.length
+			? combine(settled)
+			: Promise.all(results).then(combine);
+	};
+	return make(
+		{ type: "array", items: item.hint },
+		{ "~standard": { version: 1, vendor: item.schema["~standard"].vendor, validate } },
+	);
+}
+
+export { array as Array, boolean as Boolean, text as String };
+
+/** Sets a setting's help text. */
+export const withDescription =
+	(description: string) =>
+	<F extends Field>(field: F): F =>
+		Object.freeze({ ...field, description });
+
+/**
+ * Sets the serialized default, replacing any earlier one and its type. The
+ * default decodes through the setting's schema, as a caller's input does.
+ */
+export const withDefault =
+	<const Value>(fallback: Value) =>
+	<F extends Field>(
+		field: F & ([Value] extends [InputOf<F>] ? unknown : never),
+	): Field<InputOf<F>, OutputOf<F>, true> =>
+		// oxlint-disable-next-line typescript/consistent-type-assertions -- The parameter's conditional type checked that `fallback` is an input of `F`. Without the cast the result loses `F`'s input and output types.
+		Object.freeze({ ...field, fallback }) as Field<InputOf<F>, OutputOf<F>, true>;
+
+/**
+ * Replaces a setting's validator and keeps its serialized type.
+ *
+ * `schema` is a Standard Schema validator, or an Effect schema that needs no
+ * services. It must accept what the setting's hint says a caller writes: a
+ * string setting takes a schema that decodes a string, such as
+ * `Schema.NumberFromString`.
+ */
+export const withSchema =
+	<Input, Output>(
+		schema:
+			| StandardSchemaV1<Input, Output>
+			| Schema.ConstraintCodec<Output, Input, never, unknown>,
+	) =>
+	<F extends Field>(
+		field: F & ([InputOf<F>] extends [Input] ? unknown : never),
+	): Field<InputOf<F>, Output, DefaultedOf<F>> => {
+		const standard = "~standard" in schema ? schema : Schema.toStandardSchemaV1(schema);
+		const { vendor, validate } = standard["~standard"];
+		const replaced = { ...field, schema: { "~standard": { version: 1, vendor, validate } } };
+		// oxlint-disable-next-line typescript/consistent-type-assertions -- The parameter's conditional type checked that `schema` accepts `F`'s input. Without the cast the result loses that input type and whether `F` has a default.
+		return Object.freeze(replaced) as Field<InputOf<F>, Output, DefaultedOf<F>>;
+	};
+
+/** Marks a setting's value as one a host never shows. */
+export const secret = <F extends Field>(field: F): F => Object.freeze({ ...field, secret: true });
+
+const camelCase = /^[a-z][a-zA-Z0-9]*$/;
+const kebabCase = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)+$/;
+
+function optionFor(name: string): string | undefined {
+	if (kebabCase.test(name)) return name;
+	// Two capitals in a row have no single kebab-case spelling: `retryURL`.
+	if (!camelCase.test(name) || /[A-Z]{2}/.test(name)) return undefined;
+	return name.replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase();
+}
+
+function matchesScalar(value: unknown, hint: Scalar): boolean {
+	switch (hint.type) {
+		case "string":
+			return typeof value === "string";
+		case "boolean":
+			return typeof value === "boolean";
+		case "integer":
+			return Number.isSafeInteger(value);
+	}
+}
+
+function matchesHint(value: unknown, hint: Hint): boolean {
+	if (hint.type !== "array") return matchesScalar(value, hint);
+	return Array.isArray(value) && value.every((entry) => matchesScalar(entry, hint.items));
+}
+
+function definitionError(fields: Fields): SettingDefinitionError | undefined {
+	const byOption = new Map<string, string>();
+	for (const [name, field] of Object.entries(fields)) {
+		const option = optionFor(name);
+		if (option === undefined) {
+			return new SettingDefinitionError(
+				[name],
+				`Setting ${JSON.stringify(name)} is neither camelCase nor kebab-case`,
+			);
+		}
+		const other = byOption.get(option);
+		if (other !== undefined) {
+			return new SettingDefinitionError(
+				[other, name],
+				`Settings ${JSON.stringify(other)} and ${JSON.stringify(name)} both read as ${option}`,
+			);
+		}
+		byOption.set(option, name);
+		if (field.fallback !== undefined && !matchesHint(field.fallback, field.hint)) {
+			return new SettingDefinitionError(
+				[name],
+				`The default of ${JSON.stringify(name)} is not a serialized ${field.hint.type}`,
+			);
+		}
+	}
+	return undefined;
+}
+
+const describeField = ([name, field]: [string, Field]): Description => {
+	const hidden = field.secret === true;
+	return {
+		name,
+		option: optionFor(name) ?? name,
+		hint: field.hint,
+		...(field.description === undefined ? {} : { description: field.description }),
+		secret: hidden,
+		...(hidden || field.fallback === undefined ? {} : { default: field.fallback }),
+	};
+};
+
+/**
+ * The settings as a host shows them, in declaration order.
+ *
+ * Runs no validator. Fails when a name is neither camelCase nor kebab-case,
+ * when two names read as one option, such as `retryCount` and `retry-count`,
+ * or when a default is not of its hint's type.
+ */
+export const describe = (
+	fields: Fields,
+): Effect.Effect<ReadonlyArray<Description>, SettingDefinitionError> => {
+	const error = definitionError(fields);
+	return error === undefined
+		? Effect.succeed(Object.entries(fields).map(describeField))
+		: Effect.fail(error);
+};
+
+const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
+	typeof value === "object" && value !== null && !Array.isArray(value);
+
+const segmentKey = (segment: PropertyKey | StandardSchemaV1.PathSegment): PropertyKey =>
+	typeof segment === "object" ? segment.key : segment;
+
+const settle = <Output>(
+	pending: Result<Output> | Promise<Result<Output>>,
+): Effect.Effect<Result<Output>> =>
+	pending instanceof Promise ? Effect.promise(() => pending) : Effect.succeed(pending);
+
+/** One setting decoded from what the caller wrote for it, or from its default. */
+const decodeField = (
+	name: string,
+	field: Field,
+	explicit: unknown,
+): Effect.Effect<
+	| { readonly value: unknown; readonly issues?: undefined }
+	| { readonly issues: ReadonlyArray<Issue> }
+	| undefined
+> => {
+	const value = explicit === undefined ? field.fallback : explicit;
+	if (value === undefined) return Effect.succeed(undefined);
+	const prefix = explicit === undefined ? "Invalid default: " : "";
+	return Effect.map(settle(field.schema["~standard"].validate(value)), (result) =>
+		result.issues === undefined
+			? result
+			: {
+					issues: result.issues.map((issue) => ({
+						path: [name, ...(issue.path ?? []).map(segmentKey)],
+						message: prefix + (field.secret === true ? "Invalid value" : issue.message),
+					})),
+				},
+	);
+};
+
+/**
+ * Decodes what a caller wrote for `fields`.
+ *
+ * A setting that is absent or `undefined` takes its default, and one without
+ * a default is absent from the result. Every other value decodes, `false`,
+ * `0` and `[]` included. Fails with every issue at once, including one for
+ * each key `fields` does not declare. A secret setting's issue says only that
+ * its value is invalid.
+ */
+export const decode = <S extends Fields>(
+	fields: S,
+	input: unknown,
+): Effect.Effect<Decoded<S>, SettingDefinitionError | SettingInputError> =>
+	Effect.gen(function* () {
+		const definition = definitionError(fields);
+		if (definition !== undefined) return yield* Effect.fail(definition);
+		const given = input === undefined ? {} : input;
+		if (!isRecord(given)) {
+			return yield* Effect.fail(
+				new SettingInputError([{ path: [], message: "Expected an object of settings" }]),
+			);
+		}
+		const issues: Array<Issue> = Object.keys(given).flatMap((key) =>
+			Object.hasOwn(fields, key) ? [] : [{ path: [key], message: "Unknown setting" }],
+		);
+		const decoded: Record<string, unknown> = {};
+		for (const [name, field] of Object.entries(fields)) {
+			const result = yield* decodeField(
+				name,
+				field,
+				Object.hasOwn(given, name) ? given[name] : undefined,
+			);
+			if (result?.issues !== undefined) issues.push(...result.issues);
+			else if (result !== undefined) decoded[name] = result.value;
+		}
+		if (issues.length > 0) return yield* Effect.fail(new SettingInputError(issues));
+		// oxlint-disable-next-line typescript/consistent-type-assertions -- Each key of `fields` decoded through its own schema above, which TypeScript cannot follow through a loop over `Object.entries`.
+		return Object.freeze(decoded) as Decoded<S>;
+	});

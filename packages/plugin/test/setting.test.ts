@@ -1,0 +1,317 @@
+import { describe, expect, expectTypeOf, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import type { StandardSchemaV1 } from "effect/StandardSchema";
+
+import { Setting } from "../src/index.js";
+
+// Validates asynchronously and exposes nothing a host could inspect.
+const pythonVersion: StandardSchemaV1<string, string> = {
+	"~standard": {
+		version: 1,
+		vendor: "example",
+		validate: async (value) =>
+			typeof value === "string" && /^3\.\d+$/.test(value)
+				? { value }
+				: { issues: [{ message: "Use a Python version such as 3.12" }] },
+	},
+};
+
+const network = {
+	retryCount: Setting.NonNegativeInt.pipe(
+		Setting.withDefault(2),
+		Setting.withDescription("Retries after a failed request"),
+	),
+	verifyTls: Setting.Boolean.pipe(
+		Setting.withDefault(true),
+		Setting.withDescription("Verify the server certificate"),
+	),
+} satisfies Setting.Fields;
+
+const settings = {
+	...network,
+	retryCount: network.retryCount.pipe(Setting.withDefault(3)),
+	python: Setting.String.pipe(
+		Setting.withSchema(pythonVersion),
+		Setting.withDescription("Target Python version"),
+	),
+	platform: Setting.Array(Setting.String).pipe(Setting.withDescription("Target platforms")),
+	sizeLimit: Setting.String.pipe(
+		Setting.withSchema(Schema.NumberFromString.check(Schema.isFinite())),
+		Setting.withDescription("Size limit in MB, entered as text"),
+	),
+	token: Setting.String.pipe(
+		Setting.secret,
+		Setting.withDescription("Credential supplied separately"),
+	),
+} satisfies Setting.Fields;
+
+describe("types", () => {
+	it("separates what a caller writes from what a plugin receives", () => {
+		expectTypeOf<Setting.Inputs<typeof settings>>().toEqualTypeOf<{
+			readonly retryCount?: number;
+			readonly verifyTls?: boolean;
+			readonly python?: string;
+			readonly platform?: ReadonlyArray<string>;
+			readonly sizeLimit?: string;
+			readonly token?: string;
+		}>();
+		expectTypeOf<Setting.Decoded<typeof settings>>().toEqualTypeOf<{
+			readonly retryCount: number;
+			readonly verifyTls: boolean;
+			readonly python?: string;
+			readonly platform?: ReadonlyArray<string>;
+			readonly sizeLimit?: number;
+			readonly token?: string;
+		}>();
+	});
+
+	it("keeps a default across a later schema and a schema across a later default", () => {
+		const fields = {
+			schemaLast: Setting.String.pipe(
+				Setting.withDefault("1"),
+				Setting.withSchema(Schema.NumberFromString),
+			),
+			defaultLast: Setting.String.pipe(
+				Setting.withSchema(Schema.NumberFromString),
+				Setting.withDefault("1"),
+			),
+		} satisfies Setting.Fields;
+		expectTypeOf<Setting.Decoded<typeof fields>>().toEqualTypeOf<{
+			readonly schemaLast: number;
+			readonly defaultLast: number;
+		}>();
+	});
+
+	it("refuses a default or a schema the serialized type does not allow", () => {
+		// @ts-expect-error A count is written as a number.
+		expectTypeOf(Setting.Int.pipe(Setting.withDefault("3"))).not.toBeNever();
+		// @ts-expect-error `NumberFromString` decodes a string, and a count is written as a number.
+		expectTypeOf(Setting.Int.pipe(Setting.withSchema(Schema.NumberFromString))).not.toBeNever();
+	});
+
+	it("refuses an element that is a list, has a default or is secret", () => {
+		expect
+			.soft(() =>
+				// @ts-expect-error An array holds scalars.
+				Setting.Array(Setting.Array(Setting.String)),
+			)
+			.toThrow(TypeError);
+		expect
+			.soft(() =>
+				// @ts-expect-error An element has no default of its own.
+				Setting.Array(Setting.String.pipe(Setting.withDefault("x"))),
+			)
+			.toThrow(TypeError);
+		expect.soft(() => Setting.Array(Setting.String.pipe(Setting.secret))).toThrow(TypeError);
+	});
+});
+
+describe("presets", () => {
+	it.effect("leaves a preset as it was when a spread overrides one of its settings", () =>
+		Effect.gen(function* () {
+			expect.soft(network.retryCount.fallback).toBe(2);
+			expect.soft(settings.retryCount.fallback).toBe(3);
+			expect.soft(settings.retryCount.description).toBe("Retries after a failed request");
+			expect
+				.soft(yield* Setting.decode(network, {}))
+				.toEqual({ retryCount: 2, verifyTls: true });
+		}),
+	);
+
+	it.effect("decodes an overriding setting through the setting it replaced", () =>
+		Effect.gen(function* () {
+			const error = yield* Effect.flip(Setting.decode(settings, { retryCount: -1 }));
+			expect(error).toBeInstanceOf(Setting.SettingInputError);
+		}),
+	);
+});
+
+describe("decode", () => {
+	it.effect("leaves out a setting that is omitted and has no default", () =>
+		Effect.gen(function* () {
+			const decoded = yield* Setting.decode(settings, {});
+			expect.soft(decoded).toEqual({ retryCount: 3, verifyTls: true });
+			expect.soft(Object.keys(decoded)).toEqual(["retryCount", "verifyTls"]);
+		}),
+	);
+
+	it.effect("treats `undefined` as omitted", () =>
+		Effect.gen(function* () {
+			expect(
+				yield* Setting.decode(settings, { retryCount: undefined, python: undefined }),
+			).toEqual({
+				retryCount: 3,
+				verifyTls: true,
+			});
+		}),
+	);
+
+	it.effect("keeps false, zero and an empty list", () =>
+		Effect.gen(function* () {
+			expect(
+				yield* Setting.decode(settings, { retryCount: 0, verifyTls: false, platform: [] }),
+			).toEqual({ retryCount: 0, verifyTls: false, platform: [] });
+		}),
+	);
+
+	it.effect("decodes through a transformation and keeps a string a string", () =>
+		Effect.gen(function* () {
+			const decoded = yield* Setting.decode(settings, { sizeLimit: "025", python: "3.10" });
+			expect.soft(decoded.sizeLimit).toBe(25);
+			expect.soft(decoded.python).toBe("3.10");
+		}),
+	);
+
+	it.effect("keeps the order of a list and transforms each element", () =>
+		Effect.gen(function* () {
+			const sizes = {
+				size: Setting.Array(
+					Setting.String.pipe(Setting.withSchema(Schema.NumberFromString)),
+				),
+			};
+			const decoded = yield* Setting.decode(sizes, { size: ["2", "1"] });
+			expect.soft(decoded.size).toEqual([2, 1]);
+			expect.soft(Object.isFrozen(decoded.size)).toBe(true);
+		}),
+	);
+
+	it.effect("reports every issue at once, with the path to each", () =>
+		Effect.gen(function* () {
+			const error = yield* Effect.flip(
+				Setting.decode(settings, {
+					retryCount: -1,
+					platform: ["linux", 3],
+					python: "latest",
+					platforms: ["linux"],
+				}),
+			);
+			expect(error).toBeInstanceOf(Setting.SettingInputError);
+			if (!(error instanceof Setting.SettingInputError)) return;
+			expect(error.issues.map((issue) => issue.path)).toEqual([
+				["platforms"],
+				["retryCount"],
+				["python"],
+				["platform", 1],
+			]);
+			expect.soft(error.issues[0]?.message).toBe("Unknown setting");
+			expect.soft(error.issues[2]?.message).toBe("Use a Python version such as 3.12");
+			expect.soft(error.message).toContain("platform[1]: ");
+		}),
+	);
+
+	it.effect("says only that a secret is invalid", () =>
+		Effect.gen(function* () {
+			const error = yield* Effect.flip(Setting.decode(settings, { token: 12_345 }));
+			expect(error).toBeInstanceOf(Setting.SettingInputError);
+			if (!(error instanceof Setting.SettingInputError)) return;
+			expect.soft(error.issues).toEqual([{ path: ["token"], message: "Invalid value" }]);
+			expect.soft(error.message).not.toContain("12345");
+		}),
+	);
+
+	it.effect("reports a default its schema refuses as the default's issue", () =>
+		Effect.gen(function* () {
+			const fields = { retryCount: Setting.NonNegativeInt.pipe(Setting.withDefault(-1)) };
+			const error = yield* Effect.flip(Setting.decode(fields, {}));
+			expect(error).toBeInstanceOf(Setting.SettingInputError);
+			if (!(error instanceof Setting.SettingInputError)) return;
+			expect(error.issues[0]?.message).toMatch(/^Invalid default: /);
+		}),
+	);
+
+	it.effect.each([null, "retry-count=3", ["retryCount"]])(
+		"refuses %j in place of an object",
+		(input) =>
+			Effect.gen(function* () {
+				const error = yield* Effect.flip(Setting.decode(settings, input));
+				expect(error).toEqual(
+					new Setting.SettingInputError([
+						{ path: [], message: "Expected an object of settings" },
+					]),
+				);
+			}),
+	);
+});
+
+describe("descriptions", () => {
+	it.effect("shows each setting under its kebab-case option, in declaration order", () =>
+		Effect.gen(function* () {
+			const described = yield* Setting.describe(settings);
+			expect(described.map(({ name, option }) => [name, option])).toEqual([
+				["retryCount", "retry-count"],
+				["verifyTls", "verify-tls"],
+				["python", "python"],
+				["platform", "platform"],
+				["sizeLimit", "size-limit"],
+				["token", "token"],
+			]);
+		}),
+	);
+
+	it.effect("states the serialized type and default without running a validator", () =>
+		Effect.gen(function* () {
+			const described = yield* Setting.describe(settings);
+			expect.soft(described[0]).toEqual({
+				name: "retryCount",
+				option: "retry-count",
+				hint: { type: "integer" },
+				description: "Retries after a failed request",
+				secret: false,
+				default: 3,
+			});
+			expect.soft(described[3]?.hint).toEqual({ type: "array", items: { type: "string" } });
+		}),
+	);
+
+	it.effect("leaves out a secret's default", () =>
+		Effect.gen(function* () {
+			const fields = {
+				token: Setting.String.pipe(Setting.withDefault("hunter2"), Setting.secret),
+			};
+			const [token] = yield* Setting.describe(fields);
+			expect.soft(token?.secret).toBe(true);
+			expect.soft(token).not.toHaveProperty("default");
+			expect.soft(JSON.stringify(token)).not.toContain("hunter2");
+		}),
+	);
+});
+
+describe("names", () => {
+	it.effect.each<{ readonly fields: Setting.Fields; readonly names: ReadonlyArray<string> }>([
+		{
+			fields: { retryCount: Setting.Int, "retry-count": Setting.Int },
+			names: ["retryCount", "retry-count"],
+		},
+		{ fields: { retryURL: Setting.String }, names: ["retryURL"] },
+		{ fields: { Retry: Setting.Int }, names: ["Retry"] },
+		{ fields: { retry_count: Setting.Int }, names: ["retry_count"] },
+	])("refuses $names", ({ fields, names }) =>
+		Effect.gen(function* () {
+			const described = yield* Effect.flip(Setting.describe(fields));
+			const decoded = yield* Effect.flip(Setting.decode(fields, {}));
+			expect.soft(described).toBeInstanceOf(Setting.SettingDefinitionError);
+			expect.soft(described).toEqual(decoded);
+			expect.soft(described).toHaveProperty("names", names);
+		}),
+	);
+
+	it.effect("accepts a spread that names a key again, which replaces it", () =>
+		Effect.gen(function* () {
+			const fields = { ...network, retryCount: Setting.Int } satisfies Setting.Fields;
+			expect((yield* Setting.describe(fields)).map((field) => field.name)).toEqual([
+				"retryCount",
+				"verifyTls",
+			]);
+		}),
+	);
+
+	it.effect("refuses a default that does not serialize as its hint", () =>
+		Effect.gen(function* () {
+			const fields = { limit: Setting.Int.pipe(Setting.withDefault(Number.NaN)) };
+			expect(yield* Effect.flip(Setting.describe(fields))).toBeInstanceOf(
+				Setting.SettingDefinitionError,
+			);
+		}),
+	);
+});
