@@ -456,6 +456,23 @@ const decodeField = (
 	);
 };
 
+/** What a caller wrote, as an object of settings. Nothing written reads as no settings. */
+const settingsOf = (
+	input: unknown,
+): Effect.Effect<Readonly<Record<string, unknown>>, SettingInputError> => {
+	const given = input === undefined ? {} : input;
+	return isRecord(given)
+		? Effect.succeed(given)
+		: Effect.fail(
+				new SettingInputError([{ path: [], message: "Expected an object of settings" }]),
+			);
+};
+
+const unknownSettings = (fields: Fields, given: Readonly<Record<string, unknown>>): Array<Issue> =>
+	Object.keys(given).flatMap((key) =>
+		Object.hasOwn(fields, key) ? [] : [{ path: [key], message: "Unknown setting" }],
+	);
+
 /**
  * Decodes what a caller wrote for `fields`.
  *
@@ -473,15 +490,8 @@ export const decode = <S extends Fields>(
 	Effect.gen(function* () {
 		const definition = definitionError(fields);
 		if (definition !== undefined) return yield* Effect.fail(definition);
-		const given = input === undefined ? {} : input;
-		if (!isRecord(given)) {
-			return yield* Effect.fail(
-				new SettingInputError([{ path: [], message: "Expected an object of settings" }]),
-			);
-		}
-		const issues: Array<Issue> = Object.keys(given).flatMap((key) =>
-			Object.hasOwn(fields, key) ? [] : [{ path: [key], message: "Unknown setting" }],
-		);
+		const given = yield* settingsOf(input);
+		const issues = unknownSettings(fields, given);
 		// Without a prototype, an omitted setting named `toString` reads as absent.
 		const decoded: Record<string, unknown> = Object.create(null);
 		for (const [name, field] of Object.entries(fields)) {
