@@ -16,6 +16,7 @@ const windowsDevice = regex(
 const unsafeCharacters = regex("[\\\\\\p{Cc}\\p{Cs}]", "u");
 const drivePrefix = regex("^[a-z]:", "i");
 const windowsCharacters = regex('[<>:"|?*]|[. ]$');
+const ignorable = regex("\\p{Default_Ignorable_Code_Point}", "gu");
 
 export const checkRelative = (relative: string, basename = false, windows = false): void => {
 	const parts = relative.split("/");
@@ -43,6 +44,25 @@ const conflict = (...paths: string[]) =>
 		problem: OutputProblem.NameConflict,
 	});
 
+// Lowercase first so both ß and ẞ expand to SS.
+const fold = (name: string) => name.toLowerCase().toUpperCase().normalize("NFD");
+
+// Some volumes ignore format characters. Greek subscript iota can expand
+// on either side of another combining mark depending on normalization order.
+const aliasKeys = (name: string) => {
+	const composed = fold(name.normalize());
+	const decomposed = fold(name.replace(ignorable, "").normalize("NFD"));
+	return composed === decomposed ? [composed] : [composed, decomposed];
+};
+
+const recordSpelling = (spellings: Map<string, Set<string>>, name: string) => {
+	for (const key of aliasKeys(name)) {
+		const seen = spellings.get(key);
+		if (seen === undefined) spellings.set(key, new Set([name]));
+		else seen.add(name);
+	}
+};
+
 // Folding only finds candidates. Whether two spellings alias is up to the filesystem.
 export const possibleAliases = (paths: readonly string[]) => {
 	const spellings = new Map<string, Set<string>>();
@@ -50,11 +70,7 @@ export const possibleAliases = (paths: readonly string[]) => {
 		let prefix = "";
 		for (const part of path.split("/")) {
 			prefix = prefix === "" ? part : `${prefix}/${part}`;
-			// Lowercase first so both ß and ẞ expand to SS before comparison.
-			const key = prefix.normalize().toLowerCase().toUpperCase().normalize();
-			const seen = spellings.get(key);
-			if (seen === undefined) spellings.set(key, new Set([prefix]));
-			else seen.add(prefix);
+			recordSpelling(spellings, prefix);
 		}
 	}
 	return [...spellings.values()].filter((set) => set.size > 1);
@@ -86,13 +102,16 @@ export const checkAliases = (directory: string, paths: readonly string[]) =>
 			if (candidates.length === 0) return;
 			const fs = yield* FileSystem.FileSystem;
 			const path = yield* Path.Path;
-			const parent = yield* existingDirectory(directory);
+			const { parent } = yield* existingDirectory(directory);
 			const scratch = yield* fs.makeTempDirectoryScoped({
 				directory: parent,
 				prefix: "packall-names-",
 			});
+			const probed = new Set<string>();
 			for (const group of candidates) {
 				for (const name of group) {
+					if (probed.has(name)) continue;
+					probed.add(name);
 					const probe = path.join(scratch, ...name.split("/"));
 					if (yield* fs.exists(probe)) {
 						return yield* Effect.fail(conflict(...group));
@@ -117,12 +136,39 @@ const linkInfo = (fs: FileSystem.FileSystem, file: string) =>
 			),
 		);
 
+// Without lstat a missing name can alias a dangling link. A listed spelling
+// that resolves, on the other hand, is a distinct entry on a sensitive volume.
+const listedLink = (fs: FileSystem.FileSystem, path: Path.Path) => {
+	const entries = new Map<string, Map<string, Set<string>>>();
+	return (missing: string) =>
+		Effect.gen(function* () {
+			const parent = path.dirname(missing);
+			let names = entries.get(parent);
+			if (names === undefined) {
+				names = new Map();
+				for (const name of yield* fs.readDirectory(parent)) recordSpelling(names, name);
+				entries.set(parent, names);
+			}
+			const basename = path.basename(missing);
+			for (const key of aliasKeys(basename)) {
+				for (const name of names.get(key) ?? []) {
+					if (name === basename || !(yield* fs.exists(path.join(parent, name))))
+						return true;
+				}
+			}
+			return false;
+		});
+};
+
 // Keep relative paths relative. Only the filesystem knows the browser shell's cwd.
 const existingDirectory = (directory: string) =>
 	Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
 		let parent = path.normalize(directory);
+		// A trailing separator makes POSIX lstat follow the last link.
+		if (parent.endsWith(path.sep) && parent !== path.parse(parent).root)
+			parent = parent.slice(0, -1);
 		let missing: string | undefined;
 		while (!(yield* fs.exists(parent))) {
 			const next = path.dirname(parent);
@@ -139,12 +185,12 @@ const existingDirectory = (directory: string) =>
 		if (missing !== undefined) {
 			const dangling =
 				(yield* linkInfo(fs, parent)) === undefined
-					? (yield* fs.readDirectory(parent)).includes(path.basename(missing))
+					? yield* listedLink(fs, path)(missing)
 					: (yield* linkInfo(fs, missing)) !== undefined;
 			if (dangling)
 				return yield* Effect.fail(new OutputError(missing, "broken output directory link"));
 		}
-		return parent;
+		return { parent, missing };
 	});
 
 // The browser's noop lstat returns NotFound for every entry. Its stat and
@@ -155,7 +201,7 @@ const inspectChildren = (fs: FileSystem.FileSystem, path: Path.Path, directory: 
 			return (file: string) => linkInfo(fs, file);
 		}
 		const root = yield* fs.realPath(directory);
-		const entries = new Map<string, Set<string>>();
+		const dangling = listedLink(fs, path);
 		return (file: string, relative: string) =>
 			Effect.gen(function* () {
 				if (yield* fs.exists(file)) {
@@ -167,13 +213,7 @@ const inspectChildren = (fs: FileSystem.FileSystem, path: Path.Path, directory: 
 					}
 					return yield* fs.stat(file);
 				}
-				const parent = path.dirname(file);
-				let names = entries.get(parent);
-				if (names === undefined) {
-					names = new Set(yield* fs.readDirectory(parent));
-					entries.set(parent, names);
-				}
-				if (names.has(path.basename(file))) {
+				if (yield* dangling(file)) {
 					return yield* Effect.fail(new OutputError(file, "broken destination link"));
 				}
 				return undefined;
@@ -189,12 +229,13 @@ export const checkOutputTree = (directory: string, paths: readonly string[]) =>
 	Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
-		if ((yield* existingDirectory(directory)) !== path.normalize(directory)) return;
-		const inspect = yield* inspectChildren(fs, path, directory);
+		const { parent, missing } = yield* existingDirectory(directory);
+		if (missing !== undefined) return;
+		const inspect = yield* inspectChildren(fs, path, parent);
 		const checked = new Map<string, boolean>();
 		const checkPath = (relative: string) =>
 			Effect.gen(function* () {
-				let current = directory;
+				let current = parent;
 				const parts = relative.split("/");
 				for (const [i, part] of parts.entries()) {
 					current = path.join(current, part);

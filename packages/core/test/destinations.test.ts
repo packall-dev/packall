@@ -112,13 +112,21 @@ it.each([
 	["Kit.whl", "kit.whl"],
 	["ß.whl", "ẞ.whl"],
 	["ᾀ.whl", "ᾈ.whl"],
+	["kit.whl", "ki\u200bt.whl"],
+	["ᾳ\u0308.whl", "α\u0308ι.whl"],
 	["é", "e\u0301"],
 	["Store", "store/data"],
 ])(
 	"checks %s and %s on the destination volume without creating the missing output",
 	async (first, second) => {
 		const sensitive = volume((path) => path);
-		const aliasing = volume((path) => path.normalize().toLowerCase());
+		const aliasing = volume((path) =>
+			path
+				.replaceAll("\u200b", "")
+				.replaceAll("ᾳ\u0308", "α\u0308ι")
+				.normalize()
+				.toLowerCase(),
+		);
 		await sensitive.check([first, second]);
 		await expect(aliasing.check([first, second])).rejects.toThrow(OutputError);
 		for (const target of [sensitive, aliasing]) {
@@ -128,11 +136,75 @@ it.each([
 	},
 );
 
+it("covers both Greek iota expansions without probing the same spelling twice", async () => {
+	const sensitive = volume((name) => name);
+	const uppercasing = volume((name) => name.toUpperCase().toLowerCase());
+	const names = ["ᾳ\u0308", "αι\u0308", "α\u0308ι"];
+	await sensitive.check(names);
+	await expect(uppercasing.check(names.slice(0, 2))).rejects.toThrow(OutputError);
+});
+
 it("makes no probe for unrelated names", async () => {
 	const target = volume((path) => path);
 	await target.check(["kit/a.whl", "kit/b.whl"]);
 	expect(target.probes).toEqual([]);
 });
+
+it("inspects a broken POSIX root without its trailing slash and preserves /", async () => {
+	const noop = FileSystem.makeNoop({});
+	const layer = Layer.mergeAll(
+		Path.layer,
+		FileSystem.layerNoop({
+			exists: (name) => Effect.succeed(name === "/"),
+			stat: () => directoryInfo,
+			lstat: (name) => {
+				if (name === "/") return directoryInfo;
+				if (name === "/broken")
+					return Effect.map(directoryInfo, (info) => ({
+						...info,
+						type: "SymbolicLink" as const,
+					}));
+				return noop.lstat(name);
+			},
+		}),
+	);
+	const check = (dir: string, name: string) =>
+		Effect.runPromise(checkOutputTree(dir, [name]).pipe(Effect.provide(layer)));
+	await check("/", "missing");
+	await expect(check("/", "broken")).rejects.toThrow(OutputError);
+	await expect(check("/broken///", "file")).rejects.toThrow(OutputError);
+});
+
+it.each([
+	["Wheel.whl", "wheel.whl"],
+	["ki\u200bt.whl", "kit.whl"],
+	["e\u0301", "é"],
+])(
+	"checks a listed %s for a dangling link before writing %s without lstat",
+	async (listed, requested) => {
+		const check = (directory: string, name: string, live = false) => {
+			const layer = Layer.mergeAll(
+				Path.layer,
+				FileSystem.layerNoop({
+					stat: () => directoryInfo,
+					realPath: (file) => Effect.succeed(file),
+					exists: (file) =>
+						Effect.succeed(file === "/home" || (live && file === "/home/" + listed)),
+					readDirectory: () => Effect.succeed([listed]),
+				}),
+			);
+			return Effect.runPromise(
+				checkOutputTree(directory, [name]).pipe(Effect.provide(layer)),
+			);
+		};
+		await expect(check("/home", requested)).rejects.toThrow(OutputError);
+		await expect(check("/home", requested + "/child")).rejects.toThrow(OutputError);
+		await expect(check("/home/" + requested + "/new", "file")).rejects.toThrow(OutputError);
+		await check("/home", requested, true);
+		await check("/home/" + requested, "file", true);
+		await check("/home", "unrelated");
+	},
+);
 
 it("removes the private probe when interrupted", async () => {
 	let active = false;

@@ -97,10 +97,14 @@ describe("engine inventories", () => {
 		}),
 	);
 
-	it.effect("stages distinct payloads in separate slots for possible Unicode aliases", () =>
+	it.effect.each([
+		{ first: "ß.whl", second: "ẞ.whl" },
+		{ first: "kit.whl", second: "ki\u200bt.whl" },
+		{ first: "ᾳ\u0308.whl", second: "α\u0308ι.whl" },
+	])("stages possible aliases $first and $second in separate slots", ({ first, second }) =>
 		Effect.gen(function* () {
 			const { service } = makeFakeRegistry({
-				a: { "1.0.0": { files: [{ filename: "ß.whl" }, { filename: "ẞ.whl" }] } },
+				a: { "1.0.0": { files: [{ filename: first }, { filename: second }] } },
 			});
 			const { staged } = yield* stageInventories([parseSpec("a@1.0.0")], {
 				...defaultBundleOptions,

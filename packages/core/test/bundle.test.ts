@@ -1613,6 +1613,7 @@ describe("bundle — projected destinations", () => {
 		["file", ""],
 		["file", "child"],
 		["broken", ""],
+		["broken", "/"],
 		["broken", "child"],
 	])("rejects a %s root before staging or downloading into %s", async (kind, child) => {
 		const out = join(workDir, "out");
