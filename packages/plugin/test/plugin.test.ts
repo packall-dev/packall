@@ -146,6 +146,26 @@ describe("Plugin.make", () => {
 		expect(validate).not.toHaveBeenCalled();
 	});
 
+	it("refuses settings that would disappear from the decoded inputs", () => {
+		const key = Symbol("limit");
+		const limit = Setting.String.pipe(Setting.withDefault("3"));
+		const hidden = Object.defineProperty({ limit }, "limit", { enumerable: false });
+		expect(() => Plugin.make({ ...manager, settings: { [key]: limit } })).toThrow(
+			/enumerable string/,
+		);
+		expect(() => Plugin.make({ ...manager, settings: hidden })).toThrow(/enumerable string/);
+	});
+
+	it.each(["demo", ":dummy", "demo:dummy"])(
+		"keeps URL credentials out of metadata %#",
+		(credentials) => {
+			const documentation = `https://${credentials}@example.org/help`;
+			expect(() => Plugin.make({ ...manager, documentation })).toThrow(
+				/^Expected an HTTP or HTTPS documentation URL without credentials for "my-manager"$/,
+			);
+		},
+	);
+
 	it("rejects a mixed definition even through a variable", () => {
 		const both = { ...engine, ...manager };
 		// @ts-expect-error the engine cannot supply a manager hook

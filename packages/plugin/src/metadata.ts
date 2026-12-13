@@ -22,6 +22,7 @@ export type Details = {
 	readonly id: string;
 	readonly version: string;
 	readonly description: string;
+	/** A public HTTP or HTTPS URL without credentials. */
 	readonly documentation?: string;
 	readonly examples?: readonly string[];
 	readonly capabilities?: readonly string[];
@@ -104,18 +105,21 @@ const harnessKeys = [
 	"registryFallback",
 ] satisfies (keyof HarnessOptions)[];
 
+function publicLink(value: string) {
+	if (!nonempty(value) || !/^https?:\/\//.test(value) || !URL.canParse(value)) return false;
+	const url = new URL(value);
+	return url.username === "" && url.password === "";
+}
+
 export function detailsOf(details: Details, settings: Setting.Fields, kind: "engine" | "manager") {
 	const { id, version, description, documentation } = details;
 	validateId(id, "implementation ID");
 	if (!nonempty(version)) throw new TypeError(`Missing version for "${id}"`);
 	if (!nonempty(description)) throw new TypeError(`Missing description for "${id}"`);
-	if (
-		documentation !== undefined &&
-		(!nonempty(documentation) ||
-			!URL.canParse(documentation) ||
-			!/^https?:\/\//.test(documentation))
-	) {
-		throw new TypeError(`Expected an HTTP or HTTPS documentation URL for "${id}"`);
+	if (documentation !== undefined && !publicLink(documentation)) {
+		throw new TypeError(
+			`Expected an HTTP or HTTPS documentation URL without credentials for "${id}"`,
+		);
 	}
 	const capabilities = list(details.capabilities, "capabilities");
 	for (const name of capabilities) validateId(name, "capability");
@@ -193,9 +197,11 @@ export function settingsOf(settings: Setting.Fields = {}): Setting.Fields {
 	) {
 		throw new TypeError("Expected a record of settings");
 	}
+	const entries = Object.entries(settings);
+	if (entries.length !== Reflect.ownKeys(settings).length) {
+		throw new TypeError("Setting names must be enumerable string keys");
+	}
 	return Object.freeze(
-		Object.fromEntries(
-			Object.entries(settings).map(([name, field]) => [name, snapshotField(name, field)]),
-		),
+		Object.fromEntries(entries.map(([name, field]) => [name, snapshotField(name, field)])),
 	);
 }

@@ -30,19 +30,20 @@ type Registration<Name extends string, P extends Plugin.Any> = {
 	readonly plugin: P;
 };
 
-// Only a definite match removes the original plugin's services. A dynamic
-// target can select either implementation.
+// A literal key requires a property. A template like `py-${string}` only
+// creates an index signature, even when it absorbs another name in a union.
+type SingleName<Name extends string> =
+	{} extends Record<Name, unknown> ? false : IsUnion<Name> extends false ? true : false;
+
 type Active<E extends Entry, Overrides extends readonly Override[]> = Overrides extends readonly [
 	infer First extends Override,
 	...infer Rest extends readonly Override[],
 ]
 	? [E[0] & First[0]] extends [never]
 		? Active<E, Rest>
-		: true extends IsUnion<E[0] | First[0]>
-			? First[1] | Active<E, Rest>
-			: string extends E[0] | First[0]
-				? First[1] | Active<E, Rest>
-				: First[1]
+		: SingleName<E[0] | First[0]> extends true
+			? First[1]
+			: First[1] | Active<E, Rest>
 	: E[1] | Overrides[number][1];
 
 type OverridesOf<C extends Config> = C extends {
@@ -90,6 +91,23 @@ function validateEntry(entry: Entry, override: boolean) {
 		throw new TypeError(`Expected a plugin from Plugin.make for "${name}"`);
 }
 
+function registrationOptions(name: string, options: Options) {
+	if (
+		!Predicate.isObject(options) ||
+		Object.prototype.toString.call(options) !== "[object Object]" ||
+		Reflect.ownKeys(options).some((key) => key !== "aliases" && key !== "experimental")
+	) {
+		throw new TypeError(`Invalid registration options for "${name}"`);
+	}
+	const { aliases = [], experimental = false } = options;
+	if (!Array.isArray(aliases) || typeof experimental !== "boolean") {
+		throw new TypeError(
+			`Expected a list of aliases and a boolean experimental flag for "${name}"`,
+		);
+	}
+	return { aliases: Object.freeze([...aliases]), experimental };
+}
+
 function registrationsOf(entries: readonly Entry[]) {
 	if (!Array.isArray(entries)) throw new TypeError("Expected a list of plugins");
 	const names = new Set<string>();
@@ -98,20 +116,9 @@ function registrationsOf(entries: readonly Entry[]) {
 		validateEntry(entry, false);
 		const [name, plugin, options = {}] = entry;
 		claim(names, name);
-		if (
-			!Predicate.isObject(options) ||
-			Object.keys(options).some((key) => key !== "aliases" && key !== "experimental")
-		) {
-			throw new TypeError(`Invalid registration options for "${name}"`);
-		}
-		const { aliases = [], experimental = false } = options;
-		if (!Array.isArray(aliases) || typeof experimental !== "boolean") {
-			throw new TypeError(
-				`Expected a list of aliases and a boolean experimental flag for "${name}"`,
-			);
-		}
-		for (const alias of aliases) claim(names, alias);
-		table.set(name, { name, plugin, aliases: Object.freeze([...aliases]), experimental });
+		const registration = registrationOptions(name, options);
+		for (const alias of registration.aliases) claim(names, alias);
+		table.set(name, { name, plugin, ...registration });
 	}
 	return table;
 }

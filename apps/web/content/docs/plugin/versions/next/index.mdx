@@ -78,7 +78,8 @@ example needs none.
 
 Read `uv.metadata` for discovery. It contains the implementation ID, version, description,
 kind, examples, supported harness options and safe option descriptions. A plugin can also
-supply a `documentation` URL, `capabilities` and experimental features such as
+supply a public HTTP or HTTPS `documentation` URL without credentials, `capabilities` and
+experimental features such as
 `experimental: [{ id: "preview", settings: ["prod"] }]`. Each feature must refer to declared
 settings or capabilities. Use unprefixed examples so a host can show its own registration name.
 
@@ -111,7 +112,8 @@ response header can be read, and how much of a rejected request survives for a d
 
 ## Settings
 
-A plugin declares its settings with `Setting`. Each one starts from `Setting.String`,
+A plugin declares its settings with `Setting`. `Plugin.make` rejects symbols and
+non-enumerable setting keys. Each setting starts from `Setting.String`,
 `Setting.Boolean`, `Setting.Int`, `Setting.NonNegativeInt` or `Setting.Array`, and takes a default,
 help text, a validator or the secret mark through `pipe`:
 

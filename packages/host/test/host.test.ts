@@ -93,6 +93,44 @@ describe("Host.make", () => {
 		expect(optional([["pypi", uv]]).registrations[0].plugin).toBe(uv);
 	});
 
+	it("keeps the engine on the entry a dynamic override did not target", () => {
+		const replace = (target: `py-${string}`) =>
+			Host.make({
+				toolVersion: "1",
+				default: "py-a",
+				plugins: [
+					["py-a", pypi],
+					["py-b", pypi],
+				],
+				overrides: [[target, uv]],
+			});
+		const host = replace("py-b");
+		expectTypeOf<Host.Requirements<typeof host>>().toEqualTypeOf<Index | Cache>();
+		const [first, second] = host.registrations;
+		expectTypeOf(first.plugin).toEqualTypeOf<typeof pypi | typeof uv>();
+		expectTypeOf(second.plugin).toEqualTypeOf<typeof pypi | typeof uv>();
+		expect(first.plugin).toBe(pypi);
+		expect(second.plugin).toBe(uv);
+		expect(replace("py-a").registrations[0].plugin).toBe(uv);
+	});
+
+	it("does not assume two names with the same template type are equal", () => {
+		const configure = (name: `py-${number}`, target: `py-${number}`) =>
+			Host.make({
+				toolVersion: "1",
+				default: name,
+				plugins: [
+					[name, pypi],
+					["py-2", pypi],
+				],
+				overrides: [[target, uv]],
+			});
+		const host = configure("py-1", "py-2");
+		expectTypeOf<Host.Requirements<typeof host>>().toEqualTypeOf<Index | Cache>();
+		expectTypeOf(host.registrations[0].plugin).toEqualTypeOf<typeof pypi | typeof uv>();
+		expect(host.registrations[0].plugin).toBe(pypi);
+	});
+
 	it("accepts custom names and snapshots aliases", () => {
 		const aliases = ["py"];
 		const host = Host.make({
@@ -147,6 +185,14 @@ describe("Host.make", () => {
 		[{ overrides: [["pypi", { ...uv, prepareBundle: 1 }]] }, /Plugin.make.*pypi/],
 		[{ overrides: [["pypi", uv, { experimental: false }]] }, /Expected an override/],
 		[{ overrides: null }, /list of overrides/],
+		[
+			{
+				plugins: [["pypi", pypi, new Map([["experimental", true]])]],
+				overrides: [["pypi", uv]],
+				experimentalPolicy: "deny",
+			},
+			/Invalid registration options for "pypi"/,
+		],
 		[{ plugins: [["pypi", uv, { experimental: "no" }]] }, /boolean/],
 		[{ plugins: [["pypi", uv, { aliases: "py" }]] }, /list of aliases/],
 		[{ plugins: [null] }, /Expected \[name/],
