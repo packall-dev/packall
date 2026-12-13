@@ -1,6 +1,8 @@
 # @packall/plugin
 
-The service contracts a host supplies to every packall plugin. A plugin written against this
+Use `Plugin.make` to define an engine plugin with `rules` and `registry`, or a manager plugin
+with `prepareBundle`. Its `metadata` describes the implementation and its settings without
+running any hook or exposing secret defaults. A plugin written against this
 package loads no CLI code, and its main entry point imports no `node:` module.
 
 `Transport` opens the connections a registry backend makes. A plugin asks for it, and the host

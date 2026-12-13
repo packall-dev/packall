@@ -2,7 +2,8 @@
 
 The layers a host supplies to packall's plugins, and the inputs it gives each one.
 
-- `@packall/host`: `projectRunInputs`, which decodes one registration's settings and pairs them
+- `@packall/host`: `Host.make` checks registrations, aliases and explicit overrides without
+  running plugins. `projectRunInputs` decodes one registration's settings and pairs them
   with the harness options every plugin shares.
 - `@packall/host/browser`: `layerTransport`, the `fetch` transport for a page.
 - `@packall/host/cli`: `Tty`, the service a command reads its terminal through.

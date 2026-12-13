@@ -1,0 +1,171 @@
+import * as Predicate from "effect/Predicate";
+import type { IsUnion } from "effect/Types";
+
+import { Plugin } from "@packall/plugin";
+
+type Policy = "warn" | "deny";
+
+/** @since next */
+export type Options = {
+	readonly aliases?: readonly string[];
+	readonly experimental?: boolean;
+};
+
+/**
+ * Names and aliases belong to the host. They may differ from the implementation ID.
+ * @since next
+ */
+export type Entry = readonly [name: string, plugin: Plugin.Any, options?: Options];
+
+/**
+ * Only a canonical registration name can be overridden.
+ * @since next
+ */
+export type Override = readonly [name: string, plugin: Plugin.Any];
+
+type Registration<Name extends string, P extends Plugin.Any> = {
+	readonly name: Name;
+	readonly aliases: readonly string[];
+	readonly experimental: boolean;
+	readonly plugin: P;
+};
+
+// Only a definite match removes the original plugin's services. A dynamic
+// target can select either implementation.
+type Active<E extends Entry, Overrides extends readonly Override[]> = Overrides extends readonly [
+	infer First extends Override,
+	...infer Rest extends readonly Override[],
+]
+	? [E[0] & First[0]] extends [never]
+		? Active<E, Rest>
+		: true extends IsUnion<E[0] | First[0]>
+			? First[1] | Active<E, Rest>
+			: string extends E[0] | First[0]
+				? First[1] | Active<E, Rest>
+				: First[1]
+	: E[1] | Overrides[number][1];
+
+type OverridesOf<C extends Config> = C extends {
+	readonly overrides: infer O extends readonly Override[];
+}
+	? O
+	: [] | ("overrides" extends keyof C ? NonNullable<C["overrides"]> : never);
+
+type Registered<Entries extends readonly Entry[], Overrides extends readonly Override[]> = {
+	readonly [K in keyof Entries]: Registration<Entries[K][0], Active<Entries[K], Overrides>>;
+};
+
+/**
+ * Includes all active plugins, even those a particular request may leave unused.
+ * @since next
+ */
+export type Requirements<
+	H extends { readonly registrations: readonly Registration<string, Plugin.Any>[] },
+> = Plugin.Requirements<H["registrations"][number]["plugin"]>;
+
+/** @since next */
+export type Config = {
+	readonly plugins: readonly Entry[];
+	readonly default: string;
+	readonly overrides?: readonly Override[];
+	readonly toolVersion: string;
+	readonly experimentalPolicy?: Policy;
+};
+
+function claim(names: Set<string>, name: string) {
+	Plugin.validateId(name, "registration name or alias");
+	if (names.has(name)) throw new TypeError(`Duplicate registration name or alias "${name}"`);
+	names.add(name);
+}
+
+function validateEntry(entry: Entry, override: boolean) {
+	if (!Array.isArray(entry) || entry.length < 2 || entry.length > (override ? 2 : 3)) {
+		throw new TypeError(
+			override ? "Expected an override [name, plugin]" : "Expected [name, plugin, options?]",
+		);
+	}
+	const [name, plugin] = entry;
+	Plugin.validateId(name, override ? "override target" : "registration name");
+	if (!Plugin.isPlugin(plugin))
+		throw new TypeError(`Expected a plugin from Plugin.make for "${name}"`);
+}
+
+function registrationsOf(entries: readonly Entry[]) {
+	if (!Array.isArray(entries)) throw new TypeError("Expected a list of plugins");
+	const names = new Set<string>();
+	const table = new Map<string, Registration<string, Plugin.Any>>();
+	for (const entry of entries) {
+		validateEntry(entry, false);
+		const [name, plugin, options = {}] = entry;
+		claim(names, name);
+		if (
+			!Predicate.isObject(options) ||
+			Object.keys(options).some((key) => key !== "aliases" && key !== "experimental")
+		) {
+			throw new TypeError(`Invalid registration options for "${name}"`);
+		}
+		const { aliases = [], experimental = false } = options;
+		if (!Array.isArray(aliases) || typeof experimental !== "boolean") {
+			throw new TypeError(
+				`Expected a list of aliases and a boolean experimental flag for "${name}"`,
+			);
+		}
+		for (const alias of aliases) claim(names, alias);
+		table.set(name, { name, plugin, aliases: Object.freeze([...aliases]), experimental });
+	}
+	return table;
+}
+
+function applyOverrides(table: ReturnType<typeof registrationsOf>, overrides: readonly Override[]) {
+	if (!Array.isArray(overrides)) throw new TypeError("Expected a list of overrides");
+	const seen = new Set<string>();
+	for (const entry of overrides) {
+		validateEntry(entry, true);
+		const [name, plugin] = entry;
+		const base = table.get(name);
+		if (!base) throw new TypeError(`Cannot override unknown registration "${name}"`);
+		if (seen.has(name)) throw new TypeError(`Duplicate override for "${name}"`);
+		seen.add(name);
+		table.set(name, { ...base, plugin });
+	}
+}
+
+/**
+ * Checks every registration before returning a frozen table in declaration order.
+ * The default and override targets must be canonical names. An override keeps
+ * the registration's aliases and experimental flag. Repeating a name, alias or
+ * override throws, even when the two plugins are the same.
+ *
+ * @since next
+ */
+export function make<const C extends Config>(config: C) {
+	if (!Predicate.isObject(config)) throw new TypeError("Expected a host configuration");
+	for (const key of Object.keys(config)) {
+		if (
+			!["plugins", "default", "overrides", "toolVersion", "experimentalPolicy"].includes(key)
+		) {
+			throw new TypeError(`Unknown host option "${key}"`);
+		}
+	}
+	const { plugins, overrides = [], toolVersion, experimentalPolicy = "warn" } = config;
+	const fallback: C["default"] = config.default;
+	if (typeof toolVersion !== "string" || !toolVersion.trim())
+		throw new TypeError("Expected a tool version");
+	if (experimentalPolicy !== "warn" && experimentalPolicy !== "deny") {
+		throw new TypeError('Expected experimentalPolicy "warn" or "deny"');
+	}
+	const table = registrationsOf(plugins);
+	Plugin.validateId(fallback, "default registration");
+	if (!table.has(fallback)) throw new TypeError(`Unknown default registration "${fallback}"`);
+	applyOverrides(table, overrides);
+	const registrations = Object.freeze(
+		Array.from(table.values(), (registration) => Object.freeze(registration)),
+	);
+	return Object.freeze({
+		toolVersion,
+		experimentalPolicy,
+		default: fallback,
+		// oxlint-disable-next-line typescript/consistent-type-assertions -- Map preserves the validated entry order and replaces only the named plugins. Without the tuple type callers lose each registration's settings and services.
+		registrations: registrations as Registered<C["plugins"], OverridesOf<C>>,
+	});
+}

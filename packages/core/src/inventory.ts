@@ -64,7 +64,16 @@ export type StagedFile = {
 		| { readonly _tag: "Skipped" };
 };
 
-/** One registration's raw evidence. URLs and hashes have not been redacted for output. */
+/**
+ * One registration's raw evidence. Each request names its package instances
+ * or fixed groups through its targets. A group that serves several requests
+ * inseparably lists their IDs instead. File references point into `payloads`.
+ *
+ * URLs and hashes have not been redacted for output. A host must validate
+ * membership, paths and staged files before it writes a bundle.
+ *
+ * @since next
+ */
 export type Inventory<File extends Payload = Payload> = {
 	readonly registration: string;
 	readonly requests: ReadonlyArray<Request>;
