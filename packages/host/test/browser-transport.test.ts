@@ -5,12 +5,12 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as Layer from "effect/Layer";
 import { expect, it } from "vitest";
 
-import { Transport } from "@packall/cli-core";
 import { strictTls } from "@packall/core";
-import { layerTransport } from "../src/lib/browser/services";
+import { Transport } from "@packall/plugin";
+import { layerBrowserTransport } from "../src/index.js";
 
 /**
- * The headers `fetch` was handed for one request through the runner's transport,
+ * The headers `fetch` was handed for one request through the browser transport,
  * made as a backend makes it: with the client its layer was built with, outside
  * anything the transport's layer provides.
  */
@@ -33,7 +33,7 @@ const sentFor = (headers: Readonly<Record<string, string>>) => {
 		}).pipe(
 			Effect.scoped,
 			Effect.provideService(FetchHttpClient.Fetch, fetch),
-			Effect.provide(layerTransport),
+			Effect.provide(layerBrowserTransport),
 		),
 	);
 };

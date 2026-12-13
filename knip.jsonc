@@ -18,6 +18,10 @@
 			// later `effect`.
 			"ignoreDependencies": ["@effect/platform-node-shared"],
 		},
+		"packages/host": {
+			// Never imported. Listed for the same reason as in `packages/cli-core`.
+			"ignoreDependencies": ["@effect/platform-node-shared"],
+		},
 		"packages/pypi": {
 			// Run by hand to record the Simple API fixtures the tests serve, so nothing
 			// imports it.

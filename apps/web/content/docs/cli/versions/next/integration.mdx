@@ -8,7 +8,7 @@ description: Run the packall CLI or read its flag definitions from your own code
 Install the packages used in the Node example together.
 
 ```bash
-npm i @packall/cli @packall/cli-core @packall/core @packall/npm effect@4.1.2 @effect/platform-node@4.1.2
+npm i @packall/cli @packall/cli-core @packall/core @packall/host @packall/npm effect@4.1.2 @effect/platform-node@4.1.2
 ```
 
 If you want the CLI's behaviour rather than the engine's (the same parser, flags,
@@ -21,8 +21,8 @@ import * as Layer from "effect/Layer";
 
 import { bundleCommand } from "@packall/cli";
 import { runCommand } from "@packall/cli-core";
-import { layerTransport, layerTty } from "@packall/cli-core/node";
 import { layerArchiver } from "@packall/core/node";
+import { layerNodeTransport, layerTty } from "@packall/host/node";
 import { layerNpmrc } from "@packall/npm/node";
 
 const platform = Layer.mergeAll(NodeServices.layer, NodeCrypto.layerDigest, layerArchiver);
@@ -32,7 +32,7 @@ await runCommand(bundleCommand, ["ms@2.1.3", "--dry-run"]).pipe(
 		Layer.mergeAll(
 			platform,
 			layerNpmrc,
-			layerTransport,
+			layerNodeTransport,
 			layerTty.pipe(Layer.provide(platform)),
 		),
 	),

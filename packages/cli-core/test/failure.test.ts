@@ -13,6 +13,7 @@ import {
 	RegistryResponseError,
 	RegistryUnreachableError,
 } from "@packall/core";
+import type { Tty } from "@packall/host/cli";
 import { describeFailure, exitCodeOf, failureDocument } from "../src/failure.js";
 import {
 	ExperimentalNotEnabledError,
@@ -20,7 +21,6 @@ import {
 } from "../src/input/experimental.js";
 import { InputError } from "../src/input/input-error.js";
 import { jsonRequested } from "../src/presenter.js";
-import type { Tty } from "../src/tty.js";
 
 const path = Effect.runSync(
 	Effect.provide(

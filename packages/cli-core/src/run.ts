@@ -25,6 +25,7 @@ import {
 	specEcosystem,
 	splitEcosystemPrefix,
 } from "@packall/core";
+import { Tty } from "@packall/host/cli";
 import type { Config } from "./config.js";
 import { cliConfig } from "./configs/cli.config.js";
 import { ForceMode } from "./enums/force-mode.js";
@@ -61,7 +62,6 @@ import {
 	toJson,
 	toText,
 } from "./summary.js";
-import { Tty } from "./tty.js";
 
 /**
  * Writes what the backends learned while they were configured: each warning,

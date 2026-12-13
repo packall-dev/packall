@@ -6,10 +6,12 @@ import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import type { IFileSystem } from "just-bash/browser";
 
-import type { BundleCommand, Transport } from "@packall/cli-core";
+import type { BundleCommand } from "@packall/cli-core";
 import { ExitCode, exitCodeOf, jsonRequested, runCommand } from "@packall/cli-core";
 import type { ValueOf } from "@packall/core";
+import { layerBrowserTransport } from "@packall/host";
 import type { Npmrc } from "@packall/npm/command";
+import type { Transport } from "@packall/plugin";
 import { newIssueUrl } from "@/lib/new-issue-url";
 import { layerArchiver } from "./archiver.js";
 import type { ConsoleOptions } from "./console.js";
@@ -18,7 +20,7 @@ import type { FileSystemOptions } from "./file-system.js";
 import { fullGuidance, layerFileSystem } from "./file-system.js";
 import { layerPath } from "./path.js";
 import type { TerminalInput } from "./services.js";
-import { layerChildProcessSpawner, layerNpmrc, layerTerminal, layerTransport } from "./services.js";
+import { layerChildProcessSpawner, layerNpmrc, layerTerminal } from "./services.js";
 
 export type { Writer } from "./console.js";
 export { CAPACITY_BYTES } from "./file-system.js";
@@ -107,7 +109,7 @@ const layers = (options: RunOptions & Pick<FileSystemOptions, "onFull">) => {
 		}),
 		Digest.layerWebCrypto,
 		layerArchiver,
-		layerTransport,
+		layerBrowserTransport,
 		layerTerminal({
 			write: options.write,
 			columns: options.columns,

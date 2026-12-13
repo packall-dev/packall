@@ -13,7 +13,7 @@
  */
 import { afterEach, describe, expect, it } from "vitest";
 
-import { announcePlatform } from "../src/tty.js";
+import { announcePlatform } from "../src/cli/index.js";
 
 /** The global as this file is allowed to see it: one property, optional. */
 type Host = { process?: { platform?: string | undefined } | undefined };

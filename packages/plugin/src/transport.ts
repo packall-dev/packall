@@ -27,7 +27,7 @@ export declare namespace Transport {
 		 *
 		 * Implementations are expected to bound the *connect* phase too where the
 		 * platform allows it. `fetch` does not, so a browser bounds whole requests
-		 * and nothing finer; Node can and must — see `./node/transport.ts`.
+		 * and nothing finer; Node can and must.
 		 */
 		readonly layerFor: (options: Options) => Layer.Layer<HttpClient.HttpClient>;
 		/**
@@ -68,5 +68,7 @@ export declare namespace Transport {
  * and the handler makes one once it knows the number.
  */
 export class Transport extends Context.Service<Transport, Transport.Service>()(
+	// Kept from when `@packall/cli-core` defined the service, so a host that
+	// provides it under this key still satisfies every plugin.
 	"@packall/cli-core/Transport",
 ) {}

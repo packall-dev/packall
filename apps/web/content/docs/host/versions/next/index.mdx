@@ -1,0 +1,40 @@
+---
+title: Overview
+description: The layers a packall host supplies to its plugins.
+---
+
+`@packall/host` holds the layers a host supplies to packall's plugins. Each entry point is a
+boundary:
+
+| Entry point          | Holds                                                            | Loads in a browser |
+| -------------------- | ---------------------------------------------------------------- | ------------------ |
+| `@packall/host`      | `layerBrowserTransport`, the `fetch` transport for a page        | Yes                |
+| `@packall/host/cli`  | `Tty`, the service a command reads its terminal through          | Yes                |
+| `@packall/host/node` | `layerNodeTransport` and `layerTty`, for a socket and a terminal | No                 |
+
+The main entry point and `/cli` import no `node:` module.
+
+## Install
+
+```npm
+npm i @packall/host @packall/plugin @packall/core effect
+```
+
+On Node, also install `@effect/platform-node@4.1.2`.
+
+## Supply the layers
+
+A host provides `Transport` and `Tty` once, for every plugin in the run. On Node:
+
+```ts
+import { NodeServices } from "@effect/platform-node";
+import * as Layer from "effect/Layer";
+
+import { layerNodeTransport, layerTty } from "@packall/host/node";
+
+const host = Layer.mergeAll(layerNodeTransport, layerTty.pipe(Layer.provide(NodeServices.layer)));
+```
+
+In a page, `layerBrowserTransport` takes the place of `layerNodeTransport`. It uses the browser's
+trust store and sends no `user-agent` or trace headers, which would make a browser ask a registry
+for permission that public registries do not give.

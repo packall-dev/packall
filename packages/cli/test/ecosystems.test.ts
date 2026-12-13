@@ -13,9 +13,10 @@ import * as Stream from "effect/Stream";
 import type * as Terminal from "effect/Terminal";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { Transport, USER_AGENT } from "@packall/cli-core";
+import { USER_AGENT } from "@packall/cli-core";
 import { parseNpmrc, strictTls, TransportFailureVisibility } from "@packall/npm";
 import { Npmrc, npmbCommand } from "@packall/npm/command";
+import { Transport } from "@packall/plugin";
 import { DEFAULT_INDEX, SIMPLE_JSON } from "@packall/pypi";
 import { pypibCommand } from "@packall/pypi/command";
 import { bundleCommand } from "../src/commands.js";

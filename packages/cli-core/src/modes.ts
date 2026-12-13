@@ -1,7 +1,7 @@
 import type { TerminalCapabilities } from "effect/cli";
 
+import type { Tty } from "@packall/host/cli";
 import type { Config } from "./config.js";
-import type { Tty } from "./tty.js";
 
 type Interaction = Pick<Config, "json" | "yes" | "dryRun" | "nonInteractive">;
 

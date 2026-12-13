@@ -4,12 +4,11 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
 import { layerArchiver } from "@packall/core/node";
+import { layerNodeTransport, layerTty } from "@packall/host/node";
+import type { Transport } from "@packall/plugin";
 import type { BundleCommand } from "../command.js";
 import { exitCodeOf } from "../failure.js";
 import { runCommand } from "../invocation.js";
-import type { Transport } from "../transport.js";
-import { layerTransport } from "./transport.js";
-import { layerTty } from "./tty.js";
 
 // Everything platform-shaped, in one place. `Archiver` sits here rather than
 // with the registry because which tar writer packs the bundle is a property of
@@ -40,7 +39,12 @@ export const main = <Requirements>(
 			}),
 		),
 		Effect.provide(
-			Layer.mergeAll(platform, host, layerTransport, layerTty.pipe(Layer.provide(platform))),
+			Layer.mergeAll(
+				platform,
+				host,
+				layerNodeTransport,
+				layerTty.pipe(Layer.provide(platform)),
+			),
 		),
 		// `runMain` is what wires SIGINT and SIGTERM to fiber interruption, which is
 		// what closes the scope holding the staging directory. Without it, Ctrl-C

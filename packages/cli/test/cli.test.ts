@@ -28,12 +28,12 @@ import {
 	relativeToCwd,
 	toJson,
 	toText,
-	Tty,
 } from "@packall/cli-core";
-import { layerTransport } from "@packall/cli-core/node";
 import type { BundleContext, BundleResult, Resolution, ResolvedPackage } from "@packall/core";
 import { allPlatforms, makeEcosystems } from "@packall/core";
 import { layerArchiver } from "@packall/core/node";
+import { Tty } from "@packall/host/cli";
+import { layerNodeTransport } from "@packall/host/node";
 import type { NpmDist } from "@packall/npm";
 import { NpmEcosystem } from "@packall/npm";
 import { npmPlugin } from "@packall/npm/command";
@@ -109,7 +109,7 @@ const runCli = async (
 				NodeCrypto.layerDigest,
 				layerArchiver,
 				layerNpmrc,
-				layerTransport,
+				layerNodeTransport,
 				Layer.succeed(Tty)({
 					...testTty(),
 					isInteractive: terminals.stderr,

@@ -3,7 +3,7 @@
 ---
 
 `Config` requires `platformThreshold`, which holds `--platform-threshold`, and
-`CommandEcho.platformThreshold` echoes it. `Transport.Service` requires `readsEveryHeader`, which
+`CommandEcho.platformThreshold` echoes it. `Transport.Service`, in `@packall/plugin`, requires `readsEveryHeader`, which
 says whether a response's every header can be read, as a page cannot, so a host that builds its own
 `Transport` sets it. `choosePlatforms` returns a `PlatformChoice`, the platforms and whether the
 size was asked about, and also asks, with each platform's size, when the platform-specific files

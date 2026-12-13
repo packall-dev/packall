@@ -17,9 +17,10 @@ import * as Path from "effect/Path";
 import * as Stream from "effect/Stream";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { Transport, Tty } from "@packall/cli-core";
 import { TransportFailureVisibility } from "@packall/core";
 import { layerArchiver } from "@packall/core/node";
+import { Tty } from "@packall/host/cli";
+import { Transport } from "@packall/plugin";
 import { pypibCommand } from "../src/command/pypib.js";
 import { DEFAULT_INDEX } from "../src/registry.js";
 import type { Project } from "./fake-index.js";
