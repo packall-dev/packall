@@ -71,27 +71,31 @@ type Fits<Kind, Input> = [Input] extends [never]
 /** What a stored default may be for a setting whose caller writes `Input`. */
 type FallbackOf<Input> = unknown extends Input ? unknown : KindOf<Input>;
 
-/** Whether `T` is `any`, or a list whose elements are. */
-type HasAny<T> = 0 extends 1 & T
-	? true
-	: T extends ReadonlyArray<infer Element>
-		? HasAny<Element>
-		: false;
+type IsAny<T> = 0 extends 1 & T ? true : false;
+
+/**
+ * A list input read as `Readonly`, with each `any` element replaced by the
+ * setting's `Element`. Maps one level, so it keeps a tuple's length and each
+ * choice of a union.
+ */
+type ElementsOf<Element, Input> =
+	Input extends ReadonlyArray<unknown>
+		? { readonly [K in keyof Input]: IsAny<Input[K]> extends true ? Element : Input[K] }
+		: Input;
 
 /**
  * What a caller writes once a schema of `Input` validates a setting of
- * `Kind`. An input that is `any`, or a list of `any`, is wider than the kind,
- * and an input that admits only an empty list keeps the list's element kind.
+ * `Kind`. An `any` input is wider than the kind, an `any` element is the
+ * kind's element, and an input that admits only an empty list keeps the
+ * list's element kind.
  */
 type Narrowed<Kind, Input> =
-	HasAny<Input> extends true
+	IsAny<Input> extends true
 		? Kind
 		: [Input] extends [ReadonlyArray<never>]
 			? Kind
 			: [Input] extends [Kind]
-				? Input extends ReadonlyArray<unknown>
-					? Readonly<Input>
-					: Input
+				? ElementsOf<Kind extends ReadonlyArray<infer Element> ? Element : never, Input>
 				: Kind;
 
 /** What a caller writes for `S`. Every setting is optional, defaulted or not. */

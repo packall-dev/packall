@@ -624,6 +624,71 @@ describe("inherited defaults", () => {
 		// @ts-expect-error The list holds strings.
 		expectTypeOf(list.pipe(Setting.withSchema(numbers))).not.toBeNever();
 	});
+
+	it("keeps a list's element kind after a schema with `any` in one of its choices", () => {
+		const either = Schema.Union([
+			Schema.Tuple([Schema.Any]),
+			Schema.Tuple([Schema.String, Schema.String]),
+		]);
+		const list = Setting.Array(Setting.String).pipe(
+			Setting.withDefault(["x"]),
+			Setting.withSchema(either),
+		);
+		expectTypeOf(list.fallback).toEqualTypeOf<ReadonlyArray<string>>();
+		type Written = Setting.Inputs<{ list: typeof list }>;
+		expectTypeOf<Written>().toEqualTypeOf<{
+			readonly list?: readonly [string] | readonly [string, string];
+		}>();
+		// @ts-expect-error The list holds strings.
+		expectTypeOf({ list: [42] } satisfies Written).not.toBeNever();
+		const numbers = Schema.Array(Schema.Number);
+		// @ts-expect-error The list holds strings.
+		expectTypeOf(list.pipe(Setting.withSchema(numbers))).not.toBeNever();
+	});
+
+	it("keeps the length of a list schema whose elements are `any`", () => {
+		const list = Setting.Array(Setting.String).pipe(
+			Setting.withSchema(Schema.NonEmptyArray(Schema.Any)),
+		);
+		type Written = Setting.Inputs<{ list: typeof list }>;
+		expectTypeOf<Written>().toEqualTypeOf<{ readonly list?: readonly [string, ...string[]] }>();
+		// @ts-expect-error The list needs an element.
+		expectTypeOf({ list: [] } satisfies Written).not.toBeNever();
+		// @ts-expect-error The list holds strings.
+		expectTypeOf({ list: [42] } satisfies Written).not.toBeNever();
+	});
+
+	it("keeps the serialized type for a schema whose input is recursive", () => {
+		type Json =
+			| string
+			| number
+			| boolean
+			| null
+			| ReadonlyArray<Json>
+			| { readonly [key: string]: Json };
+		const json: StandardSchemaV1<Json, string> = {
+			"~standard": {
+				version: 1,
+				vendor: "example",
+				validate: (value) => ({ value: String(value) }),
+			},
+		};
+		const fields = { document: Setting.String.pipe(Setting.withSchema(json)) };
+		expectTypeOf<Setting.Inputs<typeof fields>>().toEqualTypeOf<{
+			readonly document?: string;
+		}>();
+	});
+
+	it("keeps the narrower choices of a schema without `any`", () => {
+		const either = Schema.Union([
+			Schema.Tuple([Schema.Literal("a")]),
+			Schema.Tuple([Schema.String, Schema.String]),
+		]);
+		const list = Setting.Array(Setting.String).pipe(Setting.withSchema(either));
+		expectTypeOf<Setting.Inputs<{ list: typeof list }>>().toEqualTypeOf<{
+			readonly list?: readonly ["a"] | readonly [string, string];
+		}>();
+	});
 });
 
 describe("failures without issues", () => {
