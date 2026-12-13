@@ -12,6 +12,7 @@ import {
 	readdirSync,
 	readFileSync,
 	rmSync,
+	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -30,10 +31,11 @@ import { bundle, bundleLocked, outputEntries, plan, summarize } from "../src/bun
 import type { BundleContext, BundleResult } from "../src/bundle.js";
 import { makeEcosystems, parseSpec as parseRouted } from "../src/ecosystem/ecosystems.js";
 import { IntegrityError, OutputError } from "../src/errors.js";
+import { buildManifest, serializeManifest } from "../src/manifest.js";
 import { layerArchiver } from "../src/node/index.js";
 import { defaultBundleOptions, type BundleOptions } from "../src/options.js";
 import * as Progress from "../src/progress.js";
-import { layerRegistries, Registry, type Registries } from "../src/registry.js";
+import { layerRegistries, Registry, type Registries, type PackageDist } from "../src/registry.js";
 import { defined } from "./defined.js";
 import { FakeEcosystem, fakeEcosystems, parseSpec } from "./fake-ecosystem.js";
 import {
@@ -48,10 +50,12 @@ import { readTar } from "./read-tar.js";
 
 let workDir: string;
 let stagingRoot: string;
+let tempRequests: number;
 
 beforeEach(() => {
 	workDir = mkdtempSync(join(tmpdir(), "packall-test-"));
 	stagingRoot = join(workDir, "staging");
+	tempRequests = 0;
 	mkdirSync(stagingRoot);
 });
 
@@ -81,8 +85,10 @@ const layerFileSystem = Layer.effect(
 			...fs,
 			makeTempDirectory: (options) =>
 				fs.makeTempDirectory({ ...options, directory: stagingRoot }),
-			makeTempDirectoryScoped: (options) =>
-				fs.makeTempDirectoryScoped({ ...options, directory: stagingRoot }),
+			makeTempDirectoryScoped: (options) => {
+				tempRequests += 1;
+				return fs.makeTempDirectoryScoped({ ...options, directory: stagingRoot });
+			},
 		}),
 	),
 ).pipe(Layer.provide(NodeServices.layer));
@@ -1426,6 +1432,225 @@ describe("bundle — output directory safety", () => {
 			"other@1.0.0.tgz",
 		]);
 		expect(readFileSync(kept, "utf8")).toBe("not a tarball");
+	});
+});
+
+describe("bundle — projected destinations", () => {
+	const wheels: Catalog = {
+		demo: { "1.0.0": { filename: "same.whl", content: "one" } },
+		other: { "1.0.0": { filename: "same.whl", content: "second" } },
+	};
+	const specs = ["demo@1.0.0", "other@1.0.0"];
+	class Wheels extends FakeEcosystem {
+		override treePath(name: string, dist: PackageDist) {
+			return ["simple", name, dist.filename].join("/");
+		}
+		override flatFileName(_name: string, _version: string, dist: PackageDist) {
+			return dist.filename;
+		}
+	}
+	const ecosystems = makeEcosystems(new Wheels("fake"));
+
+	it.each(["dir", "flat", "single", "per-spec"] as const)(
+		"matches the v2 manifest for a multi-file package in %s",
+		async (layout) => {
+			const options = {
+				...defaultBundleOptions,
+				layout,
+				ecosystems,
+				outDir: join(workDir, "out"),
+				platformThreshold: 0,
+				verifyIntegrity: false,
+			};
+			const result = await runBundle(
+				["demo@1.0.0"],
+				options,
+				{},
+				{
+					demo: {
+						"1.0.0": {
+							files: [
+								{ filename: "demo-cp312.whl", content: "one" },
+								{ filename: "demo-cp313.whl", content: "second" },
+							],
+						},
+					},
+				},
+			);
+			const file = "bundle-manifest.json";
+			const text =
+				layout === "dir" || layout === "flat"
+					? readFileSync(join(options.outDir, file), "utf8")
+					: new TextDecoder().decode(
+							defined(
+								(await readTar(defined(result.artifacts[0]).path)).find(
+									(entry) => entry.path === file,
+								),
+							).bytes,
+						);
+			const expected = buildManifest({
+				resolution: result.resolution,
+				included: result.resolution.packages,
+				options,
+				registries: new Map([["fake", "https://fake.registry.test/"]]),
+				toolVersion: "test",
+				sizes: defined(result.sizes),
+				createdAt: new Date(JSON.parse(text).createdAt),
+			});
+			expect(text).toBe(serializeManifest(expected));
+			expect(expected.totals).toEqual({ packages: 1, bytes: 9 });
+		},
+	);
+
+	it.each([
+		{ layout: "dir", dryRun: true },
+		{ layout: "flat", skipExisting: new Set(["bundle-manifest.json"]) },
+		{ layout: "single", skipExisting: new Set(["bundle.tgz"]) },
+		{ layout: "per-spec", skipExisting: new Set(["demo@1.0.0.tgz"]) },
+	] as const)(
+		"makes no probe or staging tree for a dry or kept $layout bundle",
+		async (options) => {
+			const { service, log } = makeFakeRegistry({
+				demo: { "1.0.0": { files: [{ filename: "Kit.whl" }, { filename: "kit.whl" }] } },
+			});
+			const result = await Effect.runPromise(
+				bundleWithRegistries(
+					["demo@1.0.0"],
+					{ ...options, ecosystems },
+					layerServing(service),
+				),
+			);
+			expect(result.artifacts).toEqual([]);
+			expect(log.downloads).toEqual([]);
+			expect(tempRequests).toBe(0);
+			expect(existsSync(join(workDir, "out"))).toBe(false);
+		},
+	);
+
+	it("keeps PyPI payloads with identical basenames in separate projects", async () => {
+		const result = await runBundle(specs, { layout: "dir", ecosystems }, {}, wheels);
+		const dir = join(workDir, "out");
+		expect(readFileSync(join(dir, "simple/demo/same.whl"), "utf8")).toBe("one");
+		expect(readFileSync(join(dir, "simple/other/same.whl"), "utf8")).toBe("second");
+		expect(result.artifacts[0]).toMatchObject({ packageCount: 2, bytes: 9 });
+	});
+
+	it("leaves flat collisions to the write when resolving a dry run", async () => {
+		const result = await runBundle(
+			specs,
+			{ layout: "flat", ecosystems, dryRun: true },
+			{},
+			wheels,
+		);
+		expect(result.artifacts).toEqual([]);
+		expect(tempRequests).toBe(0);
+	});
+
+	it("refuses the same wheels in flat output before downloads", async () => {
+		const { service, log } = makeFakeRegistry(wheels);
+		await expect(
+			Effect.runPromise(
+				bundleWithRegistries(
+					specs,
+					{ layout: "flat", ecosystems, force: true },
+					layerServing(service),
+				),
+			),
+		).rejects.toThrow("same.whl");
+		expect(log.downloads).toEqual([]);
+		expect(existsSync(join(workDir, "out"))).toBe(false);
+	});
+
+	it("stages different bytes separately when independent archives use one path", async () => {
+		class SharedPath extends Wheels {
+			override treePath() {
+				return "same.whl";
+			}
+		}
+		const options = { ecosystems: makeEcosystems(new SharedPath("fake")) };
+		const result = await runBundle(specs, options, {}, wheels);
+		const archives = await Promise.all(result.artifacts.map(({ path }) => readTar(path)));
+		const contents = archives.map((entries) =>
+			new TextDecoder().decode(
+				defined(entries.find((entry) => entry.path === "same.whl")).bytes,
+			),
+		);
+		expect(contents).toEqual(["one", "second"]);
+		await expect(
+			runBundle(specs, { ...options, layout: "single" }, {}, wheels),
+		).rejects.toThrow("conflicting destinations");
+	});
+
+	it.each([
+		"simple/other/same.whl",
+		"simple/other",
+		"IMPORT.md",
+		"bundle-manifest.json",
+		"simple/../outside",
+	])("checks index path %s across all archives before writing the first", async (path) => {
+		class Indexed extends Wheels {
+			override indexFiles() {
+				return [{ path, contents: "index" }];
+			}
+		}
+		const { service, log } = makeFakeRegistry(wheels);
+		await expect(
+			Effect.runPromise(
+				bundleWithRegistries(
+					specs,
+					{
+						ecosystems: makeEcosystems(new Indexed("fake")),
+					},
+					layerServing(service),
+				),
+			),
+		).rejects.toThrow(OutputError);
+		expect(log.downloads).toEqual([]);
+		expect(existsSync(join(workDir, "out"))).toBe(false);
+	});
+
+	it("refuses a directory link under the output even with force", async () => {
+		const out = join(workDir, "out");
+		const outside = join(workDir, "outside");
+		mkdirSync(out);
+		mkdirSync(outside);
+		symlinkSync(outside, join(out, "simple"), "junction");
+		await expect(
+			runBundle(specs, { layout: "dir", ecosystems, force: true }, {}, wheels),
+		).rejects.toThrow(OutputError);
+		expect(readdirSync(outside)).toEqual([]);
+		expect(readdirSync(out)).toEqual(["simple"]);
+	});
+
+	it.each(["../outside", "dir/name", "C:escape", "\\\\server\\name"])(
+		"refuses unsafe archive base %s",
+		async (archiveName) => {
+			await expect(
+				runBundle(specs, { layout: "single", archiveName }, {}, wheels),
+			).rejects.toThrow(OutputError);
+			expect(existsSync(join(workDir, "out"))).toBe(false);
+		},
+	);
+
+	it("uses the checked placement for both the download and the manifest", async () => {
+		let calls = 0;
+		class Changing extends Wheels {
+			override treePath() {
+				return ++calls === 1 ? "wheel.whl" : "../changed";
+			}
+		}
+		await runBundle(
+			["demo@1.0.0"],
+			{ layout: "dir", ecosystems: makeEcosystems(new Changing("fake")) },
+			{},
+			wheels,
+		);
+		const dir = join(workDir, "out");
+		expect(calls).toBe(1);
+		expect(readFileSync(join(dir, "wheel.whl"), "utf8")).toBe("one");
+		expect(JSON.parse(readFileSync(join(dir, "bundle-manifest.json"), "utf8"))).toMatchObject({
+			packages: [{ files: [{ path: "wheel.whl", bytes: 3 }] }],
+		});
 	});
 });
 

@@ -2,9 +2,11 @@ import type { Ecosystem } from "./ecosystem/ecosystem.js";
 import type { Ecosystems } from "./ecosystem/ecosystems.js";
 import { ecosystemOf, formatSpec } from "./ecosystem/ecosystems.js";
 import { Layout } from "./enums/layout.js";
+import type { StagedFile } from "./inventory.js";
 import { bundlePath, nestsByEcosystem } from "./layout.js";
 import type { BundleOptions } from "./options.js";
 import { DEFAULT_PLATFORM_THRESHOLD } from "./platform-files.js";
+import type { ProjectedPackage } from "./projection.js";
 import type { PackageKey, Resolution, ResolvedPackage, RootResolution } from "./resolve.js";
 import { keyOf } from "./resolve.js";
 
@@ -123,7 +125,7 @@ const thresholdOption = (
 });
 
 /** Renders a package's reasons into short, greppable strings. */
-const formatReasons = (pkg: ResolvedPackage): ReadonlyArray<string> =>
+const formatReasons = (pkg: Pick<ResolvedPackage, "reasons">): ReadonlyArray<string> =>
 	pkg.reasons.map((reason) =>
 		reason._tag === "Root" ? `root:${reason.spec}` : `${reason.label}:${reason.from}`,
 	);
@@ -169,6 +171,20 @@ const ecosystemOptions = (
 /** The keys of a file that the engine writes, whatever an ecosystem's `manifestEntry` returns. */
 const ENGINE_FILE_KEYS: ReadonlySet<string> = new Set(["filename", "path", "url", "bytes"]);
 
+const manifestFile = (
+	filename: string,
+	path: string,
+	url: string,
+	metadata: Readonly<Record<string, unknown>>,
+	bytes: number | undefined,
+): ManifestFile => ({
+	filename,
+	path,
+	url: withoutCredentials(url),
+	...Object.fromEntries(Object.entries(metadata).filter(([key]) => !ENGINE_FILE_KEYS.has(key))),
+	bytes,
+});
+
 /**
  * The files of `pkg`, in the order of its `dists`. `nested` says whether the
  * bundle puts each ecosystem under a directory of its own, and `sizes` holds
@@ -182,17 +198,15 @@ const filesOf = (
 	sizes: ReadonlyArray<number> | undefined,
 ): ReadonlyArray<ManifestFile> => {
 	const ecosystem = ecosystemOf(pkg.ecosystem, ecosystems);
-	return pkg.manifest.dists.map((dist, index) => ({
-		filename: dist.filename,
-		path: bundlePath(layout, pkg, dist, ecosystems, nested),
-		url: withoutCredentials(dist.tarball),
-		...Object.fromEntries(
-			Object.entries(ecosystem.manifestEntry(dist)).filter(
-				([key]) => !ENGINE_FILE_KEYS.has(key),
-			),
+	return pkg.manifest.dists.map((dist, index) =>
+		manifestFile(
+			dist.filename,
+			bundlePath(layout, pkg, dist, ecosystems, nested),
+			dist.tarball,
+			ecosystem.manifestEntry(dist),
+			sizes?.[index],
 		),
-		bytes: sizes?.[index],
-	}));
+	);
 };
 
 /**
@@ -232,11 +246,63 @@ export const buildManifest = (input: {
 	readonly sizes: ReadonlyMap<PackageKey, ReadonlyArray<number>>;
 	readonly createdAt?: Date | undefined;
 }): BundleManifest => {
-	const includedKeys = new Set(input.included.map(keyOf));
-	const { layout, ecosystems } = input.options;
-
 	const nested = nestsByEcosystem(input.included);
-	const packages: ReadonlyArray<ManifestEntry> = input.included.map((pkg) => ({
+	return assembleManifest(
+		input,
+		input.included.map((pkg) => ({
+			...pkg,
+			id: keyOf(pkg),
+			files: filesOf(
+				pkg,
+				input.options.layout,
+				input.options.ecosystems,
+				nested,
+				input.sizes.get(keyOf(pkg)),
+			),
+		})),
+	);
+};
+
+type ManifestContext = Omit<Parameters<typeof buildManifest>[0], "included" | "sizes">;
+
+export const projectedManifest = (
+	input: ManifestContext,
+	included: readonly ProjectedPackage[],
+	staged: ReadonlyMap<string, StagedFile>,
+) =>
+	assembleManifest(
+		input,
+		included.map(({ registration, instance, files }) => ({
+			...instance,
+			ecosystem: registration,
+			files: files.map(({ payload, path, metadata }) => {
+				const file = staged.get(payload.id);
+				if (file === undefined || !("url" in payload.source))
+					throw new Error("Missing manifest file evidence");
+				return manifestFile(
+					payload.filename,
+					path,
+					payload.source.url,
+					metadata,
+					file.bytes,
+				);
+			}),
+		})),
+	);
+
+const assembleManifest = (
+	input: ManifestContext,
+	included: readonly (Pick<
+		ResolvedPackage,
+		"ecosystem" | "name" | "version" | "registry" | "reasons"
+	> & {
+		readonly id: string;
+		readonly files: readonly ManifestFile[];
+	})[],
+): BundleManifest => {
+	const includedKeys = new Set(included.map((pkg) => pkg.id));
+	const { layout, ecosystems } = input.options;
+	const packages: ReadonlyArray<ManifestEntry> = included.map((pkg) => ({
 		ecosystem: pkg.ecosystem,
 		name: pkg.name,
 		version: pkg.version,
@@ -244,7 +310,7 @@ export const buildManifest = (input: {
 			? {}
 			: { registry: withoutCredentials(pkg.registry) }),
 		reasons: formatReasons(pkg),
-		files: filesOf(pkg, layout, ecosystems, nested, input.sizes.get(keyOf(pkg))),
+		files: pkg.files,
 	}));
 
 	const totalBytes = packages
@@ -281,7 +347,7 @@ export const buildManifest = (input: {
 			warning.from === undefined ? warning.message : `${warning.from}: ${warning.message}`,
 		),
 		totals: {
-			packages: input.included.length,
+			packages: packages.length,
 			bytes: totalBytes,
 		},
 	};

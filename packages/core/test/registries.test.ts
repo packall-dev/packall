@@ -10,6 +10,7 @@ import * as Result from "effect/Result";
 import { plan } from "../src/bundle.js";
 import { downloadAll } from "../src/download.js";
 import { makeEcosystems, parseSpec as parseRouted } from "../src/ecosystem/ecosystems.js";
+import { planInventories } from "../src/inventory.js";
 import { defaultBundleOptions } from "../src/options.js";
 import * as Progress from "../src/progress.js";
 import { layerRegistries, Registry } from "../src/registry.js";
@@ -60,7 +61,7 @@ describe("a run's registries", () => {
 				concurrency: 1,
 				verifyIntegrity: false,
 				ecosystems,
-				nested: true,
+				plans: planInventories(resolution, ecosystems),
 			}).pipe(
 				Effect.provide(
 					Layer.mergeAll(
@@ -102,7 +103,7 @@ describe("a run's registries", () => {
 				concurrency: 1,
 				verifyIntegrity: false,
 				ecosystems,
-				nested: true,
+				plans: planInventories(resolution, ecosystems),
 			}).pipe(
 				Effect.provide(
 					Layer.mergeAll(
