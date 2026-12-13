@@ -1,8 +1,10 @@
 import { join, resolve } from "node:path";
 
 import { NodeCrypto, NodePath, NodeServices } from "@effect/platform-node";
+import * as Cause from "effect/Cause";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -87,17 +89,20 @@ const testTty = (
 	};
 };
 
-it("guards the public cli wizard and styles help independently of redirected errors", async () => {
-	const tty = testTty();
+/** Runs the public `cli` with `args` on a host whose streams are terminals as given. */
+const runCli = async (
+	args: ReadonlyArray<string>,
+	terminals: { readonly stdout: boolean; readonly stderr: boolean },
+) => {
 	const stdout: Array<string> = [];
 	const stderr: Array<string> = [];
 	const console: Console.Console = Object.assign(Object.create(globalThis.console), {
 		log: (text: string) => stdout.push(text),
 		error: (text: string) => stderr.push(text),
 	});
-	const failure = await cli.pipe(
+	const exit = await cli.pipe(
 		Effect.provideService(Console.Console, console),
-		Effect.provide(Stdio.layerTest({ args: Effect.succeed(["--wizard"]) })),
+		Effect.provide(Stdio.layerTest({ args: Effect.succeed(args) })),
 		Effect.provide(
 			Layer.mergeAll(
 				NodeServices.layer,
@@ -105,16 +110,43 @@ it("guards the public cli wizard and styles help independently of redirected err
 				layerArchiver,
 				layerNpmrc,
 				layerTransport,
-				Layer.succeed(Tty)({ ...tty, stdoutIsTerminal: true }),
+				Layer.succeed(Tty)({
+					...testTty(),
+					isInteractive: terminals.stderr,
+					stdoutIsTerminal: terminals.stdout,
+				}),
 			),
 		),
-		Effect.flip,
-		Effect.runPromise,
+		Effect.runPromiseExit,
 	);
-	expect.soft(failure._tag).toBe("ShowHelp");
-	expect.soft(stdout.join("")).toContain("\u001b[");
-	expect.soft(stderr.join("")).toContain("Omit --wizard");
-	expect.soft(stderr.join("")).not.toContain("\u001b");
+	return { exit, stdout: stdout.join(""), stderr: stderr.join("") };
+};
+
+it.each([
+	{ stdout: true, stderr: false },
+	{ stdout: false, stderr: true },
+])(
+	"guards the public cli wizard with help styled for stderr when terminals are %o",
+	async (terminals) => {
+		const { exit, stdout, stderr } = await runCli(["--wizard"], terminals);
+		expect.soft(Exit.isFailure(exit) && Cause.squash(exit.cause)).toMatchObject({
+			_tag: "ShowHelp",
+		});
+		expect.soft(stdout).toBe("");
+		expect.soft(stderr).toContain("USAGE");
+		expect.soft(stderr).toContain("Omit --wizard");
+		expect.soft(stderr.includes("\u001b[")).toBe(terminals.stderr);
+	},
+);
+
+it.each([
+	{ stdout: true, stderr: false },
+	{ stdout: false, stderr: true },
+])("styles requested help for stdout when terminals are %o", async (terminals) => {
+	const { stdout, stderr } = await runCli(["--help"], terminals);
+	expect.soft(stdout).toContain("USAGE");
+	expect.soft(stdout.includes("\u001b[")).toBe(terminals.stdout);
+	expect.soft(stderr).toBe("");
 });
 
 /** A resolved package carrying only the platform fields under test. */

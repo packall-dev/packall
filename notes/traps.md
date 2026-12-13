@@ -420,10 +420,14 @@ value so the caller can choose an exit code. Pretty-printing that cause as well 
 **second** copy of the help on screen. `CliError.isCliError` is the test; a `ShowHelp` with no
 errors exits 0, and any other parser error exits 2.
 
-### `Console.log` and `Console.error` are different streams
+### Effect prints a bad flag's help on stdout
 
-The help document goes to `log`, the `ERROR` block after a bad flag to `error`. Sending both
-to the screen hides the complaint; sending both to stdout puts it inside `> help.txt`.
+Effect's default presenter writes the help with `Console.log` and the `ERROR` block after a bad
+flag with `Console.error`. Left that way, `packall --nonsense > out.txt` puts the whole help in
+the file and leaves only the complaint on screen. `layerPresenter` writes both with
+`Console.error`, help first, and formats them with stderr's color setting: stdout's would put
+escape codes in a redirected log. Only a requested `--help` or `--version` reaches
+`Console.log`.
 
 ### Ctrl-C at a prompt arrives as a key
 

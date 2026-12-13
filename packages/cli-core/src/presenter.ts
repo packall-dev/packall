@@ -1,4 +1,5 @@
 import { CliConfig, CliError, CliOutput, Flag, GlobalFlag, Prompt } from "effect/cli";
+import * as Console from "effect/Console";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -86,11 +87,12 @@ const unavailableWizard = GlobalFlag.Action({
 });
 
 /**
- * Presents the parser's answers to `args`. A run that asked for `--json` and
- * could not be parsed writes one failure document to stderr instead of the
- * help and its error block. Both formats omit URLs rejected by file flags,
- * including those supplied by ecosystem plugins. The wizard requires a terminal
- * that can ask questions and redraw them.
+ * Presents the parser's answers to `args`. A run that cannot be parsed writes
+ * its help and then the error block to stderr, styled for that stream, and
+ * nothing to stdout. With `--json`, it writes one failure document to stderr
+ * instead. Both formats omit URLs rejected by file flags, including those
+ * supplied by ecosystem plugins. The wizard requires a terminal that can ask
+ * questions and redraw them.
  */
 export const layerPresenter = (args: ReadonlyArray<string>): Layer.Layer<never, never, Tty> =>
 	Layer.unwrap(
@@ -110,6 +112,7 @@ export const layerPresenter = (args: ReadonlyArray<string>): Layer.Layer<never, 
 				capabilities.canPrompt && capabilities.canAnimate
 					? GlobalFlag.Wizard
 					: unavailableWizard;
+			const diagnostics = CliOutput.defaultFormatter({ colors: capabilities.canColor });
 			return Layer.mergeAll(
 				CliConfig.layer({
 					builtIns: GlobalFlag.BuiltIns.map((flag) =>
@@ -118,8 +121,7 @@ export const layerPresenter = (args: ReadonlyArray<string>): Layer.Layer<never, 
 				}),
 				CliOutput.layer({
 					...CliOutput.defaultFormatter({ colors: colorHelp }),
-					formatErrors: CliOutput.defaultFormatter({ colors: capabilities.canColor })
-						.formatErrors,
+					formatErrors: diagnostics.formatErrors,
 				}),
 				Layer.succeed(Prompt.Theme)(Prompt.makeTheme({ colors: capabilities.canColor })),
 				Layer.succeed(CliOutput.Presenter)({
@@ -132,7 +134,10 @@ export const layerPresenter = (args: ReadonlyArray<string>): Layer.Layer<never, 
 							safeDiagnostic(error, fileFlags),
 						);
 						if (!json) {
-							return CliOutput.defaultPresenter.present({ ...event, errors });
+							return Effect.andThen(
+								Console.error(diagnostics.formatHelpDoc(event.helpDoc)),
+								Console.error(diagnostics.formatErrors(errors)),
+							);
 						}
 						const [first] = errors;
 						const failure = describeFailure(first, tty);

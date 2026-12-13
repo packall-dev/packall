@@ -183,7 +183,9 @@ before it in place.
 `2` when the command line cannot start a run: an unknown flag or command, a bad flag value, a
 spec that does not parse, nothing to bundle, or a lockfile the input names that is missing or
 ambiguous. Earlier releases exited `1` for these. A run that bundles from an experimental
-ecosystem without `--experimental` naming it also exits `2`.
+ecosystem without `--experimental` naming it also exits `2`. When the parser refuses the
+command line, the help and then the error go to stderr, and stdout stays empty. Earlier
+releases printed that help on stdout.
 
 `130` on cancellation. Ctrl-C stops the run during work or at a prompt. At a question,
 including in the wizard, pressing Escape or closing input before submitting an answer

@@ -674,9 +674,10 @@ configuration or validating input files. An empty invocation suggests a spec and
 from the selected ecosystem.
 
 Everything human-readable goes to **stderr**, leaving stdout for results: the `--json`
-document, or one path for each artifact a run created or replaced, which `--quiet` keeps. The
-help document goes to `Console.log`, the `ERROR` block after a bad flag to `Console.error` —
-sending both to one stream either hides the complaint or puts it inside `> help.txt`.
+document, or one path for each artifact a run created or replaced, which `--quiet` keeps. A
+command line the parser refuses writes the help once and then its `ERROR` block to stderr,
+styled for stderr, and nothing to stdout, so a redirect captures nothing and the complaint
+stays on screen. Under `--json`, one failure document replaces both.
 `exit` sets an exit code rather than killing the process, so pending writes still flush —
 killing it truncates the very error message that explains what went wrong. A command line or
 input that cannot start a run exits `2`, any other failure `1`, cancellation `130`, and the browser

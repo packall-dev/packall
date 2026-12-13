@@ -139,6 +139,17 @@ const run = (
 	keys?: ReadonlyArray<Terminal.UserInput>,
 ) => runAsTyped(command, command === bundleCommand ? [...EXPERIMENTAL_PYPI, ...argv] : argv, keys);
 
+/** How many times `text` holds `part`. */
+const count = (text: string, part: string) => text.split(part).length - 1;
+
+/** Expects the help once and then one error block, all on stderr, with nothing on stdout. */
+const expectUsageOnStderr = ({ stdout, stderr }: { stdout: string; stderr: string }) => {
+	expect.soft(stdout).toBe("");
+	expect.soft(count(stderr, "USAGE")).toBe(1);
+	expect.soft(count(stderr, "ERROR")).toBe(1);
+	expect.soft(stderr.indexOf("USAGE")).toBeLessThan(stderr.indexOf("ERROR"));
+};
+
 it.each([bundleCommand, npmbCommand])(
 	"answers help and version without loading npm settings for %s",
 	async (command) => {
@@ -1140,25 +1151,35 @@ describe("what a script reads from a run", () => {
 	it.each([[["--json", "false"]], [["--json=false"]]])(
 		"prints the help and the error block for a refused flag with %j",
 		async (flags) => {
-			const { stdout, stderr } = await run(bundleCommand, [
-				"ms",
-				...flags,
-				"--layout",
-				"nonsense",
-			]);
+			const result = await run(bundleCommand, ["ms", ...flags, "--layout", "nonsense"]);
 
-			expect.soft(stdout).toContain("USAGE");
-			expect.soft(stderr).toContain('Invalid value for flag --layout: "nonsense"');
+			expectUsageOnStderr(result);
+			expect.soft(result.stderr).toContain('Invalid value for flag --layout: "nonsense"');
 		},
 	);
 
-	it("still prints the help and the error block for a refused flag without --json", async () => {
-		const { stdout, stderr, failed } = await run(bundleCommand, ["ms", "--layout", "nonsense"]);
+	it.each([bundleCommand, npmbCommand, pypibCommand])(
+		"prints the help and then the error block on stderr alone for a refused flag to %s",
+		async (command) => {
+			const result = await run(command, ["ms", "--layout", "nonsense"]);
 
-		expect.soft(stdout).toContain("USAGE");
-		expect.soft(stderr).toContain('Invalid value for flag --layout: "nonsense"');
-		expect.soft(failed).toBe(true);
-	});
+			expectUsageOnStderr(result);
+			expect.soft(result.stderr).toContain('Invalid value for flag --layout: "nonsense"');
+			expect.soft(result.failed).toBe(true);
+			expect.soft(result.requests).toEqual([]);
+			expect.soft(result.configLoads).toBe(0);
+		},
+	);
+
+	it.each([["--help"], ["--version"]])(
+		"keeps %s on stdout, ahead of a flag the parser refuses",
+		async (flag) => {
+			const result = await run(bundleCommand, [flag, "--nonsense"]);
+
+			expect.soft(result.stdout).not.toBe("");
+			expect.soft(result.stderr).toBe("");
+		},
+	);
 
 	it("writes a failure during the run as a document naming the package, and exits 1", async () => {
 		const { stdout, stderr, exits } = await run(bundleCommand, [
@@ -1672,7 +1693,7 @@ describe("what a script reads from a run", () => {
 				const text = await run(bundleCommand, args);
 				expect.soft(text.failed).toBe(true);
 				expect.soft(text.requests).toEqual([]);
-				expect.soft(text.stdout).toContain("USAGE");
+				expectUsageOnStderr(text);
 				expect.soft(text.stderr).toContain("a local file path");
 				expect.soft(text.printed).not.toContain("FAKE_");
 			},
@@ -1690,7 +1711,7 @@ describe("what a script reads from a run", () => {
 		expect.soft(json.stdout).toBe("");
 		expect.soft(failureOf(json.stderr)).toMatchObject({ error: { code } });
 		const text = await run(bundleCommand, args);
-		expect.soft(text.stdout).toContain("USAGE");
+		expectUsageOnStderr(text);
 		expect.soft(text.stderr).toContain("<redacted>");
 		expect.soft(json.printed + text.printed).not.toContain("FAKE_");
 	});
