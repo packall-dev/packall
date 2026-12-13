@@ -32,7 +32,7 @@ export const nestsByEcosystem = (
 	packages: ReadonlyArray<{ readonly ecosystem: string }>,
 ): boolean => new Set(packages.map((pkg) => pkg.ecosystem)).size > 1;
 
-const placed = (ecosystem: string, path: string, nested: boolean): string =>
+export const placed = (ecosystem: string, path: string, nested: boolean): string =>
 	nested ? `${ecosystem}/${path}` : path;
 
 /**
@@ -40,9 +40,6 @@ const placed = (ecosystem: string, path: string, nested: boolean): string =>
  * serve it, under the ecosystem's own directory when the tree is `nested`.
  * The separator is `/` on every host, because these become tar entry names
  * and tar entries are always POSIX.
- *
- * Downloads are staged at the same path, so `dir` and `single` write the
- * staging tree out as it stands.
  */
 export const treePath = (
 	pkg: PackageIdentity,
