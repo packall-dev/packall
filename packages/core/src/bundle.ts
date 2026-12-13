@@ -7,14 +7,17 @@ import type { Scope } from "effect/Scope";
 
 import type { Archiver } from "./archive.js";
 import { createArchive } from "./archive.js";
+import { checkAliases, checkOutputTree, checkRelative, checkStagedFiles } from "./destinations.js";
 import { downloadAll } from "./download.js";
-import { ecosystemOf, formatPackage, formatSpec, specEcosystem } from "./ecosystem/ecosystems.js";
+import { ecosystemOf, formatPackage, specEcosystem } from "./ecosystem/ecosystems.js";
 import { ArtifactKind } from "./enums/artifact-kind.js";
 import { Layout } from "./enums/layout.js";
 import { OutputProblem } from "./enums/output-problem.js";
 import { Phase } from "./enums/phase.js";
 import type { BundlerError } from "./errors.js";
 import { OutputError } from "./errors.js";
+import type { StagedFile, Inventory } from "./inventory.js";
+import { planInventories } from "./inventory.js";
 import type { PlacedGuideSection } from "./layout.js";
 import {
 	bundlePath,
@@ -25,19 +28,20 @@ import {
 	perSpecArchiveName,
 	README_FILE,
 	singleArchiveName,
-	treePath,
 } from "./layout.js";
 import type { LockedResolveOptions } from "./locked-resolve.js";
 import { resolveLocked } from "./locked-resolve.js";
 import type { LockedTree } from "./lockfile/types.js";
-import { buildManifest, serializeManifest } from "./manifest.js";
+import { projectedManifest, serializeManifest } from "./manifest.js";
 import { withPlatformFiles } from "./measure.js";
 import type { BundleOptions } from "./options.js";
 import * as Progress from "./progress.js";
+import { projectInventories, groupTargets, checkProjection } from "./projection.js";
+import type { ProjectedPackage } from "./projection.js";
 import type { Registries, Registry } from "./registry.js";
 import { registryFor } from "./registry.js";
-import type { PackageKey, Resolution, ResolvedPackage, RootResolution } from "./resolve.js";
-import { indexPackages, keyOf, packageKey, resolve } from "./resolve.js";
+import type { PackageKey, Resolution, ResolvedPackage } from "./resolve.js";
+import { indexPackages, keyOf, resolve } from "./resolve.js";
 import type { PackageSpec } from "./spec.js";
 
 /** One thing written to the output directory. */
@@ -126,24 +130,6 @@ type BundleEnv =
 	| Digest.Digest
 	| Archiver;
 
-type EmitInput = {
-	readonly resolution: Resolution;
-	readonly options: BundleContext;
-	readonly packagesDir: string;
-	/** Whether the run holds more than one ecosystem, so `packagesDir` keeps each one's files apart. */
-	readonly nested: boolean;
-	readonly report: { readonly sizes: ReadonlyMap<PackageKey, ReadonlyArray<number>> };
-	/** The registry the manifest names for each ecosystem, by ecosystem id. */
-	readonly registries: ReadonlyMap<string, string>;
-};
-
-/** One archive `per-spec` layout will write: a root, at one of its versions. */
-type PerSpecTarget = {
-	readonly root: RootResolution;
-	readonly version: string;
-	readonly closure: ReadonlyArray<PackageKey>;
-};
-
 /**
  * The archives `per-spec` emits — one per distinct root package version.
  *
@@ -170,43 +156,26 @@ type PerSpecTarget = {
  * long before this, which is why the same closure fetched from twenty specs is
  * fetched once.
  */
-const perSpecTargets = (resolution: Resolution): ReadonlyArray<PerSpecTarget> => {
-	const targets = new Map<
-		PackageKey,
-		{
-			readonly root: RootResolution;
-			readonly version: string;
-			readonly closure: Set<PackageKey>;
-		}
-	>();
-
-	for (const root of resolution.roots) {
-		for (const version of root.versions) {
-			const key = packageKey(root.ecosystem, root.spec.name, version);
-			const closure = root.closures.get(version) ?? [];
-			const target = targets.get(key);
-			if (target === undefined) {
-				targets.set(key, { root, version, closure: new Set(closure) });
-				continue;
-			}
-			for (const member of closure) target.closure.add(member);
-		}
-	}
-
-	return [...targets.values()].map(({ root, version, closure }) => ({
-		root,
-		version,
-		closure: [...closure],
-	}));
-};
+const perSpecTargets = (resolution: Resolution) =>
+	groupTargets(
+		resolution.roots.map((root, id) => ({
+			id,
+			registration: root.ecosystem,
+			targets: root.versions.map((version) => ({
+				name: root.spec.name,
+				version,
+				members: root.closures.get(version) ?? [],
+			})),
+		})),
+	);
 
 /** Computes the plan summary for a resolution. */
 export const summarize = (resolution: Resolution): PlanSummary => {
 	let perSpecArchives = 0;
 	let perSpecEntries = 0;
-	for (const { closure } of perSpecTargets(resolution)) {
+	for (const { members } of perSpecTargets(resolution)) {
 		perSpecArchives += 1;
-		perSpecEntries += closure.length;
+		perSpecEntries += members.size;
 	}
 	return {
 		uniquePackages: resolution.packages.length,
@@ -315,6 +284,18 @@ export const bundleLocked = (
 		return yield* bundleResolved(resolution, options);
 	});
 
+const plannedArchive = (
+	ecosystem: string,
+	name: string,
+	version: string,
+	options: BundleContext,
+) => ({
+	file: perSpecArchiveName({ ecosystem, name, version }, options.ecosystems),
+	ecosystem,
+	name,
+	version,
+});
+
 const metadataFiles = [MANIFEST_FILE, README_FILE];
 
 const keepsMetadata = (options: BundleContext, file: string) =>
@@ -337,7 +318,20 @@ export const bundleResolved = (
 ): Effect.Effect<BundleResult, BundlerError | PlatformError, BundleEnv> =>
 	Effect.gen(function* () {
 		// New packages would invalidate the manifest the caller chose to keep.
-		if (options.dryRun || keepsMetadata(options, MANIFEST_FILE)) {
+		const skip = options.dryRun || keepsMetadata(options, MANIFEST_FILE);
+		const path = yield* Path.Path;
+		const outputPlan = skip
+			? undefined
+			: yield* Effect.try({
+					try: () => projectBundle(resolution, options, path.sep === "\\"),
+					catch: (cause) =>
+						cause instanceof OutputError
+							? cause
+							: new OutputError(options.outDir, "invalid bundle inventory", {
+									cause,
+								}),
+				});
+		if (outputPlan === undefined || outputPlan.views.length === 0) {
 			return {
 				resolution,
 				artifacts: [],
@@ -347,7 +341,7 @@ export const bundleResolved = (
 				dryRun: options.dryRun,
 			};
 		}
-		return yield* Effect.scoped(runBundle(resolution, options));
+		return yield* Effect.scoped(runBundle(resolution, options, outputPlan));
 	});
 
 /**
@@ -366,15 +360,9 @@ export const plannedOutputs = (
 	if (options.layout === Layout.Single) {
 		return [{ file: singleArchiveName(options.archiveName ?? "bundle") }];
 	}
-	return perSpecTargets(resolution).map(({ root, version }) => ({
-		file: perSpecArchiveName(
-			{ ecosystem: root.ecosystem, name: root.spec.name, version },
-			options.ecosystems,
-		),
-		ecosystem: root.ecosystem,
-		name: root.spec.name,
-		version,
-	}));
+	return perSpecTargets(resolution).map(({ registration, name, version }) =>
+		plannedArchive(registration, name, version, options),
+	);
 };
 
 /**
@@ -441,45 +429,167 @@ const manifestRegistries = (
 		return registries;
 	});
 
+type OutputView = {
+	readonly archive?: string;
+	readonly spec?: string;
+	readonly version?: string;
+	readonly resolution: Resolution;
+	readonly packages: readonly ProjectedPackage[];
+	readonly indexes: ReturnType<typeof indexFiles>;
+	readonly paths: readonly string[];
+};
+
+type OutputPlan = {
+	readonly inventories: readonly Inventory[];
+	readonly views: readonly OutputView[];
+	readonly outputs: readonly PlannedOutput[];
+};
+
+const orderPackages = (
+	packages: readonly ProjectedPackage[],
+	resolution: Resolution,
+	index: ReturnType<typeof indexPackages>,
+	union: boolean,
+	outDir: string,
+) => {
+	// The union follows resolution order, even if the first request named
+	// a different ecosystem. Each archive follows its own closure order.
+	if (!union) {
+		const included = packages.map(({ instance }) => {
+			const pkg = index.get(instance.id);
+			if (pkg === undefined) throw new OutputError(outDir, "unknown projected package");
+			return pkg;
+		});
+		return { included, ordered: packages };
+	}
+	const included = resolution.packages;
+	const projected = new Map(packages.map((pkg) => [pkg.instance.id, pkg]));
+	const ordered = included.map((pkg) => {
+		const entry = projected.get(keyOf(pkg));
+		if (entry === undefined) throw new OutputError(outDir, "missing projected package");
+		return entry;
+	});
+
+	return { included, ordered };
+};
+
+type Projection = ReturnType<typeof projectInventories>[number];
+
+const selectRoot = (
+	resolution: Resolution,
+	target: Projection["target"],
+	requestSpecs: ReadonlyMap<number, string>,
+) => {
+	if (target === undefined) return { roots: resolution.roots };
+	const root = resolution.roots[target.requestId];
+	if (root === undefined) throw new OutputError("inventory", "missing root");
+	return {
+		spec: requestSpecs.get(target.requestId),
+		version: target.version,
+		roots: [{ ...root, versions: [target.version], closure: [...target.members] }],
+	};
+};
+
+const archiveFor = (
+	target: Projection["target"],
+	outputs: PlannedOutput[],
+	options: BundleContext,
+) => {
+	if (target === undefined)
+		return options.layout === Layout.Single ? outputs[0]?.file : undefined;
+	const planned = plannedArchive(target.registration, target.name, target.version, options);
+	outputs.push(planned);
+	return planned.file;
+};
+
+const projectBundle = (
+	resolution: Resolution,
+	options: BundleContext,
+	windows: boolean,
+): OutputPlan => {
+	const inventories = planInventories(resolution, options.ecosystems);
+	const projections = projectInventories(inventories, options.layout, true);
+	const index = indexPackages(resolution);
+	const requestSpecs = new Map(
+		inventories.flatMap(({ requests }) =>
+			requests.map((request) => [request.id, request.spec] as const),
+		),
+	);
+	const outputs: PlannedOutput[] =
+		options.layout === Layout.PerSpec ? [] : [...plannedOutputs(resolution, options)];
+	const views: OutputView[] = [];
+	for (const { target, packages, files } of projections) {
+		const archive = archiveFor(target, outputs, options);
+		if (archive !== undefined) {
+			checkRelative(archive, true, windows);
+			if (options.skipExisting?.has(archive)) continue;
+		}
+
+		const { included, ordered } = orderPackages(
+			packages,
+			resolution,
+			index,
+			target === undefined,
+			options.outDir,
+		);
+		if (options.layout === Layout.Flat) assertDistinctFlatNames(ordered, options);
+		const indexes =
+			options.layout === Layout.Flat ? [] : indexFiles(included, options.ecosystems);
+		const paths = checkProjection(files, indexes, windows);
+		const { roots, spec, version } = selectRoot(resolution, target, requestSpecs);
+		views.push({
+			archive,
+			spec,
+			version,
+			resolution: { ...resolution, roots, packages: included },
+			packages: ordered,
+			indexes,
+			paths,
+		});
+	}
+	assertDistinctOutputs(outputs, options);
+	return { inventories, views, outputs };
+};
+
 const runBundle = (
 	resolution: Resolution,
 	options: BundleContext,
+	outputPlan: OutputPlan,
 ): Effect.Effect<BundleResult, BundlerError | PlatformError, BundleEnv | Scope> =>
 	Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
+		yield* prepareOutputDir(outputPlan, options);
 
-		yield* prepareOutputDir(resolution, options);
-
-		// Scoped, not just temporary: the scope closing — on success, on failure,
-		// or on Ctrl-C — takes the whole staging tree with it, which is what keeps
-		// a crashed run from leaving half a bundle beside the user's own files.
+		// Closing the scope removes every download and output tree on failure
+		// or interruption, including interruption during an alias probe.
 		const staging = yield* fs.makeTempDirectoryScoped({ prefix: "packall-" });
+		for (const view of outputPlan.views) yield* checkAliases(staging, view.paths);
 		const packagesDir = path.join(staging, "packages");
 		yield* fs.makeDirectory(packagesDir, { recursive: true });
-
-		// Staged under each ecosystem's id in a mixed run, whatever the layout,
-		// so two ecosystems that serve one file name never share a path.
-		const nested = nestsByEcosystem(resolution.packages);
 		const report = yield* downloadAll(resolution.packages, packagesDir, {
 			concurrency: options.concurrency,
 			verifyIntegrity: options.verifyIntegrity,
 			ecosystems: options.ecosystems,
-			nested,
+			plans: outputPlan.inventories,
 		});
 
 		yield* Progress.emit({ _tag: "PhaseStarted", phase: Phase.Archive });
-
-		const input: EmitInput = {
-			resolution,
-			options,
-			packagesDir,
-			nested,
-			report,
-			registries: yield* manifestRegistries(resolution, options),
-		};
-
-		const artifacts = yield* emit(input, staging);
+		yield* checkStagedFiles(staging, report.staged.values());
+		const registries = yield* manifestRegistries(resolution, options);
+		const artifacts: BundleArtifact[] = [];
+		yield* fs.makeDirectory(options.outDir, { recursive: true }).pipe(
+			Effect.mapError(
+				(cause) =>
+					new OutputError(options.outDir, "could not create output directory", {
+						cause,
+					}),
+			),
+		);
+		for (const [i, view] of outputPlan.views.entries()) {
+			const dir = path.join(staging, "roots", String(i));
+			artifacts.push(...(yield* emit(view, options, dir, report.staged, registries)));
+		}
 
 		yield* Progress.emit({ _tag: "PhaseCompleted", phase: Phase.Archive });
 		yield* Progress.emit({ _tag: "PhaseStarted", phase: Phase.Done });
@@ -495,302 +605,136 @@ const runBundle = (
 		};
 	});
 
-/* -------------------------------------------------------------------------- */
-/* Emitters                                                                   */
-/* -------------------------------------------------------------------------- */
+const writeContents = (
+	view: OutputView,
+	options: BundleContext,
+	dir: string,
+	staged: ReadonlyMap<string, StagedFile>,
+) =>
+	Effect.gen(function* () {
+		const fs = yield* FileSystem.FileSystem;
+		const path = yield* Path.Path;
+		const flat: BundleArtifact[] = [];
+		for (const pkg of view.packages) {
+			for (const { payload, path: relative } of pkg.files) {
+				const file = staged.get(payload.id);
+				if (file === undefined)
+					return yield* Effect.fail(new OutputError(dir, "missing staged file"));
+				const parts = relative.split("/");
+				const target = path.join(dir, ...parts);
+				yield* fs.makeDirectory(path.dirname(target), { recursive: true });
+				yield* linkOrCopy(file.path, target);
+				if (options.layout === Layout.Flat) {
+					flat.push({
+						kind: ArtifactKind.Archive,
+						path: path.join(options.outDir, ...parts),
+						bytes: file.bytes,
+						packageCount: 1,
+					});
+				}
+			}
+		}
+		for (const file of view.indexes) {
+			const target = path.join(dir, ...file.path.split("/"));
+			yield* fs.makeDirectory(path.dirname(target), { recursive: true });
+			yield* fs.writeFileString(target, file.contents, { flag: "wx" });
+		}
+
+		return flat;
+	});
 
 const emit = (
-	input: EmitInput,
-	staging: string,
+	view: OutputView,
+	options: BundleContext,
+	dir: string,
+	staged: ReadonlyMap<string, StagedFile>,
+	registries: ReadonlyMap<string, string>,
 ): Effect.Effect<
-	ReadonlyArray<BundleArtifact>,
-	BundlerError | PlatformError,
-	FileSystem.FileSystem | Path.Path | Progress.Progress | Archiver
-> => {
-	switch (input.options.layout) {
-		case Layout.Single:
-			return emitSingle(input);
-		case Layout.Dir:
-			return emitDirectory(input);
-		case Layout.PerSpec:
-			return emitPerSpec(input, staging);
-		case Layout.Flat:
-			return emitFlat(input, staging);
-	}
-};
-
-/** One tarball containing the deduplicated union of every closure. */
-const emitSingle = (
-	input: EmitInput,
-): Effect.Effect<
-	ReadonlyArray<BundleArtifact>,
+	readonly BundleArtifact[],
 	BundlerError | PlatformError,
 	FileSystem.FileSystem | Path.Path | Progress.Progress | Archiver
 > =>
 	Effect.gen(function* () {
+		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
+		yield* fs.makeDirectory(dir, { recursive: true });
 
-		const archiveName = singleArchiveName(input.options.archiveName ?? "bundle");
-		// Declined at the prompt, and it is the run's only output.
-		if (input.options.skipExisting?.has(archiveName) === true) return [];
-
-		yield* writeIndexFiles(input.packagesDir, input.resolution.packages, input.options);
-		yield* writeBundleMetadata({
-			dir: input.packagesDir,
-			resolution: input.resolution,
-			included: input.resolution.packages,
-			options: input.options,
-			registries: input.registries,
-			sizes: input.report.sizes,
-		});
-
-		const outPath = path.join(input.options.outDir, archiveName);
-
-		const result = yield* createArchive({
-			cwd: input.packagesDir,
-			entries: yield* topLevelEntries(input.packagesDir),
-			outPath,
-		});
-
-		return [
+		const flat = yield* writeContents(view, options, dir, staged);
+		const createdAt = new Date();
+		const manifest = projectedManifest(
 			{
-				kind: ArtifactKind.Archive,
-				path: result.path,
-				bytes: result.bytes,
-				packageCount: input.resolution.packages.length,
+				resolution: view.resolution,
+				options,
+				registries,
+				toolVersion: options.toolVersion,
+				createdAt,
 			},
-		];
-	});
-
-/** The raw registry-layout tree, no archive. */
-const emitDirectory = (
-	input: EmitInput,
-): Effect.Effect<
-	ReadonlyArray<BundleArtifact>,
-	BundlerError | PlatformError,
-	FileSystem.FileSystem | Path.Path
-> =>
-	Effect.gen(function* () {
-		const fs = yield* FileSystem.FileSystem;
-
-		yield* writeIndexFiles(input.packagesDir, input.resolution.packages, input.options);
-		yield* writeBundleMetadata({
-			dir: input.packagesDir,
-			resolution: input.resolution,
-			included: input.resolution.packages,
-			options: input.options,
-			registries: input.registries,
-			sizes: input.report.sizes,
-		});
-
-		// The staging tree is about to be deleted with its scope, so this is a
-		// real copy rather than a move — `copy` also works across devices, which
-		// matters because the temp dir often lives on a different filesystem.
-		yield* fs.copy(input.packagesDir, input.options.outDir, { overwrite: true }).pipe(
-			Effect.mapError(
-				(cause) =>
-					new OutputError(input.options.outDir, "could not write output tree", {
-						cause,
-					}),
-			),
+			view.packages,
+			staged,
 		);
-
-		const bytes = [...input.report.sizes.values()].flat().reduce((a, b) => a + b, 0);
-
-		return [
-			{
-				kind: ArtifactKind.Directory,
-				path: input.options.outDir,
-				bytes,
-				packageCount: input.resolution.packages.length,
-			},
-		];
-	});
-
-/**
- * The flat directory: every file side by side, no archive, no nesting.
- *
- * The files are the untouched registry ones, under the names their ecosystem
- * gives them here. `bundlePath` says why.
- */
-const emitFlat = (
-	input: EmitInput,
-	staging: string,
-): Effect.Effect<
-	ReadonlyArray<BundleArtifact>,
-	BundlerError | PlatformError,
-	FileSystem.FileSystem | Path.Path
-> =>
-	Effect.gen(function* () {
-		const fs = yield* FileSystem.FileSystem;
-		const path = yield* Path.Path;
-		const { ecosystems } = input.options;
-
-		// Staged and then copied rather than written straight into `outDir`, so a
-		// failure partway through leaves the output directory as it was.
-		const flatDir = path.join(staging, "flat");
-		yield* fs.makeDirectory(flatDir, { recursive: true });
-
-		for (const pkg of input.resolution.packages) {
-			for (const dist of pkg.manifest.dists) {
-				const parts = treePath(pkg, dist, ecosystems, input.nested).split("/");
-				const target = path.join(
-					flatDir,
-					...bundlePath(Layout.Flat, pkg, dist, ecosystems, input.nested).split("/"),
-				);
-				if (input.nested) {
-					yield* fs.makeDirectory(path.dirname(target), { recursive: true });
-				}
-				yield* linkOrCopy(path.join(input.packagesDir, ...parts), target);
-			}
-		}
-
-		yield* writeBundleMetadata({
-			dir: flatDir,
-			resolution: input.resolution,
-			included: input.resolution.packages,
-			options: input.options,
-			registries: input.registries,
-			sizes: input.report.sizes,
+		yield* fs.writeFileString(path.join(dir, MANIFEST_FILE), serializeManifest(manifest), {
+			flag: "wx",
 		});
-
-		yield* fs.copy(flatDir, input.options.outDir, { overwrite: true }).pipe(
-			Effect.mapError(
-				(cause) =>
-					new OutputError(input.options.outDir, "could not write output tree", {
-						cause,
-					}),
-			),
-		);
-
-		// Flat reports each output file, including the manifest and import guide
-		// unless the run kept the existing one.
-		const tarballs: ReadonlyArray<BundleArtifact> = input.resolution.packages.flatMap((pkg) => {
-			const sizes = input.report.sizes.get(keyOf(pkg));
-			return pkg.manifest.dists.map((dist, index) => ({
-				kind: ArtifactKind.Archive,
-				path: path.join(
-					input.options.outDir,
-					...bundlePath(Layout.Flat, pkg, dist, ecosystems, input.nested).split("/"),
-				),
-				bytes: sizes?.[index] ?? 0,
-				packageCount: 1,
-			}));
-		});
-
-		const summaries = yield* Effect.forEach(writtenMetadata(input.options), (file) =>
-			Effect.gen(function* () {
-				const info = yield* fs.stat(path.join(flatDir, file));
-				return {
-					kind: ArtifactKind.File,
-					path: path.join(input.options.outDir, file),
-					bytes: Number(info.size),
-					packageCount: 0,
-				} satisfies BundleArtifact;
-			}),
-		);
-
-		return [...tarballs, ...summaries];
-	});
-
-/**
- * One tarball per resolved root *version*.
- *
- * Under `--all-versions react@^18` this produces `react-18.0.0.tgz`,
- * `react-18.1.0.tgz` and so on, each independently importable — which is the
- * whole reason to prefer this layout.
- */
-const emitPerSpec = (
-	input: EmitInput,
-	staging: string,
-): Effect.Effect<
-	ReadonlyArray<BundleArtifact>,
-	BundlerError | PlatformError,
-	FileSystem.FileSystem | Path.Path | Progress.Progress | Archiver
-> =>
-	Effect.gen(function* () {
-		const fs = yield* FileSystem.FileSystem;
-		const path = yield* Path.Path;
-		const index = indexPackages(input.resolution);
-		const { ecosystems } = input.options;
-		const artifacts: Array<BundleArtifact> = [];
-
-		let counter = 0;
-		for (const { root, version, closure } of perSpecTargets(input.resolution)) {
-			const archiveName = perSpecArchiveName(
-				{ ecosystem: root.ecosystem, name: root.spec.name, version },
-				ecosystems,
+		if (!keepsMetadata(options, README_FILE)) {
+			yield* fs.writeFileString(
+				path.join(dir, README_FILE),
+				importGuide({
+					sections: guideSections(view.resolution.packages, options),
+					createdAt: createdAt.toISOString(),
+					toolVersion: options.toolVersion,
+				}),
+				{ flag: "wx" },
 			);
-			// Declined at the prompt: the existing file stays, and this archive is
-			// simply never built. Skipping the staging work too, not just the write.
-			if (input.options.skipExisting?.has(archiveName) === true) continue;
-
-			const included = includedPackages(index, closure);
-			// The archive keeps each ecosystem apart only when it holds more than
-			// one, whatever the run's staging tree does.
-			const nested = nestsByEcosystem(included);
-
-			const rootDir = path.join(staging, "roots", String(counter++));
-			yield* fs.makeDirectory(rootDir, { recursive: true });
-
-			for (const pkg of included) {
-				for (const dist of pkg.manifest.dists) {
-					const source = path.join(
-						input.packagesDir,
-						...treePath(pkg, dist, ecosystems, input.nested).split("/"),
-					);
-					const target = path.join(
-						rootDir,
-						...treePath(pkg, dist, ecosystems, nested).split("/"),
-					);
-					yield* fs.makeDirectory(path.dirname(target), { recursive: true });
-					yield* linkOrCopy(source, target);
-				}
-			}
-
-			yield* writeIndexFiles(rootDir, included, input.options);
-
-			yield* writeBundleMetadata({
-				dir: rootDir,
-				resolution: {
-					...input.resolution,
-					roots: [{ ...root, versions: [version], closure }],
-				},
-				included,
-				options: input.options,
-				registries: input.registries,
-				sizes: input.report.sizes,
-			});
-
-			const outPath = path.join(input.options.outDir, archiveName);
-
-			const result = yield* createArchive({
-				cwd: rootDir,
-				entries: yield* topLevelEntries(rootDir),
-				outPath,
-			});
-
-			artifacts.push({
-				kind: ArtifactKind.Archive,
-				path: result.path,
-				bytes: result.bytes,
-				packageCount: included.length,
-				spec: formatSpec(root.spec, ecosystems),
-				version,
-			});
 		}
 
-		return artifacts;
+		const packageCount = view.packages.length;
+		if (view.archive !== undefined) {
+			const result = yield* createArchive({
+				cwd: dir,
+				entries: yield* topLevelEntries(dir),
+				outPath: path.join(options.outDir, view.archive),
+			});
+			return [
+				{
+					kind: ArtifactKind.Archive,
+					path: result.path,
+					bytes: result.bytes,
+					packageCount,
+					...(view.spec === undefined ? {} : { spec: view.spec, version: view.version }),
+				},
+			];
+		}
+
+		// Copying also works when staging and the output are on different devices.
+		yield* fs
+			.copy(dir, options.outDir, { overwrite: true })
+			.pipe(
+				Effect.mapError(
+					(cause) =>
+						new OutputError(options.outDir, "could not write output tree", { cause }),
+				),
+			);
+		if (options.layout === Layout.Dir) {
+			return [
+				{
+					kind: ArtifactKind.Directory,
+					path: options.outDir,
+					bytes: manifest.totals.bytes,
+					packageCount,
+				},
+			];
+		}
+		for (const file of writtenMetadata(options)) {
+			const info = yield* fs.stat(path.join(dir, file));
+			flat.push({
+				kind: ArtifactKind.File,
+				path: path.join(options.outDir, file),
+				bytes: Number(info.size),
+				packageCount: 0,
+			});
+		}
+		return flat;
 	});
-
-/* -------------------------------------------------------------------------- */
-/* Helpers                                                                    */
-/* -------------------------------------------------------------------------- */
-
-const includedPackages = (
-	index: ReadonlyMap<PackageKey, ResolvedPackage>,
-	closure: ReadonlyArray<PackageKey>,
-): ReadonlyArray<ResolvedPackage> => closure.flatMap((key) => index.get(key) ?? []);
 
 /**
  * Hard-links a file, falling back to a copy.
@@ -805,7 +749,15 @@ const linkOrCopy = (
 ): Effect.Effect<void, PlatformError, FileSystem.FileSystem> =>
 	Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;
-		yield* fs.link(source, target).pipe(Effect.catch(() => fs.copyFile(source, target)));
+		yield* fs
+			.link(source, target)
+			.pipe(
+				Effect.catch((error) =>
+					error.reason._tag === "AlreadyExists"
+						? Effect.fail(error)
+						: fs.copyFile(source, target),
+				),
+			);
 	});
 
 /**
@@ -834,57 +786,6 @@ const guideSections = (
 	});
 };
 
-const writeIndexFiles = (
-	dir: string,
-	packages: ReadonlyArray<ResolvedPackage>,
-	options: BundleContext,
-): Effect.Effect<void, PlatformError, FileSystem.FileSystem | Path.Path> =>
-	Effect.gen(function* () {
-		const fs = yield* FileSystem.FileSystem;
-		const path = yield* Path.Path;
-		for (const file of indexFiles(packages, options.ecosystems)) {
-			const target = path.join(dir, ...file.path.split("/"));
-			yield* fs.makeDirectory(path.dirname(target), { recursive: true });
-			yield* fs.writeFileString(target, file.contents);
-		}
-	});
-
-/** Stages the manifest and, unless kept, the import guide. */
-const writeBundleMetadata = (input: {
-	readonly dir: string;
-	readonly resolution: Resolution;
-	readonly included: ReadonlyArray<ResolvedPackage>;
-	readonly options: BundleContext;
-	readonly registries: ReadonlyMap<string, string>;
-	readonly sizes: ReadonlyMap<PackageKey, ReadonlyArray<number>>;
-}): Effect.Effect<void, PlatformError, FileSystem.FileSystem | Path.Path> =>
-	Effect.gen(function* () {
-		const fs = yield* FileSystem.FileSystem;
-		const path = yield* Path.Path;
-
-		const createdAt = new Date();
-		const manifest = buildManifest({
-			resolution: input.resolution,
-			included: input.included,
-			options: input.options,
-			registries: input.registries,
-			toolVersion: input.options.toolVersion,
-			sizes: input.sizes,
-			createdAt,
-		});
-
-		yield* fs.writeFileString(path.join(input.dir, MANIFEST_FILE), serializeManifest(manifest));
-		if (keepsMetadata(input.options, README_FILE)) return;
-		yield* fs.writeFileString(
-			path.join(input.dir, README_FILE),
-			importGuide({
-				sections: guideSections(input.included, input.options),
-				createdAt: createdAt.toISOString(),
-				toolVersion: input.options.toolVersion,
-			}),
-		);
-	});
-
 /** Sorted top-level entries of a directory, used as the tar entry list. */
 const topLevelEntries = (
 	dir: string,
@@ -895,44 +796,20 @@ const topLevelEntries = (
 		return entries.toSorted();
 	});
 
-const assertDistinctFlatNames = (
-	resolution: Resolution,
-	options: BundleContext,
-): Effect.Effect<void, OutputError> =>
-	Effect.gen(function* () {
-		if (options.layout !== Layout.Flat) return;
-
-		const nested = nestsByEcosystem(resolution.packages);
-		const owners = new Map<string, Array<string>>();
-		for (const pkg of resolution.packages) {
-			const printed = formatPackage(pkg, options.ecosystems);
-			for (const dist of pkg.manifest.dists) {
-				// A mixed bundle can reuse a basename across ecosystem directories.
-				const file = bundlePath(Layout.Flat, pkg, dist, options.ecosystems, nested);
-				const claimed = owners.get(file);
-
-				if (claimed === undefined) owners.set(file, [printed]);
-				else claimed.push(printed);
-			}
-		}
-
-		const collisions = [...owners].filter(([, packages]) => packages.length > 1);
-		if (collisions.length === 0) return;
-
-		const described = collisions
-			.map(([file, packages]) => `${packages.join(" and ")} would both be ${file}`)
-			.join("; ");
-
-		return yield* Effect.fail(
-			new OutputError(
-				options.outDir,
-				`two packages want the same file name — ${described}. \`flat\` layout has ` +
-					`only the file name to tell them apart. Use --layout dir to preserve ` +
-					`registry paths.`,
-				{ problem: OutputProblem.NameConflict },
-			),
-		);
-	});
+const assertDistinctFlatNames = (packages: readonly ProjectedPackage[], options: BundleContext) =>
+	assertDistinctNames(
+		packages.flatMap(({ registration, instance, files }) => {
+			const owner = formatPackage(
+				{ ecosystem: registration, name: instance.name, version: instance.version },
+				options.ecosystems,
+			);
+			return files.map(({ path }) => ({ file: path, owner }));
+		}),
+		options,
+		(described) =>
+			`two packages want the same file name — ${described}. \`flat\` layout has ` +
+			`only the file name to tell them apart. Use --layout dir to preserve registry paths.`,
+	);
 
 /**
  * Two different packages must not want the same file name.
@@ -960,53 +837,41 @@ const assertDistinctFlatNames = (
  * Unconditional, unlike the overwrite check: `--force` is permission to replace
  * what was already in the directory, not to let one run overwrite itself.
  */
-const assertDistinctOutputs = (
-	resolution: Resolution,
+const assertDistinctOutputs = (outputs: readonly PlannedOutput[], options: BundleContext) =>
+	assertDistinctNames(
+		outputs.map(({ file, ecosystem, name, version }) => ({
+			file,
+			owner:
+				ecosystem === undefined || name === undefined || version === undefined
+					? file
+					: formatPackage({ ecosystem, name, version }, options.ecosystems),
+		})),
+		options,
+		(described) =>
+			`two packages want the same archive name — ${described}. Use --layout ` +
+			`single, or bundle them into separate --out directories.`,
+	);
+
+const assertDistinctNames = (
+	names: readonly { file: string; owner: string }[],
 	options: BundleContext,
-): Effect.Effect<void, OutputError> =>
-	Effect.gen(function* () {
-		const owners = new Map<string, Array<string>>();
-
-		// Over `plannedOutputs` rather than the per-spec targets, so this asks
-		// about the layout that is actually running. `single` writes one archive
-		// and `dir` two summary files, neither of which can collide — and a check
-		// that refused those would make its own advice impossible to take.
-		for (const planned of plannedOutputs(resolution, options)) {
-			const claimed = owners.get(planned.file);
-			const spec =
-				planned.ecosystem === undefined ||
-				planned.name === undefined ||
-				planned.version === undefined
-					? planned.file
-					: formatPackage(
-							{
-								ecosystem: planned.ecosystem,
-								name: planned.name,
-								version: planned.version,
-							},
-							options.ecosystems,
-						);
-
-			if (claimed === undefined) owners.set(planned.file, [spec]);
-			else claimed.push(spec);
-		}
-
-		const collisions = [...owners].filter(([, specs]) => specs.length > 1);
-		if (collisions.length === 0) return;
-
-		const described = collisions
-			.map(([file, specs]) => `${specs.join(" and ")} would both be ${file}`)
-			.join("; ");
-
-		return yield* Effect.fail(
-			new OutputError(
-				options.outDir,
-				`two packages want the same archive name — ${described}. Use --layout ` +
-					`single, or bundle them into separate --out directories.`,
-				{ problem: OutputProblem.NameConflict },
-			),
-		);
-	});
+	describe: (collisions: string) => string,
+): void => {
+	const owners = new Map<string, string[]>();
+	for (const { file, owner } of names) {
+		const claimed = owners.get(file);
+		if (claimed === undefined) owners.set(file, [owner]);
+		else claimed.push(owner);
+	}
+	const collisions = [...owners].flatMap(([file, specs]) =>
+		specs.length > 1 ? `${specs.join(" and ")} would both be ${file}` : [],
+	);
+	if (collisions.length > 0) {
+		throw new OutputError(options.outDir, describe(collisions.join("; ")), {
+			problem: OutputProblem.NameConflict,
+		});
+	}
+};
 
 /**
  * Fails if the run would overwrite something, unless `--force`.
@@ -1019,10 +884,10 @@ const assertDistinctOutputs = (
  *
  * Checked before anything is downloaded. Discovering the collision *after* a
  * twenty-minute download would be a uniquely irritating way to fail — which is
- * also why `assertDistinctOutputs` runs from here rather than at emit time.
+ * why the entire plan is checked before staging.
  */
 const prepareOutputDir = (
-	resolution: Resolution,
+	outputPlan: OutputPlan,
 	options: BundleContext,
 ): Effect.Effect<void, OutputError | PlatformError, FileSystem.FileSystem | Path.Path> =>
 	Effect.gen(function* () {
@@ -1030,39 +895,39 @@ const prepareOutputDir = (
 		const path = yield* Path.Path;
 		const outDir = options.outDir;
 
-		yield* assertDistinctOutputs(resolution, options);
-		yield* assertDistinctFlatNames(resolution, options);
+		const tree = options.layout === Layout.Dir || options.layout === Layout.Flat;
+		const paths = tree
+			? outputPlan.views.flatMap((view) => view.paths)
+			: outputPlan.outputs.map(({ file }) => file);
+		const writes = paths.filter((file) =>
+			tree
+				? file !== README_FILE || !keepsMetadata(options, file)
+				: !options.skipExisting?.has(file),
+		);
+		yield* checkOutputTree(outDir, writes);
+		yield* checkAliases(outDir, paths);
 
-		if (!options.force) {
-			const clashes: Array<string> = [];
-			for (const planned of plannedOutputs(resolution, options)) {
-				if (options.skipExisting?.has(planned.file) === true) continue;
-				if (options.overwrite?.has(planned.file) === true) continue;
-				const exists = yield* fs
-					.exists(path.join(outDir, planned.file))
-					.pipe(Effect.orElseSucceed(() => false));
-				if (exists) clashes.push(planned.file);
-			}
-
-			if (clashes.length > 0) {
-				return yield* Effect.fail(
-					new OutputError(
-						outDir,
-						`would overwrite ${clashes.length} existing file${clashes.length === 1 ? "" : "s"} ` +
-							`(${clashes.slice(0, 3).join(", ")}${clashes.length > 3 ? ", …" : ""}). ` +
-							`Pass --force true to replace ${clashes.length === 1 ? "it" : "them"}, or choose a different --out.`,
-						{ problem: OutputProblem.Exists, existing: clashes },
-					),
-				);
-			}
+		if (options.force) return;
+		const clashes: Array<string> = [];
+		for (const planned of outputPlan.outputs) {
+			if (options.skipExisting?.has(planned.file) === true) continue;
+			if (options.overwrite?.has(planned.file) === true) continue;
+			const exists = yield* fs
+				.exists(path.join(outDir, planned.file))
+				.pipe(Effect.orElseSucceed(() => false));
+			if (exists) clashes.push(planned.file);
 		}
 
-		yield* fs
-			.makeDirectory(outDir, { recursive: true })
-			.pipe(
-				Effect.mapError(
-					(cause) =>
-						new OutputError(outDir, "could not create output directory", { cause }),
-				),
-			);
+		if (clashes.length > 0) {
+			return yield* Effect.fail(overwriteError(outDir, clashes));
+		}
 	});
+
+const overwriteError = (outDir: string, clashes: string[]) =>
+	new OutputError(
+		outDir,
+		`would overwrite ${clashes.length} existing file${clashes.length === 1 ? "" : "s"} ` +
+			`(${clashes.slice(0, 3).join(", ")}${clashes.length > 3 ? ", …" : ""}). ` +
+			`Pass --force true to replace ${clashes.length === 1 ? "it" : "them"}, or choose a different --out.`,
+		{ problem: OutputProblem.Exists, existing: clashes },
+	);

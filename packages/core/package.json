@@ -55,6 +55,9 @@
 		"check": "tsc -p tsconfig.json",
 		"test": "vitest run"
 	},
+	"dependencies": {
+		"arkregex": "^0.0.22"
+	},
 	"devDependencies": {
 		"@effect/platform-node": "4.1.2",
 		"@effect/vitest": "4.1.2",

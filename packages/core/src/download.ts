@@ -4,15 +4,15 @@ import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import type { PlatformError } from "effect/PlatformError";
 
+import { checkDestinations, possibleAliases } from "./destinations.js";
 import type { Ecosystems } from "./ecosystem/ecosystems.js";
 import { formatPackage } from "./ecosystem/ecosystems.js";
 import { Phase } from "./enums/phase.js";
 import type { BundlerError } from "./errors.js";
 import { IntegrityError, OutputError } from "./errors.js";
 import * as Integrity from "./integrity.js";
-import type { StagedFile } from "./inventory.js";
+import type { Inventory, StagedFile } from "./inventory.js";
 import { enginePayloadId } from "./inventory.js";
-import { treePath } from "./layout.js";
 import * as Progress from "./progress.js";
 import type { PackageDist } from "./registry.js";
 import type { Registries } from "./registry.js";
@@ -33,9 +33,33 @@ export type DownloadReport = {
 	readonly totalBytes: number;
 };
 
+// A registry tree is convenient for inspection, but two independent archives
+// may put different bytes at the same path. Give each file a slot in that case.
+const stagingPaths = (plans: readonly Inventory[], windows: boolean) => {
+	const nested = plans.length > 1;
+	const paths = new Map<string, string>();
+	for (const plan of plans) {
+		for (const { id, placement } of plan.payloads) {
+			if (placement._tag !== "Movable")
+				throw new OutputError("stage", "expected an engine payload");
+			paths.set(
+				id,
+				nested ? `${plan.registration}/${placement.treePath}` : placement.treePath,
+			);
+		}
+	}
+	const names = [...paths.values()];
+	try {
+		checkDestinations(names, windows);
+		if (possibleAliases(names).length === 0) return paths;
+	} catch (error) {
+		if (!(error instanceof OutputError)) throw error;
+	}
+	return new Map([...paths.keys()].map((id, index) => [id, String(index)]));
+};
+
 /**
- * Downloads every file of every package into `destDir`, laid out the way a
- * registry serves them, under a directory for each ecosystem when `nested`.
+ * Downloads every file of every package into `destDir`.
  * Progress counts packages, and a package is complete when its last file is
  * written.
  *
@@ -49,7 +73,7 @@ export const downloadAll = (
 		readonly concurrency: number;
 		readonly verifyIntegrity: boolean;
 		readonly ecosystems: Ecosystems;
-		readonly nested: boolean;
+		readonly plans: readonly Inventory[];
 	},
 ): Effect.Effect<
 	DownloadReport,
@@ -59,6 +83,13 @@ export const downloadAll = (
 	Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
+		const paths = yield* Effect.try({
+			try: () => stagingPaths(options.plans, path.sep === "\\"),
+			catch: (cause) =>
+				cause instanceof OutputError
+					? cause
+					: new OutputError(destDir, "invalid staging paths", { cause }),
+		});
 
 		yield* Progress.emit({
 			_tag: "PhaseStarted",
@@ -67,7 +98,7 @@ export const downloadAll = (
 		});
 
 		/** Fetches, checks and stages one file, and names it in a message when its package has others. */
-		const stage = (pkg: ResolvedPackage, dist: PackageDist) =>
+		const stage = (pkg: ResolvedPackage, dist: PackageDist, index: number) =>
 			Effect.gen(function* () {
 				const alone = pkg.manifest.dists.length === 1;
 				const registry = yield* registryFor(pkg.ecosystem);
@@ -95,7 +126,9 @@ export const downloadAll = (
 					});
 				}
 
-				const relative = treePath(pkg, dist, options.ecosystems, options.nested);
+				const relative = paths.get(enginePayloadId(keyOf(pkg), index));
+				if (relative === undefined)
+					return yield* Effect.fail(new OutputError(destDir, "missing staging path"));
 				const target = path.join(destDir, ...relative.split("/"));
 
 				yield* fs
@@ -111,7 +144,7 @@ export const downloadAll = (
 						),
 					);
 				yield* fs
-					.writeFile(target, bytes)
+					.writeFile(target, bytes, { flag: "wx" })
 					.pipe(
 						Effect.mapError(
 							(cause) =>
@@ -145,8 +178,8 @@ export const downloadAll = (
 
 					// One file at a time, so `concurrency` stays the number of
 					// requests in flight however many files a package has.
-					const files = yield* Effect.forEach(pkg.manifest.dists, (dist) =>
-						stage(pkg, dist),
+					const files = yield* Effect.forEach(pkg.manifest.dists, (dist, index) =>
+						stage(pkg, dist, index),
 					);
 					const bytes = files.reduce((sum, { file }) => sum + file.bytes, 0);
 

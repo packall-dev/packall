@@ -7,6 +7,7 @@ import type { Inventory, StagedFile } from "../src/inventory.js";
 import { planInventories, stagedInventory } from "../src/inventory.js";
 import { defaultBundleOptions } from "../src/options.js";
 import * as Progress from "../src/progress.js";
+import { projectInventories } from "../src/projection.js";
 import { defined } from "./defined.js";
 import { fakeEcosystems, fakeEcosystemsWith, parseSpec } from "./fake-ecosystem.js";
 import { layerServing, makeFakeRegistry } from "./fake-registry.js";
@@ -53,6 +54,14 @@ describe("engine inventories", () => {
 						[["fake:@scope/app@1.0.0", "fake:lib@1.0.0"]],
 					]);
 				expect.soft(inventory.payloads).toHaveLength(3);
+				const views = projectInventories([inventory], "per-spec", true);
+				expect(
+					views.map(({ packages }) => packages.map(({ instance }) => instance.id)),
+				).toEqual([
+					["fake:@scope/app@1.0.0", "fake:lib@1.1.0", "fake:lib@1.0.0"],
+					["fake:lib@1.1.0"],
+					["fake:lib@1.0.0"],
+				]);
 				expect.soft(inventory.payloads[0]?.placement).toEqual({
 					_tag: "Movable",
 					treePath: "@scope/app/app-1.0.0.tgz",
@@ -84,6 +93,28 @@ describe("engine inventories", () => {
 			expect(inventory.payloads.map((payload) => payload.staged.path)).toEqual([
 				"stage/a/shared.tgz",
 				"stage/b/shared.tgz",
+			]);
+		}),
+	);
+
+	it.effect.each([
+		{ first: "ß.whl", second: "ẞ.whl" },
+		{ first: "kit.whl", second: "ki\u200bt.whl" },
+		{ first: "ᾳ\u0308.whl", second: "α\u0308ι.whl" },
+		{ first: "ᾳ\u0308\u200b.whl", second: "αι\u0308.whl" },
+	])("stages possible aliases $first and $second in separate slots", ({ first, second }) =>
+		Effect.gen(function* () {
+			const { service } = makeFakeRegistry({
+				a: { "1.0.0": { files: [{ filename: first }, { filename: second }] } },
+			});
+			const { staged } = yield* stageInventories([parseSpec("a@1.0.0")], {
+				...defaultBundleOptions,
+				ecosystems: fakeEcosystems,
+				outDir: "out",
+			}).pipe(Effect.provide(layerServing(service)));
+			expect(defined(staged[0]).payloads.map(({ staged: file }) => file.path)).toEqual([
+				"stage/0",
+				"stage/1",
 			]);
 		}),
 	);
@@ -135,6 +166,55 @@ it("keeps a manager tree together without inventing package identities or per-re
 	expect(() => stagedInventory(inventory, staged)).toThrow("Missing staged payload lock");
 	staged.set("lock", { path: "stage/2", bytes: 15, verification: { _tag: "Skipped" } });
 	const completed = stagedInventory(inventory, staged);
+	for (const layout of ["single", "dir"] as const) {
+		const view = defined(projectInventories([completed], layout, false)[0]);
+		expect(view.files.map((file) => file.path)).toEqual([
+			"pnpm-lock.yaml",
+			"store/files/ab/cd",
+		]);
+	}
+	expect(() => projectInventories([completed], "flat", false)).toThrow("fixed tree");
+	expect(() => projectInventories([completed], "per-spec", false)).toThrow("joint group");
+	expect(() => projectInventories([completed], "dir", true)).toThrow("manifest v2");
+	expect(() =>
+		projectInventories([{ ...inventory, supportsManifestV2: true }], "dir", true),
+	).toThrow("manifest v2");
+
+	const other: Inventory = {
+		...inventory,
+		registration: "other",
+		requests: [{ id: 2, spec: "other", targets: [] }],
+		groups: [{ id: "workspace", prefixable: true, requestIds: [2], files }],
+	};
+	const mixed = defined(projectInventories([inventory, other], "dir", false)[0]);
+	expect(mixed.files.map((file) => file.path)).toEqual([
+		"pnpm/pnpm-lock.yaml",
+		"pnpm/store/files/ab/cd",
+		"other/pnpm-lock.yaml",
+		"other/store/files/ab/cd",
+	]);
+	const anchored: Inventory = {
+		...other,
+		groups: [{ id: "workspace", prefixable: false, requestIds: [2], files }],
+	};
+	expect(() => projectInventories([inventory, anchored], "single", false)).toThrow("fixed tree");
+	const independent: Inventory = {
+		...other,
+		requests: [
+			{
+				id: 2,
+				spec: "app",
+				targets: [{ name: "app", version: "1", members: ["workspace"] }],
+			},
+		],
+		groups: [{ id: "workspace", prefixable: false, files }],
+	};
+	expect(projectInventories([independent], "per-spec", false)[0]?.files).toHaveLength(2);
+	const overlap = { ...independent, groups: other.groups };
+	expect(() => projectInventories([overlap], "dir", false)).toThrow("independent targets");
+	const empty = structuredClone(other);
+	Reflect.set(defined(empty.groups[0]), "requestIds", []);
+	expect(() => projectInventories([empty], "single", false)).toThrow("empty joint");
 	expect.soft(completed.groups).toEqual(inventory.groups);
 	expect.soft(completed.payloads.map((payload) => payload.staged.bytes)).toEqual([15, 42]);
 	expect(completed.packages).toEqual([]);
