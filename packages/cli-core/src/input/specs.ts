@@ -12,13 +12,13 @@ import {
 	readInputFile,
 	readSpecFile,
 } from "@packall/core";
+import { Tty } from "@packall/host/cli";
 import type { Config, Program } from "../config.js";
 import { cliConfig } from "../configs/cli.config.js";
 import { redactSpecError, redactText } from "../format.js";
 import type { CommandHelp } from "../help.js";
 import { inputFilesOf } from "../help.js";
 import { isPortableArgument, portableCommand, quoteArgument, relativeToCwd } from "../summary.js";
-import { Tty } from "../tty.js";
 import { InputError } from "./input-error.js";
 import { parseLockfilePolicy, pinFromLockfile } from "./lockfile.js";
 

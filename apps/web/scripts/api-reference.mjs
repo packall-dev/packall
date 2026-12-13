@@ -17,6 +17,8 @@ const packageDirs = [
 	"packages/core",
 	"packages/npm",
 	"packages/pypi",
+	"packages/plugin",
+	"packages/host",
 	"packages/cli-core",
 	"packages/cli",
 ];
@@ -34,8 +36,12 @@ const subpathDescriptions = {
 		"npm's plugin and flags for a packall command, the `Npmrc` service it asks a host for, and the `npmb` command.",
 	"@packall/pypi/node": "PyPI's Node layers.",
 	"@packall/pypi/command": "PyPI's plugin for a packall command, and the `pypib` command.",
+	"@packall/host/browser": "The transport a page supplies, through `fetch`.",
+	"@packall/host/cli":
+		"The `Tty` service a command reads its terminal through, and what a host without `process` announces.",
+	"@packall/host/node": "The Node layers a host supplies for a terminal and a socket.",
 	"@packall/cli-core/node":
-		"The Node layers a command needs to reach a terminal and a socket, and the entry point that runs it.",
+		"The entry point that runs a command in this process, with the Node layers from `@packall/host/node`.",
 };
 
 /** How entries are grouped on a page, and the order the groups appear in. */

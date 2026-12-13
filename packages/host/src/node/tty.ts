@@ -2,7 +2,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 
-import { announcePlatform, Tty } from "../tty.js";
+import { announcePlatform, Tty } from "../cli/tty.js";
 
 export const layerTty: Layer.Layer<Tty, never, Path.Path> = Layer.effect(Tty)(
 	Effect.gen(function* () {

@@ -8,9 +8,9 @@ import {
 	FlagGroup,
 	InputError,
 	redactCredentials,
-	Transport,
 	USER_AGENT,
 } from "@packall/cli-core";
+import { Transport } from "@packall/plugin";
 import { NpmEcosystem } from "../ecosystem.js";
 import { LockfileFormat } from "../enums/lockfile-format.js";
 import { Npmrc } from "../npmrc/service.js";

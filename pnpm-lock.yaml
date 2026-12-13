@@ -59,9 +59,15 @@ importers:
       '@packall/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@packall/host':
+        specifier: workspace:*
+        version: link:../../packages/host
       '@packall/npm':
         specifier: workspace:*
         version: link:../../packages/npm
+      '@packall/plugin':
+        specifier: workspace:*
+        version: link:../../packages/plugin
       '@packall/pypi':
         specifier: workspace:*
         version: link:../../packages/pypi
@@ -199,6 +205,12 @@ importers:
       '@packall/core':
         specifier: workspace:*
         version: link:../core
+      '@packall/host':
+        specifier: workspace:*
+        version: link:../host
+      '@packall/plugin':
+        specifier: workspace:*
+        version: link:../plugin
 
   packages/cli-core:
     dependencies:
@@ -211,6 +223,12 @@ importers:
       '@packall/core':
         specifier: workspace:*
         version: link:../core
+      '@packall/host':
+        specifier: workspace:*
+        version: link:../host
+      '@packall/plugin':
+        specifier: workspace:*
+        version: link:../plugin
     devDependencies:
       effect:
         specifier: 4.1.2
@@ -228,6 +246,25 @@ importers:
         specifier: 4.1.2
         version: 4.1.2
 
+  packages/host:
+    dependencies:
+      '@effect/platform-node':
+        specifier: 4.1.2
+        version: 4.1.2(effect@4.1.2)(redis@6.3.0)
+      '@effect/platform-node-shared':
+        specifier: 4.1.2
+        version: 4.1.2(effect@4.1.2)
+      '@packall/core':
+        specifier: workspace:*
+        version: link:../core
+      '@packall/plugin':
+        specifier: workspace:*
+        version: link:../plugin
+    devDependencies:
+      effect:
+        specifier: 4.1.2
+        version: 4.1.2
+
   packages/npm:
     dependencies:
       '@packall/cli-core':
@@ -236,6 +273,9 @@ importers:
       '@packall/core':
         specifier: workspace:*
         version: link:../core
+      '@packall/plugin':
+        specifier: workspace:*
+        version: link:../plugin
       semver:
         specifier: ^7.7.2
         version: 7.8.5
@@ -256,6 +296,16 @@ importers:
         specifier: 4.1.2
         version: 4.1.2
 
+  packages/plugin:
+    dependencies:
+      '@packall/core':
+        specifier: workspace:*
+        version: link:../core
+    devDependencies:
+      effect:
+        specifier: 4.1.2
+        version: 4.1.2
+
   packages/pypi:
     dependencies:
       '@packall/cli-core':
@@ -264,6 +314,9 @@ importers:
       '@packall/core':
         specifier: workspace:*
         version: link:../core
+      '@packall/plugin':
+        specifier: workspace:*
+        version: link:../plugin
       '@renovatebot/pep440':
         specifier: ^5.0.1
         version: 5.0.1
@@ -277,6 +330,9 @@ importers:
       '@effect/vitest':
         specifier: 4.1.2
         version: 4.1.2(effect@4.1.2)(vitest@5.0.0)
+      '@packall/host':
+        specifier: workspace:*
+        version: link:../host
       effect:
         specifier: 4.1.2
         version: 4.1.2

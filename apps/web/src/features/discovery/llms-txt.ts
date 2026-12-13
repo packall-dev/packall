@@ -34,7 +34,7 @@ export function llmsTxt(options: Options): string {
 		"## Interfaces",
 		"",
 		"- `@packall/cli` installs `packall` for both ecosystems. `@packall/npm` supplies `npmb` for npm and `@packall/pypi` supplies `pypib` for PyPI. `--json` gives machine-readable output.",
-		`- The TypeScript packages \`@packall/core\`, \`@packall/npm\`, \`@packall/pypi\`, \`@packall/cli-core\` and \`@packall/cli\`, documented with their API reference below. \`@packall/registry-npm\` is the old name of \`@packall/npm\`.`,
+		`- The TypeScript packages \`@packall/core\`, \`@packall/npm\`, \`@packall/pypi\`, \`@packall/plugin\`, \`@packall/host\`, \`@packall/cli-core\` and \`@packall/cli\`, documented with their API reference below. \`@packall/registry-npm\` is the old name of \`@packall/npm\`.`,
 		`- The [browser runner](${url("/run")}), which runs all three commands in a tab.`,
 		"- The site has no HTTP API. Automate with the CLI or the TypeScript packages.",
 		"",

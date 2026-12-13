@@ -11,8 +11,9 @@ import * as Queue from "effect/Queue";
 import * as Terminal from "effect/Terminal";
 
 import type { BundleCommand } from "@packall/cli-core";
-import { layerPresenter, Tty } from "@packall/cli-core";
+import { layerPresenter } from "@packall/cli-core";
 import { layerArchiver } from "@packall/core/node";
+import { Tty } from "@packall/host/cli";
 
 const nodePath = Effect.runSync(
 	Effect.provide(

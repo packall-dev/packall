@@ -5,12 +5,12 @@ import * as Path from "effect/Path";
 
 import type { Ecosystem, Ecosystems, LockedTree, PackageSpec } from "@packall/core";
 import { InputFileKind, readInputFile } from "@packall/core";
+import { Tty } from "@packall/host/cli";
 import type { Config } from "../config.js";
 import { anyOf } from "../help.js";
 import { mayAsk } from "../modes.js";
 import { select } from "../prompts/choice.js";
 import { relativeToCwd } from "../summary.js";
-import { Tty } from "../tty.js";
 import { InputError } from "./input-error.js";
 
 export type LockfilePolicy =

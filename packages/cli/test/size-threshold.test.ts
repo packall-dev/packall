@@ -9,9 +9,9 @@ import * as Layer from "effect/Layer";
 import type * as Terminal from "effect/Terminal";
 import { describe, expect, it } from "vitest";
 
-import { Transport } from "@packall/cli-core";
 import { parseNpmrc, strictTls, TransportFailureVisibility } from "@packall/npm";
 import { Npmrc } from "@packall/npm/command";
+import { Transport } from "@packall/plugin";
 import { SIMPLE_JSON } from "@packall/pypi";
 import { pypibCommand } from "@packall/pypi/command";
 import { bundleCommand } from "../src/commands.js";

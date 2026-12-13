@@ -4,10 +4,10 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
+import { Tty } from "@packall/host/cli";
 import { describeFailure, failureDocument } from "./failure.js";
 import { redactText } from "./format.js";
 import { resolveModes } from "./modes.js";
-import { Tty } from "./tty.js";
 
 /** The values a boolean flag reads as off. */
 const OFF = new Set(["false", "no", "off", "0", "n"]);

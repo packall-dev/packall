@@ -8,11 +8,11 @@ import {
 	FlagGroup,
 	InputError,
 	redactCredentials,
-	Transport,
 	USER_AGENT,
 } from "@packall/cli-core";
 import type { PlatformFilter } from "@packall/core";
 import { connectTimeoutFor, strictTls } from "@packall/core";
+import { Transport } from "@packall/plugin";
 import { PypiEcosystem } from "../ecosystem.js";
 import { LockfileFormat } from "../enums/lockfile-format.js";
 import type { PythonTarget } from "../python.js";

@@ -81,12 +81,14 @@
 	"dependencies": {
 		"@packall/cli-core": "workspace:*",
 		"@packall/core": "workspace:*",
+		"@packall/plugin": "workspace:*",
 		"@renovatebot/pep440": "^5.0.1",
 		"smol-toml": "^1.8.0"
 	},
 	"devDependencies": {
 		"@effect/platform-node": "4.1.2",
 		"@effect/vitest": "4.1.2",
+		"@packall/host": "workspace:*",
 		"effect": "4.1.2"
 	},
 	"peerDependencies": {

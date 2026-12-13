@@ -5,12 +5,22 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as Layer from "effect/Layer";
 import { expect, it } from "vitest";
 
-import { Transport } from "@packall/cli-core";
 import { strictTls } from "@packall/core";
-import { layerTransport } from "../src/lib/browser/services";
+import * as host from "@packall/host";
+import { layerTransport } from "@packall/host/browser";
+import { Tty } from "@packall/host/cli";
+import { Transport } from "@packall/plugin";
+
+it("loads no runtime adapter from the main entry point", () => {
+	expect(Object.keys(host)).toEqual([]);
+});
+
+it("names the terminal service after the package that owns it", () => {
+	expect(Tty.key).toBe("@packall/host/Tty");
+});
 
 /**
- * The headers `fetch` was handed for one request through the runner's transport,
+ * The headers `fetch` was handed for one request through the browser transport,
  * made as a backend makes it: with the client its layer was built with, outside
  * anything the transport's layer provides.
  */

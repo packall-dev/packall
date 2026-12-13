@@ -9,8 +9,9 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 
-import { cliConfig, Tty } from "@packall/cli-core";
+import { cliConfig } from "@packall/cli-core";
 import { layerArchiver } from "@packall/core/node";
+import { Tty } from "@packall/host/cli";
 import { emptyNpmrc, parseNpmrc, strictTls } from "@packall/npm";
 import { Npmrc } from "@packall/npm/command";
 import { bundleCommand } from "../../src/commands.js";
