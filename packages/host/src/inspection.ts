@@ -1,0 +1,158 @@
+import type { HarnessOptions } from "@packall/plugin";
+import type { PolicyDiagnostic } from "./experimental.js";
+import { decidePolicy, gatesFor } from "./experimental.js";
+import type { Registration, InputDiagnostic, InspectionRequest, Route, Group } from "./routing.js";
+import { routeRequest } from "./routing.js";
+
+type Pending = "file" | "validation" | "resolution";
+
+function checkNames(
+	registration: string,
+	source: "capabilities" | "options",
+	given: readonly string[],
+	known: readonly string[],
+	errors: InputDiagnostic[],
+) {
+	for (const [index, name] of given.entries()) {
+		if (!known.includes(name)) {
+			errors.push({
+				severity: "error",
+				code: source === "options" ? "unknown_setting" : "unknown_capability",
+				source,
+				registration,
+				index,
+			});
+		}
+	}
+}
+
+function proposedSettings(metadata: Group["metadata"], options: Readonly<Record<string, unknown>>) {
+	const supplied: string[] = [];
+	const activeSettings: string[] = [];
+	for (const option of metadata.options) {
+		const explicit = Object.hasOwn(options, option.name) ? options[option.name] : undefined;
+		if (explicit !== undefined) supplied.push(option.name);
+		const value = explicit === undefined ? option.default : explicit;
+		if (value !== undefined && value !== false && !(Array.isArray(value) && !value.length)) {
+			activeSettings.push(option.name);
+		}
+	}
+	return { supplied, activeSettings };
+}
+
+function describeGroup(
+	group: Group,
+	options: Readonly<Record<string, unknown>> = {},
+	capabilities: readonly string[] = [],
+	errors: InputDiagnostic[],
+) {
+	const { metadata, registration, requestIds, lockfile, file } = group;
+	const used = lockfile || requestIds.length > 0;
+	checkNames(
+		registration,
+		"options",
+		Object.keys(options),
+		metadata.options.map((option) => option.name),
+		errors,
+	);
+	checkNames(registration, "capabilities", capabilities, metadata.capabilities, errors);
+	const { supplied, activeSettings } = proposedSettings(metadata, options);
+	const pending: Pending[] = [];
+	if (file) pending.push("file");
+	if ((used || file) && metadata.options.length) pending.push("validation");
+	if (used) pending.push("resolution");
+	const gates = gatesFor({ ...group, used, activeSettings, capabilities });
+	return { group: { ...group, used, supplied, pending }, gates };
+}
+
+/**
+ * A proposal, including any errors that would block a run. Routes retain
+ * unredacted input. Diagnostics refer to zero-based positions or known IDs.
+ * Groups follow registration order and list only non-skipped request IDs.
+ * @since next
+ */
+export type Inspection = {
+	readonly default: string | undefined;
+	readonly routes: readonly Route[];
+	readonly groups: ReadonlyArray<
+		Readonly<Group> & {
+			readonly used: boolean;
+			readonly supplied: readonly string[];
+			readonly pending: readonly Pending[];
+		}
+	>;
+	readonly harness: readonly (keyof HarnessOptions)[];
+	readonly approved: readonly string[];
+	readonly required: readonly string[];
+	readonly diagnostics: readonly (InputDiagnostic | PolicyDiagnostic)[];
+	readonly blocked: boolean;
+};
+
+export function inspection(
+	registrations: readonly Registration[],
+	fallback: string,
+	features: readonly string[],
+	policy: "warn" | "deny",
+) {
+	const names = new Map<string, string>();
+	for (const { name, aliases } of registrations) {
+		names.set(name, name);
+		for (const alias of aliases) names.set(alias, name);
+	}
+	if (features.length && names.has("host"))
+		throw new TypeError("Host features reserve the host namespace");
+
+	return (request: InspectionRequest): Inspection => {
+		const { selected, routes, groups, options, capabilities, errors } = routeRequest(
+			request,
+			registrations,
+			names,
+			fallback,
+		);
+		const { hostFeatures = [] } = request;
+		const proposed = Array.from(groups.values(), (group) =>
+			describeGroup(
+				group,
+				options.get(group.registration),
+				capabilities.get(group.registration),
+				errors,
+			),
+		);
+		for (const [index, feature] of hostFeatures.entries()) {
+			if (!features.includes(feature))
+				errors.push({
+					severity: "error",
+					code: "unknown_host_feature",
+					source: "hostFeatures",
+					index,
+				});
+		}
+		const gates = [
+			...features.map((id) => ({ id: "host:" + id, used: hostFeatures.includes(id) })),
+			...proposed.flatMap((entry) => entry.gates),
+		];
+		const decision = decidePolicy(
+			gates,
+			names,
+			policy,
+			request.experimental ?? [],
+			request.experimentalStrict ?? false,
+		);
+		const diagnostics = [...errors, ...decision.diagnostics];
+		const harness = new Set(registrations.flatMap((entry) => entry.plugin.metadata.harness));
+		return {
+			default: selected,
+			routes,
+			groups: proposed.map((entry) => entry.group),
+			harness: [...harness].filter(
+				(key) =>
+					Object.hasOwn(request.harness ?? {}, key) &&
+					request.harness?.[key] !== undefined,
+			),
+			approved: decision.approved,
+			required: decision.required,
+			diagnostics,
+			blocked: diagnostics.some((diagnostic) => diagnostic.severity === "error"),
+		};
+	};
+}

@@ -1,0 +1,316 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { Host } from "@packall/host";
+import { Plugin, Setting } from "@packall/plugin";
+
+const forbidden = vi.fn<() => never>(() => {
+	throw new Error("Inspection ran plugin code or attempted I/O");
+});
+const npm = Plugin.make({
+	id: "npm",
+	version: "1",
+	description: "Node registry",
+	rules: forbidden,
+	registry: forbidden,
+	harness: ["prod", "platforms"],
+	settings: {
+		native: Setting.Boolean,
+		token: Setting.String.pipe(Setting.withDefault("secret-default"), Setting.secret),
+	},
+	experimental: [{ id: "native-resolver", settings: ["native"] }],
+});
+const pypi = Plugin.make({
+	id: "pypi",
+	version: "2",
+	description: "Python registry",
+	rules: forbidden,
+	registry: forbidden,
+	settings: { python: Setting.String },
+	experimental: [{ id: "old", settings: ["python"] }],
+});
+const uv = Plugin.make({
+	id: "uv",
+	version: "3",
+	description: "Python manager",
+	prepareBundle: forbidden,
+	settings: {
+		preview: Setting.Boolean,
+		limit: Setting.Int,
+		platform: Setting.Array(Setting.String),
+		cache: Setting.String.pipe(
+			Setting.withSchema<string, string>({
+				"~standard": { vendor: "test", version: 1, validate: forbidden },
+			}),
+		),
+	},
+	capabilities: ["plan"],
+	experimental: [
+		{ id: "preview", settings: ["preview", "platform"], capabilities: ["plan"] },
+		{ id: "limits", settings: ["limit"] },
+	],
+});
+const config = {
+	toolVersion: "1",
+	default: "npm",
+	plugins: [
+		["npm", npm, { aliases: ["js"] }],
+		["pypi", pypi, { aliases: ["py"], experimental: true }],
+		["uv", uv],
+	],
+	overrides: [["pypi", uv]],
+	experimentalFeatures: ["preview"],
+} as const satisfies Host.Config;
+const host = Host.make(config);
+const deny = Host.make({ ...config, experimentalPolicy: "deny" });
+
+afterEach(() => {
+	vi.unstubAllGlobals();
+});
+
+describe("Host.inspect", () => {
+	it("keeps original specs and global positions across interleaved groups", () => {
+		const specs = [
+			"pypi:demo==1",
+			"uv:requests",
+			"requests",
+			"pypi:requests",
+			"py:npm:x",
+			"js:@a/b@1",
+		];
+		const { routes, groups, diagnostics } = host.inspect({ specs });
+		expect(routes.map((route) => route.raw)).toEqual(specs);
+		expect(routes.map(({ id, registration, spec }) => [id, registration, spec])).toEqual([
+			[0, "pypi", "demo==1"],
+			[1, "uv", "requests"],
+			[2, "npm", "requests"],
+			[3, "pypi", "requests"],
+			[4, "pypi", "npm:x"],
+			[5, "npm", "@a/b@1"],
+		]);
+		expect(
+			groups.map((group) => [group.registration, group.metadata.id, group.requestIds]),
+		).toEqual([
+			["npm", "npm", [2, 5]],
+			["pypi", "uv", [0, 3, 4]],
+			["uv", "uv", [1]],
+		]);
+		expect(diagnostics).toEqual([
+			{ severity: "warning", code: "experimental_use", feature: "pypi" },
+		]);
+	});
+
+	it("uses the selected alias for bare, unknown and URL inputs and strips a known prefix once", () => {
+		const specs = [
+			"bare",
+			"workspace:*",
+			"git+https://host/x",
+			"https://host/x:2",
+			"file:../x",
+			"npm: x:y ",
+		];
+		const result = host.inspect({ ecosystem: "py", specs });
+		expect(result.default).toBe("pypi");
+		expect(result.routes.map((route) => route.spec)).toEqual([...specs.slice(0, -1), " x:y "]);
+		expect(result.routes.map((route) => route.registration)).toEqual([
+			"pypi",
+			"pypi",
+			"pypi",
+			"pypi",
+			"pypi",
+			"npm",
+		]);
+		const custom = Host.make({ ...config, plugins: [...config.plugins, ["https", uv]] });
+		expect(custom.inspect({ specs: ["https://host/path"] }).routes[0]?.registration).toBe(
+			"npm",
+		);
+	});
+
+	it("never runs hooks or validators, including on a blocked request with pending files", () => {
+		vi.stubGlobal("fetch", forbidden);
+		const url = "https://user:password@example.org/file";
+		const request = {
+			specs: [url, "py:demo"],
+			options: { npm: { token: "secret-input" }, py: { cache: "private-path" } },
+			inputs: [{ kind: "file", registration: "py" }],
+			experimental: [url],
+		} as const;
+		for (const current of [host, deny]) {
+			const { routes, ...report } = current.inspect(request);
+			expect(routes[0]?.raw).toBe(url);
+			expect(report.blocked).toBe(current === deny);
+			expect(report.groups[1]?.pending).toEqual(["file", "validation", "resolution"]);
+			expect(JSON.stringify(report)).not.toMatch(
+				/secret-input|secret-default|password|private-path/,
+			);
+		}
+		expect(forbidden).not.toHaveBeenCalled();
+	});
+
+	it("keeps skipped-only and unresolved inputs idle but counts a confirmed lockfile", () => {
+		const skipped = {
+			specs: [{ spec: "py:skipped", skipped: true }],
+			ecosystem: "py",
+			options: { pypi: { preview: true } },
+		} as const;
+		const idle = deny.inspect(skipped);
+		expect(idle.routes[0]?.skipped).toBe(true);
+		expect(idle.groups[1]?.requestIds).toEqual([]);
+		expect(idle.diagnostics).toEqual([]);
+		const pending = deny.inspect({ ...skipped, inputs: [{ kind: "file" }] });
+		expect(pending.groups[1]?.pending).toContain("file");
+		expect(pending.required).toEqual([]);
+		expect(pending.blocked).toBe(false);
+		const locked = deny.inspect({ ...skipped, inputs: [{ kind: "lockfile" }] });
+		expect(locked.required).toEqual(["pypi", "pypi:preview"]);
+		expect(locked.blocked).toBe(true);
+		expect(
+			host.inspect({ inputs: [{ kind: "lockfile", registration: "py" }] }).required,
+		).toEqual(["pypi"]);
+	});
+
+	it("records supplied settings separately from harness options and enabled features", () => {
+		const result = host.inspect({
+			specs: ["py:demo"],
+			harness: { prod: false },
+			options: {
+				py: { preview: false, limit: 0, platform: [], cache: undefined },
+				npm: { native: true },
+			},
+			capabilities: { uv: ["plan"] },
+		});
+		expect(result.harness).toEqual(["prod"]);
+		expect(result.groups[1]?.supplied).toEqual(["preview", "limit", "platform"]);
+		expect(result.required).toEqual(["pypi", "pypi:limits"]);
+		expect(result.groups[0]?.used).toBe(false);
+	});
+
+	it.each([
+		[{}, "input_invalid"],
+		[{ specs: [""] }, "input_invalid"],
+		[{ specs: ["py:  "] }, "input_invalid"],
+		[{ specs: ["x"], ecosystem: "missing" }, "unknown_registration"],
+		[{ inputs: [{ kind: "file", registration: "missing" }] }, "unknown_registration"],
+		[{ specs: ["x"], options: { py: { python: "3.12" } } }, "unknown_setting"],
+		[{ specs: ["x"], options: { py: {}, pypi: {} } }, "duplicate_namespace"],
+		[{ specs: ["x"], capabilities: { pypi: ["old"] } }, "unknown_capability"],
+		[{ specs: ["x"], hostFeatures: ["other"] }, "unknown_host_feature"],
+	] satisfies Array<[Host.InspectionRequest, string]>)(
+		"reports invalid input %#",
+		(request, code) => {
+			const result = host.inspect(request);
+			expect(result.blocked).toBe(true);
+			expect(result.diagnostics[0]?.code).toBe(code);
+		},
+	);
+});
+
+describe("experimental approvals", () => {
+	const request = {
+		specs: ["lodash", "pypi:requests==2.32.3", "py:another"],
+		options: { npm: { native: true }, py: { preview: true } },
+		capabilities: { pypi: ["plan"] },
+		hostFeatures: ["preview"],
+	};
+	const required = ["host:preview", "npm:native-resolver", "pypi", "pypi:preview"];
+	it("warns once per gate by default and denies the whole proposal with the same routes", () => {
+		const warned = host.inspect(request);
+		const blocked = deny.inspect(request);
+		expect(warned.required).toEqual(required);
+		expect(warned.blocked).toBe(false);
+		expect(warned.diagnostics).toEqual(
+			required.map((feature) => ({ severity: "warning", code: "experimental_use", feature })),
+		);
+		expect(blocked.routes).toEqual(warned.routes);
+		expect(blocked.blocked).toBe(true);
+		expect(blocked.diagnostics).toEqual(
+			required.map((feature) => ({
+				severity: "error",
+				code: "experimental_not_enabled",
+				feature,
+			})),
+		);
+	});
+
+	it("keeps exact registration and feature approvals separate, including aliases", () => {
+		const result = deny.inspect({
+			...request,
+			experimental: ["py", "host:*", "js:native-resolver"],
+		});
+		expect(result.diagnostics).toEqual([
+			{ severity: "error", code: "experimental_not_enabled", feature: "pypi:preview" },
+		]);
+		expect(result.approved).toEqual(["pypi", "host:preview", "npm:native-resolver"]);
+		expect(
+			deny.inspect({
+				specs: ["py:x"],
+				capabilities: { py: ["plan"] },
+				experimental: ["py:preview"],
+			}).diagnostics,
+		).toEqual([{ severity: "error", code: "experimental_not_enabled", feature: "pypi" }]);
+	});
+
+	it("expands only active descriptors, without selecting, enabling or remembering anything", () => {
+		const result = deny.inspect({
+			specs: ["x"],
+			experimental: ["py:*", "pypi", "py:limits", "npm:*", "*"],
+		});
+		expect(result.approved).toEqual([
+			"pypi",
+			"pypi:preview",
+			"pypi:limits",
+			"npm:native-resolver",
+			"host:preview",
+			"uv:preview",
+			"uv:limits",
+		]);
+		expect(result.required).toEqual([]);
+		expect(result.groups.map((group) => group.used)).toEqual([true, false, false]);
+		expect(deny.inspect({ ...request, experimental: ["*"] }).diagnostics).toEqual([]);
+		expect(deny.inspect(request).blocked).toBe(true);
+		const original = Host.make({ ...config, overrides: [] });
+		expect(original.inspect({ specs: ["x"], experimental: ["py:*"] }).approved).toEqual([
+			"pypi",
+			"pypi:old",
+		]);
+	});
+
+	it("keeps unknown selectors independent of denial and blanket approvals", () => {
+		const experimental = [
+			"missing:*",
+			"py:old",
+			"*:preview",
+			"py:pre*",
+			"npm",
+			"missing:*",
+			"*",
+		];
+		const result = deny.inspect({ ...request, experimental });
+		expect(result.blocked).toBe(false);
+		expect(result.diagnostics).toEqual(
+			[0, 1, 2, 3, 4].map((index) => ({
+				code: "unknown_experimental",
+				severity: "warning",
+				index,
+			})),
+		);
+		const strict = host.inspect({ ...request, experimental, experimentalStrict: true });
+		expect(strict.blocked).toBe(true);
+		expect(strict.diagnostics.every((item) => item.severity === "error")).toBe(true);
+		expect(host.inspect({ ...request, experimentalStrict: true }).blocked).toBe(false);
+	});
+
+	it("reserves host only when host gates exist and validates their names", () => {
+		for (const entry of [
+			["host", uv],
+			["other", uv, { aliases: ["host"] }],
+		] as const) {
+			const plugins = [...config.plugins, entry];
+			expect(() => Host.make({ ...config, plugins })).toThrow(/namespace/);
+			expect(() => Host.make({ ...config, plugins, experimentalFeatures: [] })).not.toThrow();
+		}
+		expect(() =>
+			Host.make({ ...config, experimentalFeatures: ["preview", "preview"] }),
+		).toThrow(/Duplicate/);
+		expect(() => Host.make({ ...config, experimentalFeatures: ["*"] })).toThrow(/Invalid/);
+	});
+});

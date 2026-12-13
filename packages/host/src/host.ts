@@ -2,6 +2,10 @@ import * as Predicate from "effect/Predicate";
 import type { IsUnion } from "effect/Types";
 
 import { Plugin } from "@packall/plugin";
+import { inspection } from "./inspection.js";
+
+export type { Inspection } from "./inspection.js";
+export type { InspectionRequest } from "./routing.js";
 
 type Policy = "warn" | "deny";
 
@@ -71,6 +75,8 @@ export type Config = {
 	readonly overrides?: readonly Override[];
 	readonly toolVersion: string;
 	readonly experimentalPolicy?: Policy;
+	/** Local feature IDs. Declaring any reserves the host namespace for approvals. */
+	readonly experimentalFeatures?: readonly string[];
 };
 
 function claim(names: Set<string>, name: string) {
@@ -137,11 +143,25 @@ function applyOverrides(table: ReturnType<typeof registrationsOf>, overrides: re
 	}
 }
 
+function hostFeaturesOf(features: readonly string[] = []) {
+	if (!Array.isArray(features)) throw new TypeError("Expected a list of host features");
+	const ids = new Set<string>();
+	for (const id of features) {
+		Plugin.validateId(id, "host feature");
+		if (ids.has(id)) throw new TypeError(`Duplicate host feature "${id}"`);
+		ids.add(id);
+	}
+	return Object.freeze([...ids]);
+}
+
 /**
  * Checks every registration before returning a frozen table in declaration order.
  * The default and override targets must be canonical names. An override keeps
  * the registration's aliases and experimental flag. Repeating a name, alias or
  * override throws, even when the two plugins are the same.
+ *
+ * Call `inspect` to preview routing and approvals from in-memory data. Even
+ * blocked requests return a report. No plugin hooks, validators or I/O run.
  *
  * @since next
  */
@@ -149,7 +169,14 @@ export function make<const C extends Config>(config: C) {
 	if (!Predicate.isObject(config)) throw new TypeError("Expected a host configuration");
 	for (const key of Object.keys(config)) {
 		if (
-			!["plugins", "default", "overrides", "toolVersion", "experimentalPolicy"].includes(key)
+			![
+				"plugins",
+				"default",
+				"overrides",
+				"toolVersion",
+				"experimentalPolicy",
+				"experimentalFeatures",
+			].includes(key)
 		) {
 			throw new TypeError(`Unknown host option "${key}"`);
 		}
@@ -168,10 +195,13 @@ export function make<const C extends Config>(config: C) {
 	const registrations = Object.freeze(
 		Array.from(table.values(), (registration) => Object.freeze(registration)),
 	);
+	const experimentalFeatures = hostFeaturesOf(config.experimentalFeatures);
 	return Object.freeze({
 		toolVersion,
 		experimentalPolicy,
+		experimentalFeatures,
 		default: fallback,
+		inspect: inspection(registrations, fallback, experimentalFeatures, experimentalPolicy),
 		// oxlint-disable-next-line typescript/consistent-type-assertions -- Map preserves the validated entry order and replaces only the named plugins. Without the tuple type callers lose each registration's settings and services.
 		registrations: registrations as Registered<C["plugins"], OverridesOf<C>>,
 	});
