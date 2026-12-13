@@ -76,25 +76,27 @@ const directoryInfo = Effect.flatMap(FileSystem.FileSystem, (fs) => fs.stat(tmpd
 	Effect.provide(NodeServices.layer),
 );
 
-const volume = (identity: (path: string) => string) => {
-	const directories = new Set(["/home"]);
+const volume = (identity: (path: string) => string, existing = ["/home"]) => {
+	const directories = new Set(existing);
 	const probes: string[] = [];
 	const layer = Layer.mergeAll(
 		Path.layer,
 		FileSystem.layerNoop({
 			stat: () => directoryInfo,
+			realPath: (path) => Effect.succeed(path),
 			readDirectory: () => Effect.succeed([]),
 			exists: (path) => Effect.succeed(directories.has(identity(path))),
 			makeTempDirectoryScoped: (options) =>
 				Effect.acquireRelease(
 					Effect.sync(() => {
-						probes.push(options?.directory ?? "");
-						return "/home/probe";
+						const parent = options?.directory ?? "";
+						probes.push(parent);
+						return parent + "/probe-" + probes.length;
 					}),
-					() =>
+					(scratch) =>
 						Effect.sync(() => {
 							for (const dir of directories)
-								if (dir.startsWith("/home/probe/")) directories.delete(dir);
+								if (dir.startsWith(scratch + "/")) directories.delete(dir);
 						}),
 				),
 			makeDirectory: (path) =>
@@ -103,8 +105,13 @@ const volume = (identity: (path: string) => string) => {
 				}),
 		}),
 	);
-	const check = (names: readonly string[]) =>
-		Effect.runPromise(checkAliases("/home/missing/out", names).pipe(Effect.provide(layer)));
+	const check = (names: readonly string[], directory = "/home/missing/out") =>
+		Effect.runPromise(
+			checkOutputTree(directory, names).pipe(
+				Effect.andThen(checkAliases(directory, names)),
+				Effect.provide(layer),
+			),
+		);
 	return { check, probes, directories };
 };
 
@@ -135,6 +142,51 @@ it.each([
 		}
 	},
 );
+
+it.each(["simple/demo", "simple/demo/new"])(
+	"probes the nearest existing directory for %s on a mixed filesystem",
+	async (parent) => {
+		const existing = ["/out", "/out/simple", "/out/simple/demo"];
+		const child = "/out/simple/demo";
+		const names = [parent + "/Demo.whl", parent + "/demo.whl"];
+		const insensitiveChild = volume(
+			(name) => (name.startsWith(child + "/") ? name.toLowerCase() : name),
+			existing,
+		);
+		const sensitiveChild = volume(
+			(name) => (name.startsWith(child + "/") ? name : name.toLowerCase()),
+			existing,
+		);
+		await expect(insensitiveChild.check(names, "/out")).rejects.toThrow(OutputError);
+		await sensitiveChild.check(names, "/out");
+		for (const target of [insensitiveChild, sensitiveChild]) {
+			expect(target.probes).toEqual([child]);
+			expect([...target.directories]).toEqual(existing);
+		}
+	},
+);
+
+it("checks composed expansions even when the volume ignores format characters", async () => {
+	const names = ["ᾳ\u0308\u200b.whl", "αι\u0308.whl"];
+	const sensitive = volume((name) => name);
+	const aliasing = volume((name) => name.replaceAll("\u200b", "").toUpperCase().toLowerCase());
+	await sensitive.check(names);
+	await expect(aliasing.check(names)).rejects.toThrow(OutputError);
+	expect(sensitive.probes).toEqual(["/home"]);
+});
+
+it("compares differently spelled parents before checking their children", async () => {
+	const existing = ["/out", "/out/simple"];
+	const aliasing = volume((name) => name.toLowerCase(), existing);
+	const sensitive = volume((name) => name, existing);
+	const paths = ["simple/Demo/a.whl", "simple/demo/a.whl"];
+	await expect(aliasing.check(paths, "/out")).rejects.toThrow(OutputError);
+	await sensitive.check(paths, "/out");
+	for (const target of [aliasing, sensitive]) {
+		expect(target.probes).toEqual(["/out/simple"]);
+		expect([...target.directories]).toEqual(existing);
+	}
+});
 
 it("covers both Greek iota expansions without probing the same spelling twice", async () => {
 	const sensitive = volume((name) => name);

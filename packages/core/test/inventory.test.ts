@@ -101,6 +101,7 @@ describe("engine inventories", () => {
 		{ first: "ß.whl", second: "ẞ.whl" },
 		{ first: "kit.whl", second: "ki\u200bt.whl" },
 		{ first: "ᾳ\u0308.whl", second: "α\u0308ι.whl" },
+		{ first: "ᾳ\u0308\u200b.whl", second: "αι\u0308.whl" },
 	])("stages possible aliases $first and $second in separate slots", ({ first, second }) =>
 		Effect.gen(function* () {
 			const { service } = makeFakeRegistry({

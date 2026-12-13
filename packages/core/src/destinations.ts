@@ -50,9 +50,12 @@ const fold = (name: string) => name.toLowerCase().toUpperCase().normalize("NFD")
 // Some volumes ignore format characters. Greek subscript iota can expand
 // on either side of another combining mark depending on normalization order.
 const aliasKeys = (name: string) => {
-	const composed = fold(name.normalize());
-	const decomposed = fold(name.replace(ignorable, "").normalize("NFD"));
-	return composed === decomposed ? [composed] : [composed, decomposed];
+	const keys = new Set<string>();
+	for (const spelling of new Set([name, name.replace(ignorable, "")])) {
+		keys.add(fold(spelling.normalize()));
+		keys.add(fold(spelling.normalize("NFD")));
+	}
+	return keys;
 };
 
 const recordSpelling = (spellings: Map<string, Set<string>>, name: string) => {
@@ -65,15 +68,24 @@ const recordSpelling = (spellings: Map<string, Set<string>>, name: string) => {
 
 // Folding only finds candidates. Whether two spellings alias is up to the filesystem.
 export const possibleAliases = (paths: readonly string[]) => {
-	const spellings = new Map<string, Set<string>>();
+	const siblings = new Map<string, Map<string, Set<string>>>();
 	for (const path of paths) {
-		let prefix = "";
+		let directory = "";
 		for (const part of path.split("/")) {
-			prefix = prefix === "" ? part : `${prefix}/${part}`;
-			recordSpelling(spellings, prefix);
+			let names = siblings.get(directory);
+			if (names === undefined) {
+				names = new Map();
+				siblings.set(directory, names);
+			}
+			// Compare parent spellings as siblings before descending into each one.
+			recordSpelling(names, part);
+			directory = directory === "" ? part : directory + "/" + part;
 		}
 	}
-	return [...spellings.values()].filter((set) => set.size > 1);
+	return [...siblings].flatMap(([directory, names]) => {
+		const groups = [...names.values()].filter((set) => set.size > 1);
+		return groups.length === 0 ? [] : [{ directory, groups }];
+	});
 };
 
 export const checkDestinations = (paths: readonly string[], windows: boolean): void => {
@@ -93,34 +105,42 @@ export const checkDestinations = (paths: readonly string[], windows: boolean): v
 	}
 };
 
-// Probe only ambiguous names, in a private sibling on the same volume. A missing
-// output directory must stay missing when a plan fails.
-export const checkAliases = (directory: string, paths: readonly string[]) =>
+// Case sensitivity can change at each existing directory. Probe only in the
+// nearest existing parent, leaving missing output directories absent.
+const probeSiblings = (directory: string, relative: string, groups: readonly Set<string>[]) =>
 	Effect.scoped(
 		Effect.gen(function* () {
-			const candidates = possibleAliases(paths);
-			if (candidates.length === 0) return;
 			const fs = yield* FileSystem.FileSystem;
 			const path = yield* Path.Path;
-			const { parent } = yield* existingDirectory(directory);
+			const { parent } = yield* existingDirectory(path.join(directory, relative));
 			const scratch = yield* fs.makeTempDirectoryScoped({
 				directory: parent,
 				prefix: "packall-names-",
 			});
 			const probed = new Set<string>();
-			for (const group of candidates) {
+			for (const group of groups) {
 				for (const name of group) {
 					if (probed.has(name)) continue;
 					probed.add(name);
-					const probe = path.join(scratch, ...name.split("/"));
+					const probe = path.join(scratch, name);
 					if (yield* fs.exists(probe)) {
-						return yield* Effect.fail(conflict(...group));
+						const paths = [...group].map((part) =>
+							relative ? relative + "/" + part : part,
+						);
+						return yield* Effect.fail(conflict(...paths));
 					}
 					yield* fs.makeDirectory(probe, { recursive: true });
 				}
 			}
 		}),
-	).pipe(Effect.mapError(asOutputError(directory)));
+	);
+
+export const checkAliases = (directory: string, paths: readonly string[]) =>
+	Effect.gen(function* () {
+		for (const candidates of possibleAliases(paths)) {
+			yield* probeSiblings(directory, candidates.directory, candidates.groups);
+		}
+	}).pipe(Effect.mapError(asOutputError(directory)));
 
 const asOutputError = (directory: string) => (cause: PlatformError | OutputError) =>
 	cause instanceof OutputError
