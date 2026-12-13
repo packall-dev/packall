@@ -8,7 +8,7 @@ boundary:
 
 | Entry point             | Holds                                                        | Loads in a browser |
 | ----------------------- | ------------------------------------------------------------ | ------------------ |
-| `@packall/host`         | `projectRunInputs`, which builds a plugin's inputs for a run | Yes                |
+| `@packall/host`         | `Host.make` and `projectRunInputs`                           | Yes                |
 | `@packall/host/browser` | `layerTransport`, the `fetch` transport for a page           | Yes                |
 | `@packall/host/cli`     | `Tty`, the service a command reads its terminal through      | Yes                |
 | `@packall/host/node`    | `layerTransport` and `layerTty`, for a socket and a terminal | No                 |
@@ -24,6 +24,44 @@ npm i @packall/host @packall/plugin @packall/core effect
 ```
 
 On Node, also install `@effect/platform-node@4.1.2`.
+
+## Register plugins
+
+Give `Host.make` the plugins you want to offer, in order. Each entry pairs a registration
+name with a plugin built by `Plugin.make`. For example, given plugins `pypi` and `uv`,
+these hosts expose different choices.
+
+```ts
+import { Host } from "@packall/host";
+
+const replaced = Host.make({
+	toolVersion: "1.0.0",
+	default: "pypi",
+	plugins: [["pypi", pypi, { aliases: ["py"], experimental: true }]],
+	overrides: [["pypi", uv]],
+	experimentalPolicy: "deny",
+});
+
+const separate = Host.make({
+	toolVersion: "1.0.0",
+	default: "pypi",
+	plugins: [
+		["pypi", pypi, { aliases: ["py"], experimental: true }],
+		["uv", uv],
+	],
+});
+```
+
+`replaced.registrations[0]` still has the name `pypi`, alias `py` and experimental flag.
+Its `plugin.metadata.id` is `uv`, and its settings come from uv. The second host keeps the
+original PyPI implementation and gives uv its own settings under `uv`.
+`Host.Requirements<typeof separate>` includes the services of both plugins.
+
+Use lowercase names starting with a letter, with digits and single hyphens between words.
+Names and aliases share one namespace. The default and each override must name a registration
+directly. A duplicate name, alias or override throws. The policy defaults to `"warn"`.
+Construction only checks the table. It loads no project code, runs no plugin hooks or
+validators and makes no approval decisions.
 
 ## Supply the layers
 

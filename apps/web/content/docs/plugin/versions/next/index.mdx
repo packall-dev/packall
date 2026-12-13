@@ -13,6 +13,76 @@ no CLI code, and its main entry point imports no `node:` module.
 npm i @packall/plugin @packall/core effect
 ```
 
+## Define a plugin
+
+An engine plugin gives `Plugin.make` a `rules` function returning an `Ecosystem` and a
+`registry` function returning an Effect that supplies a `Registry.Service`. The host can
+use the rules to parse a request before it opens a registry.
+
+A manager supplies `prepareBundle` instead. Here a manager describes one lockfile that must
+stay at a fixed path within a project. The example assumes the manager has already staged
+`uv.lock` for the request.
+
+```ts
+import type { Inventory } from "@packall/core";
+import { Plugin, Setting } from "@packall/plugin";
+
+const uv = Plugin.make({
+	id: "uv",
+	version: "1.0.0",
+	description: "Prepare a Python project for offline use",
+	examples: ["demo==1.0"],
+	harness: ["prod"],
+	settings: { prod: Setting.Boolean },
+	async prepareBundle({ registration, requests, settings, harness, emit }): Promise<Inventory> {
+		const [request] = requests;
+		if (!request || requests.length !== 1) throw new Error("Expected one project");
+		const prod = settings.prod ?? harness.prod;
+		emit({ kind: "progress", message: prod ? "Reading production lock" : "Reading lock" });
+		return {
+			registration,
+			requests: [{ ...request, targets: [] }],
+			packages: [],
+			groups: [
+				{
+					id: "project",
+					prefixable: true,
+					requestIds: [request.id],
+					files: [{ payloadId: "lock", relativePath: "project/uv.lock" }],
+				},
+			],
+			payloads: [
+				{
+					id: "lock",
+					filename: "uv.lock",
+					source: { path: "uv.lock" },
+					hashes: [],
+					placement: { _tag: "Fixed", groupId: "project" },
+				},
+			],
+			supportsManifestV2: false,
+		};
+	},
+});
+```
+
+The payload names the staged source. The group says where the file belongs and which
+requests depend on it. This group has no independent package targets and cannot supply a
+v2 package manifest. An inventory can contain raw URLs and hashes. The host must validate
+the inventory and staged files before writing output and redact sensitive evidence for display.
+
+Managers may return an Effect, a promise or an async generator that yields progress and
+warnings before returning its inventory. The hook receives an `AbortSignal` for cancellation.
+`Plugin.Requirements<typeof uv>` gives the services required by an Effect. This promise-based
+example needs none.
+
+Read `uv.metadata` for discovery. It contains the implementation ID, version, description,
+kind, examples, supported harness options and safe option descriptions. A plugin can also
+supply a public HTTP or HTTPS `documentation` URL without credentials, `capabilities` and
+experimental features such as
+`experimental: [{ id: "preview", settings: ["prod"] }]`. Each feature must refer to declared
+settings or capabilities. Use unprefixed examples so a host can show its own registration name.
+
 ## Transport
 
 `Transport` opens the connections a registry backend makes. A plugin asks for it, and the host
@@ -42,7 +112,8 @@ response header can be read, and how much of a rejected request survives for a d
 
 ## Settings
 
-A plugin declares its settings with `Setting`. Each one starts from `Setting.String`,
+A plugin declares its settings with `Setting`. `Plugin.make` rejects symbols and
+non-enumerable setting keys. Each setting starts from `Setting.String`,
 `Setting.Boolean`, `Setting.Int`, `Setting.NonNegativeInt` or `Setting.Array`, and takes a default,
 help text, a validator or the secret mark through `pipe`:
 

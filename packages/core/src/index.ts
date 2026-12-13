@@ -142,6 +142,7 @@ export {
 
 export type { BundleManifest, ManifestEntry, ManifestFile } from "./manifest.js";
 export { buildManifest, MANIFEST_VERSION, packageFiles, serializeManifest } from "./manifest.js";
+export type { Inventory } from "./inventory.js";
 
 export type {
 	PackageKey,

@@ -12,7 +12,7 @@ import { Tty } from "@packall/host/cli";
 import { Transport } from "@packall/plugin";
 
 it("loads no runtime adapter from the main entry point", () => {
-	expect(Object.keys(host)).toEqual(["projectRunInputs"]);
+	expect(Object.keys(host).toSorted()).toEqual(["Host", "projectRunInputs"]);
 });
 
 it("names the terminal service after the package that owns it", () => {
