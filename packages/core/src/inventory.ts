@@ -1,5 +1,6 @@
 import type { NonEmptyReadonlyArray } from "effect/Array";
 
+import type { ImportGuideSection } from "./ecosystem/ecosystem.js";
 import type { Ecosystems } from "./ecosystem/ecosystems.js";
 import { ecosystemOf, formatSpec } from "./ecosystem/ecosystems.js";
 import type { VerificationEvidence } from "./integrity.js";
@@ -81,6 +82,8 @@ export type Inventory<File extends Payload = Payload> = {
 	readonly groups: ReadonlyArray<FixedGroup>;
 	readonly payloads: ReadonlyArray<File>;
 	readonly supportsManifestV2: boolean;
+	/** Offline instructions for a manager's files, relative to their own directory. */
+	readonly guide?: ImportGuideSection;
 };
 
 // Neither a URL nor a filename identifies a file reference within the run.
@@ -95,6 +98,7 @@ type EngineEntries = {
 export const planInventories = (
 	resolution: Resolution,
 	ecosystems: Ecosystems,
+	requestIds?: readonly number[],
 ): ReadonlyArray<Inventory> => {
 	const byRegistration = new Map<string, EngineEntries>();
 	const entriesFor = (id: string): EngineEntries => {
@@ -106,7 +110,9 @@ export const planInventories = (
 	};
 
 	const packagesById = indexPackages(resolution);
-	for (const [id, root] of resolution.roots.entries()) {
+	for (const [index, root] of resolution.roots.entries()) {
+		const id = requestIds === undefined ? index : requestIds[index];
+		if (id === undefined) throw new Error("Missing request ID");
 		entriesFor(root.ecosystem).requests.push({
 			id,
 			spec: formatSpec(root.spec, ecosystems),

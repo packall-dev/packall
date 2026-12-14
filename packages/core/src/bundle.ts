@@ -551,6 +551,27 @@ const projectBundle = (
 	return { inventories, views, outputs };
 };
 
+/**
+ * Checks the manifest evidence, layout and names without touching storage.
+ * Run the returned write effect to download and publish this exact projection.
+ * @since next
+ */
+export function prepareResolved(resolution: Resolution, options: BundleContext, windows = false) {
+	const output = projectBundle(resolution, options, windows);
+	const files = output.views.flatMap(({ archive, packages }) =>
+		packages.flatMap(({ registration, files: references }) =>
+			references.map(({ path }) => ({ registration, path, archive })),
+		),
+	);
+	const write =
+		options.dryRun || keepsMetadata(options, MANIFEST_FILE) || !output.views.length
+			? Effect.succeed([])
+			: Effect.scoped(runBundle(resolution, options, output)).pipe(
+					Effect.map(({ artifacts }) => artifacts.map(({ path }) => path)),
+				);
+	return { files, write };
+}
+
 const runBundle = (
 	resolution: Resolution,
 	options: BundleContext,
@@ -743,7 +764,7 @@ const emit = (
  * across devices and on some Windows configurations, so the copy fallback is
  * not optional.
  */
-const linkOrCopy = (
+export const linkOrCopy = (
 	source: string,
 	target: string,
 ): Effect.Effect<void, PlatformError, FileSystem.FileSystem> =>
@@ -787,7 +808,7 @@ const guideSections = (
 };
 
 /** Sorted top-level entries of a directory, used as the tar entry list. */
-const topLevelEntries = (
+export const topLevelEntries = (
 	dir: string,
 ): Effect.Effect<ReadonlyArray<string>, PlatformError, FileSystem.FileSystem> =>
 	Effect.gen(function* () {
@@ -886,9 +907,9 @@ const assertDistinctNames = (
  * twenty-minute download would be a uniquely irritating way to fail — which is
  * why the entire plan is checked before staging.
  */
-const prepareOutputDir = (
-	outputPlan: OutputPlan,
-	options: BundleContext,
+export const prepareOutputDir = (
+	outputPlan: { views: readonly Pick<OutputView, "paths">[]; outputs: readonly PlannedOutput[] },
+	options: Pick<BundleOptions, "layout" | "outDir" | "force" | "skipExisting" | "overwrite">,
 ): Effect.Effect<void, OutputError | PlatformError, FileSystem.FileSystem | Path.Path> =>
 	Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;
@@ -899,19 +920,28 @@ const prepareOutputDir = (
 		const paths = tree
 			? outputPlan.views.flatMap((view) => view.paths)
 			: outputPlan.outputs.map(({ file }) => file);
-		const writes = paths.filter((file) =>
-			tree
-				? file !== README_FILE || !keepsMetadata(options, file)
-				: !options.skipExisting?.has(file),
+		if (path.sep === "\\") {
+			yield* Effect.try({
+				try: () => {
+					for (const file of paths) checkRelative(file, !tree, true);
+					for (const view of outputPlan.views)
+						for (const file of view.paths) checkRelative(file, false, true);
+				},
+				catch: () => new OutputError(outDir, "invalid Windows destination"),
+			});
+		}
+		const writes = paths.filter(
+			(file) => (tree && file !== README_FILE) || !options.skipExisting?.has(file),
 		);
 		yield* checkOutputTree(outDir, writes);
 		yield* checkAliases(outDir, paths);
 
 		if (options.force) return;
 		const clashes: Array<string> = [];
-		for (const planned of outputPlan.outputs) {
-			if (options.skipExisting?.has(planned.file) === true) continue;
-			if (options.overwrite?.has(planned.file) === true) continue;
+		const guarded = outputPlan.outputs.filter(
+			({ file }) => !options.skipExisting?.has(file) && !options.overwrite?.has(file),
+		);
+		for (const planned of guarded) {
 			const exists = yield* fs
 				.exists(path.join(outDir, planned.file))
 				.pipe(Effect.orElseSucceed(() => false));

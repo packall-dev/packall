@@ -103,9 +103,67 @@ requiring approval. In `inputs`, use `{ kind: "file", registration: "py" }` whil
 contents are unknown. Use `{ kind: "lockfile", registration: "py" }` when a lockfile
 supplies packages, even if every direct spec was skipped.
 
+## Run a request
+
+Use the [example manager](/docs/plugin/versions/next#define-a-plugin) to try a dry run.
+It needs no storage or transport. A manager must declare the `plan` capability for a
+dry run or a preview before a platform change.
+
+```ts
+import * as Effect from "effect/Effect";
+import { Layout } from "@packall/core";
+import { Host } from "@packall/host";
+
+const projects = Host.make({ toolVersion: "1.0.0", default: "uv", plugins: [["uv", uv]] });
+const preview = await Effect.runPromise(
+	projects.bundle({ specs: ["demo"], layout: Layout.Dir, report: "files", dryRun: true }),
+);
+console.log(preview.files);
+```
+
+To write the directory on Node, provide storage, digest and archive services.
+
+```ts
+import { NodeCrypto, NodeFileSystem, NodePath } from "@effect/platform-node";
+import * as Layer from "effect/Layer";
+import { layerArchiver } from "@packall/core/node";
+
+const storage = Layer.mergeAll(
+	NodeFileSystem.layer,
+	NodePath.layer,
+	NodeCrypto.layerDigest,
+	layerArchiver,
+);
+const report = await Effect.runPromise(
+	projects
+		.bundle({
+			specs: ["demo"],
+			layout: Layout.Dir,
+			report: "files",
+			outDir: "./out",
+			onEvent: (event) => console.log(event.kind),
+		})
+		.pipe(Effect.provide(storage)),
+);
+```
+
+Engine runs default to manifest v2. A manager lacks the engine's resolution and registry
+defaults, so select `report: "files"` for any run that includes one. The host writes
+`bundle-files.json` with measured sizes and verification status, plus `IMPORT.md`.
+A fixed tree cannot be flattened. A group that serves requests jointly cannot be split
+into per-spec archives. The default layout is a single archive. To replace existing output,
+set `overwrite: "replace"`.
+
+Supply plugin services as needed. The host validates settings and checks experimental
+policy after evaluating package conditions, before opening any registry or starting a
+manager. Return a platform filter from `replan` to run a second pass with the same registry
+caches. To cancel, pass an `AbortSignal` to `Effect.runPromise` in its options. Managers
+must stop pending work when their signal aborts. The host closes generators and discards
+cancelled results.
+
 ## Supply the layers
 
-A host provides `Transport` and `Tty` once, for every plugin in the run. On Node:
+A command host provides `Transport` and `Tty` once, for every plugin in the run. On Node:
 
 ```ts
 import { NodeServices } from "@effect/platform-node";

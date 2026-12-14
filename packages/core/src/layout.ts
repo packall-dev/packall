@@ -80,8 +80,8 @@ export const bundlePath = (
 export const indexFiles = (
 	packages: ReadonlyArray<{ readonly ecosystem: string; readonly manifest: PackageManifest }>,
 	ecosystems: Ecosystems,
+	nested = nestsByEcosystem(packages),
 ): ReadonlyArray<IndexFile> => {
-	const nested = nestsByEcosystem(packages);
 	const byEcosystem = new Map<string, Array<PackageManifest>>();
 	for (const pkg of packages) {
 		const manifests = byEcosystem.get(pkg.ecosystem);
@@ -148,6 +148,8 @@ export const importGuide = (options: {
 	readonly sections: ReadonlyArray<PlacedGuideSection>;
 	readonly createdAt: string;
 	readonly toolVersion: string;
+	/** Name of the file inventory when the bundle uses a file report. */
+	readonly fileReport?: string;
 }): string =>
 	`${[
 		"# Importing this bundle",
@@ -155,7 +157,9 @@ export const importGuide = (options: {
 			directory === undefined ? contents : `\`${directory}/\`: ${contents}`,
 		),
 		`Created ${options.createdAt} by packall ${options.toolVersion}.\n` +
-			`See ${MANIFEST_FILE} for the full list with checksums.`,
+			(options.fileReport === undefined
+				? `See ${MANIFEST_FILE} for the full list with checksums.`
+				: `See ${options.fileReport} for the list of files.`),
 		...options.sections.map(({ instructions, directory }) =>
 			directory === undefined ? instructions : `## ${directory}/\n\n${demoted(instructions)}`,
 		),

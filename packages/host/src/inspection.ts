@@ -33,9 +33,14 @@ function checkNames(
 	}
 }
 
+function active(value: unknown) {
+	return value !== undefined && value !== false && !(Array.isArray(value) && !value.length);
+}
+
 function proposedSettings(
 	settings: RoutedGroup["settings"],
 	options: Readonly<Record<string, unknown>>,
+	decoded?: Readonly<Record<string, unknown>>,
 ) {
 	const supplied: string[] = [];
 	const activeSettings: string[] = [];
@@ -43,12 +48,27 @@ function proposedSettings(
 		const explicit = Object.hasOwn(options, name) ? options[name] : undefined;
 		if (explicit !== undefined) supplied.push(name);
 		// Discovery metadata omits secret defaults, which can still activate a gate.
-		const value = explicit === undefined ? setting.fallback : explicit;
-		if (value !== undefined && value !== false && !(Array.isArray(value) && !value.length)) {
+		const value = decoded
+			? decoded[name]
+			: explicit === undefined
+				? setting.fallback
+				: explicit;
+		if (active(value)) {
 			activeSettings.push(name);
 		}
 	}
 	return { supplied, activeSettings };
+}
+
+function planningCapabilities(group: RoutedGroup, given: readonly string[] = [], dryRun = false) {
+	if (
+		dryRun &&
+		group.metadata.kind === "manager" &&
+		group.requestIds.length &&
+		group.metadata.capabilities.includes("plan")
+	)
+		return [...given, "plan"];
+	return given;
 }
 
 function describeGroup(
@@ -56,6 +76,7 @@ function describeGroup(
 	options: Readonly<Record<string, unknown>> = {},
 	capabilities: readonly string[] = [],
 	errors: InputDiagnostic[],
+	decoded?: Readonly<Record<string, unknown>>,
 ) {
 	const { metadata, registration, requestIds, lockfile, file } = group;
 	const used = lockfile || requestIds.length > 0;
@@ -67,7 +88,7 @@ function describeGroup(
 		errors,
 	);
 	checkNames(registration, "capabilities", capabilities, metadata.capabilities, errors);
-	const { supplied, activeSettings } = proposedSettings(settings, options);
+	const { supplied, activeSettings } = proposedSettings(settings, options, decoded);
 	const pending: Pending[] = [];
 	if (file) pending.push("file");
 	if ((used || file) && metadata.options.length) pending.push("validation");
@@ -113,7 +134,10 @@ export function inspection(
 	if (features.length && names.has("host"))
 		throw new TypeError("Host features reserve the host namespace");
 
-	return (request: InspectionRequest): Inspection => {
+	return (
+		request: InspectionRequest,
+		decoded?: ReadonlyMap<string, Readonly<Record<string, unknown>>>,
+	) => {
 		const { selected, routes, groups, options, capabilities, errors } = routeRequest(
 			request,
 			registrations,
@@ -125,8 +149,9 @@ export function inspection(
 			describeGroup(
 				group,
 				options.get(group.registration),
-				capabilities.get(group.registration),
+				planningCapabilities(group, capabilities.get(group.registration), request.dryRun),
 				errors,
+				decoded?.get(group.registration),
 			),
 		);
 		for (const [index, feature] of hostFeatures.entries()) {
@@ -151,7 +176,7 @@ export function inspection(
 		);
 		const diagnostics = [...errors, ...decision.diagnostics];
 		const harness = new Set(registrations.flatMap((entry) => entry.plugin.metadata.harness));
-		return {
+		const report: Inspection = {
 			default: selected,
 			routes,
 			groups: proposed.map((entry) => entry.group),
@@ -165,5 +190,6 @@ export function inspection(
 			diagnostics,
 			blocked: diagnostics.some((diagnostic) => diagnostic.severity === "error"),
 		};
+		return { report, options };
 	};
 }

@@ -26,6 +26,7 @@ const HarnessSchema: Schema.Schema<Partial<HarnessOptions>> = Schema.Struct({
 	registryFallback: Schema.optional(Schema.Boolean),
 });
 const RequestSchema = Schema.Struct({
+	dryRun: Schema.optional(Schema.Boolean),
 	harness: Schema.optional(HarnessSchema),
 	specs: Schema.optional(
 		Schema.Array(
