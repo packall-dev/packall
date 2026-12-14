@@ -20,6 +20,14 @@ import {
 } from "./execution-fixtures.js";
 import type { Input } from "./execution-fixtures.js";
 
+const wrappedUrls = ["//", "git+ssh://", "https://"].flatMap((prefix) => {
+	const address = prefix + "user:mockBoundary@registry.test/path?token=mock#mock";
+	return Array.from(
+		{ length: address.length - 1 },
+		(_, i) => address.slice(0, i + 1) + "\n  " + address.slice(i + 1),
+	);
+});
+
 describe("host.bundle redaction", () => {
 	it.each(["constructor", "toString"])("permits an omitted secret named %s", async (name) => {
 		const plugin = Plugin.make({
@@ -301,6 +309,7 @@ describe("host.bundle redaction", () => {
 				plugins: [["app", engine().plugin]],
 			});
 			const sensitive = [
+				...wrappedUrls,
 				"registry https://username:password@registry.test/path?token=test",
 				"fetch //user:mockPassword@registry.test/?token=network-secret",
 				"fetch //user:mock Password@registry.test/file",
@@ -308,6 +317,12 @@ describe("host.bundle redaction", () => {
 				"fetch //registry.test/pkg?token=mockQuery",
 				"fetch //registry.test/pkg#mockFragment",
 				"fetch //registry.test/pkg?token=mockBoth#hidden",
+				"git+ssh://\nuser:mockGit@registry.test/pkg?token=mockGit",
+				"//\nuser:mockBoundary@registry.test",
+				"fetch //\n  user:mockBoundary@registry.test/path?token=mock",
+				"fetch git+ssh://\r\n    user:mockGit@registry.test/path",
+				"fetch // user:mockBoundary@registry.test",
+				"fetch /\n /registry.test/pkg#mockBoundary",
 			];
 			const lockfile = {
 				format: "fixture",
@@ -347,7 +362,16 @@ describe("host.bundle redaction", () => {
 		temp(async (outDir) => {
 			const instructions = "# Import\n\n    cd store\n    tool install --offline\n\n\tcheck";
 			const after = "## Check\n\n    tool verify --offline\n    tool list";
+			const comments =
+				"Use // for comments.\n\n    // offline only\n    //\n    install()\n\n    sed 's/^prefix//g' lock > offline\n    tool read offline";
 			const urls = [
+				"git+ssh://\nuser:mockGit@registry.test/pkg?token=mockGit",
+				"//\nuser:mockBoundary@registry.test",
+				...wrappedUrls,
+				"// user:mockBoundary@registry.test",
+				"//\r\n  user:mockBoundary\r\n  @registry.test",
+				"fetch /\n/registry.test/pkg?token=mockBoundary",
+				"//\nregistry.test/pkg#mockBoundary",
 				"https://user:pass@registry.test/",
 				"https://user:\nmockPassword@registry.test/path?token=hidden",
 				"https://user:\nmockPassword\n@registry.test/path?token=hidden",
@@ -363,9 +387,13 @@ describe("host.bundle redaction", () => {
 						...inventory(input),
 						guide: {
 							contents: "Store",
-							instructions: [instructions, input.settings.token, ...urls, after].join(
-								"\n\n",
-							),
+							instructions: [
+								instructions,
+								comments,
+								input.settings.token,
+								...urls,
+								after,
+							].join("\n\n"),
 						},
 					};
 				},
@@ -384,10 +412,11 @@ describe("host.bundle redaction", () => {
 			);
 			const guide = await readFile(join(outDir, "IMPORT.md"), "utf8");
 			expect(guide).toContain(instructions);
+			expect(guide).toContain(comments);
 			expect(guide).toContain(after);
 			expect(guide).toContain("<redacted>");
 			expect(guide).not.toMatch(
-				/private-token|second-token|third-token|user:pass|mockPassword|hidden|mockWrapped|mockFirst|mockSecond|mockThird/,
+				/private-token|second-token|third-token|user:pass|mock|hidden/,
 			);
 		}));
 

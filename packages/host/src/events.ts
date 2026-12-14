@@ -4,7 +4,15 @@ import type { Phase, ProgressEvent, ResolutionWarning } from "@packall/core";
 import type { Inspection } from "./inspection.js";
 import { secretValues } from "./secrets.js";
 
-const url = /(?:https?:|ftp:|[/\\]{2}\S)/i;
+const scheme = /(?:https?|ftp):/i;
+
+// Spaces and soft breaks can split either slash from the authority. A pair
+// of slashes alone is also common in comments and shell commands.
+function networkPath(text: string) {
+	const start = text.search(/[/\\]\s*[/\\]/);
+	return start >= 0 && /[@?#]/.test(text.slice(start)) ? start : -1;
+}
+
 const controls = /[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]/gu;
 
 type Diagnostic = Inspection["diagnostics"][number];
@@ -71,26 +79,34 @@ export function reporter(onEvent?: (event: BundleEvent) => void) {
 	const warned = new Set<string>();
 	function redact(value: string) {
 		const clean = value.replaceAll(controls, "");
-		if (url.test(clean)) return "<redacted>";
+		if (scheme.test(clean) || networkPath(clean) >= 0) return "<redacted>";
 		if (secrets.contains(value) || secrets.contains(clean)) return "<redacted>";
 		return clean;
 	}
-	function markdown(text: string) {
-		// A soft line break can split any part of a URL. A blank line
-		// starts a new Markdown block and ends the possible continuation.
+	function markdownBlock(block: string) {
+		const lines = block.split("\n");
+		const clean = lines.map((line) => line.replaceAll(controls, ""));
+		const text = clean.join("\n");
+		const start = networkPath(text);
+		const first = start < 0 ? Infinity : text.slice(0, start).split("\n").length - 1;
 		let wrapped = false;
-		return text
-			.replaceAll(/\r\n?/g, "\n")
-			.split("\n")
-			.map((line) => {
-				const clean = line.replaceAll(controls, "");
-				if (!clean.trim()) wrapped = false;
-				else if (url.test(clean)) wrapped = true;
-				if (wrapped || secrets.contains(line) || secrets.contains(clean))
+		return lines
+			.map((line, i) => {
+				const safe = clean[i] ?? "";
+				wrapped ||= i >= first || scheme.test(safe);
+				if (wrapped || secrets.contains(line) || secrets.contains(safe))
 					return "<redacted>";
 				return line.replaceAll(controls, (c) => (c === "\t" ? c : ""));
 			})
 			.join("\n");
+	}
+	function markdown(text: string) {
+		// A URL can continue through soft breaks until the next blank line.
+		return text
+			.replaceAll(/\r\n?/g, "\n")
+			.split(/(\n[^\S\n]*\n)/)
+			.map(markdownBlock)
+			.join("");
 	}
 	function notify(event: Extract<BundleEvent, { kind: "progress" | "warning" }>) {
 		const safe = { ...event, message: redact(event.message) };
