@@ -93,8 +93,9 @@ An approval never selects a plugin or turns on a feature.
 - Unknown selectors warn under either policy. Set `experimentalStrict: true` to reject them.
 
 The report lists supplied setting names and keeps their values private. For a registration
-in use, inspection checks requested capabilities and serialized settings, including public
-defaults. A false switch or empty list leaves a feature off. Zero counts as a value.
+in use, inspection checks requested capabilities and serialized settings. A secret default
+can require approval without revealing its value. A false switch or empty list leaves a
+feature off. Zero counts as a value.
 Each group's `pending` list shows what still needs file discovery, validation or resolution.
 
 A known skip such as `{ spec: "py:demo", skipped: true }` keeps its position without

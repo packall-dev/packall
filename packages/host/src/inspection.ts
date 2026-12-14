@@ -1,7 +1,14 @@
 import type { HarnessOptions } from "@packall/plugin";
 import type { PolicyDiagnostic } from "./experimental.js";
 import { decidePolicy, gatesFor } from "./experimental.js";
-import type { Registration, InputDiagnostic, InspectionRequest, Route, Group } from "./routing.js";
+import type {
+	Registration,
+	InputDiagnostic,
+	InspectionRequest,
+	Route,
+	Group,
+	RoutedGroup,
+} from "./routing.js";
 import { routeRequest } from "./routing.js";
 
 type Pending = "file" | "validation" | "resolution";
@@ -26,22 +33,26 @@ function checkNames(
 	}
 }
 
-function proposedSettings(metadata: Group["metadata"], options: Readonly<Record<string, unknown>>) {
+function proposedSettings(
+	settings: RoutedGroup["settings"],
+	options: Readonly<Record<string, unknown>>,
+) {
 	const supplied: string[] = [];
 	const activeSettings: string[] = [];
-	for (const option of metadata.options) {
-		const explicit = Object.hasOwn(options, option.name) ? options[option.name] : undefined;
-		if (explicit !== undefined) supplied.push(option.name);
-		const value = explicit === undefined ? option.default : explicit;
+	for (const [name, setting] of Object.entries(settings)) {
+		const explicit = Object.hasOwn(options, name) ? options[name] : undefined;
+		if (explicit !== undefined) supplied.push(name);
+		// Discovery metadata omits secret defaults, which can still activate a gate.
+		const value = explicit === undefined ? setting.fallback : explicit;
 		if (value !== undefined && value !== false && !(Array.isArray(value) && !value.length)) {
-			activeSettings.push(option.name);
+			activeSettings.push(name);
 		}
 	}
 	return { supplied, activeSettings };
 }
 
 function describeGroup(
-	group: Group,
+	{ settings, ...group }: RoutedGroup,
 	options: Readonly<Record<string, unknown>> = {},
 	capabilities: readonly string[] = [],
 	errors: InputDiagnostic[],
@@ -56,7 +67,7 @@ function describeGroup(
 		errors,
 	);
 	checkNames(registration, "capabilities", capabilities, metadata.capabilities, errors);
-	const { supplied, activeSettings } = proposedSettings(metadata, options);
+	const { supplied, activeSettings } = proposedSettings(settings, options);
 	const pending: Pending[] = [];
 	if (file) pending.push("file");
 	if ((used || file) && metadata.options.length) pending.push("validation");

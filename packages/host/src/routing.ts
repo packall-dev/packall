@@ -4,7 +4,29 @@ import { prefixedEcosystemId } from "@packall/core";
 import type { HarnessOptions, Plugin } from "@packall/plugin";
 
 const Strings = Schema.Array(Schema.String);
-const Request = Schema.Struct({
+const PlatformTargetSchema = Schema.Struct({
+	os: Schema.String,
+	cpu: Schema.optional(Schema.String),
+	libc: Schema.optional(Schema.String),
+});
+const HarnessSchema: Schema.Schema<Partial<HarnessOptions>> = Schema.Struct({
+	prod: Schema.optional(Schema.Boolean),
+	platforms: Schema.optional(
+		Schema.Union([
+			Schema.Struct({ _tag: Schema.Literal("All") }),
+			Schema.Struct({
+				_tag: Schema.Literal("Targets"),
+				targets: Schema.Array(PlatformTargetSchema),
+				raw: Schema.optional(Strings),
+			}),
+		]),
+	),
+	requestTimeoutMs: Schema.optional(Schema.Finite),
+	retries: Schema.optional(Schema.Int),
+	registryFallback: Schema.optional(Schema.Boolean),
+});
+const RequestSchema = Schema.Struct({
+	harness: Schema.optional(HarnessSchema),
 	specs: Schema.optional(
 		Schema.Array(
 			Schema.Union([
@@ -30,7 +52,7 @@ const Request = Schema.Struct({
 	experimental: Schema.optional(Strings),
 	experimentalStrict: Schema.optional(Schema.Boolean),
 });
-const isRequest = Schema.is(Request);
+const isRequest = Schema.is(RequestSchema);
 
 /**
  * Bare specs and inputs use `ecosystem` or the host default. Mark a spec
@@ -42,15 +64,13 @@ const isRequest = Schema.is(Request);
  * acknowledges one gate, a namespace (`py:*`) or all gates (`*`).
  * @since next
  */
-export type InspectionRequest = typeof Request.Type & {
-	readonly harness?: Partial<HarnessOptions>;
-};
+export type InspectionRequest = typeof RequestSchema.Type;
 
 export type Registration = {
 	readonly name: string;
 	readonly aliases: readonly string[];
 	readonly experimental: boolean;
-	readonly plugin: Pick<Plugin.Any, "metadata">;
+	readonly plugin: Pick<Plugin.Any, "metadata" | "settings">;
 };
 
 export type InputDiagnostic = {
@@ -128,11 +148,14 @@ export type Group = {
 	file: boolean;
 };
 
-function groupFor({ name, plugin, experimental }: Registration): Group {
+export type RoutedGroup = Group & { readonly settings: Plugin.Any["settings"] };
+
+function groupFor({ name, plugin, experimental }: Registration): RoutedGroup {
 	return {
 		registration: name,
 		experimental,
 		metadata: plugin.metadata,
+		settings: plugin.settings,
 		requestIds: [],
 		lockfile: false,
 		file: false,

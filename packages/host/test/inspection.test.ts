@@ -12,7 +12,7 @@ const npm = Plugin.make({
 	description: "Node registry",
 	rules: forbidden,
 	registry: forbidden,
-	harness: ["prod", "platforms"],
+	harness: ["prod", "platforms", "retries"],
 	settings: {
 		native: Setting.Boolean,
 		token: Setting.String.pipe(Setting.withDefault("secret-default"), Setting.secret),
@@ -68,6 +68,35 @@ afterEach(() => {
 });
 
 describe("Host.inspect", () => {
+	it("checks the shape of supplied harness options without exposing their values", () => {
+		for (const harness of [
+			42,
+			[],
+			null,
+			{ prod: "false" },
+			{ registryFallback: 0 },
+			{ retries: "0" },
+			{ requestTimeoutMs: NaN },
+			{ platforms: { _tag: "Targets", targets: [{ os: 1 }] } },
+		]) {
+			expect(() =>
+				Reflect.apply(host.inspect, undefined, [{ specs: ["demo"], harness }]),
+			).toThrow("Expected an in-memory inspection request");
+		}
+		expect(
+			host.inspect({
+				specs: ["demo"],
+				harness: { prod: false, retries: 0, platforms: undefined },
+			}).harness,
+		).toEqual(["prod", "retries"]);
+		expect(
+			host.inspect({
+				specs: ["demo"],
+				harness: { platforms: { _tag: "Targets", targets: [{ os: "linux" }], raw: [] } },
+			}).harness,
+		).toEqual(["platforms"]);
+	});
+
 	it("keeps original specs and global positions across interleaved groups", () => {
 		const specs = [
 			"pypi:demo==1",
@@ -205,6 +234,100 @@ describe("Host.inspect", () => {
 });
 
 describe("experimental approvals", () => {
+	it("silently accepts blanket approval when there are no gates to approve", () => {
+		const stable = Plugin.make({
+			id: "stable",
+			version: "1",
+			description: "Stable manager",
+			prepareBundle: forbidden,
+		});
+		const current = Host.make({
+			toolVersion: "1",
+			plugins: [["stable", stable]],
+			default: "stable",
+		});
+		for (const experimentalStrict of [true, false]) {
+			const result = current.inspect({
+				specs: ["demo"],
+				experimental: ["*"],
+				experimentalStrict,
+			});
+			expect(result.approved).toEqual([]);
+			expect(result.diagnostics).toEqual([]);
+			expect(result.blocked).toBe(false);
+		}
+		expect(
+			current.inspect({
+				specs: ["demo"],
+				experimental: ["missing:*"],
+				experimentalStrict: true,
+			}).blocked,
+		).toBe(true);
+	});
+
+	it.each(["warn", "deny"] as const)(
+		"applies %s to secret defaults without disclosing them",
+		(experimentalPolicy) => {
+			const plugin = Plugin.make({
+				id: "manager",
+				version: "1",
+				description: "Manager",
+				prepareBundle: forbidden,
+				settings: {
+					token: Setting.String.pipe(
+						Setting.withSchema<string, string>({
+							"~standard": { vendor: "test", version: 1, validate: forbidden },
+						}),
+						Setting.withDefault("hidden-value"),
+						Setting.secret,
+					),
+					preview: Setting.Boolean.pipe(Setting.withDefault(false), Setting.secret),
+					mirrors: Setting.Array(Setting.String).pipe(
+						Setting.withDefault(["hidden-url"]),
+						Setting.secret,
+					),
+				},
+				experimental: [
+					{ id: "auth", settings: ["token"] },
+					{ id: "preview", settings: ["preview"] },
+					{ id: "mirrors", settings: ["mirrors"] },
+				],
+			});
+			const current = Host.make({
+				toolVersion: "1",
+				default: "local",
+				plugins: [["local", plugin]],
+				experimentalPolicy,
+			});
+			const defaults = current.inspect({ specs: ["demo"] });
+			const supplied = current.inspect({
+				specs: ["demo"],
+				options: { local: { token: "hidden-value", mirrors: ["hidden-url"] } },
+			});
+			expect(supplied.required).toEqual(defaults.required);
+			expect(supplied.diagnostics).toEqual(defaults.diagnostics);
+			expect(defaults.required).toEqual(["local:auth", "local:mirrors"]);
+			expect(defaults.blocked).toBe(experimentalPolicy === "deny");
+			expect(defaults.diagnostics.map((item) => item.severity)).toEqual(
+				experimentalPolicy === "deny" ? ["error", "error"] : ["warning", "warning"],
+			);
+			const overridden = current.inspect({
+				specs: ["demo"],
+				options: { local: { token: "another-value", preview: true, mirrors: [] } },
+				experimental: ["local:auth"],
+			});
+			expect(overridden.required).toEqual(["local:auth", "local:preview"]);
+			expect(overridden.diagnostics).toHaveLength(1);
+			expect(
+				plugin.metadata.options.every((option) => !Object.hasOwn(option, "default")),
+			).toBe(true);
+			expect(JSON.stringify([defaults, supplied, overridden, plugin.metadata])).not.toMatch(
+				/hidden-value|hidden-url|another-value/,
+			);
+			expect(forbidden).not.toHaveBeenCalled();
+		},
+	);
+
 	const request = {
 		specs: ["lodash", "pypi:requests==2.32.3", "py:another"],
 		options: { npm: { native: true }, py: { preview: true } },

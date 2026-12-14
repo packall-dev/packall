@@ -65,7 +65,7 @@ export function decidePolicy(
 	const diagnostics: PolicyDiagnostic[] = [];
 	for (const [index, selector] of selectors.entries()) {
 		const found = matches(selector, ids, names);
-		if (!found.length && !unknown.has(selector)) {
+		if (selector !== "*" && !found.length && !unknown.has(selector)) {
 			unknown.add(selector);
 			diagnostics.push({
 				code: "unknown_experimental",
