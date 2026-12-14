@@ -26,6 +26,7 @@ const HarnessSchema: Schema.Schema<Partial<HarnessOptions>> = Schema.Struct({
 	registryFallback: Schema.optional(Schema.Boolean),
 });
 const RequestSchema = Schema.Struct({
+	dryRun: Schema.optional(Schema.Boolean),
 	harness: Schema.optional(HarnessSchema),
 	specs: Schema.optional(
 		Schema.Array(
@@ -198,7 +199,9 @@ export function routeRequest(
 	const selected = names.get(request.ecosystem ?? fallback);
 	if (!selected)
 		errors.push({ severity: "error", code: "unknown_registration", source: "ecosystem" });
-	const { specs = [], inputs = [] } = request;
+	const { specs = [] } = request;
+	const inputs = [...(request.inputs ?? [])];
+	if ("lockfile" in request && request.lockfile !== undefined) inputs.push({ kind: "lockfile" });
 	if (!specs.length && !inputs.length)
 		errors.push({ severity: "error", code: "input_invalid", source: "specs" });
 	const routes = routeSpecs(names, selected, specs, errors);

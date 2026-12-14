@@ -184,6 +184,8 @@ export {
 	plan,
 	planLocked,
 	plannedOutputs,
+	prepareResolved,
 	summarize,
 	withLayout,
 } from "./bundle.js";
+export { prepareFileBundle } from "./file-bundle.js";

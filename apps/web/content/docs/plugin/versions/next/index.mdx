@@ -20,8 +20,7 @@ An engine plugin gives `Plugin.make` a `rules` function returning an `Ecosystem`
 use the rules to parse a request before it opens a registry.
 
 A manager supplies `prepareBundle` instead. Here a manager describes one lockfile that must
-stay at a fixed path within a project. The example assumes the manager has already staged
-`uv.lock` for the request.
+stay at a fixed path within a project. The example uses an in-memory fixture for the lockfile.
 
 ```ts
 import type { Inventory } from "@packall/core";
@@ -33,14 +32,21 @@ const uv = Plugin.make({
 	description: "Prepare a Python project for offline use",
 	examples: ["demo==1.0"],
 	harness: ["prod"],
+	capabilities: ["plan"],
 	settings: { prod: Setting.Boolean },
-	async prepareBundle({ registration, requests, settings, harness, emit }): Promise<Inventory> {
+	async prepareBundle(input): Promise<Inventory> {
+		const { registration, requests, settings, harness, emit } = input;
 		const [request] = requests;
 		if (!request || requests.length !== 1) throw new Error("Expected one project");
 		const prod = settings.prod ?? harness.prod;
 		emit({ kind: "progress", message: prod ? "Reading production lock" : "Reading lock" });
+		if (input.mode === "bundle") input.stage("lock", new TextEncoder().encode("version = 1\n"));
 		return {
 			registration,
+			guide: {
+				contents: "A project lockfile.",
+				instructions: "Copy project/uv.lock into the project.",
+			},
 			requests: [{ ...request, targets: [] }],
 			packages: [],
 			groups: [
@@ -66,7 +72,10 @@ const uv = Plugin.make({
 });
 ```
 
-The payload names the staged source. The group says where the file belongs and which
+In bundle mode, call `stage` once per payload ID. The host copies the bytes into memory
+and chooses the staging path. The source path records provenance. The `plan` capability
+promises to resolve requests without installing or staging anything in plan mode.
+The group says where the file belongs and which
 requests depend on it. This group has no independent package targets and cannot supply a
 v2 package manifest. An inventory can contain raw URLs and hashes. The host must validate
 the inventory and staged files before writing output and redact sensitive evidence for display.
@@ -75,6 +84,16 @@ Managers may return an Effect, a promise or an async generator that yields progr
 warnings before returning its inventory. The hook receives an `AbortSignal` for cancellation.
 `Plugin.Requirements<typeof uv>` gives the services required by an Effect. This promise-based
 example needs none.
+
+Stop pending work when the signal aborts. If an async generator enters `finally`
+on its own and yields a notice there, cancellation at that notice can skip the
+rest of the block. Release resources before yielding, or protect the release with
+a nested `finally`.
+
+Return plain records and arrays for manifest data. The host checks each engine's
+fields before merging them. Keep `layout`, `platformThreshold`, `allVersions`,
+`includePrerelease` and `integrityVerified` out of `manifestOptions()`. The host
+supplies those values.
 
 Read `uv.metadata` for discovery. It contains the implementation ID, version, description,
 kind, examples, supported harness options and safe option descriptions. A plugin can also

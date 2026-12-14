@@ -15,6 +15,9 @@ export type Notice = { readonly kind: "progress" | "warning"; readonly message: 
 
 /**
  * Request IDs are positions in the whole run. Use them unchanged in the inventory.
+ * Declare the "plan" capability to accept planning calls. A plan resolves without
+ * installing or staging. In bundle mode call stage once per payload ID. The host
+ * copies the bytes and chooses all staging and output paths. Stop on abort.
  * @since next
  */
 export type BundleInputs<S extends Setting.Fields> = RunInputs<S> & {
@@ -22,7 +25,13 @@ export type BundleInputs<S extends Setting.Fields> = RunInputs<S> & {
 	readonly requests: ReadonlyArray<Pick<Inventory["requests"][number], "id" | "spec">>;
 	readonly signal: AbortSignal;
 	readonly emit: (event: Notice) => void;
-};
+} & (
+		| { readonly mode: "plan" }
+		| {
+				readonly mode: "bundle";
+				readonly stage: (payloadId: string, bytes: Uint8Array) => void;
+		  }
+	);
 
 /**
  * A manager returns one inventory. It can report notices through `emit` or

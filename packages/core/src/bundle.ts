@@ -7,7 +7,13 @@ import type { Scope } from "effect/Scope";
 
 import type { Archiver } from "./archive.js";
 import { createArchive } from "./archive.js";
-import { checkAliases, checkOutputTree, checkRelative, checkStagedFiles } from "./destinations.js";
+import {
+	checkAliases,
+	checkDestinations,
+	checkOutputTree,
+	checkRelative,
+	checkStagedFiles,
+} from "./destinations.js";
 import { downloadAll } from "./download.js";
 import { ecosystemOf, formatPackage, specEcosystem } from "./ecosystem/ecosystems.js";
 import { ArtifactKind } from "./enums/artifact-kind.js";
@@ -21,6 +27,7 @@ import { planInventories } from "./inventory.js";
 import type { PlacedGuideSection } from "./layout.js";
 import {
 	bundlePath,
+	FILE_REPORT,
 	importGuide,
 	indexFiles,
 	MANIFEST_FILE,
@@ -33,6 +40,7 @@ import type { LockedResolveOptions } from "./locked-resolve.js";
 import { resolveLocked } from "./locked-resolve.js";
 import type { LockedTree } from "./lockfile/types.js";
 import { projectedManifest, serializeManifest } from "./manifest.js";
+import type { CheckExtension } from "./manifest.js";
 import { withPlatformFiles } from "./measure.js";
 import type { BundleOptions } from "./options.js";
 import * as Progress from "./progress.js";
@@ -440,10 +448,27 @@ type OutputView = {
 };
 
 type OutputPlan = {
+	readonly otherReport?: string;
 	readonly inventories: readonly Inventory[];
 	readonly views: readonly OutputView[];
 	readonly outputs: readonly PlannedOutput[];
 };
+
+export type OutputChecks = {
+	readonly checkExtension?: CheckExtension;
+	readonly check: (text: string) => void;
+	readonly checkManifest: (json: string) => void;
+};
+
+export function checkView(
+	checks: OutputChecks | undefined,
+	view: Pick<OutputView, "archive" | "paths" | "indexes">,
+) {
+	if (!checks) return;
+	if (view.archive) checks.check(view.archive);
+	for (const file of view.paths) checks.check(file);
+	for (const index of view.indexes) checks.check(index.contents);
+}
 
 const orderPackages = (
 	packages: readonly ProjectedPackage[],
@@ -551,10 +576,83 @@ const projectBundle = (
 	return { inventories, views, outputs };
 };
 
+function guardDestinations(projected: OutputPlan, options: BundleContext): OutputPlan {
+	if (options.layout !== Layout.Dir && options.layout !== Layout.Flat) return projected;
+	for (const file of options.skipExisting ?? []) {
+		if (!metadataFiles.includes(file))
+			throw new OutputError(options.outDir, "cannot skip individual payloads or indexes");
+	}
+	return {
+		...projected,
+		otherReport: FILE_REPORT,
+		outputs: projected.views.flatMap((view) => view.paths.map((file) => ({ file }))),
+	};
+}
+
+/**
+ * Checks the manifest evidence, layout and names without touching storage.
+ * Run the returned write effect to download and publish this exact projection.
+ * A host may reject generated text by throwing from a check. Checks see paths,
+ * indexes, import guides, individual plugin fields before merging, and
+ * serialized manifests before any output is published.
+ * For directory and flat layouts, only the manifest and import guide can
+ * appear in `skipExisting`. The payloads and indexes are written together.
+ * Preparation captures the skip and overwrite decisions for this write.
+ * @since next
+ */
+export function prepareResolved(
+	resolution: Resolution,
+	input: BundleContext,
+	windows = false,
+	checks?: OutputChecks,
+) {
+	// BundleContext can expose policy through getters or non-enumerable fields.
+	// Capture every declared option, including optional ones, before projecting.
+	const options = {
+		ecosystems: input.ecosystems,
+		allVersions: input.allVersions,
+		maxVersions: input.maxVersions,
+		includePrerelease: input.includePrerelease,
+		concurrency: input.concurrency,
+		registryFallback: input.registryFallback,
+		layout: input.layout,
+		outDir: input.outDir,
+		archiveName: input.archiveName,
+		dryRun: input.dryRun,
+		verifyIntegrity: input.verifyIntegrity,
+		platformThreshold: input.platformThreshold,
+		force: input.force,
+		skipExisting: new Set(input.skipExisting),
+		overwrite: new Set(input.overwrite),
+		toolVersion: input.toolVersion,
+	} satisfies Record<keyof BundleContext, unknown>;
+	const projected = projectBundle(resolution, options, windows);
+	for (const view of projected.views) {
+		checkDestinations([...view.paths, FILE_REPORT], windows);
+		checkView(checks, view);
+	}
+	// The CLI asks about metadata. Headless callers choose one overwrite
+	// policy for every destination, including generated indexes.
+	const output = guardDestinations(projected, options);
+	const files = output.views.flatMap(({ archive, packages }) =>
+		packages.flatMap(({ registration, files: references }) =>
+			references.map(({ path }) => ({ registration, path, archive })),
+		),
+	);
+	const write =
+		options.dryRun || keepsMetadata(options, MANIFEST_FILE) || !output.views.length
+			? Effect.succeed([])
+			: Effect.scoped(runBundle(resolution, options, output, checks)).pipe(
+					Effect.map(({ artifacts }) => artifacts.map(({ path }) => path)),
+				);
+	return { files, write };
+}
+
 const runBundle = (
 	resolution: Resolution,
 	options: BundleContext,
 	outputPlan: OutputPlan,
+	checks?: OutputChecks,
 ): Effect.Effect<BundleResult, BundlerError | PlatformError, BundleEnv | Scope> =>
 	Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;
@@ -577,6 +675,19 @@ const runBundle = (
 		yield* Progress.emit({ _tag: "PhaseStarted", phase: Phase.Archive });
 		yield* checkStagedFiles(staging, report.staged.values());
 		const registries = yield* manifestRegistries(resolution, options);
+		// Check all generated text before publishing the first archive. Use the
+		// checked bytes even when a plugin would return different text on a second call.
+		const checked =
+			checks &&
+			(yield* Effect.try({
+				try: () =>
+					outputPlan.views.map((view) => {
+						const text = metadataFor(view, options, report.staged, registries, checks);
+						checks.checkManifest(text.manifest);
+						return text;
+					}),
+				catch: () => new OutputError(options.outDir, "invalid generated metadata"),
+			}));
 		const artifacts: BundleArtifact[] = [];
 		yield* fs.makeDirectory(options.outDir, { recursive: true }).pipe(
 			Effect.mapError(
@@ -588,7 +699,8 @@ const runBundle = (
 		);
 		for (const [i, view] of outputPlan.views.entries()) {
 			const dir = path.join(staging, "roots", String(i));
-			artifacts.push(...(yield* emit(view, options, dir, report.staged, registries)));
+			const text = checked?.[i] ?? metadataFor(view, options, report.staged, registries);
+			artifacts.push(...(yield* emit(view, options, dir, report.staged, text)));
 		}
 
 		yield* Progress.emit({ _tag: "PhaseCompleted", phase: Phase.Archive });
@@ -643,12 +755,52 @@ const writeContents = (
 		return flat;
 	});
 
+function metadataFor(
+	view: OutputView,
+	options: BundleContext,
+	staged: ReadonlyMap<string, StagedFile>,
+	registries: ReadonlyMap<string, string>,
+	checks?: OutputChecks,
+) {
+	const createdAt = new Date();
+	const manifest = projectedManifest(
+		{
+			checkExtension: checks?.checkExtension,
+			resolution: view.resolution,
+			options,
+			registries,
+			toolVersion: options.toolVersion,
+			createdAt,
+		},
+		view.packages,
+		staged,
+	);
+	const sections = keepsMetadata(options, README_FILE)
+		? undefined
+		: guideSections(view.resolution.packages, options);
+	// The rendered guide also contains host text, including the current date.
+	if (checks && sections) {
+		for (const section of sections) {
+			checks.check(section.contents);
+			checks.check(section.instructions);
+		}
+	}
+	const guide =
+		sections &&
+		importGuide({
+			sections,
+			createdAt: createdAt.toISOString(),
+			toolVersion: options.toolVersion,
+		});
+	return { manifest: serializeManifest(manifest), guide, bytes: manifest.totals.bytes };
+}
+
 const emit = (
 	view: OutputView,
 	options: BundleContext,
 	dir: string,
 	staged: ReadonlyMap<string, StagedFile>,
-	registries: ReadonlyMap<string, string>,
+	text: ReturnType<typeof metadataFor>,
 ): Effect.Effect<
 	readonly BundleArtifact[],
 	BundlerError | PlatformError,
@@ -660,31 +812,11 @@ const emit = (
 		yield* fs.makeDirectory(dir, { recursive: true });
 
 		const flat = yield* writeContents(view, options, dir, staged);
-		const createdAt = new Date();
-		const manifest = projectedManifest(
-			{
-				resolution: view.resolution,
-				options,
-				registries,
-				toolVersion: options.toolVersion,
-				createdAt,
-			},
-			view.packages,
-			staged,
-		);
-		yield* fs.writeFileString(path.join(dir, MANIFEST_FILE), serializeManifest(manifest), {
+		yield* fs.writeFileString(path.join(dir, MANIFEST_FILE), text.manifest, {
 			flag: "wx",
 		});
-		if (!keepsMetadata(options, README_FILE)) {
-			yield* fs.writeFileString(
-				path.join(dir, README_FILE),
-				importGuide({
-					sections: guideSections(view.resolution.packages, options),
-					createdAt: createdAt.toISOString(),
-					toolVersion: options.toolVersion,
-				}),
-				{ flag: "wx" },
-			);
+		if (text.guide !== undefined) {
+			yield* fs.writeFileString(path.join(dir, README_FILE), text.guide, { flag: "wx" });
 		}
 
 		const packageCount = view.packages.length;
@@ -719,7 +851,7 @@ const emit = (
 				{
 					kind: ArtifactKind.Directory,
 					path: options.outDir,
-					bytes: manifest.totals.bytes,
+					bytes: text.bytes,
 					packageCount,
 				},
 			];
@@ -743,7 +875,7 @@ const emit = (
  * across devices and on some Windows configurations, so the copy fallback is
  * not optional.
  */
-const linkOrCopy = (
+export const linkOrCopy = (
 	source: string,
 	target: string,
 ): Effect.Effect<void, PlatformError, FileSystem.FileSystem> =>
@@ -787,7 +919,7 @@ const guideSections = (
 };
 
 /** Sorted top-level entries of a directory, used as the tar entry list. */
-const topLevelEntries = (
+export const topLevelEntries = (
 	dir: string,
 ): Effect.Effect<ReadonlyArray<string>, PlatformError, FileSystem.FileSystem> =>
 	Effect.gen(function* () {
@@ -873,8 +1005,20 @@ const assertDistinctNames = (
 	}
 };
 
+const checkDirectoryReports = (outDir: string, paths: readonly string[], otherReport?: string) =>
+	Effect.gen(function* () {
+		if (!otherReport) return yield* checkAliases(outDir, paths);
+		yield* checkAliases(outDir, [...paths, otherReport]);
+		const fs = yield* FileSystem.FileSystem;
+		const path = yield* Path.Path;
+		// Replacing planned files would leave a stale report for the other
+		// format. Never delete that report or let it describe new payloads.
+		if (yield* fs.exists(path.join(outDir, otherReport)))
+			return yield* Effect.fail(new OutputError(outDir, "another bundle report is present"));
+	});
+
 /**
- * Fails if the run would overwrite something, unless `--force`.
+ * Checks for incompatible report formats and accidental overwrites.
  *
  * The guard is on the *files this run writes*, not on whether the directory has
  * anything in it. An output directory accumulating bundles is the normal way to
@@ -886,9 +1030,13 @@ const assertDistinctNames = (
  * twenty-minute download would be a uniquely irritating way to fail — which is
  * why the entire plan is checked before staging.
  */
-const prepareOutputDir = (
-	outputPlan: OutputPlan,
-	options: BundleContext,
+export const prepareOutputDir = (
+	outputPlan: {
+		views: readonly Pick<OutputView, "paths">[];
+		outputs: readonly PlannedOutput[];
+		otherReport?: string;
+	},
+	options: Pick<BundleOptions, "layout" | "outDir" | "force" | "skipExisting" | "overwrite">,
 ): Effect.Effect<void, OutputError | PlatformError, FileSystem.FileSystem | Path.Path> =>
 	Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;
@@ -899,22 +1047,29 @@ const prepareOutputDir = (
 		const paths = tree
 			? outputPlan.views.flatMap((view) => view.paths)
 			: outputPlan.outputs.map(({ file }) => file);
-		const writes = paths.filter((file) =>
-			tree
-				? file !== README_FILE || !keepsMetadata(options, file)
-				: !options.skipExisting?.has(file),
-		);
-		yield* checkOutputTree(outDir, writes);
-		yield* checkAliases(outDir, paths);
-
+		if (path.sep === "\\") {
+			yield* Effect.try({
+				try: () => {
+					for (const file of paths) checkRelative(file, !tree, true);
+					for (const view of outputPlan.views)
+						for (const file of view.paths) checkRelative(file, false, true);
+				},
+				catch: () => new OutputError(outDir, "invalid Windows destination"),
+			});
+		}
+		// Tree payloads and indexes are copied together. Only the import
+		// guide can be omitted from a tree that reaches this point.
+		const writes = (file: string) =>
+			(tree && file !== README_FILE) || !options.skipExisting?.has(file);
+		yield* checkOutputTree(outDir, paths.filter(writes));
+		yield* checkDirectoryReports(outDir, paths, tree ? outputPlan.otherReport : undefined);
 		if (options.force) return;
 		const clashes: Array<string> = [];
-		for (const planned of outputPlan.outputs) {
-			if (options.skipExisting?.has(planned.file) === true) continue;
-			if (options.overwrite?.has(planned.file) === true) continue;
-			const exists = yield* fs
-				.exists(path.join(outDir, planned.file))
-				.pipe(Effect.orElseSucceed(() => false));
+		const guarded = outputPlan.outputs.filter(
+			({ file }) => writes(file) && !options.overwrite?.has(file),
+		);
+		for (const planned of guarded) {
+			const exists = yield* fs.exists(path.join(outDir, planned.file));
 			if (exists) clashes.push(planned.file);
 		}
 

@@ -2,7 +2,13 @@ import * as Predicate from "effect/Predicate";
 import type { IsUnion } from "effect/Types";
 
 import { Plugin } from "@packall/plugin";
+import { execution } from "./execution.js";
+import type { BundleRequest } from "./execution.js";
 import { inspection } from "./inspection.js";
+import type { InspectionRequest } from "./routing.js";
+export { BundleError } from "./events.js";
+export type { BundleEvent, BundleReport } from "./events.js";
+export type { BundleRequest } from "./execution.js";
 
 export type { Inspection } from "./inspection.js";
 export type { InspectionRequest } from "./routing.js";
@@ -162,6 +168,8 @@ function hostFeaturesOf(features: readonly string[] = []) {
  *
  * Call `inspect` to preview routing and approvals from in-memory data. Even
  * blocked requests return a report. No plugin hooks, validators or I/O run.
+ * Run the Effect returned by `bundle` to resolve and write the selected packages.
+ * Interrupting that Effect cancels the run and signals active managers.
  *
  * @since next
  */
@@ -196,12 +204,15 @@ export function make<const C extends Config>(config: C) {
 		Array.from(table.values(), (registration) => Object.freeze(registration)),
 	);
 	const experimentalFeatures = hostFeaturesOf(config.experimentalFeatures);
+	const evaluate = inspection(registrations, fallback, experimentalFeatures, experimentalPolicy);
+	type Services = Plugin.Requirements<Registered<C["plugins"], OverridesOf<C>>[number]["plugin"]>;
 	return Object.freeze({
 		toolVersion,
 		experimentalPolicy,
 		experimentalFeatures,
 		default: fallback,
-		inspect: inspection(registrations, fallback, experimentalFeatures, experimentalPolicy),
+		inspect: (request: InspectionRequest | BundleRequest) => evaluate(request).report,
+		bundle: execution<Services>(registrations, evaluate, toolVersion),
 		// oxlint-disable-next-line typescript/consistent-type-assertions -- Map preserves the validated entry order and replaces only the named plugins. Without the tuple type callers lose each registration's settings and services.
 		registrations: registrations as Registered<C["plugins"], OverridesOf<C>>,
 	});

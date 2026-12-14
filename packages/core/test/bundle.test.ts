@@ -27,10 +27,18 @@ import * as Layer from "effect/Layer";
 import * as Result from "effect/Result";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { bundle, bundleLocked, outputEntries, plan, summarize } from "../src/bundle.js";
+import {
+	bundle,
+	bundleLocked,
+	outputEntries,
+	plan,
+	prepareResolved,
+	summarize,
+} from "../src/bundle.js";
 import type { BundleContext, BundleResult } from "../src/bundle.js";
 import { makeEcosystems, parseSpec as parseRouted } from "../src/ecosystem/ecosystems.js";
 import { IntegrityError, OutputError } from "../src/errors.js";
+import { prepareFileBundle } from "../src/file-bundle.js";
 import { buildManifest, serializeManifest } from "../src/manifest.js";
 import { layerArchiver } from "../src/node/index.js";
 import { defaultBundleOptions, type BundleOptions } from "../src/options.js";
@@ -1364,7 +1372,168 @@ describe("bundle — the working directory is never touched", () => {
 	});
 });
 
+function contextWithFlags(options: BundleContext, shape: string): BundleContext {
+	if (shape === "plain") return options;
+	if (shape === "non-enumerable") {
+		return Object.defineProperties(
+			{ ...options },
+			{
+				dryRun: { enumerable: false },
+				verifyIntegrity: { enumerable: false },
+			},
+		);
+	}
+	const { dryRun, verifyIntegrity, ...rest } = options;
+	class Flags {
+		get dryRun() {
+			return dryRun;
+		}
+		get verifyIntegrity() {
+			return verifyIntegrity;
+		}
+	}
+	return Object.assign(new Flags(), rest);
+}
+
 describe("bundle — output directory safety", () => {
+	async function preparedFlat() {
+		const outDir = join(workDir, "out");
+		const options: BundleContext = {
+			...defaultBundleOptions,
+			ecosystems: fakeEcosystems,
+			outDir,
+			toolVersion: "test",
+			layout: "flat",
+		};
+		const { resolution } = await runBundle(["app@1.0.0"], { ...options, dryRun: true });
+		mkdirSync(outDir, { recursive: true });
+		const storage = Layer.mergeAll(
+			layerFakeRegistry(catalog),
+			Progress.layerSilent,
+			layerArchiver,
+			NodeServices.layer,
+			NodeCrypto.layerDigest,
+			layerFileSystem,
+		);
+		return { resolution, options, storage, outDir };
+	}
+
+	describe.each(["plain", "non-enumerable", "inherited"])("%s context flags", (shape) => {
+		it("prepares a dry run without staging or publishing", async () => {
+			const { options, resolution, storage, outDir } = await preparedFlat();
+			const input = contextWithFlags({ ...options, dryRun: true }, shape);
+			const prepared = prepareResolved(resolution, input);
+			expect(prepared.files.length).toBeGreaterThan(0);
+			expect(await Effect.runPromise(prepared.write.pipe(Effect.provide(storage)))).toEqual(
+				[],
+			);
+			expect(tempRequests).toBe(0);
+			expect(readdirSync(outDir)).toEqual([]);
+		});
+
+		it("checks SHA-256 before publishing", async () => {
+			const { options, resolution, storage, outDir } = await preparedFlat();
+			const input = contextWithFlags({ ...options, verifyIntegrity: true }, shape);
+			const wrong = {
+				algorithm: "sha256",
+				encoding: "hex",
+				digest: "00".repeat(32),
+			} as const;
+			const first = defined(resolution.packages[0]);
+			const dist = { ...first.manifest.dists[0], hashes: [wrong] };
+			const manifest = { ...first.manifest, dists: [dist] as const };
+			const packages = [{ ...first, manifest }, ...resolution.packages.slice(1)];
+			const prepared = prepareResolved({ ...resolution, packages }, input);
+			await expect(
+				Effect.runPromise(prepared.write.pipe(Effect.provide(storage))),
+			).rejects.toThrow(IntegrityError);
+			expect(stagingEntries()).toEqual([]);
+			expect(readdirSync(outDir)).toEqual([]);
+		});
+
+		it("records an explicit opt-out on a real write", async () => {
+			const { options, resolution, storage, outDir } = await preparedFlat();
+			const input = contextWithFlags(
+				{ ...options, dryRun: false, verifyIntegrity: false },
+				shape,
+			);
+			const prepared = prepareResolved(resolution, input);
+			const files = await Effect.runPromise(prepared.write.pipe(Effect.provide(storage)));
+			const path = join(outDir, "bundle-manifest.json");
+			expect(files).toContain(path);
+			expect(JSON.parse(readFileSync(path, "utf8"))).toMatchObject({
+				options: { integrityVerified: false },
+			});
+		});
+	});
+
+	it.each(["skipExisting", "overwrite"])(
+		"isolates a prepared flat write from later %s decisions",
+		async (key) => {
+			const { options, resolution, storage, outDir } = await preparedFlat();
+			const file = "app@1.0.0.tgz";
+			writeFileSync(join(outDir, file), "keep");
+			const decisions = new Set<string>();
+			const prepared = prepareResolved(resolution, { ...options, [key]: decisions });
+			decisions.add(file);
+			await expect(
+				Effect.runPromise(prepared.write.pipe(Effect.provide(storage))),
+			).rejects.toThrow(OutputError);
+			expect(readFileSync(join(outDir, file), "utf8")).toBe("keep");
+			expect(readdirSync(outDir)).toEqual([file]);
+		},
+	);
+
+	it.each(["skipExisting", "overwrite"])(
+		"ignores undeclared %s options in a files bundle",
+		async (key) => {
+			const { options, resolution, storage, outDir } = await preparedFlat();
+			const file = "IMPORT.md";
+			writeFileSync(join(outDir, file), "keep");
+			const wider = {
+				...options,
+				managers: [],
+				engine: { resolution, ecosystems: fakeEcosystems, requestIds: [0] },
+				[key]: new Set([file]),
+			};
+			const prepared = prepareFileBundle(wider);
+			await expect(
+				Effect.runPromise(prepared.write.pipe(Effect.provide(storage))),
+			).rejects.toThrow(OutputError);
+			expect(readFileSync(join(outDir, file), "utf8")).toBe("keep");
+			expect(readdirSync(outDir)).toEqual([file]);
+		},
+	);
+
+	it.each([
+		["flat", "IMPORT.md"],
+		["flat", "bundle-manifest.json"],
+		["per-spec", "app@1.0.0.tgz"],
+	] as const)("preserves the prepared %s skip for %s", async (layout, file) => {
+		const { options, resolution, storage, outDir } = await preparedFlat();
+		writeFileSync(join(outDir, file), "keep");
+		const skipExisting = new Set([file]);
+		const prepared = prepareResolved(resolution, { ...options, layout, skipExisting });
+		skipExisting.clear();
+		const written = await Effect.runPromise(prepared.write.pipe(Effect.provide(storage)));
+		expect(written).not.toContain(join(outDir, file));
+		expect(readFileSync(join(outDir, file), "utf8")).toBe("keep");
+		const includesManifest = written.includes(join(outDir, "bundle-manifest.json"));
+		expect(includesManifest).toBe(file === "IMPORT.md");
+		expect(written.length === 0).toBe(file !== "IMPORT.md");
+	});
+
+	it("rejects a flat payload skip before publishing a prepared resolution", async () => {
+		const { options, resolution, outDir } = await preparedFlat();
+		const file = "app@1.0.0.tgz";
+		writeFileSync(join(outDir, file), "keep");
+		expect(() =>
+			prepareResolved(resolution, { ...options, skipExisting: new Set([file]) }),
+		).toThrow(OutputError);
+		expect(readFileSync(join(outDir, file), "utf8")).toBe("keep");
+		expect(readdirSync(outDir)).toEqual([file]);
+	});
+
 	it.each(["dir", "flat"] as const)(
 		"skips all %s entries when the manifest is kept",
 		async (layout) => {
