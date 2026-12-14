@@ -25,6 +25,17 @@
 				{ "policy": "deny", "approve": ["py"] }
 			]
 		},
+		"override-approval": {
+			"plugins": ["npm", "pypi"],
+			"overrides": ["pypi"],
+			"ecosystem": "npm",
+			"specs": ["pypi:requests"],
+			"preview": true,
+			"steps": [
+				{ "policy": "deny", "approve": ["host:*", "py", "pypi:plan"] },
+				{ "policy": "deny", "approve": ["host:*", "py", "pypi:native"] }
+			]
+		},
 		"duplicate": {
 			"plugins": ["npm", "pypi", "pypi"],
 			"overrides": [],

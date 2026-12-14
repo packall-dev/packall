@@ -43,7 +43,18 @@ const arbitrary: fc.Arbitrary<Scenario> = fc.record({
 		fc.record({
 			policy: fc.constantFrom("warn", "deny"),
 			approve: fc.array(
-				fc.constantFrom("pypi", "py", "pypi:plan", "py:*", "pypi:*", "uv:*", "host:*", "*"),
+				fc.constantFrom(
+					"pypi",
+					"py",
+					"pypi:plan",
+					"pypi:native",
+					"py:*",
+					"pypi:*",
+					"uv:native",
+					"uv:*",
+					"host:*",
+					"*",
+				),
 				{ maxLength: 3 },
 			),
 		}),

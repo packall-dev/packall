@@ -65,6 +65,8 @@ registration, and each step replaces the previous approvals.
 
 For a generated failure, keep the seed, shrunk history and expected and actual values.
 Run the printed `Replay` command from `packages/host` to check that example again.
+In PowerShell, use a separate shell for replay and close it afterward. The replay variables
+stay set in that shell and would limit the next full run to the same example.
 The calibration passes only when the model catches a driver that remembers a revoked approval.
 
 ### The conformance snapshots

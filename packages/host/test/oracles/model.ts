@@ -27,6 +27,13 @@ function registrationError({ plugins, overrides }: Scenario) {
 	return undefined;
 }
 
+function planningGate(registration: string, implementation: string, used: boolean) {
+	const feature = implementation === "uv" ? "native" : "plan";
+	const names = registration === "pypi" ? ["pypi", "py"] : ["uv"];
+	const selectors = names.flatMap((name) => [name + ":*", name + ":" + feature]);
+	return { id: registration + ":" + feature, used, selectors };
+}
+
 function proposal(scenario: Scenario) {
 	const { plugins, overrides, preview } = scenario;
 	const routes = scenario.specs.map((input, id) => route(scenario, input, id));
@@ -42,15 +49,13 @@ function proposal(scenario: Scenario) {
 			experimental: registration === "pypi",
 		};
 	});
-	const python = groups.some((group) => group.registration === "pypi" && group.used);
-	const uv = groups.some((group) => group.registration === "uv" && group.used);
-	const gates = [
-		{ id: "host:preview", used: preview, selectors: ["host:*"] },
-		{ id: "pypi", used: python, selectors: ["pypi", "py", "pypi:*", "py:*"] },
-		{ id: "pypi:plan", used: python && preview, selectors: ["pypi:plan", "pypi:*", "py:*"] },
-	];
-	if (plugins.includes("uv"))
-		gates.push({ id: "uv:plan", used: uv && preview, selectors: ["uv:*"] });
+	const gates = [{ id: "host:preview", used: preview, selectors: ["host:*"] }];
+	const python = groups.filter((group) => group.registration !== "npm");
+	for (const { registration, implementation, used, experimental } of python) {
+		if (experimental)
+			gates.push({ id: registration, used, selectors: ["pypi", "py", "pypi:*", "py:*"] });
+		gates.push(planningGate(registration, implementation, used && preview));
+	}
 	return { default: canonical(scenario.ecosystem), routes, groups, gates };
 }
 

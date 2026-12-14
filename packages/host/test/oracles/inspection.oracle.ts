@@ -20,10 +20,6 @@ function registrationFailure(error: unknown) {
 }
 
 function register(scenario: Scenario, policy: "warn" | "deny", forbidden: () => never) {
-	const plan = {
-		capabilities: ["plan"],
-		experimental: [{ id: "plan", capabilities: ["plan"] }],
-	};
 	const npm = Plugin.make({
 		id: "npm",
 		version: "1",
@@ -35,7 +31,8 @@ function register(scenario: Scenario, policy: "warn" | "deny", forbidden: () => 
 		id: "pypi",
 		version: "1",
 		description: "Python registry",
-		...plan,
+		capabilities: ["plan"],
+		experimental: [{ id: "plan", capabilities: ["plan"] }],
 		rules: forbidden,
 		registry: forbidden,
 	});
@@ -43,7 +40,8 @@ function register(scenario: Scenario, policy: "warn" | "deny", forbidden: () => 
 		id: "uv",
 		version: "1",
 		description: "Python manager",
-		...plan,
+		capabilities: ["plan"],
+		experimental: [{ id: "native", capabilities: ["plan"] }],
 		prepareBundle: forbidden,
 	});
 	const entries = {
