@@ -145,11 +145,13 @@ export function inspection(
 			fallback,
 		);
 		const { hostFeatures = [] } = request;
+		const planning =
+			request.dryRun || ("replan" in request && typeof request.replan === "function");
 		const proposed = Array.from(groups.values(), (group) =>
 			describeGroup(
 				group,
 				options.get(group.registration),
-				planningCapabilities(group, capabilities.get(group.registration), request.dryRun),
+				planningCapabilities(group, capabilities.get(group.registration), planning),
 				errors,
 				decoded?.get(group.registration),
 			),

@@ -158,8 +158,21 @@ Supply plugin services as needed. The host validates settings and checks experim
 policy after evaluating package conditions, before opening any registry or starting a
 manager. Return a platform filter from `replan` to run a second pass with the same registry
 caches. To cancel, pass an `AbortSignal` to `Effect.runPromise` in its options. Managers
-must stop pending work when their signal aborts. The host closes generators and discards
-cancelled results.
+must stop pending work when their signal aborts. The host waits for Effect finalizers
+and closes generators, including any remaining yields during cleanup. Cleanup must
+finish cooperatively. Its notices and cancelled results are discarded.
+
+You can pass a bundle request directly to `inspect`. It accounts for a parsed lockfile
+and the planning step that `replan` needs without running the callback. On a second
+pass the final report keeps the settled warnings and one policy warning per feature.
+
+Use plain data for secret settings. The host checks serialized and decoded values,
+including nested arrays and plain records. It rejects accessors, cycles, functions,
+symbols and class instances before starting a backend. It masks sensitive notices and manager guide
+lines, and refuses generated paths and engine metadata containing recognized secrets.
+Values of three characters or fewer match whole tokens so a single letter does not
+block an unrelated file name. Keep credentials out of plugin output. The host does not scan payload bytes or
+attempt to recognize arbitrary transformations of a secret.
 
 ## Supply the layers
 

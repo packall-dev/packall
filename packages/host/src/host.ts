@@ -3,6 +3,7 @@ import type { IsUnion } from "effect/Types";
 
 import { Plugin } from "@packall/plugin";
 import { execution } from "./execution.js";
+import type { BundleRequest } from "./execution.js";
 import { inspection } from "./inspection.js";
 import type { InspectionRequest } from "./routing.js";
 export { BundleError } from "./events.js";
@@ -210,7 +211,7 @@ export function make<const C extends Config>(config: C) {
 		experimentalPolicy,
 		experimentalFeatures,
 		default: fallback,
-		inspect: (request: InspectionRequest) => evaluate(request).report,
+		inspect: (request: InspectionRequest | BundleRequest) => evaluate(request).report,
 		bundle: execution<Services>(registrations, evaluate, toolVersion),
 		// oxlint-disable-next-line typescript/consistent-type-assertions -- Map preserves the validated entry order and replaces only the named plugins. Without the tuple type callers lose each registration's settings and services.
 		registrations: registrations as Registered<C["plugins"], OverridesOf<C>>,

@@ -88,6 +88,8 @@ export class Rules extends Ecosystem {
 export const details = { id: "fixture", version: "1", description: "In memory" };
 export const toolVersion = "test";
 const bytes = new TextEncoder().encode("data");
+type Fixture = Pick<Plugin.Any, "metadata"> & { readonly settings: {} };
+
 export function engine() {
 	const download = vi.fn<Registry.Service["download"]>(() => Effect.succeed(bytes));
 	const registry = vi.fn<() => Effect.Effect<Registry.Service>>(() =>
@@ -120,7 +122,12 @@ export function engine() {
 		}),
 	);
 	const rules = vi.fn<() => Rules>(() => new Rules());
-	return { registry, download, rules, plugin: Plugin.make({ ...details, registry, rules }) };
+	const plugin: Fixture & Plugin.Engine<never, never> = Plugin.make({
+		...details,
+		registry,
+		rules,
+	});
+	return { registry, download, rules, plugin };
 }
 
 export type Input = Plugin.BundleInputs<{}>;
@@ -162,10 +169,15 @@ export function managerHost(
 	prepareBundle: Plugin.Manager<Input, never>["prepareBundle"],
 	capabilities = ["plan"],
 ) {
+	const plugin: Fixture & Plugin.Manager<Input, never> = Plugin.make<{}>({
+		...details,
+		capabilities,
+		prepareBundle,
+	});
 	return Host.make({
 		toolVersion,
 		default: "store",
-		plugins: [["store", Plugin.make<{}>({ ...details, capabilities, prepareBundle })]],
+		plugins: [["store", plugin]],
 	});
 }
 

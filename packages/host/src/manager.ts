@@ -1,4 +1,6 @@
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
@@ -126,7 +128,15 @@ const consume = <R>(
 	emit: Inputs["emit"],
 	abort: () => void,
 ): Effect.Effect<Inventory, unknown, R> => {
-	if (Effect.isEffect(result)) return result;
+	if (Effect.isEffect(result)) {
+		// A manager's finalizer can be waiting on a worker that only stops
+		// when we abort. Signal it before interrupting and joining the fiber.
+		return Effect.acquireUseRelease(Effect.forkChild(result), Fiber.join, (fiber, exit) => {
+			if (Exit.isSuccess(exit)) return Effect.void;
+			abort();
+			return Fiber.interrupt(fiber);
+		});
+	}
 	if (Predicate.isPromiseLike(result)) return Effect.tryPromise(() => result);
 	const iterator: AsyncIterator<Plugin.Notice, Inventory> = result;
 	return Effect.gen(function* () {
@@ -140,9 +150,13 @@ const consume = <R>(
 		Effect.onError(() =>
 			Effect.gen(function* () {
 				abort();
-				yield* Effect.promise(async () => {
-					await iterator.return?.();
-				});
+				// A finally block may yield during return. Finish its cleanup,
+				// discarding notices and preserving the original failure or interrupt.
+				yield* Effect.tryPromise(async () => {
+					let step = await iterator.return?.();
+					// oxlint-disable-next-line no-await-in-loop -- Each step determines whether another one exists.
+					while (step && !step.done) step = await iterator.next();
+				}).pipe(Effect.ignore);
 			}),
 		),
 	);
@@ -207,8 +221,8 @@ export const prepareManager = <R>(
 			inventory: {
 				...inventory,
 				guide: {
-					contents: log.redact(guide.contents),
-					instructions: log.redact(guide.instructions),
+					contents: log.markdown(guide.contents),
+					instructions: log.markdown(guide.instructions),
 				},
 			},
 			bytes,

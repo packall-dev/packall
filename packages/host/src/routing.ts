@@ -199,7 +199,9 @@ export function routeRequest(
 	const selected = names.get(request.ecosystem ?? fallback);
 	if (!selected)
 		errors.push({ severity: "error", code: "unknown_registration", source: "ecosystem" });
-	const { specs = [], inputs = [] } = request;
+	const { specs = [] } = request;
+	const inputs = [...(request.inputs ?? [])];
+	if ("lockfile" in request && request.lockfile !== undefined) inputs.push({ kind: "lockfile" });
 	if (!specs.length && !inputs.length)
 		errors.push({ severity: "error", code: "input_invalid", source: "specs" });
 	const routes = routeSpecs(names, selected, specs, errors);

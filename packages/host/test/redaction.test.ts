@@ -87,14 +87,14 @@ describe("host.bundle redaction", () => {
 						outDir,
 						layout: Layout.Dir,
 						report: "files",
-						options: { store: { token: "private-token" } },
+						options: { store: { token: "private-token\nsecond-token\rthird-token" } },
 					})
 					.pipe(Effect.provide(storage)),
 			);
 			const guide = await readFile(join(outDir, "IMPORT.md"), "utf8");
 			expect(guide).toContain(instructions);
 			expect(guide).toContain("<redacted>");
-			expect(guide).not.toMatch(/private-token|user:pass/);
+			expect(guide).not.toMatch(/private-token|second-token|third-token|user:pass/);
 		}));
 
 	it.each([

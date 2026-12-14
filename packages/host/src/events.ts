@@ -2,6 +2,7 @@ import * as Data from "effect/Data";
 
 import type { Phase, ProgressEvent, ResolutionWarning } from "@packall/core";
 import type { Inspection } from "./inspection.js";
+import { secretValues } from "./secrets.js";
 
 type Diagnostic = Inspection["diagnostics"][number];
 
@@ -63,14 +64,25 @@ export type BundleEvent =
 
 export function reporter(onEvent?: (event: BundleEvent) => void) {
 	const warnings: Extract<BundleEvent, { kind: "warning" }>[] = [];
-	const secrets = new Set<string>();
+	const secrets = secretValues();
 	const warned = new Set<string>();
 	function redact(value: string) {
 		const clean = value.replaceAll(/[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]/gu, "");
 		if (/(?:[a-z][a-z\d+.-]*:[/\\]{2}|https?:|ftp:)/i.test(clean)) return "<redacted>";
-		for (const secret of secrets)
-			if (value.includes(secret) || clean.includes(secret)) return "<redacted>";
+		if (secrets.contains(value) || secrets.contains(clean)) return "<redacted>";
 		return clean;
+	}
+	function markdown(text: string) {
+		return text
+			.replaceAll(/\r\n?/g, "\n")
+			.split("\n")
+			.map((line) => {
+				if (redact(line) === "<redacted>") return "<redacted>";
+				return line.replaceAll(/[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]/gu, (c) =>
+					c === "\t" ? c : "",
+				);
+			})
+			.join("\n");
 	}
 	function notify(event: Extract<BundleEvent, { kind: "progress" | "warning" }>) {
 		const safe = { ...event, message: redact(event.message) };
@@ -111,5 +123,21 @@ export function reporter(onEvent?: (event: BundleEvent) => void) {
 		}
 		return safe;
 	}
-	return { warnings, secrets, notify, policy, progress, redact, resolution, files };
+	function beginNextPass() {
+		const policyWarnings = warnings.filter((warning) => warning.diagnostic !== undefined);
+		warnings.length = 0;
+		warnings.push(...policyWarnings);
+	}
+	return {
+		warnings,
+		secrets,
+		notify,
+		policy,
+		progress,
+		redact,
+		markdown,
+		resolution,
+		files,
+		beginNextPass,
+	};
 }

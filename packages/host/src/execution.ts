@@ -32,6 +32,7 @@ import type { HarnessOptions, Plugin, RunInputs, Setting } from "@packall/plugin
 import { BundleError, reporter } from "./events.js";
 import type { BundleEvent, BundleReport } from "./events.js";
 import type { inspection } from "./inspection.js";
+import { isLockedTree } from "./lockfile.js";
 import { prepareManager } from "./manager.js";
 import type { InspectionRequest, Registration, Route } from "./routing.js";
 import { projectRunInputs } from "./run-inputs.js";
@@ -87,7 +88,7 @@ function checked(request: BundleRequest) {
 		!isOutput(request) ||
 		(!request.dryRun && !request.outDir?.trim()) ||
 		"inputs" in request ||
-		(request.lockfile !== undefined && !request.lockfile)
+		(request.lockfile !== undefined && !isLockedTree(request.lockfile))
 	)
 		throw new TypeError("Invalid output options");
 	return {
@@ -142,21 +143,6 @@ function parse(
 	};
 }
 
-function rememberSecrets(
-	log: Reporter,
-	fields: Setting.Fields,
-	values: Readonly<Record<string, unknown>>,
-) {
-	for (const [name, field] of Object.entries(fields)) {
-		if (!field.secret) continue;
-		const value = values[name] ?? field.fallback;
-		for (const part of Array.isArray(value) ? value : [value]) {
-			if (part !== "" && ["number", "boolean", "string"].includes(typeof part))
-				log.secrets.add(String(part));
-		}
-	}
-}
-
 const prepareInputs = <R>(
 	entries: readonly Entry<R>[],
 	{ report, options }: ReturnType<Evaluate>,
@@ -179,8 +165,13 @@ const prepareInputs = <R>(
 			}).pipe(
 				Effect.mapError(() => new BundleError({ code: "settings", registration: name })),
 			);
-			rememberSecrets(log, plugin.settings, own);
-			rememberSecrets(log, plugin.settings, inputs.settings);
+			yield* Effect.try({
+				try: () => {
+					log.secrets.remember(plugin.settings, own);
+					log.secrets.remember(plugin.settings, inputs.settings);
+				},
+				catch: () => new BundleError({ code: "settings", registration: name }),
+			});
 			decoded.set(name, inputs.settings);
 			if (plugin.prepareBundle) {
 				if (group.lockfile)
@@ -215,11 +206,7 @@ const select = <R>(
 	dryRun: boolean,
 ) =>
 	Effect.gen(function* () {
-		const input = {
-			...request,
-			dryRun,
-			inputs: request.lockfile ? [{ kind: "lockfile" } as const] : [],
-		};
+		const input = { ...request, dryRun };
 		const proposal = evaluate(input);
 		const { report } = proposal;
 		if (
@@ -297,6 +284,7 @@ const resolveEngines = <R>(
 	request: BundleRequest,
 	output: ReturnType<typeof checked>,
 	toolVersion: string,
+	log: Reporter,
 ) =>
 	Effect.gen(function* () {
 		const { engines, actual, parsed, harness } = selection;
@@ -322,7 +310,11 @@ const resolveEngines = <R>(
 			request.lockfile
 				? planLocked(request.lockfile, { ...options, specs })
 				: plan(specs, options)
-		).pipe(Effect.mapError(() => new BundleError({ code: "resolution" })));
+		).pipe(
+			Effect.provideService(Registries, { of: (id) => cache.get(id) }),
+			Effect.provide(layerCallbackProgress(log.progress)),
+			Effect.mapError(() => new BundleError({ code: "resolution" })),
+		);
 		const requestIds = [...parsed.keys()];
 		while (requestIds.length < resolution.roots.length)
 			requestIds.push(actual.routes.length + requestIds.length - parsed.size);
@@ -355,7 +347,7 @@ function run<R>(
 				);
 				managers.push(manager);
 			}
-			const engine = yield* resolveEngines(selection, cache, input, output, toolVersion);
+			const engine = yield* resolveEngines(selection, cache, input, output, toolVersion, log);
 			log.resolution(engine?.resolution.warnings);
 			const report = {
 				dryRun,
@@ -368,8 +360,25 @@ function run<R>(
 			const prepared = yield* Effect.try({
 				try: () =>
 					engine && input.report !== "files"
-						? prepareResolved(engine.resolution, engine.options, windows)
-						: prepareFileBundle({ ...output, toolVersion, managers, engine }, windows),
+						? prepareResolved(
+								{
+									...engine.resolution,
+									warnings: engine.resolution.warnings.map(
+										({ message, from }) => ({
+											message: log.redact(message),
+											from: from && log.redact(from),
+										}),
+									),
+								},
+								engine.options,
+								windows,
+								log.secrets.checks,
+							)
+						: prepareFileBundle(
+								{ ...output, toolVersion, managers, engine },
+								windows,
+								log.secrets.checks,
+							),
 				catch: () => new BundleError({ code: "inventory" }),
 			});
 			const files = log.files(prepared.files, input.report === "files");
@@ -377,6 +386,8 @@ function run<R>(
 			const artifacts = dryRun
 				? []
 				: yield* prepared.write.pipe(
+						Effect.provideService(Registries, { of: (id) => cache.get(id) }),
+						Effect.provide(layerCallbackProgress(log.progress)),
 						Effect.mapError(() => new BundleError({ code: "output" })),
 					);
 			return {
@@ -387,17 +398,18 @@ function run<R>(
 			};
 		});
 	return Effect.gen(function* () {
+		// runPromise attaches the caller's AbortSignal after the first synchronous turn.
+		yield* Effect.yieldNow;
 		if (!request.replan) return yield* pass(request, request.dryRun === true);
 		const preview = yield* pass(request, true);
 		const platforms = request.replan(preview);
 		if (!platforms && request.dryRun) return preview;
+		log.beginNextPass();
 		return yield* pass(
 			platforms ? { ...request, harness: { ...request.harness, platforms } } : request,
 			request.dryRun === true,
 		);
 	}).pipe(
-		Effect.provideService(Registries, { of: (id) => cache.get(id) }),
-		Effect.provide(layerCallbackProgress(log.progress)),
 		Effect.scoped,
 		Effect.catchDefect(() => Effect.fail(new BundleError({ code: "input" }))),
 		Effect.onExit((exit) =>
