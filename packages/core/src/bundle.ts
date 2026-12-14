@@ -606,11 +606,26 @@ export function prepareResolved(
 	windows = false,
 	checks?: OutputChecks,
 ) {
-	const options: BundleContext = {
-		...input,
+	// BundleContext can expose policy through getters or non-enumerable fields.
+	// Capture every declared option, including optional ones, before projecting.
+	const options = {
+		ecosystems: input.ecosystems,
+		allVersions: input.allVersions,
+		maxVersions: input.maxVersions,
+		includePrerelease: input.includePrerelease,
+		concurrency: input.concurrency,
+		registryFallback: input.registryFallback,
+		layout: input.layout,
+		outDir: input.outDir,
+		archiveName: input.archiveName,
+		dryRun: input.dryRun,
+		verifyIntegrity: input.verifyIntegrity,
+		platformThreshold: input.platformThreshold,
+		force: input.force,
 		skipExisting: new Set(input.skipExisting),
 		overwrite: new Set(input.overwrite),
-	};
+		toolVersion: input.toolVersion,
+	} satisfies Record<keyof BundleContext, unknown>;
 	const projected = projectBundle(resolution, options, windows);
 	for (const view of projected.views) {
 		checkDestinations([...view.paths, FILE_REPORT], windows);
