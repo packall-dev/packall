@@ -3,6 +3,7 @@ import { join } from "node:path";
 
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import { systemError } from "effect/PlatformError";
 import { describe, expect, it, vi } from "vitest";
 
 import { Layout } from "@packall/core";
@@ -22,6 +23,48 @@ import {
 import type { Input } from "./execution-fixtures.js";
 
 describe("host.bundle publication", () => {
+	it.each(["v2", "files"] as const)("refuses %s when the payload lookup fails", (report) =>
+		temp(async (outDir) => {
+			const source = engine();
+			const host = Host.make({
+				toolVersion,
+				default: "app",
+				plugins: [["app", source.plugin]],
+			});
+			const target = join(outDir, "demo");
+			await writeFile(target, "keep");
+			const lookup = vi.fn(() =>
+				Effect.fail(
+					systemError({
+						_tag: "PermissionDenied",
+						module: "FileSystem",
+						method: "exists",
+					}),
+				),
+			);
+			const run = host
+				.bundle({
+					specs: ["demo"],
+					outDir,
+					layout: Layout.Flat,
+					report,
+					overwrite: "fail",
+				})
+				.pipe(
+					Effect.updateService(FileSystem.FileSystem, (fs) => ({
+						...fs,
+						exists: (file) => (file === target ? lookup() : fs.exists(file)),
+					})),
+					Effect.provide(storage),
+				);
+			expect((await Effect.runPromise(Effect.flip(run))).code).toBe("output");
+			expect(lookup).toHaveBeenCalledOnce();
+			expect(source.download).not.toHaveBeenCalled();
+			expect(await readdir(outDir)).toEqual(["demo"]);
+			expect(await readFile(target, "utf8")).toBe("keep");
+		}),
+	);
+
 	it.each([
 		["files", "bundle-manifest.json", Layout.Dir],
 		["v2", "bundle-files.json", Layout.Flat],

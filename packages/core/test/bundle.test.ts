@@ -27,7 +27,14 @@ import * as Layer from "effect/Layer";
 import * as Result from "effect/Result";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { bundle, bundleLocked, outputEntries, plan, summarize } from "../src/bundle.js";
+import {
+	bundle,
+	bundleLocked,
+	outputEntries,
+	plan,
+	prepareResolved,
+	summarize,
+} from "../src/bundle.js";
 import type { BundleContext, BundleResult } from "../src/bundle.js";
 import { makeEcosystems, parseSpec as parseRouted } from "../src/ecosystem/ecosystems.js";
 import { IntegrityError, OutputError } from "../src/errors.js";
@@ -1365,6 +1372,26 @@ describe("bundle — the working directory is never touched", () => {
 });
 
 describe("bundle — output directory safety", () => {
+	it("rejects a flat payload skip before publishing a prepared resolution", async () => {
+		const outDir = join(workDir, "out");
+		const options: BundleContext = {
+			...defaultBundleOptions,
+			ecosystems: fakeEcosystems,
+			outDir,
+			toolVersion: "test",
+			layout: "flat",
+		};
+		const { resolution } = await runBundle(["app@1.0.0"], { ...options, dryRun: true });
+		mkdirSync(outDir, { recursive: true });
+		const file = "app@1.0.0.tgz";
+		writeFileSync(join(outDir, file), "keep");
+		expect(() =>
+			prepareResolved(resolution, { ...options, skipExisting: new Set([file]) }),
+		).toThrow(OutputError);
+		expect(readFileSync(join(outDir, file), "utf8")).toBe("keep");
+		expect(readdirSync(outDir)).toEqual([file]);
+	});
+
 	it.each(["dir", "flat"] as const)(
 		"skips all %s entries when the manifest is kept",
 		async (layout) => {

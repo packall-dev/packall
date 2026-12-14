@@ -576,12 +576,27 @@ const projectBundle = (
 	return { inventories, views, outputs };
 };
 
+function guardDestinations(projected: OutputPlan, options: BundleContext): OutputPlan {
+	if (options.layout !== Layout.Dir && options.layout !== Layout.Flat) return projected;
+	for (const file of options.skipExisting ?? []) {
+		if (!metadataFiles.includes(file))
+			throw new OutputError(options.outDir, "cannot skip individual payloads or indexes");
+	}
+	return {
+		...projected,
+		otherReport: FILE_REPORT,
+		outputs: projected.views.flatMap((view) => view.paths.map((file) => ({ file }))),
+	};
+}
+
 /**
  * Checks the manifest evidence, layout and names without touching storage.
  * Run the returned write effect to download and publish this exact projection.
  * A host may reject generated text by throwing from a check. Checks see paths,
  * indexes, import guides, individual plugin fields before merging, and
  * serialized manifests before any output is published.
+ * For directory and flat layouts, only the manifest and import guide can
+ * appear in `skipExisting`. The payloads and indexes are written together.
  * @since next
  */
 export function prepareResolved(
@@ -597,16 +612,7 @@ export function prepareResolved(
 	}
 	// The CLI asks about metadata. Headless callers choose one overwrite
 	// policy for every destination, including generated indexes.
-	const output =
-		options.layout === Layout.Dir || options.layout === Layout.Flat
-			? {
-					...projected,
-					otherReport: FILE_REPORT,
-					outputs: projected.views.flatMap((view) =>
-						view.paths.map((file) => ({ file })),
-					),
-				}
-			: projected;
+	const output = guardDestinations(projected, options);
 	const files = output.views.flatMap(({ archive, packages }) =>
 		packages.flatMap(({ registration, files: references }) =>
 			references.map(({ path }) => ({ registration, path, archive })),
@@ -1041,9 +1047,7 @@ export const prepareOutputDir = (
 			({ file }) => !options.skipExisting?.has(file) && !options.overwrite?.has(file),
 		);
 		for (const planned of guarded) {
-			const exists = yield* fs
-				.exists(path.join(outDir, planned.file))
-				.pipe(Effect.orElseSucceed(() => false));
+			const exists = yield* fs.exists(path.join(outDir, planned.file));
 			if (exists) clashes.push(planned.file);
 		}
 
