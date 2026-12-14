@@ -253,7 +253,11 @@ const writeFiles = (options: Options, plan: ReturnType<typeof projectFiles>) =>
  * A projection error throws before any output is written.
  * @since next
  */
-export function prepareFileBundle(options: Options, windows = false, checks?: OutputChecks) {
+export function prepareFileBundle(input: Options, windows = false, checks?: OutputChecks) {
+	// A wider bundle context may carry skip or overwrite sets. This writer
+	// publishes every projected file and supports only the force flag.
+	const { managers, engine, layout, outDir, archiveName, force, toolVersion } = input;
+	const options = { managers, engine, layout, outDir, archiveName, force, toolVersion };
 	const plan = projectFiles(options, windows);
 	for (const view of plan.views) {
 		checkView(checks, view);

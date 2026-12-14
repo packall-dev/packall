@@ -597,14 +597,20 @@ function guardDestinations(projected: OutputPlan, options: BundleContext): Outpu
  * serialized manifests before any output is published.
  * For directory and flat layouts, only the manifest and import guide can
  * appear in `skipExisting`. The payloads and indexes are written together.
+ * Preparation captures the skip and overwrite decisions for this write.
  * @since next
  */
 export function prepareResolved(
 	resolution: Resolution,
-	options: BundleContext,
+	input: BundleContext,
 	windows = false,
 	checks?: OutputChecks,
 ) {
+	const options: BundleContext = {
+		...input,
+		skipExisting: new Set(input.skipExisting),
+		overwrite: new Set(input.overwrite),
+	};
 	const projected = projectBundle(resolution, options, windows);
 	for (const view of projected.views) {
 		checkDestinations([...view.paths, FILE_REPORT], windows);
@@ -1036,15 +1042,16 @@ export const prepareOutputDir = (
 				catch: () => new OutputError(outDir, "invalid Windows destination"),
 			});
 		}
-		const writes = paths.filter(
-			(file) => (tree && file !== README_FILE) || !options.skipExisting?.has(file),
-		);
-		yield* checkOutputTree(outDir, writes);
+		// Tree payloads and indexes are copied together. Only the import
+		// guide can be omitted from a tree that reaches this point.
+		const writes = (file: string) =>
+			(tree && file !== README_FILE) || !options.skipExisting?.has(file);
+		yield* checkOutputTree(outDir, paths.filter(writes));
 		yield* checkDirectoryReports(outDir, paths, tree ? outputPlan.otherReport : undefined);
 		if (options.force) return;
 		const clashes: Array<string> = [];
 		const guarded = outputPlan.outputs.filter(
-			({ file }) => !options.skipExisting?.has(file) && !options.overwrite?.has(file),
+			({ file }) => writes(file) && !options.overwrite?.has(file),
 		);
 		for (const planned of guarded) {
 			const exists = yield* fs.exists(path.join(outDir, planned.file));

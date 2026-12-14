@@ -38,6 +38,7 @@ import {
 import type { BundleContext, BundleResult } from "../src/bundle.js";
 import { makeEcosystems, parseSpec as parseRouted } from "../src/ecosystem/ecosystems.js";
 import { IntegrityError, OutputError } from "../src/errors.js";
+import { prepareFileBundle } from "../src/file-bundle.js";
 import { buildManifest, serializeManifest } from "../src/manifest.js";
 import { layerArchiver } from "../src/node/index.js";
 import { defaultBundleOptions, type BundleOptions } from "../src/options.js";
@@ -1372,7 +1373,7 @@ describe("bundle — the working directory is never touched", () => {
 });
 
 describe("bundle — output directory safety", () => {
-	it("rejects a flat payload skip before publishing a prepared resolution", async () => {
+	async function preparedFlat() {
 		const outDir = join(workDir, "out");
 		const options: BundleContext = {
 			...defaultBundleOptions,
@@ -1383,6 +1384,74 @@ describe("bundle — output directory safety", () => {
 		};
 		const { resolution } = await runBundle(["app@1.0.0"], { ...options, dryRun: true });
 		mkdirSync(outDir, { recursive: true });
+		const storage = Layer.mergeAll(
+			layerFakeRegistry(catalog),
+			Progress.layerSilent,
+			layerArchiver,
+			NodeServices.layer,
+			NodeCrypto.layerDigest,
+			layerFileSystem,
+		);
+		return { resolution, options, storage, outDir };
+	}
+
+	it.each(["skipExisting", "overwrite"])(
+		"isolates a prepared flat write from later %s decisions",
+		async (key) => {
+			const { options, resolution, storage, outDir } = await preparedFlat();
+			const file = "app@1.0.0.tgz";
+			writeFileSync(join(outDir, file), "keep");
+			const decisions = new Set<string>();
+			const prepared = prepareResolved(resolution, { ...options, [key]: decisions });
+			decisions.add(file);
+			await expect(
+				Effect.runPromise(prepared.write.pipe(Effect.provide(storage))),
+			).rejects.toThrow(OutputError);
+			expect(readFileSync(join(outDir, file), "utf8")).toBe("keep");
+			expect(readdirSync(outDir)).toEqual([file]);
+		},
+	);
+
+	it.each(["skipExisting", "overwrite"])(
+		"ignores undeclared %s options in a files bundle",
+		async (key) => {
+			const { options, resolution, storage, outDir } = await preparedFlat();
+			const file = "IMPORT.md";
+			writeFileSync(join(outDir, file), "keep");
+			const wider = {
+				...options,
+				managers: [],
+				engine: { resolution, ecosystems: fakeEcosystems, requestIds: [0] },
+				[key]: new Set([file]),
+			};
+			const prepared = prepareFileBundle(wider);
+			await expect(
+				Effect.runPromise(prepared.write.pipe(Effect.provide(storage))),
+			).rejects.toThrow(OutputError);
+			expect(readFileSync(join(outDir, file), "utf8")).toBe("keep");
+			expect(readdirSync(outDir)).toEqual([file]);
+		},
+	);
+
+	it.each([
+		["flat", "IMPORT.md"],
+		["flat", "bundle-manifest.json"],
+		["per-spec", "app@1.0.0.tgz"],
+	] as const)("preserves the prepared %s skip for %s", async (layout, file) => {
+		const { options, resolution, storage, outDir } = await preparedFlat();
+		writeFileSync(join(outDir, file), "keep");
+		const skipExisting = new Set([file]);
+		const prepared = prepareResolved(resolution, { ...options, layout, skipExisting });
+		skipExisting.clear();
+		const written = await Effect.runPromise(prepared.write.pipe(Effect.provide(storage)));
+		expect(written).not.toContain(join(outDir, file));
+		expect(readFileSync(join(outDir, file), "utf8")).toBe("keep");
+		if (file === "IMPORT.md") expect(written).toContain(join(outDir, "bundle-manifest.json"));
+		else expect(written).toEqual([]);
+	});
+
+	it("rejects a flat payload skip before publishing a prepared resolution", async () => {
+		const { options, resolution, outDir } = await preparedFlat();
 		const file = "app@1.0.0.tgz";
 		writeFileSync(join(outDir, file), "keep");
 		expect(() =>
