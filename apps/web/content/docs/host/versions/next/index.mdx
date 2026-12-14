@@ -63,6 +63,46 @@ directly. A duplicate name, alias or override throws. The policy defaults to `"w
 Construction only checks the table. It loads no project code, runs no plugin hooks or
 validators and makes no approval decisions.
 
+## Inspect a request
+
+Call `inspect` on either host to preview a request in memory. It needs no services and runs
+no plugin hooks or setting validators.
+
+```ts
+const preview = separate.inspect({
+	specs: ["py:demo==1", "uv:requests", "requests", "pypi:requests"],
+	experimental: ["py"],
+});
+```
+
+The first route keeps `py:demo==1` in `raw` and gives `demo==1` to the `pypi` registration
+as its proposed `spec`. Its group has request IDs `[0, 2, 3]`. The `uv` group has `[1]`.
+Only a recognized first prefix selects a registration. URLs and unknown prefixes go intact
+to the default, which you can change per request with `ecosystem`.
+Routes may contain credentials. Use `diagnostics` for display.
+
+The default policy warns once per unapproved feature in use. With `"deny"`, the report
+sets `blocked` and lists each missing approval as `experimental_not_enabled`.
+An approval never selects a plugin or turns on a feature.
+
+- `py` approves only the `pypi` registration. `pypi:preview` approves only that feature
+  if the active plugin declares it. `py:*` approves both and any other PyPI features.
+- `*` approves all declared gates, including host features. A host that declares
+  `experimentalFeatures: ["preview"]` reserves the name `host`. Request that feature
+  with `hostFeatures: ["preview"]` and approve it with `experimental: ["host:preview"]`.
+- Unknown selectors warn under either policy. Set `experimentalStrict: true` to reject them.
+
+The report lists supplied setting names and keeps their values private. For a registration
+in use, inspection checks requested capabilities and serialized settings. A secret default
+can require approval without revealing its value. A false switch or empty list leaves a
+feature off. Zero counts as a value.
+Each group's `pending` list shows what still needs file discovery, validation or resolution.
+
+A known skip such as `{ spec: "py:demo", skipped: true }` keeps its position without
+requiring approval. In `inputs`, use `{ kind: "file", registration: "py" }` while the
+contents are unknown. Use `{ kind: "lockfile", registration: "py" }` when a lockfile
+supplies packages, even if every direct spec was skipped.
+
 ## Supply the layers
 
 A host provides `Transport` and `Tty` once, for every plugin in the run. On Node:
