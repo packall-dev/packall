@@ -20,6 +20,14 @@ import {
 } from "./execution-fixtures.js";
 import type { Input } from "./execution-fixtures.js";
 
+const credentials = [
+	"//registry.test/:_authToken=mockNpmToken",
+	"//registry.test/:_auth=mockAuth",
+	"//registry.test/:_password=mockPassword",
+	"//registry.test/team/:_authToken =\n  mockWrapped",
+	"//registry.test/team/:_pass\n  word=mockWrapped",
+];
+
 const wrappedUrls = ["//", "git+ssh://", "https://"].flatMap((prefix) => {
 	const address = prefix + "user:mockBoundary@registry.test/path?token=mock#mock";
 	return Array.from(
@@ -310,6 +318,7 @@ describe("host.bundle redaction", () => {
 			});
 			const sensitive = [
 				...wrappedUrls,
+				...credentials,
 				"registry https://username:password@registry.test/path?token=test",
 				"fetch //user:mockPassword@registry.test/?token=network-secret",
 				"fetch //user:mock Password@registry.test/file",
@@ -368,6 +377,7 @@ describe("host.bundle redaction", () => {
 				"git+ssh://\nuser:mockGit@registry.test/pkg?token=mockGit",
 				"//\nuser:mockBoundary@registry.test",
 				...wrappedUrls,
+				...credentials,
 				"// user:mockBoundary@registry.test",
 				"//\r\n  user:mockBoundary\r\n  @registry.test",
 				"fetch /\n/registry.test/pkg?token=mockBoundary",

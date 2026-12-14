@@ -176,8 +176,9 @@ including nested arrays and plain records. It rejects accessors, cycles, functio
 symbols and class instances before starting a backend. It masks sensitive notices
 and manager guide lines, and refuses generated paths and engine metadata containing
 recognized secrets. In a manager guide, a URL can wrap across lines. The host masks
-HTTP, HTTPS and FTP URLs, and treats a pair of slashes followed by `@`, `?` or `#`
-in the same paragraph as a possible sensitive network path. Masking continues
+HTTP, HTTPS and FTP URLs. It also masks a pair of slashes followed in the same
+paragraph by `@`, `?`, `#` or a registry credential assignment such as
+`:_authToken=`, `:_auth=` or `:_password=`. Masking continues
 to the next blank line. Put offline commands in a separate paragraph.
 
 Record keys and values of up to three characters match whole tokens, including

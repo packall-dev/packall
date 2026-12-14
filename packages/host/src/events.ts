@@ -10,7 +10,9 @@ const scheme = /(?:https?|ftp):/i;
 // of slashes alone is also common in comments and shell commands.
 function networkPath(text: string) {
 	const start = text.search(/[/\\]\s*[/\\]/);
-	return start >= 0 && /[@?#]/.test(text.slice(start)) ? start : -1;
+	if (start < 0) return -1;
+	const path = text.slice(start).replaceAll(/\s/g, "");
+	return /[@?#]|:_(?:authToken|auth|password)=/i.test(path) ? start : -1;
 }
 
 const controls = /[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]/gu;
