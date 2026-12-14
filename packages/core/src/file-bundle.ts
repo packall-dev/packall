@@ -20,8 +20,10 @@ import { verifyWithEvidence } from "./integrity.js";
 import type { Inventory, StagedFile } from "./inventory.js";
 import { planInventories } from "./inventory.js";
 import {
+	FILE_REPORT,
 	importGuide,
 	indexFiles,
+	MANIFEST_FILE,
 	perSpecArchiveName,
 	README_FILE,
 	singleArchiveName,
@@ -31,8 +33,6 @@ import * as Progress from "./progress.js";
 import { checkProjection, projectInventories } from "./projection.js";
 import type { Resolution } from "./resolve.js";
 import { indexPackages } from "./resolve.js";
-
-const reportName = "bundle-files.json";
 
 type Manager = {
 	readonly inventory: Inventory;
@@ -87,7 +87,9 @@ function projectFiles(options: Options, windows: boolean) {
 		const nested = registrations.size > 1;
 		const indexes =
 			engine && layout !== Layout.Flat ? indexFiles(included, engine.ecosystems, nested) : [];
-		const paths = checkProjection(files, [...indexes, { path: reportName }], windows);
+		const paths = checkProjection(files, [...indexes, { path: FILE_REPORT }], windows).filter(
+			(file) => file !== MANIFEST_FILE,
+		);
 		const sections = Array.from(registrations, (registration) => {
 			const directory = nested ? registration : undefined;
 			const manager = managers.find((entry) => entry.inventory.registration === registration);
@@ -115,7 +117,12 @@ function projectFiles(options: Options, windows: boolean) {
 	const archives = views.flatMap((view) => (view.archive === undefined ? [] : [view.archive]));
 	checkDestinations(archives, windows);
 	const destinations = archives.length ? archives : views.flatMap((view) => view.paths);
-	return { plans, views, outputs: destinations.map((file) => ({ file })) };
+	return {
+		plans,
+		views,
+		outputs: destinations.map((file) => ({ file })),
+		otherReport: MANIFEST_FILE,
+	};
 }
 
 const stageManager = (manager: Manager, dir: string) =>
@@ -184,11 +191,11 @@ const writeView = (
 			sections: view.sections,
 			toolVersion,
 			createdAt: new Date().toISOString(),
-			fileReport: reportName,
+			fileReport: FILE_REPORT,
 		});
 		yield* fs.writeFileString(path.join(dir, README_FILE), guide, { flag: "wx" });
 		yield* fs.writeFileString(
-			path.join(dir, reportName),
+			path.join(dir, FILE_REPORT),
 			JSON.stringify({ toolVersion, files }, null, 2) + "\n",
 			{ flag: "wx" },
 		);

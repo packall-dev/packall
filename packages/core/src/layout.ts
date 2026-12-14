@@ -10,8 +10,9 @@ type PackageIdentity = {
 	readonly version: string;
 };
 
-/** File name of the manifest that ships inside every bundle. */
+/** File name of the version 2 manifest. */
 export const MANIFEST_FILE = "bundle-manifest.json";
+export const FILE_REPORT = "bundle-files.json";
 
 /** File name of the short import guide that ships inside every bundle. */
 export const README_FILE = "IMPORT.md";

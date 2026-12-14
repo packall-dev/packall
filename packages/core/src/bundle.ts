@@ -7,7 +7,13 @@ import type { Scope } from "effect/Scope";
 
 import type { Archiver } from "./archive.js";
 import { createArchive } from "./archive.js";
-import { checkAliases, checkOutputTree, checkRelative, checkStagedFiles } from "./destinations.js";
+import {
+	checkAliases,
+	checkDestinations,
+	checkOutputTree,
+	checkRelative,
+	checkStagedFiles,
+} from "./destinations.js";
 import { downloadAll } from "./download.js";
 import { ecosystemOf, formatPackage, specEcosystem } from "./ecosystem/ecosystems.js";
 import { ArtifactKind } from "./enums/artifact-kind.js";
@@ -21,6 +27,7 @@ import { planInventories } from "./inventory.js";
 import type { PlacedGuideSection } from "./layout.js";
 import {
 	bundlePath,
+	FILE_REPORT,
 	importGuide,
 	indexFiles,
 	MANIFEST_FILE,
@@ -33,6 +40,7 @@ import type { LockedResolveOptions } from "./locked-resolve.js";
 import { resolveLocked } from "./locked-resolve.js";
 import type { LockedTree } from "./lockfile/types.js";
 import { projectedManifest, serializeManifest } from "./manifest.js";
+import type { CheckExtension } from "./manifest.js";
 import { withPlatformFiles } from "./measure.js";
 import type { BundleOptions } from "./options.js";
 import * as Progress from "./progress.js";
@@ -440,12 +448,14 @@ type OutputView = {
 };
 
 type OutputPlan = {
+	readonly otherReport?: string;
 	readonly inventories: readonly Inventory[];
 	readonly views: readonly OutputView[];
 	readonly outputs: readonly PlannedOutput[];
 };
 
 export type OutputChecks = {
+	readonly checkExtension?: CheckExtension;
 	readonly check: (text: string) => void;
 	readonly checkManifest: (json: string) => void;
 };
@@ -570,7 +580,8 @@ const projectBundle = (
  * Checks the manifest evidence, layout and names without touching storage.
  * Run the returned write effect to download and publish this exact projection.
  * A host may reject generated text by throwing from a check. Checks see paths,
- * indexes, import guides and serialized manifests before any output is published.
+ * indexes, import guides, individual plugin fields before merging, and
+ * serialized manifests before any output is published.
  * @since next
  */
 export function prepareResolved(
@@ -580,13 +591,17 @@ export function prepareResolved(
 	checks?: OutputChecks,
 ) {
 	const projected = projectBundle(resolution, options, windows);
-	for (const view of projected.views) checkView(checks, view);
+	for (const view of projected.views) {
+		checkDestinations([...view.paths, FILE_REPORT], windows);
+		checkView(checks, view);
+	}
 	// The CLI asks about metadata. Headless callers choose one overwrite
 	// policy for every destination, including generated indexes.
 	const output =
 		options.layout === Layout.Dir || options.layout === Layout.Flat
 			? {
 					...projected,
+					otherReport: FILE_REPORT,
 					outputs: projected.views.flatMap((view) =>
 						view.paths.map((file) => ({ file })),
 					),
@@ -723,6 +738,7 @@ function metadataFor(
 	const createdAt = new Date();
 	const manifest = projectedManifest(
 		{
+			checkExtension: checks?.checkExtension,
 			resolution: view.resolution,
 			options,
 			registries,
@@ -976,7 +992,11 @@ const assertDistinctNames = (
  * why the entire plan is checked before staging.
  */
 export const prepareOutputDir = (
-	outputPlan: { views: readonly Pick<OutputView, "paths">[]; outputs: readonly PlannedOutput[] },
+	outputPlan: {
+		views: readonly Pick<OutputView, "paths">[];
+		outputs: readonly PlannedOutput[];
+		otherReport?: string;
+	},
 	options: Pick<BundleOptions, "layout" | "outDir" | "force" | "skipExisting" | "overwrite">,
 ): Effect.Effect<void, OutputError | PlatformError, FileSystem.FileSystem | Path.Path> =>
 	Effect.gen(function* () {
@@ -1002,8 +1022,13 @@ export const prepareOutputDir = (
 			(file) => (tree && file !== README_FILE) || !options.skipExisting?.has(file),
 		);
 		yield* checkOutputTree(outDir, writes);
-		yield* checkAliases(outDir, paths);
+		const otherReport = tree ? outputPlan.otherReport : undefined;
+		yield* checkAliases(outDir, otherReport ? [...paths, otherReport] : paths);
 
+		// Replacing planned files would leave a stale report for the other
+		// format. Never delete that report or let it describe new payloads.
+		if (otherReport && (yield* fs.exists(path.join(outDir, otherReport))))
+			return yield* Effect.fail(new OutputError(outDir, "another bundle report is present"));
 		if (options.force) return;
 		const clashes: Array<string> = [];
 		const guarded = outputPlan.outputs.filter(

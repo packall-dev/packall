@@ -1,4 +1,4 @@
-import { readFile, readdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import * as Effect from "effect/Effect";
@@ -22,6 +22,44 @@ import {
 import type { Input } from "./execution-fixtures.js";
 
 describe("host.bundle publication", () => {
+	it.each([
+		["files", "bundle-manifest.json", Layout.Dir],
+		["v2", "bundle-files.json", Layout.Flat],
+	] as const)("keeps %s output separate from an existing %s", (report, other, layout) =>
+		temp(async (outDir) => {
+			const source = engine();
+			const host = Host.make({
+				toolVersion,
+				default: "app",
+				plugins: [["app", source.plugin]],
+			});
+			const run = (dir: string, overwrite: "fail" | "replace") =>
+				host
+					.bundle({
+						specs: ["demo"],
+						layout,
+						outDir: dir,
+						report,
+						overwrite,
+					})
+					.pipe(Effect.provide(storage));
+			await writeFile(join(outDir, "other.json"), "keep");
+			await Effect.runPromise(run(outDir, "fail"));
+			expect(await readFile(join(outDir, "other.json"), "utf8")).toBe("keep");
+			expect(source.download).toHaveBeenCalledOnce();
+			const target = join(outDir, "other-format");
+			await mkdir(target);
+			await writeFile(join(target, other), "original");
+			const attempt = (overwrite: "fail" | "replace") =>
+				Effect.runPromise(Effect.flip(run(target, overwrite)));
+			expect((await attempt("fail")).code).toBe("output");
+			expect((await attempt("replace")).code).toBe("output");
+			expect(source.download).toHaveBeenCalledOnce();
+			expect(await readdir(target)).toEqual([other]);
+			expect(await readFile(join(target, other), "utf8")).toBe("original");
+		}),
+	);
+
 	it.each([
 		{ layout: Layout.Flat, file: "demo", contents: "data" },
 		{ layout: Layout.Dir, file: "index", contents: "packages" },
@@ -138,6 +176,7 @@ describe("host.bundle publication", () => {
 
 	it("writes one archive, silences late notices and does not cancel a completed manager", () =>
 		temp(async (outDir) => {
+			await writeFile(join(outDir, "bundle-manifest.json"), "unrelated");
 			let retained: Input | undefined;
 			const events: Host.BundleEvent[] = [];
 			const host = managerHost(async (input) => {
@@ -163,15 +202,20 @@ describe("host.bundle publication", () => {
 			const file = join(outDir, "offline.tgz");
 			expect(result.artifacts).toEqual([file]);
 			expect((await readFile(file)).byteLength).toBeGreaterThan(0);
+			expect(await readFile(join(outDir, "bundle-manifest.json"), "utf8")).toBe("unrelated");
 		}));
 
-	it.each(["../escape", "IMPORT.md", "bundle-files.json", "/absolute", "C:/bad"])(
-		"rejects %s even in a plan",
-		async (relative) => {
-			const host = managerHost(async (input) => inventory(input, relative));
-			expect((await Effect.runPromise(Effect.flip(host.bundle(dry)))).code).toBe("inventory");
-		},
-	);
+	it.each([
+		"../escape",
+		"IMPORT.md",
+		"bundle-files.json",
+		"bundle-manifest.json",
+		"/absolute",
+		"C:/bad",
+	])("rejects %s even in a plan", async (relative) => {
+		const host = managerHost(async (input) => inventory(input, relative));
+		expect((await Effect.runPromise(Effect.flip(host.bundle(dry)))).code).toBe("inventory");
+	});
 
 	it("removes scoped staging after failed verification and leaves no output", () =>
 		temp(async (directory) => {

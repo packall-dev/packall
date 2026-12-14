@@ -150,22 +150,26 @@ const environmentsOf = (
  * each given the environments its roots are bundled for. A run with no roots
  * has the default ecosystem's, for every environment it has.
  */
-const ecosystemOptions = (
-	resolution: Resolution,
-	options: BundleOptions,
-): Readonly<Record<string, unknown>> => {
+const ecosystemOptions = ({
+	resolution,
+	options,
+	checkExtension,
+}: ManifestContext): Readonly<Record<string, unknown>> => {
 	const ids = new Set(resolution.roots.map((root) => root.ecosystem));
 	const { default: fallback } = options.ecosystems;
-	if (ids.size === 0) return fallback.manifestOptions(fallback.environments());
-
-	return Object.assign(
-		{},
-		...[...ids].map((id) => {
-			const ecosystem = ecosystemOf(id, options.ecosystems);
-			const roots = resolution.roots.filter((root) => root.ecosystem === id);
-			return ecosystem.manifestOptions(environmentsOf(ecosystem, roots));
-		}),
-	);
+	const entries: [string, unknown][] = [];
+	const append = (fields: Readonly<Record<string, unknown>>) => {
+		// Check each contribution before a later ecosystem can shadow a field.
+		checkExtension?.("options", fields);
+		entries.push(...Object.entries(fields));
+	};
+	if (ids.size === 0) append(fallback.manifestOptions(fallback.environments()));
+	for (const id of ids) {
+		const ecosystem = ecosystemOf(id, options.ecosystems);
+		const roots = resolution.roots.filter((root) => root.ecosystem === id);
+		append(ecosystem.manifestOptions(environmentsOf(ecosystem, roots)));
+	}
+	return Object.fromEntries(entries);
 };
 
 /** The keys of a file that the engine writes, whatever an ecosystem's `manifestEntry` returns. */
@@ -263,7 +267,14 @@ export const buildManifest = (input: {
 	);
 };
 
-type ManifestContext = Omit<Parameters<typeof buildManifest>[0], "included" | "sizes">;
+export type CheckExtension = (
+	kind: "options" | "file",
+	fields: Readonly<Record<string, unknown>>,
+) => void;
+
+type ManifestContext = Omit<Parameters<typeof buildManifest>[0], "included" | "sizes"> & {
+	readonly checkExtension?: CheckExtension | undefined;
+};
 
 export const projectedManifest = (
 	input: ManifestContext,
@@ -279,6 +290,7 @@ export const projectedManifest = (
 				const file = staged.get(payload.id);
 				if (file === undefined || !("url" in payload.source))
 					throw new Error("Missing manifest file evidence");
+				input.checkExtension?.("file", metadata);
 				return manifestFile(
 					payload.filename,
 					path,
@@ -336,7 +348,7 @@ const assembleManifest = (
 		})),
 		options: {
 			layout,
-			...ecosystemOptions(input.resolution, input.options),
+			...ecosystemOptions(input),
 			platformThreshold: thresholdOption(input.options),
 			allVersions: input.options.allVersions,
 			includePrerelease: input.options.includePrerelease,
