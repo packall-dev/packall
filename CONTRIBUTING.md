@@ -53,6 +53,22 @@ For changes to the graph walk or ecosystem boundary, time the same large closure
 and after and report both figures. For guide changes, check examples against the built
 commands and build the site with `pnpm run build --filter @packall/web`.
 
+### Check host routing and approvals locally
+
+Run `pnpm --filter @packall/host run oracles` to compare the host with an independent model.
+This opt-in [TanStack Oracles](https://tanstack.com/oracles/latest) check replays the
+[playground scenarios](packages/host/test/oracles/playground.json). For seed 223 and a random
+seed it generates 64 inspection histories and 16 in-memory dry runs with up to four steps each.
+An inspection history has at most six specs and five policy steps.
+The playground file holds sanitized inputs only. Each override installs uv under the named
+registration, and each step replaces the previous approvals.
+
+For a generated failure, keep the seed, shrunk history and expected and actual values.
+Run the printed `Replay` command from `packages/host` to check that example again.
+In PowerShell, use a separate shell for replay and close it afterward. The replay variables
+stay set in that shell and would limit the next full run to the same example.
+The calibration passes only when the model catches a driver that remembers a revoked approval.
+
 ### The conformance snapshots
 
 `packages/cli/e2e/conformance` runs the real command over a table of pinned specs, against

@@ -19,6 +19,7 @@
 			"ignoreDependencies": ["@effect/platform-node-shared"],
 		},
 		"packages/host": {
+			"entry": ["test/oracles/*.oracle.ts"],
 			// Never imported. Listed for the same reason as in `packages/cli-core`.
 			"ignoreDependencies": ["@effect/platform-node-shared"],
 		},
