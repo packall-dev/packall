@@ -2,6 +2,7 @@ import * as Cause from "effect/Cause";
 import type * as Digest from "effect/crypto/Digest";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
 import type * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
@@ -397,9 +398,7 @@ function run<R>(
 				warnings: [...log.warnings],
 			};
 		});
-	return Effect.gen(function* () {
-		// runPromise attaches the caller's AbortSignal after the first synchronous turn.
-		yield* Effect.yieldNow;
+	const program = Effect.gen(function* () {
 		if (!request.replan) return yield* pass(request, request.dryRun === true);
 		const preview = yield* pass(request, true);
 		const platforms = request.replan(preview);
@@ -409,8 +408,14 @@ function run<R>(
 			platforms ? { ...request, harness: { ...request.harness, platforms } } : request,
 			request.dryRun === true,
 		);
-	}).pipe(
-		Effect.scoped,
+	}).pipe(Effect.scoped);
+	// The runner attaches its AbortSignal after the first synchronous turn.
+	// Join all scoped cleanup, but keep any defects during interruption on
+	// the child instead of attaching private errors to the caller's cause.
+	return Effect.andThen(
+		Effect.yieldNow,
+		Effect.acquireUseRelease(Effect.forkChild(program), Fiber.join, Fiber.interrupt),
+	).pipe(
 		Effect.catchDefect(() => Effect.fail(new BundleError({ code: "input" }))),
 		Effect.onExit((exit) =>
 			Effect.sync(() => {

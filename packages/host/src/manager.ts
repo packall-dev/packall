@@ -137,11 +137,21 @@ const consume = <R>(
 			return Fiber.interrupt(fiber);
 		});
 	}
-	if (Predicate.isPromiseLike(result)) return Effect.tryPromise(() => result);
+	if (Predicate.isPromiseLike(result)) {
+		// Synchronous progress can interrupt the caller before the next Effect
+		// runs. Observe rejection now, even if nobody ever awaits the result.
+		const observed = Promise.resolve(result).then(Exit.succeed, Exit.fail);
+		return Effect.flatten(Effect.promise(() => observed));
+	}
 	const iterator: AsyncIterator<Plugin.Notice, Inventory> = result;
+	let pending: Promise<IteratorResult<Plugin.Notice, Inventory>> | undefined;
 	return Effect.gen(function* () {
 		while (true) {
-			const next = yield* Effect.tryPromise(() => iterator.next());
+			const next = yield* Effect.tryPromise(() => {
+				pending = iterator.next();
+				return pending;
+			});
+			pending = undefined;
 			if (next.done) return next.value;
 			if (!isNotice(next.value)) return yield* Effect.fail(new TypeError("Invalid notice"));
 			emit(next.value);
@@ -150,10 +160,10 @@ const consume = <R>(
 		Effect.onError(() =>
 			Effect.gen(function* () {
 				abort();
-				// A finally block may yield during return. Finish its cleanup,
-				// discarding notices and preserving the original failure or interrupt.
+				// A pending next can already be yielding from finally. Queuing
+				// return behind it would skip the rest of the cleanup.
 				yield* Effect.tryPromise(async () => {
-					let step = await iterator.return?.();
+					let step = await (pending ?? iterator.return?.());
 					// oxlint-disable-next-line no-await-in-loop -- Each step determines whether another one exists.
 					while (step && !step.done) step = await iterator.next();
 				}).pipe(Effect.ignore);
