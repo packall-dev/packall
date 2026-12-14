@@ -21,6 +21,184 @@ import {
 import type { Input } from "./execution-fixtures.js";
 
 describe("host.bundle redaction", () => {
+	it.each(["constructor", "toString"])("permits an omitted secret named %s", async (name) => {
+		const plugin = Plugin.make({
+			...details,
+			capabilities: ["plan"],
+			settings: { [name]: Setting.String.pipe(Setting.secret) },
+			prepareBundle: async (input) => inventory(input),
+		});
+		const host = Host.make({ toolVersion, default: "store", plugins: [["store", plugin]] });
+		expect((await Effect.runPromise(host.bundle(dry))).files).toHaveLength(1);
+	});
+
+	it("keeps credential keys out of notices and guides without blocking fixed manifest keys", () =>
+		temp(async (outDir) => {
+			const api = Setting.String.pipe(
+				Setting.withSchema<string, Record<string, boolean>>({
+					"~standard": {
+						version: 1,
+						vendor: "fixture",
+						validate: () => ({ value: { "mock-Secret": true, name: true } }),
+					},
+				}),
+				Setting.secret,
+			);
+			const store = Plugin.make({
+				...details,
+				settings: { api },
+				async prepareBundle(input) {
+					const message = "key=" + Object.keys(input.settings.api ?? {})[0] + ".";
+					input.emit({ kind: "warning", message });
+					return {
+						...inventory(input),
+						guide: { contents: message, instructions: message },
+					};
+				},
+			});
+			const source = engine();
+			let publishKey = false;
+			const app = Plugin.make({
+				...details,
+				settings: { api },
+				registry: source.registry,
+				rules({ settings }) {
+					const key = Object.keys(settings.api ?? {})[0];
+					return new (class extends Rules {
+						override manifestOptions() {
+							return publishKey && key ? { [key]: "value" } : {};
+						}
+					})();
+				},
+			});
+			const host = Host.make({
+				toolVersion,
+				default: "app",
+				plugins: [
+					["app", app],
+					["store", store],
+				],
+			});
+			const events: Host.BundleEvent[] = [];
+			const options = { api: JSON.stringify({ "mock-Secret": true, name: true }) };
+			const report = await Effect.runPromise(
+				host
+					.bundle({
+						specs: ["store:demo"],
+						layout: Layout.Dir,
+						report: "files",
+						outDir: join(outDir, "store"),
+						options: { store: options },
+						onEvent: (event) => events.push(event),
+					})
+					.pipe(Effect.provide(storage)),
+			);
+			const guide = await readFile(join(outDir, "store", "IMPORT.md"), "utf8");
+			expect(guide).toContain("<redacted>");
+			expect(report.warnings[0]?.message).toBe("<redacted>");
+			expect(JSON.stringify({ events, report, guide })).not.toContain("mock-Secret");
+			await Effect.runPromise(
+				host
+					.bundle({
+						specs: ["demo"],
+						layout: Layout.Dir,
+						outDir: join(outDir, "app"),
+						options: { app: options },
+					})
+					.pipe(Effect.provide(storage)),
+			);
+			const written = await readFile(join(outDir, "app", "bundle-manifest.json"), "utf8");
+			expect(JSON.parse(written)).toMatchObject({ packages: [{ name: "demo" }] });
+			publishKey = true;
+			const dynamic = host
+				.bundle({
+					specs: ["demo"],
+					layout: Layout.Dir,
+					outDir: join(outDir, "dynamic"),
+					options: { app: options },
+				})
+				.pipe(Effect.provide(storage));
+			expect((await Effect.runPromise(Effect.flip(dynamic))).code).toBe("output");
+			expect(await readdir(outDir)).not.toContain("dynamic");
+		}));
+
+	it.each(["a-b", "!ab", "ab!", ".+.", "a_a"])(
+		"masks literal short secrets with punctuation in notices and the written guide (%s)",
+		(token) =>
+			temp(async (outDir) => {
+				const plugin = Plugin.make({
+					...details,
+					settings: { token: Setting.String.pipe(Setting.secret) },
+					async *prepareBundle(input) {
+						const message = "token=" + input.settings.token + ".";
+						input.emit({ kind: "progress", message });
+						yield {
+							kind: "warning",
+							message: "embedded" + token + "suffix, " + message,
+						};
+						return {
+							...inventory(input),
+							guide: { contents: message, instructions: "install " + message },
+						};
+					},
+				});
+				const host = Host.make({
+					toolVersion,
+					default: "store",
+					plugins: [["store", plugin]],
+				});
+				const events: Host.BundleEvent[] = [];
+				const report = await Effect.runPromise(
+					host
+						.bundle({
+							specs: ["demo"],
+							layout: Layout.Dir,
+							report: "files",
+							outDir,
+							options: { store: { token } },
+							onEvent: (event) => events.push(event),
+						})
+						.pipe(Effect.provide(storage)),
+				);
+				const guide = await readFile(join(outDir, "IMPORT.md"), "utf8");
+				expect(guide).toContain("<redacted>");
+				expect(events[0]).toMatchObject({ kind: "progress", message: "<redacted>" });
+				expect(report.warnings[0]).toMatchObject({ message: "<redacted>" });
+				expect(JSON.stringify({ events, report, guide })).not.toContain(token);
+			}),
+	);
+
+	it.each(["zxq", "1"])(
+		"checks a registry filename independently of its safe placement (%s)",
+		(token) =>
+			temp(async (outDir) => {
+				const source = engine(token);
+				const plugin = Plugin.make({
+					...details,
+					settings: { token: Setting.String.pipe(Setting.secret) },
+					rules: source.rules,
+					registry: source.registry,
+				});
+				const host = Host.make({ toolVersion, default: "app", plugins: [["app", plugin]] });
+				const run = (secret: string) =>
+					host
+						.bundle({
+							specs: ["foo"],
+							layout: Layout.Dir,
+							outDir,
+							options: { app: { token: secret } },
+						})
+						.pipe(Effect.provide(storage));
+				expect((await Effect.runPromise(Effect.flip(run(token)))).code).toBe("output");
+				expect(await readdir(outDir)).toEqual([]);
+				await Effect.runPromise(run("unrelated"));
+				const written = await readFile(join(outDir, "bundle-manifest.json"), "utf8");
+				expect(JSON.parse(written)).toMatchObject({
+					packages: [{ version: "1", files: [{ filename: token, path: "foo/pkg" }] }],
+				});
+			}),
+	);
+
 	it("redacts lock warnings in the written v2 manifest, events and report", () =>
 		temp(async (outDir) => {
 			const host = Host.make({
@@ -28,6 +206,7 @@ describe("host.bundle redaction", () => {
 				default: "app",
 				plugins: [["app", engine().plugin]],
 			});
+			const network = "fetch //user:mockPassword@registry.test/?token=network-secret";
 			const warning = "registry https://username:password@registry.test/path?token=test";
 			const lockfile = {
 				format: "fixture",
@@ -35,7 +214,7 @@ describe("host.bundle redaction", () => {
 				path: "lock",
 				packages: new Map(),
 				roots: [],
-				warnings: ["lock warning", warning],
+				warnings: ["lock warning", warning, network],
 				incomplete: [],
 			};
 			const events: Host.BundleEvent[] = [];
@@ -51,12 +230,14 @@ describe("host.bundle redaction", () => {
 					.pipe(Effect.provide(storage)),
 			);
 			const written = await readFile(join(outDir, "bundle-manifest.json"), "utf8");
-			expect(JSON.parse(written)).toMatchObject({ warnings: ["lock warning", "<redacted>"] });
+			expect(JSON.parse(written)).toMatchObject({
+				warnings: ["lock warning", "<redacted>", "<redacted>"],
+			});
 			expect(report.warnings.map((event) => event.message)).toContain("<redacted>");
 			expect(JSON.stringify({ events, report, written })).not.toMatch(
-				/username|password|token=test/,
+				/username|password|token=test|mockPassword|network-secret/,
 			);
-			expect(lockfile.warnings).toEqual(["lock warning", warning]);
+			expect(lockfile.warnings).toEqual(["lock warning", warning, network]);
 		}));
 
 	it("keeps Markdown commands on separate lines and masks secret guide text", () =>
@@ -74,7 +255,7 @@ describe("host.bundle redaction", () => {
 								instructions +
 								"\n" +
 								input.settings.token +
-								"\nhttps://user:pass@registry.test/",
+								"\nhttps://user:pass@registry.test/\nhttps://user:\nmockPassword@registry.test/path?token=hidden",
 						},
 					};
 				},
@@ -94,7 +275,9 @@ describe("host.bundle redaction", () => {
 			const guide = await readFile(join(outDir, "IMPORT.md"), "utf8");
 			expect(guide).toContain(instructions);
 			expect(guide).toContain("<redacted>");
-			expect(guide).not.toMatch(/private-token|second-token|third-token|user:pass/);
+			expect(guide).not.toMatch(
+				/private-token|second-token|third-token|user:pass|mockPassword|hidden/,
+			);
 		}));
 
 	it.each([
@@ -105,11 +288,15 @@ describe("host.bundle redaction", () => {
 		["v2", "guide"],
 		["files", "guide"],
 		["v2", "options"],
+		["v2", "short options"],
+		["v2", "short path"],
+		["files", "short path"],
 	] as const)(
 		"rejects secret-bearing %s engine %s before publishing any archive",
-		(report, field) =>
+		(report, scenario) =>
 			temp(async (outDir) => {
 				const source = engine();
+				const field = scenario.replace("short ", "");
 				const options = vi.fn<() => void>();
 				const plugin = Plugin.make({
 					...details,
@@ -139,7 +326,7 @@ describe("host.bundle redaction", () => {
 								return {
 									option:
 										field === "options" && options.mock.calls.length === 2
-											? token
+											? "token=" + token + "."
 											: "safe",
 								};
 							}
@@ -147,7 +334,11 @@ describe("host.bundle redaction", () => {
 					},
 				});
 				const host = Host.make({ toolVersion, default: "app", plugins: [["app", plugin]] });
-				const token = field === "options" ? 'escaped"token\\private' : "private-token";
+				const token = scenario.startsWith("short ")
+					? "a-b"
+					: field === "options"
+						? 'escaped"token\\private'
+						: "private-token";
 				const run = host
 					.bundle({
 						specs: ["one", "two"],
@@ -165,29 +356,49 @@ describe("host.bundle redaction", () => {
 			}),
 	);
 
-	it.each(["1", "a", "true"])("accepts ordinary metadata alongside a short secret %s", (token) =>
-		temp(async (outDir) => {
-			const source = engine();
-			const plugin = Plugin.make({
-				...details,
-				settings: { token: Setting.String.pipe(Setting.secret) },
-				rules: source.rules,
-				registry: source.registry,
-			});
-			const host = Host.make({ toolVersion, default: "app", plugins: [["app", plugin]] });
-			const report = await Effect.runPromise(
-				host
-					.bundle({
-						specs: ["data"],
-						layout: Layout.Dir,
-						outDir,
-						options: { app: { token } },
-					})
-					.pipe(Effect.provide(storage)),
-			);
-			expect(report.files[0]?.path).toBe("data/pkg");
-			expect(await readFile(join(outDir, "data", "pkg"), "utf8")).toBe("data");
-		}),
+	it.each(["1", "a", "true", "12", "ata"])(
+		"accepts ordinary metadata alongside a short secret %s",
+		(token) =>
+			temp(async (outDir) => {
+				vi.useFakeTimers({ toFake: ["Date"] });
+				vi.setSystemTime(new Date("2026-12-14T10:00:00.000Z"));
+				try {
+					const source = engine();
+					const plugin = Plugin.make({
+						...details,
+						settings: { token: Setting.String.pipe(Setting.secret) },
+						rules: source.rules,
+						registry: source.registry,
+					});
+					const host = Host.make({
+						toolVersion,
+						default: "app",
+						plugins: [["app", plugin]],
+					});
+					const report = await Effect.runPromise(
+						host
+							.bundle({
+								specs: ["data"],
+								layout: Layout.Dir,
+								outDir,
+								options: { app: { token } },
+							})
+							.pipe(Effect.provide(storage)),
+					);
+					expect(report.files[0]?.path).toBe("data/pkg");
+					const written = await readFile(join(outDir, "bundle-manifest.json"), "utf8");
+					expect(JSON.parse(written)).toMatchObject({
+						createdAt: "2026-12-14T10:00:00.000Z",
+						roots: [{ versions: ["1"] }],
+						packages: [
+							{ version: "1", files: [{ filename: "pkg", path: "data/pkg" }] },
+						],
+					});
+					expect(await readFile(join(outDir, "data", "pkg"), "utf8")).toBe("data");
+				} finally {
+					vi.useRealTimers();
+				}
+			}),
 	);
 
 	it("protects structured decoded secrets in notices and the written guide", () =>

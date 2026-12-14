@@ -640,9 +640,8 @@ const runBundle = (
 			(yield* Effect.try({
 				try: () =>
 					outputPlan.views.map((view) => {
-						const text = metadataFor(view, options, report.staged, registries);
+						const text = metadataFor(view, options, report.staged, registries, checks);
 						checks.checkManifest(text.manifest);
-						if (text.guide) checks.check(text.guide);
 						return text;
 					}),
 				catch: () => new OutputError(options.outDir, "invalid generated metadata"),
@@ -719,6 +718,7 @@ function metadataFor(
 	options: BundleContext,
 	staged: ReadonlyMap<string, StagedFile>,
 	registries: ReadonlyMap<string, string>,
+	checks?: OutputChecks,
 ) {
 	const createdAt = new Date();
 	const manifest = projectedManifest(
@@ -732,13 +732,23 @@ function metadataFor(
 		view.packages,
 		staged,
 	);
-	const guide = keepsMetadata(options, README_FILE)
+	const sections = keepsMetadata(options, README_FILE)
 		? undefined
-		: importGuide({
-				sections: guideSections(view.resolution.packages, options),
-				createdAt: createdAt.toISOString(),
-				toolVersion: options.toolVersion,
-			});
+		: guideSections(view.resolution.packages, options);
+	// The rendered guide also contains host text, including the current date.
+	if (checks && sections) {
+		for (const section of sections) {
+			checks.check(section.contents);
+			checks.check(section.instructions);
+		}
+	}
+	const guide =
+		sections &&
+		importGuide({
+			sections,
+			createdAt: createdAt.toISOString(),
+			toolVersion: options.toolVersion,
+		});
 	return { manifest: serializeManifest(manifest), guide, bytes: manifest.totals.bytes };
 }
 

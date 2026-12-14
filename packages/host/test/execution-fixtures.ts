@@ -90,7 +90,7 @@ export const toolVersion = "test";
 const bytes = new TextEncoder().encode("data");
 type Fixture = Pick<Plugin.Any, "metadata"> & { readonly settings: {} };
 
-export function engine() {
+export function engine(filename = "pkg") {
 	const download = vi.fn<Registry.Service["download"]>(() => Effect.succeed(bytes));
 	const registry = vi.fn<() => Effect.Effect<Registry.Service>>(() =>
 		Effect.succeed<Registry.Service>({
@@ -111,7 +111,7 @@ export function engine() {
 							dists: [
 								{
 									tarball: "https://registry.test/file",
-									filename: "pkg",
+									filename,
 									hashes: [],
 								},
 							],

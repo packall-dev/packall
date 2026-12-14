@@ -159,8 +159,10 @@ policy after evaluating package conditions, before opening any registry or start
 manager. Return a platform filter from `replan` to run a second pass with the same registry
 caches. To cancel, pass an `AbortSignal` to `Effect.runPromise` in its options. Managers
 must stop pending work when their signal aborts. The host waits for Effect finalizers
-and closes generators, including any remaining yields during cleanup. Cleanup must
-finish cooperatively. Its notices and cancelled results are discarded.
+and closes generators. If a generator is waiting on a step when the signal aborts,
+the host drains that step and any cleanup yields to completion. The generator must
+stop normal work on abort and finish cleanup. The host discards cleanup notices and
+cancelled results.
 
 You can pass a bundle request directly to `inspect`. It accounts for a parsed lockfile
 and the planning step that `replan` needs without running the callback. On a second
@@ -168,11 +170,17 @@ pass the final report keeps the settled warnings and one policy warning per feat
 
 Use plain data for secret settings. The host checks serialized and decoded values,
 including nested arrays and plain records. It rejects accessors, cycles, functions,
-symbols and class instances before starting a backend. It masks sensitive notices and manager guide
-lines, and refuses generated paths and engine metadata containing recognized secrets.
-Values of three characters or fewer match whole tokens so a single letter does not
-block an unrelated file name. Keep credentials out of plugin output. The host does not scan payload bytes or
-attempt to recognize arbitrary transformations of a secret.
+symbols and class instances before starting a backend. It masks sensitive notices
+and manager guide lines, and refuses generated paths and engine metadata containing
+recognized secrets.
+
+Record keys and values of up to three characters match whole tokens, including
+punctuation inside a token. A common record key such as `name` can therefore mask
+an ordinary word in a notice or block a plugin-defined metadata key. Fixed manifest
+keys and array positions do not count. A one- to three-digit package version may
+coincide with a secret and stays in the resolved versions. The same number in a
+file name still triggers the check. Keep credentials out of plugin output.
+The host does not scan payload bytes or recognize arbitrary transformations of a secret.
 
 ## Supply the layers
 

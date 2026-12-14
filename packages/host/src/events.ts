@@ -68,21 +68,26 @@ export function reporter(onEvent?: (event: BundleEvent) => void) {
 	const warned = new Set<string>();
 	function redact(value: string) {
 		const clean = value.replaceAll(/[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]/gu, "");
-		if (/(?:[a-z][a-z\d+.-]*:[/\\]{2}|https?:|ftp:)/i.test(clean)) return "<redacted>";
+		if (/(?:[a-z][a-z\d+.-]*:[/\\]{2}|https?:|ftp:|[/\\]{2}[^\s/\\]+@)/i.test(clean))
+			return "<redacted>";
 		if (secrets.contains(value) || secrets.contains(clean)) return "<redacted>";
 		return clean;
 	}
 	function markdown(text: string) {
-		return text
-			.replaceAll(/\r\n?/g, "\n")
-			.split("\n")
-			.map((line) => {
-				if (redact(line) === "<redacted>") return "<redacted>";
-				return line.replaceAll(/[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]/gu, (c) =>
-					c === "\t" ? c : "",
-				);
-			})
-			.join("\n");
+		return (
+			text
+				.replaceAll(/\r\n?/g, "\n")
+				// A wrapped authority can put the password on a line without a scheme.
+				.replaceAll(/([/\\]{2}[^\s/\\@]*)[ \t]*\n[ \t]*(?=[^\s/\\]*@)/g, "$1")
+				.split("\n")
+				.map((line) => {
+					if (redact(line) === "<redacted>") return "<redacted>";
+					return line.replaceAll(/[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]/gu, (c) =>
+						c === "\t" ? c : "",
+					);
+				})
+				.join("\n")
+		);
 	}
 	function notify(event: Extract<BundleEvent, { kind: "progress" | "warning" }>) {
 		const safe = { ...event, message: redact(event.message) };
