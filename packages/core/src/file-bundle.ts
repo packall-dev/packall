@@ -55,7 +55,7 @@ type Options = {
 
 type Projection = ReturnType<typeof projectInventories>[number];
 
-function archiveName(target: Projection["target"], options: Options) {
+function archiveNameFor(target: Projection["target"], options: Options) {
 	if (!target)
 		return options.layout === Layout.Single
 			? singleArchiveName(options.archiveName)
@@ -77,7 +77,7 @@ function projectFiles(options: Options, windows: boolean) {
 	const projections = projectInventories(inventories, layout, false);
 	const byId = engine && indexPackages(engine.resolution);
 	const views = projections.map(({ target, packages, files }) => {
-		const archive = archiveName(target, options);
+		const archive = archiveNameFor(target, options);
 		if (archive !== undefined) checkRelative(archive, true, windows);
 		const registrations = new Set(files.map((file) => file.registration));
 		const included = packages.flatMap(({ registration, instance }) => {

@@ -1446,8 +1446,9 @@ describe("bundle — output directory safety", () => {
 		const written = await Effect.runPromise(prepared.write.pipe(Effect.provide(storage)));
 		expect(written).not.toContain(join(outDir, file));
 		expect(readFileSync(join(outDir, file), "utf8")).toBe("keep");
-		if (file === "IMPORT.md") expect(written).toContain(join(outDir, "bundle-manifest.json"));
-		else expect(written).toEqual([]);
+		const includesManifest = written.includes(join(outDir, "bundle-manifest.json"));
+		expect(includesManifest).toBe(file === "IMPORT.md");
+		expect(written.length === 0).toBe(file !== "IMPORT.md");
 	});
 
 	it("rejects a flat payload skip before publishing a prepared resolution", async () => {
