@@ -152,7 +152,10 @@ defaults, so select `report: "files"` for any run that includes one. The host wr
 `bundle-files.json` with measured sizes and verification status, plus `IMPORT.md`.
 A fixed tree cannot be flattened. A group that serves requests jointly cannot be split
 into per-spec archives. The default layout is a single archive. To replace existing output,
-set `overwrite: "replace"`.
+set `overwrite: "replace"`. A directory or flat bundle needs a separate output directory
+for each report format. Even with replacement enabled, the host refuses to leave an
+old report describing a different set of files. Unrelated files stay in place. Archives
+contain their own report and can share an output directory.
 
 Supply plugin services as needed. The host validates settings and checks experimental
 policy after evaluating package conditions, before opening any registry or starting a
@@ -172,7 +175,9 @@ Use plain data for secret settings. The host checks serialized and decoded value
 including nested arrays and plain records. It rejects accessors, cycles, functions,
 symbols and class instances before starting a backend. It masks sensitive notices
 and manager guide lines, and refuses generated paths and engine metadata containing
-recognized secrets.
+recognized secrets. In a manager guide, a URL can wrap across lines. The host masks
+its line and any continuation up to the next blank line. Put offline commands in a
+separate paragraph.
 
 Record keys and values of up to three characters match whole tokens, including
 punctuation inside a token. A common record key such as `name` can therefore mask

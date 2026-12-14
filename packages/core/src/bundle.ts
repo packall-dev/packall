@@ -978,8 +978,20 @@ const assertDistinctNames = (
 	}
 };
 
+const checkDirectoryReports = (outDir: string, paths: readonly string[], otherReport?: string) =>
+	Effect.gen(function* () {
+		if (!otherReport) return yield* checkAliases(outDir, paths);
+		yield* checkAliases(outDir, [...paths, otherReport]);
+		const fs = yield* FileSystem.FileSystem;
+		const path = yield* Path.Path;
+		// Replacing planned files would leave a stale report for the other
+		// format. Never delete that report or let it describe new payloads.
+		if (yield* fs.exists(path.join(outDir, otherReport)))
+			return yield* Effect.fail(new OutputError(outDir, "another bundle report is present"));
+	});
+
 /**
- * Fails if the run would overwrite something, unless `--force`.
+ * Checks for incompatible report formats and accidental overwrites.
  *
  * The guard is on the *files this run writes*, not on whether the directory has
  * anything in it. An output directory accumulating bundles is the normal way to
@@ -1022,13 +1034,7 @@ export const prepareOutputDir = (
 			(file) => (tree && file !== README_FILE) || !options.skipExisting?.has(file),
 		);
 		yield* checkOutputTree(outDir, writes);
-		const otherReport = tree ? outputPlan.otherReport : undefined;
-		yield* checkAliases(outDir, otherReport ? [...paths, otherReport] : paths);
-
-		// Replacing planned files would leave a stale report for the other
-		// format. Never delete that report or let it describe new payloads.
-		if (otherReport && (yield* fs.exists(path.join(outDir, otherReport))))
-			return yield* Effect.fail(new OutputError(outDir, "another bundle report is present"));
+		yield* checkDirectoryReports(outDir, paths, tree ? outputPlan.otherReport : undefined);
 		if (options.force) return;
 		const clashes: Array<string> = [];
 		const guarded = outputPlan.outputs.filter(

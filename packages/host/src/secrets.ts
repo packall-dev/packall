@@ -1,10 +1,15 @@
 import type { BundleManifest } from "@packall/core";
 
-function collectScalar(value: unknown, secrets: Set<string>) {
-	if (value === undefined || value === null || value === "") return;
-	if (typeof value === "function" || typeof value === "symbol")
-		throw new TypeError("Expected data in a secret setting");
-	const text = String(value);
+const hostOptions = [
+	"layout",
+	"platformThreshold",
+	"allVersions",
+	"includePrerelease",
+	"integrityVerified",
+];
+
+function rememberText(text: string, secrets: Set<string>) {
+	if (!text) return;
 	secrets.add(text);
 	for (const line of text.split(/[\r\n]+/)) if (line) secrets.add(line);
 }
@@ -24,29 +29,33 @@ function isPlainRecord(value: object) {
 	return prototype === Object.prototype || prototype === null;
 }
 
-function fieldsOf(value: object, keys: Set<string>) {
+function fieldsOf(value: object, onKey: (text: string) => void) {
 	const array = Array.isArray(value);
-	if (!array && !isPlainRecord(value)) throw new TypeError("Expected plain secret data");
+	if (array ? Object.getPrototypeOf(value) !== Array.prototype : !isPlainRecord(value))
+		throw new TypeError("Expected plain data");
 	const fields: unknown[] = [];
 	for (const key of Reflect.ownKeys(value)) {
 		if (typeof key !== "string") throw new TypeError("Expected string keys in secret data");
 		if (array && key === "length") continue;
-		if (!array || !isArrayIndex(key)) collectScalar(key, keys);
+		if (!array || !isArrayIndex(key)) onKey(key);
 		fields.push(ownValue(value, key));
 	}
 	return fields;
 }
 
-function collect(
+function visit(
 	value: unknown,
-	secrets: Set<string>,
-	keys: Set<string>,
-	visiting: Set<object>,
+	onValue: (text: string) => void,
+	onKey: (text: string) => void,
+	visiting = new Set<object>(),
 ): void {
-	if (value === null || typeof value !== "object") return collectScalar(value, secrets);
-	if (visiting.has(value)) throw new TypeError("Cyclic secret setting");
+	if (value === null || value === undefined) return;
+	if (typeof value === "function" || typeof value === "symbol")
+		throw new TypeError("Expected data");
+	if (typeof value !== "object") return onValue(String(value));
+	if (visiting.has(value)) throw new TypeError("Cyclic data");
 	visiting.add(value);
-	for (const field of fieldsOf(value, keys)) collect(field, secrets, keys, visiting);
+	for (const field of fieldsOf(value, onKey)) visit(field, onValue, onKey, visiting);
 	visiting.delete(value);
 }
 
@@ -75,7 +84,11 @@ export function secretValues() {
 	) {
 		for (const [name, field] of Object.entries(fields)) {
 			if (!field.secret) continue;
-			collect(ownValue(options, name) ?? field.fallback, values, keys, new Set());
+			visit(
+				ownValue(options, name) ?? field.fallback,
+				(text) => rememberText(text, values),
+				(key) => rememberText(key, keys),
+			);
 		}
 	}
 	function contains(text: string) {
@@ -86,6 +99,12 @@ export function secretValues() {
 	}
 	function check(text: string) {
 		if (contains(text)) throw new TypeError("Secret in generated output");
+	}
+	function checkExtension(kind: "options" | "file", fields: Readonly<Record<string, unknown>>) {
+		if (!isPlainRecord(fields)) throw new TypeError("Expected manifest fields");
+		if (kind === "options" && hostOptions.some((name) => Object.hasOwn(fields, name)))
+			throw new TypeError("Reserved manifest option");
+		visit(fields, check, check);
 	}
 	function checkVersion(version: string) {
 		// A short numeric secret like "1" can also be a resolved version.
@@ -103,27 +122,22 @@ export function secretValues() {
 			checkFields(file, ["filename", "path", "url", "bytes"]);
 		}
 	}
+	function checkRoot(root: BundleManifest["roots"][number]) {
+		check(root.spec);
+		for (const version of root.versions) checkVersion(version);
+		for (const environment of root.environments ?? []) check(environment);
+	}
 	function checkManifest(text: string) {
+		if (!values.size && !keys.size) return;
 		// Inspect the logical values the consumer reads, including escaped
 		// characters, without invoking plugin serializers a second time.
 		const manifest: BundleManifest = JSON.parse(text);
 		for (const { url } of Object.values(manifest.registries)) check(url);
 		for (const spec of manifest.requested) check(spec);
 		for (const warning of manifest.warnings) check(warning);
-		for (const root of manifest.roots) {
-			check(root.spec);
-			for (const version of root.versions) checkVersion(version);
-			for (const environment of root.environments ?? []) check(environment);
-		}
+		for (const root of manifest.roots) checkRoot(root);
 		for (const pkg of manifest.packages) checkPackage(pkg);
-		check(manifest.options.layout);
-		checkFields(manifest.options, [
-			"layout",
-			"platformThreshold",
-			"allVersions",
-			"includePrerelease",
-			"integrityVerified",
-		]);
+		checkFields(manifest.options, hostOptions);
 	}
 	function checkFields(record: object, reserved: string[]) {
 		for (const [key, value] of Object.entries(record)) {
@@ -136,8 +150,6 @@ export function secretValues() {
 	return {
 		remember,
 		contains,
-		get checks() {
-			return values.size || keys.size ? { check, checkManifest } : undefined;
-		},
+		checks: { check, checkManifest, checkExtension },
 	};
 }

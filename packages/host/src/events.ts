@@ -4,6 +4,9 @@ import type { Phase, ProgressEvent, ResolutionWarning } from "@packall/core";
 import type { Inspection } from "./inspection.js";
 import { secretValues } from "./secrets.js";
 
+const url = /(?:https?:|ftp:|[/\\]{2}\S)/i;
+const controls = /[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]/gu;
+
 type Diagnostic = Inspection["diagnostics"][number];
 
 /**
@@ -67,27 +70,27 @@ export function reporter(onEvent?: (event: BundleEvent) => void) {
 	const secrets = secretValues();
 	const warned = new Set<string>();
 	function redact(value: string) {
-		const clean = value.replaceAll(/[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]/gu, "");
-		if (/(?:[a-z][a-z\d+.-]*:[/\\]{2}|https?:|ftp:|[/\\]{2}[^\s/\\]+@)/i.test(clean))
-			return "<redacted>";
+		const clean = value.replaceAll(controls, "");
+		if (url.test(clean)) return "<redacted>";
 		if (secrets.contains(value) || secrets.contains(clean)) return "<redacted>";
 		return clean;
 	}
 	function markdown(text: string) {
-		return (
-			text
-				.replaceAll(/\r\n?/g, "\n")
-				// A wrapped authority can put the password on a line without a scheme.
-				.replaceAll(/([/\\]{2}[^\s/\\@]*)[ \t]*\n[ \t]*(?=[^\s/\\]*@)/g, "$1")
-				.split("\n")
-				.map((line) => {
-					if (redact(line) === "<redacted>") return "<redacted>";
-					return line.replaceAll(/[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]/gu, (c) =>
-						c === "\t" ? c : "",
-					);
-				})
-				.join("\n")
-		);
+		// A soft line break can split any part of a URL. A blank line
+		// starts a new Markdown block and ends the possible continuation.
+		let wrapped = false;
+		return text
+			.replaceAll(/\r\n?/g, "\n")
+			.split("\n")
+			.map((line) => {
+				const clean = line.replaceAll(controls, "");
+				if (!clean.trim()) wrapped = false;
+				else if (url.test(clean)) wrapped = true;
+				if (wrapped || secrets.contains(line) || secrets.contains(clean))
+					return "<redacted>";
+				return line.replaceAll(controls, (c) => (c === "\t" ? c : ""));
+			})
+			.join("\n");
 	}
 	function notify(event: Extract<BundleEvent, { kind: "progress" | "warning" }>) {
 		const safe = { ...event, message: redact(event.message) };

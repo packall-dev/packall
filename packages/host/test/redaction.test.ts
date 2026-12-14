@@ -199,6 +199,100 @@ describe("host.bundle redaction", () => {
 			}),
 	);
 
+	it.each([
+		"layout",
+		"platformThreshold",
+		"allVersions",
+		"includePrerelease",
+		"integrityVerified",
+	])("rejects a plugin override of %s before publishing the first v2 archive", (field) =>
+		temp(async (outDir) => {
+			const source = engine();
+			const options = vi.fn<() => void>();
+			const plugin = Plugin.make({
+				...details,
+				registry: source.registry,
+				rules: () =>
+					new (class extends Rules {
+						override manifestOptions() {
+							options();
+							return options.mock.calls.length === 2
+								? { [field]: [{ value: "invalid" }] }
+								: { platforms: "all" };
+						}
+					})(),
+			});
+			const host = Host.make({
+				toolVersion,
+				default: "registry",
+				plugins: [["registry", plugin]],
+			});
+			const effect = host
+				.bundle({ specs: ["one", "two"], layout: Layout.PerSpec, outDir })
+				.pipe(Effect.provide(storage));
+			expect((await Effect.runPromise(Effect.flip(effect))).code).toBe("output");
+			expect(options).toHaveBeenCalledTimes(2);
+			expect(await readdir(outDir)).toEqual([]);
+		}),
+	);
+
+	it.each(["layout", "custom", "platforms"])(
+		"checks nested plugin data in %s before merging a second engine's options",
+		(field) =>
+			temp(async (outDir) => {
+				const source = engine();
+				const plugin = Plugin.make({
+					...details,
+					settings: { token: Setting.String.pipe(Setting.secret) },
+					registry: source.registry,
+					rules: ({ settings }) =>
+						new (class extends Rules {
+							override manifestOptions() {
+								return settings.token
+									? { [field]: [{ value: settings.token }] }
+									: { platforms: "all" };
+							}
+						})(),
+				});
+				const other = Plugin.make({
+					...details,
+					registry: engine().registry,
+					rules: () =>
+						new (class extends Rules {
+							override manifestOptions() {
+								return { platforms: "all" };
+							}
+						})(),
+				});
+				const host = Host.make({
+					toolVersion,
+					default: "app",
+					plugins: [
+						["app", plugin],
+						["other", other],
+					],
+				});
+				const run = (token?: string) =>
+					host
+						.bundle({
+							specs: ["one", "other:two"],
+							layout: Layout.Dir,
+							outDir,
+							options: { app: token ? { token } : {} },
+						})
+						.pipe(Effect.provide(storage));
+				expect((await Effect.runPromise(Effect.flip(run("private-token")))).code).toBe(
+					"output",
+				);
+				expect(await readdir(outDir)).toEqual([]);
+				await Effect.runPromise(run());
+				const written = await readFile(join(outDir, "bundle-manifest.json"), "utf8");
+				expect(JSON.parse(written)).toMatchObject({
+					options: { layout: Layout.Dir, platforms: "all" },
+				});
+			}),
+	);
+
 	it("redacts lock warnings in the written v2 manifest, events and report", () =>
 		temp(async (outDir) => {
 			const host = Host.make({
@@ -206,15 +300,22 @@ describe("host.bundle redaction", () => {
 				default: "app",
 				plugins: [["app", engine().plugin]],
 			});
-			const network = "fetch //user:mockPassword@registry.test/?token=network-secret";
-			const warning = "registry https://username:password@registry.test/path?token=test";
+			const sensitive = [
+				"registry https://username:password@registry.test/path?token=test",
+				"fetch //user:mockPassword@registry.test/?token=network-secret",
+				"fetch //user:mock Password@registry.test/file",
+				"fetch //user:mock%20Password@registry.test/file",
+				"fetch //registry.test/pkg?token=mockQuery",
+				"fetch //registry.test/pkg#mockFragment",
+				"fetch //registry.test/pkg?token=mockBoth#hidden",
+			];
 			const lockfile = {
 				format: "fixture",
 				lockfileVersion: "1",
 				path: "lock",
 				packages: new Map(),
 				roots: [],
-				warnings: ["lock warning", warning, network],
+				warnings: ["lock warning", ...sensitive],
 				incomplete: [],
 			};
 			const events: Host.BundleEvent[] = [];
@@ -230,19 +331,30 @@ describe("host.bundle redaction", () => {
 					.pipe(Effect.provide(storage)),
 			);
 			const written = await readFile(join(outDir, "bundle-manifest.json"), "utf8");
-			expect(JSON.parse(written)).toMatchObject({
-				warnings: ["lock warning", "<redacted>", "<redacted>"],
-			});
-			expect(report.warnings.map((event) => event.message)).toContain("<redacted>");
-			expect(JSON.stringify({ events, report, written })).not.toMatch(
-				/username|password|token=test|mockPassword|network-secret/,
+			const expected = ["lock warning", ...sensitive.map(() => "<redacted>")];
+			expect(JSON.parse(written)).toMatchObject({ warnings: expected });
+			expect(report.warnings.map((event) => event.message).slice(0, expected.length)).toEqual(
+				expected,
 			);
-			expect(lockfile.warnings).toEqual(["lock warning", warning, network]);
+			expect(events.filter((event) => event.kind === "warning")).toEqual(report.warnings);
+			expect(JSON.stringify({ events, report, written })).not.toMatch(
+				/username|password|token=test|mock|network-secret|hidden/,
+			);
+			expect(lockfile.warnings).toEqual(["lock warning", ...sensitive]);
 		}));
 
 	it("keeps Markdown commands on separate lines and masks secret guide text", () =>
 		temp(async (outDir) => {
 			const instructions = "# Import\n\n    cd store\n    tool install --offline\n\n\tcheck";
+			const after = "## Check\n\n    tool verify --offline\n    tool list";
+			const urls = [
+				"https://user:pass@registry.test/",
+				"https://user:\nmockPassword@registry.test/path?token=hidden",
+				"https://user:\nmockPassword\n@registry.test/path?token=hidden",
+				"https://registry.test/pkg?token=\nmockWrappedQuery",
+				"//registry.test/pkg#\r\n  mockWrappedFragment",
+				"//registry.test/pkg?token=mockFirst\nmockSecond\nmockThird",
+			];
 			const plugin = Plugin.make({
 				...details,
 				settings: { token: Setting.String.pipe(Setting.secret) },
@@ -251,11 +363,9 @@ describe("host.bundle redaction", () => {
 						...inventory(input),
 						guide: {
 							contents: "Store",
-							instructions:
-								instructions +
-								"\n" +
-								input.settings.token +
-								"\nhttps://user:pass@registry.test/\nhttps://user:\nmockPassword@registry.test/path?token=hidden",
+							instructions: [instructions, input.settings.token, ...urls, after].join(
+								"\n\n",
+							),
 						},
 					};
 				},
@@ -274,9 +384,10 @@ describe("host.bundle redaction", () => {
 			);
 			const guide = await readFile(join(outDir, "IMPORT.md"), "utf8");
 			expect(guide).toContain(instructions);
+			expect(guide).toContain(after);
 			expect(guide).toContain("<redacted>");
 			expect(guide).not.toMatch(
-				/private-token|second-token|third-token|user:pass|mockPassword|hidden/,
+				/private-token|second-token|third-token|user:pass|mockPassword|hidden|mockWrapped|mockFirst|mockSecond|mockThird/,
 			);
 		}));
 
@@ -445,11 +556,20 @@ describe("host.bundle redaction", () => {
 			expect(guide).toContain("<redacted>");
 		}));
 
-	it("rejects secret accessors and cycles before a manager runs", async () => {
+	it("rejects secret accessors, cycles and Array subclasses before a manager runs", async () => {
 		const get = vi.fn<() => string>(() => "hidden");
 		const cyclic: Record<string, unknown> = {};
 		cyclic.self = cyclic;
-		const values = [Object.defineProperty({}, "token", { get, enumerable: true }), cyclic];
+		class Lookup extends Array<string> {
+			get credential() {
+				return get();
+			}
+		}
+		const values = [
+			Object.defineProperty({}, "token", { get, enumerable: true }),
+			cyclic,
+			new Lookup(),
+		];
 		await Promise.all(
 			values.map(async (value) => {
 				const api = Setting.String.pipe(

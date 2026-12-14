@@ -85,6 +85,16 @@ warnings before returning its inventory. The hook receives an `AbortSignal` for 
 `Plugin.Requirements<typeof uv>` gives the services required by an Effect. This promise-based
 example needs none.
 
+Stop pending work when the signal aborts. If an async generator enters `finally`
+on its own and yields a notice there, cancellation at that notice can skip the
+rest of the block. Release resources before yielding, or protect the release with
+a nested `finally`.
+
+Return plain records and arrays for manifest data. The host checks each engine's
+fields before merging them. Keep `layout`, `platformThreshold`, `allVersions`,
+`includePrerelease` and `integrityVerified` out of `manifestOptions()`. The host
+supplies those values.
+
 Read `uv.metadata` for discovery. It contains the implementation ID, version, description,
 kind, examples, supported harness options and safe option descriptions. A plugin can also
 supply a public HTTP or HTTPS `documentation` URL without credentials, `capabilities` and
