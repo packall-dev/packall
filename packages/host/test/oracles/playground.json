@@ -1,0 +1,63 @@
+{
+	"version": 1,
+	"scenarios": {
+		"mixed": {
+			"plugins": ["npm", "pypi", "uv"],
+			"overrides": [],
+			"ecosystem": "npm",
+			"specs": ["pypi:demo==1", "uv:requests", "requests", "pypi:requests"],
+			"preview": false,
+			"steps": [
+				{ "policy": "warn", "approve": [] },
+				{ "policy": "deny", "approve": [] },
+				{ "policy": "deny", "approve": ["pypi"] },
+				{ "policy": "deny", "approve": [] }
+			]
+		},
+		"replace": {
+			"plugins": ["npm", "pypi"],
+			"overrides": ["pypi"],
+			"ecosystem": "py",
+			"specs": ["npm:demo", "demo==1", "py:requests", "uv:demo==1"],
+			"preview": false,
+			"steps": [
+				{ "policy": "deny", "approve": [] },
+				{ "policy": "deny", "approve": ["py"] }
+			]
+		},
+		"duplicate": {
+			"plugins": ["npm", "pypi", "pypi"],
+			"overrides": [],
+			"ecosystem": "npm",
+			"specs": ["requests"],
+			"preview": false,
+			"steps": [{ "policy": "warn", "approve": [] }]
+		},
+		"scope": {
+			"plugins": ["npm", "pypi", "uv"],
+			"overrides": ["pypi"],
+			"ecosystem": "npm",
+			"specs": ["requests", "py:requests", "uv:requests"],
+			"preview": true,
+			"steps": [
+				{ "policy": "deny", "approve": ["pypi"] },
+				{ "policy": "deny", "approve": ["py:*", "pypi"] },
+				{ "policy": "deny", "approve": ["py:*", "uv:*"] },
+				{ "policy": "deny", "approve": ["*"] },
+				{ "policy": "warn", "approve": ["host:*"] }
+			]
+		},
+		"skipped": {
+			"plugins": ["npm", "pypi"],
+			"overrides": [],
+			"ecosystem": "npm",
+			"specs": ["npm:demo", { "spec": "py:requests", "skipped": true }],
+			"preview": false,
+			"steps": [
+				{ "policy": "warn", "approve": [] },
+				{ "policy": "deny", "approve": [] },
+				{ "policy": "deny", "approve": ["*"] }
+			]
+		}
+	}
+}
