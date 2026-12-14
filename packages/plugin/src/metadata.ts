@@ -153,6 +153,7 @@ const validDescriptor = Schema.is(
 			Schema.Struct({ type: Schema.Literal("array"), items: ScalarSchema }),
 		]),
 		secret: Schema.optional(Schema.Boolean),
+		path: Schema.optional(Schema.Boolean),
 		description: Schema.optional(Schema.String),
 	}),
 );

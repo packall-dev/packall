@@ -6,12 +6,12 @@ description: The layers a packall host supplies to its plugins.
 `@packall/host` holds the layers a host supplies to packall's plugins. Each entry point is a
 boundary:
 
-| Entry point             | Holds                                                        | Loads in a browser |
-| ----------------------- | ------------------------------------------------------------ | ------------------ |
-| `@packall/host`         | `Host.make` and `projectRunInputs`                           | Yes                |
-| `@packall/host/browser` | `layerTransport`, the `fetch` transport for a page           | Yes                |
-| `@packall/host/cli`     | `Tty`, the service a command reads its terminal through      | Yes                |
-| `@packall/host/node`    | `layerTransport` and `layerTty`, for a socket and a terminal | No                 |
+| Entry point             | Holds                                                      | Loads in a browser |
+| ----------------------- | ---------------------------------------------------------- | ------------------ |
+| `@packall/host`         | `Host.make` and `projectRunInputs`                         | Yes                |
+| `@packall/host/browser` | `layerTransport`, the `fetch` transport for a page         | Yes                |
+| `@packall/host/cli`     | `Tty`, the service a command reads its terminal through    | Yes                |
+| `@packall/host/node`    | `layerTransport`, `layerTty` and `userConfigDir`, for Node | No                 |
 
 Each runtime's layers are named alike, and the entry point says which runtime they are for. The
 main entry point imports none of them, and neither it nor `/browser` or `/cli` imports a `node:`
@@ -62,6 +62,30 @@ Names and aliases share one namespace. The default and each override must name a
 directly. A duplicate name, alias or override throws. The policy defaults to `"warn"`.
 Construction only checks the table. It loads no project code, runs no plugin hooks or
 validators and makes no approval decisions.
+
+## Resolve configuration
+
+Every host composes a serialized Effect configuration schema (`configInputSchema`) from its
+registered harness fields and each active registration's `plugin.settings`. Call `resolveConfig`
+with `FileSystem` and `Path` services to discover, validate and merge JSON configuration files
+without loading or executing project code.
+
+Precedence runs per setting from lowest to highest: defaults, user config
+(`<userConfigDir>/packall/packall.config.json` or `<homeDir>/.packall/config.json`), nearest project
+config (`packall.config.json` or `.packall/config.json`) from `cwd` up to and including the
+repository root (`cwd` only outside a repository), and explicit `cli` overrides. Having both
+locations present for the same scope fails with `ambiguous_config`. Passing `config` replaces both
+discovered files and fails when missing; passing `noConfig: true` skips both; passing both fails.
+Higher lists replace earlier lists, including `[]`, and explicit `false` and `0` values are
+preserved. Each plugin keeps its own scope under `plugins.<registration>`, and settings marked with
+`Setting.path` resolve relative to their declaring file (or `cwd` for CLI and defaults).
+
+`experimentalPolicy` (`"warn"` or `"deny"`) and `experimental` approvals merge independently.
+Wildcard selectors such as `"pypi:*"` and `"*"` stay literal and approve future features in their
+scope without activating them. Every supplied layer is validated before merging, reporting unknown
+keys, unknown plugins and invalid values by source and field without echoing secret values. On
+Node, `userConfigLocations()` (or `userConfigDir()`) from `@packall/host/node` resolves the OS user
+configuration directories.
 
 ## Inspect a request
 

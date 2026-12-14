@@ -352,6 +352,8 @@ describe("experimental approvals", () => {
 				feature,
 			})),
 		);
+		expect(host.inspect({ ...request, experimentalPolicy: "deny" }).blocked).toBe(true);
+		expect(deny.inspect({ ...request, experimentalPolicy: "warn" }).blocked).toBe(false);
 	});
 
 	it("keeps exact registration and feature approvals separate, including aliases", () => {

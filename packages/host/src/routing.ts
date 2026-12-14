@@ -51,6 +51,7 @@ const RequestSchema = Schema.Struct({
 	capabilities: Schema.optional(Schema.Record(Schema.String, Strings)),
 	hostFeatures: Schema.optional(Strings),
 	experimental: Schema.optional(Strings),
+	experimentalPolicy: Schema.optional(Schema.Literals(["warn", "deny"])),
 	experimentalStrict: Schema.optional(Schema.Boolean),
 });
 const isRequest = Schema.is(RequestSchema);
