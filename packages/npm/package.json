@@ -57,6 +57,10 @@
 			"@packall/dev.src": "./src/node/index.ts",
 			"default": "./dist/node/index.js"
 		},
+		"./plugin": {
+			"@packall/dev.src": "./src/plugin/index.ts",
+			"default": "./dist/plugin/index.js"
+		},
 		"./package.json": "./package.json"
 	},
 	"publishConfig": {
@@ -68,6 +72,7 @@
 			"./bin/npmb": "./dist/bin/npmb.js",
 			"./command": "./dist/command/index.js",
 			"./node": "./dist/node/index.js",
+			"./plugin": "./dist/plugin/index.js",
 			"./package.json": "./package.json"
 		},
 		"access": "public"

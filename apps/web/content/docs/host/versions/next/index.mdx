@@ -189,6 +189,69 @@ coincide with a secret and stays in the resolved versions. The same number in a
 file name still triggers the check. Keep credentials out of plugin output.
 The host does not scan payload bytes or recognize arbitrary transformations of a secret.
 
+## Bundle npm and PyPI without a terminal
+
+Both `@packall/npm/plugin` and `@packall/pypi/plugin` export browser-safe engine plugins with
+scoped settings. Register them with `Host.make`, keep `npm` as the default and `pypi` behind
+`experimental: true`, and supply `Transport`, `Npmrc` and storage layers — no `Tty`, `Terminal`
+or `@packall/cli-core` is needed:
+
+```ts
+import { NodeCrypto, NodeFileSystem, NodePath } from "@effect/platform-node";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+
+import { Layout } from "@packall/core";
+import { layerArchiver } from "@packall/core/node";
+import { Host } from "@packall/host";
+import { layerTransport } from "@packall/host/node";
+import { layerNpmrc } from "@packall/npm/node";
+import { npmPlugin } from "@packall/npm/plugin";
+import { pypiPlugin } from "@packall/pypi/plugin";
+
+const host = Host.make({
+	toolVersion: "1.0.0",
+	default: "npm",
+	experimentalPolicy: "deny",
+	plugins: [
+		["npm", npmPlugin],
+		["pypi", pypiPlugin, { aliases: ["py"], experimental: true }],
+	],
+});
+
+const services = Layer.mergeAll(
+	NodeFileSystem.layer,
+	NodePath.layer,
+	NodeCrypto.layerDigest,
+	layerArchiver,
+	layerTransport,
+	layerNpmrc,
+);
+
+const report = await Effect.runPromise(
+	host
+		.bundle({
+			specs: ["@acme/kit@1.2.0", "py:requests==2.32.3"],
+			layout: Layout.Dir,
+			outDir: "./out",
+			experimental: ["py"],
+			harness: { registryFallback: true },
+			options: {
+				npm: {
+					registries: ["@acme=https://npm.acme.example/", "https://registry.npmjs.org/"],
+				},
+				pypi: { indexes: ["https://pypi.org/simple/"], python: ["3.12"] },
+			},
+		})
+		.pipe(Effect.provide(services)),
+);
+```
+
+Pass a parsed `LockedTree` in `lockfile` (for example from `parseLockfile` in `@packall/npm` or
+`new PypiEcosystem().readInputFile` in `@packall/pypi`) for a locked run, or pass `overrides` to
+`Host.make` using `npmSettings` and `pypiSettings` presets to swap defaults while keeping each
+registration's name, aliases and experimental policy.
+
 ## Supply the layers
 
 A command host provides `Transport` and `Tty` once, for every plugin in the run. On Node:

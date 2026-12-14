@@ -20,13 +20,20 @@ This package was published as `@packall/registry-npm` up to 0.6.1. Replace `@pac
 with `@packall/npm` in imports and `package.json`. Every export of `.` and `/node` keeps its name.
 `@packall/registry-npm` re-exports this package under the old name, including its `/node` entry.
 
+## npm as a plugin
+
+`@packall/npm/plugin` is npm as a browser-safe `@packall/plugin` engine plugin for `@packall/host`:
+`npmPlugin`, its reusable scoped settings preset `npmSettings` (`optional`, `peer`, `registries`,
+`npmrc` and `rewriteTarballHost`), and `Npmrc`. `Npmrc` is also exported from `@packall/npm`, and
+`layerNpmrc` in `@packall/npm/node` supplies it on Node.
+
 ## npm in a command
 
 `@packall/npm/command` is what a packall command needs from npm: `npmPlugin`, its flags as
-`npmDescriptors`, the `Npmrc` service its backend asks the host for, and `npmbCommand`. Build a
-command of your own with `makeBundleCommand` from `@packall/cli-core`. `layerNpmrc` in
-`@packall/npm/node` supplies `Npmrc` on Node. The main entry point and `/node` load nothing from
-`@packall/cli-core`, so a program that only talks to a registry does not load the CLI.
+`npmDescriptors`, `Npmrc` and `npmbCommand`. Build a command of your own with `makeBundleCommand`
+from `@packall/cli-core`. The main entry point, `/plugin` and `/node` load nothing from
+`@packall/cli-core`, so a program that only talks to a registry or runs through `@packall/host`
+does not load the CLI.
 
 ## Parse npm specs
 

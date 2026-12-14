@@ -8,8 +8,7 @@ import * as ChildProcess from "effect/process/ChildProcessSpawner";
 import * as Queue from "effect/Queue";
 import * as Terminal from "effect/Terminal";
 
-import { emptyNpmrc, parseNpmrc, strictTls } from "@packall/npm";
-import { Npmrc } from "@packall/npm/command";
+import { emptyNpmrc, Npmrc, parseNpmrc, strictTls } from "@packall/npm";
 import type { Writer } from "./console.js";
 
 /**

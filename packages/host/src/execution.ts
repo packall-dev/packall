@@ -7,6 +7,7 @@ import type * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
+import type * as Scope from "effect/Scope";
 
 import type {
 	Archiver,
@@ -443,9 +444,13 @@ export function execution<R>(
 	const entries = registrations as readonly Entry<R>[];
 	function bundle(
 		request: BundleRequest & { dryRun: true },
-	): Effect.Effect<BundleReport, BundleError, R>;
-	function bundle(request: BundleRequest): Effect.Effect<BundleReport, BundleError, R | Storage>;
-	function bundle(request: BundleRequest): Effect.Effect<BundleReport, BundleError, R | Storage> {
+	): Effect.Effect<BundleReport, BundleError, Exclude<R, Scope.Scope>>;
+	function bundle(
+		request: BundleRequest,
+	): Effect.Effect<BundleReport, BundleError, Exclude<R, Scope.Scope> | Storage>;
+	function bundle(
+		request: BundleRequest,
+	): Effect.Effect<BundleReport, BundleError, Exclude<R, Scope.Scope> | Storage> {
 		return Effect.suspend(() => run(entries, evaluate, toolVersion, request));
 	}
 	return bundle;

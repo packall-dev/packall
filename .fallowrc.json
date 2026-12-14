@@ -32,10 +32,12 @@
 			{ "name": "core", "patterns": ["packages/core/src/**"] },
 			{ "name": "npm-bin", "patterns": ["packages/npm/src/node/bins/**"] },
 			{ "name": "npm-node", "patterns": ["packages/npm/src/node/**"] },
+			{ "name": "npm-plugin", "patterns": ["packages/npm/src/plugin/**"] },
 			{ "name": "npm-command", "patterns": ["packages/npm/src/command/**"] },
 			{ "name": "npm", "patterns": ["packages/npm/src/**"] },
 			{ "name": "pypi-bin", "patterns": ["packages/pypi/src/node/bins/**"] },
 			{ "name": "pypi-node", "patterns": ["packages/pypi/src/node/**"] },
+			{ "name": "pypi-plugin", "patterns": ["packages/pypi/src/plugin/**"] },
 			{ "name": "pypi-command", "patterns": ["packages/pypi/src/command/**"] },
 			{ "name": "pypi", "patterns": ["packages/pypi/src/**"] },
 			{ "name": "plugin", "patterns": ["packages/plugin/src/**"] },
@@ -64,11 +66,16 @@
 			{ "from": "core-node", "allow": ["core"] },
 			{ "from": "npm", "allow": ["core"] },
 			{ "from": "npm-node", "allow": ["npm", "core", "core-node"] },
-			{ "from": "npm-command", "allow": ["npm", "core", "cli-core", "plugin"] },
+			{ "from": "npm-plugin", "allow": ["npm", "core", "plugin"] },
+			{ "from": "npm-command", "allow": ["npm", "npm-plugin", "core", "cli-core", "plugin"] },
 			{ "from": "npm-bin", "allow": ["npm-node", "npm-command", "cli-core-node"] },
 			{ "from": "pypi", "allow": ["core"] },
 			{ "from": "pypi-node", "allow": ["pypi", "core", "core-node"] },
-			{ "from": "pypi-command", "allow": ["pypi", "core", "cli-core", "plugin"] },
+			{ "from": "pypi-plugin", "allow": ["pypi", "core", "plugin"] },
+			{
+				"from": "pypi-command",
+				"allow": ["pypi", "pypi-plugin", "core", "cli-core", "plugin"]
+			},
 			{ "from": "pypi-bin", "allow": ["pypi-node", "pypi-command", "cli-core-node"] },
 			{ "from": "registry-npm", "allow": ["npm", "npm-node"] },
 			{ "from": "plugin", "allow": ["core"] },
@@ -94,9 +101,11 @@
 					"host-cli",
 					"npm",
 					"npm-command",
+					"npm-plugin",
 					"plugin",
 					"pypi",
-					"pypi-command"
+					"pypi-command",
+					"pypi-plugin"
 				]
 			}
 		]

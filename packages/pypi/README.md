@@ -76,14 +76,21 @@ Check `_tag` for `Parsed` (with `spec`) or `Invalid` (with `reason`). For prefix
 use [core's `parseSpec`](https://packall.vercel.app/docs/core/versions/next/integration#bundle-something)
 with an ecosystem router. It returns an Effect `Result`.
 
+## PyPI as a plugin
+
+`@packall/pypi/plugin` is PyPI as a browser-safe `@packall/plugin` engine plugin for
+`@packall/host`: `pypiPlugin` and its reusable scoped settings preset `pypiSettings` (`indexes`,
+`python` and `sdist`).
+
 ## PyPI in a command
 
 `@packall/pypi/command` is what a packall command needs from PyPI: `pypiPlugin` and
-`pypibCommand`. Build a command of your own with `makeBundleCommand` from `@packall/cli-core`. The
-main entry point loads nothing from `@packall/cli-core`, so a program that only talks to an index
-does not load the CLI.
+`pypibCommand`. Build a command of your own with `makeBundleCommand` from `@packall/cli-core`.
+The main entry point, `/plugin` and `/node` load nothing from `@packall/cli-core`, so a program
+that only talks to an index or runs through `@packall/host` does not load the CLI.
 
-The main entry point loads in a browser. `@packall/pypi/node` currently has no exports.
+The main entry point and `/plugin` load in a browser. `@packall/pypi/node` currently has no
+exports.
 
 ## License
 

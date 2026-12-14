@@ -10,7 +10,7 @@ import type { BundleCommand } from "@packall/cli-core";
 import { ExitCode, exitCodeOf, jsonRequested, runCommand } from "@packall/cli-core";
 import type { ValueOf } from "@packall/core";
 import { layerTransport } from "@packall/host/browser";
-import type { Npmrc } from "@packall/npm/command";
+import type { Npmrc } from "@packall/npm";
 import type { Transport } from "@packall/plugin";
 import { newIssueUrl } from "@/lib/new-issue-url";
 import { layerArchiver } from "./archiver.js";

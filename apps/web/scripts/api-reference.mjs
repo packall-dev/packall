@@ -31,10 +31,14 @@ const packageDirs = [
 const subpathDescriptions = {
 	"@packall/core/node": "The engine's Node layers.",
 	"@packall/npm/node":
-		"`.npmrc` discovery, which is the one part of the npm protocol that is not portable, and the layer that gives it to npm's command.",
+		"`.npmrc` discovery, which is the one part of the npm protocol that is not portable, and the layer that gives it to npm's command and plugin.",
+	"@packall/npm/plugin":
+		"npm's browser-safe `@packall/plugin` engine definition, its reusable scoped settings preset, and the `Npmrc` service.",
 	"@packall/npm/command":
-		"npm's plugin and flags for a packall command, the `Npmrc` service it asks a host for, and the `npmb` command.",
+		"npm's plugin and flags for a packall command, the `Npmrc` service re-export, and the `npmb` command.",
 	"@packall/pypi/node": "PyPI's Node layers.",
+	"@packall/pypi/plugin":
+		"PyPI's browser-safe `@packall/plugin` engine definition and its reusable scoped settings preset.",
 	"@packall/pypi/command": "PyPI's plugin for a packall command, and the `pypib` command.",
 	"@packall/host/browser": "The transport a page supplies, through `fetch`.",
 	"@packall/host/cli":
