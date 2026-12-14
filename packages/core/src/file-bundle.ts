@@ -3,7 +3,8 @@ import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 
 import { createArchive } from "./archive.js";
-import { linkOrCopy, prepareOutputDir, topLevelEntries } from "./bundle.js";
+import { checkView, linkOrCopy, prepareOutputDir, topLevelEntries } from "./bundle.js";
+import type { OutputChecks } from "./bundle.js";
 import {
 	checkAliases,
 	checkDestinations,
@@ -26,6 +27,7 @@ import {
 	singleArchiveName,
 } from "./layout.js";
 import { defaultBundleOptions } from "./options.js";
+import * as Progress from "./progress.js";
 import { checkProjection, projectInventories } from "./projection.js";
 import type { Resolution } from "./resolve.js";
 import { indexPackages } from "./resolve.js";
@@ -130,6 +132,14 @@ const stageManager = (manager: Manager, dir: string) =>
 			const verification = yield* verifyWithEvidence(bytes, payload.hashes);
 			if (verification._tag === "Mismatch")
 				return yield* Effect.fail(new OutputError(dir, "payload checksum mismatch"));
+			if (verification._tag === "Unverifiable") {
+				// The verifier's reason may include the original hash evidence.
+				const reason = payload.hashes.length ? "unsupported checksum" : "no checksum";
+				yield* Progress.emit({
+					_tag: "Warning",
+					message: `${manager.inventory.registration} file ${staged.size + 1} could not be verified (${reason})`,
+				});
+			}
 			const file = path.join(dir, String(staged.size));
 			yield* fs.writeFile(file, bytes, { flag: "wx" });
 			staged.set(payload.id, { path: file, bytes: bytes.byteLength, verification });
@@ -231,11 +241,20 @@ const writeFiles = (options: Options, plan: ReturnType<typeof projectFiles>) =>
 /**
  * Plans a file report and import guide for a mixture of engine and manager results.
  * Manager bytes are keyed by payload ID and needed only when running write.
+ * Hosts can reject generated paths, indexes and guide sections by throwing
+ * from the text check. A file report has no manifest to check.
  * A projection error throws before any output is written.
  * @since next
  */
-export function prepareFileBundle(options: Options, windows = false) {
+export function prepareFileBundle(options: Options, windows = false, checks?: OutputChecks) {
 	const plan = projectFiles(options, windows);
+	for (const view of plan.views) {
+		checkView(checks, view);
+		for (const section of view.sections) {
+			checks?.check(section.contents);
+			checks?.check(section.instructions);
+		}
+	}
 	const files = plan.views.flatMap(({ archive, files: references }) =>
 		references.map(({ registration, path }) => ({ registration, path, archive })),
 	);

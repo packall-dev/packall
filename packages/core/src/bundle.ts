@@ -445,6 +445,21 @@ type OutputPlan = {
 	readonly outputs: readonly PlannedOutput[];
 };
 
+export type OutputChecks = {
+	readonly check: (text: string) => void;
+	readonly checkManifest: (json: string) => void;
+};
+
+export function checkView(
+	checks: OutputChecks | undefined,
+	view: Pick<OutputView, "archive" | "paths" | "indexes">,
+) {
+	if (!checks) return;
+	if (view.archive) checks.check(view.archive);
+	for (const file of view.paths) checks.check(file);
+	for (const index of view.indexes) checks.check(index.contents);
+}
+
 const orderPackages = (
 	packages: readonly ProjectedPackage[],
 	resolution: Resolution,
@@ -554,10 +569,29 @@ const projectBundle = (
 /**
  * Checks the manifest evidence, layout and names without touching storage.
  * Run the returned write effect to download and publish this exact projection.
+ * A host may reject generated text by throwing from a check. Checks see paths,
+ * indexes, import guides and serialized manifests before any output is published.
  * @since next
  */
-export function prepareResolved(resolution: Resolution, options: BundleContext, windows = false) {
-	const output = projectBundle(resolution, options, windows);
+export function prepareResolved(
+	resolution: Resolution,
+	options: BundleContext,
+	windows = false,
+	checks?: OutputChecks,
+) {
+	const projected = projectBundle(resolution, options, windows);
+	for (const view of projected.views) checkView(checks, view);
+	// The CLI asks about metadata. Headless callers choose one overwrite
+	// policy for every destination, including generated indexes.
+	const output =
+		options.layout === Layout.Dir || options.layout === Layout.Flat
+			? {
+					...projected,
+					outputs: projected.views.flatMap((view) =>
+						view.paths.map((file) => ({ file })),
+					),
+				}
+			: projected;
 	const files = output.views.flatMap(({ archive, packages }) =>
 		packages.flatMap(({ registration, files: references }) =>
 			references.map(({ path }) => ({ registration, path, archive })),
@@ -566,7 +600,7 @@ export function prepareResolved(resolution: Resolution, options: BundleContext, 
 	const write =
 		options.dryRun || keepsMetadata(options, MANIFEST_FILE) || !output.views.length
 			? Effect.succeed([])
-			: Effect.scoped(runBundle(resolution, options, output)).pipe(
+			: Effect.scoped(runBundle(resolution, options, output, checks)).pipe(
 					Effect.map(({ artifacts }) => artifacts.map(({ path }) => path)),
 				);
 	return { files, write };
@@ -576,6 +610,7 @@ const runBundle = (
 	resolution: Resolution,
 	options: BundleContext,
 	outputPlan: OutputPlan,
+	checks?: OutputChecks,
 ): Effect.Effect<BundleResult, BundlerError | PlatformError, BundleEnv | Scope> =>
 	Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;
@@ -598,6 +633,20 @@ const runBundle = (
 		yield* Progress.emit({ _tag: "PhaseStarted", phase: Phase.Archive });
 		yield* checkStagedFiles(staging, report.staged.values());
 		const registries = yield* manifestRegistries(resolution, options);
+		// Check all generated text before publishing the first archive. Use the
+		// checked bytes even when a plugin would return different text on a second call.
+		const checked =
+			checks &&
+			(yield* Effect.try({
+				try: () =>
+					outputPlan.views.map((view) => {
+						const text = metadataFor(view, options, report.staged, registries);
+						checks.checkManifest(text.manifest);
+						if (text.guide) checks.check(text.guide);
+						return text;
+					}),
+				catch: () => new OutputError(options.outDir, "invalid generated metadata"),
+			}));
 		const artifacts: BundleArtifact[] = [];
 		yield* fs.makeDirectory(options.outDir, { recursive: true }).pipe(
 			Effect.mapError(
@@ -609,7 +658,8 @@ const runBundle = (
 		);
 		for (const [i, view] of outputPlan.views.entries()) {
 			const dir = path.join(staging, "roots", String(i));
-			artifacts.push(...(yield* emit(view, options, dir, report.staged, registries)));
+			const text = checked?.[i] ?? metadataFor(view, options, report.staged, registries);
+			artifacts.push(...(yield* emit(view, options, dir, report.staged, text)));
 		}
 
 		yield* Progress.emit({ _tag: "PhaseCompleted", phase: Phase.Archive });
@@ -664,12 +714,40 @@ const writeContents = (
 		return flat;
 	});
 
+function metadataFor(
+	view: OutputView,
+	options: BundleContext,
+	staged: ReadonlyMap<string, StagedFile>,
+	registries: ReadonlyMap<string, string>,
+) {
+	const createdAt = new Date();
+	const manifest = projectedManifest(
+		{
+			resolution: view.resolution,
+			options,
+			registries,
+			toolVersion: options.toolVersion,
+			createdAt,
+		},
+		view.packages,
+		staged,
+	);
+	const guide = keepsMetadata(options, README_FILE)
+		? undefined
+		: importGuide({
+				sections: guideSections(view.resolution.packages, options),
+				createdAt: createdAt.toISOString(),
+				toolVersion: options.toolVersion,
+			});
+	return { manifest: serializeManifest(manifest), guide, bytes: manifest.totals.bytes };
+}
+
 const emit = (
 	view: OutputView,
 	options: BundleContext,
 	dir: string,
 	staged: ReadonlyMap<string, StagedFile>,
-	registries: ReadonlyMap<string, string>,
+	text: ReturnType<typeof metadataFor>,
 ): Effect.Effect<
 	readonly BundleArtifact[],
 	BundlerError | PlatformError,
@@ -681,31 +759,11 @@ const emit = (
 		yield* fs.makeDirectory(dir, { recursive: true });
 
 		const flat = yield* writeContents(view, options, dir, staged);
-		const createdAt = new Date();
-		const manifest = projectedManifest(
-			{
-				resolution: view.resolution,
-				options,
-				registries,
-				toolVersion: options.toolVersion,
-				createdAt,
-			},
-			view.packages,
-			staged,
-		);
-		yield* fs.writeFileString(path.join(dir, MANIFEST_FILE), serializeManifest(manifest), {
+		yield* fs.writeFileString(path.join(dir, MANIFEST_FILE), text.manifest, {
 			flag: "wx",
 		});
-		if (!keepsMetadata(options, README_FILE)) {
-			yield* fs.writeFileString(
-				path.join(dir, README_FILE),
-				importGuide({
-					sections: guideSections(view.resolution.packages, options),
-					createdAt: createdAt.toISOString(),
-					toolVersion: options.toolVersion,
-				}),
-				{ flag: "wx" },
-			);
+		if (text.guide !== undefined) {
+			yield* fs.writeFileString(path.join(dir, README_FILE), text.guide, { flag: "wx" });
 		}
 
 		const packageCount = view.packages.length;
@@ -740,7 +798,7 @@ const emit = (
 				{
 					kind: ArtifactKind.Directory,
 					path: options.outDir,
-					bytes: manifest.totals.bytes,
+					bytes: text.bytes,
 					packageCount,
 				},
 			];
