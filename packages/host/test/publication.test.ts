@@ -33,7 +33,7 @@ describe("host.bundle publication", () => {
 			});
 			const target = join(outDir, "demo");
 			await writeFile(target, "keep");
-			const lookup = vi.fn(() =>
+			const lookup = vi.fn<FileSystem.FileSystem["exists"]>(() =>
 				Effect.fail(
 					systemError({
 						_tag: "PermissionDenied",
@@ -53,7 +53,7 @@ describe("host.bundle publication", () => {
 				.pipe(
 					Effect.updateService(FileSystem.FileSystem, (fs) => ({
 						...fs,
-						exists: (file) => (file === target ? lookup() : fs.exists(file)),
+						exists: (file) => (file === target ? lookup(file) : fs.exists(file)),
 					})),
 					Effect.provide(storage),
 				);
