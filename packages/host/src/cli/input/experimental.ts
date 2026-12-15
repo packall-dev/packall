@@ -56,6 +56,25 @@ export const selectorsOf = (values: readonly string[], features: readonly string
 	return { masked, names: [...new Set(names)] };
 };
 
+// A CLI selector list replaces the file list. Removing an unknown selector
+// can turn a warning into an approval when the command is repeated.
+export function replayApprovals(
+	report: Inspection,
+	explicit: readonly string[] | undefined,
+	masked: boolean,
+) {
+	if (masked || explicit?.length === 0) return { repeatOriginal: true, experimental: [] };
+	const required = report.required.filter((id) => report.approved.includes(id));
+	if (
+		explicit &&
+		report.diagnostics.some(
+			(d) => d.code === "unknown_experimental" || d.code === "experimental_use",
+		)
+	)
+		return { experimental: explicit };
+	return { experimental: required };
+}
+
 export function approvals(
 	report: Inspection,
 	selectors: readonly string[],

@@ -130,7 +130,7 @@ const ecosystemNamed = (id: string): Ecosystem =>
  * Two plugins that record what they are handed. Both resolve with npm's
  * rules against `registry`, since no test here depends on the rules.
  */
-const plugins = () => {
+const plugins = (preview = false) => {
 	const left: Calls = { flags: [], preflights: [], registries: [], backends: 0 };
 	const right: Calls = { flags: [], preflights: [], registries: [], backends: 0 };
 	const backendOf = (calls: Calls, registries: readonly string[]) => {
@@ -177,6 +177,7 @@ const plugins = () => {
 				plugin: Plugin.make({
 					...details,
 					id: "different",
+					experimental: preview ? [{ id: "preview", settings: ["depth"] }] : [],
 					examples: ["x"],
 					settings: {
 						registries,
@@ -213,7 +214,11 @@ const flagOrder = (help: string): ReadonlyArray<string> =>
 	[...help.matchAll(/^ {2}--([a-z:-]+)/gm)].flatMap(([, name]) => name ?? []);
 
 describe("a command built from two plugins", () => {
-	const custom = (id: string, seen: unknown[]) =>
+	const custom = (
+		id: string,
+		seen: unknown[],
+		extra: Setting.Fields = { registry: Setting.Array(Setting.String) },
+	) =>
 		definePlugin({
 			id,
 			descriptors: {},
@@ -225,7 +230,7 @@ describe("a command built from two plugins", () => {
 				description: "Exercises short and repeatable settings",
 				settings: {
 					ecosystem: Setting.String,
-					registry: Setting.Array(Setting.String),
+					...extra,
 					e: Setting.String,
 					h: Setting.String,
 					v: Setting.String,
@@ -300,6 +305,128 @@ describe("a command built from two plugins", () => {
 			await runWith(mixed, [...(replay ?? "").split(" ").slice(1), "--dry-run"]),
 		).toContain("resolved 1 package");
 		expect(seen.at(-1)).toMatchObject({ ecosystem: "demo" });
+	});
+	const privateAndPath = {
+		files: Setting.Array(Setting.String).pipe(Setting.path),
+		credentials: Setting.Array(Setting.String).pipe(
+			Setting.withDefault(["private-mirror"]),
+			Setting.secret,
+		),
+	};
+	it.each(["missing", "ecosystem", "peer", "nums", "bools", "files", "credentials"])(
+		"rejects an incompatible registry mapping to %s at composition",
+		(registrySetting) => {
+			const seen: unknown[] = [];
+			const left = { ...custom("left", seen, privateAndPath), registrySetting };
+			const fixed = { name: "leftb", toolVersion: "1", ecosystems: [left] } as const;
+			expect(() => makeBundleCommand(fixed)).toThrow(
+				`left.${registrySetting} must be a non-secret string list without path resolution to serve as --registry`,
+			);
+			expect(seen).toEqual([]);
+		},
+	);
+	it.each(["--registry", "--left:registry"])(
+		"accepts a repeatable public string list as a custom registry mapping via %s",
+		async (spelling) => {
+			const seen: unknown[] = [];
+			const left = { ...custom("left", seen), registrySetting: "registry" };
+			const { input } = plugins();
+			const mixed = { ...input, ecosystems: [left, input.ecosystems[1]] } as const;
+
+			const argv = [
+				spelling,
+				"https://a.example",
+				spelling,
+				"https://b.example",
+				"x",
+				"--dry-run",
+			];
+			const text = await runWith(mixed, argv);
+			expect(text).toContain("resolved 1 package");
+			expect(seen.at(-1)).toMatchObject({
+				registry: ["https://a.example", "https://b.example"],
+			});
+		},
+	);
+	it("qualifies a fixed switch when its companion needs a value for the same name", async () => {
+		const seen: unknown[] = [];
+		const left = custom("left", seen, { depth: Setting.Boolean });
+		const fixed = {
+			name: "leftb",
+			toolVersion: "1",
+			ecosystems: [left],
+			companion: "both",
+		} as const;
+		const text = await runWith(fixed, ["--no-depth", "x", "--dry-run"]);
+		expect(text).toContain("leftb x@latest --no-depth");
+		const replay = text
+			.split("\n")
+			.map((line) => line.trim())
+			.find((line) => line.startsWith("both "));
+		expect(replay).toBe("both --ecosystem left x@latest --no-left:depth");
+		const { input } = plugins();
+		const mixed = { ...input, ecosystems: [left, input.ecosystems[1]] } as const;
+		seen.length = 0;
+		expect(
+			await runWith(mixed, [...(replay ?? "").split(" ").slice(1), "--dry-run"]),
+		).toContain("resolved 1 package");
+		expect(seen.at(-1)).toMatchObject({ depth: false });
+	});
+	it("keeps a secret registry list out of command output and composition diagnostics", async () => {
+		const seen: unknown[] = [];
+		const left = { ...custom("left", seen, privateAndPath), registrySetting: "credentials" };
+		const fixed = { name: "leftb", toolVersion: "1", ecosystems: [left] } as const;
+		const attempt = async () =>
+			runWith(fixed, ["--registry", "private-override", "x", "--dry-run"]);
+		const output = await attempt().catch((error: unknown) => String(error));
+		expect.soft(output).not.toMatch(/private-mirror|private-override/);
+		expect(output).toMatch(/TypeError: left.credentials must be a non-secret string list/);
+		expect(seen).toEqual([]);
+	});
+	it("lists setting features without gating their whole registration", async () => {
+		const { input, right } = plugins(true);
+		const text = await runWith(input, [
+			"right:x",
+			"--right:depth",
+			"1",
+			"--experimental",
+			"none",
+			"--dry-run",
+		]);
+		expect.soft(text).toContain("Experimental in this version: right:preview.");
+		expect.soft(text).toContain("right:preview support is experimental");
+		expect
+			.soft(await runWith(input, ["--help"]))
+			.toContain("Experimental in this version: right:preview");
+		expect(
+			JSON.parse(await runWith(input, ["plugin", "show", "right", "--json"])),
+		).toMatchObject({ experimental: false, features: [{ id: "right:preview" }] });
+		expect(right.backends).toBe(1);
+	});
+	it("uses the retained config for fixed command feature approvals", async ({
+		onTestFinished,
+	}) => {
+		const { input } = plugins(true);
+		const fixed = {
+			name: "rightb",
+			toolVersion: "1",
+			ecosystems: [input.ecosystems[1]],
+		} as const;
+		const directory = await mkdtemp(join(tmpdir(), "packall-fixed-"));
+		onTestFinished(() => rm(directory, { recursive: true, force: true }));
+		const path = join(directory, "team.json").replaceAll("\\", "/");
+		await writeFile(
+			path,
+			JSON.stringify({ experimental: ["right:preview"], experimentalPolicy: "deny" }),
+		);
+		const preview = await runWith(fixed, ["--config", path, "--depth", "1", "x", "--dry-run"]);
+		expect(preview).toContain("resolved 1 package");
+		const line = preview
+			.split("\n")
+			.map((l) => l.trim())
+			.find((l) => l.startsWith("rightb "));
+		expect(line).toContain("--config");
+		expect(line).not.toContain("--experimental");
 	});
 	it("keeps ordinary registry settings qualified in discovery and replay", async () => {
 		const seen: unknown[] = [];

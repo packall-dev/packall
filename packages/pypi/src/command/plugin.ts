@@ -33,7 +33,7 @@ const pypiDescriptors = {
 	sdist: {
 		name: "sdist",
 		description:
-			"Bundle a release's sdist where none of its wheels installs, with a warning naming what pip needs to build it. On by default; --no-sdist fails instead",
+			"Bundle a release's sdist where none of its wheels installs, with a warning naming what pip needs to build it. Enabled by default. Disable it to fail when no wheel installs",
 		group: FlagGroup.Selection,
 		type: { _tag: "Boolean", default: true },
 		ecosystem: id,

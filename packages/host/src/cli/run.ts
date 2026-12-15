@@ -31,6 +31,7 @@ import { ForceMode } from "./enums/force-mode.js";
 import { describeFailure, exitCodeOf, failureDocument, redactFailureText } from "./failure.js";
 import { redactCredentials, redactText } from "./format.js";
 import type { HelpSource } from "./help.js";
+import { replayApprovals } from "./input/experimental.js";
 import { validateNumbers } from "./input/numbers.js";
 import { parsePlatforms } from "./input/platforms.js";
 import type { ResolvedInput } from "./input/specs.js";
@@ -397,6 +398,11 @@ const bundle = <R>(
 				);
 				return;
 			}
+			const replay = replayApprovals(
+				selection.report,
+				configured.explicitSelectors,
+				configured.maskedSelector,
+			);
 			tty.write(
 				toText({
 					result,
@@ -436,13 +442,11 @@ const bundle = <R>(
 								: {
 										program: command.companion,
 										ecosystem: primary.id,
-										experimental: invokedExperimental(command),
+										ecosystemFlags: configured.companionEcho,
+										experimental: replay.experimental,
 									},
-						// The features this run bundled from, which are all the
-						// echoed run needs.
-						experimental: selection.report.required.filter(
-							(id) => !invoked.includes(id) && selection.report.approved.includes(id),
-						),
+						// Fixed commands take approvals from the retained configuration.
+						...(command.default === undefined ? {} : replay),
 						// A fixed command has no flag to echo, and a mixed one needs
 						// it only when the run left its default.
 						ecosystem:

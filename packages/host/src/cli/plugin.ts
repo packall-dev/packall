@@ -86,6 +86,7 @@ export type EcosystemPlugin<D extends FlagDescriptors = FlagDescriptors, R = nev
 	readonly plugin: SDK.Any;
 	readonly descriptors: D;
 	readonly help: EcosystemHelp;
+	/** A public string list that accepts repeated `--registry` values without resolving paths. */
 	readonly registrySetting?: string | undefined;
 	/** A factual notice retained in verbose JSON receipts for approved experimental content. */
 	readonly verboseReceiptNotice?: string;
@@ -137,6 +138,7 @@ export function definePlugin<const D extends FlagDescriptors, S extends Setting.
 				RunInputs<S>,
 				R | Scope.Scope
 			>;
+		/** Must name a non-secret string list without path resolution. */
 		readonly registrySetting?: keyof S & string;
 		readonly describe?: (
 			inputs: RunInputs<S>,
@@ -276,7 +278,7 @@ export const descriptorsFor = <const Input extends BundleCommandInput<unknown>>(
 			: {
 					ecosystem: ecosystemDescriptor(ids, help),
 					...shared,
-					...experimentalDescriptorsFor(gatedEcosystems(input)),
+					...experimentalDescriptorsFor(experimentalCatalog(input).features),
 				};
 	for (const plugin of input.ecosystems) merged = mergeDescriptors(merged, plugin.descriptors);
 
@@ -285,18 +287,21 @@ export const descriptorsFor = <const Input extends BundleCommandInput<unknown>>(
 };
 
 /**
- * The experimental registrations subject to approval policy. A fixed
- * command opts in to its registration on invocation.
+ * Registration gates and setting or capability gates share an approval
+ * vocabulary. Only a registration gate makes the whole plugin experimental.
  */
-export function gatedEcosystems(input: BundleCommandInput<unknown>): readonly string[] {
-	if (input.default === undefined) return [];
+export function experimentalCatalog(input: BundleCommandInput<unknown>) {
 	const gated = new Set<string>();
-	for (const name of input.experimental ?? []) {
+	const names = input.default === undefined ? [] : (input.experimental ?? []);
+	for (const name of names) {
 		const entry = pluginNamed(input, name);
 		if (!entry) throw new TypeError(`Unknown experimental registration "${name}"`);
 		gated.add(entry.id);
 	}
-	return [...gated];
+	const features = input.ecosystems.flatMap(({ id, plugin }) =>
+		plugin.metadata.experimental.map((feature) => id + ":" + feature.id),
+	);
+	return { gated: [...gated], features: [...gated, ...features] };
 }
 
 function pluginNamed<R>(input: BundleCommandInput<R>, name: string) {

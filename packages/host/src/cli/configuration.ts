@@ -37,7 +37,7 @@ function explain(error: ConfigError, command: BundleCommandInput<unknown>, flags
 	return error;
 }
 
-function echoFlags(parsed: Parsed, flags: RoutedFlags, tty: Tty.Service) {
+function echoFlags(parsed: Parsed, flags: RoutedFlags, tty: Tty.Service, companion = false) {
 	const configPath = Option.getOrUndefined(parsed.config);
 	const echo: string[] = [];
 	if (configPath !== undefined) echo.push("--config", relativeToCwd(configPath, tty));
@@ -46,8 +46,10 @@ function echoFlags(parsed: Parsed, flags: RoutedFlags, tty: Tty.Service) {
 	if (Option.contains(parsed.registryFallback, false)) echo.push("--no-registry-fallback");
 	if (Option.isSome(parsed.experimentalPolicy))
 		echo.push("--experimental-policy", parsed.experimentalPolicy.value);
-	for (const { key, value, path } of flags.echo)
-		echo.push(...settingArguments(key, value, path, tty));
+	if (parsed.experimentalStrict) echo.push("--experimental-strict");
+	// A companion can compose other plugins that make even a working flat alias ambiguous.
+	for (const { key, qualified, value, path } of flags.echo)
+		echo.push(...settingArguments(companion ? qualified : key, value, path, tty));
 	return echo;
 }
 
@@ -102,7 +104,7 @@ export function configure(
 		// A spec list or a file whose reader is unknown may need any registration.
 		const candidates =
 			parsed.specFile.length || flags.files.size ? undefined : new Set([primary, ...named]);
-		const selectors = selectorsOf(parsed.experimental, surface.gated);
+		const selectors = selectorsOf(parsed.experimental, surface.features);
 		const configPath = Option.getOrUndefined(parsed.config);
 		const resolved = yield* host
 			.resolveConfig({
@@ -157,8 +159,11 @@ export function configure(
 			names: settings.names,
 			gated: surface.gated,
 			echo,
+			companionEcho:
+				command.companion === undefined ? undefined : echoFlags(parsed, flags, tty, true),
 			resolved,
 			candidates,
+			explicitSelectors: parsed.experimental.length ? harness.experimental : undefined,
 			maskedSelector: selectors.masked,
 		};
 	});

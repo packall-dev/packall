@@ -176,6 +176,21 @@ function settingDescriptor(
 	};
 }
 
+function validateRegistry({ id, registrySetting, plugin }: Registration["entry"]) {
+	if (registrySetting === undefined) return;
+	const option = plugin.metadata.options.find((item) => item.name === registrySetting);
+	if (
+		!option ||
+		option.secret ||
+		option.path ||
+		option.hint.type !== "array" ||
+		option.hint.items.type !== "string"
+	)
+		throw new TypeError(
+			`${id}.${registrySetting} must be a non-secret string list without path resolution to serve as --registry`,
+		);
+}
+
 export function settingsFor(
 	input: BundleCommandInput<unknown>,
 	harness: readonly FlagDescriptor[],
@@ -183,6 +198,8 @@ export function settingsFor(
 ): Settings {
 	const flags: Record<string, Flag.Flag<unknown>> = Object.create(null);
 	const descriptors: FlagDescriptor[] = [];
+	// Overrides appear in public diagnostics and are always parsed as a repeated string.
+	for (const entry of input.ecosystems) validateRegistry(entry);
 	const aliases = aliasOwners(input, harness);
 	for (const [name, owners] of aliases) {
 		const parser = aliasFlag(name, owners);
@@ -329,6 +346,7 @@ function selectedAliases(surface: Settings, parsed: Parsed, primary: string) {
 
 type EchoSetting = {
 	readonly key: string;
+	readonly qualified: string;
 	readonly value: unknown;
 	readonly path?: boolean | undefined;
 };
@@ -357,7 +375,12 @@ function projectFlags(
 			if (Array.isArray(scoped))
 				for (const url of scoped) registry.push({ id, value: id + ":" + url });
 		} else if (!option.secret) {
-			echo.push({ key: aliases && flat ? name : qualified, value, path: option.path });
+			echo.push({
+				key: aliases && flat ? name : qualified,
+				qualified,
+				value,
+				path: option.path,
+			});
 		}
 	}
 	return { source, settings, echo, registry };

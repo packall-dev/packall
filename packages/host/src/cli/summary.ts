@@ -90,10 +90,13 @@ export type CommandEcho = LockChoice & {
 		| {
 				readonly program: string;
 				readonly ecosystem: string;
+				readonly ecosystemFlags?: ReadonlyArray<string> | undefined;
 				readonly experimental?: ReadonlyArray<string> | undefined;
 		  }
 		| undefined;
-	/** The experimental features the run bundled from, each echoed as `--experimental`. */
+	/** A redacted argument cannot be reconstructed from its safe display text. */
+	readonly repeatOriginal?: boolean | undefined;
+	/** The experimental selectors to repeat, each echoed as `--experimental`. */
 	readonly experimental?: ReadonlyArray<string> | undefined;
 	/** `--ecosystem`, when the run named one other than the command's default. */
 	readonly ecosystem?: string | undefined;
@@ -255,6 +258,7 @@ const inputArguments = (echo: CommandEcho, tty: Tty.Service): string[] => {
  * are resolved again, so ranges and tags can select different versions.
  */
 export const equivalentCommand = (echo: CommandEcho, tty: Tty.Service): string => {
+	if (echo.repeatOriginal) return "";
 	// Redaction can hide shell syntax inside userinfo or a query.
 	if (echo.registries !== undefined && !echo.registries.every(isPortableArgument)) return "";
 	const parts = inputArguments(echo, tty);
@@ -345,7 +349,9 @@ const rerunLines = (echo: CommandEcho | undefined, tty: Tty.Service): ReadonlyAr
 		];
 	}
 	const lines = [
-		"  An argument needs shell-specific quoting.",
+		echo.repeatOriginal
+			? "  The experimental selectors cannot be repeated safely."
+			: "  An argument needs shell-specific quoting.",
 		"  Re-run your original command without --dry-run, keeping the same options.",
 	];
 	for (const { name, choice } of lockChoices(echo)) {

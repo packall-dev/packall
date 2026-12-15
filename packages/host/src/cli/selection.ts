@@ -51,7 +51,12 @@ const prepare = <R>(
 			first.rules,
 			others.map((entry) => entry.rules),
 		);
-		const ecosystems = { ...all, default: ecosystemOf(run.primary, all) };
+		// Input lists and overwrite selectors use the same aliases as positional specs.
+		// Keep the canonical rule objects so an alias never creates a second owner.
+		const ecosystems: Ecosystems = {
+			default: ecosystemOf(run.primary, all),
+			of: (id) => all.of(run.names.get(id) ?? id),
+		};
 		return { entries, ecosystems };
 	});
 
@@ -91,19 +96,22 @@ export const readInputs = <R>(
 		for (const entry of primaryFirst) {
 			const config = inputFor(run, entry.id);
 			if (!config) continue;
-			// Spec files share the command's registration aliases. Return the canonical
-			// rules so the engine never sees an alias as a second registration.
-			const local: Ecosystems = {
-				default: ecosystemOf(entry.id, ecosystems),
-				of: (id) => ecosystems.of(run.names.get(id) ?? id),
-			};
+			const local = { ...ecosystems, default: ecosystemOf(entry.id, ecosystems) };
 			const primary = entry.id === run.primary;
 			const file = yield* collectInput(
 				config,
 				interactive,
 				local,
 				[entry, ...command.ecosystems.filter((other) => other !== entry)],
-				warn,
+				primary || !entry.registrySetting
+					? warn
+					: (message) =>
+							warn(
+								message.replace(
+									/(^|\s)--registry(?=\s|$)/g,
+									`$1--${entry.id}:registry`,
+								),
+							),
 				run.gated,
 			).pipe(
 				Effect.mapError((error) => {
@@ -176,7 +184,7 @@ export const select = <R>(
 			},
 			new Map(entries.map((entry) => [entry.id, entry.settings])),
 		);
-		const warnings = yield* approvals(report, selectors, command, surface.gated);
+		const warnings = yield* approvals(report, selectors, command, surface.features);
 		const referenced = new Set(
 			report.groups.flatMap((group) => (group.used ? group.registration : [])),
 		);

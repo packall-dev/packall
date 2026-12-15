@@ -25,7 +25,7 @@ import {
 } from "./flags.js";
 import { commandDescription } from "./help.js";
 import type { BundleCommandInput, RequirementsOf } from "./plugin.js";
-import { gatedEcosystems, helpOf, invokedExperimental } from "./plugin.js";
+import { experimentalCatalog, helpOf, invokedExperimental } from "./plugin.js";
 import { FileFlags } from "./presenter.js";
 import { run } from "./run.js";
 import { settingsFor } from "./settings.js";
@@ -49,11 +49,12 @@ export const flagsOf = (command: Pick<BundleCommand<unknown>, "annotations">) =>
 export type Surface = {
 	readonly host: ReturnType<typeof make>;
 	readonly gated: readonly string[];
+	readonly features: readonly string[];
 	readonly settings: ReturnType<typeof settingsFor>;
 	readonly evaluate: ReturnType<typeof inspection>;
 };
 function commandFlags(input: BundleCommandInput<unknown>) {
-	const gated = gatedEcosystems(input);
+	const { gated, features } = experimentalCatalog(input);
 	const experimental = new Set([...gated, ...invokedExperimental(input)]);
 	const host: ReturnType<typeof make> = make({
 		toolVersion: input.toolVersion,
@@ -71,7 +72,7 @@ function commandFlags(input: BundleCommandInput<unknown>) {
 	const shared = sharedDescriptorsFor(help);
 	const names = registrationNames(host.registrations);
 	const ecosystem = ecosystemDescriptor([...names.keys()], help);
-	const approvals = experimentalDescriptorsFor(gated);
+	const approvals = experimentalDescriptorsFor(features);
 	const selectors = [ecosystem, ...Object.values(approvals), policyDescriptor];
 	const harness = Object.values(shared);
 	const config = Object.values(configDescriptors);
@@ -97,7 +98,7 @@ function commandFlags(input: BundleCommandInput<unknown>) {
 		host.experimentalFeatures,
 		host.experimentalPolicy,
 	);
-	const surface: Surface = { host, settings, evaluate, gated };
+	const surface: Surface = { host, settings, evaluate, gated, features };
 	return { surface, help, flags, mixed, descriptors };
 }
 

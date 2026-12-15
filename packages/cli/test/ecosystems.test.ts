@@ -2208,6 +2208,63 @@ describe("host routing and configuration", () => {
 		expect(line).toContain("--prod");
 		expect(preview.requests.join(" ")).not.toContain("missing");
 	});
+	it("replays an explicit selector that replaces a file approval", async () => {
+		const config = await write("team.json", JSON.stringify({ experimental: ["pypi"] }));
+		const { line, preview, again } = await replay([
+			"--config",
+			config,
+			"--experimental",
+			"typo",
+			"pypi:demo==1.0",
+		]);
+		expect(line).toContain("--experimental typo");
+		for (const result of [preview, again]) {
+			expect(result.stderr).toContain("--experimental typo enables nothing");
+			expect(noticesIn(result.stderr)).toBe(1);
+		}
+	});
+	it("withholds a replacement command for a masked selector", async () => {
+		const result = await runAsTyped(bundleCommand, [
+			"--experimental",
+			"https://example.invalid/?key=PRIVATE",
+			"pypi:demo==1.0",
+			"--dry-run",
+		]);
+		expect(result.stderr).toContain("Re-run your original command");
+		expect(result.stderr).not.toContain("PRIVATE");
+		expect(result.stderr).not.toMatch(/^    packall /m);
+	});
+	it("matches aliases in force-spec while keeping the output canonical", async () => {
+		const [npm, pypi] = bundleCommandInput.ecosystems;
+		const command = makeBundleCommand({
+			...bundleCommandInput,
+			ecosystems: [npm, { ...pypi, aliases: ["py"] }],
+		});
+		const out = join(dir, "out");
+		const args = ["py:demo==1.0", "--out", out, "--layout", "per-spec"];
+		const archive = join(out, "pypi+demo==1.0.tgz");
+		const first = await runAsTyped(command, args);
+		expect(first.exits).toEqual([]);
+		await writeFile(archive, "before");
+		const replaced = await runAsTyped(command, [
+			...args,
+			"--no-force",
+			"--force-spec",
+			"ms,py:demo",
+		]);
+		expect(replaced.exits).toEqual([]);
+		expect(await readFile(archive, "utf8")).not.toBe("before");
+	});
+	it("names the secondary PyPI index flag in file warnings and the qualified sdist switch in help", async () => {
+		const path = await write(
+			"requirements.txt",
+			"--index-url https://mirror.example/simple/\ndemo==1.0\n",
+		);
+		const { stderr } = await runAsTyped(bundleCommand, ["--pypi:file", path, "--dry-run"]);
+		expect.soft(stderr).toContain("--pypi:registry names the index");
+		const { stdout } = await runAsTyped(bundleCommand, ["--help"]);
+		expect(stdout).not.toContain("--no-sdist");
+	});
 	it("keeps an explicit warning policy over a config that denies experimental packages", async () => {
 		const config = await write("deny.json", JSON.stringify({ experimentalPolicy: "deny" }));
 		const { line, again } = await replay([
