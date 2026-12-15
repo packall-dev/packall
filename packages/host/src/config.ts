@@ -129,8 +129,9 @@ export function harnessSettingsOf(
 	return Object.freeze(combined);
 }
 
+// The union lets optionalKey handle absence before a codec can apply a missing-key default.
 const optionalField = (schema: Schema.ConstraintCodec<unknown, unknown, never, unknown>) =>
-	Schema.optionalKey(schema);
+	Schema.optionalKey(Schema.Union([schema]));
 type OptionalField = ReturnType<typeof optionalField>;
 
 function settingsSchema(fields: Record<string, OptionalField>) {
@@ -183,7 +184,7 @@ const makeIssue = (
 ): ConfigIssue => ({
 	source,
 	...(filePath === undefined ? {} : { filePath }),
-	path,
+	path: path.map((key) => (typeof key === "number" ? key : redactDiagnostic(String(key), "key"))),
 	message,
 });
 
@@ -199,12 +200,7 @@ const validateFieldValue = (
 			makeIssue(
 				source,
 				filePath,
-				[
-					...basePath,
-					...issue.path.map((key) =>
-						typeof key === "number" ? key : redactDiagnostic(String(key)),
-					),
-				],
+				[...basePath, ...issue.path],
 				redactDiagnostic(issue.message),
 			),
 		),
@@ -356,14 +352,15 @@ const validateOnePlugin = (
 		const registration = registrationsByName.get(pluginName);
 		if (registration === undefined) {
 			const canonical = aliasesToCanonical.get(pluginName);
+			const displayName = JSON.stringify(redactDiagnostic(pluginName, "key"));
 			issues.push(
 				makeIssue(
 					ctx.source,
 					ctx.filePath,
 					["plugins", pluginName],
 					canonical === undefined
-						? `Unknown plugin ${JSON.stringify(pluginName)}`
-						: `Unknown plugin ${JSON.stringify(pluginName)} (use ${JSON.stringify(canonical)})`,
+						? `Unknown plugin ${displayName}`
+						: `Unknown plugin ${displayName} (use ${JSON.stringify(canonical)})`,
 				),
 			);
 			return undefined;

@@ -199,15 +199,34 @@ const prepareInputs = <R>(
 		return { engines, managers, decoded };
 	});
 
+function inspectionInput(request: BundleRequest, dryRun: boolean, platforms?: PlatformFilter) {
+	// Read accessors with their original receiver on each pass, including after replan.
+	return {
+		dryRun,
+		specs: request.specs,
+		ecosystem: request.ecosystem,
+		options: request.options,
+		capabilities: request.capabilities,
+		hostFeatures: request.hostFeatures,
+		experimental: request.experimental,
+		experimentalPolicy: request.experimentalPolicy,
+		experimentalStrict: request.experimentalStrict,
+		harness: platforms ? { ...harnessOptions(request.harness), platforms } : request.harness,
+		lockfile: request.lockfile,
+		replan: request.replan,
+	} satisfies Record<Exclude<keyof InspectionRequest, "inputs"> | "lockfile" | "replan", unknown>;
+}
+
 const select = <R>(
 	entries: readonly Entry<R>[],
 	request: BundleRequest,
 	evaluate: Evaluate,
 	log: Reporter,
 	dryRun: boolean,
+	platforms?: PlatformFilter,
 ) =>
 	Effect.gen(function* () {
-		const input = { ...request, dryRun, experimentalPolicy: request.experimentalPolicy };
+		const input = inspectionInput(request, dryRun, platforms);
 		const proposal = evaluate(input);
 		const { report } = proposal;
 		if (
@@ -218,7 +237,7 @@ const select = <R>(
 			return yield* Effect.fail(
 				new BundleError({ code: "input", diagnostics: report.diagnostics }),
 			);
-		const harness = harnessOptions(request.harness);
+		const harness = harnessOptions(input.harness);
 		const { engines, managers, decoded } = yield* prepareInputs(
 			entries,
 			proposal,
@@ -331,10 +350,10 @@ function run<R>(
 	const cache = new Map<string, Registry.Service>();
 	const onEvent = typeof request?.onEvent === "function" ? request.onEvent : undefined;
 	const log = reporter(onEvent);
-	const pass = (input: BundleRequest, dryRun: boolean) =>
+	const pass = (input: BundleRequest, dryRun: boolean, platforms?: PlatformFilter) =>
 		Effect.gen(function* () {
 			const output = checked(input);
-			const selection = yield* select(entries, input, evaluate, log, dryRun);
+			const selection = yield* select(entries, input, evaluate, log, dryRun, platforms);
 			const { actual } = selection;
 			const managers: Effect.Success<ReturnType<typeof prepareManager<R>>>[] = [];
 			for (const { name, plugin, inputs, routes } of selection.managers) {
@@ -404,16 +423,7 @@ function run<R>(
 		const platforms = request.replan(preview);
 		if (!platforms && request.dryRun) return preview;
 		log.beginNextPass();
-		return yield* pass(
-			platforms
-				? {
-						...request,
-						experimentalPolicy: request.experimentalPolicy,
-						harness: { ...request.harness, platforms },
-					}
-				: request,
-			request.dryRun === true,
-		);
+		return yield* pass(request, request.dryRun === true, platforms);
 	}).pipe(Effect.scoped);
 	// The runner attaches its AbortSignal after the first synchronous turn.
 	// Join all scoped cleanup, but keep any defects during interruption on

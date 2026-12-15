@@ -189,6 +189,53 @@ const resolveFile = (host: ReturnType<typeof makeHost>, input: unknown) =>
 		.pipe(Effect.provide(memoryFs({ files: { "/repo/sub/cfg.json": JSON.stringify(input) } })));
 
 describe("Host.make configInputSchema", () => {
+	it.effect("keeps omitted fields absent even when their codecs have decoding defaults", () =>
+		Effect.gen(function* () {
+			const defaults = vi.fn<(value: string) => string>((value) => value);
+			const field = (value: string) =>
+				Setting.String.pipe(
+					Setting.withSchema(
+						Schema.String.check(Schema.isMinLength(3)).pipe(
+							Schema.withDecodingDefaultKey(Effect.sync(() => defaults(value))),
+						),
+					),
+				);
+			const settings = {
+				tag: field("").pipe(Setting.withDefault("valid")),
+				token: field("codec-secret").pipe(Setting.secret),
+			};
+			const host = makeHost({ settings, plugins: [["alpha", custom(settings)]] });
+			const decode = Schema.decodeUnknownSync(host.configInputSchema, {
+				onExcessProperty: "error",
+			});
+			const empty = { plugins: { alpha: {} } };
+			const resolved = yield* resolveFile(host, empty);
+			expect(resolved.harness["tag"]).toBe("valid");
+			expect(resolved.harness).not.toHaveProperty("token");
+			expect(resolved.plugins["alpha"]).toEqual({ tag: "valid" });
+			expect(decode({})).toEqual({});
+			expect(decode(empty)).toEqual(empty);
+			const supplied = { tag: "present", plugins: { alpha: { tag: "present" } } };
+			expect.soft(decode(supplied)).toEqual(supplied);
+			expect.soft(defaults).not.toHaveBeenCalled();
+			const explicit = { tag: "other", token: "provided" };
+			const input = { ...explicit, plugins: { alpha: explicit } };
+			expect(decode(input)).toEqual(input);
+			const loaded = yield* resolveFile(host, input);
+			expect(loaded.harness).toMatchObject(explicit);
+			expect(loaded.plugins["alpha"]).toEqual(explicit);
+			for (const value of [
+				{ tag: "" },
+				{ token: "" },
+				{ plugins: { alpha: { tag: "" } } },
+				{ plugins: { alpha: { token: "" } } },
+			]) {
+				expect(() => decode(value)).toThrow(Error);
+				expect((yield* Effect.flip(resolveFile(host, value))).code).toBe("validation");
+			}
+		}),
+	);
+
 	it.effect("accepts only empty objects when an active plugin has no fields", () =>
 		Effect.gen(function* () {
 			const empty = custom({});
@@ -912,6 +959,42 @@ describe("Host.resolveConfig JSON-only loading, validation by source and secrets
 			}),
 		);
 	}
+
+	it.effect("redacts credential URLs in unknown keys and identifies ordinary keys", () =>
+		Effect.gen(function* () {
+			const marker = "test-marker";
+			const key = `https://me:${marker}@example.invalid/`;
+			const exit = yield* Effect.exit(
+				resolveFile(makeHost(), {
+					[key]: true,
+					typo: true,
+					plugins: { [key]: {}, other: {}, alpha: { [key]: true, missing: true } },
+				}),
+			);
+			if (Exit.isSuccess(exit)) throw new Error("Expected validation to fail");
+			const error = Cause.squash(exit.cause);
+			if (!(error instanceof Host.ConfigError)) throw error;
+			for (const surface of [
+				JSON.stringify(error.issues),
+				JSON.stringify(error),
+				error.message,
+				Cause.pretty(exit.cause),
+			]) {
+				expect.soft(surface).not.toContain(marker);
+				expect.soft(surface).toContain("typo");
+				expect.soft(surface).toContain("other");
+				expect.soft(surface).toContain("missing");
+			}
+			expect(error.issues?.map(({ path }) => path)).toEqual([
+				["<redacted>"],
+				["typo"],
+				["plugins", "<redacted>"],
+				["plugins", "other"],
+				["plugins", "alpha", "<redacted>"],
+				["plugins", "alpha", "missing"],
+			]);
+		}),
+	);
 
 	it.effect("keeps the original unknown key while escaping controls in display text", () =>
 		Effect.gen(function* () {

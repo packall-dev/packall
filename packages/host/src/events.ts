@@ -17,9 +17,11 @@ function networkPath(text: string) {
 
 const controls = /[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]/gu;
 
-export function redactDiagnostic(value: string) {
+export function redactDiagnostic(value: string, context: "message" | "key" = "message") {
 	const clean = value.replaceAll(controls, "");
-	return scheme.test(clean) || networkPath(clean) >= 0 ? "<redacted>" : clean;
+	if (scheme.test(clean) || networkPath(clean) >= 0) return "<redacted>";
+	// Structured keys stay distinct. The formatter escapes their control characters.
+	return context === "key" ? value : clean;
 }
 
 type Diagnostic = Inspection["diagnostics"][number];
