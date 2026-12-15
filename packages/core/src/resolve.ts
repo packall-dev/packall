@@ -1697,7 +1697,13 @@ const withBundledFiles = (
 	const missing = ecosystem.filesMissing(pkg.manifest, environments);
 	if (missing !== undefined) {
 		return Result.fail(
-			new FilesMissingError(pkg.manifest.name, pkg.manifest.version, printed, missing),
+			new FilesMissingError(
+				pkg.manifest.name,
+				pkg.manifest.version,
+				printed,
+				missing,
+				pkg.ecosystem,
+			),
 		);
 	}
 	if (first === undefined) {

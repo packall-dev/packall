@@ -106,10 +106,7 @@ function routeSpecs(
 	const routes: Route[] = [];
 	for (const [id, input] of specs.entries()) {
 		const raw = typeof input === "string" ? input : input.spec;
-		const prefix = prefixedEcosystemId(
-			raw,
-			(name) => names.has(name) && !raw.startsWith(name + "://"),
-		);
+		const prefix = prefixedEcosystemId(raw, (name) => names.has(name));
 		const registration = prefix === undefined ? fallback : names.get(prefix);
 		const spec = prefix === undefined ? raw : raw.slice(prefix.length + 1);
 		if (!spec.trim()) {

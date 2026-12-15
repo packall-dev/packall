@@ -102,6 +102,7 @@ describe("ecosystem prefixes", () => {
 		"file:../local",
 		"git+https://github.com/a/b.git",
 		"https://example.com/x.tgz",
+		"other://example.com/x.tgz",
 		"pypi:requests",
 		"OTHER:react",
 		":react",

@@ -1,29 +1,38 @@
+import { mkdtemp, writeFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { NodeServices } from "@effect/platform-node";
+import { Command, Argument } from "effect/cli";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
+import type { Ecosystem } from "@packall/core";
+import { type Registry, RegistryUnreachableError } from "@packall/core";
 import type {
-	BackendRun,
 	BundleCommandInput,
 	EcosystemHelp,
 	FlagDescriptor,
 	FlagValue,
-} from "@packall/cli-core";
+} from "@packall/host/cli";
 import {
+	defaultPlugin,
 	definePlugin,
 	descriptorsFor,
 	flagArguments,
+	flagFor,
+	flagsOf,
 	FlagGroup,
 	makeBundleCommand,
 	namedEcosystem,
 	usedEcosystems,
-} from "@packall/cli-core";
-import type { Ecosystem } from "@packall/core";
-import { Registry, RegistryUnreachableError } from "@packall/core";
+} from "@packall/host/cli";
 import { NpmEcosystem } from "@packall/npm";
 import { npmDescriptors } from "@packall/npm/command";
+import { Plugin, Setting } from "@packall/plugin";
 import { printedBy } from "./printed-by.js";
 
 /** What each plugin was asked, and with which of its own flags. */
@@ -36,7 +45,7 @@ type Calls = {
 };
 
 /** A registry that publishes `x@1.0.0` and nothing else, with no dependencies. */
-const layerRegistry = Layer.succeed(Registry)({
+const registry: Registry.Service = {
 	kind: "fake",
 	candidates: () => ["https://registry.example"],
 	preflight: Effect.void,
@@ -69,7 +78,7 @@ const layerRegistry = Layer.succeed(Registry)({
 				),
 	metadata: () => Effect.succeed({ _tag: "Read", edges: [] }),
 	download: () => Effect.succeed(new Uint8Array()),
-});
+};
 
 const leftDescriptors = {
 	alpha: {
@@ -119,54 +128,76 @@ const ecosystemNamed = (id: string): Ecosystem =>
 
 /**
  * Two plugins that record what they are handed. Both resolve with npm's
- * rules against `layerRegistry`, since no test here depends on the rules.
+ * rules against `registry`, since no test here depends on the rules.
  */
-const plugins = () => {
+const plugins = (preview = false) => {
 	const left: Calls = { flags: [], preflights: [], registries: [], backends: 0 };
 	const right: Calls = { flags: [], preflights: [], registries: [], backends: 0 };
-	const backendOf =
-		(calls: Calls) =>
-		({ registries }: BackendRun) =>
-			Effect.sync(() => {
-				calls.backends += 1;
-				calls.registries.push(registries);
-				return { layer: layerRegistry, warnings: [] };
-			});
+	const backendOf = (calls: Calls, registries: readonly string[]) => {
+		calls.backends++;
+		calls.registries.push(registries);
+		return Effect.succeed(registry);
+	};
+	const registries = Setting.Array(Setting.String).pipe(Setting.withDefault([]));
+	const details = { version: "1.0.0", description: "A test registry" };
 
 	const input = {
 		name: "both",
+		toolVersion: "1.0.0",
 		default: "left",
 		ecosystems: [
 			definePlugin({
 				id: "left",
 				descriptors: leftDescriptors,
 				help: helpOf("left"),
-				ecosystem: ({ flags }) => {
-					left.flags.push({ alpha: flags.alpha });
-					return ecosystemNamed("left");
-				},
+				registrySetting: "registries",
+				plugin: Plugin.make({
+					...details,
+					id: "left",
+					settings: {
+						registries,
+						alpha: Setting.Boolean.pipe(Setting.withDefault(true)),
+					},
+					rules: ({ settings }) => {
+						left.flags.push({ alpha: settings.alpha });
+						return ecosystemNamed("left");
+					},
+					registry: ({ settings }) => backendOf(left, settings.registries),
+				}),
 				preflightTimeoutMs: (requestTimeoutMs) => {
 					left.preflights.push(requestTimeoutMs);
 					return requestTimeoutMs;
 				},
-				backend: backendOf(left),
 			}),
 			definePlugin({
 				id: "right",
 				descriptors: rightDescriptors,
 				help: helpOf("right"),
-				ecosystem: ({ flags }) => {
-					right.flags.push({
-						depth: Option.getOrUndefined(flags.depth),
-						mirror: flags.mirror,
-					});
-					return ecosystemNamed("right");
-				},
+				registrySetting: "registries",
+				plugin: Plugin.make({
+					...details,
+					id: "different",
+					experimental: preview ? [{ id: "preview", settings: ["depth"] }] : [],
+					examples: ["x"],
+					settings: {
+						registries,
+						depth: Setting.Int,
+						mirror: Setting.Array(Setting.String).pipe(Setting.withDefault([])),
+						token: Setting.String.pipe(
+							Setting.withDefault("hidden-value"),
+							Setting.secret,
+						),
+					},
+					rules: ({ settings }) => {
+						right.flags.push({ depth: settings.depth, mirror: settings.mirror });
+						return ecosystemNamed("different");
+					},
+					registry: ({ settings }) => backendOf(right, settings.registries),
+				}),
 				preflightTimeoutMs: (requestTimeoutMs) => {
 					right.preflights.push(requestTimeoutMs);
 					return requestTimeoutMs;
 				},
-				backend: backendOf(right),
 			}),
 		],
 	} as const satisfies BundleCommandInput;
@@ -176,13 +207,554 @@ const plugins = () => {
 
 /** Runs the command `input` builds, whose plugins need nothing from the host. */
 const runWith = (input: BundleCommandInput, argv: ReadonlyArray<string>): Promise<string> =>
-	printedBy(makeBundleCommand(input), argv, Layer.empty);
+	printedBy(makeBundleCommand<BundleCommandInput>(input), argv, Layer.empty);
 
 /** The flag names of `help`, in the order it lists them. */
 const flagOrder = (help: string): ReadonlyArray<string> =>
-	[...help.matchAll(/^ {2}--([a-z-]+)/gm)].flatMap(([, name]) => name ?? []);
+	[...help.matchAll(/^ {2}--([a-z:-]+)/gm)].flatMap(([, name]) => name ?? []);
 
 describe("a command built from two plugins", () => {
+	const custom = (
+		id: string,
+		seen: unknown[],
+		extra: Setting.Fields = { registry: Setting.Array(Setting.String) },
+	) =>
+		definePlugin({
+			id,
+			descriptors: {},
+			help: helpOf(id),
+			preflightTimeoutMs: (ms) => ms,
+			plugin: Plugin.make({
+				id,
+				version: "1.0.0",
+				description: "Exercises short and repeatable settings",
+				settings: {
+					ecosystem: Setting.String,
+					...extra,
+					e: Setting.String,
+					h: Setting.String,
+					v: Setting.String,
+					nums: Setting.Array(Setting.Int),
+					peer: Setting.Boolean,
+					bools: Setting.Array(Setting.Boolean),
+				},
+				rules: ({ settings }) => {
+					seen.push(settings);
+					return ecosystemNamed(id);
+				},
+				registry: () => Effect.succeed(registry),
+			}),
+		});
+	it("resolves experimental aliases before policy, discovery and help", async () => {
+		const { input, right, left } = plugins();
+		const [first, second] = input.ecosystems;
+		const mixed = {
+			...input,
+			ecosystems: [first, { ...second, aliases: ["r"] }],
+			experimental: ["r"],
+		} as const;
+		const args = ["r:x", "--experimental-policy", "deny", "--dry-run"];
+		expect.soft(await runWith(mixed, args)).toContain("--experimental right");
+		expect
+			.soft(JSON.parse(await runWith(mixed, ["plugin", "show", "r", "--json"])))
+			.toMatchObject({ name: "right", experimental: true });
+		expect
+			.soft(await runWith(mixed, ["--help"]))
+			.toContain("Experimental in this version: right");
+		expect.soft(left.backends + right.backends).toBe(0);
+		expect(await runWith(mixed, [...args, "--experimental", "right"])).toContain(
+			"resolved 1 package",
+		);
+		expect(right.backends).toBe(1);
+	});
+	it("rejects unknown experimental registrations at composition", () => {
+		const mixed = { ...plugins().input, experimental: ["missing"] };
+		expect(() => makeBundleCommand(mixed)).toThrow(/experimental.*missing/i);
+		expect(() => descriptorsFor(mixed)).toThrow(/experimental.*missing/i);
+	});
+	it("uses registration aliases in presentation helpers", () => {
+		const { input } = plugins();
+		const [first, second] = input.ecosystems;
+		const mixed = { ...input, ecosystems: [first, { ...second, aliases: ["r"] }] } as const;
+		expect.soft(namedEcosystem(mixed, "r:x")).toBe("right");
+		expect.soft(defaultPlugin(mixed, Option.some("r")).id).toBe("right");
+		expect
+			.soft([...usedEcosystems(mixed, Option.some("r"), [undefined], false)])
+			.toEqual(["right"]);
+		expect([...usedEcosystems(mixed, Option.none(), ["r"], false)]).toEqual(["right"]);
+	});
+	it("keeps companion selectors qualified in fixed command replay", async () => {
+		const seen: unknown[] = [];
+		const left = custom("left", seen);
+		const fixed = {
+			name: "leftb",
+			toolVersion: "1",
+			ecosystems: [left],
+			companion: "both",
+		} as const;
+		const text = await runWith(fixed, ["--left:ecosystem", "demo", "x", "--dry-run"]);
+		const replay = text
+			.split("\n")
+			.map((line) => line.trim())
+			.find((line) => line.startsWith("both "));
+		expect(replay).toBe("both --ecosystem left x@latest --left:ecosystem demo");
+		const { input } = plugins();
+		const mixed = { ...input, ecosystems: [left, input.ecosystems[1]] } as const;
+		seen.length = 0;
+		expect(
+			await runWith(mixed, [...(replay ?? "").split(" ").slice(1), "--dry-run"]),
+		).toContain("resolved 1 package");
+		expect(seen.at(-1)).toMatchObject({ ecosystem: "demo" });
+	});
+	const privateAndPath = {
+		files: Setting.Array(Setting.String).pipe(Setting.path),
+		credentials: Setting.Array(Setting.String).pipe(
+			Setting.withDefault(["private-mirror"]),
+			Setting.secret,
+		),
+	};
+	it.each(["missing", "ecosystem", "peer", "nums", "bools", "files", "credentials"])(
+		"rejects an incompatible registry mapping to %s at composition",
+		(registrySetting) => {
+			const seen: unknown[] = [];
+			const left = { ...custom("left", seen, privateAndPath), registrySetting };
+			const fixed = { name: "leftb", toolVersion: "1", ecosystems: [left] } as const;
+			expect(() => makeBundleCommand(fixed)).toThrow(
+				`left.${registrySetting} must be a non-secret string list without path resolution to serve as --registry`,
+			);
+			expect(seen).toEqual([]);
+		},
+	);
+	it.each(["--registry", "--left:registry"])(
+		"accepts a repeatable public string list as a custom registry mapping via %s",
+		async (spelling) => {
+			const seen: unknown[] = [];
+			const left = { ...custom("left", seen), registrySetting: "registry" };
+			const { input } = plugins();
+			const mixed = { ...input, ecosystems: [left, input.ecosystems[1]] } as const;
+
+			const argv = [
+				spelling,
+				"https://a.example",
+				spelling,
+				"https://b.example",
+				"x",
+				"--dry-run",
+			];
+			const text = await runWith(mixed, argv);
+			expect(text).toContain("resolved 1 package");
+			expect(seen.at(-1)).toMatchObject({
+				registry: ["https://a.example", "https://b.example"],
+			});
+		},
+	);
+	it.each(["leftb", "both"])(
+		"keeps a flag-shaped setting value attached in %s replay",
+		async (program) => {
+			const seen: unknown[] = [];
+			const left = custom("left", seen, { word: Setting.String });
+			const fixed = {
+				name: "leftb",
+				toolVersion: "1",
+				ecosystems: [left],
+				companion: "both",
+			} as const;
+			const { input } = plugins();
+			const mixed = { ...input, ecosystems: [left, input.ecosystems[1]] } as const;
+			const text = await runWith(fixed, ["x", "--word=--force", "--dry-run"]);
+			const command = program === "leftb" ? fixed : mixed;
+			const line = text
+				.split("\n")
+				.map((part) => part.trim())
+				.find((part) => part.startsWith(program + " "));
+			expect(line).toContain("word=--force");
+			const args = (line ?? "").replaceAll('"', "").split(" ").slice(1);
+			seen.length = 0;
+			expect(await runWith(command, [...args, "--dry-run"])).toContain("resolved 1 package");
+			expect(seen.at(-1)).toMatchObject({ word: "--force" });
+		},
+	);
+	it("withholds both commands when a setting includes a literal tab", async () => {
+		const seen: unknown[] = [];
+		const left = custom("left", seen, { word: Setting.String });
+		const fixed = {
+			name: "leftb",
+			toolVersion: "1",
+			ecosystems: [left],
+			companion: "both",
+		} as const;
+		const text = await runWith(fixed, ["x", "--word", "start\tend", "--dry-run"]);
+		expect(seen.at(-1)).toMatchObject({ word: "start\tend" });
+		expect(text).toContain("Re-run your original command");
+		expect(text).not.toMatch(/startend|^    (?:leftb|both) /m);
+	});
+	it("qualifies a fixed switch when its companion needs a value for the same name", async () => {
+		const seen: unknown[] = [];
+		const left = custom("left", seen, { depth: Setting.Boolean });
+		const fixed = {
+			name: "leftb",
+			toolVersion: "1",
+			ecosystems: [left],
+			companion: "both",
+		} as const;
+		const text = await runWith(fixed, ["--no-depth", "x", "--dry-run"]);
+		expect(text).toContain("leftb x@latest --no-depth");
+		const replay = text
+			.split("\n")
+			.map((line) => line.trim())
+			.find((line) => line.startsWith("both "));
+		expect(replay).toBe("both --ecosystem left x@latest --no-left:depth");
+		const { input } = plugins();
+		const mixed = { ...input, ecosystems: [left, input.ecosystems[1]] } as const;
+		seen.length = 0;
+		expect(
+			await runWith(mixed, [...(replay ?? "").split(" ").slice(1), "--dry-run"]),
+		).toContain("resolved 1 package");
+		expect(seen.at(-1)).toMatchObject({ depth: false });
+	});
+	it("keeps a secret registry list out of command output and composition diagnostics", async () => {
+		const seen: unknown[] = [];
+		const left = { ...custom("left", seen, privateAndPath), registrySetting: "credentials" };
+		const fixed = { name: "leftb", toolVersion: "1", ecosystems: [left] } as const;
+		const attempt = async () =>
+			runWith(fixed, ["--registry", "private-override", "x", "--dry-run"]);
+		const output = await attempt().catch((error: unknown) => String(error));
+		expect.soft(output).not.toMatch(/private-mirror|private-override/);
+		expect(output).toMatch(/TypeError: left.credentials must be a non-secret string list/);
+		expect(seen).toEqual([]);
+	});
+	describe.each(["text", "json"])("parser diagnostics in %s", (format) => {
+		const flags = format === "json" ? ["--json"] : [];
+		const fixture = () => {
+			const seen: unknown[] = [];
+			const left = custom("left", seen, {
+				pin: Setting.Int.pipe(Setting.secret),
+				key: Setting.String.pipe(Setting.path, Setting.secret),
+				count: Setting.Int,
+			});
+			const { input } = plugins();
+			const mixed = { ...input, ecosystems: [left, input.ecosystems[1]] } as const;
+			return { seen, mixed };
+		};
+		it.each(["pin", "left:pin", "key", "left:key"])(
+			"conceals the rejected --%s value and expectation",
+			async (name) => {
+				const { seen, mixed } = fixture();
+				const args = ["x", "--" + name, "private-marker.invalid", ...flags];
+				const shorthand = await runWith(mixed, args);
+				const pack = await runWith(mixed, ["pack", ...args]);
+				for (const text of [shorthand, pack]) {
+					expect(text).not.toContain("private-marker");
+					expect(text).toContain("<redacted>");
+					const message = format === "json" ? JSON.parse(text).error.message : text;
+					expect(message).toContain("--" + name);
+					expect(message).toContain("a valid value for this setting");
+				}
+				expect(seen).toEqual([]);
+			},
+		);
+		it("keeps the rejected value for a public flag", async () => {
+			const { mixed } = fixture();
+			const text = await runWith(mixed, ["x", "--count", "public-marker", ...flags]);
+			expect(text).toContain("public-marker");
+		});
+	});
+	it("lists setting features without gating their whole registration", async () => {
+		const { input, right } = plugins(true);
+		const text = await runWith(input, [
+			"right:x",
+			"--right:depth",
+			"1",
+			"--experimental",
+			"none",
+			"--dry-run",
+		]);
+		expect.soft(text).toContain("Experimental in this version: right:preview.");
+		expect.soft(text).toContain("right:preview support is experimental");
+		const help = await runWith(input, ["--help"]);
+		expect.soft(help).toContain("Experimental in this version: right:preview");
+		expect.soft(help).toContain('"right:*"');
+		expect.soft(help).not.toContain("pypi:*");
+		expect(
+			JSON.parse(await runWith(input, ["plugin", "show", "right", "--json"])),
+		).toMatchObject({ experimental: false, features: [{ id: "right:preview" }] });
+		expect(right.backends).toBe(1);
+	});
+	it("recommends a complete CLI replacement for partially approved features", async ({
+		onTestFinished,
+	}) => {
+		const { input, right } = plugins(true);
+		const mixed = { ...input, experimental: ["right"] } as const;
+		const directory = await mkdtemp(join(tmpdir(), "packall-gates-"));
+		onTestFinished(() => rm(directory, { recursive: true, force: true }));
+		const path = join(directory, "team.json");
+		await writeFile(
+			path,
+			JSON.stringify({ experimentalPolicy: "deny", experimental: ["right"] }),
+		);
+		const args = ["right:x", "--right:depth", "1", "--config", path, "--dry-run"];
+		const denied = await runWith(mixed, args);
+		expect(right.backends).toBe(0);
+		const suggestion = denied.match(/Pass (.+) to bundle/)?.[1];
+		expect(suggestion).toBe("--experimental right --experimental right:preview");
+		expect(await runWith(mixed, [...args, ...(suggestion ?? "").split(" ")])).toContain(
+			"resolved 1 package",
+		);
+		expect(right.backends).toBe(1);
+	});
+	it("uses the retained config for fixed command feature approvals", async ({
+		onTestFinished,
+	}) => {
+		const { input } = plugins(true);
+		const fixed = {
+			name: "rightb",
+			toolVersion: "1",
+			ecosystems: [input.ecosystems[1]],
+		} as const;
+		const directory = await mkdtemp(join(tmpdir(), "packall-fixed-"));
+		onTestFinished(() => rm(directory, { recursive: true, force: true }));
+		const path = join(directory, "team.json").replaceAll("\\", "/");
+		await writeFile(path, JSON.stringify({ experimentalPolicy: "deny" }));
+		const denied = await runWith(fixed, ["--config", path, "--depth", "1", "x", "--dry-run"]);
+		expect.soft(denied).toContain('Add "right:preview" to the experimental array');
+		expect.soft(denied).not.toContain("--experimental");
+		await writeFile(
+			path,
+			JSON.stringify({ experimental: ["right:preview"], experimentalPolicy: "deny" }),
+		);
+		const preview = await runWith(fixed, ["--config", path, "--depth", "1", "x", "--dry-run"]);
+		expect(preview).toContain("resolved 1 package");
+		const line = preview
+			.split("\n")
+			.map((l) => l.trim())
+			.find((l) => l.startsWith("rightb "));
+		expect(line).toContain("--config");
+		expect(line).not.toContain("--experimental");
+	});
+	it("keeps ordinary registry settings qualified in discovery and replay", async () => {
+		const seen: unknown[] = [];
+		const left = custom("left", seen);
+		const { input } = plugins();
+		const mixed = { ...input, ecosystems: [left, input.ecosystems[1]] } as const;
+		const show = JSON.parse(await runWith(mixed, ["plugin", "show", "left", "--json"]));
+		expect
+			.soft(show.options)
+			.not.toContainEqual(expect.objectContaining({ alias: "--registry" }));
+		const text = await runWith(mixed, ["--left:registry", "abc", "x", "--dry-run"]);
+		expect(seen.at(-1)).toMatchObject({ registry: ["abc"] });
+		expect(text).toContain("both x@latest --left:registry abc");
+		expect(text).not.toContain("--registry ");
+	});
+	it("passes URL-shaped specs intact to the default parser directly and in lists", async ({
+		onTestFinished,
+	}) => {
+		const { input, left, right } = plugins();
+		const [first, second] = input.ecosystems;
+		const mixed = { ...input, ecosystems: [first, { ...second, aliases: ["https"] }] } as const;
+		const directory = await mkdtemp(join(tmpdir(), "packall-scheme-"));
+		onTestFinished(() => rm(directory, { recursive: true, force: true }));
+		const path = join(directory, "list");
+		const url = "https://host/path";
+		await writeFile(path, url);
+		const parser = vi.spyOn(NpmEcosystem.prototype, "parseSpec");
+		onTestFinished(() => parser.mockRestore());
+		await runWith(mixed, [url, "--dry-run"]);
+		await runWith(mixed, ["--spec-file", path, "--dry-run"]);
+		expect(parser.mock.calls).toEqual([[url], [url]]);
+		expect(parser.mock.contexts).toMatchObject([{ id: "left" }, { id: "left" }]);
+		expect(left.backends + right.backends).toBe(0);
+	});
+	it("keeps short ecosystem, help and version aliases available beside one-letter settings", async () => {
+		const seen: unknown[] = [];
+		const { input, right } = plugins();
+		const mixed = {
+			...input,
+			ecosystems: [custom("left", seen), input.ecosystems[1]],
+		} as const;
+		expect(await runWith(mixed, ["x", "--dry-run"])).toContain("resolved 1 package");
+		expect(await runWith(mixed, ["-h", "x"])).toContain("--left:h");
+		expect(await runWith(mixed, ["-v", "x"])).toContain("both vtest");
+		await runWith(mixed, ["-e", "right", "x", "--dry-run"]);
+		expect(right.backends).toBe(1);
+		await runWith(mixed, [
+			"--left:e",
+			"aa",
+			"--left:h",
+			"bb",
+			"--left:v",
+			"cc",
+			"x",
+			"--dry-run",
+		]);
+		expect(seen.at(-1)).toMatchObject({ e: "aa", h: "bb", v: "cc" });
+	});
+	it("keeps repeatable item types and the next spec when reconstructing flags", async () => {
+		const seen: unknown[] = [];
+		const input = {
+			name: "leftb",
+			toolVersion: "1.0.0",
+			ecosystems: [custom("left", seen)],
+		} as const;
+		const args = ["--left:nums", "2", "--left:nums", "3", "--left:bools", "x"];
+		const output = await runWith(input, [...args, "--dry-run"]);
+		expect(seen.at(-1)).toMatchObject({ nums: [2, 3], bools: [true] });
+		expect(output).toContain("--bools");
+		expect.soft(output).not.toContain("--bools true");
+		const flags = flagsOf(makeBundleCommand(input));
+		const find = (name: string) => {
+			const descriptor = flags.find((flag) => flag.name === name);
+			if (!descriptor) throw new Error("Missing --" + name);
+			return flagFor(descriptor);
+		};
+		let observed: unknown;
+		const rebuilt = Command.make(
+			"rebuilt",
+			{ nums: find("left:nums"), bools: find("left:bools"), spec: Argument.String("spec") },
+			(result) =>
+				Effect.sync(() => {
+					observed = result;
+				}),
+		);
+		await Command.runWith(rebuilt, { version: "test" })(args).pipe(
+			Effect.provide(NodeServices.layer),
+			Effect.runPromise,
+		);
+		expect(observed).toEqual({ nums: [2, 3], bools: [true], spec: "x" });
+	});
+	it.each([false, true])(
+		"rejects a registration that shadows a qualified negative (reverse %s)",
+		(reverse) => {
+			const left = custom("left", []);
+			const other = custom("no-left", []);
+			const input: BundleCommandInput = {
+				name: "both",
+				toolVersion: "1.0.0",
+				default: "left",
+				ecosystems: reverse ? [other, left] : [left, other],
+			};
+			expect(() => makeBundleCommand(input)).toThrow("--no-left:peer");
+		},
+	);
+	it("routes spec-file aliases through canonical registration, policy and deduplication", async ({
+		onTestFinished,
+	}) => {
+		const { input, right, left } = plugins();
+		const [first, second] = input.ecosystems;
+		const mixed = {
+			...input,
+			ecosystems: [first, { ...second, aliases: ["r"] }],
+			experimental: ["right"],
+		} as const;
+		const directory = await mkdtemp(join(tmpdir(), "packall-route-"));
+		onTestFinished(() => rm(directory, { recursive: true, force: true }));
+		const path = join(directory, "list");
+		await writeFile(path, "# comment\nr:x // comment\n");
+		const args = ["--spec-file", path, "--dry-run", "--experimental-policy", "deny"];
+		expect(await runWith(mixed, args)).toContain("--experimental right");
+		expect(left.backends + right.backends).toBe(0);
+		const output = await runWith(mixed, [...args, "--experimental", "right", "right:x"]);
+		expect(output).toContain("right:x");
+		expect(output).toContain("resolved 1 package");
+		expect(right.backends).toBe(1);
+		expect(left.backends).toBe(0);
+	});
+	it("skips an unrelated engine for a positional request", async () => {
+		const { input, left } = plugins();
+		const [first, second] = input.ecosystems;
+		const unused = { ...second, prepare: () => Effect.die("unused engine prepared") };
+		const text = await runWith({ ...input, ecosystems: [first, unused] }, ["x", "--dry-run"]);
+		expect(text).toContain("resolved 1 package");
+		expect(left.backends).toBe(1);
+	});
+	it.each([false, true])(
+		"uses the selected alias parser in either registration order (reverse %s)",
+		async (reverse) => {
+			const { input, right } = plugins();
+			const [, second] = input.ecosystems;
+			const seen: unknown[] = [];
+			const first = definePlugin({
+				id: "left",
+				descriptors: {},
+				help: helpOf("left"),
+				preflightTimeoutMs: (ms) => ms,
+				plugin: Plugin.make({
+					id: "left",
+					version: "1.0.0",
+					description: "A single mirror",
+					settings: {
+						mirror: Setting.String,
+						depth: Setting.Boolean,
+						token: Setting.Int,
+					},
+					rules: ({ settings }) => {
+						seen.push(settings);
+						return ecosystemNamed("left");
+					},
+					registry: () => Effect.succeed(registry),
+				}),
+			});
+			const mixed: BundleCommandInput = {
+				...input,
+				ecosystems: reverse ? [second, first] : [first, second],
+			};
+			await runWith(mixed, [
+				"-e",
+				"right",
+				"--mirror",
+				"a",
+				"--mirror",
+				"b",
+				"x",
+				"--dry-run",
+			]);
+			expect(right.flags.at(-1)).toMatchObject({ mirror: ["a", "b"] });
+			await runWith(mixed, [
+				"--mirror",
+				"c",
+				"--mirror",
+				"d",
+				"-e",
+				"right",
+				"x",
+				"--dry-run",
+			]);
+			expect(right.flags.at(-1)).toMatchObject({ mirror: ["c", "d"] });
+			await runWith(mixed, ["--mirror", "only", "x", "--dry-run"]);
+			expect(seen.at(-1)).toMatchObject({ mirror: "only" });
+			const invalid = await runWith(mixed, [
+				"--token",
+				"invalid",
+				"-e",
+				"left",
+				"x",
+				"--dry-run",
+			]);
+			expect(invalid).toContain("Invalid --token for left");
+			const valid = await runWith(mixed, [
+				"--token",
+				"valid",
+				"-e",
+				"right",
+				"x",
+				"--dry-run",
+			]);
+			expect(valid).toContain("resolved 1 package");
+			expect(valid).not.toContain("--token");
+			const conflict = await runWith(mixed, ["--depth", "x", "--dry-run"]);
+			expect(conflict).toContain("--left:depth");
+			expect(conflict).toContain("--right:depth");
+			await runWith(mixed, ["--right:depth", "2", "right:x", "--dry-run"]);
+			expect(right.flags.at(-1)).toMatchObject({ depth: 2 });
+			await runWith({ name: "leftb", toolVersion: "1.0.0", ecosystems: [first] }, [
+				"--depth",
+				"--mirror",
+				"only",
+				"x",
+				"--dry-run",
+			]);
+			expect(seen.at(-1)).toMatchObject({ depth: true, mirror: "only" });
+		},
+	);
 	it("offers both ids under --ecosystem, and marks the default", async () => {
 		const help = await runWith(plugins().input, ["--help"]);
 
@@ -190,15 +762,31 @@ describe("a command built from two plugins", () => {
 		expect.soft(help).toContain("(choices: left, right)");
 	});
 
-	it("lists each plugin's flags with the shared ones of their group", async () => {
-		const order = flagOrder(await runWith(plugins().input, ["--help"]));
-
-		expect
-			.soft(order.slice(order.indexOf("include-prerelease"), order.indexOf("platform") + 1))
-			.toEqual(["include-prerelease", "alpha", "depth", "platform"]);
-		expect
-			.soft(order.slice(order.indexOf("registry-fallback"), order.indexOf("timeout") + 1))
-			.toEqual(["registry-fallback", "mirror", "timeout"]);
+	it("shows qualified settings and explains the flat aliases", async () => {
+		const help = await runWith(plugins().input, ["--help"]);
+		expect(help).toContain("--left:alpha");
+		expect(help).toContain("--right:depth");
+		expect(help).toContain("--right:mirror");
+		expect(help).not.toContain("--alpha");
+		expect(help).toContain("Flat plugin options");
+	});
+	it("discovers the registered namespace without preparing rules, reading defaults from disk or opening registries", async () => {
+		const { input, left, right } = plugins();
+		const show = await runWith(input, ["plugin", "show", "right", "--json"]);
+		expect(JSON.parse(show)).toMatchObject({
+			name: "right",
+			implementation: "different",
+			version: "1.0.0",
+			examples: ["right:x"],
+			options: expect.arrayContaining([
+				expect.objectContaining({ flag: "--right:mirror", default: [] }),
+			]),
+		});
+		expect(show).not.toContain("hidden-value");
+		expect(JSON.parse(await runWith(input, ["plugin", "list", "--json"]))).toHaveLength(2);
+		expect(left.flags).toEqual([]);
+		expect(right.flags).toEqual([]);
+		expect(left.backends + right.backends).toBe(0);
 	});
 
 	it("names every ecosystem where its help names one", async () => {
@@ -221,7 +809,16 @@ describe("a command built from two plugins", () => {
 
 	it("hands each plugin the flags it owns", async () => {
 		const { input, left, right } = plugins();
-		await runWith(input, ["--no-alpha", "--depth", "3", "--mirror", "https://a.example"]);
+		await runWith(input, [
+			"x",
+			"right:x",
+			"--dry-run",
+			"--no-alpha",
+			"--right:depth",
+			"3",
+			"--right:mirror",
+			"https://a.example",
+		]);
 
 		expect.soft(left.flags.at(0)).toEqual({ alpha: false });
 		expect.soft(right.flags.at(0)).toEqual({ depth: 3, mirror: ["https://a.example"] });
@@ -229,7 +826,7 @@ describe("a command built from two plugins", () => {
 
 	it("leaves a flag nobody typed at its descriptor's default", async () => {
 		const { input, left, right } = plugins();
-		await runWith(input, []);
+		await runWith(input, ["x", "right:x", "--dry-run"]);
 
 		expect.soft(left.flags.at(0)).toEqual({ alpha: true });
 		expect.soft(right.flags.at(0)).toEqual({ depth: undefined, mirror: [] });
@@ -348,7 +945,10 @@ describe("a command built from one plugin", () => {
 	const fixed = () => {
 		const { input, right } = plugins();
 		const [, plugin] = input.ecosystems;
-		return { input: { name: "rightb", ecosystems: [plugin] } as const, right };
+		return {
+			input: { name: "rightb", toolVersion: "1.0.0", ecosystems: [plugin] } as const,
+			right,
+		};
 	};
 
 	it("has that plugin's flags and no --ecosystem", async () => {
@@ -356,7 +956,7 @@ describe("a command built from one plugin", () => {
 
 		expect.soft(order).not.toContain("ecosystem");
 		expect.soft(order).not.toContain("alpha");
-		expect.soft(order).toContain("depth");
+		expect.soft(order).toContain("right:depth");
 	});
 
 	it("suggests its own package and manifest", async () => {
@@ -365,49 +965,59 @@ describe("a command built from one plugin", () => {
 		expect(printed).toContain("rightb --file right.toml");
 	});
 
-	it.each([
-		[[], false],
-		[["--preview", "--strict-preview"], true],
-	] as const)(
-		"keeps experimental keys local to the fixed plugin with %j",
-		async (argv, enabled) => {
-			const preview = {
-				...leftDescriptors.alpha,
-				name: "preview",
-				type: { _tag: "Boolean", default: false },
-			} as const;
-			const seen: Calls["flags"] = [];
-			const plugin = definePlugin({
-				...plugins().input.ecosystems[0],
-				descriptors: {
-					experimental: preview,
-					experimentalStrict: { ...preview, name: "strict-preview" },
+	it("keeps local prod and platform independent from the shared harness", async ({
+		onTestFinished,
+	}) => {
+		const seen: unknown[] = [];
+		const local = definePlugin({
+			id: "left",
+			descriptors: {},
+			help: helpOf("left"),
+			preflightTimeoutMs: (ms) => ms,
+			plugin: Plugin.make({
+				id: "left",
+				version: "1.0.0",
+				description: "Records shared and local choices",
+				settings: {
+					prod: Setting.Boolean,
+					noProd: Setting.Boolean,
+					platform: Setting.String,
 				},
-				ecosystem: ({ flags, config }) => {
-					seen.push({
-						...flags,
-						host: config.experimental,
-						strict: config.experimentalStrict,
-					});
+				rules: ({ settings, harness }) => {
+					seen.push({ settings, harness });
 					return ecosystemNamed("left");
 				},
-			});
-			const printed = await runWith({ name: "leftb", ecosystems: [plugin] }, [
-				...argv,
-				"x",
-				"--dry-run",
-				"--json",
-			]);
-
-			expect(seen[0]).toStrictEqual({
-				experimental: enabled,
-				experimentalStrict: enabled,
-				host: undefined,
-				strict: undefined,
-			});
-			expect(JSON.parse(printed)).toMatchObject({ experimental: [], warnings: [] });
-		},
-	);
+				registry: () => Effect.succeed(registry),
+			}),
+		});
+		await runWith({ name: "leftb", toolVersion: "1.0.0", ecosystems: [local] }, [
+			"x",
+			"--dry-run",
+			"--prod",
+			"--no-left:prod",
+			"--platform",
+			"linux",
+			"--left:platform",
+			"windows",
+		]);
+		expect(seen.at(-1)).toMatchObject({
+			settings: { prod: false, platform: "windows" },
+			harness: { prod: true, platforms: { targets: [{ os: "linux" }] } },
+		});
+		const directory = await mkdtemp(join(tmpdir(), "packall-alias-"));
+		onTestFinished(() => rm(directory, { force: true, recursive: true }));
+		const config = join(directory, "config.json");
+		await writeFile(config, JSON.stringify({ prod: true }));
+		await runWith({ name: "leftb", toolVersion: "1.0.0", ecosystems: [local] }, [
+			"x",
+			"--config",
+			config,
+			"--dry-run",
+			"--no-prod",
+			"--left:no-prod",
+		]);
+		expect(seen.at(-1)).toMatchObject({ settings: { noProd: true }, harness: { prod: false } });
+	});
 
 	it("prints that plugin's description, example specs and file names", async () => {
 		const help = await runWith(fixed().input, ["--help"]);
@@ -458,19 +1068,25 @@ describe("a command whose plugins need different host services", () => {
 			id,
 			descriptors: {},
 			help: helpOf(id),
-			ecosystem: () => ecosystemNamed(id),
 			preflightTimeoutMs: (requestTimeoutMs) => requestTimeoutMs,
-			backend: () =>
-				Effect.gen(function* () {
-					seen.push((yield* host).registry);
-					return { layer: layerRegistry, warnings: [] };
-				}),
+			plugin: Plugin.make({
+				id,
+				version: "1.0.0",
+				description: "Host services",
+				rules: () => ecosystemNamed(id),
+				registry: () =>
+					Effect.gen(function* () {
+						seen.push((yield* host).registry);
+						return registry;
+					}),
+			}),
 		});
 
 	it("requires every one of them, and reaches the one its run needs", async () => {
 		const seen: Array<string> = [];
 		const command = makeBundleCommand({
 			name: "both",
+			toolVersion: "1.0.0",
 			default: "left",
 			ecosystems: [pluginOf("left", LeftHost, seen), pluginOf("right", RightHost, seen)],
 		});
@@ -505,7 +1121,11 @@ describe("descriptorsFor", () => {
 		const [left] = input.ecosystems;
 
 		expect(() =>
-			descriptorsFor({ name: "one", ecosystems: [{ ...left, descriptors }] }),
+			descriptorsFor({
+				name: "one",
+				toolVersion: "1.0.0",
+				ecosystems: [{ ...left, descriptors }],
+			}),
 		).toThrow("two flags");
 	});
 
@@ -518,7 +1138,11 @@ describe("descriptorsFor", () => {
 		const [, right] = input.ecosystems;
 
 		expect(() =>
-			descriptorsFor({ name: "one", ecosystems: [{ ...right, descriptors }] }),
+			descriptorsFor({
+				name: "one",
+				toolVersion: "1.0.0",
+				ecosystems: [{ ...right, descriptors }],
+			}),
 		).toThrow("for itself");
 	});
 
@@ -527,7 +1151,11 @@ describe("descriptorsFor", () => {
 		const [left] = input.ecosystems;
 		const descriptors = { verbose: { ...leftDescriptors.alpha, group: FlagGroup.Other } };
 		const keys = Object.keys(
-			descriptorsFor({ name: "one", ecosystems: [{ ...left, descriptors }] }),
+			descriptorsFor({
+				name: "one",
+				toolVersion: "1.0.0",
+				ecosystems: [{ ...left, descriptors }],
+			}),
 		);
 
 		expect(keys.slice(-2)).toEqual(["yes", "verbose"]);
@@ -539,7 +1167,12 @@ describe("descriptorsFor", () => {
 		const clashing = { ...right, descriptors: { alpha: rightDescriptors.depth } };
 
 		expect(() =>
-			descriptorsFor({ name: "both", default: "left", ecosystems: [left, clashing] }),
+			descriptorsFor({
+				name: "both",
+				toolVersion: "1.0.0",
+				default: "left",
+				ecosystems: [left, clashing],
+			}),
 		).toThrow("two flags");
 	});
 });
@@ -547,7 +1180,11 @@ describe("descriptorsFor", () => {
 describe("usedEcosystems", () => {
 	const { input } = plugins();
 	const [left] = input.ecosystems;
-	const fixed = { name: "one", ecosystems: [left] } as const satisfies BundleCommandInput;
+	const fixed = {
+		name: "one",
+		toolVersion: "1.0.0",
+		ecosystems: [left],
+	} as const satisfies BundleCommandInput;
 
 	it.each([
 		["a bare spec", input, undefined, ["x"], false, ["left"]],
@@ -594,6 +1231,19 @@ describe("flagArguments", () => {
 		).toEqual([]);
 	});
 
+	it("attaches option-like text in scalar and repeated flags", () => {
+		const word = {
+			...rightDescriptors.mirror,
+			name: "right:word",
+			type: { _tag: "Text", default: undefined },
+		} as const;
+		expect(
+			flagArguments(
+				{ word, mirror: rightDescriptors.mirror },
+				{ word: "--force", mirror: ["-v", "plain", "--"] },
+			),
+		).toEqual(["--right:word=--force", "--mirror=-v", "--mirror", "plain", "--mirror=--"]);
+	});
 	it("writes npm's flags as --no-optional and --no-peer", () => {
 		expect(flagArguments(npmDescriptors, { optional: false, peer: false })).toEqual([
 			"--no-optional",

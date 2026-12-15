@@ -3,11 +3,12 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Result from "effect/Result";
 
-import { plan, planLocked } from "../src/bundle.js";
+import { plan, planLocked, planWithLocks } from "../src/bundle.js";
 import type { Ecosystems } from "../src/ecosystem/ecosystems.js";
 import { makeEcosystems, parseSpec as parseRouted } from "../src/ecosystem/ecosystems.js";
 import { Phase } from "../src/enums/phase.js";
 import { PlatformThresholdError } from "../src/errors.js";
+import { planInventories } from "../src/inventory.js";
 import { defaultBundleOptions } from "../src/options.js";
 import type { PlatformFiles } from "../src/platform-files.js";
 import type { ProgressEvent } from "../src/progress.js";
@@ -61,6 +62,71 @@ const planned = (
 const exact = { linux: { size: 100 * MB }, darwin: { size: 90 * MB }, win: { size: 80 * MB } };
 
 describe("the size threshold", () => {
+	it.effect(
+		"keeps both registrations’ pins and applies the threshold to their combined files",
+		() =>
+			Effect.gen(function* () {
+				const ecosystems = makeEcosystems(new FakeEcosystem("first"), [
+					new FakeEcosystem("second"),
+				]);
+				const { service } = makeFakeRegistry({
+					tool: {
+						"1.0.0": { platforms: ["linux-x64"], size: 60 * MB },
+						"2.0.0": { platforms: ["win32-x64"], size: 65 * MB },
+					},
+				});
+				const locks = ["first", "second"].map((ecosystem, index) => {
+					const pin = `tool@${index + 1}.0.0`;
+					return {
+						ecosystem,
+						lockfile: lockedTree({
+							roots: [{ prod: pin, specifier: "*" }],
+							packages: { [pin]: [] },
+						}),
+					};
+				});
+				const events: ProgressEvent[] = [];
+				const run = (platformThreshold: number) =>
+					planWithLocks(locks, {
+						...defaultBundleOptions,
+						outDir: "out",
+						ecosystems,
+						platformThreshold,
+					}).pipe(
+						Effect.provide(
+							Layer.merge(
+								layerServing(service),
+								Progress.layerCallback((event) => events.push(event)),
+							),
+						),
+					);
+				const resolution = yield* run(130);
+				expect(
+					events.flatMap((event) =>
+						event._tag === "PackageResolved"
+							? [[event.resolvedCount, event.label]]
+							: [],
+					),
+				).toEqual([
+					[1, "tool@1.0.0"],
+					[2, "second:tool@2.0.0"],
+				]);
+				expect(resolution.platformFiles?.bytes).toBe(125 * MB);
+				const inventories = planInventories(resolution, ecosystems);
+				expect(
+					inventories.map((group) => [
+						group.registration,
+						group.requests[0]?.targets[0]?.members,
+					]),
+				).toEqual([
+					["first", ["first:tool@1.0.0"]],
+					["second", ["second:tool@2.0.0"]],
+				]);
+				const error = yield* Effect.flip(run(100));
+				expect(error).toBeInstanceOf(PlatformThresholdError);
+			}),
+	);
+
 	it.effect("counts only the files built for a platform, each under its platform", () =>
 		Effect.gen(function* () {
 			const { resolution, log } = yield* planned(exact);

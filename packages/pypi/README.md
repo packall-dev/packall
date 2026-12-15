@@ -7,7 +7,7 @@ bundle's files.
 The package also installs `pypib`, a command that bundles PyPI packages only.
 [`@packall/cli`](https://www.npmjs.com/package/@packall/cli) installs `packall`, which bundles
 from every ecosystem packall supports. PyPI support is experimental: `pypib` prints a notice on
-every run, and `packall` bundles from PyPI only with `--experimental pypi`.
+every run, and `packall` warns unless you pass `--experimental pypi`.
 
 ```bash
 npm install -g @packall/pypi
@@ -85,8 +85,8 @@ with an ecosystem router. It returns an Effect `Result`.
 ## PyPI in a command
 
 `@packall/pypi/command` is what a packall command needs from PyPI: `pypiPlugin` and
-`pypibCommand`. Build a command of your own with `makeBundleCommand` from `@packall/cli-core`.
-The main entry point, `/plugin` and `/node` load nothing from `@packall/cli-core`, so a program
+`pypibCommand`. Build a command of your own with `makeBundleCommand` from `@packall/host/cli`.
+The main entry point, `/plugin` and `/node` load nothing from `@packall/host/cli`, so a program
 that only talks to an index or runs through `@packall/host` does not load the CLI.
 
 The main entry point and `/plugin` load in a browser. `@packall/pypi/node` currently has no

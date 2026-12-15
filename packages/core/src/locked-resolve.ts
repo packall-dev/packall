@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import type { RegistryAnswer } from "./candidates.js";
 import { askRegistries } from "./candidates.js";
 import type { Ecosystem } from "./ecosystem/ecosystem.js";
-import { formatPackage, formatSpec } from "./ecosystem/ecosystems.js";
+import { ecosystemOf, formatPackage, formatSpec } from "./ecosystem/ecosystems.js";
 import { Phase } from "./enums/phase.js";
 import type { BundlerError } from "./errors.js";
 import { LockfileIncompleteError, LockfileOutOfDateError } from "./errors.js";
@@ -15,7 +15,6 @@ import type { Registries } from "./registry.js";
 import type {
 	PackageKey,
 	Reason,
-	Resolution,
 	ResolutionWarning,
 	ResolvedPackage,
 	RootResolution,
@@ -58,27 +57,72 @@ export type LockedResolveOptions = ResolveOptions & {
 	readonly specs?: ReadonlyArray<PackageSpec> | undefined;
 };
 
-/**
- * Turns a parsed lockfile into a resolution, pinning every version. Every
- * package it pins belongs to the run's default ecosystem.
- *
- * `options.specs` resolve separately and join the result, their roots first.
+/** Each lock pins only its own ecosystem. Specs resolve independently beside all locks.
+ * @since next
  */
-export const resolveLocked = (
-	lock: LockedTree,
-	options: LockedResolveOptions,
-): Effect.Effect<Resolution, BundlerError, Registries | Progress.Progress> =>
-	Effect.gen(function* () {
-		const ecosystem = options.ecosystems.default;
-		const roots = selectRoots(lock, options);
-		const { specs = [] } = options;
+export type LockedInput = Pick<LockedResolveOptions, "declared" | "resolvesFresh"> & {
+	readonly ecosystem: string;
+	readonly lockfile: LockedTree;
+};
 
+export const resolveLocks = (locks: readonly LockedInput[], options: LockedResolveOptions) =>
+	Effect.gen(function* () {
+		const { specs = [] } = options;
+		const groups = locks.map(({ ecosystem, lockfile, declared, resolvesFresh }) => {
+			const owner = ecosystemOf(ecosystem, options.ecosystems);
+			const local = {
+				...options,
+				declared,
+				resolvesFresh,
+				ecosystems: { ...options.ecosystems, default: owner },
+			};
+			return { lockfile, local, roots: selectRoots(lockfile, local) };
+		});
 		yield* Progress.emit({
 			_tag: "PhaseStarted",
 			phase: Phase.Resolve,
-			total: roots.length + specs.length,
+			total: groups.reduce((total, g) => total + g.roots.length, specs.length),
 		});
+		const answers = new Map<string, RegistryAnswer>();
+		const pinned = [];
+		let count = 0;
+		for (const { lockfile, local, roots } of groups) {
+			const { resolution, fetched } = yield* resolvePins(
+				lockfile,
+				local,
+				roots,
+				options.ecosystems,
+				answers,
+				count,
+			);
+			pinned.push(resolution);
+			count += fetched;
+		}
+		// Resolve ranges only after every pinned graph has fixed its registry answers.
+		const resolution = yield* resolveBeside(
+			specs,
+			options,
+			{
+				roots: pinned.flatMap((group) => group.roots),
+				packages: pinned.flatMap((group) => group.packages),
+				warnings: pinned.flatMap((group) => group.warnings),
+			},
+			answers,
+		);
+		yield* Progress.emit({ _tag: "PhaseCompleted", phase: Phase.Resolve });
+		return resolution;
+	});
 
+const resolvePins = (
+	lock: LockedTree,
+	options: LockedResolveOptions,
+	roots: readonly LockedRoot[],
+	ecosystems: ResolveOptions["ecosystems"],
+	known: Map<string, RegistryAnswer>,
+	offset: number,
+) =>
+	Effect.gen(function* () {
+		const ecosystem = options.ecosystems.default;
 		// Everything the lockfile can reach, before the platform filter has had a
 		// say. Cheap — no network at all — and it is what decides the fetch list.
 		const reachable = reachableKeys(lock, roots, options);
@@ -90,7 +134,13 @@ export const resolveLocked = (
 		// today, so a lockfile pinning `tslib@2.6.0` would still gain a 2.8.1 that
 		// CI never installed. The registry is asked only for what a lockfile does
 		// not record.
-		const { manifests, answers } = yield* fetchManifests(lock, reachable, options);
+		const { manifests, answers } = yield* fetchManifests(
+			lock,
+			reachable,
+			options,
+			ecosystems,
+			offset,
+		);
 
 		const warnings: Array<ResolutionWarning> = lock.warnings.map((message) => ({ message }));
 		const resolved = new Map<PackageKey, ResolvedPackage>();
@@ -114,6 +164,7 @@ export const resolveLocked = (
 				name: root.name,
 				selector: { _tag: "Exact", version: root.version },
 				raw: `${root.name}@${root.version}`,
+				...(ecosystem === ecosystems.default ? {} : { ecosystem: ecosystem.id }),
 			};
 
 			// A root is narrowed by platform as an edge is: the ecosystem decides
@@ -126,7 +177,8 @@ export const resolveLocked = (
 				manifests,
 				options,
 				seed: key,
-				rootSpec: formatSpec(spec, options.ecosystems),
+				display: ecosystems,
+				rootSpec: formatSpec(spec, ecosystems),
 				resolved,
 				environments,
 				addWarning,
@@ -145,7 +197,7 @@ export const resolveLocked = (
 		for (const pkg of resolved.values()) {
 			const deprecated = pkg.manifest.deprecated;
 			if (deprecated !== undefined && deprecated !== "") {
-				const printed = formatPackage(pkg, options.ecosystems);
+				const printed = formatPackage(pkg, ecosystems);
 				addWarning({
 					from: printed,
 					message: `${printed} is deprecated: ${deprecated}`,
@@ -153,21 +205,26 @@ export const resolveLocked = (
 			}
 		}
 
-		// Once the pinned graph is complete, so that no range a spec brings in can
-		// move a version the lockfile chose.
-		// A spec may name a package the lockfile pins. It reads the answer the
-		// lockfile's walk was given, so one package has one registry in the run.
-		const resolution = yield* resolveBeside(
-			specs,
-			options,
-			{ roots: rootResolutions, packages: [...resolved.values()], warnings },
-			new Map([...answers].map(([name, answer]) => [answerKey(ecosystem.id, name), answer])),
-		);
-
-		yield* Progress.emit({ _tag: "PhaseCompleted", phase: Phase.Resolve });
-
-		return resolution;
+		for (const [name, answer] of answers) known.set(answerKey(ecosystem.id, name), answer);
+		return {
+			resolution: { roots: rootResolutions, packages: [...resolved.values()], warnings },
+			fetched: manifests.size,
+		};
 	});
+
+/** The single-lock counterpart of resolveLocks. */
+export const resolveLocked = (lockfile: LockedTree, options: LockedResolveOptions) =>
+	resolveLocks(
+		[
+			{
+				ecosystem: options.ecosystems.default.id,
+				lockfile,
+				declared: options.declared,
+				resolvesFresh: options.resolvesFresh,
+			},
+		],
+		options,
+	);
 
 /* -------------------------------------------------------------------------- */
 /* Roots                                                                      */
@@ -309,6 +366,8 @@ const fetchManifests = (
 	lock: LockedTree,
 	reachable: ReadonlySet<string>,
 	options: LockedResolveOptions,
+	display: ResolveOptions["ecosystems"],
+	offset: number,
 ): Effect.Effect<
 	{
 		readonly manifests: ReadonlyMap<string, LockedManifest>;
@@ -382,9 +441,9 @@ const fetchManifests = (
 					_tag: "PackageResolved",
 					...Progress.packageFields(
 						{ ecosystem: options.ecosystems.default.id, name, version },
-						options.ecosystems,
+						display,
 					),
-					resolvedCount: manifests.size,
+					resolvedCount: offset + manifests.size,
 					pendingCount: reachable.size - manifests.size,
 				});
 			}
@@ -429,12 +488,13 @@ const walkLocked = (input: {
 	readonly options: LockedResolveOptions;
 	readonly seed: string;
 	readonly rootSpec: string;
+	readonly display: ResolveOptions["ecosystems"];
 	readonly resolved: Map<PackageKey, ResolvedPackage>;
 	readonly environments: ReadonlyMap<string, ReadonlyArray<string>> | undefined;
 	readonly addWarning: (warning: ResolutionWarning) => void;
 }): ReadonlyArray<PackageKey> => {
-	const { ecosystems } = input.options;
-	const ecosystem = ecosystems.default;
+	const ecosystems = input.display;
+	const ecosystem = input.options.ecosystems.default;
 	const closure = new Set<PackageKey>();
 	const queue: Array<{ key: string; reason: Reason }> = [
 		{ key: input.seed, reason: { _tag: "Root", spec: input.rootSpec } },

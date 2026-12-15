@@ -4,7 +4,9 @@ description: Every flag, grouped the way --help groups them.
 ---
 
 ```
-packall [flags] <spec...>
+packall [pack] [flags] <spec...>
+packall plugin list [--json]
+packall plugin show NAME [--json]
 ```
 
 Run `packall --help` for the full list of flags. The [browser runner](/run) uses the
@@ -15,8 +17,7 @@ same descriptions for its controls. On all three commands (`packall`, `npmb` and
 
 A spec uses the syntax of its [ecosystem](/docs/guides/ecosystems). npm is the default.
 Use `-e pypi` for Python requirements or prefix individual specs as below. PyPI is
-[experimental](/docs/guides/ecosystems#pypi-is-experimental), so a run that bundles from it
-also needs `--experimental pypi`.
+[experimental](/docs/guides/ecosystems#pypi-is-experimental), so `packall` warns once unless you pass `--experimental pypi`.
 
 | Spec                         | Resolves to                                  |
 | ---------------------------- | -------------------------------------------- |
@@ -37,6 +38,17 @@ packall --experimental pypi "pypi:requests[socks]>=2.31"
 ```
 
 Specs can come from a file instead. See [Bundle from a file](/docs/guides/from-a-file).
+
+## Configuration
+
+All three commands read user and project JSON settings before applying explicit flags.
+`--config PATH` replaces discovery with one file. `--no-config` skips both sources.
+Choose one of these flags at most. Lists replace earlier lists, and `--no-prod` and
+`--retries 0` override inherited values. Relative paths in files start at the declaring
+file. See [configuration sources and keys](/docs/host/versions/next#resolve-configuration).
+
+Plugin options below also have [qualified spellings](/docs/guides/ecosystems#choose-a-default).
+Use `packall plugin show npm` to see the names for the installed implementation.
 
 ## Input
 
@@ -183,7 +195,7 @@ before it in place.
 `2` when the command line cannot start a run: an unknown flag or command, a bad flag value, a
 spec that does not parse, nothing to bundle, or a lockfile the input names that is missing or
 ambiguous. Earlier releases exited `1` for these. A run that bundles from an experimental
-ecosystem without `--experimental` naming it also exits `2`. When the parser refuses the
+ecosystem without approval also exits `2` under `--experimental-policy deny`. When the parser refuses the
 command line, the help and then the error go to stderr, and stdout stays empty. Earlier
 releases printed that help on stdout.
 

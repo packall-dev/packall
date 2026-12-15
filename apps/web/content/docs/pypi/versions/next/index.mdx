@@ -10,7 +10,7 @@ bundle's files.
 The package also installs `pypib`, a command that bundles PyPI packages only.
 
 PyPI support is [experimental](/docs/guides/ecosystems#pypi-is-experimental). `pypib` prints a
-notice on every run, and `packall` bundles from PyPI only with `--experimental pypi`.
+notice on every run, and `packall` warns unless you acknowledge PyPI with `--experimental pypi`.
 
 ```bash
 npm install -g @packall/pypi
@@ -78,7 +78,7 @@ ecosystem router. Its Effect `Result` retains the original spelling.
 ## PyPI in a command
 
 `@packall/pypi/command` holds what a packall command needs from PyPI: `pypiPlugin` and
-`pypibCommand`. The main entry point, `/plugin` and `/node` load nothing from `@packall/cli-core`,
+`pypibCommand`. The main entry point, `/plugin` and `/node` load nothing from `@packall/host/cli`,
 so a program that only talks to an index or runs through `@packall/host` does not load the CLI.
 The main entry point and `/plugin` load in a browser, and `@packall/pypi/node` currently has no
 exports.

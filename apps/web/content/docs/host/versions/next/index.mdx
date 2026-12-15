@@ -91,6 +91,11 @@ keys, unknown plugins and invalid values by source and field without echoing sec
 Node, `userConfigLocations()` (or `userConfigDir()`) from `@packall/host/node` resolves the OS user
 configuration directories.
 
+Use `resolveConfig` for user input. It reports which source and field failed, including
+errors in values that a later layer would override. Schema checks alone omit those
+diagnostics. In displayed paths, `plugins.npm` names nested fields, `["plugins.npm"]`
+names one literal key, and `[""]` names an empty key.
+
 ## Inspect a request
 
 Call `inspect` on either host to preview a request in memory. It needs no services and runs

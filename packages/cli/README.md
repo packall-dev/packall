@@ -21,11 +21,11 @@ npx @packall/cli react@18.2.0
 # Bundle one package and everything it needs
 packall react@18.2.0
 
-# Bundle a PyPI package for Python 3.12. PyPI is experimental, so it needs the flag
+# Bundle a PyPI package for Python 3.12. Acknowledge the experimental PyPI warning
 packall --experimental pypi -e pypi requests==2.32.3 --python 3.12
 
 # Put npm and PyPI in separate directories under one output directory
-packall --experimental pypi ms@2.1.3 pypi:requests==2.32.3 --python 3.12 --layout dir --out ./mixed
+packall --experimental pypi ms@2.1.3 pypi:requests==2.32.3 --pypi:python 3.12 --layout dir --out ./mixed
 
 # Bundle several roots with a shared, deduplicated download
 packall react@18.2.0 react-dom@18.2.0 lodash
@@ -85,7 +85,7 @@ during a question cancels the entire run with exit code 130.
 Every flag and its default is listed in the [options reference](https://packall.vercel.app/docs/cli/versions/next/reference/cli).
 For workflows, see the [packall documentation](https://packall.vercel.app/docs), and for the
 programmatic API, the [`@packall/cli`](https://packall.vercel.app/docs/cli/versions/next/api) and
-[`@packall/cli-core`](https://packall.vercel.app/docs/cli-core/versions/next/api) API references.
+[`@packall/host/cli`](https://packall.vercel.app/docs/host/versions/next/api/cli) API references.
 
 ## License
 

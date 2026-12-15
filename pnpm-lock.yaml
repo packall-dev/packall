@@ -186,9 +186,9 @@ importers:
 
   packages/cli:
     dependencies:
-      '@packall/cli-core':
+      '@packall/host':
         specifier: workspace:*
-        version: link:../cli-core
+        version: link:../host
       '@packall/npm':
         specifier: workspace:*
         version: link:../npm
@@ -202,33 +202,21 @@ importers:
       '@effect/platform-node':
         specifier: 4.1.2
         version: 4.1.2(effect@4.1.2)(redis@6.3.0)
+      '@packall/cli-core':
+        specifier: workspace:*
+        version: link:../cli-core
       '@packall/core':
         specifier: workspace:*
         version: link:../core
-      '@packall/host':
-        specifier: workspace:*
-        version: link:../host
       '@packall/plugin':
         specifier: workspace:*
         version: link:../plugin
 
   packages/cli-core:
     dependencies:
-      '@effect/platform-node':
-        specifier: 4.1.2
-        version: 4.1.2(effect@4.1.2)(redis@6.3.0)
-      '@effect/platform-node-shared':
-        specifier: 4.1.2
-        version: 4.1.2(effect@4.1.2)
-      '@packall/core':
-        specifier: workspace:*
-        version: link:../core
       '@packall/host':
         specifier: workspace:*
         version: link:../host
-      '@packall/plugin':
-        specifier: workspace:*
-        version: link:../plugin
     devDependencies:
       effect:
         specifier: 4.1.2
@@ -280,12 +268,12 @@ importers:
 
   packages/npm:
     dependencies:
-      '@packall/cli-core':
-        specifier: workspace:*
-        version: link:../cli-core
       '@packall/core':
         specifier: workspace:*
         version: link:../core
+      '@packall/host':
+        specifier: workspace:*
+        version: link:../host
       '@packall/plugin':
         specifier: workspace:*
         version: link:../plugin
@@ -324,12 +312,12 @@ importers:
 
   packages/pypi:
     dependencies:
-      '@packall/cli-core':
-        specifier: workspace:*
-        version: link:../cli-core
       '@packall/core':
         specifier: workspace:*
         version: link:../core
+      '@packall/host':
+        specifier: workspace:*
+        version: link:../host
       '@packall/plugin':
         specifier: workspace:*
         version: link:../plugin
@@ -346,9 +334,6 @@ importers:
       '@effect/vitest':
         specifier: 4.1.2
         version: 4.1.2(effect@4.1.2)(vitest@5.0.0)
-      '@packall/host':
-        specifier: workspace:*
-        version: link:../host
       effect:
         specifier: 4.1.2
         version: 4.1.2

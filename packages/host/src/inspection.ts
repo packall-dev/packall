@@ -120,17 +120,24 @@ export type Inspection = {
 	readonly blocked: boolean;
 };
 
+export function registrationNames(
+	registrations: readonly Registration[],
+): ReadonlyMap<string, string> {
+	const names = new Map<string, string>();
+	for (const { name, aliases } of registrations) {
+		names.set(name, name);
+		for (const alias of aliases) names.set(alias, name);
+	}
+	return names;
+}
+
 export function inspection(
 	registrations: readonly Registration[],
 	fallback: string,
 	features: readonly string[],
 	policy: "warn" | "deny",
 ) {
-	const names = new Map<string, string>();
-	for (const { name, aliases } of registrations) {
-		names.set(name, name);
-		for (const alias of aliases) names.set(alias, name);
-	}
+	const names = registrationNames(registrations);
 	if (features.length && names.has("host"))
 		throw new TypeError("Host features reserve the host namespace");
 

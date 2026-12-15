@@ -8,7 +8,7 @@ description: Run the packall CLI or read its flag definitions from your own code
 Install the packages used in the Node example together.
 
 ```bash
-npm i @packall/cli @packall/cli-core @packall/core @packall/host @packall/npm effect@4.1.2 @effect/platform-node@4.1.2
+npm i @packall/cli @packall/core @packall/host @packall/npm effect@4.1.2 @effect/platform-node@4.1.2
 ```
 
 If you want the CLI's behaviour rather than the engine's (the same parser, flags,
@@ -20,7 +20,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
 import { bundleCommand } from "@packall/cli";
-import { runCommand } from "@packall/cli-core";
+import { runCommand } from "@packall/host/cli";
 import { layerArchiver } from "@packall/core/node";
 import { layerTransport, layerTty } from "@packall/host/node";
 import { layerNpmrc } from "@packall/npm/node";
@@ -43,20 +43,37 @@ await runCommand(bundleCommand, ["ms@2.1.3", "--dry-run"]).pipe(
 Swapping those Node layers for browser ones is the entire difference between `packall` in
 a terminal and `packall` in [a tab](/run).
 
+## Commands with secret settings
+
+The wizard shows the command line before it validates the answers. If any registered
+plugin declares a `Setting.secret` field, `runCommand` refuses `--wizard` before it
+previews the arguments or asks for input. Omit `--wizard` and use `--config PATH`
+to supply the settings from a file you control.
+
+## Map a registry setting
+
+When composing a command with `definePlugin`, set `registrySetting` to the key of a
+public `Setting.Array(Setting.String)` field. The CLI passes repeated `--registry`
+values to that field in order. Registry addresses can appear in dry-run commands and
+warnings. Keep credentials in a separate secret setting. Command construction rejects
+a secret field, a filesystem path or any other value type for this mapping.
+
 ## Present the command surface
 
-`descriptors` exposes each flag of `packall` as data: name, alias, metavar, description, default,
-group, and which flags depend on which. The parser is built from it, so anything that
-reads it cannot describe a different tool. The [options reference](/docs/cli/versions/next/reference/cli)
-and the runner's controls are both generated from it.
+Use `flagDescriptors` for the visible flags in `packall --help` order, including
+`--config` and qualified settings such as `--pypi:python`. The
+[options reference](/docs/cli/versions/next/reference/cli) reads this list.
+For your own command, call `flagsOf(command)` from `@packall/host/cli`.
 
 ```ts
-import { descriptors } from "@packall/cli";
+import { flagDescriptors } from "@packall/cli";
 
-descriptors.layout;
-// { name: "layout", description: "per-spec: …", group: "output",
-//   type: { _tag: "Choice", choices: ["per-spec", "single", "dir", "flat"] } }
+const config = flagDescriptors.find((flag) => flag.name === "config");
 ```
+
+Use `descriptors` for the browser form's typed controls. A field such as
+`descriptors.python` can produce either `--python` or `--pypi:python`,
+depending on the selected ecosystem.
 
 ## Build a command of your own
 
@@ -65,15 +82,15 @@ each ecosystem the command bundles from. A command with one plugin and no `defau
 fixed to that ecosystem, as `npmb` is:
 
 ```ts
-import { makeBundleCommand } from "@packall/cli-core";
+import { makeBundleCommand } from "@packall/host/cli";
 import { npmPlugin } from "@packall/npm/command";
 
-const mirror = makeBundleCommand({ name: "mirror", ecosystems: [npmPlugin] });
+const mirror = makeBundleCommand({ name: "mirror", toolVersion: "1.0.0", ecosystems: [npmPlugin] });
 ```
 
 Add a `default`, the id of the plugin a spec with no prefix belongs to, and the command
-takes `--ecosystem`. `packall` has npm's and PyPI's, with npm as the `default`. A run
-builds the registry backend of each ecosystem its specs name, and the default's when it reads a
-lockfile, and no other.
-[`EcosystemPlugin`](/docs/cli-core/versions/next/api#ecosystemplugin) lists what a plugin supplies, and
-[`definePlugin`](/docs/cli-core/versions/next/api#defineplugin) builds one.
+takes `--ecosystem`. `packall` defaults to npm. Each spec and lockfile selects its own
+ecosystem's registry backend. A run with only a PyPI lockfile opens the PyPI backend and
+leaves npm's unopened.
+[`EcosystemPlugin`](/docs/host/versions/next/api/cli#ecosystemplugin) lists what a plugin supplies, and
+[`definePlugin`](/docs/host/versions/next/api/cli#defineplugin) builds one.

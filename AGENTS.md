@@ -65,17 +65,17 @@ also needs a patch changeset for `@packall/web`, because the generated API refer
 
 ## Layout
 
-| Package                 | Owns                                                                                                                 |
-| ----------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `packages/core`         | The engine: resolution, closure walk, download, verification, layout, archiving. Knows nothing about npm             |
-| `packages/npm`          | The npm-protocol backend, npm's spec, `package.json` and lockfile readers, and npm's plugin and `npmb`               |
-| `packages/pypi`         | PyPI's package, laid out as `npm` is: the Simple API backend, PyPI's `Ecosystem`, its plugin and `pypib`             |
-| `packages/registry-npm` | `npm`'s old name: re-exports `@packall/npm` and `/node` until the name is deprecated on npm                          |
-| `packages/plugin`       | The service contracts a host supplies to every plugin, such as `Transport`. Imports no host                          |
-| `packages/host`         | The layers a host supplies: a transport under `/browser`, `Tty` under `/cli`, a transport and terminal under `/node` |
-| `packages/cli-core`     | What every command shares: the command factory, flag descriptors, input, prompts, progress rendering, summaries      |
-| `packages/cli`          | `packall`, the command built from every ecosystem's plugin                                                           |
-| `apps/web`              | Docs site and browser runner. Supplies layers and runs the commands themselves                                       |
+| Package                 | Owns                                                                                                                  |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `packages/core`         | The engine: resolution, closure walk, download, verification, layout, archiving. Knows nothing about npm              |
+| `packages/npm`          | The npm-protocol backend, npm's spec, `package.json` and lockfile readers, and npm's plugin and `npmb`                |
+| `packages/pypi`         | PyPI's package, laid out as `npm` is: the Simple API backend, PyPI's `Ecosystem`, its plugin and `pypib`              |
+| `packages/registry-npm` | `npm`'s old name: re-exports `@packall/npm` and `/node` until the name is deprecated on npm                           |
+| `packages/plugin`       | The service contracts a host supplies to every plugin, such as `Transport`. Imports no host                           |
+| `packages/host`         | Registration and execution, commands under `/cli`, browser transport under `/browser` and Node adapters under `/node` |
+| `packages/cli-core`     | Private forwarding package for the browser and conformance harness                                                    |
+| `packages/cli`          | `packall`, the command built from every ecosystem's plugin                                                            |
+| `apps/web`              | Docs site and browser runner. Supplies layers and runs the commands themselves                                        |
 
 The engine reaches a registry only through the `Registries` service, one `Registry` for each
 ecosystem, so engine tests run against the in-memory one in `packages/core/test/fake-registry.ts`.
@@ -92,9 +92,9 @@ and `@packall/host/cli`. Its shell and `@packall/cli` both import `@packall/npm/
 `notes/requirements.md` § NFR-2 has the full rule.
 
 **An ecosystem package's backend loads no CLI code.** In `@packall/npm` and `@packall/pypi`, only
-`/command` and the `npmb` or `pypib` entry file import `@packall/cli-core`, and only `/plugin`,
+`/command` and the `npmb` or `pypib` entry file load command code from `@packall/host/cli` or `@packall/host/node`, and only `/plugin`,
 `/command` and those entry files import `@packall/plugin`. The main entry and `/node` import
-neither, and `/plugin` imports no `@packall/cli-core`, so a program that only fetches from a
+neither, and `/plugin` imports no `@packall/host/cli`, so a program that only fetches from a
 registry or runs through `@packall/host` never loads the CLI. `.fallowrc.json` states it in zones.
 
 **On Windows, Fallow does not follow imports between workspace packages.** A cross-package

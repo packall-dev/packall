@@ -1,20 +1,11 @@
-import * as Digest from "effect/crypto/Digest";
-import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import * as Result from "effect/Result";
 
-import {
-	definePlugin,
-	FlagGroup,
-	InputError,
-	redactCredentials,
-	USER_AGENT,
-} from "@packall/cli-core";
 import type { PlatformFilter } from "@packall/core";
-import { connectTimeoutFor, strictTls } from "@packall/core";
-import { Transport } from "@packall/plugin";
+import { connectTimeoutFor } from "@packall/core";
+import { definePlugin, InputError, FlagGroup, redactCredentials } from "@packall/host/cli";
 import { PypiEcosystem } from "../ecosystem.js";
 import { LockfileFormat } from "../enums/lockfile-format.js";
+import { pypiPlugin as engine } from "../plugin/plugin.js";
 import type { PythonTarget } from "../python.js";
 import {
 	parsePythonTargets,
@@ -22,9 +13,9 @@ import {
 	pythonFallbackWarnings,
 	pythonTargetsAdmitted,
 } from "../python.js";
-import { indexUrlProblem, layer, normalizeIndex } from "../registry.js";
+import { indexUrlProblem } from "../registry.js";
 import type { PypiFileOptions } from "../settings.js";
-import { PypiFileSettings } from "../settings.js";
+import { fileOptionsOf } from "../settings.js";
 import { isWheelPlatformTag } from "../wheel-tags.js";
 
 const { id } = PypiEcosystem;
@@ -42,56 +33,25 @@ const pypiDescriptors = {
 	sdist: {
 		name: "sdist",
 		description:
-			"Bundle a release's sdist where none of its wheels installs, with a warning naming what pip needs to build it. On by default; --no-sdist fails instead",
+			"Bundle a release's sdist where none of its wheels installs, with a warning naming what pip needs to build it. Enabled by default. Disable it to fail when no wheel installs",
 		group: FlagGroup.Selection,
 		type: { _tag: "Boolean", default: true },
 		ecosystem: id,
 	},
 } as const;
 
-/** Reads `--python`, failing naming each value that names no interpreter. */
-const parsePython = (
-	values: ReadonlyArray<string>,
-): Effect.Effect<ReadonlyArray<PythonTarget>, InputError> => {
-	const read = parsePythonTargets(values);
-	return Result.isSuccess(read)
-		? Effect.succeed(read.success)
-		: Effect.fail(
-				new InputError(
-					`Unrecognised --python value(s): ${read.failure.join(", ")}\n` +
-						"  Expected a Python version, a range of them, a CPython tag, or all.\n" +
-						"  e.g. 3.12 · 3.11,3.12 · 3.10-3.13 · cp312 · all",
-				),
-			);
-};
-
-/**
- * What `--file`, and then the lockfile that pins it, said that changes how PyPI
- * resolves the run, where PyPI read them. Each option is the first one says.
- */
-const fileOptionsOf = (fileSettings: ReadonlyArray<unknown> = []): PypiFileOptions => {
-	const said = fileSettings.flatMap((settings) =>
-		settings instanceof PypiFileSettings ? settings.options : [],
-	);
-	return {
-		requiresPython: said.find((options) => options.requiresPython !== undefined)
-			?.requiresPython,
-		constraints: said.find((options) => options.constraints !== undefined)?.constraints,
-		hashes: said.find((options) => options.hashes !== undefined)?.hashes,
-	};
-};
-
 const pythonNote = (
 	values: ReadonlyArray<string>,
 	targets: ReadonlyArray<PythonTarget>,
 	requiresPython: string | undefined,
+	flag: string,
 ): string => {
 	if (values.length > 0) return `python: ${targets.map((target) => target.asked).join(", ")}`;
 	const admitted = pythonTargetsAdmitted(requiresPython)?.map((target) => target.version);
 	const narrowed = admitted !== undefined && admitted.length > 0;
 	const series = narrowed ? admitted : PYTHON_VERSIONS;
 	const from = narrowed ? ` from requires-python ${requiresPython}` : "";
-	return `python: ${series.at(-1)}–${series[0]}${from}, less those a spec's compiled wheels do not serve (--python names them)`;
+	return `python: ${series.at(-1)}–${series[0]}${from}, less those a spec's compiled wheels do not serve (${flag} names them)`;
 };
 
 // The marker variables a platform decides.
@@ -121,7 +81,6 @@ const fileWarnings = (
 	];
 };
 
-/** How `value` is listed among the refused ones, or nothing for an index URL the backend can ask. */
 const refusalOf = (value: string): ReadonlyArray<string> => {
 	const problem = indexUrlProblem(value);
 	if (!problem) return [];
@@ -136,19 +95,26 @@ const refusalOf = (value: string): ReadonlyArray<string> => {
  * Reads PyPI's `--registry` values, and fails naming every one that is not an
  * index URL or that holds credentials, which are listed masked.
  */
-const parseIndexes = (
-	values: ReadonlyArray<string>,
-): Effect.Effect<ReadonlyArray<string>, InputError> => {
+const registryError = (values: readonly string[]) => {
 	const invalid = values.flatMap(refusalOf);
 
 	return invalid.length === 0
-		? Effect.succeed(values.map(normalizeIndex))
-		: Effect.fail(
-				new InputError(
-					`Unrecognised --registry value(s) for ${id}:\n${invalid.join("\n")}\n` +
-						"  Expected the URL of a Simple API index.\n" +
-						`  e.g. ${id}:https://pypi.example/simple/`,
-				),
+		? undefined
+		: new InputError(
+				`Unrecognised --registry value(s) for ${id}:\n${invalid.join("\n")}\n` +
+					"  Expected the URL of a Simple API index.\n" +
+					`  e.g. ${id}:https://pypi.example/simple/`,
+			);
+};
+
+const pythonError = (values: readonly string[]) => {
+	const read = parsePythonTargets(values);
+	return Result.isSuccess(read)
+		? undefined
+		: new InputError(
+				`Unrecognised --python value(s): ${read.failure.map(redactCredentials).join(", ")}\n` +
+					"  Expected a Python version, a range of them, a CPython tag, or all.\n" +
+					"  e.g. 3.12 · 3.11,3.12 · 3.10-3.13 · cp312 · all",
 			);
 };
 
@@ -156,20 +122,6 @@ const unaskedWarning = (index: string, first: string): string =>
 	`--registry ${id}:${redactCredentials(index)} is never asked: ${redactCredentials(first)} is ahead of it. ` +
 	"Pass --registry-fallback to ask it for a package the first does not know.";
 
-/**
- * PyPI, as a command takes it: the rules of `PypiEcosystem`, the Simple API
- * backend `layer` builds, and what a command's help says about PyPI.
- *
- * Its `--registry` values are the indexes to ask: the first, and the ones after
- * it only with `--registry-fallback`. `https://pypi.org/simple/` without any.
- * `--python` names the interpreters a bundle installs into. Without it, a spec
- * installs into every one of `PYTHON_VERSIONS` its compiled wheels serve, as
- * `PypiEcosystem` narrows them. `--platform` names the platforms, which it also
- * takes as wheel platform tags. `--no-sdist` fails a run that would bundle an
- * sdist where no wheel installs. The host supplies `Transport`, which opens the
- * connection, and `Digest`, which checks a sidecar or an sdist against the digest
- * the index gives for it, where it gives one, before it is read.
- */
 export const pypiPlugin = definePlugin({
 	id,
 	descriptors: pypiDescriptors,
@@ -188,52 +140,24 @@ export const pypiPlugin = definePlugin({
 		narrowEnvironments: "name fewer interpreters with --python",
 	},
 	readsPlatform: isWheelPlatformTag,
-	ecosystem: ({ config, flags, platforms, fileSettings }) =>
-		new PypiEcosystem({
-			...fileOptionsOf(fileSettings),
-			// No `--python` leaves `python` absent, which is what lets the ecosystem
-			// narrow the interpreters for each spec. A value that names no
-			// interpreter is refused when the backend is built, which a run that
-			// bundles from PyPI always does first.
-			python:
-				flags.python.length === 0
-					? undefined
-					: Result.getOrElse(parsePythonTargets(flags.python), () => undefined),
-			platforms,
-			dev: !config.prod,
-			sdist: flags.sdist,
-		}),
+	plugin: engine,
+	listErrors: { indexes: registryError, python: pythonError },
+	registrySetting: "indexes",
+	verboseReceiptNotice: "PyPI support is experimental.",
 	preflightTimeoutMs: connectTimeoutFor,
-	backend: ({ config, flags, registries, fileSettings, platforms }) =>
-		Effect.gen(function* () {
-			const python = yield* parsePython(flags.python);
-			const indexes = yield* parseIndexes(registries);
-			const [first, ...rest] = indexes;
-			const transport = yield* Transport;
-			const digest = yield* Digest.Digest;
-
-			const fileOptions = fileOptionsOf(fileSettings);
-			return {
-				warnings: [
-					...(first === undefined || config.registryFallback
-						? []
-						: rest.map((index) => unaskedWarning(index, first))),
-					...fileWarnings(fileOptions, flags.python, platforms),
-				],
-				notes: [pythonNote(flags.python, python, fileOptions.requiresPython)],
-				layer: layer({
-					indexes,
-					requestTimeoutMs: config.timeout,
-					retries: config.retries,
-					headers: { "user-agent": USER_AGENT },
-					skipPreflight: !transport.canProbeRoot,
-					transportFailureVisibility: transport.failureVisibility,
-				}).pipe(
-					Layer.provide(
-						transport.layerFor({ requestTimeoutMs: config.timeout, tls: strictTls }),
-					),
-					Layer.provide(Layer.succeed(Digest.Digest)(digest)),
-				),
-			};
-		}),
+	describe: ({ settings, harness }, files, flag) => {
+		const [first, ...rest] = settings.indexes;
+		const file = fileOptionsOf(files);
+		const targets = settings.python ?? [];
+		const python = targets.map((target) => target.asked);
+		return {
+			warnings: [
+				...(first === undefined || harness.registryFallback
+					? []
+					: rest.map((index) => unaskedWarning(index, first))),
+				...fileWarnings(file, python, harness.platforms),
+			],
+			notes: [pythonNote(python, targets, file.requiresPython, flag("python"))],
+		};
+	},
 });

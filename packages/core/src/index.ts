@@ -154,7 +154,7 @@ export type {
 } from "./resolve.js";
 export { indexPackages, packageKey, resolve } from "./resolve.js";
 
-export type { LockedResolveOptions } from "./locked-resolve.js";
+export type { LockedInput, LockedResolveOptions } from "./locked-resolve.js";
 export { resolveLocked } from "./locked-resolve.js";
 
 export type {
@@ -183,6 +183,7 @@ export {
 	outputEntries,
 	plan,
 	planLocked,
+	planWithLocks,
 	plannedOutputs,
 	prepareResolved,
 	summarize,

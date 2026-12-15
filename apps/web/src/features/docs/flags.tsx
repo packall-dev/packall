@@ -1,8 +1,6 @@
-import { descriptors } from "@packall/cli";
+import { flagDescriptors as flags } from "@packall/cli";
 import type { FlagDescriptor, FlagType, FlagGroup } from "@packall/cli-core";
 import { formatAlias } from "@packall/cli-core";
-
-const flags: ReadonlyArray<FlagDescriptor> = Object.values(descriptors);
 
 type FlagsProps = {
 	readonly group: FlagGroup;
@@ -79,18 +77,17 @@ type DefaultProps = {
 /**
  * What the flag is when it is absent.
  *
- * `TextList`, `FileList` and `File` have none to state — absent means an empty
+ * Lists and `File` have none to state — absent means an empty
  * list or "not given" — and neither does an optional flag, where absent is a third
  * answer the description already explains (`--force` is the case that matters).
  */
 function Default(props: DefaultProps) {
 	const { type } = props;
 
-	if (type._tag === "TextList" || type._tag === "FileList" || type._tag === "File") return null;
 	if (type._tag === "Choice") {
 		return <span className={"text-fd-foreground"}>{` (${type.choices.join(" · ")})`}</span>;
 	}
-	if (type.default === undefined) return null;
+	if (!("default" in type) || type.default === undefined) return null;
 
 	return <span className={"text-fd-foreground"}>{` (default: ${String(type.default)})`}</span>;
 }

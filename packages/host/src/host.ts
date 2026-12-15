@@ -178,6 +178,10 @@ function hostFeaturesOf(features: readonly string[] = []) {
  * the registration's aliases and experimental flag. Repeating a name, alias or
  * override throws, even when the two plugins are the same.
  *
+ * Use `resolveConfig` for user input. It validates every source, including
+ * unknown keys and plugin validators, with redacted, source-specific errors.
+ * The input schema alone describes the encoded shape.
+ *
  * Call `inspect` to preview routing and approvals from in-memory data. Even
  * blocked requests return a report. No plugin hooks, validators or I/O run.
  * Run the Effect returned by `bundle` to resolve and write the selected packages.

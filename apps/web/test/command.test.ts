@@ -23,6 +23,7 @@ import {
 	ecosystemsOf,
 	isEnabled,
 	lockfileModesOf,
+	setFlags,
 	toArgv,
 	toDisplay,
 } from "../src/features/runner/command";
@@ -310,7 +311,11 @@ describe("appliesIn", () => {
 		const state = stateOf(["react"], { python: ["3.12"], sdist: false });
 
 		expect.soft(appliesIn(descriptors.python, ecosystemsOf(state))).toBe(false);
-		expect.soft(toArgv(state)).toEqual(["react", "--python", "3.12", "--no-sdist"]);
+		expect.soft(toArgv(state)).toEqual(["react", "--pypi:python", "3.12", "--no-pypi:sdist"]);
+		expect(setFlags(state).map(({ label }) => label)).toEqual([
+			"--pypi:python 3.12",
+			"--no-pypi:sdist",
+		]);
 	});
 });
 

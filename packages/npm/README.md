@@ -31,8 +31,8 @@ with `@packall/npm` in imports and `package.json`. Every export of `.` and `/nod
 
 `@packall/npm/command` is what a packall command needs from npm: `npmPlugin`, its flags as
 `npmDescriptors`, `Npmrc` and `npmbCommand`. Build a command of your own with `makeBundleCommand`
-from `@packall/cli-core`. The main entry point, `/plugin` and `/node` load nothing from
-`@packall/cli-core`, so a program that only talks to a registry or runs through `@packall/host`
+from `@packall/host/cli`. The main entry point, `/plugin` and `/node` load nothing from
+`@packall/host/cli`, so a program that only talks to a registry or runs through `@packall/host`
 does not load the CLI.
 
 ## Parse npm specs

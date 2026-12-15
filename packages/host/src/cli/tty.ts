@@ -31,6 +31,8 @@ export declare namespace Tty {
 		/** Reports a failed run, with the error's `_tag` if it has one. */
 		readonly exit: (code: number, tag?: string) => void;
 		readonly cwd: string;
+		readonly userConfigDir?: string | undefined;
+		readonly homeDir?: string | undefined;
 		/**
 		 * Path semantics for this host. Windows-aware on Node, posix in a browser.
 		 *

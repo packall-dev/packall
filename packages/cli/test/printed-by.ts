@@ -10,9 +10,9 @@ import * as Path from "effect/Path";
 import * as Queue from "effect/Queue";
 import * as Terminal from "effect/Terminal";
 
-import type { BundleCommand } from "@packall/cli-core";
-import { layerPresenter } from "@packall/cli-core";
 import { layerArchiver } from "@packall/core/node";
+import type { BundleCommand } from "@packall/host/cli";
+import { layerPresenter } from "@packall/host/cli";
 import { Tty } from "@packall/host/cli";
 
 const nodePath = Effect.runSync(

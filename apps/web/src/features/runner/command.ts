@@ -89,9 +89,8 @@ export const flagEntries = entriesOf<FlagDescriptor>(descriptors);
 
 const defaultOf = (descriptor: FlagDescriptor): unknown => {
 	const { type } = descriptor;
-	if (type._tag === "TextList" || type._tag === "FileList") return [];
 	if (type._tag === "Choice" || type._tag === "File") return undefined;
-	return type.default;
+	return "default" in type ? type.default : [];
 };
 
 /**
@@ -116,7 +115,7 @@ export const toArgv = (state: CommandState): ReadonlyArray<string> => {
 	);
 
 	for (const [key, descriptor] of flagEntries) {
-		argv.push(...argsFor(descriptor, state.values[key]));
+		argv.push(...argsFor(descriptor, state.values[key], state.values.ecosystem));
 	}
 
 	return argv;
@@ -129,9 +128,18 @@ export const toArgv = (state: CommandState): ReadonlyArray<string> => {
  * hides the two that were actually chosen, and the reason to show the command
  * at all is that somebody can read it.
  */
-const argsFor = (descriptor: FlagDescriptor, value: unknown): ReadonlyArray<string> => {
-	const flag = `--${descriptor.name}`;
-	const negated = `--no-${descriptor.name}`;
+const argsFor = (
+	descriptor: FlagDescriptor,
+	value: unknown,
+	ecosystem: FlagValues["ecosystem"],
+): ReadonlyArray<string> => {
+	const owner = descriptor.ecosystem;
+	const name =
+		owner && owner !== (ecosystem ?? bundleCommandInput.default)
+			? owner + ":" + descriptor.name
+			: descriptor.name;
+	const flag = `--${name}`;
+	const negated = `--no-${name}`;
 
 	if (descriptor.type._tag === "TextList" || descriptor.type._tag === "FileList") {
 		if (!Array.isArray(value)) return [];
@@ -161,7 +169,7 @@ export const setFlags = (
 	state: CommandState,
 ): ReadonlyArray<{ readonly key: FlagKey; readonly label: string }> =>
 	flagEntries.flatMap(([key, descriptor]) => {
-		const args = argsFor(descriptor, state.values[key]);
+		const args = argsFor(descriptor, state.values[key], state.values.ecosystem);
 
 		return args.length === 0 ? [] : [{ key, label: args.join(" ") }];
 	});

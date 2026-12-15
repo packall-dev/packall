@@ -10,6 +10,7 @@ import { Plugin, Setting } from "@packall/plugin";
 import { ConfigError, requestOptionError, discoverTargets, readJsonFile } from "./config-files.js";
 import type { ConfigIssue, ConfigRequest, FileTarget } from "./config-files.js";
 import { redactDiagnostic } from "./events.js";
+import { MAX_TIMEOUT_MS } from "./limits.js";
 import type { Registration } from "./routing.js";
 
 const namePart = "[a-z][a-z0-9]*(?:-[a-z0-9]+)*";
@@ -19,7 +20,10 @@ const ExperimentalPolicySchema = Schema.Literals(["warn", "deny"]);
 const ExperimentalSelectorSchema = Schema.String.check(
 	Schema.isPattern(experimentalSelectorPattern),
 );
-const PositiveTimeoutSchema = Schema.Int.check(Schema.isGreaterThanOrEqualTo(1));
+const PositiveTimeoutSchema = Schema.Int.check(
+	Schema.isGreaterThanOrEqualTo(1),
+	Schema.isLessThanOrEqualTo(MAX_TIMEOUT_MS),
+);
 
 /** The winning origin of a resolved setting value.
  * @since next
@@ -228,7 +232,8 @@ function formatFieldPath(segments: ReadonlyArray<PropertyKey>): string {
 	let text = "";
 	for (const key of segments) {
 		if (typeof key === "number") text += `[${key}]`;
-		else text += text === "" ? String(key) : `.${String(key)}`;
+		else if (/^[a-zA-Z_$][\w$-]*$/.test(String(key))) text += (text ? "." : "") + String(key);
+		else text += "[" + JSON.stringify(String(key)) + "]";
 	}
 	return text === "" ? "(root)" : text;
 }

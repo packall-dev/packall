@@ -7,8 +7,8 @@ The layers a host supplies to packall's plugins, and the inputs it gives each on
   in memory. `projectRunInputs` decodes one registration's settings and pairs them
   with the harness options every plugin shares.
 - `@packall/host/browser`: `layerTransport`, the `fetch` transport for a page.
-- `@packall/host/cli`: `Tty`, the service a command reads its terminal through.
-- `@packall/host/node`: `layerTransport` and `layerTty`, for a socket and a terminal.
+- `@packall/host/cli`: `makeBundleCommand`, `runCommand`, prompts, presenters and `Tty`.
+- `@packall/host/node`: `main`, `layerTransport` and `layerTty` for Node.
 
 The main entry point, `/browser` and `/cli` import no `node:` module, so a browser loads all
 three.
