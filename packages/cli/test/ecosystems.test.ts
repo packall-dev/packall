@@ -2223,6 +2223,19 @@ describe("host routing and configuration", () => {
 			expect(noticesIn(result.stderr)).toBe(1);
 		}
 	});
+	it("replays a selector overriding a retired approval even when no gate is used", async () => {
+		const config = await write("team.json", JSON.stringify({ experimental: ["retired"] }));
+		const { line } = await replay([
+			"ms",
+			"--config",
+			config,
+			"--experimental",
+			"pypi",
+			"--experimental-strict",
+		]);
+		expect(line).toContain("--experimental pypi");
+		expect(line).toContain("--experimental-strict");
+	});
 	it("withholds a replacement command for a masked selector", async () => {
 		const result = await runAsTyped(bundleCommand, [
 			"--experimental",

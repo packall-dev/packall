@@ -26,7 +26,7 @@ import {
 import { commandDescription } from "./help.js";
 import type { BundleCommandInput, RequirementsOf } from "./plugin.js";
 import { experimentalCatalog, helpOf, invokedExperimental } from "./plugin.js";
-import { FileFlags } from "./presenter.js";
+import { FlagDiagnostics } from "./presenter.js";
 import { run } from "./run.js";
 import { settingsFor } from "./settings.js";
 import type { Tty } from "./tty.js";
@@ -120,7 +120,7 @@ export const makeBundleCommand = <const Input extends BundleCommandInput<unknown
 				? " Flat options target this ecosystem."
 				: ` ${input.name} [flags] <spec...> is shorthand for ${input.name} pack. Use pack for a package named pack or plugin. Flat plugin options target the default selected by -e. --prod and --platform are shared.`),
 	);
-	const files = Command.annotate(FileFlags, surface.settings.files);
+	const diagnostics = Command.annotate(FlagDiagnostics, surface.settings.diagnostics);
 	const metadata = Command.annotate(VisibleFlags, descriptors);
 	const version = Command.annotate(ToolVersion, input.toolVersion);
 	const handle = (parsed: Parsed) => run<RequirementsOf<Input>>(parsed, input, surface);
@@ -133,13 +133,13 @@ export const makeBundleCommand = <const Input extends BundleCommandInput<unknown
 				experimentalStrict: false,
 				experimentalPolicy: Option.none(),
 			}),
-		).pipe(describe, files, metadata, version);
+		).pipe(describe, diagnostics, metadata, version);
 	}
 	const options = { ...mixed, ...flags };
-	const pack = Command.make("pack", options, handle).pipe(describe, files, metadata);
+	const pack = Command.make("pack", options, handle).pipe(describe, diagnostics, metadata);
 	return Command.make(input.name, options, handle).pipe(
 		describe,
-		files,
+		diagnostics,
 		metadata,
 		version,
 		Command.withSubcommands([pack, discovery(surface.settings, surface.gated)]),

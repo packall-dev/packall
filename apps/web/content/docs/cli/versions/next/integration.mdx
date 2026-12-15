@@ -82,8 +82,8 @@ const mirror = makeBundleCommand({ name: "mirror", toolVersion: "1.0.0", ecosyst
 ```
 
 Add a `default`, the id of the plugin a spec with no prefix belongs to, and the command
-takes `--ecosystem`. `packall` has npm's and PyPI's, with npm as the `default`. A run
-builds the registry backend of each ecosystem its specs name, and the default's when it reads a
-lockfile, and no other.
+takes `--ecosystem`. `packall` defaults to npm. Each spec and lockfile selects its own
+ecosystem's registry backend. A run with only a PyPI lockfile opens the PyPI backend and
+leaves npm's unopened.
 [`EcosystemPlugin`](/docs/host/versions/next/api/cli#ecosystemplugin) lists what a plugin supplies, and
 [`definePlugin`](/docs/host/versions/next/api/cli#defineplugin) builds one.

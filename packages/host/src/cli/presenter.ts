@@ -47,9 +47,17 @@ const requested = (args: ReadonlyArray<string>, name: string, fallback = false) 
  */
 export const jsonRequested = (args: ReadonlyArray<string>): boolean => requested(args, "json");
 
-export const FileFlags = Context.Reference<ReadonlySet<string>>("@packall/host/FileFlags", {
-	defaultValue: () => new Set(),
-});
+export type DiagnosticPolicy = {
+	readonly files: ReadonlySet<string>;
+	readonly secrets: ReadonlySet<string>;
+};
+
+export const FlagDiagnostics = Context.Reference<DiagnosticPolicy>(
+	"@packall/host/FlagDiagnostics",
+	{
+		defaultValue: () => ({ files: new Set(), secrets: new Set() }),
+	},
+);
 
 // A slashless FTP URL can also be a local filename. Hide it when it carries
 // userinfo, a query or a fragment, while keeping names like ftp:notes.txt.
@@ -58,18 +66,27 @@ const containsUrl = (value: string) =>
 		value.replaceAll(/[\t\n\r]/g, ""),
 	);
 
-const safeDiagnostic = (error: CliError.NonShowHelpErrors, fileFlags: ReadonlySet<string>) => {
+const safeDiagnostic = (error: CliError.NonShowHelpErrors, policy: DiagnosticPolicy) => {
 	if (error._tag === "UnrecognizedOption" && containsUrl(error.option)) {
 		return new CliError.UnrecognizedOption({ ...error, option: "<redacted>" });
 	}
-	if (error._tag !== "InvalidValue" || !containsUrl(error.value)) return error;
+	if (error._tag !== "InvalidValue") return error;
+	// A validator may quote the rejected value again in its expectation.
+	if (error.kind === "flag" && policy.secrets.has(error.option))
+		return new CliError.InvalidValue({
+			kind: error.kind,
+			option: error.option,
+			value: "<redacted>",
+			expected: "a valid value for this setting",
+		});
+	if (!containsUrl(error.value)) return error;
 	// File errors repeat the URL as an absolute path. Normalization can
 	// change separators or remove whole segments, so omit both copies.
 	return new CliError.InvalidValue({
 		kind: error.kind,
 		option: error.option,
 		value: "<redacted>",
-		expected: fileFlags.has(error.option) ? "a local file path" : redactText(error.expected),
+		expected: policy.files.has(error.option) ? "a local file path" : redactText(error.expected),
 	});
 };
 
@@ -90,9 +107,9 @@ const unavailableWizard = GlobalFlag.Action({
  * Presents the parser's answers to `args`. A run that cannot be parsed writes
  * its help and then the error block to stderr, styled for that stream, and
  * nothing to stdout. With `--json`, it writes one failure document to stderr
- * instead. Both formats omit URLs rejected by file flags, including those
- * supplied by ecosystem plugins. The wizard requires a terminal that can ask
- * questions and redraw them.
+ * instead. Both formats omit rejected secret values and URLs rejected by
+ * file flags, including those supplied by ecosystem plugins. The wizard
+ * requires a terminal that can ask questions and redraw them.
  */
 export const layerPresenter = (args: ReadonlyArray<string>): Layer.Layer<never, never, Tty> =>
 	Layer.unwrap(
@@ -129,10 +146,8 @@ export const layerPresenter = (args: ReadonlyArray<string>): Layer.Layer<never, 
 						if (event._tag !== "InvalidInvocation") {
 							return CliOutput.defaultPresenter.present(event);
 						}
-						const fileFlags = Context.get(event.helpDoc.annotations, FileFlags);
-						const errors = event.errors.map((error) =>
-							safeDiagnostic(error, fileFlags),
-						);
+						const policy = Context.get(event.helpDoc.annotations, FlagDiagnostics);
+						const errors = event.errors.map((error) => safeDiagnostic(error, policy));
 						if (!json) {
 							return Effect.andThen(
 								Console.error(diagnostics.formatHelpDoc(event.helpDoc)),

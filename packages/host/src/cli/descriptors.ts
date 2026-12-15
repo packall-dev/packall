@@ -460,11 +460,9 @@ export const experimentalDescriptorsFor = (features: ReadonlyArray<string>) =>
 			name: "experimental",
 			metavar: "FEATURE",
 			description:
-				'Approve a feature, "*" or "pypi:*". Repeatable. ' +
-				(features.length === 0
-					? "Nothing is experimental in this version"
-					: `Experimental in this version: ${features.join(", ")}`) +
-				". Any other name warns",
+				features[0] === undefined
+					? 'Approve a feature or "*". Repeatable. Nothing is experimental in this version. Any other name warns'
+					: `Approve a feature, "*" or "${features[0].split(":")[0]}:*". Repeatable. Experimental in this version: ${features.join(", ")}. Any other name warns`,
 			group: FlagGroup.Other,
 			type: { _tag: "TextList" },
 		},

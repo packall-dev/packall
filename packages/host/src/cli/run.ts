@@ -402,6 +402,7 @@ const bundle = <R>(
 				selection.report,
 				configured.explicitSelectors,
 				configured.maskedSelector,
+				configured.resolved.layers,
 			);
 			tty.write(
 				toText({

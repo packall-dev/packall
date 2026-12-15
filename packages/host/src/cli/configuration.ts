@@ -60,14 +60,11 @@ function settingArguments(
 	tty: Tty.Service,
 ) {
 	const values = Array.isArray(value) ? value : [value];
-	return values.flatMap((item) =>
-		typeof item === "boolean"
-			? [item ? "--" + key : "--no-" + key]
-			: [
-					"--" + key,
-					path ? relativeToCwd(String(item), tty) : redactCredentials(String(item)),
-				],
-	);
+	return values.flatMap((item) => {
+		if (typeof item === "boolean") return [item ? "--" + key : "--no-" + key];
+		const text = path ? relativeToCwd(String(item), tty) : redactCredentials(String(item));
+		return text.startsWith("-") ? [`--${key}=${text}`] : ["--" + key, text];
+	});
 }
 
 // A registry override for an unused ecosystem is reported, never opened.

@@ -348,6 +348,32 @@ describe("a command built from two plugins", () => {
 			});
 		},
 	);
+	it.each(["leftb", "both"])(
+		"keeps a flag-shaped setting value attached in %s replay",
+		async (program) => {
+			const seen: unknown[] = [];
+			const left = custom("left", seen, { word: Setting.String });
+			const fixed = {
+				name: "leftb",
+				toolVersion: "1",
+				ecosystems: [left],
+				companion: "both",
+			} as const;
+			const { input } = plugins();
+			const mixed = { ...input, ecosystems: [left, input.ecosystems[1]] } as const;
+			const text = await runWith(fixed, ["x", "--word=--force", "--dry-run"]);
+			const command = program === "leftb" ? fixed : mixed;
+			const line = text
+				.split("\n")
+				.map((part) => part.trim())
+				.find((part) => part.startsWith(program + " "));
+			expect(line).toContain("word=--force");
+			const args = (line ?? "").replaceAll('"', "").split(" ").slice(1);
+			seen.length = 0;
+			expect(await runWith(command, [...args, "--dry-run"])).toContain("resolved 1 package");
+			expect(seen.at(-1)).toMatchObject({ word: "--force" });
+		},
+	);
 	it("qualifies a fixed switch when its companion needs a value for the same name", async () => {
 		const seen: unknown[] = [];
 		const left = custom("left", seen, { depth: Setting.Boolean });
@@ -383,6 +409,42 @@ describe("a command built from two plugins", () => {
 		expect(output).toMatch(/TypeError: left.credentials must be a non-secret string list/);
 		expect(seen).toEqual([]);
 	});
+	describe.each(["text", "json"])("parser diagnostics in %s", (format) => {
+		const flags = format === "json" ? ["--json"] : [];
+		const fixture = () => {
+			const seen: unknown[] = [];
+			const left = custom("left", seen, {
+				pin: Setting.Int.pipe(Setting.secret),
+				key: Setting.String.pipe(Setting.path, Setting.secret),
+				count: Setting.Int,
+			});
+			const { input } = plugins();
+			const mixed = { ...input, ecosystems: [left, input.ecosystems[1]] } as const;
+			return { seen, mixed };
+		};
+		it.each(["pin", "left:pin", "key", "left:key"])(
+			"conceals the rejected --%s value and expectation",
+			async (name) => {
+				const { seen, mixed } = fixture();
+				const args = ["x", "--" + name, "private-marker.invalid", ...flags];
+				const shorthand = await runWith(mixed, args);
+				const pack = await runWith(mixed, ["pack", ...args]);
+				for (const text of [shorthand, pack]) {
+					expect(text).not.toContain("private-marker");
+					expect(text).toContain("<redacted>");
+					const message = format === "json" ? JSON.parse(text).error.message : text;
+					expect(message).toContain("--" + name);
+					expect(message).toContain("a valid value for this setting");
+				}
+				expect(seen).toEqual([]);
+			},
+		);
+		it("keeps the rejected value for a public flag", async () => {
+			const { mixed } = fixture();
+			const text = await runWith(mixed, ["x", "--count", "public-marker", ...flags]);
+			expect(text).toContain("public-marker");
+		});
+	});
 	it("lists setting features without gating their whole registration", async () => {
 		const { input, right } = plugins(true);
 		const text = await runWith(input, [
@@ -395,9 +457,10 @@ describe("a command built from two plugins", () => {
 		]);
 		expect.soft(text).toContain("Experimental in this version: right:preview.");
 		expect.soft(text).toContain("right:preview support is experimental");
-		expect
-			.soft(await runWith(input, ["--help"]))
-			.toContain("Experimental in this version: right:preview");
+		const help = await runWith(input, ["--help"]);
+		expect.soft(help).toContain("Experimental in this version: right:preview");
+		expect.soft(help).toContain('"right:*"');
+		expect.soft(help).not.toContain("pypi:*");
 		expect(
 			JSON.parse(await runWith(input, ["plugin", "show", "right", "--json"])),
 		).toMatchObject({ experimental: false, features: [{ id: "right:preview" }] });
@@ -415,6 +478,10 @@ describe("a command built from two plugins", () => {
 		const directory = await mkdtemp(join(tmpdir(), "packall-fixed-"));
 		onTestFinished(() => rm(directory, { recursive: true, force: true }));
 		const path = join(directory, "team.json").replaceAll("\\", "/");
+		await writeFile(path, JSON.stringify({ experimentalPolicy: "deny" }));
+		const denied = await runWith(fixed, ["--config", path, "--depth", "1", "x", "--dry-run"]);
+		expect.soft(denied).toContain('Add "right:preview" to the experimental array');
+		expect.soft(denied).not.toContain("--experimental");
 		await writeFile(
 			path,
 			JSON.stringify({ experimental: ["right:preview"], experimentalPolicy: "deny" }),

@@ -8,6 +8,7 @@ import { FlagGroup, type FlagDescriptor, type FlagDescriptors } from "./descript
 import { common } from "./flags.js";
 import { InputError } from "./input/input-error.js";
 import type { BundleCommandInput, EcosystemPlugin } from "./plugin.js";
+import type { DiagnosticPolicy } from "./presenter.js";
 
 export type FileInput = {
 	readonly file?: string | undefined;
@@ -64,7 +65,7 @@ type Owners = Map<string, Setting.Description>;
 type Settings = {
 	readonly descriptors: readonly FlagDescriptor[];
 	readonly flags: Record<string, Flag.Flag<unknown>>;
-	readonly files: ReadonlySet<string>;
+	readonly diagnostics: DiagnosticPolicy;
 	readonly options: readonly Registration[];
 	readonly aliases: ReadonlyMap<string, Owners>;
 	readonly names: ReadonlyMap<string, string>;
@@ -201,7 +202,10 @@ export function settingsFor(
 	// Overrides appear in public diagnostics and are always parsed as a repeated string.
 	for (const entry of input.ecosystems) validateRegistry(entry);
 	const aliases = aliasOwners(input, harness);
+	const secrets = new Set<string>();
 	for (const [name, owners] of aliases) {
+		// Parsing can fail before the command knows which registration owns a flat flag.
+		if ([...owners.values()].some((option) => option.secret)) secrets.add(name);
 		const parser = aliasFlag(name, owners);
 		if (!parser) aliases.delete(name);
 		flags[name] = Flag.withHidden(parser ?? ambiguousAlias(name, owners));
@@ -246,6 +250,7 @@ export function settingsFor(
 				throw new TypeError(`Duplicate option --${qualified}`);
 			flags[qualified] = settingFlag(qualified, option, descriptor);
 			const flat = aliases.has(name);
+			if (option.secret) secrets.add(qualified);
 			if (option.path) {
 				files.add(qualified);
 				if (flat) files.add(name);
@@ -263,7 +268,7 @@ export function settingsFor(
 		)
 			throw new TypeError(`--no-${name} conflicts with the negative spelling of --${name}.`);
 	}
-	return { flags, files, options, aliases, descriptors, names };
+	return { flags, diagnostics: { files, secrets }, options, aliases, descriptors, names };
 }
 
 type Parsed = {

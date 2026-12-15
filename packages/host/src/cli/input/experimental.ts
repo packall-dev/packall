@@ -1,5 +1,6 @@
 import * as Effect from "effect/Effect";
 
+import type { ConfigLayer } from "../../config.js";
 import type { Inspection } from "../../inspection.js";
 import { redactCredentials } from "../format.js";
 import { allOf } from "../help.js";
@@ -56,20 +57,22 @@ export const selectorsOf = (values: readonly string[], features: readonly string
 	return { masked, names: [...new Set(names)] };
 };
 
-// A CLI selector list replaces the file list. Removing an unknown selector
-// can turn a warning into an approval when the command is repeated.
+// Dropping a CLI replacement can restore a stale selector from a file
+// even when the current run needs no experimental features.
 export function replayApprovals(
 	report: Inspection,
 	explicit: readonly string[] | undefined,
 	masked: boolean,
+	layers: readonly ConfigLayer[],
 ) {
 	if (masked || explicit?.length === 0) return { repeatOriginal: true, experimental: [] };
 	const required = report.required.filter((id) => report.approved.includes(id));
 	if (
 		explicit &&
-		report.diagnostics.some(
-			(d) => d.code === "unknown_experimental" || d.code === "experimental_use",
-		)
+		(layers.some((layer) => Object.hasOwn(layer.harness, "experimental")) ||
+			report.diagnostics.some(
+				(d) => d.code === "unknown_experimental" || d.code === "experimental_use",
+			))
 	)
 		return { experimental: explicit };
 	return { experimental: required };
@@ -97,11 +100,14 @@ export function approvals(
 	const label = (id: string) => command.ecosystems.find((e) => e.id === id)?.help.name ?? id;
 	if (missing.length > 0) {
 		const names = allOf(missing.map(label));
-		const flags = missing.map((id) => "--experimental " + id).join(" ");
+		const guidance =
+			command.default === undefined
+				? `Add ${allOf(missing.map((id) => JSON.stringify(id)))} to the experimental array in your configuration file.`
+				: `Pass ${missing.map((id) => "--experimental " + id).join(" ")} to bundle from ${names}.`;
 		return Effect.fail(
 			new ExperimentalNotEnabledError(
 				missing,
-				`${names} ${missing.length === 1 ? "is" : "are"} experimental, and this run bundles from ${missing.length === 1 ? "it" : "them"}.\n  Pass ${flags} to bundle from ${names}.`,
+				`${names} ${missing.length === 1 ? "is" : "are"} experimental, and this run bundles from ${missing.length === 1 ? "it" : "them"}.\n  ${guidance}`,
 			),
 		);
 	}
