@@ -21,6 +21,11 @@ function report(json: boolean) {
 		});
 }
 
+function initResult(json: boolean, written: boolean) {
+	if (json) return JSON.stringify({ ok: true, written }) + "\n";
+	return written ? "Created configuration.\n" : "Configuration unchanged.\n";
+}
+
 export function configCommand(
 	surface: Surface,
 	flags: ReturnType<typeof sharedFlagsFor>,
@@ -94,13 +99,7 @@ export function configCommand(
 						),
 						Effect.flatMap((plan) => plan.write({ $schema })),
 					));
-				tty.writeOut(
-					args.json
-						? JSON.stringify({ ok: true, written }) + "\n"
-						: written
-							? "Created configuration.\n"
-							: "Configuration unchanged.\n",
-				);
+				tty.writeOut(initResult(args.json, written));
 			}).pipe(Effect.catch(report(args.json))),
 	);
 	return Command.make("config").pipe(

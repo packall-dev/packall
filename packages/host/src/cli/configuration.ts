@@ -40,8 +40,15 @@ function explain(error: ConfigError, command: BundleCommandInput<unknown>, flags
 function echoFlags(parsed: Parsed, flags: RoutedFlags, tty: Tty.Service, companion = false) {
 	const configPath = Option.getOrUndefined(parsed.config);
 	const echo: string[] = [];
+	let masked = false;
+	const render = (item: string, path = false) => {
+		const rendered = path ? relativeToCwd(item, tty) : item;
+		if (safeConfigText(rendered)) return rendered;
+		masked = true;
+		return "<redacted>";
+	};
 	if (configPath !== undefined)
-		echo.push(...settingArguments("config", configPath, (item) => relativeToCwd(item, tty)));
+		echo.push(...settingArguments("config", configPath, (item) => render(item, true)));
 	if (parsed.noConfig) echo.push("--no-config");
 	if (Option.contains(parsed.prod, false)) echo.push("--no-prod");
 	if (Option.contains(parsed.registryFallback, false)) echo.push("--no-registry-fallback");
@@ -49,25 +56,22 @@ function echoFlags(parsed: Parsed, flags: RoutedFlags, tty: Tty.Service, compani
 		echo.push("--experimental-policy", parsed.experimentalPolicy.value);
 	if (parsed.experimentalStrict) echo.push("--experimental-strict");
 	// A companion can compose other plugins that make even a working flat alias ambiguous.
-	let masked = configPath !== undefined && !safeConfigText(configPath);
 	for (const { key, qualified, value, path } of flags.echo)
 		echo.push(
-			...settingArguments(companion ? qualified : key, value, (item) => {
-				const rendered = path ? relativeToCwd(item, tty) : item;
-				if (safeConfigText(rendered)) return rendered;
-				masked = true;
-				return "<redacted>";
-			}),
+			...settingArguments(companion ? qualified : key, value, (item) => render(item, path)),
 		);
 	return { echo, masked };
 }
 
 // A registry override for an unused ecosystem is reported, never opened.
 function omitUnusedRegistries(
+	parsed: Parsed,
 	flags: RoutedFlags,
 	command: BundleCommandInput<unknown>,
 	named: ReadonlySet<string>,
 ) {
+	// Inspection and saving include explicit overrides even for inactive registrations.
+	if (parsed.specFile.length || parsed.printConfig || Option.isSome(parsed.saveConfig)) return;
 	for (const { id, registrySetting } of command.ecosystems) {
 		const own = flags.plugins[id];
 		if (own && registrySetting && !named.has(id) && !flags.files.has(id))
@@ -92,8 +96,7 @@ export function configure(
 		const primary = routes.default ?? host.default;
 		const flags = yield* routeFlags(settings, parsed, primary);
 		const named = new Set(routes.routes.map((route) => route.registration));
-		if (!parsed.specFile.length && !parsed.printConfig && Option.isNone(parsed.saveConfig))
-			omitUnusedRegistries(flags, command, named);
+		omitUnusedRegistries(parsed, flags, command, named);
 		// A spec list or a file whose reader is unknown may need any registration.
 		const candidates =
 			parsed.specFile.length || flags.files.size ? undefined : new Set([primary, ...named]);

@@ -37,7 +37,7 @@ function rebase(view: Destination, value: unknown) {
 	return Array.isArray(value) ? value.map(relative) : relative(value);
 }
 
-export function configOutput(resolved: ResolvedConfig, { host }: Surface, view: View) {
+function redactions(resolved: ResolvedConfig, host: Surface["host"]) {
 	const secrets = secretValues();
 	for (const { name, plugin } of host.registrations) {
 		secrets.remember(plugin.settings, {});
@@ -47,25 +47,46 @@ export function configOutput(resolved: ResolvedConfig, { host }: Surface, view: 
 	}
 	const safe = (value: unknown) =>
 		typeof value !== "string" || (safeConfigText(value) && !secrets.contains(value));
+	const path = (value: string) => (safe(value) ? value : "<redacted>");
+	return {
+		path,
+		schema: (uri: string | undefined) =>
+			uri !== undefined && safeSchemaReference(uri) && !secrets.contains(uri)
+				? uri
+				: undefined,
+		origin: (source: ConfigOrigin) =>
+			"path" in source ? { ...source, path: path(source.path) } : source,
+		// A list replaces the whole lower layer. Dropping individual entries changes its meaning.
+		safe: (value: unknown) => (Array.isArray(value) ? value.every(safe) : safe(value)),
+	};
+}
+
+function schemaReference(resolved: ResolvedConfig, view: View) {
+	if (typeof view === "string") return resolved.schema;
+	return resolved.layers.find((layer) => layer.kind !== "user")?.schema ?? view.schemaUri;
+}
+
+export function configOutput(resolved: ResolvedConfig, { host }: Surface, view: View) {
+	const redact = redactions(resolved, host);
 	const saving = typeof view !== "string";
+	function serialize(value: unknown, field?: Setting.Field) {
+		if (!redact.safe(value)) return saving ? undefined : "<redacted>";
+		return saving && field?.path ? rebase(view, value) : value;
+	}
 	function project(
 		values: Readonly<Record<string, unknown>>,
 		sources: Readonly<Record<string, ConfigOrigin>>,
-		fields?: Setting.Fields,
+		fields: Setting.Fields = {},
 	) {
 		const result: Record<string, unknown> = Object.create(null);
 		const origins: Record<string, ConfigOrigin> = Object.create(null);
 		for (const [name, source] of Object.entries(sources)) {
-			const field = fields?.[name];
+			const field = fields[name];
 			if (!include(view, source) || field?.secret) continue;
-			const value = values[name];
-			// A list replaces the whole lower layer. Dropping individual entries changes its meaning.
-			if (!(Array.isArray(value) ? value.every(safe) : safe(value))) {
-				if (saving) continue;
-				result[name] = "<redacted>";
-			} else result[name] = saving && field?.path ? rebase(view, value) : value;
-			origins[name] =
-				"path" in source && !safe(source.path) ? { ...source, path: "<redacted>" } : source;
+			const value = serialize(values[name], field);
+			if (value === undefined) continue;
+			result[name] = value;
+			origins[name] = redact.origin(source);
 		}
 		return { result, origins };
 	}
@@ -82,13 +103,7 @@ export function configOutput(resolved: ResolvedConfig, { host }: Surface, view: 
 		plugins[name] = group.result;
 		origins[name] = group.origins;
 	}
-	const reference = saving
-		? (resolved.layers.find((layer) => layer.kind !== "user")?.schema ?? view.schemaUri)
-		: resolved.schema;
-	const $schema =
-		reference !== undefined && safeSchemaReference(reference) && !secrets.contains(reference)
-			? reference
-			: undefined;
+	const $schema = redact.schema(schemaReference(resolved, view));
 	if (saving)
 		return { $schema, ...harness.result, ...(Object.keys(plugins).length ? { plugins } : {}) };
 	return {
@@ -98,7 +113,7 @@ export function configOutput(resolved: ResolvedConfig, { host }: Surface, view: 
 		sources: { harness: harness.origins, plugins: origins },
 		layers: resolved.layers.map(({ kind, path }) => ({
 			kind,
-			path: safe(path) ? path : "<redacted>",
+			path: redact.path(path),
 		})),
 	};
 }
