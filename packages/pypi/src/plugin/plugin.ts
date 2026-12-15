@@ -10,20 +10,32 @@ import { strictTls } from "@packall/core";
 import { Plugin, Setting, Transport } from "@packall/plugin";
 import manifest from "../../package.json" with { type: "json" };
 import { PypiEcosystem } from "../ecosystem.js";
+import { LockfileFormat } from "../enums/lockfile-format.js";
 import { REQUIREMENTS_FORMAT } from "../input-file.js";
 import type { PythonTarget } from "../python.js";
-import { parsePythonTargets, PYTHON_VERSIONS } from "../python.js";
+import { parsePythonTargets, PYTHON_VERSIONS, pythonFallbackWarnings } from "../python.js";
 import { DEFAULT_INDEX, indexUrlProblem, make, normalizeIndex } from "../registry.js";
 import { PypiFileSettings } from "../settings.js";
 
-function lockOptions(lockfile: LockedTree | undefined) {
+function lockSettings(lockfile: LockedTree | undefined) {
 	if (!lockfile) return;
 	const settings = "settings" in lockfile ? lockfile.settings : undefined;
 	if (settings !== undefined && !(settings instanceof PypiFileSettings))
 		throw new TypeError("Unrecognized PyPI lock settings");
 	if (lockfile.format === REQUIREMENTS_FORMAT && !settings?.options.hashes?.size)
 		throw new TypeError("Missing hashes for locked requirements");
-	return settings?.options;
+	return settings;
+}
+
+function selectLock(
+	lockfile: LockedTree,
+	file: PypiFileSettings | undefined,
+	prod: boolean,
+	explicitPython: boolean,
+): Plugin.LockSelection {
+	const tree = prod && lockfile.format === LockfileFormat.Uv ? file?.productionLock() : lockfile;
+	if (!tree) throw new TypeError("Missing production selection for uv.lock");
+	return { tree, warnings: pythonFallbackWarnings(file?.options.requiresPython, explicitPython) };
 }
 
 const indexUrlSchema: StandardSchemaV1<string, string> = {
@@ -81,7 +93,7 @@ export const pypiSettings = {
 	indexes: Setting.Array(Setting.String.pipe(Setting.withSchema(indexUrlSchema))).pipe(
 		Setting.withDefault([]),
 		Setting.withDescription(
-			`Simple API index URLs to ask in order. Defaults to ${DEFAULT_INDEX}`,
+			`Only the first Simple API index is queried by default (${DEFAULT_INDEX}). Enable harness.registryFallback to try the next index only when the project is missing.`,
 		),
 	),
 	python: Setting.Array(Setting.String).pipe(
@@ -113,17 +125,22 @@ export const pypiPlugin = Plugin.make({
 	examples: ["requests==2.32.3", "numpy==2.2.6"],
 	harness: ["prod", "platforms", "requestTimeoutMs", "retries", "registryFallback"],
 	settings: pypiSettings,
-	rules: ({ harness, settings, lockfile }) =>
-		new PypiEcosystem({
-			...lockOptions(lockfile),
-			python:
-				settings.python !== undefined && settings.python.length > 0
-					? settings.python
-					: undefined,
+	rules: ({ harness, settings, lockfile }) => {
+		const file = lockSettings(lockfile);
+		const python = settings.python?.length ? settings.python : undefined;
+		const rules = new PypiEcosystem({
+			...file?.options,
+			python,
 			platforms: harness.platforms,
 			dev: !harness.prod,
 			sdist: settings.sdist,
-		}),
+		});
+		return lockfile
+			? Object.assign(rules, {
+					lockSelection: selectLock(lockfile, file, harness.prod, python !== undefined),
+				})
+			: rules;
+	},
 	registry: ({ harness, settings }) =>
 		Effect.gen(function* () {
 			const transport = yield* Transport;

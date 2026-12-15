@@ -28,7 +28,7 @@ import { includedPaths, readRequirementsFile, withoutCredentials } from "./requi
 import type { Pyproject } from "./schemas/locks.js";
 import { decodePyproject } from "./schemas/locks.js";
 import type { PypiFileOptions } from "./settings.js";
-import { settingsOf } from "./settings.js";
+import { PypiFileSettings, settingsOf } from "./settings.js";
 import { parseSpecifier, satisfies } from "./versions.js";
 
 export type PypiInputFileOptions = InputFileOptions & {
@@ -142,13 +142,13 @@ const fromToml = (
 		return fromLockfile(parsePylock(filePath, document), { requiresPython });
 	}
 	if (typeof document["version"] === "number" && Array.isArray(document["package"])) {
-		return fromLockfile(
-			parseUvLock(filePath, document, {
-				importer: options.importer,
-				includeDev: options.includeDev,
-			}),
-			{ requiresPython },
-		);
+		const { importer, includeDev } = options;
+		const read = (dev: boolean) =>
+			parseUvLock(filePath, document, { importer, includeDev: dev });
+		const lock = read(includeDev);
+		// Once uv paths through local projects merge, a root no longer records
+		// which development groups reached it. Select again from the document.
+		return fromLockfile(lock, { requiresPython }, () => (includeDev ? read(false) : lock));
 	}
 
 	const metadata = document["metadata"];
@@ -176,6 +176,7 @@ const fromToml = (
 const fromLockfile = (
 	lockfile: LockedTree<PypiEdgeMetadata>,
 	options: PypiFileOptions,
+	production?: () => LockedTree,
 ): InputFileResult<PypiEdgeMetadata> => {
 	const file = withSettings(options);
 	return {
@@ -187,7 +188,10 @@ const fromLockfile = (
 		})),
 		warnings: lockfile.warnings,
 		// A host can receive the tree alone. The command also reads settings from the file.
-		lockfile: { ...lockfile, ...file },
+		lockfile: {
+			...lockfile,
+			...(production ? { settings: new PypiFileSettings(options, production) } : file),
+		},
 		...file,
 	};
 };

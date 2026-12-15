@@ -129,3 +129,14 @@ export const pythonTargetsAdmitted = (
 		? undefined
 		: admitted.map((version) => target(version, version));
 };
+
+/** The fallback when a file admits no supported interpreter and the caller named none. */
+export const pythonFallbackWarnings = (
+	requiresPython: string | undefined,
+	explicit: boolean,
+): ReadonlyArray<string> =>
+	!explicit && pythonTargetsAdmitted(requiresPython)?.length === 0
+		? [
+				`requires-python ${requiresPython} admits none of Python ${PYTHON_VERSIONS.at(-1)}–${PYTHON_VERSIONS[0]}, so the run resolves for all of them. Pass --python to name the interpreters.`,
+			]
+		: [];

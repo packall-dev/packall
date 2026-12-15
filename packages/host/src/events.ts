@@ -130,6 +130,20 @@ export function reporter(onEvent?: (event: BundleEvent) => void) {
 			notify({ kind: "warning", message: diagnostic.code, diagnostic }, true);
 		}
 	}
+	function safeProgress(event: ProgressEvent): ProgressEvent {
+		if (event._tag === "Warning") return { _tag: event._tag, message: redact(event.message) };
+		if ("path" in event) return { ...event, path: redact(event.path) };
+		if (!("ecosystem" in event)) return event;
+		const fields = {
+			ecosystem: redact(event.ecosystem),
+			name: redact(event.name),
+			version: redact(event.version),
+			label: redact(event.label),
+		};
+		return event._tag === "DownloadRetrying"
+			? { ...event, ...fields, reason: redact(event.reason) }
+			: { ...event, ...fields };
+	}
 	function progress(event: ProgressEvent, registry?: string) {
 		if (event._tag === "Warning") {
 			// Cached registries do not repeat their startup warnings on a replan.
@@ -171,6 +185,7 @@ export function reporter(onEvent?: (event: BundleEvent) => void) {
 		notify,
 		policy,
 		progress,
+		safeProgress,
 		redact,
 		markdown,
 		resolution,

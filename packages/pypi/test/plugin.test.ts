@@ -35,9 +35,13 @@ describe("@packall/pypi/plugin", () => {
 		expect
 			.soft(pypiPlugin.metadata.options.map((option) => option.option))
 			.toEqual(["indexes", "python", "sdist"]);
-		expect(
-			pypiPlugin.metadata.options.find((option) => option.name === "indexes")?.description,
-		).toContain(DEFAULT_INDEX);
+		const help = pypiPlugin.metadata.options.find(
+			(option) => option.name === "indexes",
+		)?.description;
+		expect(help).toContain(DEFAULT_INDEX);
+		expect(help).toContain("Only the first");
+		expect(help).toContain("harness.registryFallback");
+		expect(help).toContain("only when the project is missing");
 		expectTypeOf<Plugin.Requirements<typeof pypiPlugin>>().toEqualTypeOf<
 			Transport | Digest.Digest | Scope.Scope
 		>();

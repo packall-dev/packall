@@ -169,9 +169,11 @@ cancelled results.
 
 You can pass a bundle request directly to `inspect`. It accounts for a parsed lockfile
 and the planning step that `replan` needs without running the callback. On a second
-pass the final report keeps the settled warnings, one policy warning per feature
-and warnings from opening cached registries. For example, an unreadable npm
-`cafile` triggers one warning before any request, even if that request fails.
+pass the final report keeps the settled warnings, one policy warning per feature,
+lock selection warnings and warnings from opening cached registries. For example,
+an unreadable npm `cafile` triggers one warning before any request, even if that
+request fails. A caller-supplied `Progress` service also receives redacted progress
+events from registry startup.
 
 Use plain data for secret settings. The host checks serialized and decoded values,
 including nested arrays and plain records. It rejects accessors, cycles, functions,
@@ -284,6 +286,14 @@ const plan = await Effect.runPromise(
 The same call accepts a fully pinned and hashed `requirements.txt`. Setting
 `options.pypi.python` overrides the interpreters inferred from `requires-python`.
 The selected files still have to match the hashes for the target.
+If the file allows none of the supported interpreters and you omit `python`
+or pass an empty list, the host warns once and resolves for all supported interpreters.
+
+For `uv.lock`, `harness.prod: true` excludes development groups, including paths
+through local projects. You can reuse the same tree for a later development run.
+Reading with `new PypiEcosystem({ dev: false })` excludes those groups for every run.
+If the tree has lost the reader's selection data, a production run fails with an
+`input` error before contacting the index. Read the original file again to restore it.
 
 ## Supply the layers
 

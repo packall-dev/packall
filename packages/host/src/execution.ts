@@ -28,13 +28,14 @@ import {
 	planLocked,
 	prepareFileBundle,
 	prepareResolved,
+	Progress,
 	Registries,
 } from "@packall/core";
 import type { HarnessOptions, Plugin, RunInputs, Setting } from "@packall/plugin";
 import { BundleError, reporter } from "./events.js";
 import type { BundleEvent, BundleReport } from "./events.js";
 import type { inspection } from "./inspection.js";
-import { isLockedTree } from "./lockfile.js";
+import { checkedSelection, isLockedTree } from "./lockfile.js";
 import { prepareManager } from "./manager.js";
 import type { InspectionRequest, Registration, Route } from "./routing.js";
 import { projectRunInputs } from "./run-inputs.js";
@@ -145,6 +146,28 @@ function parse(
 	};
 }
 
+const prepareEngine = <R>(
+	name: string,
+	plugin: Engine<R>,
+	inputs: Inputs,
+	lockfile: LockedTree | undefined,
+) =>
+	Effect.try({
+		try: () => {
+			const rules = plugin.rules(lockfile ? Object.freeze({ ...inputs, lockfile }) : inputs);
+			const selected = lockfile ? rules.lockSelection : undefined;
+			const selection = selected === undefined ? undefined : checkedSelection(selected);
+			return {
+				rules: registeredRules(name, rules),
+				lockfile: selection ? selection.tree : lockfile,
+				warnings: selection?.warnings ?? [],
+				plugin,
+				inputs,
+			};
+		},
+		catch: () => new BundleError({ code: "input", registration: name }),
+	});
+
 const prepareInputs = <R>(
 	entries: readonly Entry<R>[],
 	{ report, options }: ReturnType<Evaluate>,
@@ -153,7 +176,7 @@ const prepareInputs = <R>(
 	lockfile: LockedTree | undefined,
 ) =>
 	Effect.gen(function* () {
-		const engines = new Map<string, { rules: Ecosystem; plugin: Engine<R>; inputs: Inputs }>();
+		const engines = new Map<string, Effect.Success<ReturnType<typeof prepareEngine<R>>>>();
 		const decoded = new Map<string, Inputs["settings"]>();
 		const managers = [];
 		for (const { name, plugin } of entries) {
@@ -190,14 +213,13 @@ const prepareInputs = <R>(
 					),
 				});
 			} else {
-				const rules = plugin.rules(
-					group.lockfile && lockfile ? Object.freeze({ ...inputs, lockfile }) : inputs,
-				);
-				engines.set(name, {
-					rules: registeredRules(name, rules),
+				const engine = yield* prepareEngine(
+					name,
 					plugin,
 					inputs,
-				});
+					group.lockfile ? lockfile : undefined,
+				);
+				engines.set(name, engine);
 			}
 		}
 		return { engines, managers, decoded };
@@ -270,12 +292,21 @@ const openRegistries = <R>(
 	log: Reporter,
 ) =>
 	Effect.gen(function* () {
+		const caller = yield* Effect.serviceOption(Progress);
 		for (const group of actual.groups) {
 			const name = group.registration;
 			const engine = engines.get(name);
 			if (!engine || !group.used || cache.has(name)) continue;
+			for (const message of engine.warnings) log.progress({ _tag: "Warning", message }, name);
 			const backend = yield* engine.plugin.registry(engine.inputs).pipe(
-				Effect.provide(layerCallbackProgress((event) => log.progress(event, name))),
+				Effect.provideService(Progress, {
+					emit: (event) =>
+						Effect.gen(function* () {
+							log.progress(event, name);
+							if (Option.isSome(caller))
+								yield* caller.value.emit(log.safeProgress(event));
+						}),
+				}),
 				Effect.mapError(() => new BundleError({ code: "registry", registration: name })),
 			);
 			cache.set(name, backend);
@@ -310,10 +341,9 @@ const resolveEngines = <R>(
 			registryFallback: harness.registryFallback,
 		};
 		const specs = [...parsed.values()];
+		const lockfile = primary?.lockfile;
 		const resolution = yield* (
-			request.lockfile
-				? planLocked(request.lockfile, { ...options, specs })
-				: plan(specs, options)
+			lockfile ? planLocked(lockfile, { ...options, specs }) : plan(specs, options)
 		).pipe(
 			Effect.provideService(Registries, { of: (id) => cache.get(id) }),
 			Effect.provide(layerCallbackProgress(log.progress)),

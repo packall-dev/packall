@@ -230,6 +230,50 @@ afterEach(async () => {
 	await rm(tempDir, { recursive: true, force: true });
 });
 
+const readPythonLock = (path: string, content: string, reader = new PypiEcosystem()) => {
+	const read = Result.getOrThrow(reader.readInputFile(path, content, {}));
+	if (!read.lockfile) throw new Error(`Expected a lock from ${path}`);
+	return read.lockfile;
+};
+
+const pylock = (requires: string) => `
+lock-version = "1.0"
+created-by = "test"
+requires-python = "${requires}"
+[[packages]]
+name = "pydemo"
+version = "1.0.0"
+[[packages]]
+name = "backport"
+version = "1.0.0"
+marker = "python_version < '3.12'"
+`;
+
+const uvLock = `
+version = 1
+[[package]]
+name = "app"
+version = "1.0.0"
+source = { editable = "." }
+dependencies = [{ name = "pydemo" }, { name = "shared" }]
+[package.dev-dependencies]
+dev = [{ name = "pytest" }, { name = "tools" }]
+[[package]]
+name = "tools"
+version = "1.0.0"
+source = { directory = "tools" }
+dependencies = [{ name = "helper" }, { name = "shared" }]
+${["pydemo", "pytest", "helper", "shared"]
+	.map(
+		(name) => `
+[[package]]
+name = "${name}"
+version = "1.0.0"
+source = { registry = "https://pypi.org/simple" }
+`,
+	)
+	.join("")}`;
+
 describe("programmatic host with npm and PyPI plugins (no terminal)", () => {
 	const npmFixtures: ReadonlyArray<NpmPackageFixture> = [
 		{
@@ -270,13 +314,13 @@ describe("programmatic host with npm and PyPI plugins (no terminal)", () => {
 	];
 
 	const pypiFixtures: ReadonlyArray<PypiPackageFixture> = [
-		{
+		...["backport", "pytest", "helper", "shared"].map((name) => ({
 			index: PYPI_PRIMARY,
-			name: "backport",
+			name,
 			version: "1.0.0",
-			filename: "backport-1.0.0-py3-none-any.whl",
-			bytes: bytesOf("backport-wheel-bytes"),
-		},
+			filename: `${name}-1.0.0-py3-none-any.whl`,
+			bytes: bytesOf(`${name}-wheel-bytes`),
+		})),
 		{
 			index: PYPI_PRIMARY,
 			name: "pydemo",
@@ -516,16 +560,22 @@ describe("programmatic host with npm and PyPI plugins (no terminal)", () => {
 			.toEqual(["simple/pydemo/pydemo-1.0.0-py3-none-any.whl"]);
 	});
 
-	const planPythonLock = (path: string, content: string, python?: readonly string[]) => {
-		const read = Result.getOrThrow(new PypiEcosystem().readInputFile(path, content, {}));
-		if (!read.lockfile) throw new Error(`Expected a lock from ${path}`);
+	const planPythonLock = (
+		path: string,
+		content: string,
+		python?: readonly string[],
+		onEvent?: (event: Host.BundleEvent) => void,
+	) => {
 		const { layer } = hostLayers("");
 		return makeDefaultHost()
 			.bundle({
 				ecosystem: "pypi",
 				experimental: ["pypi"],
-				lockfile: read.lockfile,
+				lockfile: readPythonLock(path, content),
 				options: { pypi: { indexes: [PYPI_PRIMARY], ...(python ? { python } : {}) } },
+				...(onEvent
+					? { onEvent, replan: () => platformTargets([{ os: "linux", cpu: "x64" }]) }
+					: {}),
 				dryRun: true,
 			})
 			.pipe(Effect.provide(layer));
@@ -584,25 +634,16 @@ describe("programmatic host with npm and PyPI plugins (no terminal)", () => {
 		{ requires: ">=3.11", python: undefined, included: true },
 		{ requires: ">=3.12", python: ["3.11"], included: true },
 		{ requires: ">=3.11", python: ["3.12"], included: false },
+		{ requires: ">=4", python: undefined, included: true },
+		{ requires: ">=4", python: [], included: true },
+		{ requires: ">=4", python: ["3.12"], included: false },
 	])(
-		"evaluates pylock root markers with requires-python $requires and python $python",
+		"evaluates pylock root markers with requires-python $requires and python $python through replan",
 		async ({ requires, python, included }) => {
+			const events: Host.BundleEvent[] = [];
 			const report = await Effect.runPromise(
-				planPythonLock(
-					"pylock.toml",
-					`
-lock-version = "1.0"
-created-by = "test"
-requires-python = "${requires}"
-[[packages]]
-name = "pydemo"
-version = "1.0.0"
-[[packages]]
-name = "backport"
-version = "1.0.0"
-marker = "python_version < '3.12'"
-`,
-					python,
+				planPythonLock("pylock.toml", pylock(requires), python, (event) =>
+					events.push(event),
 				),
 			);
 			const demo = "simple/pydemo/pydemo-1.0.0-py3-none-any.whl";
@@ -610,8 +651,68 @@ marker = "python_version < '3.12'"
 			expect(report.files.map((file) => file.path).toSorted()).toEqual(
 				included ? [backport, demo] : [demo],
 			);
+			const warnings =
+				requires === ">=4" && !python?.length
+					? [
+							{
+								kind: "warning",
+								registration: "pypi",
+								message:
+									"requires-python >=4 admits none of Python 3.8–3.15, so the run resolves for all of them. Pass --python to name the interpreters.",
+							},
+						]
+					: [];
+			expect.soft(events.filter((event) => event.kind === "warning")).toEqual(warnings);
+			expect.soft(report.warnings).toEqual(warnings);
 		},
 	);
+
+	it("selects uv production roots through local projects without mutating the original lock", async () => {
+		const lock = readPythonLock("uv.lock", uvLock);
+		const narrowed = readPythonLock("uv.lock", uvLock, new PypiEcosystem({ dev: false }));
+		const { layer, requests } = hostLayers("");
+		const plan = async (lockfile: typeof lock, prod?: boolean) => {
+			const report = await Effect.runPromise(
+				makeDefaultHost()
+					.bundle({
+						ecosystem: "py",
+						experimental: ["pypi"],
+						lockfile,
+						options: { pypi: { indexes: [PYPI_PRIMARY] } },
+						...(prod === undefined ? {} : { harness: { prod } }),
+						dryRun: true,
+					})
+					.pipe(Effect.provide(layer)),
+			);
+			return report.files.map((file) => file.path.split("/")[1]).toSorted();
+		};
+		const runtime = ["pydemo", "shared"];
+		const all = ["helper", "pydemo", "pytest", "shared"];
+		expect.soft(await plan(lock, true)).toEqual(runtime);
+		expect.soft(requests.map(({ url }) => url).join(" ")).not.toMatch(/pytest|helper/);
+		expect.soft(await plan(lock, false)).toEqual(all);
+		expect.soft(await plan(lock)).toEqual(all);
+		expect.soft(await plan(narrowed, true)).toEqual(runtime);
+		expect.soft(await plan(narrowed)).toEqual(runtime);
+	});
+
+	it("rejects a uv production run missing reader metadata before asking the index", async () => {
+		const lockfile = { ...readPythonLock("uv.lock", uvLock), settings: undefined };
+		const { layer, requests } = hostLayers("");
+		const error = await Effect.runPromise(
+			Effect.flip(
+				makeDefaultHost().bundle({
+					ecosystem: "pypi",
+					experimental: ["pypi"],
+					lockfile,
+					harness: { prod: true },
+					dryRun: true,
+				}),
+			).pipe(Effect.provide(layer)),
+		);
+		expect(error.code).toBe("input");
+		expect(requests).toEqual([]);
+	});
 
 	it("supports per-plugin overrides built from reusable settings presets", async () => {
 		const strictNpm = Plugin.make({

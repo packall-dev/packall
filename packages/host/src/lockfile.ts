@@ -1,6 +1,7 @@
 import * as Schema from "effect/Schema";
 
 import type { LockedTree } from "@packall/core";
+import type { Plugin } from "@packall/plugin";
 
 const optionalText = Schema.optional(Schema.String);
 const edge = {
@@ -18,7 +19,7 @@ const lockedPackage = Schema.Struct({
 	dependencies: Schema.Array(lockedEdge),
 });
 
-const tree: Schema.Schema<LockedTree> = Schema.Struct({
+const treeSchema: Schema.Schema<LockedTree> = Schema.Struct({
 	format: Schema.String,
 	lockfileVersion: Schema.String,
 	path: Schema.String,
@@ -32,4 +33,14 @@ const tree: Schema.Schema<LockedTree> = Schema.Struct({
 		Schema.Array(Schema.Struct({ from: optionalText, edge: lockedEdge })),
 	),
 });
-export const isLockedTree = Schema.is(tree);
+export const isLockedTree = Schema.is(treeSchema);
+const isLockSelection = Schema.is(
+	Schema.Struct({ tree: treeSchema, warnings: Schema.optional(Schema.Array(Schema.String)) }),
+);
+
+// Capture getter-backed values once so the host plans the tree it validated.
+export function checkedSelection({ tree, warnings }: Plugin.LockSelection): Plugin.LockSelection {
+	const selection = { tree, warnings };
+	if (!isLockSelection(selection)) throw new TypeError("Invalid lock selection");
+	return selection;
+}

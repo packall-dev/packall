@@ -44,12 +44,27 @@ export type Preparation<R = never> =
 	| AsyncGenerator<Notice, Inventory>;
 
 /**
+ * The tree to plan for this run and any warnings about the selection. A host
+ * reports these warnings once, even if it replans with different platforms.
+ * @since next
+ */
+export type LockSelection = {
+	readonly tree: LockedTree;
+	readonly warnings?: readonly string[];
+};
+
+/**
  * Parsing can use the rules before the host opens a registry. Only the rules
- * for the registration that owns a lock receive its parsed tree.
+ * for the registration that owns a lock receive its parsed tree. They may
+ * return a `lockSelection` on the ecosystem to narrow it without changing
+ * the caller's tree. The host ignores selections from all other registrations
+ * and validates the selected tree before opening any backend.
  * @since next
  */
 export type Engine<Inputs, R> = {
-	readonly rules: (inputs: Inputs & { readonly lockfile?: LockedTree }) => Ecosystem;
+	readonly rules: (inputs: Inputs & { readonly lockfile?: LockedTree }) => Ecosystem & {
+		readonly lockSelection?: LockSelection;
+	};
 	readonly registry: (inputs: Inputs) => Effect.Effect<Registry.Service, Error, R>;
 	readonly prepareBundle?: never;
 };
