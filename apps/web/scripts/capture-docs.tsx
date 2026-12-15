@@ -154,7 +154,10 @@ function captureConfigSchema(webRoot: string, version: string) {
 
 	if (!isStableVersion(version)) return;
 	const newer = readdirSync(schemas).some(
-		(name) => isStableVersion(name) && compareVersions(name, version) < 0,
+		(name) =>
+			isStableVersion(name) &&
+			compareVersions(name, version) < 0 &&
+			existsSync(join(schemas, name, "config.json")),
 	);
 	if (newer) return;
 	const latest = join(schemas, "latest/config.json");

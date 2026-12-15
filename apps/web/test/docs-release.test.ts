@@ -158,7 +158,10 @@ it("retains exact CLI schemas and advances latest only for a newer stable CLI", 
 	expect(read("latest")).toBe(first);
 	capture("2.0.0-rc.1");
 	expect(read("latest")).toBe(first);
+	// A capture interrupted before writing config.json leaves only its directory.
+	mkdirSync(dirname(path("3.0.0")));
 	const newest = capture("1.10.0");
+	expect(read("latest")).toBe(newest);
 	capture("1.9.1");
 	expect(read("latest")).toBe(newest);
 	expect(read("1.9.0")).toBe(first);
