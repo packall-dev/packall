@@ -70,6 +70,8 @@
 		".agents/skills/**",
 		".claude/**",
 		"pnpm-lock.yaml",
-		"apps/web/content/docs/*/versions/[0-9]*/**"
+		"apps/web/content/docs/*/versions/[0-9]*/**",
+		// Release snapshots must match the CLI's JSON output byte for byte.
+		"apps/web/public/schemas/**"
 	]
 }

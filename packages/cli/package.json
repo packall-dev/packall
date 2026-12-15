@@ -28,6 +28,7 @@
 	},
 	"files": [
 		"dist",
+		"packall.config.schema.json",
 		"src"
 	],
 	"type": "module",
@@ -47,7 +48,8 @@
 		"./bin": {
 			"@packall/dev.src": "./src/node/bins/packall.ts",
 			"default": "./dist/bin/packall.js"
-		}
+		},
+		"./packall.config.schema.json": "./packall.config.schema.json"
 	},
 	"publishConfig": {
 		"bin": {
@@ -57,12 +59,13 @@
 			".": "./dist/index.js",
 			"./bin/packall": "./dist/bin/packall.js",
 			"./package.json": "./package.json",
-			"./bin": "./dist/bin/packall.js"
+			"./bin": "./dist/bin/packall.js",
+			"./packall.config.schema.json": "./packall.config.schema.json"
 		},
 		"access": "public"
 	},
 	"scripts": {
-		"build": "tsdown",
+		"build": "tsdown && node dist/bin/packall.js config schema > packall.config.schema.json",
 		"check": "tsc -p tsconfig.json",
 		"test": "vitest run",
 		"test:process": "vitest run --config e2e/vitest.config.ts",

@@ -28,6 +28,10 @@ export default defineConfig({
 		bin: { packall: "./src/node/bins/packall.ts" },
 		// `./bin` is `packall` under the name it was first published as. An entry
 		// file runs its command when loaded, so no subpath re-exports it.
-		customExports: (exports) => ({ ...exports, "./bin": exports["./bin/packall"] }),
+		customExports: (exports) => ({
+			...exports,
+			"./bin": exports["./bin/packall"],
+			"./packall.config.schema.json": "./packall.config.schema.json",
+		}),
 	},
 });

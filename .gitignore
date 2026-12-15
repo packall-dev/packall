@@ -8,6 +8,7 @@ coverage/
 
 # Bundler output
 out/
+/packages/cli/packall.config.schema.json
 *.tgz
 !test/**/fixtures/**/*.tgz
 
