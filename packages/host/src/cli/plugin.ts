@@ -14,6 +14,8 @@ import type {
 	SharedDescriptors,
 } from "./descriptors.js";
 import {
+	configDescriptors,
+	policyDescriptor,
 	ecosystemDescriptor,
 	experimentalDescriptorsFor,
 	mergeDescriptors,
@@ -255,9 +257,13 @@ type UnionToIntersection<Union> = (
 export type CommandDescriptors<Input extends BundleCommandInput<unknown>> = (Input extends {
 	readonly default: string;
 }
-	? { readonly ecosystem: ReturnType<typeof ecosystemDescriptor> } & ExperimentalDescriptors
+	? {
+			readonly ecosystem: ReturnType<typeof ecosystemDescriptor>;
+			readonly experimentalPolicy: typeof policyDescriptor;
+		} & ExperimentalDescriptors
 	: unknown) &
 	SharedDescriptors &
+	typeof configDescriptors &
 	UnionToIntersection<Input["ecosystems"][number]["descriptors"]>;
 
 /**
@@ -277,7 +283,7 @@ export const descriptorsFor = <const Input extends BundleCommandInput<unknown>>(
 	// One plugin at a time, so a flag two plugins both declare meets the
 	// first one's and is refused.
 	const help = helpOf(input);
-	const shared = sharedDescriptorsFor(help);
+	const shared = { ...configDescriptors, ...sharedDescriptorsFor(help) };
 	let merged: FlagDescriptors =
 		input.default === undefined
 			? shared
@@ -285,6 +291,7 @@ export const descriptorsFor = <const Input extends BundleCommandInput<unknown>>(
 					ecosystem: ecosystemDescriptor(ids, help),
 					...shared,
 					...experimentalDescriptorsFor(experimentalCatalog(input).features),
+					experimentalPolicy: policyDescriptor,
 				};
 	for (const plugin of input.ecosystems) merged = mergeDescriptors(merged, plugin.descriptors);
 

@@ -32,6 +32,8 @@ export type ArtifactStore = {
 	 * should be offered a download of.
 	 */
 	readonly add: (artifacts: ReadonlyArray<Artifact>) => void;
+	/** An attachment replaced a run's output at this path. */
+	readonly remove: (path: string) => void;
 	/**
 	 * Follows one artifact to where it now is.
 	 *
@@ -75,6 +77,13 @@ export const createArtifactStore = (): ArtifactStore => {
 			const replaced = new Set(produced.map((artifact) => artifact.path));
 			artifacts = [...artifacts.filter((a) => !replaced.has(a.path)), ...produced];
 
+			announce();
+		},
+
+		remove: (path) => {
+			const remaining = artifacts.filter((artifact) => artifact.path !== path);
+			if (remaining.length === artifacts.length) return;
+			artifacts = remaining;
 			announce();
 		},
 

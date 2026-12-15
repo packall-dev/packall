@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
-import type { FlagDescriptor } from "@packall/cli-core";
-import { formatAlias } from "@packall/cli-core";
+import type { FlagDescriptor } from "@packall/host/cli";
+import { formatAlias } from "@packall/host/cli";
 import { Badge } from "@/ui/components/badge";
 import { Button } from "@/ui/components/button";
 import { Input } from "@/ui/components/input";
@@ -12,7 +12,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui/components/tooltip
 import type { FlagValue } from "./command";
 import { EcosystemTag } from "./ecosystem-tag";
 import { FileControl } from "./file-control";
-import { createFilePicks } from "./file-picks";
+import { createFilePicks, mergePicks } from "./file-picks";
 import { caveatByName } from "./share";
 import type { AttachedFile } from "./shell/session";
 
@@ -103,13 +103,6 @@ export function FlagControl(props: FlagControlProps) {
 	}
 }
 
-/**
- * A switch — plus a third position for the flag where absence means something.
- *
- * `--force` is the only one: absent means "ask me per file", which is not the
- * same as `--no-force` meaning "refuse". Collapsing that into a two-state
- * switch would quietly pick one of them on the user's behalf.
- */
 function BooleanControl(props: ControlProps) {
 	const { descriptor, value, isDisabled, onChange } = props;
 
@@ -118,11 +111,19 @@ function BooleanControl(props: ControlProps) {
 	if (isTriState) {
 		return (
 			<Segmented
-				options={[
-					{ label: "ask", value: undefined },
-					{ label: "always", value: true },
-					{ label: "never", value: false },
-				]}
+				options={
+					descriptor.name === "force"
+						? [
+								{ label: "ask", value: undefined },
+								{ label: "always", value: true },
+								{ label: "never", value: false },
+							]
+						: [
+								{ label: "default", value: undefined },
+								{ label: "on", value: true },
+								{ label: "off", value: false },
+							]
+				}
 				value={value}
 				isDisabled={isDisabled}
 				onChange={onChange}
@@ -318,7 +319,7 @@ function FileListControl(props: FileListProps) {
 		// A chip appears only once its file is attached, so Run never names a
 		// file the terminal does not have yet.
 		for (const file of files) onAttach(file);
-		write([...new Set([...latestNames.current, ...files.map((file) => file.name)])]);
+		write(mergePicks(latestNames.current, files));
 	}
 
 	function handleRemove(name: string) {
@@ -480,7 +481,7 @@ type CaveatIconProps = {
 function CaveatIcon(props: CaveatIconProps) {
 	const { name } = props;
 
-	const caveat = caveatByName.get(name);
+	const caveat = caveatByName.get(name.slice(name.indexOf(":") + 1));
 	if (caveat === undefined) return null;
 
 	return (
@@ -504,7 +505,7 @@ const describe = (descriptor: FlagDescriptor, isInactive: boolean): string =>
 		descriptor.description,
 		...(descriptor.routing === undefined ? [] : [descriptor.routing.help]),
 		...ecosystemNote(descriptor, isInactive),
-		...dependencyNote(descriptor.dependsOn),
+		...dependencyNote(descriptor),
 	].join("\n\n");
 
 const ecosystemNote = (descriptor: FlagDescriptor, isInactive: boolean): ReadonlyArray<string> => {
@@ -521,8 +522,15 @@ const ecosystemNote = (descriptor: FlagDescriptor, isInactive: boolean): Readonl
 	return namesFile ? [`${note} A file it names must still exist, or the run stops.`] : [note];
 };
 
-const dependencyNote = (dependency: FlagDescriptor["dependsOn"]): ReadonlyArray<string> => {
+const dependencyNote = (descriptor: FlagDescriptor): ReadonlyArray<string> => {
+	const dependency = descriptor.dependsOn;
 	if (dependency === undefined) return [];
+	if (dependency.flag === "file") {
+		if (descriptor.name === "prod")
+			return ["Applies with a manifest, --print-config or --save-config."];
+		const prefix = descriptor.name.includes(":") ? descriptor.ecosystem + ":" : "";
+		return [`Requires --${prefix}file. Omitted from the command and link without it.`];
+	}
 
 	// `true` is how a boolean dependency is written in the descriptor, but
 	// "--all-versions true" is not how anybody types it.

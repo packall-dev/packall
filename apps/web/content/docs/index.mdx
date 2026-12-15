@@ -20,8 +20,9 @@ packall react-dom@19.2.8
 
 `react-dom@19.2.8.tgz` holds `react-dom`, `react` and `scheduler`.
 
-For PyPI, which is [experimental](/docs/guides/ecosystems#pypi-is-experimental), enable it,
-choose the ecosystem and optionally name the target interpreter:
+For PyPI, which is [experimental](/docs/guides/ecosystems#pypi-is-experimental), choose the
+ecosystem and optionally name the target interpreter. The example approves PyPI explicitly
+so the command also works under `--experimental-policy deny`.
 
 ```bash
 packall --experimental pypi -e pypi requests==2.32.3 --python 3.12

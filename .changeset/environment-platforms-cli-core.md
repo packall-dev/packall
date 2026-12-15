@@ -1,5 +1,5 @@
 ---
-"@packall/cli-core": patch
+"@packall/host": patch
 ---
 
 A run's summary says, for each spec its ecosystem left environments out for, which ones and why,

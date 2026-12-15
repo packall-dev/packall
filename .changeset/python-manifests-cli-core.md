@@ -1,11 +1,8 @@
 ---
-"@packall/cli-core": minor
+"@packall/host": minor
 ---
 
-`PluginRun.fileSettings` hands a plugin the `settings` its ecosystem read from `--file`, and then
-from the lockfile that pins it, when the run builds that ecosystem and its backend. `collectInput`
-returns them as `ResolvedInput.fileSettings`, with the specs the file supplied as
-`ResolvedInput.fromFile`, and `pinFromLockfile` the lockfile's as `PinnedLockfile.settings`. A
+The command passes settings from manifests and lockfiles to the owning plugin. A
 spec a file supplies whose condition holds in none of the run's environments is skipped with a
 note, including one the platforms chosen at the prompt leave out, and two specs that differ only in their condition are both kept.
 

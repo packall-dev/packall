@@ -473,7 +473,7 @@ export function WorkspaceActions(props: ActionsProps) {
 				disabled={isBlocked}
 				title={
 					isBlocked
-						? "Add a package, or attach a --spec-file or a --file, to run this."
+						? "Add a package, attach an input file or select --print-config."
 						: undefined
 				}
 				type={"button"}

@@ -14,15 +14,9 @@ import type { Writer } from "./console.js";
 /**
  * The `.npmrc` in force.
  *
- * A browser cannot discover one — no home directory, no working directory, no
- * environment — so it does not pretend to search. There are exactly two
- * answers: the file `--npmrc` pointed at, or nothing.
- *
- * The file is read through `FileSystem`, which in a page is made of what was
- * attached. So the flag means here what it means anywhere — read *that* file —
- * rather than being intercepted and handed a string from somewhere else.
- * `Flag.File` has already established the file exists by the time this runs,
- * so a read that fails at this point is a defect rather than a condition.
+ * Read only the path supplied by the flag or configuration. A path from
+ * configuration bypasses `Flag.File`. Like the Node loader, skip a candidate
+ * that is missing or unreadable.
  *
  * `env` is empty rather than absent: `${NPM_TOKEN}` in an attached file expands
  * to nothing here, because there is no environment for it to come from. That is
@@ -32,11 +26,12 @@ import type { Writer } from "./console.js";
 export const layerNpmrc: Layer.Layer<Npmrc> = Layer.succeed(Npmrc)({
 	load: (explicitPath) =>
 		Effect.gen(function* () {
-			if (explicitPath === undefined)
-				return { config: emptyNpmrc, sources: [], tls: strictTls, warnings: [] };
+			const empty = { config: emptyNpmrc, sources: [], tls: strictTls, warnings: [] };
+			if (explicitPath === undefined) return empty;
 
 			const fileSystem = yield* FileSystem.FileSystem;
-			const content = yield* Effect.orDie(fileSystem.readFileString(explicitPath));
+			const content = yield* Effect.option(fileSystem.readFileString(explicitPath));
+			if (Option.isNone(content)) return empty;
 
 			// `strict-ssl`, `ca` and `cafile` are read on a workstation and settle
 			// what the socket trusts. A tab has no socket to settle, so reporting
@@ -44,7 +39,7 @@ export const layerNpmrc: Layer.Layer<Npmrc> = Layer.succeed(Npmrc)({
 			// not make — the transport from `@packall/host/browser` says the same thing
 			// from its end.
 			return {
-				config: parseNpmrc(content, {}),
+				config: parseNpmrc(content.value, {}),
 				sources: [explicitPath],
 				tls: strictTls,
 				warnings: [],

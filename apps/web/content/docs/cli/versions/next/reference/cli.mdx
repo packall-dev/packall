@@ -51,6 +51,15 @@ Choose one of these flags at most. Lists replace earlier lists, and `--no-prod` 
 `--retries 0` override inherited values. Relative paths in files start at the declaring
 file. See [configuration sources and keys](/docs/host/versions/next#resolve-configuration).
 
+In the browser runner, attach a JSON file under `--config` or create one in the terminal
+with `packall config init`. The terminal uses a virtual home at `/home/user`. You can run
+`--print-config` without a package. A shared link includes file paths only, so attach
+the files again when you open it. Download any saved config before reloading the tab.
+
+The form keeps a separate file and lockfile for each ecosystem. With `-e pypi`, `--file`
+reads a PyPI input and `--npm:file` reads an npm input. Changing the default updates
+the flag names and keeps each attachment with its original reader.
+
 ### Inspect settings
 
 `packall config print` writes the merged file settings as JSON. Check `layers` for the

@@ -3,7 +3,7 @@ import { expect, it } from "vitest";
 
 import { bundleCommandInput, descriptors } from "@packall/cli";
 import { displays } from "../scripts/icons/registrations";
-import { defaultValues, flagEntries } from "../src/features/runner/command";
+import { defaultValues, flagEntries, flagForBuild } from "../src/features/runner/command";
 import { ConfigurePanel } from "../src/features/runner/configure-panel";
 import { CommandBlock, WorkspaceDetails } from "../src/features/runner/context-rail";
 import { ControlRow, FlagControl } from "../src/features/runner/controls";
@@ -61,6 +61,32 @@ it.each([
 	expect(html).toContain(color);
 	expect(html).toContain(`${label}</span>`);
 });
+
+it.each(["npm", "pypi"])(
+	"labels the selected %s reader and qualifies the other reader",
+	(ecosystem) => {
+		const html = renderToStaticMarkup(
+			<TooltipProvider>
+				<WorkspaceProvider initial={{ specs: [], values: { ...defaultValues, ecosystem } }}>
+					<ConfigurePanel />
+				</WorkspaceProvider>
+			</TooltipProvider>,
+		);
+		const other = ecosystem === "npm" ? "pypi" : "npm";
+		expect(html).toContain(">--" + other + ":file<");
+		expect(html).toContain(">--" + other + ":lockfile<");
+		expect(html.match(/>-f</g)).toHaveLength(1);
+		expect(html).toContain(">--config<");
+		expect(html).toContain("Requires --" + other + ":file.");
+		expect(html).toContain("Applies with a manifest, --print-config or --save-config.");
+		expect(flagForBuild(descriptors.python, ecosystem).name).toBe(
+			ecosystem === "pypi" ? "python" : "pypi:python",
+		);
+		expect(flagForBuild(descriptors.optional, ecosystem).name).toBe(
+			ecosystem === "npm" ? "optional" : "npm:optional",
+		);
+	},
+);
 
 it("marks the routed flags only", () => {
 	expect(flagEntries.flatMap(([key, flag]) => (flag.routing ? key : []))).toEqual([

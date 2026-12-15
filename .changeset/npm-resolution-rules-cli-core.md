@@ -1,5 +1,5 @@
 ---
-"@packall/cli-core": minor
+"@packall/host": minor
 ---
 
 `availablePlatforms(resolution, ecosystems)` and

@@ -1,5 +1,5 @@
 ---
-"@packall/cli-core": minor
+"@packall/host": minor
 ---
 
 `usedEcosystems(input, chosen, specEcosystems, readsLockfile)` gives the ids of the ecosystems a

@@ -25,7 +25,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { layerFileSystem } from "../src/lib/browser/file-system";
 
-vi.mock("@packall/cli-core", () => {
+vi.mock("@packall/host/cli", () => {
 	throw new Error("Loading the browser filesystem must not load the CLI");
 });
 
@@ -311,4 +311,25 @@ describe("the ceiling", () => {
 		expect.soft(await backing.exists(`${HOME}/out/a.tgz`)).toBe(true);
 		expect.soft(fullCount()).toBe(0);
 	});
+});
+
+it("stages a private config beside its destination and recognizes hard links", async () => {
+	const { run, written } = harness();
+	await run((fs) =>
+		Effect.gen(function* () {
+			const directory = yield* fs.makeTempDirectoryScoped({
+				directory: "project",
+				prefix: ".packall-",
+			});
+			expect(directory).toMatch(/^\/home\/user\/project\/\.packall-/);
+			const path = directory + "/config.json";
+			yield* fs.writeFileString(path, "{}", { mode: 0o600 });
+			yield* fs.link(path, "project/team.json");
+			const saved = yield* fs.stat("project/team.json");
+			expect(saved.mode & 0o777).toBe(0o600);
+			expect(saved.ino._tag).toBe("Some");
+			expect((yield* fs.stat(path)).ino).toEqual(saved.ino);
+		}),
+	);
+	expect(written).toEqual([HOME + "/project/team.json"]);
 });

@@ -1,5 +1,5 @@
 ---
-"@packall/cli-core": minor
+"@packall/host": minor
 ---
 
 `ProgressRenderer` prints each event's `label` on the live line and in a retry, where it wrote

@@ -13,6 +13,7 @@ import { describe, expect, it } from "vitest";
 
 import type { CommandState, FlagValues } from "../src/features/runner/command";
 import { defaultValues, toArgv, toDisplay } from "../src/features/runner/command";
+import { readAttachment } from "../src/features/runner/file-picks";
 import { fromSearch, toSearch, toSearchString, validateSearch } from "../src/features/runner/share";
 import { parseSearch, stringifySearch, toSearchValues } from "../src/lib/router/search";
 
@@ -25,16 +26,52 @@ const stateOf = (specs: ReadonlyArray<string>, values: Partial<FlagValues> = {})
 const restore = (state: CommandState) =>
 	fromSearch(toSearchValues(parseSearch(toSearchString(state))));
 
+const path = async (name: string) =>
+	(await readAttachment({ name, text: async () => "private contents" })).path;
+
 describe("toSearch", () => {
+	it("keeps attached paths for every reader, including a filename that is also a lock mode", async () => {
+		const state = stateOf([], {
+			ecosystem: "pypi",
+			config: await path("team settings.json"),
+			npmrc: await path(".npmrc"),
+			npmFile: await path("package.json"),
+			npmLockfile: await path("off"),
+			pypiFile: await path("pyproject.toml"),
+			pypiLockfile: await path("uv.lock"),
+			specFile: [await path("a,b.txt"), await path("more.txt")],
+			saveConfig: "result.json",
+		});
+		expect(restore(state)).toEqual(state);
+		expect(toSearchString(state)).not.toContain("private");
+		expect(toArgv(restore(state))).toEqual(
+			expect.arrayContaining([
+				"/home/user/team settings.json",
+				"/home/user/.npmrc",
+				"/home/user/package.json",
+				"/home/user/off",
+				"/home/user/pyproject.toml",
+				"/home/user/uv.lock",
+				"/home/user/a,b.txt",
+				"/home/user/more.txt",
+				"result.json",
+			]),
+		);
+	});
+
+	it("keeps the distinction between an empty selector list and no override in the URL", () => {
+		for (const experimental of [[","], [",,"], []]) {
+			expect(restore(stateOf([], { experimental })).values.experimental).toEqual(
+				experimental,
+			);
+		}
+	});
 	it("is empty for a command nobody has composed yet", () => {
 		expect(toSearch(stateOf([]))).toEqual({});
 	});
 
 	it("carries only what differs from the default", () => {
-		// `--verify` is on by default and `--peer` is too: setting them to what
-		// they already are says nothing, and a link saying nothing loudly is
-		// exactly what hides the one parameter that matters.
-		expect(toSearch(stateOf(["react"], { verify: true, peer: true, dryRun: true }))).toEqual({
+		expect(toSearch(stateOf(["react"], { verify: true, dryRun: true }))).toEqual({
 			spec: ["react"],
 			"dry-run": "",
 		});
@@ -50,13 +87,27 @@ describe("toSearch", () => {
 		expect(toSearch(stateOf([], { force: false }))).toEqual({ "no-force": "" });
 	});
 
-	it("joins a repeatable flag the way the flag itself accepts", () => {
-		expect(toSearch(stateOf([], { platform: ["win32", "linux"] }))).toEqual({
-			platform: "win32,linux",
+	it("keeps each list occurrence intact through URL encoding and validation", () => {
+		const state = stateOf([], {
+			platform: ["win32,linux", ",", "darwin"],
+			python: ["3.10 3.12", ","],
+			experimental: ["https://example.invalid,*", "pypi", ","],
+			forceSpec: ["npm:react,pypi:requests", "one two", ","],
 		});
+		const query = toSearchString(state);
+		expect(query).toContain("platform=win32,linux&platform=,&platform=darwin");
+		expect(query).toContain("pypi:python=3.10%203.12&pypi:python=,");
+		expect(toArgv(fromSearch(validateSearch(parseSearch(query))))).toEqual(toArgv(state));
 	});
 
-	// A path may hold a comma or a space, so it cannot join the way a platform does.
+	it("distinguishes a wildcard inside an occurrence from an independent wildcard", () => {
+		const single = stateOf([], { experimental: ["https://example.invalid,*"] });
+		const separate = stateOf([], { experimental: ["https://example.invalid", "*"] });
+		expect(toSearchString(single)).not.toBe(toSearchString(separate));
+		expect(restore(single)).toEqual(single);
+		expect(restore(separate)).toEqual(separate);
+	});
+
 	it("repeats a file list, one parameter for each path", () => {
 		expect(toSearchString(stateOf([], { specFile: ["approved list.txt", "a,b.txt"] }))).toBe(
 			"?spec-file=approved%20list.txt&spec-file=a,b.txt",
@@ -68,7 +119,7 @@ describe("toSearch", () => {
 			registry: ["https://registry.internal.example/"],
 			registryFallback: true,
 			npmrc: ".npmrc",
-			file: "package.json",
+			npmFile: "package.json",
 			out: "./bundles",
 		});
 
@@ -124,7 +175,7 @@ describe("fromSearch", () => {
 		expect(state.values.layout).toBe("single");
 		expect(state.values.allVersions).toBe(true);
 		expect(state.values.optional).toBe(false);
-		expect(state.values.platform).toEqual(["win32", "linux"]);
+		expect(state.values.platform).toEqual(["win32,linux"]);
 		expect(state.values.timeout).toBe(30_000);
 		expect(state.values.out).toBe("./bundles");
 	});
@@ -145,7 +196,7 @@ describe("fromSearch", () => {
 		const { values } = fromSearch({ registry: "https://internal/", "registry-fallback": "" });
 
 		expect.soft(values.registry).toEqual([]);
-		expect.soft(values.registryFallback).toBe(false);
+		expect.soft(values.registryFallback).toBeUndefined();
 	});
 
 	it("takes the last of a repeated flag, as a command line does", () => {
@@ -204,6 +255,55 @@ describe("validateSearch", () => {
 });
 
 describe("a link, opened", () => {
+	it("leaves comma-separated approvals within the occurrence that supplied them", () => {
+		expect(fromSearch({ experimental: ["pypi", "demo:*,other"] }).values.experimental).toEqual([
+			"pypi",
+			"demo:*,other",
+		]);
+	});
+	it("keeps both input owners, config paths, policy and explicit overrides", () => {
+		const state = stateOf([], {
+			ecosystem: "pypi",
+			npmFile: "package.json",
+			npmLockfile: "pnpm",
+			pypiFile: "pyproject.toml",
+			pypiLockfile: "uv",
+			config: "team.json",
+			saveConfig: "app/settings.json",
+			experimentalPolicy: "deny",
+			experimental: ["pypi:*", "*"],
+			prod: false,
+			peer: true,
+			retries: 0,
+			timeout: 10000,
+		});
+		expect(restore(state)).toEqual(state);
+		const command = toDisplay(restore(state));
+		expect(command).toContain(
+			"--npm:file package.json --npm:lockfile pnpm --file pyproject.toml --lockfile uv",
+		);
+		expect(command).toContain('--experimental "pypi:*" --experimental "*"');
+		expect(command).toContain("--no-prod");
+		expect(command).toContain("--npm:peer");
+		expect(command).toContain("--timeout 10000 --retries 0");
+	});
+	it("reads flat keys from older links and never shares private registry settings", () => {
+		const restored = fromSearch({
+			file: "requirements.txt",
+			python: "3.10",
+			ecosystem: "pypi",
+			"no-optional": "",
+			"npm:registry": "https://private.invalid",
+			"pypi:registry": "hidden",
+		});
+		expect(restored.values).toMatchObject({
+			pypiFile: "requirements.txt",
+			python: ["3.10"],
+			optional: false,
+			registry: [],
+		});
+		expect(toDisplay(restored)).toContain("--no-npm:optional");
+	});
 	it("restores the command that was copied", () => {
 		const state = stateOf(["react@18.2.0", "@babel/core@^7"], {
 			layout: "single",
@@ -212,7 +312,7 @@ describe("a link, opened", () => {
 			force: false,
 			timeout: 30_000,
 			out: "./bundles",
-			file: "package.json",
+			npmFile: "package.json",
 			specFile: ["approved list.txt", "a,b.txt"],
 			maxVersions: 3,
 			allVersions: true,
@@ -235,10 +335,10 @@ describe("a link, opened", () => {
 			spec: ["requests==2.32.3", "npm:ms@2.1.3"],
 			ecosystem: "pypi",
 			layout: "flat",
-			python: "3.12,3.13",
+			python: ["3.12", "3.13"],
 			"no-sdist": "",
 			"platform-threshold": "50",
-			"no-optional": "",
+			"no-npm:optional": "",
 		});
 		expect.soft(restore(state)).toEqual(state);
 	});
@@ -291,6 +391,21 @@ const opened = async (href: string) => {
 };
 
 describe("a link opened in the router", () => {
+	it.each([
+		{ experimental: ["https://example.invalid,*"] },
+		{ experimental: ["https://example.invalid", "*"] },
+		{ experimental: [","] },
+	])("preserves occurrences for $experimental across navigation", async ({ experimental }) => {
+		const state = stateOf([], {
+			experimental,
+			experimentalPolicy: "deny",
+			platform: [","],
+			python: [","],
+		});
+		const location = await opened("/" + toSearchString(state));
+		expect(toArgv(fromSearch(validateSearch(location.search)))).toEqual(toArgv(state));
+		expect(location.searchStr).toBe(toSearchString(state));
+	});
 	it("keeps --experimental pypi from a link", async () => {
 		const search = "?spec=requests&ecosystem=pypi&experimental=pypi";
 		const location = await opened(`/${search}`);

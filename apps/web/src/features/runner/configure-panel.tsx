@@ -1,8 +1,8 @@
 import { SlidersHorizontal } from "lucide-react";
 
-import { FlagGroup } from "@packall/cli-core";
+import { FlagGroup } from "@packall/host/cli";
 import { SectionLabel } from "./chrome";
-import { appliesIn, flagEntries, isEnabled } from "./command";
+import { appliesIn, flagEntries, flagForBuild, isEnabled } from "./command";
 import { ControlRow, FlagControl } from "./controls";
 import { controlByFlag } from "./flag-controls";
 import { useWorkspace } from "./workspace";
@@ -67,7 +67,8 @@ export function ConfigurePanel() {
 				<SectionLabel icon={SlidersHorizontal}>{active.title}</SectionLabel>
 
 				<div className={"mt-3"}>
-					{shown.map(([key, descriptor]) => {
+					{shown.map(([key, control]) => {
+						const descriptor = flagForBuild(control, values.ecosystem);
 						const isDisabled = !isEnabled(descriptor, values);
 						const Control = controlByFlag[key] ?? FlagControl;
 

@@ -1,5 +1,5 @@
 ---
-"@packall/cli-core": patch
+"@packall/host": patch
 ---
 
 A `--file` manifest that names no specs of its own is read only through a lockfile, so it fails

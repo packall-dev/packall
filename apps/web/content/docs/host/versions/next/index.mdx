@@ -260,7 +260,7 @@ The host does not scan payload bytes or recognize arbitrary transformations of a
 Both `@packall/npm/plugin` and `@packall/pypi/plugin` export browser-safe engine plugins with
 scoped settings. Register them with `Host.make`, keep `npm` as the default and `pypi` behind
 `experimental: true`, and supply `Transport`, `Npmrc` and storage layers — no `Tty`, `Terminal`
-or `@packall/cli-core` is needed:
+or `@packall/host/cli` is needed:
 
 ```ts
 import { NodeCrypto, NodeFileSystem, NodePath } from "@effect/platform-node";

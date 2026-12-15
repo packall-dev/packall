@@ -7,6 +7,7 @@ import * as Stdio from "effect/Stdio";
 import * as Stream from "effect/Stream";
 
 import { announcePlatform, Tty } from "@packall/host/cli";
+import { HOME } from "./path.js";
 
 /** Somewhere to put text the command produced. */
 export type Writer = (text: string) => void;
@@ -110,6 +111,8 @@ export const layerTty = (options: ConsoleOptions): Layer.Layer<Tty, never, Path.
 				writeOut: options.writeOut,
 				exit: (code, tag) => options.onExit?.(code, tag),
 				cwd: options.cwd,
+				homeDir: HOME,
+				userConfigDir: path.join(HOME, ".config"),
 				path,
 			};
 		}),

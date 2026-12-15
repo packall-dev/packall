@@ -1,5 +1,5 @@
 ---
-"@packall/cli-core": minor
+"@packall/host": minor
 ---
 
 The shared flags and `Config` include `nonInteractive`, `accessible` and `color`. `Tty.Service`

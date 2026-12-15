@@ -1,5 +1,5 @@
 ---
-"@packall/cli-core": minor
+"@packall/host": minor
 ---
 
 `Config.ecosystem` holds the parsed `--ecosystem`. `specArgument(spec)` writes a spec that starts

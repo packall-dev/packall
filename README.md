@@ -130,7 +130,6 @@ packages/pypi          PyPI. The Simple API backend, PyPI's Ecosystem, its
                        command plugin and the pypib command.
 packages/registry-npm  compatibility exports of @packall/npm and its /node entry.
 packages/host          plugin registration, configuration, command parsing and runtime adapters.
-packages/cli-core      private forwarding package for the browser and tests.
 packages/cli           packall, the command built from every ecosystem.
 apps/web               the docs site and the browser runner — `packall` compiled
                        to nothing but layers, running in a tab.

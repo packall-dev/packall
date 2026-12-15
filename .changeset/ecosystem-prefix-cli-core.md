@@ -1,5 +1,5 @@
 ---
-"@packall/cli-core": minor
+"@packall/host": minor
 ---
 
 `FlagDescriptor.routing` gives forms a label and help text for ecosystem prefixes.

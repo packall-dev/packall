@@ -6,15 +6,35 @@
  * `user` match every artifact under the home directory, which reads as a filter
  * that does not work, on text that is not on the screen.
  */
-import { describe, expect, it } from "vitest";
+import * as Effect from "effect/Effect";
+import * as Path from "effect/Path";
+import { describe, expect, it, vi } from "vitest";
 
 import {
 	HOME,
+	layerPath,
 	relativeToHome,
 	resolveFromHome,
 	ROOT_MARK,
 	shortenHome,
 } from "../src/lib/browser/path";
+
+it("reports artifacts relative to the virtual output directory without process.cwd", () => {
+	const path = Effect.runSync(
+		Effect.provide(
+			Path.Path,
+			layerPath(() => HOME + "/work"),
+		),
+	);
+	vi.stubGlobal("process", { platform: "browser" });
+	try {
+		expect(path.relative(".", "ms@2.1.3.tgz")).toBe("ms@2.1.3.tgz");
+		expect(path.relative(HOME, "bundle.tgz")).toBe("work/bundle.tgz");
+		expect(path.relative("out", HOME + "/work/out/demo.tgz")).toBe("demo.tgz");
+	} finally {
+		vi.unstubAllGlobals();
+	}
+});
 
 describe("shortenHome", () => {
 	it("replaces the home directory with the shell's own abbreviation", () => {

@@ -2,10 +2,10 @@
 "@packall/web": patch
 ---
 
-The API reference has a page for `@packall/cli-core`, and the npm backend's pages are under
+The API reference has a page for `@packall/host`, and the npm backend's pages are under
 `@packall/npm`, with pages for `@packall/npm/command` and `@packall/npm/node`. `@packall/cli`
 documents `packall`'s own exports, and the changelog has pages for `@packall/npm` and
-`@packall/cli-core`.
+`@packall/host`.
 
 npm's `package.json` and lockfile readers, version selection, dependency ranges, platform
 matching, edge kinds, registry paths, flat file names, import guide text and SRI parsing are

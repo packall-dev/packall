@@ -1,5 +1,5 @@
 ---
-"@packall/cli-core": minor
+"@packall/host": minor
 ---
 
 A failed run under `--json` writes `failureDocument` as the last line of stderr in place of the

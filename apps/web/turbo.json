@@ -28,6 +28,7 @@
 			]
 		},
 		"docs:gen": {
+			"cache": false,
 			"dependsOn": ["^build"],
 			"inputs": ["scripts/**", "package.json", "content/docs/*/versions/next/meta.json"],
 			"outputs": ["content/docs/*/versions/next/api/**"]

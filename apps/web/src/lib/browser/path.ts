@@ -72,6 +72,8 @@ export const layerPath = (cwd: () => string): Layer.Layer<Path.Path> =>
 	Layer.effect(Path.Path)(
 		Effect.gen(function* () {
 			const base = yield* Path.Path;
+			const resolve = (...segments: ReadonlyArray<string>) =>
+				base.resolve(cwd(), ...segments);
 
 			return Path.Path.of({
 				...base,
@@ -79,7 +81,10 @@ export const layerPath = (cwd: () => string): Layer.Layer<Path.Path> =>
 				// `.length` off the still-undefined result, so any relative path throws
 				// in a browser. The shell's `cwd` is supplied instead, read per call
 				// because `cd` moves it.
-				resolve: (...segments: ReadonlyArray<string>) => base.resolve(cwd(), ...segments),
+				resolve,
+				// Effect's relative calls its own resolve internally. Give it
+				// absolute paths even when --out defaults to ".".
+				relative: (from, to) => base.relative(resolve(from), resolve(to)),
 			});
 		}),
 	).pipe(Layer.provide(Path.layer));

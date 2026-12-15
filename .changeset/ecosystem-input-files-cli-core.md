@@ -1,5 +1,5 @@
 ---
-"@packall/cli-core": minor
+"@packall/host": minor
 ---
 
 `parseLockfilePolicy(value, ecosystem)` and `lockfileCandidates(policy, directory, path, ecosystem)`

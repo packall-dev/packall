@@ -25,8 +25,8 @@ package versions are coincidental and must not couple their docs.
 - `/docs/cli/versions/<edition>/` owns the flag reference, JSON output, integration guide, and
   CLI API reference.
 - `/docs/core/versions/<edition>/` owns the engine integration guide and API reference.
-- `/docs/npm/versions/<edition>/`, `/docs/pypi/versions/<edition>/` and
-  `/docs/cli-core/versions/<edition>/` own each package's overview and API reference.
+- `/docs/npm/versions/<edition>/`, `/docs/pypi/versions/<edition>/`,
+  `/docs/host/versions/<edition>/` and `/docs/plugin/versions/<edition>/` own each package's overview and API reference.
 - `/docs/registry-npm/versions/<edition>/` owns the npm backend overview and API reference up
   to 0.6.0. Its `next` edition says the package is now `@packall/npm`, and its changelog page
   includes `packages/npm/CHANGELOG.md`, which carries the package's history under the new name.
@@ -145,9 +145,8 @@ are pending and require the release owner's decisions.
 
 Target `next` for ecosystems work. Keep `.changeset/pre.json` in `beta` mode and never land
 a version commit there. CI runs `release` on pushes to `next`. Existing public versions must
-already be on npm and new packages (`@packall/npm`, `@packall/cli-core`, `@packall/pypi`, `@packall/plugin`,
-`@packall/host`)
-stay private. Wait for the stable `main` release to succeed before syncing it into `next`
+already be on npm and new packages (`@packall/npm`, `@packall/pypi`, `@packall/plugin`,
+`@packall/host`) stay private. Wait for the stable `main` release to succeed before syncing it into `next`
 through a merge request. Otherwise an unpublished stable version can go out under `beta`.
 See [the branch procedure](../AGENTS.md#releasing).
 
@@ -160,9 +159,9 @@ It does not check the branch's pre mode ([YL-166](https://linear.app/yelev/issue
 ### Before the release branch
 
 1. Finish the ecosystem work. [YL-164](https://linear.app/yelev/issue/YL-164) landed the
-   experimental controls: `packall` refuses a PyPI run before any registry work unless
-   `--experimental pypi` names it, `pypib` prints the notice on every run, and the docs badge
-   every `pypi` page. PyPI's experimental status is declared in three places, which graduation
+   experimental controls. `packall` warns once about unapproved PyPI use by default and
+   refuses it before registry work under `--experimental-policy deny`. `pypib` prints a
+   notice and the docs badge every `pypi` page. PyPI's experimental status is declared in three places, which graduation
    changes together: `bundleCommandInput.experimental` in `@packall/cli`, `experimental: true`
    on `pypibCommand`, and `experimentalPackages` in the web app's docs.
 2. After item 25, get YL’s approval for the [ecosystems cleanup](https://linear.app/yelev/issue/YL-143) and complete it.
@@ -170,9 +169,8 @@ It does not check the branch's pre mode ([YL-166](https://linear.app/yelev/issue
    including the agreed implementation of the host, plugin SDK, settings and configuration.
    Design alone does not unblock [post-implementation cleanup](https://linear.app/yelev/issue/YL-218).
    Record the implementation revisions and get YL's approval for that pass.
-3. [YL-163](https://linear.app/yelev/issue/YL-163) follows that cleanup. Commands currently
-   report `cli-core`'s version and Changesets keeps the package versions together. Decouple
-   version reporting and bundle provenance before enabling independent releases. Then run
+3. [YL-163](https://linear.app/yelev/issue/YL-163) follows that cleanup. Commands report the composing package’s version.
+   Review the Changesets fixed group before enabling independent releases. Then run
    the [Gemini review](https://linear.app/yelev/issue/YL-200) and address accepted findings.
 4. Leave the blog, RSS, migration guide and announcement to
    [release preparation](https://linear.app/yelev/issue/YL-106). Use the latest stable

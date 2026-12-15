@@ -35,7 +35,6 @@ export function CommandTerminal(props: Props) {
 
 	const { ref, write } = useTerminal();
 	const sessionRef = useRef<Session | undefined>(undefined);
-	const requestRef = useRef<RunRequest | undefined>(undefined);
 	const [isReady, setIsReady] = useState(false);
 
 	useRowAlignedHeight(ref, isReady);
@@ -69,12 +68,6 @@ export function CommandTerminal(props: Props) {
 		sessionRef.current = session;
 		session.boot();
 
-		// Run is a button on a page and booting loads a WASM shell, so the two
-		// can genuinely cross. The request waits rather than vanishing.
-		const pending = requestRef.current;
-		requestRef.current = undefined;
-		if (pending !== undefined) session.submit(pending.line);
-
 		return () => {
 			session.dispose();
 			sessionRef.current = undefined;
@@ -89,19 +82,12 @@ export function CommandTerminal(props: Props) {
 		if (files === undefined) return;
 
 		for (const file of files) sessionRef.current?.attach(file);
-	}, [files]);
+	}, [files, isReady]);
 
+	// Queue attachments before a Run requested while the terminal was loading.
 	useEffect(() => {
-		if (request === undefined) return;
-
-		const session = sessionRef.current;
-		if (session === undefined) {
-			requestRef.current = request;
-			return;
-		}
-
-		session.submit(request.line);
-	}, [request]);
+		if (request !== undefined) sessionRef.current?.submit(request.line);
+	}, [request, isReady]);
 
 	return (
 		// `autoResize` derives columns and rows from the element, so the element

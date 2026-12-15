@@ -74,10 +74,10 @@ function AboutRoute() {
 					</li>
 					<li>
 						<ProseStrong>
-							<Code>@packall/cli-core</Code>
+							<Code>@packall/host</Code>
 						</ProseStrong>{" "}
-						is what every command shares: the command factory, flags, prompts, progress
-						and summaries.
+						runs registered plugins and supplies the command factory, flags, prompts,
+						progress and summaries.
 					</li>
 					<li>
 						<ProseStrong>This site</ProseStrong> holds the{" "}
@@ -133,21 +133,13 @@ function AboutRoute() {
 					>
 						npm
 					</Link>
-					,{" "}
+					, and{" "}
 					<Link
 						className={"underline"}
 						params={{ _splat: "pypi/changelog" }}
 						to={"/docs/$"}
 					>
 						PyPI
-					</Link>
-					,{" "}
-					<Link
-						className={"underline"}
-						params={{ _splat: "cli-core/changelog" }}
-						to={"/docs/$"}
-					>
-						cli-core
 					</Link>
 					), and the documentation keeps an edition for each package's releases beside the
 					one in progress.
