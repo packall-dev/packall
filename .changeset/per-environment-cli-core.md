@@ -2,5 +2,5 @@
 "@packall/host": patch
 ---
 
-A plugin's backend can return `notes`, what the run chose that the ecosystem wants said, which a
-run prints before any work starts and leaves out under `--quiet` and `--json`.
+The `describe` callback passed to `definePlugin` can return `notes` alongside its warnings.
+The command prints these notes before bundling and omits them under `--quiet` and `--json`.

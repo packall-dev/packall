@@ -87,13 +87,27 @@ describe("toSearch", () => {
 		expect(toSearch(stateOf([], { force: false }))).toEqual({ "no-force": "" });
 	});
 
-	it("joins a repeatable flag the way the flag itself accepts", () => {
-		expect(toSearch(stateOf([], { platform: ["win32", "linux"] }))).toEqual({
-			platform: "win32,linux",
+	it("keeps each list occurrence intact through URL encoding and validation", () => {
+		const state = stateOf([], {
+			platform: ["win32,linux", ",", "darwin"],
+			python: ["3.10 3.12", ","],
+			experimental: ["https://example.invalid,*", "pypi", ","],
+			forceSpec: ["npm:react,pypi:requests", "one two", ","],
 		});
+		const query = toSearchString(state);
+		expect(query).toContain("platform=win32,linux&platform=,&platform=darwin");
+		expect(query).toContain("pypi:python=3.10%203.12&pypi:python=,");
+		expect(toArgv(fromSearch(validateSearch(parseSearch(query))))).toEqual(toArgv(state));
 	});
 
-	// A path may hold a comma or a space, so it cannot join the way a platform does.
+	it("distinguishes a wildcard inside an occurrence from an independent wildcard", () => {
+		const single = stateOf([], { experimental: ["https://example.invalid,*"] });
+		const separate = stateOf([], { experimental: ["https://example.invalid", "*"] });
+		expect(toSearchString(single)).not.toBe(toSearchString(separate));
+		expect(restore(single)).toEqual(single);
+		expect(restore(separate)).toEqual(separate);
+	});
+
 	it("repeats a file list, one parameter for each path", () => {
 		expect(toSearchString(stateOf([], { specFile: ["approved list.txt", "a,b.txt"] }))).toBe(
 			"?spec-file=approved%20list.txt&spec-file=a,b.txt",
@@ -161,7 +175,7 @@ describe("fromSearch", () => {
 		expect(state.values.layout).toBe("single");
 		expect(state.values.allVersions).toBe(true);
 		expect(state.values.optional).toBe(false);
-		expect(state.values.platform).toEqual(["win32", "linux"]);
+		expect(state.values.platform).toEqual(["win32,linux"]);
 		expect(state.values.timeout).toBe(30_000);
 		expect(state.values.out).toBe("./bundles");
 	});
@@ -241,11 +255,10 @@ describe("validateSearch", () => {
 });
 
 describe("a link, opened", () => {
-	it("restores repeated approvals as well as comma-separated ones", () => {
+	it("leaves comma-separated approvals within the occurrence that supplied them", () => {
 		expect(fromSearch({ experimental: ["pypi", "demo:*,other"] }).values.experimental).toEqual([
 			"pypi",
-			"demo:*",
-			"other",
+			"demo:*,other",
 		]);
 	});
 	it("keeps both input owners, config paths, policy and explicit overrides", () => {
@@ -322,7 +335,7 @@ describe("a link, opened", () => {
 			spec: ["requests==2.32.3", "npm:ms@2.1.3"],
 			ecosystem: "pypi",
 			layout: "flat",
-			python: "3.12,3.13",
+			python: ["3.12", "3.13"],
 			"no-sdist": "",
 			"platform-threshold": "50",
 			"no-npm:optional": "",
@@ -378,6 +391,21 @@ const opened = async (href: string) => {
 };
 
 describe("a link opened in the router", () => {
+	it.each([
+		{ experimental: ["https://example.invalid,*"] },
+		{ experimental: ["https://example.invalid", "*"] },
+		{ experimental: [","] },
+	])("preserves occurrences for $experimental across navigation", async ({ experimental }) => {
+		const state = stateOf([], {
+			experimental,
+			experimentalPolicy: "deny",
+			platform: [","],
+			python: [","],
+		});
+		const location = await opened("/" + toSearchString(state));
+		expect(toArgv(fromSearch(validateSearch(location.search)))).toEqual(toArgv(state));
+		expect(location.searchStr).toBe(toSearchString(state));
+	});
 	it("keeps --experimental pypi from a link", async () => {
 		const search = "?spec=requests&ecosystem=pypi&experimental=pypi";
 		const location = await opened(`/${search}`);

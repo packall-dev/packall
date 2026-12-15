@@ -2,17 +2,22 @@ import { Bash } from "just-bash/browser";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { bundleCommandInput } from "@packall/cli";
+import type { CommandState } from "../src/features/runner/command";
 import { toDisplay } from "../src/features/runner/command";
 import { readAttachment } from "../src/features/runner/file-picks";
-import { fromSearch, toSearch } from "../src/features/runner/share";
+import { fromSearch, toSearch, toSearchString, validateSearch } from "../src/features/runner/share";
 import { createArtifactStore } from "../src/features/runner/shell/artifacts";
 import type { CommandOptions } from "../src/features/runner/shell/commands";
 import { shellCommands } from "../src/features/runner/shell/commands";
 import { decodeKeys } from "../src/features/runner/shell/keys";
 import { createSession } from "../src/features/runner/shell/session";
+import { parseSearch } from "../src/lib/router/search";
 import { registry as npmRegistry } from "./npm-registry";
 
 const HOME = "/home/user";
+
+const restore = (state: CommandState) =>
+	fromSearch(validateSearch(parseSearch(toSearchString(state))));
 
 /** A shell with the runner's commands, returning everything a line printed. */
 const shell = (
@@ -371,6 +376,8 @@ describe("the CLI's commands in the terminal", () => {
 
 	it.each([
 		[[","], []],
+		[["https://example.invalid,*"], []],
+		[["https://example.invalid", "*"], ["*"]],
 		[[], ["*"]],
 	] as const)("restores effective approvals for %j", async (experimental, expected) => {
 		const run = shell();
@@ -378,13 +385,83 @@ describe("the CLI's commands in the terminal", () => {
 		const state = fromSearch({ config: "team.json", "print-config": "" });
 		const original = { ...state, values: { ...state.values, experimental } };
 		const before = await run(toDisplay(original));
-		const after = await run(toDisplay(fromSearch(toSearch(original))));
+		const after = await run(toDisplay(restore(original)));
 		for (const result of [before, after]) {
 			expect(JSON.parse(result.stdout).harness).toMatchObject({
 				experimentalPolicy: "deny",
 				experimental: expected,
 			});
 		}
+	});
+
+	it("restores effective platform overrides including separator-only input", async () => {
+		const run = shell();
+		await run(
+			`echo '{"platform":["linux"],"plugins":{"pypi":{"python":["3.10"]}}}' > team.json`,
+		);
+		const state = fromSearch({ config: "team.json", "print-config": "" });
+		const original = { ...state, values: { ...state.values, platform: [","] } };
+		const before = await run(toDisplay(original));
+		const after = await run(toDisplay(restore(original)));
+		expect(before.exitCode).toBe(0);
+		expect(JSON.parse(before.stdout)).toMatchObject({
+			harness: { platform: [","] },
+			sources: { harness: { platform: { kind: "cli" } } },
+		});
+		expect(after).toEqual(before);
+	});
+
+	it("restores Python separator-only input as a usage error", async () => {
+		const run = shell();
+		await run(
+			`echo '{"platform":["linux"],"plugins":{"pypi":{"python":["3.10"]}}}' > team.json`,
+		);
+		const state = fromSearch({
+			spec: "pypi:demo==1.0",
+			config: "team.json",
+			"dry-run": "",
+			experimental: "pypi",
+			json: "",
+		});
+		expect((await run(toDisplay(state))).exitCode).toBe(0);
+		const original = { ...state, values: { ...state.values, python: [","] } };
+		const before = await run(toDisplay(original));
+		const after = await run(toDisplay(restore(original)));
+		expect(before.exitCode).toBe(2);
+		expect(after.exitCode).toBe(before.exitCode);
+		expect(after.stderr).toBe(before.stderr);
+	});
+
+	it.each([
+		[["https://example.invalid,*"], 2],
+		[["https://example.invalid", "*"], 0],
+	] as const)("preserves the deny policy decision for %j", async (experimental, exitCode) => {
+		const run = shell();
+		const state = fromSearch({
+			spec: "pypi:demo==1.0",
+			"experimental-policy": "deny",
+			"dry-run": "",
+			json: "",
+		});
+		const original = { ...state, values: { ...state.values, experimental } };
+		const before = await run(toDisplay(original));
+		const beforeRequests = [...requests];
+		requests.length = 0;
+		const after = await run(toDisplay(restore(original)));
+		expect(before.exitCode).toBe(exitCode);
+		expect(after.exitCode).toBe(exitCode);
+		expect(after.stderr).toEqual(before.stderr);
+		expect(requests).toEqual(beforeRequests);
+		expect(requests.length > 0).toBe(exitCode === 0);
+	});
+
+	it("still accepts a legacy comma-separated link through the CLI", async () => {
+		const query =
+			"?spec=demo==1.0&ecosystem=pypi&platform=linux,win32&python=3.10,3.12&experimental=pypi,*&experimental-policy=deny&dry-run&json";
+		const state = fromSearch(validateSearch(parseSearch(query)));
+		const result = await shell()(toDisplay(state));
+		expect(result.exitCode).toBe(0);
+		expect(JSON.parse(result.stdout).experimental).toEqual(["pypi"]);
 	});
 
 	it("saves after success, keeps literal approvals and offers only finished files", async () => {

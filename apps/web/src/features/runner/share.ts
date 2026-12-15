@@ -128,25 +128,13 @@ const presentIn = (value: FlagValue): ReadonlyArray<string> => {
 };
 
 const parameterFor = (descriptor: FlagDescriptor, value: FlagValue): Parameter | undefined => {
-	if (descriptor.type._tag === "FileList") {
-		// Repeated, as the specs are: a path may hold a comma or a space, so it
-		// has no joined form to read back.
-		const paths = presentIn(value);
-
-		return paths.length === 0 ? undefined : { name: descriptor.name, value: paths };
-	}
-
-	if (descriptor.type._tag === "TextList") {
-		// Comma-joined rather than repeated, because that is a spelling the flag
-		// itself accepts — `--platform win32,linux` is documented — so the
-		// parameter stays a value somebody could paste onto a command line. The
-		// specs below are repeated instead, for the same reason inverted: a spec
-		// is a positional argument and has no comma form.
-		const present = presentIn(value);
-
-		return present.length === 0
-			? undefined
-			: { name: descriptor.name, value: present.join(",") };
+	if (descriptor.type._tag === "FileList" || descriptor.type._tag === "TextList") {
+		// One parameter per occurrence. A wildcard after a URL in the same
+		// --experimental value does not grant the approval a separate flag would.
+		const items = presentIn(value);
+		const [first] = items;
+		if (first === undefined) return undefined;
+		return { name: descriptor.name, value: items.length === 1 ? first : items };
 	}
 
 	// A boolean is its own name, in the two spellings a command line has: the
@@ -213,16 +201,6 @@ const IntegerText = Schema.String.pipe(
 	Schema.decodeTo(Schema.Int, { decode: Getter.Number(), encode: Getter.String() }),
 );
 
-/** The separators the flag itself takes, so `win32,linux` is two platforms. */
-const TextListText = Schema.String.pipe(
-	Schema.decodeTo(Schema.Array(Schema.String), {
-		decode: Getter.transform((raw: string) =>
-			raw.split(/[,\s]+/).filter((item) => item.length > 0),
-		),
-		encode: Getter.transform((items: ReadonlyArray<string>) => items.join(",")),
-	}),
-);
-
 /** Anything a text flag would take, which is anything that is not nothing. */
 const Text = Schema.String.check(Schema.isMinLength(1));
 
@@ -235,9 +213,10 @@ const readWith = <A extends FlagValue>(schema: Schema.Codec<A, string>): Reader 
 	return (raw) => Option.getOrUndefined(decode(raw.at(-1)));
 };
 
-/** Every occurrence is a path of its own, as every `--spec-file` is. */
+// The CLI parses each occurrence, including comma-separated values from
+// older links. Even a lone comma can override a configured list.
 const readEach: Reader = (raw) => {
-	const present = raw.filter((path) => path.length > 0);
+	const present = raw.filter((item) => item.length > 0);
 
 	return present.length === 0 ? undefined : present;
 };
@@ -252,18 +231,6 @@ const readerFor = (descriptor: FlagDescriptor): Reader => {
 		case "Choice":
 			return readWith(Schema.Literals(descriptor.type.choices));
 		case "TextList":
-			return (raw) => {
-				const items = readWith(TextListText)([raw.join(",")]);
-				// A separator-only selector replaces configured approvals with an
-				// empty list. Omitting it could silently restore a wildcard.
-				if (
-					descriptor.name === descriptors.experimental.name &&
-					Array.isArray(items) &&
-					items.length === 0
-				)
-					return readEach(raw);
-				return items;
-			};
 		case "FileList":
 			return readEach;
 		default:
