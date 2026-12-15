@@ -70,7 +70,8 @@ reports the file and field for invalid settings.
 ### Create or save a configuration
 
 `packall config init` creates a minimal `packall.config.json` in the current directory.
-Give it a path to choose another file. New stock configurations reference the schema
+If `.packall/config.json` already exists there, choose an explicit destination with
+a path or `--config PATH`. New stock configurations reference the schema
 for the exact CLI version. Use `--schema ./packall.config.schema.json` with `init` to
 choose a local schema.
 
@@ -85,8 +86,11 @@ settings with any overrides you supplied for those settings. It keeps an explici
 `$schema` and makes path settings relative to the destination where possible. It leaves
 out personal defaults, secret settings, values containing credentials and run controls
 such as `--out` and `--force`. A failed, cancelled or dry run leaves the file alone.
+If you keep every existing output and Packall writes nothing, it skips the save too.
+Keeping some outputs still allows a save when Packall writes other artifacts.
 
-Approvals stay as written. A warning grants no approval. A saved `*` approves future
+Approvals stay as written. If redaction would change the approval list or policy,
+Packall refuses the save before bundling. A warning grants no approval. A saved `*` approves future
 experimental features as well, and `npm:*` does so within npm. Set
 `"experimentalPolicy": "deny"` to require approval before using a feature.
 

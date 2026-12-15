@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
@@ -79,6 +79,7 @@ const runAsTyped = async (
 	command: typeof bundleCommand | typeof pypibCommand | typeof npmbCommand,
 	argv: ReadonlyArray<string>,
 	keys?: ReadonlyArray<Terminal.UserInput>,
+	cwd?: string,
 ) => {
 	const requests: Array<string> = [];
 	let configLoads = 0;
@@ -127,6 +128,7 @@ const runAsTyped = async (
 			}),
 		),
 		keys,
+		cwd ? { cwd } : undefined,
 	);
 
 	return { ...streams, requests, userAgents, configLoads };
@@ -1342,13 +1344,16 @@ describe("what a script reads from a run", () => {
 
 	it("says a run that kept every existing output wrote nothing, and exits 0", async () => {
 		const out = join(dir, "out");
+		const target = join(out, "team.json");
 		await run(bundleCommand, ["ms", "--out", out]);
+		await writeFile(target, "original");
 		const { stdout, stderr, exits } = await run(
 			bundleCommand,
-			["ms", "--out", out],
-			[key("enter")],
+			["ms", "--out", out, "--save-config", target],
+			[key("down"), key("enter"), key("enter")],
 		);
 
+		expect.soft(await readFile(target, "utf8")).toBe("original");
 		expect.soft(stdout).toBe("");
 		expect.soft(exits).toEqual([]);
 		expect.soft(stderr).toContain("Nothing written: kept 1 existing file in");
@@ -1371,7 +1376,17 @@ describe("what a script reads from a run", () => {
 
 			const result = await run(
 				bundleCommand,
-				["ms", "other", "--layout", layout, "--out", out, ...flags],
+				[
+					"ms",
+					"other",
+					"--layout",
+					layout,
+					"--out",
+					out,
+					"--save-config",
+					join(out, "team.json"),
+					...flags,
+				],
 				[key("enter")],
 			);
 
@@ -1448,15 +1463,17 @@ describe("what a script reads from a run", () => {
 		"keeps only the import guide and writes the rest of the %s bundle",
 		async (layout) => {
 			const out = join(dir, "out");
+			const target = join(out, "team.json");
 			await mkdir(out, { recursive: true });
 			await writeFile(join(out, "IMPORT.md"), "sentinel\n");
 			const { stdout, stderr, exits } = await run(
 				bundleCommand,
-				["ms", "--layout", layout, "--out", out],
+				["ms", "--layout", layout, "--out", out, "--save-config", target, "--no-prod"],
 				[key("enter")],
 			);
 
 			expect.soft(exits).toEqual([]);
+			expect(JSON.parse(await readFile(target, "utf8"))).toMatchObject({ prod: false });
 			expect.soft(await readFile(join(out, "IMPORT.md"), "utf8")).toBe("sentinel\n");
 			const files = await tree(out);
 			expect.soft(files).toContain("bundle-manifest.json");
@@ -2182,6 +2199,59 @@ describe("host routing and configuration", () => {
 		const print = await runAsTyped(bundleCommand, ["config", "print", "--config", file]);
 		expect(print.stdout).not.toContain("private");
 	});
+	it("prints, saves and reloads a scoped npmrc path without treating the Windows drive as a URL", async () => {
+		const npmrc = join(dir, "@scope", "project", ".npmrc");
+		const file = await write(
+			"team.json",
+			JSON.stringify({ plugins: { npm: { npmrc: "@scope/project/.npmrc" } } }),
+		);
+		const target = join(dir, "@scope", "copy", "project.json");
+		const print = await runAsTyped(bundleCommand, ["config", "print", "--config", file]);
+		expect.soft(JSON.parse(print.stdout).plugins.npm.npmrc).toBe(npmrc);
+		const save = await runAsTyped(bundleCommand, [
+			"ms",
+			"--config",
+			file,
+			"--save-config",
+			target,
+			"--out",
+			join(dir, "out"),
+		]);
+		expect(save.exits).toEqual([]);
+		expect
+			.soft(JSON.parse(await readFile(target, "utf8")))
+			.toMatchObject({ plugins: { npm: { npmrc: "../project/.npmrc" } } });
+		const fresh = await runAsTyped(bundleCommand, ["--config", target, "--print-config"]);
+		expect(JSON.parse(fresh.stdout)).toMatchObject({
+			plugins: { npm: { npmrc } },
+			sources: { plugins: { npm: { npmrc: { kind: "explicit", path: target } } } },
+		});
+	});
+	it("redacts credentials embedded in path settings and omits them from saves", async () => {
+		const file = await write(
+			"team.json",
+			JSON.stringify({
+				plugins: { npm: { npmrc: "https://user:private@example.org/.npmrc" } },
+			}),
+		);
+		const target = join(dir, "copy.json");
+		const print = await runAsTyped(bundleCommand, ["config", "print", "--config", file]);
+		expect(print.stdout).not.toContain("private");
+		expect(JSON.parse(print.stdout).plugins.npm.npmrc).toBe("<redacted>");
+		const save = await runAsTyped(bundleCommand, [
+			"ms",
+			"--config",
+			file,
+			"--save-config",
+			target,
+			"--out",
+			join(dir, "out"),
+		]);
+		expect(save.exits).toEqual([]);
+		expect(JSON.parse(await readFile(target, "utf8"))).toEqual({
+			$schema: bundleCommandInput.schemaUri,
+		});
+	});
 	it("saves explicit false, zero, empty arrays and exact approvals without transient switches", async () => {
 		const file = await write(
 			"team.json",
@@ -2242,6 +2312,103 @@ describe("host routing and configuration", () => {
 			$schema: bundleCommandInput.schemaUri,
 		});
 	});
+	it("refuses ambiguous implicit init but permits a separate explicit file", async () => {
+		await mkdir(join(dir, ".packall"));
+		const alternate = await write(".packall/config.json", "{}");
+		const init = (args: string[]) =>
+			runAsTyped(bundleCommand, ["config", "init", ...args], undefined, dir);
+		const result = await init([]);
+		expect(result.exits[0]?.[0]).toBe(2);
+		expect(result.stderr).toContain(".packall");
+		expect(await readdir(dir)).toEqual([".packall"]);
+		const explicit = await init(["--config", "team.json"]);
+		expect(explicit.exits).toEqual([]);
+		expect(await readFile(alternate, "utf8")).toBe("{}");
+		expect(JSON.parse(await readFile(join(dir, "team.json"), "utf8"))).toEqual({
+			$schema: bundleCommandInput.schemaUri,
+		});
+	});
+	it("describes the init destination and overwrite limits in its help", async () => {
+		const result = await runAsTyped(bundleCommand, ["config", "init", "--help"]);
+		expect(result.printed).toContain("--config");
+		expect(result.printed).toContain("Destination");
+		expect(result.printed).not.toMatch(
+			/--force|Read only this configuration file|writing a bundle/,
+		);
+	});
+	it("rejects invalid file platforms before registry access and accepts plugin tags", async () => {
+		const file = await write("team.json", JSON.stringify({ platform: ["nonsense"] }));
+		const args = ["--config", file];
+		const validate = await runAsTyped(bundleCommand, ["config", "validate", ...args, "--json"]);
+		expect(JSON.parse(validate.stderr).error.message).toContain("team.json");
+		const bundle = await runAsTyped(bundleCommand, ["ms", "--dry-run", ...args]);
+		for (const result of [validate, bundle]) {
+			expect(result.exits[0]?.[0]).toBe(2);
+			expect(result.stderr).toContain("platform");
+			expect(result.stdout).toBe("");
+			expect(result.requests).toEqual([]);
+			expect(result.configLoads).toBe(0);
+		}
+		await write(
+			"team.json",
+			JSON.stringify({ platform: ["linux-x64", "manylinux_2_28_x86_64"] }),
+		);
+		const valid = await runAsTyped(bundleCommand, ["config", "validate", ...args]);
+		expect(valid.exits).toEqual([]);
+		expect(valid.requests).toEqual([]);
+		expect(valid.configLoads).toBe(0);
+	});
+	it.each(["out", "out/sub"])(
+		"refuses a save at or above the new output directory %s",
+		async (out) => {
+			const result = await runAsTyped(bundleCommand, [
+				"ms",
+				"--out",
+				join(dir, out),
+				"--save-config",
+				join(dir, "out"),
+			]);
+			expect(result.exits).toEqual([[2, "InputError"]]);
+			expect(result.stderr).toContain("--save-config");
+			expect(result.requests.some((url) => url.endsWith(".tgz"))).toBe(false);
+			expect(await readdir(dir)).toEqual([]);
+		},
+	);
+	it.each(["existing", "new"])(
+		"protects the %s config behind a directory alias before downloading",
+		async (kind) => {
+			const real = join(dir, "real");
+			const alias = join(dir, "alias");
+			await mkdir(real);
+			await symlink(real, alias, "junction");
+			const existing = kind === "existing";
+			const entry = existing ? "bundle-manifest.json" : "ms/nested/team.json";
+			const target = join(alias, entry);
+			if (existing) await writeFile(join(real, entry), "original");
+			const result = await runAsTyped(
+				bundleCommand,
+				[
+					"ms",
+					"--layout",
+					"dir",
+					"--out",
+					real,
+					"--force",
+					"--no-config",
+					"--save-config",
+					target,
+				],
+				[key("enter")],
+			);
+			expect.soft(result.prompts.includes("Keep")).toBe(existing);
+			const contents = existing ? await readFile(target, "utf8") : undefined;
+			expect.soft(contents).toBe(existing ? "original" : undefined);
+			expect.soft(result.exits).toEqual([[2, "InputError"]]);
+			expect.soft(result.stderr).toContain("--save-config");
+			expect.soft(result.requests.some((url) => url.endsWith(".tgz"))).toBe(false);
+			expect.soft(await readdir(real)).toEqual(existing ? [entry] : []);
+		},
+	);
 	it("refuses a save over a planned bundle even with --force", async () => {
 		const target = join(dir, "bundle-manifest.json");
 		const result = await runAsTyped(bundleCommand, [

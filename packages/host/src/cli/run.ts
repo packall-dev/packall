@@ -57,7 +57,7 @@ import {
 	toText,
 } from "./summary.js";
 import { Tty } from "./tty.js";
-import { planConfigWrite } from "./write-config.js";
+import { planBundleSave } from "./write-config.js";
 
 /**
  * Writes what the backends learned while they were configured: each warning,
@@ -161,10 +161,13 @@ const bundle = <R>(
 			return;
 		}
 
-		const save =
-			!config.dryRun && Option.isSome(parsed.saveConfig)
-				? yield* planConfigWrite(tty, parsed.saveConfig.value)
-				: undefined;
+		const save = yield* planBundleSave(
+			tty,
+			parsed,
+			configured.resolved,
+			surface,
+			command.schemaUri,
+		);
 		const consent = parseForce(config.force, config.forceSpec);
 		const primary = defaultPlugin(command, config.ecosystem);
 		primaryId = primary.id;
@@ -366,14 +369,7 @@ const bundle = <R>(
 
 		renderer.finish();
 		noteSkipped(skippedLater);
-		if (save) {
-			const document = configOutput(configured.resolved, surface, {
-				directory: save.directory,
-				path: tty.path,
-				schemaUri: command.schemaUri,
-			});
-			yield* save.write(document);
-		}
+		if (save && result.artifacts.length > 0) yield* save.write();
 
 		const sizeWarning = platformWarning(result.resolution.platformFiles, {
 			dryRun: settled.dryRun,
@@ -419,10 +415,14 @@ const bundle = <R>(
 				);
 				return;
 			}
+			const maskedRegistry = configured.registries.some(
+				({ id, value }) =>
+					selection.referenced.has(id) && redactCredentials(value) !== value,
+			);
 			const replay = replayApprovals(
 				selection.report,
 				configured.explicitSelectors,
-				configured.maskedReplay,
+				configured.maskedReplay || maskedRegistry,
 				configured.resolved.layers,
 			);
 			tty.write(

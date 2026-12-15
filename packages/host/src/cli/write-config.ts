@@ -2,12 +2,34 @@ import { TerminalCapabilities } from "effect/cli";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
 import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
+import type * as Path from "effect/Path";
 
 import { outputEntries, type BundleContext, type Resolution } from "@packall/core";
-import { safeConfigText } from "./config-output.js";
+import type { ResolvedConfig } from "../config.js";
+import type { Parsed, Surface } from "./command.js";
+import { configOutput, safeConfigText } from "./config-output.js";
 import { InputError } from "./input/input-error.js";
 import { select } from "./prompts/choice.js";
 import type { Tty } from "./tty.js";
+
+function contains(path: Path.Path, parent: string, file: string) {
+	const relative = path.relative(parent, file);
+	return !path.isAbsolute(relative) && relative !== ".." && !relative.startsWith(".." + path.sep);
+}
+
+// Resolve existing ancestors even when the output or the configuration is new.
+function destination(fs: FileSystem.FileSystem, path: Path.Path, file: string) {
+	return Effect.gen(function* () {
+		let ancestor = file;
+		while (!(yield* fs.exists(ancestor))) {
+			const parent = path.dirname(ancestor);
+			if (parent === ancestor) break;
+			ancestor = parent;
+		}
+		return path.resolve(yield* fs.realPath(ancestor), path.relative(ancestor, file));
+	});
+}
 
 function checkDestination(
 	tty: Tty.Service,
@@ -15,20 +37,24 @@ function checkDestination(
 	resolution: Resolution,
 	options: BundleContext,
 ) {
-	const { path } = tty;
-	for (const entry of outputEntries(resolution, options)) {
-		const relative = path.relative(path.resolve(tty.cwd, options.outDir, entry), file);
+	return Effect.gen(function* () {
+		const { path } = tty;
+		const fs = yield* FileSystem.FileSystem;
+		const out = path.resolve(tty.cwd, options.outDir);
+		const entries = outputEntries(resolution, options);
+		const overlaps = (target: string, directory: string) =>
+			contains(path, target, directory) ||
+			entries.some((entry) => contains(path, path.join(directory, entry), target));
 		if (
-			!relative ||
-			(!path.isAbsolute(relative) &&
-				relative !== ".." &&
-				!relative.startsWith(".." + path.sep))
+			overlaps(file, out) ||
+			overlaps(yield* destination(fs, path, file), yield* destination(fs, path, out))
 		)
-			return Effect.fail(
-				new InputError("Choose a --save-config path outside the bundle outputs."),
+			return yield* Effect.fail(
+				new InputError(
+					"Choose a --save-config file outside the bundle outputs and their ancestors.",
+				),
 			);
-	}
-	return Effect.void;
+	});
 }
 
 function unchanged(before: FileSystem.File.Info, after: FileSystem.File.Info) {
@@ -48,7 +74,7 @@ export function planConfigWrite(tty: Tty.Service, target: string) {
 		const fs = yield* FileSystem.FileSystem;
 		const file = tty.path.resolve(tty.cwd, target);
 		const directory = tty.path.dirname(file);
-		const shown = safeConfigText(target) ? target : "<redacted>";
+		const shown = safeConfigText(target, true) ? target : "<redacted>";
 		const previous = (yield* fs.exists(file)) ? yield* fs.stat(file) : undefined;
 		let keep = false;
 		if (previous) {
@@ -101,9 +127,45 @@ export function planConfigWrite(tty: Tty.Service, target: string) {
 			);
 		return {
 			directory,
+			keep,
 			write,
 			check: (resolution: Resolution, options: BundleContext) =>
 				checkDestination(tty, file, resolution, options),
 		};
+	});
+}
+
+export function planBundleSave(
+	tty: Tty.Service,
+	parsed: Parsed,
+	resolved: ResolvedConfig,
+	surface: Surface,
+	schemaUri?: string,
+) {
+	return Effect.gen(function* () {
+		if (parsed.dryRun || Option.isNone(parsed.saveConfig)) return undefined;
+		const plan = yield* planConfigWrite(tty, parsed.saveConfig.value);
+		const document = configOutput(resolved, surface, {
+			directory: plan.directory,
+			path: tty.path,
+			schemaUri,
+		});
+		// Omitting a redacted approval can restore a broader user policy on reload.
+		for (const name of ["experimental", "experimentalPolicy"]) {
+			const source = resolved.sources.harness[name];
+			if (
+				!plan.keep &&
+				source &&
+				source.kind !== "default" &&
+				source.kind !== "user" &&
+				!Object.hasOwn(document, name)
+			)
+				return yield* Effect.fail(
+					new InputError(
+						"Cannot use --save-config because the approval settings require redaction.",
+					),
+				);
+		}
+		return { check: plan.check, write: () => plan.write(document) };
 	});
 }

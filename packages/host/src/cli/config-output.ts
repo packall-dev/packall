@@ -14,8 +14,10 @@ type Destination = {
 };
 type View = "files" | "run" | Destination;
 
-export function safeConfigText(value: string) {
-	return safeMetadata(value) && redactCredentials(value) === value;
+export function safeConfigText(value: string, path = false) {
+	// A drive prefix is not a URL scheme. Still check for credentials inside the path.
+	const text = path ? value.replace(/^[a-z]:(?=[/\\])/i, "") : value;
+	return safeMetadata(text) && redactCredentials(text) === text;
 }
 
 export function safeSchemaReference(value: string) {
@@ -45,9 +47,9 @@ function redactions(resolved: ResolvedConfig, host: Surface["host"]) {
 		for (const layer of resolved.layers)
 			secrets.remember(plugin.settings, layer.plugins[name] ?? {});
 	}
-	const safe = (value: unknown) =>
-		typeof value !== "string" || (safeConfigText(value) && !secrets.contains(value));
-	const path = (value: string) => (safe(value) ? value : "<redacted>");
+	const safe = (value: unknown, isPath: boolean) =>
+		typeof value !== "string" || (safeConfigText(value, isPath) && !secrets.contains(value));
+	const path = (value: string) => (safe(value, true) ? value : "<redacted>");
 	return {
 		path,
 		schema: (uri: string | undefined) =>
@@ -57,7 +59,8 @@ function redactions(resolved: ResolvedConfig, host: Surface["host"]) {
 		origin: (source: ConfigOrigin) =>
 			"path" in source ? { ...source, path: path(source.path) } : source,
 		// A list replaces the whole lower layer. Dropping individual entries changes its meaning.
-		safe: (value: unknown) => (Array.isArray(value) ? value.every(safe) : safe(value)),
+		safe: (value: unknown, isPath = false) =>
+			Array.isArray(value) ? value.every((item) => safe(item, isPath)) : safe(value, isPath),
 	};
 }
 
@@ -70,7 +73,7 @@ export function configOutput(resolved: ResolvedConfig, { host }: Surface, view: 
 	const redact = redactions(resolved, host);
 	const saving = typeof view !== "string";
 	function serialize(value: unknown, field?: Setting.Field) {
-		if (!redact.safe(value)) return saving ? undefined : "<redacted>";
+		if (!redact.safe(value, field?.path)) return saving ? undefined : "<redacted>";
 		return saving && field?.path ? rebase(view, value) : value;
 	}
 	function project(

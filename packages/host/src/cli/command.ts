@@ -138,7 +138,7 @@ export const makeBundleCommand = <const Input extends BundleCommandInput<unknown
 	}
 	const options = { ...mixed, ...flags };
 	const pack = Command.make("pack", options, handle).pipe(describe, diagnostics, metadata);
-	const config = configCommand(surface, flags, input.schemaUri);
+	const config = configCommand(surface, flags, input);
 	return Command.make(input.name, options, handle).pipe(
 		describe,
 		diagnostics,

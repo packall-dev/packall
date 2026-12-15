@@ -43,7 +43,7 @@ function echoFlags(parsed: Parsed, flags: RoutedFlags, tty: Tty.Service, compani
 	let masked = false;
 	const render = (item: string, path = false) => {
 		const rendered = path ? relativeToCwd(item, tty) : item;
-		if (safeConfigText(rendered)) return rendered;
+		if (safeConfigText(rendered, path)) return rendered;
 		masked = true;
 		return "<redacted>";
 	};
