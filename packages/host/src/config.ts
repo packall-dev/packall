@@ -228,7 +228,8 @@ function formatFieldPath(segments: ReadonlyArray<PropertyKey>): string {
 	let text = "";
 	for (const key of segments) {
 		if (typeof key === "number") text += `[${key}]`;
-		else text += text === "" ? String(key) : `.${String(key)}`;
+		else if (/^[a-zA-Z_$][\w$-]*$/.test(String(key))) text += (text ? "." : "") + String(key);
+		else text += "[" + JSON.stringify(String(key)) + "]";
 	}
 	return text === "" ? "(root)" : text;
 }

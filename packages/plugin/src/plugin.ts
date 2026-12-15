@@ -59,11 +59,17 @@ export type LockSelection = {
  * for the registration that owns a lock receive its parsed tree. They may
  * return a `lockSelection` on the ecosystem to narrow it without changing
  * the caller's tree. The host ignores selections from all other registrations
- * and validates the selected tree before opening any backend.
+ * and validates the selected tree before opening any backend. `fileSettings`
+ * carries this engine’s manifest settings followed by its lockfile settings.
  * @since next
  */
 export type Engine<Inputs, R> = {
-	readonly rules: (inputs: Inputs & { readonly lockfile?: LockedTree }) => Ecosystem & {
+	readonly rules: (
+		inputs: Inputs & {
+			readonly lockfile?: LockedTree;
+			readonly fileSettings?: readonly unknown[];
+		},
+	) => Ecosystem & {
 		readonly lockSelection?: LockSelection;
 	};
 	readonly registry: (inputs: Inputs) => Effect.Effect<Registry.Service, Error, R>;

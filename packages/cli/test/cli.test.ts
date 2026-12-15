@@ -12,7 +12,10 @@ import * as Path from "effect/Path";
 import * as Stdio from "effect/Stdio";
 import { describe, expect, it } from "vitest";
 
-import type { Config } from "@packall/cli-core";
+import type { BundleContext, BundleResult, Resolution, ResolvedPackage } from "@packall/core";
+import { makeEcosystems } from "@packall/core";
+import { layerArchiver } from "@packall/core/node";
+import type { Config } from "@packall/host/cli";
 import {
 	availablePlatforms as platformsIn,
 	collectInput,
@@ -28,16 +31,14 @@ import {
 	relativeToCwd,
 	toJson,
 	toText,
-} from "@packall/cli-core";
-import type { BundleContext, BundleResult, Resolution, ResolvedPackage } from "@packall/core";
-import { allPlatforms, makeEcosystems } from "@packall/core";
-import { layerArchiver } from "@packall/core/node";
+} from "@packall/host/cli";
 import { Tty } from "@packall/host/cli";
 import { layerTransport } from "@packall/host/node";
 import type { NpmDist } from "@packall/npm";
 import { NpmEcosystem } from "@packall/npm";
 import { npmPlugin } from "@packall/npm/command";
 import { layerNpmrc } from "@packall/npm/node";
+import { PypiEcosystem } from "@packall/pypi";
 import { pypiPlugin } from "@packall/pypi/command";
 import { cli } from "../src/cli.js";
 
@@ -1217,10 +1218,7 @@ describe("collectInput", () => {
 	});
 
 	it("keeps two of a file's requirements that differ only in their markers", async () => {
-		const pypi = pypiPlugin.ecosystem({
-			config: { ...config, ecosystemFlags: { ...config.ecosystemFlags, python: [] } },
-			platforms: allPlatforms,
-		});
+		const pypi = new PypiEcosystem();
 		const input = await collect(
 			{ ...config, file: Option.some("markers.txt") },
 			makeEcosystems(pypi, [npm]),
@@ -1247,12 +1245,7 @@ describe("collectInput", () => {
 	])("refuses %s under npm, naming PyPI where PyPI reads it: %j", async (file, named) => {
 		const message = await collect(
 			{ ...config, file: Option.some(file) },
-			makeEcosystems(npm, [
-				pypiPlugin.ecosystem({
-					config: { ...config, ecosystemFlags: { ...config.ecosystemFlags, python: [] } },
-					platforms: allPlatforms,
-				}),
-			]),
+			makeEcosystems(npm, [new PypiEcosystem()]),
 		).then(
 			() => "",
 			(error: Error) => error.message,

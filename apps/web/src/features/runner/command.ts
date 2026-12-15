@@ -116,7 +116,12 @@ export const toArgv = (state: CommandState): ReadonlyArray<string> => {
 	);
 
 	for (const [key, descriptor] of flagEntries) {
-		argv.push(...argsFor(descriptor, state.values[key]));
+		const owner = descriptor.ecosystem;
+		const name =
+			owner && owner !== (state.values.ecosystem ?? bundleCommandInput.default)
+				? owner + ":" + descriptor.name
+				: descriptor.name;
+		argv.push(...argsFor({ ...descriptor, name }, state.values[key]));
 	}
 
 	return argv;

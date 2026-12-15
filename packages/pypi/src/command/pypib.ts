@@ -1,4 +1,5 @@
-import { cliConfig, makeBundleCommand } from "@packall/cli-core";
+import { makeBundleCommand } from "@packall/host/cli";
+import manifest from "../../package.json" with { type: "json" };
 import { pypiPlugin } from "./plugin.js";
 
 /**
@@ -6,8 +7,9 @@ import { pypiPlugin } from "./plugin.js";
  * --experimental pypi` reproduces any `pypib` run.
  */
 export const pypibCommand = makeBundleCommand({
+	toolVersion: manifest.version,
 	name: "pypib",
 	ecosystems: [pypiPlugin],
-	companion: cliConfig.name,
+	companion: "packall",
 	experimental: true,
 });

@@ -3,6 +3,7 @@ import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 
 import { announcePlatform, Tty } from "../cli/tty.js";
+import { userConfigLocations } from "./config.js";
 
 export const layerTty: Layer.Layer<Tty, never, Path.Path> = Layer.effect(Tty)(
 	Effect.gen(function* () {
@@ -31,6 +32,7 @@ export const layerTty: Layer.Layer<Tty, never, Path.Path> = Layer.effect(Tty)(
 				process.exitCode = code;
 			},
 			cwd: process.cwd(),
+			...userConfigLocations(),
 			path,
 		};
 	}),

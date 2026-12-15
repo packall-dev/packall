@@ -69,15 +69,15 @@
 		"conformance": "vitest run e2e/conformance.test.ts"
 	},
 	"dependencies": {
-		"@packall/cli-core": "workspace:*",
+		"@packall/host": "workspace:*",
 		"@packall/npm": "workspace:*",
 		"@packall/pypi": "workspace:*",
 		"effect": "4.1.2"
 	},
 	"devDependencies": {
 		"@effect/platform-node": "4.1.2",
+		"@packall/cli-core": "workspace:*",
 		"@packall/core": "workspace:*",
-		"@packall/host": "workspace:*",
 		"@packall/plugin": "workspace:*"
 	},
 	"engines": {

@@ -1,4 +1,5 @@
-import { cliConfig, makeBundleCommand } from "@packall/cli-core";
+import { makeBundleCommand } from "@packall/host/cli";
+import manifest from "../../package.json" with { type: "json" };
 import { npmPlugin } from "./plugin.js";
 
 /**
@@ -6,7 +7,8 @@ import { npmPlugin } from "./plugin.js";
  * reproduces any `npmb` run.
  */
 export const npmbCommand = makeBundleCommand({
+	toolVersion: manifest.version,
 	name: "npmb",
 	ecosystems: [npmPlugin],
-	companion: cliConfig.name,
+	companion: "packall",
 });

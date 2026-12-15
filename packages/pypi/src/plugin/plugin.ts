@@ -15,7 +15,7 @@ import { REQUIREMENTS_FORMAT } from "../input-file.js";
 import type { PythonTarget } from "../python.js";
 import { parsePythonTargets, PYTHON_VERSIONS, pythonFallbackWarnings } from "../python.js";
 import { DEFAULT_INDEX, indexUrlProblem, make, normalizeIndex } from "../registry.js";
-import { PypiFileSettings } from "../settings.js";
+import { fileOptionsOf, PypiFileSettings } from "../settings.js";
 
 function lockSettings(lockfile: LockedTree | undefined) {
 	if (!lockfile) return;
@@ -125,11 +125,11 @@ export const pypiPlugin = Plugin.make({
 	examples: ["requests==2.32.3", "numpy==2.2.6"],
 	harness: ["prod", "platforms", "requestTimeoutMs", "retries", "registryFallback"],
 	settings: pypiSettings,
-	rules: ({ harness, settings, lockfile }) => {
+	rules: ({ harness, settings, lockfile, fileSettings }) => {
 		const file = lockSettings(lockfile);
 		const python = settings.python?.length ? settings.python : undefined;
 		const rules = new PypiEcosystem({
-			...file?.options,
+			...fileOptionsOf([...(fileSettings ?? []), file]),
 			python,
 			platforms: harness.platforms,
 			dev: !harness.prod,

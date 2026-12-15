@@ -297,8 +297,26 @@ describe("the CLI's commands in the terminal", () => {
 		expect.soft(result.stdout.trim()).toBe("demo==1.0.tgz");
 	});
 
-	it("refuses packall -e pypi without --experimental pypi, before any request", async () => {
-		const { exitCode, stderr } = await shell()("packall -e pypi demo==1.0 --dry-run");
+	it("discovers plugins offline, then warns once for an unapproved explicit pack", async () => {
+		const run = shell();
+		const info = await run("packall plugin show pypi --json");
+		expect(info.exitCode).toBe(0);
+		expect(JSON.parse(info.stdout)).toMatchObject({ name: "pypi", experimental: true });
+		expect(requests).toEqual([]);
+		const result = await run("packall pack pypi:demo==1.0 --pypi:python 3.12 --dry-run --json");
+		expect(result.exitCode).toBe(0);
+		expect(result.stderr).toBe("");
+		expect(
+			JSON.parse(result.stdout).warnings.filter((warning: string) =>
+				warning.includes("PyPI support is experimental"),
+			),
+		).toHaveLength(1);
+	});
+
+	it("refuses packall -e pypi under deny policy before any request", async () => {
+		const { exitCode, stderr } = await shell()(
+			"packall --experimental-policy deny -e pypi demo==1.0 --dry-run",
+		);
 
 		expect.soft(exitCode).toBe(2);
 		expect.soft(stderr).toContain("Pass --experimental pypi to bundle from PyPI.");

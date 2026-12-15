@@ -43,3 +43,19 @@ export const settingsOf = (options: PypiFileOptions): PypiFileSettings | undefin
 	(options.hashes?.size ?? 0) === 0
 		? undefined
 		: new PypiFileSettings(options);
+
+/**
+ * What `--file`, and then the lockfile that pins it, said that changes how PyPI
+ * resolves the run, where PyPI read them. Each option is the first one says.
+ */
+export const fileOptionsOf = (fileSettings: ReadonlyArray<unknown> = []): PypiFileOptions => {
+	const said = fileSettings.flatMap((settings) =>
+		settings instanceof PypiFileSettings ? settings.options : [],
+	);
+	return {
+		requiresPython: said.find((options) => options.requiresPython !== undefined)
+			?.requiresPython,
+		constraints: said.find((options) => options.constraints !== undefined)?.constraints,
+		hashes: said.find((options) => options.hashes !== undefined)?.hashes,
+	};
+};

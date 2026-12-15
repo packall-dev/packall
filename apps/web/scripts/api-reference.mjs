@@ -42,8 +42,9 @@ const subpathDescriptions = {
 	"@packall/pypi/command": "PyPI's plugin for a packall command, and the `pypib` command.",
 	"@packall/host/browser": "The transport a page supplies, through `fetch`.",
 	"@packall/host/cli":
-		"The `Tty` service a command reads its terminal through, and what a host without `process` announces.",
-	"@packall/host/node": "The Node layers a host supplies for a terminal and a socket.",
+		"Build a command from registered plugins and supply its terminal through `Tty`.",
+	"@packall/host/node":
+		"Run a command in the current process or supply its terminal and transport separately.",
 	"@packall/cli-core/node":
 		"The entry point that runs a command in this process, with the Node layers from `@packall/host/node`.",
 };

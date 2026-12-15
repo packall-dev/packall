@@ -18,23 +18,39 @@ the other ecosystem. The [browser terminal](/run) runs all three. Its form build
 
 ## PyPI is experimental
 
-`packall` bundles from PyPI only when `--experimental pypi` is passed. Without it, a run
-that would bundle a PyPI package stops before it contacts a registry and names the flag.
-Check that a PyPI bundle installs offline before you take it into the restricted network.
+`packall` now warns by default when a run uses PyPI. Earlier development builds required
+explicit approval. Check that the bundle installs offline before you take it into the restricted network.
 
 ```bash
-packall -e pypi requests==2.32.3                       # refused: pass --experimental pypi
-packall --experimental pypi -e pypi requests==2.32.3   # bundles, with a notice
+packall pypi:requests                              # warns once on stderr
+packall pypi:requests --experimental pypi          # acknowledges the warning
+packall pypi:requests --experimental-policy deny   # stops before registry access
 ```
 
-A run that bundles from PyPI prints one notice on stderr. Under `--json` the notice is
-in `warnings`, and [`experimental`](/docs/cli/versions/next/reference/json) lists what the
-flag enabled. `pypib` needs no flag: it prints the same notice on every run, and its
-`--dry-run` prints a `packall` command that passes `--experimental pypi`.
+With `--json`, the warning appears in `warnings` and `experimental` lists approved features.
+Skipped requirements need no approval. Under `deny`, unapproved use exits with code 2 and
+`experimental_not_enabled`. `pypib` still prints its notice and accepts no approval flags.
 
-`--experimental` is repeatable and takes only names that are experimental in the
-installed version. Any other name prints a warning and the run goes on, so a script keeps
-working after PyPI graduates. Add `--experimental-strict` to make that warning an error.
+Repeat `--experimental` to acknowledge several features. Quote `--experimental "pypi:*"`
+for every feature in the PyPI namespace or `--experimental "*"` for all features. Wildcards
+also cover future additions. They never turn a feature on. Unknown selectors warn under
+either policy. Add `--experimental-strict` to reject unknown selectors.
+
+## Inspect plugins
+
+```bash
+packall plugin list
+packall plugin show pypi --json
+```
+
+These commands use installed metadata and work offline, even if a configuration file is
+invalid. They list the active implementation, version, aliases, flags, non-secret defaults
+and examples. Put `--json` after `list` or `show NAME`. An unknown name exits with code 2
+and suggests registered names on stderr.
+
+`packall pack lodash` and `packall lodash` do the same work. The first command position
+reserves `pack` and `plugin`. Use `packall pack plugin`, `packall --spec=plugin` or
+`packall -- plugin` to request a package named `plugin`.
 
 ## Choose a default
 
@@ -49,10 +65,28 @@ The default also decides which reader opens `--file` and which ecosystem gets a 
 `--registry` URL. A Python filename or a prefixed spec alongside the file cannot change
 that choice. Use `packall --experimental pypi -e pypi --file pyproject.toml` for a Python project.
 
+A flat plugin flag belongs to the default ecosystem. With the npm default, use
+`--pypi:python 3.12`. With `-e pypi`, `--python 3.12` works too. Keep one spelling per
+setting in each invocation. Repeating a list flag keeps the values in order. `--prod`
+and `--platform` stay shared even if a plugin defines its own qualified flags.
+
+## Mix input files
+
+```bash
+packall --npm:file package.json --npm:lockfile package-lock.json \
+  --pypi:file pyproject.toml --pypi:lockfile uv.lock \
+  --npm:registry https://registry.npmjs.org/ --pypi:registry https://pypi.org/simple/ \
+  --prod --dry-run
+```
+
+Each lock pins the file in its own namespace. Additional specs resolve independently.
+`--registry npm:@team=https://registry.example/` still selects a registry for one scope.
+For individual packages, use `npm:lodash` or `--spec=npm:lodash`.
+
 ## Mix packages
 
 ```bash
-packall --experimental pypi ms@2.1.3 pypi:requests==2.32.3 --python 3.12 --layout dir --out ./mixed
+packall --experimental pypi ms@2.1.3 pypi:requests==2.32.3 --pypi:python 3.12 --layout dir --out ./mixed
 ```
 
 The prefix selects an ecosystem for one spec. At the first colon, a recognized id

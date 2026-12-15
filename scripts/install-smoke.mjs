@@ -10,10 +10,10 @@ import { join } from "node:path";
 const installs = [
 	["core", "plugin"],
 	["core", "plugin", "host"],
-	["core", "plugin", "host", "cli-core", "npm"],
-	["core", "plugin", "host", "cli-core", "npm", "pypi", "cli"],
-	["core", "plugin", "host", "cli-core", "npm", "registry-npm"],
-	["core", "plugin", "host", "cli-core", "pypi"],
+	["core", "plugin", "host", "npm"],
+	["core", "plugin", "host", "npm", "pypi", "cli"],
+	["core", "plugin", "host", "npm", "registry-npm"],
+	["core", "plugin", "host", "pypi"],
 ];
 
 // Provides each runtime's transport and looks the service up through

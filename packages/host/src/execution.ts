@@ -146,15 +146,24 @@ function parse(
 	};
 }
 
-const prepareEngine = <R>(
+export const prepareEngine = <R, S extends Setting.Fields = Setting.Fields>(
 	name: string,
-	plugin: Engine<R>,
-	inputs: Inputs,
+	plugin: Plugin.Engine<RunInputs<S>, R>,
+	inputs: RunInputs<S>,
 	lockfile: LockedTree | undefined,
+	fileSettings?: readonly unknown[],
 ) =>
 	Effect.try({
 		try: () => {
-			const rules = plugin.rules(lockfile ? Object.freeze({ ...inputs, lockfile }) : inputs);
+			const rules = plugin.rules(
+				lockfile || fileSettings
+					? Object.freeze({
+							...inputs,
+							...(lockfile ? { lockfile } : {}),
+							...(fileSettings ? { fileSettings } : {}),
+						})
+					: inputs,
+			);
 			const selected = lockfile ? rules.lockSelection : undefined;
 			const selection = selected === undefined ? undefined : checkedSelection(selected);
 			return {

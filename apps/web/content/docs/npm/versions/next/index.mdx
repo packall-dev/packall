@@ -86,5 +86,5 @@ starts from `cwd`. The plugin rejects empty and whitespace-only paths.
 
 `@packall/npm/command` holds what a packall command needs from npm: `npmPlugin`, its flags as
 `npmDescriptors`, `Npmrc` and `npmbCommand`. The main entry point, `/plugin` and `/node` load
-nothing from `@packall/cli-core`, so a program that only talks to a registry or runs through
+nothing from `@packall/host/cli`, so a program that only talks to a registry or runs through
 `@packall/host` does not load the CLI.

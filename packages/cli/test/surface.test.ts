@@ -7,7 +7,7 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { BundleCommand } from "@packall/cli-core";
+import type { BundleCommand } from "@packall/host/cli";
 import type { Npmrc } from "@packall/npm/command";
 import { npmbCommand } from "@packall/npm/command";
 import type { Transport } from "@packall/plugin";
@@ -42,27 +42,29 @@ const parse = (argv: ReadonlyArray<string>, shipped: Shipped = bundleCommand): P
 /** A flag's value after parsing `argv`, with `Option` unwrapped for readability. */
 const valueOf = async (argv: ReadonlyArray<string>, key: string): Promise<unknown> => {
 	const parsed = await parse(argv);
-	const value = parsed[key];
+	const value =
+		parsed[key] ??
+		(typeof parsed.settings === "object" && parsed.settings !== null
+			? Reflect.get(parsed.settings, key)
+			: undefined);
 	return Option.isOption(value) ? Option.getOrUndefined(value) : value;
 };
 
 describe("command surface — defaults", () => {
-	// Every default is load-bearing: each one is the difference between a bundle
-	// that installs offline on a machine that is not this one and a bundle that
-	// does not. They are asserted individually so a change names itself.
+	// Configurable fields stay absent until the host has merged the file layers.
 	it.each([
-		["prod", false],
-		["lockfile", "detect"],
+		["prod", undefined],
+		["lockfile", undefined],
 		["out", "."],
 		["allVersions", false],
 		["includePrerelease", false],
-		["optional", true],
-		["peer", true],
-		["sdist", true],
-		["registryFallback", false],
-		["rewriteTarballHost", false],
-		["timeout", 10_000],
-		["retries", 3],
+		["optional", undefined],
+		["peer", undefined],
+		["sdist", undefined],
+		["registryFallback", undefined],
+		["rewriteTarballHost", undefined],
+		["timeout", undefined],
+		["retries", undefined],
 		["concurrency", 10],
 		["dryRun", false],
 		["verify", true],

@@ -12,15 +12,9 @@
 			// The Effect wrapper resolves these pinned binaries from this workspace.
 			"ignoreDependencies": ["oxlint", "oxlint-tsgolint"],
 		},
-		"packages/cli-core": {
-			// Never imported. Listed to pin the version `@effect/platform-node` resolves
-			// from its prerelease caret range, which otherwise admits one built against a
-			// later `effect`.
-			"ignoreDependencies": ["@effect/platform-node-shared"],
-		},
 		"packages/host": {
 			"entry": ["test/oracles/*.oracle.ts"],
-			// Never imported. Listed for the same reason as in `packages/cli-core`.
+			// Pin the platform packages to the same Effect version.
 			"ignoreDependencies": ["@effect/platform-node-shared"],
 		},
 		"packages/pypi": {

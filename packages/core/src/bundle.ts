@@ -36,8 +36,8 @@ import {
 	README_FILE,
 	singleArchiveName,
 } from "./layout.js";
-import type { LockedResolveOptions } from "./locked-resolve.js";
-import { resolveLocked } from "./locked-resolve.js";
+import type { LockedResolveOptions, LockedInput } from "./locked-resolve.js";
+import { resolveLocks } from "./locked-resolve.js";
 import type { LockedTree } from "./lockfile/types.js";
 import { projectedManifest, serializeManifest } from "./manifest.js";
 import type { CheckExtension } from "./manifest.js";
@@ -237,14 +237,36 @@ export const planLocked = (
 	lockfile: LockedTree,
 	options: BundleOptions & LockedResolveOptions,
 ): Effect.Effect<Resolution, BundlerError, Registries | Progress.Progress> =>
+	planWithLocks(
+		[
+			{
+				ecosystem: options.ecosystems.default.id,
+				lockfile,
+				declared: options.declared,
+				resolvesFresh: options.resolvesFresh,
+			},
+		],
+		options,
+	);
+
+/**
+ * Pass at most one lock per registered ecosystem. Fresh specs share the
+ * pinned registry answers and the combined plan has one size threshold.
+ * @since next
+ */
+export const planWithLocks = (
+	locks: readonly LockedInput[],
+	options: BundleOptions & Pick<LockedResolveOptions, "specs">,
+): Effect.Effect<Resolution, BundlerError, Registries | Progress.Progress> =>
 	Effect.gen(function* () {
-		// The lockfile's packages are the default ecosystem's.
-		const { specs = [] } = options;
+		const owners = locks.map((lock) => lock.ecosystem);
+		if (new Set(owners).size !== locks.length)
+			return yield* Effect.die(new TypeError("Duplicate lockfile owner"));
 		yield* preflight([
-			options.ecosystems.default.id,
-			...specs.map((spec) => specEcosystem(spec, options.ecosystems)),
+			...owners,
+			...(options.specs ?? []).map((spec) => specEcosystem(spec, options.ecosystems)),
 		]);
-		return yield* withPlatformFiles(yield* resolveLocked(lockfile, options), options);
+		return yield* withPlatformFiles(yield* resolveLocks(locks, options), options);
 	});
 
 /**

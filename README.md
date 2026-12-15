@@ -36,13 +36,13 @@ npx @packall/cli react@18   # or one-shot
 `packall` defaults to npm. `--ecosystem` (`-e`) chooses the default for specs and `--file`.
 Use `npm:` or `pypi:` on a spec to override it. Only `packall` mixes ecosystems.
 The fixed commands accept their own prefix and have no `--ecosystem` flag. PyPI support is
-experimental: `packall` bundles from PyPI only with `--experimental pypi`, and `pypib` prints a
+experimental: `packall` warns unless you pass `--experimental pypi`, and `pypib` prints a
 notice on every run.
 
 ```bash
 npmb ms@2.1.3 --dry-run
 pypib requests==2.32.3 --python 3.12 --layout flat --out ./wheels
-packall --experimental pypi ms@2.1.3 pypi:requests==2.32.3 --python 3.12 --layout dir --out ./mixed
+packall --experimental pypi ms@2.1.3 pypi:requests==2.32.3 --pypi:python 3.12 --layout dir --out ./mixed
 ```
 
 The last command writes `mixed/npm/` and `mixed/pypi/simple/` alongside a shared
@@ -129,8 +129,8 @@ packages/npm           npm. The npm-protocol backend, which implements core's
 packages/pypi          PyPI. The Simple API backend, PyPI's Ecosystem, its
                        command plugin and the pypib command.
 packages/registry-npm  compatibility exports of @packall/npm and its /node entry.
-packages/cli-core      what every command shares: argument parsing, input,
-                       prompts, progress rendering, summaries.
+packages/host          plugin registration, configuration, command parsing and runtime adapters.
+packages/cli-core      private forwarding package for the browser and tests.
 packages/cli           packall, the command built from every ecosystem.
 apps/web               the docs site and the browser runner — `packall` compiled
                        to nothing but layers, running in a tab.

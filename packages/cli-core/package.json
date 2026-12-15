@@ -2,7 +2,7 @@
 	"name": "@packall/cli-core",
 	"version": "0.6.1",
 	"private": true,
-	"description": "What every packall command shares: the command factory, flag descriptors, input, prompts, progress rendering and summaries.",
+	"description": "Compatibility exports for the browser runner.",
 	"keywords": [
 		"airgap",
 		"bundle",
@@ -54,11 +54,7 @@
 		"test": "vitest run"
 	},
 	"dependencies": {
-		"@effect/platform-node": "4.1.2",
-		"@effect/platform-node-shared": "4.1.2",
-		"@packall/core": "workspace:*",
-		"@packall/host": "workspace:*",
-		"@packall/plugin": "workspace:*"
+		"@packall/host": "workspace:*"
 	},
 	"devDependencies": {
 		"effect": "4.1.2"

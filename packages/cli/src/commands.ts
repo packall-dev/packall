@@ -1,14 +1,16 @@
-import type { FlagDescriptor } from "@packall/cli-core";
-import { cliConfig, descriptorsFor, makeBundleCommand } from "@packall/cli-core";
+import type { FlagDescriptor } from "@packall/host/cli";
+import { descriptorsFor, makeBundleCommand } from "@packall/host/cli";
 import { npmPlugin } from "@packall/npm/command";
 import { pypiPlugin } from "@packall/pypi/command";
+import manifest from "../package.json" with { type: "json" };
 
 /**
  * What `packall` is built from: npm's and PyPI's plugins, with npm the
  * ecosystem of a spec that names none. PyPI is experimental.
  */
 export const bundleCommandInput = {
-	name: cliConfig.name,
+	toolVersion: manifest.version,
+	name: "packall",
 	ecosystems: [npmPlugin, pypiPlugin],
 	default: npmPlugin.id,
 	experimental: [pypiPlugin.id],

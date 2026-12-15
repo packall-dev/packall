@@ -8,7 +8,7 @@ description: Run the packall CLI or read its flag definitions from your own code
 Install the packages used in the Node example together.
 
 ```bash
-npm i @packall/cli @packall/cli-core @packall/core @packall/host @packall/npm effect@4.1.2 @effect/platform-node@4.1.2
+npm i @packall/cli @packall/core @packall/host @packall/npm effect@4.1.2 @effect/platform-node@4.1.2
 ```
 
 If you want the CLI's behaviour rather than the engine's (the same parser, flags,
@@ -20,7 +20,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
 import { bundleCommand } from "@packall/cli";
-import { runCommand } from "@packall/cli-core";
+import { runCommand } from "@packall/host/cli";
 import { layerArchiver } from "@packall/core/node";
 import { layerTransport, layerTty } from "@packall/host/node";
 import { layerNpmrc } from "@packall/npm/node";
@@ -65,15 +65,15 @@ each ecosystem the command bundles from. A command with one plugin and no `defau
 fixed to that ecosystem, as `npmb` is:
 
 ```ts
-import { makeBundleCommand } from "@packall/cli-core";
+import { makeBundleCommand } from "@packall/host/cli";
 import { npmPlugin } from "@packall/npm/command";
 
-const mirror = makeBundleCommand({ name: "mirror", ecosystems: [npmPlugin] });
+const mirror = makeBundleCommand({ name: "mirror", toolVersion: "1.0.0", ecosystems: [npmPlugin] });
 ```
 
 Add a `default`, the id of the plugin a spec with no prefix belongs to, and the command
 takes `--ecosystem`. `packall` has npm's and PyPI's, with npm as the `default`. A run
 builds the registry backend of each ecosystem its specs name, and the default's when it reads a
 lockfile, and no other.
-[`EcosystemPlugin`](/docs/cli-core/versions/next/api#ecosystemplugin) lists what a plugin supplies, and
-[`definePlugin`](/docs/cli-core/versions/next/api#defineplugin) builds one.
+[`EcosystemPlugin`](/docs/host/versions/next/api/cli#ecosystemplugin) lists what a plugin supplies, and
+[`definePlugin`](/docs/host/versions/next/api/cli#defineplugin) builds one.

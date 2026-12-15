@@ -996,6 +996,31 @@ describe("Host.resolveConfig JSON-only loading, validation by source and secrets
 		}),
 	);
 
+	it.effect("distinguishes literal dotted and empty keys from nested fields and the root", () =>
+		Effect.gen(function* () {
+			const error = yield* Effect.flip(
+				makeHost()
+					.resolveConfig({
+						cwd: "/repo",
+						cli: {
+							"plugins.alpha": true,
+							"": true,
+							plugins: { alpha: { "a.b": true, "": true } },
+						},
+					})
+					.pipe(Effect.provide(memoryFs({ files: {} }))),
+			);
+			for (const path of [
+				'["plugins.alpha"]',
+				'[""]',
+				'plugins.alpha["a.b"]',
+				'plugins.alpha[""]',
+			])
+				expect(error.message).toContain(path + ":");
+			expect(error.message).not.toContain("(root)");
+		}),
+	);
+
 	it.effect("keeps the original unknown key while escaping controls in display text", () =>
 		Effect.gen(function* () {
 			const key = "extra\n  [cli]\u001b[31m";
