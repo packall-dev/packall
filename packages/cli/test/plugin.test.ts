@@ -8,7 +8,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { Ecosystem } from "@packall/core";
 import { type Registry, RegistryUnreachableError } from "@packall/core";
@@ -19,6 +19,7 @@ import type {
 	FlagValue,
 } from "@packall/host/cli";
 import {
+	defaultPlugin,
 	definePlugin,
 	descriptorsFor,
 	flagArguments,
@@ -223,6 +224,8 @@ describe("a command built from two plugins", () => {
 				version: "1.0.0",
 				description: "Exercises short and repeatable settings",
 				settings: {
+					ecosystem: Setting.String,
+					registry: Setting.Array(Setting.String),
 					e: Setting.String,
 					h: Setting.String,
 					v: Setting.String,
@@ -237,6 +240,100 @@ describe("a command built from two plugins", () => {
 				registry: () => Effect.succeed(registry),
 			}),
 		});
+	it("resolves experimental aliases before policy, discovery and help", async () => {
+		const { input, right, left } = plugins();
+		const [first, second] = input.ecosystems;
+		const mixed = {
+			...input,
+			ecosystems: [first, { ...second, aliases: ["r"] }],
+			experimental: ["r"],
+		} as const;
+		const args = ["r:x", "--experimental-policy", "deny", "--dry-run"];
+		expect.soft(await runWith(mixed, args)).toContain("--experimental right");
+		expect
+			.soft(JSON.parse(await runWith(mixed, ["plugin", "show", "r", "--json"])))
+			.toMatchObject({ name: "right", experimental: true });
+		expect
+			.soft(await runWith(mixed, ["--help"]))
+			.toContain("Experimental in this version: right");
+		expect.soft(left.backends + right.backends).toBe(0);
+		expect(await runWith(mixed, [...args, "--experimental", "right"])).toContain(
+			"resolved 1 package",
+		);
+		expect(right.backends).toBe(1);
+	});
+	it("rejects unknown experimental registrations at composition", () => {
+		const mixed = { ...plugins().input, experimental: ["missing"] };
+		expect(() => makeBundleCommand(mixed)).toThrow(/experimental.*missing/i);
+		expect(() => descriptorsFor(mixed)).toThrow(/experimental.*missing/i);
+	});
+	it("uses registration aliases in presentation helpers", () => {
+		const { input } = plugins();
+		const [first, second] = input.ecosystems;
+		const mixed = { ...input, ecosystems: [first, { ...second, aliases: ["r"] }] } as const;
+		expect.soft(namedEcosystem(mixed, "r:x")).toBe("right");
+		expect.soft(defaultPlugin(mixed, Option.some("r")).id).toBe("right");
+		expect
+			.soft([...usedEcosystems(mixed, Option.some("r"), [undefined], false)])
+			.toEqual(["right"]);
+		expect([...usedEcosystems(mixed, Option.none(), ["r"], false)]).toEqual(["right"]);
+	});
+	it("keeps companion selectors qualified in fixed command replay", async () => {
+		const seen: unknown[] = [];
+		const left = custom("left", seen);
+		const fixed = {
+			name: "leftb",
+			toolVersion: "1",
+			ecosystems: [left],
+			companion: "both",
+		} as const;
+		const text = await runWith(fixed, ["--left:ecosystem", "demo", "x", "--dry-run"]);
+		const replay = text
+			.split("\n")
+			.map((line) => line.trim())
+			.find((line) => line.startsWith("both "));
+		expect(replay).toBe("both --ecosystem left x@latest --left:ecosystem demo");
+		const { input } = plugins();
+		const mixed = { ...input, ecosystems: [left, input.ecosystems[1]] } as const;
+		seen.length = 0;
+		expect(
+			await runWith(mixed, [...(replay ?? "").split(" ").slice(1), "--dry-run"]),
+		).toContain("resolved 1 package");
+		expect(seen.at(-1)).toMatchObject({ ecosystem: "demo" });
+	});
+	it("keeps ordinary registry settings qualified in discovery and replay", async () => {
+		const seen: unknown[] = [];
+		const left = custom("left", seen);
+		const { input } = plugins();
+		const mixed = { ...input, ecosystems: [left, input.ecosystems[1]] } as const;
+		const show = JSON.parse(await runWith(mixed, ["plugin", "show", "left", "--json"]));
+		expect
+			.soft(show.options)
+			.not.toContainEqual(expect.objectContaining({ alias: "--registry" }));
+		const text = await runWith(mixed, ["--left:registry", "abc", "x", "--dry-run"]);
+		expect(seen.at(-1)).toMatchObject({ registry: ["abc"] });
+		expect(text).toContain("both x@latest --left:registry abc");
+		expect(text).not.toContain("--registry ");
+	});
+	it("passes URL-shaped specs intact to the default parser directly and in lists", async ({
+		onTestFinished,
+	}) => {
+		const { input, left, right } = plugins();
+		const [first, second] = input.ecosystems;
+		const mixed = { ...input, ecosystems: [first, { ...second, aliases: ["https"] }] } as const;
+		const directory = await mkdtemp(join(tmpdir(), "packall-scheme-"));
+		onTestFinished(() => rm(directory, { recursive: true, force: true }));
+		const path = join(directory, "list");
+		const url = "https://host/path";
+		await writeFile(path, url);
+		const parser = vi.spyOn(NpmEcosystem.prototype, "parseSpec");
+		onTestFinished(() => parser.mockRestore());
+		await runWith(mixed, [url, "--dry-run"]);
+		await runWith(mixed, ["--spec-file", path, "--dry-run"]);
+		expect(parser.mock.calls).toEqual([[url], [url]]);
+		expect(parser.mock.contexts).toMatchObject([{ id: "left" }, { id: "left" }]);
+		expect(left.backends + right.backends).toBe(0);
+	});
 	it("keeps short ecosystem, help and version aliases available beside one-letter settings", async () => {
 		const seen: unknown[] = [];
 		const { input, right } = plugins();

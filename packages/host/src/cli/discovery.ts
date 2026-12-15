@@ -30,7 +30,7 @@ function describe(
 		options: fields.map(({ option, name, qualified, flat }) => ({
 			...option,
 			flag: "--" + qualified,
-			...(flat || name === "registry" ? { alias: "--" + name } : {}),
+			...(flat || entry.registrySetting === option.name ? { alias: "--" + name } : {}),
 		})),
 		file: "--" + id + ":file",
 		lockfile: "--" + id + ":lockfile",

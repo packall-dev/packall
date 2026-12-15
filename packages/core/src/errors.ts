@@ -520,11 +520,20 @@ export class FilesMissingError extends BundlerErrorBase {
 	readonly packageName: string;
 	readonly version: string;
 	readonly reason: string;
-	constructor(packageName: string, version: string, printed: string, reason: string) {
+	/** The registration whose file selection left an environment uncovered. */
+	readonly ecosystem?: string | undefined;
+	constructor(
+		packageName: string,
+		version: string,
+		printed: string,
+		reason: string,
+		ecosystem?: string,
+	) {
 		super(`${printed} cannot be bundled: ${reason}`);
 		this.packageName = packageName;
 		this.version = version;
 		this.reason = reason;
+		this.ecosystem = ecosystem;
 	}
 }
 

@@ -112,12 +112,17 @@ export function settingHint(
 	if (entry.id === primary) return text;
 	return text.replace(
 		/(^|\s)--([a-z][a-z0-9-]*)(?=$|[\s.,)])/g,
-		(match, space: string, name: string) =>
-			entry.plugin.metadata.options.some(
-				(option) => option.option === name && option.name !== entry.registrySetting,
-			)
-				? space + "--" + entry.id + ":" + name
-				: match,
+		(match, space: string, name: string) => {
+			for (const option of entry.plugin.metadata.options) {
+				if (option.name === entry.registrySetting) continue;
+				if (name === option.option) return `${space}--${entry.id}:${name}`;
+				const type =
+					option.hint.type === "array" ? option.hint.items.type : option.hint.type;
+				if (type === "boolean" && name === "no-" + option.option)
+					return `${space}--no-${entry.id}:${option.option}`;
+			}
+			return match;
+		},
 	);
 }
 
@@ -214,7 +219,8 @@ export type BundleCommandInput<Requirements = never> = { readonly toolVersion: s
 			readonly name: string;
 			readonly companion?: string | undefined;
 			/**
-			 * Experimental ecosystems subject to the configured warning or denial policy.
+			 * Registration IDs or aliases subject to the configured experimental policy.
+			 * The command rejects unknown names when it is built.
 			 */
 			readonly experimental?: ReadonlyArray<string> | undefined;
 			readonly ecosystems: readonly [
@@ -282,8 +288,20 @@ export const descriptorsFor = <const Input extends BundleCommandInput<unknown>>(
  * The experimental registrations subject to approval policy. A fixed
  * command opts in to its registration on invocation.
  */
-export const gatedEcosystems = (input: BundleCommandInput<unknown>): ReadonlyArray<string> =>
-	input.default === undefined ? [] : (input.experimental ?? []);
+export function gatedEcosystems(input: BundleCommandInput<unknown>): readonly string[] {
+	if (input.default === undefined) return [];
+	const gated = new Set<string>();
+	for (const name of input.experimental ?? []) {
+		const entry = pluginNamed(input, name);
+		if (!entry) throw new TypeError(`Unknown experimental registration "${name}"`);
+		gated.add(entry.id);
+	}
+	return [...gated];
+}
+
+function pluginNamed<R>(input: BundleCommandInput<R>, name: string) {
+	return input.ecosystems.find((entry) => entry.id === name || entry.aliases?.includes(name));
+}
 
 /**
  * The ecosystems a run of `input` was opted in to by running the command: a
@@ -300,15 +318,17 @@ export const defaultPlugin = <Requirements>(
 	const [first] = input.ecosystems;
 	const id = Option.getOrElse(chosen, () => input.default);
 
-	return input.ecosystems.find((plugin) => plugin.id === id) ?? first;
+	return id === undefined ? first : (pluginNamed(input, id) ?? first);
 };
 
 /** The id of the ecosystem of `input` that a spec as written names with its prefix. */
 export const namedEcosystem = (
 	input: BundleCommandInput<unknown>,
 	spec: string,
-): string | undefined =>
-	prefixedEcosystemId(spec, (id) => input.ecosystems.some((plugin) => plugin.id === id));
+): string | undefined => {
+	const prefix = prefixedEcosystemId(spec, () => true);
+	return prefix === undefined ? undefined : pluginNamed(input, prefix)?.id;
+};
 
 /**
  * The ids of the ecosystems a run of `input` bundles from. `specEcosystems`
@@ -323,7 +343,11 @@ export const usedEcosystems = (
 	readsLockfile: boolean,
 ): ReadonlySet<string> => {
 	const fallback = defaultPlugin(input, chosen).id;
-	const used = new Set(Array.from(specEcosystems, (id) => id ?? fallback));
+	const used = new Set(
+		Array.from(specEcosystems, (id) =>
+			id === undefined ? fallback : (pluginNamed(input, id)?.id ?? id),
+		),
+	);
 	if (readsLockfile || used.size === 0) used.add(fallback);
 
 	return used;

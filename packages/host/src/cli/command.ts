@@ -48,6 +48,7 @@ export const flagsOf = (command: Pick<BundleCommand<unknown>, "annotations">) =>
 
 export type Surface = {
 	readonly host: ReturnType<typeof make>;
+	readonly gated: readonly string[];
 	readonly settings: ReturnType<typeof settingsFor>;
 	readonly evaluate: ReturnType<typeof inspection>;
 };
@@ -71,13 +72,12 @@ function commandFlags(input: BundleCommandInput<unknown>) {
 	const names = registrationNames(host.registrations);
 	const ecosystem = ecosystemDescriptor([...names.keys()], help);
 	const approvals = experimentalDescriptorsFor(gated);
-	const selectors =
-		input.default === undefined
-			? []
-			: [ecosystem, ...Object.values(approvals), policyDescriptor];
-	const harness = [...selectors, ...Object.values(shared)];
+	const selectors = [ecosystem, ...Object.values(approvals), policyDescriptor];
+	const harness = Object.values(shared);
 	const config = Object.values(configDescriptors);
-	const settings = settingsFor(input, [...harness, ...config], names);
+	// A fixed command's companion replays these settings alongside its own selectors.
+	const reserved = input.default !== undefined || input.companion !== undefined ? selectors : [];
+	const settings = settingsFor(input, [...reserved, ...harness, ...config], names);
 	const flags = {
 		specs: specsArgumentFor(specsDescriptorFor(help)),
 		...sharedFlagsFor(shared),
@@ -90,13 +90,14 @@ function commandFlags(input: BundleCommandInput<unknown>) {
 		experimentalPolicy: choiceFlag(policyDescriptor),
 	};
 	const descriptors = [...harness, ...settings.descriptors, ...config];
+	if (input.default !== undefined) descriptors.unshift(...selectors);
 	const evaluate = inspection(
 		host.registrations,
 		host.default,
 		host.experimentalFeatures,
 		host.experimentalPolicy,
 	);
-	const surface: Surface = { host, settings, evaluate };
+	const surface: Surface = { host, settings, evaluate, gated };
 	return { surface, help, flags, mixed, descriptors };
 }
 
@@ -140,7 +141,7 @@ export const makeBundleCommand = <const Input extends BundleCommandInput<unknown
 		files,
 		metadata,
 		version,
-		Command.withSubcommands([pack, discovery(surface.settings, gatedEcosystems(input))]),
+		Command.withSubcommands([pack, discovery(surface.settings, surface.gated)]),
 	);
 };
 

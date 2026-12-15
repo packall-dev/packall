@@ -87,14 +87,14 @@ export const formatSpec = (spec: PackageSpec, ecosystems: Ecosystems): string =>
 /**
  * The id a spec's prefix names: the text before its first `:`, when
  * `isKnown` takes it for an ecosystem's id. `pypi:requests` names `pypi`, and
- * `workspace:*` names none.
+ * `workspace:*` names none. A URL scheme followed by `://` never names an ecosystem.
  */
 export const prefixedEcosystemId = (
 	raw: string,
 	isKnown: (id: string) => boolean,
 ): string | undefined => {
 	const colon = raw.indexOf(":");
-	if (colon <= 0) return undefined;
+	if (colon <= 0 || raw.startsWith("//", colon + 1)) return undefined;
 
 	const id = raw.slice(0, colon);
 	return isKnown(id) ? id : undefined;

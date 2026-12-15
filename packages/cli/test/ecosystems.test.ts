@@ -2433,6 +2433,18 @@ describe("host routing and configuration", () => {
 		expect(count(result.stderr, "Pass --pypi:python to name the interpreters.")).toBe(1);
 		expect(result.stderr).not.toContain("Pass --python");
 	});
+	it("qualifies a secondary Yarn refusal before lock selection", async () => {
+		const path = await write("package.json", JSON.stringify({ dependencies: { ms: "*" } }));
+		const lock = await write("yarn.lock", "# yarn lockfile v1\n");
+		const args = ["-e", "pypi", "--npm:file", path, "--npm:lockfile", lock, "--dry-run"];
+		const text = await runAsTyped(bundleCommand, args);
+		const json = await runAsTyped(bundleCommand, [...args, "--json"]);
+		expect(failureOf(json.stderr)).toMatchObject({ ok: false });
+		for (const { stderr } of [text, json])
+			expect(stderr).toContain(
+				"Point --npm:file at the package.json instead, or pass --npm:lockfile off.",
+			);
+	});
 	it("qualifies the remedy for a secondary incomplete npm lock in text and JSON", async () => {
 		const path = await write(
 			"package.json",

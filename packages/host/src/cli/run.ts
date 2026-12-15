@@ -8,6 +8,7 @@ import * as Option from "effect/Option";
 import type { BundleContext, BundleResult, PackageSpec } from "@packall/core";
 import {
 	bundleResolved,
+	FilesMissingError,
 	formatPlatformFilter,
 	formatSpec,
 	Layout,
@@ -487,7 +488,14 @@ const bundle = <R>(
 								narrowingsFor(command, primaryId, error.files.ecosystems),
 							)
 						: error;
-				const remedy = (message: string) => lockRemedy(shown, message, secondaryLocks);
+				const owner =
+					shown instanceof FilesMissingError
+						? command.ecosystems.find((entry) => entry.id === shown.ecosystem)
+						: undefined;
+				const remedy = (message: string) =>
+					owner
+						? settingHint(owner, primaryId, message)
+						: lockRemedy(shown, message, secondaryLocks);
 				if (json) {
 					const warnings = [
 						...planWarnings,

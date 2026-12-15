@@ -2,7 +2,13 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 
 import type { Ecosystems, LockedInput, PackageSpec, PlatformFilter } from "@packall/core";
-import { allPlatforms, ecosystemOf, makeEcosystems, specEcosystem } from "@packall/core";
+import {
+	InvalidInputFileError,
+	allPlatforms,
+	ecosystemOf,
+	makeEcosystems,
+	specEcosystem,
+} from "@packall/core";
 import type { Surface } from "./command.js";
 import type { Config } from "./config.js";
 import type { configure } from "./configuration.js";
@@ -10,7 +16,7 @@ import { approvals } from "./input/experimental.js";
 import { collectInput, dedupe } from "./input/specs.js";
 import type { ResolvedInput } from "./input/specs.js";
 import type { BundleCommandInput } from "./plugin.js";
-import { gatedEcosystems, invokedExperimental } from "./plugin.js";
+import { invokedExperimental } from "./plugin.js";
 
 type Run = Effect.Success<ReturnType<typeof configure>>;
 
@@ -91,15 +97,26 @@ export const readInputs = <R>(
 				default: ecosystemOf(entry.id, ecosystems),
 				of: (id) => ecosystems.of(run.names.get(id) ?? id),
 			};
+			const primary = entry.id === run.primary;
 			const file = yield* collectInput(
 				config,
 				interactive,
 				local,
 				[entry, ...command.ecosystems.filter((other) => other !== entry)],
 				warn,
-				gatedEcosystems(command),
+				run.gated,
+			).pipe(
+				Effect.mapError((error) => {
+					if (primary || !(error instanceof InvalidInputFileError)) return error;
+					const reason = error.reason.replace(
+						/(^|\s)--(file|lockfile)(?=$|[\s.,)])/g,
+						`$1--${entry.id}:$2`,
+					);
+					return reason === error.reason
+						? error
+						: new InvalidInputFileError(error.path, reason, { cause: error });
+				}),
 			);
-			const primary = entry.id === run.primary;
 			if (primary) typed = file.typed;
 			if (Option.isSome(config.file)) files.set(entry.id, file);
 			for (const spec of file.specs) {
@@ -159,7 +176,7 @@ export const select = <R>(
 			},
 			new Map(entries.map((entry) => [entry.id, entry.settings])),
 		);
-		const warnings = yield* approvals(report, selectors, command);
+		const warnings = yield* approvals(report, selectors, command, surface.gated);
 		const referenced = new Set(
 			report.groups.flatMap((group) => (group.used ? group.registration : [])),
 		);

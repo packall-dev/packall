@@ -91,18 +91,23 @@ const run = async (
 		const binary = Object.entries(binaries).find(([name]) => url.href === tarballOf(name))?.[1];
 		const answer = url.href.endsWith("/demo/")
 			? projectPage()
-			: url.href.endsWith("/winonly/")
-				? projectPage("winonly", ["winonly-1.0-py3-none-win_amd64.whl"])
-				: url.href.endsWith(".metadata")
-					? new Response(
-							`Metadata-Version: 2.1\nName: ${url.pathname.slice(1).split("-")[0]}\nVersion: 1.0\n`,
-						)
-					: binary !== undefined
-						? new Response("x", {
-								status: 206,
-								headers: { "content-range": `bytes 0-0/${binary.length}` },
-							})
-						: npmPackument(url.pathname.slice(1));
+			: url.href.endsWith("/partial/")
+				? projectPage("partial", [
+						"partial-1.0-cp312-cp312-manylinux_2_17_x86_64.whl",
+						"partial-1.0.tar.gz",
+					])
+				: url.href.endsWith("/winonly/")
+					? projectPage("winonly", ["winonly-1.0-py3-none-win_amd64.whl"])
+					: url.href.endsWith(".metadata")
+						? new Response(
+								`Metadata-Version: 2.1\nName: ${url.pathname.slice(1).split("-")[0]}\nVersion: 1.0\n`,
+							)
+						: binary !== undefined
+							? new Response("x", {
+									status: 206,
+									headers: { "content-range": `bytes 0-0/${binary.length}` },
+								})
+							: npmPackument(url.pathname.slice(1));
 		return Effect.succeed(HttpClientResponse.fromWeb(request, answer));
 	});
 
@@ -195,6 +200,26 @@ describe("the size threshold", () => {
 			],
 		});
 		expect.soft(json.warnings).toHaveLength(1);
+	});
+
+	it("qualifies secondary wheel remedies and keeps the shared platform flag", async () => {
+		const args = [
+			"pypi:partial==1.0",
+			"--pypi:python",
+			"3.12,3.14",
+			"--no-pypi:sdist",
+			"--dry-run",
+		];
+		const text = await run(args);
+		const json = await run([...args, "--json"]);
+		const { error } = JSON.parse(json.stderr);
+		expect(error.code).toBe("files_missing");
+		for (const message of [text.printed, error.message]) {
+			expect(message).toContain(
+				"with --pypi:python, or the platforms with --platform, or drop --no-pypi:sdist",
+			);
+			expect(message).not.toContain("--no-sdist");
+		}
 	});
 
 	it("names --python beside --platform when the bundle holds PyPI's compiled wheels", async () => {

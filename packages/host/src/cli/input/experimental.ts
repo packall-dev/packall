@@ -4,7 +4,6 @@ import type { Inspection } from "../../inspection.js";
 import { redactCredentials } from "../format.js";
 import { allOf } from "../help.js";
 import type { BundleCommandInput } from "../plugin.js";
-import { gatedEcosystems } from "../plugin.js";
 
 /** A run that bundles from experimental ecosystems `--experimental` did not name. */
 export class ExperimentalNotEnabledError extends Error {
@@ -61,8 +60,8 @@ export function approvals(
 	report: Inspection,
 	selectors: readonly string[],
 	command: BundleCommandInput<unknown>,
+	features: readonly string[],
 ) {
-	const features = gatedEcosystems(command);
 	const unknown = report.diagnostics.flatMap((d) =>
 		d.code === "unknown_experimental" ? [redactCredentials(selectors[d.index] ?? "")] : [],
 	);

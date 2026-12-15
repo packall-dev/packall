@@ -167,7 +167,9 @@ function settingDescriptor(
 	return {
 		name: entry.id + ":" + name,
 		ecosystem: entry.id,
-		group: control?.group ?? (name === "registry" ? FlagGroup.Registry : FlagGroup.Selection),
+		group:
+			control?.group ??
+			(entry.registrySetting === option.name ? FlagGroup.Registry : FlagGroup.Selection),
 		description: control?.description ?? option.description ?? option.name,
 		metavar: control?.metavar,
 		type: optionType(option),
@@ -282,10 +284,7 @@ function registriesByOwner(surface: Settings, parsed: Parsed, primary: string) {
 	const registries = new Map<string, string[]>();
 	const registry: Array<{ id: string; value: string }> = [];
 	for (const value of parsed.registry) {
-		const prefix = prefixedEcosystemId(
-			value,
-			(key) => !value.startsWith(key + "://") && surface.names.has(key),
-		);
+		const prefix = prefixedEcosystemId(value, (key) => surface.names.has(key));
 		const id = prefix === undefined ? primary : (surface.names.get(prefix) ?? primary);
 		const values = registries.get(id) ?? [];
 		values.push(prefix === undefined ? value : value.slice(prefix.length + 1));
@@ -348,12 +347,13 @@ function projectFlags(
 	const echo: EchoSetting[] = [];
 	const registry: Array<{ id: string; value: string }> = [];
 	for (const { option, name, qualified, flat } of fields) {
-		const alias = name === "registry" ? registries : aliases?.[name];
+		const registryOption = entry.registrySetting === option.name;
+		const alias = registryOption ? registries : aliases?.[name];
 		const scoped = parsed.settings[qualified];
 		const value = pick(name, qualified, alias, scoped);
 		if (value === undefined) continue;
 		settings[option.name] = value;
-		if (name === "registry") {
+		if (registryOption) {
 			if (Array.isArray(scoped))
 				for (const url of scoped) registry.push({ id, value: id + ":" + url });
 		} else if (!option.secret) {

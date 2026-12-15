@@ -102,10 +102,7 @@ export function configure(
 		// A spec list or a file whose reader is unknown may need any registration.
 		const candidates =
 			parsed.specFile.length || flags.files.size ? undefined : new Set([primary, ...named]);
-		const selectors = selectorsOf(
-			parsed.experimental,
-			host.registrations.filter((plugin) => plugin.experimental).map((plugin) => plugin.name),
-		);
+		const selectors = selectorsOf(parsed.experimental, surface.gated);
 		const configPath = Option.getOrUndefined(parsed.config);
 		const resolved = yield* host
 			.resolveConfig({
@@ -158,6 +155,7 @@ export function configure(
 			files: flags.files,
 			registries: flags.registry,
 			names: settings.names,
+			gated: surface.gated,
 			echo,
 			resolved,
 			candidates,
