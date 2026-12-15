@@ -422,7 +422,7 @@ const bundle = <R>(
 			const replay = replayApprovals(
 				selection.report,
 				configured.explicitSelectors,
-				configured.maskedSelector,
+				configured.maskedReplay,
 				configured.resolved.layers,
 			);
 			tty.write(
@@ -468,8 +468,9 @@ const bundle = <R>(
 										experimental: replay.experimental,
 									},
 						// Fixed commands take approvals from the retained configuration.
-						...(command.default === undefined ? {} : replay),
-						...(configured.masked ? { repeatOriginal: true } : {}),
+						experimental:
+							command.default === undefined ? undefined : replay.experimental,
+						repeatOriginal: replay.repeatOriginal,
 						// A fixed command has no flag to echo, and a mixed one needs
 						// it only when the run left its default.
 						ecosystem:

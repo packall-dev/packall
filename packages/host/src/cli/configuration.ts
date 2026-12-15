@@ -155,7 +155,8 @@ export function configure(
 			names: settings.names,
 			gated: surface.gated,
 			echo,
-			masked:
+			maskedReplay:
+				selectors.masked ||
 				masked ||
 				[...settings.diagnostics.secrets].some((key) => parsed.settings[key] !== undefined),
 			companionEcho:
