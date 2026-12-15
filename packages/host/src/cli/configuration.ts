@@ -5,6 +5,7 @@ import type { ConfigError, ConfigIssue } from "../config-files.js";
 import type { Parsed, Surface } from "./command.js";
 import { safeConfigText } from "./config-output.js";
 import type { Config } from "./config.js";
+import { redactCredentials } from "./format.js";
 import { selectorsOf } from "./input/experimental.js";
 import { InputError } from "./input/input-error.js";
 import { settingHint, type BundleCommandInput } from "./plugin.js";
@@ -155,9 +156,12 @@ export function configure(
 			names: settings.names,
 			gated: surface.gated,
 			echo,
-			maskedReplay:
+			maskedReplay: (referenced: ReadonlySet<string>) =>
 				selectors.masked ||
 				masked ||
+				flags.registry.some(
+					({ id, value }) => referenced.has(id) && redactCredentials(value) !== value,
+				) ||
 				[...settings.diagnostics.secrets].some((key) => parsed.settings[key] !== undefined),
 			companionEcho:
 				command.companion === undefined

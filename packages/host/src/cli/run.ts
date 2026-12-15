@@ -415,14 +415,10 @@ const bundle = <R>(
 				);
 				return;
 			}
-			const maskedRegistry = configured.registries.some(
-				({ id, value }) =>
-					selection.referenced.has(id) && redactCredentials(value) !== value,
-			);
 			const replay = replayApprovals(
 				selection.report,
 				configured.explicitSelectors,
-				configured.maskedReplay || maskedRegistry,
+				configured.maskedReplay(selection.referenced),
 				configured.resolved.layers,
 			);
 			tty.write(
