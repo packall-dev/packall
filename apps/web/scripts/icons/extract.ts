@@ -73,6 +73,10 @@ function svgFor(set: z.infer<typeof Collection>, name: string) {
 		];
 		body = `<g transform="${transform.join(" ")}">${body}</g>`;
 	}
+	return standaloneSvg(body, size);
+}
+
+function standaloneSvg(body: string, size: ReturnType<typeof bounds>) {
 	const viewBox = [size.left, size.top, size.width, size.height].join(" ");
 	const xlink = body.includes("xlink:") ? ' xmlns:xlink="http://www.w3.org/1999/xlink"' : "";
 	return `<svg xmlns="http://www.w3.org/2000/svg"${xlink} viewBox="${viewBox}">${body}</svg>`;
