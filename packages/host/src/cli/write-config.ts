@@ -31,6 +31,19 @@ function destination(fs: FileSystem.FileSystem, path: Path.Path, file: string) {
 	});
 }
 
+// Different names can refer to the same file even after realPath, as with hard links.
+function sameFile(
+	fs: FileSystem.FileSystem,
+	previous: FileSystem.File.Info | undefined,
+	planned: string,
+) {
+	if (!previous || Option.isNone(previous.ino)) return Effect.succeed(false);
+	return Effect.map(
+		fs.stat(planned),
+		(info) => info.dev === previous.dev && Equal.equals(info.ino, previous.ino),
+	);
+}
+
 function checkDestination(
 	tty: Tty.Service,
 	file: string,
@@ -54,16 +67,12 @@ function checkDestination(
 		if (overlaps(file, out)) return yield* conflict;
 		const target = yield* destination(fs, path, file);
 		if (overlaps(target, yield* destination(fs, path, out))) return yield* conflict;
-		// A short name or hard link can alias the file even when its parent is canonical.
+		// The entry itself can have a short name even when its parent is canonical.
 		for (const entry of entries) {
 			const planned = path.join(out, entry);
 			if (!(yield* fs.exists(planned))) continue;
 			if (contains(path, yield* fs.realPath(planned), target)) return yield* conflict;
-			if (previous && Option.isSome(previous.ino)) {
-				const info = yield* fs.stat(planned);
-				if (info.dev === previous.dev && Equal.equals(info.ino, previous.ino))
-					return yield* conflict;
-			}
+			if (yield* sameFile(fs, previous, planned)) return yield* conflict;
 		}
 	});
 }
