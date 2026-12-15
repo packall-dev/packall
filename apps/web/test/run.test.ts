@@ -1,7 +1,10 @@
+import * as Effect from "effect/Effect";
 import { InMemoryFs } from "just-bash/browser";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { bundleCommand } from "@packall/cli";
+import { bundleCommand, bundleCommandInput } from "@packall/cli";
+import { definePlugin, makeBundleCommand } from "@packall/host/cli";
+import { Plugin, Setting } from "@packall/plugin";
 import { decodeKeys } from "../src/features/runner/shell/keys";
 import { run } from "../src/lib/browser";
 
@@ -141,7 +144,11 @@ it("says nothing of the kind after a run that fits", async () => {
  * Runs `packall` with `args`, which the parser refuses before anything is
  * fetched, in a terminal with the variables `env`.
  */
-const runRefused = async (args: ReadonlyArray<string>, env?: Readonly<Record<string, string>>) => {
+const runRefused = async (
+	args: ReadonlyArray<string>,
+	env?: Readonly<Record<string, string>>,
+	command: typeof bundleCommand = bundleCommand,
+) => {
 	const fileSystem = new InMemoryFs();
 	await fileSystem.mkdir(HOME, { recursive: true });
 	let stdout = "";
@@ -151,7 +158,7 @@ const runRefused = async (args: ReadonlyArray<string>, env?: Readonly<Record<str
 	});
 
 	const result = await run({
-		command: bundleCommand,
+		command,
 		args,
 		env,
 		fileSystem,
@@ -165,6 +172,46 @@ const runRefused = async (args: ReadonlyArray<string>, env?: Readonly<Record<str
 
 	return { ...result, stdout, stderr, acquire };
 };
+
+it.each([
+	["--wizard"],
+	["--wizard", "--token", "private-marker"],
+	["--token=private-marker", "--wizard"],
+	["pack", "--wizard", "--npm:token=private-marker"],
+	["pack", "--npm:key", "private-marker", "--wizard"],
+])("refuses %j before any wizard preview or prompt for secret settings", async (...args) => {
+	const [npm, pypi] = bundleCommandInput.ecosystems;
+	const secret = definePlugin({
+		id: npm.id,
+		descriptors: {},
+		help: npm.help,
+		preflightTimeoutMs: npm.preflightTimeoutMs,
+		plugin: Plugin.make({
+			id: "private",
+			version: "1.0.0",
+			description: "Test private settings",
+			settings: {
+				token: Setting.String.pipe(Setting.withDefault("private-default"), Setting.secret),
+				key: Setting.String.pipe(Setting.path, Setting.secret),
+			},
+			rules: () => {
+				throw new Error("Unexpected rules call");
+			},
+			registry: () => Effect.die("Unexpected registry call"),
+		}),
+	});
+	const command = makeBundleCommand({ ...bundleCommandInput, ecosystems: [secret, pypi] });
+	const result = await runRefused(args, undefined, command);
+	expect
+		.soft(result.stderr)
+		.not.toMatch(/private-marker|private-default|Current command|Command ready|Command wizard/);
+	expect.soft(result.stderr).toContain("Omit --wizard");
+	expect.soft(result.stderr).toContain("secret settings");
+	expect.soft(result.stdout).toBe("");
+	expect.soft(result.acquire).not.toHaveBeenCalled();
+	expect.soft(result.hasRun).toBe(false);
+	expect(result.exitCode).toBe(2);
+});
 
 it("reports a broken keyboard as a failure rather than a cancellation", async () => {
 	const result = await run({

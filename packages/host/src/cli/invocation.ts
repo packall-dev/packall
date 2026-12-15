@@ -93,7 +93,7 @@ export const runCommand = <Requirements>(
 			Effect.provideService(Console.Console, diagnostics),
 		);
 		if (quit) return yield* Effect.provideService(inputEnded, Terminal.Terminal, display);
-	}).pipe(Effect.provide(layerPresenter(args)));
+	}).pipe(Effect.provide(layerPresenter(args, command)));
 
 const hasWizard = (args: ReadonlyArray<string>) => {
 	for (const arg of args) {

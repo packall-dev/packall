@@ -1,4 +1,4 @@
-import { CliConfig, CliError, CliOutput, Flag, GlobalFlag, Prompt } from "effect/cli";
+import { CliConfig, CliError, CliOutput, type Command, Flag, GlobalFlag, Prompt } from "effect/cli";
 import * as Console from "effect/Console";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -92,16 +92,32 @@ const safeDiagnostic = (error: CliError.NonShowHelpErrors, policy: DiagnosticPol
 
 // Global actions run before Effect parses the command's own flags. The
 // built-in wizard always redraws and does not check canPrompt itself.
-const unavailableWizard = GlobalFlag.Action({
-	flag: GlobalFlag.Wizard.flag.pipe(
-		Flag.filter(
-			() => false,
-			() =>
-				"an interactive terminal with redraws enabled. Omit --wizard and pass the flags directly",
+const unavailableWizard = (reason: string) =>
+	GlobalFlag.Action({
+		flag: GlobalFlag.Wizard.flag.pipe(
+			Flag.filter(
+				() => false,
+				() => reason,
+			),
 		),
-	),
-	run: () => Effect.void,
-});
+		run: () => Effect.void,
+	});
+
+function wizardFor(
+	command: Pick<Command.Command.Any, "annotations"> | undefined,
+	interactive: boolean,
+) {
+	if (!interactive)
+		return unavailableWizard(
+			"an interactive terminal with redraws enabled. Omit --wizard and pass the flags directly",
+		);
+	// Effect previews raw argv before parsing and prompts even for hidden aliases.
+	if (!command || Context.get(command.annotations, FlagDiagnostics).secrets.size > 0)
+		return unavailableWizard(
+			"a command known to have no secret settings. Omit --wizard and provide settings through --config",
+		);
+	return GlobalFlag.Wizard;
+}
 
 /**
  * Presents the parser's answers to `args`. A run that cannot be parsed writes
@@ -109,9 +125,13 @@ const unavailableWizard = GlobalFlag.Action({
  * nothing to stdout. With `--json`, it writes one failure document to stderr
  * instead. Both formats omit rejected secret values and URLs rejected by
  * file flags, including those supplied by ecosystem plugins. The wizard
- * requires a terminal that can ask questions and redraw them.
+ * requires an interactive terminal with redraws and a command without
+ * secret settings. Pass the command to enable it, or use `runCommand`.
  */
-export const layerPresenter = (args: ReadonlyArray<string>): Layer.Layer<never, never, Tty> =>
+export const layerPresenter = (
+	args: ReadonlyArray<string>,
+	command?: Pick<Command.Command.Any, "annotations">,
+): Layer.Layer<never, never, Tty> =>
 	Layer.unwrap(
 		Effect.map(Tty, (tty) => {
 			const { json, colorHelp, capabilities } = resolveModes(
@@ -125,10 +145,7 @@ export const layerPresenter = (args: ReadonlyArray<string>): Layer.Layer<never, 
 				},
 				tty,
 			);
-			const wizard =
-				capabilities.canPrompt && capabilities.canAnimate
-					? GlobalFlag.Wizard
-					: unavailableWizard;
+			const wizard = wizardFor(command, capabilities.canPrompt && capabilities.canAnimate);
 			const diagnostics = CliOutput.defaultFormatter({ colors: capabilities.canColor });
 			return Layer.mergeAll(
 				CliConfig.layer({

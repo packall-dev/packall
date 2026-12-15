@@ -9,7 +9,7 @@ import { selectorsOf } from "./input/experimental.js";
 import { InputError } from "./input/input-error.js";
 import { settingHint, type BundleCommandInput } from "./plugin.js";
 import { routeFlags } from "./settings.js";
-import { relativeToCwd } from "./summary.js";
+import { isPortableArgument, relativeToCwd, settingArguments } from "./summary.js";
 import type { Tty } from "./tty.js";
 
 type RoutedFlags = Effect.Success<ReturnType<typeof routeFlags>>;
@@ -49,22 +49,14 @@ function echoFlags(parsed: Parsed, flags: RoutedFlags, tty: Tty.Service, compani
 	if (parsed.experimentalStrict) echo.push("--experimental-strict");
 	// A companion can compose other plugins that make even a working flat alias ambiguous.
 	for (const { key, qualified, value, path } of flags.echo)
-		echo.push(...settingArguments(companion ? qualified : key, value, path, tty));
+		echo.push(
+			...settingArguments(companion ? qualified : key, value, (item) => {
+				if (path) return relativeToCwd(item, tty);
+				// Let the portable command check reject control characters before URL cleanup can strip them.
+				return isPortableArgument(item) ? redactCredentials(item) : item;
+			}),
+		);
 	return echo;
-}
-
-function settingArguments(
-	key: string,
-	value: unknown,
-	path: boolean | undefined,
-	tty: Tty.Service,
-) {
-	const values = Array.isArray(value) ? value : [value];
-	return values.flatMap((item) => {
-		if (typeof item === "boolean") return [item ? "--" + key : "--no-" + key];
-		const text = path ? relativeToCwd(String(item), tty) : redactCredentials(String(item));
-		return text.startsWith("-") ? [`--${key}=${text}`] : ["--" + key, text];
-	});
 }
 
 // A registry override for an unused ecosystem is reported, never opened.

@@ -374,6 +374,20 @@ describe("a command built from two plugins", () => {
 			expect(seen.at(-1)).toMatchObject({ word: "--force" });
 		},
 	);
+	it("withholds both commands when a setting includes a literal tab", async () => {
+		const seen: unknown[] = [];
+		const left = custom("left", seen, { word: Setting.String });
+		const fixed = {
+			name: "leftb",
+			toolVersion: "1",
+			ecosystems: [left],
+			companion: "both",
+		} as const;
+		const text = await runWith(fixed, ["x", "--word", "start\tend", "--dry-run"]);
+		expect(seen.at(-1)).toMatchObject({ word: "start\tend" });
+		expect(text).toContain("Re-run your original command");
+		expect(text).not.toMatch(/startend|^    (?:leftb|both) /m);
+	});
 	it("qualifies a fixed switch when its companion needs a value for the same name", async () => {
 		const seen: unknown[] = [];
 		const left = custom("left", seen, { depth: Setting.Boolean });
@@ -464,6 +478,28 @@ describe("a command built from two plugins", () => {
 		expect(
 			JSON.parse(await runWith(input, ["plugin", "show", "right", "--json"])),
 		).toMatchObject({ experimental: false, features: [{ id: "right:preview" }] });
+		expect(right.backends).toBe(1);
+	});
+	it("recommends a complete CLI replacement for partially approved features", async ({
+		onTestFinished,
+	}) => {
+		const { input, right } = plugins(true);
+		const mixed = { ...input, experimental: ["right"] } as const;
+		const directory = await mkdtemp(join(tmpdir(), "packall-gates-"));
+		onTestFinished(() => rm(directory, { recursive: true, force: true }));
+		const path = join(directory, "team.json");
+		await writeFile(
+			path,
+			JSON.stringify({ experimentalPolicy: "deny", experimental: ["right"] }),
+		);
+		const args = ["right:x", "--right:depth", "1", "--config", path, "--dry-run"];
+		const denied = await runWith(mixed, args);
+		expect(right.backends).toBe(0);
+		const suggestion = denied.match(/Pass (.+) to bundle/)?.[1];
+		expect(suggestion).toBe("--experimental right --experimental right:preview");
+		expect(await runWith(mixed, [...args, ...(suggestion ?? "").split(" ")])).toContain(
+			"resolved 1 package",
+		);
 		expect(right.backends).toBe(1);
 	});
 	it("uses the retained config for fixed command feature approvals", async ({
@@ -1195,6 +1231,19 @@ describe("flagArguments", () => {
 		).toEqual([]);
 	});
 
+	it("attaches option-like text in scalar and repeated flags", () => {
+		const word = {
+			...rightDescriptors.mirror,
+			name: "right:word",
+			type: { _tag: "Text", default: undefined },
+		} as const;
+		expect(
+			flagArguments(
+				{ word, mirror: rightDescriptors.mirror },
+				{ word: "--force", mirror: ["-v", "plain", "--"] },
+			),
+		).toEqual(["--right:word=--force", "--mirror=-v", "--mirror", "plain", "--mirror=--"]);
+	});
 	it("writes npm's flags as --no-optional and --no-peer", () => {
 		expect(flagArguments(npmDescriptors, { optional: false, peer: false })).toEqual([
 			"--no-optional",

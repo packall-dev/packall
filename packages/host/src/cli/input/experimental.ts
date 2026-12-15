@@ -103,7 +103,7 @@ export function approvals(
 		const guidance =
 			command.default === undefined
 				? `Add ${allOf(missing.map((id) => JSON.stringify(id)))} to the experimental array in your configuration file.`
-				: `Pass ${missing.map((id) => "--experimental " + id).join(" ")} to bundle from ${names}.`;
+				: `Pass ${report.required.map((id) => "--experimental " + id).join(" ")} to bundle from ${names}.`;
 		return Effect.fail(
 			new ExperimentalNotEnabledError(
 				missing,

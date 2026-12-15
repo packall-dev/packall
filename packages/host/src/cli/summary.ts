@@ -292,28 +292,26 @@ const selectionArguments = (echo: CommandEcho): ReadonlyArray<string> => [
 
 const PATH_TYPES: ReadonlySet<FlagType["_tag"]> = new Set(["File", "FileList", "Directory"]);
 
+export function settingArguments(name: string, value: unknown, render: (item: string) => string) {
+	const values = Array.isArray(value) ? value : [value];
+	return values.flatMap((item) => {
+		if (typeof item === "boolean") return [item ? "--" + name : "--no-" + name];
+		const text = render(String(item));
+		return text.startsWith("-") ? [`--${name}=${text}`] : ["--" + name, text];
+	});
+}
+
 const argumentsFor = (
 	descriptor: FlagDescriptor,
 	parsed: unknown,
 	tty: Tty.Service | undefined,
 ): ReadonlyArray<string> => {
-	const flag = `--${descriptor.name}`;
 	const value = Option.isOption(parsed) ? Option.getOrUndefined(parsed) : parsed;
 	const fallback = "default" in descriptor.type ? descriptor.type.default : undefined;
-	const render = (item: unknown): string =>
-		tty !== undefined && PATH_TYPES.has(descriptor.type._tag)
-			? relativeToCwd(String(item), tty)
-			: String(item);
-
 	if (value === undefined || value === fallback) return [];
-	if (typeof value === "boolean") return [value ? flag : `--no-${descriptor.name}`];
-	if (Array.isArray(value))
-		return value.flatMap((item) =>
-			typeof item === "boolean"
-				? [item ? flag : `--no-${descriptor.name}`]
-				: [flag, render(item)],
-		);
-	return [flag, render(value)];
+	return settingArguments(descriptor.name, value, (item) =>
+		tty !== undefined && PATH_TYPES.has(descriptor.type._tag) ? relativeToCwd(item, tty) : item,
+	);
 };
 
 /**
