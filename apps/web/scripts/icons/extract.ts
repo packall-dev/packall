@@ -74,7 +74,8 @@ function svgFor(set: z.infer<typeof Collection>, name: string) {
 		body = `<g transform="${transform.join(" ")}">${body}</g>`;
 	}
 	const viewBox = [size.left, size.top, size.width, size.height].join(" ");
-	return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}">${body}</svg>`;
+	const xlink = body.includes("xlink:") ? ' xmlns:xlink="http://www.w3.org/1999/xlink"' : "";
+	return `<svg xmlns="http://www.w3.org/2000/svg"${xlink} viewBox="${viewBox}">${body}</svg>`;
 }
 
 export function extract(data: unknown, source: string, ids: readonly string[]) {

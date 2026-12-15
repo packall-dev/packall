@@ -1,12 +1,8 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 
-import approvals from "./approvals.json" with { type: "json" };
-import catalog from "./catalog.json" with { type: "json" };
-import { selectIcons } from "./catalog.ts";
-import { displays } from "./registrations.ts";
+import { displays, files, images, notices, warnings } from "./selection.ts";
 import { writeImages } from "./write.ts";
 
-const { images, files, notices, warnings } = selectIcons(displays, catalog, approvals);
 for (const warning of warnings) console.warn(warning);
 
 const output = new URL("../../generated/", import.meta.url);

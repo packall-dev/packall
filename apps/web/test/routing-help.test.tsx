@@ -1,7 +1,8 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
 
-import { descriptors } from "@packall/cli";
+import { bundleCommandInput, descriptors } from "@packall/cli";
+import { displays } from "../scripts/icons/registrations";
 import { defaultValues, flagEntries } from "../src/features/runner/command";
 import { ConfigurePanel } from "../src/features/runner/configure-panel";
 import { CommandBlock, WorkspaceDetails } from "../src/features/runner/context-rail";
@@ -38,6 +39,11 @@ it("names Bash in the command heading and the copy button's accessible label", (
 	);
 	expect(html).toContain("Bash command</h2>");
 	expect(html).toContain('aria-label="Copy the Bash command"');
+});
+
+it("keeps icon discovery in sync with the command's ecosystems", () => {
+	const ids = bundleCommandInput.ecosystems.map((plugin) => plugin.id);
+	expect(Object.keys(displays).toSorted()).toEqual(ids.toSorted());
 });
 
 it.each([

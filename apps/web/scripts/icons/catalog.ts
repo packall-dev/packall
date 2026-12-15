@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 
 import type { Plugin } from "@packall/plugin";
+import { appConfig } from "../../src/configs/app.config.ts";
 
 export type Artwork = {
 	svg: string;
@@ -37,7 +38,7 @@ export function selectIcons(
 	const warnings: string[] = [];
 	const notices = new Set<string>([
 		"Logos and names belong to their respective owners. Their use does not imply endorsement.",
-		"For corrections or removal requests, contact the maintainers at https://gitlab.com/yl-packall/packall/-/issues.",
+		`For corrections or removal requests, contact the maintainers at ${appConfig.source.url}/-/issues.`,
 	]);
 	if (Object.hasOwn(displays, "npm")) notices.add("npm is a registered trademark of npm, Inc.");
 	for (const id of requestedIds(displays)) {

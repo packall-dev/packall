@@ -6,7 +6,7 @@
 	"type": "module",
 	"scripts": {
 		"dev": "vite dev",
-		"dev:1355": "portless run vite dev",
+		"dev:1355": "pnpm run icons:gen && portless run vite dev",
 		"build": "vite build",
 		"check": "tsc -p tsconfig.json",
 		"test": "vitest run",

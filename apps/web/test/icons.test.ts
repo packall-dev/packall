@@ -37,10 +37,21 @@ it("selects only distinct registered artwork and no plugin code or catalog bodie
 	expect(notices).toContain("npm is a registered trademark");
 });
 
+it("binds the XLink namespace only for artwork that uses it", () => {
+	const body = '<defs><path id="a" d="M0 0h10v10z"/></defs><use xlink:href="#a"/>';
+	const icons = { ...second.icons, referenced: { body } };
+	const result = extract({ ...second, icons }, "fixture", ["sample:referenced", "sample:box"]);
+	expect(result["sample:referenced"]?.svg).toBe(
+		`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 20 16">${body}</svg>`,
+	);
+	expect(result["sample:box"]?.svg).not.toContain("xmlns:xlink");
+});
+
 it("drops missing, unapproved and changed artwork and credits", () => {
 	const python = catalog["logos:python"];
 	for (const changed of [
 		{ ...python, svg: "<svg onload='alert(1)'/>" },
+		{ ...python, svg: '<svg><use xlink:href="https://example.org/icon.svg"/></svg>' },
 		{ ...python, license: "changed" },
 	]) {
 		const selected = selectIcons(displays, { "logos:python": changed }, approvals);

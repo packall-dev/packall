@@ -14,6 +14,7 @@
 			"cache": false,
 			"inputs": [
 				"scripts/icons/**",
+				"src/configs/app.config.ts",
 				"package.json",
 				"$TURBO_ROOT$/packages/npm/package.json",
 				"$TURBO_ROOT$/packages/pypi/package.json",
