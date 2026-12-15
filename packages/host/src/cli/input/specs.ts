@@ -17,7 +17,13 @@ import { cliConfig } from "../configs/cli.config.js";
 import { redactSpecError, redactText } from "../format.js";
 import type { CommandHelp } from "../help.js";
 import { inputFilesOf } from "../help.js";
-import { isPortableArgument, portableCommand, quoteArgument, relativeToCwd } from "../summary.js";
+import {
+	isPortableArgument,
+	portableCommand,
+	quoteArgument,
+	relativeToCwd,
+	specArgument,
+} from "../summary.js";
 import { Tty } from "../tty.js";
 import { InputError } from "./input-error.js";
 import { parseLockfilePolicy, pinFromLockfile } from "./lockfile.js";
@@ -184,7 +190,7 @@ const emptyInputError = (
 		...enabling(id, gated),
 		...(ecosystem === undefined && Option.isSome(config.ecosystem) ? ["--ecosystem", id] : []),
 	];
-	const spec = portableCommand(name, [...flags, help.package]);
+	const spec = portableCommand(name, [...flags, specArgument(help.package)]);
 	const file = portableCommand(name, [...flags, "--file", help.manifest]);
 	return new InputError(
 		"Nothing to bundle.\n" +

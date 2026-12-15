@@ -25,18 +25,20 @@ const annotations = new Set([
 	"contentSchema",
 ]);
 
-// Decoding can narrow a branch after the encoded check. Effect also exports
-// non-finite numbers as string alternatives that a JSON file cannot supply as numbers.
-function approximate(ast: SchemaAST.AST, scalar: Setting.Scalar): boolean {
-	if (ast.encoding) return true;
-	const branch = (member: SchemaAST.AST) => approximate(member, scalar);
+// A wider branch can turn a valid oneOf match into two. Keep exclusivity only
+// for inputs whose JSON representation preserves the original alternatives.
+function exactInput(ast: SchemaAST.AST): boolean {
+	if (ast.encoding || ast.checks) return false;
 	switch (ast._tag) {
-		case "Number":
-			return scalar.type === "string";
+		case "String":
+		case "Boolean":
+			return true;
+		case "Literal":
+			return typeof ast.literal !== "bigint";
 		case "Union":
-			return ast.types.some(branch);
+			return ast.types.every(exactInput);
 		case "Arrays":
-			return ast.elements.some(branch) || ast.rest.some(branch);
+			return ast.elements.every(exactInput) && ast.rest.every(exactInput);
 		default:
 			return false;
 	}
@@ -69,8 +71,7 @@ function project(field: Setting.Field): Node {
 		const { schema } = SchemaRepresentation.toJsonSchemaDocument(encoded, {
 			generateDescriptions: false,
 		});
-		const scalar = field.hint.type === "array" ? field.hint.items : field.hint;
-		return constraints(schema, approximate(input.ast, scalar));
+		return constraints(schema, !exactInput(input.ast));
 	} catch {
 		// Effect can accept inputs JSON Schema cannot describe, such as symbol keys.
 		return {};

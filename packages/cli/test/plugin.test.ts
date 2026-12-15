@@ -896,6 +896,22 @@ describe("a command built from two plugins", () => {
 		expect.soft(right.flags.at(0)).toEqual({ depth: 3, mirror: ["https://a.example"] });
 	});
 
+	it("escapes a subcommand in the empty-input package suggestion", async () => {
+		const { input, right } = plugins();
+		const [first, second] = input.ecosystems;
+		const mixed = {
+			...input,
+			ecosystems: [first, { ...second, help: { ...second.help, package: "config" } }],
+		} as const;
+		const flags = ["--ecosystem", "right"];
+		const example = "both --ecosystem right --spec=config";
+		expect(await runWith(mixed, flags)).toContain(example);
+		expect(await runWith(input, flags)).toContain("both --ecosystem right right-core");
+		const before = right.backends;
+		await runWith(mixed, [...example.split(" ").slice(1), "--dry-run"]);
+		expect(right.backends).toBe(before + 1);
+	});
+
 	it("leaves a flag nobody typed at its descriptor's default", async () => {
 		const { input, left, right } = plugins();
 		await runWith(input, ["x", "right:x", "--dry-run"]);

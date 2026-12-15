@@ -189,46 +189,72 @@ const resolveFile = (host: ReturnType<typeof makeHost>, input: unknown) =>
 		.resolveConfig({ cwd: "/repo", config: "sub/cfg.json" })
 		.pipe(Effect.provide(memoryFs({ files: { "/repo/sub/cfg.json": JSON.stringify(input) } })));
 
+const numericOrAuto = (numeric: Schema.Codec<number, string>) =>
+	Setting.String.pipe(
+		Setting.withSchema(Schema.Union([numeric, Schema.Literal("auto")], { mode: "oneOf" })),
+	);
+
 describe("Host.make configSchema", () => {
 	it.effect("accepts transformed union inputs without relaxing exact overlaps", () =>
 		Effect.gen(function* () {
-			const item = Setting.String.pipe(
+			const numeric = Schema.NumberFromString.check(Schema.isFinite());
+			const item = numericOrAuto(numeric);
+			const deferred = numericOrAuto(Schema.suspend(() => numeric));
+			const exclusive = Setting.String.pipe(
 				Setting.withSchema(
-					Schema.Union(
-						[Schema.NumberFromString.check(Schema.isFinite()), Schema.Literal("auto")],
-						{ mode: "oneOf" },
-					),
+					Schema.Union([Schema.String, Schema.Literal("both")], { mode: "oneOf" }),
 				),
 			);
 			const host = makeHost({
 				settings: {
 					limit: item.pipe(Setting.withDefault("auto")),
 					limits: Setting.Array(item).pipe(Setting.withDefault(["auto"])),
+					deferred: deferred.pipe(Setting.withDefault("auto")),
+					deferredList: Setting.Array(deferred).pipe(Setting.withDefault(["auto"])),
 					label: Setting.String.pipe(
 						Setting.withSchema(
 							Schema.Union([Schema.String, Schema.Number], { mode: "oneOf" }),
 						),
 					),
-					exclusive: Setting.String.pipe(
+					digits: Setting.String.pipe(
 						Setting.withSchema(
-							Schema.Union([Schema.String, Schema.Literal("both")], {
-								mode: "oneOf",
-							}),
+							Schema.Union([Schema.String, Schema.BigInt], { mode: "oneOf" }),
 						),
+						Setting.withDefault("10"),
 					),
+					symbol: Setting.String.pipe(
+						Setting.withSchema(
+							Schema.Union([Schema.String, Schema.Symbol], { mode: "oneOf" }),
+						),
+						Setting.withDefault("Symbol(example)"),
+					),
+					exclusive,
+					exclusiveList: Setting.Array(exclusive),
 				},
 			});
 			const schema = host.configSchema();
 			expect(schema).toMatchObject({
-				properties: { limit: { default: "auto" }, limits: { default: ["auto"] } },
+				properties: {
+					limit: { default: "auto" },
+					limits: { default: ["auto"] },
+					deferred: { default: "auto" },
+					deferredList: { default: ["auto"] },
+					digits: { default: "10" },
+					symbol: { default: "Symbol(example)" },
+				},
 			});
 			const validate = new Ajv2020({ strictTypes: true }).compile(schema);
 			for (const input of [
 				{ limit: "auto" },
 				{ limits: ["auto"] },
 				{ limit: "10", limits: ["10"] },
+				{ deferred: "auto" },
+				{ deferredList: ["auto"] },
+				{ deferred: "10", deferredList: ["10"] },
+				{ digits: "10" },
+				{ symbol: "Symbol(example)" },
 				{ label: "NaN" },
-				{ exclusive: "one" },
+				{ exclusive: "one", exclusiveList: ["one"] },
 			]) {
 				yield* resolveFile(host, input);
 				expect.soft(validate(input)).toBe(true);
@@ -236,14 +262,44 @@ describe("Host.make configSchema", () => {
 			for (const input of [
 				{ limit: 10 },
 				{ limits: [10] },
+				{ deferred: 10 },
+				{ deferredList: [10] },
+				{ digits: 10 },
+				{ symbol: 10 },
 				{ label: 10 },
 				{ exclusive: "both" },
+				{ exclusiveList: ["both"] },
 			]) {
 				expect((yield* Effect.flip(resolveFile(host, input))).code).toBe("validation");
 				expect.soft(validate(input)).toBe(false);
 			}
 		}),
 	);
+
+	it("keeps public numeric choices and defaults independent of secret fields", () => {
+		const count = Setting.Int.pipe(Setting.withSchema(Schema.Literals([987654, 12])));
+		const schema = makeHost({
+			settings: {
+				count,
+				privateCount: count.pipe(Setting.withDefault(987654), Setting.secret),
+				privateZero: Setting.Int.pipe(Setting.withDefault(0), Setting.secret),
+				privateFlag: Setting.Boolean.pipe(Setting.withDefault(false), Setting.secret),
+				zero: Setting.Int.pipe(Setting.withDefault(0)),
+				flag: Setting.Boolean.pipe(Setting.withDefault(false)),
+			},
+		}).configSchema();
+		expect(schema).toMatchObject({
+			properties: {
+				count: { enum: [987654, 12] },
+				privateCount: { type: "integer", writeOnly: true },
+				zero: { default: 0 },
+				flag: { default: false },
+			},
+		});
+		expect(schema).not.toHaveProperty("properties.privateCount.enum");
+		for (const field of ["privateCount", "privateZero", "privateFlag"])
+			expect(schema).not.toHaveProperty(`properties.${field}.default`);
+	});
 
 	it("isolates recursive and unrepresentable codecs from other fields", () => {
 		const url = "https://example.invalid/?local-only";

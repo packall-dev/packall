@@ -110,15 +110,20 @@ help. A `Setting.secret` field is write-only and exposes only its input kind and
 public help. Generation reads no files and runs no validators.
 
 The schema includes constraints Effect can express on encoded inputs. For a pattern,
-use a Unicode regular expression such as `Schema.isPattern(/^[0-9]+$/u)`. When a
-transformation can make alternatives overlap in the editor, the schema allows a
-match on any branch.
+use a Unicode regular expression such as `Schema.isPattern(/^[0-9]+$/u)`. The editor
+enforces exclusive alternatives for simple inputs such as strings and string literals.
+For codecs that can make alternatives overlap, including deferred transformations and
+bigints represented as text, the editor accepts a match on any branch.
 
-The host omits sensitive defaults, including URLs with credentials, queries or
-fragments. If a constraint would repeat a sensitive value, the field keeps its input
-kind, such as an array of strings. Paths, opaque Standard Schema validators, recursive
+The host omits URLs with credentials, queries or fragments from defaults and choices.
+If a constraint would repeat a sensitive string, the field keeps its input kind,
+such as an array of strings. Paths, opaque Standard Schema validators, recursive
 codecs and codecs Effect cannot export also use that hint. Other fields keep their
 constraints. Use `resolveConfig` to run the full validators, including exclusive choices.
+
+Public fields keep their own numeric and boolean choices and defaults, even if a
+secret field uses the same value. For example, a secret default of `0` leaves a public
+retry count of `0` visible. If a number is sensitive, keep it out of public choices.
 
 ## Inspect a request
 
