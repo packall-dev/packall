@@ -219,10 +219,14 @@ describe("Plugin.make", () => {
 			{ icon: "data:image/svg+xml,<svg/>" },
 			{ icon: "{{alert(1)}}" },
 			{ color: "red bg-white" },
+			{ color: "red\n" },
+			{ color: "red;display:none" },
+			{ color: 'red" style="display:none' },
 			{ color: "var(--theme)" },
 			{ color: "url(https://example.org)" },
 		].map((display) => ({ display })),
 	)("rejects malformed display data from JavaScript %#", ({ display }) => {
+		expect(() => Plugin.parseDisplay(display)).toThrow(/display/);
 		expect(() => Reflect.apply(Plugin.make, undefined, [{ ...manager, display }])).toThrow(
 			/display/,
 		);

@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -35,6 +35,11 @@ it("selects only distinct registered artwork and no plugin code or catalog bodie
 	expect(JSON.stringify({ displays, images })).not.toMatch(/svg xmlns|github|base64/);
 	expect(notices).toContain("Python Software Foundation");
 	expect(notices).toContain("npm is a registered trademark");
+});
+
+it("links to the static notices with a native anchor so the docs router skips it", async () => {
+	const guide = new URL("../content/docs/plugin/versions/next/index.mdx", import.meta.url);
+	expect(await readFile(guide, "utf8")).toMatch(/<a\s+href="\/third-party-notices\.txt">/);
 });
 
 it("binds the XLink namespace only for artwork that uses it", () => {

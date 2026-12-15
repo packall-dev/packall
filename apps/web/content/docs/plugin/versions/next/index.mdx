@@ -121,9 +121,9 @@ For artwork from [Iconify](https://icon-sets.iconify.design/), use a `prefix:nam
 Each part consists of lowercase letters and digits with optional hyphens between words.
 For example, the PyPI plugin uses `display: { icon: "logos:python", color: "blue" }`.
 The label reads **PyPI** in blue and the Python logo keeps its original colors.
-The runner loads [reviewed artwork](/third-party-notices.txt) from the same site when
-the label comes into view. If the build lacks that icon or the image fails to load, the
-label remains visible.
+The runner loads reviewed artwork from the same site when the label comes into view.
+If the build lacks that icon or the image fails to load, the label remains visible.
+See the <a href="/third-party-notices.txt">artwork credits and licenses</a>.
 
 `Plugin.make` accepts a plain record with its own data fields. It rejects unknown keys,
 invalid colors and malformed IDs and freezes a copy in `metadata.display`. Use

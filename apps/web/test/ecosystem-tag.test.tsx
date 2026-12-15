@@ -35,6 +35,28 @@ it("retains the label and applies only the hints this runner recognizes", () => 
 	expect(color).toBe(render({ color: "blue" }));
 });
 
+it("only lets a palette choice change the label's classes", () => {
+	const icon = "package";
+	const neutral = render({ icon });
+	for (const [color, classes] of [
+		["red", "text-red-800 dark:text-red-300"],
+		["blue", "text-blue-800 dark:text-blue-300"],
+	] as const) {
+		expect(render({ icon, color })).toBe(neutral.replace("text-terminal-dim", classes));
+	}
+	const read = vi.fn<() => string>(() => "red");
+	for (const color of [
+		"red\n",
+		"red;display:none",
+		'red" style="display:none',
+		{ [Symbol.toPrimitive]: read },
+	]) {
+		expect(render({ icon, color })).toBe(neutral);
+	}
+	expect(render(Object.defineProperty({ icon }, "color", { get: read }))).toBe(neutral);
+	expect(read).not.toHaveBeenCalled();
+});
+
 it("falls back to a plain label without forwarding arbitrary data or calling accessors", () => {
 	const plain = render();
 	expect(plain).toContain("text-terminal-dim");
