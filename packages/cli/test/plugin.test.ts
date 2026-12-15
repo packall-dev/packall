@@ -8,6 +8,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import { describe, expect, it, vi } from "vitest";
 
 import type { Ecosystem } from "@packall/core";
@@ -258,6 +259,64 @@ describe("a command built from two plugins", () => {
 				registry: () => Effect.succeed(registry),
 			}),
 		});
+	it("keeps sensitive choices out of serialized host and command schemas", async () => {
+		const url = "https://example.invalid/simple/?region=local";
+		const publicUrl = "https://example.invalid/simple/";
+		const choice = Setting.String.pipe(Setting.withSchema(Schema.Literals([url, "other"])));
+		const entry = custom("example", [], {
+			index: choice.pipe(
+				Setting.withDefault(url),
+				Setting.withDescription("Examples: @scope=<url>"),
+			),
+			indexes: Setting.Array(choice).pipe(Setting.withDefault([url])),
+			shared: choice,
+			pattern: Setting.String.pipe(
+				Setting.withSchema(Schema.String.check(Schema.isPattern(/^https:/u))),
+				Setting.withDefault(url),
+			),
+			mirror: Setting.String.pipe(
+				Setting.withSchema(Schema.Literals([publicUrl, "other"])),
+				Setting.withDefault(publicUrl),
+				Setting.withDescription("Policy: allow fallback?"),
+			),
+			note: Setting.String.pipe(Setting.withDescription(`Use ${publicUrl} for @scope`)),
+			hidden: Setting.String.pipe(
+				Setting.withDescription("Example: https://example.invalid/#hidden-example"),
+			),
+		});
+		const input = {
+			name: "test",
+			default: entry.id,
+			toolVersion: "1",
+			ecosystems: [entry],
+		} as const;
+		const host = Host.make({
+			default: entry.id,
+			toolVersion: input.toolVersion,
+			plugins: [[entry.id, entry.plugin]],
+		});
+		for (const text of [
+			JSON.stringify(host.configSchema()),
+			await runWith(input, ["config", "schema"]),
+		]) {
+			expect.soft(text).not.toContain("region=local");
+			expect.soft(text).not.toContain("hidden-example");
+			const fields = JSON.parse(text).properties.plugins.properties.example.properties;
+			expect
+				.soft(fields.index)
+				.toEqual({ type: "string", description: "Examples: @scope=<url>" });
+			expect.soft(fields.indexes).toEqual({ type: "array", items: { type: "string" } });
+			expect.soft(fields.shared).toEqual({ type: "string" });
+			expect.soft(fields.pattern).toEqual({ type: "string", pattern: "^https:" });
+			expect.soft(fields.mirror).toEqual({
+				type: "string",
+				enum: [publicUrl, "other"],
+				default: publicUrl,
+				description: "Policy: allow fallback?",
+			});
+			expect.soft(fields.note.description).toBe(`Use ${publicUrl} for @scope`);
+		}
+	});
 	it("resolves experimental aliases before policy, discovery and help", async () => {
 		const { input, right, left } = plugins();
 		const [first, second] = input.ecosystems;

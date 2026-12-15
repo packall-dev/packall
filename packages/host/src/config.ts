@@ -138,7 +138,7 @@ export function harnessSettingsOf(
 
 type Input = Schema.ConstraintCodec<unknown, unknown, never, unknown>;
 
-function settingsSchema(fields: Record<string, Input>, encoded: boolean) {
+function settingsSchema(fields: Record<string, Input>) {
 	const names = Object.keys(fields);
 	if (names.length === 0) return Schema.Record(Schema.String, Schema.Never);
 	const struct = Schema.Struct(
@@ -146,12 +146,11 @@ function settingsSchema(fields: Record<string, Input>, encoded: boolean) {
 			Object.entries(fields).map(([name, schema]) => [
 				name,
 				// The union handles absence before a codec can apply a missing-key default.
-				Schema.optionalKey(encoded ? Schema.toEncoded(schema) : Schema.Union([schema])),
+				Schema.optionalKey(Schema.Union([schema])),
 			]),
 		),
 	);
-	// The encoded side of the prototype guard below is an opaque declaration.
-	if (encoded || !names.some((name) => Object.hasOwn(Object.prototype, name))) return struct;
+	if (!names.some((name) => Object.hasOwn(Object.prototype, name))) return struct;
 	// Struct reads inherited fields. A missing JSON key like "constructor" must stay absent.
 	return Schema.declare(isPlainRecord, {
 		toCodecJson: () =>
@@ -167,32 +166,39 @@ function settingsSchema(fields: Record<string, Input>, encoded: boolean) {
 	);
 }
 
-export function composeConfigSchema(
+// Runtime validation and editor projection share the file layout and registration names.
+export function configShape<A>(
 	harnessSettings: Setting.Fields,
 	registrations: readonly Registration[],
-	encoded = false,
+	reference: A,
+	input: (field: Setting.Field) => A,
+	group: (fields: Record<string, A>, description?: string) => A,
 ) {
 	const inputs = (settings: Setting.Fields) =>
-		Object.fromEntries(
-			Object.entries(settings).map(([name, field]) => [
-				name,
-				// Even literal choices and nested annotations can disclose a secret.
-				encoded && field.secret ? Schema.Unknown : Setting.inputSchema(field),
-			]),
-		);
+		Object.fromEntries(Object.entries(settings).map(([name, field]) => [name, input(field)]));
 	const plugins = Object.fromEntries(
 		registrations.map(({ name, plugin }) => [
 			name,
-			settingsSchema(inputs(plugin.settings), encoded),
+			group(inputs(plugin.settings), plugin.metadata.description),
 		]),
 	);
-	return settingsSchema(
-		{
-			$schema: Schema.String,
-			...inputs(harnessSettings),
-			plugins: settingsSchema(plugins, encoded),
-		},
-		encoded,
+	return group({
+		$schema: reference,
+		...inputs(harnessSettings),
+		plugins: group(plugins, "Settings by registration name."),
+	});
+}
+
+export function composeConfigSchema(
+	harnessSettings: Setting.Fields,
+	registrations: readonly Registration[],
+) {
+	return configShape<Input>(
+		harnessSettings,
+		registrations,
+		Schema.String,
+		Setting.inputSchema,
+		settingsSchema,
 	);
 }
 

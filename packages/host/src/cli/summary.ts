@@ -200,13 +200,19 @@ export const portableCommand = (program: string, args: readonly string[]): strin
 };
 
 /**
- * A spec as a command-line argument. One that starts with `-` would be read as
- * an option, so it goes through `--spec=`; every other spec is positional.
+ * A single spec as a command-line argument. Option-like names and subcommands
+ * go through `--spec=`. Use `specArguments` for a list to retain request order.
  */
 export const specArgument = (spec: string): string =>
 	spec.startsWith("-") || spec === "plugin" || spec === "pack" || spec === "config"
 		? `--${specDescriptor.name}=${spec}`
 		: spec;
+
+/** Keep requests in order when the parser collects positionals before repeated `--spec` flags. */
+export const specArguments = (specs: readonly string[]): string[] =>
+	specs.some((spec) => specArgument(spec) !== spec)
+		? specs.map((spec) => `--${specDescriptor.name}=${spec}`)
+		: [...specs];
 
 const registryArguments = (echo: CommandEcho): ReadonlyArray<string> => [
 	...(echo.registries ?? []).flatMap((registry) => ["--registry", redactCredentials(registry)]),
@@ -232,7 +238,7 @@ const inputArguments = (echo: CommandEcho, tty: Tty.Service): string[] => {
 	const parts = [
 		...experimental.flatMap((feature) => ["--experimental", feature]),
 		...(echo.ecosystem === undefined ? [] : ["--ecosystem", echo.ecosystem]),
-		...echo.specs.map(specArgument),
+		...specArguments(echo.specs),
 		...specFiles.flatMap((file) => ["--spec-file", relativeToCwd(file, tty)]),
 	];
 	if (echo.file !== undefined) parts.push("--file", relativeToCwd(echo.file, tty));

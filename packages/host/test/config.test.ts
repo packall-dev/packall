@@ -190,6 +190,92 @@ const resolveFile = (host: ReturnType<typeof makeHost>, input: unknown) =>
 		.pipe(Effect.provide(memoryFs({ files: { "/repo/sub/cfg.json": JSON.stringify(input) } })));
 
 describe("Host.make configSchema", () => {
+	it.effect("accepts transformed union inputs without relaxing exact overlaps", () =>
+		Effect.gen(function* () {
+			const item = Setting.String.pipe(
+				Setting.withSchema(
+					Schema.Union(
+						[Schema.NumberFromString.check(Schema.isFinite()), Schema.Literal("auto")],
+						{ mode: "oneOf" },
+					),
+				),
+			);
+			const host = makeHost({
+				settings: {
+					limit: item.pipe(Setting.withDefault("auto")),
+					limits: Setting.Array(item).pipe(Setting.withDefault(["auto"])),
+					label: Setting.String.pipe(
+						Setting.withSchema(
+							Schema.Union([Schema.String, Schema.Number], { mode: "oneOf" }),
+						),
+					),
+					exclusive: Setting.String.pipe(
+						Setting.withSchema(
+							Schema.Union([Schema.String, Schema.Literal("both")], {
+								mode: "oneOf",
+							}),
+						),
+					),
+				},
+			});
+			const schema = host.configSchema();
+			expect(schema).toMatchObject({
+				properties: { limit: { default: "auto" }, limits: { default: ["auto"] } },
+			});
+			const validate = new Ajv2020({ strictTypes: true }).compile(schema);
+			for (const input of [
+				{ limit: "auto" },
+				{ limits: ["auto"] },
+				{ limit: "10", limits: ["10"] },
+				{ label: "NaN" },
+				{ exclusive: "one" },
+			]) {
+				yield* resolveFile(host, input);
+				expect.soft(validate(input)).toBe(true);
+			}
+			for (const input of [
+				{ limit: 10 },
+				{ limits: [10] },
+				{ label: 10 },
+				{ exclusive: "both" },
+			]) {
+				expect((yield* Effect.flip(resolveFile(host, input))).code).toBe("validation");
+				expect.soft(validate(input)).toBe(false);
+			}
+		}),
+	);
+
+	it("isolates recursive and unrepresentable codecs from other fields", () => {
+		const url = "https://example.invalid/?local-only";
+		type Nested = string | readonly Nested[];
+		const recursive: Schema.Codec<Nested> = Schema.Union([
+			Schema.Literal(url),
+			Schema.suspend(() => Schema.Array(recursive)),
+		]);
+		const shared = Setting.String.pipe(Setting.withSchema(recursive));
+		const host = makeHost({
+			settings: {
+				index: shared.pipe(Setting.withDefault(url)),
+				other: shared,
+				wide: Setting.String.pipe(
+					Setting.withSchema(
+						Schema.Union([
+							Schema.String,
+							Schema.Struct({ [Symbol.for("x")]: Schema.String }),
+						]),
+					),
+				),
+				mode: Setting.String.pipe(Setting.withSchema(Schema.Literals(["one", "two"]))),
+			},
+		});
+		const schema = host.configSchema();
+		expect(JSON.stringify(schema)).not.toContain("local-only");
+		const accepts = new Ajv2020().compile(schema);
+		expect(accepts({ index: url, other: url, wide: "ok", mode: "one" })).toBe(true);
+		expect(accepts({ wide: 1 })).toBe(false);
+		expect(accepts({ mode: "unknown" })).toBe(false);
+	});
+
 	it.effect("matches file validation for encoded fields, overrides and selectors", () =>
 		Effect.gen(function* () {
 			const digits = Schema.String.check(Schema.isPattern(/^[0-9]+$/u)).pipe(
@@ -253,7 +339,9 @@ describe("Host.make configSchema", () => {
 				},
 			});
 			expect(schema).not.toHaveProperty("properties.mode.default");
-			const validate = new Ajv2020({ ownProperties: true }).compile(schema);
+			const validate = new Ajv2020({ ownProperties: true, strictTypes: true }).compile(
+				schema,
+			);
 			for (const input of [
 				{},
 				{ plugins: { alpha: {}, beta: {} } },

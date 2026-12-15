@@ -17,11 +17,12 @@ function networkPath(text: string) {
 
 const controls = /[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]/gu;
 
-export function safeMetadata(value: string) {
+export function safeMetadata(value: string, context: "value" | "help" = "value") {
 	return (
 		value === value.replaceAll(controls, "") &&
-		networkPath(value) < 0 &&
-		!(/[a-z][a-z\d+.-]*:/i.test(value) && /[@?#]/.test(value))
+		(context === "help" || networkPath(value) < 0) &&
+		!/(?:\b[a-z][a-z\d+.-]*:|[/\\]\s*[/\\]\s*)\S*[@?#]/i.test(value) &&
+		!/:_(?:authToken|auth|password)\s*=/i.test(value)
 	);
 }
 
