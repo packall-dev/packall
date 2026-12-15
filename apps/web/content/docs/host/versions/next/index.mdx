@@ -169,8 +169,8 @@ cancelled results.
 
 You can pass a bundle request directly to `inspect`. It accounts for a parsed lockfile
 and the planning step that `replan` needs without running the callback. On a second
-pass the final report keeps the settled warnings, one policy warning per feature,
-lock selection warnings and warnings from opening cached registries. For example,
+pass the final report keeps warnings from the settled plan and lock selection,
+one policy warning per feature and warnings from opening cached registries. For example,
 an unreadable npm `cafile` triggers one warning before any request, even if that
 request fails. A caller-supplied `Progress` service also receives redacted progress
 events from registry startup.

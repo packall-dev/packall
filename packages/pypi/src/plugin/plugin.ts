@@ -93,13 +93,13 @@ export const pypiSettings = {
 	indexes: Setting.Array(Setting.String.pipe(Setting.withSchema(indexUrlSchema))).pipe(
 		Setting.withDefault([]),
 		Setting.withDescription(
-			`Only the first Simple API index is queried by default (${DEFAULT_INDEX}). Enable harness.registryFallback to try the next index only when the project is missing.`,
+			`An empty list uses ${DEFAULT_INDEX}. Only the first Simple API index is queried unless you enable harness.registryFallback. With fallback enabled, the next index is queried only when the project is missing.`,
 		),
 	),
 	python: Setting.Array(Setting.String).pipe(
 		Setting.withSchema(pythonTargetsSchema),
 		Setting.withDescription(
-			`Interpreters to resolve for, each on its own: 3.12 · 3.11,3.12 · 3.10-3.13 · cp312 (CPython only) · all (default: ${PYTHON_VERSIONS.at(-1)} to ${PYTHON_VERSIONS[0]}, less those a spec's compiled wheels do not serve)`,
+			`Resolve each interpreter separately. Use a version (3.12), list (3.11,3.12), range (3.10-3.13), CPython tag (cp312) or all (${PYTHON_VERSIONS.at(-1)} to ${PYTHON_VERSIONS[0]}).`,
 		),
 	),
 	sdist: Setting.Boolean.pipe(

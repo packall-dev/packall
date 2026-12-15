@@ -45,7 +45,8 @@ export type Preparation<R = never> =
 
 /**
  * The tree to plan for this run and any warnings about the selection. A host
- * reports these warnings once, even if it replans with different platforms.
+ * emits each warning once per registration across replans. Only the settled
+ * selection contributes lock warnings to the final report.
  * @since next
  */
 export type LockSelection = {

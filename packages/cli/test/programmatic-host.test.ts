@@ -762,6 +762,14 @@ describe("programmatic host with npm and PyPI plugins (no terminal)", () => {
 		expect.soft(host.registrations[1].plugin.metadata.id).toBe("corp-pypi");
 		expect.soft(host.registrations[1].aliases).toEqual(["py"]);
 		expect.soft(host.registrations[1].experimental).toBe(true);
+		const optional = strictNpm.metadata.options.find((option) => option.name === "optional");
+		const indexes = corpPypi.metadata.options.find((option) => option.name === "indexes");
+		const python = corpPypi.metadata.options.find((option) => option.name === "python");
+		expect.soft(optional?.default).toBe(false);
+		expect.soft(indexes?.default).toEqual([PYPI_PRIMARY]);
+		expect.soft(python?.default).toEqual(["3.12"]);
+		for (const field of [optional, indexes, python])
+			expect.soft(field?.description).not.toMatch(/\bdefault\b/i);
 
 		const { layer } = hostLayers("");
 		const report = await Effect.runPromise(

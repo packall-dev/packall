@@ -38,7 +38,7 @@ describe("@packall/pypi/plugin", () => {
 		const help = pypiPlugin.metadata.options.find(
 			(option) => option.name === "indexes",
 		)?.description;
-		expect(help).toContain(DEFAULT_INDEX);
+		expect(help).toContain(`An empty list uses ${DEFAULT_INDEX}`);
 		expect(help).toContain("Only the first");
 		expect(help).toContain("harness.registryFallback");
 		expect(help).toContain("only when the project is missing");

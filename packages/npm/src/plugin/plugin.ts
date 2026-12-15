@@ -58,7 +58,7 @@ export const npmSettings = {
 	optional: Setting.Boolean.pipe(
 		Setting.withDefault(true),
 		Setting.withDescription(
-			"Follow optionalDependencies. On by default — this is where per-platform native binaries live",
+			"Follow optionalDependencies, including platform-specific native binaries",
 		),
 	),
 	peer: Setting.Boolean.pipe(

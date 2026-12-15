@@ -11,7 +11,7 @@ import {
 	makeProgressCollector,
 	Progress,
 } from "@packall/core";
-import type { Inventory } from "@packall/core";
+import type { Inventory, ProgressEvent } from "@packall/core";
 import { Host } from "@packall/host";
 import { Plugin, Setting } from "@packall/plugin";
 import {
@@ -262,15 +262,17 @@ describe("host.bundle", () => {
 						message: "https://user:secret@registry.test/",
 					});
 					yield* progress.emit({ _tag: "Warning", message: "token is confidential-key" });
-					yield* progress.emit({
+					const retry = {
 						_tag: "DownloadRetrying",
+						path: "extra metadata",
 						ecosystem: "one",
 						name: "pkg",
 						version: "1",
 						label: "pkg@1",
 						attempt: 1,
 						reason: "confidential-key",
-					});
+					} as const;
+					yield* progress.emit(retry);
 					return yield* source.registry();
 				}),
 		});
@@ -308,6 +310,51 @@ describe("host.bundle", () => {
 			},
 		]);
 		expect(source.registry).toHaveBeenCalledOnce();
+	});
+
+	it("projects extended registry progress by tag before forwarding it", async () => {
+		const source = engine();
+		const pkg = { ecosystem: "one", name: "demo", version: "1", label: "demo@1" };
+		const plain: ProgressEvent[] = [
+			{ _tag: "PhaseStarted", phase: "resolve", total: 3 },
+			{ _tag: "PhaseStarted", phase: "measure" },
+			{ _tag: "PhaseCompleted", phase: "resolve" },
+			{ _tag: "PackageResolved", ...pkg, resolvedCount: 2, pendingCount: 1 },
+			{ _tag: "DownloadStarted", ...pkg },
+			{ _tag: "DownloadCompleted", ...pkg, bytes: 10, completedCount: 1, totalCount: 2 },
+			{ _tag: "DownloadRetrying", ...pkg, attempt: 1, reason: "retry" },
+			{ _tag: "ArchiveStarted", path: "bundle", entryCount: 1 },
+			{ _tag: "ArchiveCompleted", path: "bundle", bytes: 10 },
+			{ _tag: "Warning", message: "notice" },
+		];
+		const extended = plain.map((event) => ({
+			path: "extra",
+			phase: "archive",
+			extra: "custom",
+			...event,
+		}));
+		const plugin = Plugin.make({
+			...details,
+			rules: source.rules,
+			registry: () =>
+				Effect.gen(function* () {
+					const progress = yield* Progress;
+					for (const event of [...plain, ...extended]) yield* progress.emit(event);
+					return yield* source.registry();
+				}),
+		});
+		const host = Host.make({ toolVersion, default: "one", plugins: [["one", plugin]] });
+		const collector = await Effect.runPromise(makeProgressCollector);
+		const events: Host.BundleEvent[] = [];
+		await Effect.runPromise(
+			host
+				.bundle({ ...dry, onEvent: (event) => events.push(event) })
+				.pipe(Effect.provide(collector.layer)),
+		);
+		expect.soft(await Effect.runPromise(collector.events)).toStrictEqual([...plain, ...plain]);
+		expect
+			.soft(events.slice(plain.length, 2 * plain.length))
+			.toStrictEqual(events.slice(0, plain.length));
 	});
 
 	it("reports optional registry progress without a caller-provided sink", async () => {
@@ -348,6 +395,54 @@ describe("host.bundle", () => {
 		);
 		expect(result.files).toHaveLength(1);
 	});
+
+	it.each([
+		{ preview: [], settled: ["settled"] },
+		{ preview: ["preview"], settled: ["settled"] },
+		{ preview: ["same"], settled: ["same"] },
+		{ preview: ["preview", "same"], settled: ["same", "settled"] },
+		{ preview: ["preview"], settled: [] },
+	])(
+		"reports lock warnings once from $preview to $settled across a replan",
+		async ({ preview, settled }) => {
+			const source = engine();
+			const plugin = Plugin.make({
+				...details,
+				harness: ["platforms"],
+				registry: source.registry,
+				rules: ({ harness, lockfile }) => {
+					if (!lockfile) throw new Error("Expected a lock");
+					const warnings = harness.platforms._tag === "All" ? preview : settled;
+					return Object.assign(source.rules(), {
+						lockSelection: { tree: lockfile, warnings },
+					});
+				},
+			});
+			const host = Host.make({ toolVersion, default: "one", plugins: [["one", plugin]] });
+			const events: Host.BundleEvent[] = [];
+			const report = await Effect.runPromise(
+				host.bundle({
+					...dry,
+					lockfile: emptyLock(),
+					onEvent: (event) => events.push(event),
+					replan: (first) => {
+						expect(first.warnings.map((event) => event.message)).toEqual(preview);
+						return platformTargets([{ os: "linux", cpu: "x64" }]);
+					},
+				}),
+			);
+			expect
+				.soft(
+					events
+						.filter((event) => event.kind === "warning")
+						.map((event) => event.message),
+				)
+				.toEqual([...new Set([...preview, ...settled])]);
+			expect.soft(report.warnings.map((event) => event.message)).toEqual(settled);
+			expect(source.rules).toHaveBeenCalledTimes(2);
+			expect(source.registry).toHaveBeenCalledOnce();
+		},
+	);
 
 	it("keeps only settled manager warnings after replanning", async () => {
 		const host = managerHost(async (input) => {

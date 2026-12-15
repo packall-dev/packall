@@ -85,9 +85,10 @@ ecosystem, so engine tests run against the in-memory one in `packages/core/test/
 
 **Every package's main entry stays browser-safe.** Code that imports `node:*` or reads `process`
 goes behind that package's `/node` subpath. The browser runner imports the main entries, so a
-Node-ism there builds cleanly and throws in the page. It imports `@packall/npm/plugin`,
-`@packall/npm/command`, `@packall/host/browser` and `@packall/host/cli` too, and `@packall/pypi/plugin`
-and `@packall/pypi/command` through `@packall/cli`, which hold to the same rule.
+Node-ism there builds cleanly and throws in the page. The runner uses `@packall/host/browser`
+and `@packall/host/cli`. Its shell and `@packall/cli` both import `@packall/npm/command` and
+`@packall/pypi/command`. The browser-safety rule also covers `@packall/npm/plugin` and
+`@packall/pypi/plugin`. Check those entry points separately because the runner loads neither.
 `notes/requirements.md` § NFR-2 has the full rule.
 
 **An ecosystem package's backend loads no CLI code.** In `@packall/npm` and `@packall/pypi`, only

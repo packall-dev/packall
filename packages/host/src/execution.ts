@@ -281,6 +281,7 @@ const select = <R>(
 				);
 		}
 		log.policy(actual.diagnostics);
+		for (const [name, engine] of engines) log.selection(name, engine.warnings);
 		return { engines, managers, actual, parsed, harness };
 	});
 
@@ -297,14 +298,13 @@ const openRegistries = <R>(
 			const name = group.registration;
 			const engine = engines.get(name);
 			if (!engine || !group.used || cache.has(name)) continue;
-			for (const message of engine.warnings) log.progress({ _tag: "Warning", message }, name);
 			const backend = yield* engine.plugin.registry(engine.inputs).pipe(
 				Effect.provideService(Progress, {
 					emit: (event) =>
 						Effect.gen(function* () {
-							log.progress(event, name);
-							if (Option.isSome(caller))
-								yield* caller.value.emit(log.safeProgress(event));
+							const safe = log.safeProgress(event);
+							log.progress(safe, name);
+							if (Option.isSome(caller)) yield* caller.value.emit(safe);
 						}),
 				}),
 				Effect.mapError(() => new BundleError({ code: "registry", registration: name })),

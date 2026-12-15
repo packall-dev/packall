@@ -23,8 +23,9 @@ Only the engine selected for a parsed lock receives `inputs.lockfile` in `rules`
 If the run settings change which roots to follow, return an ecosystem with a
 `lockSelection` property containing `{ tree, warnings }`. Leave the original tree
 intact so callers can reuse it. Omit `warnings` when there is nothing to report.
-The host checks the tree before starting any backend and reports selection warnings
-once across a replan. It ignores selections from engines that received no lock.
+The host checks the tree before starting any backend. It emits each selection warning
+once per registration across a replan. Only the settled selection contributes lock
+warnings to the final report. The host ignores selections from engines that received no lock.
 
 A manager supplies `prepareBundle` instead. Here a manager describes one lockfile that must
 stay at a fixed path within a project. The example uses an in-memory fixture for the lockfile.
