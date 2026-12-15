@@ -17,6 +17,14 @@ function networkPath(text: string) {
 
 const controls = /[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]/gu;
 
+export function safeMetadata(value: string) {
+	return (
+		value === value.replaceAll(controls, "") &&
+		networkPath(value) < 0 &&
+		!(/[a-z][a-z\d+.-]*:/i.test(value) && /[@?#]/.test(value))
+	);
+}
+
 export function redactDiagnostic(value: string, context: "message" | "key" = "message") {
 	const clean = value.replaceAll(controls, "");
 	if (scheme.test(clean) || networkPath(clean) >= 0) return "<redacted>";

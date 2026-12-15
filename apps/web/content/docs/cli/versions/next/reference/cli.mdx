@@ -5,6 +5,7 @@ description: Every flag, grouped the way --help groups them.
 
 ```
 packall [pack] [flags] <spec...>
+packall config schema
 packall plugin list [--json]
 packall plugin show NAME [--json]
 ```
@@ -46,6 +47,17 @@ All three commands read user and project JSON settings before applying explicit 
 Choose one of these flags at most. Lists replace earlier lists, and `--no-prod` and
 `--retries 0` override inherited values. Relative paths in files start at the declaring
 file. See [configuration sources and keys](/docs/host/versions/next#resolve-configuration).
+
+For editor completion, save the schema beside `packall.config.json`. Run this with the
+command you use to bundle, so the schema includes its registered plugins.
+
+```bash
+packall config schema > ./packall.config.schema.json
+```
+
+Set `"$schema": "./packall.config.schema.json"` in the configuration file. The command
+writes only JSON to stdout and works offline, even if the file has errors. Packall
+never fetches the schema. To bundle the npm package named `config`, use `packall pack config`.
 
 Plugin options below also have [qualified spellings](/docs/guides/ecosystems#choose-a-default).
 Use `packall plugin show npm` to see the names for the installed implementation.

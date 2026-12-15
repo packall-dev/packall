@@ -3,6 +3,7 @@ import type { IsUnion } from "effect/Types";
 
 import { Plugin } from "@packall/plugin";
 import type { Setting } from "@packall/plugin";
+import { configSchema } from "./config-schema.js";
 import { composeConfigSchema, configResolver, harnessSettingsOf } from "./config.js";
 import { execution } from "./execution.js";
 import type { BundleRequest } from "./execution.js";
@@ -180,7 +181,9 @@ function hostFeaturesOf(features: readonly string[] = []) {
  *
  * Use `resolveConfig` for user input. It validates every source, including
  * unknown keys and plugin validators, with redacted, source-specific errors.
- * The input schema alone describes the encoded shape.
+ * `configSchema()` returns a draft 2020-12 JSON Schema for a single file.
+ * Opaque validators and paths expose their serialized hints. Secret fields
+ * are write-only and omit defaults. Generation reads no configuration.
  *
  * Call `inspect` to preview routing and approvals from in-memory data. Even
  * blocked requests return a report. No plugin hooks, validators or I/O run.
@@ -231,6 +234,7 @@ export function make<const C extends Config>(config: C) {
 		experimentalPolicy,
 		experimentalFeatures,
 		configInputSchema,
+		configSchema: () => configSchema(harnessSettings, registrations),
 		default: fallback,
 		inspect: (request: InspectionRequest | BundleRequest) => evaluate(request).report,
 		resolveConfig,

@@ -12,6 +12,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { Ecosystem } from "@packall/core";
 import { type Registry, RegistryUnreachableError } from "@packall/core";
+import { Host } from "@packall/host";
 import type {
 	BundleCommandInput,
 	EcosystemHelp,
@@ -214,6 +215,18 @@ const flagOrder = (help: string): ReadonlyArray<string> =>
 	[...help.matchAll(/^ {2}--([a-z:-]+)/gm)].flatMap(([, name]) => name ?? []);
 
 describe("a command built from two plugins", () => {
+	it("prints the same config schema as a host with the active registrations", async () => {
+		const { input, left, right } = plugins();
+		const host = Host.make({
+			default: input.default,
+			toolVersion: input.toolVersion,
+			plugins: input.ecosystems.map(({ id, plugin }) => [id, plugin] as const),
+		});
+		const output = await runWith(input, ["config", "schema"]);
+		expect(JSON.parse(output)).toEqual(host.configSchema());
+		expect(output).not.toContain("hidden-value");
+		expect([left.backends, right.backends]).toEqual([0, 0]);
+	});
 	const custom = (
 		id: string,
 		seen: unknown[],

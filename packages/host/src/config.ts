@@ -14,7 +14,10 @@ import { MAX_TIMEOUT_MS } from "./limits.js";
 import type { Registration } from "./routing.js";
 
 const namePart = "[a-z][a-z0-9]*(?:-[a-z0-9]+)*";
-const experimentalSelectorPattern = new RegExp(`^(?:\\*|${namePart}(?::(?:\\*|${namePart}))?)$`);
+const experimentalSelectorPattern = new RegExp(
+	`^(?:\\*|${namePart}(?::(?:\\*|${namePart}))?)$`,
+	"u",
+);
 
 const ExperimentalPolicySchema = Schema.Literals(["warn", "deny"]);
 const ExperimentalSelectorSchema = Schema.String.check(
@@ -133,16 +136,22 @@ export function harnessSettingsOf(
 	return Object.freeze(combined);
 }
 
-// The union lets optionalKey handle absence before a codec can apply a missing-key default.
-const optionalField = (schema: Schema.ConstraintCodec<unknown, unknown, never, unknown>) =>
-	Schema.optionalKey(Schema.Union([schema]));
-type OptionalField = ReturnType<typeof optionalField>;
+type Input = Schema.ConstraintCodec<unknown, unknown, never, unknown>;
 
-function settingsSchema(fields: Record<string, OptionalField>) {
+function settingsSchema(fields: Record<string, Input>, encoded: boolean) {
 	const names = Object.keys(fields);
 	if (names.length === 0) return Schema.Record(Schema.String, Schema.Never);
-	const struct = Schema.Struct(fields);
-	if (!names.some((name) => Object.hasOwn(Object.prototype, name))) return struct;
+	const struct = Schema.Struct(
+		Object.fromEntries(
+			Object.entries(fields).map(([name, schema]) => [
+				name,
+				// The union handles absence before a codec can apply a missing-key default.
+				Schema.optionalKey(encoded ? Schema.toEncoded(schema) : Schema.Union([schema])),
+			]),
+		),
+	);
+	// The encoded side of the prototype guard below is an opaque declaration.
+	if (encoded || !names.some((name) => Object.hasOwn(Object.prototype, name))) return struct;
 	// Struct reads inherited fields. A missing JSON key like "constructor" must stay absent.
 	return Schema.declare(isPlainRecord, {
 		toCodecJson: () =>
@@ -161,23 +170,30 @@ function settingsSchema(fields: Record<string, OptionalField>) {
 export function composeConfigSchema(
 	harnessSettings: Setting.Fields,
 	registrations: readonly Registration[],
+	encoded = false,
 ) {
-	const harnessFields: Record<string, OptionalField> = {
-		$schema: optionalField(Schema.String),
-	};
-	for (const [name, field] of Object.entries(harnessSettings)) {
-		harnessFields[name] = optionalField(Setting.inputSchema(field));
-	}
-	const pluginEntries: Record<string, OptionalField> = {};
-	for (const registration of registrations) {
-		const fields: Record<string, OptionalField> = {};
-		for (const [name, field] of Object.entries(registration.plugin.settings)) {
-			fields[name] = optionalField(Setting.inputSchema(field));
-		}
-		pluginEntries[registration.name] = optionalField(settingsSchema(fields));
-	}
-	harnessFields["plugins"] = optionalField(settingsSchema(pluginEntries));
-	return settingsSchema(harnessFields);
+	const inputs = (settings: Setting.Fields) =>
+		Object.fromEntries(
+			Object.entries(settings).map(([name, field]) => [
+				name,
+				// Even literal choices and nested annotations can disclose a secret.
+				encoded && field.secret ? Schema.Unknown : Setting.inputSchema(field),
+			]),
+		);
+	const plugins = Object.fromEntries(
+		registrations.map(({ name, plugin }) => [
+			name,
+			settingsSchema(inputs(plugin.settings), encoded),
+		]),
+	);
+	return settingsSchema(
+		{
+			$schema: Schema.String,
+			...inputs(harnessSettings),
+			plugins: settingsSchema(plugins, encoded),
+		},
+		encoded,
+	);
 }
 
 const makeIssue = (

@@ -29,7 +29,7 @@ import { experimentalCatalog, helpOf, invokedExperimental } from "./plugin.js";
 import { FlagDiagnostics } from "./presenter.js";
 import { run } from "./run.js";
 import { settingsFor } from "./settings.js";
-import type { Tty } from "./tty.js";
+import { Tty } from "./tty.js";
 
 export const ToolVersion = Context.Reference<string>("@packall/host/ToolVersion", {
 	defaultValue: () => "unknown",
@@ -118,7 +118,7 @@ export const makeBundleCommand = <const Input extends BundleCommandInput<unknown
 		commandDescription(help) +
 			(input.default === undefined
 				? " Flat options target this ecosystem."
-				: ` ${input.name} [flags] <spec...> is shorthand for ${input.name} pack. Use pack for a package named pack or plugin. Flat plugin options target the default selected by -e. --prod and --platform are shared.`),
+				: ` ${input.name} [flags] <spec...> is shorthand for ${input.name} pack. Use pack for a package named pack, plugin or config. Flat plugin options target the default selected by -e. --prod and --platform are shared.`),
 	);
 	const diagnostics = Command.annotate(FlagDiagnostics, surface.settings.diagnostics);
 	const metadata = Command.annotate(VisibleFlags, descriptors);
@@ -137,12 +137,21 @@ export const makeBundleCommand = <const Input extends BundleCommandInput<unknown
 	}
 	const options = { ...mixed, ...flags };
 	const pack = Command.make("pack", options, handle).pipe(describe, diagnostics, metadata);
+	const schema = Command.make("schema", {}, () =>
+		Tty.useSync((tty) =>
+			tty.writeOut(JSON.stringify(surface.host.configSchema(), null, 2) + "\n"),
+		),
+	).pipe(Command.withDescription("Print the JSON Schema for this command's configuration"));
+	const config = Command.make("config").pipe(
+		Command.withDescription("Inspect configuration"),
+		Command.withSubcommands([schema]),
+	);
 	return Command.make(input.name, options, handle).pipe(
 		describe,
 		diagnostics,
 		metadata,
 		version,
-		Command.withSubcommands([pack, discovery(surface.settings, surface.gated)]),
+		Command.withSubcommands([pack, discovery(surface.settings, surface.gated), config]),
 	);
 };
 

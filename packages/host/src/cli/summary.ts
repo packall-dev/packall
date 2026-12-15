@@ -204,7 +204,7 @@ export const portableCommand = (program: string, args: readonly string[]): strin
  * an option, so it goes through `--spec=`; every other spec is positional.
  */
 export const specArgument = (spec: string): string =>
-	spec.startsWith("-") || spec === "plugin" || spec === "pack"
+	spec.startsWith("-") || spec === "plugin" || spec === "pack" || spec === "config"
 		? `--${specDescriptor.name}=${spec}`
 		: spec;
 

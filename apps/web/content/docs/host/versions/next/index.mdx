@@ -96,6 +96,24 @@ errors in values that a later layer would override. Schema checks alone omit tho
 diagnostics. In displayed paths, `plugins.npm` names nested fields, `["plugins.npm"]`
 names one literal key, and `[""]` names an empty key.
 
+## Generate an editor schema
+
+Call `host.configSchema()` for a draft 2020-12 JSON Schema describing one configuration
+file. For example, `replaced.configSchema()` puts uv's settings under `plugins.pypi`.
+`separate.configSchema()` offers both `plugins.pypi` and `plugins.uv`. Use canonical
+registration names in files. A mixed command built with `makeBundleCommand` exposes the
+[same schema on stdout](/docs/cli/versions/next/reference/cli#configuration).
+
+All settings are optional. Defaults show what the caller would write, so a string
+that decodes to a number still takes quotes. Use `Setting.withDescription` for public
+help. A `Setting.secret` field is write-only and exposes only its input kind and
+public help. Generation reads no files and runs no validators.
+
+The schema includes constraints Effect can express on encoded inputs. For a pattern,
+use a Unicode regular expression such as `Schema.isPattern(/^[0-9]+$/u)`. An opaque
+Standard Schema validator or a path setting contributes its descriptor's input hint,
+such as an array of strings. Use `resolveConfig` for the full check.
+
 ## Inspect a request
 
 Call `inspect` on either host to preview a request in memory. It needs no services and runs
