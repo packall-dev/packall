@@ -8,9 +8,9 @@ import * as Effect from "effect/Effect";
 import * as Tar from "effect/encoding/Tar";
 import * as Stream from "effect/Stream";
 
-import { jsonRequested } from "@packall/cli-core";
 import type { BundleManifest, ManifestEntry, ManifestFile } from "@packall/core";
 import { ArtifactKind, MANIFEST_FILE, README_FILE } from "@packall/core";
+import { jsonRequested } from "@packall/host/cli";
 import type { RunOutput } from "./harness.js";
 
 /** One file in the output, described by what it is rather than by its bytes. */

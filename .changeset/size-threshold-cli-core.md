@@ -1,5 +1,5 @@
 ---
-"@packall/cli-core": minor
+"@packall/host": minor
 ---
 
 `Config` requires `platformThreshold`, which holds `--platform-threshold`, and

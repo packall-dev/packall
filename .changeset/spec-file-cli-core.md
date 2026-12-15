@@ -1,5 +1,5 @@
 ---
-"@packall/cli-core": minor
+"@packall/host": minor
 ---
 
 `Config` gains `specFile`, every `--spec-file` in the order given, and `CommandEcho` gains

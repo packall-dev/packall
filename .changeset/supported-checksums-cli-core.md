@@ -1,5 +1,5 @@
 ---
-"@packall/cli-core": patch
+"@packall/host": patch
 ---
 
 `toText` now reports how many packages had at least one file without a supported checksum.

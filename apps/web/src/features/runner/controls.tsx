@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
-import type { FlagDescriptor } from "@packall/cli-core";
-import { formatAlias } from "@packall/cli-core";
+import type { FlagDescriptor } from "@packall/host/cli";
+import { formatAlias } from "@packall/host/cli";
 import { Badge } from "@/ui/components/badge";
 import { Button } from "@/ui/components/button";
 import { Input } from "@/ui/components/input";
@@ -103,13 +103,6 @@ export function FlagControl(props: FlagControlProps) {
 	}
 }
 
-/**
- * A switch — plus a third position for the flag where absence means something.
- *
- * `--force` is the only one: absent means "ask me per file", which is not the
- * same as `--no-force` meaning "refuse". Collapsing that into a two-state
- * switch would quietly pick one of them on the user's behalf.
- */
 function BooleanControl(props: ControlProps) {
 	const { descriptor, value, isDisabled, onChange } = props;
 
@@ -118,11 +111,19 @@ function BooleanControl(props: ControlProps) {
 	if (isTriState) {
 		return (
 			<Segmented
-				options={[
-					{ label: "ask", value: undefined },
-					{ label: "always", value: true },
-					{ label: "never", value: false },
-				]}
+				options={
+					descriptor.name === "force"
+						? [
+								{ label: "ask", value: undefined },
+								{ label: "always", value: true },
+								{ label: "never", value: false },
+							]
+						: [
+								{ label: "default", value: undefined },
+								{ label: "on", value: true },
+								{ label: "off", value: false },
+							]
+				}
 				value={value}
 				isDisabled={isDisabled}
 				onChange={onChange}
@@ -480,7 +481,7 @@ type CaveatIconProps = {
 function CaveatIcon(props: CaveatIconProps) {
 	const { name } = props;
 
-	const caveat = caveatByName.get(name);
+	const caveat = caveatByName.get(name.slice(name.indexOf(":") + 1));
 	if (caveat === undefined) return null;
 
 	return (

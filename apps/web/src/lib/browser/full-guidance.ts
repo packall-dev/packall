@@ -1,5 +1,5 @@
-import { redactCredentials } from "@packall/cli-core";
 import { formatBytes } from "@packall/core";
+import { redactCredentials } from "@packall/host/cli";
 import { CAPACITY_BYTES } from "./file-system.js";
 
 const LOCAL_RUNNERS: Readonly<Record<string, string>> = {

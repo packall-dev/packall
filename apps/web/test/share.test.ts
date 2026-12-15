@@ -31,10 +31,7 @@ describe("toSearch", () => {
 	});
 
 	it("carries only what differs from the default", () => {
-		// `--verify` is on by default and `--peer` is too: setting them to what
-		// they already are says nothing, and a link saying nothing loudly is
-		// exactly what hides the one parameter that matters.
-		expect(toSearch(stateOf(["react"], { verify: true, peer: true, dryRun: true }))).toEqual({
+		expect(toSearch(stateOf(["react"], { verify: true, dryRun: true }))).toEqual({
 			spec: ["react"],
 			"dry-run": "",
 		});
@@ -68,7 +65,7 @@ describe("toSearch", () => {
 			registry: ["https://registry.internal.example/"],
 			registryFallback: true,
 			npmrc: ".npmrc",
-			file: "package.json",
+			npmFile: "package.json",
 			out: "./bundles",
 		});
 
@@ -145,7 +142,7 @@ describe("fromSearch", () => {
 		const { values } = fromSearch({ registry: "https://internal/", "registry-fallback": "" });
 
 		expect.soft(values.registry).toEqual([]);
-		expect.soft(values.registryFallback).toBe(false);
+		expect.soft(values.registryFallback).toBeUndefined();
 	});
 
 	it("takes the last of a repeated flag, as a command line does", () => {
@@ -204,6 +201,56 @@ describe("validateSearch", () => {
 });
 
 describe("a link, opened", () => {
+	it("restores repeated approvals as well as comma-separated ones", () => {
+		expect(fromSearch({ experimental: ["pypi", "demo:*,other"] }).values.experimental).toEqual([
+			"pypi",
+			"demo:*",
+			"other",
+		]);
+	});
+	it("keeps both input owners, config paths, policy and explicit overrides", () => {
+		const state = stateOf([], {
+			ecosystem: "pypi",
+			npmFile: "package.json",
+			npmLockfile: "pnpm",
+			pypiFile: "pyproject.toml",
+			pypiLockfile: "uv",
+			config: "team.json",
+			saveConfig: "app/settings.json",
+			experimentalPolicy: "deny",
+			experimental: ["pypi:*", "*"],
+			prod: false,
+			peer: true,
+			retries: 0,
+			timeout: 10000,
+		});
+		expect(restore(state)).toEqual(state);
+		const command = toDisplay(restore(state));
+		expect(command).toContain(
+			"--npm:file package.json --npm:lockfile pnpm --file pyproject.toml --lockfile uv",
+		);
+		expect(command).toContain('--experimental "pypi:*" --experimental "*"');
+		expect(command).toContain("--no-prod");
+		expect(command).toContain("--npm:peer");
+		expect(command).toContain("--timeout 10000 --retries 0");
+	});
+	it("reads flat keys from older links and never shares private registry settings", () => {
+		const restored = fromSearch({
+			file: "requirements.txt",
+			python: "3.10",
+			ecosystem: "pypi",
+			"no-optional": "",
+			"npm:registry": "https://private.invalid",
+			"pypi:registry": "hidden",
+		});
+		expect(restored.values).toMatchObject({
+			pypiFile: "requirements.txt",
+			python: ["3.10"],
+			optional: false,
+			registry: [],
+		});
+		expect(toDisplay(restored)).toContain("--no-npm:optional");
+	});
 	it("restores the command that was copied", () => {
 		const state = stateOf(["react@18.2.0", "@babel/core@^7"], {
 			layout: "single",
@@ -212,7 +259,7 @@ describe("a link, opened", () => {
 			force: false,
 			timeout: 30_000,
 			out: "./bundles",
-			file: "package.json",
+			npmFile: "package.json",
 			specFile: ["approved list.txt", "a,b.txt"],
 			maxVersions: 3,
 			allVersions: true,
@@ -238,7 +285,7 @@ describe("a link, opened", () => {
 			python: "3.12,3.13",
 			"no-sdist": "",
 			"platform-threshold": "50",
-			"no-optional": "",
+			"no-npm:optional": "",
 		});
 		expect.soft(restore(state)).toEqual(state);
 	});

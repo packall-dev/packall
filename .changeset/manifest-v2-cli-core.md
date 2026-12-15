@@ -1,5 +1,5 @@
 ---
-"@packall/cli-core": minor
+"@packall/host": minor
 ---
 
 `toJson` writes each root's and package's `ecosystem`, and each package's `files`, as the bundle's

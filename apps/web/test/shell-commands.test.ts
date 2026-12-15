@@ -1,9 +1,14 @@
 import { Bash } from "just-bash/browser";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { bundleCommandInput } from "@packall/cli";
+import { toDisplay } from "../src/features/runner/command";
+import { fromSearch } from "../src/features/runner/share";
+import { createArtifactStore } from "../src/features/runner/shell/artifacts";
 import type { CommandOptions } from "../src/features/runner/shell/commands";
 import { shellCommands } from "../src/features/runner/shell/commands";
 import { decodeKeys } from "../src/features/runner/shell/keys";
+import { createSession } from "../src/features/runner/shell/session";
 
 const HOME = "/home/user";
 
@@ -102,6 +107,31 @@ const simpleIndex = async (
 
 describe("the CLI's commands in the terminal", () => {
 	const requests: Array<string> = [];
+	it("loads an attachment before the first queued run and preserves edits when another file arrives", async () => {
+		let output = "";
+		const session = createSession({
+			write: (text) => {
+				output += text;
+			},
+			columns: () => 80,
+			rows: () => 24,
+			artifacts: createArtifactStore(),
+			onDownload: () => {},
+		});
+		try {
+			session.boot();
+			const file = { name: "team.json", content: '{"retries":6}' };
+			session.attach(file);
+			session.submit("packall config print --config team.json");
+			session.submit("echo changed > team.json");
+			session.attach(file);
+			session.attach({ name: "other.json", content: "{}" });
+			session.submit("cat team.json other.json");
+			await vi.waitFor(() => expect(output).toMatch(/"retries":\s*6[\s\S]*changed\r?\n\{\}/));
+		} finally {
+			session.dispose();
+		}
+	});
 	// Effect retains the first fetch function it sees, so swap its implementation.
 	const fetchIndex = vi.fn<typeof globalThis.fetch>();
 	beforeEach(async () => {
@@ -129,6 +159,111 @@ describe("the CLI's commands in the terminal", () => {
 			expect.soft(requests).toHaveLength(0);
 		},
 	);
+
+	it.each(["packall", "npmb", "pypib"])(
+		"shows only %s's registered flags and accepts its aliases",
+		async (name) => {
+			const run = shell();
+			const { stdout } = await run(name + " --help");
+			expect(stdout.includes("--pypi:python")).toBe(name !== "npmb");
+			expect(stdout.includes("--npm:optional")).toBe(name !== "pypib");
+			expect(stdout.includes("--experimental-policy")).toBe(name === "packall");
+			expect(stdout).toContain("--save-config");
+			const flag = name === "pypib" ? "--python 3.12" : "--no-optional";
+			const result = await run(name + " " + flag + " --print-config");
+			expect(result.exitCode).toBe(0);
+			expect(requests).toEqual([]);
+		},
+	);
+
+	it.each([
+		["packall -e pypi --optional", "input_invalid"],
+		["packall --python 3.12", "input_invalid"],
+		["packall --optional --npm:optional", "input_invalid"],
+		["npmb --pypi:python 3.12", "unknown_flag"],
+		["pypib --experimental pypi", "unknown_flag"],
+		["packall --experimental unknown --experimental-strict demo", "invalid_value"],
+		["packall --config missing.json --no-config", "invalid_value"],
+		["packall --config missing.json", "invalid_value"],
+		[
+			"packall --experimental-policy deny -e pypi demo==1.0 --dry-run",
+			"experimental_not_enabled",
+		],
+	])("reports usage on stderr without registry work for %s", async (line, code) => {
+		const result = await shell()(line + " --json");
+		expect(result.exitCode).toBe(2);
+		expect(result.stdout).toBe("");
+		expect(JSON.parse(result.stderr)).toMatchObject({ ok: false, error: { code } });
+		expect(requests).toEqual([]);
+	});
+
+	it("resolves virtual user, project, explicit and CLI settings without a bundle", async () => {
+		const run = shell();
+		await run(
+			`mkdir -p .config/packall repo/.git repo/app; echo '{"prod":true,"retries":4}' > .config/packall/packall.config.json; echo '{"retries":2}' > repo/packall.config.json; echo '{"retries":6}' > repo/app/team.json`,
+		);
+		const project = await run("cd repo/app && packall config print");
+		expect(JSON.parse(project.stdout)).toMatchObject({
+			harness: { prod: true, retries: 2 },
+			layers: [{ kind: "user" }, { kind: "project" }],
+		});
+		const state = fromSearch({
+			config: "team.json",
+			"no-prod": "",
+			retries: "0",
+			"print-config": "",
+		});
+		const explicit = await run("cd repo/app && " + toDisplay(state));
+		expect(JSON.parse(explicit.stdout)).toMatchObject({
+			harness: { prod: false, retries: 0 },
+			layers: [{ kind: "explicit" }],
+		});
+		expect(JSON.parse((await run("packall config print --no-config")).stdout).layers).toEqual(
+			[],
+		);
+		expect(requests).toEqual([]);
+	});
+
+	it("saves after success, keeps literal approvals and offers only finished files", async () => {
+		const paths: string[] = [];
+		const run = shell((files) => paths.push(...files.map((file) => file.path)));
+		const state = fromSearch({
+			"pypi:file": "requirements.txt",
+			"pypi:lockfile": "off",
+			"experimental-policy": "deny",
+			experimental: "pypi:*",
+			"save-config": "app/team.json",
+			retries: "0",
+			yes: "",
+			json: "",
+		});
+		await run("echo demo==1.0 > requirements.txt");
+		const command = toDisplay(state);
+		expect((await run(command + " --dry-run")).exitCode).toBe(0);
+		expect((await run("test -e app/team.json")).exitCode).toBe(1);
+		const result = await run(command);
+		expect(result.exitCode).toBe(0);
+		expect(JSON.parse(result.stdout)).toMatchObject({ experimental: ["pypi"] });
+		expect(JSON.parse((await run("cat app/team.json")).stdout)).toMatchObject({
+			experimental: ["pypi:*"],
+			experimentalPolicy: "deny",
+			retries: 0,
+		});
+		expect(paths).toContain(HOME + "/app/team.json");
+		expect(paths.some((path) => path.includes(".packall-"))).toBe(false);
+		expect((await run("packall config validate --config app/team.json")).exitCode).toBe(0);
+	});
+
+	it("protects an existing virtual configuration on refusal or Ctrl-C", async () => {
+		const run = shell(undefined, "\u0003");
+		expect((await run("packall config init")).exitCode).toBe(0);
+		const before = (await run("cat packall.config.json")).stdout;
+		expect(before).toContain(bundleCommandInput.schemaUri);
+		expect((await run("packall config init --yes --non-interactive")).exitCode).toBe(2);
+		expect((await run("packall config init")).exitCode).toBe(130);
+		expect((await run("cat packall.config.json")).stdout).toBe(before);
+		expect(requests).toEqual([]);
+	});
 
 	const bundle = "pypib demo==1.0";
 	const urls =

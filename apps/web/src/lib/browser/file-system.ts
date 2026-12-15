@@ -145,7 +145,7 @@ const make = (backing: IFileSystem, options: FileSystemOptions): FileSystem.File
 	 * the largest allocation a run makes. It is a cutoff, not proof: an archive
 	 * of barely compressed tarballs might have fitted.
 	 */
-	const write = (method: string, path: string, data: Uint8Array | string) =>
+	const write = (method: string, path: string, data: Uint8Array | string, mode?: number) =>
 		Effect.gen(function* () {
 			const resolved = at(path);
 			const staged = isStaged(resolved);
@@ -169,6 +169,8 @@ const make = (backing: IFileSystem, options: FileSystemOptions): FileSystem.File
 			}
 
 			yield* attempt(method, resolved, () => backing.writeFile(resolved, data));
+			if (mode !== undefined)
+				yield* attempt("chmod", resolved, () => backing.chmod(resolved, mode));
 			recordWrite(resolved);
 		});
 
@@ -198,9 +200,12 @@ const make = (backing: IFileSystem, options: FileSystemOptions): FileSystem.File
 			for (const entry of entries) yield* recordCopied(`${from}/${entry}`, `${to}/${entry}`);
 		});
 
-	const makeTemp = (prefix: string | undefined) =>
+	const makeTemp = (prefix: string | undefined, directory?: string) =>
 		Effect.gen(function* () {
-			const path = `${TEMP_ROOT}/${prefix ?? ""}${suffix()}`;
+			const path = backing.resolvePath(
+				at(directory ?? TEMP_ROOT),
+				`${prefix ?? ""}${suffix()}`,
+			);
 			yield* attempt("makeTempDirectory", path, () =>
 				backing.mkdir(path, { recursive: true }),
 			);
@@ -212,12 +217,21 @@ const make = (backing: IFileSystem, options: FileSystemOptions): FileSystem.File
 	const remove = (path: string, recursive: boolean, force: boolean) =>
 		attempt("remove", path, () => backing.rm(path, { recursive, force }));
 
+	// Config saves compare file identities before replacing an existing file.
+	// The shell exposes opaque tokens, while Effect expects inode numbers.
+	const inodes = new Map<string, bigint>();
+	function inode(identity: string | undefined) {
+		if (identity === undefined) return Option.none<bigint>();
+		const ino = inodes.get(identity) ?? BigInt(inodes.size + 1);
+		inodes.set(identity, ino);
+		return Option.some(ino);
+	}
 	return FileSystem.makeNoop({
 		exists: (path) => attempt("exists", at(path), () => backing.exists(at(path))),
 
 		stat: (path) =>
 			attempt("stat", at(path), () => backing.stat(at(path))).pipe(
-				Effect.map((info) => toFileInfo(info)),
+				Effect.map((info) => toFileInfo(info, inode(info.identity))),
 			),
 
 		readFile: (path) => attempt("readFile", at(path), () => backing.readFileBuffer(at(path))),
@@ -248,17 +262,18 @@ const make = (backing: IFileSystem, options: FileSystemOptions): FileSystem.File
 				backing.mkdir(at(path), { recursive: directoryOptions?.recursive ?? false }),
 			),
 
-		makeTempDirectory: (temporary) => makeTemp(temporary?.prefix),
+		makeTempDirectory: (temporary) => makeTemp(temporary?.prefix, temporary?.directory),
 
 		makeTempDirectoryScoped: (temporary) =>
-			Effect.acquireRelease(makeTemp(temporary?.prefix), (path) => {
+			Effect.acquireRelease(makeTemp(temporary?.prefix, temporary?.directory), (path) => {
 				staging.delete(path);
 				return Effect.ignore(remove(path, true, true));
 			}),
 
-		writeFile: (path, data) => write("writeFile", path, data),
+		writeFile: (path, data, writeOptions) => write("writeFile", path, data, writeOptions?.mode),
 
-		writeFileString: (path, data) => write("writeFileString", path, data),
+		writeFileString: (path, data, writeOptions) =>
+			write("writeFileString", path, data, writeOptions?.mode),
 
 		copyFile: (fromPath, toPath) =>
 			attempt("copyFile", at(toPath), () => backing.cp(at(fromPath), at(toPath))).pipe(
@@ -311,20 +326,23 @@ const make = (backing: IFileSystem, options: FileSystemOptions): FileSystem.File
  * a page has no answer for `uid`, and a plausible-looking zero is a worse
  * answer than an absent one.
  */
-const toFileInfo = (info: {
-	isFile: boolean;
-	isDirectory: boolean;
-	isSymbolicLink: boolean;
-	mode: number;
-	size: number;
-	mtime: Date;
-}): FileSystem.File.Info => ({
+const toFileInfo = (
+	info: {
+		isFile: boolean;
+		isDirectory: boolean;
+		isSymbolicLink: boolean;
+		mode: number;
+		size: number;
+		mtime: Date;
+	},
+	ino: Option.Option<bigint>,
+): FileSystem.File.Info => ({
 	type: info.isDirectory ? "Directory" : info.isSymbolicLink ? "SymbolicLink" : "File",
 	mtime: Option.some(info.mtime),
 	atime: Option.none(),
 	birthtime: Option.none(),
 	dev: 0n,
-	ino: Option.none(),
+	ino,
 	mode: info.mode,
 	nlink: Option.none(),
 	uid: Option.none(),

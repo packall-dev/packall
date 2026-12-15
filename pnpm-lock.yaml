@@ -53,9 +53,6 @@ importers:
       '@packall/cli':
         specifier: workspace:*
         version: link:../../packages/cli
-      '@packall/cli-core':
-        specifier: workspace:*
-        version: link:../../packages/cli-core
       '@packall/core':
         specifier: workspace:*
         version: link:../../packages/core
@@ -202,25 +199,12 @@ importers:
       '@effect/platform-node':
         specifier: 4.1.2
         version: 4.1.2(effect@4.1.2)(redis@6.3.0)
-      '@packall/cli-core':
-        specifier: workspace:*
-        version: link:../cli-core
       '@packall/core':
         specifier: workspace:*
         version: link:../core
       '@packall/plugin':
         specifier: workspace:*
         version: link:../plugin
-
-  packages/cli-core:
-    dependencies:
-      '@packall/host':
-        specifier: workspace:*
-        version: link:../host
-    devDependencies:
-      effect:
-        specifier: 4.1.2
-        version: 4.1.2
 
   packages/core:
     dependencies:

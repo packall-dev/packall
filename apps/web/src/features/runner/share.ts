@@ -2,13 +2,13 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Getter from "effect/SchemaGetter";
 
-import { descriptors } from "@packall/cli";
-import type { FlagDescriptor } from "@packall/cli-core";
-import { specsDescriptor } from "@packall/cli-core";
+import { bundleCommandInput, descriptors } from "@packall/cli";
+import type { FlagDescriptor } from "@packall/host/cli";
+import { specsDescriptor } from "@packall/host/cli";
 import type { SearchValues } from "@/lib/router";
 import { toQueryString, toSearchValues } from "@/lib/router";
 import type { CommandState, FlagKey, FlagValue, FlagValues } from "./command";
-import { defaultValues, flagEntries } from "./command";
+import { defaultValues, flagEntries, flagForBuild } from "./command";
 
 // Require an explicit share decision for every new flag.
 const isSharedByFlag = {
@@ -16,9 +16,16 @@ const isSharedByFlag = {
 	// The form's package list already travels as repeated `?spec=` parameters.
 	spec: false,
 	specFile: true,
-	file: true,
+	npmFile: true,
+	pypiFile: true,
+	config: true,
+	noConfig: true,
+	printConfig: true,
+	saveConfig: true,
+	experimentalPolicy: true,
 	prod: true,
-	lockfile: true,
+	npmLockfile: true,
+	pypiLockfile: true,
 	out: true,
 	layout: true,
 	layoutThreshold: true,
@@ -73,6 +80,8 @@ const caveatByFlag = {
 	[descriptors.specFile.name]:
 		"A shared link carries these paths, not the files. Whoever opens it needs files of the " +
 		"same names, or the run reports them missing.",
+	[descriptors.config.name]:
+		"A shared link carries only the path. Attach your own configuration file before running.",
 	[descriptors.file.name]:
 		"A shared link carries this path, not the file. Whoever opens it needs a file of the " +
 		"same name, or the run reports it missing.",
@@ -164,7 +173,7 @@ export const toSearch = (state: CommandState): SearchValues => {
 		const value = state.values[key];
 		if (isDefault(key, value)) continue;
 
-		const parameter = parameterFor(descriptor, value);
+		const parameter = parameterFor(flagForBuild(descriptor, state.values.ecosystem), value);
 		if (parameter === undefined) continue;
 
 		search[parameter.name] = parameter.value;
@@ -243,7 +252,7 @@ const readerFor = (descriptor: FlagDescriptor): Reader => {
 		case "Choice":
 			return readWith(Schema.Literals(descriptor.type.choices));
 		case "TextList":
-			return readWith(TextListText);
+			return (raw) => readWith(TextListText)([raw.join(",")]);
 		case "FileList":
 			return readEach;
 		default:
@@ -270,13 +279,17 @@ const targetByParameter: ReadonlyMap<string, Target> = new Map(
 		if (!isSharedByFlag[key]) return [];
 
 		const read = readerFor(descriptor);
-		if (descriptor.type._tag !== "Boolean")
-			return [[descriptor.name, { key, read, isNegated: false }]];
-
-		return [
-			[descriptor.name, { key, read, isNegated: false }],
-			[`no-${descriptor.name}`, { key, read, isNegated: true }],
-		];
+		const { name, ecosystem } = descriptor;
+		const names = ecosystem ? [ecosystem + ":" + name] : [];
+		// Older links always used flat plugin keys. Only file and lockfile
+		// were shared by both readers and need the selected default to disambiguate.
+		if (name !== "file" && name !== "lockfile") names.push(name);
+		return names.flatMap((parameter): Array<[string, Target]> => {
+			const positive: [string, Target] = [parameter, { key, read, isNegated: false }];
+			return descriptor.type._tag === "Boolean"
+				? [positive, ["no-" + parameter, { key, read, isNegated: true }]]
+				: [positive];
+		});
 	}),
 );
 
@@ -294,11 +307,18 @@ const withValues = (chosen: ReadonlyMap<FlagKey, FlagValue>): FlagValues => ({
 /** The command a link describes, with everything it did not mention left alone. */
 export const fromSearch = (search: SearchValues): CommandState => {
 	const chosen = new Map<FlagKey, FlagValue>();
+	const primary =
+		readerFor(descriptors.ecosystem)(occurrences(search["ecosystem"])) ??
+		bundleCommandInput.default;
 
 	for (const [parameter, raw] of Object.entries(search)) {
 		if (parameter === specsDescriptor.name) continue;
 
-		const target = targetByParameter.get(parameter);
+		const name =
+			parameter === "file" || parameter === "lockfile"
+				? primary + ":" + parameter
+				: parameter;
+		const target = targetByParameter.get(name);
 		if (target === undefined) continue;
 
 		const value = target.read(occurrences(raw));

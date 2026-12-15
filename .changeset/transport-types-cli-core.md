@@ -1,5 +1,5 @@
 ---
-"@packall/cli-core": minor
+"@packall/plugin": minor
 ---
 
 `Transport.Options.tls` and `Transport.Service.failureVisibility`, in `@packall/plugin`, are typed from

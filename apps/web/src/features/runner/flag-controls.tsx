@@ -14,14 +14,12 @@ import { useWorkspace } from "./workspace";
  * another ecosystem's mode as a path, so the control shows it as one.
  */
 function LockfileControl(props: FlagControlProps) {
-	const { value, isDisabled, onChange, onAttach } = props;
-
-	const { values } = useWorkspace();
+	const { descriptor, value, isDisabled, onChange, onAttach } = props;
 
 	return (
 		<FileControl
 			isDisabled={isDisabled}
-			modes={lockfileModesOf(values)}
+			modes={lockfileModesOf(descriptor.ecosystem)}
 			value={typeof value === "string" ? value : undefined}
 			onChange={(path, file) => {
 				onChange(path);
@@ -52,6 +50,7 @@ function SpecsLink() {
  * gets `FlagControl`.
  */
 export const controlByFlag: Partial<Record<FlagKey, (props: FlagControlProps) => ReactNode>> = {
-	lockfile: LockfileControl,
+	npmLockfile: LockfileControl,
+	pypiLockfile: LockfileControl,
 	spec: SpecsLink,
 };

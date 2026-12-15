@@ -3,7 +3,7 @@ import { useForm, useSelector } from "@tanstack/react-form";
 import type { PropsWithChildren } from "react";
 import { createContext, use, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 
-import { FlagGroup } from "@packall/cli-core";
+import { FlagGroup } from "@packall/host/cli";
 import type { CommandState, FlagKey } from "./command";
 import { defaultValues, ecosystemsOf, setFlags, toDisplay } from "./command";
 import { toSearchString } from "./share";
@@ -100,17 +100,11 @@ function useWorkspaceValue(
 
 	useEffect(() => announce(), [search]);
 
-	// The one thing Run waits for, and it is not a policy.
-	//
-	// `packall` with no packages, no `--spec-file` and no `--file` has nothing to bundle — the CLI
-	// says so and exits, which is correct and is also a wasted click. This is a
-	// property of the command rather than a guess about what somebody wants.
-	// Copy stays live regardless, because an incomplete command is still worth
-	// taking somewhere else to finish.
 	const hasInput =
+		values.printConfig ||
 		specs.length > 0 ||
 		values.specFile.length > 0 ||
-		(typeof values.file === "string" && values.file !== "");
+		Boolean(values.npmFile || values.pypiFile);
 
 	/** Replaces any file of the same name, so re-attaching does not accumulate. */
 	function attach(file: AttachedFile | undefined) {

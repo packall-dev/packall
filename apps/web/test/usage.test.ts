@@ -55,6 +55,7 @@ describe("runEvent", () => {
 
 	it.each([
 		["InputError", "input"],
+		["ConfigError", "input"],
 		["ExperimentalNotEnabledError", "input"],
 		["UnknownExperimentalError", "input"],
 		["InvalidSpecError", "input"],
@@ -110,6 +111,8 @@ describe("runEvent", () => {
 
 	it.each([
 		[["--file", "package.json"]],
+		[["--npm:file", "package.json"]],
+		[["--pypi:file=package.json"]],
 		[["-f", "package.json"]],
 		[["--file=package.json"]],
 		[["-qf", "package.json"]],
@@ -124,12 +127,14 @@ describe("runEvent", () => {
 		expect.soft(JSON.stringify(event)).not.toContain("package.json");
 	});
 
-	it.each([[["react", "--layout", "flat"]], [["-q", "react"]], [["-ofoo", "react"]]])(
-		"says a run with %j had its specs typed",
-		(args) => {
-			expect(runEvent(bundleCommand, args, completed).input).toBe("typed");
-		},
-	);
+	it.each([
+		[["react", "--layout", "flat"]],
+		[["-q", "react"]],
+		[["-ofoo", "react"]],
+		[["--", "--npm:file"]],
+	])("says a run with %j had its specs typed", (args) => {
+		expect(runEvent(bundleCommand, args, completed).input).toBe("typed");
+	});
 
 	it("never sends a layout value that is not a layout", () => {
 		expect(runEvent(bundleCommand, ["--layout", "@acme/private"], completed).layout).toBe(

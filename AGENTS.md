@@ -73,7 +73,6 @@ also needs a patch changeset for `@packall/web`, because the generated API refer
 | `packages/registry-npm` | `npm`'s old name: re-exports `@packall/npm` and `/node` until the name is deprecated on npm                           |
 | `packages/plugin`       | The service contracts a host supplies to every plugin, such as `Transport`. Imports no host                           |
 | `packages/host`         | Registration and execution, commands under `/cli`, browser transport under `/browser` and Node adapters under `/node` |
-| `packages/cli-core`     | Private forwarding package for the browser and conformance harness                                                    |
 | `packages/cli`          | `packall`, the command built from every ecosystem's plugin                                                            |
 | `apps/web`              | Docs site and browser runner. Supplies layers and runs the commands themselves                                        |
 

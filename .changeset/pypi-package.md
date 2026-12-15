@@ -104,7 +104,7 @@ edge carries its extras, marker and direct reference as `PypiEdgeMetadata`. `nor
 `--python` into the `PythonTarget`s `PypiEcosystemOptions.python` takes,
 `PypiEcosystemOptions.platforms` takes `--platform` as `@packall/core` reads it, and
 `PYTHON_VERSIONS` lists the interpreters a bundle installs into without it. `@packall/pypi/command`
-exports `pypiPlugin`, PyPI's plugin for `@packall/cli-core`'s `makeBundleCommand`, and
+exports `pypiPlugin`, PyPI's plugin for `@packall/host/cli`'s `makeBundleCommand`, and
 `pypibCommand`.
 
 A wheel built for a platform counts toward the size threshold, under each platform its tags name,

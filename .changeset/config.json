@@ -4,14 +4,7 @@
 	"commit": false,
 	"format": "oxfmt",
 	"fixed": [
-		[
-			"@packall/cli",
-			"@packall/cli-core",
-			"@packall/core",
-			"@packall/npm",
-			"@packall/pypi",
-			"@packall/registry-npm"
-		]
+		["@packall/cli", "@packall/core", "@packall/npm", "@packall/pypi", "@packall/registry-npm"]
 	],
 	"linked": [],
 	"access": "public",

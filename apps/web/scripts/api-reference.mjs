@@ -19,7 +19,6 @@ const packageDirs = [
 	"packages/pypi",
 	"packages/plugin",
 	"packages/host",
-	"packages/cli-core",
 	"packages/cli",
 ];
 
@@ -45,8 +44,6 @@ const subpathDescriptions = {
 		"Build a command from registered plugins and supply its terminal through `Tty`.",
 	"@packall/host/node":
 		"Run a command in the current process or supply its terminal and transport separately.",
-	"@packall/cli-core/node":
-		"The entry point that runs a command in this process, with the Node layers from `@packall/host/node`.",
 };
 
 /** How entries are grouped on a page, and the order the groups appear in. */

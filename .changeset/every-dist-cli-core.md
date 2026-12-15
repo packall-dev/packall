@@ -1,5 +1,5 @@
 ---
-"@packall/cli-core": minor
+"@packall/host": minor
 ---
 
 For a package with several files, `toJson` lists the package once, with `integrity` and `tarball`

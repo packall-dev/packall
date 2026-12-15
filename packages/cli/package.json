@@ -79,7 +79,6 @@
 	},
 	"devDependencies": {
 		"@effect/platform-node": "4.1.2",
-		"@packall/cli-core": "workspace:*",
 		"@packall/core": "workspace:*",
 		"@packall/plugin": "workspace:*"
 	},

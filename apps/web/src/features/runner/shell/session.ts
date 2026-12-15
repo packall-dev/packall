@@ -1,6 +1,6 @@
 import type { Bash, IFileSystem } from "just-bash/browser";
 
-import { VERSION } from "@packall/cli-core";
+import { bundleCommandInput } from "@packall/cli";
 import type { InputSink, TerminalInput, Writer } from "@/lib/browser";
 import { CAPACITY_BYTES, HOME, shortenHome } from "@/lib/browser";
 // This site's own manifest, preloaded so the first interesting command anybody
@@ -56,7 +56,7 @@ const BANNER: ReadonlyArray<string> = [
 	"archives you can carry across an air gap. This is the published CLI,",
 	"running in your tab: no server, and no file you attach ever leaves it.",
 	"",
-	`version: ${VERSION}`,
+	`version: ${bundleCommandInput.toolVersion}`,
 	"",
 	"Commands: packall, npmb, pypib, about, download <path>, tar — and a",
 	"          real bash: ls, cat, echo, mkdir, pipes and redirects all work.",
@@ -105,6 +105,7 @@ export type Session = {
  * submitted belongs before whatever was typed next.
  */
 type Input =
+	| { readonly _tag: "Attach"; readonly file: AttachedFile }
 	| { readonly _tag: "Key"; readonly key: string }
 	| { readonly _tag: "Line"; readonly line: string; readonly isEchoed: boolean };
 
@@ -122,6 +123,7 @@ export const createSession = (options: SessionOptions): Session => {
 
 	let editor: Editor = { ...emptyEditor, prompt: promptFor(HOME) };
 	let queue: Array<Input> = [];
+	const attached = new WeakSet<AttachedFile>();
 	let isPumping = false;
 	let running: AbortController | undefined = undefined;
 	let isDisposed = false;
@@ -256,7 +258,7 @@ export const createSession = (options: SessionOptions): Session => {
 	/**
 	 * Takes one input, then goes back for the next.
 	 *
-	 * Keys are handled and recursed into synchronously; only a command yields.
+	 * Keys are handled and recursed into synchronously; commands and file writes yield.
 	 * That is not an optimisation — it is what makes `isPumping` false again by
 	 * the time `feed` returns, so two keystrokes arriving in the same tick both
 	 * get looked at. Clearing the flag in a `finally` on a promise instead
@@ -264,7 +266,7 @@ export const createSession = (options: SessionOptions): Session => {
 	 * is a delay of one keystroke and looks exactly like a dropped key.
 	 */
 	const drain = () => {
-		if (isDisposed) {
+		if (isDisposed || bash === undefined) {
 			isPumping = false;
 			return;
 		}
@@ -287,6 +289,14 @@ export const createSession = (options: SessionOptions): Session => {
 			return;
 		}
 
+		if (input._tag === "Attach") {
+			const { name, content } = input.file;
+			void bash
+				.writeFile(`${HOME}/${name}`, content)
+				.catch((cause) => say(red(`${describe(cause)}\n`)))
+				.then(drain);
+			return;
+		}
 		void runLine(input.line, input.isEchoed).then(drain);
 	};
 
@@ -373,9 +383,12 @@ export const createSession = (options: SessionOptions): Session => {
 		},
 
 		attach: (file) => {
-			// Replacing rather than accumulating: attaching a file twice is
-			// somebody correcting themselves, not adding a second file.
-			void bash?.writeFile(`${HOME}/${file.name}`, file.content);
+			// The form sends all attachments on each change. Replaying an old
+			// attachment would undo edits made in the shell.
+			if (isDisposed || attached.has(file)) return;
+			attached.add(file);
+			queue.push({ _tag: "Attach", file });
+			pump();
 		},
 
 		dispose: () => {

@@ -1,5 +1,5 @@
 ---
-"@packall/cli-core": patch
+"@packall/host": patch
 ---
 
 A plugin's `readsPlatform` says whether a `--platform` value the shared vocabulary has no word for

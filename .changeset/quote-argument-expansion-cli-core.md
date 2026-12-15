@@ -1,5 +1,5 @@
 ---
-"@packall/cli-core": patch
+"@packall/host": patch
 ---
 
 `flagArguments` returns unquoted arguments for `equivalentCommand`, which returns an empty

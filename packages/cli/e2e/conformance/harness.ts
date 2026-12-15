@@ -9,12 +9,11 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 
-import { cliConfig } from "@packall/cli-core";
 import { layerArchiver } from "@packall/core/node";
 import { Tty } from "@packall/host/cli";
 import { emptyNpmrc, parseNpmrc, strictTls } from "@packall/npm";
 import { Npmrc } from "@packall/npm/command";
-import { bundleCommand } from "../../src/commands.js";
+import { bundleCommand, bundleCommandInput } from "../../src/commands.js";
 import { layerReplayTransport } from "./replay.js";
 
 /** What one run produced, before any of it is normalised. */
@@ -104,7 +103,7 @@ export const runCase = async (
 
 	try {
 		await Effect.runPromise(
-			Command.runWith(bundleCommand, { version: cliConfig.version })([
+			Command.runWith(bundleCommand, { version: bundleCommandInput.toolVersion })([
 				...args,
 				"--out",
 				outDir,

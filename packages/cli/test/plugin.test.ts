@@ -1443,6 +1443,23 @@ describe("a command whose plugins need different host services", () => {
 });
 
 describe("descriptorsFor", () => {
+	it("exposes configuration on every command and policy only on mixed commands", () => {
+		const { input } = plugins();
+		const mixed = descriptorsFor(input);
+		const fixed = descriptorsFor({
+			name: "one",
+			toolVersion: "1.0.0",
+			ecosystems: [input.ecosystems[0]],
+		});
+		for (const controls of [fixed, mixed]) {
+			expect(controls.config.name).toBe("config");
+			expect(controls.noConfig.name).toBe("no-config");
+			expect(controls.printConfig.name).toBe("print-config");
+			expect(controls.saveConfig.name).toBe("save-config");
+		}
+		expect(mixed.experimentalPolicy.name).toBe("experimental-policy");
+		expect(fixed).not.toHaveProperty("experimentalPolicy");
+	});
 	it("refuses a default that names no plugin", () => {
 		const { input } = plugins();
 

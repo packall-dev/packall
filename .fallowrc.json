@@ -45,8 +45,6 @@
 			{ "name": "host-node", "patterns": ["packages/host/src/node/**"] },
 			{ "name": "host-cli", "patterns": ["packages/host/src/cli/**"] },
 			{ "name": "host", "patterns": ["packages/host/src/**"] },
-			{ "name": "cli-core-node", "patterns": ["packages/cli-core/src/node/**"] },
-			{ "name": "cli-core", "patterns": ["packages/cli-core/src/**"] },
 			// The old name of `npm`, kept as a re-export until it is deprecated.
 			{ "name": "registry-npm", "patterns": ["packages/registry-npm/src/**"] },
 			{ "name": "cli-node", "patterns": ["packages/cli/src/node/**"] },
@@ -83,18 +81,12 @@
 			{ "from": "host-browser", "allow": ["core", "plugin"] },
 			{ "from": "host-cli", "allow": ["host", "core", "plugin"] },
 			{ "from": "host-node", "allow": ["host-cli", "core", "core-node", "plugin"] },
-			{ "from": "cli-core", "allow": ["core", "host-cli", "plugin"] },
-			{
-				"from": "cli-core-node",
-				"allow": ["cli-core", "core", "core-node", "host-node", "plugin"]
-			},
 			{ "from": "cli", "allow": ["host-cli", "core", "npm-command", "pypi-command"] },
 			{ "from": "cli-node", "allow": ["cli", "host-node", "npm-node", "pypi-node"] },
 			{
 				"from": "web",
 				"allow": [
 					"cli",
-					"cli-core",
 					"core",
 					"host",
 					"host-browser",

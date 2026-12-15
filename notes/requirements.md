@@ -566,9 +566,9 @@ in PEP 691 JSON or PEP 503 HTML.
 
 **NFR-2 — Main entry points must stay browser-safe.** ✅
 Importing `@packall/npm/command`, `@packall/pypi/command`, `@packall/host/browser` or
-`@packall/host/cli`, or the main entry of
+`@packall/host/cli`, `@packall/npm/plugin`, `@packall/pypi/plugin`, or the main entry of
 `@packall/core`, `@packall/npm`, `@packall/pypi`, `@packall/plugin`, `@packall/host`,
-`@packall/cli-core` or `@packall/cli`, must pull in no `node:` module and no `process`. Platform
+or `@packall/cli`, must pull in no `node:` module and no `process`. Platform
 code lives behind a `/node` subpath. The engine reaches the
 outside world only through services — `Registries`, `Progress`, `Archiver`, `FileSystem`,
 `Path`, `Digest`, `Tty`, `Transport`, `Npmrc` — so the platform lives at the edges.
@@ -582,7 +582,7 @@ Three facts are declared once and read everywhere:
 
 | Fact             | Source of truth                                                    | Read by                                     |
 | ---------------- | ------------------------------------------------------------------ | ------------------------------------------- |
-| The flag surface | `cli-core` descriptors plus each plugin’s descriptors              | the parser, the runner's controls, the docs |
+| The flag surface | `host/cli` descriptors plus each plugin’s descriptors              | the parser, the runner's controls, the docs |
 | The public API   | each package's barrel                                              | the API reference generator                 |
 | The tool itself  | `@packall/cli`, `@packall/npm/command` and `@packall/pypi/command` | the terminal and the browser alike          |
 

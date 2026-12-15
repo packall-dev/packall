@@ -23,7 +23,7 @@ outside world only through services, which is what lets the same code run in Nod
 | [`@packall/host`](/docs/host/versions/next)             | The layers a host supplies: a transport under `/browser`, the `Tty` service under `/cli`, and a transport and terminal under `/node`. |
 | [`@packall/cli`](/docs/cli/versions/next/api)           | The `packall` command, built from every ecosystem's plugin.                                                                           |
 
-`core`, `npm`, `pypi`, `host` and `cli-core` each have a `/node` entry point holding the parts that need a
+`core`, `npm`, `pypi` and `host` each have a `/node` entry point holding the parts that need a
 real machine: a tar writer, a socket, a terminal, an `.npmrc` on disk. Importing a main entry
 point pulls in no `node:` module, which is what keeps it usable in a browser. npm's command is
 under `@packall/npm/command` and PyPI's under `@packall/pypi/command`, so a program that only

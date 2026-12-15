@@ -1,5 +1,5 @@
 ---
-"@packall/cli-core": minor
+"@packall/host": minor
 ---
 
 - `--registry` is a repeatable flag, so `Config.registry` is the list of values as typed.

@@ -1,5 +1,5 @@
 ---
-"@packall/cli-core": minor
+"@packall/host": minor
 ---
 
 **Breaking: under a lockfile, `ResolvedInput.specs` now holds the specs to resolve beside it.** It

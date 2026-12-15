@@ -84,7 +84,7 @@ it("interrupts a download with exit 130 and releases its staging tree", async ()
 	let stdout = "";
 	const result = await run({
 		command: bundleCommand,
-		args: ["tiny"],
+		args: ["tiny", "--save-config", "cancelled.json"],
 		fileSystem,
 		cwd: HOME,
 		columns: 80,

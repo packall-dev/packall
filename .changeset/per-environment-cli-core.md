@@ -1,5 +1,5 @@
 ---
-"@packall/cli-core": patch
+"@packall/host": patch
 ---
 
 A plugin's backend can return `notes`, what the run chose that the ecosystem wants said, which a

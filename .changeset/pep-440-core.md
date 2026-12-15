@@ -1,6 +1,6 @@
 ---
 "@packall/core": patch
-"@packall/cli-core": patch
+"@packall/host": patch
 ---
 
 `Ecosystem.namesVersion` says whether a spec's selector names a version of its package, and

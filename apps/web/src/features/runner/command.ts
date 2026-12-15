@@ -1,16 +1,44 @@
 import * as Option from "effect/Option";
 
-import { bundleCommandInput, descriptors } from "@packall/cli";
-import type { FlagDescriptor } from "@packall/cli-core";
+import { bundleCommandInput, descriptors, flagDescriptors } from "@packall/cli";
+import type { FlagDescriptor } from "@packall/host/cli";
 import {
 	defaultPlugin,
 	namedEcosystem,
 	quoteArgument,
 	specArguments,
 	usedEcosystems,
-} from "@packall/cli-core";
+} from "@packall/host/cli";
 
-type Descriptors = typeof descriptors;
+const [npm, pypi] = bundleCommandInput.ecosystems;
+function inherited<Tag extends "Boolean" | "Integer">(
+	descriptor: FlagDescriptor & { type: { _tag: Tag } },
+) {
+	return { ...descriptor, type: { _tag: descriptor.type._tag, default: undefined } };
+}
+
+// Keep attachments with their reader when -e changes. The flat spellings
+// follow the default ecosystem, so each reader needs its own form fields.
+const { file, lockfile, ...common } = descriptors;
+const controls = {
+	...common,
+	// A file can supply these defaults. Keep explicit overrides even when
+	// they match what the CLI would use without configuration.
+	prod: inherited(common.prod),
+	registryFallback: inherited(common.registryFallback),
+	optional: inherited(common.optional),
+	peer: inherited(common.peer),
+	rewriteTarballHost: inherited(common.rewriteTarballHost),
+	sdist: inherited(common.sdist),
+	retries: inherited(common.retries),
+	timeout: inherited(common.timeout),
+	npmFile: { ...file, ecosystem: npm.id },
+	npmLockfile: { ...lockfile, ecosystem: npm.id },
+	pypiFile: { ...file, ecosystem: pypi.id },
+	pypiLockfile: { ...lockfile, ecosystem: pypi.id },
+	config: { ...common.config, type: { _tag: "File", mustExist: true } },
+} as const;
+type Descriptors = typeof controls;
 
 /**
  * What a control holds, derived from the flag's declared shape.
@@ -85,7 +113,22 @@ const fromEntriesOf = (entries: ReadonlyArray<readonly [FlagKey, unknown]>): Fla
  * same list, and three hand-written `Object.entries` are three chances for one
  * of them to widen the key back to `string`.
  */
-export const flagEntries = entriesOf<FlagDescriptor>(descriptors);
+export const flagEntries = entriesOf<FlagDescriptor>(controls);
+
+export function flagForBuild(
+	descriptor: FlagDescriptor,
+	ecosystem: FlagValues["ecosystem"],
+): FlagDescriptor {
+	const owner = descriptor.ecosystem;
+	if (!owner) return descriptor;
+	const name = owner + ":" + descriptor.name;
+	const qualified = flagDescriptors.find((flag) => flag.name === name);
+	if (!qualified) throw new Error("Unknown plugin flag --" + name);
+	const description = qualified.description;
+	return owner === (ecosystem ?? bundleCommandInput.default)
+		? { ...descriptor, description }
+		: { ...descriptor, description, name, alias: undefined };
+}
 
 const defaultOf = (descriptor: FlagDescriptor): unknown => {
 	const { type } = descriptor;
@@ -131,11 +174,7 @@ const argsFor = (
 	value: unknown,
 	ecosystem: FlagValues["ecosystem"],
 ): ReadonlyArray<string> => {
-	const owner = descriptor.ecosystem;
-	const name =
-		owner && owner !== (ecosystem ?? bundleCommandInput.default)
-			? owner + ":" + descriptor.name
-			: descriptor.name;
+	const { name } = flagForBuild(descriptor, ecosystem);
 	const flag = `--${name}`;
 	const negated = `--no-${name}`;
 
@@ -169,7 +208,7 @@ export const setFlags = (
 	flagEntries.flatMap(([key, descriptor]) => {
 		const args = argsFor(descriptor, state.values[key], state.values.ecosystem);
 
-		return args.length === 0 ? [] : [{ key, label: args.join(" ") }];
+		return args.length === 0 ? [] : [{ key, label: args.map(quoteArgument).join(" ") }];
 	});
 
 export const toDisplay = (state: CommandState): string => displayArgv(toArgv(state));
@@ -193,6 +232,7 @@ export const displayArgv = (argv: ReadonlyArray<string>, program = "packall"): s
 export const isEnabled = (descriptor: FlagDescriptor, values: FlagValues): boolean => {
 	const dependency = descriptor.dependsOn;
 	if (dependency === undefined) return true;
+	if (dependency.flag === "file") return Boolean(values.npmFile || values.pypiFile);
 
 	const controller = flagEntries.find(([, other]) => other.name === dependency.flag);
 	if (controller === undefined) return true;
@@ -212,8 +252,8 @@ export const ecosystemsOf = (state: CommandState): ReadonlySet<string> | undefin
 
 	const specs = [...state.specs, ...values.spec].filter((spec) => spec.length > 0);
 	const named = specs.map((spec) => namedEcosystem(bundleCommandInput, spec));
-	// `--file` holds specs of the default ecosystem, or its lockfile.
-	if (isPresent(values.file)) named.push(undefined);
+	if (values.npmFile) named.push(npm.id);
+	if (values.pypiFile) named.push(pypi.id);
 
 	return usedEcosystems(
 		bundleCommandInput,
@@ -232,15 +272,16 @@ export const appliesIn = (
 	descriptor: FlagDescriptor,
 	ecosystems: ReadonlySet<string> | undefined,
 ): boolean =>
+	descriptor.name === "file" ||
+	descriptor.name.endsWith(":file") ||
 	descriptor.ecosystem === undefined ||
 	ecosystems === undefined ||
 	ecosystems.has(descriptor.ecosystem);
 
-/** The `--lockfile` modes the ecosystem `--file` belongs to reads. */
-export const lockfileModesOf = (values: FlagValues): ReadonlyArray<string> => [
+export const lockfileModesOf = (ecosystem: string | undefined): ReadonlyArray<string> => [
 	"detect",
 	"off",
-	...defaultPlugin<unknown>(bundleCommandInput, Option.fromUndefinedOr(values.ecosystem)).help
+	...defaultPlugin<unknown>(bundleCommandInput, Option.fromUndefinedOr(ecosystem)).help
 		.lockfileFormats,
 ];
 

@@ -1,6 +1,6 @@
 ---
 "@packall/cli": patch
-"@packall/cli-core": patch
+"@packall/host": patch
 "@packall/npm": patch
 "@packall/pypi": patch
 ---

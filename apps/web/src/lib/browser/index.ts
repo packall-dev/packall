@@ -6,10 +6,10 @@ import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import type { IFileSystem } from "just-bash/browser";
 
-import type { BundleCommand } from "@packall/cli-core";
-import { ExitCode, exitCodeOf, jsonRequested, runCommand } from "@packall/cli-core";
 import type { ValueOf } from "@packall/core";
 import { layerTransport } from "@packall/host/browser";
+import type { BundleCommand } from "@packall/host/cli";
+import { ExitCode, exitCodeOf, jsonRequested, runCommand } from "@packall/host/cli";
 import type { Npmrc } from "@packall/npm";
 import type { Transport } from "@packall/plugin";
 import { newIssueUrl } from "@/lib/new-issue-url";

@@ -363,7 +363,10 @@ missing feature. The shell registers an allow-list instead; see `BASH_COMMANDS`.
 
 It guards for `process.cwd` and then assigns the still-`undefined` result and reads `.length`
 off it, so any relative path throws in a browser. The browser layer supplies the shell's `cwd`
-instead, which is the truth anyway: there is no working directory in a page.
+instead. `relative` calls the base implementation of `resolve` internally, so the layer
+also resolves both arguments against the shell directory first. Without that step, a
+bundle with the default `--out .` finishes writing and then throws in the summary.
+A test running under Node needs to hide `process.cwd` to reproduce it.
 
 ### `Flag.File` stats as well as checking existence
 

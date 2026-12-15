@@ -1,6 +1,6 @@
 import { flagDescriptors as flags } from "@packall/cli";
-import type { FlagDescriptor, FlagType, FlagGroup } from "@packall/cli-core";
-import { formatAlias } from "@packall/cli-core";
+import type { FlagDescriptor, FlagType, FlagGroup } from "@packall/host/cli";
+import { formatAlias } from "@packall/host/cli";
 
 type FlagsProps = {
 	readonly group: FlagGroup;

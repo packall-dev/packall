@@ -12,6 +12,7 @@ const LAYOUT_FLAG = `--${descriptors.layout.name}`;
 /** The long flags that read a file of input: `--file`, and `--spec-file` in either spelling. */
 const FILE_FLAGS = [
 	descriptors.file.name,
+	...flagDescriptors.flatMap(({ name }) => (name.endsWith(":file") ? name : [])),
 	descriptors.specFile.name,
 	descriptors.specFile.alias,
 ].map((name) => `--${name}`);
@@ -39,13 +40,15 @@ export function countDownload(kind: DownloadKind) {
  */
 export function runEvent(command: RunnerCommand, args: ReadonlyArray<string>, result: RunResult) {
 	const outcome = outcomeOf(result);
+	const end = args.indexOf("--");
+	const flags = end < 0 ? args : args.slice(0, end);
 
 	return {
 		program: command.name,
 		outcome,
 		...(outcome === "failed" && { reason: reasonFor(result.failure) }),
-		input: readsFile(args) ? "file" : "typed",
-		layout: requestedLayout(args),
+		input: readsFile(flags) ? "file" : "typed",
+		layout: requestedLayout(flags),
 	};
 }
 

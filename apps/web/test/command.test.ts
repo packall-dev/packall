@@ -39,9 +39,17 @@ const argvFor = (values: Partial<FlagValues>): ReadonlyArray<string> => toArgv(s
 /** Declared rather than inferred, so indexing `defaultValues` needs no cast. */
 const startingValues: ReadonlyArray<[FlagKey, unknown]> = [
 	["ecosystem", undefined],
-	["file", undefined],
-	["prod", false],
-	["lockfile", "detect"],
+	["npmFile", undefined],
+	["pypiFile", undefined],
+	["pypiLockfile", "detect"],
+	["config", undefined],
+	["printConfig", false],
+	["noConfig", false],
+	["saveConfig", undefined],
+	["experimentalPolicy", undefined],
+	["sdist", undefined],
+	["prod", undefined],
+	["npmLockfile", "detect"],
 	["out", "."],
 	["layout", undefined],
 	["layoutThreshold", undefined],
@@ -49,13 +57,13 @@ const startingValues: ReadonlyArray<[FlagKey, unknown]> = [
 	["allVersions", false],
 	["maxVersions", undefined],
 	["includePrerelease", false],
-	["optional", true],
-	["peer", true],
-	["registryFallback", false],
+	["optional", undefined],
+	["peer", undefined],
+	["registryFallback", undefined],
 	["npmrc", undefined],
-	["rewriteTarballHost", false],
-	["timeout", 10_000],
-	["retries", 3],
+	["rewriteTarballHost", undefined],
+	["timeout", undefined],
+	["retries", undefined],
 	["concurrency", 10],
 	["dryRun", false],
 	["verify", true],
@@ -81,14 +89,22 @@ describe("defaultValues", () => {
 		expect(defaultValues[key]).toEqual([]);
 	});
 
-	// `--force` is the one three-valued control: absent means "ask", which is
+	// For `--force`, absent means "ask", which is
 	// neither `--force` nor `--no-force`.
 	it("leaves force absent rather than false", () => {
 		expect(defaultValues.force).toBeUndefined();
 	});
 
 	it("covers every descriptor and nothing else", () => {
-		expect(Object.keys(defaultValues).toSorted()).toEqual(Object.keys(descriptors).toSorted());
+		expect(Object.keys(defaultValues).toSorted()).toEqual(
+			[
+				...Object.keys(descriptors).filter((key) => key !== "file" && key !== "lockfile"),
+				"npmFile",
+				"pypiFile",
+				"npmLockfile",
+				"pypiLockfile",
+			].toSorted(),
+		);
 	});
 });
 
@@ -116,7 +132,7 @@ describe("toArgv", () => {
 	});
 
 	it("emits nothing for a control still at its default", () => {
-		expect(argvFor({ timeout: 10_000, lockfile: "detect", out: ".", peer: true })).toEqual([]);
+		expect(argvFor({ npmLockfile: "detect", out: ".", verify: true })).toEqual([]);
 	});
 
 	describe("by flag shape", () => {
@@ -142,7 +158,7 @@ describe("toArgv", () => {
 		});
 
 		it("Text", () => {
-			expect(argvFor({ lockfile: "off" })).toEqual(["--lockfile", "off"]);
+			expect(argvFor({ npmLockfile: "off" })).toEqual(["--lockfile", "off"]);
 		});
 
 		it("Choice", () => {
@@ -154,7 +170,7 @@ describe("toArgv", () => {
 		});
 
 		it("File", () => {
-			expect(argvFor({ file: "deps.txt" })).toEqual(["--file", "deps.txt"]);
+			expect(argvFor({ npmFile: "deps.txt" })).toEqual(["--file", "deps.txt"]);
 		});
 
 		// Repeated rather than comma-joined: PowerShell rewrites an unquoted `a,b`.
@@ -260,7 +276,9 @@ describe("isEnabled", () => {
 
 	it("follows a dependency on presence alone", () => {
 		expect(isEnabled(descriptors.prod, defaultValues)).toBe(false);
-		expect(isEnabled(descriptors.prod, { ...defaultValues, file: "package.json" })).toBe(true);
+		expect(isEnabled(descriptors.prod, { ...defaultValues, npmFile: "package.json" })).toBe(
+			true,
+		);
 	});
 
 	it("follows a dependency on a choice", () => {
@@ -279,11 +297,11 @@ describe("ecosystemsOf", () => {
 		["a mixed command", ["react", "pypi:requests==2.32.3"], {}, ["npm", "pypi"]],
 		["a bare spec under --ecosystem", ["requests==2.32.3"], { ecosystem: "pypi" }, ["pypi"]],
 		["npm's prefix under --ecosystem pypi", ["npm:react"], { ecosystem: "pypi" }, ["npm"]],
-		["--file alone", [], { ecosystem: "pypi", file: "pyproject.toml" }, ["pypi"]],
+		["--file alone", [], { ecosystem: "pypi", pypiFile: "pyproject.toml" }, ["pypi"]],
 		[
 			"--file beside a prefixed spec",
 			["pypi:requests"],
-			{ file: "package.json" },
+			{ npmFile: "package.json" },
 			["pypi", "npm"],
 		],
 	] as const)("reads %s as the run does", (_case, specs, values, expected) => {
@@ -329,6 +347,6 @@ describe("lockfileModesOf", () => {
 		["npm", ["detect", "off", "npm", "pnpm", "bun"]],
 		["pypi", ["detect", "off", "pylock", "uv"]],
 	] as const)("offers the modes --ecosystem %s reads", (ecosystem, expected) => {
-		expect(lockfileModesOf({ ...defaultValues, ecosystem })).toEqual(expected);
+		expect(lockfileModesOf(ecosystem)).toEqual(expected);
 	});
 });

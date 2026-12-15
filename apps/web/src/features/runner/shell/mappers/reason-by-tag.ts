@@ -1,22 +1,25 @@
 import type * as PlatformError from "effect/PlatformError";
 
+import type { BundlerError } from "@packall/core";
+import type { Host } from "@packall/host";
 import type {
 	ExperimentalNotEnabledError,
 	InputError,
 	UnknownExperimentalError,
-} from "@packall/cli-core";
-import type { BundlerError } from "@packall/core";
+} from "@packall/host/cli";
 import { FailureReason } from "../enums/failure-reason";
 
 /** Every tag with a reason. Any other tag counts as `unknown` until it is added here. */
 export type KnownTag =
 	| BundlerError["_tag"]
+	| Host.ConfigError["_tag"]
 	| InputError["_tag"]
 	| ExperimentalNotEnabledError["_tag"]
 	| UnknownExperimentalError["_tag"]
 	| PlatformError.PlatformError["_tag"];
 
 export const reasonByTag = {
+	ConfigError: FailureReason.Input,
 	InputError: FailureReason.Input,
 	ExperimentalNotEnabledError: FailureReason.Input,
 	UnknownExperimentalError: FailureReason.Input,
