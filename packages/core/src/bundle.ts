@@ -396,10 +396,12 @@ export const plannedOutputs = (
 };
 
 /**
- * The entries a run writes at the top of `outDir`, sorted, known before
- * anything is downloaded. A directory's name ends in `/`. The list omits
- * archives and metadata files kept by `options.skipExisting`. Keeping the
- * manifest under `dir` or `flat` leaves the list empty.
+ * The entries a run writes under `outDir`, sorted, known before anything is
+ * downloaded. The default is the top level. Pass `"recursive"` to include
+ * nested directories, payloads and generated indexes. Directory names end
+ * in `/`. The list omits archives and metadata files kept by
+ * `options.skipExisting`. Keeping the manifest under `dir` or `flat` leaves
+ * the list empty.
  *
  * In a run that holds more than one ecosystem, `dir` and `flat` write a
  * directory for each, `single` one archive holding those directories, and
@@ -408,6 +410,7 @@ export const plannedOutputs = (
 export const outputEntries = (
 	resolution: Resolution,
 	options: BundleContext,
+	depth: "top" | "recursive" = "top",
 ): ReadonlyArray<string> => {
 	if (keepsMetadata(options, MANIFEST_FILE)) return [];
 	if (options.layout === Layout.PerSpec || options.layout === Layout.Single) {
@@ -429,8 +432,13 @@ export const outputEntries = (
 
 	const entries = new Set(writtenMetadata(options));
 	for (const path of paths) {
-		const slash = path.indexOf("/");
-		entries.add(slash === -1 ? path : path.slice(0, slash + 1));
+		let slash = path.indexOf("/");
+		while (slash !== -1) {
+			entries.add(path.slice(0, slash + 1));
+			if (depth === "top") break;
+			slash = path.indexOf("/", slash + 1);
+		}
+		if (slash === -1) entries.add(path);
 	}
 	return [...entries].toSorted();
 };

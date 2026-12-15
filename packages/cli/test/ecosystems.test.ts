@@ -15,8 +15,10 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { gunzipSync } from "node:zlib";
 
+import { NodeFileSystem } from "@effect/platform-node";
 import * as Effect from "effect/Effect";
 import * as Tar from "effect/encoding/Tar";
+import * as FileSystem from "effect/FileSystem";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as Layer from "effect/Layer";
@@ -91,6 +93,7 @@ const runAsTyped = async (
 	argv: ReadonlyArray<string>,
 	keys?: ReadonlyArray<Terminal.UserInput>,
 	cwd?: string,
+	fileSystem = NodeFileSystem.layer,
 ) => {
 	const requests: Array<string> = [];
 	let configLoads = 0;
@@ -120,6 +123,7 @@ const runAsTyped = async (
 		command,
 		argv,
 		Layer.mergeAll(
+			fileSystem,
 			Layer.succeed(Npmrc)({
 				load: () => {
 					configLoads++;
@@ -2193,7 +2197,13 @@ describe("host routing and configuration", () => {
 		expect(invalid.stdout).toBe("");
 		expect(JSON.parse(invalid.stderr).error.message).toContain("plugins.missing");
 	});
-	it.each(["./catalog.json#/$defs/packall", "./schema.json#", "./schema.json#packall"])(
+	it.each([
+		"./catalog.json#/$defs/packall",
+		"./catalog.json#/$defs/@packall~1cli",
+		"./catalog.json#/$defs/acme%20config",
+		"./schema.json#",
+		"./schema.json#packall",
+	])(
 		"preserves the local schema reference %s through print, save, reload and init",
 		async ($schema) => {
 			const file = await write("team.json", JSON.stringify({ $schema, prod: false }));
@@ -2231,6 +2241,10 @@ describe("host routing and configuration", () => {
 	it.each([
 		"./offline.json?token=private",
 		"./offline.json#token=private",
+		"./offline.json#/$defs/token%3Dprivate",
+		"./offline.json#/$defs/%3Ftoken%3Dprivate",
+		"./offline.json#/$defs/private%xx",
+		"./offline.json#/$defs/https%3A%2F%2Fuser%3Aprivate%40example.org",
 		"https://example.org/schema.json#private",
 		"//example.org/schema.json#private",
 		"https://user:private@example.org/schema.json",
@@ -2506,6 +2520,62 @@ describe("host routing and configuration", () => {
 			expect.soft(result.stderr).toContain("--save-config");
 			expect.soft(result.requests.some((url) => url.endsWith(".tgz"))).toBe(false);
 			expect.soft(await readdir(real)).toEqual(existing ? [entry] : []);
+		},
+	);
+	it.each(["alias", "distinct"])(
+		"checks nested payload identity when realPath preserves each directory spelling (%s)",
+		async (kind) => {
+			const out = join(dir, "out");
+			const alternate = join(dir, "alternate");
+			const nested = join("x", "-", "x-1.0.0.tgz");
+			const target = join(alternate, nested);
+			const payload = join(out, nested);
+			const original = Buffer.from('{"prod":false}\n');
+			await mkdir(dirname(payload), { recursive: true });
+			await writeFile(payload, original);
+			const alias = kind === "alias";
+			if (alias) await symlink(out, alternate, "junction");
+			else {
+				await mkdir(dirname(target), { recursive: true });
+				await writeFile(target, original);
+			}
+			const kept = await stat(target, { bigint: true });
+			expect(kept.nlink).toBe(1n);
+			expect(kept.ino === (await stat(payload, { bigint: true })).ino).toBe(alias);
+			// Model a volume that exposes one directory under two canonical paths.
+			const volume = Layer.effect(
+				FileSystem.FileSystem,
+				Effect.map(FileSystem.FileSystem, (fs) =>
+					FileSystem.FileSystem.of({
+						...fs,
+						realPath: (path) =>
+							path.startsWith(alternate) ? Effect.succeed(path) : fs.realPath(path),
+					}),
+				),
+			).pipe(Layer.provide(NodeFileSystem.layer));
+			const result = await runAsTyped(
+				bundleCommand,
+				[
+					"x",
+					"--layout",
+					"dir",
+					"--out",
+					out,
+					"--force",
+					"--no-config",
+					"--no-verify",
+					"--save-config",
+					target,
+				],
+				[key("enter")],
+				dir,
+				volume,
+			);
+			expect(result.prompts).toContain("Keep");
+			expect.soft((await readFile(target)).equals(original)).toBe(true);
+			expect.soft(result.exits).toEqual(alias ? [[2, "InputError"]] : []);
+			expect.soft(result.requests.some((url) => url.endsWith(".tgz"))).toBe(!alias);
+			expect((await readFile(payload)).equals(original)).toBe(alias);
 		},
 	);
 	it.each(["short name", "hard link", "distinct file"])(

@@ -55,7 +55,8 @@ function checkDestination(
 		const { path } = tty;
 		const fs = yield* FileSystem.FileSystem;
 		const out = path.resolve(tty.cwd, options.outDir);
-		const entries = outputEntries(resolution, options);
+		// An alternate mount may preserve its spelling all the way to the nested file.
+		const entries = outputEntries(resolution, options, previous ? "recursive" : "top");
 		const overlaps = (target: string, directory: string) =>
 			contains(path, target, directory) ||
 			entries.some((entry) => contains(path, path.join(directory, entry), target));

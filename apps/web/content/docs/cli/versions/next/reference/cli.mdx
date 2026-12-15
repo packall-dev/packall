@@ -74,8 +74,9 @@ If `.packall/config.json` already exists there, choose an explicit destination w
 a path or `--config PATH`. New stock configurations reference the schema
 for the exact CLI version. Use `--schema ./packall.config.schema.json` with `init` to
 choose a local schema. Local references can include an anchor or JSON Pointer, as in
-`./catalog.json#/$defs/packall`. Packall rejects credentials, queries and remote URL
-fragments in `--schema` and omits such references from printed and saved configurations.
+`./catalog.json#/$defs/@packall~1cli` or `./catalog.json#/$defs/acme%20config`.
+Packall rejects credentials, queries and remote URL fragments in `--schema` and
+omits such references from printed and saved configurations.
 
 ```bash
 packall config init team.json
@@ -85,8 +86,10 @@ packall config print --config app/packall.config.json
 
 After a successful bundle, `--save-config PATH` writes the project or explicit file
 settings with any overrides you supplied for those settings. It keeps an explicit
-`$schema` and makes path settings relative to the destination where possible. It leaves
-out personal defaults, secret settings, values containing credentials and run controls
+`$schema` and makes path settings relative to the destination where possible. Paths
+that would resolve to a different file stay absolute, including paths across Windows
+network shares. Packall leaves out personal defaults, secret settings, values
+containing credentials and run controls
 such as `--out` and `--force`. A failed, cancelled or dry run leaves the file alone.
 If you keep every existing output and Packall writes nothing, it skips the save too.
 Keeping some outputs still allows a save when Packall writes other artifacts.

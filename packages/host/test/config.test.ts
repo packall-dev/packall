@@ -1,3 +1,4 @@
+import { NodePath } from "@effect/platform-node";
 import { describe, expect, it, vi } from "@effect/vitest";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import * as Cause from "effect/Cause";
@@ -16,6 +17,7 @@ import { allPlatforms, DEFAULT_PREFLIGHT_TIMEOUT } from "@packall/core";
 import { Host, projectRunInputs } from "@packall/host";
 import { userConfigDir, userConfigLocations } from "@packall/host/node";
 import { Plugin, Setting } from "@packall/plugin";
+import { configOutput } from "../src/cli/config-output.js";
 
 const forbidden = vi.fn<() => never>(() => {
 	throw new Error("Plugin hook must not run during config resolution");
@@ -1783,6 +1785,47 @@ describe("Host.resolveConfig relative paths, plugin scopes, unknown plugins, wil
 			);
 		}
 	});
+
+	it.effect("round trips scalar and list paths across Windows shares, hosts and drives", () =>
+		Effect.gen(function* () {
+			const host = makeHost();
+			const path = yield* Path.Path;
+			const network = "//fileserver/engineering/work/@scope/project/.npmrc";
+			const other = "//other/engineering/project/.npmrc";
+			const local = "C:/work/@scope/project/.npmrc";
+			const sameShare = "//fileserver/team/work/.npmrc";
+			const extraFiles = [network, sameShare, other, local];
+			for (const [base, list] of [
+				["//fileserver/team/test", [network, "../work/.npmrc", other, local]],
+				["C:/work/test", [network, sameShare, other, "../@scope/project/.npmrc"]],
+			] as const) {
+				const directory = path.resolve(base);
+				const config = path.join(directory, "copy.json");
+				for (const [index, file] of extraFiles.entries()) {
+					const original = yield* host.resolveConfig({
+						cwd: directory,
+						noConfig: true,
+						cli: { plugins: { beta: { file, extraFiles } } },
+					});
+					const document = configOutput(original, { host }, { directory, path });
+					expect.soft(document).toMatchObject({
+						plugins: { beta: { file: list[index], extraFiles: list } },
+					});
+					const fresh = yield* host
+						.resolveConfig({ cwd: directory, config })
+						.pipe(
+							Effect.provide(
+								Layer.merge(
+									memoryFs({ files: { [config]: JSON.stringify(document) } }),
+									NodePath.layerWin32,
+								),
+							),
+						);
+					expect.soft(fresh.plugins["beta"]).toEqual(original.plugins["beta"]);
+				}
+			}
+		}).pipe(Effect.provide(Layer.merge(FileSystem.layerNoop({}), NodePath.layerWin32))),
+	);
 
 	it.effect(
 		"resolves relative paths from each declaring file and CLI/default paths from cwd",

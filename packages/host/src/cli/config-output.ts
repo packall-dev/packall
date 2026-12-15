@@ -31,7 +31,15 @@ export function safeSchemaReference(value: string) {
 	const hash = value.indexOf("#");
 	if (hash < 0) return true;
 	// Local schemas can name an anchor or a JSON Pointer. URL fragments may carry tokens.
-	return /^(?:[a-z_][\w.-]*|\/[\w./$~-]*)?$/i.test(value.slice(hash + 1));
+	const fragment = value.slice(hash + 1);
+	if (!fragment.startsWith("/")) return !fragment || /^[a-z_][\w.-]*$/i.test(fragment);
+	try {
+		// Check the decoded tokens so encoding cannot hide a query or credentials.
+		const pointer = decodeURIComponent(fragment);
+		return /^\/[\p{L}\p{M}\p{N}_./$~@ -]*$/u.test(pointer) && safeConfigText(pointer);
+	} catch {
+		return false;
+	}
 }
 
 function include(view: View, source: ConfigOrigin) {
@@ -43,8 +51,12 @@ function include(view: View, source: ConfigOrigin) {
 function rebase(view: Destination, value: unknown) {
 	const relative = (item: unknown) => {
 		if (typeof item !== "string" || !item.trim()) return item;
-		const path = view.path.relative(view.directory, item);
-		return path.split(view.path.sep).join("/") || ".";
+		const { path, directory } = view;
+		const candidate = path.relative(directory, item).split(path.sep).join("/") || ".";
+		// Windows can return a relative path that cannot climb out of the destination share.
+		return path.resolve(directory, candidate) === item
+			? candidate
+			: item.split(path.sep).join("/");
 	};
 	return Array.isArray(value) ? value.map(relative) : relative(value);
 }
@@ -79,7 +91,11 @@ function schemaReference(resolved: ResolvedConfig, view: View) {
 	return resolved.layers.find((layer) => layer.kind !== "user")?.schema ?? view.schemaUri;
 }
 
-export function configOutput(resolved: ResolvedConfig, { host }: Surface, view: View) {
+export function configOutput(
+	resolved: ResolvedConfig,
+	{ host }: Pick<Surface, "host">,
+	view: View,
+) {
 	const redact = redactions(resolved, host);
 	const saving = typeof view !== "string";
 	function serialize(value: unknown, field?: Setting.Field) {

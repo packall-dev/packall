@@ -16,7 +16,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative, sep } from "node:path";
 
 import { NodeCrypto, NodeServices } from "@effect/platform-node";
 import * as Deferred from "effect/Deferred";
@@ -867,6 +867,31 @@ describe("bundle — two ecosystems", () => {
 		]);
 		const listing = names.map((name) => `${name}@1.0.0`).join("\n");
 
+		it("includes every nested directory, payload and generated index in recursive output entries", async () => {
+			const outDir = join(workDir, "out");
+			const options = {
+				...defaultBundleOptions,
+				ecosystems: indexed,
+				layout: "dir",
+				outDir,
+				toolVersion: "test",
+				concurrency: 4,
+			} as const;
+			const dry = await runBundle(specs, { ...options, dryRun: true });
+			const entries = outputEntries(dry.resolution, options, "recursive");
+			await runBundle(specs, options);
+			const written = readdirSync(outDir, { recursive: true, withFileTypes: true }).map(
+				(entry) => {
+					const path = relative(outDir, join(entry.parentPath, entry.name))
+						.split(sep)
+						.join("/");
+					return entry.isDirectory() ? path + "/" : path;
+				},
+			);
+			expect(entries).toContain("fake/index.txt");
+			expect(entries).toEqual(written.toSorted());
+		});
+
 		it.each(["dir", "single"] as const)(
 			"writes each ecosystem's index into its own directory under %s",
 			async (layout) => {
@@ -940,6 +965,9 @@ describe("bundle — two ecosystems", () => {
 			};
 
 			expect.soft(outputEntries(dry.resolution, options)).toEqual(["shelved+app@1.0.0.tgz"]);
+			expect
+				.soft(outputEntries(dry.resolution, options, "recursive"))
+				.toEqual(["shelved+app@1.0.0.tgz"]);
 			expect.soft(readdirSync(join(workDir, "out"))).toEqual(["shelved+app@1.0.0.tgz"]);
 		});
 	});
