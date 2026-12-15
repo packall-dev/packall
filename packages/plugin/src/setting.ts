@@ -454,6 +454,19 @@ function matchesHint(value: unknown, hint: Hint): boolean {
 	);
 }
 
+function fieldError(name: string, field: Field): string | undefined {
+	if (field.path && field.secret && field.fallback !== undefined) {
+		return `Secret path setting "${name}" cannot have a default`;
+	}
+	if (field.path === true && !isStringHint(field.hint)) {
+		return `Setting ${JSON.stringify(name)} cannot be a path: its serialized type is ${field.hint.type}`;
+	}
+	if (field.fallback !== undefined && !matchesHint(field.fallback, field.hint)) {
+		return `The default of ${JSON.stringify(name)} is not a serialized ${field.hint.type}`;
+	}
+	return undefined;
+}
+
 function definitionError(fields: Fields): SettingDefinitionError | undefined {
 	const byOption = new Map<string, string>();
 	for (const [name, field] of Object.entries(fields)) {
@@ -472,24 +485,8 @@ function definitionError(fields: Fields): SettingDefinitionError | undefined {
 			);
 		}
 		byOption.set(option, name);
-		if (field.path && field.secret && field.fallback !== undefined) {
-			return new SettingDefinitionError(
-				[name],
-				`Secret path setting "${name}" cannot have a default`,
-			);
-		}
-		if (field.path === true && !isStringHint(field.hint)) {
-			return new SettingDefinitionError(
-				[name],
-				`Setting ${JSON.stringify(name)} cannot be a path: its serialized type is ${field.hint.type}`,
-			);
-		}
-		if (field.fallback !== undefined && !matchesHint(field.fallback, field.hint)) {
-			return new SettingDefinitionError(
-				[name],
-				`The default of ${JSON.stringify(name)} is not a serialized ${field.hint.type}`,
-			);
-		}
+		const message = fieldError(name, field);
+		if (message !== undefined) return new SettingDefinitionError([name], message);
 	}
 	return undefined;
 }
@@ -512,7 +509,8 @@ const describeField = ([name, field]: [string, Field]): Description => {
  *
  * Runs no validator. Fails when a name is neither camelCase nor kebab-case,
  * when two names read as one option, such as `retryCount` and `retry-count`,
- * or when a default is not of its hint's type.
+ * or when a default does not match its hint. A path must be a string or
+ * string list and cannot have a default if it is secret.
  */
 export const describe = (
 	fields: Fields,
