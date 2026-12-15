@@ -2,10 +2,20 @@ import * as Predicate from "effect/Predicate";
 import type { IsUnion } from "effect/Types";
 
 import { Plugin } from "@packall/plugin";
+import type { Setting } from "@packall/plugin";
+import { composeConfigSchema, configResolver, harnessSettingsOf } from "./config.js";
 import { execution } from "./execution.js";
 import type { BundleRequest } from "./execution.js";
 import { inspection } from "./inspection.js";
 import type { InspectionRequest } from "./routing.js";
+export { ConfigError } from "./config-files.js";
+export type {
+	ConfigIssue,
+	ConfigOverrides,
+	ConfigRequest,
+	ConfigSourceKind,
+} from "./config-files.js";
+export type { ConfigLayer, ConfigOrigin, CoreHarnessConfig, ResolvedConfig } from "./config.js";
 export { BundleError } from "./events.js";
 export type { BundleEvent, BundleReport } from "./events.js";
 export type { BundleRequest } from "./execution.js";
@@ -83,6 +93,8 @@ export type Config = {
 	readonly experimentalPolicy?: Policy;
 	/** Local feature IDs. Declaring any reserves the host namespace for approvals. */
 	readonly experimentalFeatures?: readonly string[];
+	/** Additional harness-level settings composed alongside the built-in harness fields. */
+	readonly settings?: Setting.Fields;
 };
 
 function claim(names: Set<string>, name: string) {
@@ -184,6 +196,7 @@ export function make<const C extends Config>(config: C) {
 				"toolVersion",
 				"experimentalPolicy",
 				"experimentalFeatures",
+				"settings",
 			].includes(key)
 		) {
 			throw new TypeError(`Unknown host option "${key}"`);
@@ -204,14 +217,19 @@ export function make<const C extends Config>(config: C) {
 		Array.from(table.values(), (registration) => Object.freeze(registration)),
 	);
 	const experimentalFeatures = hostFeaturesOf(config.experimentalFeatures);
+	const harnessSettings = harnessSettingsOf(experimentalPolicy, config.settings);
+	const configInputSchema = composeConfigSchema(harnessSettings, registrations);
+	const resolveConfig = configResolver(harnessSettings, registrations);
 	const evaluate = inspection(registrations, fallback, experimentalFeatures, experimentalPolicy);
 	type Services = Plugin.Requirements<Registered<C["plugins"], OverridesOf<C>>[number]["plugin"]>;
 	return Object.freeze({
 		toolVersion,
 		experimentalPolicy,
 		experimentalFeatures,
+		configInputSchema,
 		default: fallback,
 		inspect: (request: InspectionRequest | BundleRequest) => evaluate(request).report,
+		resolveConfig,
 		bundle: execution<Services>(registrations, evaluate, toolVersion),
 		// oxlint-disable-next-line typescript/consistent-type-assertions -- Map preserves the validated entry order and replaces only the named plugins. Without the tuple type callers lose each registration's settings and services.
 		registrations: registrations as Registered<C["plugins"], OverridesOf<C>>,

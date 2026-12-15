@@ -882,3 +882,124 @@ describe("names", () => {
 		}),
 	);
 });
+
+describe("path and inputSchema", () => {
+	it.effect("conceals a rejected list item even if a later validator throws", () =>
+		Effect.gen(function* () {
+			const item: StandardSchemaV1<string, string> = {
+				"~standard": {
+					version: 1,
+					vendor: "test",
+					validate: (value) => {
+						if (value === "first-marker") return Promise.reject(new Error(value));
+						throw new Error(String(value));
+					},
+				},
+			};
+			const token = Setting.Array(Setting.String.pipe(Setting.withSchema(item))).pipe(
+				Setting.secret,
+			);
+			const values = ["first-marker", "second-marker"];
+			expect(yield* Setting.validateInput(token, values)).toEqual([
+				{ path: [], message: "Invalid value" },
+			]);
+			const error = yield* Effect.flip(Setting.decode({ token }, { token: values }));
+			expect(error).toMatchObject({
+				issues: [{ path: ["token"], message: "Invalid value" }],
+			});
+		}),
+	);
+
+	it("requires both the serialized kind and a broader codec's refinement", () => {
+		const positive = Setting.Int.pipe(
+			Setting.withSchema(Schema.Number.check(Schema.isGreaterThan(0))),
+		);
+		const decode = Schema.decodeUnknownSync(Setting.inputSchema(positive));
+		expect(decode(2)).toBe(2);
+		expect(() => decode(0)).toThrow(Error);
+		expect(() => decode(1.5)).toThrow(Error);
+	});
+
+	it.effect(
+		"marks string and string-list settings as paths and preserves the flag through modifiers",
+		() =>
+			Effect.gen(function* () {
+				const fields = {
+					file: Setting.String.pipe(
+						Setting.path,
+						Setting.withDefault("./requirements.txt"),
+						Setting.withDescription("Requirements file"),
+					),
+					extraFiles: Setting.Array(Setting.String).pipe(
+						Setting.path,
+						Setting.withDefault([]),
+					),
+					secretFile: Setting.String.pipe(Setting.path, Setting.secret),
+					label: Setting.String,
+				} satisfies Setting.Fields;
+				const described = yield* Setting.describe(fields);
+				expect.soft(described[0]).toEqual({
+					name: "file",
+					option: "file",
+					hint: { type: "string" },
+					description: "Requirements file",
+					secret: false,
+					path: true,
+					default: "./requirements.txt",
+				});
+				expect.soft(described[1]?.path).toBe(true);
+				expect.soft(described[2]?.path).toBe(true);
+				expect.soft(described[2]?.secret).toBe(true);
+				expect.soft(described[3]).not.toHaveProperty("path");
+			}),
+	);
+
+	it("refuses Setting.path on non-string settings and array items", () => {
+		expect
+			.soft(() =>
+				// @ts-expect-error Only string or string-list settings can be paths.
+				Setting.Int.pipe(Setting.path),
+			)
+			.toThrow(TypeError);
+		expect
+			.soft(() =>
+				// @ts-expect-error Only string or string-list settings can be paths.
+				Setting.Boolean.pipe(Setting.path),
+			)
+			.toThrow(TypeError);
+		expect
+			.soft(() =>
+				// @ts-expect-error Only string or string-list settings can be paths.
+				Setting.Array(Setting.Int).pipe(Setting.path),
+			)
+			.toThrow(TypeError);
+		expect.soft(() => Setting.Array(Setting.String.pipe(Setting.path))).toThrow(TypeError);
+	});
+
+	it("exposes Effect schemas for built-in and Effect-validated settings and hint fallbacks for opaque validators", () => {
+		const nonNegative = Setting.inputSchema(Setting.NonNegativeInt);
+		expect.soft(Schema.is(nonNegative)(0)).toBe(true);
+		expect.soft(Schema.is(nonNegative)(-1)).toBe(false);
+
+		const format = Setting.inputSchema(
+			Setting.String.pipe(
+				Setting.withSchema(Schema.Literals(["wheel", "sdist"])),
+				Setting.withDescription("Artifact format"),
+			),
+		);
+		expect.soft(Schema.is(format)("wheel")).toBe(true);
+		expect.soft(Schema.is(format)("egg")).toBe(false);
+
+		const opaque = Setting.inputSchema(Setting.String.pipe(Setting.withSchema(pythonVersion)));
+		expect.soft(Schema.is(opaque)("3.12")).toBe(true);
+		expect.soft(Schema.is(opaque)(312)).toBe(false);
+
+		const transformed = Setting.inputSchema(
+			Setting.String.pipe(
+				Setting.withSchema(Schema.NumberFromString.check(Schema.isFinite())),
+			),
+		);
+		expect.soft(Schema.decodeUnknownSync(transformed)("025")).toBe(25);
+		expect.soft(() => Schema.decodeUnknownSync(transformed)("abc")).toThrow(Error);
+	});
+});

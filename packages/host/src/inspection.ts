@@ -172,7 +172,7 @@ export function inspection(
 		const decision = decidePolicy(
 			gates,
 			names,
-			policy,
+			request.experimentalPolicy ?? policy,
 			request.experimental ?? [],
 			request.experimentalStrict ?? false,
 		);
