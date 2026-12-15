@@ -76,13 +76,13 @@ try {
 		});
 	});
 
-	// Each package's folder is rebuilt rather than written over, so a subpath
-	// that stops existing stops having a page — an orphan here is a documented
-	// export that is not exported any more, which is worse than a missing one.
-	// Only configured next/api folders are regenerated; semver folders are never targets.
-	await Promise.all(
-		packages.map((pkg) => fs.rm(pkg.directory, { recursive: true, force: true })),
-	);
+	// Generated pages survive branch switches, even when the package itself
+	// is gone. Match only the ignored working editions, never semver snapshots.
+	// Turbo must run this cleanup because restoring cached pages leaves old ones in place.
+	const docs = path.join(webRoot, "content/docs");
+	for await (const directory of fs.glob("*/versions/next/api", { cwd: docs })) {
+		await fs.rm(path.join(docs, directory), { recursive: true, force: true });
+	}
 	await Promise.all(
 		packages.map(async (pkg) => {
 			await fs.mkdir(pkg.directory, { recursive: true });

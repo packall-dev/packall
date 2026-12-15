@@ -3,12 +3,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { bundleCommandInput } from "@packall/cli";
 import { toDisplay } from "../src/features/runner/command";
-import { fromSearch } from "../src/features/runner/share";
+import { readAttachment } from "../src/features/runner/file-picks";
+import { fromSearch, toSearch } from "../src/features/runner/share";
 import { createArtifactStore } from "../src/features/runner/shell/artifacts";
 import type { CommandOptions } from "../src/features/runner/shell/commands";
 import { shellCommands } from "../src/features/runner/shell/commands";
 import { decodeKeys } from "../src/features/runner/shell/keys";
 import { createSession } from "../src/features/runner/shell/session";
+import { registry as npmRegistry } from "./npm-registry";
 
 const HOME = "/home/user";
 
@@ -105,32 +107,69 @@ const simpleIndex = async (
 	};
 };
 
+async function sessionOutput(
+	queue: (session: ReturnType<typeof createSession>) => void,
+	artifacts = createArtifactStore(),
+) {
+	let output = "";
+	const session = createSession({
+		write: (text) => {
+			output += text;
+		},
+		columns: () => 80,
+		rows: () => 24,
+		artifacts,
+		onDownload: () => {},
+	});
+	try {
+		session.boot();
+		queue(session);
+		session.submit("echo finished");
+		await vi.waitFor(() => expect(output).toContain("\r\nfinished\r\n"));
+		return output;
+	} finally {
+		session.dispose();
+	}
+}
+
 describe("the CLI's commands in the terminal", () => {
 	const requests: Array<string> = [];
-	it("loads an attachment before the first queued run and preserves edits when another file arrives", async () => {
-		let output = "";
-		const session = createSession({
-			write: (text) => {
-				output += text;
-			},
-			columns: () => 80,
-			rows: () => 24,
-			artifacts: createArtifactStore(),
-			onDownload: () => {},
+	it.each([
+		["conflicting sibling", `mkdir app && cd app && echo '{"retries":1}' > team.json`, "1"],
+		["missing sibling", "mkdir app && cd app", undefined],
+		["default directory", "pwd", "7"],
+	] as const)("reads the attached config in the form with a %s", async (_, setup, relative) => {
+		const file = await readAttachment({ name: "team.json", text: async () => '{"retries":7}' });
+		const state = fromSearch({ config: file.path, "print-config": "" });
+		const output = await sessionOutput((session) => {
+			session.submit(setup);
+			session.submit("echo untouched > keep.txt");
+			session.attach(file);
+			session.submit(toDisplay(fromSearch(toSearch(state))));
+			session.submit("packall --config team.json --print-config");
+			session.submit("cat keep.txt");
 		});
-		try {
-			session.boot();
-			const file = { name: "team.json", content: '{"retries":6}' };
+		expect(output.match(/"retries": \d+/g)).toEqual(
+			relative ? ['"retries": 7', '"retries": ' + relative] : ['"retries": 7'],
+		);
+		expect(output).toContain('"path": "/home/user/team.json"');
+		expect(output.includes("Config file not found: /home/user/app/team.json")).toBe(
+			relative === undefined,
+		);
+		expect(output).toContain("\r\nuntouched\r\n");
+	});
+
+	it("loads an attachment before the first queued run and preserves edits when another file arrives", async () => {
+		const output = await sessionOutput((session) => {
+			const file = { path: HOME + "/team.json", content: '{"retries":6}' };
 			session.attach(file);
 			session.submit("packall config print --config team.json");
 			session.submit("echo changed > team.json");
 			session.attach(file);
-			session.attach({ name: "other.json", content: "{}" });
+			session.attach({ path: HOME + "/other.json", content: "{}" });
 			session.submit("cat team.json other.json");
-			await vi.waitFor(() => expect(output).toMatch(/"retries":\s*6[\s\S]*changed\r?\n\{\}/));
-		} finally {
-			session.dispose();
-		}
+		});
+		expect(output).toMatch(/"retries":\s*6[\s\S]*changed\r?\n\{\}/);
 	});
 	// Effect retains the first fetch function it sees, so swap its implementation.
 	const fetchIndex = vi.fn<typeof globalThis.fetch>();
@@ -222,6 +261,130 @@ describe("the CLI's commands in the terminal", () => {
 			[],
 		);
 		expect(requests).toEqual([]);
+	});
+
+	it.each([undefined, false])("prints and saves prod=%s without a manifest", async (prod) => {
+		const run = shell();
+		await run(`echo '{"prod":true}' > team.json`);
+		const print = fromSearch({ config: "team.json", "print-config": "" });
+		const save = fromSearch({
+			spec: "pypi:demo==1.0",
+			config: "team.json",
+			"save-config": "saved.json",
+			experimental: "pypi",
+			yes: "",
+		});
+		const compose = (state: typeof print) =>
+			toDisplay(fromSearch(toSearch({ ...state, values: { ...state.values, prod } })));
+		expect(JSON.parse((await run(compose(print))).stdout).harness.prod).toBe(prod ?? true);
+		expect((await run(compose(save))).exitCode).toBe(0);
+		expect(JSON.parse((await run("cat saved.json")).stdout).prod).toBe(prod ?? true);
+	});
+
+	it.each(["npm", "pypi"])(
+		"runs the remaining manifest after removing the %s reader",
+		async (owner) => {
+			const run = shell();
+			await run(
+				`echo '{"dependencies":{"tiny":"1.0.0"}}' > package.json; echo demo==1.0 > requirements.txt`,
+			);
+			if (owner === "pypi") fetchIndex.mockImplementation(npmRegistry(1000));
+			const state = fromSearch({
+				spec: owner === "npm" ? "pypi:demo==1.0" : "tiny",
+				file: "package.json",
+				lockfile: "off",
+				"pypi:file": "requirements.txt",
+				"pypi:lockfile": "off",
+				experimental: "pypi",
+				"dry-run": "",
+			});
+			const values = {
+				...state.values,
+				[owner + "File"]: undefined,
+				ecosystem: owner === "npm" ? "pypi" : "npm",
+			};
+			const command = toDisplay({ ...state, values });
+			expect(command).toContain("--lockfile off");
+			expect(command).not.toContain("--" + owner + ":lockfile");
+			expect(toDisplay(fromSearch(toSearch({ ...state, values })))).toBe(command);
+			const result = await run(command);
+			expect(result.exitCode).toBe(0);
+		},
+	);
+
+	it("removes staging after Ctrl-C in a session during the wheel download", async () => {
+		const index = await simpleIndex(requests);
+		let aborted = false;
+		const artifacts = createArtifactStore();
+		const output = await sessionOutput((session) => {
+			fetchIndex.mockImplementation((input, init) => {
+				const url = input instanceof Request ? input.url : String(input);
+				if (url !== WHEEL) return index(input, init);
+				const signal =
+					init?.signal ?? (input instanceof Request ? input.signal : undefined);
+				return new Promise<Response>((_, reject) => {
+					signal?.addEventListener("abort", () => {
+						aborted = true;
+						reject(new DOMException("Interrupted", "AbortError"));
+					});
+					session.feed("\u0003");
+				});
+			});
+			session.submit(
+				"packall pypi:demo==1.0 --experimental pypi --save-config cancelled.json --yes",
+			);
+			session.submit("ls -R /tmp; test ! -e cancelled.json && echo unsaved");
+		}, artifacts);
+		expect(aborted).toBe(true);
+		expect(output).toContain("\r\nunsaved\r\n");
+		expect(output).not.toMatch(/packall-[^\s/]+/);
+		expect(artifacts.list()).toEqual([]);
+	});
+
+	it("forgets only the artifact replaced by a successful attachment", async () => {
+		const artifacts = createArtifactStore();
+		const output = await sessionOutput((session) => {
+			session.submit("packall config init team.json");
+			session.submit("packall config init other.json");
+			session.attach({ path: HOME + "/team.json", content: '{"retries":4}' });
+			session.submit("cat team.json");
+		}, artifacts);
+		expect(output).toContain('{"retries":4}');
+		expect(artifacts.list().map((item) => item.path)).toEqual([HOME + "/other.json"]);
+	});
+
+	it.each(["absent.npmrc", "."])(
+		"keeps JSON diagnostics for an unreadable configured npmrc %s",
+		async (npmrc) => {
+			const run = shell();
+			await run(`echo '{"plugins":{"npm":{"npmrc":"${npmrc}"}}}' > team.json`);
+			const baseline = await run("packall ms --no-config --json");
+			const result = await run("packall ms --config team.json --json");
+			expect(result.exitCode).toBe(1);
+			expect(JSON.parse(result.stderr)).toMatchObject({
+				ok: false,
+				error: { code: "package_not_found" },
+			});
+			expect(result.stderr).toEqual(baseline.stderr);
+		},
+	);
+
+	it.each([
+		[[","], []],
+		[[], ["*"]],
+	] as const)("restores effective approvals for %j", async (experimental, expected) => {
+		const run = shell();
+		await run(`echo '{"experimentalPolicy":"deny","experimental":["*"]}' > team.json`);
+		const state = fromSearch({ config: "team.json", "print-config": "" });
+		const original = { ...state, values: { ...state.values, experimental } };
+		const before = await run(toDisplay(original));
+		const after = await run(toDisplay(fromSearch(toSearch(original))));
+		for (const result of [before, after]) {
+			expect(JSON.parse(result.stdout).harness).toMatchObject({
+				experimentalPolicy: "deny",
+				experimental: expected,
+			});
+		}
 	});
 
 	it("saves after success, keeps literal approvals and offers only finished files", async () => {

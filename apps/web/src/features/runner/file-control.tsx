@@ -2,6 +2,7 @@ import { useRef } from "react";
 
 import { Button } from "@/ui/components/button";
 import { ToggleGroup, ToggleGroupItem } from "@/ui/components/toggle-group";
+import { readAttachment } from "./file-picks";
 import type { AttachedFile } from "./shell/session";
 
 type Props = {
@@ -59,9 +60,9 @@ export function FileControl(props: Props) {
 					if (file === undefined) return;
 
 					// Read in the page. There is no upload, and no request is made.
-					void file.text().then((content) => {
-						return void onChange(file.name, { name: file.name, content });
-					});
+					void readAttachment(file).then((attachment) =>
+						onChange(attachment.path, attachment),
+					);
 				}}
 			/>
 

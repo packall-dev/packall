@@ -69,7 +69,14 @@ const editionPaths = readdirSync(docsDir, { withFileTypes: true })
 	)
 	.flatMap((entry) =>
 		readdirSync(new URL(`${entry.name}/versions/`, docsDir), { withFileTypes: true })
-			.filter((version) => version.isDirectory())
+			// A retired package can leave an empty next directory after generation.
+			.filter(
+				(version) =>
+					version.isDirectory() &&
+					existsSync(
+						new URL(`${entry.name}/versions/${version.name}/meta.json`, docsDir),
+					),
+			)
 			.map((version) => `/docs/${entry.name}/versions/${version.name}`),
 	);
 

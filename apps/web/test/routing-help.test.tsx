@@ -77,6 +77,8 @@ it.each(["npm", "pypi"])(
 		expect(html).toContain(">--" + other + ":lockfile<");
 		expect(html.match(/>-f</g)).toHaveLength(1);
 		expect(html).toContain(">--config<");
+		expect(html).toContain("Requires --" + other + ":file.");
+		expect(html).toContain("Applies with a manifest, --print-config or --save-config.");
 		expect(flagForBuild(descriptors.python, ecosystem).name).toBe(
 			ecosystem === "pypi" ? "python" : "pypi:python",
 		);

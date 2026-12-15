@@ -12,7 +12,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui/components/tooltip
 import type { FlagValue } from "./command";
 import { EcosystemTag } from "./ecosystem-tag";
 import { FileControl } from "./file-control";
-import { createFilePicks } from "./file-picks";
+import { createFilePicks, mergePicks } from "./file-picks";
 import { caveatByName } from "./share";
 import type { AttachedFile } from "./shell/session";
 
@@ -319,7 +319,7 @@ function FileListControl(props: FileListProps) {
 		// A chip appears only once its file is attached, so Run never names a
 		// file the terminal does not have yet.
 		for (const file of files) onAttach(file);
-		write([...new Set([...latestNames.current, ...files.map((file) => file.name)])]);
+		write(mergePicks(latestNames.current, files));
 	}
 
 	function handleRemove(name: string) {
@@ -505,7 +505,7 @@ const describe = (descriptor: FlagDescriptor, isInactive: boolean): string =>
 		descriptor.description,
 		...(descriptor.routing === undefined ? [] : [descriptor.routing.help]),
 		...ecosystemNote(descriptor, isInactive),
-		...dependencyNote(descriptor.dependsOn),
+		...dependencyNote(descriptor),
 	].join("\n\n");
 
 const ecosystemNote = (descriptor: FlagDescriptor, isInactive: boolean): ReadonlyArray<string> => {
@@ -522,8 +522,15 @@ const ecosystemNote = (descriptor: FlagDescriptor, isInactive: boolean): Readonl
 	return namesFile ? [`${note} A file it names must still exist, or the run stops.`] : [note];
 };
 
-const dependencyNote = (dependency: FlagDescriptor["dependsOn"]): ReadonlyArray<string> => {
+const dependencyNote = (descriptor: FlagDescriptor): ReadonlyArray<string> => {
+	const dependency = descriptor.dependsOn;
 	if (dependency === undefined) return [];
+	if (dependency.flag === "file") {
+		if (descriptor.name === "prod")
+			return ["Applies with a manifest, --print-config or --save-config."];
+		const prefix = descriptor.name.includes(":") ? descriptor.ecosystem + ":" : "";
+		return [`Requires --${prefix}file. Omitted from the command and link without it.`];
+	}
 
 	// `true` is how a boolean dependency is written in the descriptor, but
 	// "--all-versions true" is not how anybody types it.

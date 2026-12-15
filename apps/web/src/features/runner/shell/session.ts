@@ -12,9 +12,9 @@ import { decodeKeys } from "./keys";
 import type { Editor } from "./line";
 import { applyKey, CLEAR_LINE, emptyEditor, INTERRUPT, PROMPT, render, splitKeys } from "./line";
 
-/** A file the user attached, by the name it will be referred to on the command line. */
+/** A file the user attached, with the absolute virtual path used on the command line. */
 export type AttachedFile = {
-	readonly name: string;
+	readonly path: string;
 	readonly content: string;
 };
 
@@ -85,14 +85,7 @@ export type Session = {
 	readonly feed: (data: string) => void;
 	/** Runs a command line the page composed, as though it had been typed. */
 	readonly submit: (line: string) => void;
-	/**
-	 * Puts a file in the shell, replacing any of the same name.
-	 *
-	 * Attachments land at the root of the home directory rather than in a
-	 * folder of their own, because the command somebody copies out of here has
-	 * to be the command they would run at home — and at home the file is just
-	 * sitting there.
-	 */
+	/** Writes the file at the path the form picked, independent of the current directory. */
 	readonly attach: (file: AttachedFile) => void;
 	readonly dispose: () => void;
 };
@@ -167,19 +160,21 @@ export const createSession = (options: SessionOptions): Session => {
 		},
 	};
 
-	const commands = shellCommands({
-		write: say,
-		columns,
-		rows,
-		input: keyboard,
-		onArtifacts: (produced: ReadonlyArray<Artifact>) => artifacts.add(produced),
-		onDownload,
-		onDownloadPending:
-			onDownloadPending === undefined
-				? undefined
-				: (download) => onDownloadPending(download, () => running?.abort()),
-		signal: () => running?.signal,
-	});
+	const commands = (fileSystem: IFileSystem) =>
+		shellCommands({
+			fileSystem,
+			write: say,
+			columns,
+			rows,
+			input: keyboard,
+			onArtifacts: (produced: ReadonlyArray<Artifact>) => artifacts.add(produced),
+			onDownload,
+			onDownloadPending:
+				onDownloadPending === undefined
+					? undefined
+					: (download) => onDownloadPending(download, () => running?.abort()),
+			signal: () => running?.signal,
+		});
 
 	const runLine = async (line: string, isEchoed: boolean): Promise<void> => {
 		if (!isEchoed) {
@@ -290,9 +285,10 @@ export const createSession = (options: SessionOptions): Session => {
 		}
 
 		if (input._tag === "Attach") {
-			const { name, content } = input.file;
+			const { path, content } = input.file;
 			void bash
-				.writeFile(`${HOME}/${name}`, content)
+				.writeFile(path, content)
+				.then(() => artifacts.remove(path))
 				.catch((cause) => say(red(`${describe(cause)}\n`)))
 				.then(drain);
 			return;
@@ -341,7 +337,7 @@ export const createSession = (options: SessionOptions): Session => {
 					commands: bashCommands(),
 				});
 
-				for (const command of commands) bash.registerCommand(command);
+				for (const command of commands(bash.fs)) bash.registerCommand(command);
 
 				pump();
 			})();

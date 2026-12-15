@@ -8,7 +8,7 @@ import { specsDescriptor } from "@packall/host/cli";
 import type { SearchValues } from "@/lib/router";
 import { toQueryString, toSearchValues } from "@/lib/router";
 import type { CommandState, FlagKey, FlagValue, FlagValues } from "./command";
-import { defaultValues, flagEntries, flagForBuild } from "./command";
+import { commandEntries, defaultValues, flagEntries, flagForBuild } from "./command";
 
 // Require an explicit share decision for every new flag.
 const isSharedByFlag = {
@@ -167,7 +167,7 @@ export const toSearch = (state: CommandState): SearchValues => {
 	const specs = state.specs.filter((spec) => spec.length > 0);
 	if (specs.length > 0) search[specsDescriptor.name] = specs;
 
-	for (const [key, descriptor] of flagEntries) {
+	for (const [key, descriptor] of commandEntries(state.values)) {
 		if (!isSharedByFlag[key]) continue;
 
 		const value = state.values[key];
@@ -252,7 +252,18 @@ const readerFor = (descriptor: FlagDescriptor): Reader => {
 		case "Choice":
 			return readWith(Schema.Literals(descriptor.type.choices));
 		case "TextList":
-			return (raw) => readWith(TextListText)([raw.join(",")]);
+			return (raw) => {
+				const items = readWith(TextListText)([raw.join(",")]);
+				// A separator-only selector replaces configured approvals with an
+				// empty list. Omitting it could silently restore a wildcard.
+				if (
+					descriptor.name === descriptors.experimental.name &&
+					Array.isArray(items) &&
+					items.length === 0
+				)
+					return readEach(raw);
+				return items;
+			};
 		case "FileList":
 			return readEach;
 		default:

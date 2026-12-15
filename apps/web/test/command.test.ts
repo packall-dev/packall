@@ -21,6 +21,8 @@ import {
 	defaultValues,
 	displayArgv,
 	ecosystemsOf,
+	flagEntries,
+	flagForBuild,
 	isEnabled,
 	lockfileModesOf,
 	setFlags,
@@ -158,7 +160,12 @@ describe("toArgv", () => {
 		});
 
 		it("Text", () => {
-			expect(argvFor({ npmLockfile: "off" })).toEqual(["--lockfile", "off"]);
+			expect(argvFor({ npmFile: "package.json", npmLockfile: "off" })).toEqual([
+				"--file",
+				"package.json",
+				"--lockfile",
+				"off",
+			]);
 		});
 
 		it("Choice", () => {
@@ -262,6 +269,36 @@ describe("displayArgv", () => {
 });
 
 describe("isEnabled", () => {
+	it.each([{ printConfig: true }, { saveConfig: "team.json" }])(
+		"offers --no-prod without a manifest for %j",
+		(values) => {
+			expect(isEnabled(descriptors.prod, { ...defaultValues, ...values })).toBe(true);
+		},
+	);
+
+	it.each(["npm", "pypi"])(
+		"requires each lockfile's own manifest with %s as default",
+		(ecosystem) => {
+			const both = stateOf(["react"], {
+				ecosystem,
+				npmFile: "package.json",
+				npmLockfile: "pnpm",
+				pypiFile: "requirements.txt",
+				pypiLockfile: "off",
+			});
+			for (const owner of ["npm", "pypi"] as const) {
+				const state = { ...both, values: { ...both.values, [owner + "File"]: undefined } };
+				for (const [key, control] of flagEntries) {
+					if (control.name !== "lockfile") continue;
+					const flag = flagForBuild(control, ecosystem);
+					const present = control.ecosystem !== owner;
+					expect(isEnabled(flag, state.values)).toBe(present);
+					expect(toArgv(state).includes("--" + flag.name)).toBe(present);
+					expect(setFlags(state).some((item) => item.key === key)).toBe(present);
+				}
+			}
+		},
+	);
 	it("enables a flag that depends on nothing", () => {
 		expect(isEnabled(descriptors.timeout, defaultValues)).toBe(true);
 	});

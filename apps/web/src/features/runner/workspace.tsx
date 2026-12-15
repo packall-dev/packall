@@ -110,7 +110,7 @@ function useWorkspaceValue(
 	function attach(file: AttachedFile | undefined) {
 		if (file === undefined) return;
 
-		setFiles((current) => [...current.filter((item) => item.name !== file.name), file]);
+		setFiles((current) => [...current.filter((item) => item.path !== file.path), file]);
 	}
 
 	/**

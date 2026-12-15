@@ -1,4 +1,10 @@
-import type { Command, CommandName, ExecResult, ResolvedCommandContext } from "just-bash/browser";
+import type {
+	Command,
+	CommandName,
+	ExecResult,
+	IFileSystem,
+	ResolvedCommandContext,
+} from "just-bash/browser";
 
 import { bundleCommand } from "@packall/cli";
 import { npmbCommand } from "@packall/npm/command";
@@ -146,6 +152,8 @@ const TAR = "tar";
 const ABOUT = "about";
 
 export type CommandOptions = {
+	/** Session storage stays available to scoped finalizers after Bash aborts the line. */
+	readonly fileSystem?: IFileSystem | undefined;
 	/** stderr, straight to the screen. */
 	readonly write: Writer;
 	readonly columns: () => number;
@@ -299,7 +307,7 @@ const runPackall = async (
 	const result = await run({
 		command,
 		args,
-		fileSystem: context.fs,
+		fileSystem: options.fileSystem ?? context.fs,
 		env: context.exportedEnv,
 		stdinAvailable: !context.stdin && !context.fileDescriptors?.has(0),
 		cwd: context.cwd,

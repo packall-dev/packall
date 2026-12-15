@@ -33,9 +33,9 @@ const controls = {
 	retries: inherited(common.retries),
 	timeout: inherited(common.timeout),
 	npmFile: { ...file, ecosystem: npm.id },
-	npmLockfile: { ...lockfile, ecosystem: npm.id },
+	npmLockfile: { ...lockfile, ecosystem: npm.id, dependsOn: { flag: file.name } },
 	pypiFile: { ...file, ecosystem: pypi.id },
-	pypiLockfile: { ...lockfile, ecosystem: pypi.id },
+	pypiLockfile: { ...lockfile, ecosystem: pypi.id, dependsOn: { flag: file.name } },
 	config: { ...common.config, type: { _tag: "File", mustExist: true } },
 } as const;
 type Descriptors = typeof controls;
@@ -115,6 +115,12 @@ const fromEntriesOf = (entries: ReadonlyArray<readonly [FlagKey, unknown]>): Fla
  */
 export const flagEntries = entriesOf<FlagDescriptor>(controls);
 
+/** Keep a detached reader's choice in the form, but the CLI rejects it without its manifest. */
+export const commandEntries = (values: FlagValues) =>
+	flagEntries.filter(
+		([, descriptor]) => descriptor.name !== lockfile.name || isEnabled(descriptor, values),
+	);
+
 export function flagForBuild(
 	descriptor: FlagDescriptor,
 	ecosystem: FlagValues["ecosystem"],
@@ -155,7 +161,7 @@ export const defaultValues: FlagValues = fromEntriesOf(
 export const toArgv = (state: CommandState): ReadonlyArray<string> => {
 	const argv = specArguments(state.specs.filter((spec) => spec.length > 0));
 
-	for (const [key, descriptor] of flagEntries) {
+	for (const [key, descriptor] of commandEntries(state.values)) {
 		argv.push(...argsFor(descriptor, state.values[key], state.values.ecosystem));
 	}
 
@@ -205,7 +211,7 @@ const argsFor = (
 export const setFlags = (
 	state: CommandState,
 ): ReadonlyArray<{ readonly key: FlagKey; readonly label: string }> =>
-	flagEntries.flatMap(([key, descriptor]) => {
+	commandEntries(state.values).flatMap(([key, descriptor]) => {
 		const args = argsFor(descriptor, state.values[key], state.values.ecosystem);
 
 		return args.length === 0 ? [] : [{ key, label: args.map(quoteArgument).join(" ") }];
@@ -232,7 +238,13 @@ export const displayArgv = (argv: ReadonlyArray<string>, program = "packall"): s
 export const isEnabled = (descriptor: FlagDescriptor, values: FlagValues): boolean => {
 	const dependency = descriptor.dependsOn;
 	if (dependency === undefined) return true;
-	if (dependency.flag === "file") return Boolean(values.npmFile || values.pypiFile);
+	if (dependency.flag === file.name) {
+		if (descriptor.ecosystem === npm.id) return Boolean(values.npmFile);
+		if (descriptor.ecosystem === pypi.id) return Boolean(values.pypiFile);
+		return Boolean(
+			values.npmFile || values.pypiFile || values.printConfig || values.saveConfig,
+		);
+	}
 
 	const controller = flagEntries.find(([, other]) => other.name === dependency.flag);
 	if (controller === undefined) return true;
@@ -274,6 +286,7 @@ export const appliesIn = (
 ): boolean =>
 	descriptor.name === "file" ||
 	descriptor.name.endsWith(":file") ||
+	descriptor.dependsOn?.flag === file.name ||
 	descriptor.ecosystem === undefined ||
 	ecosystems === undefined ||
 	ecosystems.has(descriptor.ecosystem);

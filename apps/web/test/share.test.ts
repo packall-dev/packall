@@ -13,6 +13,7 @@ import { describe, expect, it } from "vitest";
 
 import type { CommandState, FlagValues } from "../src/features/runner/command";
 import { defaultValues, toArgv, toDisplay } from "../src/features/runner/command";
+import { readAttachment } from "../src/features/runner/file-picks";
 import { fromSearch, toSearch, toSearchString, validateSearch } from "../src/features/runner/share";
 import { parseSearch, stringifySearch, toSearchValues } from "../src/lib/router/search";
 
@@ -25,7 +26,46 @@ const stateOf = (specs: ReadonlyArray<string>, values: Partial<FlagValues> = {})
 const restore = (state: CommandState) =>
 	fromSearch(toSearchValues(parseSearch(toSearchString(state))));
 
+const path = async (name: string) =>
+	(await readAttachment({ name, text: async () => "private contents" })).path;
+
 describe("toSearch", () => {
+	it("keeps attached paths for every reader, including a filename that is also a lock mode", async () => {
+		const state = stateOf([], {
+			ecosystem: "pypi",
+			config: await path("team settings.json"),
+			npmrc: await path(".npmrc"),
+			npmFile: await path("package.json"),
+			npmLockfile: await path("off"),
+			pypiFile: await path("pyproject.toml"),
+			pypiLockfile: await path("uv.lock"),
+			specFile: [await path("a,b.txt"), await path("more.txt")],
+			saveConfig: "result.json",
+		});
+		expect(restore(state)).toEqual(state);
+		expect(toSearchString(state)).not.toContain("private");
+		expect(toArgv(restore(state))).toEqual(
+			expect.arrayContaining([
+				"/home/user/team settings.json",
+				"/home/user/.npmrc",
+				"/home/user/package.json",
+				"/home/user/off",
+				"/home/user/pyproject.toml",
+				"/home/user/uv.lock",
+				"/home/user/a,b.txt",
+				"/home/user/more.txt",
+				"result.json",
+			]),
+		);
+	});
+
+	it("keeps the distinction between an empty selector list and no override in the URL", () => {
+		for (const experimental of [[","], [",,"], []]) {
+			expect(restore(stateOf([], { experimental })).values.experimental).toEqual(
+				experimental,
+			);
+		}
+	});
 	it("is empty for a command nobody has composed yet", () => {
 		expect(toSearch(stateOf([]))).toEqual({});
 	});

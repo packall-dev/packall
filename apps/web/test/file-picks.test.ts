@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { createFilePicks } from "../src/features/runner/file-picks";
+import { createFilePicks, mergePicks } from "../src/features/runner/file-picks";
 
 /** A file whose read finishes when the test says so. */
 const pending = (name: string) => {
@@ -22,14 +22,21 @@ const pending = (name: string) => {
 const settled = (name: string, content: string) => ({ name, text: async () => content });
 
 describe("createFilePicks", () => {
+	it("replaces legacy basenames and restored paths without dropping other inputs", async () => {
+		const files = await createFilePicks().read([settled("approved.txt", "ms")]);
+		const restored = ["/home/user/approved.txt", "other/approved.txt"];
+		expect(mergePicks(["approved.txt", "other/approved.txt"], files)).toEqual(restored);
+		expect(mergePicks(restored, files)).toEqual(restored);
+	});
+
 	it("reads every file in a selection", async () => {
 		const picks = createFilePicks();
 
 		expect(
 			await picks.read([settled("approved.txt", "ms"), settled("extra.txt", "react")]),
 		).toEqual([
-			{ name: "approved.txt", content: "ms" },
-			{ name: "extra.txt", content: "react" },
+			{ path: "/home/user/approved.txt", content: "ms" },
+			{ path: "/home/user/extra.txt", content: "react" },
 		]);
 	});
 
@@ -43,8 +50,10 @@ describe("createFilePicks", () => {
 		newer.resolve("ms@2.1.3");
 		older.resolve("react@18.2.0");
 
-		expect.soft(await second).toEqual([{ name: "approved.txt", content: "ms@2.1.3" }]);
-		expect.soft(await first).toEqual([{ name: "extra.txt", content: "lodash" }]);
+		expect
+			.soft(await second)
+			.toEqual([{ path: "/home/user/approved.txt", content: "ms@2.1.3" }]);
+		expect.soft(await first).toEqual([{ path: "/home/user/extra.txt", content: "lodash" }]);
 	});
 
 	it("keeps the older pick of a name when the newer one cannot be read", async () => {
@@ -58,7 +67,9 @@ describe("createFilePicks", () => {
 		older.resolve("react@18.2.0");
 
 		expect.soft(await second).toEqual([]);
-		expect.soft(await first).toEqual([{ name: "approved.txt", content: "react@18.2.0" }]);
+		expect
+			.soft(await first)
+			.toEqual([{ path: "/home/user/approved.txt", content: "react@18.2.0" }]);
 	});
 
 	it("drops a read still pending for a name that is removed", async () => {
@@ -69,7 +80,7 @@ describe("createFilePicks", () => {
 		picks.remove("approved.txt");
 		replacement.resolve("ms@2.1.3");
 
-		expect(await read).toEqual([{ name: "extra.txt", content: "lodash" }]);
+		expect(await read).toEqual([{ path: "/home/user/extra.txt", content: "lodash" }]);
 	});
 
 	it("takes a name picked again after it was removed", async () => {
@@ -78,7 +89,7 @@ describe("createFilePicks", () => {
 		picks.remove("approved.txt");
 
 		expect(await picks.read([settled("approved.txt", "ms")])).toEqual([
-			{ name: "approved.txt", content: "ms" },
+			{ path: "/home/user/approved.txt", content: "ms" },
 		]);
 	});
 
@@ -89,6 +100,6 @@ describe("createFilePicks", () => {
 		const read = picks.read([broken.file, settled("approved.txt", "ms")]);
 		broken.reject(new Error("unreadable"));
 
-		expect(await read).toEqual([{ name: "approved.txt", content: "ms" }]);
+		expect(await read).toEqual([{ path: "/home/user/approved.txt", content: "ms" }]);
 	});
 });
