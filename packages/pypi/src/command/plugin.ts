@@ -16,8 +16,13 @@ import { Transport } from "@packall/plugin";
 import { PypiEcosystem } from "../ecosystem.js";
 import { LockfileFormat } from "../enums/lockfile-format.js";
 import type { PythonTarget } from "../python.js";
-import { parsePythonTargets, PYTHON_VERSIONS, pythonTargetsAdmitted } from "../python.js";
-import { layer, normalizeIndex } from "../registry.js";
+import {
+	parsePythonTargets,
+	PYTHON_VERSIONS,
+	pythonFallbackWarnings,
+	pythonTargetsAdmitted,
+} from "../python.js";
+import { indexUrlProblem, layer, normalizeIndex } from "../registry.js";
 import type { PypiFileOptions } from "../settings.js";
 import { PypiFileSettings } from "../settings.js";
 import { isWheelPlatformTag } from "../wheel-tags.js";
@@ -104,13 +109,8 @@ const fileWarnings = (
 	platforms: PlatformFilter,
 ): ReadonlyArray<string> => {
 	const { requiresPython, constraints = [] } = options;
-	const none = python.length === 0 && pythonTargetsAdmitted(requiresPython)?.length === 0;
 	return [
-		...(none
-			? [
-					`requires-python ${requiresPython} admits none of Python ${PYTHON_VERSIONS.at(-1)}–${PYTHON_VERSIONS[0]}, so the run resolves for all of them. Pass --python to name the interpreters.`,
-				]
-			: []),
+		...pythonFallbackWarnings(requiresPython, python.length > 0),
 		...(platforms._tag === "All"
 			? constraints.flatMap((constraint) =>
 					PLATFORM_MARKER_RE.test(constraint)
@@ -121,18 +121,15 @@ const fileWarnings = (
 	];
 };
 
-const isIndexUrl = (value: string): boolean =>
-	URL.canParse(value) && ["http:", "https:"].includes(new URL(value).protocol);
-
 /** How `value` is listed among the refused ones, or nothing for an index URL the backend can ask. */
 const refusalOf = (value: string): ReadonlyArray<string> => {
+	const problem = indexUrlProblem(value);
+	if (!problem) return [];
 	// Listed without any credentials it holds, which the terminal must never show.
 	const shown = redactCredentials(value);
-	if (!isIndexUrl(value)) return [`    ${shown}`];
-	const url = new URL(value);
-	return url.username === "" && url.password === ""
-		? []
-		: [`    ${shown}: credentials in an index URL are not supported yet`];
+	return problem === "credentials"
+		? [`    ${shown}: credentials in an index URL are not supported yet`]
+		: [`    ${shown}`];
 };
 
 /**

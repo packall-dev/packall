@@ -113,8 +113,7 @@ describe("host.bundle cancellation", () => {
 			const options = { signal: controller.signal };
 			const result = outer
 				? Effect.runPromise(Effect.scoped(run), options)
-				: // @ts-expect-error JavaScript callers can run an Effect without providing the declared Scope.
-					Effect.runPromise(run, options);
+				: Effect.runPromise(run, options);
 			await expect(result).rejects.toThrow(/interrupt/i);
 			await expect(result).rejects.not.toThrow(/private-scope-value/);
 			expect(released).toHaveBeenCalledOnce();

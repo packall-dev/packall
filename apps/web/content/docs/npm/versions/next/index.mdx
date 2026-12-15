@@ -63,18 +63,28 @@ packages and integrity failures fail at once.
 
 ## `.npmrc` and credentials
 
-`parseNpmrc` reads configuration you already have as text. The `/node` entry point loads
-project and user `.npmrc` files in npm's precedence order. Per-scope registries, bearer
-tokens, pre-encoded basic auth and `username`/`_password` are supported, and secrets stay
-redacted until the authorization header is built.
+`parseNpmrc` reads configuration you already have as text, and `Npmrc` is the service a host
+supplies to resolve the configuration in force. The `/node` entry point loads
+project and user `.npmrc` files in npm's precedence order and provides `layerNpmrc`. Per-scope
+registries, bearer tokens, pre-encoded basic auth and `username`/`_password` are supported, and
+secrets stay redacted until the authorization header is built.
 
 `parseNpmrc` and the Node loader read `strict-ssl`, `cafile` and `ca` without applying them:
 TLS belongs to whatever opens the socket. `tlsConfigFor` reports what was configured, and
 `resolveTls` in `@packall/npm/node` does the same with `cafile` read from disk.
 
+## npm as a plugin
+
+`@packall/npm/plugin` exports `npmPlugin`, a browser-safe `@packall/plugin` engine plugin for
+`@packall/host`, its reusable scoped settings preset `npmSettings` (`optional`, `peer`,
+`registries`, `npmrc` and `rewriteTarballHost`), and `Npmrc`. Spread `npmSettings` into another
+plugin's settings to override individual defaults. When you call `host.resolveConfig`, a relative
+`npmrc` path starts from the directory containing the config file that sets it. A CLI override
+starts from `cwd`. The plugin rejects empty and whitespace-only paths.
+
 ## npm in a command
 
 `@packall/npm/command` holds what a packall command needs from npm: `npmPlugin`, its flags as
-`npmDescriptors`, the `Npmrc` service its backend asks the host for, and `npmbCommand`. The
-main entry point and `/node` load nothing from `@packall/cli-core`, so a program that only
-talks to a registry does not load the CLI.
+`npmDescriptors`, `Npmrc` and `npmbCommand`. The main entry point, `/plugin` and `/node` load
+nothing from `@packall/cli-core`, so a program that only talks to a registry or runs through
+`@packall/host` does not load the CLI.

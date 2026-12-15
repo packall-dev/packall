@@ -79,8 +79,10 @@ discovered files and fails when missing; passing `noConfig: true` skips both; pa
 Higher lists replace earlier lists, including `[]`, and explicit `false` and `0` values are
 preserved. Each plugin keeps its own scope under `plugins.<registration>`, and settings marked with
 `Setting.path` resolve relative to their declaring file (or `cwd` for CLI and defaults) before
-validation. A default runs through its validator only when no layer supplies a value. A rejected
-default reports the source `default` and the field name.
+validation. Empty and whitespace-only paths, including list entries, reach the field validator
+unchanged. For example, the npm plugin rejects a blank `npmrc` path. A default runs through
+its validator only when no layer supplies a value. A rejected default reports the source `default`
+and the field name.
 
 `experimentalPolicy` (`"warn"` or `"deny"`) and `experimental` approvals merge independently.
 Wildcard selectors such as `"pypi:*"` and `"*"` stay literal and approve future features in their
@@ -195,7 +197,11 @@ cancelled results.
 
 You can pass a bundle request directly to `inspect`. It accounts for a parsed lockfile
 and the planning step that `replan` needs without running the callback. On a second
-pass the final report keeps the settled warnings and one policy warning per feature.
+pass the final report keeps warnings from the settled plan and lock selection,
+one policy warning per feature and warnings from opening cached registries. For example,
+an unreadable npm `cafile` triggers one warning before any request, even if that
+request fails. A caller-supplied `Progress` service also receives redacted progress
+events from registry startup.
 
 Use plain data for secret settings. The host checks serialized and decoded values,
 including nested arrays and plain records. It rejects accessors, cycles, functions,
@@ -214,6 +220,108 @@ keys and array positions do not count. A one- to three-digit package version may
 coincide with a secret and stays in the resolved versions. The same number in a
 file name still triggers the check. Keep credentials out of plugin output.
 The host does not scan payload bytes or recognize arbitrary transformations of a secret.
+
+## Bundle npm and PyPI without a terminal
+
+Both `@packall/npm/plugin` and `@packall/pypi/plugin` export browser-safe engine plugins with
+scoped settings. Register them with `Host.make`, keep `npm` as the default and `pypi` behind
+`experimental: true`, and supply `Transport`, `Npmrc` and storage layers — no `Tty`, `Terminal`
+or `@packall/cli-core` is needed:
+
+```ts
+import { NodeCrypto, NodeFileSystem, NodePath } from "@effect/platform-node";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+
+import { Layout } from "@packall/core";
+import { layerArchiver } from "@packall/core/node";
+import { Host } from "@packall/host";
+import { layerTransport } from "@packall/host/node";
+import { layerNpmrc } from "@packall/npm/node";
+import { npmPlugin } from "@packall/npm/plugin";
+import { pypiPlugin } from "@packall/pypi/plugin";
+
+const host = Host.make({
+	toolVersion: "1.0.0",
+	default: "npm",
+	experimentalPolicy: "deny",
+	plugins: [
+		["npm", npmPlugin],
+		["pypi", pypiPlugin, { aliases: ["py"], experimental: true }],
+	],
+});
+
+const services = Layer.mergeAll(
+	NodeFileSystem.layer,
+	NodePath.layer,
+	NodeCrypto.layerDigest,
+	layerArchiver,
+	layerTransport,
+	layerNpmrc,
+);
+
+const report = await Effect.runPromise(
+	host
+		.bundle({
+			specs: ["@acme/kit@1.2.0", "py:requests==2.32.3"],
+			layout: Layout.Dir,
+			outDir: "./out",
+			experimental: ["py"],
+			harness: { registryFallback: true },
+			options: {
+				npm: {
+					registries: ["@acme=https://npm.acme.example/", "https://registry.npmjs.org/"],
+				},
+				pypi: { indexes: ["https://pypi.org/simple/"], python: ["3.12"] },
+			},
+		})
+		.pipe(Effect.provide(services)),
+);
+```
+
+To change defaults, pass `overrides` to `Host.make` using the `npmSettings` and `pypiSettings`
+presets. Each registration keeps its name, aliases and experimental policy.
+
+### Plan a locked run
+
+For npm, pass the tree from `parseLockfile` in `@packall/npm` as `lockfile`. For PyPI,
+select `ecosystem: "pypi"` because the host above defaults to npm. Pass the tree returned
+by the reader intact. It carries the file's interpreter constraints and any pinned hashes.
+
+```ts
+import { readFile } from "node:fs/promises";
+import * as Result from "effect/Result";
+import { PypiEcosystem } from "@packall/pypi";
+
+const path = "pylock.toml";
+const read = Result.getOrThrow(
+	new PypiEcosystem().readInputFile(path, await readFile(path, "utf8"), {}),
+);
+if (!read.lockfile) throw new Error(`Expected a lock in ${path}`);
+
+const plan = await Effect.runPromise(
+	host
+		.bundle({
+			ecosystem: "pypi",
+			experimental: ["pypi"],
+			lockfile: read.lockfile,
+			dryRun: true,
+		})
+		.pipe(Effect.provide(services)),
+);
+```
+
+The same call accepts a fully pinned and hashed `requirements.txt`. Setting
+`options.pypi.python` overrides the interpreters inferred from `requires-python`.
+The selected files still have to match the hashes for the target.
+If the file allows none of the supported interpreters and you omit `python`
+or pass an empty list, the host warns once and resolves for all supported interpreters.
+
+For `uv.lock`, `harness.prod: true` excludes development groups, including paths
+through local projects. You can reuse the same tree for a later development run.
+Reading with `new PypiEcosystem({ dev: false })` excludes those groups for every run.
+If the tree has lost the reader's selection data, a production run fails with an
+`input` error before contacting the index. Read the original file again to restore it.
 
 ## Supply the layers
 

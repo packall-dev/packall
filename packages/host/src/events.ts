@@ -84,6 +84,7 @@ export type BundleEvent =
 
 export function reporter(onEvent?: (event: BundleEvent) => void) {
 	const warnings: Extract<BundleEvent, { kind: "warning" }>[] = [];
+	const runWarnings: Extract<BundleEvent, { kind: "warning" }>[] = [];
 	const secrets = secretValues();
 	const warned = new Set<string>();
 	function redact(value: string) {
@@ -116,9 +117,21 @@ export function reporter(onEvent?: (event: BundleEvent) => void) {
 			.map(markdownBlock)
 			.join("");
 	}
-	function notify(event: Extract<BundleEvent, { kind: "progress" | "warning" }>) {
+	function notify(
+		event: Extract<BundleEvent, { kind: "progress" | "warning" }>,
+		lifetime: "pass" | "run" | "selection" = "pass",
+	) {
 		const safe = { ...event, message: redact(event.message) };
-		if (safe.kind === "warning") warnings.push(safe);
+		if (safe.kind === "warning") {
+			warnings.push(safe);
+			if (lifetime === "run") runWarnings.push(safe);
+			if (lifetime === "selection") {
+				// Each pass reports its own selection, but listeners hear a warning once.
+				const key = JSON.stringify([event.registration, event.message]);
+				if (warned.has(key)) return;
+				warned.add(key);
+			}
+		}
 		onEvent?.(safe);
 	}
 	function policy(diagnostics: readonly Diagnostic[]) {
@@ -126,19 +139,79 @@ export function reporter(onEvent?: (event: BundleEvent) => void) {
 			const key = JSON.stringify(diagnostic);
 			if (diagnostic.severity === "error" || warned.has(key)) continue;
 			warned.add(key);
-			notify({ kind: "warning", message: diagnostic.code, diagnostic });
+			notify({ kind: "warning", message: diagnostic.code, diagnostic }, "run");
 		}
 	}
-	function progress(event: ProgressEvent) {
-		if (event._tag === "Warning") notify({ kind: "warning", message: event.message });
-		else if ("phase" in event)
-			notify({ kind: "progress", phase: event.phase, message: event._tag });
-		else
-			notify({
-				kind: "progress",
-				registration: "ecosystem" in event ? event.ecosystem : undefined,
-				message: event._tag,
-			});
+	function selection(registration: string, messages: readonly string[]) {
+		for (const message of new Set(messages))
+			notify({ kind: "warning", registration, message }, "selection");
+	}
+	function packageProgress(event: Extract<ProgressEvent, { ecosystem: string }>): ProgressEvent {
+		const fields = {
+			ecosystem: redact(event.ecosystem),
+			name: redact(event.name),
+			version: redact(event.version),
+			label: redact(event.label),
+		};
+		const { _tag } = event;
+		switch (_tag) {
+			case "PackageResolved":
+				return {
+					_tag,
+					...fields,
+					resolvedCount: event.resolvedCount,
+					pendingCount: event.pendingCount,
+				};
+			case "DownloadStarted":
+				return { _tag, ...fields };
+			case "DownloadCompleted":
+				return {
+					_tag,
+					...fields,
+					bytes: event.bytes,
+					completedCount: event.completedCount,
+					totalCount: event.totalCount,
+				};
+			case "DownloadRetrying":
+				return { _tag, ...fields, attempt: event.attempt, reason: redact(event.reason) };
+		}
+	}
+	function safeProgress(event: ProgressEvent): ProgressEvent {
+		const { _tag } = event;
+		switch (_tag) {
+			case "Warning":
+				return { _tag, message: redact(event.message) };
+			case "PhaseStarted":
+				return {
+					_tag,
+					phase: event.phase,
+					...(event.total === undefined ? {} : { total: event.total }),
+				};
+			case "PhaseCompleted":
+				return { _tag, phase: event.phase };
+			case "ArchiveStarted":
+				return { _tag, path: redact(event.path), entryCount: event.entryCount };
+			case "ArchiveCompleted":
+				return { _tag, path: redact(event.path), bytes: event.bytes };
+			default:
+				return packageProgress(event);
+		}
+	}
+	function progress(event: ProgressEvent, registry?: string) {
+		if (event._tag === "Warning") {
+			// Cached registries do not repeat their startup warnings on a replan.
+			notify(
+				{ kind: "warning", registration: registry, message: event.message },
+				registry === undefined ? "pass" : "run",
+			);
+			return;
+		}
+		notify({
+			kind: "progress",
+			registration: registry ?? ("ecosystem" in event ? event.ecosystem : undefined),
+			...("phase" in event ? { phase: event.phase } : {}),
+			message: event._tag,
+		});
 	}
 	function resolution(messages: readonly ResolutionWarning[] = []) {
 		for (const { message } of messages) notify({ kind: "warning", message });
@@ -156,16 +229,17 @@ export function reporter(onEvent?: (event: BundleEvent) => void) {
 		return safe;
 	}
 	function beginNextPass() {
-		const policyWarnings = warnings.filter((warning) => warning.diagnostic !== undefined);
 		warnings.length = 0;
-		warnings.push(...policyWarnings);
+		warnings.push(...runWarnings);
 	}
 	return {
 		warnings,
 		secrets,
 		notify,
 		policy,
+		selection,
 		progress,
+		safeProgress,
 		redact,
 		markdown,
 		resolution,

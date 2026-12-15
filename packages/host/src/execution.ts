@@ -7,6 +7,7 @@ import type * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
+import type * as Scope from "effect/Scope";
 
 import type {
 	Archiver,
@@ -27,13 +28,14 @@ import {
 	planLocked,
 	prepareFileBundle,
 	prepareResolved,
+	Progress,
 	Registries,
 } from "@packall/core";
 import type { HarnessOptions, Plugin, RunInputs, Setting } from "@packall/plugin";
 import { BundleError, reporter } from "./events.js";
 import type { BundleEvent, BundleReport } from "./events.js";
 import type { inspection } from "./inspection.js";
-import { isLockedTree } from "./lockfile.js";
+import { checkedSelection, isLockedTree } from "./lockfile.js";
 import { prepareManager } from "./manager.js";
 import type { InspectionRequest, Registration, Route } from "./routing.js";
 import { projectRunInputs } from "./run-inputs.js";
@@ -144,14 +146,37 @@ function parse(
 	};
 }
 
+const prepareEngine = <R>(
+	name: string,
+	plugin: Engine<R>,
+	inputs: Inputs,
+	lockfile: LockedTree | undefined,
+) =>
+	Effect.try({
+		try: () => {
+			const rules = plugin.rules(lockfile ? Object.freeze({ ...inputs, lockfile }) : inputs);
+			const selected = lockfile ? rules.lockSelection : undefined;
+			const selection = selected === undefined ? undefined : checkedSelection(selected);
+			return {
+				rules: registeredRules(name, rules),
+				lockfile: selection ? selection.tree : lockfile,
+				warnings: selection?.warnings ?? [],
+				plugin,
+				inputs,
+			};
+		},
+		catch: () => new BundleError({ code: "input", registration: name }),
+	});
+
 const prepareInputs = <R>(
 	entries: readonly Entry<R>[],
 	{ report, options }: ReturnType<Evaluate>,
 	log: Reporter,
 	harness: HarnessOptions,
+	lockfile: LockedTree | undefined,
 ) =>
 	Effect.gen(function* () {
-		const engines = new Map<string, { rules: Ecosystem; plugin: Engine<R>; inputs: Inputs }>();
+		const engines = new Map<string, Effect.Success<ReturnType<typeof prepareEngine<R>>>>();
 		const decoded = new Map<string, Inputs["settings"]>();
 		const managers = [];
 		for (const { name, plugin } of entries) {
@@ -188,12 +213,13 @@ const prepareInputs = <R>(
 					),
 				});
 			} else {
-				const rules = plugin.rules(inputs);
-				engines.set(name, {
-					rules: registeredRules(name, rules),
+				const engine = yield* prepareEngine(
+					name,
 					plugin,
 					inputs,
-				});
+					group.lockfile ? lockfile : undefined,
+				);
+				engines.set(name, engine);
 			}
 		}
 		return { engines, managers, decoded };
@@ -243,6 +269,7 @@ const select = <R>(
 			proposal,
 			log,
 			harness,
+			input.lockfile,
 		);
 		const parsed = new Map<number, PackageSpec>();
 		const specs = report.routes.map((route) => {
@@ -273,6 +300,7 @@ const select = <R>(
 				);
 		}
 		log.policy(actual.diagnostics);
+		for (const [name, engine] of engines) log.selection(name, engine.warnings);
 		return { engines, managers, actual, parsed, harness };
 	});
 
@@ -281,19 +309,25 @@ type Selection<R> = Effect.Success<ReturnType<typeof select<R>>>;
 const openRegistries = <R>(
 	{ actual, engines }: Selection<R>,
 	cache: Map<string, Registry.Service>,
+	log: Reporter,
 ) =>
 	Effect.gen(function* () {
+		const caller = yield* Effect.serviceOption(Progress);
 		for (const group of actual.groups) {
 			const name = group.registration;
 			const engine = engines.get(name);
 			if (!engine || !group.used || cache.has(name)) continue;
-			const backend = yield* engine.plugin
-				.registry(engine.inputs)
-				.pipe(
-					Effect.mapError(
-						() => new BundleError({ code: "registry", registration: name }),
-					),
-				);
+			const backend = yield* engine.plugin.registry(engine.inputs).pipe(
+				Effect.provideService(Progress, {
+					emit: (event) =>
+						Effect.gen(function* () {
+							const safe = log.safeProgress(event);
+							log.progress(safe, name);
+							if (Option.isSome(caller)) yield* caller.value.emit(safe);
+						}),
+				}),
+				Effect.mapError(() => new BundleError({ code: "registry", registration: name })),
+			);
 			cache.set(name, backend);
 		}
 	});
@@ -309,7 +343,7 @@ const resolveEngines = <R>(
 	Effect.gen(function* () {
 		const { engines, actual, parsed, harness } = selection;
 		if (!parsed.size && !request.lockfile) return;
-		yield* openRegistries(selection, cache);
+		yield* openRegistries(selection, cache, log);
 		const first = engines.values().next().value;
 		if (!first || !actual.default)
 			return yield* Effect.fail(new BundleError({ code: "input" }));
@@ -326,10 +360,9 @@ const resolveEngines = <R>(
 			registryFallback: harness.registryFallback,
 		};
 		const specs = [...parsed.values()];
+		const lockfile = primary?.lockfile;
 		const resolution = yield* (
-			request.lockfile
-				? planLocked(request.lockfile, { ...options, specs })
-				: plan(specs, options)
+			lockfile ? planLocked(lockfile, { ...options, specs }) : plan(specs, options)
 		).pipe(
 			Effect.provideService(Registries, { of: (id) => cache.get(id) }),
 			Effect.provide(layerCallbackProgress(log.progress)),
@@ -459,9 +492,13 @@ export function execution<R>(
 	const entries = registrations as readonly Entry<R>[];
 	function bundle(
 		request: BundleRequest & { dryRun: true },
-	): Effect.Effect<BundleReport, BundleError, R>;
-	function bundle(request: BundleRequest): Effect.Effect<BundleReport, BundleError, R | Storage>;
-	function bundle(request: BundleRequest): Effect.Effect<BundleReport, BundleError, R | Storage> {
+	): Effect.Effect<BundleReport, BundleError, Exclude<R, Scope.Scope>>;
+	function bundle(
+		request: BundleRequest,
+	): Effect.Effect<BundleReport, BundleError, Exclude<R, Scope.Scope> | Storage>;
+	function bundle(
+		request: BundleRequest,
+	): Effect.Effect<BundleReport, BundleError, Exclude<R, Scope.Scope> | Storage> {
 		return Effect.suspend(() => run(entries, evaluate, toolVersion, request));
 	}
 	return bundle;

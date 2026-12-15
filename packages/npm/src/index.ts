@@ -57,6 +57,8 @@ export { defaultRetryPolicy, noRetry, retrying, scheduleFor } from "./retry.js";
 
 export { describeTransport, transportHint } from "./transport-failure.js";
 
+export type { LoadedNpmrc } from "./npmrc/service.js";
+export { Npmrc } from "./npmrc/service.js";
 export type { Credentials, NpmrcConfig } from "./npmrc/types.js";
 export type { TlsConfig } from "./npmrc/tls.js";
 export { tlsConfigFor } from "./npmrc/tls.js";

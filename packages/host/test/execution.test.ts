@@ -4,8 +4,14 @@ import { join } from "node:path";
 import * as Effect from "effect/Effect";
 import { describe, expect, it, vi } from "vitest";
 
-import { Layout, platformTargets, Registries } from "@packall/core";
-import type { Inventory } from "@packall/core";
+import {
+	Layout,
+	platformTargets,
+	Registries,
+	makeProgressCollector,
+	Progress,
+} from "@packall/core";
+import type { Inventory, ProgressEvent } from "@packall/core";
 import { Host } from "@packall/host";
 import { Plugin, Setting } from "@packall/plugin";
 import {
@@ -15,10 +21,21 @@ import {
 	engine,
 	inventory,
 	managerHost,
+	Rules,
 	storage,
 	temp,
 } from "./execution-fixtures.js";
 import type { Input } from "./execution-fixtures.js";
+
+const emptyLock = () => ({
+	format: "fixture",
+	lockfileVersion: "1",
+	path: "lock",
+	packages: new Map(),
+	roots: [],
+	warnings: [],
+	incomplete: [],
+});
 
 describe("host.bundle", () => {
 	it.each(["host:preview", "store"])(
@@ -170,13 +187,8 @@ describe("host.bundle", () => {
 		} as const;
 		expect((await Effect.runPromise(host.bundle(request))).skipped).toEqual([0, 1]);
 		const lockfile = {
-			format: "fixture",
-			lockfileVersion: "1",
-			path: "lock",
-			packages: new Map(),
-			roots: [],
+			...emptyLock(),
 			warnings: ["lock warning", "https://user:pass@registry.test/"],
-			incomplete: [],
 		};
 		const locked = { ...request, specs: [{ spec: "demo", skipped: true }] as const, lockfile };
 		const calls = skipped.rules.mock.calls.length;
@@ -196,6 +208,76 @@ describe("host.bundle", () => {
 		expect(unused.registry).not.toHaveBeenCalled();
 	});
 
+	it("passes a parsed lock only to the selected registration's rules", async () => {
+		const other = engine();
+		const owner = engine();
+		other.rules.mockReturnValue(
+			Object.defineProperty(new Rules(), "lockSelection", {
+				get: () => {
+					throw new Error("Unexpected selection access");
+				},
+			}),
+		);
+		const host = Host.make({
+			toolVersion,
+			default: "one",
+			plugins: [
+				["one", other.plugin],
+				["two", owner.plugin, { aliases: ["second"] }],
+			],
+		});
+		const lockfile = emptyLock();
+		const tree = vi.fn<() => Plugin.LockSelection["tree"]>(() => ({
+			...lockfile,
+			warnings: ["selected"],
+		}));
+		const selected = Object.assign(new Rules(), {
+			lockSelection: {
+				get tree() {
+					return tree();
+				},
+				warnings: ["https://user:secret@registry.test/"],
+			},
+		});
+		owner.rules.mockReturnValue(selected);
+		const result = await Effect.runPromise(
+			host.bundle({ ...dry, ecosystem: "second", specs: ["one:demo"], lockfile }),
+		);
+		expect(result.warnings.map((event) => event.message)).toEqual(["<redacted>", "selected"]);
+		expect(tree).toHaveBeenCalledOnce();
+		expect(owner.rules).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ lockfile }));
+		for (const hook of [other.rules, other.registry, owner.registry]) {
+			expect(hook).toHaveBeenCalledExactlyOnceWith(
+				expect.not.objectContaining({ lockfile: expect.anything() }),
+			);
+		}
+		expect(
+			(await Effect.runPromise(host.bundle({ ...dry, ecosystem: "second" }))).warnings,
+		).toEqual([]);
+	});
+
+	it.each([
+		{ lockSelection: null },
+		{ lockSelection: {} },
+		{ lockSelection: { tree: { ...emptyLock(), roots: [{}] } } },
+		{ lockSelection: { tree: emptyLock(), warnings: [42] } },
+	])(
+		"rejects malformed lock selection $lockSelection before opening a registry",
+		async ({ lockSelection }) => {
+			const source = engine();
+			const lockfile = emptyLock();
+			const host = Host.make({
+				toolVersion,
+				default: "one",
+				plugins: [["one", source.plugin]],
+			});
+			source.rules.mockReturnValueOnce(Object.assign(new Rules(), { lockSelection }));
+			const failure = await Effect.runPromise(Effect.flip(host.bundle({ ...dry, lockfile })));
+			expect(failure).toMatchObject({ code: "input", registration: "one" });
+			expect(source.registry).not.toHaveBeenCalled();
+		},
+	);
+
 	it("rejects malformed parsed locks before starting either backend", () =>
 		temp(async (outDir) => {
 			const source = engine();
@@ -211,15 +293,7 @@ describe("host.bundle", () => {
 					["store", store],
 				],
 			});
-			const base = {
-				format: "lock",
-				lockfileVersion: "1",
-				path: "lock",
-				packages: new Map(),
-				roots: [],
-				warnings: [],
-				incomplete: [],
-			};
+			const base = emptyLock();
 			const locks = [
 				{},
 				{ ...base, roots: [{}] },
@@ -244,6 +318,135 @@ describe("host.bundle", () => {
 			expect(await readdir(outDir)).toEqual([]);
 		}));
 
+	it("reports redacted registry warnings once to both the caller's Progress and the host", async () => {
+		const source = engine();
+		const plugin = Plugin.make({
+			...details,
+			settings: { token: Setting.String.pipe(Setting.secret) },
+			rules: source.rules,
+			registry: () =>
+				Effect.gen(function* () {
+					const progress = yield* Progress;
+					yield* progress.emit({ _tag: "Warning", message: "starting" });
+					yield* progress.emit({
+						_tag: "Warning",
+						message: "https://user:secret@registry.test/",
+					});
+					yield* progress.emit({ _tag: "Warning", message: "token is confidential-key" });
+					const retry = {
+						_tag: "DownloadRetrying",
+						path: "extra metadata",
+						ecosystem: "one",
+						name: "pkg",
+						version: "1",
+						label: "pkg@1",
+						attempt: 1,
+						reason: "confidential-key",
+					} as const;
+					yield* progress.emit(retry);
+					return yield* source.registry();
+				}),
+		});
+		const host = Host.make({ toolVersion, default: "one", plugins: [["one", plugin]] });
+		const collector = await Effect.runPromise(makeProgressCollector);
+		const events: Host.BundleEvent[] = [];
+		const report = await Effect.runPromise(
+			host
+				.bundle({
+					...dry,
+					options: { one: { token: "confidential-key" } },
+					onEvent: (event) => events.push(event),
+					replan: () => platformTargets([{ os: "linux", cpu: "x64" }]),
+				})
+				.pipe(Effect.provide(collector.layer)),
+		);
+		const messages = ["starting", "<redacted>", "<redacted>"];
+		const warnings = messages.map((message) => ({
+			kind: "warning",
+			registration: "one",
+			message,
+		}));
+		expect(events.filter((event) => event.kind === "warning")).toEqual(warnings);
+		expect(report.warnings).toEqual(warnings);
+		expect(await Effect.runPromise(collector.events)).toEqual([
+			...messages.map((message) => ({ _tag: "Warning", message })),
+			{
+				_tag: "DownloadRetrying",
+				ecosystem: "one",
+				name: "pkg",
+				version: "1",
+				label: "pkg@1",
+				attempt: 1,
+				reason: "<redacted>",
+			},
+		]);
+		expect(source.registry).toHaveBeenCalledOnce();
+	});
+
+	it("projects extended registry progress by tag before forwarding it", async () => {
+		const source = engine();
+		const pkg = { ecosystem: "one", name: "demo", version: "1", label: "demo@1" };
+		const plain: ProgressEvent[] = [
+			{ _tag: "PhaseStarted", phase: "resolve", total: 3 },
+			{ _tag: "PhaseStarted", phase: "measure" },
+			{ _tag: "PhaseCompleted", phase: "resolve" },
+			{ _tag: "PackageResolved", ...pkg, resolvedCount: 2, pendingCount: 1 },
+			{ _tag: "DownloadStarted", ...pkg },
+			{ _tag: "DownloadCompleted", ...pkg, bytes: 10, completedCount: 1, totalCount: 2 },
+			{ _tag: "DownloadRetrying", ...pkg, attempt: 1, reason: "retry" },
+			{ _tag: "ArchiveStarted", path: "bundle", entryCount: 1 },
+			{ _tag: "ArchiveCompleted", path: "bundle", bytes: 10 },
+			{ _tag: "Warning", message: "notice" },
+		];
+		const extended = plain.map((event) => ({
+			path: "extra",
+			phase: "archive",
+			extra: "custom",
+			...event,
+		}));
+		const plugin = Plugin.make({
+			...details,
+			rules: source.rules,
+			registry: () =>
+				Effect.gen(function* () {
+					const progress = yield* Progress;
+					for (const event of [...plain, ...extended]) yield* progress.emit(event);
+					return yield* source.registry();
+				}),
+		});
+		const host = Host.make({ toolVersion, default: "one", plugins: [["one", plugin]] });
+		const collector = await Effect.runPromise(makeProgressCollector);
+		const events: Host.BundleEvent[] = [];
+		await Effect.runPromise(
+			host
+				.bundle({ ...dry, onEvent: (event) => events.push(event) })
+				.pipe(Effect.provide(collector.layer)),
+		);
+		expect.soft(await Effect.runPromise(collector.events)).toStrictEqual([...plain, ...plain]);
+		expect
+			.soft(events.slice(plain.length, 2 * plain.length))
+			.toStrictEqual(events.slice(0, plain.length));
+	});
+
+	it("reports optional registry progress without a caller-provided sink", async () => {
+		const source = engine();
+		const plugin = Plugin.make({
+			...details,
+			rules: source.rules,
+			registry: () =>
+				Effect.gen(function* () {
+					const progress = yield* Effect.serviceOption(Progress);
+					if (progress._tag === "Some")
+						yield* progress.value.emit({ _tag: "Warning", message: "starting" });
+					return yield* source.registry();
+				}),
+		});
+		const host = Host.make({ toolVersion, default: "one", plugins: [["one", plugin]] });
+		expect((await Effect.runPromise(host.bundle(dry))).warnings).toEqual([
+			{ kind: "warning", registration: "one", message: "starting" },
+		]);
+	});
+
 	it("keeps caller-provided registries visible to a plugin", async () => {
 		const source = engine();
 		const provided = await Effect.runPromise(source.registry());
@@ -263,6 +466,54 @@ describe("host.bundle", () => {
 		);
 		expect(result.files).toHaveLength(1);
 	});
+
+	it.each([
+		{ preview: [], settled: ["settled"] },
+		{ preview: ["preview"], settled: ["settled"] },
+		{ preview: ["same"], settled: ["same"] },
+		{ preview: ["preview", "same"], settled: ["same", "settled"] },
+		{ preview: ["preview"], settled: [] },
+	])(
+		"reports lock warnings once from $preview to $settled across a replan",
+		async ({ preview, settled }) => {
+			const source = engine();
+			const plugin = Plugin.make({
+				...details,
+				harness: ["platforms"],
+				registry: source.registry,
+				rules: ({ harness, lockfile }) => {
+					if (!lockfile) throw new Error("Expected a lock");
+					const warnings = harness.platforms._tag === "All" ? preview : settled;
+					return Object.assign(source.rules(), {
+						lockSelection: { tree: lockfile, warnings },
+					});
+				},
+			});
+			const host = Host.make({ toolVersion, default: "one", plugins: [["one", plugin]] });
+			const events: Host.BundleEvent[] = [];
+			const report = await Effect.runPromise(
+				host.bundle({
+					...dry,
+					lockfile: emptyLock(),
+					onEvent: (event) => events.push(event),
+					replan: (first) => {
+						expect(first.warnings.map((event) => event.message)).toEqual(preview);
+						return platformTargets([{ os: "linux", cpu: "x64" }]);
+					},
+				}),
+			);
+			expect
+				.soft(
+					events
+						.filter((event) => event.kind === "warning")
+						.map((event) => event.message),
+				)
+				.toEqual([...new Set([...preview, ...settled])]);
+			expect.soft(report.warnings.map((event) => event.message)).toEqual(settled);
+			expect(source.rules).toHaveBeenCalledTimes(2);
+			expect(source.registry).toHaveBeenCalledOnce();
+		},
+	);
 
 	it("keeps only settled manager warnings after replanning", async () => {
 		const host = managerHost(async (input) => {

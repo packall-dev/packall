@@ -13,6 +13,7 @@ export default defineConfig({
 		index: "src/index.ts",
 		"command/index": "src/command/index.ts",
 		"node/index": "src/node/index.ts",
+		"plugin/index": "src/plugin/index.ts",
 		// Keyed without `node/`, so the command publishes under `/bin/`.
 		"bin/*": "src/node/bins/*.ts",
 	},

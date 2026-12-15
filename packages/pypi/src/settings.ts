@@ -1,3 +1,5 @@
+import type { LockedTree } from "@packall/core";
+
 /**
  * What an input file says that changes how `PypiEcosystem` resolves the run:
  * the options of `PypiEcosystemOptions` of the same names.
@@ -22,9 +24,15 @@ export type PypiFileOptions = {
  */
 export class PypiFileSettings {
 	readonly options: PypiFileOptions;
+	readonly #production: (() => LockedTree) | undefined;
 
-	constructor(options: PypiFileOptions) {
+	constructor(options: PypiFileOptions, production?: () => LockedTree) {
 		this.options = options;
+		this.#production = production;
+	}
+
+	productionLock(): LockedTree | undefined {
+		return this.#production?.();
 	}
 }
 

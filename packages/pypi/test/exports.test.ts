@@ -14,4 +14,10 @@ describe("the published entry points", () => {
 			.toBe(manifest.publishConfig.bin.pypib);
 		expect.soft(manifest.exports["./bin/pypib"]["@packall/dev.src"]).toBe(manifest.bin.pypib);
 	});
+
+	it("exports the browser-safe /plugin entry point", () => {
+		expect.soft(manifest.exports["./plugin"]["@packall/dev.src"]).toBe("./src/plugin/index.ts");
+		expect.soft(manifest.exports["./plugin"].default).toBe("./dist/plugin/index.js");
+		expect.soft(manifest.publishConfig.exports["./plugin"]).toBe("./dist/plugin/index.js");
+	});
 });
