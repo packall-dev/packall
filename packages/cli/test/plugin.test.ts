@@ -8,10 +8,12 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import { describe, expect, it, vi } from "vitest";
 
 import type { Ecosystem } from "@packall/core";
 import { type Registry, RegistryUnreachableError } from "@packall/core";
+import { Host } from "@packall/host";
 import type {
 	BundleCommandInput,
 	EcosystemHelp,
@@ -214,6 +216,18 @@ const flagOrder = (help: string): ReadonlyArray<string> =>
 	[...help.matchAll(/^ {2}--([a-z:-]+)/gm)].flatMap(([, name]) => name ?? []);
 
 describe("a command built from two plugins", () => {
+	it("prints the same config schema as a host with the active registrations", async () => {
+		const { input, left, right } = plugins();
+		const host = Host.make({
+			default: input.default,
+			toolVersion: input.toolVersion,
+			plugins: input.ecosystems.map(({ id, plugin }) => [id, plugin] as const),
+		});
+		const output = await runWith(input, ["config", "schema"]);
+		expect(JSON.parse(output)).toEqual(host.configSchema());
+		expect(output).not.toContain("hidden-value");
+		expect([left.backends, right.backends]).toEqual([0, 0]);
+	});
 	const custom = (
 		id: string,
 		seen: unknown[],
@@ -245,6 +259,64 @@ describe("a command built from two plugins", () => {
 				registry: () => Effect.succeed(registry),
 			}),
 		});
+	it("keeps sensitive choices out of serialized host and command schemas", async () => {
+		const url = "https://example.invalid/simple/?region=local";
+		const publicUrl = "https://example.invalid/simple/";
+		const choice = Setting.String.pipe(Setting.withSchema(Schema.Literals([url, "other"])));
+		const entry = custom("example", [], {
+			index: choice.pipe(
+				Setting.withDefault(url),
+				Setting.withDescription("Examples: @scope=<url>"),
+			),
+			indexes: Setting.Array(choice).pipe(Setting.withDefault([url])),
+			shared: choice,
+			pattern: Setting.String.pipe(
+				Setting.withSchema(Schema.String.check(Schema.isPattern(/^https:/u))),
+				Setting.withDefault(url),
+			),
+			mirror: Setting.String.pipe(
+				Setting.withSchema(Schema.Literals([publicUrl, "other"])),
+				Setting.withDefault(publicUrl),
+				Setting.withDescription("Policy: allow fallback?"),
+			),
+			note: Setting.String.pipe(Setting.withDescription(`Use ${publicUrl} for @scope`)),
+			hidden: Setting.String.pipe(
+				Setting.withDescription("Example: https://example.invalid/#hidden-example"),
+			),
+		});
+		const input = {
+			name: "test",
+			default: entry.id,
+			toolVersion: "1",
+			ecosystems: [entry],
+		} as const;
+		const host = Host.make({
+			default: entry.id,
+			toolVersion: input.toolVersion,
+			plugins: [[entry.id, entry.plugin]],
+		});
+		for (const text of [
+			JSON.stringify(host.configSchema()),
+			await runWith(input, ["config", "schema"]),
+		]) {
+			expect.soft(text).not.toContain("region=local");
+			expect.soft(text).not.toContain("hidden-example");
+			const fields = JSON.parse(text).properties.plugins.properties.example.properties;
+			expect
+				.soft(fields.index)
+				.toEqual({ type: "string", description: "Examples: @scope=<url>" });
+			expect.soft(fields.indexes).toEqual({ type: "array", items: { type: "string" } });
+			expect.soft(fields.shared).toEqual({ type: "string" });
+			expect.soft(fields.pattern).toEqual({ type: "string", pattern: "^https:" });
+			expect.soft(fields.mirror).toEqual({
+				type: "string",
+				enum: [publicUrl, "other"],
+				default: publicUrl,
+				description: "Policy: allow fallback?",
+			});
+			expect.soft(fields.note.description).toBe(`Use ${publicUrl} for @scope`);
+		}
+	});
 	it("resolves experimental aliases before policy, discovery and help", async () => {
 		const { input, right, left } = plugins();
 		const [first, second] = input.ecosystems;
@@ -822,6 +894,22 @@ describe("a command built from two plugins", () => {
 
 		expect.soft(left.flags.at(0)).toEqual({ alpha: false });
 		expect.soft(right.flags.at(0)).toEqual({ depth: 3, mirror: ["https://a.example"] });
+	});
+
+	it("escapes a subcommand in the empty-input package suggestion", async () => {
+		const { input, right } = plugins();
+		const [first, second] = input.ecosystems;
+		const mixed = {
+			...input,
+			ecosystems: [first, { ...second, help: { ...second.help, package: "config" } }],
+		} as const;
+		const flags = ["--ecosystem", "right"];
+		const example = "both --ecosystem right --spec=config";
+		expect(await runWith(mixed, flags)).toContain(example);
+		expect(await runWith(input, flags)).toContain("both --ecosystem right right-core");
+		const before = right.backends;
+		await runWith(mixed, [...example.split(" ").slice(1), "--dry-run"]);
+		expect(right.backends).toBe(before + 1);
 	});
 
 	it("leaves a flag nobody typed at its descriptor's default", async () => {

@@ -14,7 +14,10 @@ import { MAX_TIMEOUT_MS } from "./limits.js";
 import type { Registration } from "./routing.js";
 
 const namePart = "[a-z][a-z0-9]*(?:-[a-z0-9]+)*";
-const experimentalSelectorPattern = new RegExp(`^(?:\\*|${namePart}(?::(?:\\*|${namePart}))?)$`);
+const experimentalSelectorPattern = new RegExp(
+	`^(?:\\*|${namePart}(?::(?:\\*|${namePart}))?)$`,
+	"u",
+);
 
 const ExperimentalPolicySchema = Schema.Literals(["warn", "deny"]);
 const ExperimentalSelectorSchema = Schema.String.check(
@@ -133,15 +136,20 @@ export function harnessSettingsOf(
 	return Object.freeze(combined);
 }
 
-// The union lets optionalKey handle absence before a codec can apply a missing-key default.
-const optionalField = (schema: Schema.ConstraintCodec<unknown, unknown, never, unknown>) =>
-	Schema.optionalKey(Schema.Union([schema]));
-type OptionalField = ReturnType<typeof optionalField>;
+type Input = Schema.ConstraintCodec<unknown, unknown, never, unknown>;
 
-function settingsSchema(fields: Record<string, OptionalField>) {
+function settingsSchema(fields: Record<string, Input>) {
 	const names = Object.keys(fields);
 	if (names.length === 0) return Schema.Record(Schema.String, Schema.Never);
-	const struct = Schema.Struct(fields);
+	const struct = Schema.Struct(
+		Object.fromEntries(
+			Object.entries(fields).map(([name, schema]) => [
+				name,
+				// The union handles absence before a codec can apply a missing-key default.
+				Schema.optionalKey(Schema.Union([schema])),
+			]),
+		),
+	);
 	if (!names.some((name) => Object.hasOwn(Object.prototype, name))) return struct;
 	// Struct reads inherited fields. A missing JSON key like "constructor" must stay absent.
 	return Schema.declare(isPlainRecord, {
@@ -158,26 +166,40 @@ function settingsSchema(fields: Record<string, OptionalField>) {
 	);
 }
 
+// Runtime validation and editor projection share the file layout and registration names.
+export function configShape<A>(
+	harnessSettings: Setting.Fields,
+	registrations: readonly Registration[],
+	reference: A,
+	input: (field: Setting.Field) => A,
+	group: (fields: Record<string, A>, description?: string) => A,
+) {
+	const inputs = (settings: Setting.Fields) =>
+		Object.fromEntries(Object.entries(settings).map(([name, field]) => [name, input(field)]));
+	const plugins = Object.fromEntries(
+		registrations.map(({ name, plugin }) => [
+			name,
+			group(inputs(plugin.settings), plugin.metadata.description),
+		]),
+	);
+	return group({
+		$schema: reference,
+		...inputs(harnessSettings),
+		plugins: group(plugins, "Settings by registration name."),
+	});
+}
+
 export function composeConfigSchema(
 	harnessSettings: Setting.Fields,
 	registrations: readonly Registration[],
 ) {
-	const harnessFields: Record<string, OptionalField> = {
-		$schema: optionalField(Schema.String),
-	};
-	for (const [name, field] of Object.entries(harnessSettings)) {
-		harnessFields[name] = optionalField(Setting.inputSchema(field));
-	}
-	const pluginEntries: Record<string, OptionalField> = {};
-	for (const registration of registrations) {
-		const fields: Record<string, OptionalField> = {};
-		for (const [name, field] of Object.entries(registration.plugin.settings)) {
-			fields[name] = optionalField(Setting.inputSchema(field));
-		}
-		pluginEntries[registration.name] = optionalField(settingsSchema(fields));
-	}
-	harnessFields["plugins"] = optionalField(settingsSchema(pluginEntries));
-	return settingsSchema(harnessFields);
+	return configShape<Input>(
+		harnessSettings,
+		registrations,
+		Schema.String,
+		Setting.inputSchema,
+		settingsSchema,
+	);
 }
 
 const makeIssue = (

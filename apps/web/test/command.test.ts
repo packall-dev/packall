@@ -102,8 +102,12 @@ describe("toArgv", () => {
 	});
 
 	// Positionally, `-name` is read as an option.
-	it("passes a spec that starts with - through --spec=", () => {
-		expect(toArgv(stateOf(["-name", "react"]))).toEqual(["--spec=-name", "react"]);
+	it("keeps option-like names and subcommands in request order", () => {
+		expect(toArgv(stateOf(["-name", "react"]))).toEqual(["--spec=-name", "--spec=react"]);
+		expect(toArgv(stateOf(["config", "", "lodash"]))).toEqual([
+			"--spec=config",
+			"--spec=lodash",
+		]);
 	});
 
 	// The spec input holds a trailing blank while somebody is still typing.

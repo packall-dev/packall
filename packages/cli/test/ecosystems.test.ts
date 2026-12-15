@@ -13,6 +13,7 @@ import * as Stream from "effect/Stream";
 import type * as Terminal from "effect/Terminal";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import { Host } from "@packall/host";
 import { makeBundleCommand, USER_AGENT } from "@packall/host/cli";
 import { parseNpmrc, strictTls, TransportFailureVisibility } from "@packall/npm";
 import { Npmrc, npmbCommand } from "@packall/npm/command";
@@ -2079,16 +2080,46 @@ describe("host routing and configuration", () => {
 		await writeFile(file, data);
 		return file;
 	};
-	it.each([["pack", "plugin"], ["--spec=plugin"], ["--", "plugin"]])(
-		"keeps the package named plugin reachable with %j",
-		async (...args) => {
-			const result = await runAsTyped(
-				bundleCommand,
-				args[0] === "pack" ? [...args, "--dry-run"] : ["--dry-run", ...args],
-			);
-			expect(result.requests).toContain(RC + "plugin");
-		},
-	);
+	it.each([
+		["pack", "plugin"],
+		["--spec=plugin"],
+		["--", "plugin"],
+		["pack", "config"],
+		["--spec=config"],
+		["--", "config"],
+	])("keeps packages named after commands reachable with %j", async (...args) => {
+		const result = await runAsTyped(
+			bundleCommand,
+			args[0] === "pack" ? [...args, "--dry-run"] : ["--dry-run", ...args],
+		);
+		expect(result.requests).toContain(RC + args.at(-1)?.replace("--spec=", ""));
+	});
+	it("prints only the stock schema without reading configuration or opening registries", async () => {
+		await write("packall.config.json", "{");
+		const result = await runAsTyped(bundleCommand, ["config", "schema"]);
+		const host = Host.make({
+			default: bundleCommandInput.default,
+			toolVersion: bundleCommandInput.toolVersion,
+			plugins: bundleCommandInput.ecosystems.map(({ id, plugin }) => [id, plugin] as const),
+		});
+		expect(result.stderr).toBe("");
+		expect(result.configLoads).toBe(0);
+		expect(result.requests).toEqual([]);
+		expect(JSON.parse(result.stdout)).toEqual(host.configSchema());
+		expect(host.configSchema()).toMatchObject({
+			properties: {
+				experimentalPolicy: { default: "warn" },
+				plugins: {
+					properties: {
+						npm: { properties: { optional: { default: true } } },
+						pypi: {
+							properties: { python: { type: "array", items: { type: "string" } } },
+						},
+					},
+				},
+			},
+		});
+	});
 	it("shows static plugin information and suggests registered names on failure", async () => {
 		const list = await runAsTyped(bundleCommand, ["plugin", "list", "--json"]);
 		const show = await runAsTyped(bundleCommand, ["plugin", "show", "pypi", "--json"]);

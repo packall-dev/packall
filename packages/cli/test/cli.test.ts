@@ -606,7 +606,13 @@ describe("equivalentCommand", () => {
 				{ ...echo, file: undefined, specs: ["-name@latest", "react@18.2.0"] },
 				testTty(),
 			),
-		).toBe("packall --spec=-name@latest react@18.2.0");
+		).toBe("packall --spec=-name@latest --spec=react@18.2.0");
+	});
+
+	it("keeps a subcommand name ahead of the following package on replay", () => {
+		expect(
+			equivalentCommand({ ...echo, file: undefined, specs: ["config", "lodash"] }, testTty()),
+		).toBe("packall --spec=config --spec=lodash");
 	});
 
 	it("echoes each experimental feature first, ahead of --ecosystem", () => {

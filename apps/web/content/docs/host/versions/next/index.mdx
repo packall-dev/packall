@@ -96,6 +96,35 @@ errors in values that a later layer would override. Schema checks alone omit tho
 diagnostics. In displayed paths, `plugins.npm` names nested fields, `["plugins.npm"]`
 names one literal key, and `[""]` names an empty key.
 
+## Generate an editor schema
+
+Call `host.configSchema()` for a draft 2020-12 JSON Schema describing one configuration
+file. For example, `replaced.configSchema()` puts uv's settings under `plugins.pypi`.
+`separate.configSchema()` offers both `plugins.pypi` and `plugins.uv`. Use canonical
+registration names in files. A mixed command built with `makeBundleCommand` exposes the
+[same schema on stdout](/docs/cli/versions/next/reference/cli#configuration).
+
+All settings are optional. Defaults show what the caller would write, so a string
+that decodes to a number still takes quotes. Use `Setting.withDescription` for public
+help. A `Setting.secret` field is write-only and exposes only its input kind and
+public help. Generation reads no files and runs no validators.
+
+The schema includes constraints Effect can express on encoded inputs. For a pattern,
+use a Unicode regular expression such as `Schema.isPattern(/^[0-9]+$/u)`. The editor
+enforces exclusive alternatives for simple inputs such as strings and string literals.
+For codecs that can make alternatives overlap, including deferred transformations and
+bigints represented as text, the editor accepts a match on any branch.
+
+The host omits URLs with credentials, queries or fragments from defaults and choices.
+If a constraint would repeat a sensitive string, the field keeps its input kind,
+such as an array of strings. Paths, opaque Standard Schema validators, recursive
+codecs and codecs Effect cannot export also use that hint. Other fields keep their
+constraints. Use `resolveConfig` to run the full validators, including exclusive choices.
+
+Public fields keep their own numeric and boolean choices and defaults, even if a
+secret field uses the same value. For example, a secret default of `0` leaves a public
+retry count of `0` visible. If a number is sensitive, keep it out of public choices.
+
 ## Inspect a request
 
 Call `inspect` on either host to preview a request in memory. It needs no services and runs

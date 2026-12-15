@@ -78,6 +78,7 @@ export {
 	quoteArgument,
 	relativeToCwd,
 	specArgument,
+	specArguments,
 	toJson,
 	toText,
 } from "./summary.js";

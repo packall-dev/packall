@@ -6,7 +6,7 @@ import {
 	defaultPlugin,
 	namedEcosystem,
 	quoteArgument,
-	specArgument,
+	specArguments,
 	usedEcosystems,
 } from "@packall/cli-core";
 
@@ -110,9 +110,7 @@ export const defaultValues: FlagValues = fromEntriesOf(
  * reconstruct this array before invoking the command.
  */
 export const toArgv = (state: CommandState): ReadonlyArray<string> => {
-	const argv: Array<string> = state.specs.flatMap((spec) =>
-		spec.length > 0 ? specArgument(spec) : [],
-	);
+	const argv = specArguments(state.specs.filter((spec) => spec.length > 0));
 
 	for (const [key, descriptor] of flagEntries) {
 		argv.push(...argsFor(descriptor, state.values[key], state.values.ecosystem));

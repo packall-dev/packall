@@ -49,7 +49,8 @@ export const runCommand = <Requirements>(
 			wizardRequested &&
 			command.subcommands.length > 0 &&
 			args[0] !== "pack" &&
-			args[0] !== "plugin";
+			args[0] !== "plugin" &&
+			args[0] !== "config";
 		const invoke = Command.runWith(command, {
 			version: Context.get(command.annotations, ToolVersion),
 		})(shorthand ? ["pack", ...args] : args);
