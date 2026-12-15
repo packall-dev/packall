@@ -2522,8 +2522,9 @@ describe("host routing and configuration", () => {
 			// Volumes without short names still exercise the same-file check.
 			if (distinct) await writeFile(archive, original);
 			else if (!existsSync(archive)) await link(target, archive);
-			const identity = async (path: string) => (await stat(path, { bigint: true })).ino;
-			expect((await identity(target)) === (await identity(archive))).toBe(!distinct);
+			const configInfo = await stat(target, { bigint: true });
+			const archiveInfo = await stat(archive, { bigint: true });
+			expect(configInfo.ino === archiveInfo.ino).toBe(!distinct);
 			const result = await runAsTyped(
 				bundleCommand,
 				[
