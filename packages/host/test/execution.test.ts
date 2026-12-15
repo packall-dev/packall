@@ -21,6 +21,77 @@ import {
 import type { Input } from "./execution-fixtures.js";
 
 describe("host.bundle", () => {
+	it.each(["host:preview", "store"])(
+		"keeps getter-backed policy inputs for %s across both passes",
+		async (gate) => {
+			const prepareBundle = vi.fn<(input: Input) => Promise<Inventory>>(async (input) =>
+				inventory(input),
+			);
+			const plugin = Plugin.make({ ...details, capabilities: ["plan"], prepareBundle });
+			const host = Host.make({
+				toolVersion,
+				default: "store",
+				experimentalFeatures: ["preview"],
+				plugins: [["store", plugin, { experimental: gate === "store" }]],
+			});
+			const replan = vi.fn<() => ReturnType<typeof platformTargets>>(() =>
+				platformTargets([{ os: "linux" }]),
+			);
+			class Request {
+				readonly specs = ["pkg"];
+				readonly dryRun = true;
+				readonly report = "files";
+				readonly replan = replan;
+				#approvals: string[] = [];
+				approve() {
+					this.#approvals = [gate];
+				}
+				revoke() {
+					this.#approvals = [];
+				}
+				get experimental() {
+					return this.#approvals;
+				}
+				get experimentalPolicy() {
+					return "deny" as const;
+				}
+				get hostFeatures() {
+					return gate === "host:preview" ? ["preview"] : [];
+				}
+				get harness() {
+					return {
+						get retries() {
+							return 0;
+						},
+					};
+				}
+			}
+			const request = new Request();
+			expect(host.inspect(request).blocked).toBe(true);
+			const result = await Effect.runPromise(Effect.result(host.bundle(request)));
+			expect(result).toMatchObject({ _tag: "Failure", failure: { code: "policy" } });
+			expect(prepareBundle).not.toHaveBeenCalled();
+			expect(replan).not.toHaveBeenCalled();
+
+			request.approve();
+			expect(host.inspect(request).blocked).toBe(false);
+			const report = await Effect.runPromise(host.bundle(request));
+			expect(report.approved).toEqual([gate]);
+			expect(replan).toHaveBeenCalledOnce();
+			expect(prepareBundle.mock.calls.map(([input]) => input.harness.retries)).toEqual([
+				0, 0,
+			]);
+
+			replan.mockImplementationOnce(() => {
+				request.revoke();
+				return platformTargets([{ os: "linux" }]);
+			});
+			const secondPass = await Effect.runPromise(Effect.flip(host.bundle(request)));
+			expect(secondPass.code).toBe("policy");
+			expect(prepareBundle).toHaveBeenCalledTimes(3);
+		},
+	);
+
 	it("blocks every backend in a mixed request until the selected feature is approved", async () => {
 		const stable = engine();
 		const prepareBundle = vi.fn<(input: Input) => Promise<Inventory>>(async (input) =>

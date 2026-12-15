@@ -153,6 +153,7 @@ const validDescriptor = Schema.is(
 			Schema.Struct({ type: Schema.Literal("array"), items: ScalarSchema }),
 		]),
 		secret: Schema.optional(Schema.Boolean),
+		path: Schema.optional(Schema.Boolean),
 		description: Schema.optional(Schema.String),
 	}),
 );
@@ -190,6 +191,11 @@ function snapshotField(name: string, field: Setting.Field) {
 	});
 }
 
+/**
+ * Copies and freezes descriptors without invoking validators. Use
+ * `Setting.describe` to check the resulting names and defaults together.
+ * @since next
+ */
 export function settingsOf(settings: Setting.Fields = {}): Setting.Fields {
 	if (
 		!Predicate.isObject(settings) ||

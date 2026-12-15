@@ -134,7 +134,7 @@ response header can be read, and how much of a rejected request survives for a d
 A plugin declares its settings with `Setting`. `Plugin.make` rejects symbols and
 non-enumerable setting keys. Each setting starts from `Setting.String`,
 `Setting.Boolean`, `Setting.Int`, `Setting.NonNegativeInt` or `Setting.Array`, and takes a default,
-help text, a validator or the secret mark through `pipe`:
+help text, a validator, the path mark (`Setting.path`) or the secret mark through `pipe`:
 
 ```ts
 import * as Schema from "effect/Schema";
@@ -198,8 +198,18 @@ decode gives the validator a fresh copy of the list, whether written or the defa
 never shares an array with the caller or the setting. An element of `Setting.Array` has no default
 of its own and is not secret: a secret list is marked as a whole.
 
+`Setting.path` marks a string or string-list setting as filesystem path input so a host resolves
+relative values from the declaring config file, or from `cwd` when supplied through defaults or the
+command line. Validators receive absolute paths. Supply secret paths explicitly. A secret path
+with a default fails at registration because the host cannot pass its resolved default through
+the serialized configuration without revealing it.
+
+`Setting.inputSchema` returns the Effect schema for a setting's serialized input. Paths and
+opaque Standard Schema validators use the serialized type from `hint`. The host checks their
+values during configuration resolution.
+
 `Setting.describe` lists the settings as a host shows them: each name, its kebab-case option, its
-serialized type, its help text and its default. It runs no validator, and it leaves out a secret
+serialized type, its help text, whether it is a path and its default. It runs no validator, and it leaves out a secret
 setting's default. It fails with `SettingDefinitionError` when two names read as one option, such
 as `retryCount` and `retry-count`. `Setting.decode` checks the same, then fails with
 `SettingInputError` and every issue at once. A secret setting's issue names only the setting and
