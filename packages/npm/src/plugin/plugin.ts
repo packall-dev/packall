@@ -2,9 +2,11 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import type { StandardSchemaV1 } from "effect/StandardSchema";
 
+import { Progress } from "@packall/core";
 import { Plugin, Setting, Transport } from "@packall/plugin";
 import manifest from "../../package.json" with { type: "json" };
 import { NpmEcosystem } from "../ecosystem.js";
@@ -66,7 +68,7 @@ export const npmSettings = {
 	registries: Setting.Array(Setting.String.pipe(Setting.withSchema(registryEntrySchema))).pipe(
 		Setting.withDefault([]),
 		Setting.withDescription(
-			"Registry entries ahead of .npmrc: a URL, @scope=<url> for one scope, or *=<url> / all=<url> as a catch-all",
+			"A URL replaces the default registry but keeps .npmrc scope mappings. @scope=<url> takes priority for one scope. *=<url> or all=<url> replaces all .npmrc registries",
 		),
 	),
 	npmrc: Setting.String.pipe(
@@ -108,6 +110,12 @@ export const npmPlugin = Plugin.make({
 			const transport = yield* Transport;
 			const npmrc = yield* Npmrc;
 			const loaded = yield* npmrc.load(settings.npmrc);
+			const progress = yield* Effect.serviceOption(Progress);
+			if (Option.isSome(progress)) {
+				for (const message of loaded.warnings) {
+					yield* progress.value.emit({ _tag: "Warning", message });
+				}
+			}
 			const built = yield* Layer.build(
 				transport.layerFor({
 					requestTimeoutMs: harness.requestTimeoutMs,

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -19,6 +19,7 @@ import { Layout, platformTargets, strictTls, TransportFailureVisibility } from "
 import { layerArchiver } from "@packall/core/node";
 import { Host } from "@packall/host";
 import { parseLockfile, parseNpmrc } from "@packall/npm";
+import { layerNpmrc } from "@packall/npm/node";
 import { npmPlugin, Npmrc, npmSettings } from "@packall/npm/plugin";
 import { Plugin, Setting, Transport } from "@packall/plugin";
 import { PypiEcosystem, SIMPLE_JSON } from "@packall/pypi";
@@ -271,6 +272,13 @@ describe("programmatic host with npm and PyPI plugins (no terminal)", () => {
 	const pypiFixtures: ReadonlyArray<PypiPackageFixture> = [
 		{
 			index: PYPI_PRIMARY,
+			name: "backport",
+			version: "1.0.0",
+			filename: "backport-1.0.0-py3-none-any.whl",
+			bytes: bytesOf("backport-wheel-bytes"),
+		},
+		{
+			index: PYPI_PRIMARY,
 			name: "pydemo",
 			version: "1.0.0",
 			filename: "pydemo-1.0.0-py3-none-any.whl",
@@ -508,6 +516,103 @@ describe("programmatic host with npm and PyPI plugins (no terminal)", () => {
 			.toEqual(["simple/pydemo/pydemo-1.0.0-py3-none-any.whl"]);
 	});
 
+	const planPythonLock = (path: string, content: string, python?: readonly string[]) => {
+		const read = Result.getOrThrow(new PypiEcosystem().readInputFile(path, content, {}));
+		if (!read.lockfile) throw new Error(`Expected a lock from ${path}`);
+		const { layer } = hostLayers("");
+		return makeDefaultHost()
+			.bundle({
+				ecosystem: "pypi",
+				experimental: ["pypi"],
+				lockfile: read.lockfile,
+				options: { pypi: { indexes: [PYPI_PRIMARY], ...(python ? { python } : {}) } },
+				dryRun: true,
+			})
+			.pipe(Effect.provide(layer));
+	};
+
+	it.each([{ python: undefined }, { python: ["3.12"] }])(
+		"rejects a mismatched requirements SHA-256 with python $python",
+		async ({ python }) => {
+			const plan = planPythonLock(
+				"requirements.txt",
+				`pydemo==1.0.0 --hash=sha256:${"0".repeat(64)}`,
+				python,
+			);
+			const error = await Effect.runPromise(Effect.flip(plan));
+			expect(error.code).toBe("resolution");
+		},
+	);
+
+	it("selects the wheel matching the requirements lock SHA-256", async () => {
+		const hash = sha256Hex(bytesOf("pydemo-wheel-bytes"));
+		const report = await Effect.runPromise(
+			planPythonLock("requirements.txt", `pydemo==1.0.0 --hash=sha256:${hash}`),
+		);
+		expect(report.files.map((file) => file.path)).toEqual([
+			"simple/pydemo/pydemo-1.0.0-py3-none-any.whl",
+		]);
+	});
+
+	it("rejects a requirements tree stripped of its hashes before contacting the index", async () => {
+		const read = Result.getOrThrow(
+			new PypiEcosystem().readInputFile(
+				"requirements.txt",
+				`pydemo==1.0.0 --hash=sha256:${"0".repeat(64)}`,
+				{},
+			),
+		);
+		if (!read.lockfile) throw new Error("Expected locked requirements");
+		const lockfile = { ...read.lockfile, settings: undefined };
+		const { layer, requests } = hostLayers("");
+		const error = await Effect.runPromise(
+			Effect.flip(
+				makeDefaultHost().bundle({
+					ecosystem: "pypi",
+					experimental: ["pypi"],
+					lockfile,
+					dryRun: true,
+				}),
+			).pipe(Effect.provide(layer)),
+		);
+		expect(error.code).toBe("input");
+		expect(requests).toEqual([]);
+	});
+
+	it.each([
+		{ requires: ">=3.12", python: undefined, included: false },
+		{ requires: ">=3.11", python: undefined, included: true },
+		{ requires: ">=3.12", python: ["3.11"], included: true },
+		{ requires: ">=3.11", python: ["3.12"], included: false },
+	])(
+		"evaluates pylock root markers with requires-python $requires and python $python",
+		async ({ requires, python, included }) => {
+			const report = await Effect.runPromise(
+				planPythonLock(
+					"pylock.toml",
+					`
+lock-version = "1.0"
+created-by = "test"
+requires-python = "${requires}"
+[[packages]]
+name = "pydemo"
+version = "1.0.0"
+[[packages]]
+name = "backport"
+version = "1.0.0"
+marker = "python_version < '3.12'"
+`,
+					python,
+				),
+			);
+			const demo = "simple/pydemo/pydemo-1.0.0-py3-none-any.whl";
+			const backport = "simple/backport/backport-1.0.0-py3-none-any.whl";
+			expect(report.files.map((file) => file.path).toSorted()).toEqual(
+				included ? [backport, demo] : [demo],
+			);
+		},
+	);
+
 	it("supports per-plugin overrides built from reusable settings presets", async () => {
 		const strictNpm = Plugin.make({
 			id: "corp-npm",
@@ -660,5 +765,132 @@ describe("programmatic host with npm and PyPI plugins (no terminal)", () => {
 		expect.soft(lifecycle.filter((entry) => entry.startsWith("release:"))).toHaveLength(2);
 		// Every acquisition finishes before any release (resources outlive replan + downloads).
 		expect.soft(lifecycle.slice(0, 2)).toEqual(["acquire:1", "acquire:2"]);
+	});
+
+	it("surfaces unreadable cafile warnings from layerNpmrc through Host.bundle events and report", async () => {
+		const host = makeDefaultHost();
+		const network = buildMockNetwork(npmFixtures, pypiFixtures);
+		const missingCa = join(tempDir, "missing-ca.pem");
+		const npmrcPath = join(tempDir, ".npmrc");
+		await writeFile(npmrcPath, `registry=${NPM_MAIN}\ncafile=${missingCa}\n`, "utf8");
+
+		const seenTls: Array<{
+			readonly rejectUnauthorized: boolean;
+			readonly ca: readonly string[];
+		}> = [];
+		const layers = Layer.mergeAll(
+			NodeFileSystem.layer,
+			NodePath.layer,
+			NodeCrypto.layerDigest,
+			layerArchiver,
+			layerNpmrc,
+			Layer.succeed(Transport)({
+				layerFor: ({ tls }) => {
+					seenTls.push(tls);
+					return Layer.succeed(HttpClient.HttpClient)(network.client);
+				},
+				canProbeRoot: false,
+				readsEveryHeader: true,
+				failureVisibility: TransportFailureVisibility.Detailed,
+			}),
+		);
+
+		const events: Array<Host.BundleEvent> = [];
+		const report = await Effect.runPromise(
+			host
+				.bundle({
+					specs: ["demo@1.0.0"],
+					options: { npm: { registries: [NPM_MAIN], npmrc: npmrcPath, peer: false } },
+					replan: () => platformTargets([{ os: "linux", cpu: "x64" }]),
+					onEvent: (event) => events.push(event),
+					dryRun: true,
+				})
+				.pipe(Effect.provide(layers)),
+		);
+
+		const expectedMessage = `cafile ${missingCa} could not be read — continuing with this machine's trust store`;
+		const warningEvents = events.filter((event) => event.kind === "warning");
+
+		expect.soft(seenTls).toEqual([{ rejectUnauthorized: true, ca: [] }]);
+		expect
+			.soft(warningEvents)
+			.toEqual([{ kind: "warning", registration: "npm", message: expectedMessage }]);
+		expect
+			.soft(report.warnings)
+			.toEqual([{ kind: "warning", registration: "npm", message: expectedMessage }]);
+	});
+
+	it("redacts sensitive loader warnings and still emits trust warnings before a request failure", async () => {
+		const host = makeDefaultHost();
+		const network = buildMockNetwork(npmFixtures, pypiFixtures);
+		const trustWarning =
+			"cafile /etc/missing-ca.pem could not be read — continuing with this machine's trust store";
+		const secretWarning = "https://user:super-secret@npm-main.example/ca.pem failed";
+		let loads = 0;
+
+		const layers = Layer.mergeAll(
+			NodeFileSystem.layer,
+			NodePath.layer,
+			NodeCrypto.layerDigest,
+			layerArchiver,
+			Layer.succeed(Npmrc)({
+				load: () => {
+					loads += 1;
+					return Effect.succeed({
+						config: parseNpmrc(`registry=${NPM_MAIN}\n`, {}),
+						sources: [],
+						tls: strictTls,
+						warnings: [trustWarning, secretWarning],
+					});
+				},
+			}),
+			Layer.succeed(Transport)({
+				layerFor: () => Layer.succeed(HttpClient.HttpClient)(network.client),
+				canProbeRoot: false,
+				readsEveryHeader: true,
+				failureVisibility: TransportFailureVisibility.Detailed,
+			}),
+		);
+
+		const replanEvents: Array<Host.BundleEvent> = [];
+		const replanReport = await Effect.runPromise(
+			host
+				.bundle({
+					specs: ["demo@1.0.0"],
+					options: { npm: { peer: false } },
+					replan: () => platformTargets([{ os: "linux", cpu: "x64" }]),
+					onEvent: (event) => replanEvents.push(event),
+					dryRun: true,
+				})
+				.pipe(Effect.provide(layers)),
+		);
+
+		const expectedWarnings = [
+			{ kind: "warning", registration: "npm", message: trustWarning },
+			{ kind: "warning", registration: "npm", message: "<redacted>" },
+		];
+		expect.soft(loads).toBe(1);
+		expect
+			.soft(replanEvents.filter((event) => event.kind === "warning"))
+			.toEqual(expectedWarnings);
+		expect.soft(replanReport.warnings).toEqual(expectedWarnings);
+		expect.soft(JSON.stringify({ replanEvents, replanReport })).not.toContain("super-secret");
+
+		const failureEvents: Array<Host.BundleEvent> = [];
+		const error = await Effect.runPromise(
+			Effect.flip(
+				host.bundle({
+					specs: ["missing-pkg@1.0.0"],
+					onEvent: (event) => failureEvents.push(event),
+					dryRun: true,
+				}),
+			).pipe(Effect.provide(layers)),
+		);
+
+		expect.soft(error.code).toBe("resolution");
+		expect
+			.soft(failureEvents.filter((event) => event.kind === "warning"))
+			.toEqual(expectedWarnings);
+		expect.soft(failureEvents.at(-1)).toEqual({ kind: "error", error });
 	});
 });

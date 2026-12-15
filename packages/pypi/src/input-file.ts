@@ -43,7 +43,7 @@ export type PypiInputFileOptions = InputFileOptions & {
 const TOML_NAME_RE = /(?:\.toml|(?:^|[\\/])(?:uv|poetry|pdm)\.lock)$/i;
 
 /** What a lock of requirements pinned with `==` and `--hash` calls its tool. */
-const REQUIREMENTS_FORMAT = "requirements";
+export const REQUIREMENTS_FORMAT = "requirements";
 
 const readToml = (filePath: string, content: string): Record<string, unknown> | undefined => {
 	try {
@@ -176,17 +176,21 @@ const fromToml = (
 const fromLockfile = (
 	lockfile: LockedTree<PypiEdgeMetadata>,
 	options: PypiFileOptions,
-): InputFileResult<PypiEdgeMetadata> => ({
-	kind: InputFileKind.Lockfile,
-	specs: lockfile.roots.map((root) => ({
-		name: root.name,
-		selector: { _tag: "Exact", version: root.version },
-		raw: `${root.name}==${root.version}`,
-	})),
-	warnings: lockfile.warnings,
-	lockfile,
-	...withSettings(options),
-});
+): InputFileResult<PypiEdgeMetadata> => {
+	const file = withSettings(options);
+	return {
+		kind: InputFileKind.Lockfile,
+		specs: lockfile.roots.map((root) => ({
+			name: root.name,
+			selector: { _tag: "Exact", version: root.version },
+			raw: `${root.name}==${root.version}`,
+		})),
+		warnings: lockfile.warnings,
+		// A host can receive the tree alone. The command also reads settings from the file.
+		lockfile: { ...lockfile, ...file },
+		...file,
+	};
+};
 
 const withSettings = (options: PypiFileOptions): { readonly settings?: unknown } => {
 	const settings = settingsOf(options);

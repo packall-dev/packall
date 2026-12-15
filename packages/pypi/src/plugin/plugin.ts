@@ -5,36 +5,41 @@ import * as Layer from "effect/Layer";
 import * as Result from "effect/Result";
 import type { StandardSchemaV1 } from "effect/StandardSchema";
 
+import type { LockedTree } from "@packall/core";
 import { strictTls } from "@packall/core";
 import { Plugin, Setting, Transport } from "@packall/plugin";
 import manifest from "../../package.json" with { type: "json" };
 import { PypiEcosystem } from "../ecosystem.js";
+import { REQUIREMENTS_FORMAT } from "../input-file.js";
 import type { PythonTarget } from "../python.js";
 import { parsePythonTargets, PYTHON_VERSIONS } from "../python.js";
-import { make, normalizeIndex } from "../registry.js";
+import { DEFAULT_INDEX, indexUrlProblem, make, normalizeIndex } from "../registry.js";
+import { PypiFileSettings } from "../settings.js";
+
+function lockOptions(lockfile: LockedTree | undefined) {
+	if (!lockfile) return;
+	const settings = "settings" in lockfile ? lockfile.settings : undefined;
+	if (settings !== undefined && !(settings instanceof PypiFileSettings))
+		throw new TypeError("Unrecognized PyPI lock settings");
+	if (lockfile.format === REQUIREMENTS_FORMAT && !settings?.options.hashes?.size)
+		throw new TypeError("Missing hashes for locked requirements");
+	return settings?.options;
+}
 
 const indexUrlSchema: StandardSchemaV1<string, string> = {
 	"~standard": {
 		version: 1,
 		vendor: "@packall/pypi",
 		validate: (value) => {
-			if (typeof value !== "string" || !URL.canParse(value)) {
-				return {
-					issues: [{ message: "Expected an http or https Simple API index URL" }],
-				};
+			if (typeof value === "string") {
+				const problem = indexUrlProblem(value);
+				if (!problem) return { value: normalizeIndex(value) };
+				if (problem === "credentials")
+					return {
+						issues: [{ message: "Credentials in an index URL are not supported" }],
+					};
 			}
-			const url = new URL(value);
-			if (url.protocol !== "http:" && url.protocol !== "https:") {
-				return {
-					issues: [{ message: "Expected an http or https Simple API index URL" }],
-				};
-			}
-			if (url.username !== "" || url.password !== "") {
-				return {
-					issues: [{ message: "Credentials in an index URL are not supported" }],
-				};
-			}
-			return { value: normalizeIndex(value) };
+			return { issues: [{ message: "Expected an http or https Simple API index URL" }] };
 		},
 	},
 };
@@ -76,7 +81,7 @@ export const pypiSettings = {
 	indexes: Setting.Array(Setting.String.pipe(Setting.withSchema(indexUrlSchema))).pipe(
 		Setting.withDefault([]),
 		Setting.withDescription(
-			"Simple API index URLs to ask in order; defaults to https://pypi.org/simple/",
+			`Simple API index URLs to ask in order. Defaults to ${DEFAULT_INDEX}`,
 		),
 	),
 	python: Setting.Array(Setting.String).pipe(
@@ -108,8 +113,9 @@ export const pypiPlugin = Plugin.make({
 	examples: ["requests==2.32.3", "numpy==2.2.6"],
 	harness: ["prod", "platforms", "requestTimeoutMs", "retries", "registryFallback"],
 	settings: pypiSettings,
-	rules: ({ harness, settings }) =>
+	rules: ({ harness, settings, lockfile }) =>
 		new PypiEcosystem({
+			...lockOptions(lockfile),
 			python:
 				settings.python !== undefined && settings.python.length > 0
 					? settings.python

@@ -150,6 +150,7 @@ const prepareInputs = <R>(
 	{ report, options }: ReturnType<Evaluate>,
 	log: Reporter,
 	harness: HarnessOptions,
+	lockfile: LockedTree | undefined,
 ) =>
 	Effect.gen(function* () {
 		const engines = new Map<string, { rules: Ecosystem; plugin: Engine<R>; inputs: Inputs }>();
@@ -189,7 +190,9 @@ const prepareInputs = <R>(
 					),
 				});
 			} else {
-				const rules = plugin.rules(inputs);
+				const rules = plugin.rules(
+					group.lockfile && lockfile ? Object.freeze({ ...inputs, lockfile }) : inputs,
+				);
 				engines.set(name, {
 					rules: registeredRules(name, rules),
 					plugin,
@@ -225,6 +228,7 @@ const select = <R>(
 			proposal,
 			log,
 			harness,
+			input.lockfile,
 		);
 		const parsed = new Map<number, PackageSpec>();
 		const specs = report.routes.map((route) => {
@@ -263,19 +267,17 @@ type Selection<R> = Effect.Success<ReturnType<typeof select<R>>>;
 const openRegistries = <R>(
 	{ actual, engines }: Selection<R>,
 	cache: Map<string, Registry.Service>,
+	log: Reporter,
 ) =>
 	Effect.gen(function* () {
 		for (const group of actual.groups) {
 			const name = group.registration;
 			const engine = engines.get(name);
 			if (!engine || !group.used || cache.has(name)) continue;
-			const backend = yield* engine.plugin
-				.registry(engine.inputs)
-				.pipe(
-					Effect.mapError(
-						() => new BundleError({ code: "registry", registration: name }),
-					),
-				);
+			const backend = yield* engine.plugin.registry(engine.inputs).pipe(
+				Effect.provide(layerCallbackProgress((event) => log.progress(event, name))),
+				Effect.mapError(() => new BundleError({ code: "registry", registration: name })),
+			);
 			cache.set(name, backend);
 		}
 	});
@@ -291,7 +293,7 @@ const resolveEngines = <R>(
 	Effect.gen(function* () {
 		const { engines, actual, parsed, harness } = selection;
 		if (!parsed.size && !request.lockfile) return;
-		yield* openRegistries(selection, cache);
+		yield* openRegistries(selection, cache, log);
 		const first = engines.values().next().value;
 		if (!first || !actual.default)
 			return yield* Effect.fail(new BundleError({ code: "input" }));

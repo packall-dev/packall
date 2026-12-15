@@ -107,6 +107,13 @@ export type PypiRegistryService = Omit<
 	) => Effect.Effect<BuildRequirements, BundlerError>;
 };
 
+export function indexUrlProblem(value: string) {
+	if (!URL.canParse(value)) return "invalid";
+	const url = new URL(value);
+	if (url.protocol !== "http:" && url.protocol !== "https:") return "invalid";
+	return url.username || url.password ? "credentials" : undefined;
+}
+
 /** Appends a trailing slash when missing so the project name can be appended. */
 export const normalizeIndex = (index: string): string =>
 	index.endsWith("/") ? index : `${index}/`;

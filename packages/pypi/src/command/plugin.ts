@@ -17,7 +17,7 @@ import { PypiEcosystem } from "../ecosystem.js";
 import { LockfileFormat } from "../enums/lockfile-format.js";
 import type { PythonTarget } from "../python.js";
 import { parsePythonTargets, PYTHON_VERSIONS, pythonTargetsAdmitted } from "../python.js";
-import { layer, normalizeIndex } from "../registry.js";
+import { indexUrlProblem, layer, normalizeIndex } from "../registry.js";
 import type { PypiFileOptions } from "../settings.js";
 import { PypiFileSettings } from "../settings.js";
 import { isWheelPlatformTag } from "../wheel-tags.js";
@@ -121,18 +121,15 @@ const fileWarnings = (
 	];
 };
 
-const isIndexUrl = (value: string): boolean =>
-	URL.canParse(value) && ["http:", "https:"].includes(new URL(value).protocol);
-
 /** How `value` is listed among the refused ones, or nothing for an index URL the backend can ask. */
 const refusalOf = (value: string): ReadonlyArray<string> => {
+	const problem = indexUrlProblem(value);
+	if (!problem) return [];
 	// Listed without any credentials it holds, which the terminal must never show.
 	const shown = redactCredentials(value);
-	if (!isIndexUrl(value)) return [`    ${shown}`];
-	const url = new URL(value);
-	return url.username === "" && url.password === ""
-		? []
-		: [`    ${shown}: credentials in an index URL are not supported yet`];
+	return problem === "credentials"
+		? [`    ${shown}: credentials in an index URL are not supported yet`]
+		: [`    ${shown}`];
 };
 
 /**

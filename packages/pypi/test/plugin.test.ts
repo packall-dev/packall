@@ -35,6 +35,9 @@ describe("@packall/pypi/plugin", () => {
 		expect
 			.soft(pypiPlugin.metadata.options.map((option) => option.option))
 			.toEqual(["indexes", "python", "sdist"]);
+		expect(
+			pypiPlugin.metadata.options.find((option) => option.name === "indexes")?.description,
+		).toContain(DEFAULT_INDEX);
 		expectTypeOf<Plugin.Requirements<typeof pypiPlugin>>().toEqualTypeOf<
 			Transport | Digest.Digest | Scope.Scope
 		>();
@@ -73,7 +76,20 @@ describe("@packall/pypi/plugin", () => {
 		expect.soft(originalDecoded.sdist).toBe(true);
 	});
 
-	it("rejects invalid index URLs, embedded credentials and unknown Python targets", async () => {
+	it.each(["not a URL", "file:///tmp/simple/", "ftp://mirror.example/"])(
+		"rejects %s as a Simple API index",
+		async (index) => {
+			const error = await Effect.runPromise(
+				Effect.flip(Setting.decode(pypiSettings, { indexes: [index] })),
+			);
+			expect(error).toMatchObject({
+				_tag: "SettingInputError",
+				issues: [{ path: ["indexes", 0] }],
+			});
+		},
+	);
+
+	it("rejects embedded credentials and unknown Python targets", async () => {
 		const withCredentials = await Effect.runPromise(
 			Effect.flip(
 				Setting.decode(pypiSettings, {

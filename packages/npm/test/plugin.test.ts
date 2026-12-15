@@ -10,6 +10,7 @@ import { describe, expect, expectTypeOf, it } from "vitest";
 
 import {
 	allPlatforms,
+	makeProgressCollector,
 	platformTargets,
 	strictTls,
 	TransportFailureVisibility,
@@ -248,5 +249,49 @@ describe("@packall/npm/plugin", () => {
 		expect.soft(seenAuth).toEqual(["Bearer tok-123", "Bearer tok-123"]);
 		expect.soft(bytes).toEqual(new Uint8Array([1, 2, 3]));
 		expect.soft(emptyNpmrc.entries.size).toBe(0);
+	});
+
+	it("emits Npmrc loader warnings through Progress when present", async () => {
+		const warning =
+			"cafile /missing/ca.pem could not be read — continuing with this machine's trust store";
+		const settings = await Effect.runPromise(Setting.decode(npmSettings, undefined));
+		const client = HttpClient.make((request) =>
+			Effect.succeed(HttpClientResponse.fromWeb(request, new Response("{}"))),
+		);
+
+		const events = await Effect.runPromise(
+			Effect.gen(function* () {
+				const collector = yield* makeProgressCollector;
+				yield* npmPlugin
+					.registry({ harness: defaultHarness, settings })
+					.pipe(Effect.provide(collector.layer));
+				return yield* collector.events;
+			}).pipe(
+				Effect.scoped,
+				Effect.provide(
+					Layer.mergeAll(
+						FileSystem.layerNoop({}),
+						Path.layer,
+						Layer.succeed(PluginNpmrc)({
+							load: () =>
+								Effect.succeed({
+									config: emptyNpmrc,
+									sources: [],
+									tls: strictTls,
+									warnings: [warning],
+								}),
+						}),
+						Layer.succeed(Transport)({
+							layerFor: () => Layer.succeed(HttpClient.HttpClient)(client),
+							canProbeRoot: false,
+							readsEveryHeader: false,
+							failureVisibility: TransportFailureVisibility.Opaque,
+						}),
+					),
+				),
+			),
+		);
+
+		expect(events).toEqual([{ _tag: "Warning", message: warning }]);
 	});
 });

@@ -169,7 +169,9 @@ cancelled results.
 
 You can pass a bundle request directly to `inspect`. It accounts for a parsed lockfile
 and the planning step that `replan` needs without running the callback. On a second
-pass the final report keeps the settled warnings and one policy warning per feature.
+pass the final report keeps the settled warnings, one policy warning per feature
+and warnings from opening cached registries. For example, an unreadable npm
+`cafile` triggers one warning before any request, even if that request fails.
 
 Use plain data for secret settings. The host checks serialized and decoded values,
 including nested arrays and plain records. It rejects accessors, cycles, functions,
@@ -247,10 +249,41 @@ const report = await Effect.runPromise(
 );
 ```
 
-Pass a parsed `LockedTree` in `lockfile` (for example from `parseLockfile` in `@packall/npm` or
-`new PypiEcosystem().readInputFile` in `@packall/pypi`) for a locked run, or pass `overrides` to
-`Host.make` using `npmSettings` and `pypiSettings` presets to swap defaults while keeping each
-registration's name, aliases and experimental policy.
+To change defaults, pass `overrides` to `Host.make` using the `npmSettings` and `pypiSettings`
+presets. Each registration keeps its name, aliases and experimental policy.
+
+### Plan a locked run
+
+For npm, pass the tree from `parseLockfile` in `@packall/npm` as `lockfile`. For PyPI,
+select `ecosystem: "pypi"` because the host above defaults to npm. Pass the tree returned
+by the reader intact. It carries the file's interpreter constraints and any pinned hashes.
+
+```ts
+import { readFile } from "node:fs/promises";
+import * as Result from "effect/Result";
+import { PypiEcosystem } from "@packall/pypi";
+
+const path = "pylock.toml";
+const read = Result.getOrThrow(
+	new PypiEcosystem().readInputFile(path, await readFile(path, "utf8"), {}),
+);
+if (!read.lockfile) throw new Error(`Expected a lock in ${path}`);
+
+const plan = await Effect.runPromise(
+	host
+		.bundle({
+			ecosystem: "pypi",
+			experimental: ["pypi"],
+			lockfile: read.lockfile,
+			dryRun: true,
+		})
+		.pipe(Effect.provide(services)),
+);
+```
+
+The same call accepts a fully pinned and hashed `requirements.txt`. Setting
+`options.pypi.python` overrides the interpreters inferred from `requires-python`.
+The selected files still have to match the hashes for the target.
 
 ## Supply the layers
 

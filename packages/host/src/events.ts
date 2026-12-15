@@ -77,6 +77,7 @@ export type BundleEvent =
 
 export function reporter(onEvent?: (event: BundleEvent) => void) {
 	const warnings: Extract<BundleEvent, { kind: "warning" }>[] = [];
+	const runWarnings: Extract<BundleEvent, { kind: "warning" }>[] = [];
 	const secrets = secretValues();
 	const warned = new Set<string>();
 	function redact(value: string) {
@@ -110,9 +111,15 @@ export function reporter(onEvent?: (event: BundleEvent) => void) {
 			.map(markdownBlock)
 			.join("");
 	}
-	function notify(event: Extract<BundleEvent, { kind: "progress" | "warning" }>) {
+	function notify(
+		event: Extract<BundleEvent, { kind: "progress" | "warning" }>,
+		persist = false,
+	) {
 		const safe = { ...event, message: redact(event.message) };
-		if (safe.kind === "warning") warnings.push(safe);
+		if (safe.kind === "warning") {
+			warnings.push(safe);
+			if (persist) runWarnings.push(safe);
+		}
 		onEvent?.(safe);
 	}
 	function policy(diagnostics: readonly Diagnostic[]) {
@@ -120,19 +127,24 @@ export function reporter(onEvent?: (event: BundleEvent) => void) {
 			const key = JSON.stringify(diagnostic);
 			if (diagnostic.severity === "error" || warned.has(key)) continue;
 			warned.add(key);
-			notify({ kind: "warning", message: diagnostic.code, diagnostic });
+			notify({ kind: "warning", message: diagnostic.code, diagnostic }, true);
 		}
 	}
-	function progress(event: ProgressEvent) {
-		if (event._tag === "Warning") notify({ kind: "warning", message: event.message });
-		else if ("phase" in event)
-			notify({ kind: "progress", phase: event.phase, message: event._tag });
-		else
-			notify({
-				kind: "progress",
-				registration: "ecosystem" in event ? event.ecosystem : undefined,
-				message: event._tag,
-			});
+	function progress(event: ProgressEvent, registry?: string) {
+		if (event._tag === "Warning") {
+			// Cached registries do not repeat their startup warnings on a replan.
+			notify(
+				{ kind: "warning", registration: registry, message: event.message },
+				registry !== undefined,
+			);
+			return;
+		}
+		notify({
+			kind: "progress",
+			registration: registry ?? ("ecosystem" in event ? event.ecosystem : undefined),
+			...("phase" in event ? { phase: event.phase } : {}),
+			message: event._tag,
+		});
 	}
 	function resolution(messages: readonly ResolutionWarning[] = []) {
 		for (const { message } of messages) notify({ kind: "warning", message });
@@ -150,9 +162,8 @@ export function reporter(onEvent?: (event: BundleEvent) => void) {
 		return safe;
 	}
 	function beginNextPass() {
-		const policyWarnings = warnings.filter((warning) => warning.diagnostic !== undefined);
 		warnings.length = 0;
-		warnings.push(...policyWarnings);
+		warnings.push(...runWarnings);
 	}
 	return {
 		warnings,

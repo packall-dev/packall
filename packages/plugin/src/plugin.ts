@@ -1,7 +1,7 @@
 import type * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 
-import type { Ecosystem, Inventory, Registry } from "@packall/core";
+import type { Ecosystem, Inventory, LockedTree, Registry } from "@packall/core";
 import type { Details } from "./metadata.js";
 import { detailsOf, settingsOf } from "./metadata.js";
 import type { RunInputs } from "./run-inputs.js";
@@ -44,11 +44,12 @@ export type Preparation<R = never> =
 	| AsyncGenerator<Notice, Inventory>;
 
 /**
- * Parsing can use the rules before the host opens a registry.
+ * Parsing can use the rules before the host opens a registry. Only the rules
+ * for the registration that owns a lock receive its parsed tree.
  * @since next
  */
 export type Engine<Inputs, R> = {
-	readonly rules: (inputs: Inputs) => Ecosystem;
+	readonly rules: (inputs: Inputs & { readonly lockfile?: LockedTree }) => Ecosystem;
 	readonly registry: (inputs: Inputs) => Effect.Effect<Registry.Service, Error, R>;
 	readonly prepareBundle?: never;
 };

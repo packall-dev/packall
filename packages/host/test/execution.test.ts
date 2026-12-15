@@ -125,6 +125,37 @@ describe("host.bundle", () => {
 		expect(unused.registry).not.toHaveBeenCalled();
 	});
 
+	it("passes a parsed lock only to the selected registration's rules", async () => {
+		const other = engine();
+		const owner = engine();
+		const host = Host.make({
+			toolVersion,
+			default: "one",
+			plugins: [
+				["one", other.plugin],
+				["two", owner.plugin, { aliases: ["second"] }],
+			],
+		});
+		const lockfile = {
+			format: "fixture",
+			lockfileVersion: "1",
+			path: "lock",
+			packages: new Map(),
+			roots: [],
+			warnings: [],
+			incomplete: [],
+		};
+		await Effect.runPromise(
+			host.bundle({ ...dry, ecosystem: "second", specs: ["one:demo"], lockfile }),
+		);
+		expect(owner.rules).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ lockfile }));
+		for (const hook of [other.rules, other.registry, owner.registry]) {
+			expect(hook).toHaveBeenCalledExactlyOnceWith(
+				expect.not.objectContaining({ lockfile: expect.anything() }),
+			);
+		}
+	});
+
 	it("rejects malformed parsed locks before starting either backend", () =>
 		temp(async (outDir) => {
 			const source = engine();
