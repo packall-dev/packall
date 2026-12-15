@@ -7,7 +7,13 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { Flags } from "../src/features/docs/flags";
-import { defaultEdition, SEMVER_RE, versionAnchor } from "../src/features/docs/versions";
+import {
+	compareVersions,
+	defaultEdition,
+	isStableVersion,
+	SEMVER_RE,
+	versionAnchor,
+} from "../src/features/docs/versions";
 
 const groups = ["input", "output", "selection", "registry", "other"] as const;
 
@@ -120,6 +126,42 @@ function prepareCapture(webRoot: string, pkg: string) {
 	return { source, target, version, released };
 }
 
+function captureConfigSchema(webRoot: string, version: string) {
+	const root = resolve(webRoot, "../..");
+	const pre = join(root, ".changeset/pre.json");
+	// In pre mode the manifest on next still names the previous stable release.
+	if (
+		isStableVersion(version) &&
+		existsSync(pre) &&
+		JSON.parse(readFileSync(pre, "utf8")).mode === "pre"
+	) {
+		throw new Error("Cannot capture a stable CLI schema in Changesets pre mode");
+	}
+	const schema = readFileSync(join(root, "packages/cli/packall.config.schema.json"));
+	if (JSON.parse(schema.toString()).$schema !== "https://json-schema.org/draft/2020-12/schema") {
+		throw new Error("Expected the built CLI configuration schema");
+	}
+	const schemas = join(webRoot, "public/schemas");
+	const exact = join(schemas, version, "config.json");
+	if (existsSync(exact)) {
+		if (!readFileSync(exact).equals(schema)) {
+			throw new Error(`Refusing to overwrite schemas/${version}/config.json`);
+		}
+	} else {
+		mkdirSync(dirname(exact), { recursive: true });
+		writeFileSync(exact, schema, { flag: "wx" });
+	}
+
+	if (!isStableVersion(version)) return;
+	const newer = readdirSync(schemas).some(
+		(name) => isStableVersion(name) && compareVersions(name, version) < 0,
+	);
+	if (newer) return;
+	const latest = join(schemas, "latest/config.json");
+	mkdirSync(dirname(latest), { recursive: true });
+	writeFileSync(latest, schema);
+}
+
 export function captureDocs(webRoot: string, pkg: string): string {
 	const { source, target, version, released } = prepareCapture(webRoot, pkg);
 	const files = readdirSync(source, { recursive: true, encoding: "utf8" }).flatMap((relative) => {
@@ -157,6 +199,7 @@ export function captureDocs(webRoot: string, pkg: string): string {
 		...(pages ? { pages } : {}),
 	};
 
+	if (pkg === "cli") captureConfigSchema(webRoot, version);
 	mkdirSync(target, { recursive: true });
 	writeFileSync(join(target, "meta.json"), JSON.stringify(frozenMeta) + "\n");
 	for (const { relative, data } of files) {

@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -79,10 +80,16 @@ try {
 		const manifest = JSON.parse(readFileSync(join(installed, "package.json"), "utf8"));
 		const commands = Object.entries(manifest.bin ?? {});
 
-		// Every entry point but the commands, which run when loaded.
+		// Commands run when loaded. Check them and the schema together below.
 		const entryFiles = new Set(commands.map(([, entry]) => entry));
+		const schemaPath = "./packall.config.schema.json";
 		const specifiers = Object.entries(manifest.exports)
-			.filter(([subpath, target]) => subpath !== "./package.json" && !entryFiles.has(target))
+			.filter(
+				([subpath, target]) =>
+					subpath !== "./package.json" &&
+					subpath !== schemaPath &&
+					!entryFiles.has(target),
+			)
 			.map(([subpath]) => join(packageName, subpath).replaceAll("\\", "/"));
 		writeFileSync(
 			join(project, "imports.mjs"),
@@ -104,6 +111,15 @@ try {
 		}
 
 		for (const [command, entry] of commands) {
+			if (command === "packall") {
+				const require = createRequire(join(project, "package.json"));
+				const file = require.resolve(packageName + schemaPath.slice(1));
+				const schema = run("node", [join(installed, entry), "config", "schema"], project);
+				if (!readFileSync(file).equals(Buffer.from(schema))) {
+					throw new Error("Packed schema differs from `packall config schema`");
+				}
+				process.stdout.write("packed schema matches packall config schema\n");
+			}
 			const output = run("node", [join(installed, entry), "--version"], project);
 			if (!output.includes(manifest.version)) {
 				throw new Error(

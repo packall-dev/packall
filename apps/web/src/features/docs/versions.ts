@@ -69,6 +69,11 @@ function parseSemver(version: string): SemverParts | undefined {
 	};
 }
 
+export function isStableVersion(version: string): boolean {
+	const parsed = parseSemver(version);
+	return parsed !== undefined && parsed.prerelease === undefined;
+}
+
 function compareIdentifier(partA: string, partB: string): number {
 	const numA = /^\d+$/.test(partA);
 	const numB = /^\d+$/.test(partB);

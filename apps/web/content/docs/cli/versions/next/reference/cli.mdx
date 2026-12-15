@@ -63,6 +63,17 @@ never fetches the schema. To bundle the npm package named `config`, use `packall
 For a fixed command, call [`host.configSchema()`](/docs/host/versions/next#resolve-configuration)
 on a host with the same registrations.
 
+For the stock npm and PyPI command, you can also copy `packall.config.schema.json`
+from the root of the installed `@packall/cli` package. It contains the same bytes as
+`packall config schema`. In a project with a local install, use
+`"$schema": "./node_modules/@packall/cli/packall.config.schema.json"` from the project root.
+
+For releases that include the schema, set `$schema` to
+`https://packall.vercel.app/schemas/<version>/config.json`. Replace `<version>` with
+the exact CLI version from `packall --version` without the leading `v`. That file stays
+fixed. Use `https://packall.vercel.app/schemas/latest/config.json` only if you want
+your editor to follow the newest stable CLI release.
+
 Plugin options below also have [qualified spellings](/docs/guides/ecosystems#choose-a-default).
 Use `packall plugin show npm` to see the names for the installed implementation.
 
