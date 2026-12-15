@@ -3,10 +3,29 @@
 	"extends": ["//"],
 	"tasks": {
 		"check": {
+			"dependsOn": ["$TURBO_EXTENDS$", "icons:gen"],
 			"inputs": ["$TURBO_EXTENDS$", "scripts/**", "content/**"]
 		},
 		"test": {
+			"dependsOn": ["$TURBO_EXTENDS$", "icons:gen"],
 			"inputs": ["$TURBO_EXTENDS$", "scripts/**", "content/**"]
+		},
+		"icons:gen": {
+			"cache": false,
+			"inputs": [
+				"scripts/icons/**",
+				"src/configs/app.config.ts",
+				"package.json",
+				"$TURBO_ROOT$/packages/npm/package.json",
+				"$TURBO_ROOT$/packages/pypi/package.json",
+				"$TURBO_ROOT$/packages/plugin/src/**",
+				"$TURBO_ROOT$/packages/plugin/package.json"
+			],
+			"outputs": [
+				"generated/runner-icons.json",
+				"public/runner-icons/**",
+				"public/third-party-notices.txt"
+			]
 		},
 		"docs:gen": {
 			"dependsOn": ["^build"],
@@ -19,7 +38,7 @@
 			"outputs": ["public/link-previews/**"]
 		},
 		"dev": {
-			"dependsOn": ["^build", "docs:gen", "previews:gen"],
+			"dependsOn": ["^build", "docs:gen", "previews:gen", "icons:gen"],
 			"env": [
 				"ENV_STYLES_ENV",
 				"VERCEL",
@@ -32,7 +51,7 @@
 			]
 		},
 		"build": {
-			"dependsOn": ["^build", "docs:gen", "previews:gen"],
+			"dependsOn": ["^build", "docs:gen", "previews:gen", "icons:gen"],
 			"env": [
 				"ENV_STYLES_ENV",
 				"VERCEL",
@@ -49,6 +68,8 @@
 				"CHANGELOG.md",
 				"$TURBO_ROOT$/packages/*/CHANGELOG.md",
 				"public/**",
+				"!public/runner-icons/**",
+				"!public/third-party-notices.txt",
 				"@types/**",
 				"components.json"
 			],

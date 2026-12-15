@@ -5,6 +5,17 @@ import * as Schema from "effect/Schema";
 import type { HarnessOptions } from "./run-inputs.js";
 import * as Setting from "./setting.js";
 
+const CatalogIdSchema = Schema.TemplateLiteral([Schema.String, ":", Schema.String]).check(
+	Schema.isPattern(/^[a-z0-9]+(?:-[a-z0-9]+)*:[a-z0-9]+(?:-[a-z0-9]+)*$/),
+);
+const DisplaySchema = Schema.Struct({
+	icon: Schema.optionalKey(
+		Schema.Union([Schema.Literals(["package", "boxes"]), CatalogIdSchema]),
+	),
+	color: Schema.optionalKey(Schema.Literals(["red", "blue"])),
+});
+const validDisplay = Schema.is(DisplaySchema);
+
 type Feature = {
 	/** Local to the implementation. The host qualifies it with the registration name. */
 	readonly id: string;
@@ -22,6 +33,8 @@ export type Details = {
 	readonly id: string;
 	readonly version: string;
 	readonly description: string;
+	/** Optional discovery hints. Hosts choose local artwork and colors and can ignore either hint. */
+	readonly display?: typeof DisplaySchema.Type;
 	/** A public HTTP or HTTPS URL without credentials. */
 	readonly documentation?: string;
 	readonly examples?: readonly string[];
@@ -111,6 +124,38 @@ function publicLink(value: string) {
 	return url.username === "" && url.password === "";
 }
 
+function displayOf(details: Details): Details["display"] {
+	if (!("display" in details)) return;
+	const field = Object.getOwnPropertyDescriptor(details, "display");
+	if (!field || !("value" in field)) throw new TypeError("Expected an own display value");
+	return field.value === undefined ? undefined : parseDisplay(field.value);
+}
+
+/**
+ * Read a display record from a manifest without loading plugin code. Returns a
+ * frozen copy. Invalid fields and malformed Iconify IDs throw a TypeError.
+ * Hosts decide which artwork is available for a well-formed ID.
+ * @since next
+ */
+export function parseDisplay(display: unknown): typeof DisplaySchema.Type {
+	if (typeof display !== "object" || display === null)
+		throw new TypeError("Expected a display record");
+	const prototype = Object.getPrototypeOf(display);
+	if (prototype !== Object.prototype && prototype !== null)
+		throw new TypeError("Expected a plain display record");
+
+	const snapshot: Record<string, unknown> = {};
+	for (const key of Reflect.ownKeys(display)) {
+		if (key !== "icon" && key !== "color") throw new TypeError("Unknown display field");
+		const property = Object.getOwnPropertyDescriptor(display, key);
+		if (!property?.enumerable || !("value" in property))
+			throw new TypeError("Expected display data");
+		snapshot[key] = property.value;
+	}
+	if (!validDisplay(snapshot)) throw new TypeError("Invalid display icon or color");
+	return Object.freeze(snapshot);
+}
+
 export function detailsOf(details: Details, settings: Setting.Fields, kind: "engine" | "manager") {
 	const { id, version, description, documentation } = details;
 	validateId(id, "implementation ID");
@@ -121,6 +166,7 @@ export function detailsOf(details: Details, settings: Setting.Fields, kind: "eng
 			`Expected an HTTP or HTTPS documentation URL without credentials for "${id}"`,
 		);
 	}
+	const display = displayOf(details);
 	const capabilities = list(details.capabilities, "capabilities");
 	for (const name of capabilities) validateId(name, "capability");
 	const harness = list(details.harness, "harness options");
@@ -136,6 +182,7 @@ export function detailsOf(details: Details, settings: Setting.Fields, kind: "eng
 		version,
 		description,
 		kind,
+		...(display === undefined ? {} : { display }),
 		...(documentation === undefined ? {} : { documentation }),
 		examples: list(details.examples, "examples"),
 		capabilities,

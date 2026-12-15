@@ -118,6 +118,7 @@ export const pypiSettings = {
  * @since next
  */
 export const pypiPlugin = Plugin.make({
+	display: Plugin.parseDisplay(manifest.packall.display),
 	id: PypiEcosystem.id,
 	version: manifest.version,
 	description: "Bundle Python packages from PyPI Simple API indexes",

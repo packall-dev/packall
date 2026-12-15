@@ -33,6 +33,7 @@ describe("@packall/npm/plugin", () => {
 	it("exposes static discovery metadata and the expected service requirements", () => {
 		expect.soft(Plugin.isPlugin(npmPlugin)).toBe(true);
 		expect.soft(npmPlugin.metadata).toMatchObject({
+			display: { icon: "package", color: "red" },
 			id: "npm",
 			kind: "engine",
 			examples: ["lodash", "react@18.2.0", "@babel/core@^7", "typescript@next"],

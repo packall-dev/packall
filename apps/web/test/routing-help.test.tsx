@@ -1,7 +1,8 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
 
-import { descriptors } from "@packall/cli";
+import { bundleCommandInput, descriptors } from "@packall/cli";
+import { displays } from "../scripts/icons/registrations";
 import { defaultValues, flagEntries } from "../src/features/runner/command";
 import { ConfigurePanel } from "../src/features/runner/configure-panel";
 import { CommandBlock, WorkspaceDetails } from "../src/features/runner/context-rail";
@@ -38,6 +39,27 @@ it("names Bash in the command heading and the copy button's accessible label", (
 	);
 	expect(html).toContain("Bash command</h2>");
 	expect(html).toContain('aria-label="Copy the Bash command"');
+});
+
+it("keeps icon discovery in sync with the command's ecosystems", () => {
+	const ids = bundleCommandInput.ecosystems.map((plugin) => plugin.id);
+	expect(Object.keys(displays).toSorted()).toEqual(ids.toSorted());
+});
+
+it.each([
+	["optional", "npm", "lucide-package", "text-red-800 dark:text-red-300"],
+	["python", "PyPI", "/runner-icons/", "text-blue-800 dark:text-blue-300"],
+] as const)("shows the owner of --%s in both themes", (key, label, icon, color) => {
+	const html = renderToStaticMarkup(
+		<TooltipProvider>
+			<ControlRow descriptor={descriptors[key]} isDisabled={false} isInactive={false}>
+				<input />
+			</ControlRow>
+		</TooltipProvider>,
+	);
+	expect(html).toContain(icon);
+	expect(html).toContain(color);
+	expect(html).toContain(`${label}</span>`);
 });
 
 it("marks the routed flags only", () => {
