@@ -139,9 +139,15 @@ export const sharedFlagsFor = (sharedDescriptors: SharedDescriptors) =>
 		yes: booleanFlag(sharedDescriptors.yes),
 	}) satisfies Record<keyof SharedDescriptors, Flag.Flag<unknown>>;
 
-export const configurationFlags = () => ({
+export const configSourceFlags = () => ({
 	config: textOptionalFlag(configDescriptors.config),
 	noConfig: booleanFlag(configDescriptors.noConfig),
+});
+
+export const configurationFlags = () => ({
+	...configSourceFlags(),
+	printConfig: booleanFlag(configDescriptors.printConfig),
+	saveConfig: textOptionalFlag(configDescriptors.saveConfig),
 });
 
 /** The parsers for `--experimental` and `--experimental-strict`, under the same keys. */

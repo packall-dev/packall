@@ -354,7 +354,7 @@ const rerunLines = (echo: CommandEcho | undefined, tty: Tty.Service): ReadonlyAr
 	}
 	const lines = [
 		echo.repeatOriginal
-			? "  The experimental selectors cannot be repeated safely."
+			? "  An argument cannot be repeated safely."
 			: "  An argument needs shell-specific quoting.",
 		"  Re-run your original command without --dry-run, keeping the same options.",
 	];

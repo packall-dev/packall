@@ -3,13 +3,13 @@ import * as Option from "effect/Option";
 
 import type { ConfigError, ConfigIssue } from "../config-files.js";
 import type { Parsed, Surface } from "./command.js";
+import { safeConfigText } from "./config-output.js";
 import type { Config } from "./config.js";
-import { redactCredentials } from "./format.js";
 import { selectorsOf } from "./input/experimental.js";
 import { InputError } from "./input/input-error.js";
 import { settingHint, type BundleCommandInput } from "./plugin.js";
 import { routeFlags } from "./settings.js";
-import { isPortableArgument, relativeToCwd, settingArguments } from "./summary.js";
+import { relativeToCwd, settingArguments } from "./summary.js";
 import type { Tty } from "./tty.js";
 
 type RoutedFlags = Effect.Success<ReturnType<typeof routeFlags>>;
@@ -40,7 +40,8 @@ function explain(error: ConfigError, command: BundleCommandInput<unknown>, flags
 function echoFlags(parsed: Parsed, flags: RoutedFlags, tty: Tty.Service, companion = false) {
 	const configPath = Option.getOrUndefined(parsed.config);
 	const echo: string[] = [];
-	if (configPath !== undefined) echo.push("--config", relativeToCwd(configPath, tty));
+	if (configPath !== undefined)
+		echo.push(...settingArguments("config", configPath, (item) => relativeToCwd(item, tty)));
 	if (parsed.noConfig) echo.push("--no-config");
 	if (Option.contains(parsed.prod, false)) echo.push("--no-prod");
 	if (Option.contains(parsed.registryFallback, false)) echo.push("--no-registry-fallback");
@@ -48,15 +49,17 @@ function echoFlags(parsed: Parsed, flags: RoutedFlags, tty: Tty.Service, compani
 		echo.push("--experimental-policy", parsed.experimentalPolicy.value);
 	if (parsed.experimentalStrict) echo.push("--experimental-strict");
 	// A companion can compose other plugins that make even a working flat alias ambiguous.
+	let masked = configPath !== undefined && !safeConfigText(configPath);
 	for (const { key, qualified, value, path } of flags.echo)
 		echo.push(
 			...settingArguments(companion ? qualified : key, value, (item) => {
-				if (path) return relativeToCwd(item, tty);
-				// Let the portable command check reject control characters before URL cleanup can strip them.
-				return isPortableArgument(item) ? redactCredentials(item) : item;
+				const rendered = path ? relativeToCwd(item, tty) : item;
+				if (safeConfigText(rendered)) return rendered;
+				masked = true;
+				return "<redacted>";
 			}),
 		);
-	return echo;
+	return { echo, masked };
 }
 
 // A registry override for an unused ecosystem is reported, never opened.
@@ -89,7 +92,8 @@ export function configure(
 		const primary = routes.default ?? host.default;
 		const flags = yield* routeFlags(settings, parsed, primary);
 		const named = new Set(routes.routes.map((route) => route.registration));
-		if (!parsed.specFile.length) omitUnusedRegistries(flags, command, named);
+		if (!parsed.specFile.length && !parsed.printConfig && Option.isNone(parsed.saveConfig))
+			omitUnusedRegistries(flags, command, named);
 		// A spec list or a file whose reader is unknown may need any registration.
 		const candidates =
 			parsed.specFile.length || flags.files.size ? undefined : new Set([primary, ...named]);
@@ -139,7 +143,7 @@ export function configure(
 			timeout: harness.requestTimeoutMs,
 			experimental: harness.experimental,
 		};
-		const echo = echoFlags(parsed, flags, tty);
+		const { echo, masked } = echoFlags(parsed, flags, tty);
 		return {
 			config,
 			primary,
@@ -148,8 +152,13 @@ export function configure(
 			names: settings.names,
 			gated: surface.gated,
 			echo,
+			masked:
+				masked ||
+				[...settings.diagnostics.secrets].some((key) => parsed.settings[key] !== undefined),
 			companionEcho:
-				command.companion === undefined ? undefined : echoFlags(parsed, flags, tty, true),
+				command.companion === undefined
+					? undefined
+					: echoFlags(parsed, flags, tty, true).echo,
 			resolved,
 			candidates,
 			explicitSelectors: parsed.experimental.length ? harness.experimental : undefined,

@@ -24,6 +24,7 @@ import {
 } from "@packall/core";
 import { Transport } from "@packall/plugin";
 import type { Parsed, Surface } from "./command.js";
+import { configOutput } from "./config-output.js";
 import type { Config } from "./config.js";
 import { configure } from "./configuration.js";
 import { USER_AGENT } from "./constants.js";
@@ -56,6 +57,7 @@ import {
 	toText,
 } from "./summary.js";
 import { Tty } from "./tty.js";
+import { planConfigWrite } from "./write-config.js";
 
 /**
  * Writes what the backends learned while they were configured: each warning,
@@ -152,7 +154,17 @@ const bundle = <R>(
 		yield* validateNumbers(parsed);
 		const configured = yield* configure(parsed, command, surface, tty);
 		const { config } = configured;
+		if (parsed.printConfig) {
+			tty.writeOut(
+				JSON.stringify(configOutput(configured.resolved, surface, "run"), null, 2) + "\n",
+			);
+			return;
+		}
 
+		const save =
+			!config.dryRun && Option.isSome(parsed.saveConfig)
+				? yield* planConfigWrite(tty, parsed.saveConfig.value)
+				: undefined;
 		const consent = parseForce(config.force, config.forceSpec);
 		const primary = defaultPlugin(command, config.ecosystem);
 		primaryId = primary.id;
@@ -345,6 +357,7 @@ const bundle = <R>(
 
 			const layout = yield* chooseLayout(resolution, config, narrowed.layout, canPrompt);
 			settled = { ...narrowed, layout };
+			if (save) yield* save.check(resolution, settled);
 			const overwrite = yield* planOverwrites(resolution, settled, consent, canPrompt);
 			settled = { ...settled, ...overwrite };
 			if (!settled.dryRun) existing = yield* existingOutputs(resolution, settled, tty.path);
@@ -353,6 +366,14 @@ const bundle = <R>(
 
 		renderer.finish();
 		noteSkipped(skippedLater);
+		if (save) {
+			const document = configOutput(configured.resolved, surface, {
+				directory: save.directory,
+				path: tty.path,
+				schemaUri: command.schemaUri,
+			});
+			yield* save.write(document);
+		}
 
 		const sizeWarning = platformWarning(result.resolution.platformFiles, {
 			dryRun: settled.dryRun,
@@ -448,6 +469,7 @@ const bundle = <R>(
 									},
 						// Fixed commands take approvals from the retained configuration.
 						...(command.default === undefined ? {} : replay),
+						...(configured.masked ? { repeatOriginal: true } : {}),
 						// A fixed command has no flag to echo, and a mixed one needs
 						// it only when the run left its default.
 						ecosystem:

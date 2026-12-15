@@ -78,6 +78,7 @@ export const streamsOf = async <Requirements>(
 	argv: ReadonlyArray<string>,
 	services: Layer.Layer<Requirements>,
 	keys?: ReadonlyArray<Terminal.UserInput>,
+	locations?: Pick<Tty.Service, "cwd" | "userConfigDir" | "homeDir">,
 ): Promise<RunStreams> => {
 	const lines: Array<string> = [];
 	const stdout: Array<string> = [];
@@ -112,6 +113,7 @@ export const streamsOf = async <Requirements>(
 		writeOut: out,
 		exit: (code, tag) => void exits.push([code, tag]),
 		cwd: process.cwd(),
+		...locations,
 		path: nodePath,
 	});
 

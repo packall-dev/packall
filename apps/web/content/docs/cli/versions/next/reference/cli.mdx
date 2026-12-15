@@ -5,6 +5,9 @@ description: Every flag, grouped the way --help groups them.
 
 ```
 packall [pack] [flags] <spec...>
+packall config init [PATH] [--schema URI]
+packall config print [--config PATH | --no-config]
+packall config validate [--config PATH | --no-config]
 packall config schema
 packall plugin list [--json]
 packall plugin show NAME [--json]
@@ -47,6 +50,53 @@ All three commands read user and project JSON settings before applying explicit 
 Choose one of these flags at most. Lists replace earlier lists, and `--no-prod` and
 `--retries 0` override inherited values. Relative paths in files start at the declaring
 file. See [configuration sources and keys](/docs/host/versions/next#resolve-configuration).
+
+### Inspect settings
+
+`packall config print` writes the merged file settings as JSON. Check `layers` for the
+files Packall read and `sources` for the file that supplied each setting. To include
+defaults and command-line overrides, pass `--print-config` to the bundle command.
+Both forms omit secret settings and mask values that contain credentials.
+
+```bash
+packall config validate --config team.json
+packall config print --config team.json
+packall --config team.json --no-prod --retries 0 --print-config
+```
+
+These checks run without contacting registries or creating a bundle. Validation
+reports the file and field for invalid settings.
+
+### Create or save a configuration
+
+`packall config init` creates a minimal `packall.config.json` in the current directory.
+Give it a path to choose another file. New stock configurations reference the schema
+for the exact CLI version. Use `--schema ./packall.config.schema.json` with `init` to
+choose a local schema.
+
+```bash
+packall config init team.json
+packall --config team.json --no-peer --retries 0 --save-config app/packall.config.json lodash
+packall config print --config app/packall.config.json
+```
+
+After a successful bundle, `--save-config PATH` writes the project or explicit file
+settings with any overrides you supplied for those settings. It keeps an explicit
+`$schema` and makes path settings relative to the destination where possible. It leaves
+out personal defaults, secret settings, values containing credentials and run controls
+such as `--out` and `--force`. A failed, cancelled or dry run leaves the file alone.
+
+Approvals stay as written. A warning grants no approval. A saved `*` approves future
+experimental features as well, and `npm:*` does so within npm. Set
+`"experimentalPolicy": "deny"` to require approval before using a feature.
+
+Both commands ask before replacing a file. Enter keeps it. Unattended runs refuse
+replacement, even with `--yes` or `--force` on the bundle command.
+
+`npmb` and `pypib` support `--print-config` and `--save-config`. Only mixed commands
+such as `packall` provide the `config` subcommands.
+
+### Editor schema
 
 For editor completion, use `packall` or a custom mixed command built with a `default`
 ecosystem. Save the schema beside `packall.config.json`.

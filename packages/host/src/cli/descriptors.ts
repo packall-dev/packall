@@ -439,6 +439,19 @@ export const configDescriptors = {
 		group: FlagGroup.Input,
 		type: { _tag: "Boolean", default: false },
 	},
+	printConfig: {
+		name: "print-config",
+		description: "Print resolved settings with defaults, overrides and sources, then exit",
+		group: FlagGroup.Input,
+		type: { _tag: "Boolean", default: false },
+	},
+	saveConfig: {
+		name: "save-config",
+		metavar: "PATH",
+		description: "Save project settings and explicit overrides after a successful bundle",
+		group: FlagGroup.Output,
+		type: { _tag: "Text", default: undefined },
+	},
 } as const satisfies FlagDescriptors;
 
 export const policyDescriptor = {

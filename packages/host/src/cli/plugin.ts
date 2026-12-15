@@ -196,7 +196,13 @@ type Plugin<Requirements> = EcosystemPlugin<FlagDescriptors, Requirements>;
  * Without it the command is fixed to its one plugin: it has no `--ecosystem`
  * flag, and a spec whose prefix names another ecosystem fails the run.
  */
-export type BundleCommandInput<Requirements = never> = { readonly toolVersion: string } & (
+export type BundleCommandInput<Requirements = never> = {
+	readonly toolVersion: string;
+	/** Default `$schema` for new files. A relative URI resolves beside the saved file.
+	 * @since next
+	 */
+	readonly schemaUri?: string | undefined;
+} & (
 	| {
 			/** The name as it is typed, and as every printed command repeats it. */
 			readonly name: string;

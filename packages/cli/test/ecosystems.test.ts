@@ -2120,6 +2120,184 @@ describe("host routing and configuration", () => {
 			},
 		});
 	});
+	it("creates a pinned starter, checks files and prints run overrides without opening npm", async () => {
+		const file = join(dir, "team.json");
+		const init = await runAsTyped(bundleCommand, ["config", "init", file]);
+		expect(init.exits).toEqual([]);
+		expect(JSON.parse(await readFile(file, "utf8"))).toEqual({
+			$schema: `https://packall.vercel.app/schemas/${bundleCommandInput.toolVersion}/config.json`,
+		});
+		await write("team.json", JSON.stringify({ prod: true, plugins: { npm: { peer: false } } }));
+		const args = ["--config", file];
+		const print = await runAsTyped(bundleCommand, ["config", "print", ...args]);
+		const validate = await runAsTyped(bundleCommand, ["config", "validate", ...args]);
+		const inspect = await runAsTyped(bundleCommand, [
+			"--print-config",
+			...args,
+			"--no-prod",
+			"--retries",
+			"0",
+		]);
+		expect(JSON.parse(print.stdout)).toEqual({
+			harness: { prod: true },
+			plugins: { npm: { peer: false } },
+			layers: [{ kind: "explicit", path: file }],
+			sources: {
+				harness: { prod: { kind: "explicit", path: file } },
+				plugins: { npm: { peer: { kind: "explicit", path: file } } },
+			},
+		});
+		expect(JSON.parse(inspect.stdout)).toMatchObject({
+			harness: { prod: false, retries: 0, experimentalPolicy: "warn" },
+			sources: {
+				harness: { prod: { kind: "cli" }, experimentalPolicy: { kind: "default" } },
+			},
+		});
+		for (const result of [init, print, validate, inspect]) {
+			expect(result.requests).toEqual([]);
+			expect(result.configLoads).toBe(0);
+			expect(result.failed).toBe(false);
+			expect(result.exits).toEqual([]);
+		}
+		await write("team.json", '{"plugins":{"missing":{}}}');
+		const invalid = await runAsTyped(bundleCommand, ["config", "validate", ...args, "--json"]);
+		expect(invalid.exits).toEqual([[2, "ConfigError"]]);
+		expect(invalid.stdout).toBe("");
+		expect(JSON.parse(invalid.stderr).error.message).toContain("plugins.missing");
+	});
+	it("keeps credentials in relative schema references out of configuration and diagnostics", async () => {
+		const schema = "./offline.json?token=private";
+		const target = join(dir, "new.json");
+		const init = await runAsTyped(bundleCommand, [
+			"config",
+			"init",
+			target,
+			"--schema",
+			schema,
+		]);
+		expect(init.exits).toEqual([[2, "InputError"]]);
+		expect(init.stderr).not.toContain("private");
+		expect(await readdir(dir)).toEqual([]);
+		const file = await write("team.json", JSON.stringify({ $schema: schema }));
+		const print = await runAsTyped(bundleCommand, ["config", "print", "--config", file]);
+		expect(print.stdout).not.toContain("private");
+	});
+	it("saves explicit false, zero, empty arrays and exact approvals without transient switches", async () => {
+		const file = await write(
+			"team.json",
+			JSON.stringify({
+				$schema: "./offline.json",
+				prod: true,
+				experimentalPolicy: "deny",
+				experimental: ["*"],
+				plugins: { npm: { npmrc: "settings/.npmrc", registries: [], peer: true } },
+			}),
+		);
+		const target = join(dir, "copy", "project.json");
+		const result = await runAsTyped(bundleCommand, [
+			"ms",
+			"--config",
+			file,
+			"--save-config",
+			target,
+			"--out",
+			join(dir, "out"),
+			"--no-prod",
+			"--no-peer",
+			"--retries",
+			"0",
+			"--experimental",
+			"pypi,npm:*",
+			"--force",
+			"--yes",
+			"--json",
+		]);
+		expect(result.exits).toEqual([]);
+		expect(JSON.parse(await readFile(target, "utf8"))).toEqual({
+			$schema: "./offline.json",
+			prod: false,
+			retries: 0,
+			experimentalPolicy: "deny",
+			experimental: ["pypi", "npm:*"],
+			plugins: { npm: { npmrc: "../settings/.npmrc", registries: [], peer: false } },
+		});
+		const fresh = await runAsTyped(bundleCommand, ["--config", target, "--print-config"]);
+		expect(JSON.parse(fresh.stdout)).toMatchObject({
+			harness: { prod: false, retries: 0, experimental: ["pypi", "npm:*"] },
+			plugins: { npm: { npmrc: join(dir, "settings", ".npmrc"), peer: false } },
+		});
+	});
+	it("never turns a warning into an approval or writes on failure or dry run", async () => {
+		const target = join(dir, "saved.json");
+		const args = ["--no-config", "--save-config", target, "--out", join(dir, "out")];
+		const failed = await runAsTyped(bundleCommand, ["missing", ...args]);
+		expect(failed.exits).toHaveLength(1);
+		const preview = await runAsTyped(bundleCommand, ["ms", ...args, "--dry-run"]);
+		expect(preview.exits).toEqual([]);
+		expect(await readdir(dir)).toEqual([]);
+		const result = await runAsTyped(bundleCommand, ["pypi:demo", ...args]);
+		expect(result.exits).toEqual([]);
+		expect(result.stderr).toContain("experimental");
+		expect(JSON.parse(await readFile(target, "utf8"))).toEqual({
+			$schema: bundleCommandInput.schemaUri,
+		});
+	});
+	it("refuses a save over a planned bundle even with --force", async () => {
+		const target = join(dir, "bundle-manifest.json");
+		const result = await runAsTyped(bundleCommand, [
+			"ms",
+			"--out",
+			dir,
+			"--layout",
+			"dir",
+			"--force",
+			"--save-config",
+			target,
+		]);
+		expect(result.exits).toEqual([[2, "InputError"]]);
+		expect(result.stderr).toContain("--save-config");
+		expect(await readdir(dir)).toEqual([]);
+	});
+	it.each(["init", "save"])(
+		"guards %s separately from bundle overwrite consent",
+		async (operation) => {
+			const file = await write("keep.json", "original");
+			const command =
+				operation === "init"
+					? ["config", "init", file]
+					: [
+							"ms",
+							"--no-config",
+							"--out",
+							join(dir, "out"),
+							"--save-config",
+							file,
+							"--force",
+						];
+			const refused = await runAsTyped(
+				bundleCommand,
+				[...command, "--yes"],
+				[key("down"), key("enter")],
+			);
+			expect(refused.exits).toHaveLength(1);
+			expect(refused.prompts).toBe("");
+			expect(refused.requests).toEqual([]);
+			const kept = await runAsTyped(bundleCommand, command, [key("enter")]);
+			expect(kept.prompts).toContain("Keep");
+			expect(kept.exits).toEqual([]);
+			const cancelled = await runAsTyped(bundleCommand, command, []);
+			expect(cancelled.interrupted).toBe(true);
+			expect(await readFile(file, "utf8")).toBe("original");
+			const replaced = await runAsTyped(bundleCommand, command, [key("down"), key("enter")]);
+			expect(replaced.exits).toEqual([]);
+			expect(JSON.parse(await readFile(file, "utf8"))).toEqual({
+				$schema: bundleCommandInput.schemaUri,
+			});
+			expect((await readdir(dir)).toSorted()).toEqual(
+				operation === "init" ? ["keep.json"] : ["keep.json", "out"],
+			);
+		},
+	);
 	it("shows static plugin information and suggests registered names on failure", async () => {
 		const list = await runAsTyped(bundleCommand, ["plugin", "list", "--json"]);
 		const show = await runAsTyped(bundleCommand, ["plugin", "show", "pypi", "--json"]);
