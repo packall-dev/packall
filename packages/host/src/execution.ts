@@ -207,7 +207,7 @@ const select = <R>(
 	dryRun: boolean,
 ) =>
 	Effect.gen(function* () {
-		const input = { ...request, dryRun };
+		const input = { ...request, dryRun, experimentalPolicy: request.experimentalPolicy };
 		const proposal = evaluate(input);
 		const { report } = proposal;
 		if (
@@ -405,7 +405,13 @@ function run<R>(
 		if (!platforms && request.dryRun) return preview;
 		log.beginNextPass();
 		return yield* pass(
-			platforms ? { ...request, harness: { ...request.harness, platforms } } : request,
+			platforms
+				? {
+						...request,
+						experimentalPolicy: request.experimentalPolicy,
+						harness: { ...request.harness, platforms },
+					}
+				: request,
 			request.dryRun === true,
 		);
 	}).pipe(Effect.scoped);

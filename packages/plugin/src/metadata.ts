@@ -191,6 +191,11 @@ function snapshotField(name: string, field: Setting.Field) {
 	});
 }
 
+/**
+ * Copies and freezes descriptors without invoking validators. Use
+ * `Setting.describe` to check the resulting names and defaults together.
+ * @since next
+ */
 export function settingsOf(settings: Setting.Fields = {}): Setting.Fields {
 	if (
 		!Predicate.isObject(settings) ||

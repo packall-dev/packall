@@ -8,17 +8,14 @@ import { execution } from "./execution.js";
 import type { BundleRequest } from "./execution.js";
 import { inspection } from "./inspection.js";
 import type { InspectionRequest } from "./routing.js";
-export { ConfigError } from "./config.js";
+export { ConfigError } from "./config-files.js";
 export type {
 	ConfigIssue,
-	ConfigLayer,
-	ConfigOrigin,
 	ConfigOverrides,
 	ConfigRequest,
 	ConfigSourceKind,
-	CoreHarnessConfig,
-	ResolvedConfig,
-} from "./config.js";
+} from "./config-files.js";
+export type { ConfigLayer, ConfigOrigin, CoreHarnessConfig, ResolvedConfig } from "./config.js";
 export { BundleError } from "./events.js";
 export type { BundleEvent, BundleReport } from "./events.js";
 export type { BundleRequest } from "./execution.js";

@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from "@effect/vitest";
+import * as Cause from "effect/Cause";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
@@ -34,7 +38,7 @@ const echoingSecret: StandardSchemaV1<string, string> = {
 		version: 1,
 		vendor: "test",
 		validate: (value) =>
-			value === "valid-secret"
+			value === "valid-secret" || value === "secret-default"
 				? { value }
 				: {
 						issues: [
@@ -113,6 +117,7 @@ type VirtualFsOptions = {
 	readonly files: Readonly<Record<string, string>>;
 	readonly directories?: readonly string[];
 	readonly unreadable?: readonly string[];
+	readonly inaccessible?: string;
 	readonly onExists?: (filePath: string) => void;
 	readonly onRead?: (filePath: string) => void;
 };
@@ -121,6 +126,7 @@ const memoryFs = ({
 	files,
 	directories = [],
 	unreadable = [],
+	inaccessible,
 	onExists,
 	onRead,
 }: VirtualFsOptions) => {
@@ -131,6 +137,15 @@ const memoryFs = ({
 		FileSystem.layerNoop({
 			exists: (filePath) => {
 				onExists?.(filePath);
+				if (filePath === inaccessible) {
+					return Effect.fail(
+						systemError({
+							_tag: "PermissionDenied",
+							module: "FileSystem",
+							method: "exists",
+						}),
+					);
+				}
 				return Effect.succeed(Object.hasOwn(files, filePath) || dirSet.has(filePath));
 			},
 			readFileString: (filePath) => {
@@ -159,7 +174,100 @@ const memoryFs = ({
 	);
 };
 
+const custom = <S extends Setting.Fields>(settings: S) =>
+	Plugin.make({
+		id: "custom",
+		version: "1.0.0",
+		description: "Custom manager",
+		prepareBundle: forbidden,
+		settings,
+	});
+
+const resolveFile = (host: ReturnType<typeof makeHost>, input: unknown) =>
+	host
+		.resolveConfig({ cwd: "/repo", config: "sub/cfg.json" })
+		.pipe(Effect.provide(memoryFs({ files: { "/repo/sub/cfg.json": JSON.stringify(input) } })));
+
 describe("Host.make configInputSchema", () => {
+	it.effect("accepts only empty objects when an active plugin has no fields", () =>
+		Effect.gen(function* () {
+			const empty = custom({});
+			for (const host of [
+				makeHost({ plugins: [["alpha", empty]] }),
+				makeHost({ overrides: [["alpha", empty]] }),
+			]) {
+				const decode = Schema.decodeUnknownSync(host.configInputSchema, {
+					onExcessProperty: "error",
+				});
+				const valid = { plugins: { alpha: {} } };
+				expect(decode(valid)).toEqual(valid);
+				expect((yield* resolveFile(host, valid)).plugins["alpha"]).toEqual({});
+				for (const value of [19, [], { arbitrary: true }, { prod: true }, null]) {
+					const input = { plugins: { alpha: value } };
+					expect.soft(() => decode(input)).toThrow();
+					expect((yield* Effect.flip(resolveFile(host, input))).code).toBe("validation");
+				}
+			}
+		}),
+	);
+
+	it.effect("keeps serialized kinds and constraints from Effect Standard Schema adapters", () =>
+		Effect.gen(function* () {
+			const integer = Setting.Int.pipe(Setting.withSchema(Schema.Number));
+			const host = makeHost({
+				settings: {
+					count: integer,
+					counts: Setting.Array(integer),
+					label: Setting.String.pipe(Setting.withSchema(Schema.Unknown)),
+					mode: Setting.String.pipe(
+						Setting.withSchema(Schema.toStandardSchemaV1(Schema.Literal("ok"))),
+					),
+				},
+			});
+			const decode = Schema.decodeUnknownSync(host.configInputSchema, {
+				onExcessProperty: "error",
+			});
+			const valid = { count: 0, counts: [2], label: "text", mode: "ok" };
+			expect(decode(valid)).toEqual(valid);
+			expect((yield* resolveFile(host, valid)).harness).toMatchObject(valid);
+			for (const input of [
+				{ count: 1.5 },
+				{ counts: [1.5] },
+				{ label: 42 },
+				{ mode: "bad" },
+			]) {
+				expect.soft(() => decode(input)).toThrow();
+				expect((yield* Effect.flip(resolveFile(host, input))).code).toBe("validation");
+			}
+		}),
+	);
+
+	it.effect("treats prototype names as absent unless explicitly supplied", () =>
+		Effect.gen(function* () {
+			const settings = { constructor: Setting.String, toString: Setting.String };
+			const host = makeHost({ settings, plugins: [["alpha", custom(settings)]] });
+			const decode = Schema.decodeUnknownSync(host.configInputSchema, {
+				onExcessProperty: "error",
+			});
+			const input = { plugins: { alpha: {} } };
+			const resolved = yield* resolveFile(host, input);
+			for (const record of [
+				resolved.harness,
+				resolved.sources.harness,
+				resolved.plugins["alpha"],
+				resolved.sources.plugins["alpha"],
+				resolved.layers[0]?.plugins["alpha"],
+			]) {
+				expect.soft(record?.constructor).toBeUndefined();
+				expect.soft(record?.toString).toBeUndefined();
+			}
+			expect(decode(input)).toEqual(input);
+			const explicit = { constructor: "a", plugins: { alpha: { toString: "b" } } };
+			expect(decode(explicit)).toEqual(explicit);
+			expect((yield* resolveFile(host, explicit)).plugins["alpha"]?.toString).toBe("b");
+		}),
+	);
+
 	it("composes a closed serialized Effect schema from registered harness and plugin fields", () => {
 		const host = makeHost({
 			settings: {
@@ -228,6 +336,33 @@ describe("Host.make configInputSchema", () => {
 });
 
 describe("Host.resolveConfig discovery, --config and --no-config", () => {
+	it.effect("walks past missing markers but stops before outer config on failed probes", () =>
+		Effect.gen(function* () {
+			const host = makeHost();
+			const files = { "/outer/packall.config.json": '{"experimental":["*"]}' };
+			const directories = ["/outer/.git"];
+			const resolve = host.resolveConfig({ cwd: "/outer/repo/sub" });
+			const found = yield* resolve.pipe(Effect.provide(memoryFs({ files, directories })));
+			expect(found.harness.experimental).toEqual(["*"]);
+			const onRead = vi.fn<(filePath: string) => void>();
+			const onExists = vi.fn<(filePath: string) => void>();
+			const inaccessible = "/outer/repo/.git";
+			const result = yield* Effect.result(
+				resolve.pipe(
+					Effect.provide(
+						memoryFs({ files, directories, inaccessible, onRead, onExists }),
+					),
+				),
+			);
+			expect.soft(onRead).not.toHaveBeenCalled();
+			expect.soft(onExists).not.toHaveBeenCalledWith("/outer/.git");
+			expect(result).toMatchObject({
+				_tag: "Failure",
+				failure: { code: "read_failed", source: "project", filePath: inaccessible },
+			});
+		}),
+	);
+
 	it.effect(
 		"discovers defaults, user config, nearest project config up to .git root, and CLI overrides",
 		() =>
@@ -699,6 +834,99 @@ describe("Host.resolveConfig discovery, --config and --no-config", () => {
 });
 
 describe("Host.resolveConfig JSON-only loading, validation by source and secrets", () => {
+	it.effect("interrupts a pending secret validator without reporting a validation error", () =>
+		Effect.gen(function* () {
+			const started = yield* Deferred.make<void>();
+			const schema: StandardSchemaV1<string, string> = {
+				"~standard": {
+					version: 1,
+					vendor: "test",
+					validate: () => {
+						Deferred.doneUnsafe(started, Effect.void);
+						return new Promise<never>(() => {});
+					},
+				},
+			};
+			const host = makeHost({
+				settings: {
+					token: Setting.String.pipe(Setting.withSchema(schema), Setting.secret),
+				},
+			});
+			const fiber = yield* resolveFile(host, { token: "marker" }).pipe(Effect.forkChild);
+			yield* Deferred.await(started);
+			yield* Fiber.interrupt(fiber);
+			const exit = yield* Fiber.await(fiber);
+			expect(Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause)).toBe(true);
+		}),
+	);
+
+	for (const mode of ["throw", "reject", "echo"] as const) {
+		it.effect(`conceals validator diagnostics and formatted causes on ${mode}`, () =>
+			Effect.gen(function* () {
+				const marker = "test-marker";
+				const value = mode === "echo" ? `https://me:${marker}@example.invalid/` : marker;
+				const schema: StandardSchemaV1<string, string> = {
+					"~standard": {
+						version: 1,
+						vendor: "test",
+						validate: (input) => {
+							const error = new Error(String(input));
+							if (mode === "throw") throw error;
+							return Promise.reject(error);
+						},
+					},
+				};
+				const endpoint =
+					mode === "echo"
+						? Setting.String.pipe(Setting.withSchema(echoingSecret))
+						: Setting.String.pipe(Setting.withSchema(schema), Setting.secret);
+				const host = makeHost({ settings: { endpoint } });
+				const filePath = "/repo/config.json";
+				const exit = yield* Effect.exit(
+					host.resolveConfig({ cwd: "/repo", config: filePath }).pipe(
+						Effect.provide(
+							memoryFs({
+								files: { [filePath]: JSON.stringify({ endpoint: value }) },
+							}),
+						),
+					),
+				);
+				if (Exit.isSuccess(exit)) throw new Error("Expected validation to fail");
+				expect.soft(Cause.pretty(exit.cause)).not.toContain(marker);
+				const error = Cause.squash(exit.cause);
+				expect.soft(JSON.stringify(error)).not.toContain(marker);
+				expect(error).toMatchObject({
+					_tag: "ConfigError",
+					code: "validation",
+					source: "explicit",
+					filePath,
+					issues: [
+						{
+							source: "explicit",
+							filePath,
+							path: mode === "echo" ? ["endpoint", "<redacted>"] : ["endpoint"],
+							message: mode === "echo" ? "<redacted>" : "Invalid value",
+						},
+					],
+				});
+			}),
+		);
+	}
+
+	it.effect("keeps the original unknown key while escaping controls in display text", () =>
+		Effect.gen(function* () {
+			const key = "extra\n  [cli]\u001b[31m";
+			const error = yield* Effect.flip(
+				makeHost()
+					.resolveConfig({ cwd: "/repo", cli: { [key]: true } })
+					.pipe(Effect.provide(memoryFs({ files: {} }))),
+			);
+			expect(error.issues?.[0]?.path).toEqual([key]);
+			expect(error.message.split("\n")).toHaveLength(2);
+			expect(error.message).not.toContain("\u001b");
+		}),
+	);
+
 	it.effect(
 		"parses JSON data only, never executes JS modules, and never echoes secret syntax snippets",
 		() =>
@@ -933,6 +1161,141 @@ describe("Host.resolveConfig JSON-only loading, validation by source and secrets
 });
 
 describe("Host.resolveConfig relative paths, plugin scopes, unknown plugins, wildcards and policy", () => {
+	it.effect(
+		"checks only winning defaults, including hidden ones, without validating at construction",
+		() =>
+			Effect.gen(function* () {
+				const validate = vi.fn<(typeof pythonVersion)["~standard"]["validate"]>(
+					pythonVersion["~standard"].validate,
+				);
+				const schema: StandardSchemaV1<string, string> = {
+					"~standard": { version: 1, vendor: "test", validate },
+				};
+				const host = makeHost({
+					settings: { count: Setting.NonNegativeInt.pipe(Setting.withDefault(-3)) },
+					plugins: [
+						[
+							"alpha",
+							custom({
+								python: Setting.String.pipe(
+									Setting.withDefault("hidden-marker"),
+									Setting.withSchema(schema),
+									Setting.secret,
+								),
+							}),
+						],
+					],
+				});
+				expect(validate).not.toHaveBeenCalled();
+				const run = (cli?: Host.ConfigOverrides) =>
+					host
+						.resolveConfig({ cwd: "/repo", noConfig: true, cli })
+						.pipe(Effect.provide(memoryFs({ files: {} })));
+				const valid = yield* run({ count: 0, plugins: { alpha: { python: "3.11" } } });
+				expect(valid.harness["count"]).toBe(0);
+				expect(validate).toHaveBeenCalledOnce();
+				const error = yield* Effect.flip(run());
+				expect(error.source).toBe("default");
+				expect(error.issues).toMatchObject([
+					{ source: "default", path: ["count"] },
+					{
+						source: "default",
+						path: ["plugins", "alpha", "python"],
+						message: "Invalid value",
+					},
+				]);
+				expect(error.message).not.toContain("hidden-marker");
+			}),
+	);
+
+	it.effect("validates absolute scalar and list paths before projection for every source", () =>
+		Effect.gen(function* () {
+			const absolute = Setting.String.pipe(
+				Setting.withSchema(Schema.String.check(Schema.isPattern(/^\//))),
+			);
+			const plugin = custom({
+				file: absolute.pipe(Setting.path, Setting.withDefault("./default")),
+				files: Setting.Array(absolute).pipe(Setting.path),
+				key: absolute.pipe(Setting.path, Setting.secret),
+			});
+			const host = makeHost({ plugins: [["alpha", plugin]] });
+			const config = { plugins: { alpha: { files: ["./list"], key: "./key" } } };
+			expect(Schema.decodeUnknownSync(host.configInputSchema)(config)).toEqual(config);
+			const resolved = yield* host
+				.resolveConfig({
+					cwd: "/repo",
+					userConfigDir: "/user",
+					cli: { plugins: { alpha: { key: "./cli" } } },
+				})
+				.pipe(
+					Effect.provide(
+						memoryFs({
+							files: {
+								"/user/packall/packall.config.json": JSON.stringify(config),
+								"/repo/.packall/config.json": JSON.stringify({
+									plugins: { alpha: { key: "./project" } },
+								}),
+							},
+						}),
+					),
+				);
+			expect(resolved.layers[1]?.plugins["alpha"]?.["key"]).toBe("/repo/.packall/project");
+			const inputs = yield* projectRunInputs({
+				registration: "alpha",
+				settings: plugin.settings,
+				options: resolved.plugins,
+				harness: { ...resolved.harness, platforms: allPlatforms },
+			});
+			expect(inputs.settings).toEqual({
+				file: "/repo/default",
+				files: ["/user/packall/list"],
+				key: "/repo/cli",
+			});
+			const relative = Setting.String.pipe(
+				Setting.withSchema(Schema.String.check(Schema.isPattern(/^\.\//))),
+			);
+			const failing = makeHost({
+				settings: {
+					file: relative.pipe(Setting.path),
+					files: Setting.Array(relative).pipe(Setting.path),
+				},
+			});
+			const error = yield* Effect.flip(
+				resolveFile(failing, { file: "./value", files: ["./value"] }),
+			);
+			expect(error.filePath).toBe("/repo/sub/cfg.json");
+			expect(error.issues).toMatchObject([
+				{ source: "explicit", path: ["file"] },
+				{ source: "explicit", path: ["files", 0] },
+			]);
+		}),
+	);
+
+	it("rejects secret path defaults in either modifier order without exposing the fallback", () => {
+		for (const key of [
+			Setting.String.pipe(Setting.path, Setting.withDefault("./marker"), Setting.secret),
+			Setting.String.pipe(Setting.secret, Setting.withDefault("./marker"), Setting.path),
+			Setting.Array(Setting.String).pipe(
+				Setting.secret,
+				Setting.path,
+				Setting.withDefault(["./marker"]),
+			),
+			Setting.Array(Setting.String).pipe(
+				Setting.withDefault(["./marker"]),
+				Setting.path,
+				Setting.secret,
+			),
+		]) {
+			const preset = { key };
+			expect(() => custom({ ...preset })).toThrow(
+				/^Secret path setting "key" cannot have a default$/,
+			);
+			expect(() => makeHost({ settings: { ...preset } })).toThrow(
+				/^Secret path setting "key" cannot have a default$/,
+			);
+		}
+	});
+
 	it.effect(
 		"resolves relative paths from each declaring file and CLI/default paths from cwd",
 		() =>

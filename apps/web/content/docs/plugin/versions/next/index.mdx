@@ -200,9 +200,13 @@ of its own and is not secret: a secret list is marked as a whole.
 
 `Setting.path` marks a string or string-list setting as filesystem path input so a host resolves
 relative values from the declaring config file, or from `cwd` when supplied through defaults or the
-command line. `Setting.inputSchema` returns the Effect schema for a setting's serialized input,
-preserving Effect schema constraints and falling back to `hint` for opaque Standard Schema
-validators.
+command line. Validators receive absolute paths. Supply secret paths explicitly. A secret path
+with a default fails at registration because the host cannot pass its resolved default through
+the serialized configuration without revealing it.
+
+`Setting.inputSchema` returns the Effect schema for a setting's serialized input. Paths and
+opaque Standard Schema validators use the serialized type from `hint`. The host checks their
+values during configuration resolution.
 
 `Setting.describe` lists the settings as a host shows them: each name, its kebab-case option, its
 serialized type, its help text, whether it is a path and its default. It runs no validator, and it leaves out a secret

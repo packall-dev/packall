@@ -884,6 +884,42 @@ describe("names", () => {
 });
 
 describe("path and inputSchema", () => {
+	it.effect("conceals a rejected list item even if a later validator throws", () =>
+		Effect.gen(function* () {
+			const item: StandardSchemaV1<string, string> = {
+				"~standard": {
+					version: 1,
+					vendor: "test",
+					validate: (value) => {
+						if (value === "first-marker") return Promise.reject(new Error(value));
+						throw new Error(String(value));
+					},
+				},
+			};
+			const token = Setting.Array(Setting.String.pipe(Setting.withSchema(item))).pipe(
+				Setting.secret,
+			);
+			const values = ["first-marker", "second-marker"];
+			expect(yield* Setting.validateInput(token, values)).toEqual([
+				{ path: [], message: "Invalid value" },
+			]);
+			const error = yield* Effect.flip(Setting.decode({ token }, { token: values }));
+			expect(error).toMatchObject({
+				issues: [{ path: ["token"], message: "Invalid value" }],
+			});
+		}),
+	);
+
+	it("requires both the serialized kind and a broader codec's refinement", () => {
+		const positive = Setting.Int.pipe(
+			Setting.withSchema(Schema.Number.check(Schema.isGreaterThan(0))),
+		);
+		const decode = Schema.decodeUnknownSync(Setting.inputSchema(positive));
+		expect(decode(2)).toBe(2);
+		expect(() => decode(0)).toThrow(Error);
+		expect(() => decode(1.5)).toThrow(Error);
+	});
+
 	it.effect(
 		"marks string and string-list settings as paths and preserves the flag through modifiers",
 		() =>

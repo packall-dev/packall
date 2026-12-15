@@ -195,9 +195,11 @@ const withEffectSchema = <T extends object>(
 	effectSchema: EffectInputSchema | undefined,
 ): T => Object.freeze({ ...target, [effectSchemaKey]: effectSchema });
 
-const isEffectInputSchema = (value: unknown): value is EffectInputSchema => Schema.isSchema(value);
+const isEffectInputSchema = (
+	value: unknown,
+): value is Schema.Codec<unknown, unknown, never, unknown> => Schema.isSchema(value);
 
-const readEffectSchema = (field: Field): EffectInputSchema | undefined => {
+const readEffectSchema = (field: Field) => {
 	if (!Object.hasOwn(field, effectSchemaKey)) return undefined;
 	const value: unknown = Reflect.get(field, effectSchemaKey);
 	return isEffectInputSchema(value) ? value : undefined;
@@ -222,11 +224,26 @@ const hintEffectSchema = (hint: Hint): EffectInputSchema =>
  *
  * Preserves Effect schema constraints when the setting was built from or piped
  * through an Effect schema, and falls back to `field.hint` for opaque Standard
- * Schema validators.
+ * Schema validators. Paths are checked against their hint here because only
+ * the host knows the directory to resolve them against before validation.
  * @since next
  */
-export const inputSchema = (field: Field): EffectInputSchema =>
-	readEffectSchema(field) ?? hintEffectSchema(field.hint);
+export const inputSchema = (field: Field): EffectInputSchema => {
+	const codec = readEffectSchema(field);
+	const shape = hintEffectSchema(field.hint);
+	if (
+		field.path ||
+		!codec ||
+		codec.ast === Schema.Unknown.ast ||
+		codec.ast === Schema.Any.ast ||
+		(codec.ast === Schema.Number.ast && field.hint.type === "integer")
+	)
+		return shape;
+	// Check the encoded side so a transformation can still return another kind.
+	return Schema.flip(
+		Schema.flip(codec).check(Schema.makeFilter((value) => matchesHint(value, field.hint))),
+	);
+};
 
 const make = <Input, Output>(
 	hint: Hint,
@@ -306,9 +323,14 @@ function array<Input extends string | number | boolean, Output>(
 	): Result<ReadonlyArray<Output>> | Promise<Result<ReadonlyArray<Output>>> => {
 		if (!Array.isArray(value)) return { issues: [{ message: "Expected a list" }] };
 		// `Array.from` visits a hole in a sparse array as `undefined`, so the element's schema reports it.
-		const results = Array.from(value, (entry: unknown) =>
-			item.schema["~standard"].validate(entry),
-		);
+		const results = Array.from(value, (entry: unknown) => {
+			try {
+				return item.schema["~standard"].validate(entry);
+			} catch {
+				// Promise.all must still observe rejections from earlier items.
+				return { issues: invalid };
+			}
+		});
 		const settled = results.flatMap((result) =>
 			Predicate.isPromiseLike(result) ? [] : [result],
 		);
@@ -373,7 +395,7 @@ export const withSchema =
 			field,
 			{
 				schema: "~standard" in schema ? schema : Schema.toStandardSchemaV1(schema),
-				[effectSchemaKey]: "~standard" in schema ? undefined : schema,
+				[effectSchemaKey]: isEffectInputSchema(schema) ? schema : undefined,
 			},
 		);
 
@@ -390,7 +412,8 @@ const isStringHint = (hint: Hint): boolean =>
  * Marks a string or string-list setting as filesystem path input.
  *
  * A host resolves relative paths from the declaring config file, or from `cwd`
- * when supplied on the command line or through a default.
+ * when supplied on the command line or through a default. A secret path
+ * must be supplied explicitly and cannot have a default.
  * @since next
  */
 export const path = <F extends Field>(
@@ -449,6 +472,12 @@ function definitionError(fields: Fields): SettingDefinitionError | undefined {
 			);
 		}
 		byOption.set(option, name);
+		if (field.path && field.secret && field.fallback !== undefined) {
+			return new SettingDefinitionError(
+				[name],
+				`Secret path setting "${name}" cannot have a default`,
+			);
+		}
 		if (field.path === true && !isStringHint(field.hint)) {
 			return new SettingDefinitionError(
 				[name],
@@ -508,38 +537,83 @@ const settle = <Output>(
 		? Effect.promise(() => Promise.resolve(pending))
 		: Effect.succeed(pending);
 
-/** One setting decoded from what the caller wrote for it, or from its default. */
-const decodeField = (
-	name: string,
+const decodeValue = (
 	field: Field,
-	explicit: unknown,
+	source: unknown,
+	basePath: ReadonlyArray<PropertyKey>,
+	prefix: string,
 ): Effect.Effect<
 	| { readonly value: unknown; readonly issues?: undefined }
 	| { readonly issues: ReadonlyArray<Issue> }
-	| undefined
 > => {
-	const source = explicit === undefined ? field.fallback : explicit;
-	if (source === undefined) return Effect.succeed(undefined);
 	// A validator may hand back the list it is given, and the plugin may then change it, so it gets
 	// its own copy. `slice` keeps a hole in a sparse list for `Setting.Array` to report.
 	const value = Array.isArray(source) ? source.slice() : source;
-	const prefix = explicit === undefined ? "Invalid default: " : "";
 	// A validator may build a path or a message from the value, so a secret's one issue names only
 	// the setting.
-	const concealed = [{ path: [name], message: `${prefix}Invalid value` }];
-	return Effect.map(settle(field.schema["~standard"].validate(value)), (result) =>
-		result.issues === undefined
-			? result
-			: {
-					issues:
-						field.secret === true
-							? concealed
-							: (issuesOf(result) ?? invalid).map((issue) => ({
-									path: [name, ...(issue.path ?? []).map(segmentKey)],
-									message: prefix + issue.message,
-								})),
-				},
+	const concealed = [{ path: basePath, message: `${prefix}Invalid value` }];
+	return Effect.suspend(() => settle(field.schema["~standard"].validate(value))).pipe(
+		Effect.map((result) =>
+			result.issues === undefined
+				? result
+				: {
+						issues:
+							field.secret === true
+								? concealed
+								: (issuesOf(result) ?? invalid).map((issue) => ({
+										path: [...basePath, ...(issue.path ?? []).map(segmentKey)],
+										message: prefix + issue.message,
+									})),
+					},
+		),
+		Effect.catchDefect(() => Effect.succeed({ issues: concealed })),
 	);
+};
+
+function expectedScalarMessage(hint: Scalar): string {
+	switch (hint.type) {
+		case "string":
+			return "Expected a string";
+		case "boolean":
+			return "Expected a boolean";
+		case "integer":
+			return "Expected an integer";
+	}
+}
+
+function expectedHintMessage(hint: Hint): string {
+	return hint.type === "array"
+		? `Expected a list of ${hint.items.type}s`
+		: expectedScalarMessage(hint);
+}
+
+function shapeIssues(field: Field, value: unknown): ReadonlyArray<Issue> {
+	const { hint } = field;
+	if (matchesHint(value, hint)) return [];
+	if (field.secret) return [{ path: [], message: "Invalid value" }];
+	if (hint.type === "array" && Array.isArray(value)) {
+		return Array.from(value).flatMap((entry, index) =>
+			matchesScalar(entry, hint.items)
+				? []
+				: [{ path: [index], message: expectedScalarMessage(hint.items) }],
+		);
+	}
+	return [{ path: [], message: expectedHintMessage(hint) }];
+}
+
+/**
+ * Checks a supplied serialized value without applying a default or replacing
+ * the input with a validator's decoded output. Issue paths are relative to
+ * the field. A secret reports only that its value is invalid.
+ * @since next
+ */
+export const validateInput = (
+	field: Field,
+	value: unknown,
+): Effect.Effect<ReadonlyArray<Issue>> => {
+	const issues = shapeIssues(field, value);
+	if (issues.length) return Effect.succeed(issues);
+	return Effect.map(decodeValue(field, value, [], ""), (result) => result.issues ?? []);
 };
 
 /** What a caller wrote, as an object of settings. Nothing written reads as no settings. */
@@ -581,13 +655,17 @@ export const decode = <S extends Fields>(
 		// Without a prototype, an omitted setting named `toString` reads as absent.
 		const decoded: Record<string, unknown> = Object.create(null);
 		for (const [name, field] of Object.entries(fields)) {
-			const result = yield* decodeField(
-				name,
+			const explicit = Object.hasOwn(given, name) ? given[name] : undefined;
+			const value = explicit === undefined ? field.fallback : explicit;
+			if (value === undefined) continue;
+			const result = yield* decodeValue(
 				field,
-				Object.hasOwn(given, name) ? given[name] : undefined,
+				value,
+				[name],
+				explicit === undefined ? "Invalid default: " : "",
 			);
-			if (result?.issues !== undefined) issues.push(...result.issues);
-			else if (result !== undefined) decoded[name] = result.value;
+			if (result.issues !== undefined) issues.push(...result.issues);
+			else decoded[name] = result.value;
 		}
 		if (issues.length > 0) return yield* Effect.fail(new SettingInputError(issues));
 		// oxlint-disable-next-line typescript/consistent-type-assertions -- Each key of `fields` decoded through its own schema above, which TypeScript cannot follow through a loop over `Object.entries`.

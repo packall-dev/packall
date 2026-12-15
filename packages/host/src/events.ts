@@ -17,6 +17,11 @@ function networkPath(text: string) {
 
 const controls = /[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]/gu;
 
+export function redactDiagnostic(value: string) {
+	const clean = value.replaceAll(controls, "");
+	return scheme.test(clean) || networkPath(clean) >= 0 ? "<redacted>" : clean;
+}
+
 type Diagnostic = Inspection["diagnostics"][number];
 
 /**
@@ -80,8 +85,7 @@ export function reporter(onEvent?: (event: BundleEvent) => void) {
 	const secrets = secretValues();
 	const warned = new Set<string>();
 	function redact(value: string) {
-		const clean = value.replaceAll(controls, "");
-		if (scheme.test(clean) || networkPath(clean) >= 0) return "<redacted>";
+		const clean = redactDiagnostic(value);
 		if (secrets.contains(value) || secrets.contains(clean)) return "<redacted>";
 		return clean;
 	}

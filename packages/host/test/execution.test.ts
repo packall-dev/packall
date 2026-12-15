@@ -21,6 +21,57 @@ import {
 import type { Input } from "./execution-fixtures.js";
 
 describe("host.bundle", () => {
+	it("keeps a getter-backed deny policy and approvals for both planning passes", async () => {
+		const prepareBundle = vi.fn<(input: Input) => Promise<Inventory>>(async (input) =>
+			inventory(input),
+		);
+		const plugin = Plugin.make({ ...details, capabilities: ["plan"], prepareBundle });
+		const host = Host.make({
+			toolVersion,
+			default: "store",
+			plugins: [["store", plugin, { experimental: true }]],
+		});
+		const replan = vi.fn<() => ReturnType<typeof platformTargets>>(() =>
+			platformTargets([{ os: "linux" }]),
+		);
+		class Request {
+			readonly specs = ["pkg"];
+			readonly dryRun = true;
+			readonly report = "files";
+			readonly replan = replan;
+			readonly experimental: readonly string[];
+			constructor(experimental: readonly string[]) {
+				this.experimental = experimental;
+			}
+			get experimentalPolicy() {
+				return "deny" as const;
+			}
+		}
+		const denied = new Request([]);
+		expect(host.inspect(denied).blocked).toBe(true);
+		const result = await Effect.runPromise(Effect.result(host.bundle(denied)));
+		expect(result).toMatchObject({ _tag: "Failure", failure: { code: "policy" } });
+		expect(prepareBundle).not.toHaveBeenCalled();
+		expect(replan).not.toHaveBeenCalled();
+		const approved = new Request(["store"]);
+		expect(host.inspect(approved).blocked).toBe(false);
+		const report = await Effect.runPromise(host.bundle(approved));
+		expect(report.approved).toEqual(["store"]);
+		expect(replan).toHaveBeenCalledOnce();
+		expect(prepareBundle).toHaveBeenCalledTimes(2);
+
+		const approvals = ["store"];
+		replan.mockImplementationOnce(() => {
+			approvals.length = 0;
+			return platformTargets([{ os: "linux" }]);
+		});
+		const secondPass = await Effect.runPromise(
+			Effect.flip(host.bundle(new Request(approvals))),
+		);
+		expect(secondPass.code).toBe("policy");
+		expect(prepareBundle).toHaveBeenCalledTimes(3);
+	});
+
 	it("blocks every backend in a mixed request until the selected feature is approved", async () => {
 		const stable = engine();
 		const prepareBundle = vi.fn<(input: Input) => Promise<Inventory>>(async (input) =>

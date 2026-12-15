@@ -78,7 +78,9 @@ locations present for the same scope fails with `ambiguous_config`. Passing `con
 discovered files and fails when missing; passing `noConfig: true` skips both; passing both fails.
 Higher lists replace earlier lists, including `[]`, and explicit `false` and `0` values are
 preserved. Each plugin keeps its own scope under `plugins.<registration>`, and settings marked with
-`Setting.path` resolve relative to their declaring file (or `cwd` for CLI and defaults).
+`Setting.path` resolve relative to their declaring file (or `cwd` for CLI and defaults) before
+validation. A default runs through its validator only when no layer supplies a value. A rejected
+default reports the source `default` and the field name.
 
 `experimentalPolicy` (`"warn"` or `"deny"`) and `experimental` approvals merge independently.
 Wildcard selectors such as `"pypi:*"` and `"*"` stay literal and approve future features in their
