@@ -1,6 +1,9 @@
 .output/
 .nitro/
 .tanstack/
+/generated/runner-icons.json
+/public/runner-icons/
+/public/third-party-notices.txt
 
 # Active API output is source-derived; released API editions are committed.
 /content/docs/*/versions/next/api/

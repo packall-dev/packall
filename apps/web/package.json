@@ -6,12 +6,14 @@
 	"type": "module",
 	"scripts": {
 		"dev": "vite dev",
-		"dev:1355": "portless run vite dev",
+		"dev:1355": "pnpm run icons:gen && portless run vite dev",
 		"build": "vite build",
 		"check": "tsc -p tsconfig.json",
 		"test": "vitest run",
 		"preview": "vite preview",
 		"docs:gen": "node scripts/api-reference.mjs",
+		"icons:gen": "tsx --conditions=@packall/dev.src scripts/icons/generate.ts",
+		"icons:sync": "tsx --conditions=@packall/dev.src scripts/icons/sync.ts && oxfmt scripts/icons/catalog.json",
 		"previews:gen": "tsx scripts/generate-link-previews.tsx"
 	},
 	"dependencies": {

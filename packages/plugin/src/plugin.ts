@@ -7,7 +7,7 @@ import { detailsOf, settingsOf } from "./metadata.js";
 import type { RunInputs } from "./run-inputs.js";
 import type * as Setting from "./setting.js";
 
-export { settingsOf as snapshotSettings, validateId } from "./metadata.js";
+export { parseDisplay, settingsOf as snapshotSettings, validateId } from "./metadata.js";
 export type { Details } from "./metadata.js";
 
 /** @since next */

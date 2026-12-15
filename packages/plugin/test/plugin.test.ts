@@ -146,6 +146,92 @@ describe("Plugin.make", () => {
 		expect(validate).not.toHaveBeenCalled();
 	});
 
+	it("keeps display hints independent of settings and omits missing fields", () => {
+		expect(Plugin.make(manager).metadata).not.toHaveProperty("display");
+		const icon = Plugin.make({ ...engine, display: { icon: "package" } });
+		const color = Plugin.make({ ...manager, display: { color: "blue" } });
+		expect(icon.metadata.display).toStrictEqual({ icon: "package" });
+		expect(color.metadata.display).toStrictEqual({ color: "blue" });
+		expect(icon.metadata.options).toEqual([]);
+		expect(color.settings).toEqual({});
+		expectTypeOf(icon.metadata.display).toEqualTypeOf<Plugin.Details["display"]>();
+		// @ts-expect-error an icon is a known ID
+		expect(() => Plugin.make({ ...manager, display: { icon: "custom" } })).toThrow(/display/);
+		// @ts-expect-error a color is a palette name
+		expect(() => Plugin.make({ ...engine, display: { color: "#123" } })).toThrow(/display/);
+	});
+
+	it("freezes a serializable snapshot without freezing the declaration", () => {
+		const display = { icon: "logos:python", color: "red" } as const;
+		const plugin = Plugin.make({ ...manager, display });
+		Object.assign(display, { icon: "changed", color: "blue", extra: true });
+		expect(Object.isFrozen(plugin.metadata.display)).toBe(true);
+		expect(plugin.metadata.display).toStrictEqual({ icon: "logos:python", color: "red" });
+		expect(JSON.parse(JSON.stringify(plugin))).toEqual({ metadata: plugin.metadata });
+	});
+
+	it("accepts catalog IDs without requiring artwork or executing a plugin", () => {
+		const hints = { icon: "some-collection:3d-box" } as const;
+		expect(Plugin.parseDisplay(hints)).toEqual(hints);
+		expect(Plugin.make({ ...engine, display: hints }).metadata.display).toEqual(hints);
+	});
+
+	it("rejects inherited hints and accessors without reading them", () => {
+		const get = vi.fn<() => string>(() => "package");
+		const inherited = Object.setPrototypeOf({ ...manager }, { display: { icon: "package" } });
+		expect(() => Plugin.make(inherited)).toThrow(/display/);
+		const display = Object.defineProperty({}, "icon", { enumerable: true, get });
+		expect(() => Plugin.make({ ...manager, display })).toThrow(/display/);
+		expect(get).not.toHaveBeenCalled();
+	});
+
+	it.each(
+		[
+			null,
+			false,
+			"package",
+			[],
+			new Map(),
+			Object.setPrototypeOf({}, { color: "red" }),
+			{ icon: null },
+			{ color: 1 },
+			{ icon: ["package"] },
+			{ icon: unused },
+			{ icon: "package", style: "color:red" },
+			{ [Symbol("color")]: "red" },
+			Object.defineProperty({}, "color", { value: "blue" }),
+			{ icon: "constructor" },
+			{ icon: "python.svg" },
+			{ icon: "logos:" },
+			{ icon: ":python" },
+			{ icon: "logos:python:other" },
+			{ icon: "logos:../python" },
+			{ icon: "logos:python.svg" },
+			{ icon: "logos:Python" },
+			{ icon: "logos:python\n" },
+			{ icon: "logos:python--dark" },
+			{ icon: "logos:python?raw" },
+			{ color: "__proto__" },
+			{ icon: "toString" },
+			{ icon: "<svg onload=alert(1)>" },
+			{ icon: "<img src=x>" },
+			{ icon: "https://example.org/image.svg" },
+			{ icon: "data:image/svg+xml,<svg/>" },
+			{ icon: "{{alert(1)}}" },
+			{ color: "red bg-white" },
+			{ color: "red\n" },
+			{ color: "red;display:none" },
+			{ color: 'red" style="display:none' },
+			{ color: "var(--theme)" },
+			{ color: "url(https://example.org)" },
+		].map((display) => ({ display })),
+	)("rejects malformed display data from JavaScript %#", ({ display }) => {
+		expect(() => Plugin.parseDisplay(display)).toThrow(/display/);
+		expect(() => Reflect.apply(Plugin.make, undefined, [{ ...manager, display }])).toThrow(
+			/display/,
+		);
+	});
+
 	it("refuses settings that would disappear from the decoded inputs", () => {
 		const key = Symbol("limit");
 		const limit = Setting.String.pipe(Setting.withDefault("3"));
