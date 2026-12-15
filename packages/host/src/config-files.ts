@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import type * as FileSystem from "effect/FileSystem";
 import type * as Path from "effect/Path";
 
-const CONFIG_FILE_NAME = "packall.config.json";
+export const CONFIG_FILE_NAME = "packall.config.json";
 const DOT_CONFIG_DIR = ".packall";
 const DOT_CONFIG_FILE_NAME = "config.json";
 const MAX_ANCESTOR_DEPTH = 256;
@@ -150,7 +150,7 @@ const findRepoRootIndex = (
 		return -1;
 	});
 
-const projectConfigInDir = (
+export const projectConfigInDir = (
 	dir: string,
 	fs: FileSystem.FileSystem,
 	pathService: Path.Path,

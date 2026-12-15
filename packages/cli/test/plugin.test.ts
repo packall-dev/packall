@@ -1,6 +1,6 @@
-import { mkdtemp, writeFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 
 import { NodeServices } from "@effect/platform-node";
 import { Command, Argument } from "effect/cli";
@@ -35,7 +35,7 @@ import {
 import { NpmEcosystem } from "@packall/npm";
 import { npmDescriptors } from "@packall/npm/command";
 import { Plugin, Setting } from "@packall/plugin";
-import { printedBy } from "./printed-by.js";
+import { key, printedBy, streamsOf } from "./printed-by.js";
 
 /** What each plugin was asked, and with which of its own flags. */
 type Calls = {
@@ -446,7 +446,55 @@ describe("a command built from two plugins", () => {
 			expect(seen.at(-1)).toMatchObject({ word: "--force" });
 		},
 	);
-	it("withholds both commands when a setting includes a literal tab", async () => {
+	it("replays option-shaped config paths with the same file on both commands", async ({
+		onTestFinished,
+	}) => {
+		const cwd = await mkdtemp(join(tmpdir(), "packall-option-"));
+		onTestFinished(() => rm(cwd, { recursive: true, force: true }));
+		await writeFile(
+			join(cwd, "--team.json"),
+			JSON.stringify({ plugins: { left: { alpha: false } } }),
+		);
+		const { input, left } = plugins();
+		const fixed = makeBundleCommand({
+			name: "leftb",
+			toolVersion: "1",
+			companion: "both",
+			ecosystems: [input.ecosystems[0]],
+		});
+		const mixed = makeBundleCommand(input);
+		const preview = await streamsOf(
+			fixed,
+			["x", "--config=--team.json", "--dry-run"],
+			Layer.empty,
+			undefined,
+			{ cwd },
+		);
+		const checkReplay = async (name: string, command: typeof fixed) => {
+			const line = preview.stderr
+				.split("\n")
+				.map((l) => l.trim())
+				.find((l) => l.startsWith(name + " "));
+			expect(line).toContain("--config=--team.json");
+			left.flags.length = 0;
+			const replay = await streamsOf(
+				command,
+				[...(line ?? "").split(" ").slice(1), "--dry-run"],
+				Layer.empty,
+				undefined,
+				{ cwd },
+			);
+			expect(replay.exits).toEqual([]);
+			expect(left.flags.at(-1)).toEqual({ alpha: false });
+		};
+		await checkReplay("leftb", fixed);
+		await checkReplay("both", mixed);
+	});
+	it.each([
+		"start\tend",
+		"https://user:private@mirror.example/path",
+		"https://mirror.example/?token=private",
+	])("withholds both commands when a setting would change in display (%s)", async (value) => {
 		const seen: unknown[] = [];
 		const left = custom("left", seen, { word: Setting.String });
 		const fixed = {
@@ -455,10 +503,212 @@ describe("a command built from two plugins", () => {
 			ecosystems: [left],
 			companion: "both",
 		} as const;
-		const text = await runWith(fixed, ["x", "--word", "start\tend", "--dry-run"]);
-		expect(seen.at(-1)).toMatchObject({ word: "start\tend" });
+		const text = await runWith(fixed, ["x", "--word", value, "--dry-run"]);
+		expect(seen.at(-1)).toMatchObject({ word: value });
 		expect(text).toContain("Re-run your original command");
-		expect(text).not.toMatch(/startend|^    (?:leftb|both) /m);
+		expect(text).not.toMatch(/startend|private|^    (?:leftb|both) /m);
+	});
+	it("withholds both suggestions when an active registry override would change", async () => {
+		const { input, left } = plugins();
+		const fixed = {
+			name: "leftb",
+			toolVersion: "1",
+			ecosystems: [input.ecosystems[0]],
+			companion: "both",
+		} as const;
+		const url = "https://mirror.example/?token=private";
+		const text = await runWith(fixed, ["x", "--registry", url, "--dry-run"]);
+		expect(left.registries).toEqual([[url]]);
+		expect(text).toContain("Re-run your original command");
+		expect(text).not.toMatch(/private|^    (?:leftb|both) /m);
+	});
+	it("round trips serialized project values and path lists without personal settings or credentials", async ({
+		onTestFinished,
+	}) => {
+		const cwd = await mkdtemp(join(tmpdir(), "packall-save-"));
+		const network = "//fileserver/engineering/work/@scope/project/.npmrc";
+		onTestFinished(() => rm(cwd, { recursive: true, force: true }));
+		const locations = { cwd, userConfigDir: join(cwd, "user") };
+		const seen: unknown[] = [];
+		const entry = custom("left", seen, {
+			...privateAndPath,
+			count: Setting.String.pipe(Setting.withSchema(Schema.NumberFromString)),
+			url: Setting.String,
+		});
+		const command = makeBundleCommand({
+			name: "both",
+			toolVersion: "1",
+			default: "left",
+			ecosystems: [entry],
+			schemaUri: "./schema.json",
+		});
+		const invoke = (...args: string[]) =>
+			streamsOf(command, args, Layer.empty, undefined, locations);
+		await mkdir(join(locations.userConfigDir, "packall"), { recursive: true });
+		await writeFile(
+			join(locations.userConfigDir, "packall", "packall.config.json"),
+			JSON.stringify({
+				$schema: "personal.json",
+				prod: true,
+				retries: 7,
+				experimental: ["*"],
+				plugins: { left: { peer: true, nums: [1] } },
+			}),
+		);
+		await writeFile(
+			join(cwd, "packall.config.json"),
+			JSON.stringify({
+				retries: 0,
+				plugins: {
+					left: {
+						count: "003",
+						nums: [],
+						files: ["@scope/a", "sub/b", network],
+						credentials: ["private-file"],
+						url: "https://a:private-query@example.org/",
+					},
+				},
+			}),
+		);
+		const files = await invoke("config", "print");
+		expect(files.stdout).not.toMatch(/private|credentials/);
+		expect.soft(JSON.parse(files.stdout).plugins.left.files).toContain(resolve(network));
+		expect(JSON.parse(files.stdout)).toMatchObject({
+			harness: { prod: true, retries: 0 },
+			plugins: { left: { peer: true, count: "003", nums: [], url: "<redacted>" } },
+			sources: { harness: { prod: { kind: "user" }, retries: { kind: "project" } } },
+		});
+		const target = join(cwd, "sub", "saved.json");
+		const flags = ["--credentials", "private-cli", "--no-prod", "--save-config", target];
+		const inspect = await invoke("--print-config", ...flags);
+		expect(inspect.stdout).not.toMatch(/private|credentials/);
+		expect(JSON.parse(inspect.stdout).harness.prod).toBe(false);
+		const saved = await invoke("x", ...flags, "--out", join(cwd, "out"), "--no-verify");
+		expect(saved.exits).toEqual([]);
+		expect(seen.at(-1)).toMatchObject({
+			count: 3,
+			peer: true,
+			credentials: ["private-cli"],
+			files: [join(cwd, "@scope", "a"), join(cwd, "sub", "b"), resolve(network)],
+		});
+		expect(JSON.parse(await readFile(target, "utf8"))).toEqual({
+			$schema: "./schema.json",
+			prod: false,
+			retries: 0,
+			plugins: {
+				left: { count: "003", nums: [], files: ["../@scope/a", "b", expect.any(String)] },
+			},
+		});
+		const reloaded = await invoke("--config", target, "x", "--dry-run");
+		expect(reloaded.exits).toEqual([]);
+		expect(seen.at(-1)).toMatchObject({
+			count: 3,
+			files: [join(cwd, "@scope", "a"), join(cwd, "sub", "b"), resolve(network)],
+		});
+		expect(seen.at(-1)).not.toHaveProperty("peer", true);
+	});
+	it.for(["right", "deny", "unrelated"])(
+		"never restores a personal wildcard on reload when a secret is %s",
+		async (token, { onTestFinished }) => {
+			const cwd = await mkdtemp(join(tmpdir(), "packall-approvals-"));
+			onTestFinished(() => rm(cwd, { recursive: true, force: true }));
+			const userConfigDir = join(cwd, "user");
+			const sub = join(cwd, "sub");
+			const target = join(sub, "packall.config.json");
+			await mkdir(join(userConfigDir, "packall"), { recursive: true });
+			await mkdir(join(cwd, ".git"));
+			await mkdir(sub);
+			await writeFile(
+				join(userConfigDir, "packall", "packall.config.json"),
+				JSON.stringify({
+					experimental: ["*"],
+					plugins: { right: { token } },
+				}),
+			);
+			const project = { experimental: ["right"], experimentalPolicy: "deny" };
+			await writeFile(join(cwd, "packall.config.json"), JSON.stringify(project));
+			const { input, left, right } = plugins(true);
+			const command = makeBundleCommand({ ...input, experimental: ["right"] });
+			const result = await streamsOf(
+				command,
+				["x", "--save-config", target, "--out", join(cwd, "out")],
+				Layer.empty,
+				undefined,
+				{ cwd, userConfigDir },
+			);
+			const blocked = token !== "unrelated";
+			expect(result.exits).toEqual(blocked ? [[2, "InputError"]] : []);
+			expect(result.stderr.includes("--save-config")).toBe(blocked);
+			expect(result.stderr).not.toContain(token);
+			expect(left.backends).toBe(blocked ? 0 : 1);
+			expect(await readdir(sub)).toEqual(blocked ? [] : ["packall.config.json"]);
+			const active = blocked ? join(cwd, "packall.config.json") : target;
+			expect(JSON.parse(await readFile(active, "utf8"))).toEqual(project);
+			const fresh = await streamsOf(
+				command,
+				["right:x", "--right:depth", "1", "--dry-run"],
+				Layer.empty,
+				undefined,
+				{ cwd: sub, userConfigDir },
+			);
+			expect(fresh.exits).toEqual([[2, "ExperimentalNotEnabledError"]]);
+			expect(right.backends).toBe(0);
+		},
+	);
+	it.for(["created", "edited"])(
+		"protects a config %s during a bundle",
+		async (action, { onTestFinished }) => {
+			const cwd = await mkdtemp(join(tmpdir(), "packall-race-"));
+			onTestFinished(() => rm(cwd, { recursive: true, force: true }));
+			const target = join(cwd, "team.json");
+			if (action === "edited") await writeFile(target, "{}");
+			const { input } = plugins();
+			const [left] = input.ecosystems;
+			const command = makeBundleCommand({
+				...input,
+				ecosystems: [
+					{
+						...left,
+						prepare: (request) =>
+							left
+								.prepare(request)
+								.pipe(
+									Effect.tap(() =>
+										Effect.promise(() => writeFile(target, "another writer")),
+									),
+								),
+					},
+				],
+			});
+			const result = await streamsOf(
+				command,
+				["x", "--no-config", "--save-config", target, "--out", join(cwd, "out")],
+				Layer.empty,
+				[key("down"), key("enter")],
+				{ cwd },
+			);
+			expect(result.exits).toHaveLength(1);
+			expect(await readFile(target, "utf8")).toBe("another writer");
+			expect((await readdir(cwd)).toSorted()).toEqual(["out", "team.json"]);
+		},
+	);
+	it("leaves custom starters unpinned unless given a schema URI", async ({ onTestFinished }) => {
+		const cwd = await mkdtemp(join(tmpdir(), "packall-init-"));
+		onTestFinished(() => rm(cwd, { recursive: true, force: true }));
+		const { input } = plugins();
+		const command = makeBundleCommand(input);
+		await streamsOf(command, ["config", "init"], Layer.empty, undefined, { cwd });
+		expect(JSON.parse(await readFile(join(cwd, "packall.config.json"), "utf8"))).toEqual({});
+		await streamsOf(
+			command,
+			["config", "init", "team.json", "--schema", "./offline.json"],
+			Layer.empty,
+			undefined,
+			{ cwd },
+		);
+		expect(JSON.parse(await readFile(join(cwd, "team.json"), "utf8"))).toEqual({
+			$schema: "./offline.json",
+		});
 	});
 	it("qualifies a fixed switch when its companion needs a value for the same name", async () => {
 		const seen: unknown[] = [];

@@ -3,13 +3,14 @@ import * as Option from "effect/Option";
 
 import type { ConfigError, ConfigIssue } from "../config-files.js";
 import type { Parsed, Surface } from "./command.js";
+import { safeConfigText } from "./config-output.js";
 import type { Config } from "./config.js";
 import { redactCredentials } from "./format.js";
 import { selectorsOf } from "./input/experimental.js";
 import { InputError } from "./input/input-error.js";
 import { settingHint, type BundleCommandInput } from "./plugin.js";
 import { routeFlags } from "./settings.js";
-import { isPortableArgument, relativeToCwd, settingArguments } from "./summary.js";
+import { relativeToCwd, settingArguments } from "./summary.js";
 import type { Tty } from "./tty.js";
 
 type RoutedFlags = Effect.Success<ReturnType<typeof routeFlags>>;
@@ -40,7 +41,15 @@ function explain(error: ConfigError, command: BundleCommandInput<unknown>, flags
 function echoFlags(parsed: Parsed, flags: RoutedFlags, tty: Tty.Service, companion = false) {
 	const configPath = Option.getOrUndefined(parsed.config);
 	const echo: string[] = [];
-	if (configPath !== undefined) echo.push("--config", relativeToCwd(configPath, tty));
+	let masked = false;
+	const render = (item: string, path = false) => {
+		const rendered = path ? relativeToCwd(item, tty) : item;
+		if (safeConfigText(rendered, path)) return rendered;
+		masked = true;
+		return "<redacted>";
+	};
+	if (configPath !== undefined)
+		echo.push(...settingArguments("config", configPath, (item) => render(item, true)));
 	if (parsed.noConfig) echo.push("--no-config");
 	if (Option.contains(parsed.prod, false)) echo.push("--no-prod");
 	if (Option.contains(parsed.registryFallback, false)) echo.push("--no-registry-fallback");
@@ -50,21 +59,20 @@ function echoFlags(parsed: Parsed, flags: RoutedFlags, tty: Tty.Service, compani
 	// A companion can compose other plugins that make even a working flat alias ambiguous.
 	for (const { key, qualified, value, path } of flags.echo)
 		echo.push(
-			...settingArguments(companion ? qualified : key, value, (item) => {
-				if (path) return relativeToCwd(item, tty);
-				// Let the portable command check reject control characters before URL cleanup can strip them.
-				return isPortableArgument(item) ? redactCredentials(item) : item;
-			}),
+			...settingArguments(companion ? qualified : key, value, (item) => render(item, path)),
 		);
-	return echo;
+	return { echo, masked };
 }
 
 // A registry override for an unused ecosystem is reported, never opened.
 function omitUnusedRegistries(
+	parsed: Parsed,
 	flags: RoutedFlags,
 	command: BundleCommandInput<unknown>,
 	named: ReadonlySet<string>,
 ) {
+	// Inspection and saving include explicit overrides even for inactive registrations.
+	if (parsed.specFile.length || parsed.printConfig || Option.isSome(parsed.saveConfig)) return;
 	for (const { id, registrySetting } of command.ecosystems) {
 		const own = flags.plugins[id];
 		if (own && registrySetting && !named.has(id) && !flags.files.has(id))
@@ -89,7 +97,7 @@ export function configure(
 		const primary = routes.default ?? host.default;
 		const flags = yield* routeFlags(settings, parsed, primary);
 		const named = new Set(routes.routes.map((route) => route.registration));
-		if (!parsed.specFile.length) omitUnusedRegistries(flags, command, named);
+		omitUnusedRegistries(parsed, flags, command, named);
 		// A spec list or a file whose reader is unknown may need any registration.
 		const candidates =
 			parsed.specFile.length || flags.files.size ? undefined : new Set([primary, ...named]);
@@ -139,7 +147,7 @@ export function configure(
 			timeout: harness.requestTimeoutMs,
 			experimental: harness.experimental,
 		};
-		const echo = echoFlags(parsed, flags, tty);
+		const { echo, masked } = echoFlags(parsed, flags, tty);
 		return {
 			config,
 			primary,
@@ -148,8 +156,17 @@ export function configure(
 			names: settings.names,
 			gated: surface.gated,
 			echo,
+			maskedReplay: (referenced: ReadonlySet<string>) =>
+				selectors.masked ||
+				masked ||
+				flags.registry.some(
+					({ id, value }) => referenced.has(id) && redactCredentials(value) !== value,
+				) ||
+				[...settings.diagnostics.secrets].some((key) => parsed.settings[key] !== undefined),
 			companionEcho:
-				command.companion === undefined ? undefined : echoFlags(parsed, flags, tty, true),
+				command.companion === undefined
+					? undefined
+					: echoFlags(parsed, flags, tty, true).echo,
 			resolved,
 			candidates,
 			explicitSelectors: parsed.experimental.length ? harness.experimental : undefined,

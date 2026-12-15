@@ -68,6 +68,8 @@ it("publishes the actual settings and configuration spellings", async () => {
 		expect.arrayContaining([
 			"config",
 			"no-config",
+			"print-config",
+			"save-config",
 			"experimental-policy",
 			"pypi:python",
 			"npm:peer",

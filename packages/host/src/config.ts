@@ -444,7 +444,7 @@ const validatePluginsSection = (
 		return plugins;
 	});
 
-function validationErrorFor(issues: readonly ConfigIssue[]): ConfigError {
+export function validationErrorFor(issues: readonly ConfigIssue[]): ConfigError {
 	const first = issues[0];
 	const singleOrigin =
 		first !== undefined &&

@@ -24,6 +24,7 @@ import {
 } from "@packall/core";
 import { Transport } from "@packall/plugin";
 import type { Parsed, Surface } from "./command.js";
+import { configOutput } from "./config-output.js";
 import type { Config } from "./config.js";
 import { configure } from "./configuration.js";
 import { USER_AGENT } from "./constants.js";
@@ -56,6 +57,7 @@ import {
 	toText,
 } from "./summary.js";
 import { Tty } from "./tty.js";
+import { planBundleSave } from "./write-config.js";
 
 /**
  * Writes what the backends learned while they were configured: each warning,
@@ -152,7 +154,20 @@ const bundle = <R>(
 		yield* validateNumbers(parsed);
 		const configured = yield* configure(parsed, command, surface, tty);
 		const { config } = configured;
+		if (parsed.printConfig) {
+			tty.writeOut(
+				JSON.stringify(configOutput(configured.resolved, surface, "run"), null, 2) + "\n",
+			);
+			return;
+		}
 
+		const save = yield* planBundleSave(
+			tty,
+			parsed,
+			configured.resolved,
+			surface,
+			command.schemaUri,
+		);
 		const consent = parseForce(config.force, config.forceSpec);
 		const primary = defaultPlugin(command, config.ecosystem);
 		primaryId = primary.id;
@@ -345,6 +360,7 @@ const bundle = <R>(
 
 			const layout = yield* chooseLayout(resolution, config, narrowed.layout, canPrompt);
 			settled = { ...narrowed, layout };
+			if (save) yield* save.check(resolution, settled);
 			const overwrite = yield* planOverwrites(resolution, settled, consent, canPrompt);
 			settled = { ...settled, ...overwrite };
 			if (!settled.dryRun) existing = yield* existingOutputs(resolution, settled, tty.path);
@@ -353,6 +369,7 @@ const bundle = <R>(
 
 		renderer.finish();
 		noteSkipped(skippedLater);
+		if (save && result.artifacts.length > 0) yield* save.write();
 
 		const sizeWarning = platformWarning(result.resolution.platformFiles, {
 			dryRun: settled.dryRun,
@@ -401,7 +418,7 @@ const bundle = <R>(
 			const replay = replayApprovals(
 				selection.report,
 				configured.explicitSelectors,
-				configured.maskedSelector,
+				configured.maskedReplay(selection.referenced),
 				configured.resolved.layers,
 			);
 			tty.write(
@@ -447,7 +464,9 @@ const bundle = <R>(
 										experimental: replay.experimental,
 									},
 						// Fixed commands take approvals from the retained configuration.
-						...(command.default === undefined ? {} : replay),
+						experimental:
+							command.default === undefined ? undefined : replay.experimental,
+						repeatOriginal: replay.repeatOriginal,
 						// A fixed command has no flag to echo, and a mixed one needs
 						// it only when the run left its default.
 						ecosystem:

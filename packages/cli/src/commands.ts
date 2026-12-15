@@ -10,6 +10,7 @@ import manifest from "../package.json" with { type: "json" };
  */
 export const bundleCommandInput = {
 	toolVersion: manifest.version,
+	schemaUri: `https://packall.vercel.app/schemas/${manifest.version}/config.json`,
 	name: "packall",
 	ecosystems: [npmPlugin, pypiPlugin],
 	default: npmPlugin.id,
