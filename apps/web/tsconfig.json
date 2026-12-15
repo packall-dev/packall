@@ -27,6 +27,7 @@
 	},
 	"include": [
 		"scripts/**/*.tsx",
+		"scripts/icons/**/*.ts",
 		"src/**/*.ts",
 		"src/**/*.tsx",
 		"test/**/*.ts",

@@ -92,6 +92,7 @@ export const npmSettings = {
  * @since next
  */
 export const npmPlugin = Plugin.make({
+	display: Plugin.parseDisplay(manifest.packall.display),
 	id: NpmEcosystem.id,
 	version: manifest.version,
 	description: "Bundle npm packages from npm-compatible registries",

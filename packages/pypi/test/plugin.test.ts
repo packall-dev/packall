@@ -27,6 +27,7 @@ describe("@packall/pypi/plugin", () => {
 	it("exposes static discovery metadata and the expected service requirements", () => {
 		expect.soft(Plugin.isPlugin(pypiPlugin)).toBe(true);
 		expect.soft(pypiPlugin.metadata).toMatchObject({
+			display: { icon: "logos:python", color: "blue" },
 			id: "pypi",
 			kind: "engine",
 			examples: ["requests==2.32.3", "numpy==2.2.6"],

@@ -23,6 +23,7 @@ const pypi = Plugin.make({
 	id: "pypi",
 	version: "2",
 	description: "Python registry",
+	display: { icon: "package", color: "blue" },
 	rules: forbidden,
 	registry: forbidden,
 	settings: { python: Setting.String },
@@ -32,6 +33,7 @@ const uv = Plugin.make({
 	id: "uv",
 	version: "3",
 	description: "Python manager",
+	display: { icon: "boxes" },
 	prepareBundle: forbidden,
 	settings: {
 		preview: Setting.Boolean,
@@ -68,6 +70,17 @@ afterEach(() => {
 });
 
 describe("Host.inspect", () => {
+	it("uses the active implementation's display hints for an aliased registration", () => {
+		const request = { specs: ["py:demo"] };
+		const original = Host.make({ ...config, overrides: [] }).inspect(request);
+		expect(original.groups[1]?.metadata.display).toEqual({ icon: "package", color: "blue" });
+		const { groups } = host.inspect(request);
+		expect(groups[1]).toMatchObject({ registration: "pypi", requestIds: [0] });
+		expect(groups[1]?.metadata.display).toStrictEqual({ icon: "boxes" });
+		expect(groups[1]?.metadata).toBe(groups[2]?.metadata);
+		expect(groups[0]?.metadata).not.toHaveProperty("display");
+	});
+
 	it("checks the shape of supplied harness options without exposing their values", () => {
 		for (const harness of [
 			42,

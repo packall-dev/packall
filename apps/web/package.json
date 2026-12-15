@@ -12,6 +12,8 @@
 		"test": "vitest run",
 		"preview": "vite preview",
 		"docs:gen": "node scripts/api-reference.mjs",
+		"icons:gen": "tsx --conditions=@packall/dev.src scripts/icons/generate.ts",
+		"icons:sync": "tsx --conditions=@packall/dev.src scripts/icons/sync.ts && oxfmt scripts/icons/catalog.json",
 		"previews:gen": "tsx scripts/generate-link-previews.tsx"
 	},
 	"dependencies": {

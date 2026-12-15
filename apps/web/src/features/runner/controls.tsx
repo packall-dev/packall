@@ -10,6 +10,7 @@ import { Switch } from "@/ui/components/switch";
 import { ToggleGroup, ToggleGroupItem } from "@/ui/components/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui/components/tooltip";
 import type { FlagValue } from "./command";
+import { EcosystemTag } from "./ecosystem-tag";
 import { FileControl } from "./file-control";
 import { createFilePicks } from "./file-picks";
 import { caveatByName } from "./share";
@@ -442,7 +443,9 @@ export function ControlRow(props: RowProps) {
 						</span>
 					)}
 				</code>
-				<EcosystemTag ecosystem={descriptor.ecosystem} />
+				{descriptor.ecosystem !== undefined && (
+					<EcosystemTag ecosystem={descriptor.ecosystem} />
+				)}
 				<HintIcon
 					glyph={"i"}
 					label={describe(descriptor, isInactive)}
@@ -492,28 +495,6 @@ function CaveatIcon(props: CaveatIconProps) {
 				"dark:border-amber-400/40 dark:text-amber-400 dark:hover:border-amber-400"
 			}
 		/>
-	);
-}
-
-type EcosystemTagProps = {
-	ecosystem: string | undefined;
-};
-
-/** The ecosystem that owns a flag, beside its name. */
-function EcosystemTag(props: EcosystemTagProps) {
-	const { ecosystem } = props;
-
-	if (ecosystem === undefined) return null;
-
-	return (
-		<span
-			className={
-				"ml-1.5 rounded border border-terminal-line px-1 align-middle font-mono " +
-				"text-[10px] text-terminal-dim"
-			}
-		>
-			{ecosystem}
-		</span>
 	);
 }
 

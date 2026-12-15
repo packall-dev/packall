@@ -40,6 +40,22 @@ it("names Bash in the command heading and the copy button's accessible label", (
 	expect(html).toContain('aria-label="Copy the Bash command"');
 });
 
+it.each([
+	["optional", "npm", "lucide-package", "text-red-800 dark:text-red-300"],
+	["python", "PyPI", "/runner-icons/", "text-blue-800 dark:text-blue-300"],
+] as const)("shows the owner of --%s in both themes", (key, label, icon, color) => {
+	const html = renderToStaticMarkup(
+		<TooltipProvider>
+			<ControlRow descriptor={descriptors[key]} isDisabled={false} isInactive={false}>
+				<input />
+			</ControlRow>
+		</TooltipProvider>,
+	);
+	expect(html).toContain(icon);
+	expect(html).toContain(color);
+	expect(html).toContain(`${label}</span>`);
+});
+
 it("marks the routed flags only", () => {
 	expect(flagEntries.flatMap(([key, flag]) => (flag.routing ? key : []))).toEqual([
 		"spec",

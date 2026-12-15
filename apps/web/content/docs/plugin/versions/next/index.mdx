@@ -110,6 +110,36 @@ experimental features such as
 `experimental: [{ id: "preview", settings: ["prod"] }]`. Each feature must refer to declared
 settings or capabilities. Use unprefixed examples so a host can show its own registration name.
 
+## Display a plugin
+
+Use `display` in `Plugin.make` to suggest an icon, a label accent or both. For example, the
+npm plugin uses `display: { icon: "package", color: "red" }`. The runner colors the label
+and the generic `package` or `boxes` icon together. The palette names are `red` and `blue`.
+Omit `color` for a neutral label or omit `icon` to show the label alone.
+
+For artwork from [Iconify](https://icon-sets.iconify.design/), use a `prefix:name` ID.
+Each part consists of lowercase letters and digits with optional hyphens between words.
+For example, the PyPI plugin uses `display: { icon: "logos:python", color: "blue" }`.
+The label reads **PyPI** in blue and the Python logo keeps its original colors.
+The runner loads [reviewed artwork](/third-party-notices.txt) from the same site when
+the label comes into view. If the build lacks that icon or the image fails to load, the
+label remains visible.
+
+`Plugin.make` accepts a plain record with its own data fields. It rejects unknown keys,
+invalid colors and malformed IDs and freezes a copy in `metadata.display`. Use
+`Plugin.parseDisplay` to read the same data from a manifest without loading plugin code.
+Omit `display` to leave it out of the metadata.
+These hints never become settings or configuration options.
+
+When rendering a group from `host.inspect`, read `group.metadata.display` and show
+`group.registration` as text. An alias resolves to the same registration. An override supplies
+its own hints, even when the original plugin had different ones.
+
+Map known IDs to locally bundled icons and fixed theme classes. Ignore each missing or
+unfamiliar hint independently. Never interpret hints as markup, CSS, URLs, templates or
+module names, or spread metadata into element props. Anyone can choose the same icon and
+color. Only load plugins whose code you trust.
+
 ## Transport
 
 `Transport` opens the connections a registry backend makes. A plugin asks for it, and the host
@@ -208,7 +238,9 @@ of its own and is not secret: a secret list is marked as a whole.
 
 `Setting.path` marks a string or string-list setting as filesystem path input so a host resolves
 relative values from the declaring config file, or from `cwd` when supplied through defaults or the
-command line. Validators receive absolute paths. Supply secret paths explicitly. A secret path
+command line. Validators receive absolute paths for nonblank values. The host passes empty
+and whitespace-only strings through unchanged, both as scalar values and as list entries.
+The validator decides whether to accept them. Supply secret paths explicitly. A secret path
 with a default fails at registration because the host cannot pass its resolved default through
 the serialized configuration without revealing it.
 
