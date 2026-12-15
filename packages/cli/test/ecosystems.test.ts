@@ -13,13 +13,13 @@ import * as Stream from "effect/Stream";
 import type * as Terminal from "effect/Terminal";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { USER_AGENT } from "@packall/host/cli";
+import { makeBundleCommand, USER_AGENT } from "@packall/host/cli";
 import { parseNpmrc, strictTls, TransportFailureVisibility } from "@packall/npm";
 import { Npmrc, npmbCommand } from "@packall/npm/command";
 import { Transport } from "@packall/plugin";
 import { DEFAULT_INDEX, SIMPLE_JSON } from "@packall/pypi";
 import { pypibCommand } from "@packall/pypi/command";
-import { bundleCommand } from "../src/commands.js";
+import { bundleCommand, bundleCommandInput, flagDescriptors } from "../src/commands.js";
 import { key, streamsOf } from "./printed-by.js";
 
 const RC = "https://rc.example/";
@@ -2167,6 +2167,59 @@ describe("host routing and configuration", () => {
 		expect(conflict.exits).toEqual([[2, "ConfigError"]]);
 		expect(conflict.requests).toEqual([]);
 	});
+	it("publishes all application flags in the order the command lists them", async () => {
+		const { stdout } = await runAsTyped(bundleCommand, ["--help"]);
+		const globals = new Set(["help", "version", "wizard", "completions", "log-level"]);
+		const names = Array.from(stdout.matchAll(/^  --([\w:-]+)/gm), (match) => match[1] ?? "");
+		expect(names.filter((name) => !globals.has(name))).toEqual(
+			flagDescriptors.map((flag) => flag.name),
+		);
+	});
+	const replay = async (args: string[]) => {
+		// The receipt deliberately withholds a command for shell-specific backslashes.
+		const portable = args.map((arg) => arg.replaceAll("\\", "/"));
+		const preview = await runAsTyped(bundleCommand, [...portable, "--dry-run"]);
+		expect(preview.exits).toEqual([]);
+		const line = preview.stderr.match(/^    packall (.+)$/m)?.[1];
+		if (!line) throw new Error(preview.stderr);
+		const words = Array.from(
+			line.matchAll(/"([^"]+)"|(\S+)/gu),
+			(match) => match[1] ?? match[2] ?? "",
+		);
+		const again = await runAsTyped(bundleCommand, [...words, "--dry-run"]);
+		expect(again.exits).toEqual([]);
+		expect(again.requests).toEqual(preview.requests);
+		return { line, preview, again };
+	};
+	it("keeps production selection when a secondary manifest is the only input", async () => {
+		const manifest = await write(
+			"package.json",
+			JSON.stringify({ dependencies: { ms: "*" }, devDependencies: { missing: "*" } }),
+		);
+		const { line, preview } = await replay([
+			"-e",
+			"pypi",
+			"--npm:file",
+			manifest,
+			"--npm:lockfile",
+			"off",
+			"--prod",
+		]);
+		expect(line).toContain("--prod");
+		expect(preview.requests.join(" ")).not.toContain("missing");
+	});
+	it("keeps an explicit warning policy over a config that denies experimental packages", async () => {
+		const config = await write("deny.json", JSON.stringify({ experimentalPolicy: "deny" }));
+		const { line, again } = await replay([
+			"--config",
+			config,
+			"--experimental-policy",
+			"warn",
+			"pypi:demo==1.0",
+		]);
+		expect(line).toContain("--experimental-policy warn");
+		expect(noticesIn(again.stderr)).toBe(1);
+	});
 	it("combines npm and PyPI locks under their own registry and selection rules", async () => {
 		const npm = await write(
 			"package.json",
@@ -2214,6 +2267,13 @@ describe("host routing and configuration", () => {
 		expect(result.requests).toContain(INDEX + "demo/");
 		expect(result.requests.join(" ")).not.toContain("missing");
 		expect(count(result.stderr, "pinned by")).toBe(2);
+		const extra = await runAsTyped(bundleCommand, [...args, "fresh@^1"]);
+		expect(extra.exits).toEqual([]);
+		expect(count(extra.stderr, "resolved fresh")).toBe(1);
+		expect(extra.stderr).toContain("1 spec resolved fresh, outside the lockfiles");
+		expect(extra.stderr.lastIndexOf("pinned by")).toBeLessThan(
+			extra.stderr.indexOf("resolved fresh"),
+		);
 		expect(noticesIn(result.stderr)).toBe(1);
 		const denied = await runAsTyped(bundleCommand, [...args, "--experimental-policy", "deny"]);
 		expect(denied.exits).toEqual([[2, "ExperimentalNotEnabledError"]]);
@@ -2257,9 +2317,26 @@ describe("host routing and configuration", () => {
 		expect(result.requests).toContain(RC + "ms");
 	});
 	it("reuses registries across an interactive replan and reports each warning once", async () => {
+		const [npm, pypi] = bundleCommandInput.ecosystems;
+		const seen: string[][] = [];
+		const guarded = makeBundleCommand({
+			...bundleCommandInput,
+			ecosystems: [
+				{
+					...npm,
+					prepare: (request: Parameters<typeof npm.prepare>[0]) => {
+						seen.push(Object.keys(request.options));
+						return npm.prepare(request);
+					},
+				},
+				pypi,
+			],
+		});
 		const result = await runAsTyped(
-			bundleCommand,
+			guarded,
 			[
+				"--pypi:python",
+				"3.12",
 				"native",
 				"pypi:demo==1.0",
 				"--interactive",
@@ -2272,9 +2349,11 @@ describe("host routing and configuration", () => {
 				"--npm:registry",
 				MIRROR,
 			],
-			[key("space"), key("enter"), key("enter")],
+			[key("down"), key("down"), key("space"), key("enter"), key("enter")],
 		);
 		expect(result.prompts).toContain("Bundle which?");
+		expect(seen.length).toBeGreaterThanOrEqual(3);
+		for (const names of seen) expect(names).toEqual(["npm"]);
 		expect(result.exits).toEqual([]);
 		expect(result.interrupted).toBe(false);
 		expect(result.configLoads).toBe(1);
@@ -2284,6 +2363,42 @@ describe("host routing and configuration", () => {
 		).toHaveLength(1);
 		expect(noticesIn(result.stderr)).toBe(1);
 		expect(count(result.stderr, "is never asked")).toBe(1);
+	});
+	it("does not turn two selectors separated by a tab into an approval", async () => {
+		const result = await runAsTyped(bundleCommand, [
+			"pypi:demo",
+			"--experimental",
+			"py\tpi",
+			"--experimental-policy",
+			"deny",
+			"--dry-run",
+		]);
+		expect(result.exits).toEqual([[2, "ExperimentalNotEnabledError"]]);
+		expect(result.requests).toEqual([]);
+	});
+	it("refuses an overflowing timeout in a file before registry access", async () => {
+		const config = await write(
+			"overflow.json",
+			JSON.stringify({ requestTimeoutMs: 2147483648 }),
+		);
+		const result = await runAsTyped(bundleCommand, ["ms", "--config", config, "--dry-run"]);
+		expect(result.exits).toEqual([[2, "ConfigError"]]);
+		expect(result.stderr).toContain("requestTimeoutMs");
+		expect(result.requests).toEqual([]);
+	});
+	it("qualifies secondary lockfile and interpreter hints", async () => {
+		const project = await write(
+			"pyproject.toml",
+			'[project]\nname = "root"\nversion = "1.0"\ndependencies = ["demo"]\n',
+		);
+		await write("uv.lock", "");
+		await write("pylock.toml", "");
+		const args = ["--pypi:file", project, "--dry-run"];
+		const choose = await runAsTyped(bundleCommand, args);
+		expect(choose.stderr).toContain("--pypi:lockfile");
+		const fresh = await runAsTyped(bundleCommand, [...args, "--pypi:lockfile", "off"]);
+		expect(fresh.exits).toEqual([]);
+		expect(fresh.stderr).toContain("--pypi:python names them");
 	});
 	it("acknowledges overlapping explicit and wildcard selectors once", async () => {
 		const result = await runAsTyped(bundleCommand, [

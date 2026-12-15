@@ -1,3 +1,7 @@
+import { mkdtemp, writeFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -204,6 +208,103 @@ const flagOrder = (help: string): ReadonlyArray<string> =>
 	[...help.matchAll(/^ {2}--([a-z:-]+)/gm)].flatMap(([, name]) => name ?? []);
 
 describe("a command built from two plugins", () => {
+	it("skips an unrelated engine for a positional request", async () => {
+		const { input, left } = plugins();
+		const [first, second] = input.ecosystems;
+		const unused = { ...second, prepare: () => Effect.die("unused engine prepared") };
+		const text = await runWith({ ...input, ecosystems: [first, unused] }, ["x", "--dry-run"]);
+		expect(text).toContain("resolved 1 package");
+		expect(left.backends).toBe(1);
+	});
+	it.each([false, true])(
+		"uses the selected alias parser in either registration order (reverse %s)",
+		async (reverse) => {
+			const { input, right } = plugins();
+			const [, second] = input.ecosystems;
+			const seen: unknown[] = [];
+			const first = definePlugin({
+				id: "left",
+				descriptors: {},
+				help: helpOf("left"),
+				preflightTimeoutMs: (ms) => ms,
+				plugin: Plugin.make({
+					id: "left",
+					version: "1.0.0",
+					description: "A single mirror",
+					settings: {
+						mirror: Setting.String,
+						depth: Setting.Boolean,
+						token: Setting.Int,
+					},
+					rules: ({ settings }) => {
+						seen.push(settings);
+						return ecosystemNamed("left");
+					},
+					registry: () => Effect.succeed(registry),
+				}),
+			});
+			const mixed: BundleCommandInput = {
+				...input,
+				ecosystems: reverse ? [second, first] : [first, second],
+			};
+			await runWith(mixed, [
+				"-e",
+				"right",
+				"--mirror",
+				"a",
+				"--mirror",
+				"b",
+				"x",
+				"--dry-run",
+			]);
+			expect(right.flags.at(-1)).toMatchObject({ mirror: ["a", "b"] });
+			await runWith(mixed, [
+				"--mirror",
+				"c",
+				"--mirror",
+				"d",
+				"-e",
+				"right",
+				"x",
+				"--dry-run",
+			]);
+			expect(right.flags.at(-1)).toMatchObject({ mirror: ["c", "d"] });
+			await runWith(mixed, ["--mirror", "only", "x", "--dry-run"]);
+			expect(seen.at(-1)).toMatchObject({ mirror: "only" });
+			const invalid = await runWith(mixed, [
+				"--token",
+				"invalid",
+				"-e",
+				"left",
+				"x",
+				"--dry-run",
+			]);
+			expect(invalid).toContain("Invalid --token for left");
+			const valid = await runWith(mixed, [
+				"--token",
+				"valid",
+				"-e",
+				"right",
+				"x",
+				"--dry-run",
+			]);
+			expect(valid).toContain("resolved 1 package");
+			expect(valid).not.toContain("--token");
+			const conflict = await runWith(mixed, ["--depth", "x", "--dry-run"]);
+			expect(conflict).toContain("--left:depth");
+			expect(conflict).toContain("--right:depth");
+			await runWith(mixed, ["--right:depth", "2", "right:x", "--dry-run"]);
+			expect(right.flags.at(-1)).toMatchObject({ depth: 2 });
+			await runWith({ name: "leftb", toolVersion: "1.0.0", ecosystems: [first] }, [
+				"--depth",
+				"--mirror",
+				"only",
+				"x",
+				"--dry-run",
+			]);
+			expect(seen.at(-1)).toMatchObject({ depth: true, mirror: "only" });
+		},
+	);
 	it("offers both ids under --ecosystem, and marks the default", async () => {
 		const help = await runWith(plugins().input, ["--help"]);
 
@@ -259,6 +360,9 @@ describe("a command built from two plugins", () => {
 	it("hands each plugin the flags it owns", async () => {
 		const { input, left, right } = plugins();
 		await runWith(input, [
+			"x",
+			"right:x",
+			"--dry-run",
 			"--no-alpha",
 			"--right:depth",
 			"3",
@@ -272,7 +376,7 @@ describe("a command built from two plugins", () => {
 
 	it("leaves a flag nobody typed at its descriptor's default", async () => {
 		const { input, left, right } = plugins();
-		await runWith(input, []);
+		await runWith(input, ["x", "right:x", "--dry-run"]);
 
 		expect.soft(left.flags.at(0)).toEqual({ alpha: true });
 		expect.soft(right.flags.at(0)).toEqual({ depth: undefined, mirror: [] });
@@ -411,7 +515,9 @@ describe("a command built from one plugin", () => {
 		expect(printed).toContain("rightb --file right.toml");
 	});
 
-	it("keeps local prod and platform independent from the shared harness", async () => {
+	it("keeps local prod and platform independent from the shared harness", async ({
+		onTestFinished,
+	}) => {
 		const seen: unknown[] = [];
 		const local = definePlugin({
 			id: "left",
@@ -422,7 +528,11 @@ describe("a command built from one plugin", () => {
 				id: "left",
 				version: "1.0.0",
 				description: "Records shared and local choices",
-				settings: { prod: Setting.Boolean, platform: Setting.String },
+				settings: {
+					prod: Setting.Boolean,
+					noProd: Setting.Boolean,
+					platform: Setting.String,
+				},
 				rules: ({ settings, harness }) => {
 					seen.push({ settings, harness });
 					return ecosystemNamed("left");
@@ -444,6 +554,19 @@ describe("a command built from one plugin", () => {
 			settings: { prod: false, platform: "windows" },
 			harness: { prod: true, platforms: { targets: [{ os: "linux" }] } },
 		});
+		const directory = await mkdtemp(join(tmpdir(), "packall-alias-"));
+		onTestFinished(() => rm(directory, { force: true, recursive: true }));
+		const config = join(directory, "config.json");
+		await writeFile(config, JSON.stringify({ prod: true }));
+		await runWith({ name: "leftb", toolVersion: "1.0.0", ecosystems: [local] }, [
+			"x",
+			"--config",
+			config,
+			"--dry-run",
+			"--no-prod",
+			"--left:no-prod",
+		]);
+		expect(seen.at(-1)).toMatchObject({ settings: { noProd: true }, harness: { prod: false } });
 	});
 
 	it("prints that plugin's description, example specs and file names", async () => {

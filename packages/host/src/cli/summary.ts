@@ -55,6 +55,8 @@ export type TextInput = {
 	readonly echo?: CommandEcho | undefined;
 	readonly pinnedBy?: PinnedBy | undefined;
 	readonly pins?: readonly PinnedBy[] | undefined;
+	/** Specs resolved beside all of the run’s lockfiles. */
+	readonly unpinnedSpecs?: number | undefined;
 	/** What the run replaced and kept. Absent means it did neither. */
 	readonly outputs?: RunOutputs | undefined;
 };
@@ -212,10 +214,8 @@ const inputArguments = (echo: CommandEcho, tty: Tty.Service): string[] => {
 		...echo.specs.map(specArgument),
 		...specFiles.flatMap((file) => ["--spec-file", relativeToCwd(file, tty)]),
 	];
-	if (echo.file !== undefined) {
-		parts.push("--file", relativeToCwd(echo.file, tty));
-		if (echo.prod === true) parts.push("--prod");
-	}
+	if (echo.file !== undefined) parts.push("--file", relativeToCwd(echo.file, tty));
+	if (echo.prod === true) parts.push("--prod");
 
 	// Pinned as a path, never as `detect`: the point of this line is that it
 	// reproduces the run somewhere else, where detection could find a different
@@ -496,7 +496,8 @@ export const toText = (input: TextInput): string => {
 	// Stated before anything else, because "which versions did I actually get"
 	// is the question a pinned run exists to answer, and the answer is different
 	// from an unpinned one.
-	for (const pin of input.pins ?? (input.pinnedBy ? [input.pinnedBy] : [])) {
+	const pins = input.pins ?? (input.pinnedBy ? [input.pinnedBy] : []);
+	for (const pin of pins) {
 		// The importer is named whenever there is one, because a lockfile found by
 		// walking up covers the whole repository and "which part of it" is then a
 		// real question about what is in the bundle.
@@ -506,16 +507,13 @@ export const toText = (input: TextInput): string => {
 			`  pinned by ${show(pin.path)} ` +
 				`(${pin.format}, lockfileVersion ${pin.lockfileVersion}${importer})`,
 		);
-		// Said beside the pin, so the line above is not read as covering every
-		// version in the bundle.
-		const { unpinnedSpecs = 0 } = pin;
-		if (unpinnedSpecs > 0) {
-			lines.push(
-				`  ${pluralize(unpinnedSpecs, "spec")} resolved fresh, outside the lockfile`,
-			);
-		}
 	}
-
+	const fresh = input.unpinnedSpecs ?? pins[0]?.unpinnedSpecs ?? 0;
+	if (pins.length && fresh > 0) {
+		lines.push(
+			`  ${pluralize(fresh, "spec")} resolved fresh, outside the ${pins.length === 1 ? "lockfile" : "lockfiles"}`,
+		);
+	}
 	lines.push(...noteLines(input));
 
 	const uniqueWarnings = [...new Set(input.warnings.map(redactText))];

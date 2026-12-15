@@ -1,4 +1,4 @@
-import { Command, Flag } from "effect/cli";
+import { Command } from "effect/cli";
 import * as Context from "effect/Context";
 import type * as Digest from "effect/crypto/Digest";
 import * as Option from "effect/Option";
@@ -7,13 +7,22 @@ import type { Archiver } from "@packall/core";
 import { make } from "../host.js";
 import { inspection } from "../inspection.js";
 import {
+	configDescriptors,
+	policyDescriptor,
+	type FlagDescriptor,
 	ecosystemDescriptor,
 	experimentalDescriptorsFor,
 	sharedDescriptorsFor,
 	specsDescriptorFor,
 } from "./descriptors.js";
 import { discovery } from "./discovery.js";
-import { choiceFlag, experimentalFlagsFor, sharedFlagsFor, specsArgumentFor } from "./flags.js";
+import {
+	configurationFlags,
+	choiceFlag,
+	experimentalFlagsFor,
+	sharedFlagsFor,
+	specsArgumentFor,
+} from "./flags.js";
 import { commandDescription } from "./help.js";
 import type { BundleCommandInput, RequirementsOf } from "./plugin.js";
 import { gatedEcosystems, helpOf, invokedExperimental } from "./plugin.js";
@@ -25,6 +34,17 @@ import type { Tty } from "./tty.js";
 export const ToolVersion = Context.Reference<string>("@packall/host/ToolVersion", {
 	defaultValue: () => "unknown",
 });
+
+const VisibleFlags = Context.Reference<readonly FlagDescriptor[]>("@packall/host/VisibleFlags", {
+	defaultValue: () => [],
+});
+
+/**
+ * The visible bundle flags, including qualified plugin settings, in parser order.
+ * @since next
+ */
+export const flagsOf = (command: Pick<BundleCommand<unknown>, "annotations">) =>
+	Context.get(command.annotations, VisibleFlags);
 
 export type Surface = {
 	readonly host: ReturnType<typeof make>;
@@ -53,24 +73,24 @@ function commandFlags(input: BundleCommandInput<unknown>) {
 		specs: specsArgumentFor(specsDescriptorFor(help)),
 		...sharedFlagsFor(shared),
 		settings: settings.flags,
-		config: Flag.String("config").pipe(
-			Flag.withDescription("Read only this configuration file"),
-			Flag.optional,
-		),
-		noConfig: Flag.Boolean("no-config").pipe(
-			Flag.withDescription("Skip user and project configuration"),
-			Flag.withDefault(false),
-		),
+		...configurationFlags(),
 	};
 	const ids = host.registrations.flatMap((entry) => [entry.name, ...entry.aliases]);
+	const ecosystem = ecosystemDescriptor(ids, help);
+	const approvals = experimentalDescriptorsFor(gated);
 	const mixed = {
-		ecosystem: choiceFlag(ecosystemDescriptor(ids, help)),
-		...experimentalFlagsFor(experimentalDescriptorsFor(gated)),
-		experimentalPolicy: Flag.Literals("experimental-policy", ["warn", "deny"]).pipe(
-			Flag.withDescription("Warn once per unapproved feature (default), or deny its use"),
-			Flag.optional,
-		),
+		ecosystem: choiceFlag(ecosystem),
+		...experimentalFlagsFor(approvals),
+		experimentalPolicy: choiceFlag(policyDescriptor),
 	};
+	const descriptors = [
+		...(input.default === undefined
+			? []
+			: [ecosystem, ...Object.values(approvals), policyDescriptor]),
+		...Object.values(shared),
+		...settings.descriptors,
+		...Object.values(configDescriptors),
+	];
 	const evaluate = inspection(
 		host.registrations,
 		host.default,
@@ -78,7 +98,7 @@ function commandFlags(input: BundleCommandInput<unknown>) {
 		host.experimentalPolicy,
 	);
 	const surface: Surface = { host, settings, evaluate };
-	return { surface, help, flags, mixed };
+	return { surface, help, flags, mixed, descriptors };
 }
 
 type Flags = ReturnType<typeof commandFlags>;
@@ -92,7 +112,7 @@ export type Parsed = Command.Command.Config.Infer<Flags["flags"] & Flags["mixed"
 export const makeBundleCommand = <const Input extends BundleCommandInput<unknown>>(
 	input: Input & BundleCommandInput<RequirementsOf<Input>>,
 ) => {
-	const { surface, help, flags, mixed } = commandFlags(input);
+	const { surface, help, flags, mixed, descriptors } = commandFlags(input);
 	const describe = Command.withDescription(
 		commandDescription(help) +
 			(input.default === undefined
@@ -100,6 +120,7 @@ export const makeBundleCommand = <const Input extends BundleCommandInput<unknown
 				: ` ${input.name} [flags] <spec...> is shorthand for ${input.name} pack. Use pack for a package named pack or plugin. Flat plugin options target the default selected by -e. --prod and --platform are shared.`),
 	);
 	const files = Command.annotate(FileFlags, surface.settings.files);
+	const metadata = Command.annotate(VisibleFlags, descriptors);
 	const version = Command.annotate(ToolVersion, input.toolVersion);
 	const handle = (parsed: Parsed) => run<RequirementsOf<Input>>(parsed, input, surface);
 	if (input.default === undefined) {
@@ -111,13 +132,14 @@ export const makeBundleCommand = <const Input extends BundleCommandInput<unknown
 				experimentalStrict: false,
 				experimentalPolicy: Option.none(),
 			}),
-		).pipe(describe, files, version);
+		).pipe(describe, files, metadata, version);
 	}
 	const options = { ...mixed, ...flags };
-	const pack = Command.make("pack", options, handle).pipe(describe, files);
+	const pack = Command.make("pack", options, handle).pipe(describe, files, metadata);
 	return Command.make(input.name, options, handle).pipe(
 		describe,
 		files,
+		metadata,
 		version,
 		Command.withSubcommands([pack, discovery(surface.settings, gatedEcosystems(input))]),
 	);

@@ -44,13 +44,14 @@ const pythonNote = (
 	values: ReadonlyArray<string>,
 	targets: ReadonlyArray<PythonTarget>,
 	requiresPython: string | undefined,
+	flag: string,
 ): string => {
 	if (values.length > 0) return `python: ${targets.map((target) => target.asked).join(", ")}`;
 	const admitted = pythonTargetsAdmitted(requiresPython)?.map((target) => target.version);
 	const narrowed = admitted !== undefined && admitted.length > 0;
 	const series = narrowed ? admitted : PYTHON_VERSIONS;
 	const from = narrowed ? ` from requires-python ${requiresPython}` : "";
-	return `python: ${series.at(-1)}–${series[0]}${from}, less those a spec's compiled wheels do not serve (--python names them)`;
+	return `python: ${series.at(-1)}–${series[0]}${from}, less those a spec's compiled wheels do not serve (${flag} names them)`;
 };
 
 // The marker variables a platform decides.
@@ -144,7 +145,7 @@ export const pypiPlugin = definePlugin({
 	registrySetting: "indexes",
 	verboseReceiptNotice: "PyPI support is experimental.",
 	preflightTimeoutMs: connectTimeoutFor,
-	describe: ({ settings, harness }, files) => {
+	describe: ({ settings, harness }, files, flag) => {
 		const [first, ...rest] = settings.indexes;
 		const file = fileOptionsOf(files);
 		const targets = settings.python ?? [];
@@ -156,7 +157,7 @@ export const pypiPlugin = definePlugin({
 					: rest.map((index) => unaskedWarning(index, first))),
 				...fileWarnings(file, python, harness.platforms),
 			],
-			notes: [pythonNote(python, targets, file.requiresPython)],
+			notes: [pythonNote(python, targets, file.requiresPython, flag("python"))],
 		};
 	},
 });

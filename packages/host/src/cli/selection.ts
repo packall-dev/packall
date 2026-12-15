@@ -4,6 +4,7 @@ import * as Option from "effect/Option";
 import type { Ecosystems, LockedInput, PackageSpec, PlatformFilter } from "@packall/core";
 import { allPlatforms, ecosystemOf, makeEcosystems, specEcosystem } from "@packall/core";
 import type { Surface } from "./command.js";
+import type { Config } from "./config.js";
 import type { configure } from "./configuration.js";
 import { approvals } from "./input/experimental.js";
 import { collectInput, dedupe } from "./input/specs.js";
@@ -22,12 +23,16 @@ const prepare = <R>(
 	Effect.gen(function* () {
 		const { prod, requestTimeoutMs, retries, registryFallback } = run.resolved.harness;
 		const harness = { prod, requestTimeoutMs, retries, registryFallback, platforms };
-		const entries = yield* Effect.forEach(command.ecosystems, (entry) =>
+		const candidates = command.ecosystems.filter(
+			(entry) => !run.candidates || run.candidates.has(entry.id),
+		);
+		const entries = yield* Effect.forEach(candidates, (entry) =>
 			Effect.gen(function* () {
 				const file = files?.get(entry.id);
 				const prepared = yield* entry.prepare({
+					primary: run.primary,
 					harness,
-					options: run.resolved.plugins,
+					options: { [entry.id]: run.resolved.plugins[entry.id] },
 					lockfile: file?.lockfile,
 					fileSettings: file?.fileSettings,
 				});
@@ -44,8 +49,22 @@ const prepare = <R>(
 		return { entries, ecosystems };
 	});
 
-function needsPrimaryInput(run: Run) {
-	return run.files.size === 0 || run.config.specs.length > 0 || run.config.specFile.length > 0;
+function inputFor(run: Run, id: string): Config | undefined {
+	const source = run.files.get(id);
+	if (id === run.primary) {
+		// The primary reader also handles typed specs, lists and empty-input help.
+		if (source || !run.files.size || run.config.specs.length || run.config.specFile.length)
+			return run.config;
+		return;
+	}
+	if (!source) return;
+	return {
+		...run.config,
+		specs: [],
+		specFile: [],
+		file: Option.fromUndefinedOr(source.file),
+		lockfile: source.lockfile ?? "detect",
+	};
 }
 
 export const readInputs = <R>(
@@ -64,18 +83,8 @@ export const readInputs = <R>(
 			(a, b) => Number(b.id === run.primary) - Number(a.id === run.primary),
 		);
 		for (const entry of primaryFirst) {
-			const primary = entry.id === run.primary;
-			const source = run.files.get(entry.id);
-			if (!source && !(primary && needsPrimaryInput(run))) continue;
-			const config = primary
-				? run.config
-				: {
-						...run.config,
-						specs: [],
-						specFile: [],
-						file: Option.fromUndefinedOr(source?.file),
-						lockfile: source?.lockfile ?? "detect",
-					};
+			const config = inputFor(run, entry.id);
+			if (!config) continue;
 			const local = { ...ecosystems, default: ecosystemOf(entry.id, ecosystems) };
 			const file = yield* collectInput(
 				config,
@@ -85,8 +94,9 @@ export const readInputs = <R>(
 				warn,
 				gatedEcosystems(command),
 			);
+			const primary = entry.id === run.primary;
 			if (primary) typed = file.typed;
-			if (source) files.set(entry.id, file);
+			if (Option.isSome(config.file)) files.set(entry.id, file);
 			for (const spec of file.specs) {
 				const routed = primary ? spec : { ...spec, ecosystem: entry.id };
 				specs.push(routed);
@@ -131,6 +141,7 @@ export const select = <R>(
 		});
 		const { experimental, experimentalPolicy } = run.resolved.harness;
 		const selectors = [...experimental, ...invokedExperimental(command)];
+		if (run.maskedSelector) selectors.push("<redacted>");
 		const { report } = surface.evaluate(
 			{
 				ecosystem: run.primary,

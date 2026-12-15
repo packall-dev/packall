@@ -69,6 +69,10 @@ A flat plugin flag belongs to the default ecosystem. With the npm default, use
 `--pypi:python 3.12`. With `-e pypi`, `--python 3.12` works too. Keep one spelling per
 setting in each invocation. Repeating a list flag keeps the values in order. `--prod`
 and `--platform` stay shared even if a plugin defines its own qualified flags.
+The same applies to negative spellings such as `--no-prod`. In custom commands,
+`-e` chooses whether a shared spelling takes one value or a list. If one plugin
+uses a switch and another expects a value, qualify that option. For example,
+`--left:depth` and `--right:depth 2` make it clear whether the next word is a spec.
 
 ## Mix input files
 

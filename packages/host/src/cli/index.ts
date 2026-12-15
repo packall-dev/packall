@@ -1,6 +1,6 @@
 export { announcePlatform, Tty } from "./tty.js";
 export type { BundleCommand } from "./command.js";
-export { makeBundleCommand } from "./command.js";
+export { flagsOf, makeBundleCommand } from "./command.js";
 export type { Config, Program } from "./config.js";
 export { USER_AGENT } from "./constants.js";
 

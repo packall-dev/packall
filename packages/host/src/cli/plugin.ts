@@ -56,6 +56,7 @@ export type FlagValues<Descriptors extends FlagDescriptors> = {
 };
 
 type Preparation = {
+	readonly primary: string;
 	readonly harness: HarnessOptions;
 	readonly options: Readonly<Record<string, unknown>>;
 	readonly lockfile?: LockedTree | undefined;
@@ -105,13 +106,14 @@ export function definePlugin<const D extends FlagDescriptors, S extends Setting.
 		readonly describe?: (
 			inputs: RunInputs<S>,
 			files: readonly unknown[],
+			flag: (option: string) => string,
 		) => { warnings: readonly string[]; notes?: readonly string[] };
 	},
 ): EcosystemPlugin<D, R> {
 	const { plugin, id, describe } = input;
 	return {
 		...input,
-		prepare: ({ harness, options, lockfile, fileSettings }) =>
+		prepare: ({ primary, harness, options, lockfile, fileSettings }) =>
 			Effect.gen(function* () {
 				const inputs = yield* projectRunInputs<S>({
 					registration: id,
@@ -126,7 +128,9 @@ export function definePlugin<const D extends FlagDescriptors, S extends Setting.
 					lockfile,
 					fileSettings,
 				);
-				const details = describe?.(inputs, fileSettings ?? []);
+				const details = describe?.(inputs, fileSettings ?? [], (option) =>
+					id === primary ? "--" + option : "--" + id + ":" + option,
+				);
 				return {
 					rules: engine.rules,
 					lockfile: engine.lockfile,
@@ -207,9 +211,8 @@ export type CommandDescriptors<Input extends BundleCommandInput<unknown>> = (Inp
 	UnionToIntersection<Input["ecosystems"][number]["descriptors"]>;
 
 /**
- * The flag surface of the command `input` builds, in the order `--help` lists
- * it: `--ecosystem` when the command takes one, the shared flags, the
- * experimental ones when it takes `--ecosystem`, and each plugin's own.
+ * Typed controls for the browser form. Keys identify controls across ecosystems.
+ * Use `flagsOf(command)` for the CLI spellings, including qualified plugin flags.
  *
  * Throws when `default` names no plugin, or when two flags share a name.
  */
@@ -240,8 +243,8 @@ export const descriptorsFor = <const Input extends BundleCommandInput<unknown>>(
 };
 
 /**
- * The ecosystems a run of `input` bundles from only when `--experimental`
- * names them. None for a fixed command, which has no `--experimental`.
+ * The experimental registrations subject to approval policy. A fixed
+ * command opts in to its registration on invocation.
  */
 export const gatedEcosystems = (input: BundleCommandInput<unknown>): ReadonlyArray<string> =>
 	input.default === undefined ? [] : (input.experimental ?? []);

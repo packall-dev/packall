@@ -42,14 +42,17 @@ const namesOf = (values: ReadonlyArray<string>) => [
 	...new Set(values.flatMap((value) => value.split(/[,\s]+/)).filter((name) => name !== "")),
 ];
 
-// Split only after masking URL credentials. A query can itself contain commas or spaces.
+// Tokenize before any display cleanup. In particular a tab separates two
+// selectors and must never turn them into a single approval.
 export const selectorsOf = (values: readonly string[], features: readonly string[]) => {
-	const shown = namesOf(values.map(redactCredentials)).map((name) =>
-		name.includes("://") ? "redacted-url" : name,
-	);
-	// Keep an explicit approval after a masked query without echoing the query itself.
-	const named = namesOf(values).filter((name) => features.includes(name));
-	return [...new Set([...shown, ...named])];
+	const masked = values.some((value) => value.includes("://"));
+	const names = values.flatMap((value) => {
+		const tokens = namesOf([value]);
+		// A URL can contain commas and spaces. Keep only explicit feature names
+		// alongside it and send a separate redacted diagnostic to the policy.
+		return value.includes("://") ? tokens.filter((name) => features.includes(name)) : tokens;
+	});
+	return { masked, names: [...new Set(names)] };
 };
 
 export function approvals(
@@ -59,9 +62,7 @@ export function approvals(
 ) {
 	const features = gatedEcosystems(command);
 	const unknown = report.diagnostics.flatMap((d) =>
-		d.code === "unknown_experimental"
-			? [selectors[d.index] === "redacted-url" ? "<redacted>" : (selectors[d.index] ?? "")]
-			: [],
+		d.code === "unknown_experimental" ? [redactCredentials(selectors[d.index] ?? "")] : [],
 	);
 	if (report.diagnostics.some((d) => d.code === "unknown_experimental" && d.severity === "error"))
 		return Effect.fail(

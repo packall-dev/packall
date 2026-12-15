@@ -1,6 +1,7 @@
 import type { Command } from "effect/cli";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 
 import type { Ecosystem, Ecosystems, LockedTree, PackageSpec } from "@packall/core";
@@ -172,15 +173,19 @@ export const pinFromLockfile = (
 		// `--file` belongs to the default ecosystem, and so does its lockfile.
 		const ecosystem = ecosystems.default;
 		const policy = parseLockfilePolicy(config.lockfile, ecosystem);
+		const prefix = Option.exists(config.ecosystem, (id) => id !== ecosystem.id)
+			? "--" + ecosystem.id + ":"
+			: "--";
+		const lockFlag = prefix + "lockfile";
 		// Under `--json` the document is all a run writes.
 		const note = (text: string) => {
 			if (!config.json) tty.write(text);
 		};
 		const unpinned = (why: string, searched = true) =>
 			lockOnly
-				? Effect.fail(lockOnlyError(packageJsonPath, why, searched, tty, ecosystem))
+				? Effect.fail(lockOnlyError(packageJsonPath, why, searched, tty, ecosystem, prefix))
 				: Effect.succeed(null);
-		if (policy._tag === "Off") return yield* unpinned("--lockfile off was given", false);
+		if (policy._tag === "Off") return yield* unpinned(`${lockFlag} off was given`, false);
 
 		const present = yield* presentCandidates(
 			lockfileCandidates(policy, path.dirname(packageJsonPath), path, ecosystem),
@@ -188,7 +193,14 @@ export const pinFromLockfile = (
 		);
 
 		if (present.length === 0) {
-			const failure = notFoundError(policy, packageJsonPath, tty, ecosystem, lockOnly);
+			const failure = notFoundError(
+				policy,
+				packageJsonPath,
+				tty,
+				ecosystem,
+				lockOnly,
+				lockFlag,
+			);
 			if (failure !== null) return yield* Effect.fail(failure);
 			if (lockOnly) return yield* unpinned("none sits beside it or above it");
 
@@ -198,13 +210,14 @@ export const pinFromLockfile = (
 			note(
 				`  note: no lockfile beside ${relativeToCwd(packageJsonPath, tty)} or above it — ` +
 					"resolving version ranges fresh.\n" +
-					"        Pass --lockfile <path> to pin, or --lockfile off to silence this.\n",
+					`        Pass ${lockFlag} <path> to pin, or ${lockFlag} off to silence this.\n`,
 			);
 			return null;
 		}
 
 		const chosen = yield* chooseLockfile(
 			present,
+			lockFlag,
 			config,
 			packageJsonPath,
 			interactive,
@@ -245,8 +258,8 @@ export const pinFromLockfile = (
 				new InputError(
 					`${relativeToCwd(chosen.path, tty)} is not a lockfile — it reads as a ${parsed.kind}.\n` +
 						(lockOnly
-							? `  Point --lockfile at a ${names}.`
-							: `  Pass --lockfile off, or point --lockfile at a ${names}.`),
+							? `  Point ${lockFlag} at a ${names}.`
+							: `  Pass ${lockFlag} off, or point ${lockFlag} at a ${names}.`),
 				),
 			);
 		}
@@ -302,18 +315,19 @@ const notFoundError = (
 	tty: Tty.Service,
 	ecosystem: Ecosystem,
 	lockOnly: boolean,
+	lockFlag: string,
 ): InputError | null => {
 	if (policy._tag === "Manager") {
 		const names = ecosystem.lockfiles.flatMap((lockfile) =>
 			lockfile.format === policy.format ? lockfile.name : [],
 		);
 		return new InputError(
-			`--lockfile ${policy.format} was given, but no ${policy.format} lockfile sits beside ` +
+			`${lockFlag} ${policy.format} was given, but no ${policy.format} lockfile sits beside ` +
 				`${relativeToCwd(packageJsonPath, tty)} or above it.\n` +
 				`  Looked for: ${names.join(", ")}\n` +
 				(lockOnly
 					? "  Run the install to create one."
-					: "  Run the install to create one, or pass --lockfile off to resolve ranges fresh."),
+					: `  Run the install to create one, or pass ${lockFlag} off to resolve ranges fresh.`),
 		);
 	}
 	if (policy._tag === "Path") {
@@ -335,11 +349,12 @@ const lockOnlyError = (
 	searched: boolean,
 	tty: Tty.Service,
 	ecosystem: Ecosystem,
+	prefix: string,
 ): InputError =>
 	new InputError(
 		`${relativeToCwd(manifestPath, tty)} is read only through a lockfile, and ${why}.\n` +
 			`  ${searched ? "Looked for" : "Lockfiles it reads"}: ${lockfileNames(ecosystem).join(", ")}\n` +
-			"  Lock the project, or pass its lockfile with --file or --lockfile <path>.",
+			`  Lock the project, or pass its lockfile with ${prefix}file or ${prefix}lockfile <path>.`,
 	);
 
 /** Whose versions a candidate holds, to finish "the exact versions …". */
@@ -355,6 +370,7 @@ const pinnedBy = (candidate: LockfileCandidate): string =>
  */
 const chooseLockfile = (
 	candidates: ReadonlyArray<LockfileCandidate>,
+	lockFlag: string,
 	config: Config,
 	packageJsonPath: string,
 	interactive: boolean,
@@ -375,8 +391,8 @@ const chooseLockfile = (
 						candidates
 							.map((candidate) => `    ${relativeToCwd(candidate.path, tty)}`)
 							.join("\n") +
-						"\n  Choosing between them is a guess. Name one with --lockfile " +
-						`${candidates.flatMap((candidate) => candidate.format ?? []).join("|")}${lockOnly ? "." : ", or pass --lockfile off."}`,
+						`\n  Choosing between them is a guess. Name one with ${lockFlag} ` +
+						`${candidates.flatMap((candidate) => candidate.format ?? []).join("|")}${lockOnly ? "." : `, or pass ${lockFlag} off.`}`,
 				),
 			);
 		}

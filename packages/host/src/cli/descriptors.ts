@@ -9,6 +9,7 @@
  */
 import { DEFAULT_PLATFORM_THRESHOLD, Layouts } from "@packall/core";
 import type { ValueOf } from "@packall/core";
+import { MAX_TIMEOUT_MS } from "../limits.js";
 import type { CommandHelp } from "./help.js";
 import {
 	fileDescription,
@@ -20,7 +21,6 @@ import {
 	specsDescription,
 	specRouting,
 } from "./help.js";
-import { MAX_TIMEOUT_MS } from "./input/numbers.js";
 
 /**
  * Above this many archives, per-spec means importing a lot of separate
@@ -422,6 +422,30 @@ export const ecosystemDescriptor = <const Ids extends ReadonlyArray<string>>(
 		group: FlagGroup.Input,
 		type: { _tag: "Choice", choices: ids },
 	}) as const satisfies FlagDescriptor;
+
+export const configDescriptors = {
+	config: {
+		name: "config",
+		metavar: "PATH",
+		description: "Read only this configuration file",
+		group: FlagGroup.Input,
+		type: { _tag: "Text", default: undefined },
+	},
+	noConfig: {
+		name: "no-config",
+		description: "Skip user and project configuration",
+		group: FlagGroup.Input,
+		type: { _tag: "Boolean", default: false },
+	},
+} as const satisfies FlagDescriptors;
+
+export const policyDescriptor = {
+	name: "experimental-policy",
+	metavar: "POLICY",
+	description: "Warn once per unapproved feature (default), or deny its use",
+	group: FlagGroup.Other,
+	type: { _tag: "Choice", choices: ["warn", "deny"] },
+} as const satisfies FlagDescriptor;
 
 /**
  * `--experimental` and `--experimental-strict` for a command whose

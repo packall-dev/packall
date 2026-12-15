@@ -1,5 +1,5 @@
 import type { FlagDescriptor } from "@packall/host/cli";
-import { descriptorsFor, makeBundleCommand } from "@packall/host/cli";
+import { descriptorsFor, flagsOf, makeBundleCommand } from "@packall/host/cli";
 import { npmPlugin } from "@packall/npm/command";
 import { pypiPlugin } from "@packall/pypi/command";
 import manifest from "../package.json" with { type: "json" };
@@ -18,8 +18,8 @@ export const bundleCommandInput = {
 
 export const bundleCommand = makeBundleCommand(bundleCommandInput);
 
-/** The flags of `packall`, by the key each parsed value is read under. */
+/** Typed controls for the browser builder. See `flagDescriptors` for the CLI spellings. */
 export const descriptors = descriptorsFor(bundleCommandInput);
 
 /** Every flag of `packall`, in the order `--help` lists them. */
-export const flagDescriptors: ReadonlyArray<FlagDescriptor> = Object.values(descriptors);
+export const flagDescriptors: ReadonlyArray<FlagDescriptor> = flagsOf(bundleCommand);

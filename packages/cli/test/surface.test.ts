@@ -11,7 +11,7 @@ import type { BundleCommand } from "@packall/host/cli";
 import type { Npmrc } from "@packall/npm/command";
 import { npmbCommand } from "@packall/npm/command";
 import type { Transport } from "@packall/plugin";
-import { bundleCommand } from "../src/commands.js";
+import { bundleCommand, flagDescriptors } from "../src/commands.js";
 
 type Parsed = Record<string, unknown>;
 
@@ -49,6 +49,35 @@ const valueOf = async (argv: ReadonlyArray<string>, key: string): Promise<unknow
 			: undefined);
 	return Option.isOption(value) ? Option.getOrUndefined(value) : value;
 };
+
+it("publishes the actual settings and configuration spellings", async () => {
+	const names = flagDescriptors.map((flag) => flag.name);
+	expect(new Set(names).size).toBe(names.length);
+	const parsed = await parse([
+		"--experimental-policy",
+		"warn",
+		"--pypi:python",
+		"3.12",
+		"--config",
+		"chosen.json",
+		"--npm:peer",
+	]);
+	const qualified = Object.keys(parsed.settings ?? {}).filter((key) => key.includes(":"));
+	expect(names.filter((name) => name.includes(":")).toSorted()).toEqual(qualified.toSorted());
+	expect(names).toEqual(
+		expect.arrayContaining([
+			"config",
+			"no-config",
+			"experimental-policy",
+			"pypi:python",
+			"npm:peer",
+			"pypi:file",
+			"npm:lockfile",
+		]),
+	);
+	expect(names).not.toContain("python");
+	expect(parsed.experimentalPolicy).toEqual(Option.some("warn"));
+});
 
 describe("command surface — defaults", () => {
 	// Configurable fields stay absent until the host has merged the file layers.

@@ -34,28 +34,17 @@ function explain(error: ConfigError, command: BundleCommandInput<unknown>, flags
 	return error;
 }
 
-function echoFlags(
-	parsed: Parsed,
-	settings: Surface["settings"],
-	flags: RoutedFlags,
-	primary: string,
-	tty: Tty.Service,
-) {
+function echoFlags(parsed: Parsed, flags: RoutedFlags, tty: Tty.Service) {
 	const configPath = Option.getOrUndefined(parsed.config);
 	const echo: string[] = [];
 	if (configPath !== undefined) echo.push("--config", relativeToCwd(configPath, tty));
 	if (parsed.noConfig) echo.push("--no-config");
 	if (Option.contains(parsed.prod, false)) echo.push("--no-prod");
 	if (Option.contains(parsed.registryFallback, false)) echo.push("--no-registry-fallback");
-	for (const { entry, fields } of settings.options) {
-		for (const { option, name, flat, qualified } of fields) {
-			if (option.secret || name === "registry") continue;
-			const value = flags.plugins[entry.id]?.[option.name];
-			if (value === undefined) continue;
-			const key = entry.id === primary && flat ? name : qualified;
-			echo.push(...settingArguments(key, value, option.path, tty));
-		}
-	}
+	if (Option.isSome(parsed.experimentalPolicy))
+		echo.push("--experimental-policy", parsed.experimentalPolicy.value);
+	for (const { key, value, path } of flags.echo)
+		echo.push(...settingArguments(key, value, path, tty));
 	return echo;
 }
 
@@ -102,12 +91,15 @@ export function configure(
 		const routes = host.inspect({ ecosystem: requested, specs: raw });
 		const primary = routes.default ?? host.default;
 		const flags = yield* routeFlags(settings, parsed, primary);
-		if (!parsed.specFile.length)
-			omitUnusedRegistries(
-				flags,
-				command,
-				new Set(routes.routes.map((route) => route.registration)),
-			);
+		const named = new Set(routes.routes.map((route) => route.registration));
+		if (!parsed.specFile.length) omitUnusedRegistries(flags, command, named);
+		// A spec list or a file whose reader is unknown may need any registration.
+		const candidates =
+			parsed.specFile.length || flags.files.size ? undefined : new Set([primary, ...named]);
+		const selectors = selectorsOf(
+			parsed.experimental,
+			host.registrations.filter((plugin) => plugin.experimental).map((plugin) => plugin.name),
+		);
 		const configPath = Option.getOrUndefined(parsed.config);
 		const resolved = yield* host
 			.resolveConfig({
@@ -122,14 +114,7 @@ export function configure(
 					registryFallback: Option.getOrUndefined(parsed.registryFallback),
 					requestTimeoutMs: Option.getOrUndefined(parsed.timeout),
 					retries: Option.getOrUndefined(parsed.retries),
-					experimental: parsed.experimental.length
-						? selectorsOf(
-								parsed.experimental,
-								host.registrations
-									.filter((plugin) => plugin.experimental)
-									.map((plugin) => plugin.name),
-							)
-						: undefined,
+					experimental: parsed.experimental.length ? selectors.names : undefined,
 					experimentalPolicy: Option.getOrUndefined(parsed.experimentalPolicy),
 					plugins: flags.plugins,
 				},
@@ -151,7 +136,7 @@ export function configure(
 			}),
 			file: Option.fromUndefinedOr(source?.file),
 			lockfile: source?.lockfile ?? "detect",
-			registry: flags.registry,
+			registry: flags.registry.map(({ value }) => value),
 			ecosystemFlags: resolved.plugins,
 			prod: harness.prod,
 			platform: harness.platform,
@@ -160,7 +145,16 @@ export function configure(
 			timeout: harness.requestTimeoutMs,
 			experimental: harness.experimental,
 		};
-		const echo = echoFlags(parsed, settings, flags, primary, tty);
-		return { config, primary, files: flags.files, echo, resolved };
+		const echo = echoFlags(parsed, flags, tty);
+		return {
+			config,
+			primary,
+			files: flags.files,
+			registries: flags.registry,
+			echo,
+			resolved,
+			candidates,
+			maskedSelector: selectors.masked,
+		};
 	});
 }

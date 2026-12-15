@@ -1,11 +1,9 @@
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 
+import { MAX_TIMEOUT_MS } from "../../limits.js";
 import type { Parsed } from "../command.js";
 import { InputError } from "./input-error.js";
-
-// Longer delays overflow a single Node timer and can expire almost immediately.
-export const MAX_TIMEOUT_MS = 2_147_483_647;
 
 export const validateNumbers = (config: Parsed) => {
 	const limits = [

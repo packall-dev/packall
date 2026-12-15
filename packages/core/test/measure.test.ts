@@ -85,6 +85,7 @@ describe("the size threshold", () => {
 						}),
 					};
 				});
+				const events: ProgressEvent[] = [];
 				const run = (platformThreshold: number) =>
 					planWithLocks(locks, {
 						...defaultBundleOptions,
@@ -92,9 +93,24 @@ describe("the size threshold", () => {
 						ecosystems,
 						platformThreshold,
 					}).pipe(
-						Effect.provide(Layer.merge(layerServing(service), Progress.layerSilent)),
+						Effect.provide(
+							Layer.merge(
+								layerServing(service),
+								Progress.layerCallback((event) => events.push(event)),
+							),
+						),
 					);
 				const resolution = yield* run(130);
+				expect(
+					events.flatMap((event) =>
+						event._tag === "PackageResolved"
+							? [[event.resolvedCount, event.label]]
+							: [],
+					),
+				).toEqual([
+					[1, "tool@1.0.0"],
+					[2, "second:tool@2.0.0"],
+				]);
 				expect(resolution.platformFiles?.bytes).toBe(125 * MB);
 				const inventories = planInventories(resolution, ecosystems);
 				expect(

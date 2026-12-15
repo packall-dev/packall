@@ -84,9 +84,20 @@ export const resolveLocks = (locks: readonly LockedInput[], options: LockedResol
 			total: groups.reduce((total, g) => total + g.roots.length, specs.length),
 		});
 		const answers = new Map<string, RegistryAnswer>();
-		const pinned = yield* Effect.forEach(groups, ({ lockfile, local, roots }) =>
-			resolvePins(lockfile, local, roots, options.ecosystems, answers),
-		);
+		const pinned = [];
+		let count = 0;
+		for (const { lockfile, local, roots } of groups) {
+			const { resolution, fetched } = yield* resolvePins(
+				lockfile,
+				local,
+				roots,
+				options.ecosystems,
+				answers,
+				count,
+			);
+			pinned.push(resolution);
+			count += fetched;
+		}
 		// Resolve ranges only after every pinned graph has fixed its registry answers.
 		const resolution = yield* resolveBeside(
 			specs,
@@ -108,6 +119,7 @@ const resolvePins = (
 	roots: readonly LockedRoot[],
 	ecosystems: ResolveOptions["ecosystems"],
 	known: Map<string, RegistryAnswer>,
+	offset: number,
 ) =>
 	Effect.gen(function* () {
 		const ecosystem = options.ecosystems.default;
@@ -122,7 +134,13 @@ const resolvePins = (
 		// today, so a lockfile pinning `tslib@2.6.0` would still gain a 2.8.1 that
 		// CI never installed. The registry is asked only for what a lockfile does
 		// not record.
-		const { manifests, answers } = yield* fetchManifests(lock, reachable, options);
+		const { manifests, answers } = yield* fetchManifests(
+			lock,
+			reachable,
+			options,
+			ecosystems,
+			offset,
+		);
 
 		const warnings: Array<ResolutionWarning> = lock.warnings.map((message) => ({ message }));
 		const resolved = new Map<PackageKey, ResolvedPackage>();
@@ -188,7 +206,10 @@ const resolvePins = (
 		}
 
 		for (const [name, answer] of answers) known.set(answerKey(ecosystem.id, name), answer);
-		return { roots: rootResolutions, packages: [...resolved.values()], warnings };
+		return {
+			resolution: { roots: rootResolutions, packages: [...resolved.values()], warnings },
+			fetched: manifests.size,
+		};
 	});
 
 /** The single-lock counterpart of resolveLocks. */
@@ -345,6 +366,8 @@ const fetchManifests = (
 	lock: LockedTree,
 	reachable: ReadonlySet<string>,
 	options: LockedResolveOptions,
+	display: ResolveOptions["ecosystems"],
+	offset: number,
 ): Effect.Effect<
 	{
 		readonly manifests: ReadonlyMap<string, LockedManifest>;
@@ -418,9 +441,9 @@ const fetchManifests = (
 					_tag: "PackageResolved",
 					...Progress.packageFields(
 						{ ecosystem: options.ecosystems.default.id, name, version },
-						options.ecosystems,
+						display,
 					),
-					resolvedCount: manifests.size,
+					resolvedCount: offset + manifests.size,
 					pendingCount: reachable.size - manifests.size,
 				});
 			}

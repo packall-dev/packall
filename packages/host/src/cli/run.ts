@@ -18,7 +18,6 @@ import {
 	PlatformThresholdError,
 	planWithLocks,
 	specEcosystem,
-	splitEcosystemPrefix,
 } from "@packall/core";
 import { Transport } from "@packall/plugin";
 import type { Parsed, Surface } from "./command.js";
@@ -196,18 +195,10 @@ const bundle = <R>(
 			else if (file.detectionRan && !file.lockfile)
 				extras.push("--" + id + ":lockfile", "off");
 		}
-		// A `--registry` value belongs to the ecosystem its prefix names, and to
-		// the run's default without one.
-		const registries = config.registry.map((value) => {
-			const { ecosystem, text } = splitEcosystemPrefix(value, runEcosystems);
-			// What the terminal shows of it: a URL's credentials never print.
-			const shown = redactCredentials(value);
-			return { text, shown, id: ecosystem?.id ?? primary.id };
-		});
-		const unusedRegistries = registries.flatMap(({ id, shown }) =>
+		const unusedRegistries = configured.registries.flatMap(({ id, value }) =>
 			referenced.has(id)
 				? []
-				: `--registry ${shown} is not used: this run bundles no ${id} package.`,
+				: `--registry ${redactCredentials(value)} is not used: this run bundles no ${id} package.`,
 		);
 		// A platform only another ecosystem reads narrows nothing in a run that
 		// bundles none of that ecosystem's packages.
@@ -421,6 +412,7 @@ const bundle = <R>(
 					absolutePaths: config.printAbsolutePath,
 					outputs,
 
+					unpinnedSpecs: selection.specs.length,
 					pins: [...input.files.values()].flatMap((file) =>
 						!file.lockfile || !file.lockfilePath
 							? []
@@ -429,8 +421,6 @@ const bundle = <R>(
 									format: file.lockfile.format,
 									lockfileVersion: file.lockfile.lockfileVersion,
 									importer: file.lockfile.importer,
-									unpinnedSpecs:
-										selection.locks.length === 1 ? selection.specs.length : 0,
 								},
 					),
 					echo: {
@@ -457,7 +447,7 @@ const bundle = <R>(
 						specs: input.typed.map((spec) => formatSpec(spec, settled.ecosystems)),
 						specFiles: config.specFile,
 						file: Option.getOrUndefined(config.file),
-						prod: config.prod,
+						prod: config.prod && input.files.size > 0,
 						// Echoed as a path rather than as `detect`, so the command
 						// reproduces this run from anywhere rather than re-detecting
 						// whatever happens to sit beside the package.json there.

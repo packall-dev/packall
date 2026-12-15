@@ -4,7 +4,8 @@ import * as Option from "effect/Option";
 
 import { prefixedEcosystemId } from "@packall/core";
 import type { Setting } from "@packall/plugin";
-import type { FlagDescriptors } from "./descriptors.js";
+import { FlagGroup, type FlagDescriptor, type FlagDescriptors } from "./descriptors.js";
+import { common } from "./flags.js";
 import { InputError } from "./input/input-error.js";
 import type { BundleCommandInput, EcosystemPlugin } from "./plugin.js";
 
@@ -31,7 +32,11 @@ const scalarFlag = (
 	}
 };
 
-function settingFlag(name: string, option: Setting.Description): Flag.Flag<unknown> {
+function settingFlag(
+	name: string,
+	option: Setting.Description,
+	descriptor?: FlagDescriptor,
+): Flag.Flag<unknown> {
 	const { hint, description } = option;
 	const list = hint.type === "array";
 	const scalar = option.path
@@ -39,70 +44,187 @@ function settingFlag(name: string, option: Setting.Description): Flag.Flag<unkno
 		: scalarFlag(name, list ? hint.items.type : hint.type);
 	const flag: Flag.Flag<unknown> = list ? Flag.atLeast(scalar, 1) : scalar;
 	return flag.pipe(
-		Flag.withDescription(description ?? option.name),
+		descriptor ? common<unknown>(descriptor) : Flag.withDescription(description ?? option.name),
 		Flag.optional,
 		Flag.map(Option.getOrUndefined),
 	);
 }
 
+type Field = {
+	readonly option: Setting.Description;
+	readonly name: string;
+	readonly qualified: string;
+	readonly flat: boolean;
+};
+type Registration = {
+	readonly entry: EcosystemPlugin<FlagDescriptors, unknown>;
+	readonly fields: readonly Field[];
+};
+type Owners = Map<string, Setting.Description>;
 type Settings = {
+	readonly descriptors: readonly FlagDescriptor[];
 	readonly flags: Record<string, Flag.Flag<unknown>>;
 	readonly files: ReadonlySet<string>;
-	readonly options: ReadonlyArray<{
-		readonly entry: EcosystemPlugin<FlagDescriptors, unknown>;
-		readonly fields: ReadonlyArray<{
-			readonly option: Setting.Description;
-			readonly name: string;
-			readonly qualified: string;
-			readonly flat: boolean;
-		}>;
-	}>;
-	readonly aliases: ReadonlyMap<string, readonly string[]>;
+	readonly options: readonly Registration[];
+	readonly aliases: ReadonlyMap<string, Owners>;
 };
 
-export function settingsFor(input: BundleCommandInput<unknown>, shared: FlagDescriptors): Settings {
+function aliasOwners(input: BundleCommandInput<unknown>, shared: FlagDescriptors) {
 	const reserved = new Set([
 		"help",
 		"version",
 		"wizard",
 		"completions",
+		"log-level",
 		"config",
 		"no-config",
 		"ecosystem",
 		"experimental",
 		"experimental-policy",
 		"experimental-strict",
-		...Object.values(shared).flatMap((d) => [d.name, d.alias]),
+		"no-experimental-strict",
+		"no-no-config",
+		"no-wizard",
+		"no-version",
+		"no-help",
 	]);
-	const flags: Record<string, Flag.Flag<unknown>> = Object.create(null);
-	const aliases = new Map<string, string[]>();
-	const files = new Set(["file", "spec-file", "specs-file"]);
-	const options = input.ecosystems.map((entry) => {
-		const { id } = entry;
-		flags[id + ":file"] = Flag.File(id + ":file", { mustExist: true }).pipe(
-			Flag.withDescription(`Read a ${entry.help.name} manifest, input file or lockfile`),
+	for (const { name, alias, type } of Object.values(shared)) {
+		reserved.add(name);
+		if (alias) reserved.add(alias);
+		if (type._tag === "Boolean") reserved.add("no-" + name);
+	}
+	const aliases = new Map<string, Owners>();
+	for (const entry of input.ecosystems) {
+		for (const option of entry.plugin.metadata.options) {
+			const name = optionName(entry, option);
+			if (takesBoolean(option)) reserved.add("no-" + name);
+			const owners = aliases.get(name) ?? new Map<string, Setting.Description>();
+			owners.set(entry.id, option);
+			aliases.set(name, owners);
+		}
+	}
+	for (const name of reserved) aliases.delete(name);
+	return aliases;
+}
+
+function takesBoolean(option: Setting.Description) {
+	const hint = option.hint;
+	return (hint.type === "array" ? hint.items : hint).type === "boolean";
+}
+
+function aliasFlag(name: string, owners: Owners) {
+	const options = [...owners.values()];
+	const first = options[0];
+	if (!first) throw new TypeError("A flag needs an owner");
+	if (owners.size === 1) return settingFlag(name, first);
+	if (options.every(takesBoolean)) {
+		return Flag.Boolean(name).pipe(
+			Flag.map(String),
+			Flag.atLeast(1),
 			Flag.optional,
 			Flag.map(Option.getOrUndefined),
 		);
-		files.add(id + ":file");
-		flags[id + ":lockfile"] = Flag.String(id + ":lockfile").pipe(
-			Flag.withDescription(`Pin ${entry.help.manifest} with detect, off, a format or a path`),
+	}
+	// Effect consumes tokens before decoding -e. A switch cannot also consume
+	// a following value without swallowing a positional spec.
+	if (options.some(takesBoolean)) return undefined;
+	// Retain values in argv order for the selected registration's parser.
+	return Flag.String(name).pipe(Flag.atLeast(1), Flag.optional, Flag.map(Option.getOrUndefined));
+}
+
+function ambiguousAlias(name: string, owners: Owners) {
+	const alternatives = [...owners.keys()].map((id) => "--" + id + ":" + name);
+	return Flag.Boolean(name).pipe(
+		Flag.filter(
+			() => false,
+			() => `Ambiguous --${name}. Use ${alternatives.join(" or ")}.`,
+		),
+		Flag.optional,
+	);
+}
+
+function optionType({ hint, path, default: value }: Setting.Description): FlagDescriptor["type"] {
+	if (path)
+		return hint.type === "array"
+			? { _tag: "FileList", mustExist: true }
+			: { _tag: "File", mustExist: true };
+	switch (hint.type) {
+		case "array":
+			return { _tag: "TextList" };
+		case "boolean":
+			return { _tag: "Boolean", default: typeof value === "boolean" ? value : undefined };
+		case "integer":
+			return { _tag: "Integer", default: typeof value === "number" ? value : undefined };
+		case "string":
+			return { _tag: "Text", default: typeof value === "string" ? value : undefined };
+	}
+}
+
+function settingDescriptor(
+	entry: Registration["entry"],
+	option: Setting.Description,
+	name: string,
+): FlagDescriptor {
+	const control = Object.values(entry.descriptors).find((d) => d.name === name);
+	return {
+		name: entry.id + ":" + name,
+		ecosystem: entry.id,
+		group: control?.group ?? (name === "registry" ? FlagGroup.Registry : FlagGroup.Selection),
+		description: control?.description ?? option.description ?? option.name,
+		metavar: control?.metavar,
+		type: optionType(option),
+	};
+}
+
+export function settingsFor(input: BundleCommandInput<unknown>, shared: FlagDescriptors): Settings {
+	const flags: Record<string, Flag.Flag<unknown>> = Object.create(null);
+	const descriptors: FlagDescriptor[] = [];
+	const aliases = aliasOwners(input, shared);
+	for (const [name, owners] of aliases) {
+		const parser = aliasFlag(name, owners);
+		if (!parser) aliases.delete(name);
+		flags[name] = Flag.withHidden(parser ?? ambiguousAlias(name, owners));
+	}
+	const files = new Set(["file", "spec-file", "specs-file"]);
+	const options = input.ecosystems.map((entry) => {
+		const { id } = entry;
+		const file = {
+			name: id + ":file",
+			metavar: "PATH",
+			description: `Read a ${entry.help.name} manifest, input file or lockfile`,
+			ecosystem: id,
+			group: FlagGroup.Input,
+			type: { _tag: "File", mustExist: true },
+		} as const;
+		const lockfile = {
+			name: id + ":lockfile",
+			metavar: "MODE",
+			description: `Pin ${entry.help.manifest} with detect, off, a format or a path`,
+			ecosystem: id,
+			group: FlagGroup.Input,
+			type: { _tag: "Text", default: "detect" },
+		} as const;
+		descriptors.push(file, lockfile);
+		flags[file.name] = Flag.File(file.name, { mustExist: file.type.mustExist }).pipe(
+			common<string>(file),
+			Flag.optional,
+			Flag.map(Option.getOrUndefined),
+		);
+		files.add(file.name);
+		flags[lockfile.name] = Flag.String(lockfile.name).pipe(
+			common<string>(lockfile),
 			Flag.optional,
 			Flag.map(Option.getOrUndefined),
 		);
 		const fields = entry.plugin.metadata.options.map((option) => {
 			const name = optionName(entry, option);
-			const qualified = id + ":" + name;
+			const descriptor = settingDescriptor(entry, option, name);
+			const qualified = descriptor.name;
+			descriptors.push(descriptor);
 			if (Object.hasOwn(flags, qualified))
 				throw new TypeError(`Duplicate option --${qualified}`);
-			flags[qualified] = settingFlag(qualified, option);
-			const flat = !reserved.has(name);
-			if (flat) {
-				const owners = aliases.get(name) ?? [];
-				owners.push(id);
-				aliases.set(name, owners);
-				flags[name] ??= Flag.withHidden(settingFlag(name, option));
-			}
+			flags[qualified] = settingFlag(qualified, option, descriptor);
+			const flat = aliases.has(name);
 			if (option.path) {
 				files.add(qualified);
 				if (flat) files.add(name);
@@ -111,7 +233,7 @@ export function settingsFor(input: BundleCommandInput<unknown>, shared: FlagDesc
 		});
 		return { entry, fields };
 	});
-	return { flags, files, options, aliases };
+	return { flags, files, options, aliases, descriptors };
 }
 
 type Parsed = {
@@ -138,11 +260,16 @@ function fileInput(parsed: Parsed, id: string, selected: boolean): FileInput {
 		);
 		return typeof value === "string" ? value : undefined;
 	};
-	return { file: read("file"), lockfile: read("lockfile") };
+	const file = read("file");
+	const lockfile = read("lockfile");
+	if (lockfile !== undefined && !file)
+		throw new InputError(`--${id}:lockfile needs --${id}:file.`);
+	return { file, lockfile };
 }
 
 function registriesByOwner(surface: Settings, parsed: Parsed, primary: string) {
 	const registries = new Map<string, string[]>();
+	const registry: Array<{ id: string; value: string }> = [];
 	for (const value of parsed.registry) {
 		const prefix = prefixedEcosystemId(
 			value,
@@ -161,58 +288,106 @@ function registriesByOwner(surface: Settings, parsed: Parsed, primary: string) {
 		const values = registries.get(id) ?? [];
 		values.push(prefix === undefined ? value : value.slice(prefix.length + 1));
 		registries.set(id, values);
+		registry.push({ id, value });
 	}
-	return registries;
+	return { registries, registry };
 }
 
-function checkAliases(surface: Settings, parsed: Parsed, primary: string) {
-	for (const [name, owners] of surface.aliases) {
-		if (parsed.settings[name] !== undefined && !owners.includes(primary))
-			throw new InputError(
-				`--${name} does not belong to ${primary}. Use --${owners[0]}:${name} or select that ecosystem with -e.`,
-			);
-	}
-}
-
-export const routeFlags = (
-	surface: ReturnType<typeof settingsFor>,
-	parsed: Parsed,
-	primary: string,
-) =>
-	Effect.try({
-		try: () => {
-			const plugins: Record<string, Record<string, unknown>> = Object.create(null);
-			const files = new Map<string, FileInput>();
-			const registries = registriesByOwner(surface, parsed, primary);
-			checkAliases(surface, parsed, primary);
-			const registry = [...parsed.registry];
-			for (const { entry, fields } of surface.options) {
-				const { id } = entry;
-				const selected = id === primary;
-				const own: Record<string, unknown> = Object.create(null);
-				const source = fileInput(parsed, id, selected);
-				if (source.file !== undefined) files.set(id, source);
-				if (source.lockfile !== undefined && !source.file)
-					throw new InputError(`--${id}:lockfile needs --${id}:file.`);
-				for (const { option, name, qualified, flat } of fields) {
-					const alias =
-						name === "registry"
-							? registries.get(id)
-							: selected && flat
-								? parsed.settings[name]
-								: undefined;
-					const scoped = parsed.settings[qualified];
-					const value = pick(name, qualified, alias, scoped);
-					if (value !== undefined) own[option.name] = value;
-					if (name === "registry" && Array.isArray(scoped))
-						for (const url of scoped) registry.push(id + ":" + url);
-				}
-				if (registries.has(id) && !entry.registrySetting)
-					throw new InputError(`${id} has no registry setting.`);
-				plugins[id] = own;
+function selectedAliases(surface: Settings, parsed: Parsed, primary: string) {
+	return Effect.gen(function* () {
+		const values: Record<string, unknown> = Object.create(null);
+		for (const [name, owners] of surface.aliases) {
+			const raw = parsed.settings[name];
+			if (raw === undefined) continue;
+			const option = owners.get(primary);
+			if (!option)
+				return yield* Effect.fail(
+					new InputError(
+						`--${name} does not belong to ${primary}. Use --${owners.keys().next().value}:${name} or select that ecosystem with -e.`,
+					),
+				);
+			if (owners.size === 1) {
+				values[name] = raw;
+				continue;
 			}
-			return { plugins, files, registry };
-		},
-		catch: (error) =>
-			error instanceof InputError ? error : new InputError("Invalid plugin arguments"),
+			const [, value] = yield* settingFlag(name, option)
+				.parse({ flags: { [name]: Array.isArray(raw) ? raw : [] }, arguments: [] })
+				.pipe(
+					Effect.mapError(
+						() =>
+							new InputError(
+								`Invalid --${name} for ${primary}. See --${primary}:${name}.`,
+							),
+					),
+				);
+			values[name] = value;
+		}
+		return values;
+	});
+}
+
+type EchoSetting = {
+	readonly key: string;
+	readonly value: unknown;
+	readonly path?: boolean | undefined;
+};
+
+function projectFlags(
+	{ entry, fields }: Registration,
+	parsed: Parsed,
+	aliases: Readonly<Record<string, unknown>> | undefined,
+	registries: readonly string[] | undefined,
+) {
+	const { id } = entry;
+	if (registries && !entry.registrySetting)
+		throw new InputError(`${id} has no registry setting.`);
+	const source = fileInput(parsed, id, aliases !== undefined);
+	const settings: Record<string, unknown> = Object.create(null);
+	const echo: EchoSetting[] = [];
+	const registry: Array<{ id: string; value: string }> = [];
+	for (const { option, name, qualified, flat } of fields) {
+		const alias = name === "registry" ? registries : aliases?.[name];
+		const scoped = parsed.settings[qualified];
+		const value = pick(name, qualified, alias, scoped);
+		if (value === undefined) continue;
+		settings[option.name] = value;
+		if (name === "registry") {
+			if (Array.isArray(scoped))
+				for (const url of scoped) registry.push({ id, value: id + ":" + url });
+		} else if (!option.secret) {
+			echo.push({ key: aliases && flat ? name : qualified, value, path: option.path });
+		}
+	}
+	return { source, settings, echo, registry };
+}
+
+export const routeFlags = (surface: Settings, parsed: Parsed, primary: string) =>
+	Effect.gen(function* () {
+		const aliases = yield* selectedAliases(surface, parsed, primary);
+		const { registries, registry } = registriesByOwner(surface, parsed, primary);
+		const plugins: Record<string, Record<string, unknown>> = Object.create(null);
+		const files = new Map<string, FileInput>();
+
+		const echo: EchoSetting[] = [];
+		for (const registration of surface.options) {
+			const { id } = registration.entry;
+			const own = yield* Effect.try({
+				try: () =>
+					projectFlags(
+						registration,
+						parsed,
+						id === primary ? aliases : undefined,
+						registries.get(id),
+					),
+				catch: (error) =>
+					error instanceof InputError
+						? error
+						: new InputError("Invalid plugin arguments"),
+			});
+			plugins[id] = own.settings;
+			if (own.source.file !== undefined) files.set(id, own.source);
+			registry.push(...own.registry);
+			echo.push(...own.echo);
+		}
+		return { plugins, files, registry, echo };
 	});

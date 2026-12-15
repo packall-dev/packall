@@ -1,5 +1,6 @@
 import { Argument, Flag } from "effect/cli";
 
+import { configDescriptors } from "./descriptors.js";
 import type {
 	ExperimentalDescriptors,
 	FlagDescriptor,
@@ -7,7 +8,7 @@ import type {
 	specsDescriptorFor,
 } from "./descriptors.js";
 
-const common =
+export const common =
 	<A>(descriptor: FlagDescriptor) =>
 	(flag: Flag.Flag<A>): Flag.Flag<A> => {
 		const { routing, description } = descriptor;
@@ -137,6 +138,11 @@ export const sharedFlagsFor = (sharedDescriptors: SharedDescriptors) =>
 		color: booleanFlag(sharedDescriptors.color),
 		yes: booleanFlag(sharedDescriptors.yes),
 	}) satisfies Record<keyof SharedDescriptors, Flag.Flag<unknown>>;
+
+export const configurationFlags = () => ({
+	config: textOptionalFlag(configDescriptors.config),
+	noConfig: booleanFlag(configDescriptors.noConfig),
+});
 
 /** The parsers for `--experimental` and `--experimental-strict`, under the same keys. */
 export const experimentalFlagsFor = (descriptors: ExperimentalDescriptors) => ({
