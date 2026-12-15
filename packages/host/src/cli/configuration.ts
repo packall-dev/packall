@@ -6,7 +6,8 @@ import type { Parsed, Surface } from "./command.js";
 import type { Config } from "./config.js";
 import { redactCredentials } from "./format.js";
 import { selectorsOf } from "./input/experimental.js";
-import type { BundleCommandInput } from "./plugin.js";
+import { InputError } from "./input/input-error.js";
+import { settingHint, type BundleCommandInput } from "./plugin.js";
 import { routeFlags } from "./settings.js";
 import { relativeToCwd } from "./summary.js";
 import type { Tty } from "./tty.js";
@@ -21,8 +22,10 @@ function listError(issue: ConfigIssue, command: BundleCommandInput<unknown>, fla
 	const option = entry.plugin.metadata.options.find((item) => item.name === field);
 	if (!option || option.secret) return;
 	const values = flags.plugins[entry.id]?.[field];
-	if (Array.isArray(values) && values.every((value) => typeof value === "string"))
-		return entry.listErrors[field]?.(values);
+	if (Array.isArray(values) && values.every((value) => typeof value === "string")) {
+		const detail = entry.listErrors[field]?.(values);
+		if (detail) return new InputError(settingHint(entry, flags.primary, detail.message));
+	}
 	return undefined;
 }
 
@@ -54,12 +57,15 @@ function settingArguments(
 	path: boolean | undefined,
 	tty: Tty.Service,
 ) {
-	if (typeof value === "boolean") return [value ? "--" + key : "--no-" + key];
 	const values = Array.isArray(value) ? value : [value];
-	return values.flatMap((item) => [
-		"--" + key,
-		path ? relativeToCwd(String(item), tty) : redactCredentials(String(item)),
-	]);
+	return values.flatMap((item) =>
+		typeof item === "boolean"
+			? [item ? "--" + key : "--no-" + key]
+			: [
+					"--" + key,
+					path ? relativeToCwd(String(item), tty) : redactCredentials(String(item)),
+				],
+	);
 }
 
 // A registry override for an unused ecosystem is reported, never opened.
@@ -151,6 +157,7 @@ export function configure(
 			primary,
 			files: flags.files,
 			registries: flags.registry,
+			names: settings.names,
 			echo,
 			resolved,
 			candidates,

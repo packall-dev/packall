@@ -38,19 +38,21 @@ const inThisVersion = (features: ReadonlyArray<string>): string =>
 		? "Nothing is experimental in this version."
 		: `Experimental in this version: ${features.join(", ")}.`;
 
-const namesOf = (values: ReadonlyArray<string>) => [
-	...new Set(values.flatMap((value) => value.split(/[,\s]+/)).filter((name) => name !== "")),
-];
-
 // Tokenize before any display cleanup. In particular a tab separates two
 // selectors and must never turn them into a single approval.
 export const selectorsOf = (values: readonly string[], features: readonly string[]) => {
 	const masked = values.some((value) => value.includes("://"));
 	const names = values.flatMap((value) => {
-		const tokens = namesOf([value]);
-		// A URL can contain commas and spaces. Keep only explicit feature names
-		// alongside it and send a separate redacted diagnostic to the policy.
-		return value.includes("://") ? tokens.filter((name) => features.includes(name)) : tokens;
+		const tokens = value.split(/[,\s]+/).filter(Boolean);
+		const url = tokens.findIndex((token) => token.includes("://"));
+		if (url < 0) return tokens;
+		// Keep ordinary selectors (including wildcards) before the URL. After it,
+		// commas and spaces can be part of credentials or a query. Retain only
+		// explicit, known feature names there and mask the rest as one diagnostic.
+		return [
+			...tokens.slice(0, url),
+			...tokens.slice(url + 1).filter((name) => features.includes(name)),
+		];
 	});
 	return { masked, names: [...new Set(names)] };
 };

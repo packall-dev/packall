@@ -89,9 +89,8 @@ export const flagEntries = entriesOf<FlagDescriptor>(descriptors);
 
 const defaultOf = (descriptor: FlagDescriptor): unknown => {
 	const { type } = descriptor;
-	if (type._tag === "TextList" || type._tag === "FileList") return [];
 	if (type._tag === "Choice" || type._tag === "File") return undefined;
-	return type.default;
+	return "default" in type ? type.default : [];
 };
 
 /**

@@ -71,7 +71,13 @@ export type PinnedBy = {
 	readonly unpinnedSpecs?: number | undefined;
 };
 
-export type CommandEcho = {
+type LockChoice = {
+	/** Path of the lockfile that pinned the run, when one did. */
+	readonly lockfile?: string | undefined;
+	/** Echoes `--lockfile off` when a lockable manifest was resolved without a pin. */
+	readonly skipLockfile?: boolean | undefined;
+};
+export type CommandEcho = LockChoice & {
 	/** The name the command was typed under. Absent means `packall`. */
 	readonly program?: string | undefined;
 	/**
@@ -98,10 +104,10 @@ export type CommandEcho = {
 	/** Set when the run read `--file`, which is echoed as its path. */
 	readonly file?: string | undefined;
 	readonly prod?: boolean | undefined;
-	/** Path of the lockfile that pinned the run, when one did. */
-	readonly lockfile?: string | undefined;
-	/** Echoes `--lockfile off` when a lockable manifest was resolved without a pin. */
-	readonly skipLockfile?: boolean | undefined;
+	/** Other registrations' files and the lock decisions made for each one. */
+	readonly additionalFiles?:
+		| readonly (LockChoice & { readonly id: string; readonly file: string })[]
+		| undefined;
 	readonly layout: Layout;
 	readonly outDir: string;
 	/** As `formatPlatformFilter` renders it — `"all"` when unrestricted. */
@@ -204,6 +210,18 @@ const registryArguments = (echo: CommandEcho): ReadonlyArray<string> => [
 	...(echo.registryFallback === true ? ["--registry-fallback"] : []),
 ];
 
+// Both the portable command and the plain-language fallback need the same
+// lock decisions. Keep the original argv out of the fallback.
+function lockChoices(echo: CommandEcho) {
+	return [
+		{ name: "--lockfile", choice: echo },
+		...(echo.additionalFiles ?? []).map((choice) => ({
+			name: "--" + choice.id + ":lockfile",
+			choice,
+		})),
+	];
+}
+
 const inputArguments = (echo: CommandEcho, tty: Tty.Service): string[] => {
 	// A file can carry fifty specs; echoing its path keeps the line readable
 	// and keeps it tracking the file if that changes.
@@ -221,8 +239,12 @@ const inputArguments = (echo: CommandEcho, tty: Tty.Service): string[] => {
 	// reproduces the run somewhere else, where detection could find a different
 	// file or none at all. `off` is echoed for the same reason — a run that
 	// declined the lockfile has to keep declining it.
-	if (echo.lockfile !== undefined) parts.push("--lockfile", echo.lockfile);
-	else if (echo.skipLockfile === true) parts.push("--lockfile", "off");
+	for (const input of echo.additionalFiles ?? [])
+		parts.push("--" + input.id + ":file", relativeToCwd(input.file, tty));
+	for (const { name, choice } of lockChoices(echo)) {
+		if (choice.lockfile !== undefined) parts.push(name, choice.lockfile);
+		else if (choice.skipLockfile) parts.push(name, "off");
+	}
 	return parts;
 };
 
@@ -281,7 +303,12 @@ const argumentsFor = (
 
 	if (value === undefined || value === fallback) return [];
 	if (typeof value === "boolean") return [value ? flag : `--no-${descriptor.name}`];
-	if (Array.isArray(value)) return value.flatMap((item) => [flag, render(item)]);
+	if (Array.isArray(value))
+		return value.flatMap((item) =>
+			typeof item === "boolean"
+				? [item ? flag : `--no-${descriptor.name}`]
+				: [flag, render(item)],
+		);
 	return [flag, render(value)];
 };
 
@@ -321,9 +348,11 @@ const rerunLines = (echo: CommandEcho | undefined, tty: Tty.Service): ReadonlyAr
 		"  An argument needs shell-specific quoting.",
 		"  Re-run your original command without --dry-run, keeping the same options.",
 	];
-	if (echo.lockfile !== undefined) lines.push("  Pass the reported lockfile with --lockfile.");
-	else if (echo.skipLockfile === true)
-		lines.push("  Use --lockfile off to keep resolving ranges without a lockfile.");
+	for (const { name, choice } of lockChoices(echo)) {
+		if (choice.lockfile !== undefined) lines.push(`  Pass the reported lockfile with ${name}.`);
+		else if (choice.skipLockfile)
+			lines.push(`  Use ${name} off to keep resolving ranges without a lockfile.`);
+	}
 	return lines;
 };
 

@@ -67,28 +67,24 @@ type Settings = {
 	readonly files: ReadonlySet<string>;
 	readonly options: readonly Registration[];
 	readonly aliases: ReadonlyMap<string, Owners>;
+	readonly names: ReadonlyMap<string, string>;
 };
 
-function aliasOwners(input: BundleCommandInput<unknown>, shared: FlagDescriptors) {
+function aliasOwners(input: BundleCommandInput<unknown>, harness: readonly FlagDescriptor[]) {
+	// Effect supplies the global flags. All other names come from the live parser descriptors.
 	const reserved = new Set([
 		"help",
+		"h",
 		"version",
+		"v",
 		"wizard",
 		"completions",
 		"log-level",
-		"config",
-		"no-config",
-		"ecosystem",
-		"experimental",
-		"experimental-policy",
-		"experimental-strict",
-		"no-experimental-strict",
-		"no-no-config",
 		"no-wizard",
 		"no-version",
 		"no-help",
 	]);
-	for (const { name, alias, type } of Object.values(shared)) {
+	for (const { name, alias, type } of harness) {
 		reserved.add(name);
 		if (alias) reserved.add(alias);
 		if (type._tag === "Boolean") reserved.add("no-" + name);
@@ -150,6 +146,8 @@ function optionType({ hint, path, default: value }: Setting.Description): FlagDe
 			: { _tag: "File", mustExist: true };
 	switch (hint.type) {
 		case "array":
+			if (hint.items.type === "integer") return { _tag: "IntegerList" };
+			if (hint.items.type === "boolean") return { _tag: "BooleanList" };
 			return { _tag: "TextList" };
 		case "boolean":
 			return { _tag: "Boolean", default: typeof value === "boolean" ? value : undefined };
@@ -176,10 +174,14 @@ function settingDescriptor(
 	};
 }
 
-export function settingsFor(input: BundleCommandInput<unknown>, shared: FlagDescriptors): Settings {
+export function settingsFor(
+	input: BundleCommandInput<unknown>,
+	harness: readonly FlagDescriptor[],
+	names: ReadonlyMap<string, string>,
+): Settings {
 	const flags: Record<string, Flag.Flag<unknown>> = Object.create(null);
 	const descriptors: FlagDescriptor[] = [];
-	const aliases = aliasOwners(input, shared);
+	const aliases = aliasOwners(input, harness);
 	for (const [name, owners] of aliases) {
 		const parser = aliasFlag(name, owners);
 		if (!parser) aliases.delete(name);
@@ -233,7 +235,16 @@ export function settingsFor(input: BundleCommandInput<unknown>, shared: FlagDesc
 		});
 		return { entry, fields };
 	});
-	return { flags, files, options, aliases, descriptors };
+	// A qualified boolean also owns its negative, even if the registration
+	// whose name starts with "no-" was declared first.
+	for (const { name, type } of descriptors) {
+		if (
+			(type._tag === "Boolean" || type._tag === "BooleanList") &&
+			Object.hasOwn(flags, "no-" + name)
+		)
+			throw new TypeError(`--no-${name} conflicts with the negative spelling of --${name}.`);
+	}
+	return { flags, files, options, aliases, descriptors, names };
 }
 
 type Parsed = {
@@ -273,18 +284,9 @@ function registriesByOwner(surface: Settings, parsed: Parsed, primary: string) {
 	for (const value of parsed.registry) {
 		const prefix = prefixedEcosystemId(
 			value,
-			(key) =>
-				!value.startsWith(key + "://") &&
-				surface.options.some(
-					({ entry }) => entry.id === key || entry.aliases?.includes(key),
-				),
+			(key) => !value.startsWith(key + "://") && surface.names.has(key),
 		);
-		const id =
-			surface.options.find(
-				({ entry }) =>
-					prefix !== undefined &&
-					(entry.id === prefix || entry.aliases?.includes(prefix)),
-			)?.entry.id ?? primary;
+		const id = prefix === undefined ? primary : (surface.names.get(prefix) ?? primary);
 		const values = registries.get(id) ?? [];
 		values.push(prefix === undefined ? value : value.slice(prefix.length + 1));
 		registries.set(id, values);
@@ -389,5 +391,5 @@ export const routeFlags = (surface: Settings, parsed: Parsed, primary: string) =
 			registry.push(...own.registry);
 			echo.push(...own.echo);
 		}
-		return { plugins, files, registry, echo };
+		return { plugins, files, registry, echo, primary };
 	});

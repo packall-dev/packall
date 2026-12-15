@@ -53,6 +53,8 @@ export type FlagType =
 	| { readonly _tag: "Text"; readonly default: string | undefined }
 	/** Repeatable, and absent means an empty list rather than nothing. */
 	| { readonly _tag: "TextList" }
+	| { readonly _tag: "IntegerList" }
+	| { readonly _tag: "BooleanList" }
 	| { readonly _tag: "Choice"; readonly choices: ReadonlyArray<string> }
 	| { readonly _tag: "File"; readonly mustExist: boolean }
 	/** Repeatable, and absent means an empty list rather than nothing. */

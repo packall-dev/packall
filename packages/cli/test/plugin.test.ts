@@ -2,6 +2,8 @@ import { mkdtemp, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { NodeServices } from "@effect/platform-node";
+import { Command, Argument } from "effect/cli";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -20,6 +22,8 @@ import {
 	definePlugin,
 	descriptorsFor,
 	flagArguments,
+	flagFor,
+	flagsOf,
 	FlagGroup,
 	makeBundleCommand,
 	namedEcosystem,
@@ -208,6 +212,125 @@ const flagOrder = (help: string): ReadonlyArray<string> =>
 	[...help.matchAll(/^ {2}--([a-z:-]+)/gm)].flatMap(([, name]) => name ?? []);
 
 describe("a command built from two plugins", () => {
+	const custom = (id: string, seen: unknown[]) =>
+		definePlugin({
+			id,
+			descriptors: {},
+			help: helpOf(id),
+			preflightTimeoutMs: (ms) => ms,
+			plugin: Plugin.make({
+				id,
+				version: "1.0.0",
+				description: "Exercises short and repeatable settings",
+				settings: {
+					e: Setting.String,
+					h: Setting.String,
+					v: Setting.String,
+					nums: Setting.Array(Setting.Int),
+					peer: Setting.Boolean,
+					bools: Setting.Array(Setting.Boolean),
+				},
+				rules: ({ settings }) => {
+					seen.push(settings);
+					return ecosystemNamed(id);
+				},
+				registry: () => Effect.succeed(registry),
+			}),
+		});
+	it("keeps short ecosystem, help and version aliases available beside one-letter settings", async () => {
+		const seen: unknown[] = [];
+		const { input, right } = plugins();
+		const mixed = {
+			...input,
+			ecosystems: [custom("left", seen), input.ecosystems[1]],
+		} as const;
+		expect(await runWith(mixed, ["x", "--dry-run"])).toContain("resolved 1 package");
+		expect(await runWith(mixed, ["-h", "x"])).toContain("--left:h");
+		expect(await runWith(mixed, ["-v", "x"])).toContain("both vtest");
+		await runWith(mixed, ["-e", "right", "x", "--dry-run"]);
+		expect(right.backends).toBe(1);
+		await runWith(mixed, [
+			"--left:e",
+			"aa",
+			"--left:h",
+			"bb",
+			"--left:v",
+			"cc",
+			"x",
+			"--dry-run",
+		]);
+		expect(seen.at(-1)).toMatchObject({ e: "aa", h: "bb", v: "cc" });
+	});
+	it("keeps repeatable item types and the next spec when reconstructing flags", async () => {
+		const seen: unknown[] = [];
+		const input = {
+			name: "leftb",
+			toolVersion: "1.0.0",
+			ecosystems: [custom("left", seen)],
+		} as const;
+		const args = ["--left:nums", "2", "--left:nums", "3", "--left:bools", "x"];
+		const output = await runWith(input, [...args, "--dry-run"]);
+		expect(seen.at(-1)).toMatchObject({ nums: [2, 3], bools: [true] });
+		expect(output).toContain("--bools");
+		expect.soft(output).not.toContain("--bools true");
+		const flags = flagsOf(makeBundleCommand(input));
+		const find = (name: string) => {
+			const descriptor = flags.find((flag) => flag.name === name);
+			if (!descriptor) throw new Error("Missing --" + name);
+			return flagFor(descriptor);
+		};
+		let observed: unknown;
+		const rebuilt = Command.make(
+			"rebuilt",
+			{ nums: find("left:nums"), bools: find("left:bools"), spec: Argument.String("spec") },
+			(result) =>
+				Effect.sync(() => {
+					observed = result;
+				}),
+		);
+		await Command.runWith(rebuilt, { version: "test" })(args).pipe(
+			Effect.provide(NodeServices.layer),
+			Effect.runPromise,
+		);
+		expect(observed).toEqual({ nums: [2, 3], bools: [true], spec: "x" });
+	});
+	it.each([false, true])(
+		"rejects a registration that shadows a qualified negative (reverse %s)",
+		(reverse) => {
+			const left = custom("left", []);
+			const other = custom("no-left", []);
+			const input: BundleCommandInput = {
+				name: "both",
+				toolVersion: "1.0.0",
+				default: "left",
+				ecosystems: reverse ? [other, left] : [left, other],
+			};
+			expect(() => makeBundleCommand(input)).toThrow("--no-left:peer");
+		},
+	);
+	it("routes spec-file aliases through canonical registration, policy and deduplication", async ({
+		onTestFinished,
+	}) => {
+		const { input, right, left } = plugins();
+		const [first, second] = input.ecosystems;
+		const mixed = {
+			...input,
+			ecosystems: [first, { ...second, aliases: ["r"] }],
+			experimental: ["right"],
+		} as const;
+		const directory = await mkdtemp(join(tmpdir(), "packall-route-"));
+		onTestFinished(() => rm(directory, { recursive: true, force: true }));
+		const path = join(directory, "list");
+		await writeFile(path, "# comment\nr:x // comment\n");
+		const args = ["--spec-file", path, "--dry-run", "--experimental-policy", "deny"];
+		expect(await runWith(mixed, args)).toContain("--experimental right");
+		expect(left.backends + right.backends).toBe(0);
+		const output = await runWith(mixed, [...args, "--experimental", "right", "right:x"]);
+		expect(output).toContain("right:x");
+		expect(output).toContain("resolved 1 package");
+		expect(right.backends).toBe(1);
+		expect(left.backends).toBe(0);
+	});
 	it("skips an unrelated engine for a positional request", async () => {
 		const { input, left } = plugins();
 		const [first, second] = input.ecosystems;

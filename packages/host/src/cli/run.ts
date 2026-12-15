@@ -11,6 +11,8 @@ import {
 	formatPlatformFilter,
 	formatSpec,
 	Layout,
+	LockfileIncompleteError,
+	LockfileOutOfDateError,
 	layerCallbackProgress,
 	Registries,
 	type Registry,
@@ -30,11 +32,12 @@ import { redactCredentials, redactText } from "./format.js";
 import type { HelpSource } from "./help.js";
 import { validateNumbers } from "./input/numbers.js";
 import { parsePlatforms } from "./input/platforms.js";
+import type { ResolvedInput } from "./input/specs.js";
 import { resolveModes } from "./modes.js";
 import type { RunOutputs } from "./outputs.js";
 import { existingOutputs, replacedArtifacts, SkipReason } from "./outputs.js";
 import type { BundleCommandInput } from "./plugin.js";
-import { defaultPlugin, invokedExperimental } from "./plugin.js";
+import { defaultPlugin, invokedExperimental, settingHint } from "./plugin.js";
 import { chooseLayout } from "./prompts/layout.js";
 import { planOverwrites, parseForce } from "./prompts/overwrite.js";
 import { choosePlatforms } from "./prompts/platforms.js";
@@ -135,6 +138,8 @@ const bundle = <R>(
 	// progress line has to be cleared and its timer stopped before an error is
 	// printed, or the animation repaints over the first line of the message.
 	let activeRenderer: ProgressRenderer | undefined;
+	const secondaryLocks = new Map<string, string>();
+	let primaryId = surface.host.default;
 	// The warnings known before any work starts, which a failed `--json` run
 	// reports beside its error, as it cannot reach the summary that holds them.
 	let earlyWarnings: ReadonlyArray<string> = [];
@@ -148,6 +153,7 @@ const bundle = <R>(
 
 		const consent = parseForce(config.force, config.forceSpec);
 		const primary = defaultPlugin(command, config.ecosystem);
+		primaryId = primary.id;
 		// Under `--json` the flag's and the files' warnings go in the document
 		// rather than on stderr.
 		const startWarnings: Array<string> = [];
@@ -184,17 +190,17 @@ const bundle = <R>(
 		const platforms = yield* parsePlatforms(config.platform, command.ecosystems);
 		const initial = yield* select(command, surface, configured, input, platforms);
 		const { skipped, ecosystems: runEcosystems, referenced } = initial;
-		const source = input.files.get(primary.id);
-		const extras = [...configured.echo];
-		for (const [id, file] of input.files) {
-			const path = configured.files.get(id)?.file;
-			if (id === primary.id || !path) continue;
-			extras.push("--" + id + ":file", relativeToCwd(path, tty));
-			if (file.lockfilePath && file.lockfilePath !== path)
-				extras.push("--" + id + ":lockfile", relativeToCwd(file.lockfilePath, tty));
-			else if (file.detectionRan && !file.lockfile)
-				extras.push("--" + id + ":lockfile", "off");
+		for (const lock of initial.locks) {
+			if (lock.ecosystem !== primary.id)
+				secondaryLocks.set(lock.lockfile.path, lock.ecosystem);
 		}
+		const source = input.files.get(primary.id);
+		const additionalFiles = [...input.files].flatMap(([id, file]) => {
+			const path = configured.files.get(id)?.file;
+			return id === primary.id || path === undefined
+				? []
+				: [{ id, file: path, ...lockChoice(path, file, tty) }];
+		});
 		const unusedRegistries = configured.registries.flatMap(({ id, value }) =>
 			referenced.has(id)
 				? []
@@ -350,7 +356,11 @@ const bundle = <R>(
 			dryRun: settled.dryRun,
 			platformGiven: config.platform.length > 0,
 			askedAboutSize,
-			narrowings: narrowingsFor(command, result.resolution.platformFiles?.ecosystems ?? []),
+			narrowings: narrowingsFor(
+				command,
+				primaryId,
+				result.resolution.platformFiles?.ecosystems ?? [],
+			),
 		});
 		const runWarnings = sizeWarning === undefined ? [] : [sizeWarning];
 		const outputs: RunOutputs = {
@@ -400,13 +410,7 @@ const bundle = <R>(
 					notes: leftOutNotes(
 						result.resolution.roots,
 						settled.ecosystems,
-						new Map(
-							command.ecosystems.flatMap((plugin) =>
-								plugin.help.keepEnvironment === undefined
-									? []
-									: [[plugin.id, plugin.help.keepEnvironment] as const],
-							),
-						),
+						environmentHints(command, primaryId, "keepEnvironment"),
 					),
 					quiet: config.quiet,
 					absolutePaths: config.printAbsolutePath,
@@ -448,17 +452,13 @@ const bundle = <R>(
 						specFiles: config.specFile,
 						file: Option.getOrUndefined(config.file),
 						prod: config.prod && input.files.size > 0,
-						// Echoed as a path rather than as `detect`, so the command
-						// reproduces this run from anywhere rather than re-detecting
-						// whatever happens to sit beside the package.json there.
-						lockfile: lockfileEcho(config, source?.lockfilePath, tty),
-						skipLockfile:
-							source?.lockfile === undefined && source?.detectionRan === true,
+						...lockChoice(Option.getOrUndefined(config.file), source, tty),
+						additionalFiles,
 						layout: settled.layout,
 						outDir: settled.outDir,
 						platforms: formatPlatformFilter(settledPlatforms),
 						platformThreshold: Option.getOrUndefined(config.platformThreshold),
-						ecosystemFlags: extras,
+						ecosystemFlags: configured.echo,
 						allVersions: settled.allVersions,
 						maxVersions: Option.getOrUndefined(config.maxVersions),
 						includePrerelease: settled.includePrerelease,
@@ -483,17 +483,23 @@ const bundle = <R>(
 				// plugins know.
 				const shown =
 					error instanceof PlatformThresholdError
-						? error.withNarrowings(narrowingsFor(command, error.files.ecosystems))
+						? error.withNarrowings(
+								narrowingsFor(command, primaryId, error.files.ecosystems),
+							)
 						: error;
+				const remedy = (message: string) => lockRemedy(shown, message, secondaryLocks);
 				if (json) {
 					const warnings = [
 						...planWarnings,
 						...earlyWarnings,
 						...(activeRenderer?.collectedWarnings ?? []),
 					];
-					tty.write(`${failureDocument(describeFailure(shown, tty), warnings)}\n`);
+					const failure = describeFailure(shown, tty);
+					tty.write(
+						`${failureDocument({ ...failure, message: remedy(failure.message) }, warnings)}\n`,
+					);
 				} else {
-					tty.write(`\n${redactFailureText(shown, formatError(shown))}\n`);
+					tty.write(`\n${remedy(redactFailureText(shown, formatError(shown)))}\n`);
 				}
 				tty.exit(exitCodeOf(shown), errorTag(shown));
 			}),
@@ -501,30 +507,47 @@ const bundle = <R>(
 	);
 };
 
-/**
- * The ways to narrow a bundle beside `--platform` that the plugins of
- * `ecosystems`, ids of the run's, offer, each a clause naming a flag.
- */
-const narrowingsFor = <Requirements>(
-	command: BundleCommandInput<Requirements>,
-	ecosystems: ReadonlyArray<string>,
-): ReadonlyArray<string> =>
-	command.ecosystems.flatMap((plugin) =>
-		ecosystems.includes(plugin.id) ? (plugin.help.narrowEnvironments ?? []) : [],
-	);
+/** Help for retaining or narrowing environments, keyed by the registration that understands the flag. */
+function environmentHints(
+	command: BundleCommandInput<unknown>,
+	primary: string,
+	kind: "keepEnvironment" | "narrowEnvironments",
+) {
+	const hints = new Map<string, string>();
+	for (const plugin of command.ecosystems) {
+		const text = plugin.help[kind];
+		if (text) hints.set(plugin.id, settingHint(plugin, primary, text));
+	}
+	return hints;
+}
 
-/**
- * What `--lockfile` should say in the reproducible command.
- *
- * `undefined` leaves it off entirely — the flag is only worth echoing when it
- * would change the outcome, and a lockfile passed straight to `--file` needs no
- * flag because `--file` already says it.
- */
-const lockfileEcho = (
-	config: Config,
-	lockfilePath: string | undefined,
-	tty: Tty.Service,
-): string | undefined =>
-	lockfilePath !== undefined && lockfilePath !== Option.getOrUndefined(config.file)
-		? relativeToCwd(lockfilePath, tty)
-		: undefined;
+function narrowingsFor(
+	command: BundleCommandInput<unknown>,
+	primary: string,
+	ecosystems: readonly string[],
+) {
+	const hints = environmentHints(command, primary, "narrowEnvironments");
+	return ecosystems.flatMap((id) => hints.get(id) ?? []);
+}
+
+// Reproduce detection with an explicit path or off, even when the shell
+// cannot quote a complete command. A lockfile given as the input needs neither.
+function lockChoice(path: string | undefined, source: ResolvedInput | undefined, tty: Tty.Service) {
+	const lockfile = source?.lockfilePath;
+	return {
+		lockfile:
+			lockfile !== undefined && lockfile !== path ? relativeToCwd(lockfile, tty) : undefined,
+		skipLockfile: source?.lockfile === undefined && source?.detectionRan === true,
+	};
+}
+
+// Lock errors carry the source path. Keep the host's registration names
+// out of core and adapt only the remedy in the rendered diagnostic.
+function lockRemedy(error: unknown, message: string, owners: ReadonlyMap<string, string>) {
+	if (!(error instanceof LockfileIncompleteError || error instanceof LockfileOutOfDateError))
+		return message;
+	const owner = owners.get(error.path);
+	return owner === undefined
+		? message
+		: message.replace("pass --lockfile off to", `pass --${owner}:lockfile off to`);
+}

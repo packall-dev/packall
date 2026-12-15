@@ -93,7 +93,15 @@ export const collectInput = (
 				Effect.catchTag("UnrecognizedInputFileError", () =>
 					Effect.flatMap(readersOf(filePath, ecosystems, help), (readers) =>
 						Effect.fail(
-							unrecognizedFileError(filePath, program, help, readers, tty, gated),
+							unrecognizedFileError(
+								filePath,
+								program,
+								help,
+								readers,
+								tty,
+								gated,
+								config.ecosystem,
+							),
 						),
 					),
 				),
@@ -230,16 +238,18 @@ const readersOf = (
 const unrecognizedFileError = (
 	filePath: string,
 	program: Program,
-	[{ help: own }]: CommandHelp,
+	[{ id: ownId, help: own }]: CommandHelp,
 	readers: ReadonlyArray<CommandHelp[number]>,
 	tty: Tty.Service,
 	gated: ReadonlyArray<string>,
+	primary: Config["ecosystem"],
 ): InputError => {
+	const flag = Option.exists(primary, (id) => id !== ownId) ? "--" + ownId + ":file" : "--file";
 	const path = relativeToCwd(filePath, tty);
 	if (!isPortableArgument(path)) {
 		return new InputError(
-			`--file reads ${inputFilesOf(own)}. This path needs shell-specific quoting.\n` +
-				"  Read a list of specs by replacing --file with --spec-file." +
+			`${flag} reads ${inputFilesOf(own)}. This path needs shell-specific quoting.\n` +
+				`  Read a list of specs by replacing ${flag} with --spec-file.` +
 				readers
 					.map(
 						({ id, help }) =>
@@ -253,7 +263,7 @@ const unrecognizedFileError = (
 	const shown = quoteArgument(path);
 
 	return new InputError(
-		`--file reads ${inputFilesOf(own)}, and ${shown} is neither.\n` +
+		`${flag} reads ${inputFilesOf(own)}, and ${shown} is neither.\n` +
 			`  Read a list of specs with --spec-file:  ${program.name} --spec-file ${shown}` +
 			readers
 				.map(
@@ -281,13 +291,16 @@ const unlockableError = (
 ): InputError | undefined => {
 	const policy = parseLockfilePolicy(config.lockfile, ecosystems.default);
 	if (policy._tag === "Off" || policy._tag === "Detect") return undefined;
+	const prefix = Option.exists(config.ecosystem, (id) => id !== ecosystems.default.id)
+		? "--" + ecosystems.default.id + ":"
+		: "--";
 	const lock = isPortableArgument(config.lockfile)
-		? `--lockfile ${quoteArgument(config.lockfile)}`
+		? `${prefix}lockfile ${quoteArgument(config.lockfile)}`
 		: "The lockfile you named";
 	return new InputError(
 		`${lock} pins a ${own.manifest}, and no lockfile pins ` +
 			`${relativeToCwd(filePath, tty)}.\n` +
-			"  Pass the lockfile itself with --file, or leave out --lockfile.",
+			`  Pass the lockfile itself with ${prefix}file, or leave out ${prefix}lockfile.`,
 	);
 };
 

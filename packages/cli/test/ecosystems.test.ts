@@ -2220,6 +2220,43 @@ describe("host routing and configuration", () => {
 		expect(line).toContain("--experimental-policy warn");
 		expect(noticesIn(again.stderr)).toBe(1);
 	});
+	it("keeps secondary lock choices in the fallback for a path requiring shell-specific quoting", async () => {
+		await mkdir(join(dir, "dir%"));
+		const project = await write(
+			"dir%/pyproject.toml",
+			'[project]\nname = "root"\nversion = "1.0"\ndependencies = ["demo"]\n',
+		);
+		const args = ["--pypi:file", project, "--dry-run"];
+		const fresh = await runAsTyped(bundleCommand, args);
+		expect(fresh.exits).toEqual([]);
+		expect(fresh.stderr).toContain("shell-specific quoting");
+		expect(fresh.stderr).toContain("Use --pypi:lockfile off");
+		await write(
+			"dir%/pylock.toml",
+			'lock-version = "1.0"\ncreated-by = "test"\n[[packages]]\nname = "demo"\nversion = "1.0"\n',
+		);
+		const pinned = await runAsTyped(bundleCommand, args);
+		expect(pinned.exits).toEqual([]);
+		expect(pinned.stderr).toContain("Pass the reported lockfile with --pypi:lockfile.");
+		expect(pinned.stderr).not.toContain("Use --pypi:lockfile off");
+	});
+	it.each(["pypi:*", "*"])(
+		"keeps %s before a masked URL without displaying the query",
+		async (selector) => {
+			const result = await runAsTyped(bundleCommand, [
+				"--experimental",
+				selector + ",https://example.invalid?query=SECRET",
+				"--experimental-policy",
+				"deny",
+				"pypi:demo",
+				"--dry-run",
+			]);
+			expect(result.exits).toEqual([]);
+			expect(result.stderr).toContain("<redacted>");
+			expect(result.stderr).not.toContain("SECRET");
+			expect(result.stderr).not.toContain(NOTICE);
+		},
+	);
 	it("combines npm and PyPI locks under their own registry and selection rules", async () => {
 		const npm = await write(
 			"package.json",
@@ -2385,6 +2422,43 @@ describe("host routing and configuration", () => {
 		expect(result.exits).toEqual([[2, "ConfigError"]]);
 		expect(result.stderr).toContain("requestTimeoutMs");
 		expect(result.requests).toEqual([]);
+	});
+	it("names the secondary interpreter flag in a requires-python fallback", async () => {
+		const path = await write(
+			"pyproject.toml",
+			'[project]\nname = "root"\nversion = "1.0"\nrequires-python = ">=4"\ndependencies = ["demo"]\n',
+		);
+		const result = await runAsTyped(bundleCommand, ["--pypi:file", path, "--dry-run"]);
+		expect(result.exits).toEqual([]);
+		expect(count(result.stderr, "Pass --pypi:python to name the interpreters.")).toBe(1);
+		expect(result.stderr).not.toContain("Pass --python");
+	});
+	it("qualifies the remedy for a secondary incomplete npm lock in text and JSON", async () => {
+		const path = await write(
+			"package.json",
+			JSON.stringify({ dependencies: { ms: "*", extra: "*" } }),
+		);
+		const lock = await write(
+			"package-lock.json",
+			JSON.stringify({
+				name: "root",
+				lockfileVersion: 3,
+				packages: {
+					"": { dependencies: { ms: "*" } },
+					"node_modules/ms": { version: "1.0.0" },
+				},
+			}),
+		);
+		const args = ["-e", "pypi", "--npm:file", path, "--npm:lockfile", lock, "--dry-run"];
+		const text = await runAsTyped(bundleCommand, args);
+		const json = await runAsTyped(bundleCommand, [...args, "--json"]);
+		expect(failureOf(json.stderr)).toMatchObject({
+			error: { code: "lockfile_incomplete" },
+		});
+		for (const { stderr } of [text, json]) {
+			expect(stderr).toContain("pass --npm:lockfile off");
+			expect(stderr).not.toContain("pass --lockfile off");
+		}
 	});
 	it("qualifies secondary lockfile and interpreter hints", async () => {
 		const project = await write(

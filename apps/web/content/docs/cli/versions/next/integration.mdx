@@ -45,18 +45,20 @@ a terminal and `packall` in [a tab](/run).
 
 ## Present the command surface
 
-`descriptors` exposes each flag of `packall` as data: name, alias, metavar, description, default,
-group, and which flags depend on which. The parser is built from it, so anything that
-reads it cannot describe a different tool. The [options reference](/docs/cli/versions/next/reference/cli)
-and the runner's controls are both generated from it.
+Use `flagDescriptors` for the visible flags in `packall --help` order, including
+`--config` and qualified settings such as `--pypi:python`. The
+[options reference](/docs/cli/versions/next/reference/cli) reads this list.
+For your own command, call `flagsOf(command)` from `@packall/host/cli`.
 
 ```ts
-import { descriptors } from "@packall/cli";
+import { flagDescriptors } from "@packall/cli";
 
-descriptors.layout;
-// { name: "layout", description: "per-spec: …", group: "output",
-//   type: { _tag: "Choice", choices: ["per-spec", "single", "dir", "flat"] } }
+const config = flagDescriptors.find((flag) => flag.name === "config");
 ```
+
+Use `descriptors` for the browser form's typed controls. A field such as
+`descriptors.python` can produce either `--python` or `--pypi:python`,
+depending on the selected ecosystem.
 
 ## Build a command of your own
 

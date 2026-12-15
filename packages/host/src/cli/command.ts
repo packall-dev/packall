@@ -5,7 +5,7 @@ import * as Option from "effect/Option";
 
 import type { Archiver } from "@packall/core";
 import { make } from "../host.js";
-import { inspection } from "../inspection.js";
+import { inspection, registrationNames } from "../inspection.js";
 import {
 	configDescriptors,
 	policyDescriptor,
@@ -68,29 +68,28 @@ function commandFlags(input: BundleCommandInput<unknown>) {
 	});
 	const help = helpOf(input);
 	const shared = sharedDescriptorsFor(help);
-	const settings = settingsFor(input, shared);
+	const names = registrationNames(host.registrations);
+	const ecosystem = ecosystemDescriptor([...names.keys()], help);
+	const approvals = experimentalDescriptorsFor(gated);
+	const selectors =
+		input.default === undefined
+			? []
+			: [ecosystem, ...Object.values(approvals), policyDescriptor];
+	const harness = [...selectors, ...Object.values(shared)];
+	const config = Object.values(configDescriptors);
+	const settings = settingsFor(input, [...harness, ...config], names);
 	const flags = {
 		specs: specsArgumentFor(specsDescriptorFor(help)),
 		...sharedFlagsFor(shared),
 		settings: settings.flags,
 		...configurationFlags(),
 	};
-	const ids = host.registrations.flatMap((entry) => [entry.name, ...entry.aliases]);
-	const ecosystem = ecosystemDescriptor(ids, help);
-	const approvals = experimentalDescriptorsFor(gated);
 	const mixed = {
 		ecosystem: choiceFlag(ecosystem),
 		...experimentalFlagsFor(approvals),
 		experimentalPolicy: choiceFlag(policyDescriptor),
 	};
-	const descriptors = [
-		...(input.default === undefined
-			? []
-			: [ecosystem, ...Object.values(approvals), policyDescriptor]),
-		...Object.values(shared),
-		...settings.descriptors,
-		...Object.values(configDescriptors),
-	];
+	const descriptors = [...harness, ...settings.descriptors, ...config];
 	const evaluate = inspection(
 		host.registrations,
 		host.default,

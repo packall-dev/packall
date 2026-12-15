@@ -85,7 +85,12 @@ export const readInputs = <R>(
 		for (const entry of primaryFirst) {
 			const config = inputFor(run, entry.id);
 			if (!config) continue;
-			const local = { ...ecosystems, default: ecosystemOf(entry.id, ecosystems) };
+			// Spec files share the command's registration aliases. Return the canonical
+			// rules so the engine never sees an alias as a second registration.
+			const local: Ecosystems = {
+				default: ecosystemOf(entry.id, ecosystems),
+				of: (id) => ecosystems.of(run.names.get(id) ?? id),
+			};
 			const file = yield* collectInput(
 				config,
 				interactive,

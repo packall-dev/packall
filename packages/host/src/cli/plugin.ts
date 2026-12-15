@@ -43,13 +43,20 @@ export type FlagValue<Type extends FlagType> = Type extends {
 			? Defaulted<Default, string>
 			: Type extends { readonly _tag: "File" }
 				? Option.Option<string>
-				: Type extends { readonly _tag: "TextList" | "FileList" }
-					? ReadonlyArray<string>
-					: Type extends { readonly _tag: "Choice"; readonly choices: infer Choices }
-						? Option.Option<
-								Choices extends ReadonlyArray<infer Choice> ? Choice : never
-							>
-						: string;
+				: Type extends { readonly _tag: "IntegerList" }
+					? ReadonlyArray<number>
+					: Type extends { readonly _tag: "BooleanList" }
+						? ReadonlyArray<boolean>
+						: Type extends { readonly _tag: "TextList" | "FileList" }
+							? ReadonlyArray<string>
+							: Type extends {
+										readonly _tag: "Choice";
+										readonly choices: infer Choices;
+								  }
+								? Option.Option<
+										Choices extends ReadonlyArray<infer Choice> ? Choice : never
+									>
+								: string;
 
 export type FlagValues<Descriptors extends FlagDescriptors> = {
 	readonly [Key in keyof Descriptors]: FlagValue<Descriptors[Key]["type"]>;
@@ -90,6 +97,29 @@ export type EcosystemPlugin<D extends FlagDescriptors = FlagDescriptors, R = nev
 	readonly preflightTimeoutMs: (requestTimeoutMs: number) => number;
 	readonly prepare: (request: Preparation) => Effect.Effect<Prepared<R>, InputError>;
 };
+
+// Engine warnings and static help use the flat setting name. Only rewrite
+// known plugin flags, leaving shared flags and already qualified names alone.
+export function settingHint(
+	entry: {
+		readonly id: string;
+		readonly plugin: Pick<SDK.Any, "metadata">;
+		readonly registrySetting?: string | undefined;
+	},
+	primary: string,
+	text: string,
+) {
+	if (entry.id === primary) return text;
+	return text.replace(
+		/(^|\s)--([a-z][a-z0-9-]*)(?=$|[\s.,)])/g,
+		(match, space: string, name: string) =>
+			entry.plugin.metadata.options.some(
+				(option) => option.option === name && option.name !== entry.registrySetting,
+			)
+				? space + "--" + entry.id + ":" + name
+				: match,
+	);
+}
 
 /**
  * Attach terminal help and diagnostics to an engine. The registration id
@@ -136,7 +166,13 @@ export function definePlugin<const D extends FlagDescriptors, S extends Setting.
 					lockfile: engine.lockfile,
 					settings: inputs.settings,
 					registry: Effect.suspend(() => engine.plugin.registry(inputs)),
-					warnings: [...new Set([...engine.warnings, ...(details?.warnings ?? [])])],
+					warnings: [
+						...new Set(
+							[...engine.warnings, ...(details?.warnings ?? [])].map((message) =>
+								settingHint(input, primary, message),
+							),
+						),
+					],
 					notes: details?.notes ?? [],
 				};
 			}).pipe(Effect.mapError(() => new InputError(`Invalid inputs for ${id}`))),

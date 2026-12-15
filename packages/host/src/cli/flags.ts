@@ -178,6 +178,10 @@ export const flagFor = (descriptor: FlagDescriptor): Flag.Flag<unknown> => {
 				? textOptionalFlag({ ...descriptor, type })
 				: textFlag({ ...descriptor, type: { ...type, default: fallback } });
 		}
+		case "IntegerList":
+			return Flag.Int(descriptor.name).pipe(common<number>(descriptor), Flag.atLeast(0));
+		case "BooleanList":
+			return Flag.Boolean(descriptor.name).pipe(common<boolean>(descriptor), Flag.atLeast(0));
 		case "TextList":
 			return textListFlag({ ...descriptor, type });
 		case "Choice":
