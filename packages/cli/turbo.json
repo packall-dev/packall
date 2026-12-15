@@ -3,7 +3,8 @@
 	"extends": ["//"],
 	"tasks": {
 		"build": {
-			"inputs": ["$TURBO_EXTENDS$", "tsconfig.build.json"]
+			"inputs": ["$TURBO_EXTENDS$", "tsconfig.build.json"],
+			"outputs": ["$TURBO_EXTENDS$", "packall.config.schema.json"]
 		},
 		"test": {
 			"dependsOn": ["$TURBO_EXTENDS$", "test:process"]

@@ -125,8 +125,15 @@ time, and numbered `versions/[0-9]*/**` directories are excluded from `.oxfmtrc.
    editions for any cross-package `versions/next` target), sets the changelog anchor link in
    `meta.json`, and refuses to overwrite an existing version directory. `versions/next` stays
    editable for ongoing work.
-4. Run `pnpm run verify`, zero-warning `pnpm run lint`, `docs:gen`, and `build`,
-   then review and commit the captured snapshot.
+4. For `cli`, capture also copies the built `packages/cli/packall.config.schema.json` into
+   `apps/web/public/schemas/<exact-cli-version>/config.json`. It refuses different bytes at
+   an existing version. Only a new highest stable CLI release advances
+   `schemas/latest/config.json`. Keep all earlier versions and commit the schema files
+   with the edition. Ordinary site builds serve these snapshots unchanged.
+5. Run `pnpm run verify`, zero-warning `pnpm run lint`, `docs:gen`, and `build`,
+   then review and commit the captured snapshot. For the CLI, run `pnpm run install-smoke`
+   to compare the installed package's schema with its command output. Compare the site
+   build's exact file and, for a new highest stable release, `latest` with those same bytes.
 
 ## Ecosystems release
 
@@ -201,6 +208,13 @@ warnings, qualified keys and mixed-tree separation in the first release. The loc
   manifest v1 to v2 mapping for every ecosystem (registries, options and package files).
 
 ### Publication and follow-up
+
+Coordinate the first schema URLs with the release owner in
+[release preparation](https://linear.app/yelev/issue/YL-106). Use the approved release's
+`@packall/cli` version for `https://packall.vercel.app/schemas/<version>/config.json`.
+The manifest on `next` still names an older release that shipped without a schema.
+Check the exact URL and `/schemas/latest/config.json` against the packaged file on the
+release preview and again on the production site before announcing editor support.
 
 Only after approval, cut a release branch from `next`. On that branch exit pre mode
 (`pnpm exec changeset pre exit`), remove private flags for approved packages with publishing

@@ -21,14 +21,27 @@ function put(file: string, text: string) {
 	writeFileSync(file, text);
 }
 
+function stageCli(web: string, version: string) {
+	const cli = resolve(web, "../../packages/cli");
+	put(join(cli, "package.json"), JSON.stringify({ name: "@packall/cli", version }));
+	const schema =
+		JSON.stringify(
+			{
+				$schema: "https://json-schema.org/draft/2020-12/schema",
+				title: `Test schema for ${version}`,
+			},
+			null,
+			2,
+		) + "\n";
+	put(join(cli, "packall.config.schema.json"), schema);
+	return schema;
+}
+
 function fixture() {
 	const root = mkdtempSync(join(tmpdir(), "packall-docs-release-"));
 	temporary.push(root);
 	const web = join(root, "apps/web");
-	put(
-		join(root, "packages/cli/package.json"),
-		JSON.stringify({ name: "@packall/cli", version: "1.7.0" }),
-	);
+	stageCli(web, "1.7.0");
 	put(
 		join(web, "content/docs/cli/meta.json"),
 		JSON.stringify({ root: "package", title: "@packall/cli" }),
@@ -125,4 +138,52 @@ it("rejects capture when a cross-package versions/next link targets an unrelease
 	);
 	put(join(next, "guide.mdx"), "[Registry](/docs/registry-npm/versions/next)\n");
 	expect(() => captureDocs(web, "cli")).toThrow("Missing released edition for registry-npm");
+	expect(existsSync(join(web, "public/schemas"))).toBe(false);
+});
+
+it("retains exact CLI schemas and advances latest only for a newer stable CLI", () => {
+	const { web } = fixture();
+	const path = (version: string) => join(web, "public/schemas", version, "config.json");
+	const read = (version: string) => readFileSync(path(version), "utf8");
+	const capture = (version: string) => {
+		const bytes = stageCli(web, version);
+		captureDocs(web, "cli");
+		expect(read(version)).toBe(bytes);
+		return bytes;
+	};
+
+	const preview = capture("1.9.0-beta.1");
+	expect(existsSync(path("latest"))).toBe(false);
+	const first = capture("1.9.0");
+	expect(read("latest")).toBe(first);
+	capture("2.0.0-rc.1");
+	expect(read("latest")).toBe(first);
+	// A capture interrupted before writing config.json leaves only its directory.
+	mkdirSync(dirname(path("3.0.0")));
+	const newest = capture("1.10.0");
+	expect(read("latest")).toBe(newest);
+	capture("1.9.1");
+	expect(read("latest")).toBe(newest);
+	expect(read("1.9.0")).toBe(first);
+	expect(read("1.9.0-beta.1")).toBe(preview);
+});
+
+it("refuses different bytes at an exact URL before writing the edition or latest", () => {
+	const { web } = fixture();
+	const exact = join(web, "public/schemas/1.7.0/config.json");
+	const original = stageCli(web, "1.7.0").trimEnd();
+	put(exact, original);
+	expect(() => captureDocs(web, "cli")).toThrow(
+		"Refusing to overwrite schemas/1.7.0/config.json",
+	);
+	expect(readFileSync(exact, "utf8")).toBe(original);
+	expect(existsSync(join(web, "public/schemas/latest/config.json"))).toBe(false);
+	expect(existsSync(join(web, "content/docs/cli/versions/1.7.0"))).toBe(false);
+});
+
+it("keeps the previous stable CLI number unpublished in pre mode", () => {
+	const { web } = fixture();
+	put(resolve(web, "../../.changeset/pre.json"), JSON.stringify({ mode: "pre", tag: "beta" }));
+	expect(() => captureDocs(web, "cli")).toThrow("Cannot capture a stable CLI schema");
+	expect(existsSync(join(web, "public/schemas"))).toBe(false);
 });

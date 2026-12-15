@@ -154,6 +154,25 @@ const run = async (
 	return { status: child.exitCode, stdout: await stdout, stderr };
 };
 
+it(
+	"ships the stock config schema exactly as packall prints it offline",
+	async () => {
+		const file = await readFile(join(import.meta.dirname, "../packall.config.schema.json"));
+		const result = await run("packall", ["config", "schema"]);
+		expect(result).toEqual({ status: 0, stderr: "", stdout: file.toString() });
+		expect(JSON.parse(result.stdout)).toMatchObject({
+			$schema: "https://json-schema.org/draft/2020-12/schema",
+			properties: {
+				experimentalPolicy: { enum: ["warn", "deny"], default: "warn" },
+				experimental: { type: "array", default: [] },
+				plugins: { properties: { npm: { type: "object" }, pypi: { type: "object" } } },
+			},
+		});
+		expect(requests).toEqual([]);
+	},
+	timeoutMs,
+);
+
 it.each(["packall", "npmb", "pypib"] as const)(
 	"%s handles help and version offline before validating files",
 	async (bin) => {
