@@ -412,7 +412,8 @@ const isStringHint = (hint: Hint): boolean =>
  * Marks a string or string-list setting as filesystem path input.
  *
  * A host resolves relative paths from the declaring config file, or from `cwd`
- * when supplied on the command line or through a default. A secret path
+ * when supplied on the command line or through a default. Empty and whitespace-only
+ * strings reach the field validator unchanged, including in lists. A secret path
  * must be supplied explicitly and cannot have a default.
  * @since next
  */

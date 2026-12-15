@@ -72,6 +72,7 @@ export const npmSettings = {
 		),
 	),
 	npmrc: Setting.String.pipe(
+		Setting.path,
 		Setting.withSchema(nonEmptyPathSchema),
 		Setting.withDescription("Explicit .npmrc path to read registries and credentials from"),
 	),

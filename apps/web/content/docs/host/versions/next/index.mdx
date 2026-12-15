@@ -79,8 +79,10 @@ discovered files and fails when missing; passing `noConfig: true` skips both; pa
 Higher lists replace earlier lists, including `[]`, and explicit `false` and `0` values are
 preserved. Each plugin keeps its own scope under `plugins.<registration>`, and settings marked with
 `Setting.path` resolve relative to their declaring file (or `cwd` for CLI and defaults) before
-validation. A default runs through its validator only when no layer supplies a value. A rejected
-default reports the source `default` and the field name.
+validation. Empty and whitespace-only paths, including list entries, reach the field validator
+unchanged. For example, the npm plugin rejects a blank `npmrc` path. A default runs through
+its validator only when no layer supplies a value. A rejected default reports the source `default`
+and the field name.
 
 `experimentalPolicy` (`"warn"` or `"deny"`) and `experimental` approvals merge independently.
 Wildcard selectors such as `"pypi:*"` and `"*"` stay literal and approve future features in their

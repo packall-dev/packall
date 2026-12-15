@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -339,19 +339,22 @@ describe("programmatic host with npm and PyPI plugins (no terminal)", () => {
 
 	const hostLayers = (npmrcContent: string) => {
 		const network = buildMockNetwork(npmFixtures, pypiFixtures);
+		const loadedPaths: Array<string | undefined> = [];
 		const layer = Layer.mergeAll(
 			NodeFileSystem.layer,
 			NodePath.layer,
 			NodeCrypto.layerDigest,
 			layerArchiver,
 			Layer.succeed(Npmrc)({
-				load: () =>
-					Effect.succeed({
+				load: (path) => {
+					loadedPaths.push(path);
+					return Effect.succeed({
 						config: parseNpmrc(npmrcContent, {}),
 						sources: [],
 						tls: strictTls,
 						warnings: [],
-					}),
+					});
+				},
 			}),
 			Layer.succeed(Transport)({
 				layerFor: () => Layer.succeed(HttpClient.HttpClient)(network.client),
@@ -360,8 +363,66 @@ describe("programmatic host with npm and PyPI plugins (no terminal)", () => {
 				failureVisibility: TransportFailureVisibility.Detailed,
 			}),
 		);
-		return { layer, requests: network.requests };
+		return { layer, requests: network.requests, loadedPaths };
 	};
+
+	it("passes npmrc paths from each config file and CLI overrides to the npm loader", async () => {
+		const host = makeDefaultHost();
+		const { layer, loadedPaths } = hostLayers(`registry=${NPM_MAIN}`);
+		const repo = join(tempDir, "repo");
+		const cwd = join(repo, "app");
+		const userConfigDir = join(tempDir, "user");
+		const user = join(userConfigDir, "packall");
+		const explicit = join(repo, "custom");
+		const directories = [cwd, join(repo, ".git"), user, explicit];
+		await Promise.all(directories.map((dir) => mkdir(dir, { recursive: true })));
+		const config = JSON.stringify({ plugins: { npm: { npmrc: "./registry.npmrc" } } });
+		const bundle = async (request: Host.ConfigRequest) => {
+			const resolved = await Effect.runPromise(
+				host.resolveConfig(request).pipe(Effect.provide(layer)),
+			);
+			await Effect.runPromise(
+				host
+					.bundle({
+						specs: ["demo@1.0.0"],
+						options: resolved.plugins,
+						dryRun: true,
+					})
+					.pipe(Effect.provide(layer)),
+			);
+		};
+		await writeFile(join(user, "packall.config.json"), config);
+		await bundle({ cwd, userConfigDir });
+		await writeFile(join(repo, "packall.config.json"), config);
+		await bundle({ cwd, userConfigDir });
+		await writeFile(join(explicit, "config.json"), config);
+		await bundle({ cwd, config: "../custom/config.json" });
+		await bundle({ cwd, cli: { plugins: { npm: { npmrc: "./registry.npmrc" } } } });
+		const absolute = join(tempDir, "absolute.npmrc");
+		await bundle({ cwd, cli: { plugins: { npm: { npmrc: absolute } } } });
+		expect(loadedPaths).toEqual([
+			join(user, "registry.npmrc"),
+			join(repo, "registry.npmrc"),
+			join(explicit, "registry.npmrc"),
+			join(cwd, "registry.npmrc"),
+			absolute,
+		]);
+	});
+
+	it.each(["", "  \t"])("rejects blank npmrc %j in project and CLI settings", async (npmrc) => {
+		const host = makeDefaultHost();
+		const layer = Layer.merge(NodeFileSystem.layer, NodePath.layer);
+		const cli = { plugins: { npm: { npmrc } } };
+		await writeFile(join(tempDir, "packall.config.json"), JSON.stringify(cli));
+		const error = await Effect.runPromise(
+			Effect.flip(host.resolveConfig({ cwd: tempDir, cli })).pipe(Effect.provide(layer)),
+		);
+		expect(error.code).toBe("validation");
+		expect(error.issues).toMatchObject([
+			{ source: "project", path: ["plugins", "npm", "npmrc"] },
+			{ source: "cli", path: ["plugins", "npm", "npmrc"] },
+		]);
+	});
 
 	it("bundles npm and PyPI together without a terminal, enforcing default npm and PyPI experimental policy", async () => {
 		const host = makeDefaultHost();

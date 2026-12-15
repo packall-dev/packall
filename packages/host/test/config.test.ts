@@ -1291,6 +1291,36 @@ describe("Host.resolveConfig relative paths, plugin scopes, unknown plugins, wil
 			}),
 	);
 
+	it.effect("leaves blank paths to the field validator and preserves spaces in filenames", () =>
+		Effect.gen(function* () {
+			const host = makeHost({
+				settings: {
+					file: Setting.String.pipe(Setting.path),
+					files: Setting.Array(Setting.String).pipe(Setting.path),
+				},
+			});
+			const resolved = yield* resolveFile(host, { file: "", files: ["  ", " file "] });
+			expect(resolved.harness).toMatchObject({ file: "", files: ["  ", "/repo/sub/ file "] });
+
+			const required = Setting.String.pipe(
+				Setting.withSchema(Schema.String.check(Schema.isPattern(/\S/))),
+			);
+			const strict = makeHost({
+				settings: {
+					file: required.pipe(Setting.path),
+					files: Setting.Array(required).pipe(Setting.path),
+				},
+			});
+			const error = yield* Effect.flip(
+				resolveFile(strict, { file: "  ", files: ["ok", ""] }),
+			);
+			expect(error.issues).toMatchObject([
+				{ source: "explicit", path: ["file"] },
+				{ source: "explicit", path: ["files", 1] },
+			]);
+		}),
+	);
+
 	it.effect("validates absolute scalar and list paths before projection for every source", () =>
 		Effect.gen(function* () {
 			const absolute = Setting.String.pipe(

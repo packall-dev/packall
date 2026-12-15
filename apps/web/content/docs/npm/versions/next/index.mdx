@@ -78,7 +78,9 @@ TLS belongs to whatever opens the socket. `tlsConfigFor` reports what was config
 `@packall/npm/plugin` exports `npmPlugin`, a browser-safe `@packall/plugin` engine plugin for
 `@packall/host`, its reusable scoped settings preset `npmSettings` (`optional`, `peer`,
 `registries`, `npmrc` and `rewriteTarballHost`), and `Npmrc`. Spread `npmSettings` into another
-plugin's settings to override individual defaults.
+plugin's settings to override individual defaults. When you call `host.resolveConfig`, a relative
+`npmrc` path starts from the directory containing the config file that sets it. A CLI override
+starts from `cwd`. The plugin rejects empty and whitespace-only paths.
 
 ## npm in a command
 

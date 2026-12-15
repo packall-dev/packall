@@ -217,15 +217,11 @@ function resolveFieldValue(
 	pathService: Path.Path,
 ): unknown {
 	if (field.path !== true) return copySerialized(value);
-	if (typeof value === "string") return pathService.resolve(baseDir, value);
-	if (Array.isArray(value)) {
-		return Object.freeze(
-			value.map((entry: unknown) =>
-				typeof entry === "string" ? pathService.resolve(baseDir, entry) : entry,
-			),
-		);
-	}
-	return copySerialized(value);
+	const resolve = (entry: unknown) =>
+		typeof entry === "string" && entry.trim().length > 0
+			? pathService.resolve(baseDir, entry)
+			: entry;
+	return Array.isArray(value) ? Object.freeze(value.map(resolve)) : resolve(value);
 }
 
 function formatFieldPath(segments: ReadonlyArray<PropertyKey>): string {
