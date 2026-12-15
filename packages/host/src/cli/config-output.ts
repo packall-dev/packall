@@ -14,14 +14,24 @@ type Destination = {
 };
 type View = "files" | "run" | Destination;
 
-export function safeConfigText(value: string, path = false) {
+function pathText(value: string) {
+	// Below a UNC host, @scope is a path component. Keep checking the host for userinfo.
+	if (/^[/\\]{2}[^/\\\s@]+[/\\][^/\\]/.test(value) && !/[:?#]/.test(value)) return value.slice(2);
 	// A drive prefix is not a URL scheme. Still check for credentials inside the path.
-	const text = path ? value.replace(/^[a-z]:(?=[/\\])/i, "") : value;
+	return value.replace(/^[a-z]:(?=[/\\])/i, "");
+}
+
+export function safeConfigText(value: string, path = false) {
+	const text = path ? pathText(value) : value;
 	return safeMetadata(text) && redactCredentials(text) === text;
 }
 
 export function safeSchemaReference(value: string) {
-	return !/[?#]/.test(value) && safeConfigText(value);
+	if (value.includes("?") || !safeConfigText(value)) return false;
+	const hash = value.indexOf("#");
+	if (hash < 0) return true;
+	// Local schemas can name an anchor or a JSON Pointer. URL fragments may carry tokens.
+	return /^(?:[a-z_][\w.-]*|\/[\w./$~-]*)?$/i.test(value.slice(hash + 1));
 }
 
 function include(view: View, source: ConfigOrigin) {

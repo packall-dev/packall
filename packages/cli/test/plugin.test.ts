@@ -1,6 +1,6 @@
 import { mkdir, mkdtemp, readdir, readFile, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 
 import { NodeServices } from "@effect/platform-node";
 import { Command, Argument } from "effect/cli";
@@ -526,6 +526,7 @@ describe("a command built from two plugins", () => {
 		onTestFinished,
 	}) => {
 		const cwd = await mkdtemp(join(tmpdir(), "packall-save-"));
+		const network = "//fileserver/engineering/work/@scope/project/.npmrc";
 		onTestFinished(() => rm(cwd, { recursive: true, force: true }));
 		const locations = { cwd, userConfigDir: join(cwd, "user") };
 		const seen: unknown[] = [];
@@ -562,7 +563,7 @@ describe("a command built from two plugins", () => {
 					left: {
 						count: "003",
 						nums: [],
-						files: ["@scope/a", "sub/b"],
+						files: ["@scope/a", "sub/b", network],
 						credentials: ["private-file"],
 						url: "https://a:private-query@example.org/",
 					},
@@ -571,6 +572,7 @@ describe("a command built from two plugins", () => {
 		);
 		const files = await invoke("config", "print");
 		expect(files.stdout).not.toMatch(/private|credentials/);
+		expect.soft(JSON.parse(files.stdout).plugins.left.files).toContain(resolve(network));
 		expect(JSON.parse(files.stdout)).toMatchObject({
 			harness: { prod: true, retries: 0 },
 			plugins: { left: { peer: true, count: "003", nums: [], url: "<redacted>" } },
@@ -583,18 +585,25 @@ describe("a command built from two plugins", () => {
 		expect(JSON.parse(inspect.stdout).harness.prod).toBe(false);
 		const saved = await invoke("x", ...flags, "--out", join(cwd, "out"), "--no-verify");
 		expect(saved.exits).toEqual([]);
-		expect(seen.at(-1)).toMatchObject({ count: 3, peer: true, credentials: ["private-cli"] });
+		expect(seen.at(-1)).toMatchObject({
+			count: 3,
+			peer: true,
+			credentials: ["private-cli"],
+			files: [join(cwd, "@scope", "a"), join(cwd, "sub", "b"), resolve(network)],
+		});
 		expect(JSON.parse(await readFile(target, "utf8"))).toEqual({
 			$schema: "./schema.json",
 			prod: false,
 			retries: 0,
-			plugins: { left: { count: "003", nums: [], files: ["../@scope/a", "b"] } },
+			plugins: {
+				left: { count: "003", nums: [], files: ["../@scope/a", "b", expect.any(String)] },
+			},
 		});
 		const reloaded = await invoke("--config", target, "x", "--dry-run");
 		expect(reloaded.exits).toEqual([]);
 		expect(seen.at(-1)).toMatchObject({
 			count: 3,
-			files: [join(cwd, "@scope", "a"), join(cwd, "sub", "b")],
+			files: [join(cwd, "@scope", "a"), join(cwd, "sub", "b"), resolve(network)],
 		});
 		expect(seen.at(-1)).not.toHaveProperty("peer", true);
 	});

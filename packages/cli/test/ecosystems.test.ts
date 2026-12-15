@@ -1,7 +1,18 @@
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import {
+	link,
+	mkdir,
+	mkdtemp,
+	readdir,
+	readFile,
+	rm,
+	stat,
+	symlink,
+	writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { gunzipSync } from "node:zlib";
 
 import * as Effect from "effect/Effect";
@@ -2182,23 +2193,77 @@ describe("host routing and configuration", () => {
 		expect(invalid.stdout).toBe("");
 		expect(JSON.parse(invalid.stderr).error.message).toContain("plugins.missing");
 	});
-	it("keeps credentials in relative schema references out of configuration and diagnostics", async () => {
-		const schema = "./offline.json?token=private";
-		const target = join(dir, "new.json");
-		const init = await runAsTyped(bundleCommand, [
-			"config",
-			"init",
-			target,
-			"--schema",
-			schema,
-		]);
-		expect(init.exits).toEqual([[2, "InputError"]]);
-		expect(init.stderr).not.toContain("private");
-		expect(await readdir(dir)).toEqual([]);
-		const file = await write("team.json", JSON.stringify({ $schema: schema }));
-		const print = await runAsTyped(bundleCommand, ["config", "print", "--config", file]);
-		expect(print.stdout).not.toContain("private");
-	});
+	it.each(["./catalog.json#/$defs/packall", "./schema.json#", "./schema.json#packall"])(
+		"preserves the local schema reference %s through print, save, reload and init",
+		async ($schema) => {
+			const file = await write("team.json", JSON.stringify({ $schema, prod: false }));
+			const target = join(dir, "copy.json");
+			const print = await runAsTyped(bundleCommand, ["config", "print", "--config", file]);
+			expect.soft(JSON.parse(print.stdout).$schema).toBe($schema);
+			const save = await runAsTyped(bundleCommand, [
+				"ms",
+				"--config",
+				file,
+				"--save-config",
+				target,
+				"--out",
+				join(dir, "out"),
+			]);
+			expect(save.exits).toEqual([]);
+			expect
+				.soft(JSON.parse(await readFile(target, "utf8")))
+				.toEqual({ $schema, prod: false });
+			const reload = await runAsTyped(bundleCommand, ["--config", target, "--print-config"]);
+			expect.soft(JSON.parse(reload.stdout).$schema).toBe($schema);
+			const init = await runAsTyped(bundleCommand, [
+				"config",
+				"init",
+				join(dir, "starter.json"),
+				"--schema",
+				$schema,
+			]);
+			expect(init.exits).toEqual([]);
+			expect(JSON.parse(await readFile(join(dir, "starter.json"), "utf8"))).toEqual({
+				$schema,
+			});
+		},
+	);
+	it.each([
+		"./offline.json?token=private",
+		"./offline.json#token=private",
+		"https://example.org/schema.json#private",
+		"//example.org/schema.json#private",
+		"https://user:private@example.org/schema.json",
+	])(
+		"keeps sensitive schema references out of configuration and diagnostics (%s)",
+		async (schema) => {
+			const target = join(dir, "new.json");
+			const init = await runAsTyped(bundleCommand, [
+				"config",
+				"init",
+				target,
+				"--schema",
+				schema,
+			]);
+			expect(init.exits).toEqual([[2, "InputError"]]);
+			expect(init.stderr).not.toContain("private");
+			expect(await readdir(dir)).toEqual([]);
+			const file = await write("team.json", JSON.stringify({ $schema: schema }));
+			const print = await runAsTyped(bundleCommand, ["config", "print", "--config", file]);
+			expect(print.stdout).not.toContain("private");
+			const save = await runAsTyped(bundleCommand, [
+				"ms",
+				"--config",
+				file,
+				"--save-config",
+				target,
+				"--out",
+				join(dir, "out"),
+			]);
+			expect(save.exits).toEqual([]);
+			expect(await readFile(target, "utf8")).not.toContain("private");
+		},
+	);
 	it("prints, saves and reloads a scoped npmrc path without treating the Windows drive as a URL", async () => {
 		const npmrc = join(dir, "@scope", "project", ".npmrc");
 		const file = await write(
@@ -2227,31 +2292,65 @@ describe("host routing and configuration", () => {
 			sources: { plugins: { npm: { npmrc: { kind: "explicit", path: target } } } },
 		});
 	});
-	it("redacts credentials embedded in path settings and omits them from saves", async () => {
-		const file = await write(
-			"team.json",
-			JSON.stringify({
-				plugins: { npm: { npmrc: "https://user:private@example.org/.npmrc" } },
-			}),
-		);
-		const target = join(dir, "copy.json");
-		const print = await runAsTyped(bundleCommand, ["config", "print", "--config", file]);
-		expect(print.stdout).not.toContain("private");
-		expect(JSON.parse(print.stdout).plugins.npm.npmrc).toBe("<redacted>");
-		const save = await runAsTyped(bundleCommand, [
-			"ms",
-			"--config",
-			file,
-			"--save-config",
-			target,
-			"--out",
-			join(dir, "out"),
-		]);
-		expect(save.exits).toEqual([]);
-		expect(JSON.parse(await readFile(target, "utf8"))).toEqual({
-			$schema: bundleCommandInput.schemaUri,
-		});
-	});
+	it.each(["plain", "@scope"])(
+		"preserves an npmrc path under %s on a network share",
+		async (segment) => {
+			const npmrc = `//fileserver/engineering/work/${segment}/project/.npmrc`;
+			const file = await write("team.json", JSON.stringify({ plugins: { npm: { npmrc } } }));
+			const target = join(dir, "copy", "project.json");
+			const print = await runAsTyped(bundleCommand, ["config", "print", "--config", file]);
+			expect.soft(JSON.parse(print.stdout).plugins.npm.npmrc).toBe(resolve(npmrc));
+			const save = await runAsTyped(bundleCommand, [
+				"ms",
+				"--config",
+				file,
+				"--save-config",
+				target,
+				"--out",
+				join(dir, "out"),
+			]);
+			expect(save.exits).toEqual([]);
+			const saved = JSON.parse(await readFile(target, "utf8"));
+			expect
+				.soft(resolve(dirname(target), saved.plugins?.npm?.npmrc ?? ""))
+				.toBe(resolve(npmrc));
+			const fresh = await runAsTyped(bundleCommand, ["--config", target, "--print-config"]);
+			expect(JSON.parse(fresh.stdout).plugins.npm.npmrc).toBe(resolve(npmrc));
+		},
+	);
+	it.each([
+		"https://user:private@example.org/.npmrc",
+		"//user:private@fileserver/engineering/.npmrc",
+		"//fileserver/engineering/https://user:private@example.org/.npmrc",
+		"//fileserver/engineering/:_authToken=private",
+	])(
+		"redacts credentials embedded in path settings and omits them from saves (%s)",
+		async (npmrc) => {
+			const file = await write(
+				"team.json",
+				JSON.stringify({
+					plugins: { npm: { npmrc } },
+				}),
+			);
+			const target = join(dir, "copy.json");
+			const print = await runAsTyped(bundleCommand, ["config", "print", "--config", file]);
+			expect(print.stdout).not.toContain("private");
+			expect(JSON.parse(print.stdout).plugins.npm.npmrc).toBe("<redacted>");
+			const save = await runAsTyped(bundleCommand, [
+				"ms",
+				"--config",
+				file,
+				"--save-config",
+				target,
+				"--out",
+				join(dir, "out"),
+			]);
+			expect(save.exits).toEqual([]);
+			expect(JSON.parse(await readFile(target, "utf8"))).toEqual({
+				$schema: bundleCommandInput.schemaUri,
+			});
+		},
+	);
 	it("saves explicit false, zero, empty arrays and exact approvals without transient switches", async () => {
 		const file = await write(
 			"team.json",
@@ -2407,6 +2506,48 @@ describe("host routing and configuration", () => {
 			expect.soft(result.stderr).toContain("--save-config");
 			expect.soft(result.requests.some((url) => url.endsWith(".tgz"))).toBe(false);
 			expect.soft(await readdir(real)).toEqual(existing ? [entry] : []);
+		},
+	);
+	it.each(["short name", "hard link", "distinct file"])(
+		"checks the planned archive's identity before writing over a %s",
+		async (kind) => {
+			const out = join(dir, "out");
+			await mkdir(out);
+			const target = join(out, "longconfiguration.tgz");
+			const original = Buffer.from('{"prod":false}\n');
+			await writeFile(target, original);
+			const name = kind === "short name" ? "LONGCO~1" : "archive";
+			const archive = join(out, name + ".tgz");
+			const distinct = kind === "distinct file";
+			// Volumes without short names still exercise the same-file check.
+			if (distinct) await writeFile(archive, original);
+			else if (!existsSync(archive)) await link(target, archive);
+			const identity = async (path: string) => (await stat(path, { bigint: true })).ino;
+			expect((await identity(target)) === (await identity(archive))).toBe(!distinct);
+			const result = await runAsTyped(
+				bundleCommand,
+				[
+					"ms",
+					"--layout",
+					"single",
+					"--archive-name",
+					name,
+					"--out",
+					out,
+					"--no-config",
+					"--force",
+					"--no-verify",
+					"--save-config",
+					target,
+				],
+				[key("enter")],
+			);
+			expect(result.prompts).toContain("Keep");
+			expect.soft((await readFile(target)).equals(original)).toBe(true);
+			expect.soft(result.exits).toEqual(distinct ? [] : [[2, "InputError"]]);
+			expect.soft(result.stderr.includes("--save-config")).toBe(!distinct);
+			expect.soft(result.requests.some((url) => url.endsWith(".tgz"))).toBe(distinct);
+			expect((await readFile(archive)).equals(original)).toBe(!distinct);
 		},
 	);
 	it("refuses a save over a planned bundle even with --force", async () => {

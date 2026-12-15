@@ -73,7 +73,9 @@ reports the file and field for invalid settings.
 If `.packall/config.json` already exists there, choose an explicit destination with
 a path or `--config PATH`. New stock configurations reference the schema
 for the exact CLI version. Use `--schema ./packall.config.schema.json` with `init` to
-choose a local schema.
+choose a local schema. Local references can include an anchor or JSON Pointer, as in
+`./catalog.json#/$defs/packall`. Packall rejects credentials, queries and remote URL
+fragments in `--schema` and omits such references from printed and saved configurations.
 
 ```bash
 packall config init team.json

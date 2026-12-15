@@ -134,7 +134,7 @@ export function configCommand(
 				if ($schema !== undefined && !safeSchemaReference($schema))
 					return yield* Effect.fail(
 						new InputError(
-							"Choose a schema reference without credentials, a query or a fragment.",
+							"Choose a schema without credentials or a query. Only local references can include an anchor or JSON Pointer.",
 						),
 					);
 				const { capabilities } = resolveModes(args, tty);

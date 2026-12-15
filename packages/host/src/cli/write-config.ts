@@ -34,6 +34,7 @@ function destination(fs: FileSystem.FileSystem, path: Path.Path, file: string) {
 function checkDestination(
 	tty: Tty.Service,
 	file: string,
+	previous: FileSystem.File.Info | undefined,
 	resolution: Resolution,
 	options: BundleContext,
 ) {
@@ -45,15 +46,25 @@ function checkDestination(
 		const overlaps = (target: string, directory: string) =>
 			contains(path, target, directory) ||
 			entries.some((entry) => contains(path, path.join(directory, entry), target));
-		if (
-			overlaps(file, out) ||
-			overlaps(yield* destination(fs, path, file), yield* destination(fs, path, out))
-		)
-			return yield* Effect.fail(
-				new InputError(
-					"Choose a --save-config file outside the bundle outputs and their ancestors.",
-				),
-			);
+		const conflict = Effect.fail(
+			new InputError(
+				"Choose a --save-config file outside the bundle outputs and their ancestors.",
+			),
+		);
+		if (overlaps(file, out)) return yield* conflict;
+		const target = yield* destination(fs, path, file);
+		if (overlaps(target, yield* destination(fs, path, out))) return yield* conflict;
+		// A short name or hard link can alias the file even when its parent is canonical.
+		for (const entry of entries) {
+			const planned = path.join(out, entry);
+			if (!(yield* fs.exists(planned))) continue;
+			if (contains(path, yield* fs.realPath(planned), target)) return yield* conflict;
+			if (previous && Option.isSome(previous.ino)) {
+				const info = yield* fs.stat(planned);
+				if (info.dev === previous.dev && Equal.equals(info.ino, previous.ino))
+					return yield* conflict;
+			}
+		}
 	});
 }
 
@@ -130,7 +141,7 @@ export function planConfigWrite(tty: Tty.Service, target: string) {
 			keep,
 			write,
 			check: (resolution: Resolution, options: BundleContext) =>
-				checkDestination(tty, file, resolution, options),
+				checkDestination(tty, file, previous, resolution, options),
 		};
 	});
 }
