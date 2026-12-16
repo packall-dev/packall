@@ -524,7 +524,7 @@ describe("programmatic host with npm and PyPI plugins (no terminal)", () => {
 	});
 
 	describe.each([
-		{ name: "npm", specs: ["peer-lib@1.0.0"] },
+		{ name: "npm", specs: ["peer-lib@1.0.0", "@acme/kit@1.2.0"] },
 		{ name: "PyPI", specs: ["pypi:pydemo==1.0.0"] },
 		{ name: "mixed", specs: ["peer-lib@1.0.0", "pypi:pydemo==1.0.0", "store:extra"] },
 	])("$name file reports", ({ specs }) => {
@@ -538,15 +538,23 @@ describe("programmatic host with npm and PyPI plugins (no terminal)", () => {
 					["store", storePlugin],
 				],
 			});
-			const { layer } = hostLayers(`registry=${NPM_MAIN}`);
+			const { layer } = hostLayers(
+				`registry=${NPM_MAIN}\n//npm-acme.example/:_authToken=acme-secret-token\n`,
+			);
 			const result = await Effect.runPromise(
 				host
 					.bundle({
 						specs,
 						layout,
-						outDir: join(tempDir, "bundle"),
+						outDir: join(tempDir, "out"),
 						report: "files",
-						options: { pypi: { indexes: [PYPI_PRIMARY], python: ["3.12"] } },
+						options: {
+							npm: {
+								registries: [`@acme=${NPM_ACME}`, NPM_MAIN],
+								rewriteTarballHost: true,
+							},
+							pypi: { indexes: [PYPI_PRIMARY], python: ["3.12"] },
+						},
 					})
 					.pipe(Effect.provide(layer)),
 			);

@@ -73,35 +73,73 @@ async function unpack(archive: string, root: string) {
 	return entries.map(({ header }) => header.path);
 }
 
-function checkNpm(guide: string, cwd: string, flat: boolean, nested: boolean) {
-	expect(guide).toContain("1 package tarball(s)");
-	expect(guide).toContain(
-		flat ? `for f in ${nested ? "npm/" : ""}*.tgz` : `find ./bundle${nested ? "/npm" : ""} `,
-	);
+function checkNpm(guide: string, cwd: string, layout: Layout, files: Host.BundleReport["files"]) {
+	const tarballs = files.filter((file) => file.registration === "npm");
+	const nested = tarballs.length !== files.length;
+	expect(guide).toContain(`${tarballs.length} package tarball(s)`);
+	if (layout === Layout.Flat) {
+		const prefix = /for f in (\S*)\*\.tgz; do npm publish --registry <url> "\$f"; done/.exec(
+			guide,
+		)?.[1];
+		expect(tarballs.map((file) => `${prefix}${basename(file.path)}`).toSorted()).toEqual(
+			nested
+				? ["./npm/peer-lib@1.0.0.tgz"]
+				: ["./@acme-kit@1.2.0.tgz", "./peer-lib@1.0.0.tgz"],
+		);
+	} else {
+		const root = layout === Layout.Dir ? "." : "./bundle";
+		const tree = nested ? `${root}/npm` : root;
+		expect(guide).toContain(`find ${tree} `);
+		expect(guide).toContain(`jf rt upload "${tree.replace(/^\.\//, "")}/(**)"`);
+	}
 	const command = /node -e "([^"]+)"/.exec(guide)?.[1];
 	if (!command) throw new Error("Missing npm verification command");
-	expect(command).toContain(flat ? "./bundle-files.json" : "./bundle/bundle-files.json");
 	const output = execFileSync(process.execPath, ["-e", command], { cwd, encoding: "utf8" });
-	expect(output.trim()).toBe(nested ? "Files: 3 Verified: 2" : "Files: 1 Verified: 1");
+	const verified = files.filter((file) => file.registration !== "store").length;
+	expect(output.trim()).toBe(`Files: ${files.length} Verified: ${verified}`);
 }
 
-function checkPypi(guide: string, flat: boolean, nested: boolean) {
+function checkPypi(guide: string, layout: Layout, nested: boolean) {
+	const archived = layout === Layout.Single || layout === Layout.PerSpec;
+	const root = archived ? "./bundle" : ".";
 	expect(guide).toContain("1 PyPI package(s)");
-	expect(guide).toContain(
-		flat
-			? `--find-links ${nested ? "./pypi" : "."} <package>`
-			: `/bundle/${nested ? "pypi/" : ""}simple/ <package>`,
-	);
-	expect(guide).toContain(flat ? "`./bundle-files.json`" : "`./bundle/bundle-files.json`");
+	if (layout === Layout.Flat) {
+		expect(guide).toContain(`--find-links ${nested ? "./pypi" : "."} <package>`);
+	} else {
+		expect(guide).toContain(`--directory ${root}${nested ? "/pypi" : ""} 8000`);
+		expect(guide).toContain(
+			`<absolute-path>/${archived ? "bundle/" : ""}${nested ? "pypi/" : ""}simple/ <package>`,
+		);
+	}
+	expect(guide).toContain(`\`${root}/bundle-files.json\``);
+}
+
+function checkInstructions(
+	guide: string,
+	cwd: string,
+	layout: Layout,
+	files: Host.BundleReport["files"],
+) {
+	const registrations = new Set(files.map((file) => file.registration));
+	if (registrations.has("store")) expect(guide).toContain("Import extra with store.");
+	if (!registrations.has("npm") && !registrations.has("pypi")) return;
+	if (layout === Layout.PerSpec || layout === Layout.Single) {
+		expect(guide).toContain("mkdir bundle\n    tar -xzf");
+	} else {
+		expect(guide).not.toContain("tar -xzf");
+		expect(guide).toContain("from the directory containing `IMPORT.md`");
+	}
+	expect(guide).toContain("files[].verified");
+	if (registrations.has("npm")) checkNpm(guide, cwd, layout, files);
+	if (registrations.has("pypi")) checkPypi(guide, layout, registrations.size > 1);
 }
 
 export async function checkFileGuides(result: Host.BundleReport, layout: Layout, dir: string) {
 	const archived = layout === Layout.PerSpec || layout === Layout.Single;
-	const flat = layout === Layout.Flat;
 	await Promise.all(
 		result.artifacts.map(async (artifact) => {
-			const cwd = archived ? join(dir, basename(artifact)) : dir;
-			const root = join(cwd, "bundle");
+			const cwd = archived ? join(dir, basename(artifact)) : artifact;
+			const root = archived ? join(cwd, "bundle") : cwd;
 			const paths = archived
 				? await unpack(artifact, root)
 				: await readdir(root, { recursive: true });
@@ -124,19 +162,10 @@ export async function checkFileGuides(result: Host.BundleReport, layout: Layout,
 					verified: registration !== "store",
 				})),
 			});
-			const nested = files.length > 1;
-			for (const { registration, path } of files) {
+			for (const { path } of files) {
 				expect(paths.map((name) => name.replaceAll("\\", "/"))).toContain(path);
-				if (registration === "store") {
-					expect(guide).toContain("Import extra with store.");
-					continue;
-				}
-				expect(guide.includes("mkdir bundle\n    tar -xzf")).toBe(archived);
-				if (!archived) expect(guide).not.toContain("tar -xzf");
-				expect(guide).toContain("files[].verified");
-				if (registration === "npm") checkNpm(guide, flat ? root : cwd, flat, nested);
-				else checkPypi(guide, flat, nested);
 			}
+			checkInstructions(guide, cwd, layout, files);
 		}),
 	);
 }
