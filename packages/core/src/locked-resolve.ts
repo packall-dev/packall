@@ -170,8 +170,7 @@ const resolvePins = (
 			// A root is narrowed by platform as an edge is: the ecosystem decides
 			// with the root and the package it pins.
 			if (!includes(ecosystem, manifests, root)) continue;
-			const direct = reached?.roots.get(root);
-			if (reached !== undefined && direct === undefined) continue;
+			if (reached !== undefined && !reached.roots.has(root)) continue;
 
 			const closure = walkLocked({
 				lock,
@@ -192,9 +191,7 @@ const resolvePins = (
 				closures: new Map([[root.version, closure]]),
 				closure,
 				edge: root,
-				...(direct !== undefined && direct.length !== reached?.environmentCount
-					? { [keptByVersion]: new Map([[root.version, direct]]) }
-					: {}),
+				...reached?.selection(root),
 			});
 		}
 
@@ -559,6 +556,12 @@ const walkLocked = (input: {
 	return [...closure];
 };
 
+const recordEnvironment = <Key>(held: Map<Key, string[]>, key: Key, environment: string) => {
+	const names = held.get(key);
+	if (names === undefined) held.set(key, [environment]);
+	else names.push(environment);
+};
+
 /**
  * Track each root edge separately from the packages it reaches. A package
  * can also be reached through another root in a different environment.
@@ -580,23 +583,29 @@ const reachedIn = (
 			ecosystem.followsEdge(edge, LOCKED_FEATURES, environment) &&
 			includes(ecosystem, manifests, edge);
 		const seen = new Set<string>();
-		const queue: string[] = [];
-		for (const root of roots) {
-			if (!follows(root)) continue;
-			direct.set(root, [...(direct.get(root) ?? []), environment]);
-			queue.push(lockedKey(root.name, root.version));
-		}
+		const queue = roots.filter(follows).map((root) => {
+			recordEnvironment(direct, root, environment);
+			return lockedKey(root.name, root.version);
+		});
 		while (queue.length > 0) {
 			const key = queue.pop();
 			if (key === undefined || seen.has(key)) continue;
 			seen.add(key);
-			reached.set(key, [...(reached.get(key) ?? []), environment]);
+			recordEnvironment(reached, key, environment);
 			for (const edge of lock.packages.get(key)?.dependencies ?? []) {
 				if (follows(edge)) queue.push(lockedKey(edge.name, edge.version));
 			}
 		}
 	}
-	return { packages: reached, roots: direct, environmentCount: named.length };
+	return {
+		packages: reached,
+		roots: direct,
+		selection(root: LockedRoot) {
+			const held = direct.get(root);
+			if (held === undefined || held.length === named.length) return undefined;
+			return { [keptByVersion]: new Map([[root.version, held]]) };
+		},
+	};
 };
 
 /** Whether the ecosystem keeps the package a locked edge pins, for the run's platforms. */
