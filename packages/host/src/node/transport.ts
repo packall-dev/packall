@@ -1,3 +1,5 @@
+import { getCACertificates } from "node:tls";
+
 import { NodeHttpClient } from "@effect/platform-node";
 import Undici from "@effect/platform-node/Undici";
 import * as Effect from "effect/Effect";
@@ -40,7 +42,9 @@ const layerFor = ({
 									// indistinguishable from a hang.
 									timeout: connectTimeoutFor(requestTimeoutMs),
 									rejectUnauthorized: tls.rejectUnauthorized,
-									...(tls.ca.length > 0 ? { ca: [...tls.ca] } : {}),
+									...(tls.ca.length > 0
+										? { ca: [...getCACertificates("default"), ...tls.ca] }
+										: {}),
 								},
 							}),
 					),
