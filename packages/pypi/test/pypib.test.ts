@@ -17,6 +17,7 @@ import * as Path from "effect/Path";
 import * as Stream from "effect/Stream";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import type { BundleManifest } from "@packall/core";
 import { TransportFailureVisibility } from "@packall/core";
 import { layerArchiver } from "@packall/core/node";
 import { Tty } from "@packall/host/cli";
@@ -38,6 +39,7 @@ const NUMPY_FILES = [
 	"numpy-2.2.6.tar.gz",
 ];
 const NUMPY_WHEELS = NUMPY_FILES.filter((filename) => filename.endsWith(".whl"));
+const numpyFor = (version: string) => `numpy==2.2.6; python_version == '${version}'`;
 const SDIST = "requests-2.32.3.tar.gz";
 
 /** requests' four dependencies, each at the one version recorded, served by its one wheel. */
@@ -117,15 +119,26 @@ const hasPip = spawnSync(PYTHON, ["-m", "pip", "--version"], { encoding: "utf8" 
 
 const sha256 = (bytes: Uint8Array): string => createHash("sha256").update(bytes).digest("hex");
 
-/** The path of each entry in the gzipped tar at `path`. */
-const tarEntries = async (path: string): Promise<ReadonlyArray<string>> =>
-	Effect.runPromise(
+const readArchive = async (path: string) => {
+	let manifest: BundleManifest | undefined;
+	const entries = await Effect.runPromise(
 		Stream.make(new Uint8Array(gunzipSync(await readFile(path)))).pipe(
 			Stream.pipeThroughChannel(Tar.decode()),
-			Stream.mapEffect(({ header, body }) => Effect.as(Stream.runDrain(body), header.path)),
+			Stream.mapEffect(({ header, body }) =>
+				Effect.gen(function* () {
+					if (header.path === "bundle-manifest.json") {
+						const chunks = yield* Stream.runCollect(body);
+						manifest = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+					} else yield* Stream.runDrain(body);
+					return header.path;
+				}),
+			),
 			Stream.runCollect,
 		),
 	);
+	if (manifest === undefined) throw new Error("Missing bundle-manifest.json");
+	return { entries, manifest };
+};
 
 /** The URL a page lists for one of its files. */
 const urlOf = (page: string, filename: string): string => {
@@ -324,7 +337,7 @@ describe("pypib", () => {
 	it("names a per-spec archive for the spec as PyPI prints it, holding the simple/ index", async () => {
 		const out = join(dir, "out");
 		await pypib(["requests==2.32.3", "--out", out]);
-		const entries = await tarEntries(join(out, "requests==2.32.3.tgz"));
+		const { entries } = await readArchive(join(out, "requests==2.32.3.tgz"));
 
 		expect.soft(await readdir(out)).toEqual(["requests==2.32.3.tgz"]);
 		expect
@@ -338,6 +351,41 @@ describe("pypib", () => {
 				]),
 			);
 	}, 30_000);
+
+	it.each([
+		["3.12", "3.13"],
+		["3.13", "3.12"],
+	])(
+		"records both interpreters and wheels in one per-spec archive with %s first",
+		async (first, second) => {
+			const out = join(dir, "out");
+			await pypib(
+				[numpyFor(first), numpyFor(second), "--python", "3.11,3.12,3.13", "--out", out],
+				standingIn(recorded("numpy"), NUMPY_FILES),
+				[],
+			);
+
+			expect(await readdir(out)).toEqual(["numpy==2.2.6.tgz"]);
+			const { entries, manifest } = await readArchive(join(out, "numpy==2.2.6.tgz"));
+			const wheels = NUMPY_WHEELS.filter((file) => /-cp31[23]-/.test(file));
+			expect(entries.filter((path) => path.endsWith(".whl")).toSorted()).toEqual(
+				wheels.map((file) => `simple/numpy/${file}`),
+			);
+			expect(manifest.packages[0]?.files.map((file) => file.filename).toSorted()).toEqual(
+				wheels,
+			);
+			expect(manifest.requested).toEqual([numpyFor(first)]);
+			expect(manifest.roots).toEqual([
+				{
+					spec: numpyFor(first),
+					versions: ["2.2.6"],
+					packageCount: 1,
+					environments: ["Python 3.13", "Python 3.12"],
+				},
+			]);
+			expect(manifest.options["python"]).toEqual(["3.13", "3.12"]);
+		},
+	);
 
 	it("reads each version's dependencies from its wheel's sidecar, and follows none an extra asks for", async () => {
 		const { log } = await pypib(["requests==2.32.3", "--dry-run"]);

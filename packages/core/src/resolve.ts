@@ -1331,6 +1331,33 @@ const walkRoot = (
 		return walked;
 	});
 
+// Keep the settlement with the root across planning and writing, out of
+// serialized summaries. A package's environments also include transitive uses.
+const keptByVersion = Symbol("keptByVersion");
+type SettledRoot = RootResolution & { readonly [keptByVersion]?: Settlement["kept"] };
+
+export const environmentsForVersion = (
+	roots: readonly SettledRoot[],
+	version: string,
+	ecosystem: Ecosystem,
+) => {
+	const held = new Set<string>();
+	for (const root of roots) {
+		const environments = root[keptByVersion]?.get(version) ?? root.environments;
+		if (environments === undefined) return undefined;
+		for (const environment of environments) {
+			if (environment === undefined) return undefined;
+			held.add(environment);
+		}
+	}
+	if (roots.length === 1) return [...held];
+	// Keep the ecosystem's order even when requests arrive in reverse order.
+	const ordered = ecosystem
+		.environments()
+		.flatMap((name) => (name !== undefined && held.delete(name) ? name : []));
+	return [...ordered, ...held];
+};
+
 /**
  * A root's resolution from the closure each of its versions has in the
  * environments it was walked in and kept. With several, the versions are
@@ -1341,10 +1368,10 @@ const rootResolution = (
 	ecosystem: string,
 	closures: ReadonlyMap<string, ReadonlySet<PackageKey>>,
 	environments: ReadonlyArray<string | undefined>,
-	notKept: ReadonlyArray<LeftOutEnvironment>,
+	{ kept, notKept }: Settlement,
 	merged: boolean,
 	options: ResolveOptions,
-): RootResolution => {
+): SettledRoot => {
 	const rules = ecosystemOf(ecosystem, options.ecosystems);
 	const versions = merged
 		? [...closures.keys()].toSorted((a, b) => rules.compareVersions(b, a))
@@ -1359,6 +1386,7 @@ const rootResolution = (
 		),
 		closure: [...new Set([...closures.values()].flatMap((closure) => Array.from(closure)))],
 		...(named.length === 0 ? {} : { environments: named }),
+		...(versions.length > 1 && named.length > 0 ? { [keptByVersion]: kept } : {}),
 		...(notKept.length === 0 ? {} : { leftOut: notKept }),
 	};
 };
@@ -1567,13 +1595,22 @@ const resolveRoot = (
 		}
 		if (resolved.size === 0 && failure !== undefined) return yield* Effect.fail(failure);
 
-		const { kept, notKept } = settleEnvironments(state, spec, rules, resolved, options);
+		const settlement = settleEnvironments(state, spec, rules, resolved, options);
+		const { kept } = settlement;
 		const { closures, held } = keptClosures(resolved, kept);
 		const bundledFor = [...resolved.keys()].filter((environment) =>
 			[...kept.values()].some((each) => each.includes(environment)),
 		);
 		return {
-			root: rootResolution(spec, ecosystem, closures, bundledFor, notKept, fallible, options),
+			root: rootResolution(
+				spec,
+				ecosystem,
+				closures,
+				bundledFor,
+				settlement,
+				fallible,
+				options,
+			),
 			held,
 		};
 	});
