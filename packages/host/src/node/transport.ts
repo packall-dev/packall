@@ -12,14 +12,14 @@ import { Transport } from "@packall/plugin";
 /**
  * `connect` is where TLS trust has to land.
  *
- * undici verifies against Node's bundled root store and offers no way to say
+ * undici verifies against Node's default roots and offers no way to say
  * otherwise per request — the dispatcher is the only place that decision can be
  * made, which is why the whole `.npmrc` reaches this far down. Without it,
  * `strict-ssl=false` and `cafile` are read, understood, and then ignored, and a
  * registry behind an internal CA fails a handshake that npm completes.
  *
- * The CA list is *added* to the system store rather than replacing it, and is
- * left off entirely when empty so the default store stays in place.
+ * An explicit `ca` replaces Node's defaults. Include the roots Node exposes
+ * when adding custom CAs and leave implicit trust settings alone otherwise.
  */
 const layerFor = ({
 	requestTimeoutMs,

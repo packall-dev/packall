@@ -3,6 +3,6 @@
 "@packall/npm": patch
 ---
 
-Configuring `.npmrc` `ca` or `cafile` now appends those certificates to Node's default CA store
-instead of replacing it, so mixed setups with a private scoped registry and a public registry
-keep verifying certificates for both.
+With `.npmrc` `ca` or `cafile`, the Node commands now trust both the configured certificates
+and the default roots Node exposes. This broadens trust for existing configurations.
+If your policy requires only the listed issuers, review it before upgrading.

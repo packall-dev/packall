@@ -1,12 +1,9 @@
 import { createSign, generateKeyPairSync } from "node:crypto";
 import { createServer } from "node:https";
-import type { AddressInfo } from "node:net";
 import { getCACertificates, setDefaultCACertificates } from "node:tls";
 
-import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
-import * as Layer from "effect/Layer";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { strictTls } from "@packall/core";
@@ -43,7 +40,7 @@ const makeLoopbackCert = (commonName: string, serial: number) => {
 	const spki = publicKey.export({ type: "spki", format: "der" });
 	const sigAlg = seq(oid([0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x02])); // ecdsa-with-SHA256
 	const subject = seq(set(seq(oid([0x55, 0x04, 0x03]), utf8(commonName))));
-	const validity = seq(utc("240101000000Z"), utc("350101000000Z"));
+	const validity = seq(utc("240101000000Z"), tlv(0x18, Buffer.from("99991231235959Z")));
 	const basicConstraints = seq(
 		oid([0x55, 0x1d, 0x13]),
 		tlv(0x01, Buffer.from([0xff])),
@@ -90,14 +87,15 @@ const startServer = async (
 		res.writeHead(200, { "content-type": "text/plain" });
 		res.end(body);
 	});
-	await new Promise<void>((resolve) => {
+	await new Promise<void>((resolve, reject) => {
+		server.once("error", reject);
 		server.listen(0, "127.0.0.1", resolve);
 	});
 	const address = server.address();
 	if (address === null || typeof address === "string") {
 		throw new Error("Expected TCP address for loopback HTTPS server");
 	}
-	const { port }: AddressInfo = address;
+	const { port } = address;
 	return {
 		url: `https://127.0.0.1:${port}/`,
 		cert,
@@ -108,31 +106,28 @@ const startServer = async (
 	};
 };
 
-const fetchText = (url: string, tls: TlsSettings) =>
-	Effect.runPromise(
-		Effect.gen(function* () {
-			const transport = yield* Transport;
-			const built = yield* Layer.build(transport.layerFor({ requestTimeoutMs: 5_000, tls }));
-			const client = Context.get(built, HttpClient.HttpClient);
-			const response = yield* client.get(url);
-			return yield* response.text;
-		}).pipe(Effect.scoped, Effect.provide(layerTransport)),
-	);
+const request = (url: string, tls: TlsSettings) =>
+	Effect.gen(function* () {
+		const transport = yield* Transport;
+		return yield* HttpClient.get(url).pipe(
+			Effect.flatMap((response) => response.text),
+			Effect.provide(transport.layerFor({ requestTimeoutMs: 5_000, tls })),
+		);
+	}).pipe(Effect.provide(layerTransport));
+
+const fetchText = (url: string, tls: TlsSettings) => Effect.runPromise(request(url, tls));
 
 const tlsCauseCode = (url: string, tls: TlsSettings) =>
 	Effect.runPromise(
 		Effect.gen(function* () {
-			const transport = yield* Transport;
-			const built = yield* Layer.build(transport.layerFor({ requestTimeoutMs: 5_000, tls }));
-			const client = Context.get(built, HttpClient.HttpClient);
-			const error = yield* Effect.flip(client.get(url));
+			const error = yield* Effect.flip(request(url, tls));
 			let current: unknown = error.reason.cause;
 			while (current && typeof current === "object") {
 				if ("code" in current && typeof current.code === "string") return current.code;
 				current = "cause" in current ? current.cause : undefined;
 			}
 			return undefined;
-		}).pipe(Effect.scoped, Effect.provide(layerTransport)),
+		}),
 	);
 
 describe("node layerTransport TLS trust store", () => {
@@ -150,7 +145,11 @@ describe("node layerTransport TLS trust store", () => {
 
 	afterAll(async () => {
 		setDefaultCACertificates(originalDefault);
-		await Promise.all([defaultServer.close(), customServer.close(), untrustedServer.close()]);
+		await Promise.all([
+			defaultServer?.close(),
+			customServer?.close(),
+			untrustedServer?.close(),
+		]);
 	});
 
 	it("uses Node's default trust store when tls.ca is empty and rejects unknown CAs", async () => {
@@ -168,8 +167,10 @@ describe("node layerTransport TLS trust store", () => {
 
 		await expect(fetchText(customServer.url, withCustomCa)).resolves.toBe("from-custom");
 		await expect(fetchText(defaultServer.url, withCustomCa)).resolves.toBe("from-default");
-		// Negative control: verification stays enforced for an unrelated untrusted CA.
 		await expect(tlsCauseCode(untrustedServer.url, withCustomCa)).resolves.toBe(
+			"DEPTH_ZERO_SELF_SIGNED_CERT",
+		);
+		await expect(tlsCauseCode(customServer.url, strictTls)).resolves.toBe(
 			"DEPTH_ZERO_SELF_SIGNED_CERT",
 		);
 	});
