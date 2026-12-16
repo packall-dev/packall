@@ -30,6 +30,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	bundle,
 	bundleLocked,
+	bundleResolved,
 	outputEntries,
 	plan,
 	prepareResolved,
@@ -45,6 +46,7 @@ import { layerArchiver } from "../src/node/index.js";
 import { defaultBundleOptions, type BundleOptions } from "../src/options.js";
 import * as Progress from "../src/progress.js";
 import { layerRegistries, Registry, type Registries, type PackageDist } from "../src/registry.js";
+import type { Resolution } from "../src/resolve.js";
 import { defined } from "./defined.js";
 import { FakeEcosystem, fakeEcosystems, parseSpec } from "./fake-ecosystem.js";
 import {
@@ -1457,6 +1459,21 @@ function contextWithFlags(options: BundleContext, shape: string): BundleContext 
 	return Object.assign(new Flags(), rest);
 }
 
+function withWrongChecksum(resolution: Resolution) {
+	const wrong = {
+		algorithm: "sha256",
+		encoding: "hex",
+		digest: "00".repeat(32),
+	} as const;
+	const first = defined(resolution.packages[0]);
+	const dist = { ...first.manifest.dists[0], hashes: [wrong] };
+	const manifest = { ...first.manifest, dists: [dist] as const };
+	return {
+		...resolution,
+		packages: [{ ...first, manifest }, ...resolution.packages.slice(1)],
+	};
+}
+
 describe("bundle — output directory safety", () => {
 	async function preparedFlat() {
 		const outDir = join(workDir, "out");
@@ -1480,6 +1497,75 @@ describe("bundle — output directory safety", () => {
 		return { resolution, options, storage, outDir };
 	}
 
+	it.each(["skipExisting", "overwrite"])(
+		"keeps archive collision checks when manifestOptions changes %s",
+		async (key) => {
+			const { options, resolution, storage, outDir } = await preparedFlat();
+			const file = "bundle.tgz";
+			writeFileSync(join(outDir, file), "keep");
+			const decisions = new Set<string>();
+			const adapter = Object.assign(new FakeEcosystem("fake"), {
+				manifestOptions() {
+					decisions.add(file);
+					return {};
+				},
+			});
+			const write = bundleResolved(resolution, {
+				...options,
+				layout: Layout.Single,
+				ecosystems: makeEcosystems(adapter),
+				[key]: decisions,
+			});
+			await expect(Effect.runPromise(write.pipe(Effect.provide(storage)))).rejects.toThrow(
+				OutputError,
+			);
+			expect(decisions.has(file)).toBe(true);
+			expect(tempRequests).toBe(0);
+			expect(readFileSync(join(outDir, file), "utf8")).toBe("keep");
+		},
+	);
+
+	async function changingVerification(initial: boolean) {
+		const { options, resolution, storage, outDir } = await preparedFlat();
+		let verify = initial;
+		const adapter = Object.assign(new FakeEcosystem("fake"), {
+			manifestOptions() {
+				verify = !initial;
+				return {};
+			},
+		});
+		const input = {
+			...options,
+			ecosystems: makeEcosystems(adapter),
+			get verifyIntegrity() {
+				return verify;
+			},
+		};
+		Object.defineProperty(input, "verifyIntegrity", { enumerable: false });
+		const write = bundleResolved(withWrongChecksum(resolution), input).pipe(
+			Effect.provide(storage),
+		);
+		return { write, input, outDir };
+	}
+
+	it("checks SHA-256 when manifestOptions changes verification to false", async () => {
+		const { write, input, outDir } = await changingVerification(true);
+		await expect(Effect.runPromise(write)).rejects.toThrow(IntegrityError);
+		expect(input.verifyIntegrity).toBe(false);
+		expect(stagingEntries()).toEqual([]);
+		expect(readdirSync(outDir)).toEqual([]);
+	});
+
+	it("records the opt-out when manifestOptions changes verification to true", async () => {
+		const { write, input, outDir } = await changingVerification(false);
+		await Effect.runPromise(write);
+		expect(input.verifyIntegrity).toBe(true);
+		const path = join(outDir, "bundle-manifest.json");
+		expect(JSON.parse(readFileSync(path, "utf8"))).toMatchObject({
+			options: { integrityVerified: false },
+		});
+	});
+
 	describe.each(["plain", "non-enumerable", "inherited"])("%s context flags", (shape) => {
 		it("prepares a dry run without staging or publishing", async () => {
 			const { options, resolution, storage, outDir } = await preparedFlat();
@@ -1496,16 +1582,7 @@ describe("bundle — output directory safety", () => {
 		it("checks SHA-256 before publishing", async () => {
 			const { options, resolution, storage, outDir } = await preparedFlat();
 			const input = contextWithFlags({ ...options, verifyIntegrity: true }, shape);
-			const wrong = {
-				algorithm: "sha256",
-				encoding: "hex",
-				digest: "00".repeat(32),
-			} as const;
-			const first = defined(resolution.packages[0]);
-			const dist = { ...first.manifest.dists[0], hashes: [wrong] };
-			const manifest = { ...first.manifest, dists: [dist] as const };
-			const packages = [{ ...first, manifest }, ...resolution.packages.slice(1)];
-			const prepared = prepareResolved({ ...resolution, packages }, input);
+			const prepared = prepareResolved(withWrongChecksum(resolution), input);
 			await expect(
 				Effect.runPromise(prepared.write.pipe(Effect.provide(storage))),
 			).rejects.toThrow(IntegrityError);

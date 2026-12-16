@@ -335,6 +335,29 @@ const keepsMetadata = (options: BundleContext, file: string) =>
 const writtenMetadata = (options: BundleContext) =>
 	metadataFiles.filter((file) => !keepsMetadata(options, file));
 
+function captureBundleContext(input: BundleContext): BundleContext {
+	// BundleContext can expose policy through getters or non-enumerable fields.
+	// Capture every declared option before adapters run so checks and writes agree.
+	return {
+		ecosystems: input.ecosystems,
+		allVersions: input.allVersions,
+		maxVersions: input.maxVersions,
+		includePrerelease: input.includePrerelease,
+		concurrency: input.concurrency,
+		registryFallback: input.registryFallback,
+		layout: input.layout,
+		outDir: input.outDir,
+		archiveName: input.archiveName,
+		dryRun: input.dryRun,
+		verifyIntegrity: input.verifyIntegrity,
+		platformThreshold: input.platformThreshold,
+		force: input.force,
+		skipExisting: new Set(input.skipExisting),
+		overwrite: new Set(input.overwrite),
+		toolVersion: input.toolVersion,
+	} satisfies Record<keyof BundleContext, unknown>;
+}
+
 /**
  * Downloads and packages an already-computed resolution.
  *
@@ -344,9 +367,10 @@ const writtenMetadata = (options: BundleContext) =>
  */
 export const bundleResolved = (
 	resolution: Resolution,
-	options: BundleContext,
+	input: BundleContext,
 ): Effect.Effect<BundleResult, BundlerError | PlatformError, BundleEnv> =>
 	Effect.gen(function* () {
+		const options = captureBundleContext(input);
 		// New packages would invalidate the manifest the caller chose to keep.
 		const skip = options.dryRun || keepsMetadata(options, MANIFEST_FILE);
 		const path = yield* Path.Path;
@@ -636,26 +660,7 @@ export function prepareResolved(
 	windows = false,
 	checks?: OutputChecks,
 ) {
-	// BundleContext can expose policy through getters or non-enumerable fields.
-	// Capture every declared option, including optional ones, before projecting.
-	const options = {
-		ecosystems: input.ecosystems,
-		allVersions: input.allVersions,
-		maxVersions: input.maxVersions,
-		includePrerelease: input.includePrerelease,
-		concurrency: input.concurrency,
-		registryFallback: input.registryFallback,
-		layout: input.layout,
-		outDir: input.outDir,
-		archiveName: input.archiveName,
-		dryRun: input.dryRun,
-		verifyIntegrity: input.verifyIntegrity,
-		platformThreshold: input.platformThreshold,
-		force: input.force,
-		skipExisting: new Set(input.skipExisting),
-		overwrite: new Set(input.overwrite),
-		toolVersion: input.toolVersion,
-	} satisfies Record<keyof BundleContext, unknown>;
+	const options = captureBundleContext(input);
 	const projected = projectBundle(resolution, options, windows);
 	for (const view of projected.views) {
 		checkDestinations([...view.paths, FILE_REPORT], windows);
