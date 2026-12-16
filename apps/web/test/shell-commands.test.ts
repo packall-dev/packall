@@ -284,6 +284,24 @@ describe("the CLI's commands in the terminal", () => {
 		},
 	);
 
+	it("runs integer flags from a shared link with the same settings as the CLI", async () => {
+		const run = shell();
+		const direct = await run(
+			"packall --print-config --timeout 1e3 --concurrency 1.0 --retries 0",
+		);
+		const state = fromSearch(
+			validateSearch(parseSearch("?print-config&timeout=1e3&concurrency=1.0&retries=0")),
+		);
+		const linked = await run(toDisplay(restore(state)));
+		expect.soft(direct.exitCode).toBe(0);
+		expect.soft(linked.exitCode).toBe(0);
+		expect
+			.soft(JSON.parse(linked.stdout).harness)
+			.toMatchObject({ requestTimeoutMs: 1000, retries: 0 });
+		expect.soft(JSON.parse(linked.stdout)).toEqual(JSON.parse(direct.stdout));
+		expect(requests).toEqual([]);
+	});
+
 	it("resolves virtual user, project, explicit and CLI settings without a bundle", async () => {
 		const run = shell();
 		await run(
