@@ -1,4 +1,6 @@
-import { describe, expect, it } from "vitest";
+import * as Effect from "effect/Effect";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import { describe, expect, it, vi } from "vitest";
 
 import {
 	AuthenticationError,
@@ -9,7 +11,7 @@ import {
 	RegistryUnreachableError,
 } from "@packall/core";
 import { parsePackument } from "../src/packument.js";
-import { encodePackageName, isTransient, tarballUrl } from "../src/registry.js";
+import { encodePackageName, isTransient, make, tarballUrl } from "../src/registry.js";
 import { preflightTimeoutFor } from "../src/timeouts.js";
 import { defined } from "./defined.js";
 
@@ -274,5 +276,63 @@ describe("tarballUrl", () => {
 			"https://proxy.corp/demo/-/demo-1.0.0.tgz",
 		);
 		expect(tarballUrl(manifest, broken, "https://proxy.corp/", false)).toBe("not a url");
+	});
+});
+
+const interrupted = () =>
+	new Response(
+		new ReadableStream<Uint8Array>({
+			start(controller) {
+				controller.enqueue(new TextEncoder().encode('{"name":"de'));
+			},
+			pull(controller) {
+				controller.error(new TypeError("terminated"));
+			},
+		}),
+	);
+
+const fetchPackument = (fetch: typeof globalThis.fetch) =>
+	make({ retry: { maxRetries: 3, baseDelayMs: 0, maxDelayMs: 0 } }).pipe(
+		Effect.flatMap((registry) => registry.packument("demo", "https://registry.test/")),
+		Effect.provide(FetchHttpClient.layer),
+		Effect.provideService(FetchHttpClient.Fetch, fetch),
+	);
+
+describe("packument retries", () => {
+	it.each([
+		["HTML", "<html>login required</html>", "response was not valid JSON"],
+		["empty body", "", "response was not valid JSON"],
+		["unrelated JSON", '{"error":"not a packument"}', "response is not a valid packument"],
+	])("does not retry a complete HTTP 200 response with %s", async (_, body, reason) => {
+		const fetch = vi.fn<typeof globalThis.fetch>(() => Promise.resolve(new Response(body)));
+		const error = await Effect.runPromise(Effect.flip(fetchPackument(fetch)));
+
+		expect.soft(fetch).toHaveBeenCalledTimes(1);
+		expect.soft(error).toMatchObject({ _tag: "RegistryResponseError", status: 200 });
+		expect.soft(error.message).toContain(reason);
+	});
+
+	it.each([
+		["an interrupted body", interrupted],
+		["HTTP 429", () => new Response(null, { status: 429 })],
+		["HTTP 503", () => new Response(null, { status: 503 })],
+	] as const)("recovers after %s", async (_, first) => {
+		const fetch = vi
+			.fn<typeof globalThis.fetch>()
+			.mockResolvedValueOnce(first())
+			.mockResolvedValueOnce(
+				Response.json({
+					name: "demo",
+					versions: {
+						"1.0.0": {
+							dist: { tarball: "https://registry.test/demo/-/demo-1.0.0.tgz" },
+						},
+					},
+				}),
+			);
+		const packument = await Effect.runPromise(fetchPackument(fetch));
+
+		expect.soft(fetch).toHaveBeenCalledTimes(2);
+		expect.soft(Object.keys(packument.versions)).toEqual(["1.0.0"]);
 	});
 });
