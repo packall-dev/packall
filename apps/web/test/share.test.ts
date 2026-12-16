@@ -219,9 +219,18 @@ describe("a parameter is checked against the flag it names", () => {
 	});
 
 	it("refuses a number that is not one, or is not whole", () => {
-		expect(fromSearch({ timeout: "soon" }).values.timeout).toBe(defaultValues.timeout);
-		expect(fromSearch({ timeout: "1.5" }).values.timeout).toBe(defaultValues.timeout);
-		expect(fromSearch({ timeout: "30000" }).values.timeout).toBe(30_000);
+		expect.soft(fromSearch({ timeout: "soon" }).values.timeout).toBe(defaultValues.timeout);
+		expect.soft(fromSearch({ timeout: "1.5" }).values.timeout).toBe(defaultValues.timeout);
+		expect.soft(fromSearch({ timeout: "" }).values.timeout).toBe(defaultValues.timeout);
+		expect.soft(fromSearch({ timeout: " " }).values.timeout).toBe(defaultValues.timeout);
+		expect.soft(fromSearch({ timeout: "0x10" }).values.timeout).toBe(defaultValues.timeout);
+		expect.soft(fromSearch({ timeout: "1e3" }).values.timeout).toBe(1000);
+		expect
+			.soft(fromSearch({ concurrency: "" }).values.concurrency)
+			.toBe(defaultValues.concurrency);
+		expect.soft(fromSearch({ "max-versions": "" }).values.maxVersions).toBeUndefined();
+		expect.soft(fromSearch({ retries: "0" }).values.retries).toBe(0);
+		expect.soft(fromSearch({ timeout: "30000" }).values.timeout).toBe(30_000);
 	});
 
 	it("costs the parameter rather than the command", () => {
@@ -243,8 +252,10 @@ describe("validateSearch", () => {
 				registry: "https://internal/",
 				"registry-fallback": "",
 				timeout: "1.5",
+				concurrency: "",
+				retries: "0",
 			}),
-		).toEqual({ spec: ["react"], layout: "single" });
+		).toEqual({ spec: ["react"], layout: "single", retries: "0" });
 	});
 
 	it("corrects the address bar rather than leaving it lying", () => {
@@ -391,6 +402,13 @@ const opened = async (href: string) => {
 };
 
 describe("a link opened in the router", () => {
+	it("restores CLI integers and drops empty or fractional values", async () => {
+		const location = await opened("/?timeout=1e3&concurrency=1.0&retries=0&max-versions=&depth=1.5");
+		const search = validateSearch(location.search);
+		expect.soft(search).toEqual({timeout: "1000", concurrency: "1", retries: "0"});
+		expect(toArgv(fromSearch(search))).toEqual(toArgv(stateOf([], {timeout: 1000, concurrency: 1, retries: 0})));
+	});
+
 	it.each([
 		{ experimental: ["https://example.invalid,*"] },
 		{ experimental: ["https://example.invalid", "*"] },

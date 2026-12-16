@@ -196,10 +196,8 @@ const BooleanText = Schema.Literals(["", "true", "false"]).pipe(
 	}),
 );
 
-/** Whole numbers only, which is what the flag itself would have parsed. */
-const IntegerText = Schema.String.pipe(
-	Schema.decodeTo(Schema.Int, { decode: Getter.Number(), encode: Getter.String() }),
-);
+/** Use the same string decoder as the CLI integer flags. */
+const IntegerText = Schema.toCodecStringTree(Schema.Int);
 
 /** Anything a text flag would take, which is anything that is not nothing. */
 const Text = Schema.String.check(Schema.isMinLength(1));
