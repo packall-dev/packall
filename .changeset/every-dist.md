@@ -14,9 +14,8 @@ For a package with several files:
 
 - Its files download one at a time, so `concurrency` is still the number of requests in flight.
   Progress counts packages, and `DownloadCompleted.bytes` is the sum over the package's files.
-- The manifest has one entry for each file. The entries of a package share `name`, `version` and
-  `reasons`, and each has its own `path`, `tarball`, `bytes` and checksums. `totals.packages` and
-  a root's `packageCount` count packages, so they can be lower than the number of entries.
+- Manifest v2 groups each package's files in one entry. Read each file's URL from
+  `packages[].files[].url`. `totals.packages` and a root's `packageCount` still count packages.
 - `flat` layout reports one artifact for each file, and refuses the run when two files want the
   same name.
 - The package is unverified when any of its files has no checksum.

@@ -172,7 +172,7 @@ and does not list those artifacts.
 
 ## Bundle manifest
 
-`bundle-manifest.json` inside each bundle is a different document with a different job:
-it travels with the bundle and records provenance for a security review. Version 2 uses
-a `registries` map keyed by ecosystem and a `files` list on every package, even for npm alone. `--json` reports
-on the run. See [Importing a bundle](/docs/guides/importing).
+`bundle-manifest.json` travels with the bundle and records its provenance. Version 2 uses
+a `registries` map keyed by ecosystem. Read each file's URL from `packages[].files[].url`,
+even for npm alone. Only the `--json` run report keeps the legacy package-level `tarball`
+and `integrity` fields. See [Importing a bundle](/docs/guides/importing).
