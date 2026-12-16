@@ -78,6 +78,29 @@ const INDEXES = new Set([
 // Options that change nothing a bundle holds.
 const QUIET = new Set(["--require-hashes", "--pre", "--prefer-binary"]);
 
+const QUOTED_OPTION_ASSIGN_RE = /^(?:-[A-Za-z]|--[A-Za-z][\w-]*)=(?:"[^"\r\n]+"|'[^'\r\n]+')$/;
+
+/**
+ * Whether every logical line of `content` is a single-line quoted requirements
+ * option assignment (such as `-r="base.txt"` or `--constraint="pins.txt"`)
+ * with at least one include option — the only way a requirements file can also
+ * parse as valid TOML.
+ */
+export const isOptionOnlyRequirements = (content: string): boolean => {
+	const lines = linesOf("", content);
+	if (lines.length === 0) return false;
+	let hasInclude = false;
+	for (const line of lines) {
+		if (!QUOTED_OPTION_ASSIGN_RE.test(line.text)) return false;
+		const { option, value } = optionOf(line.text);
+		if (INCLUDES.has(option) || CONSTRAINTS.has(option)) {
+			if (value === "") return false;
+			hasInclude = true;
+		}
+	}
+	return hasInclude;
+};
+
 /**
  * The files a requirements file includes with `-r` or `-c`, as written. A URL
  * is not a file to read, and is left out.
