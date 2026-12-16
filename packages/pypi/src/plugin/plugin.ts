@@ -13,7 +13,12 @@ import { PypiEcosystem } from "../ecosystem.js";
 import { LockfileFormat } from "../enums/lockfile-format.js";
 import { REQUIREMENTS_FORMAT } from "../input-file.js";
 import type { PythonTarget } from "../python.js";
-import { parsePythonTargets, PYTHON_VERSIONS, pythonFallbackWarnings } from "../python.js";
+import {
+	MAX_PYTHON_RANGE_SERIES,
+	parsePythonTargets,
+	PYTHON_VERSIONS,
+	pythonFallbackWarnings,
+} from "../python.js";
 import { DEFAULT_INDEX, indexUrlProblem, make, normalizeIndex } from "../registry.js";
 import { fileOptionsOf, PypiFileSettings } from "../settings.js";
 
@@ -99,7 +104,7 @@ export const pypiSettings = {
 	python: Setting.Array(Setting.String).pipe(
 		Setting.withSchema(pythonTargetsSchema),
 		Setting.withDescription(
-			`Resolve each interpreter separately. Use a version (3.12), list (3.11,3.12), range (3.10-3.13), CPython tag (cp312) or all (${PYTHON_VERSIONS.at(-1)} to ${PYTHON_VERSIONS[0]}).`,
+			`Resolve each interpreter separately. Use a version (3.12), list (3.11,3.12), range (3.10-3.13, up to ${MAX_PYTHON_RANGE_SERIES} series), CPython tag (cp312) or all (${PYTHON_VERSIONS.at(-1)} to ${PYTHON_VERSIONS[0]}).`,
 		),
 	),
 	sdist: Setting.Boolean.pipe(

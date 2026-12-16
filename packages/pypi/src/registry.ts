@@ -33,7 +33,7 @@ import { readHtmlPage } from "./html-page.js";
 import { buildRequirementsOf } from "./metadata/build-system.js";
 import type { PypiEdgeMetadata } from "./metadata/core-metadata.js";
 import { readCoreMetadata } from "./metadata/core-metadata.js";
-import { readPkgInfo, readPyproject } from "./metadata/sdist.js";
+import { readPyproject, readSdistMetadata } from "./metadata/sdist.js";
 import type { ByteRange, ReadRange, Slice, ZipEntry } from "./metadata/zip.js";
 import { readZipEntry, tailLengthFor } from "./metadata/zip.js";
 import { normalizeName } from "./names.js";
@@ -117,6 +117,15 @@ export function indexUrlProblem(value: string) {
 /** Appends a trailing slash when missing so the project name can be appended. */
 export const normalizeIndex = (index: string): string =>
 	index.endsWith("/") ? index : `${index}/`;
+
+/** PEP 658 appends `.metadata` to the file URL's path, before any query string. */
+const sidecarUrlOf = (raw: string): string => {
+	if (!URL.canParse(raw)) return `${raw}.metadata`;
+	const parsed = new URL(raw);
+	parsed.pathname = `${parsed.pathname}.metadata`;
+	parsed.hash = "";
+	return parsed.href;
+};
 
 /** Which failures are worth another attempt: no answer at all, a 5xx and a 429. */
 const isTransient = (error: BundlerError): boolean => {
@@ -551,7 +560,7 @@ export const make = (
 				const sidecarHashes = sidecars.get(dist.tarball);
 				if (sidecarHashes !== undefined) {
 					const sidecar = yield* fetchBytes(
-						`${url}.metadata`,
+						sidecarUrlOf(url),
 						registry,
 						manifest.name,
 					).pipe(
@@ -592,8 +601,9 @@ export const make = (
 
 				const { bytes } = yield* fetchBytes(url, registry, manifest.name);
 				yield* checked(bytes, dist.hashes, manifest, dist.filename);
-				yield* rememberBuild(dist, bytes);
-				return fromEntry(yield* readPkgInfo(dist.filename, bytes), "PKG-INFO", source);
+				const { pkgInfo, pyproject } = yield* readSdistMetadata(dist.filename, bytes);
+				builds.set(dist.tarball, buildRequirementsOf(pyproject));
+				return fromEntry(pkgInfo, "PKG-INFO", source);
 			}).pipe(
 				Effect.catchIf(isUnanswered, (error) =>
 					Effect.succeed<FileMetadata<PypiEdgeMetadata>>({

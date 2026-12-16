@@ -78,6 +78,18 @@ const INDEXES = new Set([
 // Options that change nothing a bundle holds.
 const QUIET = new Set(["--require-hashes", "--pre", "--prefer-binary"]);
 
+const QUOTED_OPTION_ASSIGN_RE =
+	/^(?:-[A-Za-z]|--[A-Za-z][\w-]*)=[ \t]*(?:"[^"\r\n]+"|'[^'\r\n]+')$/;
+
+/** Some files made up of quoted requirements options also parse as TOML. */
+export const isOptionOnlyRequirements = (content: string): boolean =>
+	// Check physical lines first. Joining a trailing backslash in a TOML
+	// comment can hide the opening delimiter of a multiline string.
+	content.split(/\r?\n/).every((raw) => {
+		const text = raw.replace(COMMENT_RE, "").trim();
+		return text === "" || QUOTED_OPTION_ASSIGN_RE.test(text);
+	});
+
 /**
  * The files a requirements file includes with `-r` or `-c`, as written. A URL
  * is not a file to read, and is left out.

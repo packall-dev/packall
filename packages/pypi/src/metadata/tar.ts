@@ -60,7 +60,7 @@ const piecesOf = (reader: ReadableStreamDefaultReader<Uint8Array>) => {
 				if (pending.length === 0) {
 					const next = yield* Effect.tryPromise({
 						try: () => reader.read(),
-						catch: () => "the archive does not inflate",
+						catch: () => "it is not a readable .tar.gz",
 					});
 					if (next.done) return false;
 					pending = next.value;
@@ -153,37 +153,97 @@ const bodyOf = (pieces: Pieces, size: number): Effect.Effect<ZipEntry, string> =
 		body === undefined ? TRUNCATED : { _tag: "Found", bytes: body },
 	);
 
-/** The first regular file whose name `matches`, passing over every entry before it. */
-const findEntry = (pieces: Pieces, matches: (name: string) => boolean) =>
+const matchingUnfound = (
+	header: Extract<Header, { readonly _tag: "Entry" }>,
+	matchers: ReadonlyArray<(name: string) => boolean>,
+	found: ReadonlyArray<ZipEntry | undefined>,
+): ReadonlyArray<number> => {
+	if (!FILE_TYPES.has(header.type)) return [];
+	const indices: Array<number> = [];
+	for (const [index, matches] of matchers.entries()) {
+		if (found[index] === undefined && matches(header.name)) indices.push(index);
+	}
+	return indices;
+};
+
+type ScanState = {
+	readonly found: Array<ZipEntry | undefined>;
+	readonly tooLarge: Set<number>;
+	remaining: number;
+};
+
+const consumeEntry = (
+	pieces: Pieces,
+	header: Extract<Header, { readonly _tag: "Entry" }>,
+	matchers: ReadonlyArray<(name: string) => boolean>,
+	state: ScanState,
+): Effect.Effect<ZipEntry | undefined, string> =>
 	Effect.gen(function* () {
-		let tooLarge = false;
-		while (true) {
-			const header: Header = yield* nextHeader(pieces);
-			if (header._tag === "End") {
-				return unreadable(tooLarge ? "the entry is too large to read" : NO_SUCH_ENTRY);
-			}
-			if (header._tag === "Unreadable") return header;
-			const wanted = FILE_TYPES.has(header.type) && matches(header.name);
-			if (wanted && header.size <= MAX_ENTRY_BYTES) return yield* bodyOf(pieces, header.size);
-			tooLarge ||= wanted;
-			if (!(yield* pieces.skip(padded(header.size)))) return TRUNCATED;
+		const matched = matchingUnfound(header, matchers, state.found);
+		if (matched.length === 0 || header.size > MAX_ENTRY_BYTES) {
+			for (const index of matched) state.tooLarge.add(index);
+			return (yield* pieces.skip(padded(header.size))) ? undefined : TRUNCATED;
 		}
+		const body = yield* bodyOf(pieces, header.size);
+		if (body._tag === "Unreadable") return body;
+		for (const index of matched) {
+			state.found[index] = body;
+			state.remaining -= 1;
+		}
+		const pad = state.remaining > 0 ? padded(header.size) - header.size : 0;
+		return pad === 0 || (yield* pieces.skip(pad)) ? undefined : TRUNCATED;
 	});
 
 /**
- * Reads the first regular file of a tar archive whose name `matches`, from
- * `stream` header by header. Only that file's body is kept, and only up to
- * `MAX_ENTRY_BYTES`: every other body is passed over as it arrives. Reading
- * stops at the archive's end marker, and the stream is cancelled there, so
- * nothing after the marker is inflated or held. Fails, with why, where the
- * stream does.
+ * The first regular file matching each predicate in `matchers`, passing over
+ * every entry before it in a single scan and stopping once all are found.
  */
-export const readTarEntry = (
+const findEntries = (
+	pieces: Pieces,
+	matchers: ReadonlyArray<(name: string) => boolean>,
+): Effect.Effect<ReadonlyArray<ZipEntry>> => {
+	const state: ScanState = {
+		found: matchers.map(() => undefined),
+		tooLarge: new Set<number>(),
+		remaining: matchers.length,
+	};
+
+	const finish = (fallback: (index: number) => ZipEntry): ReadonlyArray<ZipEntry> =>
+		state.found.map((entry, index) => entry ?? fallback(index));
+
+	const scan = Effect.gen(function* () {
+		while (state.remaining > 0) {
+			const header: Header = yield* nextHeader(pieces);
+			if (header._tag === "End") {
+				return finish((index) =>
+					unreadable(
+						state.tooLarge.has(index)
+							? "the entry is too large to read"
+							: NO_SUCH_ENTRY,
+					),
+				);
+			}
+			if (header._tag === "Unreadable") return finish(() => header);
+			const stop = yield* consumeEntry(pieces, header, matchers, state);
+			if (stop !== undefined) return finish(() => stop);
+		}
+		return finish(() => unreadable(NO_SUCH_ENTRY));
+	});
+
+	// A later inflate failure leaves earlier, complete entries usable.
+	return Effect.catch(scan, (error) => Effect.succeed(finish(() => unreadable(error))));
+};
+
+/**
+ * Keeps the first matching regular file up to `MAX_ENTRY_BYTES` for each
+ * predicate. Cancels the stream once all are found or at the end marker.
+ */
+export const readTarEntries = (
 	stream: ReadableStream<Uint8Array>,
-	matches: (name: string) => boolean,
-): Effect.Effect<ZipEntry, string> =>
+	matchers: ReadonlyArray<(name: string) => boolean>,
+): Effect.Effect<ReadonlyArray<ZipEntry>> =>
 	Effect.acquireUseRelease(
 		Effect.sync(() => stream.getReader()),
-		(reader) => findEntry(piecesOf(reader), matches),
+		(reader) => findEntries(piecesOf(reader), matchers),
 		(reader) => Effect.promise(() => reader.cancel().catch(() => undefined)),
 	);

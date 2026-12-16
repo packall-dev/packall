@@ -657,6 +657,14 @@ describe("pypib", () => {
 		expect.soft(log).toEqual([]);
 	});
 
+	it("explains the 50-series per-range limit when --python exceeds it", async () => {
+		const { printed, log } = await pypib(["requests==2.32.3", "--python", "3.0-3.50"]);
+
+		expect.soft(printed).toContain("Unrecognised --python value(s): 3.0-3.50");
+		expect.soft(printed).toContain("up to 50 series");
+		expect.soft(log).toEqual([]);
+	});
+
 	it("keeps a portable marker in the command to run again", async () => {
 		const spec = "requests==2.32.3; python_version >= '3.10'";
 		const { printed } = await pypib([spec, "--dry-run"]);

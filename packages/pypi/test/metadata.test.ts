@@ -5,8 +5,8 @@ import * as Stream from "effect/Stream";
 
 import { buildRequirementsOf } from "../src/metadata/build-system.js";
 import { readCoreMetadata } from "../src/metadata/core-metadata.js";
-import { readPkgInfo, readPyproject } from "../src/metadata/sdist.js";
-import { readTarEntry } from "../src/metadata/tar.js";
+import { readPkgInfo, readPyproject, readSdistMetadata } from "../src/metadata/sdist.js";
+import { readTarEntries } from "../src/metadata/tar.js";
 import type { ByteRange, Slice } from "../src/metadata/zip.js";
 import { readZipEntry } from "../src/metadata/zip.js";
 import { parseRequirement } from "../src/requirement.js";
@@ -188,6 +188,34 @@ describe("readZipEntry", () => {
 		}),
 	);
 
+	it.effect("ignores an end-record signature inside the ZIP comment", () =>
+		Effect.gen(function* () {
+			const comment = new Uint8Array(32);
+			new DataView(comment.buffer).setUint32(4, 0x06_05_4b_50, true);
+			const commented = new Uint8Array(wheel.length + comment.length);
+			commented.set(wheel);
+			new DataView(commented.buffer).setUint16(wheel.length - 2, comment.length, true);
+			commented.set(comment, wheel.length);
+			const { read } = serving(commented);
+			const entry = yield* readZipEntry(read, isMetadata);
+
+			expect(entry).toEqual({ _tag: "Found", bytes: requests.get(`${WHEEL}.metadata`) });
+		}),
+	);
+
+	it.effect("does not fetch an invalid byte range for an empty central directory", () =>
+		Effect.gen(function* () {
+			// 32 leading padding bytes followed by an empty 22-byte EOCD pointing to offset 0, size 0.
+			const emptyZip = new Uint8Array(54);
+			new DataView(emptyZip.buffer).setUint32(32, 0x06_05_4b_50, true);
+			const { read, asked } = serving(emptyZip);
+			const entry = yield* readZipEntry(read, isMetadata, 22);
+
+			expect.soft(entry).toEqual({ _tag: "Unreadable", reason: "it holds no such entry" });
+			expect.soft(asked).toEqual([{ _tag: "Suffix", length: 22 }]);
+		}),
+	);
+
 	it.effect("fetches the directory and the entry where the end does not hold them", () =>
 		Effect.gen(function* () {
 			const { read, asked } = serving(wheel);
@@ -281,13 +309,13 @@ describe("readPkgInfo", () => {
 			const entry = yield* readPkgInfo("demo-1.0.tar.gz", sdist);
 			// The whole name, as the USTAR prefix (120) or a PAX record (200, 300)
 			// carries it, read back by the hand-written reader.
-			const named = yield* readTarEntry(
+			const [named] = yield* readTarEntries(
 				new Blob([sdist]).stream().pipeThrough(new DecompressionStream("gzip")),
-				(name) => name === `${"d".repeat(length)}/PKG-INFO`,
+				[(name) => name === `${"d".repeat(length)}/PKG-INFO`],
 			);
 
 			expect.soft(entry._tag === "Found" && entry.bytes.length).toBe(3);
-			expect.soft(named._tag).toBe("Found");
+			expect.soft(named?._tag).toBe("Found");
 		}),
 	);
 
@@ -431,5 +459,70 @@ describe("buildRequirementsOf", () => {
 			});
 			expect.soft((yield* readPyproject("demo-1.0.tar.gz", top))._tag).toBe("Found");
 		}),
+	);
+});
+
+describe("readSdistMetadata", () => {
+	it.effect("keeps pyproject.toml if inflation fails before PKG-INFO", () =>
+		Effect.gen(function* () {
+			const tar = yield* tarOf({ "demo/pyproject.toml": 1 });
+			const stream = new ReadableStream<Uint8Array>({
+				start(controller) {
+					controller.enqueue(tar.slice(0, 1024));
+				},
+				pull(controller) {
+					controller.error(new Error("inflate failed"));
+				},
+			});
+			expect(
+				yield* readTarEntries(stream, [
+					(name) => name.endsWith("/PKG-INFO"),
+					(name) => name.endsWith("/pyproject.toml"),
+				]),
+			).toEqual([
+				{ _tag: "Unreadable", reason: "it is not a readable .tar.gz" },
+				{ _tag: "Found", bytes: new Uint8Array(1) },
+			]);
+		}),
+	);
+
+	it.effect("returns the same bytes as reading each file separately", () =>
+		Effect.gen(function* () {
+			const sdist =
+				recorded("cryptography").files.get("cryptography-45.0.7.tar.gz") ??
+				new Uint8Array();
+			const combined = yield* readSdistMetadata("cryptography-45.0.7.tar.gz", sdist);
+
+			expect
+				.soft(combined.pkgInfo)
+				.toEqual(yield* readPkgInfo("cryptography-45.0.7.tar.gz", sdist));
+			expect
+				.soft(combined.pyproject)
+				.toEqual(yield* readPyproject("cryptography-45.0.7.tar.gz", sdist));
+		}),
+	);
+
+	it.effect(
+		"keeps an entry found before archive truncation while reporting the missing entry truncated",
+		() =>
+			Effect.gen(function* () {
+				const tar = yield* tarOf({
+					"demo-1.0/PKG-INFO": 10,
+					"demo-1.0/big.py": 2000,
+					"demo-1.0/pyproject.toml": 10,
+				});
+				const sdist = yield* gzipped(tar.slice(0, 2048));
+				const combined = yield* readSdistMetadata("demo-1.0.tar.gz", sdist);
+
+				expect.soft(combined.pkgInfo).toEqual(yield* readPkgInfo("demo-1.0.tar.gz", sdist));
+				expect
+					.soft(combined.pyproject)
+					.toEqual(yield* readPyproject("demo-1.0.tar.gz", sdist));
+				expect.soft(combined.pkgInfo._tag).toBe("Found");
+				expect.soft(combined.pyproject).toEqual({
+					_tag: "Unreadable",
+					reason: "the archive ends inside an entry",
+				});
+			}),
 	);
 });
