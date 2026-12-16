@@ -11,14 +11,14 @@ type Group = Inventory["groups"][number];
 
 type Target = {
 	readonly registration: string;
-	readonly requestId: number;
+	readonly requestIds: [number, ...number[]];
 	readonly name: string;
 	readonly version: string;
 	readonly members: Set<string>;
 };
 
-// The first request labels the archive. A lock and a fresh spec can select
-// the same version with different closures, so keep both sets of members.
+// The first request labels the archive. Every request contributes its
+// environments and closure, even when a lock and a fresh spec select the same version.
 export const groupTargets = (
 	requests: readonly { registration: string; id: number; targets: Request["targets"] }[],
 ): readonly Target[] => {
@@ -30,13 +30,14 @@ export const groupTargets = (
 			if (existing === undefined) {
 				targets.set(key, {
 					registration,
-					requestId: id,
+					requestIds: [id],
 					name,
 					version,
 					members: new Set(members),
 				});
 				continue;
 			}
+			existing.requestIds.push(id);
 			for (const member of members) existing.members.add(member);
 		}
 	}

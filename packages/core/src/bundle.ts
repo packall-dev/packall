@@ -49,7 +49,7 @@ import type { ProjectedPackage } from "./projection.js";
 import type { Registries, Registry } from "./registry.js";
 import { registryFor } from "./registry.js";
 import type { PackageKey, Resolution, ResolvedPackage } from "./resolve.js";
-import { indexPackages, keyOf, resolve } from "./resolve.js";
+import { environmentsForVersion, indexPackages, keyOf, resolve } from "./resolve.js";
 import type { PackageSpec } from "./spec.js";
 
 /** One thing written to the output directory. */
@@ -558,14 +558,23 @@ const selectRoot = (
 	resolution: Resolution,
 	target: Projection["target"],
 	requestSpecs: ReadonlyMap<number, string>,
+	ecosystems: BundleContext["ecosystems"],
 ) => {
 	if (target === undefined) return { roots: resolution.roots };
-	const root = resolution.roots[target.requestId];
-	if (root === undefined) throw new OutputError("inventory", "missing root");
+	const { requestIds, version, members, registration } = target;
+	const contributors = requestIds.flatMap((id) => resolution.roots[id] ?? []);
+	const [first] = contributors;
+	if (first === undefined || contributors.length !== requestIds.length)
+		throw new OutputError("inventory", "missing root");
+	const environments = environmentsForVersion(
+		contributors,
+		version,
+		ecosystemOf(registration, ecosystems),
+	);
 	return {
-		spec: requestSpecs.get(target.requestId),
-		version: target.version,
-		roots: [{ ...root, versions: [target.version], closure: [...target.members] }],
+		spec: requestSpecs.get(requestIds[0]),
+		version,
+		roots: [{ ...first, versions: [version], closure: [...members], environments }],
 	};
 };
 
@@ -615,7 +624,12 @@ const projectBundle = (
 		const indexes =
 			options.layout === Layout.Flat ? [] : indexFiles(included, options.ecosystems);
 		const paths = checkProjection(files, indexes, windows);
-		const { roots, spec, version } = selectRoot(resolution, target, requestSpecs);
+		const { roots, spec, version } = selectRoot(
+			resolution,
+			target,
+			requestSpecs,
+			options.ecosystems,
+		);
 		views.push({
 			archive,
 			spec,
