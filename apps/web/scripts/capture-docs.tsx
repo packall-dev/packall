@@ -14,6 +14,7 @@ import {
 	SEMVER_RE,
 	versionAnchor,
 } from "../src/features/docs/versions";
+import { apiModules } from "./api-modules";
 
 const groups = ["input", "output", "selection", "registry", "other"] as const;
 
@@ -82,15 +83,6 @@ function rewriteVersionLinks(
 	);
 }
 
-function manifestVersion(webRoot: string, pkg: string): string {
-	const manifest = resolve(webRoot, "../../packages", pkg, "package.json");
-	const { version } = JSON.parse(readFileSync(manifest, "utf8"));
-	if (typeof version !== "string" || !SEMVER_RE.test(version)) {
-		throw new Error("Manifest must have an exact semver");
-	}
-	return version;
-}
-
 function releasedDefaultsFromDisk(webRoot: string): Record<string, string> {
 	const docsRoot = join(webRoot, "content/docs");
 	const defaults: Record<string, string> = {};
@@ -117,13 +109,58 @@ function prepareCapture(webRoot: string, pkg: string) {
 	if (!existsSync(join(source, "meta.json"))) {
 		throw new Error(`Missing ${pkg}/versions/next directory`);
 	}
-	const version = manifestVersion(webRoot, pkg);
+	const manifest = JSON.parse(
+		readFileSync(resolve(webRoot, "../../packages", pkg, "package.json"), "utf8"),
+	);
+	const { version } = manifest;
+	if (typeof version !== "string" || !SEMVER_RE.test(version)) {
+		throw new Error("Manifest must have an exact semver");
+	}
 	const target = join(webRoot, "content/docs", pkg, "versions", version);
 	if (existsSync(target)) {
 		throw new Error(`Refusing to overwrite ${pkg}/versions/${version}`);
 	}
+	// The compatibility package has only a rename notice in next.
+	const apiPages =
+		pkg === "registry-npm" ? [] : apiModules(manifest).map(({ file }) => `api/${file}`);
 	const released = releasedDefaultsFromDisk(webRoot);
-	return { source, target, version, released };
+	return { source, target, version, released, apiPages };
+}
+
+function checkApiPages(
+	pkg: string,
+	pages: readonly string[],
+	files: ReadonlyArray<{ relative: string; data: Buffer }>,
+) {
+	for (const page of pages) {
+		const file = files.find(({ relative }) => relative === page);
+		if (!file)
+			throw new Error(
+				`Missing generated API for ${pkg}/${page}. Run docs:gen before capture.`,
+			);
+		if (!file.data.toString().trim())
+			throw new Error(`Empty generated API for ${pkg}/${page}. Run docs:gen before capture.`);
+	}
+}
+
+function checkApiHistory(file: string, text: string) {
+	const prose = text.replace(/^```.*?^```[ \t]*\r?$/gms, "");
+	for (const section of prose.split(/(?=^#{3,4} )/m)) {
+		const heading = /^### (.+)/.exec(section)?.[1];
+		if (heading && !/^\*\*Since\*\*/m.test(section)) {
+			throw new Error(
+				`Missing API history in ${file} for ${heading}. Run docs:gen before capture.`,
+			);
+		}
+		for (const [, label] of section.matchAll(/^(?:- )?\*\*Since\*\*[ \t]*([^\r\n]*)/gm)) {
+			const version = label?.split(" — ")[0]?.trim();
+			if (!version || !SEMVER_RE.test(version)) {
+				throw new Error(
+					`Unresolved API history in ${file} for ${heading ?? "entry"}: ${label}. Resolve @since before capture.`,
+				);
+			}
+		}
+	}
 }
 
 function captureConfigSchema(webRoot: string, version: string) {
@@ -166,7 +203,7 @@ function captureConfigSchema(webRoot: string, version: string) {
 }
 
 export function captureDocs(webRoot: string, pkg: string): string {
-	const { source, target, version, released } = prepareCapture(webRoot, pkg);
+	const { source, target, version, released, apiPages } = prepareCapture(webRoot, pkg);
 	const files = readdirSync(source, { recursive: true, encoding: "utf8" }).flatMap((relative) => {
 		const normalized = relative.replaceAll("\\", "/");
 		const file = join(source, relative);
@@ -183,10 +220,12 @@ export function captureDocs(webRoot: string, pkg: string): string {
 		if (/<Flags\b|<include\b/.test(text)) {
 			throw new Error(`Unfrozen live content: ${normalized}`);
 		}
+		if (normalized.startsWith("api/")) checkApiHistory(`${pkg}/${normalized}`, text);
 		text = rewriteVersionLinks(text, pkg, version, released);
 		return { relative: normalized, data: Buffer.from(text) };
 	});
 
+	checkApiPages(pkg, apiPages, files);
 	const metadata = JSON.parse(readFileSync(join(source, "meta.json"), "utf8"));
 	const pages = Array.isArray(metadata.pages)
 		? metadata.pages.map((entry: unknown) =>
