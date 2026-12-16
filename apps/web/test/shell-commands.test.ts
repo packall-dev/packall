@@ -267,6 +267,23 @@ describe("the CLI's commands in the terminal", () => {
 		expect(requests).toEqual([]);
 	});
 
+	it.each([
+		["pypib requests==2.32.3 --python 3.0-3.50 --dry-run", "--python"],
+		[
+			"packall --experimental pypi pypi:requests==2.32.3 --pypi:python 3.0-3.50 --dry-run",
+			"--pypi:python",
+		],
+	])(
+		"rejects --python ranges beyond 50 series in the browser shell without requests: %s",
+		async (line, flag) => {
+			const result = await shell()(line);
+			expect.soft(result.exitCode).toBe(2);
+			expect.soft(result.stderr).toContain(`Unrecognised ${flag} value(s): 3.0-3.50`);
+			expect.soft(result.stderr).toContain("up to 50 series");
+			expect.soft(requests).toEqual([]);
+		},
+	);
+
 	it("resolves virtual user, project, explicit and CLI settings without a bundle", async () => {
 		const run = shell();
 		await run(
