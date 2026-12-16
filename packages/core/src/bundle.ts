@@ -39,7 +39,12 @@ import {
 import type { LockedResolveOptions, LockedInput } from "./locked-resolve.js";
 import { resolveLocks } from "./locked-resolve.js";
 import type { LockedTree } from "./lockfile/types.js";
-import { manifestOptions, projectedManifest, serializeManifest } from "./manifest.js";
+import {
+	manifestOptions,
+	prepareManifest,
+	projectedManifest,
+	serializeManifest,
+} from "./manifest.js";
 import type { CheckExtension } from "./manifest.js";
 import { withPlatformFiles } from "./measure.js";
 import type { BundleOptions } from "./options.js";
@@ -707,14 +712,25 @@ const runBundle = (
 		// A bad option in the last archive must stop the run before the first download.
 		const views = yield* Effect.try({
 			try: () =>
-				outputPlan.views.map((view) => ({
-					...view,
-					manifestOptions: manifestOptions(
-						view.resolution,
-						options,
-						checks?.checkExtension,
-					),
-				})),
+				outputPlan.views
+					.map((view) => ({
+						view,
+						report: prepareManifest(
+							view.resolution,
+							options.ecosystems,
+							view.packages,
+							checks?.checkExtension,
+						),
+					}))
+					.map(({ view, report }) => ({
+						view,
+						report,
+						manifestOptions: manifestOptions(
+							view.resolution,
+							options,
+							checks?.checkExtension,
+						),
+					})),
 			catch: (cause) =>
 				cause instanceof OutputError && !checks
 					? cause
@@ -760,10 +776,10 @@ const runBundle = (
 					}),
 			),
 		);
-		for (const [i, view] of views.entries()) {
+		for (const [i, prepared] of views.entries()) {
 			const dir = path.join(staging, "roots", String(i));
-			const text = checked?.[i] ?? metadataFor(view, options, report.staged, registries);
-			artifacts.push(...(yield* emit(view, options, dir, report.staged, text)));
+			const text = checked?.[i] ?? metadataFor(prepared, options, report.staged, registries);
+			artifacts.push(...(yield* emit(prepared.view, options, dir, report.staged, text)));
 		}
 
 		yield* Progress.emit({ _tag: "PhaseCompleted", phase: Phase.Archive });
@@ -819,7 +835,11 @@ const writeContents = (
 	});
 
 function metadataFor(
-	view: OutputView & { readonly manifestOptions: ReturnType<typeof manifestOptions> },
+	prepared: {
+		readonly view: OutputView;
+		readonly report: ReturnType<typeof prepareManifest>;
+		readonly manifestOptions: ReturnType<typeof manifestOptions>;
+	},
 	options: BundleContext,
 	staged: ReadonlyMap<string, StagedFile>,
 	registries: ReadonlyMap<string, string>,
@@ -827,21 +847,14 @@ function metadataFor(
 ) {
 	const createdAt = new Date();
 	const manifest = projectedManifest(
-		{
-			checkExtension: checks?.checkExtension,
-			manifestOptions: view.manifestOptions,
-			resolution: view.resolution,
-			options,
-			registries,
-			toolVersion: options.toolVersion,
-			createdAt,
-		},
-		view.packages,
+		{ registries, toolVersion: options.toolVersion, createdAt },
+		prepared.report,
+		prepared.manifestOptions,
 		staged,
 	);
 	const sections = keepsMetadata(options, README_FILE)
 		? undefined
-		: guideSections(view.resolution.packages, options);
+		: guideSections(prepared.view.resolution.packages, options);
 	// The rendered guide also contains host text, including the current date.
 	if (checks && sections) {
 		for (const section of sections) {

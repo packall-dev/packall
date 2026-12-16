@@ -289,10 +289,20 @@ export const buildManifest = (input: {
 	const engine = engineOptions(options);
 	const included = input.included.map((pkg) => ({
 		...pkg,
-		id: keyOf(pkg),
+		reasons: formatReasons(pkg),
 		files: filesOf(pkg, engine.layout, options.ecosystems, nested, input.sizes.get(keyOf(pkg))),
 	}));
-	return assembleManifest(input, mergeOptions(input.resolution, options, engine), included);
+	const requests = manifestRequests(
+		input.resolution,
+		options.ecosystems,
+		input.included.map(keyOf),
+	);
+	return assembleManifest(
+		input,
+		requests,
+		mergeOptions(input.resolution, options, engine),
+		included,
+	);
 };
 
 export type CheckExtension = (
@@ -300,51 +310,91 @@ export type CheckExtension = (
 	fields: Readonly<Record<string, unknown>>,
 ) => void;
 
-type ManifestContext = Omit<Parameters<typeof buildManifest>[0], "included" | "sizes">;
+type ManifestContext = Pick<
+	Parameters<typeof buildManifest>[0],
+	"registries" | "toolVersion" | "createdAt"
+>;
 
-export const projectedManifest = (
-	input: ManifestContext & {
-		readonly manifestOptions: BundleManifest["options"];
-		readonly checkExtension?: CheckExtension | undefined;
-	},
+function manifestRequests(
+	resolution: Resolution,
+	ecosystems: Ecosystems,
+	included: readonly PackageKey[],
+) {
+	const includedKeys = new Set(included);
+	const roots = resolution.roots.map((root) => ({
+		spec: formatSpec(root.spec, ecosystems),
+		versions: [...root.versions],
+		packageCount: root.closure.filter((key) => includedKeys.has(key)).length,
+		...(root.environments === undefined ? {} : { environments: [...root.environments] }),
+	}));
+	return {
+		requested: roots.map((root) => root.spec),
+		roots,
+		warnings: resolution.warnings.map((warning) =>
+			warning.from === undefined ? warning.message : `${warning.from}: ${warning.message}`,
+		),
+	};
+}
+
+// Capture every view's report fields before any adapter contributes options.
+export function prepareManifest(
+	resolution: Resolution,
+	ecosystems: Ecosystems,
 	included: readonly ProjectedPackage[],
-	staged: ReadonlyMap<string, StagedFile>,
-) =>
-	assembleManifest(
-		input,
-		input.manifestOptions,
-		included.map(({ registration, instance, files }) => ({
-			...instance,
-			ecosystem: registration,
-			files: files.map(({ payload, path, metadata }) => {
-				const file = staged.get(payload.id);
-				if (file === undefined || !("url" in payload.source))
-					throw new Error("Missing manifest file evidence");
-				input.checkExtension?.("file", metadata);
-				return manifestFile(
+	checkExtension?: CheckExtension,
+) {
+	const requests = manifestRequests(
+		resolution,
+		ecosystems,
+		included.map(({ instance }) => instance.id),
+	);
+	const packages = included.map(({ registration, instance, files }) => ({
+		ecosystem: registration,
+		name: instance.name,
+		version: instance.version,
+		registry: instance.registry,
+		reasons: formatReasons(instance),
+		files: files.map(({ payload, path, metadata }) => {
+			if (!("url" in payload.source)) throw new Error("Missing manifest file URL");
+			checkExtension?.("file", metadata);
+			return {
+				id: payload.id,
+				entry: manifestFile(
 					payload.filename,
 					path,
 					payload.source.url,
 					metadata,
-					file.bytes,
-				);
-			}),
-		})),
-	);
+					undefined,
+				),
+			};
+		}),
+	}));
+	return { requests, packages };
+}
+
+export function projectedManifest(
+	input: ManifestContext,
+	report: ReturnType<typeof prepareManifest>,
+	options: BundleManifest["options"],
+	staged: ReadonlyMap<string, StagedFile>,
+) {
+	const packages = report.packages.map(({ files, ...pkg }) => ({
+		...pkg,
+		files: files.map(({ id, entry }) => {
+			const file = staged.get(id);
+			if (file === undefined) throw new Error("Missing manifest file evidence");
+			return { ...entry, bytes: file.bytes };
+		}),
+	}));
+	return assembleManifest(input, report.requests, options, packages);
+}
 
 const assembleManifest = (
 	input: ManifestContext,
+	requests: ReturnType<typeof manifestRequests>,
 	options: BundleManifest["options"],
-	included: readonly (Pick<
-		ResolvedPackage,
-		"ecosystem" | "name" | "version" | "registry" | "reasons"
-	> & {
-		readonly id: string;
-		readonly files: readonly ManifestFile[];
-	})[],
+	included: readonly (ManifestEntry & { readonly registry: string })[],
 ): BundleManifest => {
-	const includedKeys = new Set(included.map((pkg) => pkg.id));
-	const { ecosystems } = input.options;
 	const packages: ReadonlyArray<ManifestEntry> = included.map((pkg) => ({
 		ecosystem: pkg.ecosystem,
 		name: pkg.name,
@@ -352,7 +402,7 @@ const assembleManifest = (
 		...(pkg.registry === input.registries.get(pkg.ecosystem)
 			? {}
 			: { registry: withoutCredentials(pkg.registry) }),
-		reasons: formatReasons(pkg),
+		reasons: pkg.reasons,
 		files: pkg.files,
 	}));
 
@@ -370,18 +420,11 @@ const assembleManifest = (
 				{ url: withoutCredentials(url) },
 			]),
 		),
-		requested: input.resolution.roots.map((root) => formatSpec(root.spec, ecosystems)),
-		roots: input.resolution.roots.map((root) => ({
-			spec: formatSpec(root.spec, ecosystems),
-			versions: root.versions,
-			packageCount: root.closure.filter((key) => includedKeys.has(key)).length,
-			...(root.environments === undefined ? {} : { environments: root.environments }),
-		})),
+		requested: requests.requested,
+		roots: requests.roots,
 		options,
 		packages,
-		warnings: input.resolution.warnings.map((warning) =>
-			warning.from === undefined ? warning.message : `${warning.from}: ${warning.message}`,
-		),
+		warnings: requests.warnings,
 		totals: {
 			packages: packages.length,
 			bytes: totalBytes,

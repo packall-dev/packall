@@ -12,12 +12,17 @@ import { describe, expect, it } from "vitest";
 import type { ProgressEvent, Registries } from "@packall/core";
 import {
 	bundle,
+	bundleResolved,
 	defaultBundleOptions,
 	IntegrityError,
 	layerCallbackProgress,
+	layerSilentProgress,
+	Layout,
 	makeEcosystems,
 	PackageNotFoundError,
 	parseSpec,
+	plan,
+	prepareResolved,
 	layerRegistries,
 	Registry,
 } from "@packall/core";
@@ -117,6 +122,52 @@ const run = (published: PublishedDist, verifyIntegrity: boolean) => {
 		),
 	);
 };
+
+describe.each(["direct", "prepared"])("%s npm manifest", (api) => {
+	it.each([true, false])("retains the verified integrity field (enumerable=%s)", (enumerable) => {
+		const integrity = `sha512-${createHash("sha512").update(bytes).digest("base64")}`;
+		return Effect.runPromise(
+			Effect.gen(function* () {
+				const fs = yield* FileSystem.FileSystem;
+				const path = yield* Path.Path;
+				const outDir = yield* fs.makeTempDirectoryScoped({ prefix: "packall-test-" });
+				const options = {
+					...defaultBundleOptions,
+					ecosystems,
+					layout: Layout.Dir,
+					outDir,
+					toolVersion: "test",
+				};
+				const spec = Result.getOrThrow(parseSpec("demo@1.0.0", ecosystems));
+				const resolution = yield* plan([spec], options);
+				const dist = defined(resolution.packages[0]).manifest.dists[0];
+				Object.defineProperty(dist, "integrity", { enumerable });
+				expect(npmEcosystem.manifestEntry(dist).integrity).toBe(integrity);
+				if (api === "direct") yield* bundleResolved(resolution, options);
+				else yield* prepareResolved(resolution, options).write;
+				const report = yield* fs.readFileString(path.join(outDir, "bundle-manifest.json"));
+				expect(JSON.parse(report)).toMatchObject({
+					options: { integrityVerified: true },
+					packages: [{ files: [{ integrity, path: "demo/-/demo-1.0.0.tgz" }] }],
+				});
+				expect(
+					yield* fs.readFileString(path.join(outDir, "demo", "-", "demo-1.0.0.tgz")),
+				).toBe(content);
+			}).pipe(
+				Effect.scoped,
+				Effect.provide(
+					Layer.mergeAll(
+						layerRegistry({ integrity }),
+						layerSilentProgress,
+						layerArchiver,
+						NodeServices.layer,
+						NodeCrypto.layerDigest,
+					),
+				),
+			),
+		);
+	});
+});
 
 const noChecksum = "demo@1.0.0 could not be verified (no checksum supplied for verification)";
 const unsupported = 'demo@1.0.0 could not be verified (no supported algorithm in "md5-abc")';

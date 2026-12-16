@@ -1325,6 +1325,85 @@ describe("bundle — a package with several files", () => {
 		}
 	}
 
+	describe.each(["direct", "prepared"])("%s manifest report", (api) => {
+		it.each([false, true])(
+			"keeps projected metadata and requests (mutate=%s)",
+			async (mutate) => {
+				const { resolution, options, storage } = await twoFiles();
+				const kit = defined(resolution.packages[0]);
+				const roots = [...resolution.roots];
+				const reasons = [...kit.reasons];
+				const input = { ...resolution, roots, packages: [{ ...kit, reasons }] };
+				const digest = createHash("sha512").update(archive).digest("base64");
+				const other = createHash("sha512").update(wheel).digest("base64");
+				const cached = { sha512: digest };
+				const adapter = Object.assign(new FakeEcosystem("fake"), {
+					manifestEntry(dist: PackageDist) {
+						return dist.filename === pair[0].filename ? cached : { sha512: other };
+					},
+					manifestOptions() {
+						if (mutate) {
+							cached.sha512 = other;
+							roots.length = 0;
+							reasons.length = 0;
+						}
+						return {};
+					},
+				});
+				const write = writeResolved(api, input, {
+					...options,
+					ecosystems: makeEcosystems(adapter),
+				});
+				await Effect.runPromise(write.pipe(Effect.provide(storage)));
+				checkPair(options.outDir);
+				expect(readManifest()).toMatchObject({
+					requested: ["kit@1.0.0"],
+					roots: [{ spec: "kit@1.0.0", versions: ["1.0.0"], packageCount: 1 }],
+					options: { integrityVerified: true },
+					packages: [
+						{
+							reasons: ["root:kit@1.0.0"],
+							files: [{ sha512: digest }, { sha512: other }],
+						},
+					],
+				});
+			},
+		);
+	});
+
+	it("checks the raw file contribution before manifestOptions can clear a hidden field", async () => {
+		const { resolution, options, storage } = await twoFiles();
+		const cached = Object.defineProperty({}, "bytes", { value: 1, configurable: true });
+		const adapter = Object.assign(new FakeEcosystem("fake"), {
+			manifestEntry: () => cached,
+			manifestOptions() {
+				Reflect.deleteProperty(cached, "bytes");
+				return {};
+			},
+		});
+		const seen: unknown[] = [];
+		const prepared = prepareResolved(
+			resolution,
+			{ ...options, ecosystems: makeEcosystems(adapter) },
+			false,
+			{
+				check() {},
+				checkManifest() {},
+				checkExtension(kind, fields) {
+					if (kind === "file" && Object.hasOwn(fields, "bytes")) {
+						seen.push(fields);
+						throw new TypeError("unexpected field");
+					}
+				},
+			},
+		);
+		await expect(
+			Effect.runPromise(prepared.write.pipe(Effect.provide(storage))),
+		).rejects.toThrow(OutputError);
+		expect(seen[0]).toBe(cached);
+		expect(existsSync(options.outDir)).toBe(false);
+	});
+
 	it.each(["direct", "prepared"])(
 		"keeps %s file identities when manifestOptions reverses dists",
 		async (api) => {

@@ -90,18 +90,9 @@ export type Inventory<File extends Payload = Payload> = {
 // Neither a URL nor a filename identifies a file reference within the run.
 export const enginePayloadId = (key: PackageKey, index: number) => `${key}#${index}`;
 
-function captureDist({
-	filename,
-	tarball,
-	hashes,
-	size,
-	unpackedSize,
-	fileCount,
-	...fields
-}: PackageDist): PackageDist {
-	// Keep backend fields such as npm's original integrity and shasum.
-	return Object.freeze({
-		...fields,
+function captureDist(dist: PackageDist): PackageDist {
+	const { filename, tarball, hashes, size, unpackedSize, fileCount } = dist;
+	const copy = {
 		filename,
 		tarball,
 		size,
@@ -112,7 +103,14 @@ function captureDist({
 				Object.freeze({ algorithm, digest, encoding }),
 			),
 		),
-	});
+	};
+	// Backend fields such as npm's integrity need not be enumerable.
+	for (const key of Reflect.ownKeys(dist)) {
+		if (Object.hasOwn(copy, key)) continue;
+		const field = Object.getOwnPropertyDescriptor(dist, key);
+		if (field) Object.defineProperty(copy, key, field);
+	}
+	return Object.freeze(copy);
 }
 
 function captureManifest({
@@ -139,7 +137,7 @@ function captureManifest({
 // and downloads must see the same file and checksums at that index.
 export function captureDistributions(input: Resolution): Resolution {
 	return {
-		roots: input.roots,
+		roots: [...input.roots],
 		warnings: input.warnings,
 		platformFiles: input.platformFiles,
 		packages: input.packages.map((pkg) => ({
@@ -147,7 +145,7 @@ export function captureDistributions(input: Resolution): Resolution {
 			name: pkg.name,
 			version: pkg.version,
 			registry: pkg.registry,
-			reasons: pkg.reasons,
+			reasons: [...pkg.reasons],
 			environments: pkg.environments,
 			manifest: captureManifest(pkg.manifest),
 		})),

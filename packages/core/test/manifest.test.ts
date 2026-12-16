@@ -100,6 +100,31 @@ const adapter = (id: string, fields: Readonly<Record<string, unknown>>) =>
 	Object.assign(new FakeEcosystem(id), { manifestOptions: () => fields });
 
 describe("buildManifest — manifest options", () => {
+	it("records the requests and reasons before an adapter clears them", () => {
+		const app = pkg("fake", "app", FAKE);
+		const roots = [root("app", [app])];
+		const reasons = [...app.reasons];
+		const rules = makeEcosystems(
+			Object.assign(new FakeEcosystem("fake"), {
+				manifestOptions() {
+					roots.length = 0;
+					reasons.length = 0;
+					return {};
+				},
+			}),
+		);
+		const manifest = manifestOf({
+			roots,
+			packages: [{ ...app, reasons }],
+			options: { ecosystems: rules },
+		});
+		expect(manifest.requested).toEqual(["app@latest"]);
+		expect(manifest.roots).toEqual([
+			{ spec: "app@latest", versions: ["1.0.0"], packageCount: 1 },
+		]);
+		expect(manifest.packages[0]?.reasons).toEqual(["root:app@1.0.0"]);
+	});
+
 	it("keeps the layout and file order when manifestOptions changes the inputs", () => {
 		let layout: Layout = Layout.Dir;
 		const dists: [PackageDist, PackageDist] = [dist("a.tgz"), dist("b.tgz")];
