@@ -3,6 +3,7 @@ import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { getJSDocTags, SyntaxKind } from "typescript/unstable/ast";
 import { API, NodeBuilderFlags, SignatureKind, SymbolFlags } from "typescript/unstable/sync";
 
 const webRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -65,9 +66,16 @@ function quote(text) {
 	return JSON.stringify(text);
 }
 
-const api = new API({ cwd: repoRoot });
+if (import.meta.main) {
+	const api = new API({ cwd: repoRoot });
+	try {
+		await generate(api);
+	} finally {
+		api.close();
+	}
+}
 
-try {
+async function generate(api) {
 	const packages = (await Promise.all(packageDirs.map(readPackage))).flatMap((pkg) => {
 		const nextMeta = path.join(webRoot, "content/docs", pkg.slug, "versions/next/meta.json");
 		if (!existsSync(nextMeta)) return [];
@@ -102,7 +110,7 @@ try {
 
 		pages.push({
 			file: path.join(dir, "index.mdx"),
-			content: renderPage(pkg, pkg.specifier, collect(pkg.project, pkg.entry)),
+			content: renderPage(pkg, pkg.specifier, collect(api, pkg.project, pkg.entry)),
 		});
 
 		for (const subpath of pkg.subpaths) {
@@ -115,7 +123,7 @@ try {
 				content: renderPage(
 					{ title: subpath.slug, description: subpath.description },
 					subpath.specifier,
-					collect(pkg.project, subpath.entry),
+					collect(api, pkg.project, subpath.entry),
 				),
 			});
 		}
@@ -129,8 +137,6 @@ try {
 	);
 
 	console.log(`api-reference: wrote ${pages.length} files to configured package next editions`);
-} finally {
-	api.close();
 }
 
 /** One package as the pages need it, read from its `package.json`. */
@@ -186,7 +192,7 @@ function isModule(target, executables) {
 }
 
 /** Everything one entry point exports, as the page needs it. */
-function collect(projectPath, entry) {
+export function collect(api, projectPath, entry) {
 	const configFile = path.resolve(repoRoot, projectPath);
 	const snapshot = api.updateSnapshot({ openProjects: [configFile] });
 	const project = snapshot.getProject(configFile);
@@ -248,10 +254,24 @@ function describe(checker, exported, name) {
 		documentation: checker.getDocumentationCommentOfSymbol(symbol),
 		tags: checker.getJsDocTagsOfSymbol(symbol),
 		signature: isClass
-			? classSignature(checker, symbol)
+			? classSignature(checker, symbol, name)
 			: signatureOf(name, symbol, declared, value),
-		members: isClass ? nestedTypes(checker, symbol) : [],
+		members: isClass ? nestedTypes(checker, symbol, name) : [],
 	};
+}
+
+// The checker prints the type body. Constraints and defaults belong to the declaration.
+function typeParameters(declaration) {
+	const parameters = declaration?.typeParameters;
+	if (!parameters?.length) return "";
+	return `<${parameters.map((parameter) => parameter.getText()).join(", ")}>`;
+}
+
+function aliasName(name, symbol) {
+	const alias = symbol.declarations.find(
+		(handle) => handle.kind === SyntaxKind.TypeAliasDeclaration,
+	);
+	return name + typeParameters(alias?.resolve());
 }
 
 /**
@@ -259,8 +279,12 @@ function describe(checker, exported, name) {
  * carries. The bare `class Name` a type printer produces says nothing, and for
  * the error classes — which are most of them — the fields are the whole point.
  */
-function classSignature(checker, symbol) {
-	const header = `class ${symbol.name}`;
+function classSignature(checker, symbol, name) {
+	const declaration = symbol.valueDeclaration?.resolve();
+	const abstract = declaration?.modifiers?.some(
+		(modifier) => modifier.kind === SyntaxKind.AbstractKeyword,
+	);
+	const header = `${abstract ? "abstract " : ""}class ${name}${typeParameters(declaration)}`;
 
 	let construct = [];
 	let properties = [];
@@ -269,6 +293,10 @@ function classSignature(checker, symbol) {
 		const staticType = checker.getTypeOfSymbol(symbol);
 		construct = checker
 			.getSignaturesOfType(staticType, SignatureKind.Construct)
+			.filter(
+				(signature) =>
+					!signature.isAbstract && isPublicDeclaration(signature.declaration?.resolve()),
+			)
 			.filter((signature) => !isTagConstructor(checker, signature))
 			.map((signature) => `  new ${signatureText(checker, signature)}`);
 	} catch {
@@ -278,7 +306,7 @@ function classSignature(checker, symbol) {
 	try {
 		properties = checker
 			.getPropertiesOfType(checker.getDeclaredTypeOfSymbol(symbol))
-			.filter((property) => isPublicMember(property.name))
+			.filter(isPublicMember)
 			.map((property) => `  readonly ${property.name}: ${propertyType(checker, property)}`);
 	} catch {
 		properties = [];
@@ -298,9 +326,24 @@ function isTagConstructor(checker, signature) {
 	return parameters.length === 1 && propertyType(checker, parameters[0]) === "never";
 }
 
-/** Effect's own machinery is on every class here and belongs to none of them. */
-function isPublicMember(name) {
-	return !name.startsWith("~") && !name.startsWith("__@") && name !== "prototype";
+function isPublicDeclaration(declaration) {
+	if (!declaration) return true;
+	if (declaration.name?.kind === SyntaxKind.PrivateIdentifier) return false;
+	for (const { kind } of declaration.modifiers ?? []) {
+		if (kind === SyntaxKind.PrivateKeyword || kind === SyntaxKind.ProtectedKeyword)
+			return false;
+	}
+	return !getJSDocTags(declaration).some((tag) => tag.tagName.text === "internal");
+}
+
+function isPublicMember({ name, declarations }) {
+	// Effect's own machinery is on every class here and belongs to none of them.
+	if (name.startsWith("~") || name.startsWith("__@") || name === "prototype") return false;
+	// A public getter can have a private setter. Synthesized properties may have no declaration.
+	return (
+		declarations.length === 0 ||
+		declarations.some((handle) => isPublicDeclaration(handle.resolve()))
+	);
 }
 
 function propertyType(checker, property) {
@@ -377,9 +420,8 @@ function signatureOf(name, symbol, declared, value) {
 	const lines = [];
 
 	if (declared !== undefined && declared !== name && declared !== "any") {
-		lines.push(`type ${name} = ${declared}`);
+		lines.push(`type ${aliasName(name, symbol)} = ${declared}`);
 	}
-	if ((symbol.flags & SymbolFlags.Class) !== 0) lines.push(`class ${name}`);
 	if (value !== undefined && value !== "any") lines.push(`const ${name}: ${value}`);
 
 	return lines.join("\n\n");
@@ -392,18 +434,17 @@ function signatureOf(name, symbol, declared, value) {
  * declaration merging rather than through the barrel, so walking the exports
  * would miss the one part of a service anybody implements.
  */
-function nestedTypes(checker, symbol) {
+function nestedTypes(checker, symbol, name) {
 	const members = [];
 
-	for (const [key, member] of symbol.getExports()) {
-		const memberName = String(key);
-		if (memberName === "prototype") continue;
-		if ((member.flags & typeFlags) === 0) continue;
+	for (const member of symbol.getExports().values()) {
+		if ((member.flags & typeFlags) === 0 || !isPublicMember(member)) continue;
 
+		const qualifiedName = `${name}.${member.name}`;
 		members.push({
-			name: `${symbol.name}.${memberName}`,
+			name: qualifiedName,
 			documentation: checker.getDocumentationCommentOfSymbol(member),
-			signature: `type ${symbol.name}.${memberName} = ${stringifyDeclared(checker, member) ?? "unknown"}`,
+			signature: `type ${aliasName(qualifiedName, member)} = ${stringifyDeclared(checker, member) ?? "unknown"}`,
 		});
 	}
 
