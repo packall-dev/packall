@@ -1,20 +1,22 @@
+import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-// Each package tested, last, after the workspace packages it needs: `plugin`,
-// `host`, each ecosystem's package, `cli`, and `registry-npm`, which only
-// re-exports `npm`.
+import { checkPackedImports } from "./packed-imports.mjs";
+
+// Check each package in the first clean project that installs it. Core shares
+// plugin's project, and each ecosystem gets its own install before the CLI.
 const installs = [
 	["core", "plugin"],
 	["core", "plugin", "host"],
 	["core", "plugin", "host", "npm"],
+	["core", "plugin", "host", "pypi"],
 	["core", "plugin", "host", "npm", "pypi", "cli"],
 	["core", "plugin", "host", "npm", "registry-npm"],
-	["core", "plugin", "host", "pypi"],
 ];
 
 // Provides each runtime's transport and looks the service up through
@@ -51,17 +53,22 @@ const run = (command, args, cwd) => {
 	return result.stdout;
 };
 
+const packages = readdirSync("packages").filter((name) =>
+	existsSync(join("packages", name, "package.json")),
+);
+assert.deepEqual(new Set(installs.flat()), new Set(packages), "Smoke every workspace package");
 const root = await mkdtemp(join(tmpdir(), "packall-install-smoke-"));
 try {
 	// `pnpm pack` rewrites `workspace:*` and applies `publishConfig`, as publishing does.
 	const tarballs = new Map();
-	for (const name of new Set(installs.flat())) {
+	for (const name of packages) {
 		const destination = join(root, "tarballs", name);
 		run("pnpm", ["pack", "--pack-destination", destination], join("packages", name));
 		const [tarball] = readdirSync(destination);
 		tarballs.set(name, join(destination, tarball));
 	}
 
+	const projects = new Map();
 	for (const names of installs) {
 		const name = names.at(-1);
 		const project = join(root, "projects", name);
@@ -73,11 +80,22 @@ try {
 		// the install, where npm would otherwise warn and carry on.
 		run("npm", ["install", "--engine-strict", "--no-audit", "--no-fund", ...files], project);
 
-		const { name: packageName } = JSON.parse(
+		for (const each of names) {
+			if (!projects.has(each)) projects.set(each, project);
+		}
+	}
+
+	for (const [name, project] of projects) {
+		const { name: packageName, exports: sourceExports } = JSON.parse(
 			readFileSync(join("packages", name, "package.json"), "utf8"),
 		);
 		const installed = join(project, "node_modules", ...packageName.split("/"));
 		const manifest = JSON.parse(readFileSync(join(installed, "package.json"), "utf8"));
+		assert.deepEqual(
+			new Set(Object.keys(manifest.exports)),
+			new Set(Object.keys(sourceExports)),
+			`Packed exports differ for ${packageName}`,
+		);
 		const commands = Object.entries(manifest.bin ?? {});
 
 		// Commands run when loaded. Check them and the schema together below.
@@ -99,6 +117,7 @@ try {
 		process.stdout.write(
 			`every entry point of ${packageName} loads from a clean npm install\n`,
 		);
+		checkPackedImports(project, specifiers);
 
 		// Loading is not enough: a layer built under another key, or from a second
 		// copy of `@packall/plugin`, would load and still satisfy no plugin.
