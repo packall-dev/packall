@@ -1085,8 +1085,13 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 	}
 
 	/** How pip installs the files, in `flat` from their one directory and otherwise from the index. */
-	importGuide(layout: Layout, packageCount: number, directory?: string): ImportGuideSection {
-		return importGuideSection(layout, packageCount, directory);
+	importGuide(
+		layout: Layout,
+		packageCount: number,
+		directory?: string,
+		fileReport?: string,
+	): ImportGuideSection {
+		return importGuideSection(layout, packageCount, directory, fileReport);
 	}
 
 	/** The file's digests, as the index published them, and a wheel's tags. */

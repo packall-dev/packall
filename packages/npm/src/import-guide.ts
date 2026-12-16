@@ -15,21 +15,36 @@ export const importGuideSection = (
 	layout: Layout,
 	packageCount: number,
 	directory?: string,
-): ImportGuideSection =>
-	layout === Layout.Flat
+	fileReport?: string,
+): ImportGuideSection => {
+	const flat = layout === Layout.Flat;
+	const root = flat ? "./" : "./bundle/";
+	const verification =
+		fileReport === undefined
+			? `    node -e "const m=require('${root}${MANIFEST_FILE}');console.log(m.packages.length+' packages')"
+
+Every entry in ${MANIFEST_FILE} carries the integrity string the source registry
+advertised, and each tarball was checked against it at download time.`
+			: `    node -e "const {files}=require('${root}${fileReport}');console.log('Files:',files.length,'Verified:',files.filter(f=>f.verified).length)"
+
+These counts cover the whole bundle. In ${fileReport}, \`files[].verified\`
+is true when the file matched a checksum at bundle creation time.`;
+	const section = flat
 		? flatSection(packageCount, directory)
-		: treeSection(packageCount, directory, layout);
+		: treeSection(packageCount, directory, unpackLines(layout, directory, fileReport));
+	return {
+		...section,
+		instructions: `${section.instructions}\n\n## Verifying before import\n\n${verification}`,
+	};
+};
 
 const UNPACK = "    tar -xzf <this-bundle>.tgz -C ./bundle\n";
 
-/**
- * The commands that unpack the bundle before its tree uploads. Without a
- * directory the text stays as it was for every layout. A bundle that nests by
- * ecosystem in `dir` is already the tree, and one in an archive has no
- * `./bundle` to unpack into yet.
- */
-const unpackLines = (layout: Layout, directory: string | undefined): string =>
-	directory === undefined ? UNPACK : layout === Layout.Dir ? "" : `    mkdir bundle\n${UNPACK}`;
+function unpackLines(layout: Layout, directory?: string, fileReport?: string) {
+	// Preserve the standalone v2 guide verbatim, including its unpack step.
+	if (directory === undefined && fileReport === undefined) return UNPACK;
+	return layout === Layout.Dir ? "" : `    mkdir bundle\n${UNPACK}`;
+}
 
 /**
  * The tree's text, with its commands against the tree's path from the
@@ -38,10 +53,9 @@ const unpackLines = (layout: Layout, directory: string | undefined): string =>
 const treeSection = (
 	packageCount: number,
 	directory: string | undefined,
-	layout: Layout,
+	unpack: string,
 ): ImportGuideSection => {
 	const tree = directory === undefined ? "bundle" : `bundle/${directory}`;
-	const unpack = unpackLines(layout, directory);
 	return {
 		contents: `${packageCount} package tarball(s), laid out exactly as an npm registry serves them:
 
@@ -58,14 +72,7 @@ ${unpack}    jf rt upload "${tree}/(**)" "<npm-local-repo>/{1}" --flat=false
 
 Publish each tarball individually:
 
-    find ./${tree} -name '*.tgz' -exec npm publish --registry <url> {} \\;
-
-## Verifying before import
-
-    node -e "const m=require('./bundle/${MANIFEST_FILE}');console.log(m.packages.length+' packages')"
-
-Every entry in ${MANIFEST_FILE} carries the integrity string the source registry
-advertised, and each tarball was checked against it at download time.`,
+    find ./${tree} -name '*.tgz' -exec npm publish --registry <url> {} \\;`,
 	};
 };
 
@@ -81,12 +88,5 @@ inside its tarball, so neither the file names nor the order matter:
 
     for f in ${directory === undefined ? "" : `${directory}/`}*.tgz; do npm publish --registry <url> "$f"; done
 
-For a tree that uploads into Artifactory as it stands, use --layout dir instead.
-
-## Verifying before import
-
-    node -e "const m=require('./${MANIFEST_FILE}');console.log(m.packages.length+' packages')"
-
-Every entry in ${MANIFEST_FILE} carries the integrity string the source registry
-advertised, and each tarball was checked against it at download time.`,
+For a tree that uploads into Artifactory as it stands, use --layout dir instead.`,
 });

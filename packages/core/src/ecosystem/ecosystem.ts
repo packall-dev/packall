@@ -600,11 +600,14 @@ export abstract class Ecosystem<EdgeMetadata = unknown, PackageMetadata = unknow
 	 * holding `packageCount` of its packages. `directory` is where the bundle
 	 * keeps them, as a path from its root, when that is not the root itself:
 	 * `pypi` in a bundle that also holds another ecosystem's packages.
+	 * When supplied, `fileReport` names the bundle-root file listing paths
+	 * and verification results in place of the v2 manifest.
 	 */
 	abstract importGuide(
 		layout: Layout,
 		packageCount: number,
 		directory?: string,
+		fileReport?: string,
 	): ImportGuideSection;
 
 	/**

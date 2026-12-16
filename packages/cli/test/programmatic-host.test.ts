@@ -15,7 +15,13 @@ import * as Result from "effect/Result";
 import { afterEach, beforeEach, describe, expect, expectTypeOf, it } from "vitest";
 
 import type { Archiver } from "@packall/core";
-import { Layout, platformTargets, strictTls, TransportFailureVisibility } from "@packall/core";
+import {
+	Layout,
+	Layouts,
+	platformTargets,
+	strictTls,
+	TransportFailureVisibility,
+} from "@packall/core";
 import { layerArchiver } from "@packall/core/node";
 import { Host } from "@packall/host";
 import { parseLockfile, parseNpmrc } from "@packall/npm";
@@ -24,6 +30,7 @@ import { npmPlugin, Npmrc, npmSettings } from "@packall/npm/plugin";
 import { Plugin, Setting, Transport } from "@packall/plugin";
 import { PypiEcosystem, SIMPLE_JSON } from "@packall/pypi";
 import { pypiPlugin, pypiSettings } from "@packall/pypi/plugin";
+import { checkFileGuides, storePlugin } from "./file-guides.js";
 
 const NPM_MAIN = "https://npm-main.example/";
 const NPM_ACME = "https://npm-acme.example/";
@@ -514,6 +521,39 @@ describe("programmatic host with npm and PyPI plugins (no terminal)", () => {
 				["pypi", "pydemo"],
 			]);
 		expect.soft(JSON.stringify(manifest)).not.toContain("acme-secret-token");
+	});
+
+	describe.each([
+		{ name: "npm", specs: ["peer-lib@1.0.0"] },
+		{ name: "PyPI", specs: ["pypi:pydemo==1.0.0"] },
+		{ name: "mixed", specs: ["peer-lib@1.0.0", "pypi:pydemo==1.0.0", "store:extra"] },
+	])("$name file reports", ({ specs }) => {
+		it.each(Layouts)("writes usable import instructions for %s", async (layout) => {
+			const host = Host.make({
+				toolVersion: "1.0.0",
+				default: "npm",
+				plugins: [
+					["npm", npmPlugin],
+					["pypi", pypiPlugin],
+					["store", storePlugin],
+				],
+			});
+			const { layer } = hostLayers(`registry=${NPM_MAIN}`);
+			const result = await Effect.runPromise(
+				host
+					.bundle({
+						specs,
+						layout,
+						outDir: join(tempDir, "bundle"),
+						report: "files",
+						options: { pypi: { indexes: [PYPI_PRIMARY], python: ["3.12"] } },
+					})
+					.pipe(Effect.provide(layer)),
+			);
+			expect(result.files).toHaveLength(specs.length);
+			expect(result.artifacts).toHaveLength(layout === Layout.PerSpec ? specs.length : 1);
+			await checkFileGuides(result, layout, tempDir);
+		});
 	});
 
 	it("routes scoped npm registries and PyPI index fallbacks through harness and scoped settings", async () => {

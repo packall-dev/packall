@@ -25,11 +25,23 @@ export const importGuideSection = (
 	layout: Layout,
 	packageCount: number,
 	directory?: string,
+	fileReport?: string,
 ): ImportGuideSection => {
 	const root = directory === undefined ? "bundle" : `bundle/${directory}`;
-	return layout === Layout.Flat
-		? flatSection(packageCount, root)
+	const flat = layout === Layout.Flat;
+	const flatRoot = directory === undefined ? "." : `./${directory}`;
+	const section = flat
+		? flatSection(packageCount, fileReport === undefined ? `./${root}` : flatRoot)
 		: indexSection(packageCount, root, layout !== Layout.Dir);
+	const verification =
+		fileReport === undefined
+			? VERIFYING
+			: `## Verifying before import
+
+Check \`files[].verified\` in \`${flat ? "./" : "./bundle/"}${fileReport}\`.
+Each entry lists the file's path. A value of true means the file matched a
+checksum when the bundle was created. Review unverified files before installing.`;
+	return { ...section, instructions: `${section.instructions}\n\n${verification}` };
 };
 
 const flatSection = (packageCount: number, root: string): ImportGuideSection => ({
@@ -42,9 +54,7 @@ side by side in this one directory:
 
 Install from this directory, with no index:
 
-    pip install --no-index --find-links ./${root} <package>
-
-${VERIFYING}`,
+    pip install --no-index --find-links ${root} <package>`,
 });
 
 const indexSection = (
@@ -72,7 +82,5 @@ In PowerShell, run \`$env:PIP_CONFIG_FILE = "nul"\` first, then the command with
 Every link in the index is relative, so it also works from any web server:
 
     python -m http.server --directory ./${root} 8000
-    ${PIP} --index-url http://<host>:8000/${SIMPLE_DIRECTORY}/ <package>
-
-${VERIFYING}`,
+    ${PIP} --index-url http://<host>:8000/${SIMPLE_DIRECTORY}/ <package>`,
 });
