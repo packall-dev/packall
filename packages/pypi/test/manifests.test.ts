@@ -1,8 +1,18 @@
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
+import { BadArgument, PlatformError } from "effect/PlatformError";
 import * as Result from "effect/Result";
 import { describe, expect, it } from "vitest";
 
 import type { IncludedFile, InputFileOptions, PackageDist } from "@packall/core";
-import { HashEncoding, parsePlatformTarget, platformTargets } from "@packall/core";
+import {
+	HashEncoding,
+	makeEcosystems,
+	parsePlatformTarget,
+	platformTargets,
+	readInputFile,
+} from "@packall/core";
 import { PypiEcosystem } from "../src/ecosystem.js";
 import type { PypiManifest, PypiPackument } from "../src/project-page.js";
 import { parsePythonTargets, PYTHON_VERSIONS } from "../src/python.js";
@@ -792,15 +802,119 @@ describe("includedFiles", () => {
 		],
 		['[project]\ndependencies = ["requests"]\n', []],
 		['[tool.example]\nnote = """\n-r docs/example.txt\n"""\n', []],
+		['[example]\nnote = """\n-r docs/example.txt\n"""\n', []],
+		['note = """\n-r docs/example.txt\n"""\n', []],
+		['-r = """\n-r docs/example.txt\n"""\n', []],
+		['-r= """example.txt"""\n', []],
+		["-r= '''example.txt'''\n", []],
+		["-r=123\n", []],
+		["-r=true\n", []],
+		['-r=["example.txt"]\n', []],
 		['-r "deps folder/extra.txt"\nrequests\n', ["deps folder/extra.txt"]],
+		['-r="base.txt"\n', ["base.txt"]],
+		['--requirement="base.txt"\n--constraint="pins.txt"\n', ["base.txt", "pins.txt"]],
 		["-r https://mirror.example/base.txt\n-c local.txt\n", ["local.txt"]],
 	])("names the files %j includes", (content, paths) => {
 		expect(new PypiEcosystem().includedFiles("requirements.txt", content)).toEqual(paths);
 	});
 
 	it("names the files a requirements file with a TOML name includes, as `-r` reads it", () => {
-		expect(new PypiEcosystem().includedFiles("deps.toml", "-r nested.txt\nidna\n")).toEqual([
-			"nested.txt",
-		]);
+		expect
+			.soft(new PypiEcosystem().includedFiles("deps.toml", "-r nested.txt\nidna\n"))
+			.toEqual(["nested.txt"]);
+		expect
+			.soft(new PypiEcosystem().includedFiles("deps.toml", '-r="nested.txt"\n'))
+			.toEqual(["nested.txt"]);
+	});
+});
+
+const normalizeSlashes = (file: string) => file.replaceAll("\\", "/");
+
+const readFromMemory = (entryPath: string, files: Readonly<Record<string, string>>) => {
+	const touched: Array<string> = [];
+	const fs = FileSystem.layerNoop({
+		exists: (file) => {
+			const key = normalizeSlashes(file);
+			touched.push(key);
+			return Effect.succeed(Object.hasOwn(files, key));
+		},
+		readFileString: (file) => {
+			const key = normalizeSlashes(file);
+			const content = files[key];
+			return content === undefined
+				? Effect.fail(
+						new PlatformError(
+							new BadArgument({
+								module: "FileSystem",
+								method: "readFileString",
+								description: `no such file: ${key}`,
+							}),
+						),
+					)
+				: Effect.succeed(content);
+		},
+	});
+	const run = Effect.result(
+		readInputFile(entryPath, makeEcosystems(new PypiEcosystem()), {}),
+	).pipe(Effect.provide(fs), Effect.provide(Path.layer));
+	return Effect.runPromise(run).then((result) => ({ result, touched }));
+};
+
+describe("public readInputFile preloading", () => {
+	it("preloads quoted includes including nested requirements with a .toml name", async () => {
+		const { result, touched } = await readFromMemory("app/requirements.txt", {
+			"app/requirements.txt": '--requirement="nested.toml"\n--constraint="pins.txt"\n',
+			"app/nested.toml": '-r="leaf.txt"\n',
+			"app/leaf.txt": "requests==2.32.3\n",
+			"app/pins.txt": "urllib3<2\n",
+		});
+
+		const loaded = Result.getOrThrow(result);
+		expect.soft(loaded.specs.map((spec) => spec.raw)).toEqual(["requests==2.32.3"]);
+		expect.soft(settingsOf(loaded.settings)?.constraints).toEqual(["urllib3<2"]);
+		expect
+			.soft(touched)
+			.toEqual(["app/requirements.txt", "app/nested.toml", "app/pins.txt", "app/leaf.txt"]);
+	});
+
+	it("reads quoted includes and constraints with spaces after the equals sign", async () => {
+		const { result, touched } = await readFromMemory("requirements.txt", {
+			"requirements.txt": '--requirement= "base.txt"\n--constraint= "pins.txt"\n',
+			"base.txt": '-r= "leaf.txt"\n',
+			"leaf.txt": "requests\n",
+			"pins.txt": "urllib3<2\n",
+		});
+		expect.soft(touched).toEqual(["requirements.txt", "base.txt", "pins.txt", "leaf.txt"]);
+		expect(settingsOf(Result.getOrThrow(result).settings)?.constraints).toEqual(["urllib3<2"]);
+	});
+
+	it.each([
+		["unknown table and multiline string", '[example]\nnote = """\n-r docs/example.txt\n"""\n'],
+		[
+			"comment ending in a backslash",
+			'--format="text" # C:\\tools\\\nnote = """\n-r="docs/example.txt"\n# """\n',
+		],
+		["spaced triple-quoted assignment", '-r= """example.txt"""\n'],
+		["non-string TOML value", "-r=123\n"],
+	])("does not read includes from unrelated valid TOML (%s)", async (_, content) => {
+		const { result, touched } = await readFromMemory("settings.toml", {
+			"settings.toml": content,
+		});
+
+		expect
+			.soft(Result.isFailure(result) && result.failure._tag)
+			.toBe("UnrecognizedInputFileError");
+		expect.soft(touched).toEqual(["settings.toml"]);
+	});
+
+	it("does not follow multiline TOML strings inside a nested included .toml file", async () => {
+		const { result, touched } = await readFromMemory("app/requirements.txt", {
+			"app/requirements.txt": '-r="nested.toml"\n',
+			"app/nested.toml": '[example]\nnote = """\n-r docs/example.txt\n"""\n',
+		});
+
+		expect.soft(Result.isFailure(result)).toBe(true);
+		expect.soft(touched).toEqual(["app/requirements.txt", "app/nested.toml"]);
+		expect.soft(touched).not.toContain("app/docs/example.txt");
 	});
 });
