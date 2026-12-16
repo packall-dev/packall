@@ -32,6 +32,13 @@ const SERIES_RE = /^(\d+)\.(\d+)$/;
 const RANGE_RE = /^(\d+)\.(\d+)-(\d+)\.(\d+)$/;
 const TAG_RE = /^cp(\d)(\d+)$/i;
 
+/**
+ * Maximum number of minor release series one `--python` range may expand to.
+ * Python releases one minor series per year, so 50 series covers every Python
+ * 3.x release for decades while bounding memory from untrusted range input.
+ */
+export const MAX_PYTHON_RANGE_SERIES = 50;
+
 const series = (major: string, minor: string): string => `${Number(major)}.${Number(minor)}`;
 
 const target = (asked: string, version: string, cpython = false): PythonTarget => ({
@@ -40,12 +47,25 @@ const target = (asked: string, version: string, cpython = false): PythonTarget =
 	cpython,
 });
 
-/** The series a range `3.10-3.13` names, newest first, or `undefined` for one that names none. */
+/**
+ * The series a range `3.10-3.13` names, newest first, or `undefined` for one
+ * that names none or spans more than `MAX_PYTHON_RANGE_SERIES` release series.
+ */
 const rangeOf = (value: string): ReadonlyArray<PythonTarget> | undefined => {
 	const [, fromMajor = "", fromMinor = "", toMajor = "", toMinor = ""] =
 		RANGE_RE.exec(value) ?? [];
-	const [low, high] = [Number(fromMinor), Number(toMinor)];
-	if (fromMajor === "" || Number(fromMajor) !== Number(toMajor) || low > high) return undefined;
+	const [major, low, high] = [Number(fromMajor), Number(fromMinor), Number(toMinor)];
+	if (
+		fromMajor === "" ||
+		!Number.isSafeInteger(major) ||
+		major !== Number(toMajor) ||
+		!Number.isSafeInteger(low) ||
+		!Number.isSafeInteger(high) ||
+		low > high ||
+		high - low + 1 > MAX_PYTHON_RANGE_SERIES
+	) {
+		return undefined;
+	}
 	return Array.from({ length: high - low + 1 }, (_, index) => {
 		const version = series(fromMajor, String(high - index));
 		return target(version, version);
@@ -66,10 +86,10 @@ const targetsOf = (value: string): ReadonlyArray<PythonTarget> | undefined => {
 /**
  * Reads `--python`: `3.12`, `3.11,3.12`, `3.11-3.13`, `cp312` or `all`, given
  * as one value or several, with commas or whitespace between, as `--platform`
- * is. A `cp` tag means CPython alone, and a version any implementation. The
- * targets are newest first, each series once, where a `cp` tag gives way to
- * the plain version of the same series. None given is every one of
- * `PYTHON_VERSIONS`.
+ * is. A `cp` tag means CPython alone, and a version any implementation. A
+ * range may span at most 50 release series. The targets are newest first, each
+ * series once, where a `cp` tag gives way to the plain version of the same
+ * series. None given is every one of `PYTHON_VERSIONS`.
  *
  * Fails with the pieces that name no interpreter.
  */

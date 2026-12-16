@@ -73,6 +73,20 @@ describe("parsePythonTargets", () => {
 		);
 	});
 
+	it("accepts a range up to 50 release series and rejects wider or unsafe ranges", () => {
+		const atCap = Result.getOrThrow(parsePythonTargets(["3.0-3.49"]));
+		expect.soft(atCap).toHaveLength(50);
+		expect.soft(atCap[0]?.version).toBe("3.49");
+		expect.soft(atCap.at(-1)?.version).toBe("3.0");
+		expect.soft(parsePythonTargets(["3.0-3.50"])).toEqual(Result.fail(["3.0-3.50"]));
+		expect
+			.soft(parsePythonTargets(["9007199254740992.0-9007199254740992.1"]))
+			.toEqual(Result.fail(["9007199254740992.0-9007199254740992.1"]));
+		expect
+			.soft(parsePythonTargets(["3.9007199254740992-3.9007199254740993"]))
+			.toEqual(Result.fail(["3.9007199254740992-3.9007199254740993"]));
+	});
+
 	it("knows what a CPython tag tells a marker, and what a version does not", () => {
 		expect.soft(markerEnvironmentOf(targetOf("3.12"))).toEqual({ python_version: "3.12" });
 		expect.soft(markerEnvironmentOf(targetOf("cp312"))).toEqual({
