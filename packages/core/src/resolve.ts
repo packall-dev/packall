@@ -1331,9 +1331,9 @@ const walkRoot = (
 		return walked;
 	});
 
-// Keep the settlement with the root across planning and writing, out of
-// serialized summaries. A package's environments also include transitive uses.
-const keptByVersion = Symbol("keptByVersion");
+// Keep version and lock-edge selections out of serialized root summaries.
+// A package's environments also include transitive uses.
+export const keptByVersion = Symbol("keptByVersion");
 type SettledRoot = RootResolution & { readonly [keptByVersion]?: Settlement["kept"] };
 
 export const environmentsForVersion = (

@@ -19,7 +19,7 @@ import type {
 	ResolvedPackage,
 	RootResolution,
 } from "./resolve.js";
-import { answerKey, keyOf, recordResolved, resolveBeside } from "./resolve.js";
+import { answerKey, keptByVersion, keyOf, recordResolved, resolveBeside } from "./resolve.js";
 import type { PackageSpec } from "./spec.js";
 
 // Locked resolution asks for no features. An ecosystem whose edges depend on
@@ -154,7 +154,7 @@ const resolvePins = (
 		};
 
 		const rootResolutions: Array<RootResolution> = [];
-		const environments = reachedIn(lock, roots, manifests, ecosystem);
+		const reached = reachedIn(lock, roots, manifests, ecosystem);
 
 		for (const root of roots) {
 			const key = lockedKey(root.name, root.version);
@@ -170,7 +170,8 @@ const resolvePins = (
 			// A root is narrowed by platform as an edge is: the ecosystem decides
 			// with the root and the package it pins.
 			if (!includes(ecosystem, manifests, root)) continue;
-			if (environments !== undefined && !environments.has(key)) continue;
+			const direct = reached?.roots.get(root);
+			if (reached !== undefined && direct === undefined) continue;
 
 			const closure = walkLocked({
 				lock,
@@ -180,7 +181,7 @@ const resolvePins = (
 				display: ecosystems,
 				rootSpec: formatSpec(spec, ecosystems),
 				resolved,
-				environments,
+				environments: reached?.packages,
 				addWarning,
 			});
 
@@ -191,6 +192,9 @@ const resolvePins = (
 				closures: new Map([[root.version, closure]]),
 				closure,
 				edge: root,
+				...(direct !== undefined && direct.length !== reached?.environmentCount
+					? { [keptByVersion]: new Map([[root.version, direct]]) }
+					: {}),
 			});
 		}
 
@@ -556,27 +560,32 @@ const walkLocked = (input: {
 };
 
 /**
- * By lockfile key, the environments in which `roots` reach each package,
- * following in each only the edges that can hold there. A package no one
- * environment reaches has no entry, and the walk leaves it out. `undefined`
- * where the ecosystem has one environment for all.
+ * Track each root edge separately from the packages it reaches. A package
+ * can also be reached through another root in a different environment.
+ * Returns `undefined` where the ecosystem has one environment for all.
  */
 const reachedIn = (
 	lock: LockedTree,
 	roots: ReadonlyArray<LockedRoot>,
 	manifests: ReadonlyMap<string, LockedManifest>,
 	ecosystem: Ecosystem,
-): ReadonlyMap<string, ReadonlyArray<string>> | undefined => {
+) => {
 	const all = ecosystem.environments();
 	const named = all.flatMap((environment) => environment ?? []);
 	if (named.length < all.length) return undefined;
 	const reached = new Map<string, Array<string>>();
+	const direct = new Map<LockedRoot, Array<string>>();
 	for (const environment of named) {
 		const follows = (edge: LockedEdge) =>
 			ecosystem.followsEdge(edge, LOCKED_FEATURES, environment) &&
 			includes(ecosystem, manifests, edge);
 		const seen = new Set<string>();
-		const queue = roots.filter(follows).map((root) => lockedKey(root.name, root.version));
+		const queue: string[] = [];
+		for (const root of roots) {
+			if (!follows(root)) continue;
+			direct.set(root, [...(direct.get(root) ?? []), environment]);
+			queue.push(lockedKey(root.name, root.version));
+		}
 		while (queue.length > 0) {
 			const key = queue.pop();
 			if (key === undefined || seen.has(key)) continue;
@@ -587,7 +596,7 @@ const reachedIn = (
 			}
 		}
 	}
-	return reached;
+	return { packages: reached, roots: direct, environmentCount: named.length };
 };
 
 /** Whether the ecosystem keeps the package a locked edge pins, for the run's platforms. */

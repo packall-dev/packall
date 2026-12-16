@@ -32,6 +32,7 @@ import {
 	bundleLocked,
 	outputEntries,
 	plan,
+	planLocked,
 	prepareResolved,
 	summarize,
 } from "../src/bundle.js";
@@ -1493,6 +1494,52 @@ describe("bundle — output directory safety", () => {
 		);
 		return { resolution, options, storage, outDir };
 	}
+
+	it.each(["spec", "lock"])(
+		"excludes transitive environments from a locked root with the %s first",
+		async (first) => {
+			const { options, storage, outDir } = await preparedFlat();
+			const all = ["future", "current", "legacy"];
+			const context: BundleContext = {
+				...options,
+				layout: "per-spec",
+				ecosystems: fakeEcosystemsWith({ environments: all }),
+			};
+			const tree = lockedTree({
+				roots: [
+					{ prod: "app@1.0.0", specifier: "*" },
+					{ prod: "lib@1.0.0", specifier: "*" },
+				],
+				packages: { "app@1.0.0": ["lib@1.0.0"], "lib@1.0.0": [] },
+			});
+			const [app, lib] = tree.roots;
+			const lock = {
+				...tree,
+				roots: [defined(app), { ...defined(lib), requirement: "in:legacy@1.0.0" }],
+			};
+			const spec = "lib@1.0.0 if current";
+			const resolution = await Effect.runPromise(
+				planLocked(lock, { ...context, specs: [parseSpec(spec)] }).pipe(
+					Effect.provide(storage),
+				),
+			);
+			expect(resolution.packages.find((pkg) => pkg.name === "lib")?.environments).toEqual(
+				all,
+			);
+			expect(resolution.roots.map((root) => root.environments)).toEqual([
+				["current"],
+				undefined,
+				undefined,
+			]);
+			const roots = first === "lock" ? resolution.roots.toReversed() : resolution.roots;
+			const prepared = prepareResolved({ ...resolution, roots }, context);
+			await Effect.runPromise(prepared.write.pipe(Effect.provide(storage)));
+			const manifest = await archiveManifest(join(outDir, "lib@1.0.0.tgz"));
+			expect(manifest.requested).toEqual([first === "lock" ? "lib@1.0.0" : spec]);
+			expect(manifest.roots[0]?.environments).toEqual(["current", "legacy"]);
+			expect(manifest.options["fakeEnvironments"]).toEqual(["current", "legacy"]);
+		},
+	);
 
 	it.each([
 		[["legacy"], undefined],

@@ -140,6 +140,32 @@ const readArchive = async (path: string) => {
 	return { entries, manifest };
 };
 
+const checkNumpyArchive = async (
+	out: string,
+	spec: string,
+	python: readonly string[],
+	unrestricted = false,
+) => {
+	const { entries, manifest } = await readArchive(join(out, "numpy==2.2.6.tgz"));
+	const wheels = NUMPY_WHEELS.filter((file) =>
+		python.some((version) => file.includes(`-cp${version.replace(".", "")}-`)),
+	);
+	expect(entries.filter((path) => path.endsWith(".whl")).toSorted()).toEqual(
+		wheels.map((file) => `simple/numpy/${file}`),
+	);
+	expect(manifest.packages[0]?.files.map((file) => file.filename).toSorted()).toEqual(wheels);
+	expect(manifest.requested).toEqual([spec]);
+	expect.soft(manifest.roots).toEqual([
+		{
+			spec,
+			versions: ["2.2.6"],
+			packageCount: 1,
+			...(unrestricted ? {} : { environments: python.map((version) => `Python ${version}`) }),
+		},
+	]);
+	expect.soft(manifest.options["python"]).toEqual(python);
+};
+
 /** The URL a page lists for one of its files. */
 const urlOf = (page: string, filename: string): string => {
 	const { files }: { readonly files: ReadonlyArray<{ filename: string; url: string }> } =
@@ -366,24 +392,7 @@ describe("pypib", () => {
 			);
 
 			expect(await readdir(out)).toEqual(["numpy==2.2.6.tgz"]);
-			const { entries, manifest } = await readArchive(join(out, "numpy==2.2.6.tgz"));
-			const wheels = NUMPY_WHEELS.filter((file) => /-cp31[23]-/.test(file));
-			expect(entries.filter((path) => path.endsWith(".whl")).toSorted()).toEqual(
-				wheels.map((file) => `simple/numpy/${file}`),
-			);
-			expect(manifest.packages[0]?.files.map((file) => file.filename).toSorted()).toEqual(
-				wheels,
-			);
-			expect(manifest.requested).toEqual([numpyFor(first)]);
-			expect(manifest.roots).toEqual([
-				{
-					spec: numpyFor(first),
-					versions: ["2.2.6"],
-					packageCount: 1,
-					environments: ["Python 3.13", "Python 3.12"],
-				},
-			]);
-			expect(manifest.options["python"]).toEqual(["3.13", "3.12"]);
+			await checkNumpyArchive(out, numpyFor(first), ["3.13", "3.12"]);
 		},
 	);
 
@@ -1643,6 +1652,40 @@ describe("pypib and sdists", () => {
 	});
 
 	describe("with a lock", () => {
+		describe.each(["lock", "spec"])("with the %s first", (first) => {
+			it.each([
+				["3.12", "3.12", ["3.12"]],
+				["3.12", "3.13", ["3.13", "3.12"]],
+				[undefined, "3.13", ["3.13", "3.12", "3.11"]],
+			] as const)(
+				"records the interpreters of a per-spec archive for a %s pin beside a %s spec",
+				async (locked, fresh, python) => {
+					const out = join(dir, "out");
+					const path = join(dir, "pylock.toml");
+					const marker =
+						locked === undefined ? "" : `marker = "python_version == '${locked}'"\n`;
+					await writeFile(path, pylock([["numpy", "2.2.6"]]) + marker);
+					const spec = numpyFor(fresh);
+					const args = first === "lock" ? ["--file", path, spec] : [spec, "--file", path];
+					await pypib(
+						[
+							...args,
+							"--layout",
+							"per-spec",
+							"--python",
+							"3.11,3.12,3.13",
+							"--out",
+							out,
+						],
+						numpy(),
+						[],
+					);
+					expect(await readdir(out)).toEqual(["numpy==2.2.6.tgz"]);
+					await checkNumpyArchive(out, spec, python, locked === undefined);
+				},
+			);
+		});
+
 		const lockOf = async (): Promise<string> => {
 			const path = join(dir, "pylock.toml");
 			await writeFile(path, pylock([["numpy", "2.2.6"]]));
