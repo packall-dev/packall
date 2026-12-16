@@ -286,6 +286,62 @@ describe("the PyPI backend", () => {
 			}),
 		);
 
+		it.effect("appends .metadata to the wheel URL path before any query string", () =>
+			Effect.gen(function* () {
+				const sidecarBytes = recorded("requests").files.get(`${WHEEL_NAME}.metadata`);
+				if (sidecarBytes === undefined) throw new Error("missing recorded sidecar");
+				const asked: Array<string> = [];
+				const wheelUrl = `https://mirror.test/files/${WHEEL_NAME}?cache=1`;
+				const expectedSidecarUrl = `https://mirror.test/files/${WHEEL_NAME}.metadata?cache=1`;
+				const service = yield* makeBackend({ indexes: [INDEX], retries: 0 }).pipe(
+					Effect.provideService(
+						HttpClient.HttpClient,
+						HttpClient.make((request, url) => {
+							asked.push(url.href);
+							if (url.href === `${INDEX}requests/`) {
+								return Effect.succeed(
+									HttpClientResponse.fromWeb(
+										request,
+										new Response(
+											JSON.stringify({
+												meta: { "api-version": "1.1" },
+												name: "requests",
+												files: [
+													{
+														filename: WHEEL_NAME,
+														url: wheelUrl,
+														"core-metadata": true,
+													},
+												],
+											}),
+											{ headers: { "content-type": SIMPLE_JSON } },
+										),
+									),
+								);
+							}
+							if (url.href === expectedSidecarUrl) {
+								return Effect.succeed(
+									HttpClientResponse.fromWeb(request, new Response(sidecarBytes)),
+								);
+							}
+							return Effect.succeed(
+								HttpClientResponse.fromWeb(
+									request,
+									new Response(null, { status: 404 }),
+								),
+							);
+						}),
+					),
+				);
+				const manifest = (yield* service.packument("requests", INDEX)).versions["2.32.3"];
+				if (manifest === undefined) throw new Error("2.32.3 is not on the page");
+				const metadata = yield* service.metadata(manifest, manifest.dists[0], INDEX);
+
+				expect.soft(edgesOf(metadata)).toEqual(REQUESTS_EDGES);
+				expect.soft(asked).toEqual([`${INDEX}requests/`, expectedSidecarUrl]);
+			}),
+		);
+
 		it.effect("are read from the wheel's ZIP directory by byte range, without a sidecar", () =>
 			Effect.gen(function* () {
 				const { metadata, log } = yield* metadataOf(

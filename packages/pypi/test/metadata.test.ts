@@ -188,6 +188,34 @@ describe("readZipEntry", () => {
 		}),
 	);
 
+	it.effect("ignores an end-record signature inside the ZIP comment", () =>
+		Effect.gen(function* () {
+			const comment = new Uint8Array(32);
+			new DataView(comment.buffer).setUint32(4, 0x06_05_4b_50, true);
+			const commented = new Uint8Array(wheel.length + comment.length);
+			commented.set(wheel);
+			new DataView(commented.buffer).setUint16(wheel.length - 2, comment.length, true);
+			commented.set(comment, wheel.length);
+			const { read } = serving(commented);
+			const entry = yield* readZipEntry(read, isMetadata);
+
+			expect(entry).toEqual({ _tag: "Found", bytes: requests.get(`${WHEEL}.metadata`) });
+		}),
+	);
+
+	it.effect("does not fetch an invalid byte range for an empty central directory", () =>
+		Effect.gen(function* () {
+			// 32 leading padding bytes followed by an empty 22-byte EOCD pointing to offset 0, size 0.
+			const emptyZip = new Uint8Array(54);
+			new DataView(emptyZip.buffer).setUint32(32, 0x06_05_4b_50, true);
+			const { read, asked } = serving(emptyZip);
+			const entry = yield* readZipEntry(read, isMetadata, 22);
+
+			expect.soft(entry).toEqual({ _tag: "Unreadable", reason: "it holds no such entry" });
+			expect.soft(asked).toEqual([{ _tag: "Suffix", length: 22 }]);
+		}),
+	);
+
 	it.effect("fetches the directory and the entry where the end does not hold them", () =>
 		Effect.gen(function* () {
 			const { read, asked } = serving(wheel);
