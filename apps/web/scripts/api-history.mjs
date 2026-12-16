@@ -54,6 +54,35 @@ const published = {
 // Members shipped with their owner share its label. Keep subsequent additions
 // scoped to the import path, including the two histories of LoadedNpmrc.
 const additions = {
+	"@packall/cli": {
+		next: {
+			descriptors: [
+				"accessible",
+				"color",
+				"config",
+				"ecosystem",
+				"experimental",
+				"experimentalPolicy",
+				"experimentalStrict",
+				"noConfig",
+				"nonInteractive",
+				"platformThreshold",
+				"printConfig",
+				"python",
+				"registryFallback",
+				"saveConfig",
+				"sdist",
+				"spec",
+				"specFile",
+				"forceSpec.routing",
+				"npmrc.ecosystem",
+				"optional.ecosystem",
+				"peer.ecosystem",
+				"registry.routing",
+				"rewriteTarballHost.ecosystem",
+			],
+		},
+	},
 	"@packall/core": {
 		"0.1.0": {
 			Registry: ["Service"],

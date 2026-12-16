@@ -73,6 +73,17 @@ beforeAll(() => {
 			export const trimmedDefaults: { dryRun: boolean } = {
 				...defaultResolveOptions, dryRun: false,
 			};
+			export declare const descriptors: {
+				registry: { routing: { label: string } };
+				forceSpec: {
+					/** @internal */
+					routing: string;
+				};
+				/** @internal */
+				optional: { ecosystem: string };
+				peer: { name: string };
+				spec: { routing: string };
+			};
 			export type BundleManifest = {
 				roots: ReadonlyArray<{ environments?: string[] }>;
 				options: { platformThreshold: number };
@@ -108,7 +119,8 @@ beforeAll(() => {
 			}
 		`,
 		);
-		for (const item of collect(api, config, entry)) entries.set(item.name, item);
+		for (const item of collect(api, config, entry, "@packall/cli"))
+			entries.set(item.name, item);
 	} finally {
 		api.close();
 		rmSync(root, { recursive: true, force: true });
@@ -144,6 +156,65 @@ it("retains the first CLI exports and the later core node subpath move", () => {
 	expect(apiHistory("@packall/core/node", "layerArchiver").since).toBe("0.2.0");
 	expect(apiHistory("@packall/core/node", "currentPlatform").since).toBe("0.5.0");
 	expect(apiHistory("@packall/core", "Progress").since).toBe("0.1.0");
+});
+
+let descriptors;
+beforeAll(() => {
+	const api = new API({ cwd: join(import.meta.dirname, "../../..") });
+	try {
+		const cli = collect(
+			api,
+			"packages/cli/tsconfig.json",
+			"packages/cli/src/index.ts",
+			"@packall/cli",
+		);
+		descriptors = cli.find((entry) => entry.name === "descriptors");
+	} finally {
+		api.close();
+	}
+});
+
+it("dates exactly the descriptor keys added since the published CLI", () => {
+	// The same 28 keys shipped in every CLI declaration from 0.2.0 through 0.6.1.
+	const original = new Set(
+		`
+		allVersions archiveName concurrency dryRun file force forceSpec includePrerelease
+		interactive json layout layoutThreshold lockfile maxVersions npmrc optional out peer
+		platform printAbsolutePath prod quiet registry retries rewriteTarballHost timeout verify yes
+	`
+			.trim()
+			.split(/\s+/),
+	);
+	const keys = [...descriptors.fields.keys()].filter((key) => !key.includes("."));
+	const added = keys.filter((key) => !original.has(key));
+	expect(keys).toHaveLength(45);
+	expect(added).toHaveLength(17);
+	const text = renderPage({ description: "CLI" }, "@packall/cli", [descriptors]);
+	expect(text).toContain("**Since** 0.2.0");
+	expect(text).not.toContain("— `file`");
+	expect(text.match(/^- \*\*Since\*\* \S+ — `\w+`$/gm)?.toSorted()).toEqual(
+		added.map((key) => `- **Since** next — \`${key}\``).toSorted(),
+	);
+});
+
+it("dates only the six later properties of original descriptors", () => {
+	const text = renderPage({ description: "CLI" }, "@packall/cli", [descriptors]);
+	expect(text.match(/^- \*\*Since\*\* \S+ — `\w+\..+`$/gm)?.toSorted()).toEqual([
+		"- **Since** next — `forceSpec.routing`",
+		"- **Since** next — `npmrc.ecosystem`",
+		"- **Since** next — `optional.ecosystem`",
+		"- **Since** next — `peer.ecosystem`",
+		"- **Since** next — `registry.routing`",
+		"- **Since** next — `rewriteTarballHost.ecosystem`",
+	]);
+});
+
+it("omits missing and internal descriptor paths and descendants of new keys", () => {
+	const text = page("@packall/cli", "descriptors");
+	expect(text.match(/^- \*\*Since\*\* .+$/gm)?.toSorted()).toEqual([
+		"- **Since** next — `registry.routing`",
+		"- **Since** next — `spec`",
+	]);
 });
 
 it("dates merged exports once and places service and field additions under their owners", () => {

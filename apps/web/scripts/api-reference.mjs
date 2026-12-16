@@ -108,7 +108,11 @@ async function generate(api) {
 
 		pages.push({
 			file: path.join(dir, pkg.file),
-			content: renderPage(pkg, pkg.specifier, collect(api, pkg.project, pkg.entry)),
+			content: renderPage(
+				pkg,
+				pkg.specifier,
+				collect(api, pkg.project, pkg.entry, pkg.specifier),
+			),
 		});
 
 		for (const subpath of pkg.subpaths) {
@@ -121,7 +125,7 @@ async function generate(api) {
 				content: renderPage(
 					{ title: subpath.slug, description: subpath.description },
 					subpath.specifier,
-					collect(api, pkg.project, subpath.entry),
+					collect(api, pkg.project, subpath.entry, subpath.specifier),
 				),
 			});
 		}
@@ -171,7 +175,7 @@ async function readPackage(dir) {
 }
 
 /** Everything one entry point exports, as the page needs it. */
-export function collect(api, projectPath, entry) {
+export function collect(api, projectPath, entry, specifier) {
 	const configFile = path.resolve(repoRoot, projectPath);
 	const snapshot = api.updateSnapshot({ openProjects: [configFile] });
 	const project = snapshot.getProject(configFile);
@@ -184,9 +188,10 @@ export function collect(api, projectPath, entry) {
 	const moduleSymbol = checker.getSymbolAtLocation(sourceFile);
 	if (moduleSymbol === undefined) throw new Error(`not a module: ${entry}`);
 
+	const context = { checker, specifier };
 	return checker
 		.getExportsOfModule(moduleSymbol)
-		.flatMap((exported) => entriesOf(checker, exported, exported.name, sourceFile.path))
+		.flatMap((exported) => entriesOf(context, exported, exported.name, sourceFile.path))
 		.toSorted((left, right) => left.name.localeCompare(right.name));
 }
 
@@ -203,7 +208,8 @@ function resolved(checker, exported) {
  * whole, it is one `typeof import(…)` that names a path on the machine the
  * reference was generated on.
  */
-function entriesOf(checker, exported, name, entryPath) {
+function entriesOf(context, exported, name, entryPath) {
+	const { checker } = context;
 	const symbol = resolved(checker, exported);
 	if (
 		(symbol.flags & SymbolFlags.ValueModule) === 0 ||
@@ -214,15 +220,15 @@ function entriesOf(checker, exported, name, entryPath) {
 			.filter((handle) => handle.path === entryPath)
 			.map((handle) => sinceTag(handle.resolve()))
 			.find((label) => label !== undefined);
-		return [describe(checker, symbol, name, declaredSince)];
+		return [describe(context, symbol, name, declaredSince)];
 	}
 	return checker
 		.getExportsOfModule(symbol)
-		.flatMap((member) => entriesOf(checker, member, `${name}.${member.name}`));
+		.flatMap((member) => entriesOf(context, member, `${name}.${member.name}`));
 }
 
 /** One exported name, listed as `name`. */
-function describe(checker, symbol, name, declaredSince) {
+function describe({ checker, specifier }, symbol, name, declaredSince) {
 	const isType = (symbol.flags & typeFlags) !== 0;
 	const isValue = (symbol.flags & SymbolFlags.Value) !== 0;
 	const isClass = (symbol.flags & SymbolFlags.Class) !== 0;
@@ -239,7 +245,9 @@ function describe(checker, symbol, name, declaredSince) {
 		tags: checker.getJsDocTagsOfSymbol(symbol),
 		fields: publicFields(
 			symbol,
-			kind === "constant" ? constantFields(checker, symbol) : undefined,
+			kind === "constant"
+				? constantFields(checker, symbol, apiHistory(specifier, name).members)
+				: undefined,
 		),
 		signature: isClass
 			? classSignature(checker, symbol, name)
@@ -256,9 +264,10 @@ function sinceTag(declaration) {
 
 // The public type may expose spread and optional properties absent from the
 // initializer, or hide properties it copies.
-function constantFields(checker, symbol) {
+function constantFields(checker, symbol, history) {
 	const fields = new Map();
-	for (const property of checker.getPropertiesOfType(checker.getTypeOfSymbol(symbol))) {
+	const type = checker.getTypeOfSymbol(symbol);
+	for (const property of checker.getPropertiesOfType(type)) {
 		if (!isPublicMember(property)) continue;
 		const declarations = property.declarations
 			.map((handle) => handle.resolve())
@@ -268,7 +277,21 @@ function constantFields(checker, symbol) {
 			declarations.map(sinceTag).find((tag) => tag !== undefined),
 		);
 	}
+	// Follow only recorded paths. A field can lead into an entire external API.
+	for (const member of history.keys()) {
+		if (member.includes(".") && hasPublicPath(checker, type, member))
+			fields.set(member, undefined);
+	}
 	return fields;
+}
+
+function hasPublicPath(checker, type, member) {
+	for (const key of member.split(".")) {
+		const property = type && checker.getPropertyOfType(type, key);
+		if (!property || !isPublicMember(property)) return false;
+		type = checker.getTypeOfSymbol(property);
+	}
+	return true;
 }
 
 // Read each public declaration separately. A private setter's tags can be

@@ -141,6 +141,7 @@ it("captures versions/next to manifest semver, freezes Flags/includes, pins next
 
 it.each([
 	["index.mdx", "**Since** next"],
+	["index.mdx", "### descriptors\n\n**Since** 0.2.0\n\n- **Since** next — `registry.routing`"],
 	["node.mdx", "#### Registry.Service\n\n**Since** next"],
 	["node.mdx", "**Since** 0.1.0\n\n- **Since** next — `metadata`"],
 	["index.mdx", "**Since** @next"],
