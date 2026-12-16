@@ -238,6 +238,30 @@ it.each([
 	expect(onExit).toHaveBeenCalledWith(130);
 });
 
+it.each([undefined, "npm"])(
+	"reads the command name and version only once with default %s",
+	async (fallback) => {
+		let names = 0;
+		let versions = 0;
+		const command = makeBundleCommand({
+			ecosystems: [npmPlugin],
+			default: fallback,
+			get name() {
+				return ++names === 1 ? "mirror" : "later";
+			},
+			get toolVersion() {
+				return ++versions === 1 ? "8.7.6" : "9.0.0";
+			},
+		});
+		const version = await runCli(["--version"], pipedStdout, command);
+		const help = await runCli(["--help"], pipedStdout, command);
+		expect(version.stdout).toBe("mirror v8.7.6");
+		expect(help.stdout).toContain("mirror");
+		expect(help.stdout).not.toContain("later");
+		expect([names, versions]).toEqual([1, 1]);
+	},
+);
+
 it("accepts all four npm flags on a command built with the npm command plugin", async () => {
 	const mirror = makeBundleCommand({
 		name: "mirror",

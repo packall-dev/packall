@@ -13,6 +13,7 @@ type PackageIdentity = {
 /** File name of the version 2 manifest. */
 export const MANIFEST_FILE = "bundle-manifest.json";
 export const FILE_REPORT = "bundle-files.json";
+export const DEFAULT_TOOL_NAME = "packall";
 
 /** File name of the short import guide that ships inside every bundle. */
 export const README_FILE = "IMPORT.md";
@@ -161,7 +162,7 @@ export const importGuide = (options: {
 		...options.sections.map(({ contents, directory }) =>
 			directory === undefined ? contents : `\`${directory}/\`: ${contents}`,
 		),
-		`Created ${options.createdAt} by ${options.toolName ?? "packall"} ${options.toolVersion}.\n` +
+		`Created ${options.createdAt} by ${options.toolName ?? DEFAULT_TOOL_NAME} ${options.toolVersion}.\n` +
 			(options.fileReport === undefined
 				? `See ${MANIFEST_FILE} for the full list with checksums.`
 				: `See ${options.fileReport} for the list of files.`),

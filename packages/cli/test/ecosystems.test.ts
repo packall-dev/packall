@@ -221,12 +221,15 @@ describe("every command", () => {
 		const command = makeBundleCommand(input);
 		input.name = "later";
 		input.toolVersion = "9.0.0";
+		const preview = await run(command, ["ms", "--dry-run"]);
+		expect(preview.stderr).toMatch(/^\s*mirror ms@latest\s*$/m);
 		await run(command, ["ms", "--layout", "flat", "--out", dir]);
 		const files = await written(dir, "mirror", "8.7.6");
 		expect(Object.keys(files)).toEqual(
 			expect.arrayContaining(["IMPORT.md", "bundle-manifest.json"]),
 		);
 	});
+
 	it.each([
 		[
 			"packall",
@@ -1494,6 +1497,7 @@ describe("what a script reads from a run", () => {
 			expect.soft(result.stderr).toContain("1 replaced");
 			expect.soft(await readFile(join(out, "IMPORT.md"), "utf8")).toBe("old guide");
 			const manifest = JSON.parse(await readFile(join(out, "bundle-manifest.json"), "utf8"));
+			expect.soft(manifest.tool).toEqual({ name: "packall", version: cli.version });
 			expect.soft(manifest.packages).toHaveLength(1);
 		},
 	);

@@ -6,7 +6,7 @@ import { ecosystemOf, formatSpec } from "./ecosystem/ecosystems.js";
 import { Layout } from "./enums/layout.js";
 import { OutputError } from "./errors.js";
 import type { StagedFile } from "./inventory.js";
-import { bundlePath, nestsByEcosystem } from "./layout.js";
+import { bundlePath, DEFAULT_TOOL_NAME, nestsByEcosystem } from "./layout.js";
 import type { BundleOptions } from "./options.js";
 import { DEFAULT_PLATFORM_THRESHOLD } from "./platform-files.js";
 import type { ProjectedPackage } from "./projection.js";
@@ -417,7 +417,7 @@ const assembleManifest = (
 
 	return {
 		manifestVersion: MANIFEST_VERSION,
-		tool: { name: input.toolName ?? "packall", version: input.toolVersion },
+		tool: { name: input.toolName ?? DEFAULT_TOOL_NAME, version: input.toolVersion },
 		createdAt: (input.createdAt ?? new Date()).toISOString(),
 		registries: Object.fromEntries(
 			[...input.registries].map(([ecosystem, url]) => [

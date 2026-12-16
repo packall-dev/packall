@@ -109,26 +109,27 @@ export type Parsed = Command.Command.Config.Infer<Flags["flags"] & Flags["mixed"
 
 /**
  * Builds an Effect command from registered engines. Supply the composing
- * package’s version for `--version`. The manifest and import guide record it
- * alongside the command name.
+ * package’s version for `--version`. The manifest and any newly written import
+ * guide record it alongside the command name.
  * @since next
  */
 export const makeBundleCommand = <const Input extends BundleCommandInput<unknown>>(
 	input: Input & BundleCommandInput<RequirementsOf<Input>>,
 ) => {
 	const { surface, help, flags, mixed, descriptors } = commandFlags(input);
+	const { toolName, toolVersion } = surface.host;
 	const describe = Command.withDescription(
 		commandDescription(help) +
 			(input.default === undefined
 				? " Flat options target this ecosystem."
-				: ` ${input.name} [flags] <spec...> is shorthand for ${input.name} pack. Use pack for a package named pack, plugin or config. Flat plugin options target the default selected by -e. --prod and --platform are shared.`),
+				: ` ${toolName} [flags] <spec...> is shorthand for ${toolName} pack. Use pack for a package named pack, plugin or config. Flat plugin options target the default selected by -e. --prod and --platform are shared.`),
 	);
 	const diagnostics = Command.annotate(FlagDiagnostics, surface.settings.diagnostics);
 	const metadata = Command.annotate(VisibleFlags, descriptors);
-	const version = Command.annotate(ToolVersion, surface.host.toolVersion);
+	const version = Command.annotate(ToolVersion, toolVersion);
 	const handle = (parsed: Parsed) => run<RequirementsOf<Input>>(parsed, input, surface);
 	if (input.default === undefined) {
-		return Command.make(input.name, flags, (parsed) =>
+		return Command.make(toolName, flags, (parsed) =>
 			handle({
 				...parsed,
 				ecosystem: Option.some(input.ecosystems[0].id),
@@ -141,7 +142,7 @@ export const makeBundleCommand = <const Input extends BundleCommandInput<unknown
 	const options = { ...mixed, ...flags };
 	const pack = Command.make("pack", options, handle).pipe(describe, diagnostics, metadata);
 	const config = configCommand(surface, flags, input);
-	return Command.make(input.name, options, handle).pipe(
+	return Command.make(toolName, options, handle).pipe(
 		describe,
 		diagnostics,
 		metadata,

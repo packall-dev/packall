@@ -293,9 +293,11 @@ registry somebody is usually required to answer "what exactly is in here and whe
 come from" — the manifest answers that without unpacking a single tarball.
 
 Record the producing command in `tool.name` and its package version in `tool.version`.
-`IMPORT.md` names the same producer and version. A headless host can set `toolName`
-(default `packall`) alongside `toolVersion`. For its alternative file report,
-`bundle-files.json` keeps just `toolVersion` and `files`. Read the producer name from `IMPORT.md`.
+A newly written `IMPORT.md` names the same producer and version. In `dir` and `flat` layouts,
+a retained guide can describe an earlier run. Use the new manifest to identify the producer.
+A headless host can set `toolName` (default `packall`) alongside `toolVersion`. For its alternative
+file report, `bundle-files.json` keeps just `toolVersion` and `files`. Read the producer name
+from `IMPORT.md`.
 
 Every layout uses `manifestVersion: 2`, including npm alone. Record `registries` by ecosystem,
 registry exceptions per package, one `files` list per package, reasons, root environments

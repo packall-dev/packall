@@ -28,8 +28,9 @@ even when another package ships on the same day.
 - `/docs/npm/versions/<edition>/`, `/docs/pypi/versions/<edition>/`,
   `/docs/host/versions/<edition>/` and `/docs/plugin/versions/<edition>/` own each package's overview and API reference.
 - `/docs/registry-npm/versions/<edition>/` owns the npm backend overview and API reference up
-  to 0.6.0. Its `next` edition says the package is now `@packall/npm`, and its changelog page
-  includes `packages/npm/CHANGELOG.md`, which carries the package's history under the new name.
+  to 0.6.0. Its `next` edition explains the rename to `@packall/npm`. Both changelogs keep
+  the pre-rename history. Each page includes its own package’s `CHANGELOG.md` so an edition’s
+  link targets the right release even when the shim and npm versions differ.
 
 `packageNavigation` removes file-path projection references (`$ref`) from package root folders
 so switching packages opens that package's default edition instead of projecting across

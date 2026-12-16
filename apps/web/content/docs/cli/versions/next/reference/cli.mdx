@@ -18,8 +18,10 @@ same descriptions for its controls. On all three commands (`packall`, `npmb` and
 `--help` and `--version` work offline and print to stdout without reading registry settings.
 `--version` prints the command name and the version of the package that installs it.
 These packages can have different versions. `packall` reports `@packall/cli`’s version,
-`npmb` reports `@packall/npm`’s and `pypib` reports `@packall/pypi`’s. The same name and
-version appear in `bundle-manifest.json` under `tool.name` and `tool.version`, and in `IMPORT.md`.
+`npmb` reports `@packall/npm`’s and `pypib` reports `@packall/pypi`’s. The manifest records
+the producer in `tool.name` and `tool.version`. A newly written `IMPORT.md` records the same
+name and version. If you keep an older guide in a `dir` or `flat` layout, check the new
+`bundle-manifest.json` for the producer.
 
 ## Specs
 
