@@ -153,9 +153,17 @@ registry=https://artifactory.corp/api/npm/npm-remote/
 cafile=/etc/ssl/certs/corp-root-ca.pem
 ```
 
-The CA is **added** to the system store rather than replacing it, so a bundle containing
-only your internal CA is enough. `NODE_EXTRA_CA_CERTS` works as well — Node loads it
-before the run starts.
+The Node commands trust the CAs you supply alongside the default roots returned by
+[`tls.getCACertificates("default")`](https://nodejs.org/api/tls.html#tlsgetcacertificatestype).
+This lets one run use a private registry and public download hosts. With no custom CAs,
+Node handles trust directly. Node loads `NODE_EXTRA_CA_CERTS` before the run starts.
+
+<Callout type="warn">
+	Earlier versions used only the configured CAs when you supplied them. This change broadens
+	trust. Unlike [npm's `ca` setting](https://docs.npmjs.com/cli/v11/using-npm/config/#ca), `ca`
+	and `cafile` here cannot restrict trust to specific issuers. If you use implicit OpenSSL trust
+	paths, check that Node exposes the roots you need before adding custom CAs.
+</Callout>
 
 <Callout type="warn">
 	`strict-ssl=false` is honoured, and turns certificate verification off for every connection the
