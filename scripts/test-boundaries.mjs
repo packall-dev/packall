@@ -2,12 +2,13 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join, posix } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const forbidden = [
 	["registry-npm", "npm/node"],
 	["registry-npm", "registry-npm/node"],
+	["registry-npm/node", "npm"],
 	["registry-npm/node", "host/cli"],
 	["core", "core/node"],
 	["cli", "host/node"],
@@ -44,6 +45,22 @@ const allowed = [
 	["pypi/command", "host/cli"],
 ];
 
+// Fallow reports paths with forward slashes on both Windows and Linux.
+function source(entry) {
+	const [name, subpath = ""] = entry.split("/");
+	return posix.join("packages", name, "src", subpath, "index.ts");
+}
+
+const fallow = fileURLToPath(import.meta.resolve("fallow/bin/fallow"));
+function analyze(cwd, expectedStatus, ...args) {
+	const result = spawnSync(process.execPath, [fallow, "dead-code", "--format", "json", ...args], {
+		cwd,
+		encoding: "utf8",
+	});
+	assert.equal(result.status, expectedStatus, result.stderr);
+	return JSON.parse(result.stdout);
+}
+
 const root = mkdtempSync(join(tmpdir(), "packall-boundaries-"));
 try {
 	// Keep the real export maps but omit installed workspace links. Fallow on Windows
@@ -52,29 +69,31 @@ try {
 	writeFileSync(join(root, "package.json"), JSON.stringify({ workspaces: ["packages/*"] }));
 	const edges = [...allowed, ...forbidden];
 	for (const entry of new Set(edges.flat())) {
-		const [name, subpath = ""] = entry.split("/");
+		const [name] = entry.split("/");
 		const workspace = join("packages", name);
-		const directory = join(root, workspace, "src", subpath);
-		mkdirSync(directory, { recursive: true });
+		const file = join(root, source(entry));
+		mkdirSync(dirname(file), { recursive: true });
 		copyFileSync(join(workspace, "package.json"), join(root, workspace, "package.json"));
 		const imports = edges.flatMap(([from, to]) =>
 			from === entry ? `import "@packall/${to}";` : [],
 		);
-		writeFileSync(join(directory, "index.ts"), [...imports, "export {};"].join("\n"));
+		writeFileSync(file, [...imports, "export {};"].join("\n"));
 	}
 
-	const fallow = fileURLToPath(import.meta.resolve("fallow/bin/fallow"));
-	const result = spawnSync(process.execPath, [fallow, "dead-code", "--format", "json"], {
-		cwd: root,
-		encoding: "utf8",
-	});
-	assert.equal(result.status, 1, result.stderr);
-	const { boundary_violations: violations } = JSON.parse(result.stdout);
+	const { boundary_violations: violations } = analyze(root, 1);
 	const actual = violations.map(({ from_zone, to_zone }) => `${from_zone} -> ${to_zone}`);
 	const expected = forbidden.map(([from, to]) => `${from} -> ${to}`.replaceAll("/", "-"));
 	assert.deepEqual(actual.toSorted(), expected.toSorted());
+	// An unresolved import also produces no boundary violation.
+	for (const [from, to] of allowed) {
+		const trace = analyze(root, 0, "--trace-file", source(from));
+		assert.ok(
+			trace.imports_from.includes(source(to)),
+			`Fallow did not resolve ${from} -> ${to}`,
+		);
+	}
 	console.log(
-		`Fallow rejected all ${expected.length} forbidden imports and accepted the controls`,
+		`Fallow rejected ${expected.length} forbidden imports and resolved all ${allowed.length} allowed imports`,
 	);
 } finally {
 	rmSync(root, { recursive: true, force: true });

@@ -101,14 +101,17 @@ try {
 		// Commands run when loaded. Check them and the schema together below.
 		const entryFiles = new Set(commands.map(([, entry]) => entry));
 		const schemaPath = "./packall.config.schema.json";
-		const specifiers = Object.entries(manifest.exports)
-			.filter(
-				([subpath, target]) =>
-					subpath !== "./package.json" &&
-					subpath !== schemaPath &&
-					!entryFiles.has(target),
-			)
-			.map(([subpath]) => join(packageName, subpath).replaceAll("\\", "/"));
+		const specifiers = [];
+		for (const [subpath, target] of Object.entries(manifest.exports)) {
+			const executable = subpath === "./bin" || subpath.startsWith("./bin/");
+			assert.equal(
+				entryFiles.has(target),
+				executable,
+				`Unexpected executable mapping for ${packageName} export ${subpath} to ${target}`,
+			);
+			if (executable || subpath === "./package.json" || subpath === schemaPath) continue;
+			specifiers.push(join(packageName, subpath).replaceAll("\\", "/"));
+		}
 		writeFileSync(
 			join(project, "imports.mjs"),
 			specifiers.map((specifier) => `await import(${JSON.stringify(specifier)});\n`).join(""),
