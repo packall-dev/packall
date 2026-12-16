@@ -1,6 +1,6 @@
 import * as Effect from "effect/Effect";
 
-import { readTarEntries } from "./tar.js";
+import { INFLATE_FAILURE, readTarEntries } from "./tar.js";
 import type { ZipEntry } from "./zip.js";
 import { NO_SUCH_ENTRY, readZipEntry } from "./zip.js";
 
@@ -14,7 +14,7 @@ const BAD_TAR_GZ: ZipEntry = { _tag: "Unreadable", reason: "it is not a readable
 
 const normalizeTarGzEntry = (entry: ZipEntry | undefined): ZipEntry => {
 	if (entry === undefined) return { _tag: "Unreadable", reason: NO_SUCH_ENTRY };
-	return entry._tag === "Unreadable" && entry.reason === "the archive does not inflate"
+	return entry._tag === "Unreadable" && entry.reason === INFLATE_FAILURE
 		? BAD_TAR_GZ
 		: entry;
 };

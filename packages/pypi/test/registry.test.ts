@@ -8,6 +8,7 @@ import * as HttpClientError from "effect/http/HttpClientError";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as Queue from "effect/Queue";
 import { TestClock } from "effect/testing";
+import { vi } from "vitest";
 
 import type { FileMetadata, PackageManifest } from "@packall/core";
 import type { PypiEdgeMetadata } from "../src/metadata/core-metadata.js";
@@ -555,6 +556,8 @@ describe("the PyPI backend", () => {
 
 		it.effect("are read from an sdist's PKG-INFO when PEP 643 makes it static", () =>
 			Effect.gen(function* () {
+				const inflate = vi.spyOn(globalThis, "DecompressionStream");
+				yield* Effect.addFinalizer(() => Effect.sync(() => inflate.mockRestore()));
 				const { metadata, log, url } = yield* metadataOf(
 					recorded("cryptography"),
 					"cryptography",
@@ -562,6 +565,7 @@ describe("the PyPI backend", () => {
 					"cryptography-45.0.7.tar.gz",
 				);
 
+				expect.soft(inflate).toHaveBeenCalledExactlyOnceWith("gzip");
 				expect.soft(metadata._tag === "Read" && metadata.edges.length).toBe(23);
 				expect
 					.soft(edgesOf(metadata))

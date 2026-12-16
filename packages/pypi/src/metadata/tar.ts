@@ -3,6 +3,8 @@ import * as Effect from "effect/Effect";
 import type { ZipEntry } from "./zip.js";
 import { MAX_ENTRY_BYTES, NO_SUCH_ENTRY } from "./zip.js";
 
+export const INFLATE_FAILURE = "the archive does not inflate";
+
 const BLOCK = 512;
 
 /** The largest GNU long name or PAX header kept, which says what the entry after it is. */
@@ -60,7 +62,7 @@ const piecesOf = (reader: ReadableStreamDefaultReader<Uint8Array>) => {
 				if (pending.length === 0) {
 					const next = yield* Effect.tryPromise({
 						try: () => reader.read(),
-						catch: () => "the archive does not inflate",
+						catch: () => INFLATE_FAILURE,
 					});
 					if (next.done) return false;
 					pending = next.value;
