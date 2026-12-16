@@ -23,5 +23,6 @@ Paths and names:
   run's ecosystems. It was `perSpecArchiveName(name, version)`.
 - `importGuide({ sections, createdAt, toolVersion })` puts a title and a provenance line around
   the sections it is given. It took `packageCount` and `layout` and wrote npm's text itself.
-- `ManifestEntry` types `name`, `version`, `path`, `tarball`, `bytes` and `reasons`. Each ecosystem
-  adds its own keys after `tarball`, so `integrity` and `shasum` read as `unknown`.
+- Each v2 `ManifestEntry` groups a package's files in `files`. Each `ManifestFile` has
+  `filename`, `path`, `url` and optional `bytes`. The URL omits the user name and password.
+  Ecosystem fields such as `integrity` and `shasum` read as `unknown`.

@@ -7,11 +7,11 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { bundleCommand, descriptors, flagDescriptors } from "@packall/cli";
 import type { BundleCommand } from "@packall/host/cli";
 import type { Npmrc } from "@packall/npm/command";
 import { npmbCommand } from "@packall/npm/command";
 import type { Transport } from "@packall/plugin";
-import { bundleCommand, flagDescriptors } from "../src/commands.js";
 
 type Parsed = Record<string, unknown>;
 
@@ -77,7 +77,8 @@ it("publishes the actual settings and configuration spellings", async () => {
 			"npm:lockfile",
 		]),
 	);
-	expect(names).not.toContain("python");
+	expect(descriptors.python.name).toBe("python");
+	expect(names).not.toContain(descriptors.python.name);
 	expect(parsed.experimentalPolicy).toEqual(Option.some("warn"));
 });
 

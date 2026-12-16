@@ -9,38 +9,46 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as Runtime from "effect/Runtime";
 import * as Stdio from "effect/Stdio";
-import { describe, expect, it } from "vitest";
+import * as Terminal from "effect/Terminal";
+import { describe, expect, it, vi } from "vitest";
 
+import { bundleCommand, bundleCommandInput, cli } from "@packall/cli";
 import type { BundleContext, BundleResult, Resolution, ResolvedPackage } from "@packall/core";
 import { makeEcosystems } from "@packall/core";
 import { layerArchiver } from "@packall/core/node";
-import type { Config } from "@packall/host/cli";
+import type { BundleCommand, Config } from "@packall/host/cli";
 import {
 	availablePlatforms as platformsIn,
 	collectInput,
 	decideLayout,
 	equivalentCommand,
+	exitCodeOf,
 	formatError,
 	importerPath,
 	InputError,
 	lockfileCandidates,
+	makeBundleCommand,
 	parseForce,
 	parseLockfilePolicy,
 	parsePlatforms,
 	relativeToCwd,
+	runCommand,
 	toJson,
 	toText,
+	Tty,
 } from "@packall/host/cli";
-import { Tty } from "@packall/host/cli";
 import { layerTransport } from "@packall/host/node";
 import type { NpmDist } from "@packall/npm";
 import { NpmEcosystem } from "@packall/npm";
+import type { Npmrc } from "@packall/npm/command";
 import { npmPlugin } from "@packall/npm/command";
 import { layerNpmrc } from "@packall/npm/node";
+import type { Transport } from "@packall/plugin";
 import { PypiEcosystem } from "@packall/pypi";
 import { pypiPlugin } from "@packall/pypi/command";
-import { cli } from "../src/cli.js";
+import { scriptedTerminal } from "./printed-by.js";
 
 const npm = new NpmEcosystem();
 
@@ -90,20 +98,26 @@ const testTty = (
 	};
 };
 
-/** Runs the public `cli` with `args` on a host whose streams are terminals as given. */
+const pipedStdout = { stdin: true, stdout: false, stderr: true };
+
 const runCli = async (
 	args: ReadonlyArray<string>,
-	terminals: { readonly stdout: boolean; readonly stderr: boolean },
+	terminals: { stdin: boolean; stdout: boolean; stderr: boolean },
+	command?: BundleCommand<Npmrc | Transport>,
 ) => {
 	const stdout: Array<string> = [];
 	const stderr: Array<string> = [];
+	const read = vi.fn<() => void>();
 	const console: Console.Console = Object.assign(Object.create(globalThis.console), {
 		log: (text: string) => stdout.push(text),
 		error: (text: string) => stderr.push(text),
 	});
-	const exit = await cli.pipe(
+	const program = command ? runCommand(command, args) : cli;
+	const exit = await program.pipe(
 		Effect.provideService(Console.Console, console),
-		Effect.provide(Stdio.layerTest({ args: Effect.succeed(args) })),
+		Effect.provide(Stdio.layerTest({ args: Effect.succeed(command ? [] : args) })),
+		// Node's terminal draws on stdout unless the command redirects it.
+		Effect.provide(Layer.effect(Terminal.Terminal)(scriptedTerminal([], stdout, read))),
 		Effect.provide(
 			Layer.mergeAll(
 				NodeServices.layer,
@@ -113,26 +127,30 @@ const runCli = async (
 				layerTransport,
 				Layer.succeed(Tty)({
 					...testTty(),
+					canPrompt: terminals.stdin,
 					isInteractive: terminals.stderr,
 					stdoutIsTerminal: terminals.stdout,
+					write: (text) => void stderr.push(text),
+					writeOut: (text) => void stdout.push(text),
 				}),
 			),
 		),
 		Effect.runPromiseExit,
 	);
-	return { exit, stdout: stdout.join(""), stderr: stderr.join("") };
+	return { exit, read, stdout: stdout.join(""), stderr: stderr.join("") };
 };
 
 it.each([
-	{ stdout: true, stderr: false },
-	{ stdout: false, stderr: true },
+	{ stdin: true, stdout: true, stderr: false },
+	{ stdin: false, stdout: false, stderr: true },
 ])(
 	"guards the public cli wizard with help styled for stderr when terminals are %o",
 	async (terminals) => {
-		const { exit, stdout, stderr } = await runCli(["--wizard"], terminals);
-		expect.soft(Exit.isFailure(exit) && Cause.squash(exit.cause)).toMatchObject({
-			_tag: "ShowHelp",
-		});
+		const { exit, read, stdout, stderr } = await runCli(["--wizard"], terminals);
+		const error = Exit.isFailure(exit) && Cause.squash(exit.cause);
+		expect.soft(error).toMatchObject({ _tag: "ShowHelp" });
+		expect.soft(exitCodeOf(error)).toBe(2);
+		expect.soft(read).not.toHaveBeenCalled();
 		expect.soft(stdout).toBe("");
 		expect.soft(stderr).toContain("USAGE");
 		expect.soft(stderr).toContain("Omit --wizard");
@@ -141,13 +159,97 @@ it.each([
 );
 
 it.each([
-	{ stdout: true, stderr: false },
-	{ stdout: false, stderr: true },
-])("styles requested help for stdout when terminals are %o", async (terminals) => {
-	const { stdout, stderr } = await runCli(["--help"], terminals);
+	{ args: ["--help"], terminals: { stdin: true, stdout: true, stderr: false } },
+	{ args: ["--help"], terminals: pipedStdout },
+	{ args: ["--wizard", "--help"], terminals: pipedStdout },
+])("styles requested help for stdout without reading input for %o", async ({ args, terminals }) => {
+	const { exit, read, stdout, stderr } = await runCli(args, terminals);
+	expect.soft(Exit.isSuccess(exit)).toBe(true);
+	expect.soft(read).not.toHaveBeenCalled();
 	expect.soft(stdout).toContain("USAGE");
 	expect.soft(stdout.includes("\u001b[")).toBe(terminals.stdout);
 	expect.soft(stderr).toBe("");
+});
+
+it("reports the version from the public command input", async () => {
+	const { stdout, stderr } = await runCli(["--version"], pipedStdout);
+	expect(stdout).toContain(bundleCommandInput.toolVersion);
+	expect(stderr).toBe("");
+});
+
+it("passes a trailing flag value from Stdio through cli to the command handler", async () => {
+	const { exit, stdout, stderr } = await runCli(
+		["--no-config", "--print-config", "--retries", "0"],
+		pipedStdout,
+	);
+	expect(Exit.isSuccess(exit)).toBe(true);
+	expect(stderr).toBe("");
+	expect(JSON.parse(stdout).harness.retries).toBe(0);
+});
+
+it.each(["--yes", "--non-interactive", "--dry-run", "--accessible"])(
+	"refuses the wizard before reading an interactive terminal under %s",
+	async (flag) => {
+		const { exit, read, stdout, stderr } = await runCli(["--wizard", flag], pipedStdout);
+		expect(Exit.isFailure(exit) && exitCodeOf(Cause.squash(exit.cause))).toBe(2);
+		expect(read).not.toHaveBeenCalled();
+		expect(stdout).toBe("");
+		expect(stderr).toContain("Omit --wizard");
+	},
+);
+
+it("writes only a JSON failure to stderr when --json rules out the wizard", async () => {
+	const { exit, read, stdout, stderr } = await runCli(["--wizard", "--json"], pipedStdout);
+	expect(Exit.isFailure(exit) && exitCodeOf(Cause.squash(exit.cause))).toBe(2);
+	expect(read).not.toHaveBeenCalled();
+	expect(stdout).toBe("");
+	expect(JSON.parse(stderr)).toMatchObject({
+		ok: false,
+		error: { code: "invalid_value", message: expect.stringContaining("Omit --wizard") },
+	});
+});
+
+it.each([
+	["cli", undefined],
+	["runCommand", bundleCommand],
+] as const)("%s prompts on stderr with piped stdout and cancels on EOF", async (_, command) => {
+	const { exit, read, stdout, stderr } = await runCli(["--wizard"], pipedStdout, command);
+	expect(read).toHaveBeenCalled();
+	expect(stdout).toBe("");
+	expect(stderr).toContain("Ecosystem");
+	expect(stderr).toContain("Input ended");
+	const onExit = vi.fn<(code: number) => void>();
+	Runtime.defaultTeardown(exit, onExit);
+	expect(onExit).toHaveBeenCalledWith(130);
+});
+
+it("accepts all four npm flags on a command built with the npm command plugin", async () => {
+	const mirror = makeBundleCommand({
+		name: "mirror",
+		toolVersion: "1.0.0",
+		ecosystems: [npmPlugin],
+	});
+	const { exit, stdout, stderr } = await runCli(
+		[
+			"--no-config",
+			"--print-config",
+			"--no-optional",
+			"--no-peer",
+			"--npmrc",
+			"package.json",
+			"--rewrite-tarball-host",
+		],
+		pipedStdout,
+		mirror,
+	);
+	expect(Exit.isSuccess(exit)).toBe(true);
+	expect(stderr).toBe("");
+	expect(JSON.parse(stdout).plugins.npm).toMatchObject({
+		optional: false,
+		peer: false,
+		npmrc: resolve("package.json"),
+		rewriteTarballHost: true,
+	});
 });
 
 /** A resolved package carrying only the platform fields under test. */
@@ -1124,10 +1226,7 @@ describe("collectInput", () => {
 		maxVersions: Option.none(),
 		includePrerelease: false,
 		ecosystemFlags: {
-			optional: true,
-			peer: true,
-			npmrc: Option.none(),
-			rewriteTarballHost: false,
+			npm: { optional: true, peer: true, registries: [], rewriteTarballHost: false },
 		},
 		platform: [],
 		platformThreshold: Option.none(),
