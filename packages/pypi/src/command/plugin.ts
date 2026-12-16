@@ -8,6 +8,7 @@ import { LockfileFormat } from "../enums/lockfile-format.js";
 import { pypiPlugin as engine } from "../plugin/plugin.js";
 import type { PythonTarget } from "../python.js";
 import {
+	MAX_PYTHON_RANGE_SERIES,
 	parsePythonTargets,
 	PYTHON_VERSIONS,
 	pythonFallbackWarnings,
@@ -25,7 +26,7 @@ const pypiDescriptors = {
 	python: {
 		name: "python",
 		metavar: "LIST",
-		description: `Interpreters to resolve for, each on its own: 3.12 · 3.11,3.12 · 3.10-3.13 · cp312 (CPython only) · all (default: ${PYTHON_VERSIONS.at(-1)} to ${PYTHON_VERSIONS[0]}, less those a spec's compiled wheels do not serve)`,
+		description: `Interpreters to resolve for, each on its own: 3.12 · 3.11,3.12 · 3.10-3.13 (up to ${MAX_PYTHON_RANGE_SERIES} series per range) · cp312 (CPython only) · all (default: ${PYTHON_VERSIONS.at(-1)} to ${PYTHON_VERSIONS[0]}, less those a spec's compiled wheels do not serve)`,
 		group: FlagGroup.Selection,
 		type: { _tag: "TextList" },
 		ecosystem: id,
@@ -113,7 +114,7 @@ const pythonError = (values: readonly string[]) => {
 		? undefined
 		: new InputError(
 				`Unrecognised --python value(s): ${read.failure.map(redactCredentials).join(", ")}\n` +
-					"  Expected a Python version, a range of them, a CPython tag, or all.\n" +
+					`  Expected a Python version, a range of up to ${MAX_PYTHON_RANGE_SERIES} series, a CPython tag, or all.\n` +
 					"  e.g. 3.12 · 3.11,3.12 · 3.10-3.13 · cp312 · all",
 			);
 };
