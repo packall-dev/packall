@@ -554,8 +554,13 @@ export abstract class Ecosystem<EdgeMetadata = unknown, PackageMetadata = unknow
 	}
 
 	/**
-	 * This ecosystem's part of the options block in a bundle's manifest: the
-	 * options it was built with, under the keys it writes them as.
+	 * Return JSON data for the manifest's shared `options` object. The engine
+	 * reserves `layout`, `platformThreshold`, `allVersions`, `includePrerelease`
+	 * and `integrityVerified`. Registrations may share another key, such as
+	 * `platforms`, if their JSON values agree. Object key order does not matter.
+	 * Array order does. A reserved key or a conflict stops the run before any
+	 * bundle is written.
+	 *
 	 * `environments` are the ones of `environments()` the run's roots of this
 	 * ecosystem are bundled for, once `settleEnvironments` has left some out,
 	 * or all of them where a root names none or the run has no roots.

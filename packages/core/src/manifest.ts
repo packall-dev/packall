@@ -1,7 +1,10 @@
+import * as Equal from "effect/Equal";
+
 import type { Ecosystem } from "./ecosystem/ecosystem.js";
 import type { Ecosystems } from "./ecosystem/ecosystems.js";
 import { ecosystemOf, formatSpec } from "./ecosystem/ecosystems.js";
 import { Layout } from "./enums/layout.js";
+import { OutputError } from "./errors.js";
 import type { StagedFile } from "./inventory.js";
 import { bundlePath, nestsByEcosystem } from "./layout.js";
 import type { BundleOptions } from "./options.js";
@@ -73,8 +76,8 @@ export type BundleManifest = {
 		readonly environments?: ReadonlyArray<string> | undefined;
 	}>;
 	/**
-	 * The options the run was made with. Each ecosystem in the run adds its own
-	 * under the keys it chooses, after `layout`.
+	 * Ecosystems contribute options after `layout` in first-root order.
+	 * Shared keys appear once and must have the same JSON value.
 	 */
 	readonly options: {
 		readonly layout: string;
@@ -118,10 +121,10 @@ const withoutCredentials = (url: string): string => {
 
 /** The size threshold the run measured against, as `options.platformThreshold` records it. */
 const thresholdOption = (
-	options: BundleOptions,
+	threshold: BundleOptions["platformThreshold"],
 ): BundleManifest["options"]["platformThreshold"] => ({
-	mb: options.platformThreshold ?? DEFAULT_PLATFORM_THRESHOLD,
-	source: options.platformThreshold === undefined ? "default" : "explicit",
+	mb: threshold ?? DEFAULT_PLATFORM_THRESHOLD,
+	source: threshold === undefined ? "default" : "explicit",
 });
 
 /** Renders a package's reasons into short, greppable strings. */
@@ -145,23 +148,47 @@ const environmentsOf = (
 	return all.filter((environment) => environment !== undefined && held.has(environment));
 };
 
-/**
- * The options of every ecosystem a root resolved in, merged in root order,
- * each given the environments its roots are bundled for. A run with no roots
- * has the default ecosystem's, for every environment it has.
- */
-const ecosystemOptions = ({
-	resolution,
-	options,
-	checkExtension,
-}: ManifestContext): Readonly<Record<string, unknown>> => {
+const engineOptions = (options: BundleOptions) => ({
+	layout: options.layout,
+	platformThreshold: thresholdOption(options.platformThreshold),
+	allVersions: options.allVersions,
+	includePrerelease: options.includePrerelease,
+	integrityVerified: options.verifyIntegrity,
+});
+
+export const manifestOptions = (
+	resolution: Resolution,
+	options: BundleOptions,
+	checkExtension?: CheckExtension,
+) => mergeOptions(resolution, options, engineOptions(options), checkExtension);
+
+function mergeOptions(
+	resolution: Resolution,
+	options: BundleOptions,
+	engine: ReturnType<typeof engineOptions>,
+	checkExtension?: CheckExtension,
+): BundleManifest["options"] {
 	const ids = new Set(resolution.roots.map((root) => root.ecosystem));
 	const { default: fallback } = options.ecosystems;
-	const entries: [string, unknown][] = [];
+	const entries = new Map<string, unknown>();
 	const append = (fields: Readonly<Record<string, unknown>>) => {
-		// Check each contribution before a later ecosystem can shadow a field.
+		// The host must see even fields that would disappear in JSON.
 		checkExtension?.("options", fields);
-		entries.push(...Object.entries(fields));
+		const contribution = { ...fields };
+		const reserved = Object.keys(engine).find(
+			(key) => Object.hasOwn(contribution, key) || Object.hasOwn(fields, key),
+		);
+		if (reserved)
+			throw new OutputError(options.outDir, `reserved manifest option "${reserved}"`);
+		if (typeof contribution["toJSON"] === "function")
+			throw new OutputError(options.outDir, "cannot replace the manifest options serializer");
+		// Compare and retain the JSON values before another adapter can mutate them.
+		const snapshot: Record<string, unknown> = JSON.parse(JSON.stringify(contribution));
+		for (const [key, value] of Object.entries(snapshot)) {
+			if (entries.has(key) && !Equal.equals(entries.get(key), value))
+				throw new OutputError(options.outDir, `conflicting manifest option "${key}"`);
+			entries.set(key, value);
+		}
 	};
 	if (ids.size === 0) append(fallback.manifestOptions(fallback.environments()));
 	for (const id of ids) {
@@ -169,8 +196,9 @@ const ecosystemOptions = ({
 		const roots = resolution.roots.filter((root) => root.ecosystem === id);
 		append(ecosystem.manifestOptions(environmentsOf(ecosystem, roots)));
 	}
-	return Object.fromEntries(entries);
-};
+	const { layout, ...rest } = engine;
+	return { layout, ...Object.fromEntries(entries), ...rest };
+}
 
 /** The keys of a file that the engine writes, whatever an ecosystem's `manifestEntry` returns. */
 const ENGINE_FILE_KEYS: ReadonlySet<string> = new Set(["filename", "path", "url", "bytes"]);
@@ -234,7 +262,13 @@ export const packageFiles = (
 	);
 };
 
-/** Builds the manifest for a completed (or dry) run. */
+/**
+ * Builds the manifest for a completed or dry run. Throws `OutputError` if
+ * an ecosystem supplies `layout`, `platformThreshold`, `allVersions`,
+ * `includePrerelease` or `integrityVerified`, or if registrations disagree
+ * on a shared option. Shared values must match as JSON, ignoring object
+ * key order and preserving array order.
+ */
 export const buildManifest = (input: {
 	readonly resolution: Resolution;
 	/** Only the packages actually included in *this* archive. */
@@ -251,19 +285,23 @@ export const buildManifest = (input: {
 	readonly createdAt?: Date | undefined;
 }): BundleManifest => {
 	const nested = nestsByEcosystem(input.included);
+	const { options } = input;
+	const engine = engineOptions(options);
+	const included = input.included.map((pkg) => ({
+		...pkg,
+		reasons: formatReasons(pkg),
+		files: filesOf(pkg, engine.layout, options.ecosystems, nested, input.sizes.get(keyOf(pkg))),
+	}));
+	const requests = manifestRequests(
+		input.resolution,
+		options.ecosystems,
+		input.included.map(keyOf),
+	);
 	return assembleManifest(
 		input,
-		input.included.map((pkg) => ({
-			...pkg,
-			id: keyOf(pkg),
-			files: filesOf(
-				pkg,
-				input.options.layout,
-				input.options.ecosystems,
-				nested,
-				input.sizes.get(keyOf(pkg)),
-			),
-		})),
+		requests,
+		mergeOptions(input.resolution, options, engine),
+		included,
 	);
 };
 
@@ -272,48 +310,91 @@ export type CheckExtension = (
 	fields: Readonly<Record<string, unknown>>,
 ) => void;
 
-type ManifestContext = Omit<Parameters<typeof buildManifest>[0], "included" | "sizes"> & {
-	readonly checkExtension?: CheckExtension | undefined;
-};
+type ManifestContext = Pick<
+	Parameters<typeof buildManifest>[0],
+	"registries" | "toolVersion" | "createdAt"
+>;
 
-export const projectedManifest = (
-	input: ManifestContext,
+function manifestRequests(
+	resolution: Resolution,
+	ecosystems: Ecosystems,
+	included: readonly PackageKey[],
+) {
+	const includedKeys = new Set(included);
+	const roots = resolution.roots.map((root) => ({
+		spec: formatSpec(root.spec, ecosystems),
+		versions: [...root.versions],
+		packageCount: root.closure.filter((key) => includedKeys.has(key)).length,
+		...(root.environments === undefined ? {} : { environments: [...root.environments] }),
+	}));
+	return {
+		requested: roots.map((root) => root.spec),
+		roots,
+		warnings: resolution.warnings.map((warning) =>
+			warning.from === undefined ? warning.message : `${warning.from}: ${warning.message}`,
+		),
+	};
+}
+
+// Capture every view's report fields before any adapter contributes options.
+export function prepareManifest(
+	resolution: Resolution,
+	ecosystems: Ecosystems,
 	included: readonly ProjectedPackage[],
-	staged: ReadonlyMap<string, StagedFile>,
-) =>
-	assembleManifest(
-		input,
-		included.map(({ registration, instance, files }) => ({
-			...instance,
-			ecosystem: registration,
-			files: files.map(({ payload, path, metadata }) => {
-				const file = staged.get(payload.id);
-				if (file === undefined || !("url" in payload.source))
-					throw new Error("Missing manifest file evidence");
-				input.checkExtension?.("file", metadata);
-				return manifestFile(
+	checkExtension?: CheckExtension,
+) {
+	const requests = manifestRequests(
+		resolution,
+		ecosystems,
+		included.map(({ instance }) => instance.id),
+	);
+	const packages = included.map(({ registration, instance, files }) => ({
+		ecosystem: registration,
+		name: instance.name,
+		version: instance.version,
+		registry: instance.registry,
+		reasons: formatReasons(instance),
+		files: files.map(({ payload, path, metadata }) => {
+			if (!("url" in payload.source)) throw new Error("Missing manifest file URL");
+			checkExtension?.("file", metadata);
+			return {
+				id: payload.id,
+				entry: manifestFile(
 					payload.filename,
 					path,
 					payload.source.url,
 					metadata,
-					file.bytes,
-				);
-			}),
-		})),
-	);
+					undefined,
+				),
+			};
+		}),
+	}));
+	return { requests, packages };
+}
+
+export function projectedManifest(
+	input: ManifestContext,
+	report: ReturnType<typeof prepareManifest>,
+	options: BundleManifest["options"],
+	staged: ReadonlyMap<string, StagedFile>,
+) {
+	const packages = report.packages.map(({ files, ...pkg }) => ({
+		...pkg,
+		files: files.map(({ id, entry }) => {
+			const file = staged.get(id);
+			if (file === undefined) throw new Error("Missing manifest file evidence");
+			return { ...entry, bytes: file.bytes };
+		}),
+	}));
+	return assembleManifest(input, report.requests, options, packages);
+}
 
 const assembleManifest = (
 	input: ManifestContext,
-	included: readonly (Pick<
-		ResolvedPackage,
-		"ecosystem" | "name" | "version" | "registry" | "reasons"
-	> & {
-		readonly id: string;
-		readonly files: readonly ManifestFile[];
-	})[],
+	requests: ReturnType<typeof manifestRequests>,
+	options: BundleManifest["options"],
+	included: readonly (ManifestEntry & { readonly registry: string })[],
 ): BundleManifest => {
-	const includedKeys = new Set(included.map((pkg) => pkg.id));
-	const { layout, ecosystems } = input.options;
 	const packages: ReadonlyArray<ManifestEntry> = included.map((pkg) => ({
 		ecosystem: pkg.ecosystem,
 		name: pkg.name,
@@ -321,7 +402,7 @@ const assembleManifest = (
 		...(pkg.registry === input.registries.get(pkg.ecosystem)
 			? {}
 			: { registry: withoutCredentials(pkg.registry) }),
-		reasons: formatReasons(pkg),
+		reasons: pkg.reasons,
 		files: pkg.files,
 	}));
 
@@ -339,25 +420,11 @@ const assembleManifest = (
 				{ url: withoutCredentials(url) },
 			]),
 		),
-		requested: input.resolution.roots.map((root) => formatSpec(root.spec, ecosystems)),
-		roots: input.resolution.roots.map((root) => ({
-			spec: formatSpec(root.spec, ecosystems),
-			versions: root.versions,
-			packageCount: root.closure.filter((key) => includedKeys.has(key)).length,
-			...(root.environments === undefined ? {} : { environments: root.environments }),
-		})),
-		options: {
-			layout,
-			...ecosystemOptions(input),
-			platformThreshold: thresholdOption(input.options),
-			allVersions: input.options.allVersions,
-			includePrerelease: input.options.includePrerelease,
-			integrityVerified: input.options.verifyIntegrity,
-		},
+		requested: requests.requested,
+		roots: requests.roots,
+		options,
 		packages,
-		warnings: input.resolution.warnings.map((warning) =>
-			warning.from === undefined ? warning.message : `${warning.from}: ${warning.message}`,
-		),
+		warnings: requests.warnings,
 		totals: {
 			packages: packages.length,
 			bytes: totalBytes,

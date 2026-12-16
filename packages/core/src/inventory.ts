@@ -1,10 +1,11 @@
+import * as Arr from "effect/Array";
 import type { NonEmptyReadonlyArray } from "effect/Array";
 
 import type { ImportGuideSection } from "./ecosystem/ecosystem.js";
 import type { Ecosystems } from "./ecosystem/ecosystems.js";
 import { ecosystemOf, formatSpec } from "./ecosystem/ecosystems.js";
 import type { VerificationEvidence } from "./integrity.js";
-import type { DistHash } from "./registry.js";
+import type { DistHash, PackageDist, PackageManifest } from "./registry.js";
 import type { PackageKey, Reason, Resolution } from "./resolve.js";
 import { indexPackages, keyOf } from "./resolve.js";
 
@@ -88,6 +89,68 @@ export type Inventory<File extends Payload = Payload> = {
 
 // Neither a URL nor a filename identifies a file reference within the run.
 export const enginePayloadId = (key: PackageKey, index: number) => `${key}#${index}`;
+
+function captureDist(dist: PackageDist): PackageDist {
+	const { filename, tarball, hashes, size, unpackedSize, fileCount } = dist;
+	const copy = {
+		filename,
+		tarball,
+		size,
+		unpackedSize,
+		fileCount,
+		hashes: Object.freeze(
+			hashes.map(({ algorithm, digest, encoding }) =>
+				Object.freeze({ algorithm, digest, encoding }),
+			),
+		),
+	};
+	// Backend fields such as npm's integrity need not be enumerable.
+	for (const key of Reflect.ownKeys(dist)) {
+		if (Object.hasOwn(copy, key)) continue;
+		const field = Object.getOwnPropertyDescriptor(dist, key);
+		if (field) Object.defineProperty(copy, key, field);
+	}
+	return Object.freeze(copy);
+}
+
+function captureManifest({
+	name,
+	version,
+	dists,
+	edges,
+	metadata,
+	deprecated,
+	...fields
+}: PackageManifest) {
+	return Object.freeze({
+		...fields,
+		name,
+		version,
+		edges,
+		metadata,
+		deprecated,
+		dists: Object.freeze(Arr.map(dists, captureDist)),
+	});
+}
+
+// A payload ID contains the distribution's index. Projection, manifest entries
+// and downloads must see the same file and checksums at that index.
+export function captureDistributions(input: Resolution): Resolution {
+	return {
+		roots: [...input.roots],
+		warnings: input.warnings,
+		platformFiles: input.platformFiles,
+		packages: input.packages.map((pkg) => ({
+			ecosystem: pkg.ecosystem,
+			name: pkg.name,
+			version: pkg.version,
+			registry: pkg.registry,
+			reasons: [...pkg.reasons],
+			environments: pkg.environments,
+			manifest: captureManifest(pkg.manifest),
+		})),
+	};
+}
 
 type EngineEntries = {
 	readonly requests: Array<Request>;

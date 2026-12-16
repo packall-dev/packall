@@ -23,7 +23,7 @@ import { Phase } from "./enums/phase.js";
 import type { BundlerError } from "./errors.js";
 import { OutputError } from "./errors.js";
 import type { StagedFile, Inventory } from "./inventory.js";
-import { planInventories } from "./inventory.js";
+import { captureDistributions, planInventories } from "./inventory.js";
 import type { PlacedGuideSection } from "./layout.js";
 import {
 	bundlePath,
@@ -39,7 +39,12 @@ import {
 import type { LockedResolveOptions, LockedInput } from "./locked-resolve.js";
 import { resolveLocks } from "./locked-resolve.js";
 import type { LockedTree } from "./lockfile/types.js";
-import { projectedManifest, serializeManifest } from "./manifest.js";
+import {
+	manifestOptions,
+	prepareManifest,
+	projectedManifest,
+	serializeManifest,
+} from "./manifest.js";
 import type { CheckExtension } from "./manifest.js";
 import { withPlatformFiles } from "./measure.js";
 import type { BundleOptions } from "./options.js";
@@ -335,6 +340,29 @@ const keepsMetadata = (options: BundleContext, file: string) =>
 const writtenMetadata = (options: BundleContext) =>
 	metadataFiles.filter((file) => !keepsMetadata(options, file));
 
+function captureBundleContext(input: BundleContext): BundleContext {
+	// BundleContext can expose policy through getters or non-enumerable fields.
+	// Capture every declared option before adapters run so checks and writes agree.
+	return {
+		ecosystems: input.ecosystems,
+		allVersions: input.allVersions,
+		maxVersions: input.maxVersions,
+		includePrerelease: input.includePrerelease,
+		concurrency: input.concurrency,
+		registryFallback: input.registryFallback,
+		layout: input.layout,
+		outDir: input.outDir,
+		archiveName: input.archiveName,
+		dryRun: input.dryRun,
+		verifyIntegrity: input.verifyIntegrity,
+		platformThreshold: input.platformThreshold,
+		force: input.force,
+		skipExisting: new Set(input.skipExisting),
+		overwrite: new Set(input.overwrite),
+		toolVersion: input.toolVersion,
+	} satisfies Record<keyof BundleContext, unknown>;
+}
+
 /**
  * Downloads and packages an already-computed resolution.
  *
@@ -344,9 +372,10 @@ const writtenMetadata = (options: BundleContext) =>
  */
 export const bundleResolved = (
 	resolution: Resolution,
-	options: BundleContext,
+	input: BundleContext,
 ): Effect.Effect<BundleResult, BundlerError | PlatformError, BundleEnv> =>
 	Effect.gen(function* () {
+		const options = captureBundleContext(input);
 		// New packages would invalidate the manifest the caller chose to keep.
 		const skip = options.dryRun || keepsMetadata(options, MANIFEST_FILE);
 		const path = yield* Path.Path;
@@ -371,7 +400,7 @@ export const bundleResolved = (
 				dryRun: options.dryRun,
 			};
 		}
-		return yield* Effect.scoped(runBundle(resolution, options, outputPlan));
+		return yield* Effect.scoped(runBundle(options, outputPlan));
 	});
 
 /**
@@ -478,6 +507,7 @@ type OutputView = {
 };
 
 type OutputPlan = {
+	readonly resolution: Resolution;
 	readonly otherReport?: string;
 	readonly inventories: readonly Inventory[];
 	readonly views: readonly OutputView[];
@@ -566,11 +596,8 @@ const archiveFor = (
 	return planned.file;
 };
 
-const projectBundle = (
-	resolution: Resolution,
-	options: BundleContext,
-	windows: boolean,
-): OutputPlan => {
+const projectBundle = (input: Resolution, options: BundleContext, windows: boolean): OutputPlan => {
+	const resolution = captureDistributions(input);
 	const inventories = planInventories(resolution, options.ecosystems);
 	const projections = projectInventories(inventories, options.layout, true);
 	const index = indexPackages(resolution);
@@ -617,7 +644,7 @@ const projectBundle = (
 		});
 	}
 	assertDistinctOutputs(outputs, options);
-	return { inventories, views, outputs };
+	return { resolution, inventories, views, outputs };
 };
 
 function guardDestinations(projected: OutputPlan, options: BundleContext): OutputPlan {
@@ -650,26 +677,7 @@ export function prepareResolved(
 	windows = false,
 	checks?: OutputChecks,
 ) {
-	// BundleContext can expose policy through getters or non-enumerable fields.
-	// Capture every declared option, including optional ones, before projecting.
-	const options = {
-		ecosystems: input.ecosystems,
-		allVersions: input.allVersions,
-		maxVersions: input.maxVersions,
-		includePrerelease: input.includePrerelease,
-		concurrency: input.concurrency,
-		registryFallback: input.registryFallback,
-		layout: input.layout,
-		outDir: input.outDir,
-		archiveName: input.archiveName,
-		dryRun: input.dryRun,
-		verifyIntegrity: input.verifyIntegrity,
-		platformThreshold: input.platformThreshold,
-		force: input.force,
-		skipExisting: new Set(input.skipExisting),
-		overwrite: new Set(input.overwrite),
-		toolVersion: input.toolVersion,
-	} satisfies Record<keyof BundleContext, unknown>;
+	const options = captureBundleContext(input);
 	const projected = projectBundle(resolution, options, windows);
 	for (const view of projected.views) {
 		checkDestinations([...view.paths, FILE_REPORT], windows);
@@ -686,21 +694,48 @@ export function prepareResolved(
 	const write =
 		options.dryRun || keepsMetadata(options, MANIFEST_FILE) || !output.views.length
 			? Effect.succeed([])
-			: Effect.scoped(runBundle(resolution, options, output, checks)).pipe(
+			: Effect.scoped(runBundle(options, output, checks)).pipe(
 					Effect.map(({ artifacts }) => artifacts.map(({ path }) => path)),
 				);
 	return { files, write };
 }
 
 const runBundle = (
-	resolution: Resolution,
 	options: BundleContext,
 	outputPlan: OutputPlan,
 	checks?: OutputChecks,
 ): Effect.Effect<BundleResult, BundlerError | PlatformError, BundleEnv | Scope> =>
 	Effect.gen(function* () {
+		const { resolution } = outputPlan;
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
+		// A bad option in the last archive must stop the run before the first download.
+		const views = yield* Effect.try({
+			try: () =>
+				outputPlan.views
+					.map((view) => ({
+						view,
+						report: prepareManifest(
+							view.resolution,
+							options.ecosystems,
+							view.packages,
+							checks?.checkExtension,
+						),
+					}))
+					.map(({ view, report }) => ({
+						view,
+						report,
+						manifestOptions: manifestOptions(
+							view.resolution,
+							options,
+							checks?.checkExtension,
+						),
+					})),
+			catch: (cause) =>
+				cause instanceof OutputError && !checks
+					? cause
+					: new OutputError(options.outDir, "invalid manifest options"),
+		});
 		yield* prepareOutputDir(outputPlan, options);
 
 		// Closing the scope removes every download and output tree on failure
@@ -725,7 +760,7 @@ const runBundle = (
 			checks &&
 			(yield* Effect.try({
 				try: () =>
-					outputPlan.views.map((view) => {
+					views.map((view) => {
 						const text = metadataFor(view, options, report.staged, registries, checks);
 						checks.checkManifest(text.manifest);
 						return text;
@@ -741,10 +776,10 @@ const runBundle = (
 					}),
 			),
 		);
-		for (const [i, view] of outputPlan.views.entries()) {
+		for (const [i, prepared] of views.entries()) {
 			const dir = path.join(staging, "roots", String(i));
-			const text = checked?.[i] ?? metadataFor(view, options, report.staged, registries);
-			artifacts.push(...(yield* emit(view, options, dir, report.staged, text)));
+			const text = checked?.[i] ?? metadataFor(prepared, options, report.staged, registries);
+			artifacts.push(...(yield* emit(prepared.view, options, dir, report.staged, text)));
 		}
 
 		yield* Progress.emit({ _tag: "PhaseCompleted", phase: Phase.Archive });
@@ -800,7 +835,11 @@ const writeContents = (
 	});
 
 function metadataFor(
-	view: OutputView,
+	prepared: {
+		readonly view: OutputView;
+		readonly report: ReturnType<typeof prepareManifest>;
+		readonly manifestOptions: ReturnType<typeof manifestOptions>;
+	},
 	options: BundleContext,
 	staged: ReadonlyMap<string, StagedFile>,
 	registries: ReadonlyMap<string, string>,
@@ -808,20 +847,14 @@ function metadataFor(
 ) {
 	const createdAt = new Date();
 	const manifest = projectedManifest(
-		{
-			checkExtension: checks?.checkExtension,
-			resolution: view.resolution,
-			options,
-			registries,
-			toolVersion: options.toolVersion,
-			createdAt,
-		},
-		view.packages,
+		{ registries, toolVersion: options.toolVersion, createdAt },
+		prepared.report,
+		prepared.manifestOptions,
 		staged,
 	);
 	const sections = keepsMetadata(options, README_FILE)
 		? undefined
-		: guideSections(view.resolution.packages, options);
+		: guideSections(prepared.view.resolution.packages, options);
 	// The rendered guide also contains host text, including the current date.
 	if (checks && sections) {
 		for (const section of sections) {

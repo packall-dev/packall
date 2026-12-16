@@ -18,7 +18,7 @@ import { Layout } from "./enums/layout.js";
 import { OutputError } from "./errors.js";
 import { verifyWithEvidence } from "./integrity.js";
 import type { Inventory, StagedFile } from "./inventory.js";
-import { planInventories } from "./inventory.js";
+import { captureDistributions, planInventories } from "./inventory.js";
 import {
 	FILE_REPORT,
 	importGuide,
@@ -257,7 +257,12 @@ const writeFiles = (options: Options, plan: ReturnType<typeof projectFiles>) =>
 export function prepareFileBundle(input: Options, windows = false, checks?: OutputChecks) {
 	// A wider bundle context may carry skip or overwrite sets. This writer
 	// publishes every projected file and supports only the force flag.
-	const { managers, engine, layout, outDir, archiveName, force, toolVersion } = input;
+	const { managers, engine: source, layout, outDir, archiveName, force, toolVersion } = input;
+	const engine = source && {
+		resolution: captureDistributions(source.resolution),
+		ecosystems: source.ecosystems,
+		requestIds: source.requestIds,
+	};
 	const options = { managers, engine, layout, outDir, archiveName, force, toolVersion };
 	const plan = projectFiles(options, windows);
 	for (const view of plan.views) {

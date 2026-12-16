@@ -38,6 +38,46 @@ const emptyLock = () => ({
 });
 
 describe("host.bundle", () => {
+	it.each([false, true])(
+		"rejects conflicting manifest options before download (registrations reversed: %s)",
+		(reverse) =>
+			temp(async (outDir) => {
+				const left = engine();
+				const right = engine();
+				left.rules.mockReturnValue(
+					Object.assign(new Rules(), {
+						manifestOptions: () => ({ platforms: "all" }),
+					}),
+				);
+				right.rules.mockReturnValue(
+					Object.assign(new Rules(), {
+						manifestOptions: () => ({ platforms: "linux" }),
+					}),
+				);
+				const plugins = [
+					["left", left.plugin],
+					["right", right.plugin],
+				] as const;
+				const host = Host.make({
+					toolVersion,
+					default: "left",
+					plugins: reverse ? plugins.toReversed() : plugins,
+				});
+				const specs = ["one", "right:two"];
+				const effect = host
+					.bundle({
+						specs: reverse ? specs.toReversed() : specs,
+						layout: Layout.Dir,
+						outDir,
+					})
+					.pipe(Effect.provide(storage));
+				expect((await Effect.runPromise(Effect.flip(effect))).code).toBe("output");
+				expect(left.download).not.toHaveBeenCalled();
+				expect(right.download).not.toHaveBeenCalled();
+				expect(await readdir(outDir)).toEqual([]);
+			}),
+	);
+
 	it.each(["host:preview", "store"])(
 		"keeps getter-backed policy inputs for %s across both passes",
 		async (gate) => {

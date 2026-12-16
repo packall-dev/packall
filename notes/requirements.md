@@ -297,6 +297,13 @@ registry exceptions per package, one `files` list per package, reasons, root env
 where applicable and options including `platformThreshold` and PyPI's interpreter selection.
 Record advertised file URLs without userinfo. Paths and queries can still be sensitive.
 
+The engine owns `layout`, `platformThreshold`, `allVersions`, `includePrerelease` and
+`integrityVerified` in `options`. Reject a registration that supplies any of them, even
+with the same value. Registrations sharing a manifest may share other keys such as
+`platforms` only when their JSON values agree, regardless of object key order. Array
+order matters. Check every planned manifest before writing the first bundle. For file
+entries, ignore contributions to `filename`, `path`, `url` and `bytes`.
+
 ### Integrity and the network
 
 **FR-25 — Speak the Simple API directly.** ✅
