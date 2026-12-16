@@ -509,6 +509,12 @@ describe("programmatic host with npm and PyPI plugins (no terminal)", () => {
 
 		const manifest = JSON.parse(await readFile(join(mixedOut, "bundle-manifest.json"), "utf8"));
 		expect.soft(manifest.manifestVersion).toBe(2);
+		expect.soft(manifest.options).toMatchObject({
+			layout: Layout.Dir,
+			platforms: "all",
+			optionalDependencies: true,
+			python: ["3.12"],
+		});
 		expect
 			.soft(
 				manifest.packages.map((entry: { ecosystem: string; name: string }) => [

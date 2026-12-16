@@ -1,7 +1,10 @@
+import * as Equal from "effect/Equal";
+
 import type { Ecosystem } from "./ecosystem/ecosystem.js";
 import type { Ecosystems } from "./ecosystem/ecosystems.js";
 import { ecosystemOf, formatSpec } from "./ecosystem/ecosystems.js";
 import { Layout } from "./enums/layout.js";
+import { OutputError } from "./errors.js";
 import type { StagedFile } from "./inventory.js";
 import { bundlePath, nestsByEcosystem } from "./layout.js";
 import type { BundleOptions } from "./options.js";
@@ -73,8 +76,8 @@ export type BundleManifest = {
 		readonly environments?: ReadonlyArray<string> | undefined;
 	}>;
 	/**
-	 * The options the run was made with. Each ecosystem in the run adds its own
-	 * under the keys it chooses, after `layout`.
+	 * Ecosystems contribute options after `layout` in first-root order.
+	 * Shared keys appear once and must have the same JSON value.
 	 */
 	readonly options: {
 		readonly layout: string;
@@ -145,23 +148,39 @@ const environmentsOf = (
 	return all.filter((environment) => environment !== undefined && held.has(environment));
 };
 
-/**
- * The options of every ecosystem a root resolved in, merged in root order,
- * each given the environments its roots are bundled for. A run with no roots
- * has the default ecosystem's, for every environment it has.
- */
-const ecosystemOptions = ({
-	resolution,
-	options,
-	checkExtension,
-}: ManifestContext): Readonly<Record<string, unknown>> => {
+export const manifestOptions = (
+	resolution: Resolution,
+	options: BundleOptions,
+	checkExtension?: CheckExtension,
+): BundleManifest["options"] => {
+	const engine = {
+		layout: options.layout,
+		platformThreshold: thresholdOption(options),
+		allVersions: options.allVersions,
+		includePrerelease: options.includePrerelease,
+		integrityVerified: options.verifyIntegrity,
+	};
 	const ids = new Set(resolution.roots.map((root) => root.ecosystem));
 	const { default: fallback } = options.ecosystems;
-	const entries: [string, unknown][] = [];
+	const entries = new Map<string, unknown>();
 	const append = (fields: Readonly<Record<string, unknown>>) => {
-		// Check each contribution before a later ecosystem can shadow a field.
+		// The host must see even fields that would disappear in JSON.
 		checkExtension?.("options", fields);
-		entries.push(...Object.entries(fields));
+		const contribution = { ...fields };
+		const reserved = Object.keys(engine).find(
+			(key) => Object.hasOwn(contribution, key) || Object.hasOwn(fields, key),
+		);
+		if (reserved)
+			throw new OutputError(options.outDir, `reserved manifest option "${reserved}"`);
+		if (typeof contribution["toJSON"] === "function")
+			throw new OutputError(options.outDir, "cannot replace the manifest options serializer");
+		// Compare and retain the JSON values before another adapter can mutate them.
+		const snapshot: Record<string, unknown> = JSON.parse(JSON.stringify(contribution));
+		for (const [key, value] of Object.entries(snapshot)) {
+			if (entries.has(key) && !Equal.equals(entries.get(key), value))
+				throw new OutputError(options.outDir, `conflicting manifest option "${key}"`);
+			entries.set(key, value);
+		}
 	};
 	if (ids.size === 0) append(fallback.manifestOptions(fallback.environments()));
 	for (const id of ids) {
@@ -169,7 +188,8 @@ const ecosystemOptions = ({
 		const roots = resolution.roots.filter((root) => root.ecosystem === id);
 		append(ecosystem.manifestOptions(environmentsOf(ecosystem, roots)));
 	}
-	return Object.fromEntries(entries);
+	const { layout, ...rest } = engine;
+	return { layout, ...Object.fromEntries(entries), ...rest };
 };
 
 /** The keys of a file that the engine writes, whatever an ecosystem's `manifestEntry` returns. */
@@ -234,7 +254,13 @@ export const packageFiles = (
 	);
 };
 
-/** Builds the manifest for a completed (or dry) run. */
+/**
+ * Builds the manifest for a completed or dry run. Throws `OutputError` if
+ * an ecosystem supplies `layout`, `platformThreshold`, `allVersions`,
+ * `includePrerelease` or `integrityVerified`, or if registrations disagree
+ * on a shared option. Shared values must match as JSON, ignoring object
+ * key order and preserving array order.
+ */
 export const buildManifest = (input: {
 	readonly resolution: Resolution;
 	/** Only the packages actually included in *this* archive. */
@@ -253,6 +279,7 @@ export const buildManifest = (input: {
 	const nested = nestsByEcosystem(input.included);
 	return assembleManifest(
 		input,
+		manifestOptions(input.resolution, input.options),
 		input.included.map((pkg) => ({
 			...pkg,
 			id: keyOf(pkg),
@@ -272,17 +299,19 @@ export type CheckExtension = (
 	fields: Readonly<Record<string, unknown>>,
 ) => void;
 
-type ManifestContext = Omit<Parameters<typeof buildManifest>[0], "included" | "sizes"> & {
-	readonly checkExtension?: CheckExtension | undefined;
-};
+type ManifestContext = Omit<Parameters<typeof buildManifest>[0], "included" | "sizes">;
 
 export const projectedManifest = (
-	input: ManifestContext,
+	input: ManifestContext & {
+		readonly manifestOptions: BundleManifest["options"];
+		readonly checkExtension?: CheckExtension | undefined;
+	},
 	included: readonly ProjectedPackage[],
 	staged: ReadonlyMap<string, StagedFile>,
 ) =>
 	assembleManifest(
 		input,
+		input.manifestOptions,
 		included.map(({ registration, instance, files }) => ({
 			...instance,
 			ecosystem: registration,
@@ -304,6 +333,7 @@ export const projectedManifest = (
 
 const assembleManifest = (
 	input: ManifestContext,
+	options: BundleManifest["options"],
 	included: readonly (Pick<
 		ResolvedPackage,
 		"ecosystem" | "name" | "version" | "registry" | "reasons"
@@ -313,7 +343,7 @@ const assembleManifest = (
 	})[],
 ): BundleManifest => {
 	const includedKeys = new Set(included.map((pkg) => pkg.id));
-	const { layout, ecosystems } = input.options;
+	const { ecosystems } = input.options;
 	const packages: ReadonlyArray<ManifestEntry> = included.map((pkg) => ({
 		ecosystem: pkg.ecosystem,
 		name: pkg.name,
@@ -346,14 +376,7 @@ const assembleManifest = (
 			packageCount: root.closure.filter((key) => includedKeys.has(key)).length,
 			...(root.environments === undefined ? {} : { environments: root.environments }),
 		})),
-		options: {
-			layout,
-			...ecosystemOptions(input),
-			platformThreshold: thresholdOption(input.options),
-			allVersions: input.options.allVersions,
-			includePrerelease: input.options.includePrerelease,
-			integrityVerified: input.options.verifyIntegrity,
-		},
+		options,
 		packages,
 		warnings: input.resolution.warnings.map((warning) =>
 			warning.from === undefined ? warning.message : `${warning.from}: ${warning.message}`,

@@ -132,7 +132,7 @@ const ecosystemNamed = (id: string): Ecosystem =>
  * Two plugins that record what they are handed. Both resolve with npm's
  * rules against `registry`, since no test here depends on the rules.
  */
-const plugins = (preview = false) => {
+const plugins = (preview = false, leftRules = () => ecosystemNamed("left")) => {
 	const left: Calls = { flags: [], preflights: [], registries: [], backends: 0 };
 	const right: Calls = { flags: [], preflights: [], registries: [], backends: 0 };
 	const backendOf = (calls: Calls, registries: readonly string[]) => {
@@ -162,7 +162,7 @@ const plugins = (preview = false) => {
 					},
 					rules: ({ settings }) => {
 						left.flags.push({ alpha: settings.alpha });
-						return ecosystemNamed("left");
+						return leftRules();
 					},
 					registry: ({ settings }) => backendOf(left, settings.registries),
 				}),
@@ -216,6 +216,31 @@ const flagOrder = (help: string): ReadonlyArray<string> =>
 	[...help.matchAll(/^ {2}--([a-z:-]+)/gm)].flatMap(([, name]) => name ?? []);
 
 describe("a command built from two plugins", () => {
+	it.for([
+		{ layout: "flat" },
+		{ platformThreshold: 0 },
+		{ allVersions: false },
+		{ includePrerelease: false },
+		{ integrityVerified: true },
+		{ platforms: "linux" },
+	])(
+		"rejects invalid manifest options %j before writing any output",
+		async (fields, { onTestFinished }) => {
+			const cwd = await mkdtemp(join(tmpdir(), "packall-options-"));
+			onTestFinished(() => rm(cwd, { recursive: true, force: true }));
+			const { input } = plugins(false, () =>
+				Object.assign(ecosystemNamed("left"), { manifestOptions: () => fields }),
+			);
+			const result = await streamsOf(
+				makeBundleCommand(input),
+				["x", "right:x", "--no-config", "--layout", "dir", "--out", join(cwd, "out")],
+				Layer.empty,
+			);
+			expect(result.exits).toEqual([[1, "OutputError"]]);
+			expect(await readdir(cwd)).toEqual([]);
+		},
+	);
+
 	it("prints the same config schema as a host with the active registrations", async () => {
 		const { input, left, right } = plugins();
 		const host = Host.make({

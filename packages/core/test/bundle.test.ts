@@ -37,6 +37,7 @@ import {
 } from "../src/bundle.js";
 import type { BundleContext, BundleResult } from "../src/bundle.js";
 import { makeEcosystems, parseSpec as parseRouted } from "../src/ecosystem/ecosystems.js";
+import { Layout } from "../src/enums/layout.js";
 import { IntegrityError, OutputError } from "../src/errors.js";
 import { prepareFileBundle } from "../src/file-bundle.js";
 import { buildManifest, serializeManifest } from "../src/manifest.js";
@@ -668,8 +669,41 @@ describe("bundle — two ecosystems", () => {
 	const specs = ["app@1.0.0", "shelved:app@1.0.0"];
 	const names = ["app", "lib", "util"];
 
+	it.each([Layout.Dir, Layout.PerSpec])(
+		"rejects invalid manifest options before staging any %s output",
+		async (layout) => {
+			const first = Object.assign(new FakeEcosystem("fake"), {
+				manifestOptions: () => ({ platforms: "all" }),
+			});
+			const second = Object.assign(new FakeEcosystem("shelved"), {
+				manifestOptions: () =>
+					layout === Layout.PerSpec ? { layout: Layout.Flat } : { platforms: "linux" },
+			});
+			await expect(
+				runBundle(specs, { layout, ecosystems: makeEcosystems(first, [second]) }),
+			).rejects.toThrow(OutputError);
+			expect(tempRequests).toBe(0);
+			expect(existsSync(join(workDir, "out"))).toBe(false);
+		},
+	);
+
 	const readManifest = (): Record<string, any> =>
 		JSON.parse(readFileSync(join(workDir, "out", "bundle-manifest.json"), "utf8"));
+
+	it("retains the checked manifest options if another adapter mutates the source", async () => {
+		const targets = ["linux"];
+		const first = Object.assign(new FakeEcosystem("fake"), {
+			manifestOptions: () => ({ targets }),
+		});
+		const second = Object.assign(new FakeEcosystem("shelved"), {
+			manifestOptions() {
+				targets.push("windows");
+				return {};
+			},
+		});
+		await runBundle(specs, { layout: Layout.Dir, ecosystems: makeEcosystems(first, [second]) });
+		expect(readManifest().options.targets).toEqual(["linux"]);
+	});
 
 	describe("when both ecosystems serve app-1.0.0.tgz with different bytes", () => {
 		const run = (layout: BundleOptions["layout"]) => {

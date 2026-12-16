@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { makeEcosystems, parseSpec as parseRouted } from "../src/ecosystem/ecosystems.js";
 import { HashEncoding } from "../src/enums/hash-encoding.js";
 import { Layout } from "../src/enums/layout.js";
+import { OutputError } from "../src/errors.js";
 import { buildManifest, MANIFEST_VERSION, packageFiles } from "../src/manifest.js";
 import { defaultBundleOptions, type BundleOptions } from "../src/options.js";
 import type { PackageDist } from "../src/registry.js";
@@ -94,6 +95,55 @@ const manifestOf = (input: {
 		sizes: input.sizes ?? new Map(),
 	});
 };
+
+const adapter = (id: string, fields: Readonly<Record<string, unknown>>) =>
+	Object.assign(new FakeEcosystem(id), { manifestOptions: () => fields });
+
+describe("buildManifest — manifest options", () => {
+	it.each([
+		"layout",
+		"platformThreshold",
+		"allVersions",
+		"includePrerelease",
+		"integrityVerified",
+	])("rejects the reserved key %s even on the default adapter with no roots", (key) => {
+		const rules = makeEcosystems(adapter("fake", { [key]: false }));
+		expect(() => manifestOf({ roots: [], options: { ecosystems: rules } })).toThrow(
+			OutputError,
+		);
+	});
+
+	it("rejects an adapter serializer that would replace the options block", () => {
+		const rules = makeEcosystems(adapter("fake", { toJSON: () => ({ layout: "flat" }) }));
+		expect(() => manifestOf({ roots: [root("app")], options: { ecosystems: rules } })).toThrow(
+			OutputError,
+		);
+	});
+
+	it("accepts equivalent shared values regardless of object key order", () => {
+		const targets = [{ os: "linux", cpu: "x64" }];
+		const rules = makeEcosystems(adapter("fake", { targets, platforms: "all" }), [
+			adapter("shelved", { platforms: "all", targets: [{ cpu: "x64", os: "linux" }] }),
+		]);
+		const manifest = manifestOf({
+			roots: [root("app"), root("shelved:lib")],
+			options: { ecosystems: rules },
+		});
+		expect(manifest.options).toMatchObject({ layout: Layout.Dir, targets, platforms: "all" });
+	});
+
+	it.each([false, true])("rejects a different array order (reversed: %s)", (reverse) => {
+		const first = adapter("fake", { shared: { names: ["one", "two"] } });
+		const second = adapter("shelved", { shared: { names: ["two", "one"] } });
+		const roots = [root("app"), root("shelved:lib")];
+		expect(() =>
+			manifestOf({
+				roots: reverse ? roots.toReversed() : roots,
+				options: { ecosystems: makeEcosystems(first, [second]) },
+			}),
+		).toThrow(OutputError);
+	});
+});
 
 describe("buildManifest — environments", () => {
 	it("records the environments each root is bundled for", () => {

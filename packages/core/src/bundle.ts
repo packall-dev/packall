@@ -39,7 +39,7 @@ import {
 import type { LockedResolveOptions, LockedInput } from "./locked-resolve.js";
 import { resolveLocks } from "./locked-resolve.js";
 import type { LockedTree } from "./lockfile/types.js";
-import { projectedManifest, serializeManifest } from "./manifest.js";
+import { manifestOptions, projectedManifest, serializeManifest } from "./manifest.js";
 import type { CheckExtension } from "./manifest.js";
 import { withPlatformFiles } from "./measure.js";
 import type { BundleOptions } from "./options.js";
@@ -687,6 +687,22 @@ const runBundle = (
 	Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
+		// A bad option in the last archive must stop the run before the first download.
+		const views = yield* Effect.try({
+			try: () =>
+				outputPlan.views.map((view) => ({
+					...view,
+					manifestOptions: manifestOptions(
+						view.resolution,
+						options,
+						checks?.checkExtension,
+					),
+				})),
+			catch: (cause) =>
+				cause instanceof OutputError && !checks
+					? cause
+					: new OutputError(options.outDir, "invalid manifest options"),
+		});
 		yield* prepareOutputDir(outputPlan, options);
 
 		// Closing the scope removes every download and output tree on failure
@@ -711,7 +727,7 @@ const runBundle = (
 			checks &&
 			(yield* Effect.try({
 				try: () =>
-					outputPlan.views.map((view) => {
+					views.map((view) => {
 						const text = metadataFor(view, options, report.staged, registries, checks);
 						checks.checkManifest(text.manifest);
 						return text;
@@ -727,7 +743,7 @@ const runBundle = (
 					}),
 			),
 		);
-		for (const [i, view] of outputPlan.views.entries()) {
+		for (const [i, view] of views.entries()) {
 			const dir = path.join(staging, "roots", String(i));
 			const text = checked?.[i] ?? metadataFor(view, options, report.staged, registries);
 			artifacts.push(...(yield* emit(view, options, dir, report.staged, text)));
@@ -786,7 +802,7 @@ const writeContents = (
 	});
 
 function metadataFor(
-	view: OutputView,
+	view: OutputView & { readonly manifestOptions: ReturnType<typeof manifestOptions> },
 	options: BundleContext,
 	staged: ReadonlyMap<string, StagedFile>,
 	registries: ReadonlyMap<string, string>,
@@ -796,6 +812,7 @@ function metadataFor(
 	const manifest = projectedManifest(
 		{
 			checkExtension: checks?.checkExtension,
+			manifestOptions: view.manifestOptions,
 			resolution: view.resolution,
 			options,
 			registries,
