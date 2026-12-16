@@ -52,6 +52,7 @@ install-smoke:
               - pnpm-lock.yaml
               - pnpm-workspace.yaml
               - scripts/install-smoke.mjs
+              - scripts/packed-imports.mjs
               - .gitlab-ci.yml
         - if: "$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH"
         - if: '$CI_COMMIT_BRANCH == "next"'
