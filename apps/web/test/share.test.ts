@@ -392,23 +392,26 @@ const opened = async (href: string) => {
 	});
 	await router.load();
 
-	return router.state.location;
+	return router.state;
 };
 
 describe("a link opened in the router", () => {
 	it("restores CLI integers and drops malformed values from a hand-edited link", async () => {
-		const location = await opened(
+		const { location } = await opened(
 			"/?spec=demo&timeout=1e3&concurrency=1.0&retries=0&max-versions=&layout-threshold=1.5&platform-threshold=0x10",
 		);
 		const search = validateSearch(location.search);
 		expect
 			.soft(search)
 			.toEqual({ spec: ["demo"], timeout: "1000", concurrency: "1", retries: "0" });
-		const state = fromSearch(search);
+		const canonical = toSearchString(fromSearch(search));
+		const { matches } = await opened("/" + canonical);
+		const [match] = matches;
+		if (match === undefined) throw new Error("The canonical link matched no route");
+		expect(match.status).toBe("success");
 		expect
-			.soft(toArgv(state))
+			.soft(toArgv(fromSearch(match.search)))
 			.toEqual(toArgv(stateOf(["demo"], { timeout: 1000, concurrency: 1, retries: 0 })));
-		expect(restore(state)).toEqual(state);
 	});
 
 	it.each([
@@ -422,13 +425,13 @@ describe("a link opened in the router", () => {
 			platform: [","],
 			python: [","],
 		});
-		const location = await opened("/" + toSearchString(state));
+		const { location } = await opened("/" + toSearchString(state));
 		expect(toArgv(fromSearch(validateSearch(location.search)))).toEqual(toArgv(state));
 		expect(location.searchStr).toBe(toSearchString(state));
 	});
 	it("keeps --experimental pypi from a link", async () => {
 		const search = "?spec=requests&ecosystem=pypi&experimental=pypi";
-		const location = await opened(`/${search}`);
+		const { location } = await opened(`/${search}`);
 
 		expect.soft(location.search).toMatchObject({ experimental: "pypi" });
 		expect.soft(location.searchStr).toBe(search);
@@ -437,7 +440,7 @@ describe("a link opened in the router", () => {
 	it.each(["?spec=react&python=3.10&no-sdist", "?spec=requests&ecosystem=pypi&python=3.10"])(
 		"keeps --python 3.10 from %s",
 		async (search) => {
-			const location = await opened(`/${search}`);
+			const { location } = await opened(`/${search}`);
 
 			expect.soft(location.search).toMatchObject({ python: "3.10" });
 			expect.soft(location.searchStr).toBe(search);
