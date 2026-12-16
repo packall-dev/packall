@@ -3,9 +3,7 @@
 	"changelog": "@changesets/cli/changelog",
 	"commit": false,
 	"format": "oxfmt",
-	"fixed": [
-		["@packall/cli", "@packall/core", "@packall/npm", "@packall/pypi", "@packall/registry-npm"]
-	],
+	"fixed": [],
 	"linked": [],
 	"access": "public",
 	"baseBranch": "main",

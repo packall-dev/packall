@@ -10,9 +10,17 @@ import { text } from "node:stream/consumers";
 
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from "vitest";
 
+import npm from "@packall/npm/package.json" with { type: "json" };
 import { SIMPLE_JSON } from "@packall/pypi";
+import pypi from "@packall/pypi/package.json" with { type: "json" };
+import cli from "../package.json" with { type: "json" };
 
-const packages = { packall: "cli", npmb: "npm", pypib: "pypi" };
+const owners = {
+	packall: { dir: "cli", version: cli.version },
+	npmb: { dir: "npm", version: npm.version },
+	pypib: { dir: "pypi", version: pypi.version },
+};
+
 const wheel = "demo-1.0-py3-none-any.whl";
 const archive = "sample@1.0.0.tgz";
 const requests: string[] = [];
@@ -104,11 +112,11 @@ const childTimeoutMs = 60_000;
 const timeoutMs = childTimeoutMs + 5000;
 
 const run = async (
-	bin: keyof typeof packages,
+	bin: keyof typeof owners,
 	args: readonly string[],
 	mode?: "enter" | "cancel" | "ci" | "interrupt",
 ) => {
-	const file = join(import.meta.dirname, "../..", packages[bin], "dist/bin", bin + ".js");
+	const file = join(import.meta.dirname, "../..", owners[bin].dir, "dist/bin", bin + ".js");
 	const preload = mode === "interrupt" ? windowsSignal : mode ? terminal : "";
 	const child = spawn(
 		process.execPath,
@@ -193,12 +201,29 @@ it.each(["packall", "npmb", "pypib"] as const)(
 		expect(version).toEqual({
 			status: 0,
 			stderr: "",
-			stdout: expect.stringMatching(new RegExp(`^${bin} v\\S+\\n$`)),
+			stdout: `${bin} v${owners[bin].version}\n`,
 		});
 		expect(requests).toEqual([]);
 		expect(await readdir(cwd)).toEqual([]);
 	},
 	2 * timeoutMs,
+);
+
+it.each(["packall", "npmb", "pypib"] as const)(
+	"%s stamps its name and package version on the manifest and guide",
+	async (bin) => {
+		const args =
+			bin === "pypib" ? ["demo==1.0", "--registry", registry + "simple/"] : ["sample"];
+		const result = await run(bin, [...args, "--layout", "flat", "--yes"]);
+		expect(result.status).toBe(0);
+		const { version } = owners[bin];
+		expect(JSON.parse(await readFile(join(cwd, "bundle-manifest.json"), "utf8")).tool).toEqual({
+			name: bin,
+			version,
+		});
+		expect(await readFile(join(cwd, "IMPORT.md"), "utf8")).toContain(` by ${bin} ${version}.`);
+	},
+	timeoutMs,
 );
 
 it(

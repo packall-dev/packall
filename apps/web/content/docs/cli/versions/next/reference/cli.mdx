@@ -16,6 +16,10 @@ packall plugin show NAME [--json]
 Run `packall --help` for the full list of flags. The [browser runner](/run) uses the
 same descriptions for its controls. On all three commands (`packall`, `npmb` and `pypib`),
 `--help` and `--version` work offline and print to stdout without reading registry settings.
+`--version` prints the command name and the version of the package that installs it.
+These packages can have different versions. `packall` reports `@packall/cli`’s version,
+`npmb` reports `@packall/npm`’s and `pypib` reports `@packall/pypi`’s. The same name and
+version appear in `bundle-manifest.json` under `tool.name` and `tool.version`, and in `IMPORT.md`.
 
 ## Specs
 

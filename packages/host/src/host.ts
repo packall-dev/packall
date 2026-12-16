@@ -90,6 +90,10 @@ export type Config = {
 	readonly plugins: readonly Entry[];
 	readonly default: string;
 	readonly overrides?: readonly Override[];
+	/** Producer recorded in the bundle. Defaults to `packall`.
+	 * @since next
+	 */
+	readonly toolName?: string | undefined;
 	readonly toolVersion: string;
 	readonly experimentalPolicy?: Policy;
 	/** Local feature IDs. Declaring any reserves the host namespace for approvals. */
@@ -200,6 +204,7 @@ export function make<const C extends Config>(config: C) {
 				"plugins",
 				"default",
 				"overrides",
+				"toolName",
 				"toolVersion",
 				"experimentalPolicy",
 				"experimentalFeatures",
@@ -209,8 +214,16 @@ export function make<const C extends Config>(config: C) {
 			throw new TypeError(`Unknown host option "${key}"`);
 		}
 	}
-	const { plugins, overrides = [], toolVersion, experimentalPolicy = "warn" } = config;
+	const {
+		plugins,
+		overrides = [],
+		toolName = "packall",
+		toolVersion,
+		experimentalPolicy = "warn",
+	} = config;
 	const fallback: C["default"] = config.default;
+	if (typeof toolName !== "string" || !toolName.trim())
+		throw new TypeError("Expected a tool name");
 	if (typeof toolVersion !== "string" || !toolVersion.trim())
 		throw new TypeError("Expected a tool version");
 	if (experimentalPolicy !== "warn" && experimentalPolicy !== "deny") {
@@ -230,6 +243,7 @@ export function make<const C extends Config>(config: C) {
 	const evaluate = inspection(registrations, fallback, experimentalFeatures, experimentalPolicy);
 	type Services = Plugin.Requirements<Registered<C["plugins"], OverridesOf<C>>[number]["plugin"]>;
 	return Object.freeze({
+		toolName,
 		toolVersion,
 		experimentalPolicy,
 		experimentalFeatures,
@@ -238,7 +252,7 @@ export function make<const C extends Config>(config: C) {
 		default: fallback,
 		inspect: (request: InspectionRequest | BundleRequest) => evaluate(request).report,
 		resolveConfig,
-		bundle: execution<Services>(registrations, evaluate, toolVersion),
+		bundle: execution<Services>(registrations, evaluate, { toolName, toolVersion }),
 		// oxlint-disable-next-line typescript/consistent-type-assertions -- Map preserves the validated entry order and replaces only the named plugins. Without the tuple type callers lose each registration's settings and services.
 		registrations: registrations as Registered<C["plugins"], OverridesOf<C>>,
 	});

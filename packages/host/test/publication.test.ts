@@ -135,6 +135,42 @@ describe("host.bundle publication", () => {
 		}),
 	);
 
+	it.each([undefined, "mirror"])("captures the producer %s for both reports", (toolName) =>
+		temp(async (outDir) => {
+			const config = {
+				toolName,
+				toolVersion: "4.2.1",
+				default: "app",
+				plugins: [["app", engine().plugin]] as const,
+			};
+			const host = Host.make(config);
+			config.toolName = "later";
+			config.toolVersion = "5.0.0";
+			const name = toolName ?? "packall";
+			const publish = async (report: "v2" | "files") => {
+				const dir = join(outDir, report);
+				await Effect.runPromise(
+					host
+						.bundle({ specs: ["demo"], layout: Layout.Dir, report, outDir: dir })
+						.pipe(Effect.provide(storage)),
+				);
+				expect(await readFile(join(dir, "IMPORT.md"), "utf8")).toContain(
+					` by ${name} 4.2.1.`,
+				);
+				return dir;
+			};
+			const manifest = await publish("v2");
+			expect(
+				JSON.parse(await readFile(join(manifest, "bundle-manifest.json"), "utf8")).tool,
+			).toEqual({ name, version: "4.2.1" });
+			const files = await publish("files");
+			expect(JSON.parse(await readFile(join(files, "bundle-files.json"), "utf8"))).toEqual({
+				toolVersion: "4.2.1",
+				files: expect.any(Array),
+			});
+		}),
+	);
+
 	it("writes a mixed engine v2 manifest with the host version", () =>
 		temp(async (outDir) => {
 			const host = Host.make({

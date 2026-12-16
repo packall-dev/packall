@@ -50,6 +50,10 @@ type Options = {
 	readonly outDir: string;
 	readonly archiveName?: string;
 	readonly force: boolean;
+	/** Producer recorded in the bundle. Defaults to `packall`.
+	 * @since next
+	 */
+	readonly toolName?: string | undefined;
 	readonly toolVersion: string;
 };
 
@@ -190,6 +194,7 @@ const writeView = (
 		const toolVersion = options.toolVersion;
 		const guide = importGuide({
 			sections: view.sections,
+			toolName: options.toolName,
 			toolVersion,
 			createdAt: new Date().toISOString(),
 			fileReport: FILE_REPORT,
@@ -257,13 +262,22 @@ const writeFiles = (options: Options, plan: ReturnType<typeof projectFiles>) =>
 export function prepareFileBundle(input: Options, windows = false, checks?: OutputChecks) {
 	// A wider bundle context may carry skip or overwrite sets. This writer
 	// publishes every projected file and supports only the force flag.
-	const { managers, engine: source, layout, outDir, archiveName, force, toolVersion } = input;
+	const {
+		managers,
+		engine: source,
+		layout,
+		outDir,
+		archiveName,
+		force,
+		toolName,
+		toolVersion,
+	} = input;
 	const engine = source && {
 		resolution: captureDistributions(source.resolution),
 		ecosystems: source.ecosystems,
 		requestIds: source.requestIds,
 	};
-	const options = { managers, engine, layout, outDir, archiveName, force, toolVersion };
+	const options = { managers, engine, layout, outDir, archiveName, force, toolName, toolVersion };
 	const plan = projectFiles(options, windows);
 	for (const view of plan.views) {
 		checkView(checks, view);

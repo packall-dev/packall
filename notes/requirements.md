@@ -287,10 +287,15 @@ it. `--yes` keeps its original meaning of taking defaults.
 `--out` defaults to the current directory and guards the files a run would overwrite, not
 whether the directory is occupied, so an output directory can accumulate bundles.
 
-**FR-10 — Every bundle carries a manifest.** ✅
+**FR-10 — Every command bundle carries a manifest.** ✅
 `bundle-manifest.json` is the audit trail. Before anything is imported into a corporate
 registry somebody is usually required to answer "what exactly is in here and where did it
 come from" — the manifest answers that without unpacking a single tarball.
+
+Record the producing command in `tool.name` and its package version in `tool.version`.
+`IMPORT.md` names the same producer and version. A headless host can set `toolName`
+(default `packall`) alongside `toolVersion`. For its alternative file report,
+`bundle-files.json` keeps just `toolVersion` and `files`. Read the producer name from `IMPORT.md`.
 
 Every layout uses `manifestVersion: 2`, including npm alone. Record `registries` by ecosystem,
 registry exceptions per package, one `files` list per package, reasons, root environments
@@ -681,6 +686,10 @@ what it looks like:
 All three commands answer `--help` and `--version` offline on stdout before loading registry
 configuration or validating input files. An empty invocation suggests a spec and a manifest
 from the selected ecosystem.
+
+`--version` prints only the command name and its owning package’s version, prefixed with
+`v`. Packages version independently. Use `@packall/cli` for `packall`, `@packall/npm` for
+`npmb` and `@packall/pypi` for `pypib` across public runners, Node and the browser.
 
 Everything human-readable goes to **stderr**, leaving stdout for results: the `--json`
 document, or one path for each artifact a run created or replaced, which `--quiet` keeps. A

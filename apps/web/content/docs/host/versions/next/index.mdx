@@ -209,12 +209,17 @@ const report = await Effect.runPromise(
 );
 ```
 
+Set `toolName` and `toolVersion` in `Host.make` to identify your application in `IMPORT.md`
+and in the v2 manifest’s `tool.name` and `tool.version`. The name defaults to `packall`.
+Commands built with `makeBundleCommand` use their command name and the version you supply.
+
 Engine runs default to manifest v2. Select `report: "files"` for any run that uses a
 manager, including a dry run. Even if its inventory sets `supportsManifestV2: true`,
 a manager cannot supply the engine resolution and registry defaults that v2 requires.
 The host checks the report format before it calls the manager. When writing a file
-bundle, it creates `bundle-files.json` with measured sizes and verification status,
-plus `IMPORT.md`.
+bundle, it writes `toolVersion` and a `files` list with measured sizes and verification status
+to `bundle-files.json`. Read the producer name and version together in `IMPORT.md`.
+
 A fixed tree cannot be flattened. A group that serves requests jointly cannot be split
 into per-spec archives. The default layout is a single archive. To replace existing output,
 set `overwrite: "replace"`. A directory or flat bundle needs a separate output directory

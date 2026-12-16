@@ -3,7 +3,8 @@
 ---
 
 **New package: `@packall/pypi`, packall's PyPI support.** It installs `pypib`, a command that
-bundles PyPI packages only.
+bundles PyPI packages only. `pypib --version`, the bundle manifest and `IMPORT.md` identify
+`pypib` and the version of `@packall/pypi`.
 
 ```bash
 pypib requests==2.32.3 --layout flat

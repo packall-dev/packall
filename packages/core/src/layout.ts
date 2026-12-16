@@ -148,6 +148,10 @@ export const importGuide = (options: {
 	/** One for each ecosystem with a package in the bundle. */
 	readonly sections: ReadonlyArray<PlacedGuideSection>;
 	readonly createdAt: string;
+	/** Producer recorded in the bundle. Defaults to `packall`.
+	 * @since next
+	 */
+	readonly toolName?: string | undefined;
 	readonly toolVersion: string;
 	/** Name of the file inventory when the bundle uses a file report. */
 	readonly fileReport?: string;
@@ -157,7 +161,7 @@ export const importGuide = (options: {
 		...options.sections.map(({ contents, directory }) =>
 			directory === undefined ? contents : `\`${directory}/\`: ${contents}`,
 		),
-		`Created ${options.createdAt} by packall ${options.toolVersion}.\n` +
+		`Created ${options.createdAt} by ${options.toolName ?? "packall"} ${options.toolVersion}.\n` +
 			(options.fileReport === undefined
 				? `See ${MANIFEST_FILE} for the full list with checksums.`
 				: `See ${options.fileReport} for the list of files.`),

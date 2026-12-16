@@ -300,7 +300,8 @@ const bundle = <R>(
 			// Settled properly by `planOverwrites` once the resolution is known;
 			// this is only the starting point.
 			force: consent.global === ForceMode.All,
-			toolVersion: command.toolVersion,
+			toolName: surface.host.toolName,
+			toolVersion: surface.host.toolVersion,
 		};
 
 		const infrastructure = Layer.mergeAll(

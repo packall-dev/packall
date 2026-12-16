@@ -58,6 +58,7 @@ function commandFlags(input: BundleCommandInput<unknown>) {
 	const { gated, features } = experimentalCatalog(input);
 	const experimental = new Set([...gated, ...invokedExperimental(input)]);
 	const host: ReturnType<typeof make> = make({
+		toolName: input.name,
 		toolVersion: input.toolVersion,
 		default: input.default ?? input.ecosystems[0].id,
 		plugins: input.ecosystems.map(
@@ -108,7 +109,8 @@ export type Parsed = Command.Command.Config.Infer<Flags["flags"] & Flags["mixed"
 
 /**
  * Builds an Effect command from registered engines. Supply the composing
- * application's version for both `--version` and the bundle manifest.
+ * package’s version for `--version`. The manifest and import guide record it
+ * alongside the command name.
  * @since next
  */
 export const makeBundleCommand = <const Input extends BundleCommandInput<unknown>>(
@@ -123,7 +125,7 @@ export const makeBundleCommand = <const Input extends BundleCommandInput<unknown
 	);
 	const diagnostics = Command.annotate(FlagDiagnostics, surface.settings.diagnostics);
 	const metadata = Command.annotate(VisibleFlags, descriptors);
-	const version = Command.annotate(ToolVersion, input.toolVersion);
+	const version = Command.annotate(ToolVersion, surface.host.toolVersion);
 	const handle = (parsed: Parsed) => run<RequirementsOf<Input>>(parsed, input, surface);
 	if (input.default === undefined) {
 		return Command.make(input.name, flags, (parsed) =>

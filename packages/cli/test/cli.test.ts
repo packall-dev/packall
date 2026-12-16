@@ -14,7 +14,7 @@ import * as Stdio from "effect/Stdio";
 import * as Terminal from "effect/Terminal";
 import { describe, expect, it, vi } from "vitest";
 
-import { bundleCommand, bundleCommandInput, cli } from "@packall/cli";
+import { bundleCommand, cli } from "@packall/cli";
 import type { BundleContext, BundleResult, Resolution, ResolvedPackage } from "@packall/core";
 import { makeEcosystems } from "@packall/core";
 import { layerArchiver } from "@packall/core/node";
@@ -43,11 +43,11 @@ import { layerTransport } from "@packall/host/node";
 import type { NpmDist } from "@packall/npm";
 import { NpmEcosystem } from "@packall/npm";
 import type { Npmrc } from "@packall/npm/command";
-import { npmPlugin } from "@packall/npm/command";
+import { npmPlugin, npmbCommand } from "@packall/npm/command";
 import { layerNpmrc } from "@packall/npm/node";
 import type { Transport } from "@packall/plugin";
 import { PypiEcosystem } from "@packall/pypi";
-import { pypiPlugin } from "@packall/pypi/command";
+import { pypiPlugin, pypibCommand } from "@packall/pypi/command";
 import { scriptedTerminal } from "./printed-by.js";
 
 const npm = new NpmEcosystem();
@@ -171,9 +171,24 @@ it.each([
 	expect.soft(stderr).toBe("");
 });
 
-it("reports the version from the public command input", async () => {
-	const { stdout, stderr } = await runCli(["--version"], pipedStdout);
-	expect(stdout).toContain(bundleCommandInput.toolVersion);
+vi.mock("../package.json", () => ({ default: { version: "1.2.3" } }));
+vi.mock("@packall/npm/package.json", async (original) => ({
+	default: { ...(await original<{ default: object }>()).default, version: "2.3.4" },
+}));
+vi.mock("@packall/pypi/package.json", async (original) => ({
+	default: { ...(await original<{ default: object }>()).default, version: "3.4.5" },
+}));
+vi.mock("@packall/core/package.json", () => ({ default: { version: "4.5.6" } }));
+vi.mock("@packall/host/package.json", () => ({ default: { version: "5.6.7" } }));
+
+it.each([
+	["packall v1.2.3", undefined],
+	["packall v1.2.3", bundleCommand],
+	["npmb v2.3.4", npmbCommand],
+	["pypib v3.4.5", pypibCommand],
+] as const)("reports only %s through the public runner", async (expected, command) => {
+	const { stdout, stderr } = await runCli(["--version"], pipedStdout, command);
+	expect(stdout).toBe(expected);
 	expect(stderr).toBe("");
 });
 

@@ -96,7 +96,10 @@ export type BundleResult = {
 
 /** Everything `bundle` needs beyond the user-facing options. */
 export type BundleContext = BundleOptions & {
-	/** Recorded in the manifest so a bundle can be traced to the tool that built it. */
+	/** Producer recorded in the bundle. Defaults to `packall`.
+	 * @since next
+	 */
+	readonly toolName?: string | undefined;
 	readonly toolVersion: string;
 };
 
@@ -359,6 +362,7 @@ function captureBundleContext(input: BundleContext): BundleContext {
 		force: input.force,
 		skipExisting: new Set(input.skipExisting),
 		overwrite: new Set(input.overwrite),
+		toolName: input.toolName,
 		toolVersion: input.toolVersion,
 	} satisfies Record<keyof BundleContext, unknown>;
 }
@@ -847,7 +851,7 @@ function metadataFor(
 ) {
 	const createdAt = new Date();
 	const manifest = projectedManifest(
-		{ registries, toolVersion: options.toolVersion, createdAt },
+		{ registries, toolName: options.toolName, toolVersion: options.toolVersion, createdAt },
 		prepared.report,
 		prepared.manifestOptions,
 		staged,
@@ -867,6 +871,7 @@ function metadataFor(
 		importGuide({
 			sections,
 			createdAt: createdAt.toISOString(),
+			toolName: options.toolName,
 			toolVersion: options.toolVersion,
 		});
 	return { manifest: serializeManifest(manifest), guide, bytes: manifest.totals.bytes };
