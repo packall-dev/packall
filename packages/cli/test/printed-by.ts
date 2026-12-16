@@ -34,8 +34,13 @@ export const key = (name: string): Terminal.UserInput => ({
  * A terminal that is typed `keys`, in order, then closes its input, as a
  * terminal does when the user ends the session.
  */
-const scriptedTerminal = (keys: ReadonlyArray<Terminal.UserInput>, prompts: Array<string>) =>
+export const scriptedTerminal = (
+	keys: ReadonlyArray<Terminal.UserInput>,
+	prompts: Array<string>,
+	onRead?: () => void,
+) =>
 	Effect.gen(function* () {
+		const read = Effect.sync(() => onRead?.());
 		// Each prompt opens its own reader. Keep the remaining keys for the next one.
 		const input = yield* Queue.unbounded<Terminal.UserInput, Cause.Done>();
 		yield* Queue.offerAll(input, keys);
@@ -48,8 +53,8 @@ const scriptedTerminal = (keys: ReadonlyArray<Terminal.UserInput>, prompts: Arra
 				yield* Queue.offer(queue, { columns: 80, rows: 24 });
 				return queue;
 			}),
-			readInput: Effect.succeed(input),
-			readLine: Effect.succeed(""),
+			readInput: Effect.as(read, input),
+			readLine: Effect.as(read, ""),
 			display: (text) => Effect.sync(() => void prompts.push(text)),
 		});
 	});
