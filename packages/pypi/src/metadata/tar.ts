@@ -3,8 +3,6 @@ import * as Effect from "effect/Effect";
 import type { ZipEntry } from "./zip.js";
 import { MAX_ENTRY_BYTES, NO_SUCH_ENTRY } from "./zip.js";
 
-export const INFLATE_FAILURE = "the archive does not inflate";
-
 const BLOCK = 512;
 
 /** The largest GNU long name or PAX header kept, which says what the entry after it is. */
@@ -62,7 +60,7 @@ const piecesOf = (reader: ReadableStreamDefaultReader<Uint8Array>) => {
 				if (pending.length === 0) {
 					const next = yield* Effect.tryPromise({
 						try: () => reader.read(),
-						catch: () => INFLATE_FAILURE,
+						catch: () => "it is not a readable .tar.gz",
 					});
 					if (next.done) return false;
 					pending = next.value;
@@ -203,7 +201,7 @@ const consumeEntry = (
 const findEntries = (
 	pieces: Pieces,
 	matchers: ReadonlyArray<(name: string) => boolean>,
-): Effect.Effect<ReadonlyArray<ZipEntry>, string> => {
+): Effect.Effect<ReadonlyArray<ZipEntry>> => {
 	const state: ScanState = {
 		found: matchers.map(() => undefined),
 		tooLarge: new Set<number>(),
@@ -232,40 +230,20 @@ const findEntries = (
 		return finish(() => unreadable(NO_SUCH_ENTRY));
 	});
 
-	return scan.pipe(
-		Effect.catch((error) =>
-			state.remaining === matchers.length
-				? Effect.fail(error)
-				: Effect.succeed(finish(() => unreadable(error))),
-		),
-	);
+	// A later inflate failure leaves earlier, complete entries usable.
+	return Effect.catch(scan, (error) => Effect.succeed(finish(() => unreadable(error))));
 };
 
 /**
- * Reads the first regular file matching each predicate in `matchers` from
- * `stream` in a single pass, stopping as soon as every predicate has matched
- * or the archive's end marker is reached.
+ * Keeps the first matching regular file up to `MAX_ENTRY_BYTES` for each
+ * predicate. Cancels the stream once all are found or at the end marker.
  */
 export const readTarEntries = (
 	stream: ReadableStream<Uint8Array>,
 	matchers: ReadonlyArray<(name: string) => boolean>,
-): Effect.Effect<ReadonlyArray<ZipEntry>, string> =>
+): Effect.Effect<ReadonlyArray<ZipEntry>> =>
 	Effect.acquireUseRelease(
 		Effect.sync(() => stream.getReader()),
 		(reader) => findEntries(piecesOf(reader), matchers),
 		(reader) => Effect.promise(() => reader.cancel().catch(() => undefined)),
 	);
-
-/**
- * Reads the first regular file of a tar archive whose name `matches`, from
- * `stream` header by header. Only that file's body is kept, and only up to
- * `MAX_ENTRY_BYTES`: every other body is passed over as it arrives. Reading
- * stops at the archive's end marker, and the stream is cancelled there, so
- * nothing after the marker is inflated or held. Fails, with why, where the
- * stream does.
- */
-export const readTarEntry = (
-	stream: ReadableStream<Uint8Array>,
-	matches: (name: string) => boolean,
-): Effect.Effect<ZipEntry, string> =>
-	Effect.map(readTarEntries(stream, [matches]), ([entry]) => entry ?? unreadable(NO_SUCH_ENTRY));

@@ -6,7 +6,7 @@ import * as Stream from "effect/Stream";
 import { buildRequirementsOf } from "../src/metadata/build-system.js";
 import { readCoreMetadata } from "../src/metadata/core-metadata.js";
 import { readPkgInfo, readPyproject, readSdistMetadata } from "../src/metadata/sdist.js";
-import { readTarEntry } from "../src/metadata/tar.js";
+import { readTarEntries } from "../src/metadata/tar.js";
 import type { ByteRange, Slice } from "../src/metadata/zip.js";
 import { readZipEntry } from "../src/metadata/zip.js";
 import { parseRequirement } from "../src/requirement.js";
@@ -309,13 +309,13 @@ describe("readPkgInfo", () => {
 			const entry = yield* readPkgInfo("demo-1.0.tar.gz", sdist);
 			// The whole name, as the USTAR prefix (120) or a PAX record (200, 300)
 			// carries it, read back by the hand-written reader.
-			const named = yield* readTarEntry(
+			const [named] = yield* readTarEntries(
 				new Blob([sdist]).stream().pipeThrough(new DecompressionStream("gzip")),
-				(name) => name === `${"d".repeat(length)}/PKG-INFO`,
+				[(name) => name === `${"d".repeat(length)}/PKG-INFO`],
 			);
 
 			expect.soft(entry._tag === "Found" && entry.bytes.length).toBe(3);
-			expect.soft(named._tag).toBe("Found");
+			expect.soft(named?._tag).toBe("Found");
 		}),
 	);
 
@@ -460,8 +460,33 @@ describe("buildRequirementsOf", () => {
 			expect.soft((yield* readPyproject("demo-1.0.tar.gz", top))._tag).toBe("Found");
 		}),
 	);
+});
 
-	it.effect("reads both PKG-INFO and pyproject.toml in one pass with exact parity", () =>
+describe("readSdistMetadata", () => {
+	it.effect("keeps pyproject.toml if inflation fails before PKG-INFO", () =>
+		Effect.gen(function* () {
+			const tar = yield* tarOf({ "demo/pyproject.toml": 1 });
+			const stream = new ReadableStream<Uint8Array>({
+				start(controller) {
+					controller.enqueue(tar.slice(0, 1024));
+				},
+				pull(controller) {
+					controller.error(new Error("inflate failed"));
+				},
+			});
+			expect(
+				yield* readTarEntries(stream, [
+					(name) => name.endsWith("/PKG-INFO"),
+					(name) => name.endsWith("/pyproject.toml"),
+				]),
+			).toEqual([
+				{ _tag: "Unreadable", reason: "it is not a readable .tar.gz" },
+				{ _tag: "Found", bytes: new Uint8Array(1) },
+			]);
+		}),
+	);
+
+	it.effect("returns the same bytes as reading each file separately", () =>
 		Effect.gen(function* () {
 			const sdist =
 				recorded("cryptography").files.get("cryptography-45.0.7.tar.gz") ??

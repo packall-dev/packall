@@ -1,6 +1,6 @@
 import * as Effect from "effect/Effect";
 
-import { INFLATE_FAILURE, readTarEntries } from "./tar.js";
+import { readTarEntries } from "./tar.js";
 import type { ZipEntry } from "./zip.js";
 import { NO_SUCH_ENTRY, readZipEntry } from "./zip.js";
 
@@ -10,14 +10,7 @@ const PKG_INFO_RE = /^(?:\.\/)?[^/]+\/PKG-INFO$/;
 /** `pyproject.toml` at the top of an sdist, beside its `PKG-INFO`. */
 const PYPROJECT_RE = /^(?:\.\/)?[^/]+\/pyproject\.toml$/;
 
-const BAD_TAR_GZ: ZipEntry = { _tag: "Unreadable", reason: "it is not a readable .tar.gz" };
-
-const normalizeTarGzEntry = (entry: ZipEntry | undefined): ZipEntry => {
-	if (entry === undefined) return { _tag: "Unreadable", reason: NO_SUCH_ENTRY };
-	return entry._tag === "Unreadable" && entry.reason === INFLATE_FAILURE
-		? BAD_TAR_GZ
-		: entry;
-};
+const MISSING: ZipEntry = { _tag: "Unreadable", reason: NO_SUCH_ENTRY };
 
 /** Finds the first entry matching each predicate in a gzipped tar in one pass. */
 const fromTarGz = (
@@ -27,9 +20,6 @@ const fromTarGz = (
 	readTarEntries(
 		new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip")),
 		matchers,
-	).pipe(
-		Effect.map((entries) => entries.map(normalizeTarGzEntry)),
-		Effect.catch(() => Effect.succeed<ReadonlyArray<ZipEntry>>(matchers.map(() => BAD_TAR_GZ))),
 	);
 
 /**
@@ -53,7 +43,7 @@ const readSdistEntries = (
 	return Effect.succeed(matchers.map(() => entry));
 };
 
-/** Finds both `PKG-INFO` and `pyproject.toml` at the top of an sdist in one pass. */
+/** A gzipped tar needs only one inflate stream for both files. */
 export const readSdistMetadata = (
 	filename: string,
 	bytes: Uint8Array<ArrayBuffer>,
@@ -63,10 +53,7 @@ export const readSdistMetadata = (
 			(name) => PKG_INFO_RE.test(name),
 			(name) => PYPROJECT_RE.test(name),
 		]),
-		([pkgInfo, pyproject]) => ({
-			pkgInfo: pkgInfo ?? { _tag: "Unreadable", reason: NO_SUCH_ENTRY },
-			pyproject: pyproject ?? { _tag: "Unreadable", reason: NO_SUCH_ENTRY },
-		}),
+		([pkgInfo = MISSING, pyproject = MISSING]) => ({ pkgInfo, pyproject }),
 	);
 
 /** Finds `PKG-INFO` in an sdist already downloaded. */
@@ -76,7 +63,7 @@ export const readPkgInfo = (
 ): Effect.Effect<ZipEntry> =>
 	Effect.map(
 		readSdistEntries(filename, bytes, [(name) => PKG_INFO_RE.test(name)]),
-		([entry]) => entry ?? { _tag: "Unreadable", reason: NO_SUCH_ENTRY },
+		([entry = MISSING]) => entry,
 	);
 
 /** Finds the `pyproject.toml` at the top of an sdist already downloaded. */
@@ -86,5 +73,5 @@ export const readPyproject = (
 ): Effect.Effect<ZipEntry> =>
 	Effect.map(
 		readSdistEntries(filename, bytes, [(name) => PYPROJECT_RE.test(name)]),
-		([entry]) => entry ?? { _tag: "Unreadable", reason: NO_SUCH_ENTRY },
+		([entry = MISSING]) => entry,
 	);
