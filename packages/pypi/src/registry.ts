@@ -118,6 +118,15 @@ export function indexUrlProblem(value: string) {
 export const normalizeIndex = (index: string): string =>
 	index.endsWith("/") ? index : `${index}/`;
 
+/** PEP 658 appends `.metadata` to the file URL's path, before any query string. */
+const sidecarUrlOf = (raw: string): string => {
+	if (!URL.canParse(raw)) return `${raw}.metadata`;
+	const parsed = new URL(raw);
+	parsed.pathname = `${parsed.pathname}.metadata`;
+	parsed.hash = "";
+	return parsed.href;
+};
+
 /** Which failures are worth another attempt: no answer at all, a 5xx and a 429. */
 const isTransient = (error: BundlerError): boolean => {
 	switch (error._tag) {
@@ -551,7 +560,7 @@ export const make = (
 				const sidecarHashes = sidecars.get(dist.tarball);
 				if (sidecarHashes !== undefined) {
 					const sidecar = yield* fetchBytes(
-						`${url}.metadata`,
+						sidecarUrlOf(url),
 						registry,
 						manifest.name,
 					).pipe(
