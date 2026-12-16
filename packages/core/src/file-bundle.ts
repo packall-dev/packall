@@ -108,6 +108,7 @@ function projectFiles(options: Options, windows: boolean) {
 					layout,
 					count,
 					directory,
+					FILE_REPORT,
 				),
 				directory,
 			};
