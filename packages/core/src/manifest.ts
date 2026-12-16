@@ -6,7 +6,7 @@ import { ecosystemOf, formatSpec } from "./ecosystem/ecosystems.js";
 import { Layout } from "./enums/layout.js";
 import { OutputError } from "./errors.js";
 import type { StagedFile } from "./inventory.js";
-import { bundlePath, nestsByEcosystem } from "./layout.js";
+import { bundlePath, DEFAULT_TOOL_NAME, nestsByEcosystem } from "./layout.js";
 import type { BundleOptions } from "./options.js";
 import { DEFAULT_PLATFORM_THRESHOLD } from "./platform-files.js";
 import type { ProjectedPackage } from "./projection.js";
@@ -57,6 +57,7 @@ export type ManifestEntry = {
 
 export type BundleManifest = {
 	readonly manifestVersion: number;
+	/** The producing command and the version of the package that provides it. */
 	readonly tool: { readonly name: string; readonly version: string };
 	readonly createdAt: string;
 	/**
@@ -276,6 +277,10 @@ export const buildManifest = (input: {
 	readonly options: BundleOptions;
 	/** The registry `registries` names for each ecosystem, by ecosystem id, in order. */
 	readonly registries: ReadonlyMap<string, string>;
+	/** Producer recorded in the bundle. Defaults to `packall`.
+	 * @since next
+	 */
+	readonly toolName?: string | undefined;
 	readonly toolVersion: string;
 	/**
 	 * Bytes on disk, by package key: one number for each of the package's
@@ -285,7 +290,7 @@ export const buildManifest = (input: {
 	readonly createdAt?: Date | undefined;
 }): BundleManifest => {
 	const nested = nestsByEcosystem(input.included);
-	const { options } = input;
+	const { options, registries, toolName, toolVersion, createdAt } = input;
 	const engine = engineOptions(options);
 	const included = input.included.map((pkg) => ({
 		...pkg,
@@ -298,7 +303,7 @@ export const buildManifest = (input: {
 		input.included.map(keyOf),
 	);
 	return assembleManifest(
-		input,
+		{ registries, toolName, toolVersion, createdAt },
 		requests,
 		mergeOptions(input.resolution, options, engine),
 		included,
@@ -312,7 +317,7 @@ export type CheckExtension = (
 
 type ManifestContext = Pick<
 	Parameters<typeof buildManifest>[0],
-	"registries" | "toolVersion" | "createdAt"
+	"registries" | "toolName" | "toolVersion" | "createdAt"
 >;
 
 function manifestRequests(
@@ -412,7 +417,7 @@ const assembleManifest = (
 
 	return {
 		manifestVersion: MANIFEST_VERSION,
-		tool: { name: "packall", version: input.toolVersion },
+		tool: { name: input.toolName ?? DEFAULT_TOOL_NAME, version: input.toolVersion },
 		createdAt: (input.createdAt ?? new Date()).toISOString(),
 		registries: Object.fromEntries(
 			[...input.registries].map(([ecosystem, url]) => [

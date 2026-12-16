@@ -40,6 +40,7 @@ import { prepareManager } from "./manager.js";
 import type { InspectionRequest, Registration, Route } from "./routing.js";
 import { projectRunInputs } from "./run-inputs.js";
 
+type Tool = { readonly toolName: string; readonly toolVersion: string };
 type Storage = FileSystem.FileSystem | Path.Path | Digest.Digest | Archiver;
 type Evaluate = ReturnType<typeof inspection>;
 type Reporter = ReturnType<typeof reporter>;
@@ -345,8 +346,7 @@ const resolveEngines = <R>(
 	selection: Selection<R>,
 	cache: Map<string, Registry.Service>,
 	request: BundleRequest,
-	output: ReturnType<typeof checked>,
-	toolVersion: string,
+	output: ReturnType<typeof checked> & Tool,
 	log: Reporter,
 ) =>
 	Effect.gen(function* () {
@@ -365,7 +365,6 @@ const resolveEngines = <R>(
 			...defaultBundleOptions,
 			...output,
 			ecosystems,
-			toolVersion,
 			registryFallback: harness.registryFallback,
 		};
 		const specs = [...parsed.values()];
@@ -386,7 +385,7 @@ const resolveEngines = <R>(
 function run<R>(
 	entries: readonly Entry<R>[],
 	evaluate: Evaluate,
-	toolVersion: string,
+	tool: Tool,
 	request: BundleRequest,
 ) {
 	const cache = new Map<string, Registry.Service>();
@@ -394,7 +393,7 @@ function run<R>(
 	const log = reporter(onEvent);
 	const pass = (input: BundleRequest, dryRun: boolean, platforms?: PlatformFilter) =>
 		Effect.gen(function* () {
-			const output = checked(input);
+			const output = { ...checked(input), ...tool };
 			const selection = yield* select(entries, input, evaluate, log, dryRun, platforms);
 			const { actual } = selection;
 			const managers: Effect.Success<ReturnType<typeof prepareManager<R>>>[] = [];
@@ -409,7 +408,7 @@ function run<R>(
 				);
 				managers.push(manager);
 			}
-			const engine = yield* resolveEngines(selection, cache, input, output, toolVersion, log);
+			const engine = yield* resolveEngines(selection, cache, input, output, log);
 			log.resolution(engine?.resolution.warnings);
 			const report = {
 				dryRun,
@@ -437,7 +436,7 @@ function run<R>(
 								log.secrets.checks,
 							)
 						: prepareFileBundle(
-								{ ...output, toolVersion, managers, engine },
+								{ ...output, managers, engine },
 								windows,
 								log.secrets.checks,
 							),
@@ -495,7 +494,7 @@ function run<R>(
 export function execution<R>(
 	registrations: readonly Registration[],
 	evaluate: Evaluate,
-	toolVersion: string,
+	tool: Tool,
 ) {
 	// oxlint-disable-next-line typescript/consistent-type-assertions -- Each hook receives only the settings decoded from its own declaration. Erasing the heterogeneous tuple loses that correlation and its service union.
 	const entries = registrations as readonly Entry<R>[];
@@ -508,7 +507,7 @@ export function execution<R>(
 	function bundle(
 		request: BundleRequest,
 	): Effect.Effect<BundleReport, BundleError, Exclude<R, Scope.Scope> | Storage> {
-		return Effect.suspend(() => run(entries, evaluate, toolVersion, request));
+		return Effect.suspend(() => run(entries, evaluate, tool, request));
 	}
 	return bundle;
 }

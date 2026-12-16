@@ -14,6 +14,14 @@ import { createSession } from "../src/features/runner/shell/session";
 import { parseSearch } from "../src/lib/router/search";
 import { registry as npmRegistry } from "./npm-registry";
 
+vi.mock("@packall/cli/package.json", () => ({ default: { version: "1.2.3" } }));
+vi.mock("@packall/npm/package.json", async (original) => ({
+	default: { ...(await original<{ default: object }>()).default, version: "2.3.4" },
+}));
+vi.mock("@packall/pypi/package.json", async (original) => ({
+	default: { ...(await original<{ default: object }>()).default, version: "3.4.5" },
+}));
+
 const HOME = "/home/user";
 
 const restore = (state: CommandState) =>
@@ -185,6 +193,24 @@ describe("the CLI's commands in the terminal", () => {
 	});
 	afterEach(() => {
 		vi.unstubAllGlobals();
+	});
+
+	it.each([
+		["packall", "1.2.3", "tiny"],
+		["npmb", "2.3.4", "tiny"],
+		["pypib", "3.4.5", "demo==1.0"],
+	])("records the same producer as %s --version", async (name, version, spec) => {
+		const run = shell();
+		expect((await run(`${name} --version`)).stdout.trim()).toBe(`${name} v${version}`);
+		expect(requests).toEqual([]);
+		if (name !== "pypib") fetchIndex.mockImplementation(npmRegistry(1000));
+		const result = await run(`${name} ${spec} --layout flat --yes`);
+		expect(result.exitCode).toBe(0);
+		expect(JSON.parse((await run("cat bundle-manifest.json")).stdout).tool).toEqual({
+			name,
+			version,
+		});
+		expect((await run("cat IMPORT.md")).stdout).toContain(` by ${name} ${version}.`);
 	});
 
 	it.each(["packall", "npmb", "pypib"])("runs %s under its own name", async (name) => {

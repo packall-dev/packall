@@ -123,15 +123,14 @@ export function configure(
 			})
 			.pipe(Effect.mapError((error) => explain(error, command, flags)));
 		const { harness } = resolved;
-		const { name: programName } = command;
 		const source = flags.files.get(primary);
 		const config: Config = {
 			...parsed,
 			ecosystem: Option.some(primary),
 			program:
 				command.default === undefined
-					? { name: programName, ecosystem: primary }
-					: { name: programName },
+					? { name: host.toolName, ecosystem: primary }
+					: { name: host.toolName },
 			specs: raw.map((spec, id) => {
 				const route = routes.routes.find((r) => r.id === id);
 				return route && route.spec !== spec ? route.registration + ":" + route.spec : spec;

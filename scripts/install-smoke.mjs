@@ -143,12 +143,11 @@ try {
 				process.stdout.write("packed schema matches packall config schema\n");
 			}
 			const output = run("node", [join(installed, entry), "--version"], project);
-			if (!output.includes(manifest.version)) {
+			if (output !== `${command} v${manifest.version}\n`) {
 				throw new Error(
 					`\`${command} --version\` printed ${JSON.stringify(output)}, expected ${manifest.version}`,
 				);
 			}
-			// `--version` prints the same line under every name; the usage line does not.
 			const help = run("node", [join(installed, entry), "--help"], project);
 			if (!help.includes(`${command} [flags]`)) {
 				throw new Error(

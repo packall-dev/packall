@@ -33,6 +33,8 @@ import { Npmrc, npmbCommand } from "@packall/npm/command";
 import { Transport } from "@packall/plugin";
 import { DEFAULT_INDEX, SIMPLE_JSON } from "@packall/pypi";
 import { pypibCommand } from "@packall/pypi/command";
+import pypiManifest from "@packall/pypi/package.json" with { type: "json" };
+import cli from "../package.json" with { type: "json" };
 import { bundleCommand, bundleCommandInput, flagDescriptors } from "../src/commands.js";
 import { key, streamsOf } from "./printed-by.js";
 
@@ -188,23 +190,46 @@ afterEach(async () => {
 	await rm(dir, { recursive: true, force: true });
 });
 
-/** Every file a run wrote, by name, with the time it was written left out. */
-const written = async (out: string) =>
+const written = async (out: string, producer: string, version: string) =>
 	Object.fromEntries(
 		await Promise.all(
 			(await readdir(out)).map(async (name) => {
 				const content = await readFile(join(out, name), "utf8");
-				return [
-					name,
-					name === "bundle-manifest.json"
-						? JSON.stringify({ ...JSON.parse(content), createdAt: undefined })
-						: content.replace(/^Created \S+/m, "Created"),
-				] as const;
+				if (name === "bundle-manifest.json") {
+					const { tool, createdAt, ...rest } = JSON.parse(content);
+					expect(tool).toEqual({ name: producer, version });
+					expect(createdAt).toEqual(expect.any(String));
+					return [name, rest] as const;
+				}
+				if (name === "IMPORT.md") {
+					const stamp = content.match(/^Created \S+ by (.*)\.$/m);
+					expect(stamp?.[1]).toBe(`${producer} ${version}`);
+					return [name, content.replace(/^Created .*$/m, "")] as const;
+				}
+				return [name, content] as const;
 			}),
 		),
 	);
 
 describe("every command", () => {
+	it("keeps the producing command’s identity after construction", async () => {
+		const input = {
+			name: "mirror",
+			toolVersion: "8.7.6",
+			ecosystems: [bundleCommandInput.ecosystems[0]] as const,
+		};
+		const command = makeBundleCommand(input);
+		input.name = "later";
+		input.toolVersion = "9.0.0";
+		const preview = await run(command, ["ms", "--dry-run"]);
+		expect(preview.stderr).toMatch(/^\s*mirror ms@latest\s*$/m);
+		await run(command, ["ms", "--layout", "flat", "--out", dir]);
+		const files = await written(dir, "mirror", "8.7.6");
+		expect(Object.keys(files)).toEqual(
+			expect.arrayContaining(["IMPORT.md", "bundle-manifest.json"]),
+		);
+	});
+
 	it.each([
 		[
 			"packall",
@@ -286,16 +311,18 @@ describe("every command", () => {
 });
 
 describe("packall -e pypi", () => {
-	it("writes the bundle pypib writes", async () => {
+	it("writes the same bundle as pypib apart from provenance", async () => {
 		const argv = ["demo==1.0", "--layout", "flat"];
 		await run(bundleCommand, ["-e", "pypi", ...argv, "--out", join(dir, "packall")]);
 		await run(pypibCommand, [...argv, "--out", join(dir, "pypib")]);
-		const fromPackall = await written(join(dir, "packall"));
+		const fromPackall = await written(join(dir, "packall"), "packall", cli.version);
 
 		expect
 			.soft(Object.keys(fromPackall).toSorted())
 			.toEqual(["IMPORT.md", "bundle-manifest.json", WHEEL].toSorted());
-		expect.soft(fromPackall).toEqual(await written(join(dir, "pypib")));
+		expect
+			.soft(fromPackall)
+			.toEqual(await written(join(dir, "pypib"), "pypib", pypiManifest.version));
 	});
 
 	it("asks pypi.org, and takes a bare --registry as its index", async () => {
@@ -1470,6 +1497,7 @@ describe("what a script reads from a run", () => {
 			expect.soft(result.stderr).toContain("1 replaced");
 			expect.soft(await readFile(join(out, "IMPORT.md"), "utf8")).toBe("old guide");
 			const manifest = JSON.parse(await readFile(join(out, "bundle-manifest.json"), "utf8"));
+			expect.soft(manifest.tool).toEqual({ name: "packall", version: cli.version });
 			expect.soft(manifest.packages).toHaveLength(1);
 		},
 	);

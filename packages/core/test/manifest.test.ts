@@ -118,6 +118,7 @@ describe("buildManifest — manifest options", () => {
 			packages: [{ ...app, reasons }],
 			options: { ecosystems: rules },
 		});
+		expect(manifest.tool).toEqual({ name: "packall", version: "test" });
 		expect(manifest.requested).toEqual(["app@latest"]);
 		expect(manifest.roots).toEqual([
 			{ spec: "app@latest", versions: ["1.0.0"], packageCount: 1 },
@@ -125,7 +126,7 @@ describe("buildManifest — manifest options", () => {
 		expect(manifest.packages[0]?.reasons).toEqual(["root:app@1.0.0"]);
 	});
 
-	it("keeps the layout and file order when manifestOptions changes the inputs", () => {
+	it("keeps the producer, layout and file order when manifestOptions changes the inputs", () => {
 		let layout: Layout = Layout.Dir;
 		const dists: [PackageDist, PackageDist] = [dist("a.tgz"), dist("b.tgz")];
 		const rules = makeEcosystems(
@@ -150,8 +151,12 @@ describe("buildManifest — manifest options", () => {
 			},
 			registries: new Map([["fake", FAKE]]),
 			sizes: new Map([[keyOf(app), [1, 2]]]),
-			toolVersion: "test",
+			get toolName() {
+				return layout === Layout.Dir ? "mirror" : "later";
+			},
+			toolVersion: "1.2.3",
 		});
+		expect(manifest.tool).toEqual({ name: "mirror", version: "1.2.3" });
 		expect(layout).toBe(Layout.Flat);
 		expect(manifest.options.layout).toBe(Layout.Dir);
 		expect(manifest.packages[0]?.files).toMatchObject([

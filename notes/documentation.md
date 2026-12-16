@@ -2,8 +2,8 @@
 
 ## Versioned editions
 
-Documentation versions belong to packages, never to the site as a whole. Current matching
-package versions are coincidental and must not couple their docs.
+Each package has its own release history. Capture its documentation under its own version,
+even when another package ships on the same day.
 
 - `/docs` holds the unversioned general docs: introduction, getting started, guides,
   troubleshooting, and the website changelog. They describe the workflow shared by the CLI and the
@@ -28,8 +28,9 @@ package versions are coincidental and must not couple their docs.
 - `/docs/npm/versions/<edition>/`, `/docs/pypi/versions/<edition>/`,
   `/docs/host/versions/<edition>/` and `/docs/plugin/versions/<edition>/` own each package's overview and API reference.
 - `/docs/registry-npm/versions/<edition>/` owns the npm backend overview and API reference up
-  to 0.6.0. Its `next` edition says the package is now `@packall/npm`, and its changelog page
-  includes `packages/npm/CHANGELOG.md`, which carries the package's history under the new name.
+  to 0.6.0. Its `next` edition explains the rename to `@packall/npm`. Both changelogs keep
+  the pre-rename history. Each page includes its own package’s `CHANGELOG.md` so an edition’s
+  link targets the right release even when the shim and npm versions differ.
 
 `packageNavigation` removes file-path projection references (`$ref`) from package root folders
 so switching packages opens that package's default edition instead of projecting across
@@ -177,8 +178,9 @@ It does not check the branch's pre mode ([YL-166](https://linear.app/yelev/issue
    including the agreed implementation of the host, plugin SDK, settings and configuration.
    Design alone does not unblock [post-implementation cleanup](https://linear.app/yelev/issue/YL-218).
    Record the implementation revisions and get YL's approval for that pass.
-3. [YL-163](https://linear.app/yelev/issue/YL-163) follows that cleanup. Commands report the composing package’s version.
-   Review the Changesets fixed group before enabling independent releases. Then run
+3. After cleanup, verify [command versions](https://linear.app/yelev/issue/YL-163) with
+   independently versioned packages. Check each command’s `--version` and bundle provenance
+   against the package that installs it. Then run
    the [Gemini review](https://linear.app/yelev/issue/YL-200) and address accepted findings.
 4. Leave the blog, RSS, migration guide and announcement to
    [release preparation](https://linear.app/yelev/issue/YL-106). Use the latest stable
@@ -226,8 +228,10 @@ Only after approval, cut a release branch from `next`. On that branch exit pre m
 (`pnpm exec changeset pre exit`), remove private flags for approved packages with publishing
 ready, and follow [the version procedure](../AGENTS.md#releasing) and
 [edition capture](#releasing-one-packages-complete-next-edition). Merge the release branch
-directly into `main` for one `latest` minor, numbered from the then-current stable release.
-Publish the announcement with the approved release.
+directly into `main` for one release to `latest`. Changesets computes each package’s bump
+from its own version. Review dependent patches too. Packing replaces each `workspace:*`
+with the exact dependency version, so a new dependency version can require a patch even
+when the dependent’s source is unchanged. Publish the announcement with the approved release.
 
 - [PyPI graduation](https://linear.app/yelev/issue/YL-165) waits for all deferrable features,
   no open PyPI correctness bugs and several weeks of use. Remove the gate, notice and badges,

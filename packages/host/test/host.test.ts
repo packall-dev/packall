@@ -198,6 +198,8 @@ describe("Host.make", () => {
 		[{ plugins: [null] }, /Expected \[name/],
 		[{ experimentalPolicy: "off" }, /experimentalPolicy/],
 		[{ override: [["pypi", uv]] }, /Unknown host option "override"/],
+		[{ toolName: "  " }, /tool name/],
+		[{ toolName: null }, /tool name/],
 		[{ toolVersion: "" }, /tool version/],
 	] satisfies Array<[unknown, RegExp]>)(
 		"rejects invalid host input %# before any hook",
