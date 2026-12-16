@@ -284,19 +284,34 @@ export const make = (
 							packageName,
 						});
 
-						const body = yield* response.json.pipe(
+						const text = yield* response.text.pipe(
 							Effect.mapError(
 								(cause): BundlerError =>
-									new RegistryResponseError(url, "response was not valid JSON", {
-										cause,
-									}),
+									new RegistryResponseError(
+										url,
+										"could not read the response body",
+										{ cause },
+									),
 							),
 						);
+
+						const body = yield* Effect.try({
+							try: (): unknown => JSON.parse(text),
+							catch: (cause): BundlerError =>
+								new RegistryResponseError(url, "response was not valid JSON", {
+									status: response.status,
+									cause,
+								}),
+						});
 
 						const parsed = parsePackument(packageName, body);
 						if (parsed === null) {
 							return yield* Effect.fail(
-								new RegistryResponseError(url, "response is not a valid packument"),
+								new RegistryResponseError(
+									url,
+									"response is not a valid packument",
+									{ status: response.status },
+								),
 							);
 						}
 						return parsed;

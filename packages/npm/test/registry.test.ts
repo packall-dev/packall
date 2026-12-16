@@ -1,3 +1,6 @@
+import * as Effect from "effect/Effect";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -9,7 +12,7 @@ import {
 	RegistryUnreachableError,
 } from "@packall/core";
 import { parsePackument } from "../src/packument.js";
-import { encodePackageName, isTransient, tarballUrl } from "../src/registry.js";
+import { encodePackageName, isTransient, make, tarballUrl } from "../src/registry.js";
 import { preflightTimeoutFor } from "../src/timeouts.js";
 import { defined } from "./defined.js";
 
@@ -274,5 +277,100 @@ describe("tarballUrl", () => {
 			"https://proxy.corp/demo/-/demo-1.0.0.tgz",
 		);
 		expect(tarballUrl(manifest, broken, "https://proxy.corp/", false)).toBe("not a url");
+	});
+});
+
+describe("packument retries", () => {
+	const REGISTRY = "https://registry.test/";
+	const VALID_PACKUMENT = JSON.stringify({
+		name: "demo",
+		versions: {
+			"1.0.0": {
+				name: "demo",
+				version: "1.0.0",
+				dist: { tarball: "https://registry.test/demo/-/demo-1.0.0.tgz" },
+			},
+		},
+	});
+	const fastRetry = { maxRetries: 3, baseDelayMs: 0, maxDelayMs: 0 };
+
+	it.each([
+		["non-JSON HTML body", "<html>login required</html>", "response was not valid JSON"],
+		[
+			"non-packument JSON body",
+			'{"error":"not a packument"}',
+			"response is not a valid packument",
+		],
+	])("does not retry a permanent HTTP 200 %s", async (_, body, reason) => {
+		let attempts = 0;
+		const error = await Effect.runPromise(
+			Effect.gen(function* () {
+				const service = yield* make({
+					registries: [{ _tag: "Default", url: REGISTRY }],
+					retry: fastRetry,
+				});
+				return yield* Effect.flip(service.packument("demo", REGISTRY));
+			}).pipe(
+				Effect.provideService(
+					HttpClient.HttpClient,
+					HttpClient.make((request) => {
+						attempts += 1;
+						return Effect.succeed(
+							HttpClientResponse.fromWeb(
+								request,
+								new Response(body, { status: 200 }),
+							),
+						);
+					}),
+				),
+			),
+		);
+
+		expect.soft(attempts).toBe(1);
+		expect.soft(error).toMatchObject({ _tag: "RegistryResponseError", status: 200 });
+		expect.soft(error.message).toContain(reason);
+	});
+
+	it("still retries a midstream body read failure", async () => {
+		let attempts = 0;
+		const packument = await Effect.runPromise(
+			Effect.gen(function* () {
+				const service = yield* make({
+					registries: [{ _tag: "Default", url: REGISTRY }],
+					retry: fastRetry,
+				});
+				return yield* service.packument("demo", REGISTRY);
+			}).pipe(
+				Effect.provideService(
+					HttpClient.HttpClient,
+					HttpClient.make((request) => {
+						attempts += 1;
+						if (attempts === 1) {
+							const broken = new ReadableStream<Uint8Array>({
+								start(controller) {
+									controller.enqueue(new TextEncoder().encode('{"name":"de'));
+									controller.error(new TypeError("terminated"));
+								},
+							});
+							return Effect.succeed(
+								HttpClientResponse.fromWeb(
+									request,
+									new Response(broken, { status: 200 }),
+								),
+							);
+						}
+						return Effect.succeed(
+							HttpClientResponse.fromWeb(
+								request,
+								new Response(VALID_PACKUMENT, { status: 200 }),
+							),
+						);
+					}),
+				),
+			),
+		);
+
+		expect.soft(attempts).toBe(2);
+		expect.soft(Object.keys(packument.versions)).toEqual(["1.0.0"]);
 	});
 });
