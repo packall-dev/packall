@@ -32,6 +32,7 @@ import {
 	bundleLocked,
 	outputEntries,
 	plan,
+	planLocked,
 	prepareResolved,
 	summarize,
 } from "../src/bundle.js";
@@ -39,13 +40,14 @@ import type { BundleContext, BundleResult } from "../src/bundle.js";
 import { makeEcosystems, parseSpec as parseRouted } from "../src/ecosystem/ecosystems.js";
 import { IntegrityError, OutputError } from "../src/errors.js";
 import { prepareFileBundle } from "../src/file-bundle.js";
+import type { BundleManifest } from "../src/manifest.js";
 import { buildManifest, serializeManifest } from "../src/manifest.js";
 import { layerArchiver } from "../src/node/index.js";
 import { defaultBundleOptions, type BundleOptions } from "../src/options.js";
 import * as Progress from "../src/progress.js";
 import { layerRegistries, Registry, type Registries, type PackageDist } from "../src/registry.js";
 import { defined } from "./defined.js";
-import { FakeEcosystem, fakeEcosystems, parseSpec } from "./fake-ecosystem.js";
+import { FakeEcosystem, fakeEcosystems, fakeEcosystemsWith, parseSpec } from "./fake-ecosystem.js";
 import {
 	layerFakeRegistry,
 	layerServing,
@@ -161,6 +163,11 @@ const stagingEntries = (): ReadonlyArray<string> => readdirSync(stagingRoot);
 const entriesOf = async (tarballPath: string): Promise<Array<string>> =>
 	(await readTar(tarballPath)).map((entry) => entry.path).toSorted();
 
+const archiveManifest = async (path: string): Promise<BundleManifest> => {
+	const entry = (await readTar(path)).find((file) => file.path === "bundle-manifest.json");
+	return JSON.parse(new TextDecoder().decode(defined(entry).bytes));
+};
+
 const packedTarballs = async (archive: string) =>
 	(await readTar(archive))
 		.flatMap(({ type, path, bytes }) => (path.endsWith(".tgz") ? [{ type, path, bytes }] : []))
@@ -194,6 +201,48 @@ describe("bundle — per-spec layout (the default)", () => {
 			.map((artifact) => artifact.path.split(/[/\\]/).pop())
 			.toSorted();
 		expect(names).toEqual(["app@1.0.0.tgz", "app@2.0.0.tgz"]);
+	});
+
+	it("records only the environments that selected each per-spec version and registration", async () => {
+		const environments = ["future", "current", "legacy"];
+		const ecosystems = makeEcosystems(new FakeEcosystem("fake", { environments }), [
+			new FakeEcosystem("shelved", { environments }),
+		]);
+		const result = await runBundle(
+			[
+				"app@*",
+				"app@1.0.0 if current",
+				"app@1.0.0 if legacy",
+				"shelved:app@1.0.0 if future",
+				"other@1.0.0 if future",
+			],
+			{ ecosystems },
+			{},
+			{
+				app: { "1.0.0": {}, "2.0.0": { environments: ["future", "current"] } },
+				other: { "1.0.0": { dependencies: { app: "1.0.0" } } },
+			},
+		);
+
+		expect(result.resolution.roots[0]?.environments).toEqual(environments);
+		expect(result.artifacts.map(({ spec }) => spec)).toEqual([
+			"app@*",
+			"app@*",
+			"shelved:app@1.0.0 if future",
+			"other@1.0.0 if future",
+		]);
+		const archives = [
+			["app@1.0.0.tgz", "fakeEnvironments", ["current", "legacy"]],
+			["app@2.0.0.tgz", "fakeEnvironments", ["future", "current"]],
+			["shelved+app@1.0.0.tgz", "shelvedEnvironments", ["future"]],
+		] as const;
+		await Promise.all(
+			archives.map(async ([file, key, expected]) => {
+				const manifest = await archiveManifest(join(workDir, "out", file));
+				expect.soft(manifest.roots[0]?.environments).toEqual(expected);
+				expect.soft(manifest.options[key]).toEqual(expected);
+			}),
+		);
 	});
 
 	// A root is a *spec*, and several specs can name one package: `app`,
@@ -1445,6 +1494,133 @@ describe("bundle — output directory safety", () => {
 		);
 		return { resolution, options, storage, outDir };
 	}
+
+	it.each(["spec", "lock"])(
+		"excludes transitive environments from a locked root with the %s first",
+		async (first) => {
+			const { options, storage, outDir } = await preparedFlat();
+			const all = ["future", "current", "legacy"];
+			const context: BundleContext = {
+				...options,
+				layout: "per-spec",
+				ecosystems: fakeEcosystemsWith({ environments: all }),
+			};
+			const tree = lockedTree({
+				roots: [
+					{ prod: "app@1.0.0", specifier: "*" },
+					{ prod: "lib@1.0.0", specifier: "*" },
+				],
+				packages: { "app@1.0.0": ["lib@1.0.0"], "lib@1.0.0": [] },
+			});
+			const [app, lib] = tree.roots;
+			const lock = {
+				...tree,
+				roots: [defined(app), { ...defined(lib), requirement: "in:legacy@1.0.0" }],
+			};
+			const spec = "lib@1.0.0 if current";
+			const resolution = await Effect.runPromise(
+				planLocked(lock, { ...context, specs: [parseSpec(spec)] }).pipe(
+					Effect.provide(storage),
+				),
+			);
+			expect(resolution.packages.find((pkg) => pkg.name === "lib")?.environments).toEqual(
+				all,
+			);
+			expect(resolution.roots.map((root) => root.environments)).toEqual([
+				["current"],
+				undefined,
+				undefined,
+			]);
+			const roots = first === "lock" ? resolution.roots.toReversed() : resolution.roots;
+			const prepared = prepareResolved({ ...resolution, roots }, context);
+			await Effect.runPromise(prepared.write.pipe(Effect.provide(storage)));
+			const manifest = await archiveManifest(join(outDir, "lib@1.0.0.tgz"));
+			expect(manifest.requested).toEqual([first === "lock" ? "lib@1.0.0" : spec]);
+			expect(manifest.roots[0]?.environments).toEqual(["current", "legacy"]);
+			expect(manifest.options["fakeEnvironments"]).toEqual(["current", "legacy"]);
+		},
+	);
+
+	it.each([
+		["shared", "restricted"],
+		["copied", "restricted"],
+		["shared", "unrestricted"],
+		["copied", "unrestricted"],
+	])(
+		"keeps both occurrences of a %s, %s pin but counts each environment once",
+		async (identity, scope) => {
+			const { options, storage, outDir } = await preparedFlat();
+			const all = ["current", "legacy"];
+			const context: BundleContext = {
+				...options,
+				layout: "per-spec",
+				ecosystems: fakeEcosystemsWith({ environments: all }),
+			};
+			const tree = lockedTree({
+				roots: [{ prod: "lib@1.0.0", specifier: "*" }],
+				packages: { "lib@1.0.0": ["util@1.0.0"], "util@1.0.0": [] },
+			});
+			const root = defined(tree.roots[0]);
+			const restricted = scope === "restricted";
+			const pin = restricted ? { ...root, requirement: "in:current@1.0.0" } : root;
+			const lock = { ...tree, roots: [pin, identity === "shared" ? pin : { ...pin }] };
+			const spec = "lib@1.0.0 if current";
+			const resolution = await Effect.runPromise(
+				planLocked(lock, { ...context, specs: [parseSpec(spec)] }).pipe(
+					Effect.provide(storage),
+				),
+			);
+			expect(resolution.roots.map((request) => request.spec.raw)).toEqual([
+				spec,
+				"lib@1.0.0",
+				"lib@1.0.0",
+			]);
+			for (const request of resolution.roots) {
+				expect(request.closure).toEqual(["fake:lib@1.0.0", "fake:util@1.0.0"]);
+			}
+			const prepared = prepareResolved(resolution, context);
+			await Effect.runPromise(prepared.write.pipe(Effect.provide(storage)));
+			const manifest = await archiveManifest(join(outDir, "lib@1.0.0.tgz"));
+			expect(manifest.requested).toEqual([spec]);
+			expect(manifest.roots).toEqual([
+				{
+					spec,
+					versions: ["1.0.0"],
+					packageCount: 2,
+					...(restricted ? { environments: ["current"] } : {}),
+				},
+			]);
+			expect(manifest.options["fakeEnvironments"]).toEqual(restricted ? ["current"] : all);
+		},
+	);
+
+	it.each([
+		[["legacy"], undefined],
+		[undefined, ["legacy"]],
+	] as const)(
+		"keeps a per-spec target unrestricted when its roots name %j and %j",
+		async (first, second) => {
+			const { resolution, options, storage, outDir } = await preparedFlat();
+			const root = defined(resolution.roots[0]);
+			const roots = [
+				{ ...root, environments: first },
+				{ ...root, environments: second },
+			];
+			const all = ["current", "legacy"];
+			const prepared = prepareResolved(
+				{ ...resolution, roots },
+				{
+					...options,
+					layout: "per-spec",
+					ecosystems: fakeEcosystemsWith({ environments: all }),
+				},
+			);
+			await Effect.runPromise(prepared.write.pipe(Effect.provide(storage)));
+			const manifest = await archiveManifest(join(outDir, "app@1.0.0.tgz"));
+			expect(manifest.roots[0]).not.toHaveProperty("environments");
+			expect(manifest.options["fakeEnvironments"]).toEqual(all);
+		},
+	);
 
 	describe.each(["plain", "non-enumerable", "inherited"])("%s context flags", (shape) => {
 		it("prepares a dry run without staging or publishing", async () => {

@@ -19,7 +19,7 @@ import type {
 	ResolvedPackage,
 	RootResolution,
 } from "./resolve.js";
-import { answerKey, keyOf, recordResolved, resolveBeside } from "./resolve.js";
+import { answerKey, keptByVersion, keyOf, recordResolved, resolveBeside } from "./resolve.js";
 import type { PackageSpec } from "./spec.js";
 
 // Locked resolution asks for no features. An ecosystem whose edges depend on
@@ -154,7 +154,7 @@ const resolvePins = (
 		};
 
 		const rootResolutions: Array<RootResolution> = [];
-		const environments = reachedIn(lock, roots, manifests, ecosystem);
+		const reached = reachedIn(lock, roots, manifests, ecosystem);
 
 		for (const root of roots) {
 			const key = lockedKey(root.name, root.version);
@@ -170,7 +170,7 @@ const resolvePins = (
 			// A root is narrowed by platform as an edge is: the ecosystem decides
 			// with the root and the package it pins.
 			if (!includes(ecosystem, manifests, root)) continue;
-			if (environments !== undefined && !environments.has(key)) continue;
+			if (reached !== undefined && !reached.roots.has(root)) continue;
 
 			const closure = walkLocked({
 				lock,
@@ -180,7 +180,7 @@ const resolvePins = (
 				display: ecosystems,
 				rootSpec: formatSpec(spec, ecosystems),
 				resolved,
-				environments,
+				environments: reached?.packages,
 				addWarning,
 			});
 
@@ -191,6 +191,7 @@ const resolvePins = (
 				closures: new Map([[root.version, closure]]),
 				closure,
 				edge: root,
+				...reached?.selection(root),
 			});
 		}
 
@@ -555,39 +556,58 @@ const walkLocked = (input: {
 	return [...closure];
 };
 
+const recordEnvironment = <Key>(held: Map<Key, string[]>, key: Key, environment: string) => {
+	const names = held.get(key);
+	if (names === undefined) held.set(key, [environment]);
+	else names.push(environment);
+};
+
 /**
- * By lockfile key, the environments in which `roots` reach each package,
- * following in each only the edges that can hold there. A package no one
- * environment reaches has no entry, and the walk leaves it out. `undefined`
- * where the ecosystem has one environment for all.
+ * Track each root edge separately from the packages it reaches. A package
+ * can also be reached through another root in a different environment.
+ * Returns `undefined` where the ecosystem has one environment for all.
  */
 const reachedIn = (
 	lock: LockedTree,
 	roots: ReadonlyArray<LockedRoot>,
 	manifests: ReadonlyMap<string, LockedManifest>,
 	ecosystem: Ecosystem,
-): ReadonlyMap<string, ReadonlyArray<string>> | undefined => {
+) => {
 	const all = ecosystem.environments();
 	const named = all.flatMap((environment) => environment ?? []);
 	if (named.length < all.length) return undefined;
 	const reached = new Map<string, Array<string>>();
+	const direct = new Map<LockedRoot, Array<string>>();
+	// Repeated references still produce separate roots, but share one edge's selection.
+	const distinctRoots = [...new Set(roots)];
 	for (const environment of named) {
 		const follows = (edge: LockedEdge) =>
 			ecosystem.followsEdge(edge, LOCKED_FEATURES, environment) &&
 			includes(ecosystem, manifests, edge);
 		const seen = new Set<string>();
-		const queue = roots.filter(follows).map((root) => lockedKey(root.name, root.version));
+		const queue = distinctRoots.filter(follows).map((root) => {
+			recordEnvironment(direct, root, environment);
+			return lockedKey(root.name, root.version);
+		});
 		while (queue.length > 0) {
 			const key = queue.pop();
 			if (key === undefined || seen.has(key)) continue;
 			seen.add(key);
-			reached.set(key, [...(reached.get(key) ?? []), environment]);
+			recordEnvironment(reached, key, environment);
 			for (const edge of lock.packages.get(key)?.dependencies ?? []) {
 				if (follows(edge)) queue.push(lockedKey(edge.name, edge.version));
 			}
 		}
 	}
-	return reached;
+	return {
+		packages: reached,
+		roots: direct,
+		selection(root: LockedRoot) {
+			const held = direct.get(root);
+			if (held === undefined || held.length === named.length) return undefined;
+			return { [keptByVersion]: new Map([[root.version, held]]) };
+		},
+	};
 };
 
 /** Whether the ecosystem keeps the package a locked edge pins, for the run's platforms. */
