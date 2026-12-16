@@ -23,7 +23,7 @@ import { Phase } from "./enums/phase.js";
 import type { BundlerError } from "./errors.js";
 import { OutputError } from "./errors.js";
 import type { StagedFile, Inventory } from "./inventory.js";
-import { planInventories } from "./inventory.js";
+import { captureDistributions, planInventories } from "./inventory.js";
 import type { PlacedGuideSection } from "./layout.js";
 import {
 	bundlePath,
@@ -395,7 +395,7 @@ export const bundleResolved = (
 				dryRun: options.dryRun,
 			};
 		}
-		return yield* Effect.scoped(runBundle(resolution, options, outputPlan));
+		return yield* Effect.scoped(runBundle(options, outputPlan));
 	});
 
 /**
@@ -502,6 +502,7 @@ type OutputView = {
 };
 
 type OutputPlan = {
+	readonly resolution: Resolution;
 	readonly otherReport?: string;
 	readonly inventories: readonly Inventory[];
 	readonly views: readonly OutputView[];
@@ -590,11 +591,8 @@ const archiveFor = (
 	return planned.file;
 };
 
-const projectBundle = (
-	resolution: Resolution,
-	options: BundleContext,
-	windows: boolean,
-): OutputPlan => {
+const projectBundle = (input: Resolution, options: BundleContext, windows: boolean): OutputPlan => {
+	const resolution = captureDistributions(input);
 	const inventories = planInventories(resolution, options.ecosystems);
 	const projections = projectInventories(inventories, options.layout, true);
 	const index = indexPackages(resolution);
@@ -641,7 +639,7 @@ const projectBundle = (
 		});
 	}
 	assertDistinctOutputs(outputs, options);
-	return { inventories, views, outputs };
+	return { resolution, inventories, views, outputs };
 };
 
 function guardDestinations(projected: OutputPlan, options: BundleContext): OutputPlan {
@@ -691,19 +689,19 @@ export function prepareResolved(
 	const write =
 		options.dryRun || keepsMetadata(options, MANIFEST_FILE) || !output.views.length
 			? Effect.succeed([])
-			: Effect.scoped(runBundle(resolution, options, output, checks)).pipe(
+			: Effect.scoped(runBundle(options, output, checks)).pipe(
 					Effect.map(({ artifacts }) => artifacts.map(({ path }) => path)),
 				);
 	return { files, write };
 }
 
 const runBundle = (
-	resolution: Resolution,
 	options: BundleContext,
 	outputPlan: OutputPlan,
 	checks?: OutputChecks,
 ): Effect.Effect<BundleResult, BundlerError | PlatformError, BundleEnv | Scope> =>
 	Effect.gen(function* () {
+		const { resolution } = outputPlan;
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
 		// A bad option in the last archive must stop the run before the first download.

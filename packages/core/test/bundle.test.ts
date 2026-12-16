@@ -5,6 +5,7 @@
  * behaviours: leaving debris in the working directory, hanging on a dead
  * network, and producing a bundle whose contents nobody can audit.
  */
+import { createHash } from "node:crypto";
 import {
 	existsSync,
 	mkdirSync,
@@ -106,6 +107,19 @@ const layerFileSystem = Layer.effect(
 	),
 ).pipe(Layer.provide(NodeServices.layer));
 
+const bundleStorage = (
+	registries: Layer.Layer<Registries>,
+	progress: Layer.Layer<Progress.Progress> = Progress.layerSilent,
+) =>
+	Layer.mergeAll(
+		registries,
+		progress,
+		layerArchiver,
+		NodeServices.layer,
+		NodeCrypto.layerDigest,
+		layerFileSystem,
+	);
+
 const bundleWithRegistries = (
 	specs: ReadonlyArray<string>,
 	overrides: Partial<BundleOptions>,
@@ -123,19 +137,13 @@ const bundleWithRegistries = (
 	// No cast on the way out: if a service is missing, that has to be a compile
 	// error here rather than a failure at run time.
 	const parsed = specs.map((raw) => Result.getOrThrow(parseRouted(raw, options.ecosystems)));
-	return bundle(parsed, options).pipe(
-		Effect.provide(
-			Layer.mergeAll(
-				registries,
-				progress,
-				layerArchiver,
-				NodeServices.layer,
-				NodeCrypto.layerDigest,
-				layerFileSystem,
-			),
-		),
-	);
+	return bundle(parsed, options).pipe(Effect.provide(bundleStorage(registries, progress)));
 };
+
+const writeResolved = (api: string, resolution: Resolution, context: BundleContext) =>
+	api === "direct"
+		? Effect.asVoid(bundleResolved(resolution, context))
+		: Effect.asVoid(prepareResolved(resolution, context).write);
 
 const bundleEffect = (
 	specs: ReadonlyArray<string>,
@@ -1287,6 +1295,87 @@ describe("bundle — a package with several files", () => {
 	const readManifest = (): Record<string, any> =>
 		JSON.parse(readFileSync(join(workDir, "out", "bundle-manifest.json"), "utf8"));
 
+	async function twoFiles() {
+		const registry = { kit: { "1.0.0": { files: pair } } };
+		const { resolution } = await runBundle(["kit@1.0.0"], { dryRun: true }, {}, registry);
+		const kit = defined(resolution.packages[0]);
+		const [a, b] = kit.manifest.dists;
+		const dists: [PackageDist, PackageDist] = [a, defined(b)];
+		const manifest = { ...kit.manifest, dists };
+		const outDir = join(workDir, "out");
+		const options = {
+			...defaultBundleOptions,
+			toolVersion: "test",
+			layout: Layout.Dir,
+			outDir,
+			ecosystems: fakeEcosystems,
+		};
+		const storage = bundleStorage(layerFakeRegistry(registry));
+		return {
+			options,
+			storage,
+			dists,
+			resolution: { ...resolution, packages: [{ ...kit, manifest }] },
+		};
+	}
+
+	function checkPair(outDir: string) {
+		for (const { filename, content } of pair) {
+			expect.soft(readFileSync(join(outDir, "kit", filename), "utf8")).toBe(content);
+		}
+	}
+
+	it.each(["direct", "prepared"])(
+		"keeps %s file identities when manifestOptions reverses dists",
+		async (api) => {
+			const { resolution, options, storage, dists } = await twoFiles();
+			const adapter = Object.assign(new FakeEcosystem("fake"), {
+				manifestOptions() {
+					dists.reverse();
+					return {};
+				},
+			});
+			const context = { ...options, ecosystems: makeEcosystems(adapter) };
+			const write = writeResolved(api, resolution, context);
+			await Effect.runPromise(write.pipe(Effect.provide(storage)));
+			checkPair(options.outDir);
+			const manifest = readManifest();
+			expect(manifest.options.integrityVerified).toBe(true);
+			expect(manifest.packages[0].files).toEqual(
+				pair.map(({ filename, content }) => ({
+					filename,
+					path: `kit/${filename}`,
+					url: `https://fake.registry.test/kit/${filename}`,
+					bytes: content.length,
+					fakeChecksums: [
+						`sha512:${createHash("sha512").update(content).digest("base64")}`,
+					],
+				})),
+			);
+		},
+	);
+
+	it("keeps file report paths paired with verified bytes when dists reverse after preparation", async () => {
+		const { resolution, options, storage, dists } = await twoFiles();
+		const prepared = prepareFileBundle({
+			...options,
+			managers: [],
+			engine: { resolution, ecosystems: fakeEcosystems, requestIds: [0] },
+		});
+		dists.reverse();
+		await Effect.runPromise(prepared.write.pipe(Effect.provide(storage)));
+		checkPair(options.outDir);
+		const report = JSON.parse(readFileSync(join(options.outDir, "bundle-files.json"), "utf8"));
+		expect(report.files).toEqual(
+			pair.map(({ filename, content }) => ({
+				registration: "fake",
+				path: `kit/${filename}`,
+				bytes: content.length,
+				verified: true,
+			})),
+		);
+	});
+
 	it("downloads both files of one version and places them at their manifest paths", async () => {
 		const { service, log } = makeFakeRegistry({ kit: { "1.0.0": { files: pair } } });
 		await Effect.runPromise(
@@ -1508,14 +1597,20 @@ function contextWithFlags(options: BundleContext, shape: string): BundleContext 
 	return Object.assign(new Flags(), rest);
 }
 
-function withWrongChecksum(resolution: Resolution) {
-	const wrong = {
-		algorithm: "sha256",
-		encoding: "hex",
-		digest: "00".repeat(32),
-	} as const;
+const wrongChecksum = () => ({
+	algorithm: "sha256",
+	encoding: "hex" as const,
+	digest: "00".repeat(32),
+});
+
+function withWrongChecksum(resolution: Resolution, readHashes = () => [wrongChecksum()]) {
 	const first = defined(resolution.packages[0]);
-	const dist = { ...first.manifest.dists[0], hashes: [wrong] };
+	const dist = {
+		...first.manifest.dists[0],
+		get hashes() {
+			return readHashes();
+		},
+	};
 	const manifest = { ...first.manifest, dists: [dist] as const };
 	return {
 		...resolution,
@@ -1535,16 +1630,76 @@ describe("bundle — output directory safety", () => {
 		};
 		const { resolution } = await runBundle(["app@1.0.0"], { ...options, dryRun: true });
 		mkdirSync(outDir, { recursive: true });
-		const storage = Layer.mergeAll(
-			layerFakeRegistry(catalog),
-			Progress.layerSilent,
-			layerArchiver,
-			NodeServices.layer,
-			NodeCrypto.layerDigest,
-			layerFileSystem,
-		);
+		const storage = bundleStorage(layerFakeRegistry(catalog));
 		return { resolution, options, storage, outDir };
 	}
+
+	it("preserves non-enumerable registry evidence when capturing distributions", async () => {
+		const { options, resolution, storage } = await preparedFlat();
+		const app = defined(resolution.packages[0]);
+		Object.defineProperty(resolution, "roots", { enumerable: false });
+		Object.defineProperty(app, "registry", { enumerable: false });
+		Object.defineProperty(app.manifest, "name", { enumerable: false });
+		Object.defineProperty(app.manifest.dists[0], "hashes", { enumerable: false });
+		const result = await Effect.runPromise(
+			bundleResolved(resolution, options).pipe(Effect.provide(storage)),
+		);
+		expect(result.unverified).toEqual([]);
+		expect(result.resolution.packages[0]).toMatchObject({
+			registry: app.registry,
+			manifest: { name: app.manifest.name },
+		});
+	});
+
+	describe.each(["direct", "prepared"])("%s checksum verification", (api) => {
+		it.each(["control", "getter", "array", "digest"])(
+			"rejects the projected SHA-256 after manifestOptions runs (%s)",
+			async (change) => {
+				const { options, resolution, storage, outDir } = await preparedFlat();
+				const hash = wrongChecksum();
+				const expected = `sha256-${hash.digest}`;
+				let hashes = [hash];
+				const corrupt = withWrongChecksum(resolution, () => hashes);
+				const adapter = Object.assign(new FakeEcosystem("fake"), {
+					manifestOptions() {
+						if (change === "getter") hashes = [];
+						if (change === "array") hashes.length = 0;
+						if (change === "digest") hash.digest = "ff".repeat(32);
+						return {};
+					},
+				});
+				const context = { ...options, ecosystems: makeEcosystems(adapter) };
+				const write = writeResolved(api, corrupt, context);
+				await expect(
+					Effect.runPromise(write.pipe(Effect.provide(storage))),
+				).rejects.toMatchObject({
+					_tag: "IntegrityError",
+					expected,
+				});
+				expect(stagingEntries()).toEqual([]);
+				expect(readdirSync(outDir)).toEqual([]);
+			},
+		);
+	});
+
+	it("keeps the planned checksum when an engine file report is written later", async () => {
+		const { options, resolution, storage, outDir } = await preparedFlat();
+		const hashes = [wrongChecksum()];
+		const prepared = prepareFileBundle({
+			...options,
+			managers: [],
+			engine: {
+				resolution: withWrongChecksum(resolution, () => hashes),
+				ecosystems: fakeEcosystems,
+				requestIds: [0],
+			},
+		});
+		hashes.length = 0;
+		await expect(
+			Effect.runPromise(prepared.write.pipe(Effect.provide(storage))),
+		).rejects.toThrow(IntegrityError);
+		expect(readdirSync(outDir)).toEqual([]);
+	});
 
 	it.each(["skipExisting", "overwrite"])(
 		"keeps archive collision checks when manifestOptions changes %s",

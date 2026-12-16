@@ -121,10 +121,10 @@ const withoutCredentials = (url: string): string => {
 
 /** The size threshold the run measured against, as `options.platformThreshold` records it. */
 const thresholdOption = (
-	options: BundleOptions,
+	threshold: BundleOptions["platformThreshold"],
 ): BundleManifest["options"]["platformThreshold"] => ({
-	mb: options.platformThreshold ?? DEFAULT_PLATFORM_THRESHOLD,
-	source: options.platformThreshold === undefined ? "default" : "explicit",
+	mb: threshold ?? DEFAULT_PLATFORM_THRESHOLD,
+	source: threshold === undefined ? "default" : "explicit",
 });
 
 /** Renders a package's reasons into short, greppable strings. */
@@ -148,18 +148,26 @@ const environmentsOf = (
 	return all.filter((environment) => environment !== undefined && held.has(environment));
 };
 
+const engineOptions = (options: BundleOptions) => ({
+	layout: options.layout,
+	platformThreshold: thresholdOption(options.platformThreshold),
+	allVersions: options.allVersions,
+	includePrerelease: options.includePrerelease,
+	integrityVerified: options.verifyIntegrity,
+});
+
 export const manifestOptions = (
 	resolution: Resolution,
 	options: BundleOptions,
 	checkExtension?: CheckExtension,
-): BundleManifest["options"] => {
-	const engine = {
-		layout: options.layout,
-		platformThreshold: thresholdOption(options),
-		allVersions: options.allVersions,
-		includePrerelease: options.includePrerelease,
-		integrityVerified: options.verifyIntegrity,
-	};
+) => mergeOptions(resolution, options, engineOptions(options), checkExtension);
+
+function mergeOptions(
+	resolution: Resolution,
+	options: BundleOptions,
+	engine: ReturnType<typeof engineOptions>,
+	checkExtension?: CheckExtension,
+): BundleManifest["options"] {
 	const ids = new Set(resolution.roots.map((root) => root.ecosystem));
 	const { default: fallback } = options.ecosystems;
 	const entries = new Map<string, unknown>();
@@ -190,7 +198,7 @@ export const manifestOptions = (
 	}
 	const { layout, ...rest } = engine;
 	return { layout, ...Object.fromEntries(entries), ...rest };
-};
+}
 
 /** The keys of a file that the engine writes, whatever an ecosystem's `manifestEntry` returns. */
 const ENGINE_FILE_KEYS: ReadonlySet<string> = new Set(["filename", "path", "url", "bytes"]);
@@ -277,21 +285,14 @@ export const buildManifest = (input: {
 	readonly createdAt?: Date | undefined;
 }): BundleManifest => {
 	const nested = nestsByEcosystem(input.included);
-	return assembleManifest(
-		input,
-		manifestOptions(input.resolution, input.options),
-		input.included.map((pkg) => ({
-			...pkg,
-			id: keyOf(pkg),
-			files: filesOf(
-				pkg,
-				input.options.layout,
-				input.options.ecosystems,
-				nested,
-				input.sizes.get(keyOf(pkg)),
-			),
-		})),
-	);
+	const { options } = input;
+	const engine = engineOptions(options);
+	const included = input.included.map((pkg) => ({
+		...pkg,
+		id: keyOf(pkg),
+		files: filesOf(pkg, engine.layout, options.ecosystems, nested, input.sizes.get(keyOf(pkg))),
+	}));
+	return assembleManifest(input, mergeOptions(input.resolution, options, engine), included);
 };
 
 export type CheckExtension = (

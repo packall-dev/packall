@@ -100,6 +100,41 @@ const adapter = (id: string, fields: Readonly<Record<string, unknown>>) =>
 	Object.assign(new FakeEcosystem(id), { manifestOptions: () => fields });
 
 describe("buildManifest — manifest options", () => {
+	it("keeps the layout and file order when manifestOptions changes the inputs", () => {
+		let layout: Layout = Layout.Dir;
+		const dists: [PackageDist, PackageDist] = [dist("a.tgz"), dist("b.tgz")];
+		const rules = makeEcosystems(
+			Object.assign(new FakeEcosystem("fake"), {
+				manifestOptions() {
+					layout = Layout.Flat;
+					dists.reverse();
+					return {};
+				},
+			}),
+		);
+		const app = pkg("fake", "app", FAKE);
+		const packages = [{ ...app, manifest: { ...app.manifest, dists } }];
+		const manifest = buildManifest({
+			resolution: { roots: [root("app", packages)], packages, warnings: [] },
+			included: packages,
+			options: {
+				...options({ ecosystems: rules }),
+				get layout() {
+					return layout;
+				},
+			},
+			registries: new Map([["fake", FAKE]]),
+			sizes: new Map([[keyOf(app), [1, 2]]]),
+			toolVersion: "test",
+		});
+		expect(layout).toBe(Layout.Flat);
+		expect(manifest.options.layout).toBe(Layout.Dir);
+		expect(manifest.packages[0]?.files).toMatchObject([
+			{ path: "app/a.tgz", bytes: 1 },
+			{ path: "app/b.tgz", bytes: 2 },
+		]);
+	});
+
 	it.each([
 		"layout",
 		"platformThreshold",
