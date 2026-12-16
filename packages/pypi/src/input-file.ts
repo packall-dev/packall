@@ -68,7 +68,7 @@ const readToml = (filePath: string, content: string): Record<string, unknown> | 
 /**
  * The files a requirements file includes with `-r` and `-c`, as written, and
  * none for JSON or TOML documents unless every line is a single-line quoted
- * requirements option assignment with an include (such as `-r="base.txt"`).
+ * requirements option assignment (such as `-r="base.txt"`).
  * The content decides, not the name, since a file `-r` names is requirements
  * text whatever it is called.
  */

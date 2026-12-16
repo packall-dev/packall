@@ -2,5 +2,5 @@
 "@packall/pypi": patch
 ---
 
-Each `--python` range in `pypib` and `parsePythonTargets` covers up to 50 release series; wider
-ranges or endpoints outside safe integers are rejected with guidance naming the 50-series limit.
+Each range in `pypib --python` and `parsePythonTargets` accepts up to 50 release series with
+safe integer endpoints. The command explains the limit when it rejects a range.

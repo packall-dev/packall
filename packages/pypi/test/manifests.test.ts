@@ -877,8 +877,23 @@ describe("public readInputFile preloading", () => {
 			.toEqual(["app/requirements.txt", "app/nested.toml", "app/pins.txt", "app/leaf.txt"]);
 	});
 
+	it("reads quoted includes and constraints with spaces after the equals sign", async () => {
+		const { result, touched } = await readFromMemory("requirements.txt", {
+			"requirements.txt": '--requirement= "base.txt"\n--constraint= "pins.txt"\n',
+			"base.txt": '-r= "leaf.txt"\n',
+			"leaf.txt": "requests\n",
+			"pins.txt": "urllib3<2\n",
+		});
+		expect.soft(touched).toEqual(["requirements.txt", "base.txt", "pins.txt", "leaf.txt"]);
+		expect(settingsOf(Result.getOrThrow(result).settings)?.constraints).toEqual(["urllib3<2"]);
+	});
+
 	it.each([
 		["unknown table and multiline string", '[example]\nnote = """\n-r docs/example.txt\n"""\n'],
+		[
+			"comment ending in a backslash",
+			'--format="text" # C:\\tools\\\nnote = """\n-r="docs/example.txt"\n# """\n',
+		],
 		["spaced triple-quoted assignment", '-r= """example.txt"""\n'],
 		["non-string TOML value", "-r=123\n"],
 	])("does not read includes from unrelated valid TOML (%s)", async (_, content) => {
