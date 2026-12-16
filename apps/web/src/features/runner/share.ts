@@ -204,7 +204,7 @@ const Text = Schema.String.check(Schema.isMinLength(1));
 
 type Reader = (raw: ReadonlyArray<string>) => FlagValue | undefined;
 
-const readWith = <A extends FlagValue>(schema: Schema.Codec<A, string>): Reader => {
+const readWith = <A extends FlagValue>(schema: Schema.Decoder<A>): Reader => {
 	const decode = Schema.decodeUnknownOption(schema);
 
 	// The last occurrence wins, as the last of two identical flags does.

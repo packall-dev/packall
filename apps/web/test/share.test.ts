@@ -218,19 +218,13 @@ describe("a parameter is checked against the flag it names", () => {
 		expect(fromSearch({ layout: "sideways" }).values.layout).toBeUndefined();
 	});
 
-	it("refuses a number that is not one, or is not whole", () => {
-		expect.soft(fromSearch({ timeout: "soon" }).values.timeout).toBe(defaultValues.timeout);
-		expect.soft(fromSearch({ timeout: "1.5" }).values.timeout).toBe(defaultValues.timeout);
-		expect.soft(fromSearch({ timeout: "" }).values.timeout).toBe(defaultValues.timeout);
-		expect.soft(fromSearch({ timeout: " " }).values.timeout).toBe(defaultValues.timeout);
-		expect.soft(fromSearch({ timeout: "0x10" }).values.timeout).toBe(defaultValues.timeout);
-		expect.soft(fromSearch({ timeout: "1e3" }).values.timeout).toBe(1000);
-		expect
-			.soft(fromSearch({ concurrency: "" }).values.concurrency)
-			.toBe(defaultValues.concurrency);
-		expect.soft(fromSearch({ "max-versions": "" }).values.maxVersions).toBeUndefined();
-		expect.soft(fromSearch({ retries: "0" }).values.retries).toBe(0);
-		expect.soft(fromSearch({ timeout: "30000" }).values.timeout).toBe(30_000);
+	it.each(["soon", "1.5", "", " ", "0x10"])("ignores invalid integer %j", (value) => {
+		const state = fromSearch({ timeout: value, concurrency: value, "max-versions": value });
+		expect(state).toEqual(stateOf([]));
+	});
+
+	it("keeps decimal integers", () => {
+		expect(fromSearch({ timeout: "30000" }).values.timeout).toBe(30_000);
 	});
 
 	it("costs the parameter rather than the command", () => {
@@ -402,11 +396,19 @@ const opened = async (href: string) => {
 };
 
 describe("a link opened in the router", () => {
-	it("restores CLI integers and drops empty or fractional values", async () => {
-		const location = await opened("/?timeout=1e3&concurrency=1.0&retries=0&max-versions=&depth=1.5");
+	it("restores CLI integers and drops malformed values from a hand-edited link", async () => {
+		const location = await opened(
+			"/?spec=demo&timeout=1e3&concurrency=1.0&retries=0&max-versions=&layout-threshold=1.5&platform-threshold=0x10",
+		);
 		const search = validateSearch(location.search);
-		expect.soft(search).toEqual({timeout: "1000", concurrency: "1", retries: "0"});
-		expect(toArgv(fromSearch(search))).toEqual(toArgv(stateOf([], {timeout: 1000, concurrency: 1, retries: 0})));
+		expect
+			.soft(search)
+			.toEqual({ spec: ["demo"], timeout: "1000", concurrency: "1", retries: "0" });
+		const state = fromSearch(search);
+		expect
+			.soft(toArgv(state))
+			.toEqual(toArgv(stateOf(["demo"], { timeout: 1000, concurrency: 1, retries: 0 })));
+		expect(restore(state)).toEqual(state);
 	});
 
 	it.each([
