@@ -129,8 +129,8 @@ packages/npm           npm. The npm-protocol backend, which implements core's
 packages/pypi          PyPI. The Simple API backend, PyPI's Ecosystem, its
                        command plugin and the pypib command.
 packages/registry-npm  compatibility exports of @packall/npm and its /node entry.
-packages/plugin        the service contracts a host supplies to every plugin,
-                       such as Transport. Imports no host.
+packages/plugin        plugin definitions, settings and the Transport service
+                       contract. Plugins can use them without importing the host.
 packages/host          plugin registration, configuration, command parsing and runtime adapters.
 packages/cli           packall, the command built from every ecosystem.
 apps/web               the docs site and the browser runner — `packall` compiled
