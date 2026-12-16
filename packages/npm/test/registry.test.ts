@@ -1,7 +1,6 @@
 import * as Effect from "effect/Effect";
-import * as HttpClient from "effect/http/HttpClient";
-import * as HttpClientResponse from "effect/http/HttpClientResponse";
-import { describe, expect, it } from "vitest";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import { describe, expect, it, vi } from "vitest";
 
 import {
 	AuthenticationError,
@@ -280,97 +279,60 @@ describe("tarballUrl", () => {
 	});
 });
 
-describe("packument retries", () => {
-	const REGISTRY = "https://registry.test/";
-	const VALID_PACKUMENT = JSON.stringify({
-		name: "demo",
-		versions: {
-			"1.0.0": {
-				name: "demo",
-				version: "1.0.0",
-				dist: { tarball: "https://registry.test/demo/-/demo-1.0.0.tgz" },
+const interrupted = () =>
+	new Response(
+		new ReadableStream<Uint8Array>({
+			start(controller) {
+				controller.enqueue(new TextEncoder().encode('{"name":"de'));
 			},
-		},
-	});
-	const fastRetry = { maxRetries: 3, baseDelayMs: 0, maxDelayMs: 0 };
+			pull(controller) {
+				controller.error(new TypeError("terminated"));
+			},
+		}),
+	);
 
+const fetchPackument = (fetch: typeof globalThis.fetch) =>
+	make({ retry: { maxRetries: 3, baseDelayMs: 0, maxDelayMs: 0 } }).pipe(
+		Effect.flatMap((registry) => registry.packument("demo", "https://registry.test/")),
+		Effect.provide(FetchHttpClient.layer),
+		Effect.provideService(FetchHttpClient.Fetch, fetch),
+	);
+
+describe("packument retries", () => {
 	it.each([
-		["non-JSON HTML body", "<html>login required</html>", "response was not valid JSON"],
-		[
-			"non-packument JSON body",
-			'{"error":"not a packument"}',
-			"response is not a valid packument",
-		],
-	])("does not retry a permanent HTTP 200 %s", async (_, body, reason) => {
-		let attempts = 0;
-		const error = await Effect.runPromise(
-			Effect.gen(function* () {
-				const service = yield* make({
-					registries: [{ _tag: "Default", url: REGISTRY }],
-					retry: fastRetry,
-				});
-				return yield* Effect.flip(service.packument("demo", REGISTRY));
-			}).pipe(
-				Effect.provideService(
-					HttpClient.HttpClient,
-					HttpClient.make((request) => {
-						attempts += 1;
-						return Effect.succeed(
-							HttpClientResponse.fromWeb(
-								request,
-								new Response(body, { status: 200 }),
-							),
-						);
-					}),
-				),
-			),
-		);
+		["HTML", "<html>login required</html>", "response was not valid JSON"],
+		["empty body", "", "response was not valid JSON"],
+		["unrelated JSON", '{"error":"not a packument"}', "response is not a valid packument"],
+	])("does not retry a complete HTTP 200 response with %s", async (_, body, reason) => {
+		const fetch = vi.fn<typeof globalThis.fetch>(() => Promise.resolve(new Response(body)));
+		const error = await Effect.runPromise(Effect.flip(fetchPackument(fetch)));
 
-		expect.soft(attempts).toBe(1);
+		expect.soft(fetch).toHaveBeenCalledTimes(1);
 		expect.soft(error).toMatchObject({ _tag: "RegistryResponseError", status: 200 });
 		expect.soft(error.message).toContain(reason);
 	});
 
-	it("still retries a midstream body read failure", async () => {
-		let attempts = 0;
-		const packument = await Effect.runPromise(
-			Effect.gen(function* () {
-				const service = yield* make({
-					registries: [{ _tag: "Default", url: REGISTRY }],
-					retry: fastRetry,
-				});
-				return yield* service.packument("demo", REGISTRY);
-			}).pipe(
-				Effect.provideService(
-					HttpClient.HttpClient,
-					HttpClient.make((request) => {
-						attempts += 1;
-						if (attempts === 1) {
-							const broken = new ReadableStream<Uint8Array>({
-								start(controller) {
-									controller.enqueue(new TextEncoder().encode('{"name":"de'));
-									controller.error(new TypeError("terminated"));
-								},
-							});
-							return Effect.succeed(
-								HttpClientResponse.fromWeb(
-									request,
-									new Response(broken, { status: 200 }),
-								),
-							);
-						}
-						return Effect.succeed(
-							HttpClientResponse.fromWeb(
-								request,
-								new Response(VALID_PACKUMENT, { status: 200 }),
-							),
-						);
-					}),
-				),
-			),
-		);
+	it.each([
+		["an interrupted body", interrupted],
+		["HTTP 429", () => new Response(null, { status: 429 })],
+		["HTTP 503", () => new Response(null, { status: 503 })],
+	] as const)("recovers after %s", async (_, first) => {
+		const fetch = vi
+			.fn<typeof globalThis.fetch>()
+			.mockResolvedValueOnce(first())
+			.mockResolvedValueOnce(
+				Response.json({
+					name: "demo",
+					versions: {
+						"1.0.0": {
+							dist: { tarball: "https://registry.test/demo/-/demo-1.0.0.tgz" },
+						},
+					},
+				}),
+			);
+		const packument = await Effect.runPromise(fetchPackument(fetch));
 
-		expect.soft(attempts).toBe(2);
+		expect.soft(fetch).toHaveBeenCalledTimes(2);
 		expect.soft(Object.keys(packument.versions)).toEqual(["1.0.0"]);
 	});
 });

@@ -284,6 +284,7 @@ export const make = (
 							packageName,
 						});
 
+						// Only a complete body makes a malformed response permanent.
 						const text = yield* response.text.pipe(
 							Effect.mapError(
 								(cause): BundlerError =>

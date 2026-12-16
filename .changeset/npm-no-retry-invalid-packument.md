@@ -3,6 +3,5 @@
 "@packall/npm": patch
 ---
 
-Permanent HTTP 200 npm registry responses that are not valid JSON or not a valid packument now
-fail immediately without backoff retries, while midstream response-body read errors continue to
-retry.
+When an npm registry returns a complete HTTP 200 response with invalid package metadata,
+the request now fails on the first attempt. Interrupted metadata downloads still retry.
