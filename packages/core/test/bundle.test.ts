@@ -1542,6 +1542,59 @@ describe("bundle — output directory safety", () => {
 	);
 
 	it.each([
+		["shared", "restricted"],
+		["copied", "restricted"],
+		["shared", "unrestricted"],
+		["copied", "unrestricted"],
+	])(
+		"keeps both occurrences of a %s, %s pin but counts each environment once",
+		async (identity, scope) => {
+			const { options, storage, outDir } = await preparedFlat();
+			const all = ["current", "legacy"];
+			const context: BundleContext = {
+				...options,
+				layout: "per-spec",
+				ecosystems: fakeEcosystemsWith({ environments: all }),
+			};
+			const tree = lockedTree({
+				roots: [{ prod: "lib@1.0.0", specifier: "*" }],
+				packages: { "lib@1.0.0": ["util@1.0.0"], "util@1.0.0": [] },
+			});
+			const root = defined(tree.roots[0]);
+			const restricted = scope === "restricted";
+			const pin = restricted ? { ...root, requirement: "in:current@1.0.0" } : root;
+			const lock = { ...tree, roots: [pin, identity === "shared" ? pin : { ...pin }] };
+			const spec = "lib@1.0.0 if current";
+			const resolution = await Effect.runPromise(
+				planLocked(lock, { ...context, specs: [parseSpec(spec)] }).pipe(
+					Effect.provide(storage),
+				),
+			);
+			expect(resolution.roots.map((request) => request.spec.raw)).toEqual([
+				spec,
+				"lib@1.0.0",
+				"lib@1.0.0",
+			]);
+			for (const request of resolution.roots) {
+				expect(request.closure).toEqual(["fake:lib@1.0.0", "fake:util@1.0.0"]);
+			}
+			const prepared = prepareResolved(resolution, context);
+			await Effect.runPromise(prepared.write.pipe(Effect.provide(storage)));
+			const manifest = await archiveManifest(join(outDir, "lib@1.0.0.tgz"));
+			expect(manifest.requested).toEqual([spec]);
+			expect(manifest.roots).toEqual([
+				{
+					spec,
+					versions: ["1.0.0"],
+					packageCount: 2,
+					...(restricted ? { environments: ["current"] } : {}),
+				},
+			]);
+			expect(manifest.options["fakeEnvironments"]).toEqual(restricted ? ["current"] : all);
+		},
+	);
+
+	it.each([
 		[["legacy"], undefined],
 		[undefined, ["legacy"]],
 	] as const)(

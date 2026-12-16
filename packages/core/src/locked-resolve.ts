@@ -578,12 +578,14 @@ const reachedIn = (
 	if (named.length < all.length) return undefined;
 	const reached = new Map<string, Array<string>>();
 	const direct = new Map<LockedRoot, Array<string>>();
+	// Repeated references still produce separate roots, but share one edge's selection.
+	const distinctRoots = [...new Set(roots)];
 	for (const environment of named) {
 		const follows = (edge: LockedEdge) =>
 			ecosystem.followsEdge(edge, LOCKED_FEATURES, environment) &&
 			includes(ecosystem, manifests, edge);
 		const seen = new Set<string>();
-		const queue = roots.filter(follows).map((root) => {
+		const queue = distinctRoots.filter(follows).map((root) => {
 			recordEnvironment(direct, root, environment);
 			return lockedKey(root.name, root.version);
 		});
