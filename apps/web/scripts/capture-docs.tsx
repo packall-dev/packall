@@ -122,8 +122,32 @@ function prepareCapture(webRoot: string, pkg: string) {
 	if (existsSync(target)) {
 		throw new Error(`Refusing to overwrite ${pkg}/versions/${version}`);
 	}
+	// The compatibility package has only a rename notice in next.
+	if (pkg !== "registry-npm" && !existsSync(join(source, "api/index.mdx"))) {
+		throw new Error(`Missing generated API for ${pkg}. Run docs:gen before capture.`);
+	}
 	const released = releasedDefaultsFromDisk(webRoot);
 	return { source, target, version, released };
+}
+
+function checkApiHistory(file: string, text: string) {
+	const prose = text.replace(/^```.*?^```[ \t]*\r?$/gms, "");
+	for (const section of prose.split(/(?=^#{3,4} )/m)) {
+		const heading = /^### (.+)/.exec(section)?.[1];
+		if (heading && !/^\*\*Since\*\*/m.test(section)) {
+			throw new Error(
+				`Missing API history in ${file} for ${heading}. Run docs:gen before capture.`,
+			);
+		}
+		for (const [, label] of section.matchAll(/^(?:- )?\*\*Since\*\*[ \t]*([^\r\n]*)/gm)) {
+			const version = label?.split(" — ")[0]?.trim();
+			if (!version || !SEMVER_RE.test(version)) {
+				throw new Error(
+					`Unresolved API history in ${file} for ${heading ?? "entry"}: ${label}. Resolve @since before capture.`,
+				);
+			}
+		}
+	}
 }
 
 function captureConfigSchema(webRoot: string, version: string) {
@@ -183,6 +207,7 @@ export function captureDocs(webRoot: string, pkg: string): string {
 		if (/<Flags\b|<include\b/.test(text)) {
 			throw new Error(`Unfrozen live content: ${normalized}`);
 		}
+		if (normalized.startsWith("api/")) checkApiHistory(`${pkg}/${normalized}`, text);
 		text = rewriteVersionLinks(text, pkg, version, released);
 		return { relative: normalized, data: Buffer.from(text) };
 	});

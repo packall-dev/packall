@@ -3,8 +3,10 @@ import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { getJSDocTags, SyntaxKind } from "typescript/unstable/ast";
+import { getJSDocTags, getTextOfJSDocComment, SyntaxKind } from "typescript/unstable/ast";
 import { API, NodeBuilderFlags, SignatureKind, SymbolFlags } from "typescript/unstable/sync";
+
+import { apiHistory } from "./api-history.mjs";
 
 const webRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = path.resolve(webRoot, "../..");
@@ -207,7 +209,7 @@ export function collect(api, projectPath, entry) {
 
 	return checker
 		.getExportsOfModule(moduleSymbol)
-		.flatMap((exported) => entriesOf(checker, exported, exported.name))
+		.flatMap((exported) => entriesOf(checker, exported, exported.name, sourceFile.path))
 		.toSorted((left, right) => left.name.localeCompare(right.name));
 }
 
@@ -224,13 +226,18 @@ function resolved(checker, exported) {
  * whole, it is one `typeof import(…)` that names a path on the machine the
  * reference was generated on.
  */
-function entriesOf(checker, exported, name) {
+function entriesOf(checker, exported, name, entryPath) {
 	const symbol = resolved(checker, exported);
 	if (
 		(symbol.flags & SymbolFlags.ValueModule) === 0 ||
 		(symbol.flags & SymbolFlags.Class) !== 0
 	) {
-		return [describe(checker, exported, name)];
+		// Only tags written at this entry point date the public name.
+		const declaredSince = exported.declarations
+			.filter((handle) => handle.path === entryPath)
+			.map((handle) => sinceTag(handle.resolve()))
+			.find((label) => label !== undefined);
+		return [describe(checker, symbol, name, declaredSince)];
 	}
 	return checker
 		.getExportsOfModule(symbol)
@@ -238,9 +245,7 @@ function entriesOf(checker, exported, name) {
 }
 
 /** One exported name, listed as `name`. */
-function describe(checker, exported, name) {
-	const symbol = resolved(checker, exported);
-
+function describe(checker, symbol, name, declaredSince) {
 	const isType = (symbol.flags & typeFlags) !== 0;
 	const isValue = (symbol.flags & SymbolFlags.Value) !== 0;
 	const isClass = (symbol.flags & SymbolFlags.Class) !== 0;
@@ -250,14 +255,80 @@ function describe(checker, exported, name) {
 
 	return {
 		name,
+		declaredSince,
 		kind: kindOf(checker, symbol),
 		documentation: checker.getDocumentationCommentOfSymbol(symbol),
 		tags: checker.getJsDocTagsOfSymbol(symbol),
+		fields: publicFields(symbol),
 		signature: isClass
 			? classSignature(checker, symbol, name)
 			: signatureOf(name, symbol, declared, value),
 		members: isClass ? nestedTypes(checker, symbol, name) : [],
 	};
+}
+
+function sinceTag(declaration) {
+	if (!declaration) return undefined;
+	const tag = getJSDocTags(declaration).find((item) => item.tagName.text === "since");
+	return tag && (getTextOfJSDocComment(tag.comment)?.trim() || "next");
+}
+
+// Read each public declaration separately. A private setter's tags can be
+// attached to the same symbol as a public getter.
+function publicFields(symbol) {
+	const fields = new Map();
+	for (const handle of symbol.declarations) {
+		for (const [name, member] of declaredFields(handle.resolve())) {
+			fields.set(name, sinceTag(member) ?? fields.get(name));
+		}
+	}
+	return fields;
+}
+
+function fieldSource(node) {
+	switch (node.kind) {
+		case SyntaxKind.TypeAliasDeclaration:
+		case SyntaxKind.ParenthesizedType:
+			return node.type;
+		case SyntaxKind.VariableDeclaration:
+			return node.initializer;
+		case SyntaxKind.AsExpression:
+		case SyntaxKind.SatisfiesExpression:
+			return node.expression;
+		default:
+			return node;
+	}
+}
+
+// Follow inline shapes only. Named types have their own export history.
+function* declaredFields(node, prefix = "") {
+	if (!node) return;
+	const source = fieldSource(node);
+	if (source !== node) {
+		yield* declaredFields(source, prefix);
+	} else if (node.kind === SyntaxKind.UnionType || node.kind === SyntaxKind.IntersectionType) {
+		for (const part of node.types) yield* declaredFields(part, prefix);
+	} else if (node.kind === SyntaxKind.TypeReference) {
+		if (["Array", "ReadonlyArray"].includes(node.typeName.text)) {
+			yield* declaredFields(node.typeArguments?.[0], `${prefix.slice(0, -1)}[].`);
+		}
+	} else {
+		yield* shapeFields(node, prefix);
+	}
+}
+
+function* shapeFields(node, prefix) {
+	for (const parameter of node.parameters ?? []) {
+		yield* declaredFields(parameter.type, `${prefix}${parameter.name.text}.`);
+	}
+	const members = node.members ?? node.properties ?? [];
+	for (const member of members.filter(isPublicDeclaration)) {
+		if (member.kind === SyntaxKind.Constructor) yield* declaredFields(member, prefix);
+		if (!member.name?.text) continue;
+		const name = prefix + member.name.text;
+		yield [name, member];
+		yield* declaredFields(member.type, `${name}.`);
+	}
 }
 
 // The checker prints the type body. Constraints and defaults belong to the declaration.
@@ -443,6 +514,8 @@ function nestedTypes(checker, symbol, name) {
 		const qualifiedName = `${name}.${member.name}`;
 		members.push({
 			name: qualifiedName,
+			tags: checker.getJsDocTagsOfSymbol(member),
+			fields: publicFields(member),
 			documentation: checker.getDocumentationCommentOfSymbol(member),
 			signature: `type ${aliasName(qualifiedName, member)} = ${stringifyDeclared(checker, member) ?? "unknown"}`,
 		});
@@ -451,7 +524,7 @@ function nestedTypes(checker, symbol, name) {
 	return members;
 }
 
-function renderPage(page, specifier, entries) {
+export function renderPage(page, specifier, entries) {
 	const parts = [
 		"---",
 		// Quoted because a package title starts with `@`, which YAML reserves.
@@ -472,32 +545,54 @@ function renderPage(page, specifier, entries) {
 		if (matching.length === 0) continue;
 
 		parts.push(`## ${section.heading}`, "");
-		for (const entry of matching) parts.push(renderEntry(entry));
+		for (const entry of matching) parts.push(renderEntry(specifier, entry));
 	}
 
 	return `${parts.join("\n").trimEnd()}\n`;
 }
 
-function renderEntry(entry) {
-	const parts = [`### ${entry.name}`, ""];
-
+function renderDeclaration(heading, entry, since) {
+	const parts = [`${heading} ${entry.name}`, ""];
 	const documentation = entry.documentation.trim();
 	if (documentation.length > 0) parts.push(escape(documentation), "");
-
 	if (entry.signature.length > 0) parts.push("```ts", wrap(entry.signature), "```", "");
+	if (since) parts.push(`**Since** ${escape(since)}`, "");
+	return parts;
+}
 
+function renderEntry(specifier, entry) {
+	const { since, members } = apiHistory(specifier, entry.name, entry.declaredSince);
+	const parts = renderDeclaration("###", entry, since);
+	parts.push(...renderAdditions(entry, members, since));
 	for (const tag of entry.tags) parts.push(...renderTag(tag));
 
 	for (const member of entry.members) {
-		parts.push(`#### ${member.name}`, "");
-
-		const memberDocumentation = member.documentation.trim();
-		if (memberDocumentation.length > 0) parts.push(escape(memberDocumentation), "");
-
-		parts.push("```ts", wrap(member.signature), "```", "");
+		const key = member.name.slice(entry.name.length + 1);
+		const tag = member.tags.find((item) => item.name === "since");
+		const label =
+			members.get(key) ?? memberLabel(since, tag && (tagText(tag).trim() || "next"));
+		parts.push(
+			...renderDeclaration("####", member, label),
+			...renderAdditions(member, apiHistory(specifier, member.name).members, label ?? since),
+		);
 	}
 
 	return parts.join("\n");
+}
+
+// A new import can re-export a declaration whose members already shipped elsewhere.
+function memberLabel(since, tag) {
+	return since === "next" && tag !== "next" ? undefined : tag;
+}
+
+function renderAdditions(entry, history, since) {
+	const parts = [];
+	for (const [name, tag] of entry.fields) {
+		const version = history.get(name) ?? memberLabel(since, tag);
+		if (version) parts.push(`- **Since** ${escape(version)} — \`${name}\``);
+	}
+	if (parts.length > 0) parts.push("");
+	return parts;
 }
 
 /** The tags worth surfacing; the rest are notes to whoever maintains the source. */
@@ -510,9 +605,7 @@ function renderTag(tag) {
 	if (tag.name === "deprecated") {
 		return [`<Callout type="warn">Deprecated. ${escape(text)}</Callout>`, ""];
 	}
-	if (tag.name === "since" || tag.name === "see") {
-		return [`**${tag.name === "since" ? "Since" : "See"}** ${escape(text)}`, ""];
-	}
+	if (tag.name === "see") return [`**See** ${escape(text)}`, ""];
 
 	return [];
 }

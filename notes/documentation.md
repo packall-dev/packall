@@ -78,11 +78,17 @@ Flags come from `@packall/cli`’s composition of shared and plugin descriptors,
 versions from manifests, and changelogs from Changesets. Semver snapshots record flags,
 includes, and resolved `versions/next` links at release time instead of reading live source.
 
-`docs:gen` validates manifests and subpath descriptions for all packages and regenerates
-`content/docs/<package>/versions/next/api/` via TypeScript 7 for every package with a
-`versions/next/meta.json`. Those `versions/next/api/` directories are gitignored; authored
+`docs:gen` validates manifests and subpath descriptions and regenerates
+`content/docs/<package>/versions/next/api/` via TypeScript 7 for each configured package with a
+`versions/next/meta.json`. The `registry-npm` shim keeps only its rename notice in `next`.
+Those `versions/next/api/` directories are gitignored. Authored
 `versions/next` pages and released semver snapshots under `versions/<semver>/` are committed.
 A new subpath needs a description in `apps/web/scripts/api-reference.mjs`, or `docs:gen` fails.
+
+`apps/web/scripts/api-history.mjs` records first releases by import path and exported name.
+A shared declaration can reach different packages or subpaths in different releases. Check the
+published tarball's exports and declarations for that path, including aliases. Members inherit
+their owner's date unless they shipped later. An unreleased export defaults to `next`.
 
 ## Discovery files
 
@@ -117,14 +123,16 @@ time, and numbered `versions/[0-9]*/**` directories are excluded from `.oxfmtrc.
    Cross-package links from `versions/next/` point at `/docs/<other>/versions/next...` (or
    `/docs/<other>/changelog`) until release capture pins them. Follow `CONTRIBUTING.md`'s
    changeset and version rules so the package's `package.json` holds the target exact semver.
-2. Run `pnpm exec turbo run docs:gen --filter=@packall/web` in the release checkout to refresh
+2. Record the package's new exports and later members under their first release in
+   `api-history.mjs` and resolve its `@since next` tags. Leave other packages' dates alone.
+   Run `pnpm exec turbo run docs:gen --filter=@packall/web` in the release checkout to refresh
    `content/docs/<package>/versions/next/api/`.
 3. Run `pnpm --filter @packall/web exec tsx scripts/capture-docs.tsx <package>`. It copies
    `content/docs/<package>/versions/next` to `content/docs/<package>/versions/<semver>`, freezes
    `<include>` and `<Flags />`, pins `/docs/<pkg>/versions/next` links (requiring released
    editions for any cross-package `versions/next` target), sets the changelog anchor link in
    `meta.json`, and refuses to overwrite an existing version directory. `versions/next` stays
-   editable for ongoing work.
+   editable for ongoing work. Unresolved API labels stop capture before schema or edition writes.
 4. For `cli`, capture also copies the built `packages/cli/packall.config.schema.json` into
    `apps/web/public/schemas/<exact-cli-version>/config.json`. It refuses different bytes at
    an existing version. Only a new highest stable CLI release advances

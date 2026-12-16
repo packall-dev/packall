@@ -126,6 +126,59 @@ it("captures versions/next to manifest semver, freezes Flags/includes, pins next
 	expect(() => captureDocs(web, "cli")).toThrow("Refusing to overwrite");
 });
 
+it.each([
+	["index.mdx", "**Since** next"],
+	["node.mdx", "#### Registry.Service\n\n**Since** next"],
+	["node.mdx", "**Since** 0.1.0\n\n- **Since** next — `metadata`"],
+	["index.mdx", "**Since** @next"],
+])("rejects unresolved history in %s before any schema or edition writes (%s)", (file, content) => {
+	const { web, next } = fixture();
+	put(join(next, "api", file), content);
+	expect(() => captureDocs(web, "cli")).toThrow(`Unresolved API history in cli/api/${file}`);
+	expect(existsSync(join(web, "public/schemas"))).toBe(false);
+	expect(existsSync(join(web, "content/docs/cli/versions/1.7.0"))).toBe(false);
+});
+
+it("checks only the captured package's API labels and ignores examples", () => {
+	const { web, next } = fixture();
+	put(join(web, "content/docs/core/versions/next/api/index.mdx"), "**Since** next");
+	put(join(next, "guide.mdx"), "**Since** next");
+	put(
+		join(next, "api/index.mdx"),
+		"### cli\n\n**Since** 0.0.1\n\n- **Since** 0.2.0 — `options`\n\n```md\n**Since** next\n```\n",
+	);
+	expect(captureDocs(web, "cli")).toBe("1.7.0");
+});
+
+it.each(["", "#### descriptors.Options\n\n**Since** 0.2.0\n"])(
+	"rejects entries missing their own history even with nested labels (%s)",
+	(nested) => {
+		const { web, next } = fixture();
+		put(
+			join(next, "api/index.mdx"),
+			`### cli\n\n**Since** 0.0.1\n\n### descriptors\n${nested}`,
+		);
+		expect(() => captureDocs(web, "cli")).toThrow(
+			"Missing API history in cli/api/index.mdx for descriptors",
+		);
+		expect(existsSync(join(web, "public/schemas"))).toBe(false);
+		expect(existsSync(join(web, "content/docs/cli/versions/1.7.0"))).toBe(false);
+	},
+);
+
+it("requires a generated API before capture except for the rename-only shim", () => {
+	const { web, next } = fixture();
+	rmSync(join(next, "api/index.mdx"));
+	expect(() => captureDocs(web, "cli")).toThrow("Missing generated API for cli");
+	expect(existsSync(join(web, "public/schemas"))).toBe(false);
+	put(
+		resolve(web, "../../packages/registry-npm/package.json"),
+		JSON.stringify({ version: "1.7.0" }),
+	);
+	put(join(web, "content/docs/registry-npm/versions/next/meta.json"), "{}");
+	expect(captureDocs(web, "registry-npm")).toBe("1.7.0");
+});
+
 it("rejects capture when a cross-package versions/next link targets an unreleased package", () => {
 	const { web, next } = fixture();
 	put(
