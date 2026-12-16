@@ -16,8 +16,12 @@ Import the shared helpers, including `Config`, `collectInput`, `announcePlatform
   `@packall/npm/command`. `sharedFlagsFor` omits `--optional`, `--peer`, `--npmrc` and
   `--rewrite-tarball-host`.
 - Replace `specsArgument` with `specsArgumentFor(specsDescriptorFor([npmPlugin]))` for npm.
-- `collectInput(config, interactive, ecosystems, help)` now needs the run's ecosystems and
-  their help, default first. Specs can accompany a lockfile, so `specsWithLockfileError` is gone.
+- `collectInput(config, interactive, ecosystems, help)` now needs `Path`, the run's ecosystems
+  and their help, default first. Specs can accompany a lockfile, so `specsWithLockfileError` is gone.
+- When building `Config` by hand, supply `specFile` (empty list when unused), `ecosystem`,
+  `platformThreshold` and `registryFallback`. Replace the optional registry URL with a list
+  of strings. Use `all=URL` for the old override across scopes. Move `optional`, `peer`,
+  `npmrc` and `rewriteTarballHost` into the resolved settings under `ecosystemFlags.npm`.
 
 `@packall/cli/node` is gone. Import `layerTransport` and `layerTty` from `@packall/host/node`, and
 `layerNpmrc` from `@packall/npm/node`. Custom Node hosts must also provide Effect's `Digest`
@@ -27,5 +31,6 @@ Rebuild custom layers with the new service keys.
 
 - Import `Tty` from `@packall/host/cli`. Its key changed from `@packall/cli/Tty` to `@packall/host/Tty`.
 - Import `Transport` from `@packall/plugin`. Its key changed from `@packall/cli/Transport` to `@packall/plugin/Transport`.
+  A custom transport must set `readsEveryHeader` to indicate whether it can read all response headers.
 - Import `Npmrc` from `@packall/npm/command`. Its key changed from `@packall/cli/Npmrc` to `@packall/npm/Npmrc`.
   Import the `LoadedNpmrc` type from `@packall/npm` or `@packall/npm/node`.

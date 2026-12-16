@@ -63,14 +63,63 @@ an old key cannot satisfy the command.
 | `Transport` | `@packall/plugin`      | `@packall/cli/Transport` | `@packall/plugin/Transport` |
 | `Npmrc`     | `@packall/npm/command` | `@packall/cli/Npmrc`     | `@packall/npm/Npmrc`        |
 
+For a custom transport, install `@packall/plugin` directly. Set `Transport.Service`'s
+`readsEveryHeader` to `true` if you can read every response header. Set it to `false`
+when a browser limits access to headers, so npm skips its size probes.
+
 Import `LoadedNpmrc` from `@packall/npm`. For the version of `packall`, use
 `bundleCommandInput.toolVersion` from `@packall/cli` in place of `VERSION`.
 
-If you collect inputs yourself, import `Config` and `collectInput` from `@packall/host/cli`.
-Pass `collectInput(config, interactive, ecosystems, help)` the run's `Ecosystems` and a list
-of command plugins with the default first. For npm alone, use
-`makeEcosystems(new NpmEcosystem())` and `[npmPlugin]`. Import `makeEcosystems` from
-`@packall/core`, `NpmEcosystem` from `@packall/npm` and `npmPlugin` from `@packall/npm/command`.
+## Collect npm input yourself
+
+If you built the old CLI config by hand, update it to the
+[`Config` type from `@packall/host/cli`](/docs/host/versions/next/api/cli#config).
+Even a positional spec needs `specFile: []` when there are no spec files.
+`registry` now takes a list of strings. Use `all=URL` to keep the old override for
+every package. A bare URL keeps the scope mappings in `.npmrc`.
+
+The command stores resolved plugin settings under `ecosystemFlags`, keyed by registration.
+For npm, move `optional`, `peer`, `npmrc` and `rewriteTarballHost` into `ecosystemFlags.npm`.
+Given your old config as `previous`, this example collects input without prompting.
+It reuses `Effect`, `layerTty` and `NodeServices` from the Node example above.
+
+```ts
+import { resolve } from "node:path";
+import * as Option from "effect/Option";
+
+import { makeEcosystems } from "@packall/core";
+import { collectInput, type Config } from "@packall/host/cli";
+import { NpmEcosystem } from "@packall/npm";
+import { npmPlugin } from "@packall/npm/command";
+
+const { registry, optional, peer, npmrc, rewriteTarballHost, ...shared } = previous;
+const registries = Option.toArray(registry).map((url) => `all=${url}`);
+const npm = {
+	optional,
+	peer,
+	registries,
+	rewriteTarballHost,
+	...(Option.isSome(npmrc) ? { npmrc: resolve(npmrc.value) } : {}),
+};
+const inputConfig: Config = {
+	...shared,
+	specFile: [],
+	ecosystem: Option.some("npm"),
+	platformThreshold: Option.none(),
+	registry: registries,
+	registryFallback: false,
+	ecosystemFlags: { npm },
+};
+const ecosystems = makeEcosystems(new NpmEcosystem({ optional, peer, dev: !shared.prod }));
+const input = await collectInput(inputConfig, false, ecosystems, [npmPlugin]).pipe(
+	Effect.provide(layerTty),
+	Effect.provide(NodeServices.layer),
+	Effect.runPromise,
+);
+```
+
+For multiple ecosystems, pass the run's `Ecosystems` and list the command plugins
+with the default first. `NodeServices.layer` supplies the required `Path` service.
 
 ## Commands with secret settings
 

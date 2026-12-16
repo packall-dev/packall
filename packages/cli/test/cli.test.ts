@@ -177,6 +177,16 @@ it("reports the version from the public command input", async () => {
 	expect(stderr).toBe("");
 });
 
+it("passes a trailing flag value from Stdio through cli to the command handler", async () => {
+	const { exit, stdout, stderr } = await runCli(
+		["--no-config", "--print-config", "--retries", "0"],
+		pipedStdout,
+	);
+	expect(Exit.isSuccess(exit)).toBe(true);
+	expect(stderr).toBe("");
+	expect(JSON.parse(stdout).harness.retries).toBe(0);
+});
+
 it.each(["--yes", "--non-interactive", "--dry-run", "--accessible"])(
 	"refuses the wizard before reading an interactive terminal under %s",
 	async (flag) => {
@@ -1216,10 +1226,7 @@ describe("collectInput", () => {
 		maxVersions: Option.none(),
 		includePrerelease: false,
 		ecosystemFlags: {
-			optional: true,
-			peer: true,
-			npmrc: Option.none(),
-			rewriteTarballHost: false,
+			npm: { optional: true, peer: true, registries: [], rewriteTarballHost: false },
 		},
 		platform: [],
 		platformThreshold: Option.none(),
