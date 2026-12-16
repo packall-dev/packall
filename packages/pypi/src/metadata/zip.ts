@@ -60,6 +60,7 @@ const within = (slice: Slice, start: number, end: number): Uint8Array<ArrayBuffe
 /** The bytes at `start` to `end` exclusive, from `slice` when it holds them, and fetched otherwise. */
 const bytesAt = <E>(read: ReadRange<E>, slice: Slice, start: number, end: number) =>
 	Effect.gen(function* () {
+		if (end <= start) return new Uint8Array(0);
 		const held = within(slice, start, end);
 		if (held !== undefined) return held;
 		return within(yield* read({ _tag: "Span", start, end: end - 1 }), start, end);
@@ -69,7 +70,12 @@ const bytesAt = <E>(read: ReadRange<E>, slice: Slice, start: number, end: number
 const endRecordIn = (tail: Uint8Array): number | undefined => {
 	const data = view(tail);
 	for (let at = tail.length - END_RECORD_LENGTH; at >= 0; at--) {
-		if (data.getUint32(at, true) === END_OF_CENTRAL_DIRECTORY) return at;
+		if (
+			data.getUint32(at, true) === END_OF_CENTRAL_DIRECTORY &&
+			data.getUint16(at + 20, true) === tail.length - END_RECORD_LENGTH - at
+		) {
+			return at;
+		}
 	}
 	return undefined;
 };
