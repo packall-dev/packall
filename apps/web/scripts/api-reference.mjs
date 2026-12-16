@@ -7,14 +7,10 @@ import { getJSDocTags, getTextOfJSDocComment, SyntaxKind } from "typescript/unst
 import { API, NodeBuilderFlags, SignatureKind, SymbolFlags } from "typescript/unstable/sync";
 
 import { apiHistory } from "./api-history.mjs";
+import { apiModules } from "./api-modules.ts";
 
 const webRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = path.resolve(webRoot, "../..");
-
-/** The `exports` condition that names each entry point's source file. */
-const [sourceCondition] = JSON.parse(
-	await fs.readFile(path.join(repoRoot, "tsconfig.base.json"), "utf8"),
-).compilerOptions.customConditions;
 
 const packageDirs = [
 	"packages/core",
@@ -111,13 +107,13 @@ async function generate(api) {
 		const dir = pkg.directory;
 
 		pages.push({
-			file: path.join(dir, "index.mdx"),
+			file: path.join(dir, pkg.file),
 			content: renderPage(pkg, pkg.specifier, collect(api, pkg.project, pkg.entry)),
 		});
 
 		for (const subpath of pkg.subpaths) {
 			pages.push({
-				file: path.join(dir, `${subpath.slug}.mdx`),
+				file: path.join(dir, subpath.file),
 				// Titled by the subpath alone — the folder it sits in is the
 				// package, so `@packall/core/node` under `@packall/core` would
 				// say the same thing twice. The import line on the page carries
@@ -146,25 +142,17 @@ async function readPackage(dir) {
 	const manifest = JSON.parse(
 		await fs.readFile(path.join(repoRoot, dir, "package.json"), "utf8"),
 	);
-	const executables = new Set(Object.values(manifest.bin ?? {}));
+	const [main, ...subpaths] = apiModules(manifest).map(({ slug, source, file }) => {
+		const specifier = path.posix.join(manifest.name, slug);
+		return {
+			slug,
+			file,
+			specifier,
+			description: subpathDescriptions[specifier],
+			entry: path.resolve(repoRoot, dir, source),
+		};
+	});
 
-	const entries = Object.entries(manifest.exports)
-		.filter(([, target]) => isModule(target, executables))
-		.map(([subpath, target]) => {
-			const specifier = path.posix.join(manifest.name, subpath);
-			return {
-				slug: subpath.slice(2),
-				specifier,
-				description: subpathDescriptions[specifier],
-				entry: path.resolve(repoRoot, dir, target[sourceCondition]),
-			};
-		});
-
-	const main = entries.find((entry) => entry.slug === "");
-	if (main === undefined)
-		throw new Error(`${manifest.name} has no "." export with a source condition`);
-
-	const subpaths = entries.filter((entry) => entry !== main);
 	const undescribed = subpaths.find((entry) => entry.description === undefined);
 	if (undescribed !== undefined) {
 		throw new Error(`no description for ${undescribed.specifier} in subpathDescriptions`);
@@ -174,23 +162,12 @@ async function readPackage(dir) {
 		version: manifest.version,
 		slug: manifest.name.split("/").at(-1),
 		specifier: main.specifier,
+		file: main.file,
 		description: manifest.description,
 		project: path.join(dir, "tsconfig.json"),
 		entry: main.entry,
 		subpaths,
 	};
-}
-
-/**
- * Whether an export target is a module with an API. `./package.json` has no
- * source condition, so it is not a module; an executable has one but no API.
- */
-function isModule(target, executables) {
-	return (
-		typeof target === "object" &&
-		typeof target[sourceCondition] === "string" &&
-		!executables.has(target[sourceCondition])
-	);
 }
 
 /** Everything one entry point exports, as the page needs it. */
@@ -252,14 +229,18 @@ function describe(checker, symbol, name, declaredSince) {
 
 	const declared = isType ? stringifyDeclared(checker, symbol) : undefined;
 	const value = isValue && !isClass ? stringifyValue(checker, symbol) : undefined;
+	const kind = kindOf(checker, symbol);
 
 	return {
 		name,
 		declaredSince,
-		kind: kindOf(checker, symbol),
+		kind,
 		documentation: checker.getDocumentationCommentOfSymbol(symbol),
 		tags: checker.getJsDocTagsOfSymbol(symbol),
-		fields: publicFields(symbol),
+		fields: publicFields(
+			symbol,
+			kind === "constant" ? constantFields(checker, symbol) : undefined,
+		),
 		signature: isClass
 			? classSignature(checker, symbol, name)
 			: signatureOf(name, symbol, declared, value),
@@ -273,11 +254,29 @@ function sinceTag(declaration) {
 	return tag && (getTextOfJSDocComment(tag.comment)?.trim() || "next");
 }
 
+// The public type may expose spread and optional properties absent from the
+// initializer, or hide properties it copies.
+function constantFields(checker, symbol) {
+	const fields = new Map();
+	for (const property of checker.getPropertiesOfType(checker.getTypeOfSymbol(symbol))) {
+		if (!isPublicMember(property)) continue;
+		const declarations = property.declarations
+			.map((handle) => handle.resolve())
+			.filter(isPublicDeclaration);
+		fields.set(
+			property.name,
+			declarations.map(sinceTag).find((tag) => tag !== undefined),
+		);
+	}
+	return fields;
+}
+
 // Read each public declaration separately. A private setter's tags can be
 // attached to the same symbol as a public getter.
-function publicFields(symbol) {
-	const fields = new Map();
+function publicFields(symbol, constant) {
+	const fields = constant ?? new Map();
 	for (const handle of symbol.declarations) {
+		if (constant && handle.kind === SyntaxKind.VariableDeclaration) continue;
 		for (const [name, member] of declaredFields(handle.resolve())) {
 			fields.set(name, sinceTag(member) ?? fields.get(name));
 		}

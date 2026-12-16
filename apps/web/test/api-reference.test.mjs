@@ -60,6 +60,19 @@ beforeAll(() => {
 				constructor(options?: { hint?: string; timeoutMs?: number }) {}
 				readonly timeoutMs = 1;
 			}
+			export class OutputError {
+				readonly problem = "write";
+				readonly existing: string[] = [];
+				constructor(options?: { cause?: unknown; problem?: string; existing?: string[] }) {}
+			}
+			export const defaultResolveOptions = { registryFallback: false };
+			export const buildManifest = (input: { registries: string[] }) => input;
+			export const defaultBundleOptions: typeof defaultResolveOptions & {
+				platformThreshold?: number;
+			} = { ...defaultResolveOptions };
+			export const trimmedDefaults: { dryRun: boolean } = {
+				...defaultResolveOptions, dryRun: false,
+			};
 			export type BundleManifest = {
 				roots: ReadonlyArray<{ environments?: string[] }>;
 				options: { platformThreshold: number };
@@ -155,6 +168,36 @@ it("matches only the inline fields and constructor options that are still public
 	expect(text).toContain("- **Since** next — `roots[].environments`");
 	expect(text).toContain("- **Since** next — `options.platformThreshold`");
 	expect(text).not.toContain("`registries`");
+});
+
+it("dates OutputError fields and constructor options independently", () => {
+	const text = page("@packall/core", "OutputError");
+	expect(text.match(/^- \*\*Since\*\* .+$/gm)).toEqual([
+		"- **Since** next — `problem`",
+		"- **Since** next — `existing`",
+		"- **Since** next — `options.problem`",
+		"- **Since** next — `options.existing`",
+	]);
+});
+
+it("dates spread and optional fields only when the exported value exposes them", () => {
+	const bundle = page("@packall/core", "defaultBundleOptions");
+	const resolve = page("@packall/core", "defaultResolveOptions");
+	for (const text of [bundle, resolve]) {
+		expect(text).toContain("- **Since** next — `registryFallback`");
+	}
+	expect(bundle).toContain("- **Since** next — `platformThreshold`");
+	expect(resolve).not.toContain("platformThreshold");
+	const trimmed = { ...entries.get("trimmedDefaults"), name: "defaultBundleOptions" };
+	const text = renderPage({ description: "Test API" }, "@packall/core", [trimmed]);
+	expect(text).not.toContain("registryFallback");
+	expect(text).not.toContain("platformThreshold");
+});
+
+it("keeps inline parameter history for exported arrow functions", () => {
+	expect(page("@packall/core", "buildManifest")).toContain(
+		"- **Since** next — `input.registries`",
+	);
 });
 
 it("renders since tags on visible fields, methods and merged types", () => {

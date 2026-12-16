@@ -23,7 +23,20 @@ function put(file: string, text: string) {
 
 function stageCli(web: string, version: string) {
 	const cli = resolve(web, "../../packages/cli");
-	put(join(cli, "package.json"), JSON.stringify({ name: "@packall/cli", version }));
+	put(
+		join(cli, "package.json"),
+		JSON.stringify({
+			name: "@packall/cli",
+			version,
+			bin: { packall: "./bin.ts" },
+			exports: {
+				".": { "@packall/dev.src": "./index.ts" },
+				"./bin": { "@packall/dev.src": "./bin.ts" },
+				"./package.json": "./package.json",
+				"./packall.config.schema.json": "./packall.config.schema.json",
+			},
+		}),
+	);
 	const schema =
 		JSON.stringify(
 			{
@@ -166,6 +179,37 @@ it.each(["", "#### descriptors.Options\n\n**Since** 0.2.0\n"])(
 	},
 );
 
+it.each(["", " \t\r\n"])("rejects an empty CLI reference before any writes (%j)", (content) => {
+	const { web, next } = fixture();
+	put(join(next, "api/index.mdx"), content);
+	expect(() => captureDocs(web, "cli")).toThrow("Empty generated API for cli/api/index.mdx");
+	expect(existsSync(join(web, "public/schemas"))).toBe(false);
+	expect(existsSync(join(web, "content/docs/cli/versions/1.7.0"))).toBe(false);
+});
+
+it("requires every module page of the captured package, including core/node", () => {
+	const { web, next } = fixture();
+	put(join(next, "api/index.mdx"), "### cli\n\n**Since** next");
+	put(
+		resolve(web, "../../packages/core/package.json"),
+		JSON.stringify({
+			version: "2.5.0",
+			exports: {
+				".": { "@packall/dev.src": "./src/index.ts" },
+				"./node": { "@packall/dev.src": "./src/node/index.ts" },
+			},
+		}),
+	);
+	const core = join(web, "content/docs/core/versions/next");
+	put(join(core, "meta.json"), "{}");
+	put(join(core, "api/index.mdx"), "### Layout\n\n**Since** 0.1.0");
+	expect(() => captureDocs(web, "core")).toThrow("Missing generated API for core/api/node.mdx");
+	expect(existsSync(join(web, "content/docs/core/versions/2.5.0"))).toBe(false);
+	expect(existsSync(join(web, "public/schemas"))).toBe(false);
+	put(join(core, "api/node.mdx"), "### currentPlatform\n\n**Since** 0.5.0");
+	expect(captureDocs(web, "core")).toBe("2.5.0");
+});
+
 it("requires a generated API before capture except for the rename-only shim", () => {
 	const { web, next } = fixture();
 	rmSync(join(next, "api/index.mdx"));
@@ -173,7 +217,10 @@ it("requires a generated API before capture except for the rename-only shim", ()
 	expect(existsSync(join(web, "public/schemas"))).toBe(false);
 	put(
 		resolve(web, "../../packages/registry-npm/package.json"),
-		JSON.stringify({ version: "1.7.0" }),
+		JSON.stringify({
+			version: "1.7.0",
+			exports: { ".": { "@packall/dev.src": "./index.ts" } },
+		}),
 	);
 	put(join(web, "content/docs/registry-npm/versions/next/meta.json"), "{}");
 	expect(captureDocs(web, "registry-npm")).toBe("1.7.0");
