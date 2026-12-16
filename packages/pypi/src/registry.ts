@@ -33,7 +33,7 @@ import { readHtmlPage } from "./html-page.js";
 import { buildRequirementsOf } from "./metadata/build-system.js";
 import type { PypiEdgeMetadata } from "./metadata/core-metadata.js";
 import { readCoreMetadata } from "./metadata/core-metadata.js";
-import { readPkgInfo, readPyproject } from "./metadata/sdist.js";
+import { readPyproject, readSdistMetadata } from "./metadata/sdist.js";
 import type { ByteRange, ReadRange, Slice, ZipEntry } from "./metadata/zip.js";
 import { readZipEntry, tailLengthFor } from "./metadata/zip.js";
 import { normalizeName } from "./names.js";
@@ -592,8 +592,9 @@ export const make = (
 
 				const { bytes } = yield* fetchBytes(url, registry, manifest.name);
 				yield* checked(bytes, dist.hashes, manifest, dist.filename);
-				yield* rememberBuild(dist, bytes);
-				return fromEntry(yield* readPkgInfo(dist.filename, bytes), "PKG-INFO", source);
+				const { pkgInfo, pyproject } = yield* readSdistMetadata(dist.filename, bytes);
+				builds.set(dist.tarball, buildRequirementsOf(pyproject));
+				return fromEntry(pkgInfo, "PKG-INFO", source);
 			}).pipe(
 				Effect.catchIf(isUnanswered, (error) =>
 					Effect.succeed<FileMetadata<PypiEdgeMetadata>>({

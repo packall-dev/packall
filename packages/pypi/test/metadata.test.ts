@@ -5,7 +5,7 @@ import * as Stream from "effect/Stream";
 
 import { buildRequirementsOf } from "../src/metadata/build-system.js";
 import { readCoreMetadata } from "../src/metadata/core-metadata.js";
-import { readPkgInfo, readPyproject } from "../src/metadata/sdist.js";
+import { readPkgInfo, readPyproject, readSdistMetadata } from "../src/metadata/sdist.js";
 import { readTarEntry } from "../src/metadata/tar.js";
 import type { ByteRange, Slice } from "../src/metadata/zip.js";
 import { readZipEntry } from "../src/metadata/zip.js";
@@ -431,5 +431,45 @@ describe("buildRequirementsOf", () => {
 			});
 			expect.soft((yield* readPyproject("demo-1.0.tar.gz", top))._tag).toBe("Found");
 		}),
+	);
+
+	it.effect("reads both PKG-INFO and pyproject.toml in one pass with exact parity", () =>
+		Effect.gen(function* () {
+			const sdist =
+				recorded("cryptography").files.get("cryptography-45.0.7.tar.gz") ??
+				new Uint8Array();
+			const combined = yield* readSdistMetadata("cryptography-45.0.7.tar.gz", sdist);
+
+			expect
+				.soft(combined.pkgInfo)
+				.toEqual(yield* readPkgInfo("cryptography-45.0.7.tar.gz", sdist));
+			expect
+				.soft(combined.pyproject)
+				.toEqual(yield* readPyproject("cryptography-45.0.7.tar.gz", sdist));
+		}),
+	);
+
+	it.effect(
+		"keeps an entry found before archive truncation while reporting the missing entry truncated",
+		() =>
+			Effect.gen(function* () {
+				const tar = yield* tarOf({
+					"demo-1.0/PKG-INFO": 10,
+					"demo-1.0/big.py": 2000,
+					"demo-1.0/pyproject.toml": 10,
+				});
+				const sdist = yield* gzipped(tar.slice(0, 2048));
+				const combined = yield* readSdistMetadata("demo-1.0.tar.gz", sdist);
+
+				expect.soft(combined.pkgInfo).toEqual(yield* readPkgInfo("demo-1.0.tar.gz", sdist));
+				expect
+					.soft(combined.pyproject)
+					.toEqual(yield* readPyproject("demo-1.0.tar.gz", sdist));
+				expect.soft(combined.pkgInfo._tag).toBe("Found");
+				expect.soft(combined.pyproject).toEqual({
+					_tag: "Unreadable",
+					reason: "the archive ends inside an entry",
+				});
+			}),
 	);
 });
