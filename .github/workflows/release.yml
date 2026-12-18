@@ -1,9 +1,12 @@
 name: Release
 
-# Started by hand only. Versions are bumped and pushed by hand; this publishes what the
-# registry does not have yet, and is a no-op between releases.
+# Runs after CI passes on a push to `main`, on the commit CI checked. It publishes what the
+# registry does not have yet, so it does nothing between releases.
 on:
-    workflow_dispatch:
+    workflow_run:
+        workflows: [CI]
+        types: [completed]
+        branches: [main]
 
 permissions: {}
 
@@ -14,8 +17,12 @@ concurrency:
 jobs:
     release:
         # Disabled until the repository's cutover: GitLab CI publishes until then. To enable,
-        # drop `false &&` and keep the `main` guard.
-        if: false && github.ref == 'refs/heads/main'
+        # drop `false &&` and keep the rest, which publishes only a push to `main` that passed CI.
+        if: >-
+            false &&
+            github.event.workflow_run.conclusion == 'success' &&
+            github.event.workflow_run.event == 'push' &&
+            github.event.workflow_run.head_branch == 'main'
         runs-on: ubuntu-latest
         permissions:
             contents: read
@@ -24,6 +31,8 @@ jobs:
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
+                  # The commit CI passed, not whatever `main` points to now.
+                  ref: ${{ github.event.workflow_run.head_sha }}
                   persist-credentials: false
             - uses: ./.github/actions/setup
               with:
