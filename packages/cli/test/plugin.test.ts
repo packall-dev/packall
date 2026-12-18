@@ -1580,7 +1580,7 @@ describe("descriptorsFor", () => {
 			preflightTimeoutMs: (requestTimeoutMs) => requestTimeoutMs,
 		});
 
-	it("groups a qualified flag by its descriptor, then its setting, then Registry or Selection", () => {
+	it("groups a qualified flag by its descriptor, then its setting, then Registry or Other", () => {
 		const { input } = plugins();
 		const groupOf = (name: string) =>
 			flagsOf(makeBundleCommand(input)).find((flag) => flag.name === name)?.group;
@@ -1588,7 +1588,7 @@ describe("descriptorsFor", () => {
 		expect.soft(groupOf("right:depth")).toBe(Setting.Group.Selection);
 		expect.soft(groupOf("right:mirror")).toBe(Setting.Group.Registry);
 		expect.soft(groupOf("right:registry")).toBe(Setting.Group.Registry);
-		expect.soft(groupOf("right:token")).toBe(Setting.Group.Selection);
+		expect.soft(groupOf("right:token")).toBe(Setting.Group.Other);
 
 		const grouped = groupedPlugin({
 			alpha: { ...leftDescriptors.alpha, ecosystem: "grouped", group: "Walk" },

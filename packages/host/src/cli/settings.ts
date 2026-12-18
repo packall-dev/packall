@@ -171,9 +171,7 @@ function settingDescriptor(
 		group:
 			control?.group ??
 			option.group ??
-			(entry.registrySetting === option.name
-				? Setting.Group.Registry
-				: Setting.Group.Selection),
+			(entry.registrySetting === option.name ? Setting.Group.Registry : Setting.Group.Other),
 		description: control?.description ?? option.description ?? option.name,
 		metavar: control?.metavar,
 		type: optionType(option),

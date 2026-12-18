@@ -13,8 +13,8 @@ export type Scalar = { readonly type: "string" | "boolean" | "integer" };
 export type Hint = Scalar | { readonly type: "array"; readonly items: Scalar };
 
 /**
- * The groups every host knows. A setting without a group of its own is listed
- * under one of them.
+ * The groups every host knows. A setting that names no group is listed under
+ * `Other`, or under `Registry` when it is the plugin's registry setting.
  * @since next
  */
 export const Group = {
