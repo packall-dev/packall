@@ -13,6 +13,9 @@ permissions: {}
 concurrency:
     group: release
     cancel-in-progress: false
+    # Every run waits its turn, in order. With the default single pending slot, a run for an
+    # older commit would replace the pending run for `main`'s latest, then skip itself.
+    queue: max
 
 jobs:
     release:
