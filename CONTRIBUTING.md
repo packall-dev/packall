@@ -1,6 +1,6 @@
 # Contributing
 
-Issues and merge requests are welcome on [GitLab](https://gitlab.com/yl-packall/packall). For a
+Issues and pull requests are welcome on [GitHub](https://github.com/packall-dev/packall). For a
 security vulnerability, follow [SECURITY.md](SECURITY.md) instead. Everyone taking part is
 expected to follow the [code of conduct](CODE_OF_CONDUCT.md).
 
@@ -16,10 +16,10 @@ pnpm install
 
 Run every command from the repository root, through pnpm.
 
-## Before you open a merge request
+## Before you open a pull request
 
 ```bash
-pnpm verify
+pnpm run verify
 ```
 
 This runs `check`, `test`, `lint` and `fmt:check` in that order, stopping at the first failure,
@@ -29,8 +29,8 @@ add any.
 If `fmt:check` fails, format only the files you changed with `pnpm exec oxfmt <path>…`, then read
 the diff: the formatter also sorts imports.
 
-`pnpm verify` does not generate the API reference. If you change a package's `exports`, also run
-`pnpm exec turbo run docs:gen --filter=@packall/web`: a new subpath needs a description in
+`pnpm run verify` does not generate the API reference. If you change a package's `exports`, also
+run `pnpm exec turbo run docs:gen --filter=@packall/web`: a new subpath needs a description in
 `apps/web/scripts/api-reference.mjs`, and the site build fails without one.
 
 **Add a changeset** with `pnpm run changeset` for any change a consumer of a published package would

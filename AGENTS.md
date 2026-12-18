@@ -11,8 +11,8 @@ then read the diff: oxfmt also sorts imports.
 
 `pnpm run knip` (unused files, exports, dependencies) and `pnpm run fallow` (complexity,
 duplication and import boundaries this branch introduces against `origin/main`) are advisory:
-CI runs them with `allow_failure`. Read their findings as review input and fix the ones that
-hold. Knip reads only the root `knip.jsonc`; a workspace's settings go under its path there.
+CI runs them as jobs that cannot fail the pipeline. Read their findings as review input and fix
+the ones that hold. Knip reads only the root `knip.jsonc`; a workspace's settings go under its path there.
 An export Knip reports that has to stay carries `@knipignore <reason>` in its doc comment.
 
 ## Releasing
@@ -34,8 +34,8 @@ version table, leaves the changesets untouched and exits 0. `pnpm run version` r
 bumped `package.json` in its own formatting, which fails `fmt:check` until oxfmt runs on them;
 the diff on each should then be the version line alone.
 
-The version commit rides on the merge request's branch before it merges; once the request has
-merged, it goes to `main` through a merge request of its own.
+The version commit rides on the pull request's branch before it merges; once the request has
+merged, it goes to `main` through a pull request of its own.
 
 Landing that on `main` runs `pnpm run release`, which builds through its `prerelease` hook and
 then publishes whatever the registry does not already have — so a push with nothing to release
@@ -46,7 +46,7 @@ rotate. Tagging is left to the step above, which is why the script passes `--no-
 `AGENTS.md` describes it. Wait for `main`'s `release` job to succeed: a sync that lands first lets
 `next`'s `release` publish the new version under the `beta` dist-tag. Then branch from
 `origin/next`, merge `origin/main` with the message `chore: merge main into next`, and open a
-merge request to `next`.
+pull request to `next`.
 
 `CONTRIBUTING.md` says which changes need a changeset. A change to an exported symbol's TSDoc
 also needs a patch changeset for `@packall/web`, because the generated API reference shows it.

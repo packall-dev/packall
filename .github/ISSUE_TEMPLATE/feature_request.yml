@@ -1,0 +1,27 @@
+name: Feature request
+description: Something packall cannot do yet for your restricted network.
+body:
+    - type: textarea
+      id: problem
+      attributes:
+          label: The problem
+          description: What you are trying to get across to the restricted network, and where packall gets in the way today.
+      validations:
+          required: true
+    - type: textarea
+      id: situation
+      attributes:
+          label: Your situation
+          description: How the network is restricted (air gap, proxy, review process), which registry sits on the far side, and how bundles get there.
+      validations:
+          required: true
+    - type: textarea
+      id: tried
+      attributes:
+          label: What you have tried
+          description: Existing flags, workarounds, or other steps, and why they fall short.
+    - type: textarea
+      id: proposal
+      attributes:
+          label: Proposal
+          description: Optional. A flag, a behaviour, or an output you have in mind.
