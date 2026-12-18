@@ -42,6 +42,10 @@
 	 */
 	--color-terminal-screen: var(--terminal-screen);
 
+	/* The notices' accents: amber marks a preview, blue an announcement. */
+	--color-terminal-warning: var(--terminal-warning);
+	--color-terminal-info: var(--terminal-info);
+
 	/*
 	 * `inline` is what makes the toggle work. Without it Tailwind copies the
 	 * value into the utility at build time, so `bg-terminal-surface` would be

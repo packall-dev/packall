@@ -1,5 +1,6 @@
 import type { PropsWithChildren } from "react";
 
+import { AnnouncementNotice, PreviewBanner } from "@/features/notices";
 import { CommandBlock, ContextRail, TerminalCanvas, WorkspaceDetails } from "@/features/runner";
 import { Header } from "./header";
 import type { RunnerMode } from "./mode";
@@ -32,7 +33,15 @@ export function RunnerLayout(props: PropsWithChildren<Props>) {
 		 * it is taller than the space it is in until you scroll.
 		 */
 		<div className={"flex h-[100dvh] flex-col overflow-hidden bg-background"}>
+			{/*
+			 * Inside the frame rather than above it, so the frame stays one
+			 * viewport tall and the banner's height comes out of the canvas.
+			 */}
+			<PreviewBanner />
 			<Header />
+			<div className={"shrink-0 px-4 pt-3 empty:hidden lg:px-6"}>
+				<AnnouncementNotice variant={"row"} />
+			</div>
 
 			<div className={"flex min-h-0 flex-1 flex-col lg:flex-row"}>
 				{/*

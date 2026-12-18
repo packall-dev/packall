@@ -46,20 +46,12 @@ export function IslandNav() {
 	return (
 		<>
 			{/*
-			 * Ahead of the island in the tab order, and only visible once it
-			 * has focus — the one control on the page whose whole job is to
-			 * skip the rest of it.
+			 * Sticky with no height rather than fixed, so it starts below a
+			 * preview banner and still floats over the page once that banner
+			 * has scrolled away. The island overflows the empty box, and the
+			 * page under it lays out as though the header were not there.
 			 */}
-			<a
-				className={
-					"sr-only rounded-lg bg-terminal-accent px-3 py-2 text-base font-semibold text-primary-foreground focus:not-sr-only focus:fixed focus:top-6 focus:left-6 focus:z-60"
-				}
-				href={"#content"}
-			>
-				Skip to content
-			</a>
-
-			<header className={"fixed inset-x-0 top-0 z-50"}>
+			<header className={"sticky top-0 z-50 h-0"}>
 				<nav
 					aria-label={"Main"}
 					className={

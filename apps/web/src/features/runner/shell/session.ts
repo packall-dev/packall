@@ -1,6 +1,7 @@
 import type { Bash, IFileSystem } from "just-bash/browser";
 
 import { VERSION } from "@packall/cli";
+import { deploymentConfig, shortRevision } from "@/configs/deployment.config";
 import type { InputSink, TerminalInput, Writer } from "@/lib/browser";
 import { CAPACITY_BYTES, HOME, shortenHome } from "@/lib/browser";
 // This site's own manifest, preloaded so the first interesting command anybody
@@ -32,6 +33,19 @@ const RESET = "\u001bc";
 /** The tool's green, for the one place a page should look like a terminal. */
 const green = (text: string): string => `\u001b[1;32m${text}\u001b[0m`;
 
+const channelLabels = { next: "Next", preview: "Preview" } as const;
+
+/** `version: 0.6.0`, and on a preview `version: 0.6.0 · Next · 1a2b3c4`. */
+export const versionLine = (
+	version: string,
+	channel: keyof typeof channelLabels | undefined,
+	revision: string,
+): string => {
+	if (channel === undefined) return `version: ${version}`;
+	const short = shortRevision(revision);
+	return [`version: ${version}`, channelLabels[channel], ...(short ? [short] : [])].join(" · ");
+};
+
 /**
  * The greeting, and the first thing anybody reads.
  *
@@ -42,7 +56,9 @@ const green = (text: string): string => `\u001b[1;32m${text}\u001b[0m`;
  *
  * The version is the CLI's own constant rather than a number typed here,
  * which is also why booting no longer runs `--version`: that printed the
- * same number a second time, three lines further down.
+ * same number a second time, three lines further down. A preview adds its
+ * channel and revision after it, and says nothing about npm: which version npm
+ * publishes is not something the branch can tell.
  */
 const BANNER: ReadonlyArray<string> = [
 	green("                    _         _ _"),
@@ -53,10 +69,10 @@ const BANNER: ReadonlyArray<string> = [
 	green("|_|"),
 	"",
 	"Bundle npm packages and their whole dependency closure into tarballs you",
-	"can carry across an air gap. This is the published CLI, running in your",
-	"tab: no server, and no file you attach ever leaves it.",
+	"can carry across an air gap. The Packall CLI runs in your browser: no",
+	"server, and no file you attach ever leaves this tab.",
 	"",
-	`version: ${VERSION}`,
+	versionLine(VERSION, deploymentConfig.previewChannel, deploymentConfig.revision),
 	"",
 	"Commands: packall (or npmb), about, download <path>, tar — and a real",
 	"          bash: ls, cat, echo, mkdir, pipes and redirects all work.",
