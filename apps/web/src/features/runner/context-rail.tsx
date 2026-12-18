@@ -9,6 +9,7 @@ import { descriptors } from "@packall/cli";
 import { Button } from "@/ui/components/button";
 import { Input } from "@/ui/components/input";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui/components/tooltip";
+import { cn } from "@/ui/lib/utils";
 import { Artifacts } from "./artifact-view";
 import { SectionLabel } from "./chrome";
 import { Chip, PrefixMark } from "./controls";
@@ -48,8 +49,6 @@ export function ContextRail(props: Props) {
 
 			<Artifacts />
 
-			<SessionNotice />
-
 			{/*
 			 * Stuck to the foot of the rail. It is a column with its own scroll,
 			 * and twenty artifacts pushed Run off the bottom of it: the command
@@ -71,6 +70,8 @@ export function ContextRail(props: Props) {
 				<div className={"mt-3"}>
 					<WorkspaceActions isBlocked={!hasInput} onRun={onRun} />
 				</div>
+				{/* Under Share, which copies the URL this is about. */}
+				<SessionNotice className={"mt-3"} />
 			</section>
 		</div>
 	);
@@ -136,16 +137,22 @@ function FlagSummary() {
 	);
 }
 
+type SessionNoticeProps = {
+	className?: string;
+};
+
 /**
  * The persistence boundary, said before somebody discovers it by pressing F5.
  *
  * Two sentences because there are two halves and they behave differently — one
  * is in the address bar and one is not.
  */
-function SessionNotice() {
+function SessionNotice(props: SessionNoticeProps) {
+	const { className } = props;
+
 	return (
-		<p className={"text-xs text-pretty text-terminal-dim"}>
-			Configuration is in this URL. Files and artifacts stay in this tab.
+		<p className={cn("text-xs text-pretty text-terminal-dim", className)}>
+			A refresh keeps the command. Attached files and artifacts are cleared.
 		</p>
 	);
 }

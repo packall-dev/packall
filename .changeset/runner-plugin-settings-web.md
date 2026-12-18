@@ -18,4 +18,5 @@ The command and shared links spell every plugin flag with its prefix, such as `-
 old flat spellings still open.
 
 The side rail's counts and buttons end on one edge, and its empty Artifacts note matches the
-size of the other notes.
+size of the other notes. The note that a refresh keeps the command but clears attached
+files and artifacts sits under the actions, beside Share.
