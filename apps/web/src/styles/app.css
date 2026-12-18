@@ -204,6 +204,17 @@
 }
 
 /*
+ * Every page's background is the runner's surface. Fumadocs paints the body
+ * and its docs chrome from this token and sets it again under `.dark`, so the
+ * override names both. Its cards, sidebar and code blocks keep their own
+ * tokens.
+ */
+:root,
+.dark {
+	--color-fd-background: var(--terminal-surface);
+}
+
+/*
  * The terminal's palette, pointed at the page's.
  *
  * `wterm` ships VS Code's colours as CSS variables on `.wterm`, which is a
@@ -224,9 +235,8 @@
 	/*
 	 * The screen is its own surface, and it has to be.
 	 *
-	 * Pointed at `--terminal-surface` it was within a shade of the page behind
-	 * it in both themes — measured at `oklch(0.16)` on a `rgb(18,18,18)` page in
-	 * dark, and 0.985 on 0.965 in light. A terminal that blends into the
+	 * Pointed at `--terminal-surface` it would be the colour of the page behind
+	 * it, which is painted in that token. A terminal that blends into the
 	 * document it sits in reads as a code block, and the one thing this page has
 	 * to communicate is that it is not one.
 	 *
