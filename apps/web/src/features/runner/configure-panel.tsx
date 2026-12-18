@@ -6,7 +6,6 @@ import { flushSync } from "react-dom";
 
 import { Setting } from "@packall/plugin";
 import { cn } from "@/ui/lib/utils";
-import { SectionLabel } from "./chrome";
 import type { FlagKey } from "./command";
 import { flagEntries, flagForBuild, isEnabled } from "./command";
 import { ControlRow, FlagControl } from "./controls";
@@ -14,6 +13,7 @@ import { ExperimentalMark } from "./experimental-mark";
 import { controlByFlag } from "./flag-controls";
 import { PluginDetails } from "./plugin-details";
 import { coreEntries, runnerPlugins } from "./plugins";
+import { SectionToggle } from "./section-toggle";
 import { SettingsScope } from "./settings-scope";
 import { useWorkspace } from "./workspace";
 
@@ -299,24 +299,16 @@ function FlagSection(props: FlagSectionProps) {
 	const count = keys.filter((key) => flags.some((flag) => flag.key === key)).length;
 
 	return (
-		<div className={"not-first:mt-5"}>
-			<SectionLabel
-				className={"mb-1"}
-				disclosure={{
-					isOpen,
-					controls: bodyId,
-					onToggle: () => setSectionOpen(id, !isOpen),
-				}}
-				level={3}
-				trailing={
-					<span className={"font-mono text-xs text-terminal-dim"}>
-						{`${String(count)} set`}
-					</span>
-				}
+		<div className={"not-first:mt-4"}>
+			<SectionToggle
+				controls={bodyId}
+				count={count}
+				isOpen={isOpen}
+				onToggle={() => setSectionOpen(id, !isOpen)}
 			>
 				{group}
-			</SectionLabel>
-			<div hidden={!isOpen} id={bodyId}>
+			</SectionToggle>
+			<div className={"*:last:border-b-0 @min-[32rem]:px-2.5"} hidden={!isOpen} id={bodyId}>
 				{keys.map((key) => (
 					<FlagRow
 						key={key}
