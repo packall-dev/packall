@@ -2,11 +2,12 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
 
 import { descriptors } from "@packall/cli";
+import { FlagGroup } from "@packall/host/cli";
 import npmManifest from "@packall/npm/package.json" with { type: "json" };
 import pypiManifest from "@packall/pypi/package.json" with { type: "json" };
 import { previewChannel } from "../src/configs/preview-channel";
 import type { FlagKey, FlagValue } from "../src/features/runner/command";
-import { flagEntries } from "../src/features/runner/command";
+import { flagEntries, flagForBuild } from "../src/features/runner/command";
 import { ControlRow, FlagControl } from "../src/features/runner/controls";
 import { controlByFlag } from "../src/features/runner/flag-controls";
 import { PluginDetails } from "../src/features/runner/plugin-details";
@@ -28,13 +29,13 @@ it("lists every registered plugin with its own version and flags", () => {
 			id: "npm",
 			version: npmManifest.version,
 			isExperimental: false,
-			flags: ["optional", "peer", "npmrc", "rewriteTarballHost"],
+			flags: ["npmFile", "npmLockfile", "optional", "peer", "npmrc", "rewriteTarballHost"],
 		},
 		{
 			id: "pypi",
 			version: pypiManifest.version,
 			isExperimental: true,
-			flags: ["python", "sdist"],
+			flags: ["pypiFile", "pypiLockfile", "python", "sdist"],
 		},
 	]);
 });
@@ -43,13 +44,15 @@ it("names the core flags behind each shared run option", () => {
 	expect(npm?.coreFlags).toEqual(["prod", "platform", "timeout", "retries", "registryFallback"]);
 });
 
-it("keeps plugin flags out of the core groups and each reader in them", () => {
-	const keys = coreEntries.map(([key]) => key);
+it.each(["optional", "python", "npmFile", "pypiLockfile"] as const)(
+	"keeps --%s out of the core groups",
+	(key) => {
+		expect(coreEntries.map(([other]) => other)).not.toContain(key);
+	},
+);
 
-	expect.soft(keys).not.toContain("optional");
-	expect.soft(keys).not.toContain("python");
-	expect.soft(keys).toContain("npmFile");
-	expect(keys).toContain("pypiLockfile");
+it("lists --prod under Selection", () => {
+	expect(descriptors.prod.group).toBe(FlagGroup.Selection);
 });
 
 it("shows two core flags and keeps the rest behind a disclosure", () => {
@@ -67,7 +70,7 @@ const row = (isOwnerShown: boolean) =>
 	renderToStaticMarkup(
 		<TooltipProvider>
 			<ControlRow
-				descriptor={descriptors.python}
+				descriptor={flagForBuild(descriptors.python, undefined)}
 				isDisabled={false}
 				isOwnerShown={isOwnerShown}
 			>
@@ -79,6 +82,13 @@ const row = (isOwnerShown: boolean) =>
 it("leaves the owner tag off a row under its plugin's name", () => {
 	expect.soft(row(true)).toContain("PyPI</span>");
 	expect(row(false)).not.toContain("PyPI</span>");
+});
+
+it("dims the prefix of a row under its plugin's name", () => {
+	const html = row(false);
+
+	expect.soft(html).toMatch(/--<span class="[^"]*text-terminal-dim[^"]*">pypi:<\/span>python/);
+	expect(row(true)).toContain(">--pypi:python<");
 });
 
 it.each([

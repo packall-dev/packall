@@ -26,8 +26,15 @@ const pluginOf = (entry: Entry) => {
 		description: metadata.description,
 		kind: metadata.kind,
 		isExperimental: experimental.includes(entry.id),
-		/** In the order `--help` lists them. */
-		flags: flagEntries.flatMap(([key]) => (Object.hasOwn(entry.descriptors, key) ? key : [])),
+		/** Its manifest and lockfile readers, then its own flags in the order `--help` lists them. */
+		flags: [
+			...flagEntries.flatMap(([key, descriptor]) =>
+				descriptor.ecosystem === entry.id && !Object.hasOwn(entry.descriptors, key)
+					? key
+					: [],
+			),
+			...flagEntries.flatMap(([key]) => (Object.hasOwn(entry.descriptors, key) ? key : [])),
+		],
 		experimentalFlags: flagEntries.flatMap(([key]) =>
 			Object.hasOwn(entry.descriptors, key) && experimentalSettings.has(key) ? key : [],
 		),
@@ -43,5 +50,5 @@ export const runnerPlugins: ReadonlyArray<RunnerPlugin> =
 
 const pluginFlags = new Set(runnerPlugins.flatMap((plugin) => plugin.flags));
 
-/** The flags no plugin declares, which every run reads. */
+/** The flags no plugin owns, which every run reads. */
 export const coreEntries = flagEntries.filter(([key]) => !pluginFlags.has(key));

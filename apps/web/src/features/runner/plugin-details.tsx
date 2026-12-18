@@ -35,7 +35,9 @@ export function PluginDetails(props: Props) {
 			aria-label={`${plugin.id} plugin details`}
 			className={cn(
 				"min-w-0 rounded-md border border-terminal-line bg-terminal-raised/60 px-2.5 text-xs [overflow-wrap:anywhere] text-terminal-dim",
-				"@min-[29rem]:sticky @min-[29rem]:top-0 @min-[29rem]:col-start-2 @min-[29rem]:row-start-1 @min-[29rem]:self-start @min-[29rem]:p-3",
+				// Below ConfigurePanel's sticky header: its 6.75rem, plus a gap,
+				// less the scroll region's top padding.
+				"@min-[29rem]:sticky @min-[29rem]:top-25 @min-[29rem]:col-start-2 @min-[29rem]:row-start-1 @min-[29rem]:self-start @min-[29rem]:p-3 lg:@min-[29rem]:top-23",
 				"@min-[43rem]:p-4",
 			)}
 		>
@@ -63,6 +65,9 @@ export function PluginDetails(props: Props) {
 				className={cn(!isOpen && "hidden", "pb-2.5 @min-[29rem]:block @min-[29rem]:pb-0")}
 				id={bodyId}
 			>
+				<p className={"mb-2.5 font-mono text-[11px]"}>
+					{`Flags here drop the ${plugin.id}: prefix while -e selects ${plugin.id}.`}
+				</p>
 				<section className={"flex flex-col gap-1.5"}>
 					<h3 className={"text-xs font-medium text-terminal-ink"}>Uses core flags</h3>
 					<CoreFlagList key={plugin.id} keys={plugin.coreFlags} onJump={onJump} />

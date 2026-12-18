@@ -7,3 +7,6 @@ each show how many flags are set, and a lit square marks every group or plugin w
 Each plugin shows its own flags, the core flags it reads, its description, kind and version. A
 beaker marks experimental plugins and settings. Preview deployments label the site build Next or
 Preview beside the version. Plugin flags no longer dim when no spec uses their plugin.
+Each plugin lists its own manifest and lockfile flags first, and Core > Input links to them. The
+tabs stay in view while the flags scroll, and a plugin's flags dim their ecosystem prefix. The CLI
+reference lists `--prod` under Selection.

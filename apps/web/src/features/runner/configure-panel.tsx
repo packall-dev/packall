@@ -47,15 +47,21 @@ export function ConfigurePanel() {
 	const activeGroup = groups.find((entry) => entry.group === group) ?? groups[0];
 	const activePlugin = runnerPlugins.find((entry) => entry.id === plugin) ?? runnerPlugins[0];
 
-	/** Shows a core flag's row, focuses its control, and marks it briefly. */
+	/** Shows a flag's row, under its plugin or its core group, focuses its control, and marks it briefly. */
 	function jumpTo(key: FlagKey) {
 		const descriptor = descriptorOf(key);
 		if (descriptor === undefined) return;
+		const owner = runnerPlugins.find((entry) => entry.flags.includes(key));
 
 		// Commits the new tab now, so the row exists when it is looked up.
 		flushSync(() => {
-			setScope(SettingsScope.Core);
-			setGroup(descriptor.group);
+			if (owner === undefined) {
+				setScope(SettingsScope.Core);
+				setGroup(descriptor.group);
+			} else {
+				setScope(SettingsScope.Plugins);
+				setPlugin(owner.id);
+			}
 		});
 
 		const row = document.getElementById(rowId(key));
@@ -83,61 +89,68 @@ export function ConfigurePanel() {
 
 	return (
 		<div className={"@container flex flex-col gap-4"}>
-			<nav
-				aria-label={"Settings"}
-				className={"flex items-center gap-5 border-b border-terminal-line"}
+			{/*
+			 * The tabs stay in view while the flags scroll. The scroll region pads
+			 * its content, and a sticky element stops at the padding's inner edge,
+			 * so the negative offset and matching padding close that gap. Its
+			 * height, 6.75rem, sets PluginDetails' sticky offset.
+			 */}
+			<div
+				className={
+					"sticky -top-4 z-10 -mx-4 -mt-4 flex flex-col gap-3 bg-background px-4 pt-4 pb-3 lg:-top-6 lg:-mx-6 lg:-mt-6 lg:px-6 lg:pt-6"
+				}
 			>
-				{scopes.map((entry) => {
-					const { icon: Icon } = entry;
-					const isCurrent = entry.scope === scope;
-					const count = countByScope[entry.scope];
+				<nav
+					aria-label={"Settings"}
+					className={"flex items-center gap-5 border-b border-terminal-line"}
+				>
+					{scopes.map((entry) => {
+						const { icon: Icon } = entry;
+						const isCurrent = entry.scope === scope;
+						const count = countByScope[entry.scope];
 
-					return (
-						<button
-							key={entry.scope}
-							aria-current={isCurrent ? "true" : undefined}
-							className={cn(
-								"-mb-px flex min-h-11 items-center gap-2 border-b-2 pb-2 font-mono text-xs font-semibold tracking-wider uppercase",
-								"focus-visible:ring-2 focus-visible:ring-terminal-accent focus-visible:outline-none",
-								isCurrent
-									? "border-terminal-accent text-terminal-ink"
-									: "border-transparent text-terminal-dim hover:text-terminal-accent",
-							)}
-							type={"button"}
-							onClick={() => setScope(entry.scope)}
-						>
-							<Icon
-								aria-hidden
-								className={cn("size-3.5", isCurrent && "text-terminal-accent")}
-							/>
-							{entry.title}
-							{count === 0 ? null : (
-								<span
-									className={
-										"text-[11px] font-normal tracking-normal text-terminal-dim normal-case"
-									}
-								>
-									{`${String(count)} set`}
-								</span>
-							)}
-						</button>
-					);
-				})}
-			</nav>
+						return (
+							<button
+								key={entry.scope}
+								aria-current={isCurrent ? "true" : undefined}
+								className={cn(
+									"-mb-px flex min-h-11 items-center gap-2 border-b-2 pb-2 font-mono text-xs font-semibold tracking-wider uppercase",
+									"focus-visible:ring-2 focus-visible:ring-terminal-accent focus-visible:outline-none",
+									isCurrent
+										? "border-terminal-accent text-terminal-ink"
+										: "border-transparent text-terminal-dim hover:text-terminal-accent",
+								)}
+								type={"button"}
+								onClick={() => setScope(entry.scope)}
+							>
+								<Icon
+									aria-hidden
+									className={cn("size-3.5", isCurrent && "text-terminal-accent")}
+								/>
+								{entry.title}
+								{count === 0 ? null : (
+									<span
+										className={
+											"text-[11px] font-normal tracking-normal text-terminal-dim normal-case"
+										}
+									>
+										{`${String(count)} set`}
+									</span>
+								)}
+							</button>
+						);
+					})}
+				</nav>
 
-			{scope === SettingsScope.Core ? (
-				<>
-					{/*
-					 * Scrolls sideways below the width that fits five of them, which
-					 * is a phone. `-mx-4 px-4` lets the row bleed to the edges of the
-					 * canvas so the last category is visibly cut off rather than
-					 * appearing to be the last one.
-					 */}
+				{/*
+				 * Scrolls sideways where the tabs do not fit, rather than wrapping,
+				 * so the header keeps one height. The bleed to the canvas edges shows
+				 * the last tab cut off rather than appearing to be the last one.
+				 */}
+				{scope === SettingsScope.Core ? (
 					<nav
 						aria-label={"Core groups"}
-						className={
-							"-mx-4 flex gap-1.5 overflow-x-auto px-4 lg:mx-0 lg:flex-wrap lg:px-0"
-						}
+						className={"-mx-4 flex gap-1.5 overflow-x-auto px-4 lg:-mx-6 lg:px-6"}
 					>
 						{groups.map((entry) => {
 							const count = countOf(
@@ -159,18 +172,11 @@ export function ConfigurePanel() {
 							);
 						})}
 					</nav>
-
-					<section className={"@container"}>
-						{coreEntries
-							.filter(([, descriptor]) => descriptor.group === activeGroup.group)
-							.map(([key]) => (
-								<FlagRow key={key} flagKey={key} />
-							))}
-					</section>
-				</>
-			) : activePlugin === undefined ? null : (
-				<>
-					<nav aria-label={"Plugins"} className={"flex flex-wrap gap-1.5"}>
+				) : (
+					<nav
+						aria-label={"Plugins"}
+						className={"-mx-4 flex gap-1.5 overflow-x-auto px-4 lg:-mx-6 lg:px-6"}
+					>
 						{runnerPlugins.map((entry) => {
 							const count = countOf(entry.flags);
 							const experimental = entry.isExperimental ? ", experimental" : "";
@@ -178,7 +184,7 @@ export function ConfigurePanel() {
 							return (
 								<Tab
 									key={entry.id}
-									isCurrent={entry.id === activePlugin.id}
+									isCurrent={entry.id === activePlugin?.id}
 									isPlugin
 									label={`${entry.id}, ${changedText(count)}${experimental}`}
 									onSelect={() => setPlugin(entry.id)}
@@ -190,32 +196,88 @@ export function ConfigurePanel() {
 							);
 						})}
 					</nav>
+				)}
+			</div>
 
-					<div
+			{scope === SettingsScope.Core ? (
+				<section className={"@container"}>
+					{activeGroup.group === FlagGroup.Input && <ReaderLinks onJump={jumpTo} />}
+					{coreEntries
+						.filter(([, descriptor]) => descriptor.group === activeGroup.group)
+						.map(([key]) => (
+							<FlagRow key={key} flagKey={key} />
+						))}
+				</section>
+			) : activePlugin === undefined ? null : (
+				<div
+					className={
+						"grid items-start gap-2.5 @min-[29rem]:grid-cols-[minmax(0,1fr)_clamp(165px,31%,280px)] @min-[29rem]:gap-4 @min-[43rem]:gap-7"
+					}
+				>
+					<PluginDetails plugin={activePlugin} onJump={jumpTo} />
+					<section
+						aria-label={`${activePlugin.id} flags`}
 						className={
-							"grid items-start gap-2.5 @min-[29rem]:grid-cols-[minmax(0,1fr)_clamp(165px,31%,280px)] @min-[29rem]:gap-4 @min-[43rem]:gap-7"
+							"@container min-w-0 @min-[29rem]:col-start-1 @min-[29rem]:row-start-1"
 						}
 					>
-						<PluginDetails plugin={activePlugin} onJump={jumpTo} />
-						<section
-							aria-label={`${activePlugin.id} flags`}
-							className={
-								"@container min-w-0 @min-[29rem]:col-start-1 @min-[29rem]:row-start-1"
-							}
-						>
-							{activePlugin.flags.map((key) => (
-								<FlagRow
-									key={key}
-									flagKey={key}
-									isExperimental={activePlugin.experimentalFlags.includes(key)}
-									isOwnerShown={false}
-								/>
-							))}
-						</section>
-					</div>
-				</>
+						{activePlugin.flags.map((key) => (
+							<FlagRow
+								key={key}
+								flagKey={key}
+								isExperimental={activePlugin.experimentalFlags.includes(key)}
+								isOwnerShown={false}
+							/>
+						))}
+					</section>
+				</div>
 			)}
 		</div>
+	);
+}
+
+type ReaderLinksProps = {
+	onJump: (key: FlagKey) => void;
+};
+
+/** Points from Core to the manifest and lockfile readers, which each plugin lists first. */
+function ReaderLinks(props: ReaderLinksProps) {
+	const { onJump } = props;
+
+	const { flags } = useWorkspace();
+	const setKeys = new Set(flags.map((flag) => flag.key));
+
+	return (
+		<p
+			className={
+				"flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-terminal-line/40 pb-2.5 font-mono text-xs text-terminal-dim"
+			}
+		>
+			<span>Manifests and lockfiles, under each plugin:</span>
+			{runnerPlugins.map((entry) => {
+				const [first] = entry.flags;
+				if (first === undefined) return null;
+				const count = entry.flags.filter(
+					(key) => setKeys.has(key) && descriptorOf(key)?.group === FlagGroup.Input,
+				).length;
+
+				return (
+					<button
+						key={entry.id}
+						aria-label={`${entry.id}, ${changedText(count)}`}
+						className={
+							"flex min-h-6.5 items-center gap-1.5 underline decoration-terminal-line underline-offset-3 " +
+							"hover:text-terminal-accent focus-visible:text-terminal-accent"
+						}
+						type={"button"}
+						onClick={() => onJump(first)}
+					>
+						<SetMark isOn={count > 0} />
+						{entry.id}
+					</button>
+				);
+			})}
+		</p>
 	);
 }
 

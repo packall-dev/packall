@@ -453,7 +453,7 @@ export function ControlRow(props: RowProps) {
 	return (
 		<div
 			className={
-				"grid scroll-my-16 items-center gap-2 border-b border-terminal-line/40 py-2.5 " +
+				"grid scroll-mt-32 scroll-mb-16 items-center gap-2 border-b border-terminal-line/40 py-2.5 " +
 				"@min-[28rem]:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] @min-[42rem]:grid-cols-[15rem_1fr]"
 			}
 			id={id}
@@ -465,7 +465,7 @@ export function ControlRow(props: RowProps) {
 			 */}
 			<div className={`min-w-0 text-balance ${isDisabled ? "opacity-40" : ""}`}>
 				<code className={"text-sm text-terminal-accent"}>
-					<span className={"whitespace-nowrap"}>{`--${descriptor.name}`}</span>
+					<FlagName isPrefixDimmed={!isOwnerShown} name={descriptor.name} />
 					{descriptor.alias === undefined ? null : (
 						<span className={"text-terminal-dim"}>
 							{", "}
@@ -498,6 +498,28 @@ export function ControlRow(props: RowProps) {
 				{children}
 			</div>
 		</div>
+	);
+}
+
+type FlagNameProps = {
+	name: string;
+	isPrefixDimmed: boolean;
+};
+
+/** A flag's name, with any `ecosystem:` prefix dimmed under that ecosystem's own heading. */
+function FlagName(props: FlagNameProps) {
+	const { name, isPrefixDimmed } = props;
+
+	const split = name.indexOf(":") + 1;
+	if (!isPrefixDimmed || split === 0)
+		return <span className={"whitespace-nowrap"}>{`--${name}`}</span>;
+
+	return (
+		<span className={"whitespace-nowrap"}>
+			--
+			<span className={"text-terminal-dim/70"}>{name.slice(0, split)}</span>
+			{name.slice(split)}
+		</span>
 	);
 }
 
