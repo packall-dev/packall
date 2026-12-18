@@ -253,7 +253,7 @@ export function ConfigurePanel() {
 			) : activePlugin === undefined ? null : (
 				<div
 					className={cn(
-						"grid items-start gap-4 pt-4 @min-[29rem]:grid-cols-[minmax(0,1fr)_clamp(165px,31%,280px)] @min-[43rem]:gap-7",
+						"grid items-start gap-4 pt-3 @min-[29rem]:grid-cols-[minmax(0,1fr)_clamp(165px,31%,280px)] @min-[43rem]:gap-7",
 						clearOfHeader,
 					)}
 				>
@@ -261,7 +261,7 @@ export function ConfigurePanel() {
 					<section
 						aria-label={`${activePlugin.id} flags`}
 						className={
-							"@container -mt-2 min-w-0 @min-[29rem]:col-start-1 @min-[29rem]:row-start-1"
+							"@container -mt-3.5 min-w-0 @min-[29rem]:col-start-1 @min-[29rem]:row-start-1 @min-[29rem]:-mt-2.5"
 						}
 					>
 						{activePlugin.sections.map((section) => (
@@ -299,7 +299,7 @@ function FlagSection(props: FlagSectionProps) {
 	const count = keys.filter((key) => flags.some((flag) => flag.key === key)).length;
 
 	return (
-		<div className={"lg:not-first:mt-1.5"}>
+		<div className={"lg:not-first:mt-2"}>
 			<SectionToggle
 				controls={bodyId}
 				count={count}

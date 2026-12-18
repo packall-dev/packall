@@ -23,8 +23,8 @@ export function SectionToggle(props: PropsWithChildren<Props>) {
 				aria-controls={controls}
 				aria-expanded={isOpen}
 				className={
-					// The padding makes a 44px target on a touch screen.
-					"group/section flex w-full items-baseline gap-2 rounded-sm py-3.5 text-left font-mono text-xs text-terminal-dim lg:py-2 " +
+					// The padding makes a 44px target below the desktop width.
+					"group/section flex w-full items-baseline gap-2 rounded-sm py-3.5 text-left font-mono text-xs text-terminal-dim lg:py-1.5 " +
 					"outline-none focus-visible:ring-2 focus-visible:ring-terminal-accent"
 				}
 				type={"button"}
