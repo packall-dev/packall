@@ -3,7 +3,7 @@
 ---
 
 The shared flags and `Config` include `nonInteractive`, `accessible` and `color`. `Tty.Service`
-accepts the host's environment and whether stdout is a terminal. `run` uses these to choose
+accepts the host's environment and whether stdout is a terminal. A command built with `makeBundleCommand` uses these to choose
 between numbered choices, interactive menus and taking defaults, and validates numeric limits
 before collecting input. `layerPresenter` refuses the interactive wizard where questions or
 redraws are unavailable.

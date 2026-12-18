@@ -15,6 +15,5 @@ kept it in, and one no root kept leaves the bundle, with the warnings it raised 
 gave. `RootResolution.environments` and the manifest's `roots[].environments` name the environments
 a root is bundled for, for an ecosystem with more environments than its one default.
 
-`Ecosystem.metadataFiles` takes the environment a version is walked in as its second argument, so a
-version's edges can come from a file that installs there. `Ecosystem.manifestOptions` takes the
+`Ecosystem.manifestOptions` takes the
 environments the run's roots of that ecosystem are bundled for, or every one in a run with none.

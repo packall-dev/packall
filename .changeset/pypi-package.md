@@ -29,8 +29,7 @@ certifi, charset-normalizer, idna and urllib3. A version's dependencies for an i
 from the first of its files that can say: its wheels that install there, its other wheels, then its
 sdists. A wheel is read through the PEP 658
 `.metadata` file the index serves beside it, or else through byte-range requests for its
-`METADATA`, the first of which asks for no more of the file than it holds, by the size the
-index gives or, where it gives none, the size the file's host reports. An sdist
+`METADATA`. An sdist
 is read from its `PKG-INFO`, which counts only from `Metadata-Version` 2.2 and while `Requires-Dist` is not `Dynamic`. A `.metadata` file and a downloaded sdist are checked
 against the sha256 the index gives for them before they are read. A version none of whose files can
 say is bundled with a warning that its dependencies were not.
@@ -90,7 +89,8 @@ for each project beside its files, and a root page linking each project's, every
 and carrying the file's `requires-python` and its sha256, or another digest pip checks, where the
 index published one. A `per-spec` archive is named for its
 package as PyPI writes it, `requests==2.32.3.tgz`. The bundle's `IMPORT.md` gives the pip command
-for its layout.
+for its layout, and for a bundle with a file report says where `bundle-files.json` records each
+file's verification.
 
 The main entry exports `PypiEcosystem`, PyPI's `Ecosystem` for `@packall/core`, and the backend.
 `new PypiEcosystem().parseSpec("requests==2.32.3")` returns a `SpecParse` with the parsed
@@ -109,8 +109,7 @@ exports `pypiPlugin`, PyPI's plugin for `@packall/host/cli`'s `makeBundleCommand
 `pypibCommand`.
 
 A wheel built for a platform counts toward the size threshold, under each platform its tags name,
-as `PypiEcosystem.filePlatforms` gives them, at the size its page gives. The backend's `size` asks
-for a file its page gives no size, with a one-byte ranged request. The size a project page gives a file becomes its dist's `size`.
+as `PypiEcosystem.filePlatforms` gives them, at the size its page gives.
 A refusal over `--platform-threshold`, and the warning over the default, suggest naming fewer
 interpreters with `--python`.
 

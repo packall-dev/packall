@@ -11,8 +11,9 @@ to stdout without `--json`, so a script that captures stdout now receives the pa
 
 A command line that cannot start a run exits `2`: an unknown flag or command, a bad flag value, a
 configuration file that cannot be found, read or validated, a spec that does not parse, nothing to
-bundle, or a missing or ambiguous lockfile. Earlier releases exited `1` for these. Every other
-failure still exits `1`, and a run cancelled at a question exits `130`.
+bundle, or a missing or ambiguous lockfile. Earlier releases exited `1` for these. An experimental
+feature that `--experimental-policy deny` or `--experimental-strict` refuses also exits `2`. Any
+other failure exits `1`, and a run cancelled at a question exits `130`.
 
 A failed `packall`, `npmb` or `pypib` run under `--json` writes one line of JSON as the last
 line of stderr, and still nothing to stdout. The line holds `ok: false`, an `error` with a
@@ -34,9 +35,3 @@ overwrite prompt, and says when a run kept every one and wrote nothing.
 Under `--layout dir` or `--layout flat`, keeping `bundle-manifest.json` at the overwrite prompt
 skips the whole bundle, leaves the output directory unchanged and exits `0`. Keeping only
 `IMPORT.md` preserves the guide while the rest of the bundle is written.
-
-A requirements file that includes a URL with `-r` or `-c` fails with a message naming the URL
-without its user name, password or query, in place of looking for a file by that name.
-A `--json` failure while
-writing keeps what resolution warned about, such as a deprecated version. `--json false`, spaced,
-turns JSON off for a command line the parser refuses, as `--json=false` does.

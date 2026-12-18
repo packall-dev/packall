@@ -7,8 +7,8 @@ Build a command with `makeBundleCommand` from `@packall/host/cli`. Supply its `n
 `default` for a command fixed to its one plugin. Set `default` for a mixed command: `--ecosystem`
 chooses the ecosystem of unprefixed specs, and the command takes `pack`, `plugin list`,
 `plugin show NAME` and `config` subcommands. A bare `<name> [flags] <spec...>` is shorthand for
-`pack`, so a package named `pack`, `plugin` or `config` in the first position needs `pack`
-before it or `--spec=`.
+`pack`, so a package named `pack`, `plugin` or `config` given as the first positional argument
+needs `pack` before it or `--spec=`.
 `plugin list` and `plugin show` describe each registration's flags and input files, as text or under `--json`.
 
 Plugins own their flags. For example, `--npm:optional` always belongs to npm and `--optional` is

@@ -17,8 +17,6 @@
 - The URLs in `registries`, a package's `registry` and each file's `url` carry no user name or
   password. A URL that cannot be parsed is written as `<redacted>`. Other parts of a URL, such as
   its query string, are recorded as they were.
-- The engine writes a file's `filename`, `path`, `url` and `bytes`. An ecosystem's
-  `manifestEntry` can no longer replace them.
 
 `buildManifest` takes `registries`, a map from ecosystem id to URL, in place of `registry`.
 `packageFiles` returns each package's files as a bundle's manifest records them, and
