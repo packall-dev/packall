@@ -1,5 +1,13 @@
 # @packall/registry-npm
 
+## 0.6.2
+
+### Patch Changes
+
+- 6239fd4: The package's repository and issue links point to github.com/packall-dev/packall.
+- Updated dependencies [6239fd4]
+  - @packall/core@0.6.2
+
 ## 0.6.1
 
 ### Patch Changes

@@ -1,5 +1,21 @@
 # @packall/web
 
+## 0.7.0
+
+### Minor Changes
+
+- 00fb905: Preview deployments show a banner that cannot be dismissed. It reads "Next preview" on `next` and "Branch preview" on other branches, and it shows the revision, a feedback link and a link to the stable site. Production can show one dated, dismissible announcement. None is configured yet. The terminal welcome reads "The Packall CLI runs in your browser" on every deployment, and on a preview the version line adds the channel and the short revision.
+
+### Patch Changes
+
+- b3ad990: The landing page and docs now share the runner's background colour in both light and dark themes.
+- 6239fd4: The site links to the GitHub repository at github.com/packall-dev/packall. Bug, feature and docs feedback links open GitHub's issue forms, and the contact page sends vulnerability reports to the security policy.
+- 86186b3: On a screen 512px tall or less, such as a phone held sideways, the runner's header, command and tabs scroll with the page, and the terminal fills the screen. On taller screens the runner is one window tall, so a preview banner or an announcement no longer adds a page scrollbar, and an expanded command on a narrow screen scrolls within its box. The landing page's navigation fits a 320px-wide screen.
+- Updated dependencies [6239fd4]
+  - @packall/cli@0.6.2
+  - @packall/core@0.6.2
+  - @packall/registry-npm@0.6.2
+
 ## 0.6.0
 
 ### Minor Changes
