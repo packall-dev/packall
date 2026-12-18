@@ -81,9 +81,11 @@ PyPI version can have several, and each wheel also records its tags. This entry 
 }
 ```
 
-`reasons` names each edge that pulled the package in — `root:react-dom@19.2.8`,
-`prod:scheduler@0.27.0`, `optional:esbuild@0.21.5` — so "why is this here" has an answer
-that does not require re-running anything.
+`reasons` names each edge that pulled the package in, as its kind and the package it came from.
+In a `react-dom@19.2.8` bundle, `react-dom` has `root:react-dom@19.2.8`, `scheduler` has
+`prod:react-dom@19.2.8` and `react` has `peer:react-dom@19.2.8`. A platform binary of `esbuild`
+has `optional:esbuild@0.21.5`. "Why is this here" has an answer that does not require
+re-running anything.
 
 The manifest header records the run's options and tool version. `registries` names one registry
 for each ecosystem: the first registry candidate for that ecosystem's first requested package. A
