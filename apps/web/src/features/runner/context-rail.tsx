@@ -200,6 +200,7 @@ function Packages(props: PackagesProps) {
 	return (
 		<section>
 			<SectionLabel
+				adornment={<PrefixMark routing={routing} />}
 				icon={Package}
 				trailing={
 					<Button
@@ -235,12 +236,9 @@ function Packages(props: PackagesProps) {
 				/>
 
 				<DuplicateNotice id={messageId} refusal={duplicate} />
-				<p
-					className={"mt-2 text-xs leading-relaxed text-pretty text-terminal-dim"}
-					id={routingId}
-				>
-					<PrefixMark isInteractive={false} routing={routing} />
-					{routing.help}
+				{/* The rule the label's tag shows, read with the input. */}
+				<p className={"sr-only"} id={routingId}>
+					{`${routing.label}: ${routing.help}`}
 				</p>
 
 				{specs.length === 0 ? null : (

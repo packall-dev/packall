@@ -10,8 +10,8 @@ Preview beside the version. Plugin flags no longer dim when no spec uses their p
 
 Each plugin lists its own manifest and lockfile flags first, and Core > Input links to them.
 The tabs stay in view while the flags scroll. The CLI reference lists `--prod` under Selection.
-Flags whose values take an ecosystem prefix carry an `{eco}:` tag, and the packages input shows
-the same tag.
+Flags whose values take an ecosystem prefix carry an `{eco}:` tag, and the Packages label carries
+the same tag in place of its paragraph.
 
 The command and shared links spell every plugin flag with its prefix, such as `--npm:file` and
 `?npm:optional`, so they mean the same whichever ecosystem is the default. Links that use the

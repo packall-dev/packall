@@ -603,6 +603,33 @@ const dependencyNote = (descriptor: FlagDescriptor): ReadonlyArray<string> => {
 	];
 };
 
+type PrefixMarkProps = {
+	routing: NonNullable<FlagDescriptor["routing"]>;
+};
+
+/** Marks a flag whose values take an ecosystem prefix, with the rule behind it. */
+export function PrefixMark(props: PrefixMarkProps) {
+	const { routing } = props;
+
+	return (
+		<Tooltip>
+			<TooltipTrigger
+				aria-label={routing.label}
+				className={
+					"ml-1.5 inline-flex h-4 cursor-help items-center rounded border border-terminal-line px-1 " +
+					"align-middle font-mono text-[10px] leading-none text-terminal-dim " +
+					"hover:border-terminal-accent hover:text-terminal-accent"
+				}
+			>
+				{"{eco}:"}
+			</TooltipTrigger>
+			<TooltipContent className={"max-w-xs whitespace-pre-line"}>
+				{`${routing.label}\n\n${routing.help}`}
+			</TooltipContent>
+		</Tooltip>
+	);
+}
+
 type HintProps = {
 	/** The single character in the circle: `i` for the description, `!` for a caveat. */
 	glyph: string;
@@ -621,47 +648,6 @@ type HintProps = {
  * `Tab`, twenty-eight flag descriptions were simply unreachable. Base UI's
  * tooltip opens on `focus-visible` and on touch, and that is why it is here.
  */
-type PrefixMarkProps = {
-	routing: NonNullable<FlagDescriptor["routing"]>;
-	/** Off where the rule is already written out beside the tag. */
-	isInteractive?: boolean;
-};
-
-const prefixTag =
-	"ml-1.5 inline-flex h-4 items-center rounded border border-terminal-line px-1 align-middle font-mono text-[10px] leading-none text-terminal-dim";
-
-/** Marks a flag whose values take an ecosystem prefix, with the rule behind it. */
-export function PrefixMark(props: PrefixMarkProps) {
-	const { routing, isInteractive = true } = props;
-
-	if (!isInteractive)
-		return (
-			<>
-				<span aria-hidden className={cn(prefixTag, "mr-1.5 ml-0")}>
-					{"{eco}:"}
-				</span>
-				<span className={"sr-only"}>{`${routing.label}: `}</span>
-			</>
-		);
-
-	return (
-		<Tooltip>
-			<TooltipTrigger
-				aria-label={routing.label}
-				className={cn(
-					prefixTag,
-					"cursor-help hover:border-terminal-accent hover:text-terminal-accent",
-				)}
-			>
-				{"{eco}:"}
-			</TooltipTrigger>
-			<TooltipContent className={"max-w-xs whitespace-pre-line"}>
-				{`${routing.label}\n\n${routing.help}`}
-			</TooltipContent>
-		</Tooltip>
-	);
-}
-
 function HintIcon(props: HintProps) {
 	const { glyph, label, tone } = props;
 

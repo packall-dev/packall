@@ -24,8 +24,9 @@ it("explains prefixes at the packages input and distinguishes spec lines from pa
 	expect(html).toContain(`id="${id}"`);
 	expect(html).toContain("npm:react or pypi:requests==2.32.3");
 	expect(html).toContain("Unprefixed values use npm unless you set --ecosystem");
-	expect.soft(html).toContain(">Ecosystem prefix: <");
-	expect.soft(html.match(/aria-label="Ecosystem prefix"/g)).toHaveLength(1);
+	expect.soft(html).toContain(">Ecosystem prefix: Use {ecosystem}:");
+	// The packages label and --spec, each with its own tag.
+	expect.soft(html.match(/aria-label="Ecosystem prefix"/g)).toHaveLength(2);
 	expect.soft(html).toContain('aria-label="Ecosystem prefix per line"');
 	expect(html).toContain("never the file path");
 });
