@@ -37,9 +37,9 @@ export function PluginDetails(props: Props) {
 			aria-label={`${plugin.id} plugin details`}
 			className={cn(
 				"min-w-0 rounded-md border border-terminal-line bg-terminal-raised/60 px-2.5 text-xs [overflow-wrap:anywhere] text-terminal-dim",
-				// Below ConfigurePanel's sticky header: its 6.5rem, plus a gap,
+				// Below ConfigurePanel's sticky header: its 6.75rem, plus a gap,
 				// less the scroll region's top padding.
-				"@min-[29rem]:sticky @min-[29rem]:top-24 @min-[29rem]:col-start-2 @min-[29rem]:row-start-1 @min-[29rem]:self-start @min-[29rem]:p-3 lg:@min-[29rem]:top-22",
+				"@min-[29rem]:sticky @min-[29rem]:top-25 @min-[29rem]:col-start-2 @min-[29rem]:row-start-1 @min-[29rem]:self-start @min-[29rem]:p-3 lg:@min-[29rem]:top-23",
 				"@min-[43rem]:p-4",
 			)}
 		>

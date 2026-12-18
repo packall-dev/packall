@@ -88,17 +88,17 @@ export function ConfigurePanel() {
 	}
 
 	return (
-		<div className={"@container flex flex-col gap-2"}>
+		<div className={"@container flex flex-col"}>
 			{/*
 			 * The tabs stay in view while the flags scroll. The scroll region pads
 			 * its content, and a sticky element stops at the padding's inner edge,
 			 * so the negative offset and matching padding close that gap. Its
-			 * height, 6.5rem under either tab row, sets PluginDetails' sticky
+			 * height, 6.75rem under either tab row, sets PluginDetails' sticky
 			 * offset.
 			 */}
 			<div
 				className={
-					"sticky -top-4 z-10 -mx-4 -mt-4 flex flex-col gap-2 bg-background px-4 pt-2 pb-2 lg:-top-6 lg:-mx-6 lg:-mt-6 lg:px-6"
+					"sticky -top-4 z-10 -mx-4 -mt-4 flex flex-col gap-4 bg-background px-4 pt-2 pb-1 lg:-top-6 lg:-mx-6 lg:-mt-6 lg:px-6"
 				}
 			>
 				<nav
@@ -252,7 +252,7 @@ function ReaderLinks(props: ReaderLinksProps) {
 	return (
 		<p
 			className={
-				"flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-terminal-line/40 pb-2.5 font-mono text-xs text-terminal-dim"
+				"flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-terminal-line/40 py-2.5 font-mono text-xs text-terminal-dim"
 			}
 		>
 			<span>Manifests and lockfiles, under each plugin:</span>
