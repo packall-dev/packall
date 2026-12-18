@@ -206,8 +206,8 @@
 /*
  * Every page's background is the runner's surface. Fumadocs paints the body
  * and its docs chrome from this token and sets it again under `.dark`, so the
- * override names both. Its cards, sidebar and code blocks keep their own
- * tokens.
+ * override names both. Its cards, desktop sidebar and code blocks keep their
+ * own tokens.
  */
 :root,
 .dark {
