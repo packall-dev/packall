@@ -42,5 +42,4 @@ way.
 `--rewrite-tarball-host` fetches a tarball from the registry that answered for its package. The
 command a run prints to reproduce itself carries every `--registry` as it was typed, with a URL's
 credentials shown as `<redacted>`, and `--registry-fallback`. Warnings, and the error naming a
-`--registry` value that cannot be read, redact them the same way. Bundles and their manifests are
-unchanged.
+`--registry` value that cannot be read, redact them the same way.

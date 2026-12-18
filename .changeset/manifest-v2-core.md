@@ -7,7 +7,7 @@
 - `packages` has one `ManifestEntry` for each package: its `ecosystem`, `name`, `version` and
   `reasons`, and its `files`. Each `ManifestFile` records the file's `filename`, its `path` in
   the bundle, its advertised `url` (v1's `tarball`), the fields its ecosystem's `manifestEntry`
-  writes, and its `bytes`. `totals.packages` and a root's `packageCount` count packages, as before.
+  writes, typed `unknown`, such as npm's `integrity` and `shasum`, and its `bytes`. `totals.packages` and a root's `packageCount` count packages, as before.
 - `registry` is now `registries`, keyed by ecosystem id: `{ "npm": { "url": "…" } }`. Each names
   the first registry on the list of that ecosystem's first root. A package that another registry
   answered for, through a scoped registry or `registryFallback`, names it in its own `registry`.

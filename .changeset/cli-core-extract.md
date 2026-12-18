@@ -24,8 +24,7 @@ Import the shared helpers, including `Config`, `collectInput`, `announcePlatform
   `npmrc` and `rewriteTarballHost` into the resolved settings under `ecosystemFlags.npm`.
 
 `@packall/cli/node` is gone. Import `layerTransport` and `layerTty` from `@packall/host/node`, and
-`layerNpmrc` from `@packall/npm/node`. Custom Node hosts must also provide Effect's `Digest`
-with `NodeCrypto.layerDigest` from `@effect/platform-node`.
+`layerNpmrc` from `@packall/npm/node`.
 
 Rebuild custom layers with the new service keys.
 

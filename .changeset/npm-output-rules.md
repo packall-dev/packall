@@ -4,7 +4,7 @@
 "@packall/npm": minor
 ---
 
-Bundles, manifests and import guides are unchanged. Three messages are reworded, and an
+Three messages are reworded, and an
 `integrity` the engine cannot check is reported differently.
 
 Messages:

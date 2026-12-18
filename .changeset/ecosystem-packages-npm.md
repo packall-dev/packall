@@ -12,6 +12,6 @@ can use `@packall/npm/bin/npmb`.
 and `Npmrc`, the service it asks the host for, keyed `@packall/npm/Npmrc`. `@packall/npm/node`
 exports `layerNpmrc`, which supplies `Npmrc` on Node.
 
-`@packall/npm` depends on `@packall/host` for `npmb`, so installing it installs
-`@packall/host` too. Its main entry and `/node` load nothing from `@packall/host`, so a
+`@packall/npm` depends on `@packall/host` for `npmb` and on `@packall/plugin` for
+`@packall/npm/plugin`, so installing it installs both. Its main entry and `/node` load nothing from `@packall/host`, so a
 program that only fetches from a registry does not load the CLI.
