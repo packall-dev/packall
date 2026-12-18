@@ -15,12 +15,12 @@
 	],
 	"homepage": "https://packall.vercel.app",
 	"bugs": {
-		"url": "https://gitlab.com/yl-packall/packall/-/issues"
+		"url": "https://github.com/packall-dev/packall/issues"
 	},
 	"license": "MIT",
 	"repository": {
 		"type": "git",
-		"url": "git+https://gitlab.com/yl-packall/packall.git",
+		"url": "git+https://github.com/packall-dev/packall.git",
 		"directory": "packages/cli"
 	},
 	"bin": {

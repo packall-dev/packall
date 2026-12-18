@@ -177,7 +177,7 @@ export function IslandNav() {
 						target={"_blank"}
 						onClick={handleToggle}
 					>
-						GitLab
+						GitHub
 					</a>
 				</div>
 			</div>

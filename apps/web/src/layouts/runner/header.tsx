@@ -6,7 +6,7 @@ import { MessageSquareText } from "lucide-react";
 import { appConfig } from "@/configs/app.config";
 import { Logo } from "@/design/logo";
 import { newIssueUrl } from "@/lib/new-issue-url";
-import { Gitlab } from "@/ui/components/svgs/gitlab";
+import { Github } from "@/ui/components/svgs/github";
 
 export function Header() {
 	return (
@@ -76,16 +76,16 @@ export function Header() {
 					<MessageSquareText aria-hidden className={"size-4"} />
 				</a>
 				<a
-					aria-label={"packall on GitLab"}
+					aria-label={"packall on GitHub"}
 					className={
 						"rounded-lg p-2 transition-all duration-700 ease-fluid hover:bg-terminal-raised focus-visible:ring-2 focus-visible:ring-terminal-accent focus-visible:outline-none"
 					}
 					href={appConfig.source.url}
 					rel={"noreferrer"}
 					target={"_blank"}
-					title={"packall on GitLab"}
+					title={"packall on GitHub"}
 				>
-					<Gitlab aria-hidden className={"size-4"} />
+					<Github aria-hidden className={"size-4"} />
 				</a>
 				<a
 					aria-label={"View @packall/cli on npmx"}

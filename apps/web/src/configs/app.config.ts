@@ -5,8 +5,8 @@ export const appConfig = {
 	description:
 		"Bundle npm packages and their complete dependency closure into tarballs for offline and air-gapped networks.",
 	source: {
-		url: "https://gitlab.com/yl-packall/packall",
-		group: "https://gitlab.com/yl-packall",
+		url: "https://github.com/packall-dev/packall",
+		group: "https://github.com/packall-dev",
 	},
 	npm: {
 		url: "https://www.npmjs.com/package/@packall/cli",

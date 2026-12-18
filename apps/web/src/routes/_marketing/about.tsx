@@ -80,15 +80,15 @@ function AboutRoute() {
 			<ProseSection title={"How it is maintained"}>
 				<p>
 					packall is open source under the{" "}
-					<ExternalLink href={`${appConfig.source.url}/-/blob/main/LICENSE`}>
+					<ExternalLink href={`${appConfig.source.url}/blob/main/LICENSE`}>
 						MIT licence
 					</ExternalLink>{" "}
 					and developed in the open in the{" "}
 					<ExternalLink href={appConfig.source.group}>
-						packall group on GitLab
+						packall organization on GitHub
 					</ExternalLink>
-					. Every change lands through a merge request whose pipeline type-checks, lints
-					and tests the workspace, and installs the packed packages into a clean project.
+					. Every change lands through a pull request whose CI type-checks, lints and
+					tests the workspace, and installs the packed packages into a clean project.
 				</p>
 				<p>
 					Releases go to <ExternalLink href={appConfig.npm.url}>npm</ExternalLink> from
@@ -122,7 +122,7 @@ function AboutRoute() {
 				</p>
 				<p>
 					Security fixes go into the latest published <Code>0.x</Code> release. The{" "}
-					<ExternalLink href={`${appConfig.source.url}/-/blob/main/SECURITY.md`}>
+					<ExternalLink href={`${appConfig.source.url}/blob/main/SECURITY.md`}>
 						security policy
 					</ExternalLink>{" "}
 					says how to report a vulnerability.
