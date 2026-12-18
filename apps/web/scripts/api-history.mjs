@@ -1,4 +1,4 @@
-// First appearances in the public entry points of the npm tarballs through 0.6.1.
+// First appearances in the public entry points of the npm tarballs through 0.6.2.
 // In 0.0.1 Layout, Progress and Npmrc were unrelated module namespaces.
 const published = {
 	"@packall/cli": {
