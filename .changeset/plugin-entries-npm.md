@@ -9,5 +9,4 @@ paths from the declaring config file or from `cwd` for CLI overrides. If npm can
 `cafile`, the plugin warns that it will use the system trust store.
 
 `Npmrc` and `LoadedNpmrc` are also exported from `@packall/npm`, so hosts and browser services
-can provide `.npmrc` loading without importing `@packall/npm/command`. `@packall/npm/command`
-preserves its existing exports (`npmPlugin`, `npmDescriptors`, `Npmrc` and `npmbCommand`).
+can provide `.npmrc` loading without importing `@packall/npm/command`.

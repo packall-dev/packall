@@ -18,14 +18,17 @@ For a package with several files:
   `packages[].files[].url`. `totals.packages` and a root's `packageCount` still count packages.
 - `flat` layout reports one artifact for each file, and refuses the run when two files want the
   same name.
-- The package is unverified when any of its files has no checksum.
 - A warning about a file that could not be verified names the file, and so does the error for a
   file that fails its checksum.
+
+`BundleResult.unverified` lists a package once when any file it downloaded has no checksum the
+engine supports, even with `verifyIntegrity` off. Earlier releases counted a dist with a non-empty
+`integrity` or `shasum` as verifiable even when it held only hashes the engine cannot compute.
 
 Types and errors:
 
 - `BundleResult.unverifiedFiles` is new. It maps each package in `unverified` to the number of its
-  files that came with no checksum.
+  files that have no checksum the engine supports.
 - The `sizes` passed to `buildManifest` holds a list of byte counts for each package, one for
   each file in the order of `dists`. It held one number.
 - `IntegrityError.filename` names the file that failed when its package has more than one. The

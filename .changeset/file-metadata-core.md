@@ -13,7 +13,8 @@ dependencies implements it as:
 metadata: (manifest) => Effect.succeed({ _tag: "Read", edges: manifest.edges });
 ```
 
-`Ecosystem.metadataFiles(manifest)` names the files to ask about, in order, and the first a backend
+`Ecosystem.metadataFiles(manifest, environment)` names the files to ask about in an environment,
+or `undefined` for none, in order, and the first a backend
 can read gives the version's edges. Each file is asked about once per run, and again only after
 asking failed. A version none of whose files can tell is walked with no dependencies, and the run
 warns:

@@ -5,8 +5,8 @@
 **Breaking for library consumers.** `@packall/cli` exports `bundleCommandInput`, `bundleCommand`,
 `descriptors`, `flagDescriptors` and `cli`. Replace `VERSION` with `bundleCommandInput.toolVersion`.
 Run `cli` to read arguments from `Stdio`, or call `runCommand(bundleCommand, argv)` from
-`@packall/host/cli` for explicit arguments. Calling Effect's `Command.run` or `Command.runWith`
-directly bypasses the wizard checks.
+`@packall/host/cli` for explicit arguments. Both apply the same wizard checks as the installed
+command. Calling Effect's `Command.run` or `Command.runWith` directly bypasses them.
 
 Import the shared helpers, including `Config`, `collectInput`, `announcePlatform`,
 `ProgressRenderer`, `toText` and `toJson`, from `@packall/host/cli`.
@@ -24,8 +24,7 @@ Import the shared helpers, including `Config`, `collectInput`, `announcePlatform
   `npmrc` and `rewriteTarballHost` into the resolved settings under `ecosystemFlags.npm`.
 
 `@packall/cli/node` is gone. Import `layerTransport` and `layerTty` from `@packall/host/node`, and
-`layerNpmrc` from `@packall/npm/node`. Custom Node hosts must also provide Effect's `Digest`
-with `NodeCrypto.layerDigest` from `@effect/platform-node`.
+`layerNpmrc` from `@packall/npm/node`.
 
 Rebuild custom layers with the new service keys.
 

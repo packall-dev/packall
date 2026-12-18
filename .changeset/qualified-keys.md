@@ -15,5 +15,3 @@ What prints follows one rule: a package gets its ecosystem's prefix exactly when
 run's default. `formatPackage(pkg, ecosystems)` applies it. Each ecosystem writes its own name and
 version through `Ecosystem.formatPackage`, which a custom ecosystem implements. Reasons, warnings
 and collision messages use this printed form.
-
-Bundles, manifests, and archive and file names are unchanged.

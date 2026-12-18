@@ -7,8 +7,7 @@
 `packall`, `npmb` and `pypib` accept `--non-interactive` to take defaults without asking,
 as `--yes` does. Neither permits overwrites. CI, redirected stdin, `--json` and `--dry-run`
 also suppress questions. Redirecting stdout keeps prompts on stderr when a terminal is available.
-The exported `cli` uses the same wizard checks as the installed command. Wizard previews hide
-URL credentials, query strings and fragments.
+Wizard previews hide URL credentials, query strings and fragments.
 
 `--accessible`, `TERM=dumb` and terminals narrower than 80 columns use numbered choices and
 plain progress lines. `--no-color` removes styling while allowing redraws.
