@@ -33,12 +33,12 @@ export function MarketingLayout(props: PropsWithChildren) {
 			 * link and close button clickable.
 			 */}
 			<AnnouncementNotice
-				className={"fixed top-28 left-6 z-30 hidden w-60 min-[1600px]:flex"}
+				className={"fixed bottom-6 left-6 z-30 hidden w-60 min-[1600px]:flex"}
 				variant={"card"}
 			/>
 			<div
 				className={
-					"relative z-10 mx-auto -mb-16 w-full max-w-5xl px-6 pt-24 empty:hidden min-[1600px]:hidden"
+					"relative z-10 mx-auto -mb-16 w-full max-w-5xl px-6 pt-24 empty:hidden min-[1600px]:hidden md:-mb-24"
 				}
 			>
 				<AnnouncementNotice variant={"row"} />

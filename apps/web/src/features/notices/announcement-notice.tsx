@@ -48,14 +48,14 @@ export function AnnouncementNotice(props: Props) {
 				"border-terminal-line text-sm text-terminal-ink",
 				isCard
 					? "relative flex flex-col gap-3 rounded-lg border border-l-4 border-l-terminal-info bg-terminal-surface p-4 shadow-sm"
-					: "flex items-start gap-3 rounded-lg border border-l-4 border-l-terminal-info bg-terminal-raised px-3 py-2",
+					: "flex items-center gap-3 rounded-lg border border-l-4 border-l-terminal-info bg-terminal-raised py-1 pr-1 pl-3",
 				className,
 			)}
 		>
 			<div
 				className={cn(
 					"min-w-0 flex-1",
-					isCard ? "pr-8" : "flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5",
+					isCard ? "pr-8" : "flex flex-wrap items-center gap-x-3 gap-y-1 py-1",
 				)}
 			>
 				<p className={"text-pretty"}>{announcement.description}</p>

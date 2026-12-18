@@ -28,20 +28,21 @@ export function RunnerLayout(props: PropsWithChildren<Props>) {
 		 * thing around it, or the sticky block is a visibly different shade of
 		 * the page. Naming it once here is what makes that true.
 		 *
-		 * The header and the workspace under it fill one viewport, in `dvh`
-		 * rather than `vh`: on a phone `vh` is the height after the browser
-		 * hides its toolbars, so a frame sized in it overflows until you scroll.
-		 * A preview banner and an announcement add to the page's height instead
-		 * of shrinking the terminal. Scroll past them and the header sticks.
+		 * One viewport tall, in `dvh` rather than `vh`: on a phone `vh` is the
+		 * height after the browser hides its toolbars, so a frame sized in it
+		 * overflows until you scroll. The page itself never scrolls. A preview
+		 * banner and an announcement are rows of the frame and take their
+		 * height from the workspace, whose panes scroll on their own.
+		 * `overflow-clip` rather than `hidden`, so focus cannot scroll the
+		 * frame out of line.
 		 *
-		 * On a `short:` viewport nothing sticks. The header, command and tabs
-		 * scroll away like any page, and the terminal's region is a viewport
-		 * tall on its own. `overflow-x-clip`, because `overflow-hidden` would
-		 * make this the scroll container the header sticks to.
+		 * On a `short:` viewport the rows do not fit, so the frame becomes an
+		 * ordinary page: the header, command and tabs scroll away, and the
+		 * terminal's region is a viewport tall on its own.
 		 */
 		<div
 			className={
-				"flex min-h-[100dvh] flex-col overflow-x-clip bg-background [--runner-header-height:3.75rem]"
+				"@container flex h-[100dvh] flex-col overflow-clip bg-background [--runner-header-height:3.75rem] short:h-auto short:min-h-[100dvh] short:overflow-x-clip short:overflow-y-visible"
 			}
 		>
 			<PreviewBanner />
@@ -50,11 +51,7 @@ export function RunnerLayout(props: PropsWithChildren<Props>) {
 				<AnnouncementNotice variant={"row"} />
 			</div>
 
-			<div
-				className={
-					"flex h-[calc(100dvh-var(--runner-header-height))] shrink-0 flex-col lg:flex-row short:h-auto"
-				}
-			>
+			<div className={"flex min-h-0 flex-1 flex-col lg:flex-row short:flex-none"}>
 				{/*
 				 * The rail, on a screen with room for a column beside the canvas.
 				 * Not mounted at all below `lg` — the narrow layout takes the

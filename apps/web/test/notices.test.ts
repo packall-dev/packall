@@ -16,6 +16,16 @@ vi.mock("../src/configs/deployment.config", async (importOriginal) => ({
 	deploymentConfig: deployment,
 }));
 
+// Active on any date, so the prerender test below proves the server snapshot,
+// not the dates, is what keeps it out of the HTML.
+const configured = vi.hoisted(() => ({
+	slug: "always-on",
+	startDate: "2000-01-01" as const,
+	description: "Configured for the prerender test.",
+	destination: { href: "https://example.test/", label: "Open", isVerified: true },
+}));
+vi.mock("../src/configs/announcement.config", () => ({ announcement: configured }));
+
 import type { Announcement } from "../src/configs/announcement.config";
 import { previewDeployment } from "../src/configs/preview-deployment";
 import { AnnouncementNotice, PreviewBanner } from "../src/features/notices";
@@ -225,8 +235,11 @@ describe("preview banner", () => {
 	});
 });
 
-it("keeps the announcement out of prerendered HTML", () => {
-	expect(renderToStaticMarkup(createElement(AnnouncementNotice, { variant: "row" }))).toBe("");
+it("keeps an active announcement out of prerendered HTML", () => {
+	expect.soft(isAnnouncementActive(configured, calendarDate(new Date()))).toBe(true);
+	expect
+		.soft(renderToStaticMarkup(createElement(AnnouncementNotice, { variant: "row" })))
+		.toBe("");
 });
 
 describe("an announcement left open", () => {
