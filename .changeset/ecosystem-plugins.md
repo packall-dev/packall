@@ -17,5 +17,5 @@ its alias when npm is the default. Each registration also takes `--<id>:file` an
 `registrySetting` names the setting `--registry` fills, which must be a non-secret string list
 without path resolution, or building the command throws.
 
-Use `descriptorsFor(input)` for typed form controls and `flagsOf(command)` for the spellings in
-help.
+A plugin's flags can use the groups in `Setting.Group` or name their own. Use
+`descriptorsFor(input)` for typed form controls and `flagsOf(command)` for the spellings in help.
