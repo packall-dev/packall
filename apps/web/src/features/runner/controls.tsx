@@ -454,7 +454,7 @@ export function ControlRow(props: RowProps) {
 	return (
 		<div
 			className={
-				"grid scroll-mt-32 scroll-mb-16 items-center gap-2 border-b border-terminal-line/40 py-2.5 " +
+				"group/row grid scroll-mt-32 scroll-mb-16 items-center gap-2 border-b border-terminal-line/40 py-2.5 " +
 				"@min-[28rem]:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] @min-[42rem]:grid-cols-[15rem_1fr]"
 			}
 			id={id}
@@ -505,7 +505,10 @@ type FlagNameProps = {
 	ecosystem: string | undefined;
 };
 
-/** A flag's name, with a plugin's `ecosystem:` prefix in that ecosystem's colour. */
+/**
+ * A flag's name, with a plugin's `ecosystem:` prefix smaller and dimmed. It takes
+ * the ecosystem's colour while the row is hovered or holds focus.
+ */
 function FlagName(props: FlagNameProps) {
 	const { name, ecosystem } = props;
 
@@ -516,8 +519,17 @@ function FlagName(props: FlagNameProps) {
 	return (
 		<span className={"whitespace-nowrap"}>
 			--
-			<span className={ecosystemColor(ecosystem ?? "")}>{ecosystem}</span>
-			<span className={"text-terminal-dim"}>:</span>
+			<span className={ecosystemColor(ecosystem ?? "")}>
+				{/* `text-current` takes the colour of the span around it. */}
+				<span
+					className={
+						"text-[0.8em] text-terminal-dim/75 transition-colors duration-150 " +
+						"group-focus-within/row:text-current group-hover/row:text-current"
+					}
+				>
+					{prefix}
+				</span>
+			</span>
 			{name.slice(prefix.length)}
 		</span>
 	);

@@ -92,9 +92,9 @@ it("leaves the owner tag off a row under its plugin's name", () => {
 	expect(row(false)).not.toContain("PyPI</span>");
 });
 
-it("colours a plugin flag's prefix as its ecosystem", () => {
+it("dims a plugin flag's prefix and colours it as its ecosystem on hover", () => {
 	expect(row(false)).toMatch(
-		/--<span class="text-blue-800 dark:text-blue-300">pypi<\/span><span class="text-terminal-dim">:<\/span>python/,
+		/--<span class="text-blue-800 dark:text-blue-300"><span class="[^"]*text-terminal-dim[^"]*group-hover\/row:text-current[^"]*">pypi:<\/span><\/span>python/,
 	);
 });
 
