@@ -9,7 +9,7 @@ import { docsScope, editionNotice, packageDefaultsFromTree } from "./versions";
 
 type DocsPage = InferPageType<typeof source>;
 
-export function docsIndexPath(url: string): string {
+function docsIndexPath(url: string): string {
 	const scope = docsScope(url);
 	return scope.kind === "package-version"
 		? `/docs/${scope.pkg}/versions/${scope.version}/llms.txt`
