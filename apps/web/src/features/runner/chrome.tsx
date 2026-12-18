@@ -19,13 +19,25 @@ export function SectionLabel(props: PropsWithChildren<Props>) {
 
 	return (
 		<div className={cn("flex items-center gap-3", className)}>
+			{/*
+			 * The icon's drawing spans exactly the capitals beside it. Lucide draws in
+			 * 20 of its 24 units, so the box is 1.2 capitals tall, standing on the
+			 * baseline and lowered by the 0.1 capital of padding under the drawing.
+			 * Centring it on the line would set it lower, because the line leaves room
+			 * for descenders the label never has.
+			 */}
 			<h2
 				className={
-					"flex shrink-0 items-center gap-2 font-mono text-xs tracking-widest text-terminal-dim uppercase"
+					"flex shrink-0 items-baseline gap-2 font-mono text-xs tracking-widest text-terminal-dim uppercase"
 				}
 			>
 				{Icon === undefined ? null : (
-					<Icon aria-hidden className={"size-3.5 text-terminal-accent"} />
+					<Icon
+						aria-hidden
+						className={
+							"size-[1.2cap] shrink-0 translate-y-[0.1cap] text-terminal-accent"
+						}
+					/>
 				)}
 				{children}
 			</h2>

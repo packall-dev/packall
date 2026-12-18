@@ -125,20 +125,26 @@ export function ConfigurePanel() {
 								type={"button"}
 								onClick={() => setScope(entry.scope)}
 							>
-								<Icon
-									aria-hidden
-									className={cn("size-3.5", isCurrent && "text-terminal-accent")}
-								/>
-								{entry.title}
-								{count === 0 ? null : (
-									<span
-										className={
-											"text-[11px] font-normal tracking-normal text-terminal-dim normal-case"
-										}
-									>
-										{`${String(count)} set`}
-									</span>
-								)}
+								{/* The icon's drawing spans the capitals, as in SectionLabel. */}
+								<span className={"flex items-baseline gap-2"}>
+									<Icon
+										aria-hidden
+										className={cn(
+											"size-[1.2cap] shrink-0 translate-y-[0.1cap]",
+											isCurrent && "text-terminal-accent",
+										)}
+									/>
+									{entry.title}
+									{count === 0 ? null : (
+										<span
+											className={
+												"text-[11px] font-normal tracking-normal text-terminal-dim normal-case"
+											}
+										>
+											{`${String(count)} set`}
+										</span>
+									)}
+								</span>
 							</button>
 						);
 					})}
