@@ -37,9 +37,10 @@ export function PluginDetails(props: Props) {
 			aria-label={`${plugin.id} plugin details`}
 			className={cn(
 				"min-w-0 rounded-md border border-terminal-line bg-terminal-raised/60 px-2.5 text-xs [overflow-wrap:anywhere] text-terminal-dim",
-				// Below ConfigurePanel's sticky header: its 6.75rem, plus a gap,
-				// less the scroll region's top padding.
-				"@min-[29rem]:sticky @min-[29rem]:top-25 @min-[29rem]:col-start-2 @min-[29rem]:row-start-1 @min-[29rem]:self-start @min-[29rem]:p-3 lg:@min-[29rem]:top-23",
+				// Sticks where it starts, right below ConfigurePanel's sticky header,
+				// so it stays put however tall the flags beside it are. The offset is
+				// the header's height less the scroll region's top padding.
+				"@min-[29rem]:sticky @min-[29rem]:top-[calc(var(--configure-head)-1rem)] @min-[29rem]:col-start-2 @min-[29rem]:row-start-1 @min-[29rem]:self-start @min-[29rem]:p-3 lg:@min-[29rem]:top-[calc(var(--configure-head)-1.5rem)]",
 				"@min-[43rem]:p-4",
 			)}
 		>

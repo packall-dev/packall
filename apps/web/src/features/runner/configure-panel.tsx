@@ -88,17 +88,17 @@ export function ConfigurePanel() {
 	}
 
 	return (
-		<div className={"@container flex flex-col"}>
+		<div className={"@container flex flex-col [--configure-head:calc(6.75rem+1px)]"}>
 			{/*
 			 * The tabs stay in view while the flags scroll. The scroll region pads
 			 * its content, and a sticky element stops at the padding's inner edge,
-			 * so the negative offset and matching padding close that gap. Its
-			 * height, 6.75rem under either tab row, sets PluginDetails' sticky
-			 * offset.
+			 * so the negative offset and matching padding close that gap. The
+			 * height is fixed, the sum of its rows, because PluginDetails sticks
+			 * right below it.
 			 */}
 			<div
 				className={
-					"sticky -top-4 z-10 -mx-4 -mt-4 flex flex-col gap-4 bg-background px-4 pt-2 pb-1 lg:-top-6 lg:-mx-6 lg:-mt-6 lg:px-6"
+					"sticky -top-4 z-10 -mx-4 -mt-4 flex h-(--configure-head) flex-col gap-4 bg-background px-4 pt-2 pb-1 lg:-top-6 lg:-mx-6 lg:-mt-6 lg:px-6"
 				}
 			>
 				<nav
