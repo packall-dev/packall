@@ -3,14 +3,14 @@ name: CI
 on:
     pull_request:
     push:
-        branches: [main]
+        branches: [main, next]
 
 permissions:
     contents: read
 
 concurrency:
-    # A newer push to a pull request supersedes its running checks. Each push to `main` has a
-    # group of its own, so every one of them finishes.
+    # A newer push to a pull request supersedes its running checks. Each push to `main` or
+    # `next` has a group of its own, so every one of them finishes.
     group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
     cancel-in-progress: true
 
@@ -26,9 +26,55 @@ jobs:
                   node-version: 24.18.0
             - run: pnpm run verify
 
-    # Installs the packed packages with npm into an empty directory and starts the CLI,
-    # on each Node line the published package supports.
+    # Whether a pull request changes what gets packed or how it is installed.
+    packed-changes:
+        if: github.event_name == 'pull_request'
+        runs-on: ubuntu-latest
+        outputs:
+            changed: ${{ steps.diff.outputs.changed }}
+        steps:
+            # Full history, so the merge base with the base branch is in the clone.
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  fetch-depth: 0
+                  persist-credentials: false
+            - id: diff
+              env:
+                  BASE: origin/${{ github.base_ref }}
+              run: |
+                  if git diff --name-only "$BASE...HEAD" |
+                      grep -qE '^(packages/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|scripts/(install-smoke|packed-imports)\.mjs$|\.github/(workflows/ci\.yml|actions/setup/))'
+                  then
+                      echo "changed=true" >> "$GITHUB_OUTPUT"
+                  else
+                      echo "changed=false" >> "$GITHUB_OUTPUT"
+                  fi
+
+    # Installs the packed packages with npm into an empty directory and starts the CLI, on the
+    # lowest Node version of each line `engines` accepts. A pull request runs it only when it
+    # changes what gets packed or how it is installed.
     install-smoke:
+        needs: packed-changes
+        if: >-
+            !cancelled() &&
+            (github.event_name == 'push' || needs.packed-changes.outputs.changed == 'true')
+        runs-on: ubuntu-latest
+        strategy:
+            fail-fast: false
+            matrix:
+                node-version: ["22.22.2", "24.15.0"]
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+            - uses: ./.github/actions/setup
+              with:
+                  node-version: ${{ matrix.node-version }}
+            - run: pnpm run install-smoke
+
+    # The same, on the newest release of each line, after a merge.
+    install-smoke-latest:
+        if: github.event_name == 'push'
         runs-on: ubuntu-latest
         strategy:
             fail-fast: false
@@ -41,7 +87,7 @@ jobs:
             - uses: ./.github/actions/setup
               with:
                   node-version: ${{ matrix.node-version }}
-            - run: pnpm exec turbo run install-smoke
+            - run: pnpm run install-smoke
 
     # Advisory: a failure marks the job and blocks nothing.
     knip:

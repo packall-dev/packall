@@ -153,10 +153,11 @@ are pending and require the release owner's decisions.
 ### Keep next unpublished
 
 Target `next` for ecosystems work. Keep `.changeset/pre.json` in `beta` mode and never land
-a version commit there. CI runs `release` on pushes to `next`. Existing public versions must
-already be on npm and new packages (`@packall/npm`, `@packall/pypi`, `@packall/plugin`,
-`@packall/host`) stay private. Wait for the stable `main` release to succeed before syncing it into `next`
-through a merge request. Otherwise an unpublished stable version can go out under `beta`.
+a version commit there. CI validates pushes to `next` but runs `release` only for `main`.
+Existing public versions must already be on npm and new packages (`@packall/npm`, `@packall/pypi`,
+`@packall/plugin`, `@packall/host`) stay private. Wait for the stable `main` release to succeed
+before syncing it into `next` through a pull request, so `next` never carries a version the
+registry does not have.
 See [the branch procedure](../AGENTS.md#releasing).
 
 `scripts/release-guard.mjs` runs before Changesets publishes. For each public package with
@@ -191,7 +192,7 @@ It does not check the branch's pre mode ([YL-166](https://linear.app/yelev/issue
    Edition capture rewrites only the edition tree. Before publication, point package README
    links at the corresponding released editions and verify them. Retire the temporary
    `next` notices in the root README, docs home and ecosystem guide when the commands ship.
-5. Confirm the final public package list with YL. The owner sets up GitLab OIDC trusted
+5. Confirm the final public package list with YL. The owner sets up GitHub Actions OIDC trusted
    publishing on npm for each new package, including any first-publication bootstrap
    ([YL-161](https://linear.app/yelev/issue/YL-161)). Keep new packages private on `next`.
    Review [public preview](https://linear.app/yelev/issue/YL-204) feedback and offline trials
