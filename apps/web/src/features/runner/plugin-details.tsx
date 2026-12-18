@@ -26,7 +26,9 @@ export function PluginDetails(props: Props) {
 	const { plugin, onJump } = props;
 
 	const [isOpen, setIsOpen] = useState(false);
-	const [isAboutOpen, setIsAboutOpen] = useState(false);
+	// Open in the side column. On a narrow canvas the toggle is hidden and the
+	// text sits inside Details, which starts closed.
+	const [isAboutOpen, setIsAboutOpen] = useState(true);
 	const bodyId = useId();
 	const aboutId = useId();
 

@@ -66,6 +66,14 @@ it("shows two core flags and keeps the rest behind a disclosure", () => {
 	expect(html).not.toContain("site build");
 });
 
+it("opens About in the side column and keeps Details closed inline", () => {
+	if (npm === undefined) throw new Error("npm is registered");
+	const html = renderToStaticMarkup(<PluginDetails plugin={npm} onJump={() => {}} />);
+
+	expect.soft(html).toMatch(/aria-expanded="true"[^>]*>(?:(?!<\/button>).)*About npm/);
+	expect(html).toMatch(/aria-expanded="false"[^>]*>(?:(?!<\/button>).)*Details/);
+});
+
 const row = (isOwnerShown: boolean) =>
 	renderToStaticMarkup(
 		<TooltipProvider>
