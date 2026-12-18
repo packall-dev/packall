@@ -10,7 +10,7 @@ import { nitro } from "nitro/vite";
 import { defineConfig, loadEnv } from "vite";
 
 import { analyticsDeployment } from "./src/configs/analytics-deployment.ts";
-import { previewChannel } from "./src/configs/preview-channel.ts";
+import { previewDeployment } from "./src/configs/preview-deployment.ts";
 import { legacyDocsPaths } from "./src/features/docs/versions.ts";
 
 /**
@@ -120,6 +120,14 @@ export default defineConfig(({ mode }) => {
 
 	const analytics = analyticsDeployment(branch, env.VERCEL === "1", env.VITE_UMAMI_WEBSITE_ID);
 
+	// `VERCEL_ENV`, not `environment`, so setting `ENV_STYLES_ENV` to check a
+	// tint does not add a preview banner.
+	const preview = previewDeployment(
+		env.VERCEL_ENV,
+		env.VERCEL_GIT_COMMIT_REF,
+		env.VERCEL_GIT_COMMIT_SHA,
+	);
+
 	return {
 		resolve: {
 			tsconfigPaths: true,
@@ -132,11 +140,8 @@ export default defineConfig(({ mode }) => {
 		define: {
 			"import.meta.env.VITE_ANALYTICS_ENABLED": JSON.stringify(analytics.enabled),
 			"import.meta.env.VITE_ANALYTICS_TAG": JSON.stringify(analytics.tag),
-			// `VERCEL_ENV` alone: a preview channel is a property of the deployment,
-			// not of the environment env.style tints for.
-			"import.meta.env.VITE_PREVIEW_CHANNEL": JSON.stringify(
-				previewChannel(env.VERCEL_ENV, env.VERCEL_GIT_COMMIT_REF),
-			),
+			"import.meta.env.VITE_PREVIEW_CHANNEL": JSON.stringify(preview.channel),
+			"import.meta.env.VITE_PREVIEW_REVISION": JSON.stringify(preview.revision),
 			"import.meta.env.VITE_SITE_URL": JSON.stringify(siteUrl),
 			"import.meta.env.VITE_TINTED_ICON_HREF": JSON.stringify(tinted ? tintedIconHref : ""),
 		},

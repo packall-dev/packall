@@ -82,7 +82,7 @@ describe("softwareApplication", () => {
 		expect
 			.soft(data.sameAs)
 			.toEqual([
-				"https://gitlab.com/yl-packall/packall",
+				"https://github.com/packall-dev/packall",
 				"https://www.npmjs.com/package/@packall/cli",
 			]);
 	});

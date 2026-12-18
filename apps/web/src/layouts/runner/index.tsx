@@ -1,5 +1,6 @@
 import type { PropsWithChildren } from "react";
 
+import { AnnouncementNotice, PreviewBanner } from "@/features/notices";
 import { CommandBlock, ContextRail, TerminalCanvas, WorkspaceDetails } from "@/features/runner";
 import { Header } from "./header";
 import type { RunnerMode } from "./mode";
@@ -27,14 +28,30 @@ export function RunnerLayout(props: PropsWithChildren<Props>) {
 		 * thing around it, or the sticky block is a visibly different shade of
 		 * the page. Naming it once here is what makes that true.
 		 *
-		 * One viewport tall, and in `dvh` rather than `vh`: on a phone `vh` is the
-		 * height once the browser's chrome has hidden itself, so a frame sized in
-		 * it is taller than the space it is in until you scroll.
+		 * One viewport tall, in `dvh` rather than `vh`: on a phone `vh` is the
+		 * height after the browser hides its toolbars, so a frame sized in it
+		 * overflows until you scroll. The page itself never scrolls. A preview
+		 * banner and an announcement are rows of the frame and take their
+		 * height from the workspace, whose panes scroll on their own.
+		 * `overflow-clip` rather than `hidden`, so focus cannot scroll the
+		 * frame out of line.
+		 *
+		 * On a `short:` viewport the rows do not fit, so the frame becomes an
+		 * ordinary page: the header, command and tabs scroll away, and the
+		 * terminal's region is a viewport tall on its own.
 		 */
-		<div className={"flex h-[100dvh] flex-col overflow-hidden bg-background"}>
+		<div
+			className={
+				"@container flex h-[100dvh] flex-col overflow-clip bg-background [--runner-header-height:3.75rem] short:h-auto short:min-h-[100dvh] short:overflow-x-clip short:overflow-y-visible"
+			}
+		>
+			<PreviewBanner />
 			<Header />
+			<div className={"shrink-0 px-4 pt-3 empty:hidden lg:px-6"}>
+				<AnnouncementNotice variant={"row"} />
+			</div>
 
-			<div className={"flex min-h-0 flex-1 flex-col lg:flex-row"}>
+			<div className={"flex min-h-0 flex-1 flex-col lg:flex-row short:flex-none"}>
 				{/*
 				 * The rail, on a screen with room for a column beside the canvas.
 				 * Not mounted at all below `lg` — the narrow layout takes the
@@ -62,7 +79,7 @@ export function RunnerLayout(props: PropsWithChildren<Props>) {
 				 */}
 				<div
 					className={
-						"hidden shrink-0 border-terminal-line lg:flex lg:w-84 lg:max-w-180 lg:min-w-[18rem] lg:resize-x lg:flex-col lg:overflow-y-auto lg:border-r lg:px-5 lg:py-6"
+						"hidden shrink-0 border-terminal-line lg:flex lg:w-84 lg:max-w-180 lg:min-w-[18rem] lg:resize-x lg:flex-col lg:overflow-y-auto lg:border-r lg:px-5 lg:py-6 short:lg:sticky short:lg:top-0 short:lg:h-[100dvh] short:lg:self-start"
 					}
 				>
 					<ContextRail onRun={onRun} />
@@ -117,7 +134,7 @@ export function RunnerLayout(props: PropsWithChildren<Props>) {
 					 */}
 					<div
 						className={
-							"relative flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-4 lg:px-6 lg:py-6"
+							"relative flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-4 lg:px-6 lg:py-6 short:flex-none short:overflow-visible"
 						}
 					>
 						<TerminalCanvas isHidden={mode !== "run"} />

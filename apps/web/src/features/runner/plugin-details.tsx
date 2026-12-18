@@ -3,11 +3,17 @@ import { ChevronDown, ChevronRight, Plug } from "lucide-react";
 import type { KeyboardEvent } from "react";
 import { useId, useRef, useState } from "react";
 
-import { previewConfig } from "@/configs/preview.config";
+import type { PreviewChannel } from "@/configs/deployment.config";
+import { deploymentConfig } from "@/configs/deployment.config";
 import { cn } from "@/ui/lib/utils";
 import type { FlagKey } from "./command";
 import { flagEntries } from "./command";
 import type { RunnerPlugin } from "./plugins";
+
+const previewBadges = {
+	next: "Next",
+	preview: "Preview",
+} as const satisfies Record<PreviewChannel, string>;
 
 const nameByKey = new Map(flagEntries.map(([key, descriptor]) => [key, descriptor.name]));
 
@@ -116,14 +122,14 @@ export function PluginDetails(props: Props) {
 							<span>{plugin.kind}</span>
 							<span aria-hidden>·</span>
 							<span className={"whitespace-nowrap"}>{`v${plugin.version}`}</span>
-							{previewConfig.badge === undefined ? null : (
+							{deploymentConfig.previewChannel === undefined ? null : (
 								<span
 									className={
 										"rounded border border-terminal-line px-1 text-[10px] tracking-wider uppercase"
 									}
 									title={"This page comes from a preview build of the site"}
 								>
-									{previewConfig.badge}
+									{previewBadges[deploymentConfig.previewChannel]}
 									<span className={"sr-only"}> site build</span>
 								</span>
 							)}

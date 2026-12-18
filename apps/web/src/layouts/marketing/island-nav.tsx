@@ -46,24 +46,22 @@ export function IslandNav() {
 	return (
 		<>
 			{/*
-			 * Ahead of the island in the tab order, and only visible once it
-			 * has focus — the one control on the page whose whole job is to
-			 * skip the rest of it.
+			 * Sticky with zero height, not fixed, so it starts below the preview
+			 * banner and still floats over the page after the banner scrolls
+			 * away. The island overflows the empty box and takes no space in
+			 * the page's layout. `overflow-x-clip` stops an island wider than a
+			 * narrow phone from widening the page, and unlike `overflow-hidden`
+			 * it leaves the vertical overflow visible. Clipped is also out of
+			 * reach, so the island tightens its spacing when the header is under
+			 * 392px, a little more than the full island needs. A container query
+			 * rather than a media query, because the viewport width counts a
+			 * classic scrollbar and the header's width does not.
 			 */}
-			<a
-				className={
-					"sr-only rounded-lg bg-terminal-accent px-3 py-2 text-base font-semibold text-primary-foreground focus:not-sr-only focus:fixed focus:top-6 focus:left-6 focus:z-60"
-				}
-				href={"#content"}
-			>
-				Skip to content
-			</a>
-
-			<header className={"fixed inset-x-0 top-0 z-50"}>
+			<header className={"@container sticky top-0 z-50 h-0 overflow-x-clip"}>
 				<nav
 					aria-label={"Main"}
 					className={
-						"mx-auto mt-6 flex w-max items-center gap-3 rounded-full border border-terminal-line bg-terminal-surface/70 px-3 py-2 backdrop-blur-xl transition-all duration-700 ease-fluid"
+						"mx-auto mt-6 flex w-max items-center gap-3 rounded-full border border-terminal-line bg-terminal-surface/70 px-3 py-2 backdrop-blur-xl transition-all duration-700 ease-fluid @max-[24.5rem]:gap-0.5 @max-[24.5rem]:px-1"
 					}
 				>
 					{/*
@@ -83,7 +81,7 @@ export function IslandNav() {
 						activeOptions={{ exact: true }}
 						activeProps={{ "aria-current": "page" }}
 						className={
-							"inline-flex items-center rounded-full px-3 py-2 text-sm font-semibold text-terminal-ink transition-all duration-700 ease-fluid hover:bg-terminal-raised active:translate-y-px"
+							"inline-flex items-center rounded-full px-3 py-2 text-sm font-semibold text-terminal-ink transition-all duration-700 ease-fluid hover:bg-terminal-raised active:translate-y-px @max-[24.5rem]:px-2"
 						}
 						to={"/"}
 					>
@@ -102,7 +100,7 @@ export function IslandNav() {
 					<Link
 						activeProps={{ "aria-current": "page" }}
 						className={
-							"inline-flex items-center rounded-full px-3 py-2 font-mono text-sm font-medium tracking-tight text-terminal-ink transition-all duration-700 ease-fluid hover:bg-terminal-raised active:translate-y-px"
+							"inline-flex items-center rounded-full px-3 py-2 font-mono text-sm font-medium tracking-tight text-terminal-ink transition-all duration-700 ease-fluid hover:bg-terminal-raised active:translate-y-px @max-[24.5rem]:px-2"
 						}
 						to={"/run"}
 					>
@@ -179,7 +177,7 @@ export function IslandNav() {
 						target={"_blank"}
 						onClick={handleToggle}
 					>
-						GitLab
+						GitHub
 					</a>
 				</div>
 			</div>

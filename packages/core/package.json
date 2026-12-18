@@ -1,6 +1,6 @@
 {
 	"name": "@packall/core",
-	"version": "0.6.1",
+	"version": "0.6.2",
 	"description": "Registry-agnostic engine that resolves, downloads, verifies and bundles package dependencies for offline use.",
 	"keywords": [
 		"airgap",
@@ -14,12 +14,12 @@
 	],
 	"homepage": "https://packall.vercel.app",
 	"bugs": {
-		"url": "https://gitlab.com/yl-packall/packall/-/issues"
+		"url": "https://github.com/packall-dev/packall/issues"
 	},
 	"license": "MIT",
 	"repository": {
 		"type": "git",
-		"url": "git+https://gitlab.com/yl-packall/packall.git",
+		"url": "git+https://github.com/packall-dev/packall.git",
 		"directory": "packages/core"
 	},
 	"files": [

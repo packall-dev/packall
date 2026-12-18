@@ -3,7 +3,7 @@ import { appConfig } from "@/configs/app.config";
 /**
  * The schema.org description of packall as a free, open-source developer tool.
  *
- * The publisher is the GitLab group the project lives in. It names no address, email or phone,
+ * The publisher is the GitHub organization the project lives in. It names no address, email or phone,
  * because the project publishes none; support goes through the issue tracker.
  */
 export function softwareApplication(url: (path: string) => string) {
@@ -19,7 +19,7 @@ export function softwareApplication(url: (path: string) => string) {
 		operatingSystem: "Windows, macOS, Linux",
 		softwareRequirements: "Node.js 20.11 or later",
 		downloadUrl: appConfig.npm.url,
-		license: `${appConfig.source.url}/-/blob/main/LICENSE`,
+		license: `${appConfig.source.url}/blob/main/LICENSE`,
 		isAccessibleForFree: true,
 		offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
 		softwareHelp: { "@type": "CreativeWork", url: url("/docs") },
@@ -33,7 +33,7 @@ export function softwareApplication(url: (path: string) => string) {
 			contactPoint: {
 				"@type": "ContactPoint",
 				contactType: "technical support",
-				url: `${appConfig.source.url}/-/issues`,
+				url: `${appConfig.source.url}/issues`,
 				availableLanguage: "English",
 			},
 		},

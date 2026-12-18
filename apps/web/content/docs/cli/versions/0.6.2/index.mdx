@@ -1,0 +1,49 @@
+---
+title: Overview
+description: The packall command.
+---
+
+`@packall/cli` is the `packall` command. Give it package specs, a `package.json`, a lockfile
+or a spec list, and it writes the packages and their complete dependency closure as tarballs
+laid out the way a registry serves them.
+
+## Install
+
+```bash tab="npm"
+npm i -g @packall/cli
+```
+
+```bash tab="pnpm"
+pnpm add -g @packall/cli
+```
+
+```bash tab="bun"
+bun add -g @packall/cli
+```
+
+This installs two names for the same tool: `packall`, and `npmb` as a shorter alias. For a
+one-off run, use `npx @packall/cli react@18.2.0`.
+
+## Common commands
+
+```bash
+# One package and everything it needs
+packall react@18.2.0
+
+# Several roots, downloaded once and deduplicated
+packall react@18.2.0 react-dom@18.2.0 lodash
+
+# Resolve and report without downloading
+packall --dry-run --file package.json
+
+# Only production dependencies
+packall --file package.json --prod
+
+# Exactly the versions a lockfile records
+packall --file pnpm-lock.yaml
+```
+
+`--out` chooses the output directory, `--layout` chooses `per-spec`, `single`, `dir` or
+`flat`, and `--json` writes a machine-readable result to stdout. `packall` verifies integrity
+by default; `--no-verify` turns it off. Registries and credentials come from `.npmrc`, and
+`--registry` overrides them.

@@ -5,7 +5,6 @@ import { descriptors } from "@packall/cli";
 import { FlagGroup } from "@packall/host/cli";
 import npmManifest from "@packall/npm/package.json" with { type: "json" };
 import pypiManifest from "@packall/pypi/package.json" with { type: "json" };
-import { previewChannel } from "../src/configs/preview-channel";
 import type { FlagKey, FlagValue } from "../src/features/runner/command";
 import { flagEntries, flagForBuild } from "../src/features/runner/command";
 import { ControlRow, FlagControl } from "../src/features/runner/controls";
@@ -103,18 +102,6 @@ it("dims a plugin flag's prefix and colours it as its ecosystem on hover", () =>
 	expect(row(false)).toMatch(
 		/--<span class="text-blue-800 dark:text-blue-300"><span class="[^"]*text-terminal-dim[^"]*group-hover\/row:text-current[^"]*">pypi:<\/span><\/span>python/,
 	);
-});
-
-it.each([
-	["preview", "next", "next"],
-	["preview", "feature/yl-241", "preview"],
-	["preview", undefined, "preview"],
-	["production", "main", ""],
-	["production", "next", ""],
-	["development", "next", ""],
-	[undefined, "next", ""],
-] as const)("reads VERCEL_ENV %s on %s as %j", (environment, ref, expected) => {
-	expect(previewChannel(environment, ref)).toBe(expected);
 });
 
 const valueByKey: Partial<Record<FlagKey, FlagValue>> = {

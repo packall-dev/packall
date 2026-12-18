@@ -61,7 +61,7 @@ export function Footer() {
 							className={
 								"transition-colors duration-700 ease-fluid hover:text-terminal-ink"
 							}
-							href={`${appConfig.source.url}/-/blob/main/LICENSE`}
+							href={`${appConfig.source.url}/blob/main/LICENSE`}
 							rel={"noreferrer"}
 							target={"_blank"}
 						>
@@ -85,7 +85,7 @@ export function Footer() {
 							rel={"noreferrer"}
 							target={"_blank"}
 						>
-							GitLab
+							GitHub
 						</a>
 						<a
 							className={

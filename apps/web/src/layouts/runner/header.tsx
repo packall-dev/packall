@@ -6,13 +6,13 @@ import { MessageSquareText } from "lucide-react";
 import { appConfig } from "@/configs/app.config";
 import { Logo } from "@/design/logo";
 import { newIssueUrl } from "@/lib/new-issue-url";
-import { Gitlab } from "@/ui/components/svgs/gitlab";
+import { Github } from "@/ui/components/svgs/github";
 
 export function Header() {
 	return (
 		<header
 			className={
-				"flex shrink-0 items-center gap-4 border-b border-terminal-line px-4 py-3 lg:px-6"
+				"relative z-30 flex h-(--runner-header-height) shrink-0 items-center gap-4 border-b border-terminal-line bg-background px-4 lg:px-6 @max-[28.25rem]:gap-2 @max-[28.25rem]:px-3"
 			}
 		>
 			{/*
@@ -23,17 +23,21 @@ export function Header() {
 			 * word `packall` sit two pixels above `DOCS` and `RUNNER` beside it,
 			 * even though every box in the row was centred. A flex box has no
 			 * line box, so the padding is the whole of its height.
+			 *
+			 * Under 452px the header cannot hold every control, and the frame
+			 * clips what overflows, so the logo keeps only its mark (the name
+			 * stays for screen readers) and the link to this page is dropped.
 			 */}
 			<Link
 				className={
-					"inline-flex items-center rounded-lg px-2 py-1 text-sm font-semibold text-terminal-ink transition-all duration-700 ease-fluid hover:bg-terminal-raised active:translate-y-px"
+					"inline-flex items-center rounded-lg px-2 py-1 text-sm font-semibold text-terminal-ink transition-all duration-700 ease-fluid hover:bg-terminal-raised active:translate-y-px @max-[28.25rem]:[&>span>span]:sr-only"
 				}
 				to={"/"}
 			>
 				<Logo />
 			</Link>
 
-			<nav aria-label={"Site"} className={"flex items-center gap-4"}>
+			<nav aria-label={"Site"} className={"flex items-center gap-4 @max-[28.25rem]:gap-2"}>
 				<Link className={navClass(false)} params={{ _splat: "" }} to={"/docs/$"}>
 					Docs
 				</Link>
@@ -43,7 +47,12 @@ export function Header() {
 				 * `activeProps` on a parent route would also light up while a
 				 * child is showing — which is right, but says it twice.
 				 */}
-				<Link search aria-current={"page"} className={navClass(true)} to={"/run"}>
+				<Link
+					search
+					aria-current={"page"}
+					className={`${navClass(true)} @max-[28.25rem]:hidden`}
+					to={"/run"}
+				>
 					Runner
 				</Link>
 			</nav>
@@ -67,16 +76,16 @@ export function Header() {
 					<MessageSquareText aria-hidden className={"size-4"} />
 				</a>
 				<a
-					aria-label={"packall on GitLab"}
+					aria-label={"packall on GitHub"}
 					className={
 						"rounded-lg p-2 transition-all duration-700 ease-fluid hover:bg-terminal-raised focus-visible:ring-2 focus-visible:ring-terminal-accent focus-visible:outline-none"
 					}
 					href={appConfig.source.url}
 					rel={"noreferrer"}
 					target={"_blank"}
-					title={"packall on GitLab"}
+					title={"packall on GitHub"}
 				>
-					<Gitlab aria-hidden className={"size-4"} />
+					<Github aria-hidden className={"size-4"} />
 				</a>
 				<a
 					aria-label={"View @packall/cli on npmx"}
