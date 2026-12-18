@@ -1,0 +1,46 @@
+---
+title: Overview
+description: The registry-agnostic engine behind packall.
+---
+
+`@packall/core` resolves package specs, walks their dependency closures, verifies downloads
+and writes registry-shaped bundles. It knows nothing about how a registry speaks HTTP: a
+backend supplies that through the `Registry` service. Use it when bundling is a step inside
+your own program rather than a command someone runs.
+
+## Install
+
+```npm
+npm i @packall/core effect
+```
+
+`effect` is a peer dependency. The main entry point is browser-safe; the Node archive layer
+is in `@packall/core/node`.
+
+## The registry boundary
+
+A `Registry` provides three operations:
+
+- `preflight` checks that the registry is reachable.
+- `packument(name)` reads a package's metadata and published versions.
+- `download(manifest)` returns the tarball bytes for a resolved package.
+
+The engine does the rest: resolution, lockfile pinning, platform filtering, integrity
+verification, progress, manifests, layouts and archive planning.
+[`@packall/registry-npm`](/docs/registry-npm/versions/0.6.2) is the backend for npm-compatible registries.
+
+## Bundle from code
+
+```ts
+import { bundle, defaultBundleOptions, parseSpec } from "@packall/core";
+
+const program = bundle([parseSpec("react@18.2.0")], {
+	...defaultBundleOptions,
+	outDir: "./bundles",
+	toolVersion: "example",
+});
+```
+
+Provide `Registry`, `Progress`, a filesystem, `Path`, crypto and the archive layer from your
+Effect runtime. `plan`, `resolve`, `resolveLocked` and `bundleLocked` give finer control than
+`bundle`, alongside parsers for input files, lockfiles and manifests.

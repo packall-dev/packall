@@ -1,6 +1,6 @@
 {
 	"name": "@packall/core",
-	"version": "0.6.1",
+	"version": "0.6.2",
 	"description": "Registry-agnostic engine that resolves, downloads, verifies and packages an npm dependency closure for offline import.",
 	"keywords": [
 		"airgap",
