@@ -253,7 +253,7 @@ export function ConfigurePanel() {
 			) : activePlugin === undefined ? null : (
 				<div
 					className={cn(
-						"grid items-start gap-2.5 @min-[29rem]:grid-cols-[minmax(0,1fr)_clamp(165px,31%,280px)] @min-[29rem]:gap-4 @min-[43rem]:gap-7",
+						"grid items-start gap-4 pt-4 @min-[29rem]:grid-cols-[minmax(0,1fr)_clamp(165px,31%,280px)] @min-[43rem]:gap-7",
 						clearOfHeader,
 					)}
 				>
@@ -309,11 +309,9 @@ function FlagSection(props: FlagSectionProps) {
 				}}
 				level={3}
 				trailing={
-					isOpen ? undefined : (
-						<span className={"font-mono text-xs text-terminal-dim"}>
-							{`${String(count)} set`}
-						</span>
-					)
+					<span className={"font-mono text-xs text-terminal-dim"}>
+						{`${String(count)} set`}
+					</span>
 				}
 			>
 				{group}
