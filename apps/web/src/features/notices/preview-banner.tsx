@@ -75,7 +75,7 @@ export function PreviewBanner() {
 							"mr-2 inline-block size-2 rounded-full bg-terminal-warning align-middle"
 						}
 					/>
-					{label} · Unreleased
+					{label}
 					{short !== "" && (
 						<a
 							className={`ml-2 font-mono font-normal text-terminal-dim ${linkClass}`}

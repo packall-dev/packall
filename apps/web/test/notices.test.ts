@@ -214,8 +214,8 @@ describe("preview banner", () => {
 	});
 
 	it.each([
-		["next", "Next preview · Unreleased"],
-		["preview", "Branch preview · Unreleased"],
+		["next", "Next preview"],
+		["preview", "Branch preview"],
 	] as const)("names the %s channel, its revision and the way back", (channel, label) => {
 		deployment.previewChannel = channel;
 		deployment.revision = sha;
@@ -224,6 +224,7 @@ describe("preview banner", () => {
 		expect.soft(markup).toContain(`>1a2b3c4</a>`);
 		expect.soft(markup).toContain(`/-/commit/${sha}`);
 		expect.soft(markup).not.toContain("npm");
+		expect.soft(markup).not.toContain("Unreleased");
 		expect.soft(markup).toContain('href="https://packall.vercel.app/"');
 		expect.soft(markup).toContain("Send feedback");
 		expect.soft(markup).not.toContain("Dismiss");
