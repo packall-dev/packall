@@ -529,7 +529,8 @@ function fieldError(name: string, field: Field): string | undefined {
 	if (field.fallback !== undefined && !matchesHint(field.fallback, field.hint)) {
 		return `The default of ${JSON.stringify(name)} is not a serialized ${field.hint.type}`;
 	}
-	return field.group === undefined ? undefined : groupProblem(field.group);
+	const problem = field.group === undefined ? undefined : groupProblem(field.group);
+	return problem && `${problem}, in setting ${JSON.stringify(name)}`;
 }
 
 function definitionError(fields: Fields): SettingDefinitionError | undefined {

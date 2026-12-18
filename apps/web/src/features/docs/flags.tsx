@@ -20,7 +20,7 @@ export function Flags(props: FlagsProps) {
 
 /**
  * Every plugin's flags, under the plugin and then under each of its groups,
- * as the runner's Configure view lists them.
+ * in the order of each group's first flag.
  */
 export function PluginFlags() {
 	return bundleCommandInput.ecosystems.map((entry) => {

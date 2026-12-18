@@ -115,7 +115,7 @@ and each edition's `llms.txt` and `llms-full.txt`, which `apps/web/src/server.ts
 ## Historical fidelity
 
 Released semver editions under `content/docs/<package>/versions/<semver>/` are committed and
-immutable. `<Flags />` and `<include>` tags are expanded to static MDX/markup at release capture
+immutable. `<Flags />`, `<PluginFlags />` and `<include>` tags are expanded to static MDX/markup at release capture
 time, and numbered `versions/[0-9]*/**` directories are excluded from `.oxfmtrc.json` formatting.
 
 ## Releasing one package's complete next edition
@@ -130,7 +130,7 @@ time, and numbered `versions/[0-9]*/**` directories are excluded from `.oxfmtrc.
    `content/docs/<package>/versions/next/api/`.
 3. Run `pnpm --filter @packall/web exec tsx scripts/capture-docs.tsx <package>`. It copies
    `content/docs/<package>/versions/next` to `content/docs/<package>/versions/<semver>`, freezes
-   `<include>` and `<Flags />`, pins `/docs/<pkg>/versions/next` links (requiring released
+   `<include>`, `<Flags />` and `<PluginFlags />`, pins `/docs/<pkg>/versions/next` links (requiring released
    editions for any cross-package `versions/next` target), sets the changelog anchor link in
    `meta.json`, and refuses to overwrite an existing version directory. `versions/next` stays
    editable for ongoing work. Unresolved API labels stop capture before schema or edition writes.

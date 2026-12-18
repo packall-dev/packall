@@ -16,8 +16,8 @@ pnpm run dev --filter @packall/web
 `dev` and `build` depend on turbo's `docs:gen`. It validates each package's exports and
 regenerates APIs under `content/docs/<package>/versions/next/api/`. Those API folders are
 gitignored; authored `versions/next` pages and package metadata are committed. Release capture
-copies a package's `versions/next` directory to `versions/<semver>`, freezes `<Flags />` and
-`<include>` directives, pins `versions/next` links, and leaves `versions/next` editable. See the
+copies a package's `versions/next` directory to `versions/<semver>`, freezes `<Flags />`,
+`<PluginFlags />` and `<include>` directives, pins `versions/next` links, and leaves `versions/next` editable. See the
 edition workflow below.
 
 `/docs` opens the unversioned general docs with sidebar navigation to each package's versions

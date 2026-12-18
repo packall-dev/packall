@@ -1040,7 +1040,8 @@ describe("groups", () => {
 			const error = yield* Effect.flip(
 				Setting.describe({ mirror: { ...Setting.String, group: "Registry" } }),
 			);
-			expect(error.message).toContain('as "registry"');
+			expect.soft(error.message).toContain('as "registry"');
+			expect(error.message).toContain('"mirror"');
 		}),
 	);
 });
