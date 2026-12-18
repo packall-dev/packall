@@ -11,7 +11,7 @@ import { Input } from "@/ui/components/input";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui/components/tooltip";
 import { Artifacts } from "./artifact-view";
 import { SectionLabel } from "./chrome";
-import { Chip } from "./controls";
+import { Chip, PrefixMark } from "./controls";
 import { useWorkspace } from "./workspace";
 
 type Props = {
@@ -238,8 +238,7 @@ function Packages(props: PackagesProps) {
 					className={"mt-2 text-xs leading-relaxed text-pretty text-terminal-dim"}
 					id={routingId}
 				>
-					<span className={"font-mono text-terminal-ink"}>{routing.label}</span>
-					{" · "}
+					<PrefixMark isInteractive={false} routing={routing} />
 					{routing.help}
 				</p>
 

@@ -9,4 +9,5 @@ beaker marks experimental plugins and settings. Preview deployments label the si
 Preview beside the version. Plugin flags no longer dim when no spec uses their plugin.
 Each plugin lists its own manifest and lockfile flags first, and Core > Input links to them. The
 tabs stay in view while the flags scroll, and a plugin's flags dim their ecosystem prefix. The CLI
-reference lists `--prod` under Selection.
+reference lists `--prod` under Selection. Flags whose values take an ecosystem prefix
+carry an `{eco}:` tag, and the packages input shows the same tag.

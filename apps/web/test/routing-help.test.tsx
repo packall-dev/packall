@@ -24,8 +24,9 @@ it("explains prefixes at the packages input and distinguishes spec lines from pa
 	expect(html).toContain(`id="${id}"`);
 	expect(html).toContain("npm:react or pypi:requests==2.32.3");
 	expect(html).toContain("Unprefixed values use npm unless you set --ecosystem");
-	expect(html.match(/>Ecosystem prefix</g)).toHaveLength(2);
-	expect(html).toContain(">Ecosystem prefix per line<");
+	expect.soft(html).toContain(">Ecosystem prefix: <");
+	expect.soft(html.match(/aria-label="Ecosystem prefix"/g)).toHaveLength(1);
+	expect.soft(html).toContain('aria-label="Ecosystem prefix per line"');
 	expect(html).toContain("never the file path");
 });
 
@@ -121,6 +122,25 @@ it("marks the routed flags only", () => {
 	]);
 });
 
+it.each(["spec", "specFile", "registry", "forceSpec"] as const)(
+	"tags --%s with the prefix and keeps the rule out of its description",
+	(key) => {
+		const descriptor = descriptors[key];
+		const html = renderToStaticMarkup(
+			<TooltipProvider>
+				<ControlRow descriptor={descriptor} isDisabled={false}>
+					<input />
+				</ControlRow>
+			</TooltipProvider>,
+		);
+		const hint = html.match(/aria-label="([^"]*)"[^>]*>i</)?.[1];
+
+		expect.soft(html).toContain(">{eco}:<");
+		expect.soft(hint).toBeDefined();
+		expect(hint).not.toContain(descriptor.routing.help);
+	},
+);
+
 it.each(["registry", "forceSpec"] as const)("describes the prefix on the --%s input", (key) => {
 	const descriptor = descriptors[key];
 	const html = renderToStaticMarkup(
@@ -136,7 +156,7 @@ it.each(["registry", "forceSpec"] as const)("describes the prefix on the --%s in
 			</ControlRow>
 		</TooltipProvider>,
 	);
-	expect(html).toContain(">Ecosystem prefix<");
+	expect.soft(html).toContain('aria-label="Ecosystem prefix"');
 	const description = html.match(/aria-description="([^"]+)"/)?.[1];
 	expect(description).toContain(descriptor.routing.help);
 	expect(description).toContain(

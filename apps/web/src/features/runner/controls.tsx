@@ -9,6 +9,7 @@ import { Input } from "@/ui/components/input";
 import { Switch } from "@/ui/components/switch";
 import { ToggleGroup, ToggleGroupItem } from "@/ui/components/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui/components/tooltip";
+import { cn } from "@/ui/lib/utils";
 import type { FlagValue } from "./command";
 import { EcosystemTag } from "./ecosystem-tag";
 import { ExperimentalMark } from "./experimental-mark";
@@ -279,7 +280,7 @@ function ChipsControl(props: ControlProps) {
 			<Input
 				data-jump-target
 				aria-description={
-					descriptor.routing === undefined ? undefined : describe(descriptor)
+					descriptor.routing === undefined ? undefined : describeInput(descriptor)
 				}
 				aria-label={`--${descriptor.name}`}
 				className={"w-28"}
@@ -375,7 +376,7 @@ function FileListControl(props: FileListProps) {
 
 			<Button
 				data-jump-target
-				aria-description={describe(descriptor)}
+				aria-description={describeInput(descriptor)}
 				disabled={isDisabled}
 				size={"sm"}
 				variant={"outline"}
@@ -478,6 +479,9 @@ export function ControlRow(props: RowProps) {
 				{isOwnerShown && descriptor.ecosystem !== undefined && (
 					<EcosystemTag ecosystem={descriptor.ecosystem} />
 				)}
+				{descriptor.routing === undefined ? null : (
+					<PrefixMark routing={descriptor.routing} />
+				)}
 				{isExperimental && <ExperimentalMark className={"ml-1.5"} />}
 				<HintIcon
 					glyph={"i"}
@@ -488,11 +492,6 @@ export function ControlRow(props: RowProps) {
 					}
 				/>
 				<CaveatIcon name={descriptor.name} />
-				{descriptor.routing === undefined ? null : (
-					<span className={"mt-1 block font-mono text-xs text-terminal-dim"}>
-						{descriptor.routing.label}
-					</span>
-				)}
 			</div>
 			<div data-control className={"flex min-w-0 flex-wrap items-center"}>
 				{children}
@@ -559,11 +558,17 @@ function CaveatIcon(props: CaveatIconProps) {
 const describe = (descriptor: FlagDescriptor): string =>
 	[
 		descriptor.description,
-		...(descriptor.routing === undefined ? [] : [descriptor.routing.help]),
 		...(descriptor.ecosystem === undefined
 			? []
 			: [`Only applies to ${descriptor.ecosystem} packages`]),
 		...dependencyNote(descriptor),
+	].join("\n\n");
+
+/** What an input's own description adds: the prefix rule its row's tag shows. */
+const describeInput = (descriptor: FlagDescriptor): string =>
+	[
+		describe(descriptor),
+		...(descriptor.routing === undefined ? [] : [descriptor.routing.help]),
 	].join("\n\n");
 
 const dependencyNote = (descriptor: FlagDescriptor): ReadonlyArray<string> => {
@@ -603,6 +608,47 @@ type HintProps = {
  * `Tab`, twenty-eight flag descriptions were simply unreachable. Base UI's
  * tooltip opens on `focus-visible` and on touch, and that is why it is here.
  */
+type PrefixMarkProps = {
+	routing: NonNullable<FlagDescriptor["routing"]>;
+	/** Off where the rule is already written out beside the tag. */
+	isInteractive?: boolean;
+};
+
+const prefixTag =
+	"ml-1.5 inline-flex items-center rounded border border-terminal-line px-1 align-middle font-mono text-[10px] text-terminal-dim";
+
+/** Marks a flag whose values take an ecosystem prefix, with the rule behind it. */
+export function PrefixMark(props: PrefixMarkProps) {
+	const { routing, isInteractive = true } = props;
+
+	if (!isInteractive)
+		return (
+			<>
+				<span aria-hidden className={cn(prefixTag, "mr-1.5 ml-0")}>
+					{"{eco}:"}
+				</span>
+				<span className={"sr-only"}>{`${routing.label}: `}</span>
+			</>
+		);
+
+	return (
+		<Tooltip>
+			<TooltipTrigger
+				aria-label={routing.label}
+				className={cn(
+					prefixTag,
+					"cursor-help hover:border-terminal-accent hover:text-terminal-accent",
+				)}
+			>
+				{"{eco}:"}
+			</TooltipTrigger>
+			<TooltipContent className={"max-w-xs whitespace-pre-line"}>
+				{`${routing.label}\n\n${routing.help}`}
+			</TooltipContent>
+		</Tooltip>
+	);
+}
+
 function HintIcon(props: HintProps) {
 	const { glyph, label, tone } = props;
 
