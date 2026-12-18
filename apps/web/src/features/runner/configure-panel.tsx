@@ -148,11 +148,13 @@ export function ConfigurePanel() {
 				 * Scrolls sideways where the tabs do not fit, rather than wrapping,
 				 * so the header keeps one height. The bleed to the canvas edges shows
 				 * the last tab cut off rather than appearing to be the last one.
+				 * Scrolling clips the row at its edges, so `pb-px` leaves room for
+				 * a pressed tab, which moves down a pixel.
 				 */}
 				{scope === SettingsScope.Core ? (
 					<nav
 						aria-label={"Core groups"}
-						className={"-mx-4 flex gap-1.5 overflow-x-auto px-4 lg:-mx-6 lg:px-6"}
+						className={"-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-px lg:-mx-6 lg:px-6"}
 					>
 						{groups.map((entry) => {
 							const count = countOf(
@@ -177,7 +179,7 @@ export function ConfigurePanel() {
 				) : (
 					<nav
 						aria-label={"Plugins"}
-						className={"-mx-4 flex gap-1.5 overflow-x-auto px-4 lg:-mx-6 lg:px-6"}
+						className={"-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-px lg:-mx-6 lg:px-6"}
 					>
 						{runnerPlugins.map((entry) => {
 							const count = countOf(entry.flags);
