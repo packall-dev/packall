@@ -83,7 +83,7 @@ function ContactRoute() {
 					<li>
 						<ProseStrong>Source:</ProseStrong>{" "}
 						<ExternalLink href={appConfig.source.url}>
-							github.com/packall-dev/packall
+							{appConfig.source.name}
 						</ExternalLink>
 						. Pull requests are welcome; the contributing guide in the repository covers
 						setup and the checks.

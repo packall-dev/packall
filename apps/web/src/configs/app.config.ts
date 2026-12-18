@@ -1,3 +1,6 @@
+const organization = "github.com/packall-dev";
+const repository = `${organization}/packall`;
+
 export const appConfig = {
 	name: "packall",
 	/** The production origin, which canonical URLs fall back to when a build names no other. */
@@ -5,8 +8,10 @@ export const appConfig = {
 	description:
 		"Bundle npm packages and their complete dependency closure into tarballs for offline and air-gapped networks.",
 	source: {
-		url: "https://github.com/packall-dev/packall",
-		group: "https://github.com/packall-dev",
+		/** The repository's address without the scheme, for display. */
+		name: repository,
+		url: `https://${repository}`,
+		group: `https://${organization}`,
 	},
 	npm: {
 		url: "https://www.npmjs.com/package/@packall/cli",

@@ -17,7 +17,6 @@ import {
 	packageSlugFromFolder,
 } from "@/features/docs/versions";
 import { PreviewBanner } from "@/features/notices";
-import { Github } from "@/ui/components/svgs/github";
 
 /** Chrome shared by every Fumadocs layout. */
 function baseOptions(): BaseLayoutProps {
@@ -31,16 +30,8 @@ function baseOptions(): BaseLayoutProps {
 		links: [
 			{ text: "Docs", url: "/docs", active: "nested-url" },
 			{ text: "Run it", url: "/run", active: "url" },
-			// Not `githubUrl`, whose text reads "Github" in the menu.
-			{
-				type: "icon",
-				icon: <Github aria-hidden />,
-				text: "GitHub",
-				label: "packall on GitHub",
-				url: appConfig.source.url,
-				external: true,
-			},
 		],
+		githubUrl: appConfig.source.url,
 	};
 }
 
