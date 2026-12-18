@@ -1,6 +1,6 @@
 {
 	"name": "@packall/host",
-	"version": "0.6.1",
+	"version": "0.0.0",
 	"private": true,
 	"description": "The layers a host supplies to packall's plugins, with browser, CLI and Node adapters under /browser, /cli and /node.",
 	"keywords": [
