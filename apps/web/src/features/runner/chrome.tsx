@@ -20,9 +20,10 @@ export function SectionLabel(props: PropsWithChildren<Props>) {
 	return (
 		<div className={cn("flex items-center gap-3", className)}>
 			{/*
-			 * The icon's drawing spans exactly the capitals beside it. Lucide draws in
-			 * 20 of its 24 units, so the box is 1.2 capitals tall, standing on the
-			 * baseline and lowered by the 0.1 capital of padding under the drawing.
+			 * The icon's drawing is 1.25 capitals tall, centred on the capitals beside
+			 * it. Lucide draws in 20 of its 24 units, so the box is 1.5 capitals tall.
+			 * It stands on the baseline and is lowered by the padding under the
+			 * drawing plus the drawing's overhang below the baseline, 0.25 capital.
 			 * Centring it on the line would set it lower, because the line leaves room
 			 * for descenders the label never has.
 			 */}
@@ -35,7 +36,7 @@ export function SectionLabel(props: PropsWithChildren<Props>) {
 					<Icon
 						aria-hidden
 						className={
-							"size-[1.2cap] shrink-0 translate-y-[0.1cap] text-terminal-accent"
+							"size-[1.5cap] shrink-0 translate-y-[0.25cap] text-terminal-accent"
 						}
 					/>
 				)}

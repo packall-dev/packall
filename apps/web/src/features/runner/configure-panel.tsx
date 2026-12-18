@@ -125,12 +125,12 @@ export function ConfigurePanel() {
 								type={"button"}
 								onClick={() => setScope(entry.scope)}
 							>
-								{/* The icon's drawing spans the capitals, as in SectionLabel. */}
+								{/* The icon's drawing is centred on the capitals, as in SectionLabel. */}
 								<span className={"flex items-baseline gap-2"}>
 									<Icon
 										aria-hidden
 										className={cn(
-											"size-[1.2cap] shrink-0 translate-y-[0.1cap]",
+											"size-[1.5cap] shrink-0 translate-y-[0.25cap]",
 											isCurrent && "text-terminal-accent",
 										)}
 									/>
