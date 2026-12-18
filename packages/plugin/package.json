@@ -1,6 +1,6 @@
 {
 	"name": "@packall/plugin",
-	"version": "0.6.1",
+	"version": "0.0.0",
 	"private": true,
 	"description": "What a packall plugin is written against: the service contracts a host supplies to every ecosystem.",
 	"keywords": [
