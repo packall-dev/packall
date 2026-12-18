@@ -94,6 +94,8 @@ title: CLI
 
 <Flags group="input" />
 
+<PluginFlags />
+
 <include>${relative(next, snippet)}</include>
 
 [Core](/docs/core/versions/next/api/node?from=cli#layers)
@@ -120,7 +122,8 @@ it("captures versions/next to manifest semver, freezes Flags/includes, pins next
 	expect(page).toContain("className=");
 	expect(page).not.toContain(' class="');
 	expect(page).toContain("Original included note");
-	expect(page).not.toMatch(/<Flags\b|<include\b/);
+	expect(page).toContain("--npm:optional");
+	expect(page).not.toMatch(/<Flags\b|<PluginFlags\b|<include\b/);
 	expect(page).toContain("[Core](/docs/core/versions/2.4.1/api/node?from=cli#layers)");
 	expect(page).toContain("[Self](/docs/cli/versions/1.7.0/api#run)");
 	expect(page).toContain("Inline `[Stay](/docs/cli/versions/next/api)`");

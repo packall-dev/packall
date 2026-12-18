@@ -166,9 +166,11 @@ const descriptors = {
 ```
 
 A setting with no descriptor takes its group from `Setting.withGroup`. With neither, the
-registry setting is listed under Registry and every other setting under Other. Groups
-appear in the order of their first flag. A group's name has at most 32 characters and no
-space at either end, and `definePlugin` rejects a core group written in another case, such
+registry setting is listed under Registry and every other setting under Other. The options
+reference lists such a setting, but Configure shows only flags with a descriptor.
+
+Groups appear in the order of their first flag. A group's name has at most 32 characters and
+no space at either end, and `definePlugin` rejects a core group written in another case, such
 as `"Selection"`. `--help` lists every flag in one block, whatever its group.
 
 ## Present the command surface
