@@ -24,5 +24,5 @@ export type Announcement = {
 	};
 };
 
-/** Shown on production only, between its dates. */
+/** Shown between its dates on any build that is not a preview, local builds included. */
 export const announcement: Announcement | undefined = undefined;
