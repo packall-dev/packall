@@ -7,10 +7,12 @@ each show how many flags are set, and a lit square marks every group or plugin w
 Each plugin shows its own flags, the core flags it reads, its description, kind and version. A
 beaker marks experimental plugins and settings. Preview deployments label the site build Next or
 Preview beside the version. Plugin flags no longer dim when no spec uses their plugin.
-Each plugin lists its own manifest and lockfile flags first, and Core > Input links to them. The
-tabs stay in view while the flags scroll, and a plugin's flags show their
-ecosystem prefix in its colour. The CLI
-reference lists `--prod` under Selection. Flags whose values take an ecosystem prefix
-carry an `{eco}:` tag, and the packages input shows the same tag. The command and shared links spell every plugin flag with its
-prefix, such as `--npm:file` and `?npm:optional`, so they mean the same whichever ecosystem is
-the default. Links that use the old flat spellings still open.
+
+Each plugin lists its own manifest and lockfile flags first, and Core > Input links to them.
+The tabs stay in view while the flags scroll. The CLI reference lists `--prod` under Selection.
+Flags whose values take an ecosystem prefix carry an `{eco}:` tag, and the packages input shows
+the same tag.
+
+The command and shared links spell every plugin flag with its prefix, such as `--npm:file` and
+`?npm:optional`, so they mean the same whichever ecosystem is the default. Links that use the
+old flat spellings still open.
