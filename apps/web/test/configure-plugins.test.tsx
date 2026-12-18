@@ -41,7 +41,14 @@ it("lists every registered plugin with its own version and flags", () => {
 });
 
 it("names the core flags behind each shared run option", () => {
-	expect(npm?.coreFlags).toEqual(["prod", "platform", "timeout", "retries", "registryFallback"]);
+	expect(npm?.coreFlags).toEqual([
+		"registry",
+		"prod",
+		"platform",
+		"timeout",
+		"retries",
+		"registryFallback",
+	]);
 });
 
 it.each(["optional", "python", "npmFile", "pypiLockfile"] as const)(
@@ -59,9 +66,9 @@ it("shows two core flags and keeps the rest behind a disclosure", () => {
 	if (npm === undefined) throw new Error("npm is registered");
 	const html = renderToStaticMarkup(<PluginDetails plugin={npm} onJump={() => {}} />);
 
+	expect.soft(html).toContain(">--registry<");
 	expect.soft(html).toContain(">--prod<");
-	expect.soft(html).toContain(">--platform<");
-	expect.soft(html).toMatch(/aria-expanded="false"[^>]*>and 3 more/);
+	expect.soft(html).toMatch(/aria-expanded="false"[^>]*>and 4 more/);
 	expect.soft(html).toContain(`>v${npmManifest.version}<`);
 	expect(html).not.toContain("site build");
 });

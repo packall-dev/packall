@@ -38,7 +38,11 @@ const pluginOf = (entry: Entry) => {
 		experimentalFlags: flagEntries.flatMap(([key]) =>
 			Object.hasOwn(entry.descriptors, key) && experimentalSettings.has(key) ? key : [],
 		),
-		coreFlags: metadata.harness.map((key) => flagByHarness[key]),
+		/** The shared run options it reads, and `--registry` when that sets its registries. */
+		coreFlags: [
+			...(entry.registrySetting === undefined ? [] : ["registry" as const]),
+			...metadata.harness.map((key) => flagByHarness[key]),
+		],
 	};
 };
 
