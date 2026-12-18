@@ -16,3 +16,6 @@ the same tag.
 The command and shared links spell every plugin flag with its prefix, such as `--npm:file` and
 `?npm:optional`, so they mean the same whichever ecosystem is the default. Links that use the
 old flat spellings still open.
+
+The side rail's counts and buttons end on one edge, and its empty Artifacts note matches the
+size of the other notes.

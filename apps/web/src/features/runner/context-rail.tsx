@@ -204,7 +204,8 @@ function Packages(props: PackagesProps) {
 				trailing={
 					<Button
 						aria-label={"Clear packages"}
-						className={"text-terminal-dim hover:text-terminal-ink"}
+						// The glyph, not the button, meets the edge the other counts and buttons end at.
+						className={"-mr-2 text-terminal-dim hover:text-terminal-ink"}
 						disabled={specs.length === 0}
 						size={"icon-xs"}
 						title={"Clear packages"}

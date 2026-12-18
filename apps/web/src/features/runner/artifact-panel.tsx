@@ -113,7 +113,7 @@ export function ArtifactPanel(props: Props) {
 						 * is two numbers, and two numbers side by side need to say
 						 * which is which.
 						 */}
-						<span className={"mr-2 font-mono text-xs text-terminal-dim"}>
+						<span className={"mr-2 font-mono text-xs text-terminal-dim last:mr-0"}>
 							{isFiltered
 								? `${String(shown.length)} of ${String(artifacts.length)}`
 								: String(artifacts.length)}
@@ -184,7 +184,7 @@ export function ArtifactPanel(props: Props) {
 			 * how an empty state reads as a fault.
 			 */}
 			{shown.length !== 0 ? null : (
-				<p className={"mt-3 text-sm text-pretty text-terminal-dim"}>
+				<p className={"mt-3 text-xs text-pretty text-terminal-dim"}>
 					{isEmpty
 						? "Nothing yet. A run writes its tarballs here, and they stay in this tab."
 						: `No artifact path contains "${query}".`}
