@@ -222,7 +222,7 @@ describe("preview banner", () => {
 		const markup = renderBanner();
 		expect.soft(markup).toContain(label);
 		expect.soft(markup).toContain(`>1a2b3c4</a>`);
-		expect.soft(markup).toContain(`/-/commit/${sha}`);
+		expect.soft(markup).toContain(`/commit/${sha}`);
 		expect.soft(markup).not.toContain("npm");
 		expect.soft(markup).not.toContain("Unreleased");
 		expect.soft(markup).toContain('href="https://packall.vercel.app/"');
@@ -232,7 +232,7 @@ describe("preview banner", () => {
 
 	it("leaves the revision out when the build had none", () => {
 		deployment.previewChannel = "next";
-		expect(renderBanner()).not.toContain("/-/commit/");
+		expect(renderBanner()).not.toContain("/commit/");
 	});
 });
 

@@ -22,7 +22,7 @@ function ContactRoute() {
 		<ProsePage
 			title={"Contact"}
 			lead={
-				"packall is supported through its GitLab issue tracker. Anyone can read the issues; opening one needs a GitLab account."
+				"packall is supported through its GitHub issue tracker. Anyone can read the issues; opening one needs a GitHub account."
 			}
 		>
 			<ProseSection title={"Bugs, questions and suggestions"}>
@@ -59,7 +59,7 @@ function ContactRoute() {
 					</li>
 					<li>
 						<ProseStrong>Anything else:</ProseStrong> search the{" "}
-						<ExternalLink href={`${appConfig.source.url}/-/issues`}>
+						<ExternalLink href={`${appConfig.source.url}/issues`}>
 							existing issues
 						</ExternalLink>
 						, then open one.
@@ -69,17 +69,12 @@ function ContactRoute() {
 
 			<ProseSection title={"Security"}>
 				<p>
-					Report a vulnerability in a{" "}
-					<ExternalLink href={newIssueUrl({ confidential: true })}>
-						confidential issue
-					</ExternalLink>
-					, which is visible only to people with sufficient project permissions. Check
-					that <ProseStrong>This issue is confidential</ProseStrong> is ticked before you
-					submit, and never report one in a public issue or merge request. The{" "}
-					<ExternalLink href={`${appConfig.source.url}/-/blob/main/SECURITY.md`}>
+					Report a vulnerability as the{" "}
+					<ExternalLink href={`${appConfig.source.url}/blob/main/SECURITY.md`}>
 						security policy
 					</ExternalLink>{" "}
-					lists what to include and which releases receive fixes.
+					describes, never in a public issue or pull request. The policy also lists what
+					to include and which releases receive fixes.
 				</p>
 			</ProseSection>
 
@@ -88,10 +83,10 @@ function ContactRoute() {
 					<li>
 						<ProseStrong>Source:</ProseStrong>{" "}
 						<ExternalLink href={appConfig.source.url}>
-							gitlab.com/yl-packall/packall
+							{appConfig.source.name}
 						</ExternalLink>
-						. Merge requests are welcome; the contributing guide in the repository
-						covers setup and the checks.
+						. Pull requests are welcome; the contributing guide in the repository covers
+						setup and the checks.
 					</li>
 					<li>
 						<ProseStrong>Package:</ProseStrong>{" "}

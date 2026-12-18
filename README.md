@@ -108,7 +108,7 @@ Built on [Effect v4](https://effect.website), TypeScript 7, tsdown, Turborepo, c
 
 ```bash
 pnpm install
-pnpm verify
+pnpm run verify
 ```
 
 [CONTRIBUTING.md](CONTRIBUTING.md) covers setup, the checks, changesets and running the CLI from source.

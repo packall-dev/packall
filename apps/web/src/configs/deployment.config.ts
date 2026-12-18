@@ -18,5 +18,5 @@ export const deploymentConfig = {
 	stableUrl: `${appConfig.url}/`,
 } as const;
 
-/** The first seven characters, as GitLab shows them. */
+/** The first seven characters, as GitHub shows them. */
 export const shortRevision = (sha: string): string => sha.slice(0, 7);

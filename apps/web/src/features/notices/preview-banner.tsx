@@ -79,10 +79,10 @@ export function PreviewBanner() {
 					{short !== "" && (
 						<a
 							className={`ml-2 font-mono font-normal text-terminal-dim ${linkClass}`}
-							href={`${appConfig.source.url}/-/commit/${revision}`}
+							href={`${appConfig.source.url}/commit/${revision}`}
 							rel={"noreferrer"}
 							target={"_blank"}
-							aria-label={`Revision ${short} on GitLab`}
+							aria-label={`Revision ${short} on GitHub`}
 							title={`Revision ${short}`}
 						>
 							{short}

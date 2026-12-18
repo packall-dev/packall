@@ -1,0 +1,22 @@
+name: Documentation
+description: A page was unclear, wrong, or missing what you needed.
+body:
+    - type: input
+      id: page
+      attributes:
+          label: Page
+          description: The page's address, or its title if it is already in this issue's title.
+      validations:
+          required: true
+    - type: textarea
+      id: unclear
+      attributes:
+          label: What was unclear or wrong
+          description: Quote the passage if you can.
+      validations:
+          required: true
+    - type: textarea
+      id: expected
+      attributes:
+          label: What you expected to find
+          description: The answer you went looking for, or what you did instead to get it.
