@@ -136,6 +136,41 @@ values to that field in order. Registry addresses can appear in dry-run commands
 warnings. Keep credentials in a separate secret setting. Command construction rejects
 a secret field, a filesystem path or any other value type for this mapping.
 
+## Group a plugin's flags
+
+A flag's `group` decides where the runner's Configure view and the
+[options reference](/docs/cli/versions/next/reference/cli) list it among its plugin's flags.
+Use a value of `Setting.Group` from `@packall/plugin`, or name a group of your own:
+
+```ts
+import type { FlagDescriptors } from "@packall/host/cli";
+import { Setting } from "@packall/plugin";
+
+const descriptors = {
+	vendored: {
+		name: "vendored",
+		description: "Bundle vendored copies",
+		group: "Vendoring",
+		type: { _tag: "Boolean", default: false },
+		ecosystem: "acme",
+	},
+	mirror: {
+		name: "mirror",
+		metavar: "URL",
+		description: "Mirror to fetch packages from",
+		group: Setting.Group.Registry,
+		type: { _tag: "Text", default: undefined },
+		ecosystem: "acme",
+	},
+} as const satisfies FlagDescriptors;
+```
+
+A setting with no descriptor takes its group from `Setting.withGroup`. With neither, the
+registry setting is listed under Registry and every other setting under Selection. Groups
+appear in the order of their first flag. A group's name has at most 32 characters and no
+space at either end, and `definePlugin` rejects a core group written in another case, such
+as `"Selection"`. `--help` lists every flag in one block, whatever its group.
+
 ## Present the command surface
 
 Use `flagDescriptors` for the visible flags in `packall --help` order, including

@@ -16,7 +16,6 @@ export type {
 } from "./descriptors.js";
 export {
 	DEFAULT_LAYOUT_PROMPT_THRESHOLD,
-	FlagGroup,
 	formatAlias,
 	sharedDescriptorsFor,
 	specsDescriptor,

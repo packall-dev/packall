@@ -2,7 +2,8 @@ import * as Result from "effect/Result";
 
 import type { PlatformFilter } from "@packall/core";
 import { connectTimeoutFor } from "@packall/core";
-import { definePlugin, InputError, FlagGroup, redactCredentials } from "@packall/host/cli";
+import { definePlugin, InputError, redactCredentials } from "@packall/host/cli";
+import { Setting } from "@packall/plugin";
 import { PypiEcosystem } from "../ecosystem.js";
 import { LockfileFormat } from "../enums/lockfile-format.js";
 import { pypiPlugin as engine } from "../plugin/plugin.js";
@@ -27,7 +28,7 @@ const pypiDescriptors = {
 		name: "python",
 		metavar: "LIST",
 		description: `Interpreters to resolve for, each on its own: 3.12 · 3.11,3.12 · 3.10-3.13 (up to ${MAX_PYTHON_RANGE_SERIES} series per range) · cp312 (CPython only) · all (default: ${PYTHON_VERSIONS.at(-1)} to ${PYTHON_VERSIONS[0]}, less those a spec's compiled wheels do not serve)`,
-		group: FlagGroup.Selection,
+		group: Setting.Group.Selection,
 		type: { _tag: "TextList" },
 		ecosystem: id,
 	},
@@ -35,7 +36,7 @@ const pypiDescriptors = {
 		name: "sdist",
 		description:
 			"Bundle a release's sdist where none of its wheels installs, with a warning naming what pip needs to build it. Enabled by default. Disable it to fail when no wheel installs",
-		group: FlagGroup.Selection,
+		group: Setting.Group.Selection,
 		type: { _tag: "Boolean", default: true },
 		ecosystem: id,
 	},

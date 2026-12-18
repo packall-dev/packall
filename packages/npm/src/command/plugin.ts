@@ -1,6 +1,7 @@
 import * as Result from "effect/Result";
 
-import { definePlugin, InputError, FlagGroup, redactCredentials } from "@packall/host/cli";
+import { definePlugin, InputError, redactCredentials } from "@packall/host/cli";
+import { Setting } from "@packall/plugin";
 import { NpmEcosystem } from "../ecosystem.js";
 import { LockfileFormat } from "../enums/lockfile-format.js";
 import { npmPlugin as engine } from "../plugin/plugin.js";
@@ -15,14 +16,14 @@ export const npmDescriptors = {
 		name: "optional",
 		description:
 			"Follow optionalDependencies. On by default — this is where per-platform native binaries live",
-		group: FlagGroup.Selection,
+		group: Setting.Group.Selection,
 		type: { _tag: "Boolean", default: true },
 		ecosystem: id,
 	},
 	peer: {
 		name: "peer",
 		description: "Follow non-optional peerDependencies",
-		group: FlagGroup.Selection,
+		group: Setting.Group.Selection,
 		type: { _tag: "Boolean", default: true },
 		ecosystem: id,
 	},
@@ -36,7 +37,7 @@ export const npmDescriptors = {
 		metavar: "PATH",
 		description:
 			"Explicit .npmrc to read registries and credentials from. npm_config_registry in the environment still outranks its registry= line",
-		group: FlagGroup.Registry,
+		group: Setting.Group.Registry,
 		type: { _tag: "File", mustExist: true },
 		ecosystem: id,
 	},
@@ -44,7 +45,7 @@ export const npmDescriptors = {
 		name: "rewrite-tarball-host",
 		description:
 			"Fetch tarballs from the registry that answered for the package rather than the URL it returned",
-		group: FlagGroup.Registry,
+		group: Setting.Group.Registry,
 		type: { _tag: "Boolean", default: false },
 		ecosystem: id,
 	},

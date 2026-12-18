@@ -18,6 +18,7 @@ import type {
 	BundleCommandInput,
 	EcosystemHelp,
 	FlagDescriptor,
+	FlagDescriptors,
 	FlagValue,
 } from "@packall/host/cli";
 import {
@@ -27,7 +28,6 @@ import {
 	flagArguments,
 	flagFor,
 	flagsOf,
-	FlagGroup,
 	makeBundleCommand,
 	namedEcosystem,
 	usedEcosystems,
@@ -86,7 +86,7 @@ const leftDescriptors = {
 	alpha: {
 		name: "alpha",
 		description: "Follow alpha edges",
-		group: FlagGroup.Selection,
+		group: Setting.Group.Selection,
 		type: { _tag: "Boolean", default: true },
 		ecosystem: "left",
 	},
@@ -97,7 +97,7 @@ const rightDescriptors = {
 		name: "depth",
 		metavar: "N",
 		description: "How deep to walk",
-		group: FlagGroup.Selection,
+		group: Setting.Group.Selection,
 		type: { _tag: "Integer", default: undefined },
 		ecosystem: "right",
 	},
@@ -105,7 +105,7 @@ const rightDescriptors = {
 		name: "mirror",
 		metavar: "URL",
 		description: "Where right fetches from",
-		group: FlagGroup.Registry,
+		group: Setting.Group.Registry,
 		type: { _tag: "TextList" },
 		ecosystem: "right",
 	},
@@ -1529,7 +1529,7 @@ describe("descriptorsFor", () => {
 	it("lists a plugin's flag after the last of its group when the group has no anchor", () => {
 		const { input } = plugins();
 		const [left] = input.ecosystems;
-		const descriptors = { verbose: { ...leftDescriptors.alpha, group: FlagGroup.Other } };
+		const descriptors = { verbose: { ...leftDescriptors.alpha, group: Setting.Group.Other } };
 		const keys = Object.keys(
 			descriptorsFor({
 				name: "one",
@@ -1539,6 +1539,73 @@ describe("descriptorsFor", () => {
 		);
 
 		expect(keys.slice(-2)).toEqual(["yes", "verbose"]);
+	});
+
+	it("lists a plugin's own group after every other flag, its flags in declaration order", () => {
+		const { input } = plugins();
+		const [left] = input.ecosystems;
+		const descriptors = {
+			vendored: { ...leftDescriptors.alpha, name: "vendored", group: "Vendoring" },
+			alpha: leftDescriptors.alpha,
+			vendorDir: { ...leftDescriptors.alpha, name: "vendor-dir", group: "Vendoring" },
+		} as const;
+		const keys = Object.keys(
+			descriptorsFor({
+				name: "one",
+				toolVersion: "1.0.0",
+				ecosystems: [{ ...left, descriptors }],
+			}),
+		);
+
+		expect.soft(keys.slice(-3)).toEqual(["yes", "vendored", "vendorDir"]);
+		expect.soft(keys.indexOf("alpha")).toBe(keys.indexOf("platform") - 1);
+	});
+
+	const groupedPlugin = <const D extends FlagDescriptors>(descriptors: D) =>
+		definePlugin({
+			id: "grouped",
+			descriptors,
+			help: helpOf("grouped"),
+			plugin: Plugin.make({
+				id: "grouped",
+				version: "1.0.0",
+				description: "Groups its settings",
+				settings: {
+					alpha: Setting.Boolean.pipe(Setting.withGroup("Ignored")),
+					vendored: Setting.Boolean.pipe(Setting.withGroup("Vendoring")),
+				},
+				rules: () => ecosystemNamed("grouped"),
+				registry: () => Effect.succeed(registry),
+			}),
+			preflightTimeoutMs: (requestTimeoutMs) => requestTimeoutMs,
+		});
+
+	it("groups a qualified flag by its descriptor, then its setting, then Registry or Selection", () => {
+		const { input } = plugins();
+		const groupOf = (name: string) =>
+			flagsOf(makeBundleCommand(input)).find((flag) => flag.name === name)?.group;
+
+		expect.soft(groupOf("right:depth")).toBe(Setting.Group.Selection);
+		expect.soft(groupOf("right:mirror")).toBe(Setting.Group.Registry);
+		expect.soft(groupOf("right:registry")).toBe(Setting.Group.Registry);
+		expect.soft(groupOf("right:token")).toBe(Setting.Group.Selection);
+
+		const grouped = groupedPlugin({
+			alpha: { ...leftDescriptors.alpha, ecosystem: "grouped", group: "Walk" },
+		});
+		const flags = flagsOf(
+			makeBundleCommand({ name: "groupedb", toolVersion: "1.0.0", ecosystems: [grouped] }),
+		);
+		const groupedOf = (name: string) => flags.find((flag) => flag.name === name)?.group;
+
+		expect.soft(groupedOf("grouped:alpha")).toBe("Walk");
+		expect.soft(groupedOf("grouped:vendored")).toBe("Vendoring");
+	});
+
+	it("refuses a plugin whose flag writes a core group in another case", () => {
+		expect(() =>
+			groupedPlugin({ alpha: { ...leftDescriptors.alpha, group: "Selection" } }),
+		).toThrow('as "selection"');
 	});
 
 	it("refuses a flag two plugins both declare", () => {

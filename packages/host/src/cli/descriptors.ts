@@ -8,7 +8,7 @@
  * relative to all the others.
  */
 import { DEFAULT_PLATFORM_THRESHOLD, Layouts } from "@packall/core";
-import type { ValueOf } from "@packall/core";
+import { Setting } from "@packall/plugin";
 import { MAX_TIMEOUT_MS } from "../limits.js";
 import type { CommandHelp } from "./help.js";
 import {
@@ -27,17 +27,6 @@ import {
  * tarballs, which is worth a second thought before writing them.
  */
 export const DEFAULT_LAYOUT_PROMPT_THRESHOLD = 20;
-
-/** Sections of the surface, in the order `--help` presents them. */
-export const FlagGroup = {
-	Input: "input",
-	Output: "output",
-	Selection: "selection",
-	Registry: "registry",
-	Other: "other",
-} as const;
-
-export type FlagGroup = ValueOf<typeof FlagGroup>;
 
 /**
  * What a flag accepts, and what it is when absent.
@@ -75,7 +64,8 @@ export type FlagDescriptor = {
 	/** Placeholder shown in help, e.g. `PATH` in `--file PATH`. */
 	readonly metavar?: string | undefined;
 	readonly description: string;
-	readonly group: FlagGroup;
+	/** A plugin's flag can name a group of its own, which is checked by `Setting.validateGroup`. */
+	readonly group: Setting.GroupName;
 	readonly type: FlagType;
 	readonly dependsOn?: FlagDependency | undefined;
 	/** The id of the ecosystem that owns the flag. Absent on a flag every ecosystem reads. */
@@ -104,7 +94,7 @@ export const specDescriptor = {
 	alias: "s",
 	metavar: "SPEC",
 	description: "A package to bundle, exactly as a positional spec is. Repeatable",
-	group: FlagGroup.Input,
+	group: Setting.Group.Input,
 	type: { _tag: "TextList" },
 } as const satisfies FlagDescriptor;
 
@@ -121,7 +111,7 @@ const specDescriptorsFor = (help: CommandHelp) =>
 			description:
 				"Read one spec per line with # and // comments. Prefix specs only, never the file path. Repeatable",
 			routing: { ...specRouting(help), label: "Ecosystem prefix per line" },
-			group: FlagGroup.Input,
+			group: Setting.Group.Input,
 			type: { _tag: "FileList", mustExist: true },
 		},
 	}) as const satisfies FlagDescriptors;
@@ -134,13 +124,13 @@ const fileDescriptorsFor = (help: CommandHelp) =>
 			alias: "f",
 			metavar: "PATH",
 			description: fileDescription(help),
-			group: FlagGroup.Input,
+			group: Setting.Group.Input,
 			type: { _tag: "File", mustExist: true },
 		},
 		prod: {
 			name: "prod",
 			description: prodDescription(help),
-			group: FlagGroup.Selection,
+			group: Setting.Group.Selection,
 			type: { _tag: "Boolean", default: false },
 			dependsOn: { flag: "file" },
 		},
@@ -153,7 +143,7 @@ const fileDescriptorsFor = (help: CommandHelp) =>
 			name: "lockfile",
 			metavar: "MODE",
 			description: lockfileDescription(help),
-			group: FlagGroup.Input,
+			group: Setting.Group.Input,
 			type: { _tag: "Text", default: "detect" },
 		},
 	}) as const satisfies FlagDescriptors;
@@ -170,7 +160,7 @@ const runDescriptorsFor = (help: CommandHelp) =>
 			alias: "o",
 			metavar: "DIR",
 			description: "Directory to write bundles into (default: the current directory)",
-			group: FlagGroup.Output,
+			group: Setting.Group.Output,
 			type: { _tag: "Directory", default: "." },
 		},
 		layout: {
@@ -178,7 +168,7 @@ const runDescriptorsFor = (help: CommandHelp) =>
 			description:
 				"per-spec: separate archives (default) · single: one deduplicated archive · " +
 				"dir: unpacked tree · flat: one directory of files per ecosystem",
-			group: FlagGroup.Output,
+			group: Setting.Group.Output,
 			type: { _tag: "Choice", choices: Layouts },
 		},
 		// Optional rather than defaulted, because absence and the number 20 mean
@@ -191,21 +181,21 @@ const runDescriptorsFor = (help: CommandHelp) =>
 			description:
 				`Switch to --layout single above N archives (N must be nonnegative), or at 2x duplication, without asking. ` +
 				`Omit to be asked instead at ${DEFAULT_LAYOUT_PROMPT_THRESHOLD}; pass 0 to neither ask nor switch`,
-			group: FlagGroup.Output,
+			group: Setting.Group.Output,
 			type: { _tag: "Integer", default: undefined },
 		},
 		archiveName: {
 			name: "archive-name",
 			metavar: "NAME",
 			description: "Base name for the archive in --layout single",
-			group: FlagGroup.Output,
+			group: Setting.Group.Output,
 			type: { _tag: "Text", default: undefined },
 			dependsOn: { flag: "layout", value: "single" },
 		},
 		allVersions: {
 			name: "all-versions",
 			description: "Bundle every published version matching a range, not just the best match",
-			group: FlagGroup.Selection,
+			group: Setting.Group.Selection,
 			type: { _tag: "Boolean", default: false },
 		},
 		maxVersions: {
@@ -213,14 +203,14 @@ const runDescriptorsFor = (help: CommandHelp) =>
 			metavar: "N",
 			description:
 				"With --all-versions, keep at most the N newest matching versions (at least 1)",
-			group: FlagGroup.Selection,
+			group: Setting.Group.Selection,
 			type: { _tag: "Integer", default: undefined },
 			dependsOn: { flag: "all-versions", value: true },
 		},
 		includePrerelease: {
 			name: "include-prerelease",
 			description: "Let prereleases satisfy ranges",
-			group: FlagGroup.Selection,
+			group: Setting.Group.Selection,
 			type: { _tag: "Boolean", default: false },
 		},
 		// Repeatable, and each occurrence may itself list several targets. PowerShell
@@ -232,7 +222,7 @@ const runDescriptorsFor = (help: CommandHelp) =>
 			name: "platform",
 			metavar: "LIST",
 			description: platformDescription(help),
-			group: FlagGroup.Selection,
+			group: Setting.Group.Selection,
 			type: { _tag: "TextList" },
 		},
 		// Mirrors `--layout-threshold`: omitted, the run asks, or warns where it
@@ -244,7 +234,7 @@ const runDescriptorsFor = (help: CommandHelp) =>
 			description:
 				`Refuse a bundle whose platform-specific files are known to exceed MB megabytes (MB must be nonnegative), naming the platforms that fit; upper bounds alone only warn. ` +
 				`Omit to be asked which platforms to keep above ${DEFAULT_PLATFORM_THRESHOLD} MB, or warned where nothing can be asked; pass 0 for no limit and no warning`,
-			group: FlagGroup.Selection,
+			group: Setting.Group.Selection,
 			type: { _tag: "Integer", default: undefined },
 		},
 		// One list for every ecosystem, split by the prefix a spec takes. What
@@ -254,7 +244,7 @@ const runDescriptorsFor = (help: CommandHelp) =>
 			alias: "r",
 			metavar: "REGISTRY",
 			...registryHelp(help),
-			group: FlagGroup.Registry,
+			group: Setting.Group.Registry,
 			type: { _tag: "TextList" },
 		},
 		// Off by default because a name missing from a private registry would be
@@ -263,7 +253,7 @@ const runDescriptorsFor = (help: CommandHelp) =>
 			name: "registry-fallback",
 			description:
 				"Ask a package's next registry when one does not know the package. Off by default, so only the first is asked",
-			group: FlagGroup.Registry,
+			group: Setting.Group.Registry,
 			type: { _tag: "Boolean", default: false },
 		},
 		// The one deadline in the tool: connect, preflight and each request are all
@@ -275,7 +265,7 @@ const runDescriptorsFor = (help: CommandHelp) =>
 			name: "timeout",
 			metavar: "MS",
 			description: `Allow 1 to ${MAX_TIMEOUT_MS} milliseconds for each connection, preflight check and request to respond`,
-			group: FlagGroup.Registry,
+			group: Setting.Group.Registry,
 			type: { _tag: "Integer", default: 10_000 },
 		},
 		retries: {
@@ -283,7 +273,7 @@ const runDescriptorsFor = (help: CommandHelp) =>
 			metavar: "N",
 			description:
 				"Retries for transient failures (5xx, 429, dropped connections). Use 0 or more",
-			group: FlagGroup.Registry,
+			group: Setting.Group.Registry,
 			type: { _tag: "Integer", default: 3 },
 		},
 		concurrency: {
@@ -291,19 +281,19 @@ const runDescriptorsFor = (help: CommandHelp) =>
 			alias: "c",
 			metavar: "N",
 			description: "Simultaneous registry requests (at least 1)",
-			group: FlagGroup.Registry,
+			group: Setting.Group.Registry,
 			type: { _tag: "Integer", default: 10 },
 		},
 		dryRun: {
 			name: "dry-run",
 			description: "Resolve and report without prompting or writing a bundle",
-			group: FlagGroup.Other,
+			group: Setting.Group.Other,
 			type: { _tag: "Boolean", default: false },
 		},
 		verify: {
 			name: "verify",
 			description: "Check downloaded files against supported checksums from their registries",
-			group: FlagGroup.Other,
+			group: Setting.Group.Other,
 			type: { _tag: "Boolean", default: true },
 		},
 		// Two flags rather than one overloaded flag. A Flag.orElse union of
@@ -319,7 +309,7 @@ const runDescriptorsFor = (help: CommandHelp) =>
 			name: "force",
 			description:
 				"Replace any existing output file. --no-force refuses. Omit to ask per file when possible",
-			group: FlagGroup.Output,
+			group: Setting.Group.Output,
 			type: { _tag: "Boolean", default: undefined },
 		},
 		// Composes with --force rather than overriding it: these are always
@@ -332,19 +322,19 @@ const runDescriptorsFor = (help: CommandHelp) =>
 			name: "force-spec",
 			metavar: "SPEC",
 			...forceSpecHelp(help),
-			group: FlagGroup.Output,
+			group: Setting.Group.Output,
 			type: { _tag: "TextList" },
 		},
 		printAbsolutePath: {
 			name: "print-absolute-path",
 			description: "Report full paths instead of ones relative to the current directory",
-			group: FlagGroup.Output,
+			group: Setting.Group.Output,
 			type: { _tag: "Boolean", default: false },
 		},
 		json: {
 			name: "json",
 			description: "Emit a machine-readable summary on stdout",
-			group: FlagGroup.Output,
+			group: Setting.Group.Output,
 			type: { _tag: "Boolean", default: false },
 		},
 		quiet: {
@@ -352,35 +342,35 @@ const runDescriptorsFor = (help: CommandHelp) =>
 			alias: "q",
 			description:
 				"Hide progress and the final artifact list. Keep the summary, warnings, errors and results.",
-			group: FlagGroup.Other,
+			group: Setting.Group.Other,
 			type: { _tag: "Boolean", default: false },
 		},
 		interactive: {
 			name: "interactive",
 			alias: "i",
 			description: "Ask which lockfile and platforms to use when questions are available",
-			group: FlagGroup.Other,
+			group: Setting.Group.Other,
 			type: { _tag: "Boolean", default: false },
 		},
 		nonInteractive: {
 			name: "non-interactive",
 			description:
 				"Never prompt. Existing files still need --force or --force-spec to replace them",
-			group: FlagGroup.Other,
+			group: Setting.Group.Other,
 			type: { _tag: "Boolean", default: false },
 		},
 		accessible: {
 			name: "accessible",
 			description:
 				"Show plain progress lines and numbered choices without redrawing the screen",
-			group: FlagGroup.Other,
+			group: Setting.Group.Other,
 			type: { _tag: "Boolean", default: false },
 		},
 		color: {
 			name: "color",
 			description:
 				"Use terminal colors where supported. --no-color removes styling and keeps animation",
-			group: FlagGroup.Other,
+			group: Setting.Group.Other,
 			type: { _tag: "Boolean", default: true },
 		},
 		yes: {
@@ -388,7 +378,7 @@ const runDescriptorsFor = (help: CommandHelp) =>
 			alias: "y",
 			description:
 				"Take defaults without prompting, like --non-interactive. Grants no overwrite permission",
-			group: FlagGroup.Other,
+			group: Setting.Group.Other,
 			type: { _tag: "Boolean", default: false },
 		},
 	}) as const satisfies FlagDescriptors;
@@ -421,7 +411,7 @@ export const ecosystemDescriptor = <const Ids extends ReadonlyArray<string>>(
 		description:
 			"Choose the ecosystem for --file and for specs and registries without a prefix. " +
 			ids.map((id) => (id === fallback.id ? `${id} (default)` : id)).join(", "),
-		group: FlagGroup.Input,
+		group: Setting.Group.Input,
 		type: { _tag: "Choice", choices: ids },
 	}) as const satisfies FlagDescriptor;
 
@@ -430,26 +420,26 @@ export const configDescriptors = {
 		name: "config",
 		metavar: "PATH",
 		description: "Read only this configuration file",
-		group: FlagGroup.Input,
+		group: Setting.Group.Input,
 		type: { _tag: "Text", default: undefined },
 	},
 	noConfig: {
 		name: "no-config",
 		description: "Skip user and project configuration",
-		group: FlagGroup.Input,
+		group: Setting.Group.Input,
 		type: { _tag: "Boolean", default: false },
 	},
 	printConfig: {
 		name: "print-config",
 		description: "Print resolved settings with defaults, overrides and sources, then exit",
-		group: FlagGroup.Input,
+		group: Setting.Group.Input,
 		type: { _tag: "Boolean", default: false },
 	},
 	saveConfig: {
 		name: "save-config",
 		metavar: "PATH",
 		description: "Save project settings and explicit overrides after a successful bundle",
-		group: FlagGroup.Output,
+		group: Setting.Group.Output,
 		type: { _tag: "Text", default: undefined },
 	},
 } as const satisfies FlagDescriptors;
@@ -458,7 +448,7 @@ export const policyDescriptor = {
 	name: "experimental-policy",
 	metavar: "POLICY",
 	description: "Warn once per unapproved feature (default), or deny its use",
-	group: FlagGroup.Other,
+	group: Setting.Group.Other,
 	type: { _tag: "Choice", choices: ["warn", "deny"] },
 } as const satisfies FlagDescriptor;
 
@@ -476,14 +466,14 @@ export const experimentalDescriptorsFor = (features: ReadonlyArray<string>) =>
 				features[0] === undefined
 					? 'Approve a feature or "*". Repeatable. Nothing is experimental in this version. Any other name warns'
 					: `Approve a feature, "*" or "${features[0].split(":")[0]}:*". Repeatable. Experimental in this version: ${features.join(", ")}. Any other name warns`,
-			group: FlagGroup.Other,
+			group: Setting.Group.Other,
 			type: { _tag: "TextList" },
 		},
 		experimentalStrict: {
 			name: "experimental-strict",
 			description:
 				"Fail when --experimental names a feature that is not experimental in this version",
-			group: FlagGroup.Other,
+			group: Setting.Group.Other,
 			type: { _tag: "Boolean", default: false },
 		},
 	}) as const satisfies FlagDescriptors;
@@ -504,22 +494,24 @@ const RESERVED_KEYS: ReadonlyArray<string> = [SPECS_KEY, "ecosystem"];
  * The shared flag a group's ecosystem-owned flags are listed before.
  * `--platform` narrows what those flags select, so it reads after them.
  * `--timeout` opens the flags that bound a request, which read after the ones
- * that say where it goes. A group with no entry lists them after its last flag.
+ * that say where it goes. A group with no entry lists them after its last
+ * flag, and a group of the plugin's own after every flag placed before it.
  */
-const OWNED_FLAGS_BEFORE: Partial<Record<FlagGroup, string>> = {
-	[FlagGroup.Selection]: "platform",
-	[FlagGroup.Registry]: "timeout",
+const OWNED_FLAGS_BEFORE: Partial<Record<Setting.Group, string>> = {
+	[Setting.Group.Selection]: "platform",
+	[Setting.Group.Registry]: "timeout",
 };
 
 const positionFor = (
 	descriptor: FlagDescriptor,
 	placed: ReadonlyArray<readonly [string, FlagDescriptor]>,
 ): number => {
-	const before = OWNED_FLAGS_BEFORE[descriptor.group];
+	const { group } = descriptor;
+	const before = Setting.isGroup(group) ? OWNED_FLAGS_BEFORE[group] : undefined;
 	const anchor = placed.findIndex(([key]) => key === before);
 	if (anchor !== -1) return anchor;
 
-	const last = placed.findLastIndex(([, other]) => other.group === descriptor.group);
+	const last = placed.findLastIndex(([, other]) => other.group === group);
 	return last === -1 ? placed.length : last + 1;
 };
 
