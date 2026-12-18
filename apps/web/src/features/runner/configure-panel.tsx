@@ -88,21 +88,22 @@ export function ConfigurePanel() {
 	}
 
 	return (
-		<div className={"@container flex flex-col gap-4"}>
+		<div className={"@container flex flex-col gap-2"}>
 			{/*
 			 * The tabs stay in view while the flags scroll. The scroll region pads
 			 * its content, and a sticky element stops at the padding's inner edge,
 			 * so the negative offset and matching padding close that gap. Its
-			 * height, 6.75rem, sets PluginDetails' sticky offset.
+			 * height, 6.5rem under either tab row, sets PluginDetails' sticky
+			 * offset.
 			 */}
 			<div
 				className={
-					"sticky -top-4 z-10 -mx-4 -mt-4 flex flex-col gap-3 bg-background px-4 pt-4 pb-3 lg:-top-6 lg:-mx-6 lg:-mt-6 lg:px-6 lg:pt-6"
+					"sticky -top-4 z-10 -mx-4 -mt-4 flex flex-col gap-2 bg-background px-4 pt-2 pb-2 lg:-top-6 lg:-mx-6 lg:-mt-6 lg:px-6"
 				}
 			>
 				<nav
 					aria-label={"Settings"}
-					className={"flex items-center gap-5 border-b border-terminal-line"}
+					className={"flex items-center gap-8 border-b border-terminal-line"}
 				>
 					{scopes.map((entry) => {
 						const { icon: Icon } = entry;
@@ -115,7 +116,8 @@ export function ConfigurePanel() {
 								aria-current={isCurrent ? "true" : undefined}
 								className={cn(
 									"-mb-px flex min-h-11 items-center gap-2 border-b-2 pb-2 font-mono text-xs font-semibold tracking-wider uppercase",
-									"focus-visible:ring-2 focus-visible:ring-terminal-accent focus-visible:outline-none",
+									// The padding gives the focus ring room; the margin keeps the icon on the content edge.
+									"-mx-1.5 rounded-t-sm px-1.5 focus-visible:ring-2 focus-visible:ring-terminal-accent focus-visible:outline-none focus-visible:ring-inset",
 									isCurrent
 										? "border-terminal-accent text-terminal-ink"
 										: "border-transparent text-terminal-dim hover:text-terminal-accent",
@@ -301,8 +303,9 @@ function Tab(props: TabProps) {
 			aria-label={label}
 			className={cn(
 				"flex min-h-9 shrink-0 items-center gap-2 rounded border px-3 py-1.5 font-mono text-xs whitespace-nowrap",
-				"transition-colors duration-200 ease-fluid focus-visible:ring-2 focus-visible:ring-terminal-accent focus-visible:outline-none active:translate-y-px",
-				isPlugin ? "min-h-10 px-3.5 tracking-wide" : "tracking-widest uppercase",
+				// The ring is inset because the row scrolls sideways and clips anything outside a tab.
+				"transition-colors duration-200 ease-fluid focus-visible:ring-2 focus-visible:ring-terminal-accent focus-visible:outline-none focus-visible:ring-inset active:translate-y-px",
+				isPlugin ? "px-3.5 tracking-wide" : "tracking-widest uppercase",
 				isCurrent
 					? "border-terminal-accent text-terminal-accent"
 					: "border-terminal-line text-terminal-dim hover:border-terminal-dim hover:text-terminal-ink",
@@ -351,7 +354,7 @@ function FlagRow(props: RowProps) {
 	const control = descriptorOf(flagKey);
 	if (control === undefined) return null;
 
-	const descriptor = flagForBuild(control, values.ecosystem);
+	const descriptor = flagForBuild(control);
 	const isDisabled = !isEnabled(descriptor, values);
 	const Control = controlByFlag[flagKey] ?? FlagControl;
 

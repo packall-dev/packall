@@ -11,7 +11,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/ui/components/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui/components/tooltip";
 import { cn } from "@/ui/lib/utils";
 import type { FlagValue } from "./command";
-import { EcosystemTag } from "./ecosystem-tag";
+import { EcosystemTag, ecosystemColor } from "./ecosystem-tag";
 import { ExperimentalMark } from "./experimental-mark";
 import { FileControl } from "./file-control";
 import { createFilePicks, mergePicks } from "./file-picks";
@@ -466,7 +466,7 @@ export function ControlRow(props: RowProps) {
 			 */}
 			<div className={`min-w-0 text-balance ${isDisabled ? "opacity-40" : ""}`}>
 				<code className={"text-sm text-terminal-accent"}>
-					<FlagName isPrefixDimmed={!isOwnerShown} name={descriptor.name} />
+					<FlagName ecosystem={descriptor.ecosystem} name={descriptor.name} />
 					{descriptor.alias === undefined ? null : (
 						<span className={"text-terminal-dim"}>
 							{", "}
@@ -502,22 +502,23 @@ export function ControlRow(props: RowProps) {
 
 type FlagNameProps = {
 	name: string;
-	isPrefixDimmed: boolean;
+	ecosystem: string | undefined;
 };
 
-/** A flag's name, with any `ecosystem:` prefix dimmed under that ecosystem's own heading. */
+/** A flag's name, with a plugin's `ecosystem:` prefix in that ecosystem's colour. */
 function FlagName(props: FlagNameProps) {
-	const { name, isPrefixDimmed } = props;
+	const { name, ecosystem } = props;
 
-	const split = name.indexOf(":") + 1;
-	if (!isPrefixDimmed || split === 0)
+	const prefix = ecosystem === undefined ? "" : `${ecosystem}:`;
+	if (prefix === "" || !name.startsWith(prefix))
 		return <span className={"whitespace-nowrap"}>{`--${name}`}</span>;
 
 	return (
 		<span className={"whitespace-nowrap"}>
 			--
-			<span className={"text-terminal-dim/70"}>{name.slice(0, split)}</span>
-			{name.slice(split)}
+			<span className={ecosystemColor(ecosystem ?? "")}>{ecosystem}</span>
+			<span className={"text-terminal-dim"}>:</span>
+			{name.slice(prefix.length)}
 		</span>
 	);
 }
@@ -615,7 +616,7 @@ type PrefixMarkProps = {
 };
 
 const prefixTag =
-	"ml-1.5 inline-flex items-center rounded border border-terminal-line px-1 align-middle font-mono text-[10px] text-terminal-dim";
+	"ml-1.5 inline-flex h-4 items-center rounded border border-terminal-line px-1 align-middle font-mono text-[10px] leading-none text-terminal-dim";
 
 /** Marks a flag whose values take an ecosystem prefix, with the rule behind it. */
 export function PrefixMark(props: PrefixMarkProps) {

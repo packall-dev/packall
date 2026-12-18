@@ -63,41 +63,33 @@ it.each([
 	expect(html).toContain(`${label}</span>`);
 });
 
-it.each(["npm", "pypi"])(
-	"labels the selected %s reader and qualifies the other reader",
-	(ecosystem) => {
-		const other = ecosystem === "npm" ? "pypi" : "npm";
-		const readers = flagEntries.flatMap(([key, flag]) =>
-			key.endsWith("File") && flag.ecosystem !== undefined ? [flag] : [],
-		);
-		const lockfiles = flagEntries.flatMap(([key, flag]) =>
-			key.endsWith("Lockfile") ? [flag] : [],
-		);
-		const html = renderToStaticMarkup(
-			<TooltipProvider>
-				{[...readers, ...lockfiles].map((flag) => (
-					<ControlRow
-						key={flag.ecosystem + flag.name}
-						descriptor={flagForBuild(flag, ecosystem)}
-						isDisabled={false}
-					>
-						<input />
-					</ControlRow>
-				))}
-			</TooltipProvider>,
-		);
-		expect.soft(html).toContain(">--" + other + ":file<");
-		expect.soft(html).toContain(">--" + other + ":lockfile<");
-		expect.soft(html.match(/>-f</g)).toHaveLength(1);
-		expect.soft(html).toContain("Requires --" + other + ":file.");
-		expect
-			.soft(flagForBuild(descriptors.python, ecosystem).name)
-			.toBe(ecosystem === "pypi" ? "python" : "pypi:python");
-		expect(flagForBuild(descriptors.optional, ecosystem).name).toBe(
-			ecosystem === "npm" ? "optional" : "npm:optional",
-		);
-	},
-);
+it("qualifies every plugin flag, whichever ecosystem is the default", () => {
+	const readers = flagEntries.flatMap(([key, flag]) =>
+		flag.ecosystem !== undefined && (key.endsWith("File") || key.endsWith("Lockfile"))
+			? [flag]
+			: [],
+	);
+	const html = renderToStaticMarkup(
+		<TooltipProvider>
+			{readers.map((flag) => (
+				<ControlRow
+					key={flag.ecosystem + flag.name}
+					descriptor={flagForBuild(flag)}
+					isDisabled={false}
+				>
+					<input />
+				</ControlRow>
+			))}
+		</TooltipProvider>,
+	);
+	const names = readers.map((flag) => flagForBuild(flag).name);
+
+	expect.soft(names).toEqual(["npm:file", "npm:lockfile", "pypi:file", "pypi:lockfile"]);
+	expect.soft(html).not.toContain(">-f<");
+	expect.soft(html).toContain("Requires --pypi:file.");
+	expect.soft(flagForBuild(descriptors.python).name).toBe("pypi:python");
+	expect(flagForBuild(descriptors.optional).name).toBe("npm:optional");
+});
 
 it("points Core > Input to each plugin's readers rather than listing them", () => {
 	const html = renderToStaticMarkup(

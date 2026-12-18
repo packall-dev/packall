@@ -70,7 +70,7 @@ const row = (isOwnerShown: boolean) =>
 	renderToStaticMarkup(
 		<TooltipProvider>
 			<ControlRow
-				descriptor={flagForBuild(descriptors.python, undefined)}
+				descriptor={flagForBuild(descriptors.python)}
 				isDisabled={false}
 				isOwnerShown={isOwnerShown}
 			>
@@ -84,11 +84,10 @@ it("leaves the owner tag off a row under its plugin's name", () => {
 	expect(row(false)).not.toContain("PyPI</span>");
 });
 
-it("dims the prefix of a row under its plugin's name", () => {
-	const html = row(false);
-
-	expect.soft(html).toMatch(/--<span class="[^"]*text-terminal-dim[^"]*">pypi:<\/span>python/);
-	expect(row(true)).toContain(">--pypi:python<");
+it("colours a plugin flag's prefix as its ecosystem", () => {
+	expect(row(false)).toMatch(
+		/--<span class="text-blue-800 dark:text-blue-300">pypi<\/span><span class="text-terminal-dim">:<\/span>python/,
+	);
 });
 
 it.each([

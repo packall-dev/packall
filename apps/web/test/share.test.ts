@@ -78,7 +78,7 @@ describe("toSearch", () => {
 	});
 
 	it("writes a default-on flag as its negation, the way the command does", () => {
-		expect(toSearch(stateOf([], { optional: false }))).toEqual({ "no-optional": "" });
+		expect(toSearch(stateOf([], { optional: false }))).toEqual({ "no-npm:optional": "" });
 	});
 
 	it("writes the three positions of --force as absent, present and negated", () => {
@@ -125,8 +125,8 @@ describe("toSearch", () => {
 
 		expect(toSearch(state)).toEqual({
 			spec: ["react"],
-			npmrc: ".npmrc",
-			file: "package.json",
+			"npm:npmrc": ".npmrc",
+			"npm:file": "package.json",
 			out: "./bundles",
 		});
 	});
@@ -285,7 +285,7 @@ describe("a link, opened", () => {
 		expect(restore(state)).toEqual(state);
 		const command = toDisplay(restore(state));
 		expect(command).toContain(
-			"--npm:file package.json --npm:lockfile pnpm --file pyproject.toml --lockfile uv",
+			"--npm:file package.json --npm:lockfile pnpm --pypi:file pyproject.toml --pypi:lockfile uv",
 		);
 		expect(command).toContain('--experimental "pypi:*" --experimental "*"');
 		expect(command).toContain("--no-prod");
@@ -340,8 +340,8 @@ describe("a link, opened", () => {
 			spec: ["requests==2.32.3", "npm:ms@2.1.3"],
 			ecosystem: "pypi",
 			layout: "flat",
-			python: ["3.12", "3.13"],
-			"no-sdist": "",
+			"pypi:python": ["3.12", "3.13"],
+			"no-pypi:sdist": "",
 			"platform-threshold": "50",
 			"no-npm:optional": "",
 		});

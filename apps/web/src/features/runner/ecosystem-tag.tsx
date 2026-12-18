@@ -25,6 +25,10 @@ function lookup<T>(table: Readonly<Record<string, T>>, token: unknown) {
 	return typeof token === "string" && Object.hasOwn(table, token) ? table[token] : undefined;
 }
 
+/** The text colour an ecosystem's display names, for anything that names it. */
+export const ecosystemColor = (ecosystem: string, display: unknown = lookup(displays, ecosystem)) =>
+	lookup(classByColor, hint(display, "color")) ?? "text-terminal-dim";
+
 type Props = {
 	ecosystem: string;
 	display?: unknown;
@@ -34,12 +38,12 @@ export function EcosystemTag(props: Props) {
 	const { ecosystem, display = lookup(displays, props.ecosystem) } = props;
 	const icon = hint(display, "icon");
 	const image = lookup<string>(images, icon);
-	const color = lookup(classByColor, hint(display, "color")) ?? "text-terminal-dim";
+	const color = ecosystemColor(ecosystem, display);
 	return (
 		<span
 			className={
-				"ml-1.5 inline-flex items-center gap-1 rounded border border-terminal-line px-1 " +
-				`align-middle font-mono text-[10px] ${color}`
+				"ml-1.5 inline-flex h-4 items-center gap-1 rounded border border-terminal-line px-1 " +
+				`align-middle font-mono text-[10px] leading-none ${color}`
 			}
 		>
 			{image ? (

@@ -143,7 +143,7 @@ describe("toArgv", () => {
 		// The reason a default-on boolean cannot just be omitted: leaving
 		// `--optional` out is asking for it, so switching it off has to say so.
 		it("Boolean, default on, switched off", () => {
-			expect(argvFor({ optional: false })).toEqual(["--no-optional"]);
+			expect(argvFor({ optional: false })).toEqual(["--no-npm:optional"]);
 		});
 
 		it("Boolean, three-valued", () => {
@@ -159,9 +159,9 @@ describe("toArgv", () => {
 
 		it("Text", () => {
 			expect(argvFor({ npmFile: "package.json", npmLockfile: "off" })).toEqual([
-				"--file",
+				"--npm:file",
 				"package.json",
-				"--lockfile",
+				"--npm:lockfile",
 				"off",
 			]);
 		});
@@ -175,7 +175,7 @@ describe("toArgv", () => {
 		});
 
 		it("File", () => {
-			expect(argvFor({ npmFile: "deps.txt" })).toEqual(["--file", "deps.txt"]);
+			expect(argvFor({ npmFile: "deps.txt" })).toEqual(["--npm:file", "deps.txt"]);
 		});
 
 		// Repeated rather than comma-joined: PowerShell rewrites an unquoted `a,b`.
@@ -288,7 +288,7 @@ describe("isEnabled", () => {
 				const state = { ...both, values: { ...both.values, [owner + "File"]: undefined } };
 				for (const [key, control] of flagEntries) {
 					if (control.name !== "lockfile") continue;
-					const flag = flagForBuild(control, ecosystem);
+					const flag = flagForBuild(control);
 					const present = control.ecosystem !== owner;
 					expect(isEnabled(flag, state.values)).toBe(present);
 					expect(toArgv(state).includes("--" + flag.name)).toBe(present);
