@@ -2,13 +2,7 @@ import * as Option from "effect/Option";
 
 import { bundleCommandInput, descriptors, flagDescriptors } from "@packall/cli";
 import type { FlagDescriptor } from "@packall/host/cli";
-import {
-	defaultPlugin,
-	namedEcosystem,
-	quoteArgument,
-	specArguments,
-	usedEcosystems,
-} from "@packall/host/cli";
+import { defaultPlugin, quoteArgument, specArguments } from "@packall/host/cli";
 
 const [npm, pypi] = bundleCommandInput.ecosystems;
 function inherited<Tag extends "Boolean" | "Integer">(
@@ -121,19 +115,18 @@ export const commandEntries = (values: FlagValues) =>
 		([, descriptor]) => descriptor.name !== lockfile.name || isEnabled(descriptor, values),
 	);
 
-export function flagForBuild(
-	descriptor: FlagDescriptor,
-	ecosystem: FlagValues["ecosystem"],
-): FlagDescriptor {
+/**
+ * A plugin's flag under its qualified name, which means the same whichever
+ * ecosystem is the default, so a command or link copied in part keeps its
+ * meaning.
+ */
+export function flagForBuild(descriptor: FlagDescriptor): FlagDescriptor {
 	const owner = descriptor.ecosystem;
 	if (!owner) return descriptor;
 	const name = owner + ":" + descriptor.name;
 	const qualified = flagDescriptors.find((flag) => flag.name === name);
 	if (!qualified) throw new Error("Unknown plugin flag --" + name);
-	const description = qualified.description;
-	return owner === (ecosystem ?? bundleCommandInput.default)
-		? { ...descriptor, description }
-		: { ...descriptor, description, name, alias: undefined };
+	return { ...descriptor, description: qualified.description, name, alias: undefined };
 }
 
 const defaultOf = (descriptor: FlagDescriptor): unknown => {
@@ -162,7 +155,7 @@ export const toArgv = (state: CommandState): ReadonlyArray<string> => {
 	const argv = specArguments(state.specs.filter((spec) => spec.length > 0));
 
 	for (const [key, descriptor] of commandEntries(state.values)) {
-		argv.push(...argsFor(descriptor, state.values[key], state.values.ecosystem));
+		argv.push(...argsFor(descriptor, state.values[key]));
 	}
 
 	return argv;
@@ -175,12 +168,8 @@ export const toArgv = (state: CommandState): ReadonlyArray<string> => {
  * hides the two that were actually chosen, and the reason to show the command
  * at all is that somebody can read it.
  */
-const argsFor = (
-	descriptor: FlagDescriptor,
-	value: unknown,
-	ecosystem: FlagValues["ecosystem"],
-): ReadonlyArray<string> => {
-	const { name } = flagForBuild(descriptor, ecosystem);
+const argsFor = (descriptor: FlagDescriptor, value: unknown): ReadonlyArray<string> => {
+	const { name } = flagForBuild(descriptor);
 	const flag = `--${name}`;
 	const negated = `--no-${name}`;
 
@@ -212,7 +201,7 @@ export const setFlags = (
 	state: CommandState,
 ): ReadonlyArray<{ readonly key: FlagKey; readonly label: string }> =>
 	commandEntries(state.values).flatMap(([key, descriptor]) => {
-		const args = argsFor(descriptor, state.values[key], state.values.ecosystem);
+		const args = argsFor(descriptor, state.values[key]);
 
 		return args.length === 0 ? [] : [{ key, label: args.map(quoteArgument).join(" ") }];
 	});
@@ -252,44 +241,6 @@ export const isEnabled = (descriptor: FlagDescriptor, values: FlagValues): boole
 	const current = values[controller[0]];
 	return dependency.value === undefined ? isPresent(current) : current === dependency.value;
 };
-
-/**
- * The ids of the ecosystems the command bundles from, as its run decides
- * them, or `undefined` while a `--spec-file` is given: its lines may name any
- * ecosystem, and the form does not read them.
- */
-export const ecosystemsOf = (state: CommandState): ReadonlySet<string> | undefined => {
-	const { values } = state;
-	if (values.specFile.length > 0) return undefined;
-
-	const specs = [...state.specs, ...values.spec].filter((spec) => spec.length > 0);
-	const named = specs.map((spec) => namedEcosystem(bundleCommandInput, spec));
-	if (values.npmFile) named.push(npm.id);
-	if (values.pypiFile) named.push(pypi.id);
-
-	return usedEcosystems(
-		bundleCommandInput,
-		Option.fromUndefinedOr(values.ecosystem),
-		named,
-		false,
-	);
-};
-
-/**
- * Whether a flag acts in a run that bundles from `ecosystems`. A flag one
- * ecosystem owns does nothing in a run without that ecosystem. It stays in the
- * command and the link, where the CLI accepts it.
- */
-export const appliesIn = (
-	descriptor: FlagDescriptor,
-	ecosystems: ReadonlySet<string> | undefined,
-): boolean =>
-	descriptor.name === "file" ||
-	descriptor.name.endsWith(":file") ||
-	descriptor.dependsOn?.flag === file.name ||
-	descriptor.ecosystem === undefined ||
-	ecosystems === undefined ||
-	ecosystems.has(descriptor.ecosystem);
 
 export const lockfileModesOf = (ecosystem: string | undefined): ReadonlyArray<string> => [
 	"detect",

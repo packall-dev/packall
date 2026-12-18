@@ -18,6 +18,7 @@ function LockfileControl(props: FlagControlProps) {
 
 	return (
 		<FileControl
+			label={`--${descriptor.name}`}
 			isDisabled={isDisabled}
 			modes={lockfileModesOf(descriptor.ecosystem)}
 			value={typeof value === "string" ? value : undefined}
@@ -38,7 +39,7 @@ function SpecsLink() {
 	const { focusSpecs } = useWorkspace();
 
 	return (
-		<Button size={"sm"} variant={"outline"} onClick={focusSpecs}>
+		<Button data-jump-target size={"sm"} variant={"outline"} onClick={focusSpecs}>
 			<Package aria-hidden />
 			Edit packages
 		</Button>

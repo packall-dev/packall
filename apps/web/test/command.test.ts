@@ -17,10 +17,8 @@ import { describe, expect, it } from "vitest";
 import { descriptors } from "@packall/cli";
 import type { CommandState, FlagKey, FlagValues } from "../src/features/runner/command";
 import {
-	appliesIn,
 	defaultValues,
 	displayArgv,
-	ecosystemsOf,
 	flagEntries,
 	flagForBuild,
 	isEnabled,
@@ -145,7 +143,7 @@ describe("toArgv", () => {
 		// The reason a default-on boolean cannot just be omitted: leaving
 		// `--optional` out is asking for it, so switching it off has to say so.
 		it("Boolean, default on, switched off", () => {
-			expect(argvFor({ optional: false })).toEqual(["--no-optional"]);
+			expect(argvFor({ optional: false })).toEqual(["--no-npm:optional"]);
 		});
 
 		it("Boolean, three-valued", () => {
@@ -161,9 +159,9 @@ describe("toArgv", () => {
 
 		it("Text", () => {
 			expect(argvFor({ npmFile: "package.json", npmLockfile: "off" })).toEqual([
-				"--file",
+				"--npm:file",
 				"package.json",
-				"--lockfile",
+				"--npm:lockfile",
 				"off",
 			]);
 		});
@@ -177,7 +175,7 @@ describe("toArgv", () => {
 		});
 
 		it("File", () => {
-			expect(argvFor({ npmFile: "deps.txt" })).toEqual(["--file", "deps.txt"]);
+			expect(argvFor({ npmFile: "deps.txt" })).toEqual(["--npm:file", "deps.txt"]);
 		});
 
 		// Repeated rather than comma-joined: PowerShell rewrites an unquoted `a,b`.
@@ -290,7 +288,7 @@ describe("isEnabled", () => {
 				const state = { ...both, values: { ...both.values, [owner + "File"]: undefined } };
 				for (const [key, control] of flagEntries) {
 					if (control.name !== "lockfile") continue;
-					const flag = flagForBuild(control, ecosystem);
+					const flag = flagForBuild(control);
 					const present = control.ecosystem !== owner;
 					expect(isEnabled(flag, state.values)).toBe(present);
 					expect(toArgv(state).includes("--" + flag.name)).toBe(present);
@@ -326,50 +324,10 @@ describe("isEnabled", () => {
 	});
 });
 
-describe("ecosystemsOf", () => {
-	it.each([
-		["nothing", [], {}, ["npm"]],
-		["a bare spec", ["react"], {}, ["npm"]],
-		["a prefixed spec", ["pypi:requests==2.32.3"], {}, ["pypi"]],
-		["a mixed command", ["react", "pypi:requests==2.32.3"], {}, ["npm", "pypi"]],
-		["a bare spec under --ecosystem", ["requests==2.32.3"], { ecosystem: "pypi" }, ["pypi"]],
-		["npm's prefix under --ecosystem pypi", ["npm:react"], { ecosystem: "pypi" }, ["npm"]],
-		["--file alone", [], { ecosystem: "pypi", pypiFile: "pyproject.toml" }, ["pypi"]],
-		[
-			"--file beside a prefixed spec",
-			["pypi:requests"],
-			{ npmFile: "package.json" },
-			["pypi", "npm"],
-		],
-	] as const)("reads %s as the run does", (_case, specs, values, expected) => {
-		expect([...(ecosystemsOf(stateOf(specs, values)) ?? [])]).toEqual(expected);
-	});
-
-	it("cannot tell while a spec file is given", () => {
-		expect(ecosystemsOf(stateOf(["react"], { specFile: ["specs.txt"] }))).toBeUndefined();
-	});
-});
-
-describe("appliesIn", () => {
-	it.each([
-		["--python", descriptors.python, ["react"], false],
-		["--python", descriptors.python, ["react", "pypi:requests"], true],
-		["--no-sdist", descriptors.sdist, ["npm:react"], false],
-		["--optional", descriptors.optional, ["pypi:requests"], false],
-		["--optional", descriptors.optional, ["react"], true],
-		["--timeout", descriptors.timeout, ["pypi:requests"], true],
-	] as const)("decides whether %s acts for %j", (_flag, descriptor, specs, expected) => {
-		expect(appliesIn(descriptor, ecosystemsOf(stateOf(specs)))).toBe(expected);
-	});
-
-	it("soft-disables nothing when the form cannot tell", () => {
-		expect(appliesIn(descriptors.python, undefined)).toBe(true);
-	});
-
-	it("keeps a flag that does nothing in the command", () => {
+describe("plugin flags", () => {
+	it("qualifies a plugin flag outside the default plugin", () => {
 		const state = stateOf(["react"], { python: ["3.12"], sdist: false });
 
-		expect.soft(appliesIn(descriptors.python, ecosystemsOf(state))).toBe(false);
 		expect.soft(toArgv(state)).toEqual(["react", "--pypi:python", "3.12", "--no-pypi:sdist"]);
 		expect(setFlags(state).map(({ label }) => label)).toEqual([
 			"--pypi:python 3.12",

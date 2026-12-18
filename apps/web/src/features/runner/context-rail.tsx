@@ -9,9 +9,10 @@ import { descriptors } from "@packall/cli";
 import { Button } from "@/ui/components/button";
 import { Input } from "@/ui/components/input";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui/components/tooltip";
+import { cn } from "@/ui/lib/utils";
 import { Artifacts } from "./artifact-view";
 import { SectionLabel } from "./chrome";
-import { Chip } from "./controls";
+import { Chip, PrefixMark } from "./controls";
 import { useWorkspace } from "./workspace";
 
 type Props = {
@@ -48,8 +49,6 @@ export function ContextRail(props: Props) {
 
 			<Artifacts />
 
-			<SessionNotice />
-
 			{/*
 			 * Stuck to the foot of the rail. It is a column with its own scroll,
 			 * and twenty artifacts pushed Run off the bottom of it: the command
@@ -71,6 +70,8 @@ export function ContextRail(props: Props) {
 				<div className={"mt-3"}>
 					<WorkspaceActions isBlocked={!hasInput} onRun={onRun} />
 				</div>
+				{/* Under Share, which copies the URL this is about. */}
+				<SessionNotice className={"mt-3"} />
 			</section>
 		</div>
 	);
@@ -136,16 +137,22 @@ function FlagSummary() {
 	);
 }
 
+type SessionNoticeProps = {
+	className?: string;
+};
+
 /**
  * The persistence boundary, said before somebody discovers it by pressing F5.
  *
  * Two sentences because there are two halves and they behave differently — one
  * is in the address bar and one is not.
  */
-function SessionNotice() {
+function SessionNotice(props: SessionNoticeProps) {
+	const { className } = props;
+
 	return (
-		<p className={"text-xs text-pretty text-terminal-dim"}>
-			Configuration is in this URL. Files and artifacts stay in this tab.
+		<p className={cn("text-xs text-pretty text-terminal-dim", className)}>
+			Refresh restores only settings in the URL. Files and artifacts are cleared.
 		</p>
 	);
 }
@@ -200,11 +207,13 @@ function Packages(props: PackagesProps) {
 	return (
 		<section>
 			<SectionLabel
+				adornment={<PrefixMark routing={routing} />}
 				icon={Package}
 				trailing={
 					<Button
 						aria-label={"Clear packages"}
-						className={"text-terminal-dim hover:text-terminal-ink"}
+						// The glyph, not the button, meets the edge the other counts and buttons end at.
+						className={"-mr-2 text-terminal-dim hover:text-terminal-ink"}
 						disabled={specs.length === 0}
 						size={"icon-xs"}
 						title={"Clear packages"}
@@ -234,13 +243,9 @@ function Packages(props: PackagesProps) {
 				/>
 
 				<DuplicateNotice id={messageId} refusal={duplicate} />
-				<p
-					className={"mt-2 text-xs leading-relaxed text-pretty text-terminal-dim"}
-					id={routingId}
-				>
-					<span className={"font-mono text-terminal-ink"}>{routing.label}</span>
-					{" · "}
-					{routing.help}
+				{/* The rule the label's tag shows, read with the input. */}
+				<p className={"sr-only"} id={routingId}>
+					{`${routing.label}: ${routing.help}`}
 				</p>
 
 				{specs.length === 0 ? null : (

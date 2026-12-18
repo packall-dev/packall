@@ -24,8 +24,13 @@ it("explains prefixes at the packages input and distinguishes spec lines from pa
 	expect(html).toContain(`id="${id}"`);
 	expect(html).toContain("npm:react or pypi:requests==2.32.3");
 	expect(html).toContain("Unprefixed values use npm unless you set --ecosystem");
-	expect(html.match(/>Ecosystem prefix</g)).toHaveLength(2);
-	expect(html).toContain(">Ecosystem prefix per line<");
+	expect.soft(html).toContain(">Ecosystem prefix: Use {ecosystem}:");
+	// The packages label and --spec, each with its own tag.
+	expect.soft(html.match(/aria-label="Ecosystem prefix"/g)).toHaveLength(2);
+	expect.soft(html).toContain('aria-label="Ecosystem prefix per line"');
+	expect
+		.soft(html)
+		.toContain("Refresh restores only settings in the URL. Files and artifacts are cleared.");
 	expect(html).toContain("never the file path");
 });
 
@@ -52,7 +57,7 @@ it.each([
 ] as const)("shows the owner of --%s in both themes", (key, label, icon, color) => {
 	const html = renderToStaticMarkup(
 		<TooltipProvider>
-			<ControlRow descriptor={descriptors[key]} isDisabled={false} isInactive={false}>
+			<ControlRow descriptor={descriptors[key]} isDisabled={false}>
 				<input />
 			</ControlRow>
 		</TooltipProvider>,
@@ -62,31 +67,47 @@ it.each([
 	expect(html).toContain(`${label}</span>`);
 });
 
-it.each(["npm", "pypi"])(
-	"labels the selected %s reader and qualifies the other reader",
-	(ecosystem) => {
-		const html = renderToStaticMarkup(
-			<TooltipProvider>
-				<WorkspaceProvider initial={{ specs: [], values: { ...defaultValues, ecosystem } }}>
-					<ConfigurePanel />
-				</WorkspaceProvider>
-			</TooltipProvider>,
-		);
-		const other = ecosystem === "npm" ? "pypi" : "npm";
-		expect(html).toContain(">--" + other + ":file<");
-		expect(html).toContain(">--" + other + ":lockfile<");
-		expect(html.match(/>-f</g)).toHaveLength(1);
-		expect(html).toContain(">--config<");
-		expect(html).toContain("Requires --" + other + ":file.");
-		expect(html).toContain("Applies with a manifest, --print-config or --save-config.");
-		expect(flagForBuild(descriptors.python, ecosystem).name).toBe(
-			ecosystem === "pypi" ? "python" : "pypi:python",
-		);
-		expect(flagForBuild(descriptors.optional, ecosystem).name).toBe(
-			ecosystem === "npm" ? "optional" : "npm:optional",
-		);
-	},
-);
+it("qualifies every plugin flag, whichever ecosystem is the default", () => {
+	const readers = flagEntries.flatMap(([key, flag]) =>
+		flag.ecosystem !== undefined && (key.endsWith("File") || key.endsWith("Lockfile"))
+			? [flag]
+			: [],
+	);
+	const html = renderToStaticMarkup(
+		<TooltipProvider>
+			{readers.map((flag) => (
+				<ControlRow
+					key={flag.ecosystem + flag.name}
+					descriptor={flagForBuild(flag)}
+					isDisabled={false}
+				>
+					<input />
+				</ControlRow>
+			))}
+		</TooltipProvider>,
+	);
+	const names = readers.map((flag) => flagForBuild(flag).name);
+
+	expect.soft(names).toEqual(["npm:file", "npm:lockfile", "pypi:file", "pypi:lockfile"]);
+	expect.soft(html).not.toContain(">-f<");
+	expect.soft(html).toContain("Requires --pypi:file.");
+	expect.soft(flagForBuild(descriptors.python).name).toBe("pypi:python");
+	expect(flagForBuild(descriptors.optional).name).toBe("npm:optional");
+});
+
+it("points Core > Input to each plugin's readers rather than listing them", () => {
+	const html = renderToStaticMarkup(
+		<TooltipProvider>
+			<WorkspaceProvider>
+				<ConfigurePanel />
+			</WorkspaceProvider>
+		</TooltipProvider>,
+	);
+	expect.soft(html).toContain(">--config<");
+	expect.soft(html).toContain("Manifests and lockfiles, under each plugin:");
+	expect.soft(html).not.toContain(">--file<");
+	expect(html).not.toContain(":file<");
+});
 
 it("marks the routed flags only", () => {
 	expect(flagEntries.flatMap(([key, flag]) => (flag.routing ? key : []))).toEqual([
@@ -97,11 +118,30 @@ it("marks the routed flags only", () => {
 	]);
 });
 
+it.each(["spec", "specFile", "registry", "forceSpec"] as const)(
+	"tags --%s with the prefix and keeps the rule out of its description",
+	(key) => {
+		const descriptor = descriptors[key];
+		const html = renderToStaticMarkup(
+			<TooltipProvider>
+				<ControlRow descriptor={descriptor} isDisabled={false}>
+					<input />
+				</ControlRow>
+			</TooltipProvider>,
+		);
+		const hint = html.match(/aria-label="([^"]*)"[^>]*>i</)?.[1];
+
+		expect.soft(html).toContain(">{eco}:<");
+		expect.soft(hint).toBeDefined();
+		expect(hint).not.toContain(descriptor.routing.help);
+	},
+);
+
 it.each(["registry", "forceSpec"] as const)("describes the prefix on the --%s input", (key) => {
 	const descriptor = descriptors[key];
 	const html = renderToStaticMarkup(
 		<TooltipProvider>
-			<ControlRow descriptor={descriptor} isDisabled={false} isInactive={false}>
+			<ControlRow descriptor={descriptor} isDisabled={false}>
 				<FlagControl
 					descriptor={descriptor}
 					isDisabled={false}
@@ -112,7 +152,7 @@ it.each(["registry", "forceSpec"] as const)("describes the prefix on the --%s in
 			</ControlRow>
 		</TooltipProvider>,
 	);
-	expect(html).toContain(">Ecosystem prefix<");
+	expect.soft(html).toContain('aria-label="Ecosystem prefix"');
 	const description = html.match(/aria-description="([^"]+)"/)?.[1];
 	expect(description).toContain(descriptor.routing.help);
 	expect(description).toContain(

@@ -370,7 +370,8 @@ describe("the CLI's commands in the terminal", () => {
 				ecosystem: owner === "npm" ? "pypi" : "npm",
 			};
 			const command = toDisplay({ ...state, values });
-			expect(command).toContain("--lockfile off");
+			const other = owner === "npm" ? "pypi" : "npm";
+			expect(command).toContain("--" + other + ":lockfile off");
 			expect(command).not.toContain("--" + owner + ":lockfile");
 			expect(toDisplay(fromSearch(toSearch({ ...state, values })))).toBe(command);
 			const result = await run(command);

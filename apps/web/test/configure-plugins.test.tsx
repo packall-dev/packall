@@ -1,0 +1,197 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { expect, it } from "vitest";
+
+import { descriptors } from "@packall/cli";
+import { FlagGroup } from "@packall/host/cli";
+import npmManifest from "@packall/npm/package.json" with { type: "json" };
+import pypiManifest from "@packall/pypi/package.json" with { type: "json" };
+import { previewChannel } from "../src/configs/preview-channel";
+import type { FlagKey, FlagValue } from "../src/features/runner/command";
+import { flagEntries, flagForBuild } from "../src/features/runner/command";
+import { ControlRow, FlagControl } from "../src/features/runner/controls";
+import { controlByFlag } from "../src/features/runner/flag-controls";
+import { PluginDetails } from "../src/features/runner/plugin-details";
+import { coreEntries, runnerPlugins } from "../src/features/runner/plugins";
+import { TooltipProvider } from "../src/ui/components/tooltip";
+
+const [npm] = runnerPlugins;
+
+it("lists every registered plugin with its own version and flags", () => {
+	expect(
+		runnerPlugins.map(({ id, version, isExperimental, flags }) => ({
+			id,
+			version,
+			isExperimental,
+			flags,
+		})),
+	).toEqual([
+		{
+			id: "npm",
+			version: npmManifest.version,
+			isExperimental: false,
+			flags: ["npmFile", "npmLockfile", "optional", "peer", "npmrc", "rewriteTarballHost"],
+		},
+		{
+			id: "pypi",
+			version: pypiManifest.version,
+			isExperimental: true,
+			flags: ["pypiFile", "pypiLockfile", "python", "sdist"],
+		},
+	]);
+});
+
+it.each(["npm", "pypi"])("names the core flags %s reads, --registry first", (id) => {
+	expect(runnerPlugins.find((entry) => entry.id === id)?.coreFlags).toEqual([
+		"registry",
+		"prod",
+		"platform",
+		"timeout",
+		"retries",
+		"registryFallback",
+	]);
+});
+
+it.each(["optional", "python", "npmFile", "pypiLockfile"] as const)(
+	"keeps --%s out of the core groups",
+	(key) => {
+		expect(coreEntries.map(([other]) => other)).not.toContain(key);
+	},
+);
+
+it("lists --prod under Selection", () => {
+	expect(descriptors.prod.group).toBe(FlagGroup.Selection);
+});
+
+it("shows two core flags and keeps the rest behind a disclosure", () => {
+	if (npm === undefined) throw new Error("npm is registered");
+	const html = renderToStaticMarkup(<PluginDetails plugin={npm} onJump={() => {}} />);
+
+	expect.soft(html).toContain(">--registry<");
+	expect.soft(html).toContain(">--prod<");
+	expect.soft(html).toMatch(/aria-expanded="false"[^>]*>and 4 more/);
+	expect.soft(html).toContain(`>v${npmManifest.version}<`);
+	expect(html).not.toContain("site build");
+});
+
+it("opens About in the side column and keeps Details closed inline", () => {
+	if (npm === undefined) throw new Error("npm is registered");
+	const html = renderToStaticMarkup(<PluginDetails plugin={npm} onJump={() => {}} />);
+
+	expect.soft(html).toMatch(/aria-expanded="true"[^>]*>(?:(?!<\/button>).)*About npm/);
+	expect(html).toMatch(/aria-expanded="false"[^>]*>(?:(?!<\/button>).)*Details/);
+});
+
+const row = (isOwnerShown: boolean) =>
+	renderToStaticMarkup(
+		<TooltipProvider>
+			<ControlRow
+				descriptor={flagForBuild(descriptors.python)}
+				isDisabled={false}
+				isOwnerShown={isOwnerShown}
+			>
+				<input />
+			</ControlRow>
+		</TooltipProvider>,
+	);
+
+it("leaves the owner tag off a row under its plugin's name", () => {
+	expect.soft(row(true)).toContain("PyPI</span>");
+	expect(row(false)).not.toContain("PyPI</span>");
+});
+
+it("dims a plugin flag's prefix and colours it as its ecosystem on hover", () => {
+	expect(row(false)).toMatch(
+		/--<span class="text-blue-800 dark:text-blue-300"><span class="[^"]*text-terminal-dim[^"]*group-hover\/row:text-current[^"]*">pypi:<\/span><\/span>python/,
+	);
+});
+
+it.each([
+	["preview", "next", "next"],
+	["preview", "feature/yl-241", "preview"],
+	["preview", undefined, "preview"],
+	["production", "main", ""],
+	["production", "next", ""],
+	["development", "next", ""],
+	[undefined, "next", ""],
+] as const)("reads VERCEL_ENV %s on %s as %j", (environment, ref, expected) => {
+	expect(previewChannel(environment, ref)).toBe(expected);
+});
+
+const valueByKey: Partial<Record<FlagKey, FlagValue>> = {
+	platform: ["linux", "win32"],
+	timeout: 30,
+	retries: 2,
+	prod: true,
+};
+
+/** The control a jump to `key` lands in, rendered with a value already set. */
+const control = (key: FlagKey) => {
+	const descriptor = flagEntries.find(([other]) => other === key)?.[1];
+	if (descriptor === undefined) throw new Error(`${key} is a flag`);
+	const Control = controlByFlag[key] ?? FlagControl;
+
+	return renderToStaticMarkup(
+		<Control
+			descriptor={descriptor}
+			isDisabled={false}
+			value={valueByKey[key]}
+			onAttach={() => {}}
+			onChange={() => {}}
+		/>,
+	);
+};
+
+const jumpTargets = (html: string) => html.match(/<[^>]*\sdata-jump-target[\s=>][^>]*>/g) ?? [];
+
+// Core > Input's link for each plugin jumps to its first flag, its manifest.
+it.each(runnerPlugins.map((entry) => [entry.id, entry.flags[0]] as const))(
+	"names --%s:file in the control a reader link focuses",
+	(id, key) => {
+		const descriptor = flagEntries.find(([other]) => other === key)?.[1];
+		if (descriptor === undefined) throw new Error(`${String(key)} is a flag`);
+		const html = renderToStaticMarkup(
+			<FlagControl
+				descriptor={flagForBuild(descriptor)}
+				isDisabled={false}
+				value={undefined}
+				onAttach={() => {}}
+				onChange={() => {}}
+			/>,
+		);
+
+		expect(jumpTargets(html).join("")).toContain(`aria-label="attach a file…, --${id}:file"`);
+	},
+);
+
+const pluginCoreFlags = [...new Set(runnerPlugins.flatMap((entry) => entry.coreFlags))];
+
+it.each(pluginCoreFlags)("lands a jump to --%s on one control that edits it", (key) => {
+	const targets = jumpTargets(control(key));
+
+	expect.soft(targets).toHaveLength(1);
+	expect(targets.join("")).not.toMatch(/aria-label="remove /);
+});
+
+it("lands a jump to --platform on its entry, past the chips already set", () => {
+	const html = control("platform");
+
+	expect.soft(html).toContain('aria-label="remove linux"');
+	expect(jumpTargets(html)).toEqual([
+		expect.stringMatching(/^<input[^>]*aria-label="--platform"/),
+	]);
+});
+
+it.each(["timeout", "retries"] as const)("names the --%s input for its flag", (key) => {
+	expect(jumpTargets(control(key))).toEqual([
+		expect.stringMatching(new RegExp(`^<input[^>]*aria-label="--${key}"`)),
+	]);
+});
+
+it.each([
+	["prod", "prod"],
+	["registryFallback", "registry-fallback"],
+] as const)("names the --%s choice for its flag", (key, name) => {
+	const [group] = control(key).match(/<[^>]*role="(?:group|switch)"[^>]*>/) ?? [];
+
+	expect(group).toContain(`aria-label="--${name}"`);
+});

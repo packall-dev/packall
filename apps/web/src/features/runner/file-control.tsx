@@ -6,6 +6,8 @@ import { readAttachment } from "./file-picks";
 import type { AttachedFile } from "./shell/session";
 
 type Props = {
+	/** The flag's name, for the modes as a group and the attach button. */
+	label: string;
 	/** The value the flag currently carries — a filename once one is attached. */
 	value: string | undefined;
 	isDisabled: boolean;
@@ -18,7 +20,7 @@ type Props = {
 };
 
 export function FileControl(props: Props) {
-	const { value, isDisabled, modes, onChange } = props;
+	const { label, value, isDisabled, modes, onChange } = props;
 
 	const inputRef = useRef<HTMLInputElement>(null);
 
@@ -33,6 +35,7 @@ export function FileControl(props: Props) {
 		<div className={"flex flex-wrap items-center gap-2"}>
 			{modes === undefined ? null : (
 				<ToggleGroup
+					aria-label={label}
 					disabled={isDisabled}
 					spacing={0}
 					value={isAttached || value === undefined ? [] : [value]}
@@ -72,6 +75,7 @@ export function FileControl(props: Props) {
 			 * selection, which is why its `value` is `[]` while a file is attached.
 			 */}
 			<Button
+				data-jump-target
 				className={
 					isAttached
 						? "border-terminal-accent bg-terminal-accent/20 text-terminal-accent"
@@ -80,6 +84,8 @@ export function FileControl(props: Props) {
 				disabled={isDisabled}
 				size={"sm"}
 				variant={"outline"}
+				// Names the flag too: the modes that would name it are absent for manifests.
+				aria-label={`${isAttached ? value : "attach a file…"}, ${label}`}
 				onClick={() => inputRef.current?.click()}
 			>
 				{isAttached ? value : "attach a file…"}

@@ -10,7 +10,8 @@ import { Switch } from "@/ui/components/switch";
 import { ToggleGroup, ToggleGroupItem } from "@/ui/components/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui/components/tooltip";
 import type { FlagValue } from "./command";
-import { EcosystemTag } from "./ecosystem-tag";
+import { EcosystemTag, ecosystemColor } from "./ecosystem-tag";
+import { ExperimentalMark } from "./experimental-mark";
 import { FileControl } from "./file-control";
 import { createFilePicks, mergePicks } from "./file-picks";
 import { caveatByName } from "./share";
@@ -47,6 +48,7 @@ export function FlagControl(props: FlagControlProps) {
 		case "Choice":
 			return (
 				<Segmented
+					label={`--${descriptor.name}`}
 					options={[
 						{ label: "default", value: undefined },
 						...descriptor.type.choices.map((choice) => ({
@@ -79,10 +81,18 @@ export function FlagControl(props: FlagControlProps) {
 				/>
 			);
 		case "Integer":
-			return <NumberControl value={value} isDisabled={isDisabled} onChange={onChange} />;
+			return (
+				<NumberControl
+					descriptor={descriptor}
+					value={value}
+					isDisabled={isDisabled}
+					onChange={onChange}
+				/>
+			);
 		case "File":
 			return (
 				<FileControl
+					label={`--${descriptor.name}`}
 					isDisabled={isDisabled}
 					value={typeof value === "string" ? value : undefined}
 					onChange={(path, file) => {
@@ -94,7 +104,7 @@ export function FlagControl(props: FlagControlProps) {
 		default:
 			return (
 				<TextControl
-					placeholder={descriptor.metavar}
+					descriptor={descriptor}
 					value={value}
 					isDisabled={isDisabled}
 					onChange={onChange}
@@ -111,6 +121,7 @@ function BooleanControl(props: ControlProps) {
 	if (isTriState) {
 		return (
 			<Segmented
+				label={`--${descriptor.name}`}
 				options={
 					descriptor.name === "force"
 						? [
@@ -136,6 +147,7 @@ function BooleanControl(props: ControlProps) {
 	return (
 		<label className={"inline-flex cursor-pointer items-center gap-2 text-sm"}>
 			<Switch
+				data-jump-target
 				aria-label={`--${descriptor.name}`}
 				checked={value === true}
 				disabled={isDisabled}
@@ -147,6 +159,8 @@ function BooleanControl(props: ControlProps) {
 }
 
 type SegmentedProps = {
+	/** The flag's name, for the group as a whole. */
+	label: string;
 	options: ReadonlyArray<{ label: string; value: FlagValue }>;
 	value: FlagValue;
 	isDisabled: boolean;
@@ -162,23 +176,26 @@ type SegmentedProps = {
  * empty one. The labels are unique within each group, so they round-trip.
  */
 function Segmented(props: SegmentedProps) {
-	const { options, value, isDisabled, onChange } = props;
+	const { label, options, value, isDisabled, onChange } = props;
 
 	const selected = options.find((option) => option.value === value);
+	// A jump lands on the current answer, where a second press changes nothing.
+	const target = selected ?? options[0];
 
 	function handleValueChange(labels: ReadonlyArray<string>) {
 		// Base UI lets the pressed item be un-pressed back to nothing. A
 		// segmented control always has an answer, so a click on the current
 		// segment is a no-op rather than a fourth, blank state.
-		const [label] = labels;
-		if (label === undefined) return;
+		const [pressed] = labels;
+		if (pressed === undefined) return;
 
-		const option = options.find((item) => item.label === label);
+		const option = options.find((item) => item.label === pressed);
 		if (option !== undefined) onChange(option.value);
 	}
 
 	return (
 		<ToggleGroup
+			aria-label={label}
 			disabled={isDisabled}
 			spacing={0}
 			value={selected === undefined ? [] : [selected.label]}
@@ -186,7 +203,12 @@ function Segmented(props: SegmentedProps) {
 			onValueChange={handleValueChange}
 		>
 			{options.map((option) => (
-				<ToggleGroupItem key={option.label} size={"sm"} value={option.label}>
+				<ToggleGroupItem
+					key={option.label}
+					data-jump-target={option === target ? "" : undefined}
+					size={"sm"}
+					value={option.label}
+				>
 					{option.label}
 				</ToggleGroupItem>
 			))}
@@ -194,11 +216,13 @@ function Segmented(props: SegmentedProps) {
 	);
 }
 
-function NumberControl(props: ValueProps) {
-	const { value, isDisabled, onChange } = props;
+function NumberControl(props: ControlProps) {
+	const { descriptor, value, isDisabled, onChange } = props;
 
 	return (
 		<Input
+			data-jump-target
+			aria-label={`--${descriptor.name}`}
 			className={"w-40"}
 			disabled={isDisabled}
 			type={"number"}
@@ -210,18 +234,16 @@ function NumberControl(props: ValueProps) {
 	);
 }
 
-type TextProps = ValueProps & {
-	placeholder?: string | undefined;
-};
-
-function TextControl(props: TextProps) {
-	const { placeholder, value, isDisabled, onChange } = props;
+function TextControl(props: ControlProps) {
+	const { descriptor, value, isDisabled, onChange } = props;
 
 	return (
 		<Input
+			data-jump-target
+			aria-label={`--${descriptor.name}`}
 			className={"w-72"}
 			disabled={isDisabled}
-			placeholder={placeholder ?? ""}
+			placeholder={descriptor.metavar ?? ""}
 			type={"text"}
 			value={typeof value === "string" ? value : ""}
 			onChange={(event) =>
@@ -253,9 +275,11 @@ function ChipsControl(props: ControlProps) {
 					onRemove={() => onChange(items.filter((_, at) => at !== index))}
 				/>
 			))}
+			{/* A jump lands here rather than on a chip's remove button. */}
 			<Input
+				data-jump-target
 				aria-description={
-					descriptor.routing === undefined ? undefined : describe(descriptor, false)
+					descriptor.routing === undefined ? undefined : describeInput(descriptor)
 				}
 				aria-label={`--${descriptor.name}`}
 				className={"w-28"}
@@ -350,7 +374,8 @@ function FileListControl(props: FileListProps) {
 			/>
 
 			<Button
-				aria-description={describe(descriptor, false)}
+				data-jump-target
+				aria-description={describeInput(descriptor)}
 				disabled={isDisabled}
 				size={"sm"}
 				variant={"outline"}
@@ -397,10 +422,13 @@ export function Chip(props: ChipProps) {
 }
 
 type RowProps = {
+	/** Lets another control scroll to and focus this row. */
+	id?: string | undefined;
 	descriptor: FlagDescriptor;
 	isDisabled: boolean;
-	/** Set when the command bundles nothing from the flag's ecosystem. The control stays usable. */
-	isInactive: boolean;
+	isExperimental?: boolean | undefined;
+	/** Off where the row sits under its plugin's name, which already says who owns it. */
+	isOwnerShown?: boolean | undefined;
 	children: ReactNode;
 };
 
@@ -413,28 +441,31 @@ type RowProps = {
  * read in the terminal on the same page.
  */
 export function ControlRow(props: RowProps) {
-	const { descriptor, isDisabled, isInactive, children } = props;
+	const {
+		id,
+		descriptor,
+		isDisabled,
+		isExperimental = false,
+		isOwnerShown = true,
+		children,
+	} = props;
 
 	return (
 		<div
 			className={
-				"grid items-center gap-2 border-b border-terminal-line/40 py-2.5 sm:grid-cols-[15rem_1fr]"
+				"group/row grid scroll-mb-16 items-center gap-2 border-b border-terminal-line/40 py-2.5 " +
+				"@min-[28rem]:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] @min-[42rem]:grid-cols-[15rem_1fr]"
 			}
+			id={id}
 		>
 			{/*
 			 * The icons are inline, after the name, so that they follow the last
 			 * word of a name that wraps. As flex items beside it they sat at the
 			 * far edge of the box, which a wrapped name fills.
 			 */}
-			{/*
-			 * An inactive flag stays editable, so only its name is muted, to the
-			 * theme's readable grey. The hints beside it are what explain why.
-			 */}
-			<div className={`text-balance ${isDisabled ? "opacity-40" : ""}`}>
-				<code
-					className={`text-sm ${isInactive ? "text-terminal-dim" : "text-terminal-accent"}`}
-				>
-					<span className={"whitespace-nowrap"}>{`--${descriptor.name}`}</span>
+			<div className={`min-w-0 text-balance ${isDisabled ? "opacity-40" : ""}`}>
+				<code className={"text-sm text-terminal-accent"}>
+					<FlagName ecosystem={descriptor.ecosystem} name={descriptor.name} />
 					{descriptor.alias === undefined ? null : (
 						<span className={"text-terminal-dim"}>
 							{", "}
@@ -444,26 +475,62 @@ export function ControlRow(props: RowProps) {
 						</span>
 					)}
 				</code>
-				{descriptor.ecosystem !== undefined && (
+				{isOwnerShown && descriptor.ecosystem !== undefined && (
 					<EcosystemTag ecosystem={descriptor.ecosystem} />
 				)}
+				{descriptor.routing === undefined ? null : (
+					<PrefixMark routing={descriptor.routing} />
+				)}
+				{isExperimental && <ExperimentalMark className={"ml-1.5"} />}
 				<HintIcon
 					glyph={"i"}
-					label={describe(descriptor, isInactive)}
+					label={describe(descriptor)}
 					tone={
 						"border-terminal-line text-terminal-dim " +
 						"hover:border-terminal-accent hover:text-terminal-accent"
 					}
 				/>
 				<CaveatIcon name={descriptor.name} />
-				{descriptor.routing === undefined ? null : (
-					<span className={"mt-1 block font-mono text-xs text-terminal-dim"}>
-						{descriptor.routing.label}
-					</span>
-				)}
 			</div>
-			<div className={"flex items-center"}>{children}</div>
+			<div data-control className={"flex min-w-0 flex-wrap items-center"}>
+				{children}
+			</div>
 		</div>
+	);
+}
+
+type FlagNameProps = {
+	name: string;
+	ecosystem: string | undefined;
+};
+
+/**
+ * A flag's name, with a plugin's `ecosystem:` prefix smaller and dimmed. It takes
+ * the ecosystem's colour while the row is hovered or holds focus.
+ */
+function FlagName(props: FlagNameProps) {
+	const { name, ecosystem } = props;
+
+	const prefix = ecosystem === undefined ? "" : `${ecosystem}:`;
+	if (prefix === "" || !name.startsWith(prefix))
+		return <span className={"whitespace-nowrap"}>{`--${name}`}</span>;
+
+	return (
+		<span className={"whitespace-nowrap"}>
+			--
+			<span className={ecosystemColor(ecosystem ?? "")}>
+				{/* `text-current` takes the colour of the span around it. */}
+				<span
+					className={
+						"text-[0.8em] text-terminal-dim/75 transition-colors duration-150 " +
+						"group-focus-within/row:text-current group-hover/row:text-current"
+					}
+				>
+					{prefix}
+				</span>
+			</span>
+			{name.slice(prefix.length)}
+		</span>
 	);
 }
 
@@ -500,27 +567,21 @@ function CaveatIcon(props: CaveatIconProps) {
 }
 
 /** The description, plus what the flag's own text cannot know. */
-const describe = (descriptor: FlagDescriptor, isInactive: boolean): string =>
+const describe = (descriptor: FlagDescriptor): string =>
 	[
 		descriptor.description,
-		...(descriptor.routing === undefined ? [] : [descriptor.routing.help]),
-		...ecosystemNote(descriptor, isInactive),
+		...(descriptor.ecosystem === undefined
+			? []
+			: [`Only applies to ${descriptor.ecosystem} packages`]),
 		...dependencyNote(descriptor),
 	].join("\n\n");
 
-const ecosystemNote = (descriptor: FlagDescriptor, isInactive: boolean): ReadonlyArray<string> => {
-	const { ecosystem, type } = descriptor;
-	if (ecosystem === undefined) return [];
-	if (!isInactive) return [`Only applies to ${ecosystem} packages`];
-
-	const note =
-		`Only applies to ${ecosystem} packages, and this command bundles none. ` +
-		"It stays in the command and the link, and changes nothing that is bundled.";
-	const namesFile = (type._tag === "File" || type._tag === "FileList") && type.mustExist;
-
-	// The parser still checks the path before any backend runs.
-	return namesFile ? [`${note} A file it names must still exist, or the run stops.`] : [note];
-};
+/** What an input's own description adds: the prefix rule its row's tag shows. */
+const describeInput = (descriptor: FlagDescriptor): string =>
+	[
+		describe(descriptor),
+		...(descriptor.routing === undefined ? [] : [descriptor.routing.help]),
+	].join("\n\n");
 
 const dependencyNote = (descriptor: FlagDescriptor): ReadonlyArray<string> => {
 	const dependency = descriptor.dependsOn;
@@ -540,6 +601,33 @@ const dependencyNote = (descriptor: FlagDescriptor): ReadonlyArray<string> => {
 			: `Only applies with --${dependency.flag} ${String(dependency.value)}`,
 	];
 };
+
+type PrefixMarkProps = {
+	routing: NonNullable<FlagDescriptor["routing"]>;
+};
+
+/** Marks a flag whose values take an ecosystem prefix, with the rule behind it. */
+export function PrefixMark(props: PrefixMarkProps) {
+	const { routing } = props;
+
+	return (
+		<Tooltip>
+			<TooltipTrigger
+				aria-label={routing.label}
+				className={
+					"ml-1.5 inline-flex h-4 cursor-help items-center rounded border border-terminal-line px-1 " +
+					"align-middle font-mono text-[10px] leading-none text-terminal-dim " +
+					"hover:border-terminal-accent hover:text-terminal-accent"
+				}
+			>
+				{"{eco}:"}
+			</TooltipTrigger>
+			<TooltipContent className={"max-w-xs whitespace-pre-line"}>
+				{`${routing.label}\n\n${routing.help}`}
+			</TooltipContent>
+		</Tooltip>
+	);
+}
 
 type HintProps = {
 	/** The single character in the circle: `i` for the description, `!` for a caveat. */

@@ -140,7 +140,7 @@ const fileDescriptorsFor = (help: CommandHelp) =>
 		prod: {
 			name: "prod",
 			description: prodDescription(help),
-			group: FlagGroup.Input,
+			group: FlagGroup.Selection,
 			type: { _tag: "Boolean", default: false },
 			dependsOn: { flag: "file" },
 		},

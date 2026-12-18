@@ -161,7 +161,7 @@ export const toSearch = (state: CommandState): SearchValues => {
 		const value = state.values[key];
 		if (isDefault(key, value)) continue;
 
-		const parameter = parameterFor(flagForBuild(descriptor, state.values.ecosystem), value);
+		const parameter = parameterFor(flagForBuild(descriptor), value);
 		if (parameter === undefined) continue;
 
 		search[parameter.name] = parameter.value;
