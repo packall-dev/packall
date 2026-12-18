@@ -48,6 +48,7 @@ export function FlagControl(props: FlagControlProps) {
 		case "Choice":
 			return (
 				<Segmented
+					label={`--${descriptor.name}`}
 					options={[
 						{ label: "default", value: undefined },
 						...descriptor.type.choices.map((choice) => ({
@@ -80,10 +81,18 @@ export function FlagControl(props: FlagControlProps) {
 				/>
 			);
 		case "Integer":
-			return <NumberControl value={value} isDisabled={isDisabled} onChange={onChange} />;
+			return (
+				<NumberControl
+					descriptor={descriptor}
+					value={value}
+					isDisabled={isDisabled}
+					onChange={onChange}
+				/>
+			);
 		case "File":
 			return (
 				<FileControl
+					label={`--${descriptor.name}`}
 					isDisabled={isDisabled}
 					value={typeof value === "string" ? value : undefined}
 					onChange={(path, file) => {
@@ -95,7 +104,7 @@ export function FlagControl(props: FlagControlProps) {
 		default:
 			return (
 				<TextControl
-					placeholder={descriptor.metavar}
+					descriptor={descriptor}
 					value={value}
 					isDisabled={isDisabled}
 					onChange={onChange}
@@ -112,6 +121,7 @@ function BooleanControl(props: ControlProps) {
 	if (isTriState) {
 		return (
 			<Segmented
+				label={`--${descriptor.name}`}
 				options={
 					descriptor.name === "force"
 						? [
@@ -137,6 +147,7 @@ function BooleanControl(props: ControlProps) {
 	return (
 		<label className={"inline-flex cursor-pointer items-center gap-2 text-sm"}>
 			<Switch
+				data-jump-target
 				aria-label={`--${descriptor.name}`}
 				checked={value === true}
 				disabled={isDisabled}
@@ -148,6 +159,8 @@ function BooleanControl(props: ControlProps) {
 }
 
 type SegmentedProps = {
+	/** The flag's name, for the group as a whole. */
+	label: string;
 	options: ReadonlyArray<{ label: string; value: FlagValue }>;
 	value: FlagValue;
 	isDisabled: boolean;
@@ -163,23 +176,26 @@ type SegmentedProps = {
  * empty one. The labels are unique within each group, so they round-trip.
  */
 function Segmented(props: SegmentedProps) {
-	const { options, value, isDisabled, onChange } = props;
+	const { label, options, value, isDisabled, onChange } = props;
 
 	const selected = options.find((option) => option.value === value);
+	// A jump lands on the current answer, where a second press changes nothing.
+	const target = selected ?? options[0];
 
 	function handleValueChange(labels: ReadonlyArray<string>) {
 		// Base UI lets the pressed item be un-pressed back to nothing. A
 		// segmented control always has an answer, so a click on the current
 		// segment is a no-op rather than a fourth, blank state.
-		const [label] = labels;
-		if (label === undefined) return;
+		const [pressed] = labels;
+		if (pressed === undefined) return;
 
-		const option = options.find((item) => item.label === label);
+		const option = options.find((item) => item.label === pressed);
 		if (option !== undefined) onChange(option.value);
 	}
 
 	return (
 		<ToggleGroup
+			aria-label={label}
 			disabled={isDisabled}
 			spacing={0}
 			value={selected === undefined ? [] : [selected.label]}
@@ -187,7 +203,12 @@ function Segmented(props: SegmentedProps) {
 			onValueChange={handleValueChange}
 		>
 			{options.map((option) => (
-				<ToggleGroupItem key={option.label} size={"sm"} value={option.label}>
+				<ToggleGroupItem
+					key={option.label}
+					data-jump-target={option === target ? "" : undefined}
+					size={"sm"}
+					value={option.label}
+				>
 					{option.label}
 				</ToggleGroupItem>
 			))}
@@ -195,11 +216,13 @@ function Segmented(props: SegmentedProps) {
 	);
 }
 
-function NumberControl(props: ValueProps) {
-	const { value, isDisabled, onChange } = props;
+function NumberControl(props: ControlProps) {
+	const { descriptor, value, isDisabled, onChange } = props;
 
 	return (
 		<Input
+			data-jump-target
+			aria-label={`--${descriptor.name}`}
 			className={"w-40"}
 			disabled={isDisabled}
 			type={"number"}
@@ -211,18 +234,16 @@ function NumberControl(props: ValueProps) {
 	);
 }
 
-type TextProps = ValueProps & {
-	placeholder?: string | undefined;
-};
-
-function TextControl(props: TextProps) {
-	const { placeholder, value, isDisabled, onChange } = props;
+function TextControl(props: ControlProps) {
+	const { descriptor, value, isDisabled, onChange } = props;
 
 	return (
 		<Input
+			data-jump-target
+			aria-label={`--${descriptor.name}`}
 			className={"w-72"}
 			disabled={isDisabled}
-			placeholder={placeholder ?? ""}
+			placeholder={descriptor.metavar ?? ""}
 			type={"text"}
 			value={typeof value === "string" ? value : ""}
 			onChange={(event) =>
@@ -254,7 +275,9 @@ function ChipsControl(props: ControlProps) {
 					onRemove={() => onChange(items.filter((_, at) => at !== index))}
 				/>
 			))}
+			{/* A jump lands here rather than on a chip's remove button. */}
 			<Input
+				data-jump-target
 				aria-description={
 					descriptor.routing === undefined ? undefined : describe(descriptor)
 				}
@@ -351,6 +374,7 @@ function FileListControl(props: FileListProps) {
 			/>
 
 			<Button
+				data-jump-target
 				aria-description={describe(descriptor)}
 				disabled={isDisabled}
 				size={"sm"}

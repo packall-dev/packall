@@ -5,7 +5,10 @@ import { descriptors } from "@packall/cli";
 import npmManifest from "@packall/npm/package.json" with { type: "json" };
 import pypiManifest from "@packall/pypi/package.json" with { type: "json" };
 import { previewChannel } from "../src/configs/preview-channel";
-import { ControlRow } from "../src/features/runner/controls";
+import type { FlagKey, FlagValue } from "../src/features/runner/command";
+import { flagEntries } from "../src/features/runner/command";
+import { ControlRow, FlagControl } from "../src/features/runner/controls";
+import { controlByFlag } from "../src/features/runner/flag-controls";
 import { PluginDetails } from "../src/features/runner/plugin-details";
 import { coreEntries, runnerPlugins } from "../src/features/runner/plugins";
 import { TooltipProvider } from "../src/ui/components/tooltip";
@@ -88,4 +91,63 @@ it.each([
 	[undefined, "next", ""],
 ] as const)("reads VERCEL_ENV %s on %s as %j", (environment, ref, expected) => {
 	expect(previewChannel(environment, ref)).toBe(expected);
+});
+
+const valueByKey: Partial<Record<FlagKey, FlagValue>> = {
+	platform: ["linux", "win32"],
+	timeout: 30,
+	retries: 2,
+	prod: true,
+};
+
+/** The control a jump to `key` lands in, rendered with a value already set. */
+const control = (key: FlagKey) => {
+	const descriptor = flagEntries.find(([other]) => other === key)?.[1];
+	if (descriptor === undefined) throw new Error(`${key} is a flag`);
+	const Control = controlByFlag[key] ?? FlagControl;
+
+	return renderToStaticMarkup(
+		<Control
+			descriptor={descriptor}
+			isDisabled={false}
+			value={valueByKey[key]}
+			onAttach={() => {}}
+			onChange={() => {}}
+		/>,
+	);
+};
+
+const jumpTargets = (html: string) => html.match(/<[^>]*\sdata-jump-target[\s=>][^>]*>/g) ?? [];
+
+const pluginCoreFlags = [...new Set(runnerPlugins.flatMap((entry) => entry.coreFlags))];
+
+it.each(pluginCoreFlags)("lands a jump to --%s on one control that edits it", (key) => {
+	const targets = jumpTargets(control(key));
+
+	expect.soft(targets).toHaveLength(1);
+	expect(targets.join("")).not.toMatch(/aria-label="remove /);
+});
+
+it("lands a jump to --platform on its entry, past the chips already set", () => {
+	const html = control("platform");
+
+	expect.soft(html).toContain('aria-label="remove linux"');
+	expect(jumpTargets(html)).toEqual([
+		expect.stringMatching(/^<input[^>]*aria-label="--platform"/),
+	]);
+});
+
+it.each(["timeout", "retries"] as const)("names the --%s input for its flag", (key) => {
+	expect(jumpTargets(control(key))).toEqual([
+		expect.stringMatching(new RegExp(`^<input[^>]*aria-label="--${key}"`)),
+	]);
+});
+
+it.each([
+	["prod", "prod"],
+	["registryFallback", "registry-fallback"],
+] as const)("names the --%s choice for its flag", (key, name) => {
+	const [group] = control(key).match(/<[^>]*role="(?:group|switch)"[^>]*>/) ?? [];
+
+	expect(group).toContain(`aria-label="--${name}"`);
 });

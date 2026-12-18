@@ -62,9 +62,11 @@ export function ConfigurePanel() {
 		if (row === null) return;
 
 		row.scrollIntoView({ block: "center" });
-		row.querySelector<HTMLElement>(
-			"[data-control] :is(input, button, [role=switch]):not(:disabled, [type=file])",
-		)?.focus({ preventScroll: true });
+		// The element each control marks, never the first button: in a list
+		// that is a chip's remove button, which Enter would then press.
+		row.querySelector<HTMLElement>("[data-control] [data-jump-target]")?.focus({
+			preventScroll: true,
+		});
 		if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
 			row.animate(
 				[
