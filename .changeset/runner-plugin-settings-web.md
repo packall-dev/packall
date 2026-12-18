@@ -16,5 +16,5 @@ earlier spellings, such as `?file=` and `?optional=`, still open. Flags whose va
 ecosystem prefix carry an `{eco}:` tag, and so does the Packages label; its tooltip gives the
 rule. The CLI reference lists `--prod` under Selection.
 
-The note under the runner's actions says that a refresh keeps the command except `--registry`
-and `--registry-fallback`, which links leave out, and clears attached files and artifacts.
+The note under the runner's actions says that a refresh restores only the settings in the URL
+and clears files and artifacts.

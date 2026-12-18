@@ -152,8 +152,7 @@ function SessionNotice(props: SessionNoticeProps) {
 
 	return (
 		<p className={cn("text-xs text-pretty text-terminal-dim", className)}>
-			A refresh keeps the command except --registry and --registry-fallback, which links leave
-			out. Attached files and artifacts are cleared.
+			Refresh restores only settings in the URL. Files and artifacts are cleared.
 		</p>
 	);
 }
