@@ -103,7 +103,7 @@ export function ConfigurePanel() {
 			>
 				<nav
 					aria-label={"Settings"}
-					className={"flex items-center gap-8 border-b border-terminal-line"}
+					className={"flex items-center gap-5 border-b border-terminal-line"}
 				>
 					{scopes.map((entry) => {
 						const { icon: Icon } = entry;
@@ -116,8 +116,8 @@ export function ConfigurePanel() {
 								aria-current={isCurrent ? "true" : undefined}
 								className={cn(
 									"-mb-px flex min-h-11 items-center gap-2 border-b-2 pb-2 font-mono text-xs font-semibold tracking-wider uppercase",
-									// The padding gives the focus ring room; the margin keeps the icon on the content edge.
-									"-mx-1.5 rounded-t-sm px-1.5 focus-visible:ring-2 focus-visible:ring-terminal-accent focus-visible:outline-none focus-visible:ring-inset",
+									// An outline set off from the button, so the underline and icon stay on the content edge.
+									"rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-terminal-accent",
 									isCurrent
 										? "border-terminal-accent text-terminal-ink"
 										: "border-transparent text-terminal-dim hover:text-terminal-accent",
