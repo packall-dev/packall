@@ -19,13 +19,11 @@ concurrency:
 
 jobs:
     release:
-        # Disabled until the repository's cutover: GitLab CI publishes until then. To enable,
-        # drop `false &&` and keep the rest, which publishes only a push to `main` that passed CI.
-        # The last check skips a run for a commit that `main` has moved past. `GITHUB_SHA` is
-        # `main`'s latest commit and npm provenance records it, so it must be the commit that
-        # was checked out. The newer push's own run publishes instead.
+        # Publishes only a push to `main` that passed CI. The last check skips a run for a commit
+        # that `main` has moved past. `GITHUB_SHA` is `main`'s latest commit and npm provenance
+        # records it, so it must be the commit that was checked out. The newer push's own run
+        # publishes instead.
         if: >-
-            false &&
             github.event.workflow_run.conclusion == 'success' &&
             github.event.workflow_run.event == 'push' &&
             github.event.workflow_run.head_branch == 'main' &&
