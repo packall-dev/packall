@@ -342,14 +342,22 @@ export function CommandBlock() {
 	// browser is allowed to resolve that request and do nothing — so selecting
 	// the line and pressing Ctrl-C is the path that always works, and it should
 	// yield something pasteable.
+	//
+	// Expanded on a narrow screen, the command sits in the runner's one-viewport
+	// frame above the tabs and the Run button. A long one would push both below
+	// the frame, so it stops at a fifth of the viewport and scrolls, and
+	// `tabIndex` lets the keyboard scroll it.
 	const command = (
 		<pre
 			ref={commandRef}
+			aria-label={isExpanded ? "CLI command" : undefined}
 			className={
 				isExpanded
-					? "cursor-text p-3 font-mono text-sm whitespace-pre-wrap text-terminal-ink"
+					? "cursor-text p-3 font-mono text-sm whitespace-pre-wrap text-terminal-ink focus-visible:ring-2 focus-visible:ring-terminal-accent focus-visible:outline-none max-lg:not-short:max-h-[20dvh] max-lg:not-short:overflow-y-auto"
 					: "cursor-text truncate p-3 font-mono text-sm text-terminal-ink"
 			}
+			role={isExpanded ? "region" : undefined}
+			tabIndex={isExpanded ? 0 : undefined}
 		>
 			<code>
 				<span className={"text-terminal-accent select-none"}>{"$ "}</span>

@@ -16,6 +16,7 @@ import {
 	packageDefaultsFromTree,
 	packageSlugFromFolder,
 } from "@/features/docs/versions";
+import { PreviewBanner } from "@/features/notices";
 import { Gitlab } from "@/ui/components/svgs/gitlab";
 
 /** Chrome shared by every Fumadocs layout. */
@@ -58,6 +59,7 @@ export function DocsFrame(props: PropsWithChildren<Props>) {
 
 	return (
 		<>
+			<PreviewBanner />
 			{notice && <EditionBanner notice={notice} />}
 			<DocsLayout
 				{...baseOptions()}

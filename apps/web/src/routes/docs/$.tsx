@@ -22,6 +22,7 @@ import { docs, PageFeedback, source, useMDXComponents } from "@/features/docs";
 import { canonicalizeDocsEntry, resolveDocsEntry } from "@/features/docs/entry";
 import type { DocsLocation } from "@/features/docs/entry";
 import { docsPageTitle, packageDefaultsFromTree } from "@/features/docs/versions";
+import { AnnouncementNotice } from "@/features/notices";
 import { DocsFrame } from "@/layouts/docs";
 import { markdownPath } from "@/lib/markdown";
 import { LINK_PREVIEWS_PATH, seo } from "@/lib/seo";
@@ -104,6 +105,7 @@ function Content(props: ContentProps) {
 			tableOfContentPopover={{ footer: feedback }}
 			toc={toc}
 		>
+			<AnnouncementNotice variant={"row"} />
 			{!page.hidePageHeader && (
 				<>
 					<DocsTitle>{page.title}</DocsTitle>
