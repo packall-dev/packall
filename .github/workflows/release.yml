@@ -1,0 +1,33 @@
+name: Release
+
+# Started by hand only. Versions are bumped and pushed by hand; this publishes what the
+# registry does not have yet, and is a no-op between releases.
+on:
+    workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+    group: release
+    cancel-in-progress: false
+
+jobs:
+    release:
+        # Disabled until the repository's cutover: GitLab CI publishes until then. To enable,
+        # drop `false &&` and keep the `main` guard.
+        if: false && github.ref == 'refs/heads/main'
+        runs-on: ubuntu-latest
+        permissions:
+            contents: read
+            # npm trusted publishing exchanges this token for a publish credential.
+            id-token: write
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+            - uses: ./.github/actions/setup
+              with:
+                  node-version: 24.18.0
+                  # Publishing installs from the lockfile alone, never from a restored cache.
+                  cache: ""
+            - run: pnpm run release

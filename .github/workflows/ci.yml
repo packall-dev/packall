@@ -1,0 +1,77 @@
+name: CI
+
+on:
+    pull_request:
+    push:
+        branches: [main]
+
+permissions:
+    contents: read
+
+concurrency:
+    # A newer push to a pull request supersedes its running checks. Each push to `main` has a
+    # group of its own, so every one of them finishes.
+    group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+    cancel-in-progress: true
+
+jobs:
+    validate:
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+            - uses: ./.github/actions/setup
+              with:
+                  node-version: 24.18.0
+            - run: pnpm run verify
+
+    # Installs the packed packages with npm into an empty directory and starts the CLI,
+    # on each Node line the published package supports.
+    install-smoke:
+        runs-on: ubuntu-latest
+        strategy:
+            fail-fast: false
+            matrix:
+                node-version: ["22", "24"]
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+            - uses: ./.github/actions/setup
+              with:
+                  node-version: ${{ matrix.node-version }}
+            - run: pnpm exec turbo run install-smoke
+
+    # Advisory: a failure marks the job and blocks nothing.
+    knip:
+        runs-on: ubuntu-latest
+        continue-on-error: true
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+            - uses: ./.github/actions/setup
+              with:
+                  node-version: 24.18.0
+            - run: pnpm run knip
+
+    # Advisory, and only on pull requests: the audit reports what the pull request
+    # introduces, measured against the merge base with its base branch.
+    fallow:
+        if: github.event_name == 'pull_request'
+        runs-on: ubuntu-latest
+        continue-on-error: true
+        env:
+            FALLOW_AUDIT_BASE: origin/${{ github.base_ref }}
+        steps:
+            # Full history, so the merge base and `origin/<base>` are in the clone.
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  fetch-depth: 0
+                  persist-credentials: false
+            - uses: ./.github/actions/setup
+              with:
+                  node-version: 24.18.0
+            - run: git rev-parse "$FALLOW_AUDIT_BASE" HEAD
+            - run: pnpm run fallow
