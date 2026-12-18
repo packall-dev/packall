@@ -28,6 +28,10 @@ it("explains prefixes at the packages input and distinguishes spec lines from pa
 	// The packages label and --spec, each with its own tag.
 	expect.soft(html.match(/aria-label="Ecosystem prefix"/g)).toHaveLength(2);
 	expect.soft(html).toContain('aria-label="Ecosystem prefix per line"');
+	// A link leaves the registry flags out, so a refresh cannot keep them.
+	expect
+		.soft(html)
+		.toContain("A refresh keeps the command except --registry and --registry-fallback");
 	expect(html).toContain("never the file path");
 });
 

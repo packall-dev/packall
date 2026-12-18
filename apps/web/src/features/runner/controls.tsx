@@ -453,7 +453,7 @@ export function ControlRow(props: RowProps) {
 	return (
 		<div
 			className={
-				"group/row grid scroll-mt-32 scroll-mb-16 items-center gap-2 border-b border-terminal-line/40 py-2.5 " +
+				"group/row grid scroll-mb-16 items-center gap-2 border-b border-terminal-line/40 py-2.5 " +
 				"@min-[28rem]:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] @min-[42rem]:grid-cols-[15rem_1fr]"
 			}
 			id={id}

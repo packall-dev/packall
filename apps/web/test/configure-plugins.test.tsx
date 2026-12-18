@@ -40,8 +40,8 @@ it("lists every registered plugin with its own version and flags", () => {
 	]);
 });
 
-it("names the core flags behind each shared run option", () => {
-	expect(npm?.coreFlags).toEqual([
+it.each(["npm", "pypi"])("names the core flags %s reads, --registry first", (id) => {
+	expect(runnerPlugins.find((entry) => entry.id === id)?.coreFlags).toEqual([
 		"registry",
 		"prod",
 		"platform",
@@ -142,6 +142,26 @@ const control = (key: FlagKey) => {
 };
 
 const jumpTargets = (html: string) => html.match(/<[^>]*\sdata-jump-target[\s=>][^>]*>/g) ?? [];
+
+// Core > Input's link for each plugin jumps to its first flag, its manifest.
+it.each(runnerPlugins.map((entry) => [entry.id, entry.flags[0]] as const))(
+	"names --%s:file in the control a reader link focuses",
+	(id, key) => {
+		const descriptor = flagEntries.find(([other]) => other === key)?.[1];
+		if (descriptor === undefined) throw new Error(`${String(key)} is a flag`);
+		const html = renderToStaticMarkup(
+			<FlagControl
+				descriptor={flagForBuild(descriptor)}
+				isDisabled={false}
+				value={undefined}
+				onAttach={() => {}}
+				onChange={() => {}}
+			/>,
+		);
+
+		expect(jumpTargets(html).join("")).toContain(`aria-label="attach a file…, --${id}:file"`);
+	},
+);
 
 const pluginCoreFlags = [...new Set(runnerPlugins.flatMap((entry) => entry.coreFlags))];
 

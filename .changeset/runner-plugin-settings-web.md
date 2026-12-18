@@ -2,21 +2,19 @@
 "@packall/web": patch
 ---
 
-The runner's Configure view lists core flags and plugin flags separately. Core and Plugins
-each show how many flags are set, and a lit square marks every group or plugin with a change.
-Each plugin shows its own flags, the core flags it reads, its description, kind and version. A
-beaker marks experimental plugins and settings. Preview deployments label the site build Next or
-Preview beside the version. Plugin flags no longer dim when no spec uses their plugin.
+The runner's Configure view has two tabs, Core and Plugins. Core lists the flags every run reads,
+in groups. Plugins has a tab for each plugin with its own flags, manifest and lockfile first, and
+a panel with its description, kind, version and the core flags it reads, such as `--registry`
+and `--prod`. Each tab shows how many of its flags are set. A beaker marks experimental plugins
+and settings, and Core > Input links to each plugin's manifest and lockfile flags. The tabs stay
+in view while the flags scroll. Preview deployments label the site build Next or Preview beside
+the version.
 
-Each plugin lists its own manifest and lockfile flags first, and Core > Input links to them. Its side panel lists `--registry` among the core flags it reads.
-The tabs stay in view while the flags scroll. The CLI reference lists `--prod` under Selection.
-Flags whose values take an ecosystem prefix carry an `{eco}:` tag, and the Packages label carries
-the same tag in place of its paragraph.
+The command and shared links spell every plugin flag with its ecosystem, such as `--npm:file`
+and `?npm:optional`, so they mean the same whichever ecosystem is the default. Links with the
+earlier spellings, such as `?file=` and `?optional=`, still open. Flags whose values take an
+ecosystem prefix carry an `{eco}:` tag, and so does the Packages label; its tooltip gives the
+rule. The CLI reference lists `--prod` under Selection.
 
-The command and shared links spell every plugin flag with its prefix, such as `--npm:file` and
-`?npm:optional`, so they mean the same whichever ecosystem is the default. Links that use the
-old flat spellings still open.
-
-The side rail's counts and buttons end on one edge, and its empty Artifacts note matches the
-size of the other notes. The note that a refresh keeps the command but clears attached
-files and artifacts sits under the actions, beside Share.
+The note under the runner's actions says that a refresh keeps the command except `--registry`
+and `--registry-fallback`, which links leave out, and clears attached files and artifacts.

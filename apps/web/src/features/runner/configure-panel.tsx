@@ -1,6 +1,7 @@
 import { Plug, SlidersHorizontal } from "lucide-react";
 
 import type { ReactNode } from "react";
+import { useRef } from "react";
 import { flushSync } from "react-dom";
 
 import { FlagGroup } from "@packall/host/cli";
@@ -33,6 +34,8 @@ const rowId = (key: FlagKey) => `flag-${key}`;
 
 const descriptorOf = (key: FlagKey) => flagEntries.find(([other]) => other === key)?.[1];
 
+const clearOfHeader = "**:scroll-mt-[calc(var(--configure-head)+0.5rem)]";
+
 export function ConfigurePanel() {
 	const { flags, group, setGroup, scope, setScope, plugin, setPlugin } = useWorkspace();
 
@@ -46,6 +49,23 @@ export function ConfigurePanel() {
 
 	const activeGroup = groups.find((entry) => entry.group === group) ?? groups[0];
 	const activePlugin = runnerPlugins.find((entry) => entry.id === plugin) ?? runnerPlugins[0];
+
+	const rootRef = useRef<HTMLDivElement>(null);
+
+	/**
+	 * Opens a tab at its first flag. The header stays put while the region
+	 * scrolls, so without this the new tab opened at the old tab's scroll
+	 * position, with its first flags behind the header.
+	 */
+	function showFromStart(select: () => void) {
+		select();
+		const root = rootRef.current;
+		const region = root?.parentElement;
+		if (!root || !region) return;
+		// Where the header sits before it sticks: the panel's top, less the padding the header bleeds into.
+		const start = root.offsetTop - Number.parseFloat(getComputedStyle(region).paddingTop);
+		if (region.scrollTop > start) region.scrollTop = start;
+	}
 
 	/** Shows a flag's row, under its plugin or its core group, focuses its control, and marks it briefly. */
 	function jumpTo(key: FlagKey) {
@@ -88,7 +108,10 @@ export function ConfigurePanel() {
 	}
 
 	return (
-		<div className={"@container flex flex-col [--configure-head:calc(6.75rem+1px)]"}>
+		<div
+			ref={rootRef}
+			className={"@container flex flex-col [--configure-head:calc(6.75rem+1px)]"}
+		>
 			{/*
 			 * The tabs stay in view while the flags scroll. The scroll region pads
 			 * its content, and a sticky element stops at the padding's inner edge,
@@ -123,7 +146,7 @@ export function ConfigurePanel() {
 										: "border-transparent text-terminal-dim hover:text-terminal-accent",
 								)}
 								type={"button"}
-								onClick={() => setScope(entry.scope)}
+								onClick={() => showFromStart(() => setScope(entry.scope))}
 							>
 								{/* The icon's drawing is centred on the capitals, as in SectionLabel. */}
 								<span className={"flex items-baseline gap-2"}>
@@ -174,7 +197,7 @@ export function ConfigurePanel() {
 									key={entry.group}
 									isCurrent={entry.group === activeGroup.group}
 									label={`${entry.title}, ${changedText(count)}`}
-									onSelect={() => setGroup(entry.group)}
+									onSelect={() => showFromStart(() => setGroup(entry.group))}
 								>
 									<SetMark isOn={count > 0} />
 									{entry.title}
@@ -197,7 +220,7 @@ export function ConfigurePanel() {
 									isCurrent={entry.id === activePlugin?.id}
 									isPlugin
 									label={`${entry.id}, ${changedText(count)}${experimental}`}
-									onSelect={() => setPlugin(entry.id)}
+									onSelect={() => showFromStart(() => setPlugin(entry.id))}
 								>
 									<SetMark isOn={count > 0} />
 									{entry.id}
@@ -209,8 +232,12 @@ export function ConfigurePanel() {
 				)}
 			</div>
 
+			{/*
+			 * Everything below the header keeps clear of it when focus or a jump
+			 * scrolls it into view, controls included, not only their rows.
+			 */}
 			{scope === SettingsScope.Core ? (
-				<section className={"@container"}>
+				<section className={cn("@container", clearOfHeader)}>
 					{activeGroup.group === FlagGroup.Input && <ReaderLinks onJump={jumpTo} />}
 					{coreEntries
 						.filter(([, descriptor]) => descriptor.group === activeGroup.group)
@@ -220,9 +247,10 @@ export function ConfigurePanel() {
 				</section>
 			) : activePlugin === undefined ? null : (
 				<div
-					className={
-						"grid items-start gap-2.5 @min-[29rem]:grid-cols-[minmax(0,1fr)_clamp(165px,31%,280px)] @min-[29rem]:gap-4 @min-[43rem]:gap-7"
-					}
+					className={cn(
+						"grid items-start gap-2.5 @min-[29rem]:grid-cols-[minmax(0,1fr)_clamp(165px,31%,280px)] @min-[29rem]:gap-4 @min-[43rem]:gap-7",
+						clearOfHeader,
+					)}
 				>
 					<PluginDetails plugin={activePlugin} onJump={jumpTo} />
 					<section

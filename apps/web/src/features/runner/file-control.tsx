@@ -6,7 +6,7 @@ import { readAttachment } from "./file-picks";
 import type { AttachedFile } from "./shell/session";
 
 type Props = {
-	/** The flag's name, for the modes as a group. */
+	/** The flag's name, for the modes as a group and the attach button. */
 	label: string;
 	/** The value the flag currently carries — a filename once one is attached. */
 	value: string | undefined;
@@ -84,6 +84,8 @@ export function FileControl(props: Props) {
 				disabled={isDisabled}
 				size={"sm"}
 				variant={"outline"}
+				// Names the flag too: the modes that would name it are absent for manifests.
+				aria-label={`${isAttached ? value : "attach a file…"}, ${label}`}
 				onClick={() => inputRef.current?.click()}
 			>
 				{isAttached ? value : "attach a file…"}
