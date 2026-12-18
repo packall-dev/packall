@@ -36,7 +36,9 @@ This Code of Conduct applies within all community spaces, and also applies when 
 
 ## Enforcement
 
-Instances of abusive, harassing, or otherwise unacceptable behavior may be reported to the community leaders responsible for enforcement by opening a [confidential issue](https://gitlab.com/yl-packall/packall/-/issues/new?issue[confidential]=true) on GitLab. All complaints will be reviewed and investigated promptly and fairly.
+Instances of abusive, harassing, or otherwise unacceptable behavior may be reported to the community leaders responsible for enforcement through GitHub. On the issue, pull request or comment, open the **Show options** menu, choose **Report content**, then **Report to repository admins**. GitHub shows that option only where the repository accepts reports from your account; see [reporting abuse or spam](https://docs.github.com/en/communities/maintaining-your-safety-on-github/reporting-abuse-or-spam). All complaints will be reviewed and investigated promptly and fairly.
+
+If GitHub does not offer **Report to repository admins**, or the report concerns a user account, [report it to GitHub Support](https://support.github.com/contact/report-abuse?category=report-abuse&report=other&report_type=unspecified) instead. GitHub Support reviews those reports under its own process.
 
 All community leaders are obligated to respect the privacy and security of the reporter of any incident.
 

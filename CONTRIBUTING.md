@@ -1,6 +1,6 @@
 # Contributing
 
-Issues and merge requests are welcome on [GitLab](https://gitlab.com/yl-packall/packall). For a
+Issues and pull requests are welcome on [GitHub](https://github.com/packall-dev/packall). For a
 security vulnerability, follow [SECURITY.md](SECURITY.md) instead. Everyone taking part is
 expected to follow the [code of conduct](CODE_OF_CONDUCT.md).
 
@@ -28,10 +28,10 @@ If VS Code saved the stock SDK path, restore `"js/ts.tsdk.path": "./out/effect-t
 Run setup again after updating TypeScript or `@effect/tsgo`, then reload VS Code. Builds and type
 checks use the standard TypeScript compiler.
 
-## Before you open a merge request
+## Before you open a pull request
 
 ```bash
-pnpm verify
+pnpm run verify
 ```
 
 This runs `check`, `test`, `lint` and `fmt:check` in that order, stopping at the first failure,
@@ -45,8 +45,8 @@ use the stock lint configuration.
 If `fmt:check` fails, format only the files you changed with `pnpm exec oxfmt <path>…`, then read
 the diff: the formatter also sorts imports.
 
-`pnpm verify` does not generate the API reference. If you change a package's `exports`, also run
-`pnpm exec turbo run docs:gen --filter=@packall/web`: a new subpath needs a description in
+`pnpm run verify` does not generate the API reference. If you change a package's `exports`, also
+run `pnpm exec turbo run docs:gen --filter=@packall/web`: a new subpath needs a description in
 `apps/web/scripts/api-reference.mjs`, and the site build fails without one.
 
 For changes to the graph walk or ecosystem boundary, time the same large closure before
@@ -73,7 +73,7 @@ The calibration passes only when the model catches a driver that remembers a rev
 
 `packages/cli/e2e/conformance` runs the real command over a table of pinned specs, against
 recorded packuments rather than a network, and records what each run produced: the requests it
-made, the printed summary, `--json`, and every file in the output tree. `pnpm verify` runs it;
+made, the printed summary, `--json`, and every file in the output tree. `pnpm run verify` runs it;
 `pnpm exec turbo run conformance` runs it alone.
 
 **A snapshot that moves unasked is a defect, not a stale fixture.** Whatever changed, changed what
@@ -118,11 +118,11 @@ exactly the thing the suite is for.
 
 **Which rule applies depends on which recording differs.** Each snapshot records four things:
 
-| Recorded                                                    | Rule                                                                                                                |
-| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `tree`: every file written, `bundle-manifest.json` included | **Frozen.** A difference means the change is wrong, unless the change exists to make it                             |
-| `requests`: every URL fetched, and how often                | **Approved.** The merge request lists each difference and explains it, and the difference lands when it is approved |
-| `stdout` and `stderr`: the `--json` summary and the text    | **Approved,** case by case, on the same terms                                                                       |
+| Recorded                                                    | Rule                                                                                                               |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `tree`: every file written, `bundle-manifest.json` included | **Frozen.** A difference means the change is wrong, unless the change exists to make it                            |
+| `requests`: every URL fetched, and how often                | **Approved.** The pull request lists each difference and explains it, and the difference lands when it is approved |
+| `stdout` and `stderr`: the `--json` summary and the text    | **Approved,** case by case, on the same terms                                                                      |
 
 A difference in `requests`, `stdout` or `stderr` is not wrong by default and is not accepted by
 default. In `requests`, explain a change in which URLs are fetched before a change in how often.
@@ -130,7 +130,7 @@ A URL that appears, disappears or moves to another registry may be a degradation
 are not assumed better. A skipped fetch that reused the wrong package is a defect, and an
 unchanged `tree` shows that no package was swapped.
 
-An approved difference changes the lines the merge request lists and no others. The `tree` in the
+An approved difference changes the lines the pull request lists and no others. The `tree` in the
 same snapshot stays as recorded.
 
 So, for a change of that kind:
@@ -148,7 +148,7 @@ So, for a change of that kind:
 
 Whatever the change, the suite has to keep failing on: a package appearing or disappearing from a
 closure, a file missing or renamed, a wrong hash, a size reported that the file on disk does not
-have, and a file downloaded twice. Check that by mutation, in the merge request that makes the
+have, and a file downloaded twice. Check that by mutation, in the pull request that makes the
 change.
 
 **In practice this is a small edit to `e2e/conformance/describe.ts`,** and where a recorded input
@@ -163,7 +163,7 @@ involved:
   in, for a reason that has nothing to do with the change being made.
 
 Reaching for either is the mistake this section exists to prevent. If an approved change seems to
-require one, that is the point to stop and say so in the merge request.
+require one, that is the point to stop and say so in the pull request.
 
 ### PyPI fixtures
 
@@ -183,7 +183,7 @@ notice, including changes to exported symbols' doc comments, which appear in the
 reference on the site. Changes that only touch tests, notes or repository metadata need none.
 
 On `next`, describe the final change since the latest stable release under the package names
-readers install. Put the comparison version in the merge request only. Each named package
+readers install. Put the comparison version in the pull request only. Each named package
 gets the entire body. Split different audiences, include both sides of an export move and
 attribute command changes to the package installing the command. Keep shim entries specific
 to the shim. Skip intermediate states that never shipped. See the

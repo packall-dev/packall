@@ -6,6 +6,6 @@ Closes #
 
 ## Checklist
 
-- [ ] `pnpm verify` passes
+- [ ] `pnpm run verify` passes, and `pnpm run lint` prints no warnings
 - [ ] A changeset is added, or none is needed because:
 - [ ] `notes/` is updated if a requirement, decision or trap changed

@@ -16,7 +16,7 @@ npm install -g @packall/npm      # the npmb command
 npm install @packall/npm @packall/core effect   # the library
 ```
 
-This package was published as `@packall/registry-npm` up to 0.6.1. Replace `@packall/registry-npm`
+This package was published as `@packall/registry-npm` up to 0.6.2. Replace `@packall/registry-npm`
 with `@packall/npm` in imports and `package.json`. Every export of `.` and `/node` keeps its name.
 `@packall/registry-npm` re-exports this package under the old name, including its `/node` entry.
 

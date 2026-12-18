@@ -1,6 +1,6 @@
 {
 	"name": "@packall/registry-npm",
-	"version": "0.6.1",
+	"version": "0.6.2",
 	"description": "Deprecated: renamed to @packall/npm, which this package re-exports.",
 	"keywords": [
 		"deprecated",
@@ -8,12 +8,12 @@
 	],
 	"homepage": "https://www.npmjs.com/package/@packall/npm",
 	"bugs": {
-		"url": "https://gitlab.com/yl-packall/packall/-/issues"
+		"url": "https://github.com/packall-dev/packall/issues"
 	},
 	"license": "MIT",
 	"repository": {
 		"type": "git",
-		"url": "git+https://gitlab.com/yl-packall/packall.git",
+		"url": "git+https://github.com/packall-dev/packall.git",
 		"directory": "packages/registry-npm"
 	},
 	"files": [

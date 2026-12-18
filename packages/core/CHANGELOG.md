@@ -1,5 +1,11 @@
 # @packall/core
 
+## 0.6.2
+
+### Patch Changes
+
+- 6239fd4: The package's repository and issue links point to github.com/packall-dev/packall.
+
 ## 0.6.1
 
 ## 0.6.0

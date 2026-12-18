@@ -16,7 +16,7 @@ import {
 	packageDefaultsFromTree,
 	packageSlugFromFolder,
 } from "@/features/docs/versions";
-import { Gitlab } from "@/ui/components/svgs/gitlab";
+import { PreviewBanner } from "@/features/notices";
 
 /** Chrome shared by every Fumadocs layout. */
 function baseOptions(): BaseLayoutProps {
@@ -30,16 +30,8 @@ function baseOptions(): BaseLayoutProps {
 		links: [
 			{ text: "Docs", url: "/docs", active: "nested-url" },
 			{ text: "Run it", url: "/run", active: "url" },
-			// Not `githubUrl`, which Fumadocs always draws as the GitHub logo.
-			{
-				type: "icon",
-				icon: <Gitlab aria-hidden />,
-				text: "GitLab",
-				label: "packall on GitLab",
-				url: appConfig.source.url,
-				external: true,
-			},
 		],
+		githubUrl: appConfig.source.url,
 	};
 }
 
@@ -58,6 +50,7 @@ export function DocsFrame(props: PropsWithChildren<Props>) {
 
 	return (
 		<>
+			<PreviewBanner />
 			{notice && <EditionBanner notice={notice} />}
 			<DocsLayout
 				{...baseOptions()}
