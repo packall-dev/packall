@@ -1,9 +1,7 @@
 /**
- * Which preview a Vercel build is, from `VERCEL_ENV` and the branch alone.
- *
- * `channel` is `"next"` for the `next` branch, `"preview"` for any other
- * preview, and empty for production and for any build off Vercel. `revision`
- * is the commit SHA, and only on a preview.
+ * Reads only `VERCEL_ENV` and the branch. `channel` is `"next"` for the `next`
+ * branch, `"preview"` for any other preview, and empty on production and
+ * outside Vercel. `revision` is the commit SHA on a preview, otherwise empty.
  */
 export function previewDeployment(
 	vercelEnv: string | undefined,

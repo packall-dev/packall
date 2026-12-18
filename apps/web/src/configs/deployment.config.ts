@@ -1,11 +1,10 @@
 import { appConfig } from "./app.config";
 
-// Not environment variables anybody sets: `vite.config.ts` defines both from
-// `previewDeployment`.
+// Nobody sets these: `vite.config.ts` defines both from `previewDeployment`.
 const channel: string = import.meta.env.VITE_PREVIEW_CHANNEL;
 const revision: string = import.meta.env.VITE_PREVIEW_REVISION;
 
-/** A preview channel. Absent on production and on any build off Vercel. */
+/** Absent on production and on builds outside Vercel. */
 export type PreviewChannel = "next" | "preview";
 
 const previewChannel: PreviewChannel | undefined =
@@ -13,11 +12,11 @@ const previewChannel: PreviewChannel | undefined =
 
 export const deploymentConfig = {
 	previewChannel,
-	/** The full commit SHA of a preview, or empty. */
+	/** The full commit SHA on a preview, otherwise empty. */
 	revision,
-	/** Where a preview sends people back to: the stable site's home page. */
+	/** The production home page. */
 	stableUrl: `${appConfig.url}/`,
 } as const;
 
-/** A SHA cut to the seven characters GitLab shows. */
+/** The first seven characters, as GitLab shows them. */
 export const shortRevision = (sha: string): string => sha.slice(0, 7);

@@ -113,8 +113,8 @@ export default defineConfig(({ mode }) => {
 
 	const analytics = analyticsDeployment(branch, env.VERCEL === "1", env.VITE_UMAMI_WEBSITE_ID);
 
-	// `VERCEL_ENV` alone, not `environment`: an `ENV_STYLES_ENV` set to check a
-	// tint must not put a preview banner on a build.
+	// `VERCEL_ENV`, not `environment`, so setting `ENV_STYLES_ENV` to check a
+	// tint does not add a preview banner.
 	const preview = previewDeployment(
 		env.VERCEL_ENV,
 		env.VERCEL_GIT_COMMIT_REF,

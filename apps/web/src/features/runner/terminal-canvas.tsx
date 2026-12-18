@@ -35,13 +35,18 @@ export function TerminalCanvas(props: Props) {
 		 * With the minimum on the terminal, this flex item computed shorter than
 		 * its own child, and on a phone the terminal drew over the sections below
 		 * the canvas. A minimum on the flex item is one the layout has to honour.
+		 *
+		 * On a `short:` viewport the region around it has no height to fill, so
+		 * this takes its own: the viewport less the region's padding. Without
+		 * it the terminal grows with its scrollback and pushes the prompt off
+		 * the screen.
 		 */
 		<div
 			aria-hidden={isHidden}
 			className={
 				isHidden
 					? "pointer-events-none invisible absolute inset-4 max-w-4xl lg:inset-6"
-					: "flex min-h-72 w-full max-w-4xl flex-1 flex-col"
+					: "flex min-h-72 w-full max-w-4xl flex-1 flex-col short:h-[calc(100dvh-3rem)] short:flex-none"
 			}
 			inert={isHidden}
 		>

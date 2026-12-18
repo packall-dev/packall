@@ -11,9 +11,8 @@ export function MarketingLayout(props: PropsWithChildren) {
 	return (
 		<>
 			{/*
-			 * First in the tab order, ahead of a preview banner's links and the
-			 * island, and only visible once it has focus — the one control on
-			 * the page whose whole job is to skip the rest of it.
+			 * First in the tab order, ahead of the preview banner's links and the
+			 * island, and visible only on focus.
 			 */}
 			<a
 				className={
@@ -26,12 +25,12 @@ export function MarketingLayout(props: PropsWithChildren) {
 			<PreviewBanner />
 			<IslandNav />
 			{/*
-			 * One announcement in two shapes. A card in the left gutter where
-			 * the gutter is wide enough to hold it beside the 64rem column,
-			 * and a row in the page under the island otherwise, which scrolls
-			 * away with the page. The row clears the island the way every page
-			 * does, and its negative margin hands most of the page's own
-			 * clearance back.
+			 * A card in the left gutter from 1600px, where it fits beside the
+			 * 64rem column, and a row under the island below that. The row's
+			 * top padding clears the island, and its negative bottom margin
+			 * gives back most of the page's own clearance. That margin lays the
+			 * page's padding over the row, so `relative z-10` keeps the row's
+			 * link and close button clickable.
 			 */}
 			<AnnouncementNotice
 				className={"fixed top-28 left-6 z-30 hidden w-60 min-[1600px]:flex"}
@@ -39,7 +38,7 @@ export function MarketingLayout(props: PropsWithChildren) {
 			/>
 			<div
 				className={
-					"mx-auto -mb-16 w-full max-w-5xl px-6 pt-24 empty:hidden min-[1600px]:hidden"
+					"relative z-10 mx-auto -mb-16 w-full max-w-5xl px-6 pt-24 empty:hidden min-[1600px]:hidden"
 				}
 			>
 				<AnnouncementNotice variant={"row"} />

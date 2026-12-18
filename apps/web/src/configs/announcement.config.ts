@@ -1,29 +1,28 @@
-/** A calendar date, `YYYY-MM-DD`, read in the visitor's time zone. */
+/** `YYYY-MM-DD`, compared with the visitor's local date. */
 type CalendarDate = `${number}-${number}-${number}`;
 
 export type Announcement = {
-	/** Names the announcement. With `startDate`, it decides whether a dismissal still applies. */
+	/**
+	 * With `startDate`, keys the dismissal. Change either and visitors who
+	 * dismissed the announcement see it again.
+	 */
 	readonly slug: string;
-	/** The first day it shows. */
 	readonly startDate: CalendarDate;
-	/** The last day it shows. Absent, it runs until it is removed. */
+	/** The last day it shows. Without one, it shows until removed from this file. */
 	readonly endDate?: CalendarDate;
 	/** One sentence on what to try. */
 	readonly description: string;
 	readonly destination: {
-		/** An absolute `https:` URL. */
+		/** An absolute `https:` URL, or the announcement stays hidden. */
 		readonly href: string;
 		readonly label: string;
 		/**
-		 * Set once the URL has been opened signed out and shows what the
-		 * description promises. The announcement stays hidden until then.
+		 * Set after opening the URL signed out and checking that it shows what
+		 * the description promises. The announcement stays hidden until then.
 		 */
 		readonly isVerified: boolean;
 	};
 };
 
-/**
- * The one production announcement, or none. Shown only on deployments that are
- * not previews, and only between its dates.
- */
+/** Shown on production only, between its dates. */
 export const announcement: Announcement | undefined = undefined;

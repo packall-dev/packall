@@ -11,6 +11,12 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
+ * A viewport too short to pin the runner's header, command and run bar around
+ * a terminal: a phone held sideways, or a desktop window at high zoom.
+ */
+@custom-variant short (@media (max-height: 32rem));
+
+/*
  * A terminal is monospaced and high-contrast because of what it does. It is not
  * necessarily *dark*: plenty of people have worked in a light one for thirty
  * years, and the page has a theme toggle, so the identity has to survive both.
@@ -437,4 +443,19 @@ file-tree-container {
 		color: var(--terminal-ink);
 		transition: none;
 	}
+}
+
+/*
+ * Fumadocs positions these from the top of the viewport and allows only for its
+ * own banner, so each also clears the visible part of the preview banner.
+ * Unlayered, so they override the Fumadocs utilities that set the same
+ * properties.
+ */
+[data-sidebar-panel] {
+	top: calc(--spacing(4) + var(--fd-docs-row-3) + var(--preview-banner-offset, 0px));
+}
+
+[data-sidebar-placeholder],
+#nd-toc {
+	height: calc(var(--fd-docs-height) - var(--fd-docs-row-1) - var(--preview-banner-offset, 0px));
 }

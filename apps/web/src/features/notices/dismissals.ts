@@ -1,14 +1,11 @@
 const DISMISSED = "dismissed";
 
-/** Dismissals this page has seen, for when no storage accepts a write. */
+/** Holds dismissals for this page when neither storage accepts the write. */
 const remembered = new Set<string>();
 
 const listeners = new Set<() => void>();
 
-/**
- * One of the browser's stores, or `undefined` where reading it throws: with
- * storage blocked, the property access itself is what fails.
- */
+/** `undefined` when storage is blocked, which makes reading the property throw. */
 const store = (kind: "localStorage" | "sessionStorage"): Storage | undefined => {
 	try {
 		return window[kind];
@@ -39,8 +36,8 @@ export const isDismissed = (key: string): boolean =>
 	remembered.has(key) || read(store("localStorage"), key) || read(store("sessionStorage"), key);
 
 /**
- * Keeps the dismissal across visits where `localStorage` takes it, for the
- * session where only `sessionStorage` does, and for this page otherwise.
+ * Lasts across visits when `localStorage` accepts it, for the session when only
+ * `sessionStorage` does, and until reload otherwise.
  */
 export const dismiss = (key: string): void => {
 	remembered.add(key);
@@ -48,7 +45,7 @@ export const dismiss = (key: string): void => {
 	for (const listener of listeners) listener();
 };
 
-/** For `useSyncExternalStore`. Another tab's dismissal arrives as a `storage` event. */
+/** Also fires for another tab's dismissal, through the `storage` event. */
 export const subscribe = (listener: () => void): (() => void) => {
 	listeners.add(listener);
 	window.addEventListener("storage", listener);

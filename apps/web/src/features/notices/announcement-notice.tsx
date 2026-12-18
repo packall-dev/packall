@@ -5,17 +5,16 @@ import { useAnnouncement } from "./use-announcement";
 
 type Props = {
 	/**
-	 * `card` sits in a page gutter and `row` runs under a header. A page offers
-	 * both and shows one by width, so its own classes go in `className`.
+	 * `card` fits a page gutter and `row` sits under a header. A layout that
+	 * renders both picks one by width, through `className`.
 	 */
 	variant: "card" | "row";
 	className?: string;
 };
 
 /**
- * Focus has to land somewhere when the control holding it disappears: on the
- * page's main landmark where there is one, and back at the top of the
- * document otherwise.
+ * Moves focus off the dismiss button before it unmounts: to the main landmark,
+ * or to the document when the page has none.
  */
 function focusAfterDismissal() {
 	const main = document.querySelector<HTMLElement>("#content, main");
@@ -27,7 +26,6 @@ function focusAfterDismissal() {
 	main.focus({ preventScroll: true });
 }
 
-/** The production announcement, dismissible, or nothing. */
 export function AnnouncementNotice(props: Props) {
 	const { variant, className } = props;
 

@@ -10,14 +10,44 @@ const previewLabels = {
 	preview: "Branch preview",
 } as const satisfies Record<PreviewChannel, string>;
 
-/** `min-h-6` keeps each link a 24px target in a line of 12px text. */
+// Inline blocks in the banner's 24px line, so each link is a 24px target and
+// every run of text, in either font, sits on one baseline.
 const linkClass =
-	"inline-flex min-h-6 items-center rounded underline underline-offset-4 hover:text-terminal-ink focus-visible:ring-2 focus-visible:ring-terminal-accent focus-visible:outline-none";
+	"inline-block rounded underline underline-offset-4 hover:text-terminal-ink focus-visible:ring-2 focus-visible:ring-terminal-accent focus-visible:outline-none";
 
 /**
- * Says that this is a preview, on every page of one, and cannot be dismissed.
- * Nothing on production or on a build off Vercel.
+ * Sets `--preview-banner-offset` to the banner's visible height, which falls to
+ * zero as it scrolls away. The docs sidebar and table of contents use it to
+ * clear the banner.
  */
+function publishOffset(banner: HTMLElement) {
+	const root = document.documentElement;
+	let frame = 0;
+	const update = () => {
+		frame = 0;
+		const offset = Math.max(0, banner.getBoundingClientRect().bottom);
+		root.style.setProperty("--preview-banner-offset", `${offset}px`);
+	};
+	const schedule = () => {
+		if (frame === 0) frame = requestAnimationFrame(update);
+	};
+	const resize = new ResizeObserver(schedule);
+
+	update();
+	resize.observe(banner);
+	window.addEventListener("scroll", schedule, { passive: true });
+	window.addEventListener("resize", schedule);
+
+	return () => {
+		cancelAnimationFrame(frame);
+		resize.disconnect();
+		window.removeEventListener("scroll", schedule);
+		window.removeEventListener("resize", schedule);
+		root.style.removeProperty("--preview-banner-offset");
+	};
+}
+
+/** Cannot be dismissed. Renders nothing on production or outside Vercel. */
 export function PreviewBanner() {
 	const { previewChannel, revision, stableUrl } = deploymentConfig;
 	if (previewChannel === undefined) return null;
@@ -27,6 +57,7 @@ export function PreviewBanner() {
 
 	return (
 		<aside
+			ref={publishOffset}
 			aria-label={"Preview deployment"}
 			className={
 				"shrink-0 border-t-2 border-b border-terminal-line border-t-terminal-warning bg-terminal-raised px-4 py-1 text-xs text-terminal-dim"
@@ -34,15 +65,20 @@ export function PreviewBanner() {
 		>
 			<div
 				className={
-					"mx-auto flex max-w-6xl flex-wrap items-center justify-center gap-x-4 gap-y-1 text-center"
+					"mx-auto flex max-w-6xl flex-wrap items-baseline justify-center gap-x-4 gap-y-1 text-center leading-6"
 				}
 			>
-				<p className={"inline-flex items-center gap-2 font-semibold text-terminal-ink"}>
-					<span aria-hidden className={"size-2 rounded-full bg-terminal-warning"} />
+				<p className={"font-semibold text-terminal-ink"}>
+					<span
+						aria-hidden
+						className={
+							"mr-2 inline-block size-2 rounded-full bg-terminal-warning align-middle"
+						}
+					/>
 					{label} · Unreleased
 					{short !== "" && (
 						<a
-							className={`font-mono font-normal text-terminal-dim ${linkClass}`}
+							className={`ml-2 font-mono font-normal text-terminal-dim ${linkClass}`}
 							href={`${appConfig.source.url}/-/commit/${revision}`}
 							rel={"noreferrer"}
 							target={"_blank"}
@@ -53,8 +89,7 @@ export function PreviewBanner() {
 						</a>
 					)}
 				</p>
-				<p>npm still installs the published version.</p>
-				<p className={"inline-flex items-center gap-4"}>
+				<p className={"inline-flex items-baseline gap-4"}>
 					<a
 						className={linkClass}
 						href={newIssueUrl({
@@ -66,8 +101,8 @@ export function PreviewBanner() {
 					>
 						Send feedback
 					</a>
-					<a className={`gap-1 ${linkClass}`} href={stableUrl}>
-						<ArrowLeft aria-hidden className={"size-3"} />
+					<a className={linkClass} href={stableUrl}>
+						<ArrowLeft aria-hidden className={"mr-1 inline size-3 align-middle"} />
 						Stable site
 					</a>
 				</p>

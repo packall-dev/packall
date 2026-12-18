@@ -56,9 +56,8 @@ export const versionLine = (
  *
  * The version is the CLI's own constant rather than a number typed here,
  * which is also why booting no longer runs `--version`: that printed the
- * same number a second time, three lines further down. A preview adds its
- * channel and revision after it, and says nothing about npm: which version npm
- * publishes is not something the branch can tell.
+ * same number a second time, three lines further down. A preview appends its
+ * channel and revision.
  */
 const BANNER: ReadonlyArray<string> = [
 	green("                    _         _ _"),

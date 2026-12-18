@@ -24,6 +24,8 @@ import {
 	calendarDate,
 	isAnnouncementActive,
 } from "../src/features/notices/announcement";
+import { msUntilTomorrow } from "../src/features/notices/today";
+import { announcementVisibility } from "../src/features/notices/use-announcement";
 import { versionLine } from "../src/features/runner/shell/session";
 
 const sha = "1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b";
@@ -211,7 +213,7 @@ describe("preview banner", () => {
 		expect.soft(markup).toContain(label);
 		expect.soft(markup).toContain(`>1a2b3c4</a>`);
 		expect.soft(markup).toContain(`/-/commit/${sha}`);
-		expect.soft(markup).toContain("npm still installs the published version.");
+		expect.soft(markup).not.toContain("npm");
 		expect.soft(markup).toContain('href="https://packall.vercel.app/"');
 		expect.soft(markup).toContain("Send feedback");
 		expect.soft(markup).not.toContain("Dismiss");
@@ -225,4 +227,115 @@ describe("preview banner", () => {
 
 it("keeps the announcement out of prerendered HTML", () => {
 	expect(renderToStaticMarkup(createElement(AnnouncementNotice, { variant: "row" }))).toBe("");
+});
+
+describe("an announcement left open", () => {
+	const page = () => {
+		const win = Object.assign(new EventTarget(), {
+			localStorage: memoryStorage(),
+			sessionStorage: memoryStorage(),
+		});
+		const doc = Object.assign(new EventTarget(), {
+			visibilityState: "visible" as DocumentVisibilityState,
+		});
+		vi.stubGlobal("window", win);
+		vi.stubGlobal("document", doc);
+		return { win, doc };
+	};
+
+	beforeEach(() => {
+		vi.useFakeTimers();
+	});
+
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	it("counts to the next local midnight", () => {
+		expect.soft(msUntilTomorrow(new Date(2026, 11, 19, 23, 59))).toBe(60_000);
+		expect.soft(msUntilTomorrow(new Date(2026, 11, 19))).toBe(24 * 60 * 60 * 1000);
+	});
+
+	it.each([
+		["appears on its start date", new Date(2026, 11, 19, 23, 59), false, true],
+		["leaves after its end date", new Date(2027, 0, 10, 23, 59), true, false],
+	])("%s at midnight", (_, start, before, after) => {
+		page();
+		vi.setSystemTime(start);
+		const { subscribe, getSnapshot } = announcementVisibility(sample);
+		const listener = vi.fn<() => void>();
+		const stop = subscribe(listener);
+		expect.soft(getSnapshot()).toBe(before);
+
+		vi.advanceTimersByTime(2 * 60 * 1000);
+		expect.soft(listener).toHaveBeenCalledOnce();
+		expect.soft(getSnapshot()).toBe(after);
+		stop();
+	});
+
+	it.each([
+		[
+			"the tab is shown again",
+			({ doc }: ReturnType<typeof page>) => {
+				doc.dispatchEvent(new Event("visibilitychange"));
+			},
+		],
+		[
+			"the page is restored",
+			({ win }: ReturnType<typeof page>) => {
+				win.dispatchEvent(new Event("pageshow"));
+			},
+		],
+	])("reads the date again when %s, with no timer or storage event", (_, resume) => {
+		const handles = page();
+		vi.setSystemTime(new Date(2026, 11, 19, 12));
+		const { subscribe, getSnapshot } = announcementVisibility(sample);
+		const listener = vi.fn<() => void>();
+		const stop = subscribe(listener);
+
+		// The device slept through midnight: the clock moved, no timer ran.
+		vi.setSystemTime(new Date(2026, 11, 21, 9));
+		resume(handles);
+		expect.soft(listener).toHaveBeenCalledOnce();
+		expect.soft(getSnapshot()).toBe(true);
+		stop();
+	});
+
+	it("ignores the tab being hidden", () => {
+		const { doc } = page();
+		vi.setSystemTime(new Date(2026, 11, 19, 12));
+		const listener = vi.fn<() => void>();
+		const stop = announcementVisibility(sample).subscribe(listener);
+		doc.visibilityState = "hidden";
+		doc.dispatchEvent(new Event("visibilitychange"));
+		expect(listener).not.toHaveBeenCalled();
+		stop();
+	});
+
+	it("clears its timer and listeners when unsubscribed", () => {
+		const { win, doc } = page();
+		vi.setSystemTime(new Date(2026, 11, 19, 12));
+		const listener = vi.fn<() => void>();
+		const stop = announcementVisibility(sample).subscribe(listener);
+		expect.soft(vi.getTimerCount()).toBe(1);
+
+		stop();
+		expect.soft(vi.getTimerCount()).toBe(0);
+		doc.dispatchEvent(new Event("visibilitychange"));
+		win.dispatchEvent(new Event("pageshow"));
+		win.dispatchEvent(new Event("storage"));
+		vi.advanceTimersByTime(3 * 24 * 60 * 60 * 1000);
+		expect.soft(listener).not.toHaveBeenCalled();
+	});
+
+	it("keeps one timer armed across days", () => {
+		page();
+		vi.setSystemTime(new Date(2026, 11, 19, 12));
+		const listener = vi.fn<() => void>();
+		const stop = announcementVisibility(sample).subscribe(listener);
+		vi.advanceTimersByTime(3 * 24 * 60 * 60 * 1000);
+		expect.soft(listener).toHaveBeenCalledTimes(3);
+		expect.soft(vi.getTimerCount()).toBe(1);
+		stop();
+	});
 });

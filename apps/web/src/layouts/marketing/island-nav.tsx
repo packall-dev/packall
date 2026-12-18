@@ -46,16 +46,20 @@ export function IslandNav() {
 	return (
 		<>
 			{/*
-			 * Sticky with no height rather than fixed, so it starts below a
-			 * preview banner and still floats over the page once that banner
-			 * has scrolled away. The island overflows the empty box, and the
-			 * page under it lays out as though the header were not there.
+			 * Sticky with zero height, not fixed, so it starts below the preview
+			 * banner and still floats over the page after the banner scrolls
+			 * away. The island overflows the empty box and takes no space in
+			 * the page's layout. `overflow-x-clip` stops an island wider than a
+			 * narrow phone from widening the page, and unlike `overflow-hidden`
+			 * it leaves the vertical overflow visible. Clipped is also out of
+			 * reach, so below 360px the island tightens its spacing to keep the
+			 * menu button on a 320px screen.
 			 */}
-			<header className={"sticky top-0 z-50 h-0"}>
+			<header className={"sticky top-0 z-50 h-0 overflow-x-clip"}>
 				<nav
 					aria-label={"Main"}
 					className={
-						"mx-auto mt-6 flex w-max items-center gap-3 rounded-full border border-terminal-line bg-terminal-surface/70 px-3 py-2 backdrop-blur-xl transition-all duration-700 ease-fluid"
+						"mx-auto mt-6 flex w-max items-center gap-3 rounded-full border border-terminal-line bg-terminal-surface/70 px-3 py-2 backdrop-blur-xl transition-all duration-700 ease-fluid max-[22.5rem]:gap-0.5 max-[22.5rem]:px-1"
 					}
 				>
 					{/*
@@ -75,7 +79,7 @@ export function IslandNav() {
 						activeOptions={{ exact: true }}
 						activeProps={{ "aria-current": "page" }}
 						className={
-							"inline-flex items-center rounded-full px-3 py-2 text-sm font-semibold text-terminal-ink transition-all duration-700 ease-fluid hover:bg-terminal-raised active:translate-y-px"
+							"inline-flex items-center rounded-full px-3 py-2 text-sm font-semibold text-terminal-ink transition-all duration-700 ease-fluid hover:bg-terminal-raised active:translate-y-px max-[22.5rem]:px-2"
 						}
 						to={"/"}
 					>
@@ -94,7 +98,7 @@ export function IslandNav() {
 					<Link
 						activeProps={{ "aria-current": "page" }}
 						className={
-							"inline-flex items-center rounded-full px-3 py-2 font-mono text-sm font-medium tracking-tight text-terminal-ink transition-all duration-700 ease-fluid hover:bg-terminal-raised active:translate-y-px"
+							"inline-flex items-center rounded-full px-3 py-2 font-mono text-sm font-medium tracking-tight text-terminal-ink transition-all duration-700 ease-fluid hover:bg-terminal-raised active:translate-y-px max-[22.5rem]:px-2"
 						}
 						to={"/run"}
 					>

@@ -12,7 +12,7 @@ export function Header() {
 	return (
 		<header
 			className={
-				"flex shrink-0 items-center gap-4 border-b border-terminal-line px-4 py-3 lg:px-6"
+				"sticky top-0 z-30 flex h-(--runner-header-height) shrink-0 items-center gap-4 border-b border-terminal-line bg-background px-4 lg:px-6 short:static"
 			}
 		>
 			{/*
