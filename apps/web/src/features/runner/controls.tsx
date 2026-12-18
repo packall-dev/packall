@@ -9,7 +9,6 @@ import { Input } from "@/ui/components/input";
 import { Switch } from "@/ui/components/switch";
 import { ToggleGroup, ToggleGroupItem } from "@/ui/components/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui/components/tooltip";
-import { cn } from "@/ui/lib/utils";
 import type { FlagValue } from "./command";
 import { EcosystemTag, ecosystemColor } from "./ecosystem-tag";
 import { ExperimentalMark } from "./experimental-mark";
