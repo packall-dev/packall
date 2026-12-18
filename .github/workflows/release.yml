@@ -28,6 +28,9 @@ jobs:
             github.event.workflow_run.head_branch == 'main' &&
             github.event.workflow_run.head_sha == github.sha
         runs-on: ubuntu-latest
+        # Each package's npm trusted publisher names this environment, and the environment
+        # accepts only `main`.
+        environment: npm
         permissions:
             contents: read
             # npm trusted publishing exchanges this token for a publish credential.
