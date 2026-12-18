@@ -48,9 +48,10 @@ invalid. They list the active implementation, version, aliases, flags, non-secre
 and examples. Put `--json` after `list` or `show NAME`. An unknown name exits with code 2
 and suggests registered names on stderr.
 
-`packall pack lodash` and `packall lodash` do the same work. The first command position
-reserves `pack`, `plugin` and `config`. Use `packall pack plugin`, `packall --spec=plugin` or
-`packall -- plugin` to request a package named `plugin`.
+`packall pack lodash` and `packall lodash` do the same work. Only the first command
+position reserves `pack`, `plugin` and `config`. For example, `packall lodash plugin`
+bundles both packages. To bundle `plugin` alone, use `packall -- plugin`,
+`packall --spec plugin` or the explicit `packall pack plugin`.
 
 ## Choose a default
 
