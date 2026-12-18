@@ -52,7 +52,12 @@ Done in 1s — 1 package, 25 KB downloaded.
   ./bundles/react@19.2.8.tgz  26 KB  (1 package)
 
   1 artifact in ./bundles (26 KB total)
+
+./bundles/react@19.2.8.tgz
 ```
+
+The last line is the only one on stdout: the path of each artifact the run wrote.
+Everything above it goes to stderr.
 
 By default, packall checks each tarball against the strongest supported checksum the registry
 advertised. A mismatch fails the run. If no checksum uses a supported algorithm, packall
@@ -101,14 +106,18 @@ serves them from. Here is `react-dom@19.2.8.tgz` from the run above:
 
 ```
 react-dom/-/react-dom-19.2.8.tgz
-react/-/react-19.2.8.tgz
+react/-/react-19.3.1.tgz
 scheduler/-/scheduler-0.27.0.tgz
 bundle-manifest.json
 IMPORT.md
 ```
 
-`bundle-manifest.json` lists every package with its version, the reason it is there —
-`root:react-dom@19.2.8`, `prod:scheduler@0.27.0` — and its files. Each file records its path in
+`react-dom` asks for its `react` peer as `^19.2.8`, so its bundle holds the newest matching
+`react`, even when the same run bundles `react@19.2.8` on its own.
+
+`bundle-manifest.json` lists every package with its version, the reason it is there and its
+files. A reason names the kind of edge and the package it came from: `scheduler` is there for
+`prod:react-dom@19.2.8`, and `react-dom` for `root:react-dom@19.2.8`. Each file records its path in
 the bundle, source URL, integrity string and size.
 [The manifest](/docs/guides/importing#the-manifest) shows an entry.
 `IMPORT.md` is a short crib sheet for the import step, generated with the bundle.
