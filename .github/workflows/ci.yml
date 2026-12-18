@@ -87,6 +87,7 @@ jobs:
             - uses: ./.github/actions/setup
               with:
                   node-version: ${{ matrix.node-version }}
+                  check-latest: "true"
             - run: pnpm run install-smoke
 
     # Advisory: a failure marks the job and blocks nothing.
