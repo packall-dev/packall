@@ -34,10 +34,8 @@ export type Group = ValueOf<typeof Group>;
  */
 export type GroupName = Group | (string & {});
 
-const groups: ReadonlySet<string> = new Set(Object.values(Group));
-
 /** @since next */
-export const isGroup = (name: string): name is Group => groups.has(name);
+export const isGroup = Schema.is(Schema.Enum(Group));
 
 const MAX_GROUP_LENGTH = 32;
 

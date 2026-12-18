@@ -64,7 +64,6 @@ export type FlagDescriptor = {
 	/** Placeholder shown in help, e.g. `PATH` in `--file PATH`. */
 	readonly metavar?: string | undefined;
 	readonly description: string;
-	/** A plugin's flag can name a group of its own, which is checked by `Setting.validateGroup`. */
 	readonly group: Setting.GroupName;
 	readonly type: FlagType;
 	readonly dependsOn?: FlagDependency | undefined;
