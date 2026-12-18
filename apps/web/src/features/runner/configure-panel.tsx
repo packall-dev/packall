@@ -261,7 +261,7 @@ export function ConfigurePanel() {
 					<section
 						aria-label={`${activePlugin.id} flags`}
 						className={
-							"@container min-w-0 @min-[29rem]:col-start-1 @min-[29rem]:row-start-1"
+							"@container -mt-2 min-w-0 @min-[29rem]:col-start-1 @min-[29rem]:row-start-1"
 						}
 					>
 						{activePlugin.sections.map((section) => (
@@ -299,7 +299,7 @@ function FlagSection(props: FlagSectionProps) {
 	const count = keys.filter((key) => flags.some((flag) => flag.key === key)).length;
 
 	return (
-		<div className={"not-first:mt-4"}>
+		<div className={"lg:not-first:mt-1.5"}>
 			<SectionToggle
 				controls={bodyId}
 				count={count}
@@ -308,7 +308,14 @@ function FlagSection(props: FlagSectionProps) {
 			>
 				{group}
 			</SectionToggle>
-			<div className={"*:last:border-b-0 @min-[32rem]:px-2.5"} hidden={!isOpen} id={bodyId}>
+			<div
+				className={
+					// The line runs down from the chevron. A narrow canvas has no width to spare for it.
+					"border-terminal-line *:last:border-b-0 @min-[32rem]:ml-1.5 @min-[32rem]:border-l @min-[32rem]:pl-3.5"
+				}
+				hidden={!isOpen}
+				id={bodyId}
+			>
 				{keys.map((key) => (
 					<FlagRow
 						key={key}

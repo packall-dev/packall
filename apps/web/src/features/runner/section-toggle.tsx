@@ -13,7 +13,7 @@ type Props = {
 	onToggle: () => void;
 };
 
-/** The heading of a section that collapses, a bar that toggles it wherever it is pressed. */
+/** The heading of a section that collapses, which toggles it wherever its line is pressed. */
 export function SectionToggle(props: PropsWithChildren<Props>) {
 	const { isOpen, controls, count, onToggle, children } = props;
 
@@ -24,8 +24,8 @@ export function SectionToggle(props: PropsWithChildren<Props>) {
 				aria-expanded={isOpen}
 				className={
 					// The padding makes a 44px target on a touch screen.
-					"group/section flex w-full items-baseline gap-2 rounded-t-sm border-b border-terminal-line bg-terminal-raised px-2.5 py-3.5 text-left font-mono text-xs text-terminal-ink lg:py-2 " +
-					"transition-colors outline-none hover:bg-terminal-line/60 focus-visible:ring-2 focus-visible:ring-terminal-accent focus-visible:ring-inset motion-reduce:transition-none"
+					"group/section flex w-full items-baseline gap-2 rounded-sm py-3.5 text-left font-mono text-xs text-terminal-dim lg:py-2 " +
+					"outline-none focus-visible:ring-2 focus-visible:ring-terminal-accent"
 				}
 				type={"button"}
 				onClick={onToggle}
@@ -39,21 +39,17 @@ export function SectionToggle(props: PropsWithChildren<Props>) {
 					)}
 				/>
 				<span
-					className={"min-w-0 flex-1 font-medium tracking-widest wrap-anywhere uppercase"}
+					className={
+						"min-w-0 font-semibold tracking-widest wrap-anywhere text-terminal-ink uppercase group-hover/section:text-terminal-accent"
+					}
 				>
 					{children}
 				</span>
 				<span
-					className={cn(
-						"shrink-0",
-						// Dim text is too faint on the hovered bar in the light theme.
-						count === 0
-							? "text-terminal-dim group-hover/section:text-terminal-ink"
-							: "font-medium",
-					)}
-				>
-					{`${String(count)} set`}
-				</span>
+					aria-hidden
+					className={"mx-1 h-px min-w-4 flex-1 self-center bg-terminal-line"}
+				/>
+				<span className={"shrink-0"}>{`${String(count)} set`}</span>
 			</button>
 		</h3>
 	);
