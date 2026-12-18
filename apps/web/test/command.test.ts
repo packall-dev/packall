@@ -17,10 +17,8 @@ import { describe, expect, it } from "vitest";
 import { descriptors } from "@packall/cli";
 import type { CommandState, FlagKey, FlagValues } from "../src/features/runner/command";
 import {
-	appliesIn,
 	defaultValues,
 	displayArgv,
-	ecosystemsOf,
 	flagEntries,
 	flagForBuild,
 	isEnabled,
@@ -326,50 +324,10 @@ describe("isEnabled", () => {
 	});
 });
 
-describe("ecosystemsOf", () => {
-	it.each([
-		["nothing", [], {}, ["npm"]],
-		["a bare spec", ["react"], {}, ["npm"]],
-		["a prefixed spec", ["pypi:requests==2.32.3"], {}, ["pypi"]],
-		["a mixed command", ["react", "pypi:requests==2.32.3"], {}, ["npm", "pypi"]],
-		["a bare spec under --ecosystem", ["requests==2.32.3"], { ecosystem: "pypi" }, ["pypi"]],
-		["npm's prefix under --ecosystem pypi", ["npm:react"], { ecosystem: "pypi" }, ["npm"]],
-		["--file alone", [], { ecosystem: "pypi", pypiFile: "pyproject.toml" }, ["pypi"]],
-		[
-			"--file beside a prefixed spec",
-			["pypi:requests"],
-			{ npmFile: "package.json" },
-			["pypi", "npm"],
-		],
-	] as const)("reads %s as the run does", (_case, specs, values, expected) => {
-		expect([...(ecosystemsOf(stateOf(specs, values)) ?? [])]).toEqual(expected);
-	});
-
-	it("cannot tell while a spec file is given", () => {
-		expect(ecosystemsOf(stateOf(["react"], { specFile: ["specs.txt"] }))).toBeUndefined();
-	});
-});
-
-describe("appliesIn", () => {
-	it.each([
-		["--python", descriptors.python, ["react"], false],
-		["--python", descriptors.python, ["react", "pypi:requests"], true],
-		["--no-sdist", descriptors.sdist, ["npm:react"], false],
-		["--optional", descriptors.optional, ["pypi:requests"], false],
-		["--optional", descriptors.optional, ["react"], true],
-		["--timeout", descriptors.timeout, ["pypi:requests"], true],
-	] as const)("decides whether %s acts for %j", (_flag, descriptor, specs, expected) => {
-		expect(appliesIn(descriptor, ecosystemsOf(stateOf(specs)))).toBe(expected);
-	});
-
-	it("soft-disables nothing when the form cannot tell", () => {
-		expect(appliesIn(descriptors.python, undefined)).toBe(true);
-	});
-
-	it("keeps a flag that does nothing in the command", () => {
+describe("plugin flags", () => {
+	it("qualifies a plugin flag outside the default plugin", () => {
 		const state = stateOf(["react"], { python: ["3.12"], sdist: false });
 
-		expect.soft(appliesIn(descriptors.python, ecosystemsOf(state))).toBe(false);
 		expect.soft(toArgv(state)).toEqual(["react", "--pypi:python", "3.12", "--no-pypi:sdist"]);
 		expect(setFlags(state).map(({ label }) => label)).toEqual([
 			"--pypi:python 3.12",

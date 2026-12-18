@@ -2,13 +2,7 @@ import * as Option from "effect/Option";
 
 import { bundleCommandInput, descriptors, flagDescriptors } from "@packall/cli";
 import type { FlagDescriptor } from "@packall/host/cli";
-import {
-	defaultPlugin,
-	namedEcosystem,
-	quoteArgument,
-	specArguments,
-	usedEcosystems,
-} from "@packall/host/cli";
+import { defaultPlugin, quoteArgument, specArguments } from "@packall/host/cli";
 
 const [npm, pypi] = bundleCommandInput.ecosystems;
 function inherited<Tag extends "Boolean" | "Integer">(
@@ -252,44 +246,6 @@ export const isEnabled = (descriptor: FlagDescriptor, values: FlagValues): boole
 	const current = values[controller[0]];
 	return dependency.value === undefined ? isPresent(current) : current === dependency.value;
 };
-
-/**
- * The ids of the ecosystems the command bundles from, as its run decides
- * them, or `undefined` while a `--spec-file` is given: its lines may name any
- * ecosystem, and the form does not read them.
- */
-export const ecosystemsOf = (state: CommandState): ReadonlySet<string> | undefined => {
-	const { values } = state;
-	if (values.specFile.length > 0) return undefined;
-
-	const specs = [...state.specs, ...values.spec].filter((spec) => spec.length > 0);
-	const named = specs.map((spec) => namedEcosystem(bundleCommandInput, spec));
-	if (values.npmFile) named.push(npm.id);
-	if (values.pypiFile) named.push(pypi.id);
-
-	return usedEcosystems(
-		bundleCommandInput,
-		Option.fromUndefinedOr(values.ecosystem),
-		named,
-		false,
-	);
-};
-
-/**
- * Whether a flag acts in a run that bundles from `ecosystems`. A flag one
- * ecosystem owns does nothing in a run without that ecosystem. It stays in the
- * command and the link, where the CLI accepts it.
- */
-export const appliesIn = (
-	descriptor: FlagDescriptor,
-	ecosystems: ReadonlySet<string> | undefined,
-): boolean =>
-	descriptor.name === "file" ||
-	descriptor.name.endsWith(":file") ||
-	descriptor.dependsOn?.flag === file.name ||
-	descriptor.ecosystem === undefined ||
-	ecosystems === undefined ||
-	ecosystems.has(descriptor.ecosystem);
 
 export const lockfileModesOf = (ecosystem: string | undefined): ReadonlyArray<string> => [
 	"detect",

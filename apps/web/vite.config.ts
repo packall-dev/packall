@@ -10,6 +10,7 @@ import { nitro } from "nitro/vite";
 import { defineConfig, loadEnv } from "vite";
 
 import { analyticsDeployment } from "./src/configs/analytics-deployment.ts";
+import { previewChannel } from "./src/configs/preview-channel.ts";
 import { legacyDocsPaths } from "./src/features/docs/versions.ts";
 
 /**
@@ -131,6 +132,11 @@ export default defineConfig(({ mode }) => {
 		define: {
 			"import.meta.env.VITE_ANALYTICS_ENABLED": JSON.stringify(analytics.enabled),
 			"import.meta.env.VITE_ANALYTICS_TAG": JSON.stringify(analytics.tag),
+			// `VERCEL_ENV` alone: a preview channel is a property of the deployment,
+			// not of the environment env.style tints for.
+			"import.meta.env.VITE_PREVIEW_CHANNEL": JSON.stringify(
+				previewChannel(env.VERCEL_ENV, env.VERCEL_GIT_COMMIT_REF),
+			),
 			"import.meta.env.VITE_SITE_URL": JSON.stringify(siteUrl),
 			"import.meta.env.VITE_TINTED_ICON_HREF": JSON.stringify(tinted ? tintedIconHref : ""),
 		},

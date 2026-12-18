@@ -52,7 +52,7 @@ it.each([
 ] as const)("shows the owner of --%s in both themes", (key, label, icon, color) => {
 	const html = renderToStaticMarkup(
 		<TooltipProvider>
-			<ControlRow descriptor={descriptors[key]} isDisabled={false} isInactive={false}>
+			<ControlRow descriptor={descriptors[key]} isDisabled={false}>
 				<input />
 			</ControlRow>
 		</TooltipProvider>,
@@ -101,7 +101,7 @@ it.each(["registry", "forceSpec"] as const)("describes the prefix on the --%s in
 	const descriptor = descriptors[key];
 	const html = renderToStaticMarkup(
 		<TooltipProvider>
-			<ControlRow descriptor={descriptor} isDisabled={false} isInactive={false}>
+			<ControlRow descriptor={descriptor} isDisabled={false}>
 				<FlagControl
 					descriptor={descriptor}
 					isDisabled={false}

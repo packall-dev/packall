@@ -11,6 +11,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/ui/components/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui/components/tooltip";
 import type { FlagValue } from "./command";
 import { EcosystemTag } from "./ecosystem-tag";
+import { ExperimentalMark } from "./experimental-mark";
 import { FileControl } from "./file-control";
 import { createFilePicks, mergePicks } from "./file-picks";
 import { caveatByName } from "./share";
@@ -255,7 +256,7 @@ function ChipsControl(props: ControlProps) {
 			))}
 			<Input
 				aria-description={
-					descriptor.routing === undefined ? undefined : describe(descriptor, false)
+					descriptor.routing === undefined ? undefined : describe(descriptor)
 				}
 				aria-label={`--${descriptor.name}`}
 				className={"w-28"}
@@ -350,7 +351,7 @@ function FileListControl(props: FileListProps) {
 			/>
 
 			<Button
-				aria-description={describe(descriptor, false)}
+				aria-description={describe(descriptor)}
 				disabled={isDisabled}
 				size={"sm"}
 				variant={"outline"}
@@ -397,10 +398,13 @@ export function Chip(props: ChipProps) {
 }
 
 type RowProps = {
+	/** Lets another control scroll to and focus this row. */
+	id?: string | undefined;
 	descriptor: FlagDescriptor;
 	isDisabled: boolean;
-	/** Set when the command bundles nothing from the flag's ecosystem. The control stays usable. */
-	isInactive: boolean;
+	isExperimental?: boolean | undefined;
+	/** Off where the row sits under its plugin's name, which already says who owns it. */
+	isOwnerShown?: boolean | undefined;
 	children: ReactNode;
 };
 
@@ -413,27 +417,30 @@ type RowProps = {
  * read in the terminal on the same page.
  */
 export function ControlRow(props: RowProps) {
-	const { descriptor, isDisabled, isInactive, children } = props;
+	const {
+		id,
+		descriptor,
+		isDisabled,
+		isExperimental = false,
+		isOwnerShown = true,
+		children,
+	} = props;
 
 	return (
 		<div
 			className={
-				"grid items-center gap-2 border-b border-terminal-line/40 py-2.5 sm:grid-cols-[15rem_1fr]"
+				"grid scroll-my-16 items-center gap-2 border-b border-terminal-line/40 py-2.5 " +
+				"@min-[28rem]:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] @min-[42rem]:grid-cols-[15rem_1fr]"
 			}
+			id={id}
 		>
 			{/*
 			 * The icons are inline, after the name, so that they follow the last
 			 * word of a name that wraps. As flex items beside it they sat at the
 			 * far edge of the box, which a wrapped name fills.
 			 */}
-			{/*
-			 * An inactive flag stays editable, so only its name is muted, to the
-			 * theme's readable grey. The hints beside it are what explain why.
-			 */}
-			<div className={`text-balance ${isDisabled ? "opacity-40" : ""}`}>
-				<code
-					className={`text-sm ${isInactive ? "text-terminal-dim" : "text-terminal-accent"}`}
-				>
+			<div className={`min-w-0 text-balance ${isDisabled ? "opacity-40" : ""}`}>
+				<code className={"text-sm text-terminal-accent"}>
 					<span className={"whitespace-nowrap"}>{`--${descriptor.name}`}</span>
 					{descriptor.alias === undefined ? null : (
 						<span className={"text-terminal-dim"}>
@@ -444,12 +451,13 @@ export function ControlRow(props: RowProps) {
 						</span>
 					)}
 				</code>
-				{descriptor.ecosystem !== undefined && (
+				{isOwnerShown && descriptor.ecosystem !== undefined && (
 					<EcosystemTag ecosystem={descriptor.ecosystem} />
 				)}
+				{isExperimental && <ExperimentalMark className={"ml-1.5"} />}
 				<HintIcon
 					glyph={"i"}
-					label={describe(descriptor, isInactive)}
+					label={describe(descriptor)}
 					tone={
 						"border-terminal-line text-terminal-dim " +
 						"hover:border-terminal-accent hover:text-terminal-accent"
@@ -462,7 +470,9 @@ export function ControlRow(props: RowProps) {
 					</span>
 				)}
 			</div>
-			<div className={"flex items-center"}>{children}</div>
+			<div data-control className={"flex min-w-0 flex-wrap items-center"}>
+				{children}
+			</div>
 		</div>
 	);
 }
@@ -500,27 +510,15 @@ function CaveatIcon(props: CaveatIconProps) {
 }
 
 /** The description, plus what the flag's own text cannot know. */
-const describe = (descriptor: FlagDescriptor, isInactive: boolean): string =>
+const describe = (descriptor: FlagDescriptor): string =>
 	[
 		descriptor.description,
 		...(descriptor.routing === undefined ? [] : [descriptor.routing.help]),
-		...ecosystemNote(descriptor, isInactive),
+		...(descriptor.ecosystem === undefined
+			? []
+			: [`Only applies to ${descriptor.ecosystem} packages`]),
 		...dependencyNote(descriptor),
 	].join("\n\n");
-
-const ecosystemNote = (descriptor: FlagDescriptor, isInactive: boolean): ReadonlyArray<string> => {
-	const { ecosystem, type } = descriptor;
-	if (ecosystem === undefined) return [];
-	if (!isInactive) return [`Only applies to ${ecosystem} packages`];
-
-	const note =
-		`Only applies to ${ecosystem} packages, and this command bundles none. ` +
-		"It stays in the command and the link, and changes nothing that is bundled.";
-	const namesFile = (type._tag === "File" || type._tag === "FileList") && type.mustExist;
-
-	// The parser still checks the path before any backend runs.
-	return namesFile ? [`${note} A file it names must still exist, or the run stops.`] : [note];
-};
 
 const dependencyNote = (descriptor: FlagDescriptor): ReadonlyArray<string> => {
 	const dependency = descriptor.dependsOn;

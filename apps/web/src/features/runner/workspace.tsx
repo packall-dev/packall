@@ -5,7 +5,8 @@ import { createContext, use, useEffect, useEffectEvent, useMemo, useRef, useStat
 
 import { FlagGroup } from "@packall/host/cli";
 import type { CommandState, FlagKey } from "./command";
-import { defaultValues, ecosystemsOf, setFlags, toDisplay } from "./command";
+import { defaultValues, setFlags, toDisplay } from "./command";
+import { SettingsScope } from "./settings-scope";
 import { toSearchString } from "./share";
 import { createArtifactStore } from "./shell/artifacts";
 import type { AttachedFile } from "./shell/session";
@@ -75,12 +76,7 @@ function useWorkspaceValue(
 	// and a reload is the thing that ends both.
 	const artifacts = useMemo(createArtifactStore, []);
 
-	// Which flag group the configure canvas is showing. View state rather than
-	// command state, which is why it is here and not in the URL: `validateSearch`
-	// would strip a parameter naming no flag, and rightly — a link describes a
-	// command, not which tab somebody had open. Held at this level so the choice
-	// survives a trip to the terminal and back.
-	const [group, setGroup] = useState<FlagGroup>(FlagGroup.Input);
+	const view = useConfigureView();
 
 	// Every packages input on the page. Both layouts mount one and CSS hides
 	// whichever does not fit the screen, so there are two of them in the tree.
@@ -90,7 +86,6 @@ function useWorkspaceValue(
 	const display = toDisplay(state);
 	const search = toSearchString(state);
 	const flags = setFlags(state);
-	const ecosystems = ecosystemsOf(state);
 
 	// The command, sent out as text rather than as the object it is built from:
 	// `state` is a new object every render, and an effect that depended on it
@@ -195,13 +190,28 @@ function useWorkspaceValue(
 		display,
 		search,
 		flags,
-		ecosystems,
 		hasInput,
-		group,
-		setGroup,
+		...view,
 		clear,
 		resetFlag,
 		specsInputRef,
 		focusSpecs,
 	};
+}
+
+/**
+ * What the configure canvas is showing: core flags or plugin flags, and the
+ * group or plugin within each. View state rather than command state, which is
+ * why it is here and not in the URL: `validateSearch` would strip a parameter
+ * naming no flag, and rightly — a link describes a command, not which tab
+ * somebody had open. Held by the provider so the choice survives a trip to the
+ * terminal and back.
+ */
+function useConfigureView() {
+	const [group, setGroup] = useState<FlagGroup>(FlagGroup.Input);
+	const [scope, setScope] = useState<SettingsScope>(SettingsScope.Core);
+	// Unset until chosen, which `ConfigurePanel` reads as the first plugin.
+	const [plugin, setPlugin] = useState<string | undefined>(undefined);
+
+	return { group, setGroup, scope, setScope, plugin, setPlugin };
 }
