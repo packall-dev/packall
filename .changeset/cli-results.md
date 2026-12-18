@@ -10,8 +10,9 @@ artifact it created or replaced, in the order the summary lists them, and keeps 
 to stdout without `--json`, so a script that captures stdout now receives the paths.
 
 A command line that cannot start a run exits `2`: an unknown flag or command, a bad flag value, a
-spec that does not parse, nothing to bundle, or a missing or ambiguous lockfile. Earlier releases
-exited `1` for these. Every other failure still exits `1`.
+configuration file that cannot be found, read or validated, a spec that does not parse, nothing to
+bundle, or a missing or ambiguous lockfile. Earlier releases exited `1` for these. Every other
+failure still exits `1`, and a run cancelled at a question exits `130`.
 
 A failed `packall`, `npmb` or `pypib` run under `--json` writes one line of JSON as the last
 line of stderr, and still nothing to stdout. The line holds `ok: false`, an `error` with a

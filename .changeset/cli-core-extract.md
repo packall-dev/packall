@@ -5,8 +5,8 @@
 **Breaking for library consumers.** `@packall/cli` exports `bundleCommandInput`, `bundleCommand`,
 `descriptors`, `flagDescriptors` and `cli`. Replace `VERSION` with `bundleCommandInput.toolVersion`.
 Run `cli` to read arguments from `Stdio`, or call `runCommand(bundleCommand, argv)` from
-`@packall/host/cli` for explicit arguments. Calling Effect's `Command.run` or `Command.runWith`
-directly bypasses the wizard checks.
+`@packall/host/cli` for explicit arguments. Both apply the same wizard checks as the installed
+command. Calling Effect's `Command.run` or `Command.runWith` directly bypasses them.
 
 Import the shared helpers, including `Config`, `collectInput`, `announcePlatform`,
 `ProgressRenderer`, `toText` and `toJson`, from `@packall/host/cli`.
