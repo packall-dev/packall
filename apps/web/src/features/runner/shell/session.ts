@@ -40,10 +40,8 @@ export type AttachedFile = {
 const RESET = "\u001bc";
 
 /**
- * The manifest the shell starts with.
- *
- * Not `package.json`: a link can name that file, and whoever opens the link has
- * to be told it is missing rather than have this one bundled in its place.
+ * Must not be `package.json`. A link can name that file, and the shell would
+ * bundle this sample instead of reporting that the file is missing.
  */
 const SAMPLE_MANIFEST = "package.web.json";
 
@@ -436,10 +434,7 @@ export const createSession = (options: SessionOptions): Session => {
 	};
 };
 
-/**
- * `history`, ours, because `just-bash` keeps none: the line editor does, for as
- * long as the tab is open.
- */
+/** Replaces the one in `just-bash`, which never sees the lines typed here. */
 const historyCommand = (lines: () => ReadonlyArray<string>): Command => ({
 	name: "history",
 	execute: (args) =>

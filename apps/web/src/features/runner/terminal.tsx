@@ -93,8 +93,8 @@ export function CommandTerminal(props: Props) {
 		if (request !== undefined) sessionRef.current?.submit(request.line);
 	}, [request, isReady]);
 
-	// `wterm` hides the textarea it types into from assistive technology, though
-	// it is the element that takes focus. The frame around it is the group.
+	// `wterm` hides its textarea from assistive technology, although the textarea
+	// takes the focus.
 	useEffect(() => {
 		const input = ref.current?.instance?.element.querySelector("textarea");
 		if (!isReady || !input) return;
@@ -104,8 +104,8 @@ export function CommandTerminal(props: Props) {
 		input.setAttribute("aria-describedby", hintId);
 	}, [ref, isReady, hintId]);
 
-	// In the capture phase, because `wterm` cancels every key on the textarea and
-	// a cancelled Tab moves nothing.
+	// Runs in the capture phase because `wterm` cancels every key on the textarea,
+	// and a cancelled Tab does not move focus.
 	function handleKeyDownCapture(event: KeyboardEvent) {
 		if (event.nativeEvent.isComposing) return;
 
@@ -127,11 +127,11 @@ export function CommandTerminal(props: Props) {
 		// collapsed, and focusing unconditionally clears a drag across the output —
 		// so copying an error out of the terminal would stop working.
 		//
-		// `className` stays the same from render to render: `wterm` adds classes of
-		// its own to this element, and React would write over them.
+		// Keep `className` constant. `wterm` adds its own classes to this element,
+		// and a new value would make React remove them.
 		//
-		// The focus outline is `!important` because `wterm`'s stylesheet sets
-		// `outline: none` outside any layer, which beats a utility.
+		// The focus outline is `!important` because `wterm` sets `outline: none`
+		// outside any CSS layer, which overrides a utility.
 		<>
 			<Terminal
 				ref={ref}

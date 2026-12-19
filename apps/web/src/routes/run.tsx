@@ -3,7 +3,6 @@ import {
 	Outlet,
 	useHydrated,
 	useNavigate,
-	useRouter,
 	useRouterState,
 } from "@tanstack/react-router";
 
@@ -11,9 +10,8 @@ import { useEffect, useEffectEvent } from "react";
 
 import { appConfig } from "@/configs/app.config";
 import {
-	addressWriteFor,
 	fromSearch,
-	onTraversal,
+	isStaleAddress,
 	toSearch,
 	useWorkspace,
 	validateSearch,
@@ -40,63 +38,19 @@ export const Route = createFileRoute("/run")({
 
 function RunRoute() {
 	const search = Route.useSearch();
-	const navigate = Route.useNavigate();
-	const { history } = useRouter();
-
-	// Which canvas is showing. Needed *here* rather than only in `Frame`
-	// because writing the command into the URL has to say where it is writing
-	// it — see below.
 	const mode = useMode();
 
-	// The page is prerendered once, with no query, so the first render in the
-	// browser has to be of an empty command whatever the link says. The `key`
-	// then starts the workspace again with the link's.
+	// The page is prerendered without a query, so the first render in the browser
+	// has to show an empty command too. The new `key` then starts the workspace
+	// again with the link's command.
 	const isHydrated = useHydrated();
 
 	return (
 		<WorkspaceProvider
 			key={isHydrated ? "link" : "prerendered"}
 			initial={isHydrated ? fromSearch(search) : undefined}
-			onChange={(state) => {
-				const write = addressWriteFor(history, state);
-				if (!isHydrated || write === undefined) return;
-
-				const next = toSearch(state);
-				const replace = write === "replace";
-
-				/*
-				 * `resetScroll: false` is what makes the URL following the
-				 * controls invisible, and it is not a preference. A router
-				 * treats a changed search as a navigation and a navigation as an
-				 * arrival, so it scrolls to the top — which meant that clicking
-				 * `--layout single`, three quarters of the way down a group of
-				 * flags, threw the page back to the category bar. The command
-				 * did not move; only its address did.
-				 *
-				 * **`to` is named, and naming it is the point.** This hook is
-				 * bound to `/run`, and a navigation that leaves `to` out
-				 * resolves against the route it was bound to — so writing the
-				 * search from here also walked the path back to the parent, and
-				 * every flag clicked on `/run/configure` put the flags away and
-				 * showed the terminal. Two calls with literal paths rather than
-				 * one with a computed one, for the same reason the two mode tabs
-				 * are written out: `to` is typed against the generated route
-				 * tree and a union does not resolve.
-				 */
-				if (mode === "configure") {
-					void navigate({
-						to: "/run/configure",
-						search: next,
-						replace,
-						resetScroll: false,
-					});
-					return;
-				}
-
-				void navigate({ to: "/run", search: next, replace, resetScroll: false });
-			}}
 		>
-			<Frame mode={mode} />
+			<Frame isHydrated={isHydrated} mode={mode} />
 		</WorkspaceProvider>
 	);
 }
@@ -116,6 +70,8 @@ const useMode = (): RunnerMode => {
 };
 
 type FrameProps = {
+	/** False until the workspace holds the command from the link. */
+	isHydrated: boolean;
 	mode: RunnerMode;
 };
 
@@ -126,15 +82,45 @@ type FrameProps = {
  * component that reads the workspace has to be under it.
  */
 function Frame(props: FrameProps) {
-	const { mode } = props;
+	const { isHydrated, mode } = props;
 
-	const { display, hasInput, restore, submit } = useWorkspace();
+	const { display, hasInput, search, specs, submit, values } = useWorkspace();
 	const navigate = useNavigate();
-	const { history } = useRouter();
+	const isStale = useRouterState({
+		select: ({ location }) => isHydrated && isStaleAddress(location, search),
+	});
 
-	const handleTraversal = useEffectEvent(restore);
+	/*
+	 * `replace`, so Back leaves the runner instead of stepping through edits.
+	 *
+	 * `resetScroll: false`, because the router scrolls to the top on every
+	 * navigation, and a click on a flag halfway down the page is one.
+	 *
+	 * `to` is named because this would otherwise resolve to the parent route and
+	 * close the flags on `/run/configure`. It is written out twice because its
+	 * type accepts a literal and not a union.
+	 */
+	const writeAddress = useEffectEvent(() => {
+		const next = toSearch({ specs, values });
 
-	useEffect(() => onTraversal(history, (command) => handleTraversal(command)), [history]);
+		if (mode === "configure") {
+			void navigate({
+				to: "/run/configure",
+				search: next,
+				replace: true,
+				resetScroll: false,
+			});
+			return;
+		}
+
+		void navigate({ to: "/run", search: next, replace: true, resetScroll: false });
+	});
+
+	// Going Back from one canvas to the other lands on an entry holding an older
+	// command, so this runs when the address changes as well as the command.
+	useEffect(() => {
+		if (isStale) writeAddress();
+	}, [isStale, search]);
 
 	/**
 	 * Run, from either canvas.

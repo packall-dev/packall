@@ -415,7 +415,8 @@ line accepts the displayed default. A terminal I/O failure exits `1`.
 **FR-17 — `--dry-run` resolves and reports without prompting or writing outputs.** ✅
 The text preview prints the command to fetch the selection when all arguments can be
 written literally for Bash, PowerShell and cmd. It preserves the selected ecosystem
-and input paths (including `--spec-file`), uses the invoked command and adds the equivalent
+and input paths (including `--spec-file`), keeps every other flag that changes the run or its
+output, uses the invoked command and adds the equivalent
 `packall` invocation for a fixed command. If an argument needs shell-specific quoting, omit the whole suggestion,
 including its companion. Tell the user to repeat the same options without `--dry-run`
 and keep the reported lockfile or `--lockfile off` when applicable. A rerun can prompt
@@ -476,9 +477,9 @@ compression: a browser has had `CompressionStream` and `DecompressionStream` for
 and Effect's `Tar` already packs every bundle on the way out — so nothing was missing but a
 command built on the right things.
 
-Escape, then Tab or Shift+Tab, moves focus out of the terminal, and the line under it says so.
-Tab alone stays with the shell, because prompts read it. Up arrow and `history` cover typed
-lines and the commands the page ran, for as long as the tab is open.
+Escape, then Tab or Shift+Tab, leaves the terminal, and the line under it says so. Tab alone
+goes to the shell, because prompts read it. Up arrow and `history` list typed lines and commands
+the page ran, until the tab closes.
 
 **FR-W4.1 — A bundle can be opened where it was written.** ✅
 `tar -tzf react-19.2.8.tgz` lists what a run put in an archive and `tar -xzf` unpacks it,
@@ -495,8 +496,9 @@ and artifacts — is not serialisable and ends with a refresh, which the page sa
 before anybody finds out by pressing F5. A link that restored artifacts would be claiming a
 run that did not happen.
 
-Back and Forward restore the command of the entry they land on. Values withheld from links
-stay as they are.
+An edit to the command replaces the current history entry, so Back leaves the canvas and does
+not step through edits. Going Back from one canvas to the other keeps the command and rewrites
+the address to match it.
 
 A parameter is validated against the flag it names, so one bad parameter costs that
 parameter rather than the command. `--registry` is withheld: a corporate
@@ -511,7 +513,7 @@ The form emits `packall`. Share `ecosystem`, `spec-file`, `python`, `platform-th
 **FR-W6 — Attached files are read in the page.** ✅
 npm and Python manifests, requirements, lockfiles, spec lists and `.npmrc` are parsed client-side. See NFR-5.
 The shell starts with a sample manifest named `package.web.json`, so a link that names
-`package.json` reports it missing until somebody attaches one.
+`package.json` reports it missing until the reader attaches one.
 
 **FR-W7 — Controls are generated from the CLI's own descriptors.** ✅
 Use the composed descriptors, including long aliases such as `--specs-file`. Dim an inactive

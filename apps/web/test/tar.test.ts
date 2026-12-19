@@ -122,6 +122,27 @@ describe("tar", () => {
 		expect.soft(await shell.fs.readdir(`${HOME}/package`)).toEqual(["index.js"]);
 	});
 
+	it("keeps a path that repeats the destination or the archive name", async () => {
+		const shell = shellWith({ [`${HOME}/out/a.txt`]: "a", [`${HOME}/other.txt`]: "b" });
+		await shell.run("tar -cf pair.tar out other.txt");
+
+		expect.soft((await shell.run("tar -xf pair.tar -C out out")).exitCode).toBe(0);
+		expect.soft(await shell.fs.exists(`${HOME}/out/out/a.txt`)).toBe(true);
+		expect.soft(await shell.fs.exists(`${HOME}/out/other.txt`)).toBe(false);
+
+		const absent = await shell.run("tar -tf pair.tar pair.tar");
+		expect.soft(absent.exitCode).toBe(2);
+		expect.soft(absent.stderr).toBe("tar: pair.tar: not found in archive\n");
+	});
+
+	it("reads an archive name that looks like a flag as a name", async () => {
+		const shell = shellWith({ [`${HOME}/note.txt`]: "note" });
+		const result = await shell.run("tar -cf -O note.txt && rm note.txt && tar -xf -O");
+
+		expect.soft(result.stdout).toBe("");
+		expect.soft(await shell.fs.readFile(`${HOME}/note.txt`)).toBe("note");
+	});
+
 	// GNU tar stopped requiring `-z` long enough ago that nobody types it, and
 	// the first two bytes of the file answer the question the flag was invented
 	// to ask. So the flag is accepted and the file is believed.

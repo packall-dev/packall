@@ -208,7 +208,7 @@ const withLine = (editor: Editor, line: string, cursor: number): Editor => ({
 	cursor,
 });
 
-/** The history with `line` at its end. A repeat of the last line adds nothing to walk back through. */
+/** Skips an empty line and a repeat of the last one. */
 export const remember = (history: ReadonlyArray<string>, line: string): ReadonlyArray<string> =>
 	line.length === 0 || history.at(-1) === line ? history : [...history, line];
 

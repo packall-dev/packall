@@ -501,7 +501,7 @@ export function WorkspaceActions(props: ActionsProps) {
 				label={shareLabel[shareState]}
 				onClick={() => copy(window.location.href)}
 			/>
-			{/* A button's new label is not read out by itself. */}
+			{/* Screen readers do not announce a button's new label. */}
 			<p className={"sr-only"} role={"status"}>
 				{shareStatus[shareState]}
 			</p>

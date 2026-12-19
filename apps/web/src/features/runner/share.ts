@@ -310,22 +310,13 @@ export const fromSearch = (search: SearchValues): CommandState => {
 };
 
 /**
- * `state` with the values a link never carries taken from `current`.
- *
- * A URL says nothing about a withheld flag, so moving to another URL is no
- * reason to clear one.
+ * Always false off the runner. The reader is leaving for that page, and writing
+ * the address would bring them back.
  */
-export const keepWithheld = (state: CommandState, current: CommandState): CommandState => ({
-	...state,
-	values: {
-		...state.values,
-		...Object.fromEntries(
-			flagEntries.flatMap(([key]) =>
-				isSharedByFlag[key] ? [] : [[key, current.values[key]]],
-			),
-		),
-	},
-});
+export const isStaleAddress = (
+	location: { readonly pathname: string; readonly searchStr: string },
+	search: string,
+): boolean => /^\/run(?:\/|$)/.test(location.pathname) && location.searchStr !== search;
 
 /**
  * `validateSearch`, as the route wants it.

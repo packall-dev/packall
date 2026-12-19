@@ -2852,6 +2852,34 @@ describe("host routing and configuration", () => {
 		expect(line).toContain("--experimental pypi");
 		expect(line).toContain("--experimental-strict");
 	});
+	it("replays the flags that tune the run and its output", async () => {
+		const flags = [
+			"--save-config ./saved.json",
+			"--layout-threshold 5",
+			"--timeout 10000",
+			"--retries 0",
+			"--concurrency 4",
+			"--print-absolute-path",
+			"--quiet",
+			"--interactive",
+			"--non-interactive",
+			"--accessible",
+			"--no-color",
+			"--yes",
+		];
+		const { line, again } = await replay(["ms", ...flags.flatMap((flag) => flag.split(" "))]);
+		for (const flag of flags) expect.soft(line).toContain(flag);
+		expect(again.stderr).toContain(line);
+	});
+	it("repeats the same flags in the packall line beside a fixed command's", async () => {
+		const { stderr } = await runAsTyped(npmbCommand, ["ms", "--timeout", "30000", "--dry-run"]);
+		expect.soft(stderr).toMatch(/^    npmb ms@latest --timeout 30000$/m);
+		expect.soft(stderr).toMatch(/^    packall --ecosystem npm ms@latest --timeout 30000$/m);
+	});
+	it("leaves out flags the run was not given", async () => {
+		const { line } = await replay(["ms"]);
+		expect(line).toBe("ms@latest");
+	});
 	it("withholds a replacement command for a masked selector", async () => {
 		const result = await runAsTyped(bundleCommand, [
 			"--experimental",

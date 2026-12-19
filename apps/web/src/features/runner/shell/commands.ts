@@ -538,23 +538,12 @@ const downloadCommand = (options: CommandOptions): Command => ({
 const tarCommand = (): Command => ({
 	name: TAR,
 	execute: async (args, context) => {
-		// `-xzf` is one argument and three flags, which is how the command is
-		// typed and how nobody types `-x -z -f`.
-		const flags = new Set(
-			args.flatMap((argument) =>
-				argument.startsWith("-") ? Array.from(argument.slice(1)) : [],
-			),
-		);
-		const archive = valueOf(args, "f");
-		const into = valueOf(args, "C");
+		const { flags, archive, into, named } = tarArguments(args);
 
 		const modes = ["c", "t", "x"].filter((mode) => flags.has(mode));
 		if (modes.length !== 1 || archive === undefined) return tarUsage();
 
 		const [mode] = modes;
-		const named = args.filter(
-			(argument) => !argument.startsWith("-") && argument !== archive && argument !== into,
-		);
 		const target = context.fs.resolvePath(context.cwd, archive);
 		const destination = context.fs.resolvePath(context.cwd, into ?? ".");
 
@@ -666,7 +655,7 @@ const isPickedBy = (entry: TarEntry, path: string) => {
 	return entry.path === picked || entry.path.startsWith(`${picked}/`);
 };
 
-/** The entries `named` picks, where a directory picks everything under it, or all of them. */
+/** A directory picks everything under it. With no path, every entry is picked. */
 const selectEntries = (entries: ReadonlyArray<TarEntry>, named: ReadonlyArray<string>) => {
 	if (named.length === 0) return { entries, missing: [] };
 
@@ -676,7 +665,7 @@ const selectEntries = (entries: ReadonlyArray<TarEntry>, named: ReadonlyArray<st
 	};
 };
 
-/** Bytes as `stdoutKind: "bytes"` wants them, one character each. */
+/** `stdoutKind: "bytes"` takes one character for each byte. */
 const byteString = (bytes: Uint8Array): string =>
 	Array.from(bytes, (byte) => String.fromCharCode(byte)).join("");
 
@@ -692,16 +681,28 @@ const tarUsage = (): ExecResult => ({
 });
 
 /**
- * The argument a bundled flag takes, which is the next one along.
- *
- * `-czf out.tgz` puts `f` last precisely so that the file follows the whole
- * cluster, which is why this looks for the flag's *cluster* rather than for an
- * argument equal to `-f`.
+ * `-xzf` is one argument and three flags. `f` and `C` take the next argument
+ * when they come last. That argument is a value even if it starts with `-`, and
+ * the same text later is a path.
  */
-const valueOf = (args: ReadonlyArray<string>, flag: string): string | undefined => {
-	const at = args.findIndex((argument) => argument.startsWith("-") && argument.endsWith(flag));
+const tarArguments = (args: ReadonlyArray<string>) => {
+	const flags = new Set<string>();
+	const values = new Map<string, string>();
+	const named: string[] = [];
+	let expecting: string | undefined;
 
-	return at === -1 ? undefined : args.at(at + 1);
+	for (const argument of args) {
+		if (expecting !== undefined) {
+			values.set(expecting, argument);
+			expecting = undefined;
+		} else if (argument.startsWith("-")) {
+			for (const flag of argument.slice(1)) flags.add(flag);
+			const last = argument.at(-1);
+			if (last === "f" || last === "C") expecting = last;
+		} else named.push(argument);
+	}
+
+	return { flags, archive: values.get("f"), into: values.get("C"), named };
 };
 
 /**
