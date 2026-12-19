@@ -87,6 +87,41 @@ describe("tar", () => {
 		expect(result.stdout).toContain("module.exports=1;");
 	});
 
+	it.each([
+		["package/index.js", "module.exports=1;\n"],
+		["package/", '{"name":"is-odd"}\n\n\nmodule.exports=1;\n'],
+		["", '{"name":"is-odd"}\n\n\nmodule.exports=1;\n'],
+	])("prints %j with -O and writes nothing", async (path, expected) => {
+		const shell = shellWith({ [`${HOME}/bundle.tgz`]: bundle });
+		const result = await shell.run(`tar -xzOf bundle.tgz ${path}`);
+
+		expect.soft(result.stdout).toBe(expected);
+		expect.soft(result.exitCode).toBe(0);
+		expect.soft(await shell.fs.readdir(HOME)).toEqual(["bundle.tgz"]);
+	});
+
+	it("keeps the bytes of a file printed with -O", async () => {
+		const shell = shellWith({ [`${HOME}/note.txt`]: "café ✓" });
+		const result = await shell.run(
+			"tar -cf a.tar note.txt && tar -xOf a.tar > copy.txt; tar -xOf a.tar",
+		);
+
+		expect.soft(await shell.fs.readFile(`${HOME}/copy.txt`)).toBe("café ✓");
+		expect.soft(result.stdout).toBe("café ✓");
+	});
+
+	it("extracts only the entries it is given", async () => {
+		const shell = shellWith({ [`${HOME}/bundle.tgz`]: bundle });
+
+		expect.soft((await shell.run("tar -xzf bundle.tgz package/index.js")).exitCode).toBe(0);
+		expect.soft(await shell.fs.readdir(`${HOME}/package`)).toEqual(["index.js"]);
+
+		const missing = await shell.run("tar -xzf bundle.tgz nope.txt package/package.json");
+		expect.soft(missing.exitCode).toBe(2);
+		expect.soft(missing.stderr).toBe("tar: nope.txt: not found in archive\n");
+		expect.soft(await shell.fs.readdir(`${HOME}/package`)).toEqual(["index.js"]);
+	});
+
 	// GNU tar stopped requiring `-z` long enough ago that nobody types it, and
 	// the first two bytes of the file answer the question the flag was invented
 	// to ask. So the flag is accepted and the file is believed.

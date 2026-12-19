@@ -2,12 +2,13 @@ import { useForm, useSelector } from "@tanstack/react-form";
 
 import type { PropsWithChildren } from "react";
 import { createContext, use, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 
 import { Setting } from "@packall/plugin";
 import type { CommandState, FlagKey } from "./command";
 import { defaultValues, setFlags, toDisplay } from "./command";
 import { SettingsScope } from "./settings-scope";
-import { toSearchString } from "./share";
+import { keepWithheld, toSearchString } from "./share";
 import { createArtifactStore } from "./shell/artifacts";
 import type { AttachedFile } from "./shell/session";
 import type { RunRequest } from "./terminal";
@@ -55,9 +56,13 @@ export function useWorkspace(): Workspace {
 }
 
 function useWorkspaceValue(
-	initial: CommandState | undefined,
+	opening: CommandState | undefined,
 	onChange: ((state: CommandState) => void) | undefined,
 ) {
+	// Read once. The URL follows the command from here on, and `restore` is how
+	// it comes back the other way.
+	const [initial] = useState(opening);
+
 	// Empty, and it is a deliberate blank — until a link says otherwise. A
 	// prefilled `react@18.2.0` makes the page look like a demo of itself: the
 	// command is already written, so the first thing anybody does is run
@@ -134,6 +139,23 @@ function useWorkspaceValue(
 	}
 
 	/**
+	 * Takes the command of the history entry Back or Forward landed on.
+	 *
+	 * `flushSync` so the packages and the flags change in one render. They live
+	 * in two stores, and a render holding one without the other is a third
+	 * command, which the effect above would push over the Forward entries.
+	 */
+	function restore(next: CommandState) {
+		const restored = keepWithheld(next, state);
+		if (toSearchString(restored) === search) return;
+
+		flushSync(() => {
+			setSpecs(restored.specs);
+			form.reset(restored.values, { keepDefaultValues: true });
+		});
+	}
+
+	/**
 	 * One flag back to its default, which is what removing its chip means.
 	 *
 	 * The default rather than empty: a flag's absence and a flag set to nothing
@@ -193,6 +215,7 @@ function useWorkspaceValue(
 		hasInput,
 		...view,
 		clear,
+		restore,
 		resetFlag,
 		specsInputRef,
 		focusSpecs,

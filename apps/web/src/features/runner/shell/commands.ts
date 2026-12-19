@@ -115,7 +115,6 @@ const BASH_COMMANDS = [
 	"printenv",
 	"alias",
 	"unalias",
-	"history",
 	"which",
 	"help",
 	"true",
@@ -517,8 +516,9 @@ const downloadCommand = (options: CommandOptions): Command => ({
 });
 
 /**
- * `tar -c|-t|-x [-z] -f <archive> [-C <dir>] [<path>…]` — the bundle format,
- * opened where it was written.
+ * `tar -c|-t|-x [-z] [-O] -f <archive> [-C <dir>] [<path>…]` — the bundle
+ * format, opened where it was written. Paths pick the entries to list or
+ * extract, and `-O` prints them instead of writing files.
  *
  * **Gzip is detected rather than declared** when reading. `-z` is accepted and
  * ignored on `-t` and `-x`, because the first two bytes of the file answer the
@@ -552,14 +552,13 @@ const tarCommand = (): Command => ({
 		if (modes.length !== 1 || archive === undefined) return tarUsage();
 
 		const [mode] = modes;
+		const named = args.filter(
+			(argument) => !argument.startsWith("-") && argument !== archive && argument !== into,
+		);
 		const target = context.fs.resolvePath(context.cwd, archive);
 		const destination = context.fs.resolvePath(context.cwd, into ?? ".");
 
 		if (mode === "c") {
-			const named = args.filter(
-				(argument) =>
-					!argument.startsWith("-") && argument !== archive && argument !== into,
-			);
 			if (named.length === 0) return tarUsage();
 
 			const gathered = await Promise.all(
@@ -598,11 +597,11 @@ const tarCommand = (): Command => ({
 			return { stdout: "", stderr: `${TAR}: ${archive}: cannot open\n`, exitCode: 2 };
 		}
 
-		const entries = await readTar(await context.fs.readFileBuffer(target)).catch(
+		const found = await readTar(await context.fs.readFileBuffer(target)).catch(
 			(cause: unknown) => (cause instanceof Error ? cause : new Error(String(cause))),
 		);
 
-		if (entries instanceof Error) {
+		if (found instanceof Error) {
 			return {
 				stdout: "",
 				stderr: `${TAR}: ${archive}: does not look like a tar archive\n`,
@@ -610,9 +609,27 @@ const tarCommand = (): Command => ({
 			};
 		}
 
+		const { entries, missing } = selectEntries(found, named);
+		if (missing.length > 0) {
+			return {
+				stdout: "",
+				stderr: missing.map((path) => `${TAR}: ${path}: not found in archive\n`).join(""),
+				exitCode: 2,
+			};
+		}
+
 		if (mode === "t") {
 			return {
 				stdout: entries.map((entry) => `${entry.path}\n`).join(""),
+				stderr: "",
+				exitCode: 0,
+			};
+		}
+
+		if (flags.has("O")) {
+			return {
+				stdout: entries.map((entry) => byteString(entry.bytes)).join(""),
+				stdoutKind: "bytes",
 				stderr: "",
 				exitCode: 0,
 			};
@@ -644,6 +661,25 @@ const tarCommand = (): Command => ({
 	},
 });
 
+const isPickedBy = (entry: TarEntry, path: string) => {
+	const picked = path.replace(/\/+$/, "");
+	return entry.path === picked || entry.path.startsWith(`${picked}/`);
+};
+
+/** The entries `named` picks, where a directory picks everything under it, or all of them. */
+const selectEntries = (entries: ReadonlyArray<TarEntry>, named: ReadonlyArray<string>) => {
+	if (named.length === 0) return { entries, missing: [] };
+
+	return {
+		entries: entries.filter((entry) => named.some((path) => isPickedBy(entry, path))),
+		missing: named.filter((path) => !entries.some((entry) => isPickedBy(entry, path))),
+	};
+};
+
+/** Bytes as `stdoutKind: "bytes"` wants them, one character each. */
+const byteString = (bytes: Uint8Array): string =>
+	Array.from(bytes, (byte) => String.fromCharCode(byte)).join("");
+
 /** One entry of a tarball, decided: written, made, or reported and skipped. */
 type Unpacking =
 	| { readonly entry: TarEntry; readonly target: string }
@@ -651,7 +687,7 @@ type Unpacking =
 
 const tarUsage = (): ExecResult => ({
 	stdout: "",
-	stderr: `usage: ${TAR} -c|-t|-x [-z] -f <archive> [-C <dir>] [<path>...]\n`,
+	stderr: `usage: ${TAR} -c|-t|-x [-z] [-O] -f <archive> [-C <dir>] [<path>...]\n`,
 	exitCode: 2,
 });
 

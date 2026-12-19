@@ -1,10 +1,19 @@
-import { createFileRoute, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
+import {
+	createFileRoute,
+	Outlet,
+	useHydrated,
+	useNavigate,
+	useRouter,
+	useRouterState,
+} from "@tanstack/react-router";
 
-import { useMemo } from "react";
+import { useEffect, useEffectEvent } from "react";
 
 import { appConfig } from "@/configs/app.config";
 import {
+	addressWriteFor,
 	fromSearch,
+	onTraversal,
 	toSearch,
 	useWorkspace,
 	validateSearch,
@@ -32,22 +41,28 @@ export const Route = createFileRoute("/run")({
 function RunRoute() {
 	const search = Route.useSearch();
 	const navigate = Route.useNavigate();
+	const { history } = useRouter();
 
 	// Which canvas is showing. Needed *here* rather than only in `Frame`
 	// because writing the command into the URL has to say where it is writing
 	// it — see below.
 	const mode = useMode();
 
-	// Read once, into the state the workspace opens with. Afterwards the traffic
-	// runs the other way: the workspace owns the command and the URL follows it,
-	// which is why this is not a dependency of anything that renders.
-	const initial = useMemo(() => fromSearch(search), [search]);
+	// The page is prerendered once, with no query, so the first render in the
+	// browser has to be of an empty command whatever the link says. The `key`
+	// then starts the workspace again with the link's.
+	const isHydrated = useHydrated();
 
 	return (
 		<WorkspaceProvider
-			initial={initial}
+			key={isHydrated ? "link" : "prerendered"}
+			initial={isHydrated ? fromSearch(search) : undefined}
 			onChange={(state) => {
+				const write = addressWriteFor(history, state);
+				if (!isHydrated || write === undefined) return;
+
 				const next = toSearch(state);
+				const replace = write === "replace";
 
 				/*
 				 * `resetScroll: false` is what makes the URL following the
@@ -69,11 +84,16 @@ function RunRoute() {
 				 * tree and a union does not resolve.
 				 */
 				if (mode === "configure") {
-					void navigate({ to: "/run/configure", search: next, resetScroll: false });
+					void navigate({
+						to: "/run/configure",
+						search: next,
+						replace,
+						resetScroll: false,
+					});
 					return;
 				}
 
-				void navigate({ to: "/run", search: next, resetScroll: false });
+				void navigate({ to: "/run", search: next, replace, resetScroll: false });
 			}}
 		>
 			<Frame mode={mode} />
@@ -108,8 +128,13 @@ type FrameProps = {
 function Frame(props: FrameProps) {
 	const { mode } = props;
 
-	const { display, hasInput, submit } = useWorkspace();
+	const { display, hasInput, restore, submit } = useWorkspace();
 	const navigate = useNavigate();
+	const { history } = useRouter();
+
+	const handleTraversal = useEffectEvent(restore);
+
+	useEffect(() => onTraversal(history, (command) => handleTraversal(command)), [history]);
 
 	/**
 	 * Run, from either canvas.

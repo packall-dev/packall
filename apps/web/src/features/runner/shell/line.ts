@@ -208,14 +208,13 @@ const withLine = (editor: Editor, line: string, cursor: number): Editor => ({
 	cursor,
 });
 
+/** The history with `line` at its end. A repeat of the last line adds nothing to walk back through. */
+export const remember = (history: ReadonlyArray<string>, line: string): ReadonlyArray<string> =>
+	line.length === 0 || history.at(-1) === line ? history : [...history, line];
+
 const submit = (editor: Editor): KeyResult => {
 	const line = editor.line.trim();
-
-	// A repeat of the line above adds nothing to walk back through.
-	const history =
-		line.length === 0 || editor.history.at(-1) === line
-			? editor.history
-			: [...editor.history, line];
+	const history = remember(editor.history, line);
 
 	return {
 		_tag: "Submit",

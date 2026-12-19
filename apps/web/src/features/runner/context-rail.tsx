@@ -501,6 +501,10 @@ export function WorkspaceActions(props: ActionsProps) {
 				label={shareLabel[shareState]}
 				onClick={() => copy(window.location.href)}
 			/>
+			{/* A button's new label is not read out by itself. */}
+			<p className={"sr-only"} role={"status"}>
+				{shareStatus[shareState]}
+			</p>
 
 			<ActionButton
 				icon={<RotateCcw aria-hidden className={"size-3.5"} />}
@@ -624,6 +628,12 @@ const shareLabel: Record<CopyState, string> = {
 	copied: "Link copied",
 	failed: "Copy failed",
 	idle: "Share",
+};
+
+const shareStatus: Record<CopyState, string> = {
+	copied: "Link copied to the clipboard.",
+	failed: "The link was not copied.",
+	idle: "",
 };
 
 const shareIcon: Record<CopyState, ReactNode> = {

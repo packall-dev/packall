@@ -1,4 +1,4 @@
-import type { Bash, IFileSystem } from "just-bash/browser";
+import type { Bash, Command, IFileSystem } from "just-bash/browser";
 
 import { bundleCommandInput } from "@packall/cli";
 import { deploymentConfig, shortRevision } from "@/configs/deployment.config";
@@ -11,7 +11,16 @@ import type { Artifact, ArtifactStore } from "./artifacts";
 import { bashCommands, shellCommands } from "./commands";
 import { decodeKeys } from "./keys";
 import type { Editor } from "./line";
-import { applyKey, CLEAR_LINE, emptyEditor, INTERRUPT, PROMPT, render, splitKeys } from "./line";
+import {
+	applyKey,
+	CLEAR_LINE,
+	emptyEditor,
+	INTERRUPT,
+	PROMPT,
+	remember,
+	render,
+	splitKeys,
+} from "./line";
 
 /** A file the user attached, with the absolute virtual path used on the command line. */
 export type AttachedFile = {
@@ -29,6 +38,14 @@ export type AttachedFile = {
  * a real terminal.
  */
 const RESET = "\u001bc";
+
+/**
+ * The manifest the shell starts with.
+ *
+ * Not `package.json`: a link can name that file, and whoever opens the link has
+ * to be told it is missing rather than have this one bundled in its place.
+ */
+const SAMPLE_MANIFEST = "package.web.json";
 
 /** The tool's green, for the one place a page should look like a terminal. */
 const green = (text: string): string => `\u001b[1;32m${text}\u001b[0m`;
@@ -79,7 +96,8 @@ const BANNER: ReadonlyArray<string> = [
 	"",
 	"Commands: packall, npmb, pypib, about, download <path>, tar — and a",
 	"          real bash: ls, cat, echo, mkdir, pipes and redirects all work.",
-	"Try: packall -f package.json --dry-run · ls · cat package.json | head -20",
+	`Sample: ${SAMPLE_MANIFEST}, the package.json this site is built from.`,
+	`Try: packall -f ${SAMPLE_MANIFEST} --dry-run · ls · cat ${SAMPLE_MANIFEST}`,
 	"     pypib requests==2.32.3 --dry-run",
 ];
 
@@ -204,6 +222,7 @@ export const createSession = (options: SessionOptions): Session => {
 			isPrompting = false;
 
 			say(`${editor.prompt}${line}\r\n`);
+			editor = { ...editor, history: remember(editor.history, line) };
 		}
 
 		if (bash === undefined) return;
@@ -339,11 +358,11 @@ export const createSession = (options: SessionOptions): Session => {
 					cwd: HOME,
 					// One real manifest, sitting where a manifest sits, so the
 					// first interesting command anybody could type — `packall -f
-					// package.json --dry-run` — has something to resolve without
+					// package.web.json --dry-run` — has something to resolve without
 					// them having to find a file first. It is this site's own,
 					// which is at least honest about whose dependencies they are
 					// looking at.
-					files: { [`${HOME}/package.json`]: sitePackageJson },
+					files: { [`${HOME}/${SAMPLE_MANIFEST}`]: sitePackageJson },
 					env: { HOME, TERM: "xterm-256color" },
 					// A real bundle is bigger than a shell's default idea of a
 					// filesystem, and `per-spec` is one archive per root — a
@@ -357,6 +376,7 @@ export const createSession = (options: SessionOptions): Session => {
 				});
 
 				for (const command of commands(bash.fs)) bash.registerCommand(command);
+				bash.registerCommand(historyCommand(() => editor.history));
 
 				pump();
 			})();
@@ -415,6 +435,26 @@ export const createSession = (options: SessionOptions): Session => {
 		},
 	};
 };
+
+/**
+ * `history`, ours, because `just-bash` keeps none: the line editor does, for as
+ * long as the tab is open.
+ */
+const historyCommand = (lines: () => ReadonlyArray<string>): Command => ({
+	name: "history",
+	execute: (args) =>
+		Promise.resolve(
+			args.length > 0
+				? { stdout: "", stderr: "usage: history\n", exitCode: 2 }
+				: {
+						stdout: lines()
+							.map((line, at) => `${String(at + 1).padStart(5)}  ${line}\n`)
+							.join(""),
+						stderr: "",
+						exitCode: 0,
+					},
+		),
+});
 
 /**
  * Puts the artifact list back in agreement with the filesystem.
