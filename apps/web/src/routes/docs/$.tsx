@@ -27,10 +27,12 @@ import { AnnouncementNotice } from "@/features/notices";
 import { DocsFrame } from "@/layouts/docs";
 import { markdownPath } from "@/lib/markdown";
 import { LINK_PREVIEWS_PATH, seo } from "@/lib/seo";
+import { NOT_FOUND_TITLE, NotFoundPage } from "@/pages/not-found";
 import { Badge } from "@/ui/components/badge";
 
 export const Route = createFileRoute("/docs/$")({
 	component: Page,
+	notFoundComponent: NotFoundPage,
 	loader: async ({ location }) => {
 		const data = await serverLoader({
 			data: {
@@ -53,7 +55,10 @@ export const Route = createFileRoute("/docs/$")({
 						markdownPath: markdownPath(loaderData.canonicalPath),
 					}
 				: {
-						title: `${appConfig.name} documentation`,
+						title:
+							match.status === "notFound"
+								? NOT_FOUND_TITLE
+								: `${appConfig.name} documentation`,
 						description: `Documentation for ${appConfig.name}.`,
 						path: match.pathname,
 					}),
@@ -104,7 +109,13 @@ function Content(props: ContentProps) {
 	return (
 		<DocsPage
 			tableOfContent={{ footer: feedback }}
-			tableOfContentPopover={{ footer: feedback }}
+			tableOfContentPopover={{
+				footer: feedback,
+				trigger: {
+					className:
+						"focus-visible:ring-2 focus-visible:ring-terminal-accent focus-visible:ring-inset",
+				},
+			}}
 			toc={toc}
 		>
 			<AnnouncementNotice variant={"row"} />

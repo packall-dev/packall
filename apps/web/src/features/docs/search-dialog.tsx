@@ -17,7 +17,9 @@ import {
 import type { SearchItemType } from "fumadocs-ui/components/dialog/search";
 import type { DefaultSearchDialogProps } from "fumadocs-ui/components/dialog/search-default";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
+
+import { allowFocusUntilBlur } from "@/lib/focus";
 
 /**
  * Wraps Fumadocs search dialog primitives with `<SearchDialogFooter>` nested inside
@@ -36,6 +38,7 @@ export function DocsSearchDialog(props: DefaultSearchDialogProps) {
 		...rest
 	} = props;
 	const [tag, setTag] = useState(defaultTag);
+	const openerRef = useRef<Element>(null);
 	const client = staticClient({ from: api, tag });
 	const search = useDocsSearch({ client, delayMs });
 
@@ -54,9 +57,34 @@ export function DocsSearchDialog(props: DefaultSearchDialogProps) {
 	});
 
 	return (
-		<SearchDialog {...search} {...rest}>
+		<SearchDialog
+			{...search}
+			{...rest}
+			// A chosen result moves the page, and focusing the opener would scroll it back.
+			onSelect={() => {
+				openerRef.current = null;
+			}}
+		>
 			<SearchDialogOverlay />
-			<SearchDialogContent>
+			<SearchDialogContent
+				onOpenAutoFocus={() => {
+					openerRef.current = document.activeElement;
+				}}
+				// Radix returns focus to its own trigger, and this dialog has none.
+				onCloseAutoFocus={(event) => {
+					event.preventDefault();
+					const opener = openerRef.current;
+					if (!(opener instanceof HTMLElement)) return;
+
+					opener.focus({ preventScroll: true });
+					// A control that cannot take focus is hidden, such as one in a closed sidebar.
+					if (document.activeElement === opener || opener.tabIndex >= 0) return;
+
+					// The skip link's target stopped being focusable when the dialog opened.
+					allowFocusUntilBlur(opener);
+					opener.focus({ preventScroll: true });
+				}}
+			>
 				<SearchDialogHeader>
 					<SearchDialogIcon />
 					<SearchDialogInput />

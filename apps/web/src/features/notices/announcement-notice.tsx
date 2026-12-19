@@ -1,5 +1,6 @@
 import { ArrowUpRight, X } from "lucide-react";
 
+import { allowFocusUntilBlur } from "@/lib/focus";
 import { cn } from "@/ui/lib/utils";
 import { useAnnouncement } from "./use-announcement";
 
@@ -22,7 +23,7 @@ function focusAfterDismissal() {
 		if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
 		return;
 	}
-	if (!main.hasAttribute("tabindex")) main.setAttribute("tabindex", "-1");
+	allowFocusUntilBlur(main);
 	main.focus({ preventScroll: true });
 }
 

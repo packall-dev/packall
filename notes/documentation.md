@@ -45,9 +45,13 @@ Fumadocs hide/show dropdowns natively from the active path.
 
 `apps/web/src/features/docs/versions.ts` maintains the legacy path redirects preserved from pre-versioned docs (such as `/docs/api`, `/docs/reference/cli`, `/docs/api/cli`, `/docs/changelog/web`) plus bare `/docs/<package>` redirects to the newest released version. Unqualified links outside `/docs/` are left untouched.
 
+Apart from `/docs/api`, the build prerenders each of these paths by following its redirect, so
+Vercel answers 200 with the target page and its canonical `<link>`, and the browser then replaces
+the URL.
+
 For `/docs/api`, HTTP responses render its default owner (`/docs/core/versions/<default>/integration`) with a canonical `<link>` and emit `canonicalize: true`. After hydration, browsers holding a fragment (such as `#run-the-command-itself` or `#present-the-command-surface`) redirect client-side to the CLI integration page with that fragment preserved.
 
-Search tags are `<package>/<edition>` and `<package>` for versioned pages (plus `latest` on each package's default released edition), `latest`, `<package>`, and all of that package's editions for unversioned package pages (so changelogs stay searchable in every scope), and `general` plus `latest` for general docs. General pages default to `latest`, package-root pages default to `<package>`, and versioned pages default to `<package>/<edition>`. `/api/search` attaches scope-aware breadcrumbs (such as `General`, `@packall/<package>`, and `@packall/<package> > <edition>`) so cross-scope results remain distinguishable. Static search index generation skips bare `/docs/<package>` redirect paths. `allowClear: true` and scope tags in `RootProvider` let visitors switch or clear filters to search all editions including `next`.
+Search tags are `<package>/<edition>` and `<package>` for versioned pages (plus `latest` on each package's default released edition), `latest`, `<package>`, and all of that package's editions for unversioned package pages (so changelogs stay searchable in every scope), and `general` plus `latest` for general docs. General pages default to `latest`, package-root pages default to `<package>`, and versioned pages default to `<package>/<edition>`. `/api/search` attaches scope-aware breadcrumbs (such as `General`, `@packall/<package>`, and `@packall/<package> > <edition>`) so cross-scope results remain distinguishable. The index is a static file with no extension, so `vite.config.ts` sets its content type to JSON. Static search index generation skips bare `/docs/<package>` redirect paths. `allowClear: true` and scope tags in `RootProvider` let visitors switch or clear filters to search all editions including `next`.
 
 A request whose `Accept` prefers `text/markdown` or `text/x-markdown` to HTML gets Markdown at the
 same URL, typed as the Markdown type it weighed highest, and a tie goes to Markdown. HTML takes

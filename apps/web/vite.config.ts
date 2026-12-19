@@ -194,7 +194,18 @@ export default defineConfig(({ mode }) => {
 					]),
 				],
 			}),
-			nitro({ vercel: { config: { version: 3, routes: markdownRoutes } } }),
+			nitro({
+				vercel: {
+					config: {
+						version: 3,
+						routes: markdownRoutes,
+						// A static file with no extension is otherwise served as a binary download.
+						overrides: {
+							"api/search": { contentType: "application/json; charset=utf-8" },
+						},
+					},
+				},
+			}),
 			react(),
 			babel({ presets: [reactCompilerPreset()] }),
 			tailwindcss(),

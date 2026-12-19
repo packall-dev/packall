@@ -1,5 +1,6 @@
 import type { PropsWithChildren } from "react";
 
+import { SkipLink } from "@/design/skip-link";
 import { AnnouncementNotice, PreviewBanner } from "@/features/notices";
 import { Footer } from "./footer";
 import { IslandNav } from "./island-nav";
@@ -10,18 +11,7 @@ export function MarketingLayout(props: PropsWithChildren) {
 
 	return (
 		<>
-			{/*
-			 * First in the tab order, ahead of the preview banner's links and the
-			 * island, and visible only on focus.
-			 */}
-			<a
-				className={
-					"sr-only rounded-lg bg-terminal-accent px-3 py-2 text-base font-semibold text-primary-foreground focus:not-sr-only focus:fixed focus:top-6 focus:left-6 focus:z-60"
-				}
-				href={"#content"}
-			>
-				Skip to content
-			</a>
+			<SkipLink href={"#content"} />
 			<PreviewBanner />
 			<IslandNav />
 			{/*

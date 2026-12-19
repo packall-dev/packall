@@ -54,9 +54,10 @@
 		"unicorn/prefer-node-protocol": "error",
 		"import/no-cycle": "error",
 		"import/no-default-export": "error",
-		// `_splat` is TanStack Router's name for a catch-all segment, `_tag` and
-		// `_op` are Effect's. All three are other people's vocabulary.
-		"no-underscore-dangle": ["warn", { "allow": ["_tag", "_op", "_splat"] }],
+		// `_splat` is TanStack Router's name for a catch-all segment and `_notFound`
+		// its mark on a match, `_tag` and `_op` are Effect's. All four are other
+		// people's vocabulary.
+		"no-underscore-dangle": ["warn", { "allow": ["_tag", "_op", "_splat", "_notFound"] }],
 		"promise/valid-params": "off",
 
 		// The automatic JSX runtime, so `React` does not need to be in scope.

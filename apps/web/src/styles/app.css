@@ -488,3 +488,13 @@ file-tree-container {
 #nd-toc {
 	height: calc(var(--fd-docs-height) - var(--fd-docs-row-1) - var(--preview-banner-offset, 0px));
 }
+
+/* Fumadocs' own skip link stays invisible on focus. `SkipLink` replaces it. */
+#nd-docs-layout > a[href="#nd-page"] {
+	display: none;
+}
+
+/* Keeps the title clear of the sticky bars when the skip link scrolls here. */
+#nd-page {
+	scroll-margin-top: var(--fd-docs-row-3);
+}
