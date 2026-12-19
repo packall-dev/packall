@@ -519,6 +519,12 @@ function matchesHint(value: unknown, hint: Hint): boolean {
 	);
 }
 
+function groupError(name: string, group: Field["group"]): string | undefined {
+	if (group === undefined) return undefined;
+	const problem = groupProblem(group);
+	return problem && `${problem}, in setting ${JSON.stringify(name)}`;
+}
+
 function fieldError(name: string, field: Field): string | undefined {
 	if (field.path && field.secret && field.fallback !== undefined) {
 		return `Secret path setting "${name}" cannot have a default`;
@@ -529,8 +535,7 @@ function fieldError(name: string, field: Field): string | undefined {
 	if (field.fallback !== undefined && !matchesHint(field.fallback, field.hint)) {
 		return `The default of ${JSON.stringify(name)} is not a serialized ${field.hint.type}`;
 	}
-	const problem = field.group === undefined ? undefined : groupProblem(field.group);
-	return problem && `${problem}, in setting ${JSON.stringify(name)}`;
+	return groupError(name, field.group);
 }
 
 function definitionError(fields: Fields): SettingDefinitionError | undefined {
