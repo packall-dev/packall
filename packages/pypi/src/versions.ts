@@ -273,6 +273,11 @@ const namesPrerelease = (specifier: Specifier): boolean =>
 			clause._tag === "Compared" && clause.operator !== "!=" && clause.version.is_prerelease,
 	);
 
+/** Whether a specifier asks for a prerelease by name: a clause admits them, or a `===` spells one. */
+export const asksForPrerelease = (specifier: Specifier): boolean =>
+	namesPrerelease(specifier) ||
+	specifier.some((clause) => clause._tag === "Identity" && isPrerelease(clause.text));
+
 /** Whether a specifier is one `==` or `===` without a wildcard, which PEP 592 lets take a yanked version. */
 export const pinsOneVersion = (specifier: Specifier): boolean => {
 	const [only, ...rest] = specifier;

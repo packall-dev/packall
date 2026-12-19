@@ -72,6 +72,7 @@ export const namingRegistry =
 					error.version,
 					error.available,
 					answer.registry,
+					error.stable,
 				);
 			case "NoMatchingVersionsError":
 				return new NoMatchingVersionsError(
@@ -80,6 +81,7 @@ export const namingRegistry =
 					error.available,
 					answer.registry,
 					error.environment,
+					error.stable,
 				);
 			default:
 				return error;
