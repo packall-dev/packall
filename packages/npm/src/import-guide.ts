@@ -44,6 +44,11 @@ is true when the file matched a checksum at bundle creation time.`;
 	};
 };
 
+// Without a tag npm refuses a prerelease, or a version below one already published, as when a
+// bundle holds two versions of a package. Provenance can only be generated in a CI provider, and
+// a package whose `publishConfig` asks for it is otherwise refused.
+const PUBLISH = "npm publish --tag bundled --no-provenance";
+
 const UNPACK = "    tar -xzf <this-bundle>.tgz -C ./bundle\n";
 
 function unpackLines(layout: Layout, directory?: string, fileReport?: string) {
@@ -73,7 +78,7 @@ ${unpack}    jf rt upload "${tree}/(**)" "<npm-local-repo>/{1}" --flat=false
 
 Publish each tarball individually:
 
-    find ${tree === "." ? "." : `./${tree}`} -name '*.tgz' -exec npm publish --registry <url> {} \\;`,
+    find ${tree === "." ? "." : `./${tree}`} -name '*.tgz' -exec ${PUBLISH} --registry <url> {} \\;`,
 	};
 };
 
@@ -87,7 +92,7 @@ const flatSection = (packageCount: number, prefix: string): ImportGuideSection =
 \`npm publish\` reads each package's name and version from the \`package.json\`
 inside its tarball, so neither the file names nor the order matter:
 
-    for f in ${prefix}*.tgz; do npm publish --registry <url> "$f"; done
+    for f in ${prefix}*.tgz; do ${PUBLISH} --registry <url> "$f"; done
 
 For a tree that uploads into Artifactory as it stands, use --layout dir instead.`,
 });

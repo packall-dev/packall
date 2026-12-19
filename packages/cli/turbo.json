@@ -11,7 +11,12 @@
 		},
 		"test:process": {
 			"dependsOn": ["build"],
-			"inputs": ["e2e/process.test.ts", "e2e/vitest.config.ts", "package.json"]
+			"inputs": [
+				"e2e/process.test.ts",
+				"e2e/import.test.ts",
+				"e2e/vitest.config.ts",
+				"package.json"
+			]
 		}
 	}
 }

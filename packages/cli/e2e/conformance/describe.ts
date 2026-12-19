@@ -203,9 +203,18 @@ const normalizeManifest = (manifest: BundleManifest): unknown => {
 	};
 };
 
-/** `Created 2026-09-22T10:00:00.000Z by packall 0.5.4.` — the guide's one moving line. */
-const normalizeGuide = (text: string): string =>
-	text.replace(/^Created .* by packall .*$/mu, `Created ${NOW} by packall ${TOOL}.`);
+/**
+ * `Created 2026-09-22T10:00:00.000Z by packall 0.5.4.` is the guide's one moving line. The
+ * recordings predate the flags `npm publish` is given, which `import.test.ts` runs, so a guide
+ * without them still differs.
+ */
+const normalizeGuide = (text: string): string => {
+	const command = "npm publish --tag bundled --no-provenance --registry <url>";
+	if (!text.includes(command)) throw new Error(`The import guide is missing "${command}"`);
+	return text
+		.replace(/^Created .* by packall .*$/mu, `Created ${NOW} by packall ${TOOL}.`)
+		.replace(command, "npm publish --registry <url>");
+};
 
 /** Every manifest the run wrote, loose or inside an archive, as it wrote it. */
 type Manifests = Array<BundleManifest>;

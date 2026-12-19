@@ -38,8 +38,13 @@ jf rt upload "bundle/(**)" "npm-local/{1}" --flat=false
 Replace the example registry URL with your destination and publish each tarball individually:
 
 ```bash
-find ./bundle -name '*.tgz' -exec npm publish --registry https://npm.example/ {} \;
+find ./bundle -name '*.tgz' -exec npm publish --tag bundled --no-provenance --registry https://npm.example/ {} \;
 ```
+
+`--tag bundled` lets npm accept prereleases and several versions of one package. `--no-provenance`
+lets it accept packages whose `publishConfig` asks for provenance, which npm can generate only in
+supported CI. npm prints an error for each tarball the registry refuses, but `find` still exits
+with 0, so read the output.
 
 ## PyPI
 
