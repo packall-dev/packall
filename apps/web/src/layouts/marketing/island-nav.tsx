@@ -98,6 +98,7 @@ export function IslandNav() {
 					 * site's navigation is already mono.
 					 */}
 					<Link
+						activeOptions={{ exact: true }}
 						activeProps={{ "aria-current": "page" }}
 						className={
 							"inline-flex items-center rounded-full px-3 py-2 font-mono text-sm font-medium tracking-tight text-terminal-ink transition-all duration-700 ease-fluid hover:bg-terminal-raised active:translate-y-px @max-[24.5rem]:px-2"
@@ -153,6 +154,7 @@ export function IslandNav() {
 					{destinations.map((destination) => (
 						<Link
 							key={destination.label}
+							activeOptions={{ exact: true }}
 							className={cn(
 								"text-4xl font-semibold text-terminal-ink transition-all duration-700 ease-fluid hover:text-terminal-accent focus-visible:ring-2 focus-visible:ring-terminal-accent focus-visible:outline-none md:text-5xl",
 								destination.delay,

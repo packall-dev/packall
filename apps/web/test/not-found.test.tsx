@@ -20,23 +20,27 @@ vi.mock("../src/configs/deployment.config", async (importOriginal) => ({
 
 import { NotFoundPage } from "../src/pages/not-found";
 
-it("gives a missing page the preview banner, the site navigation and ways out", () => {
+function renderAt(pathname: string) {
 	const root = createRootRoute();
 	const router = createRouter({
 		routeTree: root.addChildren([
 			createRoute({ getParentRoute: () => root, path: "docs/$" }),
 			createRoute({ getParentRoute: () => root, path: "run" }),
 		]),
-		history: createMemoryHistory({ initialEntries: ["/nope"] }),
+		history: createMemoryHistory({ initialEntries: [pathname] }),
 		isServer: true,
 	});
-	const html = renderToStaticMarkup(
+	return renderToStaticMarkup(
 		<RouterContextProvider router={router}>
 			<RootProvider search={{ enabled: false }}>
 				<NotFoundPage />
 			</RootProvider>
 		</RouterContextProvider>,
 	);
+}
+
+it("gives a missing page the preview banner, the site navigation and ways out", () => {
+	const html = renderAt("/nope");
 	const main = /<main[\s\S]*<\/main>/.exec(html)?.[0];
 
 	expect.soft(html).toContain("Next preview");
@@ -47,4 +51,8 @@ it("gives a missing page the preview banner, the site navigation and ways out", 
 	expect.soft(main).toContain('href="/"');
 	expect.soft(main).toContain('href="/docs"');
 	expect.soft(main).toContain('href="/run"');
+});
+
+it.each(["/docs/nope", "/run/nope"])("marks no link as the current page on %s", (pathname) => {
+	expect(renderAt(pathname)).not.toContain("aria-current");
 });

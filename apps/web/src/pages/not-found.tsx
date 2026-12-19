@@ -50,12 +50,17 @@ export function NotFoundPage() {
 							<Prompt>ls</Prompt>
 							<ul className={"mt-1 space-y-1"}>
 								<li>
-									<Link className={linkClassName} to={"/"}>
+									<Link
+										activeOptions={{ exact: true }}
+										className={linkClassName}
+										to={"/"}
+									>
 										home
 									</Link>
 								</li>
 								<li>
 									<Link
+										activeOptions={{ exact: true }}
 										className={linkClassName}
 										params={{ _splat: "" }}
 										to={"/docs/$"}
@@ -64,7 +69,11 @@ export function NotFoundPage() {
 									</Link>
 								</li>
 								<li>
-									<Link className={linkClassName} to={"/run"}>
+									<Link
+										activeOptions={{ exact: true }}
+										className={linkClassName}
+										to={"/run"}
+									>
 										run it in your browser
 									</Link>
 								</li>

@@ -17,6 +17,7 @@ export function Footer() {
 					<Logo />
 					<div className={"flex flex-wrap gap-6"}>
 						<Link
+							activeOptions={{ exact: true }}
 							className={
 								"transition-colors duration-700 ease-fluid hover:text-terminal-ink"
 							}
@@ -26,6 +27,7 @@ export function Footer() {
 							Docs
 						</Link>
 						<Link
+							activeOptions={{ exact: true }}
 							className={
 								"transition-colors duration-700 ease-fluid hover:text-terminal-ink"
 							}
@@ -34,6 +36,7 @@ export function Footer() {
 							Runner
 						</Link>
 						<Link
+							activeOptions={{ exact: true }}
 							className={
 								"transition-colors duration-700 ease-fluid hover:text-terminal-ink"
 							}
@@ -42,6 +45,7 @@ export function Footer() {
 							About
 						</Link>
 						<Link
+							activeOptions={{ exact: true }}
 							className={
 								"transition-colors duration-700 ease-fluid hover:text-terminal-ink"
 							}
@@ -50,6 +54,7 @@ export function Footer() {
 							Contact
 						</Link>
 						<Link
+							activeOptions={{ exact: true }}
 							className={
 								"transition-colors duration-700 ease-fluid hover:text-terminal-ink"
 							}
