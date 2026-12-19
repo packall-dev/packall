@@ -581,8 +581,9 @@ const describeField = ([name, field]: [string, Field]): Description => {
  *
  * Runs no validator. Fails when a name is neither camelCase nor kebab-case,
  * when two names read as one option, such as `retryCount` and `retry-count`,
- * or when a default does not match its hint. A path must be a string or
- * string list and cannot have a default if it is secret.
+ * when a default does not match its hint, or when {@link validateGroup}
+ * refuses a group. A path must be a string or string list and cannot have a
+ * default if it is secret.
  */
 export const describe = (
 	fields: Fields,

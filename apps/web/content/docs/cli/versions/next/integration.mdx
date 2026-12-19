@@ -169,7 +169,8 @@ A setting with no descriptor takes its group from `Setting.withGroup`. With neit
 registry setting is listed under Registry and every other setting under Other. The options
 reference lists such a setting, but Configure shows only flags with a descriptor.
 
-Groups appear in the order of their first flag. A group's name has at most 32 characters and
+The options reference lists a plugin's groups in the order its settings declare them. Configure
+can list them in a different order. A group's name has at most 32 characters and
 no space at either end, and `definePlugin` rejects a core group written in another case, such
 as `"Selection"`. `--help` lists every flag in one block, whatever its group.
 
