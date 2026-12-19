@@ -204,17 +204,40 @@ const normalizeManifest = (manifest: BundleManifest): unknown => {
 };
 
 /**
- * `Created 2026-09-22T10:00:00.000Z by packall 0.5.4.` is the guide's one moving line. The
- * recordings predate the flags `npm publish` is given, which `import.test.ts` runs, so a guide
- * without them still differs.
+ * The line that publishes a bundle's tarballs, as the guide writes it now and as the recordings
+ * hold it, for the tree layouts and for `flat`. `import.test.ts` runs the new ones.
  */
-const normalizeGuide = (text: string): string => {
-	const command = "npm publish --tag bundled --no-provenance --registry <url>";
-	if (!text.includes(command)) throw new Error(`The import guide is missing "${command}"`);
-	return text
-		.replace(/^Created .* by packall .*$/mu, `Created ${NOW} by packall ${TOOL}.`)
-		.replace(command, "npm publish --registry <url>");
+const publishLines = [
+	{
+		written: `    find ./bundle -name '*.tgz' -exec sh -c 's=0; for f do npm publish --tag bundled --no-provenance --registry <url> "$f" || s=1; done; exit $s' sh {} +`,
+		recorded: "    find ./bundle -name '*.tgz' -exec npm publish --registry <url> {} \\;",
+	},
+	{
+		written: `    (s=0; for f in ./*.tgz; do npm publish --tag bundled --no-provenance --registry <url> "$f" || s=1; done; exit $s)`,
+		recorded: '    for f in *.tgz; do npm publish --registry <url> "$f"; done',
+	},
+];
+
+/**
+ * Puts the recorded publish line back in place of the one written now, which has to be there
+ * exactly once and whole. Any other change to the guide still differs from its recording.
+ */
+const asRecordedGuide = (text: string): string => {
+	const lines = text.split("\n");
+	const published = lines.filter((line) => line.includes("npm publish "));
+	const known = publishLines.find(({ written }) => written === published[0]);
+	if (known === undefined || published.length !== 1) {
+		throw new Error(`Unexpected publish command in the import guide: ${published.join("\n")}`);
+	}
+	return lines.map((line) => (line === known.written ? known.recorded : line)).join("\n");
 };
+
+/** `Created 2026-09-22T10:00:00.000Z by packall 0.5.4.` — the guide's one moving line. */
+const normalizeGuide = (text: string): string =>
+	asRecordedGuide(text).replace(
+		/^Created .* by packall .*$/mu,
+		`Created ${NOW} by packall ${TOOL}.`,
+	);
 
 /** Every manifest the run wrote, loose or inside an archive, as it wrote it. */
 type Manifests = Array<BundleManifest>;

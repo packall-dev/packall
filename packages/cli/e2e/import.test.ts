@@ -1,13 +1,13 @@
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import { readFileSync } from "node:fs";
-import { mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { text } from "node:stream/consumers";
 
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 
 type Version = { name: string; version: string; dist: { tarball: string; integrity?: string } };
 type Packument = {
@@ -39,6 +39,8 @@ const ids = fixtures.map(({ name, version }) => `${name}@${version}`).toSorted()
 const source = new Map<string, Packument>();
 const target = new Map<string, Packument>();
 const tarballs = new Map<string, Buffer>();
+const refused = new Set<string>();
+let refuseFirst = false;
 let cwd: string;
 let origin: string;
 
@@ -69,7 +71,14 @@ const server = createServer(async (request, response) => {
 	const path = rest.join("/");
 	if (side === "file") return response.end(tarballs.get(path));
 	if (request.method === "PUT") {
-		store(JSON.parse(await text(request)));
+		const body: Publication = JSON.parse(await text(request));
+		if (refuseFirst) {
+			refuseFirst = false;
+			refused.add(`${body.name}@${Object.keys(body.versions).join()}`);
+			response.statusCode = 403;
+			return response.end("{}");
+		}
+		store(body);
 		return response.end("{}");
 	}
 	const packument = (side === "source" ? source : target).get(path);
@@ -83,7 +92,7 @@ const run = async (command: string, args: readonly string[], dir = cwd) => {
 		cwd: dir,
 		// `npm` is a `.cmd` shim on Windows, which only a shell can start.
 		shell: command === "npm" && process.platform === "win32",
-		timeout: timeoutMs / 3,
+		timeout: timeoutMs / 2,
 		env: {
 			PATH: process.env.PATH,
 			SystemRoot: process.env.SystemRoot,
@@ -165,10 +174,23 @@ afterAll(async () => {
 	await rm(cwd, { recursive: true, force: true });
 });
 
-it(
-	"imports every tarball with the guide's npm publish command, then installs from them alone",
-	async () => {
-		const bundled = await run(process.execPath, [
+// `bash` on a Windows PATH can be WSL's, which sees neither this npm nor these paths.
+const bash =
+	process.platform === "win32"
+		? join(
+				execFileSync("git", ["--exec-path"], { encoding: "utf8" }).trim(),
+				"../../../bin/bash.exe",
+			)
+		: "bash";
+
+/** Bundles the fixtures and returns the guide's command, with the directory it is run from. */
+const bundle = async (layout: "flat" | "dir", name: string) => {
+	const root = join(cwd, name);
+	const out = join(root, "bundle");
+	await mkdir(root);
+	const bundled = await run(
+		process.execPath,
+		[
 			join(import.meta.dirname, "../dist/bin/packall.js"),
 			"@acme/old",
 			"@acme/new",
@@ -176,41 +198,50 @@ it(
 			"--registry",
 			`${origin}/source/`,
 			"--layout",
-			"flat",
+			layout,
 			"--out",
 			"bundle",
-		]);
-		expect(bundled).toMatchObject({ status: 0 });
+		],
+		root,
+	);
+	expect(bundled).toMatchObject({ status: 0 });
+	const [from, to] =
+		layout === "flat"
+			? ["dep@1.0.0.tgz", "two words.tgz"]
+			: ["dep/-/dep-1.0.0.tgz", "dep/-/two words.tgz"];
+	await rename(join(out, from), join(out, to));
+	const guide = await readFile(join(out, "IMPORT.md"), "utf8");
+	const command = /^ {4}(.*npm publish.*)$/mu.exec(guide)?.[1];
+	if (command === undefined) throw new Error("Missing npm publish command");
+	return {
+		command: command.replace("<url>", `${origin}/target/`),
+		dir: layout === "flat" ? out : root,
+	};
+};
 
-		const bundle = join(cwd, "bundle");
-		const guide = await readFile(join(bundle, "IMPORT.md"), "utf8");
-		const flags = /npm publish (.*)--registry <url>/.exec(guide)?.[1];
-		if (flags === undefined) throw new Error("Missing npm publish command");
-		const files = (await readdir(bundle)).filter((name) => name.endsWith(".tgz"));
-		// Highest version first, the order in which npm would refuse the lower one.
-		for (const file of files.toSorted().toReversed()) {
-			// oxlint-disable-next-line no-await-in-loop -- Each publish is judged against the last.
-			const published = await run(
-				"npm",
-				[
-					"publish",
-					...flags.split(" ").filter(Boolean),
-					"--registry",
-					`${origin}/target/`,
-					`./${file}`,
-				],
-				bundle,
-			);
-			expect.soft(published.stderr.match(/^npm error.*/gmu), file).toBeNull();
-			expect.soft(published.status, file).toBe(0);
-		}
-		const imported = [...target.values()].flatMap(({ name, versions }) =>
+const imported = () =>
+	[...target.values()]
+		.flatMap(({ name, versions }) =>
 			Object.keys(versions).map((version) => `${name}@${version}`),
-		);
-		expect(imported.toSorted()).toEqual(ids);
+		)
+		.toSorted();
 
-		source.clear();
-		const app = join(cwd, "app");
+beforeEach(() => {
+	target.clear();
+	refused.clear();
+	refuseFirst = false;
+});
+
+it.each(["flat", "dir"] as const)(
+	"imports every tarball with the %s guide's command, then installs from them alone",
+	async (layout) => {
+		const { command, dir } = await bundle(layout, `${layout}-whole`);
+		const published = await run(bash, ["-c", command], dir);
+		expect.soft(published.stderr.match(/^npm error.*/gmu)).toBeNull();
+		expect.soft(published.status).toBe(0);
+		expect(imported()).toEqual(ids);
+
+		const app = join(cwd, `${layout}-app`);
 		await mkdir(app);
 		await writeFile(join(app, "package.json"), JSON.stringify({ private: true }));
 		const installed = await run(
@@ -225,6 +256,19 @@ it(
 			app,
 		);
 		expect(used).toEqual({ status: 0, stderr: "", stdout: "1.0.0 2.0.0\n" });
+	},
+	timeoutMs,
+);
+
+it.each(["flat", "dir"] as const)(
+	"fails the %s guide's command when the registry refuses the first tarball, and publishes the rest",
+	async (layout) => {
+		const { command, dir } = await bundle(layout, `${layout}-refused`);
+		refuseFirst = true;
+		const published = await run(bash, ["-c", command], dir);
+		expect.soft(published.status).toBe(1);
+		expect.soft(refused.size).toBe(1);
+		expect([...imported(), ...refused].toSorted()).toEqual(ids);
 	},
 	timeoutMs,
 );

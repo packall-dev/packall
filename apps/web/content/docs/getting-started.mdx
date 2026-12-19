@@ -136,7 +136,10 @@ jf rt upload "bundle/(**)" "npm-local/{1}" --flat=false
 For Verdaccio, Nexus, or any other npm registry, replace the example URL and publish each tarball.
 
 ```bash
-find ./bundle -name '*.tgz' -exec npm publish --tag bundled --no-provenance --registry https://npm.example/ {} \;
+find ./bundle -name '*.tgz' -exec sh -c '
+  s=0
+  for f do npm publish --tag bundled --no-provenance --registry https://npm.example/ "$f" || s=1; done
+  exit $s' sh {} +
 ```
 
 See [Importing a bundle](/docs/guides/importing) for the details.

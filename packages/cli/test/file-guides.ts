@@ -79,7 +79,7 @@ function checkNpm(guide: string, cwd: string, layout: Layout, files: Host.Bundle
 	expect(guide).toContain(`${tarballs.length} package tarball(s)`);
 	if (layout === Layout.Flat) {
 		const prefix =
-			/for f in (\S*)\*\.tgz; do npm publish --tag bundled --no-provenance --registry <url> "\$f"; done/.exec(
+			/\(s=0; for f in (\S*)\*\.tgz; do npm publish --tag bundled --no-provenance --registry <url> "\$f" \|\| s=1; done; exit \$s\)/.exec(
 				guide,
 			)?.[1];
 		expect(tarballs.map((file) => `${prefix}${basename(file.path)}`).toSorted()).toEqual(

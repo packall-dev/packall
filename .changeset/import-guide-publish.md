@@ -4,8 +4,13 @@
 "@packall/web": patch
 ---
 
-The `npm publish` command in `IMPORT.md` and the import guides passes `--tag bundled` and
-`--no-provenance`. Without them npm refused prereleases, the lower of two versions of one package,
-and packages whose `publishConfig` asks for provenance, and left them out of the registry. To
-complete an earlier import, run the new command over the same bundle: npm refuses the versions
-already there and adds the rest.
+The `npm publish` command in `IMPORT.md` and the import guides now imports the whole bundle, and
+exits with a nonzero status if npm failed to publish any tarball. Before, it could report success
+after leaving packages out:
+
+- With `--layout flat`, npm read most file names as package names and did not publish the files.
+- In every layout, npm refused prereleases, the lower of two versions of one package, and packages
+  whose `publishConfig` asks for provenance.
+
+To complete an earlier import, run the new command over the same bundle. npm refuses the versions
+already there, so the command fails, but it adds the rest.

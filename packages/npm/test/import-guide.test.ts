@@ -35,7 +35,7 @@ matches what Artifactory expects, so no path rewriting is needed:
 
 Publish each tarball individually:
 
-    find ./bundle -name '*.tgz' -exec npm publish --tag bundled --no-provenance --registry <url> {} \\;
+    find ./bundle -name '*.tgz' -exec sh -c 's=0; for f do npm publish --tag bundled --no-provenance --registry <url> "$f" || s=1; done; exit $s' sh {} +
 
 ## Verifying before import
 
@@ -60,7 +60,7 @@ See bundle-manifest.json for the full list with checksums.
 \`npm publish\` reads each package's name and version from the \`package.json\`
 inside its tarball, so neither the file names nor the order matter:
 
-    for f in *.tgz; do npm publish --tag bundled --no-provenance --registry <url> "$f"; done
+    (s=0; for f in ./*.tgz; do npm publish --tag bundled --no-provenance --registry <url> "$f" || s=1; done; exit $s)
 
 For a tree that uploads into Artifactory as it stands, use --layout dir instead.
 
@@ -113,7 +113,7 @@ describe("NpmEcosystem.importGuide", () => {
 
 	it("writes the flat directory's commands against the directory the bundle keeps npm's tarballs in", () => {
 		expect(npm.importGuide(Layout.Flat, 3, "npm").instructions).toContain(
-			'for f in npm/*.tgz; do npm publish --tag bundled --no-provenance --registry <url> "$f"; done',
+			'(s=0; for f in ./npm/*.tgz; do npm publish --tag bundled --no-provenance --registry <url> "$f" || s=1; done; exit $s)',
 		);
 	});
 });

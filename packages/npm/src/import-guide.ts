@@ -33,7 +33,7 @@ These counts cover the whole bundle. In ${fileReport}, \`files[].verified\`
 is true when the file matched a checksum at bundle creation time.`;
 	const files = [root, directory].filter(Boolean).join("/");
 	const section = flat
-		? flatSection(packageCount, (fromRoot ? "./" : "") + (files ? `${files}/` : ""))
+		? flatSection(packageCount, files ? `${files}/` : "")
 		: treeSection(packageCount, files || ".", unpackLines(layout, directory, fileReport));
 	const start = fromRoot
 		? `Run the npm commands from the directory containing \`${README_FILE}\`.\n\n`
@@ -47,7 +47,10 @@ is true when the file matched a checksum at bundle creation time.`;
 // Without a tag npm refuses a prerelease, or a version below one already published, as when a
 // bundle holds two versions of a package. Provenance can only be generated in a CI provider, and
 // a package whose `publishConfig` asks for it is otherwise refused.
-const PUBLISH = "npm publish --tag bundled --no-provenance";
+//
+// The loop publishes every file, then exits with 1 if npm refused any.
+const PUBLISH_EACH =
+	'do npm publish --tag bundled --no-provenance --registry <url> "$f" || s=1; done; exit $s';
 
 const UNPACK = "    tar -xzf <this-bundle>.tgz -C ./bundle\n";
 
@@ -78,10 +81,11 @@ ${unpack}    jf rt upload "${tree}/(**)" "<npm-local-repo>/{1}" --flat=false
 
 Publish each tarball individually:
 
-    find ${tree === "." ? "." : `./${tree}`} -name '*.tgz' -exec ${PUBLISH} --registry <url> {} \\;`,
+    find ${tree === "." ? "." : `./${tree}`} -name '*.tgz' -exec sh -c 's=0; for f ${PUBLISH_EACH}' sh {} +`,
 	};
 };
 
+// The command's `./` stays: npm reads a bare `react@18.3.1.tgz` as a package name, not as a file.
 const flatSection = (packageCount: number, prefix: string): ImportGuideSection => ({
 	contents: `${packageCount} package tarball(s), side by side in this one directory:
 
@@ -92,7 +96,7 @@ const flatSection = (packageCount: number, prefix: string): ImportGuideSection =
 \`npm publish\` reads each package's name and version from the \`package.json\`
 inside its tarball, so neither the file names nor the order matter:
 
-    for f in ${prefix}*.tgz; do ${PUBLISH} --registry <url> "$f"; done
+    (s=0; for f in ./${prefix}*.tgz; ${PUBLISH_EACH})
 
 For a tree that uploads into Artifactory as it stands, use --layout dir instead.`,
 });
