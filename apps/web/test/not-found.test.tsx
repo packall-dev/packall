@@ -45,6 +45,7 @@ it("gives a missing page the preview banner, the site navigation and ways out", 
 
 	expect.soft(html).toContain("Next preview");
 	expect.soft(html).toContain('aria-label="Main"');
+	expect.soft(html).toMatch(/href="\/docs\/cli\/versions\/\d+\.\d+\.\d+\/reference\/cli"/);
 	expect.soft(main).toContain("Not in this bundle</h1>");
 	expect.soft(main).toContain("page not found");
 	expect.soft(main).toContain("/nope");

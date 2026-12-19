@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 
 import { appConfig } from "@/configs/app.config";
 import { Logo } from "@/design/logo";
+import { latestCliEdition } from "@/features/docs/latest-cli";
 import { exactPath } from "@/lib/router";
 import { cn } from "@/ui/lib/utils";
 
@@ -13,7 +14,11 @@ import { cn } from "@/ui/lib/utils";
 const destinations = [
 	{ label: "Docs", splat: "", delay: "delay-100" },
 	{ label: "Getting started", splat: "getting-started", delay: "delay-150" },
-	{ label: "Every option", splat: "cli/versions/next/reference/cli", delay: "delay-200" },
+	{
+		label: "Every option",
+		splat: `cli/versions/${latestCliEdition}/reference/cli`,
+		delay: "delay-200",
+	},
 ] as const;
 
 export function IslandNav() {
