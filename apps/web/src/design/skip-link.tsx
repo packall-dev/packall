@@ -1,3 +1,5 @@
+import { allowFocusUntilBlur } from "@/lib/focus";
+
 type Props = {
 	/** The `id` of the page's content, as a fragment. */
 	href: string;
@@ -9,13 +11,7 @@ export function SkipLink(props: Props) {
 
 	function handleClick() {
 		const target = document.querySelector<HTMLElement>(href);
-		if (!target) return;
-
-		// Focusable only until focus leaves. Left focusable, it would take the focus
-		// of every click in the content, and the next Tab would start from its top.
-		target.tabIndex = -1;
-		target.style.outline = "none";
-		target.addEventListener("blur", () => target.removeAttribute("tabindex"), { once: true });
+		if (target) allowFocusUntilBlur(target);
 	}
 
 	return (

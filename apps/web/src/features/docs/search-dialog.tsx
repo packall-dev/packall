@@ -19,6 +19,8 @@ import type { DefaultSearchDialogProps } from "fumadocs-ui/components/dialog/sea
 
 import { useMemo, useRef, useState } from "react";
 
+import { allowFocusUntilBlur } from "@/lib/focus";
+
 /**
  * Wraps Fumadocs search dialog primitives with `<SearchDialogFooter>` nested inside
  * `<SearchDialogContent>`, preventing scope tags from rendering into `<body>` while closed.
@@ -71,7 +73,15 @@ export function DocsSearchDialog(props: DefaultSearchDialogProps) {
 				// Radix returns focus to its own trigger, and this dialog has none.
 				onCloseAutoFocus={(event) => {
 					event.preventDefault();
-					if (openerRef.current instanceof HTMLElement) openerRef.current.focus();
+					const opener = openerRef.current;
+					if (!(opener instanceof HTMLElement)) return;
+
+					opener.focus({ preventScroll: true });
+					if (document.activeElement === opener) return;
+
+					// The skip link's target stopped being focusable when the dialog opened.
+					allowFocusUntilBlur(opener);
+					opener.focus({ preventScroll: true });
 				}}
 			>
 				<SearchDialogHeader>

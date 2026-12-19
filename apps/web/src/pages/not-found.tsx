@@ -1,5 +1,6 @@
-import { Link, useRouterState } from "@tanstack/react-router";
+import { Link, useRouter } from "@tanstack/react-router";
 
+import { useState } from "react";
 import type { PropsWithChildren } from "react";
 
 import { Container } from "@/design/container";
@@ -9,7 +10,10 @@ const linkClassName =
 	"rounded underline underline-offset-4 hover:text-terminal-accent focus-visible:ring-2 focus-visible:ring-terminal-accent focus-visible:outline-none";
 
 export function NotFoundPage() {
-	const pathname = useRouterState({ select: (state) => state.location.pathname });
+	const router = useRouter();
+	// Kept from the first render: the router's location changes as soon as a link is
+	// followed, while this page is still showing.
+	const [pathname] = useState(() => router.state.location.pathname);
 
 	return (
 		<MarketingLayout>
