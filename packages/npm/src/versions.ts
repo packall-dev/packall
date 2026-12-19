@@ -51,7 +51,7 @@ export const selectVersions = (
 					published(),
 					undefined,
 					undefined,
-					suggestable(published(), "", selection),
+					suggestable(published(), version ?? "", selection),
 				);
 			}
 			return [version];
@@ -86,8 +86,18 @@ export const selectVersions = (
 	}
 };
 
-// A hyphen straight after a number starts a prerelease. A hyphen range, `1.0 - 2.0`, has spaces.
-const NAMES_PRERELEASE_RE = /\d-[\da-z]/i;
+/** Whether a version or a range names a prerelease. */
+const namesPrerelease = (requested: string): boolean => {
+	if (semver.validRange(requested, { loose: true }) === null) return false;
+	return new semver.Range(requested, { loose: true }).set.flat().some(
+		({ operator, semver: { prerelease }, value }) =>
+			// An empty value is the comparator that matches anything, which has no version.
+			value !== "" &&
+			prerelease.length > 0 &&
+			// semver ends `^1.0.0` at `<2.0.0-0`.
+			!(operator === "<" && prerelease.length === 1 && prerelease[0] === 0),
+	);
+};
 
 /** The stable versions, or `undefined` when the request admits prereleases. */
 const suggestable = (
@@ -95,6 +105,6 @@ const suggestable = (
 	requested: string,
 	{ includePrerelease }: VersionSelection,
 ): ReadonlyArray<string> | undefined =>
-	includePrerelease || NAMES_PRERELEASE_RE.test(requested)
+	includePrerelease || namesPrerelease(requested)
 		? undefined
 		: versions.filter((version) => semver.parse(version)?.prerelease.length === 0);

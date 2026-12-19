@@ -56,6 +56,7 @@ import {
 	asksForPrerelease,
 	compareVersions,
 	isPrerelease,
+	isVersion,
 	parseSpecifier,
 	pinsOneVersion,
 	pinsVersion,
@@ -333,7 +334,7 @@ const suggestable = (
 				);
 	return includePrerelease || asked
 		? undefined
-		: available.filter((version) => !isPrerelease(version));
+		: available.filter((version) => isVersion(version) && !isPrerelease(version));
 };
 
 /** The versions a specifier or a bare name selects among `listed`, newest first. */

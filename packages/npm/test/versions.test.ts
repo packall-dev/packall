@@ -80,7 +80,7 @@ describe("selectVersions", () => {
 
 	const mixed = {
 		name: "ms",
-		distTags: { latest: "2.1.3", nightly: "4.0.0-nightly.2" },
+		distTags: { latest: "2.1.3", gone: "4.0.0-nightly.9", lost: "2.1.9" },
 		versions: Object.fromEntries(
 			["4.0.0-nightly.2", "2.1.3", "3.0.0-canary.1", "2.1.2", "4.0.0-nightly.1"].map(
 				(version) => [version, manifest("ms", version)],
@@ -95,7 +95,12 @@ describe("selectVersions", () => {
 		["an exact version", { _tag: "Exact", version: "99.0.0" }, false, STABLE],
 		["a range", { _tag: "Range", range: "^99" }, false, STABLE],
 		["a hyphen range", { _tag: "Range", range: "98.0.0 - 99.0.0" }, false, STABLE],
-		["a tag", { _tag: "Tag", tag: "canary" }, false, STABLE],
+		["alternatives", { _tag: "Range", range: "99.0.0 || ^98" }, false, STABLE],
+		["build metadata", { _tag: "Range", range: ">=99.0.0+build.1-foo" }, false, STABLE],
+		["an unknown tag", { _tag: "Tag", tag: "canary" }, false, STABLE],
+		["a tag on a missing version", { _tag: "Tag", tag: "lost" }, false, STABLE],
+		["a tag on a missing prerelease", { _tag: "Tag", tag: "gone" }, false, EVERY],
+		["a hyphen-led prerelease", { _tag: "Exact", version: "99.0.0--beta.1" }, false, EVERY],
 		["an exact prerelease", { _tag: "Exact", version: "4.0.0-nightly.9" }, false, EVERY],
 		["a prerelease range", { _tag: "Range", range: "^4.0.0-nightly.9" }, false, EVERY],
 		["--include-prerelease", { _tag: "Range", range: "^99" }, true, EVERY],

@@ -400,7 +400,7 @@ describe("selectVersions", () => {
 		});
 	});
 
-	const FINALS = "Most recent stable versions: 2004d, 3.9, 3.10, 3.11";
+	const FINALS = "Most recent stable versions: 3.9, 3.10, 3.11";
 	const EVERY = "Most recent published versions: 2004d, 3.9, 3.10, 3.11, 4.0rc1";
 	it.each([
 		["a pin", { _tag: "Range", range: "==99" }, false, FINALS],
@@ -413,6 +413,21 @@ describe("selectVersions", () => {
 		const selected = pypi.selectVersions(ranged, selector, { ...one, includePrerelease });
 
 		expect(Result.isFailure(selected) && selected.failure.message).toContain(expected);
+	});
+
+	it("suggests prereleases when the only other version is one PEP 440 cannot read", () => {
+		const versions = Object.fromEntries(
+			Object.entries(ranged.versions).filter(([key]) => key === "2004d" || key === "4.0rc1"),
+		);
+		const selected = pypi.selectVersions(
+			{ ...ranged, versions },
+			{ _tag: "Range", range: "==99" },
+			one,
+		);
+
+		expect(Result.isFailure(selected) && selected.failure.message).toContain(
+			"Most recent published versions: 2004d, 4.0rc1",
+		);
 	});
 
 	it("names the versions there are when the pinned one has no file", () => {
