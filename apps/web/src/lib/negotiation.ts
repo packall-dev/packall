@@ -1,6 +1,9 @@
 /** The Markdown media types, in the order a tie between them is broken. */
 const markdownMediaTypes = ["text/markdown", "text/x-markdown"];
 
+/** The JSON media types, in the order a tie between them is broken. */
+const jsonMediaTypes = ["application/json", "application/problem+json"];
+
 type MediaRange = { readonly type: string; readonly subtype: string; readonly quality: number };
 
 function parseAccept(accept: string): MediaRange[] {
@@ -36,12 +39,12 @@ function htmlQuality(ranges: readonly MediaRange[]) {
 }
 
 /**
- * The Markdown type `ranges` weigh highest, and its weight. Only a range that
- * names a Markdown type counts: a wildcard accepts HTML just as much.
+ * Whichever of `mediaTypes` the `ranges` weigh highest, and its weight. Only a
+ * range that names the type counts: a wildcard accepts HTML just as much.
  */
-function markdownChoice(ranges: readonly MediaRange[]) {
+function namedChoice(ranges: readonly MediaRange[], mediaTypes: readonly string[]) {
 	let best = { mediaType: "", weight: 0 };
-	for (const mediaType of markdownMediaTypes) {
+	for (const mediaType of mediaTypes) {
 		const named = ranges.filter((range) => `${range.type}/${range.subtype}` === mediaType);
 		const weight = named.length === 0 ? 0 : Math.min(...named.map((range) => range.quality));
 		if (weight > best.weight) best = { mediaType, weight };
@@ -66,21 +69,28 @@ type Negotiation = {
 /**
  * Answers a request that names a Markdown type with Markdown when it weighs
  * Markdown at least as high as HTML, and with HTML otherwise. A request that
- * names no Markdown type goes to `render` as it came. Every response carries
- * `Vary: Accept`, so a cache keeps the two forms of one URL apart.
+ * names no Markdown type goes to `render` as it came. A missing page is a 404
+ * in JSON when the request names a JSON type and weighs it above Markdown and
+ * at least as high as HTML. Every response carries `Vary: Accept`, so a cache
+ * keeps the forms of one URL apart.
  */
 export async function negotiate(negotiation: Negotiation): Promise<Response> {
 	const { request, represent, render } = negotiation;
 	const ranges = parseAccept(request.headers.get("accept") ?? "");
-	const markdown = markdownChoice(ranges);
+	const markdown = namedChoice(ranges, markdownMediaTypes);
+	const html = htmlQuality(ranges);
 	const named = ranges.some((range) =>
 		markdownMediaTypes.includes(`${range.type}/${range.subtype}`),
 	);
-	if (!named || !["GET", "HEAD"].includes(request.method)) {
-		return varyOnAccept(await render(request));
+	if (!["GET", "HEAD"].includes(request.method)) return varyOnAccept(await render(request));
+	const json = namedChoice(ranges, jsonMediaTypes);
+	if (json.weight > markdown.weight && json.weight >= html) {
+		const url = new URL(request.url);
+		const { kind } = await represent(url);
+		if (kind === "missing") return notFoundJson(request, url, json.mediaType);
 	}
+	if (!named) return varyOnAccept(await render(request));
 
-	const html = htmlQuality(ranges);
 	// With neither form acceptable, the header is disregarded and HTML sent.
 	const asHtml = async () => varyOnAccept(await render(acceptingHtml(request)));
 	if (markdown.weight === 0 || markdown.weight < html) return asHtml();
@@ -159,6 +169,21 @@ function varyOnAccept(response: Response) {
 		status: response.status,
 		statusText: response.statusText,
 		headers,
+	});
+}
+
+/** An RFC 9457 problem document, typed as the JSON type the request named. */
+function notFoundJson(request: Request, url: URL, mediaType: string) {
+	const problem = {
+		type: "about:blank",
+		title: "Not Found",
+		status: 404,
+		detail: `Nothing is published at ${url.pathname}. This site has no HTTP API; its documentation index is at ${new URL("/llms.txt", url).href}.`,
+		instance: url.pathname,
+	};
+	return new Response(request.method === "HEAD" ? null : JSON.stringify(problem), {
+		status: 404,
+		headers: { "content-type": mediaType, vary: "Accept" },
 	});
 }
 
