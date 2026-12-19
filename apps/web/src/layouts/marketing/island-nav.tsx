@@ -13,7 +13,7 @@ import { cn } from "@/ui/lib/utils";
 const destinations = [
 	{ label: "Docs", splat: "", delay: "delay-100" },
 	{ label: "Getting started", splat: "getting-started", delay: "delay-150" },
-	{ label: "Every option", splat: "reference/cli", delay: "delay-200" },
+	{ label: "Every option", splat: "cli/versions/next/reference/cli", delay: "delay-200" },
 ] as const;
 
 export function IslandNav() {

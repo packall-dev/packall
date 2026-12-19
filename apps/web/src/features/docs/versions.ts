@@ -4,50 +4,6 @@ import type { Folder, Node, Root } from "fumadocs-core/page-tree";
 export const SEMVER_RE = /^\d+\.\d+\.\d+(?:-[\da-zA-Z.-]+)?(?:\+[\da-zA-Z.-]+)?$/;
 const SEMVER_PARTS_RE = /^(\d+)\.(\d+)\.(\d+)(?:-([\da-zA-Z.-]+))?(?:\+[\da-zA-Z.-]+)?$/;
 
-type RedirectTarget =
-	| { readonly path: string }
-	| {
-			readonly pkg: string;
-			readonly versioned: string;
-			/** An edition to redirect to instead of the package's default. */
-			readonly version?: string;
-	  };
-
-const legacyRedirects: Readonly<Record<string, RedirectTarget>> = {
-	"/docs/api": { pkg: "core", versioned: "integration" },
-	"/docs/api#run-the-command-itself": { pkg: "cli", versioned: "integration" },
-	"/docs/api#present-the-command-surface": { pkg: "cli", versioned: "integration" },
-	"/docs/api#build-a-command-of-your-own": {
-		pkg: "cli",
-		versioned: "integration",
-		version: "next",
-	},
-	"/docs/changelog/cli": { path: "/docs/cli/changelog" },
-	"/docs/changelog/core": { path: "/docs/core/changelog" },
-	"/docs/changelog/npm": { path: "/docs/npm/changelog" },
-	"/docs/changelog/pypi": { path: "/docs/pypi/changelog" },
-	"/docs/changelog/registry-npm": { path: "/docs/registry-npm/changelog" },
-	"/docs/changelog/web": { path: "/docs/changelog" },
-	"/docs/reference/cli": { pkg: "cli", versioned: "reference/cli" },
-	"/docs/reference/json": { pkg: "cli", versioned: "reference/json" },
-	"/docs/api/cli": { pkg: "cli", versioned: "api" },
-	"/docs/api/cli/node": { pkg: "cli", versioned: "api/node" },
-	"/docs/api/core": { pkg: "core", versioned: "api" },
-	"/docs/api/core/node": { pkg: "core", versioned: "api/node" },
-	"/docs/api/npm": { pkg: "npm", versioned: "api" },
-	"/docs/api/npm/node": { pkg: "npm", versioned: "api/node" },
-	"/docs/api/npm/command": { pkg: "npm", versioned: "api/command" },
-	"/docs/api/pypi": { pkg: "pypi", versioned: "api" },
-	"/docs/api/pypi/node": { pkg: "pypi", versioned: "api/node" },
-	"/docs/api/pypi/command": { pkg: "pypi", versioned: "api/command" },
-	"/docs/api/registry-npm": { pkg: "registry-npm", versioned: "api" },
-	"/docs/api/registry-npm/node": { pkg: "registry-npm", versioned: "api/node" },
-};
-
-export const legacyDocsPaths = [
-	...new Set(Object.keys(legacyRedirects).map((path) => path.split("#")[0] ?? path)),
-];
-
 type SemverParts = {
 	readonly major: number;
 	readonly minor: number;
@@ -136,11 +92,6 @@ export function versionAnchor(version: string): string {
 		.replace(/\s+/g, "-");
 }
 
-export function hasLegacyFragments(pathname: string): boolean {
-	const clean = pathname.replace(/\/+$/, "");
-	return Object.keys(legacyRedirects).some((key) => key.startsWith(`${clean}#`));
-}
-
 function firstPageUrl(nodes: readonly Node[]): string | undefined {
 	for (const node of nodes) {
 		if (node.type === "page") return node.url;
@@ -225,41 +176,6 @@ export function packageDefaultsFromTree(tree: Root): Record<string, string> {
 		if (fallback) defaults[pkg] = fallback;
 	}
 	return defaults;
-}
-
-function resolveLegacyAlias(
-	alias: RedirectTarget,
-	suffix: string,
-	defaults: Readonly<Record<string, string>>,
-): string | undefined {
-	if ("path" in alias) return `${alias.path}${suffix}`;
-	const version =
-		alias.version ?? (Object.hasOwn(defaults, alias.pkg) ? defaults[alias.pkg] : undefined);
-	return version
-		? `/docs/${alias.pkg}/versions/${version}/${alias.versioned}${suffix}`
-		: undefined;
-}
-
-/** Resolves legacy aliases and bare `/docs/<package>` entries to their canonical versioned URLs. */
-export function resolveLegacyOrPackagePath(
-	href: string,
-	defaults: Readonly<Record<string, string>>,
-): string {
-	const rawPathname = href.split(/[?#]/)[0] ?? href;
-	const pathname = rawPathname.replace(/\/+$/, "");
-	if (pathname !== "/docs" && !pathname.startsWith("/docs/")) return href;
-
-	const suffix = href.slice(rawPathname.length);
-	const fragment = href.includes("#") ? href.slice(href.indexOf("#")) : "";
-	const alias = legacyRedirects[pathname + fragment] ?? legacyRedirects[pathname];
-	if (alias) return resolveLegacyAlias(alias, suffix, defaults) ?? href;
-
-	const segments = pathname.slice("/docs/".length).split("/");
-	const pkg = segments.length === 1 ? segments[0] : undefined;
-	if (pkg && Object.hasOwn(defaults, pkg)) {
-		return `/docs/${pkg}/versions/${defaults[pkg]}${suffix}`;
-	}
-	return href;
 }
 
 /**
