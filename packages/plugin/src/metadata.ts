@@ -202,6 +202,7 @@ const validDescriptor = Schema.is(
 		secret: Schema.optional(Schema.Boolean),
 		path: Schema.optional(Schema.Boolean),
 		description: Schema.optional(Schema.String),
+		group: Schema.optional(Schema.String),
 	}),
 );
 

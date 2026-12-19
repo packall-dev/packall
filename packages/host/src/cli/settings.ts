@@ -3,8 +3,8 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 
 import { prefixedEcosystemId } from "@packall/core";
-import type { Setting } from "@packall/plugin";
-import { FlagGroup, type FlagDescriptor, type FlagDescriptors } from "./descriptors.js";
+import { Setting } from "@packall/plugin";
+import type { FlagDescriptor, FlagDescriptors } from "./descriptors.js";
 import { common } from "./flags.js";
 import { InputError } from "./input/input-error.js";
 import type { BundleCommandInput, EcosystemPlugin } from "./plugin.js";
@@ -170,7 +170,8 @@ function settingDescriptor(
 		ecosystem: entry.id,
 		group:
 			control?.group ??
-			(entry.registrySetting === option.name ? FlagGroup.Registry : FlagGroup.Selection),
+			option.group ??
+			(entry.registrySetting === option.name ? Setting.Group.Registry : Setting.Group.Other),
 		description: control?.description ?? option.description ?? option.name,
 		metavar: control?.metavar,
 		type: optionType(option),
@@ -218,7 +219,7 @@ export function settingsFor(
 			metavar: "PATH",
 			description: `Read a ${entry.help.name} manifest, input file or lockfile`,
 			ecosystem: id,
-			group: FlagGroup.Input,
+			group: Setting.Group.Input,
 			type: { _tag: "File", mustExist: true },
 		} as const;
 		const lockfile = {
@@ -226,7 +227,7 @@ export function settingsFor(
 			metavar: "MODE",
 			description: `Pin ${entry.help.manifest} with detect, off, a format or a path`,
 			ecosystem: id,
-			group: FlagGroup.Input,
+			group: Setting.Group.Input,
 			type: { _tag: "Text", default: "detect" },
 		} as const;
 		descriptors.push(file, lockfile);

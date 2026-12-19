@@ -1,10 +1,10 @@
 import { Plug, SlidersHorizontal } from "lucide-react";
 
 import type { ReactNode } from "react";
-import { useRef } from "react";
+import { useId, useRef } from "react";
 import { flushSync } from "react-dom";
 
-import { FlagGroup } from "@packall/host/cli";
+import { Setting } from "@packall/plugin";
 import { cn } from "@/ui/lib/utils";
 import type { FlagKey } from "./command";
 import { flagEntries, flagForBuild, isEnabled } from "./command";
@@ -13,16 +13,17 @@ import { ExperimentalMark } from "./experimental-mark";
 import { controlByFlag } from "./flag-controls";
 import { PluginDetails } from "./plugin-details";
 import { coreEntries, runnerPlugins } from "./plugins";
+import { SectionToggle } from "./section-toggle";
 import { SettingsScope } from "./settings-scope";
 import { useWorkspace } from "./workspace";
 
 // In the order `--help` prints them.
 const groups = [
-	{ group: FlagGroup.Input, title: "Input" },
-	{ group: FlagGroup.Selection, title: "Selection" },
-	{ group: FlagGroup.Output, title: "Output" },
-	{ group: FlagGroup.Registry, title: "Registry" },
-	{ group: FlagGroup.Other, title: "Other" },
+	{ group: Setting.Group.Input, title: "Input" },
+	{ group: Setting.Group.Selection, title: "Selection" },
+	{ group: Setting.Group.Output, title: "Output" },
+	{ group: Setting.Group.Registry, title: "Registry" },
+	{ group: Setting.Group.Other, title: "Other" },
 ] as const;
 
 const scopes = [
@@ -32,12 +33,15 @@ const scopes = [
 
 const rowId = (key: FlagKey) => `flag-${key}`;
 
+const sectionId = (plugin: string, group: Setting.GroupName) => `${plugin}\u0000${group}`;
+
 const descriptorOf = (key: FlagKey) => flagEntries.find(([other]) => other === key)?.[1];
 
 const clearOfHeader = "**:scroll-mt-[calc(var(--configure-head)+0.5rem)]";
 
 export function ConfigurePanel() {
-	const { flags, group, setGroup, scope, setScope, plugin, setPlugin } = useWorkspace();
+	const { flags, group, setGroup, scope, setScope, plugin, setPlugin, setSectionOpen } =
+		useWorkspace();
 
 	const setKeys = new Set(flags.map((flag) => flag.key));
 	const countOf = (keys: ReadonlyArray<FlagKey>) => keys.filter((key) => setKeys.has(key)).length;
@@ -77,10 +81,11 @@ export function ConfigurePanel() {
 		flushSync(() => {
 			if (owner === undefined) {
 				setScope(SettingsScope.Core);
-				setGroup(descriptor.group);
+				if (Setting.isGroup(descriptor.group)) setGroup(descriptor.group);
 			} else {
 				setScope(SettingsScope.Plugins);
 				setPlugin(owner.id);
+				setSectionOpen(sectionId(owner.id, descriptor.group), true);
 			}
 		});
 
@@ -238,7 +243,7 @@ export function ConfigurePanel() {
 			 */}
 			{scope === SettingsScope.Core ? (
 				<section className={cn("@container", clearOfHeader)}>
-					{activeGroup.group === FlagGroup.Input && <ReaderLinks onJump={jumpTo} />}
+					{activeGroup.group === Setting.Group.Input && <ReaderLinks onJump={jumpTo} />}
 					{coreEntries
 						.filter(([, descriptor]) => descriptor.group === activeGroup.group)
 						.map(([key]) => (
@@ -248,7 +253,7 @@ export function ConfigurePanel() {
 			) : activePlugin === undefined ? null : (
 				<div
 					className={cn(
-						"grid items-start gap-2.5 @min-[29rem]:grid-cols-[minmax(0,1fr)_clamp(165px,31%,280px)] @min-[29rem]:gap-4 @min-[43rem]:gap-7",
+						"grid items-start gap-4 pt-3 @min-[29rem]:grid-cols-[minmax(0,1fr)_clamp(165px,31%,280px)] @min-[43rem]:gap-7",
 						clearOfHeader,
 					)}
 				>
@@ -256,20 +261,70 @@ export function ConfigurePanel() {
 					<section
 						aria-label={`${activePlugin.id} flags`}
 						className={
-							"@container min-w-0 @min-[29rem]:col-start-1 @min-[29rem]:row-start-1"
+							"@container -mt-3.5 min-w-0 @min-[29rem]:col-start-1 @min-[29rem]:row-start-1 @min-[29rem]:-mt-2.5"
 						}
 					>
-						{activePlugin.flags.map((key) => (
-							<FlagRow
-								key={key}
-								flagKey={key}
-								isExperimental={activePlugin.experimentalFlags.includes(key)}
-								isOwnerShown={false}
+						{activePlugin.sections.map((section) => (
+							<FlagSection
+								key={section.group}
+								experimentalKeys={activePlugin.experimentalFlags}
+								group={section.group}
+								keys={section.keys}
+								plugin={activePlugin.id}
 							/>
 						))}
 					</section>
 				</div>
 			)}
+		</div>
+	);
+}
+
+type FlagSectionProps = {
+	plugin: string;
+	group: Setting.GroupName;
+	keys: ReadonlyArray<FlagKey>;
+	experimentalKeys: ReadonlyArray<FlagKey>;
+};
+
+/** One of a plugin's groups. Collapsed, its rows stay mounted so a jump can find them. */
+function FlagSection(props: FlagSectionProps) {
+	const { plugin, group, keys, experimentalKeys } = props;
+
+	const { flags, collapsed, setSectionOpen } = useWorkspace();
+	const bodyId = useId();
+
+	const id = sectionId(plugin, group);
+	const isOpen = !collapsed.has(id);
+	const count = keys.filter((key) => flags.some((flag) => flag.key === key)).length;
+
+	return (
+		<div className={"lg:not-first:mt-2"}>
+			<SectionToggle
+				controls={bodyId}
+				count={count}
+				isOpen={isOpen}
+				onToggle={() => setSectionOpen(id, !isOpen)}
+			>
+				{group}
+			</SectionToggle>
+			<div
+				className={
+					// The line runs down from the chevron. A narrow canvas has no width to spare for it.
+					"border-terminal-line *:last:border-b-0 @min-[32rem]:ml-1.5 @min-[32rem]:border-l @min-[32rem]:pl-3.5"
+				}
+				hidden={!isOpen}
+				id={bodyId}
+			>
+				{keys.map((key) => (
+					<FlagRow
+						key={key}
+						flagKey={key}
+						isExperimental={experimentalKeys.includes(key)}
+						isOwnerShown={false}
+					/>
+				))}
+			</div>
 		</div>
 	);
 }
@@ -296,7 +351,7 @@ function ReaderLinks(props: ReaderLinksProps) {
 				const [first] = entry.flags;
 				if (first === undefined) return null;
 				const count = entry.flags.filter(
-					(key) => setKeys.has(key) && descriptorOf(key)?.group === FlagGroup.Input,
+					(key) => setKeys.has(key) && descriptorOf(key)?.group === Setting.Group.Input,
 				).length;
 
 				return (

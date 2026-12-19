@@ -244,14 +244,20 @@ The validator decides whether to accept them. Supply secret paths explicitly. A 
 with a default fails at registration because the host cannot pass its resolved default through
 the serialized configuration without revealing it.
 
+`Setting.withGroup` names the group a host lists a setting under. Use a value of `Setting.Group`
+or a name of your own. See
+[Group a plugin's flags](/docs/cli/versions/next/integration#group-a-plugins-flags) for how
+`packall` shows groups.
+
 `Setting.inputSchema` returns the Effect schema for a setting's serialized input. Paths and
 opaque Standard Schema validators use the serialized type from `hint`. The host checks their
 values during configuration resolution.
 
 `Setting.describe` lists the settings as a host shows them: each name, its kebab-case option, its
-serialized type, its help text, whether it is a path and its default. It runs no validator, and it leaves out a secret
-setting's default. It fails with `SettingDefinitionError` when two names read as one option, such
-as `retryCount` and `retry-count`. `Setting.decode` checks the same, then fails with
+serialized type, its help text, whether it is a path, its group and its default. It runs no
+validator, and it leaves out a secret setting's default. It fails with `SettingDefinitionError`
+when a group's name is invalid or two names read as one option, such as `retryCount` and
+`retry-count`. `Setting.decode` checks the same, then fails with
 `SettingInputError` and every issue at once. A secret setting's issue names only the setting and
 says only that its value is invalid.
 

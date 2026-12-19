@@ -3,7 +3,7 @@ import { useForm, useSelector } from "@tanstack/react-form";
 import type { PropsWithChildren } from "react";
 import { createContext, use, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 
-import { FlagGroup } from "@packall/host/cli";
+import { Setting } from "@packall/plugin";
 import type { CommandState, FlagKey } from "./command";
 import { defaultValues, setFlags, toDisplay } from "./command";
 import { SettingsScope } from "./settings-scope";
@@ -200,18 +200,30 @@ function useWorkspaceValue(
 }
 
 /**
- * What the configure canvas is showing: core flags or plugin flags, and the
- * group or plugin within each. View state rather than command state, which is
+ * What the configure canvas is showing: core flags or plugin flags, the
+ * group or plugin within each, and which of a plugin's groups are collapsed. View state rather than command state, which is
  * why it is here and not in the URL: `validateSearch` would strip a parameter
  * naming no flag, and rightly — a link describes a command, not which tab
  * somebody had open. Held by the provider so the choice survives a trip to the
  * terminal and back.
  */
 function useConfigureView() {
-	const [group, setGroup] = useState<FlagGroup>(FlagGroup.Input);
+	const [group, setGroup] = useState<Setting.Group>(Setting.Group.Input);
 	const [scope, setScope] = useState<SettingsScope>(SettingsScope.Core);
 	// Unset until chosen, which `ConfigurePanel` reads as the first plugin.
 	const [plugin, setPlugin] = useState<string | undefined>(undefined);
+	// Every section starts open, so only the closed ones are kept.
+	const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
 
-	return { group, setGroup, scope, setScope, plugin, setPlugin };
+	function setSectionOpen(section: string, isOpen: boolean) {
+		setCollapsed((current) => {
+			if (current.has(section) !== isOpen) return current;
+			const next = new Set(current);
+			if (isOpen) next.delete(section);
+			else next.add(section);
+			return next;
+		});
+	}
+
+	return { group, setGroup, scope, setScope, plugin, setPlugin, collapsed, setSectionOpen };
 }

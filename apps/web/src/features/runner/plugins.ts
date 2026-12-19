@@ -1,4 +1,5 @@
 import { bundleCommandInput } from "@packall/cli";
+import type { Setting } from "@packall/plugin";
 import type { FlagKey } from "./command";
 import { flagEntries } from "./command";
 
@@ -16,9 +17,32 @@ const flagByHarness = {
 
 const experimental: ReadonlyArray<string> = bundleCommandInput.experimental;
 
+type Section<Key> = { readonly group: Setting.GroupName; readonly keys: ReadonlyArray<Key> };
+
+/** Flags by group, each group in the place of its first flag. */
+export function sectionsOf<Key>(
+	entries: ReadonlyArray<readonly [Key, { readonly group: Setting.GroupName }]>,
+): ReadonlyArray<Section<Key>> {
+	const byGroup = new Map<Setting.GroupName, Array<Key>>();
+	for (const [key, { group }] of entries) {
+		const keys = byGroup.get(group);
+		if (keys === undefined) byGroup.set(group, [key]);
+		else keys.push(key);
+	}
+	return Array.from(byGroup, ([group, keys]) => ({ group, keys }));
+}
+
 const pluginOf = (entry: Entry) => {
 	const { metadata } = entry.plugin;
 	const experimentalSettings = new Set(metadata.experimental.flatMap(({ settings }) => settings));
+
+	const own = [
+		...flagEntries.filter(
+			([key, descriptor]) =>
+				descriptor.ecosystem === entry.id && !Object.hasOwn(entry.descriptors, key),
+		),
+		...flagEntries.filter(([key]) => Object.hasOwn(entry.descriptors, key)),
+	];
 
 	return {
 		id: entry.id,
@@ -27,14 +51,9 @@ const pluginOf = (entry: Entry) => {
 		kind: metadata.kind,
 		isExperimental: experimental.includes(entry.id),
 		/** Its manifest and lockfile readers, then its own flags in the order `--help` lists them. */
-		flags: [
-			...flagEntries.flatMap(([key, descriptor]) =>
-				descriptor.ecosystem === entry.id && !Object.hasOwn(entry.descriptors, key)
-					? key
-					: [],
-			),
-			...flagEntries.flatMap(([key]) => (Object.hasOwn(entry.descriptors, key) ? key : [])),
-		],
+		flags: own.map(([key]) => key),
+		/** `flags` by group, as Configure lists them. */
+		sections: sectionsOf(own),
 		experimentalFlags: flagEntries.flatMap(([key]) =>
 			Object.hasOwn(entry.descriptors, key) && experimentalSettings.has(key) ? key : [],
 		),

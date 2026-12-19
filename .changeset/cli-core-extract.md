@@ -15,6 +15,7 @@ Import the shared helpers, including `Config`, `collectInput`, `announcePlatform
   `makeBundleCommand({ name, toolVersion, ecosystems: [npmPlugin] })` with `npmPlugin` from
   `@packall/npm/command`. `sharedFlagsFor` omits `--optional`, `--peer`, `--npmrc` and
   `--rewrite-tarball-host`.
+- Replace `FlagGroup` with `Setting.Group` from `@packall/plugin`.
 - Replace `specsArgument` with `specsArgumentFor(specsDescriptorFor([npmPlugin]))` for npm.
 - `collectInput(config, interactive, ecosystems, help)` now needs `Path`, the run's ecosystems
   and their help, default first. Specs can accompany a lockfile, so `specsWithLockfileError` is gone.

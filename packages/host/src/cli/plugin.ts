@@ -4,7 +4,8 @@ import type * as Scope from "effect/Scope";
 
 import type { LockedTree, Registry, Ecosystem } from "@packall/core";
 import { prefixedEcosystemId } from "@packall/core";
-import type { Plugin as SDK, RunInputs, HarnessOptions, Setting } from "@packall/plugin";
+import type { Plugin as SDK, RunInputs, HarnessOptions } from "@packall/plugin";
+import { Setting } from "@packall/plugin";
 import { prepareEngine } from "../execution.js";
 import { projectRunInputs } from "../run-inputs.js";
 import type {
@@ -132,6 +133,8 @@ export function settingHint(
 /**
  * Attach terminal help and diagnostics to an engine. The registration id
  * determines the CLI namespace even when the engine has a different name.
+ * Throws a `TypeError` when a descriptor names a group that
+ * `Setting.validateGroup` refuses.
  * @since next
  */
 export function definePlugin<const D extends FlagDescriptors, S extends Setting.Fields, R>(
@@ -150,6 +153,8 @@ export function definePlugin<const D extends FlagDescriptors, S extends Setting.
 	},
 ): EcosystemPlugin<D, R> {
 	const { plugin, id, describe } = input;
+	for (const descriptor of Object.values(input.descriptors))
+		Setting.validateGroup(descriptor.group);
 	return {
 		...input,
 		prepare: ({ primary, harness, options, lockfile, fileSettings }) =>

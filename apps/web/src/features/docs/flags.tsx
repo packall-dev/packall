@@ -1,22 +1,66 @@
-import { flagDescriptors as flags } from "@packall/cli";
-import type { FlagDescriptor, FlagType, FlagGroup } from "@packall/host/cli";
+import { bundleCommandInput, flagDescriptors as flags } from "@packall/cli";
+import type { FlagDescriptor, FlagType } from "@packall/host/cli";
 import { formatAlias } from "@packall/host/cli";
+import type { Setting } from "@packall/plugin";
 
 type FlagsProps = {
-	readonly group: FlagGroup;
+	readonly group: Setting.Group;
 };
 
-/** Every flag in one section of `--help`, in the order it appears there. */
+/** Every flag of one core group, in the order `--help` lists them. */
 export function Flags(props: FlagsProps) {
 	const { group } = props;
 
 	return (
-		<div className={"not-prose my-6 divide-y divide-fd-border rounded-lg border"}>
-			{flags
-				.filter((flag) => flag.group === group)
-				.map((flag) => (
-					<Row key={flag.name} flag={flag} />
+		<List
+			flags={flags.filter((flag) => flag.group === group && flag.ecosystem === undefined)}
+		/>
+	);
+}
+
+/**
+ * Every plugin's flags, under the plugin and then under each of its groups,
+ * in the order of each group's first flag.
+ */
+export function PluginFlags() {
+	return bundleCommandInput.ecosystems.map((entry) => {
+		const owned = flags.filter((flag) => flag.ecosystem === entry.id);
+		const groups = [...new Set(owned.map((flag) => flag.group))];
+
+		return (
+			<section key={entry.id} className={"not-prose my-8"}>
+				<h3 className={"text-lg font-semibold"} id={`plugin-flags-${entry.id}`}>
+					{entry.help.name}
+				</h3>
+				{groups.map((group) => (
+					<div key={group} className={"mt-4"}>
+						<h4
+							className={
+								"font-mono text-xs tracking-widest text-fd-muted-foreground uppercase"
+							}
+						>
+							{group}
+						</h4>
+						<List flags={owned.filter((flag) => flag.group === group)} />
+					</div>
 				))}
+			</section>
+		);
+	});
+}
+
+type ListProps = {
+	readonly flags: ReadonlyArray<FlagDescriptor>;
+};
+
+function List(props: ListProps) {
+	const { flags: listed } = props;
+
+	return (
+		<div className={"not-prose my-3 divide-y divide-fd-border rounded-lg border"}>
+			{listed.map((flag) => (
+				<Row key={flag.name} flag={flag} />
+			))}
 		</div>
 	);
 }

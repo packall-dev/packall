@@ -6,7 +6,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { Flags } from "../src/features/docs/flags";
+import { Setting } from "@packall/plugin";
+import { Flags, PluginFlags } from "../src/features/docs/flags";
 import {
 	compareVersions,
 	defaultEdition,
@@ -16,7 +17,7 @@ import {
 } from "../src/features/docs/versions";
 import { apiModules } from "./api-modules";
 
-const groups = ["input", "output", "selection", "registry", "other"] as const;
+const groups = Object.values(Setting.Group);
 
 function includes(file: string): string {
 	return readFileSync(file, "utf8").replace(/<include>(.*?)<\/include>/g, (_, name: string) =>
@@ -209,15 +210,16 @@ export function captureDocs(webRoot: string, pkg: string): string {
 		const file = join(source, relative);
 		if (statSync(file).isDirectory() || normalized === "meta.json") return [];
 		if (!/\.mdx?$/.test(normalized)) return { relative: normalized, data: readFileSync(file) };
-		let text = includes(file).replace(
-			/<Flags\s+group=["']([^"']+)["']\s*\/>/g,
-			(_, name: string) => {
+		let text = includes(file)
+			.replace(/<Flags\s+group=["']([^"']+)["']\s*\/>/g, (_, name: string) => {
 				const group = groups.find((value) => value === name);
 				if (!group) throw new Error(`Unknown Flags group: ${name}`);
 				return freezeHtmlForMdx(renderToStaticMarkup(<Flags group={group} />));
-			},
-		);
-		if (/<Flags\b|<include\b/.test(text)) {
+			})
+			.replace(/<PluginFlags\s*\/>/g, () =>
+				freezeHtmlForMdx(renderToStaticMarkup(<PluginFlags />)),
+			);
+		if (/<Flags\b|<PluginFlags\b|<include\b/.test(text)) {
 			throw new Error(`Unfrozen live content: ${normalized}`);
 		}
 		if (normalized.startsWith("api/")) checkApiHistory(`${pkg}/${normalized}`, text);

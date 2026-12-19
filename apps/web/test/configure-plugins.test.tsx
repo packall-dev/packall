@@ -2,15 +2,16 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
 
 import { descriptors } from "@packall/cli";
-import { FlagGroup } from "@packall/host/cli";
 import npmManifest from "@packall/npm/package.json" with { type: "json" };
+import { Setting } from "@packall/plugin";
 import pypiManifest from "@packall/pypi/package.json" with { type: "json" };
 import type { FlagKey, FlagValue } from "../src/features/runner/command";
 import { flagEntries, flagForBuild } from "../src/features/runner/command";
 import { ControlRow, FlagControl } from "../src/features/runner/controls";
 import { controlByFlag } from "../src/features/runner/flag-controls";
 import { PluginDetails } from "../src/features/runner/plugin-details";
-import { coreEntries, runnerPlugins } from "../src/features/runner/plugins";
+import { coreEntries, runnerPlugins, sectionsOf } from "../src/features/runner/plugins";
+import { SectionToggle } from "../src/features/runner/section-toggle";
 import { TooltipProvider } from "../src/ui/components/tooltip";
 
 const [npm] = runnerPlugins;
@@ -58,7 +59,7 @@ it.each(["optional", "python", "npmFile", "pypiLockfile"] as const)(
 );
 
 it("lists --prod under Selection", () => {
-	expect(descriptors.prod.group).toBe(FlagGroup.Selection);
+	expect(descriptors.prod.group).toBe(Setting.Group.Selection);
 });
 
 it("shows two core flags and keeps the rest behind a disclosure", () => {
@@ -182,3 +183,63 @@ it.each([
 
 	expect(group).toContain(`aria-label="--${name}"`);
 });
+
+it.each([
+	[
+		"npm",
+		[
+			{ group: Setting.Group.Input, keys: ["npmFile", "npmLockfile"] },
+			{ group: Setting.Group.Selection, keys: ["optional", "peer"] },
+			{ group: Setting.Group.Registry, keys: ["npmrc", "rewriteTarballHost"] },
+		],
+	],
+	[
+		"pypi",
+		[
+			{ group: Setting.Group.Input, keys: ["pypiFile", "pypiLockfile"] },
+			{ group: Setting.Group.Selection, keys: ["python", "sdist"] },
+		],
+	],
+])("lists %s's flags under the groups its descriptors name", (id, sections) => {
+	const plugin = runnerPlugins.find((entry) => entry.id === id);
+
+	expect.soft(plugin?.sections).toEqual(sections);
+	expect(plugin?.sections.flatMap(({ keys }) => keys)).toEqual(plugin?.flags);
+});
+
+it("puts a plugin's own group where its first flag is", () => {
+	const entries = [
+		["file", { group: Setting.Group.Input }],
+		["vendored", { group: "Vendoring" }],
+		["optional", { group: Setting.Group.Selection }],
+		["vendorDir", { group: "Vendoring" }],
+	] as const;
+
+	expect(sectionsOf(entries)).toEqual([
+		{ group: Setting.Group.Input, keys: ["file"] },
+		{ group: "Vendoring", keys: ["vendored", "vendorDir"] },
+		{ group: Setting.Group.Selection, keys: ["optional"] },
+	]);
+});
+
+it.each([true, false])(
+	"states whether a section is open (%s) and its count on its heading's button",
+	(isOpen) => {
+		const html = renderToStaticMarkup(
+			<SectionToggle controls={"body"} count={2} isOpen={isOpen} onToggle={() => {}}>
+				Vendoring
+			</SectionToggle>,
+		);
+
+		expect
+			.soft(html)
+			.toMatch(
+				new RegExp(
+					`^<h3[^>]*><button aria-controls="body" aria-expanded="${String(isOpen)}"`,
+				),
+			);
+		expect.soft(html).toContain('type="button"');
+		expect.soft(html).toContain("2 set");
+		expect(html.includes("-rotate-90")).toBe(!isOpen);
+	},
+);

@@ -1003,3 +1003,45 @@ describe("path and inputSchema", () => {
 		expect.soft(() => Schema.decodeUnknownSync(transformed)("abc")).toThrow(Error);
 	});
 });
+
+describe("groups", () => {
+	it.effect("describes a setting's group only when it names one", () =>
+		Effect.gen(function* () {
+			const [grouped, plain] = yield* Setting.describe({
+				vendored: Setting.Boolean.pipe(Setting.withGroup("Vendoring")),
+				mirror: Setting.String,
+			});
+			expect.soft(grouped?.group).toBe("Vendoring");
+			expect.soft(plain).not.toHaveProperty("group");
+		}),
+	);
+
+	it.each([Setting.Group.Registry, "Vendoring", "x".repeat(32)])("accepts %j", (group) => {
+		expect(() => Setting.validateGroup(group)).not.toThrow();
+	});
+
+	it.each([
+		["an empty name", "", "nonempty"],
+		["a leading space", " deps", "no space"],
+		["a trailing space", "deps ", "no space"],
+		["a long name", "x".repeat(33), "longer than 32"],
+		["a core group in another case", "Selection", 'as "selection"'],
+		["a name that is no string", 3, "nonempty"],
+	])("refuses %s", (_case, group, message) => {
+		expect(() => Setting.validateGroup(group)).toThrow(message);
+	});
+
+	it("refuses a bad group when the setting is declared", () => {
+		expect(() => Setting.withGroup("Registry")).toThrow(TypeError);
+	});
+
+	it.effect("refuses a bad group on a setting built without withGroup", () =>
+		Effect.gen(function* () {
+			const error = yield* Effect.flip(
+				Setting.describe({ mirror: { ...Setting.String, group: "Registry" } }),
+			);
+			expect.soft(error.message).toContain('as "registry"');
+			expect(error.message).toContain('"mirror"');
+		}),
+	);
+});

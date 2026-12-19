@@ -4,11 +4,62 @@ import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import type { StandardSchemaV1 } from "effect/StandardSchema";
 
+import type { ValueOf } from "@packall/core";
+
 /** The serialized type of one value, as a command line, a form or a config file writes it. */
 export type Scalar = { readonly type: "string" | "boolean" | "integer" };
 
 /** What a setting's input is written as, known without running its validator. */
 export type Hint = Scalar | { readonly type: "array"; readonly items: Scalar };
+
+/**
+ * The groups every host knows. A setting that names no group is listed under
+ * `Other`, or under `Registry` when it is the plugin's registry setting.
+ * @since next
+ */
+export const Group = {
+	Input: "input",
+	Output: "output",
+	Selection: "selection",
+	Registry: "registry",
+	Other: "other",
+} as const;
+
+export type Group = ValueOf<typeof Group>;
+
+/**
+ * A {@link Group}, or a heading a plugin names for its own settings, which a
+ * host shows under that name.
+ * @since next
+ */
+export type GroupName = Group | (string & {});
+
+/** @since next */
+export const isGroup = Schema.is(Schema.Enum(Group));
+
+const MAX_GROUP_LENGTH = 32;
+
+function groupProblem(name: unknown): string | undefined {
+	if (typeof name !== "string" || name === "" || name.trim() !== name)
+		return "A setting group is a nonempty name with no space at either end";
+	if (name.length > MAX_GROUP_LENGTH)
+		return `Setting group "${name}" is longer than ${MAX_GROUP_LENGTH} characters`;
+	const lower = name.toLowerCase();
+	if (!isGroup(name) && isGroup(lower)) return `Write the "${name}" setting group as "${lower}"`;
+	return undefined;
+}
+
+/**
+ * Throws a `TypeError` unless `name` can head a group: a nonempty string of at
+ * most 32 characters with no space at either end. A {@link Group} written in
+ * another case, such as `"Selection"`, is refused, since it would show as a
+ * second section beside that group.
+ * @since next
+ */
+export function validateGroup(name: unknown): asserts name is GroupName {
+	const problem = groupProblem(name);
+	if (problem !== undefined) throw new TypeError(problem);
+}
 
 /**
  * One setting a plugin declares.
@@ -31,6 +82,7 @@ export type Field<
 	readonly schema: StandardSchemaV1<Input, Output>;
 	readonly description?: string | undefined;
 	readonly path?: boolean | undefined;
+	readonly group?: GroupName | undefined;
 } & (Defaulted extends true
 		? { readonly fallback: FallbackOf<Input> }
 		: { readonly fallback?: undefined }) &
@@ -129,6 +181,8 @@ export type Description = {
 	readonly secret: boolean;
 	/** Whether relative values resolve as filesystem paths. Present only when `true`. */
 	readonly path?: true | undefined;
+	/** Present only when the setting names one. */
+	readonly group?: GroupName | undefined;
 	/** The serialized default. Absent for a secret setting. */
 	readonly default?: unknown;
 };
@@ -347,6 +401,16 @@ function array<Input extends string | number | boolean, Output>(
 
 export { array as Array, boolean as Boolean, text as String };
 
+/**
+ * Sets the group a host lists the setting under. Without one, a host picks a
+ * {@link Group}. Throws as {@link validateGroup} does.
+ * @since next
+ */
+export const withGroup = (group: GroupName) => {
+	validateGroup(group);
+	return <F extends Field>(field: F): F => derive<F>(field, { group });
+};
+
 /** Sets a setting's help text. */
 export const withDescription =
 	(description: string) =>
@@ -455,6 +519,12 @@ function matchesHint(value: unknown, hint: Hint): boolean {
 	);
 }
 
+function groupError(name: string, group: Field["group"]): string | undefined {
+	if (group === undefined) return undefined;
+	const problem = groupProblem(group);
+	return problem && `${problem}, in setting ${JSON.stringify(name)}`;
+}
+
 function fieldError(name: string, field: Field): string | undefined {
 	if (field.path && field.secret && field.fallback !== undefined) {
 		return `Secret path setting "${name}" cannot have a default`;
@@ -465,7 +535,7 @@ function fieldError(name: string, field: Field): string | undefined {
 	if (field.fallback !== undefined && !matchesHint(field.fallback, field.hint)) {
 		return `The default of ${JSON.stringify(name)} is not a serialized ${field.hint.type}`;
 	}
-	return undefined;
+	return groupError(name, field.group);
 }
 
 function definitionError(fields: Fields): SettingDefinitionError | undefined {
@@ -501,6 +571,7 @@ const describeField = ([name, field]: [string, Field]): Description => {
 		...(field.description === undefined ? {} : { description: field.description }),
 		secret: hidden,
 		...(field.path === true ? { path: true } : {}),
+		...(field.group === undefined ? {} : { group: field.group }),
 		...(hidden || field.fallback === undefined ? {} : { default: field.fallback }),
 	};
 };
@@ -510,8 +581,9 @@ const describeField = ([name, field]: [string, Field]): Description => {
  *
  * Runs no validator. Fails when a name is neither camelCase nor kebab-case,
  * when two names read as one option, such as `retryCount` and `retry-count`,
- * or when a default does not match its hint. A path must be a string or
- * string list and cannot have a default if it is secret.
+ * when a default does not match its hint, or when {@link validateGroup}
+ * refuses a group. A path must be a string or string list and cannot have a
+ * default if it is secret.
  */
 export const describe = (
 	fields: Fields,
