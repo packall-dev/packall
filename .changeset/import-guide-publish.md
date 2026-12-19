@@ -12,5 +12,8 @@ after leaving packages out:
 - In every layout, npm refused prereleases, the lower of two versions of one package, and packages
   whose `publishConfig` asks for provenance.
 
+The command publishes under the `bundled` tag, so a registry that already holds an older version may
+keep `latest` on it. The importing guide shows how to move the tag.
+
 To complete an earlier import, run the new command over the same bundle. npm refuses the versions
 already there, so the command fails, but it adds the rest.
