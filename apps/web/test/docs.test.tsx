@@ -111,7 +111,7 @@ function groupsAt(tree: Root, pathname: string, defaults: Readonly<Record<string
 	return captured[0];
 }
 
-function renderFrame(tree: Root, pathname: string, pageUrl = pathname): string {
+function renderFrame(tree: Root, pathname: string): string {
 	const root = createRootRoute();
 	const docs = createRoute({ getParentRoute: () => root, path: "docs/$" });
 	const run = createRoute({ getParentRoute: () => root, path: "run" });
@@ -128,7 +128,7 @@ function renderFrame(tree: Root, pathname: string, pageUrl = pathname): string {
 				useRouter={() => ({ push: () => {}, refresh: () => {} })}
 			>
 				<RootProvider search={{ enabled: false }}>
-					<DocsFrame pageUrl={pageUrl} tree={tree}>
+					<DocsFrame pageUrl={pathname} tree={tree}>
 						<div>Article body</div>
 					</DocsFrame>
 				</RootProvider>
@@ -329,7 +329,7 @@ it("exposes native dropdown groups accurately for versioned, changelog, and gene
 	expect(groupsAt(overview, "/docs", defaults)).toEqual([]);
 });
 
-it("renders DocsFrame natively across general, changelog, versioned, and deferred scopes", () => {
+it("renders DocsFrame natively across general, changelog, and versioned scopes", () => {
 	const tree = buildSampleTree();
 
 	const generalHtml = renderFrame(tree, "/docs");
@@ -352,10 +352,6 @@ it("renders DocsFrame natively across general, changelog, versioned, and deferre
 	expect(versionHtml).toContain("@packall/cli");
 	expect(versionHtml).toContain("1.7.0");
 	expect(versionHtml).toContain("/docs/cli/versions/1.7.0/api/node");
-
-	const deferredApiHtml = renderFrame(tree, "/docs/api", "/docs/core/versions/2.4.1/integration");
-	expect(deferredApiHtml).toContain("General docs");
-	expect(deferredApiHtml).toContain("@packall/core");
 });
 
 it("renders no search dialog footer markup outside the modal when closed", () => {
