@@ -9,6 +9,8 @@ import type { AttachedFile, Session } from "./shell/session";
 import { createSession } from "./shell/session";
 import { exitStep } from "./terminal-exit";
 
+const armedHint = "Press Tab or Shift+Tab to leave the terminal.";
+
 /**
  * A command the page asked the terminal to run. A new object runs it again.
  *
@@ -142,10 +144,14 @@ export function CommandTerminal(props: Props) {
 				onKeyDownCapture={handleKeyDownCapture}
 				onReady={() => setIsReady(true)}
 			/>
-			<p className={"mt-2 shrink-0 text-xs text-terminal-dim"} id={hintId} role={"status"}>
+			<p className={"mt-2 shrink-0 text-xs text-terminal-dim"} id={hintId}>
 				{isExitArmed
-					? "Press Tab or Shift+Tab to leave the terminal."
+					? armedHint
 					: "To leave the terminal with the keyboard, press Esc, then Tab."}
+			</p>
+			{/* Separate from the visible hint, which changes back after the focus has left. */}
+			<p className={"sr-only"} role={"status"}>
+				{isExitArmed ? armedHint : null}
 			</p>
 		</>
 	);

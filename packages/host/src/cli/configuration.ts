@@ -1,6 +1,7 @@
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 
+import { Layout } from "@packall/core";
 import type { ConfigError, ConfigIssue } from "../config-files.js";
 import type { Parsed, Surface } from "./command.js";
 import { safeConfigText } from "./config-output.js";
@@ -43,9 +44,7 @@ function explain(error: ConfigError, command: BundleCommandInput<unknown>, flags
 // the run can change them. It repeats these as typed.
 function runFlags(parsed: Parsed): string[] {
 	const numbers = {
-		// The summary leaves out `--layout per-spec`. A threshold without it would
-		// switch the rerun to `single`.
-		"layout-threshold": Option.isSome(parsed.layout) ? Option.none() : parsed.layoutThreshold,
+		"layout-threshold": parsed.layoutThreshold,
 		// A configuration file can set these two, so repeat them even at the default.
 		timeout: parsed.timeout,
 		retries: parsed.retries,
@@ -64,6 +63,9 @@ function runFlags(parsed: Parsed): string[] {
 		yes: parsed.yes,
 	};
 	return [
+		// The summary leaves out this layout as the default. Without the flag, the
+		// rerun could ask for a layout or switch to `single`.
+		...(Option.contains(parsed.layout, Layout.PerSpec) ? ["--layout", Layout.PerSpec] : []),
 		...Object.entries(numbers).flatMap(([name, value]) =>
 			Option.isSome(value) ? settingArguments(name, value.value, String) : [],
 		),
