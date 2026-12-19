@@ -78,9 +78,10 @@ function checkNpm(guide: string, cwd: string, layout: Layout, files: Host.Bundle
 	const nested = tarballs.length !== files.length;
 	expect(guide).toContain(`${tarballs.length} package tarball(s)`);
 	if (layout === Layout.Flat) {
-		const prefix = /for f in (\S*)\*\.tgz; do npm publish --registry <url> "\$f"; done/.exec(
-			guide,
-		)?.[1];
+		const prefix =
+			/\(s=0; for f in (\S*)\*\.tgz; do npm publish --tag bundled --no-provenance --registry <url> "\$f" \|\| s=1; done; exit \$s\)/.exec(
+				guide,
+			)?.[1];
 		expect(tarballs.map((file) => `${prefix}${basename(file.path)}`).toSorted()).toEqual(
 			nested
 				? ["./npm/peer-lib@1.0.0.tgz"]
