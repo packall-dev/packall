@@ -129,16 +129,13 @@ export function CommandTerminal(props: Props) {
 		//
 		// Keep `className` constant. `wterm` adds its own classes to this element,
 		// and a new value would make React remove them.
-		//
-		// The focus outline is `!important` because `wterm` sets `outline: none`
-		// outside any CSS layer, which overrides a utility.
 		<>
 			<Terminal
 				ref={ref}
 				autoResize
 				cursorBlink
 				aria-multiline={undefined}
-				className={`scrollbar-gutter-stable rounded border border-terminal-line px-2 -outline-offset-1 has-[textarea:focus-visible]:[outline:2px_solid_var(--color-terminal-accent)]! ${className}`}
+				className={`scrollbar-gutter-stable rounded border border-terminal-line px-2 ${className}`}
 				role={"group"}
 				onBlur={() => setIsExitArmed(false)}
 				onData={(data: string) => sessionRef.current?.feed(data)}
