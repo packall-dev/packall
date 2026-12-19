@@ -110,6 +110,15 @@ describe("tar", () => {
 		expect.soft(result.stdout).toBe("café ✓");
 	});
 
+	it("prints a file larger than one chunk unchanged", async () => {
+		const bytes = Uint8Array.from({ length: 20_000 }, (_, at) => at % 256);
+		const archive = await createTar([{ path: "big.bin", bytes }], false);
+		const shell = shellWith({ [`${HOME}/big.tar`]: archive });
+		await shell.run("tar -xOf big.tar > copy.bin");
+
+		expect(await shell.fs.readFileBuffer(`${HOME}/copy.bin`)).toEqual(bytes);
+	});
+
 	it("extracts only the entries it is given", async () => {
 		const shell = shellWith({ [`${HOME}/bundle.tgz`]: bundle });
 

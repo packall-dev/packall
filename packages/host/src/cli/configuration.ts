@@ -43,7 +43,9 @@ function explain(error: ConfigError, command: BundleCommandInput<unknown>, flags
 // the run can change them. It repeats these as typed.
 function runFlags(parsed: Parsed): string[] {
 	const numbers = {
-		"layout-threshold": parsed.layoutThreshold,
+		// The summary leaves out `--layout per-spec`. A threshold without it would
+		// switch the rerun to `single`.
+		"layout-threshold": Option.isSome(parsed.layout) ? Option.none() : parsed.layoutThreshold,
 		// A configuration file can set these two, so repeat them even at the default.
 		timeout: parsed.timeout,
 		retries: parsed.retries,

@@ -2876,6 +2876,10 @@ describe("host routing and configuration", () => {
 		expect.soft(stderr).toMatch(/^    npmb ms@latest --timeout 30000$/m);
 		expect.soft(stderr).toMatch(/^    packall --ecosystem npm ms@latest --timeout 30000$/m);
 	});
+	it("leaves out a threshold that an explicit layout overrides", async () => {
+		const { line } = await replay(["ms", "--layout", "per-spec", "--layout-threshold", "1"]);
+		expect(line).not.toContain("--layout-threshold");
+	});
 	it("leaves out flags the run was not given", async () => {
 		const { line } = await replay(["ms"]);
 		expect(line).toBe("ms@latest");

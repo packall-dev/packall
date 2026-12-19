@@ -666,8 +666,16 @@ const selectEntries = (entries: ReadonlyArray<TarEntry>, named: ReadonlyArray<st
 };
 
 /** `stdoutKind: "bytes"` takes one character for each byte. */
-const byteString = (bytes: Uint8Array): string =>
-	Array.from(bytes, (byte) => String.fromCharCode(byte)).join("");
+const byteString = (bytes: Uint8Array): string => {
+	// One call cannot take a whole file as arguments, and a string for each byte
+	// freezes the tab on a large one.
+	const chunkSize = 8192;
+	let text = "";
+	for (let at = 0; at < bytes.length; at += chunkSize)
+		text += String.fromCharCode(...bytes.subarray(at, at + chunkSize));
+
+	return text;
+};
 
 /** One entry of a tarball, decided: written, made, or reported and skipped. */
 type Unpacking =

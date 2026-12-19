@@ -314,7 +314,8 @@ and applies none of the answers. A keyboard I/O error exits `1`.
 Cancellation removes the temporary staging tree. Files already written to the destination
 can remain. The command prints no result or JSON failure document.
 
-The runner on this site exits with the same codes.
+The runner on this site exits with the same codes. Escape does not cancel a question there,
+because Escape and then Tab leaves the terminal. Use Ctrl-C.
 
 With `--json`, a failure's last line on stderr names it. See
 [JSON output](/docs/cli/versions/next/reference/json#failures).

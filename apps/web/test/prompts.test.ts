@@ -47,14 +47,15 @@ const HOME = "/home/user";
  * key from inside it is safe: the queue exists before the sink does, so the key
  * is buffered and the prompt still draws its first frame before reading it.
  */
-const answerImmediately = (name: string): TerminalInput => ({
+const answerImmediately = (...names: ReadonlyArray<string>): TerminalInput => ({
 	acquire: (sink) => {
-		sink.key({ input: undefined, name, ctrl: false, meta: false, shift: false });
+		for (const name of names)
+			sink.key({ input: undefined, name, ctrl: false, meta: false, shift: false });
 		return () => {};
 	},
 });
 
-it("draws a select prompt in a host that has no process", async () => {
+it("draws a select prompt in a host that has no process, and reads past Escape", async () => {
 	const frames: Array<string> = [];
 	const path = layerPath(() => HOME);
 	const layers = Layer.mergeAll(
@@ -69,7 +70,7 @@ it("draws a select prompt in a host that has no process", async () => {
 			write: (text) => void frames.push(text),
 			columns: 80,
 			rows: 24,
-			input: answerImmediately("return"),
+			input: answerImmediately("escape", "return"),
 		}),
 		layerFileSystem(new InMemoryFs(), { cwd: HOME }),
 		path,

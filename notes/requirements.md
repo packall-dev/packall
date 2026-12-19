@@ -409,7 +409,8 @@ A terminal without redraws offers numbered choices. The wizard requires redraws.
 Never prompt when the user was explicit, when nothing is listening, or when the saving would
 be negligible. At a live question, Ctrl-C, standalone Escape, explicit cancellation or
 end of input before submission stops the whole run with exit `130`. An ended input stream
-gets a brief explanation on stderr. No tentative answers are applied. A submitted empty
+gets a brief explanation on stderr. In the browser terminal Escape does nothing at a question
+(FR-W4). No tentative answers are applied. A submitted empty
 line accepts the displayed default. A terminal I/O failure exits `1`.
 
 **FR-17 — `--dry-run` resolves and reports without prompting or writing outputs.** ✅
@@ -478,7 +479,8 @@ and Effect's `Tar` already packs every bundle on the way out — so nothing was 
 command built on the right things.
 
 Escape, then Tab or Shift+Tab, leaves the terminal, and the line under it says so. Tab alone
-goes to the shell, because prompts read it. Up arrow and `history` list typed lines and commands
+goes to the shell, because prompts read it. Escape does not cancel a question here, so leaving
+the terminal keeps the run. Up arrow and `history` list typed lines and commands
 the page ran, until the tab closes.
 
 **FR-W4.1 — A bundle can be opened where it was written.** ✅

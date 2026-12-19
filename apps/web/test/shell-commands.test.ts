@@ -699,7 +699,7 @@ describe("the CLI's commands in the terminal", () => {
 		expect.soft(requests).toHaveLength(0);
 	});
 
-	it.each(["\u0003", "\u0004", "\u001b"])(
+	it.each(["\u0003", "\u0004"])(
 		"cancels the wizard on %j without starting a bundle",
 		async (key) => {
 			const result = await shell(undefined, key)("packall --wizard");
@@ -721,7 +721,7 @@ describe("the CLI's commands in the terminal", () => {
 			expect.soft(result.stderr).toContain("Nothing written");
 			expect.soft((await run("cat demo==1.0.tgz")).stdout.trim()).toBe("original");
 		});
-		it.each(["\u0003", "\u0004", "\u001b", ...(mode ? ["cancel\r", "2\u0004"] : [])])(
+		it.each(["\u0003", "\u0004", ...(mode ? ["cancel\r", "2\u0004"] : [])])(
 			"cancels on %j before writing",
 			async (key) => {
 				const run = shell(undefined, key);

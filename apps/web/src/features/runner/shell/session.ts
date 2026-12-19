@@ -354,7 +354,7 @@ export const createSession = (options: SessionOptions): Session => {
 
 				bash = new Bash({
 					cwd: HOME,
-					// One real manifest, sitting where a manifest sits, so the
+					// One real manifest, under a name of its own, so the
 					// first interesting command anybody could type — `packall -f
 					// package.web.json --dry-run` — has something to resolve without
 					// them having to find a file first. It is this site's own,
