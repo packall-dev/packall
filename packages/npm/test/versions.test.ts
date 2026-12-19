@@ -103,6 +103,22 @@ describe("selectVersions", () => {
 		["a hyphen-led prerelease", { _tag: "Exact", version: "99.0.0--beta.1" }, false, EVERY],
 		["an exact prerelease", { _tag: "Exact", version: "4.0.0-nightly.9" }, false, EVERY],
 		["a prerelease range", { _tag: "Range", range: "^4.0.0-nightly.9" }, false, EVERY],
+		["a caret range", { _tag: "Range", range: "^99.0.0" }, false, STABLE],
+		["a tilde range", { _tag: "Range", range: "~99.0.0" }, false, STABLE],
+		["an upper bound on a major", { _tag: "Range", range: "<1.x" }, false, STABLE],
+		["a typed lowest prerelease", { _tag: "Range", range: "<1.0.0-0" }, false, EVERY],
+		[
+			"a spaced prerelease bound",
+			{ _tag: "Range", range: ">= 99.0.0 < 100.0.0-0" },
+			false,
+			EVERY,
+		],
+		[
+			"a prerelease bound beside a caret",
+			{ _tag: "Range", range: "^99||<1.0.0-0" },
+			false,
+			EVERY,
+		],
 		["--include-prerelease", { _tag: "Range", range: "^99" }, true, EVERY],
 	] as const)("suggests versions that suit %s", (_, selector, includePrerelease, expected) => {
 		expect(() => selectVersions(mixed, selector, { ...base, includePrerelease })).toThrow(

@@ -87,17 +87,11 @@ export const selectVersions = (
 };
 
 /** Whether a version or a range names a prerelease. */
-const namesPrerelease = (requested: string): boolean => {
-	if (semver.validRange(requested, { loose: true }) === null) return false;
-	return new semver.Range(requested, { loose: true }).set.flat().some(
-		({ operator, semver: { prerelease }, value }) =>
-			// An empty value is the comparator that matches anything, which has no version.
-			value !== "" &&
-			prerelease.length > 0 &&
-			// semver ends `^1.0.0` at `<2.0.0-0`.
-			!(operator === "<" && prerelease.length === 1 && prerelease[0] === 0),
-	);
-};
+const namesPrerelease = (requested: string): boolean =>
+	// The typed text, because a parsed `^1.0.0` ends at a `<2.0.0-0` that nobody typed.
+	requested
+		.split(/[\s|<>=~^]+/)
+		.some((word) => (semver.prerelease(word, { loose: true }) ?? []).length > 0);
 
 /** The stable versions, or `undefined` when the request admits prereleases. */
 const suggestable = (
