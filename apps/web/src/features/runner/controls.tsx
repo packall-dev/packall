@@ -481,7 +481,7 @@ export function ControlRow(props: RowProps) {
 				{descriptor.routing === undefined ? null : (
 					<PrefixMark routing={descriptor.routing} />
 				)}
-				{isExperimental && <ExperimentalMark className={"ml-1.5"} />}
+				{isExperimental && <ExperimentalMark className={"ml-2"} />}
 				<HintIcon
 					glyph={"i"}
 					label={describe(descriptor)}
@@ -522,7 +522,7 @@ function FlagName(props: FlagNameProps) {
 				{/* `text-current` takes the colour of the span around it. */}
 				<span
 					className={
-						"text-[0.8em] text-terminal-dim/75 transition-colors duration-150 " +
+						"text-[0.8em] text-terminal-dim transition-colors duration-150 " +
 						"group-focus-within/row:text-current group-hover/row:text-current"
 					}
 				>
@@ -555,13 +555,7 @@ function CaveatIcon(props: CaveatIconProps) {
 		<HintIcon
 			glyph={"!"}
 			label={caveat}
-			// Two ambers, because one cannot be read on both papers:
-			// 400 disappears into a white background and 600 goes
-			// muddy on a near-black one.
-			tone={
-				"border-amber-600/40 text-amber-600 hover:border-amber-600 " +
-				"dark:border-amber-400/40 dark:text-amber-400 dark:hover:border-amber-400"
-			}
+			tone={"border-terminal-warning/40 text-terminal-warning hover:border-terminal-warning"}
 		/>
 	);
 }
@@ -602,9 +596,20 @@ const dependencyNote = (descriptor: FlagDescriptor): ReadonlyArray<string> => {
 	];
 };
 
+/**
+ * Gives a 16px marker a 24px target. `after` starts inside the 1px border, so 5px
+ * reaches 4px past it, and markers 8px apart (`ml-2`) have targets that meet but
+ * never overlap.
+ */
+const markerClass =
+	"relative ml-2 inline-flex h-4 cursor-help items-center border align-middle text-[10px] leading-none " +
+	"after:absolute after:-inset-[5px]";
+
 type PrefixMarkProps = {
 	routing: NonNullable<FlagDescriptor["routing"]>;
 };
+
+const prefixMark = "{eco}:";
 
 /** Marks a flag whose values take an ecosystem prefix, with the rule behind it. */
 export function PrefixMark(props: PrefixMarkProps) {
@@ -613,14 +618,13 @@ export function PrefixMark(props: PrefixMarkProps) {
 	return (
 		<Tooltip>
 			<TooltipTrigger
-				aria-label={routing.label}
+				aria-label={`${prefixMark} ${routing.label}`}
 				className={
-					"ml-1.5 inline-flex h-4 cursor-help items-center rounded border border-terminal-line px-1 " +
-					"align-middle font-mono text-[10px] leading-none text-terminal-dim " +
+					`${markerClass} rounded border-terminal-line px-1 font-mono text-terminal-dim ` +
 					"hover:border-terminal-accent hover:text-terminal-accent"
 				}
 			>
-				{"{eco}:"}
+				{prefixMark}
 			</TooltipTrigger>
 			<TooltipContent className={"max-w-xs whitespace-pre-line"}>
 				{`${routing.label}\n\n${routing.help}`}
@@ -654,11 +658,7 @@ function HintIcon(props: HintProps) {
 		<Tooltip>
 			<TooltipTrigger
 				aria-label={label}
-				className={
-					"ml-1.5 inline-flex size-4 shrink-0 cursor-help items-center justify-center " +
-					"align-middle " +
-					`rounded-full border text-[10px] leading-none ${tone}`
-				}
+				className={`${markerClass} w-4 shrink-0 justify-center rounded-full ${tone}`}
 			>
 				{glyph}
 			</TooltipTrigger>
