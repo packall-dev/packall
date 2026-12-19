@@ -28,6 +28,8 @@ import {
  */
 export const DEFAULT_LAYOUT_PROMPT_THRESHOLD = 20;
 
+export const DEFAULT_CONCURRENCY = 10;
+
 /**
  * What a flag accepts, and what it is when absent.
  *
@@ -281,7 +283,7 @@ const runDescriptorsFor = (help: CommandHelp) =>
 			metavar: "N",
 			description: "Simultaneous registry requests (at least 1)",
 			group: Setting.Group.Registry,
-			type: { _tag: "Integer", default: 10 },
+			type: { _tag: "Integer", default: DEFAULT_CONCURRENCY },
 		},
 		dryRun: {
 			name: "dry-run",

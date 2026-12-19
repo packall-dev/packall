@@ -115,7 +115,6 @@ const BASH_COMMANDS = [
 	"printenv",
 	"alias",
 	"unalias",
-	"history",
 	"which",
 	"help",
 	"true",
@@ -517,8 +516,9 @@ const downloadCommand = (options: CommandOptions): Command => ({
 });
 
 /**
- * `tar -c|-t|-x [-z] -f <archive> [-C <dir>] [<path>…]` — the bundle format,
- * opened where it was written.
+ * `tar -c|-t|-x [-z] [-O] -f <archive> [-C <dir>] [<path>…]` — the bundle
+ * format, opened where it was written. Paths pick the entries to list or
+ * extract, and `-O` prints them instead of writing files.
  *
  * **Gzip is detected rather than declared** when reading. `-z` is accepted and
  * ignored on `-t` and `-x`, because the first two bytes of the file answer the
@@ -538,15 +538,7 @@ const downloadCommand = (options: CommandOptions): Command => ({
 const tarCommand = (): Command => ({
 	name: TAR,
 	execute: async (args, context) => {
-		// `-xzf` is one argument and three flags, which is how the command is
-		// typed and how nobody types `-x -z -f`.
-		const flags = new Set(
-			args.flatMap((argument) =>
-				argument.startsWith("-") ? Array.from(argument.slice(1)) : [],
-			),
-		);
-		const archive = valueOf(args, "f");
-		const into = valueOf(args, "C");
+		const { flags, archive, into, named } = tarArguments(args);
 
 		const modes = ["c", "t", "x"].filter((mode) => flags.has(mode));
 		if (modes.length !== 1 || archive === undefined) return tarUsage();
@@ -556,10 +548,6 @@ const tarCommand = (): Command => ({
 		const destination = context.fs.resolvePath(context.cwd, into ?? ".");
 
 		if (mode === "c") {
-			const named = args.filter(
-				(argument) =>
-					!argument.startsWith("-") && argument !== archive && argument !== into,
-			);
 			if (named.length === 0) return tarUsage();
 
 			const gathered = await Promise.all(
@@ -598,11 +586,11 @@ const tarCommand = (): Command => ({
 			return { stdout: "", stderr: `${TAR}: ${archive}: cannot open\n`, exitCode: 2 };
 		}
 
-		const entries = await readTar(await context.fs.readFileBuffer(target)).catch(
+		const found = await readTar(await context.fs.readFileBuffer(target)).catch(
 			(cause: unknown) => (cause instanceof Error ? cause : new Error(String(cause))),
 		);
 
-		if (entries instanceof Error) {
+		if (found instanceof Error) {
 			return {
 				stdout: "",
 				stderr: `${TAR}: ${archive}: does not look like a tar archive\n`,
@@ -610,9 +598,27 @@ const tarCommand = (): Command => ({
 			};
 		}
 
+		const { entries, missing } = selectEntries(found, named);
+		if (missing.length > 0) {
+			return {
+				stdout: "",
+				stderr: missing.map((path) => `${TAR}: ${path}: not found in archive\n`).join(""),
+				exitCode: 2,
+			};
+		}
+
 		if (mode === "t") {
 			return {
 				stdout: entries.map((entry) => `${entry.path}\n`).join(""),
+				stderr: "",
+				exitCode: 0,
+			};
+		}
+
+		if (flags.has("O")) {
+			return {
+				stdout: entries.map((entry) => byteString(entry.bytes)).join(""),
+				stdoutKind: "bytes",
 				stderr: "",
 				exitCode: 0,
 			};
@@ -644,6 +650,33 @@ const tarCommand = (): Command => ({
 	},
 });
 
+const isPickedBy = (entry: TarEntry, path: string) => {
+	const picked = path.replace(/\/+$/, "");
+	return entry.path === picked || entry.path.startsWith(`${picked}/`);
+};
+
+/** A directory picks everything under it. With no path, every entry is picked. */
+const selectEntries = (entries: ReadonlyArray<TarEntry>, named: ReadonlyArray<string>) => {
+	if (named.length === 0) return { entries, missing: [] };
+
+	return {
+		entries: entries.filter((entry) => named.some((path) => isPickedBy(entry, path))),
+		missing: named.filter((path) => !entries.some((entry) => isPickedBy(entry, path))),
+	};
+};
+
+/** `stdoutKind: "bytes"` takes one character for each byte. */
+const byteString = (bytes: Uint8Array): string => {
+	// One call cannot take a whole file as arguments, and a string for each byte
+	// freezes the tab on a large one.
+	const chunkSize = 8192;
+	let text = "";
+	for (let at = 0; at < bytes.length; at += chunkSize)
+		text += String.fromCharCode(...bytes.subarray(at, at + chunkSize));
+
+	return text;
+};
+
 /** One entry of a tarball, decided: written, made, or reported and skipped. */
 type Unpacking =
 	| { readonly entry: TarEntry; readonly target: string }
@@ -651,21 +684,33 @@ type Unpacking =
 
 const tarUsage = (): ExecResult => ({
 	stdout: "",
-	stderr: `usage: ${TAR} -c|-t|-x [-z] -f <archive> [-C <dir>] [<path>...]\n`,
+	stderr: `usage: ${TAR} -c|-t|-x [-z] [-O] -f <archive> [-C <dir>] [<path>...]\n`,
 	exitCode: 2,
 });
 
 /**
- * The argument a bundled flag takes, which is the next one along.
- *
- * `-czf out.tgz` puts `f` last precisely so that the file follows the whole
- * cluster, which is why this looks for the flag's *cluster* rather than for an
- * argument equal to `-f`.
+ * `-xzf` is one argument and three flags. `f` and `C` take the next argument
+ * when they come last. That argument is a value even if it starts with `-`, and
+ * the same text later is a path.
  */
-const valueOf = (args: ReadonlyArray<string>, flag: string): string | undefined => {
-	const at = args.findIndex((argument) => argument.startsWith("-") && argument.endsWith(flag));
+const tarArguments = (args: ReadonlyArray<string>) => {
+	const flags = new Set<string>();
+	const values = new Map<string, string>();
+	const named: string[] = [];
+	let expecting: string | undefined;
 
-	return at === -1 ? undefined : args.at(at + 1);
+	for (const argument of args) {
+		if (expecting !== undefined) {
+			values.set(expecting, argument);
+			expecting = undefined;
+		} else if (argument.startsWith("-")) {
+			for (const flag of argument.slice(1)) flags.add(flag);
+			const last = argument.at(-1);
+			if (last === "f" || last === "C") expecting = last;
+		} else named.push(argument);
+	}
+
+	return { flags, archive: values.get("f"), into: values.get("C"), named };
 };
 
 /**

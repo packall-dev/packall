@@ -1,11 +1,15 @@
 import { Terminal, useTerminal } from "@wterm/react";
 import { toast } from "sonner";
 
-import { useEffect, useRef, useState } from "react";
+import type { KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import type { ArtifactStore } from "./shell/artifacts";
 import type { AttachedFile, Session } from "./shell/session";
 import { createSession } from "./shell/session";
+import { exitStep } from "./terminal-exit";
+
+const armedHint = "Press Tab or Shift+Tab to leave the terminal.";
 
 /**
  * A command the page asked the terminal to run. A new object runs it again.
@@ -36,6 +40,8 @@ export function CommandTerminal(props: Props) {
 	const { ref, write } = useTerminal();
 	const sessionRef = useRef<Session | undefined>(undefined);
 	const [isReady, setIsReady] = useState(false);
+	const [isExitArmed, setIsExitArmed] = useState(false);
+	const hintId = useId();
 
 	useRowAlignedHeight(ref, isReady);
 
@@ -89,6 +95,27 @@ export function CommandTerminal(props: Props) {
 		if (request !== undefined) sessionRef.current?.submit(request.line);
 	}, [request, isReady]);
 
+	// `wterm` hides its textarea from assistive technology, although the textarea
+	// takes the focus.
+	useEffect(() => {
+		const input = ref.current?.instance?.element.querySelector("textarea");
+		if (!isReady || !input) return;
+
+		input.removeAttribute("aria-hidden");
+		input.setAttribute("aria-label", "Terminal input");
+		input.setAttribute("aria-describedby", hintId);
+	}, [ref, isReady, hintId]);
+
+	// Runs in the capture phase because `wterm` cancels every key on the textarea,
+	// and a cancelled Tab does not move focus.
+	function handleKeyDownCapture(event: KeyboardEvent) {
+		if (event.nativeEvent.isComposing) return;
+
+		const step = exitStep(isExitArmed, event.key);
+		setIsExitArmed(step.isArmed);
+		if (step.isLeaving) event.stopPropagation();
+	}
+
 	return (
 		// `autoResize` derives columns and rows from the element, so the element
 		// needs a size of its own — left to grow with its content it reports a row
@@ -101,14 +128,32 @@ export function CommandTerminal(props: Props) {
 		// No `onClick`. `wterm` focuses on click only when the selection is
 		// collapsed, and focusing unconditionally clears a drag across the output —
 		// so copying an error out of the terminal would stop working.
-		<Terminal
-			ref={ref}
-			autoResize
-			cursorBlink
-			className={`scrollbar-gutter-stable rounded border border-terminal-line px-2 ${className}`}
-			onData={(data: string) => sessionRef.current?.feed(data)}
-			onReady={() => setIsReady(true)}
-		/>
+		//
+		// Keep `className` constant. `wterm` adds its own classes to this element,
+		// and a new value would make React remove them.
+		<>
+			<Terminal
+				ref={ref}
+				autoResize
+				cursorBlink
+				aria-multiline={undefined}
+				className={`scrollbar-gutter-stable rounded border border-terminal-line px-2 ${className}`}
+				role={"group"}
+				onBlur={() => setIsExitArmed(false)}
+				onData={(data: string) => sessionRef.current?.feed(data)}
+				onKeyDownCapture={handleKeyDownCapture}
+				onReady={() => setIsReady(true)}
+			/>
+			<p className={"mt-2 shrink-0 text-xs text-terminal-dim"} id={hintId}>
+				{isExitArmed
+					? armedHint
+					: "To leave the terminal with the keyboard, press Esc, then Tab."}
+			</p>
+			{/* Separate from the visible hint, which changes back after the focus has left. */}
+			<p className={"sr-only"} role={"status"}>
+				{isExitArmed ? armedHint : null}
+			</p>
+		</>
 	);
 }
 

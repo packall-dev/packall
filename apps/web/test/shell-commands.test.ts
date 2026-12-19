@@ -379,6 +379,54 @@ describe("the CLI's commands in the terminal", () => {
 		},
 	);
 
+	it("lists and recalls typed lines and commands the page ran", async () => {
+		const output = await sessionOutput((session) => {
+			session.submit("echo from-the-form");
+			session.feed("echo typed\r");
+			session.feed("\u001b[A\u001b[A\r");
+			session.feed("history\r");
+		});
+
+		expect.soft(output.match(/\r\nfrom-the-form\r\n/g)).toHaveLength(2);
+		expect
+			.soft(output)
+			.toContain(
+				[
+					"    1  echo from-the-form",
+					"    2  echo typed",
+					"    3  echo from-the-form",
+					"    4  history",
+				].join("\r\n"),
+			);
+	});
+
+	it("starts with a sample manifest and no package.json", async () => {
+		const output = await sessionOutput((session) => {
+			session.submit("ls");
+			session.submit(toDisplay(fromSearch({ "npm:file": `${HOME}/package.json` })));
+		});
+
+		expect.soft(output).toContain("\r\npackage.web.json\r\n");
+		expect.soft(output).toMatch(/--npm:file.*Path does not exist/s);
+	});
+
+	it.each([
+		["the sample", "package.web.json", undefined, /Resolving \d{2} specs/],
+		[
+			"an attached package.json",
+			"package.json",
+			'{"dependencies":{"tiny":"1.0.0"}}',
+			/Package "tiny" was not found/,
+		],
+	])("reads %s as an npm manifest", async (_, name, content, expected) => {
+		const output = await sessionOutput((session) => {
+			if (content !== undefined) session.attach({ path: `${HOME}/${name}`, content });
+			session.submit(`packall -f ${name} --dry-run`);
+		});
+
+		expect(output).toMatch(expected);
+	});
+
 	it("removes staging after Ctrl-C in a session during the wheel download", async () => {
 		const index = await simpleIndex(requests);
 		let aborted = false;
@@ -651,7 +699,7 @@ describe("the CLI's commands in the terminal", () => {
 		expect.soft(requests).toHaveLength(0);
 	});
 
-	it.each(["\u0003", "\u0004", "\u001b"])(
+	it.each(["\u0003", "\u0004"])(
 		"cancels the wizard on %j without starting a bundle",
 		async (key) => {
 			const result = await shell(undefined, key)("packall --wizard");
@@ -673,7 +721,7 @@ describe("the CLI's commands in the terminal", () => {
 			expect.soft(result.stderr).toContain("Nothing written");
 			expect.soft((await run("cat demo==1.0.tgz")).stdout.trim()).toBe("original");
 		});
-		it.each(["\u0003", "\u0004", "\u001b", ...(mode ? ["cancel\r", "2\u0004"] : [])])(
+		it.each(["\u0003", "\u0004", ...(mode ? ["cancel\r", "2\u0004"] : [])])(
 			"cancels on %j before writing",
 			async (key) => {
 				const run = shell(undefined, key);

@@ -100,7 +100,8 @@ export type TerminalOptions = {
  *
  * `readInput` is a **queue** rather than a single read, so it is opened for the
  * length of one prompt and ended when the prompt lets go. As on Node, raw
- * Ctrl-C, Ctrl-D and bare Escape end the queue and cancel the run.
+ * Ctrl-C and Ctrl-D end the queue and cancel the run. Escape does neither here,
+ * because it starts the key sequence that leaves the terminal.
  *
  * `readLine` is the one thing left unimplemented, and nothing reaches it:
  * prompts read keys, and *lines* belong to the shell's own editor, which is
@@ -128,6 +129,7 @@ export const layerTerminal = (options: TerminalOptions): Layer.Layer<Terminal.Te
 					Effect.sync(() =>
 						options.input.acquire({
 							key: (key) => {
+								if (key.name === "escape") return;
 								if (endsInput(key)) Queue.endUnsafe(queue);
 								else Queue.offerUnsafe(queue, toUserInput(key));
 							},
@@ -147,9 +149,7 @@ const toUserInput = (key: TerminalKey): Terminal.UserInput => ({
 	key: { name: key.name, ctrl: key.ctrl, meta: key.meta, shift: key.shift },
 });
 
-// Arrow sequences have already been decoded as a single named key.
-const endsInput = (key: TerminalKey): boolean =>
-	key.name === "escape" || (key.ctrl && (key.name === "c" || key.name === "d"));
+const endsInput = (key: TerminalKey): boolean => key.ctrl && (key.name === "c" || key.name === "d");
 
 /**
  * No subprocesses.

@@ -310,6 +310,15 @@ export const fromSearch = (search: SearchValues): CommandState => {
 };
 
 /**
+ * Always false off the runner. The reader is leaving for that page, and writing
+ * the address would bring them back.
+ */
+export const isStaleAddress = (
+	location: { readonly pathname: string; readonly searchStr: string },
+	search: string,
+): boolean => /^\/run(?:\/|$)/.test(location.pathname) && location.searchStr !== search;
+
+/**
  * `validateSearch`, as the route wants it.
  *
  * A link is validated by being *understood*: read it as a command, then write

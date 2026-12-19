@@ -436,7 +436,7 @@ escape codes in a redirected log. Only a requested `--help` or `--version` reach
 
 Node's raw mode sends Ctrl-C as a key instead of a signal. NodeTerminal ends its key
 queue on Ctrl-C, Ctrl-D, standalone Escape or EOF. The browser terminal ends its queue on
-the same keys. Arrow keys arrive as one decoded sequence.
+the same keys except Escape, which starts the sequence that leaves the terminal. Arrow keys arrive as one decoded sequence.
 
 `Prompt.run` reports an ended queue as `QuitError`. Taking a default on that path once
 silently picked the first of several lockfiles. Only a submitted answer can choose one.

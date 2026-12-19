@@ -1,7 +1,7 @@
 import { useForm, useSelector } from "@tanstack/react-form";
 
 import type { PropsWithChildren } from "react";
-import { createContext, use, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { createContext, use, useMemo, useRef, useState } from "react";
 
 import { Setting } from "@packall/plugin";
 import type { CommandState, FlagKey } from "./command";
@@ -15,8 +15,6 @@ import type { RunRequest } from "./terminal";
 type Props = {
 	/** The command to open with — a link's, when the page was opened with one. */
 	initial?: CommandState | undefined;
-	/** Called when the composed command changes, for whoever owns the URL. */
-	onChange?: ((state: CommandState) => void) | undefined;
 };
 
 /**
@@ -36,9 +34,9 @@ const WorkspaceContext = createContext<Workspace | undefined>(undefined);
  * empty filesystem every time somebody went to look at a flag.
  */
 export function WorkspaceProvider(props: PropsWithChildren<Props>) {
-	const { initial, onChange, children } = props;
+	const { initial, children } = props;
 
-	const workspace = useWorkspaceValue(initial, onChange);
+	const workspace = useWorkspaceValue(initial);
 
 	return <WorkspaceContext value={workspace}>{children}</WorkspaceContext>;
 }
@@ -54,10 +52,10 @@ export function useWorkspace(): Workspace {
 	return workspace;
 }
 
-function useWorkspaceValue(
-	initial: CommandState | undefined,
-	onChange: ((state: CommandState) => void) | undefined,
-) {
+function useWorkspaceValue(opening: CommandState | undefined) {
+	// Only the first value counts. After that the address follows the command.
+	const [initial] = useState(opening);
+
 	// Empty, and it is a deliberate blank — until a link says otherwise. A
 	// prefilled `react@18.2.0` makes the page look like a demo of itself: the
 	// command is already written, so the first thing anybody does is run
@@ -86,14 +84,6 @@ function useWorkspaceValue(
 	const display = toDisplay(state);
 	const search = toSearchString(state);
 	const flags = setFlags(state);
-
-	// The command, sent out as text rather than as the object it is built from:
-	// `state` is a new object every render, and an effect that depended on it
-	// would fire on every one of them. Two commands that write the same link are
-	// the same command as far as anybody outside this provider is concerned.
-	const announce = useEffectEvent(() => onChange?.(state));
-
-	useEffect(() => announce(), [search]);
 
 	const hasInput =
 		values.printConfig ||
@@ -125,8 +115,7 @@ function useWorkspaceValue(
 	 * exists to handle, and puts every flag back. Keeping the defaults where
 	 * they were leaves the two agreeing, so nothing is restored.
 	 *
-	 * The URL empties on its own, because the effect above is watching the
-	 * command rather than the button.
+	 * The route empties the URL, because it writes every new command there.
 	 */
 	function clear() {
 		setSpecs([]);

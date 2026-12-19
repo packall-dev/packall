@@ -97,7 +97,7 @@ describe("command surface — defaults", () => {
 		["rewriteTarballHost", undefined],
 		["timeout", undefined],
 		["retries", undefined],
-		["concurrency", 10],
+		["concurrency", undefined],
 		["dryRun", false],
 		["verify", true],
 		["printAbsolutePath", false],
