@@ -27,7 +27,7 @@ import { AnnouncementNotice } from "@/features/notices";
 import { DocsFrame } from "@/layouts/docs";
 import { markdownPath } from "@/lib/markdown";
 import { LINK_PREVIEWS_PATH, seo } from "@/lib/seo";
-import { NotFoundPage } from "@/pages/not-found";
+import { NOT_FOUND_TITLE, NotFoundPage } from "@/pages/not-found";
 import { Badge } from "@/ui/components/badge";
 
 export const Route = createFileRoute("/docs/$")({
@@ -55,7 +55,10 @@ export const Route = createFileRoute("/docs/$")({
 						markdownPath: markdownPath(loaderData.canonicalPath),
 					}
 				: {
-						title: `${appConfig.name} documentation`,
+						title:
+							match.status === "notFound"
+								? NOT_FOUND_TITLE
+								: `${appConfig.name} documentation`,
 						description: `Documentation for ${appConfig.name}.`,
 						path: match.pathname,
 					}),

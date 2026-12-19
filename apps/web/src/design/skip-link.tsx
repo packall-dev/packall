@@ -1,3 +1,5 @@
+import type { MouseEvent } from "react";
+
 import { allowFocusUntilBlur } from "@/lib/focus";
 
 type Props = {
@@ -9,7 +11,10 @@ type Props = {
 export function SkipLink(props: Props) {
 	const { href } = props;
 
-	function handleClick() {
+	function handleClick(event: MouseEvent) {
+		// These open the link elsewhere, and focus stays here.
+		if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+
 		const target = document.querySelector<HTMLElement>(href);
 		if (target) allowFocusUntilBlur(target);
 	}

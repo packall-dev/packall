@@ -3,8 +3,11 @@ import { Link, useRouter } from "@tanstack/react-router";
 import { useState } from "react";
 import type { PropsWithChildren } from "react";
 
+import { appConfig } from "@/configs/app.config";
 import { Container } from "@/design/container";
 import { MarketingLayout } from "@/layouts/marketing";
+
+export const NOT_FOUND_TITLE = `Page not found | ${appConfig.name}`;
 
 const linkClassName =
 	"rounded underline underline-offset-4 hover:text-terminal-accent focus-visible:ring-2 focus-visible:ring-terminal-accent focus-visible:outline-none";

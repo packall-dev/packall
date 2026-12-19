@@ -77,7 +77,8 @@ export function DocsSearchDialog(props: DefaultSearchDialogProps) {
 					if (!(opener instanceof HTMLElement)) return;
 
 					opener.focus({ preventScroll: true });
-					if (document.activeElement === opener) return;
+					// A control that cannot take focus is hidden, such as one in a closed sidebar.
+					if (document.activeElement === opener || opener.tabIndex >= 0) return;
 
 					// The skip link's target stopped being focusable when the dialog opened.
 					allowFocusUntilBlur(opener);

@@ -15,7 +15,7 @@ import { appConfig } from "@/configs/app.config";
 import { iconLinks } from "@/configs/icons.config";
 import { searchTagsForPath } from "@/features/docs/versions";
 import { AnalyticsScript } from "@/lib/analytics";
-import { NotFoundPage } from "@/pages/not-found";
+import { NOT_FOUND_TITLE, NotFoundPage } from "@/pages/not-found";
 import { TooltipProvider } from "@/ui/components/tooltip";
 
 import appCss from "@/styles/app.css?url";
@@ -25,11 +25,11 @@ const DocsSearchDialog = lazy(() =>
 );
 
 export const Route = createRootRoute({
-	head: () => ({
+	head: ({ match }) => ({
 		meta: [
 			{ charSet: "utf-8" },
 			{ name: "viewport", content: "width=device-width, initial-scale=1" },
-			{ title: appConfig.name },
+			{ title: match._notFound ? NOT_FOUND_TITLE : appConfig.name },
 			{ name: "description", content: appConfig.description },
 		],
 		links: [{ rel: "stylesheet", href: appCss }, ...iconLinks],
