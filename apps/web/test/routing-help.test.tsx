@@ -26,8 +26,8 @@ it("explains prefixes at the packages input and distinguishes spec lines from pa
 	expect(html).toContain("Unprefixed values use npm unless you set --ecosystem");
 	expect.soft(html).toContain(">Ecosystem prefix: Use {ecosystem}:");
 	// The packages label and --spec, each with its own tag.
-	expect.soft(html.match(/aria-label="Ecosystem prefix"/g)).toHaveLength(2);
-	expect.soft(html).toContain('aria-label="Ecosystem prefix per line"');
+	expect.soft(html.match(/aria-label="\{eco\}: Ecosystem prefix"/g)).toHaveLength(2);
+	expect.soft(html).toContain('aria-label="{eco}: Ecosystem prefix per line"');
 	expect
 		.soft(html)
 		.toContain("Refresh restores only settings in the URL. Files and artifacts are cleared.");
@@ -152,7 +152,7 @@ it.each(["registry", "forceSpec"] as const)("describes the prefix on the --%s in
 			</ControlRow>
 		</TooltipProvider>,
 	);
-	expect.soft(html).toContain('aria-label="Ecosystem prefix"');
+	expect.soft(html).toContain('aria-label="{eco}: Ecosystem prefix"');
 	const description = html.match(/aria-description="([^"]+)"/)?.[1];
 	expect(description).toContain(descriptor.routing.help);
 	expect(description).toContain(

@@ -48,7 +48,7 @@
 	 */
 	--color-terminal-screen: var(--terminal-screen);
 
-	/* The notices' accents: amber marks a preview, blue an announcement. */
+	/* Amber marks a preview, and a caveat in Configure. Blue marks an announcement. */
 	--color-terminal-warning: var(--terminal-warning);
 	--color-terminal-info: var(--terminal-info);
 
@@ -174,11 +174,14 @@
 	 */
 	--terminal-line: oklch(0.845 0.012 260);
 	--terminal-ink: oklch(0.26 0.015 260);
-	--terminal-dim: oklch(0.52 0.018 260);
-	--terminal-accent: oklch(0.52 0.14 155);
+	--terminal-dim: oklch(0.5 0.018 260);
+	/* Dark enough to read on its own 20% tint, which fills the attached-file button. */
+	--terminal-accent: oklch(0.46 0.14 155);
 	--terminal-danger: oklch(0.52 0.2 25);
 	--terminal-warning: oklch(0.52 0.12 70);
 	--terminal-info: oklch(0.5 0.1 220);
+	--terminal-blue: oklch(0.49 0.12 250);
+	--terminal-magenta: oklch(0.49 0.14 325);
 
 	/* What sits *on* the accent when it is a fill rather than text. */
 	--terminal-on-accent: oklch(0.99 0.003 260);
@@ -197,6 +200,8 @@
 	--terminal-danger: oklch(0.68 0.19 25);
 	--terminal-warning: oklch(0.82 0.15 85);
 	--terminal-info: oklch(0.78 0.11 215);
+	--terminal-blue: oklch(0.67 0.11 250);
+	--terminal-magenta: oklch(0.7 0.11 325);
 
 	--terminal-on-accent: oklch(0.16 0.01 260);
 
@@ -212,6 +217,11 @@
 :root,
 .dark {
 	--color-fd-background: var(--terminal-surface);
+}
+
+/* Fumadocs' own grey is 4.20:1 on its light sidebar. Its dark one passes. */
+:root:not(.dark) {
+	--color-fd-muted-foreground: var(--terminal-dim);
 }
 
 /*
@@ -270,6 +280,15 @@
 	--term-color-11: var(--terminal-warning);
 	--term-color-6: var(--terminal-info);
 	--term-color-14: var(--terminal-info);
+
+	/* Effect's prompts draw a submitted answer in white, and wterm's vanishes on the light screen. */
+	--term-color-7: var(--color-terminal-ink);
+	--term-color-15: var(--color-terminal-ink);
+
+	--term-color-4: var(--terminal-blue);
+	--term-color-12: var(--terminal-blue);
+	--term-color-5: var(--terminal-magenta);
+	--term-color-13: var(--terminal-magenta);
 
 	--term-font-family: var(--font-mono);
 	--term-line-height: 1.35;
@@ -426,7 +445,7 @@ file-tree-container {
 	 * on both surfaces and there is no fourth grey to keep in step.
 	 */
 	.tagline-word {
-		color: color-mix(in oklab, var(--terminal-ink) 30%, transparent);
+		color: color-mix(in oklab, var(--terminal-ink) 55%, transparent);
 		transition: color 700ms var(--ease-fluid);
 	}
 

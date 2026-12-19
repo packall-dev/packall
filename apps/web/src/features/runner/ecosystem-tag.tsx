@@ -42,7 +42,7 @@ export function EcosystemTag(props: Props) {
 	return (
 		<span
 			className={
-				"ml-1.5 inline-flex h-4 items-center gap-1 rounded border border-terminal-line px-1 " +
+				"ml-2 inline-flex h-4 items-center gap-1 rounded border border-terminal-line px-1 " +
 				`align-middle font-mono text-[10px] leading-none ${color}`
 			}
 		>
