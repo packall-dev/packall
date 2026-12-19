@@ -86,6 +86,9 @@ it.each(themes)("keeps %s text at 4.5:1 on every surface it sits on", (_, color)
 			"Run, hovered",
 		)
 		.toBeGreaterThan(4.5);
+	expect
+		.soft(ratio(color("dim"), over(accent, 0.15, surface)), "a chip's remove button")
+		.toBeGreaterThan(4.5);
 	for (const tint of [0.15, 0.2])
 		expect
 			.soft(ratio(accent, over(accent, tint, surface)), `accent on its ${tint} tint`)

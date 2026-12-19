@@ -481,7 +481,7 @@ export function ControlRow(props: RowProps) {
 				{descriptor.routing === undefined ? null : (
 					<PrefixMark routing={descriptor.routing} />
 				)}
-				{isExperimental && <ExperimentalMark className={"ml-1.5"} />}
+				{isExperimental && <ExperimentalMark className={"ml-2"} />}
 				<HintIcon
 					glyph={"i"}
 					label={describe(descriptor)}

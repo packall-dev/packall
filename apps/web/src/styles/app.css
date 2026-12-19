@@ -48,7 +48,7 @@
 	 */
 	--color-terminal-screen: var(--terminal-screen);
 
-	/* The notices' accents: amber marks a preview, blue an announcement. */
+	/* Amber marks a preview, and a caveat in Configure. Blue marks an announcement. */
 	--color-terminal-warning: var(--terminal-warning);
 	--color-terminal-info: var(--terminal-info);
 
@@ -281,7 +281,10 @@
 	--term-color-6: var(--terminal-info);
 	--term-color-14: var(--terminal-info);
 
-	/* packall prints neither of these, but other output in the shell can. */
+	/* Effect's prompts draw a submitted answer in white, and wterm's vanishes on the light screen. */
+	--term-color-7: var(--color-terminal-ink);
+	--term-color-15: var(--color-terminal-ink);
+
 	--term-color-4: var(--terminal-blue);
 	--term-color-12: var(--terminal-blue);
 	--term-color-5: var(--terminal-magenta);
