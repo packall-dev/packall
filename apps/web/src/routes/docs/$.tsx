@@ -1,10 +1,4 @@
-import {
-	createFileRoute,
-	notFound,
-	redirect,
-	useNavigate,
-	useRouterState,
-} from "@tanstack/react-router";
+import { createFileRoute, notFound, redirect } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { useFumadocsLoader } from "fumadocs-core/source/client";
 import {
@@ -15,11 +9,11 @@ import {
 	MarkdownCopyButton,
 } from "fumadocs-ui/layouts/docs/page";
 
-import { Suspense, use, useEffect } from "react";
+import { Suspense, use } from "react";
 
 import { appConfig } from "@/configs/app.config";
 import { docs, PageFeedback, source, useMDXComponents } from "@/features/docs";
-import { canonicalizeDocsEntry, resolveDocsEntry } from "@/features/docs/entry";
+import { resolveDocsEntry } from "@/features/docs/entry";
 import type { DocsLocation } from "@/features/docs/entry";
 import { isExperimentalPage } from "@/features/docs/experimental";
 import { docsPageTitle, packageDefaultsFromTree } from "@/features/docs/versions";
@@ -86,8 +80,6 @@ const serverLoader = createServerFn({ method: "GET" })
 			title: page.data.title,
 			description: page.data.description ?? "Documentation for packall.",
 			pageTree: await source.serializePageTree(tree),
-			defaults,
-			canonicalize: entry.canonicalize,
 		};
 	});
 
@@ -139,15 +131,7 @@ function Content(props: ContentProps) {
 }
 
 function Page() {
-	const { path, canonicalPath, pageTree, defaults, canonicalize } = useFumadocsLoader(
-		Route.useLoaderData(),
-	);
-	const location = useRouterState({ select: (state) => state.location });
-	const navigate = useNavigate();
-	useEffect(() => {
-		if (!canonicalize) return;
-		void canonicalizeDocsEntry(location, navigate, defaults);
-	}, [canonicalize, defaults, location, navigate]);
+	const { path, canonicalPath, pageTree } = useFumadocsLoader(Route.useLoaderData());
 
 	return (
 		<DocsFrame pageUrl={canonicalPath} tree={pageTree}>

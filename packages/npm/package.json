@@ -101,7 +101,7 @@
 	"engines": {
 		"node": "^22.22.2 || ^24.15 || >=26"
 	},
-	"documentation": "https://packall.vercel.app/docs/api/npm",
+	"documentation": "https://packall.vercel.app/docs/npm",
 	"packall": {
 		"display": {
 			"icon": "package",

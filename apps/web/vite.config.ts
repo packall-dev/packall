@@ -11,7 +11,6 @@ import { defineConfig, loadEnv } from "vite";
 
 import { analyticsDeployment } from "./src/configs/analytics-deployment.ts";
 import { previewDeployment } from "./src/configs/preview-deployment.ts";
-import { legacyDocsPaths } from "./src/features/docs/versions.ts";
 
 /**
  * Where env.style writes the tinted favicon. Not exported by the package, so it
@@ -80,6 +79,24 @@ const editionPaths = readdirSync(docsDir, { withFileTypes: true })
 			)
 			.map((version) => `/docs/${entry.name}/versions/${version.name}`),
 	);
+
+/**
+ * `/docs/<package>`, which redirects to the package's default edition. Prerendering follows the
+ * redirect and saves the target's HTML and router state under this URL, which then fails to
+ * hydrate. Left out, the server answers each request with the redirect itself.
+ */
+const packageEntryPaths = new Set(
+	readdirSync(docsDir, { withFileTypes: true })
+		.filter((entry) => {
+			const meta = new URL(`${entry.name}/meta.json`, docsDir);
+			return (
+				entry.isDirectory() &&
+				existsSync(meta) &&
+				JSON.parse(readFileSync(meta, "utf8")).root === "package"
+			);
+		})
+		.map((entry) => `/docs/${entry.name}`),
+);
 
 export default defineConfig(({ mode }) => {
 	// `loadEnv` rather than `process.env`, because this file is type-checked
@@ -159,7 +176,10 @@ export default defineConfig(({ mode }) => {
 					// query *is* the command — rendering them wrote whichever came
 					// last into the static HTML, so a visitor arriving with no query
 					// was served somebody else's command until hydration corrected it.
-					filter: (page) => !page.path.includes("?") && !page.path.includes("#"),
+					filter: (page) =>
+						!page.path.includes("?") &&
+						!page.path.includes("#") &&
+						!packageEntryPaths.has(page.path.replace(/\/$/, "")),
 				},
 				// The search index and the discovery files, which nothing links to and
 				// the crawler therefore never finds. Named here so each becomes a file
@@ -169,22 +189,6 @@ export default defineConfig(({ mode }) => {
 					{ path: "/sitemap.xml" },
 					{ path: "/robots.txt" },
 					{ path: "/llms.txt" },
-					...legacyDocsPaths.map((path) => ({ path })),
-					...readdirSync(new URL("./content/docs", import.meta.url), {
-						withFileTypes: true,
-					})
-						.filter((entry) => {
-							if (!entry.isDirectory()) return false;
-							const meta = new URL(
-								`./content/docs/${entry.name}/meta.json`,
-								import.meta.url,
-							);
-							return (
-								existsSync(meta) &&
-								JSON.parse(readFileSync(meta, "utf8")).root === "package"
-							);
-						})
-						.map((entry) => ({ path: `/docs/${entry.name}` })),
 					...docsPagePaths.map((path) => ({ path })),
 					{ path: "/index.md" },
 					...docsPagePaths.map((path) => ({ path: `${path}.md` })),

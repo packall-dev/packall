@@ -3,10 +3,11 @@ import {
 	createRootRoute,
 	createRoute,
 	createRouter,
+	redirect,
 } from "@tanstack/react-router";
 import { expect, it } from "vitest";
 
-import { canonicalizeDocsEntry, docsEntrySlugs } from "../src/features/docs/entry";
+import { resolveDocsEntry } from "../src/features/docs/entry";
 
 const sampleDefaults = {
 	cli: "1.7.0",
@@ -19,7 +20,11 @@ function routerAt(href: string) {
 	const docs = createRoute({
 		getParentRoute: () => root,
 		path: "docs/$",
-		loader: ({ location }) => docsEntrySlugs(location, sampleDefaults).join("/"),
+		loader: ({ location }) => {
+			const entry = resolveDocsEntry(location, sampleDefaults);
+			if (entry.kind === "redirect") throw redirect({ href: entry.href, replace: true });
+			return entry.slugs.join("/");
+		},
 	});
 	return createRouter({
 		origin: "https://docs.test",
@@ -48,77 +53,23 @@ it.each(["getting-started", "guides/ci", "troubleshooting", "changelog"])(
 	},
 );
 
-it("redirects bare package entry and shared changelog aliases cleanly", async () => {
-	const cliRouter = routerAt("/docs/cli?from=nav");
-	await cliRouter.load();
-	expect(cliRouter.state.location.pathname).toBe("/docs/cli/versions/1.7.0");
-	expect(cliRouter.state.location.searchStr).toBe("?from=nav");
-	expect(cliRouter.state.matches.at(-1)?.loaderData).toBe("cli/versions/1.7.0");
-
-	const changelogAliasRouter = routerAt("/docs/changelog/web#044");
-	await changelogAliasRouter.load();
-	expect(changelogAliasRouter.state.location.pathname).toBe("/docs/changelog");
-	expect(changelogAliasRouter.state.location.hash).toBe("044");
-
-	const sharedChangelogRouter = routerAt("/docs/cli/changelog#170");
-	await sharedChangelogRouter.load();
-	expect(sharedChangelogRouter.state.location.pathname).toBe("/docs/cli/changelog");
-	expect(sharedChangelogRouter.state.matches.at(-1)?.loaderData).toBe("cli/changelog");
+it.each(["", "/"])("redirects /docs/cli%s to its default edition", async (slash) => {
+	const router = routerAt(`/docs/cli${slash}?from=nav#install`);
+	await router.load();
+	expect(router.state.location.pathname).toBe("/docs/cli/versions/1.7.0");
+	expect(router.state.location.searchStr).toBe("?from=nav");
+	expect(router.state.location.hash).toBe("install");
+	expect(router.state.matches.at(-1)?.loaderData).toBe("cli/versions/1.7.0");
 });
 
-it.each(["run-the-command-itself", "present-the-command-surface"])(
-	"redirects direct legacy entry #%s to its owning CLI page",
-	async (hash) => {
-		const router = routerAt(`/docs/api?from=bookmark#${hash}`);
-		await router.load();
-		expect(router.state.location.pathname).toBe("/docs/cli/versions/1.7.0/integration");
-		expect(router.state.location.searchStr).toBe("?from=bookmark");
-		expect(router.state.location.hash).toBe(hash);
-		expect(router.state.matches.at(-1)?.loaderData).toBe("cli/versions/1.7.0/integration");
+it.each(["cli/changelog", "cli/versions/next", "api", "api/cli", "changelog/cli", "toString"])(
+	"reads /docs/%s as a page",
+	(page) => {
+		const location = { pathname: `/docs/${page}`, searchStr: "", hash: "" };
+		expect(resolveDocsEntry(location, sampleDefaults)).toEqual({
+			kind: "page",
+			slugs: page.split("/"),
+			canonicalPath: `/docs/${page}`,
+		});
 	},
 );
-
-it.each(["run-the-command-itself", "present-the-command-surface"])(
-	"keeps the HTTP entry until the browser supplies fragment #%s",
-	async (hash) => {
-		const router = routerAt("/docs/api?from=static");
-		await router.load();
-		expect(router.state.location.pathname).toBe("/docs/api");
-		expect(router.state.matches.at(-1)?.loaderData).toBe("core/versions/2.4.1/integration");
-		await canonicalizeDocsEntry(
-			{ ...router.state.location, hash },
-			(options) => router.navigate(options),
-			sampleDefaults,
-		);
-		expect(router.state.location.pathname).toBe("/docs/cli/versions/1.7.0/integration");
-		expect(router.state.location.hash).toBe(hash);
-		expect(router.state.location.searchStr).toBe("?from=static");
-		expect(router.state.matches.at(-1)?.loaderData).toBe("cli/versions/1.7.0/integration");
-	},
-);
-
-it("canonicalizes the generic browser entry without a fragment and stops redirecting", async () => {
-	const router = routerAt("/docs/api");
-	await router.load();
-	await canonicalizeDocsEntry(
-		router.state.location,
-		(options) => router.navigate(options),
-		sampleDefaults,
-	);
-	expect(router.state.location.pathname).toBe("/docs/core/versions/2.4.1/integration");
-	expect(
-		canonicalizeDocsEntry(
-			router.state.location,
-			(options) => router.navigate(options),
-			sampleDefaults,
-		),
-	).toBeUndefined();
-});
-
-it("keeps a core-owned section on the core integration page", async () => {
-	const router = routerAt("/docs/api?from=bookmark#follow-the-progress");
-	await router.load();
-	expect(router.state.location.pathname).toBe("/docs/core/versions/2.4.1/integration");
-	expect(router.state.location.hash).toBe("follow-the-progress");
-	expect(router.state.matches.at(-1)?.loaderData).toBe("core/versions/2.4.1/integration");
-});
