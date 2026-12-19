@@ -71,6 +71,12 @@ Markdown to the server function. There, the server entry `apps/web/src/server.ts
 header before the router sees it. When HTML is the answer, the router is handed `Accept: text/html`,
 because its own check reads no weights, is case-sensitive, and refuses `text/*`. Server functions and server routes such as `/api/search` bypass negotiation and reach the router unchanged.
 
+A missing page is a 404 in JSON, as an RFC 9457 problem document that names `/llms.txt`, when the
+request names `application/json` or `application/problem+json` and weighs it above Markdown and at
+least as high as HTML. The response carries whichever of the two types the request weighed highest. The router alone would answer 406, which says the page exists in
+another form. Published pages have no JSON form, and the site publishes no OpenAPI document because
+it has no HTTP API.
+
 The same Markdown is a file at the page's URL plus `.md`, and `/index.md` for `/`, for agents that
 cannot set `Accept`. Each page links its file as a `text/markdown` alternate, and docs pages carry
 Fumadocs' Copy Markdown button. A file is prerendered for every docs page; any other `.md` path

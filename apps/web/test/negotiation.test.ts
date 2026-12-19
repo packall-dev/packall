@@ -114,6 +114,76 @@ it("answers a missing page with 404 and a Markdown link to the docs", async () =
 	expect.soft(await response.text()).toContain("[Documentation](https://packall.test/docs)");
 });
 
+describe("a request that names JSON", () => {
+	it.each([
+		["application/json", "application/json"],
+		["Application/JSON", "application/json"],
+		["application/json, text/plain, */*", "application/json"],
+		["application/json;q=0.5, text/html;q=0.4", "application/json"],
+		["application/problem+json", "application/problem+json"],
+		["application/json;q=0.5, application/problem+json", "application/problem+json"],
+		["application/json;q=0, application/problem+json", "application/problem+json"],
+		["application/json, text/html;q=0, text/markdown;q=0", "application/json"],
+		["application/json, text/markdown;q=0.5", "application/json"],
+	])("gets a missing page as a 404 for Accept: %s, typed %s", async (accept, contentType) => {
+		const { response, rendered } = await answer(accept, { kind: "missing" }, "/api/nope");
+		const problem: unknown = await response.json();
+
+		expect.soft(rendered).toStrictEqual([]);
+		expect.soft(response.status).toBe(404);
+		expect.soft(response.headers.get("content-type")).toBe(contentType);
+		expect.soft(response.headers.get("vary")).toBe("Accept");
+		expect
+			.soft(problem)
+			.toMatchObject({ title: "Not Found", status: 404, instance: "/api/nope" });
+		expect
+			.soft(problem)
+			.toHaveProperty("detail", expect.stringContaining("https://packall.test/llms.txt"));
+	});
+
+	it.each([
+		"application/json;q=0.5, text/html",
+		"application/json;q=0",
+		"application/json;q=0, */*",
+		"*/*",
+		"text/html",
+	])("leaves a missing page to the renderer for Accept: %s", async (accept) => {
+		const { rendered } = await answer(accept, { kind: "missing" }, "/nope");
+
+		expect(rendered).toStrictEqual([accept]);
+	});
+
+	it("leaves a published page to the renderer", async () => {
+		const { rendered } = await answer("application/json", { kind: "html-only" }, "/run");
+
+		expect(rendered).toStrictEqual(["application/json"]);
+	});
+
+	it("gets Markdown when it names that too", async () => {
+		const { response } = await answer(
+			"application/json, text/markdown",
+			{ kind: "missing" },
+			"/nope",
+		);
+
+		expect(response.headers.get("content-type")).toBe("text/markdown; charset=utf-8");
+	});
+
+	it("gets no body for HEAD", async () => {
+		const response = await negotiate({
+			request: new Request("https://packall.test/nope", {
+				method: "HEAD",
+				headers: { accept: "application/json" },
+			}),
+			represent: async () => ({ kind: "missing" }),
+			render: async () => new Response(""),
+		});
+
+		expect.soft(response.status).toBe(404);
+		expect.soft(response.body).toBeNull();
+	});
+});
+
 it("leaves a missing page to the HTML renderer when HTML wins", async () => {
 	const { rendered } = await answer("text/markdown;q=0, text/*", { kind: "missing" }, "/nope");
 
