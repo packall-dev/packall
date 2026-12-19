@@ -34,6 +34,16 @@ describe("terminal modes", () => {
 		},
 	);
 
+	it.each([
+		["a narrow terminal", {}, { columns: 20 }, true],
+		["TERM=dumb", {}, { env: { TERM: "dumb" } }, false],
+		["--accessible", { accessible: true }, {}, false],
+		["--dry-run", { dryRun: true }, {}, false],
+		["redirected stdin", {}, { canPrompt: false }, false],
+	])("decides whether the wizard can open with %s", (_, given, host, expected) => {
+		expect(resolveModes({ ...flags, ...given }, { ...tty, ...host }).canWizard).toBe(expected);
+	});
+
 	it("honors NO_COLOR independently of motion", () => {
 		expect(
 			resolveModes(flags, { ...tty, env: { NO_COLOR: "1", FORCE_COLOR: "1" } }).capabilities,

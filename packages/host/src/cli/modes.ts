@@ -29,6 +29,8 @@ export const resolveModes = (
 	return {
 		json: flags.json,
 		capabilities,
+		// Only the progress line needs the width. Prompts erase by the terminal's own columns.
+		canWizard: !plain && mayAsk(flags, available),
 		colorHelp: styled && tty.stdoutIsTerminal === true,
 	};
 };

@@ -134,7 +134,7 @@ export const layerPresenter = (
 ): Layer.Layer<never, never, Tty> =>
 	Layer.unwrap(
 		Effect.map(Tty, (tty) => {
-			const { json, colorHelp, capabilities } = resolveModes(
+			const { json, colorHelp, canWizard, capabilities } = resolveModes(
 				{
 					json: jsonRequested(args),
 					nonInteractive: requested(args, "non-interactive"),
@@ -145,7 +145,7 @@ export const layerPresenter = (
 				},
 				tty,
 			);
-			const wizard = wizardFor(command, capabilities.canPrompt && capabilities.canAnimate);
+			const wizard = wizardFor(command, canWizard);
 			const diagnostics = CliOutput.defaultFormatter({ colors: capabilities.canColor });
 			return Layer.mergeAll(
 				CliConfig.layer({
