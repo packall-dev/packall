@@ -217,8 +217,9 @@ even with `2>`. Use the installed command to capture stderr.
 For a screen reader, use `--accessible`. Progress prints one line per milestone. Questions
 list numbered choices, with no redraws. Type one number or a comma-separated list of
 platforms such as `1,3`, then press Enter. An empty platform selection keeps all platforms.
-The same presentation applies under `TERM=dumb` and below 80 columns. To disable styles
-and keep the live progress line, pass `--no-color` or set a nonempty `NO_COLOR`.
+The same presentation applies under `TERM=dumb` and below 80 columns. `--wizard` opens
+at any width, but not under `TERM=dumb` or `--accessible`. To disable styles and keep the live
+progress line, pass `--no-color` or set a nonempty `NO_COLOR`.
 
 ## Numeric limits
 

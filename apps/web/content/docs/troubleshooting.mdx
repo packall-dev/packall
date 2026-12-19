@@ -111,11 +111,11 @@ If you use a bearer token, check two things in `.npmrc`.
 
 ```
 No matching versions: No published version of react satisfies "^19.9".
-  Most recent published versions: 19.2.6, 19.2.7, 19.2.8
+  Most recent stable versions: 19.2.6, 19.2.7, 19.2.8
 ```
 
-The range matched nothing. If you expected a prerelease to match, they are excluded
-unless you ask:
+The range matched nothing. Prereleases are left out of the match, and out of the versions
+listed when the package has a stable one, unless you ask for them:
 
 ```bash
 packall "react@^19" --include-prerelease

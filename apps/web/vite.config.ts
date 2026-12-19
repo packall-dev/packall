@@ -10,6 +10,7 @@ import { nitro } from "nitro/vite";
 import { defineConfig, loadEnv } from "vite";
 
 import { analyticsDeployment } from "./src/configs/analytics-deployment.ts";
+import { codeColors } from "./src/configs/code-colors.config.ts";
 import { previewDeployment } from "./src/configs/preview-deployment.ts";
 
 /**
@@ -163,7 +164,7 @@ export default defineConfig(({ mode }) => {
 			"import.meta.env.VITE_TINTED_ICON_HREF": JSON.stringify(tinted ? tintedIconHref : ""),
 		},
 		plugins: [
-			fumadocsMdx(),
+			fumadocsMdx({ globalOptions: { mdxOptions: { rehypeCodeOptions: codeColors } } }),
 			tanstackStart({
 				// Static output, because the docs are documents. Automatic discovery
 				// skips routes with path parameters, which is what the docs catch-all

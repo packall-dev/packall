@@ -396,7 +396,8 @@ indistinguishable from a hung process.
 **FR-16 — The tool asks when the answer is not knowable in advance.** ✅
 Questions need terminal stdin and stderr. Piped stdout can still carry a result while
 stderr shows questions. CI, JSON, dry runs, `--yes` and `--non-interactive` never ask.
-A terminal without redraws offers numbered choices. The wizard requires redraws.
+A terminal without redraws offers numbered choices. The wizard requires redraws
+and opens at any width, because its prompts wrap and erase by the column count.
 
 - **Lockfile**, under `--interactive` when the manifest has a lockfile candidate.
 - **Layout**, above `--layout-threshold` archives or at 2× duplication. Not gated behind

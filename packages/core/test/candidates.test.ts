@@ -3,6 +3,7 @@ import * as Layer from "effect/Layer";
 import * as Result from "effect/Result";
 import { describe, expect, it } from "vitest";
 
+import { namingRegistry } from "../src/candidates.js";
 import {
 	AuthenticationError,
 	LockfileOutOfDateError,
@@ -132,6 +133,22 @@ describe("a package's registries", () => {
 			expect.soft(log.asked).toEqual([`${FIRST} ui`]);
 		},
 	);
+
+	it.each([
+		new VersionNotFoundError("ui", "9.0.0", ["1.0.0", "2.0.0-rc.1"], undefined, ["1.0.0"]),
+		new NoMatchingVersionsError("ui", "^9", ["1.0.0", "2.0.0-rc.1"], undefined, undefined, [
+			"1.0.0",
+		]),
+	])("keeps the stable suggestions of $name when it names the registry", (error) => {
+		const named = namingRegistry({
+			packument: { name: "ui", distTags: {}, versions: {} },
+			registry: FIRST,
+			contested: true,
+		})(error);
+
+		expect.soft(named.message).toContain(` on ${FIRST}`);
+		expect.soft(named.message).toContain("Most recent stable versions: 1.0.0");
+	});
 
 	it("leaves the registry out of a version error when there was one to ask", async () => {
 		const { failure } = await ask(
