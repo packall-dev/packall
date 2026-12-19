@@ -26,6 +26,7 @@ export const selectVersions = (
 	selection: VersionSelection,
 ): ReadonlyArray<string> => {
 	const available = Object.keys(packument.versions);
+	const published = () => available.toSorted(compareVersions);
 
 	switch (selector._tag) {
 		case "Exact": {
@@ -33,7 +34,9 @@ export const selectVersions = (
 				throw new VersionNotFoundError(
 					packument.name,
 					selector.version,
-					available.toSorted(compareVersions),
+					published(),
+					undefined,
+					suggestable(published(), selector.version, selection),
 				);
 			}
 			return [selector.version];
@@ -45,7 +48,10 @@ export const selectVersions = (
 				throw new NoMatchingVersionsError(
 					packument.name,
 					selector.tag,
-					available.toSorted(compareVersions),
+					published(),
+					undefined,
+					undefined,
+					suggestable(published(), version ?? "", selection),
 				);
 			}
 			return [version];
@@ -66,7 +72,10 @@ export const selectVersions = (
 				throw new NoMatchingVersionsError(
 					packument.name,
 					selector.range,
-					available.toSorted(compareVersions),
+					published(),
+					undefined,
+					undefined,
+					suggestable(published(), selector.range, selection),
 				);
 			}
 
@@ -76,3 +85,26 @@ export const selectVersions = (
 		}
 	}
 };
+
+/** Whether a version or a range names a prerelease. */
+const namesPrerelease = (requested: string): boolean => {
+	if (semver.validRange(requested, { loose: true }) === null) return false;
+	return new semver.Range(requested, { loose: true }).set.flat().some(
+		({ operator, semver: { prerelease }, value }) =>
+			// An empty value is the comparator that matches anything, which has no version.
+			value !== "" &&
+			prerelease.length > 0 &&
+			// semver ends `^1.0.0` at `<2.0.0-0`.
+			!(operator === "<" && prerelease.length === 1 && prerelease[0] === 0),
+	);
+};
+
+/** The stable versions, or `undefined` when the request admits prereleases. */
+const suggestable = (
+	versions: ReadonlyArray<string>,
+	requested: string,
+	{ includePrerelease }: VersionSelection,
+): ReadonlyArray<string> | undefined =>
+	includePrerelease || namesPrerelease(requested)
+		? undefined
+		: versions.filter((version) => semver.parse(version)?.prerelease.length === 0);

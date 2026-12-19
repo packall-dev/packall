@@ -263,21 +263,26 @@ export class VersionNotFoundError extends BundlerErrorBase {
 	readonly available: ReadonlyArray<string>;
 	/** The registry whose versions these are, when the package had more than one to ask. */
 	readonly registry: string | undefined;
+	/**
+	 * The stable versions in `available`, oldest first, when the request admits
+	 * no prerelease. The message then suggests the latest of these, if any.
+	 */
+	readonly stable: ReadonlyArray<string> | undefined;
 	constructor(
 		packageName: string,
 		version: string,
 		available: ReadonlyArray<string>,
 		registry?: string,
+		stable?: ReadonlyArray<string>,
 	) {
-		const tail = available.slice(-5).join(", ");
 		super(
-			`${packageName}@${version} does not exist${onRegistry(registry)}.` +
-				(tail.length > 0 ? ` Most recent published versions: ${tail}` : ""),
+			`${packageName}@${version} does not exist${onRegistry(registry)}.${recentVersions(available, stable)}`,
 		);
 		this.packageName = packageName;
 		this.version = version;
 		this.available = available;
 		this.registry = registry;
+		this.stable = stable;
 	}
 }
 
@@ -293,6 +298,11 @@ export class NoMatchingVersionsError extends BundlerErrorBase {
 	/** The registry whose versions these are, when the package had more than one to ask. */
 	readonly registry: string | undefined;
 	/**
+	 * The stable versions in `available`, oldest first, when the request admits
+	 * no prerelease. The message then suggests the latest of these, if any.
+	 */
+	readonly stable: ReadonlyArray<string> | undefined;
+	/**
 	 * The environment no version installs in, as its ecosystem names it, when
 	 * versions that satisfy the selector are published for others.
 	 */
@@ -303,17 +313,17 @@ export class NoMatchingVersionsError extends BundlerErrorBase {
 		available: ReadonlyArray<string>,
 		registry?: string,
 		environment?: string,
+		stable?: ReadonlyArray<string>,
 	) {
-		const tail = available.slice(-5).join(", ");
 		const forEnvironment = environment === undefined ? "" : ` for ${environment}`;
 		super(
-			`No published version of ${packageName}${onRegistry(registry)} satisfies "${selector}"${forEnvironment}.` +
-				(tail.length > 0 ? ` Most recent published versions: ${tail}` : ""),
+			`No published version of ${packageName}${onRegistry(registry)} satisfies "${selector}"${forEnvironment}.${recentVersions(available, stable)}`,
 		);
 		this.packageName = packageName;
 		this.selector = selector;
 		this.available = available;
 		this.registry = registry;
+		this.stable = stable;
 		this.environment = environment;
 	}
 }
@@ -570,6 +580,16 @@ export class OutputError extends BundlerErrorBase {
 		this.existing = options?.existing ?? [];
 	}
 }
+
+const recentVersions = (
+	available: ReadonlyArray<string>,
+	stable: ReadonlyArray<string> = [],
+): string => {
+	const suggested = stable.length > 0 ? stable : available;
+	if (suggested.length === 0) return "";
+	const kind = suggested.length < available.length ? "stable" : "published";
+	return ` Most recent ${kind} versions: ${suggested.slice(-5).join(", ")}`;
+};
 
 const onRegistry = (registry: string | undefined): string =>
 	registry === undefined ? "" : ` on ${registry}`;

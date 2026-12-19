@@ -53,8 +53,10 @@ import { simpleIndex, simplePath } from "./simple-index.js";
 import { parseSpec } from "./spec.js";
 import {
 	admitsSeries,
+	asksForPrerelease,
 	compareVersions,
 	isPrerelease,
+	isVersion,
 	parseSpecifier,
 	pinsOneVersion,
 	pinsVersion,
@@ -317,6 +319,23 @@ const notYanked = (packument: PypiPackument): ReadonlyArray<string> =>
 	Object.entries(packument.versions).flatMap(([version, manifest]) =>
 		manifest.metadata.yanked ? [] : version,
 	);
+
+/** The final releases among `available`, or `undefined` when the request admits prereleases. */
+const suggestable = (
+	available: ReadonlyArray<string>,
+	selector: Selector,
+	{ includePrerelease }: VersionSelection,
+): ReadonlyArray<string> | undefined => {
+	const asked =
+		selector._tag === "Exact"
+			? isPrerelease(selector.version)
+			: asksForPrerelease(
+					parseSpecifier(selector._tag === "Range" ? selector.range : "") ?? [],
+				);
+	return includePrerelease || asked
+		? undefined
+		: available.filter((version) => isVersion(version) && !isPrerelease(version));
+};
 
 /** The versions a specifier or a bare name selects among `listed`, newest first. */
 const selectSpecified = (
@@ -667,7 +686,13 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 			return Object.hasOwn(packument.versions, selector.version)
 				? Result.succeed([selector.version])
 				: Result.fail(
-						new VersionNotFoundError(packument.name, selector.version, available),
+						new VersionNotFoundError(
+							packument.name,
+							selector.version,
+							available,
+							undefined,
+							suggestable(available, selector, selection),
+						),
 					);
 		}
 
@@ -694,6 +719,7 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 				available,
 				undefined,
 				elsewhere ? this.#where(environment) : undefined,
+				suggestable(available, selector, selection),
 			),
 		);
 	}

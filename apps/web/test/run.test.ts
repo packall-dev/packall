@@ -288,6 +288,33 @@ it.each([
 	},
 );
 
+it("opens the wizard in a phone-width terminal and erases wrapped prompts", async () => {
+	let stderr = "";
+	const result = await run({
+		command: bundleCommand,
+		args: ["--wizard"],
+		fileSystem: new InMemoryFs(),
+		cwd: HOME,
+		columns: 20,
+		rows: 24,
+		input: {
+			acquire: (sink) => {
+				for (const key of decodeKeys(stderr.includes("Set ") ? "\u0003" : "\r"))
+					sink.key(key);
+				return () => {};
+			},
+		},
+		write: (text) => void (stderr += text),
+		writeOut: () => {},
+	});
+
+	expect.soft(stderr).toContain("Current command");
+	expect.soft(stderr).not.toContain("Omit --wizard");
+	expect.soft(stderr).toContain("\u001b[1A");
+	expect.soft(result.exitCode).toBe(130);
+	expect.soft(result.hasRun).toBe(false);
+});
+
 it("writes only the failure document when --json excludes the wizard", async () => {
 	const result = await runRefused(["--wizard", "--json"]);
 	expect.soft(result.exitCode).toBe(2);
