@@ -55,7 +55,14 @@ export function DocsSearchDialog(props: DefaultSearchDialogProps) {
 	});
 
 	return (
-		<SearchDialog {...search} {...rest}>
+		<SearchDialog
+			{...search}
+			{...rest}
+			// A chosen result moves the page, and focusing the opener would scroll it back.
+			onSelect={() => {
+				openerRef.current = null;
+			}}
+		>
 			<SearchDialogOverlay />
 			<SearchDialogContent
 				onOpenAutoFocus={() => {

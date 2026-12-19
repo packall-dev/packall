@@ -105,9 +105,6 @@ function Content(props: ContentProps) {
 
 	return (
 		<DocsPage
-			className={"outline-none"}
-			// Lets the skip link move focus here.
-			tabIndex={-1}
 			tableOfContent={{ footer: feedback }}
 			tableOfContentPopover={{
 				footer: feedback,
