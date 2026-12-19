@@ -1,4 +1,4 @@
-import { Link, useRouter } from "@tanstack/react-router";
+import { Link, useRouter, useRouterState } from "@tanstack/react-router";
 
 import { useState } from "react";
 import type { PropsWithChildren } from "react";
@@ -6,6 +6,7 @@ import type { PropsWithChildren } from "react";
 import { appConfig } from "@/configs/app.config";
 import { Container } from "@/design/container";
 import { MarketingLayout } from "@/layouts/marketing";
+import { exactPath } from "@/lib/router/active-options";
 
 export const NOT_FOUND_TITLE = `Page not found | ${appConfig.name}`;
 
@@ -14,9 +15,15 @@ const linkClassName =
 
 export function NotFoundPage() {
 	const router = useRouter();
-	// Kept from the first render: the router's location changes as soon as a link is
-	// followed, while this page is still showing.
-	const [pathname] = useState(() => router.state.location.pathname);
+	// The router's location changes as soon as a link is followed, while this page is
+	// still showing, so a new path is taken only once the navigation settles.
+	const [pathname, setPathname] = useState(() => router.state.location.pathname);
+	const settledPathname = useRouterState({
+		select: (state) => (state.status === "idle" ? state.location.pathname : undefined),
+	});
+	if (settledPathname !== undefined && settledPathname !== pathname) {
+		setPathname(settledPathname);
+	}
 
 	return (
 		<MarketingLayout>
@@ -51,7 +58,7 @@ export function NotFoundPage() {
 							<ul className={"mt-1 space-y-1"}>
 								<li>
 									<Link
-										activeOptions={{ exact: true }}
+										activeOptions={exactPath}
 										className={linkClassName}
 										to={"/"}
 									>
@@ -60,7 +67,7 @@ export function NotFoundPage() {
 								</li>
 								<li>
 									<Link
-										activeOptions={{ exact: true }}
+										activeOptions={exactPath}
 										className={linkClassName}
 										params={{ _splat: "" }}
 										to={"/docs/$"}
@@ -70,7 +77,7 @@ export function NotFoundPage() {
 								</li>
 								<li>
 									<Link
-										activeOptions={{ exact: true }}
+										activeOptions={exactPath}
 										className={linkClassName}
 										to={"/run"}
 									>

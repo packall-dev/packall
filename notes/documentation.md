@@ -45,8 +45,9 @@ Fumadocs hide/show dropdowns natively from the active path.
 
 `apps/web/src/features/docs/versions.ts` maintains the legacy path redirects preserved from pre-versioned docs (such as `/docs/api`, `/docs/reference/cli`, `/docs/api/cli`, `/docs/changelog/web`) plus bare `/docs/<package>` redirects to the newest released version. Unqualified links outside `/docs/` are left untouched.
 
-The build prerenders each of these paths by following its redirect, so Vercel answers 200 with the
-target page and its canonical `<link>`, and the browser then replaces the URL.
+Apart from `/docs/api`, the build prerenders each of these paths by following its redirect, so
+Vercel answers 200 with the target page and its canonical `<link>`, and the browser then replaces
+the URL.
 
 For `/docs/api`, HTTP responses render its default owner (`/docs/core/versions/<default>/integration`) with a canonical `<link>` and emit `canonicalize: true`. After hydration, browsers holding a fragment (such as `#run-the-command-itself` or `#present-the-command-surface`) redirect client-side to the CLI integration page with that fragment preserved.
 
