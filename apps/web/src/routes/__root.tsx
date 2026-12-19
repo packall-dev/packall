@@ -15,6 +15,7 @@ import { appConfig } from "@/configs/app.config";
 import { iconLinks } from "@/configs/icons.config";
 import { searchTagsForPath } from "@/features/docs/versions";
 import { AnalyticsScript } from "@/lib/analytics";
+import { NotFoundPage } from "@/pages/not-found";
 import { TooltipProvider } from "@/ui/components/tooltip";
 
 import appCss from "@/styles/app.css?url";
@@ -34,6 +35,7 @@ export const Route = createRootRoute({
 		links: [{ rel: "stylesheet", href: appCss }, ...iconLinks],
 	}),
 	component: RootComponent,
+	notFoundComponent: NotFoundPage,
 });
 
 export { Route as rootRoute };

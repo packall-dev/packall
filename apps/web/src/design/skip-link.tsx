@@ -1,0 +1,20 @@
+type Props = {
+	/** The `id` of the page's content, as a fragment. */
+	href: string;
+};
+
+/** Render it first in the layout, so it is the first Tab stop. */
+export function SkipLink(props: Props) {
+	const { href } = props;
+
+	return (
+		<a
+			className={
+				"sr-only rounded-lg bg-terminal-ink text-base font-semibold text-terminal-surface focus:not-sr-only focus:fixed focus:top-6 focus:left-6 focus:z-60 focus:px-3 focus:py-2"
+			}
+			href={href}
+		>
+			Skip to content
+		</a>
+	);
+}

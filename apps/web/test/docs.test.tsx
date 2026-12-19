@@ -448,3 +448,11 @@ it.each(["/docs/cli/versions/1.7.0", "/docs/cli/changelog", "/docs"])(
 		expect(renderFrame(buildSampleTree(), pathname)).not.toContain("the latest release");
 	},
 );
+
+it("puts a visible-on-focus skip link ahead of everything else in the docs", () => {
+	const html = renderFrame(buildSampleTree(), "/docs");
+	const first = /<(?:a|button)\b[^>]*>/.exec(html)?.[0];
+
+	expect.soft(first).toContain('href="#nd-page"');
+	expect.soft(first).toContain("focus:not-sr-only");
+});

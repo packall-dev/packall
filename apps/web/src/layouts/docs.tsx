@@ -9,6 +9,7 @@ import type { ComponentProps, PropsWithChildren } from "react";
 
 import { appConfig } from "@/configs/app.config";
 import { Logo } from "@/design/logo";
+import { SkipLink } from "@/design/skip-link";
 import { EditionBanner } from "@/features/docs/edition-banner";
 import {
 	docsScope,
@@ -50,6 +51,7 @@ export function DocsFrame(props: PropsWithChildren<Props>) {
 
 	return (
 		<>
+			<SkipLink href={"#nd-page"} />
 			<PreviewBanner />
 			{notice && <EditionBanner notice={notice} />}
 			<DocsLayout

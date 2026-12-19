@@ -17,7 +17,7 @@ import {
 import type { SearchItemType } from "fumadocs-ui/components/dialog/search";
 import type { DefaultSearchDialogProps } from "fumadocs-ui/components/dialog/search-default";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 
 /**
  * Wraps Fumadocs search dialog primitives with `<SearchDialogFooter>` nested inside
@@ -36,6 +36,7 @@ export function DocsSearchDialog(props: DefaultSearchDialogProps) {
 		...rest
 	} = props;
 	const [tag, setTag] = useState(defaultTag);
+	const openerRef = useRef<Element>(null);
 	const client = staticClient({ from: api, tag });
 	const search = useDocsSearch({ client, delayMs });
 
@@ -56,7 +57,16 @@ export function DocsSearchDialog(props: DefaultSearchDialogProps) {
 	return (
 		<SearchDialog {...search} {...rest}>
 			<SearchDialogOverlay />
-			<SearchDialogContent>
+			<SearchDialogContent
+				onOpenAutoFocus={() => {
+					openerRef.current = document.activeElement;
+				}}
+				// Radix returns focus to its own trigger, and this dialog has none.
+				onCloseAutoFocus={(event) => {
+					event.preventDefault();
+					if (openerRef.current instanceof HTMLElement) openerRef.current.focus();
+				}}
+			>
 				<SearchDialogHeader>
 					<SearchDialogIcon />
 					<SearchDialogInput />

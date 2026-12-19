@@ -27,10 +27,12 @@ import { AnnouncementNotice } from "@/features/notices";
 import { DocsFrame } from "@/layouts/docs";
 import { markdownPath } from "@/lib/markdown";
 import { LINK_PREVIEWS_PATH, seo } from "@/lib/seo";
+import { NotFoundPage } from "@/pages/not-found";
 import { Badge } from "@/ui/components/badge";
 
 export const Route = createFileRoute("/docs/$")({
 	component: Page,
+	notFoundComponent: NotFoundPage,
 	loader: async ({ location }) => {
 		const data = await serverLoader({
 			data: {
@@ -103,8 +105,17 @@ function Content(props: ContentProps) {
 
 	return (
 		<DocsPage
+			className={"outline-none"}
+			// Lets the skip link move focus here.
+			tabIndex={-1}
 			tableOfContent={{ footer: feedback }}
-			tableOfContentPopover={{ footer: feedback }}
+			tableOfContentPopover={{
+				footer: feedback,
+				trigger: {
+					className:
+						"focus-visible:ring-2 focus-visible:ring-terminal-accent focus-visible:ring-inset",
+				},
+			}}
 			toc={toc}
 		>
 			<AnnouncementNotice variant={"row"} />
