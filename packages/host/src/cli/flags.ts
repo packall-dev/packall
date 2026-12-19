@@ -124,7 +124,7 @@ export const sharedFlagsFor = (sharedDescriptors: SharedDescriptors) =>
 		registryFallback: booleanOptionalFlag(sharedDescriptors.registryFallback),
 		timeout: integerOptionalFlag(sharedDescriptors.timeout),
 		retries: integerOptionalFlag(sharedDescriptors.retries),
-		concurrency: integerFlag(sharedDescriptors.concurrency),
+		concurrency: integerOptionalFlag(sharedDescriptors.concurrency),
 		dryRun: booleanFlag(sharedDescriptors.dryRun),
 		verify: booleanFlag(sharedDescriptors.verify),
 		force: booleanOptionalFlag(sharedDescriptors.force),

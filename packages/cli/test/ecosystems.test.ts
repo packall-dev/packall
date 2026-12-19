@@ -2887,6 +2887,16 @@ describe("host routing and configuration", () => {
 			expect.soft(again.stderr).toContain(line);
 		},
 	);
+	it.each([
+		["--concurrency", "10"],
+		["--timeout", "10000"],
+		["--retries", "3"],
+		["--layout-threshold", "20"],
+		["--platform-threshold", "250"],
+	])("repeats %s %s, although it is the default", async (flag, value) => {
+		const { line } = await replay(["ms", flag, value]);
+		expect(line).toBe(`ms@latest ${flag} ${value}`);
+	});
 	it("leaves out flags the run was not given", async () => {
 		const { line } = await replay(["ms"]);
 		expect(line).toBe("ms@latest");
@@ -2896,6 +2906,8 @@ describe("host routing and configuration", () => {
 			"--experimental",
 			"https://example.invalid/?key=PRIVATE",
 			"pypi:demo==1.0",
+			"--concurrency",
+			"10",
 			"--dry-run",
 		]);
 		expect(result.stderr).toContain("Re-run your original command");

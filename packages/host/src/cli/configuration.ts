@@ -45,13 +45,9 @@ function explain(error: ConfigError, command: BundleCommandInput<unknown>, flags
 function runFlags(parsed: Parsed): string[] {
 	const numbers = {
 		"layout-threshold": parsed.layoutThreshold,
-		// A configuration file can set these two, so repeat them even at the default.
 		timeout: parsed.timeout,
 		retries: parsed.retries,
-		concurrency: Option.liftPredicate(
-			parsed.concurrency,
-			(value) => value !== DEFAULT_CONCURRENCY,
-		),
+		concurrency: parsed.concurrency,
 	};
 	const switches = {
 		"print-absolute-path": parsed.printAbsolutePath,
@@ -182,6 +178,7 @@ export function configure(
 			registryFallback: harness.registryFallback,
 			retries: harness.retries,
 			timeout: harness.requestTimeoutMs,
+			concurrency: Option.getOrElse(parsed.concurrency, () => DEFAULT_CONCURRENCY),
 			experimental: harness.experimental,
 		};
 		const { echo, masked } = echoFlags(parsed, flags, tty);

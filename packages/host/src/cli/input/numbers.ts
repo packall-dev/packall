@@ -7,7 +7,7 @@ import { InputError } from "./input-error.js";
 
 export const validateNumbers = (config: Parsed) => {
 	const limits = [
-		["concurrency", config.concurrency, 1],
+		["concurrency", Option.getOrUndefined(config.concurrency), 1],
 		["timeout", Option.getOrUndefined(config.timeout), 1, MAX_TIMEOUT_MS],
 		["retries", Option.getOrUndefined(config.retries), 0],
 		["max-versions", Option.getOrUndefined(config.maxVersions), 1],
