@@ -66,5 +66,5 @@
 	"peerDependencies": {
 		"effect": "~4.1.2"
 	},
-	"documentation": "https://packall.vercel.app/docs/api/core"
+	"documentation": "https://packall.vercel.app/docs/core"
 }

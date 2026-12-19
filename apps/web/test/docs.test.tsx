@@ -25,7 +25,6 @@ import {
 	packageDefaultsFromTree,
 	packageNavigation,
 	packageVersionsFromTree,
-	resolveLegacyOrPackagePath,
 	searchBreadcrumbs,
 	searchIndexTags,
 	searchTagsForPath,
@@ -112,7 +111,7 @@ function groupsAt(tree: Root, pathname: string, defaults: Readonly<Record<string
 	return captured[0];
 }
 
-function renderFrame(tree: Root, pathname: string, pageUrl = pathname): string {
+function renderFrame(tree: Root, pathname: string): string {
 	const root = createRootRoute();
 	const docs = createRoute({ getParentRoute: () => root, path: "docs/$" });
 	const run = createRoute({ getParentRoute: () => root, path: "run" });
@@ -129,7 +128,7 @@ function renderFrame(tree: Root, pathname: string, pageUrl = pathname): string {
 				useRouter={() => ({ push: () => {}, refresh: () => {} })}
 			>
 				<RootProvider search={{ enabled: false }}>
-					<DocsFrame pageUrl={pageUrl} tree={tree}>
+					<DocsFrame pageUrl={pathname} tree={tree}>
 						<div>Article body</div>
 					</DocsFrame>
 				</RootProvider>
@@ -147,28 +146,6 @@ it("sorts semver newest-first and keeps next after released editions", () => {
 	expect(defaultEdition([])).toBeUndefined();
 	expect(versionAnchor("0.6.0")).toBe("060");
 	expect(versionAnchor("0.4.4")).toBe("044");
-});
-
-it("resolves legacy paths and bare package entries without rewriting unrelated links", () => {
-	const defaults = { cli: "1.7.0", core: "2.4.1" };
-	expect(resolveLegacyOrPackagePath("/docs", defaults)).toBe("/docs");
-	expect(resolveLegacyOrPackagePath("/docs/cli", defaults)).toBe("/docs/cli/versions/1.7.0");
-	expect(resolveLegacyOrPackagePath("/docs/api/core/node?x=1#layers", defaults)).toBe(
-		"/docs/core/versions/2.4.1/api/node?x=1#layers",
-	);
-	expect(resolveLegacyOrPackagePath("/docs/api#run-the-command-itself", defaults)).toBe(
-		"/docs/cli/versions/1.7.0/integration#run-the-command-itself",
-	);
-	expect(resolveLegacyOrPackagePath("/docs/api#build-a-command-of-your-own", defaults)).toBe(
-		"/docs/cli/versions/next/integration#build-a-command-of-your-own",
-	);
-	expect(resolveLegacyOrPackagePath("/docs/changelog/web#044", defaults)).toBe(
-		"/docs/changelog#044",
-	);
-	expect(resolveLegacyOrPackagePath("/docs/cli/changelog", defaults)).toBe("/docs/cli/changelog");
-	expect(resolveLegacyOrPackagePath("/run?private#output", defaults)).toBe("/run?private#output");
-	expect(resolveLegacyOrPackagePath("cli", defaults)).toBe("cli");
-	expect(resolveLegacyOrPackagePath("./cli/next", defaults)).toBe("./cli/next");
 });
 
 it("classifies scopes, search tags, and UI scope switchers", () => {
@@ -352,7 +329,7 @@ it("exposes native dropdown groups accurately for versioned, changelog, and gene
 	expect(groupsAt(overview, "/docs", defaults)).toEqual([]);
 });
 
-it("renders DocsFrame natively across general, changelog, versioned, and deferred scopes", () => {
+it("renders DocsFrame natively across general, changelog, and versioned scopes", () => {
 	const tree = buildSampleTree();
 
 	const generalHtml = renderFrame(tree, "/docs");
@@ -375,10 +352,6 @@ it("renders DocsFrame natively across general, changelog, versioned, and deferre
 	expect(versionHtml).toContain("@packall/cli");
 	expect(versionHtml).toContain("1.7.0");
 	expect(versionHtml).toContain("/docs/cli/versions/1.7.0/api/node");
-
-	const deferredApiHtml = renderFrame(tree, "/docs/api", "/docs/core/versions/2.4.1/integration");
-	expect(deferredApiHtml).toContain("General docs");
-	expect(deferredApiHtml).toContain("@packall/core");
 });
 
 it("renders no search dialog footer markup outside the modal when closed", () => {
