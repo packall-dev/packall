@@ -50,6 +50,14 @@ supported CI. The command tries every tarball and exits with a nonzero status if
 publish any of them. npm also refuses a version the registry already holds, so repeating a finished
 import fails too.
 
+If the registry already holds an older version of a package, its `latest` tag can stay on that
+version, and `npm install <name>` then installs the old one. To move the tag, name the version you
+want:
+
+```bash
+npm dist-tag add react-dom@19.2.8 latest --registry https://npm.example/
+```
+
 ## PyPI
 
 For the [mixed example](/docs/guides/ecosystems#mix-packages), copy `mixed` to the
