@@ -4,7 +4,7 @@ import { appConfig } from "@/configs/app.config";
 import { Container } from "@/design/container";
 import { Logo } from "@/design/logo";
 import { newIssueUrl } from "@/lib/new-issue-url";
-import { exactPath } from "@/lib/router/active-options";
+import { exactPath } from "@/lib/router";
 
 export function Footer() {
 	return (

@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 
 import { appConfig } from "@/configs/app.config";
 import { Logo } from "@/design/logo";
-import { exactPath } from "@/lib/router/active-options";
+import { exactPath } from "@/lib/router";
 import { cn } from "@/ui/lib/utils";
 
 /** Staggered rather than computed, so the delays land on Tailwind's own steps. */

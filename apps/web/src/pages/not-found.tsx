@@ -6,7 +6,7 @@ import type { PropsWithChildren } from "react";
 import { appConfig } from "@/configs/app.config";
 import { Container } from "@/design/container";
 import { MarketingLayout } from "@/layouts/marketing";
-import { exactPath } from "@/lib/router/active-options";
+import { exactPath } from "@/lib/router";
 
 export const NOT_FOUND_TITLE = `Page not found | ${appConfig.name}`;
 
