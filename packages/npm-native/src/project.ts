@@ -1,22 +1,14 @@
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
-import * as Schema from "effect/Schema";
 
 import { formatSelector } from "@packall/core";
 import { NpmEcosystem, parseLockfile } from "@packall/npm";
 import type { Input, Manager } from "./manager.js";
 import { lockNames, managers, ManagerRunner } from "./manager.js";
 import { parseUpm } from "./upm.js";
-
-const projectInfo = Schema.decodeUnknownEffect(
-	Schema.fromJsonString(
-		Schema.Struct({
-			packageManager: Schema.optional(Schema.String),
-			workspaces: Schema.optional(Schema.Unknown),
-		}),
-	),
-);
+import { projectAt, enclosingWorkspace, copyManifests } from "./workspace.js";
+import type { Project } from "./workspace.js";
 
 function reserved(arg: string) {
 	if (!/^(?:--[a-zA-Z0-9][\w.-]*(?:=[^\r\n]*)?|-[a-zA-Z])$/.test(arg)) return true;
@@ -82,14 +74,6 @@ function fromManifest(value: string) {
 		: Effect.fail(new Error("Unsupported packageManager. Set manager explicitly."));
 }
 
-function readInfo(file: string) {
-	return Effect.gen(function* () {
-		const fs = yield* FileSystem.FileSystem;
-		if (!(yield* fs.exists(file))) return undefined;
-		return yield* projectInfo(yield* fs.readFileString(file));
-	});
-}
-
 function selectManager(
 	explicit: Manager | undefined,
 	declared: string | undefined,
@@ -105,20 +89,19 @@ function discover(start: string, explicit: Manager | undefined) {
 	return Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
-		let manager = explicit;
-		for (let dir = start; ; dir = path.dirname(dir)) {
-			const file = path.join(dir, "package.json");
-			const info = yield* readInfo(file);
-			const locks = yield* Effect.filter(managers, (m) =>
-				fs.exists(path.join(dir, lockNames[m])),
-			);
-			manager = yield* selectManager(manager, info?.packageManager, locks);
-			const workspace =
-				Boolean(info?.workspaces) ||
-				(yield* fs.exists(path.join(dir, "pnpm-workspace.yaml")));
-			if (locks.length || workspace) return { dir, manager, workspace };
-			if (path.dirname(dir) === dir) return { dir: start, manager, workspace: false };
-		}
+		const local = yield* projectAt(start);
+		const locksAt = (dir: string) =>
+			Effect.filter(managers, (m) => fs.exists(path.join(dir, lockNames[m])));
+		const locks = yield* locksAt(start);
+		const parent =
+			locks.length || local.members.length ? undefined : yield* enclosingWorkspace(start);
+		const project = parent ?? local;
+		const manager = yield* selectManager(
+			explicit,
+			local.declared ?? project.declared,
+			parent ? yield* locksAt(parent.dir) : locks,
+		);
+		return { ...project, manager };
 	});
 }
 
@@ -132,33 +115,6 @@ function dependencies(input: Input) {
 		deps.set(parsed.spec.name, formatSelector(parsed.spec.selector));
 	}
 	return Object.fromEntries(deps);
-}
-
-function copyManifests(
-	source: string,
-	target: string,
-	scratch = target,
-): Effect.Effect<void, Error, FileSystem.FileSystem | Path.Path> {
-	return Effect.gen(function* () {
-		const fs = yield* FileSystem.FileSystem;
-		const path = yield* Path.Path;
-		for (const name of yield* fs.readDirectory(source)) {
-			if (
-				path.join(source, name) === scratch ||
-				name.startsWith(".") ||
-				name === "node_modules"
-			)
-				continue;
-			const file = path.join(source, name);
-			const stat = yield* fs.lstat(file);
-			if (stat.type === "Directory")
-				yield* copyManifests(file, path.join(target, name), scratch);
-			else if (stat.type === "File" && name === "package.json") {
-				yield* fs.makeDirectory(target, { recursive: true });
-				yield* fs.copyFile(file, path.join(target, name));
-			}
-		}
-	});
 }
 
 function readTree(file: string, importer?: string) {
@@ -188,12 +144,7 @@ function choose(preferred: Manager | undefined) {
 	});
 }
 
-function prepareProject(
-	project: { dir: string; workspace: boolean },
-	start: string,
-	cwd: string,
-	manager: Manager,
-) {
+function prepareProject(project: Project, start: string, cwd: string, manager: Manager) {
 	return Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
@@ -207,8 +158,8 @@ function prepareProject(
 			importer = path.relative(dir, start).split(path.sep).join("/");
 		}
 		const workspace = path.join(dir, "pnpm-workspace.yaml");
-		if (dir !== start || project.workspace) {
-			yield* copyManifests(dir, cwd);
+		if (project.members.length) {
+			yield* copyManifests(project, cwd);
 		} else yield* fs.copyFile(path.join(start, "package.json"), path.join(cwd, "package.json"));
 		if (manager === "pnpm" && (yield* fs.exists(workspace)))
 			yield* fs.copyFile(workspace, path.join(cwd, "pnpm-workspace.yaml"));

@@ -248,10 +248,13 @@ it("keeps a scoped tag and range in the isolated manifest", async () => {
 	});
 });
 
-it("selects one workspace member and leaves its source behind", async () => {
-	const member = join(outDir, "web");
-	await mkdir(member);
-	await writeFile(join(outDir, "package.json"), JSON.stringify({ workspaces: ["web"] }));
+it.each([
+	["tools/app", "tools/*"],
+	[".web", ".web"],
+])("selects declared member %s and leaves source behind", async (relative, pattern) => {
+	const member = join(outDir, relative);
+	await mkdir(member, { recursive: true });
+	await writeFile(join(outDir, "package.json"), JSON.stringify({ workspaces: [pattern] }));
 	await writeFile(
 		join(member, "package.json"),
 		JSON.stringify({ name: "web", dependencies: { odd: "1" } }),
@@ -261,7 +264,7 @@ it("selects one workspace member and leaves its source behind", async () => {
 		lockfileVersion: 3,
 		packages: {
 			"": { dependencies: { other: "1" } },
-			web: { dependencies: { odd: "1" } },
+			[relative]: { dependencies: { odd: "1" } },
 			"node_modules/odd": { version },
 			"node_modules/other": { version },
 		},
@@ -270,7 +273,7 @@ it("selects one workspace member and leaves its source behind", async () => {
 	let files: string[] = [];
 	lock.mockImplementation(({ cwd }) =>
 		Effect.tryPromise(async () => {
-			files = await readdir(join(cwd, "web"));
+			files = await readdir(join(cwd, relative));
 			await writeFile(join(cwd, "package-lock.json"), graph);
 		}),
 	);
@@ -366,4 +369,90 @@ it("includes pinned optional UPM children and tolerates absent optional pins", a
 		"number/-/number-1.0.0.tgz",
 		"odd/-/odd-1.0.0.tgz",
 	]);
+});
+it.each([undefined, ["packages/*"], ["tools/*", "!tools/app"]])(
+	"keeps tools/app standalone under an unrelated parent %j",
+	async (patterns) => {
+		const child = join(outDir, "tools", "app");
+		await mkdir(child, { recursive: true });
+		await writeFile(
+			join(child, "package.json"),
+			JSON.stringify({ dependencies: { odd: "1" } }),
+		);
+		await writeFile(
+			join(outDir, "package.json"),
+			JSON.stringify({ packageManager: "bun@1.3.9", workspaces: patterns }),
+		);
+		await writeFile(join(outDir, "bun.lock"), "");
+		const report = await Effect.runPromise(bundle({}, ["npm-n:" + child]));
+		expect(available.mock.calls).toEqual([["npm"]]);
+		expect(report.files).toHaveLength(2);
+	},
+);
+
+it("rejects a missing required UPM pin even when the optional version exists", async () => {
+	const path = join(outDir, "upm.lock");
+	const packages = {
+		"odd@1.0.0": {
+			dependencies: { number: "2.0.0" },
+			optionalDependencies: { number: version },
+		},
+		"number@1.0.0": {},
+	};
+	await writeFile(
+		path,
+		JSON.stringify({ lockfileVersion: 1, root: { dependencies: { odd: version } }, packages }),
+	);
+	expect((await Effect.runPromise(Effect.flip(bundle({}, ["npm-n:" + path])))).code).toBe(
+		"manager",
+	);
+	expect(await readdir(outDir)).toEqual(["upm.lock"]);
+});
+
+it.each([true, false])("keeps a required UPM pin when optional is %s", async (optional) => {
+	const path = join(outDir, "upm.lock");
+	const packages = {
+		"odd@1.0.0": {
+			dependencies: { number: version },
+			optionalDependencies: { number: "2.0.0" },
+		},
+		"number@1.0.0": {},
+		...(!optional ? { "number@2.0.0": {} } : {}),
+	};
+	await writeFile(
+		path,
+		JSON.stringify({ lockfileVersion: 1, root: { dependencies: { odd: version } }, packages }),
+	);
+	const report = await Effect.runPromise(bundle({ optional }, ["npm-n:" + path]));
+	expect(report.files.map((f) => f.path).toSorted()).toEqual([
+		"number/-/number-1.0.0.tgz",
+		"odd/-/odd-1.0.0.tgz",
+	]);
+});
+
+it("uses pnpm workspace patterns to select the manager and copy only matching members", async () => {
+	const app = join(outDir, "tools/app");
+	await mkdir(app, { recursive: true });
+	await mkdir(join(outDir, ".cache"));
+	await writeFile(join(outDir, ".cache/package.json"), "{}");
+	await writeFile(
+		join(outDir, "package.json"),
+		JSON.stringify({ packageManager: "pnpm@10.6.1" }),
+	);
+	await writeFile(join(outDir, "pnpm-workspace.yaml"), "packages:\n  - 'tools/*'\n");
+	await writeFile(join(app, "package.json"), JSON.stringify({ dependencies: { odd: "1" } }));
+	let files: string[] = [];
+	lock.mockImplementation(({ cwd }) =>
+		Effect.tryPromise(async () => {
+			files = await readdir(cwd);
+			await writeFile(
+				join(cwd, "pnpm-lock.yaml"),
+				"lockfileVersion: '9.0'\nimporters:\n  tools/app:\n    dependencies:\n      odd: {specifier: '1', version: 1.0.0}\npackages:\n  odd@1.0.0: {}\nsnapshots:\n  odd@1.0.0: {}\n",
+			);
+		}),
+	);
+	const report = await Effect.runPromise(bundle({}, ["npm-n:" + app]));
+	expect(available.mock.calls).toEqual([["pnpm"]]);
+	expect(files.toSorted()).toEqual(["package.json", "pnpm-workspace.yaml", "tools"]);
+	expect(report.files.map((f) => f.path)).toEqual(["odd/-/odd-1.0.0.tgz"]);
 });

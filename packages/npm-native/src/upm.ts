@@ -37,26 +37,23 @@ function edges(
 	specs?: typeof pins.Type,
 ) {
 	const result = [];
-	for (const [name, version] of Object.entries({
-		...entry.dependencies,
-		...entry.optionalDependencies,
-	})) {
-		const kind = Object.hasOwn(entry.optionalDependencies ?? {}, name)
-			? "optional"
-			: kindOf(name, specs);
-		const key = lockedKey(name, version);
-		if (!packages.has(key)) {
-			if (kind !== "optional") incomplete.add(key);
-			continue;
+	for (const field of ["dependencies", "optionalDependencies"] as const) {
+		for (const [name, version] of Object.entries(entry[field] ?? {})) {
+			const kind = field === "optionalDependencies" ? "optional" : kindOf(name, specs);
+			const key = lockedKey(name, version);
+			if (!packages.has(key)) {
+				if (kind !== "optional") incomplete.add(key);
+				continue;
+			}
+			result.push({
+				name,
+				version,
+				requirement: version,
+				optional: kind === "optional",
+				label: kind,
+				metadata: { kind },
+			});
 		}
-		result.push({
-			name,
-			version,
-			requirement: version,
-			optional: kind === "optional",
-			label: kind,
-			metadata: { kind },
-		});
 	}
 	return result;
 }

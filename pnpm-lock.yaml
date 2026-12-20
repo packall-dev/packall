@@ -307,6 +307,12 @@ importers:
       effect:
         specifier: 4.1.2
         version: 4.1.2
+      minimatch:
+        specifier: ^10.2.6
+        version: 10.2.6
+      yaml:
+        specifier: ^2.8.1
+        version: 2.9.1
     devDependencies:
       '@effect/platform-node':
         specifier: 4.1.2

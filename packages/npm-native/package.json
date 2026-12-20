@@ -37,7 +37,9 @@
 		"@packall/core": "workspace:*",
 		"@packall/npm": "workspace:*",
 		"@packall/plugin": "workspace:*",
-		"effect": "4.1.2"
+		"effect": "4.1.2",
+		"minimatch": "^10.2.6",
+		"yaml": "^2.8.1"
 	},
 	"devDependencies": {
 		"@effect/platform-node": "4.1.2",

@@ -96,3 +96,9 @@ Packall's npm settings (`registries`, `npmrc`, `rewriteTarballHost`). Use the sa
 for both. Packall checks downloads against the registry's advertised hashes and records
 verification in the files report. The npm `optional` and `peer` settings and host production
 and platform filters apply to the pinned graph.
+
+## Resource limits
+
+Packall stages downloaded archives in memory. Allow room for the full set of archives or
+split large requests. The manager has no automatic deadline. Interrupt the host Effect to
+cancel the child process and release its temporary directory.
