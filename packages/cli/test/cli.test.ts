@@ -388,7 +388,7 @@ describe("wizard counts and supplied lists", () => {
 				}
 				return undefined;
 			}
-			if (q.includes("Spec (--spec)") && q.endsWith("»")) {
+			if (q.includes("Spec (--spec)") && /[»›]$/.test(q)) {
 				const next = entered[specIndex];
 				specIndex += 1;
 				return next === undefined ? undefined : `${next}\r`;
