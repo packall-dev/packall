@@ -265,6 +265,7 @@ const resolvePnpm = (
 	selected: LockedTree,
 	lookups: string[] = [],
 	declared?: readonly string[],
+	optional = true,
 ) => {
 	const registry = Layer.succeed(Registry)({
 		kind: "npm",
@@ -295,7 +296,7 @@ const resolvePnpm = (
 			...defaultResolveOptions,
 			declared,
 			resolvesFresh: false,
-			ecosystems: makeEcosystems(new NpmEcosystem({ dev: false })),
+			ecosystems: makeEcosystems(new NpmEcosystem({ dev: false, optional })),
 		}).pipe(
 			Effect.provide(layerRegistries({ [NpmEcosystem.id]: registry })),
 			Effect.provide(layerSilentProgress),
@@ -419,19 +420,9 @@ ${section}
 		},
 	);
 
-	it("counts an unavailable optional root toward overlapping manifest declarations", async () => {
-		const manifest = parseInputFile(
-			"package.json",
-			JSON.stringify({
-				dependencies: { addon: "1.0.0", good: "1.0.0" },
-				optionalDependencies: { addon: "1.0.0" },
-			}),
-			{ includeDev: false },
-		);
-		expect(manifest.required).toContain("addon");
-		const lock = parseLockfile(
-			"pnpm-lock.yaml",
-			`lockfileVersion: '9.0'
+	const optionalAddon = parseLockfile(
+		"pnpm-lock.yaml",
+		`lockfileVersion: '9.0'
 importers:
   .:
     dependencies: {good: 1.0.0}
@@ -439,15 +430,66 @@ importers:
 snapshots:
   good@1.0.0: {}
 `,
+	);
+	it.each([
+		{ name: "addon", spec: "1.0.0", optional: true },
+		{ name: "addon", spec: "1.0.0", optional: false },
+		{ name: "alias", spec: "npm:addon@1.0.0", optional: true },
+		{ name: "alias", spec: "npm:addon@1.0.0", optional: false },
+	])(
+		"only skips a missing optional pin when the manifest overrides $name (optional=$optional)",
+		async ({ name, spec, optional }) => {
+			const dependencies = { good: "1.0.0", [name]: spec };
+			const manifest = parseInputFile("package.json", JSON.stringify({ dependencies }), {
+				includeDev: false,
+			});
+			const lookups: string[] = [];
+			await expect(
+				resolvePnpm(optionalAddon, lookups, manifest.required, optional),
+			).rejects.toMatchObject({
+				_tag: "LockfileIncompleteError",
+				missing: ["addon"],
+			});
+			expect(lookups).toEqual([]);
+
+			const overlap = parseInputFile(
+				"package.json",
+				JSON.stringify({
+					dependencies,
+					optionalDependencies: { [name]: spec },
+				}),
+				{ includeDev: false },
+			);
+			expect(overlap.required).toEqual(["good"]);
+			const result = await resolvePnpm(optionalAddon, lookups, overlap.required, optional);
+			expect(lookups).toEqual(["good"]);
+			expect(result.roots.map((root) => root.closure)).toEqual([["npm:good@1.0.0"]]);
+		},
+	);
+
+	it("keeps a required alias when another key makes its target optional", () => {
+		const manifest = parseInputFile(
+			"package.json",
+			JSON.stringify({
+				dependencies: { alias: "npm:addon@1.0.0" },
+				optionalDependencies: { addon: "1.0.0" },
+			}),
+			{ includeDev: false },
 		);
-		const lookups: string[] = [];
-		const result = await resolvePnpm(lock, lookups, manifest.required);
-		expect(lookups).toEqual(["good"]);
-		expect(result.roots.map((root) => root.closure)).toEqual([["npm:good@1.0.0"]]);
-		await expect(resolvePnpm(lock, [], ["good", "addon", "missing"])).rejects.toMatchObject({
-			_tag: "LockfileIncompleteError",
-			missing: ["missing"],
-		});
+		expect(manifest.required).toEqual(["addon"]);
+	});
+
+	it("uses only the optional target when an override changes an alias", () => {
+		const manifest = parseInputFile(
+			"package.json",
+			JSON.stringify({
+				dependencies: { alias: "npm:old@1.0.0" },
+				optionalDependencies: { alias: "npm:addon@1.0.0" },
+			}),
+			{ includeDev: false },
+		);
+		expect(manifest.required).toEqual([]);
+		expect(manifest.specs.map((spec) => spec.name)).toEqual(["addon"]);
 	});
 
 	it("skips missing optional roots and edges even when another root fetches the version", async () => {
