@@ -47,6 +47,7 @@ node -e "console.log(require('is-odd')(3))"
 The call should print `true`. Run `node packages/npm-native/test/smoke.mjs` with all four
 tools installed to repeat this test. Preparation needs network access. Each npm consumer
 starts with an empty cache and the test fails on any connection to its registry listener.
+UPM rejected the local override for `is-number`, so npm consumes UPM's archives too.
 
 ## Configure a host
 
@@ -80,13 +81,15 @@ must be installed. Set `manager` explicitly if several lockfiles coexist.
 
 Use distinct npm package names with tags, ranges or exact versions. Alternatively, pass
 one project path such as `npm-n:.` or `npm-n:./packages/web/package.json`. Packall copies
-manifests and the selected lock into temporary storage and runs the manager there with
-scripts disabled. A member path selects its importer. Local source files stay behind.
+manifests into temporary storage and generates a fresh lock with scripts disabled.
+An existing project lock helps identify the manager but does not pin this fresh run.
+A member path selects its importer. Local source files stay behind.
 Pass a lock directly, for example `npm-n:./pnpm-lock.yaml`, to use its pinned graph
 across importers without running a manager. Direct locks take no extra arguments.
 
-Supply trusted manager arguments as individual `arg` entries. Repeated flags keep their
-order. Packall reserves workspace redirection, lifecycle and lock generation options.
+Supply trusted manager flags as individual `arg` entries. Use `--key=value` for values.
+Repeated flags keep their order. Positional arguments, `--` and dry runs are rejected.
+Packall reserves workspace redirection, lifecycle and lock generation options.
 Windows command shims also restrict shell metacharacters. Avoid credentials in arguments
 because other processes may see them. Configure the manager's registry separately from
 Packall's npm settings (`registries`, `npmrc`, `rewriteTarballHost`). Use the same source

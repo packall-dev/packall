@@ -1,6 +1,7 @@
 import * as Schema from "effect/Schema";
 
 import type { LockedTree } from "@packall/core";
+import { lockedKey } from "@packall/core";
 import { NpmEcosystem } from "@packall/npm";
 
 const versions = Schema.optional(Schema.Record(Schema.String, Schema.String));
@@ -21,34 +22,57 @@ const decode = Schema.decodeUnknownSync(
 	),
 );
 
+function kindOf(name: string, specs: typeof pins.Type = {}) {
+	if (Object.hasOwn(specs.optionalDependencies ?? {}, name)) return "optional";
+	if (Object.hasOwn(specs.dependencies ?? {}, name)) return "prod";
+	if (Object.hasOwn(specs.devDependencies ?? {}, name)) return "dev";
+	if (Object.hasOwn(specs.peerDependencies ?? {}, name)) return "peer";
+	return "prod";
+}
+
 function edges(
-	entry: { readonly dependencies?: Readonly<Record<string, string>> | undefined },
+	entry: typeof pins.Type,
+	packages: ReadonlySet<string>,
+	incomplete: Set<string>,
 	specs?: typeof pins.Type,
 ) {
-	return Object.entries(entry.dependencies ?? {}).map(([name, version]) => {
-		const kind = specs?.optionalDependencies?.[name]
+	const result = [];
+	for (const [name, version] of Object.entries({
+		...entry.dependencies,
+		...entry.optionalDependencies,
+	})) {
+		const kind = Object.hasOwn(entry.optionalDependencies ?? {}, name)
 			? "optional"
-			: specs?.dependencies?.[name]
-				? "prod"
-				: specs?.devDependencies?.[name]
-					? "dev"
-					: specs?.peerDependencies?.[name]
-						? "peer"
-						: "prod";
-		return {
+			: kindOf(name, specs);
+		const key = lockedKey(name, version);
+		if (!packages.has(key)) {
+			if (kind !== "optional") incomplete.add(key);
+			continue;
+		}
+		result.push({
 			name,
 			version,
 			requirement: version,
 			optional: kind === "optional",
 			label: kind,
 			metadata: { kind },
-		};
-	});
+		});
+	}
+	return result;
 }
+
 export function parseUpm(path: string, text: string): LockedTree {
 	const lock = decode(text);
 	if (lock.workspaces !== undefined) throw new Error("UPM workspace locks are unsupported.");
 	const npm = new NpmEcosystem();
+	const keys = new Set(Object.keys(lock.packages));
+	const incomplete = new Set<string>();
+	const { specs, dependencies } = lock.root;
+	for (const name of Object.keys({ ...specs?.dependencies, ...specs?.devDependencies })) {
+		if (!Object.hasOwn(dependencies ?? {}, name) && kindOf(name, specs) !== "optional")
+			incomplete.add(name);
+	}
+	const roots = edges(lock.root, keys, incomplete, specs);
 	const packages = new Map(
 		Object.entries(lock.packages).map(([key, entry]) => {
 			const parsed = npm.parseSpec(key);
@@ -59,7 +83,7 @@ export function parseUpm(path: string, text: string): LockedTree {
 				{
 					name: parsed.spec.name,
 					version: parsed.spec.selector.version,
-					dependencies: edges(entry),
+					dependencies: edges(entry, keys, incomplete),
 				},
 			] as const;
 		}),
@@ -68,9 +92,9 @@ export function parseUpm(path: string, text: string): LockedTree {
 		path,
 		format: "upm",
 		lockfileVersion: "1",
-		roots: edges(lock.root, lock.root.specs),
+		roots,
 		packages,
 		warnings: [],
-		incomplete: [],
+		incomplete: [...incomplete],
 	};
 }

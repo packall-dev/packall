@@ -137,6 +137,11 @@ it("rejects an advertised checksum mismatch before writing output", async () => 
 });
 
 it.each([
+	"unexpected@1",
+	"--fetch-retries 2",
+	"-",
+	"-v",
+	"--help",
 	"--ignore-scripts=false",
 	"--prefix=/tmp",
 	"-C",
@@ -266,6 +271,7 @@ it("selects one workspace member and leaves its source behind", async () => {
 	lock.mockImplementation(({ cwd }) =>
 		Effect.tryPromise(async () => {
 			files = await readdir(join(cwd, "web"));
+			await writeFile(join(cwd, "package-lock.json"), graph);
 		}),
 	);
 	const report = await Effect.runPromise(bundle({}, ["npm-n:" + member]));
@@ -280,4 +286,84 @@ it("keeps mixed engine and native requests separate", async () => {
 	expect(new Set(report.files.map((file) => file.registration))).toEqual(
 		new Set(["npm", "npm-native"]),
 	);
+});
+
+it.each(["--dry-run", "--dryRun=true", "--config.dry-run", "--no-save", "--version"])(
+	"rejects %s before running against a changed manifest",
+	async (flag) => {
+		await writeFile(
+			join(outDir, "package.json"),
+			JSON.stringify({ dependencies: { changed: "1" } }),
+		);
+		await writeFile(join(outDir, "package-lock.json"), pins);
+		const error = await Effect.runPromise(
+			Effect.flip(bundle({ arg: [flag] }, ["npm-n:" + outDir])),
+		);
+		expect(error.code).toBe("manager");
+		expect(lock).not.toHaveBeenCalled();
+		expect(available).not.toHaveBeenCalled();
+	},
+);
+
+it("requires fresh lock output even if a manager exits successfully", async () => {
+	await writeFile(
+		join(outDir, "package.json"),
+		JSON.stringify({ dependencies: { changed: "1" } }),
+	);
+	await writeFile(join(outDir, "package-lock.json"), pins);
+	lock.mockReturnValue(Effect.void);
+	const error = await Effect.runPromise(Effect.flip(bundle({}, ["npm-n:" + outDir])));
+	expect(error.code).toBe("manager");
+	expect(lock).toHaveBeenCalledOnce();
+	expect(await readFile(join(outDir, "package-lock.json"), "utf8")).toBe(pins);
+	expect(await readdir(outDir)).toHaveLength(2);
+});
+
+it.each([
+	{
+		missing: "child",
+		root: { dependencies: { odd: version } },
+		packages: { "odd@1.0.0": { dependencies: { number: version } } },
+	},
+	{
+		missing: "root",
+		root: { dependencies: { odd: version, number: version } },
+		packages: { "odd@1.0.0": {} },
+	},
+	{
+		missing: "root pin",
+		root: {
+			specs: { dependencies: { odd: "1", number: "1" } },
+			dependencies: { odd: version },
+		},
+		packages: { "odd@1.0.0": {} },
+	},
+])(
+	"rejects a missing required UPM $missing without writing a partial bundle",
+	async ({ root, packages }) => {
+		const path = join(outDir, "upm.lock");
+		await writeFile(path, JSON.stringify({ lockfileVersion: 1, root, packages }));
+		expect((await Effect.runPromise(Effect.flip(bundle({}, ["npm-n:" + path])))).code).toBe(
+			"manager",
+		);
+		expect(await readdir(outDir)).toEqual(["upm.lock"]);
+	},
+);
+
+it("includes pinned optional UPM children and tolerates absent optional pins", async () => {
+	const path = join(outDir, "upm.lock");
+	const root = {
+		specs: { optionalDependencies: { absent: "1" } },
+		dependencies: { odd: version, absent: version },
+	};
+	const packages = {
+		"odd@1.0.0": { optionalDependencies: { number: version, missing: version } },
+		"number@1.0.0": {},
+	};
+	await writeFile(path, JSON.stringify({ lockfileVersion: 1, root, packages }));
+	const report = await Effect.runPromise(bundle({}, ["npm-n:" + path]));
+	expect(report.files.map((file) => file.path).toSorted()).toEqual([
+		"number/-/number-1.0.0.tgz",
+		"odd/-/odd-1.0.0.tgz",
+	]);
 });

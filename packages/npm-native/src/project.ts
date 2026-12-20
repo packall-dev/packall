@@ -19,16 +19,26 @@ const projectInfo = Schema.decodeUnknownEffect(
 );
 
 function reserved(arg: string) {
-	if (!arg.startsWith("-")) return false;
+	if (!/^(?:--[a-zA-Z0-9][\w.-]*(?:=[^\r\n]*)?|-[a-zA-Z])$/.test(arg)) return true;
 	const name = arg
 		.split("=")[0]
 		?.toLowerCase()
 		.replace(/^--(?:config\.)?(?:no-)?/, "")
 		.replaceAll("_", "-");
 	return (
-		arg === "--" ||
-		/^-[Cg]/.test(arg) ||
+		/^-[CghvV]$/.test(arg) ||
 		[
+			"dry-run",
+			"dryrun",
+			"help",
+			"version",
+			"check",
+			"lockfile-check",
+			"save",
+			"write",
+			"frozen-lockfile",
+			"frozenlockfile",
+			"immutable",
 			"prefix",
 			"cwd",
 			"dir",
@@ -187,7 +197,6 @@ function prepareProject(
 	return Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
-		const lock = lockNames[manager];
 		const { dir } = project;
 		let importer;
 		if (!(yield* fs.exists(path.join(start, "package.json"))))
@@ -203,8 +212,6 @@ function prepareProject(
 		} else yield* fs.copyFile(path.join(start, "package.json"), path.join(cwd, "package.json"));
 		if (manager === "pnpm" && (yield* fs.exists(workspace)))
 			yield* fs.copyFile(workspace, path.join(cwd, "pnpm-workspace.yaml"));
-		if (yield* fs.exists(path.join(dir, lock)))
-			yield* fs.copyFile(path.join(dir, lock), path.join(cwd, lock));
 		return importer;
 	});
 }
@@ -232,7 +239,7 @@ export function resolveProject(input: Input) {
 		if (input.settings.arg.some(reserved))
 			return yield* Effect.fail(
 				new Error(
-					"Manager arguments cannot redirect the workspace, enable scripts or suppress the lockfile.",
+					"Use flags only, with --key=value for values. Workspace, script and lock generation options are reserved.",
 				),
 			);
 		const spec = input.requests[0]?.spec ?? "";

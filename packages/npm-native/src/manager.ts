@@ -26,7 +26,9 @@ export const nativeSettings = {
 	arg: Setting.Array(Setting.String).pipe(
 		Setting.withDefault([]),
 		Setting.secret,
-		Setting.withDescription("Additional arguments to the lock command, one token per entry."),
+		Setting.withDescription(
+			"Additional lock flags, one per entry. Supply values as --key=value.",
+		),
 	),
 };
 export type Input = Plugin.BundleInputs<typeof nativeSettings>;
