@@ -50,7 +50,8 @@ export type LockedTree<Metadata = unknown> = {
 	/** Every pinned package, keyed by `name@version`. */
 	readonly packages: ReadonlyMap<string, LockedPackage<Metadata>>;
 	/**
-	 * Outgoing edges by snapshot key. Edges without a snapshot follow the package's dependencies.
+	 * Outgoing edges by snapshot key. To narrow a snapshot's dependencies, filter its list
+	 * here. Only edges without a snapshot follow `LockedPackage.dependencies`.
 	 * @since next
 	 */
 	readonly snapshots?: ReadonlyMap<string, ReadonlyArray<LockedEdge<Metadata>>> | undefined;

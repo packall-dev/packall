@@ -21,6 +21,7 @@ import {
 	resolveLocked,
 } from "@packall/core";
 import { NpmEcosystem } from "../src/ecosystem.js";
+import { parseInputFile } from "../src/input-file.js";
 import { detectLockfile } from "../src/lockfile/detect.js";
 import { stripJsonc } from "../src/lockfile/json.js";
 import { parseLockfile } from "../src/lockfile/parse.js";
@@ -260,7 +261,11 @@ snapshots:
   tool@2.0.0: {}
 `;
 
-const resolvePnpm = (selected: LockedTree, lookups: string[] = []) => {
+const resolvePnpm = (
+	selected: LockedTree,
+	lookups: string[] = [],
+	declared?: readonly string[],
+) => {
 	const registry = Layer.succeed(Registry)({
 		kind: "npm",
 		candidates: () => ["https://registry.test/"],
@@ -288,6 +293,7 @@ const resolvePnpm = (selected: LockedTree, lookups: string[] = []) => {
 	return Effect.runPromise(
 		resolveLocked(selected, {
 			...defaultResolveOptions,
+			declared,
 			resolvesFresh: false,
 			ecosystems: makeEcosystems(new NpmEcosystem({ dev: false })),
 		}).pipe(
@@ -412,6 +418,37 @@ ${section}
 			expect(result.packages.map((pkg) => pkg.name)).toEqual(["wrapper"]);
 		},
 	);
+
+	it("counts an unavailable optional root toward overlapping manifest declarations", async () => {
+		const manifest = parseInputFile(
+			"package.json",
+			JSON.stringify({
+				dependencies: { addon: "1.0.0", good: "1.0.0" },
+				optionalDependencies: { addon: "1.0.0" },
+			}),
+			{ includeDev: false },
+		);
+		expect(manifest.required).toContain("addon");
+		const lock = parseLockfile(
+			"pnpm-lock.yaml",
+			`lockfileVersion: '9.0'
+importers:
+  .:
+    dependencies: {good: 1.0.0}
+    optionalDependencies: {addon: 1.0.0}
+snapshots:
+  good@1.0.0: {}
+`,
+		);
+		const lookups: string[] = [];
+		const result = await resolvePnpm(lock, lookups, manifest.required);
+		expect(lookups).toEqual(["good"]);
+		expect(result.roots.map((root) => root.closure)).toEqual([["npm:good@1.0.0"]]);
+		await expect(resolvePnpm(lock, [], ["good", "addon", "missing"])).rejects.toMatchObject({
+			_tag: "LockfileIncompleteError",
+			missing: ["missing"],
+		});
+	});
 
 	it("skips missing optional roots and edges even when another root fetches the version", async () => {
 		const lock = parseLockfile(

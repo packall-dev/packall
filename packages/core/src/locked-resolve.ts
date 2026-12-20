@@ -307,7 +307,9 @@ const pinnedNames = (
 	reachable: ReadonlySet<string>,
 	options: LockedResolveOptions,
 ): ReadonlySet<string> => {
-	const names = new Set<string>(roots.map((root) => root.name));
+	// A manifest may also declare an optional root as required. Its pin still explains that declaration.
+	const skipped = lock.roots.filter((root) => missingOptionalSnapshot(lock, root));
+	const names = new Set([...roots, ...skipped].map((root) => root.name));
 	for (const key of reachable) {
 		const pkg = lock.packages.get(key);
 		if (pkg !== undefined) names.add(pkg.name);
