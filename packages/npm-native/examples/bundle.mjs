@@ -23,7 +23,8 @@ const host = Host.make({
 });
 
 const [manager, outDir] = process.argv.slice(2);
-if (!manager || !outDir) throw new Error("Usage: node example.mjs <npm|pnpm|bun> <directory>");
+if (!manager || !outDir)
+	throw new Error("Usage: node examples/bundle.mjs <npm|pnpm|bun> <directory>");
 host.bundle({
 	specs: ["npm-native:is-odd@3.0.1"],
 	options: { "npm-native": { manager } },

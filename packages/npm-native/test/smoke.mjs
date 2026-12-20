@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
-const example = fileURLToPath(new URL("./example.mjs", import.meta.url));
+const example = fileURLToPath(new URL("../examples/bundle.mjs", import.meta.url));
 const installs = {
 	npm: {
 		args: [
