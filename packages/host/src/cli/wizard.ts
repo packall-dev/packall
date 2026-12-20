@@ -745,11 +745,24 @@ const promptSubcommandTree = (
 				MAGENTA,
 			),
 		);
+		const childFlags = new Set<string>();
+		if (
+			trailing.length > 0 &&
+			visibleSubcommandsOf(child).length === 0 &&
+			flagsOf(child).length > 0
+		) {
+			childFlags.add("spec");
+		}
 		yield* promptSubcommandTree(
 			child,
 			commandLine,
 			trailing,
-			{ flags: new Set(), flatFlags: new Set(), values: new Map(), positionalCount: 0 },
+			{
+				flags: childFlags,
+				flatFlags: new Set(),
+				values: new Map(),
+				positionalCount: trailing.length,
+			},
 			child.name,
 			colors,
 		);

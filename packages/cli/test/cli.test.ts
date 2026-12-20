@@ -733,6 +733,21 @@ describe("wizard counts and supplied lists", () => {
 		expect.soft(stderr).toContain("$ packall plugin --log-level info show npm");
 		expect.soft(stdout).toContain("npm (");
 	});
+
+	it("preserves trailing operands after -- when descending into a chosen subcommand", async () => {
+		const { exit, questions, stdout, stderr } = await runInteractiveWizard(
+			["plugin", "--wizard", "--", "npm"],
+			(q) => {
+				if (q.includes("Command")) return "j\r";
+				if (q.includes("Registration")) return "npm\r";
+				return "\r";
+			},
+		);
+		expect.soft(Exit.isSuccess(exit)).toBe(true);
+		expect.soft(questions.some((q) => q.includes("Registration"))).toBe(false);
+		expect.soft(stderr).toContain("$ packall plugin show -- npm");
+		expect.soft(stdout).toContain("npm (");
+	});
 });
 
 it.each([undefined, "npm"])(
