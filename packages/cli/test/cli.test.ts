@@ -9,6 +9,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as Queue from "effect/Queue";
 import * as Runtime from "effect/Runtime";
 import * as Stdio from "effect/Stdio";
 import * as Terminal from "effect/Terminal";
@@ -236,6 +237,259 @@ it.each([
 	const onExit = vi.fn<(code: number) => void>();
 	Runtime.defaultTeardown(exit, onExit);
 	expect(onExit).toHaveBeenCalledWith(130);
+});
+
+const stripAnsi = (text: string) =>
+	// oxlint-disable-next-line no-control-regex -- Strip ANSI CSI sequences when reading prompt frames.
+	text.replaceAll(/\u001b\[[0-9;?]*[A-Za-z]/g, "");
+
+const runInteractiveWizard = async (
+	args: ReadonlyArray<string>,
+	respond: (question: string, frame: string) => string | undefined,
+	command: BundleCommand<Npmrc | Transport> = bundleCommand,
+) => {
+	const stdout: Array<string> = [];
+	const stderr: Array<string> = [];
+	const questions: Array<string> = [];
+	let lastQuestion = "";
+	const input = Effect.runSync(Queue.unbounded<Terminal.UserInput, Cause.Done>());
+	const feed = (text: string) => {
+		for (const ch of text) {
+			if (ch === "\u0003") {
+				Queue.endUnsafe(input);
+				return;
+			}
+			Queue.offerUnsafe(input, {
+				input: ch === "\r" || ch === "\t" ? Option.none() : Option.some(ch),
+				key: {
+					name:
+						ch === "\r"
+							? "return"
+							: ch === "\t"
+								? "tab"
+								: /^[\da-z]$/i.test(ch)
+									? ch.toLowerCase()
+									: "",
+					ctrl: false,
+					meta: false,
+					shift: /^[A-Z]$/.test(ch),
+				},
+			});
+		}
+	};
+	const observe = (chunk: string) => {
+		const clean = stripAnsi(chunk);
+		const lines = clean.split(/\r?\n/).filter((line) => line.trim().startsWith("?"));
+		const question = lines.at(-1)?.trim();
+		if (question === undefined) return;
+		if (question === lastQuestion && !clean.includes("Enter a whole number")) return;
+		lastQuestion = question;
+		questions.push(question);
+		const reply = respond(question, clean);
+		if (reply !== undefined) feed(reply);
+	};
+	const console: Console.Console = Object.assign(Object.create(globalThis.console), {
+		log: (text: string) => stdout.push(text),
+		error: (text: string) => stderr.push(text),
+	});
+	const terminal = Terminal.make({
+		columns: Effect.succeed(100),
+		rows: Effect.succeed(24),
+		size: Effect.gen(function* () {
+			const queue = yield* Queue.unbounded<Terminal.Size, Cause.Done>();
+			yield* Queue.offer(queue, { columns: 100, rows: 24 });
+			return queue;
+		}),
+		readInput: Effect.succeed(input),
+		readLine: Effect.succeed(""),
+		display: (text) =>
+			Effect.sync(() => {
+				stderr.push(text);
+				observe(text);
+			}),
+	});
+	const exit = await runCommand(command, args).pipe(
+		Effect.provideService(Console.Console, console),
+		Effect.provide(Stdio.layerTest({ args: Effect.succeed([]) })),
+		Effect.provide(Layer.succeed(Terminal.Terminal, terminal)),
+		Effect.provide(
+			Layer.mergeAll(
+				NodeServices.layer,
+				NodeCrypto.layerDigest,
+				layerArchiver,
+				layerNpmrc,
+				layerTransport,
+				Layer.succeed(Tty)({
+					...testTty(),
+					canPrompt: true,
+					isInteractive: true,
+					stdoutIsTerminal: true,
+					write: (text) => {
+						stderr.push(text);
+						observe(text);
+					},
+					writeOut: (text) => void stdout.push(text),
+				}),
+			),
+		),
+		Effect.runPromiseExit,
+	);
+	return { exit, questions, stdout: stdout.join(""), stderr: stripAnsi(stderr.join("")) };
+};
+
+describe("wizard counts and supplied lists", () => {
+	it("rejects a package name at Spec count with a retry and never asks Spec count twice", async () => {
+		let sentInvalid = false;
+		let retried = false;
+		let specPrompts = 0;
+		const { exit, questions, stdout, stderr } = await runInteractiveWizard(
+			["--wizard"],
+			(q, frame) => {
+				if (q.includes("Spec (--spec) count")) {
+					if (!sentInvalid) {
+						sentInvalid = true;
+						return "is-number@7.0.0\r";
+					}
+					if (!retried && frame.includes("Enter a whole number")) {
+						retried = true;
+						return "1\r";
+					}
+					return undefined;
+				}
+				if (q.includes("Spec (--spec)")) {
+					if (specPrompts === 0) {
+						specPrompts += 1;
+						return "is-number@7.0.0\r";
+					}
+					return undefined;
+				}
+				if (q.includes("Run this command?")) return "\t\r";
+				return "\r";
+			},
+		);
+		expect.soft(Exit.isSuccess(exit)).toBe(true);
+		expect.soft(retried).toBe(true);
+		expect.soft(specPrompts).toBe(1);
+		expect.soft(stdout).toBe("");
+		expect.soft(stderr).toContain("Enter a whole number 0 or greater");
+		expect.soft(stderr).toContain("$ packall pack --spec is-number@7.0.0");
+		expect.soft(questions.some((q) => /^\?\s+Spec count\b/.test(q))).toBe(false);
+	});
+
+	it("preserves valid multi-item counts without asking Spec count again", async () => {
+		let sentCount = false;
+		const entered = ["ms@2.1.3", "is-number@7.0.0"];
+		let specIndex = 0;
+		const { exit, questions, stderr } = await runInteractiveWizard(["--wizard"], (q) => {
+			if (q.includes("Spec (--spec) count")) {
+				if (!sentCount) {
+					sentCount = true;
+					return "2\r";
+				}
+				return undefined;
+			}
+			if (q.includes("Spec (--spec)") && q.endsWith("»")) {
+				const next = entered[specIndex];
+				specIndex += 1;
+				return next === undefined ? undefined : `${next}\r`;
+			}
+			if (q.includes("Spec (--spec)")) return undefined;
+			if (q.includes("Run this command?")) return "\t\r";
+			return "\r";
+		});
+		expect.soft(Exit.isSuccess(exit)).toBe(true);
+		expect.soft(specIndex).toBe(2);
+		expect.soft(stderr).toContain("$ packall pack --spec ms@2.1.3 --spec is-number@7.0.0");
+		expect.soft(questions.some((q) => /^\?\s+Spec count\b/.test(q))).toBe(false);
+	});
+
+	it.each([
+		["positional spec", ["is-number@7.0.0", "--wizard"], "$ packall pack is-number@7.0.0"],
+		[
+			"--spec flag",
+			["--spec", "is-number@7.0.0", "--wizard"],
+			"$ packall pack --spec is-number@7.0.0",
+		],
+		["trailing operand after --", ["--wizard", "--", "-name"], "$ packall pack -- -name"],
+	])("skips Spec count when %s was already supplied", async (_, args, expectedCommand) => {
+		const { exit, questions, stderr } = await runInteractiveWizard(args, (q) =>
+			q.includes("Run this command?") ? "\t\r" : "\r",
+		);
+		expect.soft(Exit.isSuccess(exit)).toBe(true);
+		expect.soft(questions.some((q) => q.includes("Spec (--spec)"))).toBe(false);
+		expect.soft(questions.some((q) => /^\?\s+Spec count\b/.test(q))).toBe(false);
+		expect.soft(stderr).toContain(expectedCommand);
+	});
+
+	it("skips a previously supplied repeatable flag list such as --registry", async () => {
+		const { exit, questions, stderr } = await runInteractiveWizard(
+			["--registry", "https://mirror.example/", "--wizard"],
+			(q) => (q.includes("Run this command?") ? "\t\r" : "\r"),
+		);
+		expect.soft(Exit.isSuccess(exit)).toBe(true);
+		expect.soft(questions.some((q) => q.includes("Registry (--registry)"))).toBe(false);
+		expect.soft(stderr).toContain("--registry https://mirror.example/");
+	});
+
+	it.each([
+		["npmb", npmbCommand, "is-number@7.0.0"],
+		["pypib", pypibCommand, "requests==2.32.3"],
+	] as const)(
+		"validates counts and omits duplicate Spec count on %s",
+		async (name, command, spec) => {
+			let sentInvalid = false;
+			let retried = false;
+			let sentSpec = false;
+			const { exit, questions, stderr } = await runInteractiveWizard(
+				["--wizard"],
+				(q, frame) => {
+					if (q.includes("Spec (--spec) count")) {
+						if (!sentInvalid) {
+							sentInvalid = true;
+							return `${spec}\r`;
+						}
+						if (!retried && frame.includes("Enter a whole number")) {
+							retried = true;
+							return "1\r";
+						}
+						return undefined;
+					}
+					if (q.includes("Spec (--spec)") && !sentSpec) {
+						sentSpec = true;
+						return `${spec}\r`;
+					}
+					if (q.includes("Spec (--spec)")) return undefined;
+					if (q.includes("Run this command?")) return "\t\r";
+					return "\r";
+				},
+				command,
+			);
+			expect.soft(Exit.isSuccess(exit)).toBe(true);
+			expect.soft(retried).toBe(true);
+			expect.soft(stderr).toContain(`$ ${name} --spec ${spec}`);
+			expect.soft(questions.some((q) => /^\?\s+Spec count\b/.test(q))).toBe(false);
+		},
+	);
+
+	it("cancels with exit 130 on Ctrl+C after an invalid count entry", async () => {
+		let sentInvalid = false;
+		const { exit, stderr } = await runInteractiveWizard(["--wizard"], (q, frame) => {
+			if (q.includes("Spec (--spec) count")) {
+				if (!sentInvalid) {
+					sentInvalid = true;
+					return "is-number@7.0.0\r";
+				}
+				if (frame.includes("Enter a whole number")) return "\u0003";
+				return undefined;
+			}
+			return "\r";
+		});
+		expect.soft(stderr).toContain("Enter a whole number 0 or greater");
+		expect.soft(stderr).toContain("Input ended");
+		const onExit = vi.fn<(code: number) => void>();
+		Runtime.defaultTeardown(exit, onExit);
+		expect(onExit).toHaveBeenCalledWith(130);
+	});
 });
 
 it.each([undefined, "npm"])(

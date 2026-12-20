@@ -8,6 +8,7 @@ import { describeFailure, failureDocument } from "./failure.js";
 import { redactText } from "./format.js";
 import { resolveModes } from "./modes.js";
 import { Tty } from "./tty.js";
+import type { WizardRequest } from "./wizard.js";
 
 /** The values a boolean flag reads as off. */
 const OFF = new Set(["false", "no", "off", "0", "n"]);
@@ -106,6 +107,7 @@ const unavailableWizard = (reason: string) =>
 function wizardFor(
 	command: Pick<Command.Command.Any, "annotations"> | undefined,
 	interactive: boolean,
+	onWizard?: (request: WizardRequest) => void,
 ) {
 	if (!interactive)
 		return unavailableWizard(
@@ -116,21 +118,18 @@ function wizardFor(
 		return unavailableWizard(
 			"a command known to have no secret settings. Omit --wizard and provide settings through --config",
 		);
-	return GlobalFlag.Wizard;
+	if (onWizard === undefined) return GlobalFlag.Wizard;
+	return GlobalFlag.Action({
+		flag: GlobalFlag.Wizard.flag,
+		run: (enabled, context) =>
+			Effect.sync(() => onWizard({ enabled, commandPath: context.commandPath })),
+	});
 }
 
-/**
- * Presents the parser's answers to `args`. A run that cannot be parsed writes
- * its help and then the error block to stderr, styled for that stream, and
- * nothing to stdout. With `--json`, it writes one failure document to stderr
- * instead. Both formats omit rejected secret values and URLs rejected by
- * file flags, including those supplied by ecosystem plugins. The wizard
- * requires an interactive terminal with redraws and a command without
- * secret settings. Pass the command to enable it, or use `runCommand`.
- */
-export const layerPresenter = (
+export const layerPresenterWithWizard = (
 	args: ReadonlyArray<string>,
-	command?: Pick<Command.Command.Any, "annotations">,
+	command: Pick<Command.Command.Any, "annotations"> | undefined,
+	onWizard?: (request: WizardRequest) => void,
 ): Layer.Layer<never, never, Tty> =>
 	Layer.unwrap(
 		Effect.map(Tty, (tty) => {
@@ -145,7 +144,7 @@ export const layerPresenter = (
 				},
 				tty,
 			);
-			const wizard = wizardFor(command, canWizard);
+			const wizard = wizardFor(command, canWizard, onWizard);
 			const diagnostics = CliOutput.defaultFormatter({ colors: capabilities.canColor });
 			return Layer.mergeAll(
 				CliConfig.layer({
@@ -182,3 +181,17 @@ export const layerPresenter = (
 			);
 		}),
 	);
+
+/**
+ * Presents the parser's answers to `args`. A run that cannot be parsed writes
+ * its help and then the error block to stderr, styled for that stream, and
+ * nothing to stdout. With `--json`, it writes one failure document to stderr
+ * instead. Both formats omit rejected secret values and URLs rejected by
+ * file flags, including those supplied by ecosystem plugins. The wizard
+ * requires an interactive terminal with redraws and a command without
+ * secret settings. Pass the command to enable it, or use `runCommand`.
+ */
+export const layerPresenter = (
+	args: ReadonlyArray<string>,
+	command?: Pick<Command.Command.Any, "annotations">,
+): Layer.Layer<never, never, Tty> => layerPresenterWithWizard(args, command);
