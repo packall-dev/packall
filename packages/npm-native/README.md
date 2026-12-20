@@ -33,13 +33,15 @@ isolated machine with the managers already installed.
 The prefix in `npm-native:is-odd@3.0.1` selects the plugin. Approval through
 `experimental: ["npm-native"]` allows it to run. Set `options["npm-native"].manager` to
 `"npm"` (default), `"pnpm"` or `"bun"`. Use `report: "files"`. Packall validates and
-writes the joint project and its `bundle-files.json`. Planning and per-spec output are
-unsupported.
+writes the joint project and its `bundle-files.json`. Use `dir` or `single` output.
+The `flat` layout would separate files from their package directories, and `per-spec`
+would split the project. Both layouts and planning are unsupported.
 
 Supply distinct lowercase unscoped registry names with exact `major.minor.patch` versions.
 The manager resolves transitive versions afresh on the producer's platform. No input
-lockfile is read. The plugin supports flat, unscoped JavaScript packages without symlinks
-or install steps. It disables lifecycle scripts and rejects nested dependency trees.
+lockfile is read. The dependency tree must be flat, with one version per package at the
+root of `node_modules`. Use unscoped JavaScript packages without symlinks or install
+steps. The plugin disables lifecycle scripts and rejects nested dependency trees.
 It copies installed files into `vendor/`, removes dependency lists, scripts and workspace
 settings from the copied manifests and promotes every installed package to a local
 `file:` dependency of the project. Use the same manager on both machines. Packages that

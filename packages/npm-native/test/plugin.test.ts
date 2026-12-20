@@ -75,7 +75,7 @@ it("keeps bare specs on npm and denies unapproved native requests before spawnin
 	expect(runner.install).not.toHaveBeenCalled();
 });
 
-it.each(["npm", "pnpm", "bun"])("stages the complete local project through %s", async (manager) => {
+it.each(["npm", "pnpm", "bun"] as const)("stages a local project with %s", async (manager) => {
 	vi.mocked(runner.install).mockImplementation(async (_, cwd) => fixture(cwd));
 	const run = host
 		.bundle({ ...request, outDir, options: { "npm-native": { manager } } })
@@ -96,7 +96,9 @@ it.each(["npm", "pnpm", "bun"])("stages the complete local project through %s", 
 		version: "1.0.0",
 		main: "lib.js",
 	});
-	expect(await readFile(join(outDir, "IMPORT.md"), "utf8")).toContain(manager + " install");
+	expect(await readFile(join(outDir, "IMPORT.md"), "utf8")).toContain(
+		"`" + runner.instructions[manager] + "`",
+	);
 });
 
 it.each(["odd@latest", "file:../local", "--help", "odd@1.0.0 && echo"])(
