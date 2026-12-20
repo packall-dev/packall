@@ -1,15 +1,17 @@
-import { spawn } from "node:child_process";
+import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { devNull } from "node:os";
+import { join } from "node:path";
 
-export function run(command: string, args: string[], cwd: string, signal: AbortSignal) {
-	signal.throwIfAborted();
+import * as Effect from "effect/Effect";
+
+export function run(command: string, args: string[], cwd: string) {
 	const env = Object.fromEntries(
 		Object.entries(process.env).filter(([key]) => !/^(PIP|UV)_/i.test(key)),
 	);
-	return new Promise<string>((resolve, reject) => {
+	return Effect.callback<string, Error>((resume) => {
 		const child = spawn(command, args, {
 			cwd,
-			signal,
+			detached: process.platform !== "win32",
 			windowsHide: true,
 			env: {
 				...env,
@@ -29,10 +31,37 @@ export function run(command: string, args: string[], cwd: string, signal: AbortS
 		child.on("error", (error) => {
 			failure = error;
 		});
-		child.once("close", (code) => {
-			if (failure) reject(failure);
-			else if (code !== 0) reject(new Error(`${command} failed`));
-			else resolve(output.trim());
+
+		const closed = new Promise<void>((resolve) => {
+			child.once("close", (code) => {
+				resolve();
+				if (failure || code !== 0) resume(Effect.fail(new Error(command + " failed")));
+				else resume(Effect.succeed(output.trim()));
+			});
+		});
+		return Effect.promise(async () => {
+			stopTree(child);
+			await closed;
 		});
 	});
+}
+
+function stopTree(child: ChildProcess) {
+	const { pid } = child;
+	if (!pid) return;
+	if (process.platform === "win32") {
+		if (child.exitCode !== null || child.signalCode !== null) return;
+		const taskkill = join(process.env.SystemRoot ?? "C:\\Windows", "System32", "taskkill.exe");
+		const result = spawnSync(taskkill, ["/pid", String(pid), "/t", "/f"], {
+			windowsHide: true,
+			stdio: "ignore",
+		});
+		if (result.status !== 0) child.kill();
+		return;
+	}
+	try {
+		process.kill(-pid, "SIGKILL");
+	} catch {
+		child.kill("SIGKILL");
+	}
 }

@@ -1,0 +1,81 @@
+import { execFileSync } from "node:child_process";
+import { mkdtemp, rm } from "node:fs/promises";
+import { devNull, tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+const example = fileURLToPath(new URL("../examples/bundle.mjs", import.meta.url));
+const requirement = "markdown-it-py==3.0.0";
+async function smoke(tool) {
+	const dir = await mkdtemp(join(tmpdir(), "packall-install-"));
+	try {
+		const outDir = join(dir, "bundle");
+		execFileSync(process.execPath, [example, tool, outDir], { stdio: "inherit" });
+		const target = join(dir, "site");
+		const env = Object.fromEntries(
+			Object.entries(process.env).filter(([key]) => !/^(UV|PIP)_/i.test(key)),
+		);
+		const options = {
+			cwd: dir,
+			stdio: "inherit",
+			env: {
+				...env,
+				PIP_CONFIG_FILE: process.platform === "win32" ? "nul" : devNull,
+				UV_CACHE_DIR: join(dir, "cache"),
+				PIP_CACHE_DIR: join(dir, "cache"),
+			},
+		};
+		const install = [
+			"install",
+			"--no-index",
+			"--find-links",
+			join(outDir, "wheels"),
+			"--target",
+			target,
+			requirement,
+		];
+		if (tool === "pip")
+			execFileSync(
+				"python",
+				[
+					"-I",
+					"-m",
+					"pip",
+					"--disable-pip-version-check",
+					"--no-cache-dir",
+					...install,
+					"--ignore-installed",
+				],
+				options,
+			);
+		else
+			execFileSync(
+				"uv",
+				[
+					"pip",
+					"--offline",
+					"--no-config",
+					"--no-python-downloads",
+					"--no-cache",
+					...install,
+					"--python",
+					"python",
+				],
+				options,
+			);
+		execFileSync(
+			"python",
+			[
+				"-I",
+				"-S",
+				"-c",
+				"import sys; sys.path.insert(0, sys.argv[1]); import markdown_it, mdurl; print(markdown_it.MarkdownIt().render('[offline](./local)'))",
+				target,
+			],
+			options,
+		);
+	} finally {
+		await rm(dir, { recursive: true, force: true });
+	}
+}
+await smoke("pip");
+await smoke("uv");

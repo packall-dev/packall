@@ -1,9 +1,16 @@
 # @packall/pypi-native
 
-Use the experimental `pypiNativePlugin` from `@packall/pypi-native/node` in a Node host.
-The [example](./example.mjs) keeps npm as the default, registers the PyPI engine separately,
+Register `pypiNativePlugin` from `@packall/pypi-native` and provide `layerManagerRunner`
+from `@packall/pypi-native/node` in a Node host.
+The [example](./examples/bundle.mjs) keeps npm as the default, registers the PyPI engine separately,
 and requires explicit approval with `experimentalPolicy: "deny"`. The CLI and browser
 keep their existing plugins.
+
+The main entry exports the plugin, `nativeSettings` and the `ManagerRunner` service.
+A runner receives the selected tool, pinned requirements, a workspace and a warning
+callback. It prepares a complete `wheels/` directory there. The plugin reads the files
+through Effect's filesystem, stages their bytes and releases the workspace. Only the
+Node layer starts processes. There is no browser runner for this plugin.
 
 ## Try pip and uv
 
@@ -13,22 +20,23 @@ Choose new output directories.
 
 ```sh
 pnpm exec turbo run build --filter=@packall/pypi-native
-node packages/pypi-native/example.mjs pip ../pip-bundle
-node packages/pypi-native/example.mjs uv ../uv-bundle
+node packages/pypi-native/examples/bundle.mjs pip ../pip-bundle
+node packages/pypi-native/examples/bundle.mjs uv ../uv-bundle
 ```
 
-Each run bundles `markdown-it-py==3.0.0` and its dependency `mdurl`. It then installs
-from the bundle into a fresh temporary target with caches disabled and no index,
-imports both packages with system and user site packages disabled, and renders a link.
-The bundle remains after the test.
+Each run bundles `markdown-it-py==3.0.0` and its dependency `mdurl`.
+To test both tools, run `pnpm --filter @packall/pypi-native smoke` after building.
+The [trial](./test/smoke.mjs) creates temporary bundles, installs each into a fresh
+target with caches disabled and no index, imports both packages with system and
+user site packages disabled, and renders a link.
 
 Select `pypi-native:markdown-it-py==3.0.0` in `specs`, approve `experimental: ["pypi-native"]`,
 and set `options: { "pypi-native": { tool: "pip" } }` or use `tool: "uv"`.
 With pip (the default), `pip download` resolves and downloads wheels. With uv,
 `uv pip compile` resolves and hashes the pins for that Python, then pip downloads them
 with `--require-hashes --no-deps`. Packall validates the staged files and writes the
-bundle. Since the plugin supplies no independent wheel checksums to Packall, expect
-checksum warnings in the files report.
+bundle. The plugin computes SHA-256 over the downloaded bytes so Packall can
+check staging integrity. These local hashes cannot establish the wheels' origin.
 
 Use numeric release pins such as `name==1.2.3`. All dependencies must have compatible
 wheels. Match the offline interpreter, ABI, operating system and CPU to the build machine.

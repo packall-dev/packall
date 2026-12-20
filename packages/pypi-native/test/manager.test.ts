@@ -1,153 +1,135 @@
-import type * as ChildProcess from "node:child_process";
-import { EventEmitter } from "node:events";
-import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { PassThrough } from "node:stream";
-import { setImmediate } from "node:timers/promises";
+import { createHash } from "node:crypto";
 
-import { NodeCrypto, NodeFileSystem, NodePath } from "@effect/platform-node";
+import * as Digest from "effect/crypto/Digest";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import * as Path from "effect/Path";
+import { expect, it, vi } from "vitest";
 
-import { Layout } from "@packall/core";
+import { allPlatforms, Layout } from "@packall/core";
 import { layerArchiver } from "@packall/core/node";
 import { Host } from "@packall/host";
-import { pypiNativePlugin } from "../src/node/index.js";
-import { run } from "../src/node/run.js";
+import { ManagerRunner, pypiNativePlugin } from "../src/index.js";
 
-const spawn = vi.hoisted(() =>
-	vi.fn<(command: string, args: string[], options: { signal: AbortSignal }) => EventEmitter>(),
-);
-vi.mock("node:child_process", async (original) => ({
-	...(await original<typeof ChildProcess>()),
-	spawn,
-}));
-vi.mock("../src/node/run.js", { spy: true });
-const manager = vi.mocked(run);
+const spec = "markdown-it-py==3.0.0";
 const host = Host.make({
 	default: "pypi-native",
 	toolVersion: "test",
 	experimentalPolicy: "deny",
 	plugins: [["pypi-native", pypiNativePlugin, { experimental: true }]],
 });
-const storage = Layer.mergeAll(
-	NodeFileSystem.layer,
-	NodePath.layer,
-	NodeCrypto.layerDigest,
-	layerArchiver,
-);
-const spec = "markdown-it-py==3.0.0";
-let dir: string;
-beforeEach(async () => {
-	manager.mockReset();
-	dir = await mkdtemp(join(tmpdir(), "python-test-"));
-});
-afterEach(async () => {
-	await rm(dir, { recursive: true, force: true });
-});
 
-function checkCleanup() {
-	for (const [, , cwd] of manager.mock.calls) expect(existsSync(cwd)).toBe(false);
+function fixture(names = ["root.whl", "dependency.whl"]) {
+	const released = vi.fn<() => void>();
+	const prepare = vi.fn<() => Effect.Effect<void>>(() => Effect.void);
+	const storage = Layer.mergeAll(
+		Path.layer,
+		Digest.layerWebCrypto,
+		layerArchiver,
+		Layer.succeed(ManagerRunner)({ prepare }),
+		FileSystem.layerNoop({
+			makeTempDirectoryScoped: () =>
+				Effect.acquireRelease(Effect.succeed("/work"), () => Effect.sync(released)),
+			readDirectory: () => Effect.succeed(names),
+			readFile: (path) => Effect.succeed(new TextEncoder().encode(path)),
+		}),
+	);
+	return { storage, prepare, released };
 }
 
-function bundle(tool: string, overrides: Partial<Host.BundleRequest> = {}) {
-	return host
-		.bundle({
-			specs: [`pypi-native:${spec}`],
-			outDir: join(dir, "bundle"),
-			report: "files",
-			layout: Layout.Dir,
-			experimental: ["pypi-native"],
-			options: { "pypi-native": { tool } },
-			...overrides,
-		})
-		.pipe(Effect.provide(storage));
-}
-
-it("prevents unapproved, unsupported and non-pin requests before spawning", async () => {
-	for (const request of [
-		bundle("pip", { experimental: [] }),
-		bundle("other"),
-		bundle("uv", { specs: ["a==1\n-r file"] }),
-		bundle("pip", { dryRun: true }),
+it("refuses unapproved, unsupported and non-pin requests before preparation", async () => {
+	const { storage, prepare } = fixture();
+	const request = {
+		specs: [spec],
+		outDir: "/bundle",
+		report: "files",
+		layout: Layout.Dir,
+		experimental: ["pypi-native"],
+	} as const;
+	for (const overrides of [
+		{ experimental: [] },
+		{ options: { "pypi-native": { tool: "other" } } },
+		{ specs: ["a==1\n-r file"] },
+		{ dryRun: true },
 	]) {
-		// oxlint-disable-next-line no-await-in-loop -- Each attempt targets the same output.
-		await expect(Effect.runPromise(request)).rejects.toMatchObject({ _tag: "BundleError" });
+		const run = host.bundle({ ...request, ...overrides }).pipe(Effect.provide(storage));
+		// oxlint-disable-next-line no-await-in-loop -- Share one runner across refusals.
+		await expect(Effect.runPromise(run)).rejects.toMatchObject({ _tag: "BundleError" });
 	}
-	expect(manager).not.toHaveBeenCalled();
+	expect(prepare).not.toHaveBeenCalled();
 });
 
-it.each(["pip", "uv"])("stages the complete %s wheelhouse through the host", async (tool) => {
-	manager.mockImplementation(async (command, args, cwd) => {
-		if (command === "uv") return "";
-		if (!args.includes("download")) return "/José/python";
-		const wheels = join(cwd, "wheels");
-		await mkdir(wheels);
-		await writeFile(join(wheels, "root.whl"), "root");
-		await writeFile(join(wheels, "dependency.whl"), "transitive");
-		return "";
+function bundle(
+	tool: "pip" | "uv",
+	stage: (id: string, bytes: Uint8Array) => void,
+	signal = new AbortController().signal,
+) {
+	const result = pypiNativePlugin.prepareBundle({
+		registration: "pypi-native",
+		requests: [{ id: 2, spec }],
+		settings: { tool },
+		harness: {
+			prod: false,
+			platforms: allPlatforms,
+			requestTimeoutMs: 1000,
+			retries: 0,
+			registryFallback: false,
+		},
+		signal,
+		mode: "bundle",
+		stage,
+		emit: () => {},
 	});
-	const report = await Effect.runPromise(bundle(tool));
-	expect(report.files.map((file) => file.path)).toEqual([
-		"wheels/dependency.whl",
-		"wheels/root.whl",
-	]);
-	expect(await readFile(join(dir, "bundle", "wheels", "dependency.whl"), "utf8")).toBe(
-		"transitive",
-	);
-	const calls = manager.mock.calls.map(([command, args]) => [command, ...args]);
-	expect(calls.at(-1)).toEqual(
-		expect.arrayContaining(["python", "pip", "download", "--only-binary=:all:"]),
-	);
-	const expected =
-		tool === "uv"
-			? [
-					["python", "-X", "utf8", "-c"],
-					["uv", "compile", "--generate-hashes", "--python", "/José/python"],
-					["--no-deps", "--require-hashes", "requirements.txt"],
-				]
-			: [[spec]];
-	expect(calls).toEqual(expected.map((args) => expect.arrayContaining(args)));
-	checkCleanup();
-});
+	if (!Effect.isEffect(result)) throw new Error("Expected Effect preparation");
+	return result;
+}
 
-it.each(["python", "uv"])(
-	"reports missing %s without leaking child diagnostics",
-	async (command) => {
-		if (command === "uv") manager.mockResolvedValueOnce("/python");
-		manager.mockRejectedValue(new Error("private"));
-		const events: Host.BundleEvent[] = [];
-		await expect(
-			Effect.runPromise(bundle("uv", { onEvent: (event) => events.push(event) })),
-		).rejects.toMatchObject({ _tag: "BundleError" });
-		expect(events).toContainEqual(
-			expect.objectContaining({ kind: "warning", message: expect.stringContaining(command) }),
+it.each(["pip", "uv"] as const)(
+	"stages the complete %s wheelhouse and releases the workspace",
+	async (tool) => {
+		const { storage, prepare, released } = fixture();
+		const stage = vi.fn<(id: string, bytes: Uint8Array) => void>();
+		const inventory = await Effect.runPromise(
+			bundle(tool, stage).pipe(Effect.provide(storage)),
 		);
-		expect(JSON.stringify(events)).not.toContain("private");
-		checkCleanup();
+		expect(prepare).toHaveBeenCalledWith(
+			expect.objectContaining({ workspace: "/work", specs: [spec], tool }),
+		);
+		expect(inventory.groups[0]?.requestIds).toEqual([2]);
+		expect(stage.mock.calls.map(([id]) => id)).toEqual(["dependency.whl", "root.whl"]);
+		for (const [id, bytes] of stage.mock.calls) {
+			expect(new TextDecoder().decode(bytes)).toBe("/work/wheels/" + id);
+			const hash = createHash("sha256").update(bytes).digest("hex");
+			expect(inventory.payloads.find((file) => file.id === id)?.hashes).toEqual([
+				{ algorithm: "sha256", encoding: "hex", digest: hash },
+			]);
+		}
+		expect(released).toHaveBeenCalledOnce();
 	},
 );
 
-it("keeps the workspace until the aborted child closes after its error", async () => {
+it("releases the workspace without staging source distributions", async () => {
+	const { storage, released } = fixture(["bad.tar.gz"]);
+	const stage = vi.fn<() => void>();
+	await expect(
+		Effect.runPromise(bundle("pip", stage).pipe(Effect.provide(storage))),
+	).rejects.toThrow(/only wheels/);
+	expect(stage).not.toHaveBeenCalled();
+	expect(released).toHaveBeenCalledOnce();
+});
+
+it("interrupts the supplied runner before releasing its workspace", async () => {
 	const controller = new AbortController();
-	const child = Object.assign(new EventEmitter(), { stdout: new PassThrough() });
-
-	spawn.mockImplementationOnce((_command, _args, options) => {
-		options.signal.addEventListener("abort", () => child.emit("error", new Error("aborted")));
-
-		return child;
-	});
-	const result = Effect.runPromise(bundle("pip"), { signal: controller.signal });
-
-	await vi.waitFor(() => expect(spawn).toHaveBeenCalledOnce());
+	const { storage, prepare, released } = fixture();
+	const stopped = vi.fn<() => void>();
+	prepare.mockReturnValue(Effect.never.pipe(Effect.ensuring(Effect.sync(stopped))));
+	const run = Effect.runPromise(
+		bundle("pip", () => {}, controller.signal).pipe(Effect.provide(storage)),
+	);
+	await vi.waitFor(() => expect(prepare).toHaveBeenCalledOnce());
 	controller.abort();
-	await setImmediate();
-	expect(manager.mock.settledResults).toEqual([{ type: "incomplete", value: undefined }]);
-	for (const [, , cwd] of manager.mock.calls) expect(existsSync(cwd)).toBe(true);
-	child.emit("close", null);
-	await expect(result).rejects.toThrow(/interrupt/i);
-	checkCleanup();
+	await expect(run).rejects.toThrow(/interrupt/i);
+	expect(stopped).toHaveBeenCalledBefore(released);
+	expect(released).toHaveBeenCalledOnce();
 });

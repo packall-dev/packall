@@ -1,7 +1,7 @@
 import { defineConfig } from "tsdown";
 
 export default defineConfig({
-	entry: { "node/index": "src/node/index.ts" },
+	entry: { index: "src/index.ts", "node/index": "src/node/index.ts" },
 	format: ["esm"],
 	platform: "node",
 	target: "node22",
