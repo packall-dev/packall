@@ -1,0 +1,317 @@
+---
+title: Migrating from packall 0.6.2
+description: Update npm automation, custom registries and manifest readers for bundles with more than one ecosystem.
+draft: true
+---
+
+## CLI users
+
+### Move lists to --spec-file
+
+Replace `--file approved.txt` with `--spec-file approved.txt`. Keep `--file` for project
+files and locks. Since npm is the default, use `pypib --file requirements.txt`
+for a Python requirements file. A list can
+mix `npm:ms@2.1.3` and `pypi:requests==2.32.3`, one per line.
+See [file formats](/docs/guides/from-a-file).
+
+### Disambiguate package names
+
+The first positional argument can select a subcommand. To fetch a package
+named `pack`, `plugin` or `config`, put it after `--`, as in `packall -- plugin`.
+
+### Update scripts that capture output or check exit codes
+
+Text mode writes each new or replaced artifact path to stdout, even with
+`--quiet`. Redirect stdout if you need silence. Dry runs and kept files
+produce no path lines. Keep `--json` for structured output.
+
+Handle an invalid spec as exit code 2 (invalid input), previously 1.
+Reserve code 1 for a run that starts and fails.
+
+### Route each registry
+
+To override every npm scope as in 0.6.2, use `--registry npm:all=URL`.
+A bare `--registry URL` now preserves scope settings from `.npmrc` and
+follows the default ecosystem. When changing the default
+with `--ecosystem pypi`, keep npm traffic on its mirror with `--registry npm:URL`.
+Repeat the flag with `--registry pypi:URL` for a Python Simple index.
+See [registry selection](/docs/guides/private-registries).
+
+### Upgrade Node
+
+Replace Node 20.11 in CI and on the connected machine. Use Node 22.22.2 or newer
+in the 22 line, 24.15 or newer in the 24 line, or 26 and above.
+
+### Rename the registry dependency
+
+Replace `@packall/registry-npm` with `@packall/npm` in your dependencies and imports.
+The old name re-exports the new main and `/node` entries during the transition.
+
+### Install npmb separately
+
+Install `@packall/npm` wherever you used `npmb` from `@packall/cli`. Keep
+`@packall/cli` for `packall`. [Choose a command](/docs/guides/ecosystems) if you also need Python packages.
+
+## Programmatic users
+
+### @packall/core
+
+Pass the ecosystem router into parsing and resolution. Check the Effect
+`Result` before using a spec.
+
+```ts
+// Before
+import { parseSpec } from "@packall/core";
+const spec = parseSpec("ms@2.1.3");
+```
+
+```ts
+// After
+import { makeEcosystems, parseSpec } from "@packall/core";
+import { NpmEcosystem } from "@packall/npm";
+const ecosystems = makeEcosystems(new NpmEcosystem());
+const result = parseSpec("ms@2.1.3", ecosystems);
+```
+
+Add `ecosystems` to the options you pass to `resolve` or `bundle`.
+Move npm-specific settings to the `NpmEcosystem` constructor.
+
+Treat keys in `RootResolution.closure`, each value of `closures` and
+`BundleResult.unverified` as opaque. Keys now include the ecosystem. Look up
+the resolved package to display its fields.
+
+```ts
+// Before
+const key = "ms@2.1.3";
+const split = key.lastIndexOf("@");
+console.log(key.slice(0, split), key.slice(split + 1));
+```
+
+```ts
+// After
+import { indexPackages, packageKey } from "@packall/core";
+
+const key = packageKey("npm", "ms", "2.1.3");
+const pkg = indexPackages(resolution).get(key);
+if (pkg) console.log(pkg.ecosystem, pkg.name, pkg.version);
+```
+
+#### Constructing a package manifest
+
+If you build a manifest yourself, move dependency maps into `edges` and
+platform constraints into `metadata`. For example, given a tarball URL
+and its registry-supplied SHA-512 digest in base64, an npm backend used
+to return this object.
+
+```ts
+// Before
+import type { PackageManifest } from "@packall/core";
+
+const manifest: PackageManifest = {
+	name: "widget",
+	version: "1.0.0",
+	dependencies: { ms: "^2.1.3" },
+	os: ["linux"],
+	dist: { tarball, integrity: `sha512-${digest}` },
+};
+```
+
+Supply a nonempty `dists` array. Give each file its registry filename and
+an array of checksums. Keep the registry's `integrity` string for
+`bundle-manifest.json` and use `distHashes` to derive the download checksums.
+
+```ts
+// After
+import { EdgeKind, distHashes, type NpmManifest } from "@packall/npm";
+
+const integrity = `sha512-${digest}`;
+const dist = {
+	tarball,
+	filename: "widget-1.0.0.tgz",
+	integrity,
+	hashes: distHashes({ integrity }),
+};
+const manifest: NpmManifest = {
+	name: "widget",
+	version: "1.0.0",
+	edges: [
+		{
+			name: "ms",
+			requirement: "^2.1.3",
+			optional: false,
+			label: EdgeKind.Prod,
+			metadata: { kind: EdgeKind.Prod },
+		},
+	],
+	metadata: { os: ["linux"] },
+	dists: [dist],
+};
+```
+
+Use `edges: []` for a package without dependencies and `metadata: {}` for
+an unconstrained npm package. Use `hashes: []` when the registry supplies
+no checksum. Omit a version from the packument if it has no files.
+
+#### Implementing Registry.Service
+
+A version can have multiple files. npm supplies exactly one. Pass each
+`PackageDist` and the selected registry URL to your backend. For a backend
+that already knows all dependencies from the version, reuse its edges.
+
+```ts
+// Before
+const registry = backend.registryFor(name);
+const packument = backend.packument(name);
+const url = manifest.dist.tarball;
+const bytes = backend.download(manifest);
+```
+
+```ts
+// After
+import { Effect } from "effect";
+import type { Registry } from "@packall/core";
+
+const [registry] = backend.candidates(name);
+const packument = backend.packument(name, registry);
+const metadata: Registry.Service["metadata"] = (manifest, dist, registry) =>
+	Effect.succeed({ _tag: "Read", edges: manifest.edges });
+
+for (const dist of manifest.dists) {
+	const url = dist.tarball;
+	const bytes = backend.download(manifest, dist, registry);
+}
+```
+
+Implement `metadata` per file when the index omits dependency information.
+Return `{ _tag: "Unknown", reason }` if it cannot be read. Supply backends
+through `layerRegistries({ npm: npmLayer })` in place of a lone `Registry` layer.
+
+### @packall/registry-npm
+
+```ts
+// Before
+import { layer } from "@packall/registry-npm";
+const backend = layer({ registry: url });
+```
+
+```ts
+// After
+import { layerRegistries } from "@packall/core";
+import { layer } from "@packall/npm";
+const backend = layerRegistries({
+	npm: layer({ registries: [{ _tag: "CatchAll", url }] }),
+});
+```
+
+### Parsing files
+
+Move the npm parser to `@packall/npm` and pass its options explicitly.
+Use `parseSpecFile` for lists. The core file reader now needs the ecosystem
+router, an options object and both `FileSystem` and `Path` services.
+
+```ts
+// Before
+import { parseInputFile, readInputFile } from "@packall/core";
+
+const project = parseInputFile(path, content);
+const list = parseInputFile("approved.txt", specs);
+const read = readInputFile(path);
+```
+
+```ts
+// After
+import { parseSpecFile, readInputFile } from "@packall/core";
+import { parseInputFile } from "@packall/npm";
+
+const project = parseInputFile(path, content, { includeDev: true });
+const list = parseSpecFile("approved.txt", specs, ecosystems);
+const read = readInputFile(path, ecosystems, {});
+```
+
+### @packall/cli
+
+The ready-made command still works. Use the factory for a custom program.
+Shared command types now live in `@packall/host/cli`.
+
+```ts
+// Before
+import { bundleCommand, type FlagDescriptor } from "@packall/cli";
+```
+
+```ts
+// After
+import { bundleCommand, bundleCommandInput } from "@packall/cli";
+import { makeBundleCommand, type FlagDescriptor } from "@packall/host/cli";
+
+const custom = makeBundleCommand({ ...bundleCommandInput, name: "mirror" });
+```
+
+For explicit arguments, call `runCommand(bundleCommand, argv)` from
+`@packall/host/cli`. Read `bundleCommandInput.toolVersion` in place of `VERSION`.
+Rebuild custom layers with the new service imports. Set `readsEveryHeader` on
+a custom transport according to its access to response headers.
+
+```ts
+// Before
+import { Transport, Tty, Npmrc } from "@packall/cli";
+import { layerTransport, layerTty, layerNpmrc } from "@packall/cli/node";
+```
+
+```ts
+// After
+import { Transport } from "@packall/plugin";
+import { Tty } from "@packall/host/cli";
+import { Npmrc } from "@packall/npm/command";
+import { layerTransport, layerTty } from "@packall/host/node";
+import { layerNpmrc } from "@packall/npm/node";
+```
+
+## Reading bundle-manifest.json after import
+
+If you call `buildManifest`, pass a map of registry URLs by ecosystem.
+For each package key, supply one byte count per file in `dists` order.
+
+```ts
+// Before
+buildManifest({
+	...input,
+	registry: { kind: "npm", url },
+	sizes: new Map([["ms@2.1.3", bytes]]),
+});
+```
+
+```ts
+// After
+buildManifest({
+	...input,
+	registries: new Map([["npm", url]]),
+	sizes: new Map([[packageKey("npm", "ms", "2.1.3"), [bytes]]]),
+});
+```
+
+Branch on `manifestVersion` before reading an archive. Every new bundle uses
+version 2, including npm-only runs. Keep the v1 reader for existing archives.
+
+| Version 1                               | Version 2                                                                                        |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `registry.kind` and `registry.url`      | `registries[ecosystem].url`, with `packages[].registry` overriding that default                  |
+| `packages[].name`, `version`, `reasons` | Same fields plus `ecosystem` on each package                                                     |
+| Package `path`, `bytes`, `tarball`      | Each entry in `files[]` has `path`, optional `bytes`, `url` and `filename`                       |
+| Package `integrity`, `shasum`           | Optional fields on each npm file. Python files use `hashes`                                      |
+| `options`                               | Also read `python` for Python targets and `platformThreshold` for the limit in MB and its source |
+| `totals.packages`                       | Still counts packages. Sum `files.length` to count files                                         |
+
+```ts
+// Before
+for (const pkg of manifest.packages) check(pkg.path, pkg.tarball);
+```
+
+```ts
+// After
+for (const pkg of manifest.packages) {
+	for (const file of pkg.files) check(file.path, file.url);
+}
+```
+
+Use the recorded paths even if your importer previously derived them from
+package names. [Importing a bundle](/docs/guides/importing) covers mixed trees and checksums.

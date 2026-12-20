@@ -52,6 +52,11 @@
 				"VITE_UMAMI_WEBSITE_ID"
 			]
 		},
+		"build:drafts": {
+			"cache": false,
+			"dependsOn": ["^build", "docs:gen", "previews:gen", "icons:gen"],
+			"passThroughEnv": ["CI", "VERCEL", "VERCEL_*", "NITRO_PRESET"]
+		},
 		"build": {
 			"dependsOn": ["^build", "docs:gen", "previews:gen", "icons:gen"],
 			"env": [
@@ -68,6 +73,7 @@
 			"inputs": [
 				"$TURBO_EXTENDS$",
 				"content/**",
+				"scripts/content.ts",
 				"CHANGELOG.md",
 				"$TURBO_ROOT$/packages/*/CHANGELOG.md",
 				"public/**",

@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { createSearchAPI } from "fumadocs-core/search/server";
 import type { AdvancedIndex } from "fumadocs-core/search/server";
 
+import { posts } from "@/features/blog";
 import { source } from "@/features/docs";
 import {
 	indexablePages,
@@ -21,9 +22,11 @@ const server = createSearchAPI("advanced", {
 		const pages = indexablePages(source.getPages(), packageSlugs);
 
 		return Promise.all(
-			pages.map(async (page): Promise<AdvancedIndex> => {
+			[...pages, ...posts.getPages()].map(async (page): Promise<AdvancedIndex> => {
 				const tag = searchIndexTags(page.url, versionsByPackage, defaults);
-				const breadcrumbs = searchBreadcrumbs(page.url, tree, packageSlugs);
+				const breadcrumbs = page.url.startsWith("/blog/")
+					? ["Blog"]
+					: searchBreadcrumbs(page.url, tree, packageSlugs);
 				const loaded = await page.data.load();
 
 				return {

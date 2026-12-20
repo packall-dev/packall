@@ -26,6 +26,43 @@ and changelog. `/docs/<package>` redirects to that package's newest released ver
 browser runner. Inside a package version, Fumadocs renders the package and version dropdowns
 from the folder tree.
 
+## Blog posts and drafts
+
+Add `content/blog/<slug>.mdx` with a lowercase, hyphenated filename. The filename
+gives the post its URL at `/blog/<slug>`. Use this frontmatter while writing.
+
+```yaml
+---
+title: Testing a bundle offline
+description: Check that your mirror contains every dependency before the transfer.
+date: "2026-12-20"
+author: packall maintainers
+draft: true
+---
+```
+
+Import images from beside the post. Files in `public/` ship on every build.
+Keep references to drafts out of published pages, shared navigation and metadata.
+Drafts are visible to anyone with repository access and to visitors to your local
+development or draft preview server. Keep private information out of Git.
+
+Development includes drafts. For a local production-style preview, run these
+commands from the repository root. Rebuild after editing.
+
+```bash
+pnpm exec turbo run build:drafts --filter=@packall/web
+pnpm --filter @packall/web preview:drafts
+```
+
+The uncached build writes to `apps/web/.drafts/`. Never deploy that directory.
+Ordinary builds omit drafts, including on Vercel Preview and Production. A preview
+server serves existing output. It cannot change which posts were built.
+
+On approval, set the publication date and remove `draft` or set it to `false`.
+The same rule applies to draft guides. For the ecosystems release, publish the
+migration guide with the announcement, link it from the affected packages’
+release notes and check the Options card against the released CLI reference.
+
 ## Checks
 
 ```bash

@@ -1,4 +1,5 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 
 import babel from "@rolldown/plugin-babel";
 import tailwindcss from "@tailwindcss/vite";
@@ -9,6 +10,13 @@ import { fumadocsMdx } from "fumadocs-mdx/vite";
 import { nitro } from "nitro/vite";
 import { defineConfig, loadEnv } from "vite";
 
+import {
+	visibleFiles,
+	contentMode,
+	contentOutput,
+	collectionGlobs,
+	contentSources,
+} from "./scripts/content.ts";
 import { analyticsDeployment } from "./src/configs/analytics-deployment.ts";
 import { codeColors } from "./src/configs/code-colors.config.ts";
 import { previewDeployment } from "./src/configs/preview-deployment.ts";
@@ -55,15 +63,6 @@ const markdownRoutes = [
 
 const docsDir = new URL("./content/docs/", import.meta.url);
 
-const docsPagePaths = readdirSync(docsDir, { recursive: true })
-	.filter((file): file is string => typeof file === "string" && /\.mdx?$/.test(file))
-	.map((file) =>
-		`/docs/${file
-			.replaceAll("\\", "/")
-			.replace(/\.mdx?$/, "")
-			.replace(/(?:^|\/)index$/, "")}`.replace(/\/$/, ""),
-	);
-
 const editionPaths = readdirSync(docsDir, { withFileTypes: true })
 	.filter(
 		(entry) => entry.isDirectory() && existsSync(new URL(`${entry.name}/versions/`, docsDir)),
@@ -99,7 +98,8 @@ const packageEntryPaths = new Set(
 		.map((entry) => `/docs/${entry.name}`),
 );
 
-export default defineConfig(({ mode }) => {
+export default defineConfig((config) => {
+	const { mode } = config;
 	// `loadEnv` rather than `process.env`, because this file is type-checked
 	// without the Node globals — see `types` in tsconfig.json. The empty prefix is
 	// what makes it return the unprefixed Vercel variables; nothing read here
@@ -116,6 +116,18 @@ export default defineConfig(({ mode }) => {
 	// config a second time with `command: "serve"` for the prerender, which tinted
 	// a production build. See notes/traps.md.
 	const environment = env.ENV_STYLES_ENV ?? env.VERCEL_TARGET_ENV ?? env.VERCEL_ENV ?? mode;
+
+	const visibility = contentMode(config, env);
+	const output = contentOutput(visibility);
+	const includeDrafts = visibility !== "public";
+	const docsFiles = visibleFiles(fileURLToPath(docsDir), includeDrafts);
+	const blogFiles = visibleFiles(
+		fileURLToPath(new URL("./content/blog/", import.meta.url)),
+		includeDrafts,
+	);
+	const docsPagePaths = docsFiles.map((file) =>
+		`/docs/${file.replace(/\.mdx?$/, "").replace(/(?:^|\/)index$/, "")}`.replace(/\/$/, ""),
+	);
 
 	const tinted = environment !== "production";
 
@@ -147,6 +159,7 @@ export default defineConfig(({ mode }) => {
 	);
 
 	return {
+		...output.vite,
 		resolve: {
 			tsconfigPaths: true,
 		},
@@ -164,6 +177,27 @@ export default defineConfig(({ mode }) => {
 			"import.meta.env.VITE_TINTED_ICON_HREF": JSON.stringify(tinted ? tintedIconHref : ""),
 		},
 		plugins: [
+			// Tailwind scans files independently of Fumadocs. Both need the same
+			// allowlist before either generates CSS or MDX imports.
+			{
+				name: "visible-content",
+				enforce: "pre",
+				transform: {
+					filter: {
+						id: /\/src\/(?:features\/(?:blog|docs)\/source\.ts|styles\/app\.css)(?:\?|$)/,
+					},
+					order: "pre",
+					handler(code, id) {
+						if (id.includes("/src/styles/app.css")) {
+							// Vite also passes the JavaScript wrapper for the ?url import.
+							if (!code.includes('@import "tailwindcss"')) return;
+							return `${code}\n${contentSources(docsFiles, blogFiles, visibility)}`;
+						}
+						const files = id.includes("/features/blog/") ? blogFiles : docsFiles;
+						return collectionGlobs(code, files, visibility);
+					},
+				},
+			},
 			fumadocsMdx({ globalOptions: { mdxOptions: { rehypeCodeOptions: codeColors } } }),
 			tanstackStart({
 				// Static output, because the docs are documents. Automatic discovery
@@ -187,6 +221,8 @@ export default defineConfig(({ mode }) => {
 				// like every page does.
 				pages: [
 					{ path: "/api/search" },
+					{ path: "/rss.xml" },
+					{ path: "/blog" },
 					{ path: "/sitemap.xml" },
 					{ path: "/robots.txt" },
 					{ path: "/llms.txt" },
@@ -200,6 +236,7 @@ export default defineConfig(({ mode }) => {
 				],
 			}),
 			nitro({
+				...output.nitro,
 				vercel: {
 					config: {
 						version: 3,
