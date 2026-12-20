@@ -5,6 +5,8 @@ import * as Schema from "effect/Schema";
 import { Minimatch } from "minimatch";
 import { parse } from "yaml";
 
+import { managers, lockNames } from "./manager.js";
+
 const patterns = Schema.Array(Schema.String);
 const workspaceFile = Schema.Struct({ packages: Schema.optional(patterns) });
 const decodeWorkspace = Schema.decodeUnknownSync(workspaceFile);
@@ -26,7 +28,33 @@ function includes(members: readonly Minimatch[], relative: string) {
 	);
 }
 
-export function projectAt(dir: string) {
+function compile(globs: readonly string[]) {
+	return globs.map(
+		(glob) =>
+			new Minimatch(glob.replace(/^(!?)\.\//, "$1").replace(/\/+$/, ""), {
+				platform: "linux",
+			}),
+	);
+}
+
+function workspaceMembers(
+	file: string,
+	manager: string | undefined,
+	entries: readonly string[] | typeof workspaceFile.Type = [],
+) {
+	return Effect.gen(function* () {
+		if (manager !== "pnpm") {
+			const globs = "length" in entries ? entries : entries.packages;
+			return yield* Effect.try(() => compile(globs ?? []));
+		}
+		const fs = yield* FileSystem.FileSystem;
+		if (!(yield* fs.exists(file))) return [];
+		const yaml = yield* fs.readFileString(file);
+		return yield* Effect.try(() => compile(decodeWorkspace(parse(yaml) ?? {}).packages ?? []));
+	});
+}
+
+export function projectAt(dir: string, preferred: string | undefined) {
 	return Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
@@ -35,30 +63,24 @@ export function projectAt(dir: string) {
 			? yield* projectInfo(yield* fs.readFileString(manifest))
 			: undefined;
 		const workspace = path.join(dir, "pnpm-workspace.yaml");
-		const yaml = (yield* fs.exists(workspace))
-			? yield* fs.readFileString(workspace)
-			: undefined;
-		const entries = info?.workspaces ?? [];
-		const globs = "length" in entries ? entries : entries.packages;
-		const members = yield* Effect.try(() => {
-			const packages =
-				yaml === undefined ? undefined : decodeWorkspace(parse(yaml) ?? {}).packages;
-			return (packages ?? globs ?? []).map(
-				(glob) =>
-					new Minimatch(glob.replace(/^(!?)\.\//, "$1").replace(/\/+$/, ""), {
-						platform: "linux",
-					}),
-			);
-		});
-		return { dir, declared: info?.packageManager, members };
+		const locks = yield* Effect.filter(managers, (m) =>
+			fs.exists(path.join(dir, lockNames[m])),
+		);
+		const declared = preferred ?? info?.packageManager;
+		const hint =
+			declared?.split("@")[0] ??
+			locks[0] ??
+			((yield* fs.exists(workspace)) ? "pnpm" : undefined);
+		const members = yield* workspaceMembers(workspace, hint, info?.workspaces);
+		return { dir, declared, locks, hint, members };
 	});
 }
 
-export function enclosingWorkspace(start: string) {
+export function enclosingWorkspace(start: string, preferred: string | undefined) {
 	return Effect.gen(function* () {
 		const path = yield* Path.Path;
 		for (let dir = path.dirname(start); dir !== start; dir = path.dirname(dir)) {
-			const project = yield* projectAt(dir);
+			const project = yield* projectAt(dir, preferred);
 			const relative = path.relative(dir, start).split(path.sep).join("/");
 			if (includes(project.members, relative)) return project;
 			if (path.dirname(dir) === dir) break;

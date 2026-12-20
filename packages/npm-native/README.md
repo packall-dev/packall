@@ -68,8 +68,10 @@ host.bundle({
 });
 ```
 
-Omit `manager` to use the project's `packageManager`, then its lockfile. With no hint,
-Packall checks PATH for npm, pnpm, Bun and UnJS UPM in that order. A selected manager
+Omit `manager` to use the project's `packageManager`, then its lockfile.
+If neither provides a hint, `pnpm-workspace.yaml` selects pnpm. For workspace membership
+and manifest copying, pnpm uses the YAML file and npm and Bun use `package.json`.
+With no hint, Packall checks PATH for npm, pnpm, Bun and UnJS UPM in that order. A selected manager
 must be installed. Set `manager` explicitly if several lockfiles coexist.
 
 | Manager | Fresh resolution                               | Pinned input                                    |

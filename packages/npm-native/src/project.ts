@@ -66,41 +66,21 @@ function reserved(arg: string) {
 	);
 }
 
-function fromManifest(value: string) {
-	const name = value.split("@")[0];
-	const manager = managers.find((m) => m === name);
-	return manager
-		? Effect.succeed(manager)
-		: Effect.fail(new Error("Unsupported packageManager. Set manager explicitly."));
-}
-
-function selectManager(
-	explicit: Manager | undefined,
-	declared: string | undefined,
-	locks: readonly Manager[],
-) {
-	if (explicit) return Effect.succeed(explicit);
-	if (declared) return fromManifest(declared);
-	if (locks.length > 1) return Effect.fail(new Error("Multiple locks. Set manager explicitly."));
-	return Effect.succeed(locks[0]);
-}
-
 function discover(start: string, explicit: Manager | undefined) {
 	return Effect.gen(function* () {
-		const fs = yield* FileSystem.FileSystem;
-		const path = yield* Path.Path;
-		const local = yield* projectAt(start);
-		const locksAt = (dir: string) =>
-			Effect.filter(managers, (m) => fs.exists(path.join(dir, lockNames[m])));
-		const locks = yield* locksAt(start);
+		const local = yield* projectAt(start, explicit);
 		const parent =
-			locks.length || local.members.length ? undefined : yield* enclosingWorkspace(start);
+			local.locks.length || local.members.length
+				? undefined
+				: yield* enclosingWorkspace(start, local.declared);
 		const project = parent ?? local;
-		const manager = yield* selectManager(
-			explicit,
-			local.declared ?? project.declared,
-			parent ? yield* locksAt(parent.dir) : locks,
-		);
+		if (!project.declared && project.locks.length > 1)
+			return yield* Effect.fail(new Error("Multiple locks. Set manager explicitly."));
+		const manager = managers.find((m) => m === project.hint);
+		if (project.hint !== undefined && !manager)
+			return yield* Effect.fail(
+				new Error("Unsupported packageManager. Set manager explicitly."),
+			);
 		return { ...project, manager };
 	});
 }
@@ -221,6 +201,17 @@ function generate(input: Input, file: string | undefined) {
 					: file;
 		const detected = yield* discover(start, explicit);
 		const manager = yield* choose(detected.manager);
+		if (
+			file !== undefined &&
+			manager === "pnpm" &&
+			!detected.manager &&
+			detected.members.length
+		)
+			return yield* Effect.fail(
+				new Error(
+					"This workspace only declares package.json members. Choose npm or Bun, or add pnpm-workspace.yaml.",
+				),
+			);
 		const cwd = yield* fs.makeTempDirectoryScoped({ prefix: "packall-npm-" });
 		const lock = lockNames[manager];
 		let importer;

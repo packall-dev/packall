@@ -435,10 +435,7 @@ it("uses pnpm workspace patterns to select the manager and copy only matching me
 	await mkdir(app, { recursive: true });
 	await mkdir(join(outDir, ".cache"));
 	await writeFile(join(outDir, ".cache/package.json"), "{}");
-	await writeFile(
-		join(outDir, "package.json"),
-		JSON.stringify({ packageManager: "pnpm@10.6.1" }),
-	);
+	await writeFile(join(outDir, "package.json"), JSON.stringify({ private: true }));
 	await writeFile(join(outDir, "pnpm-workspace.yaml"), "packages:\n  - 'tools/*'\n");
 	await writeFile(join(app, "package.json"), JSON.stringify({ dependencies: { odd: "1" } }));
 	let files: string[] = [];
@@ -455,4 +452,59 @@ it("uses pnpm workspace patterns to select the manager and copy only matching me
 	expect(available.mock.calls).toEqual([["pnpm"]]);
 	expect(files.toSorted()).toEqual(["package.json", "pnpm-workspace.yaml", "tools"]);
 	expect(report.files.map((f) => f.path)).toEqual(["odd/-/odd-1.0.0.tgz"]);
+});
+
+it.each([
+	["npm", "apps/web", "tools/api"],
+	["pnpm", "tools/api", "apps/web"],
+] as const)(
+	"uses %s declarations for both root and member runs",
+	async (manager, selected, other) => {
+		const root = join(outDir, "mixed");
+		for (const member of [selected, other]) {
+			// oxlint-disable-next-line no-await-in-loop -- Create each member before writing its manifest.
+			await mkdir(join(root, member), { recursive: true });
+			// oxlint-disable-next-line no-await-in-loop -- Write into the directory created above.
+			await writeFile(
+				join(root, member, "package.json"),
+				JSON.stringify({ name: member.split("/")[1], dependencies: { odd: "1" } }),
+			);
+		}
+		await writeFile(
+			join(root, "package.json"),
+			JSON.stringify({
+				workspaces: ["apps/*"],
+				packageManager: manager === "npm" ? "pnpm@10.6.1" : "npm@11.12.0",
+			}),
+		);
+		await writeFile(join(root, "pnpm-workspace.yaml"), "packages:\n  - 'tools/*'\n");
+		const copies: string[][] = [];
+		lock.mockImplementation(({ cwd }) =>
+			Effect.tryPromise(async () => {
+				copies.push(await readdir(cwd, { recursive: true }));
+				throw new Error("fixture ends before download");
+			}),
+		);
+		await Effect.runPromise(Effect.flip(bundle({ manager }, ["npm-n:" + root])));
+		await Effect.runPromise(
+			Effect.flip(bundle({ manager }, ["npm-n:" + join(root, selected)])),
+		);
+		await Effect.runPromise(Effect.flip(bundle({ manager }, ["npm-n:" + join(root, other)])));
+		expect(available.mock.calls).toEqual([[manager], [manager], [manager]]);
+		expect(copies).toHaveLength(3);
+		for (const files of copies.slice(0, 2)) {
+			expect(files).toContain(join(selected, "package.json"));
+			expect(files).not.toContain(join(other, "package.json"));
+			expect(files.includes("pnpm-workspace.yaml")).toBe(manager === "pnpm");
+		}
+		expect(copies[2]).toEqual(["package.json"]);
+	},
+);
+
+it("refuses to silently use a pnpm fallback for a package.json-only workspace", async () => {
+	await writeFile(join(outDir, "package.json"), JSON.stringify({ workspaces: ["apps/*"] }));
+	available.mockImplementation((m) => Effect.succeed(m === "pnpm"));
+	const error = await Effect.runPromise(Effect.flip(bundle({}, ["npm-n:" + outDir])));
+	expect(error.code).toBe("manager");
+	expect(lock).not.toHaveBeenCalled();
 });
