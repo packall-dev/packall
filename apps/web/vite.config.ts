@@ -10,7 +10,7 @@ import { fumadocsMdx } from "fumadocs-mdx/vite";
 import { nitro } from "nitro/vite";
 import { defineConfig, loadEnv } from "vite";
 
-import { visibleFiles, contentMode } from "./scripts/content.ts";
+import { visibleFiles, contentMode, contentOutput, collectionGlobs } from "./scripts/content.ts";
 import { analyticsDeployment } from "./src/configs/analytics-deployment.ts";
 import { codeColors } from "./src/configs/code-colors.config.ts";
 import { previewDeployment } from "./src/configs/preview-deployment.ts";
@@ -112,7 +112,7 @@ export default defineConfig((config) => {
 	const environment = env.ENV_STYLES_ENV ?? env.VERCEL_TARGET_ENV ?? env.VERCEL_ENV ?? mode;
 
 	const visibility = contentMode(config, env);
-	const localPreview = visibility === "draft-preview";
+	const output = contentOutput(visibility);
 	const includeDrafts = visibility !== "public";
 	const docsFiles = visibleFiles(fileURLToPath(docsDir), includeDrafts);
 	const blogFiles = visibleFiles(
@@ -153,7 +153,7 @@ export default defineConfig((config) => {
 	);
 
 	return {
-		...(localPreview ? { cacheDir: ".drafts/cache", build: { outDir: ".drafts/dist" } } : {}),
+		...output.vite,
 		resolve: {
 			tsconfigPaths: true,
 		},
@@ -181,11 +181,7 @@ export default defineConfig((config) => {
 						const blog = id.endsWith("/features/blog/source.ts");
 						if (!blog && !id.endsWith("/features/docs/source.ts")) return;
 						const files = blog ? blogFiles : docsFiles;
-						const globs = visibility === "development" ? ["**/*.{md,mdx}"] : files;
-						return code.replace(
-							/\[\s*"__visible_files__"\s*\]/,
-							JSON.stringify(globs.length ? globs : ["__empty__"]),
-						);
+						return collectionGlobs(code, files, visibility);
 					},
 				},
 			},
@@ -227,9 +223,7 @@ export default defineConfig((config) => {
 				],
 			}),
 			nitro({
-				...(localPreview
-					? { buildDir: ".drafts/nitro", output: { dir: ".drafts/output" } }
-					: {}),
+				...output.nitro,
 				vercel: {
 					config: {
 						version: 3,

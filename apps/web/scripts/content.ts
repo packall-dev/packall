@@ -37,3 +37,21 @@ export function visibleFiles(dir: string, includeDrafts: boolean) {
 			return path;
 		});
 }
+
+type ContentMode = ReturnType<typeof contentMode>;
+
+export function contentOutput(mode: ContentMode) {
+	if (mode !== "draft-preview") return { vite: {}, nitro: {} };
+	return {
+		vite: { cacheDir: ".drafts/cache", build: { outDir: ".drafts/dist" } },
+		nitro: { buildDir: ".drafts/nitro", output: { dir: ".drafts/output" } },
+	};
+}
+
+export function collectionGlobs(code: string, files: string[], mode: ContentMode) {
+	const globs = mode === "development" ? ["**/*.{md,mdx}"] : files;
+	return code.replace(
+		/\[\s*"__visible_files__"\s*\]/,
+		JSON.stringify(globs.length ? globs : ["__empty__"]),
+	);
+}

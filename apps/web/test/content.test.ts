@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import { it, expect } from "vitest";
 
-import { visibleFiles, contentMode } from "../scripts/content";
+import { visibleFiles, contentMode, contentOutput, collectionGlobs } from "../scripts/content";
 
 it("selects MDX imports before compilation, including when every post is a draft", ({
 	onTestFinished,
@@ -41,4 +41,13 @@ it("keeps deployed builds and ordinary previews public", () => {
 		expect(contentMode(development, env)).toBe("public");
 		expect(() => contentMode(local, env)).toThrow("local only");
 	}
+});
+
+it("uses a nonmatching literal for an empty build and a live glob only during development", () => {
+	const code = 'files: ["__visible_files__"]';
+	expect(collectionGlobs(code, [], "public")).toBe('files: ["__empty__"]');
+	expect(collectionGlobs(code, ["first.mdx"], "public")).toBe('files: ["first.mdx"]');
+	expect(collectionGlobs(code, [], "development")).toBe('files: ["**/*.{md,mdx}"]');
+	expect(contentOutput("public")).toEqual({ vite: {}, nitro: {} });
+	expect(contentOutput("draft-preview").nitro.output?.dir).toBe(".drafts/output");
 });
