@@ -138,9 +138,7 @@ function prepareProject(project: Project, start: string, cwd: string, manager: M
 			importer = path.relative(dir, start).split(path.sep).join("/");
 		}
 		const workspace = path.join(dir, "pnpm-workspace.yaml");
-		if (project.members.length) {
-			yield* copyManifests(project, cwd);
-		} else yield* fs.copyFile(path.join(start, "package.json"), path.join(cwd, "package.json"));
+		yield* copyManifests(project, cwd, manager);
 		if (manager === "pnpm" && (yield* fs.exists(workspace)))
 			yield* fs.copyFile(workspace, path.join(cwd, "pnpm-workspace.yaml"));
 		return importer;

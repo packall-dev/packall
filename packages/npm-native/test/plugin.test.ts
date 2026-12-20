@@ -478,9 +478,12 @@ it.each([
 			}),
 		);
 		await writeFile(join(root, "pnpm-workspace.yaml"), "packages:\n  - 'tools/*'\n");
+		const original = await readFile(join(root, "package.json"), "utf8");
+		const scratch: string[] = [];
 		const copies: string[][] = [];
 		lock.mockImplementation(({ cwd }) =>
 			Effect.tryPromise(async () => {
+				scratch.push(await readFile(join(cwd, "package.json"), "utf8"));
 				copies.push(await readdir(cwd, { recursive: true }));
 				throw new Error("fixture ends before download");
 			}),
@@ -492,6 +495,9 @@ it.each([
 		await Effect.runPromise(Effect.flip(bundle({ manager }, ["npm-n:" + join(root, other)])));
 		expect(available.mock.calls).toEqual([[manager], [manager], [manager]]);
 		expect(copies).toHaveLength(3);
+		expect(await readFile(join(root, "package.json"), "utf8")).toBe(original);
+		for (const text of scratch.slice(0, 2))
+			expect(JSON.parse(text)).toEqual({ workspaces: ["apps/*"] });
 		for (const files of copies.slice(0, 2)) {
 			expect(files).toContain(join(selected, "package.json"));
 			expect(files).not.toContain(join(other, "package.json"));
@@ -508,3 +514,37 @@ it("refuses to silently use a pnpm fallback for a package.json-only workspace", 
 	expect(error.code).toBe("manager");
 	expect(lock).not.toHaveBeenCalled();
 });
+
+async function mixedLocks(relative: string) {
+	const member = join(outDir, relative);
+	await mkdir(member, { recursive: true });
+	await writeFile(join(member, "package.json"), JSON.stringify({ dependencies: { odd: "1" } }));
+	await writeFile(join(outDir, "package.json"), JSON.stringify({ workspaces: ["apps/*"] }));
+	await writeFile(join(outDir, "pnpm-workspace.yaml"), "packages:\n  - 'tools/*'\n");
+	await writeFile(join(outDir, "package-lock.json"), pins);
+	await writeFile(join(outDir, "pnpm-lock.yaml"), "");
+	return "npm-n:" + member;
+}
+
+it("ignores unrelated ambiguous locks outside a workspace", async () => {
+	const report = await Effect.runPromise(bundle({}, [await mixedLocks("standalone")]));
+	expect(report.files).toHaveLength(2);
+	expect(available.mock.calls).toEqual([["npm"]]);
+});
+
+it.each(["apps/web", "tools/api"])(
+	"checks both lock candidates for %s before probing PATH",
+	async (relative) => {
+		const events: Host.BundleEvent[] = [];
+		const run = bundle({}, [await mixedLocks(relative)], events);
+		expect((await Effect.runPromise(Effect.flip(run))).code).toBe("manager");
+		expect(events).toContainEqual(
+			expect.objectContaining({
+				kind: "warning",
+				message: expect.stringContaining("Multiple locks"),
+			}),
+		);
+		expect(available).not.toHaveBeenCalled();
+		expect(lock).not.toHaveBeenCalled();
+	},
+);
