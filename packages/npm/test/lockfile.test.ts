@@ -260,6 +260,64 @@ snapshots:
   tool@2.0.0: {}
 `;
 
+const resolvePnpm = (selected: LockedTree) => {
+	const registry = Layer.succeed(Registry)({
+		kind: "npm",
+		candidates: () => ["https://registry.test/"],
+		preflight: Effect.void,
+		packument: (name) => {
+			const dist = (version: string) => ({
+				tarball: `https://registry.test/${name}-${version}.tgz`,
+			});
+			return Effect.succeed(
+				defined(
+					parsePackument(name, {
+						name,
+						versions: {
+							"1.0.0": { dist: dist("1.0.0") },
+							"2.0.0": { dist: dist("2.0.0") },
+						},
+					}),
+				),
+			);
+		},
+		metadata: (manifest) => Effect.succeed({ _tag: "Read", edges: manifest.edges }),
+		download: () => Effect.die("unexpected download"),
+	});
+	return Effect.runPromise(
+		resolveLocked(selected, {
+			...defaultResolveOptions,
+			resolvesFresh: false,
+			ecosystems: makeEcosystems(new NpmEcosystem({ dev: false })),
+		}).pipe(
+			Effect.provide(layerRegistries({ [NpmEcosystem.id]: registry })),
+			Effect.provide(layerSilentProgress),
+		),
+	);
+};
+
+const partialPnpm = (field: string, snapshot: string, importer = "app") =>
+	parseLockfile(
+		"pnpm-lock.yaml",
+		`lockfileVersion: '9.0'
+importers:
+  app:
+    dependencies: {wrapper: 1.0.0}
+    devDependencies: {tool: 1.0.0(host@1.0.0)}
+  other:
+    dependencies: {adapter: 1.0.0(host@2.0.0)}
+snapshots:
+  wrapper@1.0.0:
+    ${field}: {adapter: 1.0.0(host@1.0.0)}
+  adapter@1.0.0(host@2.0.0):
+    dependencies: {host: 2.0.0}
+  host@2.0.0: {}
+  ${snapshot}
+`,
+		"pnpm",
+		{ importer },
+	);
+
 describe("parseLockfile — pnpm", () => {
 	const tree = parseLockfile("pnpm-lock.yaml", pnpmLock);
 
@@ -292,6 +350,46 @@ describe("parseLockfile — pnpm", () => {
 		expect(roots(tree)).toContain("dev:tool@2.0.0");
 	});
 
+	it("rejects a required missing snapshot even when another peer pins the version", async () => {
+		await expect(resolvePnpm(partialPnpm("dependencies", ""))).rejects.toMatchObject({
+			_tag: "LockfileIncompleteError",
+			missing: ["adapter@1.0.0(host@1.0.0)"],
+		});
+	});
+
+	it("accepts an empty snapshot and ignores filtered dev roots", async () => {
+		const result = await resolvePnpm(
+			partialPnpm("dependencies", "adapter@1.0.0(host@1.0.0): {}"),
+		);
+		expect(result.packages.map((pkg) => pkg.name).toSorted()).toEqual(["adapter", "wrapper"]);
+	});
+
+	it("ignores missing snapshots outside the selected importer", async () => {
+		const result = await resolvePnpm(partialPnpm("dependencies", "", "other"));
+		expect(result.packages.map((pkg) => pkg.name).toSorted()).toEqual(["adapter", "host"]);
+	});
+
+	it("allows a missing optional snapshot without walking its sibling", async () => {
+		const result = await resolvePnpm(partialPnpm("optionalDependencies", ""));
+		expect(result.packages.map((pkg) => pkg.name)).not.toContain("host");
+	});
+
+	it("follows a v6 peer pin through the slash-prefixed packages map", async () => {
+		const legacy = parseLockfile(
+			"pnpm-lock.yaml",
+			`lockfileVersion: '6.0'
+dependencies:
+  adapter: {version: 1.0.0(host@1.0.0)}
+packages:
+  /adapter@1.0.0(host@1.0.0):
+    dependencies: {host: 1.0.0}
+  /host@1.0.0: {}
+`,
+		);
+		const result = await resolvePnpm(legacy);
+		expect(result.packages.map((pkg) => pkg.name).toSorted()).toEqual(["adapter", "host"]);
+	});
+
 	it.each([
 		["apps/app", ["host@1.0.0"]],
 		["apps/other", ["host@2.0.0"]],
@@ -322,38 +420,7 @@ snapshots:
 			"pnpm",
 			{ importer },
 		);
-		const registry = Layer.succeed(Registry)({
-			kind: "npm",
-			candidates: () => ["https://registry.test/"],
-			preflight: Effect.void,
-			packument: (name) => {
-				const dist = (version: string) => ({
-					tarball: `https://registry.test/${name}-${version}.tgz`,
-				});
-				return Effect.succeed(
-					defined(
-						parsePackument(name, {
-							name,
-							versions: {
-								"1.0.0": { dist: dist("1.0.0") },
-								"2.0.0": { dist: dist("2.0.0") },
-							},
-						}),
-					),
-				);
-			},
-			metadata: (manifest) => Effect.succeed({ _tag: "Read", edges: manifest.edges }),
-			download: () => Effect.die("unexpected download"),
-		});
-		const result = await Effect.runPromise(
-			resolveLocked(selected, {
-				...defaultResolveOptions,
-				ecosystems: makeEcosystems(new NpmEcosystem()),
-			}).pipe(
-				Effect.provide(layerRegistries({ [NpmEcosystem.id]: registry })),
-				Effect.provide(layerSilentProgress),
-			),
-		);
+		const result = await resolvePnpm(selected);
 		expect(result.packages.map((pkg) => `${pkg.name}@${pkg.version}`).toSorted()).toEqual([
 			"adapter@1.0.0",
 			...hosts,

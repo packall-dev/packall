@@ -125,11 +125,11 @@ const resolvePins = (
 		const ecosystem = options.ecosystems.default;
 		// Everything the lockfile can reach, before the platform filter has had a
 		// say. Cheap — no network at all — and it is what decides the fetch list.
-		const reachable = reachableKeys(lock, roots, (edge) =>
+		const { reachable, missingSnapshots } = reachableKeys(lock, roots, (edge) =>
 			ecosystem.followsEdge(edge, LOCKED_FEATURES, LOCKED_ENVIRONMENT),
 		);
 
-		const gap = findGaps(lock, roots, reachable, options);
+		const gap = findGaps(lock, roots, reachable, missingSnapshots, options);
 		if (gap !== null) return yield* Effect.fail(gap);
 		// Nothing here re-resolves a range. Handing these versions to `Resolve.walk`
 		// instead would answer every *transitive* range with whatever is newest
@@ -243,17 +243,12 @@ const selectRoots = (lock: LockedTree, options: LockedResolveOptions): ReadonlyA
 		// than of which manager wrote the file.
 		.toSorted((a, b) => (a.name === b.name ? 0 : a.name < b.name ? -1 : 1));
 
-/**
- * The two ways a lockfile can be partial, checked before anything is fetched.
- *
- * Both mean the same thing to whoever is waiting on the bundle — a package they
- * expected will not be in it — and both are invisible unless something says so,
- * because the run otherwise succeeds and simply produces less.
- */
+/** Check for gaps before fetching anything, or a partial lockfile could silently produce a smaller bundle. */
 const findGaps = (
 	lock: LockedTree,
 	roots: ReadonlyArray<LockedRoot>,
 	reachable: ReadonlySet<string>,
+	missingSnapshots: ReadonlySet<string>,
 	options: LockedResolveOptions,
 ): LockfileIncompleteError | null => {
 	const { declared, resolvesFresh } = options;
@@ -261,6 +256,13 @@ const findGaps = (
 		lock.refresh ?? `Run \`${lock.format} install\` to bring the lockfile up to date.`;
 	const incomplete = (missing: ReadonlyArray<string>, detail: string) =>
 		new LockfileIncompleteError(lock.path, missing, detail, remedy, resolvesFresh ?? true);
+
+	if (missingSnapshots.size > 0) {
+		return incomplete(
+			[...missingSnapshots],
+			"it does not pin every required dependency snapshot",
+		);
+	}
 
 	// A dependency added to package.json without re-running the install. The
 	// commonest way the two drift, and the cheapest to detect.
@@ -340,7 +342,8 @@ const reachableKeys = (
 	lock: LockedTree,
 	roots: ReadonlyArray<LockedRoot>,
 	follows: (edge: LockedEdge) => boolean,
-): ReadonlySet<string> => {
+) => {
+	const missingSnapshots = new Set<string>();
 	const dependenciesOf = snapshotWalk(lock);
 	const reachable = new Set<string>();
 	const queue: LockedEdge[] = [...roots];
@@ -348,6 +351,10 @@ const reachableKeys = (
 	while (queue.length > 0) {
 		const pin = queue.pop();
 		if (pin === undefined) continue;
+		// A required edge can follow an optional visit to the same missing snapshot.
+		if (pin.snapshot !== undefined && !pin.optional && !lock.snapshots?.has(pin.snapshot)) {
+			missingSnapshots.add(pin.snapshot);
+		}
 		reachable.add(lockedKey(pin.name, pin.version));
 
 		for (const edge of dependenciesOf(pin)) {
@@ -355,7 +362,7 @@ const reachableKeys = (
 		}
 	}
 
-	return reachable;
+	return { reachable, missingSnapshots };
 };
 
 /* -------------------------------------------------------------------------- */
@@ -596,7 +603,7 @@ const reachedIn = (
 			includes(ecosystem, manifests, edge);
 		const selected = distinctRoots.filter(follows);
 		for (const root of selected) recordEnvironment(direct, root, environment);
-		for (const key of reachableKeys(lock, selected, follows)) {
+		for (const key of reachableKeys(lock, selected, follows).reachable) {
 			recordEnvironment(reached, key, environment);
 		}
 	}
