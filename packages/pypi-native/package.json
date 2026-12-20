@@ -4,6 +4,10 @@
 	"private": true,
 	"description": "Experimental Node manager for Python wheel bundles with pip or uv.",
 	"license": "MIT",
+	"files": [
+		"dist",
+		"src"
+	],
 	"type": "module",
 	"exports": {
 		"./node": {

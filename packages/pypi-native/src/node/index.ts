@@ -45,7 +45,7 @@ async function download(input: Inputs, dir: string, specs: string[]) {
 		if (input.settings.tool === "uv") {
 			const python = await run(
 				"python",
-				["-I", "-c", "import sys; print(sys.executable)"],
+				["-I", "-X", "utf8", "-c", "import sys; print(sys.executable)"],
 				dir,
 				signal,
 			);

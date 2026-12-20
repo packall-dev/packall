@@ -15,6 +15,7 @@ const installs = [
 	["core", "plugin", "host"],
 	["core", "plugin", "host", "npm"],
 	["core", "plugin", "host", "pypi"],
+	["core", "plugin", "pypi-native"],
 	["core", "plugin", "host", "npm", "pypi", "cli"],
 	["core", "plugin", "host", "npm", "registry-npm"],
 ];

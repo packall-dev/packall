@@ -1,7 +1,11 @@
+import type * as ChildProcess from "node:child_process";
+import { EventEmitter } from "node:events";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { PassThrough } from "node:stream";
+import { setImmediate } from "node:timers/promises";
 
 import { NodeCrypto, NodeFileSystem, NodePath } from "@effect/platform-node";
 import * as Effect from "effect/Effect";
@@ -14,7 +18,14 @@ import { Host } from "@packall/host";
 import { pypiNativePlugin } from "../src/node/index.js";
 import { run } from "../src/node/run.js";
 
-vi.mock("../src/node/run.js", () => ({ run: vi.fn<typeof run>() }));
+const spawn = vi.hoisted(() =>
+	vi.fn<(command: string, args: string[], options: { signal: AbortSignal }) => EventEmitter>(),
+);
+vi.mock("node:child_process", async (original) => ({
+	...(await original<typeof ChildProcess>()),
+	spawn,
+}));
+vi.mock("../src/node/run.js", { spy: true });
 const manager = vi.mocked(run);
 const host = Host.make({
 	default: "pypi-native",
@@ -72,7 +83,7 @@ it("prevents unapproved, unsupported and non-pin requests before spawning", asyn
 it.each(["pip", "uv"])("stages the complete %s wheelhouse through the host", async (tool) => {
 	manager.mockImplementation(async (command, args, cwd) => {
 		if (command === "uv") return "";
-		if (!args.includes("download")) return "/python";
+		if (!args.includes("download")) return "/José/python";
 		const wheels = join(cwd, "wheels");
 		await mkdir(wheels);
 		await writeFile(join(wheels, "root.whl"), "root");
@@ -94,8 +105,8 @@ it.each(["pip", "uv"])("stages the complete %s wheelhouse through the host", asy
 	const expected =
 		tool === "uv"
 			? [
-					["python", "-c"],
-					["uv", "compile", "--generate-hashes", "--python", "/python"],
+					["python", "-X", "utf8", "-c"],
+					["uv", "compile", "--generate-hashes", "--python", "/José/python"],
 					["--no-deps", "--require-hashes", "requirements.txt"],
 				]
 			: [[spec]];
@@ -120,18 +131,23 @@ it.each(["python", "uv"])(
 	},
 );
 
-it("waits for the interrupted manager to release its workspace", async () => {
+it("keeps the workspace until the aborted child closes after its error", async () => {
 	const controller = new AbortController();
-	manager.mockImplementation(
-		(_command, _args, _cwd, signal) =>
-			new Promise((resolve) => {
-				signal.addEventListener("abort", () => resolve(""), { once: true });
-				controller.abort();
-			}),
-	);
-	await expect(Effect.runPromise(bundle("pip"), { signal: controller.signal })).rejects.toThrow(
-		/interrupt/i,
-	);
-	expect(manager).toHaveBeenCalledOnce();
+	const child = Object.assign(new EventEmitter(), { stdout: new PassThrough() });
+
+	spawn.mockImplementationOnce((_command, _args, options) => {
+		options.signal.addEventListener("abort", () => child.emit("error", new Error("aborted")));
+
+		return child;
+	});
+	const result = Effect.runPromise(bundle("pip"), { signal: controller.signal });
+
+	await vi.waitFor(() => expect(spawn).toHaveBeenCalledOnce());
+	controller.abort();
+	await setImmediate();
+	expect(manager.mock.settledResults).toEqual([{ type: "incomplete", value: undefined }]);
+	for (const [, , cwd] of manager.mock.calls) expect(existsSync(cwd)).toBe(true);
+	child.emit("close", null);
+	await expect(result).rejects.toThrow(/interrupt/i);
 	checkCleanup();
 });
