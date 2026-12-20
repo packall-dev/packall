@@ -91,6 +91,7 @@ export function Editor(props: { scenario: Scenario; onChange: (value: Scenario) 
 								<label>
 									<input
 										type={"checkbox"}
+										aria-label={`Skip request ${index + 1} (${entry.spec})`}
 										checked={entry.skipped}
 										onChange={() => edit({ skipped: !entry.skipped })}
 									/>{" "}

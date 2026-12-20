@@ -32,7 +32,10 @@ const scenarioSchema = z.strictObject({
 		.max(12)
 		.refine((items) => new Set(items.map((item) => item.id)).size === items.length),
 	policy: z.enum(["warn", "deny"]),
-	approve: z.array(approvals).max(approvals.options.length),
+	approve: z
+		.array(approvals)
+		.max(approvals.options.length)
+		.refine((items) => new Set(items).size === items.length),
 	preview: z.boolean(),
 	strict: z.boolean(),
 	file: z.boolean(),
