@@ -26,7 +26,7 @@ export const Route = createFileRoute("/run")({
 	head: ({ match }) =>
 		seo({
 			title: `${appConfig.name} runner | Run the CLI in your browser`,
-			description: `Run ${appConfig.name}'s real CLI in a browser, configure a bundle, and download the generated tarballs.`,
+			description: `Run ${appConfig.name}'s real CLI in a browser, choose packages, and download the bundle.`,
 			path: match.pathname,
 			image: `${LINK_PREVIEWS_PATH}/run.png`,
 			imageAlt: `${appConfig.name} runner: Run ${appConfig.name} in your browser`,

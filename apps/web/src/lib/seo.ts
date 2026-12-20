@@ -2,6 +2,11 @@ import { appConfig } from "@/configs/app.config";
 
 export const LINK_PREVIEWS_PATH = "/link-previews";
 
+export const HOME_PREVIEW = {
+	image: `${LINK_PREVIEWS_PATH}/home.png?v=2`,
+	imageAlt: `${appConfig.name}: Carry packages across an air gap.`,
+} as const;
+
 type Options = {
 	title: string;
 	description: string;

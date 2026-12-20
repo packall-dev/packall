@@ -3,7 +3,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { appConfig } from "@/configs/app.config";
 import { Code } from "@/design/code";
 import { ExternalLink, ProsePage, ProseSection, ProseStrong } from "@/design/prose";
-import { LINK_PREVIEWS_PATH, seo } from "@/lib/seo";
+import { HOME_PREVIEW, seo } from "@/lib/seo";
 
 export const Route = createFileRoute("/_marketing/privacy")({
 	component: PrivacyRoute,
@@ -12,8 +12,7 @@ export const Route = createFileRoute("/_marketing/privacy")({
 			title: `Privacy | ${appConfig.name}`,
 			description: `What ${appConfig.name}'s site counts, and what it never sends.`,
 			path: match.pathname,
-			image: `${LINK_PREVIEWS_PATH}/home.png`,
-			imageAlt: `${appConfig.name}: Carry npm packages across an air gap`,
+			...HOME_PREVIEW,
 		}),
 });
 
