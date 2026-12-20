@@ -2,4 +2,4 @@
 "@packall/npm-native": minor
 ---
 
-Prepare an offline project from exact npm package specs with the experimental `npm-native` Node plugin. Choose npm, pnpm or Bun as the installer.
+Bundle original npm archives with the experimental `npm-native` plugin. Resolve versions with npm, pnpm, Bun or UPM, or supply a lockfile.

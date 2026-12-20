@@ -11,14 +11,15 @@ day to find, see [traps.md](traps.md). For how the documentation is organised, s
 
 [Vite+](https://viteplus.dev/guide/package-management) translates one install command for
 npm, pnpm and Bun. It can infer a manager from a workspace and download the selected version.
-That helps a project reproduce its toolchain. Our temporary project has no workspace history,
-and the caller wants to exercise a specific executable on PATH. Direct invocation lets us
-report a missing tool, disable lifecycle scripts and request a hoisted tree with each tool's
-own flags. We maintain those flags and require the caller to install the manager.
+Packall needs each tool's lock-only command, including UPM's separate lock command. Calling
+the installed executables directly keeps manager-specific arguments intact and lets us report
+a missing executable without downloading a toolchain. We maintain the flags for each tool.
 
-The experiment carries a flat project of local packages. Each resolved package becomes a
-direct file dependency so a fresh install needs neither registry metadata nor the producer's
-cache. This loses dependency boundaries. Reject nested versions instead of choosing one.
+The manager writes the lock in a temporary directory. Packall walks the pinned graph and
+fetches the original registry archives. This preserves nested versions, package metadata and
+published checksums. It also means the consumer needs a registry or local file references
+for the transitive dependencies. A copied installation would depend on the producer's linker
+and platform.
 
 ## The table
 

@@ -2,7 +2,7 @@
 	"name": "@packall/npm-native",
 	"version": "0.0.0",
 	"private": true,
-	"description": "Experimental offline bundles prepared by npm, pnpm or Bun.",
+	"description": "Experimental offline bundles prepared by npm, pnpm, Bun or UPM.",
 	"license": "MIT",
 	"files": [
 		"dist",
@@ -35,13 +35,13 @@
 	},
 	"dependencies": {
 		"@packall/core": "workspace:*",
+		"@packall/npm": "workspace:*",
 		"@packall/plugin": "workspace:*",
 		"effect": "4.1.2"
 	},
 	"devDependencies": {
 		"@effect/platform-node": "4.1.2",
 		"@packall/host": "workspace:*",
-		"@packall/npm": "workspace:*",
 		"@packall/pypi": "workspace:*"
 	}
 }

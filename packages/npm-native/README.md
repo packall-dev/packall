@@ -1,53 +1,95 @@
 # @packall/npm-native
 
-This private experiment runs an installed package manager on Node. The example registers
-`npm-native` alongside the npm and PyPI engines. Bare specs still select npm. The stock CLI
-and browser runner are unchanged.
+Use an installed manager to pin npm dependencies and Packall to download the original
+registry archives. This private experiment runs through the programmatic host. Bare specs
+still select the npm engine. The stock CLI and browser runner are unchanged.
 
 ## Try a bundle
 
-From a checkout with dependencies installed, build once. Run any example with its manager on
-PATH and registry access. Choose a fresh output directory outside a workspace.
+Build once in a checkout with dependencies installed. Run any example with the selected
+tool on PATH, registry access and a fresh output directory.
 
 ```sh
 pnpm exec turbo run build --filter=@packall/npm-native
 node packages/npm-native/examples/bundle.mjs npm ../offline-npm
 node packages/npm-native/examples/bundle.mjs pnpm ../offline-pnpm
 node packages/npm-native/examples/bundle.mjs bun ../offline-bun
+node packages/npm-native/examples/bundle.mjs upm ../offline-upm
 ```
 
-Transfer the entire output. In its directory, run the install command in `IMPORT.md`, then
-`node -e "console.log(require('is-odd')(3))"`. It should print `true`. The call uses
-`is-number`, a dependency of `is-odd`.
+Each example resolves `is-odd@3.0.1`, which calls `is-number@6.0.0`. The directory layout
+contains both original archives, the files report and import instructions.
 
-Run `node packages/npm-native/test/smoke.mjs` to exercise all three managers. Preparation uses
-the network. Each install starts with an empty cache or store. A loopback listener refuses
-registry connections and the test checks that the manager attempted none.
-npm and pnpm also run with `--offline`. Bun uses only local directories and has no offline
-flag in the tested version. For a fully disconnected trial, transfer the bundles to an
-isolated machine with the managers already installed.
+```text
+offline-npm/
+├── is-odd/-/is-odd-3.0.1.tgz
+├── is-number/-/is-number-6.0.0.tgz
+├── bundle-files.json
+└── IMPORT.md
+```
 
-## Use the plugin
+Import the archives into your restricted network's npm registry. For this small example,
+you can also transfer the directory and create this consumer `package.json` inside it.
 
-[The example](./examples/bundle.mjs) uses `Host.make` with `experimentalPolicy: "deny"`.
-The prefix in `npm-native:is-odd@3.0.1` selects the plugin. Approval through
-`experimental: ["npm-native"]` allows it to run. Set `options["npm-native"].manager` to
-`"npm"` (default), `"pnpm"` or `"bun"`. Use `report: "files"`. Packall validates and
-writes the joint project and its `bundle-files.json`. Use `dir` or `single` output.
-The `flat` layout would separate files from their package directories, and `per-spec`
-would split the project. Both layouts and planning are unsupported.
+```json
+{
+	"private": true,
+	"dependencies": { "is-odd": "file:is-odd/-/is-odd-3.0.1.tgz" },
+	"overrides": { "is-number": "file:is-number/-/is-number-6.0.0.tgz" }
+}
+```
 
-Supply distinct lowercase unscoped registry names with exact `major.minor.patch` versions.
-The manager resolves transitive versions afresh on the producer's platform. No input
-lockfile is read. The dependency tree must be flat, with one version per package at the
-root of `node_modules`. Use unscoped JavaScript packages without symlinks or install
-steps. The plugin disables lifecycle scripts and rejects nested dependency trees.
-It copies installed files into `vendor/`, removes dependency lists, scripts and workspace
-settings from the copied manifests and promotes every installed package to a local
-`file:` dependency of the project. Use the same manager on both machines. Packages that
-rely on their original manifest, peer isolation or native builds may not work.
+```sh
+npm install --offline --cache=./empty-cache --ignore-scripts --no-audit --no-fund
+node -e "console.log(require('is-odd')(3))"
+```
 
-If preparation fails, check the chosen executable on PATH and its registry configuration.
-The manager runs in a temporary directory with the caller's environment and user settings.
-Only import the plugin from `@packall/npm-native/node`. The main entry exports the setting
-definition for discovery.
+The call should print `true`. Run `node packages/npm-native/test/smoke.mjs` with all four
+tools installed to repeat this test. Preparation needs network access. Each npm consumer
+starts with an empty cache and the test fails on any connection to its registry listener.
+
+## Configure a host
+
+[The example](examples/bundle.mjs) registers `npmNativePlugin` alongside npm and PyPI,
+sets the alias `npm-n`, and supplies `layerManagerRunner` from `@packall/npm-native/node`.
+The main entry uses Effect services. Only the Node layer launches executables.
+
+```js
+host.bundle({
+	specs: ["npm-n:@babel/core@^7", "npm-n:is-odd@latest"],
+	options: {
+		"npm-native": { manager: "pnpm", arg: ["--prefer-offline", "--fetch-retries=2"] },
+	},
+	experimental: ["npm-native"],
+	report: "files",
+	layout: Layout.Dir,
+	outDir: "../archives",
+});
+```
+
+Omit `manager` to use the project's `packageManager`, then its lockfile. With no hint,
+Packall checks PATH for npm, pnpm, Bun and UnJS UPM in that order. A selected manager
+must be installed. Set `manager` explicitly if several lockfiles coexist.
+
+| Manager | Fresh resolution                               | Pinned input                                    |
+| ------- | ---------------------------------------------- | ----------------------------------------------- |
+| npm     | `install --package-lock-only`                  | `package-lock.json`                             |
+| pnpm    | `install --lockfile-only`                      | `pnpm-lock.yaml`                                |
+| Bun     | `install --lockfile-only --save-text-lockfile` | text `bun.lock`                                 |
+| UPM     | `lock`                                         | `upm.lock` v1 with registry pins in one project |
+
+Use distinct npm package names with tags, ranges or exact versions. Alternatively, pass
+one project path such as `npm-n:.` or `npm-n:./packages/web/package.json`. Packall copies
+manifests and the selected lock into temporary storage and runs the manager there with
+scripts disabled. A member path selects its importer. Local source files stay behind.
+Pass a lock directly, for example `npm-n:./pnpm-lock.yaml`, to use its pinned graph
+across importers without running a manager. Direct locks take no extra arguments.
+
+Supply trusted manager arguments as individual `arg` entries. Repeated flags keep their
+order. Packall reserves workspace redirection, lifecycle and lock generation options.
+Windows command shims also restrict shell metacharacters. Avoid credentials in arguments
+because other processes may see them. Configure the manager's registry separately from
+Packall's npm settings (`registries`, `npmrc`, `rewriteTarballHost`). Use the same source
+for both. Packall checks downloads against the registry's advertised hashes and records
+verification in the files report. The npm `optional` and `peer` settings and host production
+and platform filters apply to the pinned graph.

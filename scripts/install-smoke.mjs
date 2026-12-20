@@ -12,9 +12,9 @@ import { checkPackedImports } from "./packed-imports.mjs";
 // plugin's project, and each ecosystem gets its own install before the CLI.
 const installs = [
 	["core", "plugin"],
-	["core", "plugin", "npm-native"],
 	["core", "plugin", "host"],
 	["core", "plugin", "host", "npm"],
+	["core", "plugin", "host", "npm", "npm-native"],
 	["core", "plugin", "host", "pypi"],
 	["core", "plugin", "host", "npm", "pypi", "cli"],
 	["core", "plugin", "host", "npm", "registry-npm"],

@@ -298,6 +298,9 @@ importers:
       '@packall/core':
         specifier: workspace:*
         version: link:../core
+      '@packall/npm':
+        specifier: workspace:*
+        version: link:../npm
       '@packall/plugin':
         specifier: workspace:*
         version: link:../plugin
@@ -311,9 +314,6 @@ importers:
       '@packall/host':
         specifier: workspace:*
         version: link:../host
-      '@packall/npm':
-        specifier: workspace:*
-        version: link:../npm
       '@packall/pypi':
         specifier: workspace:*
         version: link:../pypi

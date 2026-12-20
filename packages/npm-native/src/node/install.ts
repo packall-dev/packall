@@ -1,67 +1,96 @@
+import type { ChildProcess } from "node:child_process";
 import { spawn, spawnSync } from "node:child_process";
-import { join } from "node:path";
+import { accessSync, constants, statSync } from "node:fs";
+import { delimiter, join } from "node:path";
 
-import type { Setting } from "@packall/plugin";
-import type { nativeSettings } from "../index.js";
+import * as Effect from "effect/Effect";
 
-type Manager = Setting.Decoded<typeof nativeSettings>["manager"];
+import type { Manager, ManagerRunner } from "../manager.js";
 
 const flags = {
-	npm: ["--no-audit", "--no-fund", "--install-strategy=hoisted"],
-	pnpm: ["--config.node-linker=hoisted", "--no-frozen-lockfile"],
-	bun: ["--linker", "hoisted"],
-} satisfies Record<Manager, string[]>;
+	npm: ["install", "--package-lock-only", "--no-audit", "--no-fund"],
+	pnpm: ["install", "--lockfile-only", "--no-frozen-lockfile"],
+	bun: ["install", "--lockfile-only", "--save-text-lockfile"],
+	upm: ["lock"],
+};
+const windows = process.platform === "win32";
 
-export const instructions = {
-	npm: "npm install --offline --install-links --ignore-scripts --no-audit --no-fund",
-	pnpm: "pnpm install --offline --config.node-linker=hoisted --ignore-scripts --no-frozen-lockfile",
-	bun: "bun install --ignore-scripts --linker hoisted",
-} satisfies Record<Manager, string>;
+function executable(path: string) {
+	try {
+		accessSync(path, constants.X_OK);
+		return statSync(path).isFile();
+	} catch {
+		return false;
+	}
+}
 
-export function install(manager: Manager, cwd: string, signal: AbortSignal) {
-	signal.throwIfAborted();
-	const windows = process.platform === "win32";
-	const args = ["install", "--ignore-scripts", ...flags[manager]];
-	// Windows package managers ship .cmd shims. Only fixed command words reach cmd.exe.
-	const child = spawn(
-		windows ? "cmd.exe" : manager,
-		windows ? ["/d", "/c", manager, ...args] : args,
-		{
-			cwd,
-			windowsHide: true,
-			stdio: "ignore",
-			detached: !windows,
-		},
+const suffixes = windows ? [".cmd", ".exe", ".bat"] : [""];
+export const available = (manager: Manager) =>
+	Effect.sync(() => {
+		const dirs = process.env.PATH?.split(delimiter) ?? [];
+		return dirs.some(
+			(dir) => dir && suffixes.some((suffix) => executable(join(dir, manager + suffix))),
+		);
+	});
+
+function stopWindows(pid: number, child: ChildProcess) {
+	const taskkill = join(process.env.SystemRoot ?? "C:\\Windows", "System32", "taskkill.exe");
+	const result = spawnSync(taskkill, ["/pid", String(pid), "/t", "/f"], {
+		windowsHide: true,
+		stdio: "ignore",
+	});
+	if (result.status !== 0) child.kill();
+}
+
+function stopTree(child: ChildProcess) {
+	const { pid } = child;
+	if (!pid) return;
+	if (windows) return stopWindows(pid, child);
+	try {
+		process.kill(-pid, "SIGKILL");
+	} catch {
+		child.kill("SIGKILL");
+	}
+}
+
+type Options = Parameters<typeof ManagerRunner.Service.lock>[0];
+
+export const lock = (options: Options) =>
+	Effect.uninterruptible(
+		Effect.tryPromise({
+			try: () => run(options),
+			catch: () =>
+				new Error(
+					"Could not run " +
+						options.manager +
+						". Check the manager version, arguments and registry access.",
+				),
+		}),
 	);
+
+function run({ manager, cwd, signal, args }: Options) {
+	signal.throwIfAborted();
+	// Windows shims require cmd.exe. Reject expansions and command separators before spawning.
+	if (windows && args.some((arg) => /["%&|<>!^\r\n]/.test(arg)))
+		throw new Error("Unsafe Windows argument");
+	const command = [...flags[manager], ...args, "--ignore-scripts"];
+	const [bin, ...argv] = windows
+		? (["cmd.exe", "/d", "/v:off", "/c", manager, ...command] as const)
+		: ([manager, ...command] as const);
+	const child = spawn(bin, argv, {
+		cwd,
+		windowsHide: true,
+		stdio: "ignore",
+		detached: !windows,
+	});
 	return new Promise<void>((resolve, reject) => {
-		const stop = () => {
-			const { pid } = child;
-			if (!pid) return;
-			if (windows) {
-				const taskkill = join(
-					process.env.SystemRoot ?? "C:\\Windows",
-					"System32",
-					"taskkill.exe",
-				);
-				const result = spawnSync(taskkill, ["/pid", String(pid), "/t", "/f"], {
-					windowsHide: true,
-					stdio: "ignore",
-				});
-				if (result.status !== 0) child.kill();
-			} else {
-				try {
-					process.kill(-pid, "SIGKILL");
-				} catch {
-					child.kill("SIGKILL");
-				}
-			}
-		};
+		const stop = () => stopTree(child);
 		signal.addEventListener("abort", stop, { once: true });
 		child.once("error", reject);
 		child.once("close", (code) => {
 			signal.removeEventListener("abort", stop);
 			if (code === 0) resolve();
-			else reject(new Error(`${manager} install failed (${code})`));
+			else reject(new Error(`${manager} lock failed (${code})`));
 		});
 	});
 }
