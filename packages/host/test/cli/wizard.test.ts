@@ -1,5 +1,6 @@
 import * as Cause from "effect/Cause";
-import { Prompt } from "effect/cli";
+import { Argument, Command, Flag, Prompt } from "effect/cli";
+import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
@@ -11,7 +12,7 @@ import * as Terminal from "effect/Terminal";
 import { describe, expect, it } from "vitest";
 
 import { integerPrompt, parseIntegerInput } from "../../src/cli/prompts/integer.js";
-import { stripWizardArgs } from "../../src/cli/wizard.js";
+import { runWizard, stripWizardArgs } from "../../src/cli/wizard.js";
 
 const toKey = (token: string): Terminal.UserInput => {
 	switch (token) {
@@ -214,9 +215,10 @@ describe("integerPrompt", () => {
 		);
 		expect(Exit.isSuccess(exit) && exit.value).toBe(1);
 		// The error wraps to 3 rows at 20 columns; clearing it must step down past
-		// those wrapped rows before erasing upward.
-		expect(output).toContain("\u001b[3B");
-		expect(output).toContain("\u001b[1A");
+		// those wrapped rows and erase every wrapped error row contiguously upward.
+		expect(output).toContain(
+			"\u001b[3B" + "\u001b[2K\u001b[1A".repeat(3) + "\u001b[2K\u001b[G",
+		);
 	});
 });
 
@@ -237,5 +239,65 @@ describe("stripWizardArgs", () => {
 		expect(stripWizardArgs(["--wizard", "YES"])).toEqual(["YES"]);
 		expect(stripWizardArgs(["--wizard", "True", "NO"])).toEqual(["True", "NO"]);
 		expect(stripWizardArgs(["--no-wizard", "true"])).toEqual(["true"]);
+	});
+});
+
+describe("runWizard flag precedence", () => {
+	it("prefers boolean negation over a colliding flag alias", async () => {
+		const command = Command.make("demo", {
+			foo: Flag.Boolean("foo"),
+			other: Flag.String("other").pipe(Flag.withAlias("no-foo"), Flag.optional),
+			item: Argument.String("item"),
+		});
+		const queue = Effect.runSync(Queue.unbounded<Terminal.UserInput>());
+		const frames: Array<string> = [];
+		const terminal = Terminal.make({
+			columns: Effect.succeed(80),
+			rows: Effect.succeed(24),
+			size: Effect.die("unused"),
+			readInput: Effect.succeed(queue),
+			readLine: Effect.die("unused"),
+			display: (text) =>
+				Effect.sync(() => {
+					frames.push(text);
+				}),
+		});
+		const silentConsole: Console.Console = {
+			...Console.Console.defaultValue(),
+			log: () => {},
+		};
+		// One prompt for `other` (decline -> Enter) + one for `Run this command?` (toggle to no -> Tab+Enter).
+		for (const key of [
+			toKey("\r"),
+			{
+				input: Option.none(),
+				key: { name: "tab", ctrl: false, meta: false, shift: false },
+			},
+			toKey("\r"),
+		]) {
+			Effect.runSync(Queue.offer(queue, key));
+		}
+
+		const exit = await runWizard(command, {
+			commandPath: ["demo"],
+			args: ["--wizard", "--no-foo", "val"],
+			version: "1.0.0",
+		}).pipe(
+			Effect.provide(
+				Layer.mergeAll(
+					FileSystem.layerNoop({}),
+					Path.layer,
+					Layer.succeed(Terminal.Terminal, terminal),
+					Layer.succeed(Prompt.Theme, Prompt.makeTheme({ colors: false })),
+					Layer.succeed(Console.Console, silentConsole),
+				),
+			),
+			Effect.runPromiseExit,
+		);
+		const transcript = frames.join("");
+		expect(Exit.isSuccess(exit)).toBe(true);
+		expect(transcript).not.toContain("Set Foo (--foo)?");
+		expect(transcript).toContain("Set Other (--other)?");
+		expect(transcript).not.toContain("Item");
 	});
 });

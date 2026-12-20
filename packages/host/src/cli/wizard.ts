@@ -22,6 +22,9 @@ const CYAN_BRIGHT = `${ESC}96m`;
 // Exact case-sensitive literals accepted by Effect's `Primitive.Boolean`.
 const BOOLEAN_LITERALS = new Set(["true", "1", "y", "yes", "on", "false", "0", "n", "no", "off"]);
 
+// Matches Effect's CLI lexer: negative numbers are positional values, not short clusters.
+const NEGATIVE_NUMBER = /^-(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
+
 const BUILTIN_GLOBAL_FLAG_SPECS: ReadonlyArray<FlagSpec> = [
 	{ name: "help", aliases: ["h"], isBoolean: true },
 	{ name: "version", aliases: ["v"], isBoolean: true },
@@ -37,15 +40,15 @@ type FlagSpec = {
 	readonly flatAlias?: string | undefined;
 };
 
-type LongEntry = {
+type FlagEntry = {
 	readonly spec: FlagSpec;
 	readonly negated: boolean;
 	readonly flatAlias?: string | undefined;
 };
 
 type FlagLookup = {
-	readonly byLong: ReadonlyMap<string, LongEntry>;
-	readonly byShort: ReadonlyMap<string, FlagSpec>;
+	readonly byLong: ReadonlyMap<string, FlagEntry>;
+	readonly byShort: ReadonlyMap<string, FlagEntry>;
 };
 
 type Supplied = {
@@ -55,8 +58,7 @@ type Supplied = {
 	readonly positionalCount: number;
 };
 
-type PrefixParts = {
-	readonly subcommandArgs: ReadonlyArray<string>;
+type SplitArgs = {
 	readonly before: ReadonlyArray<string>;
 	readonly trailing: ReadonlyArray<string>;
 };
@@ -175,50 +177,20 @@ export const stripWizardArgs = (args: ReadonlyArray<string>): Array<string> => {
 	return out;
 };
 
-const splitPrefix = (
-	commandPath: ReadonlyArray<string>,
-	rawArgs: ReadonlyArray<string>,
-): PrefixParts => {
+const splitArgs = (rawArgs: ReadonlyArray<string>): SplitArgs => {
 	const cleaned = stripWizardArgs(rawArgs);
-	let offset = 0;
-	for (const segment of commandPath.slice(1)) {
-		if (cleaned[offset] !== segment) break;
-		offset += 1;
-	}
-	const rest = cleaned.slice(offset);
-	const separator = rest.indexOf("--");
-	if (separator === -1) {
-		return { subcommandArgs: cleaned.slice(0, offset), before: rest, trailing: [] };
-	}
-	return {
-		subcommandArgs: cleaned.slice(0, offset),
-		before: rest.slice(0, separator),
-		trailing: rest.slice(separator + 1),
-	};
+	const separator = cleaned.indexOf("--");
+	if (separator === -1) return { before: cleaned, trailing: [] };
+	return { before: cleaned.slice(0, separator), trailing: cleaned.slice(separator + 1) };
 };
 
-const registerLiteral = (
-	map: Map<string, LongEntry>,
-	name: string,
-	spec: FlagSpec,
-	flatAlias?: string,
-): void => {
-	map.set(name, { spec, negated: false, flatAlias });
-};
-
-const registerNegated = (
-	map: Map<string, LongEntry>,
-	name: string,
-	spec: FlagSpec,
-	flatAlias?: string,
-): void => {
-	const negated = `no-${name}`;
-	if (!map.has(negated)) map.set(negated, { spec, negated: true, flatAlias });
+const registerIfMissing = (map: Map<string, FlagEntry>, name: string, entry: FlagEntry): void => {
+	if (!map.has(name)) map.set(name, entry);
 };
 
 const collectFlatOwners = (
 	specs: ReadonlyArray<FlagSpec>,
-	taken: ReadonlyMap<string, LongEntry>,
+	taken: ReadonlyMap<string, FlagEntry>,
 ): ReadonlyMap<string, ReadonlyArray<FlagSpec>> => {
 	const groups = new Map<string, Array<FlagSpec>>();
 	for (const spec of specs) {
@@ -230,40 +202,70 @@ const collectFlatOwners = (
 	return groups;
 };
 
+const registerFlagSpecs = (
+	byLong: Map<string, FlagEntry>,
+	byShort: Map<string, FlagEntry>,
+	specs: ReadonlyArray<FlagSpec>,
+): void => {
+	// Match Effect's `resolveFlag` precedence: canonical name > negation > alias.
+	for (const spec of specs) {
+		const entry: FlagEntry = { spec, negated: false };
+		registerIfMissing(byLong, spec.name, entry);
+		if (spec.name.length === 1) registerIfMissing(byShort, spec.name, entry);
+	}
+	for (const spec of specs) {
+		if (spec.isBoolean) {
+			registerIfMissing(byLong, `no-${spec.name}`, { spec, negated: true });
+		}
+	}
+	for (const spec of specs) {
+		const entry: FlagEntry = { spec, negated: false };
+		for (const alias of spec.aliases) {
+			registerIfMissing(byLong, alias, entry);
+			if (alias.length === 1) registerIfMissing(byShort, alias, entry);
+		}
+	}
+};
+
 const registerFlatAliases = (
-	byLong: Map<string, LongEntry>,
+	byLong: Map<string, FlagEntry>,
+	byShort: Map<string, FlagEntry>,
 	specs: ReadonlyArray<FlagSpec>,
 ): void => {
 	for (const [flatName, owners] of collectFlatOwners(specs, byLong)) {
 		const isBoolean = owners.some((owner) => owner.isBoolean);
 		const flatSpec: FlagSpec = { name: flatName, aliases: [], isBoolean };
-		registerLiteral(byLong, flatName, flatSpec, flatName);
+		const entry: FlagEntry = { spec: flatSpec, negated: false, flatAlias: flatName };
+		registerIfMissing(byLong, flatName, entry);
+		if (flatName.length === 1) registerIfMissing(byShort, flatName, entry);
 		if (owners.every((owner) => owner.isBoolean)) {
-			registerNegated(byLong, flatName, flatSpec, flatName);
+			registerIfMissing(byLong, `no-${flatName}`, {
+				spec: flatSpec,
+				negated: true,
+				flatAlias: flatName,
+			});
 		}
 	}
 };
 
 const buildFlagLookup = (specs: ReadonlyArray<FlagSpec>): FlagLookup => {
-	const byLong = new Map<string, LongEntry>();
-	const byShort = new Map<string, FlagSpec>();
-	const allSpecs = [...BUILTIN_GLOBAL_FLAG_SPECS, ...specs];
-	for (const spec of allSpecs) {
-		registerLiteral(byLong, spec.name, spec);
-		for (const alias of spec.aliases) {
-			if (alias.length === 1) byShort.set(alias, spec);
-			else registerLiteral(byLong, alias, spec);
-		}
-	}
-	for (const spec of allSpecs) {
-		if (!spec.isBoolean) continue;
-		registerNegated(byLong, spec.name, spec);
-		for (const alias of spec.aliases) {
-			if (alias.length > 1) registerNegated(byLong, alias, spec);
-		}
-	}
-	registerFlatAliases(byLong, allSpecs);
+	const byLong = new Map<string, FlagEntry>();
+	const byShort = new Map<string, FlagEntry>();
+	registerFlagSpecs(byLong, byShort, BUILTIN_GLOBAL_FLAG_SPECS);
+	registerFlagSpecs(byLong, byShort, specs);
+	registerFlatAliases(byLong, byShort, specs);
 	return { byLong, byShort };
+};
+
+const isValueToken = (token: string): boolean =>
+	!token.startsWith("-") ||
+	token.length === 1 ||
+	NEGATIVE_NUMBER.test(token) ||
+	token.startsWith("--=");
+
+const recordFlag = (entry: FlagEntry, flags: Set<string>, flatFlags: Set<string>): void => {
+	if (entry.flatAlias !== undefined) flatFlags.add(entry.flatAlias);
+	else flags.add(entry.spec.name);
 };
 
 const recordValue = (values: Map<string, Array<string>>, name: string, value: string): void => {
@@ -274,12 +276,11 @@ const recordValue = (values: Map<string, Array<string>>, name: string, value: st
 
 const consumesNextValue = (
 	matched: FlagSpec,
-	hasInlineValue: boolean,
 	negated: boolean,
 	nextToken: string | undefined,
 ): boolean => {
-	if (hasInlineValue) return false;
-	if (!matched.isBoolean) return nextToken !== undefined;
+	if (nextToken === undefined || !isValueToken(nextToken)) return false;
+	if (!matched.isBoolean) return true;
 	return !negated && isBooleanLiteral(nextToken);
 };
 
@@ -295,13 +296,12 @@ const consumeLongFlag = (
 	const name = eq === -1 ? token.slice(2) : token.slice(2, eq);
 	const entry = lookup.byLong.get(name);
 	if (entry === undefined) return 0;
-	if (entry.flatAlias !== undefined) flatFlags.add(entry.flatAlias);
-	else flags.add(entry.spec.name);
+	recordFlag(entry, flags, flatFlags);
 	if (eq !== -1) {
 		recordValue(values, entry.spec.name, token.slice(eq + 1));
 		return 0;
 	}
-	if (!consumesNextValue(entry.spec, false, entry.negated, nextToken)) return 0;
+	if (!consumesNextValue(entry.spec, entry.negated, nextToken)) return 0;
 	if (nextToken !== undefined) recordValue(values, entry.spec.name, nextToken);
 	return 1;
 };
@@ -311,47 +311,58 @@ const consumeShortCluster = (
 	nextToken: string | undefined,
 	lookup: FlagLookup,
 	flags: Set<string>,
+	flatFlags: Set<string>,
 	values: Map<string, Array<string>>,
 ): number => {
 	const eq = token.indexOf("=");
 	const cluster = eq === -1 ? token.slice(1) : token.slice(1, eq);
-	let last: FlagSpec | undefined;
+	let last: FlagEntry | undefined;
 	for (const ch of cluster) {
 		const matched = lookup.byShort.get(ch);
-		if (matched !== undefined) flags.add(matched.name);
+		if (matched !== undefined) recordFlag(matched, flags, flatFlags);
 		last = matched;
 	}
 	if (last === undefined) return 0;
 	if (eq !== -1) {
-		recordValue(values, last.name, token.slice(eq + 1));
+		recordValue(values, last.spec.name, token.slice(eq + 1));
 		return 0;
 	}
-	if (!consumesNextValue(last, false, false, nextToken)) return 0;
-	if (nextToken !== undefined) recordValue(values, last.name, nextToken);
+	if (!consumesNextValue(last.spec, false, nextToken)) return 0;
+	if (nextToken !== undefined) recordValue(values, last.spec.name, nextToken);
 	return 1;
 };
+
+const matchesSubcommand = (token: string, command: Command.Command.Any): boolean =>
+	token === command.name || token === command.alias;
 
 const collectSupplied = (
 	before: ReadonlyArray<string>,
 	trailing: ReadonlyArray<string>,
 	specs: ReadonlyArray<FlagSpec>,
 	positionalMapsToSpec: boolean,
+	subcommandSteps: ReadonlyArray<Command.Command.Any>,
 ): Supplied => {
 	const lookup = buildFlagLookup(specs);
 	const flags = new Set<string>();
 	const flatFlags = new Set<string>();
 	const values = new Map<string, Array<string>>();
 	let positionalCount = trailing.length;
+	let subcommandIndex = 0;
 
 	for (let i = 0; i < before.length; i += 1) {
 		const token = before[i];
 		if (token === undefined) continue;
-		if (token.startsWith("--") && token.length > 2) {
+		if (isValueToken(token)) {
+			const expected = subcommandSteps[subcommandIndex];
+			if (expected !== undefined && matchesSubcommand(token, expected)) {
+				subcommandIndex += 1;
+			} else {
+				positionalCount += 1;
+			}
+		} else if (token.startsWith("--")) {
 			i += consumeLongFlag(token, before[i + 1], lookup, flags, flatFlags, values);
-		} else if (token.startsWith("-") && token.length > 1) {
-			i += consumeShortCluster(token, before[i + 1], lookup, flags, values);
 		} else {
-			positionalCount += 1;
+			i += consumeShortCluster(token, before[i + 1], lookup, flags, flatFlags, values);
 		}
 	}
 
@@ -359,19 +370,21 @@ const collectSupplied = (
 	return { flags, flatFlags, values, positionalCount };
 };
 
-const getCommandAtPath = (
+const getCommandsAtPath = (
 	command: Command.Command.Any,
 	commandPath: ReadonlyArray<string>,
-): Command.Command.Any => {
+): ReadonlyArray<Command.Command.Any> => {
+	const chain: Array<Command.Command.Any> = [command];
 	let current = command;
 	for (const name of commandPath.slice(1)) {
 		const child = current.subcommands
 			.flatMap((group) => group.commands)
 			.find((candidate) => candidate.name === name || candidate.alias === name);
 		if (child === undefined) break;
+		chain.push(child);
 		current = child;
 	}
-	return current;
+	return chain;
 };
 
 const visibleSubcommandsOf = (command: Command.Command.Any): ReadonlyArray<Command.Command.Any> =>
@@ -757,15 +770,22 @@ export const runWizard = (
 ): Effect.Effect<WizardResult, Terminal.QuitError, Prompt.Environment> =>
 	Effect.gen(function* () {
 		const { colors } = yield* Prompt.Theme;
-		const selected = getCommandAtPath(command, options.commandPath);
-		const { subcommandArgs, before, trailing } = splitPrefix(options.commandPath, options.args);
-		const commandLine = [command.name, ...subcommandArgs, ...before];
+		const pathCommands = getCommandsAtPath(command, options.commandPath);
+		const selected = pathCommands.at(-1) ?? command;
+		const { before, trailing } = splitArgs(options.args);
+		const commandLine = [command.name, ...before];
 		const bundleFlags = flagsOf(selected);
 		const isBundleLeaf = visibleSubcommandsOf(selected).length === 0 && bundleFlags.length > 0;
 		const specs = isBundleLeaf
 			? descriptorSpecs(bundleFlags)
 			: completionSpecs(Completions.fromCommand(selected).flags);
-		const supplied = collectSupplied(before, trailing, specs, isBundleLeaf);
+		const supplied = collectSupplied(
+			before,
+			trailing,
+			specs,
+			isBundleLeaf,
+			pathCommands.slice(1),
+		);
 
 		yield* Console.log(
 			renderIntroduction(command.name, options.version, command.description, colors),

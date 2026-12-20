@@ -666,6 +666,73 @@ describe("wizard counts and supplied lists", () => {
 			.toBe(false);
 		expect.soft(alphaSelected.questions.some((q) => q.includes("(--beta:mirror)"))).toBe(true);
 	});
+
+	it("accepts single-letter aliases in long form (--s=tiny, --e pypi, --r=URL)", async () => {
+		const specAlias = await runInteractiveWizard(["--s=tiny", "--wizard"], (q) =>
+			q.includes("Run this command?") ? "\t\r" : "\r",
+		);
+		expect.soft(Exit.isSuccess(specAlias.exit)).toBe(true);
+		expect.soft(specAlias.questions.some((q) => q.includes("Spec (--spec)"))).toBe(false);
+
+		const ecosystemAndRegistry = await runInteractiveWizard(
+			["--e", "pypi", "--r=https://mirror.example/", "--wizard"],
+			(q) => (q.includes("Run this command?") ? "\t\r" : "\r"),
+		);
+		expect.soft(Exit.isSuccess(ecosystemAndRegistry.exit)).toBe(true);
+		expect
+			.soft(ecosystemAndRegistry.questions.some((q) => q.includes("(--ecosystem)")))
+			.toBe(false);
+		expect
+			.soft(ecosystemAndRegistry.questions.some((q) => q.includes("(--registry)")))
+			.toBe(false);
+		expect
+			.soft(ecosystemAndRegistry.questions.some((q) => q.includes("(--pypi:registry)")))
+			.toBe(false);
+		expect
+			.soft(ecosystemAndRegistry.questions.some((q) => q.includes("(--npm:registry)")))
+			.toBe(true);
+		expect
+			.soft(ecosystemAndRegistry.questions.some((q) => q.includes("Spec (--spec) count")))
+			.toBe(true);
+	});
+
+	it("treats negative-number tokens like -123 as positional specs while preserving short clusters", async () => {
+		const negativeSpec = await runInteractiveWizard(["--wizard", "-123"], (q) =>
+			q.includes("Run this command?") ? "\t\r" : "\r",
+		);
+		expect.soft(Exit.isSuccess(negativeSpec.exit)).toBe(true);
+		expect.soft(negativeSpec.questions.some((q) => q.includes("Spec (--spec)"))).toBe(false);
+		expect.soft(negativeSpec.stderr).toContain("-123");
+
+		const shortCluster = await runInteractiveWizard(["--wizard", "-qe", "pypi"], (q) =>
+			q.includes("Run this command?") ? "\t\r" : "\r",
+		);
+		expect.soft(Exit.isSuccess(shortCluster.exit)).toBe(true);
+		expect.soft(shortCluster.questions.some((q) => q.includes("(--quiet)"))).toBe(false);
+		expect.soft(shortCluster.questions.some((q) => q.includes("(--ecosystem)"))).toBe(false);
+		expect
+			.soft(shortCluster.questions.some((q) => q.includes("Spec (--spec) count")))
+			.toBe(true);
+	});
+
+	it("keeps required Registration prompt when global flags appear between subcommands", async () => {
+		let sentRegistration = false;
+		const { exit, questions, stdout, stderr } = await runInteractiveWizard(
+			["plugin", "--log-level", "info", "show", "--wizard"],
+			(q) => {
+				if (q.includes("Registration") && !sentRegistration) {
+					sentRegistration = true;
+					return "npm\r";
+				}
+				return "\r";
+			},
+		);
+		expect.soft(Exit.isSuccess(exit)).toBe(true);
+		expect.soft(sentRegistration).toBe(true);
+		expect.soft(questions.some((q) => q.includes("Registration"))).toBe(true);
+		expect.soft(stderr).toContain("$ packall plugin --log-level info show npm");
+		expect.soft(stdout).toContain("npm (");
+	});
 });
 
 it.each([undefined, "npm"])(
