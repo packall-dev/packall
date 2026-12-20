@@ -154,6 +154,9 @@ export default defineConfig((config) => {
 			"import.meta.env.VITE_ANALYTICS_ENABLED": JSON.stringify(analytics.enabled),
 			"import.meta.env.VITE_ANALYTICS_TAG": JSON.stringify(analytics.tag),
 			"import.meta.env.VITE_PREVIEW_CHANNEL": JSON.stringify(preview.channel),
+			"import.meta.env.VITE_INSPECTION_REVISION": JSON.stringify(
+				env.VERCEL_GIT_COMMIT_SHA ?? "",
+			),
 			"import.meta.env.VITE_PREVIEW_REVISION": JSON.stringify(preview.revision),
 			"import.meta.env.VITE_SITE_URL": JSON.stringify(siteUrl),
 			"import.meta.env.VITE_TINTED_ICON_HREF": JSON.stringify(tinted ? tintedIconHref : ""),
