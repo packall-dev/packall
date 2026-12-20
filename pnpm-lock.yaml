@@ -293,6 +293,31 @@ importers:
         specifier: 4.1.2
         version: 4.1.2
 
+  packages/npm-native:
+    dependencies:
+      '@packall/core':
+        specifier: workspace:*
+        version: link:../core
+      '@packall/plugin':
+        specifier: workspace:*
+        version: link:../plugin
+      effect:
+        specifier: 4.1.2
+        version: 4.1.2
+    devDependencies:
+      '@effect/platform-node':
+        specifier: 4.1.2
+        version: 4.1.2(effect@4.1.2)(redis@6.3.0)
+      '@packall/host':
+        specifier: workspace:*
+        version: link:../host
+      '@packall/npm':
+        specifier: workspace:*
+        version: link:../npm
+      '@packall/pypi':
+        specifier: workspace:*
+        version: link:../pypi
+
   packages/plugin:
     dependencies:
       '@packall/core':

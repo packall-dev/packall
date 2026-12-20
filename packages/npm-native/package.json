@@ -1,0 +1,47 @@
+{
+	"name": "@packall/npm-native",
+	"version": "0.0.0",
+	"private": true,
+	"description": "Experimental offline bundles prepared by npm, pnpm or Bun.",
+	"license": "MIT",
+	"files": [
+		"dist",
+		"src"
+	],
+	"type": "module",
+	"sideEffects": false,
+	"exports": {
+		".": {
+			"@packall/dev.src": "./src/index.ts",
+			"default": "./dist/index.js"
+		},
+		"./node": {
+			"@packall/dev.src": "./src/node/index.ts",
+			"default": "./dist/node/index.js"
+		}
+	},
+	"publishConfig": {
+		"exports": {
+			".": "./dist/index.js",
+			"./node": "./dist/node/index.js"
+		}
+	},
+	"scripts": {
+		"build": "tsdown",
+		"check": "tsc -p tsconfig.json",
+		"test": "vitest run",
+		"example": "node example.mjs",
+		"smoke": "node smoke.mjs"
+	},
+	"dependencies": {
+		"@packall/core": "workspace:*",
+		"@packall/plugin": "workspace:*",
+		"effect": "4.1.2"
+	},
+	"devDependencies": {
+		"@effect/platform-node": "4.1.2",
+		"@packall/host": "workspace:*",
+		"@packall/npm": "workspace:*",
+		"@packall/pypi": "workspace:*"
+	}
+}

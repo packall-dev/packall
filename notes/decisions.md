@@ -7,6 +7,19 @@ For what the tool must do, see [requirements.md](requirements.md). For the bugs 
 day to find, see [traps.md](traps.md). For how the documentation is organised, see
 [documentation.md](documentation.md).
 
+## The npm manager runs the selected executable directly
+
+[Vite+](https://viteplus.dev/guide/package-management) translates one install command for
+npm, pnpm and Bun. It can infer a manager from a workspace and download the selected version.
+That helps a project reproduce its toolchain. Our temporary project has no workspace history,
+and the caller wants to exercise a specific executable on PATH. Direct invocation lets us
+report a missing tool, disable lifecycle scripts and request a hoisted tree with each tool's
+own flags. We maintain those flags and require the caller to install the manager.
+
+The experiment carries a flat project of local packages. Each resolved package becomes a
+direct file dependency so a fresh install needs neither registry metadata nor the producer's
+cache. This loses dependency boundaries. Reject nested versions instead of choosing one.
+
 ## The table
 
 Several of these were revised while building, and the revision is the interesting half —

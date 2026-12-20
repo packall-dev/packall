@@ -26,6 +26,7 @@ const packageDirs = [
  * run.
  */
 const subpathDescriptions = {
+	"@packall/npm-native/node": "The experimental npm, pnpm and Bun manager plugin for Node.",
 	"@packall/core/node": "The engine's Node layers.",
 	"@packall/npm/node":
 		"`.npmrc` discovery, which is the one part of the npm protocol that is not portable, and the layer that gives it to npm's command and plugin.",
