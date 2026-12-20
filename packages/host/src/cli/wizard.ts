@@ -1,10 +1,12 @@
 import type { Command } from "effect/cli";
 import { Completions, Prompt } from "effect/cli";
 import * as Console from "effect/Console";
+import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import type * as Terminal from "effect/Terminal";
 
-import { flagsOf } from "./command.js";
+import { prefixedEcosystemId } from "@packall/core";
+import { flagsOf, WizardRouting } from "./command.js";
 import type { FlagDescriptor } from "./descriptors.js";
 import { integerPrompt } from "./prompts/integer.js";
 
@@ -17,7 +19,16 @@ const WHITE = `${ESC}37m`;
 const BLACK_BRIGHT = `${ESC}90m`;
 const CYAN_BRIGHT = `${ESC}96m`;
 
-const BOOLEAN_LITERALS = new Set(["true", "false", "yes", "no", "on", "off", "1", "0", "y", "n"]);
+// Exact case-sensitive literals accepted by Effect's `Primitive.Boolean`.
+const BOOLEAN_LITERALS = new Set(["true", "1", "y", "yes", "on", "false", "0", "n", "no", "off"]);
+
+const BUILTIN_GLOBAL_FLAG_SPECS: ReadonlyArray<FlagSpec> = [
+	{ name: "help", aliases: ["h"], isBoolean: true },
+	{ name: "version", aliases: ["v"], isBoolean: true },
+	{ name: "wizard", aliases: [], isBoolean: true },
+	{ name: "completions", aliases: [], isBoolean: false },
+	{ name: "log-level", aliases: [], isBoolean: false },
+];
 
 type FlagSpec = {
 	readonly name: string;
@@ -26,13 +37,21 @@ type FlagSpec = {
 	readonly flatAlias?: string | undefined;
 };
 
+type LongEntry = {
+	readonly spec: FlagSpec;
+	readonly negated: boolean;
+	readonly flatAlias?: string | undefined;
+};
+
 type FlagLookup = {
-	readonly byLong: ReadonlyMap<string, FlagSpec>;
+	readonly byLong: ReadonlyMap<string, LongEntry>;
 	readonly byShort: ReadonlyMap<string, FlagSpec>;
 };
 
 type Supplied = {
 	readonly flags: ReadonlySet<string>;
+	readonly flatFlags: ReadonlySet<string>;
+	readonly values: ReadonlyMap<string, ReadonlyArray<string>>;
 	readonly positionalCount: number;
 };
 
@@ -129,7 +148,7 @@ const flagTokens = (name: string, values: ReadonlyArray<string>, optionalValue =
 	);
 
 const isBooleanLiteral = (token: string | undefined): boolean =>
-	token !== undefined && BOOLEAN_LITERALS.has(token.toLowerCase());
+	token !== undefined && BOOLEAN_LITERALS.has(token);
 
 export const stripWizardArgs = (args: ReadonlyArray<string>): Array<string> => {
 	const out: Array<string> = [];
@@ -140,11 +159,17 @@ export const stripWizardArgs = (args: ReadonlyArray<string>): Array<string> => {
 			out.push(...args.slice(i));
 			break;
 		}
-		if (arg === "--wizard" || arg === "--no-wizard") {
+		if (arg === "--wizard") {
 			if (isBooleanLiteral(args[i + 1])) i += 1;
 			continue;
 		}
-		if (arg.startsWith("--wizard=") || arg.startsWith("--no-wizard=")) continue;
+		if (
+			arg === "--no-wizard" ||
+			arg.startsWith("--wizard=") ||
+			arg.startsWith("--no-wizard=")
+		) {
+			continue;
+		}
 		out.push(arg);
 	}
 	return out;
@@ -172,27 +197,79 @@ const splitPrefix = (
 	};
 };
 
-const registerLongName = (map: Map<string, FlagSpec>, name: string, spec: FlagSpec): void => {
-	map.set(name, spec);
-	if (spec.isBoolean) map.set(`no-${name}`, spec);
+const registerLiteral = (
+	map: Map<string, LongEntry>,
+	name: string,
+	spec: FlagSpec,
+	flatAlias?: string,
+): void => {
+	map.set(name, { spec, negated: false, flatAlias });
+};
+
+const registerNegated = (
+	map: Map<string, LongEntry>,
+	name: string,
+	spec: FlagSpec,
+	flatAlias?: string,
+): void => {
+	const negated = `no-${name}`;
+	if (!map.has(negated)) map.set(negated, { spec, negated: true, flatAlias });
+};
+
+const collectFlatOwners = (
+	specs: ReadonlyArray<FlagSpec>,
+	taken: ReadonlyMap<string, LongEntry>,
+): ReadonlyMap<string, ReadonlyArray<FlagSpec>> => {
+	const groups = new Map<string, Array<FlagSpec>>();
+	for (const spec of specs) {
+		if (spec.flatAlias === undefined || taken.has(spec.flatAlias)) continue;
+		const owners = groups.get(spec.flatAlias);
+		if (owners !== undefined) owners.push(spec);
+		else groups.set(spec.flatAlias, [spec]);
+	}
+	return groups;
+};
+
+const registerFlatAliases = (
+	byLong: Map<string, LongEntry>,
+	specs: ReadonlyArray<FlagSpec>,
+): void => {
+	for (const [flatName, owners] of collectFlatOwners(specs, byLong)) {
+		const isBoolean = owners.some((owner) => owner.isBoolean);
+		const flatSpec: FlagSpec = { name: flatName, aliases: [], isBoolean };
+		registerLiteral(byLong, flatName, flatSpec, flatName);
+		if (owners.every((owner) => owner.isBoolean)) {
+			registerNegated(byLong, flatName, flatSpec, flatName);
+		}
+	}
 };
 
 const buildFlagLookup = (specs: ReadonlyArray<FlagSpec>): FlagLookup => {
-	const byLong = new Map<string, FlagSpec>();
+	const byLong = new Map<string, LongEntry>();
 	const byShort = new Map<string, FlagSpec>();
-	for (const spec of specs) {
-		registerLongName(byLong, spec.name, spec);
+	const allSpecs = [...BUILTIN_GLOBAL_FLAG_SPECS, ...specs];
+	for (const spec of allSpecs) {
+		registerLiteral(byLong, spec.name, spec);
 		for (const alias of spec.aliases) {
 			if (alias.length === 1) byShort.set(alias, spec);
-			else registerLongName(byLong, alias, spec);
+			else registerLiteral(byLong, alias, spec);
 		}
 	}
-	for (const spec of specs) {
-		if (spec.flatAlias !== undefined && !byLong.has(spec.flatAlias)) {
-			registerLongName(byLong, spec.flatAlias, spec);
+	for (const spec of allSpecs) {
+		if (!spec.isBoolean) continue;
+		registerNegated(byLong, spec.name, spec);
+		for (const alias of spec.aliases) {
+			if (alias.length > 1) registerNegated(byLong, alias, spec);
 		}
 	}
+	registerFlatAliases(byLong, allSpecs);
 	return { byLong, byShort };
+};
+
+const recordValue = (values: Map<string, Array<string>>, name: string, value: string): void => {
+	const list = values.get(name);
+	if (list !== undefined) list.push(value);
+	else values.set(name, [value]);
 };
 
 const consumesNextValue = (
@@ -202,7 +279,7 @@ const consumesNextValue = (
 	nextToken: string | undefined,
 ): boolean => {
 	if (hasInlineValue) return false;
-	if (!matched.isBoolean) return true;
+	if (!matched.isBoolean) return nextToken !== undefined;
 	return !negated && isBooleanLiteral(nextToken);
 };
 
@@ -211,13 +288,22 @@ const consumeLongFlag = (
 	nextToken: string | undefined,
 	lookup: FlagLookup,
 	flags: Set<string>,
+	flatFlags: Set<string>,
+	values: Map<string, Array<string>>,
 ): number => {
 	const eq = token.indexOf("=");
 	const name = eq === -1 ? token.slice(2) : token.slice(2, eq);
-	const matched = lookup.byLong.get(name);
-	if (matched === undefined) return 0;
-	flags.add(matched.name);
-	return consumesNextValue(matched, eq !== -1, name.startsWith("no-"), nextToken) ? 1 : 0;
+	const entry = lookup.byLong.get(name);
+	if (entry === undefined) return 0;
+	if (entry.flatAlias !== undefined) flatFlags.add(entry.flatAlias);
+	else flags.add(entry.spec.name);
+	if (eq !== -1) {
+		recordValue(values, entry.spec.name, token.slice(eq + 1));
+		return 0;
+	}
+	if (!consumesNextValue(entry.spec, false, entry.negated, nextToken)) return 0;
+	if (nextToken !== undefined) recordValue(values, entry.spec.name, nextToken);
+	return 1;
 };
 
 const consumeShortCluster = (
@@ -225,6 +311,7 @@ const consumeShortCluster = (
 	nextToken: string | undefined,
 	lookup: FlagLookup,
 	flags: Set<string>,
+	values: Map<string, Array<string>>,
 ): number => {
 	const eq = token.indexOf("=");
 	const cluster = eq === -1 ? token.slice(1) : token.slice(1, eq);
@@ -235,7 +322,13 @@ const consumeShortCluster = (
 		last = matched;
 	}
 	if (last === undefined) return 0;
-	return consumesNextValue(last, eq !== -1, false, nextToken) ? 1 : 0;
+	if (eq !== -1) {
+		recordValue(values, last.name, token.slice(eq + 1));
+		return 0;
+	}
+	if (!consumesNextValue(last, false, false, nextToken)) return 0;
+	if (nextToken !== undefined) recordValue(values, last.name, nextToken);
+	return 1;
 };
 
 const collectSupplied = (
@@ -246,22 +339,24 @@ const collectSupplied = (
 ): Supplied => {
 	const lookup = buildFlagLookup(specs);
 	const flags = new Set<string>();
+	const flatFlags = new Set<string>();
+	const values = new Map<string, Array<string>>();
 	let positionalCount = trailing.length;
 
 	for (let i = 0; i < before.length; i += 1) {
 		const token = before[i];
 		if (token === undefined) continue;
 		if (token.startsWith("--") && token.length > 2) {
-			i += consumeLongFlag(token, before[i + 1], lookup, flags);
+			i += consumeLongFlag(token, before[i + 1], lookup, flags, flatFlags, values);
 		} else if (token.startsWith("-") && token.length > 1) {
-			i += consumeShortCluster(token, before[i + 1], lookup, flags);
+			i += consumeShortCluster(token, before[i + 1], lookup, flags, values);
 		} else {
 			positionalCount += 1;
 		}
 	}
 
 	if (positionalMapsToSpec && positionalCount > 0) flags.add("spec");
-	return { flags, positionalCount };
+	return { flags, flatFlags, values, positionalCount };
 };
 
 const getCommandAtPath = (
@@ -344,7 +439,7 @@ const promptDescriptorFlag = (
 			values.push(yield* promptDescriptorItem(label, descriptor.type));
 		}
 		yield* Console.log();
-		return flagTokens(descriptor.name, values);
+		return values;
 	});
 
 const promptCompletionValue = (
@@ -458,18 +553,100 @@ const combineArgs = (
 ): ReadonlyArray<string> =>
 	trailing.length > 0 ? [...commandLine, "--", ...trailing] : [...commandLine];
 
+const resolvePrimary = (
+	routing: WizardRouting | undefined,
+	ecosystemValues: ReadonlyArray<string> | undefined,
+): string | undefined => {
+	if (routing === undefined) return undefined;
+	const chosen = ecosystemValues?.at(-1);
+	if (chosen === undefined) return routing.default;
+	return routing.names.get(chosen) ?? routing.default;
+};
+
+const registryOwnersFor = (
+	registries: ReadonlyArray<string>,
+	primary: string | undefined,
+	routing: WizardRouting | undefined,
+): ReadonlySet<string> => {
+	const owners = new Set<string>();
+	if (primary === undefined || routing === undefined) return owners;
+	for (const value of registries) {
+		const prefix = prefixedEcosystemId(value, (key) => routing.names.has(key));
+		owners.add(prefix === undefined ? primary : (routing.names.get(prefix) ?? primary));
+	}
+	return owners;
+};
+
+const SCOPED_SHARED = new Set(["file", "lockfile", "registry"]);
+
+const scopedConflict = (
+	descriptor: FlagDescriptor,
+	ecosystem: string,
+	activeFlags: ReadonlySet<string>,
+	flatFlags: ReadonlySet<string>,
+	primary: string,
+	registryOwners: ReadonlySet<string>,
+): boolean => {
+	const field = descriptor.name.slice(ecosystem.length + 1);
+	if (field === "registry") return registryOwners.has(ecosystem);
+	if (ecosystem !== primary) return false;
+	return flatFlags.has(field) || (SCOPED_SHARED.has(field) && activeFlags.has(field));
+};
+
+const conflictsWithSupplied = (
+	descriptor: FlagDescriptor,
+	activeFlags: ReadonlySet<string>,
+	flatFlags: ReadonlySet<string>,
+	primary: string | undefined,
+	registryOwners: ReadonlySet<string>,
+): boolean => {
+	if (primary === undefined) return false;
+	if (descriptor.ecosystem !== undefined) {
+		return scopedConflict(
+			descriptor,
+			descriptor.ecosystem,
+			activeFlags,
+			flatFlags,
+			primary,
+			registryOwners,
+		);
+	}
+	return SCOPED_SHARED.has(descriptor.name) && activeFlags.has(`${primary}:${descriptor.name}`);
+};
+
 const promptBundleFlags = (
 	descriptors: ReadonlyArray<FlagDescriptor>,
 	supplied: Supplied,
+	routing: WizardRouting | undefined,
 	commandLine: Array<string>,
 	sectionName: string,
 	colors: boolean,
 ) =>
 	Effect.gen(function* () {
+		const activeFlags = new Set(supplied.flags);
+		const registryValues = [...(supplied.values.get("registry") ?? [])];
+		let primary = resolvePrimary(routing, supplied.values.get("ecosystem"));
 		yield* Console.log(renderSection(sectionName, "FLAGS", colors));
 		for (const descriptor of descriptors) {
-			if (supplied.flags.has(descriptor.name)) continue;
-			commandLine.push(...(yield* promptDescriptorFlag(descriptor)));
+			if (activeFlags.has(descriptor.name)) continue;
+			const registryOwners = registryOwnersFor(registryValues, primary, routing);
+			if (
+				conflictsWithSupplied(
+					descriptor,
+					activeFlags,
+					supplied.flatFlags,
+					primary,
+					registryOwners,
+				)
+			) {
+				continue;
+			}
+			const values = yield* promptDescriptorFlag(descriptor);
+			if (values.length === 0) continue;
+			activeFlags.add(descriptor.name);
+			if (descriptor.name === "ecosystem") primary = resolvePrimary(routing, values);
+			if (descriptor.name === "registry") registryValues.push(...values);
+			commandLine.push(...flagTokens(descriptor.name, values));
 		}
 	});
 
@@ -522,9 +699,11 @@ const promptSubcommandTree = (
 		const subcommands = visibleSubcommandsOf(selected);
 		const bundleFlags = flagsOf(selected);
 		if (subcommands.length === 0 && bundleFlags.length > 0) {
+			const routing = Context.get(selected.annotations, WizardRouting);
 			return yield* promptBundleFlags(
 				bundleFlags,
 				supplied,
+				routing,
 				commandLine,
 				sectionName,
 				colors,
@@ -557,7 +736,7 @@ const promptSubcommandTree = (
 			child,
 			commandLine,
 			trailing,
-			{ flags: new Set(), positionalCount: 0 },
+			{ flags: new Set(), flatFlags: new Set(), values: new Map(), positionalCount: 0 },
 			child.name,
 			colors,
 		);

@@ -1,4 +1,4 @@
-import type * as Cause from "effect/Cause";
+import * as Cause from "effect/Cause";
 import { Prompt } from "effect/cli";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -194,16 +194,28 @@ describe("integerPrompt", () => {
 			chars("is-number@7.0.0\r"),
 		);
 		expect(Exit.isFailure(exit)).toBe(true);
+		expect(Exit.isFailure(exit) && Terminal.isQuitError(Cause.squash(exit.cause))).toBe(true);
 		expect(output).toContain("Enter a whole number 0 or greater");
 	});
 
 	it("erases wrapped error lines in a narrow terminal", async () => {
+		const validOnly = await runPrompt(
+			{ message: "Spec (--spec) count", initial: 0, min: 0 },
+			chars("1\r"),
+			20,
+		);
+		expect(Exit.isSuccess(validOnly.exit) && validOnly.exit.value).toBe(1);
+		expect(validOnly.output.split("\u001b[").some((part) => /^\d+B/.test(part))).toBe(false);
+
 		const { exit, output } = await runPrompt(
 			{ message: "Spec (--spec) count", initial: 0, min: 0 },
 			[...chars("is-number@7.0.0\r"), ...chars("1\r")],
 			20,
 		);
 		expect(Exit.isSuccess(exit) && exit.value).toBe(1);
+		// The error wraps to 3 rows at 20 columns; clearing it must step down past
+		// those wrapped rows before erasing upward.
+		expect(output).toContain("\u001b[3B");
 		expect(output).toContain("\u001b[1A");
 	});
 });
@@ -219,5 +231,11 @@ describe("stripWizardArgs", () => {
 			"--layout",
 			"single",
 		]);
+	});
+
+	it("matches Effect boolean literal casing and keeps uppercase positional YES", () => {
+		expect(stripWizardArgs(["--wizard", "YES"])).toEqual(["YES"]);
+		expect(stripWizardArgs(["--wizard", "True", "NO"])).toEqual(["True", "NO"]);
+		expect(stripWizardArgs(["--no-wizard", "true"])).toEqual(["true"]);
 	});
 });

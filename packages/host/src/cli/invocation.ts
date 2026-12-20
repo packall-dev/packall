@@ -71,7 +71,7 @@ const runWizardSession = <Requirements>(
 		if (result === undefined || !result.run) return;
 		diagnostics.log();
 		const builtArgs = result.args.slice(1);
-		return yield* Command.runWith(command, { version, renderErrors: false })(builtArgs).pipe(
+		return yield* Command.runWith(command, { version })(builtArgs).pipe(
 			Effect.provideService(Terminal.Terminal, display),
 			Effect.provide(layerPresenter(builtArgs, command)),
 		);

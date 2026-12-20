@@ -483,6 +483,33 @@ it("cancels the web wizard on Ctrl+C after an invalid count and skips already-su
 	expect.soft(suppliedStderr).toContain("$ packall pack tiny");
 });
 
+it("renders parse error diagnostics once on stderr when a confirmed web wizard run fails validation", async () => {
+	let stderr = "";
+	let stdout = "";
+	const result = await run({
+		command: bundleCommand,
+		args: ["--wizard", "--file", "nonexistent-yl266"],
+		fileSystem: new InMemoryFs(),
+		cwd: HOME,
+		columns: 80,
+		rows: 24,
+		input: {
+			acquire: (sink) => {
+				for (const key of decodeKeys("\r")) sink.key(key);
+				return () => {};
+			},
+		},
+		write: (text) => void (stderr += text),
+		writeOut: (text) => void (stdout += text),
+	});
+	expect.soft(result.exitCode).toBe(2);
+	expect.soft(result.hasRun).toBe(false);
+	expect.soft(stdout).toBe("");
+	expect.soft(count(stderr, "USAGE")).toBe(1);
+	expect.soft(count(stderr, "ERROR")).toBe(1);
+	expect.soft(stderr).toContain("nonexistent-yl266");
+});
+
 it("writes only the failure document when --json excludes the wizard", async () => {
 	const result = await runRefused(["--wizard", "--json"]);
 	expect.soft(result.exitCode).toBe(2);

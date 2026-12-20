@@ -24,6 +24,7 @@ import {
 	availablePlatforms as platformsIn,
 	collectInput,
 	decideLayout,
+	definePlugin,
 	equivalentCommand,
 	exitCodeOf,
 	formatError,
@@ -47,6 +48,7 @@ import type { Npmrc } from "@packall/npm/command";
 import { npmPlugin, npmbCommand } from "@packall/npm/command";
 import { layerNpmrc } from "@packall/npm/node";
 import type { Transport } from "@packall/plugin";
+import { Plugin, Setting } from "@packall/plugin";
 import { PypiEcosystem } from "@packall/pypi";
 import { pypiPlugin, pypibCommand } from "@packall/pypi/command";
 import { scriptedTerminal } from "./printed-by.js";
@@ -337,6 +339,24 @@ const runInteractiveWizard = async (
 	return { exit, questions, stdout: stdout.join(""), stderr: stripAnsi(stderr.join("")) };
 };
 
+const mirrorPluginFor = (id: string) =>
+	definePlugin({
+		id,
+		descriptors: {},
+		help: npmPlugin.help,
+		preflightTimeoutMs: npmPlugin.preflightTimeoutMs,
+		plugin: Plugin.make({
+			id,
+			version: "1.0.0",
+			description: `${id} test plugin`,
+			settings: { mirror: Setting.String },
+			rules: () => {
+				throw new Error("Unexpected rules call");
+			},
+			registry: () => Effect.die("Unexpected registry call"),
+		}),
+	});
+
 describe("wizard counts and supplied lists", () => {
 	it("rejects a package name at Spec count with a retry and never asks Spec count twice", async () => {
 		let sentInvalid = false;
@@ -489,6 +509,162 @@ describe("wizard counts and supplied lists", () => {
 		const onExit = vi.fn<(code: number) => void>();
 		Runtime.defaultTeardown(exit, onExit);
 		expect(onExit).toHaveBeenCalledWith(130);
+	});
+
+	it("renders InvalidInvocation diagnostics once when a confirmed wizard run fails parsing", async () => {
+		const { exit, stdout, stderr } = await runInteractiveWizard(
+			["--wizard", "--file", "nonexistent-yl266"],
+			() => "\r",
+		);
+		const error = Exit.isFailure(exit) && Cause.squash(exit.cause);
+		expect.soft(error).toMatchObject({ _tag: "ShowHelp" });
+		expect.soft(exitCodeOf(error)).toBe(2);
+		expect.soft(stdout).toBe("");
+		expect.soft(stderr.split("USAGE").length - 1).toBe(1);
+		expect.soft(stderr.split("ERROR").length - 1).toBe(1);
+		expect.soft(stderr).toContain("nonexistent-yl266");
+	});
+
+	it.each([
+		["separate value", ["--wizard", "--log-level", "info"], "--log-level info"],
+		["inline value", ["--wizard", "--log-level=info"], "--log-level=info"],
+	])("still asks Spec count when global --log-level uses %s", async (_, args, expectedFlag) => {
+		const { exit, questions, stderr } = await runInteractiveWizard(args, (q) =>
+			q.includes("Run this command?") ? "\t\r" : "\r",
+		);
+		expect.soft(Exit.isSuccess(exit)).toBe(true);
+		expect.soft(questions.some((q) => q.includes("Spec (--spec) count"))).toBe(true);
+		expect.soft(stderr).toContain(expectedFlag);
+	});
+
+	it("still skips Spec count when a positional spec follows --log-level info", async () => {
+		const { exit, questions, stderr } = await runInteractiveWizard(
+			["--wizard", "--log-level", "info", "is-number@7.0.0"],
+			(q) => (q.includes("Run this command?") ? "\t\r" : "\r"),
+		);
+		expect.soft(Exit.isSuccess(exit)).toBe(true);
+		expect.soft(questions.some((q) => q.includes("Spec (--spec) count"))).toBe(false);
+		expect.soft(stderr).toContain("$ packall pack --log-level info is-number@7.0.0");
+	});
+
+	it("preserves uppercase positional spec YES after --wizard on pypib", async () => {
+		const { exit, questions, stderr } = await runInteractiveWizard(
+			["--wizard", "YES"],
+			(q) => (q.includes("Run this command?") ? "\t\r" : "\r"),
+			pypibCommand,
+		);
+		expect.soft(Exit.isSuccess(exit)).toBe(true);
+		expect.soft(questions.some((q) => q.includes("Spec (--spec) count"))).toBe(false);
+		expect.soft(stderr).toContain("$ pypib YES");
+	});
+
+	it("suppresses conflicting same-owner scoped registry/file/lockfile prompts while preserving other ecosystems", async () => {
+		const genericReg = await runInteractiveWizard(
+			["-e", "npm", "--registry", "https://mirror.example/", "--wizard"],
+			(q) => (q.includes("Run this command?") ? "\t\r" : "\r"),
+		);
+		expect.soft(Exit.isSuccess(genericReg.exit)).toBe(true);
+		expect
+			.soft(genericReg.questions.some((q) => q.includes("Npm:registry (--npm:registry)")))
+			.toBe(false);
+		expect
+			.soft(genericReg.questions.some((q) => q.includes("Pypi:registry (--pypi:registry)")))
+			.toBe(true);
+
+		const scopedReg = await runInteractiveWizard(
+			["--npm:registry", "https://mirror.example/", "--wizard"],
+			(q) => (q.includes("Run this command?") ? "\t\r" : "\r"),
+		);
+		expect.soft(Exit.isSuccess(scopedReg.exit)).toBe(true);
+		expect
+			.soft(scopedReg.questions.some((q) => q.includes("Registry (--registry)")))
+			.toBe(false);
+		expect
+			.soft(scopedReg.questions.some((q) => q.includes("Pypi:registry (--pypi:registry)")))
+			.toBe(true);
+
+		const prefixedReg = await runInteractiveWizard(
+			["--registry", "pypi:https://mirror.example/simple/", "--wizard"],
+			(q) => (q.includes("Run this command?") ? "\t\r" : "\r"),
+		);
+		expect.soft(Exit.isSuccess(prefixedReg.exit)).toBe(true);
+		expect
+			.soft(prefixedReg.questions.some((q) => q.includes("Pypi:registry (--pypi:registry)")))
+			.toBe(false);
+		expect
+			.soft(prefixedReg.questions.some((q) => q.includes("Npm:registry (--npm:registry)")))
+			.toBe(true);
+
+		const genericFile = await runInteractiveWizard(
+			["-e", "npm", "--file", "package.json", "--lockfile", "off", "--wizard"],
+			(q) => (q.includes("Run this command?") ? "\t\r" : "\r"),
+		);
+		expect.soft(Exit.isSuccess(genericFile.exit)).toBe(true);
+		expect
+			.soft(genericFile.questions.some((q) => q.includes("Npm:file (--npm:file)")))
+			.toBe(false);
+		expect
+			.soft(genericFile.questions.some((q) => q.includes("Npm:lockfile (--npm:lockfile)")))
+			.toBe(false);
+		expect
+			.soft(genericFile.questions.some((q) => q.includes("Pypi:file (--pypi:file)")))
+			.toBe(true);
+		expect
+			.soft(genericFile.questions.some((q) => q.includes("Pypi:lockfile (--pypi:lockfile)")))
+			.toBe(true);
+
+		const scopedFile = await runInteractiveWizard(
+			["--npm:file", "package.json", "--npm:lockfile", "off", "--wizard"],
+			(q) => (q.includes("Run this command?") ? "\t\r" : "\r"),
+		);
+		expect.soft(Exit.isSuccess(scopedFile.exit)).toBe(true);
+		expect.soft(scopedFile.questions.some((q) => q.includes("File (--file)"))).toBe(false);
+		expect
+			.soft(scopedFile.questions.some((q) => q.includes("Lockfile (--lockfile)")))
+			.toBe(false);
+		expect
+			.soft(scopedFile.questions.some((q) => q.includes("Pypi:file (--pypi:file)")))
+			.toBe(true);
+	});
+
+	it("matches literal --no-config before negation so --no-config false keeps Spec count", async () => {
+		const { exit, questions, stderr } = await runInteractiveWizard(
+			["--wizard", "--no-config", "false"],
+			(q) => (q.includes("Run this command?") ? "\t\r" : "\r"),
+		);
+		expect.soft(Exit.isSuccess(exit)).toBe(true);
+		expect.soft(questions.some((q) => q.includes("Spec (--spec) count"))).toBe(true);
+		expect.soft(questions.some((q) => q.includes("No config (--no-config)"))).toBe(false);
+		expect.soft(stderr).toContain("--no-config false");
+	});
+
+	it("routes a shared flat plugin alias to the selected ecosystem owner", async () => {
+		const command = makeBundleCommand({
+			name: "dual",
+			toolVersion: "1.0.0",
+			default: "alpha",
+			ecosystems: [mirrorPluginFor("alpha"), mirrorPluginFor("beta")],
+		});
+
+		const betaSelected = await runInteractiveWizard(
+			["-e", "beta", "--mirror", "https://beta.example/", "--wizard"],
+			(q) => (q.includes("Run this command?") ? "\t\r" : "\r"),
+			command,
+		);
+		expect.soft(Exit.isSuccess(betaSelected.exit)).toBe(true);
+		expect.soft(betaSelected.questions.some((q) => q.includes("(--beta:mirror)"))).toBe(false);
+		expect.soft(betaSelected.questions.some((q) => q.includes("(--alpha:mirror)"))).toBe(true);
+
+		const alphaSelected = await runInteractiveWizard(
+			["--mirror", "https://alpha.example/", "--wizard"],
+			(q) => (q.includes("Run this command?") ? "\t\r" : "\r"),
+			command,
+		);
+		expect.soft(Exit.isSuccess(alphaSelected.exit)).toBe(true);
+		expect
+			.soft(alphaSelected.questions.some((q) => q.includes("(--alpha:mirror)")))
+			.toBe(false);
+		expect.soft(alphaSelected.questions.some((q) => q.includes("(--beta:mirror)"))).toBe(true);
 	});
 });
 
