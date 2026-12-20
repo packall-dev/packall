@@ -57,7 +57,7 @@ export const Route = createFileRoute("/docs/$")({
 						path: match.pathname,
 					}),
 			image: `${LINK_PREVIEWS_PATH}/docs.png`,
-			imageAlt: `${appConfig.name} documentation: Bundle npm for restricted networks`,
+			imageAlt: `${appConfig.name} documentation: Guides, CLI flags, and API references`,
 		}),
 });
 

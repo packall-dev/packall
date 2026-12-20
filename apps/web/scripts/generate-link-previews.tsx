@@ -80,14 +80,14 @@ function HomePreview() {
 					}
 					style={{ fontFamily: "Geist Mono" }}
 				>
-					npm, behind a firewall
+					Packages behind a firewall
 				</div>
 			</div>
 
 			<div tw={"relative flex flex-col gap-7"}>
 				<div tw={"flex flex-col gap-2"}>
 					<div tw={"text-7xl font-bold leading-none tracking-tight text-[#e5e8f0]"}>
-						Carry npm packages
+						Carry packages
 					</div>
 					<div tw={"text-7xl font-bold leading-none tracking-tight text-[#4fd589]"}>
 						across an air gap.

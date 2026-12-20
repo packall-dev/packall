@@ -3,7 +3,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { appConfig } from "@/configs/app.config";
 import { ExternalLink, ProsePage, ProseSection, ProseStrong } from "@/design/prose";
 import { newIssueUrl } from "@/lib/new-issue-url";
-import { LINK_PREVIEWS_PATH, seo } from "@/lib/seo";
+import { HOME_PREVIEW, seo } from "@/lib/seo";
 
 export const Route = createFileRoute("/_marketing/contact")({
 	component: ContactRoute,
@@ -12,8 +12,7 @@ export const Route = createFileRoute("/_marketing/contact")({
 			title: `Contact | ${appConfig.name}`,
 			description: `Where to report a bug, ask a question, suggest a change or report a vulnerability in ${appConfig.name}.`,
 			path: match.pathname,
-			image: `${LINK_PREVIEWS_PATH}/home.png`,
-			imageAlt: `${appConfig.name}: Carry npm packages across an air gap`,
+			...HOME_PREVIEW,
 		}),
 });
 
