@@ -190,7 +190,7 @@ def targets(root, cli, case):
             out,
         )
         check({tuple(p.name.split("-")[:2]) for p in out.rglob("*.whl")}, set(expected.items()))
-        print("member", python, system, expected, flush=True)
+        print("member", cli, python, system, expected, flush=True)
 
 
 def reachable(pins, env=None):
@@ -336,7 +336,7 @@ def main():
         hashes = json.loads(Path(__file__).with_name("locks.json").read_text())
         for tool, version in [
             ("uv", "uv 0.8.17"),
-            ("node", "v24.9.0"),
+            ("node", "v24.15.0"),
             ("npm", "11.6.0"),
             ("pnpm", "10.6.1"),
             ("pip", "pip 24.0"),
@@ -354,8 +354,6 @@ def main():
                     expected = python_project(root, files, leaves)
                     pins = export(root, case / "reference")
                     check(reachable(pins), expected)
-                    if not count:
-                        targets(root, sys.argv[1], case)
                     install = []
                 else:
                     pins = None
@@ -372,6 +370,10 @@ def main():
                     if pins:
                         (dest / "export.txt").write_text(pins)
                 check(hashlib.sha256(lock.read_bytes()).hexdigest(), hashes[case.name])
+                if manager == "uv" and not count:
+                    for index, cli in enumerate(sys.argv[1:]):
+                        matrix = case / f"member-{index}"
+                        targets(shutil.copytree(root, matrix / "project"), cli, matrix)
                 for index, cli in enumerate([*sys.argv[1:], None]):
                     home = case / str(index) / "cache"
                     for phase in ["cold", "warm"]:

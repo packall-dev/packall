@@ -2,7 +2,7 @@
 
 Build the CLI first with `pnpm exec turbo run build --filter=@packall/cli`.
 Run from the repository root on Linux x86-64 with glibc. The reference environment
-is Ubuntu 24.04 with Python 3.12.3, distro pip 24.0, uv 0.8.17, Node 24.9.0,
+is Ubuntu 24.04 with Python 3.12.3, distro pip 24.0, uv 0.8.17, Node 24.15.0,
 npm 11.6.0 and standalone pnpm 10.6.1 on PATH. Install those before disconnecting.
 Corepack may need the network when HOME is empty.
 
@@ -14,8 +14,10 @@ unshare -rn sh -ec '
 ' > "$EVIDENCE/results.txt"
 ```
 
-Append the absolute path to a previous build's CLI as a second argument to Python
-to measure both builds against each lock. The runner checks that the namespace
+Append absolute CLI paths to compare additional builds against the same locks.
+Before timing, the runner checks the uv member and platform selections in a
+separate directory for each build. Each member row identifies the CLI path.
+The runner checks that the namespace
 has only loopback and no routes. It serves generated metadata, tarballs and wheels
 on port 14873. No public registry or publish step is involved. Package payloads
 are metadata only. This measures dependency handling, not binary execution or
