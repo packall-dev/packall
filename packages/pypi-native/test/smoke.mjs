@@ -1,5 +1,6 @@
+import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { devNull, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -9,7 +10,21 @@ async function smoke(tool) {
 	const dir = await mkdtemp(join(tmpdir(), "packall-install-"));
 	try {
 		const outDir = join(dir, "bundle");
-		execFileSync(process.execPath, [example, tool, outDir], { stdio: "inherit" });
+		const report = JSON.parse(
+			execFileSync(process.execPath, [example, tool, outDir], {
+				encoding: "utf8",
+				stdio: ["ignore", "pipe", "inherit"],
+			}),
+		);
+		const { files } = JSON.parse(await readFile(join(outDir, "bundle-files.json"), "utf8"));
+		assert.ok(files.length >= 2);
+		for (const file of files) assert.equal(file.verified, false, file.path);
+		const missing = report.warnings.filter(
+			(warning) =>
+				warning.message.startsWith("pypi-native file ") &&
+				warning.message.includes("could not be verified (no checksum)"),
+		);
+		assert.equal(missing.length, files.length);
 		const target = join(dir, "site");
 		const env = Object.fromEntries(
 			Object.entries(process.env).filter(([key]) => !/^(UV|PIP)_/i.test(key)),

@@ -1,6 +1,5 @@
 import * as Arr from "effect/Array";
 import * as Context from "effect/Context";
-import * as Digest from "effect/crypto/Digest";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
@@ -65,7 +64,6 @@ function prepareBundle(input: Inputs) {
 			return yield* fail("Native wheels target the running Python only.");
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
-		const digest = yield* Digest.Digest;
 		const runner = yield* ManagerRunner;
 		const { tool } = input.settings;
 		input.emit({ kind: "progress", message: `Resolving wheels with ${tool}` });
@@ -78,13 +76,13 @@ function prepareBundle(input: Inputs) {
 		const payloads = yield* Effect.forEach(names, (filename) =>
 			Effect.gen(function* () {
 				const bytes = yield* fs.readFile(path.join(wheels, filename));
-				const hash = yield* digest.digestHex(Digest.sha256, bytes);
 				input.stage(filename, bytes);
 				return {
 					id: filename,
 					filename,
 					source: { path: filename },
-					hashes: [{ algorithm: "sha256", encoding: "hex" as const, digest: hash }],
+					// The runner supplies no independent expected checksum for this wheel.
+					hashes: [],
 					placement: { _tag: "Fixed" as const, groupId: "wheels" },
 				};
 			}),

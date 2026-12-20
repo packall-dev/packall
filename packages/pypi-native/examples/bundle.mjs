@@ -51,8 +51,6 @@ run.pipe(
 			layerNpmrc,
 		),
 	),
-	Effect.tap((report) =>
-		Effect.sync(() => process.stdout.write(JSON.stringify(report.files) + "\n")),
-	),
+	Effect.tap((report) => Effect.sync(() => process.stdout.write(JSON.stringify(report) + "\n"))),
 	NodeRuntime.runMain,
 );

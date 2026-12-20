@@ -35,8 +35,10 @@ and set `options: { "pypi-native": { tool: "pip" } }` or use `tool: "uv"`.
 With pip (the default), `pip download` resolves and downloads wheels. With uv,
 `uv pip compile` resolves and hashes the pins for that Python, then pip downloads them
 with `--require-hashes --no-deps`. Packall validates the staged files and writes the
-bundle. The plugin computes SHA-256 over the downloaded bytes so Packall can
-check staging integrity. These local hashes cannot establish the wheels' origin.
+bundle. Neither runner passes independent expected wheel checksums to Packall.
+For both tools, Packall warns that each wheel has no checksum and records
+`verified: false` in `bundle-files.json`. This reports Packall's own verification
+separately from the installer's checks.
 
 Use numeric release pins such as `name==1.2.3`. All dependencies must have compatible
 wheels. Match the offline interpreter, ABI, operating system and CPU to the build machine.

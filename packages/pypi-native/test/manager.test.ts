@@ -1,5 +1,3 @@
-import { createHash } from "node:crypto";
-
 import * as Digest from "effect/crypto/Digest";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -100,10 +98,7 @@ it.each(["pip", "uv"] as const)(
 		expect(stage.mock.calls.map(([id]) => id)).toEqual(["dependency.whl", "root.whl"]);
 		for (const [id, bytes] of stage.mock.calls) {
 			expect(new TextDecoder().decode(bytes)).toBe("/work/wheels/" + id);
-			const hash = createHash("sha256").update(bytes).digest("hex");
-			expect(inventory.payloads.find((file) => file.id === id)?.hashes).toEqual([
-				{ algorithm: "sha256", encoding: "hex", digest: hash },
-			]);
+			expect(inventory.payloads.find((file) => file.id === id)?.hashes).toEqual([]);
 		}
 		expect(released).toHaveBeenCalledOnce();
 	},
