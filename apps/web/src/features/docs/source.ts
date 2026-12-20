@@ -13,6 +13,7 @@ export const docs = defineDocs({
 		// Loaded on demand rather than pulled into one bundle, so a page costs what
 		// that page costs.
 		async: true,
+		files: ["__visible_files__"],
 		// What a page sends a request that prefers Markdown.
 		postprocess: { includeProcessedMarkdown: { headingIds: false } },
 		schema: pageSchema.extend({ hidePageHeader: z.boolean().optional() }),

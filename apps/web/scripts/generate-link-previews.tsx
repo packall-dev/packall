@@ -24,7 +24,8 @@ const docsChapters = [
 const previews = [
 	{ file: "home.png", element: <HomePreview /> },
 	{ file: "run.png", element: <RunPreview /> },
-	{ file: "docs.png", element: <DocsPreview /> },
+	{ file: "blog.png", element: <ReadingPreview section={"blog"} /> },
+	{ file: "docs.png", element: <ReadingPreview section={"docs"} /> },
 ] satisfies readonly Preview[];
 
 await mkdir(outputDirectory, { recursive: true });
@@ -165,7 +166,16 @@ function RunPreview() {
 	);
 }
 
-function DocsPreview() {
+function ReadingPreview(props: { section: "docs" | "blog" }) {
+	const { section } = props;
+	const blog = section === "blog";
+	const chapters = blog
+		? [
+				{ number: "01", label: "Releases" },
+				{ number: "02", label: "Guides" },
+				{ number: "03", label: "RSS" },
+			]
+		: docsChapters;
 	return (
 		<div
 			tw={
@@ -197,7 +207,7 @@ function DocsPreview() {
 						"rounded-full border border-[#345345] bg-[#0c0e14] px-6 py-2 text-xl text-[#4fd589]"
 					}
 				>
-					reference &amp; guides
+					{blog ? "release notes" : "reference & guides"}
 				</div>
 			</div>
 
@@ -206,11 +216,12 @@ function DocsPreview() {
 					tw={"text-8xl font-bold tracking-tight text-[#e5e8f0]"}
 					style={{ fontFamily: "Geist Mono" }}
 				>
-					<span tw={"text-[#4fd589]"}>/</span>docs
+					<span tw={"text-[#4fd589]"}>/</span>
+					{section}
 				</div>
 
 				<div tw={"text-5xl font-semibold tracking-tight text-[#949bab]"}>
-					Guides, CLI flags, and API References.
+					{blog ? "News from packall." : "Guides, CLI flags, and API References."}
 				</div>
 			</div>
 
@@ -220,7 +231,7 @@ function DocsPreview() {
 				}
 				style={{ fontFamily: "Geist Mono" }}
 			>
-				{docsChapters.map((chapter) => (
+				{chapters.map((chapter) => (
 					<div key={chapter.number} tw={"flex items-center gap-3"}>
 						<span tw={"font-bold text-[#4fd589]"}>{chapter.number}</span>
 						<span tw={"font-semibold text-[#e5e8f0]"} style={{ fontFamily: "Geist" }}>

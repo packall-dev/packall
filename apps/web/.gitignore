@@ -7,3 +7,5 @@
 
 # Active API output is source-derived; released API editions are committed.
 /content/docs/*/versions/next/api/
+
+.drafts/

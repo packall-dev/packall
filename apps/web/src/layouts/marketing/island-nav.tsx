@@ -19,6 +19,7 @@ const destinations = [
 		splat: `cli/versions/${latestCliEdition}/reference/cli`,
 		delay: "delay-200",
 	},
+	{ label: "Blog", delay: "delay-250" },
 ] as const;
 
 export function IslandNav() {
@@ -166,9 +167,9 @@ export function IslandNav() {
 								destination.delay,
 								isOpen ? "translate-y-0 opacity-100" : "translate-y-12 opacity-0",
 							)}
-							params={{ _splat: destination.splat }}
+							params={"splat" in destination ? { _splat: destination.splat } : {}}
 							tabIndex={isOpen ? 0 : -1}
-							to={"/docs/$"}
+							to={"splat" in destination ? "/docs/$" : "/blog"}
 						>
 							{destination.label}
 						</Link>

@@ -8,6 +8,9 @@
 @import "shadcn/tailwind.css";
 @import "tw-animate-css";
 
+@source not "../../content/blog";
+@source not "../../.drafts";
+
 @custom-variant dark (&:is(.dark *));
 
 /*

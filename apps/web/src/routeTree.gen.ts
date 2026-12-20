@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as MarketingRouteImport } from './routes/_marketing'
 import { Route as LlmsDottxtRouteImport } from './routes/llms[.]txt'
 import { Route as RobotsDottxtRouteImport } from './routes/robots[.]txt'
+import { Route as RssDotxmlRouteImport } from './routes/rss[.]xml'
 import { Route as RunRouteImport } from './routes/run'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as MarketingIndexRouteImport } from './routes/_marketing/index'
@@ -21,6 +22,8 @@ import { Route as MarketingPrivacyRouteImport } from './routes/_marketing/privac
 import { Route as ApiSearchRouteImport } from './routes/api/search'
 import { Route as DocsSplatRouteImport } from './routes/docs/$'
 import { Route as RunConfigureRouteImport } from './routes/run/configure'
+import { Route as MarketingBlogIndexRouteImport } from './routes/_marketing/blog.index'
+import { Route as MarketingBlogSlugRouteImport } from './routes/_marketing/blog.$slug'
 
 const MarketingRoute = MarketingRouteImport.update({
   id: '/_marketing',
@@ -34,6 +37,11 @@ const LlmsDottxtRoute = LlmsDottxtRouteImport.update({
 const RobotsDottxtRoute = RobotsDottxtRouteImport.update({
   id: '/robots.txt',
   path: '/robots.txt',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RssDotxmlRoute = RssDotxmlRouteImport.update({
+  id: '/rss.xml',
+  path: '/rss.xml',
   getParentRoute: () => rootRouteImport,
 } as any)
 const RunRoute = RunRouteImport.update({
@@ -81,11 +89,22 @@ const RunConfigureRoute = RunConfigureRouteImport.update({
   path: '/configure',
   getParentRoute: () => RunRoute,
 } as any)
+const MarketingBlogIndexRoute = MarketingBlogIndexRouteImport.update({
+  id: '/blog/',
+  path: '/blog/',
+  getParentRoute: () => MarketingRoute,
+} as any)
+const MarketingBlogSlugRoute = MarketingBlogSlugRouteImport.update({
+  id: '/blog/$slug',
+  path: '/blog/$slug',
+  getParentRoute: () => MarketingRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof MarketingIndexRoute
   '/llms.txt': typeof LlmsDottxtRoute
   '/robots.txt': typeof RobotsDottxtRoute
+  '/rss.xml': typeof RssDotxmlRoute
   '/run': typeof RunRouteWithChildren
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/about': typeof MarketingAboutRoute
@@ -94,10 +113,13 @@ export interface FileRoutesByFullPath {
   '/api/search': typeof ApiSearchRoute
   '/docs/$': typeof DocsSplatRoute
   '/run/configure': typeof RunConfigureRoute
+  '/blog/$slug': typeof MarketingBlogSlugRoute
+  '/blog/': typeof MarketingBlogIndexRoute
 }
 export interface FileRoutesByTo {
   '/llms.txt': typeof LlmsDottxtRoute
   '/robots.txt': typeof RobotsDottxtRoute
+  '/rss.xml': typeof RssDotxmlRoute
   '/run': typeof RunRouteWithChildren
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/about': typeof MarketingAboutRoute
@@ -107,12 +129,15 @@ export interface FileRoutesByTo {
   '/docs/$': typeof DocsSplatRoute
   '/run/configure': typeof RunConfigureRoute
   '/': typeof MarketingIndexRoute
+  '/blog/$slug': typeof MarketingBlogSlugRoute
+  '/blog': typeof MarketingBlogIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_marketing': typeof MarketingRouteWithChildren
   '/llms.txt': typeof LlmsDottxtRoute
   '/robots.txt': typeof RobotsDottxtRoute
+  '/rss.xml': typeof RssDotxmlRoute
   '/run': typeof RunRouteWithChildren
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/_marketing/about': typeof MarketingAboutRoute
@@ -122,6 +147,8 @@ export interface FileRoutesById {
   '/docs/$': typeof DocsSplatRoute
   '/run/configure': typeof RunConfigureRoute
   '/_marketing/': typeof MarketingIndexRoute
+  '/_marketing/blog/$slug': typeof MarketingBlogSlugRoute
+  '/_marketing/blog/': typeof MarketingBlogIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -129,6 +156,7 @@ export interface FileRouteTypes {
     | '/'
     | '/llms.txt'
     | '/robots.txt'
+    | '/rss.xml'
     | '/run'
     | '/sitemap.xml'
     | '/about'
@@ -137,10 +165,13 @@ export interface FileRouteTypes {
     | '/api/search'
     | '/docs/$'
     | '/run/configure'
+    | '/blog/$slug'
+    | '/blog/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/llms.txt'
     | '/robots.txt'
+    | '/rss.xml'
     | '/run'
     | '/sitemap.xml'
     | '/about'
@@ -150,11 +181,14 @@ export interface FileRouteTypes {
     | '/docs/$'
     | '/run/configure'
     | '/'
+    | '/blog/$slug'
+    | '/blog'
   id:
     | '__root__'
     | '/_marketing'
     | '/llms.txt'
     | '/robots.txt'
+    | '/rss.xml'
     | '/run'
     | '/sitemap.xml'
     | '/_marketing/about'
@@ -164,12 +198,15 @@ export interface FileRouteTypes {
     | '/docs/$'
     | '/run/configure'
     | '/_marketing/'
+    | '/_marketing/blog/$slug'
+    | '/_marketing/blog/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   MarketingRoute: typeof MarketingRouteWithChildren
   LlmsDottxtRoute: typeof LlmsDottxtRoute
   RobotsDottxtRoute: typeof RobotsDottxtRoute
+  RssDotxmlRoute: typeof RssDotxmlRoute
   RunRoute: typeof RunRouteWithChildren
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   ApiSearchRoute: typeof ApiSearchRoute
@@ -197,6 +234,13 @@ declare module '@tanstack/react-router' {
       path: '/robots.txt'
       fullPath: '/robots.txt'
       preLoaderRoute: typeof RobotsDottxtRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/rss.xml': {
+      id: '/rss.xml'
+      path: '/rss.xml'
+      fullPath: '/rss.xml'
+      preLoaderRoute: typeof RssDotxmlRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/run': {
@@ -262,6 +306,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof RunConfigureRouteImport
       parentRoute: typeof RunRoute
     }
+    '/_marketing/blog/': {
+      id: '/_marketing/blog/'
+      path: '/blog'
+      fullPath: '/blog/'
+      preLoaderRoute: typeof MarketingBlogIndexRouteImport
+      parentRoute: typeof MarketingRoute
+    }
+    '/_marketing/blog/$slug': {
+      id: '/_marketing/blog/$slug'
+      path: '/blog/$slug'
+      fullPath: '/blog/$slug'
+      preLoaderRoute: typeof MarketingBlogSlugRouteImport
+      parentRoute: typeof MarketingRoute
+    }
   }
 }
 
@@ -270,6 +328,8 @@ interface MarketingRouteChildren {
   MarketingContactRoute: typeof MarketingContactRoute
   MarketingPrivacyRoute: typeof MarketingPrivacyRoute
   MarketingIndexRoute: typeof MarketingIndexRoute
+  MarketingBlogSlugRoute: typeof MarketingBlogSlugRoute
+  MarketingBlogIndexRoute: typeof MarketingBlogIndexRoute
 }
 
 const MarketingRouteChildren: MarketingRouteChildren = {
@@ -277,6 +337,8 @@ const MarketingRouteChildren: MarketingRouteChildren = {
   MarketingContactRoute: MarketingContactRoute,
   MarketingPrivacyRoute: MarketingPrivacyRoute,
   MarketingIndexRoute: MarketingIndexRoute,
+  MarketingBlogSlugRoute: MarketingBlogSlugRoute,
+  MarketingBlogIndexRoute: MarketingBlogIndexRoute,
 }
 
 const MarketingRouteWithChildren = MarketingRoute._addFileChildren(
@@ -297,6 +359,7 @@ const rootRouteChildren: RootRouteChildren = {
   MarketingRoute: MarketingRouteWithChildren,
   LlmsDottxtRoute: LlmsDottxtRoute,
   RobotsDottxtRoute: RobotsDottxtRoute,
+  RssDotxmlRoute: RssDotxmlRoute,
   RunRoute: RunRouteWithChildren,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
   ApiSearchRoute: ApiSearchRoute,

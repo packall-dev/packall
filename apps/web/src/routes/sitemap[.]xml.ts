@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 
+import { posts } from "@/features/blog";
 import { pagePaths, sitemapXml } from "@/features/discovery";
 import { source } from "@/features/docs";
 import { indexablePages, packageVersionsFromTree } from "@/features/docs/versions";
@@ -16,11 +17,18 @@ export const Route = createFileRoute("/sitemap.xml")({
 				const docs = indexablePages(source.getPages(), packageSlugs).map(
 					(page) => page.url,
 				);
-				const pages = pagePaths(rootRoute);
+				const pages = pagePaths(rootRoute).map((path) => path.replace(/\/$/, "") || "/");
 
-				return new Response(sitemapXml([...pages, ...docs].map(absoluteUrl)), {
-					headers: { "Content-Type": "application/xml; charset=utf-8" },
-				});
+				return new Response(
+					sitemapXml(
+						[...pages, ...docs, ...posts.getPages().map((page) => page.url)].map(
+							absoluteUrl,
+						),
+					),
+					{
+						headers: { "Content-Type": "application/xml; charset=utf-8" },
+					},
+				);
 			},
 		},
 	},

@@ -1,4 +1,5 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 
 import babel from "@rolldown/plugin-babel";
 import tailwindcss from "@tailwindcss/vite";
@@ -9,6 +10,7 @@ import { fumadocsMdx } from "fumadocs-mdx/vite";
 import { nitro } from "nitro/vite";
 import { defineConfig, loadEnv } from "vite";
 
+import { visibleFiles, contentMode } from "./scripts/content.ts";
 import { analyticsDeployment } from "./src/configs/analytics-deployment.ts";
 import { codeColors } from "./src/configs/code-colors.config.ts";
 import { previewDeployment } from "./src/configs/preview-deployment.ts";
@@ -55,15 +57,6 @@ const markdownRoutes = [
 
 const docsDir = new URL("./content/docs/", import.meta.url);
 
-const docsPagePaths = readdirSync(docsDir, { recursive: true })
-	.filter((file): file is string => typeof file === "string" && /\.mdx?$/.test(file))
-	.map((file) =>
-		`/docs/${file
-			.replaceAll("\\", "/")
-			.replace(/\.mdx?$/, "")
-			.replace(/(?:^|\/)index$/, "")}`.replace(/\/$/, ""),
-	);
-
 const editionPaths = readdirSync(docsDir, { withFileTypes: true })
 	.filter(
 		(entry) => entry.isDirectory() && existsSync(new URL(`${entry.name}/versions/`, docsDir)),
@@ -99,7 +92,8 @@ const packageEntryPaths = new Set(
 		.map((entry) => `/docs/${entry.name}`),
 );
 
-export default defineConfig(({ mode }) => {
+export default defineConfig((config) => {
+	const { mode } = config;
 	// `loadEnv` rather than `process.env`, because this file is type-checked
 	// without the Node globals — see `types` in tsconfig.json. The empty prefix is
 	// what makes it return the unprefixed Vercel variables; nothing read here
@@ -116,6 +110,18 @@ export default defineConfig(({ mode }) => {
 	// config a second time with `command: "serve"` for the prerender, which tinted
 	// a production build. See notes/traps.md.
 	const environment = env.ENV_STYLES_ENV ?? env.VERCEL_TARGET_ENV ?? env.VERCEL_ENV ?? mode;
+
+	const visibility = contentMode(config, env);
+	const localPreview = visibility === "draft-preview";
+	const includeDrafts = visibility !== "public";
+	const docsFiles = visibleFiles(fileURLToPath(docsDir), includeDrafts);
+	const blogFiles = visibleFiles(
+		fileURLToPath(new URL("./content/blog/", import.meta.url)),
+		includeDrafts,
+	);
+	const docsPagePaths = docsFiles.map((file) =>
+		`/docs/${file.replace(/\.mdx?$/, "").replace(/(?:^|\/)index$/, "")}`.replace(/\/$/, ""),
+	);
 
 	const tinted = environment !== "production";
 
@@ -147,6 +153,7 @@ export default defineConfig(({ mode }) => {
 	);
 
 	return {
+		...(localPreview ? { cacheDir: ".drafts/cache", build: { outDir: ".drafts/dist" } } : {}),
 		resolve: {
 			tsconfigPaths: true,
 		},
@@ -164,6 +171,24 @@ export default defineConfig(({ mode }) => {
 			"import.meta.env.VITE_TINTED_ICON_HREF": JSON.stringify(tinted ? tintedIconHref : ""),
 		},
 		plugins: [
+			// Fumadocs needs literal globs before it generates either the client or server imports.
+			{
+				name: "visible-content",
+				enforce: "pre",
+				transform: {
+					order: "pre",
+					handler(code, id) {
+						const blog = id.endsWith("/features/blog/source.ts");
+						if (!blog && !id.endsWith("/features/docs/source.ts")) return;
+						const files = blog ? blogFiles : docsFiles;
+						const globs = visibility === "development" ? ["**/*.{md,mdx}"] : files;
+						return code.replace(
+							/\[\s*"__visible_files__"\s*\]/,
+							JSON.stringify(globs.length ? globs : ["__empty__"]),
+						);
+					},
+				},
+			},
 			fumadocsMdx({ globalOptions: { mdxOptions: { rehypeCodeOptions: codeColors } } }),
 			tanstackStart({
 				// Static output, because the docs are documents. Automatic discovery
@@ -187,6 +212,8 @@ export default defineConfig(({ mode }) => {
 				// like every page does.
 				pages: [
 					{ path: "/api/search" },
+					{ path: "/rss.xml" },
+					{ path: "/blog" },
 					{ path: "/sitemap.xml" },
 					{ path: "/robots.txt" },
 					{ path: "/llms.txt" },
@@ -200,6 +227,9 @@ export default defineConfig(({ mode }) => {
 				],
 			}),
 			nitro({
+				...(localPreview
+					? { buildDir: ".drafts/nitro", output: { dir: ".drafts/output" } }
+					: {}),
 				vercel: {
 					config: {
 						version: 3,

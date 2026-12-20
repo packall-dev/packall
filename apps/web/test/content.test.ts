@@ -1,0 +1,44 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { it, expect } from "vitest";
+
+import { visibleFiles, contentMode } from "../scripts/content";
+
+it("selects MDX imports before compilation, including when every post is a draft", ({
+	onTestFinished,
+}) => {
+	const dir = mkdtempSync(join(tmpdir(), "packall-posts-"));
+	onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+	const draft = join(dir, "draft.mdx");
+	writeFileSync(draft, "---\r\ndraft: true\r\n---\r\nBody");
+	writeFileSync(join(dir, "picture.svg"), "<svg/>");
+	expect(visibleFiles(dir, false)).toEqual([]);
+	expect(visibleFiles(dir, true)).toEqual(["draft.mdx"]);
+	writeFileSync(join(dir, "control.mdx"), "---\ntitle: Control\n---\n");
+	expect(visibleFiles(dir, false)).toEqual(["control.mdx"]);
+	writeFileSync(draft, "---\ndraft: false\n---\n");
+	expect(visibleFiles(dir, false).toSorted()).toEqual(["control.mdx", "draft.mdx"]);
+	writeFileSync(draft, '---\ndraft: "false"\n---\n');
+	expect(() => visibleFiles(dir, false)).toThrow(/boolean/);
+});
+
+it("keeps deployed builds and ordinary previews public", () => {
+	const development = { mode: "development", command: "serve" } as const;
+	const local = { mode: "local-drafts", command: "build" } as const;
+	expect(contentMode(development, {})).toBe("development");
+	expect(contentMode({ ...development, isPreview: true }, {})).toBe("public");
+	expect(contentMode({ ...development, command: "build" }, {})).toBe("public");
+	expect(contentMode(local, {})).toBe("draft-preview");
+	for (const env of [
+		{ VERCEL_ENV: "preview" },
+		{ VERCEL_TARGET_ENV: "production" },
+		{ VERCEL: "1" },
+		{ CI: "true" },
+		{ NITRO_PRESET: "vercel" },
+	]) {
+		expect(contentMode(development, env)).toBe("public");
+		expect(() => contentMode(local, env)).toThrow("local only");
+	}
+});

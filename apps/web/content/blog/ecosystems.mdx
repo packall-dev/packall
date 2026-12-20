@@ -1,0 +1,59 @@
+---
+title: Bundle npm and Python packages together
+description: Build a single directory for a JavaScript app and its Python tools, then install from it offline.
+author: packall maintainers
+date: "2026-12-20"
+draft: true
+---
+
+A frontend and its Python build tools can now cross the air gap in one directory.
+
+On the connected machine, install `@packall/cli` for the combined command.
+For just one ecosystem, `@packall/npm` provides `npmb` and `@packall/pypi` provides `pypib`.
+
+## Start with one Python package
+
+```bash
+pypib idna==3.10 --python 3.12 --layout dir --out ./python-bundle
+```
+
+The directory contains a Simple index for pip. Use `--python` for the interpreter
+on the receiving machine. For native wheels, add a target such as
+`--platform linux-x64`. Above 250 MB of platform-specific files, packall asks
+which platforms to keep or warns in unattended runs. An explicit positive
+`--platform-threshold` makes the limit binding.
+See [wheel selection and limits](/docs/guides/versions-and-platforms).
+
+PyPI is experimental. Check the selected files and try the install on your target
+before depending on it in CI. `pypib` prints a notice. In `packall`, acknowledge
+the warning with `--experimental pypi`. Teams can require that acknowledgement
+with `--experimental-policy deny`. Graduation waits for the remaining Python
+features, no open PyPI correctness bugs and several weeks of use.
+
+## Take both ecosystems across
+
+```bash
+packall --experimental pypi ms@2.1.3 pypi:idna==3.10 --pypi:python 3.12 --layout dir --out ./mixed
+```
+
+The host now routes each `<ecosystem>:<spec>` to its own plugin. Unprefixed
+specs default to npm. With `--ecosystem pypi`, write `npm:ms@2.1.3` and
+`idna==3.10` instead. [File inputs](/docs/guides/from-a-file) include
+`package-lock.json`, `npm-shrinkwrap.json`, `pnpm-lock.yaml`, `bun.lock`,
+`uv.lock` and `pylock.toml`.
+
+Copy the whole directory. Follow `IMPORT.md` to upload the tarballs under
+`mixed/npm/` to your internal registry and point pip at `mixed/pypi/simple/`.
+The [import guide](/docs/guides/importing) includes commands for both.
+
+## Upgrading existing jobs
+
+Move spec lists from `--file` to `--spec-file`, use `--registry npm:all=URL`
+to override scoped registries and move Node 20 jobs to Node 22.22.2 or a supported newer line. Replace `@packall/registry-npm`
+with `@packall/npm` and install that package for `npmb`.
+
+For integrations, look up ecosystem-qualified keys, iterate `dists`, implement
+per-file registry downloads and metadata, and use the host factory for custom
+commands. Manifest readers must now walk `files[]` for every package.
+The [migration guide from 0.6.2](/docs/guides/migrate-from-0-6-2)
+maps the fields and shows the code changes.
