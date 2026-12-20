@@ -233,11 +233,16 @@ export const resolveLocked = (lockfile: LockedTree, options: LockedResolveOption
 /* Roots                                                                      */
 /* -------------------------------------------------------------------------- */
 
+const missingOptionalSnapshot = (lock: LockedTree, edge: LockedEdge) =>
+	edge.optional && edge.snapshot !== undefined && !lock.snapshots?.has(edge.snapshot);
+
 /** Which of the project's direct dependencies this run should bundle. */
 const selectRoots = (lock: LockedTree, options: LockedResolveOptions): ReadonlyArray<LockedRoot> =>
 	lock.roots
-		.filter((root) =>
-			options.ecosystems.default.followsEdge(root, LOCKED_FEATURES, LOCKED_ENVIRONMENT),
+		.filter(
+			(root) =>
+				!missingOptionalSnapshot(lock, root) &&
+				options.ecosystems.default.followsEdge(root, LOCKED_FEATURES, LOCKED_ENVIRONMENT),
 		)
 		// Sorted so the artifact order is a property of the dependency set rather
 		// than of which manager wrote the file.
@@ -351,9 +356,9 @@ const reachableKeys = (
 	while (queue.length > 0) {
 		const pin = queue.pop();
 		if (pin === undefined) continue;
-		// A required edge can follow an optional visit to the same missing snapshot.
-		if (pin.snapshot !== undefined && !pin.optional && !lock.snapshots?.has(pin.snapshot)) {
-			missingSnapshots.add(pin.snapshot);
+		if (pin.snapshot !== undefined && !lock.snapshots?.has(pin.snapshot)) {
+			if (!pin.optional) missingSnapshots.add(pin.snapshot);
+			continue;
 		}
 		reachable.add(lockedKey(pin.name, pin.version));
 
@@ -546,6 +551,7 @@ const walkLocked = (input: {
 		const from = formatPackage(pkg, ecosystems);
 
 		for (const edge of dependenciesOf(next.pin)) {
+			if (missingOptionalSnapshot(input.lock, edge)) continue;
 			if (!ecosystem.followsEdge(edge, LOCKED_FEATURES, LOCKED_ENVIRONMENT)) continue;
 
 			const target = lockedKey(edge.name, edge.version);

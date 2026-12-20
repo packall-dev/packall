@@ -7,6 +7,7 @@ const optionalText = Schema.optional(Schema.String);
 const edge = {
 	name: Schema.String,
 	version: Schema.String,
+	snapshot: optionalText,
 	requirement: Schema.String,
 	optional: Schema.Boolean,
 	label: Schema.String,
@@ -25,6 +26,7 @@ const treeSchema: Schema.Schema<LockedTree> = Schema.Struct({
 	path: Schema.String,
 	importer: optionalText,
 	packages: Schema.ReadonlyMap(Schema.String, lockedPackage),
+	snapshots: Schema.optional(Schema.ReadonlyMap(Schema.String, Schema.Array(lockedEdge))),
 	roots: Schema.Array(Schema.Struct({ ...edge, specifier: optionalText })),
 	warnings: Schema.Array(Schema.String),
 	incomplete: Schema.Array(Schema.String),

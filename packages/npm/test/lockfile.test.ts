@@ -260,12 +260,13 @@ snapshots:
   tool@2.0.0: {}
 `;
 
-const resolvePnpm = (selected: LockedTree) => {
+const resolvePnpm = (selected: LockedTree, lookups: string[] = []) => {
 	const registry = Layer.succeed(Registry)({
 		kind: "npm",
 		candidates: () => ["https://registry.test/"],
 		preflight: Effect.void,
 		packument: (name) => {
+			lookups.push(name);
 			const dist = (version: string) => ({
 				tarball: `https://registry.test/${name}-${version}.tgz`,
 			});
@@ -350,12 +351,39 @@ describe("parseLockfile — pnpm", () => {
 		expect(roots(tree)).toContain("dev:tool@2.0.0");
 	});
 
-	it("rejects a required missing snapshot even when another peer pins the version", async () => {
-		await expect(resolvePnpm(partialPnpm("dependencies", ""))).rejects.toMatchObject({
-			_tag: "LockfileIncompleteError",
-			missing: ["adapter@1.0.0(host@1.0.0)"],
-		});
-	});
+	it.each(["", "snapshots: null", "snapshots: []"])(
+		"rejects v9 metadata without a valid snapshot map (%s)",
+		async (section) => {
+			const lock = parseLockfile(
+				"pnpm-lock.yaml",
+				`lockfileVersion: '9.0'
+importers:
+  .:
+    dependencies: {wrapper: 1.0.0}
+packages:
+  wrapper@1.0.0: {}
+  child@1.0.0: {}
+${section}
+`,
+			);
+			const lookups: string[] = [];
+			await expect(resolvePnpm(lock, lookups)).rejects.toMatchObject({
+				_tag: "LockfileIncompleteError",
+				missing: ["wrapper@1.0.0"],
+			});
+			expect(lookups).toEqual([]);
+		},
+	);
+
+	it.each(["", "adapter@1.0.0(host@1.0.0): null"])(
+		"rejects a missing or malformed required snapshot despite a sibling (%s)",
+		async (snapshot) => {
+			await expect(resolvePnpm(partialPnpm("dependencies", snapshot))).rejects.toMatchObject({
+				_tag: "LockfileIncompleteError",
+				missing: ["adapter@1.0.0(host@1.0.0)"],
+			});
+		},
+	);
 
 	it("accepts an empty snapshot and ignores filtered dev roots", async () => {
 		const result = await resolvePnpm(
@@ -364,17 +392,73 @@ describe("parseLockfile — pnpm", () => {
 		expect(result.packages.map((pkg) => pkg.name).toSorted()).toEqual(["adapter", "wrapper"]);
 	});
 
-	it("ignores missing snapshots outside the selected importer", async () => {
-		const result = await resolvePnpm(partialPnpm("dependencies", "", "other"));
-		expect(result.packages.map((pkg) => pkg.name).toSorted()).toEqual(["adapter", "host"]);
+	it.each(["", "adapter@1.0.0(host@1.0.0): null"])(
+		"ignores invalid snapshots outside the selected importer (%s)",
+		async (snapshot) => {
+			const result = await resolvePnpm(partialPnpm("dependencies", snapshot, "other"));
+			expect(result.packages.map((pkg) => pkg.name).toSorted()).toEqual(["adapter", "host"]);
+		},
+	);
+
+	it.each(["", "adapter@1.0.0(host@1.0.0): null"])(
+		"allows an invalid optional snapshot without walking its sibling (%s)",
+		async (snapshot) => {
+			const lookups: string[] = [];
+			const result = await resolvePnpm(
+				partialPnpm("optionalDependencies", snapshot),
+				lookups,
+			);
+			expect(lookups).toEqual(["wrapper"]);
+			expect(result.packages.map((pkg) => pkg.name)).toEqual(["wrapper"]);
+		},
+	);
+
+	it("skips missing optional roots and edges even when another root fetches the version", async () => {
+		const lock = parseLockfile(
+			"pnpm-lock.yaml",
+			`lockfileVersion: '9.0'
+importers:
+  .:
+    dependencies: {wrapper: 1.0.0, adapter: 1.0.0(host@2.0.0)}
+    optionalDependencies: {alias: adapter@1.0.0(host@1.0.0)}
+snapshots:
+  wrapper@1.0.0:
+    optionalDependencies: {adapter: 1.0.0(host@1.0.0)}
+  adapter@1.0.0(host@2.0.0): {}
+`,
+		);
+		const result = await resolvePnpm(lock);
+		expect(result.roots.map((root) => root.closure)).toEqual([
+			["npm:adapter@1.0.0"],
+			["npm:wrapper@1.0.0"],
+		]);
 	});
 
-	it("allows a missing optional snapshot without walking its sibling", async () => {
-		const result = await resolvePnpm(partialPnpm("optionalDependencies", ""));
-		expect(result.packages.map((pkg) => pkg.name)).not.toContain("host");
+	it("expands both snapshots under one root while keeping one copy of the adapter", async () => {
+		const lock = parseLockfile(
+			"pnpm-lock.yaml",
+			`lockfileVersion: '9.0'
+importers:
+  .:
+    dependencies: {wrapper: 1.0.0}
+snapshots:
+  wrapper@1.0.0:
+    dependencies: {first: adapter@1.0.0(host@1.0.0), second: adapter@1.0.0(host@2.0.0)}
+  adapter@1.0.0(host@1.0.0):
+    dependencies: {host: 1.0.0}
+  adapter@1.0.0(host@2.0.0):
+    dependencies: {host: 2.0.0}
+  host@1.0.0: {}
+  host@2.0.0: {}
+`,
+		);
+		const result = await resolvePnpm(lock);
+		expect(result.roots.map((root) => root.closure.toSorted())).toEqual([
+			["npm:adapter@1.0.0", "npm:host@1.0.0", "npm:host@2.0.0", "npm:wrapper@1.0.0"],
+		]);
 	});
 
-	it("follows a v6 peer pin through the slash-prefixed packages map", async () => {
+	it("follows v6 resolved peers and ignores declarations for absent optional peers", async () => {
 		const legacy = parseLockfile(
 			"pnpm-lock.yaml",
 			`lockfileVersion: '6.0'
@@ -382,12 +466,20 @@ dependencies:
   adapter: {version: 1.0.0(host@1.0.0)}
 packages:
   /adapter@1.0.0(host@1.0.0):
-    dependencies: {host: 1.0.0}
-  /host@1.0.0: {}
+    peerDependencies: {host: 1.0.0, extra: 1.0.0}
+    peerDependenciesMeta: {extra: {optional: true}}
+    dependencies: {host: 1.0.0(base@1.0.0)}
+  /host@1.0.0(base@1.0.0):
+    dependencies: {base: 1.0.0}
+  /base@1.0.0: {}
 `,
 		);
 		const result = await resolvePnpm(legacy);
-		expect(result.packages.map((pkg) => pkg.name).toSorted()).toEqual(["adapter", "host"]);
+		expect(result.packages.map((pkg) => pkg.name).toSorted()).toEqual([
+			"adapter",
+			"base",
+			"host",
+		]);
 	});
 
 	it.each([

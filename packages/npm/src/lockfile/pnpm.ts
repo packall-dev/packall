@@ -25,6 +25,13 @@ type PnpmReference = {
 /** pnpm never records peer dependencies against an importer. */
 const ROOT_KINDS = [LockedRootKind.Prod, LockedRootKind.Optional, LockedRootKind.Dev] as const;
 
+const snapshotTable = (root: Record<string, unknown>, version: string) => {
+	if (isRecord(root["snapshots"])) return root["snapshots"];
+	// Before v9, packages held both resolution metadata and the dependency graph.
+	if (Number.parseInt(version, 10) < 9 && isRecord(root["packages"])) return root["packages"];
+	return undefined;
+};
+
 export const parsePnpmLockfile = (
 	path: string,
 	content: string,
@@ -43,20 +50,23 @@ export const parsePnpmLockfile = (
 	const version = String(root["lockfileVersion"] ?? "?");
 	const builder = new TreeBuilder();
 
-	// v9 split the graph in two: `packages` keeps resolution metadata, and
-	// `snapshots` keeps the edges. Before that both lived in `packages`.
-	const packages = isRecord(root["packages"]) ? root["packages"] : {};
-	const snapshots = isRecord(root["snapshots"]) ? root["snapshots"] : packages;
+	const snapshots = snapshotTable(root, version);
+	const pins = snapshots ?? (isRecord(root["packages"]) ? root["packages"] : {});
 
 	const graph = new Map<string, ReadonlyArray<LockedEdge<NpmEdgeMetadata>>>();
-	for (const [key, raw] of Object.entries(snapshots)) {
+	for (const [key, raw] of Object.entries(pins)) {
 		const parsed = parsePnpmKey(key);
 		if (parsed === null) {
 			const described = describeKey(key);
 			if (described !== null) builder.skip(described.name, described.spec, described.reason);
 			continue;
 		}
-		const dependencies = edgesOf(builder, parsed, isRecord(raw) ? raw : {});
+		// Keep the version, but let the walk report a gap only if a required edge reaches it.
+		if (snapshots === undefined || !isRecord(raw)) {
+			builder.add({ ...parsed, dependencies: [] });
+			continue;
+		}
+		const dependencies = edgesOf(builder, parsed, raw);
 		graph.set(snapshotKey(parsed, key), dependencies);
 		builder.add({ ...parsed, dependencies });
 	}
@@ -98,9 +108,9 @@ const edgesOf = (
 		}
 	};
 
+	// v6 records resolved peers in dependencies. peerDependencies only declares ranges.
 	add(fieldByRootKind[LockedRootKind.Prod], EdgeKind.Prod);
 	add(fieldByRootKind[LockedRootKind.Optional], EdgeKind.Optional);
-	add(fieldByRootKind[LockedRootKind.Peer], EdgeKind.Peer);
 
 	return edges;
 };
