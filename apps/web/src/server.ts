@@ -1,5 +1,6 @@
 import handler, { createServerEntry } from "@tanstack/react-start/server-entry";
 
+import { posts } from "@/features/blog";
 import { docsLlms } from "@/features/docs/agent-files";
 import { docsRepresentation } from "@/features/docs/markdown";
 import { markdownPath, pageOfMarkdownPath } from "@/lib/markdown";
@@ -35,6 +36,11 @@ async function represent(url: URL): Promise<Representation> {
 	const pathname = url.pathname.replace(/\/+$/, "") || "/";
 	if (pathname === "/") return { kind: "markdown", body: await landingMarkdown() };
 	if (pathname === "/docs" || pathname.startsWith("/docs/")) return docsRepresentation(url);
+	if (pathname.startsWith("/blog/")) {
+		return posts.getPages().some((post) => post.url === pathname)
+			? { kind: "html-only" }
+			: { kind: "missing" };
+	}
 	return matchedRoute(pathname) ? { kind: "html-only" } : { kind: "missing" };
 }
 

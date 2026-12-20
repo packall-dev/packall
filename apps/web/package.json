@@ -62,6 +62,7 @@
 		"@vitejs/plugin-react": "^6.0.5",
 		"babel-plugin-react-compiler": "^1.0.0",
 		"env.style": "^1.0.1",
+		"happy-dom": "^21.0.4",
 		"tailwindcss": "^4.3.3",
 		"takumi-js": "^2.13.5",
 		"tsx": "^4.23.13",

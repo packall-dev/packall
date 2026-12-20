@@ -19,9 +19,11 @@ pypib idna==3.10 --python 3.12 --layout dir --out ./python-bundle
 
 The directory contains a Simple index for pip. Use `--python` for the interpreter
 on the receiving machine. For native wheels, add a target such as
-`--platform linux-x64`. Above 250 MB of platform-specific files, packall asks
-which platforms to keep or warns in unattended runs. An explicit positive
-`--platform-threshold` makes the limit binding.
+`--platform linux-x64`. Without an explicit `--platform`, the default 250 MB
+threshold for platform-specific files prompts you to choose platforms or
+warns in unattended runs. A positive `--platform-threshold` applies even
+with a platform selected. The run stops only when known bytes exceed that
+limit. If only the upper bounds exceed it, packall warns.
 See [wheel selection and limits](/docs/guides/versions-and-platforms).
 
 PyPI is experimental. Check the selected files and try the install on your target

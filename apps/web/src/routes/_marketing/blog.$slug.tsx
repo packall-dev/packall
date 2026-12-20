@@ -4,7 +4,6 @@ import { createServerFn } from "@tanstack/react-start";
 import { ProsePage } from "@/design/prose";
 import { blog, blogHead, summaries } from "@/features/blog";
 import { useMDXComponents } from "@/features/docs";
-import { NotFoundPage } from "@/pages/not-found";
 
 const getPost = createServerFn({ method: "GET" })
 	.validator((slug: string) => slug)
@@ -23,7 +22,6 @@ export const Route = createFileRoute("/_marketing/blog/$slug")({
 	head: ({ loaderData }) =>
 		loaderData ? blogHead(loaderData.title, loaderData.description, loaderData.url) : {},
 	component: BlogPost,
-	notFoundComponent: NotFoundPage,
 });
 
 function BlogPost() {

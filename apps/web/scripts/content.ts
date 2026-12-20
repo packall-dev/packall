@@ -40,6 +40,14 @@ export function visibleFiles(dir: string, includeDrafts: boolean) {
 
 type ContentMode = ReturnType<typeof contentMode>;
 
+export function contentSources(docs: string[], blog: string[], mode: ContentMode) {
+	if (mode === "development") return '@source "../../content";';
+	return [
+		...docs.map((file) => `@source "../../content/docs/${file}";`),
+		...blog.map((file) => `@source "../../content/blog/${file}";`),
+	].join("\n");
+}
+
 export function contentOutput(mode: ContentMode) {
 	if (mode !== "draft-preview") return { vite: {}, nitro: {} };
 	return {

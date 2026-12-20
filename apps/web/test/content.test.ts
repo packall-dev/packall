@@ -4,7 +4,13 @@ import { join } from "node:path";
 
 import { it, expect } from "vitest";
 
-import { visibleFiles, contentMode, contentOutput, collectionGlobs } from "../scripts/content";
+import {
+	visibleFiles,
+	contentMode,
+	contentOutput,
+	collectionGlobs,
+	contentSources,
+} from "../scripts/content";
 
 it("selects MDX imports before compilation, including when every post is a draft", ({
 	onTestFinished,
@@ -18,6 +24,9 @@ it("selects MDX imports before compilation, including when every post is a draft
 	expect(visibleFiles(dir, true)).toEqual(["draft.mdx"]);
 	writeFileSync(join(dir, "control.mdx"), "---\ntitle: Control\n---\n");
 	expect(visibleFiles(dir, false)).toEqual(["control.mdx"]);
+	expect(contentSources(visibleFiles(dir, false), [], "public")).toBe(
+		'@source "../../content/docs/control.mdx";',
+	);
 	writeFileSync(draft, "---\ndraft: false\n---\n");
 	expect(visibleFiles(dir, false).toSorted()).toEqual(["control.mdx", "draft.mdx"]);
 	writeFileSync(draft, '---\ndraft: "false"\n---\n');

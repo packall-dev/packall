@@ -10,7 +10,13 @@ import { fumadocsMdx } from "fumadocs-mdx/vite";
 import { nitro } from "nitro/vite";
 import { defineConfig, loadEnv } from "vite";
 
-import { visibleFiles, contentMode, contentOutput, collectionGlobs } from "./scripts/content.ts";
+import {
+	visibleFiles,
+	contentMode,
+	contentOutput,
+	collectionGlobs,
+	contentSources,
+} from "./scripts/content.ts";
 import { analyticsDeployment } from "./src/configs/analytics-deployment.ts";
 import { codeColors } from "./src/configs/code-colors.config.ts";
 import { previewDeployment } from "./src/configs/preview-deployment.ts";
@@ -171,16 +177,23 @@ export default defineConfig((config) => {
 			"import.meta.env.VITE_TINTED_ICON_HREF": JSON.stringify(tinted ? tintedIconHref : ""),
 		},
 		plugins: [
-			// Fumadocs needs literal globs before it generates either the client or server imports.
+			// Tailwind scans files independently of Fumadocs. Both need the same
+			// allowlist before either generates CSS or MDX imports.
 			{
 				name: "visible-content",
 				enforce: "pre",
 				transform: {
+					filter: {
+						id: /\/src\/(?:features\/(?:blog|docs)\/source\.ts|styles\/app\.css)(?:\?|$)/,
+					},
 					order: "pre",
 					handler(code, id) {
-						const blog = id.endsWith("/features/blog/source.ts");
-						if (!blog && !id.endsWith("/features/docs/source.ts")) return;
-						const files = blog ? blogFiles : docsFiles;
+						if (id.includes("/src/styles/app.css")) {
+							// Vite also passes the JavaScript wrapper for the ?url import.
+							if (!code.includes('@import "tailwindcss"')) return;
+							return `${code}\n${contentSources(docsFiles, blogFiles, visibility)}`;
+						}
+						const files = id.includes("/features/blog/") ? blogFiles : docsFiles;
 						return collectionGlobs(code, files, visibility);
 					},
 				},

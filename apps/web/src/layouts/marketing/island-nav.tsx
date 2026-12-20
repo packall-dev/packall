@@ -50,6 +50,10 @@ export function IslandNav() {
 		setIsOpen((wasOpen) => !wasOpen);
 	}
 
+	function handleClose() {
+		setIsOpen(false);
+	}
+
 	return (
 		<>
 			{/*
@@ -170,6 +174,7 @@ export function IslandNav() {
 							params={"splat" in destination ? { _splat: destination.splat } : {}}
 							tabIndex={isOpen ? 0 : -1}
 							to={"splat" in destination ? "/docs/$" : "/blog"}
+							onClick={handleClose}
 						>
 							{destination.label}
 						</Link>
@@ -184,7 +189,7 @@ export function IslandNav() {
 						rel={"noreferrer"}
 						tabIndex={isOpen ? 0 : -1}
 						target={"_blank"}
-						onClick={handleToggle}
+						onClick={handleClose}
 					>
 						GitHub
 					</a>

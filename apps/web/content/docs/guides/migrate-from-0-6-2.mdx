@@ -9,9 +9,24 @@ draft: true
 ### Move lists to --spec-file
 
 Replace `--file approved.txt` with `--spec-file approved.txt`. Keep `--file` for project
-files and locks. A PyPI requirements file still belongs under `--file`. A list can
+files and locks. Since npm is the default, use `pypib --file requirements.txt`
+for a Python requirements file. A list can
 mix `npm:ms@2.1.3` and `pypi:requests==2.32.3`, one per line.
 See [file formats](/docs/guides/from-a-file).
+
+### Disambiguate package names
+
+The first positional argument can select a subcommand. To fetch a package
+named `pack`, `plugin` or `config`, put it after `--`, as in `packall -- plugin`.
+
+### Update scripts that capture output or check exit codes
+
+Text mode writes each new or replaced artifact path to stdout, even with
+`--quiet`. Redirect stdout if you need silence. Dry runs and kept files
+produce no path lines. Keep `--json` for structured output.
+
+Handle an invalid spec as exit code 2 (invalid input), previously 1.
+Reserve code 1 for a run that starts and fails.
 
 ### Route each registry
 
@@ -81,6 +96,63 @@ const pkg = indexPackages(resolution).get(key);
 if (pkg) console.log(pkg.ecosystem, pkg.name, pkg.version);
 ```
 
+#### Constructing a package manifest
+
+If you build a manifest yourself, move dependency maps into `edges` and
+platform constraints into `metadata`. For example, given a tarball URL
+and its registry-supplied SHA-512 digest in base64, an npm backend used
+to return this object.
+
+```ts
+// Before
+import type { PackageManifest } from "@packall/core";
+
+const manifest: PackageManifest = {
+	name: "widget",
+	version: "1.0.0",
+	dependencies: { ms: "^2.1.3" },
+	os: ["linux"],
+	dist: { tarball, integrity: `sha512-${digest}` },
+};
+```
+
+Supply a nonempty `dists` array. Give each file its registry filename and
+an array of checksums. Keep the algorithm separate from the digest.
+
+```ts
+// After
+import { HashEncoding, type PackageManifest } from "@packall/core";
+import { EdgeKind, type NpmConstraints, type NpmEdgeMetadata } from "@packall/npm";
+
+const manifest: PackageManifest<NpmEdgeMetadata, NpmConstraints> = {
+	name: "widget",
+	version: "1.0.0",
+	edges: [
+		{
+			name: "ms",
+			requirement: "^2.1.3",
+			optional: false,
+			label: EdgeKind.Prod,
+			metadata: { kind: EdgeKind.Prod },
+		},
+	],
+	metadata: { os: ["linux"] },
+	dists: [
+		{
+			tarball,
+			filename: "widget-1.0.0.tgz",
+			hashes: [{ algorithm: "sha512", digest, encoding: HashEncoding.Base64 }],
+		},
+	],
+};
+```
+
+Use `edges: []` for a package without dependencies and `metadata: {}` for
+an unconstrained npm package. Use `hashes: []` when the registry supplies
+no checksum. Omit a version from the packument if it has no files.
+
+#### Implementing Registry.Service
+
 A version can have multiple files. npm supplies exactly one. Pass each
 `PackageDist` and the selected registry URL to your backend. For a backend
 that already knows all dependencies from the version, reuse its edges.
@@ -130,8 +202,30 @@ const backend = layerRegistries({
 });
 ```
 
-Move npm-specific helpers such as `parseInputFile` from `@packall/core` to
-`@packall/npm` too.
+### Parsing files
+
+Move the npm parser to `@packall/npm` and pass its options explicitly.
+Use `parseSpecFile` for lists. The core file reader now needs the ecosystem
+router, an options object and both `FileSystem` and `Path` services.
+
+```ts
+// Before
+import { parseInputFile, readInputFile } from "@packall/core";
+
+const project = parseInputFile(path, content);
+const list = parseInputFile("approved.txt", specs);
+const read = readInputFile(path);
+```
+
+```ts
+// After
+import { parseSpecFile, readInputFile } from "@packall/core";
+import { parseInputFile } from "@packall/npm";
+
+const project = parseInputFile(path, content, { includeDev: true });
+const list = parseSpecFile("approved.txt", specs, ecosystems);
+const read = readInputFile(path, ecosystems, {});
+```
 
 ### @packall/cli
 
@@ -172,6 +266,27 @@ import { layerNpmrc } from "@packall/npm/node";
 ```
 
 ## Reading bundle-manifest.json after import
+
+If you call `buildManifest`, pass a map of registry URLs by ecosystem.
+For each package key, supply one byte count per file in `dists` order.
+
+```ts
+// Before
+buildManifest({
+	...input,
+	registry: { kind: "npm", url },
+	sizes: new Map([["ms@2.1.3", bytes]]),
+});
+```
+
+```ts
+// After
+buildManifest({
+	...input,
+	registries: new Map([["npm", url]]),
+	sizes: new Map([[packageKey("npm", "ms", "2.1.3"), [bytes]]]),
+});
+```
 
 Branch on `manifestVersion` before reading an archive. Every new bundle uses
 version 2, including npm-only runs. Keep the v1 reader for existing archives.

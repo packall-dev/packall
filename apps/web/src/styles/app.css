@@ -1,4 +1,4 @@
-@import "tailwindcss";
+@import "tailwindcss" source("../");
 @import "fumadocs-ui/css/neutral.css";
 @import "fumadocs-ui/css/preset.css";
 
@@ -7,9 +7,6 @@
 /* Keyframes and the `data-*` variants the shadcn components are written against. */
 @import "shadcn/tailwind.css";
 @import "tw-animate-css";
-
-@source not "../../content/blog";
-@source not "../../.drafts";
 
 @custom-variant dark (&:is(.dark *));
 
