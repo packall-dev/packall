@@ -1,6 +1,6 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 
 import { it, expect } from "vitest";
 
@@ -31,6 +31,24 @@ it("selects MDX imports before compilation, including when every post is a draft
 	expect(visibleFiles(dir, false).toSorted()).toEqual(["control.mdx", "draft.mdx"]);
 	writeFileSync(draft, '---\ndraft: "false"\n---\n');
 	expect(() => visibleFiles(dir, false)).toThrow(/boolean/);
+});
+
+it("only converts native path separators in visible files", ({ onTestFinished }) => {
+	const dir = mkdtempSync(join(tmpdir(), "packall-paths-"));
+	onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+	mkdirSync(join(dir, "nested"));
+	writeFileSync(join(dir, "nested", "draft.mdx"), "---\ndraft: true\n---\n");
+	writeFileSync(join(dir, "nested", "post.mdx"), "Published");
+	expect(visibleFiles(dir, false)).toEqual(["nested/post.mdx"]);
+});
+
+it.skipIf(sep !== "/")("rejects a literal backslash that aliases a draft", ({ onTestFinished }) => {
+	const dir = mkdtempSync(join(tmpdir(), "packall-paths-"));
+	onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+	mkdirSync(join(dir, "nested"));
+	writeFileSync(join(dir, "nested", "draft.mdx"), "---\ndraft: true\n---\n");
+	writeFileSync(join(dir, "nested\\draft.mdx"), "Published");
+	expect(() => visibleFiles(dir, false)).toThrow("Unsupported content path");
 });
 
 it("keeps deployed builds and ordinary previews public", () => {

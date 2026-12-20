@@ -1,5 +1,5 @@
 import { readFileSync, readdirSync } from "node:fs";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 
 import { frontmatter } from "fumadocs-core/content/md/frontmatter";
 import type { ConfigEnv } from "vite";
@@ -30,7 +30,7 @@ export function visibleFiles(dir: string, includeDrafts: boolean) {
 				!visibility.parse(frontmatter(readFileSync(join(dir, file), "utf8")).data).draft,
 		)
 		.map((file) => {
-			const path = file.replaceAll("\\", "/");
+			const path = file.replaceAll(sep, "/");
 			// Fumadocs passes these names to import.meta.glob. A wildcard could pull in an excluded sibling.
 			if (!/^[a-zA-Z0-9_./-]+$/.test(path))
 				throw new Error(`Unsupported content path: ${path}`);

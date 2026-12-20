@@ -117,14 +117,21 @@ const manifest: PackageManifest = {
 ```
 
 Supply a nonempty `dists` array. Give each file its registry filename and
-an array of checksums. Keep the algorithm separate from the digest.
+an array of checksums. Keep the registry's `integrity` string for
+`bundle-manifest.json` and use `distHashes` to derive the download checksums.
 
 ```ts
 // After
-import { HashEncoding, type PackageManifest } from "@packall/core";
-import { EdgeKind, type NpmConstraints, type NpmEdgeMetadata } from "@packall/npm";
+import { EdgeKind, distHashes, type NpmManifest } from "@packall/npm";
 
-const manifest: PackageManifest<NpmEdgeMetadata, NpmConstraints> = {
+const integrity = `sha512-${digest}`;
+const dist = {
+	tarball,
+	filename: "widget-1.0.0.tgz",
+	integrity,
+	hashes: distHashes({ integrity }),
+};
+const manifest: NpmManifest = {
 	name: "widget",
 	version: "1.0.0",
 	edges: [
@@ -137,13 +144,7 @@ const manifest: PackageManifest<NpmEdgeMetadata, NpmConstraints> = {
 		},
 	],
 	metadata: { os: ["linux"] },
-	dists: [
-		{
-			tarball,
-			filename: "widget-1.0.0.tgz",
-			hashes: [{ algorithm: "sha512", digest, encoding: HashEncoding.Base64 }],
-		},
-	],
+	dists: [dist],
 };
 ```
 
