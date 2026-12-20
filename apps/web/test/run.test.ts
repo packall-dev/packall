@@ -315,6 +315,201 @@ it("opens the wizard in a phone-width terminal and erases wrapped prompts", asyn
 	expect.soft(result.hasRun).toBe(false);
 });
 
+it("rejects an invalid Spec count in the web wizard, retries cleanly, and completes a dry run without a second Spec count", async () => {
+	respond = registry(1_000);
+	const fileSystem = new InMemoryFs();
+	await fileSystem.mkdir(HOME, { recursive: true });
+	let stderr = "";
+	let stdout = "";
+	let activeSink:
+		| { readonly key: (key: ReturnType<typeof decodeKeys>[number]) => void }
+		| undefined;
+	const seen: Array<string> = [];
+	let lastQuestion = "";
+	let sentInvalid = false;
+	let retried = false;
+	const send = (text: string) => {
+		if (activeSink === undefined) return;
+		for (const key of decodeKeys(text)) activeSink.key(key);
+	};
+	const answers = new Map<string, string>([
+		["Spec (--spec)", "tiny\r"],
+		["Set Dry run (--dry-run)?", "y"],
+		["Dry run (--dry-run)", "y"],
+	]);
+	const answerFor = (q: string, clean: string): string | undefined => {
+		if (q.includes("Spec (--spec) count")) {
+			if (!sentInvalid) {
+				sentInvalid = true;
+				return "is-number@7.0.0\r";
+			}
+			if (!retried && clean.includes("Enter a whole number")) {
+				retried = true;
+				return "1\r";
+			}
+			return undefined;
+		}
+		for (const [needle, reply] of answers) {
+			if (!q.includes(needle)) continue;
+			answers.delete(needle);
+			return reply;
+		}
+		return q.includes("Spec (--spec)") ? undefined : "\r";
+	};
+
+	const result = await run({
+		command: bundleCommand,
+		args: ["--wizard"],
+		fileSystem,
+		cwd: HOME,
+		columns: 80,
+		rows: 24,
+		input: {
+			acquire: (sink) => {
+				activeSink = sink;
+				return () => {
+					if (activeSink === sink) activeSink = undefined;
+				};
+			},
+		},
+		write: (text) => {
+			stderr += text;
+			// oxlint-disable-next-line no-control-regex -- Strip ANSI CSI sequences when matching rendered prompt questions.
+			const clean = text.replaceAll(/\u001b\[[0-9;?]*[A-Za-z]/g, "");
+			const lines = clean.split(/\r?\n/).filter((line) => line.trim().startsWith("?"));
+			const q = lines.at(-1)?.trim();
+			if (q === undefined) return;
+			if (q === lastQuestion && !clean.includes("Enter a whole number")) return;
+			lastQuestion = q;
+			seen.push(q);
+			const reply = answerFor(q, clean);
+			if (reply !== undefined) send(reply);
+		},
+		writeOut: (text) => void (stdout += text),
+	});
+
+	// oxlint-disable-next-line no-control-regex -- Strip ANSI CSI sequences when asserting plain prompt output.
+	const plain = stderr.replaceAll(/\u001b\[[0-9;?]*[A-Za-z]/g, "");
+	expect.soft(result.exitCode).toBe(0);
+	expect.soft(result.hasRun).toBe(true);
+	expect.soft(retried).toBe(true);
+	expect.soft(stdout).toBe("");
+	expect.soft(plain).toContain("Enter a whole number 0 or greater");
+	expect.soft(plain).toContain("$ packall pack --spec tiny --dry-run true");
+	expect.soft(plain).toContain("Dry run — nothing downloaded");
+	expect.soft(seen.some((q) => /^\?\s+Spec count\b/.test(q))).toBe(false);
+});
+
+it("cancels the web wizard on Ctrl+C after an invalid count and skips already-supplied specs", async () => {
+	const runCancel = async () => {
+		let stderr = "";
+		let activeSink:
+			| { readonly key: (key: ReturnType<typeof decodeKeys>[number]) => void }
+			| undefined;
+		let lastQuestion = "";
+		let sentInvalid = false;
+		const send = (text: string) => {
+			if (activeSink === undefined) return;
+			for (const key of decodeKeys(text)) activeSink.key(key);
+		};
+		const result = await run({
+			command: bundleCommand,
+			args: ["--wizard"],
+			fileSystem: new InMemoryFs(),
+			cwd: HOME,
+			columns: 80,
+			rows: 24,
+			input: {
+				acquire: (sink) => {
+					activeSink = sink;
+					return () => {
+						if (activeSink === sink) activeSink = undefined;
+					};
+				},
+			},
+			write: (text) => {
+				stderr += text;
+				// oxlint-disable-next-line no-control-regex -- Strip ANSI CSI sequences when matching prompt output.
+				const clean = text.replaceAll(/\u001b\[[0-9;?]*[A-Za-z]/g, "");
+				const lines = clean.split(/\r?\n/).filter((line) => line.trim().startsWith("?"));
+				const q = lines.at(-1)?.trim();
+				if (q === undefined) return;
+				if (q === lastQuestion && !clean.includes("Enter a whole number")) return;
+				lastQuestion = q;
+				if (q.includes("Spec (--spec) count")) {
+					if (!sentInvalid) {
+						sentInvalid = true;
+						send("is-number@7.0.0\r");
+					} else if (clean.includes("Enter a whole number")) {
+						send("\u0003");
+					}
+					return;
+				}
+				send("\r");
+			},
+			writeOut: () => {},
+		});
+		return { result, stderr };
+	};
+
+	const cancelled = await runCancel();
+	expect.soft(cancelled.result.exitCode).toBe(130);
+	expect.soft(cancelled.result.hasRun).toBe(false);
+	expect.soft(cancelled.stderr).toContain("Enter a whole number 0 or greater");
+	expect.soft(cancelled.stderr).toContain("Input ended");
+
+	let suppliedStderr = "";
+	const supplied = await run({
+		command: bundleCommand,
+		args: ["tiny", "--wizard"],
+		fileSystem: new InMemoryFs(),
+		cwd: HOME,
+		columns: 80,
+		rows: 24,
+		input: {
+			acquire: (sink) => {
+				const keys = suppliedStderr.includes("Command ready") ? "\t\r" : "\r";
+				for (const key of decodeKeys(keys)) sink.key(key);
+				return () => {};
+			},
+		},
+		write: (text) => void (suppliedStderr += text),
+		writeOut: () => {},
+	});
+	expect.soft(supplied.exitCode).toBe(0);
+	expect.soft(supplied.hasRun).toBe(false);
+	expect.soft(suppliedStderr).not.toContain("Spec (--spec) count");
+	expect.soft(suppliedStderr).not.toContain("Spec count");
+	expect.soft(suppliedStderr).toContain("$ packall pack tiny");
+});
+
+it("renders parse error diagnostics once on stderr when a confirmed web wizard run fails validation", async () => {
+	let stderr = "";
+	let stdout = "";
+	const result = await run({
+		command: bundleCommand,
+		args: ["--wizard", "--file", "nonexistent-yl266"],
+		fileSystem: new InMemoryFs(),
+		cwd: HOME,
+		columns: 80,
+		rows: 24,
+		input: {
+			acquire: (sink) => {
+				for (const key of decodeKeys("\r")) sink.key(key);
+				return () => {};
+			},
+		},
+		write: (text) => void (stderr += text),
+		writeOut: (text) => void (stdout += text),
+	});
+	expect.soft(result.exitCode).toBe(2);
+	expect.soft(result.hasRun).toBe(false);
+	expect.soft(stdout).toBe("");
+	expect.soft(count(stderr, "USAGE")).toBe(1);
+	expect.soft(count(stderr, "ERROR")).toBe(1);
+	expect.soft(stderr).toContain("nonexistent-yl266");
+});
+
 it("writes only the failure document when --json excludes the wizard", async () => {
 	const result = await runRefused(["--wizard", "--json"]);
 	expect.soft(result.exitCode).toBe(2);

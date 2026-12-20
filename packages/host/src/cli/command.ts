@@ -40,6 +40,18 @@ const VisibleFlags = Context.Reference<readonly FlagDescriptor[]>("@packall/host
 	defaultValue: () => [],
 });
 
+export type WizardRouting = {
+	readonly default: string;
+	readonly names: ReadonlyMap<string, string>;
+};
+
+export const WizardRouting = Context.Reference<WizardRouting | undefined>(
+	"@packall/host/WizardRouting",
+	{
+		defaultValue: () => undefined,
+	},
+);
+
 /**
  * The visible bundle flags, including qualified plugin settings, in parser order.
  * @since next
@@ -126,6 +138,10 @@ export const makeBundleCommand = <const Input extends BundleCommandInput<unknown
 	);
 	const diagnostics = Command.annotate(FlagDiagnostics, surface.settings.diagnostics);
 	const metadata = Command.annotate(VisibleFlags, descriptors);
+	const routing = Command.annotate(WizardRouting, {
+		default: surface.host.default,
+		names: surface.settings.names,
+	});
 	const version = Command.annotate(ToolVersion, toolVersion);
 	const handle = (parsed: Parsed) => run<RequirementsOf<Input>>(parsed, input, surface);
 	if (input.default === undefined) {
@@ -137,15 +153,21 @@ export const makeBundleCommand = <const Input extends BundleCommandInput<unknown
 				experimentalStrict: false,
 				experimentalPolicy: Option.none(),
 			}),
-		).pipe(describe, diagnostics, metadata, version);
+		).pipe(describe, diagnostics, metadata, routing, version);
 	}
 	const options = { ...mixed, ...flags };
-	const pack = Command.make("pack", options, handle).pipe(describe, diagnostics, metadata);
+	const pack = Command.make("pack", options, handle).pipe(
+		describe,
+		diagnostics,
+		metadata,
+		routing,
+	);
 	const config = configCommand(surface, flags, input);
 	return Command.make(toolName, options, handle).pipe(
 		describe,
 		diagnostics,
 		metadata,
+		routing,
 		version,
 		Command.withSubcommands([pack, discovery(surface.settings, surface.gated), config]),
 	);

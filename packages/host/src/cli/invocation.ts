@@ -1,18 +1,18 @@
-import * as Cause from "effect/Cause";
-import { CliOutput, Command, Prompt } from "effect/cli";
+import { Command, Prompt } from "effect/cli";
 import * as Console from "effect/Console";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
-import * as Exit from "effect/Exit";
 import * as Terminal from "effect/Terminal";
 
 import type { BundleCommand } from "./command.js";
 import { ToolVersion } from "./command.js";
 import { redactCredentials } from "./format.js";
-import { layerPresenter } from "./presenter.js";
+import { layerPresenter, layerPresenterWithWizard } from "./presenter.js";
 import { inputEnded } from "./prompts/choice.js";
 import { unstyled, unstyledWizard } from "./prompts/focus.js";
 import { Tty } from "./tty.js";
+import type { WizardRequest } from "./wizard.js";
+import { runWizard, stripWizardArgs } from "./wizard.js";
 
 // Wizard previews shell-quote arguments containing spaces and escape an
 // apostrophe as '"'"'. Keep each URL together, including spaces in userinfo.
@@ -22,6 +22,59 @@ const redactPreview = (text: string) =>
 		if (word.startsWith("'") && word.endsWith("'"))
 			return "'" + redactCredentials(word.slice(1, -1)) + "'";
 		return redactCredentials(word);
+	});
+
+const isShorthandWizard = <Requirements>(
+	command: BundleCommand<Requirements>,
+	args: ReadonlyArray<string>,
+): boolean =>
+	command.subcommands.length > 0 &&
+	args[0] !== "pack" &&
+	args[0] !== "plugin" &&
+	args[0] !== "config";
+
+const runWizardSession = <Requirements>(
+	command: BundleCommand<Requirements>,
+	args: ReadonlyArray<string>,
+	effectiveArgs: ReadonlyArray<string>,
+	version: string,
+	wizardRequest: WizardRequest,
+	display: Terminal.Terminal,
+) =>
+	Effect.gen(function* () {
+		const theme = yield* Prompt.Theme.pipe(Effect.provide(layerPresenter(args, command)));
+		const wizard = Terminal.make({
+			...display,
+			display: (frame) => display.display(theme.colors ? frame : unstyledWizard(frame)),
+		});
+		const console = yield* Console.Console;
+		const diagnostics: Console.Console = Object.assign(Object.create(console), {
+			log: (...parts: ReadonlyArray<unknown>) => {
+				const text = redactPreview(parts.join(" "));
+				console.error(theme.colors ? text : unstyled(text));
+			},
+		});
+		const result = yield* runWizard(command, {
+			commandPath: wizardRequest.commandPath,
+			args: effectiveArgs,
+			version,
+		}).pipe(
+			Effect.provideService(Terminal.Terminal, wizard),
+			Effect.provideService(Prompt.Theme, { ...theme, colors: true }),
+			Effect.provideService(Console.Console, diagnostics),
+			Effect.catchTag("QuitError", () =>
+				Effect.provideService(inputEnded, Terminal.Terminal, display).pipe(
+					Effect.as(undefined),
+				),
+			),
+		);
+		if (result === undefined || !result.run) return;
+		diagnostics.log();
+		const builtArgs = result.args.slice(1);
+		return yield* Command.runWith(command, { version })(builtArgs).pipe(
+			Effect.provideService(Terminal.Terminal, display),
+			Effect.provide(layerPresenter(builtArgs, command)),
+		);
 	});
 
 /**
@@ -36,65 +89,49 @@ export const runCommand = <Requirements>(
 	Effect.gen(function* () {
 		const tty = yield* Tty;
 		const terminal = yield* Terminal.Terminal;
+		const version = Context.get(command.annotations, ToolVersion);
 		// NodeTerminal reads the keyboard but draws on stdout, which may be a pipe.
 		const display = Terminal.make({
 			...terminal,
 			columns: Effect.succeed(tty.columns),
 			display: (text) => Effect.sync(() => tty.write(text)),
 		});
+		if (!hasWizard(args)) {
+			return yield* Command.runWith(command, { version })(args).pipe(
+				Effect.provideService(Terminal.Terminal, display),
+				Effect.provide(layerPresenter(args, command)),
+			);
+		}
+
 		// With visible subcommands Effect asks which command to run first. Keep
 		// the shorthand wizard on the bundle flags, starting with the ecosystem.
-		const wizardRequested = hasWizard(args);
-		const shorthand =
-			wizardRequested &&
-			command.subcommands.length > 0 &&
-			args[0] !== "pack" &&
-			args[0] !== "plugin" &&
-			args[0] !== "config";
-		const invoke = Command.runWith(command, {
-			version: Context.get(command.annotations, ToolVersion),
-		})(shorthand ? ["pack", ...args] : args);
-		if (!wizardRequested)
-			return yield* Effect.provideService(invoke, Terminal.Terminal, display);
-
-		// The wizard catches QuitError and returns success. The input scope
-		// closes with the original exit before that catch runs.
-		let quit = false;
-		const theme = yield* Prompt.Theme;
-		const wizard = Terminal.make({
-			...display,
-			display: (frame) => display.display(theme.colors ? frame : unstyledWizard(frame)),
-			readInput: Effect.tap(terminal.readInput, () =>
-				Effect.addFinalizer((exit) =>
-					Effect.sync(() => {
-						if (Exit.isFailure(exit) && Terminal.isQuitError(Cause.squash(exit.cause)))
-							quit = true;
-					}),
-				),
+		const effectiveArgs = isShorthandWizard(command, args) ? ["pack", ...args] : args;
+		let wizardRequest: WizardRequest | undefined;
+		yield* Command.runWith(command, { version })(effectiveArgs).pipe(
+			Effect.provideService(Terminal.Terminal, display),
+			Effect.provide(
+				layerPresenterWithWizard(args, command, (request) => {
+					wizardRequest = request;
+				}),
 			),
-		});
-
-		// The built-in wizard logs its introduction and command preview directly.
-		// Help, version and parse errors still go through the original console.
-		const console = yield* Console.Console;
-		const presenter = yield* CliOutput.Presenter;
-		const diagnostics: Console.Console = Object.assign(Object.create(console), {
-			log: (...parts: ReadonlyArray<unknown>) => {
-				const text = redactPreview(parts.join(" "));
-				console.error(theme.colors ? text : unstyled(text));
-			},
-		});
-		yield* invoke.pipe(
-			Effect.provideService(Terminal.Terminal, wizard),
-			Effect.provideService(Prompt.Theme, { ...theme, colors: true }),
-			Effect.provideService(CliOutput.Presenter, {
-				present: (event) =>
-					Effect.provideService(presenter.present(event), Console.Console, console),
-			}),
-			Effect.provideService(Console.Console, diagnostics),
 		);
-		if (quit) return yield* Effect.provideService(inputEnded, Terminal.Terminal, display);
-	}).pipe(Effect.provide(layerPresenter(args, command)));
+		if (wizardRequest === undefined) return;
+		if (!wizardRequest.enabled) {
+			const stripped = stripWizardArgs(args);
+			return yield* Command.runWith(command, { version })(stripped).pipe(
+				Effect.provideService(Terminal.Terminal, display),
+				Effect.provide(layerPresenter(stripped, command)),
+			);
+		}
+		return yield* runWizardSession(
+			command,
+			args,
+			effectiveArgs,
+			version,
+			wizardRequest,
+			display,
+		);
+	});
 
 const hasWizard = (args: ReadonlyArray<string>) => {
 	for (const arg of args) {

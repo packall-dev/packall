@@ -9,6 +9,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as Queue from "effect/Queue";
 import * as Runtime from "effect/Runtime";
 import * as Stdio from "effect/Stdio";
 import * as Terminal from "effect/Terminal";
@@ -23,6 +24,7 @@ import {
 	availablePlatforms as platformsIn,
 	collectInput,
 	decideLayout,
+	definePlugin,
 	equivalentCommand,
 	exitCodeOf,
 	formatError,
@@ -46,6 +48,7 @@ import type { Npmrc } from "@packall/npm/command";
 import { npmPlugin, npmbCommand } from "@packall/npm/command";
 import { layerNpmrc } from "@packall/npm/node";
 import type { Transport } from "@packall/plugin";
+import { Plugin, Setting } from "@packall/plugin";
 import { PypiEcosystem } from "@packall/pypi";
 import { pypiPlugin, pypibCommand } from "@packall/pypi/command";
 import { scriptedTerminal } from "./printed-by.js";
@@ -236,6 +239,515 @@ it.each([
 	const onExit = vi.fn<(code: number) => void>();
 	Runtime.defaultTeardown(exit, onExit);
 	expect(onExit).toHaveBeenCalledWith(130);
+});
+
+const stripAnsi = (text: string) =>
+	// oxlint-disable-next-line no-control-regex -- Strip ANSI CSI sequences when reading prompt frames.
+	text.replaceAll(/\u001b\[[0-9;?]*[A-Za-z]/g, "");
+
+const runInteractiveWizard = async (
+	args: ReadonlyArray<string>,
+	respond: (question: string, frame: string) => string | undefined,
+	command: BundleCommand<Npmrc | Transport> = bundleCommand,
+) => {
+	const stdout: Array<string> = [];
+	const stderr: Array<string> = [];
+	const questions: Array<string> = [];
+	let lastQuestion = "";
+	const input = Effect.runSync(Queue.unbounded<Terminal.UserInput, Cause.Done>());
+	const feed = (text: string) => {
+		for (const ch of text) {
+			if (ch === "\u0003") {
+				Queue.endUnsafe(input);
+				return;
+			}
+			Queue.offerUnsafe(input, {
+				input: ch === "\r" || ch === "\t" ? Option.none() : Option.some(ch),
+				key: {
+					name:
+						ch === "\r"
+							? "return"
+							: ch === "\t"
+								? "tab"
+								: /^[\da-z]$/i.test(ch)
+									? ch.toLowerCase()
+									: "",
+					ctrl: false,
+					meta: false,
+					shift: /^[A-Z]$/.test(ch),
+				},
+			});
+		}
+	};
+	const observe = (chunk: string) => {
+		const clean = stripAnsi(chunk);
+		const lines = clean.split(/\r?\n/).filter((line) => line.trim().startsWith("?"));
+		const question = lines.at(-1)?.trim();
+		if (question === undefined) return;
+		if (question === lastQuestion && !clean.includes("Enter a whole number")) return;
+		lastQuestion = question;
+		questions.push(question);
+		const reply = respond(question, clean);
+		if (reply !== undefined) feed(reply);
+	};
+	const console: Console.Console = Object.assign(Object.create(globalThis.console), {
+		log: (text: string) => stdout.push(text),
+		error: (text: string) => stderr.push(text),
+	});
+	const terminal = Terminal.make({
+		columns: Effect.succeed(100),
+		rows: Effect.succeed(24),
+		size: Effect.gen(function* () {
+			const queue = yield* Queue.unbounded<Terminal.Size, Cause.Done>();
+			yield* Queue.offer(queue, { columns: 100, rows: 24 });
+			return queue;
+		}),
+		readInput: Effect.succeed(input),
+		readLine: Effect.succeed(""),
+		display: (text) =>
+			Effect.sync(() => {
+				stderr.push(text);
+				observe(text);
+			}),
+	});
+	const exit = await runCommand(command, args).pipe(
+		Effect.provideService(Console.Console, console),
+		Effect.provide(Stdio.layerTest({ args: Effect.succeed([]) })),
+		Effect.provide(Layer.succeed(Terminal.Terminal, terminal)),
+		Effect.provide(
+			Layer.mergeAll(
+				NodeServices.layer,
+				NodeCrypto.layerDigest,
+				layerArchiver,
+				layerNpmrc,
+				layerTransport,
+				Layer.succeed(Tty)({
+					...testTty(),
+					canPrompt: true,
+					isInteractive: true,
+					stdoutIsTerminal: true,
+					write: (text) => {
+						stderr.push(text);
+						observe(text);
+					},
+					writeOut: (text) => void stdout.push(text),
+				}),
+			),
+		),
+		Effect.runPromiseExit,
+	);
+	return { exit, questions, stdout: stdout.join(""), stderr: stripAnsi(stderr.join("")) };
+};
+
+const mirrorPluginFor = (id: string) =>
+	definePlugin({
+		id,
+		descriptors: {},
+		help: npmPlugin.help,
+		preflightTimeoutMs: npmPlugin.preflightTimeoutMs,
+		plugin: Plugin.make({
+			id,
+			version: "1.0.0",
+			description: `${id} test plugin`,
+			settings: { mirror: Setting.String },
+			rules: () => {
+				throw new Error("Unexpected rules call");
+			},
+			registry: () => Effect.die("Unexpected registry call"),
+		}),
+	});
+
+describe("wizard counts and supplied lists", () => {
+	it("rejects a package name at Spec count with a retry and never asks Spec count twice", async () => {
+		let sentInvalid = false;
+		let retried = false;
+		let specPrompts = 0;
+		const { exit, questions, stdout, stderr } = await runInteractiveWizard(
+			["--wizard"],
+			(q, frame) => {
+				if (q.includes("Spec (--spec) count")) {
+					if (!sentInvalid) {
+						sentInvalid = true;
+						return "is-number@7.0.0\r";
+					}
+					if (!retried && frame.includes("Enter a whole number")) {
+						retried = true;
+						return "1\r";
+					}
+					return undefined;
+				}
+				if (q.includes("Spec (--spec)")) {
+					if (specPrompts === 0) {
+						specPrompts += 1;
+						return "is-number@7.0.0\r";
+					}
+					return undefined;
+				}
+				if (q.includes("Run this command?")) return "\t\r";
+				return "\r";
+			},
+		);
+		expect.soft(Exit.isSuccess(exit)).toBe(true);
+		expect.soft(retried).toBe(true);
+		expect.soft(specPrompts).toBe(1);
+		expect.soft(stdout).toBe("");
+		expect.soft(stderr).toContain("Enter a whole number 0 or greater");
+		expect.soft(stderr).toContain("$ packall pack --spec is-number@7.0.0");
+		expect.soft(questions.some((q) => /^\?\s+Spec count\b/.test(q))).toBe(false);
+	});
+
+	it("preserves valid multi-item counts without asking Spec count again", async () => {
+		let sentCount = false;
+		const entered = ["ms@2.1.3", "is-number@7.0.0"];
+		let specIndex = 0;
+		const { exit, questions, stderr } = await runInteractiveWizard(["--wizard"], (q) => {
+			if (q.includes("Spec (--spec) count")) {
+				if (!sentCount) {
+					sentCount = true;
+					return "2\r";
+				}
+				return undefined;
+			}
+			if (q.includes("Spec (--spec)") && /[»›]$/.test(q)) {
+				const next = entered[specIndex];
+				specIndex += 1;
+				return next === undefined ? undefined : `${next}\r`;
+			}
+			if (q.includes("Spec (--spec)")) return undefined;
+			if (q.includes("Run this command?")) return "\t\r";
+			return "\r";
+		});
+		expect.soft(Exit.isSuccess(exit)).toBe(true);
+		expect.soft(specIndex).toBe(2);
+		expect.soft(stderr).toContain("$ packall pack --spec ms@2.1.3 --spec is-number@7.0.0");
+		expect.soft(questions.some((q) => /^\?\s+Spec count\b/.test(q))).toBe(false);
+	});
+
+	it.each([
+		["positional spec", ["is-number@7.0.0", "--wizard"], "$ packall pack is-number@7.0.0"],
+		[
+			"--spec flag",
+			["--spec", "is-number@7.0.0", "--wizard"],
+			"$ packall pack --spec is-number@7.0.0",
+		],
+		["trailing operand after --", ["--wizard", "--", "-name"], "$ packall pack -- -name"],
+	])("skips Spec count when %s was already supplied", async (_, args, expectedCommand) => {
+		const { exit, questions, stderr } = await runInteractiveWizard(args, (q) =>
+			q.includes("Run this command?") ? "\t\r" : "\r",
+		);
+		expect.soft(Exit.isSuccess(exit)).toBe(true);
+		expect.soft(questions.some((q) => q.includes("Spec (--spec)"))).toBe(false);
+		expect.soft(questions.some((q) => /^\?\s+Spec count\b/.test(q))).toBe(false);
+		expect.soft(stderr).toContain(expectedCommand);
+	});
+
+	it("skips a previously supplied repeatable flag list such as --registry", async () => {
+		const { exit, questions, stderr } = await runInteractiveWizard(
+			["--registry", "https://mirror.example/", "--wizard"],
+			(q) => (q.includes("Run this command?") ? "\t\r" : "\r"),
+		);
+		expect.soft(Exit.isSuccess(exit)).toBe(true);
+		expect.soft(questions.some((q) => q.includes("Registry (--registry)"))).toBe(false);
+		expect.soft(stderr).toContain("--registry https://mirror.example/");
+	});
+
+	it.each([
+		["npmb", npmbCommand, "is-number@7.0.0"],
+		["pypib", pypibCommand, "requests==2.32.3"],
+	] as const)(
+		"validates counts and omits duplicate Spec count on %s",
+		async (name, command, spec) => {
+			let sentInvalid = false;
+			let retried = false;
+			let sentSpec = false;
+			const { exit, questions, stderr } = await runInteractiveWizard(
+				["--wizard"],
+				(q, frame) => {
+					if (q.includes("Spec (--spec) count")) {
+						if (!sentInvalid) {
+							sentInvalid = true;
+							return `${spec}\r`;
+						}
+						if (!retried && frame.includes("Enter a whole number")) {
+							retried = true;
+							return "1\r";
+						}
+						return undefined;
+					}
+					if (q.includes("Spec (--spec)") && !sentSpec) {
+						sentSpec = true;
+						return `${spec}\r`;
+					}
+					if (q.includes("Spec (--spec)")) return undefined;
+					if (q.includes("Run this command?")) return "\t\r";
+					return "\r";
+				},
+				command,
+			);
+			expect.soft(Exit.isSuccess(exit)).toBe(true);
+			expect.soft(retried).toBe(true);
+			expect.soft(stderr).toContain(`$ ${name} --spec ${spec}`);
+			expect.soft(questions.some((q) => /^\?\s+Spec count\b/.test(q))).toBe(false);
+		},
+	);
+
+	it("cancels with exit 130 on Ctrl+C after an invalid count entry", async () => {
+		let sentInvalid = false;
+		const { exit, stderr } = await runInteractiveWizard(["--wizard"], (q, frame) => {
+			if (q.includes("Spec (--spec) count")) {
+				if (!sentInvalid) {
+					sentInvalid = true;
+					return "is-number@7.0.0\r";
+				}
+				if (frame.includes("Enter a whole number")) return "\u0003";
+				return undefined;
+			}
+			return "\r";
+		});
+		expect.soft(stderr).toContain("Enter a whole number 0 or greater");
+		expect.soft(stderr).toContain("Input ended");
+		const onExit = vi.fn<(code: number) => void>();
+		Runtime.defaultTeardown(exit, onExit);
+		expect(onExit).toHaveBeenCalledWith(130);
+	});
+
+	it("renders InvalidInvocation diagnostics once when a confirmed wizard run fails parsing", async () => {
+		const { exit, stdout, stderr } = await runInteractiveWizard(
+			["--wizard", "--file", "nonexistent-yl266"],
+			() => "\r",
+		);
+		const error = Exit.isFailure(exit) && Cause.squash(exit.cause);
+		expect.soft(error).toMatchObject({ _tag: "ShowHelp" });
+		expect.soft(exitCodeOf(error)).toBe(2);
+		expect.soft(stdout).toBe("");
+		expect.soft(stderr.split("USAGE").length - 1).toBe(1);
+		expect.soft(stderr.split("ERROR").length - 1).toBe(1);
+		expect.soft(stderr).toContain("nonexistent-yl266");
+	});
+
+	it.each([
+		["separate value", ["--wizard", "--log-level", "info"], "--log-level info"],
+		["inline value", ["--wizard", "--log-level=info"], "--log-level=info"],
+	])("still asks Spec count when global --log-level uses %s", async (_, args, expectedFlag) => {
+		const { exit, questions, stderr } = await runInteractiveWizard(args, (q) =>
+			q.includes("Run this command?") ? "\t\r" : "\r",
+		);
+		expect.soft(Exit.isSuccess(exit)).toBe(true);
+		expect.soft(questions.some((q) => q.includes("Spec (--spec) count"))).toBe(true);
+		expect.soft(stderr).toContain(expectedFlag);
+	});
+
+	it("still skips Spec count when a positional spec follows --log-level info", async () => {
+		const { exit, questions, stderr } = await runInteractiveWizard(
+			["--wizard", "--log-level", "info", "is-number@7.0.0"],
+			(q) => (q.includes("Run this command?") ? "\t\r" : "\r"),
+		);
+		expect.soft(Exit.isSuccess(exit)).toBe(true);
+		expect.soft(questions.some((q) => q.includes("Spec (--spec) count"))).toBe(false);
+		expect.soft(stderr).toContain("$ packall pack --log-level info is-number@7.0.0");
+	});
+
+	it("preserves uppercase positional spec YES after --wizard on pypib", async () => {
+		const { exit, questions, stderr } = await runInteractiveWizard(
+			["--wizard", "YES"],
+			(q) => (q.includes("Run this command?") ? "\t\r" : "\r"),
+			pypibCommand,
+		);
+		expect.soft(Exit.isSuccess(exit)).toBe(true);
+		expect.soft(questions.some((q) => q.includes("Spec (--spec) count"))).toBe(false);
+		expect.soft(stderr).toContain("$ pypib YES");
+	});
+
+	it("suppresses conflicting same-owner scoped registry/file/lockfile prompts while preserving other ecosystems", async () => {
+		const genericReg = await runInteractiveWizard(
+			["-e", "npm", "--registry", "https://mirror.example/", "--wizard"],
+			(q) => (q.includes("Run this command?") ? "\t\r" : "\r"),
+		);
+		expect.soft(Exit.isSuccess(genericReg.exit)).toBe(true);
+		expect
+			.soft(genericReg.questions.some((q) => q.includes("Npm:registry (--npm:registry)")))
+			.toBe(false);
+		expect
+			.soft(genericReg.questions.some((q) => q.includes("Pypi:registry (--pypi:registry)")))
+			.toBe(true);
+
+		const scopedReg = await runInteractiveWizard(
+			["--npm:registry", "https://mirror.example/", "--wizard"],
+			(q) => (q.includes("Run this command?") ? "\t\r" : "\r"),
+		);
+		expect.soft(Exit.isSuccess(scopedReg.exit)).toBe(true);
+		expect
+			.soft(scopedReg.questions.some((q) => q.includes("Registry (--registry)")))
+			.toBe(false);
+		expect
+			.soft(scopedReg.questions.some((q) => q.includes("Pypi:registry (--pypi:registry)")))
+			.toBe(true);
+
+		const prefixedReg = await runInteractiveWizard(
+			["--registry", "pypi:https://mirror.example/simple/", "--wizard"],
+			(q) => (q.includes("Run this command?") ? "\t\r" : "\r"),
+		);
+		expect.soft(Exit.isSuccess(prefixedReg.exit)).toBe(true);
+		expect
+			.soft(prefixedReg.questions.some((q) => q.includes("Pypi:registry (--pypi:registry)")))
+			.toBe(false);
+		expect
+			.soft(prefixedReg.questions.some((q) => q.includes("Npm:registry (--npm:registry)")))
+			.toBe(true);
+
+		const genericFile = await runInteractiveWizard(
+			["-e", "npm", "--file", "package.json", "--lockfile", "off", "--wizard"],
+			(q) => (q.includes("Run this command?") ? "\t\r" : "\r"),
+		);
+		expect.soft(Exit.isSuccess(genericFile.exit)).toBe(true);
+		expect
+			.soft(genericFile.questions.some((q) => q.includes("Npm:file (--npm:file)")))
+			.toBe(false);
+		expect
+			.soft(genericFile.questions.some((q) => q.includes("Npm:lockfile (--npm:lockfile)")))
+			.toBe(false);
+		expect
+			.soft(genericFile.questions.some((q) => q.includes("Pypi:file (--pypi:file)")))
+			.toBe(true);
+		expect
+			.soft(genericFile.questions.some((q) => q.includes("Pypi:lockfile (--pypi:lockfile)")))
+			.toBe(true);
+
+		const scopedFile = await runInteractiveWizard(
+			["--npm:file", "package.json", "--npm:lockfile", "off", "--wizard"],
+			(q) => (q.includes("Run this command?") ? "\t\r" : "\r"),
+		);
+		expect.soft(Exit.isSuccess(scopedFile.exit)).toBe(true);
+		expect.soft(scopedFile.questions.some((q) => q.includes("File (--file)"))).toBe(false);
+		expect
+			.soft(scopedFile.questions.some((q) => q.includes("Lockfile (--lockfile)")))
+			.toBe(false);
+		expect
+			.soft(scopedFile.questions.some((q) => q.includes("Pypi:file (--pypi:file)")))
+			.toBe(true);
+	});
+
+	it("matches literal --no-config before negation so --no-config false keeps Spec count", async () => {
+		const { exit, questions, stderr } = await runInteractiveWizard(
+			["--wizard", "--no-config", "false"],
+			(q) => (q.includes("Run this command?") ? "\t\r" : "\r"),
+		);
+		expect.soft(Exit.isSuccess(exit)).toBe(true);
+		expect.soft(questions.some((q) => q.includes("Spec (--spec) count"))).toBe(true);
+		expect.soft(questions.some((q) => q.includes("No config (--no-config)"))).toBe(false);
+		expect.soft(stderr).toContain("--no-config false");
+	});
+
+	it("routes a shared flat plugin alias to the selected ecosystem owner", async () => {
+		const command = makeBundleCommand({
+			name: "dual",
+			toolVersion: "1.0.0",
+			default: "alpha",
+			ecosystems: [mirrorPluginFor("alpha"), mirrorPluginFor("beta")],
+		});
+
+		const betaSelected = await runInteractiveWizard(
+			["-e", "beta", "--mirror", "https://beta.example/", "--wizard"],
+			(q) => (q.includes("Run this command?") ? "\t\r" : "\r"),
+			command,
+		);
+		expect.soft(Exit.isSuccess(betaSelected.exit)).toBe(true);
+		expect.soft(betaSelected.questions.some((q) => q.includes("(--beta:mirror)"))).toBe(false);
+		expect.soft(betaSelected.questions.some((q) => q.includes("(--alpha:mirror)"))).toBe(true);
+
+		const alphaSelected = await runInteractiveWizard(
+			["--mirror", "https://alpha.example/", "--wizard"],
+			(q) => (q.includes("Run this command?") ? "\t\r" : "\r"),
+			command,
+		);
+		expect.soft(Exit.isSuccess(alphaSelected.exit)).toBe(true);
+		expect
+			.soft(alphaSelected.questions.some((q) => q.includes("(--alpha:mirror)")))
+			.toBe(false);
+		expect.soft(alphaSelected.questions.some((q) => q.includes("(--beta:mirror)"))).toBe(true);
+	});
+
+	it("accepts single-letter aliases in long form (--s=tiny, --e pypi, --r=URL)", async () => {
+		const specAlias = await runInteractiveWizard(["--s=tiny", "--wizard"], (q) =>
+			q.includes("Run this command?") ? "\t\r" : "\r",
+		);
+		expect.soft(Exit.isSuccess(specAlias.exit)).toBe(true);
+		expect.soft(specAlias.questions.some((q) => q.includes("Spec (--spec)"))).toBe(false);
+
+		const ecosystemAndRegistry = await runInteractiveWizard(
+			["--e", "pypi", "--r=https://mirror.example/", "--wizard"],
+			(q) => (q.includes("Run this command?") ? "\t\r" : "\r"),
+		);
+		expect.soft(Exit.isSuccess(ecosystemAndRegistry.exit)).toBe(true);
+		expect
+			.soft(ecosystemAndRegistry.questions.some((q) => q.includes("(--ecosystem)")))
+			.toBe(false);
+		expect
+			.soft(ecosystemAndRegistry.questions.some((q) => q.includes("(--registry)")))
+			.toBe(false);
+		expect
+			.soft(ecosystemAndRegistry.questions.some((q) => q.includes("(--pypi:registry)")))
+			.toBe(false);
+		expect
+			.soft(ecosystemAndRegistry.questions.some((q) => q.includes("(--npm:registry)")))
+			.toBe(true);
+		expect
+			.soft(ecosystemAndRegistry.questions.some((q) => q.includes("Spec (--spec) count")))
+			.toBe(true);
+	});
+
+	it("treats negative-number tokens like -123 as positional specs while preserving short clusters", async () => {
+		const negativeSpec = await runInteractiveWizard(["--wizard", "-123"], (q) =>
+			q.includes("Run this command?") ? "\t\r" : "\r",
+		);
+		expect.soft(Exit.isSuccess(negativeSpec.exit)).toBe(true);
+		expect.soft(negativeSpec.questions.some((q) => q.includes("Spec (--spec)"))).toBe(false);
+		expect.soft(negativeSpec.stderr).toContain("-123");
+
+		const shortCluster = await runInteractiveWizard(["--wizard", "-qe", "pypi"], (q) =>
+			q.includes("Run this command?") ? "\t\r" : "\r",
+		);
+		expect.soft(Exit.isSuccess(shortCluster.exit)).toBe(true);
+		expect.soft(shortCluster.questions.some((q) => q.includes("(--quiet)"))).toBe(false);
+		expect.soft(shortCluster.questions.some((q) => q.includes("(--ecosystem)"))).toBe(false);
+		expect
+			.soft(shortCluster.questions.some((q) => q.includes("Spec (--spec) count")))
+			.toBe(true);
+	});
+
+	it("keeps required Registration prompt when global flags appear between subcommands", async () => {
+		let sentRegistration = false;
+		const { exit, questions, stdout, stderr } = await runInteractiveWizard(
+			["plugin", "--log-level", "info", "show", "--wizard"],
+			(q) => {
+				if (q.includes("Registration") && !sentRegistration) {
+					sentRegistration = true;
+					return "npm\r";
+				}
+				return "\r";
+			},
+		);
+		expect.soft(Exit.isSuccess(exit)).toBe(true);
+		expect.soft(sentRegistration).toBe(true);
+		expect.soft(questions.some((q) => q.includes("Registration"))).toBe(true);
+		expect.soft(stderr).toContain("$ packall plugin --log-level info show npm");
+		expect.soft(stdout).toContain("npm (");
+	});
+
+	it("preserves trailing operands after -- when descending into a chosen subcommand", async () => {
+		const { exit, questions, stdout, stderr } = await runInteractiveWizard(
+			["plugin", "--wizard", "--", "npm"],
+			(q) => {
+				if (q.includes("Command")) return "j\r";
+				if (q.includes("Registration")) return "npm\r";
+				return "\r";
+			},
+		);
+		expect.soft(Exit.isSuccess(exit)).toBe(true);
+		expect.soft(questions.some((q) => q.includes("Registration"))).toBe(false);
+		expect.soft(stderr).toContain("$ packall plugin show -- npm");
+		expect.soft(stdout).toContain("npm (");
+	});
 });
 
 it.each([undefined, "npm"])(
