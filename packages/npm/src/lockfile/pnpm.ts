@@ -2,7 +2,7 @@ import semver from "semver";
 import { parse as parseYaml } from "yaml";
 
 import type { LockedEdge, LockedTree } from "@packall/core";
-import { LockfileError, isRecord } from "@packall/core";
+import { LockfileError, isRecord, lockedKey } from "@packall/core";
 import { parseDependencyTarget } from "../dependency-range.js";
 import type { NpmEdgeMetadata } from "../enums/edge-kind.js";
 import { EdgeKind, LockedRootKind } from "../enums/edge-kind.js";
@@ -48,35 +48,30 @@ export const parsePnpmLockfile = (
 	const packages = isRecord(root["packages"]) ? root["packages"] : {};
 	const snapshots = isRecord(root["snapshots"]) ? root["snapshots"] : packages;
 
-	const known = new Map<string, PnpmReference>();
-	for (const key of Object.keys(packages)) {
-		const parsed = parsePnpmKey(key);
-		if (parsed === null) continue;
-		known.set(key, parsed);
-	}
-
+	const graph = new Map<string, ReadonlyArray<LockedEdge<NpmEdgeMetadata>>>();
 	for (const [key, raw] of Object.entries(snapshots)) {
-		const parsed = parsePnpmKey(key) ?? known.get(key);
-		if (parsed === undefined || parsed === null) {
+		const parsed = parsePnpmKey(key);
+		if (parsed === null) {
 			const described = describeKey(key);
 			if (described !== null) builder.skip(described.name, described.spec, described.reason);
 			continue;
 		}
-		builder.add({
-			name: parsed.name,
-			version: parsed.version,
-			dependencies: edgesOf(builder, parsed, isRecord(raw) ? raw : {}),
-		});
+		const dependencies = edgesOf(builder, parsed, isRecord(raw) ? raw : {});
+		graph.set(snapshotKey(parsed, key), dependencies);
+		builder.add({ ...parsed, dependencies });
 	}
 
 	collectRoots(builder, root, path, importer);
 
-	return builder.finish({
-		format: LockfileFormat.Pnpm,
-		lockfileVersion: version,
-		path,
-		importer,
-	});
+	return {
+		...builder.finish({
+			format: LockfileFormat.Pnpm,
+			lockfileVersion: version,
+			path,
+			importer,
+		}),
+		snapshots: graph,
+	};
 };
 
 const edgesOf = (
@@ -96,7 +91,10 @@ const edgesOf = (
 				if (kind === EdgeKind.Prod) builder.dangling(`${from.name}@${from.version}`, name);
 				continue;
 			}
-			edges.push(lockedEdge(target.name, target.version, kind));
+			edges.push({
+				...lockedEdge(target.name, target.version, kind),
+				snapshot: snapshotKey(target, raw),
+			});
 		}
 	};
 
@@ -131,6 +129,7 @@ const collectRoots = (
 				? [importers[member]]
 				: notCovered(path, member, Object.keys(importers));
 
+	const seen = new Set<string>();
 	for (const importer of selected) {
 		if (!isRecord(importer)) continue;
 		for (const kind of ROOT_KINDS) {
@@ -138,23 +137,29 @@ const collectRoots = (
 			if (!isRecord(entries)) continue;
 
 			for (const [name, raw] of Object.entries(entries)) {
-				// v5 wrote a bare version string; v6 and v9 write
-				// `{specifier, version}`.
-				const value =
-					typeof raw === "string" ? raw : isRecord(raw) ? raw["version"] : undefined;
-				if (typeof value !== "string") continue;
-
-				const target = parsePnpmReference(name, value);
-				if (target === null) continue;
-
-				const specifier =
-					isRecord(raw) && typeof raw["specifier"] === "string"
-						? raw["specifier"]
-						: undefined;
-				builder.addRoot(lockedRoot(target.name, target.version, kind, specifier));
+				const pin = importerRoot(name, raw, kind);
+				if (pin === null) continue;
+				const key = `${kind}|${pin.snapshot}`;
+				if (seen.has(key)) continue;
+				seen.add(key);
+				builder.roots.push(pin);
 			}
 		}
 	}
+};
+
+const importerRoot = (name: string, raw: unknown, kind: LockedRootKind) => {
+	// v5 wrote a bare version string. v6 and v9 write `{specifier, version}`.
+	const value = isRecord(raw) ? raw["version"] : raw;
+	if (typeof value !== "string") return null;
+	const target = parsePnpmReference(name, value);
+	if (target === null) return null;
+	const specifier =
+		isRecord(raw) && typeof raw["specifier"] === "string" ? raw["specifier"] : undefined;
+	return {
+		...lockedRoot(target.name, target.version, kind, specifier),
+		snapshot: snapshotKey(target, value),
+	};
 };
 
 /**
@@ -216,13 +221,10 @@ const describeKey = (
 	};
 };
 
-/**
- * Drops the parenthesised peer-resolution suffix.
- *
- * pnpm distinguishes the same version installed against different peers —
- * `react-dom@18.3.1(react@18.3.1)`. Those are the same published tarball, which
- * is all this tool downloads, so the suffix is noise here.
- */
+// Aliases and older lockfiles spell the package prefix differently on an edge.
+const snapshotKey = (pin: PnpmReference, raw: string) =>
+	lockedKey(pin.name, pin.version) + raw.slice(stripSuffix(raw).length);
+
 const stripSuffix = (value: string): string => {
 	const open = value.indexOf("(");
 	return open === -1 ? value : value.slice(0, open);

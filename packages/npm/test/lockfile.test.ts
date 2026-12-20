@@ -6,14 +6,27 @@
  * every one of those is a case where reading the file naively produces a
  * plausible-looking graph that pins the wrong versions.
  */
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import { describe, expect, it } from "vitest";
 
 import type { LockedTree } from "@packall/core";
-import { LockfileError } from "@packall/core";
+import {
+	LockfileError,
+	defaultResolveOptions,
+	layerRegistries,
+	layerSilentProgress,
+	makeEcosystems,
+	Registry,
+	resolveLocked,
+} from "@packall/core";
+import { NpmEcosystem } from "../src/ecosystem.js";
 import { detectLockfile } from "../src/lockfile/detect.js";
 import { stripJsonc } from "../src/lockfile/json.js";
 import { parseLockfile } from "../src/lockfile/parse.js";
 import { parsePnpmKey } from "../src/lockfile/pnpm.js";
+import { parsePackument } from "../src/packument.js";
+import { defined } from "./defined.js";
 
 /** `name@version -> [dep@version, ...]`, which is the whole point of the parse. */
 const graph = (tree: LockedTree): Record<string, Array<string>> => {
@@ -277,6 +290,78 @@ describe("parseLockfile — pnpm", () => {
 
 	it("marks devDependencies", () => {
 		expect(roots(tree)).toContain("dev:tool@2.0.0");
+	});
+
+	it.each([
+		["apps/app", ["host@1.0.0"]],
+		["apps/other", ["host@2.0.0"]],
+		[undefined, ["host@1.0.0", "host@2.0.0"]],
+	] as const)("follows the peer contexts selected by %s", async (importer, hosts) => {
+		const selected = parseLockfile(
+			"pnpm-lock.yaml",
+			`lockfileVersion: '9.0'
+importers:
+  apps/app:
+    dependencies:
+      wrapper: {version: 1.0.0(host@1.0.0)}
+  apps/other:
+    dependencies:
+      wrapper: {version: 1.0.0(host@2.0.0)}
+snapshots:
+  wrapper@1.0.0(host@1.0.0):
+    dependencies: {adapter: 1.0.0(host@1.0.0)}
+  wrapper@1.0.0(host@2.0.0):
+    dependencies: {adapter: 1.0.0(host@2.0.0)}
+  adapter@1.0.0(host@1.0.0):
+    dependencies: {host: 1.0.0}
+  adapter@1.0.0(host@2.0.0):
+    dependencies: {host: 2.0.0}
+  host@1.0.0: {}
+  host@2.0.0: {}
+`,
+			"pnpm",
+			{ importer },
+		);
+		const registry = Layer.succeed(Registry)({
+			kind: "npm",
+			candidates: () => ["https://registry.test/"],
+			preflight: Effect.void,
+			packument: (name) => {
+				const dist = (version: string) => ({
+					tarball: `https://registry.test/${name}-${version}.tgz`,
+				});
+				return Effect.succeed(
+					defined(
+						parsePackument(name, {
+							name,
+							versions: {
+								"1.0.0": { dist: dist("1.0.0") },
+								"2.0.0": { dist: dist("2.0.0") },
+							},
+						}),
+					),
+				);
+			},
+			metadata: (manifest) => Effect.succeed({ _tag: "Read", edges: manifest.edges }),
+			download: () => Effect.die("unexpected download"),
+		});
+		const result = await Effect.runPromise(
+			resolveLocked(selected, {
+				...defaultResolveOptions,
+				ecosystems: makeEcosystems(new NpmEcosystem()),
+			}).pipe(
+				Effect.provide(layerRegistries({ [NpmEcosystem.id]: registry })),
+				Effect.provide(layerSilentProgress),
+			),
+		);
+		expect(result.packages.map((pkg) => `${pkg.name}@${pkg.version}`).toSorted()).toEqual([
+			"adapter@1.0.0",
+			...hosts,
+			"wrapper@1.0.0",
+		]);
+		expect(result.roots.map((root) => root.closure.toSorted())).toEqual(
+			hosts.map((host) => ["npm:adapter@1.0.0", `npm:${host}`, "npm:wrapper@1.0.0"]),
+		);
 	});
 
 	it("reads the v6 layout, where edges live in packages", () => {
