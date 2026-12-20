@@ -37,6 +37,22 @@ const emptyLock = () => ({
 	incomplete: [],
 });
 
+const invalidSnapshotEdge = {
+	name: "demo",
+	version: "1",
+	requirement: "1",
+	optional: false,
+	label: "prod",
+	metadata: {},
+	snapshot: 42,
+};
+const invalidSnapshotTrees = [
+	{ ...emptyLock(), snapshots: {} },
+	{ ...emptyLock(), snapshots: new Map([["demo", {}]]) },
+	{ ...emptyLock(), snapshots: new Map([["demo", [invalidSnapshotEdge]]]) },
+	{ ...emptyLock(), roots: [invalidSnapshotEdge] },
+];
+
 describe("host.bundle", () => {
 	it.each([false, true])(
 		"rejects conflicting manifest options before download (registrations reversed: %s)",
@@ -301,6 +317,7 @@ describe("host.bundle", () => {
 		{ lockSelection: {} },
 		{ lockSelection: { tree: { ...emptyLock(), roots: [{}] } } },
 		{ lockSelection: { tree: emptyLock(), warnings: [42] } },
+		...invalidSnapshotTrees.map((tree) => ({ lockSelection: { tree } })),
 	])(
 		"rejects malformed lock selection $lockSelection before opening a registry",
 		async ({ lockSelection }) => {
@@ -339,6 +356,7 @@ describe("host.bundle", () => {
 				{ ...base, roots: [{}] },
 				{ ...base, packages: new Map([["x", {}]]) },
 				{ ...base, warnings: [42] },
+				...invalidSnapshotTrees,
 			];
 			await Promise.all(
 				locks.map(async (lockfile) => {

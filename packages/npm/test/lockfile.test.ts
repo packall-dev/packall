@@ -6,14 +6,28 @@
  * every one of those is a case where reading the file naively produces a
  * plausible-looking graph that pins the wrong versions.
  */
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import { describe, expect, it } from "vitest";
 
 import type { LockedTree } from "@packall/core";
-import { LockfileError } from "@packall/core";
+import {
+	LockfileError,
+	defaultResolveOptions,
+	layerRegistries,
+	layerSilentProgress,
+	makeEcosystems,
+	Registry,
+	resolveLocked,
+} from "@packall/core";
+import { NpmEcosystem } from "../src/ecosystem.js";
+import { parseInputFile } from "../src/input-file.js";
 import { detectLockfile } from "../src/lockfile/detect.js";
 import { stripJsonc } from "../src/lockfile/json.js";
 import { parseLockfile } from "../src/lockfile/parse.js";
 import { parsePnpmKey } from "../src/lockfile/pnpm.js";
+import { parsePackument } from "../src/packument.js";
+import { defined } from "./defined.js";
 
 /** `name@version -> [dep@version, ...]`, which is the whole point of the parse. */
 const graph = (tree: LockedTree): Record<string, Array<string>> => {
@@ -247,6 +261,71 @@ snapshots:
   tool@2.0.0: {}
 `;
 
+const resolvePnpm = (
+	selected: LockedTree,
+	lookups: string[] = [],
+	declared?: readonly string[],
+	optional = true,
+) => {
+	const registry = Layer.succeed(Registry)({
+		kind: "npm",
+		candidates: () => ["https://registry.test/"],
+		preflight: Effect.void,
+		packument: (name) => {
+			lookups.push(name);
+			const dist = (version: string) => ({
+				tarball: `https://registry.test/${name}-${version}.tgz`,
+			});
+			return Effect.succeed(
+				defined(
+					parsePackument(name, {
+						name,
+						versions: {
+							"1.0.0": { dist: dist("1.0.0") },
+							"2.0.0": { dist: dist("2.0.0") },
+						},
+					}),
+				),
+			);
+		},
+		metadata: (manifest) => Effect.succeed({ _tag: "Read", edges: manifest.edges }),
+		download: () => Effect.die("unexpected download"),
+	});
+	return Effect.runPromise(
+		resolveLocked(selected, {
+			...defaultResolveOptions,
+			declared,
+			resolvesFresh: false,
+			ecosystems: makeEcosystems(new NpmEcosystem({ dev: false, optional })),
+		}).pipe(
+			Effect.provide(layerRegistries({ [NpmEcosystem.id]: registry })),
+			Effect.provide(layerSilentProgress),
+		),
+	);
+};
+
+const partialPnpm = (field: string, snapshot: string, importer = "app") =>
+	parseLockfile(
+		"pnpm-lock.yaml",
+		`lockfileVersion: '9.0'
+importers:
+  app:
+    dependencies: {wrapper: 1.0.0}
+    devDependencies: {tool: 1.0.0(host@1.0.0)}
+  other:
+    dependencies: {adapter: 1.0.0(host@2.0.0)}
+snapshots:
+  wrapper@1.0.0:
+    ${field}: {adapter: 1.0.0(host@1.0.0)}
+  adapter@1.0.0(host@2.0.0):
+    dependencies: {host: 2.0.0}
+  host@2.0.0: {}
+  ${snapshot}
+`,
+		"pnpm",
+		{ importer },
+	);
+
 describe("parseLockfile — pnpm", () => {
 	const tree = parseLockfile("pnpm-lock.yaml", pnpmLock);
 
@@ -277,6 +356,250 @@ describe("parseLockfile — pnpm", () => {
 
 	it("marks devDependencies", () => {
 		expect(roots(tree)).toContain("dev:tool@2.0.0");
+	});
+
+	it.each(["", "snapshots: null", "snapshots: []"])(
+		"rejects v9 metadata without a valid snapshot map (%s)",
+		async (section) => {
+			const lock = parseLockfile(
+				"pnpm-lock.yaml",
+				`lockfileVersion: '9.0'
+importers:
+  .:
+    dependencies: {wrapper: 1.0.0}
+packages:
+  wrapper@1.0.0: {}
+  child@1.0.0: {}
+${section}
+`,
+			);
+			const lookups: string[] = [];
+			await expect(resolvePnpm(lock, lookups)).rejects.toMatchObject({
+				_tag: "LockfileIncompleteError",
+				missing: ["wrapper@1.0.0"],
+			});
+			expect(lookups).toEqual([]);
+		},
+	);
+
+	it.each(["", "adapter@1.0.0(host@1.0.0): null"])(
+		"rejects a missing or malformed required snapshot despite a sibling (%s)",
+		async (snapshot) => {
+			await expect(resolvePnpm(partialPnpm("dependencies", snapshot))).rejects.toMatchObject({
+				_tag: "LockfileIncompleteError",
+				missing: ["adapter@1.0.0(host@1.0.0)"],
+			});
+		},
+	);
+
+	it("accepts an empty snapshot and ignores filtered dev roots", async () => {
+		const result = await resolvePnpm(
+			partialPnpm("dependencies", "adapter@1.0.0(host@1.0.0): {}"),
+		);
+		expect(result.packages.map((pkg) => pkg.name).toSorted()).toEqual(["adapter", "wrapper"]);
+	});
+
+	it.each(["", "adapter@1.0.0(host@1.0.0): null"])(
+		"ignores invalid snapshots outside the selected importer (%s)",
+		async (snapshot) => {
+			const result = await resolvePnpm(partialPnpm("dependencies", snapshot, "other"));
+			expect(result.packages.map((pkg) => pkg.name).toSorted()).toEqual(["adapter", "host"]);
+		},
+	);
+
+	it.each(["", "adapter@1.0.0(host@1.0.0): null"])(
+		"allows an invalid optional snapshot without walking its sibling (%s)",
+		async (snapshot) => {
+			const lookups: string[] = [];
+			const result = await resolvePnpm(
+				partialPnpm("optionalDependencies", snapshot),
+				lookups,
+			);
+			expect(lookups).toEqual(["wrapper"]);
+			expect(result.packages.map((pkg) => pkg.name)).toEqual(["wrapper"]);
+		},
+	);
+
+	const optionalAddon = parseLockfile(
+		"pnpm-lock.yaml",
+		`lockfileVersion: '9.0'
+importers:
+  .:
+    dependencies: {good: 1.0.0}
+    optionalDependencies: {addon: 1.0.0}
+snapshots:
+  good@1.0.0: {}
+`,
+	);
+	it.each([
+		{ name: "addon", spec: "1.0.0", optional: true },
+		{ name: "addon", spec: "1.0.0", optional: false },
+		{ name: "alias", spec: "npm:addon@1.0.0", optional: true },
+		{ name: "alias", spec: "npm:addon@1.0.0", optional: false },
+	])(
+		"only skips a missing optional pin when the manifest overrides $name (optional=$optional)",
+		async ({ name, spec, optional }) => {
+			const dependencies = { good: "1.0.0", [name]: spec };
+			const manifest = parseInputFile("package.json", JSON.stringify({ dependencies }), {
+				includeDev: false,
+			});
+			const lookups: string[] = [];
+			await expect(
+				resolvePnpm(optionalAddon, lookups, manifest.required, optional),
+			).rejects.toMatchObject({
+				_tag: "LockfileIncompleteError",
+				missing: ["addon"],
+			});
+			expect(lookups).toEqual([]);
+
+			const overlap = parseInputFile(
+				"package.json",
+				JSON.stringify({
+					dependencies,
+					optionalDependencies: { [name]: spec },
+				}),
+				{ includeDev: false },
+			);
+			expect(overlap.required).toEqual(["good"]);
+			const result = await resolvePnpm(optionalAddon, lookups, overlap.required, optional);
+			expect(lookups).toEqual(["good"]);
+			expect(result.roots.map((root) => root.closure)).toEqual([["npm:good@1.0.0"]]);
+		},
+	);
+
+	it("keeps a required alias when another key makes its target optional", () => {
+		const manifest = parseInputFile(
+			"package.json",
+			JSON.stringify({
+				dependencies: { alias: "npm:addon@1.0.0" },
+				optionalDependencies: { addon: "1.0.0" },
+			}),
+			{ includeDev: false },
+		);
+		expect(manifest.required).toEqual(["addon"]);
+	});
+
+	it("uses only the optional target when an override changes an alias", () => {
+		const manifest = parseInputFile(
+			"package.json",
+			JSON.stringify({
+				dependencies: { alias: "npm:old@1.0.0" },
+				optionalDependencies: { alias: "npm:addon@1.0.0" },
+			}),
+			{ includeDev: false },
+		);
+		expect(manifest.required).toEqual([]);
+		expect(manifest.specs.map((spec) => spec.name)).toEqual(["addon"]);
+	});
+
+	it("skips missing optional roots and edges even when another root fetches the version", async () => {
+		const lock = parseLockfile(
+			"pnpm-lock.yaml",
+			`lockfileVersion: '9.0'
+importers:
+  .:
+    dependencies: {wrapper: 1.0.0, adapter: 1.0.0(host@2.0.0)}
+    optionalDependencies: {alias: adapter@1.0.0(host@1.0.0)}
+snapshots:
+  wrapper@1.0.0:
+    optionalDependencies: {adapter: 1.0.0(host@1.0.0)}
+  adapter@1.0.0(host@2.0.0): {}
+`,
+		);
+		const result = await resolvePnpm(lock);
+		expect(result.roots.map((root) => root.closure)).toEqual([
+			["npm:adapter@1.0.0"],
+			["npm:wrapper@1.0.0"],
+		]);
+	});
+
+	it("expands both snapshots under one root while keeping one copy of the adapter", async () => {
+		const lock = parseLockfile(
+			"pnpm-lock.yaml",
+			`lockfileVersion: '9.0'
+importers:
+  .:
+    dependencies: {wrapper: 1.0.0}
+snapshots:
+  wrapper@1.0.0:
+    dependencies: {first: adapter@1.0.0(host@1.0.0), second: adapter@1.0.0(host@2.0.0)}
+  adapter@1.0.0(host@1.0.0):
+    dependencies: {host: 1.0.0}
+  adapter@1.0.0(host@2.0.0):
+    dependencies: {host: 2.0.0}
+  host@1.0.0: {}
+  host@2.0.0: {}
+`,
+		);
+		const result = await resolvePnpm(lock);
+		expect(result.roots.map((root) => root.closure.toSorted())).toEqual([
+			["npm:adapter@1.0.0", "npm:host@1.0.0", "npm:host@2.0.0", "npm:wrapper@1.0.0"],
+		]);
+	});
+
+	it("follows v6 resolved peers and ignores declarations for absent optional peers", async () => {
+		const legacy = parseLockfile(
+			"pnpm-lock.yaml",
+			`lockfileVersion: '6.0'
+dependencies:
+  adapter: {version: 1.0.0(host@1.0.0)}
+packages:
+  /adapter@1.0.0(host@1.0.0):
+    peerDependencies: {host: 1.0.0, extra: 1.0.0}
+    peerDependenciesMeta: {extra: {optional: true}}
+    dependencies: {host: 1.0.0(base@1.0.0)}
+  /host@1.0.0(base@1.0.0):
+    dependencies: {base: 1.0.0}
+  /base@1.0.0: {}
+`,
+		);
+		const result = await resolvePnpm(legacy);
+		expect(result.packages.map((pkg) => pkg.name).toSorted()).toEqual([
+			"adapter",
+			"base",
+			"host",
+		]);
+	});
+
+	it.each([
+		["apps/app", ["host@1.0.0"]],
+		["apps/other", ["host@2.0.0"]],
+		[undefined, ["host@1.0.0", "host@2.0.0"]],
+	] as const)("follows the peer contexts selected by %s", async (importer, hosts) => {
+		const selected = parseLockfile(
+			"pnpm-lock.yaml",
+			`lockfileVersion: '9.0'
+importers:
+  apps/app:
+    dependencies:
+      wrapper: {version: 1.0.0(host@1.0.0)}
+  apps/other:
+    dependencies:
+      wrapper: {version: 1.0.0(host@2.0.0)}
+snapshots:
+  wrapper@1.0.0(host@1.0.0):
+    dependencies: {adapter: 1.0.0(host@1.0.0)}
+  wrapper@1.0.0(host@2.0.0):
+    dependencies: {adapter: 1.0.0(host@2.0.0)}
+  adapter@1.0.0(host@1.0.0):
+    dependencies: {host: 1.0.0}
+  adapter@1.0.0(host@2.0.0):
+    dependencies: {host: 2.0.0}
+  host@1.0.0: {}
+  host@2.0.0: {}
+`,
+			"pnpm",
+			{ importer },
+		);
+		const result = await resolvePnpm(selected);
+		expect(result.packages.map((pkg) => `${pkg.name}@${pkg.version}`).toSorted()).toEqual([
+			"adapter@1.0.0",
+			...hosts,
+			"wrapper@1.0.0",
+		]);
+		expect(result.roots.map((root) => root.closure.toSorted())).toEqual(
+			hosts.map((host) => ["npm:adapter@1.0.0", `npm:${host}`, "npm:wrapper@1.0.0"]),
+		);
 	});
 
 	it("reads the v6 layout, where edges live in packages", () => {

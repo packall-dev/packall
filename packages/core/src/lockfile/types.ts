@@ -8,6 +8,11 @@ import type { Edge } from "../registry.js";
  */
 export type LockedEdge<Metadata = unknown> = Edge<Metadata> & {
 	readonly version: string;
+	/**
+	 * Key in `LockedTree.snapshots` when the same version has distinct dependency graphs.
+	 * @since next
+	 */
+	readonly snapshot?: string | undefined;
 };
 
 export type LockedPackage<Metadata = unknown> = {
@@ -44,6 +49,12 @@ export type LockedTree<Metadata = unknown> = {
 	readonly importer?: string | undefined;
 	/** Every pinned package, keyed by `name@version`. */
 	readonly packages: ReadonlyMap<string, LockedPackage<Metadata>>;
+	/**
+	 * Outgoing edges by snapshot key. To narrow a snapshot's dependencies, filter its list
+	 * here. Only edges without a snapshot follow `LockedPackage.dependencies`.
+	 * @since next
+	 */
+	readonly snapshots?: ReadonlyMap<string, ReadonlyArray<LockedEdge<Metadata>>> | undefined;
 	readonly roots: ReadonlyArray<LockedRoot<Metadata>>;
 	/** Entries that were recognised but cannot be fetched from a registry. */
 	readonly warnings: ReadonlyArray<string>;

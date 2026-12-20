@@ -125,9 +125,11 @@ const resolvePins = (
 		const ecosystem = options.ecosystems.default;
 		// Everything the lockfile can reach, before the platform filter has had a
 		// say. Cheap — no network at all — and it is what decides the fetch list.
-		const reachable = reachableKeys(lock, roots, options);
+		const { reachable, missingSnapshots } = reachableKeys(lock, roots, (edge) =>
+			ecosystem.followsEdge(edge, LOCKED_FEATURES, LOCKED_ENVIRONMENT),
+		);
 
-		const gap = findGaps(lock, roots, reachable, options);
+		const gap = findGaps(lock, roots, reachable, missingSnapshots, options);
 		if (gap !== null) return yield* Effect.fail(gap);
 		// Nothing here re-resolves a range. Handing these versions to `Resolve.walk`
 		// instead would answer every *transitive* range with whatever is newest
@@ -176,7 +178,7 @@ const resolvePins = (
 				lock,
 				manifests,
 				options,
-				seed: key,
+				seed: root,
 				display: ecosystems,
 				rootSpec: formatSpec(spec, ecosystems),
 				resolved,
@@ -231,27 +233,27 @@ export const resolveLocked = (lockfile: LockedTree, options: LockedResolveOption
 /* Roots                                                                      */
 /* -------------------------------------------------------------------------- */
 
+const missingOptionalSnapshot = (lock: LockedTree, edge: LockedEdge) =>
+	edge.optional && edge.snapshot !== undefined && !lock.snapshots?.has(edge.snapshot);
+
 /** Which of the project's direct dependencies this run should bundle. */
 const selectRoots = (lock: LockedTree, options: LockedResolveOptions): ReadonlyArray<LockedRoot> =>
 	lock.roots
-		.filter((root) =>
-			options.ecosystems.default.followsEdge(root, LOCKED_FEATURES, LOCKED_ENVIRONMENT),
+		.filter(
+			(root) =>
+				!missingOptionalSnapshot(lock, root) &&
+				options.ecosystems.default.followsEdge(root, LOCKED_FEATURES, LOCKED_ENVIRONMENT),
 		)
 		// Sorted so the artifact order is a property of the dependency set rather
 		// than of which manager wrote the file.
 		.toSorted((a, b) => (a.name === b.name ? 0 : a.name < b.name ? -1 : 1));
 
-/**
- * The two ways a lockfile can be partial, checked before anything is fetched.
- *
- * Both mean the same thing to whoever is waiting on the bundle — a package they
- * expected will not be in it — and both are invisible unless something says so,
- * because the run otherwise succeeds and simply produces less.
- */
+/** Check for gaps before fetching anything, or a partial lockfile could silently produce a smaller bundle. */
 const findGaps = (
 	lock: LockedTree,
 	roots: ReadonlyArray<LockedRoot>,
 	reachable: ReadonlySet<string>,
+	missingSnapshots: ReadonlySet<string>,
 	options: LockedResolveOptions,
 ): LockfileIncompleteError | null => {
 	const { declared, resolvesFresh } = options;
@@ -259,6 +261,13 @@ const findGaps = (
 		lock.refresh ?? `Run \`${lock.format} install\` to bring the lockfile up to date.`;
 	const incomplete = (missing: ReadonlyArray<string>, detail: string) =>
 		new LockfileIncompleteError(lock.path, missing, detail, remedy, resolvesFresh ?? true);
+
+	if (missingSnapshots.size > 0) {
+		return incomplete(
+			[...missingSnapshots],
+			"it does not pin every required dependency snapshot",
+		);
+	}
 
 	// A dependency added to package.json without re-running the install. The
 	// commonest way the two drift, and the cheapest to detect.
@@ -319,34 +328,46 @@ const pinnedNames = (
 /* Reachability                                                               */
 /* -------------------------------------------------------------------------- */
 
-/**
- * Every package the roots can reach through the locked edges.
- *
- * An edge the ecosystem does not follow genuinely removes a subtree, so that
- * applies here. The platform filter does not, because deciding it needs the
- * manifest that only the registry has.
- */
+// Each walk expands a snapshot once, even when several share a published version.
+const snapshotWalk = (lock: LockedTree) => {
+	const packages = new Set<string>();
+	const snapshots = new Set<string>();
+	return (edge: LockedEdge) => {
+		const seen = edge.snapshot === undefined ? packages : snapshots;
+		const key = edge.snapshot ?? lockedKey(edge.name, edge.version);
+		if (seen.has(key)) return [];
+		seen.add(key);
+		return edge.snapshot === undefined
+			? (lock.packages.get(key)?.dependencies ?? [])
+			: (lock.snapshots?.get(key) ?? []);
+	};
+};
+
 const reachableKeys = (
 	lock: LockedTree,
 	roots: ReadonlyArray<LockedRoot>,
-	options: LockedResolveOptions,
-): ReadonlySet<string> => {
-	const seen = new Set<string>();
-	const queue = roots.map((root) => lockedKey(root.name, root.version));
+	follows: (edge: LockedEdge) => boolean,
+) => {
+	const missingSnapshots = new Set<string>();
+	const dependenciesOf = snapshotWalk(lock);
+	const reachable = new Set<string>();
+	const queue: LockedEdge[] = [...roots];
 
 	while (queue.length > 0) {
-		const key = queue.pop();
-		if (key === undefined || seen.has(key)) continue;
-		seen.add(key);
+		const pin = queue.pop();
+		if (pin === undefined) continue;
+		if (pin.snapshot !== undefined && !lock.snapshots?.has(pin.snapshot)) {
+			if (!pin.optional) missingSnapshots.add(pin.snapshot);
+			continue;
+		}
+		reachable.add(lockedKey(pin.name, pin.version));
 
-		for (const edge of lock.packages.get(key)?.dependencies ?? []) {
-			if (!options.ecosystems.default.followsEdge(edge, LOCKED_FEATURES, LOCKED_ENVIRONMENT))
-				continue;
-			queue.push(lockedKey(edge.name, edge.version));
+		for (const edge of dependenciesOf(pin)) {
+			if (follows(edge)) queue.push(edge);
 		}
 	}
 
-	return seen;
+	return { reachable, missingSnapshots };
 };
 
 /* -------------------------------------------------------------------------- */
@@ -487,7 +508,7 @@ const walkLocked = (input: {
 	readonly lock: LockedTree;
 	readonly manifests: ReadonlyMap<string, LockedManifest>;
 	readonly options: LockedResolveOptions;
-	readonly seed: string;
+	readonly seed: LockedRoot;
 	readonly rootSpec: string;
 	readonly display: ResolveOptions["ecosystems"];
 	readonly resolved: Map<PackageKey, ResolvedPackage>;
@@ -497,16 +518,18 @@ const walkLocked = (input: {
 	const ecosystems = input.display;
 	const ecosystem = input.options.ecosystems.default;
 	const closure = new Set<PackageKey>();
-	const queue: Array<{ key: string; reason: Reason }> = [
-		{ key: input.seed, reason: { _tag: "Root", spec: input.rootSpec } },
+	const dependenciesOf = snapshotWalk(input.lock);
+	const queue: Array<{ pin: LockedEdge; reason: Reason }> = [
+		{ pin: input.seed, reason: { _tag: "Root", spec: input.rootSpec } },
 	];
 
 	while (queue.length > 0) {
 		const next = queue.pop();
 		if (next === undefined) continue;
 
-		const fetched = input.manifests.get(next.key);
-		const locked = input.lock.packages.get(next.key);
+		const packageKey = lockedKey(next.pin.name, next.pin.version);
+		const fetched = input.manifests.get(packageKey);
+		const locked = input.lock.packages.get(packageKey);
 		if (fetched === undefined || locked === undefined) continue;
 
 		const pkg = {
@@ -515,7 +538,7 @@ const walkLocked = (input: {
 			version: locked.version,
 		};
 		const key = keyOf(pkg);
-		const environments = input.environments?.get(next.key);
+		const environments = input.environments?.get(packageKey);
 		recordResolved(
 			input.resolved,
 			key,
@@ -523,12 +546,12 @@ const walkLocked = (input: {
 			next.reason,
 		);
 
-		if (closure.has(key)) continue;
 		closure.add(key);
 
 		const from = formatPackage(pkg, ecosystems);
 
-		for (const edge of locked.dependencies) {
+		for (const edge of dependenciesOf(next.pin)) {
+			if (missingOptionalSnapshot(input.lock, edge)) continue;
 			if (!ecosystem.followsEdge(edge, LOCKED_FEATURES, LOCKED_ENVIRONMENT)) continue;
 
 			const target = lockedKey(edge.name, edge.version);
@@ -549,7 +572,7 @@ const walkLocked = (input: {
 			// Each edge to it may hold somewhere, yet no one environment follows them all.
 			if (input.environments !== undefined && !input.environments.has(target)) continue;
 
-			queue.push({ key: target, reason: { _tag: "Edge", from, label: edge.label } });
+			queue.push({ pin: edge, reason: { _tag: "Edge", from, label: edge.label } });
 		}
 	}
 
@@ -584,19 +607,10 @@ const reachedIn = (
 		const follows = (edge: LockedEdge) =>
 			ecosystem.followsEdge(edge, LOCKED_FEATURES, environment) &&
 			includes(ecosystem, manifests, edge);
-		const seen = new Set<string>();
-		const queue = distinctRoots.filter(follows).map((root) => {
-			recordEnvironment(direct, root, environment);
-			return lockedKey(root.name, root.version);
-		});
-		while (queue.length > 0) {
-			const key = queue.pop();
-			if (key === undefined || seen.has(key)) continue;
-			seen.add(key);
+		const selected = distinctRoots.filter(follows);
+		for (const root of selected) recordEnvironment(direct, root, environment);
+		for (const key of reachableKeys(lock, selected, follows).reachable) {
 			recordEnvironment(reached, key, environment);
-			for (const edge of lock.packages.get(key)?.dependencies ?? []) {
-				if (follows(edge)) queue.push(lockedKey(edge.name, edge.version));
-			}
 		}
 	}
 	return {

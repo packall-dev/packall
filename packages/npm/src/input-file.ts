@@ -135,7 +135,9 @@ const fromPackageJson = (
 		}
 	};
 
-	collect(parsed.dependencies, "dependencies");
+	// npm applies optional overrides by install name, before resolving aliases.
+	const optional = parsed.optionalDependencies ?? {};
+	collect(parsed.dependencies, "dependencies", (name) => Object.hasOwn(optional, name));
 	collect(parsed.optionalDependencies, "optionalDependencies");
 	if (options.includeDev) {
 		collect(parsed.devDependencies, "devDependencies");
