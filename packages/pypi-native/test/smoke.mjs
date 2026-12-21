@@ -20,11 +20,11 @@ async function smoke(tool) {
 		const paths = files.map((file) => file.path);
 		assert.ok(paths.some((path) => /^wheels\/markdown_it_py-3\.0\.0-.*\.whl$/.test(path)));
 		assert.ok(paths.some((path) => /^wheels\/mdurl-.*\.whl$/.test(path)));
-		const warnings = report.warnings.map((warning) => warning.message);
+		const warnings = new Set(report.warnings.map((warning) => warning.message));
 		for (const [index, file] of files.entries()) {
 			assert.equal(file.verified, false, file.path);
 			const message = `pypi-native file ${index + 1} could not be verified (no checksum)`;
-			assert.ok(warnings.includes(message), file.path);
+			assert.ok(warnings.has(message), file.path);
 		}
 		const target = join(dir, "site");
 		const env = Object.fromEntries(
