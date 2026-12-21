@@ -76,7 +76,7 @@ must be installed. Set `manager` explicitly if several lockfiles coexist.
 
 | Manager | Fresh resolution                               | Pinned input                                    |
 | ------- | ---------------------------------------------- | ----------------------------------------------- |
-| npm     | `install --package-lock-only`                  | `package-lock.json`                             |
+| npm     | `install --package-lock-only`                  | `package-lock.json` or `npm-shrinkwrap.json`    |
 | pnpm    | `install --lockfile-only`                      | `pnpm-lock.yaml`                                |
 | Bun     | `install --lockfile-only --save-text-lockfile` | text `bun.lock`                                 |
 | UPM     | `lock`                                         | `upm.lock` v1 with registry pins in one project |
@@ -85,7 +85,9 @@ Use distinct npm package names with tags, ranges or exact versions. Alternativel
 one project path such as `npm-n:.` or `npm-n:./packages/web/package.json`. Packall copies
 manifests into temporary storage and generates a fresh lock with scripts disabled.
 An existing project lock helps identify the manager but does not pin this fresh run.
-A member path selects its importer. Local source files stay behind.
+A member path selects its importer. Local source files stay behind, so a fresh run
+stops before the manager starts if a manifest uses a `file:`, `link:` or `portal:`
+dependency or declares patched dependencies.
 Pass a lock directly, for example `npm-n:./pnpm-lock.yaml`, to use its pinned graph
 across importers without running a manager. Direct locks take no extra arguments.
 
@@ -93,11 +95,14 @@ Supply trusted manager flags as individual `arg` entries. Use `--key=value` for 
 Repeated flags keep their order. Positional arguments, `--` and dry runs are rejected.
 Packall reserves workspace redirection, lifecycle and lock generation options.
 Windows command shims also restrict shell metacharacters. Avoid credentials in arguments
-because other processes may see them. Configure the manager's registry separately from
-Packall's npm settings (`registries`, `npmrc`, `rewriteTarballHost`). Use the same source
-for both. Packall checks downloads against the registry's advertised hashes and records
-verification in the files report. The npm `optional` and `peer` settings and host production
-and platform filters apply to the pinned graph.
+because other processes may see them. The scratch directory gets the `registry`,
+`@scope:registry` and `//host/:` lines from the project's `.npmrc`, or from the current
+directory's for package specs. Other settings stay behind, and the file is removed with the
+directory. Packall's own npm settings (`registries`, `npmrc`, `rewriteTarballHost`) do
+not reach the manager, so point both at the same registry. Packall checks downloads
+against the registry's advertised hashes and records verification in the files report.
+The npm `optional` and `peer` settings and host production and platform filters apply to
+the pinned graph.
 
 ## Resource limits
 

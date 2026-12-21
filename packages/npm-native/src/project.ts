@@ -5,9 +5,15 @@ import * as Path from "effect/Path";
 import { formatSelector } from "@packall/core";
 import { NpmEcosystem, parseLockfile } from "@packall/npm";
 import type { Input, Manager } from "./manager.js";
-import { lockNames, managers, ManagerRunner } from "./manager.js";
+import { inputNames, lockNames, managers, ManagerRunner } from "./manager.js";
 import { parseUpm } from "./upm.js";
-import { projectAt, enclosingWorkspace, copyManifests } from "./workspace.js";
+import {
+	copyManifests,
+	copyPnpmWorkspace,
+	copyRouting,
+	enclosingWorkspace,
+	projectAt,
+} from "./workspace.js";
 import type { Project } from "./workspace.js";
 
 function reserved(arg: string) {
@@ -144,22 +150,14 @@ function prepareProject(project: Project, start: string, cwd: string, manager: M
 				return yield* Effect.fail(new Error("UPM workspace selection is unsupported."));
 			importer = path.relative(dir, start).split(path.sep).join("/");
 		}
-		const workspace = path.join(dir, "pnpm-workspace.yaml");
 		yield* copyManifests(project, cwd, manager);
-		if (manager === "pnpm" && (yield* fs.exists(workspace)))
-			yield* fs.copyFile(workspace, path.join(cwd, "pnpm-workspace.yaml"));
+		if (manager === "pnpm") yield* copyPnpmWorkspace(dir, cwd);
 		return importer;
 	});
 }
 
 function isProject(spec: string, absolute: boolean) {
-	return (
-		spec === "." ||
-		spec.startsWith("./") ||
-		spec.startsWith("../") ||
-		absolute ||
-		spec === "package.json"
-	);
+	return /^\.{1,2}(?:$|[\\/])/.test(spec) || absolute || spec === "package.json";
 }
 function pinned(file: string, manager: Manager, settings: Input["settings"]) {
 	if ((settings.manager && settings.manager !== manager) || settings.arg.length)
@@ -181,8 +179,8 @@ export function resolveProject(input: Input) {
 		const spec = input.requests[0]?.spec ?? "";
 		const file = path.resolve(spec);
 		const pathInput = isProject(spec, path.isAbsolute(spec));
-		const direct = managers.find(
-			(m) => lockNames[m] === (pathInput ? path.basename(file) : spec),
+		const direct = managers.find((m) =>
+			inputNames(m).includes(pathInput ? path.basename(file) : spec),
 		);
 		const project = pathInput || direct !== undefined;
 		if (project && input.requests.length !== 1)
@@ -229,6 +227,7 @@ function generate(input: Input, file: string | undefined) {
 				JSON.stringify({ private: true, dependencies: deps }),
 			);
 		}
+		yield* copyRouting(file === undefined ? start : detected.dir, cwd);
 		input.emit({ kind: "progress", message: "Resolving with " + manager });
 		yield* runner.lock({ manager, cwd, args: arg, signal: input.signal });
 		return yield* readTree(path.join(cwd, lock), importer);

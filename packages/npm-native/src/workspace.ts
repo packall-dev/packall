@@ -6,7 +6,7 @@ import { Minimatch } from "minimatch";
 import { parse } from "yaml";
 
 import type { Manager } from "./manager.js";
-import { managers, lockNames } from "./manager.js";
+import { inputNames, managers } from "./manager.js";
 
 const patterns = Schema.Array(Schema.String);
 const workspaceFile = Schema.Struct({ packages: Schema.optional(patterns) });
@@ -76,7 +76,10 @@ export function projectAt(dir: string, preferred: string | undefined) {
 		const info = yield* readProjectInfo(manifest);
 		const workspace = path.join(dir, "pnpm-workspace.yaml");
 		const locks = yield* Effect.filter(managers, (m) =>
-			fs.exists(path.join(dir, lockNames[m])),
+			Effect.map(
+				Effect.forEach(inputNames(m), (name) => fs.exists(path.join(dir, name))),
+				(found) => found.includes(true),
+			),
 		);
 		const declared = preferred ?? info?.packageManager;
 		const hint =
@@ -113,6 +116,78 @@ const readManifest = Schema.decodeUnknownEffect(
 	Schema.fromJsonString(Schema.Record(Schema.String, Schema.Unknown)),
 );
 
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+	typeof value === "object" && value !== null && !Array.isArray(value);
+
+function* strings(value: unknown): Generator<string> {
+	if (typeof value === "string") yield value;
+	else if (isRecord(value)) for (const entry of Object.values(value)) yield* strings(entry);
+}
+
+const dependencyFields = [
+	"dependencies",
+	"devDependencies",
+	"optionalDependencies",
+	"peerDependencies",
+] as const;
+// npm reads a bare relative or home path as a directory or tarball spec.
+const localSpec = /^(?:file:|link:|portal:|\.{0,2}\/|~\/)/;
+
+/** Explains an input the scratch copy cannot reproduce, which a fresh lock would then omit. */
+function unsupportedInput(data: Record<string, unknown>, manager: Manager) {
+	const overrides = [
+		data.overrides,
+		data.resolutions,
+		isRecord(data.pnpm) && data.pnpm.overrides,
+	];
+	const specs = [...dependencyFields.map((field) => data[field]), ...overrides];
+	for (const value of specs)
+		for (const spec of strings(value))
+			if (localSpec.test(spec))
+				return `Local dependency ${spec} is unsupported when resolving fresh. Pass the project's lockfile instead.`;
+	const patches = [
+		manager !== "npm" && data.patchedDependencies,
+		manager === "pnpm" && isRecord(data.pnpm) && data.pnpm.patchedDependencies,
+	];
+	if (patches.some((value) => isRecord(value) && Object.keys(value).length))
+		return "Patched dependencies are unsupported when resolving fresh. Pass the project's lockfile instead.";
+	return undefined;
+}
+
+const routingKey = /^(?:registry|@[^\s:]+:registry|\/\/\S+)$/;
+
+/** Copies the registry and per-host lines of `dir/.npmrc`, and no other setting. */
+export function copyRouting(dir: string, cwd: string) {
+	return Effect.gen(function* () {
+		const fs = yield* FileSystem.FileSystem;
+		const path = yield* Path.Path;
+		const file = path.join(dir, ".npmrc");
+		if (!(yield* fs.exists(file))) return;
+		const lines = (yield* fs.readFileString(file))
+			.split(/\r?\n/)
+			.filter(
+				(line) => line.includes("=") && routingKey.test(line.split("=")[0]?.trim() ?? ""),
+			);
+		if (lines.length)
+			yield* fs.writeFileString(path.join(cwd, ".npmrc"), lines.join("\n") + "\n");
+	});
+}
+
+/** Copies pnpm's workspace settings after checking that the scratch copy can honor them. */
+export function copyPnpmWorkspace(dir: string, cwd: string) {
+	return Effect.gen(function* () {
+		const fs = yield* FileSystem.FileSystem;
+		const path = yield* Path.Path;
+		const file = path.join(dir, "pnpm-workspace.yaml");
+		if (!(yield* fs.exists(file))) return;
+		const text = yield* fs.readFileString(file);
+		const settings: unknown = yield* Effect.try(() => parse(text));
+		const unsupported = isRecord(settings) ? unsupportedInput(settings, "pnpm") : undefined;
+		if (unsupported !== undefined) return yield* Effect.fail(new Error(unsupported));
+		yield* fs.copyFile(file, path.join(cwd, "pnpm-workspace.yaml"));
+	});
+}
+
 function copyManifest(source: string, target: string, manager: Manager) {
 	return Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;
@@ -122,6 +197,8 @@ function copyManifest(source: string, target: string, manager: Manager) {
 		yield* fs.makeDirectory(target, { recursive: true });
 		const text = yield* fs.readFileString(manifest);
 		const data = yield* readManifest(text);
+		const unsupported = unsupportedInput(data, manager);
+		if (unsupported !== undefined) return yield* Effect.fail(new Error(unsupported));
 		const { packageManager, ...rest } = data;
 		// A manager shim can refuse a project that declares a different tool.
 		const conflict =

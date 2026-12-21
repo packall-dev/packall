@@ -51,20 +51,22 @@ const pins = JSON.stringify({
 const available = vi.fn<typeof ManagerRunner.Service.available>();
 const lock = vi.fn<typeof ManagerRunner.Service.lock>();
 let integrity: string | undefined;
+const downloads = { active: 0, peak: 0 };
 const client = HttpClient.make((req, url) => {
 	const name = url.pathname.slice(1);
-	const dist = {
-		tarball: "https://registry.invalid/" + name + "/-/" + name + "-" + version + ".tgz",
-		integrity,
-	};
-	const response = name.endsWith(".tgz")
-		? new Response("archive")
-		: Response.json({
-				name,
-				"dist-tags": { latest: version },
-				versions: { [version]: { name, version, dist } },
-			});
-	return Effect.succeed(HttpClientResponse.fromWeb(req, response));
+	if (!name.endsWith(".tgz")) {
+		const tarball = "https://registry.invalid/" + name + "/-/" + name + "-" + version + ".tgz";
+		const versions = { [version]: { name, version, dist: { tarball, integrity } } };
+		const packument = { name, "dist-tags": { latest: version }, versions };
+		return Effect.succeed(HttpClientResponse.fromWeb(req, Response.json(packument)));
+	}
+	// Yield while a download is open, so concurrent downloads overlap on the scheduler.
+	return Effect.gen(function* () {
+		downloads.peak = Math.max(downloads.peak, ++downloads.active);
+		for (let turn = 0; turn < 5; turn++) yield* Effect.yieldNow;
+		downloads.active--;
+		return HttpClientResponse.fromWeb(req, new Response("archive"));
+	});
 });
 const layers = Layer.mergeAll(
 	NodeServices.layer,
@@ -81,6 +83,7 @@ const layers = Layer.mergeAll(
 );
 beforeEach(() => {
 	integrity = undefined;
+	Object.assign(downloads, { active: 0, peak: 0 });
 	available.mockReset().mockReturnValue(Effect.succeed(true));
 	lock.mockReset().mockImplementation(({ cwd }) =>
 		Effect.tryPromise(() => writeFile(join(cwd, "package-lock.json"), pins)),
@@ -676,6 +679,141 @@ layer(NodeServices.layer)("npm-native", (it) => {
 			yield* Effect.flip(bundle(dir, {}, ["npm-n:" + path], events));
 			expect(events).toContainEqual(warned("UPM workspace locks are unsupported"));
 			expect(lock).not.toHaveBeenCalled();
+		}),
+	);
+	it.effect("carries only the project's registry routing into the scratch .npmrc", () =>
+		Effect.gen(function* () {
+			const { fs, dir } = yield* scratch;
+			const routing = [
+				"registry=http://127.0.0.1:1/",
+				"@synthetic:registry = http://127.0.0.1:2/",
+				"//127.0.0.1:2/:_authToken=${SYNTHETIC_TOKEN}",
+			];
+			const other = ["ignore-scripts=false", "prefix=/elsewhere", "; comment"];
+			yield* fs.writeFileString(join(dir, ".npmrc"), [...other, ...routing].join("\n"));
+			yield* fs.writeFileString(
+				join(dir, "package.json"),
+				JSON.stringify({ dependencies: { "@synthetic/odd": "1" } }),
+			);
+			let npmrc = "";
+			lock.mockImplementation(({ cwd }) =>
+				Effect.tryPromise(async () => {
+					npmrc = await readFile(join(cwd, ".npmrc"), "utf8");
+					throw new Error("fixture ends before download");
+				}),
+			);
+			yield* Effect.flip(bundle(dir, { manager: "npm" }, ["npm-n:" + dir]));
+			expect(npmrc).toBe(routing.join("\n") + "\n");
+		}),
+	);
+
+	it.effect.each([
+		{ dependencies: { odd: "1", local: "file:./vendor/local" } },
+		{ devDependencies: { tool: "./tools/tool" } },
+		{ optionalDependencies: { linked: "link:../linked" } },
+		{ overrides: { number: { ".": "file:./number.tgz" } } },
+	])("rejects local inputs before spawning: %j", (manifest) =>
+		Effect.gen(function* () {
+			const { fs, dir } = yield* scratch;
+			yield* fs.makeDirectory(join(dir, "vendor/local"), { recursive: true });
+			yield* fs.writeFileString(
+				join(dir, "vendor/local/package.json"),
+				JSON.stringify({ name: "local", dependencies: { number: "1" } }),
+			);
+			yield* fs.writeFileString(join(dir, "package.json"), JSON.stringify(manifest));
+			const events: Host.BundleEvent[] = [];
+			const error = yield* Effect.flip(
+				bundle(dir, { manager: "npm" }, ["npm-n:" + dir], events),
+			);
+			expect(error.code).toBe("manager");
+			expect(events).toContainEqual(warned("Local dependency"));
+			expect(lock).not.toHaveBeenCalled();
+		}),
+	);
+
+	it.effect.each([
+		{
+			manager: "pnpm",
+			manifest: {},
+			yaml: "patchedDependencies:\n  odd@1.0.0: patches/odd.patch\n",
+		},
+		{
+			manager: "pnpm",
+			manifest: { pnpm: { patchedDependencies: { "odd@1.0.0": "p.patch" } } },
+		},
+		{ manager: "bun", manifest: { patchedDependencies: { "odd@1.0.0": "p.patch" } } },
+	])("rejects $manager patches before spawning", ({ manager, manifest, yaml }) =>
+		Effect.gen(function* () {
+			const { fs, dir } = yield* scratch;
+			yield* fs.writeFileString(
+				join(dir, "package.json"),
+				JSON.stringify({ ...manifest, dependencies: { odd: "1" } }),
+			);
+			if (yaml) yield* fs.writeFileString(join(dir, "pnpm-workspace.yaml"), yaml);
+			const events: Host.BundleEvent[] = [];
+			const error = yield* Effect.flip(bundle(dir, { manager }, ["npm-n:" + dir], events));
+			expect(error.code).toBe("manager");
+			expect(events).toContainEqual(warned("Patched dependencies"));
+			expect(lock).not.toHaveBeenCalled();
+		}),
+	);
+
+	it.effect("lets npm resolve a project whose patches only pnpm and Bun read", () =>
+		Effect.gen(function* () {
+			const { fs, dir } = yield* scratch;
+			yield* fs.writeFileString(
+				join(dir, "package.json"),
+				JSON.stringify({
+					dependencies: { odd: "1" },
+					patchedDependencies: { "odd@1.0.0": "p.patch" },
+					pnpm: { patchedDependencies: { "odd@1.0.0": "p.patch" } },
+				}),
+			);
+			const report = yield* bundle(dir, { manager: "npm" }, ["npm-n:" + dir]);
+			expect(report.files).toHaveLength(2);
+		}),
+	);
+
+	it.effect("reads npm-shrinkwrap.json as a pinned npm graph", () =>
+		Effect.gen(function* () {
+			const { fs, dir } = yield* scratch;
+			const path = join(dir, "npm-shrinkwrap.json");
+			yield* fs.writeFileString(path, pins);
+			const report = yield* bundle(dir, {}, ["npm-n:" + path]);
+			expect(report.files).toHaveLength(2);
+			expect(lock).not.toHaveBeenCalled();
+		}),
+	);
+
+	it.effect.each(["..", ".\\missing", "..\\missing"])("treats %s as a project path", (spec) =>
+		Effect.gen(function* () {
+			const { dir } = yield* scratch;
+			const events: Host.BundleEvent[] = [];
+			yield* Effect.flip(bundle(dir, { manager: "npm" }, ["npm-n:" + spec], events));
+			expect(events).toContainEqual(warned("Missing package.json"));
+			expect(lock).not.toHaveBeenCalled();
+		}),
+	);
+	it.effect("downloads archives concurrently up to the shared limit", () =>
+		Effect.gen(function* () {
+			const { dir } = yield* scratch;
+			const names = Array.from({ length: 14 }, (_, index) => "pkg" + index);
+			const graph = JSON.stringify({
+				lockfileVersion: 3,
+				packages: {
+					"": { dependencies: Object.fromEntries(names.map((name) => [name, "1"])) },
+					...Object.fromEntries(
+						names.map((name) => ["node_modules/" + name, { version }]),
+					),
+				},
+			});
+			lock.mockImplementation(({ cwd }) =>
+				Effect.tryPromise(() => writeFile(join(cwd, "package-lock.json"), graph)),
+			);
+			const report = yield* bundle(dir, { manager: "npm" }, ["npm-n:pkg0"]);
+			expect(report.files).toHaveLength(names.length);
+			expect(downloads.peak).toBeGreaterThan(1);
+			expect(downloads.peak).toBeLessThanOrEqual(10);
 		}),
 	);
 });

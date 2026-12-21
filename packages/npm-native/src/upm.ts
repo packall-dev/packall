@@ -2,7 +2,8 @@ import * as Schema from "effect/Schema";
 
 import type { LockedTree } from "@packall/core";
 import { lockedKey } from "@packall/core";
-import { NpmEcosystem } from "@packall/npm";
+import type { NpmEdgeMetadata } from "@packall/npm";
+import { LockedRootKind, NpmEcosystem } from "@packall/npm";
 
 const versions = Schema.optional(Schema.Record(Schema.String, Schema.String));
 const pins = Schema.Struct({
@@ -23,11 +24,11 @@ const decode = Schema.decodeUnknownSync(
 );
 
 function kindOf(name: string, specs: typeof pins.Type = {}) {
-	if (Object.hasOwn(specs.optionalDependencies ?? {}, name)) return "optional";
-	if (Object.hasOwn(specs.dependencies ?? {}, name)) return "prod";
-	if (Object.hasOwn(specs.devDependencies ?? {}, name)) return "dev";
-	if (Object.hasOwn(specs.peerDependencies ?? {}, name)) return "peer";
-	return "prod";
+	if (Object.hasOwn(specs.optionalDependencies ?? {}, name)) return LockedRootKind.Optional;
+	if (Object.hasOwn(specs.dependencies ?? {}, name)) return LockedRootKind.Prod;
+	if (Object.hasOwn(specs.devDependencies ?? {}, name)) return LockedRootKind.Dev;
+	if (Object.hasOwn(specs.peerDependencies ?? {}, name)) return LockedRootKind.Peer;
+	return LockedRootKind.Prod;
 }
 
 function edges(
@@ -39,17 +40,18 @@ function edges(
 	const result = [];
 	for (const field of ["dependencies", "optionalDependencies"] as const) {
 		for (const [name, version] of Object.entries(entry[field] ?? {})) {
-			const kind = field === "optionalDependencies" ? "optional" : kindOf(name, specs);
+			const kind =
+				field === "optionalDependencies" ? LockedRootKind.Optional : kindOf(name, specs);
 			const key = lockedKey(name, version);
 			if (!packages.has(key)) {
-				if (kind !== "optional") incomplete.add(key);
+				if (kind !== LockedRootKind.Optional) incomplete.add(key);
 				continue;
 			}
 			result.push({
 				name,
 				version,
 				requirement: version,
-				optional: kind === "optional",
+				optional: kind === LockedRootKind.Optional,
 				label: kind,
 				metadata: { kind },
 			});
@@ -58,7 +60,7 @@ function edges(
 	return result;
 }
 
-export function parseUpm(path: string, text: string): LockedTree {
+export function parseUpm(path: string, text: string): LockedTree<NpmEdgeMetadata> {
 	const lock = decode(text);
 	if (lock.workspaces !== undefined) throw new Error("UPM workspace locks are unsupported.");
 	const npm = new NpmEcosystem();
@@ -66,7 +68,10 @@ export function parseUpm(path: string, text: string): LockedTree {
 	const incomplete = new Set<string>();
 	const { specs, dependencies } = lock.root;
 	for (const name of Object.keys({ ...specs?.dependencies, ...specs?.devDependencies })) {
-		if (!Object.hasOwn(dependencies ?? {}, name) && kindOf(name, specs) !== "optional")
+		if (
+			!Object.hasOwn(dependencies ?? {}, name) &&
+			kindOf(name, specs) !== LockedRootKind.Optional
+		)
 			incomplete.add(name);
 	}
 	const roots = edges(lock.root, keys, incomplete, specs);

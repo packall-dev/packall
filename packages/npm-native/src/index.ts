@@ -2,6 +2,7 @@ import * as Effect from "effect/Effect";
 
 import type { Inventory, Resolution, Registry } from "@packall/core";
 import {
+	defaultBundleOptions,
 	defaultResolveOptions,
 	layerCallbackProgress,
 	makeEcosystems,
@@ -18,6 +19,9 @@ import { resolveProject } from "./project.js";
 
 export { nativeSettings, ManagerRunner } from "./manager.js";
 
+const payloadIdOf = (pkg: Resolution["packages"][number], index: number) =>
+	packageKey(pkg.ecosystem, pkg.name, pkg.version) + "#" + index;
+
 function stage(
 	input: Input & { mode: "bundle" },
 	resolution: Resolution,
@@ -25,31 +29,6 @@ function stage(
 ) {
 	return Effect.gen(function* () {
 		const rules = npmPlugin.rules(input);
-		const payloads: Inventory["payloads"][number][] = [];
-		const packages: Inventory["packages"][number][] = [];
-		for (const pkg of resolution.packages) {
-			const { name, version, reasons, manifest } = pkg;
-			const id = packageKey(pkg.ecosystem, name, version);
-			const files = [];
-			for (const [index, dist] of manifest.dists.entries()) {
-				const payloadId = id + "#" + index;
-				input.stage(payloadId, yield* registry.download(manifest, dist, pkg.registry));
-				payloads.push({
-					id: payloadId,
-					filename: dist.filename,
-					source: { url: dist.tarball },
-					advertisedBytes: dist.size,
-					hashes: dist.hashes,
-					placement: {
-						_tag: "Movable",
-						treePath: rules.treePath(name, dist),
-						flatName: rules.flatFileName(name, version, dist),
-					},
-				});
-				files.push({ payloadId, metadata: rules.manifestEntry(dist) });
-			}
-			packages.push({ id, name, version, registry: pkg.registry, reasons, files });
-		}
 		const requests = input.requests.map((request) => {
 			const parsed = rules.parseSpec(request.spec);
 			const roots =
@@ -70,8 +49,44 @@ function stage(
 				),
 			};
 		});
-		if (!payloads.length || requests.some((r) => !r.targets.length))
+		const packages = resolution.packages.map((pkg) => {
+			const { name, version, reasons, manifest } = pkg;
+			const id = packageKey(pkg.ecosystem, name, version);
+			const files = manifest.dists.map((dist, index) => ({
+				payloadId: payloadIdOf(pkg, index),
+				metadata: rules.manifestEntry(dist),
+			}));
+			return { id, name, version, registry: pkg.registry, reasons, files };
+		});
+		const files = resolution.packages.flatMap((pkg) =>
+			pkg.manifest.dists.map((dist, index) => ({
+				pkg,
+				dist,
+				payloadId: payloadIdOf(pkg, index),
+			})),
+		);
+		if (!files.length || requests.some((r) => !r.targets.length))
 			return yield* Effect.fail(new Error("No registry packages resolved for a request."));
+		yield* Effect.forEach(
+			files,
+			({ pkg, dist, payloadId }) =>
+				Effect.map(registry.download(pkg.manifest, dist, pkg.registry), (bytes) =>
+					input.stage(payloadId, bytes),
+				),
+			{ concurrency: defaultBundleOptions.concurrency, discard: true },
+		);
+		const payloads = files.map(({ pkg, dist, payloadId }) => ({
+			id: payloadId,
+			filename: dist.filename,
+			source: { url: dist.tarball },
+			advertisedBytes: dist.size,
+			hashes: dist.hashes,
+			placement: {
+				_tag: "Movable" as const,
+				treePath: rules.treePath(pkg.name, dist),
+				flatName: rules.flatFileName(pkg.name, pkg.version, dist),
+			},
+		}));
 		return {
 			registration: input.registration,
 			requests,

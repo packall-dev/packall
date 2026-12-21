@@ -2,6 +2,7 @@ import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
+import { lockfileNamesFor } from "@packall/npm";
 import { npmSettings } from "@packall/npm/plugin";
 import { Setting } from "@packall/plugin";
 import type { Plugin } from "@packall/plugin";
@@ -15,6 +16,10 @@ export const lockNames = {
 	bun: "bun.lock",
 	upm: "upm.lock",
 } as const;
+
+/** The lockfile names a manager can be given as input, its generated name among them. */
+export const inputNames = (manager: Manager): readonly string[] =>
+	manager === "upm" ? [lockNames.upm] : lockfileNamesFor(manager);
 
 /** @since next */
 export const nativeSettings = {
