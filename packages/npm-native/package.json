@@ -48,6 +48,7 @@
 	},
 	"devDependencies": {
 		"@effect/platform-node": "4.1.2",
+		"@effect/vitest": "4.1.2",
 		"@packall/host": "workspace:*",
 		"@packall/pypi": "workspace:*"
 	}
