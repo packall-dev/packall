@@ -100,6 +100,9 @@ it.each(["pip", "uv"] as const)(
 			expect(new TextDecoder().decode(bytes)).toBe("/work/wheels/" + id);
 			expect(inventory.payloads.find((file) => file.id === id)?.hashes).toEqual([]);
 		}
+		expect(inventory.guide?.instructions).toContain(
+			"`python -m pip install --no-index wheels/dependency.whl wheels/root.whl`",
+		);
 		expect(released).toHaveBeenCalledOnce();
 	},
 );

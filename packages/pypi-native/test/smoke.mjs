@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
-import { devNull, tmpdir } from "node:os";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 const example = fileURLToPath(new URL("../examples/bundle.mjs", import.meta.url));
-const requirement = "markdown-it-py==3.0.0";
+const unreachable = "http://127.0.0.1:9/simple";
 async function smoke(tool) {
 	const dir = await mkdtemp(join(tmpdir(), "packall-install-"));
 	try {
@@ -26,59 +26,51 @@ async function smoke(tool) {
 			const message = `pypi-native file ${index + 1} could not be verified (no checksum)`;
 			assert.ok(warnings.has(message), file.path);
 		}
-		const target = join(dir, "site");
+		const guide = await readFile(join(outDir, "IMPORT.md"), "utf8");
+		const command = /`python -m pip install (--no-index(?: wheels\/\S+\.whl)+)`/.exec(guide);
+		assert.ok(command, "IMPORT.md names each wheel");
+		const args = command[1].split(" ");
+		assert.deepEqual(args.slice(1).toSorted(), paths.toSorted());
+		// Configured sources offer newer broken wheels, which fail the install if chosen.
+		const decoys = join(dir, "decoys");
+		await mkdir(decoys);
+		await Promise.all(
+			["markdown_it_py-3.0.1-py3-none-any.whl", "mdurl-0.1.3-py3-none-any.whl"].map((name) =>
+				writeFile(join(decoys, name), "not a wheel"),
+			),
+		);
+		const pipConfig = join(dir, "pip.ini");
+		await writeFile(
+			pipConfig,
+			`[global]\nfind-links = ${decoys}\nindex-url = ${unreachable}\n`,
+		);
+		await writeFile(join(dir, "uv.toml"), `[pip]\nfind-links = [${JSON.stringify(decoys)}]\n`);
 		const env = Object.fromEntries(
 			Object.entries(process.env).filter(([key]) => !/^(UV|PIP)_/i.test(key)),
 		);
 		const options = {
-			cwd: dir,
+			cwd: outDir,
 			stdio: "inherit",
 			env: {
 				...env,
-				PIP_CONFIG_FILE: process.platform === "win32" ? "nul" : devNull,
-				UV_CACHE_DIR: join(dir, "cache"),
+				PIP_CONFIG_FILE: pipConfig,
+				PIP_FIND_LINKS: decoys,
 				PIP_CACHE_DIR: join(dir, "cache"),
+				UV_FIND_LINKS: decoys,
+				UV_INDEX_URL: unreachable,
+				UV_CACHE_DIR: join(dir, "cache"),
 			},
 		};
-		const install = [
-			"install",
-			"--no-index",
-			"--find-links",
-			join(outDir, "wheels"),
-			"--target",
-			target,
-			requirement,
-		];
+		const target = join(dir, "site");
 		if (tool === "pip")
-			execFileSync(
-				"python",
-				[
-					"-I",
-					"-m",
-					"pip",
-					"--disable-pip-version-check",
-					"--no-cache-dir",
-					...install,
-					"--ignore-installed",
-				],
-				options,
-			);
+			execFileSync("python", ["-m", "pip", "install", ...args, "--target", target], options);
 		else
 			execFileSync(
 				"uv",
-				[
-					"pip",
-					"--offline",
-					"--no-config",
-					"--no-python-downloads",
-					"--no-cache",
-					...install,
-					"--python",
-					"python",
-				],
+				["pip", "install", "--offline", ...args, "--target", target, "--python", "python"],
 				options,
 			);
-		execFileSync(
+		const html = execFileSync(
 			"python",
 			[
 				"-I",
@@ -87,8 +79,9 @@ async function smoke(tool) {
 				"import sys; sys.path.insert(0, sys.argv[1]); import markdown_it, mdurl; print(markdown_it.MarkdownIt().render('[offline](./local)'))",
 				target,
 			],
-			options,
+			{ ...options, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] },
 		);
+		assert.equal(html.trim(), '<p><a href="./local">offline</a></p>');
 	} finally {
 		await rm(dir, { recursive: true, force: true });
 	}

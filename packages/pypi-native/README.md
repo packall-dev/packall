@@ -48,10 +48,15 @@ for the shared wheel directory. Dry runs, flat layout and per-spec archives are 
 ## Install offline
 
 Copy the bundle to the offline machine. In a fresh virtual environment, run one of
-these commands from the directory containing `wheels/`. Both installers look there
-for the root and its dependencies.
+these commands from the directory containing `wheels/`. `IMPORT.md` gives the pip
+command with the bundle's own file names.
 
 ```sh
-python -m pip --disable-pip-version-check install --no-cache-dir --no-index --find-links wheels markdown-it-py==3.0.0
-uv pip install --offline --no-cache --no-index --find-links wheels markdown-it-py==3.0.0
+python -m pip install --no-index wheels/markdown_it_py-3.0.0-py3-none-any.whl wheels/mdurl-0.1.2-py3-none-any.whl
+uv pip install --offline --no-index wheels/markdown_it_py-3.0.0-py3-none-any.whl wheels/mdurl-0.1.2-py3-none-any.whl
 ```
+
+Name every wheel rather than passing `--find-links wheels`. The installer then uses
+only those files. A `--find-links` directory adds to any sources in the installer's
+configuration or environment, so another wheel could be installed in place of a
+bundled one.

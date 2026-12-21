@@ -106,7 +106,8 @@ function prepareBundle(input: Inputs) {
 			supportsManifestV2: false,
 			guide: {
 				contents: "Python wheels for the bundling interpreter and platform.",
-				instructions: `From the directory containing wheels, run \`python -m pip install --no-index --find-links wheels ${specs.join(" ")}\`.`,
+				// Naming each file keeps configured find-links sources out of the install.
+				instructions: `From the directory containing wheels, run \`python -m pip install --no-index ${names.map((name) => `wheels/${name}`).join(" ")}\`.`,
 			},
 		};
 	});
