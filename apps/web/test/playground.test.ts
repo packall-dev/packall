@@ -6,7 +6,7 @@ import host from "../../../packages/host/package.json";
 import npm from "../../../packages/npm/package.json";
 import plugin from "../../../packages/plugin/package.json";
 import pypi from "../../../packages/pypi/package.json";
-import { current, previous, lookup, select } from "../src/features/playground/catalog";
+import { catalog, current, previous, lookup, select } from "../src/features/playground/catalog";
 import { inspect } from "../src/features/playground/inspect";
 import type * as InspectionModule from "../src/features/playground/inspect";
 import { examples, encode, restore } from "../src/features/playground/scenario";
@@ -76,6 +76,12 @@ it("pins independent editions and only accepts complete known input", () => {
 	expect(select({ ...selection, compare: "https://example.org/evil.js" })).toMatch(/unavailable/);
 	expect(lookup(previous.id, 1, [previous.id])).toMatch(/retired/);
 	expect(lookup(current.id, 2)).toMatch(/format/);
+});
+it.each(catalog)("labels example uv $uv with its descriptor's version", async ({ uv, load }) => {
+	const { propose } = await load();
+	expect(propose(mixed)).toMatchObject({
+		groups: [{}, {}, { registration: "uv", metadata: { id: "uv", version: uv } }],
+	});
 });
 it("uses the same sanitized input with both builds and preserves unsupported options", () => {
 	const scenario: Scenario = { ...mixed, policy: "deny", approve: ["*"], frozen: true };

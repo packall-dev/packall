@@ -72,9 +72,9 @@ The calibration passes only when the model catches a driver that remembers a rev
 ### Compare plugin decisions in the browser
 
 Open `/playground`, choose **Compare frozen mode** and check **Compare both builds**.
-The first example uv descriptor lacks `frozen`. The second accepts it and asks the host
-for the `pypi:native` approval. Clear `py:*` to see deny block the proposal. Inspection
-uses static metadata. It cannot tell you what a file contains or whether a plugin would
+Example uv 1 lacks `frozen`. Example uv 2 accepts it and asks the host for the
+`pypi:native` approval. Clear `py:*` to see deny block the proposal. Inspection uses
+static metadata. It cannot tell you what a file contains or whether a plugin would
 accept the values at run time.
 
 The [catalog](apps/web/src/features/playground/catalog.ts) pairs each inspection build

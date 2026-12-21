@@ -12,22 +12,11 @@ type Build = {
 	load: () => Promise<{ propose: (scenario: Scenario) => Host.Inspection | string }>;
 };
 
-export const current: Build = {
-	id: `next-${revision}-example-uv-2.0.0`,
-	revision,
-	editions,
-	uv: "2.0.0",
-	format: 1,
-	load: () => import("./uv-two"),
-};
-export const previous: Build = {
-	id: `next-${revision}-example-uv-1.0.0`,
-	revision,
-	editions,
-	uv: "1.0.0",
-	format: 1,
-	load: () => import("./uv-one"),
-};
+function example(uv: string, load: Build["load"]): Build {
+	return { id: `next-${revision}-example-uv-${uv}`, revision, editions, uv, format: 1, load };
+}
+export const current = example("2.0.0", () => import("./uv-two"));
+export const previous = example("1.0.0", () => import("./uv-one"));
 export const catalog = [current, previous];
 
 const retiredBuilds: readonly string[] = [];

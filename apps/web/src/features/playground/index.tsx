@@ -41,18 +41,24 @@ function Workspace(props: { hash: string }) {
 			</div>
 		);
 	const builds = select(selection);
-	if (typeof builds === "string")
+	if (typeof builds === "string") {
+		const compare = selection.compare && previous.id;
 		return (
 			<div role={"alert"}>
 				{builds}{" "}
 				<button
 					type={"button"}
-					onClick={() => setSelection({ ...initial, scenario: selection.scenario })}
+					onClick={() =>
+						setSelection({ ...initial, compare, scenario: selection.scenario })
+					}
 				>
-					Use the current preview with these inputs
+					{compare
+						? `Compare these inputs with example uv ${current.uv} and ${previous.uv}`
+						: `Open these inputs with example uv ${current.uv}`}
 				</button>
 			</div>
 		);
+	}
 	const { scenario, build, compare } = selection;
 	const other = build === current.id ? previous.id : current.id;
 	return (

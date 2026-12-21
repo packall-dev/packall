@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+export const requestLimit = 12;
+
 const approvals = z.enum(["pypi", "py", "pypi:plan", "pypi:native", "py:*", "uv:*", "host:*", "*"]);
 const ecosystem = z.enum(["npm", "py", "pypi", "uv"]);
 const specSchema = z.enum([
@@ -14,12 +16,14 @@ const specSchema = z.enum([
 	"js:@a/b@1",
 ]);
 const registration = z.enum(["alongside", "replace", "both", "duplicate", "engines"]);
+const policy = z.enum(["warn", "deny"]);
 
 export const choices = {
 	approvals: approvals.options,
 	ecosystem: ecosystem.options,
 	spec: specSchema.options,
 	registration: registration.options,
+	policy: policy.options,
 };
 
 const scenarioSchema = z.strictObject({
@@ -27,11 +31,18 @@ const scenarioSchema = z.strictObject({
 	ecosystem,
 	specs: z
 		.array(
-			z.strictObject({ id: z.int().min(0).max(11), spec: specSchema, skipped: z.boolean() }),
+			z.strictObject({
+				id: z
+					.int()
+					.min(0)
+					.max(requestLimit - 1),
+				spec: specSchema,
+				skipped: z.boolean(),
+			}),
 		)
-		.max(12)
+		.max(requestLimit)
 		.refine((items) => new Set(items.map((item) => item.id)).size === items.length),
-	policy: z.enum(["warn", "deny"]),
+	policy,
 	approve: z
 		.array(approvals)
 		.max(approvals.options.length)

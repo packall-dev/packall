@@ -54,6 +54,10 @@ async function renderAt(hash: string) {
 	return page;
 }
 
+function reports(page: HTMLElement) {
+	return Array.from(page.querySelectorAll("main h3"), (heading) => heading.textContent);
+}
+
 function skip(page: HTMLElement) {
 	const link = page.querySelector<HTMLAnchorElement>('a[href="#content"]');
 	if (!link) throw new Error("Missing skip link");
@@ -78,10 +82,17 @@ it("requires an explicit switch after a redeploy changes the comparison revision
 	expect(window.location.hash).toBe("#" + hash);
 	expect(page.textContent).toContain("exact build is unavailable");
 	expect(load).not.toHaveBeenCalled();
-	page.querySelector<HTMLButtonElement>("main button")?.click();
-	await vi.waitFor(() => expect(page.textContent).toContain("No static refusal"), {
-		timeout: 3000,
-	});
+	const recover = page.querySelector<HTMLButtonElement>("main button");
+	expect(recover?.textContent).toBe("Compare these inputs with example uv 2.0.0 and 1.0.0");
+	recover?.click();
+	await vi.waitFor(
+		() => expect(reports(page)).toEqual(["Example uv 2.0.0", "Example uv 1.0.0"]),
+		{
+			timeout: 3000,
+		},
+	);
+	expect(page.querySelector("select")?.value).toBe(current.id);
+	expect(page.querySelector<HTMLInputElement>('main input[type="checkbox"]')?.checked).toBe(true);
 	expect(window.location.hash).toBe("#" + hash);
 	window.location.hash = encode({ format: 1, build: current.id, compare: previous.id, scenario });
 	await vi.waitFor(() =>
@@ -90,6 +101,37 @@ it("requires an explicit switch after a redeploy changes the comparison revision
 	expect(page.textContent).toContain("No static refusal");
 	expect(page.textContent).toContain("Whole request blocked");
 	expect(page.textContent).toContain("pypi:native");
+});
+it("names the example that a single stale link switches to", async () => {
+	const hash = encode({
+		format: 1,
+		build: previous.id.replace(previous.revision, "0123456789abcdef0123456789abcdef01234567"),
+		compare: null,
+		scenario: examples["Compare frozen mode"],
+	});
+	const page = await renderAt(hash);
+	await vi.waitFor(() => expect(page.textContent).toContain("exact build is unavailable"));
+	const recover = page.querySelector<HTMLButtonElement>("main button");
+	expect(recover?.textContent).toBe("Open these inputs with example uv 2.0.0");
+	recover?.click();
+	await vi.waitFor(() => expect(reports(page)).toEqual(["Example uv 2.0.0"]));
+	expect(page.querySelector("select")?.value).toBe(current.id);
+	expect(page.querySelector<HTMLInputElement>('main input[type="checkbox"]')?.checked).toBe(
+		false,
+	);
+	expect(window.location.hash).toBe("#" + hash);
+});
+it("names the missing registration behind each refusal", async () => {
+	const scenario = {
+		...examples["Skipped input"],
+		ecosystem: "uv",
+		file: true,
+		frozen: true,
+	} as const;
+	const page = await renderAt(encode({ format: 1, build: current.id, compare: null, scenario }));
+	await vi.waitFor(() => expect(reports(page)).toHaveLength(1));
+	for (const action of ["set the default ecosystem", "route the file", "set frozen"])
+		expect.soft(page.textContent).toContain(`Cannot ${action} because uv is not registered`);
 });
 it("keeps edits and the pinned comparison when skipping navigation", async () => {
 	const scenario = examples["Compare frozen mode"];

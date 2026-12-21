@@ -1,4 +1,4 @@
-import { choices, examples } from "./scenario";
+import { choices, examples, requestLimit } from "./scenario";
 import type { Scenario } from "./scenario";
 
 function nextId(specs: Scenario["specs"]) {
@@ -61,7 +61,7 @@ export function Editor(props: { scenario: Scenario; onChange: (value: Scenario) 
 				/>
 				<Pick
 					label={"Experimental policy"}
-					options={["warn", "deny"] as const}
+					options={choices.policy}
 					value={scenario.policy}
 					onChange={(policy) => update({ policy })}
 				/>
@@ -111,7 +111,7 @@ export function Editor(props: { scenario: Scenario; onChange: (value: Scenario) 
 					})}
 					<button
 						type={"button"}
-						disabled={specs.length >= 12}
+						disabled={specs.length >= requestLimit}
 						onClick={() =>
 							update({
 								specs: [

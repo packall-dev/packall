@@ -16,6 +16,13 @@ function reason(diagnostic: Host.Inspection["diagnostics"][number], scenario: Sc
 		return `Unknown approval ${scenario.approve[diagnostic.index]}`;
 	if (diagnostic.code === "unknown_setting")
 		return `Unsupported option on ${diagnostic.registration}: ${diagnostic.registration === "npm" ? "peer" : "frozen"}`;
+	if (diagnostic.code === "unknown_registration") {
+		if (diagnostic.source === "options")
+			return "Cannot set frozen because uv is not registered";
+		const action =
+			diagnostic.source === "inputs" ? "route the file" : "set the default ecosystem";
+		return `Cannot ${action} because ${scenario.ecosystem} is not registered`;
+	}
 	return [
 		diagnostic.code.replaceAll("_", " "),
 		diagnostic.registration,
