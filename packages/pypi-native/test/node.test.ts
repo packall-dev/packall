@@ -12,9 +12,10 @@ import { afterEach, expect, it, vi } from "vitest";
 import { ManagerRunner } from "../src/index.js";
 import { layerManagerRunner } from "../src/node/index.js";
 
-const { spawn, spawnSync } = vi.hoisted(() => ({
+const { spawn, spawnSync, written } = vi.hoisted(() => ({
 	spawn: vi.fn<(command: string, args: string[]) => EventEmitter>(),
 	spawnSync: vi.fn<() => { status: number }>(),
+	written: vi.fn<(path: string, data: string) => void>(),
 }));
 vi.mock("node:child_process", async (original) => ({
 	...(await original<typeof ChildProcess>()),
@@ -41,12 +42,14 @@ function prepare(tool: "pip" | "uv", warn: (message: string) => void) {
 			Layer.mergeAll(
 				layerManagerRunner,
 				Path.layer,
-				FileSystem.layerNoop({ writeFileString: () => Effect.void }),
+				FileSystem.layerNoop({
+					writeFileString: (path, data) => Effect.sync(() => written(path, data)),
+				}),
 			),
 		),
 	);
 }
-it("passes the UTF-8 interpreter path to uv and downloads only its hashed pins", async () => {
+function succeed() {
 	spawn.mockImplementation((_command, args) => {
 		const child = processStub();
 		queueMicrotask(() => {
@@ -55,6 +58,22 @@ it("passes the UTF-8 interpreter path to uv and downloads only its hashed pins",
 		});
 		return child;
 	});
+}
+it("downloads the pins from a requirements file with pip", async () => {
+	succeed();
+	await Effect.runPromise(prepare("pip", () => {}));
+	expect(written).toHaveBeenCalledWith("/work/requirements.in", "demo==1");
+	expect(spawn.mock.calls).toEqual([
+		[
+			"python",
+			expect.arrayContaining(["download", "--dest", "wheels", "-r", "requirements.in"]),
+			expect.anything(),
+		],
+	]);
+	expect(spawn.mock.calls[0]?.[1]).not.toContain("demo==1");
+});
+it("passes the UTF-8 interpreter path to uv and downloads only its hashed pins", async () => {
+	succeed();
 	await Effect.runPromise(prepare("uv", () => {}));
 	expect(spawn.mock.calls).toEqual([
 		["python", ["-I", "-X", "utf8", "-c", expect.any(String)], expect.anything()],
@@ -67,6 +86,8 @@ it("passes the UTF-8 interpreter path to uv and downloads only its hashed pins",
 			"python",
 			expect.arrayContaining([
 				"download",
+				"--dest",
+				"wheels",
 				"--no-deps",
 				"--require-hashes",
 				"--only-binary=:all:",

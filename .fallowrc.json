@@ -40,6 +40,8 @@
 			{ "name": "pypi-plugin", "patterns": ["packages/pypi/src/plugin/**"] },
 			{ "name": "pypi-command", "patterns": ["packages/pypi/src/command/**"] },
 			{ "name": "pypi", "patterns": ["packages/pypi/src/**"] },
+			{ "name": "pypi-native-node", "patterns": ["packages/pypi-native/src/node/**"] },
+			{ "name": "pypi-native", "patterns": ["packages/pypi-native/src/**"] },
 			{ "name": "plugin", "patterns": ["packages/plugin/src/**"] },
 			{ "name": "host-browser", "patterns": ["packages/host/src/browser/**"] },
 			{ "name": "host-node", "patterns": ["packages/host/src/node/**"] },
@@ -76,6 +78,8 @@
 				"allow": ["pypi", "pypi-plugin", "core", "host-cli", "plugin"]
 			},
 			{ "from": "pypi-bin", "allow": ["pypi-node", "pypi-command", "host-node"] },
+			{ "from": "pypi-native", "allow": ["plugin"] },
+			{ "from": "pypi-native-node", "allow": ["pypi-native"] },
 			{ "from": "registry-npm", "allow": ["npm"] },
 			{ "from": "registry-npm-node", "allow": ["npm-node"] },
 			{ "from": "plugin", "allow": ["core"] },

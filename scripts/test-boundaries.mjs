@@ -16,6 +16,9 @@ const forbidden = [
 	["host/browser", "host/node"],
 	["host/cli", "core/node"],
 	["plugin", "host"],
+	["pypi-native", "pypi-native/node"],
+	["pypi-native", "host"],
+	["pypi-native/node", "host/node"],
 ];
 for (const name of ["npm", "pypi"]) {
 	for (const backend of [name, `${name}/node`]) {
@@ -43,6 +46,8 @@ const allowed = [
 	["registry-npm/node", "npm/node"],
 	["npm/plugin", "plugin"],
 	["pypi/command", "host/cli"],
+	["pypi-native", "plugin"],
+	["pypi-native/node", "pypi-native"],
 ];
 
 // Fallow reports paths with forward slashes on both Windows and Linux.

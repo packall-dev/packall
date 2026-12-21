@@ -15,8 +15,11 @@ Node layer starts processes. There is no browser runner for this plugin.
 ## Try pip and uv
 
 From the repository root, with workspace dependencies installed, put `python` with pip
-on PATH. The second example also requires `uv`. Both need access to PyPI during preparation.
-Choose new output directories.
+on PATH. The second example also requires `uv`. Choose new output directories.
+
+Preparation always downloads from public PyPI. The runner ignores pip and uv
+configuration files and `PIP_*` and `UV_*` variables, so a configured private index or
+mirror is not used. Each requested name, and each dependency name, is looked up on PyPI.
 
 ```sh
 pnpm exec turbo run build --filter=@packall/pypi-native

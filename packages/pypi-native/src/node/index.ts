@@ -35,7 +35,9 @@ export const layerManagerRunner = Layer.succeed(ManagerRunner)({
 				"--dest",
 				"wheels",
 			];
-			let requirements = specs;
+			// A file keeps long pin lists clear of the command-line length limit.
+			yield* fs.writeFileString(path.join(dir, "requirements.in"), specs.join("\n"));
+			let requirements = ["-r", "requirements.in"];
 			if (tool === "uv") {
 				const python = yield* execute("python", [
 					"-I",
@@ -44,7 +46,6 @@ export const layerManagerRunner = Layer.succeed(ManagerRunner)({
 					"-c",
 					"import sys; print(sys.executable)",
 				]);
-				yield* fs.writeFileString(path.join(dir, "requirements.in"), specs.join("\n"));
 				yield* execute("uv", [
 					"pip",
 					"compile",
