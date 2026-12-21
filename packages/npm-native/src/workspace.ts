@@ -130,21 +130,40 @@ const dependencyFields = [
 	"optionalDependencies",
 	"peerDependencies",
 ] as const;
-// npm reads a bare relative or home path as a directory or tarball spec.
-const localSpec = /^(?:file:|link:|portal:|\.{0,2}\/|~\/)/;
+// npm reads a path, on either platform, or a bare tarball name as a local spec. URLs are remote.
+const localSpec = /^(?:file:|link:|portal:|\.|~[\\/]|[\\/]|[a-z]:)/i;
+const tarballName = /\.(?:tgz|tar\.gz|tar)$/i;
+const protocol = /^[a-z][\w+.-]*:/i;
+const isLocal = (spec: string) =>
+	localSpec.test(spec) || (tarballName.test(spec) && !protocol.test(spec));
+
+/** The override fields `manager` reads, from a manifest or from pnpm's workspace file. */
+function overridesFor(data: Record<string, unknown>, manager: Manager, fromWorkspaceFile: boolean) {
+	const pnpm = isRecord(data.pnpm) ? data.pnpm.overrides : undefined;
+	if (manager === "npm") return [data.overrides];
+	if (manager === "bun") return [data.overrides, data.resolutions];
+	if (manager === "pnpm") return fromWorkspaceFile ? [data.overrides] : [pnpm, data.resolutions];
+	return [data.overrides, data.resolutions, pnpm];
+}
+
+// Only npm's lockfile reader follows a local package's registry dependencies.
+const localAdvice = (manager: Manager) =>
+	manager === "npm"
+		? "Pass the project's npm lockfile instead."
+		: "Bundle the registry packages it depends on as separate specs.";
 
 /** Explains an input the scratch copy cannot reproduce, which a fresh lock would then omit. */
-function unsupportedInput(data: Record<string, unknown>, manager: Manager) {
-	const overrides = [
-		data.overrides,
-		data.resolutions,
-		isRecord(data.pnpm) && data.pnpm.overrides,
-	];
+function unsupportedInput(
+	data: Record<string, unknown>,
+	manager: Manager,
+	fromWorkspaceFile = false,
+) {
+	const overrides = overridesFor(data, manager, fromWorkspaceFile);
 	const specs = [...dependencyFields.map((field) => data[field]), ...overrides];
 	for (const value of specs)
 		for (const spec of strings(value))
-			if (localSpec.test(spec))
-				return `Local dependency ${spec} is unsupported when resolving fresh. Pass the project's lockfile instead.`;
+			if (isLocal(spec))
+				return `Local dependency ${spec} is unsupported when resolving fresh. ${localAdvice(manager)}`;
 	const patches = [
 		manager !== "npm" && data.patchedDependencies,
 		manager === "pnpm" && isRecord(data.pnpm) && data.pnpm.patchedDependencies,
@@ -182,7 +201,9 @@ export function copyPnpmWorkspace(dir: string, cwd: string) {
 		if (!(yield* fs.exists(file))) return;
 		const text = yield* fs.readFileString(file);
 		const settings: unknown = yield* Effect.try(() => parse(text));
-		const unsupported = isRecord(settings) ? unsupportedInput(settings, "pnpm") : undefined;
+		const unsupported = isRecord(settings)
+			? unsupportedInput(settings, "pnpm", true)
+			: undefined;
 		if (unsupported !== undefined) return yield* Effect.fail(new Error(unsupported));
 		yield* fs.copyFile(file, path.join(cwd, "pnpm-workspace.yaml"));
 	});

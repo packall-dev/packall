@@ -86,8 +86,10 @@ one project path such as `npm-n:.` or `npm-n:./packages/web/package.json`. Packa
 manifests into temporary storage and generates a fresh lock with scripts disabled.
 An existing project lock helps identify the manager but does not pin this fresh run.
 A member path selects its importer. Local source files stay behind, so a fresh run
-stops before the manager starts if a manifest uses a `file:`, `link:` or `portal:`
-dependency or declares patched dependencies.
+stops before the manager starts if a manifest uses a local path or tarball, or a `file:`,
+`link:` or `portal:` dependency, or declares patched dependencies. With npm, pass the
+project's lockfile instead. A pnpm or Bun lockfile passed directly leaves out the registry
+packages that only a local package depends on, so list those as separate specs.
 Pass a lock directly, for example `npm-n:./pnpm-lock.yaml`, to use its pinned graph
 across importers without running a manager. Direct locks take no extra arguments.
 

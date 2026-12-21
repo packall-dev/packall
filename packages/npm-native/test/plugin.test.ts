@@ -12,7 +12,7 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as Layer from "effect/Layer";
 
-import { Layout, TransportFailureVisibility } from "@packall/core";
+import { defaultBundleOptions, Layout, TransportFailureVisibility } from "@packall/core";
 import { layerArchiver } from "@packall/core/node";
 import { Host } from "@packall/host";
 import { ManagerRunner, npmNativePlugin } from "@packall/npm-native";
@@ -712,6 +712,12 @@ layer(NodeServices.layer)("npm-native", (it) => {
 		{ devDependencies: { tool: "./tools/tool" } },
 		{ optionalDependencies: { linked: "link:../linked" } },
 		{ overrides: { number: { ".": "file:./number.tgz" } } },
+		{ optionalDependencies: { local: ".\\vendor\\local" } },
+		{ optionalDependencies: { local: "..\\vendor\\local" } },
+		{ optionalDependencies: { local: "C:\\vendor\\local" } },
+		{ optionalDependencies: { local: "~/vendor/local" } },
+		{ optionalDependencies: { odd: "odd.tgz" } },
+		{ dependencies: { odd: "vendor/odd-1.0.0.tar.gz" } },
 	])("rejects local inputs before spawning: %j", (manifest) =>
 		Effect.gen(function* () {
 			const { fs, dir } = yield* scratch;
@@ -758,6 +764,58 @@ layer(NodeServices.layer)("npm-native", (it) => {
 		}),
 	);
 
+	it.effect.each([
+		["npm", "Pass the project's npm lockfile instead."],
+		["pnpm", "Bundle the registry packages it depends on as separate specs."],
+		["bun", "Bundle the registry packages it depends on as separate specs."],
+	] as const)("gives %s advice its lockfile reader can keep", ([manager, advice]) =>
+		Effect.gen(function* () {
+			const { fs, dir } = yield* scratch;
+			yield* fs.writeFileString(
+				join(dir, "package.json"),
+				JSON.stringify({ dependencies: { local: "file:./vendor/local" } }),
+			);
+			const events: Host.BundleEvent[] = [];
+			yield* Effect.flip(bundle(dir, { manager }, ["npm-n:" + dir], events));
+			expect(events).toContainEqual(warned(advice));
+			expect(lock).not.toHaveBeenCalled();
+		}),
+	);
+
+	it.effect.each([
+		["npm", { pnpm: { overrides: { number: "link:./vendor/number" } } }, true],
+		["npm", { resolutions: { number: "file:./number.tgz" } }, true],
+		["pnpm", { overrides: { number: "link:./vendor/number" } }, true],
+		["pnpm", { pnpm: { overrides: { number: "link:./vendor/number" } } }, false],
+		["bun", { resolutions: { number: "file:./number.tgz" } }, false],
+	] as const)("checks only the overrides %s reads: %j", ([manager, fields, runs]) =>
+		Effect.gen(function* () {
+			const { fs, dir } = yield* scratch;
+			yield* fs.writeFileString(
+				join(dir, "package.json"),
+				JSON.stringify({ ...fields, dependencies: { odd: "1" } }),
+			);
+			yield* Effect.exit(bundle(dir, { manager }, ["npm-n:" + dir]));
+			expect(lock.mock.calls.length).toBe(runs ? 1 : 0);
+		}),
+	);
+
+	it.effect("keeps registry, remote tarball and hosted specs", () =>
+		Effect.gen(function* () {
+			const { fs, dir } = yield* scratch;
+			const dependencies = {
+				odd: "^1",
+				remote: "https://registry.invalid/remote/-/remote-1.0.0.tgz",
+				hosted: "user/repo",
+				aliased: "npm:number@1",
+			};
+			yield* fs.writeFileString(join(dir, "package.json"), JSON.stringify({ dependencies }));
+			const report = yield* bundle(dir, { manager: "npm" }, ["npm-n:" + dir]);
+			expect(lock).toHaveBeenCalledOnce();
+			expect(report.files).toHaveLength(2);
+		}),
+	);
+
 	it.effect("lets npm resolve a project whose patches only pnpm and Bun read", () =>
 		Effect.gen(function* () {
 			const { fs, dir } = yield* scratch;
@@ -797,7 +855,8 @@ layer(NodeServices.layer)("npm-native", (it) => {
 	it.effect("downloads archives concurrently up to the shared limit", () =>
 		Effect.gen(function* () {
 			const { dir } = yield* scratch;
-			const names = Array.from({ length: 14 }, (_, index) => "pkg" + index);
+			const limit = defaultBundleOptions.concurrency;
+			const names = Array.from({ length: limit + 4 }, (_, index) => "pkg" + index);
 			const graph = JSON.stringify({
 				lockfileVersion: 3,
 				packages: {
@@ -813,7 +872,7 @@ layer(NodeServices.layer)("npm-native", (it) => {
 			const report = yield* bundle(dir, { manager: "npm" }, ["npm-n:pkg0"]);
 			expect(report.files).toHaveLength(names.length);
 			expect(downloads.peak).toBeGreaterThan(1);
-			expect(downloads.peak).toBeLessThanOrEqual(10);
+			expect(downloads.peak).toBeLessThanOrEqual(limit);
 		}),
 	);
 });
