@@ -40,6 +40,8 @@
 			{ "name": "pypi-plugin", "patterns": ["packages/pypi/src/plugin/**"] },
 			{ "name": "pypi-command", "patterns": ["packages/pypi/src/command/**"] },
 			{ "name": "pypi", "patterns": ["packages/pypi/src/**"] },
+			{ "name": "npm-native-node", "patterns": ["packages/npm-native/src/node/**"] },
+			{ "name": "npm-native", "patterns": ["packages/npm-native/src/**"] },
 			{ "name": "plugin", "patterns": ["packages/plugin/src/**"] },
 			{ "name": "host-browser", "patterns": ["packages/host/src/browser/**"] },
 			{ "name": "host-node", "patterns": ["packages/host/src/node/**"] },
@@ -76,6 +78,9 @@
 				"allow": ["pypi", "pypi-plugin", "core", "host-cli", "plugin"]
 			},
 			{ "from": "pypi-bin", "allow": ["pypi-node", "pypi-command", "host-node"] },
+			// `npm-native` is a plugin at its root, so it builds on npm's plugin.
+			{ "from": "npm-native", "allow": ["core", "npm", "npm-plugin", "plugin"] },
+			{ "from": "npm-native-node", "allow": ["npm-native", "core", "core-node"] },
 			{ "from": "registry-npm", "allow": ["npm"] },
 			{ "from": "registry-npm-node", "allow": ["npm-node"] },
 			{ "from": "plugin", "allow": ["core"] },

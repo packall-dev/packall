@@ -73,6 +73,7 @@ because the generated API reference shows it.
 | `packages/core`         | The engine: resolution, closure walk, download, verification, layout, archiving. Knows nothing about npm              |
 | `packages/npm`          | The npm-protocol backend, npm's spec, `package.json` and lockfile readers, and npm's plugin and `npmb`                |
 | `packages/pypi`         | PyPI's package, laid out as `npm` is: the Simple API backend, PyPI's `Ecosystem`, its plugin and `pypib`              |
+| `packages/npm-native`   | The experimental `npm-native` plugin: an installed manager pins the graph. Its `/node` layer runs that manager        |
 | `packages/registry-npm` | `npm`'s old name: re-exports `@packall/npm` and `/node` until the name is deprecated on npm                           |
 | `packages/plugin`       | The service contracts a host supplies to every plugin, such as `Transport`. Imports no host                           |
 | `packages/host`         | Registration and execution, commands under `/cli`, browser transport under `/browser` and Node adapters under `/node` |
@@ -89,8 +90,9 @@ ecosystem, so engine tests run against the in-memory one in `packages/core/test/
 goes behind that package's `/node` subpath. The browser runner imports the main entries, so a
 Node-ism there builds cleanly and throws in the page. The runner uses `@packall/host/browser`
 and `@packall/host/cli`. Its shell and `@packall/cli` both import `@packall/npm/command` and
-`@packall/pypi/command`. The browser-safety rule also covers `@packall/npm/plugin` and
-`@packall/pypi/plugin`. Check those entry points separately because the runner loads neither.
+`@packall/pypi/command`. The browser-safety rule also covers `@packall/npm/plugin`,
+`@packall/pypi/plugin` and the main entry of `@packall/npm-native`. Check those entry points
+separately because the runner loads none of them.
 `notes/requirements.md` § NFR-2 has the full rule.
 
 **An ecosystem package's backend loads no CLI code.** In `@packall/npm` and `@packall/pypi`, only

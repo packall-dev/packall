@@ -128,6 +128,9 @@ packages/npm           npm. The npm-protocol backend, which implements core's
                        lockfiles; and npm's command plugin and the npmb command.
 packages/pypi          PyPI. The Simple API backend, PyPI's Ecosystem, its
                        command plugin and the pypib command.
+packages/npm-native    an experimental plugin in which an installed npm, pnpm,
+                       Bun or UPM pins the graph and Packall downloads the
+                       original archives. Its /node entry runs the manager.
 packages/registry-npm  compatibility exports of @packall/npm and its /node entry.
 packages/plugin        plugin definitions, settings and the Transport service
                        contract. Plugins can use them without importing the host.
