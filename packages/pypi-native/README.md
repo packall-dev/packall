@@ -26,9 +26,10 @@ node packages/pypi-native/examples/bundle.mjs uv ../uv-bundle
 
 Each run bundles `markdown-it-py==3.0.0` and its dependency `mdurl`.
 To test both tools, run `pnpm --filter @packall/pypi-native smoke` after building.
-The [trial](./test/smoke.mjs) creates temporary bundles, installs each into a fresh
-target with caches disabled and no index, imports both packages with system and
-user site packages disabled, and renders a link.
+The [trial](./test/smoke.mjs) creates temporary bundles. It installs each into a fresh
+target with the command from `IMPORT.md`, an initially empty cache and no index, while
+configured sources offer decoy wheels. It then imports both packages with system and
+user site packages disabled, and checks the rendered link.
 
 Select `pypi-native:markdown-it-py==3.0.0` in `specs`, approve `experimental: ["pypi-native"]`,
 and set `options: { "pypi-native": { tool: "pip" } }` or use `tool: "uv"`.
