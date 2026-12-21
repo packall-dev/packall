@@ -102,11 +102,18 @@ it("requires an explicit switch after a redeploy changes the comparison revision
 	expect(page.textContent).toContain("Whole request blocked");
 	expect(page.textContent).toContain("pypi:native");
 });
-it("names the example that a single stale link switches to", async () => {
-	const hash = encode({
-		format: 1,
+it.each([
+	{
+		link: "a stale build",
 		build: previous.id.replace(previous.revision, "0123456789abcdef0123456789abcdef01234567"),
 		compare: null,
+	},
+	{ link: "an empty comparison", build: current.id, compare: "" },
+])("opens one named example from $link", async ({ build, compare }) => {
+	const hash = encode({
+		format: 1,
+		build,
+		compare,
 		scenario: examples["Compare frozen mode"],
 	});
 	const page = await renderAt(hash);

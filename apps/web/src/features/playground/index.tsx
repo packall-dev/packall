@@ -42,7 +42,7 @@ function Workspace(props: { hash: string }) {
 		);
 	const builds = select(selection);
 	if (typeof builds === "string") {
-		const compare = selection.compare && previous.id;
+		const compare = selection.compare ? previous.id : null;
 		return (
 			<div role={"alert"}>
 				{builds}{" "}
