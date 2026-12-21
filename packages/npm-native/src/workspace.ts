@@ -130,12 +130,24 @@ const dependencyFields = [
 	"optionalDependencies",
 	"peerDependencies",
 ] as const;
-// npm reads a path, on either platform, or a bare tarball name as a local spec. URLs are remote.
-const localSpec = /^(?:file:|link:|portal:|\.|~[\\/]|[\\/]|[a-z]:)/i;
+const pathPrefix = /^(?:file:|link:|portal:|\.|~[\\/]|[\\/]|[a-z]:)/i;
+const remote = /^(?:(?:git\+)?[a-z]+:|[^@\s/]+@[^:\s/]+:)/i;
 const tarballName = /\.(?:tgz|tar\.gz|tar)$/i;
-const protocol = /^[a-z][\w+.-]*:/i;
+
+/** hosted-git-info's `user/repo` test: one slash before any `#`, and no space, `@` or `:`. */
+function isGitHubShorthand(spec: string) {
+	const [path = ""] = spec.split("#");
+	const parts = path.split("/");
+	return parts.length === 2 && parts.every(Boolean) && !/[\s@:\\]/.test(path);
+}
+
+// npm-package-arg's order: a path prefix, then remote and hosted forms, then any slash or
+// tarball name. A backslash counts as a slash, as it does for npm on Windows.
 const isLocal = (spec: string) =>
-	localSpec.test(spec) || (tarballName.test(spec) && !protocol.test(spec));
+	pathPrefix.test(spec) ||
+	(!remote.test(spec) &&
+		!isGitHubShorthand(spec) &&
+		(/[\\/]/.test(spec) || tarballName.test(spec)));
 
 /** The override fields `manager` reads, from a manifest or from pnpm's workspace file. */
 function overridesFor(data: Record<string, unknown>, manager: Manager, fromWorkspaceFile: boolean) {

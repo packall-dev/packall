@@ -717,7 +717,9 @@ layer(NodeServices.layer)("npm-native", (it) => {
 		{ optionalDependencies: { local: "C:\\vendor\\local" } },
 		{ optionalDependencies: { local: "~/vendor/local" } },
 		{ optionalDependencies: { odd: "odd.tgz" } },
-		{ dependencies: { odd: "vendor/odd-1.0.0.tar.gz" } },
+		{ dependencies: { odd: "./vendor/odd-1.0.0.tar.gz" } },
+		{ dependencies: { local: "vendor\\local" } },
+		{ dependencies: { local: "vendor/packages/local" } },
 	])("rejects local inputs before spawning: %j", (manifest) =>
 		Effect.gen(function* () {
 			const { fs, dir } = yield* scratch;
@@ -807,6 +809,9 @@ layer(NodeServices.layer)("npm-native", (it) => {
 				odd: "^1",
 				remote: "https://registry.invalid/remote/-/remote-1.0.0.tgz",
 				hosted: "user/repo",
+				hostedTarball: "vendor/odd-1.0.0.tar.gz",
+				scp: "git@github.com:user/repo.git",
+				git: "git+https://github.com/user/repo.git#v1",
 				aliased: "npm:number@1",
 			};
 			yield* fs.writeFileString(join(dir, "package.json"), JSON.stringify({ dependencies }));

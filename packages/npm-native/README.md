@@ -89,7 +89,9 @@ A member path selects its importer. Local source files stay behind, so a fresh r
 stops before the manager starts if a manifest uses a local path or tarball, or a `file:`,
 `link:` or `portal:` dependency, or declares patched dependencies. With npm, pass the
 project's lockfile instead. A pnpm or Bun lockfile passed directly leaves out the registry
-packages that only a local package depends on, so list those as separate specs.
+packages that only a local package depends on, so list those as separate specs. With the
+standard npm registration, `npm-n:./pnpm-lock.yaml ms@2.1.3` bundles the lock's graph and
+`ms`. Each registration takes one project, so `ms@2.1.3` goes to npm, not `npm-n`.
 Pass a lock directly, for example `npm-n:./pnpm-lock.yaml`, to use its pinned graph
 across importers without running a manager. Direct locks take no extra arguments.
 
