@@ -548,3 +548,20 @@ it.each(["apps/web", "tools/api"])(
 		expect(lock).not.toHaveBeenCalled();
 	},
 );
+
+it.each([
+	{ message: "Use distinct npm package specs", specs: ["npm-n:odd@1", "npm-n:odd@2"] },
+	{ message: "UPM workspace locks are unsupported", specs: ["npm-n:./upm.lock"] },
+])("explains $message before running a manager", async ({ message, specs }) => {
+	const lockfile = { lockfileVersion: 1, root: {}, workspaces: {}, packages: {} };
+	await writeFile(join(outDir, "upm.lock"), JSON.stringify(lockfile));
+	const events: Host.BundleEvent[] = [];
+	const cwd = vi.spyOn(process, "cwd").mockReturnValue(outDir);
+	await Effect.runPromise(Effect.flip(bundle({}, specs, events))).finally(() =>
+		cwd.mockRestore(),
+	);
+	expect(events).toContainEqual(
+		expect.objectContaining({ kind: "warning", message: expect.stringContaining(message) }),
+	);
+	expect(lock).not.toHaveBeenCalled();
+});

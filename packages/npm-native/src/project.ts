@@ -97,11 +97,18 @@ function dependencies(input: Input) {
 	return Object.fromEntries(deps);
 }
 
+// Keep the thrown error so the plugin's own messages reach the warning.
+const attempt = <A>(evaluate: () => A) =>
+	Effect.try({
+		try: evaluate,
+		catch: (error) => (error instanceof Error ? error : new Error(String(error))),
+	});
+
 function readTree(file: string, importer?: string) {
 	return Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;
 		const text = yield* fs.readFileString(file);
-		return yield* Effect.try(() =>
+		return yield* attempt(() =>
 			file.endsWith("upm.lock")
 				? parseUpm(file, text)
 				: parseLockfile(file, text, undefined, { importer }),
@@ -216,7 +223,7 @@ function generate(input: Input, file: string | undefined) {
 		if (file !== undefined) {
 			importer = yield* prepareProject(detected, start, cwd, manager);
 		} else {
-			const deps = yield* Effect.try(() => dependencies(input));
+			const deps = yield* attempt(() => dependencies(input));
 			yield* fs.writeFileString(
 				path.join(cwd, "package.json"),
 				JSON.stringify({ private: true, dependencies: deps }),
