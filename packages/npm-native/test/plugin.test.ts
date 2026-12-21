@@ -549,19 +549,33 @@ it.each(["apps/web", "tools/api"])(
 	},
 );
 
-it.each([
-	{ message: "Use distinct npm package specs", specs: ["npm-n:odd@1", "npm-n:odd@2"] },
-	{ message: "UPM workspace locks are unsupported", specs: ["npm-n:./upm.lock"] },
-])("explains $message before running a manager", async ({ message, specs }) => {
-	const lockfile = { lockfileVersion: 1, root: {}, workspaces: {}, packages: {} };
-	await writeFile(join(outDir, "upm.lock"), JSON.stringify(lockfile));
+it("explains duplicate specs before running a manager", async () => {
 	const events: Host.BundleEvent[] = [];
-	const cwd = vi.spyOn(process, "cwd").mockReturnValue(outDir);
-	await Effect.runPromise(Effect.flip(bundle({}, specs, events))).finally(() =>
-		cwd.mockRestore(),
+	await Effect.runPromise(
+		Effect.flip(bundle({ manager: "npm" }, ["npm-n:odd@1", "npm-n:odd@2"], events)),
 	);
 	expect(events).toContainEqual(
-		expect.objectContaining({ kind: "warning", message: expect.stringContaining(message) }),
+		expect.objectContaining({
+			kind: "warning",
+			message: expect.stringContaining("Use distinct npm package specs"),
+		}),
+	);
+	expect(lock).not.toHaveBeenCalled();
+});
+
+it("explains a UPM workspace lock", async () => {
+	const path = join(outDir, "upm.lock");
+	await writeFile(
+		path,
+		JSON.stringify({ lockfileVersion: 1, root: {}, workspaces: {}, packages: {} }),
+	);
+	const events: Host.BundleEvent[] = [];
+	await Effect.runPromise(Effect.flip(bundle({}, ["npm-n:" + path], events)));
+	expect(events).toContainEqual(
+		expect.objectContaining({
+			kind: "warning",
+			message: expect.stringContaining("UPM workspace locks are unsupported"),
+		}),
 	);
 	expect(lock).not.toHaveBeenCalled();
 });
