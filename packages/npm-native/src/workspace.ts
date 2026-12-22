@@ -265,7 +265,8 @@ export function copyPnpmWorkspace(dir: string, cwd: string) {
 			? unsupportedInput(settings, "pnpm", true)
 			: undefined;
 		if (unsupported !== undefined) return yield* Effect.fail(new Error(unsupported));
-		yield* fs.copyFile(file, path.join(cwd, "pnpm-workspace.yaml"));
+		// Write the checked text, since the file can change after it is read.
+		yield* fs.writeFileString(path.join(cwd, "pnpm-workspace.yaml"), text);
 	});
 }
 
