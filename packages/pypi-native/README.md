@@ -51,8 +51,9 @@ There is no cross-target or source build support. Set `report: "files"`. The def
 packs the wheels into one archive, and `Layout.Dir` leaves them in a directory. Dry runs,
 flat layout and per-spec archives are unsupported.
 
-When pip or uv fails, its last error lines appear as warnings. The host replaces any line
-that contains a URL with `<redacted>`.
+When pip or uv fails, a warning says whether the network, pip itself or the choice of wheels
+is the likely cause. The tool's own output is hidden because it can contain proxy
+credentials. Run the tool directly to see it.
 
 ## Install offline
 

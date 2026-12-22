@@ -4,12 +4,19 @@ import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 
 import { ManagerRunner } from "../index.js";
-import { run } from "./run.js";
+import { Reason, run } from "./run.js";
 import type { RunError } from "./run.js";
 
 const missing = {
 	uv: "Put uv on PATH.",
 	python: "Put python or python3 on PATH, with pip installed.",
+};
+const adviceByReason = {
+	[Reason.NoPip]: "This Python has no pip. Install pip for it.",
+	[Reason.Network]: "PyPI could not be reached. Check the network and proxy settings.",
+	[Reason.NoMatch]:
+		"No compatible set of wheels was found. Check that each pin exists, that the pins do not conflict, and that every dependency has a wheel for this Python.",
+	[Reason.Unknown]: "Check that Python has pip and that every dependency has a wheel for it.",
 };
 
 /**
@@ -24,25 +31,23 @@ export const layerManagerRunner = Layer.succeed(ManagerRunner)({
 			const path = yield* Path.Path;
 			const explain = (command: keyof typeof missing) => (error: RunError) =>
 				Effect.sync(() => {
-					if (error.missing) return warn(missing[command]);
+					if (error.reason === Reason.Missing) return warn(missing[command]);
+					const manager = command === "uv" ? "uv" : "pip";
 					warn(
-						`${command} failed. Check that Python has pip and that every dependency has a wheel for it.`,
+						`${manager} failed. ${adviceByReason[error.reason]} Its output is hidden because it can contain credentials. Run ${manager} directly to see it.`,
 					);
-					for (const line of error.lines) warn(line);
 				});
 			const locate = (command: string) =>
 				run(command, ["-I", "-X", "utf8", "-c", "import sys; print(sys.executable)"], dir);
 			const python = yield* locate("python").pipe(
 				Effect.catchIf(
-					(error) => error.missing,
+					(error) => error.reason === Reason.Missing,
 					() => locate("python3"),
 				),
 				Effect.tapError(explain("python")),
 			);
 			const pip = [
 				"-I",
-				"-X",
-				"utf8",
 				"-m",
 				"pip",
 				"--disable-pip-version-check",

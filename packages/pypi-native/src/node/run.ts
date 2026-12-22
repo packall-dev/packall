@@ -1,17 +1,41 @@
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { devNull } from "node:os";
 import { join } from "node:path";
-import { stripVTControlCharacters } from "node:util";
 
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 
+export const Reason = {
+	Missing: "missing",
+	NoPip: "no-pip",
+	Network: "network",
+	NoMatch: "no-match",
+	Unknown: "unknown",
+} as const;
+export type Reason = (typeof Reason)[keyof typeof Reason];
+
 export class RunError extends Data.TaggedError("RunError")<{
 	readonly message: string;
-	readonly missing: boolean;
-	/** The last lines of the command's error output. */
-	readonly lines: readonly string[];
+	readonly reason: Reason;
 }> {}
+
+// Pip reports a failed connection as a missing package too, so network comes first.
+const signs = [
+	[/No module named pip/, Reason.NoPip],
+	[
+		/Retry\(total=0|InvalidProxyURL|InvalidURL|InvalidSchema|ssl certificate|client error/,
+		Reason.Network,
+	],
+	[/No matching distribution|ResolutionImpossible|No solution found/, Reason.NoMatch],
+] as const;
+
+/**
+ * Error output can contain proxy credentials, split across lines or repeated by
+ * the proxy, which line-based redaction misses. Only the reason leaves this module.
+ */
+function classify(errors: string): Reason {
+	return signs.find(([sign]) => sign.test(errors))?.[1] ?? Reason.Unknown;
+}
 
 export function run(command: string, args: string[], cwd: string) {
 	const env = Object.fromEntries(
@@ -51,15 +75,11 @@ export function run(command: string, args: string[], cwd: string) {
 			child.once("close", (code) => {
 				resolve();
 				if (!failure && code === 0) return resume(Effect.succeed(output.trim()));
-				const lines = stripVTControlCharacters(errors)
-					.split(/\r?\n/)
-					.filter((line) => line.trim());
 				resume(
 					Effect.fail(
 						new RunError({
 							message: command + " failed",
-							missing: failure?.code === "ENOENT",
-							lines: lines.slice(-10),
+							reason: failure?.code === "ENOENT" ? Reason.Missing : classify(errors),
 						}),
 					),
 				);

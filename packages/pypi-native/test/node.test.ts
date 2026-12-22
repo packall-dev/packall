@@ -2,6 +2,7 @@ import type * as ChildProcess from "node:child_process";
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 import { setImmediate } from "node:timers/promises";
+import { inspect } from "node:util";
 
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -125,16 +126,36 @@ it.each([
 	expect(warn.mock.calls).toEqual([[expect.stringContaining(hint)]]);
 });
 it.each([
-	["python", { "/José/python": "\u001B[31mERROR: No match\u001B[0m\r\n\n" }],
-	["uv", { uv: "ERROR: No match\n" }],
-])("reports the error output when %s fails", async (command, failures) => {
-	respond(failures);
+	["pip", "/José/python", "python: No module named pip", "has no pip"],
+	["pip", "/José/python", "Retry(total=0)\nERROR: No matching distribution found", "network"],
+	["pip", "/José/python", "ERROR: ResolutionImpossible", "compatible set of wheels"],
+	["uv", "uv", "error: Request failed\n  cause: client error (Connect)", "network"],
+	["uv", "uv", "error: No solution found when resolving", "compatible set of wheels"],
+	["uv", "uv", "something else", "every dependency has a wheel"],
+])("explains a %s failure from %s reporting %j", async (manager, command, output, advice) => {
+	respond({ [command]: output });
 	const warn = vi.fn<(message: string) => void>();
 	await expect(Effect.runPromise(prepare("uv", warn))).rejects.toThrow(/failed/);
 	expect(warn.mock.calls).toEqual([
-		[expect.stringContaining(command + " failed")],
-		["ERROR: No match"],
+		[expect.stringMatching(new RegExp(`^${manager} failed\\..*${advice}`))],
 	]);
+});
+it.each([
+	["repeated by a proxy", "Tunnel connection failed: 407 Denied for synthuser:SYNTHPASS\n"],
+	["split across lines", "Failed to parse: http://synthuser:FIRST/\nSYNTHPASS@127.0.0.1:9\n"],
+	["cut off from their URL", "http://synthuser:FIRST\n" + "SYNTHPASS\n".repeat(20)],
+])("keeps credentials out of diagnostics when they are %s", async (_case, output) => {
+	const warn = vi.fn<(message: string) => void>();
+	for (const command of ["uv", "/José/python"]) {
+		respond({ [command]: output });
+		// oxlint-disable-next-line no-await-in-loop -- The runs share one spawn mock.
+		const error = await Effect.runPromise(Effect.flip(prepare("uv", warn)));
+		expect(inspect(error, { depth: null, showHidden: true })).not.toMatch(
+			/synthuser|FIRST|SYNTHPASS/,
+		);
+	}
+	expect(warn).toHaveBeenCalledTimes(2);
+	expect(JSON.stringify(warn.mock.calls)).not.toMatch(/synthuser|FIRST|SYNTHPASS/);
 });
 it("stops the process tree and waits for close even after a child error", async () => {
 	const controller = new AbortController();
