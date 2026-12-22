@@ -112,6 +112,23 @@ Inline \`[Stay](/docs/cli/versions/next/api)\`
 	return { web, next, snippet };
 }
 
+async function compilePage(dir: string, path: string) {
+	const renderer = await dynamic(
+		{ docs: defineDocs({ dir }) },
+		{ root: dir, environment: "test" },
+	);
+	const [page] = await renderer.doc("docs", dir, [
+		{ info: { path, fullPath: join(dir, path) }, data: { title: path } },
+	]);
+	if (!page) throw new Error(`Missing ${path}`);
+	return page.load();
+}
+
+const shimDocs = resolve(import.meta.dirname, "../content/docs/registry-npm");
+// Fumadocs imports its MDX compiler and plugins on the first compile, which takes seconds on a
+// busy machine. Compile a page here so that import does not count against a test's time limit.
+await compilePage(shimDocs, "versions/next/index.mdx");
+
 it("captures versions/next to manifest semver, freezes Flags/includes, pins next links, and keeps next editable", () => {
 	const { web, next, snippet } = fixture();
 	expect(captureDocs(web, "cli")).toBe("1.7.0");
@@ -238,9 +255,8 @@ it("requires a generated API before capture except for the rename-only shim", ()
 it("links a shim release to its own changelog even when npm releases a different version", async () => {
 	const { web } = fixture();
 	const shim = join(web, "content/docs/registry-npm");
-	const source = resolve(import.meta.dirname, "../content/docs/registry-npm");
 	for (const file of ["changelog.mdx", "versions/next/meta.json"]) {
-		put(join(shim, file), readFileSync(join(source, file), "utf8"));
+		put(join(shim, file), readFileSync(join(shimDocs, file), "utf8"));
 	}
 	const packages = resolve(web, "../../packages");
 	put(join(packages, "registry-npm/package.json"), JSON.stringify({ version: "0.7.1" }));
@@ -256,16 +272,7 @@ it("links a shim release to its own changelog even when npm releases a different
 	captureDocs(web, "registry-npm");
 	const meta = JSON.parse(readFileSync(join(shim, "versions/0.7.1/meta.json"), "utf8"));
 	expect(meta.pages).toContain("[Changelog](/docs/registry-npm/changelog#071)");
-	const renderer = await dynamic(
-		{ docs: defineDocs({ dir: shim }) },
-		{ root: web, environment: "test" },
-	);
-	const path = "changelog.mdx";
-	const [page] = await renderer.doc("docs", shim, [
-		{ info: { path, fullPath: join(shim, path) }, data: { title: "Changelog" } },
-	]);
-	if (!page) throw new Error("Missing shim changelog");
-	const { body } = await page.load();
+	const { body } = await compilePage(shim, "changelog.mdx");
 	const html = renderToStaticMarkup(createElement(body));
 	expect(html).toContain('id="071"');
 	expect(html).toContain("Shim patch");
