@@ -911,15 +911,22 @@ layer(NodeServices.layer)("npm-native", (it) => {
 		}),
 	);
 
-	it.effect("keeps a lockfile's contents out of the warning about its syntax", () =>
+	it.effect.each([
+		["lockfileVersion: *SYNTHETIC", "syntax error."],
+		["lockfileVersion: !SYN!THETIC x", "syntax error at line 1, column 18."],
+		["lockfileVersion: |SYNTHETIC\n x", "syntax error at line 1, column 19."],
+		["lockfileVersion: '9.0'\ntoken=SYNTHETIC: [\n", "syntax error at line 3, column 1."],
+	] as const)("reports only where the lockfile %j is malformed", ([content, reason]) =>
 		Effect.gen(function* () {
 			const { fs, dir } = yield* scratch;
 			const file = join(dir, "pnpm-lock.yaml");
-			yield* fs.writeFileString(file, "lockfileVersion: '9.0'\ntoken=SYNTHETIC: [\n");
+			yield* fs.writeFileString(file, content);
 			const events: Host.BundleEvent[] = [];
 			yield* Effect.flip(bundle(dir, {}, ["npm-n:" + file], events));
-			expect(events).toContainEqual(warned("not valid YAML"));
-			expect(JSON.stringify(events)).not.toContain("SYNTHETIC");
+			expect(events.filter((event) => event.kind === "warning")).toEqual([
+				warned(`pnpm-lock.yaml: ${reason}`),
+			]);
+			expect(JSON.stringify(events)).not.toMatch(/SYN!?THETIC/);
 		}),
 	);
 

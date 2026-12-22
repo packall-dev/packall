@@ -1,4 +1,5 @@
 import * as Effect from "effect/Effect";
+import { YAMLParseError } from "yaml";
 
 import type { Inventory, LockedTree, Resolution, Registry } from "@packall/core";
 import {
@@ -124,9 +125,16 @@ const warn = (input: Input, message: string) =>
 			if (line.trim()) input.emit({ kind: "warning", message: line.trimEnd() });
 	});
 
-// Later lines of a lockfile error, and any line of other errors, can quote the file's contents.
+// A parser's message can quote the file's contents, so only its position is reported.
+function explainLockfile(error: LockfileError) {
+	if (error.cause === undefined) return error.message.split("\n")[0] ?? "";
+	const start = error.cause instanceof YAMLParseError ? error.cause.linePos?.[0] : undefined;
+	const position = start ? ` at line ${start.line}, column ${start.col}` : "";
+	return `Lockfile ${error.path}: syntax error${position}.`;
+}
+
 function explain(error: unknown) {
-	if (error instanceof LockfileError) return error.message.split("\n")[0] ?? "";
+	if (error instanceof LockfileError) return explainLockfile(error);
 	if (error instanceof Error && error.name === "Error") return error.message;
 	return "Could not read the project or lockfile.";
 }
