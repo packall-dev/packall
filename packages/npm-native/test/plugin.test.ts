@@ -790,12 +790,20 @@ layer(NodeServices.layer)("npm-native", (it) => {
 		["pnpm", { overrides: { number: "link:./vendor/number" } }, true],
 		["pnpm", { pnpm: { overrides: { number: "link:./vendor/number" } } }, false],
 		["bun", { resolutions: { number: "file:./number.tgz" } }, false],
+		["npm", { overrides: { "@babel/types": "$@babel/types" } }, true],
+		["npm", { overrides: { odd: { ".": "$odd", "@scope/number": "$odd" } } }, true],
+		["pnpm", { pnpm: { overrides: { "@babel/types": "$@babel/types" } } }, true],
+		[
+			"npm",
+			{ dependencies: { local: "file:./vendor/local" }, overrides: { local: "$local" } },
+			false,
+		],
 	] as const)("checks only the overrides %s reads: %j", ([manager, fields, runs]) =>
 		Effect.gen(function* () {
 			const { fs, dir } = yield* scratch;
 			yield* fs.writeFileString(
 				join(dir, "package.json"),
-				JSON.stringify({ ...fields, dependencies: { odd: "1" } }),
+				JSON.stringify({ dependencies: { odd: "1" }, ...fields }),
 			);
 			yield* Effect.exit(bundle(dir, { manager }, ["npm-n:" + dir]));
 			expect(lock.mock.calls.length).toBe(runs ? 1 : 0);

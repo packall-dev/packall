@@ -170,12 +170,14 @@ function unsupportedInput(
 	manager: Manager,
 	fromWorkspaceFile = false,
 ) {
-	const overrides = overridesFor(data, manager, fromWorkspaceFile);
-	const specs = [...dependencyFields.map((field) => data[field]), ...overrides];
-	for (const value of specs)
-		for (const spec of strings(value))
-			if (isLocal(spec))
-				return `Local dependency ${spec} is unsupported when resolving fresh. ${localAdvice(manager)}`;
+	const declared = dependencyFields.flatMap((field) => Array.from(strings(data[field])));
+	// An override of `$name` reuses the direct dependency's spec, which `declared` checks.
+	const overrides = overridesFor(data, manager, fromWorkspaceFile)
+		.flatMap((value) => Array.from(strings(value)))
+		.filter((spec) => !spec.startsWith("$"));
+	for (const spec of [...declared, ...overrides])
+		if (isLocal(spec))
+			return `Local dependency ${spec} is unsupported when resolving fresh. ${localAdvice(manager)}`;
 	const patches = [
 		manager !== "npm" && data.patchedDependencies,
 		manager === "pnpm" && isRecord(data.pnpm) && data.pnpm.patchedDependencies,
