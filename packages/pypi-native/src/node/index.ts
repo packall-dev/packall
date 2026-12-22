@@ -9,10 +9,12 @@ import type { RunError } from "./run.js";
 
 const missing = {
 	uv: "Put uv on PATH.",
-	python: "Put python or python3 on PATH, with pip installed.",
+	pip: "Put python or python3 on PATH, with pip installed.",
 };
 const adviceByReason = {
 	[Reason.NoPip]: "This Python has no pip. Install pip for it.",
+	[Reason.HashMismatch]:
+		"A downloaded wheel does not match its expected hash. Find out why before using it.",
 	[Reason.Network]: "PyPI could not be reached. Check the network and proxy settings.",
 	[Reason.NoMatch]:
 		"No compatible set of wheels was found. Check that each pin exists, that the pins do not conflict, and that every dependency has a wheel for this Python.",
@@ -29,10 +31,9 @@ export const layerManagerRunner = Layer.succeed(ManagerRunner)({
 		Effect.gen(function* () {
 			const fs = yield* FileSystem.FileSystem;
 			const path = yield* Path.Path;
-			const explain = (command: keyof typeof missing) => (error: RunError) =>
+			const explain = (manager: keyof typeof missing) => (error: RunError) =>
 				Effect.sync(() => {
-					if (error.reason === Reason.Missing) return warn(missing[command]);
-					const manager = command === "uv" ? "uv" : "pip";
+					if (error.reason === Reason.Missing) return warn(missing[manager]);
 					warn(
 						`${manager} failed. ${adviceByReason[error.reason]} Its output is hidden because it can contain credentials. Run ${manager} directly to see it.`,
 					);
@@ -44,10 +45,22 @@ export const layerManagerRunner = Layer.succeed(ManagerRunner)({
 					(error) => error.reason === Reason.Missing,
 					() => locate("python3"),
 				),
-				Effect.tapError(explain("python")),
+				Effect.tapError((error) =>
+					Effect.sync(() =>
+						warn(
+							error.reason === Reason.Missing
+								? missing.pip
+								: "Python could not start. Run the python or python3 on PATH directly to see why.",
+						),
+					),
+				),
 			);
 			const pip = [
 				"-I",
+				// The file from uv names the interpreter in UTF-8. Pip on Windows
+				// otherwise reads it in the system code page.
+				"-X",
+				"utf8",
 				"-m",
 				"pip",
 				"--disable-pip-version-check",
@@ -84,7 +97,7 @@ export const layerManagerRunner = Layer.succeed(ManagerRunner)({
 				requirements = ["--require-hashes", "--no-deps", "-r", "requirements.txt"];
 			}
 			yield* run(python, [...pip, ...requirements], dir).pipe(
-				Effect.tapError(explain("python")),
+				Effect.tapError(explain("pip")),
 			);
 		}),
 });

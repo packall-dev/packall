@@ -105,6 +105,11 @@ it("passes the UTF-8 interpreter path to uv and downloads only its hashed pins",
 		],
 	]);
 });
+it.each(["pip", "uv"] as const)("runs pip in UTF-8 mode for %s", async (tool) => {
+	respond();
+	await Effect.runPromise(prepare(tool, () => {}));
+	expect(spawn.mock.calls.at(-1)?.[1].slice(0, 5)).toEqual(["-I", "-X", "utf8", "-m", "pip"]);
+});
 it("uses python3 when there is no python", async () => {
 	respond({ python: missing });
 	const warn = vi.fn<(message: string) => void>();
@@ -129,6 +134,14 @@ it.each([
 	["pip", "/José/python", "python: No module named pip", "has no pip"],
 	["pip", "/José/python", "Retry(total=0)\nERROR: No matching distribution found", "network"],
 	["pip", "/José/python", "ERROR: ResolutionImpossible", "compatible set of wheels"],
+	["pip", "/José/python", "Tunnel connection failed: 407 Denied", "network and proxy"],
+	["pip", "/José/python", "ERROR: THESE PACKAGES DO NOT MATCH THE HASHES", "expected hash"],
+	[
+		"pip",
+		"/José/python",
+		"Retry(total=4) Tunnel connection failed: 503\nERROR: No matching distribution found",
+		"compatible set of wheels",
+	],
 	["uv", "uv", "error: Request failed\n  cause: client error (Connect)", "network"],
 	["uv", "uv", "error: No solution found when resolving", "compatible set of wheels"],
 	["uv", "uv", "something else", "every dependency has a wheel"],
@@ -140,9 +153,18 @@ it.each([
 		[expect.stringMatching(new RegExp(`^${manager} failed\\..*${advice}`))],
 	]);
 });
+it("blames the interpreter, not pip, when python exits with an error", async () => {
+	respond({ python: "shim for synthuser:SYNTHPASS failed" });
+	const warn = vi.fn<(message: string) => void>();
+	await expect(Effect.runPromise(prepare("pip", warn))).rejects.toThrow("python failed");
+	expect(spawn).toHaveBeenCalledOnce();
+	expect(warn.mock.calls).toEqual([[expect.stringMatching(/^Python could not start\./)]]);
+	expect(JSON.stringify(warn.mock.calls)).not.toMatch(/pip|wheel|synthuser|SYNTHPASS/);
+});
 it.each([
 	["repeated by a proxy", "Tunnel connection failed: 407 Denied for synthuser:SYNTHPASS\n"],
 	["split across lines", "Failed to parse: http://synthuser:FIRST/\nSYNTHPASS@127.0.0.1:9\n"],
+	["beside a hash mismatch", "DO NOT MATCH THE HASHES\nhttp://synthuser:FIRST/\nSYNTHPASS@h\n"],
 	["cut off from their URL", "http://synthuser:FIRST\n" + "SYNTHPASS\n".repeat(20)],
 ])("keeps credentials out of diagnostics when they are %s", async (_case, output) => {
 	const warn = vi.fn<(message: string) => void>();

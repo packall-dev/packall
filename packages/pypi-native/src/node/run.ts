@@ -8,6 +8,7 @@ import * as Effect from "effect/Effect";
 export const Reason = {
 	Missing: "missing",
 	NoPip: "no-pip",
+	HashMismatch: "hash-mismatch",
 	Network: "network",
 	NoMatch: "no-match",
 	Unknown: "unknown",
@@ -22,11 +23,14 @@ export class RunError extends Data.TaggedError("RunError")<{
 // Pip reports a failed connection as a missing package too, so network comes first.
 const signs = [
 	[/No module named pip/, Reason.NoPip],
+	[/DO NOT MATCH THE HASHES/, Reason.HashMismatch],
 	[
 		/Retry\(total=0|InvalidProxyURL|InvalidURL|InvalidSchema|ssl certificate|client error/,
 		Reason.Network,
 	],
 	[/No matching distribution|ResolutionImpossible|No solution found/, Reason.NoMatch],
+	// Checked last: pip also prints this for an attempt that succeeds on retry.
+	[/Tunnel connection failed/, Reason.Network],
 ] as const;
 
 /**

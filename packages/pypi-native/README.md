@@ -51,9 +51,10 @@ There is no cross-target or source build support. Set `report: "files"`. The def
 packs the wheels into one archive, and `Layout.Dir` leaves them in a directory. Dry runs,
 flat layout and per-spec archives are unsupported.
 
-When pip or uv fails, a warning says whether the network, pip itself or the choice of wheels
-is the likely cause. The tool's own output is hidden because it can contain proxy
-credentials. Run the tool directly to see it.
+When pip or uv fails, a warning says whether pip itself, the network, the choice of wheels
+or a hash mismatch is the likely cause. A Python that cannot start has its own warning. The
+tool's own output is hidden because it can contain proxy credentials. Run the tool directly
+to see it.
 
 ## Install offline
 
