@@ -124,21 +124,19 @@ const warn = (input: Input, message: string) =>
 			if (line.trim()) input.emit({ kind: "warning", message: line.trimEnd() });
 	});
 
-// Other errors can quote the contents of the file they failed to read.
-const explains = (error: unknown): error is Error =>
-	error instanceof LockfileError || (error instanceof Error && error.name === "Error");
+// Later lines of a lockfile error, and any line of other errors, can quote the file's contents.
+function explain(error: unknown) {
+	if (error instanceof LockfileError) return error.message.split("\n")[0] ?? "";
+	if (error instanceof Error && error.name === "Error") return error.message;
+	return "Could not read the project or lockfile.";
+}
 
 const prepareBundle = (input: Input) =>
 	Effect.gen(function* () {
 		if (input.mode !== "bundle")
 			return yield* Effect.fail(new Error("Planning is unsupported."));
 		const tree = yield* resolveProject(input).pipe(
-			Effect.tapError((error) =>
-				warn(
-					input,
-					explains(error) ? error.message : "Could not read the project or lockfile.",
-				),
-			),
+			Effect.tapError((error) => warn(input, explain(error))),
 		);
 		return yield* bundleTree(input, tree).pipe(
 			Effect.tapError((error) => warn(input, error.message)),

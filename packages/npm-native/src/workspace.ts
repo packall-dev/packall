@@ -55,8 +55,14 @@ function workspaceMembers(
 	});
 }
 
-function alternateManager(declared: string | undefined, locks: readonly Manager[]) {
-	if (declared || locks.length < 2 || !locks.includes("pnpm")) return undefined;
+// Yarn is detected so that its projects are refused, and is last so a supported lock leads.
+const lockOwners = [...managers, "yarn"] as const;
+type LockOwner = (typeof lockOwners)[number];
+
+function alternateManager(declared: string | undefined, locks: readonly LockOwner[]) {
+	if (declared) return undefined;
+	if (locks[0] === "yarn") return "pnpm";
+	if (locks.length < 2 || !locks.includes("pnpm")) return undefined;
 	return locks[0] === "pnpm" ? locks[1] : "pnpm";
 }
 
@@ -68,13 +74,18 @@ function readProjectInfo(file: string) {
 	});
 }
 
-function hintFromFiles(dir: string) {
+function locksIn(dir: string) {
 	return Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
-		if (yield* fs.exists(path.join(dir, "pnpm-workspace.yaml"))) return "pnpm";
-		if (yield* fs.exists(path.join(dir, "yarn.lock"))) return "yarn";
-		return undefined;
+		return yield* Effect.filter(lockOwners, (owner) =>
+			Effect.map(
+				Effect.forEach(owner === "yarn" ? ["yarn.lock"] : inputNames(owner), (name) =>
+					fs.exists(path.join(dir, name)),
+				),
+				(found) => found.includes(true),
+			),
+		);
 	});
 }
 
@@ -85,14 +96,12 @@ export function projectAt(dir: string, preferred: string | undefined) {
 		const manifest = path.join(dir, "package.json");
 		const info = yield* readProjectInfo(manifest);
 		const workspace = path.join(dir, "pnpm-workspace.yaml");
-		const locks = yield* Effect.filter(managers, (m) =>
-			Effect.map(
-				Effect.forEach(inputNames(m), (name) => fs.exists(path.join(dir, name))),
-				(found) => found.includes(true),
-			),
-		);
+		const locks = yield* locksIn(dir);
 		const declared = preferred ?? info?.packageManager;
-		const hint = declared?.split("@")[0] ?? locks[0] ?? (yield* hintFromFiles(dir));
+		const hint =
+			declared?.split("@")[0] ??
+			locks[0] ??
+			((yield* fs.exists(workspace)) ? "pnpm" : undefined);
 		const members = yield* workspaceMembers(workspace, hint, info?.workspaces);
 		// Check both declarations independently before rejecting a member's ambiguous locks.
 		const alternate = alternateManager(declared, locks);
@@ -213,19 +222,32 @@ export function copyRouting(dir: string, cwd: string) {
 	});
 }
 
-/** Fails if pnpm would run hooks in `dir`, since they can change the graph and stay behind. */
-export function rejectPnpmHooks(dir: string) {
+const hookSetting = /^\s*(?:global-)?pnpmfile\s*(?:\[\])?\s*=\s*\S/m;
+
+/** Names what makes pnpm run hooks in `dir`, if anything does. */
+function pnpmHooks(dir: string) {
 	return Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;
 		const path = yield* Path.Path;
 		for (const name of [".pnpmfile.cjs", ".pnpmfile.mjs"])
-			if (yield* fs.exists(path.join(dir, name)))
-				return yield* Effect.fail(
-					new Error(
-						`${name} is unsupported when resolving fresh. Pass the project's lockfile instead.`,
-					),
-				);
+			if (yield* fs.exists(path.join(dir, name))) return name;
+		const npmrc = path.join(dir, ".npmrc");
+		if ((yield* fs.exists(npmrc)) && hookSetting.test(yield* fs.readFileString(npmrc)))
+			return "The pnpmfile setting in .npmrc";
+		return undefined;
 	});
+}
+
+const hooksError = (source: string) =>
+	new Error(
+		`${source} is unsupported when resolving fresh. Pass the project's lockfile instead.`,
+	);
+
+/** Fails if pnpm would run hooks in `dir`, since they can change the graph and stay behind. */
+export function rejectPnpmHooks(dir: string) {
+	return Effect.flatMap(pnpmHooks(dir), (source) =>
+		source === undefined ? Effect.void : Effect.fail(hooksError(source)),
+	);
 }
 
 /** Copies pnpm's workspace settings after checking that the scratch copy can honor them. */
@@ -237,6 +259,8 @@ export function copyPnpmWorkspace(dir: string, cwd: string) {
 		if (!(yield* fs.exists(file))) return;
 		const text = yield* fs.readFileString(file);
 		const settings: unknown = yield* Effect.try(() => parse(text));
+		if (isRecord(settings) && (settings.pnpmfile ?? settings.globalPnpmfile))
+			return yield* Effect.fail(hooksError("The pnpmfile setting in pnpm-workspace.yaml"));
 		const unsupported = isRecord(settings)
 			? unsupportedInput(settings, "pnpm", true)
 			: undefined;

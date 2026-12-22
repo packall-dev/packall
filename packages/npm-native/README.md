@@ -89,11 +89,12 @@ An existing project lock helps identify the manager but does not pin this fresh 
 A member path selects its importer. Local source files stay behind, so a fresh run
 stops before the manager starts if a manifest uses a local path or tarball, or a `file:`,
 `link:` or `portal:` dependency, or declares patched dependencies. A pnpm project with a
-`.pnpmfile.cjs` or `.pnpmfile.mjs` stops too, and can pass its `pnpm-lock.yaml` instead. For
-local packages, pass the project's lockfile with npm. A pnpm or Bun lockfile passed directly
-leaves out the registry packages that only a local package depends on, so list those as
-separate specs. With the standard npm registration, `npm-n:./pnpm-lock.yaml ms@2.1.3` bundles the lock's graph and
-`ms`. Each registration takes one project, so `ms@2.1.3` goes to npm, not `npm-n`.
+`.pnpmfile.cjs`, `.pnpmfile.mjs` or `pnpmfile` setting stops too, and can pass its
+`pnpm-lock.yaml` instead. For local packages, pass the project's lockfile with npm. A pnpm
+or Bun lockfile passed directly leaves out the registry packages that only a local package
+depends on, so list those as separate specs. With the standard npm registration,
+`npm-n:./pnpm-lock.yaml ms@2.1.3` bundles the lock's graph and `ms`. Each registration
+takes one project, so `ms@2.1.3` goes to npm, not `npm-n`.
 Pass a lock directly, for example `npm-n:./pnpm-lock.yaml`, to use its pinned graph
 across importers without running a manager. Direct locks take no extra arguments.
 
@@ -107,7 +108,8 @@ directory's for package specs. Other settings stay behind, and the file is remov
 directory. Packall's own npm settings (`registries`, `npmrc`, `rewriteTarballHost`) do
 not reach the manager, so point both at the same registry. Packall checks downloads
 against the registry's advertised hashes and records verification in the files report.
-If a manager fails, its exit code and last lines of output arrive as warnings.
+If a manager fails, a warning gives its exit code and any error code it printed. The rest of
+its output can hold credentials, so run the manager yourself to see it.
 The npm `optional` and `peer` settings and host production and platform filters apply to
 the pinned graph.
 

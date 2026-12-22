@@ -16,9 +16,11 @@ import { defaultBundleOptions, Layout, TransportFailureVisibility } from "@packa
 import { layerArchiver } from "@packall/core/node";
 import { Host } from "@packall/host";
 import { ManagerRunner, npmNativePlugin } from "@packall/npm-native";
+import { layerManagerRunner } from "@packall/npm-native/node";
 import { layerNpmrc } from "@packall/npm/node";
 import { npmPlugin } from "@packall/npm/plugin";
 import { Transport } from "@packall/plugin";
+import { fakeNpm } from "./fake-npm.js";
 
 const host = Host.make({
 	toolVersion: "test",
@@ -810,19 +812,27 @@ layer(NodeServices.layer)("npm-native", (it) => {
 		}),
 	);
 
-	it.effect.each([".pnpmfile.cjs", ".pnpmfile.mjs"])("rejects %s before spawning", (name) =>
+	it.effect.each([
+		[".pnpmfile.cjs", "", ".pnpmfile.cjs"],
+		[".pnpmfile.mjs", "", ".pnpmfile.mjs"],
+		[".npmrc", "pnpmfile=hooks.cjs", "The pnpmfile setting in .npmrc"],
+		[".npmrc", "color=true\n global-pnpmfile = /hooks.cjs", "The pnpmfile setting in .npmrc"],
+		["pnpm-workspace.yaml", "pnpmfile: hooks.cjs", "The pnpmfile setting in pnpm-workspace"],
+		["pnpm-workspace.yaml", "globalPnpmfile: /hooks.cjs", "The pnpmfile setting in pnpm-work"],
+	] as const)("rejects pnpm hooks from %s (%j) before spawning", ([name, text, source]) =>
 		Effect.gen(function* () {
 			const { fs, dir } = yield* scratch;
 			yield* fs.writeFileString(
 				join(dir, "package.json"),
 				JSON.stringify({ dependencies: { odd: "1" } }),
 			);
-			yield* fs.writeFileString(join(dir, name), "");
+			yield* fs.writeFileString(join(dir, name), text);
 			const events: Host.BundleEvent[] = [];
 			yield* Effect.flip(bundle(dir, { manager: "pnpm" }, ["npm-n:" + dir], events));
-			expect(events).toContainEqual(warned(name + " is unsupported"));
+			expect(events).toContainEqual(warned(source));
+			expect(events).toContainEqual(warned("Pass the project's lockfile instead"));
 			expect(lock).not.toHaveBeenCalled();
-			// Only pnpm reads the file.
+			// Only pnpm runs the hooks.
 			yield* bundle(dir, { manager: "npm" }, ["npm-n:" + dir]);
 			expect(lock).toHaveBeenCalledOnce();
 		}),
@@ -854,6 +864,29 @@ layer(NodeServices.layer)("npm-native", (it) => {
 		}),
 	);
 
+	it.effect("counts yarn.lock among the locks before reading workspace hints", () =>
+		Effect.gen(function* () {
+			const { fs, dir } = yield* scratch;
+			const member = join(dir, "packages/web");
+			yield* fs.makeDirectory(member, { recursive: true });
+			yield* fs.writeFileString(join(dir, "package.json"), "{}");
+			yield* fs.writeFileString(join(member, "package.json"), "{}");
+			yield* fs.writeFileString(join(dir, "pnpm-workspace.yaml"), "packages: [packages/*]");
+			yield* fs.writeFileString(join(dir, "yarn.lock"), "");
+			const messages = (path: string) =>
+				Effect.gen(function* () {
+					const events: Host.BundleEvent[] = [];
+					yield* Effect.flip(bundle(dir, {}, ["npm-n:" + path], events));
+					return events;
+				});
+			expect(yield* messages(dir)).toContainEqual(warned("This project uses yarn"));
+			expect(yield* messages(member)).toContainEqual(warned("This project uses yarn"));
+			yield* fs.writeFileString(join(dir, "package-lock.json"), pins);
+			expect(yield* messages(dir)).toContainEqual(warned("Multiple locks"));
+			expect(lock).not.toHaveBeenCalled();
+		}),
+	);
+
 	it.effect("explains a pinned version the registry does not serve", () =>
 		Effect.gen(function* () {
 			const { fs, dir } = yield* scratch;
@@ -878,16 +911,36 @@ layer(NodeServices.layer)("npm-native", (it) => {
 		}),
 	);
 
-	it.effect("keeps a manager's readable output when another line holds a URL", () =>
+	it.effect("keeps a lockfile's contents out of the warning about its syntax", () =>
+		Effect.gen(function* () {
+			const { fs, dir } = yield* scratch;
+			const file = join(dir, "pnpm-lock.yaml");
+			yield* fs.writeFileString(file, "lockfileVersion: '9.0'\ntoken=SYNTHETIC: [\n");
+			const events: Host.BundleEvent[] = [];
+			yield* Effect.flip(bundle(dir, {}, ["npm-n:" + file], events));
+			expect(events).toContainEqual(warned("not valid YAML"));
+			expect(JSON.stringify(events)).not.toContain("SYNTHETIC");
+		}),
+	);
+
+	it.effect("reports a real manager's error code and none of its other output", () =>
 		Effect.gen(function* () {
 			const { dir } = yield* scratch;
-			lock.mockReturnValue(
-				Effect.fail(new Error("npm exited\nGET https://registry.invalid/odd\nE404 odd")),
-			);
+			const runner = yield* ManagerRunner.pipe(Effect.provide(layerManagerRunner));
+			lock.mockImplementation(runner.lock);
+			yield* fakeNpm(1, [
+				'npm warn invalid config fetch-retries="SYNTHETIC" set in command line options',
+				"  │ GET https://registry.invalid/odd.tgz?",
+				"  │ token=SYNTHETIC",
+				"npm error code E403",
+			]);
 			const events: Host.BundleEvent[] = [];
-			yield* Effect.flip(bundle(dir, { manager: "npm" }, undefined, events));
-			const messages = events.flatMap((e) => (e.kind === "warning" ? e.message : []));
-			expect(messages).toEqual(["npm exited", "<redacted>", "E404 odd"]);
+			const options = { manager: "npm", arg: ["--fetch-retries=SYNTHETIC"] };
+			yield* Effect.flip(bundle(dir, options, undefined, events));
+			expect(events.filter((event) => event.kind === "warning")).toEqual([
+				warned("npm exited with code 1 and reported E403."),
+			]);
+			expect(JSON.stringify(events)).not.toContain("SYNTHETIC");
 		}),
 	);
 

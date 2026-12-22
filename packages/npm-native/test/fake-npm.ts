@@ -1,0 +1,25 @@
+import { delimiter, join } from "node:path";
+
+import { vi } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+
+export const windows = process.platform === "win32";
+
+/** Puts an `npm` on PATH that prints `lines` to stderr and exits with `code`. */
+export const fakeNpm = (code: number, lines: readonly string[] = []) =>
+	Effect.gen(function* () {
+		const fs = yield* FileSystem.FileSystem;
+		const dir = yield* fs.makeTempDirectoryScoped({ prefix: "packall-test-" });
+		yield* fs.writeFileString(join(dir, "output.txt"), lines.join("\n"));
+		const script = windows
+			? `@type "%~dp0output.txt" >&2\r\n@exit /b ${code}\r\n`
+			: `#!/bin/sh\ncat "$(dirname "$0")/output.txt" >&2\nexit ${code}\n`;
+		const file = join(dir, windows ? "npm.cmd" : "npm");
+		yield* fs.writeFileString(file, script, { mode: 0o755 });
+		yield* Effect.acquireRelease(
+			Effect.sync(() => vi.stubEnv("PATH", dir + delimiter + process.env.PATH)),
+			() => Effect.sync(() => vi.unstubAllEnvs()),
+		);
+		return dir;
+	});
