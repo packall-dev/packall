@@ -42,14 +42,7 @@ const isPin = Schema.is(
 );
 
 function prepareBundle(input: Inputs) {
-	if (input.signal.aborted) return Effect.interrupt;
-	const cancelled = Effect.callback<never>((resume) => {
-		const abort = () => resume(Effect.interrupt);
-		if (input.signal.aborted) return abort();
-		input.signal.addEventListener("abort", abort, { once: true });
-		return Effect.sync(() => input.signal.removeEventListener("abort", abort));
-	});
-	const prepare = Effect.gen(function* () {
+	return Effect.gen(function* () {
 		const warn = (message: string) => input.emit({ kind: "warning", message });
 		function fail(message: string) {
 			warn(message);
@@ -110,8 +103,7 @@ function prepareBundle(input: Inputs) {
 				instructions: `From the directory containing wheels, run \`python -m pip install --no-index ${names.map((name) => `wheels/${name}`).join(" ")}\`.`,
 			},
 		};
-	});
-	return Effect.raceFirst(cancelled, Effect.scoped(prepare));
+	}).pipe(Effect.scoped);
 }
 
 /**

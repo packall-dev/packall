@@ -29,6 +29,7 @@ afterEach(() => {
 function processStub() {
 	return Object.assign(new EventEmitter(), {
 		stdout: new PassThrough(),
+		stderr: new PassThrough(),
 		pid: 12345,
 		exitCode: null,
 		signalCode: null,
@@ -49,41 +50,48 @@ function prepare(tool: "pip" | "uv", warn: (message: string) => void) {
 		),
 	);
 }
-function succeed() {
-	spawn.mockImplementation((_command, args) => {
+const missing = Object.assign(new Error("private"), { code: "ENOENT" });
+/** Every command succeeds, apart from those in `failures`. */
+function respond(failures: Record<string, Error | string> = {}) {
+	spawn.mockImplementation((command, args) => {
 		const child = processStub();
+		const failure = failures[command];
 		queueMicrotask(() => {
-			if (args.includes("-c")) child.stdout.end("/José/python\n");
-			child.emit("close", 0);
+			if (failure instanceof Error) child.emit("error", failure);
+			else if (failure) child.stderr.write(failure);
+			else if (args.includes("-c")) child.stdout.write("/José/python\n");
+			child.emit("close", failure ? 1 : 0);
 		});
 		return child;
 	});
 }
+const probe = ["-I", "-X", "utf8", "-c", expect.any(String)];
 it("downloads the pins from a requirements file with pip", async () => {
-	succeed();
+	respond();
 	await Effect.runPromise(prepare("pip", () => {}));
 	expect(written).toHaveBeenCalledWith("/work/requirements.in", "demo==1");
 	expect(spawn.mock.calls).toEqual([
+		["python", probe, expect.anything()],
 		[
-			"python",
+			"/José/python",
 			expect.arrayContaining(["download", "--dest", "wheels", "-r", "requirements.in"]),
 			expect.anything(),
 		],
 	]);
-	expect(spawn.mock.calls[0]?.[1]).not.toContain("demo==1");
+	expect(spawn.mock.calls[1]?.[1]).not.toContain("demo==1");
 });
 it("passes the UTF-8 interpreter path to uv and downloads only its hashed pins", async () => {
-	succeed();
+	respond();
 	await Effect.runPromise(prepare("uv", () => {}));
 	expect(spawn.mock.calls).toEqual([
-		["python", ["-I", "-X", "utf8", "-c", expect.any(String)], expect.anything()],
+		["python", probe, expect.anything()],
 		[
 			"uv",
 			expect.arrayContaining(["compile", "--python", "/José/python", "--generate-hashes"]),
 			expect.anything(),
 		],
 		[
-			"python",
+			"/José/python",
 			expect.arrayContaining([
 				"download",
 				"--dest",
@@ -96,19 +104,37 @@ it("passes the UTF-8 interpreter path to uv and downloads only its hashed pins",
 		],
 	]);
 });
-it.each(["python", "uv"])("explains missing %s without leaking diagnostics", async (command) => {
+it("uses python3 when there is no python", async () => {
+	respond({ python: missing });
 	const warn = vi.fn<(message: string) => void>();
-	spawn.mockImplementation((name) => {
-		const child = processStub();
-		queueMicrotask(() => {
-			if (name === command) child.emit("error", new Error("private"));
-			child.emit("close", name === command ? 1 : 0);
-		});
-		return child;
-	});
-	await expect(Effect.runPromise(prepare("uv", warn))).rejects.toThrow(command + " failed");
-	expect(warn).toHaveBeenCalledWith(expect.stringContaining(command));
-	expect(JSON.stringify(warn.mock.calls)).not.toContain("private");
+	await Effect.runPromise(prepare("pip", warn));
+	expect(spawn.mock.calls.map(([command]) => command)).toEqual([
+		"python",
+		"python3",
+		"/José/python",
+	]);
+	expect(warn).not.toHaveBeenCalled();
+});
+it.each([
+	["python", { python: missing, python3: missing }, "Put python or python3 on PATH"],
+	["uv", { uv: missing }, "Put uv on PATH"],
+])("explains missing %s without leaking diagnostics", async (_command, failures, hint) => {
+	respond(failures);
+	const warn = vi.fn<(message: string) => void>();
+	await expect(Effect.runPromise(prepare("uv", warn))).rejects.toThrow(/failed/);
+	expect(warn.mock.calls).toEqual([[expect.stringContaining(hint)]]);
+});
+it.each([
+	["python", { "/José/python": "\u001B[31mERROR: No match\u001B[0m\r\n\n" }],
+	["uv", { uv: "ERROR: No match\n" }],
+])("reports the error output when %s fails", async (command, failures) => {
+	respond(failures);
+	const warn = vi.fn<(message: string) => void>();
+	await expect(Effect.runPromise(prepare("uv", warn))).rejects.toThrow(/failed/);
+	expect(warn.mock.calls).toEqual([
+		[expect.stringContaining(command + " failed")],
+		["ERROR: No match"],
+	]);
 });
 it("stops the process tree and waits for close even after a child error", async () => {
 	const controller = new AbortController();

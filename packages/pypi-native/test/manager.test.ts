@@ -5,7 +5,7 @@ import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import { expect, it, vi } from "vitest";
 
-import { allPlatforms, Layout } from "@packall/core";
+import { allPlatforms, Layout, platformTargets } from "@packall/core";
 import { layerArchiver } from "@packall/core/node";
 import { Host } from "@packall/host";
 import { ManagerRunner, pypiNativePlugin } from "../src/index.js";
@@ -58,11 +58,27 @@ it("refuses unapproved, unsupported and non-pin requests before preparation", as
 	expect(prepare).not.toHaveBeenCalled();
 });
 
-function bundle(
-	tool: "pip" | "uv",
-	stage: (id: string, bytes: Uint8Array) => void,
-	signal = new AbortController().signal,
-) {
+it("refuses other target platforms before preparation", async () => {
+	const { storage, prepare } = fixture();
+	const warnings: string[] = [];
+	const run = host.bundle({
+		specs: [spec],
+		outDir: "/bundle",
+		report: "files",
+		experimental: ["pypi-native"],
+		harness: { platforms: platformTargets([{ os: "linux", cpu: "x64" }]) },
+		onEvent: (event) => {
+			if (event.kind === "warning") warnings.push(event.message);
+		},
+	});
+	await expect(Effect.runPromise(run.pipe(Effect.provide(storage)))).rejects.toMatchObject({
+		code: "manager",
+	});
+	expect(warnings).toEqual(["Native wheels target the running Python only."]);
+	expect(prepare).not.toHaveBeenCalled();
+});
+
+function bundle(tool: "pip" | "uv", stage: (id: string, bytes: Uint8Array) => void) {
 	const result = pypiNativePlugin.prepareBundle({
 		registration: "pypi-native",
 		requests: [{ id: 2, spec }],
@@ -74,7 +90,7 @@ function bundle(
 			retries: 0,
 			registryFallback: false,
 		},
-		signal,
+		signal: new AbortController().signal,
 		mode: "bundle",
 		stage,
 		emit: () => {},
@@ -122,9 +138,9 @@ it("interrupts the supplied runner before releasing its workspace", async () => 
 	const { storage, prepare, released } = fixture();
 	const stopped = vi.fn<() => void>();
 	prepare.mockReturnValue(Effect.never.pipe(Effect.ensuring(Effect.sync(stopped))));
-	const run = Effect.runPromise(
-		bundle("pip", () => {}, controller.signal).pipe(Effect.provide(storage)),
-	);
+	const run = Effect.runPromise(bundle("pip", () => {}).pipe(Effect.provide(storage)), {
+		signal: controller.signal,
+	});
 	await vi.waitFor(() => expect(prepare).toHaveBeenCalledOnce());
 	controller.abort();
 	await expect(run).rejects.toThrow(/interrupt/i);

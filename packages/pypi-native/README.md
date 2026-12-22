@@ -14,8 +14,9 @@ Node layer starts processes. There is no browser runner for this plugin.
 
 ## Try pip and uv
 
-From the repository root, with workspace dependencies installed, put `python` with pip
-on PATH. The second example also requires `uv`. Choose new output directories.
+From the repository root, with workspace dependencies installed, put `python` or `python3`
+with pip on PATH. If both exist, `python` is used. The second example also requires `uv`.
+Choose new output directories.
 
 Preparation always downloads from public PyPI. The runner ignores pip and uv
 configuration files and `PIP_*` and `UV_*` variables, so a configured private index or
@@ -28,7 +29,7 @@ node packages/pypi-native/examples/bundle.mjs uv ../uv-bundle
 ```
 
 Each run bundles `markdown-it-py==3.0.0` and its dependency `mdurl`.
-To test both tools, run `pnpm --filter @packall/pypi-native smoke` after building.
+To test both tools, run `pnpm --filter @packall/pypi-native run smoke` after building.
 The [trial](./test/smoke.mjs) creates temporary bundles. It installs each into a fresh
 target with the command from `IMPORT.md`, an initially empty cache and no index, while
 configured sources offer decoy wheels. It then imports both packages with system and
@@ -46,12 +47,16 @@ separately from the installer's checks.
 
 Use numeric release pins such as `name==1.2.3`. All dependencies must have compatible
 wheels. Match the offline interpreter, ABI, operating system and CPU to the build machine.
-There is no cross-target or source build support. Use `report: "files"` and `Layout.Dir`
-for the shared wheel directory. Dry runs, flat layout and per-spec archives are unsupported.
+There is no cross-target or source build support. Set `report: "files"`. The default layout
+packs the wheels into one archive, and `Layout.Dir` leaves them in a directory. Dry runs,
+flat layout and per-spec archives are unsupported.
+
+When pip or uv fails, its last error lines appear as warnings. The host replaces any line
+that contains a URL with `<redacted>`.
 
 ## Install offline
 
-Copy the bundle to the offline machine. In a fresh virtual environment, run one of
+Copy the bundle to the offline machine and extract it if it is an archive. In a fresh virtual environment, run one of
 these commands from the directory containing `wheels/`. `IMPORT.md` gives the pip
 command with the bundle's own file names.
 
