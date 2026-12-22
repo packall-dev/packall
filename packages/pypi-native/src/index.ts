@@ -42,7 +42,15 @@ const isPin = Schema.is(
 );
 
 function prepareBundle(input: Inputs) {
-	return Effect.gen(function* () {
+	const { signal } = input;
+	// A caller can abort the input without interrupting the fiber.
+	const cancelled = Effect.callback<never>((resume) => {
+		const abort = () => resume(Effect.interrupt);
+		if (signal.aborted) return abort();
+		signal.addEventListener("abort", abort, { once: true });
+		return Effect.sync(() => signal.removeEventListener("abort", abort));
+	});
+	const prepare = Effect.gen(function* () {
 		const warn = (message: string) => input.emit({ kind: "warning", message });
 		function fail(message: string) {
 			warn(message);
@@ -103,7 +111,10 @@ function prepareBundle(input: Inputs) {
 				instructions: `From the directory containing wheels, run \`python -m pip install --no-index ${names.map((name) => `wheels/${name}`).join(" ")}\`.`,
 			},
 		};
-	}).pipe(Effect.scoped);
+	});
+	return Effect.suspend(() =>
+		signal.aborted ? Effect.interrupt : Effect.raceFirst(cancelled, Effect.scoped(prepare)),
+	);
 }
 
 /**

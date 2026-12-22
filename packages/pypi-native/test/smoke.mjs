@@ -6,6 +6,19 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 const example = fileURLToPath(new URL("../examples/bundle.mjs", import.meta.url));
 const unreachable = "http://127.0.0.1:9/simple";
+function locate(command) {
+	const args = ["-I", "-X", "utf8", "-c", "import sys; print(sys.executable)"];
+	return execFileSync(command, args, { encoding: "utf8" }).trim();
+}
+function findPython() {
+	try {
+		return locate("python");
+	} catch (error) {
+		if (error.code !== "ENOENT") throw error;
+		return locate("python3");
+	}
+}
+const python = findPython();
 async function smoke(tool) {
 	const dir = await mkdtemp(join(tmpdir(), "packall-install-"));
 	try {
@@ -63,15 +76,15 @@ async function smoke(tool) {
 		};
 		const target = join(dir, "site");
 		if (tool === "pip")
-			execFileSync("python", ["-m", "pip", "install", ...args, "--target", target], options);
+			execFileSync(python, ["-m", "pip", "install", ...args, "--target", target], options);
 		else
 			execFileSync(
 				"uv",
-				["pip", "install", "--offline", ...args, "--target", target, "--python", "python"],
+				["pip", "install", "--offline", ...args, "--target", target, "--python", python],
 				options,
 			);
 		const html = execFileSync(
-			"python",
+			python,
 			[
 				"-I",
 				"-S",

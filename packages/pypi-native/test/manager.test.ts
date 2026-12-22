@@ -78,7 +78,11 @@ it("refuses other target platforms before preparation", async () => {
 	expect(prepare).not.toHaveBeenCalled();
 });
 
-function bundle(tool: "pip" | "uv", stage: (id: string, bytes: Uint8Array) => void) {
+function bundle(
+	tool: "pip" | "uv",
+	stage: (id: string, bytes: Uint8Array) => void,
+	signal = new AbortController().signal,
+) {
 	const result = pypiNativePlugin.prepareBundle({
 		registration: "pypi-native",
 		requests: [{ id: 2, spec }],
@@ -90,7 +94,7 @@ function bundle(tool: "pip" | "uv", stage: (id: string, bytes: Uint8Array) => vo
 			retries: 0,
 			registryFallback: false,
 		},
-		signal: new AbortController().signal,
+		signal,
 		mode: "bundle",
 		stage,
 		emit: () => {},
@@ -133,17 +137,31 @@ it("releases the workspace without staging source distributions", async () => {
 	expect(released).toHaveBeenCalledOnce();
 });
 
-it("interrupts the supplied runner before releasing its workspace", async () => {
-	const controller = new AbortController();
-	const { storage, prepare, released } = fixture();
-	const stopped = vi.fn<() => void>();
-	prepare.mockReturnValue(Effect.never.pipe(Effect.ensuring(Effect.sync(stopped))));
-	const run = Effect.runPromise(bundle("pip", () => {}).pipe(Effect.provide(storage)), {
-		signal: controller.signal,
-	});
-	await vi.waitFor(() => expect(prepare).toHaveBeenCalledOnce());
-	controller.abort();
-	await expect(run).rejects.toThrow(/interrupt/i);
-	expect(stopped).toHaveBeenCalledBefore(released);
-	expect(released).toHaveBeenCalledOnce();
+it.each(["input signal", "fiber"])(
+	"stops the runner before releasing its workspace when the %s is cancelled",
+	async (source) => {
+		const input = new AbortController();
+		const fiber = new AbortController();
+		const { storage, prepare, released } = fixture();
+		const stopped = vi.fn<() => void>();
+		prepare.mockReturnValue(Effect.never.pipe(Effect.ensuring(Effect.sync(stopped))));
+		const run = Effect.runPromise(
+			bundle("pip", () => {}, input.signal).pipe(Effect.provide(storage)),
+			{ signal: fiber.signal },
+		);
+		await vi.waitFor(() => expect(prepare).toHaveBeenCalledOnce());
+		(source === "fiber" ? fiber : input).abort();
+		await expect(run).rejects.toThrow(/interrupt/i);
+		expect(stopped).toHaveBeenCalledBefore(released);
+		expect(released).toHaveBeenCalledOnce();
+	},
+);
+
+it("never starts the runner when the input is aborted before the Effect runs", async () => {
+	const input = new AbortController();
+	const { storage, prepare } = fixture();
+	const effect = bundle("pip", () => {}, input.signal).pipe(Effect.provide(storage));
+	input.abort();
+	await expect(Effect.runPromise(effect)).rejects.toThrow(/interrupt/i);
+	expect(prepare).not.toHaveBeenCalled();
 });
