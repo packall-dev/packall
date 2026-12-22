@@ -68,6 +68,16 @@ function readProjectInfo(file: string) {
 	});
 }
 
+function hintFromFiles(dir: string) {
+	return Effect.gen(function* () {
+		const fs = yield* FileSystem.FileSystem;
+		const path = yield* Path.Path;
+		if (yield* fs.exists(path.join(dir, "pnpm-workspace.yaml"))) return "pnpm";
+		if (yield* fs.exists(path.join(dir, "yarn.lock"))) return "yarn";
+		return undefined;
+	});
+}
+
 export function projectAt(dir: string, preferred: string | undefined) {
 	return Effect.gen(function* () {
 		const fs = yield* FileSystem.FileSystem;
@@ -82,10 +92,7 @@ export function projectAt(dir: string, preferred: string | undefined) {
 			),
 		);
 		const declared = preferred ?? info?.packageManager;
-		const hint =
-			declared?.split("@")[0] ??
-			locks[0] ??
-			((yield* fs.exists(workspace)) ? "pnpm" : undefined);
+		const hint = declared?.split("@")[0] ?? locks[0] ?? (yield* hintFromFiles(dir));
 		const members = yield* workspaceMembers(workspace, hint, info?.workspaces);
 		// Check both declarations independently before rejecting a member's ambiguous locks.
 		const alternate = alternateManager(declared, locks);
@@ -203,6 +210,21 @@ export function copyRouting(dir: string, cwd: string) {
 			);
 		if (lines.length)
 			yield* fs.writeFileString(path.join(cwd, ".npmrc"), lines.join("\n") + "\n");
+	});
+}
+
+/** Fails if pnpm would run hooks in `dir`, since they can change the graph and stay behind. */
+export function rejectPnpmHooks(dir: string) {
+	return Effect.gen(function* () {
+		const fs = yield* FileSystem.FileSystem;
+		const path = yield* Path.Path;
+		for (const name of [".pnpmfile.cjs", ".pnpmfile.mjs"])
+			if (yield* fs.exists(path.join(dir, name)))
+				return yield* Effect.fail(
+					new Error(
+						`${name} is unsupported when resolving fresh. Pass the project's lockfile instead.`,
+					),
+				);
 	});
 }
 

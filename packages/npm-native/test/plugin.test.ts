@@ -810,6 +810,87 @@ layer(NodeServices.layer)("npm-native", (it) => {
 		}),
 	);
 
+	it.effect.each([".pnpmfile.cjs", ".pnpmfile.mjs"])("rejects %s before spawning", (name) =>
+		Effect.gen(function* () {
+			const { fs, dir } = yield* scratch;
+			yield* fs.writeFileString(
+				join(dir, "package.json"),
+				JSON.stringify({ dependencies: { odd: "1" } }),
+			);
+			yield* fs.writeFileString(join(dir, name), "");
+			const events: Host.BundleEvent[] = [];
+			yield* Effect.flip(bundle(dir, { manager: "pnpm" }, ["npm-n:" + dir], events));
+			expect(events).toContainEqual(warned(name + " is unsupported"));
+			expect(lock).not.toHaveBeenCalled();
+			// Only pnpm reads the file.
+			yield* bundle(dir, { manager: "npm" }, ["npm-n:" + dir]);
+			expect(lock).toHaveBeenCalledOnce();
+		}),
+	);
+
+	it.effect("explains Yarn projects and lockfiles, and lets another manager resolve them", () =>
+		Effect.gen(function* () {
+			const { fs, dir } = yield* scratch;
+			const member = join(dir, "packages/web");
+			yield* fs.makeDirectory(member, { recursive: true });
+			yield* fs.writeFileString(
+				join(dir, "package.json"),
+				JSON.stringify({ workspaces: ["packages/*"], dependencies: { odd: "1" } }),
+			);
+			yield* fs.writeFileString(join(member, "package.json"), "{}");
+			yield* fs.writeFileString(join(dir, "yarn.lock"), "# yarn lockfile v1");
+			const events: Host.BundleEvent[] = [];
+			for (const path of [dir, member, join(dir, "yarn.lock")])
+				yield* Effect.flip(bundle(dir, {}, ["npm-n:" + path], events));
+			const uses = warned("This project uses yarn, which is unsupported");
+			expect(events.filter((event) => event.kind === "warning")).toEqual([
+				uses,
+				uses,
+				warned("yarn.lock is unsupported"),
+			]);
+			expect(lock).not.toHaveBeenCalled();
+			yield* bundle(dir, { manager: "npm" }, ["npm-n:" + dir]);
+			expect(lock).toHaveBeenCalledOnce();
+		}),
+	);
+
+	it.effect("explains a pinned version the registry does not serve", () =>
+		Effect.gen(function* () {
+			const { fs, dir } = yield* scratch;
+			const file = join(dir, "package-lock.json");
+			yield* fs.writeFileString(file, pins.replaceAll('"1.0.0"', '"9.0.0"'));
+			const events: Host.BundleEvent[] = [];
+			const error = yield* Effect.flip(bundle(dir, {}, ["npm-n:" + file], events));
+			expect(error.code).toBe("manager");
+			expect(events).toContainEqual(warned("odd@9.0.0"));
+			expect(events).toContainEqual(warned("Refresh the lockfile"));
+		}),
+	);
+
+	it.effect("explains an unreadable lockfile", () =>
+		Effect.gen(function* () {
+			const { fs, dir } = yield* scratch;
+			const file = join(dir, "package-lock.json");
+			yield* fs.writeFileString(file, "{");
+			const events: Host.BundleEvent[] = [];
+			yield* Effect.flip(bundle(dir, {}, ["npm-n:" + file], events));
+			expect(events).toContainEqual(warned("package-lock.json: "));
+		}),
+	);
+
+	it.effect("keeps a manager's readable output when another line holds a URL", () =>
+		Effect.gen(function* () {
+			const { dir } = yield* scratch;
+			lock.mockReturnValue(
+				Effect.fail(new Error("npm exited\nGET https://registry.invalid/odd\nE404 odd")),
+			);
+			const events: Host.BundleEvent[] = [];
+			yield* Effect.flip(bundle(dir, { manager: "npm" }, undefined, events));
+			const messages = events.flatMap((e) => (e.kind === "warning" ? e.message : []));
+			expect(messages).toEqual(["npm exited", "<redacted>", "E404 odd"]);
+		}),
+	);
+
 	it.effect("keeps registry, remote tarball and hosted specs", () =>
 		Effect.gen(function* () {
 			const { fs, dir } = yield* scratch;

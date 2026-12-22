@@ -1,10 +1,11 @@
 import * as Effect from "effect/Effect";
 
-import type { Inventory, Resolution, Registry } from "@packall/core";
+import type { Inventory, LockedTree, Resolution, Registry } from "@packall/core";
 import {
 	defaultBundleOptions,
 	defaultResolveOptions,
 	layerCallbackProgress,
+	LockfileError,
 	makeEcosystems,
 	Registries,
 	resolveLocked,
@@ -103,23 +104,8 @@ function stage(
 	});
 }
 
-const prepareBundle = (input: Input) =>
+const bundleTree = (input: Input & { mode: "bundle" }, tree: LockedTree) =>
 	Effect.gen(function* () {
-		if (input.mode !== "bundle")
-			return yield* Effect.fail(new Error("Planning is unsupported."));
-		const tree = yield* resolveProject(input).pipe(
-			Effect.tapError((error) =>
-				Effect.sync(() =>
-					input.emit({
-						kind: "warning",
-						message:
-							error instanceof Error && error.name === "Error"
-								? error.message
-								: "Could not read the project or lockfile.",
-					}),
-				),
-			),
-		);
 		const registry = yield* npmPlugin.registry(input);
 		const resolution = yield* resolveLocked(tree, {
 			...defaultResolveOptions,
@@ -129,6 +115,34 @@ const prepareBundle = (input: Input) =>
 		}).pipe(Effect.provideService(Registries, { of: () => registry }));
 		for (const { message } of resolution.warnings) input.emit({ kind: "warning", message });
 		return yield* stage(input, resolution, registry);
+	});
+
+// The host redacts a whole notice that contains a URL, so each line is a notice of its own.
+const warn = (input: Input, message: string) =>
+	Effect.sync(() => {
+		for (const line of message.split("\n"))
+			if (line.trim()) input.emit({ kind: "warning", message: line.trimEnd() });
+	});
+
+// Other errors can quote the contents of the file they failed to read.
+const explains = (error: unknown): error is Error =>
+	error instanceof LockfileError || (error instanceof Error && error.name === "Error");
+
+const prepareBundle = (input: Input) =>
+	Effect.gen(function* () {
+		if (input.mode !== "bundle")
+			return yield* Effect.fail(new Error("Planning is unsupported."));
+		const tree = yield* resolveProject(input).pipe(
+			Effect.tapError((error) =>
+				warn(
+					input,
+					explains(error) ? error.message : "Could not read the project or lockfile.",
+				),
+			),
+		);
+		return yield* bundleTree(input, tree).pipe(
+			Effect.tapError((error) => warn(input, error.message)),
+		);
 	}).pipe(
 		Effect.provide(
 			layerCallbackProgress((event) => {

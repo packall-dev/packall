@@ -13,6 +13,7 @@ import {
 	copyRouting,
 	enclosingWorkspace,
 	projectAt,
+	rejectPnpmHooks,
 } from "./workspace.js";
 import type { Project } from "./workspace.js";
 
@@ -85,7 +86,9 @@ function discover(start: string, explicit: Manager | undefined) {
 		const manager = managers.find((m) => m === project.hint);
 		if (project.hint !== undefined && !manager)
 			return yield* Effect.fail(
-				new Error("Unsupported packageManager. Set manager explicitly."),
+				new Error(
+					`This project uses ${project.hint}, which is unsupported. Set manager to npm, pnpm, bun or upm to resolve it fresh.`,
+				),
 			);
 		return { ...project, manager };
 	});
@@ -151,7 +154,10 @@ function prepareProject(project: Project, start: string, cwd: string, manager: M
 			importer = path.relative(dir, start).split(path.sep).join("/");
 		}
 		yield* copyManifests(project, cwd, manager);
-		if (manager === "pnpm") yield* copyPnpmWorkspace(dir, cwd);
+		if (manager === "pnpm") {
+			yield* rejectPnpmHooks(dir);
+			yield* copyPnpmWorkspace(dir, cwd);
+		}
 		return importer;
 	});
 }
@@ -167,21 +173,32 @@ function pinned(file: string, manager: Manager, settings: Input["settings"]) {
 	return readTree(file);
 }
 
+function checkArgs(args: readonly string[]) {
+	if (!args.some(reserved)) return Effect.void;
+	return Effect.fail(
+		new Error(
+			"Use flags only, with --key=value for values. Workspace, script and lock generation options are reserved.",
+		),
+	);
+}
+
+/** The manager that reads a lockfile called `name`, or undefined for any other name. */
+function lockOwner(name: string) {
+	if (name === "yarn.lock")
+		return Effect.fail(
+			new Error("yarn.lock is unsupported. Pass an npm, pnpm, Bun or UPM lockfile."),
+		);
+	return Effect.succeed(managers.find((m) => inputNames(m).includes(name)));
+}
+
 export function resolveProject(input: Input) {
 	return Effect.gen(function* () {
 		const path = yield* Path.Path;
-		if (input.settings.arg.some(reserved))
-			return yield* Effect.fail(
-				new Error(
-					"Use flags only, with --key=value for values. Workspace, script and lock generation options are reserved.",
-				),
-			);
+		yield* checkArgs(input.settings.arg);
 		const spec = input.requests[0]?.spec ?? "";
 		const file = path.resolve(spec);
 		const pathInput = isProject(spec, path.isAbsolute(spec));
-		const direct = managers.find((m) =>
-			inputNames(m).includes(pathInput ? path.basename(file) : spec),
-		);
+		const direct = yield* lockOwner(pathInput ? path.basename(file) : spec);
 		const project = pathInput || direct !== undefined;
 		if (project && input.requests.length !== 1)
 			return yield* Effect.fail(new Error("Supply one project per registration."));
