@@ -193,9 +193,13 @@ package's pending one. An entry may mention a package that its own package depen
 that depends on it.
 
 On `next`, "last release" means the latest stable release, and entries use the package names readers
-install. Put the comparison version in the pull request only. Include both sides of an export move,
-attribute a command change to the package that installs the command, and keep shim entries specific to
-the shim. See the [ecosystems release gates](notes/documentation.md#ecosystems-release).
+install. Put the comparison version in the pull request only. Attribute a command change to the package
+that installs the command, and keep shim entries specific to the shim. See the
+[ecosystems release gates](notes/documentation.md#ecosystems-release).
+
+When an export moves to another package, cover both sides. The old package's entry gives the new
+import path, even when the new package depends on the old one, but leaves out the new package's other
+changes.
 
 For a documentation release, follow [the edition workflow](notes/documentation.md#versioned-editions).
 Each package keeps a shared changelog under `<package>/changelog.mdx` and independent versioned
