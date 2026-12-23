@@ -34,10 +34,10 @@ const chain = {
 	d: { "1.0.0": { dependencies: { a: "2.0.0" } }, "2.0.0": { dependencies: {} } },
 } as const;
 
-/** `root` and everything its edges lead to. Shares no code with the walk it checks. */
+// Shares no code with the walk, so one fault cannot break both.
 const reachable = (catalog: Catalog, root: string): ReadonlyArray<string> => {
 	const reached = new Set([root]);
-	// A `Set` also visits what is added to it while it is iterated.
+	// The loop also visits the nodes it adds.
 	for (const node of reached) {
 		const [name = "", version = ""] = node.split("@");
 		const dependencies = catalog[name]?.[version]?.dependencies ?? {};
