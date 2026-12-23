@@ -1,9 +1,11 @@
 ---
 name: abstraction-boundaries
-description: Design and review code abstractions without premature generalization, leaky boundaries, or special-case-heavy generic layers. Use when extracting shared code, introducing interfaces or generic parameters, designing reusable APIs or plugin systems, deciding responsibility ownership across boundaries, or reviewing an abstraction whose concrete assumptions may be leaking through.
+description: Design and review code abstractions without premature generalization, leaky boundaries, or special-case-heavy generic layers. Use when creating or modifying helpers, utilities, or wrappers, deciding whether to inline or extract/export code, deciding caller-vs-utility responsibility ownership, introducing interfaces or generic parameters, designing reusable APIs or plugin systems, or reviewing an abstraction whose concrete assumptions may be leaking through, even if abstractions aren't mentioned.
 ---
 
 # Abstraction Boundaries
+
+**Precedence.** Existing standards supersede this guide — highest priority first: mandatory organization policies, the repo's own standards, and established public contracts. Refactor existing code toward this guide only when asked to.
 
 An abstraction is a promise that several cases can be treated alike. Make that promise only when real cases show what is stable and what varies.
 
@@ -58,7 +60,7 @@ Patterns address different dimensions and may be combined. A facade can invoke a
 
 ### Preserve substitutability
 
-Apply the Liskov substitution principle, named after Barbara Liskov, wherever implementations promise the same contract. A caller using that contract should be able to switch implementations without breaking the behavior the contract guarantees.
+Apply the Liskov substitution principle wherever implementations promise the same contract. A caller using that contract should be able to switch implementations without breaking the behavior the contract guarantees.
 
 An implementation must not require stronger preconditions, provide weaker guarantees, or violate the contract's invariants. Matching method signatures is insufficient. This applies to interface implementations and injected capabilities as well as subclasses.
 
@@ -68,7 +70,7 @@ Litmus test: does a caller following the contract need to identify the implement
 
 ### Keep responsibilities distinct
 
-Give each boundary a clear, narrow job. When a model or module represents one concern, do not absorb adjacent responsibilities—such as execution, orchestration, or presentation—into it merely because callers often use them together.
+Give each boundary a clear, narrow job. When a model or module represents one concern, do not absorb adjacent responsibilities—such as execution, orchestration, or presentation—into it merely because callers often use them together. Conversely, once a boundary owns a concern, let it own the whole job rather than having callers bypass it to assemble part of the same output themselves.
 
 Avoid pushing choices or metadata down into lower-level inputs just because a later step will need them. Pass or combine stage-specific data at the boundary that owns that step.
 
@@ -109,23 +111,23 @@ When this happens, find the missing distinction and choose the smallest honest r
 - Split cases whose behavior or reasons to change are materially different.
 - De-generalize the code when there is only one meaningful case.
 
+## Weigh boundary visibility before changing
+
 Weigh boundary visibility and caller ownership when changing or removing an abstraction:
 
 - **Internal seams** (unexported or repo-private boundaries whose callers are all in-repo and directly inspectable) are cheap to inline, narrow, or reshape. Do not preserve a false internal abstraction or add compatibility shims for hypothetical callers, and verify actual call sites before calling a change breaking.
-- **Public or cross-boundary contracts** (published, external, or independently versioned—even when some callers live in-repo) carry real migration cost. Keep their surface small and stable, and weigh caller impact before reshaping an established contract that already serves callers well—fix real leakage, ambiguity, or defects rather than churning for cosmetics, and prefer additive repairs (such as introducing a narrower capability the existing contract extends) over breaking established callers.
+- **Public or cross-boundary contracts** (published, external, or independently versioned—even when some callers live in-repo) carry real migration cost. Keep their surface small and stable, and weigh caller impact before reshaping an established contract that already serves callers well. Fix real leakage, ambiguity, or defects rather than churning for cosmetics, and prefer additive repairs (such as introducing a narrower capability the existing contract extends) over breaking established callers.
 
 ## Warning signs
 
 - Generic code branches on concrete types, caller identities, or magic values.
-- An interface has one local implementation and one local caller but enforces no useful boundary.
+- An interface has one local implementation and one local caller without enforcing a useful boundary.
 - A base class offers hooks mainly so subclasses can undo its assumptions.
 - Options and generic parameters grow with every new consumer.
 - Context or configuration travels through layers that neither own nor use it.
-- A model or module absorbs adjacent responsibilities, or carries data and choices that belong to another stage or boundary.
-- Consumers must understand implementation details to use the public contract safely.
+- A model or module absorbs adjacent responsibilities, or forces consumers to understand implementation details to use the contract safely.
 - Changes to one case repeatedly require edits to unrelated cases.
-- A shared helper has a vague name because the cases share syntax but not meaning.
-- Two cases share an implementation even though separate owners or product decisions can change them independently.
+- A shared helper has a vague name because separate owners or product decisions only share incidental syntax.
 
 One implementation is not automatically a problem: an interface can still enforce an architectural boundary, enable a test seam, or isolate an external system. Judge the boundary by the job it performs, not an implementation count.
 
