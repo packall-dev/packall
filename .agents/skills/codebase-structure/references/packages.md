@@ -38,7 +38,7 @@ apps/{app}/src/
 packages/{package}/src/
 ```
 
-The repo is always a monorepo, but only the roots in use exist — a library monorepo has no `apps/`. See SKILL.md. `src/` beneath them is an organizational convention, not a layer. Conceptual layers may sit directly beneath either root, and one package may hold several responsibilities.
+Greenfield repositories default to a monorepo unless an existing standard dictates a single-package layout, with only the roots in use created — a library monorepo has no `apps/`. See [SKILL.md](../SKILL.md). `src/` beneath them is an organizational convention, not a layer. Conceptual layers may sit directly beneath either root, and one package may hold several responsibilities.
 
 Do not create package boundaries just to make the physical structure mirror the conceptual architecture.
 
@@ -172,8 +172,8 @@ Otherwise, stay consistent with the rest of the repo or organization.
 Code should begin at the narrowest reasonable scope and move outward only for a concrete reason. A typical progression:
 
 ```text
-core/components/breadcrumb.tsx
-  → foundation/breadcrumbs/{component.tsx,types.ts,utils.ts}    # grew into an app-level block
+core/components/breadcrumb.tsx                                  # generic primitive with no app semantics
+  → foundation/breadcrumbs/{component.tsx,types.ts,utils.ts}    # grew app-level routing/context semantics across features
   → packages/breadcrumbs/                                       # needed by multiple apps (or packages/design/src/features/breadcrumbs/ in a shared UI package)
 ```
 

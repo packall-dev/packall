@@ -182,12 +182,20 @@ recorded answers.
 notice, including changes to exported symbols' doc comments, which appear in the generated API
 reference on the site. Changes that only touch tests, notes or repository metadata need none.
 
-On `next`, describe the final change since the latest stable release under the package names
-readers install. Put the comparison version in the pull request only. Each named package
-gets the entire body. Split different audiences, include both sides of an export move and
-attribute command changes to the package installing the command. Keep shim entries specific
-to the shim. Skip intermediate states that never shipped. See the
-[ecosystems release gates](notes/documentation.md#ecosystems-release).
+Read the pending entries in `.changeset/` first. An entry tells a package's users what changes for
+them since that package's last release or, for a package that has not shipped, what its first
+release includes. When you change, fix or revert unreleased work, revise, fold or delete its pending
+entry, so that no entry describes a state that never shipped.
+
+Every package a changeset names gets the whole body in its changelog. Name several packages only
+when the same text suits all of their users. Otherwise split the entry, or fold each part into that
+package's pending one. An entry may mention a package that its own package depends on, but not one
+that depends on it.
+
+On `next`, "last release" means the latest stable release, and entries use the package names readers
+install. Put the comparison version in the pull request only. Include both sides of an export move,
+attribute a command change to the package that installs the command, and keep shim entries specific to
+the shim. See the [ecosystems release gates](notes/documentation.md#ecosystems-release).
 
 For a documentation release, follow [the edition workflow](notes/documentation.md#versioned-editions).
 Each package keeps a shared changelog under `<package>/changelog.mdx` and independent versioned
