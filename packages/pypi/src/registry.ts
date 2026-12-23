@@ -113,6 +113,7 @@ export function indexUrlProblem(value: string) {
 	return url.username || url.password ? "credentials" : undefined;
 }
 
+/** Appends a trailing slash when missing, so a project name can follow it. */
 export const normalizeIndex = (index: string): string =>
 	index.endsWith("/") ? index : `${index}/`;
 

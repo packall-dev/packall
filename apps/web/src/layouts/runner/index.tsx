@@ -15,6 +15,7 @@ type Props = {
 	onRun: () => void;
 };
 
+/** Layout inspired by {@link [Better T Stack](https://www.better-t-stack.dev/new)}. */
 export function RunnerLayout(props: PropsWithChildren<Props>) {
 	const { mode, isBlocked, onRun, children } = props;
 

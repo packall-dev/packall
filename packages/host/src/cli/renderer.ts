@@ -269,6 +269,7 @@ export class ProgressRenderer {
 		this.lineIsDirty = true;
 	}
 
+	/** The current live line. Public so a test can read it. */
 	frame(): string {
 		const { columns } = this.options;
 		const spinner = SPINNER[this.ticks % SPINNER.length];

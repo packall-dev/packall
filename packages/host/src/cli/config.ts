@@ -12,6 +12,7 @@ export type Program = {
 export type Config = {
 	/** The command this run was started as. Absent means `packall`. */
 	readonly program?: Program | undefined;
+	/** Positional specs, followed by every `--spec`. */
 	readonly specs: ReadonlyArray<string>;
 	/** `--ecosystem`, or a fixed command's own. Absent means the command's default. */
 	readonly ecosystem: Option.Option<string>;
