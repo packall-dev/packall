@@ -1,12 +1,7 @@
 /**
- * A command, as a link, and back.
- *
- * Two things here are worth a test rather than a look. The **allow-list** is
- * one: `--registry` not travelling is a decision that would be undone silently
- * by a refactor, in both directions — written into a link, or read back out of
- * a hand-edited one. The **round trip** is the other, and it is the whole
- * promise the feature makes: whoever opens the link sees the command that was
- * copied, not one that resembles it.
+ * The **allow-list** keeps `--registry` out of a link in both directions: written into one, or read
+ * from one edited by hand. The **round trip** shows whoever opens the link the command that was
+ * copied.
  */
 import { createMemoryHistory, createRootRoute, createRouter } from "@tanstack/react-router";
 import { describe, expect, it } from "vitest";
@@ -22,7 +17,6 @@ const stateOf = (specs: ReadonlyArray<string>, values: Partial<FlagValues> = {})
 	values: { ...defaultValues, ...values },
 });
 
-/** A link, all the way back through the parser a browser will hand it to. */
 const restore = (state: CommandState) =>
 	fromSearch(toSearchValues(parseSearch(toSearchString(state))));
 
@@ -138,8 +132,8 @@ describe("toSearch", () => {
 	});
 });
 
-// The form keeps specs in one list, written as positional specs. `--spec` is
-// the same thing under a name, so it never appears in what the form composes.
+// The form keeps specs in one list and writes them positionally, so `--spec` never appears in what
+// it composes.
 describe("--spec", () => {
 	const state = stateOf(["react@18.2.0", "lodash"]);
 
@@ -228,7 +222,6 @@ describe("a parameter is checked against the flag it names", () => {
 	});
 
 	it("costs the parameter rather than the command", () => {
-		// A hand-edited link is a hand-mistypeable one.
 		const state = fromSearch({ layout: "sideways", "dry-run": "" });
 
 		expect(state.values.layout).toBeUndefined();
@@ -253,8 +246,8 @@ describe("validateSearch", () => {
 	});
 
 	it("corrects the address bar rather than leaving it lying", () => {
-		// `verify` is on by default, so saying so says nothing; qss hands the
-		// route a boolean and a number, and neither is what a URL carries.
+		// `verify` is on by default, so a link leaves it out. The router passes a boolean and a
+		// number, and a URL carries neither.
 		expect(validateSearch({ verify: true, timeout: 30_000 })).toEqual({ timeout: "30000" });
 	});
 });
@@ -381,7 +374,6 @@ describe("a link, opened", () => {
 	});
 });
 
-/** Where the router lands on `href`, configured as `src/router.tsx` configures it. */
 const opened = async (href: string) => {
 	const router = createRouter({
 		routeTree: createRootRoute({ validateSearch }),

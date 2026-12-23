@@ -42,12 +42,11 @@ export type Reason =
 	| { readonly _tag: "Edge"; readonly from: string; readonly label: string };
 
 /**
- * `ecosystem:name@version` — the identity of a resolved package throughout the
- * engine. Opaque: build one with `packageKey`, and never parse one.
+ * The identity of a resolved package throughout the engine: `ecosystem:name@version`. Opaque: build
+ * one with `packageKey`, and never parse one.
  */
 export type PackageKey = string;
 
-/** One package, pinned to one version, with every reason it was pulled in. */
 export type ResolvedPackage = {
 	readonly ecosystem: string;
 	readonly name: string;
@@ -73,7 +72,6 @@ export type ResolutionWarning = {
 	readonly from?: string | undefined;
 };
 
-/** What one requested spec expanded to. */
 export type RootResolution = {
 	readonly spec: PackageSpec;
 	/**
@@ -114,7 +112,6 @@ export type RootResolution = {
 	readonly edge?: Edge | undefined;
 };
 
-/** The complete result of resolving every requested spec. */
 export type Resolution = {
 	readonly roots: ReadonlyArray<RootResolution>;
 	/**
@@ -249,12 +246,7 @@ const compareResolved =
 /* Walk state                                                                 */
 /* -------------------------------------------------------------------------- */
 
-/**
- * State shared across every walk in a run.
- *
- * Caching packuments and expanded edges here is what makes repeated walks
- * cheap: the second walk over `react@18.2.0` costs no network at all.
- */
+/** Shared across every walk in a run, so a package walked again costs no network. */
 type WalkState = {
 	readonly resolved: Map<PackageKey, ResolvedPackage>;
 	/** Keyed by `nodeKey` and environment: a package's edges depend on both. */
@@ -302,13 +294,12 @@ const addWarning = (state: WalkState, warning: ResolutionWarning): void => {
 };
 
 /**
- * Fetches a packument from the first of its registries to know the package,
- * reusing anything already seen in this run.
+ * Fetches a packument from the first of its registries to know the package, reusing anything
+ * already seen in this run.
  *
- * Two fibers in the same wave can race here and both fetch. That is one
- * duplicated GET at worst, and de-racing it would cost more complexity than it
- * saves. The first answer to arrive is the one both keep, so a package has one
- * registry for the whole run even if two registries answered.
+ * Two fibers in the same wave can race here and both fetch, which costs one duplicated GET at
+ * worst. The first answer to arrive is the one both keep, so a package has one registry for the
+ * whole run even if two registries answered.
  */
 const getPackument = (
 	state: WalkState,
@@ -1158,8 +1149,7 @@ const walk = (
 			expanded: new Set(),
 			kept: new Map(),
 		};
-		// A (name, selector) pair is fetched and selected once, however many edges
-		// ask for it. Large trees ask for `tslib@^2` hundreds of times.
+		// A (name, selector) pair is fetched and selected once, however many edges ask for it.
 		const selections = new Map<string, Selection>();
 		let frontier: ReadonlyArray<Task> = seeds;
 

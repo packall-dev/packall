@@ -10,19 +10,14 @@ export type TarEntry = {
 };
 
 /**
- * The first two bytes of a gzip stream.
- *
- * Read rather than inferred from the name, because `-z` is a claim about the
- * file and the file is right there. GNU tar has detected this for years and
- * people have stopped passing the flag; a `tar -tf bundle.tgz` that failed on a
- * gzipped archive would be technically defensible and wrong.
+ * The first two bytes of a gzip stream. Read from the file rather than taken from its name or from
+ * `-z`, as GNU tar does.
  */
 const GZIP_MAGIC = [0x1f, 0x8b];
 
 const isGzip = (bytes: Uint8Array): boolean =>
 	bytes.length >= 2 && GZIP_MAGIC.every((byte, at) => bytes.at(at) === byte);
 
-/** Every entry of a tarball, gzipped or not. */
 export const readTar = async (bytes: Uint8Array): Promise<ReadonlyArray<TarEntry>> => {
 	const tar = isGzip(bytes) ? await gunzip(bytes) : bytes;
 	let read = 0;
@@ -37,15 +32,14 @@ export const readTar = async (bytes: Uint8Array): Promise<ReadonlyArray<TarEntry
 					return {
 						path: header.path,
 						bytes: concat(chunks),
-						// A trailing separator is how tar writes a directory too, and some
-						// writers rely on that alone rather than on the type byte.
+						// Some writers mark a directory with a trailing separator alone.
 						isDirectory: header.type === "Directory" || header.path.endsWith("/"),
 					};
 				}),
 			),
 			Stream.runCollect,
-			// A file of prose fails on its first header, so `tar -tf notes.txt` says
-			// what it is rather than how the first block failed to parse.
+			// A file that is not a tar fails on its first header, so the error says what the file
+			// is.
 			Effect.mapError((error) =>
 				read === 0 ? new Error("This does not look like a tar archive") : error,
 			),
@@ -93,11 +87,9 @@ const through = async (
 	bytes: Uint8Array,
 	transform: CompressionStream | DecompressionStream,
 ): Promise<Uint8Array> => {
-	// `BlobPart` wants `ArrayBufferView<ArrayBuffer>`, and a bare `Uint8Array` is
-	// backed by `ArrayBufferLike`, which admits `SharedArrayBuffer`. Nothing here
-	// can produce one — these bytes come from file reads and `fetch` — but typing
-	// the parameter narrowly pushes the same requirement onto `readTar`'s exported
-	// signature and every caller above it. The cast stops here instead.
+	// These bytes come from file reads and `fetch`, so none is backed by a `SharedArrayBuffer`.
+	// Without the cast, `BlobPart` pushes that requirement onto `readTar`'s exported signature and
+	// its callers.
 	// oxlint-disable-next-line typescript/consistent-type-assertions
 	const stream = new Blob([bytes as BlobPart]).stream().pipeThrough(transform);
 

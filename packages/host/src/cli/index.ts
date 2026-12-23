@@ -4,9 +4,8 @@ export { flagsOf, makeBundleCommand } from "./command.js";
 export type { Config, Program } from "./config.js";
 export { USER_AGENT } from "./constants.js";
 
-// The command surface as data, for anything that presents it rather than parses
-// it — documentation, or a form that composes a command. The parser is built
-// from these same values, so the two cannot describe different tools.
+// The command surface as data, for documentation or a form that composes a command. The parser is
+// built from the same values.
 export type {
 	FlagDependency,
 	FlagDescriptor,
@@ -53,7 +52,7 @@ export { OverwriteAnswer } from "./enums/overwrite-answer.js";
 export type { LockfileCandidate, LockfilePolicy, PinnedLockfile } from "./input/lockfile.js";
 export { importerPath, lockfileCandidates, parseLockfilePolicy } from "./input/lockfile.js";
 export { ExperimentalNotEnabledError, UnknownExperimentalError } from "./input/experimental.js";
-export { InputError } from "./input/input-error.js";
+export { InputError } from "./input/error.js";
 export { parsePlatforms } from "./input/platforms.js";
 export type { ResolvedInput } from "./input/specs.js";
 export { collectInput } from "./input/specs.js";

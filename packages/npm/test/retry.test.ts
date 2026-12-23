@@ -13,16 +13,8 @@ import type { RetryPolicy } from "../src/retry.js";
 import { defaultRetryPolicy, noRetry, retrying, scheduleFor } from "../src/retry.js";
 
 /**
- * The delays the schedule decides on, without sleeping any of them.
- *
- * Stepped by hand so the assertions are about the numbers rather than about how
- * long the test takes, and with `Random` pinned so full jitter is a property
- * that can be checked rather than one that has to be tolerated.
- *
- * A spent schedule signals the end by *failing* its step rather than by
- * returning anything, so the loop stops there and returns what it collected —
- * which makes "it stopped" an assertion about a list rather than about an
- * exception with no message.
+ * The delays the schedule decides on, stepped by hand without sleeping, with `Random` pinned. A
+ * spent schedule fails its step, so the loop stops there and returns what it collected.
  */
 const delaysOf = (policy: RetryPolicy, random: number, count: number): Promise<Array<number>> =>
 	Effect.runPromise(
@@ -57,15 +49,12 @@ describe("scheduleFor", () => {
 		await expect(delaysOf(policy, 1, 5)).resolves.toEqual([100, 200, 400, 800, 1000]);
 	});
 
-	// Without jitter, a hundred concurrent downloads that hit the same rate
-	// limit all back off in lockstep and retry in the same millisecond,
-	// reproducing the overload they were backing off from.
+	// Without jitter, concurrent downloads that hit one rate limit retry together.
 	it("applies full jitter", async () => {
 		await expect(delaysOf(policy, 0, 3)).resolves.toEqual([0, 0, 0]);
 		await expect(delaysOf(policy, 0.5, 3)).resolves.toEqual([50, 100, 200]);
 	});
 
-	// Asked for three decisions, a two-retry policy offers two and then stops.
 	it("stops deciding once maxRetries is spent", async () => {
 		await expect(delaysOf({ ...policy, maxRetries: 2 }, 1, 3)).resolves.toEqual([100, 200]);
 	});
@@ -181,7 +170,6 @@ describe("retrying", () => {
 		}).pipe(atCeiling),
 	);
 
-	// A permanent failure retried three times just makes a clear error slow.
 	it("does not retry a permanent failure", async () => {
 		let calls = 0;
 		const effect = Effect.suspend(() => {
@@ -232,7 +220,6 @@ describe("retrying", () => {
 		}).pipe(atCeiling),
 	);
 
-	// Ctrl-C during a backoff has to end the run there, not after one more attempt.
 	it.effect("stops when interrupted during a backoff", () =>
 		Effect.gen(function* () {
 			const { effect, calls } = flaky(Number.POSITIVE_INFINITY);

@@ -7,10 +7,8 @@ export function getRouter() {
 	return createRouter({
 		routeTree,
 		scrollRestoration: true,
-		// Both halves are ours, because a share link is a command. Reading keeps
-		// every value as text, so `?python=3.10` is not the number 3.1. Writing
-		// repeats a key and keeps a package spec's punctuation, which
-		// `URLSearchParams.set` does not. See `lib/router/search.ts`.
+		// A share link is a command, so every value stays text and `?python=3.10` is not the number
+		// 3.1. A repeated key and a package spec's punctuation survive writing.
 		parseSearch,
 		stringifySearch,
 	});

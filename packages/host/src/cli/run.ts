@@ -16,12 +16,12 @@ import {
 	LockfileOutOfDateError,
 	layerCallbackProgress,
 	Registries,
-	type Registry,
 	plan,
 	PlatformThresholdError,
 	planWithLocks,
 	specEcosystem,
 } from "@packall/core";
+import type { Registry } from "@packall/core";
 import { Transport } from "@packall/plugin";
 import type { Parsed, Surface } from "./command.js";
 import { configOutput } from "./config-output.js";
@@ -138,9 +138,8 @@ const bundle = <R>(
 	tty: Tty.Service,
 	{ json, capabilities }: ReturnType<typeof resolveModes>,
 ) => {
-	// Held outside the workflow so the failure path can reach it. The live
-	// progress line has to be cleared and its timer stopped before an error is
-	// printed, or the animation repaints over the first line of the message.
+	// Held outside the workflow so the failure path can clear the live line and stop its timer.
+	// Otherwise the animation repaints over the first line of the error.
 	let activeRenderer: ProgressRenderer | undefined;
 	const secondaryLocks = new Map<string, string>();
 	let primaryId = surface.host.default;
@@ -197,8 +196,6 @@ const bundle = <R>(
 			quiet: config.quiet || json,
 			write: tty.write,
 			columns: tty.columns,
-			// So the preflight line can count towards its deadline rather than just
-			// counting: the point of the number is that the wait has an end.
 			preflightTimeoutMs: primary.preflightTimeoutMs(config.timeout),
 		});
 		activeRenderer = renderer;
@@ -297,8 +294,7 @@ const bundle = <R>(
 			dryRun: config.dryRun,
 			verifyIntegrity: config.verify,
 			platformThreshold: Option.getOrUndefined(config.platformThreshold),
-			// Settled properly by `planOverwrites` once the resolution is known;
-			// this is only the starting point.
+			// A starting point, settled by `planOverwrites` once the resolution is known.
 			force: consent.global === ForceMode.All,
 			toolName: surface.host.toolName,
 			toolVersion: surface.host.toolVersion,
@@ -311,10 +307,8 @@ const bundle = <R>(
 
 		const startedAt = Date.now();
 
-		// What the run actually did, once the prompts have had their say. The
-		// summary must report these rather than what was asked for — otherwise
-		// answering the layout prompt makes `--json` report the layout you
-		// declined, and the echoed command reproduces the wrong run.
+		// What the run did, after the prompts. The summary reports these options so that `--json`
+		// and the echoed command match the layout and platforms used.
 		let settled: BundleContext = options;
 		let settledPlatforms = platforms;
 		let askedAboutSize = false;
@@ -323,10 +317,9 @@ const bundle = <R>(
 		// The requirements the platforms a prompt settles on leave out as well.
 		let skippedLater: ReadonlyArray<PackageSpec> = [];
 
-		// One entry point for both graphs, so the platform re-plan below rebuilds
-		// the lockfile's and the specs' together, and the pinned one stays pinned.
-		// The platforms a prompt settles on can leave out more of a file's specs.
-
+		// Builds the lockfile's and the specs' graphs together, so re-planning for other platforms
+		// keeps the pinned one pinned. The platforms a prompt settles on can leave out more of a
+		// file's specs.
 		let selection = initial;
 		const runPlan = (current: BundleContext) =>
 			selection.locks.length === 0
@@ -336,9 +329,9 @@ const bundle = <R>(
 		const result = yield* Effect.gen(function* () {
 			const first = yield* runPlan(options);
 
-			// Narrowing changes which packages are in the closure, so the resolution
-			// has to be rebuilt rather than filtered. Packuments are already cached
-			// by this point, so the second pass costs no extra requests.
+			// Narrowing changes which packages are in the closure, so the resolution is rebuilt
+			// rather than filtered. The packuments are already cached, so it makes no more
+			// requests.
 			const chosen = yield* choosePlatforms(
 				first,
 				config,
@@ -501,8 +494,6 @@ const bundle = <R>(
 		});
 	}).pipe(
 		Effect.ensuring(Effect.sync(() => activeRenderer?.finish())),
-		// Failures are reported in our own vocabulary rather than as a fiber dump.
-		// Somebody debugging a proxy at 6pm needs the host name, not a stack trace.
 		Effect.catch((error) =>
 			Effect.sync(() => {
 				// A refusal names the narrowings beside `--platform` that only the

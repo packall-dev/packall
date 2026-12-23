@@ -1,11 +1,10 @@
 import type { Bash, Command, IFileSystem } from "just-bash/browser";
 
 import { bundleCommandInput } from "@packall/cli";
-import { deploymentConfig, shortRevision } from "@/configs/deployment.config";
+import { deploymentConfig, shortRevision } from "@/configs/deployment";
 import type { InputSink, TerminalInput, Writer } from "@/lib/browser";
 import { CAPACITY_BYTES, HOME, shortenHome } from "@/lib/browser";
-// This site's own manifest, preloaded so the first interesting command anybody
-// could type has something real to resolve. See `boot`.
+// This site's own manifest, so the first command has something to resolve.
 import sitePackageJson from "../../../../package.json?raw";
 import type { Artifact, ArtifactStore } from "./artifacts";
 import { bashCommands, shellCommands } from "./commands";
@@ -28,15 +27,7 @@ export type AttachedFile = {
 	readonly content: string;
 };
 
-/**
- * A full reset, not a screen clear.
- *
- * `\u001b[2J` wipes the visible screen and leaves the scrollback intact, so
- * everything anybody has run stays one scroll away and the terminal quietly
- * accumulates it. `RIS` starts over, which is what clearing means — while the
- * scrollback *within* a session stays scrollable, which is the point of having
- * a real terminal.
- */
+/** A full reset. `\u001b[2J` wipes the visible screen and leaves the scrollback. */
 const RESET = "\u001bc";
 
 /**
@@ -45,7 +36,6 @@ const RESET = "\u001bc";
  */
 const SAMPLE_MANIFEST = "package.web.json";
 
-/** The tool's green, for the one place a page should look like a terminal. */
 const green = (text: string): string => `\u001b[1;32m${text}\u001b[0m`;
 
 const channelLabels = { next: "Next", preview: "Preview" } as const;
@@ -61,19 +51,7 @@ export const versionLine = (
 	return [`version: ${version}`, channelLabels[channel], ...(short ? [short] : [])].join(" · ");
 };
 
-/**
- * The greeting, and the first thing anybody reads.
- *
- * Three lines of prose is what a README opens with, and nobody reads a
- * README they did not ask for. A banner is read, because it is what a shell
- * prints when you sit down at one — so the same facts arrive as an
- * invitation instead of a disclaimer.
- *
- * The version is the CLI's own constant rather than a number typed here,
- * which is also why booting no longer runs `--version`: that printed the
- * same number a second time, three lines further down. A preview appends its
- * channel and revision.
- */
+/** The version is the CLI's own constant. A preview appends its channel and revision. */
 const BANNER: ReadonlyArray<string> = [
 	green("                    _         _ _"),
 	green(" _ __   __ _  ___  | | ____ _| | |"),
@@ -101,12 +79,14 @@ const BANNER: ReadonlyArray<string> = [
 
 export type SessionOptions = {
 	readonly write: Writer;
-	/** Read per run: the terminal is measured after the session is made, and on resize. */
+	/**
+	 * Read for each run, because the terminal is measured after the session is made and again on
+	 * resize.
+	 */
 	readonly columns: () => number;
-	/** Likewise. A prompt is drawn over several rows, so it asks how many there are. */
+	/** Read for each run. A prompt spans several rows. */
 	readonly rows: () => number;
 	readonly artifacts: ArtifactStore;
-	/** Hands a file to the browser's download machinery. */
 	readonly onDownload: (path: string, bytes: Uint8Array) => void;
 	readonly onDownloadPending?:
 		| ((download: Promise<unknown>, abort: () => void) => void)
@@ -116,9 +96,9 @@ export type SessionOptions = {
 export type Session = {
 	/** Fills the filesystem, says what the terminal is, then hands over the prompt. */
 	readonly boot: () => void;
-	/** Keystrokes, exactly as `wterm` delivered them. */
+	/** As `wterm` delivered them. */
 	readonly feed: (data: string) => void;
-	/** Runs a command line the page composed, as though it had been typed. */
+	/** Runs a command line the page composed, as if typed. */
 	readonly submit: (line: string) => void;
 	/** Writes the file at the path the form picked, independent of the current directory. */
 	readonly attach: (file: AttachedFile) => void;
@@ -126,11 +106,8 @@ export type Session = {
 };
 
 /**
- * One unit of work.
- *
- * Keys and commands share a queue because their order matters to each other:
- * a line typed while a command runs belongs *after* it, and the command a line
- * submitted belongs before whatever was typed next.
+ * One unit of work. Keys and commands share a queue because their order matters: a line typed while
+ * a command runs belongs after it.
  */
 type Input =
 	| { readonly _tag: "Attach"; readonly file: AttachedFile }
@@ -140,13 +117,7 @@ type Input =
 export const createSession = (options: SessionOptions): Session => {
 	const { write, columns, rows, artifacts, onDownload, onDownloadPending } = options;
 
-	/**
-	 * Where the shell is, which only the shell knows.
-	 *
-	 * Held here rather than asked of `Bash`, because `Bash` does not keep it —
-	 * see the note in `runLine`, which is the whole reason `cd` used to do
-	 * nothing at all.
-	 */
+	/** The working directory. Held here because `Bash` does not keep it between commands. */
 	let cwd = HOME;
 
 	let editor: Editor = { ...emptyEditor, prompt: promptFor(HOME) };
@@ -158,23 +129,14 @@ export const createSession = (options: SessionOptions): Session => {
 	let bash: Bash | undefined = undefined;
 
 	/**
-	 * Whether a prompt is on screen with the editor's line under it.
-	 *
-	 * A shell prints its prompt when it has nothing left to do, not at the end
-	 * of each thing it did — which is the difference between the prompt
-	 * appearing once and appearing in front of a command that was already
-	 * queued behind it.
+	 * Whether a prompt is on screen with the editor's line under it. A shell prints its prompt when
+	 * it has nothing left to do, not after each command.
 	 */
 	let isPrompting = false;
 
 	/**
-	 * The prompt holding the keyboard, if one is.
-	 *
-	 * A question the command asked is a foreground process, exactly as it is in
-	 * a shell: while it is on screen the keys are its, and the line editor —
-	 * which is what has them the rest of the time — sees none of them. That is
-	 * the whole of what stood between this terminal and Effect's prompts, and it
-	 * is routing rather than capability.
+	 * The prompt holding the keyboard, if one is. While a command's question is on screen, the keys
+	 * go to it and not to the line editor.
 	 */
 	let foreground: InputSink | undefined = undefined;
 
@@ -187,9 +149,7 @@ export const createSession = (options: SessionOptions): Session => {
 			foreground = sink;
 
 			return () => {
-				// Only if it is still ours. Prompts are asked one at a time here,
-				// but a late release must not take the keyboard from whoever has
-				// it now — the failure would be a terminal that stops answering.
+				// A late release must not take the keyboard from the prompt that has it now.
 				if (foreground === sink) foreground = undefined;
 			};
 		},
@@ -213,9 +173,8 @@ export const createSession = (options: SessionOptions): Session => {
 
 	const runLine = async (line: string, isEchoed: boolean): Promise<void> => {
 		if (!isEchoed) {
-			// Pressing Run while something was half-typed leaves a prompt and a
-			// line in the way. It is wiped rather than scrolled past, and the
-			// editor keeps it — the drain redraws it once the command is done.
+			// Pressing Run while a line is half-typed wipes it from the screen. The editor keeps
+			// it, and the drain redraws it once the command is done.
 			if (isPrompting) say(CLEAR_LINE);
 			isPrompting = false;
 
@@ -231,38 +190,21 @@ export const createSession = (options: SessionOptions): Session => {
 		try {
 			const result = await bash.exec(line, {
 				cwd,
-				// `PWD` is passed as well as `cwd`, and it is not redundant. A
-				// line that *bails* — a syntax error, `exit` — returns the
-				// instance's original environment rather than the one it ran
-				// with, so reading `PWD` back would silently teleport the shell
-				// home on every typo. Setting it here means the fallback carries
-				// the directory we handed in.
+				// A line that stops early, on a syntax error or `exit`, returns the instance's
+				// original environment. Without `PWD` here, that would move the shell home.
 				env: { PWD: cwd },
 				signal: controller.signal,
 			});
 
-			// **`cd` only sticks because of this line.** `exec` runs against a
-			// *copy* of the shell's state — `{ ...this.state, cwd }` — and never
-			// writes it back, so `getCwd()` answers with the directory the shell
-			// started in no matter what ran. Asking it, which is what this did
-			// before, meant `cd bundles` printed nothing, changed nothing, and
-			// left `pwd` reporting `/home/user`.
-			//
-			// The new directory does come back, in the result's environment,
-			// because `PWD` is an ordinary variable. So the session keeps the
-			// working directory and hands it to the next command, which is what
-			// a shell is: the thing that remembers where you are.
-			//
-			// This is also the real reason `@wterm/just-bash`'s `BashShell` runs
-			// every line twice — it re-execs to read `pwd` back. One `PWD` is
-			// cheaper than a second run of the command.
+			// `exec` runs against a copy of the shell's state and never writes it back, so
+			// `getCwd()` always answers with the starting directory. The new directory comes back
+			// as `PWD` in the result's environment.
 			cwd = result.env.PWD ?? cwd;
 
 			if (result.stdout.length > 0) say(endLine(result.stdout));
 			if (result.stderr.length > 0) say(red(endLine(result.stderr)));
 		} catch (cause) {
-			// A throw here is the interpreter itself failing rather than a
-			// command exiting non-zero, so it is reported as what it is.
+			// A throw here is the interpreter failing rather than a command exiting non-zero.
 			say(red(`${describe(cause)}\n`));
 		} finally {
 			running = undefined;
@@ -278,23 +220,16 @@ export const createSession = (options: SessionOptions): Session => {
 
 		if (result._tag !== "Submit") return;
 
-		// Whatever happens next, the line that was under the prompt is gone.
 		isPrompting = false;
 		if (result.line.length > 0) {
-			// In front of anything typed since, which is where a shell runs it.
 			queue.unshift({ _tag: "Line", line: result.line, isEchoed: true });
 		}
 	};
 
 	/**
-	 * Takes one input, then goes back for the next.
-	 *
-	 * Keys are handled and recursed into synchronously; commands and file writes yield.
-	 * That is not an optimisation — it is what makes `isPumping` false again by
-	 * the time `feed` returns, so two keystrokes arriving in the same tick both
-	 * get looked at. Clearing the flag in a `finally` on a promise instead
-	 * leaves the second one sitting in the queue until a third arrives, which
-	 * is a delay of one keystroke and looks exactly like a dropped key.
+	 * Takes one input, then goes back for the next. Keys are handled synchronously, while commands
+	 * and file writes yield, so `isPumping` is false again by the time `feed` returns. Clearing it
+	 * on a promise would leave the second of two keystrokes in one tick waiting for a third.
 	 */
 	const drain = () => {
 		if (isDisposed || bash === undefined) {
@@ -304,7 +239,6 @@ export const createSession = (options: SessionOptions): Session => {
 
 		const input = queue.shift();
 		if (input === undefined) {
-			// Nothing left to do, which is when a shell asks for more.
 			if (!isPrompting) {
 				say(render(editor));
 				isPrompting = true;
@@ -354,22 +288,12 @@ export const createSession = (options: SessionOptions): Session => {
 
 				bash = new Bash({
 					cwd: HOME,
-					// One real manifest, under a name of its own, so the
-					// first interesting command anybody could type — `packall -f
-					// package.web.json --dry-run` — has something to resolve without
-					// them having to find a file first. It is this site's own,
-					// which is at least honest about whose dependencies they are
-					// looking at.
+					// This site's own manifest, so `packall -f package.web.json --dry-run` works
+					// without finding a file first.
 					files: { [`${HOME}/${SAMPLE_MANIFEST}`]: sitePackageJson },
 					env: { HOME, TERM: "xterm-256color" },
-					// A real bundle is bigger than a shell's default idea of a
-					// filesystem, and `per-spec` is one archive per root — a
-					// `--file package.json` run writes as many as the manifest has
-					// dependencies. See `CAPACITY_BYTES` for why there is still a
-					// ceiling at all.
+					// See `CAPACITY_BYTES`.
 					executionLimits: { maxFileSystemBytes: CAPACITY_BYTES },
-					// An allow-list rather than the default eighty — see
-					// `BASH_COMMANDS` for what comes out and why.
 					commands: bashCommands(),
 				});
 
@@ -394,8 +318,7 @@ export const createSession = (options: SessionOptions): Session => {
 			for (const key of splitKeys(data)) {
 				const current = running;
 
-				// Ctrl-C belongs to the command, not to the line under it: it
-				// abandons the run rather than waiting in the queue for it.
+				// Ctrl-C abandons the running command, so it does not wait in the queue behind it.
 				if (current !== undefined && key === INTERRUPT) {
 					say("^C\r\n");
 					current.abort();
@@ -434,7 +357,7 @@ export const createSession = (options: SessionOptions): Session => {
 	};
 };
 
-/** Replaces the one in `just-bash`, which never sees the lines typed here. */
+/** `just-bash`'s own never sees the lines typed here. */
 const historyCommand = (lines: () => ReadonlyArray<string>): Command => ({
 	name: "history",
 	execute: (args) =>
@@ -452,23 +375,10 @@ const historyCommand = (lines: () => ReadonlyArray<string>): Command => ({
 });
 
 /**
- * Puts the artifact list back in agreement with the filesystem.
+ * Puts the artifact list back in agreement with the filesystem. Run after every command, because
+ * `rm bundle.tgz` or `mv bundle.tgz offline.tgz` can be typed.
  *
- * Run after *every* command, not only after a delete or a rename, because `rm
- * bundle.tgz` and `mv bundle.tgz offline.tgz` are commands like any other and
- * the panel has no way of knowing either was run. Asking the filesystem is the
- * only answer that stays true for commands nobody anticipated — which now
- * includes the three the tree in the panel issues.
- *
- * Two questions, in that order, and the second is only asked when the first
- * comes back short: is each path still a file, and — for the ones that are not
- * — is the *file* still somewhere. A path that is simply gone is the common
- * case and costs one `exists` each, exactly as it did before renaming was
- * possible from the panel.
- *
- * Exported and taking the filesystem rather than the session, because this is
- * the rule the panel's correctness rests on and it is worth pinning without
- * booting a terminal to get at it.
+ * A path that is no longer a file is looked up by its identity, in case it moved.
  */
 export const reconcileArtifacts = async (
 	fs: IFileSystem,
@@ -504,27 +414,15 @@ export const reconcileArtifacts = async (
 };
 
 /**
- * How deep a hunt for a moved artifact is allowed to go.
- *
- * `stat` follows symlinks and `ln -s` is one line, so `ln -s . loop` is
- * otherwise a page that stops answering the first time somebody renames a
- * bundle: the walk descends through the link into itself for ever. A depth is
- * the cheap way to end that, and thirty-two is far past any tree a run writes —
- * `--layout dir` is two levels under whatever `--out` names.
+ * `stat` follows symlinks, so without a limit `ln -s . loop` would send this walk into itself
+ * forever. `--layout dir` is two levels under `--out`.
  */
 const WALK_DEPTH = 32;
 
 /**
- * Where each of these files is now, by the filesystem's own name for it.
- *
- * Only reached when an artifact has left the path it was written to, which is
- * why it is a walk rather than something maintained as commands run: a
- * filesystem cannot be asked "where did this file go", so the answer is to look
- * — and looking is cheap exactly when it is needed, because a page that has any
- * artifacts at all has a filesystem holding tens of things.
- *
- * From the root rather than from home, because `--out /tmp/bundles` is a run
- * somebody can do and its artifacts are as real as any other.
+ * Where each of these files is now, by the filesystem's identity for it. The filesystem cannot say
+ * where a file went, so this walks it. It starts at the root because `--out /tmp/bundles` is
+ * outside home.
  */
 const locate = async (
 	fs: IFileSystem,
@@ -541,7 +439,6 @@ const locate = async (
 
 type Located = { readonly identity: string; readonly path: string };
 
-/** Every file under a directory that the filesystem is willing to name. */
 const walk = async (
 	fs: IFileSystem,
 	directory: string,
@@ -569,13 +466,8 @@ const walk = async (
 };
 
 /**
- * A bare `\n` moves the cursor down a row and leaves the column where it was,
- * so output written with Unix line endings stair-steps across the screen. Every
- * terminal program pairs it with a carriage return; neither the CLI nor
- * `just-bash` does, because both write to a stream that a TTY driver fixes up
- * on their behalf.
- *
- * Existing `\r\n` pairs are left alone rather than doubled.
+ * A bare `\n` moves the cursor down a row and leaves the column, so output would stair-step across
+ * the screen. The CLI and `just-bash` leave that to a TTY driver. Existing `\r\n` pairs are kept.
  */
 const toTerminalNewlines = (text: string): string => text.replace(/\r?\n/g, "\r\n");
 
@@ -583,24 +475,9 @@ const toTerminalNewlines = (text: string): string => text.replace(/\r?\n/g, "\r\
 const endLine = (text: string): string => (text.endsWith("\n") ? text : `${text}\n`);
 
 /**
- * The prompt: who you are, and where.
- *
- * `guest` rather than a hostname that suggests a machine — there isn't one,
- * and naming the site would imply the command is running on it. `~` for home,
- * as every shell does: the full path is noise on the line you spend the most
- * time reading, and `pwd` is right there when it is not.
- *
- * Green for the user, dim for the path — the shape every Debian-derived
- * `.bashrc` has shipped for twenty years, in this page's two colours rather
- * than in bash's. It is the only colour the shell emits and it earns it: the
- * prompt is the boundary between what you typed and what came back, and
- * finding that boundary in a wall of monochrome output is the thing you do
- * most.
- *
- * The green is the page's own accent rather than the terminal's idea of green
- * — see `.wterm` in `app.css`, which points the emulator's palette at the
- * theme's tokens. Naming a colour here and matching it there would be two
- * greens that drift; this way there is one.
+ * `guest`, because there is no machine to name, and `~` for home. The colours separate what was
+ * typed from what came back. The green is the page's own accent, through the palette `.wterm` sets
+ * in `app.css`.
  */
 const promptFor = (cwd: string): string =>
 	`${green("user@guest")}:${dim(shortenHome(cwd))}${PROMPT}`;

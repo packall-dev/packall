@@ -1,9 +1,10 @@
 ---
 "@packall/cli": minor
 "@packall/npm": minor
-"@packall/pypi": minor
 ---
 
-The commands read user and project configuration. Pass `--config PATH` to use one file
-or `--no-config` to skip discovery. Explicit flags override file settings. Plugin flags
-accept a registration prefix and flat aliases select the default ecosystem.
+Commands read user and project configuration files. `--config PATH` reads only that file,
+`--no-config` reads none and `--print-config` shows the settings a run would use.
+
+After a successful bundle, `--save-config PATH` saves the project or `--config` file's settings with your
+overrides. It leaves out personal defaults, credentials and run controls such as `--out`.

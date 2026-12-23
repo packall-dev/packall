@@ -11,13 +11,7 @@ import { mergeNpmrc, parseNpmrc } from "../src/npmrc/parse.js";
 import { defaultRegistry, normalizeRegistry, registryForPackage } from "../src/npmrc/registry.js";
 import type { Credentials } from "../src/npmrc/types.js";
 
-/**
- * The header a set of credentials produces, unwrapped.
- *
- * Assertions go through this rather than reaching into the credential shape,
- * because the header is the only thing that is ever observable — everything
- * upstream of it is deliberately `Redacted`.
- */
+/** The header a set of credentials produces, unwrapped. */
 const header = (credentials: Credentials): string | undefined => {
 	const value = authorizationHeader(credentials);
 	return value === undefined ? undefined : Redacted.value(value);
@@ -49,8 +43,7 @@ describe("parseNpmrc", () => {
 		expect(config.entries.get("//host/:_authToken")).toBe("secret");
 	});
 
-	// A repo-committed .npmrc routinely references a CI-only variable. Erroring
-	// here would break `npmb --help` on a laptop.
+	// A committed .npmrc can reference a variable that exists only in CI.
 	it("expands an unset variable to empty rather than failing", () => {
 		const config = parseNpmrc("//host/:_authToken=${NOPE}", {});
 		expect(config.entries.get("//host/:_authToken")).toBe("");
@@ -62,15 +55,12 @@ describe("parseNpmrc", () => {
 		);
 	});
 
-	// npm's array keys accumulate: each `ca[]` line is another certificate, not a
-	// correction of the one above it. Last-wins would silently drop an
-	// intermediate CA and fail the handshake somewhere far from the cause.
+	// Keeping only the last `ca[]` line would drop an intermediate CA and fail the handshake.
 	it("accumulates repeated array keys", () => {
 		expect(parseNpmrc("ca[]=first\nca[]=second", {}).entries.get("ca[]")).toBe("first\nsecond");
 	});
 
-	// Only for the `[]` form. A plain key repeated is somebody correcting
-	// themselves, and npm reads the last one.
+	// npm reads the last of a repeated plain key.
 	it("still lets a repeated plain key win", () => {
 		expect(
 			parseNpmrc("registry=https://a/\nregistry=https://b/", {}).entries.get("registry"),
@@ -99,7 +89,6 @@ describe("registry selection", () => {
 		expect(defaultRegistry(parseNpmrc("", {}))).toBe("https://registry.npmjs.org/");
 	});
 
-	// The reason a single run can pull @acme/* internally and the rest publicly.
 	it("honours a per-scope registry", () => {
 		const config = parseNpmrc(
 			[
@@ -124,7 +113,6 @@ describe("credentials", () => {
 		expect(nerfDart("https://registry.npmjs.org")).toBe("//registry.npmjs.org/");
 	});
 
-	// npm lets a token set on a shorter path prefix cover deeper paths.
 	it("walks the path outwards, most specific first", () => {
 		expect(credentialKeys("https://host.corp/api/npm/repo/")).toEqual([
 			"//host.corp/api/npm/repo/",
@@ -165,8 +153,6 @@ describe("credentials", () => {
 		expect(header(credentialsFor(config, "https://host.corp/"))).toBe("Basic dXNlcjpwYXNz");
 	});
 
-	// npm stores `_password` base64-encoded, so it must be decoded before the
-	// `user:password` pair is encoded for the wire.
 	it("assembles basic auth from username and _password", () => {
 		const password = Buffer.from("pass", "utf8").toString("base64");
 		const config = parseNpmrc(
@@ -180,10 +166,8 @@ describe("credentials", () => {
 		);
 	});
 
-	// Malformed configuration. The old `Buffer.from` decoded this to mojibake and
-	// built an `Authorization` header out of garbage, which a registry rejects
-	// with a 401 pointing nowhere near the actual problem. Skipping the key lets a
-	// broader one further along still match.
+	// Decoding it anyway would build an unusable header, and the registry's 401 would not name the
+	// cause.
 	it("skips a _password that is not valid base64", () => {
 		const config = parseNpmrc(
 			["//host.corp/:username=user", "//host.corp/:_password=not!base64!"].join("\n"),
@@ -192,8 +176,6 @@ describe("credentials", () => {
 		expect(credentialsFor(config, "https://host.corp/")).toEqual({ _tag: "None" });
 	});
 
-	// The point of `Redacted`: an accidental log, a serialized error or a
-	// crash-reporter breadcrumb must not carry somebody's registry token.
 	it("keeps the secret out of strings and JSON", () => {
 		const config = parseNpmrc("//host.corp/:_authToken=super-secret", {});
 		const credentials = credentialsFor(config, "https://host.corp/");
@@ -201,7 +183,6 @@ describe("credentials", () => {
 		expect(JSON.stringify(credentials)).not.toContain("super-secret");
 		expect(String(authorizationHeader(credentials))).not.toContain("super-secret");
 
-		// ...and is still there when it is actually needed.
 		expect(header(credentials)).toBe("Bearer super-secret");
 	});
 

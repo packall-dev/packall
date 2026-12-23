@@ -170,7 +170,7 @@ export type Decoded<S extends Fields> = Simplify<
 	}
 >;
 
-/** A setting as a host shows it, read without running a validator. */
+/** Read without running a validator. */
 export type Description = {
 	/** The key in {@link Fields}. */
 	readonly name: string;
@@ -198,7 +198,6 @@ export class SettingDefinitionError extends Error {
 	readonly _tag = "SettingDefinitionError" as const;
 
 	constructor(
-		/** The settings at fault. */
 		readonly names: ReadonlyArray<string>,
 		message: string,
 	) {
@@ -207,7 +206,6 @@ export class SettingDefinitionError extends Error {
 	}
 }
 
-/** Input that a plugin's settings do not accept. */
 export class SettingInputError extends Error {
 	readonly _tag = "SettingInputError" as const;
 
@@ -323,10 +321,9 @@ const scalar = <T>(type: Scalar["type"], schema: Schema.ConstraintCodec<T, T, ne
 const text: Field<string, string, false, false> = scalar("string", Schema.String);
 const boolean: Field<boolean, boolean, false, false> = scalar("boolean", Schema.Boolean);
 
-/** An integer. `NaN` and the infinities do not decode. */
+/** `NaN` and the infinities do not decode. */
 export const Int: Field<number, number, false, false> = scalar("integer", Schema.Int);
 
-/** An integer of zero or more. */
 export const NonNegativeInt: Field<number, number, false, false> = scalar(
 	"integer",
 	Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
@@ -411,7 +408,6 @@ export const withGroup = (group: GroupName) => {
 	return <F extends Field>(field: F): F => derive<F>(field, { group });
 };
 
-/** Sets a setting's help text. */
 export const withDescription =
 	(description: string) =>
 	<F extends Field>(field: F): F =>

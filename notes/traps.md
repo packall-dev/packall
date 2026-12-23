@@ -246,7 +246,7 @@ the half of "it looks like it hangs" that a shorter timeout was never going to f
 
 `registry.npmjs.org/` answers 200 without `access-control-allow-origin`, so a browser cannot
 use the root as a preflight check. `/-/ping` is closed too, which is why
-`Transport.canProbeRoot` exists and `run.ts` passes it through as `skipPreflight`.
+`Transport.canProbeRoot` exists and each ecosystem's plugin passes it through as `skipPreflight`.
 
 Package paths are not uniformly open either. A scoped packument's 200 sends `*`, but its 404
 does not. Browser `fetch` therefore rejects both that hidden 404 and a dead network with the
@@ -585,7 +585,7 @@ raw variable for `.wterm` fails the same silent way.
 The specs emptied and not one flag moved. Passing values to `reset` also rewrites the form's
 defaults; `useForm` then calls `form.update(options)` on the very next render with the options
 object the component passes, which still names the values the link opened with, and `update`'s
-whole job is to notice changed defaults on an untouched form — so it put all 28 back.
+whole job is to notice changed defaults on an untouched form — so it put every one back.
 
 ### A tooltip on something measured must not remount the thing it measured
 
@@ -681,8 +681,8 @@ natively.
 
 ### A type error in a test file is invisible to the test run
 
-vitest strips types rather than checking them, so `pnpm check` can be failing while
-`pnpm test` passes. Run both.
+vitest strips types rather than checking them, so `pnpm run check` can be failing while
+`pnpm run test` passes. Run both.
 
 ### A multi-branch `flatMap` callback infers as a union of `Effect` types
 
@@ -713,7 +713,7 @@ with its own config belongs in that config, not the root's.
 `/* oxlint-disable … */` … `/* oxlint-enable … */` does. If you use one, verify it re-enables
 by breaking something after it on purpose.
 
-### `pnpm fmt` sorts imports, and a module doc comment can ride along
+### `pnpm run fmt` sorts imports, and a module doc comment can ride along
 
 A doc comment sitting directly above an import that is not the first one after sorting gets
 **carried down with it**, landing in the middle of the import block. Put the doc at the top
@@ -723,7 +723,7 @@ result.
 ### `vite build` resolves the config twice, and the second time `command` is `"serve"`
 
 `defineConfig(({ command }) => …)` is not a reliable way to ask whether this is a build. A
-`pnpm build` in `apps/web` calls the factory **twice in the same process** — once with
+`pnpm run build` in `apps/web` calls the factory **twice in the same process** — once with
 `command: "build"`, then again with `command: "serve"` for the prerender pass. Both carry
 `mode: "production"`.
 
@@ -776,13 +776,3 @@ branch, so it was a push touching only notes or tests that failed.
 **Everything the deployment reads has to be a declared output.** That is `.vercel/output/**`
 today; a preset or adapter that writes somewhere new needs its directory added in the same
 change.
-
----
-
-## Open
-
-**Intermittent `Z_STREAM_ERROR`** from node-tar under a parallel `turbo run check test`,
-roughly one run in three, as an unhandled rejection outside the tests. Every test passes; the
-noise is the problem. Recorded in full under [requirements.md](requirements.md)'s _Known
-gaps_, including what has already been ruled out — start from what is different about the
-parallel run rather than from the archiver.

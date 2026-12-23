@@ -12,19 +12,13 @@ export declare namespace Tty {
 		/** The host's terminal settings. A browser shell supplies its own environment. */
 		readonly env?: Readonly<Record<string, string | undefined>> | undefined;
 		/**
-		 * What this host calls itself — `process.platform` on Node, `browser` in a
-		 * page.
-		 *
-		 * Nothing *above* this service reads it: the CLI has no branch on the
-		 * platform, and the one place the engine used to take one has moved behind
-		 * `@packall/core/node`. It is here because something *below* it reads the
-		 * same fact from a global only one of the two hosts has. See
-		 * `announcePlatform`, which is the whole of why the field exists.
+		 * What this host calls itself: `process.platform` on Node, `browser` in a page. Read only
+		 * by `announcePlatform`.
 		 */
 		readonly platform: string;
 		/** Width available for the live line. */
 		readonly columns: number;
-		/** Writes to the diagnostic stream. Everything human-readable goes here. */
+		/** Writes to the diagnostic stream, which takes everything human-readable. */
 		readonly write: (text: string) => void;
 		/** Writes to the data stream, which `--json` keeps clean. */
 		readonly writeOut: (text: string) => void;
@@ -34,12 +28,8 @@ export declare namespace Tty {
 		readonly userConfigDir?: string | undefined;
 		readonly homeDir?: string | undefined;
 		/**
-		 * Path semantics for this host. Windows-aware on Node, posix in a browser.
-		 *
-		 * Here rather than taken from `Path` separately so the summary's
-		 * formatting helpers can stay ordinary functions. They are called from inside
-		 * string-building loops, and making them effectful to fetch a path
-		 * implementation would put a `yield*` in the middle of a template literal.
+		 * Path semantics for this host: Windows-aware on Node, POSIX in a browser. Held here so the
+		 * summary's formatting helpers can stay ordinary functions.
 		 */
 		readonly path: Path.Path;
 	};
@@ -48,28 +38,14 @@ export declare namespace Tty {
 export class Tty extends Context.Service<Tty, Tty.Service>()("@packall/host/Tty") {}
 
 /**
- * The one reader of `process` that a service cannot be put in front of.
+ * Defines `process.platform` where the host has none. Every host layer calls this while it is being
+ * built.
  *
- * Effect's prompts choose between unicode and ASCII glyphs by reading
- * `process.platform` themselves, in an `Effect.sync`, with no `typeof` guard —
- * and there is nothing to intercept it with: `Prompt.Environment` is
- * `FileSystem | Path | Terminal`, and the glyphs are not an option on the
- * prompt. So in a page the first question the CLI asks dies on a bare
- * `ReferenceError: process is not defined`, after the resolution it was asking
- * about has already been paid for.
+ * Effect's prompts choose between Unicode and ASCII glyphs by reading `process.platform` without a
+ * `typeof` guard, and no service or prompt option can intercept that read. In a page the first
+ * question would fail with `ReferenceError: process is not defined`.
  *
- * Every host layer calls this while it is being built, which is why the answer
- * is a field on the service rather than a constant here: only the layer knows
- * which host this is, and there is exactly one layer per environment. Node
- * finds the question already answered and this leaves it alone. A browser has
- * no `process` to leave alone, so it gets the smallest object that answers this
- * one question — nothing else about it is true, and nothing else should look
- * true either.
- *
- * A build-time `define` in the page's bundler would also silence the crash, and
- * was rejected: it puts the answer somewhere no reader of this package would
- * think to look, and it is per-bundle rather than per-host, so a second
- * embedder inherits the bug.
+ * On Node this changes nothing. A browser gets the smallest object that answers the question.
  */
 export const announcePlatform = (platform: string): void => {
 	const host: { process?: { platform?: string | undefined } | undefined } = globalThis;

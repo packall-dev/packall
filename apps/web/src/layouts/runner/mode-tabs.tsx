@@ -16,22 +16,16 @@ export function ModeTabs(props: Props) {
 				"flex shrink-0 items-center gap-4 border-b border-terminal-line px-4 py-3 lg:px-6"
 			}
 		>
-			{/*
-			 * Two links written out rather than one component taking a `to`.
-			 * `Link` is typed against the generated route tree and infers its
-			 * destination from a *literal*, so a `to` passed through a prop
-			 * widens to a union and stops resolving.
-			 *
-			 * `search` on both, and it is the difference between a tab and a
-			 * reset. These switch which canvas is showing and nothing else, but
-			 * the command is in the search — so a link without it walks to the
-			 * other view having thrown away what the view was for.
-			 */}
+			{/* Two links written out, because `Link` infers its destination from a literal, and
+			    a `to` passed through a prop widens to a union.
+
+			    Each passes `search`, because the command is in it and switching canvas must
+			    keep the command. */}
 			<Link
 				search
+				to={"/run"}
 				aria-current={mode === "run" ? "page" : undefined}
 				className={tabClass(mode === "run")}
-				to={"/run"}
 			>
 				<span aria-hidden className={"text-terminal-accent"}>
 					{">_"}
@@ -40,9 +34,9 @@ export function ModeTabs(props: Props) {
 			</Link>
 			<Link
 				search
+				to={"/run/configure"}
 				aria-current={mode === "configure" ? "page" : undefined}
 				className={tabClass(mode === "configure")}
-				to={"/run/configure"}
 			>
 				<span aria-hidden className={"text-terminal-accent"}>
 					::

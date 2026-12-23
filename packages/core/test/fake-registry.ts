@@ -1,13 +1,6 @@
 /**
- * An in-memory `Registry` for tests.
- *
- * The point of putting the registry behind a service was to make this possible:
- * every part of the engine — range resolution, the dependency walk, platform
- * filtering, integrity checking, archiving — can be exercised end to end with
- * no network, no fixtures on disk, and no flakiness.
- *
- * It also models the failure modes that matter: 404s, unreachable hosts, and
- * hosts that fail a few times before succeeding.
+ * An in-memory `Registry`. It also models failures: 404s, unreachable hosts, and hosts that fail a
+ * few times before succeeding.
  */
 import { createHash } from "node:crypto";
 
@@ -36,7 +29,6 @@ import type { Registry } from "../src/registry.js";
 import { Registries } from "../src/registry.js";
 import type { FakeMetadata } from "./fake-ecosystem.js";
 
-/** One file of a version that publishes several. */
 type FileSpec = {
 	readonly filename: string;
 	/** Payload. Defaults to a deterministic string derived from name@version and the file name. */
@@ -99,7 +91,7 @@ type VersionSpec = {
 	readonly files?: NonEmptyReadonlyArray<FileSpec>;
 };
 
-/** A whole fake registry: package name -> version -> spec. */
+/** Package name to version to spec. */
 export type Catalog = Record<string, Record<string, VersionSpec>>;
 
 export type FakeRegistryOptions = {
@@ -150,7 +142,6 @@ export type FakeRegistryOptions = {
 	readonly buildRequirements?: Record<string, BuildRequirements | "unreachable">;
 };
 
-/** Records what the registry was asked for, so tests can assert on caching. */
 export type CallLog = {
 	readonly packuments: Array<string>;
 	readonly downloads: Array<string>;
@@ -192,7 +183,6 @@ const hashFor = (content: string): DistHash => ({
 	encoding: HashEncoding.Base64,
 });
 
-/** Builds the service plus its call log. */
 export const makeFakeRegistry = (
 	catalog: Catalog,
 	options: FakeRegistryOptions = {},
@@ -278,9 +268,8 @@ export const makeFakeRegistry = (
 				: Effect.void,
 
 		packument: (name: string, registry: string): Effect.Effect<Packument, BundlerError> =>
-			// The branches below fail with two different error classes, so the
-			// callback's return type has to be named or it infers as a union of
-			// Effect types rather than one Effect with a union error channel.
+			// The callback's return type is named because its branches fail with different error
+			// classes.
 			Effect.suspend((): Effect.Effect<Packument, BundlerError> => {
 				log.packuments.push(name);
 				log.asked.push(`${registry} ${name}`);
@@ -399,7 +388,6 @@ export const makeFakeRegistry = (
 export const layerServing = (service: Registry.Service): Layer.Layer<Registries> =>
 	Layer.succeed(Registries)({ of: () => service });
 
-/** Layer form, for `Effect.provide`, fetching for every ecosystem. */
 export const layerFakeRegistry = (
 	catalog: Catalog,
 	options: FakeRegistryOptions = {},
@@ -442,7 +430,6 @@ const edgesIn = (
 const bare = (name: string): string =>
 	name.startsWith("@") ? name.slice(name.indexOf("/") + 1) : name;
 
-/** Naive "highest version" for default dist-tags — good enough for fixtures. */
 const highest = (versions: ReadonlyArray<string>): string => {
 	const sorted = versions.toSorted((a, b) => compareNumeric(a, b));
 	return sorted[sorted.length - 1] ?? "0.0.0";

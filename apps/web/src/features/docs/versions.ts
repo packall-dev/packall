@@ -104,7 +104,6 @@ function firstPageUrl(nodes: readonly Node[]): string | undefined {
 	return undefined;
 }
 
-/** Extracts the package directory slug from a package root folder. */
 export function packageSlugFromFolder(folder: Folder): string | undefined {
 	const sampleUrl = folder.index?.url ?? firstPageUrl(folder.children);
 	if (sampleUrl) {
@@ -121,7 +120,6 @@ export function packageSlugFromFolder(folder: Folder): string | undefined {
 	return undefined;
 }
 
-/** Extracts the version directory slug from a version root folder. */
 function versionFromFolder(folder: Folder): string | undefined {
 	const sampleUrl = folder.index?.url ?? firstPageUrl(folder.children);
 	if (sampleUrl) {
@@ -159,9 +157,9 @@ export function packageVersionsFromTree(tree: Root): Record<string, string[]> {
 		if (node.type !== "folder" || node.root !== "package") return;
 		const pkg = packageSlugFromFolder(node);
 		if (!pkg) return;
-		const versions = collectVersionFolders(node.children)
-			.map(versionFromFolder)
-			.filter((version): version is string => version !== undefined);
+		const versions = collectVersionFolders(node.children).flatMap(
+			(folder) => versionFromFolder(folder) ?? [],
+		);
 		result[pkg] = [...new Set(versions)].toSorted(compareVersions);
 	});
 	return result;
@@ -292,13 +290,9 @@ function folderLabel(folder: Folder, fallback: string): string {
 }
 
 function folderLabels(folders: readonly Folder[]): string[] {
-	const labels: string[] = [];
-	for (const folder of folders) {
-		if (typeof folder.name === "string" && folder.name.length > 0) {
-			labels.push(folder.name);
-		}
-	}
-	return labels;
+	return folders.flatMap((folder) =>
+		typeof folder.name === "string" && folder.name.length > 0 ? folder.name : [],
+	);
 }
 
 function matchFolderNode(node: Node, targetUrl: string): Folder[] | undefined {

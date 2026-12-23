@@ -16,7 +16,7 @@ export function FinalCta() {
 						<br className={"hidden md:block"} /> across an air gap
 					</h2>
 
-					{/* The hero's action, word for word: a second action is a second decision. */}
+					{/* The same action and wording as the hero. */}
 					<Link
 						className={
 							"mt-8 rounded-lg bg-terminal-accent px-3 py-2 text-base font-semibold text-primary-foreground transition-all duration-700 ease-fluid hover:opacity-90 focus-visible:ring-2 focus-visible:ring-terminal-accent focus-visible:ring-offset-2 focus-visible:ring-offset-terminal-surface focus-visible:outline-none active:translate-y-px"

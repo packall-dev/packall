@@ -11,69 +11,42 @@ import { formatBytes } from "@packall/core";
 
 const sizeOf = (input: ByteSize.Input): number => Number(ByteSize.fromInputUnsafe(input));
 
-/** Where temporary staging trees go, out of the way of anything a user typed. */
 const TEMP_ROOT = "/tmp";
 
 /**
- * How much this filesystem may hold, which is a number somebody has to choose.
+ * How much this filesystem may hold. `just-bash` defaults to 1 GiB.
  *
- * `just-bash` defaults to 1 GiB and it is genuinely reachable. Every layout
- * keeps the downloaded files in a staging tree until the run ends and writes a
- * second copy beside them: the archive for `single` and `per-spec`, and a
- * recursive copy out of staging for `dir` and `flat`. Hard links share bytes
- * here and copies do not. A copy is exactly as large as the downloads, and an
- * archive of compressed tarballs is about as large, so a run usually needs room
- * for its downloads twice over. `per-spec` needs more, because each root's
- * archive repeats what it shares with the others. A tarball that was barely
- * compressed can shrink in an archive, so `single` can occasionally need less.
+ * Every layout keeps the downloaded files in a staging tree until the run ends and writes a second
+ * copy beside them, so a run usually needs room for its downloads twice. `per-spec` needs more,
+ * because each root's archive repeats what it shares with the others.
  *
- * Doubled rather than removed, and the reason is what happens on the other
- * side of it. A ceiling produces an error naming the way out; no ceiling
- * produces a tab whose allocator gives out, which is a page that vanishes with
- * nothing written anywhere. The ceiling bounds this filesystem, not the tab's
- * memory: an archive is built in buffers outside it, so a tab short of memory
- * can still give out on a run below it.
+ * The ceiling turns a full tab into an error that names the way out. It bounds this filesystem and
+ * not the tab's memory: an archive is built in buffers outside it.
  *
- * Exported because the shell hands the same figure to `just-bash`, and two
- * copies of a number are one edit away from disagreeing.
+ * Exported because the shell gives `just-bash` the same figure.
  */
 export const CAPACITY_BYTES = 2 * 1024 * 1024 * 1024;
 
 export type FileSystemOptions = {
 	/**
-	 * The working directory relative paths are relative *to*.
-	 *
-	 * Not optional, and not a detail. `--out` defaults to `.` and that default
-	 * is deliberately left unresolved — a `Flag.Directory` default
-	 * short-circuits the primitive — so `bundleResolved` writes
-	 * `react-18.2.0.tgz`, with no directory at all. On Node that lands in the
-	 * process's working directory. `IFileSystem` has no such notion, so without
-	 * this the archive is written to a path relative to the filesystem root:
-	 * invisible to `ls`, absent from `download`, and reported by the summary at
-	 * a path that does not exist. Resolving on the way in is what a real
-	 * filesystem does, and it is the only place that knows.
+	 * The directory relative paths resolve against. `--out` defaults to `.` and stays unresolved,
+	 * so the engine can write `react-18.2.0.tgz` with no directory at all. `IFileSystem` has no
+	 * working directory, and would put that file at its root.
 	 */
 	readonly cwd: string;
 	/**
-	 * Called with every path the run wrote, other than its own staging.
-	 *
-	 * This is where the artifact list comes from, and the reason it is a
-	 * callback on the *filesystem* rather than a scan of the output directory
-	 * afterwards: a scan cannot tell a file this run produced from one that was
-	 * already sitting there, and offering somebody their own file back as
-	 * though the tool had made it is worse than offering nothing.
+	 * Called with every path the run wrote, other than its own staging. The artifact list comes
+	 * from here, because scanning the output directory cannot tell a run's file from one that was
+	 * already there.
 	 */
 	readonly onWrite?: ((path: string) => void) | undefined;
 	/**
-	 * Called when the run fails for want of room: the filesystem is full, or its
-	 * downloads have passed the point where a second copy of them could fit.
-	 *
-	 * A callback rather than a message alone, because the engine wraps a failed
-	 * download in an error of its own that keeps the path and drops the cause.
-	 * Whoever runs the command prints what to do about it once the run ends.
+	 * Called when the run fails for want of room: the filesystem is full, or a second copy of its
+	 * downloads could not fit. The engine's error for a failed download keeps the path and drops
+	 * the cause, so the caller prints the guidance once the run ends.
 	 */
 	readonly onFull?: (() => void) | undefined;
-	/** How much the backing filesystem holds. `CAPACITY_BYTES` unless a test says otherwise. */
+	/** `CAPACITY_BYTES` unless a test says otherwise. */
 	readonly capacityBytes?: number | undefined;
 };
 
@@ -87,18 +60,9 @@ export const layerFileSystem = (
 	Layer.succeed(FileSystem.FileSystem)(make(backing, options));
 
 const make = (backing: IFileSystem, options: FileSystemOptions): FileSystem.FileSystem => {
-	/** Every path in, resolved the way a process with a `cwd` would resolve it. */
 	const at = (path: string | URL): string => backing.resolvePath(options.cwd, String(path));
 
-	/**
-	 * Staging trees this run created.
-	 *
-	 * Everything `bundleResolved` writes passes through here twice — once into
-	 * a staging tree, once into the finished archive — and only the second is
-	 * something anybody wants. Remembering which directories we handed out is
-	 * exact, where guessing from the path is a rule that a differently
-	 * configured `--out` would eventually break.
-	 */
+	/** Staging trees this run created, remembered so their files stay out of the artifact list. */
 	const staging = new Set<string>();
 
 	const isStaged = (path: string): boolean => {
@@ -116,7 +80,6 @@ const make = (backing: IFileSystem, options: FileSystemOptions): FileSystem.File
 
 	const capacity = options.capacityBytes ?? CAPACITY_BYTES;
 
-	/** Bytes written into this run's staging trees, which is what it downloaded. */
 	let stagedBytes = 0;
 
 	const attempt = <A>(method: string, path: string, run: () => Promise<A>) =>
@@ -128,22 +91,17 @@ const make = (backing: IFileSystem, options: FileSystemOptions): FileSystem.File
 				if (!message.includes("ENOSPC")) return failure(method, message);
 
 				options.onFull?.();
-				// What arrives is `ENOSPC: in-memory filesystem byte limit exceeded
-				// (2147483648 bytes)`, which names an implementation this page
-				// mentions nowhere else.
+				// The original message, `ENOSPC: in-memory filesystem byte limit exceeded`, names
+				// an implementation the page mentions nowhere else.
 				return failure(method, `this tab's ${formatBytes(capacity)} filesystem is full`);
 			},
 		});
 
 	/**
-	 * Writes `data` to `path`, refusing a staged write once the downloads pass
-	 * half of the filesystem.
-	 *
-	 * Past that point a run almost always fails when it writes its second copy
-	 * (see `CAPACITY_BYTES`), so this stops it early. That saves the rest of the
-	 * download and, for a layout that archives, the archive's buffers, which are
-	 * the largest allocation a run makes. It is a cutoff, not proof: an archive
-	 * of barely compressed tarballs might have fitted.
+	 * Writes `data` to `path`, refusing a staged write once the downloads pass half of the
+	 * filesystem. Past that point a run almost always fails when it writes its second copy (see
+	 * `CAPACITY_BYTES`). Stopping early saves the rest of the download and an archive's buffers,
+	 * though an archive of barely compressed tarballs might have fitted.
 	 */
 	const write = (method: string, path: string, data: Uint8Array | string, mode?: number) =>
 		Effect.gen(function* () {
@@ -175,17 +133,8 @@ const make = (backing: IFileSystem, options: FileSystemOptions): FileSystem.File
 		});
 
 	/**
-	 * Records where each file of a copied tree landed.
-	 *
-	 * Walks the *source* and maps each path onto the destination, rather than
-	 * walking the destination afterwards. `--out` is frequently `.`, which
-	 * already holds whatever the user put there — a `package.json` they are
-	 * about to bundle from, most obviously — and walking the destination would
-	 * offer those back as though this run had produced them. Which is the thing
-	 * `onWrite` exists to avoid.
-	 *
-	 * Bundle trees are three levels at most — `name/-/file.tgz` — so the
-	 * recursion has nowhere to run away to.
+	 * Records where each file of a copied tree landed. Walks the source, because `--out` is often
+	 * `.` and already holds the user's own files.
 	 */
 	const recordCopied = (from: string, to: string): Effect.Effect<void, PlatformError> =>
 		Effect.gen(function* () {
@@ -280,24 +229,14 @@ const make = (backing: IFileSystem, options: FileSystemOptions): FileSystem.File
 				Effect.tap(() => Effect.sync(() => recordWrite(at(toPath)))),
 			),
 
-		// `--layout dir` and `--layout flat` both finish by copying their staging
-		// tree into `--out`, and without this they failed there — `makeNoop`
-		// answers an unimplemented method with `NotFound`, so the run reported
-		// "could not write output tree" after downloading everything.
-		//
-		// The tree is walked afterwards rather than the directory being recorded
-		// as one write, because the artifact list is a list of *files* somebody
-		// can download. One entry naming a directory is not something the page
-		// can offer.
+		// `--layout dir` and `--layout flat` finish by copying their staging tree into `--out`. The
+		// tree is walked, because the artifact list holds files and not directories.
 		copy: (fromPath, toPath) =>
 			attempt("copy", at(toPath), () =>
 				backing.cp(at(fromPath), at(toPath), { recursive: true }),
 			).pipe(Effect.andThen(() => recordCopied(at(fromPath), at(toPath)))),
 
-		// Hard links are what `linkOrCopy` reaches for first, and the in-memory
-		// filesystem implements them. The destination is recorded either way —
-		// from the point of view of somebody downloading a bundle, a linked
-		// file and a copied one are the same file.
+		// `linkOrCopy` tries a hard link first. A linked file is recorded as a copied one is.
 		link: (fromPath, toPath) =>
 			attempt("link", at(toPath), () => backing.link(at(fromPath), at(toPath))).pipe(
 				Effect.tap(() => Effect.sync(() => recordWrite(at(toPath)))),
@@ -321,10 +260,8 @@ const make = (backing: IFileSystem, options: FileSystemOptions): FileSystem.File
 };
 
 /**
- * `IFileSystem`'s `stat` and `effect/FileSystem`'s `File.Info` overlap on the
- * few fields anything here reads. The rest are `None` rather than invented:
- * a page has no answer for `uid`, and a plausible-looking zero is a worse
- * answer than an absent one.
+ * `IFileSystem`'s `stat` lacks some `File.Info` fields. They are `None`, because a page has no
+ * answer for `uid` and a zero would look like one.
  */
 const toFileInfo = (
 	info: {
@@ -353,5 +290,4 @@ const toFileInfo = (
 	blocks: Option.none(),
 });
 
-/** Enough randomness that two runs in one tab cannot collide. */
 const suffix = (): string => globalThis.crypto.randomUUID().slice(0, 8);

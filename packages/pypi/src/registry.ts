@@ -62,7 +62,7 @@ export type PypiRegistryOptions = {
 	 * Defaults to `DEFAULT_INDEX` alone.
 	 */
 	readonly indexes?: ReadonlyArray<string> | undefined;
-	/** Deadline for response headers, in milliseconds. Defaults to 10,000. */
+	/** In milliseconds, for the response headers. Defaults to 10,000. */
 	readonly requestTimeoutMs?: number | undefined;
 	/** Defaults to the lower of `requestTimeoutMs` and the default preflight ceiling. */
 	readonly preflightTimeoutMs?: number | undefined;
@@ -76,9 +76,8 @@ export type PypiRegistryOptions = {
 	 * depends on them.
 	 */
 	readonly headers?: Readonly<Record<string, string>> | undefined;
-	/** Skip the preflight check, for a host where it cannot work. */
+	/** For a host where the preflight check cannot work. */
 	readonly skipPreflight?: boolean | undefined;
-	/** Information available when the HTTP client rejects without yielding a response. */
 	readonly transportFailureVisibility?: TransportFailureVisibility | undefined;
 };
 
@@ -114,7 +113,7 @@ export function indexUrlProblem(value: string) {
 	return url.username || url.password ? "credentials" : undefined;
 }
 
-/** Appends a trailing slash when missing so the project name can be appended. */
+/** Appends a trailing slash when missing, so a project name can follow it. */
 export const normalizeIndex = (index: string): string =>
 	index.endsWith("/") ? index : `${index}/`;
 
@@ -140,7 +139,6 @@ const isTransient = (error: BundlerError): boolean => {
 	}
 };
 
-/** The Simple API's two formats for a project's page. */
 const PageFormat = { Json: "json", Html: "html" } as const;
 type PageFormat = (typeof PageFormat)[keyof typeof PageFormat];
 
@@ -149,7 +147,6 @@ const specByFormat = {
 	[PageFormat.Html]: "PEP 503",
 } as const satisfies Record<PageFormat, string>;
 
-/** Why a page's body could not be read, by its format. */
 const unreadableByFormat = {
 	[PageFormat.Json]: "response was not valid JSON",
 	[PageFormat.Html]: "could not read the response body",

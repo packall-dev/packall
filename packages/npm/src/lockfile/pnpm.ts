@@ -16,7 +16,6 @@ import {
 	TreeBuilder,
 } from "./tree-builder.js";
 
-/** `name@version`, as a snapshot or importer entry resolves to. */
 type PnpmReference = {
 	readonly name: string;
 	readonly version: string;
@@ -115,21 +114,13 @@ const edgesOf = (
 	return edges;
 };
 
-/**
- * The importers' direct dependencies become the roots.
- *
- * pnpm is the format that makes this easy: `importers` is already keyed by the
- * path each package.json sits at, so scoping to one member is a lookup rather
- * than a reconstruction.
- */
 const collectRoots = (
 	builder: TreeBuilder,
 	root: Record<string, unknown>,
 	path: string,
 	member: string | undefined,
 ): void => {
-	// A single-project lockfile has no `importers` block; its dependencies sit at
-	// the top level, which is the same thing as an importer called ".".
+	// A single-project lockfile has no `importers` block: its dependencies sit at the top level.
 	const importers = isRecord(root["importers"]) ? root["importers"] : { ".": root };
 
 	const selected =
@@ -173,11 +164,8 @@ const importerRoot = (name: string, raw: unknown, kind: LockedRootKind) => {
 };
 
 /**
- * Reads a dependency value from a snapshot or importer.
- *
- * The value is either a bare version (`1.4.0`) or a full package key
- * (`/lodash@4.17.21`, used when the install name is an alias of another
- * package). Both may carry a peer-resolution suffix in parentheses.
+ * The value is a bare version (`1.4.0`), or a full package key (`/lodash@4.17.21`) when the install
+ * name is an alias. Both may carry a peer-resolution suffix in parentheses.
  */
 const parsePnpmReference = (name: string, raw: string): PnpmReference | null => {
 	const value = stripSuffix(raw);
@@ -201,8 +189,8 @@ const parsePnpmReference = (name: string, raw: string): PnpmReference | null => 
 export const parsePnpmKey = (key: string): PnpmReference | null => {
 	const body = stripSuffix(key.startsWith("/") ? key.slice(1) : key);
 
-	// A scoped name's own `@` sits at index 0, so only a later one separates the
-	// version. When there is none, this is the v5 form and the last `/` does it.
+	// A scoped name's own `@` sits at index 0, so only a later one separates the version. Without
+	// one, this is the v5 form, split at the last `/`.
 	const at = body.lastIndexOf("@");
 	const cut = at > 0 ? at : body.lastIndexOf("/");
 	if (cut <= 0) return null;
@@ -214,7 +202,6 @@ export const parsePnpmKey = (key: string): PnpmReference | null => {
 	return { name, version };
 };
 
-/** Describes a key we cannot pin, so the skip warning can say why. */
 const describeKey = (
 	key: string,
 ): { readonly name: string; readonly spec: string; readonly reason: string } | null => {

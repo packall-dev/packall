@@ -12,7 +12,7 @@ import { mayAsk } from "../modes.js";
 import { select } from "../prompts/choice.js";
 import { relativeToCwd } from "../summary.js";
 import { Tty } from "../tty.js";
-import { InputError } from "./input-error.js";
+import { InputError } from "./error.js";
 
 export type LockfilePolicy =
 	| { readonly _tag: "Off" }
@@ -28,10 +28,9 @@ export type LockfileCandidate = {
 	 */
 	readonly format?: string | undefined;
 	/**
-	 * Where the package.json sits relative to the lockfile, POSIX-style.
-	 *
-	 * `"."` when they are siblings. Anything else means the lockfile was found by
-	 * walking up and covers more than the project that went looking for it.
+	 * Where the package.json sits relative to the lockfile, POSIX-style: `"."` when they are
+	 * siblings. Any other value means the lockfile was found by walking up and also covers other
+	 * packages.
 	 */
 	readonly importer: string;
 };
@@ -45,24 +44,14 @@ export type PinnedLockfile = {
 };
 
 /**
- * How far up to look for a lockfile.
- *
- * Generous, because a deeply nested workspace member is normal and the search
- * stops at the first hit anyway; the bound only exists so a package.json
- * outside any repository cannot walk to the filesystem root one `..` at a time.
+ * The search stops at the first hit. The bound keeps a package.json outside any repository from
+ * walking to the filesystem root.
  */
 const MAX_WALK_UP = 12;
 
 /**
- * Reads `--lockfile`.
- *
- * Overloaded the same way `--force` is, and for the same reason: the values are
- * a small closed set of policies plus one open-ended case, and splitting them
- * across two flags would make the common form longer without making anything
- * clearer. Anything unrecognised is a path, so a lockfile called
- * `ci/locked.json` needs no extra ceremony.
- *
- * The managers are the ones `ecosystem` declares lockfiles for.
+ * Reads `--lockfile`: a policy, one of the managers `ecosystem` declares lockfiles for, or
+ * otherwise a path.
  */
 export const parseLockfilePolicy = (value: string, ecosystem: Ecosystem): LockfilePolicy => {
 	const normalized = value.trim().toLowerCase();
@@ -82,10 +71,8 @@ export const parseLockfilePolicy = (value: string, ecosystem: Ecosystem): Lockfi
 };
 
 /**
- * Where the package.json sits relative to the lockfile's directory.
- *
- * Separators are normalised because the lockfile formats all spell their
- * workspace keys POSIX-style regardless of the platform that wrote them.
+ * Where the package.json sits relative to the lockfile's directory, with the `/` separators every
+ * lockfile format uses for its workspace keys.
  */
 export const importerPath = (
 	lockfileDir: string,
@@ -99,15 +86,9 @@ export const importerPath = (
 /**
  * The paths a policy would consider for a package.json, nearest first.
  *
- * The walk up the directory tree is what makes this useful in a monorepo, where
- * `packages/core/package.json` has no lockfile of its own and the one that pins
- * it sits at the repository root. Each level records how to get back down, so
- * the parse can scope to that member rather than bundling every sibling's
- * dependencies too.
- *
- * The names searched at each level are `ecosystem`'s lockfiles, in its order.
- *
- * Pure, and exported so the ordering is testable without a filesystem.
+ * In a monorepo the lockfile that pins `packages/core/package.json` can sit at the repository root.
+ * Each level records the way back down, so the parse can scope to that member. The names searched
+ * at each level are `ecosystem`'s lockfiles, in its order.
  */
 export const lockfileCandidates = (
 	policy: LockfilePolicy,
@@ -204,9 +185,6 @@ export const pinFromLockfile = (
 			if (failure !== null) return yield* Effect.fail(failure);
 			if (lockOnly) return yield* unpinned("none sits beside it or above it");
 
-			// Detect, and there is simply nothing to detect. Said out loud, because
-			// "which versions did this bundle actually get" is the question this
-			// whole flag exists to answer.
 			note(
 				`  note: no lockfile beside ${relativeToCwd(packageJsonPath, tty)} or above it — ` +
 					"resolving version ranges fresh.\n" +
@@ -227,16 +205,13 @@ export const pinFromLockfile = (
 		if (chosen === null) return yield* unpinned("none was chosen");
 
 		const parsed = yield* readInputFile(chosen.path, ecosystems, {
-			// Only scope when the file was found by walking up. A sibling lockfile
-			// belongs to this project whole, and pinning it to importer "." would
-			// reject the single-project files that have no workspace entries at all.
+			// A sibling lockfile belongs to this project whole. Scoping it to importer "." would
+			// reject single-project files, which have no workspace entries.
 			importer: chosen.importer === "." ? undefined : chosen.importer,
 		}).pipe(
-			// A lockfile further up the tree that turns out not to cover this
-			// package is not an error under detection — it belongs to a different
-			// project, and resolving ranges is the honest fallback. Asked for
-			// explicitly, or with no ranges to fall back to, it stays an error,
-			// which says what is wrong with the file.
+			// A detected lockfile further up the tree that does not cover this package belongs to a
+			// different project, so its ranges are resolved instead. A lockfile asked for
+			// explicitly, or a manifest with no ranges to resolve, keeps the error.
 			Effect.catch((error) =>
 				policy._tag === "Detect" && chosen.importer !== "." && !lockOnly
 					? Effect.succeed(null)
@@ -275,11 +250,8 @@ export const pinFromLockfile = (
 	});
 
 /**
- * The candidates that actually exist, at the nearest level that has any.
- *
- * Nearest wins: a package with its own lockfile is not asking about the one at
- * the repository root. Only files at that same level compete with each other,
- * which is the case worth being unsure about.
+ * The candidates that exist, at the nearest level that has any. A package with its own lockfile
+ * does not read the one at the repository root.
  */
 const presentCandidates = (
 	candidates: ReadonlyArray<LockfileCandidate>,
@@ -304,10 +276,8 @@ const presentCandidates = (
 	});
 
 /**
- * Why the search turning up nothing is fatal — or `null` when it is not.
- *
- * A policy that named something specific is an error; detection falls through
- * to resolving ranges fresh, which is a legitimate outcome.
+ * The error when the search finds nothing, or `null` under detection, which resolves the ranges
+ * instead.
  */
 const notFoundError = (
 	policy: LockfilePolicy,
@@ -362,11 +332,9 @@ const pinnedBy = (candidate: LockfileCandidate): string =>
 	candidate.format === undefined ? "it pins" : `${candidate.format} installed`;
 
 /**
- * Asks which lockfile to pin to, when there is anything worth asking.
- *
- * With `--interactive` and a terminal that can ask, offer even a single
- * candidate. Otherwise use the only candidate or require an explicit choice.
- * The echoed command records which file was used.
+ * With `--interactive` and a terminal that can ask, offers even a single candidate. Otherwise uses
+ * the only candidate or requires an explicit choice. The echoed command records which file was
+ * used.
  */
 const chooseLockfile = (
 	candidates: ReadonlyArray<LockfileCandidate>,

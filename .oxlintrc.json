@@ -1,22 +1,15 @@
 {
 	"$schema": "https://raw.githubusercontent.com/oxc-project/oxc/main/npm/oxlint/configuration_schema.json",
-	// `react` and `oxc` are oxlint defaults, and naming any plugin replaces the
-	// default set — so listing the others silently switched them off, taking
-	// `exhaustive-deps`, `no-array-index-key` and `jsx-curly-brace-presence`
-	// with it across an app that is entirely React, and `no-accumulating-spread`
-	// with it everywhere.
+	// Naming any plugin replaces oxlint's default set, so `react` and `oxc`, which are
+	// defaults, are listed too. Without them `exhaustive-deps`, `no-array-index-key`,
+	// `jsx-curly-brace-presence` and `no-accumulating-spread` are off.
 	//
-	// `eslint` is listed for the reader rather than for the linter — measured,
-	// `no-console`, `eqeqeq` and `no-constant-condition` all fire whether or not
-	// it appears here, because oxlint's core rules are not gated by this list
-	// the way plugin rules are. It is named because this file configures three
-	// of those rules below, and a plugin list that omits the plugin those rules
-	// come from invites exactly the doubt that led to it being checked.
+	// `eslint` is listed for the reader: oxlint's core rules fire whether or not it is
+	// here, and this file configures some of them below.
 	//
-	// `vitest` catches the assertions that pass without asserting much:
-	// `toThrow()` with no message matches any error of any kind, and an
-	// `expect` inside a `catch` never runs if the call it guards stops
-	// throwing.
+	// `vitest` catches the assertions that pass without asserting much: `toThrow()` with
+	// no message matches any error, and an `expect` inside a `catch` never runs if the
+	// call it guards stops throwing.
 	"plugins": [
 		"eslint",
 		"typescript",
@@ -42,6 +35,7 @@
 		"eqeqeq": ["error", "always"],
 		"typescript/no-explicit-any": "error",
 		"typescript/consistent-type-imports": ["error", { "fixStyle": "separate-type-imports" }],
+		"import/consistent-type-specifier-style": ["error", "prefer-top-level"],
 		"typescript/consistent-type-definitions": ["warn", "type"],
 		"typescript/no-non-null-assertion": "error",
 		// `never` reads as banning `as const` and does not: only a real assertion
@@ -107,14 +101,9 @@
 			}
 		},
 		{
-			// Brand marks written by `shadcn add @svgl/<name>`. They are a
-			// vendored artefact rather than source: the next `add` rewrites the
-			// file, so a fix applied here is a fix that does not stay applied.
-			// Matched on the directory rather than a path, because where the
-			// registry drops them is the registry's decision, not ours.
-			// `jsx-curly-brace-presence` is the whole of the disagreement —
-			// hundreds of path `d` attributes, quoted the way every SVG-to-JSX
-			// converter quotes them.
+			// Vendored brand marks, which the next `shadcn add @svgl/<name>` rewrites. Matched on
+			// the directory because the registry decides where they land. Their hundreds of path
+			// `d` attributes are quoted without braces.
 			"files": ["**/svgs/**"],
 			"rules": {
 				"react/jsx-curly-brace-presence": "off"

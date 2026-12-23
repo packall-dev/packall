@@ -10,12 +10,12 @@ import { configCommand } from "./config-command.js";
 import {
 	configDescriptors,
 	policyDescriptor,
-	type FlagDescriptor,
 	ecosystemDescriptor,
 	experimentalDescriptorsFor,
 	sharedDescriptorsFor,
 	specsDescriptorFor,
 } from "./descriptors.js";
+import type { FlagDescriptor } from "./descriptors.js";
 import { discovery } from "./discovery.js";
 import {
 	configurationFlags,

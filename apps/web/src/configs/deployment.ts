@@ -1,6 +1,6 @@
-import { appConfig } from "./app.config";
+import { appConfig } from "./app";
 
-// Nobody sets these: `vite.config.ts` defines both from `previewDeployment`.
+// `vite.config.ts` defines both from `previewDeployment`.
 const channel: string = import.meta.env.VITE_PREVIEW_CHANNEL;
 const revision: string = import.meta.env.VITE_PREVIEW_REVISION;
 

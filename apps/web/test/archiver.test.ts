@@ -1,17 +1,9 @@
 /**
- * The browser packing layer, against the failure that has already happened once.
+ * A tar writer once read a leading `@` in its file list as "splice in that other archive".
+ * `@esbuild` became `esbuild`, and scoped tarballs went missing from bundles that reported success.
+ * These tests pack a scoped tree and read the names back.
  *
- * A tar writer once read a leading `@` in its file list as "splice in that other
- * archive", so `@esbuild` silently became `esbuild` — the unscoped package
- * sitting right next to it — and scoped tarballs went missing from bundles that
- * reported success. Nobody would find out until an install failed behind a
- * firewall. `streamTar` walks the tree itself rather than handing a writer a
- * list, but a layer is held to the test rather than argued to be safe: pack a
- * scoped tree, read it back, and check the names came back.
- *
- * The rest is reproducibility, which is the other thing a bundle is judged on
- * — a security team diffing two builds of the same input needs them to be the
- * same bytes.
+ * They also check that two builds of the same input are the same bytes, so they can be compared.
  */
 import * as ByteSize from "effect/ByteSize";
 import * as Effect from "effect/Effect";
@@ -49,12 +41,10 @@ const LARGE_FILE: FileSystem.File.Info = {
 	blocks: Option.none(),
 };
 
-/** Stages a tree, packs its top-level entries, and reads the archive back. */
 const pack = async (files: Record<string, string>) => {
 	const fileSystem = new InMemoryFs();
 
-	// Sequential on purpose: these are nested directories, and creating them in
-	// parallel is a race the point of the test does not need.
+	// Sequential, because creating nested directories in parallel is a race.
 	await Object.entries(files).reduce(
 		(done, [path, content]) =>
 			done.then(() =>
@@ -82,7 +72,6 @@ const pack = async (files: Record<string, string>) => {
 	return { result, archive: await fileSystem.readFileBuffer(OUT) };
 };
 
-/** The archive's entry names, in the order they were written. */
 const namesIn = async (archive: Uint8Array): Promise<ReadonlyArray<string>> =>
 	(await readTar(archive)).map((entry) => entry.path);
 
@@ -144,8 +133,8 @@ describe("layerArchiver", () => {
 		expect(forwards.archive).toEqual(backwards.archive);
 	});
 
-	// The tar reaches `CompressionStream` through a web stream, and the failure
-	// that stopped it has to come out the other side as itself.
+	// The tar reaches `CompressionStream` through a web stream, and its failure has to come out the
+	// other side as itself.
 	it("fails with the filesystem's error for an entry that is not there", async () => {
 		const error = await Effect.runPromise(
 			Effect.gen(function* () {
@@ -162,8 +151,7 @@ describe("layerArchiver", () => {
 		expect(isPlatformError(error)).toBe(true);
 	});
 
-	// The tar is read behind a web stream, and interrupting the archive has to
-	// reach it: a cancelled run must not go on reading the staging tree.
+	// A cancelled run must not go on reading the staging tree.
 	it("stops reading the tree when the archive is interrupted", async () => {
 		const log: Array<string> = [];
 		let markStarted: (() => void) | undefined;

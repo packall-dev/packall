@@ -27,7 +27,6 @@ export type PypiPackageMetadata = {
  */
 export type PypiManifest = PackageManifest<PypiEdgeMetadata, PypiPackageMetadata>;
 
-/** A PyPI project, as its Simple API page lists it. */
 export type PypiPackument = Packument<PypiEdgeMetadata, PypiPackageMetadata>;
 
 export type ProjectPageProblem =

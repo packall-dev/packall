@@ -2,22 +2,13 @@ export type Artifact = {
 	/** Absolute path in the terminal's filesystem. */
 	readonly path: string;
 	/**
-	 * What the *file* is, as opposed to where it is.
-	 *
-	 * `mv` moves a file without changing it, so a list keyed on paths alone
-	 * loses a bundle the moment anybody renames one — and renaming is a thing
-	 * the tree offers and `mv` has always done. The in-memory filesystem hands
-	 * out a stable token per file (`memfs:1`), which survives a move of the
-	 * file *or of a directory above it*, so the reconciliation after each
-	 * command can follow an artifact instead of forgetting it.
-	 *
-	 * Optional because `FsStat.identity` is: a backend is allowed not to have
-	 * one. Without it the old rule applies — the path is the identity, and a
-	 * rename reads as a delete.
+	 * What the file is, as opposed to where it is: the filesystem's token for it, such as
+	 * `memfs:1`. It survives a move of the file or of a directory above it, so the panel can follow
+	 * a rename. Absent when the backend has none, and the path is then the identity.
 	 */
 	readonly identity: string | undefined;
 	readonly bytes: number;
-	/** The command that produced it, as it was typed. */
+	/** As typed. */
 	readonly command: string;
 	readonly at: Date;
 };
@@ -25,36 +16,22 @@ export type Artifact = {
 export type ArtifactStore = {
 	readonly list: () => ReadonlyArray<Artifact>;
 	/**
-	 * Records what one run wrote.
-	 *
-	 * Taken as a set at the end of a run rather than one path at a time,
-	 * because a run that fails halfway leaves a partial tree that nobody
-	 * should be offered a download of.
+	 * Records what one run wrote. Taken as a set at the end, because a run that fails halfway
+	 * leaves a partial tree.
 	 */
 	readonly add: (artifacts: ReadonlyArray<Artifact>) => void;
 	/** An attachment replaced a run's output at this path. */
 	readonly remove: (path: string) => void;
 	/**
-	 * Follows one artifact to where it now is.
-	 *
-	 * Called before `retain` and for the same reason: the caller has just
-	 * looked at the filesystem, and what it found was the same file under
-	 * another name. Nothing else about the artifact changes — it is the same
-	 * bytes from the same run, so the command that produced it is still the
-	 * command that produced it.
+	 * Follows a file to its new path. Call it before `retain`, which would otherwise drop the
+	 * artifact.
 	 */
 	readonly move: (from: string, to: string) => void;
 	/**
-	 * Drops everything not in `paths`.
-	 *
-	 * The list is checked against the filesystem after every command rather
-	 * than edited by the buttons that delete things, because `rm` is a command
-	 * and somebody can simply type it. Deriving the list from what is actually
-	 * there means the panel and `ls` cannot disagree — which they would, the
-	 * first time anybody deleted a bundle without using the button.
+	 * Drops everything not in `paths`. The list is checked against the filesystem after every
+	 * command, because `rm` can be typed as well as clicked.
 	 */
 	readonly retain: (paths: ReadonlySet<string>) => void;
-	/** Notifies when the list changes, so a panel can follow it. */
 	readonly subscribe: (listener: () => void) => () => void;
 };
 
@@ -72,8 +49,7 @@ export const createArtifactStore = (): ArtifactStore => {
 		add: (produced) => {
 			if (produced.length === 0) return;
 
-			// A path written twice is one artifact, at its newer version — which
-			// is what re-running the same command into the same `--out` does.
+			// A rerun into the same `--out` replaces the artifact at that path.
 			const replaced = new Set(produced.map((artifact) => artifact.path));
 			artifacts = [...artifacts.filter((a) => !replaced.has(a.path)), ...produced];
 

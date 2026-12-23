@@ -27,7 +27,6 @@ const HOME = "/home/user";
 const restore = (state: CommandState) =>
 	fromSearch(validateSearch(parseSearch(toSearchString(state))));
 
-/** A shell with the runner's commands, returning everything a line printed. */
 const shell = (
 	onArtifacts: CommandOptions["onArtifacts"] = () => {},
 	answer?: string,

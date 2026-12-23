@@ -1,5 +1,5 @@
 export type EcosystemHelp = {
-	/** The ecosystem as a sentence names it: `npm` in "Bundle npm packages". */
+	/** As a sentence names it: `npm` in "Bundle npm packages". */
 	readonly name: string;
 	/**
 	 * Specs in the ecosystem's own syntax, with no prefix, as the positional
@@ -16,7 +16,7 @@ export type EcosystemHelp = {
 	 * with none.
 	 */
 	readonly command?: string | undefined;
-	/** The file name of the manifest `--file` reads: `package.json`. */
+	/** The manifest `--file` reads: `package.json`. */
 	readonly manifest: string;
 	/**
 	 * The ecosystem's text format, which `--file` reads whatever the file is
@@ -55,7 +55,7 @@ export type HelpSource = { readonly id: string; readonly help: EcosystemHelp };
 /** A command's ecosystems, the one a spec with no prefix belongs to first. */
 export type CommandHelp = readonly [HelpSource, ...ReadonlyArray<HelpSource>];
 
-/** `a`, `a or b`, `a, b or c`: a list as a sentence offers a choice from it. */
+/** `a`, `a or b`, `a, b or c`. */
 export const anyOf = (items: ReadonlyArray<string>): string =>
 	items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} or ${items.at(-1)}`;
 

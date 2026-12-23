@@ -9,23 +9,17 @@ import { parsePnpmLockfile } from "./pnpm.js";
 
 export type LockfileParseOptions = {
 	/**
-	 * Which workspace member's dependencies become the roots, as a path relative
-	 * to the lockfile in POSIX form — `"packages/core"`, or `"."` for the project
-	 * at the lockfile's own level.
+	 * Which workspace member's dependencies become the roots, as a POSIX path relative to the
+	 * lockfile: `"packages/core"`, or `"."` for the project beside it. Without it, every workspace
+	 * member contributes.
 	 *
-	 * Left undefined, every workspace member in the file contributes, which is
-	 * what pointing `--file` straight at a lockfile should mean. It matters when
-	 * a package.json found a lockfile by walking *up*: the file then pins the
-	 * whole repository, and only one member of it was asked for.
+	 * Set it when a package.json found the lockfile by walking up, because the file then pins the
+	 * whole repository.
 	 */
 	readonly importer?: string | undefined;
 };
 
-/**
- * Parses lockfile content into a flat graph.
- *
- * Throws `LockfileError`; the caller is expected to be inside an `Effect.try`.
- */
+/** Throws `LockfileError`. Call it inside an `Effect.try`. */
 export const parseLockfile = (
 	path: string,
 	content: string,

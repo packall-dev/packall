@@ -1,10 +1,6 @@
 /**
- * How a path is shown, which decides how it can be searched.
- *
- * The artifact panel filters on the path *as displayed*, so this function is
- * not only cosmetic: matching the raw path instead makes `use`, `home` and
- * `user` match every artifact under the home directory, which reads as a filter
- * that does not work, on text that is not on the screen.
+ * The artifact panel filters on the path as displayed. Matching the raw path would make `home` and
+ * `user` match every artifact under the home directory.
  */
 import * as Effect from "effect/Effect";
 import * as Path from "effect/Path";
@@ -47,8 +43,7 @@ describe("shortenHome", () => {
 		expect(shortenHome("/bundle.tgz")).toBe("/bundle.tgz");
 	});
 
-	// `/home/username/…` is not under `/home/user/`, and dropping the separator
-	// from the test would let a prefix match claim it.
+	// Dropping the separator from the check would let `/home/username` match `/home/user`.
 	it("does not mistake a longer name beginning with the same letters", () => {
 		expect(shortenHome(`${HOME}name/bundle.tgz`)).toBe(`${HOME}name/bundle.tgz`);
 	});
@@ -62,12 +57,8 @@ describe("shortenHome", () => {
 });
 
 /**
- * The form the artifact tree draws, and the way back from it.
- *
- * Paths as you would type them standing in the home directory, which is where
- * the shell starts. It exists to keep `~` out of the tree as a row of its own —
- * a folder nobody made, holding everything, offering to be renamed and deleted
- * like the bundle directories under it.
+ * Paths as typed from the home directory, where the shell starts. This keeps `~` out of the tree,
+ * where it would be a folder somebody could rename or delete.
  */
 describe("relativeToHome", () => {
 	it("drops the home directory, because the tree hangs everything off it", () => {
@@ -75,17 +66,14 @@ describe("relativeToHome", () => {
 		expect(relativeToHome(`${HOME}/react.tgz`)).toBe("react.tgz");
 	});
 
-	// The root is what keeps the two apart, and keeping them apart is what
-	// makes the way back a question rather than a guess: without it
-	// `~/tmp/x.tgz` and `/tmp/x.tgz` are the same row, and one `rm` serves both.
+	// Without the mark, `~/tmp/x.tgz` and `/tmp/x.tgz` would be one row with one `rm`.
 	it("keeps the root of a path outside home, as a mark rather than a separator", () => {
 		expect(relativeToHome("/tmp/bundles/react.tgz")).toBe(`${ROOT_MARK}tmp/bundles/react.tgz`);
 		expect(relativeToHome(`${HOME}name/react.tgz`)).toBe(`${ROOT_MARK}home/username/react.tgz`);
 	});
 
-	// The tree splits a path on its separators, so a path that opens with one
-	// has an empty first segment — a nameless folder at the top of the panel
-	// with the real root inside it, and an ancestor every other path shares.
+	// The tree splits a path on its separators, so a leading one would add a nameless folder above
+	// every other path.
 	it("never returns a path that opens with a separator", () => {
 		for (const path of [`${HOME}/a.tgz`, "/tmp/a.tgz", "/a.tgz"]) {
 			expect(relativeToHome(path).startsWith("/")).toBe(false);

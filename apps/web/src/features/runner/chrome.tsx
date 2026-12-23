@@ -6,11 +6,11 @@ import { cn } from "@/ui/lib/utils";
 
 type Props = {
 	className?: string;
-	/** Drawn before the name, in the accent. What the region is *of*. */
+	/** Drawn before the name, in the accent. */
 	icon?: LucideIcon;
 	/** Sits right after the name, outside the heading, such as a marker with its own tooltip. */
 	adornment?: ReactNode;
-	/** Sits at the far end of the rule — a count, or a pair of buttons. */
+	/** At the far end of the rule, such as a count or a pair of buttons. */
 	trailing?: ReactNode;
 };
 

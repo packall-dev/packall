@@ -4,7 +4,7 @@ import { Code } from "@/design/code";
 import { closure } from "./runs";
 import { Transcript } from "./transcript";
 
-/** Real figures from the recorded runs. Nothing here is rounded. */
+/** Exact figures from the recorded runs in `runs.ts`. */
 const proofPoints = [
 	{ figure: "3", label: "packages in react-dom" },
 	{ figure: "80", label: "packages from one package.json" },
@@ -23,11 +23,6 @@ export function Hero() {
 					npm and PyPI, behind a firewall
 				</p>
 
-				{/*
-				 * Broken after "packages" rather than wherever the measure runs
-				 * out: the sentence is a thing and a destination, and that is
-				 * where the thought turns.
-				 */}
 				<h1
 					className={
 						"heading-gradient mt-6 max-w-[680px] text-4xl font-bold tracking-tight text-balance md:text-6xl"
@@ -55,7 +50,6 @@ export function Hero() {
 					MIT licensed. No account. <Code>--dry-run</Code> previews the bundle.
 				</p>
 
-				{/* The proof signal, above the fold and made of real figures. */}
 				<dl
 					className={
 						"mt-12 grid w-full gap-6 border-y border-terminal-line py-6 sm:grid-cols-3"
@@ -73,7 +67,6 @@ export function Hero() {
 					))}
 				</dl>
 
-				{/* The hero visual: what the first command actually prints. */}
 				<div className={"mt-12 w-full max-w-3xl text-left"}>
 					<Transcript run={closure} />
 				</div>

@@ -21,7 +21,6 @@ import type { PackageKey, ResolvedPackage } from "./resolve.js";
 import { keyOf } from "./resolve.js";
 import { diagnosticText } from "./utils/diagnostic-text.js";
 
-/** What a completed download run produced. */
 export type DownloadReport = {
 	readonly staged: ReadonlyMap<string, StagedFile>;
 	/** Bytes written for each package, by package key: one number for each of its files, in the order of `dists`. */
@@ -59,12 +58,8 @@ const stagingPaths = (plans: readonly Inventory[], windows: boolean) => {
 };
 
 /**
- * Downloads every file of every package into `destDir`.
- * Progress counts packages, and a package is complete when its last file is
- * written.
- *
- * `verifyIntegrity` defaulting to on is deliberate: a corrupt tarball that
- * makes it into a corporate registry is far more expensive than a failed run.
+ * Downloads every file of every package into `destDir`. Progress counts packages, and a package is
+ * complete when its last file is written.
  */
 export const downloadAll = (
 	packages: ReadonlyArray<ResolvedPackage>,

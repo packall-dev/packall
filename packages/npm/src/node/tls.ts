@@ -5,20 +5,17 @@ import type { TlsSettings } from "@packall/core";
 import { tlsConfigFor } from "../npmrc/tls.js";
 import type { NpmrcConfig } from "../npmrc/types.js";
 
-/** TLS settings, and anything the reader should know about how they were reached. */
 export type ResolvedTls = {
 	readonly settings: TlsSettings;
 	readonly warnings: ReadonlyArray<string>;
 };
 
 /**
- * Reads `cafile` and folds it in with the inline `ca` entries.
+ * Reads `cafile` and adds it to the inline `ca` entries.
  *
- * An unreadable `cafile` is a **warning rather than a failure**, and the two
- * options were weighed: erroring would stop a run that a correctly-configured
- * system store might well have completed anyway. What it must not do is stay
- * quiet — a typo in the path would otherwise surface as a certificate error
- * naming nothing, which is the exact experience this module exists to remove.
+ * An unreadable `cafile` is a warning rather than a failure, because the system store may still
+ * complete the run. Without the warning, a typo in the path would surface as a certificate error
+ * that names nothing.
  */
 export const resolveTls = (
 	config: NpmrcConfig,
@@ -49,8 +46,6 @@ export const resolveTls = (
 		return {
 			settings: {
 				rejectUnauthorized: tls.rejectUnauthorized,
-				// The file first: it is the more deliberate of the two, and a bundle
-				// containing several CAs is exactly what `cafile` is for.
 				ca: [contents, ...tls.ca],
 			},
 			warnings: [],

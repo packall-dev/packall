@@ -16,14 +16,8 @@
  */
 @custom-variant short (@media (max-height: 32rem));
 
-/*
- * A terminal is monospaced and high-contrast because of what it does. It is not
- * necessarily *dark*: plenty of people have worked in a light one for thirty
- * years, and the page has a theme toggle, so the identity has to survive both.
- *
- * These are the roles, not the colours — the values are set per theme below, so
- * every surface built on them follows the toggle without knowing about it.
- */
+/* The terminal's colour roles. Each theme sets the values below, so a surface built on a role
+   follows the theme toggle. */
 @theme {
 	--font-mono:
 		"Berkeley Mono", "JetBrains Mono", "SF Mono", ui-monospace, "Cascadia Code", monospace;
@@ -36,44 +30,22 @@
 	--color-terminal-dim: var(--terminal-dim);
 	--color-terminal-accent: var(--terminal-accent);
 
-	/* One step away from the surface — the hover and secondary fills below. */
 	--color-terminal-raised: var(--terminal-raised);
 
-	/*
-	 * The screen inside the frame. `.wterm` reads `--terminal-screen` directly
-	 * because it is setting the emulator's own variables, but the landing page's
-	 * recorded transcripts want it as a utility — and a Tailwind colour that is
-	 * not declared here fails *silently*, so a `bg-terminal-screen` without this
-	 * line is a block that quietly inherits the page behind it.
-	 */
+	/* The screen inside the frame, for the landing page's transcripts. Tailwind ignores a class
+	   for an undeclared colour without a warning, so removing this line gives
+	   `bg-terminal-screen` the background of the page. */
 	--color-terminal-screen: var(--terminal-screen);
 
 	/* Amber marks a preview, and a caveat in Configure. Blue marks an announcement. */
 	--color-terminal-warning: var(--terminal-warning);
 	--color-terminal-info: var(--terminal-info);
-
-	/*
-	 * `inline` is what makes the toggle work. Without it Tailwind copies the
-	 * value into the utility at build time, so `bg-terminal-surface` would be
-	 * one fixed colour in both themes; with it the utility emits
-	 * `var(--terminal-surface)` and resolves at use, which is where `.dark`
-	 * gets to have an opinion.
-	 */
 }
 
-/*
- * shadcn's tokens, pointed at the palette above.
- *
- * The components are vendored unmodified, so the only lever over how they look
- * is what their tokens resolve to. Mapping them here means a `Button` arrives
- * already wearing the terminal's colours instead of shadcn's stock neutral, and
- * a future `pnpm dlx shadcn add` does not have to be re-themed by hand.
- *
- * Declared once, against the roles above rather than against colours, so this
- * block says nothing about light or dark and does not have to be written twice.
- * There is no global `body`/`*` reset here: these colours belong to the
- * components that opt into them, not to the docs pages fumadocs owns.
- */
+/* shadcn's tokens, mapped to the roles above. The components are vendored, so the tokens are
+   where their colours change, and a component added later needs no theming.
+
+   There is no global `body` or `*` reset, because Fumadocs owns the docs pages. */
 @theme inline {
 	--color-background: var(--background);
 	--color-foreground: var(--foreground);
@@ -100,17 +72,10 @@
 	--radius-xl: calc(var(--radius) * 1.4);
 }
 
-/*
- * LOCAL CHANGE — a global override rather than a vendored-file edit, which is
- * the distinction that matters: `shadcn add` can silently revert a component
- * and cannot touch this, so the two kinds of divergence fail differently.
- *
- * Tailwind's preflight sets `cursor: default` on buttons, and shadcn's button
- * does not put it back. Every button on this page is a pointer target, so the
- * rule belongs here once rather than in a variant each component has to
- * remember. `:not(:disabled)` is load-bearing: a disabled control must keep
- * the default cursor, or it advertises an action it will not perform.
- */
+/* Tailwind's preflight sets `cursor: default` on buttons, and shadcn's button does not set it
+   back. The rule is here because `shadcn add` would revert it in the component.
+
+   `:not(:disabled)` keeps the default cursor on a control that does nothing. */
 @layer base {
 	button:not(:disabled),
 	[role="button"]:not(:disabled) {
@@ -144,34 +109,17 @@
 	--input: var(--color-terminal-line);
 	--ring: var(--color-terminal-accent);
 
-	/* Sharp, to match the `rounded` the runner already draws everywhere. */
 	--radius: 0.25rem;
 }
 
-/*
- * The two palettes, which are the only place a colour is written down.
- *
- * Not an inversion of each other. Lightness runs the other way, but so does
- * *chroma on the accent*: the same green cannot do both jobs, because a mint
- * bright enough to read on near-black is barely visible on near-white. Each
- * theme gets the green that carries at its own contrast, and `--terminal-dim`
- * is likewise a real step off the ink rather than the dark one's value reused.
- *
- * The hue is 260 throughout — a blue-grey rather than a neutral — so the light
- * theme is paper and not a bare `#fff`, which under a monospaced grid is the
- * difference between a terminal and a text file.
- */
+/* The two palettes, and the only place a colour is written. The accent changes chroma as well as
+   lightness: a mint that reads on near-black is barely visible on near-white. The hue is 260
+   throughout. */
 :root {
 	--terminal-surface: oklch(0.985 0.003 260);
 	--terminal-raised: oklch(0.955 0.006 260);
-	/*
-	 * Darker than it looks like it should be. A border's job is the same in
-	 * both themes — to separate one panel from the next — and matching the
-	 * *lightness* rather than the contrast leaves the light theme's rules
-	 * visibly fainter than the dark theme's. Measured: 1.53 against the surface
-	 * in dark, so this is set to land there rather than at the 1.37 that
-	 * mirroring 0.32 would have given.
-	 */
+	/* Set by contrast rather than by mirroring the dark theme's lightness, which would leave
+	   this border fainter: 1.37 against the surface, where the dark theme has 1.53. */
 	--terminal-line: oklch(0.845 0.012 260);
 	--terminal-ink: oklch(0.26 0.015 260);
 	--terminal-dim: oklch(0.5 0.018 260);
@@ -183,10 +131,9 @@
 	--terminal-blue: oklch(0.49 0.12 250);
 	--terminal-magenta: oklch(0.49 0.14 325);
 
-	/* What sits *on* the accent when it is a fill rather than text. */
+	/* Text on an accent fill. */
 	--terminal-on-accent: oklch(0.99 0.003 260);
 
-	/* The screen inside the frame — see `.wterm`. */
 	--terminal-screen: oklch(0.925 0.008 260);
 }
 
@@ -224,58 +171,30 @@
 	--color-fd-muted-foreground: var(--terminal-dim);
 }
 
-/*
- * The terminal's palette, pointed at the page's.
- *
- * `wterm` ships VS Code's colours as CSS variables on `.wterm`, which is a
- * reasonable default and belongs to a different piece of software. Overriding
- * them here is the whole of the theming, and it means the one colour the shell
- * actually emits — the green in `user@guest` — is the same green as the
- * heading above it rather than a second, nearly-identical one.
- *
- * The surface, ink and font are pointed at the same tokens for the same
- * reason: a terminal that does not match the page it is embedded in reads as
- * an iframe of somewhere else.
- */
+/* The terminal's palette. `wterm` ships its own colours as variables on `.wterm`, and these
+   point them at the page's. */
 .wterm {
 	--term-fg: var(--color-terminal-ink);
 	--term-bg: var(--terminal-screen);
 	--term-cursor: var(--color-terminal-accent);
 
-	/*
-	 * The screen is its own surface, and it has to be.
-	 *
-	 * Pointed at `--terminal-surface` it would be the colour of the page behind
-	 * it, which is painted in that token. A terminal that blends into the
-	 * document it sits in reads as a code block, and the one thing this page has
-	 * to communicate is that it is not one.
-	 *
-	 * Recessed in both, which is what a screen set into a case looks like: below
-	 * the page in dark, and below the paper in light rather than above it, so
-	 * the frame reads the same way in each.
-	 */
+	/* Recessed below the page in both themes. In the page's own colour the terminal would read
+	   as a code block. */
 	background-color: var(--terminal-screen);
 
 	/* Normal and bright are the same green: `1;32` is bold, not a second hue. */
 	--term-color-2: var(--color-terminal-accent);
 	--term-color-10: var(--color-terminal-accent);
 
-	/* Dim, which is what the prompt's path and the runner's notes are drawn in. */
+	/* Dim draws the prompt's path and the runner's notes. */
 	--term-color-8: var(--color-terminal-dim);
 
-	/*
-	 * Red, which the shell uses for a failed command. wterm's default is VS
-	 * Code's, chosen against a dark editor — on a light terminal it is a pale
-	 * orange that reads as decoration rather than as a failure.
-	 */
+	/* Red marks a failed command. wterm's default is a pale orange on the light screen. */
 	--term-color-1: var(--terminal-danger);
 	--term-color-9: var(--terminal-danger);
 
-	/*
-	 * Yellow and cyan, which the runner's capacity guidance uses for its heading
-	 * and actions. wterm's defaults have the same problem as its red: its yellow
-	 * is close to invisible on the light screen.
-	 */
+	/* Yellow and cyan draw the heading and actions of the runner's capacity guidance. wterm's
+	   yellow is close to invisible on the light screen. */
 	--term-color-3: var(--terminal-warning);
 	--term-color-11: var(--terminal-warning);
 	--term-color-6: var(--terminal-info);
@@ -294,29 +213,11 @@
 	--term-line-height: 1.35;
 }
 
-/*
- * The artifact tree's palette, pointed at the page's, for the same reason the
- * terminal's is.
- *
- * `@pierre/trees` renders into a shadow root, so none of the utility classes
- * the rest of the panel is built from reach inside it — the whole of its
- * surface is these variables, and every one it offers is a `-override` that
- * takes precedence over its own defaults. Custom properties inherit through a
- * shadow boundary, which is why setting them on the host is enough.
- *
- * The tree's own surface is the page's, rather than the sidebar grey it ships —
- * a second shade inside the box the section rule already draws reads as a panel
- * within a panel. **The page's, though, and not `transparent`**, which is what
- * it was and which quietly broke the sticky folders: the row that pins to the
- * top is an overlay painted in this colour, and it is what stops the rows
- * scrolling under it from showing through. With nothing to paint they did, so a
- * pinned `temp` sat on top of the first file in it and both were legible at
- * once. Hover and selection are a step off it, in the same recess the
- * terminal's screen is.
- *
- * Mono at the terminal's size, because these rows are paths and the column
- * beside them is a shell.
- */
+/* The artifact tree's palette. `@pierre/trees` renders into a shadow root, where utility classes
+   do not reach. Custom properties inherit through it, so they are set on the host.
+
+   The background is the page's colour and not `transparent`: a sticky folder row is painted in
+   it, and it hides the rows that scroll underneath. */
 file-tree-container {
 	--trees-bg-override: var(--background);
 	--trees-bg-muted-override: var(--terminal-screen);
@@ -334,62 +235,28 @@ file-tree-container {
 	--trees-font-family-override: var(--font-mono);
 	--trees-font-size-override: 0.8125rem;
 
-	/*
-	 * The border is the box, and there is nothing between it and the rows.
-	 *
-	 * The package insets its rows twice — sixteen pixels of scroll padding, and
-	 * a margin on each row inside that — which is right for a sidebar that is
-	 * the edge of the window and wrong for a panel that has drawn its own
-	 * border. There it read as a tree floating inside a frame rather than as
-	 * one block, and the hover band stopped short of the line on both sides.
-	 *
-	 * At zero the band runs to the border, which is what makes the border look
-	 * like it belongs to the tree. The text is still held off it by
-	 * `--trees-item-padding-x`, which is the row's own padding and stays.
-	 * Corners go with it: a rounded band against a rounded frame it is touching
-	 * is two radii trying to be one, and the frame already clips its own.
-	 */
+	/* Rows run to the panel's own border. The package's insets suit a sidebar, and here they
+	   would leave a gap around the tree. `--trees-item-padding-x` still holds the text off the
+	   border, and the frame clips the corners. */
 	--trees-padding-inline-override: 0px;
 	--trees-item-margin-x-override: 0px;
 	--trees-border-radius-override: 0px;
 }
 
-/*
- * The landing page's motion and its one gradient.
- *
- * Everything below is here rather than in a route component for the reason the
- * palette is: a route names a role, and the role resolves per theme. A reveal
- * that hard-codes its own easing, or a heading that hard-codes two greys, is a
- * value that cannot follow the toggle and cannot be changed in one place.
- */
+/* The landing page's motion and gradient. */
 
 @theme {
-	/*
-	 * The site's only easing curve.
-	 *
-	 * A long tail with no overshoot: fast out of the gate, then a slow settle,
-	 * which is what mass looks like. Named rather than written inline at every
-	 * call site, so `ease-fluid` is a utility and no route has to carry four
-	 * magic numbers around.
-	 */
+	/* The site's only easing curve: a fast start and a long settle, with no overshoot. */
 	--ease-fluid: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 @layer components {
-	/*
-	 * The hero heading's gradient, which is the one gradient on the site and is
-	 * on text rather than behind it.
-	 *
-	 * Built from `--terminal-ink` to `--terminal-dim` rather than from the two
-	 * greys the design system names, because those are a fixed pair and this
-	 * palette is a blue-grey at hue 260 that inverts. The roles already say
-	 * "the text colour" and "one step down from it", which is exactly what the
-	 * gradient wants, and it follows the theme toggle for free.
-	 *
-	 * `background-clip: text` needs the fill removed to show through, so the
-	 * `@supports` arm below puts a real colour back where it is unsupported —
-	 * without it the heading is invisible rather than merely flat.
-	 */
+	/* The hero heading's gradient, from `--terminal-ink` to `--terminal-dim` so that it follows
+	   the theme.
+
+	   `background-clip: text` needs a transparent fill to show through. The `@supports` rule
+	   below restores a colour where it is unsupported, because the heading would otherwise be
+	   invisible. */
 	.heading-gradient {
 		background-image: linear-gradient(to right, var(--terminal-ink), var(--terminal-dim));
 		background-clip: text;
@@ -407,15 +274,9 @@ file-tree-container {
 		}
 	}
 
-	/*
-	 * A section that arrives rather than being there.
-	 *
-	 * The hidden state is the *server-rendered* one, so the class has to be
-	 * undone by something for the content to be readable at all. Three things
-	 * undo it: the observer in `Reveal`, the reduced-motion query below, and
-	 * the `<noscript>` rule each page carries. A page with JavaScript off is
-	 * the case that gets forgotten, and forgetting it here means a blank page.
-	 */
+	/* Hidden from the server render onward, so something has to undo it: the observer in
+	   `Reveal`, the reduced-motion query below, or the `<noscript>` rule on the page that uses
+	   it. */
 	.reveal {
 		opacity: 0;
 		translate: 0 16px;
@@ -425,7 +286,6 @@ file-tree-container {
 			filter 800ms var(--ease-fluid);
 	}
 
-	/* The heavier register: depth of field as well as distance. */
 	.reveal-far {
 		translate: 0 64px;
 		filter: blur(6px);
@@ -437,13 +297,8 @@ file-tree-container {
 		filter: none;
 	}
 
-	/*
-	 * One word of the tagline, before and after it crosses the trigger line.
-	 *
-	 * `color-mix` against `transparent` rather than a third token: the muted
-	 * tone is the *same* ink at a fraction of its strength, so it stays correct
-	 * on both surfaces and there is no fourth grey to keep in step.
-	 */
+	/* A tagline word before and after it crosses the trigger line. The muted tone is the ink at
+	   a fraction of its strength, so it suits both themes. */
 	.tagline-word {
 		color: color-mix(in oklab, var(--terminal-ink) 55%, transparent);
 		transition: color 700ms var(--ease-fluid);
@@ -454,11 +309,7 @@ file-tree-container {
 	}
 }
 
-/*
- * Asked not to animate, so do not — and land on the *finished* state rather
- * than the starting one, which is the mistake that turns a motion preference
- * into an empty page.
- */
+/* Reduced motion lands on the finished state, because the starting state is hidden. */
 @media (prefers-reduced-motion: reduce) {
 	.reveal,
 	.reveal-far {

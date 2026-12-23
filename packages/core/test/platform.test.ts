@@ -24,8 +24,7 @@ describe("parsePlatformTarget", () => {
 		expect(parsePlatformTarget("  Darwin-ARM64 ")).toEqual({ os: "darwin", cpu: "arm64" });
 	});
 
-	// "every Windows and Linux binding" is how people actually describe a target
-	// set, and it keeps working when a package later adds an arm64 build.
+	// It keeps working when a package later adds an arm64 build.
 	it("parses a bare os as every architecture for it", () => {
 		expect(parsePlatformTarget("linux")).toEqual({ os: "linux" });
 	});
@@ -44,9 +43,7 @@ describe("parsePlatformTarget", () => {
 		expect(parsePlatformTarget(input)).toEqual({ os: expected });
 	});
 
-	// A bare OS is now a valid target, so an unknown one has to be rejected
-	// rather than quietly matching nothing — a bundle missing every binding is
-	// the exact failure this tool exists to prevent.
+	// An unknown OS that matched nothing would leave every binding out of the bundle.
 	it.each(["", "a-b-c-d", "linux-x64-glib", "nintendo", "x64"])("rejects %s", (input) => {
 		expect(parsePlatformTarget(input)).toBeNull();
 	});

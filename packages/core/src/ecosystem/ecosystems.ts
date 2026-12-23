@@ -103,11 +103,10 @@ export const prefixedEcosystemId = (
 /**
  * Splits off a leading ecosystem prefix: `npm:react` is npm's `react`.
  *
- * Only the first `:` counts, and only when the text before it is the id of an
- * ecosystem in `ecosystems`. The rest goes to that ecosystem untouched.
- * Anything else — `workspace:*`, `file:../x`, `git+https://…`, a URL, an id
- * the run does not have — is not a prefix, and the whole string goes to the
- * default ecosystem.
+ * Only the first `:` counts, and only when the text before it is the id of an ecosystem in
+ * `ecosystems`. The rest goes to that ecosystem untouched. Anything else, such as `workspace:*`,
+ * `file:../x`, a URL or an id the run does not have, is not a prefix, and the whole string goes to
+ * the default ecosystem.
  */
 export const splitEcosystemPrefix = (
 	raw: string,
@@ -145,11 +144,8 @@ export const parseSpec = (
 };
 
 /**
- * Parses many specs, collecting *every* failure rather than stopping at the
- * first. Somebody bundling forty packages should be told about all four typos
- * in one go, not made to re-run four times.
- *
- * `ecosystems` routes each prefix and owns the specs without one.
+ * Parses many specs, collecting every failure rather than stopping at the first, so one run reports
+ * every typo. `ecosystems` routes each prefix and owns the specs without one.
  */
 export const parseSpecs = (
 	inputs: ReadonlyArray<string>,

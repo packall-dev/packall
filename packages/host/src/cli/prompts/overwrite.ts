@@ -11,7 +11,6 @@ import { OverwriteAnswer } from "../enums/overwrite-answer.js";
 import { mayAsk } from "../modes.js";
 import { select } from "./choice.js";
 
-/** How `--force` was answered. */
 export type ForcePolicy = {
 	/** What to do about collisions not named in `specs`. */
 	readonly global: ForceMode;
@@ -19,7 +18,6 @@ export type ForcePolicy = {
 	readonly specs: ReadonlyArray<string>;
 };
 
-/** What a run should do about output files that already exist. */
 export type OverwritePlan = {
 	/** True once the answer is "always", or `--force true`. */
 	readonly force: boolean;
@@ -37,10 +35,8 @@ export const parseForce = (
 	force: Option.Option<boolean>,
 	spec: ReadonlyArray<string>,
 ): ForcePolicy => ({
-	// Absent is `None`, not `false` — which is why the boolean is wrapped in
-	// `Flag.optional`. Without it, omitting the flag would mean "refuse" rather
-	// than "ask", turning the safe default into a hard failure on every run into
-	// a directory that already holds something.
+	// Absent is `None`, not `false`, which is why the boolean is wrapped in `Flag.optional`.
+	// Without it, omitting the flag would refuse rather than ask.
 	global: Option.isSome(force)
 		? force.value
 			? ForceMode.All
@@ -87,8 +83,7 @@ export const planOverwrites = (
 
 		if (existing.length === 0) return { force: false, skipExisting: empty, overwrite: empty };
 
-		// --force-spec is settled before anything is asked, so a named spec is
-		// never prompted about — that is the point of naming it.
+		// Settled before anything is asked, so a named spec is never prompted about.
 		const overwrite = new Set(
 			existing.flatMap((planned) =>
 				policy.specs.some((spec) => forcesOutput(spec, planned, options.ecosystems))
@@ -98,13 +93,12 @@ export const planOverwrites = (
 		);
 		const rest = existing.filter((planned) => !overwrite.has(planned.file));
 
-		// --no-force governs everything not named: the engine reports those by
-		// name and exits non-zero, while the named ones still get replaced.
+		// The engine reports the outputs that were not named and exits non-zero, while the named
+		// ones are still replaced.
 		if (policy.global === ForceMode.None) {
 			return { force: false, skipExisting: empty, overwrite };
 		}
 
-		// Nothing left to ask about, or nothing to ask with.
 		if (rest.length === 0 || !canPrompt) {
 			return { force: false, skipExisting: empty, overwrite };
 		}
@@ -157,12 +151,7 @@ const keepChoice = (name: string) => {
 	};
 };
 
-/**
- * Asks about each colliding file in turn.
- *
- * "Always" ends the questions by switching the rest of the run to overwrite, so
- * re-bundling forty packages is not forty prompts.
- */
+/** "Always" ends the questions by switching the rest of the run to overwrite. */
 const askEach = (
 	files: ReadonlyArray<string>,
 	options: BundleContext,

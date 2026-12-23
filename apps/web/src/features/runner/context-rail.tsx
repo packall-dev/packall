@@ -16,16 +16,13 @@ import { Chip, PrefixMark } from "./controls";
 import { useWorkspace } from "./workspace";
 
 type Props = {
-	/** Runs the command. The route decides whether that also means navigating. */
+	/** The route decides whether running also means navigating. */
 	onRun: () => void;
 };
 
 /**
- * The whole column, for a screen wide enough to give it one.
- *
- * Below `lg` this is not mounted at all. The same regions are there, split
- * across the narrow layout by what each one is for: see `CommandBlock` and
- * `WorkspaceDetails` below, and `layouts/runner` for where they go.
+ * The whole column, mounted from `lg` up. Below that, `layouts/runner` places `CommandBlock` and
+ * `WorkspaceDetails` separately.
  */
 export function ContextRail(props: Props) {
 	const { onRun } = props;
@@ -34,13 +31,8 @@ export function ContextRail(props: Props) {
 
 	return (
 		<div className={"flex flex-col gap-6"}>
-			{/*
-			 * Written out rather than reusing `WorkspaceDetails`, because the
-			 * order is not the same and the order is the point: here the command
-			 * sits directly under the packages that compose it. On a narrow
-			 * screen the command is pinned somewhere else entirely, so what is
-			 * left closes up behind it.
-			 */}
+			{/* Not `WorkspaceDetails`, because here the command sits directly under the
+			    packages that compose it. */}
 			<Packages specs={specs} onChange={setSpecs} />
 
 			<CommandBlock />
@@ -49,20 +41,11 @@ export function ContextRail(props: Props) {
 
 			<Artifacts />
 
-			{/*
-			 * Stuck to the foot of the rail. It is a column with its own scroll,
-			 * and twenty artifacts pushed Run off the bottom of it: the command
-			 * was on screen and the button that runs it was not. `sticky` keeps
-			 * it against the foot while everything above scrolls under. The
-			 * negative margins and matching padding are what let the opaque
-			 * background reach the rail's edges — without them the rows scroll
-			 * through the gutters on either side.
-			 *
-			 * The offset is `-bottom-6` and not `bottom-0` because sticky sticks
-			 * to the scrollport's *content* edge, which the rail's own `py-6`
-			 * insets by 24px. At `bottom-0` the bar stopped that far short of the
-			 * foot, and the list scrolled visibly through the strip underneath.
-			 */}
+			{/* Sticks to the foot of the rail, so a long artifact list cannot push Run out of
+			    view. The negative margins and matching padding take the opaque background to
+			    the rail's edges, or rows would show through the gutters. The offset is
+			    `-bottom-6` because sticky stops at the scrollport's content edge, which the
+			    rail's `py-6` insets by 24px. */}
 			<section
 				className={"sticky -bottom-6 -mx-5 mt-auto -mb-6 bg-background px-5 pt-3 pb-6"}
 			>
@@ -70,7 +53,6 @@ export function ContextRail(props: Props) {
 				<div className={"mt-3"}>
 					<WorkspaceActions isBlocked={!hasInput} onRun={onRun} />
 				</div>
-				{/* Under Share, which copies the URL this is about. */}
 				<SessionNotice className={"mt-3"} />
 			</section>
 		</div>
@@ -78,12 +60,9 @@ export function ContextRail(props: Props) {
 }
 
 /**
- * Everything in the rail that is not the command line and not the actions.
- *
- * On a narrow screen this is what goes into the scroll region under the canvas.
- * The pinned band across the top of a phone can afford exactly one thing, and
- * that thing is the command — so the rest reads from here, below the output,
- * in the same order the rail has it.
+ * Everything in the rail except the command and the actions, in the same order. A narrow screen
+ * shows it in the scroll region under the canvas, because the pinned band has room only for the
+ * command.
  */
 export function WorkspaceDetails() {
 	const { specs, setSpecs } = useWorkspace();
@@ -101,7 +80,6 @@ export function WorkspaceDetails() {
 	);
 }
 
-/** What is set, and a way to unset each one. */
 function FlagSummary() {
 	const { flags, resetFlag } = useWorkspace();
 
@@ -141,12 +119,7 @@ type SessionNoticeProps = {
 	className?: string;
 };
 
-/**
- * The persistence boundary, said before somebody discovers it by pressing F5.
- *
- * Two sentences because there are two halves and they behave differently — one
- * is in the address bar and one is not.
- */
+/** Two sentences, because the command survives a reload in the address bar and the files do not. */
 function SessionNotice(props: SessionNoticeProps) {
 	const { className } = props;
 
@@ -162,13 +135,7 @@ type PackagesProps = {
 	onChange: (specs: ReadonlyArray<string>) => void;
 };
 
-/**
- * What is being bundled.
- *
- * First, and in its own region, because it is the only input on the page that
- * is not a flag and the one thing without which the command cannot run. Enter
- * commits, which is what a chip input means everywhere else on this page.
- */
+/** The package list comes first, because the command cannot run without it. */
 function Packages(props: PackagesProps) {
 	const { specs, onChange } = props;
 
@@ -214,10 +181,10 @@ function Packages(props: PackagesProps) {
 						aria-label={"Clear packages"}
 						// The glyph, not the button, meets the edge the other counts and buttons end at.
 						className={"-mr-2 text-terminal-dim hover:text-terminal-ink"}
-						disabled={specs.length === 0}
 						size={"icon-xs"}
 						title={"Clear packages"}
 						variant={"ghost"}
+						disabled={specs.length === 0}
 						onClick={handleClear}
 					>
 						<X aria-hidden className={"size-3.5"} />
@@ -230,14 +197,14 @@ function Packages(props: PackagesProps) {
 			<div className={"mt-3"}>
 				<Input
 					ref={specsInputRef}
-					aria-describedby={
-						duplicate === undefined ? routingId : `${routingId} ${messageId}`
-					}
-					aria-invalid={duplicate !== undefined}
 					aria-label={"Packages"}
 					className={"w-full"}
 					placeholder={"lodash, react@19.2.8…"}
 					type={"text"}
+					aria-describedby={
+						duplicate === undefined ? routingId : `${routingId} ${messageId}`
+					}
+					aria-invalid={duplicate !== undefined}
 					onChange={forgive}
 					onKeyDown={handleKeyDown}
 				/>
@@ -317,7 +284,7 @@ function DuplicateNotice(props: DuplicateNoticeProps) {
 	const { id, refusal } = props;
 
 	return (
-		<p className={"text-xs text-pretty text-destructive"} id={id} role={"status"}>
+		<p className={"text-xs text-pretty text-destructive"} role={"status"} id={id}>
 			{refusal === undefined ? null : (
 				<span key={refusal.attempt} className={"mt-2 block break-words"}>
 					{`${refusal.entry} is already in the list.`}
@@ -328,17 +295,11 @@ function DuplicateNotice(props: DuplicateNoticeProps) {
 }
 
 /**
- * The command, as one line or as all of them.
+ * The command on one line, or expanded to all of them. The toggle keeps the whole command on screen
+ * while something else is in use, which a tooltip cannot.
  *
- * **There is no copy-link button here**, and that is the point of the URL
- * following the controls: the address bar is already displaying the link.
- * Sharing has a button in the actions below only because copying an address bar
- * on a phone is four gestures rather than one.
- *
- * Expanded is a toggle rather than a tooltip. The tooltip is still there and
- * still measured — a truncated line you are hovering deserves an answer — but a
- * command you are checking against a flag list is a command you want to keep on
- * screen while you look at something else, and a tooltip closes when you leave.
+ * The URL follows the controls, so the address bar already holds the link and there is no copy-link
+ * button here.
  */
 export function CommandBlock() {
 	const { display } = useWorkspace();
@@ -349,23 +310,12 @@ export function CommandBlock() {
 	const [isExpanded, setIsExpanded] = useState(false);
 	const { state: copyState, copy } = useCopy();
 
-	// One line, ellipsised rather than scrolled, until asked otherwise. A
-	// command block that scrolls sideways hides its own end behind a gesture
-	// nobody makes, and `--platform win32,linux --force-spec tsdown esbuild` is
-	// past the width of this column long before it is past what somebody wants
-	// to read.
+	// One line, ellipsised rather than scrolled sideways, until it is expanded. The prompt is
+	// `select-none`, so selecting the line gives something to paste. A browser may ignore a
+	// clipboard request, and selecting always works.
 	//
-	// `cursor-text` and a `select-none` prompt, so that dragging across the line
-	// selects the command and not the `$` in front of it. That matters more than
-	// it looks: the Copy button asks the *browser* to write the clipboard, and a
-	// browser is allowed to resolve that request and do nothing — so selecting
-	// the line and pressing Ctrl-C is the path that always works, and it should
-	// yield something pasteable.
-	//
-	// Expanded on a narrow screen, the command sits in the runner's one-viewport
-	// frame above the tabs and the Run button. A long one would push both below
-	// the frame, so it stops at a fifth of the viewport and scrolls, and
-	// `tabIndex` lets the keyboard scroll it.
+	// On a narrow screen a long command would push the tabs and the Run button below the frame, so
+	// it stops at a fifth of the viewport and scrolls. `tabIndex` lets the keyboard scroll it.
 	const command = (
 		<pre
 			ref={commandRef}
@@ -399,16 +349,10 @@ export function CommandBlock() {
 							{isExpanded ? "Collapse" : "Expand"}
 						</RailButton>
 
-						{/*
-						 * The word changes, not only the mark. A twelve pixel
-						 * clipboard morphing into a clipboard with a tick in it
-						 * is a difference you have to already be looking for,
-						 * which made a copy that had worked indistinguishable
-						 * from a button that had not — and there was no way at
-						 * all to tell a *failed* copy from either.
-						 */}
+						{/* The word changes with the icon, because a small tick is easy to miss
+						    and a failed copy has to look different from a successful one. */}
 						<RailButton label={"Copy the Bash command"} onClick={() => copy(display)}>
-							<MorphIcon icon={copyIcon[copyState]} className={"size-3"} />
+							<MorphIcon className={"size-3"} icon={copyIcon[copyState]} />
 							{copyLabel[copyState]}
 						</RailButton>
 					</>
@@ -418,14 +362,9 @@ export function CommandBlock() {
 			</SectionLabel>
 
 			<div className={"mt-3 rounded-lg border border-terminal-line bg-terminal-screen"}>
-				{/*
-				 * The tooltip has something to say only while the line is cut
-				 * short, so only its *content* is conditional. Swapping the
-				 * trigger in and out instead — which is the obvious way to write
-				 * this — cannot work: it remounts the `pre`, the observer below
-				 * fires on the element that just left the DOM with a width of
-				 * zero, and the answer flips straight back to "not clipped".
-				 */}
+				{/* Only the content is conditional. Swapping the trigger would remount the
+				    `pre`, and the observer would then measure the element that left the DOM as
+				    zero wide and report that nothing is clipped. */}
 				<Tooltip>
 					<TooltipTrigger render={command} />
 					{isClipped && !isExpanded ? (
@@ -448,22 +387,10 @@ type ActionsProps = {
 };
 
 /**
- * The three things to do with a composed command.
+ * Run comes first and alone on its row, and Clear is last and furthest from it, because it throws
+ * away what Run is about to use.
  *
- * Run is first and alone on its row, because it is the only one of the three
- * that does anything irreversible to the screen. Clear is last and furthest
- * from it: they are the two ends of the same row, and one of them throws away
- * what the other is about to use.
- *
- * Download all was a fourth and is not here any more. It acts on artifacts
- * rather than on the command, so it belongs on the artifacts' own rule beside
- * their count — and two buttons a column apart, one worded and one an icon,
- * doing the same thing to the same files, is one button too many.
- *
- * Exported because it has two homes and only ever one of them at a time: the
- * rail on a wide screen, the bar pinned to the foot of a narrow one. Every
- * value it needs comes from the workspace, so the second mount point is a tag
- * rather than a set of forwarded props.
+ * Mounted in the rail on a wide screen and in the bar at the foot of a narrow one.
  */
 export function WorkspaceActions(props: ActionsProps) {
 	const { isBlocked, onRun } = props;
@@ -472,24 +399,21 @@ export function WorkspaceActions(props: ActionsProps) {
 
 	const { state: shareState, copy } = useCopy();
 
-	/*
-	 * The buttons and no label. The rail puts `Actions` over them like every
-	 * other region it holds; the bar at the foot of a narrow screen is a bar of
-	 * actions and does not need to be told so.
-	 */
+	/* No label here: the rail puts `Actions` over them, and the bar at the foot of a narrow
+	   screen needs none. */
 	return (
 		<div className={"grid grid-cols-2 gap-2"}>
 			<button
 				className={
 					"col-span-2 flex items-center justify-center gap-2 rounded-lg bg-terminal-accent px-3 py-2 text-sm font-semibold text-primary-foreground transition-all duration-700 ease-fluid hover:opacity-90 focus-visible:ring-2 focus-visible:ring-terminal-accent focus-visible:outline-none active:translate-y-px disabled:opacity-40"
 				}
+				type={"button"}
 				disabled={isBlocked}
 				title={
 					isBlocked
 						? "Add a package, attach an input file or select --print-config."
 						: undefined
 				}
-				type={"button"}
 				onClick={onRun}
 			>
 				<Play aria-hidden className={"size-3.5"} />
@@ -507,9 +431,9 @@ export function WorkspaceActions(props: ActionsProps) {
 			</p>
 
 			<ActionButton
+				label={"Clear"}
 				icon={<RotateCcw aria-hidden className={"size-3.5"} />}
 				isDisabled={search.length === 0}
-				label={"Clear"}
 				onClick={clear}
 			/>
 		</div>
@@ -524,22 +448,17 @@ type ActionButtonProps = {
 };
 
 function ActionButton(props: ActionButtonProps) {
-	const { icon, isDisabled = false, label, onClick } = props;
+	const { icon, label, isDisabled = false, onClick } = props;
 
-	/*
-	 * `nowrap` and one step in from `tracking-widest`, because these sit two to
-	 * a row in a rail a little over twenty rem wide, and a label four pixels too
-	 * long for its half of it breaks across two lines and makes that one button
-	 * taller than the ones beside it. `DOWNLOAD ALL` did exactly that before it
-	 * moved to the artifact panel.
-	 */
+	/* `nowrap`, one step in from `tracking-widest`, because two share a row and a wrapped label
+	   makes its button taller than the others. */
 	return (
 		<button
 			className={
 				"flex items-center justify-center gap-2 rounded-lg border border-terminal-line px-3 py-2 font-mono text-xs tracking-wider whitespace-nowrap text-terminal-dim uppercase transition-all duration-700 ease-fluid hover:border-terminal-dim hover:text-terminal-ink focus-visible:ring-2 focus-visible:ring-terminal-accent focus-visible:outline-none active:translate-y-px disabled:opacity-40 disabled:hover:border-terminal-line disabled:hover:text-terminal-dim"
 			}
-			disabled={isDisabled}
 			type={"button"}
+			disabled={isDisabled}
 			onClick={onClick}
 		>
 			{icon}
@@ -555,18 +474,17 @@ type RailButtonProps = {
 	children: ReactNode;
 };
 
-/** The small square buttons that sit on a section's rule. */
 function RailButton(props: RailButtonProps) {
-	const { isPressed = false, label, onClick, children } = props;
+	const { label, isPressed = false, onClick, children } = props;
 
 	return (
 		<button
-			aria-label={label}
-			aria-pressed={isPressed}
 			className={
 				"flex items-center gap-1 rounded border border-terminal-line px-2 py-1 font-mono text-[0.6875rem] tracking-widest text-terminal-dim uppercase transition-all duration-700 ease-fluid hover:border-terminal-dim hover:text-terminal-ink focus-visible:ring-2 focus-visible:ring-terminal-accent focus-visible:outline-none active:translate-y-px aria-pressed:border-terminal-accent aria-pressed:text-terminal-accent"
 			}
 			type={"button"}
+			aria-label={label}
+			aria-pressed={isPressed}
 			onClick={onClick}
 		>
 			{children}
@@ -577,22 +495,13 @@ function RailButton(props: RailButtonProps) {
 type CopyState = "copied" | "failed" | "idle";
 
 /**
- * Copy, and remember for two seconds how it went, so a button can say so.
+ * Copies, and remembers for two seconds how it went, so a button can say so.
  *
- * `navigator.clipboard.writeText` and nothing else. There was briefly an
- * `execCommand("copy")` fallback here for the cases `writeText` refuses, and it
- * was removed for the only reason that matters: **it reported success without
- * copying anything.** `execCommand` returns whether the command was dispatched,
- * not whether the clipboard changed — so with the document unfocused it handed
- * back `true` having written an empty string over whatever was there, and the
- * button said "Copied" about a clipboard it had just emptied. A fallback that
- * cannot tell you it failed is worse than no fallback, because the honest
- * failure is the thing that tells you to select the line and press Ctrl-C.
+ * `execCommand("copy")` is no fallback: it returns whether the command was dispatched, and can
+ * report success after writing an empty string.
  *
- * Both outcomes are handled — the second argument to `then`, not a bare `void`.
- * `writeText` rejects for ordinary reasons that are nothing to do with this
- * code: the document is not focused, or the browser withholds the permission.
- * Unhandled, each of those was a silent no-op and a console warning.
+ * `writeText` rejects when the document is not focused or the browser withholds the permission, so
+ * both outcomes are handled.
  */
 const useCopy = (): { state: CopyState; copy: (text: string) => void } => {
 	const [state, setState] = useState<CopyState>("idle");
@@ -643,27 +552,16 @@ const shareIcon: Record<CopyState, ReactNode> = {
 };
 
 /**
- * A command line that only ever wraps between its arguments.
+ * A command line that wraps only between its arguments.
  *
- * CSS cannot express this, which is worth knowing before trying. A line breaks
- * at every opportunity the text offers, and a command line is full of them:
- * `--force-spec` may break after either hyphen, `18.2.0` after either dot, and
- * `30000` is broken by `break-all` alone. `word-break: keep-all` does not help —
- * it governs CJK, and measured here it produced the identical four lines,
- * splitting `--platform` into `--` and `platform` exactly as before. There is no
- * property that says "these characters are one word".
- *
- * So the words are made structural: each argument is a `nowrap` span, and the
- * only break opportunities left are the spaces between them. The spaces are
- * real characters rather than a flex `gap`, so selecting it and copying still
- * yields a command somebody can paste.
+ * No CSS property makes `--force-spec` or `18.2.0` one word, and `word-break: keep-all` governs CJK
+ * alone. Each argument is a `nowrap` span instead. The spaces between them are real characters
+ * rather than a flex `gap`, so a copied selection can be pasted.
  */
 const wrapPerArgument = (display: string): ReactNode =>
 	display.split(" ").map((argument, index) => (
-		// The index *is* the identity: these are positions on one command line,
-		// rebuilt from scratch whenever the command changes, and two `--platform`
-		// arguments are distinguishable by nothing else.
-		// eslint-disable-next-line react/no-array-index-key
+		// An argument is identified by its position, because `--platform` can appear twice.
+		// oxlint-disable-next-line react/no-array-index-key
 		<Fragment key={index}>
 			{index === 0 ? "" : " "}
 			<span className={"whitespace-nowrap"}>{argument}</span>
@@ -671,12 +569,8 @@ const wrapPerArgument = (display: string): ReactNode =>
 	));
 
 /**
- * Whether an element's content is wider than the room it has.
- *
- * Asked of the element rather than counted in characters: the width that
- * matters is the rendered one, and it changes with the window, the font and the
- * browser's zoom. Re-measured when either the text or the box changes, which is
- * the whole of what can make the answer wrong.
+ * Whether an element's content is wider than its box, measured because the rendered width changes
+ * with the window, the font and the zoom. Measured again when the text or the box changes.
  */
 const useIsClipped = (ref: RefObject<HTMLElement | null>, text: string): boolean => {
 	const [isClipped, setIsClipped] = useState(false);

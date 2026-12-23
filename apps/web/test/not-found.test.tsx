@@ -9,7 +9,7 @@ import { RootProvider } from "fumadocs-ui/provider/tanstack";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
 
-vi.mock("../src/configs/deployment.config", async (importOriginal) => ({
+vi.mock("../src/configs/deployment", async (importOriginal) => ({
 	...(await importOriginal<object>()),
 	deploymentConfig: {
 		previewChannel: "next",

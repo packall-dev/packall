@@ -10,8 +10,7 @@ const DOCS_ROUTE = "/docs";
 export const docs = defineDocs({
 	dir: "content/docs",
 	docs: {
-		// Loaded on demand rather than pulled into one bundle, so a page costs what
-		// that page costs.
+		// Loaded on demand, so a page loads only its own body.
 		async: true,
 		files: ["__visible_files__"],
 		// What a page sends a request that prefers Markdown.

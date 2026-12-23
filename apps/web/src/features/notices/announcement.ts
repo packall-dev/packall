@@ -1,4 +1,4 @@
-import type { Announcement } from "@/configs/announcement.config";
+import type { Announcement } from "@/configs/announcement";
 
 /**
  * Uses only the start date and slug, so a copy edit keeps the dismissal and a

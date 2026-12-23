@@ -231,8 +231,8 @@ such as `NodeCrypto.layerDigest` from `@effect/platform-node`. The public API al
 applications that need more control than `bundle` provides.
 
 `plan` and `planLocked` add up the resolution's platform-specific files as `platformFiles`,
-measured against `platformThreshold` in megabytes. The default of 250 informs the CLI's
-prompt or warning. An explicit positive threshold makes both operations fail with
+measured against `platformThreshold` in megabytes. Over the default of 250, they only report the
+measurement. An explicit positive threshold makes both operations fail with
 `PlatformThresholdError` if known sizes alone exceed it. `0` skips measurement.
 
 See the [packall documentation](https://packall.vercel.app/docs) and the

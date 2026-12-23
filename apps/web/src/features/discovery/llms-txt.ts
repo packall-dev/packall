@@ -1,4 +1,4 @@
-import { appConfig } from "@/configs/app.config";
+import { appConfig } from "@/configs/app";
 
 type Options = {
 	/** Turns a site path into the absolute URL the file links to. */

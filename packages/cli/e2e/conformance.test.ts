@@ -61,9 +61,9 @@ describe("conformance — specs beside a pinned file", () => {
 	it("bundles the lockfile's graph and the specs', each package fetched once", async () => {
 		const args = ["--file", join(project, "package.json"), "react@18.2.0", "js-tokens@3.0.2"];
 		await runCase(args, async (output) => {
-			const tarballs = output.requests
-				.filter((url) => url.endsWith(".tgz"))
-				.map((url) => basename(url));
+			const tarballs = output.requests.flatMap((url) =>
+				url.endsWith(".tgz") ? basename(url) : [],
+			);
 			expect
 				.soft(tarballs.toSorted())
 				.toEqual([

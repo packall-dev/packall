@@ -41,9 +41,6 @@ export { packagePath, splitName, tarballFileName } from "./layout.js";
 
 export { DEFAULT_REQUEST_TIMEOUT, preflightTimeoutFor } from "./timeouts.js";
 
-// Defined in `@packall/core`, where a backend for any ecosystem reaches them.
-// Exported here too, because this package's options and results are written
-// in them.
 export type { TlsSettings } from "@packall/core";
 export {
 	connectTimeoutFor,

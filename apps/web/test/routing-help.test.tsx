@@ -19,7 +19,8 @@ it("explains prefixes at the packages input and distinguishes spec lines from pa
 			</WorkspaceProvider>
 		</TooltipProvider>,
 	);
-	const id = html.match(/aria-describedby="([^"]+)"[^>]*aria-label="Packages"/)?.[1];
+	const input = html.match(/<input[^>]*aria-label="Packages"[^>]*>/)?.[0];
+	const id = input?.match(/aria-describedby="([^"]+)"/)?.[1];
 	expect(id).toBeDefined();
 	expect(html).toContain(`id="${id}"`);
 	expect(html).toContain("npm:react or pypi:requests==2.32.3");

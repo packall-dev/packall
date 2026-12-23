@@ -13,16 +13,9 @@ import {
 
 export declare namespace ProgressRenderer {
 	/**
-	 * Drives the animation between events, returning a function that stops it.
-	 *
-	 * The line is redrawn on a timer as well as on events because the waits worth
-	 * reassuring somebody about are exactly the ones that emit no events: the
-	 * preflight check against a dead registry produces nothing at all for ten
-	 * seconds, and a still line is indistinguishable from a hung process.
-	 *
-	 * Injected rather than called directly so a test can step the spinner by
-	 * hand; the default is a `setInterval` that is `unref`'d, since an animation
-	 * must never be the reason a finished process is still running.
+	 * Drives the animation between events, returning a function that stops it. Redrawing on a timer
+	 * keeps the line moving through waits that emit no events, such as the preflight check against
+	 * a registry that does not answer.
 	 */
 	export type Ticker = (tick: () => void, intervalMs: number) => () => void;
 
@@ -50,13 +43,9 @@ export declare namespace ProgressRenderer {
 const timerTicker: ProgressRenderer.Ticker = (tick, intervalMs) => {
 	const handle = setInterval(tick, intervalMs);
 
-	// `unref` is Node's, and it matters there: an animation must never be the
-	// reason a finished process is still running. A browser returns a plain
-	// number from `setInterval`, and calling `.unref()` on it throws — *after*
-	// the interval is already registered, so the timer survives to repaint a
-	// line for a run that the exception just killed. Hence a check rather than
-	// an assumption: this module is documented as platform-neutral, and the one
-	// Node-ism in it was hiding in its default.
+	// Node's `unref` keeps an animation from holding a finished process open. A browser's
+	// `setInterval` returns a plain number, and calling `.unref()` on it throws after the interval
+	// is registered, which would leave the timer repainting for a dead run.
 	if (typeof handle === "object" && typeof handle.unref === "function") handle.unref();
 
 	return () => clearInterval(handle);
@@ -79,12 +68,8 @@ export class ProgressRenderer {
 	private phase: Phase | "" = "";
 	private phaseStartedAt = 0;
 	/**
-	 * `-Infinity`, not `0`, so the *first* frame is never throttled away.
-	 *
-	 * With `0` the first draw is suppressed whenever the clock reads below the
-	 * frame interval — which is always true at the start of a phase under an
-	 * injected clock, and would leave the user staring at nothing for the first
-	 * frame interval of a real run.
+	 * `-Infinity`, not `0`, so the first frame is never throttled away when an injected clock
+	 * starts below the frame interval.
 	 */
 	private lastFrameAt = Number.NEGATIVE_INFINITY;
 	private lineIsDirty = false;
@@ -127,11 +112,9 @@ export class ProgressRenderer {
 				this.endLine();
 				this.phase = event.phase;
 				this.phaseStartedAt = this.options.now();
-				// Each phase gets its own first frame immediately; throttling should
-				// not carry over from the previous one.
+				// Each phase draws its own first frame immediately.
 				this.lastFrameAt = Number.NEGATIVE_INFINITY;
-				// The previous phase's last package is not this phase's first one, and
-				// showing it until the first event arrives is a small lie.
+				// The previous phase's last package is not this phase's first one.
 				this.state = { ...this.state, current: "" };
 				if (event.phase === Phases.Download) {
 					this.state = {
@@ -182,9 +165,7 @@ export class ProgressRenderer {
 			}
 
 			case "DownloadRetrying": {
-				// Retries are the one thing worth interrupting the live line for: a
-				// silent pause looks identical to a hang, which is the exact confusion
-				// this tool exists to remove.
+				// Retries interrupt the live line, because a silent pause looks like a hang.
 				this.endLine();
 				this.log(
 					`  retrying ${event.label} (attempt ${event.attempt}) — ${redactText(event.reason)}`,
@@ -212,41 +193,28 @@ export class ProgressRenderer {
 	}
 
 	/**
-	 * Stops the animation and clears any in-place line.
-	 *
-	 * Called on the way out of a run whether it succeeded or failed — a dirty
-	 * line would otherwise eat the first line of the error, and a live timer
-	 * would keep repainting over it.
+	 * Stops the animation and clears any in-place line. Call it whether the run succeeded or
+	 * failed: otherwise the line covers the start of the error and the timer repaints over it.
 	 */
 	finish(): void {
 		this.stopTicker();
 		this.endLine();
 	}
 
-	/**
-	 * Advances the animation one frame.
-	 *
-	 * Public so a test can step it without a real timer; nothing else should
-	 * call it.
-	 */
+	/** Advances the animation one frame. Public so a test can step it without a real timer. */
 	tick(): void {
 		this.ticks += 1;
-		// Forced: the whole point of a tick is that no event arrived to draw for.
+		// Forced, because a tick means no event arrived to draw for.
 		this.draw(true);
 	}
 
 	/* ---------------------------------------------------------------------- */
 
-	/**
-	 * Starts repainting on a timer for phases that can go quiet.
-	 *
-	 * `done` is excluded because there is nothing left to wait for by then.
-	 */
+	/** `done` is excluded because there is nothing left to wait for. */
 	private startTicker(phase: Phase): void {
 		if (this.options.quiet || !this.options.interactive) return;
 		if (!ANIMATED_PHASES.has(phase)) return;
-		// The first frame lands now rather than a tick from now, so the line
-		// appears the moment the phase does.
+		// Draws the first frame now rather than a tick from now.
 		this.draw(true);
 		this.stopTicking = this.options.ticker(() => this.tick(), this.options.tickIntervalMs);
 	}
@@ -258,8 +226,7 @@ export class ProgressRenderer {
 
 	private announcePhase(phase: Phase, total: number | undefined): void {
 		if (this.options.quiet) return;
-		// Interactively the preflight is the live line's job — it says the same
-		// thing and counts, so printing both would be saying it twice.
+		// Interactively, the live line already announces the preflight.
 		if (phase === Phases.Preflight && this.options.interactive) return;
 		const announce = announcementByPhase[phase];
 		if (announce !== undefined) this.log(announce(total ?? 0));
@@ -285,18 +252,12 @@ export class ProgressRenderer {
 		}
 	}
 
-	/**
-	 * Draws the live line.
-	 *
-	 * Throttled, except when `force` is set — the final frame of a phase should
-	 * always land, so the last thing on screen is not a stale count.
-	 */
+	/** Throttled, except when `force` is set, so a phase's final frame always lands. */
 	private draw(force = false): void {
 		if (this.options.quiet) return;
 
 		if (!this.options.interactive) {
-			// Non-interactive output would otherwise be one line per package, which
-			// is thousands of lines of noise in a CI log. Milestones only.
+			// One line per package would be thousands of lines in a CI log.
 			return;
 		}
 
@@ -308,7 +269,7 @@ export class ProgressRenderer {
 		this.lineIsDirty = true;
 	}
 
-	/** The current live line. Exposed for testing. */
+	/** The current live line. Public so a test can read it. */
 	frame(): string {
 		const { columns } = this.options;
 		const spinner = SPINNER[this.ticks % SPINNER.length];
@@ -331,17 +292,14 @@ export class ProgressRenderer {
 			return `${prefix}${fit(this.state.current, room)}  ${suffix}`;
 		}
 
-		// Phases with nothing to count. The clock is the whole point here: a wait
-		// whose end you can see is a wait, and one you cannot is a hang — which is
-		// why the deadline is shown alongside it wherever there is one.
+		// Phases with nothing to count show the clock, and the deadline where there is one, so a
+		// wait does not look like a hang.
 		const deadline = this.phase === Phases.Preflight ? this.options.preflightTimeoutMs : 0;
 		const suffix =
 			deadline > 0 ? `${seconds(elapsed)} / ${seconds(deadline)}` : seconds(elapsed);
 		const label = this.phase === "" ? undefined : labelByPhase[this.phase];
 		const prefix = label === undefined ? `  ${spinner} ` : `  ${spinner} ${label} `;
 
-		// Nothing named yet — a bare label reads better than a label followed by a
-		// column of padding.
 		if (this.state.current.length === 0) return `${prefix.trimEnd()}  ${suffix}`;
 
 		const room = Math.max(8, columns - prefix.length - suffix.length - 3);
@@ -362,32 +320,14 @@ export class ProgressRenderer {
 	}
 }
 
-/** Carriage return + "erase to end of line" — the in-place redraw primitive. */
+/** Carriage return and "erase to end of line". */
 const CLEAR_LINE = "\r\u001b[2K";
 
-/**
- * Spinner glyphs, in order.
- *
- * Braille dots, the same set npm and pnpm animate with, so a terminal that
- * renders their output renders this. The block characters in `bar`
- * already commit to the same assumption.
- */
 const SPINNER = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"] as const;
 
-/**
- * How often the spinner advances.
- *
- * Fast enough to read as motion, slow enough that a run is not spending its
- * time repainting.
- */
 const DEFAULT_TICK_INTERVAL = 90;
 
-/**
- * Phases that keep a live line.
- *
- * `done` is left out: the run is over by then, and a spinner over the final
- * summary would be animating nothing.
- */
+/** `done` is left out so no spinner animates over the final summary. */
 const ANIMATED_PHASES: ReadonlySet<Phase> = new Set([
 	Phases.Preflight,
 	Phases.Resolve,
@@ -396,7 +336,6 @@ const ANIMATED_PHASES: ReadonlySet<Phase> = new Set([
 	Phases.Archive,
 ]);
 
-/** The line a phase starts with, given how many items it has, for the phases that print one. */
 const announcementByPhase: Partial<Record<Phase, (total: number) => string>> = {
 	[Phases.Preflight]: () => "Checking registry…",
 	[Phases.Resolve]: (total) => `Resolving ${pluralize(total, "spec")}…`,
@@ -405,7 +344,6 @@ const announcementByPhase: Partial<Record<Phase, (total: number) => string>> = {
 	[Phases.Archive]: () => "Packaging…",
 };
 
-/** What a phase is doing, for the phases with no per-item detail to show. */
 const labelByPhase: Partial<Record<Phase, string>> = {
 	[Phases.Preflight]: "checking the registry",
 	[Phases.Measure]: "measuring platform-specific files",

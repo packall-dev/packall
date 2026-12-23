@@ -9,12 +9,6 @@ export type Program = {
 	readonly ecosystem?: string | undefined;
 };
 
-/**
- * The shape the handler receives.
- *
- * Written out rather than inferred so that the helpers below have a stable,
- * readable contract instead of a conditional type nobody can hover.
- */
 export type Config = {
 	/** The command this run was started as. Absent means `packall`. */
 	readonly program?: Program | undefined;
@@ -27,26 +21,25 @@ export type Config = {
 	 * descriptors are. Each plugin reads its own.
 	 */
 	readonly ecosystemFlags: Readonly<Record<string, unknown>>;
-	/** Every `--spec-file`, in the order given. */
 	readonly specFile: ReadonlyArray<string>;
 	readonly file: Option.Option<string>;
 	readonly prod: boolean;
 	readonly lockfile: string;
 	readonly out: string;
 	readonly layout: Option.Option<Layout>;
-	/** Absent means "ask at the default"; present means "switch at this, silently". */
+	/** Absent asks at the default threshold. Present switches without asking. */
 	readonly layoutThreshold: Option.Option<number>;
 	readonly archiveName: Option.Option<string>;
 	readonly allVersions: boolean;
 	readonly maxVersions: Option.Option<number>;
 	readonly includePrerelease: boolean;
 	readonly platform: ReadonlyArray<string>;
-	/** Absent means "ask, or warn, at the default"; present is a limit `--yes` keeps. */
+	/** Absent asks, or warns, at the default threshold. Present is a limit `--yes` keeps. */
 	readonly platformThreshold: Option.Option<number>;
-	/** Every `--experimental`, as typed. Absent on a command without the flag. */
+	/** As typed. Absent on a command without the flag. */
 	readonly experimental?: ReadonlyArray<string> | undefined;
 	readonly experimentalStrict?: boolean | undefined;
-	/** Every `--registry`, in the order given, ecosystem prefix included. */
+	/** In the order given, ecosystem prefix included. */
 	readonly registry: ReadonlyArray<string>;
 	readonly registryFallback: boolean;
 	readonly timeout: number;

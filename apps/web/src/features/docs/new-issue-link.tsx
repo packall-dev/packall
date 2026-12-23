@@ -11,7 +11,7 @@ export function NewIssueLink(props: PropsWithChildren<Props>) {
 	const { template, children } = props;
 
 	return (
-		<a href={newIssueUrl({ template })} rel={"noreferrer"} target={"_blank"}>
+		<a rel={"noreferrer"} target={"_blank"} href={newIssueUrl({ template })}>
 			{children}
 		</a>
 	);

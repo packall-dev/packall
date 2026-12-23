@@ -24,7 +24,6 @@ import type { NpmManifest } from "../src/packument.js";
 import type { NpmConstraints } from "../src/platform.js";
 import { defined } from "./defined.js";
 
-/** A run whose only ecosystem, and so its default, is npm. */
 const npmEcosystem = new NpmEcosystem();
 const npm = makeEcosystems(npmEcosystem);
 
@@ -82,7 +81,6 @@ describe("parseSpec", () => {
 		expect(parseSpec("typescript@next").selector).toEqual({ _tag: "Tag", tag: "next" });
 	});
 
-	// The `@` that starts a scope must not be mistaken for the version separator.
 	it("handles scoped names without a version", () => {
 		expect(parseSpec("@babel/core")).toEqual({
 			name: "@babel/core",
@@ -138,7 +136,6 @@ describe("parseSpec", () => {
 });
 
 describe("parseSpecs", () => {
-	// Reporting every typo at once matters when somebody pastes forty lines in.
 	it("collects all errors rather than stopping at the first", () => {
 		const { specs, errors } = parseSpecs(["lodash", "BAD", "react@18", "also bad"]);
 		expect(specs.map((s) => s.name)).toEqual(["lodash", "react"]);
@@ -168,7 +165,6 @@ describe("ecosystem prefixes", () => {
 		expect(spec.raw).toBe("npm:@babel/core@^7");
 	});
 
-	// Bare means the default, so naming the default is the same spec.
 	it("reads a prefix naming the default ecosystem as no prefix at all", () => {
 		const { raw: _prefixed, ...prefixed } = parseSpec("npm:react@19.x");
 		const { raw: _bare, ...bare } = parseSpec("react@19.x");
@@ -183,8 +179,7 @@ describe("ecosystem prefixes", () => {
 		});
 	});
 
-	// Dependency protocols, URLs and ids the run does not have are not
-	// prefixes. They reach npm's parser whole, as they always have.
+	// npm's parser gets these whole.
 	it.each([
 		"workspace:*",
 		"file:../local",

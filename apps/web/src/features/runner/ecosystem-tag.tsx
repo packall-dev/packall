@@ -25,7 +25,6 @@ function lookup<T>(table: Readonly<Record<string, T>>, token: unknown) {
 	return typeof token === "string" && Object.hasOwn(table, token) ? table[token] : undefined;
 }
 
-/** The text colour an ecosystem's display names, for anything that names it. */
 export const ecosystemColor = (ecosystem: string, display: unknown = lookup(displays, ecosystem)) =>
 	lookup(classByColor, hint(display, "color")) ?? "text-terminal-dim";
 

@@ -25,21 +25,11 @@ const manifest: PackageManifest = {
 	dists: [{ tarball: TARBALL, filename: "thing-1.0.0.tgz", hashes: [] }],
 };
 
-/** One request, as the fake client saw it. */
 type Seen = { readonly url: string; readonly authorization: string | undefined };
 
 /**
- * A client that answers from a table, recording what it was asked.
- *
- * Built on the real `make`, so what is under test is this package's wiring — not
- * whether Effect's redirect helper works in isolation.
- *
- * It keys on the **resolved** `url`, the second argument, and not on
- * `request.url`. Those differ: a query string lives in `urlParams` and a real
- * transport composes the two at send time, so keying on `request.url` silently
- * drops it. That matters exactly here — the grant in a pre-signed storage URL
- * *is* the query string, so a fake reading the wrong field reports a redirect
- * losing the credential when nothing of the sort happens.
+ * A client that answers from a table, recording what it was asked. It keys on the resolved `url`,
+ * not on `request.url`, which leaves out the query string that holds a pre-signed URL's grant.
  */
 const clientFor = (responses: Record<string, () => Response>, seen: Array<Seen>) =>
 	HttpClient.make((request, url) => {
@@ -64,10 +54,7 @@ const download = (responses: Record<string, () => Response>, seen: Array<Seen>) 
 	);
 
 describe("redirects", () => {
-	// Regression, reported from a real GitLab instance. Tarballs held in object
-	// storage are served as a 302, and nothing followed it: the run failed with
-	// `HTTP 302`, which is not retried — correctly, since the registry answered
-	// perfectly well and we were the ones not listening.
+	// GitLab serves tarballs held in object storage as a 302.
 	it("follows a 302 into object storage", async () => {
 		const seen: Array<Seen> = [];
 		const bytes = await download(
@@ -83,9 +70,8 @@ describe("redirects", () => {
 		expect(seen.map((entry) => entry.url)).toEqual([TARBALL, STORAGE]);
 	});
 
-	// Both a leak and a hard failure. The token would reach a third party, and a
-	// pre-signed URL rejects a request carrying a second authentication mechanism
-	// — so a hand-rolled redirect that forwarded headers would fail *and* leak.
+	// The token would reach a third party, and a pre-signed URL rejects a request that carries a
+	// second credential.
 	it("drops the token when the redirect crosses origins", async () => {
 		const seen: Array<Seen> = [];
 		await download(
@@ -101,9 +87,7 @@ describe("redirects", () => {
 		expect(defined(seen[1]).authorization).toBeUndefined();
 	});
 
-	// Same host, so the credential is still ours to send — Artifactory pointing
-	// `/npm-remote/` at `/npm-remote-cache/` is the case, and dropping auth there
-	// would turn a working redirect into a 401.
+	// Artifactory can redirect `/npm-remote/` to `/npm-remote-cache/`, which needs the credential.
 	it("keeps the token when the redirect stays on the same origin", async () => {
 		const seen: Array<Seen> = [];
 		const elsewhere = `${REGISTRY}elsewhere/thing-1.0.0.tgz`;

@@ -1,13 +1,8 @@
 import type { ValueOf } from "@packall/core";
 
 /**
- * Why one package depends on another, which is also the label an edge of that
- * kind carries into a reason: `optional` in `optional:esbuild@0.23.0`.
- *
- * `EdgeKind` and `LockedRootKind` are one concept in two parts, which is why
- * they share a file: `Dev` exists only at the top level, because lockfiles
- * record dev dependencies for the project alone — a transitive devDependency is
- * never installed, so it is never locked.
+ * Why one package depends on another, which is also the label an edge of that kind carries into a
+ * reason: `optional` in `optional:esbuild@0.23.0`.
  */
 export const EdgeKind = {
 	Prod: "prod",
@@ -17,14 +12,16 @@ export const EdgeKind = {
 
 export type EdgeKind = ValueOf<typeof EdgeKind>;
 
-/** The kind that only a direct dependency of the locked project can have. */
+/**
+ * Lockfiles record dev dependencies for the project alone, so only a direct dependency has this
+ * kind.
+ */
 export const DirectOnlyKind = {
 	Dev: "dev",
 } as const;
 
 export type DirectOnlyKind = ValueOf<typeof DirectOnlyKind>;
 
-/** Why a direct dependency of the locked project is a root. */
 export const LockedRootKind = {
 	...EdgeKind,
 	...DirectOnlyKind,
@@ -32,8 +29,5 @@ export const LockedRootKind = {
 
 export type LockedRootKind = ValueOf<typeof LockedRootKind>;
 
-/**
- * What npm keeps on an edge: its kind. The rules read this, and never the
- * label a reason prints, which happens to spell the same word.
- */
+/** The rules read this kind, never the label a reason prints. */
 export type NpmEdgeMetadata = { readonly kind: LockedRootKind };

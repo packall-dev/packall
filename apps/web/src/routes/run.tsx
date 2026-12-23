@@ -8,7 +8,7 @@ import {
 
 import { useEffect, useEffectEvent } from "react";
 
-import { appConfig } from "@/configs/app.config";
+import { appConfig } from "@/configs/app";
 import {
 	fromSearch,
 	isStaleAddress,
@@ -31,8 +31,6 @@ export const Route = createFileRoute("/run")({
 			image: `${LINK_PREVIEWS_PATH}/run.png`,
 			imageAlt: `${appConfig.name} runner: Run ${appConfig.name} in your browser`,
 		}),
-	// Whatever somebody put in a URL, read as a command and written back out —
-	// so the search this page sees is only ever parameters its own flags accept.
 	validateSearch,
 });
 
@@ -56,12 +54,8 @@ function RunRoute() {
 }
 
 /**
- * Which canvas the path names.
- *
- * Read from the pathname rather than from `useMatchRoute`. Both are correct;
- * this one also type-checks on a clean checkout, where `routeTree.gen.ts` has
- * not been regenerated yet and the child routes do not exist as far as the
- * router's types are concerned.
+ * Which canvas the path names. Reads the pathname rather than `useMatchRoute`, which would fail to
+ * type-check on a clean checkout, where `routeTree.gen.ts` lacks the child routes.
  */
 const useMode = (): RunnerMode => {
 	const pathname = useRouterState({ select: (state) => state.location.pathname });
@@ -75,12 +69,7 @@ type FrameProps = {
 	mode: RunnerMode;
 };
 
-/**
- * Inside the provider, because running is the one action that is both.
- *
- * `handleRun` needs the workspace's command and the router's navigate, and a
- * component that reads the workspace has to be under it.
- */
+/** Reads the workspace, so it renders inside the workspace's provider. */
 function Frame(props: FrameProps) {
 	const { isHydrated, mode } = props;
 
@@ -90,16 +79,11 @@ function Frame(props: FrameProps) {
 		select: ({ location }) => isHydrated && isStaleAddress(location, search),
 	});
 
-	/*
-	 * `replace`, so Back leaves the runner instead of stepping through edits.
-	 *
-	 * `resetScroll: false`, because the router scrolls to the top on every
-	 * navigation, and a click on a flag halfway down the page is one.
-	 *
-	 * `to` is named because this would otherwise resolve to the parent route and
-	 * close the flags on `/run/configure`. It is written out twice because its
-	 * type accepts a literal and not a union.
-	 */
+	/* `replace`, so Back leaves the runner instead of stepping through edits. `resetScroll:
+	   false`, because the router otherwise scrolls to the top on every click of a flag. `to` is
+	   named because it would otherwise resolve to the parent route and close the flags on
+	   `/run/configure`. It is written out twice because its type accepts a literal and not a
+	   union. */
 	const writeAddress = useEffectEvent(() => {
 		const next = toSearch({ specs, values });
 
@@ -123,21 +107,16 @@ function Frame(props: FrameProps) {
 	}, [isStale, search]);
 
 	/**
-	 * Run, from either canvas.
-	 *
-	 * Submitting before navigating rather than after, and there is nothing to
-	 * wait for: the terminal is mounted by this route and merely hidden while
-	 * the flags are showing, so it is already booted and already listening. The
-	 * navigation is only a change of view.
+	 * Submits before navigating. This route mounts the terminal and only hides it while the flags
+	 * show, so it is already listening.
 	 */
 	function handleRun() {
 		if (!hasInput) return;
 
 		submit(display);
 		if (mode === "configure") {
-			// `search: true` is the router's "carry the current search across",
-			// which is the whole point of the move: the command is in the URL, so
-			// dropping it here would run one command and land on another.
+			// `search: true` carries the current search across. The command is in the URL, so
+			// dropping it would open a different one.
 			void navigate({ to: "/run", search: true, resetScroll: false });
 		}
 	}

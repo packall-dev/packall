@@ -1,6 +1,5 @@
 import type { ValueOf } from "@packall/core";
 
-/** How one "this file already exists" question was answered. */
 export const OverwriteAnswer = {
 	Overwrite: "overwrite",
 	Keep: "keep",

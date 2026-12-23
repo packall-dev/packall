@@ -1,15 +1,7 @@
 /**
- * The key names, which are the whole of what a browser was missing.
- *
- * Effect's prompts are written against names — `up`, `return`, `backspace` —
- * and a page delivers bytes. Everything else about running a prompt here is
- * routing; this table is the part that can be quietly wrong, because a name
- * that does not match is a key that does nothing, which looks exactly like a
- * prompt ignoring it on purpose.
- *
- * So these assert against `readline`'s vocabulary rather than against anything
- * chosen here: the prompts are the CLI's own, and they answer to the names Node
- * produces.
+ * Effect's prompts match key names, and a page delivers bytes. A name that does not match is a key
+ * that does nothing. These tests assert the names Node's `readline` produces, which the prompts are
+ * written against.
  */
 import { describe, expect, it } from "vitest";
 
@@ -67,10 +59,8 @@ describe("named keys", () => {
 
 describe("control keys", () => {
 	/**
-	 * The one that has to be right: `Prompt` ends its queue on Ctrl-C and
-	 * Ctrl-D, and it recognises them by *name plus modifier*. A Ctrl-C that
-	 * arrived as a nameless control character would leave a prompt with no way
-	 * out of it at all.
+	 * `Prompt` ends its queue on Ctrl-C and Ctrl-D, which it recognises by name and modifier.
+	 * Decoded as a nameless control character, Ctrl-C would leave no way out of a prompt.
 	 */
 	it("reads Ctrl-C and Ctrl-D as a letter with the modifier set", () => {
 		expect(decodeKey("\u0003")).toEqual({
@@ -136,9 +126,8 @@ describe("modifiers", () => {
 
 describe("the character that was typed", () => {
 	/**
-	 * `input` is appended verbatim by every prompt that takes text, so a named
-	 * key carrying its own bytes types them into the answer — `[A` in a
-	 * filename is the visible form of getting this wrong.
+	 * Every text prompt appends `input` verbatim, so a named key that carried its bytes would type
+	 * `[A` into the answer.
 	 */
 	it("is the character for anything printable, and absent for anything else", () => {
 		expect(decodeKey("y").input).toBe("y");
@@ -164,9 +153,8 @@ describe("decodeKeys", () => {
 	});
 
 	/**
-	 * The line editor takes a pasted run as one key so that it repaints once.
-	 * A prompt cannot: it assembles an answer a character at a time, so a paste
-	 * has to arrive as the keystrokes it stands in for.
+	 * The line editor takes a pasted run as one key and repaints once. A prompt builds its answer
+	 * one character at a time, so it needs each keystroke.
 	 */
 	it("expands a run of printable characters into one key each", () => {
 		expect(decodeKeys("yes").map((key) => key.input)).toEqual(["y", "e", "s"]);

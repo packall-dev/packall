@@ -1,4 +1,4 @@
-import { appConfig } from "@/configs/app.config";
+import { appConfig } from "@/configs/app";
 
 /**
  * The schema.org description of packall as a free, open-source developer tool.

@@ -34,9 +34,6 @@ const controls = {
 } as const;
 type Descriptors = typeof controls;
 
-/**
- * What a control holds, derived from the flag's declared shape.
- */
 type ControlValueOf<T> = T extends { readonly _tag: "Boolean"; readonly default: infer D }
 	? D extends boolean
 		? boolean
@@ -60,37 +57,27 @@ type ControlValueOf<T> = T extends { readonly _tag: "Boolean"; readonly default:
 							: never;
 
 /**
- * Anything a control can hold.
- *
- * The union of every `ControlValueOf` branch. Controls are written once and reused
- * across flags of different shapes, so they speak in this union while the form
- * itself stays precisely typed per field.
+ * The union of every `ControlValueOf` branch, for controls that are reused across flags of
+ * different shapes.
  */
 export type FlagValue = string | number | boolean | ReadonlyArray<string> | undefined;
 
 /**
- * Every control's value, keyed the way `descriptors` is.
- *
- * Precise per flag because `descriptors` is declared `as const`: `layout` is the
- * four layouts or `undefined`, not `string`.
+ * Precise per flag, because `descriptors` is `as const`: `layout` is the four layouts or
+ * `undefined`, not `string`.
  */
 export type FlagValues = { [K in keyof Descriptors]: ControlValueOf<Descriptors[K]["type"]> };
 
 export type FlagKey = keyof FlagValues;
 
-/** Everything the builder composes into a command. */
 export type CommandState = {
-	/** Packages typed into the spec input. */
 	readonly specs: ReadonlyArray<string>;
 	readonly values: FlagValues;
 };
 
 /**
- * `Object.entries` widens keys to `string` even on a typed record, and
- * `Object.fromEntries` cannot narrow them back again — the same standard
- * library gap from either side, and the only place in this file a cast is
- * unavoidable. The types are right; the signatures are not. Both directions are
- * contained in this pair so nothing downstream has to repeat either.
+ * `Object.entries` widens keys to `string` and `Object.fromEntries` cannot narrow them back. This
+ * pair holds the casts for the whole file.
  */
 const entriesOf = <V>(record: Readonly<Record<FlagKey, V>>): ReadonlyArray<[FlagKey, V]> =>
 	// oxlint-disable-next-line typescript/consistent-type-assertions
@@ -100,13 +87,7 @@ const fromEntriesOf = (entries: ReadonlyArray<readonly [FlagKey, unknown]>): Fla
 	// oxlint-disable-next-line typescript/consistent-type-assertions
 	Object.fromEntries(entries) as FlagValues;
 
-/**
- * Every flag, paired with the key its value is held under.
- *
- * Exported because the controls, the command and the share link all walk the
- * same list, and three hand-written `Object.entries` are three chances for one
- * of them to widen the key back to `string`.
- */
+/** Shared by the controls, the command and the share link. */
 export const flagEntries = entriesOf<FlagDescriptor>(controls);
 
 /** Keep a detached reader's choice in the form, but the CLI rejects it without its manifest. */
@@ -135,12 +116,7 @@ const defaultOf = (descriptor: FlagDescriptor): unknown => {
 	return "default" in type ? type.default : [];
 };
 
-/**
- * What every control starts at.
- *
- * Built from the descriptors rather than written out, so it cannot disagree
- * with what the parser would have produced for an empty command line.
- */
+/** Built from the descriptors, so it matches what the parser gives an empty command line. */
 export const defaultValues: FlagValues = fromEntriesOf(
 	flagEntries.map(([key, descriptor]) => [key, defaultOf(descriptor)] as const),
 );
@@ -161,13 +137,7 @@ export const toArgv = (state: CommandState): ReadonlyArray<string> => {
 	return argv;
 };
 
-/**
- * Only values that differ from their default are emitted.
- *
- * Not brevity for its own sake: a line carrying thirty flags at their defaults
- * hides the two that were actually chosen, and the reason to show the command
- * at all is that somebody can read it.
- */
+/** Leaves out values at their default, so the line shows only what was chosen. */
 const argsFor = (descriptor: FlagDescriptor, value: unknown): ReadonlyArray<string> => {
 	const { name } = flagForBuild(descriptor);
 	const flag = `--${name}`;
@@ -175,9 +145,7 @@ const argsFor = (descriptor: FlagDescriptor, value: unknown): ReadonlyArray<stri
 
 	if (descriptor.type._tag === "TextList" || descriptor.type._tag === "FileList") {
 		if (!Array.isArray(value)) return [];
-		// Repeated rather than comma-joined. The flag accepts both, and one
-		// occurrence per value is the form that survives every shell intact —
-		// PowerShell in particular rewrites an unquoted `a,b`.
+		// Repeated rather than comma-joined, because PowerShell rewrites an unquoted `a,b`.
 		return value.flatMap((item: string) => (item.length === 0 ? [] : [flag, item]));
 	}
 
@@ -189,14 +157,7 @@ const argsFor = (descriptor: FlagDescriptor, value: unknown): ReadonlyArray<stri
 	return [flag, String(value)];
 };
 
-/**
- * Every flag that is currently saying something, spelled the way the command
- * line spells it.
- *
- * Built from `argsFor` — the same function that writes the command — so the
- * selection summary in the rail cannot disagree with the line above it. A flag
- * at its default produces no arguments and so appears in neither.
- */
+/** Every flag that differs from its default, spelled as the command line spells it. */
 export const setFlags = (
 	state: CommandState,
 ): ReadonlyArray<{ readonly key: FlagKey; readonly label: string }> =>
@@ -209,20 +170,15 @@ export const setFlags = (
 export const toDisplay = (state: CommandState): string => displayArgv(toArgv(state));
 
 /**
- * The same, for arguments that did not come from the controls.
- *
- * The terminal echoes commands the page asked for, and they have to read
- * identically to the block above it — the two being the same command is the
- * point of showing both.
+ * For arguments that did not come from the controls, so the terminal echoes a command exactly as
+ * the block above shows it.
  */
 export const displayArgv = (argv: ReadonlyArray<string>, program = "packall"): string =>
 	[program, ...argv.map(quoteArgument)].join(" ");
 
 /**
- * Whether a flag has anything to say right now.
- *
- * `--max-versions` means nothing without `--all-versions`, and a control that
- * silently does nothing is worse than one that is visibly switched off.
+ * `--max-versions` means nothing without `--all-versions`, so its control is switched off until
+ * that is set.
  */
 export const isEnabled = (descriptor: FlagDescriptor, values: FlagValues): boolean => {
 	const dependency = descriptor.dependsOn;

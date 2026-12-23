@@ -1,4 +1,5 @@
-import { createZip, type Entry, type Reply } from "./zip";
+import { createZip } from "./zip";
+import type { Entry, Reply } from "./zip";
 
 /**
  * Builds a ZIP away from the UI thread, where checksumming large files cannot

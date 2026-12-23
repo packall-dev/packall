@@ -142,8 +142,8 @@ function BooleanControl(props: ControlProps) {
 		);
 	}
 
-	// Named for the flag, not for the state. Base UI wires the switch to the
-	// text beside it, which would have it announce as "off — off".
+	// Named for the flag. Base UI labels the switch with the text beside it, which would announce
+	// "off, off".
 	return (
 		<label className={"inline-flex cursor-pointer items-center gap-2 text-sm"}>
 			<Switch
@@ -168,12 +168,9 @@ type SegmentedProps = {
 };
 
 /**
- * A row of segments where exactly one is pressed.
- *
- * Keyed by label rather than by the flag value, because `ToggleGroup` values
- * have to be strings and a flag's can be `undefined`, `true` or `false` — and
- * `undefined` is a real, selectable answer here ("default", "ask"), not an
- * empty one. The labels are unique within each group, so they round-trip.
+ * A row of segments where exactly one is pressed. Keyed by label, because `ToggleGroup` values have
+ * to be strings while a flag's can be `undefined`, `true` or `false`. Labels are unique within a
+ * group.
  */
 function Segmented(props: SegmentedProps) {
 	const { label, options, value, isDisabled, onChange } = props;
@@ -183,9 +180,8 @@ function Segmented(props: SegmentedProps) {
 	const target = selected ?? options[0];
 
 	function handleValueChange(labels: ReadonlyArray<string>) {
-		// Base UI lets the pressed item be un-pressed back to nothing. A
-		// segmented control always has an answer, so a click on the current
-		// segment is a no-op rather than a fourth, blank state.
+		// Base UI lets a pressed item be un-pressed. A segmented control always has an answer, so
+		// pressing the current segment does nothing.
 		const [pressed] = labels;
 		if (pressed === undefined) return;
 
@@ -195,18 +191,18 @@ function Segmented(props: SegmentedProps) {
 
 	return (
 		<ToggleGroup
+			spacing={0}
+			variant={"outline"}
 			aria-label={label}
 			disabled={isDisabled}
-			spacing={0}
 			value={selected === undefined ? [] : [selected.label]}
-			variant={"outline"}
 			onValueChange={handleValueChange}
 		>
 			{options.map((option) => (
 				<ToggleGroupItem
 					key={option.label}
-					data-jump-target={option === target ? "" : undefined}
 					size={"sm"}
+					data-jump-target={option === target ? "" : undefined}
 					value={option.label}
 				>
 					{option.label}
@@ -222,10 +218,10 @@ function NumberControl(props: ControlProps) {
 	return (
 		<Input
 			data-jump-target
-			aria-label={`--${descriptor.name}`}
 			className={"w-40"}
-			disabled={isDisabled}
 			type={"number"}
+			aria-label={`--${descriptor.name}`}
+			disabled={isDisabled}
 			value={typeof value === "number" ? value : ""}
 			onChange={(event) =>
 				onChange(event.target.value === "" ? undefined : Number(event.target.value))
@@ -240,11 +236,11 @@ function TextControl(props: ControlProps) {
 	return (
 		<Input
 			data-jump-target
-			aria-label={`--${descriptor.name}`}
 			className={"w-72"}
+			type={"text"}
+			aria-label={`--${descriptor.name}`}
 			disabled={isDisabled}
 			placeholder={descriptor.metavar ?? ""}
-			type={"text"}
 			value={typeof value === "string" ? value : ""}
 			onChange={(event) =>
 				onChange(event.target.value === "" ? undefined : event.target.value)
@@ -254,11 +250,8 @@ function TextControl(props: ControlProps) {
 }
 
 /**
- * Independent values, entered one at a time.
- *
- * `--platform` and `--force-spec` are both repeatable, and both are lists of
- * things rather than one string with separators inside it. Typing `win32,linux`
- * into a text box is how somebody discovers that PowerShell rewrites it.
+ * Independent values, entered one at a time, for repeatable flags such as `--platform` and
+ * `--force-spec`.
  */
 function ChipsControl(props: ControlProps) {
 	const { descriptor, value, isDisabled, onChange } = props;
@@ -278,14 +271,14 @@ function ChipsControl(props: ControlProps) {
 			{/* A jump lands here rather than on a chip's remove button. */}
 			<Input
 				data-jump-target
+				className={"w-28"}
+				placeholder={"add…"}
+				type={"text"}
 				aria-description={
 					descriptor.routing === undefined ? undefined : describeInput(descriptor)
 				}
 				aria-label={`--${descriptor.name}`}
-				className={"w-28"}
 				disabled={isDisabled}
-				placeholder={"add…"}
-				type={"text"}
 				onKeyDown={(event) => {
 					if (event.key !== "Enter") return;
 					event.preventDefault();
@@ -368,17 +361,17 @@ function FileListControl(props: FileListProps) {
 				ref={inputRef}
 				multiple
 				className={"hidden"}
-				disabled={isDisabled}
 				type={"file"}
+				disabled={isDisabled}
 				onChange={(event) => void handleFiles([...(event.target.files ?? [])])}
 			/>
 
 			<Button
 				data-jump-target
-				aria-description={describeInput(descriptor)}
-				disabled={isDisabled}
 				size={"sm"}
 				variant={"outline"}
+				aria-description={describeInput(descriptor)}
+				disabled={isDisabled}
 				onClick={() => inputRef.current?.click()}
 			>
 				attach files…
@@ -393,12 +386,7 @@ type ChipProps = {
 	onRemove: () => void;
 };
 
-/**
- * One entered value, with the way to take it back out.
- *
- * Exported because the package specs on the builder are the same thing a size
- * larger, and two hand-rolled copies of a chip is how they drift apart.
- */
+/** One entered value, with a button to remove it. Also used for the package specs. */
 export function Chip(props: ChipProps) {
 	const { label, isDisabled = false, onRemove } = props;
 
@@ -406,13 +394,13 @@ export function Chip(props: ChipProps) {
 		<Badge className={"gap-1 bg-terminal-accent/15 text-terminal-accent"} variant={"secondary"}>
 			{label}
 			<Button
-				aria-label={`remove ${label}`}
 				className={
 					"size-3.5 p-0 text-terminal-dim hover:bg-transparent hover:text-terminal-ink"
 				}
-				disabled={isDisabled}
 				size={"icon-xs"}
 				variant={"ghost"}
+				aria-label={`remove ${label}`}
+				disabled={isDisabled}
 				onClick={onRemove}
 			>
 				×
@@ -433,12 +421,8 @@ type RowProps = {
 };
 
 /**
- * A labelled row.
- *
- * The description lives behind the icon rather than under the flag name. It is
- * the same text `--help` prints, so repeating it inline costs a line of vertical
- * space per flag — twenty-eight of them — to say something the user can already
- * read in the terminal on the same page.
+ * A labelled row. The description sits behind the icon, because showing it inline would add a line
+ * for every flag.
  */
 export function ControlRow(props: RowProps) {
 	const {
@@ -539,11 +523,8 @@ type CaveatIconProps = {
 };
 
 /**
- * A caveat gets its own marker rather than another paragraph inside the
- * description, so that the flags which behave differently here are *visible*
- * while scanning the list — which is the question somebody has — instead of
- * being a difference you could only find by opening all twenty-eight tooltips.
- * The sentences live in `share.ts`, because they are facts about sharing.
+ * A caveat has its own marker, so the flags that behave differently here are visible while scanning
+ * the list. The sentences live in `share.ts`.
  */
 function CaveatIcon(props: CaveatIconProps) {
 	const { name } = props;
@@ -554,13 +535,12 @@ function CaveatIcon(props: CaveatIconProps) {
 	return (
 		<HintIcon
 			glyph={"!"}
-			label={caveat}
 			tone={"border-terminal-warning/40 text-terminal-warning hover:border-terminal-warning"}
+			label={caveat}
 		/>
 	);
 }
 
-/** The description, plus what the flag's own text cannot know. */
 const describe = (descriptor: FlagDescriptor): string =>
 	[
 		descriptor.description,
@@ -587,8 +567,7 @@ const dependencyNote = (descriptor: FlagDescriptor): ReadonlyArray<string> => {
 		return [`Requires --${prefix}file. Omitted from the command and link without it.`];
 	}
 
-	// `true` is how a boolean dependency is written in the descriptor, but
-	// "--all-versions true" is not how anybody types it.
+	// The descriptor writes a boolean dependency as `true`, which nobody types.
 	return [
 		dependency.value === undefined || dependency.value === true
 			? `Only applies with --${dependency.flag}`
@@ -642,14 +621,8 @@ type HintProps = {
 };
 
 /**
- * A hint, one hover or focus away.
- *
- * This was a native `title` for a while, on the reasoning that it is the one
- * tooltip needing no JavaScript that works everywhere. The first half is true;
- * the second is not. `title` is shown on keyboard focus in no engine but IE,
- * and on touch in none at all — so on a phone, or for anyone navigating by
- * `Tab`, twenty-eight flag descriptions were simply unreachable. Base UI's
- * tooltip opens on `focus-visible` and on touch, and that is why it is here.
+ * Not a native `title`, which browsers do not show on keyboard focus or touch. Base UI's tooltip
+ * opens on both.
  */
 function HintIcon(props: HintProps) {
 	const { glyph, label, tone } = props;

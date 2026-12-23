@@ -2,5 +2,6 @@
 "@packall/web": patch
 ---
 
-Add a guide to choosing between `packall`, `npmb` and `pypib`. Show how to mix npm and
-PyPI packages, select a Python index and install from a flat bundle offline.
+A new guide helps you choose between `packall`, `npmb` and `pypib`. The guides for project files,
+layouts, registries, platforms, CI and importing now cover Python packages, bundles with both
+ecosystems and manifest version 2. Every PyPI page carries an Experimental badge.

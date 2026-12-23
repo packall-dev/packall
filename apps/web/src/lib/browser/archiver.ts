@@ -32,25 +32,17 @@ const createArchive = (
 		return { path: options.outPath, bytes: bytes.byteLength };
 	});
 
-/** The browser packing backend: `streamTar`, gzipped with `CompressionStream`. */
 export const layerArchiver: Layer.Layer<Archiver> = Layer.succeed(Archiver)({
 	create: createArchive,
 });
 
 /**
- * `CompressionStream` is the only gzip a page has, and it takes no level — so
- * `gzipLevel` is accepted and has no effect here.
- *
- * It is also why an archive from this layer is not byte-identical to one from
- * the Node layer. The tar inside is the same, but two gzip implementations
- * produce different compressed bytes.
+ * `CompressionStream` takes no level, so `gzipLevel` has no effect here. Its compressed bytes also
+ * differ from Node's, although the tar inside is the same.
  */
 const gzip = (tar: ReadableStream<Uint8Array>): ReadableStream<Uint8Array> => {
-	// `CompressionStream` takes `ArrayBufferView<ArrayBuffer>`, and the tar's
-	// chunks are typed `ArrayBufferLike`, which admits `SharedArrayBuffer`. None
-	// can be one: they come from the encoder's own buffers and from file reads,
-	// and the page is not cross-origin isolated. Without the cast `pipeThrough`
-	// rejects the stream.
+	// The tar's chunks come from the encoder's own buffers and from file reads, so none is backed
+	// by a `SharedArrayBuffer`. Without the cast, `pipeThrough` rejects the stream.
 	// oxlint-disable-next-line typescript/consistent-type-assertions
 	const bytes = tar as ReadableStream<Uint8Array<ArrayBuffer>>;
 	return bytes.pipeThrough(new CompressionStream("gzip"));

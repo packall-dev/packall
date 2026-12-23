@@ -3,8 +3,8 @@ title: Overview
 description: What a packall plugin is written against.
 ---
 
-`@packall/plugin` holds the service contracts a host supplies to every ecosystem's plugin. It
-depends on `@packall/core` and nothing that runs a command, so a plugin written against it loads
+`@packall/plugin` defines plugins and their settings, and holds the service contracts a host supplies
+to them. It depends on `@packall/core` and nothing that runs a command, so a plugin written against it loads
 no CLI code, and its main entry point imports no `node:` module.
 
 ## Install

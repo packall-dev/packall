@@ -39,7 +39,6 @@ if (Tty.key !== "@packall/host/Tty") throw new Error(Tty.key);
 const commandLine = (command, args) =>
 	[command, ...args].map((arg) => (arg.includes(" ") ? `"${arg}"` : arg)).join(" ");
 
-// Errors reach the terminal through the inherited stderr; stdout is captured and returned.
 const run = (command, args, cwd) => {
 	const options = { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] };
 	// `npm` and `pnpm` are `.cmd` shims on Windows, which only a shell can start.

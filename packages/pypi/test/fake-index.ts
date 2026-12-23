@@ -3,13 +3,11 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as Schema from "effect/Schema";
 
-/** The media type of a PEP 691 JSON page. */
 export const SIMPLE_JSON = "application/vnd.pypi.simple.v1+json";
 
 /** PEP 691's alias for the newest JSON version, which an index serves as `SIMPLE_JSON`. */
 const SIMPLE_LATEST = "application/vnd.pypi.simple.latest+json";
 
-/** The media type of a PEP 503 HTML page. */
 const SIMPLE_HTML = "application/vnd.pypi.simple.v1+html";
 
 /** One project as an index serves it. */

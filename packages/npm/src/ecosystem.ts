@@ -47,10 +47,7 @@ const SEGMENT_RE = /^[a-z0-9\-._~]+$/;
 
 const DIST_TAG_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/;
 
-/**
- * Validates an npm package name against the rules the registry actually
- * enforces. Returns `null` when valid, or the reason it is not.
- */
+/** Returns `null` for a name the registry accepts, or the reason it is refused. */
 export const validatePackageName = (name: string): string | null => {
 	if (name.length === 0) return "name is empty";
 	if (name.length > MAX_NAME_LENGTH) {
@@ -81,10 +78,8 @@ const validateScopedName = (name: string): string | null => {
 };
 
 /**
- * Parses a single npm spec, written without a prefix.
- *
- * Splitting on `@` is the fiddly part: a scoped name *starts* with `@`, so we
- * look for the last `@` that is not at index 0.
+ * Parses a single npm spec, written without a prefix. A scoped name starts with `@`, so the
+ * selector follows the last `@` that is not at index 0.
  */
 const parseSpec = (raw: string): SpecParse => {
 	const input = raw.trim();
@@ -108,12 +103,9 @@ const parseSpec = (raw: string): SpecParse => {
 	return { _tag: "Parsed", spec: { name, selector, raw } };
 };
 
-/** Classifies the part after the `@` as an exact version, a range, or a dist-tag. */
 const parseSelector = (text: string): Selector | undefined => {
 	if (text === "") return { _tag: "Tag", tag: "latest" };
 
-	// `semver.valid` only accepts a complete `x.y.z`, which is exactly the
-	// "pin me to this one version" case.
 	const exact = semver.valid(text, { loose: false });
 	if (exact !== null) return { _tag: "Exact", version: exact };
 
@@ -121,8 +113,7 @@ const parseSelector = (text: string): Selector | undefined => {
 		return { _tag: "Range", range: text };
 	}
 
-	// Anything left has to be a dist-tag. Tags may not look like versions and
-	// may not contain characters that would break a registry URL.
+	// Anything left has to be a dist-tag.
 	return DIST_TAG_RE.test(text) ? { _tag: "Tag", tag: text } : undefined;
 };
 
@@ -144,14 +135,13 @@ const isSelectionError = (error: unknown): error is SelectionError =>
 
 export type NpmEcosystemOptions = {
 	/**
-	 * Follow `optionalDependencies`. On by default — this is where per-platform
-	 * native binaries live, and omitting them is the most common reason an
-	 * offline install fails on a machine other than the one that built it.
+	 * Follow `optionalDependencies`, on by default. Native binaries for each platform live there,
+	 * and an offline install on another machine fails without them.
 	 */
 	readonly optional: boolean;
 	/**
-	 * Follow non-optional `peerDependencies`. On by default, because npm 7+
-	 * auto-installs peers and will reach for the network if they are absent.
+	 * Follow non-optional `peerDependencies`, on by default. npm 7 and later installs peers, and
+	 * asks the network for any that are absent.
 	 */
 	readonly peer: boolean;
 	/**
@@ -160,7 +150,6 @@ export type NpmEcosystemOptions = {
 	 * build behind the firewall. A published package's own are never followed.
 	 */
 	readonly dev: boolean;
-	/** Which platforms optional dependencies are kept for. */
 	readonly platforms: PlatformFilter;
 };
 
@@ -257,8 +246,7 @@ export class NpmEcosystem extends Ecosystem<NpmEdgeMetadata, NpmConstraints> {
 			return Result.succeed(selectVersions(packument, selector, selection));
 		} catch (error) {
 			if (isSelectionError(error)) return Result.fail(error);
-			// Anything else is a defect in the selector, not an answer, so it
-			// leaves as the exception it is and the engine reports it as one.
+			// Anything else is a defect in the selector, so the engine reports it as one.
 			throw error;
 		}
 	}

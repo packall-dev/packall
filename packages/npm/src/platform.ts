@@ -37,22 +37,17 @@ const listAllows = (list: ReadonlyArray<string> | undefined, value: string): boo
 	return hasPositive ? positiveMatched : true;
 };
 
-/** Would this package install on this specific target? */
 export const matchesTarget = (constraints: NpmConstraints, target: PlatformTarget): boolean => {
 	if (!listAllows(constraints.os, target.os)) return false;
-	// An undefined cpu means the target is the whole OS, so any architecture the
-	// package declares qualifies.
+	// An undefined cpu targets the whole OS, so any declared architecture qualifies.
 	if (target.cpu !== undefined && !listAllows(constraints.cpu, target.cpu)) return false;
 	if (target.libc !== undefined && !listAllows(constraints.libc, target.libc)) return false;
 	return true;
 };
 
 /**
- * Should this package be included, given the active filter?
- *
- * Under `All` this is unconditionally `true` — that is the whole point. So it
- * is when every value given was another ecosystem's own, such as a wheel tag,
- * which names no target npm reads.
+ * Always `true` under `All`, and when every value given was another ecosystem's own, such as a
+ * wheel tag, which names no target npm reads.
  */
 export const isIncluded = (constraints: NpmConstraints, filter: PlatformFilter): boolean => {
 	if (filter._tag === "All" || filter.targets.length === 0) return true;
@@ -67,11 +62,8 @@ const usableValues = (values: ReadonlyArray<string> | undefined): ReadonlyArray<
 	});
 
 /**
- * The `os` and `os-arch` targets a package declares.
- *
- * Negations and wildcards are skipped — a package saying "not win32" tells you
- * nothing about which platforms exist to choose between. So is a `cpu` with no
- * `os` beside it. An empty result therefore does not mean "installs anywhere".
+ * The `os` and `os-arch` targets a package declares. Negations, wildcards and a `cpu` with no `os`
+ * name no platform to choose, so an empty result does not mean "installs anywhere".
  */
 export const declaredPlatforms = (constraints: NpmConstraints): ReadonlyArray<string> => {
 	const cpus = usableValues(constraints.cpu);

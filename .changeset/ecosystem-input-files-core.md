@@ -2,13 +2,8 @@
 "@packall/core": minor
 ---
 
-**Breaking: the default ecosystem reads an input file.**
+**Breaking: `readInputFile(filePath, ecosystems, options)` reads files of the default ecosystem,** and
+requires `Path`. It no longer reads a list of specs. Use `readSpecFile` or `parseSpecFile` for one.
 
-- An `Ecosystem` implements `readInputFile(filePath, content, options)`, which parses the
-  supplied content and returns a `Result`, and `lockfiles`, which lists the lockfile names the ecosystem
-  reads, each with the `--lockfile` value that asks for it, as a `LockfileName`.
-- `readInputFile` takes the ecosystem router as its second argument and requires its options,
-  `readInputFile(filePath, ecosystems, options)`, and hands the content to `ecosystems.default`.
-  It tries no other ecosystem.
-- `LockedTree.format` is a `string`: the name its ecosystem gives the tool that wrote the file.
-- `lockedKey` is exported. It builds a key of `LockedTree.packages`.
+`InputFileKind.PackageJson` is now `InputFileKind.Manifest`, `InputFileKind.List` is gone, and
+`LockedTree.format` is a string. A file no reader recognises fails with `UnrecognizedInputFileError`.

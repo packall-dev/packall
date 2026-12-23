@@ -11,7 +11,6 @@ export type Selector =
 	/** A named selection, such as npm's `next` tag or PyPI's `latest` for a bare project name. */
 	| { readonly _tag: "Tag"; readonly tag: string };
 
-/** A parsed, validated package spec. */
 export type PackageSpec = {
 	/** The name in the ecosystem's lookup form, such as `@scope/name` or a normalized PyPI project name. */
 	readonly name: string;
@@ -46,7 +45,6 @@ export type PackageSpec = {
 	readonly raw: string;
 };
 
-/** Human-readable form of just the selector part. */
 export const formatSelector = (selector: Selector): string => {
 	switch (selector._tag) {
 		case "Exact":
@@ -62,12 +60,7 @@ export const formatSelector = (selector: Selector): string => {
 export const featureKey = (features: ReadonlyArray<string> | undefined): string =>
 	[...new Set(features)].toSorted().join(",");
 
-/**
- * Collapses duplicate specs, keeping the first occurrence.
- *
- * `npmb react react@latest` is a plausible thing to type and should not
- * download React twice.
- */
+/** Collapses duplicate specs, keeping the first occurrence. */
 export const dedupeSpecs = (specs: ReadonlyArray<PackageSpec>): ReadonlyArray<PackageSpec> => {
 	const seen = new Set<string>();
 	const out: Array<PackageSpec> = [];

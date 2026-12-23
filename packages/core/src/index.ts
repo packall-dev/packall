@@ -98,8 +98,6 @@ export type {
 	PackageDist,
 	PackageManifest,
 } from "./registry.js";
-// `Registry.Service` and `Progress.Service` travel with their class through
-// declaration merging, so the one name carries the tag and its shape.
 export { layerRegistries, Registries, Registry } from "./registry.js";
 
 // What a host's HTTP transport and a registry backend agree on, whichever
@@ -109,8 +107,6 @@ export type { TlsSettings } from "./transport.js";
 export { connectTimeoutFor, DEFAULT_PREFLIGHT_TIMEOUT, strictTls } from "./transport.js";
 
 export type { ProgressEvent } from "./progress.js";
-// Aliased: `emit` and `layerSilent` say what they do inside `progress.ts`, and
-// nothing at all on a package's public surface.
 export {
 	emit as emitProgress,
 	layerCallback as layerCallbackProgress,
@@ -123,9 +119,8 @@ export { HashEncoding } from "./enums/hash-encoding.js";
 export type { IntegrityAlgorithm, VerificationResult } from "./integrity.js";
 export { digestOf, hexDigestOf, verify as verifyIntegrity } from "./integrity.js";
 
-// The packing backend. The Node implementation is deliberately *not* re-exported
-// here — it pulls in `node:zlib` and `node:stream`, so reaching it has to be an
-// explicit import of `@packall/core/node`.
+// The Node implementation is deliberately not re-exported here: it pulls in `node:zlib` and
+// `node:stream`, so reaching it has to be an explicit import of `@packall/core/node`.
 export type { ArchiveResult, CreateArchiveOptions } from "./archive.js";
 export { Archiver, createArchive, streamTar } from "./archive.js";
 

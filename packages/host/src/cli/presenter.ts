@@ -1,4 +1,5 @@
-import { CliConfig, CliError, CliOutput, type Command, Flag, GlobalFlag, Prompt } from "effect/cli";
+import { CliConfig, CliError, CliOutput, Flag, GlobalFlag, Prompt } from "effect/cli";
+import type { Command } from "effect/cli";
 import * as Console from "effect/Console";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -10,7 +11,6 @@ import { resolveModes } from "./modes.js";
 import { Tty } from "./tty.js";
 import type { WizardRequest } from "./wizard.js";
 
-/** The values a boolean flag reads as off. */
 const OFF = new Set(["false", "no", "off", "0", "n"]);
 
 // Only the last flag in a short cluster can consume a value.

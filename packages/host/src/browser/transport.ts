@@ -15,10 +15,7 @@ const withoutUserAgent = Layer.effect(HttpClient.HttpClient)(
 	}),
 );
 
-/**
- * The `fetch`-backed HTTP backend for a page. Uses the browser's trust store
- * and leaves request deadlines to the registry backend.
- */
+/** Uses the browser's trust store and leaves request deadlines to the registry backend. */
 export const layerTransport: Layer.Layer<Transport> = Layer.succeed(Transport)({
 	layerFor: () =>
 		withoutUserAgent.pipe(
@@ -30,6 +27,6 @@ export const layerTransport: Layer.Layer<Transport> = Layer.succeed(Transport)({
 	canProbeRoot: false,
 	// npmjs does not expose `Content-Range` to pages, so npm cannot probe tarball sizes.
 	readsEveryHeader: false,
-	// A rejected fetch may hide an HTTP response; see notes/traps.md.
+	// A rejected fetch may hide an HTTP response.
 	failureVisibility: TransportFailureVisibility.Opaque,
 });

@@ -3,7 +3,6 @@ import { formatBytes } from "./utils/format-bytes.js";
 /** The size threshold, in megabytes, that a run naming none is measured against. */
 export const DEFAULT_PLATFORM_THRESHOLD = 250;
 
-/** One megabyte, as the size threshold counts it. */
 export const MEGABYTE = 1_000_000;
 
 /** What a bundle's platform-specific files would come to, narrowed to one platform. */

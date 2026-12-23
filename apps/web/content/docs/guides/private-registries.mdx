@@ -159,9 +159,8 @@ This lets one run use a private registry and public download hosts. With no cust
 Node handles trust directly. Node loads `NODE_EXTRA_CA_CERTS` before the run starts.
 
 <Callout type="warn">
-	Earlier versions used only the configured CAs when you supplied them. This change broadens
-	trust. Unlike [npm's `ca` setting](https://docs.npmjs.com/cli/v11/using-npm/config/#ca), `ca`
-	and `cafile` here cannot restrict trust to specific issuers. If you use implicit OpenSSL trust
+	Unlike [npm's `ca` setting](https://docs.npmjs.com/cli/v11/using-npm/config/#ca), `ca` and
+	`cafile` here cannot restrict trust to specific issuers. If you use implicit OpenSSL trust
 	paths, check that Node exposes the roots you need before adding custom CAs.
 </Callout>
 

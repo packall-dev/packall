@@ -56,7 +56,6 @@ export const readSdistMetadata = (
 		([pkgInfo = MISSING, pyproject = MISSING]) => ({ pkgInfo, pyproject }),
 	);
 
-/** Finds `PKG-INFO` in an sdist already downloaded. */
 export const readPkgInfo = (
 	filename: string,
 	bytes: Uint8Array<ArrayBuffer>,
@@ -66,7 +65,6 @@ export const readPkgInfo = (
 		([entry = MISSING]) => entry,
 	);
 
-/** Finds the `pyproject.toml` at the top of an sdist already downloaded. */
 export const readPyproject = (
 	filename: string,
 	bytes: Uint8Array<ArrayBuffer>,

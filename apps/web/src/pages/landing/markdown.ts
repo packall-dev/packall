@@ -1,12 +1,12 @@
-import { appConfig } from "@/configs/app.config";
+import { appConfig } from "@/configs/app";
 import { source } from "@/features/docs";
 import { frontMatter } from "@/lib/markdown";
 import { absoluteUrl } from "@/lib/seo";
 import { questions } from "./questions";
 
 /**
- * The landing page as Markdown: the docs introduction, which covers what the
- * landing page covers, followed by the landing page's questions and answers.
+ * The landing page as Markdown: the docs introduction, which covers the same ground, then the
+ * page's questions and answers.
  */
 export async function landingMarkdown() {
 	const introduction = source.getPage([]);

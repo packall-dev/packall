@@ -16,7 +16,6 @@ import { Npmrc } from "@packall/npm/command";
 import { bundleCommand, bundleCommandInput } from "../../src/commands.js";
 import { layerReplayTransport } from "./replay.js";
 
-/** What one run produced, before any of it is normalised. */
 export type RunOutput = {
 	/** The arguments the case ran with, before `--out`. */
 	readonly args: ReadonlyArray<string>;
@@ -39,12 +38,8 @@ const nodePath = Effect.runSync(
 );
 
 /**
- * The file `--npmrc` names, and no other.
- *
- * The real loader also searches the home and working directories and reads the
- * environment, so whoever ran the suite would be supplying half its
- * configuration — a registry override or a `strict-ssl` in a developer's own
- * file would change what these snapshots record.
+ * The file `--npmrc` names, and no other. The real loader also searches the home and working
+ * directories and reads the environment, so a developer's own settings would change the snapshots.
  */
 const layerNpmrc: Layer.Layer<Npmrc> = Layer.succeed(Npmrc)({
 	load: (explicitPath) =>
@@ -66,11 +61,8 @@ const layerNpmrc: Layer.Layer<Npmrc> = Layer.succeed(Npmrc)({
 });
 
 /**
- * A host that answers no to both questions.
- *
- * Non-interactive so the renderer emits milestones rather than repainting, and
- * unable to prompt so every prompt takes the answer a pipe would give it. A
- * case that wants the other branch passes the flag instead.
+ * Non-interactive, so the renderer emits milestones rather than repainting, and unable to prompt,
+ * so every prompt takes the answer a pipe would give it.
  */
 const layerTty = (cwd: string, out: { stdout: string; stderr: string }): Layer.Layer<Tty> =>
 	Layer.succeed(Tty)({
@@ -85,13 +77,7 @@ const layerTty = (cwd: string, out: { stdout: string; stderr: string }): Layer.L
 		path: nodePath,
 	});
 
-/**
- * Runs the real command in its own directory, with the registry replayed.
- *
- * The directory is unique per run and removed afterwards, including on
- * failure: these runs write tarballs, and a suite that left them behind would
- * be a slow leak in whatever `TMPDIR` points at.
- */
+/** Runs the real command in a temporary directory of its own, with the registry replayed. */
 export const runCase = async (
 	args: ReadonlyArray<string>,
 	body: (output: RunOutput) => Promise<void>,

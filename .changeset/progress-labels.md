@@ -2,8 +2,6 @@
 "@packall/core": minor
 ---
 
-**Breaking for code that builds progress events: a package event carries its ecosystem and the
-label the run prints for it.** `PackageResolved`, `DownloadStarted`, `DownloadCompleted` and
-`DownloadRetrying` each gain `ecosystem`, the id of the package's ecosystem, and `label`, the
-package as `formatPackage` writes it. A package outside the run's default ecosystem has a prefix in
-its label, and each ecosystem writes its own name and version. `name` and `version` stay.
+**Breaking for code that builds progress events.** `PackageResolved`, `DownloadStarted`,
+`DownloadCompleted` and `DownloadRetrying` gain `ecosystem` and `label`, the package as the run
+prints it.

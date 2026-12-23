@@ -4,11 +4,10 @@ import * as Random from "effect/Random";
 import * as Schedule from "effect/Schedule";
 
 export type RetryPolicy = {
-	/** Number of attempts *after* the first. `0` disables retrying. */
+	/** Attempts after the first. `0` disables retrying. */
 	readonly maxRetries: number;
-	/** Delay before the first retry. Doubles each time. */
+	/** Doubles on each retry. */
 	readonly baseDelayMs: number;
-	/** Ceiling on any single delay. */
 	readonly maxDelayMs: number;
 };
 
@@ -25,17 +24,11 @@ export const noRetry: RetryPolicy = {
 };
 
 /**
- * The backoff schedule a policy describes: capped exponential, full jitter.
+ * The backoff schedule a policy describes: capped exponential with full jitter, a random delay in
+ * `[0, backoff]`.
  *
- * `Schedule.jittered` is deliberately not used. It scales each delay by a
- * factor between 0.8 and 1.2, which spreads a herd a little; full jitter — a
- * random delay in `[0, backoff]` — decorrelates it. That matters more than it
- * looks here. Without it, a hundred concurrent downloads that hit the same rate
- * limit back off in lockstep and retry in the same millisecond, reproducing the
- * overload they were backing off from.
- *
- * Taking the randomness from `Random` rather than `Math.random` also means a
- * test can pin it by providing its own `Random` service.
+ * `Schedule.jittered` only scales each delay by 0.8 to 1.2, so concurrent downloads that hit one
+ * rate limit would retry close together. The randomness comes from `Random`, so a test can pin it.
  */
 export const scheduleFor = <E>(policy: RetryPolicy): Schedule.Schedule<Duration.Duration, E> =>
 	Schedule.exponential(Duration.millis(policy.baseDelayMs)).pipe(
@@ -47,19 +40,13 @@ export const scheduleFor = <E>(policy: RetryPolicy): Schedule.Schedule<Duration.
 			),
 		),
 		Schedule.upTo({ times: policy.maxRetries }),
-		// The schedule's input is the failure being retried. Naming it is what lets
-		// `onRetry` below receive a typed error rather than `unknown`.
+		// Types the failure `onRetry` receives, which would otherwise be `unknown`.
 		Schedule.setInputType<E>(),
 	);
 
 /**
- * Retries `effect` while `isTransient` says the failure is worth another
- * attempt.
- *
- * `onRetry` is called before each delay so the CLI can report "retrying 2/3"
- * rather than appearing to hang. It hangs off `Schedule.tap`, which sees the
- * decision the schedule just made — the failure, the attempt number and the
- * delay about to be slept — so the reported numbers are the ones actually used.
+ * Retries `effect` while `isTransient` says the failure is worth another attempt. `onRetry` is
+ * called before each delay with the attempt number and the delay in use.
  */
 export const retrying = <A, E, R>(
 	effect: Effect.Effect<A, E, R>,

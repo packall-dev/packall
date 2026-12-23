@@ -33,11 +33,8 @@ type LockedManifest = Pick<ResolvedPackage, "manifest" | "registry">;
 
 export type LockedResolveOptions = ResolveOptions & {
 	/**
-	 * Direct dependency names declared by the accompanying package.json.
-	 *
-	 * When present, anything declared there but absent from the lockfile's roots
-	 * means the two have drifted — which is exactly the silent-mismatch case this
-	 * whole feature exists to catch, so it is reported rather than papered over.
+	 * Direct dependency names declared by the accompanying manifest. Anything declared there but
+	 * absent from the lockfile's roots means the two have drifted, so the run reports it.
 	 */
 	readonly declared?: ReadonlyArray<string> | undefined;
 	/**
@@ -123,19 +120,18 @@ const resolvePins = (
 ) =>
 	Effect.gen(function* () {
 		const ecosystem = options.ecosystems.default;
-		// Everything the lockfile can reach, before the platform filter has had a
-		// say. Cheap — no network at all — and it is what decides the fetch list.
+		// Everything the lockfile can reach, before the platform filter. It takes no network and
+		// decides the fetch list.
 		const { reachable, missingSnapshots } = reachableKeys(lock, roots, (edge) =>
 			ecosystem.followsEdge(edge, LOCKED_FEATURES, LOCKED_ENVIRONMENT),
 		);
 
 		const gap = findGaps(lock, roots, reachable, missingSnapshots, options);
 		if (gap !== null) return yield* Effect.fail(gap);
-		// Nothing here re-resolves a range. Handing these versions to `Resolve.walk`
-		// instead would answer every *transitive* range with whatever is newest
-		// today, so a lockfile pinning `tslib@2.6.0` would still gain a 2.8.1 that
-		// CI never installed. The registry is asked only for what a lockfile does
-		// not record.
+		// Nothing here re-resolves a range. Handing these versions to `Resolve.walk` instead would
+		// answer every transitive range with whatever is newest today, so a lockfile pinning
+		// `tslib@2.6.0` would still gain a 2.8.1 that CI never installed. The registry is asked
+		// only for what a lockfile does not record.
 		const { manifests, answers } = yield* fetchManifests(
 			lock,
 			reachable,
@@ -215,7 +211,6 @@ const resolvePins = (
 		};
 	});
 
-/** The single-lock counterpart of resolveLocks. */
 export const resolveLocked = (lockfile: LockedTree, options: LockedResolveOptions) =>
 	resolveLocks(
 		[
@@ -236,7 +231,6 @@ export const resolveLocked = (lockfile: LockedTree, options: LockedResolveOption
 const missingOptionalSnapshot = (lock: LockedTree, edge: LockedEdge) =>
 	edge.optional && edge.snapshot !== undefined && !lock.snapshots?.has(edge.snapshot);
 
-/** Which of the project's direct dependencies this run should bundle. */
 const selectRoots = (lock: LockedTree, options: LockedResolveOptions): ReadonlyArray<LockedRoot> =>
 	lock.roots
 		.filter(
@@ -269,13 +263,10 @@ const findGaps = (
 		);
 	}
 
-	// A dependency added to package.json without re-running the install. The
-	// commonest way the two drift, and the cheapest to detect.
-	//
-	// Checked against everything the roots reach rather than against the roots
-	// alone, because the managers disagree about which blocks appear in the root
-	// entry — pnpm's importers omit peers, npm's `packages[""]` includes them —
-	// and a package the roots reach will be in the bundle either way.
+	// A dependency added to the manifest without re-running the install. Checked against everything
+	// the roots reach rather than the roots alone, because the managers disagree about which blocks
+	// the root entry holds: pnpm's importers omit peers, and npm's `packages[""]` includes them. A
+	// package the roots reach is in the bundle either way.
 	if (declared !== undefined && declared.length > 0) {
 		const locked = pinnedNames(lock, roots, reachable, options);
 		const missing = declared.filter((name) => !locked.has(name));
@@ -375,14 +366,11 @@ const reachableKeys = (
 /* -------------------------------------------------------------------------- */
 
 /**
- * Fetches the published manifest for every pinned version, keyed as the
- * lockfile keys it.
+ * Fetches the published manifest for every pinned version, keyed as the lockfile keys it, with one
+ * packument request for each distinct name.
  *
- * One packument per distinct *name*, not per version — a lockfile holding four
- * versions of `tslib` costs one request. Every pinned version that the registry
- * does not serve is collected and reported together, because "refresh your
- * lockfile" is a single action and finding out about the gaps one run at a time
- * would be miserable.
+ * Every pinned version the registry does not serve is collected and reported together, because
+ * refreshing the lockfile fixes them all at once.
  */
 const fetchManifests = (
 	lock: LockedTree,
@@ -497,13 +485,6 @@ const describeAvailable = (available: ReadonlyArray<string>, ecosystem: Ecosyste
 /* The walk                                                                   */
 /* -------------------------------------------------------------------------- */
 
-/**
- * Collects one root's closure by following locked edges.
- *
- * Pure and synchronous — every manifest is already in hand — so a per-root
- * closure costs nothing beyond the traversal, which is what makes `per-spec`
- * layout as cheap here as it is for a range-resolved run.
- */
 const walkLocked = (input: {
 	readonly lock: LockedTree;
 	readonly manifests: ReadonlyMap<string, LockedManifest>;

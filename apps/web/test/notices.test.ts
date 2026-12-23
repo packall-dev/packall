@@ -11,7 +11,7 @@ const deployment = vi.hoisted(() => {
 	} = { previewChannel: undefined, revision: "", stableUrl: "https://packall.vercel.app/" };
 	return config;
 });
-vi.mock("../src/configs/deployment.config", async (importOriginal) => ({
+vi.mock("../src/configs/deployment", async (importOriginal) => ({
 	...(await importOriginal<object>()),
 	deploymentConfig: deployment,
 }));
@@ -24,9 +24,9 @@ const configured = vi.hoisted(() => ({
 	description: "Configured for the prerender test.",
 	destination: { href: "https://example.test/", label: "Open", isVerified: true },
 }));
-vi.mock("../src/configs/announcement.config", () => ({ announcement: configured }));
+vi.mock("../src/configs/announcement", () => ({ announcement: configured }));
 
-import type { Announcement } from "../src/configs/announcement.config";
+import type { Announcement } from "../src/configs/announcement";
 import { previewDeployment } from "../src/configs/preview-deployment";
 import { AnnouncementNotice, PreviewBanner } from "../src/features/notices";
 import {

@@ -59,11 +59,9 @@ export type Edge<Metadata = unknown> = {
 };
 
 /**
- * A single published version, as the registry describes it.
- *
- * Only what affects what has to be downloaded: the version's edges, its files,
- * and whatever else its ecosystem needs to answer for it. That travels in
- * `metadata`, which the engine never reads.
+ * A single published version, holding only what affects what has to be downloaded: the version's
+ * edges, its files, and whatever else its ecosystem needs to answer for it. That last part travels
+ * in `metadata`, which the engine never reads.
  */
 export type PackageManifest<EdgeMetadata = unknown, PackageMetadata = unknown> = {
 	readonly name: string;
@@ -100,18 +98,14 @@ export type BuildRequirements =
 	/** The file does not say in a form the backend reads, or could not be fetched, and why. */
 	| { readonly _tag: "Unknown"; readonly reason: string };
 
-/** Everything the registry knows about one package. */
 export type Packument<EdgeMetadata = unknown, PackageMetadata = unknown> = {
 	readonly name: string;
-	/** `{ latest: "1.2.3", next: "2.0.0-beta.1" }` */
 	readonly distTags: Readonly<Record<string, string>>;
 	readonly versions: Readonly<Record<string, PackageManifest<EdgeMetadata, PackageMetadata>>>;
 };
 
 export declare namespace Registry {
-	/** The set of operations a registry backend has to provide. */
 	export type Service = {
-		/** Short identifier for the backend, e.g. `"npm"`. */
 		readonly kind: string;
 
 		/**

@@ -11,10 +11,7 @@ import { TaglineSection } from "./tagline-section";
 export function LandingPage() {
 	return (
 		<>
-			{/*
-			 * The reveal class hides its section until the observer says
-			 * otherwise, so a page without JavaScript would be a blank one.
-			 */}
+			{/* Without JavaScript nothing removes the reveal class's hidden state. */}
 			<noscript>
 				<style>{".reveal { opacity: 1; translate: none; filter: none; }"}</style>
 			</noscript>

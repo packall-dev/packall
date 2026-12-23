@@ -4,7 +4,6 @@ import { cn } from "@/ui/lib/utils";
 
 type Props = {
 	className?: string;
-	/** The whole line. Split on spaces, and balanced within the 680px cap. */
 	text: string;
 };
 
@@ -27,9 +26,8 @@ export function Tagline(props: Props) {
 					observer.unobserve(entry.target);
 				}
 			},
-			// Bottom inset of 55%, which puts the trigger line just above the
-			// middle of the viewport rather than at its foot — words light as
-			// they reach where somebody is looking, not as they appear.
+			// Puts the trigger line just above the middle of the viewport, so words light where
+			// somebody is looking.
 			{ rootMargin: "0px 0px -55% 0px", threshold: 0 },
 		);
 
@@ -40,9 +38,7 @@ export function Tagline(props: Props) {
 		};
 	}, []);
 
-	// Keyed by position because a tagline repeats words — "the" twice in one
-	// line is ordinary — and this list is built once and never reordered, so
-	// position is a stable identity here rather than the usual index-key trap.
+	// Keyed by position, because a tagline repeats words and the list is never reordered.
 	const words = text.split(" ").map((word, index) => ({ id: `${String(index)}:${word}`, word }));
 
 	return (
@@ -54,8 +50,7 @@ export function Tagline(props: Props) {
 			)}
 		>
 			{words.map((entry) => (
-				// Muted and lit colours are `.tagline-word` in `app.css`: the muted one
-				// is the ink at a fraction of its strength, computed per theme.
+				// `.tagline-word` in `app.css` sets the muted and lit colours.
 				<span key={entry.id} data-word className={"tagline-word"} data-lit={"false"}>
 					{`${entry.word} `}
 				</span>

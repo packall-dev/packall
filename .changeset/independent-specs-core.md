@@ -2,5 +2,5 @@
 "@packall/core": minor
 ---
 
-`LockedResolveOptions` gains `specs`. `resolveLocked`, `planLocked` and `bundleLocked` resolve them
-beside the lockfile's graph and merge the two by package key.
+`resolveLocked`, `planLocked` and `bundleLocked` accept `specs` to resolve beside a lockfile.
+`planWithLocks` combines one lockfile for each ecosystem with fresh specs in one plan.

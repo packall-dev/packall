@@ -1,4 +1,5 @@
-import { createZip, type Entry, type Reply } from "./zip";
+import { createZip } from "./zip";
+import type { Entry, Reply } from "./zip";
 
 const send = (reply: Reply, transfer: Array<Transferable> = []) => {
 	// WorkerGlobalScope.postMessage has no target origin; the window-only lint rule cannot distinguish it.

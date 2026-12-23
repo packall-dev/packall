@@ -37,7 +37,7 @@ export const createFilePicks = () => {
 			settledByName.set(attachmentPath(name), count);
 		},
 
-		// Read in the page. There is no upload, and no request is made.
+		// Read in the page, without an upload or a request.
 		read: async (picked: ReadonlyArray<Readable>): Promise<ReadonlyArray<AttachedFile>> => {
 			count += 1;
 			const pick = count;

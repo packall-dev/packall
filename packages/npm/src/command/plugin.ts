@@ -27,11 +27,9 @@ export const npmDescriptors = {
 		type: { _tag: "Boolean", default: true },
 		ecosystem: id,
 	},
-	// The second sentence is not pedantry: `npm run packall` exports
-	// `npm_config_registry`, so a run from inside a package script silently uses
-	// the package manager's registry rather than the file named right here. That
-	// surfaces as "not found on registry.npmjs.org" with a correct-looking
-	// .npmrc, and it is worth a line of `--help` to save the investigation.
+	// `npm run packall` exports `npm_config_registry`, so a run from inside a package script uses
+	// the package manager's registry rather than the file named here. That reads as "not found on
+	// registry.npmjs.org" beside a correct `.npmrc`, so `--help` says it.
 	npmrc: {
 		name: "npmrc",
 		metavar: "PATH",

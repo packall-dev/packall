@@ -1,10 +1,3 @@
-/**
- * End-to-end bundling, against a real file system and a fake registry.
- *
- * These tests are the ones that would have caught the original tool's worst
- * behaviours: leaving debris in the working directory, hanging on a dead
- * network, and producing a bundle whose contents nobody can audit.
- */
 import { createHash } from "node:crypto";
 import {
 	existsSync,
@@ -46,19 +39,16 @@ import { prepareFileBundle } from "../src/file-bundle.js";
 import type { BundleManifest } from "../src/manifest.js";
 import { buildManifest, serializeManifest } from "../src/manifest.js";
 import { layerArchiver } from "../src/node/index.js";
-import { defaultBundleOptions, type BundleOptions } from "../src/options.js";
+import { defaultBundleOptions } from "../src/options.js";
+import type { BundleOptions } from "../src/options.js";
 import * as Progress from "../src/progress.js";
-import { layerRegistries, Registry, type Registries, type PackageDist } from "../src/registry.js";
+import { layerRegistries, Registry } from "../src/registry.js";
+import type { Registries, PackageDist } from "../src/registry.js";
 import type { Resolution } from "../src/resolve.js";
 import { defined } from "./defined.js";
 import { FakeEcosystem, fakeEcosystems, fakeEcosystemsWith, parseSpec } from "./fake-ecosystem.js";
-import {
-	layerFakeRegistry,
-	layerServing,
-	makeFakeRegistry,
-	type Catalog,
-	type FakeRegistryOptions,
-} from "./fake-registry.js";
+import { layerFakeRegistry, layerServing, makeFakeRegistry } from "./fake-registry.js";
+import type { Catalog, FakeRegistryOptions } from "./fake-registry.js";
 import { lockedTree } from "./locked-tree.js";
 import { readTar } from "./read-tar.js";
 
@@ -134,8 +124,7 @@ const bundleWithRegistries = (
 		toolVersion: "test",
 		...overrides,
 	};
-	// No cast on the way out: if a service is missing, that has to be a compile
-	// error here rather than a failure at run time.
+	// No cast, so a missing service fails to compile.
 	const parsed = specs.map((raw) => Result.getOrThrow(parseRouted(raw, options.ecosystems)));
 	return bundle(parsed, options).pipe(Effect.provide(bundleStorage(registries, progress)));
 };
@@ -167,10 +156,8 @@ const runBundle = (
 ): Promise<BundleResult> =>
 	Effect.runPromise(bundleEffect(specs, overrides, registryOptions, registryCatalog));
 
-/** Staging directories this test's runs have left behind. */
 const stagingEntries = (): ReadonlyArray<string> => readdirSync(stagingRoot);
 
-/** Entry names inside a tarball. */
 const entriesOf = async (tarballPath: string): Promise<Array<string>> =>
 	(await readTar(tarballPath)).map((entry) => entry.path).toSorted();
 
@@ -256,13 +243,9 @@ describe("bundle — per-spec layout (the default)", () => {
 		);
 	});
 
-	// A root is a *spec*, and several specs can name one package: `app`,
-	// `app@latest` and `app@1.0.0` are three ways of asking for the same thing,
-	// and after resolution they are indistinguishable. Each used to get its own
-	// archive — the same bytes, under the same file name, written over each
-	// other — so the run reported three artifacts for one file on disk, and the
-	// duplication ratio that decides whether to ask about the layout counted
-	// them, which had the tool offering to deduplicate its own duplication.
+	// `app`, `app@latest` and `app@1.0.0` resolve to one package. Separate archives would hold the
+	// same bytes under one file name and inflate the duplication ratio that decides whether to ask
+	// about the layout.
 	it("writes one tarball when several specs resolve to the same version", async () => {
 		const result = await runBundle(["app@1.0.0", "app@^1.0.0", "app@~1.0.0"]);
 		expect(result.artifacts).toHaveLength(1);
@@ -278,8 +261,7 @@ describe("bundle — per-spec layout (the default)", () => {
 	});
 
 	it("counts the deduplicated archives in the plan summary", async () => {
-		// What `chooseLayout` reads. Counting both roots here reported 2×
-		// duplication for a bundle holding one copy of everything.
+		// `chooseLayout` reads this ratio.
 		const resolution = await Effect.runPromise(
 			plan([parseSpec("app@1.0.0"), parseSpec("app@^1.0.0")], {
 				...defaultBundleOptions,
@@ -293,7 +275,6 @@ describe("bundle — per-spec layout (the default)", () => {
 		expect(summary.perSpecEntries).toBe(summary.uniquePackages);
 	});
 
-	// Shared dependencies repeat across archives, but must only be fetched once.
 	it("downloads a shared dependency exactly once across archives", async () => {
 		const result = await runBundle(["app@1.0.0", "other@1.0.0"]);
 		expect(result.artifacts).toHaveLength(2);
@@ -373,21 +354,16 @@ describe("bundle — specs beside a lockfile", () => {
 	});
 });
 
-// A scoped package is a top-level entry beginning with `@`, and in a tar file
-// list a leading `@` means "splice in the entries of that archive". Nothing in
-// the suite packed a scoped package, so the bundler shipped unable to bundle
-// most of the registry — including every native binding, which is exactly what
-// somebody is bundling when they reach for this tool.
+// A scoped package is a top-level entry beginning with `@`, and in a tar file list a leading `@`
+// means "splice in the entries of that archive".
 describe("bundle — scoped packages", () => {
 	const scopedCatalog: Catalog = {
 		"@scope/thing": { "1.0.0": { dependencies: { util: "1.0.0" } } },
-		// An unscoped package whose name is what `@scope` becomes once the `@` is
-		// stripped. Its presence is the difference between the two failure modes.
+		// An unscoped package whose name is what `@scope` becomes without its `@`.
 		scope: { "1.0.0": {} },
 		util: { "1.0.0": {} },
 	};
 
-	// Previously: ENOENT for `scope`, a path that exists nowhere in the tree.
 	it("packs a scoped root into a per-spec archive", async () => {
 		const result = await runBundle(["@scope/thing@1.0.0"], {}, {}, scopedCatalog);
 		const entries = await entriesOf(defined(result.artifacts[0]).path);
@@ -395,9 +371,8 @@ describe("bundle — scoped packages", () => {
 		expect(entries).toContain("util/util-1.0.0.tgz");
 	});
 
-	// Previously: no error at all. `@scope` was stripped to `scope`, the unscoped
-	// package absorbed it, and the scoped tarball was silently absent from an
-	// archive that reported success.
+	// If `@scope` lost its `@`, the unscoped package would absorb it and the scoped tarball would
+	// be missing from an archive that reported success.
 	it("keeps a scoped package when an unscoped one could absorb its name", async () => {
 		const result = await runBundle(
 			["@scope/thing@1.0.0", "scope@1.0.0"],
@@ -410,13 +385,9 @@ describe("bundle — scoped packages", () => {
 		expect(entries).toContain("scope/scope-1.0.0.tgz");
 	});
 
-	// A scope survives into the archive's *file name*, and this is why. Flattened
-	// to `something-somewhat`, a scoped package and an unscoped one wanted the
-	// same file: two different packages, one path, the second landing on the
-	// first, and a run reporting two artifacts for whichever survived. A bundle
-	// short a package, reported as complete, is the failure this tool exists to
-	// prevent — so an unscoped name, which may never begin with `@`, can no
-	// longer be spelled by a scoped one.
+	// Flattened to `something-somewhat`, a scoped and an unscoped package would want the same file,
+	// and the second would replace the first. An unscoped name may not begin with `@`, so keeping
+	// the scope's `@` prevents that.
 	describe("a scoped root beside the unscoped name flattening would produce", () => {
 		const lookalikeCatalog: Catalog = {
 			"@something/somewhat": { "1.0.0": {} },
@@ -441,8 +412,6 @@ describe("bundle — scoped packages", () => {
 			]);
 		});
 
-		// Reported and on disk have to agree. They did not before: two artifacts
-		// were reported for one file, which is the shape of the bug.
 		it("puts as many files on disk as it reports", async () => {
 			const result = await runBundle(
 				["@something/somewhat@1.0.0", "something-somewhat@1.0.0"],
@@ -465,9 +434,8 @@ describe("bundle — scoped packages", () => {
 		});
 	});
 
-	// Keeping the `@` rules out the collision that matters, not every collision:
-	// `@a/b-c` and `@a-b/c` both flatten to `@a-b-c`. Pathological rather than
-	// plausible — but silent if unguarded, which is the part that is not allowed.
+	// Keeping the `@` does not rule out every collision: `@a/b-c` and `@a-b/c` both flatten to
+	// `@a-b-c`.
 	describe("when two packages still want one archive name", () => {
 		const collidingCatalog: Catalog = {
 			"@a/b-c": { "1.0.0": {} },
@@ -491,8 +459,8 @@ describe("bundle — scoped packages", () => {
 			);
 		});
 
-		// `--force` is permission to replace what was already in the directory,
-		// not to let one run overwrite itself.
+		// `--force` replaces what was already in the directory. It does not let a run overwrite
+		// itself.
 		it("refuses under --force too", async () => {
 			const failure = await Effect.runPromise(
 				bundleEffect(
@@ -506,7 +474,6 @@ describe("bundle — scoped packages", () => {
 			expect(failure).toBeInstanceOf(OutputError);
 		});
 
-		// Nothing is fetched before the refusal: the check runs on the plan.
 		it("refuses before anything is downloaded", async () => {
 			await Effect.runPromise(
 				bundleEffect(["@a/b-c@1.0.0", "@a-b/c@1.0.0"], {}, {}, collidingCatalog).pipe(
@@ -517,9 +484,7 @@ describe("bundle — scoped packages", () => {
 			expect(readdirSync(workDir)).not.toContain("out");
 		});
 
-		// The layout the error recommends has to actually work, or the advice is
-		// worse than none: `single` stores packages at their real paths, scope
-		// intact, so there is nothing to collide.
+		// `single` stores packages at their real paths, scope intact, so nothing collides.
 		it("packs both under the layout it recommends", async () => {
 			const result = await runBundle(
 				["@a/b-c@1.0.0", "@a-b/c@1.0.0"],
@@ -570,8 +535,8 @@ describe("bundle — dir layout", () => {
 });
 
 /**
- * One directory, every tarball in it, nothing nested — for tooling that
- * globs `*.tgz` rather than walking a registry tree.
+ * Every tarball in one directory, for tooling that globs `*.tgz` rather than walking a registry
+ * tree.
  */
 describe("bundle — flat layout", () => {
 	it("keeps only planned metadata when given a per-spec skip list", async () => {
@@ -608,16 +573,13 @@ describe("bundle — flat layout", () => {
 	});
 
 	/**
-	 * `dir` reports its tree as one artifact because the paths are what make it
-	 * importable. Flat has no paths to preserve and every file publishes on its
-	 * own, so one artifact per tarball is what the directory actually holds —
-	 * reporting "1 artifact" over 56 files contradicted the run's own output.
+	 * `dir` reports its tree as one artifact because its paths make it importable. In `flat` every
+	 * file publishes on its own, so each is an artifact.
 	 */
 	it("reports one artifact per file, not one for the directory", async () => {
 		const result = await runBundle(["app@1.0.0"], { layout: "flat" });
 
-		// Three tarballs, plus the manifest and the import guide — every loose
-		// file the run wrote, so the count matches what `ls` shows.
+		// Three tarballs, the manifest and the import guide.
 		expect(
 			result.artifacts.map((artifact) => artifact.path.split(/[/\\]/).pop()).toSorted(),
 		).toEqual([
@@ -638,7 +600,6 @@ describe("bundle — flat layout", () => {
 		expect(byKind("directory")).toHaveLength(0);
 	});
 
-	// Every artifact names a file that is actually there, and carries its size.
 	it("reports paths that exist, with their own byte counts", async () => {
 		const result = await runBundle(["app@1.0.0"], { layout: "flat" });
 
@@ -661,11 +622,8 @@ describe("bundle — flat layout", () => {
 	});
 
 	/**
-	 * Flattening to the registry file name would drop the scope, so
-	 * `@types/node` and `node` would both be `node-20.0.0.tgz` — two packages,
-	 * one file, the second landing on the first. A bundle short a package and
-	 * reported as complete is the one failure this tool exists to prevent, so
-	 * the scope is kept.
+	 * The registry file name drops the scope, so `@types/node` and `node` would both be
+	 * `node-20.0.0.tgz`.
 	 */
 	it("keeps a scoped package and the unscoped one that shares its bare name", async () => {
 		const lookalikeCatalog: Catalog = {
@@ -686,10 +644,8 @@ describe("bundle — flat layout", () => {
 		expect(written).not.toContain("node-20.0.0.tgz");
 	});
 
-	// Keeping the scope rules out the collision that matters, not every
-	// collision: `@a/b-c` and `@a-b/c` both flatten to `@a-b-c`. Silent if
-	// unguarded, which is the part that is not allowed — and unlike per-spec,
-	// here it is two *packages* rather than two archives.
+	// `@a/b-c` and `@a-b/c` both flatten to `@a-b-c`. Unlike `per-spec`, these are two packages
+	// rather than two archives.
 	it("refuses when two packages still want one file name, and names both", async () => {
 		const collidingCatalog: Catalog = {
 			"@a/b-c": { "1.0.0": {} },
@@ -870,9 +826,9 @@ describe("bundle — two ecosystems", () => {
 			.toEqual(flat);
 		expect
 			.soft(
-				result.artifacts
-					.filter((artifact) => artifact.packageCount === 1)
-					.map((artifact) => artifact.path),
+				result.artifacts.flatMap((artifact) =>
+					artifact.packageCount === 1 ? artifact.path : [],
+				),
 			)
 			.toEqual(flat.map((file) => join(workDir, "out", ...file.split("/"))));
 		expect.soft(result.artifacts.every((artifact) => existsSync(artifact.path))).toBe(true);
@@ -1612,8 +1568,6 @@ describe("bundle — the working directory is never touched", () => {
 		expect(stagingEntries()).toEqual([]);
 	});
 
-	// The original tool's worst habit: crashing mid-run and leaving a partial
-	// tree behind in whatever directory you happened to be standing in.
 	it("removes its staging directory when the run fails", async () => {
 		await expect(
 			runBundle(["bad@1.0.0"], {}, {}, { bad: { "1.0.0": { corruptIntegrity: true } } }),
@@ -1621,12 +1575,9 @@ describe("bundle — the working directory is never touched", () => {
 		expect(stagingEntries()).toEqual([]);
 	});
 
-	// This is the Ctrl-C path. `NodeRuntime.runMain` turns SIGINT into exactly
-	// this — an interrupt of the main fiber — so asserting on the interrupt
-	// covers the half of it that is our code. The signal delivery itself belongs
-	// to the runtime, and cannot be tested from a spawned child on Windows:
-	// `child.kill("SIGINT")` there maps to `TerminateProcess`, which runs no
-	// handler at all.
+	// `NodeRuntime.runMain` turns SIGINT into an interrupt of the main fiber. A spawned child
+	// cannot test the signal on Windows, where `child.kill("SIGINT")` maps to `TerminateProcess`
+	// and runs no handler.
 	it("removes its staging directory when the run is interrupted mid-download", async () => {
 		await Effect.runPromise(
 			Effect.gen(function* () {
@@ -2116,9 +2067,8 @@ describe("bundle — output directory safety", () => {
 		expect(result.artifacts).toHaveLength(1);
 	});
 
-	// An output directory accumulating bundles is the normal way to use this.
-	// Guarding on "the directory has entries" made --out single-use, and made
-	// the default of "." unusable in any directory that was not empty.
+	// Checking for a nonempty directory instead would make `--out` single-use, and its default of
+	// `.` unusable in most directories.
 	it("adds a new bundle to a directory that already holds a different one", async () => {
 		await runBundle(["app@1.0.0"]);
 		const result = await runBundle(["other@1.0.0"]);
@@ -2133,13 +2083,12 @@ describe("bundle — output directory safety", () => {
 		await expect(runBundle(["app@1.0.0", "other@1.0.0"])).rejects.toThrow(/app@1\.0\.0\.tgz/);
 	});
 
-	// What `--force prompt` produces when the answer is "keep the existing one":
-	// that artifact is never built, and the rest of the run proceeds.
+	// `--force prompt`, answered "keep the existing one": that artifact is never built, and the
+	// rest of the run proceeds.
 	it("leaves a skipped output alone and still writes the others", async () => {
 		const first = await runBundle(["app@1.0.0"]);
 		const kept = defined(first.artifacts[0]).path;
-		// Overwrite it with something recognisable, so "untouched" is verifiable
-		// rather than merely "a file of the same size is still there".
+		// Recognisable content, so the test can tell "untouched" from "a file of the same size".
 		writeFileSync(kept, "not a tarball");
 
 		const result = await runBundle(["app@1.0.0", "other@1.0.0"], {
@@ -2414,7 +2363,6 @@ describe("bundle — dry run", () => {
 });
 
 describe("bundle — an unreachable registry", () => {
-	// The failure that used to be an indefinite hang.
 	it("fails fast at preflight", async () => {
 		await expect(runBundle(["app@1.0.0"], {}, { preflightFails: true })).rejects.toThrow(
 			/Cannot reach registry/,

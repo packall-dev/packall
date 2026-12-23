@@ -18,7 +18,6 @@ const digestAlgorithmByName = {
 	sha1: Digest.sha1,
 } as const satisfies Record<string, Digest.Algorithm>;
 
-/** An algorithm this module can verify against. */
 export type IntegrityAlgorithm = keyof typeof digestAlgorithmByName;
 
 const isSupported = (algorithm: string): algorithm is IntegrityAlgorithm =>
@@ -27,7 +26,6 @@ const isSupported = (algorithm: string): algorithm is IntegrityAlgorithm =>
 export const hasSupportedHash = (hashes: ReadonlyArray<DistHash>): boolean =>
 	hashes.some(({ algorithm }) => isSupported(algorithm));
 
-/** Computes the base64 digest of some bytes under one algorithm. */
 export const digestOf = (
 	data: Uint8Array,
 	algorithm: IntegrityAlgorithm,
@@ -36,29 +34,21 @@ export const digestOf = (
 		Effect.map(digest.digest(digestAlgorithmByName[algorithm], data), Base64.encode),
 	);
 
-/** Computes the lower-case hex digest of some bytes under one algorithm. */
 export const hexDigestOf = (
 	data: Uint8Array,
 	algorithm: IntegrityAlgorithm,
 ): Effect.Effect<string, never, Digest.Digest> =>
 	Digest.Digest.use((digest) => digest.digestHex(digestAlgorithmByName[algorithm], data));
 
-/** Result of checking a download. */
 export type VerificationResult =
-	/** Verified against at least one checksum. */
 	| { readonly _tag: "Verified"; readonly using: string }
 	/** The registry advertised no checksum we could use. */
 	| { readonly _tag: "Unverifiable"; readonly reason: string }
-	/** A checksum was present and did not match. */
 	| { readonly _tag: "Mismatch"; readonly expected: string; readonly actual: string };
 
 /**
- * Constant-time comparison of two digest strings.
- *
- * Written by hand rather than with `node:crypto`'s `timingSafeEqual`, which
- * needs `Buffer` and would pin this module to Node. Both digests here are
- * public knowledge, so the timing property is close to theatre — but it costs
- * four lines, and the alternative is explaining in a review why it was dropped.
+ * Constant-time comparison of two digest strings. Written by hand because `node:crypto`'s
+ * `timingSafeEqual` needs `Buffer`, which would pin this module to Node.
  */
 const digestsEqual = (a: string, b: string): boolean => {
 	if (a.length !== b.length) return false;
@@ -91,11 +81,11 @@ const strongest = (
 /**
  * Checks bytes against the checksums a registry published for them.
  *
- * Only the strongest hash is computed, so a mismatch is reported against the
- * best one present. A hex digest matches in either case, and a base64 one
- * exactly. No hash, or none under an algorithm this module computes, is
- * reported as `Unverifiable` rather than silently treated as a pass — the
- * caller decides whether to tolerate it.
+ * Only the strongest hash is computed, so a mismatch is reported against the best one present. A
+ * hex digest matches in either case, and a base64 one exactly.
+ *
+ * No hash, or none under an algorithm this module computes, is reported as `Unverifiable` rather
+ * than treated as a pass, and the caller decides whether to tolerate it.
  */
 export const verify = (
 	data: Uint8Array,

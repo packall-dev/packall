@@ -48,8 +48,8 @@ function BlogIndex() {
 						>
 							<Link
 								className={"hover:underline"}
-								params={{ slug: post.slug }}
 								to={"/blog/$slug"}
+								params={{ slug: post.slug }}
 							>
 								{post.title}
 							</Link>

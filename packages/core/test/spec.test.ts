@@ -61,7 +61,6 @@ describe("ecosystem prefixes", () => {
 		expect(spec.raw).toBe("other:@scope/thing@^7");
 	});
 
-	// Bare means the default, so naming the default is the same spec.
 	it("reads a prefix naming the default ecosystem as no prefix at all", () => {
 		const { ecosystems } = twoEcosystems();
 		const { raw: _prefixed, ...prefixed } = parse("main:react@19.x", ecosystems);
@@ -78,8 +77,6 @@ describe("ecosystem prefixes", () => {
 		});
 	});
 
-	// The text before the colon has to be the id itself, and what follows it
-	// reaches the parser exactly as given.
 	it("leaves whitespace on either side of a prefix where it is", () => {
 		const { main, other, ecosystems } = twoEcosystems();
 		expect(parseSpec(" other:react", ecosystems)._tag).toBe("Failure");
@@ -95,8 +92,7 @@ describe("ecosystem prefixes", () => {
 		expect(parse("  react  ", ecosystems).raw).toBe("  react  ");
 	});
 
-	// Dependency protocols, URLs and ids the run does not have are not
-	// prefixes. The default parser gets them whole.
+	// The default parser gets these whole.
 	it.each([
 		"workspace:*",
 		"file:../local",

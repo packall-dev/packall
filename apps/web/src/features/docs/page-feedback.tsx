@@ -45,16 +45,16 @@ export function PageFeedback(props: Props) {
 					<span className={"me-1"}>Was this page helpful?</span>
 					<button
 						aria-label={"Yes"}
-						className={`${linkClassName} rounded-md p-1`}
 						type={"button"}
+						className={`${linkClassName} rounded-md p-1`}
 						onClick={(event) => answer(event, Opinion.Helpful)}
 					>
 						<ThumbsUp aria-hidden className={"size-4"} />
 					</button>
 					<button
 						aria-label={"No"}
-						className={`${linkClassName} rounded-md p-1`}
 						type={"button"}
+						className={`${linkClassName} rounded-md p-1`}
 						onClick={(event) => answer(event, Opinion.NotHelpful)}
 					>
 						<ThumbsDown aria-hidden className={"size-4"} />
@@ -71,10 +71,10 @@ export function PageFeedback(props: Props) {
 				</p>
 			)}
 			<a
-				className={linkClassName}
-				href={newIssueUrl({ template: "docs", title: `Docs: ${title}` })}
 				rel={"noreferrer"}
 				target={"_blank"}
+				className={linkClassName}
+				href={newIssueUrl({ template: "docs", title: `Docs: ${title}` })}
 			>
 				<MessageSquareText aria-hidden className={"size-4"} />
 				Feedback

@@ -11,7 +11,7 @@ const config = vi.hoisted(() => ({
 	tag: "next",
 	scriptSrc: "https://cloud.umami.is/script.js",
 }));
-vi.mock("../src/configs/analytics.config", () => ({ analyticsConfig: config }));
+vi.mock("../src/configs/analytics", () => ({ analyticsConfig: config }));
 
 import { analyticsDeployment } from "../src/configs/analytics-deployment";
 import { track } from "../src/lib/analytics/track";

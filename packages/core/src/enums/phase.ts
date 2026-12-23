@@ -1,6 +1,6 @@
 import type { ValueOf } from "../types/value-of.js";
 
-/** The phases a bundle run moves through, in order. */
+/** In the order a run moves through them. */
 export const Phase = {
 	Preflight: "preflight",
 	Resolve: "resolve",

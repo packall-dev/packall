@@ -1,17 +1,9 @@
-/**
- * Stops the walk at a depth no honest cause chain reaches.
- *
- * Cycles are the real concern — `cause` is an ordinary property and nothing
- * stops it pointing back up the chain.
- */
+/** `cause` can point back up its own chain, so the walk needs a limit. */
 const MAX_DEPTH = 8;
 
 /**
- * Describes a transport failure as its innermost cause does.
- *
- * The code and the message together where both exist, because neither is
- * sufficient alone: `ENOTFOUND` does not say which host, and "unable to get
- * local issuer certificate" is not what anybody types into a search box.
+ * Describes a transport failure as its innermost cause does, with the code and the message where
+ * both exist: `ENOTFOUND` names no host, and a message alone is hard to search for.
  */
 export const describeTransport = (cause: unknown): string => {
 	const root = rootCause(cause);
@@ -25,12 +17,8 @@ export const describeTransport = (cause: unknown): string => {
 };
 
 /**
- * Advice that fits the failure, where the failure says enough to earn some.
- *
- * `undefined` leaves the general network/VPN/proxy line in place. A certificate
- * rejection is the one case worth splitting out: the generic advice is actively
- * misleading there — the network is fine, and no amount of looking at the VPN
- * will show otherwise.
+ * Advice that fits the failure. `undefined` leaves the general network, VPN and proxy line in
+ * place, which would mislead for a rejected certificate.
  */
 export const transportHint = (detail: string): string | undefined => {
 	if (!isCertificateFailure(detail)) return undefined;
@@ -42,29 +30,17 @@ export const transportHint = (detail: string): string | undefined => {
 	].join("\n  ");
 };
 
-/**
- * Whether a description names a TLS trust failure.
- *
- * Matched on the uppercase error codes rather than on prose: "certificate"
- * appears in plenty of messages that are not this, and the codes do not appear
- * in any that are not.
- */
+/** Matched on the error codes, because "certificate" also appears in unrelated messages. */
 const isCertificateFailure = (detail: string): boolean =>
 	/\b(?:[A-Z0-9_]*CERT[A-Z0-9_]*|ERR_TLS[A-Z0-9_]*|ERR_SSL[A-Z0-9_]*)\b/.test(detail);
 
 /**
- * The innermost cause, which is the one that knows something.
+ * The innermost cause. The outermost message is `Transport error (GET https://…)`, and the useful
+ * fact, such as `ENOTFOUND` or `UNABLE_TO_GET_ISSUER_CERT_LOCALLY`, sits one or more `cause` links
+ * down.
  *
- * The outermost message is `Transport error (GET https://…)`, which is true and
- * worth nothing: every fact that would end the investigation — `ENOTFOUND`,
- * `ECONNREFUSED`, `UNABLE_TO_GET_ISSUER_CERT_LOCALLY` — is one or more `cause`
- * links down. Reporting the outer one sends the reader to look at a network
- * that is working fine.
- *
- * `AggregateError` is followed as well as `cause`: a host that resolves to
- * several addresses fails once per address, and undici hands back the
- * collection. The first entry is representative — they are the same failure
- * against different addresses.
+ * `AggregateError` is followed too: undici returns one when a host resolves to several addresses
+ * and each fails. The first entry is representative.
  */
 const rootCause = (cause: unknown): unknown => {
 	let current = cause;
@@ -81,14 +57,12 @@ const rootCause = (cause: unknown): unknown => {
 	return current;
 };
 
-/** The first error inside an `AggregateError`, if that is what this is. */
 const firstAggregated = (error: Error): unknown => {
 	if (!("errors" in error)) return undefined;
 	const errors = error.errors;
 	return Array.isArray(errors) ? errors[0] : undefined;
 };
 
-/** A `code` property, if the value carries a usable one. */
 const errorCode = (value: unknown): string | undefined => {
 	if (typeof value !== "object" || value === null || !("code" in value)) return undefined;
 	const code = value.code;

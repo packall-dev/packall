@@ -10,16 +10,11 @@ import { connectTimeoutFor, TransportFailureVisibility } from "@packall/core";
 import { Transport } from "@packall/plugin";
 
 /**
- * `connect` is where TLS trust has to land.
- *
- * undici verifies against Node's default roots and offers no way to say
- * otherwise per request — the dispatcher is the only place that decision can be
- * made, which is why the whole `.npmrc` reaches this far down. Without it,
- * `strict-ssl=false` and `cafile` are read, understood, and then ignored, and a
- * registry behind an internal CA fails a handshake that npm completes.
- *
- * An explicit `ca` replaces Node's defaults. Include the roots Node exposes
- * when adding custom CAs and leave implicit trust settings alone otherwise.
+ * undici takes TLS trust only through the dispatcher, so the `.npmrc` settings have to reach
+ * `connect`. Without them, `strict-ssl=false` and `cafile` are read and then ignored, and a
+ * registry behind an internal CA fails its handshake.
+ * An explicit `ca` replaces Node's defaults. Include the roots Node exposes when adding custom CAs
+ * and leave implicit trust settings alone otherwise.
  */
 const layerFor = ({
 	requestTimeoutMs,
@@ -33,13 +28,10 @@ const layerFor = ({
 						() =>
 							new Undici.Agent({
 								connect: {
-									// Interrupting an Effect does not close a socket
-									// still mid-handshake, and undici's own connect
-									// timeout is 10s. Against a blackholed host the
-									// run prints "registry unreachable" on schedule
-									// and then sits there, because the pending socket
-									// keeps Node's event loop alive — which is
-									// indistinguishable from a hang.
+									// Interrupting an Effect does not close a socket still
+									// mid-handshake, and undici's own connect timeout is 10s. A
+									// pending socket to an unreachable host keeps Node's event loop
+									// alive after the run has printed its error.
 									timeout: connectTimeoutFor(requestTimeoutMs),
 									rejectUnauthorized: tls.rejectUnauthorized,
 									...(tls.ca.length > 0
@@ -54,7 +46,6 @@ const layerFor = ({
 		),
 	);
 
-/** The undici-backed HTTP backend. */
 export const layerTransport: Layer.Layer<Transport> = Layer.succeed(Transport)({
 	layerFor,
 	canProbeRoot: true,

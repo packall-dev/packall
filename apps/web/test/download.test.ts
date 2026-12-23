@@ -1,22 +1,16 @@
 /**
- * `download`, and the one thing it grew when the panel became a tree.
+ * A browser saves files and not folders, so a folder leaves the page as an archive, which `--zip`
+ * names. A directory without `--zip` is an error.
  *
- * A browser saves files, not folders, so a folder can only leave the page as an
- * archive — and `--zip` is the flag that says an archive is being made and what
- * it is called. That is the whole rule: with a name, a directory is every file
- * under it; without one, naming a directory is still an error rather than a
- * guess at a file name nobody asked for.
- *
- * Through a real `Bash`, because the arguments this command sees are the ones a
- * shell produced — quoting, globbing and tilde expansion all happen before it
- * is called, and a test that hands it an array has tested a different function.
+ * The tests run a real `Bash`, because the shell quotes, globs and expands `~` before the command
+ * sees its arguments.
  */
 import { Bash } from "just-bash/browser";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { shellCommands } from "../src/features/runner/shell/commands";
 
-vi.mock("../src/configs/analytics.config", () => ({ analyticsConfig: { enabled: true } }));
+vi.mock("../src/configs/analytics", () => ({ analyticsConfig: { enabled: true } }));
 
 const HOME = "/home/user";
 
@@ -44,7 +38,6 @@ const shellWith = (files: Record<string, string>) => {
 	};
 };
 
-/** The events a command counts, through a stand-in for the tracker. */
 const counting = () => {
 	const events: Array<unknown> = [];
 	vi.stubGlobal("umami", {
@@ -53,7 +46,6 @@ const counting = () => {
 	return events;
 };
 
-/** The stored entries of a ZIP, by the path each one carries. */
 const entriesOf = (zip: Uint8Array): ReadonlyMap<string, string> => {
 	const decoder = new TextDecoder();
 	const entries = new Map<string, string>();
@@ -109,8 +101,7 @@ describe("download", () => {
 		]);
 	});
 
-	// Naming a folder and something inside it is a reasonable thing to type;
-	// two entries for one file is not a reasonable thing to put in a ZIP.
+	// Naming a folder and a file inside it must not store the file twice.
 	it("stores a file named twice only once", async () => {
 		const shell = shellWith(bundle);
 

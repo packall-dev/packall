@@ -17,18 +17,13 @@ type Case = {
 };
 
 /**
- * One way in, which every layout then has to answer for.
- *
- * Each of these decides *which* packages a run holds; a layout decides what
- * they are called and how they are grouped. The two meet — how many archives
- * `--all-versions` produces, and under what names, is a property of both — so
- * the table is their cross product rather than a list of each.
+ * Each case decides which packages a run holds. A layout decides what they are called and how they
+ * are grouped, so the table crosses the two.
  */
 const inputs: ReadonlyArray<Case> = [
 	{ name: "unscoped", args: ["react@18.2.0"] },
 	{ name: "scoped", args: ["@types/react@18.2.0"] },
-	// The scope is dropped from a registry file name and kept in a flat one,
-	// which is the only thing standing between these two on disk.
+	// The scope is dropped from a registry file name and kept in a flat one.
 	{ name: "scoped-beside-unscoped", args: ["@types/react@18.2.0", "react@18.2.0"] },
 	{ name: "lockfile", args: ["--file", join(PROJECT_DIR, "package.json")] },
 	{ name: "platform-linux", args: ["esbuild@0.23.0", "--platform", "linux-x64"] },
@@ -59,10 +54,8 @@ const inputs: ReadonlyArray<Case> = [
 ];
 
 /**
- * What the npm flow produces, held still.
- *
- * Every spec is an exact pin or an exact range and every answer comes from a
- * recorded packument, so a case's output is a function of the code alone.
+ * Every spec is an exact pin or an exact range, answered from a recorded packument, so a case's
+ * output depends on the code alone.
  */
 export const cases: ReadonlyArray<Case> = [
 	...inputs.flatMap((input) =>
@@ -72,12 +65,12 @@ export const cases: ReadonlyArray<Case> = [
 		})),
 	),
 
-	// `--json` is a second surface over the same runs, and it carries fields the
-	// printed summary does not: the artifact list, the totals, the closure sizes.
+	// `--json` carries fields the printed summary does not: the artifact list, the totals, the
+	// closure sizes.
 	...inputs.map((input) => ({ name: `json-${input.name}`, args: [...input.args, "--json"] })),
 
-	// One `--json` run in a layout whose artifacts are loose files rather than an
-	// archive, because that is where the artifact list has a different shape.
+	// `flat` artifacts are loose files rather than an archive, so its artifact list has a different
+	// shape.
 	{ name: "json-unscoped-flat", args: ["react@18.2.0", "--layout", "flat", "--json"] },
 
 	// A dev root is recorded as a root like any other, so the run without it is

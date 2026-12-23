@@ -16,7 +16,6 @@ import { preflightTimeoutFor } from "../src/timeouts.js";
 import { defined } from "./defined.js";
 
 describe("encodePackageName", () => {
-	// The registry addresses scoped packages with an encoded slash.
 	it("encodes the slash in a scoped name", () => {
 		expect(encodePackageName("@babel/core")).toBe("@babel%2fcore");
 	});
@@ -27,24 +26,18 @@ describe("encodePackageName", () => {
 });
 
 describe("preflightTimeoutFor", () => {
-	// Raising `--timeout` for a slow link must not turn a missing network into a
-	// long wait: the ceiling on waiting for a network that may not be there is
-	// its own thing.
+	// Raising `--timeout` for a slow link must not lengthen the wait for an unreachable network.
 	it("caps a generous request timeout at the network ceiling", () => {
 		expect(preflightTimeoutFor({}, 30_000)).toBe(10_000);
 	});
 
-	// One deadline, not a family of them. The whole run — preflight, connect and
-	// a request — is bounded by the number in `--help`, so the progress line can
-	// count towards it and mean it.
+	// One number bounds the preflight, the connection and a request, so the progress line can count
+	// towards it.
 	it("matches the default request timeout exactly", () => {
 		expect(preflightTimeoutFor({}, 10_000)).toBe(10_000);
 	});
 
-	// Regression: `--timeout 3000` used to still report "no response within
-	// 8000ms", because the flag reached the request timeout but never the
-	// preflight. The flag exists precisely to bound how long a dead registry
-	// can stall the run, and preflight is the first thing it has to bound.
+	// `--timeout` has to bound the preflight too.
 	it("never exceeds a request timeout tighter than the default", () => {
 		expect(preflightTimeoutFor({}, 3_000)).toBe(3_000);
 	});
@@ -55,9 +48,7 @@ describe("preflightTimeoutFor", () => {
 });
 
 describe("isTransient", () => {
-	// Getting this wrong in either direction is costly: retrying a 404 makes a
-	// typo take twelve seconds to report, and not retrying a 503 fails a run
-	// that would have succeeded.
+	// Retrying a 404 delays a clear error, and not retrying a 503 fails a run that could succeed.
 	it("retries connection-level failures", () => {
 		expect(isTransient(new RegistryUnreachableError("https://r/", "reset"))).toBe(true);
 		expect(isTransient(new RegistryResponseUnavailableError("https://r/", "package"))).toBe(
@@ -167,9 +158,7 @@ describe("parsePackument", () => {
 		]);
 	});
 
-	// Registries differ in which optional fields they emit; rejecting unfamiliar
-	// metadata would make the tool useless against the private registries it
-	// exists to serve.
+	// Registries differ in which optional fields they emit.
 	it("tolerates missing optional fields", () => {
 		const packument = defined(parsePackument("demo", raw));
 		const v11 = defined(packument.versions["1.1.0"]);
@@ -178,8 +167,6 @@ describe("parsePackument", () => {
 		expect.soft(v11.dists[0].hashes).toEqual([]);
 	});
 
-	// A bundle keeps npm's layout, so the stored name is the canonical one even
-	// when the registry serves the file from somewhere else.
 	it("names a dist the npm way, whatever its tarball URL", () => {
 		const packument = defined(
 			parsePackument("@acme/demo", {
@@ -203,8 +190,6 @@ describe("parsePackument", () => {
 		expect(packument.distTags).toEqual({});
 	});
 
-	// A version with no tarball URL cannot be downloaded, so it is not a usable
-	// choice however well-formed the rest of it is.
 	it("drops versions with no tarball", () => {
 		const packument = defined(
 			parsePackument("demo", { versions: { "1.0.0": { version: "1.0.0", dist: {} } } }),
@@ -231,16 +216,14 @@ describe("tarballUrl", () => {
 		);
 	});
 
-	// Some Artifactory remote-repository setups return upstream URLs they will
-	// not themselves serve.
+	// Some Artifactory remote repositories return upstream URLs they do not serve.
 	it("rewrites to the configured registry when asked", () => {
 		expect(tarballUrl(manifest, dist, "https://proxy.corp/api/npm/repo/", true)).toBe(
 			"https://proxy.corp/api/npm/repo/demo/-/demo-1.0.0.tgz",
 		);
 	});
 
-	// The case the flag exists for, and the one an origin-only check used to
-	// skip: same host, wrong path.
+	// Comparing origins alone would skip a same-host URL.
 	it("rewrites a same-host URL that points at the wrong path", () => {
 		const wrongPath = { ...dist, tarball: "https://proxy.corp/other-repo/demo-1.0.0.tgz" };
 		expect(tarballUrl(manifest, wrongPath, "https://proxy.corp/api/npm/repo/", true)).toBe(
@@ -268,8 +251,7 @@ describe("tarballUrl", () => {
 		);
 	});
 
-	// With rewriting on, the returned URL is never read, so garbage in it cannot
-	// break anything. With rewriting off there is nothing else to fall back to.
+	// With rewriting on, the returned URL is never read.
 	it("does not depend on the returned URL being well-formed", () => {
 		const broken = { ...dist, tarball: "not a url" };
 		expect(tarballUrl(manifest, broken, "https://proxy.corp/", true)).toBe(

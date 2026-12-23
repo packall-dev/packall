@@ -15,8 +15,8 @@ export function EditionBanner(props: Props) {
 			&nbsp;
 			<Link
 				className={"underline"}
-				params={{ _splat: latest.href.slice("/docs/".length) }}
 				to={"/docs/$"}
+				params={{ _splat: latest.href.slice("/docs/".length) }}
 			>
 				Read {latest.version}, the latest release
 			</Link>

@@ -34,22 +34,17 @@ export type RunOptions = ConsoleOptions &
 	// `run` answers a full filesystem itself, against the figure the shell gave `just-bash`.
 	Omit<FileSystemOptions, "onFull" | "capacityBytes"> & {
 		readonly command: RunnerCommand;
-		/** The terminal's filesystem. The command reads and writes this tree and no other. */
 		readonly fileSystem: IFileSystem;
-		/** Rows on the screen, beside the columns `ConsoleOptions` already carries. */
 		readonly rows: number;
-		/** The keyboard, which a prompt borrows for as long as it is on screen. */
+		/** Borrowed by a prompt for as long as it is on screen. */
 		readonly input: TerminalInput;
-		/** Abandons the run — Ctrl-C at the terminal, or the page navigating away. */
+		/** Aborted by Ctrl-C at the terminal, or when the page navigates away. */
 		readonly signal?: AbortSignal | undefined;
 	};
 
 /**
- * How a run ended, as far as the caller has to care.
- *
- * A command that failed still *completed*: it reported its own failure in the
- * CLI's vocabulary, which is a finished run whose outcome was an error.
- * An interrupted run can leave partial files the terminal must not offer for download.
+ * How a run ended. A command that failed still completed, because it reported its own failure. An
+ * interrupted run can leave partial files the terminal must not offer for download.
  */
 export const RunOutcome = {
 	Completed: "completed",
@@ -61,13 +56,8 @@ export type RunOutcome = ValueOf<typeof RunOutcome>;
 export type RunResult = {
 	readonly outcome: RunOutcome;
 	/**
-	 * What a shell would report as `$?`.
-	 *
-	 * Taken from the CLI itself wherever it has an opinion — `Tty.exit` is what
-	 * the handler calls, and the framework's own `--help` path exits zero —
-	 * rather than being decided out here. `packall … || echo failed` should
-	 * behave the same in this terminal as in a real one, and the only way to be
-	 * sure of that is to not invent the number.
+	 * What a shell would report as `$?`, taken from the CLI wherever it sets one, so `packall … ||
+	 * echo failed` behaves as in a real terminal.
 	 */
 	readonly exitCode: number;
 	/**
@@ -76,7 +66,6 @@ export type RunResult = {
 	 * error — and nothing was bundled.
 	 */
 	readonly hasRun: boolean;
-	/** Why the run failed. Absent if it did not, or if nothing said why. */
 	readonly failure?: RunFailure | undefined;
 };
 
@@ -91,11 +80,8 @@ export type RunFailure =
 	| { readonly handled: false };
 
 /**
- * Every service the command needs, in its browser form.
- *
- * `Path` is posix, which is correct for a filesystem that is posix. It
- * resolves against the shell's `cwd`, so `--out ./bundles` lands beside
- * whatever you were looking at rather than at a virtual root.
+ * Every service the command needs, in its browser form. `Path` is POSIX and resolves against the
+ * shell's `cwd`.
  */
 const layers = (options: RunOptions & Pick<FileSystemOptions, "onFull">) => {
 	const path = layerPath(() => options.cwd);
@@ -180,21 +166,14 @@ export const run = async (options: RunOptions): Promise<RunResult> => {
 		return { outcome: RunOutcome.Interrupted, exitCode: ExitCode.Interrupted, hasRun };
 	}
 
-	// `--help` and a bad flag both arrive here as *failures*, having already
-	// printed everything they had to say: `runWith` renders the help through
-	// `Console` and then re-fails with the same `ShowHelp` value so the caller
-	// can choose an exit code. Printing the cause as well is what put a second
-	// copy of the help on screen — verified against the Node build, where
-	// `--help` writes 45 lines to stdout, nothing to stderr, and exits zero,
-	// and a bad flag exits two. A `ShowHelp` that carries errors is a bad flag.
+	// `--help` and a bad flag both arrive as failures after `runWith` has printed the help, so
+	// printing the cause would show it twice. A `ShowHelp` that carries errors is a bad flag.
 	const error = Cause.squash(exit.cause);
 	if (CliError.isCliError(error)) {
 		return { outcome: RunOutcome.Completed, exitCode: exitCodeOf(error), hasRun };
 	}
 
-	// What is left is a failure *before* the handler that the framework had no
-	// vocabulary for. Swallowing those was worth exactly one silent, outputless
-	// run to discover.
+	// A failure before the handler that the framework does not report itself.
 	options.write(`\n${Cause.pretty(exit.cause)}\n`);
 	// Only unexpected failures get here: the command prints its own typed
 	// errors, which describe the user's setup rather than a fault in packall.

@@ -26,11 +26,8 @@ const hex = (algorithm: string): DistHash => ({
 });
 
 /**
- * Runs a digest effect against Node's platform crypto.
- *
- * Deliberately the real implementation rather than a stub: the point of these
- * tests is that what we compute agrees with `node:crypto`, which a fake would
- * assume rather than establish.
+ * Runs a digest effect against Node's platform crypto, because these tests check that the engine
+ * agrees with `node:crypto`.
  */
 const run = <A, E>(effect: Effect.Effect<A, E, Digest.Digest>): Promise<A> =>
 	Effect.runPromise(Effect.provide(effect, NodeCrypto.layerDigest));
@@ -123,7 +120,6 @@ describe("verify", () => {
 		});
 	});
 
-	// Reported rather than silently treated as a pass — the caller decides.
 	it("reports the absence of any checksum it can use", async () => {
 		expect.soft(await run(verify(bytes, []))).toEqual({
 			_tag: "Unverifiable",

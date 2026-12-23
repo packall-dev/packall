@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 
 import type { Plugin } from "@packall/plugin";
-import { appConfig } from "../../src/configs/app.config.ts";
+import { appConfig } from "../../src/configs/app.ts";
 
 export type Artwork = {
 	svg: string;

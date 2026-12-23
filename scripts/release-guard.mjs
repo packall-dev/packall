@@ -11,7 +11,7 @@ const manifests = readdirSync("packages").map((dir) =>
 	JSON.parse(readFileSync(join("packages", dir, "package.json"), "utf8")),
 );
 const privateNames = new Set(
-	manifests.filter((manifest) => manifest.private).map(({ name }) => name),
+	manifests.flatMap((manifest) => (manifest.private ? manifest.name : [])),
 );
 
 // `npm` is a `.cmd` shim on Windows, which only a shell can start.
@@ -35,12 +35,14 @@ const needsOf = (manifest) =>
 		privateNames.has(name),
 	);
 
-const checked = manifests
-	.filter((manifest) => !manifest.private && needsOf(manifest).length > 0)
-	.map((manifest) => ({
-		line: `${manifest.name}@${manifest.version} depends on private ${needsOf(manifest).join(", ")}`,
+const checked = manifests.flatMap((manifest) => {
+	const needs = needsOf(manifest);
+	if (manifest.private || needs.length === 0) return [];
+	return {
+		line: `${manifest.name}@${manifest.version} depends on private ${needs.join(", ")}`,
 		state: publication(manifest),
-	}));
+	};
+});
 const unpublished = checked.filter(({ state }) => state === "unpublished");
 // Fails closed: a version npm could not be asked about may be one it does not have.
 const unknown = checked.filter(({ state }) => typeof state === "object");

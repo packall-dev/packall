@@ -1,4 +1,4 @@
-import { appConfig } from "@/configs/app.config";
+import { appConfig } from "@/configs/app";
 import { cn } from "@/ui/lib/utils";
 
 type Props = {
@@ -6,11 +6,8 @@ type Props = {
 };
 
 /**
- * The brand lockup: the crate, then the name in the terminal's font.
- *
- * The wordmark inherits its colour rather than setting one, so the same lockup
- * reads correctly in the nav and again in the landing footer's dim row. Only the
- * mark insists on the accent, because that green is the brand.
+ * The crate, then the name in the terminal's font. The wordmark inherits its colour, and only the
+ * mark sets the accent.
  */
 export function Logo(props: Props) {
 	const { className } = props;
@@ -24,16 +21,9 @@ export function Logo(props: Props) {
 }
 
 /**
- * The crate, as the page draws it rather than as the tab does.
- *
- * The same geometry as `public/favicon.svg` and deliberately not the same
- * drawing. The favicon fills the faces and cuts the seams in its tile's colour,
- * because it has a tile and has to survive being 16px wide; here the seams are
- * gaps and the mark is a stroke, so it sits on whatever background it is put on.
- *
- * Stroked at lucide's weight — 2 on a 24 grid, round joins — because every other
- * icon on this site is a lucide one, and a mark drawn at a different weight
- * beside them reads as a mistake rather than as a logo.
+ * The geometry of `public/favicon.svg`, drawn as a stroke so it sits on any background. The favicon
+ * fills its faces because it has to stay legible at 16px. The stroke is lucide's weight, to match
+ * the other icons.
  */
 function LogoMark() {
 	return (

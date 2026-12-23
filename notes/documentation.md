@@ -182,7 +182,7 @@ It does not check the branch's pre mode ([YL-166](https://linear.app/yelev/issue
    notice and the docs badge every `pypi` page. PyPI's experimental status is declared in three places, which graduation
    changes together: `bundleCommandInput.experimental` in `@packall/cli`, `experimental: true`
    on `pypibCommand`, and `experimentalPackages` in the web app's docs.
-2. After item 25, get YL’s approval for the [ecosystems cleanup](https://linear.app/yelev/issue/YL-143) and complete it.
+2. Get YL’s approval for the [ecosystems cleanup](https://linear.app/yelev/issue/YL-143) and complete it.
    Then complete the separate [Harness Redesign](https://linear.app/yelev/issue/YL-207),
    including the agreed implementation of the host, plugin SDK, settings and configuration.
    Design alone does not unblock [post-implementation cleanup](https://linear.app/yelev/issue/YL-218).
@@ -274,8 +274,8 @@ including `/command` and `/node`. Binaries do not get API pages.
 `requirements.md` defines requirements; `decisions.md` records settled choices; `traps.md` records
 costly bugs; this document owns documentation generation and edition workflow. API source doc
 comments are consumer contracts and never point to notes. The barrel defines the public API.
-`@effect/docgen` is not used because it requires pervasive `@since` tags and a TypeScript 5 peer
-dependency, while this project uses TypeScript 7.
+[decisions.md](decisions.md#effectdocgen-was-evaluated-and-not-adopted) says why `@effect/docgen`
+is not used.
 
 ### Working documents, which are temporary by design
 

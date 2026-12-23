@@ -7,13 +7,10 @@ import type { Ecosystems } from "./ecosystem/ecosystems.js";
 import { formatPackage } from "./ecosystem/ecosystems.js";
 import type { Phase } from "./enums/phase.js";
 
-/** A structured progress event. */
 export type ProgressEvent =
-	/** A phase began. `total` is set only when it is known up front. */
+	/** `total` is set only when it is known up front. */
 	| { readonly _tag: "PhaseStarted"; readonly phase: Phase; readonly total?: number | undefined }
-	/** A phase finished. */
 	| { readonly _tag: "PhaseCompleted"; readonly phase: Phase }
-	/** The resolver discovered a package that has to be included. */
 	| {
 			readonly _tag: "PackageResolved";
 			readonly ecosystem: string;
@@ -21,9 +18,7 @@ export type ProgressEvent =
 			readonly version: string;
 			/** The package as the run prints it: `formatPackage` applied to it. */
 			readonly label: string;
-			/** Running count of resolved packages, for a live counter. */
 			readonly resolvedCount: number;
-			/** Packages still queued for resolution. */
 			readonly pendingCount: number;
 	  }
 	/** Emitted once before downloading the package's files. */
@@ -58,26 +53,21 @@ export type ProgressEvent =
 			readonly attempt: number;
 			readonly reason: string;
 	  }
-	/** An archive is being written. */
 	| { readonly _tag: "ArchiveStarted"; readonly path: string; readonly entryCount: number }
-	/** An archive finished. */
 	| { readonly _tag: "ArchiveCompleted"; readonly path: string; readonly bytes: number }
 	/** Something noteworthy but non-fatal, e.g. a deprecated package. */
 	| { readonly _tag: "Warning"; readonly message: string };
 
 export declare namespace Progress {
-	/** The reporting sink. */
 	export type Service = {
 		readonly emit: (event: ProgressEvent) => Effect.Effect<void>;
 	};
 }
 
-/** Service tag for progress reporting. */
 export class Progress extends Context.Service<Progress, Progress.Service>()(
 	"@packall/core/Progress",
 ) {}
 
-/** Emits an event to whichever reporter is installed. */
 export const emit = (event: ProgressEvent): Effect.Effect<void, never, Progress> =>
 	Effect.gen(function* () {
 		const progress = yield* Progress;
@@ -95,28 +85,16 @@ export const packageFields = (
 	label: formatPackage(pkg, ecosystems),
 });
 
-/**
- * Discards every event.
- *
- * The default for library consumers and for tests that do not care about
- * progress — silence should never require ceremony.
- */
 export const layerSilent: Layer.Layer<Progress> = Layer.succeed(Progress)({
 	emit: () => Effect.void,
 });
 
-/** Sends every event to a callback. Used by the CLI renderer. */
 export const layerCallback = (onEvent: (event: ProgressEvent) => void): Layer.Layer<Progress> =>
 	Layer.succeed(Progress)({
 		emit: (event) => Effect.sync(() => onEvent(event)),
 	});
 
-/**
- * Accumulates every event into a `Ref`, for assertions.
- *
- * Returned as `{ layer, events }` so a test can provide the layer and then read
- * the transcript afterwards.
- */
+/** Accumulates every event into a `Ref`, for assertions: provide `layer`, then read `events`. */
 export const makeCollector = Effect.gen(function* () {
 	const ref = yield* Ref.make<ReadonlyArray<ProgressEvent>>([]);
 	const layer = Layer.succeed(Progress)({

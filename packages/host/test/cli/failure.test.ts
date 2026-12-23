@@ -14,11 +14,11 @@ import {
 	RegistryUnreachableError,
 } from "@packall/core";
 import { describeFailure, exitCodeOf, failureDocument } from "../../src/cli/failure.js";
+import { InputError } from "../../src/cli/input/error.js";
 import {
 	ExperimentalNotEnabledError,
 	UnknownExperimentalError,
 } from "../../src/cli/input/experimental.js";
-import { InputError } from "../../src/cli/input/input-error.js";
 import { jsonRequested } from "../../src/cli/presenter.js";
 import type { Tty } from "../../src/cli/tty.js";
 

@@ -3,7 +3,7 @@ import * as Option from "effect/Option";
 
 import { MAX_TIMEOUT_MS } from "../../limits.js";
 import type { Parsed } from "../command.js";
-import { InputError } from "./input-error.js";
+import { InputError } from "./error.js";
 
 export const validateNumbers = (config: Parsed) => {
 	const limits = [

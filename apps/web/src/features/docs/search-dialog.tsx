@@ -93,7 +93,7 @@ export function DocsSearchDialog(props: DefaultSearchDialogProps) {
 				<SearchDialogList defaultItems={defaultItems} />
 				<SearchDialogFooter>
 					{tags.length > 0 && (
-						<TagsList allowClear={allowClear} onTagChange={setTag} tag={tag}>
+						<TagsList allowClear={allowClear} tag={tag} onTagChange={setTag}>
 							{tags.map((item) => (
 								<TagsListItem key={item.value} value={item.value}>
 									{item.name}

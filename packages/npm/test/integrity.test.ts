@@ -80,7 +80,6 @@ describe("verifying an npm dist", () => {
 		});
 	});
 
-	// Old published versions predate SRI entirely.
 	it("falls back to shasum", async () => {
 		expect.soft(await verify(bytes, { shasum: sha1Hex })).toEqual({
 			_tag: "Verified",
@@ -112,7 +111,6 @@ describe("verifying an npm dist", () => {
 		});
 	});
 
-	// Reported rather than silently treated as a pass — the caller decides.
 	it("reports the absence of any checksum", async () => {
 		expect.soft(await verify(bytes, {})).toEqual({
 			_tag: "Unverifiable",

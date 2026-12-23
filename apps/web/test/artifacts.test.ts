@@ -1,10 +1,6 @@
 /**
- * The list of things a run produced.
- *
- * Small enough that the tests are mostly about one decision: re-running the
- * same command into the same `--out` replaces an entry rather than adding a
- * second one, because there is one file at that path and offering two
- * downloads of it is offering a stale one.
+ * A second run into the same `--out` replaces an entry, because there is one file at that path and
+ * a second download of it would be stale.
  */
 import { describe, expect, it, vi } from "vitest";
 

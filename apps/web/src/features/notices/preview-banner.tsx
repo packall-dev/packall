@@ -1,8 +1,8 @@
 import { ArrowLeft } from "lucide-react";
 
-import { appConfig } from "@/configs/app.config";
-import type { PreviewChannel } from "@/configs/deployment.config";
-import { deploymentConfig, shortRevision } from "@/configs/deployment.config";
+import { appConfig } from "@/configs/app";
+import type { PreviewChannel } from "@/configs/deployment";
+import { deploymentConfig, shortRevision } from "@/configs/deployment";
 import { newIssueUrl } from "@/lib/new-issue-url";
 
 const previewLabels = {
@@ -78,10 +78,10 @@ export function PreviewBanner() {
 					{label}
 					{short !== "" && (
 						<a
-							className={`ml-2 font-mono font-normal text-terminal-dim ${linkClass}`}
-							href={`${appConfig.source.url}/commit/${revision}`}
 							rel={"noreferrer"}
 							target={"_blank"}
+							className={`ml-2 font-mono font-normal text-terminal-dim ${linkClass}`}
+							href={`${appConfig.source.url}/commit/${revision}`}
 							aria-label={`Revision ${short} on GitHub`}
 							title={`Revision ${short}`}
 						>
@@ -91,13 +91,13 @@ export function PreviewBanner() {
 				</p>
 				<p className={"inline-flex items-baseline gap-4"}>
 					<a
+						rel={"noreferrer"}
+						target={"_blank"}
 						className={linkClass}
 						href={newIssueUrl({
 							template: "bug",
 							title: `${label}${short ? ` ${short}` : ""}: `,
 						})}
-						rel={"noreferrer"}
-						target={"_blank"}
 					>
 						Send feedback
 					</a>

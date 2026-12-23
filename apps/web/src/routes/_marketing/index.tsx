@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-import { appConfig } from "@/configs/app.config";
+import { appConfig } from "@/configs/app";
 import { softwareApplication } from "@/features/discovery";
 import { markdownPath } from "@/lib/markdown";
 import { absoluteUrl, HOME_PREVIEW, seo } from "@/lib/seo";

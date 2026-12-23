@@ -1,6 +1,5 @@
 export const TARBALL = "https://registry.npmjs.org/tiny/-/tiny-1.0.0.tgz";
 
-/** A registry holding one package, `tiny@1.0.0`, whose tarball is `size` bytes. */
 export const registry = (size: number): typeof globalThis.fetch => {
 	const packument = {
 		name: "tiny",

@@ -7,11 +7,7 @@ export const Route = createFileRoute("/run/configure")({
 	staticData: { sitemap: false },
 });
 
-/**
- * Only the flags. The artifacts that follow them on a narrow screen are the
- * rail's, mounted after the canvas in `layouts/runner` — one order, whichever
- * canvas is showing.
- */
+/** Only the flags. `layouts/runner` mounts the artifacts that follow them on a narrow screen. */
 function Configure() {
 	return <ConfigurePanel />;
 }

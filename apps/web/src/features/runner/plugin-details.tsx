@@ -3,8 +3,8 @@ import { ChevronDown, ChevronRight, Plug } from "lucide-react";
 import type { KeyboardEvent } from "react";
 import { useId, useRef, useState } from "react";
 
-import type { PreviewChannel } from "@/configs/deployment.config";
-import { deploymentConfig } from "@/configs/deployment.config";
+import type { PreviewChannel } from "@/configs/deployment";
+import { deploymentConfig } from "@/configs/deployment";
 import { cn } from "@/ui/lib/utils";
 import type { FlagKey } from "./command";
 import { flagEntries } from "./command";
@@ -52,6 +52,7 @@ export function PluginDetails(props: Props) {
 			)}
 		>
 			<button
+				type={"button"}
 				aria-controls={bodyId}
 				aria-expanded={isOpen}
 				className={cn(
@@ -59,7 +60,6 @@ export function PluginDetails(props: Props) {
 					isOpen && "mb-2.5 border-b border-terminal-line",
 					"@min-[29rem]:hidden",
 				)}
-				type={"button"}
 				onClick={() => setIsOpen(!isOpen)}
 			>
 				<Plug aria-hidden className={"size-3.5 text-terminal-accent"} />
@@ -86,6 +86,7 @@ export function PluginDetails(props: Props) {
 					}
 				>
 					<button
+						type={"button"}
 						aria-controls={aboutId}
 						aria-expanded={isAboutOpen}
 						className={
@@ -93,7 +94,6 @@ export function PluginDetails(props: Props) {
 							"hover:text-terminal-accent focus-visible:text-terminal-accent aria-expanded:text-terminal-ink " +
 							"@min-[29rem]:flex"
 						}
-						type={"button"}
 						onClick={() => setIsAboutOpen(!isAboutOpen)}
 					>
 						<span
@@ -169,12 +169,12 @@ function CoreFlagList(props: ListProps) {
 	const flag = (key: FlagKey) => (
 		<li key={key}>
 			<button
-				onKeyDown={handleKeyDown}
+				type={"button"}
 				className={
 					"min-h-6.5 text-left font-mono text-xs text-terminal-dim underline decoration-terminal-line underline-offset-3 " +
 					"hover:text-terminal-accent focus-visible:text-terminal-accent"
 				}
-				type={"button"}
+				onKeyDown={handleKeyDown}
 				onClick={() => onJump(key)}
 			>
 				{`--${nameByKey.get(key) ?? key}`}
@@ -191,13 +191,13 @@ function CoreFlagList(props: ListProps) {
 				<>
 					<button
 						ref={toggleRef}
+						type={"button"}
 						aria-controls={listId}
 						aria-expanded={isOpen}
 						className={
 							"mt-1 flex min-h-8 items-center gap-1 font-mono text-xs " +
 							"hover:text-terminal-accent aria-expanded:text-terminal-accent"
 						}
-						type={"button"}
 						onClick={() => setIsOpen(!isOpen)}
 						onKeyDown={handleKeyDown}
 					>

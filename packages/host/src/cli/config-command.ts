@@ -4,12 +4,14 @@ import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 
 import { CONFIG_FILE_NAME, projectConfigInDir } from "../config-files.js";
-import { type ResolvedConfig, validationErrorFor } from "../config.js";
+import { validationErrorFor } from "../config.js";
+import type { ResolvedConfig } from "../config.js";
 import type { Surface } from "./command.js";
 import { configOutput, safeSchemaReference } from "./config-output.js";
 import { describeFailure, exitCodeOf, failureDocument } from "./failure.js";
-import { configSourceFlags, type sharedFlagsFor } from "./flags.js";
-import { InputError } from "./input/input-error.js";
+import { configSourceFlags } from "./flags.js";
+import type { sharedFlagsFor } from "./flags.js";
+import { InputError } from "./input/error.js";
 import { parsePlatforms } from "./input/platforms.js";
 import { resolveModes } from "./modes.js";
 import type { BundleCommandInput } from "./plugin.js";

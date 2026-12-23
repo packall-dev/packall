@@ -51,12 +51,11 @@ export function ProseStrong(props: PropsWithChildren) {
 	return <strong className={"font-semibold text-terminal-ink"}>{children}</strong>;
 }
 
-/** A link that leaves the site, opened in a new tab. */
 export function ExternalLink(props: PropsWithChildren<{ href: string }>) {
 	const { href, children } = props;
 
 	return (
-		<a className={"underline"} href={href} rel={"noreferrer"} target={"_blank"}>
+		<a className={"underline"} rel={"noreferrer"} target={"_blank"} href={href}>
 			{children}
 		</a>
 	);

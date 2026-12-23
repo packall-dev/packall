@@ -215,10 +215,11 @@ const platformsRead = (
 					filter: platformTargets([target]),
 					targets: [target],
 				})),
-				...(filter.raw ?? []).filter(isWheelPlatformTag).map((tag) => ({
-					filter: platformTargets([], [tag]),
-					targets: targetsOfTag(tag),
-				})),
+				...(filter.raw ?? []).flatMap((tag) =>
+					isWheelPlatformTag(tag)
+						? { filter: platformTargets([], [tag]), targets: targetsOfTag(tag) }
+						: [],
+				),
 			];
 
 // What a marker knows where no environment is chosen, as for a lockfile's
@@ -1105,7 +1106,7 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 		return dist.filename;
 	}
 
-	/** The package as it prints: `requests==2.32.3`. */
+	/** `requests==2.32.3`. */
 	fileSafeName(name: string, version: string): string {
 		return this.formatPackage(name, version);
 	}

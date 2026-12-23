@@ -4,24 +4,19 @@ import { tryParseJsonc } from "./json.js";
 
 export type LockfileDetection =
 	| { readonly _tag: "Supported"; readonly format: LockfileFormat }
-	/**
-	 * Recognisably a lockfile, but not one we can read. Named explicitly so the
-	 * error says "yarn.lock is not supported yet" rather than leaving somebody to
-	 * work out why their file was not recognised.
-	 */
+	/** A lockfile packall cannot read, named so the error can say which it is. */
 	| { readonly _tag: "Unsupported"; readonly label: string; readonly hint: string }
 	| { readonly _tag: "NotALockfile" };
 
 /**
- * Deliberately cheap and total: it never throws, so `--file` can try this
- * first and fall through to its other shapes when the answer is `NotALockfile`.
+ * Never throws, so `--file` can try this first and fall through to its other shapes when the answer
+ * is `NotALockfile`.
  */
 export const detectLockfile = (content: string): LockfileDetection => {
 	const trimmed = content.trimStart();
 
-	// bun's binary lockfile leads with its own magic string. Worth naming,
-	// because `bun install` wrote this by default until 1.2 and the fix is one
-	// command.
+	// bun's binary lockfile starts with its own magic string. `bun install` wrote this format by
+	// default before 1.2.
 	if (trimmed.startsWith("bun-lockfile-format-v0")) {
 		return {
 			_tag: "Unsupported",
@@ -48,11 +43,9 @@ export const detectLockfile = (content: string): LockfileDetection => {
 };
 
 /**
- * Separates the two JSON lockfiles from each other and from a package.json.
- *
- * Both npm and bun write a numeric `lockfileVersion`, so that field alone
- * cannot decide it. bun is the one that carries a `workspaces` map keyed by the
- * empty string; npm keeps the root project under `packages[""]` instead.
+ * Separates the two JSON lockfiles from each other and from a package.json. Both npm and bun write
+ * a numeric `lockfileVersion`. bun carries a `workspaces` map keyed by the empty string, and npm
+ * keeps the root project under `packages[""]`.
  */
 const detectJsonLockfile = (trimmed: string): LockfileDetection => {
 	const parsed = tryParseJsonc(trimmed);

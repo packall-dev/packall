@@ -3,7 +3,7 @@ import { Link, useRouter, useRouterState } from "@tanstack/react-router";
 import { useState } from "react";
 import type { PropsWithChildren } from "react";
 
-import { appConfig } from "@/configs/app.config";
+import { appConfig } from "@/configs/app";
 import { Container } from "@/design/container";
 import { MarketingLayout } from "@/layouts/marketing";
 import { exactPath } from "@/lib/router";
@@ -58,28 +58,28 @@ export function NotFoundPage() {
 							<ul className={"mt-1 space-y-1"}>
 								<li>
 									<Link
+										to={"/"}
 										activeOptions={exactPath}
 										className={linkClassName}
-										to={"/"}
 									>
 										home
 									</Link>
 								</li>
 								<li>
 									<Link
+										to={"/docs/$"}
 										activeOptions={exactPath}
 										className={linkClassName}
 										params={{ _splat: "" }}
-										to={"/docs/$"}
 									>
 										docs
 									</Link>
 								</li>
 								<li>
 									<Link
+										to={"/run"}
 										activeOptions={exactPath}
 										className={linkClassName}
-										to={"/run"}
 									>
 										run it in your browser
 									</Link>

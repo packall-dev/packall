@@ -5,11 +5,8 @@ export const PROMPT = "\u001b[2m$\u001b[0m ";
 export const CLEAR_LINE = "\r\u001b[2K";
 
 /**
- * The keys this editor knows by name.
- *
- * Cursor keys arrive as CSI sequences and the control characters as
- * themselves. Both `\u007f` and `\b` are sent for backspace depending on the
- * platform, and both `\r` and `\n` for return, so each has two spellings.
+ * The keys this editor knows by name. Platforms differ in whether backspace is `\u007f` or `\b` and
+ * return is `\r` or `\n`, so each has two spellings.
  */
 const Key = {
 	Return: "\r",
@@ -33,21 +30,17 @@ const Key = {
 	Delete: "\u001b[3~",
 } as const;
 
-/** Ctrl-C, exported because a running command has to answer it too. */
+/** Exported because a running command answers it too. */
 export const INTERRUPT: string = Key.Interrupt;
 
 export type Editor = {
 	/**
-	 * What is drawn in front of the line.
-	 *
-	 * Carried in the state rather than fixed, because a shell's prompt names
-	 * its working directory and `cd` changes it — and every repaint below has
-	 * to draw the same one the session last handed over, or the redraw quietly
-	 * loses it.
+	 * What is drawn in front of the line. Held in the state because `cd` changes the working
+	 * directory it names.
 	 */
 	readonly prompt: string;
 	readonly line: string;
-	/** Where the caret sits, as an index into `line`. */
+	/** An index into `line`. */
 	readonly cursor: number;
 	/** Submitted lines, oldest first. */
 	readonly history: ReadonlyArray<string>;
@@ -66,14 +59,7 @@ export const emptyEditor: Editor = {
 	draft: "",
 };
 
-/**
- * What a keystroke did.
- *
- * `Submit` covers both Return and Ctrl-C: an abandoned line submits as an
- * empty one, which is already the case that draws a fresh prompt and runs
- * nothing. Two names for one behaviour would only be two things to keep in
- * step.
- */
+/** What a keystroke did. `Submit` covers both Return and Ctrl-C, which submits an empty line. */
 export type KeyResult =
 	| { readonly _tag: "Edit"; readonly editor: Editor; readonly output: string }
 	| {
@@ -85,12 +71,8 @@ export type KeyResult =
 	  };
 
 /**
- * Splits a chunk of input into individual keys.
- *
- * `onData` delivers whatever arrived, which for a paste is a whole line at
- * once and for an arrow key is three bytes that mean one thing. A run of
- * printable characters stays a single key so that pasting a command repaints
- * once rather than once per character.
+ * Splits a chunk of input into individual keys. A run of printable characters stays one key, so a
+ * pasted command repaints once.
  */
 export const splitKeys = (data: string): ReadonlyArray<string> => {
 	const keys: Array<string> = [];
@@ -147,9 +129,7 @@ export const applyKey = (editor: Editor, key: string): KeyResult => {
 	if (key === Key.Up) return recallOlder(editor);
 	if (key === Key.Down) return recallNewer(editor);
 
-	// Every other control character and escape sequence is a key this editor
-	// has no answer for. Inserting its bytes would put unprintable rubbish in
-	// the line, so it does nothing at all.
+	// Any other control character or escape sequence would put unprintable bytes in the line.
 	if (key.startsWith("\u001b") || isControl(key)) return edit(editor, "");
 
 	return insert(editor, key);
@@ -158,12 +138,8 @@ export const applyKey = (editor: Editor, key: string): KeyResult => {
 const isControl = (char: string): boolean => char < " " || char === "\u007f";
 
 /**
- * Where an escape sequence ends.
- *
- * CSI (`\u001b[`) and SS3 (`\u001bO`) run until a byte in the `@`–`~` range;
- * the parameter bytes that precede it are all below `@`, so the first one in
- * range is the terminator. Anything else — a bare Escape, or Alt-key — is two
- * characters at most.
+ * Where an escape sequence ends. CSI (`\u001b[`) and SS3 (`\u001bO`) run until a byte in the
+ * `@`–`~` range. Anything else is at most two characters.
  */
 const escapeEnd = (data: string, start: number): number => {
 	const second = data[start + 1];
@@ -182,20 +158,14 @@ const escapeEnd = (data: string, start: number): number => {
 const edit = (editor: Editor, output: string): KeyResult => ({ _tag: "Edit", editor, output });
 
 /**
- * Redraws the prompt and the whole line.
- *
- * Used only when the tail of the line moved — inserting or deleting at the end
- * needs a character or two, and doing the cheap thing there keeps a long line
- * from being rewritten on every keypress.
+ * Redraws the prompt and the whole line. Used only when the tail of the line moved, because typing
+ * at the end needs a character or two.
  */
 const repaint = (editor: Editor): string => `${CLEAR_LINE}${render(editor)}`;
 
 /**
- * The prompt and the line under it, with the caret where it belongs.
- *
- * The session draws this when it has nothing left to do — which is also how a
- * line half-typed when somebody pressed Run survives the command it was
- * interrupted by.
+ * The prompt and the line under it, with the caret in place. The session draws this when it has
+ * nothing left to do, so a half-typed line survives a run started from the page.
  */
 export const render = (editor: Editor): string => {
 	const back = editor.line.length - editor.cursor;
@@ -227,8 +197,7 @@ const submit = (editor: Editor): KeyResult => {
 const abandon = (editor: Editor): KeyResult => ({
 	_tag: "Submit",
 	editor: { ...emptyEditor, prompt: editor.prompt, history: editor.history },
-	// `^C` belongs at the end of what was typed, not wherever the caret had
-	// been left, which is where a shell puts it too.
+	// `^C` goes at the end of the line, as a shell puts it.
 	output: `${right(editor.line.length - editor.cursor)}^C\r\n`,
 	line: "",
 });
@@ -307,8 +276,7 @@ const recallOlder = (editor: Editor): KeyResult => {
 		line,
 		cursor: line.length,
 		browsing: at,
-		// Set aside once, on the way up, so walking back down restores what was
-		// half-typed rather than the last thing history handed over.
+		// Kept from the first step up, so walking back down restores what was half-typed.
 		draft: editor.browsing === undefined ? editor.line : editor.draft,
 	};
 

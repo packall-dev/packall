@@ -9,7 +9,7 @@ import { tarballFileName } from "./layout.js";
 import type { NpmConstraints } from "./platform.js";
 import { decodeManifest, decodePackument } from "./schemas/packument.js";
 
-/** An npm tarball: a dist that keeps the two checksums a packument publishes, as written. */
+/** An npm tarball, with the two checksums a packument publishes, as written. */
 export type NpmDist = PackageDist & {
 	/** SRI string, e.g. `sha512-...`. Preferred over `shasum`. */
 	readonly integrity?: string | undefined;

@@ -269,9 +269,6 @@ The summary names the output directory, counts replacements and lists any files 
 If every requirement was skipped or you kept every output, check the summary before
 copying an older bundle. A successful exit can mean nothing was written.
 
-Earlier releases wrote nothing to stdout without `--json`. A script that captures stdout, such
-as `out=$(packall ms)`, now receives the paths.
-
 ### Keeping an existing bundle
 
 Press Enter at an overwrite question to keep the existing file. To replace it, select
@@ -301,10 +298,9 @@ before it in place.
 
 `2` when the command line cannot start a run: an unknown flag or command, a bad flag value, a
 spec that does not parse, nothing to bundle, or a lockfile the input names that is missing or
-ambiguous. Earlier releases exited `1` for these. A run that bundles from an experimental
+ambiguous. A run that bundles from an experimental
 ecosystem without approval also exits `2` under `--experimental-policy deny`. When the parser refuses the
-command line, the help and then the error go to stderr, and stdout stays empty. Earlier
-releases printed that help on stdout.
+command line, the help and then the error go to stderr, and stdout stays empty.
 
 `130` on cancellation. Ctrl-C stops the run during work or at a prompt. At a question,
 including in the wizard, pressing Escape or closing input before submitting an answer

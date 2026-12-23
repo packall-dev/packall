@@ -1,19 +1,9 @@
 /**
- * A question, drawn by a host with no `process` — which is what a page is.
+ * Effect's prompts read `process.platform` to pick their figures unless the terminal announces a
+ * platform. A page has no `process`, so without `layerTty` a prompt dies with a `ReferenceError`.
  *
- * The layers here are the runner's own, and the prompt is Effect's own. That
- * combination is the whole point: what shipped broken was not the terminal and
- * not the resolver but the seam between them, where Effect's prompts read
- * `process.platform` off the global to pick their figures. In a tab there is no
- * `process`, so `packall react --interactive` resolved its spec and then died
- * on `ReferenceError: process is not defined` at the question it had done the
- * resolving in order to ask. `layerTty` announcing its platform is what closes
- * that, and this is the assertion that it still does.
- *
- * `delete` rather than `= undefined`: an undefined binding still exists, so
- * reading through it is a `TypeError`. A page has no binding at all, and that
- * different failure is the one that shipped — a dev server, which leaves a
- * `process` object lying around, never reproduced it.
+ * `delete` rather than `= undefined`: an undefined binding still exists, so reading through it is a
+ * `TypeError` and not the failure a page produces.
  */
 import { Prompt } from "effect/cli";
 import * as Effect from "effect/Effect";
@@ -28,7 +18,6 @@ import { layerPath } from "../src/lib/browser/path";
 import type { TerminalInput } from "../src/lib/browser/services";
 import { layerTerminal } from "../src/lib/browser/services";
 
-/** The global as this file is allowed to see it: one property, optional. */
 type Host = { process?: { platform?: string | undefined } | undefined };
 
 const hostGlobal: Host = globalThis;
@@ -41,11 +30,8 @@ afterEach(() => {
 const HOME = "/home/user";
 
 /**
- * A keyboard that answers at once.
- *
- * `acquire` is called with the sink the prompt is listening on, and offering a
- * key from inside it is safe: the queue exists before the sink does, so the key
- * is buffered and the prompt still draws its first frame before reading it.
+ * A keyboard that answers at once. The prompt's queue exists before `acquire` is called, so the
+ * keys are buffered and the prompt still draws its first frame before it reads them.
  */
 const answerImmediately = (...names: ReadonlyArray<string>): TerminalInput => ({
 	acquire: (sink) => {
@@ -80,9 +66,7 @@ it("draws a select prompt in a host that has no process, and reads past Escape",
 
 	const answer = await Effect.runPromise(
 		Effect.gen(function* () {
-			// The layer that publishes the platform, taken first for the same
-			// reason the runner takes it first: nothing below it may ask before
-			// it exists.
+			// Publishes the platform, so it comes before anything that asks for it.
 			const tty = yield* Tty;
 			const chosen = yield* Prompt.run(
 				Prompt.Select({
@@ -99,8 +83,7 @@ it("draws a select prompt in a host that has no process, and reads past Escape",
 
 	expect(answer.platform).toBe("browser");
 	expect(answer.chosen).toBe("linux-x64");
-	// A browser is not `win32`, so the prompt draws the unicode pointer rather
-	// than the ASCII one Windows terminals get. Asserting on the figure is
-	// asserting that the platform reached Effect at all.
+	// Windows terminals get an ASCII pointer, so this figure shows that the platform reached
+	// Effect.
 	expect(frames.join("")).toContain("❯");
 });

@@ -1,4 +1,4 @@
-import { appConfig } from "@/configs/app.config";
+import { appConfig } from "@/configs/app";
 
 export const LINK_PREVIEWS_PATH = "/link-previews";
 
@@ -13,7 +13,6 @@ type Options = {
 	path: string;
 	image: string;
 	imageAlt: string;
-	/** A schema.org object, written into the page as JSON-LD. */
 	structuredData?: Record<string, unknown>;
 	/** Linked as the page's `text/markdown` alternate. */
 	markdownPath?: string;

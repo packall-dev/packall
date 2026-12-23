@@ -17,13 +17,11 @@ describe("splitName", () => {
 });
 
 describe("packagePath", () => {
-	// These paths have to match what a registry serves byte for byte, or the
-	// resulting tree will not import.
+	// A tree whose paths differ from the registry's does not import.
 	it("matches the npm registry layout for unscoped packages", () => {
 		expect(packagePath("lodash", "4.17.21")).toBe("lodash/-/lodash-4.17.21.tgz");
 	});
 
-	// The scope appears in the directory but is dropped from the file name.
 	it("matches the npm registry layout for scoped packages", () => {
 		expect(packagePath("@babel/core", "7.24.0")).toBe("@babel/core/-/core-7.24.0.tgz");
 	});
@@ -55,12 +53,8 @@ describe("file-safe names", () => {
 	});
 
 	/**
-	 * The reason the `@` is kept, and the whole of it.
-	 *
-	 * Dropped, these two are one file name — different packages, one path, and
-	 * the run reports two artifacts for whichever survived. An unscoped npm name
-	 * may not begin with `@`, so keeping it rules the collision out by
-	 * construction rather than by remembering to check.
+	 * Without its `@`, the scoped name would share a file name with the unscoped one. An unscoped
+	 * npm name may not begin with `@`.
 	 */
 	it("cannot collide a scoped name with the unscoped name that flattening would produce", () => {
 		expect
@@ -114,16 +108,13 @@ describe("NpmEcosystem.flatFileName", () => {
 	});
 
 	/**
-	 * Why flat does not reuse the registry file name: that one drops the scope,
-	 * so `@types/node` and `node` would be one file name at one version.
-	 * Nothing reads the name on the way back in, so keeping the scope costs
-	 * nothing and rules the collision out.
+	 * The registry file name drops the scope, so `@types/node` and `node` would share one at one
+	 * version.
 	 */
 	it("cannot put a scoped package and an unscoped one at the same flat path", () => {
 		expect
 			.soft(npm.flatFileName("@types/node", "20.0.0"))
 			.not.toBe(npm.flatFileName("node", "20.0.0"));
-		// What the registry file name would have produced for both.
 		expect.soft(npm.flatFileName("@types/node", "20.0.0")).not.toBe("node-20.0.0.tgz");
 	});
 });

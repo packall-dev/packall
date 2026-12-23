@@ -1,14 +1,8 @@
-/**
- * The two halves of a query string, and the seam between them.
- *
- * The test that matters is not either half alone: it is that a link this app
- * writes survives the reader the router is given.
- */
+/** A link this app writes has to survive the reader the router is given. */
 import { describe, expect, it } from "vitest";
 
 import { parseSearch, toQueryString, toSearchValues } from "../src/lib/router/search";
 
-/** A link, all the way back to the parameters it was written from. */
 const roundTrip = (search: Record<string, string | ReadonlyArray<string>>) =>
 	toSearchValues(parseSearch(toQueryString(search)));
 
@@ -40,8 +34,7 @@ describe("toQueryString", () => {
 
 describe("toSearchValues", () => {
 	it("undoes the type the parser guessed from the spelling", () => {
-		// `timeout=10000` reaches a route as the number 10000 and `verify=false`
-		// as the boolean false. A URL carries neither; the flags parse their own.
+		// A route can receive a number or a boolean, and a URL carries neither.
 		expect(toSearchValues({ timeout: 10_000, verify: false })).toEqual({
 			timeout: "10000",
 			verify: "false",

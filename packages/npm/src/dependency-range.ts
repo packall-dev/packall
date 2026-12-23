@@ -34,12 +34,7 @@ const UNSUPPORTED_PROTOCOLS: ReadonlyArray<readonly [string, string]> = [
 	["https:", "remote tarball URL"],
 ];
 
-/**
- * Classifies one `name -> range` entry.
- *
- * An empty range, `*`, and `latest` all mean "any published version"; npm
- * treats them interchangeably and so do we.
- */
+/** An empty range, `*` and `latest` all mean "any published version", as they do to npm. */
 export const parseDependencyTarget = (name: string, raw: string): DependencyTarget => {
 	const text = raw.trim();
 
@@ -57,8 +52,7 @@ export const parseDependencyTarget = (name: string, raw: string): DependencyTarg
 		}
 	}
 
-	// Bare `owner/repo` is GitHub shorthand, but only when it is not a valid
-	// range — `>=1.0.0/2` is not a thing, so this ordering is safe.
+	// Bare `owner/repo` is GitHub shorthand. No valid range has that shape.
 	if (semver.validRange(text, { loose: true }) === null && /^[\w.-]+\/[\w.-]+/.test(text)) {
 		return { _tag: "Unsupported", name, raw: text, reason: "git shorthand" };
 	}
@@ -72,8 +66,8 @@ export const parseDependencyTarget = (name: string, raw: string): DependencyTarg
 		return { _tag: "Registry", name, selector: { _tag: "Range", range: text } };
 	}
 
-	// Whatever is left is most plausibly a dist-tag published by a private
-	// registry, e.g. `"@acme/sdk": "stable"`.
+	// What is left is most plausibly a dist-tag published by a private registry, such as
+	// `"@acme/sdk": "stable"`.
 	if (/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(text)) {
 		return { _tag: "Registry", name, selector: { _tag: "Tag", tag: text } };
 	}
@@ -82,10 +76,8 @@ export const parseDependencyTarget = (name: string, raw: string): DependencyTarg
 };
 
 /**
- * Parses `npm:<name>[@<range>]`.
- *
- * The nested name may itself be scoped, so the `@` split has the same
- * "not at index 0" caveat as top-level spec parsing.
+ * Parses `npm:<name>[@<range>]`. A scoped name starts with `@`, so the `@` that separates the range
+ * is never at index 0.
  */
 const parseAlias = (key: string, text: string): DependencyTarget => {
 	const body = text.slice("npm:".length);

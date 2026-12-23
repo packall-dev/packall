@@ -13,7 +13,6 @@ export const stringOr = (value: unknown, fallback: string): string =>
 
 const decodeStringRecord = Schema.decodeUnknownOption(StringRecordSchema);
 
-/** Keeps only the string-valued members of an untyped object. */
 export const stringRecord = (value: unknown): Readonly<Record<string, string>> =>
 	Option.getOrElse(decodeStringRecord(value), (): Record<string, string> => ({}));
 
@@ -40,11 +39,8 @@ export const parseJsonObject = (path: string, content: string): Record<string, u
 };
 
 /**
- * Parses JSON, tolerating the comments and trailing commas bun writes.
- *
- * `bun.lock` is JSONC by design — bun puts explanatory comments in it — so
- * plain `JSON.parse` rejects real lockfiles. Returns `undefined` rather than
- * throwing so detection can use it as a probe.
+ * Parses JSON with comments and trailing commas, which bun writes into `bun.lock`. Returns
+ * `undefined` rather than throwing, so detection can use it as a probe.
  */
 export const tryParseJsonc = (content: string): unknown => {
 	try {
@@ -59,10 +55,8 @@ export const tryParseJsonc = (content: string): unknown => {
 };
 
 /**
- * Removes comments and trailing commas.
- *
- * String-aware, because a `//` inside a tarball URL is not a comment and an
- * escaped quote does not end a string. Both appear in every real lockfile.
+ * String-aware, because a `//` inside a tarball URL is not a comment and an escaped quote does not
+ * end a string.
  */
 export const stripJsonc = (content: string): string => {
 	let out = "";

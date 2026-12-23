@@ -4,9 +4,7 @@ import type { PlatformFilter, PlatformTarget } from "@packall/core";
 import type { HarnessOptions, RunInputs } from "@packall/plugin";
 import { Setting } from "@packall/plugin";
 
-/** What {@link projectRunInputs} builds one registration's inputs from. */
 export type RunInputsRequest<S extends Setting.Fields> = {
-	/** The registration whose plugin receives the inputs. */
 	readonly registration: string;
 	/** The settings that registration's plugin declares. */
 	readonly settings: S;

@@ -4,7 +4,6 @@ import * as Result from "effect/Result";
 import { defaultRegistry, normalizeRegistry, scopedRegistry, scopeOf } from "./npmrc/registry.js";
 import type { NpmrcConfig } from "./npmrc/types.js";
 
-/** One registry named for a run, and the packages it is asked for. */
 export type RegistryEntry =
 	/** Replaces the default registry, and leaves `.npmrc`'s scopes in force. */
 	| { readonly _tag: "Default"; readonly url: string }

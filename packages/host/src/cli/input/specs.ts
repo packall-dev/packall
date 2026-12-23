@@ -13,7 +13,7 @@ import {
 	readSpecFile,
 } from "@packall/core";
 import type { Config, Program } from "../config.js";
-import { cliConfig } from "../configs/cli.config.js";
+import { cliConfig } from "../configs/cli.js";
 import { redactSpecError, redactText } from "../format.js";
 import type { CommandHelp } from "../help.js";
 import { inputFilesOf } from "../help.js";
@@ -25,13 +25,13 @@ import {
 	specArgument,
 } from "../summary.js";
 import { Tty } from "../tty.js";
-import { InputError } from "./input-error.js";
+import { InputError } from "./error.js";
 import { parseLockfilePolicy, pinFromLockfile } from "./lockfile.js";
 
 export type ResolvedInput = {
 	/**
-	 * The specs to resolve. Under a lockfile these are the ones given as
-	 * arguments and in spec files, because the lockfile supplies the file's.
+	 * Under a lockfile, only the specs given as arguments and in spec files, because the lockfile
+	 * supplies the file's.
 	 */
 	readonly specs: ReadonlyArray<PackageSpec>;
 	/** The specs given as arguments, apart from those a file supplied. */

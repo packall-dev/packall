@@ -1,16 +1,6 @@
 /**
- * `tar`, which is the format this tool writes.
- *
- * Every bundle a run produces is a `.tgz`, and until this command existed the
- * page could write one and had no way to open it: `just-bash` ships a `tar` that
- * refuses to run in a browser, and the compression commands this terminal leaves
- * out are left out because they are built on `node:zlib`. What this uses instead
- * is what the page already carries — Effect's `Tar`, which packs the bundles on
- * the way out, and `CompressionStream`.
- *
- * The archive under test is built the way `layerArchiver` builds one — the real
- * packer, really gzipped — because a fixture that happens to decode would prove
- * nothing about the bundles this reads.
+ * The archive under test is packed by the real packer and gzipped, as `layerArchiver` does it. A
+ * handmade fixture would prove nothing about the bundles this reads.
  */
 import { Bash } from "just-bash/browser";
 import { beforeAll, describe, expect, it } from "vitest";
@@ -51,7 +41,6 @@ const shellWith = (files: Record<string, Uint8Array | string>) => {
 
 /** A tarball shaped like the ones a run writes: an npm `package/` tree, gzipped. */
 let bundle: Uint8Array;
-/** The same tar, left uncompressed, so that detection has both cases to face. */
 let plain: Uint8Array;
 
 beforeAll(async () => {
@@ -152,9 +141,8 @@ describe("tar", () => {
 		expect.soft(await shell.fs.readFile(`${HOME}/note.txt`)).toBe("note");
 	});
 
-	// GNU tar stopped requiring `-z` long enough ago that nobody types it, and
-	// the first two bytes of the file answer the question the flag was invented
-	// to ask. So the flag is accepted and the file is believed.
+	// `-z` is accepted and ignored, as in GNU tar: the first two bytes of the file say whether it
+	// is gzipped.
 	it("does not need to be told the archive is gzipped", async () => {
 		const shell = shellWith({ [`${HOME}/bundle.tgz`]: bundle, [`${HOME}/bare.tar`]: plain });
 
@@ -175,9 +163,7 @@ describe("tar", () => {
 		expect(result.stdout).toContain("firstsecond");
 	});
 
-	// The same argument `layerArchiver` makes: an mtime is metadata about the
-	// machine that packed the archive, and a bundle whose bytes move every time
-	// it is built cannot be checked against the one somebody else built.
+	// An mtime would change a bundle's bytes on every build, so two builds could not be compared.
 	it("packs reproducibly, so the same tree twice is the same archive", async () => {
 		const shell = shellWith({ [`${HOME}/src/one.txt`]: "first" });
 

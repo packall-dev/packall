@@ -15,7 +15,7 @@ const UvDependencySchema = Schema.Struct({
 	extra: Schema.optional(Schema.Array(Schema.String)),
 });
 
-/** One requirement of a workspace root that is not a project, as `[manifest]` records it. */
+/** A requirement of a workspace root that is not a project, as `[manifest]` records it. */
 const UvRequirementSchema = Schema.Struct({
 	name: Schema.NonEmptyString,
 	specifier: Schema.optional(Schema.String),

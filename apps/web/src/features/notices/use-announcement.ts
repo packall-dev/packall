@@ -1,8 +1,8 @@
 import { useSyncExternalStore } from "react";
 
-import type { Announcement } from "@/configs/announcement.config";
-import { announcement as configured } from "@/configs/announcement.config";
-import { deploymentConfig } from "@/configs/deployment.config";
+import type { Announcement } from "@/configs/announcement";
+import { announcement as configured } from "@/configs/announcement";
+import { deploymentConfig } from "@/configs/deployment";
 import { announcementKey, calendarDate, isAnnouncementActive } from "./announcement";
 import { dismiss, isDismissed, subscribe as subscribeToDismissals } from "./dismissals";
 import { subscribeToToday } from "./today";

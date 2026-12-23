@@ -1056,10 +1056,9 @@ describe("pypib --file with a lock", () => {
 
 			expect(
 				packages
-					.filter((entry: { reasons: ReadonlyArray<string> }) =>
-						entry.reasons.includes("requires:requests==2.32.3"),
+					.flatMap((entry: { name: string; reasons: ReadonlyArray<string> }) =>
+						entry.reasons.includes("requires:requests==2.32.3") ? entry.name : [],
 					)
-					.map((entry: { name: string }) => entry.name)
 					.toSorted(),
 			).toEqual(required);
 		},

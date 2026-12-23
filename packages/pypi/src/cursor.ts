@@ -1,4 +1,4 @@
-/** A position in text being read, which each read moves past what it took. */
+/** Each read moves `position` past what it took. */
 export type Cursor = { readonly source: string; position: number };
 
 /** Matches sticky `pattern` at the cursor and moves past the match, or matches nothing. */

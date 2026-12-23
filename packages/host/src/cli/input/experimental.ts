@@ -11,7 +11,7 @@ export class ExperimentalNotEnabledError extends Error {
 	readonly _tag = "ExperimentalNotEnabledError" as const;
 
 	constructor(
-		/** The ids of the ecosystems the run needed `--experimental` for. */
+		/** The ecosystems the run needed `--experimental` for. */
 		readonly features: ReadonlyArray<string>,
 		message: string,
 	) {

@@ -15,8 +15,8 @@ for the four rules that decide which is which.
 
 ## Origin
 
-`packall` is a rebuild of [`arti-bundle`](https://www.npmjs.com/package/arti-bundle), with some improvements. They are recorded because most of the functional
-requirements below exist to answer one of them, and because "why is this not just
+`packall` is a rebuild of [`arti-bundle`](https://www.npmjs.com/package/arti-bundle). Its defects
+are recorded because most of the functional requirements below exist to answer one of them, and because "why is this not just
 `npm pack`" is the first question anyone asks.
 
 | #   | Defect in `arti-bundle`                               | Answered by |
@@ -445,8 +445,8 @@ user information but can still carry tokens in a path or query. Treat results as
 ## Functional requirements — the website
 
 **FR-W1 — One app, docs and runner together.** ✅
-Fumadocs on TanStack Start. Eleven authored pages and the generated API reference; 21 pages
-prerender to static HTML.
+Fumadocs on TanStack Start. The authored pages and the generated API reference prerender to
+static HTML.
 
 **FR-W2 — `/run` executes the real CLI, not a reimplementation.** ✅
 The browser composes an argv array and hands it to `Command.runWith` — the same entry point
@@ -473,11 +473,9 @@ and what blocks the single queue that draws the prompt (`sleep`, `timeout`). A c
 is registered but cannot run is worse than one that is absent.
 
 `tar` is ours, and it is the counterpart to the paragraph above rather than an exception
-to it. `just-bash`'s own refuses to run in a browser, which had left the page unable to
-open the one format it produces. What kept `gunzip` out was `node:zlib` rather than
-compression: a browser has had `CompressionStream` and `DecompressionStream` for years,
-and Effect's `Tar` already packs every bundle on the way out — so nothing was missing but a
-command built on the right things.
+to it. `just-bash`'s own refuses to run in a browser, and without one the page cannot open
+the format it produces. Ours is built on Effect's `Tar`, which already packs every bundle,
+and on the browser's `CompressionStream` and `DecompressionStream`.
 
 Escape, then Tab or Shift+Tab, leaves the terminal, and the line under it says so. Tab alone
 goes to the shell, because prompts read it. Escape does not cancel a question here, so leaving
@@ -681,22 +679,10 @@ The lockfile tests are meaningful for a related reason: the fake registry publis
 _newer_ than the fixtures pin, so a resolver that quietly preferred them fails the test
 rather than passing unnoticed.
 
-**Reading the coverage number.** `pnpm coverage` is the source of truth — it reports lines
-across `packages/*/src` and `apps/web/src`. What is worth writing down is not the figure,
-which moves with every commit, but the three things that make it mean something other than
-what it looks like:
-
-- **`.tsx` is excluded deliberately.** Pure logic is tested in a node environment and
-  browser-dependent code is kept to components, so counting `.tsx` would measure code there
-  is no harness for — against a number that could then never improve. Vendored `ui/**` is
-  excluded for the same reason.
-- **`npm` is the lowest in the repo, and that is the package's shape rather than
-  neglect.** What is uncovered is `registry.ts` and the Node-only `.npmrc` loading — the parts
-  that need a layer-provision harness. Its pure logic (retry, timeouts,
-  npmrc parsing) is covered.
-- **The gap between the headline number and `core`'s** is almost entirely the untested
-  surfaces listed under _Known gaps_. Closing it is a harness-building exercise rather than a
-  test-writing one, which is why writing more unit tests has never moved it much.
+**Reading the coverage number.** `pnpm run coverage` is the source of truth. It reports lines
+across `packages/*/src` and `apps/web/src`. **`.tsx` is excluded deliberately.** Tests run in a
+node environment and browser-dependent code is kept to components, so counting `.tsx` would
+measure code there is no harness for. Vendored `ui/**` is excluded for the same reason.
 
 **NFR-8 — Stream discipline.** ✅
 All three commands answer `--help` and `--version` offline on stdout before loading registry
@@ -734,8 +720,8 @@ is useless against exactly the private registries it exists to serve. Where tole
 is also declared: a manifest with no tarball URL is not a manifest.
 
 "Tolerated" means one thing across the codebase rather than being re-decided per boundary:
-all three read through the same set of decoders, so a packument, a lockfile and a
-package.json give way in the same places. The tolerance is per **entry**, not per document —
+every reader builds on the same decoders, so a packument, a lockfile and a package.json
+give way in the same places. The tolerance is per **entry**, not per document —
 one numeric value in a dependency block costs that edge and not the block.
 
 **NFR-11 — Archives are byte-reproducible.** ✅
@@ -777,9 +763,7 @@ whole objection to canvas-rendered emulators.
 **NFR-15 — Bundle-size budgets.** ⚠️
 `just-bash` loads only when a `/run` session boots. Keep the terminal route-split.
 
-**The shell's size is accepted, not outstanding.** It was carried as an open question for a
-while, and the answer is a judgement about the shell rather than about routing: the argument
-for `/run` is that `packall --help | head -20` and `packall ms@2.1.3 --out ./b && ls b` work
+**The shell's size is accepted, not outstanding.** The argument for `/run` is that `packall --help | head -20` and `packall ms@2.1.3 --out ./b && ls b` work
 without the page handling either as a case (FR-W4), and nothing smaller delivers that. It is
 already deferred to session boot and route-split, so there is no lever left short of giving
 up the real bash. Reopen only if FR-W4 is reopened.
@@ -806,9 +790,8 @@ Carried here so the requirements above are not read as a claim of completeness.
 | Gap                                                                       | Bears on |
 | ------------------------------------------------------------------------- | -------- |
 | Signal delivery on Windows is untested                                    | NFR-12   |
-| Intermittent `Z_STREAM_ERROR` from node-tar under parallel turbo tasks    | NFR-7    |
 | Search index grows with every edition                                     | NFR-15   |
-| `run.ts`, the prompt modules and the Node layers are not unit-tested      | NFR-7    |
+| `main` and `layerTty`, the Node process and terminal, are not unit-tested | NFR-7    |
 | Effect's `cli`, `http` and `process` modules may break in a minor release | —        |
 
 ### Python input limits
@@ -876,19 +859,6 @@ ask for more dependencies at build time.
   remain unverified. Recheck NFR-15 as TOML, PEP 440 and archive readers enter the client.
   PyPI's transport still reports the outer error and uses its own exponential retry schedule.
   [YL-171](https://linear.app/yelev/issue/YL-171) tracks npm's plugin retry defaults.
-
-### Test infrastructure
-
-**The `Z_STREAM_ERROR`, in the detail somebody will want next time.** It surfaces roughly one
-run in three of a parallel `turbo run check test`, as an **unhandled rejection outside the
-tests** — every test passes, and the noise is the whole problem. It did not reproduce under
-300 rounds of `tar.create` with the event loop saturated, which is the obvious hypothesis
-(zlib streams contending under load) and is now ruled out as the sole cause. It stays open
-because an intermittent failure nobody can trigger is worse to "fix" speculatively than to
-leave named: a change that makes it stop appearing for a week is indistinguishable from one
-that does nothing. Anybody picking this up should start from what is _different_ about the
-parallel run rather than from the tar call. node-tar has since been replaced by `Tar.encode`
-and zlib, and whether the error recurs is not yet known.
 
 ---
 
