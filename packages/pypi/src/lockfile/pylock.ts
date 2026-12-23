@@ -43,18 +43,29 @@ type IndexedEntry = PylockPackage & { readonly name: string; readonly version: s
  */
 const dependenciesOf = (
 	pkg: IndexedEntry,
-	indexed: ReadonlyArray<IndexedEntry>,
+	byName: ReadonlyMap<string, ReadonlyArray<IndexedEntry>>,
 ): ReadonlyArray<LockedEdge<PypiEdgeMetadata>> =>
 	(pkg.dependencies ?? []).flatMap((dependency) => {
-		const name = dependency.name === undefined ? undefined : normalizeName(dependency.name);
-		return indexed.flatMap((candidate) =>
-			candidate.name === name &&
+		if (dependency.name === undefined) return [];
+		return (byName.get(normalizeName(dependency.name)) ?? []).flatMap((candidate) =>
 			(dependency.version === undefined || candidate.version === dependency.version) &&
 			(dependency.marker === undefined || candidate.marker === dependency.marker)
 				? edgeTo(candidate, bothMarkers(pkg.marker, candidate.marker))
 				: [],
 		);
 	});
+
+const indexByName = (
+	indexed: ReadonlyArray<IndexedEntry>,
+): ReadonlyMap<string, ReadonlyArray<IndexedEntry>> => {
+	const byName = new Map<string, Array<IndexedEntry>>();
+	for (const pkg of indexed) {
+		const entries = byName.get(pkg.name);
+		if (entries === undefined) byName.set(pkg.name, [pkg]);
+		else entries.push(pkg);
+	}
+	return byName;
+};
 
 /**
  * One package for each version. PEP 751 lets one version appear in several
@@ -63,6 +74,7 @@ const dependenciesOf = (
 const packagesOf = (
 	indexed: ReadonlyArray<IndexedEntry>,
 ): ReadonlyMap<string, LockedPackage<PypiEdgeMetadata>> => {
+	const byName = indexByName(indexed);
 	const packages = new Map<string, LockedPackage<PypiEdgeMetadata>>();
 	for (const pkg of indexed) {
 		const key = lockedKey(pkg.name, pkg.version);
@@ -71,12 +83,13 @@ const packagesOf = (
 			version: pkg.version,
 			dependencies: mergeEdges([
 				...(packages.get(key)?.dependencies ?? []),
-				...dependenciesOf(pkg, indexed),
+				...dependenciesOf(pkg, byName),
 			]),
 		});
 	}
 	return packages;
 };
+
 /**
  * Reads a PEP 751 `pylock.toml`, already parsed from TOML.
  *
