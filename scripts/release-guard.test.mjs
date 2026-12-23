@@ -16,12 +16,7 @@ afterEach(() => {
 	rmSync(root, { recursive: true, force: true });
 });
 
-/**
- * Runs the guard over `manifests`, with `answer` as what npm says to every query.
- *
- * The stub is the only `npm` on the guard's PATH, so no test reaches the registry.
- */
-const runGuard = (manifests, answer = {}) => {
+const runGuard = (manifests, npmAnswer = {}) => {
 	for (const [index, manifest] of manifests.entries()) {
 		const directory = join(root, "packages", String(index));
 		mkdirSync(directory, { recursive: true });
@@ -36,7 +31,7 @@ const runGuard = (manifests, answer = {}) => {
 	writeFileSync(
 		stub,
 		`import { appendFileSync } from "node:fs";
-const { stdout = "", stderr = "", status = 0 } = ${JSON.stringify(answer)};
+const { stdout = "", stderr = "", status = 0 } = ${JSON.stringify(npmAnswer)};
 appendFileSync(${JSON.stringify(log)}, process.argv.slice(2).join(" ") + "\\n");
 process.stdout.write(stdout);
 process.stderr.write(stderr);
@@ -51,6 +46,7 @@ process.exitCode = status;
 		cwd: root,
 		encoding: "utf8",
 		env: {
+			// Holds only the stub, so no test reaches the registry.
 			PATH: bin,
 			ComSpec: process.env.ComSpec,
 			SystemRoot: process.env.SystemRoot,
@@ -106,7 +102,6 @@ it("stops the release for a private peer dependency", () => {
 	expect.soft(stderr).toContain(line);
 });
 
-// Whether the version exists is unknown here, so the release stops, but not as unpublished.
 it.each([
 	[
 		"npm's first error line",
