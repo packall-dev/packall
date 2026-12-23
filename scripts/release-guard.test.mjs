@@ -43,14 +43,21 @@ process.stderr.write(stderr);
 process.exitCode = status;
 `,
 	);
-	writeFileSync(join(bin, "npm.cmd"), `@"${process.execPath}" "${stub}" %*\r\n`);
-	writeFileSync(join(bin, "npm"), `#!/bin/sh\nexec "${process.execPath}" "${stub}" "$@"\n`);
+	writeFileSync(join(bin, "npm.cmd"), '@"%GUARD_NODE%" "%GUARD_STUB%" %*\r\n');
+	writeFileSync(join(bin, "npm"), '#!/bin/sh\nexec "$GUARD_NODE" "$GUARD_STUB" "$@"\n');
 	chmodSync(join(bin, "npm"), 0o755);
 
 	const { status, stderr } = spawnSync(process.execPath, [guard], {
 		cwd: root,
 		encoding: "utf8",
-		env: { PATH: bin, ComSpec: process.env.ComSpec, SystemRoot: process.env.SystemRoot },
+		env: {
+			PATH: bin,
+			ComSpec: process.env.ComSpec,
+			SystemRoot: process.env.SystemRoot,
+			// Kept out of the scripts, where a shell would expand `$` or `%` in a path.
+			GUARD_NODE: process.execPath,
+			GUARD_STUB: stub,
+		},
 	});
 	const calls = readFileSync(log, "utf8").split("\n").filter(Boolean);
 	return { status, stderr, calls };
