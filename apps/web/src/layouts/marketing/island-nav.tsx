@@ -80,12 +80,12 @@ export function IslandNav() {
 					    and carries its descender space, which would set `packall` two pixels
 					    above `Run it`. */}
 					<Link
-						activeOptions={exactPath}
-						activeProps={{ "aria-current": "page" }}
 						className={
 							"inline-flex items-center rounded-full px-3 py-2 text-sm font-semibold text-terminal-ink transition-all duration-700 ease-fluid hover:bg-terminal-raised active:translate-y-px @max-[24.5rem]:px-2"
 						}
 						to={"/"}
+						activeOptions={exactPath}
+						activeProps={{ "aria-current": "page" }}
 					>
 						<Logo />
 					</Link>
@@ -93,12 +93,12 @@ export function IslandNav() {
 					{/* `font-mono`, matching the word beside it, because the two faces put
 					    their baselines in different places. */}
 					<Link
-						activeOptions={exactPath}
-						activeProps={{ "aria-current": "page" }}
 						className={
 							"inline-flex items-center rounded-full px-3 py-2 font-mono text-sm font-medium tracking-tight text-terminal-ink transition-all duration-700 ease-fluid hover:bg-terminal-raised active:translate-y-px @max-[24.5rem]:px-2"
 						}
 						to={"/run"}
+						activeOptions={exactPath}
+						activeProps={{ "aria-current": "page" }}
 					>
 						Run it
 					</Link>
@@ -108,12 +108,12 @@ export function IslandNav() {
 
 					<button
 						aria-controls={"nav-overlay"}
-						aria-expanded={isOpen}
-						aria-label={isOpen ? "Close menu" : "Open menu"}
 						className={
 							"relative flex size-8 items-center justify-center rounded-full text-terminal-ink transition-all duration-700 ease-fluid hover:bg-terminal-raised focus-visible:ring-2 focus-visible:ring-terminal-accent focus-visible:outline-none active:translate-y-px"
 						}
 						type={"button"}
+						aria-expanded={isOpen}
+						aria-label={isOpen ? "Close menu" : "Open menu"}
 						onClick={handleToggle}
 					>
 						<span
@@ -135,11 +135,11 @@ export function IslandNav() {
 			{/* `invisible` as well as transparent, so the closed overlay does not cover the
 			    page's links. It stays mounted so it can transition. */}
 			<div
+				id={"nav-overlay"}
 				className={cn(
 					"fixed inset-0 z-40 bg-terminal-surface/80 backdrop-blur-3xl transition-all duration-700 ease-fluid",
 					isOpen ? "visible opacity-100" : "invisible opacity-0",
 				)}
-				id={"nav-overlay"}
 			>
 				<div className={"flex h-full flex-col items-center justify-center gap-6"}>
 					{destinations.map((destination) => (
@@ -161,14 +161,14 @@ export function IslandNav() {
 					))}
 
 					<a
+						rel={"noreferrer"}
+						target={"_blank"}
 						className={cn(
 							"text-4xl font-semibold text-terminal-ink transition-all delay-300 duration-700 ease-fluid hover:text-terminal-accent focus-visible:ring-2 focus-visible:ring-terminal-accent focus-visible:outline-none md:text-5xl",
 							isOpen ? "translate-y-0 opacity-100" : "translate-y-12 opacity-0",
 						)}
 						href={appConfig.source.url}
-						rel={"noreferrer"}
 						tabIndex={isOpen ? 0 : -1}
-						target={"_blank"}
 						onClick={handleClose}
 					>
 						GitHub

@@ -18,48 +18,48 @@ export function Footer() {
 					<Logo />
 					<div className={"flex flex-wrap gap-6"}>
 						<Link
-							activeOptions={exactPath}
 							className={
 								"transition-colors duration-700 ease-fluid hover:text-terminal-ink"
 							}
-							params={{ _splat: "" }}
 							to={"/docs/$"}
+							activeOptions={exactPath}
+							params={{ _splat: "" }}
 						>
 							Docs
 						</Link>
 						<Link
-							activeOptions={exactPath}
 							className={
 								"transition-colors duration-700 ease-fluid hover:text-terminal-ink"
 							}
 							to={"/run"}
+							activeOptions={exactPath}
 						>
 							Runner
 						</Link>
 						<Link
-							activeOptions={exactPath}
 							className={
 								"transition-colors duration-700 ease-fluid hover:text-terminal-ink"
 							}
 							to={"/about"}
+							activeOptions={exactPath}
 						>
 							About
 						</Link>
 						<Link
-							activeOptions={exactPath}
 							className={
 								"transition-colors duration-700 ease-fluid hover:text-terminal-ink"
 							}
 							to={"/contact"}
+							activeOptions={exactPath}
 						>
 							Contact
 						</Link>
 						<Link
-							activeOptions={exactPath}
 							className={
 								"transition-colors duration-700 ease-fluid hover:text-terminal-ink"
 							}
 							to={"/privacy"}
+							activeOptions={exactPath}
 						>
 							Privacy
 						</Link>
@@ -67,9 +67,9 @@ export function Footer() {
 							className={
 								"transition-colors duration-700 ease-fluid hover:text-terminal-ink"
 							}
-							href={`${appConfig.source.url}/blob/main/LICENSE`}
 							rel={"noreferrer"}
 							target={"_blank"}
+							href={`${appConfig.source.url}/blob/main/LICENSE`}
 						>
 							MIT licence
 						</a>
@@ -87,9 +87,9 @@ export function Footer() {
 							className={
 								"transition-colors duration-700 ease-fluid hover:text-terminal-ink"
 							}
-							href={appConfig.source.url}
 							rel={"noreferrer"}
 							target={"_blank"}
+							href={appConfig.source.url}
 						>
 							GitHub
 						</a>
@@ -97,9 +97,9 @@ export function Footer() {
 							className={
 								"transition-colors duration-700 ease-fluid hover:text-terminal-ink"
 							}
-							href={newIssueUrl()}
 							rel={"noreferrer"}
 							target={"_blank"}
+							href={newIssueUrl()}
 						>
 							Feedback
 						</a>

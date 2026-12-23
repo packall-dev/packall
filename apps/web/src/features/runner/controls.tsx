@@ -191,18 +191,18 @@ function Segmented(props: SegmentedProps) {
 
 	return (
 		<ToggleGroup
+			spacing={0}
+			variant={"outline"}
 			aria-label={label}
 			disabled={isDisabled}
-			spacing={0}
 			value={selected === undefined ? [] : [selected.label]}
-			variant={"outline"}
 			onValueChange={handleValueChange}
 		>
 			{options.map((option) => (
 				<ToggleGroupItem
 					key={option.label}
-					data-jump-target={option === target ? "" : undefined}
 					size={"sm"}
+					data-jump-target={option === target ? "" : undefined}
 					value={option.label}
 				>
 					{option.label}
@@ -218,10 +218,10 @@ function NumberControl(props: ControlProps) {
 	return (
 		<Input
 			data-jump-target
-			aria-label={`--${descriptor.name}`}
 			className={"w-40"}
-			disabled={isDisabled}
 			type={"number"}
+			aria-label={`--${descriptor.name}`}
+			disabled={isDisabled}
 			value={typeof value === "number" ? value : ""}
 			onChange={(event) =>
 				onChange(event.target.value === "" ? undefined : Number(event.target.value))
@@ -236,11 +236,11 @@ function TextControl(props: ControlProps) {
 	return (
 		<Input
 			data-jump-target
-			aria-label={`--${descriptor.name}`}
 			className={"w-72"}
+			type={"text"}
+			aria-label={`--${descriptor.name}`}
 			disabled={isDisabled}
 			placeholder={descriptor.metavar ?? ""}
-			type={"text"}
 			value={typeof value === "string" ? value : ""}
 			onChange={(event) =>
 				onChange(event.target.value === "" ? undefined : event.target.value)
@@ -271,14 +271,14 @@ function ChipsControl(props: ControlProps) {
 			{/* A jump lands here rather than on a chip's remove button. */}
 			<Input
 				data-jump-target
+				className={"w-28"}
+				placeholder={"add…"}
+				type={"text"}
 				aria-description={
 					descriptor.routing === undefined ? undefined : describeInput(descriptor)
 				}
 				aria-label={`--${descriptor.name}`}
-				className={"w-28"}
 				disabled={isDisabled}
-				placeholder={"add…"}
-				type={"text"}
 				onKeyDown={(event) => {
 					if (event.key !== "Enter") return;
 					event.preventDefault();
@@ -361,17 +361,17 @@ function FileListControl(props: FileListProps) {
 				ref={inputRef}
 				multiple
 				className={"hidden"}
-				disabled={isDisabled}
 				type={"file"}
+				disabled={isDisabled}
 				onChange={(event) => void handleFiles([...(event.target.files ?? [])])}
 			/>
 
 			<Button
 				data-jump-target
-				aria-description={describeInput(descriptor)}
-				disabled={isDisabled}
 				size={"sm"}
 				variant={"outline"}
+				aria-description={describeInput(descriptor)}
+				disabled={isDisabled}
 				onClick={() => inputRef.current?.click()}
 			>
 				attach files…
@@ -394,13 +394,13 @@ export function Chip(props: ChipProps) {
 		<Badge className={"gap-1 bg-terminal-accent/15 text-terminal-accent"} variant={"secondary"}>
 			{label}
 			<Button
-				aria-label={`remove ${label}`}
 				className={
 					"size-3.5 p-0 text-terminal-dim hover:bg-transparent hover:text-terminal-ink"
 				}
-				disabled={isDisabled}
 				size={"icon-xs"}
 				variant={"ghost"}
+				aria-label={`remove ${label}`}
+				disabled={isDisabled}
 				onClick={onRemove}
 			>
 				×
@@ -535,8 +535,8 @@ function CaveatIcon(props: CaveatIconProps) {
 	return (
 		<HintIcon
 			glyph={"!"}
-			label={caveat}
 			tone={"border-terminal-warning/40 text-terminal-warning hover:border-terminal-warning"}
+			label={caveat}
 		/>
 	);
 }

@@ -55,7 +55,7 @@ export function ExternalLink(props: PropsWithChildren<{ href: string }>) {
 	const { href, children } = props;
 
 	return (
-		<a className={"underline"} href={href} rel={"noreferrer"} target={"_blank"}>
+		<a className={"underline"} rel={"noreferrer"} target={"_blank"} href={href}>
 			{children}
 		</a>
 	);

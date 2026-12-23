@@ -44,9 +44,9 @@ export function Reveal(props: PropsWithChildren<Props>) {
 	return (
 		<div
 			ref={ref}
-			className={cn("reveal", isFar && "reveal-far", className)}
 			// Hidden in the server render too. `.reveal` in `app.css` lists what undoes it.
 			data-revealed={"false"}
+			className={cn("reveal", isFar && "reveal-far", className)}
 			style={{ transitionDelay: `${String(delayMs)}ms` }}
 		>
 			{children}

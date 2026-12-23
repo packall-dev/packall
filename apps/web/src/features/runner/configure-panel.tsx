@@ -141,6 +141,7 @@ export function ConfigurePanel() {
 						return (
 							<button
 								key={entry.scope}
+								type={"button"}
 								aria-current={isCurrent ? "true" : undefined}
 								className={cn(
 									"-mb-px flex min-h-11 items-center gap-2 border-b-2 pb-2 font-mono text-xs font-semibold tracking-wider uppercase",
@@ -150,7 +151,6 @@ export function ConfigurePanel() {
 										? "border-terminal-accent text-terminal-ink"
 										: "border-transparent text-terminal-dim hover:text-terminal-accent",
 								)}
-								type={"button"}
 								onClick={() => showFromStart(() => setScope(entry.scope))}
 							>
 								{/* The icon's drawing is centred on the capitals, as in SectionLabel. */}
@@ -222,8 +222,8 @@ export function ConfigurePanel() {
 							return (
 								<Tab
 									key={entry.id}
-									isCurrent={entry.id === activePlugin?.id}
 									isPlugin
+									isCurrent={entry.id === activePlugin?.id}
 									label={`${entry.id}, ${changedText(count)}${experimental}`}
 									onSelect={() => showFromStart(() => setPlugin(entry.id))}
 								>
@@ -261,10 +261,10 @@ export function ConfigurePanel() {
 				>
 					<PluginDetails plugin={activePlugin} onJump={jumpTo} />
 					<section
-						aria-label={`${activePlugin.id} flags`}
 						className={
 							"@container -mt-3.5 min-w-0 @min-[29rem]:col-start-1 @min-[29rem]:row-start-1 @min-[29rem]:-mt-2.5"
 						}
+						aria-label={`${activePlugin.id} flags`}
 					>
 						{activePlugin.sections.map((section) => (
 							<FlagSection
@@ -321,9 +321,9 @@ function FlagSection(props: FlagSectionProps) {
 				{keys.map((key) => (
 					<FlagRow
 						key={key}
+						isOwnerShown={false}
 						flagKey={key}
 						isExperimental={experimentalKeys.includes(key)}
-						isOwnerShown={false}
 					/>
 				))}
 			</div>
@@ -359,12 +359,12 @@ function ReaderLinks(props: ReaderLinksProps) {
 				return (
 					<button
 						key={entry.id}
+						type={"button"}
 						aria-label={`${entry.id}, ${changedText(count)}`}
 						className={
 							"flex min-h-6.5 items-center gap-1.5 underline decoration-terminal-line underline-offset-3 " +
 							"hover:text-terminal-accent focus-visible:text-terminal-accent"
 						}
-						type={"button"}
 						onClick={() => onJump(first)}
 					>
 						<SetMark isOn={count > 0} />
@@ -388,10 +388,11 @@ type TabProps = {
 };
 
 function Tab(props: TabProps) {
-	const { isCurrent, isPlugin = false, label, onSelect, children } = props;
+	const { isCurrent, label, isPlugin = false, onSelect, children } = props;
 
 	return (
 		<button
+			type={"button"}
 			aria-current={isCurrent ? "true" : undefined}
 			aria-label={label}
 			className={cn(
@@ -404,7 +405,6 @@ function Tab(props: TabProps) {
 					: "border-terminal-line text-terminal-dim hover:border-terminal-dim hover:text-terminal-ink",
 			)}
 			title={label}
-			type={"button"}
 			onClick={onSelect}
 		>
 			{children}

@@ -58,28 +58,28 @@ export function NotFoundPage() {
 							<ul className={"mt-1 space-y-1"}>
 								<li>
 									<Link
+										to={"/"}
 										activeOptions={exactPath}
 										className={linkClassName}
-										to={"/"}
 									>
 										home
 									</Link>
 								</li>
 								<li>
 									<Link
+										to={"/docs/$"}
 										activeOptions={exactPath}
 										className={linkClassName}
 										params={{ _splat: "" }}
-										to={"/docs/$"}
 									>
 										docs
 									</Link>
 								</li>
 								<li>
 									<Link
+										to={"/run"}
 										activeOptions={exactPath}
 										className={linkClassName}
-										to={"/run"}
 									>
 										run it in your browser
 									</Link>

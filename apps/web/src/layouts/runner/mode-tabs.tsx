@@ -23,9 +23,9 @@ export function ModeTabs(props: Props) {
 			    keep the command. */}
 			<Link
 				search
+				to={"/run"}
 				aria-current={mode === "run" ? "page" : undefined}
 				className={tabClass(mode === "run")}
-				to={"/run"}
 			>
 				<span aria-hidden className={"text-terminal-accent"}>
 					{">_"}
@@ -34,9 +34,9 @@ export function ModeTabs(props: Props) {
 			</Link>
 			<Link
 				search
+				to={"/run/configure"}
 				aria-current={mode === "configure" ? "page" : undefined}
 				className={tabClass(mode === "configure")}
-				to={"/run/configure"}
 			>
 				<span aria-hidden className={"text-terminal-accent"}>
 					::

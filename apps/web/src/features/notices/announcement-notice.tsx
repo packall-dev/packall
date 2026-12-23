@@ -73,11 +73,11 @@ export function AnnouncementNotice(props: Props) {
 			</div>
 			<button
 				aria-label={"Dismiss announcement"}
+				type={"button"}
 				className={cn(
 					"inline-flex size-9 shrink-0 items-center justify-center rounded-lg text-terminal-dim transition-colors hover:bg-terminal-raised hover:text-terminal-ink focus-visible:ring-2 focus-visible:ring-terminal-accent focus-visible:outline-none pointer-coarse:size-11",
 					isCard && "absolute top-2 right-2",
 				)}
-				type={"button"}
 				onClick={handleDismiss}
 			>
 				<X aria-hidden className={"size-4"} />

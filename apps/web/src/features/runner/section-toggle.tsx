@@ -19,6 +19,7 @@ export function SectionToggle(props: PropsWithChildren<Props>) {
 	return (
 		<h3>
 			<button
+				type={"button"}
 				aria-controls={controls}
 				aria-expanded={isOpen}
 				className={
@@ -26,7 +27,6 @@ export function SectionToggle(props: PropsWithChildren<Props>) {
 					"group/section flex w-full items-baseline gap-2 rounded-sm py-3.5 text-left font-mono text-xs text-terminal-dim lg:py-1.5 " +
 					"outline-none focus-visible:ring-2 focus-visible:ring-terminal-accent"
 				}
-				type={"button"}
 				onClick={onToggle}
 			>
 				{/* The icon's drawing is centred on the capitals, as in SectionLabel. */}

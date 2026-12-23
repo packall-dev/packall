@@ -231,14 +231,10 @@ it.each([true, false])(
 			</SectionToggle>,
 		);
 
-		expect
-			.soft(html)
-			.toMatch(
-				new RegExp(
-					`^<h3[^>]*><button aria-controls="body" aria-expanded="${String(isOpen)}"`,
-				),
-			);
-		expect.soft(html).toContain('type="button"');
+		const button = html.match(/^<h3[^>]*>(<button[^>]*>)/)?.[1];
+		expect.soft(button).toContain('aria-controls="body"');
+		expect.soft(button).toContain(`aria-expanded="${String(isOpen)}"`);
+		expect.soft(button).toContain('type="button"');
 		expect.soft(html).toContain("2 set");
 		expect(html.includes("-rotate-90")).toBe(!isOpen);
 	},

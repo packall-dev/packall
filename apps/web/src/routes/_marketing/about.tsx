@@ -80,7 +80,7 @@ function AboutRoute() {
 					</li>
 					<li>
 						<ProseStrong>This site</ProseStrong> holds the{" "}
-						<Link className={"underline"} params={{ _splat: "" }} to={"/docs/$"}>
+						<Link className={"underline"} to={"/docs/$"} params={{ _splat: "" }}>
 							documentation
 						</Link>{" "}
 						and the{" "}
@@ -111,32 +111,32 @@ function AboutRoute() {
 					notice (
 					<Link
 						className={"underline"}
-						params={{ _splat: "cli/changelog" }}
 						to={"/docs/$"}
+						params={{ _splat: "cli/changelog" }}
 					>
 						CLI
 					</Link>
 					,{" "}
 					<Link
 						className={"underline"}
-						params={{ _splat: "core/changelog" }}
 						to={"/docs/$"}
+						params={{ _splat: "core/changelog" }}
 					>
 						core
 					</Link>
 					,{" "}
 					<Link
 						className={"underline"}
-						params={{ _splat: "npm/changelog" }}
 						to={"/docs/$"}
+						params={{ _splat: "npm/changelog" }}
 					>
 						npm
 					</Link>
 					, and{" "}
 					<Link
 						className={"underline"}
-						params={{ _splat: "pypi/changelog" }}
 						to={"/docs/$"}
+						params={{ _splat: "pypi/changelog" }}
 					>
 						PyPI
 					</Link>

@@ -32,11 +32,11 @@ export function FileControl(props: Props) {
 		<div className={"flex flex-wrap items-center gap-2"}>
 			{modes === undefined ? null : (
 				<ToggleGroup
+					spacing={0}
+					variant={"outline"}
 					aria-label={label}
 					disabled={isDisabled}
-					spacing={0}
 					value={isAttached || value === undefined ? [] : [value]}
-					variant={"outline"}
 					onValueChange={(selected) => {
 						const [mode] = selected;
 						if (mode !== undefined) onChange(mode, undefined);
@@ -53,8 +53,8 @@ export function FileControl(props: Props) {
 			<input
 				ref={inputRef}
 				className={"hidden"}
-				disabled={isDisabled}
 				type={"file"}
+				disabled={isDisabled}
 				onChange={(event) => {
 					const file = event.target.files?.[0];
 					if (file === undefined) return;
@@ -71,14 +71,14 @@ export function FileControl(props: Props) {
 			    attached. */}
 			<Button
 				data-jump-target
+				size={"sm"}
+				variant={"outline"}
 				className={
 					isAttached
 						? "border-terminal-accent bg-terminal-accent/20 text-terminal-accent"
 						: ""
 				}
 				disabled={isDisabled}
-				size={"sm"}
-				variant={"outline"}
 				// Names the flag too: the modes that would name it are absent for manifests.
 				aria-label={`${isAttached ? value : "attach a file…"}, ${label}`}
 				onClick={() => inputRef.current?.click()}
@@ -89,9 +89,9 @@ export function FileControl(props: Props) {
 			{isAttached ? (
 				<Button
 					className={"text-terminal-dim hover:text-terminal-ink"}
-					disabled={isDisabled}
 					size={"sm"}
 					variant={"ghost"}
+					disabled={isDisabled}
 					onClick={handleRemove}
 				>
 					remove

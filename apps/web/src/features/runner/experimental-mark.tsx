@@ -12,9 +12,9 @@ export function ExperimentalMark(props: Props) {
 	return (
 		<span
 			aria-label={"Experimental"}
-			className={cn("inline-flex align-middle text-(--terminal-warning)", className)}
 			role={"img"}
 			title={"Experimental"}
+			className={cn("inline-flex align-middle text-(--terminal-warning)", className)}
 		>
 			<FlaskConical aria-hidden className={"size-3.5"} strokeWidth={2} />
 		</span>

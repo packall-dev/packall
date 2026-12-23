@@ -31,15 +31,15 @@ export function Header() {
 			</Link>
 
 			<nav aria-label={"Site"} className={"flex items-center gap-4 @max-[28.25rem]:gap-2"}>
-				<Link className={navClass(false)} params={{ _splat: "" }} to={"/docs/$"}>
+				<Link to={"/docs/$"} className={navClass(false)} params={{ _splat: "" }}>
 					Docs
 				</Link>
 				{/* Always current, because this header only renders under `/run`. */}
 				<Link
 					search
 					aria-current={"page"}
-					className={`${navClass(true)} @max-[28.25rem]:hidden`}
 					to={"/run"}
+					className={`${navClass(true)} @max-[28.25rem]:hidden`}
 				>
 					Runner
 				</Link>
@@ -56,10 +56,10 @@ export function Header() {
 					className={
 						"rounded-lg p-2 transition-all duration-700 ease-fluid hover:bg-terminal-raised focus-visible:ring-2 focus-visible:ring-terminal-accent focus-visible:outline-none"
 					}
-					href={newIssueUrl({ template: "bug", title: "Runner: " })}
 					rel={"noreferrer"}
 					target={"_blank"}
 					title={"Report a problem with the runner"}
+					href={newIssueUrl({ template: "bug", title: "Runner: " })}
 				>
 					<MessageSquareText aria-hidden className={"size-4"} />
 				</a>
@@ -68,10 +68,10 @@ export function Header() {
 					className={
 						"rounded-lg p-2 transition-all duration-700 ease-fluid hover:bg-terminal-raised focus-visible:ring-2 focus-visible:ring-terminal-accent focus-visible:outline-none"
 					}
-					href={appConfig.source.url}
 					rel={"noreferrer"}
 					target={"_blank"}
 					title={"packall on GitHub"}
+					href={appConfig.source.url}
 				>
 					<Github aria-hidden className={"size-4"} />
 				</a>

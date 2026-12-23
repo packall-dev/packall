@@ -40,8 +40,8 @@ export function TerminalCanvas(props: Props) {
 			inert={isHidden}
 		>
 			<CommandTerminal
-				artifacts={artifacts}
 				className={"h-full"}
+				artifacts={artifacts}
 				files={files}
 				request={request}
 			/>

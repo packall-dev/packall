@@ -34,8 +34,8 @@ function ContactRoute() {
 						with the command you ran and its output. The{" "}
 						<Link
 							className={"underline"}
-							params={{ _splat: "troubleshooting" }}
 							to={"/docs/$"}
+							params={{ _splat: "troubleshooting" }}
 						>
 							troubleshooting page
 						</Link>{" "}

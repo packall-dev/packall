@@ -181,10 +181,10 @@ function Packages(props: PackagesProps) {
 						aria-label={"Clear packages"}
 						// The glyph, not the button, meets the edge the other counts and buttons end at.
 						className={"-mr-2 text-terminal-dim hover:text-terminal-ink"}
-						disabled={specs.length === 0}
 						size={"icon-xs"}
 						title={"Clear packages"}
 						variant={"ghost"}
+						disabled={specs.length === 0}
 						onClick={handleClear}
 					>
 						<X aria-hidden className={"size-3.5"} />
@@ -197,14 +197,14 @@ function Packages(props: PackagesProps) {
 			<div className={"mt-3"}>
 				<Input
 					ref={specsInputRef}
-					aria-describedby={
-						duplicate === undefined ? routingId : `${routingId} ${messageId}`
-					}
-					aria-invalid={duplicate !== undefined}
 					aria-label={"Packages"}
 					className={"w-full"}
 					placeholder={"lodash, react@19.2.8…"}
 					type={"text"}
+					aria-describedby={
+						duplicate === undefined ? routingId : `${routingId} ${messageId}`
+					}
+					aria-invalid={duplicate !== undefined}
 					onChange={forgive}
 					onKeyDown={handleKeyDown}
 				/>
@@ -284,7 +284,7 @@ function DuplicateNotice(props: DuplicateNoticeProps) {
 	const { id, refusal } = props;
 
 	return (
-		<p className={"text-xs text-pretty text-destructive"} id={id} role={"status"}>
+		<p className={"text-xs text-pretty text-destructive"} role={"status"} id={id}>
 			{refusal === undefined ? null : (
 				<span key={refusal.attempt} className={"mt-2 block break-words"}>
 					{`${refusal.entry} is already in the list.`}
@@ -352,7 +352,7 @@ export function CommandBlock() {
 						{/* The word changes with the icon, because a small tick is easy to miss
 						    and a failed copy has to look different from a successful one. */}
 						<RailButton label={"Copy the Bash command"} onClick={() => copy(display)}>
-							<MorphIcon icon={copyIcon[copyState]} className={"size-3"} />
+							<MorphIcon className={"size-3"} icon={copyIcon[copyState]} />
 							{copyLabel[copyState]}
 						</RailButton>
 					</>
@@ -407,13 +407,13 @@ export function WorkspaceActions(props: ActionsProps) {
 				className={
 					"col-span-2 flex items-center justify-center gap-2 rounded-lg bg-terminal-accent px-3 py-2 text-sm font-semibold text-primary-foreground transition-all duration-700 ease-fluid hover:opacity-90 focus-visible:ring-2 focus-visible:ring-terminal-accent focus-visible:outline-none active:translate-y-px disabled:opacity-40"
 				}
+				type={"button"}
 				disabled={isBlocked}
 				title={
 					isBlocked
 						? "Add a package, attach an input file or select --print-config."
 						: undefined
 				}
-				type={"button"}
 				onClick={onRun}
 			>
 				<Play aria-hidden className={"size-3.5"} />
@@ -431,9 +431,9 @@ export function WorkspaceActions(props: ActionsProps) {
 			</p>
 
 			<ActionButton
+				label={"Clear"}
 				icon={<RotateCcw aria-hidden className={"size-3.5"} />}
 				isDisabled={search.length === 0}
-				label={"Clear"}
 				onClick={clear}
 			/>
 		</div>
@@ -448,7 +448,7 @@ type ActionButtonProps = {
 };
 
 function ActionButton(props: ActionButtonProps) {
-	const { icon, isDisabled = false, label, onClick } = props;
+	const { icon, label, isDisabled = false, onClick } = props;
 
 	/* `nowrap`, one step in from `tracking-widest`, because two share a row and a wrapped label
 	   makes its button taller than the others. */
@@ -457,8 +457,8 @@ function ActionButton(props: ActionButtonProps) {
 			className={
 				"flex items-center justify-center gap-2 rounded-lg border border-terminal-line px-3 py-2 font-mono text-xs tracking-wider whitespace-nowrap text-terminal-dim uppercase transition-all duration-700 ease-fluid hover:border-terminal-dim hover:text-terminal-ink focus-visible:ring-2 focus-visible:ring-terminal-accent focus-visible:outline-none active:translate-y-px disabled:opacity-40 disabled:hover:border-terminal-line disabled:hover:text-terminal-dim"
 			}
-			disabled={isDisabled}
 			type={"button"}
+			disabled={isDisabled}
 			onClick={onClick}
 		>
 			{icon}
@@ -475,16 +475,16 @@ type RailButtonProps = {
 };
 
 function RailButton(props: RailButtonProps) {
-	const { isPressed = false, label, onClick, children } = props;
+	const { label, isPressed = false, onClick, children } = props;
 
 	return (
 		<button
-			aria-label={label}
-			aria-pressed={isPressed}
 			className={
 				"flex items-center gap-1 rounded border border-terminal-line px-2 py-1 font-mono text-[0.6875rem] tracking-widest text-terminal-dim uppercase transition-all duration-700 ease-fluid hover:border-terminal-dim hover:text-terminal-ink focus-visible:ring-2 focus-visible:ring-terminal-accent focus-visible:outline-none active:translate-y-px aria-pressed:border-terminal-accent aria-pressed:text-terminal-accent"
 			}
 			type={"button"}
+			aria-label={label}
+			aria-pressed={isPressed}
 			onClick={onClick}
 		>
 			{children}
@@ -560,10 +560,8 @@ const shareIcon: Record<CopyState, ReactNode> = {
  */
 const wrapPerArgument = (display: string): ReactNode =>
 	display.split(" ").map((argument, index) => (
-		// The index *is* the identity: these are positions on one command line,
-		// rebuilt from scratch whenever the command changes, and two `--platform`
-		// arguments are distinguishable by nothing else.
-		// eslint-disable-next-line react/no-array-index-key
+		// An argument is identified by its position, because `--platform` can appear twice.
+		// oxlint-disable-next-line react/no-array-index-key
 		<Fragment key={index}>
 			{index === 0 ? "" : " "}
 			<span className={"whitespace-nowrap"}>{argument}</span>

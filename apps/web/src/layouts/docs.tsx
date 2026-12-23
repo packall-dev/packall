@@ -156,8 +156,8 @@ function GeneralDocsLink() {
 			className={
 				"inline-flex items-center gap-2 text-sm text-fd-muted-foreground transition-colors hover:text-fd-accent-foreground"
 			}
-			params={{ _splat: "" }}
 			to={"/docs/$"}
+			params={{ _splat: "" }}
 		>
 			<ArrowLeft aria-hidden className={"size-4"} />
 			General docs

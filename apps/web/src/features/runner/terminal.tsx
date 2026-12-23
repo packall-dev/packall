@@ -123,9 +123,9 @@ export function CommandTerminal(props: Props) {
 				ref={ref}
 				autoResize
 				cursorBlink
+				role={"group"}
 				aria-multiline={undefined}
 				className={`scrollbar-gutter-stable rounded border border-terminal-line px-2 ${className}`}
-				role={"group"}
 				onBlur={() => setIsExitArmed(false)}
 				onData={(data: string) => sessionRef.current?.feed(data)}
 				onKeyDownCapture={handleKeyDownCapture}

@@ -84,10 +84,10 @@ export function ArtifactPanel(props: Props) {
 						    two artifacts the row's own menu already does this. */}
 						{shown.length < 2 ? null : (
 							<Button
-								aria-label={downloadAll}
 								size={"icon-sm"}
-								title={downloadAll}
 								variant={"outline"}
+								aria-label={downloadAll}
+								title={downloadAll}
 								onClick={() => onDownloadAll(shown, archiveName)}
 							>
 								<Download />
@@ -95,10 +95,10 @@ export function ArtifactPanel(props: Props) {
 						)}
 						{shown.length === 0 ? null : (
 							<Button
-								aria-label={clearAll}
 								size={"icon-sm"}
-								title={clearAll}
 								variant={"ghost"}
+								aria-label={clearAll}
+								title={clearAll}
 								onClick={() => onDelete(shown, isFiltered)}
 							>
 								<Trash2 />
