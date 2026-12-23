@@ -1,13 +1,5 @@
 import { spawnSync } from "node:child_process";
-import {
-	chmodSync,
-	existsSync,
-	mkdirSync,
-	mkdtempSync,
-	readFileSync,
-	rmSync,
-	writeFileSync,
-} from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -40,13 +32,15 @@ const runGuard = (manifests, answer = {}) => {
 	const log = join(root, "npm-calls.txt");
 	const stub = join(root, "npm.mjs");
 	mkdirSync(bin);
+	writeFileSync(log, "");
 	writeFileSync(
 		stub,
 		`import { appendFileSync } from "node:fs";
+const { stdout = "", stderr = "", status = 0 } = ${JSON.stringify(answer)};
 appendFileSync(${JSON.stringify(log)}, process.argv.slice(2).join(" ") + "\\n");
-process.stdout.write(${JSON.stringify(answer.stdout ?? "")});
-process.stderr.write(${JSON.stringify(answer.stderr ?? "")});
-process.exitCode = ${answer.status ?? 0};
+process.stdout.write(stdout);
+process.stderr.write(stderr);
+process.exitCode = status;
 `,
 	);
 	writeFileSync(join(bin, "npm.cmd"), `@"${process.execPath}" "${stub}" %*\r\n`);
@@ -58,7 +52,7 @@ process.exitCode = ${answer.status ?? 0};
 		encoding: "utf8",
 		env: { PATH: bin, ComSpec: process.env.ComSpec, SystemRoot: process.env.SystemRoot },
 	});
-	const calls = existsSync(log) ? readFileSync(log, "utf8").trim().split(/\r?\n/) : [];
+	const calls = readFileSync(log, "utf8").split("\n").filter(Boolean);
 	return { status, stderr, calls };
 };
 
