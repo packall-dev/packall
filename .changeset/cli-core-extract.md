@@ -2,35 +2,21 @@
 "@packall/cli": minor
 ---
 
-**Breaking for library consumers.** `@packall/cli` exports `bundleCommandInput`, `bundleCommand`,
-`descriptors`, `flagDescriptors` and `cli`. Replace `VERSION` with `bundleCommandInput.toolVersion`.
-Run `cli` to read arguments from `Stdio`, or call `runCommand(bundleCommand, argv)` from
-`@packall/host/cli` for explicit arguments. Both apply the same wizard checks as the installed
-command. Calling Effect's `Command.run` or `Command.runWith` directly bypasses them.
+**Breaking for library consumers.** `@packall/cli` exports only `bundleCommand`,
+`bundleCommandInput`, `cli`, `descriptors` and `flagDescriptors`. The rest moved:
 
-Import the shared helpers, including `Config`, `collectInput`, `announcePlatform`,
-`ProgressRenderer`, `toText` and `toJson`, from `@packall/host/cli`.
+- `Tty`, `Config` and the input, prompt, progress and summary helpers: `@packall/host/cli`.
+- `Transport`: `@packall/plugin`. A custom transport must also set `readsEveryHeader`.
+- `Npmrc` and `LoadedNpmrc`: `@packall/npm`.
+- `layerTransport` and `layerTty`: `@packall/host/node`. `layerNpmrc`: `@packall/npm/node`. The
+  `@packall/cli/node` entry is gone.
 
-- To replace `flags` with the full npm parser, call
-  `makeBundleCommand({ name, toolVersion, ecosystems: [npmPlugin] })` with `npmPlugin` from
-  `@packall/npm/command`. `sharedFlagsFor` omits `--optional`, `--peer`, `--npmrc` and
-  `--rewrite-tarball-host`.
-- Replace `FlagGroup` with `Setting.Group` from `@packall/plugin`.
-- Replace `specsArgument` with `specsArgumentFor(specsDescriptorFor([npmPlugin]))` for npm.
-- `collectInput(config, interactive, ecosystems, help)` now needs `Path`, the run's ecosystems
-  and their help, default first. Specs can accompany a lockfile, so `specsWithLockfileError` is gone.
-- When building `Config` by hand, supply `specFile` (empty list when unused), `ecosystem`,
-  `platformThreshold` and `registryFallback`. Replace the optional registry URL with a list
-  of strings. Use `all=URL` for the old override across scopes. Move `optional`, `peer`,
-  `npmrc` and `rewriteTarballHost` into the resolved settings under `ecosystemFlags.npm`.
+The service keys changed too, so rebuild custom layers against the new imports. `Config` has new
+required fields and holds npm's own flags under `ecosystemFlags.npm`.
 
-`@packall/cli/node` is gone. Import `layerTransport` and `layerTty` from `@packall/host/node`, and
-`layerNpmrc` from `@packall/npm/node`.
+Replace `VERSION` with `bundleCommandInput.toolVersion` and `FlagGroup` with `Setting.Group` from
+`@packall/plugin`. In place of `flags` and `specsArgument`, build a command with `makeBundleCommand`
+from `@packall/host/cli`. `--prod` is now in the `Selection` group.
 
-Rebuild custom layers with the new service keys.
-
-- Import `Tty` from `@packall/host/cli`. Its key changed from `@packall/cli/Tty` to `@packall/host/Tty`.
-- Import `Transport` from `@packall/plugin`. Its key changed from `@packall/cli/Transport` to `@packall/plugin/Transport`.
-  A custom transport must set `readsEveryHeader` to indicate whether it can read all response headers.
-- Import `Npmrc` from `@packall/npm/command`. Its key changed from `@packall/cli/Npmrc` to `@packall/npm/Npmrc`.
-  Import the `LoadedNpmrc` type from `@packall/npm` or `@packall/npm/node`.
+Run a command with `runCommand(bundleCommand, argv)` from `@packall/host/cli`. Effect's
+`Command.run` skips the installed command's `--wizard` checks.

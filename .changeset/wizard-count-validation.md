@@ -1,11 +1,8 @@
 ---
 "@packall/cli": patch
 "@packall/npm": patch
-"@packall/pypi": patch
-"@packall/host": patch
+"@packall/web": patch
 ---
 
-`--wizard` validates count and integer prompts before accepting them, showing an inline retry error
-when non-numeric input such as a package spec is entered instead of reading embedded digits as a
-large count. Bundle commands ask for specs once through `--spec` rather than repeating `Spec count`
-at the end, and skip list prompts for specs or repeatable flags already supplied on the command line.
+`--wizard` now rejects a number with other text in it, asks for specs once, and skips the questions
+for specs and repeatable flags already on the command line.

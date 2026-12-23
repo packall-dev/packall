@@ -1,20 +1,12 @@
 ---
 "@packall/cli": minor
 "@packall/npm": minor
-"@packall/pypi": minor
 ---
 
-`packall`, `npmb` and `pypib` accept `--non-interactive` to take defaults without asking,
-as `--yes` does. Neither permits overwrites. CI, redirected stdin, `--json` and `--dry-run`
-also suppress questions. Redirecting stdout keeps prompts on stderr when a terminal is available.
-Wizard previews hide URL credentials, query strings and fragments.
+**Breaking: Enter at an overwrite question now keeps the existing file.** It used to select Replace.
+Ctrl-C, Escape or the end of input at a question cancels the run with exit code 130.
 
-`--accessible`, `TERM=dumb` and terminals narrower than 80 columns use numbered choices and
-plain progress lines. `--no-color` removes styling while allowing redraws.
+An invalid concurrency, timeout, retry count, version limit or threshold now fails before any request.
 
-Enter now keeps an existing file at an overwrite question. Earlier releases selected Replace.
-Ctrl-C, Escape or end of input at a question cancels the whole run with exit 130. No earlier
-answer takes effect and no lockfile is chosen by default.
-
-Invalid concurrency, timeout, retry count, version limit or threshold exits 2 before a registry
-request. Earlier releases silently raised concurrency below 1 to 1.
+`--non-interactive` takes defaults without asking, as `--yes` does. `--accessible` uses numbered
+choices and plain progress lines, and `--no-color` removes styling.

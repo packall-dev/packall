@@ -3,13 +3,14 @@
 "@packall/npm": minor
 ---
 
-**Breaking: npm's `package.json` and lockfile readers moved from `@packall/core` to
-`@packall/npm`.** Import these from `@packall/npm`, where they were exports of `@packall/core`:
+**Breaking: npm's parsers, resolution rules and paths moved from `@packall/core` to `@packall/npm`.**
+Import these from `@packall/npm`:
 
-- `parseInputFile`
-- `parseLockfile` and its `LockfileParseOptions`
-- `detectLockfile` and its `LockfileDetection`
-- `formatByLockfileName` and `lockfileNamesFor`
-- `LockfileFormat`
+- `parseInputFile`, `parseLockfile`, `LockfileParseOptions`, `detectLockfile`, `LockfileDetection`,
+  `formatByLockfileName`, `lockfileNamesFor` and `LockfileFormat`
+- `selectVersions`, `parseDependencyTarget`, `DependencyTarget`, `isIncluded`, `EdgeKind`,
+  `LockedRootKind`, `DirectOnlyKind`, and `PlatformConstraints`, renamed `NpmConstraints`
+- `packagePath`, `tarballFileName`, `splitName` and `parseIntegrity`
 
-`yaml` is a dependency of `@packall/npm` and no longer of `@packall/core`.
+`defaultScope`, `DependencyScope`, `defaultInputFileOptions` and `IntegrityHash` are gone. Pass
+`optional`, `peer`, `platforms` and `dev` to `new NpmEcosystem(options)` instead.

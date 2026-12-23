@@ -2,16 +2,15 @@
 "@packall/core": minor
 ---
 
-**Breaking: the engine reaches a registry through `Registries`, one backend for each ecosystem.**
-`plan`, `planLocked`, `bundle`, `bundleLocked`, `bundleResolved`, `resolve` and `resolveLocked`
-require `Registries` where they required `Registry`. Each package is fetched by the
-backend of its own ecosystem, so two ecosystems that publish the same name never answer for each
-other. The preflight checks the backend of each ecosystem the specs name, and of the default for a
-lockfile.
+**Breaking: the engine reaches registries through `Registries`,** one backend for each ecosystem.
+Wrap a `Registry` layer as `layerRegistries({ [ecosystemId]: backendLayer })`.
 
-`layerRegistries` builds `Registries` from one `Registry` layer for each ecosystem, keyed by the
-ecosystem's id. Where a program provided `layer()` from `@packall/npm`, it provides:
+A custom `Registry` changes too. `candidates(name)`, an ordered and non-empty list, replaces
+`registryFor(name)`. `packument` and `download` take the registry to ask as their last argument, and
+`download` takes the file before it. The new `metadata` returns one file's dependencies:
 
 ```ts
-layerRegistries({ [NpmEcosystem.id]: layer() });
+metadata: (manifest) => Effect.succeed({ _tag: "Read", edges: manifest.edges });
 ```
+
+Set `registryFallback` to ask the next candidate when a registry does not know a package.

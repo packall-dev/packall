@@ -2,5 +2,6 @@
 "@packall/cli": minor
 ---
 
-Use `packall config init` to create a starter file, `config validate` to check settings
-and `config print` to see which file supplied each value.
+`packall config` manages configuration files: `init` creates one, `validate` checks it, `print` shows
+which file set each value and `schema` prints the JSON Schema for your editor. The package also
+ships the schema as `@packall/cli/packall.config.schema.json`.
