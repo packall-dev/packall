@@ -26,6 +26,14 @@ const roots = fc.uniqueArray(
 	{ minLength: 1, maxLength: 3 },
 );
 
+// Generated graphs rarely hold a long path, so this one runs through all eight packages.
+const chain = {
+	a: { "1.0.0": { dependencies: { b: "1.0.0" } }, "2.0.0": { dependencies: { b: "2.0.0" } } },
+	b: { "1.0.0": { dependencies: { c: "1.0.0" } }, "2.0.0": { dependencies: { c: "2.0.0" } } },
+	c: { "1.0.0": { dependencies: { d: "1.0.0" } }, "2.0.0": { dependencies: { d: "2.0.0" } } },
+	d: { "1.0.0": { dependencies: { a: "2.0.0" } }, "2.0.0": { dependencies: {} } },
+} as const;
+
 /** `root` and everything its edges lead to. Shares no code with the walk it checks. */
 const reachable = (catalog: Catalog, root: string): ReadonlyArray<string> => {
 	const reached = new Set([root]);
@@ -58,6 +66,6 @@ it("resolves each root to exactly the packages its edges reach", async () => {
 				[...new Set(expected.flat())].toSorted(),
 			);
 		}),
-		{ seed: 277, numRuns: 200 },
+		{ seed: 277, numRuns: 200, examples: [[chain, ["a@1.0.0"]]] },
 	);
 });
