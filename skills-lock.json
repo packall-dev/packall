@@ -5,8 +5,9 @@
       "source": "YLfjuk/skills",
       "sourceType": "github",
       "skillPath": "skills/architecture/abstraction-boundaries/SKILL.md",
-      "computedHash": "b9e1c15fa7d6705ff0a5b03e939b0943e0da006ccdf7464674c49af17b668ed5",
-      "commit": "07e1e1086bc944e841d3c0f62015ec75386c405e"
+      "computedHash": "7404b4b993f5b025ce4a546cc776f9411812fd162e6d6f08678d9b1cdd286502",
+      "commit": "74a726257b1a70f74ac2b0ceb812b13ed635c7a5",
+      "installMode": "copy"
     },
     "codebase-design": {
       "source": "mattpocock/skills",
@@ -19,8 +20,9 @@
       "source": "YLfjuk/skills",
       "sourceType": "github",
       "skillPath": "skills/architecture/codebase-structure/SKILL.md",
-      "computedHash": "09d59a991f27f6c09bfa0010097cefd4690968f49df4d45bffc9e95ff916528d",
-      "commit": "07e1e1086bc944e841d3c0f62015ec75386c405e"
+      "computedHash": "3489a92a5803393f9227704978afec77ebfb5d122e75841e7aa6def15c16adbb",
+      "commit": "74a726257b1a70f74ac2b0ceb812b13ed635c7a5",
+      "installMode": "copy"
     },
     "deslop": {
       "source": "cursor/plugins",
@@ -40,8 +42,9 @@
       "source": "YLfjuk/skills",
       "sourceType": "github",
       "skillPath": "skills/writing/documentation/SKILL.md",
-      "computedHash": "58bc904dca4392ae84537b666daf3c3634b6f4c33662f046d1209e2bbf6c5696",
-      "commit": "07e1e1086bc944e841d3c0f62015ec75386c405e"
+      "computedHash": "e6a6552aba2123eb899cddbae725ac4a2dc656585a05cb233fe26ff7b1e376a5",
+      "commit": "74a726257b1a70f74ac2b0ceb812b13ed635c7a5",
+      "installMode": "copy"
     },
     "grilling": {
       "source": "mattpocock/skills",
@@ -54,8 +57,9 @@
       "source": "YLfjuk/skills",
       "sourceType": "github",
       "skillPath": "skills/writing/orwell-clear-writing/SKILL.md",
-      "computedHash": "d976271fca067dbc933fa7eb72c2e4efbdde85de9a6d6098969a58305fbffb4a",
-      "commit": "07e1e1086bc944e841d3c0f62015ec75386c405e"
+      "computedHash": "692c432f68ebe6d8195350edb3246def639d0407d2cd11b495ddc92aa8c19c05",
+      "commit": "74a726257b1a70f74ac2b0ceb812b13ed635c7a5",
+      "installMode": "copy"
     },
     "ponytail": {
       "source": "dietrichgebert/ponytail",
@@ -75,15 +79,17 @@
       "source": "YLfjuk/skills",
       "sourceType": "github",
       "skillPath": "skills/taste/react-conventions/SKILL.md",
-      "computedHash": "1c46304e50d4e5ab012c3408223ed45aeca3ef9ebe84d9e4b5288c0f6d25a0fc",
-      "commit": "07e1e1086bc944e841d3c0f62015ec75386c405e"
+      "computedHash": "9160b0710159687f0082b07aef5698008943ac39428d21b9a53f0e6c1324dba0",
+      "commit": "74a726257b1a70f74ac2b0ceb812b13ed635c7a5",
+      "installMode": "copy"
     },
     "typescript-conventions": {
       "source": "YLfjuk/skills",
       "sourceType": "github",
       "skillPath": "skills/taste/typescript-conventions/SKILL.md",
-      "computedHash": "01f99895c3332d5c5b0b450c23863e1dee47e5069f27b47bcf1b65845c2cb04b",
-      "commit": "07e1e1086bc944e841d3c0f62015ec75386c405e"
+      "computedHash": "848311134af2a164e894d7f8b36c5028c2a039cafa58375fb39246a77e9620fc",
+      "commit": "74a726257b1a70f74ac2b0ceb812b13ed635c7a5",
+      "installMode": "copy"
     },
     "unslop": {
       "source": "cursor/plugins",

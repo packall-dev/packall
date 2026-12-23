@@ -37,6 +37,16 @@ run `pnpm exec turbo run docs:gen --filter=@packall/web`: a new subpath needs a 
 notice, including changes to exported symbols' doc comments, which appear in the generated API
 reference on the site. Changes that only touch tests, notes or repository metadata need none.
 
+Read the pending entries in `.changeset/` first. An entry tells a package's users what changes for
+them since that package's last release or, for a package that has not shipped, what its first
+release includes. When you change, fix or revert unreleased work, revise, fold or delete its pending
+entry, so that no entry describes a state that never shipped.
+
+Every package a changeset names gets the whole body in its changelog. Name several packages only
+when the same text suits all of their users. Otherwise split the entry, or fold each part into that
+package's pending one. An entry may mention a package that its own package depends on, but not one
+that depends on it.
+
 For a documentation release, follow [the edition workflow](notes/documentation.md#versioned-editions).
 Each package keeps a shared changelog under `<package>/changelog.mdx` and independent versioned
 snapshots under `<package>/versions/<semver>/`, alongside a live `versions/next/` edition whose

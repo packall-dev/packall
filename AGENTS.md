@@ -21,7 +21,7 @@ An export Knip reports that has to stay carries `@knipignore <reason>` in its do
 is read and committed by hand and CI only publishes what follows from it:
 
 ```bash
-pnpm run changeset             # while working, one per consumer-facing change
+pnpm run changeset             # while working, once the pending entries are read
 pnpm run version               # bump versions, write changelogs, consume the changesets
 pnpm exec oxfmt packages/*/package.json apps/web/package.json
 git commit -am "chore: version packages"
@@ -48,8 +48,10 @@ rotate. Tagging is left to the step above, which is why the script passes `--no-
 `origin/next`, merge `origin/main` with the message `chore: merge main into next`, and open a
 pull request to `next`.
 
-`CONTRIBUTING.md` says which changes need a changeset. A change to an exported symbol's TSDoc
-also needs a patch changeset for `@packall/web`, because the generated API reference shows it.
+Before adding a changeset, read the pending ones in `.changeset/` and `CONTRIBUTING.md`, which says
+which changes need one, what to compare against, and when to revise, fold, split or delete an entry
+instead. A change to an exported symbol's TSDoc also needs a patch changeset for `@packall/web`,
+because the generated API reference shows it.
 
 ## Layout
 
