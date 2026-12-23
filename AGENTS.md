@@ -112,9 +112,6 @@ cast would cost.
 The house rules live in `.agents/skills/`. Read the one that covers the code before writing it:
 `typescript-conventions`, `react-conventions`, `codebase-structure`, `documentation`.
 
-Skills from `YLfjuk/skills` were last synced on 2026-12-23, at revision `fa1f6c1`. `.claude/skills/`
-holds a second copy of every skill. Update both directories, and this line, in the same change.
-
 Lint reports these as errors: non-null assertions, `const enum`, file names that are not
 `kebab-case`, default exports outside config files, and import cycles, which includes a module
 importing its own barrel. As warnings, which pass `verify`: `interface`, and type assertions
