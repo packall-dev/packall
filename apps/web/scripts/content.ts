@@ -22,20 +22,17 @@ export function contentMode(config: ConfigEnv, env: Record<string, string | unde
 const visibility = z.object({ draft: z.boolean().optional() });
 
 export function visibleFiles(dir: string, includeDrafts: boolean) {
-	return readdirSync(dir, { recursive: true, encoding: "utf8" })
-		.filter((file) => /\.mdx?$/.test(file))
-		.filter(
-			(file) =>
-				includeDrafts ||
-				!visibility.parse(frontmatter(readFileSync(join(dir, file), "utf8")).data).draft,
-		)
-		.map((file) => {
-			const path = file.replaceAll(sep, "/");
-			// Fumadocs passes these names to import.meta.glob. A wildcard could pull in an excluded sibling.
-			if (!/^[a-zA-Z0-9_./-]+$/.test(path))
-				throw new Error(`Unsupported content path: ${path}`);
-			return path;
-		});
+	return readdirSync(dir, { recursive: true, encoding: "utf8" }).flatMap((file) => {
+		if (!/\.mdx?$/.test(file)) return [];
+		const isDraft = () =>
+			visibility.parse(frontmatter(readFileSync(join(dir, file), "utf8")).data).draft;
+		if (!includeDrafts && isDraft()) return [];
+
+		const path = file.replaceAll(sep, "/");
+		// Fumadocs passes these names to import.meta.glob. A wildcard could pull in an excluded sibling.
+		if (!/^[a-zA-Z0-9_./-]+$/.test(path)) throw new Error(`Unsupported content path: ${path}`);
+		return path;
+	});
 }
 
 type ContentMode = ReturnType<typeof contentMode>;

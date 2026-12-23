@@ -11,20 +11,16 @@ import {
 	RegistryUnreachableError,
 	VersionConflictError,
 } from "../src/errors.js";
-import { defaultResolveOptions, type ResolveOptions } from "../src/options.js";
+import { defaultResolveOptions } from "../src/options.js";
+import type { ResolveOptions } from "../src/options.js";
 import * as Progress from "../src/progress.js";
 import type { Registries } from "../src/registry.js";
 import type { ResolvedPackage } from "../src/resolve.js";
 import { keyOf, recordResolved, resolve } from "../src/resolve.js";
 import { defined } from "./defined.js";
 import { FakeEcosystem, fakeEcosystems, fakeEcosystemsWith, parseSpec } from "./fake-ecosystem.js";
-import {
-	layerFakeRegistry,
-	layerServing,
-	makeFakeRegistry,
-	type Catalog,
-	type FakeRegistryOptions,
-} from "./fake-registry.js";
+import { layerFakeRegistry, layerServing, makeFakeRegistry } from "./fake-registry.js";
+import type { Catalog, FakeRegistryOptions } from "./fake-registry.js";
 
 const run = <A, E>(
 	effect: Effect.Effect<A, E, Registries | Progress.Progress>,

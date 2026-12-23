@@ -12,7 +12,8 @@ import * as Schema from "effect/Schema";
 import { describe, expect, it, vi } from "vitest";
 
 import type { Ecosystem } from "@packall/core";
-import { type Registry, RegistryUnreachableError } from "@packall/core";
+import { RegistryUnreachableError } from "@packall/core";
+import type { Registry } from "@packall/core";
 import { Host } from "@packall/host";
 import type {
 	BundleCommandInput,

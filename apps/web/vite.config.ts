@@ -63,22 +63,17 @@ const markdownRoutes = [
 
 const docsDir = new URL("./content/docs/", import.meta.url);
 
-const editionPaths = readdirSync(docsDir, { withFileTypes: true })
-	.filter(
-		(entry) => entry.isDirectory() && existsSync(new URL(`${entry.name}/versions/`, docsDir)),
-	)
-	.flatMap((entry) =>
-		readdirSync(new URL(`${entry.name}/versions/`, docsDir), { withFileTypes: true })
-			// A retired package can leave an empty next directory after generation.
-			.filter(
-				(version) =>
-					version.isDirectory() &&
-					existsSync(
-						new URL(`${entry.name}/versions/${version.name}/meta.json`, docsDir),
-					),
-			)
-			.map((version) => `/docs/${entry.name}/versions/${version.name}`),
+const editionPaths = readdirSync(docsDir, { withFileTypes: true }).flatMap((entry) => {
+	const versionsDir = new URL(`${entry.name}/versions/`, docsDir);
+	if (!entry.isDirectory() || !existsSync(versionsDir)) return [];
+
+	return readdirSync(versionsDir, { withFileTypes: true }).flatMap((version) =>
+		// A retired package can leave an empty next directory after generation.
+		version.isDirectory() && existsSync(new URL(`${version.name}/meta.json`, versionsDir))
+			? `/docs/${entry.name}/versions/${version.name}`
+			: [],
 	);
+});
 
 /**
  * `/docs/<package>`, which redirects to the package's default edition. Prerendering follows the
@@ -86,16 +81,14 @@ const editionPaths = readdirSync(docsDir, { withFileTypes: true })
  * hydrate. Left out, the server answers each request with the redirect itself.
  */
 const packageEntryPaths = new Set(
-	readdirSync(docsDir, { withFileTypes: true })
-		.filter((entry) => {
-			const meta = new URL(`${entry.name}/meta.json`, docsDir);
-			return (
-				entry.isDirectory() &&
-				existsSync(meta) &&
-				JSON.parse(readFileSync(meta, "utf8")).root === "package"
-			);
-		})
-		.map((entry) => `/docs/${entry.name}`),
+	readdirSync(docsDir, { withFileTypes: true }).flatMap((entry) => {
+		const meta = new URL(`${entry.name}/meta.json`, docsDir);
+		if (!entry.isDirectory() || !existsSync(meta)) return [];
+
+		return JSON.parse(readFileSync(meta, "utf8")).root === "package"
+			? `/docs/${entry.name}`
+			: [];
+	}),
 );
 
 export default defineConfig((config) => {

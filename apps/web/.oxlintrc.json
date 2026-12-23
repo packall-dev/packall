@@ -42,6 +42,7 @@
 			// edits — see the LOCAL CHANGE markers — under style corrections.
 			"files": ["src/ui/**"],
 			"rules": {
+				"import/consistent-type-specifier-style": "off",
 				"react/jsx-curly-brace-presence": "off",
 				"react/jsx-no-constructed-context-values": "off",
 				"typescript/consistent-type-assertions": "off"

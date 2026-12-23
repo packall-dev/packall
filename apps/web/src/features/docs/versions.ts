@@ -157,9 +157,9 @@ export function packageVersionsFromTree(tree: Root): Record<string, string[]> {
 		if (node.type !== "folder" || node.root !== "package") return;
 		const pkg = packageSlugFromFolder(node);
 		if (!pkg) return;
-		const versions = collectVersionFolders(node.children)
-			.map(versionFromFolder)
-			.filter((version): version is string => version !== undefined);
+		const versions = collectVersionFolders(node.children).flatMap(
+			(folder) => versionFromFolder(folder) ?? [],
+		);
 		result[pkg] = [...new Set(versions)].toSorted(compareVersions);
 	});
 	return result;

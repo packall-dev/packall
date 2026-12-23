@@ -16,12 +16,12 @@ import {
 	LockfileOutOfDateError,
 	layerCallbackProgress,
 	Registries,
-	type Registry,
 	plan,
 	PlatformThresholdError,
 	planWithLocks,
 	specEcosystem,
 } from "@packall/core";
+import type { Registry } from "@packall/core";
 import { Transport } from "@packall/plugin";
 import type { Parsed, Surface } from "./command.js";
 import { configOutput } from "./config-output.js";

@@ -561,11 +561,7 @@ describe("host.bundle", () => {
 				}),
 			);
 			expect
-				.soft(
-					events
-						.filter((event) => event.kind === "warning")
-						.map((event) => event.message),
-				)
+				.soft(events.flatMap((event) => (event.kind === "warning" ? event.message : [])))
 				.toEqual([...new Set([...preview, ...settled])]);
 			expect.soft(report.warnings.map((event) => event.message)).toEqual(settled);
 			expect(source.rules).toHaveBeenCalledTimes(2);

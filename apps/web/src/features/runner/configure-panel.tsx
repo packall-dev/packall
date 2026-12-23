@@ -244,11 +244,13 @@ export function ConfigurePanel() {
 			{scope === SettingsScope.Core ? (
 				<section className={cn("@container", clearOfHeader)}>
 					{activeGroup.group === Setting.Group.Input && <ReaderLinks onJump={jumpTo} />}
-					{coreEntries
-						.filter(([, descriptor]) => descriptor.group === activeGroup.group)
-						.map(([key]) => (
+					{coreEntries.flatMap(([key, descriptor]) =>
+						descriptor.group === activeGroup.group ? (
 							<FlagRow key={key} flagKey={key} />
-						))}
+						) : (
+							[]
+						),
+					)}
 				</section>
 			) : activePlugin === undefined ? null : (
 				<div

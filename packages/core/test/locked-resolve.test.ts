@@ -9,19 +9,16 @@ import { describe, expect, it } from "vitest";
 
 import { makeEcosystems } from "../src/ecosystem/ecosystems.js";
 import { LockfileIncompleteError, LockfileOutOfDateError } from "../src/errors.js";
-import { resolveLocked, type LockedResolveOptions } from "../src/locked-resolve.js";
+import { resolveLocked } from "../src/locked-resolve.js";
+import type { LockedResolveOptions } from "../src/locked-resolve.js";
 import type { LockedEdge, LockedTree } from "../src/lockfile/types.js";
 import { defaultResolveOptions } from "../src/options.js";
 import * as Progress from "../src/progress.js";
 import type { Registries } from "../src/registry.js";
 import type { Resolution } from "../src/resolve.js";
 import { FakeEcosystem, fakeEcosystems, fakeEcosystemsWith, parseSpec } from "./fake-ecosystem.js";
-import {
-	layerFakeRegistry,
-	layerServing,
-	makeFakeRegistry,
-	type Catalog,
-} from "./fake-registry.js";
+import { layerFakeRegistry, layerServing, makeFakeRegistry } from "./fake-registry.js";
+import type { Catalog } from "./fake-registry.js";
 import { lockedTree } from "./locked-tree.js";
 
 const run = <A, E>(

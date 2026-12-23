@@ -210,8 +210,7 @@ function entriesOf(context, exported, name, entryPath) {
 	) {
 		// Only tags written at this entry point date the public name.
 		const declaredSince = exported.declarations
-			.filter((handle) => handle.path === entryPath)
-			.map((handle) => sinceTag(handle.resolve()))
+			.flatMap((handle) => (handle.path === entryPath ? sinceTag(handle.resolve()) : []))
 			.find((label) => label !== undefined);
 		return [describe(context, symbol, name, declaredSince)];
 	}
@@ -378,12 +377,11 @@ function classSignature(checker, symbol, name) {
 		const staticType = checker.getTypeOfSymbol(symbol);
 		construct = checker
 			.getSignaturesOfType(staticType, SignatureKind.Construct)
-			.filter(
-				(signature) =>
-					!signature.isAbstract && isPublicDeclaration(signature.declaration?.resolve()),
-			)
-			.filter((signature) => !isTagConstructor(checker, signature))
-			.map((signature) => `  new ${signatureText(checker, signature)}`);
+			.flatMap((signature) => {
+				if (signature.isAbstract || isTagConstructor(checker, signature)) return [];
+				if (!isPublicDeclaration(signature.declaration?.resolve())) return [];
+				return `  new ${signatureText(checker, signature)}`;
+			});
 	} catch {
 		construct = [];
 	}
@@ -391,8 +389,11 @@ function classSignature(checker, symbol, name) {
 	try {
 		properties = checker
 			.getPropertiesOfType(checker.getDeclaredTypeOfSymbol(symbol))
-			.filter(isPublicMember)
-			.map((property) => `  readonly ${property.name}: ${propertyType(checker, property)}`);
+			.flatMap((property) =>
+				isPublicMember(property)
+					? `  readonly ${property.name}: ${propertyType(checker, property)}`
+					: [],
+			);
 	} catch {
 		properties = [];
 	}

@@ -95,9 +95,9 @@ function releasedDefaultsFromDisk(webRoot: string): Record<string, string> {
 		if (meta.root !== "package") continue;
 		const versionDir = join(docsRoot, entry.name, "versions");
 		if (!existsSync(versionDir)) continue;
-		const versions = readdirSync(versionDir, { withFileTypes: true })
-			.filter((dir) => dir.isDirectory() && SEMVER_RE.test(dir.name))
-			.map((dir) => dir.name);
+		const versions = readdirSync(versionDir, { withFileTypes: true }).flatMap((dir) =>
+			dir.isDirectory() && SEMVER_RE.test(dir.name) ? dir.name : [],
+		);
 		const picked = defaultEdition(versions);
 		if (picked) defaults[entry.name] = picked;
 	}

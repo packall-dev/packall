@@ -215,10 +215,11 @@ const platformsRead = (
 					filter: platformTargets([target]),
 					targets: [target],
 				})),
-				...(filter.raw ?? []).filter(isWheelPlatformTag).map((tag) => ({
-					filter: platformTargets([], [tag]),
-					targets: targetsOfTag(tag),
-				})),
+				...(filter.raw ?? []).flatMap((tag) =>
+					isWheelPlatformTag(tag)
+						? { filter: platformTargets([], [tag]), targets: targetsOfTag(tag) }
+						: [],
+				),
 			];
 
 // What a marker knows where no environment is chosen, as for a lockfile's

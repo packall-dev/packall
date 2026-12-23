@@ -1,4 +1,5 @@
-import { CliConfig, CliError, CliOutput, type Command, Flag, GlobalFlag, Prompt } from "effect/cli";
+import { CliConfig, CliError, CliOutput, Flag, GlobalFlag, Prompt } from "effect/cli";
+import type { Command } from "effect/cli";
 import * as Console from "effect/Console";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";

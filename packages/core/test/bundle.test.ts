@@ -39,19 +39,16 @@ import { prepareFileBundle } from "../src/file-bundle.js";
 import type { BundleManifest } from "../src/manifest.js";
 import { buildManifest, serializeManifest } from "../src/manifest.js";
 import { layerArchiver } from "../src/node/index.js";
-import { defaultBundleOptions, type BundleOptions } from "../src/options.js";
+import { defaultBundleOptions } from "../src/options.js";
+import type { BundleOptions } from "../src/options.js";
 import * as Progress from "../src/progress.js";
-import { layerRegistries, Registry, type Registries, type PackageDist } from "../src/registry.js";
+import { layerRegistries, Registry } from "../src/registry.js";
+import type { Registries, PackageDist } from "../src/registry.js";
 import type { Resolution } from "../src/resolve.js";
 import { defined } from "./defined.js";
 import { FakeEcosystem, fakeEcosystems, fakeEcosystemsWith, parseSpec } from "./fake-ecosystem.js";
-import {
-	layerFakeRegistry,
-	layerServing,
-	makeFakeRegistry,
-	type Catalog,
-	type FakeRegistryOptions,
-} from "./fake-registry.js";
+import { layerFakeRegistry, layerServing, makeFakeRegistry } from "./fake-registry.js";
+import type { Catalog, FakeRegistryOptions } from "./fake-registry.js";
 import { lockedTree } from "./locked-tree.js";
 import { readTar } from "./read-tar.js";
 
@@ -829,9 +826,9 @@ describe("bundle — two ecosystems", () => {
 			.toEqual(flat);
 		expect
 			.soft(
-				result.artifacts
-					.filter((artifact) => artifact.packageCount === 1)
-					.map((artifact) => artifact.path),
+				result.artifacts.flatMap((artifact) =>
+					artifact.packageCount === 1 ? artifact.path : [],
+				),
 			)
 			.toEqual(flat.map((file) => join(workDir, "out", ...file.split("/"))));
 		expect.soft(result.artifacts.every((artifact) => existsSync(artifact.path))).toBe(true);

@@ -47,15 +47,13 @@ const dependenciesOf = (
 ): ReadonlyArray<LockedEdge<PypiEdgeMetadata>> =>
 	(pkg.dependencies ?? []).flatMap((dependency) => {
 		const name = dependency.name === undefined ? undefined : normalizeName(dependency.name);
-		return indexed
-			.filter(
-				(candidate) =>
-					candidate.name === name &&
-					(dependency.version === undefined ||
-						candidate.version === dependency.version) &&
-					(dependency.marker === undefined || candidate.marker === dependency.marker),
-			)
-			.map((target) => edgeTo(target, bothMarkers(pkg.marker, target.marker)));
+		return indexed.flatMap((candidate) =>
+			candidate.name === name &&
+			(dependency.version === undefined || candidate.version === dependency.version) &&
+			(dependency.marker === undefined || candidate.marker === dependency.marker)
+				? edgeTo(candidate, bothMarkers(pkg.marker, candidate.marker))
+				: [],
+		);
 	});
 
 /**

@@ -42,6 +42,7 @@
 		"eqeqeq": ["error", "always"],
 		"typescript/no-explicit-any": "error",
 		"typescript/consistent-type-imports": ["error", { "fixStyle": "separate-type-imports" }],
+		"import/consistent-type-specifier-style": ["error", "prefer-top-level"],
 		"typescript/consistent-type-definitions": ["warn", "type"],
 		"typescript/no-non-null-assertion": "error",
 		// `never` reads as banning `as const` and does not: only a real assertion

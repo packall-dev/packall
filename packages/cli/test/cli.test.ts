@@ -1693,8 +1693,7 @@ describe("a command under its own name", () => {
 			},
 		})
 			.split("\n")
-			.filter((line) => line.includes("ms@2.1.3"))
-			.map((line) => line.trim());
+			.flatMap((line) => (line.includes("ms@2.1.3") ? line.trim() : []));
 
 	it("echoes the companion of an experimental command with the flag that enables it", () => {
 		const lines = toText({
@@ -1711,8 +1710,7 @@ describe("a command under its own name", () => {
 			},
 		})
 			.split("\n")
-			.filter((line) => line.includes("ms@2.1.3"))
-			.map((line) => line.trim());
+			.flatMap((line) => (line.includes("ms@2.1.3") ? line.trim() : []));
 
 		expect(lines).toEqual([
 			"pypib ms@2.1.3",
