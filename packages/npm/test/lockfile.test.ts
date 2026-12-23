@@ -1,10 +1,6 @@
 /**
- * Lockfile parsing tests.
- *
- * The fixtures are deliberately shaped like real files rather than minimal
- * ones — nested duplicates, aliases, workspace links, peer suffixes — because
- * every one of those is a case where reading the file naively produces a
- * plausible-looking graph that pins the wrong versions.
+ * The fixtures hold nested duplicates, aliases, workspace links and peer suffixes, where a naive
+ * read gives a plausible graph that pins the wrong versions.
  */
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -29,7 +25,7 @@ import { parsePnpmKey } from "../src/lockfile/pnpm.js";
 import { parsePackument } from "../src/packument.js";
 import { defined } from "./defined.js";
 
-/** `name@version -> [dep@version, ...]`, which is the whole point of the parse. */
+/** `name@version -> [dep@version, ...]`. */
 const graph = (tree: LockedTree): Record<string, Array<string>> => {
 	const out: Record<string, Array<string>> = {};
 	for (const [key, pkg] of tree.packages) {
@@ -45,9 +41,8 @@ const roots = (tree: LockedTree): Array<string> =>
 /* npm                                                                        */
 /* -------------------------------------------------------------------------- */
 
-// Two copies of `shared`: hoisted at 1.0.0, and nested under alpha at 1.5.0.
-// This is the case that makes the walk-up necessary — alpha's `^1.0.0` matches
-// both, and only the nesting says which one npm actually installed.
+// Two copies of `shared`: hoisted at 1.0.0, and nested under alpha at 1.5.0. alpha's `^1.0.0`
+// matches both, and only the nesting says which one npm installed.
 const npmLock = JSON.stringify({
 	name: "app",
 	lockfileVersion: 3,
@@ -98,8 +93,6 @@ describe("parseLockfile — npm", () => {
 		]);
 	});
 
-	// The headline correctness property: a range on an edge resolves through the
-	// directory nesting, not through semver.
 	it("resolves an edge to the nested copy, not the hoisted one", () => {
 		expect(graph(tree)["alpha@1.2.3"]).toEqual(["shared@1.5.0"]);
 	});
@@ -156,11 +149,9 @@ describe("parseLockfile — npm", () => {
 		expect([...mixed.packages.keys()]).toEqual(["ok@1.0.0"]);
 		expect(mixed.warnings.join("\n")).toContain("workspace link");
 		expect(mixed.warnings.join("\n")).toContain("not a registry tarball");
-		// Skipped on purpose is not the same as missing.
 		expect(mixed.incomplete).toEqual([]);
 	});
 
-	// npm 6 is still what a lot of locked-down environments have pinned.
 	it("reads a v1 lockfile's nested tree", () => {
 		const v1 = parseLockfile(
 			"package-lock.json",
@@ -347,8 +338,7 @@ describe("parseLockfile — pnpm", () => {
 		expect(graph(tree)["alpha@1.2.3"]).toEqual(["shared@1.5.0"]);
 	});
 
-	// The same published tarball regardless of which peers it was resolved
-	// against, so the suffix must not end up in the version.
+	// The published tarball is the same whichever peers it was resolved against.
 	it("strips the peer-resolution suffix from keys and references", () => {
 		expect(graph(tree)["react-dom@18.3.1"]).toEqual(["react@18.3.1"]);
 		expect(roots(tree)).toContain("prod:react-dom@18.3.1");
@@ -682,8 +672,7 @@ describe("parsePnpmKey", () => {
 /* bun                                                                        */
 /* -------------------------------------------------------------------------- */
 
-// Written with the comment and trailing commas bun actually emits, which plain
-// JSON.parse rejects.
+// With the comment and trailing commas bun writes.
 const bunLock = `{
   "lockfileVersion": 1,
   "workspaces": {
@@ -732,8 +721,7 @@ describe("parseLockfile — bun", () => {
 		expect(roots(tree)).toEqual(["dev:tool@2.0.0", "prod:alpha@1.2.3", "prod:shared@1.0.0"]);
 	});
 
-	// A scoped name contains the same `/` the nesting uses, so the parent of
-	// `@scope/pkg` must not be read as `@scope`.
+	// A scoped name contains the same `/` the nesting uses.
 	it("does not mistake a scope for a nesting level", () => {
 		const scoped = parseLockfile(
 			"bun.lock",
@@ -770,8 +758,7 @@ describe("parseLockfile — bun", () => {
 		expect(mixed.warnings.join("\n")).toContain("workspace protocol");
 	});
 
-	// bun wrote a binary lockfile by default until 1.2, and the fix is one
-	// command, so it is worth naming rather than failing as unparseable.
+	// bun wrote a binary lockfile by default before 1.2.
 	it("names a binary bun.lockb instead of failing obscurely", () => {
 		expect(detectLockfile("bun-lockfile-format-v0 binary junk")).toMatchObject({
 			_tag: "Unsupported",
@@ -784,10 +771,7 @@ describe("parseLockfile — bun", () => {
 /* Workspace scoping                                                          */
 /* -------------------------------------------------------------------------- */
 
-// A monorepo's lockfile pins every member. Asked about one of them, it has to
-// answer for that member alone — bundling the union would quietly drag in a
-// sibling's dependencies, which is the failure mode that makes walking up to
-// the root lockfile dangerous rather than helpful.
+// A monorepo's lockfile pins every member, so scoping keeps out the dependencies of the others.
 describe("parseLockfile — one workspace member", () => {
 	const npmWorkspace = JSON.stringify({
 		lockfileVersion: 3,
@@ -955,7 +939,7 @@ describe("stripJsonc", () => {
 		expect(JSON.parse(stripJsonc('{ "x": [1, 2, ], }'))).toEqual({ x: [1, 2] });
 	});
 
-	// Every lockfile is full of tarball URLs, and every one of them contains `//`.
+	// Tarball URLs hold `//`.
 	it("leaves a // inside a string alone", () => {
 		expect(JSON.parse(stripJsonc('{ "url": "https://r/x.tgz" }'))).toEqual({
 			url: "https://r/x.tgz",

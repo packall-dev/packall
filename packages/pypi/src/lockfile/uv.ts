@@ -17,7 +17,6 @@ export type UvLockOptions = {
 	 * relative to the lock. Absent, every member of the workspace.
 	 */
 	readonly importer?: string | undefined;
-	/** Whether development groups are roots too. */
 	readonly includeDev: boolean;
 };
 

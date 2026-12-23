@@ -10,12 +10,10 @@ type PackageIdentity = {
 	readonly version: string;
 };
 
-/** File name of the version 2 manifest. */
 export const MANIFEST_FILE = "bundle-manifest.json";
 export const FILE_REPORT = "bundle-files.json";
 export const DEFAULT_TOOL_NAME = "packall";
 
-/** File name of the short import guide that ships inside every bundle. */
 export const README_FILE = "IMPORT.md";
 
 const ARCHIVE_EXTENSION = ".tgz";
@@ -119,7 +117,6 @@ export const perSpecArchiveName = (
 	return `${printed}${ARCHIVE_EXTENSION}`;
 };
 
-/** Name of the archive produced in `single` layout. */
 export const singleArchiveName = (base = "bundle"): string => `${base}${ARCHIVE_EXTENSION}`;
 
 /**
@@ -134,16 +131,10 @@ export type PlacedGuideSection = ImportGuideSection & {
 const demoted = (markdown: string): string => markdown.replaceAll(/^(#{1,5}) /gm, "#$1 ");
 
 /**
- * The import guide written into each bundle: a title, what each ecosystem says
- * the bundle holds, when and by what it was made, then each ecosystem's
- * instructions.
- *
- * A section with a `directory` opens its contents with the directory's name,
- * and its instructions sit beneath a heading naming it, with their own
- * headings one level down.
- *
- * Kept short and copy-pasteable on purpose: whoever opens this is mid-task on a
- * restricted network and does not want prose.
+ * The import guide written into each bundle: a title, what each ecosystem says the bundle holds,
+ * when and by what it was made, then each ecosystem's instructions. A section with a `directory`
+ * opens its contents with the directory's name, and its instructions sit beneath a heading naming
+ * it, with their own headings one level down.
  */
 export const importGuide = (options: {
 	/** One for each ecosystem with a package in the bundle. */

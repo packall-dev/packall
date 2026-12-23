@@ -419,7 +419,6 @@ const PINNED_RE = /^==(?!=)([^,*]+)$/;
 const pinnedVersion = ({ requirement, hashes }: RequirementLine): string | undefined =>
 	hashes.length === 0 ? undefined : PINNED_RE.exec(requirement.specifier)?.[1];
 
-/** Refuses a pin that a constraint without a marker excludes. */
 /**
  * Refuses a pin that lists no sha256 hash, the one an index publishes, or that
  * a constraint without a marker excludes, and warns of each constraint with a

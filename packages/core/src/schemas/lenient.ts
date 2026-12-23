@@ -6,12 +6,9 @@ import * as Getter from "effect/SchemaGetter";
 import { isRecord } from "../utils/is-record.js";
 
 /**
- * An optional field that goes *absent* rather than failing when it is
- * malformed.
- *
- * This is the difference between "we do not understand this field" and "we do
- * not understand this document". An `os: "linux"` where an array was expected
- * costs the platform filter one signal; it should not cost the run the package.
+ * An optional field that goes absent rather than failing when it is malformed. An `os: "linux"`
+ * where an array was expected costs the platform filter one signal, and should not cost the run the
+ * package.
  */
 export const tolerant = <S extends Schema.Top>(schema: S) =>
 	Schema.optional(
@@ -21,11 +18,8 @@ export const tolerant = <S extends Schema.Top>(schema: S) =>
 	);
 
 /**
- * Keeps only the string-valued members of an untyped object.
- *
- * `{ "lodash": "^4.0.0", "broken": 3 }` decodes to `{ "lodash": "^4.0.0" }`.
- * Per-entry rather than whole-record tolerance, because one unreadable edge in
- * a dependency block is no reason to forget the others.
+ * Keeps only the string-valued members of an untyped object. `{ "lodash": "^4.0.0", "broken": 3 }`
+ * decodes to `{ "lodash": "^4.0.0" }`.
  */
 export const StringRecordSchema = Schema.Record(Schema.String, Schema.Unknown).pipe(
 	Schema.decodeTo(Schema.Record(Schema.String, Schema.String), {
@@ -51,11 +45,8 @@ export const StringArraySchema = Schema.Array(Schema.Unknown).pipe(
 );
 
 /**
- * `peerDependenciesMeta`, normalised.
- *
- * Only `optional` is read, and only its `true` is meaningful — npm writes the
- * flag as a boolean, a hand-edited file may carry anything, and every other
- * value means "not optional".
+ * `peerDependenciesMeta`, normalised. Only `optional: true` is kept: a hand-edited file may carry
+ * anything, and every other value means "not optional".
  */
 export const OptionalFlagRecordSchema = Schema.Record(Schema.String, Schema.Unknown).pipe(
 	Schema.decodeTo(Schema.Record(Schema.String, Schema.Struct({ optional: Schema.Boolean })), {

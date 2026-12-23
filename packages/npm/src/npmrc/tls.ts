@@ -6,12 +6,7 @@ export type TlsConfig = TlsSettings & {
 	readonly caFile: string | undefined;
 };
 
-/**
- * Reads the TLS keys out of an `.npmrc`.
- *
- * `strict-ssl` defaults to on: a missing key must never quietly weaken a
- * connection, so only the literal `false` turns verification off.
- */
+/** `strict-ssl` defaults to on, and only the literal `false` turns verification off. */
 export const tlsConfigFor = (config: NpmrcConfig): TlsConfig => ({
 	rejectUnauthorized: config.entries.get("strict-ssl")?.trim().toLowerCase() !== "false",
 	ca: certificateAuthorities(config),
@@ -19,18 +14,14 @@ export const tlsConfigFor = (config: NpmrcConfig): TlsConfig => ({
 });
 
 /**
- * The inline `ca` / `ca[]` certificates.
- *
- * npm documents these with the newlines written as `\n`, because an ini file
- * has no multi-line values. That escape is undone *here* rather than in the
- * parser: a token or a password containing a literal backslash-n is not a
- * mistake, and unescaping every value would corrupt it.
+ * The inline `ca` and `ca[]` certificates, whose newlines npm writes as `\n`. That escape
+ * is undone here rather than in the parser, where it would corrupt a token or password that holds a
+ * literal backslash-n.
  */
 const certificateAuthorities = (config: NpmrcConfig): ReadonlyArray<string> =>
 	["ca", "ca[]"].flatMap((key) => {
 		const value = nonEmpty(config.entries.get(key));
-		// `ca=null` is npm's way of saying "the built-in store only". Passing the
-		// four characters to a TLS stack as a certificate is not that.
+		// `ca=null` is npm's way of saying "the built-in store only".
 		if (value === undefined || value === "null") return [];
 		return value.replace(/\\n/g, "\n");
 	});

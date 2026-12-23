@@ -13,7 +13,6 @@ import { ArtifactKind, MANIFEST_FILE, README_FILE } from "@packall/core";
 import { jsonRequested } from "@packall/host/cli";
 import type { RunOutput } from "./harness.js";
 
-/** One file in the output, described by what it is rather than by its bytes. */
 type FileDescription =
 	| { readonly kind: "manifest"; readonly manifest: unknown }
 	| { readonly kind: "guide"; readonly text: string }
@@ -26,14 +25,10 @@ type EntryDescription = { readonly path: string } & FileDescription;
 const sha256 = (bytes: Uint8Array): string => createHash("sha256").update(bytes).digest("hex");
 
 /**
- * Whether a file's *length* is the release's to decide rather than the input's.
- *
- * Two kinds qualify. A gzipped archive, because the manifest inside it carries a
- * timestamp, so the same tree compresses to a slightly different size each run.
- * And the manifest and the guide themselves, because both name the tool version:
- * `0.5.5` and `0.6.0-beta.1` are different lengths, so their sizes would move on
- * a release that changed nothing a user asked for. Their contents are compared in
- * full elsewhere, with the version replaced.
+ * Whether a file's length depends on the release rather than the input. A gzipped archive holds a
+ * manifest with a timestamp, so the same tree compresses to a slightly different size each run. The
+ * manifest and the guide name the tool version. Their contents are compared elsewhere, with the
+ * version replaced.
  */
 const decidedByRelease = (path: string, gzip: boolean): boolean =>
 	gzip || basename(path) === MANIFEST_FILE || basename(path) === README_FILE;
@@ -44,13 +39,7 @@ type Files = ReadonlyMap<string, { readonly bytes: number; readonly gzip: boolea
 /** `1f 8b`, which every `.tar.gz` starts with and no fixture's stand-in bytes do. */
 const isGzip = (bytes: Uint8Array): boolean => bytes[0] === 0x1f && bytes[1] === 0x8b;
 
-/**
- * The two values in every bundle that are a property of the run rather than of
- * what was asked for.
- *
- * `createdAt` moves every second and the tool version moves every release, so
- * a snapshot holding either would report a change on a day nothing changed.
- */
+/** Both values in every bundle belong to the run rather than to its input. */
 const NOW = "<createdAt>";
 const TOOL = "<version>";
 
@@ -205,7 +194,7 @@ const normalizeManifest = (manifest: BundleManifest): unknown => {
 
 /**
  * The line that publishes a bundle's tarballs, as the guide writes it now and as the recordings
- * hold it, for the tree layouts and for `flat`. `import.test.ts` runs the new ones.
+ * hold it, for the tree layouts and for `flat`.
  */
 const publishLines = [
 	{
@@ -232,14 +221,13 @@ const asRecordedGuide = (text: string): string => {
 	return lines.map((line) => (line === known.written ? known.recorded : line)).join("\n");
 };
 
-/** `Created 2026-09-22T10:00:00.000Z by packall 0.5.4.` — the guide's one moving line. */
+/** `Created 2026-09-22T10:00:00.000Z by packall 0.5.4.` */
 const normalizeGuide = (text: string): string =>
 	asRecordedGuide(text).replace(
 		/^Created .* by packall .*$/mu,
 		`Created ${NOW} by packall ${TOOL}.`,
 	);
 
-/** Every manifest the run wrote, loose or inside an archive, as it wrote it. */
 type Manifests = Array<BundleManifest>;
 
 const describeBytes = (path: string, bytes: Uint8Array, manifests: Manifests): FileDescription => {
@@ -254,11 +242,8 @@ const describeBytes = (path: string, bytes: Uint8Array, manifests: Manifests): F
 };
 
 /**
- * What is inside an archive, entry by entry.
- *
- * The archive's own bytes are never recorded: gzip is free to encode the same
- * input differently, so the file's hash would be a test of the compressor.
- * What the bundle promises is the tree inside, which this reads back.
+ * What is inside an archive, entry by entry. The archive's own bytes are never recorded, because
+ * gzip can encode the same input differently.
  */
 const describeArchive = async (
 	path: string,
@@ -278,9 +263,8 @@ const describeArchive = async (
 		),
 	);
 
-	// A bundle holds one file per package and nothing that stands in for
-	// another file. A link entry would hand two packages the same bytes on
-	// extraction, which is worth failing loudly rather than recording.
+	// A bundle holds one file per package. A link entry would hand two packages the same bytes on
+	// extraction.
 	const aliased = read.flatMap(({ header }) =>
 		header.type === "Hardlink" || header.type === "Symlink"
 			? [`${header.type} ${header.path} -> ${header.linkTarget ?? "?"}`]
@@ -291,8 +275,6 @@ const describeArchive = async (
 	}
 
 	const entries = read.map(({ header, bytes }): EntryDescription =>
-		// A directory carries no content, and its path is the whole of what it
-		// promises.
 		header.type === "Directory"
 			? { path: header.path, kind: "directory" }
 			: Object.assign({ path: header.path }, describeBytes(header.path, bytes, manifests)),
@@ -355,10 +337,8 @@ const withoutArtifactPaths = (output: RunOutput, files: Files): null => {
 };
 
 /**
- * The whole of what a run produced, as one comparable value.
- *
- * Paths are relative and posix-separated so a snapshot recorded on one host
- * matches the same run on another.
+ * The whole of what a run produced. Paths are relative and POSIX-separated, so a snapshot recorded
+ * on one host matches another.
  */
 export const describeRun = async (
 	output: RunOutput,
@@ -382,11 +362,9 @@ export const describeRun = async (
 			}
 
 			const bytes = await readFile(path);
-			// A `.tgz` in the output is either an archive this run packed or a
-			// package file it downloaded, and `flat` and `dir` produce the second.
-			// The recorded packages' bytes are the fixture's stand-in text, so the
-			// gzip magic number is what tells the two apart — reading one as the
-			// other described a real file as an archive holding nothing.
+			// A `.tgz` in the output is either an archive this run packed or, under `flat` and
+			// `dir`, a package file it downloaded. The recorded packages' bytes are stand-in text,
+			// so the gzip magic number tells the two apart.
 			const gzip = isGzip(bytes);
 			files.set(path, { bytes: bytes.byteLength, gzip });
 
@@ -417,14 +395,9 @@ const REPO = resolve(import.meta.dirname, "..", "..", "..", "..");
 const escaped = (path: string): string => JSON.stringify(path).slice(1, -1);
 
 /**
- * Removes the two paths that belong to the machine rather than to the run.
- *
- * `--file` prints the lockfile it pinned from, and that is an absolute path: the
- * first recording of those cases carried `C:\Users\…` into the snapshot, which
- * no other machine could match. Separators are rewritten with it, so a snapshot
- * recorded on Windows is the one Linux produces. Both spellings go: a path
- * inside JSON has its separators escaped, and one printed to a terminal does
- * not.
+ * Removes the two paths that belong to the machine: the checkout and the output directory.
+ * Separators become `/`, so Windows and Linux produce the same snapshot. A path inside JSON has its
+ * separators escaped, and one printed to a terminal does not.
  */
 const scrub = (text: string, outDir: string): string =>
 	text
@@ -437,12 +410,8 @@ const scrub = (text: string, outDir: string): string =>
 		);
 
 /**
- * What was asked of the registry, and how often.
- *
- * Counted rather than listed in order: downloads run concurrently, so the
- * order is the scheduler's and only the tally is the program's. A packument
- * fetched twice is the memo failing; a file fetched twice is the walk failing
- * to deduplicate.
+ * What was asked of the registry, and how often. Counted rather than listed in order, because
+ * downloads run concurrently.
  */
 const countRequests = (requests: ReadonlyArray<string>): Record<string, number> => {
 	const counts = new Map<string, number>();
@@ -554,15 +523,9 @@ const withoutAdditions = <
 };
 
 /**
- * `--json`, checked against the files it describes and then stripped of the two
- * figures the run decides rather than the input.
- *
- * A gzipped archive's size is one of them: gzip may encode the same tree
- * differently between runs, and does — the manifest inside carries a timestamp,
- * so one case reported 3.8 KB and then 3.7 KB. Every other size stays, and the
- * ones that go are checked first against the file on disk. Replacing them
- * unchecked left the contract open: reporting a wrong file name and a negative
- * length for every artifact passed all 29 cases.
+ * `--json`, checked against the files it describes and then stripped of the sizes that depend on
+ * the release. Those are checked against the file on disk before they are replaced. Every other
+ * size stays.
  */
 const describeJson = (
 	text: string,
@@ -631,13 +594,9 @@ const describeJson = (
 };
 
 /**
- * The printed summary, line by line.
- *
- * Kept as lines rather than one blob so a diff points at the line that moved.
- * A size is replaced only where the release decides it: the lines naming a
- * packed archive, the manifest or the guide, and the total that sums them. A
- * size the fixtures decide stays, so "downloaded 3 packages (132 B)" is a value
- * this suite holds still.
+ * The printed summary, line by line, so a diff points at the line that moved. A size is replaced
+ * only where the release decides it: the lines naming a packed archive, the manifest or the guide,
+ * and the total that sums them.
  */
 const describeText = (text: string, outDir: string, files: Files): ReadonlyArray<string> => {
 	const released = [...files].flatMap(([path, file]) =>

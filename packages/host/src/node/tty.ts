@@ -9,25 +9,22 @@ export const layerTty: Layer.Layer<Tty, never, Path.Path> = Layer.effect(Tty)(
 	Effect.gen(function* () {
 		const path = yield* Path.Path;
 
-		// A no-op here, and called anyway: the rule is that the host layer
-		// publishes its own platform, and a host that skips it is a host that
-		// works until somebody runs it somewhere `process` is missing.
+		// Does nothing on Node. Every host layer announces its own platform.
 		announcePlatform(process.platform);
 
 		return {
 			isInteractive: Boolean(process.stderr.isTTY),
 			stdoutIsTerminal: Boolean(process.stdout.isTTY),
 			env: process.env,
-			// stdin, not stderr: a prompt is read, and `packall … < list.txt` has
-			// a terminal to draw on and nothing to read from.
+			// stdin, not stderr: `packall … < list.txt` has a terminal to draw on and nothing to
+			// read an answer from.
 			canPrompt: Boolean(process.stdin.isTTY && process.stdin.readable),
 			platform: process.platform,
 			columns: process.stderr.columns ?? 80,
 			write: (text) => void process.stderr.write(text),
 			writeOut: (text) => void process.stdout.write(text),
-			// `exitCode` rather than `process.exit`, so pending writes still
-			// flush. Killing the process here truncates the very error message
-			// that explains what went wrong.
+			// `exitCode` rather than `process.exit`, which could truncate the error message before
+			// pending writes flush.
 			exit: (code) => {
 				process.exitCode = code;
 			},

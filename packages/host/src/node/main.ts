@@ -11,14 +11,8 @@ import { runCommand } from "../cli/invocation.js";
 import { layerTransport } from "./transport.js";
 import { layerTty } from "./tty.js";
 
-// Everything platform-shaped, in one place. `Archiver` sits here rather than
-// with the registry because which tar writer packs the bundle is a property of
-// where the tool is running, exactly like which filesystem it reads; `Tty` is
-// the same idea for the terminal it is attached to, and `Transport` for the
-// socket it opens.
-//
-// This list and `host` are the entire difference between the CLI and the
-// browser running the identical command.
+// Everything that depends on the platform the tool runs on. This list and `host` are the entire
+// difference between the CLI and the browser running the same command.
 const platform = Layer.mergeAll(NodeServices.layer, NodeCrypto.layerDigest, layerArchiver);
 
 /**
@@ -32,8 +26,7 @@ export const main = <Requirements>(
 	host: Layer.Layer<Requirements>,
 ): void =>
 	runCommand<Requirements | Transport>(command, process.argv.slice(2)).pipe(
-		// The parser has printed the help and the reason by the time it fails;
-		// what is left to decide is the exit code.
+		// The parser has already printed the help and the reason.
 		Effect.catchIf(CliError.isCliError, (error) =>
 			Effect.sync(() => {
 				process.exitCode = exitCodeOf(error);
@@ -42,8 +35,8 @@ export const main = <Requirements>(
 		Effect.provide(
 			Layer.mergeAll(platform, host, layerTransport, layerTty.pipe(Layer.provide(platform))),
 		),
-		// `runMain` is what wires SIGINT and SIGTERM to fiber interruption, which is
-		// what closes the scope holding the staging directory. Without it, Ctrl-C
-		// halfway through a thousand-package download leaves the whole tree behind.
+		// `runMain` turns SIGINT and SIGTERM into fiber interruption, which closes the scope
+		// holding the staging directory. Without it, Ctrl-C during a download leaves the staged
+		// files behind.
 		NodeRuntime.runMain,
 	);

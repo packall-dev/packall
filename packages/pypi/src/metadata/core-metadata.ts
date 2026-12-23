@@ -15,7 +15,6 @@ export type PypiEdgeMetadata = {
 export const REQUIRES_LABEL = "requires";
 
 type CoreMetadata = {
-	/** `Metadata-Version`, as written. */
 	readonly version: string | undefined;
 	readonly requiresDist: ReadonlyArray<string>;
 	/** The fields `Dynamic` names, in lower case. */

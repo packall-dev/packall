@@ -6,13 +6,7 @@ import { ProgressRenderer } from "../../src/cli/renderer.js";
 
 const ESC = "\u001b";
 
-/**
- * Captures everything written, plus a controllable clock and animation timer.
- *
- * The ticker is injected rather than left to `setInterval` so the spinner is
- * stepped by hand: a test that had to wait real milliseconds for a frame would
- * be both slow and flaky.
- */
+/** Captures everything written, with a clock and an animation timer the test steps by hand. */
 const harness = (options: {
 	interactive: boolean;
 	quiet?: boolean;
@@ -47,10 +41,8 @@ const harness = (options: {
 		advance: (ms: number) => {
 			clock += ms;
 		},
-		/** Whether an animation is currently running. */
 		isTicking: () => ticking !== undefined,
 		stopCount: () => stopped,
-		/** Fires the animation timer, as the real one would. */
 		tick: (times = 1) => {
 			for (let i = 0; i < times; i++) ticking?.();
 		},
@@ -184,11 +176,9 @@ describe("ProgressRenderer — interactive", () => {
 				pendingCount: 0,
 			});
 		}
-		// All fifty land inside the same 100ms window as that opening frame, so
-		// only the very first draw of the window survives.
+		// All fifty land inside the same 100ms window as that opening frame.
 		expect(written.length - before).toBe(2);
 
-		// ...and it resumes once the window has passed.
 		clock = 250;
 		renderer.handle({
 			_tag: "PackageResolved",
@@ -199,9 +189,8 @@ describe("ProgressRenderer — interactive", () => {
 		expect(written.length - before).toBe(3);
 	});
 
-	// Regression: `lastFrameAt` used to start at 0, which threw away the first
-	// frame whenever the clock read below the frame interval — and left
-	// throttling state leaking from one phase into the next.
+	// Throttling must not suppress a phase's first frame when the clock reads below the frame
+	// interval, or carry over from one phase to the next.
 	it("draws the first frame of every phase immediately", () => {
 		const written: Array<string> = [];
 		const clock = 1000;
@@ -224,16 +213,13 @@ describe("ProgressRenderer — interactive", () => {
 		const afterResolve = written.length;
 		expect(afterResolve).toBeGreaterThan(0);
 
-		// A new phase must draw even though no time has passed on the clock.
 		renderer.handle({ _tag: "PhaseStarted", phase: "download", total: 3 });
 		renderer.handle({ _tag: "DownloadStarted", ...npm("b", "1.0.0") });
 		expect(written.length).toBeGreaterThan(afterResolve);
 	});
 });
 
-// The preflight check against a dead registry emits no events at all for ten
-// seconds. Without something moving, that is indistinguishable from a hang —
-// which is the whole complaint this renderer exists to answer.
+// The preflight check against a registry that does not answer emits no events.
 describe("ProgressRenderer — waiting on a silent phase", () => {
 	it("shows a moving spinner while preflight waits, counting towards the deadline", () => {
 		const h = harness({ interactive: true, preflightTimeoutMs: 10_000 });
@@ -247,8 +233,7 @@ describe("ProgressRenderer — waiting on a silent phase", () => {
 		h.tick();
 		const later = h.renderer.frame();
 		expect(later).toContain("3s / 10s");
-		// The glyph has to change, or the line is a still picture with a number on
-		// it and the process still looks stuck.
+		// A line whose glyph does not change looks stuck.
 		expect(later.slice(0, 4)).not.toBe(first.slice(0, 4));
 	});
 
@@ -270,8 +255,7 @@ describe("ProgressRenderer — waiting on a silent phase", () => {
 		expect(h.isTicking()).toBe(false);
 	});
 
-	// A run that fails still has to leave the terminal usable: `finish` runs on
-	// the way out either way, and a timer left alive would repaint over the error.
+	// `finish` runs on both ways out. A live timer would repaint over the error.
 	it("stops the animation and clears the line on finish", () => {
 		const h = harness({ interactive: true });
 		feed(h.renderer, [{ _tag: "PhaseStarted", phase: "preflight" }]);
@@ -303,7 +287,6 @@ describe("ProgressRenderer — waiting on a silent phase", () => {
 });
 
 describe("ProgressRenderer — non-interactive", () => {
-	// Thousands of per-package lines is what turns a CI log into a scroll wall.
 	it("prints milestones only, with no control characters", () => {
 		const h = harness({ interactive: false });
 		feed(h.renderer, [
@@ -334,8 +317,6 @@ describe("ProgressRenderer — non-interactive", () => {
 });
 
 describe("ProgressRenderer — retries and warnings", () => {
-	// A silent pause is indistinguishable from a hang, which is the exact
-	// confusion this tool exists to remove.
 	it("announces a retry", () => {
 		const h = harness({ interactive: false });
 		feed(h.renderer, [
@@ -367,7 +348,6 @@ describe("ProgressRenderer — retries and warnings", () => {
 		expect(h.output()).toContain("retrying pypi:requests==2.32.3 (attempt 2)");
 	});
 
-	// Interleaving warnings with a live progress line makes both unreadable.
 	it("collects warnings instead of interleaving them", () => {
 		const h = harness({ interactive: true });
 		feed(h.renderer, [
@@ -415,7 +395,6 @@ describe("Format", () => {
 		[1500, "2s"],
 		[93_000, "1m 33s"],
 		[3_700_000, "1h 1m"],
-		// A whole unit says so once, rather than padding itself with an empty one.
 		[60_000, "1m"],
 		[3_600_000, "1h"],
 	])("formats %i ms as %s", (input, expected) => {
@@ -435,7 +414,6 @@ describe("Format", () => {
 		expect(Format.bar(99, 4)).toBe("████");
 	});
 
-	// Package names are most distinctive at the tail, so the head is what goes.
 	it("truncates from the start", () => {
 		expect(Format.truncateStart("@babel/plugin-transform-x", 10)).toBe("…ansform-x");
 		expect(Format.truncateStart("short", 10)).toBe("short");
@@ -443,7 +421,6 @@ describe("Format", () => {
 		expect(Format.fit("abcdef", 4)).toHaveLength(4);
 	});
 
-	// A counter redrawn ten times a second must not change ten times a second.
 	it.each([
 		[0, "0s"],
 		[999, "0s"],

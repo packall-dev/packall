@@ -1,11 +1,6 @@
 /**
- * Lockfile-pinned resolution tests.
- *
- * The property under test throughout is that the registry's *current* state
- * never changes the answer. Every catalog here deliberately publishes something
- * newer than the lockfile pins, because a resolver that quietly prefers it is
- * exactly the bug this path exists to prevent — and it is invisible in a test
- * whose catalog only contains the pinned versions.
+ * Every catalog here publishes something newer than the lockfile pins, so a resolver that prefers
+ * it fails.
  */
 
 import * as Effect from "effect/Effect";
@@ -75,8 +70,7 @@ const environmentsOf = (resolution: Resolution) =>
 /* -------------------------------------------------------------------------- */
 
 describe("resolveLocked", () => {
-	// tslib is published at 2.8.1, and alpha asks for `^2` — the range that would
-	// pick it. The lockfile says 2.6.0, and that has to win.
+	// alpha asks for `^2`, which would pick the published 2.8.1. The lockfile's 2.6.0 has to win.
 	const catalog: Catalog = {
 		alpha: {
 			"1.2.3": { dependencies: { tslib: "^2" } },
@@ -99,9 +93,8 @@ describe("resolveLocked", () => {
 		expect(names(resolution.packages)).toEqual(["alpha@1.2.3", "tool@2.0.0", "tslib@2.6.0"]);
 	});
 
-	// The failure mode that makes a naive implementation wrong: feed the lockfile
-	// in as exact root specs and let the ordinary walk expand `tslib@^2`, and the
-	// bundle grows a second copy nobody installed.
+	// Resolving the lockfile's packages as root specs would let `tslib@^2` add a second copy nobody
+	// installed.
 	it("never adds a second copy by re-resolving a transitive range", async () => {
 		const resolution = await run(resolveLocked(pinned, opts()), catalog);
 		const tslib = resolution.packages.filter((pkg) => pkg.name === "tslib");
@@ -246,8 +239,6 @@ describe("resolveLocked — optional and platform narrowing", () => {
 		},
 	});
 
-	// The default that makes a bundle installable on a machine other than the one
-	// that built it.
 	it("keeps every platform's binding by default", async () => {
 		const resolution = await run(resolveLocked(pinned, opts()), catalog);
 		expect(names(resolution.packages)).toEqual([
@@ -378,8 +369,6 @@ describe("resolveLocked — reporting rather than falling back", () => {
 		packages: { "alpha@1.2.3": [] },
 	});
 
-	// Silently taking 1.9.0 here is precisely the mismatch a lockfile is meant to
-	// rule out, so this fails loudly instead.
 	it("fails when the registry no longer serves a pinned version", async () => {
 		const error = await run(resolveLocked(pinned, opts()).pipe(Effect.flip), {
 			alpha: { "1.9.0": {} },
@@ -426,8 +415,7 @@ describe("resolveLocked — reporting rather than falling back", () => {
 		expect(error.message).toContain("npm install");
 	});
 
-	// The commonest real drift: a dependency added to package.json, install never
-	// re-run. The bundle would otherwise come out quietly missing it.
+	// The commonest drift: a dependency added to package.json without running install again.
 	it("fails when the package.json declares something the lockfile does not pin", async () => {
 		const error = await run(
 			resolveLocked(pinned, opts({ declared: ["alpha", "added-yesterday"] })).pipe(

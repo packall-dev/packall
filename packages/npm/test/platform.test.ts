@@ -18,7 +18,6 @@ describe("matchesTarget", () => {
 		expect(matchesTarget({ os: ["darwin"] }, linux)).toBe(false);
 	});
 
-	// npm's `!` prefix means "anything except".
 	it("honours negation", () => {
 		expect.soft(matchesTarget({ os: ["!win32"] }, linux)).toBe(true);
 		expect.soft(matchesTarget({ os: ["!linux"] }, linux)).toBe(false);
@@ -50,9 +49,7 @@ describe("matchesTarget", () => {
 });
 
 describe("isIncluded", () => {
-	// The default. Bundling on a Mac must still produce a bundle that installs
-	// on the Linux box inside the firewall, which means keeping every platform's
-	// native binary even though npm would only install one of them.
+	// A bundle made on macOS must still install on Linux.
 	it("keeps everything under the All filter", () => {
 		expect(isIncluded({ os: ["win32"], cpu: ["ia32"] }, allPlatforms)).toBe(true);
 	});

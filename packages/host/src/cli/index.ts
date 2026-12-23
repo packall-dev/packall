@@ -4,9 +4,8 @@ export { flagsOf, makeBundleCommand } from "./command.js";
 export type { Config, Program } from "./config.js";
 export { USER_AGENT } from "./constants.js";
 
-// The command surface as data, for anything that presents it rather than parses
-// it — documentation, or a form that composes a command. The parser is built
-// from these same values, so the two cannot describe different tools.
+// The command surface as data, for documentation or a form that composes a command. The parser is
+// built from the same values.
 export type {
 	FlagDependency,
 	FlagDescriptor,

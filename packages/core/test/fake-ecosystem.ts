@@ -1,10 +1,7 @@
 /**
- * In-memory ecosystems for tests.
- *
- * Core reaches every rule of an ecosystem through the ones it is given, so its
- * tests bring their own: a `name[features]@selector` grammar with dotted numeric
- * versions, `^` and `~` ranges, an input file that is a list of those specs,
- * and a tree that keeps each package's files in a directory named for it.
+ * An ecosystem for the engine's tests, with its own grammar: `name[features]@selector` with dotted
+ * numeric versions, `^` and `~` ranges, an input file that lists those specs, and a tree that keeps
+ * each package's files in a directory named for it.
  */
 import * as Result from "effect/Result";
 
@@ -105,14 +102,12 @@ const satisfies = (version: string, range: string): boolean => {
 	);
 };
 
-/** One call to `FakeEcosystem.readInputFile`. */
 type FileRead = {
 	readonly filePath: string;
 	readonly content: string;
 	readonly options: InputFileOptions;
 };
 
-/** How a fake ecosystem answers for its edges and packages. */
 export type FakeEcosystemOptions = {
 	/** Labels of the edges the run does not follow. */
 	readonly skip?: ReadonlyArray<string>;
@@ -462,7 +457,6 @@ export class FakeEcosystem extends Ecosystem<undefined, FakeMetadata> {
 		return edge.optional;
 	}
 
-	/** A file stays wherever its version does. */
 	override staysOffPlatform(): boolean {
 		return true;
 	}
@@ -517,13 +511,11 @@ export class FakeEcosystem extends Ecosystem<undefined, FakeMetadata> {
 	}
 }
 
-/** A run whose only ecosystem is a fake one. */
 export const fakeEcosystems: Ecosystems = makeEcosystems(new FakeEcosystem("fake"));
 
-/** A run whose only ecosystem is a fake one with these options. */
 export const fakeEcosystemsWith = (options: FakeEcosystemOptions): Ecosystems =>
 	makeEcosystems(new FakeEcosystem("fake", options));
 
-/** Parses a spec for the engine tests, which only ever give valid ones. */
+/** Fails on a spec that does not parse, so pass only valid ones. */
 export const parseSpec = (raw: string): PackageSpec =>
 	Result.getOrThrow(parseRouted(raw, fakeEcosystems));

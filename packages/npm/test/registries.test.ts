@@ -140,7 +140,6 @@ describe("unaskedEntries", () => {
 	});
 });
 
-/** One request, as the fake client saw it. */
 type Seen = { readonly url: string; readonly authorization: string | undefined };
 
 /** A response, or an effect the client runs in place of answering, such as one that never settles. */

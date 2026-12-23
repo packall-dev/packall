@@ -13,12 +13,10 @@ import { select } from "./choice.js";
 /** Duplication at or above which `single` is a materially smaller bundle. */
 const DUPLICATION_PROMPT_RATIO = 2;
 
-/** What to do about the layout, once the resolution is known. */
 export type LayoutDecision =
 	| { readonly _tag: "Keep" }
-	/** Ask, because nobody has said what they want. */
 	| { readonly _tag: "Ask" }
-	/** Switch without asking: a threshold was given, so the question is answered. */
+	/** A threshold was given, so the question is already answered. */
 	| { readonly _tag: "Switch"; readonly layout: Layout };
 
 export type LayoutInput = {
@@ -29,13 +27,8 @@ export type LayoutInput = {
 	readonly nonInteractive?: boolean | undefined;
 	readonly interactive: boolean;
 	/**
-	 * `--layout-threshold`, when it was given.
-	 *
-	 * Absent and present mean different things, which is why this is an `Option`
-	 * rather than a number with a default. Absent leaves the old behaviour —
-	 * ask, at `DEFAULT_LAYOUT_PROMPT_THRESHOLD`. Present is somebody stating the
-	 * answer in advance, so it switches instead of asking, and works where no
-	 * prompt could: under `--yes`, `--json`, or a pipe.
+	 * `--layout-threshold`. Absent asks at `DEFAULT_LAYOUT_PROMPT_THRESHOLD`. Present switches
+	 * instead of asking, so it also works under `--yes`, `--json` or a pipe.
 	 */
 	readonly threshold: Option.Option<number>;
 	readonly perSpecArchives: number;
@@ -44,19 +37,14 @@ export type LayoutInput = {
 };
 
 /**
- * Whether this resolution is one `single` would materially improve.
- *
- * Two independent triggers: too many separate archives to import one at a time,
- * or closures overlapping so heavily that deduplicating changes the order of
- * size. Entry count alone is a bad signal, because a handful of ordinary
- * packages drags in hundreds of transitive dependencies without any of them
- * being duplicated — 8 archives holding 376 entries across 289 distinct
- * packages is 1.3×, which is simply what a dependency tree looks like.
+ * Whether `single` would materially improve this resolution: too many separate archives to import
+ * one at a time, or closures that overlap heavily. Entry count alone is a bad signal, because a few
+ * ordinary packages can bring hundreds of dependencies without duplicating any.
  */
 const exceeds = (input: LayoutInput, threshold: number): boolean => {
 	if (threshold <= 0) return false;
 
-	// What you asked for — the roots — not what the dependency walk found under them.
+	// Compares the roots, not the packages the dependency walk found under them.
 	if (input.perSpecArchives > threshold) return true;
 
 	if (input.uniquePackages === 0) return false;
@@ -64,19 +52,15 @@ const exceeds = (input: LayoutInput, threshold: number): boolean => {
 };
 
 export const decideLayout = (input: LayoutInput): LayoutDecision => {
-	// Saying `--layout` outranks everything: it is the most explicit statement
-	// available, and second-guessing it would be rude.
 	if (input.explicitLayout) return { _tag: "Keep" };
 
 	const given = Option.getOrUndefined(input.threshold);
 
 	if (given !== undefined) {
-		// `0` declines both behaviours — neither ask nor switch.
+		// `0` declines both asking and switching.
 		return exceeds(input, given) ? { _tag: "Switch", layout: Layout.Single } : { _tag: "Keep" };
 	}
 
-	// No threshold given, so the question has not been answered in advance and
-	// the only way to settle it is to ask — which needs somebody to ask.
 	if (!mayAsk(input, input.interactive)) return { _tag: "Keep" };
 
 	return exceeds(input, DEFAULT_LAYOUT_PROMPT_THRESHOLD) ? { _tag: "Ask" } : { _tag: "Keep" };
@@ -87,9 +71,6 @@ export const chooseLayout = (
 	config: Config,
 	current: Layout,
 	interactive: boolean,
-	// `Prompt.run` needs the CLI `Environment` (Terminal, Stdio, FileSystem,
-	// Path). The command runtime provides it, so it stays in the context here
-	// rather than being discharged.
 ): Effect.Effect<Layout, never, Command.Environment> =>
 	Effect.gen(function* () {
 		const summary = summarize(resolution);

@@ -1,11 +1,3 @@
-/**
- * Resolver tests.
- *
- * These are the highest-value tests in the repo: everything about whether a
- * bundle actually installs offline comes down to whether this walk found the
- * right set of packages.
- */
-
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Result from "effect/Result";
@@ -102,8 +94,6 @@ describe("resolve — the dependency walk", () => {
 			shared,
 		);
 		expect(names(resolution.packages)).toEqual(["common@1.0.0", "one@1.0.0", "two@1.0.0"]);
-		// Both roots still see it in their own closure, which is what per-spec
-		// layout depends on.
 		expect(defined(resolution.roots[0]).closure).toContain("fake:common@1.0.0");
 		expect(defined(resolution.roots[1]).closure).toContain("fake:common@1.0.0");
 	});
@@ -476,9 +466,8 @@ describe("resolve — two ecosystems", () => {
 /* -------------------------------------------------------------------------- */
 
 describe("resolve — optional dependencies", () => {
-	// The scenario this whole default exists for: esbuild-style per-platform
-	// binaries. Bundling on one machine must not silently omit the binary the
-	// target machine needs.
+	// Per-platform binaries, as esbuild publishes them. The machine that bundles must not decide
+	// which are kept.
 	const catalog: Catalog = {
 		bundler: {
 			"1.0.0": {
@@ -526,8 +515,6 @@ describe("resolve — optional dependencies", () => {
 		expect(names(resolution.packages)).toEqual(["bundler@1.0.0"]);
 	});
 
-	// npm tolerates an optional dependency that cannot be installed. A bundler
-	// that hard-failed here would be unusable against real packages.
 	it("warns and continues when an optional dependency is missing", async () => {
 		const broken: Catalog = {
 			app: { "1.0.0": { optionalDependencies: { ghost: "1.0.0" } } },
@@ -537,8 +524,7 @@ describe("resolve — optional dependencies", () => {
 		expect(resolution.warnings.some((w) => w.message.includes("ghost"))).toBe(true);
 	});
 
-	// One target, asked for along an optional edge first and a required one
-	// second. The first answer must not stand in for the second.
+	// One target, asked for along an optional edge and then a required one.
 	it("keeps a package a required edge needs after an optional edge to it was narrowed away", async () => {
 		const shared: Catalog = {
 			app: { "1.0.0": { dependencies: { first: "1.0.0", second: "1.0.0" } } },

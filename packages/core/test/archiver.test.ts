@@ -72,10 +72,8 @@ describe("archiver — hard links are never written as links", () => {
 		return join(workDir, "tree");
 	};
 
-	// Windows reports the same `ino` for different files often enough that a
-	// writer taking `dev:ino` as identity put one package's bytes under another
-	// package's name. Each file is written whole, so the archive describes
-	// content and never the filesystem it was packed from.
+	// Windows can report the same `ino` for different files, so a writer that trusts `dev:ino` puts
+	// one package's bytes under another package's name.
 	it("writes each path as a file holding its own bytes", async () => {
 		const outPath = join(workDir, "bundle.tgz");
 		await pack(stage(), ["first", "second"], outPath);

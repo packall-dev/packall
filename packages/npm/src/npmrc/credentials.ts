@@ -6,10 +6,8 @@ import { normalizeRegistry } from "./registry.js";
 import type { Credentials, NpmrcConfig } from "./types.js";
 
 /**
- * Turns a registry URL into npm's credential key prefix — the "nerf dart".
- *
- * `https://artifactory.corp/api/npm/npm-remote/` becomes
- * `//artifactory.corp/api/npm/npm-remote/`.
+ * npm's credential key prefix for a registry: `https://artifactory.corp/api/npm/npm-remote/`
+ * becomes `//artifactory.corp/api/npm/npm-remote/`.
  */
 export const nerfDart = (registry: string): string => {
 	const url = new URL(normalizeRegistry(registry));
@@ -18,11 +16,8 @@ export const nerfDart = (registry: string): string => {
 };
 
 /**
- * Every credential key to try, most specific first.
- *
- * npm allows credentials to be configured against a path prefix, so a token
- * set on `//host/` covers `//host/api/npm/repo/`. Walking the path outwards is
- * what implements that.
+ * Every credential key to try, most specific first. npm lets a token set on `//host/` cover
+ * `//host/api/npm/repo/`.
  */
 export const credentialKeys = (registry: string): ReadonlyArray<string> => {
 	const base = nerfDart(registry);
@@ -33,7 +28,6 @@ export const credentialKeys = (registry: string): ReadonlyArray<string> => {
 	for (let index = segments.length - 1; index >= 0; index--) {
 		keys.push(`//${url.host}/${segments.slice(0, index).join("/")}${index === 0 ? "" : "/"}`);
 	}
-	// Deduplicate while preserving order — short paths produce repeats.
 	return [...new Set(keys)];
 };
 
@@ -63,14 +57,9 @@ export const credentialsFor = (config: NpmrcConfig, registry: string): Credentia
 			password !== undefined &&
 			password.length > 0
 		) {
-			// npm stores `_password` base64-encoded; the wire format is
-			// base64(user:password), so it has to be decoded before re-encoding.
-			//
-			// A `_password` that is not valid base64 is malformed configuration, and
-			// the old `Buffer.from` silently produced mojibake for it — that is, an
-			// `Authorization` header built from garbage, which a registry rejects
-			// with a 401 that points nowhere near the actual problem. Skipping the
-			// key instead lets a broader one further along still match.
+			// npm stores `_password` base64-encoded, and the header needs base64(user:password). A
+			// `_password` that is not valid base64 would build an unusable header and a misleading
+			// 401, so the key is skipped and a broader one can still match.
 			const decoded = Base64.decodeString(password);
 			if (Result.isFailure(decoded)) continue;
 
@@ -88,12 +77,8 @@ const secret = (value: string): Redacted.Redacted<string> =>
 	Redacted.make(value, { label: "npmrc credential" });
 
 /**
- * Renders credentials as an `Authorization` header value, if any.
- *
- * Stays `Redacted` on the way out: the caller unwraps it at the exact point it
- * becomes a header, and from there Effect's own `Headers` redaction takes over
- * — `authorization` is in its default redacted-name list, so the value does not
- * reappear in logs or traces.
+ * Renders credentials as an `Authorization` header value, if any. It stays `Redacted` until the
+ * caller sets the header, where Effect's `Headers` redaction takes over.
  */
 export const authorizationHeader = (
 	credentials: Credentials,

@@ -24,12 +24,8 @@ const SCOPE_REGISTRY = { url: "https://types.registry.test/", scope: "@types/" }
 const FIXTURE_DIR = join(import.meta.dirname, "__fixtures__", "registry");
 
 /**
- * The bytes served for a package's one file.
- *
- * Not a real tarball, and nothing in a bundle reads inside one: the engine
- * writes the bytes it downloaded, hard-links them and packs them. Synthetic
- * bytes keep the fixtures small enough to read in a review, and make every
- * recorded size a property of this rule rather than of whatever was published.
+ * The bytes served for a package's one file. Nothing in a bundle reads inside a tarball, so
+ * stand-in bytes keep the fixtures small enough to review.
  */
 const syntheticTarball = (name: string, version: string): Uint8Array =>
 	new TextEncoder().encode(`packall conformance fixture\n${name}@${version}\n`);
@@ -43,13 +39,9 @@ type Packument = {
 };
 
 /**
- * The recorded packuments, with each checksum replaced by the one the
- * synthetic bytes actually have.
- *
- * The recorded strings are the real ones npmjs published, which describe the
- * real tarball and not the stand-in, so verification would fail against every
- * fixture. Rewriting here rather than in the recording keeps the fixture files
- * honest about what the registry said.
+ * The recorded packuments, with each checksum replaced by the one the stand-in bytes have. The
+ * recorded checksums describe the tarballs npmjs published, so verification would fail against
+ * them.
  */
 const load = (): {
 	/** By the URL a packument is asked for at, decoded. */
@@ -85,15 +77,9 @@ const load = (): {
 };
 
 /**
- * The registry, replayed, counting what was asked of it.
- *
- * The count is half of what the suite asserts: a memo that stops memoising
- * costs a run one request per edge and changes no output at all, so the
- * request log is the only place that regression is visible.
- *
- * A request the fixtures do not cover is a defect in the case table rather
- * than a condition to report, so it fails the run with the URL that was asked
- * for instead of becoming a 404 the CLI would dutifully explain.
+ * The registry, replayed, counting what was asked of it. A memo that stops memoising changes no
+ * output, so only the request log shows it. A request the fixtures do not cover fails the run with
+ * its URL rather than becoming a 404.
  */
 export const layerReplayTransport = (log: Array<string>): Layer.Layer<Transport> =>
 	Layer.sync(Transport)(() => {

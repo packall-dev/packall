@@ -3,9 +3,7 @@ import { read, take, WHITESPACE_RE } from "./cursor.js";
 import { readMarkerAt } from "./marker.js";
 import { isProjectName, normalizeName } from "./names.js";
 
-/** A PEP 508 requirement, split into its parts. */
 export type Requirement = {
-	/** The project's normalized name. */
 	readonly name: string;
 	/** The extras asked for, normalized, each once. */
 	readonly extras: ReadonlyArray<string>;

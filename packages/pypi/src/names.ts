@@ -11,5 +11,5 @@ export const isProjectName = (name: string): boolean => PROJECT_NAME_RE.test(nam
  */
 export const normalizeName = (name: string): string => name.replace(/[-_.]+/g, "-").toLowerCase();
 
-/** A version of a project as PyPI writes a pin: `requests==2.32.3`. */
+/** `requests==2.32.3`, as PyPI writes a pin. */
 export const formatPin = (name: string, version: string): string => `${name}==${version}`;

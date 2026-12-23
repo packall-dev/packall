@@ -2,7 +2,6 @@ import type { LockedEdge } from "@packall/core";
 import { lockedKey } from "@packall/core";
 import type { PypiEdgeMetadata } from "../metadata/core-metadata.js";
 
-/** Both markers, where both are given. */
 export const bothMarkers = (a: string | undefined, b: string | undefined): string | undefined =>
 	a === undefined ? b : b === undefined ? a : `(${a}) and (${b})`;
 

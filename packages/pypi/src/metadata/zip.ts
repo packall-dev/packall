@@ -2,7 +2,7 @@ import * as Effect from "effect/Effect";
 
 import type { BundlerError } from "@packall/core";
 
-/** Part of a file: its bytes, and where the first of them sits in the file. */
+/** `offset` is where the first of `bytes` sits in the file. */
 export type Slice = { readonly offset: number; readonly bytes: Uint8Array<ArrayBuffer> };
 
 /** Which bytes of a file to fetch: the last `suffix`, or `start` to `end` inclusive. */
@@ -89,7 +89,6 @@ type CentralEntry = {
 	readonly extraLength: number;
 };
 
-/** The first central directory entry whose name `matches`. */
 const findEntry = (
 	directory: Uint8Array,
 	matches: (name: string) => boolean,

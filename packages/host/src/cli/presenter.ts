@@ -10,7 +10,6 @@ import { resolveModes } from "./modes.js";
 import { Tty } from "./tty.js";
 import type { WizardRequest } from "./wizard.js";
 
-/** The values a boolean flag reads as off. */
 const OFF = new Set(["false", "no", "off", "0", "n"]);
 
 // Only the last flag in a short cluster can consume a value.

@@ -51,8 +51,6 @@ describe("parseDependencyTarget — npm: aliases", () => {
 		});
 	});
 
-	// The aliased name may itself be scoped, so the `@` split needs the same
-	// care as top-level spec parsing.
 	it("handles a scoped alias target", () => {
 		const result = parseDependencyTarget("core", "npm:@babel/core@7.24.0");
 		expect(result).toMatchObject({ _tag: "Registry", name: "@babel/core" });

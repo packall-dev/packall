@@ -14,12 +14,8 @@ import { decodePackageJson } from "./schemas/package-json.js";
 
 export type NpmInputFileOptions = InputFileOptions & {
 	/**
-	 * Include `devDependencies`.
-	 *
-	 * On by default in the CLI: if you are pointing this tool at a package.json,
-	 * you are almost certainly trying to make that project installable behind
-	 * the firewall, and a project without its dev tooling does not build.
-	 * `--prod` turns it off.
+	 * Include `devDependencies`, which the command does unless given `--prod`. A project does not
+	 * build behind the firewall without its dev tooling.
 	 */
 	readonly includeDev: boolean;
 };
@@ -42,9 +38,8 @@ export const parseInputFile = (
 		throw new InvalidInputFileError(filePath, "file is empty");
 	}
 
-	// Checked first: a package-lock.json is also a JSON object whose top level
-	// looks a lot like a package.json, and reading one as the other would produce
-	// a bundle with none of the pinning that was asked for.
+	// Checked first, because a package-lock.json also reads as a package.json and would lose its
+	// pinning.
 	const detected = detectLockfile(trimmed);
 	if (detected._tag === "Unsupported") {
 		throw new InvalidInputFileError(filePath, `${detected.label} — ${detected.hint}`);
@@ -72,8 +67,8 @@ const fromLockfile = (
 ): InputFileResult<NpmEdgeMetadata> => {
 	const lockfile = parseLockfile(filePath, content, format, { importer: options.importer });
 
-	// The same devDependency rule as a package.json, applied to the pinned roots
-	// so that `specs` shows exactly what the run will bundle.
+	// The devDependency rule of a package.json, applied to the pinned roots so that `specs` shows
+	// exactly what the run will bundle.
 	const roots = lockfile.roots.filter(
 		(root) => options.includeDev || root.metadata.kind !== DirectOnlyKind.Dev,
 	);
@@ -158,12 +153,8 @@ const fromPackageJson = (
 };
 
 /**
- * Reads a package.json, or gives up on its contents rather than on the run.
- *
- * Invalid JSON is an error worth raising — somebody pointed `--file` at a
- * broken file. A well-formed JSON document this schema cannot recognise is
- * not: it decodes to no blocks, and the caller reports "declares no
- * dependencies to bundle", which is both true and more useful.
+ * Invalid JSON is an error. A JSON document this schema does not recognise decodes to no blocks,
+ * and the caller reports that it declares no dependencies to bundle.
  */
 const parsePackageJson = (filePath: string, content: string): PackageJson => {
 	let parsed: unknown;

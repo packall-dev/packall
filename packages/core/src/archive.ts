@@ -8,13 +8,11 @@ import * as Stream from "effect/Stream";
 import { ArchiveError } from "./errors.js";
 import * as Progress from "./progress.js";
 
-/** A finished archive. */
 export type ArchiveResult = {
 	readonly path: string;
 	readonly bytes: number;
 };
 
-/** What to pack, and where to put it. */
 export type CreateArchiveOptions = {
 	readonly cwd: string;
 	/** Entry paths, relative to `cwd` and separated by `/` on every platform. */
@@ -24,16 +22,12 @@ export type CreateArchiveOptions = {
 };
 
 export declare namespace Archiver {
-	/** The packing backend. */
 	export type Service = {
 		/**
-		 * Packs `entries` (paths relative to `cwd`) into a gzipped tar at
-		 * `outPath`.
-		 *
-		 * Implementations must produce byte-identical output for identical inputs —
-		 * normalised uid/gid/mtime, entries in a stable order — because a security
-		 * team diffing two bundles, or re-deriving one from its manifest, is a
-		 * thing that actually happens.
+		 * Packs `entries` (paths relative to `cwd`) into a gzipped tar at `outPath`.
+		 * Implementations must produce byte-identical output for identical inputs, with uid, gid
+		 * and mtime normalised and entries in a stable order, so that two bundles can be compared
+		 * byte for byte.
 		 */
 		readonly create: (
 			options: CreateArchiveOptions,
@@ -42,13 +36,9 @@ export declare namespace Archiver {
 }
 
 /**
- * Service tag for archive creation.
- *
- * Packing is a service rather than a plain function because compression is the
- * host's: Node has zlib and its levels, and a page has only `CompressionStream`.
- * The tar itself is the same on both, from {@link streamTar} over the injected
- * filesystem. Provide `layerArchiver` from `@packall/core/node`, or an
- * implementation of your own.
+ * Packing is a service because compression belongs to the host: Node has zlib and its levels, and a
+ * page has only `CompressionStream`. The tar itself comes from {@link streamTar} on both. Provide
+ * `layerArchiver` from `@packall/core/node`, or an implementation of your own.
  */
 export class Archiver extends Context.Service<Archiver, Archiver.Service>()(
 	"@packall/core/Archiver",
@@ -92,10 +82,8 @@ export const streamTar = (
 		}),
 	);
 
-/** How many files {@link streamTar} reads at once. */
 const READ_AHEAD = 4;
 
-/** The largest file read whole; anything bigger streams, one at a time. */
 const READ_WHOLE_MAX_BYTES = 1024 * 1024;
 
 /**
@@ -135,10 +123,8 @@ const entriesUnder = (
 	);
 
 /**
- * Packs an archive with whichever backend is installed.
- *
- * The progress events are emitted here rather than inside the backends, so
- * every implementation reports identically and a new one cannot forget to.
+ * Packs an archive with whichever backend is installed. The progress events are emitted here rather
+ * than inside the backends, so every implementation reports the same ones.
  */
 export const createArchive = (
 	options: CreateArchiveOptions,

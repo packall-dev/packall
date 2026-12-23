@@ -1,6 +1,5 @@
 import type { ValueOf } from "@packall/core";
 
-/** What to do about an output file that already exists. */
 export const ForceMode = {
 	/** Ask, once per colliding file. The default. */
 	Prompt: "prompt",

@@ -61,11 +61,9 @@ export type LockedTree<Metadata = unknown> = {
 	/**
 	 * Required edges pointing at nothing the file pins.
 	 *
-	 * Distinct from `warnings`: a `workspace:` dependency that cannot be bundled
-	 * is expected and gets a warning, while an ordinary registry dependency with
-	 * no entry means the lockfile is genuinely partial and the bundle it produces
-	 * would be missing a package. The caller decides what to do about it, but the
-	 * two must not be confused.
+	 * Distinct from `warnings`: a `workspace:` dependency that cannot be bundled is expected and
+	 * gets a warning, while an ordinary registry dependency with no entry means the lockfile is
+	 * partial and the bundle would be missing a package.
 	 */
 	readonly incomplete: ReadonlyArray<string>;
 	/**

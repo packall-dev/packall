@@ -40,12 +40,9 @@ export const platformTargets = (
 });
 
 /**
- * The OS names a target may carry, plus the names people actually type.
- *
- * An OS on its own is a valid target, so a typo has to be caught here — the
- * whole failure mode this tool exists to prevent is a bundle that looks fine
- * and installs nothing. `--platform windows` silently matching no binding at
- * all would be precisely that, so it is corrected rather than accepted.
+ * The OS names a target may carry, plus the names people type. An OS on its own is a valid target,
+ * so a typo has to be caught here: `--platform windows` would otherwise match nothing and give a
+ * bundle that looks fine and installs nothing.
  */
 const osByAlias: Readonly<Record<string, string | undefined>> = {
 	win: "win32",
@@ -72,16 +69,11 @@ const KNOWN_OS: ReadonlySet<string> = new Set([
 const LIBC: ReadonlySet<string> = new Set(["musl", "glibc"]);
 
 /**
- * Parses `linux`, `linux-x64`, `darwin-arm64`, `win32-x64`, `linux-x64-musl`,
- * `linux-musl`.
+ * Parses `linux`, `linux-x64`, `darwin-arm64`, `win32-x64`, `linux-x64-musl`, `linux-musl`. An OS
+ * on its own means every architecture for that OS.
  *
- * An OS on its own means every architecture for that OS, which is almost always
- * what you want: "the Windows and Linux bindings" is a far more natural way to
- * describe a target set than enumerating four `os-arch` pairs, and it keeps
- * working when a package adds an arm64 build.
- *
- * Returns `null` rather than throwing so the CLI can report every bad value at
- * once alongside the list of accepted forms.
+ * Returns `null` rather than throwing so the CLI can report every bad value at once alongside the
+ * accepted forms.
  */
 export const parsePlatformTarget = (input: string): PlatformTarget | null => {
 	const parts = input

@@ -9,22 +9,13 @@ import type { NpmrcConfig } from "./types.js";
 /** A resolved `.npmrc`, and where its values came from. */
 export type LoadedNpmrc = {
 	readonly config: NpmrcConfig;
-	/** Sources that were read, in precedence order, for reporting. */
+	/** In precedence order. */
 	readonly sources: ReadonlyArray<string>;
-	/**
-	 * TLS trust, with `cafile` already read.
-	 *
-	 * Resolved by the host rather than by the transport because it is *file*
-	 * work, and which files exist is precisely what separates a workstation from
-	 * a tab. What the transport receives is plain data it can hand to a socket.
-	 */
+	/** TLS trust, with `cafile` already read by the host. */
 	readonly tls: TlsSettings;
 	/**
-	 * Configuration that was understood but could not be honoured.
-	 *
-	 * Reported rather than thrown: a `cafile` that will not open should not end a
-	 * run the system store might complete, but it must not pass in silence
-	 * either — the certificate error it leads to names nothing that would help.
+	 * Configuration that was read but could not be applied, such as a `cafile` that does not open.
+	 * The system store may still complete the run.
 	 */
 	readonly warnings: ReadonlyArray<string>;
 };

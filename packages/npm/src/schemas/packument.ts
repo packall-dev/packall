@@ -7,12 +7,7 @@ import {
 	tolerant,
 } from "@packall/core";
 
-/**
- * Where the tarball lives and how to prove it arrived intact.
- *
- * `tarball` is the one required field in the whole file. Without a URL there
- * is nothing to download, so the entry is unusable and the version is dropped.
- */
+/** `tarball` is the only required field. A version without a URL to download is dropped. */
 const DistSchema = Schema.Struct({
 	tarball: Schema.NonEmptyString,
 	integrity: tolerant(Schema.String),
@@ -22,11 +17,8 @@ const DistSchema = Schema.Struct({
 });
 
 /**
- * One published version.
- *
- * `name` and `version` are optional here even though every real packument
- * carries them: the packument already keys versions by their version string
- * and is fetched by name, so both have a better source than the entry itself.
+ * `name` and `version` are optional because the packument already keys versions by version and is
+ * fetched by name.
  */
 const ManifestSchema = Schema.Struct({
 	name: tolerant(Schema.String),
@@ -43,12 +35,8 @@ const ManifestSchema = Schema.Struct({
 });
 
 /**
- * The envelope.
- *
- * `versions` stops at `unknown` so each entry can be narrowed separately,
- * which is the whole point: a single unusable version — a broken entry, a
- * shape from a registry extension — must not cost the caller every other
- * version of the package.
+ * `versions` stops at `unknown` so each entry is narrowed separately, and one unusable version
+ * costs only itself.
  */
 const PackumentSchema = Schema.Struct({
 	name: tolerant(Schema.String),

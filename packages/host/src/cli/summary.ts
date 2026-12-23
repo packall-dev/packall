@@ -34,10 +34,8 @@ import type { RunOutputs } from "./outputs.js";
 import { ArtifactStatus, noOutputs, outcomeOf } from "./outputs.js";
 import type { Tty } from "./tty.js";
 
-/** How many warnings to print before collapsing the rest into a count. */
 const MAX_WARNINGS_SHOWN = 8;
 
-/** How many of the entries a dry run would write to print before collapsing the rest into a count. */
 const MAX_ENTRIES_SHOWN = 20;
 
 export type TextInput = {
@@ -49,7 +47,7 @@ export type TextInput = {
 	/** Lines that say what the run chose, printed above the warnings unless `quiet`. */
 	readonly notes?: ReadonlyArray<string> | undefined;
 	readonly quiet: boolean;
-	/** Print resolved absolute paths instead of ones relative to the cwd. */
+	/** Prints absolute paths instead of ones relative to the working directory. */
 	readonly absolutePaths?: boolean | undefined;
 	/** Supplies the command printed in a text dry-run summary. */
 	readonly echo?: CommandEcho | undefined;
@@ -96,15 +94,12 @@ export type CommandEcho = LockChoice & {
 		| undefined;
 	/** A redacted argument cannot be reconstructed from its safe display text. */
 	readonly repeatOriginal?: boolean | undefined;
-	/** The experimental selectors to repeat, each echoed as `--experimental`. */
 	readonly experimental?: ReadonlyArray<string> | undefined;
-	/** `--ecosystem`, when the run named one other than the command's default. */
+	/** Set when the run named an ecosystem other than the command's default. */
 	readonly ecosystem?: string | undefined;
 	/** The specs given as arguments. Those a file supplied are echoed as the file. */
 	readonly specs: ReadonlyArray<string>;
-	/** Every `--spec-file` the run read, each echoed as its path. */
 	readonly specFiles?: ReadonlyArray<string> | undefined;
-	/** Set when the run read `--file`, which is echoed as its path. */
 	readonly file?: string | undefined;
 	readonly prod?: boolean | undefined;
 	/** Other registrations' files and the lock decisions made for each one. */
@@ -115,7 +110,7 @@ export type CommandEcho = LockChoice & {
 	readonly outDir: string;
 	/** As `formatPlatformFilter` renders it — `"all"` when unrestricted. */
 	readonly platforms: string;
-	/** `--platform-threshold`, where the run gave it. A limit carries over; the default does not. */
+	/** Set only where the run gave it: a limit carries over, the default does not. */
 	readonly platformThreshold?: number | undefined;
 	/** The ecosystems' own flags as unquoted argv, as returned by `flagArguments`. */
 	readonly ecosystemFlags?: ReadonlyArray<string> | undefined;
@@ -123,30 +118,21 @@ export type CommandEcho = LockChoice & {
 	readonly maxVersions?: number | undefined;
 	readonly includePrerelease: boolean;
 	readonly verify: boolean;
-	/** Overwrite stance actually in force. */
 	readonly force?: ForceMode | undefined;
 	readonly forceSpecs?: ReadonlyArray<string> | undefined;
-	/** Every `--registry`, as it was typed. */
+	/** As typed. */
 	readonly registries?: ReadonlyArray<string> | undefined;
 	readonly registryFallback?: boolean | undefined;
 	readonly archiveName?: string | undefined;
 };
 
 /**
- * Renders an absolute path the way you would have typed it.
+ * Renders an absolute path relative to the working directory, with `/` separators, which every
+ * shell on Windows accepts. `Flag.Directory` and `Flag.File` resolve what was typed, so this turns
+ * it back into a line that can be pasted.
  *
- * `Flag.Directory` and `Flag.File` resolve their values before the handler sees
- * them, which is right for doing the work and wrong for showing it back: an
- * echoed command reading `--out ./temp` is what you meant, and it stays correct
- * when pasted somewhere else in the same tree.
- *
- * Paths outside the working directory keep their absolute form — a `../../..`
- * chain is longer than what it replaces and silently depends on where you run
- * it. Separators are normalised to `/`, which every shell on Windows accepts.
- *
- * The host arrives as a value rather than being read from `process`, so this is
- * testable without chdir'ing the test process — and so the identical function
- * renders virtual paths in a browser, where there is no `process` to read.
+ * Paths outside the working directory stay absolute: a `../../..` chain is longer and depends on
+ * where it is run.
  */
 export const relativeToCwd = (target: string, tty: Tty.Service): string => {
 	const { path } = tty;
@@ -161,12 +147,8 @@ export const relativeToCwd = (target: string, tty: Tty.Service): string => {
 };
 
 /**
- * `target` as the summary and stdout show it: relative to where the command
- * was run, as `relativeToCwd` writes it, or resolved when `absolute`.
- *
- * Relative is how the paths were typed, it is shorter, and it stays true if
- * the line is pasted into a script alongside the command.
- * `--print-absolute-path` opts out for logs read somewhere else entirely.
+ * `target` as the summary and stdout show it: as `relativeToCwd` writes it, or resolved when
+ * `absolute`.
  */
 export const shownPath = (target: string, tty: Tty.Service, absolute: boolean): string =>
 	absolute ? tty.path.resolve(target) : relativeToCwd(target, tty);
@@ -232,8 +214,7 @@ function lockChoices(echo: CommandEcho) {
 }
 
 const inputArguments = (echo: CommandEcho, tty: Tty.Service): string[] => {
-	// A file can carry fifty specs; echoing its path keeps the line readable
-	// and keeps it tracking the file if that changes.
+	// Echoing the path keeps the line readable, and the command follows the file if it changes.
 	const { specFiles = [], experimental = [] } = echo;
 	const parts = [
 		...experimental.flatMap((feature) => ["--experimental", feature]),
@@ -244,10 +225,8 @@ const inputArguments = (echo: CommandEcho, tty: Tty.Service): string[] => {
 	if (echo.file !== undefined) parts.push("--file", relativeToCwd(echo.file, tty));
 	if (echo.prod === true) parts.push("--prod");
 
-	// Pinned as a path, never as `detect`: the point of this line is that it
-	// reproduces the run somewhere else, where detection could find a different
-	// file or none at all. `off` is echoed for the same reason — a run that
-	// declined the lockfile has to keep declining it.
+	// Names the lockfile by path, never as `detect`, which could find a different file or none
+	// elsewhere. `off` is echoed so the rerun also declines the lockfile.
 	for (const input of echo.additionalFiles ?? [])
 		parts.push("--" + input.id + ":file", relativeToCwd(input.file, tty));
 	for (const { name, choice } of lockChoices(echo)) {
@@ -476,8 +455,8 @@ const artifactLines = (
 	show: (target: string) => string,
 ): ReadonlyArray<string> => {
 	const lines = result.artifacts.slice(0, 20).map((artifact) => {
-		// The manifest and the import guide hold no packages, and "(0
-		// packages)" beside them reads as a fault rather than as a fact.
+		// The manifest and the import guide hold no packages, and "(0 packages)" beside them reads
+		// as a fault.
 		const notes = [
 			...(artifact.packageCount === 0 ? [] : [pluralize(artifact.packageCount, "package")]),
 			...(outputs.replaced.has(artifact.path) ? ["replaced"] : []),
@@ -532,14 +511,11 @@ export const toText = (input: TextInput): string => {
 	const show = (target: string): string =>
 		shownPath(target, input.tty, input.absolutePaths === true);
 
-	// Stated before anything else, because "which versions did I actually get"
-	// is the question a pinned run exists to answer, and the answer is different
-	// from an unpinned one.
+	// Stated first, because it says which versions the bundle holds.
 	const pins = input.pins ?? (input.pinnedBy ? [input.pinnedBy] : []);
 	for (const pin of pins) {
-		// The importer is named whenever there is one, because a lockfile found by
-		// walking up covers the whole repository and "which part of it" is then a
-		// real question about what is in the bundle.
+		// A lockfile found by walking up covers the whole repository, so the importer says which
+		// part is in the bundle.
 		const importer = pin.importer === undefined ? "" : `, workspace ${pin.importer}`;
 		lines.push("");
 		lines.push(
@@ -735,10 +711,7 @@ export const toJson = (
 export const formatError = (error: unknown): string => {
 	if (error instanceof Error) {
 		const prefix = taggedPrefix(error);
-		// Some messages already open by naming themselves — `OutputError` reads
-		// "Output error at /path: …" — and prefixing those produced a stutter:
-		// "Output: Output error at …". Where the message already leads with the
-		// prefix, it is doing the prefix's job.
+		// `OutputError` already reads "Output error at /path: …", which a prefix would repeat.
 		return startsWithPrefix(error.message, prefix)
 			? error.message
 			: `${prefix}: ${error.message}`;
@@ -746,12 +719,7 @@ export const formatError = (error: unknown): string => {
 	return `Error: ${String(error)}`;
 };
 
-/**
- * The error's own `_tag`, humanised — or a plain `Error` when it carries none.
- *
- * Read off the value rather than cast onto it, so an ordinary `Error` and one
- * of ours are told apart by what is actually there.
- */
+/** The error's `_tag` in words, or a plain `Error` when it carries none. */
 const taggedPrefix = (error: Error): string => {
 	const tag = errorTag(error);
 	return tag === undefined ? "Error" : humanizeTag(tag);

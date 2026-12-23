@@ -13,10 +13,7 @@ const config = (content: string) => parseNpmrc(content, {});
 const PEM = "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----";
 
 /**
- * Resolves against a filesystem that holds exactly the files given.
- *
- * A missing file fails the read, which is the case that has to behave: a typo
- * in `cafile` must not be indistinguishable from not setting one.
+ * Resolves against a filesystem that holds exactly the files given. A missing file fails the read.
  */
 const resolve = (content: string, files: Record<string, string> = {}) =>
 	Effect.runPromise(
@@ -43,10 +40,7 @@ const resolve = (content: string, files: Record<string, string> = {}) =>
 	);
 
 describe("tlsConfigFor", () => {
-	// The whole point of the feature: `strict-ssl=false` in an .npmrc is what an
-	// internal CA usually gets configured with, and reading the registry URL out
-	// of the same file while ignoring this line is what made "npm install works
-	// but packall does not" possible.
+	// `strict-ssl=false` often comes with an internal CA.
 	it("turns verification off for strict-ssl=false", () => {
 		expect(tlsConfigFor(config("strict-ssl=false")).rejectUnauthorized).toBe(false);
 	});
@@ -59,8 +53,6 @@ describe("tlsConfigFor", () => {
 		expect(tlsConfigFor(config("strict-ssl=true")).rejectUnauthorized).toBe(true);
 	});
 
-	// Verification must never be weakened by a value nobody wrote deliberately.
-	// Only the literal `false` turns it off; anything else is left strict.
 	it.each(["strict-ssl=", "strict-ssl=0", "strict-ssl=no", "strict-ssl=FALSE "])(
 		"leaves verification on for %s unless the value is exactly false",
 		(line) => {
@@ -73,15 +65,13 @@ describe("tlsConfigFor", () => {
 		expect(tlsConfigFor(config(`ca="${PEM.replace(/\n/g, "\\n")}"`)).ca).toEqual([PEM]);
 	});
 
-	// npm documents `ca` with its newlines written as `\n`, because an ini file
-	// has no multi-line values. A PEM handed to a TLS stack with literal
-	// backslash-n in it is not a certificate.
+	// An ini file has no multi-line values, and a PEM holding a literal backslash-n is not a
+	// certificate.
 	it("undoes npm's \\n escaping", () => {
 		expect(defined(tlsConfigFor(config(String.raw`ca=a\nb`)).ca[0])).toBe("a\nb");
 	});
 
-	// `ca=null` is npm's way of saying "the built-in store only". Passing those
-	// four characters along as a certificate is a handshake failure.
+	// `ca=null` is npm's way of saying "the built-in store only".
 	it("ignores ca=null", () => {
 		expect(tlsConfigFor(config("ca=null")).ca).toEqual([]);
 	});
@@ -92,9 +82,8 @@ describe("tlsConfigFor", () => {
 		expect(tls.caFile).toBeUndefined();
 	});
 
-	// Regression: repeated `ca[]` lines used to collapse to the last one, because
-	// the parser's map is keyed by name. A dropped intermediate breaks the chain
-	// and the error names a certificate, not the line that lost it.
+	// Losing an intermediate breaks the chain, and the error names a certificate rather than the
+	// line.
 	it("keeps every ca[] entry", () => {
 		const tls = tlsConfigFor(config(String.raw`ca[]=first` + "\n" + String.raw`ca[]=second`));
 		expect(defined(tls.ca[0])).toBe("first\nsecond");
@@ -123,9 +112,8 @@ describe("resolveTls", () => {
 		expect(resolved.settings.ca).toEqual([PEM, "inline"]);
 	});
 
-	// A typo in the path would otherwise reach the socket as an ordinary
-	// certificate rejection — a message about trust that names nothing you could
-	// act on. The run continues, because the system store may well be enough.
+	// Without the warning, a typo in the path would surface as a certificate rejection that names
+	// nothing to fix.
 	it("warns rather than failing when the cafile cannot be read", async () => {
 		const resolved = await resolve("cafile=/gone.pem");
 		expect(resolved.settings.ca).toEqual([]);

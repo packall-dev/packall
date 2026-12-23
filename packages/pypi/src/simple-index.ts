@@ -10,7 +10,7 @@ export const SIMPLE_DIRECTORY = "simple";
 export const simplePath = (name: string, dist: PackageDist): string =>
 	`${SIMPLE_DIRECTORY}/${normalizeName(name)}/${dist.filename}`;
 
-/** Orders two strings by code unit, the same on every host. */
+/** Orders by code unit, which is the same on every host. */
 const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 const escaped = (text: string): string =>

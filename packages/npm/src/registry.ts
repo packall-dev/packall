@@ -38,7 +38,6 @@ export type NpmRegistryOptions = {
 	 * registry, so a `@scope:registry` line still applies.
 	 */
 	readonly registries?: ReadonlyArray<RegistryEntry> | undefined;
-	/** Parsed `.npmrc` contents, used for per-scope registries and credentials. */
 	readonly npmrc?: NpmrcConfig | undefined;
 	/** Deadline for response headers, in milliseconds. Defaults to 10,000. */
 	readonly requestTimeoutMs?: number | undefined;
@@ -70,29 +69,25 @@ export type NpmRegistryOptions = {
 	readonly transportFailureVisibility?: TransportFailureVisibility | undefined;
 };
 
-/** npm's abbreviated packument — far smaller, and includes os/cpu/libc. */
+/** npm's abbreviated packument: smaller, and it includes os, cpu and libc. */
 const PACKUMENT_ACCEPT = "application/vnd.npm.install-v1+json; q=1.0, application/json; q=0.8, */*";
 
 const TARBALL_ACCEPT = "application/octet-stream, */*";
 
-/** `@scope/name` -> `@scope%2fname`, which is how the registry addresses it. */
+/** `@scope/name` -> `@scope%2fname`. */
 export const encodePackageName = (name: string): string =>
 	name.startsWith("@") ? name.replace("/", "%2f") : encodeURIComponent(name);
 
-/** Which failures are worth another attempt. */
 export const isTransient = (error: BundlerError): boolean => {
 	switch (error._tag) {
 		case "RegistryUnreachableError":
 		case "RegistryResponseUnavailableError":
-			// Definite connection failures, and opaque ones that may be connection-level.
 			return true;
 		case "RegistryResponseError":
-			// 5xx and 429 are the server telling us to come back. Everything else is
-			// a considered answer we should not argue with.
+			// 5xx and 429 are worth another attempt. Any other status is an answer.
 			return error.status === undefined || error.status >= 500 || error.status === 429;
 		default:
-			// 404s, auth failures and integrity mismatches are permanent. Retrying
-			// them only makes a clear error slow to appear.
+			// 404s, auth failures and integrity mismatches are permanent.
 			return false;
 	}
 };
@@ -126,18 +121,11 @@ export const make = (
 	options: NpmRegistryOptions = {},
 ): Effect.Effect<NpmRegistryService, never, HttpClient.HttpClient> =>
 	Effect.gen(function* () {
-		// Redirects are followed, and this is not optional in practice: GitLab and
-		// GitHub Packages both answer a tarball request with a 302 into object
-		// storage. Neither Effect's client nor undici follows one unless asked, so
-		// without this a package hosted on either fails with `HTTP 302` — a
-		// "considered answer" that is not retried, correctly, because the answer
-		// was fine and we were not listening.
-		//
-		// It has to be Effect's own implementation rather than a hand-rolled loop:
-		// it drops `authorization` when the redirect crosses origins, which is both
-		// a leak that would otherwise send a registry token to Google or AWS, and a
-		// hard failure — a pre-signed URL rejects a request carrying a second
-		// authentication mechanism.
+		// GitLab and GitHub Packages answer a tarball request with a 302 into object storage, and
+		// neither Effect's client nor undici follows one unless asked. Effect's implementation also
+		// drops `authorization` when the redirect crosses origins. Otherwise the registry token
+		// would reach the storage host, and a pre-signed URL rejects a request that carries a
+		// second credential.
 		const client = HttpClient.followRedirects(yield* HttpClient.HttpClient);
 		const npmrc = options.npmrc ?? emptyNpmrc;
 		const requestTimeout = options.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT;
@@ -167,10 +155,8 @@ export const make = (
 				accept,
 				...options.headers,
 			};
-			// The single point where a credential becomes a plain string. From
-			// here Effect's `Headers` redaction covers it — `authorization` is in
-			// its default redacted-name list — so it does not resurface in logs,
-			// traces or a serialized request.
+			// The single point where a credential becomes a plain string. `Headers` redacts
+			// `authorization` in logs, traces and serialized requests.
 			const authorization = authorizationHeader(credentialsFor(npmrc, registry));
 			if (authorization !== undefined) {
 				headers["authorization"] = Redacted.value(authorization);
@@ -179,14 +165,11 @@ export const make = (
 		};
 
 		/**
-		 * One HTTP GET, timed out and mapped into our error vocabulary.
+		 * One HTTP GET, timed out and mapped into the engine's errors.
 		 *
-		 * Both the return type and the `flatMap` callback are annotated
-		 * deliberately. The callback has four branches failing with four different
-		 * error classes; left to infer, TypeScript produces a *union of Effect
-		 * types* rather than one Effect with a union in its error channel, then
-		 * tries to unify against the first member and reports a mismatch. Naming
-		 * `BundlerError` up front collapses the branches into one type.
+		 * The return type and the `flatMap` callback are annotated because its four branches fail
+		 * with four error classes. Inferred, they become a union of Effect types that TypeScript
+		 * cannot unify.
 		 */
 		const get = (
 			url: string,
@@ -262,10 +245,8 @@ export const make = (
 			);
 
 		/**
-		 * Packument cache, by URL: two registries may hold one name.
-		 *
-		 * The dependency walk asks for the same handful of ubiquitous packages
-		 * over and over; without this, `tslib` would be fetched once per dependent.
+		 * Keyed by URL, because two registries may hold one name. Without it, a common package such
+		 * as `tslib` would be fetched once per dependent.
 		 */
 		const cache = new Map<string, NpmPackument>();
 
@@ -477,12 +458,7 @@ export const layer = (
 	options: NpmRegistryOptions = {},
 ): Layer.Layer<Registry, never, HttpClient.HttpClient> => Layer.effect(Registry)(make(options));
 
-/**
- * A connection-level failure, reported as the thing that actually failed.
- *
- * The detail is worked out once and then used twice — the hint is chosen *from*
- * the description, so the two cannot disagree about which failure this was.
- */
+/** The hint is chosen from the description, so the two always name the same failure. */
 const unreachable = (registry: string, cause: unknown): RegistryUnreachableError => {
 	const detail = describeTransport(cause);
 	return new RegistryUnreachableError(registry, detail, {

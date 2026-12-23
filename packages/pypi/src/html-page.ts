@@ -47,7 +47,6 @@ const decodeReferences = (value: string): string =>
 				: (NAMED_REFERENCES[name ?? ""] ?? ""),
 	);
 
-/** A value as written, without the quotes around it. */
 const unquoted = (value: string): string => (QUOTED_RE.test(value) ? value.slice(1, -1) : value);
 
 /** Where the tag opened at `start` ends, and the tag, or `undefined` for one the input cuts off. */

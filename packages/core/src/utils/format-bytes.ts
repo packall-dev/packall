@@ -1,4 +1,4 @@
-/** `1536` -> `"1.5 KB"`. Decimal units, because that is what registries report. */
+/** `1536` -> `"1.5 KB"`, in decimal units, as registries report sizes. */
 export const formatBytes = (value: number): string => {
 	if (!Number.isFinite(value) || value < 0) return "?";
 	if (value < 1000) return `${value} B`;

@@ -25,12 +25,9 @@ type Descriptor<T extends FlagDescriptor["type"]["_tag"]> = FlagDescriptor & {
 	readonly type: Extract<FlagDescriptor["type"], { readonly _tag: T }>;
 };
 
-// One builder per shape, not one generic builder, because the types are the
-// point: `Command.make` derives the handler's argument from the exact type of
-// each `Flag`, so `Flag<boolean>` and `Flag<Option<boolean>>` have to stay
-// distinguishable all the way through. A single builder returning a union would
-// collapse `Config` into something the handler could not read. `surface.test.ts`
-// asserts the result through the real parser.
+// One builder per shape, because `Command.make` derives the handler's argument from the exact type
+// of each `Flag`. One builder returning a union would lose the difference between `Flag<boolean>`
+// and `Flag<Option<boolean>>`.
 const booleanFlag = (
 	descriptor: Descriptor<"Boolean"> & {
 		readonly type: { readonly default: boolean };
@@ -41,7 +38,6 @@ const booleanFlag = (
 		Flag.withDefault(descriptor.type.default),
 	);
 
-/** A boolean whose absence is meaningful — see `--force`. */
 const booleanOptionalFlag = (descriptor: Descriptor<"Boolean">) =>
 	Flag.Boolean(descriptor.name).pipe(common(descriptor), Flag.optional);
 
@@ -68,7 +64,6 @@ const textFlag = (
 const textOptionalFlag = (descriptor: Descriptor<"Text">) =>
 	Flag.String(descriptor.name).pipe(common(descriptor), Flag.optional);
 
-/** Repeatable; absent yields an empty list rather than nothing. */
 const textListFlag = (descriptor: Descriptor<"TextList">) =>
 	Flag.String(descriptor.name).pipe(common(descriptor), Flag.atLeast(0));
 
@@ -83,7 +78,6 @@ const fileFlag = (descriptor: Descriptor<"File">) =>
 		Flag.optional,
 	);
 
-/** Repeatable; absent yields an empty list rather than nothing. */
 const fileListFlag = (descriptor: Descriptor<"FileList">) =>
 	Flag.File(descriptor.name, { mustExist: descriptor.type.mustExist }).pipe(
 		common(descriptor),
@@ -103,7 +97,6 @@ export const specsArgumentFor = (descriptor: ReturnType<typeof specsDescriptorFo
 		Argument.variadic,
 	);
 
-/** The parser for every flag in `sharedDescriptors`, under the same keys. */
 export const sharedFlagsFor = (sharedDescriptors: SharedDescriptors) =>
 	({
 		spec: textListFlag(sharedDescriptors.spec),
@@ -150,17 +143,14 @@ export const configurationFlags = () => ({
 	saveConfig: textOptionalFlag(configDescriptors.saveConfig),
 });
 
-/** The parsers for `--experimental` and `--experimental-strict`, under the same keys. */
 export const experimentalFlagsFor = (descriptors: ExperimentalDescriptors) => ({
 	experimental: textListFlag(descriptors.experimental),
 	experimentalStrict: booleanFlag(descriptors.experimentalStrict),
 });
 
 /**
- * The parser for any one flag, built from its descriptor.
- *
- * The value is `unknown` here because the descriptor's own type is gone by the
- * time one arrives from a plugin. `FlagValue` names what each shape parses to.
+ * The value is `unknown` because a plugin's descriptor arrives without its own type. `FlagValue`
+ * names what each shape parses to.
  */
 export const flagFor = (descriptor: FlagDescriptor): Flag.Flag<unknown> => {
 	const { type } = descriptor;

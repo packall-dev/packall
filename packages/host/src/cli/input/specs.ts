@@ -30,8 +30,8 @@ import { parseLockfilePolicy, pinFromLockfile } from "./lockfile.js";
 
 export type ResolvedInput = {
 	/**
-	 * The specs to resolve. Under a lockfile these are the ones given as
-	 * arguments and in spec files, because the lockfile supplies the file's.
+	 * Under a lockfile, only the specs given as arguments and in spec files, because the lockfile
+	 * supplies the file's.
 	 */
 	readonly specs: ReadonlyArray<PackageSpec>;
 	/** The specs given as arguments, apart from those a file supplied. */

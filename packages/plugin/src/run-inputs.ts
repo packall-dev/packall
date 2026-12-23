@@ -6,15 +6,12 @@ import type * as Setting from "./setting.js";
  * one, ignore it, or declare a setting of its own that it combines with one.
  */
 export type HarnessOptions = {
-	/** Whether the run leaves out development dependencies. */
 	readonly prod: boolean;
-	/** The platforms the run bundles for. */
 	readonly platforms: PlatformFilter;
 	/** How long a connection, preflight check or request may take to respond. */
 	readonly requestTimeoutMs: number;
-	/** How many times a transient failure is retried. */
 	readonly retries: number;
-	/** Whether a package's next registry is asked when one does not know the package. */
+	/** Whether the next registry is asked for a package one does not know. */
 	readonly registryFallback: boolean;
 };
 

@@ -4,7 +4,6 @@ import { formatSize, MEGABYTE } from "./platform-files.js";
 import { diagnosticText } from "./utils/diagnostic-text.js";
 import { formatBytes } from "./utils/format-bytes.js";
 
-/** Discriminant union of every failure the bundler can produce. */
 export type BundlerError =
 	| InvalidSpecError
 	| InvalidInputFileError
@@ -78,9 +77,9 @@ export class LockfileError extends BundlerErrorBase {
 	readonly path: string;
 	readonly reason: string;
 	constructor(path: string, reason: string, options?: { cause?: unknown }) {
-		// Opens with "Lockfile" so the renderer's tag prefix does not stutter, and
-		// because not every reason is a read failure — "does not cover this
-		// package" is about a file that read perfectly well.
+		// Opens with "Lockfile" so the renderer's tag prefix does not stutter, and because not
+		// every reason is a read failure: "does not cover this package" is about a file that read
+		// perfectly well.
 		super(`Lockfile ${path}: ${reason}`, options);
 		this.path = path;
 		this.reason = reason;
@@ -90,10 +89,8 @@ export class LockfileError extends BundlerErrorBase {
 /**
  * The lockfile parsed, but does not pin everything the bundle needs.
  *
- * Falling back to a range here would defeat the entire point of reading a
- * lockfile — you would get a bundle that is *mostly* what CI installed, with no
- * indication of which parts were guessed. So this is fatal, and it names every
- * gap at once so one `npm install` fixes all of them.
+ * Fatal, because falling back to a range would give a bundle that is mostly what CI installed, with
+ * no indication of which parts were guessed. It names every gap at once.
  */
 export class LockfileIncompleteError extends BundlerErrorBase {
 	readonly _tag = "LockfileIncompleteError" as const;
@@ -121,11 +118,9 @@ export class LockfileIncompleteError extends BundlerErrorBase {
 }
 
 /**
- * The lockfile pins versions the registry no longer serves.
- *
- * Unpublished, or never mirrored into a private registry. Either way the
- * bundle cannot be built as specified, and quietly substituting a nearby
- * version would produce exactly the mismatch this feature exists to prevent.
+ * The lockfile pins versions the registry no longer serves, whether unpublished or never mirrored
+ * into a private registry. Substituting a nearby version would quietly produce a bundle that does
+ * not match the lockfile.
  */
 export class LockfileOutOfDateError extends BundlerErrorBase {
 	readonly _tag = "LockfileOutOfDateError" as const;
@@ -181,24 +176,17 @@ export class LockfileOutOfDateError extends BundlerErrorBase {
 }
 
 /**
- * The registry could not be reached at all — DNS failure, refused connection,
- * a certificate the machine does not trust, proxy blackhole, or a preflight
- * that timed out.
- *
- * This is the error that fixes "hangs forever with no network": we surface it
- * quickly and say which host we could not reach.
+ * The registry could not be reached at all: a DNS failure, a refused connection, a certificate the
+ * machine does not trust, a proxy that drops traffic, or a preflight that timed out.
  */
 export class RegistryUnreachableError extends BundlerErrorBase {
 	readonly _tag = "RegistryUnreachableError" as const;
 	readonly registry: string;
 	readonly timeoutMs: number | undefined;
 	/**
-	 * `hint` replaces the closing line of advice.
-	 *
-	 * The default suits the common case and is wrong for at least one: a
-	 * rejected certificate is not a network problem, and telling somebody to
-	 * check their VPN sends them to look at the one thing that is working. The
-	 * backend knows which failure it saw, so it is the backend that gets to say.
+	 * `hint` replaces the closing line of advice. The default is wrong for at least one failure: a
+	 * rejected certificate is not a network problem, so telling somebody to check their VPN sends
+	 * them to the one thing that works. The backend knows which failure it saw.
 	 */
 	constructor(
 		registry: string,
@@ -234,7 +222,6 @@ export class RegistryResponseUnavailableError extends BundlerErrorBase {
 	}
 }
 
-/** The registry answered, but has never heard of this package. */
 export class PackageNotFoundError extends BundlerErrorBase {
 	readonly _tag = "PackageNotFoundError" as const;
 	readonly packageName: string;
@@ -255,7 +242,6 @@ export class PackageNotFoundError extends BundlerErrorBase {
 	}
 }
 
-/** The package exists but the exact version requested does not. */
 export class VersionNotFoundError extends BundlerErrorBase {
 	readonly _tag = "VersionNotFoundError" as const;
 	readonly packageName: string;
@@ -328,7 +314,6 @@ export class NoMatchingVersionsError extends BundlerErrorBase {
 	}
 }
 
-/** One dependency on a package, as `VersionConflictError` names it. */
 export type ConflictingDemand = {
 	/** Who asks: a package as the run prints it, or a root's spec. */
 	readonly from: string;
@@ -469,10 +454,8 @@ export class AuthenticationError extends BundlerErrorBase {
 }
 
 /**
- * A downloaded tarball did not match the checksum the registry advertised.
- *
- * Never soft-fail this: a bundle is a supply-chain artifact and a corrupt or
- * substituted tarball is exactly what integrity checking exists to catch.
+ * A downloaded file did not match the checksum the registry advertised. Never treat this as a
+ * warning: the bytes may be corrupt or substituted.
  */
 export class IntegrityError extends BundlerErrorBase {
 	readonly _tag = "IntegrityError" as const;
@@ -547,7 +530,6 @@ export class FilesMissingError extends BundlerErrorBase {
 	}
 }
 
-/** Something went wrong writing the `.tgz`. */
 export class ArchiveError extends BundlerErrorBase {
 	readonly _tag = "ArchiveError" as const;
 	readonly path: string;
@@ -557,7 +539,6 @@ export class ArchiveError extends BundlerErrorBase {
 	}
 }
 
-/** Something went wrong preparing or writing to the output directory. */
 export class OutputError extends BundlerErrorBase {
 	readonly _tag = "OutputError" as const;
 	readonly path: string;

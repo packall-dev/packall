@@ -7,7 +7,6 @@ import type { Ecosystems } from "./ecosystem/ecosystems.js";
 import type { LockfileError, UnrecognizedInputFileError } from "./errors.js";
 import { InvalidInputFileError } from "./errors.js";
 
-/** Reads a file's text, or fails saying that it is missing or unreadable. */
 export const readInputContent = (
 	filePath: string,
 ): Effect.Effect<string, InvalidInputFileError, FileSystem.FileSystem> =>

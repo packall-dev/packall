@@ -9,19 +9,12 @@ import { InputError } from "./input-error.js";
 type PlatformReader = Pick<EcosystemPlugin, "id" | "help" | "readsPlatform">;
 
 /**
- * Parses `--platform win32,linux`, `--platform "win32 linux"`, and
- * `--platform win32 --platform linux` — all to the same thing.
+ * Parses `--platform win32,linux`, `--platform "win32 linux"`, and `--platform win32 --platform
+ * linux` to the same filter. PowerShell turns an unquoted `win32,linux` into the single argument
+ * `"win32 linux"`.
  *
- * Whitespace counts as a separator because PowerShell turns an unquoted
- * `win32,linux` into the single argument `"win32 linux"`: a comma builds an
- * array literal there, and arrays are space-joined on their way to a native
- * command. Accepting that costs nothing — no platform token contains a space —
- * and it means the obvious command works in the shell most of these users are
- * sitting in, rather than failing with a confusing quoting error.
- *
- * A value the shared vocabulary has no word for is kept, lowercased, in the
- * filter's `raw` when one of `plugins` reads it as a platform of its own, such
- * as PyPI's wheel tags, and refused otherwise.
+ * A value the shared vocabulary has no word for is kept, lowercased, in the filter's `raw` when one
+ * of `plugins` reads it as a platform of its own, such as PyPI's wheel tags, and refused otherwise.
  */
 export const parsePlatforms = (
 	inputs: ReadonlyArray<string>,

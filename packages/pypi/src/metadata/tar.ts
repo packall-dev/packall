@@ -13,7 +13,6 @@ const FILE_TYPES = new Set(["0", "\0", "7"]);
 
 const decoder = new TextDecoder();
 
-/** A NUL-terminated field of a header. */
 const field = (block: Uint8Array, start: number, length: number): string =>
 	decoder.decode(block.subarray(start, start + length)).replace(/\0[\s\S]*$/, "");
 

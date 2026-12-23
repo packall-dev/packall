@@ -14,7 +14,6 @@ import {
 	TreeBuilder,
 } from "./tree-builder.js";
 
-/** One narrowed `packages` entry, keyed by its install path. */
 type BunEntry = {
 	readonly key: string;
 	readonly name: string;
@@ -25,7 +24,7 @@ type BunEntry = {
 	readonly optionalPeers: ReadonlySet<string>;
 };
 
-/** Root blocks in bun's precedence order — the first mention of a name wins. */
+/** In bun's precedence order: the first mention of a name wins. */
 const ROOT_KINDS = [
 	LockedRootKind.Prod,
 	LockedRootKind.Optional,
@@ -62,11 +61,8 @@ export const parseBunLockfile = (
 };
 
 /**
- * Narrows bun's tuple entries.
- *
- * The value is a positional array whose shape depends on where the package came
- * from. A registry package is `[id, registry, info, integrity]`; a workspace
- * member or a git dependency is shorter and its `id` carries the protocol.
+ * Narrows bun's tuple entries. A registry package is `[id, registry, info, integrity]`. A workspace
+ * member or a git dependency is shorter, and its `id` carries the protocol.
  */
 const collectEntries = (
 	builder: TreeBuilder,
@@ -180,10 +176,8 @@ const workspacePaths = (workspaces: Record<string, unknown>): ReadonlyArray<stri
 	Object.keys(workspaces).map((key) => (key === "" ? "." : key));
 
 /**
- * bun nests with a plain `/`, and package names contain `/` too, so a parent
- * key cannot be found by string-splitting alone — `@babel/core` would split
- * into a scope that is not a key. `parentKey` only accepts a prefix that is
- * itself an entry, which resolves the ambiguity.
+ * bun nests with a plain `/`, which package names contain too, so splitting alone could take
+ * `@babel` for a parent. `parentKey` only accepts a prefix that is itself an entry.
  */
 const findEntry = (
 	entries: ReadonlyMap<string, BunEntry>,

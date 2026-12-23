@@ -114,14 +114,9 @@ describe("command surface — defaults", () => {
 	});
 
 	/**
-	 * `withDefault` short-circuits the primitive, so the default `.` reaches the
-	 * handler unresolved while a value that was actually typed is resolved to an
-	 * absolute path first.
-	 *
-	 * That asymmetry is load-bearing rather than incidental: `relativeToCwd`
-	 * passes a relative path straight through, so the default renders as `.` and
-	 * `--out ./temp` renders back to `./temp`. Both echo the way they were typed,
-	 * by two different routes.
+	 * `withDefault` short-circuits the primitive, so the default `.` reaches the handler unresolved
+	 * while a typed value is resolved to an absolute path. `relativeToCwd` passes a relative path
+	 * through, so both echo the way they were typed.
 	 */
 	it("resolves --out only when it is given", async () => {
 		expect(await valueOf(["ms"], "out")).toBe(".");
@@ -148,8 +143,6 @@ describe("command surface — defaults", () => {
 });
 
 describe("command surface — aliases", () => {
-	// Short forms are muscle memory; losing one silently is a bad day for
-	// somebody's shell history.
 	it.each([
 		["-f", "file", "package.json"],
 		["-o", "out", undefined],
@@ -182,7 +175,6 @@ describe("command surface — aliases", () => {
 });
 
 describe("command surface — negation", () => {
-	// The defaults that are on, and therefore the ones that need a way off.
 	it.each([
 		["--no-optional", "optional"],
 		["--no-peer", "peer"],
@@ -192,8 +184,7 @@ describe("command surface — negation", () => {
 		expect(await valueOf(["ms", negated], key)).toBe(false);
 	});
 
-	// `--force` is deliberately three-valued: absent means "ask per file", which
-	// is not the same as `--no-force` meaning "refuse".
+	// Absent means "ask per file", while `--no-force` means "refuse".
 	it("distinguishes --force, --no-force and neither", async () => {
 		expect(await valueOf(["ms"], "force")).toBe(undefined);
 		expect(await valueOf(["ms", "--force"], "force")).toBe(true);
@@ -219,13 +210,10 @@ describe("command surface — values", () => {
 	});
 
 	it("rejects a layout that is not one of the three", async () => {
-		// Effect's CLI answers an unusable value by printing the help document,
-		// so that — rather than a validation message — is what surfaces.
+		// Effect's CLI answers an unusable value by printing the help document.
 		await expect(parse(["ms", "--layout", "nonsense"])).rejects.toThrow("Help requested");
 	});
 
-	// The flag name and the parsed key differ wherever a flag is kebab-cased,
-	// so both are given rather than one being derived from the other.
 	it.each([
 		["--timeout", "timeout", "500", 500],
 		["--max-versions", "maxVersions", "3", 3],
@@ -236,8 +224,7 @@ describe("command surface — values", () => {
 		expect(await valueOf(["ms", flag, given], key)).toBe(expected);
 	});
 
-	// Repeatable, and each occurrence may itself list several targets — see the
-	// note in `flags.ts` about how PowerShell delivers `--platform win32,linux`.
+	// Each occurrence may list several targets.
 	it("collects repeated --platform occurrences", async () => {
 		expect(
 			await valueOf(["ms", "--platform", "win32", "--platform", "linux"], "platform"),

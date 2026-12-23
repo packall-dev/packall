@@ -1,6 +1,5 @@
 import type { NpmrcConfig } from "./types.js";
 
-/** Ensures a registry URL ends in exactly one slash. */
 export const normalizeRegistry = (registry: string): string =>
 	`${registry.trim().replace(/\/+$/, "")}/`;
 

@@ -35,7 +35,6 @@ export const availablePlatforms = (
 
 export type PlatformChoice = {
 	readonly platforms: PlatformFilter;
-	/** Whether the run asked about the bundle's size, which then needs no warning. */
 	readonly askedAboutSize: boolean;
 };
 

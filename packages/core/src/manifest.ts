@@ -13,7 +13,7 @@ import type { ProjectedPackage } from "./projection.js";
 import type { PackageKey, Resolution, ResolvedPackage, RootResolution } from "./resolve.js";
 import { keyOf } from "./resolve.js";
 
-/** Schema version, bumped when the shape changes incompatibly. */
+/** Changes when the shape changes incompatibly. */
 export const MANIFEST_VERSION = 2;
 
 /** One file of a package, as a bundle's manifest and `--json` record it. */
@@ -50,7 +50,7 @@ export type ManifestEntry = {
 	 * URL.
 	 */
 	readonly registry?: string | undefined;
-	/** Human-readable justifications: `root:react@18.2.0`, `prod:scheduler@0.23.0`. */
+	/** For example `root:react@18.2.0` or `prod:scheduler@0.23.0`. */
 	readonly reasons: ReadonlyArray<string>;
 	readonly files: ReadonlyArray<ManifestFile>;
 };
@@ -68,7 +68,6 @@ export type BundleManifest = {
 	readonly registries: Readonly<Record<string, { readonly url: string }>>;
 	/** Requested specs formatted in their ecosystems' syntax, with prefixes for non-default ecosystems. */
 	readonly requested: ReadonlyArray<string>;
-	/** What each request expanded to. */
 	readonly roots: ReadonlyArray<{
 		readonly spec: string;
 		readonly versions: ReadonlyArray<string>;
@@ -128,7 +127,6 @@ const thresholdOption = (
 	source: threshold === undefined ? "default" : "explicit",
 });
 
-/** Renders a package's reasons into short, greppable strings. */
 const formatReasons = (pkg: Pick<ResolvedPackage, "reasons">): ReadonlyArray<string> =>
 	pkg.reasons.map((reason) =>
 		reason._tag === "Root" ? `root:${reason.spec}` : `${reason.label}:${reason.from}`,

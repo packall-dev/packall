@@ -19,7 +19,6 @@ const ACCEPT = "application/vnd.npm.install-v1+json; q=1.0, application/json; q=
 const here = dirname(fileURLToPath(import.meta.url));
 const fixtureDir = join(here, "..", "e2e", "conformance", "__fixtures__", "registry");
 
-/** The registry addresses a scoped package with an encoded slash. */
 const encodeName = (name) =>
 	name.startsWith("@") ? name.replace("/", "%2f") : encodeURIComponent(name);
 

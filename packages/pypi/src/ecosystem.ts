@@ -1105,7 +1105,7 @@ export class PypiEcosystem extends Ecosystem<PypiEdgeMetadata, PypiPackageMetada
 		return dist.filename;
 	}
 
-	/** The package as it prints: `requests==2.32.3`. */
+	/** `requests==2.32.3`. */
 	fileSafeName(name: string, version: string): string {
 		return this.formatPackage(name, version);
 	}

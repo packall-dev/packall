@@ -1,7 +1,6 @@
 import type { Ecosystems } from "./ecosystem/ecosystems.js";
 import { Layout } from "./enums/layout.js";
 
-/** Options governing version selection and the dependency walk. */
 export type ResolveOptions = {
 	/**
 	 * The ecosystems the run's specs were parsed with. A resolved package belongs
@@ -11,11 +10,8 @@ export type ResolveOptions = {
 	 */
 	readonly ecosystems: Ecosystems;
 	/**
-	 * When a root spec is a range, take *every* published version that satisfies
-	 * it rather than only the best match.
-	 *
-	 * `npmb react@^18` bundles one version; `npmb --all-versions react@^18`
-	 * bundles all of them.
+	 * When a root spec is a range, take every published version that satisfies it rather than only
+	 * the best match.
 	 */
 	readonly allVersions: boolean;
 	/**
@@ -25,7 +21,6 @@ export type ResolveOptions = {
 	readonly maxVersions?: number | undefined;
 	/** Let prereleases satisfy ranges that would not normally admit them. */
 	readonly includePrerelease: boolean;
-	/** How many registry requests to have in flight at once. */
 	readonly concurrency: number;
 	/**
 	 * Ask a package's next registry when one answers that it does not know
@@ -44,10 +39,8 @@ export const defaultResolveOptions: Omit<ResolveOptions, "ecosystems"> = {
 	registryFallback: false,
 };
 
-/** Options for a full bundle run. */
 export type BundleOptions = ResolveOptions & {
 	readonly layout: Layout;
-	/** Directory the finished artifacts are written to. */
 	readonly outDir: string;
 	/** Base name for the archive in `single` layout. Defaults to `bundle`. */
 	readonly archiveName?: string | undefined;
@@ -79,12 +72,7 @@ export type BundleOptions = ResolveOptions & {
 	 * listed archive is skipped independently.
 	 */
 	readonly skipExisting?: ReadonlySet<string> | undefined;
-	/**
-	 * Planned output files that may be replaced, by file name.
-	 *
-	 * A narrower `force`: `--force tsdown` says "replace tsdown's bundle, and
-	 * still ask about anything else".
-	 */
+	/** Planned output files that may be replaced, by file name: a `force` for these files alone. */
 	readonly overwrite?: ReadonlySet<string> | undefined;
 };
 

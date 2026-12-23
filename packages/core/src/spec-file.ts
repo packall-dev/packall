@@ -69,10 +69,8 @@ export const parseSpecFile = (
 };
 
 /**
- * Strips `#` and `//` comments.
- *
- * `//` only counts when it is not part of a URL, so a future line containing
- * `https://…` does not get silently truncated.
+ * Strips `#` and `//` comments. `//` only counts when it is not part of a URL, so a line containing
+ * `https://…` is not cut short.
  */
 const stripComment = (line: string): string => {
 	const hash = line.indexOf("#");

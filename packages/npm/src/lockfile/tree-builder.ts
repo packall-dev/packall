@@ -8,11 +8,8 @@ import { LockedRootKind } from "../enums/edge-kind.js";
 import type { LockfileFormat } from "../enums/lockfile-format.js";
 
 /**
- * Which manifest block each root kind is declared in.
- *
- * The block names are the same across npm, pnpm and bun; only which of them a
- * given format writes differs, which is why each parser supplies its own order
- * rather than iterating this.
+ * Which manifest block each root kind is declared in. Each parser supplies its own order, because
+ * formats write different blocks.
  */
 export const fieldByRootKind = {
 	[LockedRootKind.Prod]: "dependencies",
@@ -54,7 +51,7 @@ export class TreeBuilder {
 	readonly roots: Array<LockedRoot<NpmEdgeMetadata>> = [];
 	readonly warnings: Array<string> = [];
 	readonly incomplete: Array<string> = [];
-	/** Names dropped on purpose, so an edge into one is explained, not alarming. */
+	/** Names dropped on purpose, so an edge into one stays a warning. */
 	private readonly skipped = new Set<string>();
 	private readonly seenWarnings = new Set<string>();
 
@@ -65,9 +62,8 @@ export class TreeBuilder {
 			this.packages.set(key, pkg);
 			return;
 		}
-		// The same package at the same version can appear at several paths in a
-		// nested layout. They are the same bytes; merge the edge sets so a copy
-		// recorded with fewer dependencies does not lose any.
+		// A nested layout can hold the same package and version at several paths. Merging the edge
+		// sets keeps a copy recorded with fewer dependencies from losing any.
 		this.packages.set(key, {
 			...existing,
 			dependencies: mergeEdges(existing.dependencies, pkg.dependencies),
@@ -85,18 +81,14 @@ export class TreeBuilder {
 		this.warnings.push(message);
 	}
 
-	/** Notes an entry that is real but cannot come from a registry. */
 	skip(name: string, spec: string, reason: string): void {
 		this.skipped.add(name);
 		this.warn(`skipped ${name}@${spec} (${reason}) — not fetchable from a registry`);
 	}
 
 	/**
-	 * Records a required edge that resolved to nothing.
-	 *
-	 * An edge into something skipped on purpose is expected — you cannot bundle a
-	 * `workspace:` sibling from a registry — so it stays a warning. Anything else
-	 * means the file does not pin what it claims to.
+	 * An edge into something skipped on purpose, such as a `workspace:` sibling, stays a warning.
+	 * Any other edge that resolves to nothing means the file does not pin what it claims to.
 	 */
 	dangling(from: string, name: string): void {
 		if (this.skipped.has(name)) {
@@ -140,12 +132,9 @@ const mergeEdges = (
 };
 
 /**
- * Reads the right-hand side of a locked entry as an exact version.
- *
- * Returns the version when it is one, or the reason it is not — `file:../x`,
- * `workspace:*`, a git URL. `parseDependencyTarget` already classifies every
- * one of those for package.json parsing, so the vocabulary of skip reasons
- * stays identical between the two paths.
+ * Returns the version of a locked entry when it is exact, or the reason it is not: `file:../x`,
+ * `workspace:*`, a git URL. `parseDependencyTarget` classifies them, so the skip reasons match
+ * those of a package.json.
  */
 export const asExactVersion = (
 	name: string,
@@ -162,12 +151,8 @@ export const asExactVersion = (
 };
 
 /**
- * Raised when a lockfile found by walking up turns out not to cover the
- * package.json that went looking for it.
- *
- * Worth distinguishing from "no lockfile at all": the file exists and is
- * readable, it simply belongs to a different project, and bundling it would
- * produce someone else's dependency set.
+ * Raised when a lockfile found by walking up does not cover the package.json that went looking for
+ * it. The file is readable but belongs to a different project.
  */
 export const notCovered = (path: string, importer: string, known: ReadonlyArray<string>): never => {
 	const listed = known

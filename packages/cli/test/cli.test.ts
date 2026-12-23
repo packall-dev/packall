@@ -74,12 +74,8 @@ const nodePath = Effect.runSync(
 );
 
 /**
- * A host for the formatting helpers.
- *
- * The real `Path` implementation, because these assertions are about separator
- * handling and drive letters — a posix stub would pass on Windows while the
- * shipped binary did something else. Writes are collected so a test can assert
- * on them instead of them escaping to the real stderr.
+ * Uses the real `Path` implementation, because these assertions cover separator handling and drive
+ * letters. Writes are collected so a test can assert on them.
  */
 const testTty = (
 	cwd: string = process.cwd(),
@@ -838,7 +834,6 @@ const resolutionOf = (packages: ReadonlyArray<ResolvedPackage>): Resolution => (
 
 const availablePlatforms = (resolution: Resolution) => platformsIn(resolution, npmRun);
 
-/** The candidate paths a policy would consider, rendered POSIX-style. */
 const candidatePathsAt = (
 	policy: Parameters<typeof lockfileCandidates>[0],
 	directory = "/repo/packages/core",
@@ -885,9 +880,8 @@ describe("decideLayout", () => {
 			);
 		});
 
-		// Regression: the rule keyed off total entries, so a handful of ordinary
-		// packages dragging in hundreds of transitive deps tripped it at 1.3x —
-		// which is what a dependency tree looks like, not a reason to change layout.
+		// A few ordinary packages with hundreds of transitive dependencies show about 1.3x
+		// duplication, which is no reason to change the layout.
 		it("ignores entry count inflated by transitive dependencies", () => {
 			expect(decide({ perSpecArchives: 3, perSpecEntries: 900, uniquePackages: 800 })).toBe(
 				"Keep",
@@ -900,7 +894,6 @@ describe("decideLayout", () => {
 			);
 		});
 
-		// With no duplication there is nothing to offer, so asking would be noise.
 		it("stays quiet when single layout would save nothing", () => {
 			expect(decide({ perSpecArchives: 5, perSpecEntries: 300, uniquePackages: 300 })).toBe(
 				"Keep",
@@ -908,8 +901,6 @@ describe("decideLayout", () => {
 		});
 	});
 
-	// Passing the flag is answering the question in advance, so the run acts on
-	// it rather than asking it again.
 	describe("with --layout-threshold, it switches", () => {
 		it("switches to single above the given number of archives", () => {
 			expect(decideLayout({ ...base, ...given(10) })).toMatchObject({
@@ -918,8 +909,8 @@ describe("decideLayout", () => {
 			});
 		});
 
-		// Below the count *and* with mild duplication — the base fixture has 3x
-		// duplication, which trips the other trigger on its own.
+		// Below the count and with mild duplication: the base fixture has 3x, which trips the other
+		// trigger on its own.
 		it("leaves the layout alone when neither trigger fires", () => {
 			expect(
 				decide({
@@ -931,8 +922,6 @@ describe("decideLayout", () => {
 			).toBe("Keep");
 		});
 
-		// The point of stating a threshold is that it works where a prompt
-		// cannot — in CI, behind a pipe, under --yes.
 		it.each([
 			["--yes", { yes: true }],
 			["--json", { json: true }],
@@ -953,12 +942,10 @@ describe("decideLayout", () => {
 			).toBe("Switch");
 		});
 
-		// Zero is the way to decline both behaviours.
 		it("neither asks nor switches at 0", () => {
 			expect(decide({ ...given(0) })).toBe("Keep");
 		});
 
-		// An explicit --layout is the most direct statement there is.
 		it("never overrides an explicit --layout", () => {
 			expect(decide({ ...given(1), explicitLayout: true })).toBe("Keep");
 		});
@@ -985,9 +972,8 @@ describe("parsePlatforms", () => {
 		);
 	});
 
-	// PowerShell reads an unquoted `a,b` as an array literal and space-joins it
-	// on the way to a native command, so the obvious `--platform win32,linux`
-	// arrives as one argument reading "win32 linux".
+	// PowerShell reads an unquoted `a,b` as an array and joins it with a space for a native
+	// command.
 	it("accepts whitespace as a separator, as PowerShell delivers it", async () => {
 		expect(await runEffect(parsePlatforms(["linux-x64 darwin-arm64"]))).toEqual(linuxAndDarwin);
 	});
@@ -1202,8 +1188,7 @@ describe("equivalentCommand", () => {
 		verify: true,
 	} as const;
 
-	// `detect` reproduces whatever sits beside the package.json *there*, which is
-	// not necessarily what pinned this run. The path is the reproducible answer.
+	// `detect` reads whatever sits beside the package.json where the command is rerun.
 	it("echoes the lockfile as a path, never as detect", () => {
 		expect(equivalentCommand({ ...echo, lockfile: "./pnpm-lock.yaml" }, testTty())).toBe(
 			"packall --file ./package.json --lockfile ./pnpm-lock.yaml",
@@ -1510,7 +1495,6 @@ describe("formatError", () => {
 		);
 	});
 
-	// Regression: this printed "Output: Output error at /out: ...".
 	it("does not restate a prefix the message already opens with", () => {
 		class OutputError extends Error {
 			readonly _tag = "OutputError";
@@ -1546,7 +1530,6 @@ describe("availablePlatforms", () => {
 		expect(availablePlatforms(resolutionOf([resolvedPackage("plain")]))).toEqual([]);
 	});
 
-	// A package saying "not win32" says nothing about what exists to choose from.
 	it("skips negations and wildcards", () => {
 		expect(
 			availablePlatforms(
@@ -1563,8 +1546,7 @@ describe("availablePlatforms", () => {
 });
 
 describe("relativeToCwd", () => {
-	// Built from the real cwd rather than string literals, so the test is
-	// correct on both path separators without escaping anything.
+	// Built from the real cwd, so the test holds for both path separators.
 	const cwd = process.cwd();
 
 	it("shortens a path inside the working directory", () => {
@@ -1579,8 +1561,7 @@ describe("relativeToCwd", () => {
 		expect(relativeToCwd(cwd, testTty(cwd))).toBe(".");
 	});
 
-	// A ../../.. chain is longer than what it replaces and depends on where you
-	// happen to run it, so an absolute path is the better answer.
+	// A `../../..` chain depends on where the command is run.
 	it("leaves a path outside the working directory absolute", () => {
 		const outside = resolve(cwd, "..", "elsewhere", "out");
 		expect(relativeToCwd(outside, testTty(cwd))).toBe(outside);
@@ -1606,8 +1587,7 @@ describe("parseForce", () => {
 		expect(parseForce(Option.some(false), []).global).toBe("none");
 	});
 
-	// The distinction Flag.optional exists to preserve: without it, absent and
-	// --no-force would both be false, turning the safe default into a refusal.
+	// Without `Flag.optional`, absent and `--no-force` would both be false.
 	it("does not treat absent as --no-force", () => {
 		expect(parseForce(none, []).global).not.toBe(parseForce(Option.some(false), []).global);
 	});
@@ -1619,13 +1599,11 @@ describe("parseForce", () => {
 		]);
 	});
 
-	// No value is reserved, so packages genuinely called prompt/true/false --
-	// all three exist on npm -- can be named.
+	// npm has packages called prompt, true and false.
 	it.each(["prompt", "true", "false"])("treats %s as a package name", (name) => {
 		expect(parseForce(none, [name]).specs).toEqual([name]);
 	});
 
-	// The two compose rather than one overriding the other.
 	it("keeps --no-force alongside named specs", () => {
 		expect(parseForce(Option.some(false), ["tsdown"])).toEqual({
 			global: "none",
@@ -1651,8 +1629,6 @@ describe("parseLockfilePolicy", () => {
 		expect(parseLockfilePolicy("  PNPM ", npm)).toEqual({ _tag: "Manager", format: "pnpm" });
 	});
 
-	// Anything unrecognised is a path, so a lockfile kept somewhere unusual needs
-	// no extra flag.
 	it("treats anything else as a path, preserving its case", () => {
 		expect(parseLockfilePolicy("./ci/Locked.json", npm)).toEqual({
 			_tag: "Path",
@@ -1761,7 +1737,7 @@ describe("a command under its own name", () => {
 });
 
 describe("collectInput", () => {
-	// A `Config` built by hand, as it was before a command carried its name.
+	// A `Config` built by hand can lack the command's name.
 	const config: Config = {
 		specs: [],
 		ecosystem: Option.none(),
@@ -1934,8 +1910,7 @@ describe("importerPath", () => {
 });
 
 describe("lockfileCandidates", () => {
-	// Without this a monorepo package.json never finds anything: the lockfile
-	// that pins it lives at the repository root.
+	// The lockfile that pins a monorepo's package.json sits at the repository root.
 	it("walks up the tree, nearest level first", () => {
 		const found = candidatePathsAt({ _tag: "Manager", format: "pnpm" });
 		expect(found.slice(0, 3)).toEqual([
@@ -1945,8 +1920,7 @@ describe("lockfileCandidates", () => {
 		]);
 	});
 
-	// The importer is what stops a root lockfile bundling every sibling's
-	// dependencies along with the one that was asked for.
+	// The importer keeps a root lockfile from bundling every sibling's dependencies.
 	it("records how to get back down to the package that went looking", () => {
 		const root = lockfileCandidates(
 			{ _tag: "Manager", format: "bun" },

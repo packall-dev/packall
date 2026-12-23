@@ -14,7 +14,6 @@ import {
 	TreeBuilder,
 } from "./tree-builder.js";
 
-/** One entry of the v2/v3 `packages` map, after narrowing. */
 type NpmEntry = {
 	readonly path: string;
 	readonly version: string;
@@ -26,7 +25,7 @@ type NpmEntry = {
 	readonly optionalPeers: ReadonlySet<string>;
 };
 
-/** Root blocks in npm's precedence order — the first mention of a name wins. */
+/** In npm's precedence order: the first mention of a name wins. */
 const ROOT_KINDS = [
 	LockedRootKind.Prod,
 	LockedRootKind.Optional,
@@ -35,12 +34,10 @@ const ROOT_KINDS = [
 ] as const;
 
 /**
- * The node resolution walk-up, over a flat map of install paths.
- *
- * A package at `node_modules/a/node_modules/b` depending on `c` gets, in order,
- * `node_modules/a/node_modules/b/node_modules/c`, then
- * `node_modules/a/node_modules/c`, then `node_modules/c`. This is what makes a
- * range on an edge unambiguous: the nesting already recorded which copy won.
+ * Node's resolution walk, over a flat map of install paths. A package at
+ * `node_modules/a/node_modules/b` depending on `c` tries
+ * `node_modules/a/node_modules/b/node_modules/c`, then `node_modules/a/node_modules/c`, then
+ * `node_modules/c`. The nesting records which copy won.
  */
 const NESTING = "/node_modules/";
 
@@ -53,8 +50,7 @@ export const parseNpmLockfile = (
 	const version = String(root["lockfileVersion"] ?? "?");
 	const builder = new TreeBuilder();
 
-	// v2 carries both shapes for backwards compatibility; `packages` is the
-	// accurate one, so it wins whenever it is there.
+	// v2 carries both shapes, and `packages` is the accurate one.
 	const packages = root["packages"];
 	const entries = isRecord(packages)
 		? collectEntries(builder, packages)
@@ -86,8 +82,8 @@ const collectEntries = (
 		if (installName === null) continue;
 		if (!isRecord(raw)) continue;
 
-		// A symlinked workspace member. Nothing to fetch, but an edge into it has
-		// to be explained rather than counted as a hole in the file.
+		// A symlinked workspace member. An edge into it is explained rather than reported as a hole
+		// in the file.
 		if (raw["link"] === true) {
 			builder.skip(installName, stringOr(raw["resolved"], "link"), "workspace link");
 			continue;
@@ -131,12 +127,8 @@ const collectEntries = (
 };
 
 /**
- * Flattens a v1 lockfile's nested `dependencies` tree into the same
- * path-keyed shape v2 uses.
- *
- * v1 is old — npm 6 — but it is exactly the vintage still pinned inside a lot
- * of the locked-down environments this tool exists for, so it is worth the
- * thirty lines rather than an error telling somebody to upgrade npm.
+ * Flattens a v1 lockfile's nested `dependencies` tree into the path-keyed shape v2 uses. npm 6
+ * writes v1, and locked-down environments still pin it.
  */
 const collectLegacyEntries = (
 	builder: TreeBuilder,
@@ -178,7 +170,6 @@ const collectLegacyEntries = (
 	return entries;
 };
 
-/** Turns one entry's ranges into edges, resolved through the directory nesting. */
 const edgesOf = (
 	builder: TreeBuilder,
 	entries: ReadonlyMap<string, NpmEntry>,
@@ -191,9 +182,8 @@ const edgesOf = (
 			const targetPath = resolveNestedEdge(entries, entry.path, name);
 			const target = targetPath === null ? undefined : entries.get(targetPath);
 			if (target === undefined) {
-				// Only required edges are worth raising: an optional or peer edge that
-				// resolves to nothing is how a lockfile records "not installed here",
-				// which npm itself tolerates.
+				// An optional or peer edge that resolves to nothing is how a lockfile records "not
+				// installed here".
 				if (kind === EdgeKind.Prod)
 					builder.dangling(`${entry.realName}@${entry.version}`, name);
 				continue;
@@ -205,8 +195,7 @@ const edgesOf = (
 	const optionalNames = Object.keys(entry.optionalDependencies);
 	const optional = new Set(optionalNames);
 
-	// An entry listed in both is optional: that is how npm records "wanted, but
-	// the install may proceed without it".
+	// An entry listed in both is optional.
 	add(
 		Object.keys(entry.dependencies).filter((name) => !optional.has(name)),
 		EdgeKind.Prod,
@@ -221,11 +210,8 @@ const edgesOf = (
 };
 
 /**
- * Reads the root project's direct dependencies.
- *
- * The lockfile records these under `packages[""]` for v2/v3. v1 has no such
- * entry, so every top-level `node_modules/x` is treated as direct — which
- * over-counts roots slightly on v1 and is the best that file can support.
+ * v2 and v3 record the root project's direct dependencies under `packages[""]`. v1 has no such
+ * entry, so every top-level `node_modules/x` counts as direct, which can add roots.
  */
 const collectRoots = (
 	builder: TreeBuilder,
@@ -234,9 +220,8 @@ const collectRoots = (
 	path: string,
 	importer: string | undefined,
 ): void => {
-	// Resolution starts from the member's own directory, so a dependency it
-	// nests privately wins over the hoisted copy — the same rule node applies,
-	// which is why the walk-up is shared with ordinary edges.
+	// Resolution starts from the member's own directory, so a dependency it nests wins over the
+	// hoisted copy.
 	const collectFrom = (from: string, project: Record<string, unknown>): void => {
 		for (const kind of ROOT_KINDS) {
 			const field = fieldByRootKind[kind];
@@ -257,8 +242,7 @@ const collectRoots = (
 		return;
 	}
 
-	// No member named: every project the file records contributes, which is what
-	// pointing --file straight at a monorepo's lockfile should mean.
+	// With no member named, every project the file records contributes.
 	const projects = Object.entries(source).flatMap(([key, value]) =>
 		isRecord(value) && !key.includes("node_modules/") ? [[key, value] as const] : [],
 	);
@@ -268,7 +252,6 @@ const collectRoots = (
 		return;
 	}
 
-	// v1 records no project entry at all, so every top-level install is direct.
 	for (const entry of entries.values()) {
 		if (entry.path.includes(NESTING)) continue;
 		builder.addRoot(lockedRoot(entry.realName, entry.version, LockedRootKind.Prod));
@@ -282,9 +265,7 @@ const workspacePaths = (source: Record<string, unknown>): ReadonlyArray<string> 
 	);
 
 /**
- * npm records non-registry sources as a URL in `resolved`. Registry tarballs
- * are ordinary http(s); anything with a `git+`, `file:` or bare path form is
- * something we cannot fetch.
+ * npm records non-registry sources as a URL in `resolved`. Registry tarballs are ordinary http(s).
  */
 const isRegistryUrl = (url: string): boolean =>
 	url.startsWith("http://") || url.startsWith("https://");

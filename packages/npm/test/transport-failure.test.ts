@@ -10,10 +10,8 @@ const coded = (code: string, message: string, cause?: unknown): Error => {
 };
 
 describe("describeTransport", () => {
-	// The bug this exists for. Effect's own message for a connection failure is
-	// `Transport error (GET https://…)`, which is true and says nothing; the
-	// reason is one `cause` link further down. Reporting the outer message sent
-	// somebody to check a network that was working.
+	// Effect's message for a connection failure is `Transport error (GET https://…)`. The reason
+	// sits one `cause` link down.
 	it("reports the cause rather than the wrapper", () => {
 		const wrapper = new Error("Transport error (GET https://registry.corp/)", {
 			cause: coded(
@@ -35,17 +33,13 @@ describe("describeTransport", () => {
 		expect(describeTransport(wrapper)).toBe("connect ECONNREFUSED");
 	});
 
-	// A code already present in the message is not repeated — `ECONNREFUSED:
-	// connect ECONNREFUSED 10.0.0.1:443` reads like a stutter and is one.
 	it("does not repeat a code the message already carries", () => {
 		expect(describeTransport(coded("ENOTFOUND", "getaddrinfo ENOTFOUND registry.corp"))).toBe(
 			"getaddrinfo ENOTFOUND registry.corp",
 		);
 	});
 
-	// A host resolving to several addresses fails once per address, and undici
-	// hands back the collection. They are the same failure, so the first is
-	// representative — and far better than "connection failed".
+	// undici returns an `AggregateError` when a host resolves to several addresses and each fails.
 	it("descends into an AggregateError", () => {
 		const aggregate = new AggregateError(
 			[coded("ECONNREFUSED", "connect ECONNREFUSED 10.0.0.1:443")],
@@ -73,8 +67,7 @@ describe("describeTransport", () => {
 });
 
 describe("transportHint", () => {
-	// The generic advice — check your network, VPN and proxy — is actively wrong
-	// for a rejected certificate: all three are fine, and the fix is in .npmrc.
+	// The generic advice about the network, VPN and proxy does not fit a rejected certificate.
 	it.each([
 		"UNABLE_TO_GET_ISSUER_CERT_LOCALLY: unable to get local issuer certificate",
 		"SELF_SIGNED_CERT_IN_CHAIN: self signed certificate in chain",
@@ -89,8 +82,6 @@ describe("transportHint", () => {
 		expect(transportHint("request timed out after 10000ms")).toBeUndefined();
 	});
 
-	// Matched on codes rather than prose, because "certificate" turns up in
-	// messages that have nothing to do with trust.
 	it("does not fire on the word alone", () => {
 		expect(transportHint("the certificate authority was pleased")).toBeUndefined();
 	});

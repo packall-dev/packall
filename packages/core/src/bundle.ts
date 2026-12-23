@@ -57,7 +57,6 @@ import type { PackageKey, Resolution, ResolvedPackage } from "./resolve.js";
 import { environmentsForVersion, indexPackages, keyOf, resolve } from "./resolve.js";
 import type { PackageSpec } from "./spec.js";
 
-/** One thing written to the output directory. */
 export type BundleArtifact = {
 	readonly kind: ArtifactKind;
 	readonly path: string;
@@ -94,7 +93,6 @@ export type BundleResult = {
 	readonly dryRun: boolean;
 };
 
-/** Everything `bundle` needs beyond the user-facing options. */
 export type BundleContext = BundleOptions & {
 	/** Producer recorded in the bundle. Defaults to `packall`.
 	 * @since next
@@ -103,19 +101,14 @@ export type BundleContext = BundleOptions & {
 	readonly toolVersion: string;
 };
 
-/**
- * A summary of what a resolution would produce, for deciding whether the
- * chosen layout is still the right one.
- */
 export type PlanSummary = {
-	/** Distinct packages in the deduplicated union. */
 	readonly uniquePackages: number;
 	/** How many archives `per-spec` layout would emit. */
 	readonly perSpecArchives: number;
 	/**
-	 * Total package entries across all per-spec archives, counting shared
-	 * dependencies once per archive they appear in. The gap between this and
-	 * `uniquePackages` is exactly what `single` layout would save.
+	 * Package entries across all per-spec archives. A shared dependency counts once for each
+	 * archive it appears in, so `single` layout would save the difference between this and
+	 * `uniquePackages`.
 	 */
 	readonly perSpecEntries: number;
 };
@@ -123,12 +116,9 @@ export type PlanSummary = {
 /**
  * The files a run will write, known before anything is downloaded.
  *
- * `dir` and `flat` are the odd ones: they merge a package tree into `outDir`
- * rather than writing an archive. Either way a package's path is derived from
- * its name and version, so the same package at the same version is the same
- * bytes at the same path — an overlap is idempotent rather than destructive.
- * Only the two summary files are genuinely replaced, and those are the ones
- * worth guarding.
+ * `dir` and `flat` merge a package tree into `outDir` rather than writing an archive. Either way a
+ * package's path comes from its name and version, so an overlap writes the same bytes to the same
+ * path. Only the two summary files are really replaced, so they are the ones worth guarding.
  */
 export type PlannedOutput = {
 	readonly file: string;
@@ -147,30 +137,20 @@ type BundleEnv =
 	| Archiver;
 
 /**
- * The archives `per-spec` emits — one per distinct root package version.
+ * The archives `per-spec` emits: one for each distinct root package version.
  *
- * Roots are *specs*, and several specs can name one package: `react`,
- * `react@latest` and `react@19.2.8` are three ways of asking for the same
- * thing, and after resolution they are indistinguishable. Without this they
- * were three archives — the same bytes, under the same file name, written over
- * each other. The run then reported three artifacts and three times the size
- * for one file on disk, and the duplication ratio it computes to decide whether
- * to ask about the layout counted them too, so the tool would offer to
- * deduplicate a bundle it had duplicated itself.
+ * Several specs can name one package: `react`, `react@latest` and `react@19.2.8` resolve to the
+ * same one. Counting them apart would write the same archive three times over, report three
+ * artifacts for the one file on disk, and inflate the duplication ratio that decides whether to ask
+ * about the layout.
  *
- * Keyed by package rather than by the archive's file name. An ecosystem
- * rewrites a name to make a file name of it, so two packages can spell the
- * same one — and those are two different packages, which should collide
+ * Keyed by package rather than by the archive's file name. An ecosystem rewrites a name to make a
+ * file name of it, so two different packages can spell the same one, and those should collide
  * loudly rather than being merged here.
  *
- * The first root to name a package version labels its archive, and the archive
- * holds the closure of every root that names it. Those closures differ when a
- * lockfile pins one root and a spec resolves the other, and an archive holding
- * only the first would be short the second's dependencies.
- *
- * Roots only. The packages *inside* an archive were deduplicated by resolution
- * long before this, which is why the same closure fetched from twenty specs is
- * fetched once.
+ * The first root to name a package version labels its archive, and the archive holds the closure of
+ * every root that names it. Those closures differ when a lockfile pins one root and a spec resolves
+ * the other, and an archive holding only the first would be short the second's dependencies.
  */
 const perSpecTargets = (resolution: Resolution) =>
 	groupTargets(
@@ -185,7 +165,6 @@ const perSpecTargets = (resolution: Resolution) =>
 		})),
 	);
 
-/** Computes the plan summary for a resolution. */
 export const summarize = (resolution: Resolution): PlanSummary => {
 	let perSpecArchives = 0;
 	let perSpecEntries = 0;
@@ -200,25 +179,21 @@ export const summarize = (resolution: Resolution): PlanSummary => {
 	};
 };
 
-/** Replaces the layout on a set of options. */
 export const withLayout = <T extends BundleOptions>(options: T, layout: Layout): T => ({
 	...options,
 	layout,
 });
 
 /**
- * Checks the registry of every ecosystem the specs name is reachable, then
- * resolves every spec.
+ * Checks that the registry of every ecosystem the specs name is reachable, then resolves every
+ * spec.
  *
- * Split out from `bundle` so a caller can inspect the plan — how many packages,
- * how many archives — and act on it before any bytes move. The CLI uses this to
- * offer a different layout when a run turns out to be much larger than
- * expected.
+ * Separate from `bundle` so a caller can inspect the plan, and offer a different layout, before any
+ * bytes move.
  *
- * The resolution's platform-specific files are then measured against the
- * size threshold, as `options.platformThreshold` describes, and `plan` fails
- * with `PlatformThresholdError` when, even at the least they can be, they
- * exceed a threshold the run gave.
+ * The resolution's platform-specific files are then measured against the size threshold, as
+ * `options.platformThreshold` describes, and `plan` fails with `PlatformThresholdError` when, even
+ * at the least they can be, they exceed a threshold the run gave.
  */
 export const plan = (
 	specs: ReadonlyArray<PackageSpec>,
@@ -230,16 +205,13 @@ export const plan = (
 	});
 
 /**
- * The lockfile counterpart of `plan`.
+ * The lockfile counterpart of `plan`, with the same preflight, size threshold and `Resolution`.
  *
- * Same preflight, same size threshold, same `Resolution` out; the difference
- * is entirely in how the package set is arrived at. Kept as a separate entry point rather than an
- * option on `plan` because the two take genuinely different inputs — a set of
- * specs to satisfy versus a graph to reproduce — and blurring that is how a
- * "pinned" run quietly starts resolving ranges again.
+ * A separate entry point because the inputs differ: `plan` satisfies specs, and this reproduces a
+ * graph without resolving its ranges again.
  *
- * `options.specs` are bundled too. They resolve apart from the lockfile, which
- * pins only its own graph.
+ * `options.specs` are bundled too. They resolve apart from the lockfile, which pins only its own
+ * graph.
  */
 export const planLocked = (
 	lockfile: LockedTree,
@@ -297,11 +269,8 @@ const preflight = (
 	});
 
 /**
- * Resolves, downloads and packages a set of specs.
- *
- * Under `dryRun` this stops after resolution and reports the plan — useful for
- * checking what a command *would* pull before committing to a multi-gigabyte
- * download over a slow VPN.
+ * Resolves, downloads and packages a set of specs. Under `dryRun` this stops after resolution and
+ * reports the plan.
  */
 export const bundle = (
 	specs: ReadonlyArray<PackageSpec>,
@@ -368,11 +337,8 @@ function captureBundleContext(input: BundleContext): BundleContext {
 }
 
 /**
- * Downloads and packages an already-computed resolution.
- *
- * Everything from here on touches the disk, and all of it happens inside
- * `Effect.scoped` — so the staging tree's lifetime is exactly this call,
- * including when it fails partway through or the user hits Ctrl-C.
+ * Downloads and packages an already-computed resolution. The staging tree lives exactly as long as
+ * this call, including when it fails partway through or is interrupted.
  */
 export const bundleResolved = (
 	resolution: Resolution,
@@ -408,10 +374,8 @@ export const bundleResolved = (
 	});
 
 /**
- * The files a run will write.
- *
- * Computed before anything is downloaded, so a collision is reported in the
- * first second rather than after a twenty-minute transfer.
+ * The files a run will write, computed before anything is downloaded so a collision is reported at
+ * once rather than after the transfer.
  */
 export const plannedOutputs = (
 	resolution: Resolution,
@@ -951,11 +915,8 @@ const emit = (
 	});
 
 /**
- * Hard-links a file, falling back to a copy.
- *
- * Hard links make `per-spec` layout nearly free in the staging tree. They fail
- * across devices and on some Windows configurations, so the copy fallback is
- * not optional.
+ * Hard-links a file, falling back to a copy. Hard links make `per-spec` layout nearly free in the
+ * staging tree, but they fail across devices and on some Windows configurations.
  */
 export const linkOrCopy = (
 	source: string,
@@ -1000,7 +961,6 @@ const guideSections = (
 	});
 };
 
-/** Sorted top-level entries of a directory, used as the tar entry list. */
 export const topLevelEntries = (
 	dir: string,
 ): Effect.Effect<ReadonlyArray<string>, PlatformError, FileSystem.FileSystem> =>
@@ -1028,28 +988,19 @@ const assertDistinctFlatNames = (packages: readonly ProjectedPackage[], options:
 /**
  * Two different packages must not want the same file name.
  *
- * An archive is named for its root, by the root's ecosystem, and a name that
- * is safe as a file name can drop what told two packages apart:
+ * An archive is named for its root, by the root's ecosystem, and a name that is safe as a file name
+ * can drop what told two packages apart:
  *
  *     @a/b-c  ->  @a-b-c@1.0.0.tgz
  *     @a-b/c  ->  @a-b-c@1.0.0.tgz
  *
- * Pathological rather than plausible — it needs both packages in one run at
- * one version. It is kept anyway because of what it costs to be wrong: they
- * are *different packages*, so deduplicating them would be wrong, and writing
- * both is worse — the second lands on the first and the run reports two
- * artifacts for the one file that survived. A bundle short a package, called
- * complete, found at the far end of an air gap by somebody who cannot go and
- * fetch the missing one.
+ * Writing both would put the second over the first and report two artifacts for the one file that
+ * survived: a bundle short a package, called complete. The overwrite check below cannot catch it,
+ * because it compares planned files with what is already on disk, and both of these are new.
  *
- * Nothing else would catch it. The overwrite check below compares this run's
- * planned files against what is *already on disk*, and both of these are new.
- *
- * So it refuses, and names both specs. Not silently renamed: an archive whose
- * name nobody chose is a file somebody has to identify later.
- *
- * Unconditional, unlike the overwrite check: `--force` is permission to replace
- * what was already in the directory, not to let one run overwrite itself.
+ * So it refuses, and names both specs. Renaming one silently would leave a file somebody has to
+ * identify later. `--force` does not lift this: it permits replacing what was already in the
+ * directory, not letting one run overwrite itself.
  */
 const assertDistinctOutputs = (outputs: readonly PlannedOutput[], options: BundleContext) =>
 	assertDistinctNames(
@@ -1102,15 +1053,9 @@ const checkDirectoryReports = (outDir: string, paths: readonly string[], otherRe
 /**
  * Checks for incompatible report formats and accidental overwrites.
  *
- * The guard is on the *files this run writes*, not on whether the directory has
- * anything in it. An output directory accumulating bundles is the normal way to
- * use this — bundling `esbuild` into an `out/` that already holds `tsdown` is
- * not a conflict, and refusing it made `--out` a single-use directory and the
- * default `.` unusable.
- *
- * Checked before anything is downloaded. Discovering the collision *after* a
- * twenty-minute download would be a uniquely irritating way to fail — which is
- * why the entire plan is checked before staging.
+ * The guard is on the files this run writes, not on whether the directory has anything in it, so an
+ * output directory can accumulate bundles. The entire plan is checked before anything is
+ * downloaded.
  */
 export const prepareOutputDir = (
 	outputPlan: {

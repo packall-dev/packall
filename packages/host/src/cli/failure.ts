@@ -104,10 +104,8 @@ export const exitCodeOf = (error: unknown): ExitCode => {
 		: ExitCode.Failure;
 };
 
-/** A value `context` may hold. */
 type ContextValue = string | number | ReadonlyArray<string>;
 
-/** A failure as `--json` reports it. */
 export type Failure = {
 	readonly code: ErrorCode;
 	readonly message: string;
@@ -121,7 +119,6 @@ const outputCodeByProblem = {
 	[OutputProblem.Write]: ErrorCode.OutputFailed,
 } as const satisfies Record<OutputProblem, ErrorCode>;
 
-/** Drops the entries whose value is `undefined`. */
 const defined = (
 	entries: Readonly<Record<string, ContextValue | undefined>>,
 ): Readonly<Record<string, ContextValue>> =>
@@ -131,7 +128,6 @@ const defined = (
 		),
 	);
 
-/** Shows a path as the text summary does. */
 type ShowPath = (target: string) => string;
 
 type Described = Pick<Failure, "code" | "context">;
@@ -139,7 +135,6 @@ type Described = Pick<Failure, "code" | "context">;
 /** Describes an error of one class, and answers `undefined` for any other. */
 type Rule = (error: unknown, path: ShowPath) => Described | undefined;
 
-/** A `Rule` for the errors `Class` constructs. */
 const rule =
 	<E>(
 		Class: abstract new (...args: never) => E,
@@ -154,7 +149,6 @@ const atPath = <E extends { readonly path: string }>(
 	code: ErrorCode,
 ): Rule => rule(Class, (error, path) => ({ code, context: { path: path(error.path) } }));
 
-/** How each error the engine and the input raise is described, one class to a rule. */
 const rules: ReadonlyArray<Rule> = [
 	rule(InvalidSpecError, (error) => ({
 		code: ErrorCode.InvalidSpec,

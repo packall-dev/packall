@@ -18,17 +18,13 @@ import {
 	plannedOutputs,
 } from "@packall/core";
 
-/** What a run did to one artifact it wrote. */
 export const ArtifactStatus = {
-	/** Nothing was there before. */
 	Created: "created",
-	/** The run wrote over what was there. */
 	Replaced: "replaced",
 } as const;
 
 export type ArtifactStatus = ValueOf<typeof ArtifactStatus>;
 
-/** What a run did, as a whole. */
 export const Outcome = {
 	/** It wrote at least one artifact, new or over an old one. */
 	Written: "written",
@@ -48,7 +44,6 @@ export const SkipReason = {
 
 export type SkipReason = ValueOf<typeof SkipReason>;
 
-/** A requirement a file listed that the run left out. */
 export type SkippedSpec = {
 	readonly ecosystem: string;
 	/** The requirement as the file wrote it. */
@@ -65,7 +60,6 @@ export type RunOutputs = {
 	readonly skippedSpecs: ReadonlyArray<SkippedSpec>;
 };
 
-/** A run that replaced nothing, kept nothing and skipped nothing. */
 export const noOutputs: RunOutputs = { replaced: new Set(), kept: [], skippedSpecs: [] };
 
 /**
@@ -133,7 +127,6 @@ const replacedOne = (
 			: path.relative(outDir, artifact.path).split(path.sep).join("/"),
 	);
 
-/** The paths of the artifacts in `result` that replaced one of `existing`. */
 export const replacedArtifacts = (
 	result: BundleResult,
 	outDir: string,
@@ -146,7 +139,6 @@ export const replacedArtifacts = (
 		),
 	);
 
-/** What `result` amounts to. */
 export const outcomeOf = (result: BundleResult): Outcome =>
 	result.dryRun
 		? Outcome.Planned

@@ -4,18 +4,15 @@ import type { Packument, Selector, VersionSelection } from "@packall/core";
 import { NoMatchingVersionsError, VersionNotFoundError } from "@packall/core";
 
 /**
- * Orders two versions as semver does. A version that is not valid semver
- * sorts as text, so an odd tag from a private registry still has a place.
+ * A version that is not valid semver sorts as text, so an odd tag from a private registry still has
+ * a place.
  */
 export const compareVersions = (a: string, b: string): number =>
 	semver.valid(a) && semver.valid(b) ? semver.compare(a, b) : a.localeCompare(b);
 
 /**
- * Turns a selector into the concrete version(s) it names.
- *
- * `all` controls whether a range collapses to its best match — npm's behaviour,
- * and what you always want for a transitive dependency — or expands to every
- * satisfying published version, which is what `--all-versions` is for.
+ * Turns a selector into the versions it names. `all` expands a range to every satisfying published
+ * version. Otherwise a range takes its best match, as npm does.
  *
  * Throws `VersionNotFoundError` when an exact version is not published, and
  * `NoMatchingVersionsError` when nothing satisfies a range or a tag.
@@ -86,7 +83,6 @@ export const selectVersions = (
 	}
 };
 
-/** Whether a version or a range names a prerelease. */
 const namesPrerelease = (requested: string): boolean =>
 	// The typed text, because a parsed `^1.0.0` ends at a `<2.0.0-0` that nobody typed.
 	requested

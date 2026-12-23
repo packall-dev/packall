@@ -2,12 +2,8 @@ import type { ImportGuideSection } from "@packall/core";
 import { Layout, MANIFEST_FILE, README_FILE } from "@packall/core";
 
 /**
- * npm's part of the import guide written into each bundle.
- *
- * Layout-aware, because the instructions genuinely differ — a registry-layout
- * tree uploads into Artifactory as it stands and a flat directory does not, and
- * a guide that said otherwise would be discovered to be wrong by somebody who
- * can no longer look anything up.
+ * npm's part of the import guide written into each bundle. A registry-layout tree uploads into
+ * Artifactory as it stands and a flat directory does not, so the instructions follow the layout.
  *
  * `directory` is where the bundle keeps the tarballs, when not at its root.
  */

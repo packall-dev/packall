@@ -1,6 +1,6 @@
 import type { PackageDist } from "@packall/core";
 
-/** Splits `@scope/name` into its parts. `scope` is undefined when unscoped. */
+/** `scope` is undefined when unscoped. */
 export const splitName = (
 	name: string,
 ): { readonly scope: string | undefined; readonly bare: string } => {
@@ -13,8 +13,8 @@ export const splitName = (
 /**
  * `@babel/core` + `7.24.0` -> `core-7.24.0.tgz`
  *
- * The scope is dropped, because that is what the registry serves. It is also
- * why a flat directory of tarballs cannot use this name — see {@link flatName}.
+ * The registry serves the file without its scope, so a flat directory of tarballs cannot use this
+ * name. See {@link flatName}.
  */
 export const tarballFileName = (name: string, version: string): string => {
 	const { bare } = splitName(name);
@@ -22,9 +22,8 @@ export const tarballFileName = (name: string, version: string): string => {
 };
 
 /**
- * The path a registry serves one package tarball at, using `/` separators
- * regardless of host platform — these become tar entry names, and tar entries
- * are always POSIX.
+ * The path a registry serves one package tarball at. Always `/`-separated, because these become tar
+ * entry names.
  */
 export const packagePath = (name: string, version: string): string =>
 	`${name}/-/${tarballFileName(name, version)}`;
@@ -36,21 +35,14 @@ export const packagePath = (name: string, version: string): string =>
 export const distPath = (name: string, dist: PackageDist): string => `${name}/-/${dist.filename}`;
 
 /**
- * A collision-free name for one `name@version` that is safe as a file name:
- * `@types/react@19.2.18` becomes `@types-react@19.2.18`.
+ * A name for one `name@version` that is safe as a file name: `@types/react@19.2.18` becomes
+ * `@types-react@19.2.18`.
  *
- * **The scope's `@` stays.** Dropping it — which this did, matching `npm pack`
- * — put `@something/somewhat` and `something-somewhat` on the same file name,
- * and the run reported two artifacts for the one file that survived. Keeping it
- * makes that impossible by construction rather than by a check, because an
- * unscoped npm name may not begin with `@`.
+ * The scope's `@` stays, so `@something/somewhat` and `something-somewhat` differ: an unscoped npm
+ * name may not begin with `@`. The version joins with `@` because `foo-bar-1.0.0` could be `foo` at
+ * `bar-1.0.0`.
  *
- * The version joins with `@` rather than `-` because `foo-bar-1.0.0` is
- * ambiguous by eye: `foo` at `bar-1.0.0`, or `foo-bar` at `1.0.0`?
- *
- * `@a/b-c` against `@a-b/c` still collides, so the engine checks before
- * downloading. The leading `@` is safe here: these are output paths, and
- * tar's splice convention only ever applied to a writer's entry list.
+ * `@a/b-c` and `@a-b/c` still collide, so the engine checks before downloading.
  */
 export const fileSafeName = (name: string, version: string): string => {
 	const { scope, bare } = splitName(name);
@@ -59,15 +51,11 @@ export const fileSafeName = (name: string, version: string): string => {
 };
 
 /**
- * The file name of one package tarball in a flat directory:
- * `@types-react@19.2.18.tgz`, which is {@link fileSafeName} under the
- * tarball's own extension.
+ * The file name of one package tarball in a flat directory: `@types-react@19.2.18.tgz`.
  *
- * It is not the registry file name. With the directories gone the name is all
- * there is to tell two packages apart, and the registry one drops the scope,
- * which would put `@types/node` and `node` on the same file. The name is free
- * to differ — `npm publish <tarball>` reads a package's name and version from
- * the `package.json` inside it, not from what the file is called.
+ * The registry file name drops the scope, which would put `@types/node` and `node` on the same
+ * file. `npm publish <tarball>` reads the name and version from the `package.json` inside, so the
+ * file name is free to differ.
  */
 export const flatName = (name: string, version: string): string =>
 	`${fileSafeName(name, version)}.tgz`;

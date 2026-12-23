@@ -40,7 +40,6 @@ describe("selectVersions", () => {
 		]);
 	});
 
-	// The headline feature: bundling a whole range in one go.
 	it("expands a range to every matching version when asked", () => {
 		expect(
 			selectVersions(packument, { _tag: "Range", range: "^18.0.0" }, { ...base, all: true }),

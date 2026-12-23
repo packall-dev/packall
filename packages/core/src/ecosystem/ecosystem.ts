@@ -36,7 +36,7 @@ export type BuiltFile = {
 	readonly environments: ReadonlyArray<string>;
 };
 
-/** What an ecosystem read from an input file. `EdgeMetadata` is what it keeps on a lockfile's edges. */
+/** `EdgeMetadata` is what the ecosystem keeps on a lockfile's edges. */
 export type InputFileResult<EdgeMetadata = unknown> = {
 	readonly kind: InputFileKind;
 	/**
@@ -47,11 +47,9 @@ export type InputFileResult<EdgeMetadata = unknown> = {
 	/** Entries that were recognised but cannot be bundled from a registry. */
 	readonly warnings: ReadonlyArray<string>;
 	/**
-	 * The pinned graph, set only for a lockfile.
-	 *
-	 * `specs` carries the same roots for display, but a lockfile run must resolve
-	 * from this — see `locked-resolve` for why re-resolving the roots' ranges
-	 * would quietly produce a different bundle.
+	 * The pinned graph, set only for a lockfile. `specs` carries the same roots for display, but a
+	 * lockfile run must resolve from this: resolving the roots' ranges again would quietly produce
+	 * a different bundle.
 	 */
 	readonly lockfile?: LockedTree<EdgeMetadata> | undefined;
 	/**
@@ -217,10 +215,11 @@ export abstract class Ecosystem<EdgeMetadata = unknown, PackageMetadata = unknow
 	abstract readonly lockfiles: ReadonlyArray<LockfileName>;
 
 	/**
-	 * Parses a spec written in this ecosystem's own syntax, with no prefix:
-	 * `react@^19`, never `npm:react@^19`. Return the text as `spec.raw` and leave
-	 * `spec.ecosystem` unset. For invalid input, return just the reason in
-	 * `Invalid` so the router can name the original spec.
+	 * Parses a spec written in this ecosystem's own syntax, with no prefix: `react@^19`, never
+	 * `npm:react@^19`.
+	 *
+	 * Return the text as `spec.raw` and leave `spec.ecosystem` unset. For invalid input, return
+	 * just the reason in `Invalid` so the router can name the original spec.
 	 */
 	abstract parseSpec(text: string): SpecParse;
 
