@@ -44,7 +44,7 @@ export type BundleOptions = ResolveOptions & {
 	readonly outDir: string;
 	/** Base name for the archive in `single` layout. Defaults to `bundle`. */
 	readonly archiveName?: string | undefined;
-	/** Resolve and report, but download nothing and write nothing. */
+	/** Resolve and report, but assemble no bundle and write nothing. */
 	readonly dryRun: boolean;
 	/**
 	 * Check each download against its strongest supported checksum. On by

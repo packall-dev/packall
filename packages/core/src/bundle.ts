@@ -87,7 +87,7 @@ export type BundleResult = {
 	readonly unverifiedFiles: ReadonlyMap<PackageKey, number>;
 	/**
 	 * Bytes on disk of each package's files, by package key, in the order of
-	 * its `dists`. Absent from a dry run, which downloads nothing.
+	 * its `dists`. Absent from a dry run, which assembles no bundle.
 	 */
 	readonly sizes?: ReadonlyMap<PackageKey, ReadonlyArray<number>> | undefined;
 	readonly dryRun: boolean;
@@ -114,7 +114,7 @@ export type PlanSummary = {
 };
 
 /**
- * The files a run will write, known before anything is downloaded.
+ * The files a resolved run will write, known before the bundle is assembled.
  *
  * `dir` and `flat` merge a package tree into `outDir` rather than writing an archive. Either way a
  * package's path comes from its name and version, so an overlap writes the same bytes to the same
@@ -374,8 +374,8 @@ export const bundleResolved = (
 	});
 
 /**
- * The files a run will write, computed before anything is downloaded so a collision is reported at
- * once rather than after the transfer.
+ * The files a resolved run will write, computed before the bundle is assembled so a collision stops
+ * the run early.
  */
 export const plannedOutputs = (
 	resolution: Resolution,
@@ -393,8 +393,8 @@ export const plannedOutputs = (
 };
 
 /**
- * The entries a run writes under `outDir`, sorted, known before anything is
- * downloaded. The default is the top level. Pass `"recursive"` to include
+ * The entries a resolved run writes under `outDir`, sorted, known before the
+ * bundle is assembled. The default is the top level. Pass `"recursive"` to include
  * nested directories, payloads and generated indexes. Directory names end
  * in `/`. The list omits archives and metadata files kept by
  * `options.skipExisting`. Keeping the manifest under `dir` or `flat` leaves
@@ -1054,8 +1054,8 @@ const checkDirectoryReports = (outDir: string, paths: readonly string[], otherRe
  * Checks for incompatible report formats and accidental overwrites.
  *
  * The guard is on the files this run writes, not on whether the directory has anything in it, so an
- * output directory can accumulate bundles. The entire plan is checked before anything is
- * downloaded.
+ * output directory can accumulate bundles. The entire plan is checked before the bundle
+ * is assembled.
  */
 export const prepareOutputDir = (
 	outputPlan: {
