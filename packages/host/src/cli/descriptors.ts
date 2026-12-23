@@ -63,6 +63,7 @@ export type FlagDescriptor = {
 	readonly routing?: { readonly label: string; readonly help: string } | undefined;
 };
 
+/** Keyed by the parsed property name, such as `specFile` for `--spec-file`. */
 export type FlagDescriptors = Readonly<Record<string, FlagDescriptor>>;
 
 /** An alias as it is typed: `-f` for a letter, `--specs-file` for a word. */

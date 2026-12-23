@@ -21,8 +21,7 @@ describe("formatByLockfileName", () => {
 });
 
 describe("lockfileNamesFor", () => {
-	// npm reads `package-lock.json` in preference to `npm-shrinkwrap.json`.
-	it("keeps npm's own search order", () => {
+	it("lists `package-lock.json` before `npm-shrinkwrap.json`", () => {
 		expect(lockfileNamesFor(LockfileFormat.Npm)).toEqual([
 			"package-lock.json",
 			"npm-shrinkwrap.json",

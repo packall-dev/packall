@@ -466,10 +466,8 @@ const walk = async (
 };
 
 /**
- * A bare `
- * ` moves the cursor down a row and leaves the column, so output would stair-step across the
- * screen. The CLI and `just-bash` leave that to a TTY driver. Existing `\r
- * ` pairs are kept.
+ * A bare `\n` moves the cursor down a row and leaves the column, so output would stair-step across
+ * the screen. The CLI and `just-bash` leave that to a TTY driver. Existing `\r\n` pairs are kept.
  */
 const toTerminalNewlines = (text: string): string => text.replace(/\r?\n/g, "\r\n");
 

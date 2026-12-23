@@ -6,8 +6,7 @@ export const CLEAR_LINE = "\r\u001b[2K";
 
 /**
  * The keys this editor knows by name. Platforms differ in whether backspace is `\u007f` or `\b` and
- * return is `\r` or `
- * `, so each has two spellings.
+ * return is `\r` or `\n`, so each has two spellings.
  */
 const Key = {
 	Return: "\r",

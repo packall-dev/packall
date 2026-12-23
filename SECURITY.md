@@ -2,8 +2,8 @@
 
 ## Supported versions
 
-Security fixes go into the latest release of every `@packall` package on npm, except packages marked
-deprecated there. Earlier releases are not patched.
+Security fixes go into the latest release of every `@packall` package on npm, except packages
+deprecated with `npm deprecate`. Earlier releases are not patched.
 
 ## Reporting a vulnerability
 

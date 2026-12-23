@@ -2,9 +2,10 @@ import type { ValueOf } from "../types/value-of.js";
 
 export const Layout = {
 	/**
-	 * One tarball per requested spec, each carrying its own complete dependency closure. Shared
-	 * dependencies repeat across tarballs, so the total is larger, but each one imports, rolls back
-	 * and hands off independently.
+	 * One tarball for each package version the specs resolve to, carrying its complete dependency
+	 * closure. Specs that resolve to the same version share a tarball. Shared dependencies repeat
+	 * across tarballs, so the total is larger, but each one imports, rolls back and hands off
+	 * independently.
 	 */
 	PerSpec: "per-spec",
 	/**

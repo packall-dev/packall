@@ -5,8 +5,7 @@ const ESCAPE = "\u001b";
 
 /**
  * Control characters that have a name of their own. Checked before the Ctrl-letter range, which
- * would read `\r` as Ctrl-M. `\r` is `return` and `
- * ` is `enter`, as `readline` names them.
+ * would read `\r` as Ctrl-M. `\r` is `return` and `\n` is `enter`, as `readline` names them.
  */
 const nameByControl: ReadonlyMap<string, string> = new Map(
 	Object.entries({
