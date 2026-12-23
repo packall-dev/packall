@@ -5,7 +5,7 @@ import { join, dirname, resolve, sep, relative } from "node:path";
 import { defineDocs } from "fumadocs-mdx/config";
 import { dynamic } from "fumadocs-mdx/runtime/dynamic";
 import { renderToStaticMarkup } from "react-dom/server";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { createElement } from "react";
 
@@ -110,6 +110,18 @@ Inline \`[Stay](/docs/cli/versions/next/api)\`
 `,
 	);
 	return { web, next, snippet };
+}
+
+async function compilePage(dir: string, path: string) {
+	const renderer = await dynamic(
+		{ docs: defineDocs({ dir }) },
+		{ root: dir, environment: "test" },
+	);
+	const [page] = await renderer.doc("docs", dir, [
+		{ info: { path, fullPath: join(dir, path) }, data: { title: path } },
+	]);
+	if (!page) throw new Error(`Missing ${path}`);
+	return page.load();
 }
 
 it("captures versions/next to manifest semver, freezes Flags/includes, pins next links, and keeps next editable", () => {
@@ -235,43 +247,40 @@ it("requires a generated API before capture except for the rename-only shim", ()
 	expect(captureDocs(web, "registry-npm")).toBe("1.7.0");
 });
 
-it("links a shim release to its own changelog even when npm releases a different version", async () => {
-	const { web } = fixture();
-	const shim = join(web, "content/docs/registry-npm");
+describe("shim changelog", () => {
 	const source = resolve(import.meta.dirname, "../content/docs/registry-npm");
-	for (const file of ["changelog.mdx", "versions/next/meta.json"]) {
-		put(join(shim, file), readFileSync(join(source, file), "utf8"));
-	}
-	const packages = resolve(web, "../../packages");
-	put(join(packages, "registry-npm/package.json"), JSON.stringify({ version: "0.7.1" }));
-	put(
-		join(packages, "registry-npm/CHANGELOG.md"),
-		"# Shim\n\n## 0.7.1\n\nShim patch\n\n## 0.7.0\n\nRename notice\n\n## 0.6.0\n\nPrior release\n",
-	);
-	put(
-		join(packages, "npm/CHANGELOG.md"),
-		"# npm\n\n## 0.8.0\n\nnpm minor\n\n## 0.7.0\n\nBackend changes\n",
-	);
+	// Fumadocs imports its MDX compiler and plugins on the first compile. On a busy machine that
+	// takes longer than the test's time limit and the default 10-second hook limit.
+	beforeAll(() => compilePage(source, "versions/next/index.mdx"), 30_000);
 
-	captureDocs(web, "registry-npm");
-	const meta = JSON.parse(readFileSync(join(shim, "versions/0.7.1/meta.json"), "utf8"));
-	expect(meta.pages).toContain("[Changelog](/docs/registry-npm/changelog#071)");
-	const renderer = await dynamic(
-		{ docs: defineDocs({ dir: shim }) },
-		{ root: web, environment: "test" },
-	);
-	const path = "changelog.mdx";
-	const [page] = await renderer.doc("docs", shim, [
-		{ info: { path, fullPath: join(shim, path) }, data: { title: "Changelog" } },
-	]);
-	if (!page) throw new Error("Missing shim changelog");
-	const { body } = await page.load();
-	const html = renderToStaticMarkup(createElement(body));
-	expect(html).toContain('id="071"');
-	expect(html).toContain("Shim patch");
-	expect(html).toContain("Rename notice");
-	expect(html).toContain('id="060"');
-	expect(html).not.toContain('id="080"');
+	it("links a shim release to its own changelog even when npm releases a different version", async () => {
+		const { web } = fixture();
+		const shim = join(web, "content/docs/registry-npm");
+		for (const file of ["changelog.mdx", "versions/next/meta.json"]) {
+			put(join(shim, file), readFileSync(join(source, file), "utf8"));
+		}
+		const packages = resolve(web, "../../packages");
+		put(join(packages, "registry-npm/package.json"), JSON.stringify({ version: "0.7.1" }));
+		put(
+			join(packages, "registry-npm/CHANGELOG.md"),
+			"# Shim\n\n## 0.7.1\n\nShim patch\n\n## 0.7.0\n\nRename notice\n\n## 0.6.0\n\nPrior release\n",
+		);
+		put(
+			join(packages, "npm/CHANGELOG.md"),
+			"# npm\n\n## 0.8.0\n\nnpm minor\n\n## 0.7.0\n\nBackend changes\n",
+		);
+
+		captureDocs(web, "registry-npm");
+		const meta = JSON.parse(readFileSync(join(shim, "versions/0.7.1/meta.json"), "utf8"));
+		expect(meta.pages).toContain("[Changelog](/docs/registry-npm/changelog#071)");
+		const { body } = await compilePage(shim, "changelog.mdx");
+		const html = renderToStaticMarkup(createElement(body));
+		expect(html).toContain('id="071"');
+		expect(html).toContain("Shim patch");
+		expect(html).toContain("Rename notice");
+		expect(html).toContain('id="060"');
+		expect(html).not.toContain('id="080"');
+	});
 });
 
 it("rejects capture when a cross-package versions/next link targets an unreleased package", () => {
