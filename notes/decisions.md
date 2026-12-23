@@ -320,7 +320,7 @@ is ever wanted explicitly. In the browser, posix is correct anyway — the paths
 
 ## `.npmrc` discovery is a host property; the npm protocol is not
 
-The same split, applied one layer down. `run.ts` calls the `.npmrc` loader unconditionally,
+The same split, applied one layer down. npm's plugin loads the `.npmrc` on every run,
 so with the browser running the real CLI that line executes in a browser, where `process`
 does not exist. Four Node dependencies were involved rather than the one originally
 expected — `homedir`, `process.env` and `process.cwd()` in `load.ts`, and `parse.ts`
@@ -328,7 +328,7 @@ defaulting its `env` parameter to `process.env`.
 
 - `loadNpmrc` moved behind **`@packall/npm/node`**, keeping the `homedir` and
   `process` defaults, which are correct there.
-- The CLI gained an **`Npmrc` service**. Node's layer runs npm's search; the browser's parses
+- `@packall/npm` declares an **`Npmrc` service**. Node's layer runs npm's search; the browser's parses
   the file it was handed. A browser genuinely cannot discover an `.npmrc`, so a layer saying
   "there is nothing to find, here is your file" is truer than one faking an empty environment.
 - `parseNpmrc`'s `env` is now **required**. A default reads as harmless and then silently
@@ -417,8 +417,8 @@ Four places it departs from the skill, each taken rather than missed:
 ## Client state: settled by not needing one
 
 The choice was constrained to **Effect Atom** or **TanStack Store**, and TanStack Form v1 is
-built on `@tanstack/react-store`, so that arrived transitively and nothing has yet wanted a
-store of its own.
+built on `@tanstack/react-store`, so that arrived transitively. The runner reads the form's store
+through it, and nothing has yet wanted a store of its own.
 
 The reasoning that pointed at Effect Atom — that the runner's state _is_ a running Effect —
 turned out not to bite. The fiber lives inside `CommandTerminal` for the duration of one run,
@@ -427,10 +427,11 @@ concurrent runs or run history arrive, revisit it then.
 
 ## `@effect/docgen` was evaluated and not adopted
 
-This revises the second half of decision 10. It requires `@since` on every public export and
-there are none; it peer-depends on `typescript@^5` and this repo is on 7; and its markdown is
-the Effect website's layout. What it is genuinely better at — type-checking `@example` blocks
-— has nothing to check yet, since the repo has exactly one `@example`.
+This revises the second half of decision 10. It requires `@since` on every public export, and
+here the tag marks only unreleased ones, while `api-history.mjs` dates the rest; it peer-depends on
+`typescript@^5` and this repo is on 7; and its markdown is the Effect website's layout. What it is
+genuinely better at — type-checking `@example` blocks — has almost nothing to check, since
+examples live in the authored pages.
 
 The sequence, if it is ever wanted: `@since` across the public API first, then examples, then
 docgen in CI. That is a change to `packages/*` rather than to the site.
@@ -447,13 +448,9 @@ representation has varied between versions. The race keeps the error channel exa
 a timeout surfaces as `RegistryUnreachableError` naming the host. It must be `raceFirst` —
 see [traps.md](traps.md) for what plain `race` did.
 
-Retry was a third of these and is no longer. It was hand-written on the theory that
-`Schedule` had been overhauled in v4 and that the "retry this / give up now" distinction
-needed hand control. Only the first half was true, and it was a reason to _verify_ the API
-rather than to avoid it: `Effect.retry` takes a `while` predicate for exactly that
-distinction, so `packages/npm/src/retry.ts` is `Effect.retry` over a `Schedule`.
-Interruption, the `Random` service and the retry metadata the CLI reports now come from
-Effect rather than being re-implemented.
+**Retry is `Effect.retry` over a `Schedule`,** revised from a hand-written loop. Its `while`
+predicate makes the "retry this / give up now" distinction, and interruption, the `Random` service
+and the retry metadata the CLI reports come from Effect. See `packages/npm/src/retry.ts`.
 
 ## `exactOptionalPropertyTypes` is left to each package
 

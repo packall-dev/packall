@@ -34,7 +34,7 @@ checks use the standard TypeScript compiler.
 pnpm run verify
 ```
 
-This runs `check`, `test`, `lint` and `fmt:check` in that order, stopping at the first failure,
+This runs `check`, `test`, `test:boundaries`, `lint` and `fmt:check` in that order, stopping at the first failure,
 and it is the same command CI runs. Lint warnings do not fail it, but the tree has none, so do not
 add any.
 
@@ -89,7 +89,7 @@ That writes every case whose output differs, not only the one you added, so read
 committing it: any other case it rewrote is a change you had not accounted for. **Recording is
 never how an existing expectation is brought up to date.** When an approved change alters what a
 case produces, [the policy below](#when-a-change-is-meant-to-move-the-output) applies instead —
-the npm expectations stay as they are and the comparison adapts. Either way, say in the merge
+the npm expectations stay as they are and the comparison adapts. Either way, say in the pull
 request which lines moved and why.
 
 To add a package to the recorded registry, list its versions in
