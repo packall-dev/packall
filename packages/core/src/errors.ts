@@ -390,7 +390,7 @@ const fittingPlatforms = (files: PlatformFiles, limit: number): string => {
  * The bundle's platform-specific files come to more than the size threshold
  * the run gave allows, even at the least they can be.
  *
- * Raised before anything is downloaded, naming the platforms that would fit
+ * Raised before the bundle is assembled, naming the platforms that would fit
  * alone. `narrowings` are further ways to narrow the bundle, each a clause
  * naming a flag: `name fewer interpreters with --python`.
  */
