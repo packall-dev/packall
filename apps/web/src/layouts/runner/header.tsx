@@ -15,19 +15,12 @@ export function Header() {
 				"relative z-30 flex h-(--runner-header-height) shrink-0 items-center gap-4 border-b border-terminal-line bg-background px-4 lg:px-6 @max-[28.25rem]:gap-2 @max-[28.25rem]:px-3"
 			}
 		>
-			{/*
-			 * `inline-flex` rather than the default inline box, and it is an
-			 * alignment fix rather than a preference. An inline anchor wrapping
-			 * the logo is laid out as a line of text, so it carries the font's
-			 * leading and descender space under its contents — which made the
-			 * word `packall` sit two pixels above `DOCS` and `RUNNER` beside it,
-			 * even though every box in the row was centred. A flex box has no
-			 * line box, so the padding is the whole of its height.
-			 *
-			 * Under 452px the header cannot hold every control, and the frame
-			 * clips what overflows, so the logo keeps only its mark (the name
-			 * stays for screen readers) and the link to this page is dropped.
-			 */}
+			{/* `inline-flex`, because an inline anchor is laid out as a line of text and
+			    carries its descender space, which would set `packall` two pixels above the
+			    labels beside it.
+
+			    Under 452px the header cannot hold every control, so the logo keeps only its
+			    mark (the name stays for screen readers) and the link to this page is dropped. */}
 			<Link
 				className={
 					"inline-flex items-center rounded-lg px-2 py-1 text-sm font-semibold text-terminal-ink transition-all duration-700 ease-fluid hover:bg-terminal-raised active:translate-y-px @max-[28.25rem]:[&>span>span]:sr-only"
@@ -41,12 +34,7 @@ export function Header() {
 				<Link className={navClass(false)} params={{ _splat: "" }} to={"/docs/$"}>
 					Docs
 				</Link>
-				{/*
-				 * Marked current from here rather than by `activeProps`: this
-				 * header only renders under `/run`, so the answer is known, and
-				 * `activeProps` on a parent route would also light up while a
-				 * child is showing — which is right, but says it twice.
-				 */}
+				{/* Always current, because this header only renders under `/run`. */}
 				<Link
 					search
 					aria-current={"page"}

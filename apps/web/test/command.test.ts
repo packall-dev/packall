@@ -1,14 +1,9 @@
 /**
- * Control values, as the command they describe.
+ * `packages/cli/test/surface.test.ts` drives the real parser over argv, and this file asserts the
+ * argv the page produces.
  *
- * This is the inverse of the parser, and the two are tested from opposite ends:
- * `packages/cli/test/surface.test.ts` drives the real parser over argv and
- * asserts what the handler receives, and this file asserts the argv the page
- * produces. The defaults below are deliberately written out as literals rather
- * than derived from `descriptors` — derived, they would agree with the
- * descriptors by construction and prove nothing. Stated, they are the same
- * literal table `surface.test.ts` asserts against the parser, so the two files
- * disagreeing is what a drift looks like.
+ * The defaults are literals rather than derived from `descriptors`, which they would agree with by
+ * construction. `surface.test.ts` asserts the same values, so a drift fails one of the two.
  */
 
 import { Bash } from "just-bash/browser";
@@ -33,7 +28,6 @@ const stateOf = (specs: ReadonlyArray<string>, values: Partial<FlagValues> = {})
 	values: { ...defaultValues, ...values },
 });
 
-/** The argv a single changed control produces, with the specs left out. */
 const argvFor = (values: Partial<FlagValues>): ReadonlyArray<string> => toArgv(stateOf([], values));
 
 /** Declared rather than inferred, so indexing `defaultValues` needs no cast. */
@@ -77,7 +71,6 @@ const startingValues: ReadonlyArray<[FlagKey, unknown]> = [
 	["yes", false],
 ];
 
-/** Absent means an empty list rather than nothing, for every repeatable flag. */
 const startingEmpty: ReadonlyArray<FlagKey> = ["spec", "platform", "forceSpec", "registry"];
 
 describe("defaultValues", () => {
@@ -140,8 +133,7 @@ describe("toArgv", () => {
 			expect(argvFor({ dryRun: true })).toEqual(["--dry-run"]);
 		});
 
-		// The reason a default-on boolean cannot just be omitted: leaving
-		// `--optional` out is asking for it, so switching it off has to say so.
+		// A default-on boolean that is left out is still on, so switching it off has to be written.
 		it("Boolean, default on, switched off", () => {
 			expect(argvFor({ optional: false })).toEqual(["--no-npm:optional"]);
 		});
@@ -301,7 +293,6 @@ describe("isEnabled", () => {
 		expect(isEnabled(descriptors.timeout, defaultValues)).toBe(true);
 	});
 
-	// `--max-versions` means nothing without `--all-versions`.
 	it("follows a dependency on a particular value", () => {
 		expect(isEnabled(descriptors.maxVersions, defaultValues)).toBe(false);
 		expect(isEnabled(descriptors.maxVersions, { ...defaultValues, allVersions: true })).toBe(

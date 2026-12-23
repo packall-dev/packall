@@ -19,7 +19,6 @@ import {
 } from "@/features/docs/versions";
 import { PreviewBanner } from "@/features/notices";
 
-/** Chrome shared by every Fumadocs layout. */
 function baseOptions(): BaseLayoutProps {
 	return {
 		nav: {

@@ -10,7 +10,7 @@ import { latestCliEdition } from "@/features/docs/latest-cli";
 import { exactPath } from "@/lib/router";
 import { cn } from "@/ui/lib/utils";
 
-/** Staggered rather than computed, so the delays land on Tailwind's own steps. */
+/** Written out, so the delays land on Tailwind's own steps. */
 const destinations = [
 	{ label: "Docs", splat: "", delay: "delay-100" },
 	{ label: "Getting started", splat: "getting-started", delay: "delay-150" },
@@ -32,9 +32,8 @@ export function IslandNav() {
 			if (event.key === "Escape") setIsOpen(false);
 		}
 
-		// The overlay covers the document, so the document must not scroll
-		// underneath it — otherwise closing it returns to a different place
-		// than it was opened from.
+		// Without this the document scrolls behind the overlay, and closing it returns to a
+		// different place.
 		const { overflow } = document.body.style;
 
 		document.body.style.overflow = "hidden";
@@ -75,19 +74,11 @@ export function IslandNav() {
 						"mx-auto mt-6 flex w-max items-center gap-3 rounded-full border border-terminal-line bg-terminal-surface/70 px-3 py-2 backdrop-blur-xl transition-all duration-700 ease-fluid @max-[24.5rem]:gap-0.5 @max-[24.5rem]:px-1"
 					}
 				>
-					{/*
-					 * `activeProps` rather than a hard-coded `aria-current`, so
-					 * a link claims the current page only when it is on it.
-					 */}
-					{/*
-					 * `inline-flex` rather than the default inline box. An inline
-					 * anchor wrapping the logo is laid out as a line of text, so
-					 * it carries the font's leading and descender space under its
-					 * contents — which sat the word `packall` two pixels above
-					 * `Run it` beside it, even though the pill centres every box
-					 * it holds. A flex box has no line box, so the padding is the
-					 * whole of its height.
-					 */}
+					{/* `activeProps` rather than a fixed `aria-current`, so a link claims the
+					    current page only when it is on it. */}
+					{/* `inline-flex`, because an inline anchor is laid out as a line of text
+					    and carries its descender space, which would set `packall` two pixels
+					    above `Run it`. */}
 					<Link
 						activeOptions={exactPath}
 						activeProps={{ "aria-current": "page" }}
@@ -99,15 +90,8 @@ export function IslandNav() {
 						<Logo />
 					</Link>
 
-					{/*
-					 * `font-mono`, matching the word beside it. Both labels sit in
-					 * the same 20px line box and both are centred in it, but a
-					 * mono face and the system sans put their baselines in
-					 * different places inside that box — so `packall` read as
-					 * sitting lower than `Run it` however the boxes were aligned.
-					 * Two faces on one pill was the actual fault; the rest of the
-					 * site's navigation is already mono.
-					 */}
+					{/* `font-mono`, matching the word beside it, because the two faces put
+					    their baselines in different places. */}
 					<Link
 						activeOptions={exactPath}
 						activeProps={{ "aria-current": "page" }}
@@ -148,12 +132,8 @@ export function IslandNav() {
 				</nav>
 			</header>
 
-			{/*
-			 * `invisible` as well as transparent, so the overlay is not a sheet
-			 * of glass over every link on the page while it is closed. It is
-			 * rendered rather than mounted on demand because a transition needs
-			 * two states to move between.
-			 */}
+			{/* `invisible` as well as transparent, so the closed overlay does not cover the
+			    page's links. It stays mounted so it can transition. */}
 			<div
 				className={cn(
 					"fixed inset-0 z-40 bg-terminal-surface/80 backdrop-blur-3xl transition-all duration-700 ease-fluid",

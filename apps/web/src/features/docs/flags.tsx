@@ -96,8 +96,7 @@ function Row(props: RowProps) {
 }
 
 /**
- * A flag that only means something alongside another one says so here, because
- * the CLI's own description does not always — and passing it alone is silently
+ * The CLI's description does not always name the flag this one depends on, and passing it alone is
  * ignored rather than rejected.
  */
 function Requires(props: RowProps) {
@@ -119,11 +118,8 @@ type DefaultProps = {
 };
 
 /**
- * What the flag is when it is absent.
- *
- * Lists and `File` have none to state — absent means an empty
- * list or "not given" — and neither does an optional flag, where absent is a third
- * answer the description already explains (`--force` is the case that matters).
+ * What the flag is when absent. Lists, `File` and optional flags state no default: their
+ * description explains what absence means.
  */
 function Default(props: DefaultProps) {
 	const { type } = props;

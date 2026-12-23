@@ -1,10 +1,6 @@
 /**
- * What a change to the artifact list means for the tree already showing one.
- *
- * The tree is told about changes rather than rebuilt from the new list, and the
- * difference is a thing somebody can see: rebuilding takes every folder back to
- * its initial expansion, so a run that wrote one tarball threw open every
- * directory that had been collapsed. This is the arithmetic that replaced it.
+ * The tree is told about changes rather than rebuilt, because rebuilding opens every folder
+ * somebody had collapsed.
  */
 import { describe, expect, it } from "vitest";
 
@@ -41,12 +37,9 @@ describe("updatesBetween", () => {
 		expect(updatesBetween(bundle, after).removed).toEqual(["bundles/react/react.tgz"]);
 	});
 
-	/*
-	 * The store prunes nothing: a directory it was told about is a directory it
-	 * keeps, so removing both files under `bundles/react` one at a time leaves
-	 * an empty `bundles/react` and an empty `bundles` above it. Naming the
-	 * topmost emptied directory takes the files and the folders together.
-	 */
+	/* The store keeps every directory it was told about, so removing both files under
+	   `bundles/react` leaves two empty folders. Naming the topmost emptied directory removes the
+	   files and the folders together. */
 	it("names the topmost directory that emptied, not the files in it", () => {
 		const after = [file("notes-and-things.tgz")];
 
@@ -60,10 +53,8 @@ describe("updatesBetween", () => {
 		expect(updatesBetween(before, after).removed).toEqual(["bundles/react"]);
 	});
 
-	// A path outside home wears `ROOT_MARK` in place of its leading separator,
-	// so its first segment is `∕tmp` rather than the empty string — which every
-	// other path would be under, making the first removal anywhere take the
-	// whole tree.
+	// `ROOT_MARK` makes the first segment `∕tmp`. An empty first segment would be a parent of every
+	// path, and one removal would take the whole tree.
 	it("treats a root outside home as an ordinary first segment", () => {
 		const before = [file(`${ROOT_MARK}tmp/out/react.tgz`), file("notes-and-things.tgz")];
 		const after = [file("notes-and-things.tgz")];
@@ -71,10 +62,8 @@ describe("updatesBetween", () => {
 		expect(updatesBetween(before, after).removed).toEqual([`${ROOT_MARK}tmp`]);
 	});
 
-	// A re-run into the same `--out` writes the same path with different
-	// contents. Nothing about the shape of the tree changed, so nothing would
-	// repaint, and the row would go on reporting the size of a bundle that is
-	// gone.
+	// A second run into the same `--out` writes the same path with different contents. The tree
+	// keeps its shape, so only this report updates the size on the row.
 	it("reports a file that is still there at a different size", () => {
 		const after = [file("bundles/react/react.tgz", 40), ...bundle.slice(1)];
 

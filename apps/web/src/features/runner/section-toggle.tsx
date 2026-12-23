@@ -8,7 +8,6 @@ type Props = {
 	isOpen: boolean;
 	/** The id of the region this shows and hides. */
 	controls: string;
-	/** How many of the section's flags are set. */
 	count: number;
 	onToggle: () => void;
 };

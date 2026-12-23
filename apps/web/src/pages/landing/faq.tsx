@@ -3,13 +3,6 @@ import { ChevronDown } from "lucide-react";
 import { Container } from "@/design/container";
 import { questions } from "./questions";
 
-/**
- * The list in its band on the page.
- *
- * Narrower than the measure the rest of the page uses: a question and its
- * answer are prose, and prose set to the full width of a card grid is prose
- * nobody finishes.
- */
 export function FaqSection() {
 	return (
 		<section className={"border-t border-terminal-line py-24"}>

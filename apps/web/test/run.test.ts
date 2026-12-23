@@ -533,7 +533,6 @@ it.each(["0", "-1", "2147483648", "1.5", "9007199254740992", "NaN"])(
 	},
 );
 
-/** How many times `text` holds `part`. */
 const count = (text: string, part: string) => text.split(part).length - 1;
 
 /** Expects the help once and then one error block, all on stderr, with nothing on stdout. */

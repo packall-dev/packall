@@ -14,7 +14,6 @@ const serverFnBase: string = import.meta.env.TSS_SERVER_FN_BASE;
 
 let router: ReturnType<typeof getRouter> | undefined;
 
-/** The route the router would answer `pathname` with, if any. */
 function matchedRoute(pathname: string) {
 	router ??= getRouter();
 	const [, , found] = router.getMatchedRoutes(pathname);

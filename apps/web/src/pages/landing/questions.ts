@@ -3,7 +3,7 @@ export type Question = {
 	readonly answer: string;
 };
 
-/** Every answer is a claim the documentation already makes, in two sentences at most. */
+/** Each answer restates a claim the documentation makes, in two sentences at most. */
 export const questions: readonly Question[] = [
 	{
 		question: "Does the restricted network need to reach npm?",

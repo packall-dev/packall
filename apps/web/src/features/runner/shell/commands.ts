@@ -20,33 +20,20 @@ import { countDownload, countRun } from "./usage";
 import { createZipInWorker } from "./zip-worker";
 
 /**
- * The bash commands this terminal registers, as an allow-list.
+ * The bash commands this terminal registers, as an allow-list. `just-bash` offers about eighty by
+ * default, and these are left out:
  *
- * `just-bash` ships about eighty and offers all of them by default. Most earn
- * their place here — a shell whose `find` or `jq` is missing is a demo of a
- * shell — so this is not minimalism. It removes three specific kinds of thing:
+ * - `gzip`, `gunzip` and `zcat` are built on `node:zlib`, which a browser does not have, so they
+ *   would throw.
+ * - `html-to-markdown` belongs to a different product, and `bash` and `sh` open a shell inside the
+ *   shell, which the session's one queue cannot nest.
+ * - `sleep` and `timeout` hold the queue that draws the prompt and feeds a running command, so a
+ *   mistyped `sleep 600` would freeze the terminal.
+ * - `whoami` and `hostname`, because the prompt answers both.
  *
- * - **What cannot work.** `gzip`, `gunzip` and `zcat` are implemented on
- *   `node:zlib`, which does not exist in a browser: they are registered by
- *   default and throw when reached. A command that always fails is worse than
- *   one that was never offered, because the failure looks like a bug in the
- *   page rather than an absence.
- * - **What has no business here.** `html-to-markdown` belongs to a different
- *   product. `bash` and `sh` open a shell inside the shell, which this
- *   session's single queue is not built to nest.
- * - **What blocks the one thread there is.** `sleep` and `timeout` hold the
- *   queue that also draws the prompt and feeds a running command's keystrokes,
- *   so a mistyped `sleep 600` freezes the terminal with no way back in.
- *
- * `curl` is absent by default and stays absent: network access needs a
- * `network` or `fetch` option this shell does not pass. The one thing here that
- * reaches the network is `packall`, which is the point of the page.
- *
- * `whoami` and `hostname` are left out because the prompt answers both on every
- * line.
+ * `curl` is absent because it needs a `network` or `fetch` option this shell does not pass.
  */
 const BASH_COMMANDS = [
-	// Moving about, and moving files.
 	"ls",
 	"pwd",
 	"mkdir",
@@ -65,7 +52,6 @@ const BASH_COMMANDS = [
 	"basename",
 	"dirname",
 
-	// Looking at what a run produced.
 	"cat",
 	"head",
 	"tail",
@@ -75,7 +61,6 @@ const BASH_COMMANDS = [
 	"od",
 	"strings",
 
-	// Text, which is what a pipeline is made of.
 	"grep",
 	"egrep",
 	"fgrep",
@@ -102,13 +87,10 @@ const BASH_COMMANDS = [
 	"xargs",
 	"base64",
 
-	// Checksums, because verifying a bundle by hand is a reasonable thing to do
-	// with one.
 	"md5sum",
 	"sha1sum",
 	"sha256sum",
 
-	// The shell's own furniture.
 	"echo",
 	"printf",
 	"env",
@@ -126,42 +108,28 @@ const BASH_COMMANDS = [
 	"time",
 ] as const satisfies ReadonlyArray<CommandName>;
 
-/** The same list, as `Bash` wants it. */
+/** A mutable copy, as `Bash` requires. */
 export const bashCommands = (): Array<CommandName> => [...BASH_COMMANDS];
 
-/** The one command that exists only here, because only a page can do it. */
 export const DOWNLOAD = "download";
 const ZIP_OPTION = "--zip";
 
-/** `tar`, ours, because `just-bash`'s own refuses to run in a browser. See `tar.ts`. */
+/** `just-bash`'s own refuses to run in a browser. See `tar.ts`. */
 const TAR = "tar";
 
-/**
- * `about` — the tool introducing itself.
- *
- * The page used to open by running `packall --help`, which put sixty lines of
- * flag reference in front of somebody who had not asked a question yet. This
- * is the same output behind a word you would guess, so the terminal opens
- * empty and the help is one command away rather than already spent.
- *
- * It runs the real `--help` rather than printing a copy, for the same reason
- * everything else here does: a copy is a second description of the surface,
- * and second descriptions drift.
- */
+/** Prints the real `--help`, so the terminal can open empty. */
 const ABOUT = "about";
 
 export type CommandOptions = {
 	/** Session storage stays available to scoped finalizers after Bash aborts the line. */
 	readonly fileSystem?: IFileSystem | undefined;
-	/** stderr, straight to the screen. */
+	/** stderr, written as it arrives. */
 	readonly write: Writer;
 	readonly columns: () => number;
 	readonly rows: () => number;
 	/** The keyboard, for as long as the command has a question on the screen. */
 	readonly input: TerminalInput;
-	/** Records what a finished run produced, for the artifact panel. */
 	readonly onArtifacts: (artifacts: ReadonlyArray<Artifact>) => void;
-	/** Hands a file to the browser's download machinery. */
 	readonly onDownload: (path: string, bytes: Uint8Array) => void;
 	/** Reports the expensive preparation step while the page remains usable. */
 	readonly onDownloadPending?: ((download: Promise<unknown>) => void) | undefined;
@@ -183,43 +151,25 @@ export const shellCommands = (options: CommandOptions): ReadonlyArray<Command> =
 ];
 
 /**
- * Commands that exist to answer the question rather than to do the job.
- *
- * Every one of these is something a person sitting at a prompt types without
- * thinking, and `command not found` is a poor answer to all of them — it says
- * the shell has never heard of `exit`, which is not the interesting fact. The
- * interesting fact is *why* it is not here, and each of these carries it.
- *
- * So they are jokes that happen to be documentation. `sudo` is the one that is
- * only a joke, and it earns the exception by being the single most recognisable
- * line in Unix.
+ * Commands people type without thinking. Each answer says why the command is not here, which
+ * `command not found` does not.
  */
 const asides: ReadonlyArray<Command> = [
-	// There is no privilege model to escalate within: the whole filesystem is a
-	// Map in this tab, and the only thing on the other side of it is the browser.
 	...says(
 		["sudo", "su", "doas"],
 		"user is not in the sudoers file. This incident will be reported.",
 		1,
 	),
 
-	// People type this. It is a fair thing to type, and it deserves better than
-	// "not found" — the honest answer is that the shell has nowhere to exit to.
-	//
-	// `exit` is deliberately not in this list: it is a shell *builtin*, handled
-	// by the interpreter before any registered command is consulted, so an entry
-	// for it would never run. It ends the line and leaves the prompt where it
-	// was, which is close enough to nothing.
+	// `exit` is not in this list because the interpreter handles that builtin before it consults
+	// registered commands.
 	...says(
 		["logout", "quit"],
 		"There is nowhere to go: this shell is the page. Close the tab, and the " +
 			"filesystem goes with it.",
 	),
 
-	// `curl` is genuinely absent — no network config is passed, so `just-bash`
-	// never registers it. Saying so is more useful than the shell's own
-	// "command not found", because the interesting part is what *does* reach the
-	// network here, and that it is exactly one thing.
+	// `just-bash` registers `curl` only with a network config.
 	...says(
 		["curl", "wget"],
 		"No network from this shell. `packall` is the one command that reaches out, " +
@@ -238,7 +188,7 @@ const asides: ReadonlyArray<Command> = [
 	{ name: "sl", execute: () => Promise.resolve(locomotive()) },
 ];
 
-/** A command that only ever says one thing, on stderr, because it is not a value. */
+/** Prints one fixed message on stderr. */
 function says(names: ReadonlyArray<string>, text: string, exitCode = 0): ReadonlyArray<Command> {
 	return names.map((name) => ({
 		name,
@@ -247,11 +197,8 @@ function says(names: ReadonlyArray<string>, text: string, exitCode = 0): Readonl
 }
 
 /**
- * `man`, which has nothing to read but knows where the answer is.
- *
- * Every command here documents itself through `--help`, so the useful reply is
- * a redirection rather than an apology. The no-argument case is real `man`'s
- * own line, because it is funnier for being verbatim.
+ * Points at `--help`, which every command here has. With no argument it prints the real `man`'s own
+ * line.
  */
 const manual = (args: ReadonlyArray<string>): ExecResult => {
 	const page = args.at(0);
@@ -266,13 +213,7 @@ const manual = (args: ReadonlyArray<string>): ExecResult => {
 	};
 };
 
-/**
- * The joke everyone who has ever mistyped `ls` is owed.
- *
- * Trimmed to seven rows: the original scrolls a train across the screen for
- * several seconds, which on a terminal this size would bury the output above
- * it. The last line is the part that makes it a joke rather than a picture.
- */
+/** Trimmed to seven rows, so it does not bury the output above it. */
 const locomotive = (): ExecResult => ({
 	stdout: `${LOCOMOTIVE.join("\n")}\n\n(you typed \`sl\`. \`ls\` is one key away.)\n`,
 	stderr: "",
@@ -323,46 +264,22 @@ const runPackall = async (
 
 	countRun(command, args, result);
 
-	// Only a finished run is offered for download. A run that was
-	// interrupted halfway leaves a partial tree, and a half-written tarball
-	// that looks like a bundle is the worst thing this page could hand
-	// somebody — it fails at the far end of an air gap, which is the one
-	// place nobody can debug it.
+	// An interrupted run leaves a partial tree, and a half-written tarball would look like a
+	// bundle.
 	if (result.outcome === RunOutcome.Completed && produced.length > 0) {
 		options.onArtifacts(await describeArtifacts(produced, [command.name, ...args], context));
 	}
 
-	// `stderr` is empty because it has already been written. A registered
-	// command's result arrives when it finishes, which is too late for a
-	// progress line, so stderr streams to the screen and only stdout is returned.
-	// The exit code is the CLI's own, so `$?` and `||` mean here what they mean
-	// anywhere.
+	// A registered command's result arrives when it finishes, too late for a progress line, so
+	// stderr has already streamed to the screen and only stdout is returned. The exit code is the
+	// CLI's own.
 	return { stdout, stderr: "", exitCode: result.exitCode };
 };
 
 /**
- * Everything a run wrote and left standing, as the artifacts of that run.
- *
- * **Including the two files a bundle carries to describe itself**, which were
- * held out of this list for a while and should not have been. The argument
- * against them was that `--layout dir` and `--layout flat` write them loose
- * beside the tarballs while every other layout seals them inside the archive,
- * so counting them makes the same bundle report a different number of artifacts
- * depending on how it was laid out — which is true, and is a fact about the
- * layouts rather than a reason to hide a file. A panel that showed a directory
- * with one of its three files missing was answering "what did that command
- * make" with less than the command made, and `IMPORT.md` is the file somebody
- * air-gapping a bundle most needs to have brought with them.
- *
- * The list is what still stands as a *file* when the run finished. A path that
- * was written and then removed is not an artifact, and a directory is not one
- * either — both are ordinary in a `--layout dir` run.
- *
- * The arguments start with the program's name, so each artifact records the
- * command as it was typed.
- *
- * Exported for its own test: the rule about what counts is worth pinning
- * without booting a terminal to get at it.
+ * Every file a run wrote that still exists, as the artifacts of that run, including the manifest
+ * and `IMPORT.md`. Directories and files removed before the end are left out. The arguments start
+ * with the program's name, so each artifact records the command as typed.
  */
 export const describeArtifacts = async (
 	paths: ReadonlyArray<string>,
@@ -390,23 +307,10 @@ export const describeArtifacts = async (
 };
 
 /**
- * `download [--zip <name>] <path>…` — the one thing this terminal can do that a
- * real one cannot, and the reason it exists rather than being left to the
- * panel above.
+ * `download [--zip <name>] <path>…` saves files from the terminal to the reader's computer. It
+ * takes any path, not only a run's artifacts.
  *
- * A bundle is only useful once it is off the page, and after a run somebody is
- * already in the terminal looking at what was written. Making them move to a
- * mouse to collect it is the seam this whole page is trying not to have.
- * Unlike the panel, this will download anything you point it at, including
- * files you made yourself — it is `cp` to your downloads folder, not a view of
- * the artifact list.
- *
- * **`--zip` is what makes a directory a legal argument**, and the asymmetry is
- * the point rather than an omission. A browser saves files, not folders, so a
- * folder has to become an archive on the way out; with `--zip` the archive and
- * its name are both already asked for, and putting the folder in it invents
- * nothing. Without one there is no archive to put anything in, so
- * `download bundles/` still says so instead of guessing at a name.
+ * A browser saves files and not folders, so a directory is accepted only with `--zip`.
  */
 const downloadCommand = (options: CommandOptions): Command => ({
 	name: DOWNLOAD,
@@ -422,14 +326,9 @@ const downloadCommand = (options: CommandOptions): Command => ({
 			};
 		}
 
-		// Every file is read before any of them is handed over, so a `download
-		// *.tgz` that names one path wrong reports it rather than saving half
-		// the set and then complaining.
-		//
-		// One argument can be several files — that is what naming a directory
-		// under `--zip` means — so the results are flattened rather than paired
-		// with the arguments one to one. Errors keep the argument that caused
-		// them, because that is the word somebody typed.
+		// Every file is read before any is handed over, so one wrong path saves nothing. One
+		// argument can be several files, so the results are flattened. Errors keep the argument
+		// that caused them.
 		const requested = (
 			await Promise.all(
 				paths.map(async (argument) => {
@@ -444,12 +343,7 @@ const downloadCommand = (options: CommandOptions): Command => ({
 						return [{ argument, path, bytes: await context.fs.readFileBuffer(path) }];
 					}
 
-					// A directory has to become an archive to leave the page.
-					// Under `--zip` there is already an archive being made and a
-					// name for it, so the folder is the obvious thing to put in
-					// it; without one there is nothing to put the files in, and
-					// inventing a zip nobody asked for is a worse answer than
-					// saying what this does not do.
+					// Without `--zip` there is no archive to put a directory's files in.
 					if (archiveName === undefined) {
 						return [
 							{
@@ -486,9 +380,7 @@ const downloadCommand = (options: CommandOptions): Command => ({
 		if (archiveName !== undefined) {
 			if (failed) return { stdout: "", stderr, exitCode: 1 };
 
-			// By path, because naming a folder and a file inside it is a
-			// reasonable thing to type and two entries for one file is not a
-			// reasonable thing to put in a ZIP.
+			// By path, because a command can name a folder and a file inside it.
 			const seen = new Set<string>();
 			const entries = requested.flatMap((entry) => {
 				if ("error" in entry || seen.has(entry.path)) return [];
@@ -516,24 +408,14 @@ const downloadCommand = (options: CommandOptions): Command => ({
 });
 
 /**
- * `tar -c|-t|-x [-z] [-O] -f <archive> [-C <dir>] [<path>…]` — the bundle
- * format, opened where it was written. Paths pick the entries to list or
+ * `tar -c|-t|-x [-z] [-O] -f <archive> [-C <dir>] [<path>…]`. Paths pick the entries to list or
  * extract, and `-O` prints them instead of writing files.
  *
- * **Gzip is detected rather than declared** when reading. `-z` is accepted and
- * ignored on `-t` and `-x`, because the first two bytes of the file answer the
- * question the flag was invented to ask, and GNU tar stopped requiring it long
- * enough ago that nobody types it any more. On `-c` it is a request, since
- * there is nothing to look at yet.
+ * Reading detects gzip from the first two bytes, so `-z` is ignored on `-t` and `-x`. On `-c` it
+ * asks for gzip. Flags may be bundled, as in `tar -xzf`.
  *
- * **Bundled flags**, because `tar -xzf` is how the command is typed and
- * `tar -x -z -f` is how nobody types it.
- *
- * A leading separator is dropped on extraction and a `..` segment is refused
- * rather than resolved, so an archive cannot write outside the directory it was
- * pointed at. There is no host here to protect — the filesystem is a `Map` in
- * this tab — but a file that lands somewhere other than where the command said
- * it would is a surprise wherever it happens.
+ * Extraction drops a leading separator and refuses a `..` segment, so an archive cannot write
+ * outside its destination.
  */
 const tarCommand = (): Command => ({
 	name: TAR,
@@ -677,7 +559,6 @@ const byteString = (bytes: Uint8Array): string => {
 	return text;
 };
 
-/** One entry of a tarball, decided: written, made, or reported and skipped. */
 type Unpacking =
 	| { readonly entry: TarEntry; readonly target: string }
 	| { readonly problem: string };
@@ -714,18 +595,11 @@ const tarArguments = (args: ReadonlyArray<string>) => {
 };
 
 /**
- * A path as it will be stored, which is as it was named.
+ * A path as an archive stores it: relative to the directory the command ran in, so `cd src && tar
+ * -cf ../a.tar one.txt` stores `one.txt`, and without a leading separator when it lies elsewhere.
  *
- * Relative to the directory the command ran in, so `cd src && tar -cf ../a.tar
- * one.txt` stores `one.txt`, and stripped of its leading separator when it is
- * somewhere else entirely — an archive path is relative by definition, and an
- * absolute one is how an archive escapes the directory it is unpacked into.
- *
- * Not the rule `download --zip` uses — see `archivePath`, which is relative to
- * home — and the two differ for a reason: `download` is driven by buttons in a
- * panel that has no idea where the terminal happens to be, and an archive whose
- * shape depended on that would be a button doing different things on different
- * days.
+ * `download --zip` stores paths relative to home instead (see `archivePath`), because buttons run
+ * it whatever the terminal's directory is.
  */
 const entryName = (cwd: string, path: string): string => {
 	const prefix = cwd.endsWith("/") ? cwd : `${cwd}/`;
@@ -734,11 +608,8 @@ const entryName = (cwd: string, path: string): string => {
 };
 
 /**
- * A path out of an archive, made relative to wherever it is being written.
- *
- * `undefined` when it cannot be — a `..` that would climb out, which is refused
- * rather than clamped, because an archive asking to write above its destination
- * is not one whose intent is worth guessing at.
+ * An archive's path, made relative to where it is written. `undefined` for a `..` that would climb
+ * out, which is refused rather than clamped.
  */
 const containedPath = (path: string): string | undefined => {
 	const segments = path
@@ -757,17 +628,8 @@ const archivePath = (path: string): string => {
 };
 
 /**
- * Every file under a directory, in the order the tree walks them.
- *
- * Depth-first and sorted, so the same folder produces the same ZIP twice
- * running — a diffable archive is worth the `sort`, and the directory listing
- * of a `Map`-backed filesystem is in whatever order things were written.
- *
- * Empty directories are not carried across. A ZIP can hold one, and a bundle
- * layout that produced one would be a bug rather than something to preserve.
- *
- * Exported for its own test: "what does naming a folder actually download" is
- * the question this command's new half exists to answer.
+ * Every file under a directory, depth-first and sorted, so the same folder gives the same ZIP each
+ * time. Empty directories are left out.
  */
 const filesUnder = async (
 	fs: ResolvedCommandContext["fs"],

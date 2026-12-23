@@ -22,9 +22,8 @@ const packageDirs = [
 ];
 
 /**
- * A subpath's page description. `package.json` describes a package, not its
- * exports, so these are the one thing declared here. A subpath missing from
- * this map fails the run rather than rendering without one.
+ * `package.json` describes a package, not its exports. A subpath missing from this map fails the
+ * run.
  */
 const subpathDescriptions = {
 	"@packall/core/node": "The engine's Node layers.",
@@ -59,7 +58,7 @@ const typeFlags =
 
 const printFlags = NodeBuilderFlags.NoTruncation | NodeBuilderFlags.InTypeAlias;
 
-/** YAML, for strings that start with the one character it reserves. */
+/** Quotes a string for YAML, which reserves some leading characters. */
 function quote(text) {
 	return JSON.stringify(text);
 }
@@ -99,8 +98,7 @@ async function generate(api) {
 		}),
 	);
 
-	// Collected in sequence because every package shares one type-checker
-	// session, then written together because the files do not.
+	// Collected in sequence because every package shares one type-checker session.
 	const pages = [];
 
 	for (const pkg of packages) {
@@ -118,10 +116,7 @@ async function generate(api) {
 		for (const subpath of pkg.subpaths) {
 			pages.push({
 				file: path.join(dir, subpath.file),
-				// Titled by the subpath alone — the folder it sits in is the
-				// package, so `@packall/core/node` under `@packall/core` would
-				// say the same thing twice. The import line on the page carries
-				// the full specifier for anybody who arrived by link.
+				// Titled by the subpath alone, because the folder it sits in names the package.
 				content: renderPage(
 					{ title: subpath.slug, description: subpath.description },
 					subpath.specifier,
@@ -141,7 +136,6 @@ async function generate(api) {
 	console.log(`api-reference: wrote ${pages.length} files to configured package next editions`);
 }
 
-/** One package as the pages need it, read from its `package.json`. */
 async function readPackage(dir) {
 	const manifest = JSON.parse(
 		await fs.readFile(path.join(repoRoot, dir, "package.json"), "utf8"),
@@ -174,7 +168,6 @@ async function readPackage(dir) {
 	};
 }
 
-/** Everything one entry point exports, as the page needs it. */
 export function collect(api, projectPath, entry, specifier) {
 	const configFile = path.resolve(repoRoot, projectPath);
 	const snapshot = api.updateSnapshot({ openProjects: [configFile] });
@@ -368,9 +361,8 @@ function aliasName(name, symbol) {
 }
 
 /**
- * A class as its callers meet it: how it is constructed, and what an instance
- * carries. The bare `class Name` a type printer produces says nothing, and for
- * the error classes — which are most of them — the fields are the whole point.
+ * A class as its callers meet it: how it is constructed, and what an instance carries. The type
+ * printer gives only `class Name`.
  */
 function classSignature(checker, symbol, name) {
 	const declaration = symbol.valueDeclaration?.resolve();
@@ -410,9 +402,8 @@ function classSignature(checker, symbol, name) {
 }
 
 /**
- * A service tag is never constructed. Effect gives its key classes a `never`
- * parameter to make that a type error, which is worth exactly nothing to
- * somebody reading what the service offers.
+ * Effect gives its service keys a `never` constructor parameter, so their signature tells a reader
+ * nothing.
  */
 function isTagConstructor(checker, signature) {
 	const parameters = signature.getParameters();
@@ -430,7 +421,6 @@ function isPublicDeclaration(declaration) {
 }
 
 function isPublicMember({ name, declarations }) {
-	// Effect's own machinery is on every class here and belongs to none of them.
 	if (name.startsWith("~") || name.startsWith("__@") || name === "prototype") return false;
 	// A public getter can have a private setter. Synthesized properties may have no declaration.
 	return (
@@ -465,11 +455,8 @@ function signatureText(checker, signature) {
 }
 
 /**
- * Errors are separated from the rest by name.
- *
- * A heuristic, but not a loose one: every failure in these packages is a tagged
- * class whose name ends in `Error`, and a reader looking for what a call can
- * fail with should not have to read past twenty services to find them.
+ * A tagged class whose name ends in `Error` is listed apart from the rest, so a reader can find
+ * what a call can fail with.
  */
 function kindOf(checker, symbol) {
 	if ((symbol.flags & SymbolFlags.Class) !== 0) {
@@ -505,9 +492,8 @@ function stringifyValue(checker, symbol) {
 }
 
 /**
- * The declaration as a reader would write it. A name carrying both a type and a
- * value — which is how every enum-like constant here is declared — gets both
- * lines, because the two are genuinely different things under one name.
+ * The declaration as a reader would write it. A name carrying both a type and a value, as the
+ * enum-like constants do, gets both lines.
  */
 function signatureOf(name, symbol, declared, value) {
 	const lines = [];
@@ -521,11 +507,8 @@ function signatureOf(name, symbol, declared, value) {
 }
 
 /**
- * The types a service class carries alongside it.
- *
- * `Registry.Service` and `Progress.Service` reach the public API through
- * declaration merging rather than through the barrel, so walking the exports
- * would miss the one part of a service anybody implements.
+ * The types a service class carries beside it. `Registry.Service` and `Progress.Service` reach the
+ * public API through declaration merging, so walking the exports would miss them.
  */
 function nestedTypes(checker, symbol, name) {
 	const members = [];
@@ -549,7 +532,7 @@ function nestedTypes(checker, symbol, name) {
 export function renderPage(page, specifier, entries) {
 	const parts = [
 		"---",
-		// Quoted because a package title starts with `@`, which YAML reserves.
+		// A package title starts with `@`, which YAML reserves.
 		`title: ${quote(page.title ?? specifier)}`,
 		`description: ${quote(page.description)}`,
 		"---",
@@ -617,7 +600,6 @@ function renderAdditions(entry, history, since) {
 	return parts;
 }
 
-/** The tags worth surfacing; the rest are notes to whoever maintains the source. */
 function renderTag(tag) {
 	const text = tagText(tag).trim();
 
@@ -633,13 +615,9 @@ function renderTag(tag) {
 }
 
 /**
- * Breaks a long signature across lines.
- *
- * The type printer emits one line however wide the type is, and an intersection
- * of three option objects is well past the width of a code block — so the
- * reference would be accurate and unreadable at the same time. Only the
- * separators between members are broken, at their real nesting depth, so the
- * text is unchanged apart from whitespace.
+ * Breaks a long signature across lines, because the type printer emits one line however wide the
+ * type is. Only the separators between members are broken, at their nesting depth, so nothing but
+ * whitespace changes.
  */
 function wrap(signature) {
 	return signature
@@ -686,8 +664,7 @@ function breakLine(line) {
 		out += character;
 	}
 
-	// The printer puts a space after `{` and before `}`; with a break in their
-	// place those become a blank line and a trailing one.
+	// The printer puts a space after `{` and before `}`, which a break would turn into blank lines.
 	return out
 		.split("\n")
 		.map((part) => part.trimEnd())
@@ -703,12 +680,8 @@ function tagText(tag) {
 }
 
 /**
- * Makes prose safe for MDX without disturbing what it says.
- *
- * TSDoc here is written for a TypeScript reader, so it is full of `<` and `{` —
- * `Effect<A, E, R>`, `{ layer, events }` — and both open a JSX expression in
- * MDX. Escaping happens only outside inline code, because a backslash inside a
- * code span is a backslash rather than an escape.
+ * Makes prose safe for MDX, where the `<` and `{` of `Effect<A, E, R>` or `{ layer, events }` open
+ * an expression. Inline code is left alone, because a backslash there is not an escape.
  */
 function escape(text) {
 	return text

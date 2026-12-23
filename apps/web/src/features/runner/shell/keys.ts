@@ -4,15 +4,9 @@ import { splitKeys } from "./line";
 const ESCAPE = "\u001b";
 
 /**
- * Control characters that have a name of their own.
- *
- * Checked before the Ctrl-letter range below, which most of them fall inside:
- * `\r` is 0x0d, so without this it would arrive as Ctrl-M. Both spellings of
- * backspace are here for the same reason `line.ts` has both.
- *
- * `\r` is `return` and `\n` is `enter` — they are different names for the same
- * key and every prompt accepts either, but they are the names `readline`
- * produces and a table that renames them is a table somebody has to check.
+ * Control characters that have a name of their own. Checked before the Ctrl-letter range, which
+ * would read `\r` as Ctrl-M. `\r` is `return` and `
+ * ` is `enter`, as `readline` names them.
  */
 const nameByControl: ReadonlyMap<string, string> = new Map(
 	Object.entries({
@@ -45,13 +39,12 @@ const nameByFinal: ReadonlyMap<string, string> = new Map(
 		Q: "f2",
 		R: "f3",
 		S: "f4",
-		// Shift-Tab, which says so by being a different sequence rather than by
-		// carrying a modifier.
+		// Shift-Tab is a sequence of its own rather than a modifier.
 		Z: "tab",
 	}),
 );
 
-/** Sequences ending in `~`, which name themselves with a number instead. */
+/** Sequences ending in `~`, which carry a number. */
 const nameByCode: ReadonlyMap<string, string> = new Map(
 	Object.entries({
 		"1": "home",
@@ -84,13 +77,8 @@ type Modifiers = {
 const NONE: Modifiers = { ctrl: false, meta: false, shift: false };
 
 /**
- * A whole chunk of input, as one key each.
- *
- * A run of printable characters is one key to the line editor — pasting a
- * command should repaint once, not once per character — but to a prompt it is
- * what it would have been if typed, because a prompt's answer is assembled a
- * character at a time. So the run is expanded here, by code point rather than
- * by index so that anything outside the basic plane survives.
+ * A whole chunk of input, as one key each. A prompt assembles its answer a character at a time, so
+ * a pasted run is expanded by code point.
  */
 export const decodeKeys = (data: string): ReadonlyArray<TerminalKey> =>
 	splitKeys(data).flatMap((key) =>
@@ -110,16 +98,13 @@ export const decodeKey = (sequence: string): TerminalKey => {
 	const control = nameByControl.get(sequence);
 	if (control !== undefined) return named(control, NONE, printable(sequence));
 
-	// Ctrl-A through Ctrl-Z, once the ones with names of their own are gone.
-	// The letter is the offset from 0x01, which is how the byte was made.
+	// The letter is the offset from 0x01.
 	const code = sequence.codePointAt(0);
 	if (code !== undefined && code >= 1 && code <= 26) {
 		return named(String.fromCodePoint(code + 96), { ...NONE, ctrl: true });
 	}
 
-	// A letter, a digit, or something with no name at all — punctuation, or
-	// anything from a keyboard this table has never heard of. Nameless is not a
-	// failure: `input` carries the character, which is all a prompt wants of it.
+	// A key with no name. `input` carries the character, which is all a prompt needs.
 	return {
 		input: sequence,
 		name: /^[\da-z]$/i.test(sequence) ? sequence.toLowerCase() : "",
@@ -129,13 +114,7 @@ export const decodeKey = (sequence: string): TerminalKey => {
 	};
 };
 
-/**
- * CSI (`\u001b[`), SS3 (`\u001bO`), and Alt.
- *
- * Anything that is not one of the first two is the terminal's way of saying
- * "the next key, with Alt held" — including a lone Escape followed by nothing,
- * which `decodeKey` has already handled by name.
- */
+/** CSI (`\u001b[`), SS3 (`\u001bO`), or the next key with Alt held. */
 const decodeEscape = (sequence: string): TerminalKey => {
 	const introducer = sequence[1];
 	if (introducer !== "[" && introducer !== "O") {
@@ -146,8 +125,7 @@ const decodeEscape = (sequence: string): TerminalKey => {
 	const final = body.at(-1);
 	if (final === undefined) return named("escape", NONE);
 
-	// `\u001b[1;5C` — a code, then the modifier mask. Cursor keys usually arrive
-	// with neither, which is why both halves are optional.
+	// `\u001b[1;5C`: a code, then the modifier mask. Cursor keys usually arrive with neither.
 	const parameters = body.slice(0, -1).split(";");
 	const modifiers = decodeModifiers(parameters[1]);
 
@@ -163,11 +141,7 @@ const decodeEscape = (sequence: string): TerminalKey => {
 };
 
 /**
- * The modifier parameter, which is a bitmask one greater than it looks.
- *
- * `2` is shift, `3` alt, `5` ctrl, `6` ctrl-shift, and so on up to 16 — one
- * number carrying three flags, offset by one so that "no modifier" can be
- * spelled by leaving the parameter out entirely.
+ * The modifier parameter, a bitmask offset by one: `2` is shift, `3` alt, `5` ctrl, `6` ctrl-shift.
  */
 const decodeModifiers = (parameter: string | undefined): Modifiers => {
 	const mask = Number.parseInt(parameter ?? "", 10) - 1;
@@ -185,11 +159,8 @@ const named = (name: string, modifiers: Modifiers, input?: string | undefined): 
 });
 
 /**
- * The character a key typed, if it typed one.
- *
- * Only for keys that put something on the screen, which is why Return and
- * Backspace have none: prompts that take text append `input` verbatim, so a
- * named key carrying its own bytes would type them into the answer.
+ * The character a key typed, if any. Text prompts append `input` verbatim, so Return and Backspace
+ * have none.
  */
 const printable = (sequence: string): string | undefined =>
 	sequence >= " " && sequence !== "\u007f" ? sequence : undefined;

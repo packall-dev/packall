@@ -11,10 +11,9 @@ export function AnalyticsScript() {
 	const { websiteId, tag, scriptSrc } = analyticsConfig;
 	if (!analyticsConfig.enabled || !websiteId) return null;
 
-	// Rendered in the document rather than returned from a route's `head`,
-	// which replaced the element on every navigation. Each replacement ran the
-	// tracker again, and each copy counted every page view after it. `async` is
-	// what makes React keep one copy of a script and never re-run it.
+	// Rendered in the document rather than returned from a route's `head`, which replaces the
+	// element on every navigation, runs the tracker again and counts each page view more than once.
+	// `async` makes React keep one copy and never re-run it.
 	return (
 		<script
 			async

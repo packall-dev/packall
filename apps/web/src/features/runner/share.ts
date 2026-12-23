@@ -64,19 +64,11 @@ const isSharedByFlag = {
 } as const satisfies Record<FlagKey, boolean>;
 
 /**
- * Where a flag means something else once it is in a link, said on the flag.
- *
- * It lives here rather than beside the control that shows it, because it is a
- * fact about sharing rather than about the control, and this is where sharing
- * is decided. The marker on the flag is the only place it is said.
- *
- * Keyed by the descriptor's own `name`, so a rename carries the caveat with it
- * rather than orphaning it.
+ * Where a flag means something else once it is in a link, shown as a marker on the flag. Keyed by
+ * the descriptor's `name`, so a rename carries the caveat with it.
  */
 const caveatByFlag = {
-	// The file flags. A shared link is a command, and a command names its
-	// inputs — so the path travels and the file does not, rather than the flag
-	// being dropped and the link quietly running something else.
+	// A shared link carries the path and not the file.
 	[descriptors.specFile.name]:
 		"A shared link carries these paths, not the files. Whoever opens it needs files of the " +
 		"same names, or the run reports them missing.",
@@ -92,32 +84,19 @@ const caveatByFlag = {
 		"When this names a file rather than a mode, a shared link carries the path and not the " +
 		"file.",
 
-	// The flags withheld, and the only ones whose reason is about what a link
-	// should contain rather than whether it would work.
 	[descriptors.registry.name]: "Not carried in shared links.",
 	[descriptors.registryFallback.name]: "Not carried in shared links.",
 } as const satisfies Record<string, string>;
 
-/** The same list, keyed by a plain string, which is what a descriptor name is. */
+/** The same list, keyed by a plain string. */
 export const caveatByName: ReadonlyMap<string, string> = new Map(Object.entries(caveatByFlag));
 
-/**
- * A value that is already what an empty command line would produce.
- *
- * The same rule the command block follows: a link carrying thirty parameters at
- * their defaults hides the two that were chosen, and the reason to put the
- * flags in the URL at all is that somebody can read them.
- */
+/** A link leaves out parameters at their default, so it shows only what was chosen. */
 const isDefault = (key: FlagKey, value: FlagValue): boolean =>
 	Array.isArray(value) ? value.length === 0 : value === defaultValues[key];
 
-/*
- * Writing.
- *
- * Hand-written rather than the schemas' encode side, for one reason: a boolean
- * chooses between two *parameter names* — `?dry-run` and `?no-optional` — and a
- * schema over a value has no say in what that value is called.
- */
+/* Hand-written rather than the schemas' encode side, because a boolean chooses between two
+   parameter names, `?dry-run` and `?no-optional`. */
 
 type Parameter = { readonly name: string; readonly value: string | ReadonlyArray<string> };
 
@@ -137,8 +116,7 @@ const parameterFor = (descriptor: FlagDescriptor, value: FlagValue): Parameter |
 		return { name: descriptor.name, value: items.length === 1 ? first : items };
 	}
 
-	// A boolean is its own name, in the two spellings a command line has: the
-	// flag, or its negation. Never `=true`, which is a thing nobody types.
+	// A boolean is its own name: the flag, or its negation.
 	if (typeof value === "boolean") {
 		return { name: value ? descriptor.name : `no-${descriptor.name}`, value: "" };
 	}
@@ -148,7 +126,6 @@ const parameterFor = (descriptor: FlagDescriptor, value: FlagValue): Parameter |
 	return { name: descriptor.name, value: String(value) };
 };
 
-/** The parameters a command composes to. */
 export const toSearch = (state: CommandState): SearchValues => {
 	const search: Record<string, string | ReadonlyArray<string>> = {};
 
@@ -170,24 +147,13 @@ export const toSearch = (state: CommandState): SearchValues => {
 	return search;
 };
 
-/** The query string a command composes to, including the `?`. */
 export const toSearchString = (state: CommandState): string => toQueryString(toSearch(state));
 
-/*
- * Reading.
- *
- * One schema per kind of flag, so "does this parameter mean anything" is asked
- * of the same declaration that says what the flag accepts, rather than of a
- * ladder of `typeof` checks written a second time.
- */
+/* One schema for each kind of flag, taken from the declaration that says what the flag accepts. */
 
 /**
- * A command line's whole vocabulary for a boolean.
- *
- * The name alone is the flag — `?dry-run`, exactly as a shell spells it — and
- * `true` and `false` are admitted because a URL is edited by hand and they are
- * the obvious things to reach for. Everything else is not a boolean, and a
- * parameter that is not a boolean is not this flag.
+ * The name alone is the flag, `?dry-run`, as a shell spells it. `true` and `false` are accepted
+ * because a URL can be edited by hand. Any other value leaves the parameter out.
  */
 const BooleanText = Schema.Literals(["", "true", "false"]).pipe(
 	Schema.decodeTo(Schema.Boolean, {
@@ -199,7 +165,7 @@ const BooleanText = Schema.Literals(["", "true", "false"]).pipe(
 /** Use the same string decoder as the CLI integer flags. */
 const IntegerText = Schema.toCodecStringTree(Schema.Int);
 
-/** Anything a text flag would take, which is anything that is not nothing. */
+/** Any nonempty text. */
 const Text = Schema.String.check(Schema.isMinLength(1));
 
 type Reader = (raw: ReadonlyArray<string>) => FlagValue | undefined;
@@ -219,7 +185,6 @@ const readEach: Reader = (raw) => {
 	return present.length === 0 ? undefined : present;
 };
 
-/** The schema the flag's own declaration implies. */
 const readerFor = (descriptor: FlagDescriptor): Reader => {
 	switch (descriptor.type._tag) {
 		case "Boolean":
@@ -244,11 +209,8 @@ type Target = {
 };
 
 /**
- * Every parameter this page answers to.
- *
- * Built from the allow-list, so a withheld flag is not merely unwritten — it is
- * unreadable too, and a link with `?registry=…` hand-added to it carries
- * nothing.
+ * Every parameter this page answers to. Built from the allow-list, so a link with `?registry=…`
+ * added by hand carries nothing.
  */
 const targetByParameter: ReadonlyMap<string, Target> = new Map(
 	flagEntries.flatMap(([key, descriptor]): ReadonlyArray<[string, Target]> => {
@@ -319,17 +281,9 @@ export const isStaleAddress = (
 ): boolean => /^\/run(?:\/|$)/.test(location.pathname) && location.searchStr !== search;
 
 /**
- * `validateSearch`, as the route wants it.
- *
- * A link is validated by being *understood*: read it as a command, then write
- * that command back out. What survives is exactly what the flags accept, in one
- * spelling — so a parameter naming no flag, or carrying something its flag
- * cannot mean, is gone before any of the page sees it, and the address bar is
- * corrected rather than left displaying a command that is not running.
- *
- * Total, and deliberately so. There is no failing state for a URL: somebody
- * typed something, and the answer to the half of it that made sense is the
- * command they get.
+ * Reads a link as a command and writes that command back out. A parameter that names no flag, or a
+ * value its flag does not accept, is dropped before the page sees it, and the address bar is
+ * corrected. It never fails.
  */
 export const validateSearch = (search: Record<string, unknown>): SearchValues =>
 	toSearch(fromSearch(toSearchValues(search)));

@@ -24,12 +24,6 @@ export function Artifacts() {
 	);
 }
 
-/**
- * A command over some artifacts, quoted for the shell that will parse it.
- *
- * One command taking several paths rather than several commands, because that
- * is what the shell already does and it is what somebody would type.
- */
 const commandOver = (command: string, artifacts: ReadonlyArray<Artifact>): string =>
 	[command, ...artifacts.map((artifact) => quoteArgument(artifact.path))].join(" ");
 
@@ -49,16 +43,8 @@ export const downloadCommandOver = (
 };
 
 /**
- * One row of the tree, downloaded.
- *
- * A file leaves as itself. **A folder leaves as one ZIP named after it**, which
- * is the only thing a browser can be handed: it saves files, and a folder is
- * not one. Naming the archive for the folder rather than asking is what makes
- * this a single click — and `download --zip bundles ~/bundles` is a line
- * somebody can read afterwards and type again.
- *
- * Exported for its own test: the shape of the command is the contract between
- * this panel and the shell, and it is worth pinning without a browser.
+ * A file downloads as itself, and a folder as one ZIP named after it, because a browser saves only
+ * files.
  */
 export const downloadCommandFor = (node: ArtifactNode): string => {
 	const path = quoteArgument(resolveFromHome(node.path));
@@ -69,17 +55,8 @@ export const downloadCommandFor = (node: ArtifactNode): string => {
 };
 
 /**
- * The list, cleared.
- *
- * The same command the tree's own folder rows compose to, over everything at
- * once: the top-level entries, taken recursively. That is one short line — `rm
- * -r bundles notes.tgz` — rather than a `rm` carrying fifty-seven paths, and it
- * is what somebody would have typed.
- *
- * **Except under a filter, where the files are named one by one.** The button
- * says "Clear the 3 shown" and has to remove three; `rm -r bundles` would
- * remove the fifty-four it is not offering to. Brevity is worth having when the
- * two answers agree and worth nothing when they do not.
+ * Removes the top-level entries recursively, `rm -r bundles notes.tgz`. Under a filter it names the
+ * files one by one, because removing a folder would take files the filter hides.
  */
 export const clearCommandFor = (
 	artifacts: ReadonlyArray<Artifact>,
@@ -94,27 +71,8 @@ export const clearCommandFor = (
 };
 
 /**
- * One row of the tree, deleted.
- *
- * **A folder goes as a folder.** `rm -r bundles` is the command somebody would
- * type, and it stays one line however many tarballs are under it — where naming
- * them individually is a `rm` with fifty arguments on it, which is a worse
- * thing to read in the terminal and a worse thing to have typed.
- *
- * **Except at a root, which is not a folder anybody meant.** The tree draws
- * paths as you would type them from the prompt, so home is not a row at all —
- * but `--out /tmp/bundles` still hangs off `/tmp`, and deleting that row has to
- * mean the things *in* it. `rm -r /tmp` is a directory this page does not own;
- * `rm -r ~` was the same mistake, and took the attached files, the manifest the
- * shell boots with and the home directory with it. Either is still a line
- * anybody can type at the prompt beside the panel, which is a different thing
- * from a button meaning it.
- *
- * `-r` on the root's entries because some of them are directories and the flag
- * costs nothing on the ones that are not.
- *
- * Exported for its own test: this is the one thing the panel does that cannot
- * be taken back.
+ * A folder goes as `rm -r bundles`. At a root it removes only the entries shown in it, because `rm
+ * -r /tmp` or `rm -r ~` would remove more than the runs wrote.
  */
 export const removeCommandFor = (node: ArtifactNode, shown: ReadonlyArray<string>): string => {
 	if (!node.isFolder) return `rm ${quoteArgument(resolveFromHome(node.path))}`;
@@ -124,13 +82,6 @@ export const removeCommandFor = (node: ArtifactNode, shown: ReadonlyArray<string
 	return ["rm", "-r", ...targets.map((path) => quoteArgument(resolveFromHome(path)))].join(" ");
 };
 
-/**
- * One row of the tree, renamed.
- *
- * `mv`, which was in this shell before the tree was, so the button and the
- * prompt are two ways of asking for one thing. The destination arrives from the
- * tree as a whole path rather than a name — the row edits its last segment and
- * the tree rebuilds the rest — so nothing here has to know where the file was.
- */
+/** Renames with `mv`. The tree passes the destination as a whole path. */
 export const renameCommandFor = (node: ArtifactNode, to: string): string =>
 	`mv ${quoteArgument(resolveFromHome(node.path))} ${quoteArgument(resolveFromHome(to))}`;

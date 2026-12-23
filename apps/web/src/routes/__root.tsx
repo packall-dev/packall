@@ -56,8 +56,7 @@ function RootDocument(props: PropsWithChildren) {
 	);
 
 	return (
-		// `suppressHydrationWarning` because the theme is applied to <html> before
-		// React hydrates, which is the only way to avoid a flash of the wrong one.
+		// The theme is applied to <html> before React hydrates, to avoid a flash of the wrong one.
 		<html suppressHydrationWarning lang={"en"}>
 			<head>
 				<HeadContent />
@@ -65,12 +64,8 @@ function RootDocument(props: PropsWithChildren) {
 			</head>
 			<body className={"flex min-h-screen flex-col"}>
 				<TooltipProvider>
-					{/*
-					 * Search runs in the browser against an index fetched once,
-					 * rather than against a route that has to be running. The
-					 * pages are static; the search box should not be the one
-					 * thing on the site that needs a server.
-					 */}
+					{/* The pages are static, so search runs in the browser against an index
+					    fetched once and needs no server. */}
 					<RootProvider
 						search={{
 							SearchDialog: DocsSearchDialog,

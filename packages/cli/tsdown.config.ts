@@ -26,8 +26,8 @@ export default defineConfig({
 		devExports,
 		legacy: true,
 		bin: { packall: "./src/node/bins/packall.ts" },
-		// `./bin` is `packall` under the name it was first published as. An entry
-		// file runs its command when loaded, so no subpath re-exports it.
+		// `./bin` is an older name for `packall`. An entry file runs its command when loaded, so no
+		// subpath re-exports it.
 		customExports: (exports) => ({
 			...exports,
 			"./bin": exports["./bin/packall"],

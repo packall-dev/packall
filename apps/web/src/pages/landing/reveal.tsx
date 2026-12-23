@@ -5,9 +5,9 @@ import { cn } from "@/ui/lib/utils";
 
 type Props = {
 	className?: string;
-	/** Milliseconds behind the element that triggered with it, for a stagger. */
+	/** The delay after its trigger, for staggering neighbours. */
 	delayMs?: number;
-	/** The heavier arrival — more distance, and blur as well as opacity. */
+	/** Travels further and starts blurred. */
 	isFar?: boolean;
 };
 
@@ -30,8 +30,7 @@ export function Reveal(props: PropsWithChildren<Props>) {
 					observer.unobserve(entry.target);
 				}
 			},
-			// A tenth of the viewport of lead-in, so a section has visibly
-			// arrived by the time it is somewhere anybody is reading.
+			// A tenth of the viewport of lead-in, so a section has arrived before anybody reads it.
 			{ rootMargin: "0px 0px -10% 0px", threshold: 0 },
 		);
 
@@ -46,8 +45,7 @@ export function Reveal(props: PropsWithChildren<Props>) {
 		<div
 			ref={ref}
 			className={cn("reveal", isFar && "reveal-far", className)}
-			// Hidden from the server render onward. `.reveal` in `app.css` lists what
-			// undoes it, including the `<noscript>` block the landing page carries.
+			// Hidden in the server render too. `.reveal` in `app.css` lists what undoes it.
 			data-revealed={"false"}
 			style={{ transitionDelay: `${String(delayMs)}ms` }}
 		>

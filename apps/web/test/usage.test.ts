@@ -1,10 +1,7 @@
 /**
- * What a run in the runner is counted as.
- *
- * The event is an allow-list: the command's name, an outcome, a failure reason,
- * an input kind and a layout, each from a fixed vocabulary. The cases that matter most say what
- * never reaches the event: a value typed after `--layout` that is not a
- * layout, the path given to `--file`, and a failure that names no kind.
+ * The event is an allow-list: the command's name, an outcome, a failure reason, an input kind and a
+ * layout, each from a fixed vocabulary. Nothing the user typed outside it may reach the event, such
+ * as an unknown `--layout` value or the path given to `--file`.
  */
 import { Bash } from "just-bash/browser";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -146,7 +143,6 @@ describe("runEvent", () => {
 
 const HOME = "/home/user";
 
-/** A shell with the runner's commands, and the events it counts. */
 const countingShell = (write: (text: string) => void = () => {}) => {
 	const events: Array<string> = [];
 	const programs: Array<unknown> = [];
@@ -208,7 +204,6 @@ describe("a run, as counted", () => {
 
 	it("counts a run that reached packall, even one that failed", async () => {
 		const shell = countingShell();
-		// No specs: the handler runs and says there is nothing to bundle.
 		const result = await shell.run("packall --dry-run");
 
 		expect(result.exitCode).not.toBe(0);

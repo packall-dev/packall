@@ -8,13 +8,10 @@ import type { AttachedFile } from "./shell/session";
 type Props = {
 	/** The flag's name, for the modes as a group and the attach button. */
 	label: string;
-	/** The value the flag currently carries — a filename once one is attached. */
+	/** A filename once a file is attached. */
 	value: string | undefined;
 	isDisabled: boolean;
-	/**
-	 * Modes offered alongside attaching, for `--lockfile`, which takes a mode or
-	 * a path. One control rather than two, so there is no question of which wins.
-	 */
+	/** Modes offered alongside attaching, for `--lockfile`, which takes a mode or a path. */
 	modes?: ReadonlyArray<string> | undefined;
 	onChange: (value: string | undefined, file: AttachedFile | undefined) => void;
 };
@@ -62,18 +59,16 @@ export function FileControl(props: Props) {
 					const file = event.target.files?.[0];
 					if (file === undefined) return;
 
-					// Read in the page. There is no upload, and no request is made.
+					// Read in the page, without an upload or a request.
 					void readAttachment(file).then((attachment) =>
 						onChange(attachment.path, attachment),
 					);
 				}}
 			/>
 
-			{/*
-			 * Outside the `ToggleGroup`: a segment picks a value, and this opens a
-			 * dialog that may be cancelled. Attaching is what empties the group's
-			 * selection, which is why its `value` is `[]` while a file is attached.
-			 */}
+			{/* Outside the `ToggleGroup`, because it opens a dialog that may be cancelled
+			    rather than picking a value. The group's `value` is `[]` while a file is
+			    attached. */}
 			<Button
 				data-jump-target
 				className={

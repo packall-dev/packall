@@ -11,40 +11,24 @@ import { SectionLabel } from "./chrome";
 import type { Artifact, ArtifactStore } from "./shell/artifacts";
 
 /**
- * How many rows are shown before the tree scrolls.
- *
- * Enough that an ordinary run is entirely visible — a handful of specs, or one
- * archive under `--layout single` — and few enough that a `--file package.json`
- * run does not push the terminal off the screen. Rows rather than pixels
- * because the tree measures its own row height from its density — and rows are
- * what a person is counting when they decide whether the list is too long,
- * which is not the same as artifacts: the directories between them are rows
- * too.
+ * How many rows are shown before the tree scrolls: enough for an ordinary run, and few enough that
+ * a `--file package.json` run leaves the terminal on screen. Directories count as rows.
  */
 const VISIBLE_ROWS = 10;
 
 type Props = {
 	store: ArtifactStore;
-	/** Runs `download [--zip <name>] <path>…`, which is also how you would do it by hand. */
+	/** Runs `download [--zip <name>] <path>…`. */
 	onDownloadAll: (artifacts: ReadonlyArray<Artifact>, archiveName: string) => void;
-	/** Runs `download`, `mv` or `rm` over one row of the tree — a file or a folder. */
+	/** Runs `download`, `mv` or `rm` over one row of the tree. */
 	onNodeDownload: (node: ArtifactNode) => void;
 	onNodeRename: (node: ArtifactNode, to: string) => void;
 	/**
-	 * Deleting a row, which needs the rest of the tree to compose.
-	 *
-	 * The root row means "everything under here", and only the paths the tree
-	 * is showing say what that is — so they travel with the node rather than
-	 * being looked up again from the store, where the filter would be gone.
+	 * `shown` holds the paths the tree is showing, because deleting the root row means everything
+	 * shown and the store does not know the filter.
 	 */
 	onNodeDelete: (node: ArtifactNode, shown: ReadonlyArray<string>) => void;
-	/**
-	 * Clears the list. The files go, and the list follows because they did.
-	 *
-	 * `isFiltered` because the two cases are different commands: everything can
-	 * go as the handful of folders it lives in, and a filtered subset has to be
-	 * named file by file — the button says "the 3 shown", so it removes three.
-	 */
+	/** A filtered list is removed file by file, and an unfiltered one by its top-level folders. */
 	onDelete: (artifacts: ReadonlyArray<Artifact>, isFiltered: boolean) => void;
 };
 
@@ -57,9 +41,7 @@ export function ArtifactPanel(props: Props) {
 
 	const shown = useMemo(() => matching(artifacts, query), [artifacts, query]);
 
-	// What the tree is built from. Memoised on `shown` rather than assembled in
-	// the JSX, because a new array every render is a tree rebuilt every render
-	// — and a rebuilt tree forgets which folders you had collapsed.
+	// Memoised because a new array rebuilds the tree, which forgets which folders are collapsed.
 	const files = useMemo(
 		() =>
 			shown.map((artifact) => ({
@@ -71,15 +53,10 @@ export function ArtifactPanel(props: Props) {
 
 	const isFiltered = shown.length !== artifacts.length;
 
-	// Empty is a state this shows rather than one it disappears for. The column
-	// is a fixed set of regions — packages, command, flags, artifacts, actions —
-	// and a region that comes and goes moves everything under it at the moment a
-	// run finishes, which is the moment somebody is reading it.
+	// The region stays when it is empty, so nothing under it moves when a run finishes.
 	const isEmpty = artifacts.length === 0;
 
-	// Each button's name and its tooltip are the same words, because an icon with
-	// none on it has to say what it does somewhere. `Download all` is what the
-	// actions bar called this until it moved up here to sit with the artifacts.
+	// Also the button's tooltip.
 	const downloadAll =
 		archiveName.trim().length > 0
 			? `Download ${isFiltered ? "shown" : "all"} as ${archiveName.trim()}`
@@ -90,45 +67,21 @@ export function ArtifactPanel(props: Props) {
 
 	return (
 		<section>
-			{/*
-			 * The same label every other region in the rail wears, rather than a
-			 * bar across the top of a box of its own. The count and the actions
-			 * ride the rule — that is what `trailing` is for — so this reads as
-			 * one more section of the column instead of a table dropped into it.
-			 *
-			 * Both act on what is *shown*, which is the list you are looking at.
-			 * Filtering to three of twenty-eight and then acting on all
-			 * twenty-eight would be a button doing something other than what the
-			 * screen said it would — and for `clear` that is twenty-five files
-			 * nobody asked about.
-			 */}
+			{/* The count and the actions cover what is shown, so a filtered list never clears
+			    files it does not show. */}
 			<SectionLabel
 				icon={Archive}
 				trailing={
 					<>
-						{/*
-						 * The bare number, because the word beside it says what is
-						 * being counted and `58 produced` then spends a third of the
-						 * rule saying it again. `12 of 58` keeps its words: that one
-						 * is two numbers, and two numbers side by side need to say
-						 * which is which.
-						 */}
+						{/* `12 of 58` keeps its words, because two numbers need to say which is
+						    which. */}
 						<span className={"mr-2 font-mono text-xs text-terminal-dim last:mr-0"}>
 							{isFiltered
 								? `${String(shown.length)} of ${String(artifacts.length)}`
 								: String(artifacts.length)}
 						</span>
-						{/*
-						 * The pair every row's menu carries, over all the rows at
-						 * once. Icons rather than `download all` and `clear`,
-						 * because the rule is twenty rem wide with a count already
-						 * sitting on it — one worded button fits beside that, two do
-						 * not.
-						 *
-						 * Download appears at two artifacts. Below that the row's own
-						 * menu is already the whole list, and a second button for
-						 * "all" of one thing is the same button twice.
-						 */}
+						{/* Icons, because the rule has no room for two worded buttons. Below
+						    two artifacts the row's own menu already does this. */}
 						{shown.length < 2 ? null : (
 							<Button
 								aria-label={downloadAll}
@@ -177,12 +130,7 @@ export function ArtifactPanel(props: Props) {
 				</div>
 			)}
 
-			{/*
-			 * Two different nothings, and they need different sentences. Nothing
-			 * has run yet, or the filter matched none of what did — telling
-			 * somebody their search found nothing when they have not searched is
-			 * how an empty state reads as a fault.
-			 */}
+			{/* Nothing has run yet, or the filter matched nothing. */}
 			{shown.length !== 0 ? null : (
 				<p className={"mt-3 text-xs text-pretty text-terminal-dim"}>
 					{isEmpty
@@ -210,21 +158,9 @@ export function ArtifactPanel(props: Props) {
 }
 
 /**
- * Matches on the path as the row shows it, which is not the same as the path.
- *
- * Matching the real one looks more thorough and is worse: every artifact under
- * home begins `/home/user/`, so `use`, `home` and `user` each match all of
- * them — a filter that appears not to work, on text that is not on the screen.
- * What you can see is what you can search, and a path outside home is shown in
- * full, so nothing becomes unfindable by this.
- *
- * The whole path rather than the row's own name, even though the tree now shows
- * the two separately: `react` is a directory in the tree and a substring of
- * every file under it, and a filter that dropped the parents would answer
- * `react` with nothing at all.
- *
- * Case-insensitive: these are file names, and nobody hunting for one is
- * thinking about case.
+ * Matches the path as the row shows it, ignoring case. The real path of every artifact begins
+ * `/home/user/`, so `use` or `home` would match them all. The whole path is matched, not only the
+ * name, so `react` still finds the files in a `react` directory.
  */
 const matching = (artifacts: ReadonlyArray<Artifact>, query: string): ReadonlyArray<Artifact> => {
 	const needle = query.trim().toLowerCase();

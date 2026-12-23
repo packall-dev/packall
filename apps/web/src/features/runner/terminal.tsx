@@ -12,11 +12,8 @@ import { exitStep } from "./terminal-exit";
 const armedHint = "Press Tab or Shift+Tab to leave the terminal.";
 
 /**
- * A command the page asked the terminal to run. A new object runs it again.
- *
- * A line rather than an argument array, because the shell parses lines and
- * because it is the same string the command block displays — so what runs is
- * demonstrably what was shown, rather than two renderings of one intent.
+ * A command the page asked the terminal to run. A new object runs it again. A line rather than an
+ * argument array, so what runs is the string the command block shows.
  */
 export type RunRequest = {
 	readonly line: string;
@@ -24,10 +21,10 @@ export type RunRequest = {
 
 type Props = {
 	request?: RunRequest | undefined;
-	/** Files to place in the shell, read in the page and never sent anywhere. */
+	/** Files to place in the shell, read in the page and never sent. */
 	files?: ReadonlyArray<AttachedFile> | undefined;
 	artifacts: ArtifactStore;
-	/** Height of the screen, as a Tailwind class. */
+	/** The screen's height, as a Tailwind class. */
 	className?: string | undefined;
 };
 
@@ -45,26 +42,20 @@ export function CommandTerminal(props: Props) {
 
 	useRowAlignedHeight(ref, isReady);
 
-	// `columns` and `rows` below read the terminal through a ref, and listing
-	// those reads as dependencies is the cached width this exists to avoid.
-	// Scoped to this one effect: `disable-next-line` does not suppress this rule
-	// (oxlint 1.77), so a block is the narrowest form available.
+	// `columns` and `rows` read the terminal through a ref, and listing them as dependencies would
+	// cache the width. `disable-next-line` does not suppress this rule in oxlint 1.77, so the block
+	// covers this one effect.
 	/* oxlint-disable react-hooks/exhaustive-deps */
 	useEffect(() => {
 		if (!isReady) return;
 
 		const session = createSession({
 			write,
-			// Asked of the terminal at the moment a command starts, not cached
-			// from an `onResize` callback. The progress renderer pads its line to
-			// exactly this many columns, so being four too high — which is what a
-			// default of 80 is on a 76-column screen — makes every frame wrap, and
-			// the `[2K` repaint then only clears the second half of it. The
-			// symptom is a progress line that stair-steps down the screen, which
-			// reads as a broken renderer rather than a wrong number.
+			// Read when a command starts, not cached from `onResize`. The progress renderer pads
+			// its line to this many columns, so a number that is too high wraps every frame, and
+			// the `[2K` repaint then clears only half of it.
 			columns: () => ref.current?.instance?.cols ?? DEFAULT_COLUMNS,
-			// Asked at the same moment and for a related reason: a prompt draws
-			// several rows and erases them again by counting.
+			// A prompt erases its rows by counting them.
 			rows: () => ref.current?.instance?.rows ?? DEFAULT_ROWS,
 			artifacts,
 			onDownload: saveToDisk,
@@ -81,9 +72,7 @@ export function CommandTerminal(props: Props) {
 	}, [isReady, write, artifacts]);
 	/* oxlint-enable react-hooks/exhaustive-deps */
 
-	// Attaching is a write into the shell's filesystem rather than a prop the
-	// run reads, so the file is there for anything typed afterwards — including
-	// a command that has nothing to do with the control it came from.
+	// Attaching writes into the shell's filesystem, so any later command can read the file.
 	useEffect(() => {
 		if (files === undefined) return;
 
@@ -117,20 +106,18 @@ export function CommandTerminal(props: Props) {
 	}
 
 	return (
-		// `autoResize` derives columns and rows from the element, so the element
-		// needs a size of its own — left to grow with its content it reports a row
-		// count taken from the output it has already printed, and then grows again.
+		// `autoResize` derives columns and rows from the element, so the element needs a height of
+		// its own. Growing with its content, it would count the rows it had already printed and
+		// grow again.
 		//
-		// `scrollbar-gutter-stable`: a scrollbar appearing mid-run is two columns
-		// at this font, and the progress line fills `columns - 1`, so every frame
-		// after it wrapped and stair-stepped down the screen.
+		// `scrollbar-gutter-stable`, because a scrollbar appearing during a run takes two columns,
+		// and every later progress frame would wrap.
 		//
-		// No `onClick`. `wterm` focuses on click only when the selection is
-		// collapsed, and focusing unconditionally clears a drag across the output —
-		// so copying an error out of the terminal would stop working.
+		// No `onClick`: `wterm` focuses on click only when the selection is collapsed, and focusing
+		// always would clear a selection somebody wants to copy.
 		//
-		// Keep `className` constant. `wterm` adds its own classes to this element,
-		// and a new value would make React remove them.
+		// Keep `className` constant. `wterm` adds its own classes to this element, and a new value
+		// would make React remove them.
 		<>
 			<Terminal
 				ref={ref}
@@ -160,32 +147,11 @@ export function CommandTerminal(props: Props) {
 /**
  * Keeps the visible area a whole number of rows tall.
  *
- * This is one rounding error, and fixing it fixes two visible bugs — which is
- * why there is no scroll handling in this file at all.
+ * `wterm` follows its output by pinning to `floor(maxScroll / rowHeight) * rowHeight`, so a partial
+ * row leaves the pin short of the bottom. Each keystroke then moves the view by that remainder, and
+ * at 5px or more `wterm` concludes that the reader has scrolled away and stops following.
  *
- * `wterm` follows its own output by pinning to
- * `floor(maxScroll / rowHeight) * rowHeight`, and `maxScroll` reduces to
- * `contentHeight - visibleHeight`. So when the visible height is not a whole
- * number of rows, that pin lands `maxScroll % rowHeight` pixels above the
- * bottom — and with `wterm`'s own 12px padding, that remainder was 7px:
- *
- * - **The screen shook while typing.** Every keystroke is a write, every write
- *   re-pins, and each re-pin moved the view by those 7px.
- * - **It stopped following after the first burst.** `wterm` asks
- *   `maxScroll - scrollTop < 5` to decide whether it is still at the bottom,
- *   and its own pin had just left a 7px gap. So the next write concluded the
- *   reader had scrolled away, and it never followed again. Measured: three
- *   identical bursts left gaps of 7px, 1367px, 1367px.
- *
- * With the remainder at zero the pin is exact, the gap is zero, and both go
- * away — `wterm`'s scrolling is correct, including the part that leaves you
- * alone when you have scrolled up to read something.
- *
- * Computed rather than hard-coded: the remainder depends on the row height,
- * which depends on the font and the browser's zoom, so a constant that divides
- * evenly today stops dividing evenly the moment somebody presses Ctrl-+. This
- * asks the rows how tall they actually are, and asks again when the box
- * changes size.
+ * Measured rather than fixed, because the row height depends on the font and the browser's zoom.
  */
 const useRowAlignedHeight = (
 	ref: { current: { instance: WTermLike | null } | null },
@@ -201,8 +167,7 @@ const useRowAlignedHeight = (
 			const rowHeight = element.querySelector(".term-row")?.getBoundingClientRect().height;
 			if (rowHeight === undefined || rowHeight <= 0) return;
 
-			// Measured against the border box, which the padding sits inside, so
-			// this converges rather than chasing its own last answer.
+			// Measured against the border box, which the padding sits inside, so this converges.
 			const visible = element.clientHeight;
 			const whole = Math.floor(visible / rowHeight) * rowHeight;
 
@@ -218,20 +183,15 @@ const useRowAlignedHeight = (
 	}, [ref, isReady]);
 };
 
-/** Only what the pin reads, so this does not depend on `wterm`'s whole surface. */
+/** Only the parts of `wterm` this file reads. */
 type WTermLike = {
 	readonly element: HTMLElement;
 	readonly rows: number;
 };
 
 /**
- * The only way out of the page.
- *
- * An object URL over a blob, revoked immediately — the anchor has already been
- * clicked by then, and the browser holds its own reference for the length of
- * the download. Leaving it alive would pin the bundle's bytes in memory for as
- * long as the tab is open, which for a few hundred megabytes of tarball is not
- * a rounding error.
+ * Saves through an object URL over a blob, revoked at once. The browser keeps its own reference for
+ * the download, and leaving the URL alive would hold the bundle in memory while the tab is open.
  */
 const saveToDisk = (path: string, bytes: Uint8Array) => {
 	// The filesystem returns an ArrayBuffer in the browser. Keep the SharedArrayBuffer

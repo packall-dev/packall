@@ -1,16 +1,9 @@
 /**
- * What the panel still shows after a command it did not issue.
+ * The artifact list comes from the filesystem, so it has to agree with `ls` after any command,
+ * including one typed in the terminal.
  *
- * The list is derived from the filesystem rather than edited by the buttons, so
- * every one of these is really the same question asked of a different command:
- * after `rm`, after `mv`, after a directory was renamed out from over a bundle,
- * does the panel agree with `ls`?
- *
- * Renaming is the case that is new and the one worth the setup. A path-keyed
- * list loses a bundle the moment anybody moves it, and "the download button
- * vanished because I tidied up" is indistinguishable from a bug. The in-memory
- * filesystem hands out a stable token per file, `mv` does not change it, and
- * following it is the whole of what makes the tree's rename honest.
+ * A list keyed by path would lose a bundle when somebody moves it. The in-memory filesystem gives
+ * each file a stable token that `mv` keeps, and the list follows that.
  */
 import { Bash } from "just-bash/browser";
 import { describe, expect, it } from "vitest";
@@ -26,7 +19,6 @@ const shellWith = (files: Record<string, string>) =>
 
 const run = (bash: Bash, line: string) => bash.exec(line, { cwd: HOME, env: { PWD: HOME } });
 
-/** An artifact per path, carrying whatever the filesystem calls that file. */
 const storeOver = async (bash: Bash, paths: ReadonlyArray<string>): Promise<ArtifactStore> => {
 	const store = createArtifactStore();
 
@@ -71,8 +63,7 @@ describe("reconcileArtifacts", () => {
 		expect(paths(store)).toEqual([`${HOME}/offline.tgz`]);
 	});
 
-	// The tree renames folders as well as files, and a folder rename moves
-	// every artifact under it without touching any of them.
+	// Renaming a folder moves every artifact under it without touching any of them.
 	it("follows a file whose directory was renamed", async () => {
 		const bash = shellWith({ [`${HOME}/bundles/react/react.tgz`]: "react" });
 		const store = await storeOver(bash, [`${HOME}/bundles/react/react.tgz`]);
@@ -97,9 +88,7 @@ describe("reconcileArtifacts", () => {
 		});
 	});
 
-	// A copy is two files, and only one of them is the artifact. Following the
-	// identity rather than the name is what keeps the panel pointed at the one
-	// the run actually wrote.
+	// A copy is two files, and only the one the run wrote is the artifact.
 	it("does not follow a copy", async () => {
 		const bash = shellWith({ [`${HOME}/a.tgz`]: "a" });
 		const store = await storeOver(bash, [`${HOME}/a.tgz`]);

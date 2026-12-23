@@ -1,6 +1,6 @@
 import type { ValueOf } from "@packall/core";
 
-/** Why a run failed: one word for each kind of fix. */
+/** One word for each kind of fix. */
 export const FailureReason = {
 	Input: "input",
 	Lockfile: "lockfile",

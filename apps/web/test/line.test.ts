@@ -1,12 +1,4 @@
-/**
- * The line editor, which is the part of a terminal nobody writes twice.
- *
- * Every one of these is an assertion about *bytes*, because that is what the
- * screen sees. "The cursor is in the right place" is not observable from a
- * page without looking at it, and looking at it is exactly the check that stops
- * being done. So the tests assert the escape sequences, and the reason each
- * file in `shell/` is pure is that they can.
- */
+/** These assert the escape sequences, because that is what the screen receives. */
 import { describe, expect, it } from "vitest";
 
 import type { Editor, KeyResult } from "../src/features/runner/shell/line";

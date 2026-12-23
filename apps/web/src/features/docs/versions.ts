@@ -104,7 +104,6 @@ function firstPageUrl(nodes: readonly Node[]): string | undefined {
 	return undefined;
 }
 
-/** Extracts the package directory slug from a package root folder. */
 export function packageSlugFromFolder(folder: Folder): string | undefined {
 	const sampleUrl = folder.index?.url ?? firstPageUrl(folder.children);
 	if (sampleUrl) {
@@ -121,7 +120,6 @@ export function packageSlugFromFolder(folder: Folder): string | undefined {
 	return undefined;
 }
 
-/** Extracts the version directory slug from a version root folder. */
 function versionFromFolder(folder: Folder): string | undefined {
 	const sampleUrl = folder.index?.url ?? firstPageUrl(folder.children);
 	if (sampleUrl) {

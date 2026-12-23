@@ -6,7 +6,6 @@ type Props = {
 	className?: string;
 };
 
-/** The beaker that marks an experimental plugin or setting, the same in both places. */
 export function ExperimentalMark(props: Props) {
 	const { className } = props;
 

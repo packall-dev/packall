@@ -9,21 +9,12 @@ const LOCAL_RUNNERS: Readonly<Record<string, string>> = {
 };
 
 /**
- * What to do about a run that ran out of room, or stopped because it was about
- * to, printed after the error it failed with.
+ * What to do about a run that ran out of room, or stopped because it was about to, printed after
+ * the error it failed with. Narrowing `--platform` comes first, because platform binaries are often
+ * most of a large bundle. Splitting the specs helps only once the last bundle is deleted.
  *
- * The figures are this tab's: the filesystem's size is a number this page
- * chose. The ways out are the ones that change that arithmetic. Platform
- * binaries are often most of a large bundle, so narrowing `--platform` comes
- * first. Splitting the specs makes each run smaller, but only once the last
- * bundle is deleted, because finished bundles stay in the filesystem. A
- * workstation writes to disk, where none of this applies. A URL in the
- * command loses its credentials, as it does in every error.
- *
- * Colour marks the parts: a yellow heading, cyan actions and bold commands.
- * The commands stay in the normal foreground, not green, which the prompt's
- * `user@guest` already uses. The text reads the same with the escape codes
- * stripped.
+ * A URL in the command loses its credentials. The commands stay in the normal foreground, because
+ * the prompt already uses green. The text reads the same without the escape codes.
  */
 export const fullGuidance = (
 	program: string,
@@ -58,7 +49,6 @@ export const fullGuidance = (
 	].join("\n");
 };
 
-/** Bold yellow, the terminal's warning colour. */
 const yellow = (text: string): string => `\u001b[1;33m${text}\u001b[0m`;
 
 const cyan = (text: string): string => `\u001b[36m${text}\u001b[0m`;

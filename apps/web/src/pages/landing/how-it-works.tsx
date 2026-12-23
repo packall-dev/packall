@@ -38,15 +38,8 @@ export function HowItWorks() {
 								<div
 									className={"h-full rounded-2xl border border-terminal-line p-3"}
 								>
-									{/*
-									 * Wraps, where a transcript scrolls. Two of
-									 * these commands are wider than a third of
-									 * the measure, and they are single lines
-									 * meant to be read rather than output whose
-									 * columns line up. Radius is the outer 16
-									 * less the 12 of padding, per the nesting
-									 * rule.
-									 */}
+									{/* Wraps, because two of these commands are wider than
+									    their column and none has columns to keep aligned. */}
 									<pre
 										className={
 											"rounded bg-terminal-screen p-3 text-xs whitespace-pre-wrap text-terminal-ink"

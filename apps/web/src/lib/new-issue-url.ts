@@ -14,7 +14,6 @@ type NewIssue = {
 	readonly title?: string;
 };
 
-/** A link to a new GitHub issue with the form selected and the title filled in. */
 export const newIssueUrl = (issue: NewIssue = {}): string => {
 	const params = new URLSearchParams();
 	if (issue.template !== undefined) params.set("template", issueForms[issue.template]);

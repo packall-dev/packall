@@ -1,21 +1,13 @@
 /**
- * The bridge between the engine's filesystem and the terminal's.
+ * Two behaviours the types do not show.
  *
- * Two things are worth guarding and neither is obvious from the types.
+ * **Relative paths.** `--out` defaults to `.`, and a `Flag.Directory` default is never resolved, so
+ * `bundleResolved` writes `ms-2.1.3.tgz` with no directory. `IFileSystem` has no working directory.
+ * Unless the layer resolves the path, the archive goes where `ls` and `download` cannot find it,
+ * and the run still reports success.
  *
- * **Relative paths.** `--out` defaults to `.`, and a `Flag.Directory` default
- * short-circuits the primitive, so it is never resolved — `bundleResolved`
- * writes `ms-2.1.3.tgz` with no directory at all. On Node that lands in the
- * process's working directory; `IFileSystem` has no working directory, so
- * without resolving here the archive goes somewhere `ls` cannot see, `download`
- * cannot find, and the summary reports a path that does not exist. It looks
- * like a successful run that produced nothing.
- *
- * **Which writes are artifacts.** Everything a bundle run writes passes through
- * twice — once into a staging tree, once into the finished archive — and only
- * the second is something to offer somebody. The staging directories are the
- * ones this layer handed out, so the distinction is exact rather than a guess
- * from the shape of a path.
+ * **Which writes are artifacts.** A bundle is written once into a staging tree and once into the
+ * finished archive, and only the second is an artifact.
  */
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -131,12 +123,7 @@ describe("what is reported as an artifact", () => {
 		expect(written).toEqual([`${HOME}/source.tgz`, `${HOME}/copy.tgz`]);
 	});
 
-	/**
-	 * `--layout dir` and `--layout flat` both finish with a recursive copy out of
-	 * staging, and it used to fail there: the method was not implemented, so it
-	 * answered `NotFound` and the run reported "could not write output tree"
-	 * having already downloaded everything.
-	 */
+	/** `--layout dir` and `--layout flat` finish with a recursive copy out of staging. */
 	it("records every file a recursive copy lands, not the directory", async () => {
 		const { backing, written, run } = harness();
 
@@ -154,8 +141,6 @@ describe("what is reported as an artifact", () => {
 			}),
 		);
 
-		// The staging writes are absent and the copied files are present
-		// one by one, which is what the download list needs.
 		expect(written.toSorted()).toEqual([
 			`${HOME}/out/bundle-manifest.json`,
 			`${HOME}/out/lodash/-/lodash-4.17.21.tgz`,
@@ -164,8 +149,6 @@ describe("what is reported as an artifact", () => {
 		expect(await backing.exists(`${HOME}/out/lodash/-/lodash-4.17.21.tgz`)).toBe(true);
 	});
 
-	// `flat` puts every tarball at the top level, so the copy is one level deep
-	// and the names carry an `@`.
 	it("lands a flat tree, scoped names included", async () => {
 		const { backing, written, run } = harness();
 
@@ -188,10 +171,8 @@ describe("what is reported as an artifact", () => {
 	});
 
 	/**
-	 * `--out` defaults to `.`, which already holds whatever the user put there.
-	 * Walking the destination to find what a copy landed offers those files back
-	 * as artifacts this run produced — a `package.json` somebody was bundling
-	 * *from*, listed as something the bundle wrote.
+	 * `--out` defaults to `.`, which already holds the user's files. Walking the destination would
+	 * list those files as artifacts of the run.
 	 */
 	it("does not claim files that were already in the output directory", async () => {
 		const { backing, written, run } = harness();
@@ -236,12 +217,7 @@ describe("what is reported as an artifact", () => {
 	});
 });
 
-/**
- * Running out of room, which is the one filesystem error a page has that a
- * workstation does not.
- */
 describe("the ceiling", () => {
-	/** A filesystem of `capacity` bytes, with what the layer reports about it. */
 	const ceiling = (capacity: number) => {
 		const backing = new InMemoryFs(undefined, { maxTotalBytes: capacity });
 		let fullCount = 0;
@@ -289,8 +265,8 @@ describe("the ceiling", () => {
 			}),
 		);
 
-		// 60 bytes would have fitted once, but not alongside the copy every
-		// layout writes before staging is released.
+		// 60 bytes would fit once, but not beside the copy every layout writes before staging is
+		// released.
 		expect.soft(String(failure)).toContain("this run has downloaded 40 B");
 		expect.soft(fullCount()).toBe(1);
 		expect.soft(await backing.exists(`${staging}/b.tgz`)).toBe(false);
