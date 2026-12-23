@@ -57,9 +57,8 @@ export function ConfigurePanel() {
 	const rootRef = useRef<HTMLDivElement>(null);
 
 	/**
-	 * Opens a tab at its first flag. The header stays put while the region
-	 * scrolls, so without this the new tab opened at the old tab's scroll
-	 * position, with its first flags behind the header.
+	 * Opens a tab at its first flag. The header stays put while the region scrolls, so the new tab
+	 * would otherwise keep the old tab's scroll position, with its first flags behind the header.
 	 */
 	function showFromStart(select: () => void) {
 		select();
