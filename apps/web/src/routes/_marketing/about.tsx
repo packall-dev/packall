@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 
-import { appConfig } from "@/configs/app.config";
+import { appConfig } from "@/configs/app";
 import { Code } from "@/design/code";
 import { ExternalLink, ProsePage, ProseSection, ProseStrong } from "@/design/prose";
 import { HOME_PREVIEW, seo } from "@/lib/seo";

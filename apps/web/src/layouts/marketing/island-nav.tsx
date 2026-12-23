@@ -4,7 +4,7 @@ import { ThemeSwitch } from "fumadocs-ui/layouts/shared/slots/theme-switch";
 
 import { useEffect, useState } from "react";
 
-import { appConfig } from "@/configs/app.config";
+import { appConfig } from "@/configs/app";
 import { Logo } from "@/design/logo";
 import { latestCliEdition } from "@/features/docs/latest-cli";
 import { exactPath } from "@/lib/router";

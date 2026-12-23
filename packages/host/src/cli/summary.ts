@@ -19,7 +19,7 @@ import {
 	packageFiles,
 	packageKey,
 } from "@packall/core";
-import { cliConfig } from "./configs/cli.config.js";
+import { cliConfig } from "./configs/cli.js";
 import type { FlagDescriptor, FlagDescriptors, FlagType } from "./descriptors.js";
 import { specDescriptor } from "./descriptors.js";
 import { ForceMode } from "./enums/force-mode.js";

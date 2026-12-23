@@ -1,4 +1,4 @@
-import { analyticsConfig } from "@/configs/analytics.config";
+import { analyticsConfig } from "@/configs/analytics";
 
 /**
  * Umami's tracker, set to send a page's path and nothing after it, or nothing

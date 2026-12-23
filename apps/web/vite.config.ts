@@ -18,7 +18,7 @@ import {
 	contentSources,
 } from "./scripts/content.ts";
 import { analyticsDeployment } from "./src/configs/analytics-deployment.ts";
-import { codeColors } from "./src/configs/code-colors.config.ts";
+import { codeColors } from "./src/configs/code-colors.ts";
 import { previewDeployment } from "./src/configs/preview-deployment.ts";
 
 /**
@@ -149,7 +149,7 @@ export default defineConfig((config) => {
 		},
 		// env.style tints the favicon outside production and rewrites the `<link rel="icon">` in
 		// `index.html`. The head here is React, so nothing is rewritten and
-		// `configs/icons.config.ts` picks the link.
+		// `configs/icons.ts` picks the link.
 		define: {
 			"import.meta.env.VITE_ANALYTICS_ENABLED": JSON.stringify(analytics.enabled),
 			"import.meta.env.VITE_ANALYTICS_TAG": JSON.stringify(analytics.tag),

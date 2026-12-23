@@ -1,4 +1,4 @@
-import { appConfig } from "@/configs/app.config";
+import { appConfig } from "@/configs/app";
 import { source } from "@/features/docs";
 import { frontMatter } from "@/lib/markdown";
 import { absoluteUrl } from "@/lib/seo";

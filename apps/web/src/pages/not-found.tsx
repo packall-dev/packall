@@ -3,7 +3,7 @@ import { Link, useRouter, useRouterState } from "@tanstack/react-router";
 import { useState } from "react";
 import type { PropsWithChildren } from "react";
 
-import { appConfig } from "@/configs/app.config";
+import { appConfig } from "@/configs/app";
 import { Container } from "@/design/container";
 import { MarketingLayout } from "@/layouts/marketing";
 import { exactPath } from "@/lib/router";

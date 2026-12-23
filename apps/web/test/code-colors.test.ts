@@ -2,7 +2,7 @@ import { highlight } from "fumadocs-core/highlight";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
 
-import { codeColors } from "../src/configs/code-colors.config.ts";
+import { codeColors } from "../src/configs/code-colors.ts";
 
 // The lightest dark surface and the darkest light one that a code block sits on:
 // `--color-fd-secondary`, behind a block in a tab. Other blocks sit on `--color-fd-card`.

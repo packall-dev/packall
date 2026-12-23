@@ -1,4 +1,4 @@
-import { appConfig } from "@/configs/app.config";
+import { appConfig } from "@/configs/app";
 
 /** Issue forms under `.github/ISSUE_TEMPLATE/`, keyed by the name the site uses. */
 const issueForms = {

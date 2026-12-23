@@ -6,7 +6,7 @@ import { prefixedEcosystemId } from "@packall/core";
 import { Setting } from "@packall/plugin";
 import type { FlagDescriptor, FlagDescriptors } from "./descriptors.js";
 import { common } from "./flags.js";
-import { InputError } from "./input/input-error.js";
+import { InputError } from "./input/error.js";
 import type { BundleCommandInput, EcosystemPlugin } from "./plugin.js";
 import type { DiagnosticPolicy } from "./presenter.js";
 

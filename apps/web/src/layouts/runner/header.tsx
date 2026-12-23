@@ -3,7 +3,7 @@ import { SearchTrigger } from "fumadocs-ui/layouts/shared/slots/search-trigger";
 import { ThemeSwitch } from "fumadocs-ui/layouts/shared/slots/theme-switch";
 import { MessageSquareText } from "lucide-react";
 
-import { appConfig } from "@/configs/app.config";
+import { appConfig } from "@/configs/app";
 import { Logo } from "@/design/logo";
 import { newIssueUrl } from "@/lib/new-issue-url";
 import { Github } from "@/ui/components/svgs/github";

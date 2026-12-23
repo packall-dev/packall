@@ -8,7 +8,7 @@ import {
 
 import { useEffect, useEffectEvent } from "react";
 
-import { appConfig } from "@/configs/app.config";
+import { appConfig } from "@/configs/app";
 import {
 	fromSearch,
 	isStaleAddress,

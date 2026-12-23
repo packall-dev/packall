@@ -11,7 +11,7 @@ import {
 
 import { Suspense, use } from "react";
 
-import { appConfig } from "@/configs/app.config";
+import { appConfig } from "@/configs/app";
 import { docs, PageFeedback, source, useMDXComponents } from "@/features/docs";
 import { resolveDocsEntry } from "@/features/docs/entry";
 import type { DocsLocation } from "@/features/docs/entry";

@@ -139,7 +139,7 @@ export function secretValues() {
 		for (const pkg of manifest.packages) checkPackage(pkg);
 		checkFields(manifest.options, hostOptions);
 	}
-	function checkFields(record: object, reserved: string[]) {
+	function checkFields(record: object, reserved: ReadonlyArray<string>) {
 		for (const [key, value] of Object.entries(record)) {
 			if (reserved.includes(key)) continue;
 			if (!Array.isArray(record)) check(key);

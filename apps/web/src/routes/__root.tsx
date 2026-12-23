@@ -11,8 +11,8 @@ import { Toaster } from "sonner";
 import { lazy } from "react";
 import type { PropsWithChildren } from "react";
 
-import { appConfig } from "@/configs/app.config";
-import { iconLinks } from "@/configs/icons.config";
+import { appConfig } from "@/configs/app";
+import { iconLinks } from "@/configs/icons";
 import { searchTagsForPath } from "@/features/docs/versions";
 import { AnalyticsScript } from "@/lib/analytics";
 import { NOT_FOUND_TITLE, NotFoundPage } from "@/pages/not-found";

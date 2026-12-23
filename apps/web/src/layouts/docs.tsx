@@ -7,7 +7,7 @@ import { ArrowLeft } from "lucide-react";
 
 import type { ComponentProps, PropsWithChildren } from "react";
 
-import { appConfig } from "@/configs/app.config";
+import { appConfig } from "@/configs/app";
 import { Logo } from "@/design/logo";
 import { SkipLink } from "@/design/skip-link";
 import { EditionBanner } from "@/features/docs/edition-banner";

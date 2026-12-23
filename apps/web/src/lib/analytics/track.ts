@@ -1,4 +1,4 @@
-import { analyticsConfig } from "@/configs/analytics.config";
+import { analyticsConfig } from "@/configs/analytics";
 
 /** Counts an event, or does nothing when the tracker is absent or blocked. */
 export function track(event: string, data?: umami.EventData) {

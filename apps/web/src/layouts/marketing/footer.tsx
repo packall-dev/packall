@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 
-import { appConfig } from "@/configs/app.config";
+import { appConfig } from "@/configs/app";
 import { Container } from "@/design/container";
 import { Logo } from "@/design/logo";
 import { newIssueUrl } from "@/lib/new-issue-url";

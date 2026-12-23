@@ -23,7 +23,7 @@ import {
 	sharedDescriptorsFor,
 } from "./descriptors.js";
 import type { CommandHelp, EcosystemHelp } from "./help.js";
-import { InputError } from "./input/input-error.js";
+import { InputError } from "./input/error.js";
 
 /**
  * What a flag with a `default` parses to: the value when the default is one,

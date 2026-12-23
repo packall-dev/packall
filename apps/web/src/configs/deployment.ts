@@ -1,4 +1,4 @@
-import { appConfig } from "./app.config";
+import { appConfig } from "./app";
 
 // `vite.config.ts` defines both from `previewDeployment`.
 const channel: string = import.meta.env.VITE_PREVIEW_CHANNEL;

@@ -1,4 +1,4 @@
-import { appConfig } from "@/configs/app.config";
+import { appConfig } from "@/configs/app";
 import { cn } from "@/ui/lib/utils";
 
 type Props = {

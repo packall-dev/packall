@@ -290,13 +290,9 @@ function folderLabel(folder: Folder, fallback: string): string {
 }
 
 function folderLabels(folders: readonly Folder[]): string[] {
-	const labels: string[] = [];
-	for (const folder of folders) {
-		if (typeof folder.name === "string" && folder.name.length > 0) {
-			labels.push(folder.name);
-		}
-	}
-	return labels;
+	return folders.flatMap((folder) =>
+		typeof folder.name === "string" && folder.name.length > 0 ? folder.name : [],
+	);
 }
 
 function matchFolderNode(node: Node, targetUrl: string): Folder[] | undefined {

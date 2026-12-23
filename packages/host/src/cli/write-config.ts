@@ -10,7 +10,7 @@ import type { BundleContext, Resolution } from "@packall/core";
 import type { ResolvedConfig } from "../config.js";
 import type { Parsed, Surface } from "./command.js";
 import { configOutput, safeConfigText } from "./config-output.js";
-import { InputError } from "./input/input-error.js";
+import { InputError } from "./input/error.js";
 import { select } from "./prompts/choice.js";
 import type { Tty } from "./tty.js";
 

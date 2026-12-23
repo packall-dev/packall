@@ -1,8 +1,8 @@
 import { ArrowLeft } from "lucide-react";
 
-import { appConfig } from "@/configs/app.config";
-import type { PreviewChannel } from "@/configs/deployment.config";
-import { deploymentConfig, shortRevision } from "@/configs/deployment.config";
+import { appConfig } from "@/configs/app";
+import type { PreviewChannel } from "@/configs/deployment";
+import { deploymentConfig, shortRevision } from "@/configs/deployment";
 import { newIssueUrl } from "@/lib/new-issue-url";
 
 const previewLabels = {

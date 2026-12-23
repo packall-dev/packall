@@ -1,4 +1,4 @@
-import { appConfig } from "@/configs/app.config";
+import { appConfig } from "@/configs/app";
 
 export const LINK_PREVIEWS_PATH = "/link-previews";
 

@@ -4,7 +4,7 @@ import type { PlatformFilter, PlatformTarget } from "@packall/core";
 import { allPlatforms, parsePlatformTarget, platformTargets } from "@packall/core";
 import { platformTagsOf } from "../help.js";
 import type { EcosystemPlugin } from "../plugin.js";
-import { InputError } from "./input-error.js";
+import { InputError } from "./error.js";
 
 type PlatformReader = Pick<EcosystemPlugin, "id" | "help" | "readsPlatform">;
 

@@ -1,7 +1,7 @@
 import type { Bash, Command, IFileSystem } from "just-bash/browser";
 
 import { bundleCommandInput } from "@packall/cli";
-import { deploymentConfig, shortRevision } from "@/configs/deployment.config";
+import { deploymentConfig, shortRevision } from "@/configs/deployment";
 import type { InputSink, TerminalInput, Writer } from "@/lib/browser";
 import { CAPACITY_BYTES, HOME, shortenHome } from "@/lib/browser";
 // This site's own manifest, so the first command has something to resolve.

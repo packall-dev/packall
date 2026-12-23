@@ -3,8 +3,8 @@ import { ChevronDown, ChevronRight, Plug } from "lucide-react";
 import type { KeyboardEvent } from "react";
 import { useId, useRef, useState } from "react";
 
-import type { PreviewChannel } from "@/configs/deployment.config";
-import { deploymentConfig } from "@/configs/deployment.config";
+import type { PreviewChannel } from "@/configs/deployment";
+import { deploymentConfig } from "@/configs/deployment";
 import { cn } from "@/ui/lib/utils";
 import type { FlagKey } from "./command";
 import { flagEntries } from "./command";

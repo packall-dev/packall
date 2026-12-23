@@ -12,7 +12,7 @@ import { mayAsk } from "../modes.js";
 import { select } from "../prompts/choice.js";
 import { relativeToCwd } from "../summary.js";
 import { Tty } from "../tty.js";
-import { InputError } from "./input-error.js";
+import { InputError } from "./error.js";
 
 export type LockfilePolicy =
 	| { readonly _tag: "Off" }

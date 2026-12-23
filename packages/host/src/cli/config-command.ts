@@ -11,7 +11,7 @@ import { configOutput, safeSchemaReference } from "./config-output.js";
 import { describeFailure, exitCodeOf, failureDocument } from "./failure.js";
 import { configSourceFlags } from "./flags.js";
 import type { sharedFlagsFor } from "./flags.js";
-import { InputError } from "./input/input-error.js";
+import { InputError } from "./input/error.js";
 import { parsePlatforms } from "./input/platforms.js";
 import { resolveModes } from "./modes.js";
 import type { BundleCommandInput } from "./plugin.js";

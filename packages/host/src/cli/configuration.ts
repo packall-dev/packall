@@ -9,7 +9,7 @@ import type { Config } from "./config.js";
 import { DEFAULT_CONCURRENCY } from "./descriptors.js";
 import { redactCredentials } from "./format.js";
 import { selectorsOf } from "./input/experimental.js";
-import { InputError } from "./input/input-error.js";
+import { InputError } from "./input/error.js";
 import { settingHint } from "./plugin.js";
 import type { BundleCommandInput } from "./plugin.js";
 import { routeFlags } from "./settings.js";
