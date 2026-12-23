@@ -152,8 +152,13 @@ describe("formatSpec / dedupeSpecs", () => {
 	});
 
 	it("collapses duplicates, keeping the first", () => {
-		const specs = [parseSpec("react@18.2.0"), parseSpec("lodash"), parseSpec("react@18.2.0")];
-		expect(dedupeSpecs(specs)).toHaveLength(2);
+		// The prefix tells the first from its duplicate.
+		const specs = ["react@18.2.0", "lodash", "npm:react@18.2.0", "react@17.0.2"].map(parseSpec);
+		expect(dedupeSpecs(specs).map((spec) => spec.raw)).toEqual([
+			"react@18.2.0",
+			"lodash",
+			"react@17.0.2",
+		]);
 	});
 });
 

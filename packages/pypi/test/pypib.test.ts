@@ -116,6 +116,9 @@ const pypib = async (
 /** The interpreter the offline install runs, and whether it has pip. */
 const PYTHON = process.platform === "win32" ? "python" : "python3";
 const hasPip = spawnSync(PYTHON, ["-m", "pip", "--version"], { encoding: "utf8" }).status === 0;
+// No other test installs a bundle with pip, so CI fails without it.
+const skipPip = !hasPip && !process.env.CI;
+if (skipPip) console.warn(`Skipping the pip install test: ${PYTHON} has no pip`);
 
 const sha256 = (bytes: Uint8Array): string => createHash("sha256").update(bytes).digest("hex");
 
@@ -308,7 +311,7 @@ describe("pypib", () => {
 	}, 30_000);
 
 	// pip itself reads the index: from a file URL, and from nothing else.
-	it.skipIf(!hasPip)(
+	it.skipIf(skipPip)(
 		"writes a simple/ index pip installs requests==2.32.3 and its dependencies from, offline",
 		async () => {
 			const out = join(dir, "out");

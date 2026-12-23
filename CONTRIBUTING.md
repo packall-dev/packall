@@ -34,9 +34,9 @@ checks use the standard TypeScript compiler.
 pnpm run verify
 ```
 
-This runs `check`, `test`, `test:boundaries`, `lint` and `fmt:check` in that order, stopping at the first failure,
-and it is the same command CI runs. Lint warnings do not fail it, but the tree has none, so do not
-add any.
+This runs `check`, `test`, `test:boundaries`, `test:scripts`, `lint` and `fmt:check` in that order,
+stopping at the first failure, and it is the same command CI runs. Lint warnings do not fail it,
+but the tree has none, so do not add any.
 
 `pnpm run lint` runs the repository's stock Oxlint and the Effect rules. Run
 `pnpm run lint:effect` for just the Effect pass. The Oxc editor extension and `pnpm run lint:fix`

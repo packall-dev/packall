@@ -144,16 +144,14 @@ describe("command surface — defaults", () => {
 
 describe("command surface — aliases", () => {
 	it.each([
-		["-f", "file", "package.json"],
-		["-o", "out", undefined],
-		["-r", "registry", "https://example.com/"],
-		["-c", "concurrency", "4"],
-		["-e", "ecosystem", "npm"],
-		["-s", "spec", "react"],
-	])("%s is short for --%s", async (alias, key, argument) => {
-		const argv = argument === undefined ? ["ms", alias, "."] : ["ms", alias, argument];
-		const parsed = await parse(argv);
-		expect(parsed[key]).toBeDefined();
+		["-f", "file", "package.json", resolve("package.json")],
+		["-o", "out", ".", resolve(".")],
+		["-r", "registry", "https://example.com/", ["https://example.com/"]],
+		["-c", "concurrency", "4", 4],
+		["-e", "ecosystem", "npm", "npm"],
+		["-s", "spec", "react", ["react"]],
+	])("%s is short for --%s", async (alias, key, argument, expected) => {
+		expect(await valueOf(["ms", alias, argument], key)).toEqual(expected);
 	});
 
 	it.each([
