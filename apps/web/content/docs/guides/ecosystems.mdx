@@ -3,8 +3,8 @@ title: Choosing an ecosystem
 description: Choose a command, route specs and files, and bundle npm and PyPI together.
 ---
 
-These examples use the unreleased `next` commands. Use `packall` when you need both ecosystems. If you always work with one ecosystem,
-its own command accepts that ecosystem's specs and flags.
+These examples use the unreleased `next` commands. Use `packall` when you need both ecosystems.
+If you always work with one ecosystem, its own command accepts that ecosystem's specs and flags.
 
 | Command                              | Package         | Unprefixed specs and `--file` |
 | ------------------------------------ | --------------- | ----------------------------- |
@@ -18,8 +18,7 @@ the other ecosystem. The [browser terminal](/run) runs all three. Its form build
 
 ## PyPI is experimental
 
-`packall` now warns by default when a run uses PyPI. Earlier development builds required
-explicit approval. Check that the bundle installs offline before you take it into the restricted network.
+`packall` warns by default when a run uses PyPI. Check that the bundle installs offline before you take it into the restricted network.
 
 ```bash
 packall pypi:requests                              # warns once on stderr

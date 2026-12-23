@@ -1,17 +1,17 @@
 ---
 title: Overview
-description: The layers a packall host supplies to its plugins.
+description: Register packall plugins, resolve their settings and run them.
 ---
 
-`@packall/host` holds the layers a host supplies to packall's plugins. Each entry point is a
-boundary:
+`@packall/host` registers packall's plugins, runs them and supplies the layers they need. Each entry
+point is a boundary:
 
-| Entry point             | Holds                                                      | Loads in a browser |
-| ----------------------- | ---------------------------------------------------------- | ------------------ |
-| `@packall/host`         | `Host.make` and `projectRunInputs`                         | Yes                |
-| `@packall/host/browser` | `layerTransport`, the `fetch` transport for a page         | Yes                |
-| `@packall/host/cli`     | `Tty`, the service a command reads its terminal through    | Yes                |
-| `@packall/host/node`    | `layerTransport`, `layerTty` and `userConfigDir`, for Node | No                 |
+| Entry point             | Holds                                                                 | Loads in a browser |
+| ----------------------- | --------------------------------------------------------------------- | ------------------ |
+| `@packall/host`         | `Host.make` and `projectRunInputs`                                    | Yes                |
+| `@packall/host/browser` | `layerTransport`, the `fetch` transport for a page                    | Yes                |
+| `@packall/host/cli`     | `makeBundleCommand`, `runCommand`, flags, prompts, progress and `Tty` | Yes                |
+| `@packall/host/node`    | `layerTransport`, `layerTty` and `userConfigDir`, for Node            | No                 |
 
 Each runtime's layers are named alike, and the entry point says which runtime they are for. The
 main entry point imports none of them, and neither it nor `/browser` or `/cli` imports a `node:`

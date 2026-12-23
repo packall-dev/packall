@@ -133,8 +133,8 @@ packages/plugin        plugin definitions, settings and the Transport service
                        contract. Plugins can use them without importing the host.
 packages/host          plugin registration, configuration, command parsing and runtime adapters.
 packages/cli           packall, the command built from every ecosystem.
-apps/web               the docs site and the browser runner — `packall` compiled
-                       to nothing but layers, running in a tab.
+apps/web               the docs site and the browser runner, which runs the three
+                       commands in a tab.
 ```
 
 The engine reaches the outside world only through services, and a registry backend is one of them, so the engine is tested against an in-memory registry and the browser runner runs the three commands on browser implementations of the rest. [`notes/requirements.md`](notes/requirements.md) states the properties this rests on: § NFR-1 (registry-agnosticism), § NFR-2 (browser-safe entry points), § NFR-3 (one implementation) and § NFR-7 (testability).

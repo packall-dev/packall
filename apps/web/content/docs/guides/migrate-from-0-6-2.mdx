@@ -25,8 +25,9 @@ Text mode writes each new or replaced artifact path to stdout, even with
 `--quiet`. Redirect stdout if you need silence. Dry runs and kept files
 produce no path lines. Keep `--json` for structured output.
 
-Handle an invalid spec as exit code 2 (invalid input), previously 1.
-Reserve code 1 for a run that starts and fails.
+Handle exit code 2 when the command line cannot start a run, such as for an unknown
+flag, an invalid spec or a missing lockfile. In 0.6.2 these exited 1, which now means a run that
+started and failed. The help printed for a command line that does not parse goes to stderr.
 
 ### Route each registry
 
@@ -36,6 +37,12 @@ follows the default ecosystem. When changing the default
 with `--ecosystem pypi`, keep npm traffic on its mirror with `--registry npm:URL`.
 Repeat the flag with `--registry pypi:URL` for a Python Simple index.
 See [registry selection](/docs/guides/private-registries).
+
+### Check certificate trust
+
+The `ca` and `cafile` settings in `.npmrc` add to Node's default roots, where 0.6.2 trusted only
+the CAs you configured. They cannot restrict trust to specific issuers. See
+[Certificates](/docs/guides/private-registries#certificates).
 
 ### Upgrade Node
 

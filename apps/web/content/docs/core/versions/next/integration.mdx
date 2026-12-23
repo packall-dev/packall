@@ -13,15 +13,15 @@ outside world only through services, which is what lets the same code run in Nod
 
 ## Which package
 
-| Package                                                 |                                                                                                                                       |
-| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| [`@packall/core`](/docs/core/versions/next/api)         | The engine. Resolution, download, verification, layout, archiving. Knows nothing about npm.                                           |
-| [`@packall/npm`](/docs/npm/versions/next/api)           | The npm-protocol backend, `.npmrc` parsing and credentials, and the `npmb` command.                                                   |
-| [`@packall/pypi`](/docs/pypi/versions/next/api)         | The Simple API backend for PyPI, PyPI's rules, and the `pypib` command.                                                               |
-| [`@packall/host/cli`](/docs/host/versions/next/api/cli) | What every command shares: the command factory, flag descriptors, the progress renderer and the summary formatters.                   |
-| [`@packall/plugin`](/docs/plugin/versions/next/api)     | What a plugin is written against: the `Transport` service a host supplies to every ecosystem.                                         |
-| [`@packall/host`](/docs/host/versions/next)             | The layers a host supplies: a transport under `/browser`, the `Tty` service under `/cli`, and a transport and terminal under `/node`. |
-| [`@packall/cli`](/docs/cli/versions/next/api)           | The `packall` command, built from every ecosystem's plugin.                                                                           |
+| Package                                                 |                                                                                                                                                      |
+| ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`@packall/core`](/docs/core/versions/next/api)         | The engine. Resolution, download, verification, layout, archiving. Knows nothing about npm.                                                          |
+| [`@packall/npm`](/docs/npm/versions/next/api)           | The npm-protocol backend, `.npmrc` parsing and credentials, and the `npmb` command.                                                                  |
+| [`@packall/pypi`](/docs/pypi/versions/next/api)         | The Simple API backend for PyPI, PyPI's rules, and the `pypib` command.                                                                              |
+| [`@packall/host/cli`](/docs/host/versions/next/api/cli) | What every command shares: the command factory, flag descriptors, the progress renderer and the summary formatters.                                  |
+| [`@packall/plugin`](/docs/plugin/versions/next/api)     | What a plugin is written against: `Plugin.make`, its settings, and the `Transport` service a host supplies.                                          |
+| [`@packall/host`](/docs/host/versions/next)             | `Host.make`, which registers and runs plugins, and the layers it supplies: a transport under `/browser`, and a transport and terminal under `/node`. |
+| [`@packall/cli`](/docs/cli/versions/next/api)           | The `packall` command, built from every ecosystem's plugin.                                                                                          |
 
 `core`, `npm`, `pypi` and `host` each have a `/node` entry point holding the parts that need a
 real machine: a tar writer, a socket, a terminal, an `.npmrc` on disk. Importing a main entry
