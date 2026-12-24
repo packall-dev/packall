@@ -4,9 +4,10 @@ Announcement shorts for packall. Three.js draws each frame from its number, and 
 frames to an MP4. This directory is outside the pnpm workspace. No package or site build uses it,
 and CI does not render it.
 
-| Film                                     | Length | About                    |
-| ---------------------------------------- | ------ | ------------------------ |
-| [The Wedding](the-wedding/storyboard.md) | 39.6 s | npm welcomes PyPI aboard |
+| Film                                                   | Length | About                       |
+| ------------------------------------------------------ | ------ | --------------------------- |
+| [The Wedding](the-wedding/storyboard.md)               | 39.6 s | npm welcomes PyPI aboard    |
+| [Across the air gap](across-the-air-gap/storyboard.md) | 30 s   | One bundle installs offline |
 
 ## Render a film
 
@@ -26,7 +27,8 @@ instead:
 pnpm run render the-wedding --stills 14.6,21.4,28.7
 ```
 
-`--out DIR` writes somewhere else. `the-wedding/thumbnail.jpg` is the still at 14.6 seconds.
+`--out DIR` writes somewhere else. Each film's `thumbnail.jpg` is one of its stills: The Wedding at
+14.6 seconds, Across the air gap at 16.1.
 
 ## Change a film
 

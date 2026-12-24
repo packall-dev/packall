@@ -30,7 +30,7 @@ export function drawCaptions(context, cues, t) {
 			continue;
 		}
 		context.save();
-		const painter = { title, shout, card, wordmark }[cue.voice] ?? line;
+		const painter = { title, shout, card, wordmark, narration, footnote }[cue.voice] ?? line;
 		painter(context, cue, t);
 		context.restore();
 	}
@@ -61,6 +61,28 @@ function line(context, cue, t) {
 	context.font = '600 58px "Fredoka"';
 	context.fillStyle = "#ffffff";
 	context.fillText(cue.text, x, 954);
+}
+
+function narration(context, cue, t) {
+	context.globalAlpha = fade(cue, t, 0.15);
+	context.font = '600 58px "Fredoka"';
+	context.textAlign = "center";
+	context.textBaseline = "middle";
+	const width = context.measureText(cue.text).width;
+	context.fillStyle = "rgb(18 14 22 / 0.86)";
+	context.beginPath();
+	context.roundRect(960 - width / 2 - 44, 900, width + 88, 104, 30);
+	context.fill();
+	context.fillStyle = "#ffffff";
+	context.fillText(cue.text, 960, 954);
+}
+
+function footnote(context, cue, t) {
+	context.globalAlpha = smooth(t, cue.from, cue.from + 0.3);
+	context.textAlign = "center";
+	context.fillStyle = "#9aa4b5";
+	context.font = '400 38px "Fredoka"';
+	context.fillText(cue.text, 960, 860);
 }
 
 function title(context, cue, t) {

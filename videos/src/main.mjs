@@ -106,6 +106,7 @@ function drawFrame(frame) {
 		context.drawImage(renderer.domElement, 0, 0);
 		context.fillStyle = vignette;
 		context.fillRect(0, 0, WIDTH, HEIGHT);
+		film.overlay?.(context, shot, t);
 	}
 	drawCaptions(context, cues, t);
 }

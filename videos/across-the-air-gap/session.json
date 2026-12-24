@@ -1,0 +1,66 @@
+{
+	"online": [
+		{
+			"command": "packall --experimental pypi picocolors@1.1.1 pypi:markdown-it-py==3.0.0 --pypi:python 3.12 --layout dir --out ./mixed",
+			"status": 0,
+			"milliseconds": 98238,
+			"output": "  python: 3.12\nChecking registry…\nResolving 2 specs…\n  resolved 3 packages in 756ms\nDownloading 3 packages…\n  downloaded 3 packages (100 KB) in 227ms\nPackaging…\n\nDone in 1s — 3 packages, 100 KB downloaded.\n\n  ./mixed  100 KB  (3 packages)\n\n  1 artifact in ./mixed (100 KB total)\n\n./mixed"
+		},
+		{
+			"command": "find mixed -name '*.tgz' -o -name '*.whl' | sort",
+			"status": 0,
+			"milliseconds": 41,
+			"output": "mixed/npm/picocolors/-/picocolors-1.1.1.tgz\nmixed/pypi/simple/markdown-it-py/markdown_it_py-3.0.0-py3-none-any.whl\nmixed/pypi/simple/mdurl/mdurl-0.1.2-py3-none-any.whl"
+		}
+	],
+	"isolated": [
+		{
+			"command": "curl -sS https://registry.npmjs.org",
+			"status": 6,
+			"milliseconds": 27,
+			"output": "curl: (6) Could not resolve host: registry.npmjs.org"
+		},
+		{
+			"command": "npm cache ls",
+			"status": 0,
+			"milliseconds": 478,
+			"output": ""
+		},
+		{
+			"command": "pip cache list",
+			"status": 0,
+			"milliseconds": 414,
+			"output": "No locally built wheels cached."
+		},
+		{
+			"command": "npm install --offline ./mixed/npm/picocolors/-/picocolors-1.1.1.tgz",
+			"status": 0,
+			"milliseconds": 457,
+			"output": "\nadded 1 package, and audited 2 packages in 401ms\n\nfound 0 vulnerabilities"
+		},
+		{
+			"command": "python3 -m venv --without-pip .venv",
+			"status": 0,
+			"milliseconds": 43,
+			"output": ""
+		},
+		{
+			"command": "PIP_CONFIG_FILE=/dev/null pip --python .venv/bin/python install --isolated --index-url \"file://$PWD/mixed/pypi/simple/\" markdown-it-py==3.0.0",
+			"status": 0,
+			"milliseconds": 717,
+			"output": "Looking in indexes: file:///isolated/project/mixed/pypi/simple/\nProcessing ./mixed/pypi/simple/markdown-it-py/markdown_it_py-3.0.0-py3-none-any.whl\nProcessing ./mixed/pypi/simple/mdurl/mdurl-0.1.2-py3-none-any.whl (from markdown-it-py==3.0.0)\nInstalling collected packages: mdurl, markdown-it-py\nSuccessfully installed markdown-it-py-3.0.0 mdurl-0.1.2"
+		},
+		{
+			"command": "node build.mjs",
+			"status": 0,
+			"milliseconds": 94,
+			"output": "\u001b[32m✓ built notes.html\u001b[39m with markdown-it-py and picocolors"
+		},
+		{
+			"command": "cat notes.html",
+			"status": 0,
+			"milliseconds": 3,
+			"output": "<h1>Release notes</h1>\n<ul>\n<li>Bundles <strong>npm</strong> and <strong>PyPI</strong> packages in one run</li>\n</ul>"
+		}
+	]
+}
