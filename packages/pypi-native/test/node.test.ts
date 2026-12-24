@@ -85,7 +85,14 @@ it.effect("downloads the pins from a requirements file with pip", () =>
 			["python", probe, expect.anything()],
 			[
 				"/José/python",
-				expect.arrayContaining(["download", "--dest", "wheels", "-r", "requirements.in"]),
+				expect.arrayContaining([
+					"download",
+					"--only-binary=:all:",
+					"--dest",
+					"wheels",
+					"-r",
+					"requirements.in",
+				]),
 				expect.anything(),
 			],
 		]);
@@ -105,6 +112,8 @@ it.effect("passes the UTF-8 interpreter path to uv and downloads only its hashed
 					"compile",
 					"--python",
 					"/José/python",
+					"--only-binary",
+					":all:",
 					"--generate-hashes",
 				]),
 				expect.anything(),
@@ -159,7 +168,7 @@ it.effect.each([
 );
 
 it.effect.each([
-	["pip", "/José/python", "python: No module named pip", "has no pip"],
+	["pip", "/José/python", "python: No module named pip", "no pip outside user site-packages"],
 	["pip", "/José/python", "Retry(total=0)\nERROR: No matching distribution found", "network"],
 	["pip", "/José/python", "ERROR: ResolutionImpossible", "compatible set of wheels"],
 	["pip", "/José/python", "Tunnel connection failed: 407 Denied", "network and proxy"],

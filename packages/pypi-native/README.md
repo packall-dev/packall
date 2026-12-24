@@ -14,8 +14,9 @@ Node layer starts processes. There is no browser runner for this plugin.
 ## Try pip and uv
 
 From the repository root, with workspace dependencies installed, put `python` or `python3`
-with pip on PATH. If both exist, `python` is used. The second example also requires `uv`.
-Choose new output directories.
+with pip on PATH. If both exist, `python` is used. Pip in user site-packages is ignored, so
+check that `python -I -m pip --version` works, or use a virtual environment that has pip.
+The second example also requires `uv`. Choose new output directories.
 
 Preparation always downloads from public PyPI. The runner ignores pip and uv
 configuration files and `PIP_*` and `UV_*` variables, so a configured private index or
@@ -70,6 +71,9 @@ Name every wheel rather than passing `--find-links wheels`. The installer then u
 only those files. A `--find-links` directory adds to any sources in the installer's
 configuration or environment, so another wheel could be installed in place of a
 bundled one.
+
+On Windows, run the command in PowerShell if the bundle has many wheels. `cmd.exe` rejects
+a command longer than 8,191 characters.
 
 ## License
 

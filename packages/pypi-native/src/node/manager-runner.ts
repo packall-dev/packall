@@ -13,7 +13,8 @@ const pathHintByManager = {
 } as const;
 
 const adviceByReason = {
-	[Reason.NoPip]: "This Python has no pip. Install pip for it.",
+	[Reason.NoPip]:
+		"Python found no pip outside user site-packages, which are ignored. Check with `python -I -m pip --version`, or use a virtual environment that has pip.",
 	[Reason.HashMismatch]:
 		"A downloaded wheel does not match its expected hash. Find out why before using it.",
 	[Reason.Network]: "PyPI could not be reached. Check the network and proxy settings.",
