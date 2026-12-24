@@ -19,7 +19,6 @@ import type { Project } from "./workspace.js";
 
 const reservedFlags = [
 	"dry-run",
-	"dryrun",
 	"help",
 	"version",
 	"check",
@@ -27,7 +26,6 @@ const reservedFlags = [
 	"save",
 	"write",
 	"frozen-lockfile",
-	"frozenlockfile",
 	"immutable",
 	"prefix",
 	"cwd",
@@ -59,19 +57,19 @@ const reservedFlags = [
 	"use-lockfile",
 	"lockfile-path",
 	"workspace-dir",
-	"ignorescripts",
-];
+].map((name) => name.replaceAll("-", ""));
 
 function reserved(arg: string) {
 	if (!/^(?:--[a-zA-Z0-9][\w.-]*(?:=[^\r\n]*)?|-[a-zA-Z])$/.test(arg)) return true;
 	const [flag = ""] = arg.split("=");
-	if (/^-[CLHSghvV]$/.test(flag)) return true;
+	if (!flag.startsWith("--")) return /[CLHSghvV]/.test(flag);
 	// npm and pnpm also expand one-letter flags after `--`, so `--aC=x` changes the directory.
 	if (/^--(?=.*[CLHSghv])[acdfghilmnpqrsvwyBCDEFHLOPS]+$/.test(flag)) return true;
+	// pnpm reads `lockfileDir`, `lockfile.dir` and `lockfile_dir` after `--config.` as one key.
 	const name = flag
 		.toLowerCase()
-		.replace(/^--(?:config\.)?(?:no-)*/, "")
-		.replaceAll("_", "-");
+		.replace(/^--(?:config\.|no-)*/, "")
+		.replace(/[-_.]/g, "");
 	// npm accepts any unambiguous prefix, so `--prefi` means `--prefix`.
 	return name !== "workspace" && reservedFlags.some((full) => full.startsWith(name));
 }

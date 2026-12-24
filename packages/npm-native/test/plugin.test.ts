@@ -180,6 +180,11 @@ layer(NodeServices.layer)("npm-native", (it) => {
 		"--package-lock-",
 		"--userc=x",
 		"--workspace-d=x",
+		"--config.lockfileDir=../target",
+		"--config.lockfile.dir=../target",
+		"--config.lockfile_dir=../target",
+		"--config.globalPnpmfile=../hooks.cjs",
+		"--config.workspaceDir=../target",
 		"--C=../target",
 		"--aC=../target",
 		"--g",
@@ -207,6 +212,8 @@ layer(NodeServices.layer)("npm-native", (it) => {
 				"--lockfile-version=3",
 				"--ca=x",
 				"--no-optional",
+				"--config.strictPeerDependencies=false",
+				"--config.lockfile-include-tarball-url=true",
 				"-w",
 			];
 			yield* bundle(dir, { manager: "npm", arg });
@@ -870,19 +877,21 @@ layer(NodeServices.layer)("npm-native", (it) => {
 	);
 
 	it.effect.each([
-		["catalog: { odd: ./vendor/odd }", false],
-		["catalogs: { old: { odd: 'link:vendor/odd' } }", false],
-		["catalog: { odd: ^1.0.0 }", true],
-	] as const)("rejects only local paths in the pnpm catalog %j", ([yaml, runs]) =>
+		["catalog:", "catalog: { odd: ./vendor/odd }", "Local dependency ./vendor/odd"],
+		["catalog:old", "catalogs: { old: { odd: 'link:odd' } }", "Local dependency link:odd"],
+		["catalog:", "catalog: { odd: ^1.0.0 }", undefined],
+	] as const)("rejects only local paths behind %s in %j", ([spec, yaml, warning]) =>
 		Effect.gen(function* () {
 			const { fs, dir } = yield* scratch;
 			yield* fs.writeFileString(
 				join(dir, "package.json"),
-				JSON.stringify({ dependencies: { odd: "catalog:" } }),
+				JSON.stringify({ dependencies: { odd: spec } }),
 			);
 			yield* fs.writeFileString(join(dir, "pnpm-workspace.yaml"), yaml);
-			yield* Effect.exit(bundle(dir, { manager: "pnpm" }, ["npm-n:" + dir]));
-			expect(lock).toHaveBeenCalledTimes(runs ? 1 : 0);
+			const events: Host.BundleEvent[] = [];
+			yield* Effect.exit(bundle(dir, { manager: "pnpm" }, ["npm-n:" + dir], events));
+			if (warning) expect(events).toContainEqual(warned(warning));
+			expect(lock).toHaveBeenCalledTimes(warning ? 0 : 1);
 		}),
 	);
 
